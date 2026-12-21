@@ -1,11 +1,11 @@
 // Verifies: Rule 11.11 (docs/language-design.md; traced in reqs/).
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { mock } from 'bun:test';
 
-vi.mock('../core/cpu-in-build.js', () => ({ CPU_IN_BUILD: false }));
+mock.module('../core/cpu-in-build.js', () => ({ CPU_IN_BUILD: false }));
 
 let createDevice: typeof import('./device.js').createDevice;
 beforeAll(async () => {
-  vi.resetModules();
   ({ createDevice } = await import('./device.js'));
 });
 

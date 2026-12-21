@@ -13,7 +13,7 @@ import {
 import { activeUnitsOf } from '../scripts/move-purity/clean-files.js';
 import { cleanReport } from '../scripts/move-purity/clean-report.js';
 import { createSide } from '../scripts/move-purity/side-program.js';
-import { KNOWN_PATH_LISTS, pathLists } from '../scripts/move-purity/vitest-config.js';
+import { KNOWN_PATH_LISTS, pathLists } from '../scripts/move-purity/test-groups.js';
 
 const ALLOW = { allowTestMoves: true };
 const kinds = (report: MoveReport): string[] => [...new Set(report.findings.map((f) => f.kind))];
@@ -254,17 +254,17 @@ describe('the reasons a range is refused, by text', () => {
   const two = "describe('two', () => {\n  it('b', () => {});\n});\n";
 
   it.each(['MOCKS', 'FP64'])(
-    'names a test moved across the %s list of vitest.config.ts',
+    'names a test moved across the %s list of scripts/test-groups.ts',
     (list) => {
       const config = `const ${list} = ['src/a.test.ts'];\n`;
-      const base = tree({ 'vitest.config.ts': config, 'src/a.test.ts': header + one + two });
+      const base = tree({ 'scripts/test-groups.ts': config, 'src/a.test.ts': header + one + two });
       const head = tree({
-        'vitest.config.ts': config,
+        'scripts/test-groups.ts': config,
         'src/a.test.ts': header + one,
         'src/b.test.ts': header + two,
       });
       expect(kinds(checkMove(base, head, ALLOW))).toContain(
-        'test moved across a vitest project path',
+        'test moved across a test group path',
       );
     },
   );
@@ -301,9 +301,9 @@ describe('the reasons a range is refused, by text', () => {
   });
 });
 
-describe('the path lists of vitest.config.ts', () => {
+describe('the path lists of scripts/test-groups.ts', () => {
   it('are the lists that the check knows', () => {
-    const text = readFileSync(root('vitest.config.ts'), 'utf8');
+    const text = readFileSync(root('scripts/test-groups.ts'), 'utf8');
     expect([...pathLists(text).keys()].sort()).toEqual([...KNOWN_PATH_LISTS].sort());
   });
 });

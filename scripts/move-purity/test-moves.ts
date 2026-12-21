@@ -42,7 +42,7 @@ export function testMoveFindings(
   if (markersOf(base, from.path) !== markersOf(head, to.path)) {
     at('test moved across a traceability marker');
   }
-  if (listed.has(from.path) || listed.has(to.path)) at('test moved across a vitest project path');
-  if (!isRunnableTest(to.path)) at('test moved to a file vitest does not run');
+  if (listed.has(from.path) || listed.has(to.path)) at('test moved across a test group path');
+  if (!isRunnableTest(to.path)) at('test moved to a file bun test does not run');
   return findings;
 }

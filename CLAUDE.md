@@ -225,13 +225,13 @@ the compiler and `number` to the editor, and no test failed.
 
 ## A test leaves the worker as it found it
 
-Most test files run in workers that keep their modules from one file to the next (`isolate: false`
-in `vitest.config.ts`). A test that depends on the order of the files passes in one run and fails
+Most test files run in workers that keep their modules from one file to the next (`--no-isolate`
+in `scripts/run-tests.ts`). A test that depends on the order of the files passes in one run and fails
 in the next. On 2026-11-25 such a test was red on `main` for 100 minutes, and five pull requests
 failed on it.
 
-- A test file that calls `vi.mock` or `vi.doMock` is listed in `MOCKS` of `vitest.config.ts`, so
-  that it runs isolated. `src/vitest-isolation-policy.test.ts` fails a file that is not listed.
+- A test file that calls `vi.mock`, `vi.doMock` or `mock.module` is listed in `MOCKS` of
+  `scripts/test-groups.ts`, so that it runs isolated. `src/vitest-isolation-policy.test.ts` (it keeps its name) fails a file that is not listed.
 - A test that changes the state of the call layer with `configure()` restores it in an
   `afterEach` or a `finally`. `configure({})` restores the tier preference and the flavor of the
   emulated double, and `configure({ runtime: null })` restores the runtime.
@@ -240,7 +240,7 @@ failed on it.
 - When a `unit shard` job fails a test that the diff does not touch, do not re-run the job first.
   The split of the files is fixed for one tree, so a re-run gives the same order. Run the failing
   file after another file in one worker, and read the order from the output:
-  `bunx vitest run --project shared --no-file-parallelism --reporter=verbose --sequence.shuffle.files --sequence.seed <n> <file A> <file B>`.
+  `bun test --no-isolate --preload ./src/core/testing/call-layer-defaults.ts --randomize --seed <n> <file A> <file B>`.
 - The fix of such a test is a pull request of its own. It merges before the pull requests that
   wait on it.
 

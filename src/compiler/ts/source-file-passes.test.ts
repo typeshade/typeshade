@@ -1,12 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { mock } from 'bun:test';
+import * as useInferenceModule from './use-inference.js';
 import { bothTake } from '../../testing/both-halves.js';
 import { compileTsSource } from './source-file.js';
-import type * as useInference from './use-inference.js';
 
 const passes = vi.hoisted(() => ({ count: 0 }));
 
-vi.mock('./use-inference.js', async (importOriginal) => {
-  const actual = await importOriginal<typeof useInference>();
+const useInferenceReal = { ...useInferenceModule };
+mock.module('./use-inference.js', () => {
+  const actual = useInferenceReal;
   return {
     ...actual,
     beginUseInferencePass: (...args: Parameters<typeof actual.beginUseInferencePass>) => {

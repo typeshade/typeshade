@@ -1,6 +1,8 @@
 // Verifies: Rule 11.11 (docs/language-design.md; traced in reqs/).
 
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { mock } from 'bun:test';
+import * as glContextModule from '../../core/gl-context.js';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -9,8 +11,9 @@ import { hostFace } from './host-face.js';
 import { configure } from '../../runtime.js';
 
 const webgl = vi.hoisted(() => ({ context: null as unknown }));
-vi.mock('../../core/gl-context.js', async (original) => ({
-  ...(await original<typeof import('../../core/gl-context.js')>()),
+const glContextReal = { ...glContextModule };
+mock.module('../../core/gl-context.js', () => ({
+  ...glContextReal,
   glContext: () => webgl.context,
 }));
 

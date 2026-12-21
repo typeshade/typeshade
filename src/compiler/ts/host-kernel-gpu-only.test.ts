@@ -1,5 +1,8 @@
 // Verifies: Rule 11.7, Rule 11.8, Rule 11.11 (docs/language-design.md; traced in reqs/).
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { mock } from 'bun:test';
+import * as glContextModule from '../../core/gl-context.js';
+import * as cpuInBuildModule from '../../core/cpu-in-build.js';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -7,20 +10,23 @@ import { pathToFileURL } from 'node:url';
 import { hostFace } from './host-face.js';
 
 const webgl = vi.hoisted(() => ({ context: null as unknown }));
-vi.mock('../../core/gl-context.js', async (original) => ({
-  ...(await original<typeof import('../../core/gl-context.js')>()),
+const glContextReal = { ...glContextModule };
+mock.module('../../core/gl-context.js', () => ({
+  ...glContextReal,
   glContext: () => webgl.context,
 }));
-vi.mock('../../core/cpu-in-build.js', () => ({ CPU_IN_BUILD: false }));
+const cpuInBuildReal = { ...cpuInBuildModule };
+mock.module('../../core/cpu-in-build.js', () => ({ CPU_IN_BUILD: false }));
 
 const RUNTIME = resolve(__dirname, '../../runtime/host/runtime.ts');
 const dirs: string[] = [];
 afterAll(() => {
   for (const d of dirs) rmSync(d, { recursive: true, force: true });
+  mock.module('../../core/cpu-in-build.js', () => ({ ...cpuInBuildReal }));
+  configure({});
 });
 let configure: typeof import('../../runtime.js').configure;
 beforeAll(async () => {
-  vi.resetModules();
   ({ configure } = await import('../../runtime.js'));
 });
 afterEach(() => {

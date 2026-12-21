@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
+import { mock } from 'bun:test';
+import * as checkMoveModule from '../scripts/move-purity/check-move.js';
 import { planMove } from '../scripts/move-declarations.js';
 import {
   memoryWorkspace,
@@ -8,8 +10,9 @@ import {
 
 const counter = vi.hoisted(() => ({ checks: 0 }));
 
-vi.mock('../scripts/move-purity/check-move.js', async (original) => {
-  const real = await original<typeof import('../scripts/move-purity/check-move.js')>();
+const checkMoveReal = { ...checkMoveModule };
+mock.module('../scripts/move-purity/check-move.js', () => {
+  const real = checkMoveReal;
   return {
     ...real,
     checkMove: (...args: Parameters<typeof real.checkMove>) => {

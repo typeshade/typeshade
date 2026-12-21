@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { BETA, tree } from './core/testing/move-purity-fixtures.js';
 import { checkMove, type MoveReport } from '../scripts/move-purity.js';
 import { RUNNABLE_TEST_ROOTS } from '../scripts/move-purity/runnable-tests.js';
+import { TEST_TREES } from '../scripts/run-tests.js';
 
 const kinds = (report: MoveReport): string[] =>
   [...new Set(report.findings.map((f) => f.kind))].sort();
@@ -148,13 +149,8 @@ describe('the preamble and the file class (P6)', () => {
     expect(report.titles.vanished.map((t) => t.title).sort()).toEqual(['a', 'works']);
   });
 
-  it('keeps the runnable test roots equal to the include globs of vitest.config.ts', () => {
-    const config = readFileSync(
-      fileURLToPath(new URL('../vitest.config.ts', import.meta.url)),
-      'utf8',
-    );
-    const globs = RUNNABLE_TEST_ROOTS.map((root) => `'${root}**/*.test.ts'`).join(', ');
-    expect(config).toContain(`include: [${globs}]`);
-    expect(config).toContain("'**/node_modules/**'");
+  it('keeps the runnable test roots equal to the trees that scripts/run-tests.ts runs', () => {
+    expect(RUNNABLE_TEST_ROOTS.map((root) => root.replace(/\/$/, ''))).toEqual([...TEST_TREES]);
   });
+});
 });

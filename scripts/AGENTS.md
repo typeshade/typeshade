@@ -42,7 +42,7 @@ Standalone tooling of the repository: gates, bakers, policy checks, benchmarks, 
 ## Conventions
 
 - Each CLI is a Bun-run file. `package.json` names it as `bun scripts/<file>`. Nothing imports these files as library modules, except the tests and the sibling modules listed above.
-- A test sits beside its subject (`ifchange.ts`, `ifchange.test.ts`). The root `vitest.config.ts` includes `scripts/**/*.test.ts`.
+- A test sits beside its subject (`ifchange.ts`, `ifchange.test.ts`). `scripts/run-tests.ts` runs `scripts/**/*.test.ts`.
 - A policy script splits the rule from the entry. The rule is in a `*-policy.ts` file or a subdirectory. The entry exports `runCli` so that tests call it in process.
 - A baseline is a JSON file beside the script: `comment-baseline.json`, `file-size-baseline.json`, `test-location-baseline.json`, `gap-register-baseline.json`, `bundle-budget.json`, `bundle-ceiling.json`. Re-bake with the matching `bake:*` script. Never edit a baseline by hand.
 - `bench-*.mjs` and `package-smoke.mjs` are plain ESM JavaScript. All other code is TypeScript.

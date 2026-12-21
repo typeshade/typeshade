@@ -8,10 +8,6 @@ import type { GeneratedCpu } from './host-entry.js';
 import { kernelQueue, residentState, type Resident } from './resident.js';
 
 const failure = vi.hoisted(() => ({ error: new Error('local executor chunk missing'), loads: 0 }));
-vi.mock('./fuse-plan.js', () => {
-  failure.loads++;
-  throw failure.error;
-});
 
 const copy: KernelFace = {
   name: 'copy',
@@ -26,7 +22,12 @@ const copy: KernelFace = {
   })),
 };
 
-fuseSlot.planner = () => import('./fuse-plan.js');
+let failedImport: Promise<never> | undefined;
+fuseSlot.planner = () =>
+  (failedImport ??= (() => {
+    failure.loads++;
+    return Promise.reject(new Error('failed to load ./fuse-plan.js', { cause: failure.error }));
+  })());
 
 it('propagates a cached load failure after synchronous recording, releases scratch and leaves the queue usable', async () => {
   const owner = await createDevice({ prefer: ['cpu'] });

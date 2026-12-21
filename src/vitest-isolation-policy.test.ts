@@ -3,11 +3,14 @@ import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
-import { FP64, MOCKS, NO_INLINING, NO_INLINING_MOCKS } from '../vitest.config.js';
+import { FP64, MOCKS, NO_INLINING, NO_INLINING_MOCKS } from '../scripts/test-groups.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const TREES = ['src', 'scripts', 'examples'];
-const MOCK_CALLS = new Set(['mock', 'doMock']);
+const MOCKING = new Map([
+  ['vitest', new Map([['vi', new Set(['mock', 'doMock'])]])],
+  ['bun:test', new Map([['vi', new Set(['mock', 'doMock'])], ['mock', new Set(['module'])]])],
+]);
 
 function testFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -17,16 +20,17 @@ function testFiles(dir: string): string[] {
   });
 }
 
-function viNames(source: ts.SourceFile): Set<string> {
-  const names = new Set<string>();
+function mockingNames(source: ts.SourceFile): Map<string, Set<string>> {
+  const names = new Map<string, Set<string>>();
   for (const statement of source.statements) {
     if (!ts.isImportDeclaration(statement)) continue;
     if (!ts.isStringLiteral(statement.moduleSpecifier)) continue;
-    if (statement.moduleSpecifier.text !== 'vitest') continue;
+    const wanted = MOCKING.get(statement.moduleSpecifier.text);
     const bindings = statement.importClause?.namedBindings;
-    if (bindings === undefined || !ts.isNamedImports(bindings)) continue;
+    if (wanted === undefined || bindings === undefined || !ts.isNamedImports(bindings)) continue;
     for (const element of bindings.elements) {
-      if ((element.propertyName ?? element.name).text === 'vi') names.add(element.name.text);
+      const members = wanted.get((element.propertyName ?? element.name).text);
+      if (members !== undefined) names.set(element.name.text, members);
     }
   }
   return names;
@@ -34,7 +38,7 @@ function viNames(source: ts.SourceFile): Set<string> {
 
 export function callsViMock(path: string, text: string): boolean {
   const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
-  const names = viNames(source);
+  const names = mockingNames(source);
   let found = false;
   const visit = (node: ts.Node): void => {
     if (found) return;
@@ -42,8 +46,7 @@ export function callsViMock(path: string, text: string): boolean {
       ts.isCallExpression(node) &&
       ts.isPropertyAccessExpression(node.expression) &&
       ts.isIdentifier(node.expression.expression) &&
-      names.has(node.expression.expression.text) &&
-      MOCK_CALLS.has(node.expression.name.text)
+      names.get(node.expression.expression.text)?.has(node.expression.name.text)
     ) {
       found = true;
       return;
@@ -58,41 +61,41 @@ const files = TREES.flatMap((tree) => testFiles(join(ROOT, tree)))
   .map((path) => relative(ROOT, path).split(sep).join('/'))
   .sort();
 
-describe('a test file that mocks a module runs in an isolated project (vitest.config.ts, MOCKS)', () => {
+describe('a test file that mocks a module runs in an isolated group (scripts/test-groups.ts, MOCKS)', () => {
   const calling = files.filter((path) => callsViMock(path, readFileSync(join(ROOT, path), 'utf8')));
 
-  it('lists every file that calls vi.mock or vi.doMock in MOCKS', () => {
+  it('lists every file that calls vi.mock, vi.doMock or mock.module in MOCKS', () => {
     const missing = calling.filter((path) => !MOCKS.includes(path));
     expect(
       missing,
-      `${missing.join(', ')} call vi.mock or vi.doMock outside an isolated project: a mock takes effect only for a module that the worker loads after it, and the shared project reuses modules (CLAUDE.md, A test leaves the worker as it found it). List each file in MOCKS of vitest.config.ts.`,
+      `${missing.join(', ')} call vi.mock, vi.doMock or mock.module outside an isolated group: a mock takes effect only for a module that the worker loads after it, and the shared project reuses modules (CLAUDE.md, A test leaves the worker as it found it). List each file in MOCKS of scripts/test-groups.ts.`,
     ).toEqual([]);
   });
 
-  it('lists in MOCKS only files that exist and call vi.mock or vi.doMock', () => {
+  it('lists in MOCKS only files that exist and call vi.mock, vi.doMock or mock.module', () => {
     const stale = MOCKS.filter((path) => !calling.includes(path));
     expect(
       stale,
-      `${stale.join(', ')} are in MOCKS of vitest.config.ts and do not exist or call neither vi.mock nor vi.doMock (CLAUDE.md, A test leaves the worker as it found it). Remove each entry.`,
+      `${stale.join(', ')} are in MOCKS of scripts/test-groups.ts and do not exist or call neither vi.mock nor vi.doMock (CLAUDE.md, A test leaves the worker as it found it). Remove each entry.`,
     ).toEqual([]);
   });
 
-  it('puts each test file in one project', () => {
+  it('puts each test file in one group', () => {
     const lists = [MOCKS, FP64, NO_INLINING];
     const all = lists.flat();
     expect(
       all.filter((path, index) => all.indexOf(path) !== index),
-      'Each file is in more than one of MOCKS, FP64 and NO_INLINING of vitest.config.ts, so it ' +
-        'would run in two projects. Keep each file in one list and remove it from the others.',
+      'Each file is in more than one of MOCKS, FP64 and NO_INLINING of scripts/test-groups.ts, so it ' +
+        'would run in two groups. Keep each file in one list and remove it from the others.',
     ).toEqual([]);
     expect(
       all.filter((path) => !files.includes(path)),
-      'Each file is in MOCKS, FP64 or NO_INLINING of vitest.config.ts and is not a test file of ' +
+      'Each file is in MOCKS, FP64 or NO_INLINING of scripts/test-groups.ts and is not a test file of ' +
         'src, scripts or examples. Fix the path, or remove the entry.',
     ).toEqual([]);
     expect(
       NO_INLINING_MOCKS.filter((path) => !MOCKS.includes(path)),
-      'Each file is in NO_INLINING_MOCKS of vitest.config.ts and not in MOCKS. Add the file to ' +
+      'Each file is in NO_INLINING_MOCKS of scripts/test-groups.ts and not in MOCKS. Add the file to ' +
         'MOCKS, or remove it from NO_INLINING_MOCKS.',
     ).toEqual([]);
   });

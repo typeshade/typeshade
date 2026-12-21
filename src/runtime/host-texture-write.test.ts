@@ -571,7 +571,9 @@ describe('CpuTexture write(), read() and readFloats() in detail', () => {
   it('rejects a refused layer and does not throw', async () => {
     const t = new CpuTexture(2, 2, 'rgba8unorm');
     let read: Promise<unknown> | undefined;
-    expect(() => (read = t.read({ layer: 1 }))).not.toThrow();
+    expect(() => {
+      read = t.read({ layer: 1 });
+    }).not.toThrow();
     await expect(read).rejects.toThrow(
       'read(): layer 1 is not a whole number from 0 to 0. This texture has 1 layer.',
     );

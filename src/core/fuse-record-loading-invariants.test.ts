@@ -7,9 +7,6 @@ import { residentState } from './resident.js';
 import type { ScratchState } from './fuse-record.js';
 
 const failure = vi.hoisted(() => ({ error: new Error('local executor chunk missing') }));
-vi.mock('./fuse-plan.js', () => {
-  throw failure.error;
-});
 
 const copy: KernelFace = {
   name: 'copy',
@@ -24,7 +21,11 @@ const copy: KernelFace = {
   })),
 };
 
-fuseSlot.planner = () => import('./fuse-plan.js');
+let failedImport: Promise<never> | undefined;
+fuseSlot.planner = () =>
+  (failedImport ??= Promise.reject(
+    new Error('failed to load ./fuse-plan.js', { cause: failure.error }),
+  ));
 
 it('leaves the host free to read what a plan that failed to load would have written', async () => {
   const owner = await createDevice({ prefer: ['cpu'] });

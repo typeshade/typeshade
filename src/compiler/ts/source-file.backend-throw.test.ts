@@ -1,10 +1,13 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import { mock } from 'bun:test';
+import * as spellingModule from '../../core/backends/wgsl/spelling.js';
+import { dslError } from '../../core/diagnostics/error.js';
 import { compileTsSource } from './index.js';
 import { TS_CODES } from './codes.js';
 
-vi.mock('../../core/backends/wgsl/spelling.js', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../core/backends/wgsl/spelling.js')>();
-  const { dslError } = await import('../../core/diagnostics/error.js');
+const spellingReal = { ...spellingModule };
+mock.module('../../core/backends/wgsl/spelling.js', () => {
+  const actual = spellingReal;
   return {
     ...actual,
     lit: (): string => {

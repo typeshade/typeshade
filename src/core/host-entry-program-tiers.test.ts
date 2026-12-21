@@ -1,4 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mock } from 'bun:test';
+import * as glContextModule from './gl-context.js';
+import * as glComputeModule from './gl-compute.js';
+import * as cpuModule from '../rhi/cpu.js';
+import * as programModule from '../runtime/program.js';
 import { configure } from './resident.js';
 import {
   WIDE,
@@ -21,16 +26,20 @@ const seen = vi.hoisted(() => ({
   holds: [] as [object, unknown][],
   context: null as unknown,
 }));
-vi.mock('./gl-context.js', async (original) => ({
-  ...(await original<typeof import('./gl-context.js')>()),
+const glContextReal = { ...glContextModule };
+mock.module('./gl-context.js', () => ({
+  ...glContextReal,
   glContext: () => seen.context,
 }));
-vi.mock('./gl-compute.js', async (original) => ({
-  ...(await original<typeof import('./gl-compute.js')>()),
-  runGlCompute: vi.fn(async () => ({ passes: 1, barrierPhases: 0 })),
+dispatched.mockImplementation(async () => ({ passes: 1, barrierPhases: 0 }));
+const glComputeReal = { ...glComputeModule };
+mock.module('./gl-compute.js', () => ({
+  ...glComputeReal,
+  runGlCompute: dispatched,
 }));
-vi.mock('../rhi/cpu.js', async (original) => {
-  const real = await original<typeof import('../rhi/cpu.js')>();
+const cpuReal = { ...cpuModule };
+mock.module('../rhi/cpu.js', () => {
+  const real = cpuReal;
   return {
     ...real,
     holdValue: (...a: Parameters<typeof real.holdValue>) => {
@@ -39,8 +48,9 @@ vi.mock('../rhi/cpu.js', async (original) => {
     },
   };
 });
-vi.mock('../runtime/program.js', async (original) => {
-  const real = await original<typeof import('../runtime/program.js')>();
+const programReal = { ...programModule };
+mock.module('../runtime/program.js', () => {
+  const real = programReal;
   class Recording extends real.ProgramImpl {
     constructor(...a: ConstructorParameters<typeof real.ProgramImpl>) {
       super(...a);

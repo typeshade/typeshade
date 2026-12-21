@@ -56,11 +56,11 @@ describe('tests that move between test files (series S11 and S12)', () => {
     expect(checkMove(both, same, ALLOW).pure).toBe(true);
   });
 
-  it('refuses a test moved to a file that vitest does not run', () => {
+  it('refuses a test moved to a file that bun test does not run', () => {
     const base = tree({ 'src/a.test.ts': header + one + two });
     const head = tree({ 'src/a.test.ts': header + one, 'docs/b.test.ts': header + two });
     const report = checkMove(base, head, ALLOW);
-    expect(kinds(report)).toContain('test moved to a file vitest does not run');
+    expect(kinds(report)).toContain('test moved to a file bun test does not run');
     expect(report.titles.vanished.length).toBeGreaterThan(0);
   });
 

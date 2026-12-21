@@ -8,11 +8,11 @@ import { join } from 'node:path';
 import { testGroups } from './test-groups.js';
 
 const TIMEOUT_MS = 90_000;
-const TREES = ['src', 'scripts', 'examples'];
+export const TEST_TREES = ['src', 'scripts', 'examples'] as const;
 
 export function allTestFiles(root: string): string[] {
   const found: string[] = [];
-  for (const tree of TREES) {
+  for (const tree of TEST_TREES) {
     for (const path of new Bun.Glob(`${tree}/**/*.test.ts`).scanSync({ cwd: root })) {
       if (!path.includes('node_modules/')) found.push(path);
     }
