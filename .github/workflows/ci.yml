@@ -27,7 +27,7 @@ name: ci
 #                 or unexpectedly skipped dependency fails the corresponding check. One version's
 #                 check reads only that version's workers. ci-unit.yml owns worker execution.
 #
-# Code pull requests select through Vitest's static graph plus conservative external-input
+# Code pull requests select through the static import graph plus conservative external-input
 # readers. Other events run the full applicable suite. Sharding divides execution, not coverage;
 # every worker uses the same selection and reports its partition. The emit goldens retain the
 # same cross-version byte checks, so GPU gates remain on the package's pinned TypeScript.

@@ -131,12 +131,14 @@ Each directory below has its own `AGENTS.md`. Read the nearest one before you ch
   and emitted-tree fingerprint for packaging (`scripts/build-info.ts`, change 0083). Forced
   emission prevents modified incremental output from acquiring a clean source revision.
 - `bun run lint` (ESLint) and `bun run format:check` (Prettier, then the shader-source `;`).
-- `bun run test`: the full Vitest suite over `src/**`, `scripts/**` and `examples/**`. Vitest can record runtime
-  module dependencies; CI caches only those records, separated by Node, installed dependencies,
-  configuration and TypeScript leg. The affected-test selector does not use those records:
-  a conditional import can be absent from the last run, and records do not track `fs` reads.
+- `bun run test`: the full `bun test` suite over `src/**`, `scripts/**` and `examples/**`. Bun keeps no
+  record of the modules that a run loaded, and CI caches none. The affected-test selector reads the
+  static import graph of the current tree: a conditional import is a graph edge.
 - Code pull requests run `scripts/affected-tests.ts` against their merge base. The selector uses
-  Vitest's static dependency graph and retains tests with opaque file, process or package inputs.
+  the static import graph of `scripts/static-related.ts` (`import type`, `export ... from`, literal
+  `import()` and `require()` count) and retains tests with opaque file, process or package inputs.
+  A change to a setup file of `bunfig.toml` or `scripts/test-groups.ts`, or to a module that a setup
+  file imports, retains every test, since the setup runs before each test file.
   Configuration dependencies, toolchain and lockfile changes, shaders, deletions, renames and
   unknown inputs retain the full applicable suite. Selection errors also fall back to that suite.
   Non-pull-request events run the full applicable suite. GPU gates retain their existing scope.
@@ -144,10 +146,10 @@ Each directory below has its own `AGENTS.md`. Read the nearest one before you ch
   `--run` executes it, and omitting `--base` selects the full suite.
 - CI runs the pinned unit suite and each newer TypeScript suite in three shards each.
   `.github/workflows/ci-unit.yml` installs and builds in every worker before
-  `scripts/affected-tests.ts --run --shard I/N` partitions the selected specifications.
-  `scripts/run-sharded-tests.ts` launches sharded runs in Node. It orders specifications by
-  file, project and pool before the configured Vitest partitioner, preserving duplicate-file
-  project coverage across concurrent discovery orders. Unsharded runs use the Vitest CLI.
+  `scripts/affected-tests.ts --run --shard I/N` partitions the selected test files. It counts files:
+  the effective shard count is the smaller of N and the file count, and a shard above it runs
+  nothing. It runs `bun scripts/run-tests.ts --shard I/effective <files>`, which runs each group of
+  `scripts/test-groups.ts` as one `bun test --shard` process and returns the first failing exit code.
   `quality` runs lint, format, the bundle boundary and PR policy checks in parallel. One
   policy check, `scripts/rule-citation.ts`, holds Rule 13.1 on the pull request's description.
   `check` retains the required `typecheck + unit` name and requires both source checks and

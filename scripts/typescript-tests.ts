@@ -6,7 +6,7 @@
 // surface snapshot reads, on 5.7 and on 6.0). A test file that never loads `typescript` gives the
 // same result on every version, so running it again finds nothing `unit-pinned` did not.
 //
-// This script lists the test files of `vitest.config.ts` that can load TypeScript, so a leg runs
+// This script lists the test files of `bun test` (`scripts/run-tests.ts`) that can load TypeScript, so a leg runs
 // only those. A file is listed when it, or a module it imports, transitively:
 //
 //   - imports `typescript` or `typescript-eslint` (a subpath counts);
@@ -32,7 +32,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 /** The packages that are TypeScript, whatever their version. */
 const TYPESCRIPT = /^(?:typescript|typescript-eslint)(?:\/|$)/;
-/** The patterns `vitest.config.ts` includes. */
+/** The test files `scripts/run-tests.ts` runs. */
 const INCLUDE = /^(?:src|scripts|examples)\/.*\.test\.ts$/;
 const CHILD_PROCESS = /^(?:node:)?child_process$/;
 
@@ -43,7 +43,7 @@ export type Reason =
   | { kind: 'dynamic' }
   | { kind: 'process' };
 
-/** The test files `vitest run` finds, relative to the root. */
+/** The test files `bun test` runs through `scripts/run-tests.ts`, relative to the root. */
 export function testFiles(root = ROOT): string[] {
   return execFileSync(
     'git',

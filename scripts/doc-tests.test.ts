@@ -54,7 +54,7 @@ describe('a documents-only pull request runs the tests that can read a document'
       expect(kinds.get(file), file).toBeUndefined();
   });
 
-  it('reads every test file vitest runs, itself included', () => {
+  it('reads every test file bun test runs, itself included', () => {
     expect(kinds.has('scripts/doc-tests.test.ts')).toBe(true);
     expect(kinds.size).toBeGreaterThan(300);
   });
@@ -70,7 +70,7 @@ describe('conservative inputs for code-change selection', () => {
     expect(reason(root, false)).toEqual({ kind: 'io', name: 'node:fs/promises' });
   });
 
-  it.each(['typescript', 'fixture-package', 'vitest/node', '#local-alias'])(
+  it.each(['typescript', 'fixture-package', 'fixture-package/subpath', '#local-alias'])(
     'keeps unanalyzed package or alias imports: %s',
     (specifier) => {
       const root = fixture(`import { read } from ${JSON.stringify(specifier)}; read();`);
@@ -128,10 +128,14 @@ describe('conservative inputs for code-change selection', () => {
     expect(reason(root, false)?.kind).toBe('dynamic');
   });
 
-  it('leaves ordinary local modules and test API imports to Vitest', () => {
-    const root = fixture('import { expect } from "vitest"; import { value } from "./pure.js";', {
-      'src/pure.ts': 'import { basename } from "node:path"; export const value = basename("a/b");',
-    });
+  it('leaves ordinary local modules and test API imports to bun test', () => {
+    const root = fixture(
+      'import { expect } from "vitest"; import { it } from "bun:test"; import { value } from "./pure.js";',
+      {
+        'src/pure.ts':
+          'import { basename } from "node:path"; export const value = basename("a/b");',
+      },
+    );
     expect(reason(root)).toBeUndefined();
     expect(reason(root, false)).toBeUndefined();
   });

@@ -34,7 +34,7 @@ describe('the TypeScript legs run the tests that can load TypeScript', () => {
       expect(kinds.get(file), file).toBeUndefined();
   });
 
-  it('reads every test file vitest runs, itself included', () => {
+  it('reads every test file bun test runs, itself included', () => {
     expect(kinds.has('scripts/typescript-tests.test.ts')).toBe(true);
     expect(kinds.size).toBeGreaterThan(300);
   });

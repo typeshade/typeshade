@@ -29,14 +29,15 @@ export const CONTROL_FILES = [
   'tsconfig.json',
   'tsconfig.base.json',
   'tsconfig.tests.json',
-  'vitest.config.ts',
+  'bunfig.toml',
   '.github/workflows/ci.yml',
   '.github/workflows/ci-unit.yml',
   'scripts/doc-tests.ts',
   'scripts/affected-tests.ts',
-  'scripts/run-sharded-tests.ts',
+  'scripts/static-related.ts',
+  'scripts/run-tests.ts',
+  'scripts/test-groups.ts',
   'scripts/doc-test-selection.ts',
-  'src/core/testing/yield-between-tests.ts',
 ] as const;
 
 const slash = (path: string): string => path.replaceAll('\\', '/');
