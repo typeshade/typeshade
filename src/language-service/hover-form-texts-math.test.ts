@@ -24,7 +24,7 @@ const helpAt = (needle: string) =>
 describe('the hover and signature help of a call of a Math member', () => {
   it('shows the parameter and result texts of Math.pow', () => {
     expect(tagLines(halves.hover('pow(a'))).toEqual([
-      '*@param* `base` — The base. An `f32` scalar.',
+      '*@param* `base` — The base, 0 or more. An `f32` scalar. A negative base gives an indeterminate result.',
       '*@param* `exponent` — The exponent. An `f32` scalar.',
       '*@returns* — `base` raised to the power `exponent`. Its type is `f32`.',
     ]);
