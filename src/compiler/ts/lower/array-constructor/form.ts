@@ -20,7 +20,7 @@ import {
 import { TS_CODES, type TsCode } from '../../codes.js';
 import { declarationOf } from '../closures.js';
 import { makeDiagnostic } from '../../diagnostic.js';
-import { membersNamed } from '../../source-types.js';
+import { membersNamed } from '../../source-types/members.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { isShorthandProperty } from '../../syntax/shorthand-property.js';
 

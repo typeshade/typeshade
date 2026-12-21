@@ -39,13 +39,12 @@ import { aliasedCall, isObjectType, newObject } from './new-object.js';
 import {
   Reader,
   eachOwn,
-  isPlainPlace,
   isPropertyName,
   isStatement,
   loopsAround,
-  membersNamed,
   within,
 } from './source-types.js';
+import { isPlainPlace, membersNamed } from './source-types/members.js';
 import {
   type Fn,
   type Step,
