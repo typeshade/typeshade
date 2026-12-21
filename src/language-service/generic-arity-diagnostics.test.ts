@@ -107,11 +107,14 @@ describe('generic type-argument arity is merged only with its compiler refusal',
     },
   );
 
-  it.each(cases)('%s keeps TypeScript TS2558 when merging is disabled', (_name, source) => {
-    const { editor } = both(source, false);
-    expect(editor.filter((d) => d.source === 'typescript').map((d) => d.code)).toEqual([2558]);
-    expect(editor.filter((d) => d.source === 'typeshade').map((d) => d.code)).toEqual(['TS8019']);
-  });
+  it.each(cases)(
+    '%s keeps TypeScript TS2558 when merging is disabled',
+    (_name, source, ..._rest) => {
+      const { editor } = both(source, false);
+      expect(editor.filter((d) => d.source === 'typescript').map((d) => d.code)).toEqual([2558]);
+      expect(editor.filter((d) => d.source === 'typeshade').map((d) => d.code)).toEqual(['TS8019']);
+    },
+  );
 
   it('keeps a separate TypeScript-only type-argument mistake', () => {
     const source = shader(`${id} ${plain} export function run(): f32 {

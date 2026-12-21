@@ -592,7 +592,7 @@ describe('the committed snapshot matches the tree', () => {
     try {
       committed = readFileSync(SNAPSHOT, 'utf8');
     } catch {
-      expect.fail(`${relative(PKG, SNAPSHOT)} is missing — bake it with \`${REBAKE}\``);
+      throw new Error(`${relative(PKG, SNAPSHOT)} is missing — bake it with \`${REBAKE}\``);
     }
     // Normalised for the same reason emit-goldens.test.ts normalises: the snapshot is
     // committed text and git may check it out with CRLF, while this renderer only emits LF.

@@ -1,12 +1,12 @@
 import { afterEach, expect } from 'vitest';
 import { configuredFp64Flavor, preferredTiers } from '../resident.js';
 import { configuredRuntime } from '../host-entry.js';
-import { inBuild, TIERS } from '../tiers.js';
+
+const defaults = [...preferredTiers()];
 
 function leftChanged(): string[] {
   const left: string[] = [];
   const tiers = preferredTiers();
-  const defaults = inBuild(TIERS);
   if (tiers.length !== defaults.length || tiers.some((t, i) => t !== defaults[i]))
     left.push(
       `the tier preference is [${tiers.join(', ')}], the default is [${defaults.join(', ')}]`,

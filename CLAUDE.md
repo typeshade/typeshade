@@ -230,8 +230,9 @@ in `scripts/run-tests.ts`). A test that depends on the order of the files passes
 in the next. On 2026-11-25 such a test was red on `main` for 100 minutes, and five pull requests
 failed on it.
 
-- A test file that calls `vi.mock`, `vi.doMock` or `mock.module` is listed in `MOCKS` of
-  `scripts/test-groups.ts`, so that it runs isolated. `scripts/test-groups.test.ts` fails a file that is not listed.
+- A test file that calls `mock.module` or `jest.mock` is listed in `MOCKS` of
+  `scripts/test-groups.ts`, so that it runs isolated. `vi.mock` and `vi.doMock` are refused: under
+  Bun 1.5 they do not reach a module that the code under test imports. `scripts/test-groups.test.ts` fails a file that is not listed.
 - A test that changes the state of the call layer with `configure()` restores it in an
   `afterEach` or a `finally`, so the state is the default after every test. A `beforeAll` that
   calls `configure()` is wrong for the same reason: use `beforeEach` and `afterEach`.
