@@ -111,4 +111,27 @@ function go(k: f32): f32 {
     for (const run of [compileModule, compileModuleJs])
       expect(run(result.module).fns.fs!(), run.name).toEqual([-10, 5, 0, 1]);
   });
+
+  it('a nested choice whose arms disagree is refused at the outer conditional', () => {
+    const cases = [
+      [
+        'const a = xs.map(',
+        'k > 1. ? (v: f32) => 1 : k > 2. ? (v: f32) => 2 : (v: f32) => i32(v)',
+        '); return f32(a[0]);',
+      ],
+      [
+        'xs.forEach(',
+        'k > 1. ? (v: f32) => v : k > 2. ? (v: f32) => v * 2. : (v: f32) => i32(v)',
+        '); return 0.;',
+      ],
+    ] as const;
+    for (const [before, choice, after] of cases) {
+      const source = `"use typeshade";
+function go(k: f32): f32 { const xs: array<f32, 2> = [2., 3.]; ${before}${choice}${after} }
+@fragment export function fs(): vec4 { return vec4(go(0.), 0., 0., 1.); }`;
+      const { result } = bothRefuse(source, 'TS8003', 'Ternary arm type mismatch: f32 vs i32.');
+      const at = result.diagnostics[0]!;
+      expect(source.slice(at.start!, at.start! + at.length!)).toBe(choice);
+    }
+  });
 });

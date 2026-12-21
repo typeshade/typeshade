@@ -190,12 +190,14 @@ function valueOf(
   leaves: readonly Leaf[],
   names: readonly string[],
   body: MadeBody,
+  root?: ConditionalExpression,
 ): Expr | undefined {
   if (typeof tree === 'number') return leafValue(leaves[tree]!, names, body);
   const { scope, sourceFile, diagnostics } = body;
   const { node } = tree;
-  const trueValue = valueOf(tree.whenTrue, leaves, names, body);
-  const falseValue = valueOf(tree.whenFalse, leaves, names, body);
+  const site = root ?? node;
+  const trueValue = valueOf(tree.whenTrue, leaves, names, body, site);
+  const falseValue = valueOf(tree.whenFalse, leaves, names, body, site);
   if (trueValue === undefined || falseValue === undefined) return undefined;
   const ifTrue = retargetIntLit(trueValue, node.whenTrue, falseValue.type);
   const ifFalse = retargetIntLit(falseValue, node.whenFalse, ifTrue.type);
@@ -209,7 +211,7 @@ function valueOf(
     ? selectArmRefusal(ifTrue.type, scope, 'A ternary')
     : `Ternary arm type mismatch: ${authorTypeText(ifTrue.type)} vs ${authorTypeText(ifFalse.type)}.`;
   if (refusal !== undefined) {
-    diagnostics.push(makeDiagnostic(sourceFile, node, refusal, TS_CODES.TYPE_MISMATCH));
+    diagnostics.push(makeDiagnostic(sourceFile, site, refusal, TS_CODES.TYPE_MISMATCH));
     return undefined;
   }
   return { op: 'select', type: ifTrue.type, cond: body.param(tree.name), ifTrue, ifFalse };
