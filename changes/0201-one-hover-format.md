@@ -48,7 +48,7 @@ The change is in the editor and in the text of the ambient library. The compiler
 - F12 on a builtin, a type, an attribute type or `Math` opens that declaration.
 - The hover is the rendering of that TSDoc, with TypeShade's facts lines.
 
-"The inside of the actual specification" is read as the declaration with its full TSDoc, with `@see` opening the WGSL specification's section. Question 3 offers the copy of the specification's own text as an option.
+"The inside of the actual specification" is read as the declaration with its full TSDoc, with `@see` opening the WGSL specification's section. Question 3 asked whether to copy the specification's own text, and the owner chose not to (answer A).
 
 ### Today, measured at `780f3bc`
 
@@ -715,7 +715,7 @@ A hover is where an author reads the language, and F12 is where the author reads
 
 ### Decisions this proposal makes
 
-Each decision names what it rests on. The owner answered Questions 1 and 2 on 2026-12-21. Question 3 is offered to the owner.
+Each decision names what it rests on. The owner answered Questions 1, 2 and 3 on 2026-12-21.
 
 - **D1. One format.** Every kind of name has the seven sections, in one order. Reason: the two paths of `getHover` give two formats for one feature (defect 4).
 - **D2. A selected form at a call, and a count away from it.** The hover selects the form from the compiler's argument types (Resolution). Reason: Rule 12.7 says the type in the editor is the compiler's. Away from a call, the hover shows the first form and `(+N overloads)`, as TypeScript and `lib.dom.d.ts` do. Signature help lists the forms.
@@ -741,7 +741,7 @@ Each decision names what it rests on. The owner answered Questions 1 and 2 on 20
 - **D8. The owner of a `Math` member reads `Math`.** The hover writes `(method) Math.sin`, not `MathObject.sin`. `Math` is the name the author writes. `MathObject` stays the type of `Math` (`const Math: MathObject`), since the change renames no declaration.
 - **D9. The declaration file is readable.** The rules of "The declaration file, before and after" hold for every declaration. The editor's verdicts do not change: a declaration is renamed and documented, and a type in it changes only where a test of the parity rows holds the verdicts (Verification plan, item 3). Reason: F12 opens this file, so its text is what the author reads.
 - **D10. F12 works in the shipped editor.** The design of "Go to definition (F12)". Reason: defect 8 and the owner's priority.
-- **D11. The declarations link the specification and do not copy it.** Each TSDoc block is TypeShade's own text, and `@see` opens the section of the specification. Question 3 offers the copy as an option.
+- **D11. The declarations link the specification and do not copy it.** Each TSDoc block is TypeShade's own text, and `@see` opens the section of the specification. The owner chose this in answer A of Question 3.
 
 ### Alternatives considered
 
@@ -816,7 +816,7 @@ atomicAdd(bins[i], 1);
 
 Neither answer changes what a program means.
 
-### Question 3, offered to the owner: whether a declaration copies the specification's text
+### Question 3, for the owner: whether a declaration copies the specification's text
 
 The owner asked to see "the inside of the actual specification" with F12. This proposal reads that as the declaration with its full TSDoc and a `@see` link to the specification's section (D11). The copy of the specification's own text is the other reading. It is offered here as an option, not decided.
 
@@ -833,7 +833,7 @@ Fact: the `LICENSE.md` of the `gpuweb/gpuweb` repository says "All documents in 
    - Risk: two meanings in one block where TypeShade differs. The file grows more, by an amount not measured. Every copy of the file (the package, the extension, the Playground) carries the notice.
    - Undo: a later change removes the blocks.
 
-The orchestrating session decides whether to put this question to the owner. Until the owner answers, the proposal follows A. A copies nothing, so it reverses no entry and changes nothing that B would need.
+Answered on 2026-12-21. The orchestrating session asked: "Q3을 추천안 A(설명과 링크만)로 진행할까요?" The owner answered: "추천대로". The proposal follows A. B is not chosen. Before the answer, the record read: until the owner answers, the proposal follows A. A copies nothing, so it reverses no entry and changes nothing that B would need.
 
 ## Sequencing
 
@@ -855,7 +855,7 @@ This proposal rests on these entries and reverses none.
 - **OD-20 (pending, pull request #2375).** The orchestrating session records the owner's priority of 2026-12-21 as an entry of `docs/owner-decisions.md`, in its own pull request. This record cites it by that number once it merges.
 - **OD-1.** A `"use typeshade"` file is read by TypeShade's own compiler and language service. What TypeScript's quick info prints for the emulation is not a criterion. The hover shows the language.
 - **OD-3.** The change adds no construct and no name. It removes what the author had to decode (`a0`, `<f32, 0, 1>`, `number`). Hiding the emulation is the compiler's work.
-- **OD-4 and OD-14.** This record shows each before and after. Questions 1 and 2 went to the owner before the implementation, and the owner answered them. Question 3 is offered. The other decisions follow from Rule 12.7, the owner's priority and the operating rules of `CLAUDE.md`, and the agent reports them after the merge.
+- **OD-4 and OD-14.** This record shows each before and after. Questions 1 and 2 went to the owner before the implementation, and the owner answered them. Question 3 went to the owner too, and the owner answered it. The other decisions follow from Rule 12.7, the owner's priority and the operating rules of `CLAUDE.md`, and the agent reports them after the merge.
 - **OD-6.** Nothing is released. A hover text and the declaration file change with no warning release.
 - **OD-7.** At a call of literals, and in the fallback for an unlowered call, the hover shows `f32`, the compiler's type where no use decides.
 - **OD-14, change 4.** The owner's answers to Questions 1 and 2 cover the merge of this proposal once the reviews and the required checks pass.
@@ -894,7 +894,7 @@ Not applicable: the proposal adds no author-facing name, no diagnostic code and 
 - **Cost recorded (D9).** F12 shows `number` where a literal must check, and the hover shows the compiler's `f32`. Rule 12.7 records that exception, and each such `@param` names the TypeShade type.
 - **Estimate.** Six to eight pull requests: the renderer and the filter, the specification module and the names, the generators of the TSDoc, the spelling, and the documentation in two to four batches. The cost of each session is unknown. The basis for a range is `CLAUDE.md` (Sessions and the usage budget): a session of one task cost 0.4 to 13 US dollars, and a long session 47 to 93. The documentation batches are the largest part.
 - **Dependency.** Change 0198 ports the renderer and the filter (Sequencing). The record of change 0198 owes an amendment. vscode-typeshade and the site owe the copy of the ambient file (What it owes downstream).
-- **Decisions before acceptance.** Questions 1 and 2 are answered. Question 3 is offered, and the proposal follows its answer A until the owner answers.
+- **Decisions before acceptance.** Questions 1, 2 and 3 are answered (2026-12-21): A, B and A.
 
 ### Verification plan
 
