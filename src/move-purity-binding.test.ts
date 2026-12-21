@@ -153,8 +153,8 @@ describe('the preamble and the file class (P6)', () => {
       fileURLToPath(new URL('../vitest.config.ts', import.meta.url)),
       'utf8',
     );
-    const globs = RUNNABLE_TEST_ROOTS.map((root) => `'${root}**/*.test.ts'`).join(', ');
-    expect(config).toContain(`include: [${globs}]`);
+    const globs = RUNNABLE_TEST_ROOTS.map((root) => `'${root}**/*.test.ts'`).join(',');
+    expect(config.replace(/\s+/g, '').replace(/,\]/g, ']')).toContain(`include:[${globs}]`);
     expect(config).toContain("'**/node_modules/**'");
   });
 });
