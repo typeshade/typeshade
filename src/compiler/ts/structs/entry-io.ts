@@ -63,25 +63,25 @@ export function checkUncollectedIo(
       if (dependent) return;
     }
   }
-  const decos = attributesOf(member);
-  const io = readIoAttributes(diagnostics, sourceFile, decos);
+  const attributes = attributesOf(member);
+  const io = readIoAttributes(diagnostics, sourceFile, attributes);
   if (
     io.invalid ||
     (io.builtin !== undefined &&
       !checkBuiltinName(diagnostics, sourceFile, io.builtin.argNode, io.builtin.name))
   ) {
-    readFieldOptions(member, decos, sourceFile, diagnostics);
+    readFieldOptions(member, attributes, sourceFile, diagnostics);
   }
 }
 
 function readFieldOptions(
   member: PropertyDeclaration | PropertySignatureDeclaration,
-  decos: readonly Attribute[],
+  attributes: readonly Attribute[],
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): { interpolate: string | undefined; blendSrc: number | undefined } {
-  const interpolate = interpolateAttributeArg(diagnostics, sourceFile, decos);
-  const blendSrc = numberDecorator(member, 'blend_src');
+  const interpolate = interpolateAttributeArg(diagnostics, sourceFile, attributes);
+  const blendSrc = numberAttribute(member, 'blend_src');
   if (blendSrc !== undefined && blendSrc !== 0 && blendSrc !== 1) {
     diagnostics.push(
       diag(
@@ -102,10 +102,10 @@ export function setEntryAttributes(
   diagnostics: TsCompilerDiagnostic[],
   unknownAttribute: boolean,
 ): void {
-  const decos = attributesOf(member);
-  const io = readIoAttributes(diagnostics, sourceFile, decos);
+  const attributes = attributesOf(member);
+  const io = readIoAttributes(diagnostics, sourceFile, attributes);
   if (refuseOptionValues(member.type, sourceFile, diagnostics).blend) refusedBlendFields.add(field);
-  const { interpolate, blendSrc } = readFieldOptions(member, decos, sourceFile, diagnostics);
+  const { interpolate, blendSrc } = readFieldOptions(member, attributes, sourceFile, diagnostics);
   if (io.invalid) {
     refusedIoFields.add(field);
     return;
@@ -121,7 +121,7 @@ export function setEntryAttributes(
   if (builtin) {
     checkBuiltinType(diagnostics, sourceFile, builtinArg!.argNode, builtin, type);
   }
-  const invariant = hasInvariantAttribute(decos);
+  const invariant = hasInvariantAttribute(attributes);
   if (interpolate !== undefined && loc === undefined && !hasRefusedIoAttribute(field)) {
     diagnostics.push(
       diag(
@@ -158,7 +158,7 @@ export function setEntryAttributes(
   if (blendSrc !== undefined) (field as { blendSrc?: number }).blendSrc = blendSrc;
 }
 
-function numberDecorator(node: Node, name: string): number | undefined {
+function numberAttribute(node: Node, name: string): number | undefined {
   for (const d of attributesOf(node)) {
     if (attributeNameOf(d) !== name) continue;
     const a = attributeCallArgumentsOf(d)?.[0];

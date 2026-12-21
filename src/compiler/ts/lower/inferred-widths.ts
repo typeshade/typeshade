@@ -1,12 +1,12 @@
 import type { FunctionDeclaration } from 'typescript/ast';
 import { implicitParameterNames } from '../implicit-parameters.js';
 import { stageCallOfDeclaration } from '../stage-call.js';
-import { attributesOf } from '../attribute-types.js';
+import { writtenDecoratorsOf } from '../attribute-types.js';
 import { isExported } from './function-signature/workgroup.js';
 
 export const takesTypeArguments = (node: FunctionDeclaration): boolean =>
   (node.typeParameters?.length ?? 0) > 0 ||
-  (attributesOf(node).length === 0 &&
+  (writtenDecoratorsOf(node).length === 0 &&
     stageCallOfDeclaration(node) === undefined &&
     !isExported(node) &&
     implicitParameterNames(node).length > 0);
