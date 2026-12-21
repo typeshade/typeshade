@@ -142,6 +142,11 @@ describe('the vector abs of a proven i32 minimum is refused with no edit (issue 
         `${H}let w = vec2<i32>(k, 1);\n  w.x -= k;\n  return f32(abs(w).x);`,
         0,
       ],
+      [
+        'a component bound with a written i32 type, as #154 keeps it',
+        'const m: i32 = -2147483648;\n  return f32(abs(vec2<i32>(m, 1)).x);',
+        -2147483648,
+      ],
     ];
     for (const [, body, value] of cases) expect(valuesAt(program(body))).toEqual(same(value));
   });

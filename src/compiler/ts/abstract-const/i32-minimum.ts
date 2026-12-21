@@ -147,6 +147,21 @@ function vectorInitializerOf(id: ts.Identifier, reads: MinimumReads): ts.Express
   return referencesOf(d, reads).some(storesInto) ? undefined : d.initializer;
 }
 
+const statesI32 = (n: ts.Expression, reads: MinimumReads): boolean => {
+  if (!ts.isIdentifier(n)) return false;
+  const d = reads.declarationOf(n.text, n);
+  return (
+    d !== undefined &&
+    ts.isVariableDeclaration(d) &&
+    reads.writtenTypeText(d, n.getSourceFile()) === 'i32'
+  );
+};
+
+const componentProvesMinimum = (a: ts.Expression, reads: MinimumReads): boolean => {
+  const n = skipParenNodes(a);
+  return bitsOf(n, reads, 0, !statesI32(n, reads)) === MINIMUM;
+};
+
 function provesVectorMinimum(e: ts.Expression, reads: MinimumReads, depth: number): boolean {
   const n = skipParenNodes(e);
   if (depth > DEPTH) return false;
@@ -157,7 +172,7 @@ function provesVectorMinimum(e: ts.Expression, reads: MinimumReads, depth: numbe
   return (
     i32VectorConstructor(n, reads) &&
     n.arguments.some(
-      (a) => bitsOf(a, reads, 0, true) === MINIMUM || provesVectorMinimum(a, reads, depth + 1),
+      (a) => componentProvesMinimum(a, reads) || provesVectorMinimum(a, reads, depth + 1),
     )
   );
 }
