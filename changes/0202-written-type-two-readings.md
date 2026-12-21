@@ -85,9 +85,16 @@ between the tree and its reader.
      Rule 5.1's sentence "A compound assignment is no position that states a type for its right
      side" stays for a quotient on the right side.
 
-   A typed constructor (`vec2u(…)`, `vec3<u32>(…)`) is not in this list. Rule 5.1 counts it as a
-   conversion. Its TypeScript value is not measured by this proposal. It stays as it is, an open
-   item (Draft impact estimate).
+   - an argument of an integer vector constructor (`vec2i(ii, h + h)`, `vec3u(…)`,
+     `vec2<u32>(…)`), whose component type is written. The ambient declaration of the constructor
+     takes `number` and converts nothing in TypeScript, so a component holds TypeScript's value
+     of its argument, as a typed parameter does. The edit wraps the argument:
+     `vec2i(ii, i32(h + h))`. Rule 5.1's sentence that a typed constructor ends the origin of a
+     constant of no fixed type does not change.
+
+   Amendment 1 (2026-12-21, before acceptance) adds the constructor. Issue #1380 lists
+   `vec2i(ii, h + h)` among its forms, and the owner asked for the fix at the root ("근본적으로
+   제대로 해결하는 방식으로"), so the proposal does not leave a form of #1380 open.
 
    The position holds the tree's value at that type: its bits read as that type. Where that value
    differs from TypeScript's value, the position is refused with `TS8003` (proposed item 3).
@@ -367,9 +374,13 @@ their meaning without an amendment of this proposal.
   (both readings agree and the walk cannot prove it, an accumulator included), the implementing
   session stops and reports the numbers to the orchestrating session. The proposal does not
   decide that case.
-- Open item: the TypeScript value of a typed constructor (`vec2u(3000000000 | 0, 1)`) is not
-  measured. The oracle gives 3000000000 for its `x`. If TypeScript gives another value, that is
-  a separate issue.
+- Known: `vec2u(3000000000 | 0, 1).x` gives 3000000000 on the oracle at `e81da5e`, and
+  `vec2i(ii, h + h)` gives -2147483648 (#1380). Both are refused under item 1 (Amendment 1).
+- Known (the orchestrating session's triage, `main` at `e81da5e`): issue #1275 lists forms over
+  `const M = 1 << 31` that reach a written `i32` result with two readings: `return -M` gives
+  -2147483648 (TypeScript 2147483648), `return M * 2` gives 0 (TypeScript -4294967296), and
+  `const K1 = 1 << 30; const K2 = K1 * 2; return K2` gives -2147483648 (TypeScript 2147483648).
+  They are written results, inside item 1. The implementing pull request covers them.
 - Cost estimate: unknown. The work is one implementing pull request with two independent reviews.
 
 ### Independent review record
