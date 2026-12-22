@@ -13,7 +13,7 @@ import { zeroOfInner } from '../optional/values.js';
 import { heldCaptureValues, type HeldCaptures } from './captured.js';
 import { lowerInvokedFunction } from './invoked.js';
 import { lowerPropertyAccess } from '../lower/expression-prop.js';
-import type { Receiver } from '../lower/receiver.js';
+import type { ReceiverRead } from '../lower/receiver.js';
 import { cellRead } from './cells/registry.js';
 import {
   functionValueCaptures,
@@ -202,7 +202,7 @@ function heldCallee(
   sourceFile: ts.SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
-  receiver?: Receiver,
+  receiver?: ReceiverRead,
 ): Expr | undefined {
   if (ts.isParenthesizedExpression(callee))
     return heldCallee(callee.expression, sourceFile, scope, diagnostics);
@@ -230,7 +230,7 @@ export function lowerHeldCallOf(
   sourceFile: ts.SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
-  receiver: Receiver | undefined,
+  receiver: ReceiverRead | undefined,
 ): { readonly expr: Expr | undefined } | undefined {
   const invoked = lowerInvokedFunction(node, sourceFile, scope, diagnostics);
   if (invoked !== undefined) return invoked;

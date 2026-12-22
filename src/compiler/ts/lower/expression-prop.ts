@@ -36,7 +36,7 @@ import {
 import { refuseBareAtomic } from './atomics.js';
 import { builtinResultType } from '../../../core/builtins/resolve.js';
 import { isArrayMethod, otherArrayMethod } from './array-methods.js';
-import { receiverOf, type Receiver } from './receiver.js';
+import { receiverOf, type ReceiverRead } from './receiver.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { pushDiag } from './push-diag.js';
 import { TS_CODES } from '../codes.js';
@@ -78,7 +78,7 @@ export function lowerPropertyAccess(
   sourceFile: ts.SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
-  receiver: Receiver = receiverOf(node, sourceFile, scope, diagnostics),
+  receiver: ReceiverRead = receiverOf(node, sourceFile, scope, diagnostics),
 ): Expr | undefined {
   if (node.questionDotToken !== undefined || continuesOptionalChain(node.expression)) {
     return lowerOptionalChain(node, sourceFile, scope, diagnostics, () =>
@@ -99,7 +99,7 @@ function lowerPropertyAccessOf(
   sourceFile: ts.SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
-  receiver: Receiver,
+  receiver: ReceiverRead,
 ): Expr | undefined {
   const obj = node.expression;
   const prop = node.name.text;

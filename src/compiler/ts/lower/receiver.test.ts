@@ -99,6 +99,46 @@ export function f(x: f32, v: vec3): f32 {
     );
   });
 
+  it('say one thing for a second name that a method of the receiver writes', () => {
+    bothRefuse(
+      `"use typeshade";
+class P {
+  v: f32;
+  constructor(v: f32) { this.v = v; }
+  bump(): f32 { this.v += 1.; return this.v; }
+}
+function pick(p: P, q: P, c: bool): P { if (c) { return p; } return q; }
+export function f(x: f32): f32 {
+  let a = new P(x);
+  let d = new P(x);
+  const b = pick(a, d, x > 0.);
+  a.v = 2.;
+  return new P(b.bump()).v;
+}`,
+      'TS8099',
+      '"b" would name an object that "pick(a, d, x > 0.)" gives back, which may already have a ' +
+        'name, and the function writes an object after that. One object under two names is not ' +
+        'supported yet (change 0142, stage 2). Read what you need from the call first, or write ' +
+        'through the name that holds the object.',
+    );
+  });
+
+  it('keep what a function written inside the receiver is refused for', () => {
+    bothRefuse(
+      `${POINT}export function f(ps: array<P, 2>): f32 { return f32(ps.map((e) => { e.v = 2.; return e.v; }).length); }`,
+      'TS8018',
+      'Cannot write through parameter "e": this kind of function does not take the ' +
+        "caller's object yet (change 0142, stage 2). A function of the file or of a namespace " +
+        'does: move the write there, or return the new value.',
+    );
+    bothRefuse(
+      `"use typeshade";\nexport function f(xs: array<f32, 2>): f32 { return f32(xs.map((e) => { const k: i32 = e; return e; }).length); }`,
+      'TS8003',
+      'Type mismatch: cannot let/const k i32 and f32 — no implicit int/float conversion. Cast ' +
+        'explicitly: f32(intVal) or i32(floatVal) / u32(floatVal).',
+    );
+  });
+
   it('are none for a chain that both halves take', () => {
     const { result } = bothTake(CHAINS['method calls']!(12));
     expect(result.wgsl?.match(/P_add\(/g)?.length).toBeGreaterThanOrEqual(12);

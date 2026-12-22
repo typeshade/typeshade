@@ -1,4 +1,4 @@
-import { receiverOf, type Receiver } from '../receiver.js';
+import { receiverOf, type ReceiverRead } from '../receiver.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import ts from 'typescript';
 import type { Expr } from '../../../../core/ir/nodes.js';
@@ -194,7 +194,7 @@ export function lowerClassCall(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
   seen: { recv?: Expr } = {},
-  receiver: Receiver = receiverOf(callee, sourceFile, scope, diagnostics),
+  receiver: ReceiverRead = receiverOf(callee, sourceFile, scope, diagnostics),
 ): Expr | undefined | 'not-a-class-call' {
   const obj = callee.expression;
   const member = callee.name.text;

@@ -51,5 +51,5 @@ no import from outside except three). It is a distinct domain from the checks th
   `src/core/diagnostics/loc.ts`.
 - Do not lower the receiver `a` of `a.b` once to look at its type and again to read it: each step of a
   chain then doubles the work. Take it from `receiverOf` (`receiver.ts`), and hand the same
-  `Receiver` on to the read.
+  `ReceiverRead` on to the read.
 - Do not duplicate a refusal sentence. Reuse `../remedies/` and `../unknown-sentences.ts`.
