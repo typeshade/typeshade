@@ -137,7 +137,14 @@ export function authorTypeText(t: ShaderType): string {
         return `${authorTypeText(inner)}${optionalAbsence(t)! & 2 ? ' | null' : ''}${optionalAbsence(t)! & 1 ? ' | undefined' : ''}`;
       const signature = functionValueSignature(t);
       if (signature !== undefined) {
-        const params = signature.params.map((p, i) => `p${String(i + 1)}: ${authorTypeText(p)}`);
+        const params = [
+          ...signature.params.map((p, i) =>
+            signature.omittable?.[i] === true && optionalInner(p) !== undefined
+              ? `p${String(i + 1)}?: ${authorTypeText(optionalInner(p)!)}`
+              : `p${String(i + 1)}: ${authorTypeText(p)}`,
+          ),
+          ...(signature.rest === undefined ? [] : [`...rest: ${authorTypeText(signature.rest)}[]`]),
+        ];
         return `(${params.join(', ')}) => ${authorTypeText(signature.ret)}`;
       }
       const written = WRITTEN_STRUCTS?.get(t.name);
