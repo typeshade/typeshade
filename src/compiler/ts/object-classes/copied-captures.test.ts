@@ -101,6 +101,12 @@ describe('a capture that a copy or a cell cannot follow is refused (issue #2554,
       `${P}function g(p: P): f32 {\n  ${o}  p.x = 5.;\n  return o.m();\n}\n`,
     ],
     [
+      "the caller's object is written through a cell",
+      after('p'),
+      'const p = new P();\nconst d = { go(): void { p.x = 9.; } };\nreturn g(p, d);',
+      `${P}function g(p: P, d: { go(): void }): f32 {\n  ${o}  d.go();\n  return o.m();\n}\n`,
+    ],
+    [
       'an array is filled',
       after('a'),
       'const a: array<f32, 2> = [1., 2.];\nconst o = { m(): f32 { return a[0]; } };\n' +

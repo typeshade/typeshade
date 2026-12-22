@@ -1,13 +1,13 @@
 import type ts from 'typescript';
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
-import { typeKey, type ShaderType } from '../../../core/ir/types.js';
+import type { ShaderType } from '../../../core/ir/types.js';
 import { eachExpr, eachStmtExpr } from '../../../core/ir/visit.js';
 import { TS_CODES } from '../codes.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { wantCell } from '../function-values/cells/registry.js';
-import type { LoweringScope } from '../context.js';
 import { classFunctionOf } from '../lower/class-methods/model.js';
 import { pushDiag } from '../lower/push-diag.js';
+import { eachWrite, paramsOf, placeOf, sharedPartsWrittenBy } from './written-while-held.js';
 
 export interface CopiedCapture {
   readonly owner: string;
@@ -32,48 +32,12 @@ export function noteCopiedCapture(sourceFile: ts.SourceFile, copy: CopiedCapture
 
 export const isObjectType = (t: ShaderType): boolean => t.kind === 'struct' || t.kind === 'array';
 
-export function partsOf(type: ShaderType, scope: LoweringScope): ReadonlySet<string> {
-  const parts = new Set<string>();
-  const take = (t: ShaderType): void => {
-    if (!isObjectType(t) || parts.has(typeKey(t))) return;
-    parts.add(typeKey(t));
-    if (t.kind === 'array') take(t.elem);
-    if (t.kind === 'struct') for (const f of scope.structByName(t.name)?.fields ?? []) take(f.type);
-  };
-  take(type);
-  return parts;
-}
-
-function writtenParts(funcs: readonly FuncDecl[]): ReadonlySet<string> {
+function writtenParts(funcs: ReadonlyMap<string, FuncDecl>): ReadonlySet<string> {
   const written = new Set<string>();
-  const takeOwners = (place: Expr): void => {
-    let at = place;
-    while (at.op === 'member' || at.op === 'index') {
-      at = at.base;
-      written.add(typeKey(at.type));
-    }
-  };
-  const walk = (s: Stmt): void => {
-    if (s.s === 'assign' || s.s === 'assignOp') takeOwners(s.target);
-    const visit = (e: Expr): void => {
-      if (e.op !== 'call' || e.declRef === undefined) return;
-      const params = (e.declRef as FuncDecl).params;
-      e.args.forEach((a, i) => {
-        if (params[i]?.mode !== 'inout') return;
-        written.add(typeKey(a.type));
-        takeOwners(a);
-      });
-    };
-    eachStmtExpr(s, (e) => eachExpr(e, visit), walk);
-  };
-  for (const f of funcs) if (classFunctionOf(f)?.kind !== 'ctor') f.body.forEach(walk);
+  for (const f of funcs.values())
+    if (classFunctionOf(f)?.kind !== 'ctor')
+      eachWrite(f.body, funcs, ({ owners }) => owners.forEach((t) => written.add(t)));
   return written;
-}
-
-function placeRoot(e: Expr): string | undefined {
-  let at = e;
-  while (at.op === 'member' || at.op === 'index') at = at.base;
-  return at.op === 'varref' || at.op === 'param' ? at.name : undefined;
 }
 
 interface Site {
@@ -87,21 +51,28 @@ interface Life {
   readonly writes: Site[];
 }
 
-function lifeOf(body: readonly Stmt[], irName: string, literal: string): Life {
+function lifeOf(
+  body: readonly Stmt[],
+  irName: string,
+  literal: string,
+  funcs: ReadonlyMap<string, FuncDecl>,
+): Life {
   const life: Life = { writes: [] };
   let at = 0;
   const walk = (s: Stmt, loops: readonly number[]): void => {
     const site: Site = { at: ++at, loops };
     const inner = s.s === 'for' ? [...loops, site.at] : loops;
     if ((s.s === 'let' || s.s === 'var') && s.name === irName) life.declared ??= site;
-    if ((s.s === 'assign' || s.s === 'assignOp') && placeRoot(s.target) === irName)
+    if ((s.s === 'assign' || s.s === 'assignOp') && placeOf(s.target).root === irName)
       life.writes.push(site);
     const visit = (e: Expr): void => {
       if (e.op === 'construct' && e.type.kind === 'struct' && e.type.name === literal)
         life.made ??= site;
-      if (e.op !== 'call' || e.declRef === undefined) return;
-      const params = (e.declRef as FuncDecl).params;
-      const written = e.args.some((a, i) => params[i]?.mode === 'inout' && placeRoot(a) === irName);
+      if (e.op !== 'call') return;
+      const params = paramsOf(e, funcs);
+      const written = e.args.some(
+        (a, i) => params[i]?.mode === 'inout' && placeOf(a).root === irName,
+      );
       if (written) life.writes.push(site);
     };
     eachStmtExpr(
@@ -114,8 +85,12 @@ function lifeOf(body: readonly Stmt[], irName: string, literal: string): Life {
   return life;
 }
 
-function canBeWrittenAfter(copy: CopiedCapture, owner: FuncDecl): boolean {
-  const { made, declared, writes } = lifeOf(owner.body, copy.irName, copy.literal);
+function canBeWrittenAfter(
+  copy: CopiedCapture,
+  owner: FuncDecl,
+  funcs: ReadonlyMap<string, FuncDecl>,
+): boolean {
+  const { made, declared, writes } = lifeOf(owner.body, copy.irName, copy.literal, funcs);
   if (made === undefined) return writes.length > 0;
   const runsAgain = (w: Site): boolean =>
     w.loops.some((l) => made.loops.includes(l) && declared?.loops.includes(l) !== true);
@@ -138,18 +113,19 @@ export function settleCopiedCaptures(
   const mine = copies.get(sourceFile) ?? [];
   copies.delete(sourceFile);
   if (mine.length === 0) return;
-  const changed = writtenParts(funcs);
+  const byName = new Map(funcs.map((f) => [f.name, f]));
+  const changed = writtenParts(byName);
   for (const copy of mine) {
-    const owner = funcs.find((f) => f.name === copy.owner);
+    const owner = byName.get(copy.owner);
     if (owner === undefined) continue;
-    const written = canBeWrittenAfter(copy, owner);
+    const holds = (types: ReadonlySet<string>): boolean =>
+      [...copy.parts].some((p) => types.has(p));
+    const written =
+      canBeWrittenAfter(copy, owner, byName) ||
+      (copy.isCallersObject && holds(sharedPartsWrittenBy(copy.owner, byName)));
     if (written && copy.cellable) wantCell(sourceFile, copy.decl);
     else if (written) refuse(copy, writtenAfterwards(copy.name), sourceFile, diagnostics);
-    else if (
-      copy.isCallersObject &&
-      canOutliveTheCall(copy, owner) &&
-      [...copy.parts].some((p) => changed.has(p))
-    )
+    else if (copy.isCallersObject && canOutliveTheCall(copy, owner) && holds(changed))
       refuse(copy, outlivesTheCall(copy.name), sourceFile, diagnostics);
   }
 }

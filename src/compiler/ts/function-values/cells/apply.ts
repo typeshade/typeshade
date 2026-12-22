@@ -15,6 +15,7 @@ import {
   type CelledName,
 } from './registry.js';
 import { settleCopiedCaptures } from '../../object-classes/copied-captures.js';
+import { settleHeldCopies } from '../../object-classes/written-while-held.js';
 import { allocationCounts } from './capacity.js';
 
 function rewriteExpr(by: ReadonlyMap<string, CelledName>, e: Expr): Expr {
@@ -69,6 +70,7 @@ export function applyCells(
   funcs: FuncDecl[],
   diagnostics: TsCompilerDiagnostic[],
 ): ModuleVarDecl[] {
+  settleHeldCopies(sourceFile, funcs);
   settleCopiedCaptures(sourceFile, funcs, diagnostics);
   const rewritten = funcs.map((f) => {
     const by = celledIn(f.name);
