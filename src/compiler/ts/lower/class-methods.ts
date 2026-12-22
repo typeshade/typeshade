@@ -60,6 +60,7 @@ function methodSignature(
   const params = parseParams(written, sourceFile, diagnostics, structs, undefined, {
     owner: shown,
     forbidSelf: !isStatic,
+    references: true,
   });
   if (!params) return undefined;
   if (caller !== undefined) {
@@ -308,7 +309,7 @@ export function collectClassFunctions(
             diagnostics,
             structs,
             undefined,
-            { owner: shown, forbidSelf: true },
+            { owner: shown, forbidSelf: true, references: true },
           )
         : [];
       if (!params) {

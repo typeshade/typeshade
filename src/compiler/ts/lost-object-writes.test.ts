@@ -6,7 +6,7 @@ import { bothHalves, bothRefuse, bothTake } from '../../testing/both-halves.js';
 import { compile } from './compile.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { refuseLostObjectWrites } from './lower/caller-object-writes.js';
-import { load } from '../../testing/growing-load.js';
+import { load, type Call } from '../../testing/growing-load.js';
 
 const HEAD = `"use typeshade";
 class In { w: f32 = 0.; }
@@ -80,6 +80,22 @@ describe('a parameter assigned whole on some paths only (#2814)', () => {
     [
       'a clause that breaks first',
       'switch (n) { default: { if (n > 1) { break; } c = new Cell(); } } c.v = 5.;',
+    ],
+    [
+      'one clause of a switch with no default',
+      'switch (n) { case 1: { c = new Cell(); break; } } c.v = 5.;',
+    ],
+    [
+      'two labels of one clause',
+      'switch (n) { case 1: case 2: { c = new Cell(); break; } default: { } } c.v = 5.;',
+    ],
+    [
+      'a loop that breaks first',
+      'for (let i: u32 = 0; i < 2; i++) { if (n > 0) { break; } c = new Cell(); } c.v = 5.;',
+    ],
+    [
+      'a loop that continues first',
+      'for (let i: u32 = 0; i < 2; i++) { if (n > 0) { continue; } c = new Cell(); } c.v = 5.;',
     ],
     ['a local function that no one calls', 'const f = (): void => { c = new Cell(); }; c.v = 5.;'],
     ['a write by a function', 'if (n > 0) { c = new Cell(); } set(c);'],
@@ -520,6 +536,45 @@ describe('a function handed to an array method by its name (#2814)', () => {
     );
   });
 
+  const starts: readonly (readonly [string, string, string])[] = [
+    ['that has a name', 'count', 'q.reduce(count, e)'],
+    ['that is the first element', 'count', 'q.reduce(count)'],
+    ['that the function does not give back', 'last', 'q.reduce(last, new Cell())'],
+  ];
+  it.each(starts)('refuses an accumulator %s', (_, fn, call) => {
+    bothRefuse(
+      called(
+        `function count(a: Cell, c: Cell): Cell { a.v += c.v; return a; }
+         function last(a: Cell, c: Cell): Cell { a.v += 1.; return c; }`,
+        `${CELL} ${CELLS} const r = ${call}; return r.v + e.v;`,
+      ),
+      'TS8099',
+      forLoop(fn, 'a', 'the object it starts from may already have a name', 'q.reduce'),
+    );
+  });
+
+  it('refuses a new array where no local can hold it', () => {
+    bothRefuse(
+      called(
+        'function make(): array<Cell, 2> { return [new Cell(), new Cell()]; }',
+        'let s = 0.; while (!make().some(over)) { s += 1.; if (s > 3.) { break; } } return s;',
+      ),
+      'TS8099',
+      forLoop('over', 'c', '"make()" is an array that no name holds', 'make().some'),
+    );
+  });
+
+  it('refuses the array of a function that writes it first', () => {
+    bothRefuse(
+      called(
+        'function first(q: array<Cell, 2>): array<Cell, 2> { q[0].v = 9.; return q; }',
+        `${CELLS} first(q).forEach(set); return q[0].v;`,
+      ),
+      'TS8099',
+      forLoop('set', 'c', '"first(q)" may be an array that already has a name', 'first(q).forEach'),
+    );
+  });
+
   it("refuses a kernel function's array with no size", () => {
     bothRefuse(
       `${HEAD}export function k(q: array<Cell>): void { q.forEach(set); }`,
@@ -579,7 +634,93 @@ describe('a function that takes values, and writes a second name of a part (#281
   });
 });
 
+describe('a function that hands its array to an array method (#2814)', () => {
+  const ADD_ALL = 'go(q: array<Cell, 2>): f32 { q.forEach(set); return q[0].v; }';
+
+  it('refuses a write of its own beside it in a method', () => {
+    bothRefuse(
+      called(
+        'class M { go(q: array<Cell, 2>): void { q.forEach(set); q[0].v = 1.; } }',
+        `${CELLS} new M().go(q); return q[0].v;`,
+      ),
+      'TS8018',
+      [copied('q'), copied('q')],
+    );
+  });
+
+  it('refuses it in a setter', () => {
+    bothRefuse(
+      called(
+        `class M { n: f32 = 0.; set all(q: array<Cell, 2>) { q.forEach(set); this.n = 1.; } }`,
+        'const m = new M(); m.all = [new Cell(), new Cell()]; return m.n;',
+      ),
+      'TS8018',
+      copied('q'),
+    );
+  });
+
+  it('refuses one array under two names', () => {
+    bothRefuse(
+      called(
+        'class M { go(p: array<Cell, 2>, r: array<Cell, 2>): f32 { p.forEach(set); return r[0].v; } }',
+        `${CELLS} return new M().go(q, q);`,
+      ),
+      'TS8074',
+      'This call hands "q" to "M.go" twice, and "M.go" writes one of the two: one object under ' +
+        'two names inside "M.go", which is not supported yet (change 0142, stage 2). Pass two ' +
+        'variables, or give "M.go" one parameter for it.',
+    );
+  });
+
+  it('refuses its own part under this', () => {
+    bothRefuse(
+      called(
+        `class M {
+           q: array<Cell, 2> = [new Cell(), new Cell()];
+           go(p: array<Cell, 2>): f32 { p.forEach(set); return this.q[0].v; }
+         }`,
+        'const m = new M(); return m.go(m.q);',
+      ),
+      'TS8074',
+      'This call hands "m" to "M.go" twice, and "M.go" writes one of the two: one object under ' +
+        'two names inside "M.go", which is not supported yet (change 0142, stage 2). Pass two ' +
+        'variables, or give "M.go" one parameter for it.',
+    );
+  });
+
+  it('refuses a new array where no local can hold it', () => {
+    bothRefuse(
+      called(
+        `class M { ${ADD_ALL} } function make(): array<Cell, 2> { return [new Cell(), new Cell()]; }`,
+        'const m = new M(); let s = 0.; while (m.go(make()) < s) { s -= 1.; } return s;',
+      ),
+      'TS8073',
+      '"M.go" writes its parameter "q", the caller\'s object (q: array<Cell, 2>), and "make()" ' +
+        'is a value nothing holds, so there is no place to write. Keep it in a let and pass the let.',
+    );
+  });
+});
+
+const notCallable = (fn: string, parameter: string): string =>
+  `${fn} cannot be called from host code: parameter "${parameter}" is the caller's object, ` +
+  `which the function writes, and a host call of it is not supported yet (change 0142, stage ` +
+  `2); call it from a function of the module`;
+
 describe('a host call of a function that writes its object (#2814)', () => {
+  it('is refused for a method that hands its array to an array method', async () => {
+    const source = `${HEAD}export class K {
+      n: f32 = 0.;
+      go(q: array<Cell, 2>): void { q.forEach(set); }
+      static all(q: array<Cell, 2>): void { q.forEach(set); }
+    }`;
+    bothTake(source);
+    const m = await load(source);
+    const K = m.call.K as unknown as { new (): { go: Call }; all: Call };
+    expect(() => new K().go([])).toThrow(new TypeError(notCallable('K.go', 'q')));
+    expect(() => K.all([])).toThrow(new TypeError(notCallable('K.all', 'q')));
+    m.dispose();
+  });
+
   const forms: readonly (readonly [string, string])[] = [
     ['a choice', 'export function k(c: Cell, e: Cell): void { const d = c ?? e; d.v = 5.; }'],
     ['a returned this', 'export function k(c: Cell): void { c.self().tick(); }'],
@@ -588,7 +729,7 @@ describe('a host call of a function that writes its object (#2814)', () => {
   it.each(forms)('is refused for %s', async (_, source) => {
     bothTake(HEAD + source);
     await expect(load(HEAD + source).then((m) => m.call.k!({ v: 1 }, { v: 2 }))).rejects.toThrow(
-      "is the caller's object, which the function writes",
+      new TypeError(notCallable('k', source.includes('k(q') ? 'q' : 'c')),
     );
   });
 });

@@ -157,7 +157,7 @@ function everyReturn(
   return every && returns > 0;
 }
 
-export function returnsNewOrParameter(fn: ts.FunctionDeclaration, at: number): boolean {
+export function returnsNewOrParameter(fn: ts.FunctionLikeDeclaration, at: number): boolean {
   const reader = new Reader(fn.getSourceFile());
   const p = fn.parameters[at];
   let assigned = false;
@@ -224,6 +224,12 @@ export function returnsItsParameter(callee: ts.FunctionDeclaration): number | un
     if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.name.text === name) ok = false;
   });
   return ok ? at : undefined;
+}
+
+export function onlyGivesBack(call: ts.CallExpression): ts.Expression | undefined {
+  const callee = fileFunction(call);
+  const at = callee === undefined ? undefined : returnsItsParameter(callee);
+  return at === undefined || callee?.body?.statements.length !== 1 ? undefined : call.arguments[at];
 }
 
 export function aliasedCall(

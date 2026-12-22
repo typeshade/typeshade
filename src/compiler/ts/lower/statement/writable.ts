@@ -130,7 +130,7 @@ export function checkRootNamed(
   return true;
 }
 
-function copiedObjectWrite(name: string): string {
+export function copiedObjectWrite(name: string): string {
   return (
     `Cannot write through parameter "${name}": this kind of function does not take the ` +
     `caller's object yet (change 0142, stage 2). A function of the file or of a namespace ` +

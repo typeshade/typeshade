@@ -2,12 +2,12 @@
 import ts from 'typescript';
 import type { Expr, FuncDecl } from '../../../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
-import type { LoweringScope } from '../../context.js';
+import { writeRules, type LoweringScope } from '../../context.js';
 import { TS_CODES } from '../../codes.js';
-import { isNewObject, returnsNewOrParameter } from '../../new-object.js';
-import { functionAt } from '../../object-reference/functions.js';
-import { bare } from '../../object-reference/places.js';
-import { originsOf } from '../../object-reference/origins.js';
+import { isNewObject, onlyGivesBack, returnsNewOrParameter } from '../../new-object.js';
+import { functionsGivenBy } from '../../object-reference/callees.js';
+import { bare, rootOf } from '../../object-reference/places.js';
+import { copiedObjectWrite } from '../statement/writable.js';
 import type { Method } from './loop-function.js';
 import { push } from './push.js';
 
@@ -64,11 +64,28 @@ export function writtenReceiver(
     if (!scope.canHoist()) return refuse(`"${text}" is an array that no name holds`);
     return { place: scope.hoistVar('_arg', recv) };
   }
-  const named = bare(site.receiver);
-  if (!isPlace(named) || originsOf(named, sourceFile).length === 0)
-    return refuse(`"${text}" may be an array that already has a name`);
+  const named = placeIn(site.receiver);
+  if (named === undefined) return refuse(`"${text}" may be an array that already has a name`);
+  const root = rootOf(named)?.name;
+  const held = root === undefined ? undefined : scope.resolve(root.text);
+  const rules = held === undefined ? undefined : writeRules(held);
+  if (rules?.kind === 'param' && rules.reference !== true && rules.space !== 'storage')
+    return push(
+      diagnostics,
+      sourceFile,
+      site.callback,
+      copiedObjectWrite(root!.text),
+      TS_CODES.ASSIGN_TARGET,
+    );
   const place = scope.lower.lvalue(named, sourceFile, scope, diagnostics, true);
   return place === undefined ? undefined : { place };
+}
+
+function placeIn(receiver: ts.Expression): ts.Expression | undefined {
+  const e = bare(receiver);
+  const given = ts.isCallExpression(e) ? onlyGivesBack(e) : undefined;
+  if (given !== undefined) return placeIn(given);
+  return isPlace(e) ? e : undefined;
 }
 
 function isPlace(e: ts.Expression): boolean {
@@ -81,6 +98,6 @@ function isPlace(e: ts.Expression): boolean {
 function ownAccumulator(site: CallbackSite, sourceFile: ts.SourceFile): boolean {
   const callback = site.callback;
   if (site.init === undefined || !isNewObject(site.init, sourceFile)) return false;
-  const written = ts.isIdentifier(callback) ? functionAt(callback) : undefined;
-  return written !== undefined && returnsNewOrParameter(written, 0);
+  const written = functionsGivenBy(callback);
+  return written.length > 0 && written.every((f) => returnsNewOrParameter(f, 0));
 }

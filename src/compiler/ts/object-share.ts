@@ -2,18 +2,11 @@
 
 import ts from 'typescript';
 import { methodWritesThis, namesOfOneObject } from './object-reference.js';
-import { takesThePlace } from './object-reference/written.js';
+import { calleesOf } from './object-reference/callees.js';
+import { writesArgument } from './object-reference/written.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import { aliasedCall, isObjectType, newObject } from './new-object.js';
-import {
-  Reader,
-  eachOwn,
-  isPlainPlace,
-  isPropertyName,
-  isStatement,
-  loopsAround,
-  within,
-} from './source-types.js';
+import { Reader, eachOwn, isPlainPlace, isStatement, loopsAround, within } from './source-types.js';
 import {
   type Fn,
   type Step,
@@ -24,7 +17,6 @@ import {
   ASSIGNS,
   ownerOf,
 } from './object-share/uses.js';
-import { fileFunction } from './object-reference/functions.js';
 import { ARRAY_MUTATORS, bare, rootOf } from './object-reference/places.js';
 import { callsArrayMethod } from './array-receiver.js';
 
@@ -68,14 +60,14 @@ export function sharedObjects(
   };
 
   const usedAfter = (id: ts.Identifier, d: ts.Node, stored: ts.Node): boolean => {
-    const names = namesOfOneObject(id.text, body, sourceFile);
+    const named = namesOfOneObject(id, body, sourceFile);
     const loops = loopsAround(stored, body).filter((l) => !within(d, l));
     if (loops.length > 0) return true;
     let statement: ts.Node = stored;
     while (statement.parent !== undefined && !isStatement(statement)) statement = statement.parent;
     let hit = false;
     const walk = (n: ts.Node): void => {
-      if (ts.isIdentifier(n) && names.has(n.text) && n !== id && !isPropertyName(n)) {
+      if (ts.isIdentifier(n) && n !== id && named(n)) {
         if (n.getStart(sourceFile) >= stored.end || within(n, statement)) hit = true;
         for (let at = n.parent; at !== undefined && at !== body; at = at.parent)
           if (ts.isFunctionLike(at)) hit = true;
@@ -174,33 +166,27 @@ export function sharedObjects(
 
   const absent = (t: ts.TypeNode | undefined): boolean => t !== undefined && ts.isUnionTypeNode(t);
   eachOwn(body, (n) => {
-    const callee = ts.isCallExpression(n) ? fileFunction(n) : undefined;
-    if (!ts.isCallExpression(n) || callee === undefined) return;
+    if (!ts.isCallExpression(n)) return;
     n.arguments.forEach((a, i) => {
-      const q = callee.parameters[i];
       const root = rootOf(a);
-      if (
-        q === undefined ||
-        !takesThePlace(q, sourceFile) ||
-        (root === undefined && !rootIsThis(a))
-      )
-        return;
-      const mine =
-        root === undefined ? new Set(['this']) : namesOfOneObject(root.name.text, body, sourceFile);
+      if ((root === undefined && !rootIsThis(a)) || !writesArgument(n, i, sourceFile)) return;
+      const callees = calleesOf(n);
+      const absentAt = (k: number): boolean => callees.some((c) => absent(c.parameters[k]?.type));
+      const mine = root === undefined ? undefined : namesOfOneObject(root.name, body, sourceFile);
       n.arguments.forEach((b, j) => {
         if (j === i || !objectLike(b) || newObject(b, reader)) return;
         if (
           isPlainPlace(a, sourceFile) &&
           isPlainPlace(b, sourceFile) &&
-          !absent(q.type) &&
-          !absent(callee.parameters[j]?.type)
+          !absentAt(i) &&
+          !absentAt(j)
         )
           return;
         const hit = (m: ts.Node): boolean =>
-          (ts.isIdentifier(m) && mine.has(m.text)) ||
-          (m.kind === ts.SyntaxKind.ThisKeyword && mine.has('this')) ||
+          (ts.isIdentifier(m) && mine?.(m) === true) ||
+          (m.kind === ts.SyntaxKind.ThisKeyword && mine === undefined) ||
           ts.forEachChild(m, hit) === true;
-        const shown = callee.name?.text ?? '';
+        const shown = n.expression.getText(sourceFile);
         if (hit(b) && !out.some((o) => o.node === n))
           out.push({
             node: n,
@@ -305,10 +291,8 @@ export function sharedObjects(
           )
             put(at);
         }
-        const callee = fileFunction(t);
         t.arguments.forEach((a, i) => {
-          const q = callee?.parameters[i];
-          if (q !== undefined && takesThePlace(q, sourceFile) && holds(a, place, false)) put(at);
+          if (holds(a, place, false) && writesArgument(t, i, sourceFile)) put(at);
         });
       }
       const receiver = accessorReceiver(t, sourceFile);

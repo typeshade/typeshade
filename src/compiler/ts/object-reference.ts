@@ -2,7 +2,7 @@
 
 import ts from 'typescript';
 import { aliasedCall } from './new-object.js';
-import { Reader } from './source-types.js';
+import { isPropertyName, Reader } from './source-types.js';
 import { originsOf } from './object-reference/origins.js';
 import { bare, writeTargets } from './object-reference/places.js';
 import { mayRun, type Running } from './object-reference/members.js';
@@ -119,15 +119,16 @@ function writesThis(m: Running): boolean {
 }
 
 export function namesOfOneObject(
-  name: string,
+  name: ts.Identifier,
   body: ts.Node,
   sourceFile: ts.SourceFile,
-): Set<string> {
-  const names = new Set([name]);
+): (id: ts.Identifier) => boolean {
   const reader = new Reader(sourceFile);
+  const declared = (id: ts.Identifier): ts.Node | string => reader.declOf(id.text, id) ?? id.text;
+  const names = new Set([declared(name)]);
   for (let grew = true; grew;) {
     grew = false;
-    const join = (a: string, b: string): void => {
+    const join = (a: ts.Node | string, b: ts.Node | string): void => {
       if (names.has(a) === names.has(b)) return;
       names.add(a);
       names.add(b);
@@ -138,18 +139,17 @@ export function namesOfOneObject(
         const init = bare(n.initializer);
         const from = aliasedCall(n)?.argument ?? init;
         for (const { root, place, whole } of originsOf(from, sourceFile))
-          if (ts.isIdentifier(root) && (whole || reader.isObject(place)))
-            join(root.text, n.name.text);
+          if (ts.isIdentifier(root) && (whole || reader.isObject(place))) join(declared(root), n);
       }
       if (ts.isForOfStatement(n) && ts.isVariableDeclarationList(n.initializer)) {
         const d = n.initializer.declarations[0];
         for (const { root } of originsOf(n.expression, sourceFile))
           if (d !== undefined && ts.isIdentifier(d.name) && ts.isIdentifier(root))
-            join(root.text, d.name.text);
+            join(declared(root), d);
       }
       ts.forEachChild(n, find);
     };
     find(body);
   }
-  return names;
+  return (id) => !isPropertyName(id) && names.has(declared(id));
 }

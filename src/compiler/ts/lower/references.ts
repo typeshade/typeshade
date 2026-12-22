@@ -25,8 +25,7 @@ import {
 } from '../context.js';
 import { diagnosticAtSpan, makeDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
-import { fileFunction } from '../object-reference/functions.js';
-import { referenceOf } from '../object-reference/written.js';
+import { writesArgument } from '../object-reference/written.js';
 import { checkPlaceWritable } from './statement/writable.js';
 import { refuseLostObjectWrites } from './caller-object-writes.js';
 
@@ -35,8 +34,7 @@ export function writesThroughArgument(
   index: number,
   sourceFile: ts.SourceFile,
 ): boolean {
-  const p = fileFunction(call)?.parameters[index];
-  return p !== undefined && referenceOf(p, sourceFile) !== undefined;
+  return writesArgument(call, index, sourceFile);
 }
 
 function bare(e: ts.Expression): ts.Expression {
@@ -208,6 +206,17 @@ function partAtOnce(a: Expr, b: Expr): boolean {
   return false;
 }
 
+function namesIt(f: FuncDecl, name: string): boolean {
+  let found = false;
+  for (const s of f.body as readonly Stmt[])
+    eachStmtExpr(s, (e) =>
+      eachExpr(e, (x) => {
+        found ||= (x.op === 'param' || x.op === 'varref') && x.name === name;
+      }),
+    );
+  return found;
+}
+
 export function checkReferenceAliases(
   funcs: readonly FuncDecl[],
   bindings: readonly BindingDecl[],
@@ -235,7 +244,7 @@ export function checkReferenceAliases(
       const refs: { root: string; writes: boolean; place: Expr; taken: boolean }[] = [];
       callee.params.forEach((p, i) => {
         const object = p.type.kind === 'struct' || p.type.kind === 'array';
-        if (p.mode !== 'inout' && !object) return;
+        if (p.mode !== 'inout' && !(object && namesIt(callee, p.name))) return;
         const root = x.args[i] === undefined ? undefined : rootOf(x.args[i]!);
         if (root !== undefined)
           refs.push({

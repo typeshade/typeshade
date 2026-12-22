@@ -1,7 +1,7 @@
 // Implements: Rule 7.10 (docs/language-design.md; traced in reqs/).
 
 import ts from 'typescript';
-import { referenceOf } from './object-reference/written.js';
+import { writesArgument } from './object-reference/written.js';
 import { isUndefinedLiteral, optionalTestOperand, writesUndefinedUnion } from './optional.js';
 
 export type Narrowing = 'absent' | number | { readonly sources: readonly (ts.Expression | null)[] };
@@ -187,22 +187,6 @@ function pathText(e: ts.Expression): string | undefined {
   return undefined;
 }
 
-function referenceParams(sourceFile: ts.SourceFile): ReadonlyMap<string, ReadonlySet<number>> {
-  const out = new Map<string, Set<number>>();
-  const visit = (n: ts.Node): void => {
-    if (ts.isFunctionDeclaration(n) && n.name !== undefined) {
-      const refs = new Set<number>();
-      n.parameters.forEach((p, i) => {
-        if (referenceOf(p, sourceFile) !== undefined) refs.add(i);
-      });
-      if (refs.size > 0) out.set(n.name.text, refs);
-    }
-    ts.forEachChild(n, visit);
-  };
-  visit(sourceFile);
-  return out;
-}
-
 function writingMethods(sourceFile: ts.SourceFile): ReadonlySet<string> {
   const out = new Set<string>();
   const writesThis = (body: ts.Node): boolean => {
@@ -253,7 +237,6 @@ function writingMethods(sourceFile: ts.SourceFile): ReadonlySet<string> {
 
 function walkFile(sourceFile: ts.SourceFile): ReadonlyMap<ts.Node, Narrowing> {
   const result = new Map<ts.Node, Narrowing>();
-  const references = referenceParams(sourceFile);
   const writers = writingMethods(sourceFile);
 
   const walkFunction = (
@@ -378,14 +361,10 @@ function walkFile(sourceFile: ts.SourceFile): ReadonlyMap<ts.Node, Narrowing> {
     const callWrites = (e: ts.CallExpression, s: State): State => {
       let after = s;
       const callee = skipParens(e.expression);
-      if (ts.isIdentifier(callee)) {
-        const refs = references.get(callee.text);
-        if (refs !== undefined) {
-          e.arguments.forEach((arg, i) => {
-            if (refs.has(i)) after = written(arg, after, undefined);
-          });
-        }
-      }
+      e.arguments.forEach((arg, i) => {
+        if (trackedOf(arg) !== null && writesArgument(e, i, sourceFile))
+          after = written(arg, after, undefined);
+      });
       if (ts.isPropertyAccessExpression(callee) && writers.has(callee.name.text)) {
         after = written(callee.expression, after, undefined);
       }

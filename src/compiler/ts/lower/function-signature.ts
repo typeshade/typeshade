@@ -130,7 +130,7 @@ export function parseSignature(
     {
       fnName: name,
       mayBeKernel: stageInfo.stage === undefined && isExported(node),
-      references: stageInfo.stage === undefined && node.typeParameters === undefined,
+      references: stageInfo.stage === undefined,
     },
   );
   if (!params) return undefined;

@@ -1,9 +1,8 @@
 import ts from 'typescript';
 import { methodWritesThis } from '../object-reference.js';
-import { takesThePlace } from '../object-reference/written.js';
+import { writesArgument } from '../object-reference/written.js';
 import { Reader, eachOwn } from '../source-types.js';
 import { type Fn, stepsOf, accessorReceiver, eachRunBy } from './uses.js';
-import { fileFunction } from '../object-reference/functions.js';
 import { bare, writeTargets } from '../object-reference/places.js';
 
 export interface ReassignedObject {
@@ -54,11 +53,8 @@ export function reassignedObjects(fn: Fn, sourceFile: ts.SourceFile): Reassigned
         }
       }
       if (ts.isCallExpression(m)) {
-        const callee = fileFunction(m);
         m.arguments.forEach((a, i) => {
-          const q = callee?.parameters[i];
-          if (q !== undefined && takesThePlace(q, sourceFile) && rootNameOf(a) === array)
-            replaced = at;
+          if (rootNameOf(a) === array && writesArgument(m, i, sourceFile)) replaced = at;
         });
         if (
           ts.isPropertyAccessExpression(m.expression) &&

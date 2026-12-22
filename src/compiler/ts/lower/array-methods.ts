@@ -17,24 +17,16 @@ import { heldCallback } from '../function-values/held-callback.js';
 import { movePendingShares } from './pending-shares.js';
 import { push } from './array-methods/push.js';
 import { bare, rootKey, pathRoot, rebase, pathKey } from './array-methods/capture-path.js';
+import { CALLBACK_METHODS } from '../object-reference/callback-methods.js';
 import { KERNEL_LOOPS } from './array-methods/loop-limits.js';
 import { lowerValueMethod } from './array-methods/value-methods.js';
 import { loopFunction, type Method } from './array-methods/loop-function.js';
 import { writtenReceiver } from './array-methods/written-receiver.js';
 
-const METHODS: ReadonlyMap<string, string> = new Map([
-  ['map', 'f'],
-  ['forEach', 'f'],
-  ['some', 'p'],
-  ['every', 'p'],
-  ['reduce', 'f'],
-  ['findIndex', 'p'],
-  ['findLastIndex', 'p'],
-]);
 const VALUE_METHODS: ReadonlySet<string> = new Set(['fill', 'indexOf', 'lastIndexOf', 'includes']);
 
 export const isArrayMethod = (name: string): boolean =>
-  METHODS.has(name) || VALUE_METHODS.has(name);
+  CALLBACK_METHODS.has(name) || VALUE_METHODS.has(name);
 
 // Implements: Rule 8.22
 export const otherArrayMethod = (name: string): string =>
@@ -54,7 +46,7 @@ export function lowerArrayMethod(
   if (VALUE_METHODS.has(callee.name.text))
     return lowerValueMethod(node, callee, recv, sourceFile, scope, diagnostics);
   const method = callee.name.text as Method;
-  const hint = METHODS.get(method)!;
+  const hint = CALLBACK_METHODS.get(method)!;
   const written = callee.expression.getText(sourceFile);
   const recvText = written.length > 40 ? 'the array' : written;
   const shown = `${written.length > 40 ? 'xs' : written}.${method}`;

@@ -120,6 +120,25 @@ const isKind = (n: ts.Node, kind: Kind): n is Running =>
       ? ts.isGetAccessorDeclaration(n)
       : ts.isSetAccessorDeclaration(n);
 
+export function constructorsOf(made: ts.Expression): readonly ts.ConstructorDeclaration[] {
+  const sf = made.getSourceFile();
+  const name =
+    made.kind === ts.SyntaxKind.SuperKeyword
+      ? baseNameOf(ts.findAncestor(made, ts.isClassLike)!)
+      : ts.isIdentifier(made)
+        ? made.text
+        : undefined;
+  let owner = name === undefined ? undefined : ownerNamed(name, sf);
+  for (const seen = new Set<Owner>(); owner !== undefined && !seen.has(owner);) {
+    seen.add(owner);
+    const written = owner.members.filter(ts.isConstructorDeclaration).filter((c) => c.body);
+    if (written.length > 0) return written;
+    const base = ts.isClassDeclaration(owner) ? baseNameOf(owner) : undefined;
+    owner = base === undefined ? undefined : ownerNamed(base, sf);
+  }
+  return [];
+}
+
 function extending(owner: Owner, sourceFile: ts.SourceFile): readonly Owner[] {
   const found = new Set<Owner>([owner]);
   for (let size = 0; size !== found.size;) {

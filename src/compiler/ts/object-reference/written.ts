@@ -4,7 +4,7 @@ import { methodWritesThis, readRunsAWrite } from '../object-reference.js';
 import { isPropertyName, Reader } from '../source-types.js';
 import { callbackWritesArray } from './callback-writes.js';
 import { originsOf, readsOf, type Declared } from './origins.js';
-import { fileFunction } from './functions.js';
+import { calleesOf, type Call } from './callees.js';
 import { ARRAY_MUTATORS, bare, writeTargets, writesAnObject } from './places.js';
 
 export interface ObjectWrites {
@@ -50,9 +50,9 @@ export function objectWrites(
 
 export function objectsWrittenBy(n: ts.Node, sourceFile: ts.SourceFile): readonly ts.Expression[] {
   if (ts.isPropertyAccessExpression(n)) return readRunsAWrite(n, sourceFile) ? [n.expression] : [];
-  if (!ts.isCallExpression(n)) return [];
+  if (!ts.isCallExpression(n) && !ts.isNewExpression(n)) return [];
   const out: ts.Expression[] = [];
-  if (ts.isPropertyAccessExpression(n.expression)) {
+  if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression)) {
     const method = n.expression.name.text;
     if (
       ARRAY_MUTATORS.has(method) ||
@@ -61,13 +61,52 @@ export function objectsWrittenBy(n: ts.Node, sourceFile: ts.SourceFile): readonl
     )
       out.push(n.expression.expression);
   }
-  const callee = fileFunction(n);
-  n.arguments.forEach((a, i) => {
-    const q = callee?.parameters[i];
-    if (q !== undefined && takesThePlace(q, sourceFile)) out.push(a);
-  });
-  return out;
+  return [...out, ...(n.arguments ?? []).filter((_, i) => writesArgument(n, i, sourceFile))];
 }
+
+export function writesArgument(call: Call, index: number, sourceFile: ts.SourceFile): boolean {
+  return calleesOf(call).some((callee) => {
+    const q = callee.parameters[index];
+    return q !== undefined && takesThePlace(q, sourceFile);
+  });
+}
+
+function onlyHandsOn(n: ts.Node, sourceFile: ts.SourceFile): boolean {
+  if (ts.isNewExpression(n)) return true;
+  if (!ts.isCallExpression(n)) return false;
+  const { expression } = n;
+  if (ts.isPropertyAccessExpression(expression)) {
+    if (callbackWritesArray(n, sourceFile)) return true;
+    if (
+      ARRAY_MUTATORS.has(expression.name.text) ||
+      methodWritesThis(expression.name.text, sourceFile, expression.expression)
+    )
+      return false;
+  }
+  return !calleesOf(n).some(isOfTheFile);
+}
+
+type WithBody = ts.SignatureDeclaration & { readonly body?: ts.Node | undefined };
+
+export function isOfTheFile(fn: WithBody): boolean {
+  return (
+    ts.isFunctionDeclaration(fn) &&
+    fn.body !== undefined &&
+    fn.typeParameters === undefined &&
+    (ts.isSourceFile(fn.parent) || ts.isModuleBlock(fn.parent))
+  );
+}
+
+const isUntypedArgument = (p: ts.ParameterDeclaration): boolean =>
+  p.type === undefined && (ts.isArrowFunction(p.parent) || ts.isFunctionExpression(p.parent));
+
+const takesWhatItHandsOn = (fn: WithBody): boolean =>
+  fn.body !== undefined &&
+  (ts.isFunctionDeclaration(fn) ||
+    ts.isMethodDeclaration(fn) ||
+    ts.isConstructorDeclaration(fn) ||
+    ts.isArrowFunction(fn) ||
+    ts.isFunctionExpression(fn));
 
 export function takesThePlace(q: ts.ParameterDeclaration, sourceFile: ts.SourceFile): boolean {
   const qualified = (ts.canHaveDecorators(q) ? (ts.getDecorators(q) ?? []) : []).some(
@@ -88,20 +127,21 @@ export function isWrittenObjectParameter(
 ): boolean {
   const known = WRITTEN.get(p);
   if (known !== undefined) return known;
-  const fn = p.parent;
+  const fn: WithBody = p.parent;
   if (
-    !ts.isFunctionDeclaration(fn) ||
-    fn.body === undefined ||
-    fn.typeParameters !== undefined ||
+    !(isOfTheFile(fn) || takesWhatItHandsOn(fn)) ||
     !ts.isIdentifier(p.name) ||
-    !writesAnObject(p.type, sourceFile) ||
+    !(isUntypedArgument(p) || writesAnObject(p.type, sourceFile)) ||
     READING.has(p)
   )
     return false;
   READING.add(p);
-  const w = objectWrites(p.name.text, p, fn.body, sourceFile);
+  const w = objectWrites(p.name.text, p, fn.body!, sourceFile);
   READING.delete(p);
-  const written = w.members.length > 0 && w.wholeAt.length === 0;
+  const written =
+    w.members.length > 0 &&
+    w.wholeAt.length === 0 &&
+    (isOfTheFile(fn) || w.members.every((n) => onlyHandsOn(n, sourceFile)));
   WRITTEN.set(p, written);
   return written;
 }

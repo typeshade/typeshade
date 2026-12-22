@@ -31,6 +31,7 @@ function ownParametersOf(
       : (parseParams(written, site.sf, site.diags, site.structs, undefined, {
           owner,
           forbidSelf,
+          references: true,
         }) ?? stubParams);
   return widths === undefined ? own.map((p) => ({ ...p })) : withWidths(own, written, widths.bound);
 }

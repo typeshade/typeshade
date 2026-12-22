@@ -13,6 +13,7 @@ import { functionContextOf, withoutValueArguments } from '../function-values/arg
 import { isFunctionValue } from '../function-values/registry.js';
 import { captureArguments } from './local-functions/captures.js';
 import { lowerReferenceArgument } from './references.js';
+import { isNewObject } from '../new-object.js';
 import { pushDiag } from './push-diag.js';
 import { TS_CODES } from '../codes.js';
 import {
@@ -107,6 +108,17 @@ export function lowerUserCall(
   const args: Expr[] = [...leading];
   if (preLowered !== undefined) {
     for (const [i, value] of preLowered.entries()) {
+      const param = decl.params[leading.length + i];
+      const from = written[i];
+      if (param?.mode === 'inout' && from !== undefined) {
+        const held = isNewObject(from, sourceFile, value.type) && scope.canHoist();
+        const place = held
+          ? scope.hoistVar('_arg', value)
+          : lowerReferenceArgument(from, param, shown, sourceFile, scope, diagnostics);
+        if (place === undefined) return undefined;
+        args.push(place);
+        continue;
+      }
       const want = decl.params[leading.length + i]?.type;
       const inner = optionalInner(want);
       const fitted =

@@ -54,7 +54,7 @@ export function localCopyFor(
       diags,
       structs,
       undefined,
-      { owner: fn.localName },
+      { owner: fn.localName, references: true },
     );
     const ret = parseReturnType(
       fn.infers ? undefined : fn.node.type,

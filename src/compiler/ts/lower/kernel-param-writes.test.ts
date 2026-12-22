@@ -117,8 +117,34 @@ describe('a kernel function that writes an object of the host (#2814)', () => {
   it.each(places)('reports the writes and no more beside %s', (_, body, writes) => {
     const source = kernel('c: Cell, m: Meter', body);
     const { result } = bothHalves(source);
-    expect(result.diagnostics.map((d) => [d.code, textAt(source, d)])).toEqual(
-      writes.map((w) => ['TS8018', w]),
+    expect(result.diagnostics.map((d) => textAt(source, d))).toEqual([...writes]);
+    bothRefuse(
+      source,
+      'TS8018',
+      writes.map((w) => refusal(w.startsWith('m') ? 'm' : 'c')),
+    );
+  });
+
+  it('refuses fill on a fixed array of a struct', () => {
+    bothRefuse(
+      `${HEAD}class Row { a: array<f32, 4> = [0., 0., 0., 0.]; }
+       export function k(p: array<f32>, r: Row): void { ${LOOP} r.a.fill(1.); }`,
+      'TS8099',
+      '"r.a.fill" writes the array it is called on, which here is a value no name holds: call it ' +
+        'on an array variable by its name, or on a storage binding.',
+    );
+  });
+
+  it('refuses a function that writes a local in a method that ECMAScript stops early', () => {
+    bothRefuse(
+      `${HEAD}export function k(p: array<f32>): void {
+        let n = 0.;
+        if (p.some((x) => { n += 1.; return x > 1.; })) { p[0] = n; }
+      }`,
+      'TS8099',
+      'The function "p.some" is handed writes "n", and on a kernel function\'s array it runs for ' +
+        'every element, where ECMAScript stops at the first that decides. Write "n" in a forEach ' +
+        'or a for loop instead.',
     );
   });
 
