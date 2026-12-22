@@ -45,7 +45,7 @@ fn fs(vo: VsOut) -> @location(0) vec4<f32> {
 fn df64_quotientScale(a: f32, b: f32) -> vec3<f32> {
   let _v0 = abs(a);
   let _v1 = abs(b);
-  let _v2 = select(select(1.0, 18446744073709552000.0, (max(_v0, _v1) < 2.3283064365386963e-10)), 2.3283064365386963e-10, (max(_v0, _v1) > 7.922816251426434e+28));
+  let _v2 = select(select(1.0, 18446744073709552000.0, (max(_v0, _v1) < 1.0)), 2.3283064365386963e-10, (max(_v0, _v1) > 7.922816251426434e+28));
   let _v3 = (_v0 < _v1);
   return vec3<f32>(select((_v2 * 0.5), _v2, _v3), _v2, select(2.0, 1.0, _v3));
 }

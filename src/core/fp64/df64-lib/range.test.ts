@@ -133,6 +133,25 @@ describe.each(['float', 'integer'] as const)(
         expect(large).toBeGreaterThan(name === 'sqr' ? -1 : 50);
       },
     );
+
+    it.each(['div', 'vector_div'])(
+      '%s by a subnormal divisor gives a quotient that fits',
+      (name) => {
+        let large = 0;
+        for (let i = 0; i < 400; i++) {
+          const divisor = Math.fround(mantissa(i) * 2 ** (-149 + (i % 23)));
+          const dividend = Math.fround(mantissa(i + 9) * 2 ** (-24 + (i % 27)));
+          const want = dividend / divisor;
+          if (!Number.isFinite(Math.fround(want))) continue;
+          if (dividend >= 2 ** -4) large++;
+          const [hi, lo] = run[`k_${name}`]!([dividend, 0, divisor, 0]) as [number, number];
+          expect(Math.abs(hi + lo - want) / want, `${dividend} / ${divisor}`).toBeLessThan(
+            RELATIVE,
+          );
+        }
+        expect(large).toBeGreaterThan(10);
+      },
+    );
   },
 );
 
@@ -205,6 +224,15 @@ describe.each(['float', 'integer'] as const)(
     });
   },
 );
+
+it('the flush of a negative subnormal keeps its sign, as a device does', () => {
+  const product = fn('product', { a: f32T, b: f32T }, (p) => p.a.mul(p.b));
+  const { fns } = compileModuleJs(flushSubnormals(module({ funcs: [product] })), {
+    precision: 'f32',
+  });
+  expect(fns['product']!(-(2 ** -100), 2 ** -40)).toBe(-0);
+  expect(fns['product']!(2 ** -100, 2 ** -40)).toBe(0);
+});
 
 describe('the bounds of the library', () => {
   const SMALLEST_NORMAL = 2 ** -126;

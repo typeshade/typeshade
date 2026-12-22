@@ -21,7 +21,7 @@ uniform highp sampler2D _fp64;
 vec3 df64_quotientScale(float a, float b) {
   float _v0 = abs(a);
   float _v1 = abs(b);
-  float _v2 = mix(mix(1.0, 18446744073709552000.0, (max(_v0, _v1) < 2.3283064365386963e-10)), 2.3283064365386963e-10, (max(_v0, _v1) > 7.922816251426434e+28));
+  float _v2 = mix(mix(1.0, 18446744073709552000.0, (max(_v0, _v1) < 1.0)), 2.3283064365386963e-10, (max(_v0, _v1) > 7.922816251426434e+28));
   bool _v3 = (_v0 < _v1);
   return vec3(mix((_v2 * 0.5), _v2, _v3), _v2, mix(2.0, 1.0, _v3));
 }

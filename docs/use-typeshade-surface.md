@@ -6171,9 +6171,11 @@ others scale their operands by a power of two and scale the result back; the bou
   the pair.
 - Each product and each partial sum inside `dot` and inside a matrix multiply is a result of its own,
   so it has to fit.
-- On a device that flushes subnormals, an operand or a result below about 2⁻¹⁰² keeps at most its high
-  word. `normalize` can lose a lane whose result is below about 2⁻¹²², and `mix` a tiny operand
-  beside one above 2¹⁰⁰.
+- An operand or a result below about 2⁻¹⁰² keeps fewer bits than the pair, since its low word is a
+  subnormal. On a device that flushes subnormals it keeps at most its high word, and a subnormal
+  operand is zero.
+- On such a device `normalize` can lose the low word of a lane whose result is below about 2⁻⁹⁶, and
+  the lane itself below about 2⁻¹²². `mix` can lose a tiny operand beside one above 2¹⁰⁰.
 - `sin` and `cos` lose accuracy as the argument grows, through the range reduction. From about 2⁴⁶ no
   digit is correct, and from about 2⁹⁸ a result can lie outside [-1, 1] or be NaN (#2714).
 
