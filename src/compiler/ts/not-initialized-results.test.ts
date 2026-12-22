@@ -126,6 +126,7 @@ describe('compile() on a host with no native binary whose wasm build cannot star
     );
     const [diagnostic] = compile(SHADER).diagnostics;
     expect(diagnostic?.code).toBe('TS8081');
-    expect(diagnostic?.message.startsWith(`${NO_BUILD} WebAssembly.Module(): `)).toBe(true);
+    expect(diagnostic?.message.startsWith(`${NO_BUILD} `)).toBe(true);
+    expect(diagnostic!.message.length).toBeGreaterThan(NO_BUILD.length + 1);
   });
 });

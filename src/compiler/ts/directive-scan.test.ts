@@ -3,7 +3,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { ScriptKind } from 'typescript/ast';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'bun:test';
 import type { TextSpan } from '../../core/text-span.js';
 import { browserLikeHost } from '../../testing/browser-like-host.js';
 import { bothRefuse, bothTake } from '../../testing/both-halves.js';
@@ -106,11 +106,11 @@ describe('the directive read by the scanner', () => {
 
   it('gives the span of the first directive, with the byte order mark counted', () => {
     const text = `${BOM}// c\n"use typeshade";\n${BODY}`;
-    const span = findUseTypeshadeDirective(text, 'a.shade.ts');
+    const span = findUseTypeshadeDirective(text);
     expect(span).toEqual({ start: 6, length: 16 });
     expect(isUseTypeshadeDirective(text, span!)).toBe(true);
     expect(isUseTypeshadeDirective(text, { start: 6, length: 15 })).toBe(false);
-    expect(hasUseTypeshadeDirective(`${BODY}`, 'a.ts')).toBe(false);
+    expect(hasUseTypeshadeDirective(`${BODY}`)).toBe(false);
   });
 });
 
@@ -125,8 +125,8 @@ describe('the directive reads before initCompiler() in a host with no native bin
     try {
       const source = `"use typeshade";\n${BODY}`;
       expect(isTypeshadeSource(source)).toBe(true);
-      expect(hasUseTypeshadeDirective(source, 'a.shade.ts')).toBe(true);
-      expect(findUseTypeshadeDirective(source, 'a.shade.ts')).toEqual({ start: 0, length: 16 });
+      expect(hasUseTypeshadeDirective(source)).toBe(true);
+      expect(findUseTypeshadeDirective(source)).toEqual({ start: 0, length: 16 });
       expect(isTypeshadeSource(BODY)).toBe(false);
       bothRefuse(
         source,

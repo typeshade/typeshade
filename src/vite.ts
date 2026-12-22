@@ -269,7 +269,7 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
           if (dual !== undefined) return { code: dual, map: null };
         }
         if (!scoped && !isOwnModule(packageSources, path) && mentionsFuse(code)) scoped = true;
-        if (isProjectTs(path) && code.includes('use typeshade') && isTypeshadeSource(code, path)) {
+        if (isProjectTs(path) && code.includes('use typeshade') && isTypeshadeSource(code)) {
           const renamed = path.replace(/(\.[cm]?tsx?)$/, '.shade.ts');
           throw new Error(
             `${path} begins with "use typeshade", so it is a shader module, and a host imports a ` +

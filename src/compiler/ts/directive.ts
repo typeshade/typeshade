@@ -19,20 +19,20 @@ function spansIn(text: string): TextSpan[] {
  * string literals count; template literals and concatenations do not. The span is in `text`,
  * a leading byte order mark included. The TypeScript scanner reads it, so it needs no compiler.
  */
-export function findUseTypeshadeDirective(text: string, _fileName: string): TextSpan | undefined {
+export function findUseTypeshadeDirective(text: string): TextSpan | undefined {
   return spansIn(text)[0];
 }
 
 /**
- * True when `text`, parsed as the file `fileName`, contains at least one top-level
+ * True when `text`, read as a TypeScript file, contains at least one top-level
  * `"use typeshade";`.
  */
-export function hasUseTypeshadeDirective(text: string, fileName: string): boolean {
-  return findUseTypeshadeDirective(text, fileName) !== undefined;
+export function hasUseTypeshadeDirective(text: string): boolean {
+  return findUseTypeshadeDirective(text) !== undefined;
 }
 
 /**
- * True when `text`, parsed as a TypeScript file, has a top-level `"use typeshade";` statement
+ * True when `text`, read as a TypeScript file, has a top-level `"use typeshade";` statement
  * at exactly `span` (a span `findUseTypeshadeDirective` returned).
  */
 export function isUseTypeshadeDirective(text: string, span: TextSpan): boolean {

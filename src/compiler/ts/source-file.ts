@@ -451,9 +451,9 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
 }
 
 /** Return whether a TypeScript source string opts into TypeShade with the "use typeshade" directive. */
-export function isTypeshadeSource(source: string, fileName = 'check.ts'): boolean {
+export function isTypeshadeSource(source: string): boolean {
   if (!source.includes(USE_TYPESHADE)) return false;
-  return hasUseTypeshadeDirective(source, fileName);
+  return hasUseTypeshadeDirective(source);
 }
 
 function entryDeclaration(sourceFile: SourceFile, name: string): Node | undefined {

@@ -256,7 +256,7 @@ function importedDocuments(
       if (dep === undefined || seen.has(dep)) continue;
       seen.add(dep);
       const depText = readDocument(dep);
-      if (depText === undefined || !isTypeshadeSource(depText, dep)) continue;
+      if (depText === undefined || !isTypeshadeSource(depText)) continue;
       const path = base !== '' && dep.startsWith(base) ? dep.slice(base.length) : dep;
       out.push({ path, uri: dep, text: depText });
       visit(dep, depText);
