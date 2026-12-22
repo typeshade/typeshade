@@ -4,6 +4,7 @@ import { compileTsSource } from './source-file.js';
 import { TS_CODES } from './codes.js';
 import { compile } from './compile.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
+import { bothRefuse } from '../../testing/both-halves.js';
 
 describe('constant index OOB', () => {
   it('accepts xs[0] and xs[3] on array<f32, 4>', () => {
@@ -256,13 +257,6 @@ describe('constant index bounds in the compiler and editor (#321 control#9)', ()
       1,
     ],
     [
-      'module integer alias',
-      'const A: f32 = 16777216.; const B: f32 = abs((A + 1.) - A); const I: i32 = i32(B);',
-      '',
-      'I',
-      1,
-    ],
-    [
       'local integer alias',
       'const A: f32 = 16777216.; const B: f32 = abs((A + 1.) - A);',
       'const I: i32 = i32(B);',
@@ -276,4 +270,16 @@ describe('constant index bounds in the compiler and editor (#321 control#9)', ()
       expect(result.wgsl).toContain('i32(');
     },
   );
+
+  it('uses the one value of a module integer constant as a proof (Rule 6.3, #2787)', () => {
+    const globals =
+      'const A: f32 = 16777216.; const B: f32 = abs((A + 1.) - A); const I: i32 = i32(B);';
+    bothRefuse(
+      indexed(globals, '', 'I', 'array<f32, 1>'),
+      'TS8016',
+      'Index 1 is out of range for length 1.',
+    );
+    const taken = pairedIndex(indexed(globals, '', 'I', 'array<f32, 2>'));
+    expect(taken.wgsl).toContain('const I: i32 = 1;');
+  });
 });
