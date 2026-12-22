@@ -136,7 +136,11 @@ function usesOf(
     collectLocals(fn.body, owned);
     const uses: Uses = { writes: [], steps: [] };
     const walk = (stmt: Stmt): void => {
-      const step: Step = { reads: new Set(), readAt: new Set(), calls: new Set() };
+      const step: Step = {
+        reads: new Set(),
+        readAt: new Set(),
+        calls: new Set(),
+      };
       uses.steps.push(step);
       let overwritten = stmt.s === 'assign' ? rootOf(stmt.target) : undefined;
       const write = (
@@ -299,40 +303,45 @@ export function warnLostWrites(
       return used.some(reachesWrite) && (references.has(declaration) || used.some(reachesRead));
     });
   };
-  const seen = new Set<string>();
-  for (const fn of ownFuncs) {
-    for (const w of uses.get(fn)?.writes ?? []) {
-      if (!perInvocation.has(w.variable) || reachedWrites.has(w.variable)) continue;
+  const siteOf = (w: Write): string | Write =>
+    w.span === undefined ? w : `${String(w.span.start)}:${w.variable}`;
+  const lost = ownFuncs.flatMap((fn) =>
+    (uses.get(fn)?.writes ?? []).flatMap((w) => {
+      if (!perInvocation.has(w.variable) || reachedWrites.has(w.variable)) return [];
       const reader = reached.find((r) => readsReached(r.funcs, uses, w.variable));
-      if (reader === undefined) continue;
-      const decl = perInvocation.get(w.variable)!;
-      const field = statics.get(decl.name);
-      const written = field ?? moduleVarSourceName(decl);
-      if (isReadBack(w, declaredHere.get(moduleVarSourceName(decl))!)) continue;
-      const diagnostic = diagnosticAtSpan(
-        sourceFile,
-        withoutSemicolon(sourceFile, w.span),
-        nodes.get(fn.name),
-        lostWriteMessage(
-          written,
-          writerName(w, nodes.get(fn.name), sourceFile),
-          reader.entry.name,
-          field === undefined ? 'let' : 'static',
-          hostDeclaration(
-            written,
-            decl.type,
-            structs,
-            sourceFile,
-            nodes.get(fn.name) ?? sourceFile,
-          ),
-        ),
-        TS_CODES.MODULE_VAR_WRITE_LOST,
-        'warning',
-      );
-      const key = `${diagnostic.fileName}:${String(diagnostic.start)}:${String(diagnostic.length)}:${w.variable}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      diagnostics.push(diagnostic);
-    }
+      return reader === undefined ? [] : [{ fn, w, reader }];
+    }),
+  );
+  const observed = new Set(
+    lost
+      .filter(({ w }) =>
+        isReadBack(w, declaredHere.get(moduleVarSourceName(perInvocation.get(w.variable)!))!),
+      )
+      .map(({ w }) => siteOf(w)),
+  );
+  const seen = new Set<string>();
+  for (const { fn, w, reader } of lost) {
+    if (observed.has(siteOf(w))) continue;
+    const decl = perInvocation.get(w.variable)!;
+    const field = statics.get(decl.name);
+    const written = field ?? moduleVarSourceName(decl);
+    const diagnostic = diagnosticAtSpan(
+      sourceFile,
+      withoutSemicolon(sourceFile, w.span),
+      nodes.get(fn.name),
+      lostWriteMessage(
+        written,
+        writerName(w, nodes.get(fn.name), sourceFile),
+        reader.entry.name,
+        field === undefined ? 'let' : 'static',
+        hostDeclaration(written, decl.type, structs, sourceFile, nodes.get(fn.name) ?? sourceFile),
+      ),
+      TS_CODES.MODULE_VAR_WRITE_LOST,
+      'warning',
+    );
+    const key = `${diagnostic.fileName}:${String(diagnostic.start)}:${String(diagnostic.length)}:${w.variable}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    diagnostics.push(diagnostic);
   }
 }

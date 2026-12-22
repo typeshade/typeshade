@@ -27,10 +27,21 @@ function inStatements(statements: readonly ts.Statement[], name: string): ts.Nod
   return signature;
 }
 
+function hoisted(node: ts.Node, name: string): ts.Node | undefined {
+  return ts.forEachChild(node, (child) => {
+    if (ts.isFunctionLike(child) || ts.isClassLike(child)) return undefined;
+    const found =
+      ts.isVariableDeclarationList(child) && (child.flags & ts.NodeFlags.BlockScoped) === 0
+        ? inList(child, name)
+        : undefined;
+    return found ?? hoisted(child, name);
+  });
+}
+
 function declaredIn(scope: ts.Node, name: string): ts.Node | undefined {
   if (ts.isFunctionLike(scope)) {
     const own = ts.isFunctionExpression(scope) && scope.name?.text === name ? scope : undefined;
-    return scope.parameters.find((p) => binds(p.name, name)) ?? own;
+    return scope.parameters.find((p) => binds(p.name, name)) ?? hoisted(scope, name) ?? own;
   }
   if (ts.isBlock(scope) || ts.isSourceFile(scope) || ts.isModuleBlock(scope))
     return inStatements(scope.statements, name);
@@ -133,6 +144,7 @@ export function anyMembersNamed(
         (m) =>
           nameOf(m) === name &&
           (ts.isAccessor(m) ||
+            (ts.isPropertyDeclaration(m) && isStaticMember(m)) ||
             (called && (ts.isMethodDeclaration(m) || ts.isPropertyDeclaration(m)))),
       ),
     );

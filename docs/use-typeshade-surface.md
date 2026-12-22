@@ -3422,7 +3422,8 @@ call argument is the exception: another read of the variable in the statement co
 function that nothing instantiates, counts in the same way: the check reads its source, and counts a
 name only when it resolves by scope to the variable or to a function of the file. A method call whose
 receiver the source does not name, such as `o.bump()`, counts each method `bump` of the file's
-classes.
+classes. A read of a property of
+such a receiver, such as `k.n` or a destructured `n`, counts each static field `n` of those classes.
 
 The check reads one file. It warns for a variable that the checked file declares, and it counts
 only that file's entries and kernels, so `compile()` of a file and the editor on it give the same

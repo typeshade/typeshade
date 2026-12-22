@@ -53,13 +53,24 @@ function referencesIn(fn: Declared, sourceFile: ts.SourceFile): Set<ts.Node> {
   };
   const destructure = (pattern: ts.ObjectBindingPattern, from: ts.Expression): void => {
     const receiver = receiverOf(from);
-    if (receiver === undefined) return;
     for (const element of pattern.elements) {
       const key = element.propertyName ?? element.name;
-      if (element.dotDotDotToken !== undefined) add(receiver.holder.members);
+      if (element.dotDotDotToken !== undefined) add(receiver?.holder.members ?? []);
       else if (ts.isIdentifier(key) || ts.isStringLiteral(key) || ts.isPrivateIdentifier(key))
-        add(membersNamed(receiver, key.text));
+        add(
+          receiver === undefined
+            ? anyMembersNamed(sourceFile, key.text, false)
+            : membersNamed(receiver, key.text),
+        );
     }
+  };
+  const access = (from: ts.Expression, name: string, called: boolean): void => {
+    const receiver = receiverOf(from);
+    add(
+      receiver === undefined
+        ? anyMembersNamed(sourceFile, name, called)
+        : membersNamed(receiver, name),
+    );
   };
   const visit = (node: ts.Node): void => {
     if (ts.isExpressionWithTypeArguments(node)) visit(node.expression);
@@ -67,13 +78,13 @@ function referencesIn(fn: Declared, sourceFile: ts.SourceFile): Set<ts.Node> {
     else if (ts.isIdentifier(node)) {
       if (!isName(node)) add([declarationNamed(node.text, node)]);
     } else if (ts.isPropertyAccessExpression(node)) {
-      const receiver = receiverOf(node.expression);
-      const name = node.name.text;
-      add(
-        receiver === undefined
-          ? anyMembersNamed(sourceFile, name, isCalled(node))
-          : membersNamed(receiver, name),
-      );
+      access(node.expression, node.name.text, isCalled(node));
+      visit(node.expression);
+    } else if (
+      ts.isElementAccessExpression(node) &&
+      ts.isStringLiteralLike(node.argumentExpression)
+    ) {
+      access(node.expression, node.argumentExpression.text, isCalled(node));
       visit(node.expression);
     } else if (
       ts.isBinaryExpression(node) &&

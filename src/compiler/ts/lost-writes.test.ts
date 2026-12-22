@@ -756,3 +756,62 @@ ${entryReads('C.n')}`,
     expect(got).toEqual({ main: silent, lib: silent });
   });
 });
+
+const counter = `class C {
+  static n: f32 = 0;
+  static set(v: f32) { C.n = v; }
+}`;
+const readsStatic = `@fragment export function fs(p: builtin<"position">): vec4 {
+  return vec4(C.n, 0., 0., 1.);
+}`;
+
+describe('TS8082 counts an inherited static method as the method it copies', () => {
+  it.each([
+    [
+      'the base method is called beside the read',
+      'class E extends C { static both(v: f32): f32 { C.set(v); return C.n; } }',
+    ],
+    [
+      'the copy is called beside the read',
+      'class E extends C { static both(v: f32): f32 { E.set(v); return E.n; } }',
+    ],
+    [
+      'the subclass is exported',
+      'export class E extends C { static both(v: f32): f32 { C.set(v); return C.n; } }',
+    ],
+  ])('silent when %s', (_, subclass) => {
+    bothTake(program(`${counter}\n${subclass}\n${readsStatic}`));
+  });
+
+  it('warns once when nothing reads beside either', () => {
+    warnsBoth(
+      program(`${counter}\nclass E extends C {}\n${readsStatic}`),
+      [message('C.n', 'C.set', 'uniform<f32>', 'a static field')],
+      ['C.n = v'],
+    );
+  });
+});
+
+describe('TS8082 counts a static read through a receiver it cannot name', () => {
+  it.each([
+    ['an alias', 'g<T>(x: T): f32 { const K = C; C.set(1.); return K.n; }'],
+    ['a typeof parameter', 'g<T>(k: typeof C, x: T): f32 { C.set(1.); return k.n; }'],
+    ['a destructuring', 'g<T>(k: typeof C, x: T): f32 { C.set(1.); const { n } = k; return n; }'],
+    ['an element access', 'g<T>(x: T): f32 { C.set(1.); return C["n"]; }'],
+  ])('silent through %s', (_, body) => {
+    bothTake(program(`${counter}\nexport function ${body}\n${readsStatic}`));
+  });
+});
+
+describe('TS8082 reads a var as a name of its whole function', () => {
+  it('warns when the var of a for initializer hides the variable', () => {
+    warnsBoth(
+      program(`let time: f32 = 0;
+export function setTime(v: f32) { time = v; }
+export function g<T>(x: T) { for (var time: f32 = 0.; time < 1.; time++) {} setTime(time); }
+${readsTime}`),
+      [message('time', 'setTime', 'uniform<f32>')],
+      ['time = v'],
+    );
+  });
+});
