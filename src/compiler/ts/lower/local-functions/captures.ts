@@ -57,6 +57,8 @@ export function liftCaptures(
   handed: ReadonlyMap<ts.Node, FuncDecl> = new Map(),
 ): void {
   const isLocalFunction = declaresFunction;
+  const ofHanded = (param: ts.Node): readonly CaptureKey[] =>
+    file.captures.get(handed.get(param)?.name ?? '') ?? [];
   const at = new Map<FuncDecl, Map<ts.Node, Lifted>>();
   for (const l of lifted) {
     const owner = callees.get(l.fn.ownerName);
@@ -91,7 +93,9 @@ export function liftCaptures(
           const owner = around === undefined ? undefined : l.around.get(around);
           const callee = owner === undefined ? byDecl.get(g) : at.get(owner)?.get(g);
           if (callee !== undefined) theirs = keys.get(callee)!;
-          else if (owner === undefined && around !== undefined) theirs = reachedCaptures(g);
+          else if (owner !== undefined) theirs = reachedCaptures(g, ofHanded);
+          else if (around !== undefined)
+            theirs = reachedCaptures(g).filter((k) => k !== THIS_CAPTURE);
           else continue;
         }
         for (const k of theirs) {
