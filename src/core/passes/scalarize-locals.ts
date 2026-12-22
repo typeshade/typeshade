@@ -3,7 +3,6 @@
 import type { Expr, FuncDecl, ModuleDecl, ShaderType, Stmt } from '../ir/index.js';
 import { eachExpr, eachStmtExpr, mapChildren, mapStmtExpr } from '../ir/visit.js';
 import { bodyHasEffectfulCall, fnWrites } from './effects.js';
-import { entryFieldNames } from './fresh-names.js';
 import { bodyHasRaw, collectLocals } from './opt/expr-utils.js';
 import { seedSuffix, tryUnroll } from './opt/unroll.js';
 import { rewriteBlocks } from './specialize-calls.js';
@@ -73,7 +72,6 @@ export function scalarizeLocals(
     ...(m.overrides ?? []),
   ])
     taken.add(x.name);
-  for (const field of entryFieldNames(m, f)) taken.add(field);
   const counter = { n: seedSuffix(f.body) };
   // Expand only a bounded loop writing one of these local arrays. This exposes
   // the producer's constant elements without unrolling unrelated numeric loops.
@@ -92,13 +90,7 @@ export function scalarizeLocals(
     };
     for (const b of s.body) scan(b);
     if (!writesArray) return [s];
-    const expanded = tryUnroll(s, counter, 256, 16, undefined, taken);
-    if (!expanded) return [s];
-    const locals = new Set<string>();
-    collectLocals(expanded, locals);
-    if ([...locals].some((n) => taken.has(n))) return [s];
-    for (const n of locals) taken.add(n);
-    return expanded;
+    return tryUnroll(s, counter, 256, 16, undefined, taken) ?? [s];
   });
   // A dynamic index needs the original array. Never replace it with a guessed
   // component or with a select tree that changes bounds behaviour.
