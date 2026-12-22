@@ -1155,6 +1155,29 @@ action: the slice that writes the text of the rules (Amendment A2) words Rule 11
 - Affects: the row "A resource on a CPU tier", the note after decision C2, stages 1f and 1g. No
   front-matter entry changes.
 
+### A7. The out-of-range details of milestone 1c (N12) are decided (2026-12-22)
+
+- [fact] Milestone 1c needs open question N12. On 2026-12-22 the session that orchestrates the
+  open issues asked the owner in the conversation, with the recommendation of N12: "#2485의
+  N12(음수 위치는 마지막 값, 빈 배열은 0, 벡터와 행렬도 같게)를 모두 추천대로 진행할까요?" (English: "Shall N12
+  of #2485 go on as recommended: a negative index gives the last value, an empty array gives 0,
+  a vector and a matrix the same?"). The same question named #2603, which is no part of this
+  proposal. The owner answered "네".
+- [decision] An index is clamped as an unsigned number, so a negative `i32` index reads the last
+  element.
+- [decision] An array with no element reads the zero value of its element type.
+- [decision] The index of a vector or of a matrix is clamped the same way as the index of an
+  array.
+- [inference] A kernel function's array parameter is covered by decision D4. The recommendation
+  of N12 holds this sentence, and the question to the owner did not repeat it. It follows from
+  D4, which names a storage array: a GPU binds such a parameter as one.
+- [fact] A write is not part of the question. Decision D4 holds: a write past the end is dropped.
+- [cost recorded] "The zero value" is this proposal's choice where WGSL leaves room. A GPU may
+  give another value, so surface §38 lists the row.
+- N12 is closed. Milestone 1c may start.
+- Affects: the row N12, the row of milestone 1c and the last sentence of "Out-of-range access".
+  No front-matter entry changes.
+
 ## What it owes downstream
 
 The downstream repositories were not searched for this revision. Each item below is expected
