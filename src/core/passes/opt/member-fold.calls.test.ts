@@ -59,15 +59,14 @@ export function t(x: f32, y: f32): f32 { const q = new P(); q.a = x; const r: P 
 `,
   ],
   [
-    'a module variable that a function writes by its name',
+    'a module object that a function writes by its name',
     `"use typeshade";
 class P { a: f32 = 1; b: f32 = 2; }
 function bump(p: P): f32 { p.a = p.a + 1; return p.a; }
 function mk(p: P, v: f32): P { const r = new P(); r.a = p.a * 10 + v; return r; }
-let G: f32 = 0;
-function w(): f32 { G = G + 1; return G; }
-function of(v: f32): P { const r = new P(); r.a = v; return r; }
-export function t(x: f32, y: f32): f32 { G = x; const r = of(G); const z = w(); return r.a + z * 100 + y; }
+let A: P;
+function w(): f32 { A.a = A.a + 1; return A.a; }
+export function t(x: f32, y: f32): f32 { A = new P(); A.a = x; const r = mk(A, 5); const z = w(); return r.a + z * 100 + y; }
 `,
   ],
 ];
