@@ -52,6 +52,10 @@ const PREC_ATOM = 5;
 const precOf = (bop: string): number =>
   bop === '*' || bop === '/' || bop === '%' ? 3 : bop === '+' || bop === '-' ? 2 : 0;
 
+type Rendered = { readonly text: string; readonly prec: number };
+const primary = (text: string): Rendered => ({ text, prec: PREC_ATOM });
+const place = (x: Rendered, need: number): string => (x.prec < need ? `(${x.text})` : x.text);
+
 export function emitExpr(
   e: Expr,
   be: Backend,
@@ -63,12 +67,15 @@ export function emitExpr(
   // `a-b-c` re-parses identically); its RIGHT child demands strictly more, which
   // is what keeps `a-(b-c)` and `a+(b+c)` parenthesized — reassociating those is
   // a different float result, not a spelling change.
-  const go = (x: Expr, need: number): string => {
-    const wrap = (s: string, prec: number): string => (prec < need ? `(${s})` : s);
-    const full = parens === 'full';
-    const r = (y: Expr) => go(y, full ? 0 : 1);
+  const full = parens === 'full';
+  const r = (x: Expr): string => render(x).text;
+  const atom = (x: Expr): string => place(render(x), PREC_ATOM);
+  const render = (x: Expr): Rendered => {
     switch (x.op) {
       case 'binop': {
+        const a = render(x.a);
+        const b = render(x.b);
+        const atoms = [place(a, PREC_ATOM), place(b, PREC_ATOM)] as const;
         // Float `%` for a target whose native `%` is integer-only (GLSL ES 3.00):
         // delegate to the backend's trunc-mod spelling. Operands are forced to
         // ATOM precedence — the composed expression repeats them inside a `/`,
@@ -79,22 +86,22 @@ export function emitExpr(
           ((x.a.type.kind === 'scalar' && x.a.type.scalar === 'f32') ||
             (x.a.type.kind === 'vec' && x.a.type.elem === 'f32'))
         ) {
-          return be.floatMod(go(x.a, PREC_ATOM), go(x.b, PREC_ATOM));
+          return primary(be.floatMod(...atoms));
         }
         // An integer `/`, `%` or shift whose bare operator leaves an input WGSL settles without
         // a result on this target (GLSL ES 3.00, Rule 11.12): the backend's helper or mask.
         if (be.intBinop !== undefined) {
-          const settled = be.intBinop(x.bop, x.b, go(x.a, PREC_ATOM), go(x.b, PREC_ATOM), x.type);
-          if (settled !== undefined) return settled;
+          const settled = be.intBinop(x.bop, x.b, ...atoms, x.type);
+          if (settled !== undefined) return primary(settled);
         }
-        if (full) return `(${r(x.a)} ${x.bop} ${r(x.b)})`;
+        if (full) return primary(`(${a.text} ${x.bop} ${b.text})`);
         const p = precOf(x.bop);
         // The bitwise and shift operators are wrapped whole, and their operands are unary
         // expressions in WGSL's grammar, so an arithmetic operand keeps its parens: `a & (b - c)`
         // is `a & b - c` to GLSL ES 3.00, and "mixing '&' and '-' requires parenthesis" to WGSL.
         // A comparison's operands are not so tight, and `a * b < a + c` stays as it is.
-        if (p === 0) return `(${go(x.a, PREC_UNARY)} ${x.bop} ${go(x.b, PREC_UNARY)})`;
-        return wrap(`${go(x.a, p)} ${x.bop} ${go(x.b, p + 1)}`, p);
+        if (p === 0) return primary(`(${place(a, PREC_UNARY)} ${x.bop} ${place(b, PREC_UNARY)})`);
+        return { text: `${place(a, p)} ${x.bop} ${place(b, p + 1)}`, prec: p };
       }
       case 'unop': {
         // `-` binds tighter than any binary operator, so the operand must be an
@@ -103,36 +110,29 @@ export function emitExpr(
         // a NEGATIVE LITERAL operand — a leaf never wraps, so `-(lit -1.0)` printed
         // `--1.0` (X-GIS #2276) — hence any operand whose spelling already starts with
         // `-` is parenthesized, in both modes and on both targets.
-        const inner = full ? r(x.a) : go(x.a, PREC_ATOM);
+        const inner = atom(x.a);
         const operand = inner.startsWith('-') ? `(${inner})` : inner;
-        return full ? `(-${operand})` : wrap(`-${operand}`, PREC_UNARY);
+        return full ? primary(`(-${operand})`) : { text: `-${operand}`, prec: PREC_UNARY };
       }
       case 'compare':
         // Two vectors compare componentwise into a vector of bools; a target without an
         // operator form for that (GLSL ES 3.00) spells it through `vectorCompare`.
         if (x.a.type.kind === 'vec' && be.vectorCompare !== undefined) {
-          return be.vectorCompare(x.cop, r(x.a), r(x.b));
+          return primary(be.vectorCompare(x.cop, r(x.a), r(x.b)));
         }
-        return `(${r(x.a)} ${x.cop} ${r(x.b)})`;
+        return primary(`(${r(x.a)} ${x.cop} ${r(x.b)})`);
       case 'logical':
-        return `(${r(x.a)} ${x.lop} ${r(x.b)})`;
+        return primary(`(${r(x.a)} ${x.lop} ${r(x.b)})`);
       default:
         // Leaves never wrap — every one of them already spells as a single
-        // postfix/primary term. They still choose their CHILDREN's positions:
-        // an argument sits inside `(…)` or after a `,`, so it accepts anything
-        // (`need` 1), while a `.field` / `[i]` BASE must be a primary — the
-        // corpus really does contain `((h*h)*(i-(h*2.))).y`, and `a*b.y` is a
-        // different expression. The one argument position that is NOT loose is an
-        // intrinsic whose SPELLING re-embeds the argument (X-GIS #2350) — see `call` below.
-        return emitLeaf(
-          x,
-          be,
-          (y) => r(y),
-          (y) => go(y, full ? 0 : PREC_ATOM),
-        );
+        // postfix/primary term. An argument sits inside `(…)` or after a `,`, so it
+        // accepts anything, while a `.field` / `[i]` BASE must be a primary: `a*b.y` is
+        // not `(a*b).y`. The one argument position that is NOT loose is an intrinsic
+        // whose SPELLING re-embeds the argument (X-GIS #2350) — see `call` below.
+        return primary(emitLeaf(x, be, r, atom));
     }
   };
-  return go(e, need);
+  return place(render(e), need);
 }
 
 /** Render `e` as a primary, parenthesized unless it already is one, for a template that
