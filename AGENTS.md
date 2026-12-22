@@ -167,7 +167,9 @@ Each directory below has its own `AGENTS.md`. Read the nearest one before you ch
   Shard matrices retain `fail-fast: false`; dependency caches are separated by version and shard.
 - `.github/workflows/downstream.yml` installs the compiler candidate's source archive in a
   pinned TypeNN checkout and runs its build and CPU tests. It verifies the installed compiler
-  source before running. Source changes, manual dispatches and a weekly schedule run this gate;
+  source before running. Until TypeNN's pin takes them, it installs the candidate's own
+  `typescript` at TypeNN's root and adds `ESNext.Disposable` to TypeNN's `lib` (change 0198).
+  Source changes, manual dispatches and a weekly schedule run this gate;
   GPU coverage remains in the compiler gates and TypeNN's own GPU workflow.
 - `.github/workflows/package-smoke.yml` builds one tarball and installs it in fresh consumers
   on Linux (Node 20, 22 and 24), Windows and macOS (Node 24). `scripts/package-smoke.mjs`
