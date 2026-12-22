@@ -74,25 +74,41 @@ describe('an array method on a captured array in a closure of a kernel function 
     expect(cpuArrays(result.module, args)).toEqual(typescriptArrays(source, args));
   });
 
-  const branch = (array: string): string =>
-    `A method on ${array} is called where a condition decides whether it runs, and its function ` +
-    `writes a variable around it, which is not supported yet. Call it in an if statement of its own.`;
+  const order = (array: string): string =>
+    `A method on ${array} is part of an expression that reads or writes a variable that its ` +
+    `function also uses, or that may not run it, which is not supported yet. Read it into a ` +
+    `const in a statement of its own first.`;
+  const sum = 'xs.reduce((a, x) => { n += 1.; return a + x; }, 0.)';
 
   it.each([
-    ['a conditional', 'i > 1 ? xs.reduce((a, x) => { n += 1.; return a + x; }, 0.) : 0.'],
-    ['an &&', 'i > 1 && xs.reduce((a, x) => { n += 1.; return a + x; }, 0.) > 0. ? 1. : 0.'],
-  ])('refuses a callback that writes a local where %s decides, in both halves', (_name, value) => {
+    ['a conditional', `const r = i > 1 ? ${sum} : 0.;`],
+    ['the right of an &&', `const r = i > 1 && ${sum} > 0. ? 1. : 0.;`],
+    ['an operand before it', `const r = n + ${sum};`],
+    ['a compound assignment', `let r = 0.; n += ${sum};`],
+    ['an index of the target', `let q = [0., 0.]; q[i32(n) % 2] = ${sum}; const r = q[0];`],
+  ])('refuses a callback that writes a local that %s decides or reads', (_name, body) => {
     bothRefuse(
-      program(
-        kernel(`let n = 0.; const g = (): f32 => (${value}); const r = g(); out[i] = n + r;`),
-      ),
+      program(kernel(`const g = (): f32 => { let n = 0.; ${body} return n + r; }; out[i] = g();`)),
       'TS8099',
-      branch('an array that a local function captures'),
+      order('an array that a local function captures'),
     );
     bothRefuse(
-      program(kernel(`let n = 0.; const r = ${value}; out[i] = n + r;`)),
+      program(kernel(`let n = 0.; ${body} out[i] = n + r;`)),
       'TS8099',
-      branch('an array of "f"'),
+      order('an array of "f"'),
+    );
+  });
+
+  it('keeps a callback that writes a local where nothing before it in the statement reads it', () => {
+    agrees(
+      kernel(`const g = (): f32 => {
+      let n = 0.;
+      const r = ${sum} * 2. + n;
+      const s = i > 1 ? xs.reduce((a, x) => a + x, 0.) : -1.;
+      return r + s + n;
+    };
+    out[i] = g();`),
+      args,
     );
   });
 

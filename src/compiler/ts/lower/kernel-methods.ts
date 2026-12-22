@@ -2,8 +2,9 @@
 
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import type { SourceSpan } from '../../../core/ir/span.js';
-import { eachStmtExpr, mapChildren, mapStmtExpr } from '../../../core/ir/visit.js';
+import { mapChildren, mapStmtExpr } from '../../../core/ir/visit.js';
 import { KERNEL_LOOPS } from './array-methods/loop-limits.js';
+import { movesPastItsOperands } from './kernel-order.js';
 
 const WRITTEN_IN = new WeakSet<FuncDecl>();
 
@@ -24,7 +25,7 @@ export function withoutKernelLoops(funcs: readonly FuncDecl[]): FuncDecl[] {
 
 export interface KernelInlineGap {
   readonly fn: string;
-  readonly why: 'return' | 'header' | 'branch';
+  readonly why: 'return' | 'header' | 'order';
   readonly at?: SourceSpan | undefined;
 }
 
@@ -34,8 +35,8 @@ export function gapSentence(why: KernelInlineGap['why'], array: string, written:
       return `A method on ${array} hands its elements to a function that returns from inside its body${written}: end it with one return.`;
     case 'header':
       return `A method on ${array} is called in a loop's header, where it would run on every iteration. Read it into a const before the loop.`;
-    case 'branch':
-      return `A method on ${array} is called where a condition decides whether it runs, and its function writes a variable around it, which is not supported yet. Call it in an if statement of its own.`;
+    case 'order':
+      return `A method on ${array} is part of an expression that reads or writes a variable that its function also uses, or that may not run it, which is not supported yet. Read it into a const in a statement of its own first.`;
   }
 }
 
@@ -130,13 +131,12 @@ function statement(st: Stmt, callbacks: ReadonlySet<FuncDecl>, c: Ctx): Stmt[] {
   }
 
   const before: Stmt[] = [];
-  const guarded = conditional(s);
+  for (const e of movesPastItsOperands(s, (x) => inlined(x, callbacks)))
+    c.gaps.push({ fn: e.fn, why: 'order', at: e.span });
   const rewrite = (e: Expr): Expr => {
     const x = mapChildren(e, rewrite);
     const fn = inlined(x, callbacks);
     if (fn === undefined) return x;
-    if (guarded.has(e) && fn.params.some((p) => p.mode === 'inout'))
-      c.gaps.push({ fn: fn.name, why: 'branch', at: (e as Expr & { op: 'call' }).span });
     const w = written(x as Expr & { op: 'call' }, fn, callbacks, c);
     if (w === undefined) return x;
     before.push(...w.before);
@@ -146,26 +146,6 @@ function statement(st: Stmt, callbacks: ReadonlySet<FuncDecl>, c: Ctx): Stmt[] {
   const shallow = mapStmtExpr(s, rewrite, (b) => b);
   if (shallow.s === 'call' && shallow.expr === VOID) return before;
   return [...before, shallow];
-}
-
-function conditional(s: Stmt): ReadonlySet<Expr> {
-  const out = new Set<Expr>();
-  const visit = (e: Expr, inside: boolean): void => {
-    if (inside) out.add(e);
-    mapChildren(e, (c) => {
-      const chosen = (e.op === 'select' && c !== e.cond) || (e.op === 'logical' && c === e.b);
-      visit(c, inside || chosen);
-      return c;
-    });
-  };
-  if (s.s === 'if') s.arms.forEach((a, i) => visit(a.cond, i > 0));
-  else
-    eachStmtExpr(
-      s,
-      (e) => visit(e, false),
-      () => {},
-    );
-  return out;
 }
 
 const VOID: Expr = { op: 'lit', type: { kind: 'void' }, value: 0 } as unknown as Expr;
