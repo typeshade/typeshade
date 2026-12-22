@@ -15,7 +15,7 @@ const NEVER_SAMPLED = ['math-call'];
 
 const newService: ParityServiceFactory = (host) => createTypeshadeLanguageService(host);
 
-const WHOLE_CORPUS_MS = 3_600_000;
+const WHOLE_CORPUS_MS = 600_000;
 
 const compared = new Map<SourceCapture, readonly ParityDifference[]>();
 
