@@ -95,6 +95,12 @@ const CASES: readonly (readonly [string, string, string, readonly number[]])[] =
     '*= M;',
     [17, 23, 0, 0],
   ],
+  [
+    'a matrix scaled by a number',
+    'let a = mat2x2f(1., 2., 3., 4.); const x = M[0].x; a *= x; return vec4f(a[0], a[1]);',
+    'a *= x;',
+    [5, 10, 15, 20],
+  ],
 ];
 
 describe('*= by a square matrix is the product v * m (#2673)', () => {
@@ -125,6 +131,12 @@ describe('*= by a square matrix is the product v * m (#2673)', () => {
   it('multiplies two matrices in the debugger at f64', () => {
     const source = program('let a = mat2x2f(1., 2., 3., 4.); a *= M; return vec4f(a[0], a[1]);');
     expect(steppedResult(source, 'f', [], { precision: 'f64' })).toEqual([23, 34, 31, 46]);
+  });
+
+  it.each(['f32', 'f64'] as const)('scales a matrix in the debugger at %s', (precision) => {
+    const source = program('let a = M; a *= 2.; return vec4f(a[0], a[1]);');
+    bothTake(source);
+    expect(steppedResult(source, 'f', [], { precision })).toEqual([10, 12, 14, 16]);
   });
 
   it('writes a storage variable', () => {
@@ -213,6 +225,8 @@ describe('*= by a matrix whose product is not the target type (#2673)', () => {
     ['let v = vec2f(1.); v += M;', 'cannot += vec2 and mat2x2'],
     ['let v = vec2i(1, 2); v *= M;', 'cannot *= vec2i and mat2x2'],
     ['let a = M; a *= vec2f(1.);', 'cannot *= mat2x2 and vec2'],
+    ['let a = M; a *= i32(2);', 'cannot *= mat2x2 and i32'],
+    ['let a = M; a /= 2.;', 'cannot /= mat2x2 and f32'],
   ])('keeps refusing %s', (body, sentence) => {
     bothRefuse(
       program(`${body} ${TAIL}`),

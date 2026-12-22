@@ -54,3 +54,37 @@ describe('a matrix product is no reduction of a kernel loop (#2673)', () => {
     ]).toEqual([expected, expected, expected, expected, expected]);
   });
 });
+
+const scaled =
+  'This loop runs on the CPU because line 5 multiplies the matrix "a" by a number, and a ' +
+  'kernel loop does not combine a matrix with * yet. Declare it inside the loop if each ' +
+  'iteration starts it over.';
+
+describe('a matrix scaled in a kernel loop (#2673)', () => {
+  it.each(['a *= x;', 'a = a * x;', 'a = x * a;'])('says why %s runs on the CPU', (body) => {
+    const source = program(body);
+    const { result, editor } = bothHalves(source);
+    expect(result.diagnostics.map((d) => `${d.code} ${d.category}: ${d.message}`)).toEqual([
+      `TS8070 warning: ${scaled}`,
+    ]);
+    expect(editor).toEqual([`typeshade TS8070: ${scaled}`]);
+    const module = result.module!;
+    const xs = [2, 3, 4];
+    const stepped = (precision: 'f32' | 'f64'): unknown => {
+      const session = startDebugSession(module, 'f', [xs], { precision });
+      session.continue();
+      return session.result;
+    };
+    expect([
+      compileModule(module).fns.f!(xs),
+      compileModuleJs(module).fns.f!(xs),
+      stepped('f32'),
+      stepped('f64'),
+    ]).toEqual([
+      [25, 2],
+      [25, 2],
+      [25, 2],
+      [25, 2],
+    ]);
+  });
+});

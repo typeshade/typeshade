@@ -108,7 +108,7 @@ export function proveLoop(
       if (op === undefined || ws.some((w) => w.combine?.op !== op || reads(w.combine.with, root)))
         return refuse({
           rule: 'R3',
-          why: ws.some((w) => w.ordered) ? 'matrix-product' : 'carried',
+          why: ws.find((w) => w.ordered !== undefined)?.ordered ?? 'carried',
           name: root,
           at: first.at,
         });

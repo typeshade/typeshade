@@ -251,7 +251,7 @@ function lowerAssignOpTo(
       );
       return undefined;
     }
-  } else if (typeKey(target.type) !== typeKey(value.type)) {
+  } else if (typeKey(target.type) !== typeKey(value.type) && !scalesMatrix(bop, target, value)) {
     const broadcast =
       broadcastResultType(target.type, value.type, bop) ??
       f64WidenResultType(target.type, value.type, bop);
@@ -300,6 +300,9 @@ function lowerAssignOpTo(
   }
   return { s: 'assignOp', target, bop, expr: value };
 }
+
+const scalesMatrix = (bop: BinOp, target: Expr, value: Expr): boolean =>
+  bop === '*' && value.type.kind === 'scalar' && matVecMul(target, value) !== undefined;
 
 type ProductTarget = Extract<ShaderType, { kind: 'vec' | 'mat' }>;
 

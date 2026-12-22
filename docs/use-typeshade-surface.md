@@ -6228,8 +6228,9 @@ accepted when the product has the target's type, so `m` is square: as many rows 
 has components, or as many as the matrix `a` has columns. The target is a name, a swizzle of a
 vector (`q.xz *= m`), a field or an element. Any other matrix of the same element type is refused
 with `TS8003`, `Type mismatch: cannot *= vec3 and mat2x3. The product vec3 * mat2x3 is vec2. *= on
-a vec3 takes a mat3x3.` A kernel loop that multiplies an outer variable by a matrix runs on the CPU
-(§65).
+a vec3 takes a mat3x3.` `a *= s` with an `f32` `s` scales the matrix `a`, as `a = a * s` does.
+A kernel loop that multiplies an outer variable by a matrix, or an outer matrix by a number, runs
+on the CPU (§65).
 
 **Builtins.** `transpose(m)` on a `matCxR` gives a `matRxC` — a different type unless the
 matrix is square. `determinant(m)` takes a square matrix only, since a non-square one has
@@ -10025,7 +10026,8 @@ so a sum is the same bits everywhere. It is not the order TypeScript adds in: an
 values differs from the sequential reading in the last places, and the tree is the more accurate
 of the two. A product with a matrix is not folded, since it depends on the order: a loop that writes
 `v *= m`, `v = m * v` or `a = a * m` on an outer variable runs on the CPU, in the order of the
-iterations (TS8070). `compile().determinism` lists each floating-point sum and product a kernel function
+iterations (TS8070). A loop that multiplies an outer matrix by a number, `a *= x`, runs on the CPU
+too: a kernel loop does not combine a matrix with `*` yet. `compile().determinism` lists each floating-point sum and product a kernel function
 reduces as an `order` row (§38). An `f32` `min` or `max` starts from the largest finite `f32`, since WGSL lets a driver
 assume no infinity. The function's `return` then runs on the CPU tier with what the GPU folded; a
 `return` that reads an array's elements, and a statement a later loop replays that reads a
