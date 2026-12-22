@@ -1,6 +1,8 @@
 import ts from 'typescript';
 import { TS_CODES } from '../codes.js';
 import { makeDiagnostic, type TsCompilerDiagnostic } from '../diagnostic.js';
+import { refuseTypeName } from '../type-map.js';
+import { circularAliasSentence } from './circular-alias-sentence.js';
 import { isOnlyAtOptions } from '../options-object/only-at-options.js';
 
 export interface AliasCircle {
@@ -9,10 +11,8 @@ export interface AliasCircle {
   readonly closing: ts.TypeReferenceNode;
 }
 
-interface Alias {
-  readonly name: string;
-  readonly leadsTo: ReadonlyMap<string, ts.TypeReferenceNode>;
-}
+type Needs = ReadonlyMap<string, ts.TypeReferenceNode>;
+type Aliases = ReadonlyMap<string, Needs>;
 
 function aliasDeclarationsOf(
   sourceFile: ts.SourceFile,
@@ -26,7 +26,7 @@ function aliasDeclarationsOf(
 function aliasNeedsFirst(
   declaration: ts.TypeAliasDeclaration,
   isAlias: (name: string) => boolean,
-): Alias['leadsTo'] {
+): Needs {
   const parameters = new Set((declaration.typeParameters ?? []).map((p) => p.name.text));
   const out = new Map<string, ts.TypeReferenceNode>();
   const pending: ts.TypeNode[] = [declaration.type];
@@ -44,31 +44,48 @@ function aliasNeedsFirst(
   return out;
 }
 
-function shortestWayBack(
-  start: Alias,
-  aliases: ReadonlyMap<string, Alias>,
-): AliasCircle | undefined {
-  const cameFrom = new Map<string, Alias>();
-  const reached: Alias[] = [start];
-  for (const at of reached)
-    for (const [name, reference] of at.leadsTo) {
-      if (name === start.name) {
-        const chain = [start.name];
-        for (let back = at; back !== start; back = cameFrom.get(back.name)!)
-          chain.unshift(back.name);
-        return { names: new Set(), chain: [start.name, ...chain], closing: reference };
-      }
-      if (cameFrom.has(name)) continue;
-      cameFrom.set(name, at);
-      reached.push(aliases.get(name)!);
-    }
-  return undefined;
+function neededByOf(aliases: Aliases): ReadonlyMap<string, readonly string[]> {
+  const out = new Map([...aliases.keys()].map((name) => [name, [] as string[]]));
+  for (const [by, needs] of aliases) for (const name of needs.keys()) out.get(name)!.push(by);
+  return out;
 }
 
-function reachableFrom(name: string, aliases: ReadonlyMap<string, Alias>): ReadonlySet<string> {
-  const reached = new Set<string>(aliases.get(name)!.leadsTo.keys());
-  for (const next of reached) for (const to of aliases.get(next)!.leadsTo.keys()) reached.add(to);
-  return reached;
+function leadToNoCircle(
+  aliases: Aliases,
+  neededBy: ReadonlyMap<string, readonly string[]>,
+): ReadonlySet<string> {
+  const left = new Map([...aliases].map(([name, needs]) => [name, needs.size]));
+  const out = new Set([...left].flatMap(([name, count]) => (count === 0 ? [name] : [])));
+  for (const name of out)
+    for (const by of neededBy.get(name)!) {
+      left.set(by, left.get(by)! - 1);
+      if (left.get(by) === 0) out.add(by);
+    }
+  return out;
+}
+
+function circleThrough(
+  start: string,
+  aliases: Aliases,
+  neededBy: ReadonlyMap<string, readonly string[]>,
+): AliasCircle | undefined {
+  const cameFrom = new Map<string, string>();
+  let closing: { readonly from: string; readonly at: ts.TypeReferenceNode } | undefined;
+  const reached = new Set([start]);
+  for (const from of reached)
+    for (const [name, at] of aliases.get(from)!) {
+      if (name === start) closing ??= { from, at };
+      if (!reached.has(name)) cameFrom.set(name, from);
+      reached.add(name);
+    }
+  if (closing === undefined) return undefined;
+
+  const chain = [start];
+  for (let at = closing.from; at !== start; at = cameFrom.get(at)!) chain.unshift(at);
+  const names = new Set([start]);
+  for (const name of names)
+    for (const by of neededBy.get(name)!) if (reached.has(by)) names.add(by);
+  return { names, chain: [start, ...chain], closing: closing.at };
 }
 
 const CIRCLES = new WeakMap<ts.SourceFile, readonly AliasCircle[]>();
@@ -80,22 +97,16 @@ export function aliasCirclesOf(sourceFile: ts.SourceFile): readonly AliasCircle[
   const aliases = new Map(
     [...declarations].map(([name, declaration]) => [
       name,
-      { name, leadsTo: aliasNeedsFirst(declaration, (n) => declarations.has(n)) },
+      aliasNeedsFirst(declaration, (n) => declarations.has(n)),
     ]),
   );
+  const neededBy = neededByOf(aliases);
+  const straight = leadToNoCircle(aliases, neededBy);
   const out: AliasCircle[] = [];
-  const told = new Set<string>();
-  for (const alias of aliases.values()) {
-    if (alias.leadsTo.size === 0 || told.has(alias.name)) continue;
-    const circle = shortestWayBack(alias, aliases);
-    if (circle === undefined) continue;
-    const names = new Set(
-      [...reachableFrom(alias.name, aliases)].filter((n) =>
-        reachableFrom(n, aliases).has(alias.name),
-      ),
-    );
-    names.forEach((n) => told.add(n));
-    out.push({ ...circle, names });
+  for (const name of aliases.keys()) {
+    if (straight.has(name) || out.some(({ names }) => names.has(name))) continue;
+    const circle = circleThrough(name, aliases, neededBy);
+    if (circle !== undefined) out.push(circle);
   }
   CIRCLES.set(sourceFile, out);
   return out;
@@ -106,20 +117,14 @@ const refusedAtDeclaration = (sourceFile: ts.SourceFile): readonly AliasCircle[]
     [...names].some((name) => !isOnlyAtOptions(sourceFile, name)),
   );
 
-export const circularAliasNames = (sourceFile: ts.SourceFile): readonly string[] =>
-  refusedAtDeclaration(sourceFile).flatMap(({ names }) => [...names]);
-
 export function refuseCircularAliases(
   sourceFile: ts.SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): void {
-  for (const { chain, closing } of refusedAtDeclaration(sourceFile))
+  for (const { names, chain, closing } of refusedAtDeclaration(sourceFile)) {
+    names.forEach((name) => refuseTypeName(sourceFile, name));
     diagnostics.push(
-      makeDiagnostic(
-        sourceFile,
-        closing,
-        `Type alias "${chain[0]!}" is defined in terms of itself (${chain.join(' -> ')}), so it names no type.`,
-        TS_CODES.UNKNOWN_TYPE,
-      ),
+      makeDiagnostic(sourceFile, closing, circularAliasSentence(chain), TS_CODES.UNKNOWN_TYPE),
     );
+  }
 }

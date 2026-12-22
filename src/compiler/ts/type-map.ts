@@ -58,6 +58,7 @@ export { aliasTargetsOf };
 import { isReadonlyArrayOperator } from './type-map/readonly-array.js';
 import { memoizedAlias, withAliasMemo } from './type-map/alias-memo.js';
 import { aliasTargetsOf } from './type-map/alias-targets.js';
+import { circularAliasSentence } from './type-map/circular-alias-sentence.js';
 import { writtenName } from './written-context.js';
 import { SCALAR_AND_VEC_MAP, authorTypeName } from './type-map/scalar-names.js';
 import { isIntegerWritten } from './integer-written.js';
@@ -490,12 +491,11 @@ function mapType(
     if (alias !== undefined) {
       if (resolving?.has(name)) {
         const chain = [...resolving.values()];
-        const cycle = [...chain.slice(chain.indexOf(name)), name].join(' -> ');
         pushDiag(
           diagnostics,
           sourceFile,
           typeNode,
-          `Type alias "${name}" is defined in terms of itself (${cycle}), so it names no type.`,
+          circularAliasSentence([...chain.slice(chain.indexOf(name)), name]),
         );
         return undefined;
       }

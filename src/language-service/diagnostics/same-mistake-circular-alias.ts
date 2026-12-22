@@ -1,4 +1,5 @@
 import ts from 'typescript';
+import { isCircularAliasSentence } from '../../compiler/ts/type-map/circular-alias-sentence.js';
 import { aliasCirclesOf } from '../../compiler/ts/type-map/circular-aliases.js';
 import { nodeAtPosition } from '../positions.js';
 import type { TypeshadeDiagnostic } from '../types.js';
@@ -10,7 +11,7 @@ export function sameCircularAlias(
   error: TypeshadeDiagnostic,
 ): boolean {
   if (diagnostic.uri !== error.uri) return false;
-  if (!error.message.includes(' is defined in terms of itself ')) return false;
+  if (!isCircularAliasSentence(error.message)) return false;
   const told = nodeAtPosition(sourceFile, diagnostic.span.start);
   const refused = ts.findAncestor(
     nodeAtPosition(sourceFile, error.span.start),

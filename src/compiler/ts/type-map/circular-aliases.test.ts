@@ -62,11 +62,16 @@ describe('a type alias that is defined in terms of itself is one refusal, at its
     const files: Readonly<Record<string, string>> = {
       '/b.shade.ts': `${USE}export type P = P | f32;`,
     };
-    const { compiler } = bothHalves(`${USE}import type { P } from './b.shade.ts';${reads('P')}`, {
-      fileName: '/a.shade.ts',
-      compile: { readDocument: (name: string) => files[name] },
-    });
+    const { compiler, editor } = bothHalves(
+      `${USE}import type { P } from './b.shade.ts';${reads('P')}`,
+      {
+        fileName: '/a.shade.ts',
+        compile: { readDocument: (name: string) => files[name] },
+      },
+    );
     expect(compiler).toEqual([`typeshade TS8002: ${circle('P', 'P')}`]);
+    expect(editor).toEqual([]);
+    expect(bothHalves(files['/b.shade.ts']!).editor).toEqual(compiler);
   });
 });
 
