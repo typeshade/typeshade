@@ -22,6 +22,7 @@ import {
   writtenAfter,
   type CapturedLocal,
 } from './captures.js';
+import { noteHeldCopy, partsOf } from './written-while-held.js';
 import { literalClassName, wantLiteralClass, type LiteralCapture } from './registry.js';
 
 interface LiteralField {
@@ -107,6 +108,10 @@ function refuseLaterDeclaration(
   );
 }
 
+const WRITTEN_ELSEWHERE =
+  'The literal holds a copy of that object, and a function that runs while the literal is used ' +
+  'can write it under another name.';
+
 function refuseHeldThis(
   c: CapturedLocal,
   reason: string,
@@ -171,6 +176,11 @@ export function lowerLiteralClass(
         refuseHeldThis(c, copy.reason, sourceFile, diagnostics);
         return undefined;
       }
+      noteHeldCopy(sourceFile, {
+        owner: scope.owner()!.name,
+        parts: partsOf(copy.held.type, scope),
+        refuse: () => refuseHeldThis(c, WRITTEN_ELSEWHERE, sourceFile, diagnostics),
+      });
       const field = freeField(c.name, taken);
       fields.push({ name: field, type: copy.held.type });
       args.push(bindingRef(copy.held));

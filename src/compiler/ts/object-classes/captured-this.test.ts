@@ -254,6 +254,38 @@ describe('a literal that could hold an old object is refused (issue #2441, Rules
     bothRefuse(fragmentProgram(body, before), 'TS8099', says(problem));
   });
 
+  const elsewhere =
+    'The literal holds a copy of that object, and a function that runs while the literal is ' +
+    'used can write it under another name.';
+  const r = (param: string, write: string): string =>
+    `class C {\n  x: f32 = 7.;\n  r(${param}): f32 {\n${h}${o}    ${write}\n    return o.m();\n  }\n}\n`;
+  it.each([
+    [
+      'an object that holds the variable',
+      r('d: { go(): void }', 'd.go();'),
+      'const c = new C();\nconst d = { go(): void { c.x = 9.; } };\nreturn c.r(d);',
+    ],
+    [
+      'an array of functions',
+      r('d: array<() => void, 1>', 'd[0]();'),
+      'const c = new C();\nconst d: array<() => void, 1> = [() => { c.x = 9.; }];\n' +
+        'return c.r(d);',
+    ],
+    ['a module variable', `${r('', 'c.x = 9.;')}let c: C;\n`, 'c = new C();\nreturn c.r();'],
+    [
+      'a function that writes a module variable',
+      `${r('', 'go();')}let c: C;\nfunction go(): void { c.x = 9.; }\n`,
+      'c = new C();\nreturn c.r();',
+    ],
+  ] as const)('the object is written through %s', (_, before, body) => {
+    bothRefuse(fragmentProgram(body, before), 'TS8099', says(elsewhere));
+  });
+
+  it('takes a method that writes another object of the class, which it builds', () => {
+    const before = r('', 'const d = new C();\n    d.x = 9.;');
+    agreesWithTypeScript(run, before);
+  });
+
   it('a function value of the method would hold the object', () => {
     const before =
       `class C {\n  x: f32 = 7.;\n  r(): () => f32 {\n${h}` +

@@ -14,6 +14,7 @@ import {
   newCell,
   type CelledName,
 } from './registry.js';
+import { settleHeldCopies } from '../../object-classes/written-while-held.js';
 import { allocationCounts } from './capacity.js';
 
 function rewriteExpr(by: ReadonlyMap<string, CelledName>, e: Expr): Expr {
@@ -68,6 +69,7 @@ export function applyCells(
   funcs: FuncDecl[],
   diagnostics: TsCompilerDiagnostic[],
 ): ModuleVarDecl[] {
+  settleHeldCopies(sourceFile, funcs);
   const rewritten = funcs.map((f) => {
     const by = celledIn(f.name);
     return by.size === 0 ? f : rewriteFunction(f, by);
