@@ -1,5 +1,5 @@
 // Implements: Rule 6.6, Rule 12.4 (docs/language-design.md; traced in reqs/).
-import type ts from 'typescript';
+import type { Node } from 'typescript/ast';
 import type { FuncDecl, StructDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { authorTypeText } from '../context.js';
@@ -17,10 +17,10 @@ interface IoPlace {
 
 export interface RepeatedIoContext {
   readonly declOf: (type: ShaderType) => StructDecl | undefined;
-  readonly paramAnchor: (fn: FuncDecl, name: string) => ts.Node | undefined;
-  readonly resultAnchor: (fn: FuncDecl) => ts.Node | undefined;
-  readonly fieldAnchor: (decl: StructDecl, field: string) => ts.Node | undefined;
-  readonly say: (node: ts.Node | undefined, message: string, use?: ts.Node) => void;
+  readonly paramAnchor: (fn: FuncDecl, name: string) => Node | undefined;
+  readonly resultAnchor: (fn: FuncDecl) => Node | undefined;
+  readonly fieldAnchor: (decl: StructDecl, field: string) => Node | undefined;
+  readonly say: (node: Node | undefined, message: string, use?: Node) => void;
 }
 
 function inputPlaces(fn: FuncDecl, context: RepeatedIoContext): IoPlace[] {

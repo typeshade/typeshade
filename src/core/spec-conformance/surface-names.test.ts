@@ -55,7 +55,21 @@ import { describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import ts from 'typescript';
+import { ScriptKind } from 'typescript/ast';
+import type { Node } from 'typescript/ast';
+import { getNameOfDeclaration } from 'typescript/ast/utils';
+import {
+  isClassDeclaration,
+  isEnumDeclaration,
+  isFunctionDeclaration,
+  isIdentifier,
+  isInterfaceDeclaration,
+  isModuleBlock,
+  isModuleDeclaration,
+  isTypeAliasDeclaration,
+  isVariableStatement,
+} from 'typescript/ast/is';
+import { parseSourceFile } from '../../compiler/ts/program/source-file.js';
 import { SHADE_DTS } from '../../language-service/ambient.js';
 import { compile } from '../../compiler/ts/compile.js';
 import { isCanonicalMathFn, resolveMathFn } from '../../compiler/ts/math-alias.js';
@@ -331,33 +345,27 @@ interface Declared {
 /** Every name the library declares at the top level, plus the members of any namespace it
  *  declares. Overloads collapse to one entry: it is the NAME that is or is not authorable. */
 function declaredNames(dts: string): Declared[] {
-  const source = ts.createSourceFile(
-    'shade.d.ts',
-    dts,
-    ts.ScriptTarget.Latest,
-    true,
-    ts.ScriptKind.TS,
-  );
+  const source = parseSourceFile('shade.d.ts', dts, ScriptKind.TS);
   const found = new Map<string, Declared>();
-  const record = (name: string, kind: string, node: ts.Node): void => {
+  const record = (name: string, kind: string, node: Node): void => {
     if (found.has(name)) return;
     const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
     found.set(name, { name, kind, line });
   };
-  const walk = (parent: ts.Node): void => {
-    ts.forEachChild(parent, (node) => {
-      if (ts.isFunctionDeclaration(node) && node.name) record(node.name.text, 'function', node);
-      else if (ts.isInterfaceDeclaration(node)) record(node.name.text, 'interface', node);
-      else if (ts.isTypeAliasDeclaration(node)) record(node.name.text, 'type', node);
-      else if (ts.isClassDeclaration(node) && node.name) record(node.name.text, 'class', node);
-      else if (ts.isEnumDeclaration(node)) record(node.name.text, 'enum', node);
-      else if (ts.isVariableStatement(node)) {
+  const walk = (parent: Node): void => {
+    parent.forEachChild((node) => {
+      if (isFunctionDeclaration(node) && node.name) record(node.name.text, 'function', node);
+      else if (isInterfaceDeclaration(node)) record(node.name.text, 'interface', node);
+      else if (isTypeAliasDeclaration(node)) record(node.name.text, 'type', node);
+      else if (isClassDeclaration(node) && node.name) record(node.name.text, 'class', node);
+      else if (isEnumDeclaration(node)) record(node.name.text, 'enum', node);
+      else if (isVariableStatement(node)) {
         for (const declaration of node.declarationList.declarations) {
-          if (ts.isIdentifier(declaration.name)) record(declaration.name.text, 'value', node);
+          if (isIdentifier(declaration.name)) record(declaration.name.text, 'value', node);
         }
-      } else if (ts.isModuleDeclaration(node)) {
+      } else if (isModuleDeclaration(node)) {
         record(node.name.getText(source), 'namespace', node);
-        if (node.body && ts.isModuleBlock(node.body)) walk(node.body);
+        if (node.body && isModuleBlock(node.body)) walk(node.body);
       }
     });
   };
@@ -368,18 +376,13 @@ function declaredNames(dts: string): Declared[] {
 /** The members of one declared interface, by interface name: how `Math.fround` and
  *  `console.warn` are reached, since neither is a top-level name. */
 function interfaceMembers(dts: string, interfaceName: string): string[] {
-  const source = ts.createSourceFile(
-    'shade.d.ts',
-    dts,
-    ts.ScriptTarget.Latest,
-    true,
-    ts.ScriptKind.TS,
-  );
+  const source = parseSourceFile('shade.d.ts', dts, ScriptKind.TS);
   const members: string[] = [];
-  ts.forEachChild(source, (node) => {
-    if (!ts.isInterfaceDeclaration(node) || node.name.text !== interfaceName) return;
+  source.forEachChild((node) => {
+    if (!isInterfaceDeclaration(node) || node.name.text !== interfaceName) return;
     for (const member of node.members) {
-      if (member.name && ts.isIdentifier(member.name)) members.push(member.name.text);
+      const name = getNameOfDeclaration(member);
+      if (name !== undefined && isIdentifier(name)) members.push(name.text);
     }
   });
   return members;
@@ -388,16 +391,10 @@ function interfaceMembers(dts: string, interfaceName: string): string[] {
 /** Every `declare function` of one name, as the list of its parameters' type texts: the
  *  overloads of a constructor, one entry per signature. */
 function functionSignatures(dts: string, name: string): string[][] {
-  const source = ts.createSourceFile(
-    'shade.d.ts',
-    dts,
-    ts.ScriptTarget.Latest,
-    true,
-    ts.ScriptKind.TS,
-  );
+  const source = parseSourceFile('shade.d.ts', dts, ScriptKind.TS);
   const signatures: string[][] = [];
-  ts.forEachChild(source, (node) => {
-    if (!ts.isFunctionDeclaration(node) || node.name?.text !== name) return;
+  source.forEachChild((node) => {
+    if (!isFunctionDeclaration(node) || node.name?.text !== name) return;
     signatures.push(node.parameters.map((p) => (p.type ? p.type.getText(source) : '')));
   });
   return signatures;

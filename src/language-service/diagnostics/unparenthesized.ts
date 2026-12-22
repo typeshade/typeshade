@@ -1,7 +1,8 @@
-import ts from 'typescript';
+import type { Expression } from 'typescript/ast';
+import { isParenthesizedExpression } from 'typescript/ast/is';
 
-export function unparenthesized(expression: ts.Expression): ts.Expression {
+export function unparenthesized(expression: Expression): Expression {
   let inner = expression;
-  while (ts.isParenthesizedExpression(inner)) inner = inner.expression;
+  while (isParenthesizedExpression(inner)) inner = inner.expression;
   return inner;
 }

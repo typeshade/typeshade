@@ -1,11 +1,12 @@
-import ts from 'typescript';
+import type { Identifier, Node, SourceFile } from 'typescript/ast';
+import { isIdentifier, isTypeNode, isTypeReferenceNode } from 'typescript/ast/is';
 import { foreignNameReport } from '../../compiler/ts/semantic.js';
 import { nodeAtPosition } from '../positions.js';
 import type { TypeshadeDiagnostic } from '../types.js';
 import { spanEnd, spanOfNode, within } from './spans.js';
 
 export function foreignNameInRefusal(
-  compilerFile: ts.SourceFile,
+  compilerFile: SourceFile,
   diagnostic: TypeshadeDiagnostic,
   compilerErrors: readonly TypeshadeDiagnostic[],
 ): TypeshadeDiagnostic | undefined {
@@ -14,7 +15,7 @@ export function foreignNameInRefusal(
   }
   const id = nodeAtPosition(compilerFile, diagnostic.span.start);
   if (
-    !ts.isIdentifier(id) ||
+    !isIdentifier(id) ||
     id.getStart(compilerFile) !== diagnostic.span.start ||
     id.getEnd() !== spanEnd(diagnostic.span) ||
     !(
@@ -31,14 +32,14 @@ export function foreignNameInRefusal(
 }
 
 function inRefusedGenericArguments(
-  id: ts.Identifier,
-  compilerFile: ts.SourceFile,
+  id: Identifier,
+  compilerFile: SourceFile,
   compilerErrors: readonly TypeshadeDiagnostic[],
 ): boolean {
-  for (let at: ts.Node = id; ts.isTypeNode(at.parent); at = at.parent) {
+  for (let at: Node = id; isTypeNode(at.parent); at = at.parent) {
     const generic = at.parent;
     if (
-      ts.isTypeReferenceNode(generic) &&
+      isTypeReferenceNode(generic) &&
       generic.typeArguments?.some((argument) => argument === at) === true
     ) {
       const name = spanOfNode(generic.typeName, compilerFile);

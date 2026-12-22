@@ -1,4 +1,5 @@
-import ts from 'typescript';
+import { isClassDeclaration } from 'typescript/ast/is';
+import { parseSourceFile } from './program/source-file.js';
 import { describe, expect, it } from 'bun:test';
 import { CAS_RESULT_STRUCTS, f32T } from '../../core/ir/types.js';
 import type { FuncDecl, StructDecl } from '../../core/ir/nodes.js';
@@ -13,10 +14,11 @@ const struct = (name: string, ...fields: string[]): StructDecl => ({
 
 const funcNamed = (name: string): FuncDecl => ({ name }) as FuncDecl;
 
-const hiddenField = (): PrivateField => ({
-  written: '#x',
-  owner: ts.factory.createClassDeclaration(undefined, 'P', undefined, undefined, []),
-});
+const hiddenField = (): PrivateField => {
+  const [owner] = parseSourceFile('/hidden.ts', 'class P { #x = 1; }').statements;
+  if (owner === undefined || !isClassDeclaration(owner)) throw new Error('a class');
+  return { written: '#x', owner };
+};
 
 describe('which struct a literal of some field names may be', () => {
   const scopeWith = (hidden: boolean): LoweringScope => {

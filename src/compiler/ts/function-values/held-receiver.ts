@@ -1,5 +1,5 @@
 // Implements: Rule 7.9, Rule 8.8, Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
-import ts from 'typescript';
+import type { PropertyAccessExpression, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../core/ir/nodes.js';
 import { u32T, type ShaderType } from '../../../core/ir/types.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
@@ -12,67 +12,64 @@ import { isNewObject } from '../new-object.js';
 import { TS_CODES } from '../codes.js';
 import { functionValueSignature } from './registry.js';
 import { functionValueEligible, lowerFunctionValue } from './value.js';
-import { argumentNames, at, callMade, madeArrow, named, setBody } from './made-arrow.js';
+import { argumentNames, type MadeFunction } from './made-function.js';
+import { lowerMethodCallOf } from '../lower/class-methods/call-of-parts.js';
+import { nodeRunTable } from '../source-file/run-state.js';
 
 const RECEIVER = 'callback_receiver';
 
-const wrappers = new WeakMap<ts.PropertyAccessExpression, Map<string, ts.ArrowFunction | null>>();
+const wrappers = nodeRunTable<PropertyAccessExpression, Map<string, MadeFunction>>();
 
 function receiverWrapperOf(
-  node: ts.PropertyAccessExpression,
+  node: PropertyAccessExpression,
   count: number,
   passes: number,
-): ts.ArrowFunction | undefined {
-  const byCount = wrappers.get(node) ?? new Map<string, ts.ArrowFunction | null>();
+): MadeFunction {
+  const byCount = wrappers.get(node) ?? new Map<string, MadeFunction>();
   wrappers.set(node, byCount);
   const key = `${String(count)}/${String(passes)}`;
   const had = byCount.get(key);
-  if (had !== undefined) return had ?? undefined;
+  if (had !== undefined) return had;
   const names = argumentNames(count);
-  const arrow = madeArrow(node, [RECEIVER, ...names]);
-  const call = callMade(
-    (made) => {
-      const access = at(
-        ts.factory.createPropertyAccessExpression(ts.factory.createIdentifier('_'), node.name.text),
+  const made: MadeFunction = {
+    kind: 'made-function',
+    site: node,
+    parameters: [RECEIVER, ...names],
+    reads: [],
+    value: (body) =>
+      lowerMethodCallOf(
         node,
-        made,
-      );
-      at(access.name, node.name, access);
-      (access as { expression: ts.Expression }).expression = named(
-        RECEIVER,
-        node.expression,
-        access,
-      );
-      return access;
-    },
-    names.slice(0, passes),
-    node,
-    arrow,
-  );
-  const made = call === undefined ? undefined : setBody(arrow, call);
-  byCount.set(key, made ?? null);
+        node,
+        body.param(RECEIVER),
+        names.slice(0, passes).map(body.param),
+        body.sourceFile,
+        body.scope,
+        body.diagnostics,
+      ),
+  };
+  byCount.set(key, made);
   return made;
 }
 
 export function lowerHeldReceiver(
-  node: ts.PropertyAccessExpression,
+  node: PropertyAccessExpression,
   receiver: Expr,
   type: ShaderType,
   count: number,
   passes: number,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   const signature = functionValueSignature(type);
-  const arrow = receiverWrapperOf(node, count, passes);
-  if (signature === undefined || arrow === undefined) return undefined;
+  const made = receiverWrapperOf(node, count, passes);
+  if (signature === undefined) return undefined;
   const shape = {
     params: [receiver.type, ...signature.params],
     ret: signature.ret,
     text: authorTypeText(type),
   };
-  const lifted = liftWritten(arrow, shape, 'value', scope, sourceFile, diagnostics);
+  const lifted = liftWritten(made, shape, 'value', scope, sourceFile, diagnostics);
   if (lifted === undefined || !functionValueEligible(lifted)) return undefined;
   const shown = node.getText(sourceFile);
   if (!objectWrittenAround(node, sourceFile)) {
