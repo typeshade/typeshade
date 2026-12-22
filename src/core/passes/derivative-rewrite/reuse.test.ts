@@ -153,6 +153,15 @@ const slope = dpdx(froth.height);
 return vec4(slope, froth.height, froth.foam, 1.);`,
     ],
     [
+      'an argument is computed from a variable that is written',
+      `let scale = 1.5;
+${RETURNS}scale = scale + v.uv.y;
+const twice = scale * 2.;
+const froth = look(v.uv, twice);
+const slope = dpdx(froth.height);
+return vec4(slope, froth.height, froth.foam, twice);`,
+    ],
+    [
       'an argument is written after the call',
       `let scale = 1.5;
 ${RETURNS}const froth = look(v.uv, scale);
@@ -174,6 +183,21 @@ return vec4(dpdx(c.x), c.x, c.y, 1.);`,
       'function tint(p: vec2): vec4 { return textureSample(t, s, p); }\n',
     );
     expect(emitModule(m)).toMatch(/textureSampleGrad\(/);
+  });
+});
+
+describe('a value that samples a texture keeps the gradient form (issue 2334)', () => {
+  const SAMPLE = 'return vec4(dpdx(c.x), c.x, c.y, 1.);';
+
+  it('a sample in the entry', () => {
+    const m = compiled(`${RETURNS}const c = textureSample(t, s, v.uv);\n${SAMPLE}`);
+    expect(callsInFs(m, 'textureSampleGrad')).toBe(1);
+  });
+
+  it('a sample in a helper that the file declares after the entry', () => {
+    const source = `${program(`${RETURNS}const c = tint(v.uv);\n${SAMPLE}`)}
+function tint(p: vec2): vec4 { return textureSample(t, s, p); }\n`;
+    expect(callsInFs(bothTake(source).result.module, 'tint_grad')).toBeGreaterThan(0);
   });
 });
 
