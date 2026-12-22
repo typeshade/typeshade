@@ -1,5 +1,29 @@
 // Implements: Rule 5.1 (docs/language-design.md; traced in reqs/).
-import ts from 'typescript';
+import { SyntaxKind, tokenToString } from 'typescript/ast';
+import type { Declaration, Expression, Node, SourceFile } from 'typescript/ast';
+import {
+  isArrowFunction,
+  isBinaryExpression,
+  isBindingElement,
+  isBreakOrContinueStatement,
+  isCallExpression,
+  isElementAccessExpression,
+  isExportSpecifier,
+  isExpression,
+  isExpressionWithTypeArguments,
+  isIdentifier,
+  isLabeledStatement,
+  isNewExpression,
+  isParameterDeclaration,
+  isPostfixUnaryExpression,
+  isPrefixUnaryExpression,
+  isShorthandPropertyAssignment,
+  isTaggedTemplateExpression,
+  isTemplateSpan,
+  isTypeNode,
+} from 'typescript/ast/is';
+import { isCodeSignature } from '../syntax/code-signature.js';
+import { nodeRunTable } from '../source-file/run-state.js';
 import { elementReadings, readingsFrom } from '../abstract-const.js';
 import { authoredText } from '../abstract-const/authored-text.js';
 import { declarationOf } from '../abstract-const/declaration-of.js';
@@ -24,43 +48,43 @@ import { agreesByTruncation } from './structural-congruence.js';
 import { leaveUnsettled, readsRefused, refusedWithin } from './written-unsettled.js';
 
 const VALUES = new Set([
-  ts.SyntaxKind.Identifier,
-  ts.SyntaxKind.BinaryExpression,
-  ts.SyntaxKind.PrefixUnaryExpression,
-  ts.SyntaxKind.PostfixUnaryExpression,
-  ts.SyntaxKind.CallExpression,
-  ts.SyntaxKind.PropertyAccessExpression,
-  ts.SyntaxKind.ElementAccessExpression,
-  ts.SyntaxKind.ConditionalExpression,
-  ts.SyntaxKind.ParenthesizedExpression,
-  ts.SyntaxKind.NonNullExpression,
-  ts.SyntaxKind.AsExpression,
-  ts.SyntaxKind.SatisfiesExpression,
-  ts.SyntaxKind.TypeAssertionExpression,
-  ts.SyntaxKind.TaggedTemplateExpression,
-  ts.SyntaxKind.AwaitExpression,
-  ts.SyntaxKind.TypeOfExpression,
-  ts.SyntaxKind.DeleteExpression,
-  ts.SyntaxKind.VoidExpression,
+  SyntaxKind.Identifier,
+  SyntaxKind.BinaryExpression,
+  SyntaxKind.PrefixUnaryExpression,
+  SyntaxKind.PostfixUnaryExpression,
+  SyntaxKind.CallExpression,
+  SyntaxKind.PropertyAccessExpression,
+  SyntaxKind.ElementAccessExpression,
+  SyntaxKind.ConditionalExpression,
+  SyntaxKind.ParenthesizedExpression,
+  SyntaxKind.NonNullExpression,
+  SyntaxKind.AsExpression,
+  SyntaxKind.SatisfiesExpression,
+  SyntaxKind.TypeAssertionExpression,
+  SyntaxKind.TaggedTemplateExpression,
+  SyntaxKind.AwaitExpression,
+  SyntaxKind.TypeOfExpression,
+  SyntaxKind.DeleteExpression,
+  SyntaxKind.VoidExpression,
 ]);
 
 const COMPUTED = new Set([
-  ts.SyntaxKind.BinaryExpression,
-  ts.SyntaxKind.PrefixUnaryExpression,
-  ts.SyntaxKind.ParenthesizedExpression,
+  SyntaxKind.BinaryExpression,
+  SyntaxKind.PrefixUnaryExpression,
+  SyntaxKind.ParenthesizedExpression,
 ]);
 
-const readsDeclaration = (node: ts.Node, d: ts.Declaration): boolean =>
-  (ts.isIdentifier(node) && declarationOf(node.text, node) === d) ||
-  ts.forEachChild(node, (c) => readsDeclaration(c, d) || undefined) === true;
+const readsDeclaration = (node: Node, d: Declaration): boolean =>
+  (isIdentifier(node) && declarationOf(node.text, node) === d) ||
+  node.forEachChild((c) => readsDeclaration(c, d) || undefined) === true;
 
-const overlaps = (a: ts.Node, b: ts.Node): boolean =>
+const overlaps = (a: Node, b: Node): boolean =>
   (a.pos <= b.pos && a.end >= b.end) || (b.pos <= a.pos && b.end >= a.end);
 
-function isParameterAfterRefusal(node: ts.Expression, site: WrittenSite): boolean {
-  if (site.refused.size === 0 || !ts.isIdentifier(node)) return false;
+function isParameterAfterRefusal(node: Expression, site: WrittenSite): boolean {
+  if (site.refused.size === 0 || !isIdentifier(node)) return false;
   const d = declarationOf(node.text, node);
-  if (d === undefined || !ts.isParameter(d)) return false;
+  if (d === undefined || !isParameterDeclaration(d)) return false;
   const sources = parameterSources(d, site.sourceFile);
   const fed = Array.isArray(sources) ? (sources as readonly Source[]).map(sourceExpression) : [];
   return [...site.refused].some(
@@ -68,65 +92,65 @@ function isParameterAfterRefusal(node: ts.Expression, site: WrittenSite): boolea
   );
 }
 
-const isName = (node: ts.Node): boolean => {
+const isName = (node: Node): boolean => {
   const p = node.parent;
-  if (ts.isShorthandPropertyAssignment(p)) return false;
+  if (isShorthandPropertyAssignment(p)) return false;
   return (
-    (p as { readonly name?: ts.Node }).name === node ||
-    (ts.isBindingElement(p) && p.propertyName === node) ||
-    ts.isExportSpecifier(p) ||
-    ts.isLabeledStatement(p) ||
-    ts.isBreakOrContinueStatement(p)
+    (p as { readonly name?: Node }).name === node ||
+    (isBindingElement(p) && p.propertyName === node) ||
+    isExportSpecifier(p) ||
+    isLabeledStatement(p) ||
+    isBreakOrContinueStatement(p)
   );
 };
 
-const isFunctionName = (node: ts.Expression): boolean =>
-  ts.isIdentifier(node) && calleeAt(node.text, node) !== undefined;
+const isFunctionName = (node: Expression): boolean =>
+  isIdentifier(node) && calleeAt(node.text, node) !== undefined;
 
-const loweredBodies = new WeakMap<ts.Node, boolean>();
+const loweredBodies = nodeRunTable<Node, boolean>();
 
-function isLowered(f: ts.Node, sourceFile: ts.SourceFile): boolean {
+function isLowered(f: Node, sourceFile: SourceFile): boolean {
   let known = loweredBodies.get(f);
   if (known === undefined) {
-    const has = (n: ts.Node): boolean =>
-      (ts.isExpression(n) && loweredTypeOf(sourceFile, n) !== undefined) ||
-      ts.forEachChild(n, (c) => has(c) || undefined) === true;
+    const has = (n: Node): boolean =>
+      (isExpression(n) && loweredTypeOf(sourceFile, n) !== undefined) ||
+      n.forEachChild((c) => has(c) || undefined) === true;
     known = has(f);
     loweredBodies.set(f, known);
   }
   return known;
 }
 
-function neverRuns(node: ts.Node, site: WrittenSite): boolean {
-  for (let n: ts.Node | undefined = node.parent; n !== undefined; n = n.parent) {
-    if (ts.isFunctionLike(n)) return !isLowered(n, site.sourceFile);
+function neverRuns(node: Node, site: WrittenSite): boolean {
+  for (let n: Node | undefined = node.parent; n !== undefined; n = n.parent) {
+    if (isCodeSignature(n)) return !isLowered(n, site.sourceFile);
   }
   return false;
 }
 
-function differingDeclarations(node: ts.Node, out: Set<ts.Node> = new Set()): Set<ts.Node> {
-  if (ts.isIdentifier(node)) {
+function differingDeclarations(node: Node, out: Set<Node> = new Set()): Set<Node> {
+  if (isIdentifier(node)) {
     const d = walkDeclarationOf(node.text, node);
     if (
       d !== undefined &&
-      !ts.isFunctionLike(d) &&
+      !isCodeSignature(d) &&
       differingAt(readingsFrom(node), node) !== undefined
     ) {
       out.add(d);
     }
   }
-  ts.forEachChild(node, (c) => void differingDeclarations(c, out));
+  node.forEachChild((c) => void differingDeclarations(c, out));
   return out;
 }
 
-function readsAlreadyRefused(node: ts.Node, site: WrittenSite): boolean {
+function readsAlreadyRefused(node: Node, site: WrittenSite): boolean {
   const refused = readingsRefusalsOf.get(site.sourceFile) ?? [];
   if (refused.length === 0) return false;
   const read = differingDeclarations(node);
   return refused.some((r) => [...differingDeclarations(r.node)].some((d) => read.has(d)));
 }
 
-function differing(node: ts.Expression, site: WrittenSite): Differing | undefined {
+function differing(node: Expression, site: WrittenSite): Differing | undefined {
   const kind = loweredTypeOf(site.sourceFile, node)?.kind;
   if ((kind === 'struct' && !COMPUTED.has(node.kind)) || isFunctionName(node)) return undefined;
   if (kind !== 'array') return differingAt(readingsFrom(node), node);
@@ -139,45 +163,45 @@ function differing(node: ts.Expression, site: WrittenSite): Differing | undefine
   return differingAt(xs, node);
 }
 
-export function consumerName(consumer: ts.Node): string {
-  if (ts.isCallExpression(consumer)) return authoredText(consumer.expression);
-  if (ts.isArrowFunction(consumer)) return '=>';
-  if (ts.isNewExpression(consumer)) return `new ${authoredText(consumer.expression)}`;
-  if (ts.isBinaryExpression(consumer)) return consumer.operatorToken.getText();
-  if (ts.isPrefixUnaryExpression(consumer) || ts.isPostfixUnaryExpression(consumer)) {
-    return ts.tokenToString(consumer.operator)!;
+export function consumerName(consumer: Node): string {
+  if (isCallExpression(consumer)) return authoredText(consumer.expression);
+  if (isArrowFunction(consumer)) return '=>';
+  if (isNewExpression(consumer)) return `new ${authoredText(consumer.expression)}`;
+  if (isBinaryExpression(consumer)) return consumer.operatorToken.getText();
+  if (isPrefixUnaryExpression(consumer) || isPostfixUnaryExpression(consumer)) {
+    return tokenToString(consumer.operator)!;
   }
-  if (ts.isElementAccessExpression(consumer)) return '[]';
-  if (ts.isTaggedTemplateExpression(consumer)) return authoredText(consumer.tag);
-  if (ts.isTemplateSpan(consumer)) return 'template literal';
-  const name = (consumer as { readonly name?: ts.Node }).name;
-  if (name !== undefined) return authoredText(name as ts.Expression);
+  if (isElementAccessExpression(consumer)) return '[]';
+  if (isTaggedTemplateExpression(consumer)) return authoredText(consumer.tag);
+  if (isTemplateSpan(consumer)) return 'template literal';
+  const name = (consumer as { readonly name?: Node }).name;
+  if (name !== undefined) return authoredText(name as Expression);
   return consumer.getFirstToken()!.getText();
 }
 
-const covered = (node: ts.Node, site: WrittenSite): boolean =>
+const covered = (node: Node, site: WrittenSite): boolean =>
   [...site.refused].some((r) => r.pos <= node.pos && r.end >= node.end);
 
-const calleeRefused = (at: ts.Node, site: WrittenSite): boolean =>
-  (ts.isCallExpression(at) || ts.isNewExpression(at)) &&
+const calleeRefused = (at: Node, site: WrittenSite): boolean =>
+  (isCallExpression(at) || isNewExpression(at)) &&
   (readsRefused(at.expression, site) ||
     calleeOf(at)?.parameters.some((p) => refusedWithin(p, site)) === true);
 
-const isLogical = (node: ts.Expression): boolean =>
-  ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.ExclamationToken;
+const isLogical = (node: Expression): boolean =>
+  isPrefixUnaryExpression(node) && node.operator === SyntaxKind.ExclamationToken;
 
-const rewrapsItself = (at: ts.Node, type: string): boolean =>
-  ts.isCallExpression(at) && ts.isIdentifier(at.expression) && at.expression.text === type;
+const rewrapsItself = (at: Node, type: string): boolean =>
+  isCallExpression(at) && isIdentifier(at.expression) && at.expression.text === type;
 
-function returnsRefusedBody(node: ts.Node, site: WrittenSite): boolean {
-  const f = ts.isCallExpression(node) ? calleeAt(node.expression.getText(), node) : undefined;
+function returnsRefusedBody(node: Node, site: WrittenSite): boolean {
+  const f = isCallExpression(node) ? calleeAt(node.expression.getText(), node) : undefined;
   if (f === undefined) return false;
   return (readingsRefusalsOf.get(site.sourceFile) ?? []).some(
     (r) => r.node.pos >= f.pos && r.node.end <= f.end,
   );
 }
 
-function refuseUse(node: ts.Expression, site: WrittenSite): void {
+function refuseUse(node: Expression, site: WrittenSite): void {
   if (outermost(node) !== node || isName(node) || isLogical(node)) return;
   if (site.judged.has(node) || site.judged.has(skipParenNodes(node)) || covered(node, site)) return;
   const found = differing(node, site);
@@ -195,15 +219,15 @@ function refuseUse(node: ts.Expression, site: WrittenSite): void {
     : found.readings;
   refuseAt(node, found.type, readings, place, site);
   if (site.refused.size === before) return;
-  const target = ts.isBinaryExpression(verdict.at) ? verdict.at.left : undefined;
+  const target = isBinaryExpression(verdict.at) ? verdict.at.left : undefined;
   if (target !== undefined) leaveUnsettled(target, site);
 }
 
 export function refuseTwoReadingUses(site: WrittenSite): void {
-  const visit = (node: ts.Node): void => {
-    if (ts.isTypeNode(node)) return;
-    ts.forEachChild(node, visit);
-    if (VALUES.has(node.kind)) refuseUse(node as ts.Expression, site);
+  const visit = (node: Node): void => {
+    if (isTypeNode(node) || isExpressionWithTypeArguments(node)) return;
+    node.forEachChild(visit);
+    if (VALUES.has(node.kind)) refuseUse(node as Expression, site);
   };
   visit(site.sourceFile);
 }

@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { SourceFile } from 'typescript/ast';
 import type { StructField } from '../../../core/ir/nodes.js';
 import { makeDiagnostic, type TsCompilerDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
@@ -11,7 +11,7 @@ import { signatureFields } from './field-shapes.js';
 export { emittedStructDecls } from '../structs.js';
 
 export function collectStructs(
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   symbols?: DeclaredSymbolSink,
 ): CollectedStruct[] {
@@ -38,7 +38,7 @@ export function collectStructs(
 }
 
 function shapesOf(
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   held: ReadonlySet<string>,
 ): CollectedStruct[] {

@@ -1,4 +1,5 @@
-import ts from 'typescript';
+import type { SourceFile } from 'typescript/ast';
+import { parseSourceFile } from '../../src/compiler/ts/program/source-file.js';
 import { LAYER_POLICY_PATH, knownEdges } from './known-edges.js';
 import { renamingOnlyMarkdown } from './markdown.js';
 
@@ -85,10 +86,8 @@ function surfaceCheck(base: string | undefined, head: string | undefined) {
   return { same, changed };
 }
 
-const parse = (text: string | undefined): ts.SourceFile | undefined =>
-  text === undefined
-    ? undefined
-    : ts.createSourceFile(LAYER_POLICY_PATH, text, ts.ScriptTarget.Latest, true);
+const parse = (text: string | undefined): SourceFile | undefined =>
+  text === undefined ? undefined : parseSourceFile(LAYER_POLICY_PATH, text);
 
 export function modeProblem(entry: DiffEntry): string | undefined {
   if (entry.oldMode === '120000' || entry.newMode === '120000') return 'a symbolic link';

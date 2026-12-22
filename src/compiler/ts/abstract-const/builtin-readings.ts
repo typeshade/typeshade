@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { Expression, Node } from 'typescript/ast';
 import { loweredTypeOf } from '../symbols/lowered-expressions.js';
 import { COUNTING_BUILTINS } from './written-syntax.js';
 import { readingsAtType } from './written-readings.js';
@@ -20,7 +20,7 @@ import {
 export const VALUE_BUILTINS = new Set(['abs', 'min', 'max', 'clamp', 'sign']);
 
 const losesOrder = (x: Reading): boolean =>
-  x.incongruent === true || x.congruent === true || provenDiffering(x);
+  x.incongruent === true || (x.congruent === true && x.oneValue !== true) || provenDiffering(x);
 
 const SAME_LOW_BITS = new Set([
   'firstTrailingBit',
@@ -39,7 +39,7 @@ const READS_THE_SIGN = new Set([
   'pack4xI8Clamp',
 ]);
 
-export function agreesAsLowered(node: ts.Expression, xs: readonly Reading[]): boolean {
+export function agreesAsLowered(node: Node, xs: readonly Reading[]): boolean {
   if (!xs.some((x) => x.tree)) return xs.every((x) => x.unknown !== true);
   const type = loweredTypeOf(node.getSourceFile(), node);
   const element = type?.kind === 'vec' || type?.kind === 'array' ? type.elem : type;
@@ -50,7 +50,7 @@ export function agreesAsLowered(node: ts.Expression, xs: readonly Reading[]): bo
 
 export function bitBuiltinReadingsOf(
   callee: string,
-  nodes: readonly ts.Expression[],
+  nodes: readonly Expression[],
   args: readonly Reading[][],
 ): Reading[] {
   const all = args.flat();
@@ -67,7 +67,7 @@ export function bitBuiltinReadingsOf(
 
 export function builtinReadingsOf(
   callee: string,
-  nodes: readonly ts.Expression[],
+  nodes: readonly Expression[],
   args: readonly Reading[][],
   tainted: () => boolean,
   readsOnlyHere: () => boolean,
@@ -77,7 +77,9 @@ export function builtinReadingsOf(
   const read = args.some((a) => a.some((x) => x.tree || x.unknown === true));
   if (args.some((a) => a.length === 0)) {
     if (!read || !tainted()) return [];
-    if (args.every((xs, i) => agreesAsLowered(nodes[i]!, xs))) return [AGREEING];
+    const agrees = (xs: readonly Reading[], i: number): boolean =>
+      agreesAsLowered(nodes[i]!, xs) || agreesAsLowered(nodes[i]!.parent, xs);
+    if (args.every(agrees)) return [AGREEING];
     return args.flat().some(losesOrder) ? [INCONGRUENT] : [UNPROVEN];
   }
   const apply = (xs: readonly number[], unsigned: boolean): number => {
@@ -106,7 +108,7 @@ export function builtinReadingsOf(
   const out: Reading[] = [];
   for (const c of combos) {
     if (c.some((x, i) => c.slice(i + 1).some((y) => !together(x, y)))) continue;
-    let picks: (readonly [ts.Node, string])[] | undefined = [];
+    let picks: (readonly [Node, string])[] | undefined = [];
     for (const x of c) picks = picks === undefined ? undefined : mergedPicks(picks, x.picks);
     if (picks === undefined) {
       if (readsOnlyHere()) continue;

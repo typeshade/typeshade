@@ -1,5 +1,9 @@
 import * as prettier from 'prettier';
-import ts from 'typescript';
+import type { Node } from 'typescript/ast';
+import { LanguageVariant, SyntaxKind } from 'typescript/ast';
+import { isDecorator } from 'typescript/ast/is';
+import { createScanner } from 'typescript/ast/scanner';
+import { parseSource } from './parse-source.js';
 import plugin from './prettier-plugin.js';
 import type { TypeShadePlugin } from './plugin.js';
 
@@ -21,29 +25,21 @@ export function formatterOf(
 export const typeshadeFormatter = formatterOf(prettier, plugin);
 
 export function decoratorCount(text: string): number {
-  const sourceFile = ts.createSourceFile('a.ts', text, ts.ScriptTarget.Latest, true);
+  const sourceFile = parseSource('a.ts', text);
   let count = 0;
-  const visit = (node: ts.Node): void => {
-    if (ts.isDecorator(node)) count++;
-    ts.forEachChild(node, visit);
+  const visit = (node: Node): void => {
+    if (isDecorator(node)) count++;
+    node.forEachChild(visit);
   };
   visit(sourceFile);
   return count;
 }
 
 export function commentTexts(text: string): string[] {
-  const scanner = ts.createScanner(
-    ts.ScriptTarget.Latest,
-    false,
-    ts.LanguageVariant.Standard,
-    text,
-  );
+  const scanner = createScanner(false, LanguageVariant.Standard, text);
   const comments: string[] = [];
-  for (let kind = scanner.scan(); kind !== ts.SyntaxKind.EndOfFileToken; kind = scanner.scan()) {
-    if (
-      kind === ts.SyntaxKind.SingleLineCommentTrivia ||
-      kind === ts.SyntaxKind.MultiLineCommentTrivia
-    ) {
+  for (let kind = scanner.scan(); kind !== SyntaxKind.EndOfFile; kind = scanner.scan()) {
+    if (kind === SyntaxKind.SingleLineCommentTrivia || kind === SyntaxKind.MultiLineCommentTrivia) {
       comments.push(scanner.getTokenText().replace(/\s+/g, ' ').trim());
     }
   }

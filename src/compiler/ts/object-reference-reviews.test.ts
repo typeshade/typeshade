@@ -204,7 +204,7 @@ export function f(): f32 { let a = new P(); g(a); return a.x; }`,
       `${Q}export function f(): f32 {
   let a = new P(); let q = a; const g = (): void => { q.x = 1.; }; g(); return a.x;
 }`,
-      /^TS8099 "q" is a second name of an object that already has a name, and a function inside this one uses "q"\. A second name that a local function captures is not supported yet \(change 0142, stage 2\)\. Use the first name in that function\.$/,
+      /^TS8099 "q" is a second name of an object that already has a name, and a function inside this one uses it, which is not supported yet \(change 0142, stage 2\)\. Use the first name in that function\.$/,
     ],
     [
       'a list that gives one object to two names',

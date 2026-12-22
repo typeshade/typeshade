@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
 import type { FuncDecl } from '../../../../core/ir/nodes.js';
 import { structT } from '../../../../core/ir/types.js';
 import { buildsCallerClass } from '../../class-names/static-this.js';
@@ -6,7 +6,7 @@ import { TS_CODES } from '../../codes.js';
 import { authorTypeText } from '../../context.js';
 import { keepUses, type TsCompilerDiagnostic } from '../../diagnostic.js';
 import { calleeNamesOf } from '../../function-call-graph.js';
-import { memberCopyOrigin, type ClassFunction } from '../class-methods/model.js';
+import { declaringClassOf, memberCopyOrigin, type ClassFunction } from '../class-methods/model.js';
 
 export function sayInherited(
   inherited: readonly { cf: ClassFunction; said: readonly TsCompilerDiagnostic[] }[],
@@ -16,9 +16,7 @@ export function sayInherited(
 ): void {
   const onlyLowering = (cf: ClassFunction): boolean =>
     (cf.kind !== 'static' || (cf.node !== undefined && buildsCallerClass(cf.node))) &&
-    cf.node !== undefined &&
-    ts.isClassLike(cf.node.parent) &&
-    (cf.node.parent.modifiers?.some((m) => m.kind === ts.SyntaxKind.AbstractKeyword) ?? false);
+    (declaringClassOf(cf)?.modifiers?.some((m) => m.kind === SyntaxKind.AbstractKeyword) ?? false);
   const byName = new Map(funcs.map((f) => [f.name, f]));
   const copiesAskedBy = new Map<string, string[]>();
   const askersOf = (f: FuncDecl): string[] | undefined => {

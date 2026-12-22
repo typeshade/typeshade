@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import type { Expression, Node } from 'typescript/ast';
 import { provenI32Minimum, type Reading } from './reading.js';
 import { reachesAbsOfI32, type MinimumReads } from './i32-minimum.js';
 import { skipParenNodes } from './written-syntax.js';
@@ -6,7 +6,7 @@ import { authoredText } from './authored-text.js';
 
 export function readingsSentenceOf(
   r: {
-    readonly node: ts.Expression;
+    readonly node: Expression;
     readonly operator: string;
     readonly written?: string;
     readonly readings: { readonly u32: number; readonly ts: number; readonly unproven?: boolean };
@@ -31,7 +31,7 @@ export function readingsSentenceOf(
 export const absOfI32Minimum = (
   r: {
     readonly operator: string;
-    readonly operation?: ts.Node;
+    readonly operation?: Node;
     readonly readings: { readonly ts: number; readonly unproven?: boolean };
   },
   all: readonly Reading[],

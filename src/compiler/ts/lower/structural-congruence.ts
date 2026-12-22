@@ -1,5 +1,31 @@
 // Implements: Rule 5.1 (docs/language-design.md; traced in reqs/).
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type {
+  CallExpression,
+  ConciseBody,
+  Expression,
+  FunctionDeclaration,
+  Identifier,
+  Node,
+  SignatureDeclaration,
+} from 'typescript/ast';
+import {
+  isAsExpression,
+  isBinaryExpression,
+  isBindingElement,
+  isBlock,
+  isCallExpression,
+  isConditionalExpression,
+  isElementAccessExpression,
+  isIdentifier,
+  isNonNullExpression,
+  isNumericLiteral,
+  isParameterDeclaration,
+  isPrefixUnaryExpression,
+  isPropertyAccessExpression,
+  isSatisfiesExpression,
+  isTypeAssertion,
+} from 'typescript/ast/is';
 import { fileTaint, readingsFrom, storesOf } from '../abstract-const.js';
 import { calleeAt } from '../abstract-const/callee-at.js';
 import {
@@ -9,6 +35,7 @@ import {
 } from '../abstract-const/callback-sources.js';
 import { elementSources } from '../abstract-const/element-stores.js';
 import { incongruentReading } from '../abstract-const/exact-product.js';
+import { isLiteralOne } from '../abstract-const/literal-one.js';
 import { parameterSources } from '../abstract-const/parameter-sources.js';
 import { congruentReading, type Reading } from '../abstract-const/reading.js';
 import { truncated } from '../abstract-const/same-tree.js';
@@ -20,10 +47,10 @@ import {
   writtenTypeText,
 } from '../abstract-const/written-syntax.js';
 
-const K = ts.SyntaxKind;
+const K = SyntaxKind;
 const DEPTH = 200;
 
-const KEEPS = new Set<ts.SyntaxKind>([
+const KEEPS = new Set<SyntaxKind>([
   K.PlusToken,
   K.MinusToken,
   K.AsteriskToken,
@@ -48,24 +75,28 @@ const PATTERN_BUILTINS = new Set([
 ]);
 
 interface Walk {
-  readonly open: Set<ts.Node>;
+  readonly open: Set<Node>;
   depth: number;
 }
 
-const settled = (x: Reading): boolean => x.unproven !== true && x.congruent !== true;
+const settled = (x: Reading): boolean =>
+  x.oneValue === true || (x.unproven !== true && x.congruent !== true);
 
-const sameIntegers = (e: ts.Expression): boolean =>
-  readingsFrom(e).every((x) => !x.tree || (settled(x) && (x.agreeing === true || x.u32 === x.ts)));
+const sameIntegers = (e: Expression): boolean =>
+  readingsFrom(e).every(
+    (x) =>
+      !x.tree || (settled(x) && (x.agreeing === true || x.oneValue === true || x.u32 === x.ts)),
+  );
 
-const all = (values: readonly ts.Expression[], w: Walk): boolean =>
+const all = (values: readonly Expression[], w: Walk): boolean =>
   values.every((v) => preserves(v, w));
 
-const equalArguments = (n: ts.CallExpression, w: Walk): boolean =>
+const equalArguments = (n: CallExpression, w: Walk): boolean =>
   n.arguments.every((a) => sameIntegers(a) && preserves(a, w));
 
-function elementsPreserve(array: ts.Expression, w: Walk): boolean {
+function elementsPreserve(array: Expression, w: Walk): boolean {
   const sourceFile = array.getSourceFile();
-  const declared = (id: ts.Identifier) => walkDeclarationOf(id.text, id);
+  const declared = (id: Identifier) => walkDeclarationOf(id.text, id);
   const element = elementSources(array, fileTaint(sourceFile).elementReads!, declared, (d) =>
     storesOf(d, sourceFile).map((s) => (s.kind === 'value' ? s.expr : undefined)),
   );
@@ -75,16 +106,17 @@ function elementsPreserve(array: ts.Expression, w: Walk): boolean {
 function storePreserves(s: ReturnType<typeof storesOf>[number], w: Walk): boolean {
   if (s.kind === 'value') return preserves(s.expr, w);
   if (s.kind === 'opaque') return true;
-  if (s.op === K.GreaterThanGreaterThanToken) return sameIntegers(s.id) && preserves(s.expr, w);
-  return KEEPS.has(s.op) && preserves(s.id, w) && preserves(s.expr, w);
+  const given = isLiteralOne(s.expr) || preserves(s.expr, w);
+  if (s.op === K.GreaterThanGreaterThanToken) return sameIntegers(s.id) && given;
+  return KEEPS.has(s.op) && preserves(s.id, w) && given;
 }
 
-function declarationPreserves(n: ts.Identifier, w: Walk): boolean {
+function declarationPreserves(n: Identifier, w: Walk): boolean {
   const d = walkDeclarationOf(n.text, n);
-  if (d === undefined || ts.isBindingElement(d) || !ts.isIdentifier(d.name)) return true;
+  if (d === undefined || isBindingElement(d) || !isIdentifier(d.name)) return true;
   if (writtenTypeText(d, n.getSourceFile()) !== undefined || w.open.has(d)) return true;
   w.open.add(d);
-  const sources = ts.isParameter(d) ? parameterSources(d, n.getSourceFile()) : [];
+  const sources = isParameterDeclaration(d) ? parameterSources(d, n.getSourceFile()) : [];
   const given =
     !Array.isArray(sources) ||
     sources.every((s) => ('elementsOf' in s ? elementsPreserve(s.elementsOf, w) : preserves(s, w)));
@@ -93,31 +125,31 @@ function declarationPreserves(n: ts.Identifier, w: Walk): boolean {
   return kept;
 }
 
-function functionPreserves(f: ts.SignatureDeclaration, w: Walk): boolean {
-  const body = (f as ts.FunctionDeclaration).body as ts.ConciseBody | undefined;
+function functionPreserves(f: SignatureDeclaration, w: Walk): boolean {
+  const body = (f as FunctionDeclaration).body as ConciseBody | undefined;
   if (body === undefined || f.type !== undefined || w.open.has(f)) return true;
   w.open.add(f);
-  const kept = all(ts.isBlock(body) ? returnsOf(body) : [body], w);
+  const kept = all(isBlock(body) ? returnsOf(body) : [body], w);
   w.open.delete(f);
   return kept;
 }
 
-function builtinPreserves(name: string, n: ts.CallExpression, w: Walk): boolean {
+function builtinPreserves(name: string, n: CallExpression, w: Walk): boolean {
   if (name === 'u32' || name === 'i32') return true;
   if (name === 'select') return all(n.arguments.slice(0, 2), w);
   return PATTERN_BUILTINS.has(name) ? all(n.arguments, w) : equalArguments(n, w);
 }
 
-function callPreserves(n: ts.CallExpression, w: Walk): boolean {
+function callPreserves(n: CallExpression, w: Walk): boolean {
   const callee = n.expression;
-  if (ts.isPropertyAccessExpression(callee) && callee.expression.getText() === 'Math') {
+  if (isPropertyAccessExpression(callee) && callee.expression.getText() === 'Math') {
     return equalArguments(n, w);
   }
   const reducer = reduceCallback(n);
   if (reducer !== undefined) {
     return all([...n.arguments.slice(1), ...returnsOfCallback(reducer)], w);
   }
-  if (!ts.isIdentifier(callee)) return true;
+  if (!isIdentifier(callee)) return true;
   const f = calleeAt(callee.text, callee);
   if (f !== undefined) return functionPreserves(f, w);
   return (
@@ -125,19 +157,19 @@ function callPreserves(n: ts.CallExpression, w: Walk): boolean {
   );
 }
 
-function structurePreserves(n: ts.Expression, w: Walk): boolean {
+function structurePreserves(n: Expression, w: Walk): boolean {
   if (
-    ts.isAsExpression(n) ||
-    ts.isNonNullExpression(n) ||
-    ts.isSatisfiesExpression(n) ||
-    ts.isTypeAssertionExpression(n)
+    isAsExpression(n) ||
+    isNonNullExpression(n) ||
+    isSatisfiesExpression(n) ||
+    isTypeAssertion(n)
   ) {
     return preserves(n.expression, w);
   }
-  if (ts.isPrefixUnaryExpression(n)) {
+  if (isPrefixUnaryExpression(n)) {
     return n.operator !== K.ExclamationToken && preserves(n.operand, w);
   }
-  if (ts.isBinaryExpression(n)) {
+  if (isBinaryExpression(n)) {
     const k = n.operatorToken.kind;
     if (k === K.CommaToken || k === K.EqualsToken) return preserves(n.right, w);
     if (k === K.GreaterThanGreaterThanToken) {
@@ -145,15 +177,15 @@ function structurePreserves(n: ts.Expression, w: Walk): boolean {
     }
     return KEEPS.has(k) && all([n.left, n.right], w);
   }
-  if (ts.isConditionalExpression(n)) return all([n.whenTrue, n.whenFalse], w);
-  if (ts.isIdentifier(n)) return declarationPreserves(n, w);
-  if (ts.isElementAccessExpression(n)) return elementsPreserve(n.expression, w);
-  return !ts.isCallExpression(n) || callPreserves(n, w);
+  if (isConditionalExpression(n)) return all([n.whenTrue, n.whenFalse], w);
+  if (isIdentifier(n)) return declarationPreserves(n, w);
+  if (isElementAccessExpression(n)) return elementsPreserve(n.expression, w);
+  return !isCallExpression(n) || callPreserves(n, w);
 }
 
-function preserves(e: ts.Expression, w: Walk): boolean {
+function preserves(e: Expression, w: Walk): boolean {
   const n = skipParenNodes(e);
-  if (ts.isNumericLiteral(n)) return true;
+  if (isNumericLiteral(n)) return true;
   const readings = readingsFrom(n);
   if (readings.some((x) => settled(x) && incongruentReading(x))) return false;
   if (readings.every(settled)) return true;
@@ -163,7 +195,7 @@ function preserves(e: ts.Expression, w: Walk): boolean {
   return kept;
 }
 
-export function congruentValue(value: ts.Expression): boolean {
+export function congruentValue(value: Expression): boolean {
   const readings = readingsFrom(value);
   if (readings.every(congruentReading)) return true;
   if (readings.some(incongruentReading)) return false;
@@ -171,9 +203,9 @@ export function congruentValue(value: ts.Expression): boolean {
 }
 
 const provenToTruncate = (x: Reading): boolean =>
-  x.stepped === true || (x.unproven !== true && congruentReading(x));
+  x.stepped === true || x.oneValue === true || (x.unproven !== true && congruentReading(x));
 
-export function agreesByTruncation(value: ts.Expression, type: string): boolean {
+export function agreesByTruncation(value: Expression, type: string): boolean {
   const operand = type === 'i32' ? truncated(value) : undefined;
   return operand !== undefined && readingsFrom(operand).every(provenToTruncate);
 }

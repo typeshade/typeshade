@@ -1,5 +1,25 @@
 // Implements: Rule 5.1 (docs/language-design.md; traced in reqs/).
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type {
+  BinaryExpression,
+  Expression,
+  Node,
+  NodeArray,
+  TypeParameterDeclaration,
+} from 'typescript/ast';
+import {
+  isArrayLiteralExpression,
+  isBindingElement,
+  isElementAccessExpression,
+  isIdentifier,
+  isNonNullExpression,
+  isParameterDeclaration,
+  isParenthesizedExpression,
+  isPropertyAccessExpression,
+  isPropertyDeclaration,
+  isSetAccessorDeclaration,
+  isVariableDeclaration,
+} from 'typescript/ast/is';
 import { binaryReadingsOf, memberOfAccess, memberTyped, readingsFrom } from '../abstract-const.js';
 import { walkDeclarationOf } from '../abstract-const/walk-declaration.js';
 import { freshWalk } from '../abstract-const/reading-walk.js';
@@ -13,15 +33,15 @@ export type Verdict =
   | { readonly kind: 'carry' }
   | { readonly kind: 'agree' }
   | { readonly kind: 'discard' }
-  | { readonly kind: 'refuse'; readonly at: ts.Node; readonly written?: string | undefined };
+  | { readonly kind: 'refuse'; readonly at: Node; readonly written?: string | undefined };
 
 export const CARRY: Verdict = { kind: 'carry' };
 export const AGREE: Verdict = { kind: 'agree' };
 export const DISCARD: Verdict = { kind: 'discard' };
-export const refuse = (at: ts.Node, written?: string): Verdict =>
+export const refuse = (at: Node, written?: string): Verdict =>
   written === undefined ? { kind: 'refuse', at } : { kind: 'refuse', at, written };
 
-const K = ts.SyntaxKind;
+const K = SyntaxKind;
 
 const ARITHMETIC = new Set([
   K.PlusToken,
@@ -35,7 +55,7 @@ const ARITHMETIC = new Set([
   K.GreaterThanGreaterThanGreaterThanToken,
 ]);
 
-const COMPOUND = new Map<ts.SyntaxKind, ts.SyntaxKind>([
+const COMPOUND = new Map<SyntaxKind, SyntaxKind>([
   [K.PlusEqualsToken, K.PlusToken],
   [K.MinusEqualsToken, K.MinusToken],
   [K.AsteriskEqualsToken, K.AsteriskToken],
@@ -46,38 +66,36 @@ const COMPOUND = new Map<ts.SyntaxKind, ts.SyntaxKind>([
   [K.GreaterThanGreaterThanGreaterThanEqualsToken, K.GreaterThanGreaterThanGreaterThanToken],
 ]);
 
-export const skip = (n: ts.Expression): ts.Expression =>
-  ts.isParenthesizedExpression(n) || ts.isNonNullExpression(n) ? skip(n.expression) : n;
+export const skip = (n: Expression): Expression =>
+  isParenthesizedExpression(n) || isNonNullExpression(n) ? skip(n.expression) : n;
 
-export const untyped = (d: ts.Node): boolean =>
-  (ts.isVariableDeclaration(d) ||
-    ts.isPropertyDeclaration(d) ||
-    ts.isBindingElement(d) ||
-    ts.isParameter(d)) &&
-  writtenTypeText(d, d.getSourceFile()) === undefined;
+export const untyped = (d: Node): boolean =>
+  isBindingElement(d) ||
+  ((isVariableDeclaration(d) || isPropertyDeclaration(d) || isParameterDeclaration(d)) &&
+    writtenTypeText(d, d.getSourceFile()) === undefined);
 
-const isVector = (n: ts.Expression): boolean => loweredTypeOf(n.getSourceFile(), n)?.kind === 'vec';
+const isVector = (n: Expression): boolean => loweredTypeOf(n.getSourceFile(), n)?.kind === 'vec';
 
-export const isAggregate = (n: ts.Expression): boolean => {
+export const isAggregate = (n: Expression): boolean => {
   const kind = loweredTypeOf(n.getSourceFile(), n)?.kind;
   return kind === 'array' || kind === 'struct' || kind === 'vec';
 };
 
-export function storedInto(target: ts.Expression): boolean {
+export function storedInto(target: Expression): boolean {
   const t = skip(target);
-  if (ts.isArrayLiteralExpression(t)) return t.elements.every((e) => storedInto(e));
-  if (ts.isIdentifier(t)) {
+  if (isArrayLiteralExpression(t)) return t.elements.every((e) => storedInto(e));
+  if (isIdentifier(t)) {
     const d = walkDeclarationOf(t.text, t);
     return d !== undefined && untyped(d);
   }
-  if (ts.isElementAccessExpression(t)) {
+  if (isElementAccessExpression(t)) {
     return !isVector(t.expression) && storedInto(t.expression);
   }
-  if (ts.isPropertyAccessExpression(t)) {
+  if (isPropertyAccessExpression(t)) {
     if (isVector(t.expression)) return false;
     const m = memberOfAccess(t, t.getSourceFile());
     if (m === 'value') return false;
-    if (m !== undefined && !ts.isSetAccessorDeclaration(m)) {
+    if (m !== undefined && !isSetAccessorDeclaration(m)) {
       return !memberTyped(m, t.getSourceFile());
     }
     return t.expression.kind === K.ThisKeyword || storedInto(t.expression);
@@ -85,49 +103,48 @@ export function storedInto(target: ts.Expression): boolean {
   return false;
 }
 
-export const followed = (node: ts.Expression): boolean => readingsFrom(node).length > 0;
+export const followed = (node: Expression): boolean => readingsFrom(node).length > 0;
 
-const signedOperand = (e: ts.Expression): boolean => {
+const signedOperand = (e: Expression): boolean => {
   const type = loweredTypeOf(e.getSourceFile(), e);
   return type?.kind === 'scalar' && type.scalar === 'i32';
 };
 
-export function computed(node: ts.Expression, operands: readonly ts.Expression[]): Verdict {
+export function computed(node: Expression, operands: readonly Expression[]): Verdict {
   if (followed(node)) return CARRY;
   return operands.some(signedOperand) ? AGREE : refuse(node);
 }
 
-function peerAgrees(node: ts.BinaryExpression, value: ts.Node): boolean {
+function peerAgrees(node: BinaryExpression, value: Node): boolean {
   const peer = value === node.left ? node.right : node.left;
   const type = loweredTypeOf(peer.getSourceFile(), peer);
-  return type?.kind === 'scalar' && agreesAt(value as ts.Expression, type.scalar);
+  return type?.kind === 'scalar' && agreesAt(value as Expression, type.scalar);
 }
 
-export function agreesAt(value: ts.Expression, scalar: string): boolean {
+export function agreesAt(value: Expression, scalar: string): boolean {
   if (scalar !== 'i32' && scalar !== 'u32') return false;
   return readingsAtType(readingsFrom(value), scalar) === undefined;
 }
 
-export const isTypeParameter = (at: ts.Node, name: string | undefined): boolean => {
-  for (let n: ts.Node | undefined = at.parent; n !== undefined; n = n.parent) {
-    const parameters = (
-      n as { readonly typeParameters?: ts.NodeArray<ts.TypeParameterDeclaration> }
-    ).typeParameters;
+export const isTypeParameter = (at: Node, name: string | undefined): boolean => {
+  for (let n: Node | undefined = at.parent; n !== undefined; n = n.parent) {
+    const parameters = (n as { readonly typeParameters?: NodeArray<TypeParameterDeclaration> })
+      .typeParameters;
     if (parameters?.some((t) => t.name.text === name) === true) return true;
   }
   return false;
 };
 
-export const isGenericTyped = (node: ts.Node, depth = 0): boolean => {
-  if (!ts.isIdentifier(node) || depth > 8) return false;
+export const isGenericTyped = (node: Node, depth = 0): boolean => {
+  if (!isIdentifier(node) || depth > 8) return false;
   const d = walkDeclarationOf(node.text, node);
   if (d === undefined) return false;
-  if (ts.isParameter(d)) return isTypeParameter(d, writtenTypeText(d, d.getSourceFile()));
-  if (!ts.isVariableDeclaration(d) || d.initializer === undefined || !untyped(d)) return false;
+  if (isParameterDeclaration(d)) return isTypeParameter(d, writtenTypeText(d, d.getSourceFile()));
+  if (!isVariableDeclaration(d) || d.initializer === undefined || !untyped(d)) return false;
   return isGenericTyped(skip(d.initializer), depth + 1);
 };
 
-function compound(node: ts.BinaryExpression, op: ts.SyntaxKind): Verdict {
+function compound(node: BinaryExpression, op: SyntaxKind): Verdict {
   if (storedInto(node.left)) return CARRY;
   const sourceFile = node.getSourceFile();
   let xs;
@@ -145,13 +162,13 @@ const SHIFTS = new Set([
   K.GreaterThanGreaterThanGreaterThanEqualsToken,
 ]);
 
-const sameShiftCount = (value: ts.Expression): boolean =>
+const sameShiftCount = (value: Expression): boolean =>
   readingsFrom(value).every(
     (x) =>
       !x.tree || (x.unproven !== true && Number.isSafeInteger(x.ts) && (x.u32 - x.ts) % 32 === 0),
   );
 
-export function binary(node: ts.BinaryExpression, value: ts.Node): Verdict {
+export function binary(node: BinaryExpression, value: Node): Verdict {
   const op = node.operatorToken.kind;
   if (
     value === node.right &&
@@ -159,7 +176,7 @@ export function binary(node: ts.BinaryExpression, value: ts.Node): Verdict {
       op === K.LessThanLessThanToken ||
       op === K.GreaterThanGreaterThanToken ||
       op === K.GreaterThanGreaterThanGreaterThanToken) &&
-    sameShiftCount(value as ts.Expression)
+    sameShiftCount(value as Expression)
   ) {
     return AGREE;
   }

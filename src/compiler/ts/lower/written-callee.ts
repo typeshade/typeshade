@@ -1,43 +1,77 @@
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type {
+  CallExpression,
+  ClassDeclaration,
+  ClassLikeDeclaration,
+  ConstructorDeclaration,
+  Expression,
+  InterfaceDeclaration,
+  MethodDeclaration,
+  NewExpression,
+  NodeArray,
+  ParameterDeclaration,
+  SignatureDeclaration,
+  TypeLiteralNode,
+  TypeNode,
+} from 'typescript/ast';
+import {
+  isClassDeclaration,
+  isConstructorDeclaration,
+  isFunctionTypeNode,
+  isIdentifier,
+  isInterfaceDeclaration,
+  isMethodDeclaration,
+  isMethodSignatureDeclaration,
+  isNewExpression,
+  isObjectLiteralExpression,
+  isPropertyAccessExpression,
+  isPropertySignatureDeclaration,
+  isTypeLiteralNode,
+  isVariableDeclaration,
+} from 'typescript/ast/is';
 import { calleeAt, heldCalleeAt } from '../abstract-const/callee-at.js';
 import { declarationOf } from '../abstract-const/declaration-of.js';
+import { fileFunctionNamed } from '../file-function.js';
+import { heritageTarget } from '../syntax/heritage-target.js';
+import { identifierNameOf } from '../syntax/declared-name.js';
 import { declaredNamed } from './written-members.js';
 import { loweredTypeOf } from '../symbols/lowered-expressions.js';
 import { classAround, shapeOfPlace, typeArgumentsOf, type TypeArguments } from './written-shape.js';
 
 export interface WrittenCallee {
   readonly name: string;
-  readonly parameters: readonly ts.ParameterDeclaration[];
+  readonly parameters: readonly ParameterDeclaration[];
   readonly typeArguments: TypeArguments;
 }
 
-function constructorOf(c: ts.ClassLikeDeclaration): ts.ConstructorDeclaration | undefined {
-  const own = c.members.find(ts.isConstructorDeclaration);
+function constructorOf(c: ClassLikeDeclaration): ConstructorDeclaration | undefined {
+  const own = c.members.find(isConstructorDeclaration);
   if (own !== undefined) return own;
   const base = baseOf(c);
   return base === undefined ? undefined : constructorOf(base);
 }
 
-function baseOf(c: ts.ClassLikeDeclaration): ts.ClassDeclaration | undefined {
-  const base = c.heritageClauses?.find((h) => h.token === ts.SyntaxKind.ExtendsKeyword)?.types[0];
-  if (base === undefined || !ts.isIdentifier(base.expression)) return undefined;
-  const d = declaredNamed(base.expression.text, c);
-  return d !== undefined && ts.isClassDeclaration(d) && d !== c ? d : undefined;
+function baseOf(c: ClassLikeDeclaration): ClassDeclaration | undefined {
+  const base = c.heritageClauses?.find((h) => h.token === SyntaxKind.ExtendsKeyword)?.types[0];
+  const target = base === undefined ? undefined : heritageTarget(base);
+  if (target === undefined || !isIdentifier(target)) return undefined;
+  const d = declaredNamed(target.text, c);
+  return d !== undefined && isClassDeclaration(d) && d !== c ? d : undefined;
 }
 
-function methodOf(c: ts.ClassLikeDeclaration, name: string): ts.MethodDeclaration | undefined {
+function methodOf(c: ClassLikeDeclaration, name: string): MethodDeclaration | undefined {
   const own = c.members.find(
-    (m): m is ts.MethodDeclaration =>
-      ts.isMethodDeclaration(m) && ts.isIdentifier(m.name) && m.name.text === name,
+    (m): m is MethodDeclaration =>
+      isMethodDeclaration(m) && isIdentifier(m.name) && m.name.text === name,
   );
   if (own !== undefined) return own;
   const base = baseOf(c);
   return base === undefined ? undefined : methodOf(base, name);
 }
 
-function typeNamed(receiver: ts.Expression): ReturnType<typeof declaredNamed> {
-  if (receiver.kind === ts.SyntaxKind.ThisKeyword) return undefined;
-  if (receiver.kind === ts.SyntaxKind.SuperKeyword) return undefined;
+function typeNamed(receiver: Expression): ReturnType<typeof declaredNamed> {
+  if (receiver.kind === SyntaxKind.ThisKeyword) return undefined;
+  if (receiver.kind === SyntaxKind.SuperKeyword) return undefined;
   const shape = shapeOfPlace(receiver);
   const lowered = loweredTypeOf(receiver.getSourceFile(), receiver);
   const name =
@@ -45,114 +79,69 @@ function typeNamed(receiver: ts.Expression): ReturnType<typeof declaredNamed> {
       ? shape.name
       : lowered?.kind === 'struct'
         ? lowered.name
-        : ts.isIdentifier(receiver) && declarationOf(receiver.text, receiver) === undefined
+        : isIdentifier(receiver) && declarationOf(receiver.text, receiver) === undefined
           ? receiver.text
           : undefined;
   return name === undefined ? undefined : declaredNamed(name, receiver);
 }
 
-function classOfReceiver(receiver: ts.Expression): ts.ClassLikeDeclaration | undefined {
-  if (receiver.kind === ts.SyntaxKind.ThisKeyword) return classAround(receiver);
-  if (receiver.kind === ts.SyntaxKind.SuperKeyword) {
+function classOfReceiver(receiver: Expression): ClassLikeDeclaration | undefined {
+  if (receiver.kind === SyntaxKind.ThisKeyword) return classAround(receiver);
+  if (receiver.kind === SyntaxKind.SuperKeyword) {
     const c = classAround(receiver);
     return c === undefined ? undefined : baseOf(c);
   }
   const d = typeNamed(receiver);
-  return d !== undefined && ts.isClassDeclaration(d) ? d : undefined;
+  return d !== undefined && isClassDeclaration(d) ? d : undefined;
 }
 
 function signatureOf(
-  holder: ts.InterfaceDeclaration | ts.TypeLiteralNode,
+  holder: InterfaceDeclaration | TypeLiteralNode,
   name: string,
   depth = 0,
-): ts.SignatureDeclaration | undefined {
+): SignatureDeclaration | undefined {
   for (const m of holder.members) {
-    if (m.name === undefined || !ts.isIdentifier(m.name) || m.name.text !== name) continue;
-    if (ts.isMethodSignature(m)) return m;
-    if (ts.isPropertySignature(m) && m.type !== undefined && ts.isFunctionTypeNode(m.type)) {
+    if (identifierNameOf(m) !== name) continue;
+    if (isMethodSignatureDeclaration(m)) return m;
+    if (isPropertySignatureDeclaration(m) && m.type !== undefined && isFunctionTypeNode(m.type)) {
       return m.type;
     }
   }
-  if (depth > 16 || ts.isTypeLiteralNode(holder)) return undefined;
+  if (depth > 16 || isTypeLiteralNode(holder)) return undefined;
   for (const base of holder.heritageClauses?.flatMap((h) => [...h.types]) ?? []) {
-    if (!ts.isIdentifier(base.expression)) continue;
-    const d = declaredNamed(base.expression.text, holder);
+    const target = heritageTarget(base);
+    if (!isIdentifier(target)) continue;
+    const d = declaredNamed(target.text, holder);
     const found =
-      d !== undefined && ts.isInterfaceDeclaration(d) ? signatureOf(d, name, depth + 1) : undefined;
+      d !== undefined && isInterfaceDeclaration(d) ? signatureOf(d, name, depth + 1) : undefined;
     if (found !== undefined) return found;
   }
   return undefined;
 }
 
-function interfaceMethod(
-  receiver: ts.Expression,
-  name: string,
-): ts.SignatureDeclaration | undefined {
+function interfaceMethod(receiver: Expression, name: string): SignatureDeclaration | undefined {
   const d = typeNamed(receiver);
-  if (d === undefined || ts.isClassDeclaration(d)) return undefined;
-  if (ts.isInterfaceDeclaration(d)) return signatureOf(d, name);
-  return ts.isTypeLiteralNode(d.type) ? signatureOf(d.type, name) : undefined;
+  if (d === undefined || isClassDeclaration(d)) return undefined;
+  if (isInterfaceDeclaration(d)) return signatureOf(d, name);
+  return isTypeLiteralNode(d.type) ? signatureOf(d.type, name) : undefined;
 }
 
-function literalMethod(receiver: ts.Expression, name: string): ts.SignatureDeclaration | undefined {
-  if (!ts.isIdentifier(receiver)) return undefined;
+function literalMethod(receiver: Expression, name: string): SignatureDeclaration | undefined {
+  if (!isIdentifier(receiver)) return undefined;
   const d = declarationOf(receiver.text, receiver);
-  if (d === undefined || !ts.isVariableDeclaration(d) || d.type !== undefined) return undefined;
+  if (d === undefined || !isVariableDeclaration(d) || d.type !== undefined) return undefined;
   const literal = d.initializer;
-  if (literal === undefined || !ts.isObjectLiteralExpression(literal)) return undefined;
+  if (literal === undefined || !isObjectLiteralExpression(literal)) return undefined;
   return literal.properties.find(
-    (p): p is ts.MethodDeclaration =>
-      ts.isMethodDeclaration(p) && ts.isIdentifier(p.name) && p.name.text === name,
+    (p): p is MethodDeclaration =>
+      isMethodDeclaration(p) && isIdentifier(p.name) && p.name.text === name,
   );
-}
-
-function namesOf(e: ts.Expression): string[] | undefined {
-  if (ts.isIdentifier(e)) return [e.text];
-  if (!ts.isPropertyAccessExpression(e)) return undefined;
-  const outer = namesOf(e.expression);
-  return outer === undefined ? undefined : [...outer, e.name.text];
-}
-
-function inNamespaces(
-  statements: readonly ts.Statement[],
-  path: readonly string[],
-  name: string,
-): ts.FunctionDeclaration | undefined {
-  const [head, ...rest] = path;
-  for (const s of statements) {
-    if (head === undefined) {
-      if (ts.isFunctionDeclaration(s) && s.name?.text === name) return s;
-      continue;
-    }
-    if (!ts.isModuleDeclaration(s) || s.name.text !== head || s.body === undefined) continue;
-    const inner = ts.isModuleBlock(s.body)
-      ? s.body.statements
-      : ts.isModuleDeclaration(s.body)
-        ? [s.body]
-        : [];
-    const found = inNamespaces(inner, rest, name);
-    if (found !== undefined) return found;
-  }
-  return undefined;
-}
-
-function namespaceFunction(
-  callee: ts.PropertyAccessExpression,
-): ts.FunctionDeclaration | undefined {
-  const path = namesOf(callee.expression);
-  if (path === undefined || declarationOf(path[0]!, callee) !== undefined) return undefined;
-  for (let n: ts.Node | undefined = callee; n !== undefined; n = n.parent) {
-    if (!ts.isBlock(n) && !ts.isSourceFile(n) && !ts.isModuleBlock(n)) continue;
-    const found = inNamespaces(n.statements, path, callee.name.text);
-    if (found !== undefined) return found;
-  }
-  return undefined;
 }
 
 function ofSignature(
   name: string,
-  f: ts.SignatureDeclaration,
-  given: ts.NodeArray<ts.TypeNode> | undefined,
+  f: SignatureDeclaration,
+  given: NodeArray<TypeNode> | undefined,
 ): WrittenCallee {
   return {
     name,
@@ -161,14 +150,14 @@ function ofSignature(
   };
 }
 
-export function calleeOf(node: ts.CallExpression | ts.NewExpression): WrittenCallee | undefined {
+export function calleeOf(node: CallExpression | NewExpression): WrittenCallee | undefined {
   const callee = node.expression;
-  if (ts.isNewExpression(node) || callee.kind === ts.SyntaxKind.SuperKeyword) {
-    let c: ts.ClassLikeDeclaration | undefined;
-    if (callee.kind === ts.SyntaxKind.SuperKeyword) c = classOfReceiver(callee);
-    else if (ts.isIdentifier(callee)) {
+  if (isNewExpression(node) || callee.kind === SyntaxKind.SuperKeyword) {
+    let c: ClassLikeDeclaration | undefined;
+    if (callee.kind === SyntaxKind.SuperKeyword) c = classOfReceiver(callee);
+    else if (isIdentifier(callee)) {
       const d = declaredNamed(callee.text, callee);
-      c = d !== undefined && ts.isClassDeclaration(d) ? d : undefined;
+      c = d !== undefined && isClassDeclaration(d) ? d : undefined;
     }
     const made = c === undefined ? undefined : constructorOf(c);
     return made === undefined
@@ -179,19 +168,19 @@ export function calleeOf(node: ts.CallExpression | ts.NewExpression): WrittenCal
           typeArguments: typeArgumentsOf(c!.typeParameters, node.typeArguments),
         };
   }
-  if (ts.isIdentifier(callee)) {
+  if (isIdentifier(callee)) {
     const f = calleeAt(callee.text, callee) ?? heldCalleeAt(callee.text, callee);
     if (f !== undefined) return ofSignature(callee.text, f, node.typeArguments);
     const held = declarationOf(callee.text, callee);
-    return held?.type !== undefined && ts.isFunctionTypeNode(held.type)
+    return held?.type !== undefined && isFunctionTypeNode(held.type)
       ? ofSignature(callee.text, held.type, node.typeArguments)
       : undefined;
   }
-  if (!ts.isPropertyAccessExpression(callee)) return undefined;
+  if (!isPropertyAccessExpression(callee)) return undefined;
   const c = classOfReceiver(callee.expression);
   const m =
     c === undefined
-      ? (namespaceFunction(callee) ??
+      ? (fileFunctionNamed(callee) ??
         interfaceMethod(callee.expression, callee.name.text) ??
         literalMethod(callee.expression, callee.name.text))
       : methodOf(c, callee.name.text);

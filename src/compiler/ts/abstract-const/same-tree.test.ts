@@ -1,11 +1,12 @@
-import ts from 'typescript';
+import type { Expression, VariableStatement } from 'typescript/ast';
 import { describe, expect, it } from 'bun:test';
 import { editKeepsQuotient } from './quotient-edit.js';
+import { parseSourceFile } from '../program/source-file.js';
 import { givesBack } from './same-tree.js';
 
-const parsed = (text: string): ts.Expression => {
-  const file = ts.createSourceFile('a.ts', `const v = ${text};`, ts.ScriptTarget.Latest, true);
-  const statement = file.statements[0] as ts.VariableStatement;
+const parsed = (text: string): Expression => {
+  const file = parseSourceFile('a.ts', `const v = ${text};`);
+  const statement = file.statements[0] as VariableStatement;
   return statement.declarationList.declarations[0]!.initializer!;
 };
 

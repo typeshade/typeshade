@@ -1,4 +1,18 @@
-import ts from 'typescript';
+import type {
+  AsExpression,
+  CallExpression,
+  NewExpression,
+  PropertyDeclaration,
+  VariableDeclaration,
+} from 'typescript/ast';
+import {
+  isArrayBindingPattern,
+  isArrayLiteralExpression,
+  isIdentifier,
+  isNewExpression,
+  isPropertyAccessExpression,
+  isSpreadElement,
+} from 'typescript/ast/is';
 import { ATOMIC_INTRINSICS, isAtomicIntrinsic } from '../../../core/intrinsics.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { authoredText } from '../abstract-const/authored-text.js';
@@ -10,19 +24,16 @@ import { checkWritten, quoted, type WrittenSite } from './written-check.js';
 import { atomicElementOf } from './written-lowered.js';
 import {
   arrayShape,
-  elementShape,
+  shapeAt,
   scalarShape,
   shapeOfType,
   writtenTypeNode,
   type WrittenShape,
 } from './written-shape.js';
 
-export function checkConstructor(
-  node: ts.CallExpression | ts.NewExpression,
-  site: WrittenSite,
-): boolean {
+export function checkConstructor(node: CallExpression | NewExpression, site: WrittenSite): boolean {
   const callee = node.expression;
-  if (ts.isNewExpression(node) || !ts.isIdentifier(callee)) return false;
+  if (isNewExpression(node) || !isIdentifier(callee)) return false;
   const vector = /^vec[234]([iu])?$/.exec(callee.text);
   if (vector === null || calleeAt(callee.text, callee) !== undefined) return false;
   const suffix = vector[1];
@@ -33,7 +44,7 @@ export function checkConstructor(
   const place = { own: `a component of "${shown}"`, elements: `a component of "${shown}"` };
   const texts = node.arguments.map((arg) => arg.getText());
   node.arguments.forEach((arg, i) => {
-    if (ts.isSpreadElement(arg)) return;
+    if (isSpreadElement(arg)) return;
     const twice = texts.indexOf(texts[i]!) !== texts.lastIndexOf(texts[i]!);
     const own = `argument ${String(i + 1)} of "${shown}"`;
     checkWritten(arg, element, twice ? { own, elements: own } : place, site);
@@ -41,12 +52,9 @@ export function checkConstructor(
   return true;
 }
 
-export function checkAtomic(
-  node: ts.CallExpression | ts.NewExpression,
-  site: WrittenSite,
-): boolean {
+export function checkAtomic(node: CallExpression | NewExpression, site: WrittenSite): boolean {
   const callee = node.expression;
-  if (!ts.isIdentifier(callee) || !isAtomicIntrinsic(callee.text)) return false;
+  if (!isIdentifier(callee) || !isAtomicIntrinsic(callee.text)) return false;
   if (calleeAt(callee.text, callee) !== undefined) return false;
   const location = node.arguments?.[0];
   const element = location === undefined ? undefined : atomicElementOf(location);
@@ -67,14 +75,11 @@ function shapeOfLowered(type: ShaderType | undefined): WrittenShape | undefined 
   return type.scalar === 'u32' || type.scalar === 'i32' ? scalarShape(type.scalar) : undefined;
 }
 
-export function checkLoweredCall(
-  node: ts.CallExpression | ts.NewExpression,
-  site: WrittenSite,
-): void {
+export function checkLoweredCall(node: CallExpression | NewExpression, site: WrittenSite): void {
   const callee = node.expression;
   const signature = functionValueSignature(loweredTypeOf(site.sourceFile, callee));
   if (signature === undefined) return;
-  const name = ts.isPropertyAccessExpression(callee)
+  const name = isPropertyAccessExpression(callee)
     ? callee.name.text
     : authoredText(skipParenNodes(callee));
   node.arguments?.forEach((arg, i) => {
@@ -84,7 +89,7 @@ export function checkLoweredCall(
   });
 }
 
-export function checkAssertion(node: ts.AsExpression, site: WrittenSite): void {
+export function checkAssertion(node: AsExpression, site: WrittenSite): void {
   const shape = shapeOfType(node.type);
   if (shape?.kind !== 'scalar') return;
   const place = 'the type assertion';
@@ -92,7 +97,7 @@ export function checkAssertion(node: ts.AsExpression, site: WrittenSite): void {
 }
 
 export function checkBinding(
-  node: ts.VariableDeclaration | ts.PropertyDeclaration,
+  node: VariableDeclaration | PropertyDeclaration,
   site: WrittenSite,
 ): void {
   const pattern = node.name;
@@ -100,14 +105,13 @@ export function checkBinding(
   const value = node.initializer;
   if (value === undefined || shape === undefined) return;
   const given = skipParenNodes(value);
-  if (!ts.isArrayBindingPattern(pattern) || !ts.isArrayLiteralExpression(given)) return;
+  if (!isArrayBindingPattern(pattern) || !isArrayLiteralExpression(given)) return;
   pattern.elements.forEach((binding, i) => {
     const element = given.elements[i];
-    if (element === undefined || ts.isOmittedExpression(binding)) return;
-    if (!ts.isIdentifier(binding.name) || binding.dotDotDotToken !== undefined) return;
-    const index = ts.factory.createNumericLiteral(i);
+    if (element === undefined || binding.name === undefined) return;
+    if (!isIdentifier(binding.name) || binding.dotDotDotToken !== undefined) return;
     const before = site.refused.size;
-    checkWritten(element, elementShape(shape, index), quoted(binding.name.text), site);
+    checkWritten(element, shapeAt(shape, i), quoted(binding.name.text), site);
     if (site.refused.size > before) site.unsettled.add(binding);
   });
 }

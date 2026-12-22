@@ -1,11 +1,26 @@
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type { Node, VariableDeclaration } from 'typescript/ast';
+import {
+  isArrowFunction,
+  isAsExpression,
+  isBinaryExpression,
+  isCallExpression,
+  isElementAccessExpression,
+  isForOfStatement,
+  isFunctionExpression,
+  isIdentifier,
+  isNonNullExpression,
+  isParenthesizedExpression,
+  isPropertyAccessExpression,
+  isVariableDeclaration,
+} from 'typescript/ast/is';
 import { declarationOf } from '../abstract-const/declaration-of.js';
 import { followOnsOf } from '../abstract-const/readings-refusals.js';
 import { identifiersNamed } from '../abstract-const/syntax-lookup.js';
 import { walkDeclarationOf } from '../abstract-const/walk-declaration.js';
 import { readerRefusalsOf, type WrittenSite } from './written-check.js';
 
-function errorWithin(node: ts.Node, site: WrittenSite): boolean {
+function errorWithin(node: Node, site: WrittenSite): boolean {
   const start = node.getStart(site.sourceFile);
   const end = node.getEnd();
   return site.earlier.some(
@@ -13,32 +28,32 @@ function errorWithin(node: ts.Node, site: WrittenSite): boolean {
   );
 }
 
-function refusedStore(d: ts.VariableDeclaration, site: WrittenSite): boolean {
+function refusedStore(d: VariableDeclaration, site: WrittenSite): boolean {
   if (errorWithin(d, site)) return true;
-  if (!ts.isIdentifier(d.name)) return false;
+  if (!isIdentifier(d.name)) return false;
   return identifiersNamed(site.sourceFile, d.name.text).some((id) => {
     const p = id.parent;
     return (
-      ts.isBinaryExpression(p) &&
+      isBinaryExpression(p) &&
       p.left === id &&
-      p.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
-      p.operatorToken.kind <= ts.SyntaxKind.LastAssignment &&
+      p.operatorToken.kind >= SyntaxKind.FirstAssignment &&
+      p.operatorToken.kind <= SyntaxKind.LastAssignment &&
       declarationOf(id.text, id) === d &&
       errorWithin(p, site)
     );
   });
 }
 
-function reads(node: ts.Node, has: (d: ts.Node) => boolean): boolean {
-  if (ts.isIdentifier(node)) {
+function reads(node: Node, has: (d: Node) => boolean): boolean {
+  if (isIdentifier(node)) {
     const d = walkDeclarationOf(node.text, node);
     return d !== undefined && has(d);
   }
-  if (ts.isPropertyAccessExpression(node)) return reads(node.expression, has);
-  return ts.forEachChild(node, (c) => reads(c, has) || undefined) === true;
+  if (isPropertyAccessExpression(node)) return reads(node.expression, has);
+  return node.forEachChild((c) => reads(c, has) || undefined) === true;
 }
 
-export function refusedWithin(node: ts.Node, site: WrittenSite): boolean {
+export function refusedWithin(node: Node, site: WrittenSite): boolean {
   const readers = new Set<object>(readerRefusalsOf(site).map((r) => r.diagnostic));
   const start = node.getStart(site.sourceFile);
   const end = node.getEnd();
@@ -52,62 +67,59 @@ export function refusedWithin(node: ts.Node, site: WrittenSite): boolean {
   );
 }
 
-export const readsRefused = (node: ts.Node, site: WrittenSite): boolean =>
-  reads(
-    node,
-    (d) => site.unsettled.has(d) || (ts.isVariableDeclaration(d) && refusedStore(d, site)),
-  );
+export const readsRefused = (node: Node, site: WrittenSite): boolean =>
+  reads(node, (d) => site.unsettled.has(d) || (isVariableDeclaration(d) && refusedStore(d, site)));
 
-const readsUnsettled = (node: ts.Node, site: WrittenSite): boolean =>
+const readsUnsettled = (node: Node, site: WrittenSite): boolean =>
   reads(node, (d) => site.unsettled.has(d));
 
 export function leaveUnsettled(
-  target: ts.Node,
+  target: Node,
   site: WrittenSite,
   through = rootOf(target) !== target,
 ): void {
   const n = rootOf(target);
-  if (!ts.isIdentifier(n)) return;
+  if (!isIdentifier(n)) return;
   const d =
-    ts.isVariableDeclaration(n.parent) && n.parent.name === n ? n.parent : declarationOf(n.text, n);
+    isVariableDeclaration(n.parent) && n.parent.name === n ? n.parent : declarationOf(n.text, n);
   if (d === undefined || site.unsettled.has(d)) return;
   site.unsettled.add(d);
-  if (!through || !ts.isVariableDeclaration(d) || d.initializer === undefined) return;
+  if (!through || !isVariableDeclaration(d) || d.initializer === undefined) return;
   const source = rootOf(d.initializer);
-  if (ts.isIdentifier(source)) leaveUnsettled(source, site, true);
+  if (isIdentifier(source)) leaveUnsettled(source, site, true);
 }
 
-function rootOf(node: ts.Node): ts.Node {
+function rootOf(node: Node): Node {
   let n = node;
   while (
-    ts.isElementAccessExpression(n) ||
-    ts.isPropertyAccessExpression(n) ||
-    ts.isParenthesizedExpression(n) ||
-    ts.isAsExpression(n) ||
-    ts.isNonNullExpression(n)
+    isElementAccessExpression(n) ||
+    isPropertyAccessExpression(n) ||
+    isParenthesizedExpression(n) ||
+    isAsExpression(n) ||
+    isNonNullExpression(n)
   ) {
     n = n.expression;
   }
   return n;
 }
 
-export function carryUnsettled(node: ts.Node, site: WrittenSite): void {
+export function carryUnsettled(node: Node, site: WrittenSite): void {
   if (site.unsettled.size === 0) return;
-  if (ts.isVariableDeclaration(node)) {
+  if (isVariableDeclaration(node)) {
     const loop = node.parent.parent;
-    const from = ts.isForOfStatement(loop) ? loop.expression : node.initializer;
+    const from = isForOfStatement(loop) ? loop.expression : node.initializer;
     if (from !== undefined && readsUnsettled(from, site)) site.unsettled.add(node);
     return;
   }
-  if (!ts.isCallExpression(node) || !ts.isPropertyAccessExpression(node.expression)) return;
+  if (!isCallExpression(node) || !isPropertyAccessExpression(node.expression)) return;
   if (!readsUnsettled(node.expression.expression, site)) return;
   for (const arg of node.arguments) {
-    if (!ts.isArrowFunction(arg) && !ts.isFunctionExpression(arg)) continue;
+    if (!isArrowFunction(arg) && !isFunctionExpression(arg)) continue;
     for (const p of arg.parameters) site.unsettled.add(p);
   }
 }
 
-const holds = (outer: ts.Node, inner: ts.Node): boolean =>
+const holds = (outer: Node, inner: Node): boolean =>
   inner.pos >= outer.pos && inner.end <= outer.end;
 
 export function dropFollowOns(site: WrittenSite): void {

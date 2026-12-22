@@ -762,3 +762,69 @@ describe('a written position names no quotient edit that changes the value (#250
     bothRefuse(program(decls, 'u32', c + body), 'TS8003', sentence);
   });
 });
+
+const PAST = 'let a = 1 << 30; a = a + a; ';
+
+describe('a written type over a bit operator beside a typed i32 (issue #2497, change 0202)', () => {
+  it.each([
+    ['an annotation over |', 'i32', 'let b: i32 = a | ii; return b;', -2147483648],
+    [
+      'an annotation over << by a typed amount',
+      'i32',
+      'let b: i32 = a << ii; return b;',
+      -2147483648,
+    ],
+    ['a written result over ^', 'i32', 'return a ^ ii;', -2147483648],
+    ['a typed parameter over &', 'i32', 'return g(a & ii);', 0],
+    ['u32() over |', 'u32', 'return u32(a | ii);', 2147483648],
+    ['| 0 over |', 'i32', 'return (a | ii) | 0;', -2147483648],
+    ['the edit of max', 'i32', 'return i32(max(a | ii, 1));', 1],
+  ])('takes %s', (_, result, body, value) => {
+    const source = program('function g(x: i32): i32 { return x; }', result, PAST + body);
+    expect(valuesAt(source)).toEqual(at(value));
+  });
+
+  it.each([
+    ['let b: i32 = (a | ii) + 1; return b;', '(a | ii) + 1', '"b"'],
+    ['return max(a | ii, 1);', 'max(a | ii, 1)', 'the result of "t"'],
+  ])('refuses %s with the conversion', (body, tree, reader) => {
+    bothRefuse(program('', 'i32', PAST + body), 'TS8003', unproven(tree, 'i32', reader));
+  });
+});
+
+describe('a written type over a default and an integer constant with no written type', () => {
+  it('refuses a two-reading default that a written undefined takes, and takes its edit', () => {
+    const source = (value: string): string =>
+      program(`function g(x: u32 = ${value}): u32 { return x; }`, 'u32', 'return g(undefined);');
+    bothRefuse(source(TREE), 'TS8003', numbers(TREE, 'u32', '"x" of "g"'));
+    expect(valuesAt(source(CONVERTED))).toEqual(at(3000000000));
+  });
+
+  it('takes a constant and an enum member that a u32 holds', () => {
+    const decls = 'const M = (1 << 7) - 1;\nenum E { B = 1 << 30 }';
+    expect(valuesAt(program(decls, 'u32', 'const k: u32 = vi & M; return k;'))).toEqual(at(7));
+    expect(valuesAt(program(decls, 'u32', 'const k: u32 = E.B; return k;'))).toEqual(
+      at(1073741824),
+    );
+  });
+
+  it('reads a constant static at a written type, and refuses the sum past i32', () => {
+    const decls = 'class G { static V = 1 << 3; static H = 1 << 30; }';
+    expect(valuesAt(program(decls, 'u32', 'const k: u32 = G.V; return k;'))).toEqual(at(8));
+    bothRefuse(
+      program(decls, 'i32', 'const k: i32 = G.H + G.H; return k;'),
+      'TS8003',
+      unproven('G.H + G.H', 'i32', '"k"'),
+    );
+  });
+
+  it('names a function of a namespace in the refusal of its typed parameter', () => {
+    const decls =
+      'namespace N { export namespace P { export function g(x: u32): u32 { return x; } } }';
+    bothRefuse(
+      program(decls, 'u32', `return N.P.g(${TREE});`),
+      'TS8003',
+      numbers(TREE, 'u32', '"x" of "g"'),
+    );
+  });
+});

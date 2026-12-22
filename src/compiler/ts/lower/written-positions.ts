@@ -1,5 +1,41 @@
 // Implements: Rule 5.1 (docs/language-design.md; traced in reqs/).
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type {
+  ArrayLiteralExpression,
+  BinaryExpression,
+  CallExpression,
+  Expression,
+  NewExpression,
+  Node,
+  PropertyDeclaration,
+  SignatureDeclaration,
+  SourceFile,
+  VariableDeclaration,
+} from 'typescript/ast';
+import {
+  isArrayLiteralExpression,
+  isArrowFunction,
+  isAsExpression,
+  isBinaryExpression,
+  isBlock,
+  isCallExpression,
+  isClassLikeDeclaration,
+  isConstructorDeclaration,
+  isElementAccessExpression,
+  isIdentifier,
+  isNewExpression,
+  isNonNullExpression,
+  isParameterDeclaration,
+  isParenthesizedExpression,
+  isPrivateIdentifier,
+  isPropertyAccessExpression,
+  isPropertyDeclaration,
+  isReturnStatement,
+  isSpreadElement,
+  isStringLiteral,
+  isVariableDeclaration,
+} from 'typescript/ast/is';
+import { isCodeSignature } from '../syntax/code-signature.js';
 import {
   binaryReadingsOf,
   reportAbstractDivisions,
@@ -11,6 +47,7 @@ import { freshWalk } from '../abstract-const/reading-walk.js';
 import { readingsAtType, type WrittenInteger } from '../abstract-const/written-readings.js';
 import { skipParenNodes } from '../abstract-const/written-syntax.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
+import { declaredNameOf } from '../syntax/declared-name.js';
 import { calleeOf } from './written-callee.js';
 import {
   checkAssertion,
@@ -47,25 +84,25 @@ import {
   type WrittenShape,
 } from './written-shape.js';
 
-const CARRIED = new Map<ts.SyntaxKind, ts.SyntaxKind>([
-  [ts.SyntaxKind.PlusEqualsToken, ts.SyntaxKind.PlusToken],
-  [ts.SyntaxKind.MinusEqualsToken, ts.SyntaxKind.MinusToken],
-  [ts.SyntaxKind.AsteriskEqualsToken, ts.SyntaxKind.AsteriskToken],
-  [ts.SyntaxKind.BarEqualsToken, ts.SyntaxKind.BarToken],
-  [ts.SyntaxKind.AmpersandEqualsToken, ts.SyntaxKind.AmpersandToken],
-  [ts.SyntaxKind.CaretEqualsToken, ts.SyntaxKind.CaretToken],
-  [ts.SyntaxKind.LessThanLessThanEqualsToken, ts.SyntaxKind.LessThanLessThanToken],
+const CARRIED = new Map<SyntaxKind, SyntaxKind>([
+  [SyntaxKind.PlusEqualsToken, SyntaxKind.PlusToken],
+  [SyntaxKind.MinusEqualsToken, SyntaxKind.MinusToken],
+  [SyntaxKind.AsteriskEqualsToken, SyntaxKind.AsteriskToken],
+  [SyntaxKind.BarEqualsToken, SyntaxKind.BarToken],
+  [SyntaxKind.AmpersandEqualsToken, SyntaxKind.AmpersandToken],
+  [SyntaxKind.CaretEqualsToken, SyntaxKind.CaretToken],
+  [SyntaxKind.LessThanLessThanEqualsToken, SyntaxKind.LessThanLessThanToken],
 ]);
 
 const STORES = new Set([
-  ts.SyntaxKind.EqualsToken,
-  ts.SyntaxKind.QuestionQuestionEqualsToken,
-  ts.SyntaxKind.BarBarEqualsToken,
-  ts.SyntaxKind.AmpersandAmpersandEqualsToken,
+  SyntaxKind.EqualsToken,
+  SyntaxKind.QuestionQuestionEqualsToken,
+  SyntaxKind.BarBarEqualsToken,
+  SyntaxKind.AmpersandAmpersandEqualsToken,
 ]);
 
-const nameText = (n: ts.Node | undefined): string | undefined =>
-  n !== undefined && (ts.isIdentifier(n) || ts.isStringLiteral(n) || ts.isPrivateIdentifier(n))
+const nameText = (n: Node | undefined): string | undefined =>
+  n !== undefined && (isIdentifier(n) || isStringLiteral(n) || isPrivateIdentifier(n))
     ? n.text
     : undefined;
 
@@ -74,27 +111,25 @@ function memberPlace(owner: string | undefined, name: string): WrittenPlace {
   return { own, elements: `the elements of ${own}` };
 }
 
-function placeOf(target: ts.Expression): WrittenPlace {
+function placeOf(target: Expression): WrittenPlace {
   const t =
-    ts.isParenthesizedExpression(target) ||
-    ts.isNonNullExpression(target) ||
-    ts.isAsExpression(target)
+    isParenthesizedExpression(target) || isNonNullExpression(target) || isAsExpression(target)
       ? target.expression
       : target;
-  if (ts.isIdentifier(t)) return quoted(t.text);
-  if (ts.isElementAccessExpression(t)) {
+  if (isIdentifier(t)) return quoted(t.text);
+  if (isElementAccessExpression(t)) {
     const array = placeOf(t.expression);
     return { own: array.elements, elements: array.elements };
   }
-  if (ts.isPropertyAccessExpression(t)) {
+  if (isPropertyAccessExpression(t)) {
     const base = t.expression;
-    const owner = base.kind === ts.SyntaxKind.ThisKeyword ? undefined : shapeOfPlace(base);
+    const owner = base.kind === SyntaxKind.ThisKeyword ? undefined : shapeOfPlace(base);
     const name =
       owner?.kind === 'struct'
         ? owner.name
-        : base.kind === ts.SyntaxKind.ThisKeyword
+        : base.kind === SyntaxKind.ThisKeyword
           ? classAround(t)?.name?.text
-          : ts.isIdentifier(base)
+          : isIdentifier(base)
             ? base.text
             : undefined;
     return memberPlace(name, t.name.text);
@@ -103,8 +138,8 @@ function placeOf(target: ts.Expression): WrittenPlace {
 }
 
 function storedInto(
-  target: ts.Expression,
-  value: ts.Expression,
+  target: Expression,
+  value: Expression,
 ): {
   readonly shape: WrittenShape | undefined;
   readonly place: WrittenPlace;
@@ -123,24 +158,24 @@ function storedInto(
   };
 }
 
-function functionName(f: ts.SignatureDeclaration): string {
-  const own = nameText(f.name);
+function functionName(f: SignatureDeclaration): string {
+  const own = nameText(declaredNameOf(f));
   if (own !== undefined) return own;
   const holder = f.parent;
   return (
-    nameText((holder as { readonly name?: ts.Node }).name) ??
-    (ts.isConstructorDeclaration(f) ? 'constructor' : 'this function')
+    nameText((holder as { readonly name?: Node }).name) ??
+    (isConstructorDeclaration(f) ? 'constructor' : 'this function')
   );
 }
 
-function functionAround(node: ts.Node): ts.SignatureDeclaration | undefined {
-  for (let n: ts.Node | undefined = node.parent; n !== undefined; n = n.parent) {
-    if (ts.isFunctionLike(n)) return n as ts.SignatureDeclaration;
+function functionAround(node: Node): SignatureDeclaration | undefined {
+  for (let n: Node | undefined = node.parent; n !== undefined; n = n.parent) {
+    if (isCodeSignature(n)) return n as SignatureDeclaration;
   }
   return undefined;
 }
 
-function checkResult(value: ts.Expression, f: ts.SignatureDeclaration, site: WrittenSite): void {
+function checkResult(value: Expression, f: SignatureDeclaration, site: WrittenSite): void {
   const name = functionName(f);
   checkWritten(
     value,
@@ -150,9 +185,9 @@ function checkResult(value: ts.Expression, f: ts.SignatureDeclaration, site: Wri
   );
 }
 
-function checkFill(node: ts.CallExpression | ts.NewExpression, site: WrittenSite): boolean {
+function checkFill(node: CallExpression | NewExpression, site: WrittenSite): boolean {
   const callee = node.expression;
-  if (!ts.isPropertyAccessExpression(callee) || callee.name.text !== 'fill') return false;
+  if (!isPropertyAccessExpression(callee) || callee.name.text !== 'fill') return false;
   const shape = shapeOfPlace(callee.expression);
   const value = node.arguments?.[0];
   const element = elementShape(shape, undefined);
@@ -165,12 +200,12 @@ function checkFill(node: ts.CallExpression | ts.NewExpression, site: WrittenSite
 }
 
 function checkPattern(
-  pattern: ts.ArrayLiteralExpression,
-  values: ts.Expression,
+  pattern: ArrayLiteralExpression,
+  values: Expression,
   site: WrittenSite,
 ): void {
   const given = skipParenNodes(values);
-  if (!ts.isArrayLiteralExpression(given)) return;
+  if (!isArrayLiteralExpression(given)) return;
   pattern.elements.forEach((target, i) => {
     const value = given.elements[i];
     if (value === undefined) return;
@@ -181,7 +216,7 @@ function checkPattern(
   });
 }
 
-function checkArguments(node: ts.CallExpression | ts.NewExpression, site: WrittenSite): void {
+function checkArguments(node: CallExpression | NewExpression, site: WrittenSite): void {
   const args = node.arguments;
   if (args === undefined || args.length === 0) return;
   if (checkConstructor(node, site)) return;
@@ -193,13 +228,13 @@ function checkArguments(node: ts.CallExpression | ts.NewExpression, site: Writte
     return;
   }
   const parameters = callee.parameters.filter(
-    (p) => !(ts.isIdentifier(p.name) && p.name.text === 'this'),
+    (p) => !(isIdentifier(p.name) && p.name.text === 'this'),
   );
   args.forEach((arg, i) => {
     const last = parameters[parameters.length - 1];
     const rest = last?.dotDotDotToken !== undefined && i >= parameters.length - 1;
     const p = rest ? last : parameters[i];
-    if (p === undefined || ts.isSpreadElement(arg) || refusedWithin(p, site)) return;
+    if (p === undefined || isSpreadElement(arg) || refusedWithin(p, site)) return;
     const whole = shapeOfType(writtenTypeNode(p), callee.typeArguments);
     const shape = rest && whole?.kind === 'array' ? whole.element : whole;
     const name = nameText(p.name) ?? String(i + 1);
@@ -216,8 +251,8 @@ function checkArguments(node: ts.CallExpression | ts.NewExpression, site: Writte
 }
 
 function checkCompound(
-  node: ts.BinaryExpression,
-  op: ts.SyntaxKind,
+  node: BinaryExpression,
+  op: SyntaxKind,
   type: WrittenInteger,
   place: string,
   site: WrittenSite,
@@ -236,7 +271,7 @@ function checkCompound(
 }
 
 function checkDeclaration(
-  node: ts.VariableDeclaration | ts.PropertyDeclaration,
+  node: VariableDeclaration | PropertyDeclaration,
   site: WrittenSite,
 ): void {
   const name = nameText(node.name);
@@ -250,58 +285,59 @@ function checkDeclaration(
   const shape = type === undefined ? shapeOfValue(node.initializer) : shapeOfType(type);
   if (type === undefined && shape?.kind !== 'array' && shape?.kind !== 'tuple') return;
   const owner =
-    ts.isPropertyDeclaration(node) && ts.isClassLike(node.parent)
+    isPropertyDeclaration(node) && isClassLikeDeclaration(node.parent)
       ? node.parent.name?.text
       : undefined;
   checkWritten(
     node.initializer,
     shape,
-    ts.isPropertyDeclaration(node) ? memberPlace(owner, name) : quoted(name),
+    isPropertyDeclaration(node) ? memberPlace(owner, name) : quoted(name),
     site,
   );
 }
 
-function storeTarget(node: ts.Node): ts.Node | undefined {
-  if (ts.isVariableDeclaration(node)) return node.name;
-  if (!ts.isBinaryExpression(node)) return undefined;
+function storeTarget(node: Node): Node | undefined {
+  if (isVariableDeclaration(node)) return node.name;
+  if (!isBinaryExpression(node)) return undefined;
   const kind = node.operatorToken.kind;
   return STORES.has(kind) || CARRIED.has(kind) ? node.left : undefined;
 }
 
-const storesRefused = (node: ts.Node, site: WrittenSite): boolean =>
-  ts.isBinaryExpression(node) &&
-  node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+const storesRefused = (node: Node, site: WrittenSite): boolean =>
+  isBinaryExpression(node) &&
+  node.operatorToken.kind === SyntaxKind.EqualsToken &&
   refusedWithin(node.right, site);
 
-function checkStoreOrPosition(node: ts.Node, before: number, site: WrittenSite): void {
+function checkStoreOrPosition(node: Node, before: number, site: WrittenSite): void {
   checkNode(node, site);
   const target = storeTarget(node);
   if (target === undefined) return;
   if (site.refused.size > before || storesRefused(node, site)) leaveUnsettled(target, site);
 }
 
-function checkNode(node: ts.Node, site: WrittenSite): void {
-  if (ts.isVariableDeclaration(node) || ts.isPropertyDeclaration(node)) {
+function checkNode(node: Node, site: WrittenSite): void {
+  if (isVariableDeclaration(node) || isPropertyDeclaration(node)) {
     checkDeclaration(node, site);
-  } else if (ts.isParameter(node)) {
+  } else if (isParameterDeclaration(node)) {
     const type = writtenTypeNode(node);
-    if (node.initializer === undefined || type === undefined) return;
-    const place = memberPlace(functionName(node.parent), nameText(node.name) ?? '');
+    const f = node.parent;
+    if (node.initializer === undefined || type === undefined || !isCodeSignature(f)) return;
+    const place = memberPlace(functionName(f), nameText(node.name) ?? '');
     checkWritten(node.initializer, shapeOfType(type), place, site);
-  } else if (ts.isAsExpression(node)) {
+  } else if (isAsExpression(node)) {
     checkAssertion(node, site);
-  } else if (ts.isReturnStatement(node)) {
+  } else if (isReturnStatement(node)) {
     const f = functionAround(node);
     if (node.expression !== undefined && f !== undefined) checkResult(node.expression, f, site);
-  } else if (ts.isArrowFunction(node)) {
-    if (!ts.isBlock(node.body)) checkResult(node.body, node, site);
-  } else if (ts.isCallExpression(node) || ts.isNewExpression(node)) {
+  } else if (isArrowFunction(node)) {
+    if (!isBlock(node.body)) checkResult(node.body, node, site);
+  } else if (isCallExpression(node) || isNewExpression(node)) {
     checkArguments(node, site);
-  } else if (ts.isBinaryExpression(node)) {
+  } else if (isBinaryExpression(node)) {
     const kind = node.operatorToken.kind;
     const base = CARRIED.get(kind);
     if (base === undefined && !STORES.has(kind)) return;
-    if (kind === ts.SyntaxKind.EqualsToken && ts.isArrayLiteralExpression(node.left)) {
+    if (kind === SyntaxKind.EqualsToken && isArrayLiteralExpression(node.left)) {
       checkPattern(node.left, node.right, site);
       return;
     }
@@ -311,10 +347,7 @@ function checkNode(node: ts.Node, site: WrittenSite): void {
   }
 }
 
-function refuseWrittenPositions(
-  sourceFile: ts.SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
-): void {
+function refuseWrittenPositions(sourceFile: SourceFile, diagnostics: TsCompilerDiagnostic[]): void {
   const site: WrittenSite = {
     sourceFile,
     diagnostics,
@@ -328,9 +361,9 @@ function refuseWrittenPositions(
   for (const r of readingsRefusalsOf.get(sourceFile) ?? []) {
     if (r.target) leaveUnsettled(r.node, site);
   }
-  const visit = (node: ts.Node): void => {
+  const visit = (node: Node): void => {
     const before = site.refused.size;
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
     checkStoreOrPosition(node, before, site);
     carryUnsettled(node, site);
   };
@@ -340,7 +373,7 @@ function refuseWrittenPositions(
 }
 
 export function reportWrittenReadings(
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   check?: DivisionEditCheck,
 ): void {

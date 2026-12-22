@@ -1,4 +1,43 @@
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type {
+  ClassLikeDeclaration,
+  Expression,
+  Node,
+  NodeArray,
+  SignatureDeclaration,
+  TypeNode,
+  TypeParameterDeclaration,
+  VariableDeclaration,
+} from 'typescript/ast';
+import {
+  isArrayLiteralExpression,
+  isArrayTypeNode,
+  isAsExpression,
+  isCallExpression,
+  isClassDeclaration,
+  isClassLikeDeclaration,
+  isConditionalExpression,
+  isElementAccessExpression,
+  isForOfStatement,
+  isIdentifier,
+  isLiteralTypeNode,
+  isNamedTupleMember,
+  isNewExpression,
+  isNonNullExpression,
+  isNumericLiteral,
+  isParameterDeclaration,
+  isParenthesizedExpression,
+  isParenthesizedTypeNode,
+  isPropertyAccessExpression,
+  isSatisfiesExpression,
+  isTupleTypeNode,
+  isTypeAliasDeclaration,
+  isTypeLiteralNode,
+  isTypeOperatorNode,
+  isTypeReferenceNode,
+  isUnionTypeNode,
+  isVariableDeclaration,
+} from 'typescript/ast/is';
 import { declarationOf } from '../abstract-const/declaration-of.js';
 import type { WrittenInteger } from '../abstract-const/written-readings.js';
 import { hasNoWrittenResult, hasNoWrittenType } from '../written-annotation.js';
@@ -16,7 +55,7 @@ export type WrittenShape =
       readonly member: (name: string) => WrittenShape | undefined;
     };
 
-export type TypeArguments = ReadonlyMap<string, ts.TypeNode>;
+export type TypeArguments = ReadonlyMap<string, TypeNode>;
 
 const NONE: TypeArguments = new Map();
 const DEPTH = 16;
@@ -35,20 +74,23 @@ export function uniformElement(shape: WrittenShape | undefined): WrittenShape | 
   return rest.every((s) => JSON.stringify(s) === same) ? first : undefined;
 }
 
+export const shapeAt = (shape: WrittenShape | undefined, i: number): WrittenShape | undefined =>
+  shape?.kind === 'tuple' ? shape.elements[i] : uniformElement(shape);
+
 export function elementShape(
   shape: WrittenShape | undefined,
-  index: ts.Expression | undefined,
+  index: Expression | undefined,
 ): WrittenShape | undefined {
-  return shape?.kind === 'tuple' && index !== undefined && ts.isNumericLiteral(index)
-    ? shape.elements[Number(index.text)]
+  return index !== undefined && isNumericLiteral(index)
+    ? shapeAt(shape, Number(index.text))
     : uniformElement(shape);
 }
 
 export function typeArgumentsOf(
-  declared: ts.NodeArray<ts.TypeParameterDeclaration> | undefined,
-  given: ts.NodeArray<ts.TypeNode> | undefined,
+  declared: NodeArray<TypeParameterDeclaration> | undefined,
+  given: NodeArray<TypeNode> | undefined,
 ): TypeArguments {
-  const out = new Map<string, ts.TypeNode>();
+  const out = new Map<string, TypeNode>();
   declared?.forEach((p, i) => {
     const t = given?.[i];
     if (t !== undefined) out.set(p.name.text, t);
@@ -56,52 +98,51 @@ export function typeArgumentsOf(
   return out;
 }
 
-function isTypeParameter(name: string, at: ts.Node): boolean {
-  for (let n: ts.Node | undefined = at; n !== undefined; n = n.parent) {
-    const own = (n as { typeParameters?: ts.NodeArray<ts.TypeParameterDeclaration> })
-      .typeParameters;
+function isTypeParameter(name: string, at: Node): boolean {
+  for (let n: Node | undefined = at; n !== undefined; n = n.parent) {
+    const own = (n as { typeParameters?: NodeArray<TypeParameterDeclaration> }).typeParameters;
     if (own?.some((t) => t.name.text === name) === true) return true;
   }
   return false;
 }
 
 export function writtenTypeNode(decl: {
-  readonly type?: ts.TypeNode | undefined;
-  readonly name: ts.Node;
-}): ts.TypeNode | undefined {
-  return hasNoWrittenType(decl as ts.VariableDeclaration, decl.name.getSourceFile())
+  readonly type?: TypeNode | undefined;
+  readonly name: Node;
+}): TypeNode | undefined {
+  return hasNoWrittenType(decl as VariableDeclaration, decl.name.getSourceFile())
     ? undefined
     : decl.type;
 }
 
-export function writtenResultNode(fn: ts.SignatureDeclaration): ts.TypeNode | undefined {
+export function writtenResultNode(fn: SignatureDeclaration): TypeNode | undefined {
   return hasNoWrittenResult(fn, fn.getSourceFile()) ? undefined : fn.type;
 }
 
 export function shapeOfType(
-  node: ts.TypeNode | undefined,
+  node: TypeNode | undefined,
   args: TypeArguments = NONE,
   depth = 0,
 ): WrittenShape | undefined {
   if (node === undefined || depth > DEPTH) return undefined;
-  const of = (t: ts.TypeNode | undefined) => shapeOfType(t, args, depth + 1);
-  if (ts.isParenthesizedTypeNode(node)) return of(node.type);
-  if (ts.isTypeOperatorNode(node)) return of(node.type);
-  if (ts.isArrayTypeNode(node)) return arrayShape(of(node.elementType));
-  if (ts.isTupleTypeNode(node)) {
-    const elements = node.elements.map((e) => of(ts.isNamedTupleMember(e) ? e.type : e));
+  const of = (t: TypeNode | undefined) => shapeOfType(t, args, depth + 1);
+  if (isParenthesizedTypeNode(node)) return of(node.type);
+  if (isTypeOperatorNode(node)) return of(node.type);
+  if (isArrayTypeNode(node)) return arrayShape(of(node.elementType));
+  if (isTupleTypeNode(node)) {
+    const elements = node.elements.map((e) => of(isNamedTupleMember(e) ? e.type : e));
     return elements.some((e) => e !== undefined) ? { kind: 'tuple', elements } : undefined;
   }
-  if (ts.isTypeLiteralNode(node)) return structShape('the object', node, args, depth + 1);
-  if (ts.isUnionTypeNode(node)) {
+  if (isTypeLiteralNode(node)) return structShape('the object', node, args, depth + 1);
+  if (isUnionTypeNode(node)) {
     const present = node.types.filter(
       (t) =>
-        t.kind !== ts.SyntaxKind.UndefinedKeyword &&
-        !(ts.isLiteralTypeNode(t) && t.literal.kind === ts.SyntaxKind.NullKeyword),
+        t.kind !== SyntaxKind.UndefinedKeyword &&
+        !(isLiteralTypeNode(t) && t.literal.kind === SyntaxKind.NullKeyword),
     );
     return present.length === 1 ? of(present[0]) : undefined;
   }
-  if (!ts.isTypeReferenceNode(node) || !ts.isIdentifier(node.typeName)) return undefined;
+  if (!isTypeReferenceNode(node) || !isIdentifier(node.typeName)) return undefined;
   const name = node.typeName.text;
   if (isTypeParameter(name, node)) {
     const given = args.get(name);
@@ -115,35 +156,34 @@ export function shapeOfType(
   if (RESOURCES.has(name)) return of(first);
   const declared = declaredNamed(name, node);
   if (declared === undefined) return undefined;
-  const own = new Map<string, ts.TypeNode>();
+  const own = new Map<string, TypeNode>();
   declared.typeParameters?.forEach((p, i) => {
     const given = node.typeArguments?.[i];
     if (given === undefined) return;
     const passed =
-      ts.isTypeReferenceNode(given) && ts.isIdentifier(given.typeName)
+      isTypeReferenceNode(given) && isIdentifier(given.typeName)
         ? args.get(given.typeName.text)
         : undefined;
     own.set(p.name.text, passed ?? given);
   });
-  if (!ts.isTypeAliasDeclaration(declared)) return structShape(name, declared, own, depth + 1);
-  return ts.isTypeLiteralNode(declared.type)
+  if (!isTypeAliasDeclaration(declared)) return structShape(name, declared, own, depth + 1);
+  return isTypeLiteralNode(declared.type)
     ? structShape(name, declared.type, own, depth + 1)
     : shapeOfType(declared.type, own, depth + 1);
 }
 
-export function shapeOfValue(node: ts.Expression | undefined, depth = 0): WrittenShape | undefined {
+export function shapeOfValue(node: Expression | undefined, depth = 0): WrittenShape | undefined {
   if (node === undefined || depth > DEPTH) return undefined;
-  const of = (e: ts.Expression | undefined) => shapeOfValue(e, depth + 1);
-  if (ts.isParenthesizedExpression(node) || ts.isNonNullExpression(node))
-    return of(node.expression);
-  if (ts.isAsExpression(node) || ts.isSatisfiesExpression(node)) return shapeOfType(node.type);
-  if (ts.isArrayLiteralExpression(node)) {
+  const of = (e: Expression | undefined) => shapeOfValue(e, depth + 1);
+  if (isParenthesizedExpression(node) || isNonNullExpression(node)) return of(node.expression);
+  if (isAsExpression(node) || isSatisfiesExpression(node)) return shapeOfType(node.type);
+  if (isArrayLiteralExpression(node)) {
     return arrayShape(node.elements.map(of).find((s) => s !== undefined));
   }
-  if (ts.isConditionalExpression(node)) return of(node.whenTrue) ?? of(node.whenFalse);
-  if (ts.isNewExpression(node) && ts.isIdentifier(node.expression)) {
+  if (isConditionalExpression(node)) return of(node.whenTrue) ?? of(node.whenFalse);
+  if (isNewExpression(node) && isIdentifier(node.expression)) {
     const c = declaredNamed(node.expression.text, node);
-    return c !== undefined && ts.isClassDeclaration(c)
+    return c !== undefined && isClassDeclaration(c)
       ? structShape(
           node.expression.text,
           c,
@@ -152,7 +192,7 @@ export function shapeOfValue(node: ts.Expression | undefined, depth = 0): Writte
         )
       : undefined;
   }
-  if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
+  if (isCallExpression(node) && isIdentifier(node.expression)) {
     const callee = node.expression.text;
     const first = node.typeArguments?.[0];
     if (callee === 'u32' || callee === 'i32') return scalarShape(callee);
@@ -161,59 +201,59 @@ export function shapeOfValue(node: ts.Expression | undefined, depth = 0): Writte
     }
     return RESOURCES.has(callee) ? shapeOfType(first) : undefined;
   }
-  if (ts.isIdentifier(node) || ts.isPropertyAccessExpression(node)) {
+  if (isIdentifier(node) || isPropertyAccessExpression(node)) {
     const s = shapeOfPlace(node, depth + 1);
     return s?.kind === 'scalar' ? undefined : s;
   }
   return undefined;
 }
 
-export function shapeOfDeclaration(d: ts.Node, depth = 0): WrittenShape | undefined {
+export function shapeOfDeclaration(d: Node, depth = 0): WrittenShape | undefined {
   if (depth > DEPTH) return undefined;
-  if (ts.isParameter(d)) {
+  if (isParameterDeclaration(d)) {
     return shapeOfType(writtenTypeNode(d)) ?? shapeOfValue(d.initializer, depth + 1);
   }
-  if (!ts.isVariableDeclaration(d)) return undefined;
+  if (!isVariableDeclaration(d)) return undefined;
   const written = writtenTypeNode(d);
   if (written !== undefined) return shapeOfType(written);
   const loop = d.parent.parent;
-  if (ts.isForOfStatement(loop)) {
+  if (isForOfStatement(loop)) {
     const s = shapeOfValue(loop.expression, depth + 1);
     return uniformElement(s);
   }
   return shapeOfValue(d.initializer, depth + 1);
 }
 
-export function classAround(node: ts.Node): ts.ClassLikeDeclaration | undefined {
-  for (let n: ts.Node | undefined = node.parent; n !== undefined; n = n.parent) {
-    if (ts.isClassLike(n)) return n;
+export function classAround(node: Node): ClassLikeDeclaration | undefined {
+  for (let n: Node | undefined = node.parent; n !== undefined; n = n.parent) {
+    if (isClassLikeDeclaration(n)) return n;
   }
   return undefined;
 }
 
-export function shapeOfPlace(node: ts.Expression, depth = 0): WrittenShape | undefined {
+export function shapeOfPlace(node: Expression, depth = 0): WrittenShape | undefined {
   if (depth > DEPTH) return undefined;
-  if (ts.isParenthesizedExpression(node) || ts.isNonNullExpression(node)) {
+  if (isParenthesizedExpression(node) || isNonNullExpression(node)) {
     return shapeOfPlace(node.expression, depth + 1);
   }
-  if (ts.isIdentifier(node)) {
+  if (isIdentifier(node)) {
     const d = declarationOf(node.text, node);
     return d === undefined ? undefined : shapeOfDeclaration(d, depth + 1);
   }
-  if (ts.isElementAccessExpression(node)) {
+  if (isElementAccessExpression(node)) {
     return elementShape(shapeOfPlace(node.expression, depth + 1), node.argumentExpression);
   }
-  if (!ts.isPropertyAccessExpression(node)) return undefined;
+  if (!isPropertyAccessExpression(node)) return undefined;
   const base = node.expression;
   let s: WrittenShape | undefined;
-  if (base.kind === ts.SyntaxKind.ThisKeyword) {
+  if (base.kind === SyntaxKind.ThisKeyword) {
     const c = classAround(node);
     s = c === undefined ? undefined : structShape(c.name?.text ?? 'this', c, NONE, depth + 1);
   } else {
     s = shapeOfPlace(base, depth + 1);
-    if (s === undefined && ts.isIdentifier(base) && declarationOf(base.text, base) === undefined) {
+    if (s === undefined && isIdentifier(base) && declarationOf(base.text, base) === undefined) {
       const c = declaredNamed(base.text, base);
-      if (c !== undefined && ts.isClassDeclaration(c)) {
+      if (c !== undefined && isClassDeclaration(c)) {
         s = structShape(base.text, c, NONE, depth + 1);
       }
     }

@@ -1,4 +1,7 @@
-import ts from 'typescript';
+import { NodeFlags } from 'typescript/ast';
+import type { Expression, Node, SourceFile } from 'typescript/ast';
+import { isVariableDeclaration, isVariableDeclarationList } from 'typescript/ast/is';
+import { fileRunTable } from '../source-file/run-state.js';
 import { makeDiagnostic, type TsCompilerDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import { readingsFrom } from '../abstract-const.js';
@@ -14,8 +17,8 @@ import type { TwoReadings } from './two-readings.js';
 export type { TwoReadings } from './two-readings.js';
 
 export interface ReadingsRefusal {
-  readonly node: ts.Expression;
-  readonly operation: ts.Node;
+  readonly node: Expression;
+  readonly operation: Node;
   readonly operator: string;
   readonly readings: TwoReadings;
   readonly peer?: 'i32' | 'u32';
@@ -27,30 +30,21 @@ export interface ReadingsRefusal {
 export const saysNoEdit = (r: ReadingsRefusal): boolean =>
   r.written !== undefined || r.readings.noEdit === true;
 
-export const readingsRefusalsOf = new WeakMap<ts.SourceFile, ReadingsRefusal[]>();
+export const readingsRefusalsOf = new WeakMap<SourceFile, ReadingsRefusal[]>();
 
-export const followOnsOf = new WeakMap<
-  ts.SourceFile,
-  { readonly node: ts.Expression; readonly diagnostic: TsCompilerDiagnostic }[]
->();
+export const followOnsOf =
+  fileRunTable<{ readonly node: Expression; readonly diagnostic: TsCompilerDiagnostic }[]>();
 
 export const compoundTarget = (r: {
   readonly target: boolean;
   readonly operator: string;
 }): boolean => r.target && r.operator.endsWith('=');
 
-function declaredWith(
-  name: string,
-  at: ts.Node,
-  type: string,
-  annotate = false,
-): string | undefined {
+function declaredWith(name: string, at: Node, type: string, annotate = false): string | undefined {
   const d = declarationOf(name, at);
-  if (d === undefined || !ts.isVariableDeclaration(d) || d.initializer === undefined)
-    return undefined;
+  if (d === undefined || !isVariableDeclaration(d) || d.initializer === undefined) return undefined;
   const list = d.parent;
-  const keyword =
-    ts.isVariableDeclarationList(list) && list.flags & ts.NodeFlags.Const ? 'const' : 'let';
+  const keyword = isVariableDeclarationList(list) && list.flags & NodeFlags.Const ? 'const' : 'let';
   const stored = storedDiffering(d, type);
   if (stored === undefined) return `${keyword} ${name}: ${type} = ${authoredText(d.initializer)}`;
   const converted = `${type}(${authoredText(skipParenNodes(stored))})`;
@@ -75,7 +69,7 @@ export function readingsRemedy(r: ReadingsRefusal, type: 'u32' | 'i32' | null): 
 }
 
 export function refuseTwoReadings(
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   info: Omit<ReadingsRefusal, 'diagnostic'>,
 ): void {
@@ -99,6 +93,6 @@ export function refuseTwoReadings(
   list.push(r);
 }
 
-export function declarationWithType(name: string, at: ts.Node, type: string): string | undefined {
+export function declarationWithType(name: string, at: Node, type: string): string | undefined {
   return declaredWith(name, at, type, true);
 }

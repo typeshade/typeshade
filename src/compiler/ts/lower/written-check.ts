@@ -1,4 +1,34 @@
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type {
+  Expression,
+  Identifier,
+  Node,
+  ObjectLiteralElementLike,
+  SourceFile,
+} from 'typescript/ast';
+import {
+  isArrayLiteralExpression,
+  isAsExpression,
+  isBinaryExpression,
+  isCallExpression,
+  isConditionalExpression,
+  isElementAccessExpression,
+  isIdentifier,
+  isNonNullExpression,
+  isObjectLiteralExpression,
+  isParameterDeclaration,
+  isParenthesizedExpression,
+  isPropertyAccessExpression,
+  isPropertyAssignment,
+  isSatisfiesExpression,
+  isSetAccessorDeclaration,
+  isShorthandPropertyAssignment,
+  isSpreadAssignment,
+  isSpreadElement,
+  isStatement,
+  isStringLiteral,
+  isVariableDeclaration,
+} from 'typescript/ast/is';
 import { elementReadings, readingsFrom, refuseTwoReadings } from '../abstract-const.js';
 import { declarationOf } from '../abstract-const/declaration-of.js';
 import { UNPROVEN, type Reading } from '../abstract-const/reading.js';
@@ -10,22 +40,16 @@ import { skipParenNodes } from '../abstract-const/written-syntax.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { agreesByTruncation } from './structural-congruence.js';
 import { readsRefused } from './written-unsettled.js';
-import {
-  arrayShape,
-  elementShape,
-  uniformElement,
-  writtenTypeNode,
-  type WrittenShape,
-} from './written-shape.js';
+import { arrayShape, uniformElement, writtenTypeNode, type WrittenShape } from './written-shape.js';
 
 export interface WrittenSite {
-  readonly sourceFile: ts.SourceFile;
+  readonly sourceFile: SourceFile;
   readonly diagnostics: TsCompilerDiagnostic[];
   readonly earlier: readonly TsCompilerDiagnostic[];
-  readonly refused: Set<ts.Node>;
-  readonly asserted: Set<ts.Node>;
-  readonly unsettled: Set<ts.Node>;
-  readonly judged: Set<ts.Node>;
+  readonly refused: Set<Node>;
+  readonly asserted: Set<Node>;
+  readonly unsettled: Set<Node>;
+  readonly judged: Set<Node>;
   readonly seen: Set<string>;
 }
 
@@ -39,16 +63,16 @@ export const quoted = (name: string): WrittenPlace => ({
   elements: `the elements of "${name}"`,
 });
 
-const statementAround = (node: ts.Node): ts.Node => {
+const statementAround = (node: Node): Node => {
   let n = node;
-  while (n.parent !== undefined && !ts.isStatement(n)) n = n.parent;
+  while (n.parent !== undefined && !isStatement(n)) n = n.parent;
   return n;
 };
 
-const isAsserted = (node: ts.Node): boolean => {
+const isAsserted = (node: Node): boolean => {
   let n = node.parent;
-  while (ts.isParenthesizedExpression(n)) n = n.parent;
-  return ts.isAsExpression(n);
+  while (isParenthesizedExpression(n)) n = n.parent;
+  return isAsExpression(n);
 };
 
 export const readerRefusalsOf = (site: WrittenSite) =>
@@ -56,7 +80,7 @@ export const readerRefusalsOf = (site: WrittenSite) =>
     (r) => r.written === undefined && !r.target,
   );
 
-export function saidAlready(node: ts.Node, site: WrittenSite): boolean {
+export function saidAlready(node: Node, site: WrittenSite): boolean {
   const readers = new Set(isAsserted(node) ? readerRefusalsOf(site).map((r) => r.diagnostic) : []);
   const start = node.getStart(site.sourceFile);
   const end = node.getEnd();
@@ -77,16 +101,16 @@ export function unprovenOnBound(e: unknown): Reading[] {
   return [UNPROVEN];
 }
 
-const holdsRefused = (node: ts.Node, site: WrittenSite): boolean =>
+const holdsRefused = (node: Node, site: WrittenSite): boolean =>
   [...site.refused].some((r) => r.pos >= node.pos && r.end <= node.end);
 
-const differs = (node: ts.Expression, type: WrittenInteger): boolean =>
+const differs = (node: Expression, type: WrittenInteger): boolean =>
   readingsAtType(readingsFrom(node), type) !== undefined;
 
-function differsApart(node: ts.Expression, type: WrittenInteger, site: WrittenSite): boolean {
-  const operands = ts.isBinaryExpression(node)
+function differsApart(node: Expression, type: WrittenInteger, site: WrittenSite): boolean {
+  const operands = isBinaryExpression(node)
     ? [node.left, node.right]
-    : ts.isParenthesizedExpression(node)
+    : isParenthesizedExpression(node)
       ? [node.expression]
       : [];
   return operands.some(
@@ -94,43 +118,43 @@ function differsApart(node: ts.Expression, type: WrittenInteger, site: WrittenSi
   );
 }
 
-function computesMath(node: ts.Node, type: WrittenInteger): boolean {
+function computesMath(node: Node, type: WrittenInteger): boolean {
   if (
-    ts.isCallExpression(node) &&
-    ts.isPropertyAccessExpression(node.expression) &&
+    isCallExpression(node) &&
+    isPropertyAccessExpression(node.expression) &&
     node.expression.expression.getText() === 'Math' &&
     node.arguments.some((a) => differs(a, type))
   ) {
     return true;
   }
-  return ts.forEachChild(node, (c) => computesMath(c, type) || undefined) === true;
+  return node.forEachChild((c) => computesMath(c, type) || undefined) === true;
 }
 
-const isMathCall = (node: ts.Node): boolean =>
-  ts.isCallExpression(node) &&
-  ts.isPropertyAccessExpression(node.expression) &&
+const isMathCall = (node: Node): boolean =>
+  isCallExpression(node) &&
+  isPropertyAccessExpression(node.expression) &&
   node.expression.expression.getText() === 'Math';
 
-function passedToMath(node: ts.Node): boolean {
-  for (let n = node.parent; n !== undefined && !ts.isStatement(n); n = n.parent) {
+function passedToMath(node: Node): boolean {
+  for (let n = node.parent; n !== undefined && !isStatement(n); n = n.parent) {
     if (isMathCall(n)) return true;
   }
   return false;
 }
 
-const isUntypedSetterValue = (node: ts.Node): boolean => {
-  if (!ts.isIdentifier(node)) return false;
+const isUntypedSetterValue = (node: Node): boolean => {
+  if (!isIdentifier(node)) return false;
   const d = declarationOf(node.text, node);
   return (
     d !== undefined &&
-    ts.isParameter(d) &&
+    isParameterDeclaration(d) &&
     d.type === undefined &&
-    ts.isSetAccessorDeclaration(d.parent)
+    isSetAccessorDeclaration(d.parent)
   );
 };
 
 export function refuseAt(
-  node: ts.Expression,
+  node: Expression,
   type: WrittenInteger,
   readings: TwoReadings,
   place: string | { readonly consumer: string },
@@ -155,26 +179,26 @@ export function refuseAt(
 }
 
 function checkStored(
-  array: ts.Identifier,
+  array: Identifier,
   element: WrittenShape,
   place: WrittenPlace,
   site: WrittenSite,
 ): boolean {
   const d = declarationOf(array.text, array);
-  if (d === undefined || !ts.isVariableDeclaration(d) || writtenTypeNode(d) !== undefined) {
+  if (d === undefined || !isVariableDeclaration(d) || writtenTypeNode(d) !== undefined) {
     return false;
   }
   const init = d.initializer === undefined ? undefined : skipParenNodes(d.initializer);
-  if (init === undefined || !ts.isArrayLiteralExpression(init)) return false;
+  if (init === undefined || !isArrayLiteralExpression(init)) return false;
   checkWritten(init, arrayShape(element), place, site);
   for (const id of identifiersNamed(site.sourceFile, array.text)) {
     const access = id.parent;
-    if (!ts.isElementAccessExpression(access) || access.expression !== id) continue;
+    if (!isElementAccessExpression(access) || access.expression !== id) continue;
     const store = access.parent;
     if (
-      ts.isBinaryExpression(store) &&
+      isBinaryExpression(store) &&
       store.left === access &&
-      store.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+      store.operatorToken.kind === SyntaxKind.EqualsToken &&
       declarationOf(id.text, id) === d
     ) {
       checkWritten(store.right, element, { own: place.elements, elements: place.elements }, site);
@@ -184,7 +208,7 @@ function checkStored(
 }
 
 function elementsDiffering(
-  node: ts.Expression,
+  node: Expression,
   type: WrittenInteger,
   site: WrittenSite,
 ): TwoReadings | undefined {
@@ -198,7 +222,7 @@ function elementsDiffering(
 }
 
 export function checkWritten(
-  node: ts.Expression | undefined,
+  node: Expression | undefined,
   shape: WrittenShape | undefined,
   place: WrittenPlace,
   site: WrittenSite,
@@ -208,7 +232,7 @@ export function checkWritten(
   if (site.seen.has(key)) return;
   site.seen.add(key);
   const n = skipParenNodes(node);
-  if (ts.isAsExpression(n) || ts.isSatisfiesExpression(n) || ts.isNonNullExpression(n)) {
+  if (isAsExpression(n) || isSatisfiesExpression(n) || isNonNullExpression(n)) {
     checkWritten(n.expression, shape, place, site);
     if (site.judged.has(n.expression)) site.judged.add(node).add(n);
     return;
@@ -220,7 +244,7 @@ export function checkWritten(
       refuseAt(node, shape.type, readings, place.own, site);
     return;
   }
-  if (ts.isConditionalExpression(n)) {
+  if (isConditionalExpression(n)) {
     checkWritten(n.whenTrue, shape, place, site);
     checkWritten(n.whenFalse, shape, place, site);
     return;
@@ -230,28 +254,23 @@ export function checkWritten(
     return;
   }
   const inner = { own: place.elements, elements: place.elements };
-  if (shape.kind === 'tuple' && ts.isArrayLiteralExpression(n)) {
+  if (shape.kind === 'tuple' && isArrayLiteralExpression(n)) {
     n.elements.forEach((e, i) => {
-      if (ts.isSpreadElement(e)) return;
-      const index = ts.factory.createNumericLiteral(i);
-      checkWritten(e, elementShape(shape, index), inner, site);
+      if (isSpreadElement(e)) return;
+      checkWritten(e, shape.elements[i], inner, site);
     });
     return;
   }
   const element = uniformElement(shape);
   if (element === undefined) return;
-  if (ts.isArrayLiteralExpression(n)) {
+  if (isArrayLiteralExpression(n)) {
     for (const e of n.elements) {
-      if (!ts.isSpreadElement(e)) checkWritten(e, element, inner, site);
+      if (!isSpreadElement(e)) checkWritten(e, element, inner, site);
     }
-  } else if (
-    ts.isCallExpression(n) &&
-    ts.isIdentifier(n.expression) &&
-    n.expression.text === 'array'
-  ) {
+  } else if (isCallExpression(n) && isIdentifier(n.expression) && n.expression.text === 'array') {
     for (const e of n.arguments) checkWritten(e, element, inner, site);
   } else if (element.kind === 'scalar') {
-    if (ts.isIdentifier(n) && checkStored(n, element, place, site)) return;
+    if (isIdentifier(n) && checkStored(n, element, place, site)) return;
     site.judged.add(node).add(n);
     const readings = elementsDiffering(n, element.type, site);
     if (readings !== undefined) {
@@ -262,9 +281,9 @@ export function checkWritten(
 
 function overridden(
   shape: WrittenShape & { readonly kind: 'struct' },
-  later: readonly ts.ObjectLiteralElementLike[],
+  later: readonly ObjectLiteralElementLike[],
 ): WrittenShape {
-  const names = new Set(later.map((p) => p.name?.getText()));
+  const names = new Set(later.map((p) => (isSpreadAssignment(p) ? undefined : p.name?.getText())));
   return {
     ...shape,
     key: `${shape.key}-${[...names].join()}`,
@@ -273,30 +292,30 @@ function overridden(
 }
 
 function checkStruct(
-  n: ts.Expression,
+  n: Expression,
   shape: WrittenShape & { readonly kind: 'struct' },
   place: WrittenPlace,
   site: WrittenSite,
 ): void {
-  if (ts.isIdentifier(n)) {
+  if (isIdentifier(n)) {
     const d = declarationOf(n.text, n);
-    if (d !== undefined && ts.isVariableDeclaration(d) && writtenTypeNode(d) === undefined) {
+    if (d !== undefined && isVariableDeclaration(d) && writtenTypeNode(d) === undefined) {
       checkWritten(d.initializer, shape, place, site);
     }
     return;
   }
-  if (!ts.isObjectLiteralExpression(n)) return;
+  if (!isObjectLiteralExpression(n)) return;
   n.properties.forEach((p, i) => {
-    if (ts.isSpreadAssignment(p)) {
+    if (isSpreadAssignment(p)) {
       checkWritten(p.expression, overridden(shape, n.properties.slice(i + 1)), place, site);
       return;
     }
-    const value = ts.isPropertyAssignment(p)
+    const value = isPropertyAssignment(p)
       ? p.initializer
-      : ts.isShorthandPropertyAssignment(p)
+      : isShorthandPropertyAssignment(p) && isIdentifier(p.name)
         ? p.name
         : undefined;
-    if (value === undefined || !(ts.isIdentifier(p.name!) || ts.isStringLiteral(p.name!))) return;
+    if (value === undefined || !(isIdentifier(p.name) || isStringLiteral(p.name))) return;
     const name = p.name.text;
     checkWritten(
       value,

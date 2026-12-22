@@ -310,6 +310,18 @@ declare const obj: group<2147483648, uniform<Obj>>;
       names: 'declare const obj: group<1, uniform<Obj>>',
     },
     {
+      what: 'a call-form group that is no whole number, which names a free group',
+      site: 'bindings/call-slot.ts slotRefusal',
+      program: `"use typeshade";
+interface Obj { scale: f32 }
+const obj = uniform<Obj>({ group: -1 });
+@compute([64, 1, 1]) export function k(gid: builtin<"global_invocation_id">): void {
+  let n = obj.scale;
+}
+`,
+      names: 'const obj = uniform<Obj>({ group: 1 })',
+    },
+    {
       what: 'a resource type on a plain top-level let, which needs declare',
       site: 'module-vars.ts lowerPlain',
       program: `"use typeshade";
@@ -504,6 +516,12 @@ describe('every refusal that names a line is pinned above', () => {
       note: 'the sentence of a group that is no whole number, and the sentence of a group above the largest i32; each names the binding in group 1',
     },
     {
+      file: 'bindings/call-slot.ts',
+      sites: 1,
+      lines: 1,
+      note: 'the sentence of a call-form group or binding that is no slot number, which names the call with a slot that no earlier binding holds',
+    },
+    {
       file: 'bindings/call-options.ts',
       sites: 2,
       lines: 2,
@@ -511,12 +529,18 @@ describe('every refusal that names a line is pinned above', () => {
     },
     {
       file: 'bindings.ts',
-      sites: 4,
-      lines: 4,
-      note: 'the keyword arm of each form, the atomic arm and the handle arm',
+      sites: 3,
+      lines: 3,
+      note: 'the keyword arm of the declare form, the atomic arm and the handle arm',
     },
     {
-      file: 'context.ts',
+      file: 'bindings/from-call.ts',
+      sites: 1,
+      lines: 1,
+      note: 'the keyword arm of the call form, moved out of bindings.ts with fromCall',
+    },
+    {
+      file: 'binding-records.ts',
       sites: 1,
       lines: 1,
       note: 'writableRemedy names the one replacement declaration; unsafe class base views now say to keep the concrete type, rather than quote a line to write (class-upcasts.test.ts)',
@@ -676,6 +700,6 @@ export function f(): u32 {
   });
 
   it('pastes back every sentence that quotes a whole declaration', () => {
-    expect(expected.reduce((n, row) => n + row.lines, 0)).toBe(11);
+    expect(expected.reduce((n, row) => n + row.lines, 0)).toBe(12);
   });
 });

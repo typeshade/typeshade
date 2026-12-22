@@ -17,7 +17,7 @@ export function readingsAtType(
     (x) => x.tree && x.signed !== true && x.reassigned !== true && differsAt(x, type),
   );
   if (proven !== undefined) return { u32: proven.u32, ts: proven.ts };
-  return xs.some((x) => x.unproven === true || differsAt(x, type))
+  return xs.some((x) => (x.unproven === true && x.oneValue !== true) || differsAt(x, type))
     ? { u32: NaN, ts: NaN, unproven: true }
     : undefined;
 }

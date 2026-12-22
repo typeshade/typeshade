@@ -1,11 +1,23 @@
-import ts from 'typescript';
+import type {
+  CallExpression,
+  Expression,
+  Node,
+  SignatureDeclaration,
+  SourceFile,
+} from 'typescript/ast';
+import { isNumericLiteral, isPrefixUnaryExpression } from 'typescript/ast/is';
+import { TypeFlags, type Signature, type Type } from 'typescript/sync';
+import { sameNode, type AmbientLibrary } from './ambient-library.js';
 import type { CompileTsSourceResult } from '../../compiler/ts/source-file.js';
 import { resolveBuiltinRow } from '../../core/builtins/resolve.js';
 import { f32T, i32T, typeEq, u32T, type ShaderType } from '../../core/ir/types.js';
 import { paramName } from '../builtin-signatures.js';
+import { doubleQuoted } from '../quick-info/printed-text.js';
+import type { ProgramView } from '../session/program-view.js';
 import { tidyTypeText } from './declared-types.js';
 import { declaredForm, formLine, overloadsSuffix, type Form, type FormParameter } from './forms.js';
 import { callTypesAt } from './call-types.js';
+import { readViewName } from './read-view.js';
 import { spellShaderType } from './spell-type.js';
 
 export interface CallTarget {
@@ -13,11 +25,12 @@ export interface CallTarget {
   readonly prefix: string;
   readonly forms: readonly Form[];
   readonly rows: boolean;
+  readonly library: AmbientLibrary;
 }
 
 export interface CallContext {
-  readonly checker: ts.TypeChecker;
-  readonly sourceFile: ts.SourceFile;
+  readonly view: ProgramView;
+  readonly sourceFile: SourceFile;
   readonly analysis: CompileTsSourceResult;
 }
 
@@ -25,26 +38,32 @@ export interface SelectedForm {
   readonly form: Form;
   readonly index: number;
   readonly source: 'compiler' | 'checker';
+  readonly declaration: SignatureDeclaration | undefined;
 }
 
-function checkerTypeText(checker: ts.TypeChecker, node: ts.Node): string {
-  const type = checker.getTypeAtLocation(node);
-  if ((type.flags & ts.TypeFlags.NumberLike) !== 0) return 'f32';
-  if ((type.flags & ts.TypeFlags.BooleanLike) !== 0) return 'bool';
-  return tidyTypeText(checker.typeToString(type, node));
+function spelledType(view: ProgramView, type: Type, at: Node): string {
+  return (
+    readViewName(view, type, at) ?? tidyTypeText(doubleQuoted(view.checker.typeToString(type, at)))
+  );
+}
+
+function checkerTypeText(view: ProgramView, node: Node): string {
+  const type = view.checker.getTypeAtLocation(node);
+  if ((type.flags & TypeFlags.NumberLike) !== 0) return 'f32';
+  if ((type.flags & TypeFlags.BooleanLike) !== 0) return 'bool';
+  return spelledType(view, type, node);
 }
 
 function parametersOf(
-  signature: ts.Signature | undefined,
+  declaration: SignatureDeclaration,
   types: readonly string[],
-  names: readonly string[],
 ): readonly FormParameter[] {
-  const declared = signature?.parameters ?? [];
-  const rest = signature?.getDeclaration().parameters.at(-1)?.dotDotDotToken !== undefined;
+  const names = declaration.parameters.map((p) => p.name.getText());
+  const rest = declaration.parameters.at(-1)?.dotDotDotToken !== undefined;
   return types.flatMap((type, i): FormParameter[] => {
-    const fixed = rest ? declared.length - 1 : declared.length;
+    const fixed = rest ? names.length - 1 : names.length;
     if (rest && i > fixed) return [];
-    const name = (i < fixed || !rest ? names[i] : declared[fixed]?.name) ?? `arg${String(i)}`;
+    const name = (i < fixed || !rest ? names[i] : names[fixed]) ?? `arg${String(i)}`;
     return [
       {
         name,
@@ -57,19 +76,46 @@ function parametersOf(
 }
 
 export function indexOfForm(
-  checker: ts.TypeChecker,
+  library: AmbientLibrary,
   forms: readonly Form[],
-  signature: ts.Signature | undefined,
+  declaration: SignatureDeclaration | undefined,
   row: Form['row'],
 ): number {
   const exact = forms.findIndex(
     (f) =>
       (row !== undefined && f.row === row) ||
-      (signature !== undefined && f.signature?.getDeclaration() === signature.getDeclaration()),
+      (declaration !== undefined && sameNode(f.declaration, declaration)),
   );
-  if (exact >= 0 || signature === undefined || forms[0] === undefined) return exact;
-  const line = formLine(declaredForm(checker, baseName(forms[0].name), signature));
+  if (exact >= 0 || declaration === undefined || forms[0] === undefined) return exact;
+  const line = formLine(declaredForm(library, baseName(forms[0].name), declaration));
   return forms.findIndex((f) => formLine(f) === line);
+}
+
+function instantiatedIndex(
+  view: ProgramView,
+  forms: readonly Form[],
+  call: CallExpression,
+  signature: Signature,
+): number {
+  const { checker } = view;
+  const text = (type: Type): string =>
+    tidyTypeText(doubleQuoted(checker.typeToString(type, call))).replace(/ \| undefined$/, '');
+  const parameters = signature
+    .getParameters()
+    .map((p) => `${p.name}: ${text(checker.getTypeOfSymbolAtLocation(p, call))}`);
+  const name = forms[0]?.name.replace(/<.*$/, '') ?? '';
+  const line = `function ${name}(${parameters.join(', ')}): ${text(signature.getReturnType())}`;
+  return forms.findIndex((f) => formLine(f) === line);
+}
+
+export function resolvedDeclaration(
+  view: ProgramView,
+  call: CallExpression,
+): { readonly signature: Signature; readonly declaration: SignatureDeclaration } | undefined {
+  const signature = view.checker.getResolvedSignature(call);
+  const declaration = signature.declaration?.resolve(view.project) as
+    SignatureDeclaration | undefined;
+  return declaration === undefined ? undefined : { signature, declaration };
 }
 
 const baseName = (name: string): string => name.replace(/<.*$/, '');
@@ -82,17 +128,17 @@ const NAMED_ELEMENT: Readonly<Record<string, string>> = { i: 'i32', u: 'u32', b:
 
 const LITERAL_TYPES: readonly ShaderType[] = [f32T, i32T, u32T];
 
-const isNumericLiteral = (e: ts.Expression): boolean =>
-  ts.isNumericLiteral(e) || (ts.isPrefixUnaryExpression(e) && ts.isNumericLiteral(e.operand));
+const isNumberLiteral = (e: Expression): boolean =>
+  isNumericLiteral(e) || (isPrefixUnaryExpression(e) && isNumericLiteral(e.operand));
 
 function rowAtCall(
   name: string,
-  call: ts.CallExpression,
+  call: CallExpression,
   args: readonly ShaderType[],
   result: ShaderType,
 ): ReturnType<typeof resolveBuiltinRow> {
   const exact = resolveBuiltinRow(name, args);
-  const open = call.arguments.flatMap((a, i) => (isNumericLiteral(a) ? [i] : []));
+  const open = call.arguments.flatMap((a, i) => (isNumberLiteral(a) ? [i] : []));
   if (exact !== undefined || open.length === 0 || open.length > 4) return exact;
   let variants: ShaderType[][] = [[...args]];
   for (const i of open)
@@ -106,7 +152,7 @@ function rowAtCall(
 
 function retyped(
   args: readonly ShaderType[],
-  call: ts.CallExpression,
+  call: CallExpression,
   result: ShaderType,
   name: string,
 ): readonly ShaderType[] {
@@ -116,11 +162,7 @@ function retyped(
   return args.map((t) => (t.kind === 'scalar' ? element : t));
 }
 
-function withTypeArguments(
-  name: string,
-  call: ts.CallExpression,
-  sourceFile: ts.SourceFile,
-): string {
+function withTypeArguments(name: string, call: CallExpression, sourceFile: SourceFile): string {
   const written = call.typeArguments?.map((t) => t.getText(sourceFile));
   return written === undefined ? name : `${name}<${written.join(', ')}>`;
 }
@@ -128,13 +170,12 @@ function withTypeArguments(
 export function selectAtCall(
   context: CallContext,
   target: CallTarget,
-  call: ts.CallExpression,
+  call: CallExpression,
 ): SelectedForm | undefined {
-  const { checker, sourceFile, analysis } = context;
+  const { view, sourceFile, analysis } = context;
+  const { library } = target;
   const name = withTypeArguments(target.name, call, sourceFile);
-  const signature = checker.getResolvedSignature(call);
-  const resolved =
-    signature === undefined || signature.declaration === undefined ? undefined : signature;
+  const resolved = resolvedDeclaration(view, call);
   const types = callTypesAt(analysis, sourceFile, call);
   const spell = (t: ShaderType): string => spellShaderType(t);
   if (types.result !== undefined && types.args.every((t): t is ShaderType => t !== undefined)) {
@@ -153,59 +194,60 @@ export function selectAtCall(
       const form: Form = { ...base, name, parameters, result: spell(result) };
       return {
         form,
-        index: indexOfForm(checker, target.forms, undefined, row.row),
+        index: indexOfForm(library, target.forms, undefined, row.row),
         source: 'compiler',
+        declaration: resolved?.declaration,
       };
     }
     if (resolved === undefined) return undefined;
-    const index = indexOfForm(checker, target.forms, resolved, undefined);
-    const base = target.forms[index] ?? declaredForm(checker, target.name, resolved);
+    const declared = indexOfForm(library, target.forms, resolved.declaration, undefined);
+    const index =
+      declared >= 0 ? declared : instantiatedIndex(view, target.forms, call, resolved.signature);
+    const base = target.forms[index] ?? declaredForm(library, target.name, resolved.declaration);
     const form: Form = {
       ...base,
       name,
       parameters: [
-        ...parametersOf(
-          resolved,
-          retyped(args, call, result, target.name).map(spell),
-          resolved.parameters.map((p) => p.name),
-        ),
+        ...parametersOf(resolved.declaration, retyped(args, call, result, target.name).map(spell)),
         ...omitted(base, args.length),
       ],
       result: spell(result),
     };
-    return { form, index, source: 'compiler' };
+    return { form, index, source: 'compiler', declaration: resolved.declaration };
   }
   if (resolved === undefined) return undefined;
-  const index = indexOfForm(checker, target.forms, resolved, undefined);
-  const base = target.forms[index] ?? declaredForm(checker, target.name, resolved);
+  const declared = indexOfForm(library, target.forms, resolved.declaration, undefined);
+  const index =
+    declared >= 0 ? declared : instantiatedIndex(view, target.forms, call, resolved.signature);
+  const base = target.forms[index] ?? declaredForm(library, target.name, resolved.declaration);
   const element = NAMED_ELEMENT[/^vec[234]([iub])$/.exec(target.name)?.[1] ?? ''];
   const scalar = (text: string): string =>
     element !== undefined && /^(?:f32|i32|u32|bool)$/.test(text) ? element : text;
   const parameters = [
     ...parametersOf(
-      resolved,
-      call.arguments.map((a) => scalar(checkerTypeText(checker, a))),
-      resolved.parameters.map((p) => p.name),
+      resolved.declaration,
+      call.arguments.map((a) => scalar(checkerTypeText(view, a))),
     ),
     ...omitted(base, call.arguments.length),
   ];
   const generic = call.typeArguments === undefined && base.name.includes('<');
   const result = generic
     ? base.result
-    : tidyTypeText(checker.typeToString(resolved.getReturnType(), call));
+    : spelledType(view, resolved.signature.getReturnType(), call);
   const texts = [result, ...parameters.map((p) => p.type)];
   if (texts.some((t) => /\bany\b/.test(t))) return undefined;
   return {
     form: { ...base, name: generic ? base.name : name, parameters, result },
     index,
     source: 'checker',
+    declaration: resolved.declaration,
   };
 }
 
 export function lineAtCall(
   context: CallContext,
   target: CallTarget,
-  call: ts.CallExpression,
+  call: CallExpression,
 ): string | undefined {
   const selected = selectAtCall(context, target, call);
   return selected === undefined ? undefined : formLine(selected.form, target.prefix);

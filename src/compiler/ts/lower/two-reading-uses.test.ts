@@ -1,7 +1,10 @@
 // Verifies: Rule 5.1
+import { SyntaxKind } from 'typescript/ast';
+import type { Node } from 'typescript/ast';
 import { describe, expect, it } from 'bun:test';
-import ts from 'typescript';
+import { createTypeshadeLanguageService } from '../../../language-service/service.js';
 import { bothRefuse, bothTake } from '../../../testing/both-halves.js';
+import { compile } from '../compile.js';
 import { verdictOf } from './two-reading-consumer.js';
 
 const T = '(3000000000 | 0)';
@@ -49,48 +52,48 @@ describe('a consumer that no rule names is refused (change 0202, Amendment 4)', 
   });
 
   it('is total: a consumer kind that does not exist is refused', () => {
-    const consumer = { kind: 9999 as ts.SyntaxKind };
-    const node = { kind: ts.SyntaxKind.Identifier, parent: consumer } as unknown as ts.Node;
-    expect(verdictOf(node)).toEqual({ kind: 'refuse', at: consumer as unknown as ts.Node });
+    const consumer = { kind: 9999 as SyntaxKind };
+    const node = { kind: SyntaxKind.Identifier, parent: consumer } as unknown as Node;
+    expect(verdictOf(node)).toEqual({ kind: 'refuse', at: consumer as unknown as Node });
   });
 
   it('refuses every consumer kind outside the list', () => {
     const listed = new Set([
-      ts.SyntaxKind.NonNullExpression,
-      ts.SyntaxKind.ParenthesizedExpression,
-      ts.SyntaxKind.SatisfiesExpression,
-      ts.SyntaxKind.ExpressionStatement,
-      ts.SyntaxKind.VoidExpression,
-      ts.SyntaxKind.ArrayLiteralExpression,
+      SyntaxKind.NonNullExpression,
+      SyntaxKind.ParenthesizedExpression,
+      SyntaxKind.SatisfiesExpression,
+      SyntaxKind.ExpressionStatement,
+      SyntaxKind.VoidExpression,
+      SyntaxKind.ArrayLiteralExpression,
     ]);
     const read = new Set([
-      ts.SyntaxKind.BinaryExpression,
-      ts.SyntaxKind.PrefixUnaryExpression,
-      ts.SyntaxKind.PostfixUnaryExpression,
-      ts.SyntaxKind.ConditionalExpression,
-      ts.SyntaxKind.ForStatement,
-      ts.SyntaxKind.ForOfStatement,
-      ts.SyntaxKind.CallExpression,
-      ts.SyntaxKind.NewExpression,
-      ts.SyntaxKind.PropertyAccessExpression,
-      ts.SyntaxKind.ElementAccessExpression,
-      ts.SyntaxKind.VariableDeclaration,
-      ts.SyntaxKind.PropertyDeclaration,
-      ts.SyntaxKind.BindingElement,
-      ts.SyntaxKind.Parameter,
-      ts.SyntaxKind.ReturnStatement,
-      ts.SyntaxKind.ArrowFunction,
-      ts.SyntaxKind.PropertyAssignment,
-      ts.SyntaxKind.ShorthandPropertyAssignment,
-      ts.SyntaxKind.SpreadAssignment,
-      ts.SyntaxKind.SpreadElement,
+      SyntaxKind.BinaryExpression,
+      SyntaxKind.PrefixUnaryExpression,
+      SyntaxKind.PostfixUnaryExpression,
+      SyntaxKind.ConditionalExpression,
+      SyntaxKind.ForStatement,
+      SyntaxKind.ForOfStatement,
+      SyntaxKind.CallExpression,
+      SyntaxKind.NewExpression,
+      SyntaxKind.PropertyAccessExpression,
+      SyntaxKind.ElementAccessExpression,
+      SyntaxKind.VariableDeclaration,
+      SyntaxKind.PropertyDeclaration,
+      SyntaxKind.BindingElement,
+      SyntaxKind.Parameter,
+      SyntaxKind.ReturnStatement,
+      SyntaxKind.ArrowFunction,
+      SyntaxKind.PropertyAssignment,
+      SyntaxKind.ShorthandPropertyAssignment,
+      SyntaxKind.SpreadAssignment,
+      SyntaxKind.SpreadElement,
     ]);
-    const count = ts.SyntaxKind.Count;
+    const count = SyntaxKind.Count;
     for (let kind = 0; kind < count; kind++) {
       if (listed.has(kind) || read.has(kind)) continue;
-      const consumer = { kind: kind as ts.SyntaxKind };
-      const node = { kind: ts.SyntaxKind.Identifier, parent: consumer } as unknown as ts.Node;
-      expect([ts.SyntaxKind[kind], verdictOf(node).kind]).toEqual([ts.SyntaxKind[kind], 'refuse']);
+      const consumer = { kind: kind as SyntaxKind };
+      const node = { kind: SyntaxKind.Identifier, parent: consumer } as unknown as Node;
+      expect([SyntaxKind[kind], verdictOf(node).kind]).toEqual([SyntaxKind[kind], 'refuse']);
     }
   });
 });
@@ -258,5 +261,34 @@ describe('one refusal does not hide an unrelated mistake (change 0202)', () => {
         read('2500000000 | n', 2500000001, -1794967295, '"switch"', 'u32(2500000000 | n)'),
       ],
     );
+  });
+});
+
+const SHOWN = '/p/two-readings-shown.shade.ts';
+const RESULT = (written: string): string =>
+  `"use typeshade";\nfunction mk()${written} { return 3000000000 | 0; }\n` +
+  'export function t(): u32 { return u32(mk()); }\n';
+
+describe('a compile reads its own text, after the editor read the same tree', () => {
+  it('refuses the written type that the editor projected, and takes the text without it', () => {
+    const codesOf = (fileName: string, text: string): string[] =>
+      compile(text, { fileName }).diagnostics.map((d) => d.message);
+    const fresh = codesOf('/p/two-readings-fresh.shade.ts', RESULT(': u32'));
+    expect(fresh).toHaveLength(1);
+    const service = createTypeshadeLanguageService();
+    service.openDocument(SHOWN, RESULT(''));
+    const shown = (): string[] => service.getDiagnostics(SHOWN).map((d) => d.message);
+    try {
+      expect(shown()).toEqual([]);
+      expect(codesOf(SHOWN, RESULT(': u32'))).toEqual(fresh);
+      expect(codesOf(SHOWN, RESULT(': u32'))).toEqual(fresh);
+      expect(shown()).toEqual([]);
+      service.updateDocument(SHOWN, RESULT(': u32'));
+      expect(shown()).toEqual(fresh);
+      expect(codesOf(SHOWN, RESULT(''))).toEqual([]);
+      expect(shown()).toEqual(fresh);
+    } finally {
+      service.closeDocument(SHOWN);
+    }
   });
 });

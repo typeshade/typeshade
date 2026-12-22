@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { Diagnostic } from 'typescript/sync';
 import { usesDecoratedForm } from '../../compiler/ts/decorated-form.js';
 import {
   isGpuLeftOperand,
@@ -21,6 +21,7 @@ import {
 import { isDiscardEndedBody } from './discard-ending.js';
 import { isNumericSuffixAt, isNumericSuffixName } from '../../compiler/ts/numeric-suffix.js';
 import { ruleCodeOf } from './rule-code.js';
+import { spanOfCheckerDiagnostic } from './spans.js';
 import {
   isAttributeOnTopLevelFunction,
   isDecoratorOnTopLevelFunctionParameter,
@@ -33,6 +34,7 @@ import {
   isLostBrandMember,
   isNullableImplicitReturn,
   isUnannotatedParameter,
+  isNameOfClassDeclaration,
 } from './filter-predicates.js';
 
 const TS_DIAGNOSTIC_FILTERS: readonly DiagnosticFilterRule[] = [
@@ -283,10 +285,10 @@ const TS_DIAGNOSTIC_FILTERS: readonly DiagnosticFilterRule[] = [
       'the literal and reports it as a parse error, an unknown name or, after `const u = 2u`, ' +
       'a second declarator named `u`.',
     when: (context, diagnostic) => {
-      const start = diagnostic.start ?? -1;
+      const start = diagnostic.pos;
       if (isNumericSuffixAt(context.sourceFile, start)) return true;
       if (code !== 2451 && code !== 7005) return false;
-      const name = context.sourceFile.text.slice(start, start + (diagnostic.length ?? 0));
+      const name = context.sourceFile.text.slice(start, diagnostic.end);
       return isNumericSuffixName(context.sourceFile, name);
     },
   })),
@@ -300,10 +302,22 @@ const TS_DIAGNOSTIC_FILTERS: readonly DiagnosticFilterRule[] = [
       "compiler's TS8075 is the one report.",
     when: () => true,
   },
+  {
+    code: 1210,
+    reason:
+      'A class named `eval` or `arguments` is the file’s, as an enum, a namespace or a type of ' +
+      'the name is, and the compiler takes it. TypeScript 5.6 bound the name without a report; ' +
+      '7.1 reports TS1210 on the name, with no option that turns it off (change 0198), so the ' +
+      'report on a class declaration’s own name is dropped. A parameter or a local of the name ' +
+      'in a class keeps TS1210, under the compiler’s TS8068.',
+    when: isNameOfClassDeclaration,
+  },
 ];
 
-export function isFiltered(context: DiagnosticFilterContext, diagnostic: ts.Diagnostic): boolean {
-  return TS_DIAGNOSTIC_FILTERS.some(
-    (rule) => rule.code === ruleCodeOf(diagnostic.code) && rule.when(context, diagnostic),
-  );
+export function isFiltered(context: DiagnosticFilterContext, diagnostic: Diagnostic): boolean {
+  const code = ruleCodeOf(context, {
+    code: diagnostic.code,
+    span: spanOfCheckerDiagnostic(diagnostic),
+  });
+  return TS_DIAGNOSTIC_FILTERS.some((rule) => rule.code === code && rule.when(context, diagnostic));
 }

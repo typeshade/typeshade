@@ -1,5 +1,13 @@
 // Implements: Rule 5.1 (docs/language-design.md; traced in reqs/).
-import ts from 'typescript';
+import type { Expression, Identifier, Node } from 'typescript/ast';
+import {
+  isArrowFunction,
+  isCallExpression,
+  isExpression,
+  isFunctionExpression,
+  isIdentifier,
+  isParameterDeclaration,
+} from 'typescript/ast/is';
 import { readingsFrom } from '../abstract-const.js';
 import { declarationOf } from '../abstract-const/declaration-of.js';
 import { parameterSources } from '../abstract-const/parameter-sources.js';
@@ -14,7 +22,7 @@ export interface Differing {
   readonly readings: TwoReadings;
 }
 
-function integerOf(node: ts.Expression): WrittenInteger | 'other' | undefined {
+function integerOf(node: Expression): WrittenInteger | 'other' | undefined {
   const t = loweredTypeOf(node.getSourceFile(), node);
   if (t === undefined || t.kind === 'struct') return undefined;
   const element = t.kind === 'vec' || t.kind === 'array' ? t.elem : t;
@@ -23,7 +31,7 @@ function integerOf(node: ts.Expression): WrittenInteger | 'other' | undefined {
   return name === 'u32' || name === 'i32' ? name : 'other';
 }
 
-export function differingAt(xs: readonly Reading[], node: ts.Expression): Differing | undefined {
+export function differingAt(xs: readonly Reading[], node: Expression): Differing | undefined {
   const trees = xs.filter((x) => x.tree && x.agreeing !== true);
   if (trees.length === 0) return undefined;
   const lowered = integerOf(node);
@@ -33,27 +41,27 @@ export function differingAt(xs: readonly Reading[], node: ts.Expression): Differ
   return readings === undefined ? undefined : { type, readings };
 }
 
-const isContextParameter = (node: ts.Identifier): boolean => {
+const isContextParameter = (node: Identifier): boolean => {
   const d = declarationOf(node.text, node);
-  if (d === undefined || !ts.isParameter(d) || d.type !== undefined) return false;
+  if (d === undefined || !isParameterDeclaration(d) || d.type !== undefined) return false;
   const f = d.parent;
   return (
-    (ts.isArrowFunction(f) || ts.isFunctionExpression(f)) &&
+    (isArrowFunction(f) || isFunctionExpression(f)) &&
     loweredTypeOf(node.getSourceFile(), node)?.kind === 'scalar' &&
     parameterSources(d, node.getSourceFile()) === 'escapes'
   );
 };
 
-export function readsOnlyContextParameters(node: ts.Expression): boolean {
+export function readsOnlyContextParameters(node: Expression): boolean {
   let found = false;
-  const visit = (n: ts.Node): boolean => {
-    if (ts.isCallExpression(n) && /^(u32|i32)$/.test(n.expression.getText())) return true;
-    if (ts.isExpression(n) && writtenBitTree(n)) return false;
-    if (ts.isIdentifier(n)) {
+  const visit = (n: Node): boolean => {
+    if (isCallExpression(n) && /^(u32|i32)$/.test(n.expression.getText())) return true;
+    if (isExpression(n) && writtenBitTree(n)) return false;
+    if (isIdentifier(n)) {
       if (isContextParameter(n)) return (found = true);
       return differingAt(readingsFrom(n), n) === undefined;
     }
-    return ts.forEachChild(n, (c) => (visit(c) ? undefined : true)) !== true;
+    return n.forEachChild((c) => (visit(c) ? undefined : true)) !== true;
   };
   return visit(node) && found;
 }

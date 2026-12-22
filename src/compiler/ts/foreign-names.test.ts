@@ -1,7 +1,15 @@
 // Verifies: Rule 12.1 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'bun:test';
-import ts from 'typescript';
+import {
+  isClassDeclaration,
+  isFunctionDeclaration,
+  isIdentifier,
+  isInterfaceDeclaration,
+  isTypeAliasDeclaration,
+  isVariableStatement,
+} from 'typescript/ast/is';
+import { parseSourceFile } from './program/source-file.js';
 import { compile } from './compile.js';
 import { TS_CODES } from './codes.js';
 import { FOREIGN_NAMES, foreignNameRemedy } from './foreign-names.js';
@@ -165,17 +173,17 @@ describe('an address space is refused where it is written, and names the wrapper
 
 function ambientNames(): ReadonlySet<string> {
   const names = new Set<string>();
-  const file = ts.createSourceFile('shade.d.ts', SHADE_DTS, ts.ScriptTarget.Latest, true);
+  const file = parseSourceFile('shade.d.ts', SHADE_DTS);
   for (const statement of file.statements) {
-    if (ts.isVariableStatement(statement)) {
+    if (isVariableStatement(statement)) {
       for (const d of statement.declarationList.declarations) {
-        if (ts.isIdentifier(d.name)) names.add(d.name.text);
+        if (isIdentifier(d.name)) names.add(d.name.text);
       }
     } else if (
-      (ts.isFunctionDeclaration(statement) ||
-        ts.isTypeAliasDeclaration(statement) ||
-        ts.isInterfaceDeclaration(statement) ||
-        ts.isClassDeclaration(statement)) &&
+      (isFunctionDeclaration(statement) ||
+        isTypeAliasDeclaration(statement) ||
+        isInterfaceDeclaration(statement) ||
+        isClassDeclaration(statement)) &&
       statement.name !== undefined
     ) {
       names.add(statement.name.text);
