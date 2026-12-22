@@ -158,6 +158,13 @@ export function lowerCollectionCall(
   const key = keyOf(args[0]!, t, at, sourceFile, scope, diagnostics);
   if (key === undefined) return undefined;
   if (name === 'add' || name === 'set') {
+    if (scope.owner()?.kernel !== true)
+      return diag(
+        diagnostics,
+        sourceFile,
+        node,
+        `${at} in a local function is not supported yet. Write it in a loop of the kernel function itself, on a line of its own.`,
+      );
     if (!scope.inLoop() || !isExpressionStatement(node.parent))
       return diag(
         diagnostics,

@@ -287,7 +287,7 @@ table of `docs/language-design.md` §9, and `argument-access.test.ts` holds
   (Rule 9.5), so the table is read through `callArgAccess`, never by the call's name alone.
 - **The pre-emit pipeline is shared.** `lowerForBackend` runs `withoutHostFunctions`
   (`core/passes/without-host-functions.ts`: no kernel function is emitted, nor a helper that takes an
-  array with no size and that nothing emitted calls), `renamePredeclaredFunctions` (a
+  array with no size, a `Map` or a `Set` and that nothing emitted calls), `renamePredeclaredFunctions` (a
   function the module declares under a name its target predeclares becomes another, so from there
   a call's name says whether it reaches the declaration or the builtin, Rule 9.5), `validate`,
   `assertCaps`, `assertBuiltins`, then `autoVars`, `lowerModule`, O2's module-level

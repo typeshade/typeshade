@@ -61,16 +61,38 @@ export const KERNEL_CLOSURES = [
   'closureMethods',
 ] as const;
 
-export function kernelClosureModule(): ModuleDecl {
-  const result = compile(SOURCE, { fileName: 'kernel-closures.shade.ts' });
+const COLLECTIONS = `"use typeshade";
+export function closureMap(out: array<f32>, m: Map<u32, f32>, xs: array<f32>) {
+  const size = (): u32 => m.size;
+  for (let i: u32 = 0; i < size(); i++) {
+    const at = (k: u32): f32 => (m.has(k) ? m.get(k)! : xs[k]);
+    out[i] = at(i) + at(i / 2) + f32(size());
+  }
+}
+export function closureSet(out: array<f32>, s: Set<i32>) {
+  for (let i: u32 = 0; i < out.length; i++) {
+    const has = (k: i32): bool => s.has(k);
+    out[i] = has(i32(i)) && !has(-1) ? 1. : 0.;
+  }
+}
+`;
+
+export const KERNEL_COLLECTION_CLOSURES = ['closureMap', 'closureSet'] as const;
+
+function moduleOf(source: string): ModuleDecl {
+  const result = compile(source, { fileName: 'kernel-closures.shade.ts' });
   const editor = createTypeshadeLanguageService();
-  editor.openDocument('kernel-closures.shade.ts', SOURCE);
+  editor.openDocument('kernel-closures.shade.ts', source);
   const said = editor.getDiagnostics('kernel-closures.shade.ts');
   editor.closeDocument('kernel-closures.shade.ts');
   if (result.diagnostics.length > 0 || said.length > 0)
     throw new Error('kernel closures: the source disagrees with the compiler or the editor');
   return result.module;
 }
+
+export const kernelClosureModule = (): ModuleDecl => moduleOf(SOURCE);
+
+export const kernelCollectionClosureModule = (): ModuleDecl => moduleOf(COLLECTIONS);
 
 export function kernelClosureCorpus(): KernelCorpus[] {
   const module = kernelClosureModule();
