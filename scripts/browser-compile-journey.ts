@@ -22,7 +22,7 @@ const MIME: Readonly<Record<string, string>> = {
   '.wasm': 'application/wasm',
 };
 const NOT_INITIALIZED =
-  "TS8081 The compiler is not initialized in this host. Call 'await initCompiler()' from 'typeshade/wasm' once before compile().";
+  "TS8081 The compiler is not initialized in this host. Compile at build time with 'typeshade/vite'. A page that compiles at run time, such as a playground, calls 'await initCompiler()' from 'typeshade/wasm' once before compile().";
 const TOO_DEEP =
   'TS8081 The source nests too deeply for the wasm build of the compiler. Shorten the nesting.';
 const RESTARTING =

@@ -7,11 +7,7 @@ export {
 } from './source-file.js';
 
 export { USE_TYPESHADE } from './directive-statement.js';
-export {
-  findUseTypeshadeDirective,
-  hasUseTypeshadeDirective,
-  isUseTypeshadeDirective,
-} from './directive.js';
+export { findUseTypeshadeDirective, hasUseTypeshadeDirective } from './directive.js';
 
 export { mapTsTypeToShaderType, lookupTypeName, SUPPORTED_TYPE_NAMES } from './type-map.js';
 

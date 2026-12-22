@@ -15,7 +15,9 @@ const probes = (): void => {
   });
   void createDevice({ device: {}, limits: {}, features: [] });
   const extended: DeviceOptions & { label?: string } = { device: {}, label: 'shared' };
-  void createDevice(extended);
+  const { label, ...own } = extended;
+  void createDevice(own);
+  void label;
   // @ts-expect-error a device and a tier preference are mutually exclusive
   void createDevice({ device: {}, prefer: ['cpu'] });
   // @ts-expect-error the option runtime is gone (change 0174)
