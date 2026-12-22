@@ -4,24 +4,40 @@ import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import type { SourceSpan } from '../../../core/ir/span.js';
 import { mapChildren, mapStmtExpr } from '../../../core/ir/visit.js';
 import { KERNEL_LOOPS } from './array-methods/loop-limits.js';
+import { movesPastItsOperands } from './kernel-order.js';
 
 const WRITTEN_IN = new WeakSet<FuncDecl>();
 
 export function withoutKernelLoops(funcs: readonly FuncDecl[]): FuncDecl[] {
-  return funcs.filter(
-    (f) =>
-      !KERNEL_LOOPS.has(f) &&
-      !(
-        WRITTEN_IN.has(f) &&
-        f.params.some((p) => p.type.kind === 'array' && p.type.size === undefined)
-      ),
-  );
+  let kept = funcs.filter((f) => !KERNEL_LOOPS.has(f));
+  for (let size = -1; size !== kept.length;) {
+    size = kept.length;
+    const called = new Set(kept.flatMap((f) => calledIn(f.body)));
+    kept = kept.filter(
+      (f) =>
+        !WRITTEN_IN.has(f) ||
+        called.has(f) ||
+        !f.params.some((p) => p.type.kind === 'array' && p.type.size === undefined),
+    );
+  }
+  return kept;
 }
 
 export interface KernelInlineGap {
   readonly fn: string;
-  readonly why: 'return' | 'header';
+  readonly why: 'return' | 'header' | 'order';
   readonly at?: SourceSpan | undefined;
+}
+
+export function gapSentence(why: KernelInlineGap['why'], array: string, written: string): string {
+  switch (why) {
+    case 'return':
+      return `A method on ${array} hands its elements to a function that returns from inside its body${written}: end it with one return.`;
+    case 'header':
+      return `A method on ${array} is called in a loop's header, where it would run on every iteration. Read it into a const before the loop.`;
+    case 'order':
+      return `A method on ${array} is part of an expression that reads or writes a variable that its function also uses, or that may not run it, which is not supported yet. Read it into a const in a statement of its own first.`;
+  }
 }
 
 export function inlineKernelMethods(
@@ -115,6 +131,8 @@ function statement(st: Stmt, callbacks: ReadonlySet<FuncDecl>, c: Ctx): Stmt[] {
   }
 
   const before: Stmt[] = [];
+  for (const e of movesPastItsOperands(s, (x) => inlined(x, callbacks)))
+    c.gaps.push({ fn: e.fn, why: 'order', at: e.span });
   const rewrite = (e: Expr): Expr => {
     const x = mapChildren(e, rewrite);
     const fn = inlined(x, callbacks);

@@ -2,20 +2,19 @@ import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { sourceSpanOf } from '../../../core/ir/span.js';
 import { eachExpr, eachStmtExpr } from '../../../core/ir/visit.js';
 import { isRuntimeArray } from '../../../core/passes/kernel-lower-ir.js';
+import { guardKernelBody } from '../../../core/passes/kernel-stores.js';
 import { collectMutatedRoots, targetRoot } from '../../../core/passes/opt/expr-utils/roots.js';
 import { TS_CODES } from '../codes.js';
 import { diagnosticAtSpan } from '../diagnostic.js';
+import { kernelSourceNames } from '../kernel-loops.js';
 import { lowerSourceFunctions } from './function.js';
-import { inlineKernelMethods, withoutKernelLoops, type KernelInlineGap } from './kernel-methods.js';
-
-const GAP: Readonly<Record<KernelInlineGap['why'], string>> = {
-  return:
-    'A method on an array that a local function captures hands its elements to a function that ' +
-    'returns from inside its body, which is not supported yet: end it with one return.',
-  header:
-    "A method on an array that a local function captures is called in a loop's header, where it " +
-    'would run on every iteration. Read it into a const before the loop.',
-};
+import {
+  gapSentence,
+  inlineKernelMethods,
+  withoutKernelLoops,
+  type KernelInlineGap,
+} from './kernel-methods.js';
+import { countPushedLengths, pushedParams } from './kernel-push.js';
 
 function writtenIn(f: FuncDecl): Set<string> {
   const out = new Set<string>();
@@ -46,6 +45,32 @@ function takeWrittenArraysByReference(closures: readonly FuncDecl[]): void {
   }
 }
 
+function writeLoops(f: FuncDecl): readonly KernelInlineGap[] {
+  const gaps: KernelInlineGap[] = [];
+  const names = new Map<string, string>();
+  const params = f.params.map((p) => p.name);
+  const body = inlineKernelMethods(f.body, params, gaps, names);
+  (f as { body: readonly Stmt[] }).body = body;
+  const source = kernelSourceNames.get(f);
+  if (source !== undefined)
+    kernelSourceNames.set(f, { ...source, locals: new Map([...source.locals, ...names]) });
+  return gaps;
+}
+
+function settleKernelBody(f: FuncDecl): void {
+  const body = countPushedLengths(f.body, pushedParams(f.body));
+  (f as { body: readonly Stmt[] }).body = guardKernelBody({ params: f.params, body });
+}
+
+const sentenceOf = (f: FuncDecl, why: KernelInlineGap['why']): string =>
+  f.kernel === true
+    ? gapSentence(
+        why,
+        `an array of "${f.name}"`,
+        ". On a kernel function's array the function is written into the loop",
+      )
+    : gapSentence(why, 'an array that a local function captures', ', which is not supported yet');
+
 export function lowerFunctionsWithKernelLoops(
   ...args: Parameters<typeof lowerSourceFunctions>
 ): FuncDecl[] {
@@ -54,21 +79,19 @@ export function lowerFunctionsWithKernelLoops(
   const closures = funcs.filter(
     (f) => f.kernel !== true && f.params.some((p) => isRuntimeArray(p.type)),
   );
-  for (const f of closures) {
-    const gaps: KernelInlineGap[] = [];
-    const params = f.params.map((p) => p.name);
-    (f as { body: readonly Stmt[] }).body = inlineKernelMethods(f.body, params, gaps, new Map());
-    for (const g of gaps)
+  const kernels = funcs.filter((f) => f.kernel === true);
+  for (const f of [...closures, ...kernels])
+    for (const g of writeLoops(f))
       diagnostics.push(
         diagnosticAtSpan(
           sourceFile,
           g.at ?? sourceSpanOf(f),
           undefined,
-          GAP[g.why],
+          sentenceOf(f, g.why),
           TS_CODES.UNSUPPORTED,
         ),
       );
-  }
+  kernels.forEach(settleKernelBody);
   const kept = withoutKernelLoops(funcs);
   takeWrittenArraysByReference(closures.filter((f) => kept.includes(f)));
   return kept;

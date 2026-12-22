@@ -191,7 +191,11 @@ import { ON_WEBGL2, PROGRAM_CASES } from './compute-case.js';
 import type { EntryReport } from './entry-calls-page.js';
 import { colours, differences, expectedFrame, FRAMES, type FrameName } from './render-case.js';
 import { samplerPairFailures } from './sampler-pair-cases.js';
-import { kernelClosureModule } from './kernel-closure-cases.js';
+import {
+  KERNEL_COLLECTION_CLOSURES,
+  kernelClosureModule,
+  kernelCollectionClosureModule,
+} from './kernel-closure-cases.js';
 import { kernelLengthFailures } from './kernel-length-cases.js';
 import { bareUniformFailures } from './bare-uniform-cases.js';
 import {
@@ -575,7 +579,10 @@ export function pushLocalName(a: array<f32>, out: array<f32>): void {
   for (let i: u32 = 0; i < a.length; i++) { let _p = a[i] * 2.; if (_p > 4.) { out.push(_p); } }
 }
 `;
-const KERNEL_NAMES_WGSL_ONLY: ReadonlySet<string> = new Set(['pushLocalName']);
+const KERNEL_NAMES_WGSL_ONLY: ReadonlySet<string> = new Set([
+  'pushLocalName',
+  ...KERNEL_COLLECTION_CLOSURES,
+]);
 
 /** The WGSL of each function of {@link KERNEL_NAMES_SOURCE}, and the WebGL2 program of its loop
  *  for each function but those of `KERNEL_NAMES_WGSL_ONLY`. */
@@ -2470,6 +2477,7 @@ function readableJobs(): Job[] {
       deviceRangeJobs(),
       kernelNamesJobs(),
       kernelTextJobs('kernel-closures', kernelClosureModule()),
+      kernelTextJobs('kernel-closures', kernelCollectionClosureModule()),
       passProgramJobs(),
       glslLibraryJobs(),
       declaredNamesJobs(),

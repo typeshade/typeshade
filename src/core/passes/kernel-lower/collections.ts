@@ -1,7 +1,7 @@
 import type { Expr, FuncDecl, ModuleDecl, Stmt, StructDecl } from '../../ir/nodes.js';
 import type { ShaderType } from '../../ir/types.js';
 import { u32T } from '../../ir/types.js';
-import { eachExpr, eachStmtExpr, mapChildren, mapStmtExpr } from '../../ir/visit.js';
+import { mapChildren, mapStmtExpr } from '../../ir/visit.js';
 import {
   declaredNames,
   type ForStmt,
@@ -12,32 +12,17 @@ import {
 } from '../kernel-lower-ir.js';
 import { proveKernels } from '../parallel-loop.js';
 import { addsPerRun } from './push-counts.js';
-import { collectionClosures, passesCollection } from './collection-closures.js';
+import { collectionClosures } from './collection-closures.js';
+import { collectionReadGap, isLookup, readsCollection } from './collection-reads.js';
 import { NOT_FOUND, findFunction } from './lookup-search.js';
-
-function readsCollection(sts: readonly Stmt[], name: string): boolean {
-  let found = false;
-  const visit = (e: Expr): void =>
-    eachExpr(e, (x) => {
-      if (
-        passesCollection(x, name) ||
-        (x.op === 'call' &&
-          (x.fn === 'collectionHas' || x.fn === 'collectionGet' || x.fn === 'collectionSize') &&
-          x.args[0]?.op === 'param' &&
-          x.args[0].name === name)
-      )
-        found = true;
-    });
-  const walk = (st: Stmt): void => eachStmtExpr(st, visit, walk);
-  sts.forEach(walk);
-  return found;
-}
 
 export function lowerCollections(
   f: FuncDecl,
   m: ModuleDecl,
   lower: KernelLowering,
 ): KernelPlan | { readonly noGpu: string } {
+  const gap = collectionReadGap(f);
+  if (gap !== undefined) return { noGpu: gap };
   const loops = f.body.filter((st): st is ForStmt => st.s === 'for');
   const taken = declaredNames(m);
   const structs: StructDecl[] = [];
@@ -162,8 +147,6 @@ export function lowerCollections(
       idx: at,
     };
   };
-  const isLookup = (y: Expr & { op: 'call' }): boolean =>
-    y.fn === 'collectionHas' || y.fn === 'collectionGet' || y.fn === 'collectionSize';
   const closures = collectionClosures(
     m,
     (y, collection) => (isLookup(y) ? lookupOf(y, collection, 'varref') : undefined),
@@ -186,7 +169,7 @@ export function lowerCollections(
   const lowered: FuncDecl = {
     ...f,
     params: [...f.params.filter((p) => p.type.kind !== 'collection'), ...params],
-    body: f.body.map((st) => (st.s === 'for' ? stmt(st) : st)),
+    body: f.body.map((st) => (st.s === 'for' ? { ...st, body: st.body.map(stmt) } : st)),
   };
   const m2: ModuleDecl = {
     ...m,

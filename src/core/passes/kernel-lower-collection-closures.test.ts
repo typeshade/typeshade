@@ -1,10 +1,11 @@
 // Verifies: Rule 8.17
 import { describe, expect, it } from 'bun:test';
-import { compile } from '../../compiler/ts/compile.js';
-import { bothRefuse, bothTake } from '../../testing/both-halves.js';
+import { bothHalves, bothRefuse, bothTake } from '../../testing/both-halves.js';
 import { kernelPlan, program } from '../../testing/kernel-agreement.js';
 import { emitModule, emitModuleAt, lowerWgsl } from '../backends/wgsl.js';
 import { compileModule, type CpuValue } from '../oracle.js';
+import { lowerKernel } from './kernel-lower.js';
+import { proveKernels } from './parallel-loop.js';
 
 const kernel = (body: string, params = 'out: array<f32>, m: Map<u32, f32>', before = ''): string =>
   program(`${before}export function f(${params}) {
@@ -133,13 +134,73 @@ export function main(id: builtin<'global_invocation_id'>) { buf[id.x] = 1.; }
     );
   });
 
-  it('runs a loop that adds to the Set a closure reads on the CPU tier', () => {
-    const { diagnostics } = compile(
+  it('runs a loop that adds to the Set a closure reads on the CPU tier, and both halves say so', () => {
+    const { result, editor } = bothHalves(
       kernel(
         'const has = (k: u32): bool => s.has(k); s.add(i); out[i] = has(2) ? 1. : 0.;',
         'out: array<f32>, s: Set<u32>',
       ),
     );
-    expect(diagnostics.map((d) => d.code)).toEqual(['TS8070']);
+    const said =
+      'This loop runs on the CPU because line 4 reads "s", a Set the loop adds to, whose entries ' +
+      'depend on the iterations before. Read it after the loop, or in a later loop that does not ' +
+      'add to it.';
+    expect(result.diagnostics.map((d) => `${d.code} ${d.message}`)).toEqual([`TS8070 ${said}`]);
+    expect(editor).toEqual([`typeshade TS8070: ${said}`]);
+  });
+});
+
+describe('a Map or a Set read outside the body of a loop (issues #2702 and #2735)', () => {
+  const planOf = (body: string) => {
+    const source = program(`export function f(out: array<f32>, s: Set<u32>) {\n${body}\n}`);
+    const m = bothTake(source).result.module;
+    const f = m.funcs.find((x) => x.name === 'f')!;
+    return lowerKernel(
+      f,
+      m,
+      proveKernels(m).find((p) => p.fn === 'f')!,
+    );
+  };
+  const fill = 'for (let i: u32 = 0; i < out.length; i++) { out[i] = f32(n); }';
+
+  it.each([
+    ['directly', 's.size'],
+    ['through a closure', 'size()'],
+  ])('computes the range of a loop on the host when it reads the size %s', (_name, bound) => {
+    const plan = planOf(
+      `  const size = (): u32 => s.size;
+  for (let i: u32 = 0; i < ${bound}; i++) { out[i] = s.has(i) ? 1. : 0.; }`,
+    );
+    if ('noGpu' in plan) throw new Error(plan.noGpu);
+    expect(plan.trips).toBeUndefined();
+    const range = JSON.stringify(plan.ranges[0]!.body, (k, v: unknown) =>
+      k === 'declRef' ? undefined : v,
+    );
+    expect(range).toContain(bound === 'size()' ? '"f_size"' : '"collectionSize"');
+    expect(emitModule(plan.module)).not.toContain('collectionSize');
+  });
+
+  it.each([
+    ['directly', 's.size'],
+    ['through a closure', 'size()'],
+  ])('runs a function on the CPU tier that reads the size before its loop %s', (_name, value) => {
+    expect(
+      planOf(`  const size = (): u32 => s.size;\n  const n = ${value} + 1;\n  ${fill}`),
+    ).toEqual({
+      noGpu:
+        'a statement before loop 1 reads the Set "s", and the call uploads a collection for the ' +
+        'loops alone',
+    });
+  });
+
+  it.each([
+    ['its bound', 'for (let i: u32 = 0; i < s.size; i++) { out[i] = 1.; }'],
+    ['a statement before it', `const n = s.size; ${fill}`],
+  ])('runs a loop on the CPU tier whose Set an earlier loop adds to, read in %s', (_name, last) => {
+    expect(planOf(`  for (let i: u32 = 0; i < 3; i++) { s.add(i); }\n  ${last}`)).toEqual({
+      noGpu:
+        'the range of a loop after loop 1 reads the Set "s", which that loop adds to, and the ' +
+        'call computes a range before it dispatches',
+    });
   });
 });

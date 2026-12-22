@@ -412,7 +412,7 @@ export function lowerForBackend(
   onStage?: StageSink,
 ): ModuleDecl {
   // A kernel function runs on the host's side of the call (Rule 8.22): no target emits it,
-  // nor a helper that takes its array. The plan (Proposal 0070) is `m`'s, and every module the
+  // nor a helper that takes its objects. The plan (Proposal 0070) is `m`'s, and every module the
   // lowering derives from it inherits that plan, so the writers and the records read one answer.
   const authored = inheritSpellings(withoutHostFunctions(m), m);
   // The host names a host-owned binding and its struct, so the plan never renames them: one the
