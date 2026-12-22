@@ -31,10 +31,11 @@ function folded(e: Expr): Folded | undefined {
   const a = folded(e.a);
   const b = folded(e.b);
   if (a === undefined || b === undefined) return undefined;
-  if ((e.bop === '/' || e.bop === '%') && b.value === 0) return undefined;
   const typed = a.typed || b.typed;
   const held = typed ? Math.fround : Number;
-  return { value: held(scalarBin(e.bop, held(a.value), held(b.value))), typed };
+  if ((e.bop === '/' || e.bop === '%') && held(b.value) === 0) return undefined;
+  const value = held(scalarBin(e.bop, held(a.value), held(b.value)));
+  return typed && !Number.isFinite(value) ? undefined : { value, typed };
 }
 
 function readsConstant(e: Expr): boolean {

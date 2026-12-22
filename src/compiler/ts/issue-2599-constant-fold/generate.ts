@@ -31,14 +31,26 @@ const COMPARE: Readonly<Record<string, (a: number, b: number) => boolean>> = {
   '>=': (a, b) => a >= b,
 };
 
+class NoCompileTimeValue extends Error {}
+
 function combine(op: string, a: Constant, b: Constant): Constant {
   const typed = a.typed || b.typed;
   const held = typed ? F : Number;
   const value = held(APPLY[op]!(held(a.value), held(b.value)));
+  if (!Number.isFinite(F(value))) throw new NoCompileTimeValue();
   return { text: `(${a.text} ${op} ${b.text})`, value, typed };
 }
 
 export function constantProgram(seed: number): ConstantProgram | undefined {
+  try {
+    return generated(seed);
+  } catch (error) {
+    if (error instanceof NoCompileTimeValue) return undefined;
+    throw error;
+  }
+}
+
+function generated(seed: number): ConstantProgram | undefined {
   const next = rng(seed);
   const pick = <T>(from: readonly T[]): T => from[Math.floor(next() * from.length)]!;
   const written = (): Constant => {
@@ -51,7 +63,7 @@ export function constantProgram(seed: number): ConstantProgram | undefined {
   };
   const tree = (depth: number, leaf: () => Constant): Constant => {
     if (depth === 0 || next() < 0.2) return leaf();
-    if (next() < 0.1) {
+    if (next() < 0.2) {
       const a = tree(depth - 1, leaf);
       return { ...a, text: `(-${a.text})`, value: -a.value };
     }
@@ -75,10 +87,9 @@ export function constantProgram(seed: number): ConstantProgram | undefined {
     const kind = next();
     return kind < 0.6 ? pick(names) : kind < 0.75 ? converted() : written();
   };
-  const e = tree(2, leaf);
+  const e = tree(3, leaf);
   const form = next();
   const end = (line: string): string => [...lines, line].join(' ');
-  if (!Number.isFinite(F(e.value))) return undefined;
   if (form < 0.45) return { body: end(`return ${e.text};`), result: 'f32', value: F(e.value) };
   if (form < 0.75) {
     if (Math.abs(e.value) > 2e9) return undefined;
@@ -86,7 +97,6 @@ export function constantProgram(seed: number): ConstantProgram | undefined {
     return { body: end(`return i32(${e.text});`), result: 'i32', value };
   }
   const g = tree(1, leaf);
-  if (!Number.isFinite(F(g.value))) return undefined;
   const op = pick(Object.keys(COMPARE));
   const held = e.typed || g.typed ? F : Number;
   const value = COMPARE[op]!(held(e.value), held(g.value)) ? 1 : 0;

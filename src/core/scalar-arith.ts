@@ -2,8 +2,8 @@
 //
 // The binary operators and the builtins with one correct answer, as the CPU backends and
 // constant folding compute them: WGSL's integer arithmetic, two's-complement with truncating
-// `/` and `%`, plain double arithmetic for a float, and `min`, `max`, `round` and the rest of
-// `EXACT_BUILTINS`. Apart from `cpu-runtime.ts`, whose builtin tables are built when it loads,
+// `/` and `%`, double arithmetic for a float (a fold of an `f32` rounds), and `min`, `max` and
+// the rest of `EXACT_BUILTINS`. Apart from `cpu-runtime.ts`, whose builtin tables are built when it loads,
 // so that the emitters fold a constant with the same functions without carrying the CPU tier:
 // the load-time emitter's bundle (`typeshade/emit`, change 0025) reaches this file and not that
 // one. `atomicStep` is here for the same reason: the WebGL2 executor (`gl-compute.ts`) resolves

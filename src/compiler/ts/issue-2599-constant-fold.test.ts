@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'bun:test';
 import { bothTake } from '../../testing/both-halves.js';
 import { compile } from './compile.js';
+import { kernelWorkgroups } from '../../core/kernel-workgroup.js';
 import { compileModule } from '../../core/oracle.js';
 import { optimizeAt, type OptLevel } from '../../core/passes/opt/optimize.js';
 import type { ModuleDecl } from '../../core/ir/index.js';
@@ -83,7 +84,25 @@ describe('written numbers have the ECMAScript value, rounded once (#2599)', () =
     expect(result.wgsl).toContain('(R * R)');
   });
 
+  it.each([
+    ['return -(16777217. * 1.) + 16777216.;', F(-(16777217 * 1) + 16777216)],
+    ['return 2.2 * (-(-3.));', F(2.2 * 3)],
+    ['return -(5. + 0.001) / 3. * 1.;', F((-(5 + 0.001) / 3) * 1)],
+  ])('reads a unary minus as part of the tree: %s', (body, value) => {
+    expect(valuesAt(program(body))).toEqual(at(value));
+  });
+
+  it('keeps the function that later readers know', () => {
+    const source =
+      '"use typeshade";\n@workgroup_size([128])\nexport function scale(out: array<f32>, ' +
+      'a: array<f32>): void {\n  for (let i = 0; i < a.length; i++) { out[i] = a[i] * (1. / 2.2); ' +
+      '}\n}\n';
+    const { module } = bothTake(source).result;
+    expect(module.funcs.map((f) => kernelWorkgroups.get(f))).toEqual([128]);
+  });
+
   it('leaves an operation that has no compile-time value to run time', () => {
+    expect(valuesAt(program('return 1. / 1e-310;'))).toEqual(at(Infinity));
     expect(valuesAt(program('return 1. / 0.;'))).toEqual(at(Infinity));
     expect(valuesAt(program('return 1. / 0. + 1. / 2.2;'))).toEqual(at(Infinity));
     expect(valuesAt(program('return 3e38 * 10. / 10.;'))).toEqual(at(Infinity));

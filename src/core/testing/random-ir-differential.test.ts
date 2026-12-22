@@ -240,5 +240,6 @@ describe('generated-program differentials (X-GIS #2406)', () => {
       `[D6.1 B3] ${checks} O0-vs-O2 checks · ${bitwiseDrift} bitwise-differing (within tolerance)`,
     );
     expect(divergences).toEqual([]);
+    expect(bitwiseDrift).toBe(0);
   });
 });
