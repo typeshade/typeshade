@@ -91,6 +91,10 @@ between the tree and its reader.
      of its argument, as a typed parameter does. The edit wraps the argument:
      `vec2i(ii, i32(h + h))`. Rule 5.1's sentence that a typed constructor ends the origin of a
      constant of no fixed type does not change.
+   - a component of a vector whose component type is written, reached by a store
+     (`v.x = 3000000000 | 0` with `v: vec2u`, `v.y = h + h` with `v: vec2i`). The edit wraps the
+     stored value: `v.x = u32(3000000000 | 0)`. Amendment 2 (2026-12-22, before acceptance) adds
+     it: the implementation found the store silent.
 
    Amendment 1 (2026-12-21, before acceptance) adds the constructor. Issue #1380 lists
    `vec2i(ii, h + h)` among its forms, and the owner asked for the fix at the root ("근본적으로
@@ -106,7 +110,9 @@ between the tree and its reader.
 
 2. **A value the compiler cannot prove is refused.** At a written integer type, a value that the
    walk cannot prove agrees is refused, by Rule 5.1's existing sentence "A value the compiler
-   cannot prove must be refused, never accepted". The walk, its bounds and its unproven cases do
+   cannot prove must be refused, never accepted". A conversion the compiler writes for itself (an
+   internal helper such as `__f64ToI32`) states its type, as an author's conversion does, so a
+   written type does not refuse the compiler's own code. The walk, its bounds and its unproven cases do
    not change (Amendments A7 and A8). A written type only adds positions where the walk reads.
 3. **The edit is a conversion.** The refusal names the verified edit `u32(…)` at a `u32`
    position and `i32(…)` at an `i32` position, around the tree or the value as the author wrote
@@ -338,7 +344,8 @@ The implementing pull request replaces these sentences of Rule 5.1 at `e81da5e`:
   with: ". A written integer type that such a tree or a value that carries its two readings
   reaches (an annotation, a written result type, a typed parameter, a field or an array element
   whose type is written, reached by a store, an object-literal property, an array-literal element
-  or an array argument, and the stored result of an assignment or a compound assignment to a
+  or an array argument, an argument of an integer vector constructor, a vector component reached
+  by a store, and the stored result of an assignment or a compound assignment to a
   variable of a written type) holds the bits read
   as that type; where that differs from TypeScript's value, or the compiler cannot prove that it
   agrees, the position must be refused with the verified edit `u32(…)` at a `u32` and `i32(…)` at
