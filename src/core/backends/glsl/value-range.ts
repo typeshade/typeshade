@@ -55,8 +55,9 @@ function heldInAnyGrouping(
   return exponentReach <= EXPONENT_REACH_LIMIT ? { lo: r.lo, hi: r.hi, exponentReach } : undefined;
 }
 
-function exactly(elem: Elem, value: number): ValueRange {
+function exactly(elem: Elem, value: number): ValueRange | undefined {
   const held = elem === 'f32' ? Math.fround(value) : value;
+  if (held === 0 && value !== 0) return undefined;
   return { lo: held, hi: held };
 }
 

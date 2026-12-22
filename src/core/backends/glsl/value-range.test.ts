@@ -145,6 +145,8 @@ describe('the range of a float expression', () => {
     expect(scaled(1e-23, 1e-23, 1e37)).toBeUndefined();
     expect(scaled(1e20, 1e20, 1e-28)).toBeUndefined();
     expect(scaled(1e-40)).toBeUndefined();
+    expect(scaled(1e-50)).toBeUndefined();
+    expect(scaled(0)).toMatchObject({ lo: 0, hi: 0 });
   });
 
   it('is unknown where the emit does not declare full precision', () => {
