@@ -247,12 +247,11 @@ fn Ship_flapOutline_function(self_: ptr<function, Ship>, s: vec3<f32>) -> f32 {
   let _gv0 = (angle - _cse0);
   let _i3a1 = (FLAP_HW - 0.06);
   let _i3a2 = (FLAP_TIP_HW - 0.06);
-  let _i3a3 = (_cse0 - 0.06);
-  let _i3_k1 = vec2<f32>(_i3a2, _i3a3);
-  let _i3_k2 = vec2<f32>((_i3a2 - _i3a1), (2.0 * _i3a3));
+  let _i3_k1 = vec2<f32>(_i3a2, 0.12);
+  let _i3_k2 = vec2<f32>((_i3a2 - _i3a1), 0.23999999463558197);
   let _i3_qx = abs(s.x);
   let _i3_q = vec2<f32>(_i3_qx, _gv0);
-  let _i3_ca = vec2<f32>((_i3_qx - min(_i3_qx, select(_i3a2, _i3a1, (_gv0 < 0.0)))), (abs(_gv0) - _i3a3));
+  let _i3_ca = vec2<f32>((_i3_qx - min(_i3_qx, select(_i3a2, _i3a1, (_gv0 < 0.0)))), (abs(_gv0) - 0.12));
   let _i3_cb = _flow3_shared(_i3_q, _i3_k1, _i3_k2);
   let _i3_sign = select(1.0, -1.0, ((_i3_cb.x < 0.0) && (_i3_ca.y < 0.0)));
   let _i3ret = (_i3_sign * sqrt(min(dot(_i3_ca, _i3_ca), dot(_i3_cb, _i3_cb))));
@@ -265,12 +264,11 @@ fn Ship_flapOutline_value(self_: Ship, s: vec3<f32>) -> f32 {
   let _gv0 = (angle - _cse0);
   let _i3a1 = (FLAP_HW - 0.06);
   let _i3a2 = (FLAP_TIP_HW - 0.06);
-  let _i3a3 = (_cse0 - 0.06);
-  let _i3_k1 = vec2<f32>(_i3a2, _i3a3);
-  let _i3_k2 = vec2<f32>((_i3a2 - _i3a1), (2.0 * _i3a3));
+  let _i3_k1 = vec2<f32>(_i3a2, 0.12);
+  let _i3_k2 = vec2<f32>((_i3a2 - _i3a1), 0.23999999463558197);
   let _i3_qx = abs(s.x);
   let _i3_q = vec2<f32>(_i3_qx, _gv0);
-  let _i3_ca = vec2<f32>((_i3_qx - min(_i3_qx, select(_i3a2, _i3a1, (_gv0 < 0.0)))), (abs(_gv0) - _i3a3));
+  let _i3_ca = vec2<f32>((_i3_qx - min(_i3_qx, select(_i3a2, _i3a1, (_gv0 < 0.0)))), (abs(_gv0) - 0.12));
   let _i3_cb = _flow3_shared(_i3_q, _i3_k1, _i3_k2);
   let _i3_sign = select(1.0, -1.0, ((_i3_cb.x < 0.0) && (_i3_ca.y < 0.0)));
   let _i3ret = (_i3_sign * sqrt(min(dot(_i3_ca, _i3_ca), dot(_i3_cb, _i3_cb))));
@@ -300,7 +298,7 @@ fn Ship_map_function(self_: ptr<function, Ship>, p: vec3<f32>) -> vec2<f32> {
   var legFrame: _spec1_result;
   _spec0_SDF_polarY_into(&legFrame, longitude, horizontalRadius, p.y, (*self_).legCount, LEG_LON);
   let l = legFrame.point;
-  let bay = max(Ship_flapOutline_function(self_, l), (((1.0 - FLAP_T) - BAY_DEPTH) - radius));
+  let bay = max(Ship_flapOutline_function(self_, l), (0.94 - radius));
   var result: vec2<f32> = select(vec2<f32>((-bay), 11.0), vec2<f32>((radius - 1.0), 0.0), ((radius - 1.0) > (-bay)));
   let _cse0 = (BELLY_Y - p.y);
   result = select(result, vec2<f32>(_cse0, 12.0), (_cse0 > result.x));
@@ -313,8 +311,7 @@ fn Ship_map_function(self_: ptr<function, Ship>, p: vec3<f32>) -> vec2<f32> {
     let center = vec3<f32>(0.0, WIN_Y, sqrt((1.0 - (WIN_Y * WIN_Y))));
     let w = (windowFrame.point - center);
     let h = dot(w, center);
-    let glassRadius = (((WIN_A * WIN_A) + (WIN_BULGE * WIN_BULGE)) / (2.0 * WIN_BULGE));
-    result = SDF_union(result, vec2<f32>((length((windowFrame.point - (center * ((1.0 + WIN_BULGE) - glassRadius)))) - glassRadius), 2.0));
+    result = SDF_union(result, vec2<f32>((length((windowFrame.point - (center * 0.9466666666666668))) - 0.11333333333333334), 2.0));
     result = SDF_union(result, vec2<f32>((length(vec2<f32>((length((w - (h * center))) - 0.114), h)) - 0.017), 3.0));
   }
   let _i8a2 = result.x;
@@ -337,7 +334,7 @@ fn Ship_map_function(self_: ptr<function, Ship>, p: vec3<f32>) -> vec2<f32> {
   } else {
     let _i8_c = (l - vec3<f32>(0.0, 0.0, LEG_R));
     var _i8_leg: f32 = (SDF_cylinderY(_i8_c, 0.05, (SHOCK_Y + 0.01), -0.72) - 0.01);
-    _i8_leg = min(_i8_leg, SDF_cylinderY(_i8_c, 0.025, (GROUND + 0.05), SHOCK_Y));
+    _i8_leg = min(_i8_leg, SDF_cylinderY(_i8_c, 0.025, -0.99, SHOCK_Y));
     _i8_leg = min(_i8_leg, SDF_capsule(l, vec3<f32>(0.0, _gv0, 0.6), vec3<f32>(0.0, _i8_y, LEG_R), 0.018));
     let _i8_joint = (LEG_R - 0.2);
     let _gv1 = (_i8_y - 0.09);
@@ -345,8 +342,8 @@ fn Ship_map_function(self_: ptr<function, Ship>, p: vec3<f32>) -> vec2<f32> {
     _i8_leg = min(_i8_leg, SDF_capsule(l, vec3<f32>(0.05, _i8_y, 0.6), vec3<f32>(0.05, _gv1, _i8_joint), 0.018));
     _i8_y -= 0.09;
     let _gv6 = (_i8_y + 0.02);
-    let _i8_a1_ = vec3<f32>(-0.07, _gv6, _i8_joint);
-    let _i8_a2 = vec3<f32>(0.07, _gv6, _i8_joint);
+    let _i8_a1_ = vec3<f32>(-0.07000000029802322, _gv6, _i8_joint);
+    let _i8_a2 = vec3<f32>(0.07000000029802322, _gv6, _i8_joint);
     let _i8_pa = (l - _i8_a1_);
     let _i8_ba = (_i8_a2 - _i8_a1_);
     let _i8_lengthAB = length(_i8_ba);
@@ -362,14 +359,11 @@ fn Ship_map_function(self_: ptr<function, Ship>, p: vec3<f32>) -> vec2<f32> {
     _i8_leg = min(_i8_leg, SDF_capsule(l, _gv2, vec3<f32>(0.05, _i8_y, 0.2), 0.012));
     _i8_leg = min(_i8_leg, SDF_capsule(l, _gv3, vec3<f32>(-0.05, _i8_y, 0.2), 0.012));
     var _i8_result: vec2<f32> = vec2<f32>(_i8_leg, 5.0);
-    let _i8_a3 = (GROUND + 0.006);
-    let _i8_a4 = (GROUND + 0.064);
-    let _i8_halfHeight = (0.5 * (_i8_a4 - _i8_a3));
-    let _gv4 = ((_i8_c.y - _i8_a3) - _i8_halfHeight);
+    let _gv4 = ((_i8_c.y - -1.034) - 0.029000014066696167);
     let _i8_q_ = vec2<f32>(length(_i8_c.xz), _gv4);
-    let _i8_k1 = vec2<f32>(0.024, _i8_halfHeight);
-    let _i8_k2 = vec2<f32>(-0.07, (2.0 * _i8_halfHeight));
-    let _i8_ca = vec2<f32>((_i8_q_.x - min(_i8_q_.x, select(0.024, 0.094, (_gv4 < 0.0)))), (abs(_gv4) - _i8_halfHeight));
+    let _i8_k1 = vec2<f32>(0.024, 0.029000014066696167);
+    let _i8_k2 = vec2<f32>(-0.06999999284744263, 0.058000028133392334);
+    let _i8_ca = vec2<f32>((_i8_q_.x - min(_i8_q_.x, select(0.024, 0.094, (_gv4 < 0.0)))), (abs(_gv4) - 0.029000014066696167));
     let _i8_cb = _flow3_shared(_i8_q_, _i8_k1, _i8_k2);
     let _i8_sign = select(1.0, -1.0, ((_i8_cb.x < 0.0) && (_i8_ca.y < 0.0)));
     let _i8_ret__ = (_i8_sign * sqrt(min(dot(_i8_ca, _i8_ca), dot(_i8_cb, _i8_cb))));
@@ -404,7 +398,7 @@ fn Ship_map_value(self_: Ship, p: vec3<f32>) -> vec2<f32> {
   var legFrame: _spec1_result;
   _spec0_SDF_polarY_into(&legFrame, longitude, horizontalRadius, p.y, self_.legCount, LEG_LON);
   let l = legFrame.point;
-  let bay = max(Ship_flapOutline_value(self_, l), (((1.0 - FLAP_T) - BAY_DEPTH) - radius));
+  let bay = max(Ship_flapOutline_value(self_, l), (0.94 - radius));
   var result: vec2<f32> = select(vec2<f32>((-bay), 11.0), vec2<f32>((radius - 1.0), 0.0), ((radius - 1.0) > (-bay)));
   let _cse0 = (BELLY_Y - p.y);
   result = select(result, vec2<f32>(_cse0, 12.0), (_cse0 > result.x));
@@ -417,8 +411,7 @@ fn Ship_map_value(self_: Ship, p: vec3<f32>) -> vec2<f32> {
     let center = vec3<f32>(0.0, WIN_Y, sqrt((1.0 - (WIN_Y * WIN_Y))));
     let w = (windowFrame.point - center);
     let h = dot(w, center);
-    let glassRadius = (((WIN_A * WIN_A) + (WIN_BULGE * WIN_BULGE)) / (2.0 * WIN_BULGE));
-    result = SDF_union(result, vec2<f32>((length((windowFrame.point - (center * ((1.0 + WIN_BULGE) - glassRadius)))) - glassRadius), 2.0));
+    result = SDF_union(result, vec2<f32>((length((windowFrame.point - (center * 0.9466666666666668))) - 0.11333333333333334), 2.0));
     result = SDF_union(result, vec2<f32>((length(vec2<f32>((length((w - (h * center))) - 0.114), h)) - 0.017), 3.0));
   }
   let _i8a2 = result.x;
@@ -441,7 +434,7 @@ fn Ship_map_value(self_: Ship, p: vec3<f32>) -> vec2<f32> {
   } else {
     let _i8_c = (l - vec3<f32>(0.0, 0.0, LEG_R));
     var _i8_leg: f32 = (SDF_cylinderY(_i8_c, 0.05, (SHOCK_Y + 0.01), -0.72) - 0.01);
-    _i8_leg = min(_i8_leg, SDF_cylinderY(_i8_c, 0.025, (GROUND + 0.05), SHOCK_Y));
+    _i8_leg = min(_i8_leg, SDF_cylinderY(_i8_c, 0.025, -0.99, SHOCK_Y));
     _i8_leg = min(_i8_leg, SDF_capsule(l, vec3<f32>(0.0, _gv0, 0.6), vec3<f32>(0.0, _i8_y, LEG_R), 0.018));
     let _i8_joint = (LEG_R - 0.2);
     let _gv1 = (_i8_y - 0.09);
@@ -449,8 +442,8 @@ fn Ship_map_value(self_: Ship, p: vec3<f32>) -> vec2<f32> {
     _i8_leg = min(_i8_leg, SDF_capsule(l, vec3<f32>(0.05, _i8_y, 0.6), vec3<f32>(0.05, _gv1, _i8_joint), 0.018));
     _i8_y -= 0.09;
     let _gv6 = (_i8_y + 0.02);
-    let _i8_a1_ = vec3<f32>(-0.07, _gv6, _i8_joint);
-    let _i8_a2 = vec3<f32>(0.07, _gv6, _i8_joint);
+    let _i8_a1_ = vec3<f32>(-0.07000000029802322, _gv6, _i8_joint);
+    let _i8_a2 = vec3<f32>(0.07000000029802322, _gv6, _i8_joint);
     let _i8_pa = (l - _i8_a1_);
     let _i8_ba = (_i8_a2 - _i8_a1_);
     let _i8_lengthAB = length(_i8_ba);
@@ -466,14 +459,11 @@ fn Ship_map_value(self_: Ship, p: vec3<f32>) -> vec2<f32> {
     _i8_leg = min(_i8_leg, SDF_capsule(l, _gv2, vec3<f32>(0.05, _i8_y, 0.2), 0.012));
     _i8_leg = min(_i8_leg, SDF_capsule(l, _gv3, vec3<f32>(-0.05, _i8_y, 0.2), 0.012));
     var _i8_result: vec2<f32> = vec2<f32>(_i8_leg, 5.0);
-    let _i8_a3 = (GROUND + 0.006);
-    let _i8_a4 = (GROUND + 0.064);
-    let _i8_halfHeight = (0.5 * (_i8_a4 - _i8_a3));
-    let _gv4 = ((_i8_c.y - _i8_a3) - _i8_halfHeight);
+    let _gv4 = ((_i8_c.y - -1.034) - 0.029000014066696167);
     let _i8_q_ = vec2<f32>(length(_i8_c.xz), _gv4);
-    let _i8_k1 = vec2<f32>(0.024, _i8_halfHeight);
-    let _i8_k2 = vec2<f32>(-0.07, (2.0 * _i8_halfHeight));
-    let _i8_ca = vec2<f32>((_i8_q_.x - min(_i8_q_.x, select(0.024, 0.094, (_gv4 < 0.0)))), (abs(_gv4) - _i8_halfHeight));
+    let _i8_k1 = vec2<f32>(0.024, 0.029000014066696167);
+    let _i8_k2 = vec2<f32>(-0.06999999284744263, 0.058000028133392334);
+    let _i8_ca = vec2<f32>((_i8_q_.x - min(_i8_q_.x, select(0.024, 0.094, (_gv4 < 0.0)))), (abs(_gv4) - 0.029000014066696167));
     let _i8_cb = _flow3_shared(_i8_q_, _i8_k1, _i8_k2);
     let _i8_sign = select(1.0, -1.0, ((_i8_cb.x < 0.0) && (_i8_ca.y < 0.0)));
     let _i8_ret__ = (_i8_sign * sqrt(min(dot(_i8_ca, _i8_ca), dot(_i8_cb, _i8_cb))));
@@ -600,7 +590,7 @@ fn ShipDetails_tickRow(self_: ptr<function, ShipDetails>, q: vec2<f32>, seed: ve
 }
 
 fn ShipDetails_scuffInk(self_: ptr<function, ShipDetails>, p: vec3<f32>, t: f32, lineA: f32, aa: f32) -> f32 {
-  let cellA = max(sqrt((0.6 / SCUFFS)), 0.12);
+  let cellA = max(sqrt(0.06), 0.12);
   let fill = ((SCUFFS * cellA) * cellA);
   let normal = normalize(p);
   let lat = asin(clamp(normal.y, -1.0, 1.0));
@@ -680,7 +670,7 @@ fn Lettering_glyph(self_: ptr<function, Lettering>, p: vec2<f32>, glyphId: i32) 
       d = min(d, (SDF_segment(p, vec2<f32>(0.0, 0.0), vec2<f32>(0.24, -0.6)) - (*self_).strokeWidth));
     }
   } else if ((glyphId == 3)) {
-    d = min(Lettering_arc(self_, p, vec2<f32>(0.0, 0.2075), 0.2075, 0.4, (1.5 * PI)), Lettering_arc(self_, p, vec2<f32>(0.0, -0.2075), 0.2075, (PI + 0.4), (2.5 * PI)));
+    d = min(Lettering_arc(self_, p, vec2<f32>(0.0, 0.2075), 0.2075, 0.4, (1.5 * PI)), Lettering_arc(self_, p, vec2<f32>(0.0, -0.2075), 0.2075, 3.54159265, 7.853981625));
   } else if ((glyphId == 4)) {
     d = min(Lettering_rect(self_, p, -0.3, -0.2, -0.13, 0.5), Lettering_rect(self_, p, 0.13, -0.2, 0.3, 0.5));
     d = min(d, Lettering_arc(self_, p, vec2<f32>(0.0, -0.2), 0.215, PI, TAU));
@@ -866,7 +856,7 @@ fn Terrain_grassInk(x: vec2<f32>, ro: vec3<f32>, t: f32, pixA: f32, lineA: f32) 
         continue;
       }
       let count = (3 + i32((5.0 * Noise_hash12((cell + 31.7)))));
-      let bend = (0.010499999999999999 * ((2.0 * Noise_hash12((cell + 43.1))) - 1.0));
+      let bend = (0.010499999858438969 * ((2.0 * Noise_hash12((cell + 43.1))) - 1.0));
       let rowT = ((t * alongRay) / distanceToPoint);
       let lw = (_licm1 * rowT);
       let aa = (_licm2 * rowT);
@@ -965,7 +955,7 @@ fn Terrain_dirtStrokes(x: vec2<f32>, eye: vec2<f32>, jacobian: mat2x2<f32>, lw: 
 fn Terrain_dirtDots(x: vec2<f32>, eye: vec2<f32>, jacobian: mat2x2<f32>, lw: f32) -> f32 {
   let _licm0 = ((16.0 * lw) * lw);
   let centerCell = floor((x / 0.16));
-  let crowd = min(1.0, ((0.0256 * abs(determinant(jacobian))) / ((60.0 * lw) * lw)));
+  let crowd = min(1.0, ((0.025599999353289604 * abs(determinant(jacobian))) / ((60.0 * lw) * lw)));
   var distance_: f32 = 1000000000.0;
   for (var j: i32 = -1; (j <= 1); j = (j + 1)) {
     for (var i: i32 = -1; (i <= 1); i = (i + 1)) {

@@ -5,12 +5,9 @@
 // Collapses literal-operand scalar arithmetic to a single literal. Runs
 // bottom-up (via mapModuleExprs), so a nested literal tree folds in one pass.
 //
-// PRECISION: folds in f64, matching the CPU oracle — so oracle value-equality
-// (the P2 correctness gate) holds EXACTLY. GPU-f32-precise folding (fround each
-// step, to match the runtime f32 result bit-for-bit) is deferred to P3, when the
-// real-GPU f32 differential exists to verify it. Only the IEEE-deterministic ops
-// (+ - *) are folded; / is folded only when the divisor is non-zero; %, bitwise
-// and shifts are left alone (semantics/precision care).
+// PRECISION: an f32 operation folds over the f32 values of its operands, and the result is
+// rounded to f32, as the oracle in f32 precision and a target compute it at run time (#2599).
+// `/` is folded only when the divisor is non-zero; %, bitwise and shifts are left alone.
 //
 // Also folds literal CONTROL predicates (constexpr conditions): a `compare` of two
 // number literals → a bool literal (over the f32 values of f32 operands, as the
@@ -18,7 +15,7 @@
 // `select` whose cond folded to a bool literal → the chosen branch. These expose
 // the dead branches that dead-branch.ts then removes.
 
-import type { Expr, ModuleDecl } from '../../ir/index.js';
+import type { Expr, ModuleDecl, ShaderType } from '../../ir/index.js';
 import { boolT } from '../../ir/index.js';
 import { mapModuleExprs } from './ir-transform.js';
 import { foldIntLit, intElemOf, wrapInt } from './expr-utils.js';
@@ -72,6 +69,9 @@ function foldIntToF32(e: Extract<Expr, { op: 'call' }>): Expr | undefined {
 
 const heldByF32 = (v: number): boolean => Number.isFinite(Math.fround(v));
 
+const heldAs = (t: ShaderType): ((v: number) => number) =>
+  t.kind === 'scalar' && t.scalar === 'f32' ? Math.fround : Number;
+
 function foldNode(e: Expr): Expr {
   if (e.op === 'call') {
     const converted = foldIntConvert(e) ?? foldIntToF32(e);
@@ -89,7 +89,8 @@ function foldNode(e: Expr): Expr {
     // A builtin with one correct answer (`EXACT_BUILTINS` says which, and why the
     // transcendental ones are not among them), computed by the function the oracle applies.
     const f = EXACT_BUILTINS[e.fn as keyof typeof EXACT_BUILTINS] as (...args: number[]) => number;
-    const v = f(...e.args.map((a) => (a as { value: number }).value));
+    const held = heldAs(e.type);
+    const v = held(f(...e.args.map((a) => held((a as { value: number }).value))));
     if (typeof v === 'number' && heldByF32(v)) {
       const int = intElemOf(e.type);
       return { op: 'lit', type: e.type, value: int === undefined ? v : wrapInt(v, int) };
@@ -102,8 +103,9 @@ function foldNode(e: Expr): Expr {
     typeof e.a.value === 'number' &&
     typeof e.b.value === 'number'
   ) {
-    const a = e.a.value,
-      b = e.b.value;
+    const held = heldAs(e.type);
+    const a = held(e.a.value),
+      b = held(e.b.value);
     const int = intElemOf(e.type);
     if (int !== undefined) {
       const iv = foldIntLit(e.bop, a, b, int);
@@ -126,7 +128,7 @@ function foldNode(e: Expr): Expr {
       default:
         v = undefined; // % / & | ^ << >> — float: left alone (see foldIntLit for integers)
     }
-    return v !== undefined && heldByF32(v) ? { op: 'lit', type: e.type, value: v } : e;
+    return v !== undefined && heldByF32(v) ? { op: 'lit', type: e.type, value: held(v) } : e;
   }
   if (e.op === 'unop' && e.a.op === 'lit' && typeof e.a.value === 'number') {
     const int = intElemOf(e.type);
@@ -143,8 +145,7 @@ function foldNode(e: Expr): Expr {
     typeof e.a.value === 'number' &&
     typeof e.b.value === 'number'
   ) {
-    const f32 = e.a.type.kind === 'scalar' && e.a.type.scalar === 'f32';
-    const held = (x: number): number => (f32 ? Math.fround(x) : x);
+    const held = heldAs(e.a.type);
     const a = held(e.a.value),
       b = held(e.b.value);
     let v: boolean;
@@ -190,8 +191,7 @@ function foldNode(e: Expr): Expr {
 }
 
 /** Fold literal-operand arithmetic throughout a module. Pure (module -> module).
- *  Raw-Stmt fns are skipped (X-GIS #763 P1) — f64 pre-folding around a raw splice
- *  double-rounds vs the GPU's stepwise f32. */
+ *  Raw-Stmt fns are skipped (X-GIS #763 P1). */
 export function constFold(m: ModuleDecl): ModuleDecl {
   return mapModuleExprs(m, foldNode, { skipRawBodies: true });
 }

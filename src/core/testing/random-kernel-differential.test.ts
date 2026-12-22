@@ -425,9 +425,9 @@ describe('generated kernel functions, held to the oracle (#349)', () => {
       (k) => compileModule(optimizeAt(k.c.module, 'O1')),
     );
     const o2 = differential(
-      (k) => compileModule(k.c.module),
-      (k) => compileModule(optimizeAt(k.c.module, 'O2')),
-      (x, y) => closeEnough(x, y, 1e-9),
+      (k) => compileModule(k.c.module, { precision: 'f32' }),
+      (k) => compileModule(optimizeAt(k.c.module, 'O2'), { precision: 'f32' }),
+      (x, y) => closeEnough(x, y, 1e-6),
     );
     expect(o1.divergences).toEqual([]);
     expect(o2.divergences).toEqual([]);
