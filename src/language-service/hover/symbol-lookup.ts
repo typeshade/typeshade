@@ -19,11 +19,6 @@ export function oneOf(at: readonly DeclaredSymbol[], field: boolean): OneSymbol 
   return { symbol: first, oneOwner: among.every((s) => s.struct === first.struct) };
 }
 
-function isFlattenedConstant(symbol: DeclaredSymbol, sourceFile: ts.SourceFile): boolean {
-  const name = nodeAt(sourceFile, symbol.start);
-  return symbol.kind === 'const' && name !== undefined && !readsFromCompiler('const', name);
-}
-
 export function declaredSymbolAt(
   analysis: CompileTsSourceResult,
   uri: string,
@@ -33,7 +28,6 @@ export function declaredSymbolAt(
   for (const def of defs) {
     if (def.fileName !== uri) continue;
     const at = analysis.symbols.filter((s) => s.start === def.textSpan.start);
-    if (at.some((s) => isFlattenedConstant(s, analysis.sourceFile))) return undefined;
     if (at.length > 0) return oneOf(at, field);
   }
   return undefined;

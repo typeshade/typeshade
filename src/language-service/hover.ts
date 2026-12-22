@@ -17,6 +17,7 @@ import { nodeAt } from './hover/node-at.js';
 import type { HoverProgram, HoverPrograms } from './hover/types.js';
 import { spellShaderType, typesOf } from './hover/spell-type.js';
 import { resourceBindingLine, bindingLine } from './hover/binding-line.js';
+import { isFlattenedConstant, writtenNameLine } from './hover/flattened-constant.js';
 import { linkedFieldAt } from './hover/linked-field.js';
 import { ROLES, fieldLine, type FieldFacts } from './hover/field-line.js';
 import { shownNames } from './hover/shown-names.js';
@@ -306,6 +307,9 @@ export function getHover(
   const struct = structNamesOf(program, sourceFile, checker);
   const line = (): string | undefined => {
     if (shown === undefined || read === undefined) return undefined;
+    const at = imported ?? { sourceFile, start: shown.start };
+    if (isFlattenedConstant(shown.kind, at.sourceFile, at.start))
+      return writtenNameLine(quickInfo, spellShaderType(shown.type, struct));
     if (isReference) return `(parameter) ${shown.name}: ${spellShaderType(shown.type, struct)}`;
     const owner = read.oneOwner ? undefined : ownerOf(quickInfo);
     if (!read.oneOwner && owner === undefined) return undefined;

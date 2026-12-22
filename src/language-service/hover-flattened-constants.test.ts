@@ -95,6 +95,29 @@ ${SAME_SHORT_NAMES}${READS}`;
       expect([needle, hover(needle, skip)]).toEqual([needle, fence(line)]);
   });
 
+  it("keeps the compiler's type, which TypeScript erases", () => {
+    const source = `"use typeshade";
+class Ray { static DIR = vec3(1.) * 2.; reach: f32 = 1.; }
+namespace Tone {
+  export const SUM = u32(3) + u32(4);
+  export const WAVE = Math.sin(1.);
+  export const ON = true;
+}
+const DIR: f32 = 1.;
+const SUM: f32 = 1.;
+const WAVE: f32 = 1.;
+const ON: f32 = 1.;
+export function reads(x: f32): f32 {
+  return length(Ray.DIR) + f32(Tone.SUM) + Tone.WAVE + (Tone.ON ? x : DIR + SUM + WAVE + ON);
+}
+`;
+    const { hover } = bothTake(source);
+    expect(hover('DIR) + f32')).toBe(fence('(property) Ray.DIR: vec3'));
+    expect(hover('SUM) + Tone')).toBe(fence('const Tone.SUM: u32'));
+    expect(hover('WAVE + (Tone')).toBe(fence('const Tone.WAVE: f32'));
+    expect(hover('ON ? x')).toBe(fence('const Tone.ON: bool'));
+  });
+
   it('keeps the line of the top-level constant itself', () => {
     const hover = hoverIn({ [LIB]: beside }, LIB);
     expect(hover('GAMMA: f32 = 1.')).toBe(fence('const GAMMA: f32'));
