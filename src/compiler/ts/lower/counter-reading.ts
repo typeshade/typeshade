@@ -1,3 +1,4 @@
+// Implements: Rule 7.5, Rule 5.3 (docs/language-design.md; traced in reqs/).
 import { SyntaxKind } from 'typescript/ast';
 import type {
   BinaryExpression,

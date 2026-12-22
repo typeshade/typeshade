@@ -1,3 +1,4 @@
+// Verifies: Rule 5.1, Rule 5.3, Rule 7.5 (docs/language-design.md; traced in reqs/).
 import { describe, expect, it } from 'bun:test';
 import { bothRefuse, bothTake } from '../../../testing/both-halves.js';
 
