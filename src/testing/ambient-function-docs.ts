@@ -8,9 +8,11 @@ export interface DeclaredLink {
   readonly text: string;
 }
 
+export type DeclaredNode = ts.FunctionDeclaration | ts.MethodSignature;
+
 export interface DeclaredDoc {
   readonly name: string;
-  readonly node: ts.FunctionDeclaration;
+  readonly node: DeclaredNode;
   readonly summary: string;
   readonly typeParams: readonly { readonly name: string; readonly text: string }[];
   readonly params: readonly { readonly name: string; readonly text: string }[];
@@ -33,7 +35,7 @@ function seeLinks(tag: ts.JSDocTag): DeclaredLink[] {
   return parts.filter(ts.isJSDocLink).map(linkOf);
 }
 
-export function docOfDeclaration(node: ts.FunctionDeclaration): DeclaredDoc {
+export function docOfDeclaration(node: DeclaredNode): DeclaredDoc {
   const tags = ts.getJSDocTags(node);
   const named = (tag: ts.JSDocTag): { name: string; text: string } => {
     const [name = '', ...rest] = readText(tag.comment).split(/\s+/);
@@ -43,7 +45,7 @@ export function docOfDeclaration(node: ts.FunctionDeclaration): DeclaredDoc {
   const single = (tagName: string): ts.JSDocTag | undefined =>
     tags.find((t) => t.tagName.text === tagName);
   return {
-    name: node.name!.text,
+    name: (node.name as ts.Identifier).text,
     node,
     summary: readText(summaryOf),
     typeParams: tags.filter((t) => t.tagName.text === 'typeParam').map(named),

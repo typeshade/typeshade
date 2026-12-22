@@ -12,7 +12,6 @@ import {
   isPropertyName,
   isStatement,
   loopsAround,
-  membersNamed,
   within,
 } from './source-types.js';
 import {
@@ -26,6 +25,7 @@ import {
   ownerOf,
 } from './object-share/uses.js';
 import { ARRAY_MUTATORS, bare, fileFunction, rootOf } from './object-reference/places.js';
+import { callsArrayMethod } from './array-receiver.js';
 
 export interface SharedObject {
   readonly node: ts.Node;
@@ -152,7 +152,7 @@ export function sharedObjects(
       } else if (
         ts.isPropertyAccessExpression(n.expression) &&
         ARRAY_MUTATORS.has(n.expression.name.text) &&
-        membersNamed(n.expression.name.text, sourceFile).length === 0
+        callsArrayMethod(n.expression, reader)
       ) {
         for (const a of n.arguments) store(a);
         if (n.expression.name.text === 'fill' && n.arguments[0] !== undefined) {

@@ -12,6 +12,7 @@ import {
   abstractLiteralOf,
   noteCastRead,
   noteIntegerRead,
+  readingsFrom,
   refuseTwoReadings,
   twoReadingsOf,
 } from '../../abstract-const.js';
@@ -19,6 +20,7 @@ import { foldConstNumber } from '../../loop-bound/fold-const.js';
 import { foldF64ModuleConst } from '../../module-const-f64.js';
 import { pendingKindlessRefusal, readingsOf } from '../../lit-coerce.js';
 import { convertedQuotientArg } from '../integer-quotient.js';
+import { incongruentReadings } from '../../abstract-const/exact-product.js';
 import { pushDiag } from '../push-diag.js';
 import { TS_CODES } from '../../codes.js';
 import { eachExpr } from '../../../../core/ir/visit.js';
@@ -72,6 +74,17 @@ export function lowerScalarCastCall(
     }
   }
   if (name === 'i32' || name === 'u32') {
+    const readings = incongruentReadings(readingsFrom(node.arguments[0]!));
+    if (readings !== undefined) {
+      refuseTwoReadings(sourceFile, diagnostics, {
+        node: node.arguments[0]!,
+        operation: node,
+        operator: `${name}()`,
+        readings: { ...readings, noEdit: true },
+        target: false,
+      });
+      return undefined;
+    }
     const read = convertedQuotientArg(lowered, node.arguments[0]!, sourceFile, name);
     if (read.wrapped !== undefined) return read.wrapped;
     lowered = read.arg;
