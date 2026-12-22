@@ -71,7 +71,7 @@ describe('a constant shift amount past the range of u32 or i32 (change 0168, P2b
 
   it('folds the amount to amount & 31, which is the value of JavaScript', () => {
     const cases: [string, string, number][] = [
-      [`f32(1 << ${PAST})`, '(1 << 0u)', 1],
+      [`f32(1 << ${PAST})`, '1.0', 1],
       [`f32(u32(uv.x) << ${PAST})`, '(u32(uv.x) << 0u)', 3],
       [`f32(u32(uv.x) >> (${PAST} + 5))`, '(u32(uv.x) >> 5u)', 0],
       [`f32(i32(uv.x) << (-(1<<30)*4 - 1))`, '(i32(uv.x) << 31u)', -2147483648],
