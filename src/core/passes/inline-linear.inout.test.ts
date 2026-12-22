@@ -130,8 +130,9 @@ export function t(x: f32, y: f32): f32 {
     const { result } = bothTake(SOURCE);
     expect(valuesOf(inlineLinearAll(result.module))).toEqual(valuesOf(result.module));
     const glsl = emitGlslModule(result.module, 'fragment', { plugins: [inline()] });
-    expect(glsl).toMatch(/_inl0__a\b/);
     expect(glsl).toMatch(/_inl0_a\b/);
+    expect(glsl).toMatch(/_inl0_a_1\b/);
+    expect(glsl).not.toContain('__');
     expect(emitModule(result.module, { plugins: [inline(), ...obfuscate()] })).not.toContain(
       'fn h',
     );

@@ -3,6 +3,7 @@ import { getNameOfDeclaration, getTouchingPropertyName, SyntaxKind } from 'types
 import type { NodeHandle } from 'typescript/sync';
 import { isConstructorDeclaration } from 'typescript/ast/is';
 import type { ProgramView } from '../session/program-view.js';
+import { pickReferencesAt } from './pick-references.js';
 import { symbolNodeAt } from './adjusted-location.js';
 
 export interface ReferenceSite {
@@ -47,7 +48,7 @@ export function symbolReferencesAt(
   const token = symbolNodeAt(sourceFile, offset, forRename);
   if (token === undefined) return [];
   const declared = declarationNamesOf(view, token);
-  return view.languageService
+  const found = view.languageService
     .getReferencedSymbolsForNode(token, token.getStart(sourceFile))
     .map((entry) => {
       const definitionName = nameOf(view, entry.definition);
@@ -60,4 +61,12 @@ export function symbolReferencesAt(
       });
       return { definitionName, sites };
     });
+  const listed = new Set(found.flatMap(({ sites }) => sites.map(({ node }) => siteKey(node))));
+  const picks = pickReferencesAt(view, token).map(({ definitionName, uses }) => ({
+    definitionName,
+    sites: uses
+      .filter((node) => !listed.has(siteKey(node)))
+      .map((node) => ({ node, isDeclaration: false })),
+  }));
+  return [...picks, ...found];
 }

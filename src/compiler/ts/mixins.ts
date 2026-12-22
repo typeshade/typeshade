@@ -20,19 +20,22 @@ import {
   isClassDeclaration,
   isClassExpression,
   isConstructorDeclaration,
+  isExpressionWithTypeArguments,
   isFunctionDeclaration,
   isGetAccessorDeclaration,
-  isExpressionWithTypeArguments,
   isIdentifier,
   isParenthesizedExpression,
   isPropertyDeclaration,
   isReturnStatement,
   isSetAccessorDeclaration,
-  isVariableStatement,
+  isVariableDeclaration,
 } from 'typescript/ast/is';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { makeDiagnostic } from './diagnostic.js';
 import { TS_CODES } from './codes.js';
+import { fileFunctionNamed } from './file-function.js';
+import { declarationOf } from './lower/closures.js';
+import { namespaceClassAround } from './namespaces.js';
 import { hasNoWrittenType } from './abstract-const.js';
 import { f32T } from '../../core/ir/types.js';
 import { isIntegerLiteralTree } from './lit-coerce.js';
@@ -50,16 +53,11 @@ export interface MixinApplication {
 const diag = (sourceFile: SourceFile, node: Node, message: string): TsCompilerDiagnostic =>
   makeDiagnostic(sourceFile, node, message, TS_CODES.UNSUPPORTED);
 
-function mixinFunction(
-  callee: Expression,
-  sourceFile: SourceFile,
-): FunctionDeclaration | undefined {
-  if (!isIdentifier(callee)) return undefined;
-  for (const stmt of sourceFile.statements) {
-    if (isFunctionDeclaration(stmt) && stmt.name?.text === callee.text && stmt.body) return stmt;
-  }
-  return undefined;
+function mixinFunction(callee: Expression): FunctionDeclaration | undefined {
+  return isIdentifier(callee) ? fileFunctionNamed(callee) : undefined;
 }
+
+const baseNamed = (id: Identifier): string => namespaceClassAround(id, id.text) ?? id.text;
 
 export function returnedClass(fn: FunctionDeclaration): ClassExpression | undefined {
   const statements = fn.body?.statements ?? [];
@@ -79,15 +77,11 @@ function extendsName(node: ClassExpression): Identifier | undefined {
   return undefined;
 }
 
-function constBoundCall(name: Identifier, sourceFile: SourceFile): CallExpression | undefined {
-  for (const stmt of sourceFile.statements) {
-    if (!isVariableStatement(stmt)) continue;
-    for (const decl of stmt.declarationList.declarations) {
-      if (!isIdentifier(decl.name) || decl.name.text !== name.text) continue;
-      if (decl.initializer && isCallExpression(decl.initializer)) return decl.initializer;
-    }
-  }
-  return undefined;
+function constBoundCall(name: Identifier): CallExpression | undefined {
+  const decl = declarationOf(name);
+  if (decl === undefined || !isVariableDeclaration(decl)) return undefined;
+  const init = decl.initializer;
+  return init !== undefined && isCallExpression(init) ? init : undefined;
 }
 
 export function isMixinDeclaration(fn: FunctionDeclaration): boolean {
@@ -107,16 +101,16 @@ function unwrapClass(node: Expression): ClassExpression | undefined {
   return undefined;
 }
 
-export function isMixinApplication(decl: VariableDeclaration, sourceFile: SourceFile): boolean {
+export function isMixinApplication(decl: VariableDeclaration): boolean {
   const init = decl.initializer;
   if (init === undefined || !isCallExpression(init)) return false;
-  const fn = mixinFunction(init.expression, sourceFile);
+  const fn = mixinFunction(init.expression);
   return fn !== undefined && isMixinDeclaration(fn);
 }
 
-export function isMixinHeritage(expression: Expression, sourceFile: SourceFile): boolean {
+export function isMixinHeritage(expression: Expression): boolean {
   if (isCallExpression(expression)) return true;
-  return isIdentifier(expression) && constBoundCall(expression, sourceFile) !== undefined;
+  return isIdentifier(expression) && constBoundCall(expression) !== undefined;
 }
 
 export function mixinAppliedBy(
@@ -131,7 +125,7 @@ export function mixinAppliedBy(
     if (seen.has(e)) return false;
     seen.add(e);
     if (isIdentifier(e)) {
-      const bound = constBoundCall(e, sourceFile);
+      const bound = constBoundCall(e);
       return bound !== undefined && applies(bound);
     }
     if (!isCallExpression(e)) return false;
@@ -155,9 +149,9 @@ export function applyMixins(
   seen: ReadonlySet<string> = new Set(),
 ): MixinApplication | undefined {
   if (isIdentifier(expression)) {
-    const bound = constBoundCall(expression, sourceFile);
+    const bound = constBoundCall(expression);
     if (bound !== undefined) return applyMixins(owner, bound, sourceFile, diagnostics, seen);
-    return { bases: [expression.text], bodies: [] };
+    return { bases: [baseNamed(expression)], bodies: [] };
   }
   if (!isCallExpression(expression)) {
     diagnostics.push(
@@ -173,7 +167,7 @@ export function applyMixins(
   }
   const callee = expression.expression;
   const shown = callee.getText(sourceFile);
-  const fn = mixinFunction(callee, sourceFile);
+  const fn = mixinFunction(callee);
   if (fn === undefined) {
     diagnostics.push(
       diag(
@@ -257,7 +251,10 @@ export function applyMixins(
     );
     return undefined;
   }
-  return { bases: extended === undefined ? [] : [extended.text], bodies: [body] };
+  return {
+    bases: extended === undefined ? [] : [baseNamed(extended)],
+    bodies: [body],
+  };
 }
 
 export function mixinShown(body: Node): string {

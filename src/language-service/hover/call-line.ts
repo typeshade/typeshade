@@ -17,6 +17,7 @@ import type { ProgramView } from '../session/program-view.js';
 import { tidyTypeText } from './declared-types.js';
 import { declaredForm, formLine, overloadsSuffix, type Form, type FormParameter } from './forms.js';
 import { callTypesAt } from './call-types.js';
+import { readViewName } from './read-view.js';
 import { spellShaderType } from './spell-type.js';
 
 export interface CallTarget {
@@ -40,11 +41,17 @@ export interface SelectedForm {
   readonly declaration: SignatureDeclaration | undefined;
 }
 
+function spelledType(view: ProgramView, type: Type, at: Node): string {
+  return (
+    readViewName(view, type, at) ?? tidyTypeText(doubleQuoted(view.checker.typeToString(type, at)))
+  );
+}
+
 function checkerTypeText(view: ProgramView, node: Node): string {
   const type = view.checker.getTypeAtLocation(node);
   if ((type.flags & TypeFlags.NumberLike) !== 0) return 'f32';
   if ((type.flags & TypeFlags.BooleanLike) !== 0) return 'bool';
-  return tidyTypeText(doubleQuoted(view.checker.typeToString(type, node)));
+  return spelledType(view, type, node);
 }
 
 function parametersOf(
@@ -226,9 +233,7 @@ export function selectAtCall(
   const generic = call.typeArguments === undefined && base.name.includes('<');
   const result = generic
     ? base.result
-    : tidyTypeText(
-        doubleQuoted(view.checker.typeToString(resolved.signature.getReturnType(), call)),
-      );
+    : spelledType(view, resolved.signature.getReturnType(), call);
   const texts = [result, ...parameters.map((p) => p.type)];
   if (texts.some((t) => /\bany\b/.test(t))) return undefined;
   return {

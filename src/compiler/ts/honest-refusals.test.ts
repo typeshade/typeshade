@@ -1069,7 +1069,7 @@ describe('one mistake, one diagnostic, in compile() and in the editor', () => {
           '  export const T: array<f32, 3> = [...A, 3.];\n}\n',
         '  return N.T[0] + a;',
       ),
-      [SPREAD_ANY('A')],
+      [SPREAD('A', 'A[0], A[1]')],
     ],
     [
       'a spread in a namespace let',

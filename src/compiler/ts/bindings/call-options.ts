@@ -4,12 +4,7 @@ import type {
   ObjectLiteralExpression,
   SourceFile,
 } from 'typescript/ast';
-import {
-  isIdentifier,
-  isNumericLiteral,
-  isPropertyAssignment,
-  isStringLiteral,
-} from 'typescript/ast/is';
+import { isIdentifier, isPropertyAssignment, isStringLiteral } from 'typescript/ast/is';
 import { isStorageBufferAccess } from './storage-access-mode.js';
 
 export function callArgsText(
@@ -21,30 +16,17 @@ export function callArgsText(
   return `(${call.arguments.map((a) => a.getText(sourceFile)).join(', ')})`;
 }
 
-export function parseOptions(obj: ObjectLiteralExpression): {
-  group?: number;
-  binding?: number;
-  access?: ObjectLiteralElementLike;
-  accessWord?: string;
+export function accessOption(obj: ObjectLiteralExpression): {
+  readonly access?: ObjectLiteralElementLike;
+  readonly accessWord?: string;
 } {
-  const out: {
-    group?: number;
-    binding?: number;
-    access?: ObjectLiteralElementLike;
-    accessWord?: string;
-  } = {};
-  for (const prop of obj.properties) {
-    if (!isPropertyAssignment(prop) || !isIdentifier(prop.name)) continue;
-    const key = prop.name.text;
-    if ((key === 'group' || key === 'binding') && isNumericLiteral(prop.initializer)) {
-      out[key] = Number(prop.initializer.text);
-    }
-    if (key === 'access') {
-      out.access = prop;
-      if (isStringLiteral(prop.initializer)) out.accessWord = prop.initializer.text;
-    }
-  }
-  return out;
+  const prop = obj.properties
+    .filter(isPropertyAssignment)
+    .find((p) => isIdentifier(p.name) && p.name.text === 'access');
+  if (prop === undefined) return {};
+  return isStringLiteral(prop.initializer)
+    ? { access: prop, accessWord: prop.initializer.text }
+    : { access: prop };
 }
 
 export function accessOptionGoneText(
