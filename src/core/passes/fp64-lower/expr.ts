@@ -1,8 +1,9 @@
 import { dslError } from '../../diagnostics/error.js';
 import type { Expr } from '../../ir/nodes.js';
-import { isF64 } from '../../ir/types.js';
+import { isF64, isVec64 } from '../../ir/types.js';
 import { lowerCall } from './calls.js';
 import { recordShapes, type LowerCtx } from './context.js';
+import { selectedLanes } from './lanes.js';
 import { mapType } from './mapping.js';
 import { lowerBinop, lowerCompare, lowerUnop } from './operators.js';
 import { pairLit } from './pair.js';
@@ -24,7 +25,7 @@ export function lowerExpr(e: Expr, ctx: LowerCtx): Expr {
     case 'binop':
       return lowerBinop(e, ctx, walk);
     case 'unop':
-      return lowerUnop(e, walk);
+      return lowerUnop(e, ctx, walk);
     case 'compare':
       return lowerCompare(e, ctx, walk);
     case 'logical':
@@ -32,17 +33,19 @@ export function lowerExpr(e: Expr, ctx: LowerCtx): Expr {
     case 'call':
       return lowerCall(e, ctx, walk);
     case 'member':
-      return lowerMember(e, walk);
+      return lowerMember(e, ctx, walk);
     case 'construct':
       return lowerConstruct(e, ctx, walk);
     case 'select':
-      return {
-        ...e,
-        type: mapType(e.type),
-        cond: walk(e.cond),
-        ifTrue: walk(e.ifTrue),
-        ifFalse: walk(e.ifFalse),
-      };
+      return isVec64(e.type) && e.cond.type.kind === 'vec'
+        ? selectedLanes(ctx, e.type.n, walk(e.ifFalse), walk(e.ifTrue), walk(e.cond))
+        : {
+            ...e,
+            type: mapType(e.type),
+            cond: walk(e.cond),
+            ifTrue: walk(e.ifTrue),
+            ifFalse: walk(e.ifFalse),
+          };
     case 'index':
       return lowerIndex(e, ctx, walk);
     case 'matchExpr': {

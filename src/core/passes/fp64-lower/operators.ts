@@ -3,19 +3,18 @@ import { shapeName } from '../../fp64/df64-lib/matrix.js';
 import type { Expr } from '../../ir/nodes.js';
 import { boolT, isF64, isMat64, isVec64, typeKey, vec2fT } from '../../ir/types.js';
 import type { LowerCtx, Walk } from './context.js';
-import { BINOP_HELPER, COMPARE_HELPER, mapType, vec64StructT, vecFT } from './mapping.js';
+import { negatedPlanes, vecOperand } from './lanes.js';
+import { BINOP_HELPER, COMPARE_HELPER, mapType, vec64StructT } from './mapping.js';
 import {
   callHelper,
   cheapMulDiv,
   exactScale,
   once,
   pairOperand,
-  plane,
   renormForCancel,
   renormForCancelVec,
   scaleIsSafe,
   scaleVec,
-  vecOperand,
   vecPlanes,
 } from './pair.js';
 
@@ -57,8 +56,8 @@ function matrixBinop(e: Binop, ctx: LowerCtx, walk: Walk): Expr {
 function vectorBinop(e: Binop, ctx: LowerCtx, walk: Walk): Expr {
   const n = (e.type as Extract<Expr['type'], { kind: 'vec64' }>).n;
   const op = helperOf(e);
-  const va = once(() => vecOperand(e.a, n, walk));
-  const vb = once(() => vecOperand(e.b, n, walk));
+  const va = once(() => vecOperand(e.a, n, ctx, walk));
+  const vb = once(() => vecOperand(e.b, n, ctx, walk));
   if (op === 'mul' || op === 'div') {
     const sb = isVec64(e.a.type) ? exactScale(e.b, op === 'div') : undefined;
     const sa = op === 'mul' && isVec64(e.b.type) ? exactScale(e.a, false) : undefined;
@@ -92,21 +91,10 @@ export function lowerBinop(e: Binop, ctx: LowerCtx, walk: Walk): Expr {
   return { ...e, a: walk(e.a), b: walk(e.b) };
 }
 
-export function lowerUnop(e: Unop, walk: Walk): Expr {
+export function lowerUnop(e: Unop, ctx: LowerCtx, walk: Walk): Expr {
   if (isF64(e.type)) return { op: 'unop', type: vec2fT, a: pairOperand(e.a, walk) };
-  if (!isVec64(e.type)) return { ...e, a: walk(e.a) };
-  const n = e.type.n;
-  const base = walk(e.a);
-  const negated = (which: 'hi' | 'lo'): Expr => ({
-    op: 'unop',
-    type: vecFT(n),
-    a: plane(base, n, which),
-  });
-  return {
-    op: 'construct',
-    type: vec64StructT(n),
-    args: [negated('hi'), negated('lo')],
-  };
+  if (isVec64(e.type)) return negatedPlanes(ctx, walk(e.a), e.type.n);
+  return { ...e, a: walk(e.a) };
 }
 
 export function lowerCompare(e: Compare, ctx: LowerCtx, walk: Walk): Expr {

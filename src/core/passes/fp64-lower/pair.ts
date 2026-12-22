@@ -1,6 +1,6 @@
 import { vec64StructT, vecFT } from './mapping.js';
 import type { Expr } from '../../ir/nodes.js';
-import { type ShaderType, f32T, u32T, vec2fT, isF64, isVec64, typeKey } from '../../ir/types.js';
+import { type ShaderType, f32T, u32T, vec2fT, isF64, typeKey } from '../../ir/types.js';
 import type { Width } from '../../fp64/df64-lib/vector-types.js';
 import { splitF64 } from '../../fp64/df64-lib/split.js';
 import { intElemOf, keyOf } from '../opt/expr-utils.js';
@@ -61,22 +61,7 @@ export const plane = (base: Expr, n: Width, which: 'hi' | 'lo'): Expr => ({
   base,
   field: which,
 });
-export const laneSwizzle = (base: Expr, n: Width, comps: string): Expr => {
-  const pick = (which: 'hi' | 'lo'): Expr => ({
-    op: 'member',
-    type: comps.length === 1 ? f32T : vecFT(comps.length as Width),
-    base: plane(base, n, which),
-    field: comps,
-  });
-  return comps.length === 1
-    ? { op: 'construct', type: vec2fT, args: [pick('hi'), pick('lo')] }
-    : {
-        op: 'construct',
-        type: vec64StructT(comps.length as Width),
-        args: [pick('hi'), pick('lo')],
-      };
-};
-export const splatPair = (pair: Expr, n: Width): Expr => {
+const splatPair = (pair: Expr, n: Width): Expr => {
   const comp = (c: 'x' | 'y'): Expr => ({
     op: 'member',
     type: f32T,
@@ -100,9 +85,6 @@ export function pairOperand(x: Expr, walk: Walk): Expr {
   if (x.type.kind === 'scalar' && x.type.scalar === 'f32') return widen(walk(x));
   throw dslError('SD0041', `f64 op with a ${typeKey(x.type)} operand`);
 }
-export const vecOperand = (x: Expr, n: Width, walk: Walk): Expr =>
-  isVec64(x.type) ? walk(x) : splatPair(pairOperand(x, walk), n);
-
 export function callHelper(ctx: LowerCtx, name: string, type: ShaderType, args: Expr[]): Expr {
   ctx.used.add(name);
   return { op: 'call', type, fn: name, args };
@@ -129,8 +111,12 @@ export const renormForCancelVec = (ctx: LowerCtx, x: Expr, n: Width): Expr =>
 export const oneValue = (a: Expr, b: Expr, ctx: LowerCtx): boolean =>
   typeKey(a.type) === typeKey(b.type) && keyOf(a) === keyOf(b) && !exprHasEffect(a, ctx.writes);
 
-function literalValue(x: Expr): number | undefined {
+export function literalValue(x: Expr): number | undefined {
   if (x.op === 'call' && x.fn === 'f64' && x.args.length === 1) return literalValue(x.args[0]!);
+  if (x.op === 'unop') {
+    const value = literalValue(x.a);
+    return value && -value;
+  }
   if (x.op !== 'lit' || typeof x.value !== 'number') return undefined;
   return isF64(x.type) || (x.type.kind === 'scalar' && x.type.scalar === 'f32')
     ? x.value

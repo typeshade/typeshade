@@ -1,6 +1,6 @@
-import { construct, fn, Let, type FuncDecl, type ShaderType } from '../../ir/index.js';
+import { construct, fn, Let, member, type FuncDecl, type ShaderType } from '../../ir/index.js';
 import { callFn } from '../../ir/call-fn.js';
-import { fromPairs, lanePair, lanesOf, laneWord, pairVecT, type Width } from './vector-types.js';
+import { fromPairs, lanePair, lanesOf, pairVecT, type Width } from './vector-types.js';
 
 const isPair = (t: ShaderType): boolean => t.kind === 'vec';
 
@@ -17,7 +17,7 @@ export function lanewise(n: Width, scalar: FuncDecl, name: string): FuncDecl {
           scalar.name,
           scalar.ret,
           ...scalar.params.map((p) =>
-            isPair(p.type) ? lanePair(n, args[p.name]!, c) : laneWord(args[p.name]!, c),
+            isPair(p.type) ? lanePair(n, args[p.name]!, c) : member(args[p.name]!, c, p.type),
           ),
         ),
       ),

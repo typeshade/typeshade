@@ -25,7 +25,7 @@ const reciprocalOfExp = (half: F64): F64 => literal(1).div(atMost(PAST_ONE, half
 const log1pOfDouble = (half: F64): F64 => call64('df64_log1pOfDouble', half);
 const cosineOf = (sine: F64): F64 => sqrt(literal(1).sub(sine).mul(sine.add(1)));
 const wholeBits = (x: F64): ReadonlyNode<'i32'> => callFn('df64_wholeBits', i32T, x);
-const within = (x: F64, low: number, high: number): F64 => min(max(x, low), high);
+const within = (x: F64, low: number, high: number): F64 => min(max(x, literal(low)), literal(high));
 
 const SCALAR: Readonly<Record<string, (...args: F64[]) => ReadonlyNode>> = {
   ceil: (x) => floor(x!.neg()).neg(),
@@ -55,7 +55,6 @@ const SCALAR: Readonly<Record<string, (...args: F64[]) => ReadonlyNode>> = {
   },
   degrees: (x) => x!.mul(180 / Math.PI),
   radians: (x) => x!.mul(Math.PI / 180),
-  length: (x) => abs(x!),
   distance: (a, b) => abs(a!.sub(b!)),
   fma: (a, b, c) => a!.mul(b!).add(c!),
   rem: (a, b) => {
@@ -121,7 +120,7 @@ export function derivedScalar(name: string): FuncDecl | undefined {
   ).decl;
 }
 
-export const LARGEST_WHOLE_POWER = 1024;
+export const LARGEST_WHOLE_POWER = 32;
 
 export function wholePower(exponent: number): FuncDecl {
   return fn(`df64_pow${exponent}`, { x: f64T }, ({ x }) => {

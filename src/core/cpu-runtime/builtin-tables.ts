@@ -11,6 +11,7 @@ import {
   roundTiesToEven,
 } from '../scalar-arith.js';
 import { map1, zip2 } from './lanes.js';
+import { doubleMath } from './double-math.js';
 
 export interface Componentwise {
   readonly lane: (...xs: number[]) => number;
@@ -101,6 +102,7 @@ function mixVal(a: CpuValue, b: CpuValue, t: CpuValue): CpuValue {
 
 export const BUILTINS: Record<string, Builtin> = {
   ...nonMathBuiltins,
+  ...doubleMath(() => LIBM),
   ldexp: zip2(CW.ldexp.lane),
   __fround: map1(Math.fround),
   sin: map1(CW.sin.lane),

@@ -5,14 +5,16 @@ import {
   fn,
   Let,
   Node,
+  u32,
   u32T,
   type FuncDecl,
   type ReadonlyNode,
+  type ShaderType,
 } from '../../ir/index.js';
 import { callFn } from '../../ir/call-fn.js';
 import { columnOf, laneOf, mat64Of, vec64Of, type F64, type Vec64 } from './f64-terms.js';
 import { shapeName, type Shape } from './matrix.js';
-import { lanesOf, type Width } from './vector-types.js';
+import { lanesOf, VEC_F32_T, type Width } from './vector-types.js';
 
 const columnsOf = (m: ReadonlyNode, { cols, rows }: Shape): Vec64[] =>
   Array.from({ length: cols }, (_, j) => columnOf(m, j, rows));
@@ -27,6 +29,11 @@ const columnwise = (name: string, op: (a: Vec64, b: Vec64) => ReadonlyNode) => (
       columnsOf(a, shape).map((column, j) => op(column, others[j]!)),
     );
   }).decl;
+
+const plainMat = ({ cols, rows }: Shape): ShaderType => ({ kind: 'mat', cols, rows, elem: 'f32' });
+
+const plainColumn = (m: ReadonlyNode, j: number, rows: Width): ReadonlyNode =>
+  new Node({ op: 'index', type: VEC_F32_T[rows], base: m.expr, idx: u32(j).expr });
 
 const minor = (a: Vec64, b: Vec64, c: string, d: string): F64 =>
   Let(
@@ -47,6 +54,22 @@ const DETERMINANT: Readonly<Record<Width, (columns: readonly Vec64[]) => F64>> =
 };
 
 const MATRIX: Readonly<Record<string, (shape: Shape) => FuncDecl>> = {
+  widen: (shape) =>
+    fn(helperName(shape, 'widen'), { m: plainMat(shape) }, ({ m }) =>
+      construct(
+        mat64Of(shape),
+        lanesOf(shape.cols).map((_, j) =>
+          construct(vec64Of(shape.rows), [plainColumn(m, j, shape.rows)]),
+        ),
+      ),
+    ).decl,
+  narrow: (shape) =>
+    fn(helperName(shape, 'narrow'), { m: mat64Of(shape) }, ({ m }) =>
+      construct(
+        plainMat(shape),
+        columnsOf(m, shape).map((column) => construct(VEC_F32_T[shape.rows], [column])),
+      ),
+    ).decl,
   add: columnwise('add', (a, b) => a.add(b)),
   sub: columnwise('sub', (a, b) => a.sub(b)),
   scale: (shape) =>

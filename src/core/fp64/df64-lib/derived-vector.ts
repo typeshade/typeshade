@@ -4,14 +4,51 @@ import {
   f64T,
   fn,
   Let,
+  Node,
   sqrt,
+  u32T,
   type FuncDecl,
   type ReadonlyNode,
+  type ShaderType,
 } from '../../ir/index.js';
 import { laneOf, literal, vec64Of, type F64, type Vec64 } from './f64-terms.js';
-import { lanesOf, type Width } from './vector-types.js';
+import { lanesOf, VEC_BOOL_T, type Width } from './vector-types.js';
+
+const lanesT = (lanes: number): ShaderType => (lanes === 1 ? f64T : vec64Of(lanes as Width));
+
+function gathered(n: Width, name: string, widths: readonly number[]): FuncDecl {
+  const params = Object.fromEntries(widths.map((lanes, i) => [`p${i}`, lanesT(lanes)]));
+  return fn(name, params, (args) => construct(vec64Of(n), Object.values(args))).decl;
+}
+
+const picked = (n: Width, name: string, lanes: string): FuncDecl =>
+  fn(
+    name,
+    { a: vec64Of(n) },
+    ({ a }) => new Node({ op: 'member', type: lanesT(lanes.length), base: a.expr, field: lanes }),
+  ).decl;
 
 const VECTOR: Readonly<Record<string, (n: Width) => FuncDecl>> = {
+  neg: (n) => fn(`df64_v${n}_neg`, { a: vec64Of(n) }, ({ a }) => (a as Vec64).neg()).decl,
+  lane: (n) =>
+    fn(
+      `df64_v${n}_lane`,
+      { a: vec64Of(n), at: u32T },
+      ({ a, at }) => new Node({ op: 'index', type: f64T, base: a.expr, idx: at.expr }),
+    ).decl,
+  select: (n) =>
+    fn(
+      `df64_v${n}_select`,
+      { no: vec64Of(n), yes: vec64Of(n), chosen: VEC_BOOL_T[n] },
+      ({ no, yes, chosen }) =>
+        new Node({
+          op: 'select',
+          type: vec64Of(n),
+          cond: chosen.expr,
+          ifTrue: yes.expr,
+          ifFalse: no.expr,
+        }),
+    ).decl,
   cross: (n) =>
     fn(`df64_v${n}_cross`, { a: vec64Of(n), b: vec64Of(n) }, ({ a, b }) =>
       construct(
@@ -53,4 +90,10 @@ const VECTOR: Readonly<Record<string, (n: Width) => FuncDecl>> = {
     ).decl,
 };
 
-export const derivedVector = (n: Width, name: string): FuncDecl | undefined => VECTOR[name]?.(n);
+export function derivedVector(n: Width, name: string): FuncDecl | undefined {
+  const [, widths, lanes] = /^(?:of(\d+)|pick_(\w+))$/.exec(name) ?? [];
+  const helper = `df64_v${n}_${name}`;
+  if (widths !== undefined) return gathered(n, helper, [...widths].map(Number));
+  if (lanes !== undefined) return picked(n, helper, lanes);
+  return VECTOR[name]?.(n);
+}

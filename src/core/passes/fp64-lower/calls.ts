@@ -1,5 +1,5 @@
 import { dslError } from '../../diagnostics/error.js';
-import { F64_BUILTINS, F64_VECTOR_BUILTINS } from '../../fp64/twins.js';
+import { DOUBLE_ONLY_MATH, F64_BUILTINS, F64_VECTOR_BUILTINS } from '../../fp64/twins.js';
 import { shapeName } from '../../fp64/df64-lib/matrix.js';
 import type { Width } from '../../fp64/df64-lib/vector-types.js';
 import { isKnownIntrinsic } from '../../intrinsics.js';
@@ -16,6 +16,7 @@ import {
   type ShaderType,
 } from '../../ir/types.js';
 import type { LowerCtx, Walk } from './context.js';
+import { vecOperand } from './lanes.js';
 import { mapType } from './mapping.js';
 import {
   callHelper,
@@ -23,9 +24,9 @@ import {
   renormForCancel,
   renormForCancelVec,
   renormVec,
-  vecOperand,
   widen,
 } from './pair.js';
+import { powerOfLiteral } from './power.js';
 
 type Call = Extract<Expr, { op: 'call' }>;
 
@@ -81,7 +82,7 @@ function widthOf(e: Call): Width | undefined {
 
 function vectorCall(e: Call, n: Width, ctx: LowerCtx, walk: Walk): Expr {
   if (e.fn === 'distance') {
-    const ends = e.args.map((a) => renormVec(ctx, vecOperand(a, n, walk), n));
+    const ends = e.args.map((a) => renormVec(ctx, vecOperand(a, n, ctx, walk), n));
     const span = callHelper(ctx, `df64_v${n}_sub`, mapType({ kind: 'vec64', n }), ends);
     return callHelper(ctx, `df64_v${n}_length`, vec2fT, [span]);
   }
@@ -89,7 +90,7 @@ function vectorCall(e: Call, n: Width, ctx: LowerCtx, walk: Walk): Expr {
   const args = e.args.map((a) => {
     if (!holdsF64(a.type) && a.type.kind === 'vec') return walk(a);
     if (!lanes && isF64(a.type)) return walk(a);
-    const arg = vecOperand(a, n, walk);
+    const arg = vecOperand(a, n, ctx, walk);
     return PASSES_WORDS_ON.has(e.fn) ? arg : renormForCancelVec(ctx, arg, n);
   });
   return callHelper(ctx, `df64_v${n}_${e.fn}`, mapType(e.type), args);
@@ -110,7 +111,8 @@ function scalarCall(e: Call, ctx: LowerCtx, walk: Walk): Expr {
   return callHelper(ctx, `df64_${helper}`, vec2fT, args);
 }
 
-export function lowerCall(e: Call, ctx: LowerCtx, walk: Walk): Expr {
+export function lowerCall(written: Call, ctx: LowerCtx, walk: Walk): Expr {
+  const e = { ...written, fn: DOUBLE_ONLY_MATH[written.fn] ?? written.fn };
   const [first] = e.args;
   if (e.fn === 'f64') return widened(first!, ctx, walk);
   if (e.fn === 'f64FromParts') return { op: 'construct', type: vec2fT, args: e.args.map(walk) };
@@ -123,6 +125,8 @@ export function lowerCall(e: Call, ctx: LowerCtx, walk: Walk): Expr {
     return callHelper(ctx, `df64_m${shapeName(first.type)}_${e.fn}`, mapType(e.type), [
       walk(first),
     ]);
+  const power = e.fn === 'pow' ? powerOfLiteral(e, ctx, walk) : undefined;
+  if (power !== undefined) return power;
   const n = widthOf(e);
   if (n !== undefined && (F64_BUILTINS.has(e.fn) || F64_VECTOR_BUILTINS.has(e.fn)))
     return vectorCall(e, n, ctx, walk);

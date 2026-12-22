@@ -2,6 +2,7 @@
 
 import type { Expr, ModuleDecl, ShaderType } from '../ir/index.js';
 import { eachExpr, eachStmtExpr } from '../ir/visit.js';
+import { DOUBLE_ONLY_MATH } from '../fp64/twins.js';
 import { proveKernels } from './parallel-loop.js';
 import { SUBGROUP_FOLDS, SUBGROUP_LANE_READS } from '../intrinsics.js';
 import type { DeterminismEntry } from './determinism/types.js';
@@ -47,7 +48,21 @@ function binopName(e: Extract<Expr, { op: 'binop' }>): string {
 
 type Hit = Omit<DeterminismEntry, 'count' | 'where'>;
 
-const F64_EMULATED: ReadonlySet<string> = new Set(['+', '-', '*', '/', '%', 'floor']);
+const F64_EMULATED: ReadonlySet<string> = new Set([
+  '+',
+  '-',
+  '*',
+  '/',
+  '%',
+  'ceil',
+  'cbrt',
+  'expm1',
+  'log10',
+  'log1p',
+  'floor',
+  'round',
+  'trunc',
+]);
 
 const PACK_FLOAT_ARG: ReadonlySet<string> = new Set([
   'pack4x8unorm',
@@ -66,7 +81,7 @@ function floatReadOf(op: string, e: Extract<Expr, { op: 'call' }>): ShaderType {
 function hitOf(e: Expr): Hit | undefined {
   let op: string;
   if (e.op === 'binop') op = binopName(e);
-  else if (e.op === 'call' && e.declRef === undefined) op = e.fn;
+  else if (e.op === 'call' && e.declRef === undefined) op = DOUBLE_ONLY_MATH[e.fn] ?? e.fn;
   else return undefined;
   const elem = floatElemOf(e.op === 'call' ? floatReadOf(op, e) : e.type);
   if (elem === undefined) return undefined;
