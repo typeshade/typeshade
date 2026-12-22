@@ -14,12 +14,16 @@ export function namesOneNumber(expr: Expr, scope: LoweringScope): boolean {
   return scope.resolveIr(expr.name)?.isOneNumber === true;
 }
 
+const dividesInF32 = (e: Expr): boolean =>
+  e.op === 'binop' && (e.bop === '/' || e.bop === '%') && typeKey(e.type) === 'f32';
+
 export function foldsExactly(expr: Expr, scope: LoweringScope): boolean {
   let exact = true;
   eachExpr(expr, (e) => {
     const value = foldConstNumber(e, scope);
     const named = e.op === 'varref' || e.op === 'param' || e.op === 'constref';
     if (named && !namesOneNumber(e, scope)) exact = false;
+    if (dividesInF32(e)) exact = false;
     if (e.op === 'call' && !EXACT_CALLS.has(e.fn)) exact = false;
     if (value === undefined || roundedAs(e, value) !== value) exact = false;
   });

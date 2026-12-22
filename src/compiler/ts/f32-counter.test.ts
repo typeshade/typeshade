@@ -16,6 +16,7 @@ const LARGER = Math.max(BIG + 1, 0) + 1;
 const FOLDED = BIG + 2 + 2;
 const CAST_EXACT = f32(BIG) + 4;
 const LARGEST = Math.max(16777220, 3);
+const QUOTIENT = f32(BIG) / 1 + 4;
 declare const xs: storage<array<f32>>;
 function hi(a: i32): i32 { return a; }
 export function t(vi: u32, ii: i32, x: f32): f32 {
@@ -262,6 +263,11 @@ describe('an f32 step that rounds away never ends the loop (TS8007, Rule 7.5)', 
     'const f = (j: f32): f32 => { let q = j; q += 1.; return q; }; a += f(1.);',
   ])('refuses a stuck loop whose body writes another name: %s', (body) => {
     refuses(`for (let j = f32(16777216); j < 16777220; j++) { ${body} }`, AT_START);
+  });
+
+  it('decides no header over an f32 quotient, which a device can round', () => {
+    const header = 'let j = f32(BIG); j < QUOTIENT; j++';
+    bothTake(program(`for (${header}) { a += 1.; }`));
   });
 
   it('refuses a stuck loop whose body reads the counter only as an index', () => {
