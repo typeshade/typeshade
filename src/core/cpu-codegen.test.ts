@@ -1628,10 +1628,10 @@ const shaded = (): Case[] => [at(true, P_OUT), at(false, P_IN)];
 const READS: Case[] = [
   at(false, POSITIONS, 0, THIRD),
   at(false, POSITIONS, 2, THIRD),
-  at(true, POSITIONS, 3, THIRD),
-  at(true, POSITIONS, 5, THIRD),
-  at(true, POSITIONS, -1, THIRD),
-  at(true, POSITIONS, 1e9, THIRD),
+  at(false, POSITIONS, 3, THIRD),
+  at(false, POSITIONS, 5, THIRD),
+  at(false, POSITIONS, -1, THIRD),
+  at(false, POSITIONS, 1e9, THIRD),
 ];
 
 const MISSING_CASES: Record<string, Case[]> = {
@@ -1680,10 +1680,10 @@ const MISSING_CASES: Record<string, Case[]> = {
   columnOob: [
     at(false, ROWS, 0, THIRD),
     at(false, ROWS, 2, THIRD),
-    at(true, ROWS, 3, THIRD),
-    at(true, ROWS, -1, THIRD),
+    at(false, ROWS, 3, THIRD),
+    at(false, ROWS, -1, THIRD),
   ],
-  binding: [at(false, 0), at(false, 2), at(true, 3), at(true, 7)],
+  binding: [at(false, 0), at(false, 2), at(false, 3), at(false, 7)],
   stepOne: [at(false, 0, 0.5), at(false, 1, 2)],
 };
 
@@ -1743,7 +1743,7 @@ describe('compileModuleJs — an operand that may be missing keeps the helper (#
           ).toBe(c.missing);
           if (c.missing) missing++;
         }
-      expect(missing).toBeGreaterThan(30);
+      expect(missing).toBeGreaterThan(20);
     }
   });
 
@@ -1768,16 +1768,14 @@ describe('compileModuleJs — an operand that may be missing keeps the helper (#
     },
   );
 
-  it('an element read past the end of an array is missing to `+` and `*`, as the interpreter has it', () => {
+  it('an element read past the end of an array is the last element, as the interpreter has it', () => {
     for (const precision of ['f64', 'f32'] as const) {
       const { js } = build(precision);
       const read = (name: string, i: number): unknown =>
         js.fns[name]!(clone(POSITIONS) as unknown as CpuValue, i, [1, 1, 1]);
-      // The missing operand is a scalar NaN, so `arr[i] + v` is NaN in each component and
-      // `arr[i] * 2.` is one NaN, not a vector of them.
-      expect(read('readOob', 5)).toEqual([NaN, NaN, NaN]);
-      expect(read('scaleOob', 5)).toBeNaN();
-      expect(read('lengthOob', 5)).toBeNaN();
+      for (const i of [3, 5, -1])
+        for (const name of ['readOob', 'scaleOob', 'lengthOob'])
+          expect(read(name, i)).toEqual(read(name, 2));
       expect(read('readOob', 1)).toEqual([5, 6, 7]);
     }
   });
@@ -1822,15 +1820,9 @@ describe('compileModuleJs — an operand that may be missing keeps the helper (#
       'viaSelectElse',
       'viaMatch',
       'viaScale',
-      'twiceOf3',
       'viaBreak',
       'viaSwitch',
       'viaBareReturn',
-      'readOob',
-      'scaleOob',
-      'accumulateOob',
-      'columnOob',
-      'binding',
     ])
       expect(callsHelper(name), `${name} calls applyBin`).toBe(true);
     // The per-component code, `$fr` being the rounding it writes, stays where nothing can be
@@ -1843,6 +1835,12 @@ describe('compileModuleJs — an operand that may be missing keeps the helper (#
       'doubled',
       'usePlainArgument',
       'stepOne',
+      'twiceOf3',
+      'readOob',
+      'scaleOob',
+      'accumulateOob',
+      'columnOob',
+      'binding',
     ]) {
       expect(callsHelper(name), `${name} calls applyBin`).toBe(false);
       expect(body(name), `${name} rounds per component`).toContain('$fr(');

@@ -30,8 +30,7 @@
 //     once at the top of the factory rather than looked up per call. So does an
 //     operation on an operand that may be MISSING, a value the IR types as a vector
 //     that the module makes into something else (a call of a function that reaches
-//     a `discard` returns nothing, an element read past an array's end is
-//     `undefined`): the helper takes it as a scalar, as the interpreter does, where a
+//     a `discard` returns nothing): the helper takes it as a scalar, as the interpreter does, where a
 //     component read would throw. `analyseAbsence` decides which operands those are,
 //     once per module, from the IR alone.
 
@@ -80,14 +79,8 @@ import { compoundValue } from './ir/compound-value.js';
 import { validate } from './passes/validate.js';
 import { autoVars } from './passes/opt/index.js';
 import { froundF32 } from './passes/precision.js';
-import {
-  treeCombine,
-  treeLoops,
-  type LoopReduction,
-  type TreeLoop,
-} from './passes/parallel-loop.js';
+import { treeCombine, treeLoops, type TreeLoop } from './passes/parallel-loop.js';
 import { rootName } from './passes/parallel-loop/statement-walk.js';
-import { treeIdentity } from './kernel-tree.js';
 import type { CpuPrecision } from './oracle.js';
 import { consoleTableRows, type ConsoleSink } from './console.js';
 import {
@@ -115,26 +108,22 @@ import { unboundBindings, zeroLit } from './cpu-codegen/zero-literal.js';
 import { alwaysReturns, returnsNothing } from './cpu-codegen/returns.js';
 import type { Helper } from './cpu-codegen/helper.js';
 import { objectKey, quoted as q } from './js-object-text.js';
+import { CodegenUnsupported, identityJs, jsNum } from './cpu-codegen/js-literal.js';
 import { isColumnElement } from './cpu-runtime/column-element.js';
-import { writesInRange } from './cpu-runtime/element-write.js';
-
-/** Sentinel: a per-fn body used an IR construct the codegen can't emit
- *  bit-identically. Caught by compileModuleJs → that fn falls back to the
- *  interpreter (hybrid module). Never escapes this module. */
-class CodegenUnsupported extends Error {}
-
-/** Emit a JS numeric/boolean literal that reads back to the EXACT same value.
- *  ECMAScript Number→string (radix 10) is the shortest round-trip form, so
- *  String(finite) parses back identically; -0 / NaN / ±Infinity are handled
- *  explicitly (String(-0) === "0" would lose the sign). */
-function jsNum(v: number | boolean): string {
-  if (typeof v === 'boolean') return v ? 'true' : 'false';
-  if (Number.isNaN(v)) return 'NaN';
-  if (v === Infinity) return 'Infinity';
-  if (v === -Infinity) return '-Infinity';
-  if (Object.is(v, -0)) return '-0';
-  return String(v);
-}
+import { typeExtent } from './cpu-runtime/element-write.js';
+import {
+  assignElement,
+  assignMember,
+  atomicBase,
+  clampedElement,
+  heldPlace,
+  matrixOf,
+  mayBeOutside,
+  sequence,
+  settled,
+  type PlaceSpeller,
+} from './cpu-codegen/element-place.js';
+import { LoopRange } from './cpu-codegen/loop-range.js';
 
 /** A value whose runtime shape is number[] (interpreter `isArr(v)` true):
  *  vec / vec64 / mat / array. Scalars, f64 (a native JS number here), bool are not. */
@@ -198,6 +187,22 @@ interface FnCtx {
    *  component of a vector), by name. The precision pass's rounding of a read of one
    *  (`__fround(p)`) reads these instead of rounding the parameter again. */
   rounded: Map<string, readonly string[]>;
+  range: LoopRange;
+}
+
+function placeSpeller(S: FnCtx): PlaceSpeller {
+  return {
+    expr: (e) => emitExpr(e, S),
+    temp: () => {
+      const id = tempVar(S);
+      S.varId.set(id, id);
+      return id;
+    },
+    helper: (name) => helper(S, name),
+    zero: (t) => zeroLit(t, S.mod.structs),
+    pure: (e) => isPure(e, S),
+    proves: (e) => S.range.proves(e),
+  };
 }
 
 /** A fresh JS temporary for the function, declared with the others at its top. */
@@ -224,7 +229,7 @@ function storeBackJs(
     const arg = call.args[i];
     if (p.mode !== 'inout' || arg === undefined) return;
     if (arg.op === 'varref' || arg.op === 'param') {
-      stores.push(emitAssignExpr(arg, `$.inout.values[${i}]`, S));
+      stores.push(emitAssignExpr(arg, `$.inout.values[${i}]`, true, S));
     } else if (places[i] !== undefined) {
       stores.push(places[i]!.replace('%VALUE%', `$.inout.values[${i}]`));
     }
@@ -518,14 +523,10 @@ function isStable(e: Expr, S: FnCtx): boolean {
 // `applyBin` of `undefined` and 2 is NaN, `-undefined` is NaN, and `dot` of it throws. The
 // per-component code above reads `t[i]` of every operand the IR types as a vector, which throws
 // for `undefined` and reads a component that is not there from a list that is too short. A
-// module makes such a value from valid source, in three ways:
+// module makes such a value from valid source, in one way:
 //   • a function that reaches a `discard` returns nothing (the interpreter's discard signal
 //     leaves it as `undefined`, and the caller carries on with that), and so does one with a
-//     `return` that has no value, or a path that ends with no `return`;
-//   • an element read past the end of an array is `undefined`, which a compute entry with no
-//     bounds check reads when the dispatch has more invocations than the array has elements
-//     (a GPU's robust access gives some value there; the CPU tier gives none);
-//   • a column read past a matrix's last is an empty list.
+//     `return` that has no value, or a path that ends with no `return`.
 // A vector operation on such an operand is left to the runtime helper, which does what the
 // interpreter does. Which operands may be missing is decided once for the module, from the IR
 // alone, by following each such value to where it is kept: a local, a parameter, a module
@@ -606,10 +607,8 @@ function analyseAbsence(m: ModuleDecl, scope: AbsenceScope): Absence {
       case 'unop':
         return sub(e.a);
       case 'member':
-        return sub(e.base);
-      // A vector or a matrix column read from a list, past its end.
       case 'index':
-        return widthOf(e.type) !== undefined || sub(e.base);
+        return sub(e.base);
       case 'construct':
         return e.args.some(sub);
       // (Its condition picks an arm, which is a vector where the arms are.)
@@ -1081,6 +1080,8 @@ function emit(e: Expr, S: FnCtx): Js {
       const n = widthOf(e.base.type);
       if (n !== undefined && typeof i === 'number' && Number.isInteger(i) && i >= 0 && i < n)
         return component(e.base, i, S);
+      const w = placeSpeller(S);
+      if (!w.proves(e)) return { js: clampedElement(e, w) };
       const base = emit(e.base, S);
       const idx = emit(e.idx, S);
       return { js: keyed(base.js, idx.js), atom: base.atom === true && idx.atom === true };
@@ -1119,25 +1120,9 @@ function emitCall(e: Call, S: FnCtx): Js {
     if (params?.[i]?.mode !== 'inout' || (a.op !== 'member' && a.op !== 'index')) {
       return emitExpr(a, S);
     }
-    const base = tempVar(S);
-    const key = tempVar(S);
-    const keyJs =
-      a.op === 'index'
-        ? emitExpr(a.idx, S)
-        : isArrayValued(a.base.type)
-          ? String(FIELD_IDX[a.field])
-          : q(a.field);
-    // A matrix's column is a slice of the flat list, read and written through its helpers.
-    if (a.op === 'index' && a.base.type.kind === 'mat') {
-      const rows = a.base.type.rows;
-      places[i] = `${helper(S, 'setMatColumn')}(${base}, ${key}, ${rows}, %VALUE%)`;
-      return `(${base} = ${emitExpr(a.base, S)}, ${key} = ${keyJs}, ${helper(S, 'matColumn')}(${base}, ${key}, ${rows}))`;
-    }
-    places[i] =
-      a.op === 'index' && writesInRange(a)
-        ? `${helper(S, 'setElement')}(${base}, ${key}, %VALUE%)`
-        : `${base}[${key}] = %VALUE%`;
-    return `(${base} = ${emitExpr(a.base, S)}, ${key} = ${keyJs}, ${base}[${key}])`;
+    const held = heldPlace(a, placeSpeller(S));
+    places[i] = held.write;
+    return held.read;
   });
   switch (kind) {
     case 'console': {
@@ -1326,8 +1311,6 @@ function emitConstruct(e: Extract<Expr, { op: 'construct' }>, S: FnCtx): Js {
   return { js: `[${parts.join(', ')}]`, fresh: true };
 }
 
-/** Assignment as an EXPRESSION (no trailing `;`) — used for for-loop updates
- *  and, with `;` appended, for statements. Mirrors setLValue. */
 /** `atomicAdd(xs[i], v)` and its family. The generated code hands the runtime the container
  *  and the key of the location, or a getter and a setter for a JS local, so the read and the
  *  write-back happen once, in one `atomicStep`, the way the interpreter's `refOf` does. */
@@ -1340,12 +1323,11 @@ function emitAtomic(e: Extract<Expr, { op: 'call' }>, S: FnCtx): string {
   // `atomicCompareExchangeWeak`'s third argument is the value to store (#152); the other ten
   // builtins have none, and the runtime helpers take `undefined` for them.
   const store = e.args[2] === undefined ? 'undefined' : emitExpr(e.args[2], S);
-  if (loc.op === 'index') {
-    return `$.atomicAt(${fn}, ${emitExpr(loc.base, S)}, ${emitExpr(loc.idx, S)}, ${arg}, ${kind}, ${store})`;
-  }
-  if (loc.op === 'member') {
-    const key = isArrayValued(loc.base.type) ? String(FIELD_IDX[loc.field] ?? -1) : q(loc.field);
-    return `$.atomicAt(${fn}, ${emitExpr(loc.base, S)}, ${key}, ${arg}, ${kind}, ${store})`;
+  if (loc.op === 'index' || loc.op === 'member') {
+    const { base, key } = atomicBase(loc, placeSpeller(S));
+    const extent = loc.op === 'index' ? typeExtent(loc.base.type) : undefined;
+    const size = extent === undefined ? '' : `, ${extent}`;
+    return `$.atomicAt(${fn}, ${base}, ${key}, ${arg}, ${kind}, ${store}${size})`;
   }
   if (loc.op === 'varref' || loc.op === 'param') {
     const id = S.varId.get(loc.name);
@@ -1358,7 +1340,8 @@ function emitAtomic(e: Extract<Expr, { op: 'call' }>, S: FnCtx): string {
   throw new CodegenUnsupported(`atomic location ${loc.op}`);
 }
 
-function emitAssignExpr(target: Expr, valueStr: string, S: FnCtx): string {
+function emitAssignExpr(target: Expr, valueStr: string, pure: boolean, S: FnCtx): string {
+  const w = placeSpeller(S);
   if (target.op === 'varref' || target.op === 'param') {
     // A module-level name no local shadows is written in the module's table, mirroring the
     // interpreter's `setLValue`; a local, or an unknown name, is a JS local.
@@ -1377,9 +1360,10 @@ function emitAssignExpr(target: Expr, valueStr: string, S: FnCtx): string {
     if (target.op === 'member' && field === undefined)
       throw new CodegenUnsupported(`assign .${target.field}`);
     const row = target.op === 'member' ? String(field) : emitExpr(target.idx, S);
-    return `${helper(S, 'setMatElement')}(${emitExpr(column.base, S)}, ${emitExpr(column.idx, S)}, ${rows}, ${row}, ${valueStr})`;
+    return `${helper(S, 'setMatElement')}(${matrixOf(column.base, w)}, ${emitExpr(column.idx, S)}, ${rows}, ${row}, ${valueStr})`;
   }
   if (target.op === 'member') {
+    if (mayBeOutside(target.base, w)) return assignMember(target, valueStr, w);
     const base = emitExpr(target.base, S);
     if (isArrayValued(target.base.type)) {
       const i = FIELD_IDX[target.field];
@@ -1391,10 +1375,9 @@ function emitAssignExpr(target: Expr, valueStr: string, S: FnCtx): string {
   if (target.op === 'index') {
     // `m[j] = v` writes COLUMN j into the flat list — see setMatColumn.
     if (target.base.type.kind === 'mat') {
-      return `${helper(S, 'setMatColumn')}(${emitExpr(target.base, S)}, ${emitExpr(target.idx, S)}, ${target.base.type.rows}, ${valueStr})`;
+      return `${helper(S, 'setMatColumn')}(${matrixOf(target.base, w)}, ${emitExpr(target.idx, S)}, ${target.base.type.rows}, ${valueStr})`;
     }
-    if (writesInRange(target))
-      return `${helper(S, 'setElement')}(${emitExpr(target.base, S)}, ${emitExpr(target.idx, S)}, ${valueStr})`;
+    if (mayBeOutside(target, w)) return assignElement(target, valueStr, pure, w);
     return `(${emitExpr(target.base, S)})[${emitExpr(target.idx, S)}] = ${valueStr}`;
   }
   throw new CodegenUnsupported(`assignment target ${target.op}`);
@@ -1425,9 +1408,8 @@ function emitStmt(s: Stmt, S: FnCtx): string {
       return `${id} = ${s.init ? bindJs(emit(s.init, S), s.type, S) : zeroLit(s.type, S.mod.structs)};`;
     }
     case 'assign':
-      return `${emitAssignExpr(s.target, bindJs(emit(s.expr, S), s.expr.type, S), S)};`;
     case 'assignOp':
-      return `${emitAssignExpr(s.target, emitExpr(compoundValue(s), S), S)};`;
+      return `${emitHeaderAssign(s, S)};`;
     case 'return':
       if (S.inoutPublish !== undefined) {
         if (!s.expr) return `return void (${S.inoutPublish});`;
@@ -1460,8 +1442,10 @@ function emitStmt(s: Stmt, S: FnCtx): string {
       const cond = emitExpr(s.cond, S);
       const update = emitForUpdate(s.update, S);
       const tree = S.mod.trees.get(s);
-      if (tree !== undefined) return emitTreeFor(s, tree, init, cond, update, S);
-      return `for (${init}; ${cond}; ${update}) {\n${emitBody(s.body, S)}\n}`;
+      const body = (): string => emitBody(s.body, S);
+      const inner = S.range.within(s, body);
+      if (tree !== undefined) return emitTreeFor(inner, tree, init, cond, update, S);
+      return `for (${init}; ${cond}; ${update}) {\n${inner}\n}`;
     }
     case 'switch': {
       // Native switch: strict-=== case match + no fall-through (explicit break),
@@ -1493,7 +1477,7 @@ function emitStmt(s: Stmt, S: FnCtx): string {
  *  collected, and after the loop the variable is combined with the collection folded in the
  *  tree order (`core/kernel-tree.ts`). A `continue` reaches the `finally`. */
 function emitTreeFor(
-  s: Stmt & { s: 'for' },
+  body: string,
   tree: TreeLoop,
   init: string,
   cond: string,
@@ -1532,7 +1516,7 @@ function emitTreeFor(
   });
   const r = scat.length === 0 ? '' : tempVar(S);
   const endIter = scat.length === 0 ? '' : `${r}.end();`;
-  const loop = `for (${init}; ${cond}; ${update}) {\n${start}\ntry {\n${emitBody(s.body, S)}\n} finally { ${collect} ${endIter} }\n}\n${after}`;
+  const loop = `for (${init}; ${cond}; ${update}) {\n${start}\ntry {\n${body}\n} finally { ${collect} ${endIter} }\n}\n${after}`;
   if (scat.length === 0) return `${before}\n${loop}`;
   // The run closes whatever leaves the loop, a `discard` too, and each target goes back to the
   // real array, so the function reads what the loop left.
@@ -1541,31 +1525,17 @@ function emitTreeFor(
   return `${before}\n${r} = $.scatter([${scat.join(', ')}], ${S.mod.f32}); ${views}\ntry {\n${loop}\n} finally { ${r}.finish(); ${real} }`;
 }
 
-/** A fresh identity of `r`'s operator in its type, as JavaScript. */
-function identityJs(r: LoopReduction): string {
-  const t = r.type;
-  const scalar =
-    t.kind === 'scalar'
-      ? t.scalar
-      : t.kind === 'vec'
-        ? t.elem
-        : t.kind === 'f64' || t.kind === 'vec64'
-          ? 'f64'
-          : undefined;
-  if (scalar === undefined) throw new CodegenUnsupported(`a ${t.kind} reduction`);
-  const one = jsNum(treeIdentity(r.op, scalar));
-  return t.kind === 'vec' || t.kind === 'vec64'
-    ? `[${new Array<string>(t.n).fill(one).join(', ')}]`
-    : one;
-}
-
 /** An assignment or a compound assignment of a `for` header, as an expression: the two forms
  *  the shared walk's `forHeader` (`core/emit.ts`) writes there on WGSL and GLSL ES 3.00 beside
  *  a declaration. `undefined` for any other statement. */
 function emitHeaderAssign(s: Stmt, S: FnCtx): string | undefined {
-  if (s.s === 'assign') return emitAssignExpr(s.target, bindJs(emit(s.expr, S), s.expr.type, S), S);
-  if (s.s === 'assignOp') return emitAssignExpr(s.target, emitExpr(compoundValue(s), S), S);
-  return undefined;
+  if (s.s !== 'assign' && s.s !== 'assignOp') return undefined;
+  const pure = isPure(s.expr, S);
+  if (s.s === 'assign')
+    return emitAssignExpr(s.target, bindJs(emit(s.expr, S), s.expr.type, S), pure, S);
+  const { pre, place } = settled(s.target, placeSpeller(S), !pure);
+  const val = emitExpr(compoundValue({ ...s, target: place }), S);
+  return sequence([...pre, emitAssignExpr(place, val, pure, S)]);
 }
 
 /** The first statement of a `for`: a declaration, an assignment or a compound assignment, which
@@ -1738,6 +1708,7 @@ export function generateModuleJs(
     hoisted: [],
     n: 0,
     rounded: new Map(),
+    range: new LoopRange({ body: [], params: [] }, [], mod.params),
   };
   mv.consts.forEach((c, i) => {
     const id = `$C_${i}`;
@@ -1767,6 +1738,7 @@ export function generateModuleJs(
       hoisted: [],
       n: 0,
       rounded: new Map(),
+      range: new LoopRange({ body: [], params: [] }, [], mod.params),
     };
     const lines = privates.map(
       (v) =>
@@ -1786,6 +1758,7 @@ export function generateModuleJs(
         hoisted: [],
         n: 0,
         rounded: new Map(),
+        range: new LoopRange(f, [...mod.bindingNames, ...mod.varNames], mod.params),
       };
       const params = f.params.map((p, i) => {
         const id = `$a${i}`;
@@ -1874,7 +1847,7 @@ export function generateModuleJs(
  *
  *  Bit identity holds by construction: every operation calls the exact runtime helper the
  *  interpreter calls, or, for a vector operand the IR types say it can and that nothing the
- *  module does can leave missing (a helper's `discard`, an element read past an array's end),
+ *  module does can leave missing (a helper's `discard`),
  *  the scalar operation that helper applies to each component, so the two cannot drift apart.
  *  What differs is when the work happens. Instead of walking the IR node by node on every
  *  invocation, this walks each function body once, emits a JavaScript source string and builds
