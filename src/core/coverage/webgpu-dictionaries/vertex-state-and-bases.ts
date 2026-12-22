@@ -6,9 +6,9 @@ export const VERTEX_STATE_AND_BASES_ROWS: readonly Row[] = [
     kind: 'WebGPU dictionary member',
     name: '`GPUUncapturedErrorEventInit.error`',
     covers: ['GPUUncapturedErrorEventInit.error'],
-    evidence: 'src/runtime/runtime.ts#Runtime.device',
+    evidence: 'src/runtime/device/types.ts#Device.native',
     webgpu: andGap(
-      raw('Runtime.device', 'the host listens for the event on rt.device'),
+      raw('Device.native', 'the host listens for the event on device.native'),
       8,
       'no typed uncaptured-error event',
       639,
