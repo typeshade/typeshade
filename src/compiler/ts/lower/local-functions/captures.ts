@@ -15,13 +15,19 @@ import {
   type LoweringScope,
 } from '../../context.js';
 import type { Receiver } from '../class-methods/model.js';
-import { callersThis, noteThisOwner, thisOwnerOfCaptures } from '../../file-functions.js';
+import {
+  callersThis,
+  nestView,
+  viewedCaptures,
+  noteThisOwner,
+  thisOwnerOfCaptures,
+} from '../../file-functions.js';
 import {
   closureUse,
   functionAround,
   readsByName,
   type ClosureUse,
-  isThisOwner,
+  isOuterThis,
   thisOwnerOf,
 } from '../closures.js';
 import { eachExpr, eachStmtExpr } from '../../../../core/ir/visit.js';
@@ -54,7 +60,7 @@ export interface CaptureBinding {
 }
 
 export function capturedName(key: ts.Node): string {
-  if (isThisOwner(key)) return 'this_';
+  if (isOuterThis(key)) return 'this_';
   const n = (key as { name?: ts.Node }).name;
   return n !== undefined && ts.isIdentifier(n) ? n.text : '?';
 }
@@ -88,6 +94,7 @@ export function liftCaptures(
   }
   for (const l of lifted) {
     noteThisOwner(file, l.fn.stub.name, l.fn.node);
+    nestView(file, l.fn.stub.name, l.fn.ownerName);
   }
   const thisKey = (callee: string | undefined, from: Lifted): CaptureKey => {
     const owner = callee === undefined ? undefined : thisOwnerOfCaptures(file, callee);
@@ -100,8 +107,10 @@ export function liftCaptures(
       for (const g of uses.get(l)!.calls) {
         const target = handed.get(g);
         let theirs: readonly CaptureKey[] | undefined;
+        const viewed =
+          target === undefined ? undefined : viewedCaptures(file, l.fn.stub.name, target.name);
         if (target !== undefined) {
-          theirs = file.captures.get(target.name) ?? [];
+          theirs = viewed ?? file.captures.get(target.name) ?? [];
         } else {
           const around = functionAround(g);
           const owner = around === undefined ? undefined : l.around.get(around);
@@ -112,7 +121,7 @@ export function liftCaptures(
         }
         const callee = target?.name ?? byDecl.get(g)?.fn.stub.name;
         for (const key of theirs) {
-          const k = key === THIS_CAPTURE ? thisKey(callee, l) : key;
+          const k = key === THIS_CAPTURE && viewed === undefined ? thisKey(callee, l) : key;
           if (mine.includes(k)) continue;
           if (k === THIS_CAPTURE) {
             if (l.self?.receiver === undefined && handed.size === 0) continue;
@@ -287,7 +296,7 @@ export function captureArguments(
         diagnostics,
         sourceFile,
         node,
-        k !== THIS_CAPTURE && isThisOwner(k)
+        k !== THIS_CAPTURE && isOuterThis(k)
           ? unheldThis(written)
           : `"${written}" reads "${name}", which is not declared yet where "${written}" is called: ` +
               `a let or a const is not there before its declaration, and TypeScript throws. Call ` +

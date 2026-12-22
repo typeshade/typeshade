@@ -196,6 +196,9 @@ const writtenMember = (member: ts.Node): ts.Node => {
   return written !== undefined && ts.isPropertyDeclaration(written) ? written : member;
 };
 
+export const isOuterThis = (key: ts.Node): boolean =>
+  isThisOwner(key) || key.kind === ts.SyntaxKind.ThisKeyword;
+
 export function thisOwnerOf(node: ts.Node | undefined): ts.Node | undefined {
   for (let at = node; at !== undefined; at = at.parent) {
     if (isThisOwner(at)) return isStatic(at) ? undefined : writtenMember(at);

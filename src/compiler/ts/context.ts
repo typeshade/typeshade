@@ -260,7 +260,7 @@ export class LoweringScope {
     captures: readonly CaptureKey[],
     build: (name: string) => FuncDecl,
   ): FuncDecl | undefined {
-    return builtFor(this, this.fns, this.fns.build?.(key, base, shown, captures, build));
+    return builtFor(this, this.fns, this.fns.build?.(key, base, shown, captures, build), captures);
   }
 
   calleeReady(

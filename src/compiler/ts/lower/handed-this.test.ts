@@ -54,6 +54,51 @@ describe('a method takes a function that reads the this of its caller (Rules 8.1
           inMethod('    const q = new Q();\n    return q.k(() => this.x);'),
       ],
       [
+        'and hands it on to a method that writes the object',
+        107,
+        inMethod(
+          '    return this.k(() => this.x);',
+          '  k2(g: () => f32): f32 { this.x += 100.; return g(); }\n' +
+            '  k(g: () => f32): f32 { return this.k2(g); }\n',
+        ),
+      ],
+      [
+        'and calls itself on the same object',
+        9,
+        inMethod(
+          '    return this.k(2, () => this.x);',
+          '  k(n: i32, g: () => f32): f32 {\n    if (n <= 0) { return g(); }\n' +
+            '    return this.k(n - 1, g) + 1.;\n  }\n',
+        ),
+      ],
+      [
+        'and a local function that writes the object calls it',
+        214,
+        inMethod(
+          '    return this.k(() => this.x);',
+          '  k(g: () => f32): f32 {\n' +
+            '    const z = (): f32 => { this.x += 100.; return g(); };\n' +
+            '    return z() + this.x;\n  }\n',
+        ),
+      ],
+      [
+        'and hands it to a function of the file beside a write',
+        42,
+        'function ap(h: () => void): void { h(); h(); }\n' +
+          inMethod(
+            '    return this.k(() => { this.x += 1.; });',
+            '  k(g: () => void): f32 {\n    ap(g);\n    ap(() => { g(); this.x *= 2.; });\n' +
+              '    return this.x;\n  }\n',
+          ),
+      ],
+      [
+        'and hands it on to another object, which calls itself',
+        9,
+        'class Q {\n  x: f32 = 50.;\n  k(n: i32, g: () => f32): f32 {\n' +
+          '    if (n <= 0) { return g(); }\n    return this.k(n - 1, g) + 1.;\n  }\n}\n' +
+          inMethod('    const q = new Q();\n    return q.k(2, () => this.x);'),
+      ],
+      [
         'as a method of an object literal',
         57,
         inMethod(

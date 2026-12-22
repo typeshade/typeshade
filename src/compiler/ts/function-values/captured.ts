@@ -13,7 +13,7 @@ import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import { makeDiagnostic } from '../diagnostic.js';
 import { capturedName, captureArguments } from '../lower/local-functions/captures.js';
-import { functionAround, isThisOwner } from '../lower/closures.js';
+import { functionAround, isOuterThis } from '../lower/closures.js';
 import { writesOf, writtenAfter } from '../object-classes/captures.js';
 import { optionalInner } from '../optional/registry.js';
 import { isFunctionValue } from './registry.js';
@@ -59,7 +59,7 @@ function captureProblem(
   at: ts.Node,
   scope: LoweringScope,
 ): HeldCapture | undefined {
-  if (key === THIS_CAPTURE || isThisOwner(key)) return { name: 'this', reason: 'object' };
+  if (key === THIS_CAPTURE || isOuterThis(key)) return { name: 'this', reason: 'object' };
   const name = capturedName(key);
   if (
     decl.params[i]?.mode === 'inout' ||
@@ -85,7 +85,7 @@ const cellableKinds: ReadonlySet<ShaderType['kind']> = new Set([
 ]);
 
 export function cellOwnBinding(key: ts.Node | typeof THIS_CAPTURE, scope: LoweringScope) {
-  if (key === THIS_CAPTURE || isThisOwner(key)) return undefined;
+  if (key === THIS_CAPTURE || isOuterThis(key)) return undefined;
   const b = scope.bindingOfDeclaration(key);
   if (b === undefined || b.capture !== undefined || scope.owner() === undefined) return undefined;
   if ((b.kind !== 'local' && b.kind !== 'param') || !cellableKinds.has(b.type.kind)) {

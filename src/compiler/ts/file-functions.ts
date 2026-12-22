@@ -95,14 +95,54 @@ export function copyCaptures(file: FileFunctions, from: string, to: string): voi
   noteThisOwner(file, to, thisOwnerOfCaptures(file, from));
 }
 
+interface View {
+  outer?: string;
+  readonly seen: Map<string, readonly CaptureKey[]>;
+}
+
+const views = new WeakMap<FileFunctions, Map<string, View>>();
+
+function viewOf(file: FileFunctions, within: string): View {
+  const all = views.get(file) ?? new Map<string, View>();
+  views.set(file, all);
+  const view = all.get(within) ?? { seen: new Map() };
+  all.set(within, view);
+  return view;
+}
+
+export function seeCaptures(
+  file: FileFunctions,
+  within: string,
+  fn: string,
+  keys: readonly CaptureKey[],
+): void {
+  viewOf(file, within).seen.set(fn, keys);
+}
+
+export function nestView(file: FileFunctions, inner: string, outer: string): void {
+  if (inner !== outer) viewOf(file, inner).outer = outer;
+}
+
+export function viewedCaptures(
+  file: FileFunctions,
+  within: string | undefined,
+  fn: string,
+): readonly CaptureKey[] | undefined {
+  for (let at = within; at !== undefined; at = viewOf(file, at).outer) {
+    const keys = viewOf(file, at).seen.get(fn);
+    if (keys !== undefined) return keys;
+  }
+  return undefined;
+}
+
 export function builtFor(
   scope: LoweringScope,
   file: FileFunctions,
   fn: FuncDecl | undefined,
+  keys: readonly CaptureKey[],
 ): FuncDecl | undefined {
-  if (fn !== undefined && thisOwnerOfCaptures(file, fn.name) === undefined)
-    if (file.captures.get(fn.name)?.includes('this') === true)
-      noteThisOwner(file, fn.name, scope.ownerNode());
+  const caller = scope.owner();
+  if (fn !== undefined && caller !== undefined) seeCaptures(file, caller.name, fn.name, keys);
   return fn;
 }
 
@@ -121,9 +161,6 @@ export function keysBeside(
 export const callersThis = (scope: LoweringScope): ts.Node | undefined =>
   thisOwnerOf(scope.ownerNode());
 
-export const callersKey = (scope: LoweringScope, key: CaptureKey): CaptureKey =>
-  key === 'this' ? (callersThis(scope) ?? key) : key;
-
 export function thisKey(scope: LoweringScope, owner: ts.Node | undefined): CaptureKey {
   if (owner === undefined) return 'this';
   if (scope.bindingOfDeclaration(owner) !== undefined) return owner;
@@ -136,6 +173,8 @@ export function capturesIn(
   fn: string,
   file: FileFunctions,
 ): readonly CaptureKey[] {
+  const viewed = viewedCaptures(file, scope.owner()?.name, fn);
+  if (viewed !== undefined) return viewed;
   const keys = file.captures.get(fn) ?? [];
   return keys.map((k) => {
     if (k === 'this') return thisKey(scope, thisOwnerOfCaptures(file, fn));
