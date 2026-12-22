@@ -17,7 +17,6 @@ import {
   reachedBy,
   COUNTING_BUILTINS,
   ONE,
-  constantValue,
   isBitwise,
   maskValue,
   BITWISE,
@@ -34,7 +33,6 @@ import {
   scalarOfTypeText,
   skipParenNodes,
   typeScriptBitOp,
-  writtenBitTree,
   writtenNumber,
   writtenResultText,
   writtenTypeText,
@@ -76,6 +74,7 @@ import {
   keptTypes,
   type Role,
 } from './abstract-const/division-choice.js';
+import { constNumber, isTreeOperand, propertyScalar } from './abstract-const/tree-operand.js';
 import { editKeepsQuotient } from './abstract-const/quotient-edit.js';
 import { declarationChange } from './abstract-const/declaration-change.js';
 import { reassignedAnywhere } from './abstract-const/reassigned-anywhere.js';
@@ -1369,48 +1368,10 @@ const VALUE_EDIT =
 const FLOAT_MISMATCH =
   /(?:cannot \S+ (?:i32|u32) and f32|cannot \S+ f32 and (?:i32|u32)|cannot let\/const \S+ f32 and (?:i32|u32)|return type mismatch: declared f32, got (?:i32|u32)|Vector constructor element type mismatch: expected f32|takes an f32[^;]*; got (?:i32|u32)|the first is (?:i32|u32), this one f32|the first is f32, this one (?:i32|u32)|Argument \d+ of "[^"]+" type mismatch|(?:Ternary|select) arm type mismatch: (?:(?:i32|u32) vs f32|f32 vs (?:i32|u32)))/;
 
-function isTreeOperand(e: ts.Expression): boolean {
-  const n = skipParenNodes(e);
-  if (writtenBitTree(n) || kindlessSource(n)) return true;
-  if (!ts.isIdentifier(n)) return false;
-  const d = declarationOf(n.text, n);
-  return (
-    d !== undefined &&
-    ts.isVariableDeclaration(d) &&
-    writtenTypeText(d, n.getSourceFile()) === undefined &&
-    d.initializer !== undefined &&
-    !reassignedAnywhere(d) &&
-    (writtenBitTree(d.initializer) || constantBitRoot(d.initializer))
-  );
-}
-
-function constantBitRoot(e: ts.Expression): boolean {
-  const n = skipParenNodes(e);
-  if (ts.isPrefixUnaryExpression(n)) {
-    return n.operator === ts.SyntaxKind.TildeToken && constNumber(n.operand) !== undefined;
-  }
-  if (!ts.isBinaryExpression(n)) return false;
-  const k = n.operatorToken.kind;
-  return BITWISE.has(k) && constNumber(n) !== undefined;
-}
-
 function scalarOfType(t: ShaderType | undefined): Scalar | undefined {
   if (t === undefined) return undefined;
   const s = t.kind === 'scalar' ? t.scalar : t.kind === 'vec' ? t.elem : undefined;
   return s === 'f32' || s === 'i32' || s === 'u32' ? s : undefined;
-}
-
-function propertyScalar(sourceFile: ts.SourceFile, name: string): Scalar | undefined {
-  let found: Scalar | undefined;
-  for (const id of identifiersNamed(sourceFile, name)) {
-    const d = id.parent;
-    if (!(ts.isPropertyDeclaration(d) || ts.isPropertySignature(d)) || d.name !== id) continue;
-    const written = writtenTypeText(d, sourceFile);
-    const s = written === undefined ? undefined : scalarOfTypeText(written);
-    if (s === undefined || (found !== undefined && found !== s)) return undefined;
-    found = s;
-  }
-  return found;
 }
 
 const ARITHMETIC = new Set([
@@ -1644,9 +1605,6 @@ function typesFromUse(
       : ALL_SCALARS.filter((t) => types.includes(t) || (integer && t !== 'f32'));
   return { first, second, conflict, allowed };
 }
-
-const constNumber = (node: ts.Expression): number | undefined =>
-  constantValue(node, (id) => untypedConstant(id)?.initializer);
 
 export function twoReadingsOf(node: ts.Expression, single = false): TwoReadings | undefined {
   return twoReadingsAmong(readingsFrom(node), single);

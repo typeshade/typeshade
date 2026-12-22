@@ -1,14 +1,12 @@
 import ts from 'typescript';
+import { constNumber } from './tree-operand.js';
 import { containsTree } from './tree-sources.js';
 import { untypedConstant } from './typed-node.js';
-import { constantValue, skipParenNodes, wrapList } from './written-syntax.js';
+import { skipParenNodes, wrapList } from './written-syntax.js';
 
 export const ALL_SCALARS: readonly ('i32' | 'u32' | 'f32')[] = ['i32', 'u32', 'f32'];
 
 export const NO_WRAP_REMEDY = "Declare the type of the division's operands to choose it.";
-
-const constNumber = (node: ts.Expression): number | undefined =>
-  constantValue(node, (id) => untypedConstant(id)?.initializer);
 
 export function wrapsCannotChoose(
   at: ts.Expression,
