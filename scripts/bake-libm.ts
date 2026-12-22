@@ -43,7 +43,14 @@ export const FDLIBM_NOTICE =
 
 /** The members of the factory's `$` that the generated code may read: what `LibmHost` of
  *  `src/core/libm/index.ts` holds, and `F`, which `makeLibm` fills. */
-const HOST_MEMBERS: ReadonlySet<string> = new Set(['B', 'L', 'F', 'intDiv', 'intRem']);
+const HOST_MEMBERS: ReadonlySet<string> = new Set([
+  'B',
+  'L',
+  'F',
+  'intDiv',
+  'intRem',
+  'outsideElement',
+]);
 
 /** The baked file's text for the source `text` of the family `family`. Pure. */
 export function bakeLibm(text: string, family: LibmFamily): string {
