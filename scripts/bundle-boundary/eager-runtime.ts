@@ -47,8 +47,10 @@ import { gzipSync } from 'node:zlib';
  *  of another GPU device add a module, two registries and a module for gpuHandle.
  *  Raised to 6830 on 2026-12-16 (change 0196), the measured number: the planner slot, the loader of the
  *  executor and the in-order flag of a merged report.
+ *  Raised to 6891 on 2026-12-22 (#1279), the measured number: the bit counts are a table that the
+ *  CPU builtins and the constant evaluator share.
  *  The bytes were not measured for each module. Lower it when a change brings the number down. */
-export const EAGER_SLACK_BYTES = 6830;
+export const EAGER_SLACK_BYTES = 6891;
 
 /** The most bytes of a module that only the eager chunk with the compiler holds. A module a
  *  runtime helper imports and the compiler uses more of brings a few hundred bytes. */

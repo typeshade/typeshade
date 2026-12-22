@@ -1,5 +1,6 @@
 import type { Expr } from '../ir/nodes.js';
 import type { ShaderType } from '../ir/types.js';
+import { BIT_COUNTS, TYPED_BIT_BUILTINS, bitBuiltin } from '../cpu-runtime/bit-builtins.js';
 import { OUTSIDE_DOMAIN } from '../builtin-domain.js';
 import { scalarBin } from '../scalar-arith.js';
 import { involvesMatrix, matrixBinop, transposed } from './const-matrix.js';
@@ -69,8 +70,6 @@ function builtinValue(
       return args.length === 1 ? a!.map((v) => wrapInt(Math.abs(v), int)) : undefined;
     case 'sign':
       return args.length === 1 ? a!.map((v) => wrapInt(Math.sign(v), int)) : undefined;
-    case '~':
-      return args.length === 1 ? a!.map((v) => wrapInt(~v, int)) : undefined;
     case 'min':
       return args.length === 2 ? zip(a!, b!, Math.min) : undefined;
     case 'max':
@@ -79,8 +78,14 @@ function builtinValue(
       const lo = args.length === 3 ? zip(a!, b!, Math.max) : undefined;
       return lo === undefined ? undefined : zip(lo, c!, Math.min);
     }
-    default:
-      return undefined;
+    default: {
+      const count = BIT_COUNTS[fn];
+      if (count !== undefined) return a!.map(count);
+      if (!TYPED_BIT_BUILTINS.has(fn)) return undefined;
+      const lanes = a!.length;
+      const perLane = args.map((v) => (v.length === 1 ? Array<number>(lanes).fill(v[0]!) : [...v]));
+      return bitBuiltin(fn, perLane, int) as number[];
+    }
   }
 }
 

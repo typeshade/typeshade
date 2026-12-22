@@ -102,7 +102,7 @@ describe('a float operand that is no const-expression the pass evaluates is left
   });
 
   it('an integer builtin the pass does not evaluate is no const-expression', () => {
-    const e = bin('/', X, call('countOneBits', u32T, u(0)));
+    const e = bin('/', X, call('dot4U8Packed', u32T, u(0), u(1)));
     expect(settle(e)).toEqual(e);
   });
 
