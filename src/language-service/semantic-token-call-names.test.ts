@@ -20,9 +20,11 @@ function tokensOf(source: string): (marked: string) => string {
 }
 
 const METHODS = `"use typeshade";
+function twice(x: f32): f32 { return x * 2.; }
 interface Moved { by(t: f32): vec3; }
 class Ray implements Moved {
   dir: vec3 = vec3(1.);
+  ease: (x: f32) => f32 = twice;
   static readonly SPAN = 2.;
   get half(): vec3 { return this.dir * .5; }
   by(t: f32): vec3 { return this.dir * t; }
@@ -36,7 +38,7 @@ export function fs(uv: location<0, vec2>): vec4 {
   const n = Math.sin(uv.x) + Math.PI + Ray.SPAN;
   const xs: array<f32, 2> = [1., 2.];
   const each: array<f32, 2> = xs.map((x) => x * 2.);
-  return cam + vec4(p, n + each[0]);
+  return cam + vec4(p, n + each[0] + r.ease(1.));
 }
 `;
 
@@ -60,7 +62,13 @@ describe('the semantic token of a method', () => {
     expect(token('xs.|map|(')).toBe('function');
   });
 
-  it('leaves a field, an accessor, a component and a constant member a property', () => {
+  it('is the token of a field that holds a function too, as in TypeScript', () => {
+    const token = tokensOf(METHODS);
+    expect(token('\n  |ease|: (x')).toBe('function declaration');
+    expect(token('r.|ease|(1.)')).toBe('function');
+  });
+
+  it('leaves a field of a value, an accessor, a component and a constant member a property', () => {
     const token = tokensOf(METHODS);
     expect(token('\n  |dir|: vec3')).toBe('property declaration');
     expect(token('this.|dir| * t')).toBe('property');
@@ -82,6 +90,7 @@ describe('the semantic token of a method', () => {
 const TYPES = `"use typeshade";
 type Shift = f32;
 function Shift(x: f32): f32 { return x + 1.; }
+export type { Shift };
 type Mode = f32;
 const Mode = 2.;
 declare const cam: uniform<vec4>;
@@ -134,7 +143,8 @@ describe('the semantic token of a type name that is a function too', () => {
     const token = tokensOf(TYPES);
     expect(token('type |Shift| =')).toBe('type declaration');
     expect(token('s: |Shift| =')).toBe('type');
-    expect(token('function |Shift|(')).toBe('function');
+    expect(token('export type { |Shift| }')).toBe('type');
+    expect(token('function |Shift|(')).toBe('function declaration');
     expect(token('= |Shift|(1.)')).toBe('function');
   });
 

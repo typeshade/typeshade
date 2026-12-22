@@ -69,7 +69,10 @@ interface Overlay {
 
 function isValueName(node: ts.Node): node is ts.Identifier {
   return (
-    ts.isIdentifier(node) && !ts.isTypeAliasDeclaration(node.parent) && !ts.isPartOfTypeNode(node)
+    ts.isIdentifier(node) &&
+    !ts.isTypeAliasDeclaration(node.parent) &&
+    !ts.isExportSpecifier(node.parent) &&
+    !ts.isPartOfTypeNode(node)
   );
 }
 
@@ -168,10 +171,10 @@ export function getSemanticTokens(
     const encoded = semantic.spans[i + 2]!;
     const tokenType = (encoded >> TOKEN_TYPE_SHIFT) - 1;
     const valueName = tokenType === TYPE_ALIAS_INDEX ? overlay.valueNames.get(start) : undefined;
+    const functionName =
+      valueName !== undefined && namesFunction(checker, valueName) ? valueName : undefined;
     const baseType =
-      valueName !== undefined && namesFunction(checker, valueName)
-        ? 'function'
-        : SEMANTIC_TYPE_BY_TOKEN_TYPE[tokenType];
+      functionName !== undefined ? 'function' : SEMANTIC_TYPE_BY_TOKEN_TYPE[tokenType];
     if (baseType === undefined) continue;
 
     if (overlay.decoratorStarts.has(start)) {
@@ -180,6 +183,9 @@ export function getSemanticTokens(
     }
 
     const modifiers = decodeModifiers(encoded & TOKEN_MODIFIER_MASK);
+    if (functionName !== undefined && ts.isFunctionDeclaration(functionName.parent)) {
+      modifiers.unshift('declaration');
+    }
     const text = sourceFile.text.slice(start, start + length);
     const gpu = (baseType === 'type' || baseType === 'struct') && TYPE_DOCS[text] !== undefined;
     if (gpu) modifiers.push('gpu');
