@@ -138,8 +138,13 @@ function unreadOf({ known, integerOver: _, ...q }: Quotient): Quotient {
   return { ...q, wraps: q.wraps || differs };
 }
 
+const leavesRoom = ({ known }: Quotient): boolean =>
+  known === undefined || (Number.isInteger(known.gpu * 256) && Math.abs(known.gpu) <= 65536);
+
 const laterOf = (q: Quotient): Quotient =>
-  q.type === 'f32' && settled(q) ? { ...unreadOf(q), roundedByAuthor: true } : unreadOf(q);
+  q.type === 'f32' && settled(q) && leavesRoom(q)
+    ? { ...unreadOf(q), roundedByAuthor: true }
+    : unreadOf(q);
 
 export function readersAgree(
   e: ts.Node,

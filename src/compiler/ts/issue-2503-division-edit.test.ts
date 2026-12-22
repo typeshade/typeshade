@@ -223,6 +223,13 @@ describe('the value of a named edit is followed to every place that reads it (#2
     ]);
   });
 
+  it('names no float edit of a variable stored again where 1 more is lost in an f32', () => {
+    const body = `${LOW}let q = d / 2;\n  q = q + 1;\n  return i32(q);`;
+    bothRefuse(program(body), 'TS8003', division('d / 2'));
+    expect((LOWEST / 2 + 1) | 0).toBe(-1073741823);
+    expect(valuesAt(program(body.replace('d / 2', 'f32(i32(d)) / 2')))).toEqual(at(-1073741824));
+  });
+
   it('names the i32 edit through the variable of a for that a bit operator reads', () => {
     namesEdit([
       `${C}for (let q = d / 3; ii < 5;) {\n    return q | 0;\n  }\n  return 0;`,
