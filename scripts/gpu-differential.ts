@@ -215,6 +215,7 @@ import { compile, emitGlslModule, emitModule } from '../src/index.js';
 import { createTypeshadeLanguageService } from '../src/language-service/service.js';
 import { computeArm } from './gl-compute-arm.js';
 import { glKernelArm } from './gl-kernel-arm.js';
+import { kernelClosureCorpus } from './kernel-closure-cases.js';
 import { commonModulesArm } from './common-modules-arm.js';
 import { classArm } from './class-arm.js';
 import { residentFailureArm } from './resident-failure-arm.js';
@@ -1198,7 +1199,12 @@ async function webgpuArm(page: Page): Promise<number> {
       }),
     ),
   );
-  corpus.push(...recordCorpus(), ...projectionCorpus(), ...quotientCorpus());
+  corpus.push(
+    ...recordCorpus(),
+    ...projectionCorpus(),
+    ...quotientCorpus(),
+    ...kernelClosureCorpus(),
+  );
   let failures = 0;
   // The claim this gate compares bit for bit: the report lists nothing but `order`.
   const listed = new Map<string, number>();

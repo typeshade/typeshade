@@ -74,6 +74,16 @@ export function square(out: array<f32>, x: array<f32>): void {
     out[i] = act(x[i]);
   }
 }
+export function windowed(out: array<f32>, x: array<f32>): void {
+  for (let i: u32 = 0; i < out.length; i++) {
+    const near = (k: u32): f32 => {
+      let s = 0.;
+      for (let d: u32 = 1; d < 4; d++) { s += x[k / d]; }
+      return s;
+    };
+    out[i] = near(i) - near(i / 2);
+  }
+}
 export function copy(out: array<f32>, x: array<f32>): void {
   for (let i: u32 = 0; i < out.length; i++) {
     out[i] = x[i];
@@ -618,6 +628,11 @@ const FUSED: readonly Chain[] = [
     title: 'helpers: file A, the same helper twice, and file B, another function by the same name',
     steps: [step('square', t, a), step('square', u, t), step('bias', out, u)],
     init: fresh([a, data(12)], [t], [u], [out]),
+  },
+  {
+    title: 'a closure that reads its array, in two calls over two arrays (#1244)',
+    steps: [step('windowed', t, a), step('windowed', u, b), step('add', out, t, u)],
+    init: fresh([a, data(43)], [b, data(44)], [t], [u], [out]),
   },
   {
     title: 'a loop that starts at 3 and steps by 2',
