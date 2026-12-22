@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import ts from 'typescript';
-import { bothTake } from '../../../testing/both-halves.js';
+import { bothHalves, bothTake } from '../../../testing/both-halves.js';
 import { emitModuleAt } from '../../emit.js';
 import { wgslBackend } from '../../backends/wgsl.js';
 import type { CpuValue } from '../../cpu-runtime.js';
@@ -193,5 +193,104 @@ export function k(out: array<f32>, lanes: array<Wide>, block: u32): void {
   }
 }`;
     expect(holdsALocal(source)).toBe(false);
+  });
+});
+
+describe('no other invocation sees the element while a local holds it (issue 1128)', () => {
+  const COUNTS = ', counts: array<u32>';
+  const REFUSED: readonly (readonly [string, string, string, string])[] = [
+    [
+      'another invocation reads the element',
+      `${FRAMES} { out[v * block + n] = lanes[v].tick(1.) + lanes[v + 1].gain; }`,
+      '',
+      'reads "lanes[v + 1].gain", which another iteration writes',
+    ],
+    [
+      'each invocation reads one element',
+      `${FRAMES} { out[v * block + n] = lanes[v].tick(1.) + lanes[0].gain; }`,
+      '',
+      'reads "lanes[0].gain", which another iteration writes',
+    ],
+    [
+      'another invocation writes the element',
+      `${FRAMES} { lanes[v].phase += 1.; lanes[v + 1].phase += 1.; }`,
+      '',
+      'writes "lanes[v].phase", an element two iterations can share',
+    ],
+    [
+      'a barrier in the loop',
+      'for (let n: u32 = 0; n < 4; n++) { out[v * 4 + n] = lanes[v].tick(1.); storageBarrier(); }',
+      '',
+      'calls storageBarrier(), and an iteration of a loop is not a workgroup',
+    ],
+    [
+      'a barrier in a helper that the loop calls',
+      'for (let n: u32 = 0; n < 4; n++) { out[v * 4 + n] = lanes[v].tick(1.); meet(); }',
+      'function meet(): void { storageBarrier(); }\n',
+      'calls storageBarrier(), and an iteration of a loop is not a workgroup',
+    ],
+    [
+      'a return out of the loop before the store',
+      `${FRAMES} { out[v * block + n] = lanes[v].tick(1.); if (lanes[v].t > 2) { return; } }`,
+      '',
+      'returns from inside it',
+    ],
+    [
+      'the counter of the inner loop as the index',
+      `${FRAMES} { out[v * block + n] = lanes[n].tick(1.); }`,
+      '',
+      'writes "lanes[n]", an element two iterations can share',
+    ],
+    [
+      'an index variable that the loop writes',
+      `let w = v; ${FRAMES} { out[v * block + n] = lanes[w].tick(1.); w = w + 1; }`,
+      '',
+      'writes "lanes[w]", an element two iterations can share',
+    ],
+    [
+      'a loop that writes the counter of the kernel loop',
+      `${FRAMES} { out[v * block + n] = lanes[v].tick(1.); v = v + 1; }`,
+      '',
+      'writes "v"',
+    ],
+  ];
+
+  it.each(REFUSED)('%s: the kernel is not lowered', (_label, body, extra, reason) => {
+    const { result, compiler, editor } = bothHalves(`"use typeshade";\n${kernel(body, '', extra)}`);
+    expect(compiler).toEqual([]);
+    const warnings = result.diagnostics.filter((d) => d.code === 'TS8070').map((d) => d.message);
+    expect(warnings.some((d) => d.includes(reason))).toBe(true);
+    expect(editor.some((d) => d.includes(reason))).toBe(true);
+    const m = result.module;
+    const plan = lowerKernel(
+      m.funcs.find((f) => f.name === 'k')!,
+      m,
+      proveKernels(m)[0]!,
+    );
+    expect('noGpu' in plan).toBe(true);
+  });
+
+  it('an atomic update of another array in the loop reads and writes no element', () => {
+    const body = `${FRAMES} { out[v * block + n] = lanes[v].tick(1.); counts[n % 4] += 1; }`;
+    const source = kernel(body, COUNTS);
+    const wgsl = emitModuleAt(lowered(source).plan.module, wgslBackend, 'O2');
+    expect(wgsl).toMatch(/atomicAdd\(&counts/);
+    expect(holdsALocal(source)).toBe(true);
+    holdsTypeScriptsValue(source, 5, [[0, 0, 0, 0]]);
+  });
+
+  it('a break stores what the trips before it wrote', () => {
+    const body = `${FRAMES} { lanes[v].phase += 1.; lanes[v].t += 1; if (n == 2) { break; } out[v * block + n] = lanes[v].phase; }`;
+    expect(holdsALocal(kernel(body))).toBe(true);
+    for (const block of [1, 3, 6]) holdsTypeScriptsValue(kernel(body), block);
+  });
+
+  it('a later kernel loop reads the stored elements of the other invocations', () => {
+    const source = `${CUE}export function k(out: array<f32>, lanes: array<Cue>, block: u32): void {
+  for (let v: u32 = 0; v < lanes.length; v++) { ${TICKS} }
+  for (let v: u32 = 0; v < lanes.length; v++) { out[v] = lanes[(v + 1) % lanes.length].phase + lanes[0].gain; }
+}`;
+    expect(holdsALocal(source)).toBe(true);
+    holdsTypeScriptsValue(source, 4);
   });
 });
