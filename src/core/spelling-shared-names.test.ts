@@ -154,6 +154,27 @@ describe('a name that the host reads keeps its spelling (issue #2577, Rule 3.2)'
     expect(result.wgsl).toMatch(/@fragment\s+fn A_K\(/);
   });
 
+  it('for an entry point beside a constant, where another name takes a fresh spelling', () => {
+    for (const other of [
+      `namespace B { export const K: f32 = 4.; }\nfunction B_K(y: f32): f32 { ${loop('y')} }`,
+      `namespace B { export const K: f32 = 4.; }\nfunction fract(y: f32): f32 { ${loop('y')} }`,
+    ]) {
+      const called = other.includes('fract') ? 'fract' : 'B_K';
+      const { result } = bothTake(
+        `"use typeshade"\nnamespace A { export const K: f32 = 2.; }\n${other}\n` +
+          `@fragment export function A_K(uv: location<0, vec2>): vec4 { return vec4(A.K * B.K * ${called}(uv.y)); }\n`,
+      );
+      for (const [text, pattern] of [
+        [result.wgsl!, WGSL_DECLARATION],
+        [emitGlslModule(result.module, 'fragment'), GLSL_DECLARATION],
+      ] as const) {
+        const names = declaredIn(text, pattern);
+        expect(names).toEqual([...new Set(names)]);
+      }
+      expect(result.wgsl).toMatch(/@fragment\s+fn A_K\(/);
+    }
+  });
+
   it('for a binding whose struct has the name of a constant or of a function', () => {
     for (const member of [
       'export const K: f32 = 2.;',

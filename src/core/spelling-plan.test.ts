@@ -470,6 +470,20 @@ describe('a name that two kinds of declaration share (issue #2577)', () => {
     }
   });
 
+  it('respells the constant beside a binding that the host names', () => {
+    const plan = planSpellings(
+      moduleOf({
+        consts: [constOf('A_K')],
+        bindings: [
+          { name: 'A_K', group: 0, binding: 0, space: 'uniform', owner: 'host', type: f32T },
+        ],
+      }),
+    );
+    for (const target of [plan.wgsl, plan.glsl]) {
+      expect(valuesOf(target)).toEqual([target.consts.get('A_K')!]);
+    }
+  });
+
   it('respells the function alone beside a constant', () => {
     const plan = planSpellings(moduleOf({ consts: [constOf('A_K')], funcs: [helper('A_K')] }));
     for (const target of [plan.wgsl, plan.glsl]) {

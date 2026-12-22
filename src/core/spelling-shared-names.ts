@@ -17,14 +17,15 @@ export function sharedNames(
   const entries = m.funcs
     .filter((f) => target === 'wgsl' && stageOf(f) !== undefined)
     .map((f) => f.name);
+  const hostBindings = m.bindings.filter((b) => b.owner === 'host').map((b) => b.name);
   const values = [
     ...m.consts.map((c) => c.name),
     ...(m.vars ?? []).map((v) => v.name),
     ...(m.overrides ?? []).map((o) => o.name),
-    ...m.bindings.filter((b) => b.owner === 'host').map((b) => b.name),
+    ...hostBindings,
   ];
   return {
-    besideValue: new Set([...entries, ...hostStructs]),
+    besideValue: new Set([...entries, ...hostStructs, ...hostBindings]),
     besideStruct: new Set([...entries, ...values]),
     besideFunction: new Set([...values, ...m.structs.map((s) => s.name)]),
   };
