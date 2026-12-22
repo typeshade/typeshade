@@ -55,9 +55,9 @@ import { gzipSync } from 'node:zlib';
  * The bytes were not measured for each module. Lower it when a change brings the number down.
  * Raised to 8340 on 2026-12-22 (createDevice() refuses an unknown option key, OD-13), the measured
  * number: the list of the keys and its refusal.
- * Raised to 8383 on 2026-12-22 (#2718), the measured number: the kernel loops on WebGL2 size their
- * textures in the new modules `core/gl-texture-size.ts` and `core/gl-lost-context.ts`. */
-export const EAGER_SLACK_BYTES = 8383;
+ * Set to 8328 on 2026-12-22, the measured number: the kernel loops on WebGL2 size their textures in
+ * the new modules `core/gl-texture-size.ts` and `core/gl-lost-context.ts` (#2718). */
+export const EAGER_SLACK_BYTES = 8328;
 
 /** The most bytes of a module that only the eager chunk with the compiler holds. A module a
  *  runtime helper imports and the compiler uses more of brings a few hundred bytes. */
