@@ -1,6 +1,6 @@
 import type ts from 'typescript';
 import type { StructField } from '../../../core/ir/nodes.js';
-import { takeIntegerReads } from '../abstract-const/integer-reads.js';
+import { shareIntegerReads } from '../abstract-const/integer-reads.js';
 import type { ValueFacts } from '../binding-model.js';
 import { typeKey, type ShaderType } from '../../../core/ir/types.js';
 
@@ -70,7 +70,7 @@ export function wantLiteralClass(
   if (have !== undefined && sameShape(have, wish)) {
     for (const c of wish.captures) {
       const before = have.captures.find((h) => h.decl === c.decl);
-      takeIntegerReads(c.facts.abstract, before?.facts.abstract, node);
+      shareIntegerReads(c.facts.abstract, before?.facts.abstract);
     }
     entriesOf(known, sourceFile).set(node, wish);
     return;
