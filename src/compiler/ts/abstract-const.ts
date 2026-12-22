@@ -71,6 +71,7 @@ import {
 import { provesI32Minimum } from './abstract-const/i32-minimum.js';
 import { editKeepsQuotient } from './abstract-const/quotient-edit.js';
 import { declarationChange } from './abstract-const/declaration-change.js';
+import { reassignedAnywhere } from './abstract-const/reassigned-anywhere.js';
 import {
   READING_DEPTH,
   READING_ROUNDS,
@@ -3240,25 +3241,6 @@ export function refuseTwoReadings(
   let list = readingsRefusalsOf.get(sourceFile);
   if (list === undefined) readingsRefusalsOf.set(sourceFile, (list = []));
   list.push(r);
-}
-
-export function reassignedAnywhere(d: ts.VariableDeclaration): boolean {
-  if (!ts.isIdentifier(d.name)) return false;
-  const name = d.name.text;
-  return identifiersNamed(d.getSourceFile(), name).some((id) => {
-    if (id === d.name) return false;
-    const p = skipParenUp(id);
-    const parent = p.parent;
-    const target =
-      (ts.isBinaryExpression(parent) &&
-        parent.left === p &&
-        parent.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
-        parent.operatorToken.kind <= ts.SyntaxKind.LastAssignment) ||
-      ((ts.isPrefixUnaryExpression(parent) || ts.isPostfixUnaryExpression(parent)) &&
-        (parent.operator === ts.SyntaxKind.PlusPlusToken ||
-          parent.operator === ts.SyntaxKind.MinusMinusToken));
-    return target && declarationOf(name, id) === d;
-  });
 }
 
 function writesResult(f: ts.SignatureDeclaration): boolean {
