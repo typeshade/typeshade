@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { bothRefuse, bothTake } from '../../testing/both-halves.js';
+import { bothHalves, bothRefuse, bothTake } from '../../testing/both-halves.js';
 import { compileModule } from '../../core/oracle.js';
 import { optimizeAt, type OptLevel } from '../../core/passes/opt/optimize.js';
 
@@ -60,6 +60,29 @@ describe('a comparison of written numbers has one value at every level (#2599)',
     expect(result.eval('t', [1, 1, 1])).toBe(value ? 1 : 0);
     expect(result.wgsl).toContain(`return ${value ? '1' : '0'};`);
   });
+
+  it.each([
+    'const k = 16777217.;\n  return k > 16777216. ? 1 : 0;',
+    'return (16777217. as number) > 16777216. ? 1 : 0;',
+    'return Math.max(16777217., 1.) > 16777216. ? 1 : 0;',
+    'return Math.PI > 3.14159265 ? 1 : 0;',
+  ])('orders a named, a wrapped and a Math constant exactly: %s', (body) => {
+    const { result } = bothTake(program(body));
+    expect(valuesAt(body)).toEqual(at(1));
+    expect(result.wgsl).toContain('return 1;');
+  });
+
+  it.each(['1. < 2.', '(5|0) / 2 > 2'])(
+    'keeps the refusal of a function that only a loop over %s leaves, in both halves',
+    (condition) => {
+      const { compiler, editor } = bothHalves(
+        program(`while (${condition}) {\n    return 1;\n  }`),
+      );
+      expect(compiler).toHaveLength(1);
+      expect(compiler[0]).toContain('typeshade TS8021: ');
+      expect(editor).not.toEqual([]);
+    },
+  );
 
   it('takes the comparison as the initializer of a module constant', () => {
     const { result } = bothTake(

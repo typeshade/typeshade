@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import type ts from 'typescript';
 import type { CmpOp, Expr } from '../../../../core/ir/nodes.js';
 import { boolT } from '../../../../core/ir/types.js';
 import { noteWrittenDivisionRead } from '../../abstract-const.js';
@@ -10,7 +10,10 @@ import {
 import { refuseHeldComparison } from '../integer-quotient.js';
 import { convertedValue } from '../../rounded-float-lit.js';
 import { foldNumericLit } from '../../fold-numeric-lit.js';
+import type { LoweringScope } from '../../context.js';
+import { foldConstNumber } from '../../loop-bound/fold-const.js';
 import { skipParens } from './parentheses.js';
+import { isLoopCondition, isWrittenNumber } from './written-number.js';
 
 const VERDICT: Readonly<Record<CmpOp, (a: number, b: number) => boolean>> = {
   '<': (a, b) => a < b,
@@ -21,33 +24,31 @@ const VERDICT: Readonly<Record<CmpOp, (a: number, b: number) => boolean>> = {
   '!=': (a, b) => a !== b,
 };
 
-function isWrittenNumber(e: ts.Expression): boolean {
-  const n = skipParens(e);
-  if (ts.isNumericLiteral(n)) return true;
-  if (ts.isPrefixUnaryExpression(n)) return isWrittenNumber(n.operand);
-  return ts.isBinaryExpression(n) && isWrittenNumber(n.left) && isWrittenNumber(n.right);
-}
-
 export function compareExactly(
   cmp: CmpOp,
+  node: ts.BinaryExpression,
   operands: readonly (readonly [Expr, ts.Expression])[],
   sourceFile: ts.SourceFile,
+  scope: LoweringScope,
 ): Expr | undefined {
   const orders = cmp !== '==' && cmp !== '!=';
-  let exact = orders && operands.every(([, n]) => isWrittenNumber(n));
+  const written = orders && operands.every(([, n]) => isWrittenNumber(n));
+  let exact = written;
   for (const [e, n] of operands) {
     exact ||= pendingKindlessRefusal(e) === 'quotient';
     readKindlessExactly(e);
     refuseHeldComparison(e);
     if (isIntegerQuotient(e)) noteWrittenDivisionRead(skipParens(n), sourceFile, 'read');
   }
+  if (!exact || isLoopCondition(node)) return undefined;
   const [a, b] = operands.map(([e, n]) => {
+    if (written) return foldConstNumber(e, scope);
     const lit = foldNumericLit(e);
     return lit.op === 'lit' && typeof lit.value === 'number'
       ? convertedValue(lit.value, e, n)
       : undefined;
   });
-  return exact && a !== undefined && b !== undefined
+  return a !== undefined && b !== undefined
     ? { op: 'lit', type: boolT, value: VERDICT[cmp](a, b) }
     : undefined;
 }

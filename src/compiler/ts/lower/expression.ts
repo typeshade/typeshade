@@ -602,7 +602,7 @@ function lowerBinary(
   if (cmp !== undefined) {
     if (typeKey(left.type) === 'f32' && typeKey(right.type) === 'f32') {
       const operands = [[left, node.left] as const, [right, node.right] as const];
-      const exact = compareExactly(cmp, operands, sourceFile);
+      const exact = compareExactly(cmp, node, operands, sourceFile, scope);
       if (exact !== undefined) return exact;
     }
     if (f64WidenResultType(left.type, right.type, '-') !== undefined) {
