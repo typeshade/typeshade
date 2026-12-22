@@ -7,11 +7,11 @@ export const DEVICE_LOSS_AND_ERRORS_ROWS: readonly Row[] = [
     name: '`GPUDevice.lost`',
     covers: ['GPUDevice.lost'],
     evidence:
-      'src/runtime/runtime.ts#SubmitResult|Runtime.info; src/core/host-entry.ts#GpuDevice.lost; src/rhi/webgl2.ts#GlDevice.destroy',
+      'src/runtime/runtime.ts#SubmitResult; src/runtime/device/types.ts#Device.info; src/core/host-entry.ts#GpuDevice.lost; src/rhi/webgl2.ts#GlDevice.destroy',
     webgpu: andGap(
       raw(
-        'Runtime.device',
-        'rt.device.lost is a property of the GPUDevice that Runtime.device gives. The call layer reads it only to drop a lost device, so the next call requests another (src/core/host-entry.ts#GpuDevice.lost)',
+        'Device.native',
+        'device.native.lost is a property of the GPUDevice that Device.native gives. The call layer reads it only to drop a lost device, so the next call requests another (src/core/host-entry.ts#GpuDevice.lost)',
       ),
       8,
       'no typed surface reports the loss to the host',
@@ -19,8 +19,8 @@ export const DEVICE_LOSS_AND_ERRORS_ROWS: readonly Row[] = [
     ),
     webgl2: andGap(
       raw(
-        'Runtime.device',
-        'isContextLost is a member of the context Runtime.device is; the runtime loses the context it made with WEBGL_lose_context (`GlDevice.destroy` of `src/rhi/webgl2.ts`)',
+        'Device.native',
+        'isContextLost is a member of the context Device.native is; `dispose()` loses no context, so a host that wants to lose one passes its own through `createDevice({ device })`',
       ),
       8,
       'no typed surface reports the loss to the host',
@@ -57,9 +57,9 @@ export const DEVICE_LOSS_AND_ERRORS_ROWS: readonly Row[] = [
     kind: 'WebGPU interface member',
     name: '`GPUDevice.onuncapturederror`',
     covers: ['GPUDevice.onuncapturederror'],
-    evidence: 'src/runtime/runtime.ts#SubmitResult|Runtime.info',
+    evidence: 'src/runtime/runtime.ts#SubmitResult; src/runtime/device/types.ts#Device.info',
     webgpu: andGap(
-      raw('Runtime.device', 'rt.device'),
+      raw('Device.native', 'device.native'),
       8,
       'no typed surface reports an uncaptured error',
       639,

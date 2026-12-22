@@ -54,3 +54,6 @@ export interface Binding {
 export const writeRules = (b: Binding): Binding => b.capture?.of ?? b;
 
 export const irNameOf = (b: Binding): string => b.irName ?? b.name;
+
+export const refusesWrite = (rules: Binding, through: boolean): boolean =>
+  !rules.mutable || (!through && rules.toVar !== undefined);

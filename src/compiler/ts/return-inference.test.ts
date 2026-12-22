@@ -240,7 +240,7 @@ export function run(k: f32): f32 {
     expect(emitModuleAt(r.module, 'O1')).toContain(
       'fn A_scale(self_: ptr<function, A>, d: f32) -> f32 {',
     );
-    expect(compileKept(src).glsl!.fragment).toContain('float A_twice(A self_) {');
+    expect(compileKept(src).glsl!.fragment).toContain('float A_twice_run_a() {');
   });
 
   it('a method that changes its object and returns a value, as the one that writes its type', () => {

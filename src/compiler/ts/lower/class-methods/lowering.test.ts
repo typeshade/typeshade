@@ -35,10 +35,15 @@ ${ENTRY}
     expect(w).toContain('Rng_skip(&g);');
   });
 
-  it('is inout on GLSL ES 3.00', () => {
-    const glsl = take(source).result.glsl?.fragment ?? '';
-    expect(glsl).toContain('float Rng_next(inout Rng self_) {');
-    expect(glsl).toContain('void Rng_skip(inout Rng self_) {');
+  it('is inout on GLSL ES 3.00, and on a local is read and written by its name (change 0199)', () => {
+    const halves = take(source);
+    const modes = halves.result.module.funcs.flatMap((f) =>
+      f.params.filter((p) => p.name === 'self_').map((p) => `${f.name} ${p.mode ?? 'in'}`),
+    );
+    expect(modes).toEqual(['Rng_next inout', 'Rng_skip inout', 'Rng_peek in']);
+    const glsl = halves.result.glsl?.fragment ?? '';
+    expect(glsl).toContain('float Rng_next_fs_g() {');
+    expect(glsl).toContain('void Rng_skip_fs_g() {\n  fs_g.state += 1u;');
   });
 
   it('returns a value that a larger expression reads in source order', () => {
