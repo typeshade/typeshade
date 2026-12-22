@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from '../compile.js';
 import { apiChildProcesses } from './api-child-processes.js';
 import { withSharedApi } from './session.js';

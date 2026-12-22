@@ -23,7 +23,7 @@ The `tshc` command. Score 9: 15 files, one distinct domain, the Node boundary in
 - Paths use forward slashes. `bin.ts` converts `cwd`.
 - `bin.ts` reads the version from the nearest `package.json`, so it works from source and from `dist`.
 
-- Tests sit beside the source and import `vitest` explicitly.
+- Tests sit beside the source and import from `bun:test` explicitly.
 - `ignore.ts` reads `.gitignore` for the directory walk. `paths.ts` holds the shared path rules.
 - `format.ts` backs `tshc format`.
 

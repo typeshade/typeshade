@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compileTsSource } from './source-file.js';
 import { compile, type CompileResult } from './compile.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';

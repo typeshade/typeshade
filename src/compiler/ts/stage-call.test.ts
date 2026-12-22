@@ -1,6 +1,6 @@
 // Verifies: Rule 1.8, Rule 6.7, Rule 8.1, Rule 12.4 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from './compile.js';
 import { bothHalves } from '../../testing/both-halves.js';
 import { hostFace } from './host-face.js';

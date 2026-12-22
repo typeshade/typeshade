@@ -1,6 +1,6 @@
 // Verifies: Rule 6.3 (docs/language-design.md; traced in reqs/).
 
-import { describe, it } from 'vitest';
+import { describe, it } from 'bun:test';
 import { bothRefuse } from '../../testing/both-halves.js';
 
 const MUST_BE_CONSTANT =

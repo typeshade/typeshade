@@ -32,6 +32,7 @@ import {
   isSpreadElement,
 } from 'typescript/ast/is';
 import { hasNoWrittenResult, hasNoWrittenType } from '../written-annotation.js';
+import { calleeAt, declaredLocally } from './callee-at.js';
 
 type Scalar = 'f32' | 'i32' | 'u32';
 
@@ -181,14 +182,7 @@ export function eachValueChild<T>(
 ): T | undefined {
   if (isElementAccessExpression(node)) return visit(node.expression);
   if (isConditionalExpression(node)) return visit(node.whenTrue) ?? visit(node.whenFalse);
-  if (
-    isCallExpression(node) &&
-    isIdentifier(node.expression) &&
-    node.expression.text === 'select' &&
-    node.arguments.length === 3
-  ) {
-    return visit(node.arguments[0]!) ?? visit(node.arguments[1]!);
-  }
+  if (isSelectCall(node)) return visit(node.arguments[0]!) ?? visit(node.arguments[1]!);
   return node.forEachChild(visit);
 }
 
@@ -248,7 +242,9 @@ function isSelectCall(n: Node): n is CallExpression {
     isCallExpression(n) &&
     isIdentifier(n.expression) &&
     n.expression.text === 'select' &&
-    n.arguments.length === 3
+    n.arguments.length === 3 &&
+    !declaredLocally('select', n) &&
+    calleeAt('select', n) === undefined
   );
 }
 

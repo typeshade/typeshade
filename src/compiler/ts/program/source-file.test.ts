@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { ScriptKind, SyntaxKind } from 'typescript/ast';
 import type { Node } from 'typescript/ast';
 import { isFunctionDeclaration, isInterfaceDeclaration } from 'typescript/ast/is';

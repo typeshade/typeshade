@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'bun:test';
+import { mock } from 'bun:test';
 import type { CpuValue } from './cpu-runtime.js';
 import { fuseSlot } from './fuse-scope.js';
 import type { GeneratedCpu } from './host-entry.js';
@@ -8,7 +9,7 @@ import { markGrowing, MOST_PUSHED, pushedLength, startPushesAt } from './push-co
 import { PastGrowth, PUSHED_BUILTINS, pushOnto } from './pushed-index.js';
 import { handleOf, ResidentArrayState } from './resident.js';
 
-vi.mock('./host-kernel.js', () => ({
+mock.module('./host-kernel.js', () => ({
   callKernel: (cpu: GeneratedCpu, k: KernelFace, _argc: number, args: unknown[]) => {
     try {
       const copies = args.map((a) =>

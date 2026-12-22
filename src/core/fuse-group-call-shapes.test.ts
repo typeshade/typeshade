@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { groupCalls, onLaterTier, type GroupCall } from './fuse-group.js';
 import type { FuseArray, FuseLoop, KernelFace, KernelParam } from './host-kernel.js';
 import type { Tier } from './tiers.js';

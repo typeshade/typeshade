@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { withSharedApi } from '../../compiler/ts/program/session.js';
 import { countRequests, requestTotal } from '../../testing/typescript-api-handles.js';
 import { createTypeshadeLanguageService } from '../service.js';

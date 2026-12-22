@@ -5,6 +5,7 @@ import {
   forgetReactor,
   reactorRestart,
   runningReactor,
+  runningReactorFromDisk,
   startReactor,
   stoppedReactorModule,
   type WasmModule,
@@ -107,7 +108,8 @@ export function resetCompilerTransport(): void {
 
 export function transportLeftChanged(): string[] {
   const left: string[] = [];
-  if (runningReactor() !== undefined) left.push('a wasm reactor runs');
+  const hostDefault = runningReactorFromDisk() && !compilerHost().nativeTransportResolves();
+  if (runningReactor() !== undefined && !hostDefault) left.push('a wasm reactor runs');
   if (stoppedReactorModule() !== undefined) left.push('a stopped wasm module is kept');
   if (pending !== undefined || reactorRestart() !== undefined) left.push('a start is pending');
   if (compilerHostReplaced()) left.push('the compiler host is replaced');

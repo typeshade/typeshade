@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { fakeGl } from '../../rhi/webgl2-fake-gl.js';
 import type { GlComputeProgram } from '../passes/gl-compute.js';
 import { imageIn, imageOut } from './storage-textures.js';

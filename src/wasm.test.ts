@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'bun:test';
 import { bothRefuse } from './testing/both-halves.js';
 import { browserLikeHost } from './testing/browser-like-host.js';
 import { compile } from './compiler/ts/compile.js';

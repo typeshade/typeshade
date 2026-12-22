@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { SyntaxKind } from 'typescript/ast';
 import type { ClassElement, NamedMemberBase, TypeElement } from 'typescript/ast';
 import { isClassDeclaration, isIdentifier, isInterfaceDeclaration } from 'typescript/ast/is';
@@ -33,7 +33,7 @@ describe('optionalMarkOf', () => {
   it('reads the question mark of a property and a method from postfixToken', () => {
     for (const name of ['size', 'area', 'time']) {
       expect(member(name).postfixToken?.kind, name).toBe(SyntaxKind.QuestionToken);
-      expect(optionalMarkOf(member(name)), name).toBe(member(name).postfixToken);
+      expect<unknown>(optionalMarkOf(member(name)), name).toBe(member(name).postfixToken);
     }
   });
 

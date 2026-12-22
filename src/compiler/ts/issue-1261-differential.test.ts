@@ -7,7 +7,7 @@ import {
   isPrefixUnaryExpression,
 } from 'typescript/ast/is';
 import { parseSourceFile } from './program/source-file.js';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from './compile.js';
 import { checkDocumentsIn } from '../../language-service/check.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';

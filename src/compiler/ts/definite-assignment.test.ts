@@ -1,5 +1,5 @@
 // Verifies: Rule 7.6, Rule 8.25, Rule 12.7 (docs/language-design.md; traced in reqs/).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { parseSourceFile } from './program/source-file.js';
 import { withInMemoryProject } from './program/in-memory-program.js';
 import { compile } from './compile.js';

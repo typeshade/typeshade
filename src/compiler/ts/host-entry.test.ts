@@ -2,7 +2,7 @@
 // Verifies: Rule 8.21 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 11.7 (docs/language-design.md; traced in reqs/).
 
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'bun:test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -238,7 +238,7 @@ describe('the host view of an entry', () => {
       bucket!.push(`TS${d.code}`);
     }
     cases.forEach(([name, , want], i) => {
-      expect(errors.get(files[i]!), name).toEqual(want);
+      expect<unknown>(errors.get(files[i]!), name).toEqual(want);
     });
   });
 });
@@ -716,8 +716,8 @@ declare const shape: storage<array<u32>, "read_write">;
       bucket!.push(`TS${d.code}`);
     }
     cases.forEach(([count, want], i) => {
-      expect(errors.get(files[i]!), count).toEqual(want);
-      expect(edited(host(count)), count).toEqual(want);
+      expect<unknown>(errors.get(files[i]!), count).toEqual(want);
+      expect<unknown>(edited(host(count)), count).toEqual(want);
     });
     const text = host('{ indirect: counts, offset: 3 }');
     const info = editorOn(text, (editor) => editor.quickInfoAt(app, text.indexOf('mark({') + 1));

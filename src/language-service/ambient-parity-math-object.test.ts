@@ -8,7 +8,7 @@ import {
 import type { Declaration } from 'typescript/ast';
 import { getNameOfDeclaration } from 'typescript/ast/utils';
 import { parseSourceFile } from '../compiler/ts/program/source-file.js';
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import {
   createTypeshadeLanguageServiceWith,
   analyzeSourceFile,

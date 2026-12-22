@@ -1,7 +1,7 @@
 // Verifies: Rule 12.4 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 12.7, Rule 2.1 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { DiagnosticCategory } from 'typescript/sync';
 import type { Diagnostic } from 'typescript/sync';
 import { typeScriptDiagnosticsFrom } from './diagnostics.js';

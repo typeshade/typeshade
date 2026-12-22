@@ -9,6 +9,7 @@ export type WasmModule = ReactorWasm.Module;
 interface Running {
   readonly module: WasmModule;
   readonly instance: WasmReactorInstance;
+  readonly fromDisk: boolean;
 }
 
 const QUIET = { stdout: (): void => undefined, stderr: (): void => undefined };
@@ -33,9 +34,17 @@ export function stoppedReactorModule(): WasmModule | undefined {
   return stopped;
 }
 
-export function useReactor(module: WasmModule, instance: WasmReactorInstance): void {
+export function runningReactorFromDisk(): boolean {
+  return running?.fromDisk === true;
+}
+
+export function useReactor(
+  module: WasmModule,
+  instance: WasmReactorInstance,
+  fromDisk = false,
+): void {
   new WasmTransport({ instance }).close();
-  running = { module, instance };
+  running = { module, instance, fromDisk };
   stopped = undefined;
 }
 
@@ -51,7 +60,7 @@ export function startReactorFromDisk(): WasmReactorInstance | undefined {
   if (mismatch !== undefined) throw new CompilerNotInitialized('no-build', mismatch);
   try {
     const module = new (wasmGlobal().Module)(found.bytes);
-    useReactor(module, instantiateWasmSync(module, QUIET));
+    useReactor(module, instantiateWasmSync(module, QUIET), true);
   } catch (error) {
     throw new CompilerNotInitialized('no-build', error);
   }
@@ -68,11 +77,12 @@ export type Restart = 'restarted' | 'restarting' | 'stopped';
 
 export function restartReactor(): Restart {
   const module = running?.module;
+  const fromDisk = running?.fromDisk === true;
   stopReactor();
   if (module === undefined) return 'stopped';
   if (compilerHost().syncWasmStart) {
     try {
-      useReactor(module, instantiateWasmSync(module, QUIET));
+      useReactor(module, instantiateWasmSync(module, QUIET), fromDisk);
       return 'restarted';
     } catch {
       return 'stopped';

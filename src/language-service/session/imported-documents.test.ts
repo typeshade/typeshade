@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { DocumentStore } from './document-store.js';
 import { ImportedDocuments } from './imported-documents.js';
 import { RevisionClock } from './revision-clock.js';

@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { fn, module, vec4, vec2, f32, u32T, vec4fT, vec2fT, f32T, voidT } from './ir/index.js';
 import { ioStruct, location, builtin } from './sot.js';
 import { reflect, type EntryIoField } from './reflect.js';

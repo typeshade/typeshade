@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { ScriptTarget } from 'typescript/ast';
 import { ModuleKind, ModuleResolutionKind } from 'typescript/sync';
 import type { RawCompilerOptions } from 'typescript/sync';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'bun:test';
 import { openProject } from './compiler/ts/program/open-project.js';
 import { diagnosticLines, preEmitDiagnostics } from './testing/diagnostic-lines.js';
 

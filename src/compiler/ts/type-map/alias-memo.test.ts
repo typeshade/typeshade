@@ -1,7 +1,7 @@
 import type { Node, SourceFile, TypeNode } from 'typescript/ast';
 import { isFunctionDeclaration, isTypeAliasDeclaration } from 'typescript/ast/is';
 import { parseSourceFile } from '../program/source-file.js';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import type { ShaderType } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { mapTsTypeToShaderType } from '../type-map.js';

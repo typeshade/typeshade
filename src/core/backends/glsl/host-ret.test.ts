@@ -1,5 +1,5 @@
 // Verifies: Rule 3.4 (docs/language-design.md; traced in reqs/).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { f32T, fn, module, vec4 } from '../../ir/index.js';
 import { hostUniform } from '../../sot.js';
 import { emitGlslModule } from '../glsl.js';

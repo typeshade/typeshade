@@ -5,7 +5,7 @@ import {
   isTypeParameterDeclaration,
 } from 'typescript/ast/is';
 import { parseSourceFile } from '../../../compiler/ts/program/source-file.js';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { COREDEF } from '../../../core/builtins/coredef.js';
 import { claimOf, OVERLAID_COREDEF } from '../../../core/builtins/overlay.js';
 import { SHADE_DTS } from '../../ambient.js';

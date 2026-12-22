@@ -1,5 +1,5 @@
 import { createRequire } from 'node:module';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { bothRefuse } from '../../testing/both-halves.js';
 import { browserLikeHost } from '../../testing/browser-like-host.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';

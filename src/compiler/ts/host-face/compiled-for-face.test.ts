@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { bothRefuse } from '../../../testing/both-halves.js';
 import { browserLikeHost } from '../../../testing/browser-like-host.js';
 import { hostFace } from '../host-face.js';

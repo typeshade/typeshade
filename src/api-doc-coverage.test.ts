@@ -62,7 +62,7 @@
 // exactly the symbols the reference stops rendering; arm A6 pins that tagged set both ways so
 // a tag can never retire a doc obligation without review.
 
-import { afterAll, describe, it, expect } from 'vitest';
+import { afterAll, describe, it, expect } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -385,7 +385,7 @@ describe('X-GIS #1695 — the public surface is fully accounted for', () => {
     // already listed, and the failure worth catching is a new subpath being added and
     // silently escaping the doc contract. It is the surface snapshot's pin too:
     // `api-surface.test.ts` reads the same `API_SUBPATHS` and checks it against nothing else.
-    expect(
+    expect<unknown>(
       [...API_SUBPATHS, ...NOT_API_SUBPATHS].sort(),
       'the package manifest exports a subpath this gate does not classify. Add it to ' +
         'API_SUBPATHS in api-subpaths.ts (it owes documentation and a section of ' +

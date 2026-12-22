@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import type { CpuValue } from '../cpu-runtime.js';
 import { f32T, matT, u32T, vec2fT, type FuncDecl, type Stmt } from '../ir/index.js';
 import { autoVars } from '../passes/opt/index.js';

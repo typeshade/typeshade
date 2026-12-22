@@ -1,6 +1,6 @@
 // Verifies: Rule 11.11.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { downsample } from '../../core/mip-filter.js';
 import { cpuDevice } from '../cpu.js';
 import { recordingRhi } from '../recording-rhi.js';

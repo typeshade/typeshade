@@ -6,7 +6,7 @@
 //
 // Verifies: Rule 11.11.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { examples } from '../../examples/index.js';
 import { shadeExamples } from '../../examples/_shade.js';
 import { compile } from '../compiler/ts/compile.js';

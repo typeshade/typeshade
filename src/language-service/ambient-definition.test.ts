@@ -6,7 +6,7 @@ import type { CallExpression, FunctionDeclaration, JSDoc, Node } from 'typescrip
 import { isCallExpression, isFunctionDeclaration } from 'typescript/ast/is';
 import { getNameOfDeclaration } from 'typescript/ast/utils';
 import { parseSourceFile } from '../compiler/ts/program/source-file.js';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bothTake } from '../testing/both-halves.js';
 import { AMBIENT_LIB_FILE_TEXT, SHADE_DTS } from './ambient.js';
 import { createTypeshadeLanguageService } from './service.js';

@@ -10,7 +10,7 @@ import {
   isStringLiteral,
 } from 'typescript/ast/is';
 import { parseSourceFile } from '../../compiler/ts/program/source-file.js';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'bun:test';
 import * as runtime from './runtime.js';
 import { callCompute as programCallCompute } from './entry-program.js';
 import { callDraw as drawCallDraw } from './draw.js';

@@ -6,7 +6,7 @@
 // extended-precision accumulation dot()/length() use, so the known answers run
 // under the SAME f32-rounding oracle as the scalar/vector suites.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import {
   fn,
   module,

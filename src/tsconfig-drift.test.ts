@@ -18,7 +18,7 @@
 // so the gate independently proves the JSONC reader recovers known witnesses from a
 // commented config.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { readFileSync, existsSync } from 'node:fs';
 import { dirname, resolve, relative, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';

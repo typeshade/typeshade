@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bothTake } from '../../../testing/both-halves.js';
 
 const BIG = 'array<array<f32, 300>, 300>';

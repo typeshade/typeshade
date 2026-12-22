@@ -15,7 +15,7 @@
 // The GLSL half corrected a guess made from the ES 3.00 spec, whose ternary takes any two
 // operands of one type. The driver is what the emitted code has to satisfy.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from '../compiler/ts/compile.js';
 import { compileModule } from './oracle.js';
 import { compileModuleJs } from './cpu-codegen.js';

@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'bun:test';
 import { browserLikeHost } from '../../../testing/browser-like-host.js';
 import { compile } from '../compile.js';
-import { replaceCompilerHost } from './compiler-host.js';
+import { compilerHost, replaceCompilerHost } from './compiler-host.js';
 import {
   resetCompilerTransport,
   startCompiler,
@@ -11,7 +11,7 @@ import {
   type PackagedWasm,
 } from './init-compiler.js';
 import { isSharedApi, withSharedApi } from './session.js';
-import { runningReactor } from './wasm-reactor.js';
+import { runningReactor, startReactorFromDisk } from './wasm-reactor.js';
 import { initCompiler } from '../../../wasm.js';
 
 const WASM_PATH = createRequire(import.meta.url).resolve(
@@ -140,6 +140,7 @@ describe('initCompiler', () => {
 
 describe('the guard that each test file leaves the compiler transport as it found it', () => {
   it('names a running reactor, a pending start and a replaced host, and nothing after a reset', async () => {
+    resetCompilerTransport();
     expect(transportLeftChanged()).toEqual([]);
     const started = initCompiler(WASM_PATH);
     expect(transportLeftChanged()).toEqual(['a start is pending']);
@@ -153,5 +154,14 @@ describe('the guard that each test file leaves the compiler transport as it foun
     restore();
     resetCompilerTransport();
     expect(transportLeftChanged()).toEqual([]);
+  });
+
+  it('names no reactor that the host started from disk because no native transport resolves', () => {
+    resetCompilerTransport();
+    startReactorFromDisk();
+    expect(transportLeftChanged()).toEqual(
+      compilerHost().nativeTransportResolves() ? ['a wasm reactor runs'] : [],
+    );
+    resetCompilerTransport();
   });
 });

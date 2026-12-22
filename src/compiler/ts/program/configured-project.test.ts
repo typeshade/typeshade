@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Project } from 'typescript/sync';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'bun:test';
 import { diagnosticLines } from '../../../testing/diagnostic-lines.js';
 import { heldSnapshots } from '../../../testing/typescript-api-handles.js';
 import { openConfiguredProject, withConfiguredProject } from './configured-project.js';
@@ -45,7 +45,7 @@ function fileDiagnostics(project: Project) {
 describe('withConfiguredProject', () => {
   it('reads the files of the configuration and finds no error in them', () => {
     const names = withConfiguredProject(config, ({ program }) => program.getRootFileNames());
-    expect(names).toEqual([join(root, 'a.ts')]);
+    expect<unknown>(names).toEqual([join(root, 'a.ts')]);
     expect(withConfiguredProject(config, fileDiagnostics)).toEqual([]);
   });
 
@@ -61,7 +61,7 @@ describe('withConfiguredProject', () => {
       rootFiles: [WRONG.fileName],
       files: [WRONG],
     });
-    expect(found).toEqual([WRONG.fileName]);
+    expect<unknown>(found).toEqual([WRONG.fileName]);
   });
 
   it('throws for a configuration that has an error', () => {

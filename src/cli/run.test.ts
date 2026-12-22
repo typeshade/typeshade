@@ -1,7 +1,7 @@
 // The `tshc` command over an in-memory host: argument handling, the directory walk and
 // the exit status. One test runs the real Node host (`bin.ts`) end to end.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import {
   existsSync,

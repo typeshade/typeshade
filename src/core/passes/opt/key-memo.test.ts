@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { keyOf } from './expr-utils.js';
 import { f32T, vec2fT } from '../../ir/index.js';
 import type { Expr } from '../../ir/index.js';

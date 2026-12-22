@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { lowerExpression } from './expression.js';
 import type { LoweringScope } from '../context.js';
 import { createLoweringScope } from './dispatch.js';

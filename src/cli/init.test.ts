@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { runCli, type CliHost } from './run.js';
 import { compile } from '../compiler/ts/compile.js';

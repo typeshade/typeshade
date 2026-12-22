@@ -10,7 +10,7 @@ import type {
 } from 'typescript/ast';
 import { isExpression } from 'typescript/ast/is';
 import { parseSourceFile } from './program/source-file.js';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { f32T, u32T, vec3fT } from '../../core/ir/types.js';
 import {
   captureExpressionRecords,

@@ -6,8 +6,8 @@
 //
 //   1. `hostExamples` (`typeshade/examples`) is the directories, in `_order.ts`'s order, with the
 //      text of each file as it is on disk: `hosts/index.ts` is `_registry.ts`'s output;
-//   2. each host's `run()`, imported here as an application imports it, through the Vite plugin
-//      in Vitest's pipeline (`vitest.config.ts`), gives on the CPU tier what the plain-JavaScript
+//   2. each host's `run()`, imported here as an application imports it, through the TypeShade plugin
+//      of `bun test` (`src/testing/bun-typeshade-plugin.ts`), gives on the CPU tier what the plain-JavaScript
 //      reference computes (`hosts/_reference.ts`). Node has no WebGPU and no WebGL2, so a kernel
 //      call and an entry call run on the CPU tier, and a draw paints a canvas whose one context is
 //      `2d`. `host-program` records frames on a device (surface §69), and this suite does not
@@ -18,7 +18,7 @@
 //
 // `bun run gate:journeys` runs the same `run()`s on headless WebGPU against the same reference.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

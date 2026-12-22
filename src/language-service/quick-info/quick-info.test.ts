@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { NO_LIBRARY_WARNING, bothTake } from '../../testing/both-halves.js';
 import { createTypeshadeLanguageService } from '../service.js';
 import { LanguageSession } from '../session/language-session.js';

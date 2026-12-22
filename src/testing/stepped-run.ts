@@ -1,4 +1,4 @@
-import { expect } from 'vitest';
+import { expect } from 'bun:test';
 import { bothTake } from './both-halves.js';
 import { uninlined } from '../core/testing/keep-helpers.js';
 import type { CpuValue } from '../core/cpu-runtime.js';

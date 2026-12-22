@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bothHalves } from '../../../testing/both-halves.js';
 import { collectCheckSites } from '../../../core/check-sites.js';
 import { compileModule } from '../../../core/oracle.js';

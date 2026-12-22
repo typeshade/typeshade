@@ -1,6 +1,6 @@
 import { isClassDeclaration } from 'typescript/ast/is';
 import { parseSourceFile } from './program/source-file.js';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { CAS_RESULT_STRUCTS, f32T } from '../../core/ir/types.js';
 import type { FuncDecl, StructDecl } from '../../core/ir/nodes.js';
 import { optionalT } from './optional/registry.js';

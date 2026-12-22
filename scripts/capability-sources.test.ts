@@ -15,7 +15,7 @@
 //     refusals that run `readWebGlInterfaces` assert no floor either.
 // The extension rule is held to the fixture through `parseWebGlExtensions`.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -364,7 +364,7 @@ describe('each table holds its sentinels', () => {
 
 describe('the capability constants are keys, and no other constant is', () => {
   it('the listed set is pinned, so a change to it is a reviewed diff of this test', () => {
-    expect([...CAPABILITY_CONSTANTS].sort()).toEqual(
+    expect<unknown>([...CAPABILITY_CONSTANTS].sort()).toEqual(
       [
         'LINE_LOOP',
         'TRIANGLE_FAN',

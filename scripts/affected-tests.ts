@@ -1,15 +1,16 @@
 // Select code-PR tests from the current static import graph, or audited document readers.
-// Runtime records can omit
-// conditional imports; opaque inputs and uncertain changes retain the applicable suite.
-// Usage: node --experimental-transform-types --disable-warning=ExperimentalWarning --import ./scripts/node/register.mjs scripts/affected-tests.ts [--base REF] [--documents] [--run [--shard I/N]]
+// Opaque inputs and uncertain changes retain the applicable suite.
+// Usage: bun scripts/affected-tests.ts [--base REF] [--documents] [--run [--shard I/N]]
 // Without --run, print a JSON plan. Without --base, keep the full applicable suite.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
-import { isAbsolute, relative, resolve } from 'node:path';
+import { isAbsolute, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { selectDocuments } from './doc-test-selection.js';
-import { classify as documentTests, Reader } from './doc-tests.js';
-import { testFiles } from './test-files.js';
+import { classify as documentTests } from './doc-tests.js';
+import { staticRelated } from './static-related.js';
+import { parseShard, type Shard } from './run-tests.js';
+import { testFiles } from './test-inventory.js';
 
 export interface Selection {
   mode: 'full' | 'affected';
@@ -24,61 +25,11 @@ export interface SelectionOptions {
   root: string;
   base?: string;
   documents?: boolean;
-  config?: string;
 }
 
-const slash = (path: string): string => path.replaceAll('\\', '/');
 const unique = (files: string[]): string[] => [...new Set(files)].sort();
 const message = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
-
-/** Use Vitest's public static resolver, including its configuration-dependency fallback. */
-export async function staticRelated(
-  root: string,
-  changed: string[],
-  config?: string,
-): Promise<string[]> {
-  const { createVitest } = await import('vitest/node');
-  const ctx = await createVitest({
-    root,
-    config,
-    run: true,
-    watch: false,
-    related: changed.map((file) => resolve(root, file)),
-    experimental: { recordDependencies: false },
-    reporters: [],
-  });
-  try {
-    const reader = new Reader({ conservative: true });
-    let opaqueSetup = false;
-    // The root globalSetup also runs for workspace projects, but Vitest's affected resolver
-    // only walks each project's setup. Other global inputs can read files outside that graph.
-    for (const project of [ctx.getRootProject(), ...ctx.projects]) {
-      const config = project.config;
-      if (config.globalSetup.length || config.environment !== 'node') {
-        opaqueSetup = true;
-        break;
-      }
-      const inputs = [
-        ...config.setupFiles,
-        ...config.snapshotSerializers,
-        config.runner,
-        config.snapshotEnvironment,
-        typeof config.diff === 'string' ? config.diff : undefined,
-      ].filter((file): file is string => typeof file === 'string');
-      if (inputs.some((file) => reader.reason(resolve(config.root, file)) !== undefined)) {
-        opaqueSetup = true;
-        break;
-      }
-    }
-    const specs = opaqueSetup
-      ? await ctx.globTestSpecifications()
-      : await ctx.getRelevantTestSpecifications();
-    return unique(specs.map((spec) => slash(relative(root, spec.moduleId))));
-  } finally {
-    await ctx.close();
-  }
-}
 
 /** Compute a plan without executing tests. Uncertain inputs broaden the plan, never empty it. */
 export async function selectTests(options: SelectionOptions): Promise<Selection> {
@@ -96,9 +47,6 @@ export async function selectTests(options: SelectionOptions): Promise<Selection>
     changed,
     base,
   });
-  // A document contract covers the repository's default Vitest configuration only.
-  if (options.documents && options.config)
-    return full('Custom configuration is outside the document audit.');
   if (options.documents && !options.base) {
     try {
       const listed = documentTests(root)
@@ -178,9 +126,9 @@ export async function selectTests(options: SelectionOptions): Promise<Selection>
     const opaque = documentTests(root, { conservative: true });
     if (opaque.length !== all.length || opaque.some((test) => !all.includes(test.file)))
       throw new Error('Input classification does not cover the test inventory.');
-    const related = await staticRelated(root, changed, options.config);
+    const related = staticRelated(root, changed);
     if (related.some((file) => isAbsolute(file) || !all.includes(file)))
-      throw new Error('Vitest returned a test outside the known inventory.');
+      throw new Error('The static resolver returned a test outside the known inventory.');
     const keep = new Set([
       ...related,
       ...opaque.filter((test) => test.reason !== undefined).map((test) => test.file),
@@ -203,18 +151,24 @@ export async function selectTests(options: SelectionOptions): Promise<Selection>
   }
 }
 
-interface Shard {
-  index: number;
-  count: number;
+export interface ShardPlan {
+  effective: number;
+  execute: boolean;
+  report: string;
 }
 
-function parseShard(value: string): Shard {
-  const match = /^([1-9]\d*)\/([1-9]\d*)$/.exec(value);
-  const index = Number(match?.[1]);
-  const count = Number(match?.[2]);
-  if (!Number.isSafeInteger(index) || !Number.isSafeInteger(count) || index > count)
-    throw new Error(`Invalid shard "${value}"; expected safe positive integers I/N with I <= N.`);
-  return { index, count };
+/** Partition the selected files, not specifications: a shard above the file count runs nothing. */
+export function planShard(shard: Shard, files: number): ShardPlan {
+  const effective = Math.min(shard.count, files);
+  const execute = shard.index <= effective;
+  return {
+    effective,
+    execute,
+    report:
+      `affected-tests: requested shard ${shard.index}/${shard.count}, ` +
+      `${files} files, ${effective} effective shards; ` +
+      (execute ? `running ${shard.index}/${effective}.` : 'no assigned files.'),
+  };
 }
 
 if (import.meta.main) {
@@ -228,14 +182,13 @@ if (import.meta.main) {
       if (arg === '--run') run = true;
       else if (arg === '--documents') options.documents = true;
       else if (
-        ['--root', '--base', '--config', '--shard'].includes(arg!) &&
+        ['--root', '--base', '--shard'].includes(arg!) &&
         args[i + 1] &&
         !args[i + 1]!.startsWith('--')
       ) {
         const value = args[++i]!;
         if (arg === '--base') options.base = value;
         else if (arg === '--root') options.root = resolve(value);
-        else if (arg === '--config') options.config = resolve(value);
         else shard = parseShard(value);
       } else throw new Error(`Unknown or incomplete argument: ${arg}`);
     }
@@ -253,66 +206,31 @@ if (import.meta.main) {
           process.env.GITHUB_STEP_SUMMARY,
           `\n### Unit test selection\n\n${summary}\n`,
         );
-      // An empty explicit set is a no-op; an argument-less Vitest invocation runs everything.
+      // An empty explicit set is a no-op; run-tests.ts with no file names runs everything.
       if (selection.files.length) {
-        const tests =
-          selection.mode === 'full' && !options.documents
-            ? []
-            : selection.files.map((file) => resolve(options.root, file));
+        const unfiltered = selection.mode === 'full' && !options.documents;
+        const tests = unfiltered ? [] : selection.files;
         let execute = true;
         let effectiveShard: string | undefined;
         if (shard) {
-          // Count specifications, not paths: one file can run in several projects. Resolve
-          // the same filters as the child, and never hide an unexpectedly empty suite.
-          const { createVitest } = await import('vitest/node');
-          const ctx = await createVitest({
-            root: options.root,
-            config: options.config,
-            run: true,
-            watch: false,
-            reporters: [],
-            experimental: { recordDependencies: false },
-          });
-          let specifications: number;
-          try {
-            specifications = (await ctx.globTestSpecifications(tests)).length;
-          } finally {
-            await ctx.close();
-          }
-          if (!specifications)
-            throw new Error(
-              'Selected tests resolved to no Vitest specifications; refusing an empty run.',
-            );
-          const count = Math.min(shard.count, specifications);
-          execute = shard.index <= count;
-          const report =
-            `affected-tests: requested shard ${shard.index}/${shard.count}, ` +
-            `${specifications} specifications, ${count} effective shards; ` +
-            (execute ? `running ${shard.index}/${count}.` : 'no assigned specifications.');
-          console.error(report);
+          const plan = planShard(shard, selection.files.length);
+          console.error(plan.report);
           if (process.env.GITHUB_STEP_SUMMARY)
-            appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\n### Unit test shard\n\n${report}\n`);
-          if (execute) effectiveShard = `${shard.index}/${count}`;
+            appendFileSync(
+              process.env.GITHUB_STEP_SUMMARY,
+              `\n### Unit test shard\n\n${plan.report}\n`,
+            );
+          execute = plan.execute;
+          if (execute) effectiveShard = `${shard.index}/${plan.effective}`;
         }
         if (execute) {
           const result = spawnSync(
-            'node',
-            effectiveShard
-              ? [
-                  fileURLToPath(new URL('./run-sharded-tests.ts', import.meta.url)),
-                  JSON.stringify({
-                    root: options.root,
-                    config: options.config,
-                    shard: effectiveShard,
-                    tests,
-                  }),
-                ]
-              : [
-                  resolve(options.root, 'node_modules/vitest/vitest.mjs'),
-                  'run',
-                  ...(options.config ? ['--config', options.config] : []),
-                  ...tests,
-                ],
+            process.execPath,
+            [
+              fileURLToPath(new URL('./run-tests.ts', import.meta.url)),
+              ...(effectiveShard ? ['--shard', effectiveShard] : []),
+              ...tests,
+            ],
             { cwd: options.root, stdio: 'inherit' },
           );
           if (result.error) throw result.error;

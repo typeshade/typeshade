@@ -12,7 +12,7 @@
 // executes. The two agreeing is what "CPU/GPU agreement" means for this example, and it is
 // the metamorphic gate the fp64 pass is designed around (`oracle(fp64Lower(m)) ≈ oracle(m)`).
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { exampleSource } from './_example-file.js';
 import { compile } from '../src/index.js';
 import { compileModule } from '../src/core/oracle.js';

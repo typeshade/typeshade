@@ -64,7 +64,7 @@
 // Verifies: Rule 11.17 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 11.19 (the arms at the end of this file).
 
-import { afterAll, describe, it, expect } from 'vitest';
+import { afterAll, describe, it, expect } from 'bun:test';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -614,7 +614,7 @@ describe('the committed snapshot matches the tree', () => {
     try {
       committed = readFileSync(SNAPSHOT, 'utf8');
     } catch {
-      expect.fail(`${relative(PKG, SNAPSHOT)} is missing — bake it with \`${REBAKE}\``);
+      throw new Error(`${relative(PKG, SNAPSHOT)} is missing — bake it with \`${REBAKE}\``);
     }
     // Normalised for the same reason emit-goldens.test.ts normalises: the snapshot is
     // committed text and git may check it out with CRLF, while this renderer only emits LF.

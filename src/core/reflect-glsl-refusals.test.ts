@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from '../compiler/ts/compile.js';
 import { emitGlslEntries } from './backends/glsl.js';
 import { i32, matchExpr, u32, type Node } from './ir/node.js';

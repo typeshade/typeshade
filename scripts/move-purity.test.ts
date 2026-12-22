@@ -1,5 +1,5 @@
 import { parseSourceFile } from '../src/compiler/ts/program/source-file.js';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { ALPHA, BETA, exported, tree } from '../src/core/testing/move-purity-fixtures.js';
 import { checkMove, formatReport } from './move-purity.js';
 import { fileComments } from './move-purity/comments.js';

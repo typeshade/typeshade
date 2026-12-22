@@ -3,6 +3,7 @@ id: '0198'
 title: The compiler and the language service move to TypeScript 7.1 in one migration
 status: accepted
 rules:
+  - '3.6'
   - '6.6'
   - '7.10'
 surface: []
@@ -18,6 +19,7 @@ exports:
   - spanForRange
   - initCompiler
   - TypeshadeVitePlugin
+  - isTypeshadeSource
   - ATOMIC_INTRINSICS
   - ArithArg
   - BinOp
@@ -471,6 +473,9 @@ Each difference between this record and the delivered work is listed with its di
 12. A union compound assignment, a choice of callbacks and stage calls take the same diagnostics as main (probes of 607 and 169 programs byte-equal), except the void `forEach` choice: main emitted empty bodies, now it emits the `if` and `else` of the two arms. Disposition: a fix of main, made part of the approved text.
 13. Host editor tests (`src/testing/host-editor.ts`) compare the program with itself on diagnostics, and their hover arm tests TypeShade's own quick info, because the 7.1 sync `LanguageService` has no quick-info method. Disposition: a cost of the 7.1 API, accepted.
 14. In `host-draw-bindings` and `pure-alias-host`, a required binding that is missing gives TS2741 where 5.6.3 gave TS2345 (the same mistake, another code). Disposition: made part of the approved text.
+15. Rule 3.6 names `src/language-service/host.ts` and `lib: []`; the rebuild replaces them with `src/language-service/session/compiler-options.ts` and `noLib: true`, so the rule changes its paths only. Disposition: made part of the approved text by this amendment.
+16. `findUseTypeshadeDirective`, `hasUseTypeshadeDirective` and `isTypeshadeSource` read the directive with the JavaScript scanner of `typescript/ast/scanner`. They work before `initCompiler()` and take no file name (the scan does not read it; nothing is released, OD-6). Disposition: made part of the approved text by this amendment (2026-12-21).
+17. A source that nests too deeply (about 500 nested parentheses, or 1000 `else if` branches) overflows the stack of the wasm build and gives `TS8081` with its own sentence; the next compile restarts the reactor. On the native transport the same source gives a raw `RangeError` from the front end. Disposition: open as an issue; the native failure is not new.
 
 ## What it owes downstream
 

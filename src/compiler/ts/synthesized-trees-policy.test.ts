@@ -20,7 +20,7 @@ import {
   isShorthandPropertyAssignment,
   isStringLiteral,
 } from 'typescript/ast/is';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { parseSourceFile } from './program/source-file.js';
 
 const ROOT = fileURLToPath(new URL('../../..', import.meta.url));

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { CORPUS_CAP_BYTES } from './capture.js';
 import { CONSTRUCT_CLASSES } from './constructs.js';
 import { ALL_FEATURES, compareSource, type ParityDifference } from './compare.js';
@@ -52,7 +52,7 @@ describe('the 5.6.3 parity corpus', () => {
       ),
     );
     const uncovered = CONSTRUCT_CLASSES.filter((name) => !reached.has(name));
-    expect(uncovered).toEqual(NEVER_SAMPLED);
+    expect<unknown>(uncovered).toEqual(NEVER_SAMPLED);
   });
 });
 

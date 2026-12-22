@@ -1,24 +1,24 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { compile } from './compile.js';
+import { afterEach, describe, expect, it } from 'bun:test';
+import { mock } from 'bun:test';
+import * as linkSymbolsModule from './link/link-symbols.js';
 import { killApiChildProcesses } from './program/api-child-processes.js';
 import { TypeScriptProcessLost } from './program/transport-failure.js';
 
-const armed = vi.hoisted(() => ({ kill: false }));
+const armed = { kill: false };
 
-vi.mock('./link/link-symbols.js', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('./link/link-symbols.js')>();
-  const { killApiChildProcesses: kill } = await import('./program/api-child-processes.js');
-  return {
-    ...actual,
-    createLinkSymbols: (...args: Parameters<typeof actual.createLinkSymbols>) => {
-      if (armed.kill) {
-        armed.kill = false;
-        kill();
-      }
-      return actual.createLinkSymbols(...args);
-    },
-  };
-});
+const linkSymbolsReal = { ...linkSymbolsModule };
+mock.module('./link/link-symbols.js', () => ({
+  ...linkSymbolsReal,
+  createLinkSymbols: (...args: Parameters<typeof linkSymbolsReal.createLinkSymbols>) => {
+    if (armed.kill) {
+      armed.kill = false;
+      killApiChildProcesses();
+    }
+    return linkSymbolsReal.createLinkSymbols(...args);
+  },
+}));
+
+const { compile } = await import('./compile.js');
 
 const D = '"use typeshade";\n';
 const FILES: Readonly<Record<string, string>> = {

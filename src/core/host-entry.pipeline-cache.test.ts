@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { DispatchBatch, type ComputeEntry, type GpuDevice } from './host-entry.js';
 
 const entry = { name: 'main', fn: 'main', wgsl: 'wgsl', wg: [1, 1, 1], bindings: [] };

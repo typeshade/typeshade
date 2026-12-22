@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bothHalves } from '../testing/both-halves.js';
 import { compileModule } from './oracle.js';
 import type { CpuValue } from './cpu-runtime.js';

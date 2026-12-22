@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { LanguageSession } from '../session/language-session.js';
 import { request } from '../session/request.js';
 import { quickInfoAt } from './quick-info.js';

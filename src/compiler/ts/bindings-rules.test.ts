@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bothHalves, bothTake } from '../../testing/both-halves.js';
 import { ScriptKind } from 'typescript/ast';
 import { parseSourceFile } from './program/source-file.js';

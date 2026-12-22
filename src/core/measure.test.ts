@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { emitSize, countOps, optimizerReport } from './measure.js';
 import { module, fn, f32, f32T, sin, select } from './ir/index.js';
 import { emitModule, emitModuleAt } from './backends/wgsl.js';

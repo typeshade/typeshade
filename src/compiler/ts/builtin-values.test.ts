@@ -1,6 +1,6 @@
 // Verifies: Rule 6.6, Rule 10.1 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from './compile.js';
 import { compileTsSource } from './source-file.js';
 import { compileTsSources } from './module.js';
@@ -59,7 +59,7 @@ describe('an extension-gated built-in value derives its enable, its host feature
       expect(c.wgsl).toContain(directive);
       expect(c.wgsl!.indexOf(directive)).toBeLessThan(c.wgsl!.indexOf('fn '));
       const r = reflect(c.module);
-      expect(r.requiredFeatures).toContain(cap);
+      expect<unknown>(r.requiredFeatures).toContain(cap);
       expect(hostFeaturesFor(wgslBackend, r.requiredFeatures)).toContain(hostFeature);
       if (cap === 'subgroups') expect(emitGlslModule(c.module, 'fragment')).toContain('0u');
       else expect(() => emitGlslModule(c.module, 'fragment')).toThrow(new RegExp(cap));

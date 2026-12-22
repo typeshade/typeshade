@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { ScriptKind } from 'typescript/ast';
 import type { Identifier, SourceFile } from 'typescript/ast';
 import { isIdentifier, isReturnStatement, isTypeReferenceNode } from 'typescript/ast/is';

@@ -1,5 +1,5 @@
 import { Symbol as CheckerSymbol } from 'typescript/sync';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'bun:test';
 import { createTypeshadeLanguageService } from './service.js';
 
 const fence = (text: string): string => `\`\`\`ts\n${text}\n\`\`\``;

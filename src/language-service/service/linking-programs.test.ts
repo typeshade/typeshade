@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { analyzeSourceFile } from '../service.js';
 import { LanguageSession } from '../session/language-session.js';
 import { DocumentAnalyses } from './document-analyses.js';

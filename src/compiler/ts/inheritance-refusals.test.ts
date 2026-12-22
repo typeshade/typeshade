@@ -1,5 +1,5 @@
 // Verifies: Rule 6.9 (docs/language-design.md; traced in reqs/).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compileTsSource } from './source-file.js';
 import { TS_CODES } from './codes.js';
 

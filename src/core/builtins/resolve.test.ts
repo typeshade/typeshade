@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { f32T, i32T, u32T, atomicU32T } from '../ir/types.js';
 import {
   admittedTypes,

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { parseSourceFile } from '../compiler/ts/program/source-file.js';
 import { filterOnly } from './diagnostic-filter.js';
 

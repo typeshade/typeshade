@@ -287,7 +287,8 @@ export function lowerDeclarationKind(
   }
   const bindingType = annotated ?? init.type;
   const constValue = foldConstValue(init, scope);
-  const aliasOf = init.op === 'varref' ? init.name : undefined;
+  const fresh = buildsFreshValue(decl.initializer, init);
+  const aliasOf = init.op === 'varref' && !fresh ? init.name : undefined;
   const bound = defineLocal(
     name,
     bindingType,
@@ -338,7 +339,7 @@ export function lowerDeclarationKind(
   if (isConst) {
     if (bindingType.kind === 'vec') (bound as { valueExpr?: Expr }).valueExpr = init;
     const stmt = withSpan({ s: 'let', name: ir, expr: init } as Stmt, sourceFile, spanNode);
-    if (isComposite(bindingType) && decl.initializer && buildsFreshValue(decl.initializer, init)) {
+    if (isComposite(bindingType) && fresh) {
       (bound as { toVar?: () => void }).toVar = (): void => {
         const st = stmt as { s: string; type?: ShaderType; init?: Expr | undefined; expr?: Expr };
         if (st.s === 'var') return;

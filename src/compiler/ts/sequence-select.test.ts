@@ -1,5 +1,5 @@
 // Verifies: Rule 7.9
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
 import { startDebugSession } from '../../debug/session.js';
 import { mapChildren } from '../../core/ir/visit.js';
@@ -44,10 +44,10 @@ const fragment = (body: string, extra = ''): string =>
 function agree(src: string, args: readonly unknown[]): unknown {
   const r = bothTake(src).result;
   const oracle = r.eval('fs', args);
-  expect(compileModuleJs(r.module).fns['fs']!(...(args as never[]))).toEqual(oracle);
+  expect<unknown>(compileModuleJs(r.module).fns['fs']!(...(args as never[]))).toEqual(oracle);
   const s = startDebugSession(r.module, 'fs', args as never[]);
   s.continue();
-  expect(s.result).toEqual(oracle);
+  expect<unknown>(s.result).toEqual(oracle);
   return oracle;
 }
 

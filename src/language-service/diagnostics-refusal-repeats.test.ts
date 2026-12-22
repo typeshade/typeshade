@@ -1,6 +1,6 @@
 import { parseSourceFile } from '../compiler/ts/program/source-file.js';
 import { analysisOf } from './diagnostics-fixtures.js';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bothHalves, bothRefuse } from '../testing/both-halves.js';
 import { mergeDiagnostics } from './diagnostics.js';
 import type { TypeshadeDiagnostic } from './types.js';

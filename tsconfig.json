@@ -75,10 +75,11 @@
   // `src/testing/coredef-witness.ts` is the support of `coredef-overloads.test.ts`: the both-halves
   // witness (0017). No export reaches it, so it is test code in all but name, and it stays out
   // of dist/ as the tests do. So does `src/api-subpaths.ts`, the one list of API subpaths that
-  // `api-doc-coverage.test.ts` and `api-surface.test.ts` both read, and the files vitest
-  // alone loads: `src/compiler/ts/program/api-child-processes.ts`, which lists and kills the
-  // API's child processes (it imports `node:child_process`, which `types: []` withholds), and
-  // `src/core/testing/yield-between-tests.ts`, the setup file of `vitest.config.ts`.
+  // `api-doc-coverage.test.ts` and `api-surface.test.ts` both read, and the files the test
+  // runner alone loads: `src/compiler/ts/program/api-child-processes.ts`, which lists and kills
+  // the API's child processes (it imports `node:child_process`, which `types: []` withholds), and
+  // `src/testing/bun-typeshade-plugin.ts`, the plugin of `bunfig.toml` (it imports `bun`).
+  // The excluded files that import `bun:test` or `bun` are read only by `tsconfig.tests.json`.
   "exclude": [
     "src/**/*.test.ts",
     "src/api-subpaths.ts",
@@ -88,7 +89,20 @@
     "src/testing/ambient-form-map.ts",
     "src/testing/ambient-function-docs.ts",
     "src/testing/declared-forms.ts",
-    "src/core/testing/yield-between-tests.ts",
+    "src/testing/bun-typeshade-plugin.ts",
+    "src/testing/bun-runtime.ts",
+    "src/testing/compiler-transport-defaults.ts",
+    "src/compiler/ts/uniform-layout-compiled.ts",
+    "src/core/testing/call-layer-defaults.ts",
+    "src/core/testing/no-inlining.ts",
+    "src/core/testing/old-runtime-forms-quiet.ts",
+    "src/runtime/gl-compute-host-harness.ts",
+    "src/testing/dims.ts",
+    "src/testing/kernel-lower-refusal-helpers.ts",
+    "src/testing/option-value-fixtures.ts",
+    "src/testing/options-object-fixtures.ts",
+    "src/testing/pixel-paths.ts",
+    "src/testing/stepped-run.ts",
     "src/core/testing/entry-program-harness.ts",
     "src/core/testing/move-purity-fixtures.ts",
     "src/core/testing/move-declarations-fixtures.ts",

@@ -8,7 +8,7 @@
 // So this evaluates the example's own IR on the CPU oracle and pins the three things the
 // picture depends on.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { exampleSource } from './_example-file.js';
 import { compile } from '../src/index.js';
 import { compileModule } from '../src/core/oracle.js';

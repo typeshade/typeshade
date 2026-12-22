@@ -1,7 +1,7 @@
 // Verifies: Rule 8.17
 import { ScriptTarget } from 'typescript/ast';
 import { ModuleKind } from 'typescript/sync';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { NO_LIBRARY_WARNING, bothRefuse, bothTake } from '../../../testing/both-halves.js';
 import { withSharedApi } from '../program/session.js';
 

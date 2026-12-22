@@ -1,6 +1,6 @@
 import { serverFS } from 'typescript/fs';
 import type { FileSystemCallbacks } from 'typescript/fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { withFileSystemApi } from './file-system-api.js';
 
 const FILES = new Map([

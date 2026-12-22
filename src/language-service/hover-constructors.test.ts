@@ -1,7 +1,7 @@
 // Verifies: Rule 12.7
 
 import type { ExpressionStatement } from 'typescript/ast';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { parseSourceFile } from '../compiler/ts/program/source-file.js';
 import type { CompileTsSourceResult } from '../compiler/ts/source-file.js';
 import { bothRefuse, bothTake } from '../testing/both-halves.js';

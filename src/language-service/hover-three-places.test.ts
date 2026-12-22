@@ -8,7 +8,7 @@ import {
   isJSDocLink,
   isJSDocParameterTag,
 } from 'typescript/ast/is';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { isRemovedCall } from '../compiler/ts/removed-names.js';
 import { COREDEF } from '../core/builtins/coredef.js';
 import { claimOf, OVERLAID_COREDEF } from '../core/builtins/overlay.js';

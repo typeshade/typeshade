@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { lint } from '../engine.js';
 import { callSignature } from './call-signature.js';
 import { fn, module, externFn, f32, vec2, f32T, vec2fT } from '../../../ir/index.js';

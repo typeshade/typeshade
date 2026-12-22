@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'bun:test';
 import type { Expr, Stmt, ModuleDecl, ShaderType, BinOp } from './ir/index.js';
 import { f32T, i32T, boolT, voidT, vec3fT } from './ir/index.js';
 import { compileModule, type CpuPrecision } from './oracle.js';

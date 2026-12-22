@@ -1,6 +1,6 @@
 // Verifies: Rule 2.1, Rule 12.4 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from './compile.js';
 import { TS_CODES } from './codes.js';
 import { SUPPORTED_TYPE_NAMES } from './type-map.js';

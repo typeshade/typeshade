@@ -1,5 +1,5 @@
 // Verifies: Rule 11.7, Rule 11.11 (docs/language-design.md; traced in reqs/).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { hostFace } from '../host-face.js';
 import { bothHalves } from '../../../testing/both-halves.js';
 import { cpuOnlyExports, checkedTiers, holdsCpuTier } from './tiers.js';

@@ -3,7 +3,7 @@
 import type { CallExpression, FunctionDeclaration, Node } from 'typescript/ast';
 import { isCallExpression } from 'typescript/ast/is';
 import type { JSDocTagInfo } from 'typescript/sync';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { seeLinksOf } from '../testing/ambient-function-docs.js';
 import { inAmbientProgram } from '../testing/ambient-program.js';
 
@@ -96,7 +96,7 @@ describe("TypeScript's readings of the tags of a function declaration", () => {
         '%s gives the @see of every declaration the url and the text of its link node, in order',
         (_, tags) => {
           expect(reading.seeOfDeclarations.length).toBeGreaterThan(0);
-          expect(linksOf(tags)).toEqual(reading.seeOfDeclarations);
+          expect<unknown>(linksOf(tags)).toEqual(reading.seeOfDeclarations);
         },
       );
     });

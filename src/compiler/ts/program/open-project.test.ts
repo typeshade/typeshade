@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ModuleKind, ModuleResolutionKind } from 'typescript/sync';
 import type { Project, RawCompilerOptions } from 'typescript/sync';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'bun:test';
 import { heldSnapshots } from '../../../testing/typescript-api-handles.js';
 import { apiChildProcesses, killApiChildProcesses } from './api-child-processes.js';
 import { openProject, openResolver, withOpenProject, withResolver } from './open-project.js';
@@ -93,7 +93,7 @@ describe('withOpenProject', () => {
       { files, rootFiles: [helper], compilerOptions: OPTIONS, disk: 'read' },
       ({ program }) => program.getRootFileNames(),
     );
-    expect(roots).toEqual([helper]);
+    expect<unknown>(roots).toEqual([helper]);
   });
 
   it('answers an import with the resolution it is given', () => {

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { SyntaxKind } from 'typescript/ast';
 import type { HeritageClauseElement } from 'typescript/ast';
 import { isClassDeclaration, isInterfaceDeclaration } from 'typescript/ast/is';

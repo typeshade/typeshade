@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { CompilerOptions, Project } from 'typescript/sync';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { withOpenProject } from '../../src/compiler/ts/program/open-project.js';
 import { tscDiagnostics, type TscDiagnostic } from '../../src/testing/tsc-diagnostics.js';
 import { readEntries } from './entries.js';

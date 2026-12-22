@@ -1,6 +1,6 @@
 import type { SourceFile } from 'typescript/ast';
 import { parseSourceFile } from './program/source-file.js';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bothHalves, bothRefuse } from '../../testing/both-halves.js';
 import { arrayT, f32T } from '../../core/ir/types.js';
 import {
