@@ -8,10 +8,10 @@ export const COMMAND_ENCODER_ROWS: readonly Row[] = [
     covers: ['GPUCommandBuffer'],
     evidence:
       'src/runtime/runtime.ts#Frame; src/runtime/runtime.ts#RuntimeImpl.takeConsole; src/runtime/gl.ts#GlFrameImpl.encoder|GlRuntimeImpl.submit',
-    webgpu: typed('src/runtime/runtime.test.ts', 'Frame.submit() and rt.submit(encoders)'),
+    webgpu: typed('src/runtime/runtime.test.ts', 'Frame.submit() and device.submit(encoders)'),
     webgl2: refused(
       'Rule 11.11',
-      'rt.frame().submit()',
+      'device.frame().submit()',
       'the WebGL2 tier refuses a GPUCommandEncoder, so it makes no command buffer',
     ),
   },
@@ -132,11 +132,11 @@ export const COMMAND_ENCODER_ROWS: readonly Row[] = [
       'src/runtime/runtime.ts#RuntimeImpl.takeConsole; src/runtime/gl.ts#GlFrameImpl.encoder|GlRuntimeImpl.submit',
     webgpu: typed(
       'src/runtime/runtime.test.ts',
-      "rt.submit(encoders) finishes the host's encoders",
+      "device.submit(encoders) finishes the host's encoders",
     ),
     webgl2: refused(
       'Rule 11.11',
-      'rt.frame().submit()',
+      'device.frame().submit()',
       'the WebGL2 tier refuses a GPUCommandEncoder',
     ),
   },
