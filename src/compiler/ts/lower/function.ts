@@ -44,6 +44,7 @@ import { currentTypeArguments, instanceName, withTypeArguments } from '../generi
 import { copyTagOf, takesWidthCopies } from '../implicit-parameters.js';
 import { keyId, keyName, placeKey, rootKey } from './function/capture-places.js';
 import { widthCopyFor, type WidthCopy } from './function/implicit-copies.js';
+import { overloadSignatures } from './function/body-less.js';
 import { isGenericLocal, localCopyFor } from './local-functions/generic-copies.js';
 import { takesTypeArguments, typeParameterOrder } from './inferred-widths.js';
 import { hostExportedDeclarations } from '../host-exports.js';
@@ -201,12 +202,7 @@ export function lowerSourceFunctions(
       prefix,
     });
   });
-  const implemented = new Set<string>();
-  for (const { node, irName } of decls) {
-    if (node.body && node.name) implemented.add(irName ?? node.name.text);
-  }
-  const isAmbient = (node: ts.FunctionDeclaration): boolean =>
-    node.modifiers?.some((m) => m.kind === ts.SyntaxKind.DeclareKeyword) ?? false;
+  const signatures = overloadSignatures(decls);
   const callees = new Map<string, FuncDecl>();
   const fns = fileFunctionsOf(callees);
   const refused = fns.refused;
@@ -214,14 +210,7 @@ export function lowerSourceFunctions(
   const hostCopies = new Map<string, FuncDecl>();
   const ready: { node: ts.FunctionDeclaration; stub: FuncDecl; prefix: string }[] = [];
   for (const { node: stmt, irName, prefix } of decls) {
-    if (
-      !stmt.body &&
-      stmt.name !== undefined &&
-      !isAmbient(stmt) &&
-      implemented.has(irName ?? stmt.name.text)
-    ) {
-      continue;
-    }
+    if (signatures.has(stmt)) continue;
     if (isAsyncOrGenerator(stmt)) {
       refused.add(irName ?? stmt.name?.text ?? '');
       continue;
