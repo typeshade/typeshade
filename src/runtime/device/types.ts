@@ -7,7 +7,7 @@ import type { ConsoleSink } from '../../core/console.js';
 import type { Pack, PackBindings } from '../../core/manifest-types.js';
 import type { Frame, LoadOptions } from '../runtime.js';
 import type { Program } from '../program.js';
-import type { Sampler, SamplerOptions, Texture, TextureOptions } from '../resources.js';
+import type { Sampler, SamplerSource, Texture, TextureOptions } from '../resources.js';
 import type {
   AnyBuffer,
   Buffer,
@@ -18,16 +18,16 @@ import type {
 import type { ZeroedElement } from '../../core/resident.js';
 import type { ChunkRate } from '../chunk.js';
 
-/** How `createDevice()` opens a device. `prefer`, `device` and `runtime` are exclusive in
+/** How `createDevice()` opens a device. `prefer` and `device` are exclusive in
  * TypeScript and at runtime (change 0085). Compose extra options with an intersection,
  * `DeviceOptions & { label?: string }`; an interface cannot extend this union. */
 export type DeviceOptions = {
   /** WebGPU limits required by this owner, independent of configure(). Requested devices
-   * negotiate them with their adapter; supplied devices and runtimes must already enable them.
+   * negotiate them with their adapter; supplied devices must already enable them.
    * WebGL2 and CPU fallbacks have no WebGPU limits. */
   readonly limits?: Readonly<Record<string, number>> | undefined;
-  /** WebGPU features required by this owner, independent of configure(). Supplied devices
-   * and runtimes must already enable them. Unsupported requirements skip WebGPU when the
+  /** WebGPU features required by this owner, independent of configure(). A supplied device
+   * must already enable them. Unsupported requirements skip WebGPU when the
    * owner's preference permits another tier. */
   readonly features?: readonly string[] | undefined;
   /** The most bytes of released arrays the device keeps for a later `array()` of the same
@@ -70,21 +70,14 @@ export type DeviceOptions = {
        * required. Tiers after the one that opens stay a call's fallback (Rule 11.8). */
       readonly prefer?: readonly Tier[] | undefined;
       readonly device?: never | undefined;
-      readonly runtime?: never | undefined;
     }
   | {
       /** A `GPUDevice` or a WebGL2 context the host already has. The device uses it and never
-       * destroys it. A WebGL2 context takes no `limits` and no `features` (change 0174). */
+       * destroys it. A WebGL2 context takes no `limits` and no `features` (change 0174).
+       * Escape hatch (Rule 11.17): the host's own device or context, which it keeps and calls
+       * beside the device. */
       readonly device: object;
       readonly prefer?: never | undefined;
-      readonly runtime?: never | undefined;
-    }
-  | {
-      /** A program runtime of `createRuntime()` whose device the owner never destroys.
-       * A WebGL2 runtime is refused: calls use a context of their own there (Rule 11.11). */
-      readonly runtime: { readonly device: object; readonly tier?: string | undefined };
-      readonly prefer?: never | undefined;
-      readonly device?: never | undefined;
     }
 );
 
@@ -175,7 +168,7 @@ export interface Device {
    *  @throws `TypeError` for options that do not fit, and for a format the tier does not hold. */
   texture(options: TextureOptions | object): Texture;
   /** A sampler of `options`, or one that wraps the host's `GPUSampler` (change 0174). */
-  sampler(options?: SamplerOptions | object): Sampler;
+  sampler(options?: SamplerSource): Sampler;
   /** Load a program from its manifest, as a program runtime does (change 0174). A manifest with
    *  no CPU program is refused on the CPU tier.
    *  @throws `TypeError` after `dispose()`. */
