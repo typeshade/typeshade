@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { bothRefuse, bothTake } from '../../testing/both-halves.js';
+import { bothHalves, bothRefuse, bothTake } from '../../testing/both-halves.js';
 import { compileModule } from '../../core/oracle.js';
 import { optimizeAt, type OptLevel } from '../../core/passes/opt/optimize.js';
 
@@ -254,6 +254,67 @@ describe('the value of a named edit is followed to every place that reads it (#2
     const body = 'let d = (2147483647|0);\n  let q = d / 1;\n  q = q + 1;\n  return q > 0 ? 1 : 0;';
     bothRefuse(program(body), 'TS8003', division('d / 1'));
     expect(valuesAt(program(body.replace('d / 1', 'i32(d) / 1')))).toEqual(at(0));
+  });
+
+  it.each([
+    ['a dead store', 'd / -1294967296', 'let y = i32(x * 100000001);\n  x = 0;\n  return y;'],
+    ['a large step', 'd / -1294967296', 'x += 16777216;\n  return i32(x);'],
+    ['a product', 'd / 32768', 'x *= 100000;\n  return i32(x);'],
+    [
+      'a loop',
+      'd / -1294967296',
+      'for (let i = 0; i < 40; i++) {\n    x *= 3;\n  }\n  return i32(x);',
+    ],
+  ])('names no float edit of a variable that is stored again by %s', (_, quotient, rest) => {
+    bothRefuse(program(`${C}let x = ${quotient};\n  ${rest}`), 'TS8003', division(quotient));
+  });
+
+  it('keeps the edit of a variable whose later stores do not read it', () => {
+    const exact = TS_D / 7;
+    namesEdit([
+      `${C}let x = d / 7;\n  let y = x;\n  y = 2;\n  return i32(x);`,
+      'd / 7',
+      'f32(i32(d)) / 7',
+      'i32',
+      exact,
+    ]);
+    namesEdit([
+      `${C}let x = 0;\n  x = d / 3;\n  return x | 0;`,
+      'd / 3',
+      'i32(d) / 3',
+      'i32',
+      (TS_D / 3) | 0,
+    ]);
+    namesEdit([
+      `${C}let x = d / 512;\n  x++;\n  return i32(x);`,
+      'd / 512',
+      'f32(i32(d)) / 512',
+      'i32',
+      TS_D / 512 + 1,
+    ]);
+  });
+
+  it('names no edit where a /= divides the quotient by a divisor that can be 0', () => {
+    const { compiler, editor } = bothHalves(
+      program(`${C}let x = d / 3;\n  x /= ii;\n  return x | 0;`),
+    );
+    expect(editor).toEqual(compiler);
+    expect(compiler).toContain(`typeshade TS8003: ${division('d / 3')}`);
+    expect(((TS_D / 3 / 0) | 0) === 0).toBe(true);
+  });
+
+  it('follows a chain of bindings that read each other twice in bounded time', () => {
+    const chain = Array.from(
+      { length: 24 },
+      (_, i) => `let x${String(i + 1)} = x${String(i)} + x${String(i)};\n  `,
+    ).join('');
+    const started = performance.now();
+    bothRefuse(
+      program(`${C}let x0 = d / 3;\n  ${chain}return x24;`, 'f32'),
+      'TS8003',
+      division('d / 3'),
+    );
+    expect(performance.now() - started).toBeLessThan(20000);
   });
 
   it('names the i32 edit where an f32 cannot hold the largest i32', () => {

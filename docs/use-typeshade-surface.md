@@ -1479,8 +1479,8 @@ once. It names the edits only when that adds no error. Where they do not compile
 names the operands to wrap instead, with the types its positions take:
 `Write i32(…), u32(…) or f32(…) around "k" to choose the division.`
 A `/=` names the variable to declare with a type.
-An integer edit of a `/` is named only where the divisor is proven not to be 0: a written integer,
-a `|` with one that is not 0, or a binding of either that nothing stores again. So with
+An integer edit of a `/` is named only where the divisor is proven not to be 0, for example a
+written integer, a `|` with one that is not 0, or a binding of either that nothing stores again. So with
 `let a = 1 << 30; let b = a + a;`, `(b / 7) | 0` names `i32(b)`, and `(b / ii) | 0` names no edit,
 since WGSL's `x / 0` is `x` and TypeScript's is not. An `i32` edit of the lowest `i32` by -1 is
 named only where a conversion or a bit operator reads it, and an `f32` edit only where its rounding

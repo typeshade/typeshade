@@ -10,7 +10,7 @@ import {
 } from './edited-quotient.js';
 import { exportedFunction } from './exported.js';
 import { integerOf, provenNonZero } from './number-of.js';
-import { storedAgain, usesOf } from './uses-of.js';
+import { heldIn, storesOf, usesOf, type Stores } from './uses-of.js';
 import { identifiersNamed, skipParenUp } from './syntax-lookup.js';
 import {
   BITWISE,
@@ -66,7 +66,7 @@ const agrees = (q: Quotient): boolean =>
   q.known !== undefined
     ? Object.is(q.known.ts, q.known.gpu) || q.known.ts === q.known.gpu
     : q.type === 'f32'
-      ? q.roundedByAuthor === true
+      ? q.roundedByAuthor === true || q.exactLater === true
       : !q.wraps;
 
 const BOUNDS = new Map<string, (...xs: number[]) => number>([
@@ -120,6 +120,7 @@ const fromF32 = (type: string, x: number): number =>
 
 function convertedAgrees(type: string, q: Quotient): boolean {
   if (q.type !== 'f32') return true;
+  if (q.exactLater === true) return type === 'i32';
   if (q.known === undefined) return q.roundedByAuthor === true && !q.unbounded;
   return asInteger(type, q.known.ts) === fromF32(type, q.known.gpu);
 }
@@ -138,25 +139,55 @@ function unreadOf({ known, integerOver: _, ...q }: Quotient): Quotient {
   return { ...q, wraps: q.wraps || differs };
 }
 
-const leavesRoom = ({ known }: Quotient): boolean =>
-  known === undefined || (Number.isInteger(known.gpu * 256) && Math.abs(known.gpu) <= 65536);
+const ROOM = 4194304;
+const SMALLEST_STEP = 256;
 
-const laterOf = (q: Quotient): Quotient =>
-  q.type === 'f32' && settled(q) && leavesRoom(q)
-    ? { ...unreadOf(q), roundedByAuthor: true }
+function leavesRoom(value: number): boolean {
+  let scale = 1;
+  while (!Number.isInteger(value * scale) && scale < SMALLEST_STEP) scale *= 2;
+  return Number.isInteger(value * scale) && Math.abs(value) * scale <= ROOM;
+}
+
+function heldLater(q: Quotient, stores: Stores): Quotient {
+  if (stores === 'none' || stores === 'replaced') return q;
+  const exact = q.type === 'f32' && settled(q) && q.known !== undefined;
+  return stores === 'stepped' && exact && leavesRoom(q.known!.gpu)
+    ? { ...unreadOf(q), exactLater: true }
     : unreadOf(q);
+}
+
+function orderedBesideSteps(other: number): boolean {
+  const held = Math.fround(other);
+  return held === other || !Number.isInteger(held * SMALLEST_STEP);
+}
+
+interface Walk {
+  readonly seen: ReadonlySet<ts.Node>;
+  readonly steps: { left: number };
+}
+
+const STEPS = 2000;
+
+function assignmentAgrees(p: ts.BinaryExpression, q: Quotient, first: boolean): boolean {
+  const op = p.operatorToken.kind;
+  if (!first || q.type === 'f32') return agrees(q);
+  if (op !== K.SlashEqualsToken && op !== K.PercentEqualsToken) return true;
+  return provenNonZero(p.right) && (q.type === 'u32' || (integerOf(p.right) ?? -1) !== -1);
+}
 
 export function readersAgree(
   e: ts.Node,
   q: Quotient,
-  seen: ReadonlySet<ts.Node> = new Set(),
+  walk: Walk = { seen: new Set(), steps: { left: STEPS } },
 ): boolean {
-  if (seen.size > DEPTH) return false;
+  const { seen, steps } = walk;
+  if (seen.size > DEPTH || steps.left-- <= 0) return false;
+  const past = (d: ts.Node): Walk => ({ seen: new Set([...seen, d]), steps });
   const n = skipParenUp(e);
   const p = n.parent;
   if (!sameBits(q)) return false;
   const unread = unreadOf(q);
-  const on = (next: ts.Node, value: Quotient): boolean => readersAgree(next, value, seen);
+  const on = (next: ts.Node, value: Quotient): boolean => readersAgree(next, value, walk);
   if (ts.isPrefixUnaryExpression(p)) {
     if (p.operator === K.MinusToken) return on(p, negated(q));
     return p.operator === K.TildeToken || agrees(q);
@@ -171,6 +202,7 @@ export function readersAgree(
     const other = numberIn(first ? p.right : p.left);
     const compare = COMPARISONS.get(op);
     if (compare !== undefined) {
+      if (q.exactLater === true) return other === undefined || orderedBesideSteps(other);
       if (other !== undefined && q.integerOver !== undefined) {
         return roundingKeepsOrder(q.integerOver, other);
       }
@@ -181,28 +213,34 @@ export function readersAgree(
         ? compare(exact, other) === compare(gpu, held)
         : compare(other, exact) === compare(held, gpu);
     }
-    if (!ARITHMETIC.has(op)) return agrees(q);
+    if (op === K.EqualsToken && first) return true;
+    if (!ARITHMETIC.has(op) && !(op === K.EqualsToken && heldIn(n) !== undefined)) {
+      return assignmentAgrees(p, q, first);
+    }
     if (op === K.SlashToken && (q.type === 'i32' || q.type === 'u32')) {
       const peer = other === undefined || !fits(q.type, other) ? runtime(q.type) : constant(other);
       const nonZero = (): boolean => first && provenNonZero(p.right);
       const next = integerDivision(first ? q : peer, first ? peer : q, q.type, nonZero);
       return next !== undefined && on(p, next);
     }
-    if (other === undefined) {
+    if (ARITHMETIC.has(op) && other === undefined) {
       return settled(q) || ((q.type !== 'f32' || op !== K.PercentToken) && on(p, unread));
     }
-    if (op === K.PercentToken && q.type === 'f32' && !remainderAgrees(q, other, first))
-      return false;
-    return on(p, first ? combined(op, q, constant(other)) : combined(op, constant(other), q));
+    if (other !== undefined && ARITHMETIC.has(op)) {
+      const jumps = op === K.PercentToken && q.type === 'f32' && !remainderAgrees(q, other, first);
+      const value = first ? combined(op, q, constant(other)) : combined(op, constant(other), q);
+      return !jumps && on(p, value);
+    }
   }
-  if (ts.isVariableDeclaration(p) && p.initializer === n) {
-    const written = writtenTypeText(p, p.getSourceFile());
+  const target = heldIn(n);
+  if (target !== undefined) {
+    const written = writtenTypeText(target, target.getSourceFile());
     const float = written !== undefined && scalarOfTypeText(written) === 'f32';
     if (written !== undefined && !float) return agrees(q);
     const held = float ? rounded(q) : q;
-    if (!ts.isIdentifier(p.name) || seen.has(p)) return agrees(q);
-    const value = storedAgain(p) ? laterOf(held) : held;
-    return usesOf(p).every((id) => readersAgree(id, value, new Set([...seen, p])));
+    if (seen.has(target)) return false;
+    const value = heldLater(held, storesOf(target));
+    return usesOf(target).every((id) => readersAgree(id, value, past(target)));
   }
   if (ts.isReturnStatement(p)) {
     const fn = ts.findAncestor(p, ts.isFunctionLike);
@@ -219,7 +257,7 @@ export function readersAgree(
       .filter((id) => id !== fn.name && !ts.isExportSpecifier(id.parent))
       .every((id) =>
         ts.isCallExpression(id.parent) && id.parent.expression === id
-          ? readersAgree(id.parent, held, new Set([...seen, fn]))
+          ? readersAgree(id.parent, held, past(fn))
           : agrees(held),
       );
   }
@@ -238,8 +276,8 @@ export function readersAgree(
         return agrees(q);
       }
       if (written !== 'f32' || seen.has(param)) return true;
-      const held = storedAgain(param) ? laterOf(rounded(q)) : rounded(q);
-      return usesOf(param).every((id) => readersAgree(id, held, new Set([...seen, param])));
+      const held = heldLater(rounded(q), storesOf(param));
+      return usesOf(param).every((id) => readersAgree(id, held, past(param)));
     }
     if (callee === 'select') return index < 2 ? on(p, q) : agrees(q);
     const bound = BOUNDS.get(callee);

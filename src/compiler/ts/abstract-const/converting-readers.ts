@@ -1,6 +1,6 @@
 import ts from 'typescript';
 import { skipParenUp } from './syntax-lookup.js';
-import { storedAgain, usesOf } from './uses-of.js';
+import { heldIn, replacedBy, usesOf } from './uses-of.js';
 import { scalarOfTypeText, writtenTypeText } from './written-syntax.js';
 
 const BIT_READERS = new Set([
@@ -49,12 +49,17 @@ export function declaredIntegerReads(division: ts.Node): boolean {
   return fn !== undefined && integerText(fn.type);
 }
 
-export function onlyConverted(division: ts.Node, type: 'i32' | 'u32', depth = 0): boolean {
+export function onlyConverted(
+  division: ts.Node,
+  type: 'i32' | 'u32',
+  seen: Set<ts.Node> = new Set(),
+): boolean {
   if (writtenConversionReads(division) || declaredIntegerReads(division)) return true;
   if (type === 'i32' && readAsI32Bits(division)) return true;
-  const p = skipParenUp(division).parent;
-  if (depth > 16 || !ts.isVariableDeclaration(p) || !ts.isIdentifier(p.name)) return false;
-  if (writtenTypeText(p, p.getSourceFile()) !== undefined || storedAgain(p)) return false;
-  const reads = usesOf(p);
-  return reads.length > 0 && reads.every((id) => onlyConverted(id, type, depth + 1));
+  const held = heldIn(division);
+  if (held === undefined || writtenTypeText(held, held.getSourceFile()) !== undefined) return false;
+  if (seen.has(held)) return true;
+  seen.add(held);
+  const reads = usesOf(held).filter((id) => replacedBy(id) === undefined);
+  return reads.length > 0 && reads.every((id) => onlyConverted(id, type, seen));
 }

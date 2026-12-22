@@ -11,6 +11,7 @@ export interface Quotient {
   readonly truncates: boolean;
   readonly unbounded: boolean;
   readonly roundedByAuthor?: true;
+  readonly exactLater?: true;
   readonly reinterprets: 'never' | 'known' | 'runtime';
   readonly integerOver?: number;
 }

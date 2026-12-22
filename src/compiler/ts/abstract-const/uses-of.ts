@@ -64,3 +64,53 @@ function stores(id: ts.Identifier): boolean {
 }
 
 export const storedAgain = (d: Held): boolean => usesOf(d).some(stores);
+
+export type Stores = 'none' | 'replaced' | 'stepped' | 'other';
+
+const STEP_LIMIT = 256;
+
+const isStep = (e: ts.Expression): boolean =>
+  ts.isNumericLiteral(e) && Number.isInteger(Number(e.text)) && Number(e.text) <= STEP_LIMIT;
+
+export const replacedBy = (id: ts.Identifier): ts.Expression | undefined => {
+  const target = skipParenUp(id);
+  const p = target.parent;
+  return ts.isBinaryExpression(p) &&
+    p.left === target &&
+    p.operatorToken.kind === ts.SyntaxKind.EqualsToken
+    ? p.right
+    : undefined;
+};
+
+function storeKind(id: ts.Identifier, uses: readonly ts.Identifier[]): Stores {
+  if (!stores(id)) return 'none';
+  const value = replacedBy(id);
+  if (value !== undefined) return uses.some((use) => inside(use, value)) ? 'other' : 'replaced';
+  const p = skipParenUp(id).parent;
+  if (!ts.isBinaryExpression(p)) return writtenByPattern(id) ? 'other' : 'stepped';
+  const op = p.operatorToken.kind;
+  return (op === ts.SyntaxKind.PlusEqualsToken || op === ts.SyntaxKind.MinusEqualsToken) &&
+    isStep(p.right)
+    ? 'stepped'
+    : 'other';
+}
+
+export function storesOf(d: Held): Stores {
+  const uses = usesOf(d);
+  const kinds = new Set(uses.map((id) => storeKind(id, uses)));
+  return (['other', 'stepped', 'replaced'] as const).find((k) => kinds.has(k)) ?? 'none';
+}
+
+export function heldIn(value: ts.Node): ts.VariableDeclaration | undefined {
+  const use = skipParenUp(value);
+  const p = use.parent;
+  if (ts.isVariableDeclaration(p)) {
+    return p.initializer === use && ts.isIdentifier(p.name) ? p : undefined;
+  }
+  if (!ts.isBinaryExpression(p) || p.right !== use) return undefined;
+  if (p.operatorToken.kind !== ts.SyntaxKind.EqualsToken) return undefined;
+  let target = p.left;
+  while (ts.isParenthesizedExpression(target)) target = target.expression;
+  const d = ts.isIdentifier(target) ? declarationOf(target.text, target) : undefined;
+  return d !== undefined && ts.isVariableDeclaration(d) && ts.isIdentifier(d.name) ? d : undefined;
+}
