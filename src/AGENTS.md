@@ -44,7 +44,7 @@ author-facing name the ambient library declares (docs/language-design.md §2.1);
 
 The explicit `tshc init` command is `cli/init.ts` (change 0085), dispatched by `cli/run.ts`. `tshc migrate`, the rewrite of the stage calls to the stage attributes of change 0130, of a parameter's or field's decorator to its attribute type (change 0111), and the deletion of `@inout`, `@out` and the type form `v: inout<T>` from an object parameter, with a line for a number or a vector that must return its value (change 0142), is `cli/migrate.ts`.
 `cli/config-edit.ts` preserves JSONC text, and `cli/vite-config.ts` edits static Vite plugin lists without executing them.
-`cli/paths.ts` shares the CLI's Windows-aware path rules. `cli/ignore.ts` reads the `.gitignore` files that the directory walk of `check`, `sync` and `migrate` follows (#1001). Node access remains in `cli/bin.ts`.
+`cli/paths.ts` shares the CLI's Windows-aware path rules. `cli/ignore.ts` reads the `.gitignore` files that the directory walk of `check`, `sync` and `migrate` follows (#1001), and `cli/gitignore-glob.ts` matches one of its patterns. Node access remains in `cli/bin.ts`.
 The initializer plans all configuration changes before writing and installs synchronization hooks with explicit empty-tree support.
 
 ## Key directories

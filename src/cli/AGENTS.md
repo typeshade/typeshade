@@ -3,7 +3,7 @@
 
 # src/cli
 
-The `tshc` command. Score 9: 16 files, one distinct domain, the Node boundary in `bin.ts`. `src/AGENTS.md` describes the commands.
+The `tshc` command. Score 9: 18 files, one distinct domain, the Node boundary in `bin.ts`. `src/AGENTS.md` describes the commands.
 
 ## Where to look
 
@@ -23,7 +23,7 @@ The `tshc` command. Score 9: 16 files, one distinct domain, the Node boundary in
 - `bin.ts` reads the version from the nearest `package.json`, so it works from source and from `dist`.
 
 - Tests sit beside the source and import from `bun:test` explicitly.
-- `ignore.ts` reads `.gitignore` for the directory walk. `paths.ts` holds the shared path rules.
+- `ignore.ts` reads `.gitignore` for the directory walk. `gitignore-glob.ts` matches one pattern as Git does, in time bounded by the pattern length times the path length. `paths.ts` holds the shared path rules.
 - `format.ts` backs `tshc format`. `unwritten-view.ts` gives the text for a view that `tshc sync` does not write.
 
 ## Anti-patterns
