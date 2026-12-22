@@ -37,6 +37,7 @@ import {
   declaredNames,
   hasModifier,
   fixedNameOf,
+  declaresNestedValue,
 } from './link/statements.js';
 import { isUse, identifiersIn } from './link/identifiers.js';
 import { beginsWithDirective, pureAliasSpecifier } from './link/module-syntax.js';
@@ -893,14 +894,7 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
       if (!carries(f, stmt)) continue;
       for (const id of identifiersIn(stmt)) {
         const parent = id.parent;
-        if (!(
-          (ts.isVariableDeclaration(parent) ||
-            ts.isParameter(parent) ||
-            ts.isBindingElement(parent) ||
-            ts.isFunctionDeclaration(parent)) &&
-          parent.name === id
-        ))
-          continue;
+        if (!declaresNestedValue(parent) || (parent as ts.NamedDeclaration).name !== id) continue;
         const symbol = checker.getSymbolAtLocation(id);
         if (symbol === undefined || topNameOf(symbol) !== undefined || localNames.has(symbol))
           continue;

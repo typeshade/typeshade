@@ -1,4 +1,5 @@
 import ts from 'typescript';
+import { valueDeclaredIn } from '../declared-name.js';
 import { stageDeclarationOfFunction } from '../stage-call.js';
 
 export type LocalFunctionLike = ts.ArrowFunction | ts.FunctionExpression | ts.FunctionDeclaration;
@@ -62,8 +63,13 @@ export function declarationOf(id: ts.Identifier): ts.Node | undefined {
       }
       if (ts.isFunctionExpression(at) && at.name?.text === name) return at;
     }
-    if (ts.isBlock(at) || ts.isSourceFile(at) || ts.isModuleBlock(at)) {
-      const hit = declaredIn(at.statements, name);
+    if (
+      ts.isBlock(at) ||
+      ts.isSourceFile(at) ||
+      ts.isModuleBlock(at) ||
+      ts.isModuleDeclaration(at)
+    ) {
+      const hit = ts.isBlock(at) ? declaredIn(at.statements, name) : valueDeclaredIn(at, name);
       if (hit !== undefined) return hit;
     }
     if (ts.isCaseBlock(at)) {

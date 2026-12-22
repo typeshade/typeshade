@@ -123,7 +123,16 @@ describe('a call to a function whose declaration was refused', () => {
   it('is known by a namespace-qualified name inside the namespace only', () => {
     const scope = scopeAfter(['N_f']);
     expect(scope.declarationRefused('f')).toBe(false);
-    scope.setNamespacePrefix('N');
+    const file = ts.createSourceFile(
+      'a.ts',
+      'namespace N { function f() {} function g() {} } function h() {}',
+      ts.ScriptTarget.Latest,
+      true,
+    );
+    const block = (file.statements[0] as ts.ModuleDeclaration).body as ts.ModuleBlock;
+    scope.setSite(file.statements[1]);
+    expect(scope.declarationRefused('f')).toBe(false);
+    scope.setSite(block.statements[1]);
     expect(scope.declarationRefused('f')).toBe(true);
   });
 });

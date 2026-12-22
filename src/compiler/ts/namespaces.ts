@@ -3,6 +3,7 @@ import type { FuncDecl } from '../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { makeDiagnostic } from './diagnostic.js';
 import { TS_CODES } from './codes.js';
+import { mergedNamespaces } from './declared-name.js';
 
 export const namespaceMemberName = (prefix: string, member: string): string =>
   `${prefix}_${member}`;
@@ -206,18 +207,7 @@ export function namespaceMember(
   name: string,
   from?: ts.Node,
 ): ts.Node | undefined {
-  const around = ns.parent;
-  const blocks =
-    ts.isSourceFile(around) || ts.isModuleBlock(around)
-      ? around.statements.filter(
-          (st): st is ts.ModuleDeclaration =>
-            ts.isModuleDeclaration(st) &&
-            ts.isIdentifier(st.name) &&
-            ts.isIdentifier(ns.name) &&
-            st.name.text === ns.name.text,
-        )
-      : [ns];
-  for (const block of blocks) {
+  for (const block of mergedNamespaces(ns)) {
     const body = block.body;
     if (body !== undefined && ts.isModuleDeclaration(body)) {
       if (ts.isIdentifier(body.name) && body.name.text === name) return body;

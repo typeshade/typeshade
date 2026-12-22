@@ -12,12 +12,11 @@ export function genericInstanceFor(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): FuncDecl | undefined {
-  if (!scope.isGenericFunction(name.text) || scope.functionParamsOf(name.text)?.size) {
-    return undefined;
-  }
+  const generic = scope.genericName(name.text);
+  if (generic === undefined || scope.functionParamsOf(generic)?.size) return undefined;
   const passed = params.map(() => ts.factory.createIdentifier('_'));
   const call = ts.factory.createCallExpression(name, undefined, passed);
   ts.setTextRange(call, name);
   (call as { parent: ts.Node }).parent = name.parent;
-  return scope.instantiateGeneric(name.text, call, params, sourceFile, diagnostics);
+  return scope.instantiateGeneric(generic, call, params, sourceFile, diagnostics);
 }

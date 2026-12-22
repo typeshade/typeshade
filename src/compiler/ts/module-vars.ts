@@ -120,7 +120,7 @@ export function collectModuleVars(
 ): ModuleVarDecl[] {
   const out: ModuleVarDecl[] = [];
   const seen = new Set<string>();
-  const scope = createLoweringScope(undefined, undefined, 'variable');
+  const scope = createLoweringScope(undefined, undefined, 'variable', sourceFile);
   const sizeOverrides = new Map(
     overrides.map((override) => [
       override.name,

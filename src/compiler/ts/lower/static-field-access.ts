@@ -17,7 +17,9 @@ export function staticOwnerOf(obj: ts.Expression, scope: LoweringScope): string 
   if (e.kind === ts.SyntaxKind.ThisKeyword) {
     return scope.resolve('this') === undefined ? scope.staticClass() : undefined;
   }
-  if (ts.isIdentifier(e) && scope.resolve(e.text) === undefined) return e.text;
+  if (ts.isIdentifier(e) && scope.resolve(e.text) === undefined) {
+    return scope.declaredName(e.text) ?? e.text;
+  }
   return undefined;
 }
 

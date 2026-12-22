@@ -18,6 +18,14 @@ export function isTopLevelDeclaration(decl: ts.Node): boolean {
   return decl.parent !== undefined && ts.isSourceFile(decl.parent);
 }
 
+export const declaresNestedValue = (node: ts.Node): boolean =>
+  ts.isVariableDeclaration(node) ||
+  ts.isParameter(node) ||
+  ts.isBindingElement(node) ||
+  ts.isFunctionDeclaration(node) ||
+  ts.isClassDeclaration(node) ||
+  ts.isModuleDeclaration(node);
+
 export function declaredNames(stmt: ts.Statement): ts.Identifier[] {
   if (
     (ts.isFunctionDeclaration(stmt) ||

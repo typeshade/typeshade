@@ -5,6 +5,7 @@ import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { typeKey, u32T, type ShaderType } from '../../../core/ir/types.js';
 import type { LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
+import { emittedCallee } from '../emitted-callee.js';
 import { resultCopyOf } from '../use-inference.js';
 import { lowerUserCall } from '../lower/expression-misc.js';
 import { functionValueSignature, functionValueT, type FunctionSignature } from './registry.js';
@@ -84,7 +85,7 @@ export function heldMemberCalls(
   const names = functionValueMembers(sourceFile, structName);
   const decls = names.map(
     (name) =>
-      scope.resolveCallee(name) ??
+      emittedCallee(scope, name) ??
       forwardDeclaration(name, functionValueCaptures(sourceFile, structName, name), signature),
   );
   const calls: Expr[] = [];
