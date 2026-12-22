@@ -127,6 +127,15 @@ function k(x: f32): f32;
     expect(codes).toContain('typescript 2391');
   });
 
+  it('keeps the report of TypeScript beside a function with no name', () => {
+    for (const body of ['', 'export function k(x: f32): f32 { return x; }\n']) {
+      const { editor } = bothHalves(`${USE}${body}export default function (x: f32): f32;\n`);
+      const codes = editor.map((line) => line.slice(0, line.indexOf(':')));
+      expect(codes).toContain('typeshade TS8020');
+      expect(codes).toContain('typescript 2391');
+    }
+  });
+
   it('signatures with a body compile', () => {
     bothTake(`${USE}${SIGNATURE}${SIGNATURE}export function lum(c: vec3): f32 { return c.x; }\n`);
   });

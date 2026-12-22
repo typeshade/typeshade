@@ -40,7 +40,8 @@ export function sameFunctionWithNoBody(
     whole.start === error.span.start &&
     whole.length === error.span.length &&
     signature.parent === refused.parent &&
-    signature.name?.text === refused.name?.text &&
+    refused.name !== undefined &&
+    signature.name?.text === refused.name.text &&
     !hasBody(refused)
   );
 }
