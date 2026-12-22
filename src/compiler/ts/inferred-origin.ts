@@ -1,9 +1,18 @@
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type { Expression, Node, PropertyDeclaration, VariableDeclaration } from 'typescript/ast';
+import { isPropertyDeclaration } from 'typescript/ast/is';
 import { logicalTypeKey as typeKey } from './optional.js';
 import type { AbstractConst, Carried } from './abstract-const/types.js';
 import { isOpenCounter, type InferredValue } from './use-inference.js';
+import { nodeRunTable } from './source-file/run-state.js';
 
-const origins = new WeakMap<object, { key: string; carried: Carried }>();
+type Origins = WeakMap<object, { key: string; carried: Carried }>;
+const originsByDecl = nodeRunTable<Node, Origins>();
+const originsOf = (decl: Node): Origins => {
+  let origins = originsByDecl.get(decl);
+  if (origins === undefined) originsByDecl.set(decl, (origins = new WeakMap()));
+  return origins;
+};
 export function inferredOrigin(value: InferredValue | undefined): Carried | undefined {
   if (value === undefined) return undefined;
   const openCounter =
@@ -13,14 +22,15 @@ export function inferredOrigin(value: InferredValue | undefined): Carried | unde
   const key = own === undefined ? 'i32' : typeKey(own);
   if (key !== 'i32' && key !== 'u32') return undefined;
   const cacheKey = openCounter ? 'counter' : key;
+  const origins = originsOf(value.decl);
   const cached = origins.get(value.key ?? value.decl);
   if (cached !== undefined && cached.key === cacheKey) return cached.carried;
-  const decl = value.decl as ts.VariableDeclaration | ts.PropertyDeclaration;
+  const decl = value.decl as VariableDeclaration | PropertyDeclaration;
   const keyword: AbstractConst['keyword'] =
     value.function !== undefined
       ? 'function'
-      : ts.isPropertyDeclaration(decl)
-        ? decl.modifiers?.some((m) => m.kind === ts.SyntaxKind.StaticKeyword) === true
+      : isPropertyDeclaration(decl)
+        ? decl.modifiers?.some((m) => m.kind === SyntaxKind.StaticKeyword) === true
           ? 'static'
           : ''
         : 'let';
@@ -36,7 +46,7 @@ export function inferredOrigin(value: InferredValue | undefined): Carried | unde
     nameNode,
     written: value.written ?? '',
     sources: [],
-    integerReads: [{ type: key, node: nameNode as ts.Expression }],
+    integerReads: [{ type: key, node: nameNode as Expression }],
     ...(openCounter ? { openCounter: true as const } : {}),
   };
   const carried: Carried = {

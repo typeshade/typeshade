@@ -4,9 +4,19 @@ import { describe, it, expect } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import ts from 'typescript';
+import { ScriptKind } from 'typescript/ast';
+import {
+  isLiteralTypeNode,
+  isStringLiteral,
+  isTypeAliasDeclaration,
+  isUnionTypeNode,
+} from 'typescript/ast/is';
+import { parseSourceFile } from '../compiler/ts/program/source-file.js';
 import { createTypeshadeLanguageServiceWith, analyzeSourceFile } from './service.js';
-import { TypeshadeHost, AMBIENT_LIB_URI } from './host.js';
+import { flattenDiagnosticMessage } from 'typescript/sync';
+import { LanguageSession } from './session/language-session.js';
+import { AMBIENT_LIB_URI } from './session/program-paths.js';
+import { request } from './session/request.js';
 import { SHADE_DTS, WGSL_BUILTIN_NAMES, ATTRIBUTE_NAMES } from './ambient.js';
 import { SHADE_FILES, exampleFile } from '../../examples/_example-file.js';
 import { ambientService } from './ambient-fixtures.js';
@@ -150,16 +160,16 @@ describe('a vector product used as a vector is clean in the editor (issue #43)',
 
 describe('AMBIENT_LIB_URI: the bundled shade.d.ts itself must type-check cleanly', () => {
   it('produces zero TypeScript diagnostics against its own compiler options', () => {
-    const host = new TypeshadeHost();
-    host.openDocument('a.ts', '"use typeshade"\nexport function f(): void {}\n');
-    const ls = ts.createLanguageService(host, ts.createDocumentRegistry());
-    const diagnostics = [
-      ...ls.getSyntacticDiagnostics(AMBIENT_LIB_URI),
-      ...ls.getSemanticDiagnostics(AMBIENT_LIB_URI),
-    ];
-    expect(diagnostics.map((d) => ts.flattenDiagnosticMessageText(d.messageText, '\n'))).toEqual(
-      [],
-    );
+    const session = new LanguageSession({});
+    session.openDocument('a.ts', '"use typeshade"\nexport function f(): void {}\n', undefined);
+    const diagnostics = request(session, (view) => {
+      const path = view.paths.programPathOf(AMBIENT_LIB_URI);
+      return [
+        ...view.program.getSyntacticDiagnostics(path),
+        ...view.program.getSemanticDiagnostics(path),
+      ];
+    });
+    expect(diagnostics.map((d) => flattenDiagnosticMessage(d, '\n'))).toEqual([]);
   });
 
   it('actually type-checks vector arguments (a vec2 does not satisfy a vec4 parameter)', () => {
@@ -172,7 +182,7 @@ describe('AMBIENT_LIB_URI: the bundled shade.d.ts itself must type-check cleanly
       '}\n';
     service.openDocument('a.ts', source);
     const diagnostics = service.getDiagnostics('a.ts');
-    expect(diagnostics.some((d) => d.source === 'typescript' && d.code === 2345)).toBe(true);
+    expect(diagnostics.some((d) => d.source === 'typescript' && d.code === 2740)).toBe(true);
   });
 
   it('actually type-checks member access on a vector (no member named "nope")', () => {
@@ -224,14 +234,14 @@ describe('scalar brands: an f32/u32/... annotation never false-positives on a pl
 describe('WGSL_BUILTIN_NAMES stays in sync with core/sot.ts#WgslBuiltinName', () => {
   it('matches the type alias exactly', () => {
     const text = readFileSync(SOT_FILE, 'utf8');
-    const sf = ts.createSourceFile(SOT_FILE, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+    const sf = parseSourceFile(SOT_FILE, text, ScriptKind.TS);
     let names: string[] | undefined;
     sf.forEachChild((node) => {
-      if (ts.isTypeAliasDeclaration(node) && node.name.text === 'WgslBuiltinName') {
+      if (isTypeAliasDeclaration(node) && node.name.text === 'WgslBuiltinName') {
         const type = node.type;
-        if (ts.isUnionTypeNode(type)) {
+        if (isUnionTypeNode(type)) {
           names = type.types.map((member) => {
-            if (ts.isLiteralTypeNode(member) && ts.isStringLiteral(member.literal)) {
+            if (isLiteralTypeNode(member) && isStringLiteral(member.literal)) {
               return member.literal.text;
             }
             throw new Error('WgslBuiltinName member is not a string literal');
@@ -264,7 +274,7 @@ describe('ATTRIBUTE_NAMES matches what lower/function.ts and structs.ts actually
       expect(ATTRIBUTE_NAMES, `${name} is not implemented by the compiler`).not.toContain(name);
     }
     expect(structs, '@interpolate is read by the struct collector now').toContain(
-      'interpolateDecoratorArg',
+      'interpolateAttributeArg',
     );
     expect(fn + structs).not.toContain("'ignore'");
   });

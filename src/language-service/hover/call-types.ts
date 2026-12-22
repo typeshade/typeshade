@@ -1,4 +1,5 @@
-import ts from 'typescript';
+import type { CallExpression, Node, SourceFile } from 'typescript/ast';
+import { isCallExpression, isPropertyAccessExpression } from 'typescript/ast/is';
 import type { CompileTsSourceResult } from '../../compiler/ts/source-file.js';
 import { typeEq, type ShaderType } from '../../core/ir/types.js';
 
@@ -22,8 +23,8 @@ function tableOf(analysis: CompileTsSourceResult): ReadonlyMap<string, ShaderTyp
 
 export function loweredTypeAt(
   analysis: CompileTsSourceResult,
-  sourceFile: ts.SourceFile,
-  node: ts.Node,
+  sourceFile: SourceFile,
+  node: Node,
 ): ShaderType | undefined {
   const start = node.getStart(sourceFile);
   return tableOf(analysis).get(`${start}:${node.getEnd() - start}`);
@@ -36,8 +37,8 @@ export interface CallTypes {
 
 export function callTypesAt(
   analysis: CompileTsSourceResult,
-  sourceFile: ts.SourceFile,
-  call: ts.CallExpression,
+  sourceFile: SourceFile,
+  call: CallExpression,
 ): CallTypes {
   return {
     args: call.arguments.map((arg) => loweredTypeAt(analysis, sourceFile, arg)),
@@ -45,13 +46,13 @@ export function callTypesAt(
   };
 }
 
-export function callOf(node: ts.Node): ts.CallExpression | undefined {
+export function callOf(node: Node): CallExpression | undefined {
   const parent = node.parent;
-  if (ts.isCallExpression(parent) && parent.expression === node) return parent;
+  if (isCallExpression(parent) && parent.expression === node) return parent;
   if (
-    ts.isPropertyAccessExpression(parent) &&
+    isPropertyAccessExpression(parent) &&
     parent.name === node &&
-    ts.isCallExpression(parent.parent) &&
+    isCallExpression(parent.parent) &&
     parent.parent.expression === parent
   ) {
     return parent.parent;

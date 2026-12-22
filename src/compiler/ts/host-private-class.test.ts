@@ -5,12 +5,13 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import ts from 'typescript';
+import { ScriptTarget } from 'typescript/ast';
+import { ModuleKind, ModuleResolutionKind } from 'typescript/sync';
 import { hostFace } from './host-face.js';
 import { compile } from './compile.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 import { array } from '../../runtime.js';
-import { tscDiagnostics } from '../../core/testing/tsc-diagnostics.js';
+import { tscDiagnostics } from '../../testing/tsc-diagnostics.js';
 import { pack, packed, projectInputLayout } from '../../core/host-entry.js';
 import { toShader } from '../../core/host-values.js';
 
@@ -34,7 +35,7 @@ async function load(source: string): Promise<Record<string, unknown>> {
   return (await import(/* @vite-ignore */ pathToFileURL(file).href)) as Record<string, unknown>;
 }
 
-async function hostCodes(source: string, head: string, lines: readonly string[]) {
+function hostCodes(source: string, head: string, lines: readonly string[]) {
   const f = face(source, 'filters');
   const dir = mkdtempSync(join(tmpdir(), 'typeshade-class-view-'));
   dirs.push(dir);
@@ -43,12 +44,12 @@ async function hostCodes(source: string, head: string, lines: readonly string[])
   const app = join(dir, 'app.ts');
   writeFileSync(app, `${head}${lines.join('\n')}\nexport {};\n`);
   const first = head.split('\n').length;
-  const found = await tscDiagnostics([app], {
+  const found = tscDiagnostics([app], {
     strict: true,
     noEmit: true,
-    target: ts.ScriptTarget.ES2022,
-    module: ts.ModuleKind.ESNext,
-    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    target: ScriptTarget.ES2022,
+    module: ModuleKind.ESNext,
+    moduleResolution: ModuleResolutionKind.Bundler,
     allowImportingTsExtensions: true,
     moduleSuffixes: ['.typeshade', ''],
     lib: ['lib.es2022.d.ts', 'lib.dom.d.ts'],
@@ -267,14 +268,14 @@ describe('a private name is the key "#n" of an instance (Rule 8.21, Amendment 2,
     expect(again[0]!.n).toBe(40);
   });
 
-  it('is type-checked by tsc: the accessor reads, the field has no name, a plain object is no Counter', async () => {
+  it('is type-checked by tsc: the accessor reads, the field has no name, a plain object is no Counter', () => {
     const head = [
       "import { Counter, level, make, run } from './filters.shade.ts';",
       'const c: Counter = new Counter(1);',
       'const out = new Uint32Array(2);',
       '',
     ].join('\n');
-    const { elsewhere, byLine } = await hostCodes(COUNTERS, head, [
+    const { elsewhere, byLine } = hostCodes(COUNTERS, head, [
       'const a: number = c.n + c.tick() + level(c) + make(2).n;',
       'await run(out, [c, new Counter(2)]);',
       'const hidden = c.#n;',
@@ -287,7 +288,7 @@ describe('a private name is the key "#n" of an instance (Rule 8.21, Amendment 2,
       'const a: number = c.n + c.tick() + level(c) + make(2).n;: ',
       'await run(out, [c, new Counter(2)]);: ',
       'const hidden = c.#n;: TS18013',
-      'level({ n: 1, step: 1 });: TS2345',
+      'level({ n: 1, step: 1 });: TS2739',
       'await run(out, [{ n: 1, step: 1 }]);: TS2769',
       'console.log(a, hidden);: ',
     ]);

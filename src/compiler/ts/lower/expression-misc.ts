@@ -1,5 +1,6 @@
 import { userCallExpr } from './caller-decided.js';
-import ts from 'typescript';
+import type { CallExpression, Expression, NewExpression, SourceFile } from 'typescript/ast';
+import { isCallExpression, isIdentifier, isNewExpression } from 'typescript/ast/is';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import { builtinResultType } from '../../../core/builtins/resolve.js';
 import { stageOf } from '../../../core/ir/nodes.js';
@@ -36,6 +37,9 @@ import {
   type ElasticShape,
 } from './omitted-arguments.js';
 
+const isCallOrNew = (node: Expression): node is CallExpression | NewExpression =>
+  isCallExpression(node) || isNewExpression(node);
+
 function wantsContext(value: Expr, want: ShaderType | undefined): boolean {
   return (
     want !== undefined &&
@@ -46,16 +50,16 @@ function wantsContext(value: Expr, want: ShaderType | undefined): boolean {
 }
 
 export function lowerUserCall(
-  node: ts.CallExpression | ts.NewExpression,
+  node: Expression,
   decl: FuncDecl,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
   opts: {
     readonly leading?: readonly Expr[];
     readonly shown?: string;
     readonly lowered?: readonly Expr[];
-    readonly written?: readonly ts.Expression[];
+    readonly written?: readonly Expression[];
     readonly shape?: ElasticShape;
   } = {},
 ): Expr | undefined {
@@ -88,7 +92,7 @@ export function lowerUserCall(
   if (!scope.calleeReady(decl, node, sourceFile, diagnostics)) return undefined;
   const handed = opts.shape ?? handedShapeOf(node, scope, sourceFile);
   const takes = decl.params.length - leading.length;
-  const all = opts.written ?? node.arguments ?? [];
+  const all = opts.written ?? (isCallOrNew(node) ? (node.arguments ?? []) : []);
   const hoisted =
     opts.lowered === undefined && isElastic(handed) && all.length > takes
       ? hoistedArguments(
@@ -103,7 +107,9 @@ export function lowerUserCall(
       : null;
   if (hoisted === undefined) return undefined;
   const written = takenArguments(all, takes, handed);
-  const preLowered = hoisted === null ? opts.lowered : hoisted.slice(0, takes);
+  const given = hoisted ?? opts.lowered;
+  const preLowered =
+    given !== undefined && (hoisted !== null || isElastic(handed)) ? given.slice(0, takes) : given;
   const args: Expr[] = [...leading];
   if (preLowered !== undefined) {
     for (const [i, value] of preLowered.entries()) {
@@ -220,9 +226,9 @@ export function lowerUserCall(
 
 function wrapHandedResult(
   call: Expr,
-  node: ts.CallExpression | ts.NewExpression,
+  node: Expression,
   scope: LoweringScope,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   const shape = handedShapeOf(node, scope, sourceFile);
@@ -234,16 +240,15 @@ function wrapHandedResult(
 }
 
 function handedShapeOf(
-  node: ts.CallExpression | ts.NewExpression,
+  node: Expression,
   scope: LoweringScope,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
 ): FunctionShape | undefined {
+  if (!isCallOrNew(node)) return undefined;
   const callee = node.expression;
-  if (!ts.isIdentifier(callee)) return undefined;
+  if (!isIdentifier(callee)) return undefined;
   const owner = scope.ownerNode();
-  const param = owner?.parameters.find(
-    (p) => ts.isIdentifier(p.name) && p.name.text === callee.text,
-  );
+  const param = owner?.parameters.find((p) => isIdentifier(p.name) && p.name.text === callee.text);
   const fnType = functionTypeOf(param?.type);
   if (fnType === undefined) return undefined;
   return shapeOf(fnType, sourceFile, []);
@@ -265,17 +270,17 @@ export function mathResultType(fn: string, args: readonly Expr[]): ShaderType {
 }
 
 export function lowerGenericCall(
-  node: ts.CallExpression,
+  node: CallExpression,
   name: string,
   shown: string,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   const functionParams = scope.functionParamsOf(name);
   const takesFunction = withoutValueArguments(functionParams, node, sourceFile, scope);
   const lowered: (Expr | undefined)[] = [];
-  const written: ts.Expression[] = [];
+  const written: Expression[] = [];
   const argTypes: (ShaderType | undefined)[] = [];
   for (const [i, arg] of node.arguments.entries()) {
     if (takesFunction.has(i)) {
