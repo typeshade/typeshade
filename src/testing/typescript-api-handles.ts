@@ -15,24 +15,32 @@ function sizeOfMap(api: API, field: string): number {
   return held.size;
 }
 
-type Requester = { requestBytesSync: (method: string, payload: unknown) => unknown };
+const COUNTED = new Set<PropertyKey>(['requestSync', 'requestBinarySync']);
 
-// Why: 7.1's sync API sends each request through the private channel of its client, and it offers no counter.
+// Why: 7.1's sync API sends each request through the private transport of its client and offers no counter.
 export function countRequests<T>(
   api: API,
   run: () => T,
 ): { readonly value: T; readonly requests: ReadonlyMap<string, number> } {
-  const channel = Reflect.get(Reflect.get(api, 'client') as object, 'channel') as Requester;
+  const client = Reflect.get(api, 'client') as object;
+  const transport = Reflect.get(client, 'transport') as object;
   const requests = new Map<string, number>();
-  const send = channel.requestBytesSync;
-  channel.requestBytesSync = (method, payload) => {
-    requests.set(method, (requests.get(method) ?? 0) + 1);
-    return send.call(channel, method, payload);
-  };
+  const counting = new Proxy(transport, {
+    get(target, key) {
+      const value: unknown = Reflect.get(target, key, target);
+      if (typeof value !== 'function') return value;
+      if (!COUNTED.has(key)) return value.bind(target) as unknown;
+      return (method: string, payload: unknown) => {
+        requests.set(method, (requests.get(method) ?? 0) + 1);
+        return Reflect.apply(value, target, [method, payload]);
+      };
+    },
+  });
+  Reflect.set(client, 'transport', counting);
   try {
     return { value: run(), requests };
   } finally {
-    channel.requestBytesSync = send;
+    Reflect.set(client, 'transport', transport);
   }
 }
 
