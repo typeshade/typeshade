@@ -333,7 +333,7 @@ function run(k: f32): vec4f {
       expect(r.diagnostics).toEqual([]);
       const run = (text: string, from: string): string => text.slice(text.indexOf(from));
       expect(run(r.wgsl!, 'fn run(').match(/Big_sum\(/g)).toHaveLength(1);
-      expect(run(r.glsl!.fragment, 'vec4 run(').match(/Big_sum\(/g)).toHaveLength(1);
+      expect(run(r.glsl!.fragment, 'vec4 run(').match(/Big_sum_run_b\(\)/g)).toHaveLength(1);
       expect(r.wgsl).toContain('return vec4<f32>(_lc0, _lc0, 0.0, 1.0);');
       // The statement that writes is left as it was.
       expect(r.wgsl).toContain('Big_bump(&b, k);');

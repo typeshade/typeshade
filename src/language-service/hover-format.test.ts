@@ -37,10 +37,10 @@ describe('the hover of a name at the example program', () => {
     expect(hover('normalize(vec3')).toBe(
       [
         fence('function normalize(v: vec3): vec3'),
-        "Returns a unit vector in the same direction as the input, computed by dividing each component by the vector's length. For the zero vector the GPU result is undefined, and the CPU oracle returns NaN in each component. Also accepts `f64` operands.",
-        '*@typeParam* `V` — The type of `v`: `vec2`, `vec3` or `vec4`.',
-        '*@param* `v` — The `v` argument.',
-        '*@returns* — The result, of type `V`.',
+        "Returns a unit vector in the same direction as `v`, computed by dividing each component by the vector's length. For the zero vector the GPU result is undefined, and the CPU oracle returns NaN in each component. Also accepts `f64` operands.",
+        '*@typeParam* `V` — The vector type of `v`: `vec2`, `vec3` or `vec4`.',
+        '*@param* `v` — The vector to normalize. It is not the zero vector. Its type is `vec2`, `vec3` or `vec4`. WGSL names it `e`.',
+        '*@returns* — The unit vector in the direction of `v`. Its type is that of `v`.',
         wgsl('normalize-builtin'),
         reference('functions/normalize'),
       ].join('\n\n'),

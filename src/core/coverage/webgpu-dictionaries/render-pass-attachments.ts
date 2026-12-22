@@ -6,9 +6,9 @@ export const RENDER_PASS_ATTACHMENTS_ROWS: readonly Row[] = [
     kind: 'WebGPU dictionary member',
     name: '`GPURenderBundleEncoderDescriptor.depthReadOnly`',
     covers: ['GPURenderBundleEncoderDescriptor.depthReadOnly'],
-    evidence: 'src/runtime/runtime.ts#SubmitResult|Runtime.info',
+    evidence: 'src/runtime/runtime.ts#SubmitResult; src/runtime/device/types.ts#Device.info',
     webgpu: andGap(
-      raw('Runtime.device', 'a bundle is made on rt.device and drawn through RenderPass.raw'),
+      raw('Device.native', 'a bundle is made on device.native and drawn through RenderPass.raw'),
       1,
       'read-only depth on a bundle has no typed spelling',
       632,
@@ -24,9 +24,9 @@ export const RENDER_PASS_ATTACHMENTS_ROWS: readonly Row[] = [
     kind: 'WebGPU dictionary member',
     name: '`GPURenderBundleEncoderDescriptor.stencilReadOnly`',
     covers: ['GPURenderBundleEncoderDescriptor.stencilReadOnly'],
-    evidence: 'src/runtime/runtime.ts#SubmitResult|Runtime.info',
+    evidence: 'src/runtime/runtime.ts#SubmitResult; src/runtime/device/types.ts#Device.info',
     webgpu: andGap(
-      raw('Runtime.device', 'a bundle is made on rt.device and drawn through RenderPass.raw'),
+      raw('Device.native', 'a bundle is made on device.native and drawn through RenderPass.raw'),
       1,
       'read-only stencil on a bundle has no typed spelling',
       632,
