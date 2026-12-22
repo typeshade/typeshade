@@ -58,7 +58,7 @@ import { collectStructs, emittedStructDecls } from './structs/with-shapes.js';
 import type { DeclaredSymbol, LoweredExpression } from './symbols.js';
 import { closeExpressionTable, openExpressionTable, recordAbstractConstTable } from './symbols.js';
 import { orderedStructDecls, typesOfFunctions, usedOptionalDecls } from './optional.js';
-import { optionalHelpersOf } from './optional/helpers.js';
+import { helpersCalledBy } from './optional/helpers.js';
 import { TS_CODES } from './codes.js';
 import {
   backendDiagnostic,
@@ -316,7 +316,7 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
   vars = [...vars, ...applyCells(sourceFile, funcs, diagnostics)];
   giveEntryLocations(sourceFile, diagnostics, structs, funcs);
   settleLoweredStorageAccess(sourceFile, { funcs, bindings, symbols }, diagnostics);
-  funcs.unshift(...optionalHelpersOf(funcs));
+  funcs.unshift(...helpersCalledBy(funcs, [consts, bindings, overrides, vars, structs]));
   const optionals = usedOptionalDecls([
     ...typesOfFunctions(funcs),
     ...structs.flatMap((s) => s.decl.fields.map((f) => f.type)),

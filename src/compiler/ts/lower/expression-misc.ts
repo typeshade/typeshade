@@ -16,7 +16,8 @@ import { captureArguments } from './local-functions/captures.js';
 import { lowerReferenceArgument } from './references.js';
 import { pushDiag } from './push-diag.js';
 import { TS_CODES } from '../codes.js';
-import { declaresParamDefault, paramDefault, requiredParamCount } from './param-defaults.js';
+import { declaresParamDefault, requiredParamCount } from './param-defaults.js';
+import { defaultInScope, refuseHiddenReference } from './default-readers.js';
 import { noteReference } from '../sequence/references.js';
 import { refuseUnsupportedDefault } from './local-default-reads.js';
 import { absentLiteral, absentOf, isOptional, optionalInner, presentOf } from '../optional.js';
@@ -177,8 +178,10 @@ export function lowerUserCall(
   let broken = false;
   // Implements: Rule 8.18
   for (let i = args.length; i < decl.params.length; i++) {
+    if (refuseHiddenReference(decl, i, shown, node, sourceFile, scope, diagnostics))
+      return undefined;
     const filled =
-      paramDefault(decl, i, (n) => scope.structByName(n)) ??
+      defaultInScope(decl, i, scope) ??
       (handed?.omittable?.[i - leading.length] === true && isOptional(decl.params[i]!.type)
         ? absentOf(decl.params[i]!.type, optionalInner(decl.params[i]!.type)!, (n) =>
             scope.structByName(n),
