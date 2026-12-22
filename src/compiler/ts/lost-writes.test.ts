@@ -73,12 +73,13 @@ fn fs(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> {
   });
 
   it('warns each compound assignment, increment and decrement', () => {
-    const sentence = message('time', 'setTime', 'uniform<f32>');
     warnsBoth(
       program(`let time: f32 = 0;
-export function setTime(v: f32) { time += v; time++; --time; }
+export function add(v: f32) { time += v; }
+export function up() { time++; }
+export function down() { --time; }
 ${readsTime}`),
-      [sentence, sentence, sentence],
+      ['add', 'up', 'down'].map((writer) => message('time', writer, 'uniform<f32>')),
       ['time += v', 'time++', '--time'],
     );
   });
@@ -412,6 +413,152 @@ export function setT(v: f32) { t = v; }
       program(`let a: array<f32, 2> = [0., 0.];
 export function set(v: f32) { a[1] = v; }
 @fragment export function fs(): vec4 { a[0] = 1.; return vec4(a[1]); }`),
+    );
+  });
+});
+
+describe('TS8082 stays silent for a function that the module does not hold', () => {
+  const setT = `let t: f32 = 1;
+export function setT(v: f32) { t = v; }`;
+
+  it('when an uninstantiated generic function reaches both the write and a read', () => {
+    bothTake(
+      program(`${setT}
+export function both<T extends f32>(v: T): f32 { setT(v); return t; }
+${entryReads('t')}`),
+    );
+  });
+
+  it('when a method of an uninstantiated generic class reaches both', () => {
+    bothTake(
+      program(`${setT}
+export class K<T> { both(v: f32): f32 { setT(v); return t; } }
+${entryReads('t')}`),
+    );
+  });
+
+  it('when it reaches the read through another function', () => {
+    bothTake(
+      program(`${setT}
+function getT(): f32 { return t; }
+function inner<T extends f32>(v: T): f32 { setT(v); return getT(); }
+export function outer<T extends f32>(v: T): f32 { return inner(v); }
+${entryReads('t')}`),
+    );
+  });
+
+  it('but warns when it only reads', () => {
+    warnsBoth(
+      program(`${setT}
+export function peek<T extends f32>(v: T): f32 { return t + v; }
+${entryReads('t')}`),
+      [message('t', 'setT', 'uniform<f32>')],
+      ['t = v'],
+    );
+  });
+
+  it('when the writer is an uninstantiated generic function', () => {
+    bothTake(
+      program(`let t: f32 = 1;
+export function setT<T extends f32>(v: T) { t = v; }
+${entryReads('t')}`),
+    );
+  });
+});
+
+describe('TS8082 counts a read outside the write statement only', () => {
+  const read = entryReads('t');
+
+  it('silent for a read in another write statement, warned for the last write', () => {
+    warnsBoth(
+      program(`let t: f32 = 1;
+function g(x: f32, o: array<f32, 1>): f32 { o[0] = x; return x; }
+export function f(v: f32): f32 { let o: array<f32, 1> = [0.]; t = v; t = g(t, o); return o[0]; }
+${read}`),
+      [message('t', 'f', 'uniform<f32>')],
+      ['t = g(t, o)'],
+    );
+  });
+
+  it('silent for compound writes that read each other', () => {
+    bothTake(
+      program(`let t: f32 = 1;
+export function set(v: f32) { t += v; t++; }
+${read}`),
+    );
+  });
+
+  it('warns two plain writes, whose targets are no reads', () => {
+    const sentence = message('t', 'set', 'uniform<f32>');
+    warnsBoth(
+      program(`let t: f32 = 1;
+export function set(v: f32) { t = v; t = v * 2.; }
+${read}`),
+      [sentence, sentence],
+      ['t = v', 't = v * 2.'],
+    );
+  });
+
+  it('warns a write whose only read is in a callee of its own statement', () => {
+    warnsBoth(
+      program(`let t: f32 = 1;
+function wave(): f32 { return t; }
+export function f(v: f32) { t = v + wave(); }
+${read}`),
+      [message('t', 'f', 'uniform<f32>')],
+      ['t = v + wave()'],
+    );
+  });
+});
+
+describe('TS8082 names the writer as the author wrote it', () => {
+  const header = `let t: f32 = 1;`;
+  const read = entryReads('t');
+
+  it.each([
+    [
+      'forEach',
+      'export function setT(a: array<f32, 4>) { a.forEach((x) => { t += x; }); }',
+      'setT',
+    ],
+    [
+      'map',
+      'export function setT(a: array<f32, 4>) { a.map((x) => { t += x; return x; }); }',
+      'setT',
+    ],
+    [
+      'a callback in a static method',
+      'export class K { static s(a: array<f32, 4>) { a.forEach((x) => { t += x; }); } }',
+      'K.s',
+    ],
+  ])('for %s', (_, source, writer) => {
+    warnsBoth(
+      program(`${header}\n${source}\n${read}`),
+      [message('t', writer, 'uniform<f32>')],
+      ['t += x'],
+    );
+  });
+});
+
+describe('TS8082 in a module with an error', () => {
+  it.each([
+    ['TS8075', 'export function h(): f32 { let y: f32; return y; }'],
+    [
+      'TS8074',
+      `function take(a: array<f32, 1>, b: array<f32, 1>) { a[0] = b[0]; }
+export function h(): f32 { let x: array<f32, 1> = [1.]; take(x, x); return x[0]; }`,
+    ],
+    [
+      'TS8052',
+      '@compute([64, 1, 1]) export function cs(@builtin("local_invocation_id") lid: vec3u): void { if (lid.x < u32(4)) { workgroupBarrier(); } }',
+    ],
+  ])('reports no warning beside %s, in both halves', (code, broken) => {
+    const halves = bothHalves(`${issue}${broken}\n`);
+    expect(halves.result.diagnostics.map((d) => d.code)).toContain(code);
+    expect(halves.result.diagnostics.map((d) => d.code)).not.toContain('TS8082');
+    expect(halves.editor.filter((line) => line.includes('TS8082'))).toEqual([]);
+    expect(halves.editor).toContain(
+      `typeshade ${code}: ${halves.result.diagnostics.find((d) => d.code === code)!.message}`,
     );
   });
 });

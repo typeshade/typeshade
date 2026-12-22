@@ -3415,13 +3415,17 @@ reports no `TS8082`.
 A write does not warn when a function that no entry reaches, the writer or one of its callers,
 reaches both the write and a read of the variable: that host call observes the value. So
 `waveAt(v)` with `t = v; return wave();`, where `wave` reads `t`, is silent. A read inside the write
-statement itself (`time += v`, `t = t * 2.`) does not count, so those writes still warn.
+statement itself (`time += v`, `t = t * 2.`, or in a function the statement calls, as in
+`t = v + wave()`) does not count, so a write whose only read is there still warns. A function that
+the module does not hold, such as a generic function that nothing instantiates, counts in the same
+way: the check reads its source, and takes each name in it as a use.
 
 The check reads one file. It warns for a variable that the checked file declares, and it counts
 only that file's entries and kernels, so `compile()` of a file and the editor on it give the same
 warnings. It is silent in these cases:
 
 - the module has no entry, so a lib file is silent although an importer's entry reads its variable;
+- the only writer is a generic function or method that nothing instantiates;
 - only functions that are not entries read the variable;
 - the same entry writes the variable, even after its read;
 - an entry writes `a[0]` and the host writes `a[1]`, since the check does not tell elements apart;

@@ -18,6 +18,8 @@ import { TS_CODES } from './codes.js';
 import { diagnosticAtSpan } from './diagnostic.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { moduleVarSourceName } from './module-var-names.js';
+import { authorNameOf, calledBy, innermostAt } from './lost-writes/author-name.js';
+import { namesOfUnlowered } from './lost-writes/unlowered.js';
 import { staticConstName } from './static-const-name.js';
 import { authorTypeText, programFileOf } from './written-context.js';
 import type { ShaderType } from '../../core/ir/types.js';
@@ -26,12 +28,17 @@ interface Write {
   readonly variable: string;
   readonly span: SourceSpan | undefined;
   readonly in: FuncDecl;
+  readonly step: Step;
+}
+
+interface Step {
+  readonly reads: Set<string>;
+  readonly calls: Set<FuncDecl>;
 }
 
 interface Uses {
   readonly writes: Write[];
-  readonly reads: Set<string>;
-  readonly calls: Set<FuncDecl>;
+  readonly steps: Step[];
 }
 
 const rootOf = (e: Expr): Expr => (e.op === 'index' || e.op === 'member' ? rootOf(e.base) : e);
@@ -125,23 +132,25 @@ function usesOf(
   for (const fn of funcs) {
     const owned = new Set(fn.params.map((p) => p.name));
     collectLocals(fn.body, owned);
-    const uses: Uses = { writes: [], reads: new Set(), calls: new Set() };
+    const uses: Uses = { writes: [], steps: [] };
     const walk = (stmt: Stmt): void => {
-      const written = new Set<string>();
-      const read = new Set<string>();
+      const step: Step = { reads: new Set(), calls: new Set() };
+      uses.steps.push(step);
+      let overwritten = stmt.s === 'assign' ? rootOf(stmt.target) : undefined;
       const write = (target: Expr | undefined, span: SourceSpan | undefined): void => {
         if (target === undefined) return;
         const root = rootOf(target);
         if (root.op !== 'varref' || !vars.has(root.name) || owned.has(root.name)) return;
-        written.add(root.name);
-        uses.writes.push({ variable: root.name, span, in: fn });
+        uses.writes.push({ variable: root.name, span, in: fn, step });
       };
       if (stmt.s === 'assign' || stmt.s === 'assignOp') write(stmt.target, stmt.span);
       eachStmtExpr(
         stmt,
         (expr) =>
           eachExpr(expr, (e) => {
-            if (e.op === 'varref' && vars.has(e.name) && !owned.has(e.name)) read.add(e.name);
+            if (e === overwritten) overwritten = undefined;
+            else if (e.op === 'varref' && vars.has(e.name) && !owned.has(e.name))
+              step.reads.add(e.name);
             if (e.op !== 'call') return;
             const callee = e.declRef ?? byName.get(e.fn);
             if (callee === undefined) {
@@ -149,7 +158,7 @@ function usesOf(
               if (root !== undefined) write(e.args[0], e.span ?? stmt.span);
               return;
             }
-            uses.calls.add(callee);
+            step.calls.add(callee);
             callee.params.forEach((p, i) => {
               if (p.mode === 'inout' && paramWrites.get(callee.name)?.has(p.name) === true)
                 write(e.args[i], e.span ?? stmt.span);
@@ -157,7 +166,6 @@ function usesOf(
           }),
         walk,
       );
-      for (const name of read) if (!written.has(name)) uses.reads.add(name);
     };
     for (const stmt of fn.body) walk(stmt);
     out.set(fn, uses);
@@ -165,9 +173,15 @@ function usesOf(
   return out;
 }
 
-function reachedFrom(entry: FuncDecl, uses: ReadonlyMap<FuncDecl, Uses>): ReadonlySet<FuncDecl> {
+function reachedFrom(
+  entry: FuncDecl,
+  uses: ReadonlyMap<FuncDecl, Uses>,
+  skipped?: Step,
+): ReadonlySet<FuncDecl> {
   const seen = new Set<FuncDecl>([entry]);
-  for (const fn of seen) for (const callee of uses.get(fn)?.calls ?? []) seen.add(callee);
+  for (const fn of seen)
+    for (const step of uses.get(fn)?.steps ?? [])
+      if (step !== skipped) for (const callee of step.calls) seen.add(callee);
   return seen;
 }
 
@@ -175,7 +189,11 @@ const readsReached = (
   from: ReadonlySet<FuncDecl>,
   uses: ReadonlyMap<FuncDecl, Uses>,
   variable: string,
-): boolean => [...from].some((f) => uses.get(f)?.reads.has(variable) === true);
+  skipped?: Step,
+): boolean =>
+  [...from].some((f) =>
+    uses.get(f)?.steps.some((step) => step !== skipped && step.reads.has(variable)),
+  );
 
 const isOwn = (node: ts.Node | undefined): boolean =>
   node === undefined || programFileOf(node) === 0;
@@ -195,19 +213,15 @@ function ownVariableNames(
   return names;
 }
 
-function writerName(fn: FuncDecl, node: ts.Node | undefined): string {
-  if (node === undefined) return fn.name;
-  const own = (node as ts.NamedDeclaration).name;
-  const holder = node.parent;
-  const name =
-    own !== undefined
-      ? own.getText()
-      : ts.isVariableDeclaration(holder) || ts.isPropertyDeclaration(holder)
-        ? holder.name.getText()
-        : ts.isConstructorDeclaration(node)
-          ? 'constructor'
-          : fn.name;
-  return ts.isClassLike(holder) && holder.name !== undefined ? `${holder.name.text}.${name}` : name;
+function writerName(write: Write, node: ts.Node | undefined, sourceFile: ts.SourceFile): string {
+  const written = write.span === undefined ? undefined : innermostAt(sourceFile, write.span.start);
+  return authorNameOf(written) ?? authorNameOf(node) ?? write.in.name;
+}
+
+export function dropLostWritesOnError(diagnostics: TsCompilerDiagnostic[]): void {
+  if (!diagnostics.some((d) => d.category === 'error')) return;
+  const kept = diagnostics.filter((d) => d.code !== TS_CODES.MODULE_VAR_WRITE_LOST);
+  diagnostics.splice(0, diagnostics.length, ...kept);
 }
 
 const withoutSemicolon = (sourceFile: ts.SourceFile, span: SourceSpan | undefined) =>
@@ -251,33 +265,41 @@ export function warnLostWrites(
       [...r.funcs].flatMap((f) => (uses.get(f)?.writes ?? []).map((w) => w.variable)),
     ),
   );
-  const hostReach = new Map<FuncDecl, ReadonlySet<FuncDecl>>();
-  const reachOf = (fn: FuncDecl): ReadonlySet<FuncDecl> => {
-    const known = hostReach.get(fn) ?? reachedFrom(fn, uses);
-    hostReach.set(fn, known);
-    return known;
+  const pending = namesOfUnlowered(
+    sourceFile.statements.filter(isOwn),
+    new Set(funcs.map((f) => nodes.get(f.name))),
+  );
+  const isReadBack = (w: Write, written: string): boolean => {
+    const reachesWrite = (f: FuncDecl): boolean => reachedFrom(f, uses).has(w.in);
+    const reachesRead = (f: FuncDecl): boolean =>
+      readsReached(reachedFrom(f, uses, w.step), uses, w.variable, w.step);
+    if (ownFuncs.some((f) => reachesWrite(f) && reachesRead(f))) return true;
+    return pending.some((names) => {
+      const used = ownFuncs.filter((f) => names.has(calledBy(nodes.get(f.name)) ?? f.name));
+      return used.some(reachesWrite) && (names.has(written) || used.some(reachesRead));
+    });
   };
-  const isReadBack = (w: Write): boolean =>
-    ownFuncs.some((f) => reachOf(f).has(w.in) && readsReached(reachOf(f), uses, w.variable));
   const seen = new Set<string>();
   for (const fn of ownFuncs) {
     for (const w of uses.get(fn)?.writes ?? []) {
       if (!perInvocation.has(w.variable) || reachedWrites.has(w.variable)) continue;
       const reader = reached.find((r) => readsReached(r.funcs, uses, w.variable));
-      if (reader === undefined || isReadBack(w)) continue;
+      if (reader === undefined) continue;
       const decl = perInvocation.get(w.variable)!;
       const field = statics.get(decl.name);
+      const written = field ?? moduleVarSourceName(decl);
+      if (isReadBack(w, written.slice(written.lastIndexOf('.') + 1))) continue;
       const diagnostic = diagnosticAtSpan(
         sourceFile,
         withoutSemicolon(sourceFile, w.span),
         nodes.get(fn.name),
         lostWriteMessage(
-          field ?? moduleVarSourceName(decl),
-          writerName(fn, nodes.get(fn.name)),
+          written,
+          writerName(w, nodes.get(fn.name), sourceFile),
           reader.entry.name,
           field === undefined ? 'let' : 'static',
           hostDeclaration(
-            field ?? moduleVarSourceName(decl),
+            written,
             decl.type,
             structs,
             sourceFile,

@@ -38,6 +38,7 @@ import { reportMisplacedDirective } from './source-file/misplaced-directive.js';
 import { markLinkedProjections, remapSpans } from './source-file/linked-spans.js';
 import { settleLargeZeros } from './large-zero/settle.js';
 import { kernelLoopDiagnostics } from './kernel-loops.js';
+import { dropLostWritesOnError } from './lost-writes.js';
 import { arrayLimitDiagnostics } from './array-limits/module-check.js';
 import { findUseTypeshadeDirective, hasUseTypeshadeDirective, USE_TYPESHADE } from './directive.js';
 import { lowerSourceFunctions } from './lower/function.js';
@@ -206,7 +207,9 @@ export function linkedCompileOf(result: CompileTsSourceResult): LinkedCompile | 
 }
 
 export function compileTsProgram(source: string, options: ProgramOptions = {}): ProgramCompile {
-  return withWrittenStructs(() => compileOneSource(source, options));
+  const compiled = withWrittenStructs(() => compileOneSource(source, options));
+  dropLostWritesOnError(compiled.result.diagnostics as TsCompilerDiagnostic[]);
+  return compiled;
 }
 
 const MAX_INFERENCE_PASSES = 16;
