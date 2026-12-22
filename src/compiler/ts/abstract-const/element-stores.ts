@@ -1,4 +1,5 @@
 import ts from 'typescript';
+import { namespaceMemberOf } from '../file-function.js';
 import { skipParenUp } from './syntax-lookup.js';
 import { destructuringSource, skipParenNodes } from './written-syntax.js';
 
@@ -137,7 +138,11 @@ export function elementSources(
   storedOf: (d: ts.VariableDeclaration) => readonly (ts.Expression | undefined)[],
 ): ElementSources | undefined {
   const root = bare(array);
-  const d = ts.isIdentifier(root) ? declarationOf(root) : undefined;
+  const d = ts.isIdentifier(root)
+    ? declarationOf(root)
+    : ts.isPropertyAccessExpression(root)
+      ? namespaceMemberOf(root)
+      : undefined;
   if (d === undefined || !ts.isVariableDeclaration(d) || typedAggregate(d)) return undefined;
   const sharers = reads.sharers(d);
   const values: ts.Expression[] = [];

@@ -45,6 +45,7 @@ import {
   floatPositionOperands,
   identifiersNamed,
   inIntegerSlot,
+  isMemberName,
   isTypedConstructor,
   nodeAtOffset,
   nodeSpanning,
@@ -54,6 +55,7 @@ import {
 import { carriedParts } from './abstract-const/carried-parts.js';
 import { calleeAt, heldCalleeAt } from './abstract-const/callee-at.js';
 import { fileFunctionNamed, namespaceMemberCallee, namespaceMemberOf } from './file-function.js';
+import { functionTainted, type FileTaint } from './abstract-const/file-taint.js';
 import { propertyScalar } from './abstract-const/property-scalar.js';
 import { TYPED_BUILTIN, writtenConversion } from './abstract-const/written-conversion.js';
 import { exportedConstant, exportedFunction } from './abstract-const/exported.js';
@@ -112,7 +114,6 @@ import {
   elementSources,
   elementStore,
   sharersOf,
-  type ElementReads,
   type ElementStore,
 } from './abstract-const/element-stores.js';
 import { walkDeclarationOf, type WalkDeclaration } from './abstract-const/walk-declaration.js';
@@ -2213,7 +2214,7 @@ function declarationAt(id: ts.Identifier, sourceFile: ts.SourceFile): WalkDeclar
   const memo = readingMemo(sourceFile).declarations;
   const known = memo.get(id);
   if (known !== undefined) return known ?? undefined;
-  const d = walkDeclarationOf(id.text, id);
+  const d = isMemberName(id) ? undefined : walkDeclarationOf(id.text, id);
   memo.set(id, d ?? null);
   return d;
 }
@@ -2274,19 +2275,6 @@ function storesOf(
   return stores;
 }
 
-interface FileTaint {
-  readonly vars: Set<ts.Node>;
-  readonly names: Set<string>;
-  readonly members: Set<ts.Node>;
-  readonly memberNames: Set<string>;
-  readonly fieldNames: Set<string>;
-  readonly untypedFieldNames: Set<string>;
-  readonly groups: Map<ts.Node, readonly ts.VariableDeclaration[]>;
-  readonly pulled: Map<ts.Node, ts.Expression[]>;
-  readonly pulledU32: Set<ts.Node>;
-  elementReads?: ElementReads;
-}
-
 function accessTainted(
   p: ts.PropertyAccessExpression,
   taint: FileTaint,
@@ -2294,7 +2282,8 @@ function accessTainted(
 ): boolean {
   const ofNamespace = namespaceMemberOf(p);
   if (ofNamespace !== undefined) {
-    return taint.vars.has(ofNamespace) || taint.names.has(p.name.text);
+    const callee = namespaceMemberCallee(p);
+    return callee === undefined ? taint.vars.has(ofNamespace) : taint.functions.has(callee);
   }
   const m = memberOfAccess(p, sourceFile);
   if (m === 'value') return false;
@@ -2309,6 +2298,7 @@ function fileTaint(sourceFile: ts.SourceFile): FileTaint {
   const taint: FileTaint = {
     vars: new Set(),
     names: new Set(),
+    functions: new Set(),
     members: new Set(),
     memberNames: new Set(),
     fieldNames: new Set(),
@@ -2329,7 +2319,7 @@ function fileTaint(sourceFile: ts.SourceFile): FileTaint {
     member?: MemberDecl;
     names?: readonly string[];
   }[] = [];
-  const named: { name: string; exprs: ts.Expression[] }[] = [];
+  const named: { name: string; f: ts.Node; exprs: ts.Expression[] }[] = [];
   const members = new Map<ts.Node, { name: string; field: boolean; exprs: ts.Expression[] }>();
   const memberEntry = (d: ts.Node, name: string, field: boolean): ts.Expression[] => {
     let entry = members.get(d);
@@ -2367,7 +2357,7 @@ function fileTaint(sourceFile: ts.SourceFile): FileTaint {
             ? n.parent.name.text
             : undefined;
       if (name !== undefined) {
-        named.push({ name, exprs: ts.isBlock(n.body) ? returnsOf(n.body) : [n.body] });
+        named.push({ name, f: n, exprs: ts.isBlock(n.body) ? returnsOf(n.body) : [n.body] });
       }
     }
     if (
@@ -2484,7 +2474,7 @@ function fileTaint(sourceFile: ts.SourceFile): FileTaint {
       const d = declarationAt(e, sourceFile);
       if (d !== undefined && taint.vars.has(d)) return true;
       const p = e.parent;
-      if (heldFunction(e, d) && taint.names.has(e.text)) return true;
+      if (heldFunction(e, d) && functionTainted(e, taint)) return true;
       if (ts.isPropertyAccessExpression(p) && p.name === e && accessTainted(p, taint, sourceFile)) {
         return true;
       }
@@ -2526,8 +2516,9 @@ function fileTaint(sourceFile: ts.SourceFile): FileTaint {
       }
     }
     for (const f of named) {
-      if (!taint.names.has(f.name) && f.exprs.some(reaches)) {
+      if (!taint.functions.has(f.f) && f.exprs.some(reaches)) {
         taint.names.add(f.name);
+        taint.functions.add(f.f);
         changed = true;
       }
     }
@@ -2548,7 +2539,7 @@ function fileTaint(sourceFile: ts.SourceFile): FileTaint {
   }
   const big = reachedBy(
     [...vars.map((v) => [v.d, v.exprs] as const), ...taint.pulled],
-    (e, from) => from.has(declarationAt(e, sourceFile)!) || taint.names.has(e.text),
+    (e, from) => from.has(declarationAt(e, sourceFile)!) || functionTainted(e, taint),
   );
   for (const d of taint.pulled.keys()) if (big.has(d)) taint.pulledU32.add(d);
   const keyOfName = (name: string): string => `name:${name}`;
@@ -2562,7 +2553,7 @@ function fileTaint(sourceFile: ts.SourceFile): FileTaint {
         const d = declarationAt(e, sourceFile);
         if (d !== undefined && taint.vars.has(d)) out.push(d);
         const p = e.parent;
-        if (ts.isCallExpression(p) && p.expression === e && taint.names.has(e.text)) {
+        if (ts.isCallExpression(p) && p.expression === e && functionTainted(e, taint)) {
           out.push(keyOfName(e.text));
         }
         if (ts.isPropertyAccessExpression(p) && p.name === e) {
@@ -2662,7 +2653,7 @@ function taintedNode(node: ts.Node, sourceFile: ts.SourceFile): boolean {
     const p = node.parent;
     result =
       (d !== undefined && taint.vars.has(d)) ||
-      (heldFunction(node, d) && taint.names.has(node.text)) ||
+      (heldFunction(node, d) && functionTainted(node, taint)) ||
       (ts.isPropertyAccessExpression(p) && p.name === node && accessTainted(p, taint, sourceFile));
   } else {
     result = eachValueChild(node, (c) => (taintedNode(c, sourceFile) ? true : undefined)) === true;

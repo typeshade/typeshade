@@ -1,5 +1,5 @@
 import ts from 'typescript';
-import { namespaceMemberCallee } from '../file-function.js';
+import { memberCalling, namespaceMemberCallee } from '../file-function.js';
 import { calleeAt } from './callee-at.js';
 import { callbackSources, type Source } from './callback-sources.js';
 import { identifiersNamed, skipParenUp } from './syntax-lookup.js';
@@ -138,11 +138,10 @@ function callSitesOf(
     if (id === name) continue;
     const parent = id.parent;
     if (ts.isExportSpecifier(parent) || ts.isExportAssignment(parent)) continue;
-    const access = ts.isPropertyAccessExpression(parent) && parent.name === id ? parent : undefined;
-    const isMember = access !== undefined && namespaceMemberCallee(access) === callable;
-    if (!isMember && namesAnother(id)) continue;
-    if (!isMember && calleeAt(name.text, id, Infinity) !== callable) continue;
-    const up = skipParenUp(isMember ? access : id);
+    const access = memberCalling(id, callable);
+    if (access === undefined && namesAnother(id)) continue;
+    if (access === undefined && calleeAt(name.text, id, Infinity) !== callable) continue;
+    const up = skipParenUp(access ?? id);
     const call = up.parent;
     if (
       ts.isCallExpression(call) &&

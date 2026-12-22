@@ -82,6 +82,39 @@ describe('the result of a namespace function with no written type is no typed op
     );
   });
 
+  it('says what makes the integer where the position takes an f32', () => {
+    refuses(
+      `${member('function g() { return 5 & 3; }')}\n${h('return x * A.g();')}`,
+      '"A.g()" is an integer by its bit operator, and this position takes an f32',
+    );
+  });
+
+  it('refuses the division of what a generic function gives back', () => {
+    refuses(
+      `${member('function g<T>(a: T): T { return a; }')}\n${h('return f32(A.g(i32(7)) / 2);')}`,
+      '"A.g(i32(7))" is an integer by inference',
+    );
+  });
+
+  it('refuses the division through an imported namespace', () => {
+    const { compiler, editor } = bothHalves(
+      program(`import { A } from './b.shade';\n${h('return f32(A.g() / 2);')}`),
+      {
+        compile: {
+          readDocument: (path) =>
+            path.endsWith('b.shade.ts')
+              ? program(
+                  member('function g() { return 5 & 3; }').replace('namespace', 'export namespace'),
+                )
+              : undefined,
+        },
+      },
+    );
+    expect(compiler).toHaveLength(1);
+    expect(compiler[0]).toStartWith('typeshade TS8003: "A.g()" is an integer by its bit operator');
+    expect(editor).toEqual([...compiler]);
+  });
+
   it('refuses a value of two readings that a call hands to a parameter with no written type', () => {
     refuses(
       `${member('const g = (y: number): f32 => f32(y);')}\n${h('return A.g(3000000000 | 0);')}`,
@@ -106,12 +139,83 @@ describe('a namespace function that says its result keeps its division (issue #2
   });
 });
 
+describe('a namespace merged with another declaration has the same guards (issue #2580)', () => {
+  for (const [kind, declaration] of [
+    ['a class', 'class A { y: f32 = 1.; }'],
+    ['a function', 'function A(): f32 { return 1.; }'],
+    ['an enum', 'enum A { Q = 1 }'],
+  ] as const) {
+    it(`for ${kind}`, () => {
+      refuses(
+        `${declaration}\n${member('function g() { return 5 & 3; }')}\n${h('return f32(A.g() / 2);')}`,
+        '"A.g()" is an integer by its bit operator',
+      );
+      refuses(
+        `${declaration}\n${member('const g = 3000000000 | 0;')}\n${h('return f32(A.g);')}`,
+        '"A.g" is 3000000000 on its u32 bits and -1294967296 in TypeScript',
+      );
+    });
+  }
+});
+
+describe('a member is read by its declaration and not by its spelling (issue #2580, Rule 3.2)', () => {
+  const abs = 'return f32(Math.abs(A.g()));';
+
+  it('next to a function of another namespace and of the file', () => {
+    const typed = member('function g(): i32 { return 7; }');
+    gives(`namespace B { export function g() { return 5 & 3; } }\n${typed}\n${h(abs)}`, 7);
+    gives(`function g() { return 5 & 3; }\n${typed}\n${h(abs)}`, 7);
+    gives(
+      `namespace B { export function g() { return 5 & 3; } }\nfunction g(): i32 { return 7; }\n${h('return f32(Math.abs(g()));')}`,
+      7,
+    );
+  });
+
+  it('for a constant next to a function of the file', () => {
+    gives(
+      `function g() { return 5 & 3; }\n${member('const g: i32 = 7;')}\n${h('let s = 0; for (let i = 0; i < A.g; i++) { s += i; } return f32(s);')}`,
+      21,
+    );
+  });
+
+  it('for a function next to a shift constant of the file', () => {
+    gives(
+      `const k = 1 << 3;\n${member('function k(y: i32): i32 { return y * 2; }')}\n${h('let s = 0; for (let i = 0; i < A.k(2); i++) { s += i; } return f32(s);')}`,
+      6,
+    );
+  });
+});
+
+describe('an element of an array of a namespace has the readings of its elements (issue #2580)', () => {
+  it('takes a table of masks', () => {
+    gives(
+      `${member('const xs = [1 << 0, 1 << 1, 1 << 2];')}\n${h('let s = 0; for (let i = 0; i < 3; i++) { s += A.xs[i]; } return f32(s);')}`,
+      7,
+    );
+    gives(`${member('const xs = [5 & 3, 7 & 7];')}\n${h('return f32(A.xs[1] + 1);')}`, 8);
+  });
+
+  it('refuses an element of two readings', () => {
+    refuses(
+      `${member('const xs = [3000000000 | 0, 3000000001 | 0];')}\n${h('return f32(A.xs[1]);')}`,
+      '"A.xs[1]" is 3000000000 on its u32 bits and -1294967296 in TypeScript',
+    );
+  });
+});
+
 describe('an object that a dotted call builds has one name (issue #2580, OD-5)', () => {
   const point = 'class P { v: f32 = 1.; }';
 
   it('takes the new object of a namespace function', () => {
     gives(
       `${point}\n${member('function mk(p: P): P { return new P(); }')}\n${h('const a = new P(); const b = A.mk(a); b.v = x; return a.v * 100. + b.v;')}`,
+      105,
+    );
+  });
+
+  it('takes it from a namespace merged with a class', () => {
+    gives(
+      `${point}\nclass N { q: f32 = 1.; }\nnamespace N { export function mk(p: P): P { return new P(); } }\n${h('const a = new P(); const b = N.mk(a); b.v = x; return a.v * 100. + b.v;')}`,
       105,
     );
   });

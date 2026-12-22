@@ -6,6 +6,22 @@ import { declarationOf } from './lower/closures.js';
 
 type Callable = ts.FunctionDeclaration | ts.ArrowFunction | ts.FunctionExpression;
 
+function namespaceMergedWith(decl: ts.Node): ts.ModuleDeclaration | undefined {
+  if (ts.isModuleDeclaration(decl)) return decl;
+  if (
+    !ts.isClassDeclaration(decl) &&
+    !ts.isFunctionDeclaration(decl) &&
+    !ts.isEnumDeclaration(decl)
+  )
+    return undefined;
+  const around = decl.parent;
+  if (!ts.isSourceFile(around) && !ts.isModuleBlock(around)) return undefined;
+  return around.statements.find(
+    (st): st is ts.ModuleDeclaration =>
+      ts.isModuleDeclaration(st) && st.name.text === decl.name?.text,
+  );
+}
+
 function fileValueNamed(path: ts.Expression): ts.Node | undefined {
   const members: string[] = [];
   let root = path;
@@ -16,8 +32,9 @@ function fileValueNamed(path: ts.Expression): ts.Node | undefined {
   if (!ts.isIdentifier(root)) return undefined;
   let decl = declarationOf(root);
   for (const member of members) {
-    if (decl === undefined || !ts.isModuleDeclaration(decl)) return undefined;
-    decl = valueDeclaredIn(decl, member);
+    const ns = decl === undefined ? undefined : namespaceMergedWith(decl);
+    if (ns === undefined) return undefined;
+    decl = valueDeclaredIn(ns, member);
   }
   return decl;
 }
@@ -41,5 +58,17 @@ export function namespaceMemberCallee(callee: ts.Expression): Callable | undefin
   while (held !== undefined && ts.isParenthesizedExpression(held)) held = held.expression;
   return held !== undefined && (ts.isArrowFunction(held) || ts.isFunctionExpression(held))
     ? held
+    : undefined;
+}
+
+export function memberCalling(
+  id: ts.Identifier,
+  f: ts.Node,
+): ts.PropertyAccessExpression | undefined {
+  const access = id.parent;
+  return ts.isPropertyAccessExpression(access) &&
+    access.name === id &&
+    namespaceMemberCallee(access) === f
+    ? access
     : undefined;
 }
