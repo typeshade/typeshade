@@ -28,7 +28,7 @@ downstream:
 | Date and attribution          | 2026-12-22, KST (authorship). Written by an agent session for item 2 of issue #2638. The owner opened that issue, and asked for this draft in the conversation on the same day. |
 | Applicability / Effectivity   | Rule 3.9, surface §68; the linker of `src/compiler/ts/`; the language service; the Vite plugin; `tshc`. All targets. No release version is assigned.                            |
 | Review baseline               | `main` at `cf31201d`. The measurements below ran at that commit.                                                                                                                |
-| Review and revision authority | No pull request is assigned yet. Git records the revisions, and the pull request will record the decision.                                                                      |
+| Review and revision authority | Pull request #2802. Git records the revisions.                                                                                                                                  |
 
 ## What changes
 
@@ -72,7 +72,8 @@ the declaration. It never runs the file.
 - `as const`, `satisfies` and a type annotation do not change the value. `: number` says nothing about a width.
 - In the order that the host runs. A constant that is read before its declaration, or through a cycle, within a file or
   across files, has no value and is refused.
-- A getter, a method call and every other call need a run, so a value that depends on one is refused.
+- A getter, and every call except one of the functions of the global `Math` named above, need a run. A value that depends on
+  one is refused.
 
 ### How the shader reads it
 
@@ -99,6 +100,7 @@ final ones (OD-14, change 3).
 | a string, `null`, a `bigint` or another value with no meaning on the GPU | `"LAYOUT.name" of "./layout.ts" is a string, which a shader has no value for.`                                         |
 | a `NaN` or an infinity                                                   | `"RATIO" of "./layout.ts" is NaN, which is not a constant a shader can hold.`                                          |
 | a constant that is read too early                                        | `"K" of "./layout.ts" has no value at compile time: it reads "B" before its declaration.`                              |
+| a list or an object that its file writes                                 | `"LAYOUT" of "./layout.ts" is not constant: line 9 writes "LAYOUT.shift".`                                             |
 | a type, with `import type`                                               | the sentence of today, with "type" named                                                                               |
 
 A field that the shader does not read is never reported. So a host object may keep a `name: "id"` beside its
@@ -118,7 +120,8 @@ refused as having none.
 
 - A plain file is not a shader module. It gives no function, type or entry point to a shader. An imported enum gives its members' values and is
   not a type (`mode: Mode` is refused).
-- What else the file holds is not read, not checked and not in the program: functions, side effects, other imports.
+- What else the file holds is not read, not checked and not in the program: functions, side effects, and imports
+  that no constant reads.
 - The direction that works today: a host file imports a constant from a `.shade.ts` file through the Vite plugin.
 - An object literal inside a shader module. `const L = { shift: 8 } as const` there is `TS8022` today, and it stays gap
   G-08 of `docs/gap-register.md`.
@@ -241,7 +244,9 @@ Validation that the implementation will need:
 A sub-agent that did not write the proposal reviewed the first draft on 2026-12-22, by
 argument and by running programs. That draft and the second one are not in Git. It read the declaration as a shader module's constant, and it also added
 object constants to shader modules. The review found it not ready. The same reviewer
-read the second draft and asked for the four changes 9 to 12. No review has read the text after them.
+read the second draft and asked for the four changes 9 to 12. It read commit
+`4cff7d2d` too, asked for three edits (a contradiction on calls of `Math`, a missing row for a written object, and the number of the pull
+request), and found the text ready with them made. They are made.
 
 |     | Finding                                                                                                                              | Answer                                                                                                                                                               |
 | --- | ------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
