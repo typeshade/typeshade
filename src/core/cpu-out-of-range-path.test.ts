@@ -1,3 +1,4 @@
+// Verifies: Rule 11.7
 import { describe, expect, it } from 'bun:test';
 import { bothTake } from '../testing/both-halves.js';
 import { startDebugSession } from '../debug/session.js';

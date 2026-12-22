@@ -5896,6 +5896,21 @@ as written. The report does not list a chain: nearly every float expression in a
 and a list of them would stop naming the operation to look at. A result that must not depend on
 the grouping is computed in integers, or in values no step rounds.
 
+**An index out of range.** WGSL lets a GPU give one of several values for a read past the end of an
+array, a vector or a matrix, and lets it drop a write there or put it in another element. The CPU
+oracle and the CPU tier give one answer (change 0042):
+
+| Access at an index out of range              | On the CPU                                                           |
+| -------------------------------------------- | -------------------------------------------------------------------- |
+| a read of an array, a vector or a matrix     | the last element, or the last column: `xs[5]` is `xs[2]` for 3 elements |
+| a read at a negative index, `xs[-1]`         | the last element, since the index counts as an unsigned number       |
+| a read of an array with no element           | the zero value of the element type                                   |
+| a write, `xs[5] = v` or `ps[5].x = v`        | dropped                                                              |
+
+The report has no row for such an access, since the compiler does not know a run-time index. A
+constant index that is out of range is `TS8016`. An array that a kernel function makes and grows
+throws a `RangeError` instead (§65).
+
 **The kinds.** `kind` says why an entry is there, and `accuracy` says how far it may go:
 
 | `kind`      | What it covers                                                                                                                             | Examples                                                                                                                                  |
