@@ -32,6 +32,11 @@ export function emulatedRun(
   };
 }
 
+export function onDoubles(form: F64Form): (args: readonly Value[]) => readonly number[] {
+  const run = compiled(moduleOf([form]))[form.name]!;
+  return (args) => [run(...args)].flat().map(Number);
+}
+
 export interface Miss {
   readonly form: string;
   readonly args: readonly Value[];
@@ -39,7 +44,7 @@ export interface Miss {
   readonly expected: number;
 }
 
-function agrees({ within }: F64Form, got: number, expected: number): boolean {
+export function agrees({ within }: F64Form, got: number, expected: number): boolean {
   if (Number.isNaN(expected)) return Number.isNaN(got);
   if (within.kind === 'exact') return got === expected;
   const size = within.kind === 'relative' ? Math.abs(expected) : Math.max(1, Math.abs(expected));
@@ -52,17 +57,15 @@ export function misses(
   samples: number,
   device: (lowered: ModuleDecl) => ModuleDecl = (lowered) => lowered,
 ): readonly Miss[] {
-  const source = moduleOf(forms);
-  const reference = compiled(source);
-  const emulated = emulatedRun(source, flavor, device);
+  const emulated = emulatedRun(moduleOf(forms), flavor, device);
   return forms.flatMap((form) => {
+    const reference = onDoubles(form);
     const random = mulberry32(form.name.length * 7919 + samples);
     const found: Miss[] = [];
     for (let k = 0; k < samples && found.length === 0; k++) {
       const args = form.sample(random);
-      const expected = [reference[form.name]!(...args)].flat().map(Number);
       const got = emulated(form.name, ...args);
-      expected.forEach((x, i) => {
+      reference(args).forEach((x, i) => {
         if (!agrees(form, got[i]!, x))
           found.push({ form: form.name, args, got: got[i]!, expected: x });
       });

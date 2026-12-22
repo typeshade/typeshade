@@ -82,6 +82,10 @@
 // failed content dependencies submit no work. A disabled-admission build must fail the same
 // controls, including compute, draw, held length/bounds, indirect counts and nested fuse plans.
 //
+// THE F64 ARM. `f64-forms-arm.ts` runs every operation of the emulated double in both flavors, on
+// WebGPU and on WebGL2, and holds each result to JavaScript's doubles within the bounds of
+// surface §39.
+//
 // THE CLASS ARM. `class-arm.ts` writes a twin module for each exported class of the examples and
 // of `journeys/class-twins/`, and holds each member a host could call, as an entry's local and as
 // a kernel function's element, to the oracle's `C_new` and member function on WebGPU, WebGL2,
@@ -219,6 +223,7 @@ import { commonModulesArm } from './common-modules-arm.js';
 import { classArm } from './class-arm.js';
 import { residentFailureArm } from './resident-failure-arm.js';
 import { resourceCallArm } from './resource-call-arm.js';
+import { f64FormsArm } from './f64-forms-arm.js';
 import { libmArm } from './libm-arm.js';
 import type { ShaderType, StructDecl } from '../src/index.js';
 
@@ -2917,12 +2922,12 @@ async function chainArm(page: Page): Promise<number> {
 
 async function main(): Promise<number> {
   const browserSettings = gateBrowserSettings(process.env);
-  // `TYPESHADE_DIFF_ARMS=libm,kernel,glkernel,chain,glsl,compute,common,class,failure,resource` runs a subset; every
-  // arm by default.
+  // `TYPESHADE_DIFF_ARMS=libm,f64,kernel,glkernel,chain,glsl,compute,common,class,failure,resource`
+  // runs a subset; every arm by default.
   const arms = new Set(
     (
       process.env['TYPESHADE_DIFF_ARMS'] ??
-      'libm,kernel,glkernel,chain,glsl,compute,common,class,failure,resource'
+      'libm,f64,kernel,glkernel,chain,glsl,compute,common,class,failure,resource'
     ).split(','),
   );
   // The libm (change 0042, milestone 1a): its JavaScript form on this script's engine, held to
@@ -2940,6 +2945,7 @@ async function main(): Promise<number> {
     const url = `http://127.0.0.1:${String(port)}/`;
     await verifyGateGpu(browser, url, browserSettings, {
       webgpu:
+        arms.has('f64') ||
         arms.has('kernel') ||
         arms.has('chain') ||
         arms.has('common') ||
@@ -2947,6 +2953,7 @@ async function main(): Promise<number> {
         arms.has('failure') ||
         arms.has('resource'),
       webgl:
+        arms.has('f64') ||
         arms.has('glkernel') ||
         arms.has('glsl') ||
         arms.has('compute') ||
@@ -2957,6 +2964,9 @@ async function main(): Promise<number> {
     });
     const page = await browser.newPage();
     await page.goto(url);
+    // The emulated double (surface §39): each of its operations in both flavors, on WebGPU and on
+    // WebGL2, against JavaScript's doubles.
+    if (arms.has('f64')) failures += await f64FormsArm(page);
     if (arms.has('kernel')) failures += await webgpuArm(page);
     // Kernel functions on WebGL2 (Rule 11.8, change 0172): each generated kernel the tier runs, by
     // the runtime's own loop runner, against the f32 oracle.
