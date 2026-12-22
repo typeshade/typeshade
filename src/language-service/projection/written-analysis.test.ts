@@ -23,19 +23,32 @@ const failing = (error: Error, times: number) => {
 describe('the analysis of the written text', () => {
   const lost = new TypeScriptProcessLost(new Error('gone'));
 
-  it('compiles again when the TypeScript process is lost once', () => {
-    const sentences = ownSentences(analyseWritten(TEXT, NAME, failing(lost, 1)));
-    expect(sentences.map((d) => d.message).join()).toContain('zzz');
+  const failedOnce = new CompilerNotInitialized('failed-once');
+  const tooDeep = new CompilerNotInitialized('too-deep');
+
+  it.each([
+    ['the TypeScript process is lost', lost],
+    ['the compiler starts again', failedOnce],
+  ])('compiles again when %s once', (_, error) => {
+    const analysis = analyseWritten(TEXT, NAME, failing(error, 1))!;
+    expect(
+      ownSentences(analysis)
+        .map((d) => d.message)
+        .join(),
+    ).toContain('zzz');
   });
 
   it.each([
-    ['a process that is lost twice', lost],
-    ['a compiler that is not initialized', new CompilerNotInitialized('not-initialized')],
-  ])('throws for %s, so that no caller keeps an empty answer', (_, error) => {
-    expect(() => analyseWritten(TEXT, NAME, failing(error, Infinity))).toThrow(error);
+    ['loses the process each time', lost],
+    ['stops the compiler each time', failedOnce],
+    ['nests too deeply', tooDeep],
+    ['fails inside the compiler', new Error('internal')],
+  ])('is absent for a text that %s, so other documents keep their answers', (_, error) => {
+    expect(analyseWritten(TEXT, NAME, failing(error, Infinity))).toBeUndefined();
   });
 
-  it('is absent when the compiler fails on the text', () => {
-    expect(analyseWritten(TEXT, NAME, failing(new Error('internal'), Infinity))).toBeUndefined();
+  it('throws while the host has no compiler, so that no caller keeps an empty answer', () => {
+    const error = new CompilerNotInitialized('not-initialized');
+    expect(() => analyseWritten(TEXT, NAME, failing(error, Infinity))).toThrow(error);
   });
 });

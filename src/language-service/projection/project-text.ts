@@ -3,25 +3,42 @@ import { unlessNotInitialized } from '../../compiler/ts/program/not-initialized.
 import { planInsertions, Projection } from '../projection.js';
 import { analyseWritten, ownSentences } from './written-analysis.js';
 
+type Sentences = ReturnType<typeof ownSentences>;
+
+export interface ProjectedText {
+  readonly projection: Projection;
+  readonly isAnalysisLost: boolean;
+}
+
+function sentencesOnOwnTree(
+  text: string,
+  fileName: string,
+  imports: ImportHooks,
+): Sentences | undefined {
+  const analysis = unlessNotInitialized(
+    () => analyseWritten(`${text}\n`, fileName, imports),
+    () => undefined,
+  );
+  return analysis && ownSentences(analysis);
+}
+
 export function projectText(
   text: string,
   fileName: string,
   imports: ImportHooks,
   readsRewrittenText: () => boolean,
-): Projection {
-  let sentences: ReturnType<typeof ownSentences> | undefined;
-  const analyse = (): ReturnType<typeof analyseWritten> => {
+): ProjectedText {
+  let sentences: Sentences | undefined;
+  let isAnalysisLost = false;
+  const insertions = planInsertions(text, fileName, imports, () => {
     const analysis = analyseWritten(text, fileName, imports);
-    sentences = ownSentences(analysis);
+    sentences = analysis && ownSentences(analysis);
+    isAnalysisLost = analysis === undefined;
     return analysis;
+  });
+  const writtenSentences = (): Sentences => {
+    sentences ??= readsRewrittenText() ? sentencesOnOwnTree(text, fileName, imports) : [];
+    return sentences ?? [];
   };
-  const insertions = planInsertions(text, fileName, imports, analyse);
-  const analysedSentences = (): ReturnType<typeof ownSentences> =>
-    unlessNotInitialized(
-      () => ownSentences(analyse()),
-      () => [],
-    );
-  return new Projection(text, insertions, () =>
-    readsRewrittenText() ? (sentences ?? analysedSentences()) : [],
-  );
+  return { projection: new Projection(text, insertions, writtenSentences), isAnalysisLost };
 }

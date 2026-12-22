@@ -23,14 +23,18 @@ describe('the round trips of a diagnostics request', () => {
 
   it.each([
     ['refuses', 'export function f(): i32 { return zzz; }', 'zzz'],
-    ['refuses with an import', 'import { lit } from "./a.shade.ts";\nexport const x = zzz;', 'zzz'],
+    [
+      'refuses with an import that the projection rewrites',
+      'import { lit } from "./a.shade.ts";\nexport const x = zzz;',
+      'zzz',
+    ],
   ])('keep the analysis of a file that the compiler %s', (_, body, name) => {
     const service = createTypeshadeLanguageService();
     const uri = '/w/b.shade.ts';
     const text = `"use typeshade";\n${body}\n`;
     service.openDocument(
       '/w/a.shade.ts',
-      '"use typeshade";\nexport function lit(): f32 { return 1.; }\n',
+      '"use typeshade";\nexport function lit(a: vec2<f32>): f32 { return a.x; }\n',
     );
     service.openDocument(uri, text);
     try {
