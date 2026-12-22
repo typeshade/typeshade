@@ -21,7 +21,9 @@ import { computedLengthForms, lengthInsertions } from './projection/array-length
 export interface Insertion {
   readonly at: number;
   readonly text: string;
-  readonly quotedAfter?: string;
+  readonly leads?: boolean;
+  readonly literal?: { readonly upTo: number; readonly label: string };
+  readonly quote?: { readonly shown: string; readonly written: string };
 }
 
 export type ErasedResult = 'shape' | 'bool';
@@ -302,7 +304,7 @@ export class Projection {
     let shift = 0;
     for (const insertion of this.insertions) {
       if (insertion.at > offset) break;
-      if (insertion.at < offset || insertion.text.startsWith('(')) {
+      if (insertion.at < offset || insertion.leads === true || insertion.text.startsWith('(')) {
         shift += insertion.text.length;
       }
     }

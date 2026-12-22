@@ -28,10 +28,6 @@ export function memberSpelling(type: ShaderType): string | undefined {
   return ambientSpelling(type);
 }
 
-export function elementSpelling(array: Extract<ShaderType, { kind: 'array' }>): string {
-  return ambientSpelling(array.elem) ?? authorTypeText(array.elem);
-}
-
 export function sizedArraySpelling(
   type: ShaderType | undefined,
   field: ts.Node | undefined,
@@ -43,5 +39,5 @@ export function sizedArraySpelling(
     (initializer === undefined || !isArrayConstructorExpression(initializer))
   )
     return undefined;
-  return `array<${elementSpelling(type)}, ${String(type.size)}>`;
+  return `array<${ambientSpelling(type.elem) ?? authorTypeText(type.elem)}, ${String(type.size)}>`;
 }

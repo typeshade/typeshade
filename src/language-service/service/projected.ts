@@ -1,5 +1,5 @@
 import { mapToOriginal, type ProjectionLookup } from '../projection.js';
-import { writtenQuotes } from '../projection/written-quotes.js';
+import { isInsertedLiteral, writtenQuotes } from '../projection/inserted-text.js';
 import type { TypeshadePosition } from '../types.js';
 import type { TypeshadeLanguageService } from './types.js';
 
@@ -24,7 +24,13 @@ export function projected(
             message: writtenQuotes(d.message, projection.original, projection.insertions),
           }));
     },
-    getCompletions: (uri, position) => back(uri, inner.getCompletions(uri, into(uri, position))),
+    getCompletions: (uri, position) => {
+      const projection = lookup(uri);
+      const offered = back(uri, inner.getCompletions(uri, into(uri, position)));
+      if (projection === undefined || projection.isIdentity) return offered;
+      const offset = projection.originalOffsetAt(position);
+      return offered.filter((c) => !isInsertedLiteral(c.label, offset, projection.insertions));
+    },
     getHover: (uri, position) => back(uri, inner.getHover(uri, into(uri, position))),
     getDefinition: (uri, position) => back(uri, inner.getDefinition(uri, into(uri, position))),
     getReferences: (uri, position, options) =>

@@ -2,19 +2,19 @@ import ts from 'typescript';
 import type { ShaderType } from '../../core/ir/types.js';
 import {
   constructedLength,
-  fillFormOf,
   isArrayConstructorExpression,
   unparenthesized,
 } from '../../compiler/ts/lower/array-constructor/form.js';
 import type { Insertion } from '../projection.js';
-import { elementSpelling } from './spelling.js';
 
 type TypeOfNode = (node: ts.Node) => ShaderType | undefined;
 
-type SizedArray = Extract<ShaderType, { kind: 'array' }> & { readonly size: number };
+function sizeOf(type: ShaderType | undefined): number | undefined {
+  return type?.kind === 'array' ? type.size : undefined;
+}
 
-function sizedArray(type: ShaderType | undefined): SizedArray | undefined {
-  return type?.kind === 'array' && type.size !== undefined ? (type as SizedArray) : undefined;
+function isBool(type: ShaderType | undefined): boolean {
+  return type?.kind === 'scalar' && type.scalar === 'bool';
 }
 
 function untypedDeclarationName(form: ts.Expression): ts.Node | undefined {
@@ -44,14 +44,23 @@ export function computedLengthForms(sourceFile: ts.SourceFile): ts.Expression[] 
   return out;
 }
 
-function calleeNameOf(form: ts.Expression): ts.Expression | undefined {
-  if (ts.isNewExpression(form))
-    return form.typeArguments === undefined ? form.expression : undefined;
-  if (!ts.isCallExpression(form)) return undefined;
-  const fill = fillFormOf(form);
-  if (fill !== undefined)
-    return fill.made.typeArguments === undefined ? fill.made.expression : undefined;
-  return form.typeArguments === undefined ? form.expression : undefined;
+function insertionsAround(length: ts.Expression, size: number): Insertion[] {
+  const written = length.getText();
+  const at = length.getStart();
+  const isShorthand = ts.isShorthandPropertyAssignment(length.parent);
+  const upTo = length.getEnd();
+  const before = isShorthand ? `${written}: (` : '(';
+  const after = `) as ${String(size)}`;
+  return [
+    {
+      at,
+      text: before,
+      leads: true,
+      literal: { upTo, label: String(size) },
+      quote: { shown: `${before}${written}${after}`, written },
+    },
+    { at: upTo, text: after },
+  ];
 }
 
 export function lengthInsertions(
@@ -61,13 +70,10 @@ export function lengthInsertions(
 ): Insertion[] {
   return computedLengthForms(sourceFile).flatMap((form) => {
     const name = untypedDeclarationName(form);
-    const type =
-      sizedArray(loweredType(form)) ??
-      (name === undefined ? undefined : sizedArray(declaredType(name)));
-    const callee = calleeNameOf(form);
-    if (type === undefined || callee === undefined) return [];
-    const isFrom = ts.isCallExpression(form) && fillFormOf(form) === undefined;
-    const args = isFrom ? `${elementSpelling(type)}, ${String(type.size)}` : String(type.size);
-    return [{ at: callee.getEnd(), text: `<${args}>`, quotedAfter: callee.getText() }];
+    const size =
+      sizeOf(loweredType(form)) ?? (name === undefined ? undefined : sizeOf(declaredType(name)));
+    const length = constructedLength(form);
+    if (size === undefined || length === undefined || isBool(loweredType(length))) return [];
+    return insertionsAround(length, size);
   });
 }

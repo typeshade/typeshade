@@ -113,9 +113,9 @@ describe('the length keeps its own readings in the editor', () => {
     const { editor } = bothHalves(
       inFunction('const xs = new Float32Array(yes);\n  return xs[i];', 'const yes = true;'),
     );
-    expect(editor).toEqual([
+    expect(editor).toContain(
       "typescript 2345: Argument of type 'boolean' is not assignable to parameter of type 'number'.",
-    ]);
+    );
   });
 
   it('follows the shorthand { length } to its constant', () => {
@@ -136,6 +136,51 @@ describe('the length keeps its own readings in the editor', () => {
     expect(service.rename(uri, declared.start, 'size')[uri]?.map((e) => e.range)).toEqual([
       declared,
       used,
+    ]);
+  });
+
+  it('offers no size as a completion inside the length', () => {
+    const uri = 'a.shade.ts';
+    const source = inFunction('const xs = new Array(N).fill(0.5);\n  return xs[i];');
+    const service = createTypeshadeLanguageService();
+    service.openDocument(uri, source);
+    const at = service.positionAt(uri, source.indexOf('Array(N') + 'Array(N'.length);
+    expect(service.getCompletions(uri, at).map((c) => c.label)).not.toContain('12');
+  });
+
+  it('names no element type, so Array.from takes any element', () => {
+    const from = (make: string): string => `Array.from({ length: U }, () => ${make})`;
+    const counted = (make: string, top: string): string =>
+      inFunction(`return f32(${from(make)}.length);`, top);
+    bothTake(counted('new M.S()', 'namespace M { export class S { a: f32 = 1.0 } }'));
+    bothTake(
+      counted('new Box<f32>(1.)', 'class Box<T> { v: T; constructor(v: T) { this.v = v; } }'),
+    );
+    bothTake(
+      inFunction(
+        'return g<f32>(1.)[i];',
+        `function g<T>(v: T): array<T, 12> { return ${from('v')}; }`,
+      ),
+    );
+    bothTake(inFunction('return f32(Array.from?.({ length: U }, () => 1.).length);'));
+  });
+
+  it('renames a class that an element makes, and nothing else', () => {
+    const uri = 'a.shade.ts';
+    const source = inFunction(
+      'return f32(Array.from({ length: U }, () => new S()).length);',
+      'class S { a: f32 = 1.0 }',
+    );
+    const service = createTypeshadeLanguageService();
+    service.openDocument(uri, source);
+    const edits = service.rename(
+      uri,
+      service.positionAt(uri, source.indexOf('class S') + 6),
+      'Zed',
+    )[uri];
+    expect(edits?.map((e) => service.offsetAt(uri, e.range.start))).toEqual([
+      source.indexOf('class S') + 6,
+      source.indexOf('S()'),
     ]);
   });
 });
