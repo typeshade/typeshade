@@ -55,6 +55,14 @@ export const F64_VECTOR_BUILTINS: ReadonlySet<string> = new Set([
   'refract',
 ]);
 
+export const F64_DERIVATIVES: ReadonlySet<string> = new Set(
+  ['', 'Coarse', 'Fine'].flatMap((accuracy) => [
+    `dpdx${accuracy}`,
+    `dpdy${accuracy}`,
+    `fwidth${accuracy}`,
+  ]),
+);
+
 export const DOUBLE_ONLY_MATH: Readonly<Record<string, string>> = {
   f64Cbrt: 'cbrt',
   f64Expm1: 'expm1',

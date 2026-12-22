@@ -20,6 +20,7 @@ import {
   df64_min,
   df64_ne,
 } from './df64-lib/compare.js';
+import { DF64_DERIVATIVES } from './df64-lib/derivative.js';
 import { df64_exp, df64_exp2, df64_halfExpm1, df64_ldexp } from './df64-lib/exponential.js';
 import { df64_mix } from './df64-lib/interpolate.js';
 import { df64_log, df64_log1pOfDouble, df64_log2 } from './df64-lib/logarithm.js';
@@ -80,6 +81,7 @@ export const DF64_SCALARS: ReadonlyMap<string, FuncDecl> = new Map(
     df64_cos,
     df64_tan,
     df64_atan2,
+    ...DF64_DERIVATIVES,
   ].map(({ decl }) => [decl.name, decl]),
 );
 

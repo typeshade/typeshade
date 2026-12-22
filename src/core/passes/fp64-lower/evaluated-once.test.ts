@@ -14,7 +14,8 @@ import { fromWords, mat64, vec64 } from '../../testing/f64-forms/form.js';
 import { fp64Lower } from '../fp64-lower.js';
 
 const COUNT: Expr = { op: 'varref', type: f64T, name: 'count' };
-const ONE: Expr = { op: 'lit', type: f64T, value: 1 };
+const literalF64 = (value: number): Expr => ({ op: 'lit', type: f64T, value });
+const ONE = literalF64(1);
 const literalI32 = (value: number): Expr => ({ op: 'lit', type: i32T, value });
 const next: Expr = { op: 'call', type: f64T, fn: 'next', args: [] };
 const pair: Expr = { op: 'call', type: vec2f64T, fn: 'pair', args: [] };
@@ -59,14 +60,14 @@ function moduleOf(value: Expr): ModuleDecl {
     consts: [],
     structs: [],
     bindings: [],
-    vars: [{ name: 'count', space: 'private', type: f64T, init: { ...ONE, value: 0 } }],
+    vars: [{ name: 'count', space: 'private', type: f64T, init: literalF64(0) }],
     funcs: [
       { name: 'next', params, ret: f64T, body: [counted, returned(COUNT)] },
       {
         name: 'pair',
         params,
         ret: vec2f64T,
-        body: [counted, returned(construct(vec2f64T, [COUNT, { ...ONE, value: 100 }]))],
+        body: [counted, returned(construct(vec2f64T, [COUNT, literalF64(100)]))],
       },
       { name: 'at', params, ret: i32T, body: [counted, returned(literalI32(0))] },
       { name: 'value', params, ret: value.type, body: [returned(value)] },

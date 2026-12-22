@@ -1,5 +1,10 @@
 import { dslError } from '../../diagnostics/error.js';
-import { DOUBLE_ONLY_MATH, F64_BUILTINS, F64_VECTOR_BUILTINS } from '../../fp64/twins.js';
+import {
+  DOUBLE_ONLY_MATH,
+  F64_BUILTINS,
+  F64_DERIVATIVES,
+  F64_VECTOR_BUILTINS,
+} from '../../fp64/twins.js';
 import { shapeName } from '../../fp64/df64-lib/matrix.js';
 import type { Width } from '../../fp64/df64-lib/vector-types.js';
 import { isKnownIntrinsic } from '../../intrinsics.js';
@@ -31,6 +36,7 @@ import { powerOfLiteral } from './power.js';
 type Call = Extract<Expr, { op: 'call' }>;
 
 const PASSES_WORDS_ON: ReadonlySet<string> = new Set([
+  ...F64_DERIVATIVES,
   'abs',
   'ceil',
   'clamp',
@@ -64,6 +70,10 @@ const TO_SCALAR: Readonly<Record<string, string>> = {
   u32: 'df64_toU32',
 };
 
+const LANEWISE: ReadonlySet<string> = new Set([...F64_BUILTINS, ...F64_DERIVATIVES]);
+const OF_VECTORS: ReadonlySet<string> = new Set([...LANEWISE, ...F64_VECTOR_BUILTINS]);
+const OF_SCALARS: ReadonlySet<string> = new Set([...LANEWISE, 'length', 'distance']);
+
 const literalI32 = (value: number): Expr => ({ op: 'lit', type: i32T, value });
 const holdsF64 = (t: ShaderType): boolean => isF64(t) || isVec64(t) || isMat64(t);
 
@@ -86,7 +96,7 @@ function vectorCall(e: Call, n: Width, ctx: LowerCtx, walk: Walk): Expr {
     const span = callHelper(ctx, `df64_v${n}_sub`, mapType({ kind: 'vec64', n }), ends);
     return callHelper(ctx, `df64_v${n}_length`, vec2fT, [span]);
   }
-  const lanes = F64_BUILTINS.has(e.fn);
+  const lanes = LANEWISE.has(e.fn);
   const args = e.args.map((a) => {
     if (!holdsF64(a.type) && a.type.kind === 'vec') return walk(a);
     if (!lanes && isF64(a.type)) return walk(a);
@@ -128,11 +138,9 @@ export function lowerCall(written: Call, ctx: LowerCtx, walk: Walk): Expr {
   const power = e.fn === 'pow' ? powerOfLiteral(e, ctx, walk) : undefined;
   if (power !== undefined) return power;
   const n = widthOf(e);
-  if (n !== undefined && (F64_BUILTINS.has(e.fn) || F64_VECTOR_BUILTINS.has(e.fn)))
-    return vectorCall(e, n, ctx, walk);
-  if (n === undefined && (F64_BUILTINS.has(e.fn) || e.fn === 'length' || e.fn === 'distance'))
-    return scalarCall(e, ctx, walk);
-  if (isKnownIntrinsic(e.fn) || TO_SCALAR[e.fn] !== undefined)
+  if (n !== undefined && OF_VECTORS.has(e.fn)) return vectorCall(e, n, ctx, walk);
+  if (n === undefined && OF_SCALARS.has(e.fn)) return scalarCall(e, ctx, walk);
+  if (e.fn !== 'workgroupUniformLoad' && (isKnownIntrinsic(e.fn) || TO_SCALAR[e.fn] !== undefined))
     throw dslError('SD0041', `${e.fn}() on ${typeKey(first.type)} operands`);
   return { ...e, type: mapType(e.type), args: e.args.map(walk) };
 }

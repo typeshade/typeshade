@@ -2,7 +2,7 @@
 
 import type { Expr, ModuleDecl, ShaderType } from '../ir/index.js';
 import { eachExpr, eachStmtExpr } from '../ir/visit.js';
-import { DOUBLE_ONLY_MATH } from '../fp64/twins.js';
+import { DOUBLE_ONLY_MATH, F64_DERIVATIVES } from '../fp64/twins.js';
 import { proveKernels } from './parallel-loop.js';
 import { SUBGROUP_FOLDS, SUBGROUP_LANE_READS } from '../intrinsics.js';
 import type { DeterminismEntry } from './determinism/types.js';
@@ -92,7 +92,7 @@ function hitOf(e: Expr): Hit | undefined {
     return { op, elem, kind: 'target', accuracy: SUBGROUP_LANE_BOUND, note: SUBGROUP_LANE_NOTE };
   }
   const acc = accuracyOf(op);
-  if (elem === 'f64') {
+  if (elem === 'f64' && !F64_DERIVATIVES.has(op)) {
     const listed =
       F64_EMULATED.has(op) ||
       op.startsWith('mat') ||
