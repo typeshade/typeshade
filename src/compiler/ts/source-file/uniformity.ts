@@ -94,6 +94,8 @@ function unreachedReason(r: DerivativeRewriteReason): string {
       return `its operand reads "${r.name}", which the branch writes`;
     case 'atomic':
       return 'its operand depends on an atomic operation';
+    case 'subgroup':
+      return 'its operand depends on a subgroup operation, whose value depends on which invocations run it';
     case 'loop-trips':
       return 'its operand is computed in a loop whose trip count is not a constant';
     case 'no-gradient':

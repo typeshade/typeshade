@@ -15,7 +15,7 @@ import { keepReachable } from './link/keep-units.js';
 import { withLinkProject } from './link/link-project.js';
 import type { LinkProject } from './link/link-project.js';
 import { createLinkSymbols } from './link/link-symbols.js';
-import { editsOf } from './link/rename-edits.js';
+import { editsOf, localNamesOf } from './link/rename-edits.js';
 import type {
   LinkedFile,
   LinkedProgram,
@@ -115,9 +115,9 @@ function linkFiles(
     dropped,
   };
   const editsByFile = new Map<ProgramFile, Edit[]>();
-  for (const f of reach.keptFiles) {
-    editsByFile.set(f, editsOf({ ...carry, symbols, units, book, plan, uses }, f));
-  }
+  const editInputs = { ...carry, symbols, units, book, plan, uses };
+  const localNames = localNamesOf(editInputs, files);
+  for (const f of reach.keptFiles) editsByFile.set(f, editsOf(editInputs, localNames, f));
   const all = linkedFilesOf(files, reach.keptFiles);
   const text = emitLinkedText({
     ...carry,

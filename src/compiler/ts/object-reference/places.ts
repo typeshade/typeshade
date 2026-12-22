@@ -6,7 +6,6 @@ import type {
   Identifier,
   Node,
   SourceFile,
-  Statement,
   TypeNode,
   VariableDeclarationList,
 } from 'typescript/ast';
@@ -23,12 +22,9 @@ import {
   isForInStatement,
   isForOfStatement,
   isForStatement,
-  isFunctionDeclaration,
   isIdentifier,
   isInterfaceDeclaration,
   isLiteralTypeNode,
-  isModuleBlock,
-  isModuleDeclaration,
   isNonNullExpression,
   isOmittedExpression,
   isParenthesizedExpression,
@@ -46,6 +42,8 @@ import {
   isVariableDeclarationList,
   isVariableStatement,
 } from 'typescript/ast/is';
+import { fileFunctionNamed } from '../file-function.js';
+import { namespaceClassAt } from '../namespaces.js';
 import { isReadonlyArrayOperator } from '../type-map/readonly-array.js';
 import { isCodeSignature } from '../syntax/code-signature.js';
 
@@ -71,21 +69,23 @@ export function writesAnObject(
   }
   if (isArrayTypeNode(at) || isTypeLiteralNode(at) || isTupleTypeNode(at)) return true;
   if (!isTypeReferenceNode(at) || !isIdentifier(at.typeName)) return false;
-  return namedTypeWritesAnObject(at.typeName.text, at.typeArguments?.[0], sourceFile, seen);
+  return namedTypeWritesAnObject(at.typeName, at.typeArguments?.[0], sourceFile, seen);
 }
 
 export function namedTypeWritesAnObject(
-  name: string,
+  named: Identifier,
   firstArgument: TypeNode | undefined,
   sourceFile: SourceFile,
   seen = new Set<string>(),
 ): boolean {
+  const name = named.text;
   if (name === 'array' || name === 'Array' || name === 'ReadonlyArray') return true;
   if (name === 'uniform' || name === 'storage' || name === 'override' || name === 'workgroup') {
     return writesAnObject(firstArgument, sourceFile, seen);
   }
   if (VALUE_TYPE.test(name) || seen.has(name)) return false;
   seen.add(name);
+  if (namespaceClassAt(named, name) !== undefined) return true;
   let alias: TypeNode | undefined;
   let declared = false;
   for (const st of sourceFile.statements) {
@@ -123,35 +123,8 @@ export function rootOf(place: Expression): { name: Identifier; whole: boolean } 
 
 export const ARRAY_MUTATORS = new Set(['push', 'fill']);
 
-export function fileFunction(
-  call: CallExpression,
-  sourceFile: SourceFile,
-): FunctionDeclaration | undefined {
-  const path: string[] = [];
-  let at: Expression = call.expression;
-  while (isPropertyAccessExpression(at)) {
-    path.unshift(at.name.text);
-    at = at.expression;
-  }
-  if (!isIdentifier(at)) return undefined;
-  path.unshift(at.text);
-  let statements: readonly Statement[] = sourceFile.statements;
-  for (const [i, name] of path.entries()) {
-    const last = i === path.length - 1;
-    let next: readonly Statement[] | undefined;
-    for (const st of statements) {
-      if (last && isFunctionDeclaration(st) && st.name?.text === name && st.body) return st;
-      if (!last && isModuleDeclaration(st) && st.name.text === name) {
-        let b = st.body;
-        while (b !== undefined && isModuleDeclaration(b)) b = b.body;
-        if (b !== undefined && isModuleBlock(b)) next = b.statements;
-      }
-    }
-    if (next === undefined) return undefined;
-    statements = next;
-  }
-  return undefined;
-}
+export const fileFunction = (call: CallExpression): FunctionDeclaration | undefined =>
+  fileFunctionNamed(call.expression);
 
 export function writeTargets(node: Node): readonly Expression[] {
   if (isBinaryExpression(node)) {

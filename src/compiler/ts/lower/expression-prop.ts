@@ -5,7 +5,6 @@ import { markInferredRead } from '../use-inference.js';
 import { inferredFieldOf } from '../structs/field-shapes.js';
 import { SyntaxKind } from 'typescript/ast';
 import type { Node, PropertyAccessExpression, SourceFile } from 'typescript/ast';
-import { isIdentifier } from 'typescript/ast/is';
 import type { Expr } from '../../../core/ir/nodes.js';
 import { f32T, i32T, type ShaderType } from '../../../core/ir/types.js';
 import { authorTypeText, irNameOf, writtenText, type LoweringScope } from '../context.js';
@@ -16,6 +15,7 @@ import {
   resolveMathExpand,
   resolveMathFn,
 } from '../math-alias.js';
+import { isMathIdentifier } from '../math-binding.js';
 import { emittedMemberName, isPrivateName } from '../class-names/member-names.js';
 import { classFunctionOf, methodFnName } from './class-methods/model.js';
 import { lowerAccessorRead } from './class-access.js';
@@ -99,7 +99,7 @@ function lowerPropertyAccessOf(
 ): Expr | undefined {
   const obj = node.expression;
   const prop = node.name.text;
-  if (isIdentifier(obj) && obj.text === 'Math') {
+  if (isMathIdentifier(obj)) {
     const value = resolveMathConst(prop);
     if (value !== undefined) return { op: 'lit', type: f32T, value };
     if (resolveMathFn(prop) || resolveMathExpand(prop)) {
