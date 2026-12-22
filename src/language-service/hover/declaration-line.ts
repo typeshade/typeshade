@@ -16,13 +16,9 @@ export function isReferenceParam(sourceFile: ts.SourceFile, param: DeclaredSymbo
 }
 
 export function referenceLine(param: DeclaredSymbol): string {
-  const isKernelArray = param.type.kind === 'array' && param.type.size === undefined;
-  const passing = isKernelArray
-    ? 'WGSL takes it as a storage buffer.'
-    : 'WGSL takes it as a pointer; GLSL ES 3.00 as an `inout` parameter.';
   return (
     `The caller's object: this function writes it. Assigning to a field or an element of ` +
-    `\`${param.name}\` changes the object the caller passed. ${passing}`
+    `\`${param.name}\` changes the object the caller passed.`
   );
 }
 
