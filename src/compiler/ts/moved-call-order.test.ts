@@ -118,6 +118,23 @@ describe('a call that the front end moves into a temporary keeps its place (Rule
     gives('out[0] = ga[0] + (maybe() ?? 3.) + ga[0] + (maybe() ?? 3.);', [1 + 7 + 31 + 7]);
   });
 
+  it('a variable that a function value shares keeps the order of its declaration', () => {
+    gives(
+      'let q = ga[0] + (maybe() ?? 3.); const h = (): f32 => { q += 0.; return q; }; ' +
+        'const g = h; out[0] = g();',
+      [8],
+    );
+  });
+
+  it('the start of a loop and a selector read their left side before the call', () => {
+    gives('for (n = ga[0] + (maybe() ?? 3.); n < 20.; n += 20.) { out[0] = n; }', [8]);
+    gives(
+      'switch (gi + i32(maybe() ?? 3.)) { case 7: { out[0] = 1.; break; } default: { out[0] = 2.; } }',
+      [1],
+    );
+    gives('let o: f32 | undefined = undefined; o ??= ga[0] + (maybe() ?? 3.); out[0] = o;', [8]);
+  });
+
   it('adds no temporary where the call does not write what the left side reads', () => {
     const wgsl = gives('out[0] = gz[0] + (maybe() ?? 3.);', [8]);
     expect(entryOf(wgsl)).not.toContain('_seq');

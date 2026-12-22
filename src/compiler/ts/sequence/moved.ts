@@ -32,6 +32,13 @@ export function asOneUnit(moved: readonly Stmt[], owners: readonly Stmt[]): Stmt
   return all;
 }
 
+export function inTheUnitOf(original: Stmt, statement: Stmt): Stmt {
+  const { [INTO]: into, [UNIT]: unit } = marks(original);
+  if (into !== undefined) marks(statement)[INTO] = into;
+  if (unit !== undefined) marks(statement)[UNIT] = unit;
+  return statement;
+}
+
 export function writesLanesOf(snapshot: string, statements: readonly Stmt[]): void {
   for (const s of statements) marks(s)[LANES] = snapshot;
 }
