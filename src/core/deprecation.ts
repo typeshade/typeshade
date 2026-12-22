@@ -12,17 +12,13 @@ import { hostConsole } from './host-globals.js';
 const warned = new Set<string>();
 
 /** Print `message` once for `name` in this context, through `console.warn`. */
-export function warnDeprecated(name: string, message: string, change = '0138'): void {
+export function warnDeprecated(name: string, message: string): void {
   if (warned.has(name)) return;
   warned.add(name);
-  hostConsole().warn(`typeshade: ${name} is deprecated (change ${change}). ${message}`);
+  hostConsole().warn(`typeshade: ${name} is deprecated (change 0138). ${message}`);
 }
 
 /** Whether `name` has warned, for the tests. */
 export function hasWarned(name: string): boolean {
   return warned.has(name);
-}
-
-export function forgetWarned(name: string): void {
-  warned.delete(name);
 }
