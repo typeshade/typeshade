@@ -29,7 +29,8 @@ import type {
   ModuleVarDecl,
   OverrideDecl,
 } from '../../core/ir/nodes.js';
-import { refuseStageCalls, stageCallOf } from './stage-call.js';
+import { refuseStageCalls } from './stage-call.js';
+import { entryDeclaration } from './source-file/entry-declaration.js';
 import { refuseQualifierTypes, refuseRemovedQualifiers } from './decorated-form.js';
 import { warnMigrationForms } from './migration-warnings.js';
 import { emitWgslKept } from './source-file/wgsl-lowered.js';
@@ -698,12 +699,4 @@ export function reportCrossDeclarationCollisions(
       } else kindOf.set(d.name, kind);
     }
   }
-}
-
-function entryDeclaration(sourceFile: ts.SourceFile, name: string): ts.Node | undefined {
-  return sourceFile.statements.find(
-    (st) =>
-      (ts.isFunctionDeclaration(st) && st.name?.text === name) ||
-      stageCallOf(st)?.declaration.name.text === name,
-  );
 }
