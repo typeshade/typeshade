@@ -237,6 +237,31 @@ describe('an element of an array of a namespace has the readings of its elements
     );
   });
 
+  it.each([
+    [
+      'a local variable that takes two lists of the namespace',
+      'let ys = A.xs; if (x > 0.) { ys = A.ws; } return f32(ys[0] - ys[1]);',
+      -8,
+    ],
+    [
+      'the list of the namespace beside a local variable that takes another list',
+      'let ys = A.xs; ys = [1 & 3, 6 & 7]; return f32(A.xs[1]);',
+      7,
+    ],
+  ])('takes an element of %s', (_, body, value) => {
+    gives(
+      `${member('const xs = [5 & 3, 7 & 7]; export const ws = [1 & 1, 9 & 15];')}\n${h(body)}`,
+      value,
+    );
+  });
+
+  it('takes an element of a list that has two names in its namespace', () => {
+    gives(
+      `${member('const xs = [1 << 0, 7 & 7]; export const ys = xs;')}\n${h('const zs = A.ys; return f32(~zs[1]);')}`,
+      -8,
+    );
+  });
+
   it('refuses an element of two readings through a local constant', () => {
     const { compiler, editor } = bothHalves(
       program(
@@ -245,6 +270,32 @@ describe('an element of an array of a namespace has the readings of its elements
     );
     expect(compiler[0]).toContain('TS8003');
     expect(editor).toEqual([...compiler]);
+  });
+
+  it.each([
+    [
+      'a second list',
+      'const xs = [3000000000 | 0];',
+      'let ys = A.xs; ys = [1 & 3]; return f32(~ys[0]);',
+      '~ys[0]',
+    ],
+    [
+      'a second list, divided',
+      'const xs = [7 & 7];',
+      'let ys = A.xs; ys = [5 & 3]; return f32(ys[0] / 2);',
+      'ys[0]',
+    ],
+    [
+      'the list of the namespace, second',
+      'const xs = [7 & 7, 5 & 3];',
+      'let ys = [1 & 3, 6 & 7]; if (x > 0.) { ys = A.xs; } return f32(ys[0] / 2);',
+      'ys[0]',
+    ],
+  ])('refuses an element of a local variable that takes %s', (_, list, body, shown) => {
+    refuses(
+      `${member(list)}\n${h(body)}`,
+      `The compiler cannot prove that the u32 bits and the TypeScript value of "${shown}" agree`,
+    );
   });
 
   it('refuses an element of two readings', () => {

@@ -139,6 +139,11 @@ function namedArray(e: ts.Expression, declarationOf: DeclarationOf): ts.Node | u
   return ts.isPropertyAccessExpression(e) ? namespaceMemberOf(e) : undefined;
 }
 
+function inNamespace(d: ts.VariableDeclaration): boolean {
+  const statement = d.parent.parent;
+  return ts.isVariableStatement(statement) && ts.isModuleBlock(statement.parent);
+}
+
 export function elementSources(
   array: ts.Expression,
   reads: ElementReads,
@@ -151,8 +156,11 @@ export function elementSources(
   const sharers = reads.sharers(d);
   const values: ts.Expression[] = [];
   let opaque = false;
+  let localElements = false;
+  let namesMember = false;
   for (const s of reads.stores) {
     if (!sharers.has(declarationOf(s.root)!)) continue;
+    localElements = true;
     if (s.exact) values.push(s.expr);
     else opaque = true;
   }
@@ -163,13 +171,16 @@ export function elementSources(
     }
     for (const stored of storedOf(sharer)) {
       const e = stored === undefined ? undefined : bare(stored);
+      if (e !== undefined && ts.isPropertyAccessExpression(e)) namesMember = true;
       if (e !== undefined && ts.isArrayLiteralExpression(e)) {
         if (e.elements.some(ts.isSpreadElement)) opaque = true;
+        if (!inNamespace(sharer)) localElements = true;
         values.push(...e.elements);
       } else if (e === undefined || !sharers.has(namedArray(e, declarationOf)!)) {
         opaque = true;
       }
     }
   }
-  return { values, opaque };
+  const mixed = localElements && namesMember && !inNamespace(d);
+  return { values, opaque: opaque || mixed };
 }
