@@ -1,5 +1,5 @@
 {
-  "src/compiler/ts/abstract-const.ts": 3387,
+  "src/compiler/ts/abstract-const.ts": 3319,
   "src/compiler/ts/bindings.ts": 445,
   "src/compiler/ts/builtin-check.ts": 490,
   "src/compiler/ts/context.ts": 943,
@@ -35,7 +35,7 @@
   "src/core/ir/node.ts": 2502,
   "src/core/ir/nodes.ts": 567,
   "src/core/manifest.ts": 531,
-  "src/core/oracle.ts": 855,
+  "src/core/oracle.ts": 851,
   "src/core/passes/gl-compute.ts": 492,
   "src/core/passes/grad-reverse.ts": 1753,
   "src/core/passes/kernel-lower.ts": 758,
