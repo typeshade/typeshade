@@ -2645,8 +2645,8 @@ export function main(gid: builtin<"global_invocation_id">): void {
 The counter needs no annotation. `verts.length` is a `u32`, and an unannotated counter whose
 start is a non-negative integer literal takes the type of a `u32` bound, so `t` is a `u32` here.
 Otherwise an integer-written counter is an `i32`, as it always was: with an `i32` annotation, a
-negative or computed start (`3 + 1`), or an `i32` bound. Before this, the loop above was `TS8003 cannot compare i32 and u32`, about a type
-the author never wrote.
+negative or computed start (`3 + 1`), or an `i32` bound. Before this, the
+loop above was `TS8003 cannot compare i32 and u32`, about a type the author never wrote.
 
 The start may be a runtime value too, which is how a kernel strides over data:
 `for (let i: u32 = lid; i < params.count; i += 64)`. Both targets accept the loop as written;
