@@ -127,6 +127,9 @@ const LOST_LISTS: readonly (readonly [string, string])[] = [
 const EDITED: readonly (readonly [string, readonly [number, number, number, number]])[] = [
   ['const k = poke(); [gz[k], n] = ga;', [1, 9, 2, 9]],
   ['[ga[1], ga[0]] = whole().slice();', [2, 1, 2, 0]],
+  ['[ga[1], ga[0]] = ga.slice();', [2, 1, 2, 0]],
+  ['const h = () => [ga[1], ga[0]] = n < 1. ? ga.slice() : gz; h();', [2, 1, 2, 0]],
+  ['[gz[poke()], n] = ga.slice();', [1, 9, 2, 2]],
   [
     'if (n < 1.) { [ga[1], ga[0]] = ga; } else { [ga[1], ga[0]] = [maybe() ?? 1., 2.]; }',
     [1, 1, 2, 0],

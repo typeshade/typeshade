@@ -1,6 +1,7 @@
 import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
 import { eachExpr } from '../../../../core/ir/visit.js';
 import type { LoweringScope } from '../../context.js';
+import { isCopy } from '../../copied-value.js';
 
 export type StoreEach = (list: Expr) => readonly Stmt[];
 
@@ -15,6 +16,7 @@ export function rootName(e: Expr): string | undefined {
 }
 
 export function rootsOf(list: Expr): readonly string[] {
+  if (isCopy(list)) return [];
   if (list.op === 'select') return [...rootsOf(list.ifTrue), ...rootsOf(list.ifFalse)];
   const root = rootName(list);
   return root === undefined ? [] : [root];
