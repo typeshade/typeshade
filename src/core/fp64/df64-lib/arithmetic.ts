@@ -32,7 +32,7 @@ import {
   f64GuardOne,
   type ReadonlyNode,
 } from '../../ir/index.js';
-import { unlessPastRange } from './past-range.js';
+import { scaledBack, unlessPastRange } from './past-range.js';
 import {
   df64_quotientScale,
   df64_rootScale,
@@ -136,7 +136,7 @@ const squareOf = (a: P): Raw => {
 
 // Why: the integer transforms read an infinity as 2^128, so a residual can bring one back into range,
 // and the last sum can leave the range where the first word is in it.
-const checked = ({ first, pair }: Raw): P => unlessPastRange(first, pair.x, pair, first.mul(2.0));
+const checked = ({ first, pair }: Raw): P => unlessPastRange([first, pair.x], pair, first.mul(2.0));
 
 export const df64_add = fn('df64_add', { a: vec2fT, b: vec2fT }, (p) => checked(sumOf(p.a, p.b)));
 
@@ -171,21 +171,20 @@ export const quotientOf = (dividend: P, divisor: P, unit: F, twoProd: TwoProd): 
   const diff = Let(df64_addInRange({ a, b: df64_mulInRange({ a: b, b: yn }).neg() }).x);
   const prod = Let(twoProd({ a: xn, b: diff }));
   const corrected = Let(df64_addInRange({ a: yn, b: prod }));
-  return unlessPastRange(diff, yn.x, corrected, yn.x).mul(scale.z);
+  return scaledBack(unlessPastRange([diff, yn.x], corrected, yn.x), scale.z);
 };
 
 export const rootOf = (radicand: P, unit: F, twoProd: TwoProd, squared: (a: F) => P): P => {
   const scale = Let(df64_rootScale({ a: radicand.x }));
   const a = Let(radicand.mul(scale));
-  const x = Let(unit.div(sqrt(a.x)));
+  const root = Let(sqrt(a.x));
+  const x = Let(unit.div(root));
   const yn = Let(a.x.mul(x));
   const ynSqr = Let(squared(yn));
   const diff = Let(df64_addInRange({ a, b: ynSqr.neg() }).x);
   const prod = Let(twoProd({ a: x.mul(0.5), b: diff }));
   const res = Let(df64_addInRange({ a: vec2(yn, 0.0), b: prod }).mul(rootUnscale(scale)));
-  return radicand.x
-    .eq(0.0)
-    .select(vec2(0.0, 0.0), unlessPastRange(radicand.x, radicand.x, res, radicand.x));
+  return radicand.x.eq(0.0).select(vec2(0.0, 0.0), unlessPastRange([root], res, root));
 };
 
 export const df64_div = fn('df64_div', { a: vec2fT, b: vec2fT }, (p) =>

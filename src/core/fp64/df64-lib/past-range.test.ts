@@ -25,6 +25,7 @@ const BODIES: Readonly<Record<string, readonly [body: string, expected: number]>
   ],
   vector_quotient: ['(vec2f64(f64(1e38), f64(x)) / vec2f64(f64(x * 2.5e-11), f64(x))).x', Infinity],
   vector_quotient_beside: ['(vec2f64(f64(1e38), f64(x)) / vec2f64(f64(x * 2.5e-11), f64(x))).y', 1],
+  root_of_minus_three: ['sqrt(f64(x) - f64(7.))', NaN],
   longest: ['length(vec2f64(f64(x * 7.5e37), f64(x * 7.5e37)))', Infinity],
 };
 
@@ -36,6 +37,7 @@ const ON_AN_INFINITY: Readonly<Record<string, readonly [body: string, expected: 
   floored: ['floor(f64(1e38) * f64(x))', Infinity],
   rounded: ['round(f64(-1e38) * f64(x))', -Infinity],
   root: ['sqrt(f64(1e38) * f64(x))', Infinity],
+  root_of_negative: ['sqrt(f64(-1e38) * f64(x))', NaN],
   then_finite: ['f64(1e38) * f64(x) + f64(x)', Infinity],
   mixed: ['mix(f64(x), f64(1e38) * f64(x), 0.5)', Infinity],
   no_value: ['f64(1e38) * f64(x) - f64(1e38) * f64(x)', NaN],
@@ -67,6 +69,38 @@ describe('an f64 result past the largest f32 is the infinity that TypeScript giv
       expect(engines['the float flavour'].fns[name]!(4)).toBe(expected);
     },
   );
+});
+
+describe('two results past the range are the same infinity, whatever made them', () => {
+  const PAST: Readonly<Record<string, string>> = {
+    quotient: '(f64(x) * f64(6.25e37) + f64(1e30)) / (f64(0.5) + f64(x * 2.3e-10))',
+    vector_quotient:
+      '(vec2f64(f64(x) * f64(6.25e37) + f64(1e30), f64(x)) / vec2f64(f64(0.5) + f64(x * 2.3e-10), f64(x))).x',
+    longest: 'length(vec2f64(f64(x) * f64(7.4e37), f64(x) * f64(7.6e37) + f64(1e30)))',
+    apart:
+      'distance(vec2f64(f64(x) * f64(7.4e37), f64(1.)), vec2f64(f64(x) * f64(-7.6e37) + f64(1e30), f64(1.)))',
+    mixed: 'mix(f64(x) * f64(7.4e37) + f64(1e30), f64(x) * f64(8.3e37), 1.5)',
+  };
+  const { module } = bothTake(`"use typeshade";
+${Object.entries(PAST)
+  .map(
+    ([name, body]) => `export function ${name}(x: f32): f32 {
+  const past = f64(1e30) * f64(x * 1e30);
+  const made = ${body.replace(', 1.5)', ', 1.5)')};
+  if (made < past) { return 1.; }
+  if (made > past) { return 2.; }
+  if (made !== past) { return 3.; }
+  return f32(min(made, past));
+}`,
+  )
+  .join('\n')}
+`).result;
+  describe.each(['float', 'integer'] as const)('%s', (flavor) => {
+    const { fns } = compileModule(fp64Lower(module, { flavor }), { precision: 'f32' });
+    it.each(Object.keys(PAST))('%s', (name) => {
+      expect(fns[name]!(4)).toBe(Infinity);
+    });
+  });
 });
 
 describe('a quotient next to the largest f32', () => {

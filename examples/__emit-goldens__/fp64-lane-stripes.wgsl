@@ -135,7 +135,8 @@ fn df64_div(a: vec2<f32>, b: vec2<f32>, _fp64_g: f32) -> vec2<f32> {
   let _v5 = df64_addInRange(_v1, (-df64_mulInRange(_v2, _v4, _fp64_g)), _fp64_g).x;
   let _v6 = df64_twoProd(_v3, _v5, _fp64_g);
   let _v7 = df64_addInRange(_v4, _v6, _fp64_g);
-  return (select(vec2<f32>(_v4.x, 0.0), _v7, (max((bitcast<u32>(_v5) & 2147483647u), (bitcast<u32>(_v4.x) & 2147483647u)) < 2139095040u)) * _v0.z);
+  let _v8 = (select(vec2<f32>(_v4.x, 0.0), _v7, (max((bitcast<u32>(_v5) & 2147483647u), (bitcast<u32>(_v4.x) & 2147483647u)) < 2139095040u)) * _v0.z);
+  return select(vec2<f32>(_v8.x, 0.0), _v8, ((bitcast<u32>(_v8.x) & 2147483647u) < 2139095040u));
 }
 
 fn df64_gt(a: vec2<f32>, b: vec2<f32>) -> bool {
@@ -149,8 +150,7 @@ fn df64_eq(a: vec2<f32>, b: vec2<f32>) -> bool {
 fn df64_floor(a: vec2<f32>, _fp64_g: f32) -> vec2<f32> {
   let _v0 = floor(a.x);
   var _sel1: vec2<f32>;
-  let _lc0 = (bitcast<u32>(_v0) & 2147483647u);
-  if ((max(_lc0, _lc0) < 2139095040u)) {
+  if (((bitcast<u32>(_v0) & 2147483647u) < 2139095040u)) {
     _sel1 = df64_quickTwoSum(_v0, floor(a.y), _fp64_g);
   } else {
     _sel1 = vec2<f32>(_v0, 0.0);

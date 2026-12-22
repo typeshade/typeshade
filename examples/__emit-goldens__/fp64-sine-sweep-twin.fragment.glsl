@@ -109,7 +109,8 @@ vec2 df64_div(vec2 a, vec2 b, float _fp64_g) {
   float _v5 = df64_addInRange(_v1, (-df64_mulInRange(_v2, _v4, _fp64_g)), _fp64_g).x;
   vec2 _v6 = df64_twoProd(_v3, _v5, _fp64_g);
   vec2 _v7 = df64_addInRange(_v4, _v6, _fp64_g);
-  return (mix(vec2(_v4.x, 0.0), _v7, bvec2((max((floatBitsToUint(_v5) & 2147483647u), (floatBitsToUint(_v4.x) & 2147483647u)) < 2139095040u))) * _v0.z);
+  vec2 _v8 = (mix(vec2(_v4.x, 0.0), _v7, bvec2((max((floatBitsToUint(_v5) & 2147483647u), (floatBitsToUint(_v4.x) & 2147483647u)) < 2139095040u))) * _v0.z);
+  return mix(vec2(_v8.x, 0.0), _v8, bvec2(((floatBitsToUint(_v8.x) & 2147483647u) < 2139095040u)));
 }
 
 float df64_narrow(vec2 a) {

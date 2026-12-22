@@ -63,7 +63,7 @@ const guarded = module({
  *  is `guard(x)` (fp64-lower's `foldGuardChain`), so the term is now `(…) * G` and the kernel
  *  carries 16 × 2 = 32 fewer multiplies. Diffing the flattened WGSL with the guard's name
  *  normalised shows those lines and no other op moving. 376 -> 387 is the range of #2678. */
-const FLATTENED_OPS = 387;
+const FLATTENED_OPS = 389;
 
 const BASE = fixpoint(fp64Lower(kernel));
 const SIZE_WIN = forceInline(BASE, 'single-call');

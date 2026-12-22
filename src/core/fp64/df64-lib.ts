@@ -50,7 +50,7 @@ import {
 import { defMatHelpers } from './df64-lib/matrix.js';
 import { VEC_BOOL_T, VEC_F32_T, VEC_U32_T } from './df64-lib/vector-types.js';
 import { DF64_TRIG_CONSTANTS, pickByAbsK } from './df64-lib/trig-table.js';
-import { planesUnlessPastRange, unlessPastRange } from './df64-lib/past-range.js';
+import { planesUnlessPastRange, scaledBack, unlessPastRange } from './df64-lib/past-range.js';
 import { scaleLanes, tinyLanes } from './df64-lib/tiny-lanes.js';
 import {
   df64_lengthScale,
@@ -192,7 +192,7 @@ const df64_mix = fn('df64_mix', { a: vec2fT, b: vec2fT, t: f32T }, (p) => {
   const a = Let(p.a.mul(scale));
   const span = df64_sub({ a: p.b.mul(scale), b: a });
   const mixed = df64_add({ a, b: df64_mul({ a: span, b: vec2(p.t, 0.0) }) });
-  return mixed.mul(mixUnscale(scale));
+  return scaledBack(mixed, mixUnscale(scale));
 });
 
 const df64_floor = fn(
@@ -201,7 +201,7 @@ const df64_floor = fn(
   (p) => {
     const fhi = Let(floor(p.a.x));
     const whole = df64_quickTwoSum({ a: fhi, b: floor(p.a.y) });
-    return fhi.eq(p.a.x).select(unlessPastRange(fhi, fhi, whole, fhi), vec2(fhi, 0.0));
+    return fhi.eq(p.a.x).select(unlessPastRange([fhi], whole, fhi), vec2(fhi, 0.0));
   },
   { lintDisable: ['no-float-eq'] }, // exact integrality test, not a tolerance bug
 );
@@ -390,7 +390,7 @@ function defVecHelpers(n: 2 | 3 | 4): FuncDecl[] {
     return { first: hi(p0), pair: Let(quickTwoSum({ a: hi(r1), b: second })) };
   };
   const checked = ({ first, pair: r }: { first: V; pair: ReadonlyNode }) =>
-    planesUnlessPastRange(n, first, hi(r), r, first.mul(2.0));
+    planesUnlessPastRange(n, [first, hi(r)], r, first.mul(2.0));
   const operands = { a: sT, b: sT };
   const add = fn(`df64_v${n}_add`, operands, (p) => checked(sumOf(p.a, p.b)));
   const sub = fn(`df64_v${n}_sub`, operands, (p) =>
@@ -414,14 +414,14 @@ function defVecHelpers(n: 2 | 3 | 4): FuncDecl[] {
       );
       return Let(pair(hi(x).mul(by), lo(x).mul(by)));
     };
-    const a = scaled(p.a, 'x');
-    const b = scaled(p.b, 'y');
+    const [a, b] = [scaled(p.a, 'x'), scaled(p.b, 'y')];
     const xn = Let(one.div(hi(b)));
     const yn = Let(pair(hi(a).mul(xn), lo(a).mul(xn)));
     const back = Let(mulInRange({ a: b, b: yn }));
     const diff = Let(hi(addInRange({ a, b: pair(hi(back).neg(), lo(back).neg()) })));
-    const corrected = Let(addInRange({ a: yn, b: twoProd({ a: xn, b: diff }) }));
-    return scaled(planesUnlessPastRange(n, diff, hi(yn), corrected, hi(yn)), 'z');
+    const near = Let(addInRange({ a: yn, b: twoProd({ a: xn, b: diff }) }));
+    const q = scaled(planesUnlessPastRange(n, [diff, hi(yn)], near, hi(yn)), 'z');
+    return planesUnlessPastRange(n, [hi(q)], q, hi(q));
   });
 
   type P = ReadonlyNode<'vec2<f32>'>;
@@ -477,7 +477,7 @@ function defVecHelpers(n: 2 | 3 | 4): FuncDecl[] {
   };
   const vLength = fn(`df64_v${n}_length`, { a: sT }, (p) => {
     const { length, scale } = scaledLength(p.a);
-    return length.mul(lengthUnscale(scale));
+    return scaledBack(length, lengthUnscale(scale));
   });
   const vNormalize = fn(`df64_v${n}_normalize`, { a: sT }, (p) => {
     const { lanes, length } = scaledLength(p.a);

@@ -24,15 +24,21 @@ const magnitudeOf = (x: F): Node<'u32'> => bitcastU32(x).bitAnd(MAGNITUDE);
 
 // Why: past the largest f32 an error term is `inf - inf`, a NaN, where TypeScript has an infinity. The
 // test reads the bits, since a driver may assume that no float is infinite and may reassociate a sum.
-export const unlessPastRange = (x: F, y: F, corrected: P, otherwise: F): P =>
-  max(magnitudeOf(x), magnitudeOf(y))
+export const unlessPastRange = (words: readonly F[], corrected: P, otherwise: F): P =>
+  words
+    .map(magnitudeOf)
+    .reduce((x, y) => max(x, y))
     .lt(u32(INFINITY_BITS))
     .select(corrected, vec2(otherwise, 0.0));
 
+export const scaledBack = (pair: P, by: F): P => {
+  const result = Let(pair.mul(by));
+  return unlessPastRange([result.x], result, result.x);
+};
+
 export function planesUnlessPastRange<N extends 2 | 3 | 4>(
   n: N,
-  x: ReadonlyNode,
-  y: ReadonlyNode,
+  words: readonly ReadonlyNode[],
   corrected: ReadonlyNode,
   otherwise: ReadonlyNode,
 ) {
@@ -51,7 +57,7 @@ export function planesUnlessPastRange<N extends 2 | 3 | 4>(
       op: 'compare',
       type: VEC_BOOL_T[n],
       cop: '<',
-      a: callFn('max', wordsT, magnitudes(x), magnitudes(y)).expr,
+      a: words.map(magnitudes).reduce((x, y) => callFn('max', wordsT, x, y)).expr,
       b: construct(wordsT, [u32(INFINITY_BITS)]).expr,
     }),
   );

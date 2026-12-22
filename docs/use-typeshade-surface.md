@@ -6169,8 +6169,11 @@ others scale their operands by a power of two and scale the result back; the bou
 - A sum or a product within one `f32` step of the largest `f32` may be an infinity, since the first
   word is rounded before the second one corrects it. A quotient there is right to the precision of
   the pair.
+- On the `'float'` flavour a sum with an operand whose high word is the largest `f32` itself can be
+  an infinity where the result fits, since the two-sum rounds that operand again.
 - Each product and each partial sum inside `dot` and inside a matrix multiply is a result of its own,
-  so it has to fit.
+  so it has to fit. One within one `f32` step of the largest `f32` gives an infinity or only the bits
+  of an `f32`.
 - An operand or a result below about 2⁻¹⁰² keeps fewer bits than the pair, since its low word is a
   subnormal. On a device that flushes subnormals it keeps at most its high word, and a subnormal
   operand is zero.
@@ -6179,12 +6182,13 @@ others scale their operands by a power of two and scale the result back; the bou
 - `sin` and `cos` lose accuracy as the argument grows, through the range reduction. From about 2⁴⁶ no
   digit is correct, and from about 2⁹⁸ a result can lie outside [-1, 1] or be NaN (#2714).
 
-**Past the range.** A result past the largest `f32` is an infinity on both flavours, as `Math.fround`
-gives it for the double. On the `'float'` flavour a later operation reads the infinity as TypeScript
-does (`1 / Infinity` is 0, `Infinity - Infinity` is NaN), but the sign of a zero is not kept, so
-`x / -0` is `x / 0`. The `'integer'` flavour gives no such
-promise for an operand that is an infinity or a NaN. WGSL guarantees neither: it lets an
-implementation give any value where a computation makes an infinity (WGSL §15.7.2).
+**Past the range.** A result past the largest `f32` is an infinity on both flavours, as
+`Math.fround` gives it for the double, and two of them compare equal whatever made them. On the
+`'float'` flavour a later operation reads the infinity as TypeScript does (`1 / Infinity` is 0,
+`Infinity - Infinity` is NaN), but the sign of a zero is not kept, so `x / -0` is `x / 0`. The
+`'integer'` flavour gives no such promise for an operand that is an infinity or a NaN. WGSL
+guarantees neither: it lets an implementation give any value where a computation makes an infinity
+(WGSL §15.7.2).
 
 ## 40. Matrices: every `matCxR`
 
