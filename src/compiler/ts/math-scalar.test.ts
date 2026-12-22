@@ -1,7 +1,7 @@
 // Verifies: Rule 9.4 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'bun:test';
-import { bothRefuse, bothTake } from '../../testing/both-halves.js';
+import { bothHalves, bothRefuse, bothTake } from '../../testing/both-halves.js';
 import { compileModule } from '../../core/oracle.js';
 
 const bothResult = (source: string) => bothTake(source).result;
@@ -141,30 +141,17 @@ describe('Math.fround(x) is f32(x), in both halves', () => {
     );
   });
 
-  it.each([
-    'Math.fround(0)',
-    'fround(0)',
-    '(Math.fround(0))',
-    '+Math.fround(0)',
-    '+(+fround(0))',
-    'Math.fround(0) as f32',
-    'Math.fround(0) satisfies f32',
-    'Math.fround(0)!',
-    'f32(0)',
-    'f32(0.0)',
-  ])('keeps a for counter that starts at %s an f32', (start) => {
-    const halves = bothTake(
-      `"use typeshade";\nconst { fround } = Math;\nexport function f(x: f32): f32 {\n  let s = 0.;\n  for (let i = ${start}; i < x; i += 0.5) {\n    s += i;\n  }\n  return s;\n}\n`,
-    );
-    expect(halves.hover('i = ')).toContain('let i: f32');
-    expect(halves.result.eval('f', [1])).toBe(0.5);
-  });
-
-  it('keeps a for counter that starts at f64(0) an f64', () => {
-    const halves = bothTake(
-      `"use typeshade";\nexport function f(x: f64): f64 {\n  let s: f64 = 0.;\n  for (let i = f64(0); i < x; i += 0.5) {\n    s += i;\n  }\n  return s;\n}\n`,
-    );
-    expect(halves.hover('i = ')).toContain('let i: f64');
+  it.each(['i < 4', 'i < x'])('starts a for counter as f32() does, with %s', (bound) => {
+    const read = (start: string) =>
+      bothHalves(
+        `"use typeshade";\nexport function f(x: f32): f32 {\n  let s = 0.;\n  for (let i = ${start}(0); ${bound}; i++) {\n    s += f32(i);\n  }\n  return s;\n}\n`,
+      );
+    const fround = read('Math.fround');
+    const cast = read('f32');
+    expect(fround.compiler).toEqual(cast.compiler);
+    expect(fround.editor).toEqual(cast.editor);
+    expect(fround.result.wgsl).toBe(cast.result.wgsl);
+    expect(fround.hover('i = ')).toContain('let i: i32');
   });
 
   it('refuses a call with no argument', () => {

@@ -1,5 +1,4 @@
 import { counterDefaultI32, inferredReadAt, readsUndecided } from '../../use-inference.js';
-import { mathBindingOf } from '../../math-binding.js';
 import { originOf, withReadTypes, peekingReads } from '../../abstract-const.js';
 import type { AbstractConst } from '../../abstract-const/types.js';
 import { localNumericInference } from '../../local-numeric-inference.js';
@@ -18,8 +17,6 @@ import { TS_CODES } from '../../codes.js';
 import { reportIntLitRange, retargetDeclaredIntLit } from '../../lit-coerce.js';
 import { pushDiag } from '../push-diag.js';
 import { isIntegerWritten } from '../../integer-written.js';
-
-const SCALAR_CONVERSIONS: ReadonlySet<string> = new Set(['f32', 'f64', 'i32', 'u32']);
 
 export function counterShown(node: ts.ForStatement): string {
   const list = node.initializer;
@@ -202,7 +199,12 @@ export function lowerHeaderCounter(
     );
     if (again !== undefined) init = again;
   }
-  const conversion = decl.type === undefined && isConversionCall(start, scope);
+  const conversion =
+    decl.type === undefined &&
+    ts.isCallExpression(start) &&
+    ts.isIdentifier(start.expression) &&
+    ['i32', 'u32'].includes(start.expression.text) &&
+    scope.resolveCallee(start.expression.text) === undefined;
   if (!fromConstant && !conversion && (annotated !== undefined || !floatWritten)) {
     const hint =
       decl.type === undefined &&
@@ -244,31 +246,6 @@ export function lowerHeaderCounter(
   scope.recordDeclaration(sourceFile, decl.name, { name, kind: 'local', type, mutable: true });
   scope.bindDeclaration(decl, bound_);
   return { s: 'var', name: irNameOf(bound_), type, init };
-}
-
-function isConversionCall(written: ts.Expression, scope: LoweringScope): boolean {
-  let start = written;
-  while (
-    ts.isParenthesizedExpression(start) ||
-    ts.isAsExpression(start) ||
-    ts.isSatisfiesExpression(start) ||
-    ts.isNonNullExpression(start) ||
-    (ts.isPrefixUnaryExpression(start) && start.operator === ts.SyntaxKind.PlusToken)
-  ) {
-    start = ts.isPrefixUnaryExpression(start) ? start.operand : start.expression;
-  }
-  if (!ts.isCallExpression(start)) return false;
-  const callee = start.expression;
-  if (ts.isPropertyAccessExpression(callee)) {
-    return (
-      ts.isIdentifier(callee.expression) &&
-      callee.expression.text === 'Math' &&
-      callee.name.text === 'fround'
-    );
-  }
-  if (!ts.isIdentifier(callee)) return false;
-  if (mathBindingOf(callee)?.member === 'fround') return true;
-  return SCALAR_CONVERSIONS.has(callee.text) && scope.resolveCallee(callee.text) === undefined;
 }
 
 export function mainReadTypes(
