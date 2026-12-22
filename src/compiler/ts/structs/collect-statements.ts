@@ -1,4 +1,5 @@
-import ts from 'typescript';
+import type { Statement } from 'typescript/ast';
+import { isClassDeclaration, isFunctionDeclaration } from 'typescript/ast/is';
 import type { Candidate } from './candidate.js';
 import { candidateOf } from './candidates.js';
 import { declaresContractMember } from './contract-declared.js';
@@ -15,14 +16,14 @@ import {
 } from './signature-struct.js';
 
 export type StatementWalk = {
-  readonly statements: readonly { stmt: ts.Statement; prefix: string }[];
+  readonly statements: readonly { stmt: Statement; prefix: string }[];
   readonly reachable: ReadonlySet<string>;
   readonly refusedGenerics: ReadonlySet<string>;
 };
 
 function collectCandidateStatement(
   state: CollectionState,
-  stmt: ts.Statement,
+  stmt: Statement,
   prefix: string,
   candidate: Candidate,
   walk: StatementWalk,
@@ -53,7 +54,7 @@ function collectCandidateStatement(
 
 export function collectStatements(state: CollectionState, walk: StatementWalk): void {
   for (const { stmt, prefix } of walk.statements) {
-    if (ts.isFunctionDeclaration(stmt) && isMixinDeclaration(stmt)) {
+    if (isFunctionDeclaration(stmt) && isMixinDeclaration(stmt)) {
       const body = returnedClass(stmt);
       if (body !== undefined) checkClassMemberShapes(state, body);
       continue;
@@ -63,7 +64,7 @@ export function collectStatements(state: CollectionState, walk: StatementWalk): 
       collectCandidateStatement(state, stmt, prefix, candidate, walk);
       continue;
     }
-    if (!ts.isClassDeclaration(stmt) || !stmt.name) continue;
+    if (!isClassDeclaration(stmt) || !stmt.name) continue;
     if (prefix === '' && isOnlyAtOptions(state.sourceFile, stmt.name.text)) continue;
     collectClassStatement(state, stmt, prefix);
   }

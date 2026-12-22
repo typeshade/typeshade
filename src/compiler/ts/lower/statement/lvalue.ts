@@ -5,6 +5,7 @@ import {
   dropsRecoveredUse,
   irNameOf,
   readOnlyPhrase,
+  refusesWrite,
   writableRemedy,
   writeRules,
 } from '../../context.js';
@@ -25,7 +26,14 @@ import { isVec } from '../../../../core/ir/types.js';
 import { unknownIdentifierSentence } from '../../unknown-sentences.js';
 import { pushDiag } from '../push-diag.js';
 import { recordOf } from '../../key-types.js';
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type { Expression, PropertyAccessExpression, SourceFile } from 'typescript/ast';
+import {
+  isElementAccessExpression,
+  isIdentifier,
+  isParenthesizedExpression,
+  isPropertyAccessExpression,
+} from 'typescript/ast/is';
 import { unknownNameAlreadyReported } from '../../refused-names.js';
 import { unwrapParens } from './roots.js';
 import { truncate } from './truncate.js';
@@ -41,28 +49,28 @@ function repeatedComponent(field: string): string | undefined {
 }
 
 export function lowerLValue(
-  expression: ts.Expression,
-  sourceFile: ts.SourceFile,
+  expression: Expression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
   into = false,
   multiSwizzle = false,
 ): Expr | undefined {
-  const node = ts.isParenthesizedExpression(expression) ? unwrapParens(expression) : expression;
+  const node = isParenthesizedExpression(expression) ? unwrapParens(expression) : expression;
   const alias = scope.chainAlias(node);
   if (alias !== undefined) return alias();
-  if (ts.isPropertyAccessExpression(node)) {
+  if (isPropertyAccessExpression(node)) {
     const statik = lowerStaticFieldTarget(node, sourceFile, scope, diagnostics, into);
     if (statik === 'refused') return undefined;
     if (statik !== undefined) return statik;
     return lowerMemberLValue(node, sourceFile, scope, diagnostics, multiSwizzle);
   }
-  if (node.kind === ts.SyntaxKind.ThisKeyword) {
+  if (node.kind === SyntaxKind.ThisKeyword) {
     if (!checkRootWritable(node, sourceFile, scope, diagnostics)) return undefined;
     const b = scope.resolve('this')!;
     return withSpan({ op: 'varref', type: b.type, name: irNameOf(b) } as Expr, sourceFile, node);
   }
-  if (ts.isElementAccessExpression(node)) {
+  if (isElementAccessExpression(node)) {
     if (!checkRootNamed(node, sourceFile, scope, diagnostics)) return undefined;
     const baseExpr = scope.lower.expression(node.expression, sourceFile, scope, diagnostics);
     if (
@@ -91,7 +99,7 @@ export function lowerLValue(
     if (!checkRootMutable(node, sourceFile, scope, diagnostics)) return undefined;
     return withSpan(idx, sourceFile, node);
   }
-  if (!ts.isIdentifier(node)) {
+  if (!isIdentifier(node)) {
     pushDiag(
       diagnostics,
       sourceFile,
@@ -116,7 +124,7 @@ export function lowerLValue(
   }
   const rules = writeRules(binding);
   if (!rules.mutable && into && rules.toVar !== undefined) rules.toVar();
-  if (!rules.mutable) {
+  if (refusesWrite(rules, into)) {
     if (
       into &&
       rules.kind === 'local' &&
@@ -154,8 +162,8 @@ export function lowerLValue(
 }
 
 function lowerMemberLValue(
-  node: ts.PropertyAccessExpression,
-  sourceFile: ts.SourceFile,
+  node: PropertyAccessExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
   multiSwizzle = false,

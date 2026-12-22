@@ -1,4 +1,5 @@
-import ts from 'typescript';
+import type { Node, SourceFile } from 'typescript/ast';
+import { isIdentifier } from 'typescript/ast/is';
 import { WGSL_BUILTIN_NAMES } from '../ambient.js';
 import { DECORATOR_NAMES } from '../completions/decorator-names.js';
 import { ATTRIBUTE_DOCS, BUILTIN_DOCS, TYPE_DOCS } from '../docs.js';
@@ -13,8 +14,8 @@ export interface EarlyHover {
 }
 
 export function earlyHoverName(
-  sourceFile: ts.SourceFile,
-  node: ts.Node,
+  sourceFile: SourceFile,
+  node: Node,
   offset: number,
 ): EarlyHover | undefined {
   if (
@@ -41,7 +42,7 @@ export function earlyHoverName(
   }
   const span = wordSpan(sourceFile.text, offset);
   const word = sourceFile.text.slice(span.start, span.start + span.length);
-  if (TYPE_DOCS[word] !== undefined && !ts.isIdentifier(node)) {
+  if (TYPE_DOCS[word] !== undefined && !isIdentifier(node)) {
     return { name: typeNameHover(word), span };
   }
   return undefined;

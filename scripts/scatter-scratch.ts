@@ -1,6 +1,6 @@
 // The scratch size and the time of the f32 scatter in the tree order (change 0056, option C), on a
 // synthetic splat kernel of a stated size. A measurement for decision 3 of the proposal, not a gate:
-// it prints and exits 0. Run it with bun: `bun scripts/scatter-scratch.ts`.
+// it prints and exits 0. Run it with bun: `bun run bench:scatter`.
 //
 // The kernel: each of `N` invocations (iterations) adds `K` splat contributions, one per splat it
 // covers, into an `f32` array of `P` pixel sums, at an index read from a list. The loop runs on the

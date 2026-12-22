@@ -10,7 +10,7 @@
 //                                         (`@ts-nocheck`), as the generated module of a host
 //                                         face is checked by none.
 //
-// `bun scripts/bake-libm.ts` writes the files. `--check` writes nothing and fails when one is
+// `bun run bake:libm` writes the files. `--check` writes nothing and fails when one is
 // missing or stale; `src/core/libm/libm.test.ts` holds the same.
 
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';

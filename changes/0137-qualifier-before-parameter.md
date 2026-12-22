@@ -360,7 +360,7 @@ Measured on `583891d2` with TypeScript 5.6.3 (`node_modules/typescript`):
   `findReferences` and `findRenameLocations` on `inout` inside the decorator answer.
 - `getDefinitionAtPosition` on `inout` inside `@inout` throws `Debug Failure` (in
   `getEffectiveDecoratorArguments`). The tree's language service throws it too
-  (`getDefinition` at `@inout`), since the guard in `src/language-service/navigation.ts`
+  (`getDefinition` at `@inout`), since the guard in `src/language-service/navigation.ts` <!-- doc-refs: skip — the file was deleted by change 0198 (LS-3); this record names it as it was -->
   (`isDecoratorOnFunctionDeclarationAt`) covers a decorator on a function declaration and not
   one on its parameter. This is a defect on `main` today, which typecv's `@inout` files reach.
 - The tree's language service hides TS1206 on `@inout` today only because the file "still writes
@@ -716,7 +716,7 @@ qualifier is written before a parameter, as "@inout a: f32", and here the type i
 "tshc migrate" rewrites a parameter's type form (change 0137).` Disposition: closed; it names
   the attribute form and `tshc migrate`, as "The type form" requires.
 - D-2. The proposal names `hover.ts` for signature help; the work is in
-  `src/language-service/signature.ts`. Disposition: closed.
+  `src/language-service/signature.ts`. Disposition: closed. <!-- doc-refs: skip — the file was deleted by change 0198 (LS-3); this record names it as it was -->
 - D-3. `examples/plain-typescript.test.ts` and `src/compiler/ts/remedy-lines.test.ts`, not <!-- doc-refs: skip — the implementing change (pull request 2 of change 0140) deleted the file -->
   named under "What it touches", follow the change: the first leaves out TS1206 on a qualifier
   and only it, and proves it reads one; the second counts the new remedy site. Disposition:

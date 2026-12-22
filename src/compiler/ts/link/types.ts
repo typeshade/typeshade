@@ -1,4 +1,5 @@
-import type ts from 'typescript';
+import type { Identifier, SourceFile, Statement } from 'typescript/ast';
+import type { Diagnostic } from 'typescript/sync';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 
 export interface ImportHooks {
@@ -8,7 +9,7 @@ export interface ImportHooks {
 
 export interface LinkedFile {
   readonly name: string;
-  readonly sourceFile: ts.SourceFile;
+  readonly sourceFile: SourceFile;
   readonly kept: boolean;
 }
 
@@ -47,9 +48,19 @@ export interface LinkRoot {
   readonly text: string;
 }
 
+export interface DiscoveredFile {
+  readonly name: string;
+  readonly sf: SourceFile;
+  readonly root: boolean;
+  readonly pkg: string | undefined;
+  readonly imports: DiscoveredFile[];
+}
+
 export interface ProgramFile {
   readonly name: string;
-  readonly sf: ts.SourceFile;
+  readonly programName: string;
+  readonly sf: SourceFile;
+  readonly syntaxErrors: readonly Diagnostic[];
   readonly root: boolean;
   readonly pkg: string | undefined;
   readonly imports: ProgramFile[];
@@ -57,8 +68,8 @@ export interface ProgramFile {
 
 export interface Unit {
   readonly file: ProgramFile;
-  readonly stmt: ts.Statement;
-  readonly names: readonly ts.Identifier[];
+  readonly stmt: Statement;
+  readonly names: readonly Identifier[];
   readonly fixedName: 'entry point' | 'binding' | 'override' | undefined;
   readonly refs: Set<Unit>;
 }

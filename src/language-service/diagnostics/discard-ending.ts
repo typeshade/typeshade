@@ -1,35 +1,48 @@
-import ts from 'typescript';
+import type { Node, Statement } from 'typescript/ast';
+import {
+  isBlock,
+  isDefaultClause,
+  isExpressionStatement,
+  isFunctionLike,
+  isIdentifier,
+  isIfStatement,
+  isReturnStatement,
+  isStatement,
+  isSwitchStatement,
+  isThrowStatement,
+} from 'typescript/ast/is';
+import type { Diagnostic } from 'typescript/sync';
 import { nodeAtPosition } from '../positions.js';
 import type { DiagnosticFilterContext } from './types.js';
 
-const isDiscard = (statement: ts.Statement): boolean =>
-  ts.isExpressionStatement(statement) &&
-  ts.isIdentifier(statement.expression) &&
+const isDiscard = (statement: Statement): boolean =>
+  isExpressionStatement(statement) &&
+  isIdentifier(statement.expression) &&
   statement.expression.text === 'discard';
 
-const holdsDiscard = (node: ts.Node): boolean =>
-  (ts.isStatement(node) && isDiscard(node)) ||
-  (!ts.isFunctionLike(node) && ts.forEachChild(node, (c) => holdsDiscard(c) || undefined) === true);
+const holdsDiscard = (node: Node): boolean =>
+  (isStatement(node) && isDiscard(node)) ||
+  (!isFunctionLike(node) && node.forEachChild((c) => holdsDiscard(c) || undefined) === true);
 
-const listOf = (statement: ts.Statement): readonly ts.Statement[] =>
-  ts.isBlock(statement) ? statement.statements : [statement];
+const listOf = (statement: Statement): readonly Statement[] =>
+  isBlock(statement) ? statement.statements : [statement];
 
-function exitsOnEveryPath(statements: readonly ts.Statement[]): boolean {
+function exitsOnEveryPath(statements: readonly Statement[]): boolean {
   return statements.some((statement) => {
-    if (ts.isReturnStatement(statement) || ts.isThrowStatement(statement)) return true;
+    if (isReturnStatement(statement) || isThrowStatement(statement)) return true;
     if (isDiscard(statement)) return true;
-    if (ts.isBlock(statement)) return exitsOnEveryPath(statement.statements);
-    if (ts.isIfStatement(statement)) {
+    if (isBlock(statement)) return exitsOnEveryPath(statement.statements);
+    if (isIfStatement(statement)) {
       return (
         statement.elseStatement !== undefined &&
         exitsOnEveryPath(listOf(statement.thenStatement)) &&
         exitsOnEveryPath(listOf(statement.elseStatement))
       );
     }
-    if (ts.isSwitchStatement(statement)) {
+    if (isSwitchStatement(statement)) {
       const clauses = statement.caseBlock.clauses;
       return (
-        clauses.some(ts.isDefaultClause) &&
+        clauses.some(isDefaultClause) &&
         clauses.every(
           (clause, i) =>
             exitsOnEveryPath(clause.statements) ||
@@ -43,11 +56,11 @@ function exitsOnEveryPath(statements: readonly ts.Statement[]): boolean {
 
 export function isDiscardEndedBody(
   context: DiagnosticFilterContext,
-  diagnostic: ts.Diagnostic,
+  diagnostic: Diagnostic,
 ): boolean {
-  let node: ts.Node | undefined = nodeAtPosition(context.sourceFile, diagnostic.start ?? 0);
-  while (node !== undefined && !ts.isFunctionLike(node)) node = node.parent;
+  let node: Node | undefined = nodeAtPosition(context.sourceFile, diagnostic.pos);
+  while (node !== undefined && !isFunctionLike(node)) node = node.parent;
   if (node === undefined || !('body' in node) || node.body === undefined) return false;
-  if (!ts.isBlock(node.body) || !holdsDiscard(node.body)) return false;
+  if (!isBlock(node.body) || !holdsDiscard(node.body)) return false;
   return exitsOnEveryPath(node.body.statements);
 }

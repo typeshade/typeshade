@@ -68,10 +68,34 @@
 // admit, and must refuse each member they refuse with the same reason, since a method is admitted
 // where a function is and refused with the reason a function has (Rule 8.29).
 //
-//   TYPESHADE_CHROMIUM=/path/to/headless_shell TYPESHADE_DIFF_ARMS=class bun scripts/gpu-differential.ts
+//   TYPESHADE_CHROMIUM=/path/to/headless_shell TYPESHADE_DIFF_ARMS=class bun run gate:differential
 
 import type { Page } from 'playwright';
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type {
+  ClassDeclaration,
+  Expression,
+  HeritageClauseElement,
+  Node,
+  ParameterDeclaration,
+  PropertyName,
+  TypeAliasDeclaration,
+} from 'typescript/ast';
+import {
+  canHaveModifiers,
+  isClassDeclaration,
+  isFunctionTypeNode,
+  isGetAccessorDeclaration,
+  isIdentifier,
+  isInterfaceDeclaration,
+  isMethodDeclaration,
+  isPrivateIdentifier,
+  isSetAccessorDeclaration,
+  isStringLiteral,
+  isTypeAliasDeclaration,
+  isTypeReferenceNode,
+} from 'typescript/ast/is';
+import { parseSourceFile } from '../src/compiler/ts/program/source-file.js';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -92,6 +116,7 @@ import { compileModule, type CpuModule } from '../src/core/oracle.js';
 import { determinismReport } from '../src/core/passes/determinism.js';
 import { createTypeshadeLanguageService } from '../src/language-service/service.js';
 import { hash32, uniform } from '../src/random/index.js';
+import { bunBuild } from './bun-build/client.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const RUNTIME = join(ROOT, 'src/runtime/host/runtime.ts');
@@ -159,9 +184,9 @@ interface ClassCase {
   /** The file's path from the repository root, for the report. */
   readonly rel: string;
   readonly name: string;
-  readonly decl: ts.ClassDeclaration;
+  readonly decl: ClassDeclaration;
   /** The file's top-level classes by name, for a base of the same file. */
-  readonly classes: ReadonlyMap<string, ts.ClassDeclaration>;
+  readonly classes: ReadonlyMap<string, ClassDeclaration>;
   /** The types the file exports by name, which a twin may import. */
   readonly exported: ReadonlySet<string>;
   readonly module: ModuleDecl;
@@ -180,8 +205,8 @@ interface Member {
   readonly hidden: boolean;
 }
 
-const hasModifier = (n: ts.Node, kind: ts.SyntaxKind): boolean =>
-  ts.canHaveModifiers(n) && (ts.getModifiers(n) ?? []).some((m) => m.kind === kind);
+const hasModifier = (n: Node, kind: SyntaxKind): boolean =>
+  canHaveModifiers(n) && (n.getModifiers() ?? []).some((m) => m.kind === kind);
 
 /** The module of each gallery directory, relative to `examples/` (change 0145, amendment A2). */
 const galleryFiles = (): string[] =>
@@ -205,24 +230,24 @@ function corpusFiles(): { dir: string; files: string[] }[] {
 /** The exported classes of one file, with its IR. A file that does not compile fails the arm. */
 function classesOf(file: string): { classes: ClassCase[]; error?: string } {
   const text = read(file)!;
-  const sf = ts.createSourceFile(file, text, ts.ScriptTarget.ES2022, true);
-  const classes = new Map<string, ts.ClassDeclaration>();
+  const sf = parseSourceFile(file, text);
+  const classes = new Map<string, ClassDeclaration>();
   const exported = new Set<string>();
   for (const s of sf.statements) {
     const name =
-      (ts.isClassDeclaration(s) || ts.isInterfaceDeclaration(s) || ts.isTypeAliasDeclaration(s)) &&
+      (isClassDeclaration(s) || isInterfaceDeclaration(s) || isTypeAliasDeclaration(s)) &&
       s.name !== undefined
         ? s.name.text
         : undefined;
     if (name === undefined) continue;
-    if (ts.isClassDeclaration(s)) classes.set(name, s);
-    if (hasModifier(s, ts.SyntaxKind.ExportKeyword)) exported.add(name);
+    if (isClassDeclaration(s)) classes.set(name, s);
+    if (hasModifier(s, SyntaxKind.ExportKeyword)) exported.add(name);
   }
   const mine = [...classes.values()].filter(
     (c) =>
-      hasModifier(c, ts.SyntaxKind.ExportKeyword) &&
-      !hasModifier(c, ts.SyntaxKind.DefaultKeyword) &&
-      !hasModifier(c, ts.SyntaxKind.DeclareKeyword),
+      hasModifier(c, SyntaxKind.ExportKeyword) &&
+      !hasModifier(c, SyntaxKind.DefaultKeyword) &&
+      !hasModifier(c, SyntaxKind.DeclareKeyword),
   );
   if (mine.length === 0) return { classes: [] };
   const r = compile(text, { fileName: file, readDocument: read });
@@ -245,33 +270,33 @@ function classesOf(file: string): { classes: ClassCase[]; error?: string } {
   };
 }
 
-const memberName = (n: ts.PropertyName): string | undefined =>
-  ts.isIdentifier(n) || ts.isStringLiteral(n) ? n.text : undefined;
+const memberName = (n: PropertyName): string | undefined =>
+  isIdentifier(n) || isStringLiteral(n) ? n.text : undefined;
 
 /** The members of `c`: its own, then those of its bases in the same file that it does not
  *  declare again. A static function is the class's own only. */
 function membersOf(c: ClassCase): Member[] {
   const out: Member[] = [];
   const seen = new Set<string>();
-  let decl: ts.ClassDeclaration | undefined = c.decl;
+  let decl: ClassDeclaration | undefined = c.decl;
   let own = true;
   while (decl !== undefined) {
     const owner = decl.name!.text;
     for (const el of decl.members) {
-      const isStatic = hasModifier(el, ts.SyntaxKind.StaticKeyword);
+      const isStatic = hasModifier(el, SyntaxKind.StaticKeyword);
       if (isStatic && !own) continue;
       let kind: Member['kind'];
-      if (ts.isMethodDeclaration(el)) {
+      if (isMethodDeclaration(el)) {
         if (el.body === undefined) continue; // an overload signature, or an abstract method
         kind = isStatic ? 'static' : 'method';
-      } else if (ts.isGetAccessorDeclaration(el) && !isStatic) kind = 'getter';
-      else if (ts.isSetAccessorDeclaration(el) && !isStatic) kind = 'setter';
+      } else if (isGetAccessorDeclaration(el) && !isStatic) kind = 'getter';
+      else if (isSetAccessorDeclaration(el) && !isStatic) kind = 'setter';
       else continue;
       const hidden =
-        ts.isPrivateIdentifier(el.name) ||
-        hasModifier(el, ts.SyntaxKind.PrivateKeyword) ||
-        hasModifier(el, ts.SyntaxKind.ProtectedKeyword);
-      const name = ts.isPrivateIdentifier(el.name) ? el.name.text : memberName(el.name);
+        isPrivateIdentifier(el.name) ||
+        hasModifier(el, SyntaxKind.PrivateKeyword) ||
+        hasModifier(el, SyntaxKind.ProtectedKeyword);
+      const name = isPrivateIdentifier(el.name) ? el.name.text : memberName(el.name);
       if (name === undefined) continue;
       const tag = kind === 'getter' ? `get_${name}` : kind === 'setter' ? `set_${name}` : name;
       if (seen.has(tag)) continue;
@@ -281,32 +306,34 @@ function membersOf(c: ClassCase): Member[] {
         name,
         tag: tag.replace(/^#/, ''),
         owner,
-        generic: ts.isMethodDeclaration(el) && (el.typeParameters?.length ?? 0) > 0,
+        generic: isMethodDeclaration(el) && (el.typeParameters?.length ?? 0) > 0,
         takesFunction: el.parameters.some(
-          (p) => p.type !== undefined && (ts.isFunctionTypeNode(p.type) || isFunctionAlias(c, p)),
+          (p) => p.type !== undefined && (isFunctionTypeNode(p.type) || isFunctionAlias(c, p)),
         ),
         hidden,
       });
     }
-    const base: ts.Expression | undefined = decl.heritageClauses?.find(
-      (h) => h.token === ts.SyntaxKind.ExtendsKeyword,
-    )?.types[0]?.expression;
-    decl = base !== undefined && ts.isIdentifier(base) ? c.classes.get(base.text) : undefined;
+    const extended: HeritageClauseElement | undefined = decl.heritageClauses?.find(
+      (h) => h.token === SyntaxKind.ExtendsKeyword,
+    )?.types[0];
+    const base: Expression | undefined =
+      extended?.kind === SyntaxKind.ExpressionWithTypeArguments ? extended.expression : undefined;
+    decl = base !== undefined && isIdentifier(base) ? c.classes.get(base.text) : undefined;
     own = false;
   }
   return out;
 }
 
 /** Whether a parameter's type names a type alias of the file that is a function type. */
-function isFunctionAlias(c: ClassCase, p: ts.ParameterDeclaration): boolean {
-  if (p.type === undefined || !ts.isTypeReferenceNode(p.type)) return false;
+function isFunctionAlias(c: ClassCase, p: ParameterDeclaration): boolean {
+  if (p.type === undefined || !isTypeReferenceNode(p.type)) return false;
   const name = p.type.typeName.getText();
   const alias = c.decl
     .getSourceFile()
     .statements.find(
-      (s): s is ts.TypeAliasDeclaration => ts.isTypeAliasDeclaration(s) && s.name.text === name,
+      (s): s is TypeAliasDeclaration => isTypeAliasDeclaration(s) && s.name.text === name,
     );
-  return alias !== undefined && ts.isFunctionTypeNode(alias.type);
+  return alias !== undefined && isFunctionTypeNode(alias.type);
 }
 
 // ─── types ───────────────────────────────────────────────────────────────────────────────────
@@ -720,7 +747,7 @@ function plan(c: ClassCase, reasons: { generic: string; takesFunction: string })
       skipped: [],
       refusals: [],
     };
-  if (hasModifier(c.decl, ts.SyntaxKind.AbstractKeyword))
+  if (hasModifier(c.decl, SyntaxKind.AbstractKeyword))
     return {
       skip: `${where}: it is abstract, a base and never a value (surface §26)`,
       skipped: [],
@@ -1065,21 +1092,10 @@ interface PageResult {
   readonly error?: string;
 }
 
-/** The part of Bun's bundler this uses. */
-interface Bundler {
-  build(o: { entrypoints: string[]; target: 'browser'; format: 'esm'; minify: boolean }): Promise<{
-    success: boolean;
-    logs: unknown[];
-    outputs: { text(): Promise<string> }[];
-  }>;
-}
-
 /** Every twin's generated module, the generated module of each corpus file whose classes the
  *  host leg calls (`hosts`), and the runtime's `configure`, bundled for the browser as a host's
  *  bundler bundles them, as one script that sets `globalThis.__classTwins`. */
 async function bundleOf(twins: readonly Twin[], hosts: readonly string[]): Promise<string> {
-  const bun = (globalThis as { Bun?: Bundler }).Bun;
-  if (bun === undefined) throw new Error('the class arm needs Bun: run it with bun');
   const tmp = mkdtempSync(join(tmpdir(), 'typeshade-class-'));
   try {
     twins.forEach((t, i) => writeFileSync(join(tmp, `t${String(i)}.mjs`), t.code));
@@ -1095,14 +1111,14 @@ async function bundleOf(twins: readonly Twin[], hosts: readonly string[]): Promi
         '',
       ].join('\n'),
     );
-    const built = await bun.build({
+    const built = await bunBuild({
       entrypoints: [entry],
       target: 'browser',
       format: 'esm',
       minify: false,
     });
     if (!built.success) throw new Error(`bundling the twins failed: ${JSON.stringify(built.logs)}`);
-    return await built.outputs[0]!.text();
+    return built.outputs[0]!.text;
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }

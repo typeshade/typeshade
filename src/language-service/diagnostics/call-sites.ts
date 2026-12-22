@@ -1,17 +1,33 @@
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type { CallExpression, Expression, Node } from 'typescript/ast';
+import {
+  isArrowFunction,
+  isAsExpression,
+  isBinaryExpression,
+  isBlock,
+  isCallExpression,
+  isNonNullExpression,
+  isParameterDeclaration,
+  isParenthesizedExpression,
+  isPropertyAssignment,
+  isPropertyDeclaration,
+  isReturnStatement,
+  isSatisfiesExpression,
+  isVariableDeclaration,
+} from 'typescript/ast/is';
 import { nodeAtPosition } from '../positions.js';
 import type { DiagnosticSpan, DiagnosticFilterContext } from './types.js';
 
-function wrappedExpression(expression: ts.Expression): ts.Expression | undefined {
-  return ts.isParenthesizedExpression(expression) ||
-    ts.isNonNullExpression(expression) ||
-    ts.isAsExpression(expression) ||
-    ts.isSatisfiesExpression(expression)
+function wrappedExpression(expression: Expression): Expression | undefined {
+  return isParenthesizedExpression(expression) ||
+    isNonNullExpression(expression) ||
+    isAsExpression(expression) ||
+    isSatisfiesExpression(expression)
     ? expression.expression
     : undefined;
 }
 
-export function unwrapped(expression: ts.Expression): ts.Expression {
+export function unwrapped(expression: Expression): Expression {
   let inner = expression;
   for (let next = wrappedExpression(inner); next !== undefined; next = wrappedExpression(inner)) {
     inner = next;
@@ -19,8 +35,8 @@ export function unwrapped(expression: ts.Expression): ts.Expression {
   return inner;
 }
 
-export function occupiesSpan(expression: ts.Expression, start: number, end: number): boolean {
-  for (let inner: ts.Expression | undefined = expression; inner; inner = wrappedExpression(inner)) {
+export function occupiesSpan(expression: Expression, start: number, end: number): boolean {
+  for (let inner: Expression | undefined = expression; inner; inner = wrappedExpression(inner)) {
     if (inner.getStart() === start && inner.getEnd() === end) return true;
   }
   return false;
@@ -29,23 +45,27 @@ export function occupiesSpan(expression: ts.Expression, start: number, end: numb
 export function assignedExpressionAt(
   context: DiagnosticFilterContext,
   diagnostic: DiagnosticSpan,
-): ts.Expression | undefined {
-  const pos = diagnostic.start ?? 0;
-  let node: ts.Node | undefined = nodeAtPosition(context.sourceFile, pos);
+): Expression | undefined {
+  const pos = diagnostic.start;
+  let node: Node | undefined = nodeAtPosition(context.sourceFile, pos);
   while (node !== undefined) {
-    if (ts.isReturnStatement(node)) return node.expression;
-    if (ts.isArrowFunction(node) && !ts.isBlock(node.body)) {
+    if (isReturnStatement(node)) return node.expression;
+    if (isArrowFunction(node) && !isBlock(node.body)) {
       const body = node.body;
-      return occupiesSpan(body, pos, pos + (diagnostic.length ?? 0)) ? body : undefined;
+      return occupiesSpan(body, pos, pos + diagnostic.length) ? body : undefined;
     }
-    if (ts.isVariableDeclaration(node) || ts.isParameter(node) || ts.isPropertyDeclaration(node)) {
+    if (
+      isVariableDeclaration(node) ||
+      isParameterDeclaration(node) ||
+      isPropertyDeclaration(node)
+    ) {
       const initializer = node.initializer;
       return initializer !== undefined && pos < initializer.getStart() ? initializer : undefined;
     }
-    if (ts.isPropertyAssignment(node)) {
+    if (isPropertyAssignment(node)) {
       return pos < node.initializer.getStart() ? node.initializer : undefined;
     }
-    if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
+    if (isBinaryExpression(node) && node.operatorToken.kind === SyntaxKind.EqualsToken) {
       return pos < node.operatorToken.getStart() ? node.right : undefined;
     }
     node = node.parent;
@@ -54,24 +74,24 @@ export function assignedExpressionAt(
 }
 
 export interface ArgumentPosition {
-  readonly call: ts.CallExpression;
+  readonly call: CallExpression;
   readonly index: number;
-  readonly argument: ts.Expression;
+  readonly argument: Expression;
 }
 
 export function argumentAt(
   context: DiagnosticFilterContext,
   diagnostic: DiagnosticSpan,
 ): ArgumentPosition | undefined {
-  const pos = diagnostic.start ?? 0;
-  const end = pos + (diagnostic.length ?? 0);
-  let node: ts.Node | undefined = nodeAtPosition(context.sourceFile, pos);
+  const pos = diagnostic.start;
+  const end = pos + diagnostic.length;
+  let node: Node | undefined = nodeAtPosition(context.sourceFile, pos);
   while (node !== undefined) {
-    const parent: ts.Node | undefined = node.parent;
-    if (parent !== undefined && ts.isCallExpression(parent)) {
-      const index = parent.arguments.indexOf(node as ts.Expression);
-      if (index >= 0 && occupiesSpan(node as ts.Expression, pos, end)) {
-        return { call: parent, index, argument: node as ts.Expression };
+    const parent: Node | undefined = node.parent;
+    if (parent !== undefined && isCallExpression(parent)) {
+      const index = parent.arguments.indexOf(node as Expression);
+      if (index >= 0 && occupiesSpan(node as Expression, pos, end)) {
+        return { call: parent, index, argument: node as Expression };
       }
     }
     node = parent;
@@ -82,15 +102,15 @@ export function argumentAt(
 export function calleeCallAt(
   context: DiagnosticFilterContext,
   diagnostic: DiagnosticSpan,
-): ts.CallExpression | undefined {
-  const pos = diagnostic.start ?? 0;
-  const end = pos + (diagnostic.length ?? 0);
-  let node: ts.Node | undefined = nodeAtPosition(context.sourceFile, pos);
+): CallExpression | undefined {
+  const pos = diagnostic.start;
+  const end = pos + diagnostic.length;
+  let node: Node | undefined = nodeAtPosition(context.sourceFile, pos);
   while (node !== undefined) {
     if (node.getStart() === pos && node.getEnd() === end) {
-      if (ts.isCallExpression(node)) return node;
-      const parent: ts.Node | undefined = node.parent;
-      if (parent !== undefined && ts.isCallExpression(parent) && parent.expression === node) {
+      if (isCallExpression(node)) return node;
+      const parent: Node | undefined = node.parent;
+      if (parent !== undefined && isCallExpression(parent) && parent.expression === node) {
         return parent;
       }
     }

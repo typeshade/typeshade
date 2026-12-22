@@ -1,5 +1,5 @@
 // Implements: Rule 5.1 (docs/language-design.md; traced in reqs/).
-import ts from 'typescript';
+import type { ArrayLiteralExpression, Identifier, VariableDeclaration } from 'typescript/ast';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import { f32T } from '../../../../core/ir/types.js';
 import { TS_CODES } from '../../codes.js';
@@ -10,11 +10,11 @@ import type { ListDeclaration, ListLowering } from './untyped-list.js';
 import { pushDiag } from '../push-diag.js';
 
 export function lowerListByUses(
-  list: ts.ArrayLiteralExpression,
+  list: ArrayLiteralExpression,
   declared: ListDeclaration,
   { sourceFile, scope, diagnostics }: ListLowering,
 ): Expr | undefined {
-  const decl = declared.at as ts.VariableDeclaration;
+  const decl = declared.at as VariableDeclaration;
   const conflict = inferenceConflict(sourceFile, decl);
   if (conflict !== undefined) {
     pushDiag(diagnostics, sourceFile, decl.name, conflict, TS_CODES.TYPE_MISMATCH);
@@ -28,7 +28,7 @@ export function lowerListByUses(
     recordListValue(init, {
       decl,
       key: keyOf(decl),
-      name: (decl.name as ts.Identifier).text,
+      name: (decl.name as Identifier).text,
       written: list.getText(sourceFile).replace(/\s+/g, ' '),
       list: count,
       ...(decided !== undefined ? { type: decided } : {}),

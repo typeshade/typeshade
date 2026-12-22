@@ -1,8 +1,10 @@
-import ts from 'typescript';
+import type { Node, SourceFile } from 'typescript/ast';
+import { isClassDeclaration, isIdentifier, isParameterDeclaration } from 'typescript/ast/is';
 import type { ModuleVarDecl } from '../../core/ir/nodes.js';
 import { emittedMemberName, writtenMemberName } from './class-names/member-names.js';
 import { staticFieldDeclarations } from './class-names/static-fields.js';
 import { staticConstName } from './static-const-name.js';
+import { declaredNameOf } from './syntax/declared-name.js';
 
 const sourceNames = new WeakMap<ModuleVarDecl, string>();
 
@@ -10,7 +12,7 @@ export const moduleVarSourceName = (decl: ModuleVarDecl): string =>
   sourceNames.get(decl) ?? decl.name;
 
 export function separateModuleVars(
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   vars: readonly ModuleVarDecl[],
   declarations: readonly { readonly name: string }[],
 ): ModuleVarDecl[] {
@@ -24,16 +26,17 @@ export function separateModuleVars(
   );
   if (!vars.some((decl) => statics.has(decl.name))) return [...vars];
   const taken = new Set([...vars, ...declarations].map((d) => d.name));
-  const visit = (node: ts.Node): void => {
-    if (ts.isIdentifier(node)) taken.add(node.text);
-    if (ts.isParameter(node) && ts.isIdentifier(node.name)) parameters.add(node.name.text);
-    if (ts.isClassDeclaration(node) && node.name !== undefined) {
+  const visit = (node: Node): void => {
+    if (isIdentifier(node)) taken.add(node.text);
+    if (isParameterDeclaration(node) && isIdentifier(node.name)) parameters.add(node.name.text);
+    if (isClassDeclaration(node) && node.name !== undefined) {
       for (const member of node.members) {
-        const name = member.name === undefined ? undefined : writtenMemberName(member.name);
+        const written = declaredNameOf(member);
+        const name = written === undefined ? undefined : writtenMemberName(written);
         if (name !== undefined) taken.add(staticConstName(node.name.text, emittedMemberName(name)));
       }
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(sourceFile);
   return vars.map((decl) => {

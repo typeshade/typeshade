@@ -1,10 +1,10 @@
-import type ts from 'typescript';
+import type { Node } from 'typescript/ast';
 import type { FuncDecl } from '../../core/ir/nodes.js';
 
 let copyTag: string | undefined;
-const copyKeys = new WeakMap<ts.Node, Map<string, object>>();
+const copyKeys = new WeakMap<Node, Map<string, object>>();
 
-export function keyOf(decl: ts.Node): object {
+export function keyOf(decl: Node): object {
   if (copyTag === undefined) return decl;
   let byTag = copyKeys.get(decl);
   if (byTag === undefined) copyKeys.set(decl, (byTag = new Map()));

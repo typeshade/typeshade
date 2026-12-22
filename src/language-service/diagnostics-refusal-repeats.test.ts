@@ -1,7 +1,7 @@
-import ts from 'typescript';
+import { parseSourceFile } from '../compiler/ts/program/source-file.js';
+import { analysisOf } from './diagnostics-fixtures.js';
 import { describe, expect, it } from 'bun:test';
 import { bothHalves, bothRefuse } from '../testing/both-halves.js';
-import { compileTsSource } from '../compiler/ts/source-file.js';
 import { mergeDiagnostics } from './diagnostics.js';
 import type { TypeshadeDiagnostic } from './types.js';
 
@@ -65,7 +65,7 @@ describe('the head of a refused for-in is the compiler refusal, its body is not'
 
 describe('the merge reads an analysis of the same text only', () => {
   const text = FS('', '  return vec4(Bun);');
-  const analysis = compileTsSource(text, { emit: false });
+  const analysis = analysisOf(text);
   const start = text.indexOf('Bun');
   const typescript: TypeshadeDiagnostic = {
     uri: 'a.ts',
@@ -84,13 +84,13 @@ describe('the merge reads an analysis of the same text only', () => {
   };
 
   it('merges the two reports of one mistake into the compiler one', () => {
-    expect(
-      mergeDiagnostics(analysis.sourceFile, [typescript], [compiler], analysis, undefined),
-    ).toEqual([compiler]);
+    expect(mergeDiagnostics(analysis.tree, [typescript], [compiler], analysis, undefined)).toEqual([
+      compiler,
+    ]);
   });
 
   it('keeps both reports when the document changed after the analysis', () => {
-    const edited = ts.createSourceFile('a.ts', `${text}\n`, ts.ScriptTarget.Latest, true);
+    const edited = parseSourceFile('a.ts', `${text}\n`);
     expect(mergeDiagnostics(edited, [typescript], [compiler], analysis, undefined)).toEqual([
       typescript,
       compiler,

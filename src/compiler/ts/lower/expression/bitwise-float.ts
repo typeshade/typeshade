@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { BinaryExpression, SourceFile } from 'typescript/ast';
 import type { BinOp, Expr } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { isF64, isVec64 } from '../../../../core/ir/types.js';
@@ -32,8 +32,8 @@ export function refuseBitwiseFloat(
   float: ShaderType,
   left: Expr,
   right: Expr,
-  node: ts.BinaryExpression,
-  sourceFile: ts.SourceFile,
+  node: BinaryExpression,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): void {
   if (refuseLiteralPastPeer(left, node.left, right, node.right, sourceFile, diagnostics)) return;

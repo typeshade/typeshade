@@ -1,38 +1,52 @@
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type {
+  BinaryExpression,
+  CallExpression,
+  Identifier,
+  Node,
+  PrivateIdentifier,
+  SourceFile,
+} from 'typescript/ast';
+import {
+  isBinaryExpression,
+  isCallExpression,
+  isIdentifier,
+  isPrivateIdentifier,
+  isPropertyAccessExpression,
+  isPropertyDeclaration,
+  isVariableDeclaration,
+} from 'typescript/ast/is';
 import { untypedListOf } from '../../compiler/ts/lower/expression-array/untyped-list.js';
 import { isArrayConstructorExpression } from '../../compiler/ts/lower/array-constructor/form.js';
 
-const LOGICAL_BITWISE_OPERATORS: ReadonlySet<ts.SyntaxKind> = new Set([
-  ts.SyntaxKind.AmpersandToken,
-  ts.SyntaxKind.BarToken,
+const LOGICAL_BITWISE_OPERATORS: ReadonlySet<SyntaxKind> = new Set([
+  SyntaxKind.AmpersandToken,
+  SyntaxKind.BarToken,
 ]);
 
-function collect<T extends ts.Node>(
-  sourceFile: ts.SourceFile,
-  pick: (node: ts.Node) => T | undefined,
-): T[] {
+function collect<T extends Node>(sourceFile: SourceFile, pick: (node: Node) => T | undefined): T[] {
   const out: T[] = [];
-  const visit = (node: ts.Node): void => {
+  const visit = (node: Node): void => {
     const picked = pick(node);
     if (picked !== undefined) out.push(picked);
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(sourceFile);
   return out;
 }
 
-export function logicalBitwiseOperations(sourceFile: ts.SourceFile): ts.BinaryExpression[] {
+export function logicalBitwiseOperations(sourceFile: SourceFile): BinaryExpression[] {
   return collect(sourceFile, (node) =>
-    ts.isBinaryExpression(node) && LOGICAL_BITWISE_OPERATORS.has(node.operatorToken.kind)
+    isBinaryExpression(node) && LOGICAL_BITWISE_OPERATORS.has(node.operatorToken.kind)
       ? node
       : undefined,
   );
 }
 
-export function reduceCandidates(sourceFile: ts.SourceFile): ts.CallExpression[] {
+export function reduceCandidates(sourceFile: SourceFile): CallExpression[] {
   return collect(sourceFile, (node) =>
-    ts.isCallExpression(node) &&
-    ts.isPropertyAccessExpression(node.expression) &&
+    isCallExpression(node) &&
+    isPropertyAccessExpression(node.expression) &&
     node.expression.name.text === 'reduce' &&
     node.typeArguments === undefined &&
     node.arguments.length === 2
@@ -41,12 +55,10 @@ export function reduceCandidates(sourceFile: ts.SourceFile): ts.CallExpression[]
   );
 }
 
-export function fieldCandidates(
-  sourceFile: ts.SourceFile,
-): (ts.Identifier | ts.PrivateIdentifier)[] {
+export function fieldCandidates(sourceFile: SourceFile): (Identifier | PrivateIdentifier)[] {
   return collect(sourceFile, (node) =>
-    ts.isPropertyDeclaration(node) &&
-    (ts.isIdentifier(node.name) || ts.isPrivateIdentifier(node.name)) &&
+    isPropertyDeclaration(node) &&
+    (isIdentifier(node.name) || isPrivateIdentifier(node.name)) &&
     node.type === undefined &&
     node.initializer !== undefined
       ? node.name
@@ -54,10 +66,10 @@ export function fieldCandidates(
   );
 }
 
-export function listCandidates(sourceFile: ts.SourceFile): ts.Identifier[] {
+export function listCandidates(sourceFile: SourceFile): Identifier[] {
   return collect(sourceFile, (node) =>
-    ts.isVariableDeclaration(node) &&
-    ts.isIdentifier(node.name) &&
+    isVariableDeclaration(node) &&
+    isIdentifier(node.name) &&
     node.type === undefined &&
     node.initializer !== undefined &&
     (untypedListOf(node.initializer, true) !== undefined ||
