@@ -21,6 +21,24 @@ import { withEditor } from '../testing/both-halves.js';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
 describe('migrateSource', () => {
+  it('keeps the qualifier on a type of an imported namespace, which may be a number', () => {
+    const source =
+      '"use typeshade";\nimport * as M from "./lib.shade";\n' +
+      'function w(@inout s: M.S): void { s = s + 1.; }\n';
+    const migrated = migrateSource(source, 'a.shade.ts');
+    expect(migrated.text).toBe(source);
+    expect(migrated.skipped).toHaveLength(1);
+  });
+
+  it('deletes the qualifier from an object of a class of a namespace of the file', () => {
+    const source =
+      '"use typeshade";\nnamespace M { export class P { x: f32 = 1.; } }\n' +
+      'function w(@inout p: M.P): void { p.x = 5.; }\n';
+    const migrated = migrateSource(source, 'a.shade.ts');
+    expect(migrated.text).toBe(source.replace('@inout ', ''));
+    expect(migrated.skipped).toEqual([]);
+  });
+
   it('rewrites each stage call to its attribute, and keeps the rest of the text', () => {
     const before = `"use typeshade";
 // A comment the rewrite keeps.

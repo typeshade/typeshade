@@ -6,6 +6,16 @@ import { isReadonlyArrayOperator } from '../type-map/readonly-array.js';
 const VALUE_TYPE =
   /^(f16|f32|f64|i32|u32|bool|number|boolean|string|Map|Set|ReadonlyMap|ReadonlySet|vec[234][fiuh]?|mat[234]x[234][fh]?|mat[234][fh]?|atomic|texture\w*|sampler\w*|builtin|location)$/;
 
+function namesAnImport(name: ts.QualifiedName, sourceFile: ts.SourceFile): boolean {
+  let root: ts.EntityName = name;
+  while (ts.isQualifiedName(root)) root = root.left;
+  const { text } = root;
+  return sourceFile.statements.some((st) => {
+    const bindings = ts.isImportDeclaration(st) ? st.importClause?.namedBindings : undefined;
+    return bindings !== undefined && ts.isNamespaceImport(bindings) && bindings.name.text === text;
+  });
+}
+
 export function writesAnObject(type: ts.TypeNode | undefined, sourceFile: ts.SourceFile): boolean {
   const seen = new Set<string>();
   let at = type;
@@ -22,7 +32,7 @@ export function writesAnObject(type: ts.TypeNode | undefined, sourceFile: ts.Sou
     }
     if (ts.isArrayTypeNode(at) || ts.isTypeLiteralNode(at) || ts.isTupleTypeNode(at)) return true;
     if (!ts.isTypeReferenceNode(at)) return false;
-    if (!ts.isIdentifier(at.typeName)) return true;
+    if (ts.isQualifiedName(at.typeName)) return !namesAnImport(at.typeName, sourceFile);
     const name = at.typeName.text;
     if (name === 'array' || name === 'Array' || name === 'ReadonlyArray') return true;
     if (name === 'uniform' || name === 'storage' || name === 'override' || name === 'workgroup') {
