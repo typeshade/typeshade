@@ -155,7 +155,7 @@ export function projectedWrites(
   return unsafe;
 }
 
-function equivalentMethods(base: string, derived: string, scope: LoweringScope): boolean {
+export function equivalentMethods(base: string, derived: string, scope: LoweringScope): boolean {
   const functions = scope
     .allCallees()
     .map(classFunctionOf)

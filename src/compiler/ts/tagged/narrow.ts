@@ -9,6 +9,7 @@ import { TS_CODES } from '../codes.js';
 import { pushDiag } from '../lower/class-methods/push-diag.js';
 import { lowerFromTagged } from './convert.js';
 import { hierarchyOf } from './hierarchy.js';
+import { keepClassOf } from './keep-class.js';
 import { memberFunctionOf } from '../lower/class-access/checks.js';
 import { isTaggedBase } from './state.js';
 
@@ -88,6 +89,7 @@ export function narrowIdentifier(
   if (cls === undefined || cls === base || isWriteRoot(node)) return value;
   if (!hierarchyOf(base, scope.classOrigins()).includes(cls)) return value;
   if (dispatchedThroughBase(node, base, cls, scope)) return value;
+  if (!ts.isPropertyAccessExpression(node.parent)) keepClassOf(cls, sourceFile, scope);
   return lowerFromTagged(value, base, cls, scope) ?? value;
 }
 

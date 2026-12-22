@@ -11,6 +11,28 @@ export function tagOf(base: string, cls: string, scope: LoweringScope): number {
   return hierarchyOf(base, scope.classOrigins()).indexOf(cls);
 }
 
+function tagIn(target: string, value: Expr, source: string, scope: LoweringScope): Expr {
+  const sourceNames = hierarchyOf(source, scope.classOrigins());
+  const targetNames = hierarchyOf(target, scope.classOrigins());
+  const shared = sourceNames.filter((c) => c !== source && c !== target && targetNames.includes(c));
+  return shared.reduceRight<Expr>(
+    (rest, c) => ({
+      op: 'select',
+      type: u32T,
+      cond: {
+        op: 'compare',
+        type: boolT,
+        cop: '==',
+        a: { op: 'member', type: u32T, field: TAG_FIELD, base: value },
+        b: lit(sourceNames.indexOf(c)),
+      },
+      ifTrue: lit(targetNames.indexOf(c)),
+      ifFalse: rest,
+    }),
+    lit(Math.max(0, targetNames.indexOf(source))),
+  );
+}
+
 export function liftToTagged(
   expr: Expr,
   derived: string,
@@ -21,14 +43,21 @@ export function liftToTagged(
   const want = structT(base);
   const unionFields = scope.structByName(base)?.fields;
   if (unionFields === undefined) return undefined;
+  const held = new Set(scope.structByName(derived)?.fields.map((f) => f.name));
   const args: Expr[] = [];
   for (const f of unionFields) {
     const value: Expr = { op: 'param', name: 'value', type: from };
     const extra = extraOf(f.name, base, scope);
-    if (f.name === TAG_FIELD) args.push(lit(tagOf(base, derived, scope)));
-    else if (extra === undefined)
+    if (f.name === TAG_FIELD)
+      args.push(
+        held.has(TAG_FIELD) ? tagIn(base, value, derived, scope) : lit(tagOf(base, derived, scope)),
+      );
+    else if (extra === undefined || held.has(f.name))
       args.push({ op: 'member', type: f.type, field: f.name, base: value });
-    else if (extra.cls === derived)
+    else if (
+      held.has(extra.field) &&
+      (extra.cls === derived || scope.extendsStruct(extra.cls, derived))
+    )
       args.push({ op: 'member', type: f.type, field: extra.field, base: value });
     else {
       const z = zeroExprOf(f.type, scope);
@@ -68,25 +97,8 @@ export function liftContract(
   const unionFields = scope.structByName(base)?.fields;
   const held = new Set(scope.structByName(derived)?.fields.map((f) => f.name));
   if (unionFields === undefined) return undefined;
-  const sourceNames = hierarchyOf(derived, scope.classOrigins());
-  const targetNames = hierarchyOf(base, scope.classOrigins());
   const value: Expr = { op: 'param', name: 'value', type: from };
-  const tag = sourceNames.slice(1).reduceRight<Expr>(
-    (rest, c) => ({
-      op: 'select',
-      type: u32T,
-      cond: {
-        op: 'compare',
-        type: boolT,
-        cop: '==',
-        a: { op: 'member', type: u32T, field: TAG_FIELD, base: value },
-        b: lit(sourceNames.indexOf(c)),
-      },
-      ifTrue: lit(targetNames.indexOf(c)),
-      ifFalse: rest,
-    }),
-    lit(0),
-  );
+  const tag = tagIn(base, value, derived, scope);
   const args: Expr[] = [];
   for (const f of unionFields) {
     if (f.name === TAG_FIELD) args.push(tag);
@@ -148,6 +160,8 @@ export function lowerFromTagged(
     base: { op: 'param', name: 'value', type: from_ },
   });
   const arg = (name: string, type: ShaderType): Expr => {
+    if (name === TAG_FIELD)
+      return tagIn(cls, { op: 'param', name: 'value', type: from }, base, scope);
     if (baseNames.has(name)) return read(name, type, from);
     return subtree.slice(1).reduceRight<Expr>(
       (rest, c) => ({

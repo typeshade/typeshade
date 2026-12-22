@@ -8,6 +8,7 @@ import type { ShaderType } from '../../../core/ir/types.js';
 import { lowerFromTagged } from './convert.js';
 import { isUnprovedDowncast } from './narrow.js';
 import { hierarchyOf, TAG_FIELD } from './hierarchy.js';
+import { keepClassOf } from './keep-class.js';
 
 const lit = (value: number): Expr => ({ op: 'lit', type: u32T, value });
 
@@ -30,6 +31,7 @@ export function lowerCheckedCast(
   sourceFile: ts.SourceFile,
   scope: LoweringScope,
 ): Expr | undefined {
+  keepClassOf(cls, sourceFile, scope);
   const names = hierarchyOf(base, scope.classOrigins());
   const accepted = names
     .map((n, i) => (n === cls || scope.extendsStruct(n, cls) ? i : -1))

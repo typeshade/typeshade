@@ -29,7 +29,8 @@ function writeBack(
   const self = structT(base);
   const own = structT(cls);
   const unionFields = scope.structByName(base)?.fields ?? [];
-  return (scope.structByName(cls)?.fields ?? []).map((f) => {
+  const written = (scope.structByName(cls)?.fields ?? []).filter((f) => f.name !== TAG_FIELD);
+  return written.map((f) => {
     const hit =
       unionFields.find((u) => u.name === f.name) ??
       unionFields.find(
