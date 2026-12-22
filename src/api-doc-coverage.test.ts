@@ -62,11 +62,15 @@
 // exactly the symbols the reference stops rendering; arm A6 pins that tagged set both ways so
 // a tag can never retire a doc obligation without review.
 
-import { describe, it, expect } from 'bun:test';
+import { afterAll, describe, it, expect } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import ts from 'typescript';
+import { ScriptTarget } from 'typescript/ast';
+import { ModuleKind, ModuleResolutionKind, SymbolFlags } from 'typescript/sync';
+import type { Checker, JSDocTagInfo, Project, Symbol } from 'typescript/sync';
+import { ISOLATED_OPTIONS, withInMemoryProject } from './compiler/ts/program/in-memory-program.js';
+import { openProject } from './compiler/ts/program/open-project.js';
 import { API_SUBPATHS, NOT_API_SUBPATHS } from './api-subpaths.js';
 
 const PKG = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -154,15 +158,20 @@ const entryFile = (sub: string): string => {
   const file = typeof target === 'string' ? target : target.default;
   return join(PKG, file.replace(/^\.\//, ''));
 };
-const program = ts.createProgram(API_SUBPATHS.map(entryFile), {
-  target: ts.ScriptTarget.ES2022,
-  module: ts.ModuleKind.ESNext,
-  moduleResolution: ts.ModuleResolutionKind.Bundler,
-  noEmit: true,
-  skipLibCheck: true,
-  types: [],
+const reader = openProject({
+  files: [],
+  rootFiles: API_SUBPATHS.map(entryFile),
+  compilerOptions: {
+    target: ScriptTarget.ES2022,
+    module: ModuleKind.ESNext,
+    moduleResolution: ModuleResolutionKind.Bundler,
+    noEmit: true,
+    skipLibCheck: true,
+    types: [],
+  },
+  disk: 'read',
 });
-const checker = program.getTypeChecker();
+afterAll(() => reader.close());
 
 interface Def {
   readonly key: string;
@@ -188,22 +197,21 @@ function isTypeEcho(desc: string): boolean {
   );
 }
 
-/** A tag's description with the leading parameter name dropped — `getJsDocTags` puts that in
- *  its own `parameterName` part, and counting it as prose would make every `@param` look real. */
-function tagDescription(tag: ts.JSDocTagInfo): string {
-  return (tag.text ?? [])
-    .filter((p) => p.kind !== 'parameterName')
-    .map((p) => p.text)
-    .join('')
-    .trim();
+/** A tag's description with the leading parameter name dropped — the checker puts it first in
+ *  the text of a `@param` or `@typeParam` tag, and counting it as prose would make every one real. */
+function tagDescription(tag: JSDocTagInfo): string {
+  const text = tag.text ?? '';
+  return (
+    tag.name === 'param' || tag.name === 'typeParam' ? text.replace(/^\S+/, '') : text
+  ).trim();
 }
 /** Is this symbol's own doc comment real prose, or absent / a scaffolded stub?
  *
  *  THE one place that question is answered, so the real surface and the synthetic probe in the
  *  sanity arm cannot drift apart — a probe that re-implemented this rule could keep passing
  *  while the rule the gate actually applies had changed underneath it. */
-function isDocumented(sym: ts.Symbol, c: ts.TypeChecker): boolean {
-  const doc = ts.displayPartsToString(sym.getDocumentationComment(c)).trim();
+function isDocumented(sym: Symbol, c: Checker): boolean {
+  const doc = c.getDocumentationCommentOfSymbol(sym).trim();
   return doc.length > 0 && !doc.startsWith(STUB_SENTINEL);
 }
 
@@ -215,43 +223,36 @@ function isDocumented(sym: ts.Symbol, c: ts.TypeChecker): boolean {
  *  `getExportsOfModule` → `isDocumented` path the real enumeration uses. */
 function readDocFlags(source: string): Record<string, boolean> {
   const NAME = '/__docprobe.ts';
-  const sf = ts.createSourceFile(NAME, source, ts.ScriptTarget.ES2022, true);
-  const host: ts.CompilerHost = {
-    getSourceFile: (f) => (f === NAME ? sf : undefined),
-    getDefaultLibFileName: () => 'lib.d.ts',
-    writeFile: () => undefined,
-    getCurrentDirectory: () => '/',
-    getCanonicalFileName: (f) => f,
-    useCaseSensitiveFileNames: () => true,
-    getNewLine: () => '\n',
-    fileExists: (f) => f === NAME,
-    readFile: (f) => (f === NAME ? source : undefined),
-  };
-  const prog = ts.createProgram([NAME], { noResolve: true, noLib: true, types: [] }, host);
-  const c = prog.getTypeChecker();
-  const mod = c.getSymbolAtLocation(prog.getSourceFile(NAME)!);
-  const out: Record<string, boolean> = {};
-  for (const s of mod === undefined ? [] : c.getExportsOfModule(mod))
-    out[s.getName()] = isDocumented(s, c);
-  return out;
+  return withInMemoryProject(
+    [{ fileName: NAME, text: source }],
+    ISOLATED_OPTIONS,
+    ({ program, checker }) => {
+      const mod = checker.getSymbolAtLocation(program.getSourceFile(NAME)!);
+      const out: Record<string, boolean> = {};
+      for (const s of mod === undefined ? [] : checker.getExportsOfModule(mod))
+        out[s.name] = isDocumented(s, checker);
+      return out;
+    },
+  );
 }
 
 /** Exports of one subpath, each resolved to its DEFINITION site. */
-function exportsOf(sub: string): readonly Def[] {
-  const sf = program.getSourceFile(entryFile(sub));
+function exportsOf(project: Project, sub: string): readonly Def[] {
+  const { checker } = project;
+  const sf = project.program.getSourceFile(entryFile(sub));
   if (sf === undefined) return [];
   const mod = checker.getSymbolAtLocation(sf);
   if (mod === undefined) return [];
   return checker.getExportsOfModule(mod).map((sym) => {
     let target = sym;
-    if (sym.flags & ts.SymbolFlags.Alias) {
+    if (sym.flags & SymbolFlags.Alias) {
       try {
         target = checker.getAliasedSymbol(sym);
       } catch {
         /* an unresolvable alias keeps its own symbol — it is still a real export */
       }
     }
-    const decl = target.getDeclarations()?.[0];
+    const decl = target.declarations[0]?.resolve(project);
     const home =
       decl === undefined
         ? '<no-declaration>'
@@ -265,17 +266,19 @@ function exportsOf(sub: string): readonly Def[] {
     // the same function the sanity arm's synthetic probe calls, so the rule cannot be proven
     // on a fixture that no longer matches the rule the gate uses here.
     const documented = isDocumented(target, checker);
-    const tags = target.getJsDocTags(checker);
+    const tags = checker.getJsDocTagsOfSymbol(target);
     const internal = tags.some((t) => t.name === 'internal');
     const typeEchoTags = tags
       .filter((t) => t.name === 'param' || t.name === 'returns' || t.name === 'typeParam')
       .filter((t) => isTypeEcho(tagDescription(t)))
       .map((t) => `@${t.name}`);
-    return { key: `${home}#${sym.getName()}`, documented, internal, typeEchoTags };
+    return { key: `${home}#${sym.name}`, documented, internal, typeEchoTags };
   });
 }
 
-const perSubpath = new Map<string, readonly Def[]>(API_SUBPATHS.map((s) => [s, exportsOf(s)]));
+const perSubpath = reader.use(
+  (project) => new Map<string, readonly Def[]>(API_SUBPATHS.map((s) => [s, exportsOf(project, s)])),
+);
 /** key → documented, unioned across subpaths (one definition, many re-exports). */
 const DEFS = new Map<string, boolean>();
 for (const defs of perSubpath.values())
@@ -295,6 +298,7 @@ const EXPORT_FLOOR: Readonly<Record<string, number>> = {
   './debug': 8,
   './emit-prod': 17,
   './vite': 2,
+  './wasm': 1,
   './runtime': 10,
   './emit': 1,
   './fuse': 3,

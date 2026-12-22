@@ -1,5 +1,23 @@
-import ts from 'typescript';
+import { getTextOfJSDocComment } from 'typescript/ast';
+import type {
+  FunctionDeclaration,
+  Identifier,
+  InterfaceDeclaration,
+  JSDoc,
+  Node,
+  TypeAliasDeclaration,
+} from 'typescript/ast';
+import {
+  isFunctionDeclaration,
+  isInterfaceDeclaration,
+  isMethodSignatureDeclaration,
+  isTypeAliasDeclaration,
+  isVariableStatement,
+} from 'typescript/ast/is';
+import { SymbolFlags } from 'typescript/sync';
+import { parseSourceFile } from '../compiler/ts/program/source-file.js';
 import { describe, expect, it } from 'bun:test';
+import { withBareLibrary } from '../testing/ambient-program.js';
 import { bothTake } from '../testing/both-halves.js';
 import { AMBIENT_LIB_FILE_TEXT, SHADE_DTS, WGSL_BUILTIN_NAMES } from './ambient.js';
 import {
@@ -18,7 +36,7 @@ import {
 } from './ambient/reference-links.js';
 import { WGSL_SPEC_NOTICE } from './wgsl-spec/descriptions.js';
 
-const source = ts.createSourceFile('shade.d.ts', SHADE_DTS, ts.ScriptTarget.Latest, true);
+const source = parseSourceFile('shade.d.ts', SHADE_DTS);
 const REFERENCE_LINE = '/// <reference no-default-lib="true"/>';
 const SPEC = 'https://gpuweb.github.io/gpuweb/wgsl/#';
 const MDN = 'https://developer.mozilla.org/docs/Web/JavaScript/Reference/Global_Objects/Math';
@@ -33,8 +51,8 @@ interface Block {
   readonly raw: string;
 }
 
-function blockOf(node: ts.Node): Block | undefined {
-  const docs = (node as { jsDoc?: ts.JSDoc[] }).jsDoc;
+function blockOf(node: Node): Block | undefined {
+  const docs = (node as { jsDoc?: JSDoc[] }).jsDoc;
   const doc = docs?.at(-1);
   if (doc === undefined) return undefined;
   const raw = doc.getText(source);
@@ -42,13 +60,13 @@ function blockOf(node: ts.Node): Block | undefined {
     tag: t.tagName.text,
     text: flatten(source.text.slice(t.tagName.end, t.end).replace(/^\s*\*\s?/gm, ' ')),
   }));
-  return { summary: flatten(ts.getTextOfJSDocComment(doc.comment) ?? ''), tags, raw };
+  return { summary: flatten(getTextOfJSDocComment(doc.comment) ?? ''), tags, raw };
 }
 
-const typeDeclarations = new Map<string, ts.TypeAliasDeclaration | ts.InterfaceDeclaration>();
+const typeDeclarations = new Map<string, TypeAliasDeclaration | InterfaceDeclaration>();
 for (const statement of source.statements) {
   if (
-    (ts.isTypeAliasDeclaration(statement) || ts.isInterfaceDeclaration(statement)) &&
+    (isTypeAliasDeclaration(statement) || isInterfaceDeclaration(statement)) &&
     !typeDeclarations.has(statement.name.text)
   )
     typeDeclarations.set(statement.name.text, statement);
@@ -57,7 +75,7 @@ for (const statement of source.statements) {
 const tagsOf = (block: Block, tag: string): readonly string[] =>
   block.tags.filter((t) => t.tag === tag).map((t) => t.text);
 
-const typeParameterNames = (node: ts.TypeAliasDeclaration | ts.InterfaceDeclaration): string[] =>
+const typeParameterNames = (node: TypeAliasDeclaration | InterfaceDeclaration): string[] =>
   (node.typeParameters ?? []).map((p) => p.name.text);
 
 function links(block: Block): string[] {
@@ -148,8 +166,8 @@ describe('the TSDoc of the attribute types', () => {
 
 describe('the TSDoc of the decorators', () => {
   const decorators = source.statements.filter(
-    (s): s is ts.FunctionDeclaration =>
-      ts.isFunctionDeclaration(s) &&
+    (s): s is FunctionDeclaration =>
+      isFunctionDeclaration(s) &&
       s.name !== undefined &&
       Object.hasOwn(ATTRIBUTE_DOCS, s.name.text),
   );
@@ -168,7 +186,7 @@ describe('the TSDoc of the decorators', () => {
       expect(
         tagsOf(block, 'param').map((t) => t.split(' ')[0]),
         name,
-      ).toEqual(d.parameters.map((p) => (p.name as ts.Identifier).text));
+      ).toEqual(d.parameters.map((p) => (p.name as Identifier).text));
       expect(links(block), name).toEqual([
         `${SPEC}${wgslAttributeAnchor(name)}`,
         `${SITE}attributes/${name}/`,
@@ -179,14 +197,12 @@ describe('the TSDoc of the decorators', () => {
 
 describe('the TSDoc of Math', () => {
   const mathObject = source.statements.find(
-    (s): s is ts.InterfaceDeclaration =>
-      ts.isInterfaceDeclaration(s) && s.name.text === 'MathObject',
+    (s): s is InterfaceDeclaration => isInterfaceDeclaration(s) && s.name.text === 'MathObject',
   )!;
 
   it('documents the object with the ECMAScript link and the index of the reference', () => {
     const declaration = source.statements.find(
-      (s) =>
-        ts.isVariableStatement(s) && s.declarationList.declarations[0]!.name.getText() === 'Math',
+      (s) => isVariableStatement(s) && s.declarationList.declarations[0]!.name.getText() === 'Math',
     )!;
     const block = blockOf(declaration)!;
     expect(block.summary).toBe(
@@ -198,16 +214,16 @@ describe('the TSDoc of Math', () => {
   it('documents each member: summary, each parameter, the result, the two links', () => {
     expect(mathObject.members.length).toBeGreaterThan(40);
     for (const member of mathObject.members) {
-      const name = (member.name as ts.Identifier).text;
+      const name = ((member as { readonly name?: Node }).name as Identifier).text;
       const block = blockOf(member)!;
       expect(block, name).toBeDefined();
       expect(MATH_MEMBER_DOCS[name], name).toBeDefined();
       expect(links(block), name).toEqual([`${MDN}/${name}`, `${SITE}math/${name}/`]);
-      if (ts.isMethodSignature(member)) {
+      if (isMethodSignatureDeclaration(member)) {
         expect(
           tagsOf(block, 'param').map((t) => t.split(' ')[0]),
           name,
-        ).toEqual(member.parameters.map((p) => (p.name as ts.Identifier).text));
+        ).toEqual(member.parameters.map((p) => (p.name as Identifier).text));
         expect(tagsOf(block, 'returns'), name).toHaveLength(1);
       } else {
         expect(tagsOf(block, 'param'), name).toEqual([]);
@@ -216,7 +232,9 @@ describe('the TSDoc of Math', () => {
   });
 
   it('writes Math.sin as the proposal shows it, with the specification text of sin', () => {
-    const sin = mathObject.members.find((m) => (m.name as ts.Identifier).text === 'sin')!;
+    const sin = mathObject.members.find(
+      (m) => ((m as { readonly name?: Node }).name as Identifier).text === 'sin',
+    )!;
     const block = blockOf(sin)!;
     expect(block.summary).toBe(flatten(MATH_MEMBER_DOCS['sin']!));
     expect(tagsOf(block, 'param')).toEqual([
@@ -230,7 +248,9 @@ describe('the TSDoc of Math', () => {
 
   it('gives no @remarks to a member that no WGSL builtin has', () => {
     for (const name of ['log10', 'log1p', 'expm1', 'cbrt', 'hypot', 'random', 'fround', 'PI']) {
-      const member = mathObject.members.find((m) => (m.name as ts.Identifier).text === name)!;
+      const member = mathObject.members.find(
+        (m) => ((m as { readonly name?: Node }).name as Identifier).text === name,
+      )!;
       expect(tagsOf(blockOf(member)!, 'remarks'), name).toEqual([]);
     }
   });
@@ -259,8 +279,7 @@ describe('the TSDoc of the helper types, the constants and the file', () => {
   it('the language constants carry the reference link only', () => {
     for (const name of Object.keys(CONSTANT_DOCS)) {
       const statement = source.statements.find(
-        (s) =>
-          ts.isVariableStatement(s) && s.declarationList.declarations[0]!.name.getText() === name,
+        (s) => isVariableStatement(s) && s.declarationList.declarations[0]!.name.getText() === name,
       )!;
       const block = blockOf(statement)!;
       expect(block.summary, name).toBe(flatten(CONSTANT_DOCS[name]!));
@@ -319,23 +338,14 @@ describe('the notice of the specification at the head of the file', () => {
 
   it('f32Tag has no documentation', () => {
     const fileName = '/shade.d.ts';
-    const options: ts.CompilerOptions = { noLib: true, types: [], noEmit: true };
-    const host = ts.createCompilerHost(options);
-    const read = host.getSourceFile.bind(host);
-    host.getSourceFile = (name, languageVersion, ...rest) =>
-      name === fileName
-        ? ts.createSourceFile(name, SHADE_DTS, languageVersion, true)
-        : read(name, languageVersion, ...rest);
-    const fileExists = host.fileExists.bind(host);
-    host.fileExists = (name) => name === fileName || fileExists(name);
-    const program = ts.createProgram([fileName], options, host);
-    const checker = program.getTypeChecker();
-    const file = program.getSourceFile(fileName)!;
-    const symbolOf = (name: string): ts.Symbol =>
-      checker
-        .getSymbolsInScope(file, ts.SymbolFlags.Value | ts.SymbolFlags.Type)
-        .find((s) => s.name === name)!;
-    expect(symbolOf('f32Tag').getDocumentationComment(checker)).toEqual([]);
-    expect(symbolOf('f32Tag').getJsDocTags(checker)).toEqual([]);
+    withBareLibrary(fileName, SHADE_DTS, {}, (project) => {
+      const { checker, program } = project;
+      const file = program.getSourceFile(fileName)!;
+      const f32Tag = checker
+        .getSymbolsInScope(file, SymbolFlags.Value | SymbolFlags.Type)
+        .find((s) => s.name === 'f32Tag')!;
+      expect(checker.getDocumentationCommentOfSymbol(f32Tag)).toBe('');
+      expect(checker.getJsDocTagsOfSymbol(f32Tag)).toEqual([]);
+    });
   });
 });

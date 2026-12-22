@@ -1,6 +1,15 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import ts from 'typescript';
+import type { Expression, SourceFile } from 'typescript/ast';
+import {
+  isArrayLiteralExpression,
+  isAsExpression,
+  isIdentifier,
+  isParenthesizedExpression,
+  isSatisfiesExpression,
+  isStringLiteralLikeNode,
+  isVariableStatement,
+} from 'typescript/ast/is';
 
 export type LayerOrder = Readonly<Record<string, readonly string[]>>;
 
@@ -34,41 +43,37 @@ export function layerOrder(): LayerOrder {
   return order;
 }
 
-function unwrap(node: ts.Expression): ts.Expression {
-  if (
-    ts.isAsExpression(node) ||
-    ts.isSatisfiesExpression(node) ||
-    ts.isParenthesizedExpression(node)
-  )
+function unwrap(node: Expression): Expression {
+  if (isAsExpression(node) || isSatisfiesExpression(node) || isParenthesizedExpression(node))
     return unwrap(node.expression);
   return node;
 }
 
-function initialiserOf(source: ts.SourceFile, name: string): ts.Expression | undefined {
+function initialiserOf(source: SourceFile, name: string): Expression | undefined {
   for (const statement of source.statements) {
-    if (!ts.isVariableStatement(statement)) continue;
+    if (!isVariableStatement(statement)) continue;
     for (const declaration of statement.declarationList.declarations) {
-      const matches = ts.isIdentifier(declaration.name) && declaration.name.text === name;
+      const matches = isIdentifier(declaration.name) && declaration.name.text === name;
       if (matches && declaration.initializer !== undefined) return unwrap(declaration.initializer);
     }
   }
   return undefined;
 }
 
-function stringList(node: ts.Expression | undefined): string[] | undefined {
+function stringList(node: Expression | undefined): string[] | undefined {
   if (node === undefined) return undefined;
   const array = unwrap(node);
-  if (!ts.isArrayLiteralExpression(array)) return undefined;
+  if (!isArrayLiteralExpression(array)) return undefined;
   const items: string[] = [];
   for (const element of array.elements) {
-    if (!ts.isStringLiteralLike(element)) return undefined;
+    if (!isStringLiteralLikeNode(element)) return undefined;
     items.push(element.text);
   }
   return items;
 }
 
 export function parseLayerPolicy(
-  source: ts.SourceFile,
+  source: SourceFile,
   mayImport: LayerOrder,
 ): LayerPolicy | undefined {
   const known = stringList(initialiserOf(source, 'KNOWN'));

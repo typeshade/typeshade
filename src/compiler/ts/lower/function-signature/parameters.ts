@@ -1,13 +1,15 @@
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type { Node, ParameterDeclaration, SourceFile } from 'typescript/ast';
+import { isIdentifier, isPropertyAccessExpression, isPropertyAssignment } from 'typescript/ast/is';
 import type { FuncDecl, StructDecl } from '../../../../core/ir/nodes.js';
 import {
   checkAttributeName,
   checkBuiltinName,
   checkBuiltinStage,
   checkBuiltinType,
-  interpolateDecoratorArg,
   readIoAttributes,
 } from '../../builtin-check.js';
+import { interpolateAttributeArg } from '../../builtin-check/interpolate.js';
 import { checkLocationType } from '../../builtin-check/location-type.js';
 import { TS_CODES } from '../../codes.js';
 import {
@@ -20,7 +22,8 @@ import { authorTypeText } from '../../context.js';
 import { optionalDeclaredType, refuseOptionalAt } from '../../optional.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { mapTsTypeToShaderType, withCollections } from '../../type-map.js';
-import { refuseF64EntryIo, decoratorsOf, checkStructBuiltinFields } from './entry-refusals.js';
+import { attributesOf } from '../../attribute-types.js';
+import { refuseF64EntryIo, checkStructBuiltinFields } from './entry-refusals.js';
 import { refuseAtomicDeclaration } from '../atomics.js';
 import { functionTypeOf } from '../function-types.js';
 import { referenceOf } from '../../object-reference/written.js';
@@ -30,8 +33,8 @@ import { invariantPositionAttr } from './invariant-position.js';
 import type { CollectedStruct } from '../../struct-model.js';
 
 export function parseParams(
-  parameters: readonly ts.ParameterDeclaration[],
-  sourceFile: ts.SourceFile,
+  parameters: readonly ParameterDeclaration[],
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   structs: readonly CollectedStruct[],
   stage: FuncDecl['stage'] | undefined,
@@ -51,9 +54,9 @@ export function parseParams(
   for (const p of parameters) {
     const before = diagnostics.length;
     let unknownAttribute = false;
-    for (const d of decoratorsOf(p))
+    for (const d of attributesOf(p))
       if (checkAttributeName(diagnostics, sourceFile, d, site)) unknownAttribute = true;
-    if (!ts.isIdentifier(p.name)) {
+    if (!isIdentifier(p.name)) {
       pushDiag(
         diagnostics,
         sourceFile,
@@ -89,9 +92,9 @@ export function parseParams(
       }
     } else if (p.initializer === undefined) {
       const before = parameters.find(
-        (q) => q.pos < p.pos && q.questionToken !== undefined && ts.isIdentifier(q.name),
+        (q) => q.pos < p.pos && q.questionToken !== undefined && isIdentifier(q.name),
       );
-      if (before !== undefined && ts.isIdentifier(before.name)) {
+      if (before !== undefined && isIdentifier(before.name)) {
         pushDiag(
           diagnostics,
           sourceFile,
@@ -226,9 +229,9 @@ export function parseParams(
       )
     )
       return undefined;
-    const io = stage ? readIoAttributes(diagnostics, sourceFile, decoratorsOf(p)) : undefined;
+    const io = stage ? readIoAttributes(diagnostics, sourceFile, attributesOf(p)) : undefined;
     const interpolateAttr = stage
-      ? interpolateDecoratorArg(diagnostics, sourceFile, decoratorsOf(p))
+      ? interpolateAttributeArg(diagnostics, sourceFile, attributesOf(p))
       : undefined;
     if (io?.invalid) return undefined;
     const builtinArg = io?.builtin;
@@ -350,33 +353,33 @@ export function hasRefusedIoParam(param: FuncDecl['params'][number]): boolean {
 }
 
 function refuseDefaultReadingAParameter(
-  p: ts.ParameterDeclaration,
-  parameters: readonly ts.ParameterDeclaration[],
-  sourceFile: ts.SourceFile,
+  p: ParameterDeclaration,
+  parameters: readonly ParameterDeclaration[],
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
   const names = new Set<string>();
-  for (const other of parameters) if (ts.isIdentifier(other.name)) names.add(other.name.text);
-  let found: { at: ts.Node; what: string } | undefined;
-  const walk = (node: ts.Node): void => {
+  for (const other of parameters) if (isIdentifier(other.name)) names.add(other.name.text);
+  let found: { at: Node; what: string } | undefined;
+  const walk = (node: Node): void => {
     if (found) return;
-    if (node.kind === ts.SyntaxKind.ThisKeyword) {
+    if (node.kind === SyntaxKind.ThisKeyword) {
       found = { at: node, what: 'this' };
       return;
     }
-    if (ts.isPropertyAccessExpression(node)) {
+    if (isPropertyAccessExpression(node)) {
       walk(node.expression);
       return;
     }
-    if (ts.isPropertyAssignment(node)) {
+    if (isPropertyAssignment(node)) {
       walk(node.initializer);
       return;
     }
-    if (ts.isIdentifier(node) && names.has(node.text)) {
+    if (isIdentifier(node) && names.has(node.text)) {
       found = { at: node, what: node.text };
       return;
     }
-    ts.forEachChild(node, walk);
+    node.forEachChild(walk);
   };
   walk(p.initializer!);
   if (!found) return false;
@@ -387,7 +390,7 @@ function refuseDefaultReadingAParameter(
     found.at,
     `A default cannot read ${own ? '"this"' : `the parameter "${found.what}"`}: the default is ` +
       `filled in where the function is called, and ${own ? '"this"' : `"${found.what}"`} is an ` +
-      `expression there, which would then run a second time. Give "${ts.isIdentifier(p.name) ? p.name.text : 'the parameter'}" a ` +
+      `expression there, which would then run a second time. Give "${isIdentifier(p.name) ? p.name.text : 'the parameter'}" a ` +
       `default that stands on its own and compute from ${own ? '"this"' : `"${found.what}"`} in the body.`,
     TS_CODES.FUNCTION_SHAPE,
   );

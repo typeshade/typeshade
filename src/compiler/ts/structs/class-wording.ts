@@ -1,10 +1,11 @@
-import ts from 'typescript';
+import type { ClassLikeDeclaration } from 'typescript/ast';
+import { isClassExpression } from 'typescript/ast/is';
 import { mixinShown } from '../mixins.js';
 
 export const a = (kind: string): string => (/^[aeiou]/.test(kind) ? `an ${kind}` : `a ${kind}`);
 
-export function writtenOwner(cls: ts.ClassLikeDeclaration): string {
-  return ts.isClassExpression(cls) ? mixinShown(cls) : (cls.name?.text ?? '');
+export function writtenOwner(cls: ClassLikeDeclaration): string {
+  return isClassExpression(cls) ? mixinShown(cls) : (cls.name?.text ?? '');
 }
 
 export const twoBodies = (owner: string, name: string): string =>

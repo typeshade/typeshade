@@ -118,7 +118,7 @@ not need one.
 
 ### Related information on a diagnostic
 
-**TypeScript.** A diagnostic can carry `DiagnosticRelatedInformation` entries, each with its own
+**TypeScript.** A diagnostic can carry `DiagnosticRelatedInformation` entries, each with its own <!-- doc-refs: skip — names a type of the classic TypeScript API, which this benchmark measured -->
 file, span and message; `addRelatedInfo` attaches them and it is used at 75 sites in the compiler,
 `relatedInformation` is on the public `Diagnostic` type, and the pretty formatter renders each
 related entry with its own location line and its own indented code frame
