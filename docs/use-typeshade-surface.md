@@ -4697,7 +4697,7 @@ loop over an explicit stack. A cycle through a setter, or through any function t
 parameter, is `TS8031` and not supported yet:
 
 ```
-TS8031  Recursion in "N_set_v" that writes the parameter "self_" is not supported yet (change 0163)
+TS8031  "N.v" is in a call cycle that writes "this". This is not supported yet (change 0163).
 ```
 
 A body a class inherits is lowered once more for that class, and each instance of a generic

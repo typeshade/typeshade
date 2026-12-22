@@ -171,6 +171,7 @@ import { InstanceSaid } from './function/instance-said.js';
 import { pushDiag } from './push-diag.js';
 import type { ClassFunction, Receiver } from './class-methods/model.js';
 import { askedBy, registerClassCopy } from './class-methods/model.js';
+import { recordWrittenFunctions } from '../written-functions.js';
 export { pushDiag };
 
 export function lowerSourceFunctions(
@@ -1718,7 +1719,7 @@ export function lowerSourceFunctions(
     structs.map((st) => st.decl),
     diagnostics,
   );
-  return funcs;
+  return recordWrittenFunctions(sourceFile, funcs, file.captures);
 }
 
 export function lowerFunctionDeclaration(
