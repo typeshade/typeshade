@@ -5,7 +5,7 @@
 
 ## Purpose
 
-The `"use typeshade"` front end. It is the largest directory of `src`: 539 files in the directory itself (1014 with subdirectories),
+The `"use typeshade"` front end. It is the largest directory of `src`: 618 files in the directory itself (1363 with subdirectories),
 with a test beside each module. Score 27 (files >20, subdirectories >5, high fan-in). The file
 table of `src/AGENTS.md` names the main modules. This file adds the rules for working here.
 
@@ -16,6 +16,7 @@ table of `src/AGENTS.md` names the main modules. This file adds the rules for wo
 | Public barrel of the front end             | `index.ts`                                                                                                                                                                 |
 | One file to IR                             | `source-file.ts` (`compileTsSource`) and `source-file/`                                                                                                                    |
 | Several files, import linking              | `module.ts`, `link.ts`, `link/`                                                                                                                                            |
+| TypeScript 7.1 `API`, parse, program       | `program/` (change 0198; the row of `src/AGENTS.md`)                                                                                                                       |
 | Lower an expression, statement or function | `lower/` (see `lower/AGENTS.md`)                                                                                                                                           |
 | Scope, bindings, diagnostics context       | `context.ts`, `binding-model.ts`, `bindings.ts`, `diagnostic.ts`                                                                                                           |
 | Diagnostic codes                           | `codes.ts` (`TS_CODES`), `code-gaps.ts` (`CODE_GAPS`)                                                                                                                      |

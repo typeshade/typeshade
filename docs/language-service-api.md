@@ -873,11 +873,9 @@ hand-written declarations (see the Playground audit): TS2304 (`builtin` not foun
   per-invocation `let calls: u32`, and workgroup memory, `let tile: workgroup<array<f32, 64>>`,
   which takes no initializer, since WGSL gives a `var<workgroup>` none. A kernel writes such a
   variable through an element or a field (`tile[i] = x`), which TypeScript does not count as an
-  assignment to `tile`, and `calls += 1` reads before it writes. TypeScript 5.7 and later report
-  a `let` that no statement assigns as used before being assigned (TS2454) in every function
-  that reads it; 5.6, the version this repository installs, reports nothing. The Playground
-  bundles TypeScript 5.9, and four compute examples would not compile there. The service drops
-  every TS2454. A local read before its first assignment is the compiler's `TS8075` (Rule 7.6,
+  assignment to `tile`, and `calls += 1` reads before it writes. TypeScript 5.7 and later, 7.1
+  included, report a `let` that no statement assigns as used before being assigned (TS2454) in
+  every function that reads it. The service drops every TS2454. A local read before its first assignment is the compiler's `TS8075` (Rule 7.6,
   proposal 0043), which reads TypeScript's rule and also counts an argument an `@out` parameter
   takes as an assignment; the editor shows that sentence in TypeScript's place.
 - WGSL's phony assignment `_ = f(x)` (surface §19, §52) names `_`, which no source of the
