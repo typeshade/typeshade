@@ -12,6 +12,7 @@ export type WrittenShape =
   | {
       readonly kind: 'struct';
       readonly name: string;
+      readonly key: string;
       readonly member: (name: string) => WrittenShape | undefined;
     };
 

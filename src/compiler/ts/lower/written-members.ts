@@ -92,5 +92,6 @@ export function structShape(
     }
     return undefined;
   };
-  return { kind: 'struct', name, member };
+  const given = [...args].map(([parameter, type]) => `${parameter}=${type.getText()}`);
+  return { kind: 'struct', name, key: `${String(holder.pos)}<${given.join()}>`, member };
 }

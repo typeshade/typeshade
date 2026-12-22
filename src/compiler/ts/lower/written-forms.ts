@@ -1,10 +1,22 @@
 import ts from 'typescript';
 import { ATOMIC_INTRINSICS, isAtomicIntrinsic } from '../../../core/intrinsics.js';
+import type { ShaderType } from '../../../core/ir/types.js';
+import { authoredText } from '../abstract-const/authored-text.js';
 import { calleeAt } from '../abstract-const/callee-at.js';
+import { declarationOf } from '../abstract-const/declaration-of.js';
 import { skipParenNodes } from '../abstract-const/written-syntax.js';
+import { functionValueSignature } from '../function-values/registry.js';
+import { loweredTypeOf } from '../symbols/lowered-expressions.js';
 import { checkWritten, quoted, type WrittenSite } from './written-check.js';
 import { atomicElementOf } from './written-lowered.js';
-import { elementShape, scalarShape, shapeOfType, writtenTypeNode } from './written-shape.js';
+import {
+  arrayShape,
+  elementShape,
+  scalarShape,
+  shapeOfType,
+  writtenTypeNode,
+  type WrittenShape,
+} from './written-shape.js';
 
 export function checkConstructor(
   node: ts.CallExpression | ts.NewExpression,
@@ -44,6 +56,38 @@ export function checkAtomic(
     checkWritten(arg, scalarShape(element), { own, elements: own }, site);
   });
   return true;
+}
+
+function shapeOfLowered(type: ShaderType | undefined): WrittenShape | undefined {
+  if (type?.kind === 'array') return arrayShape(shapeOfLowered(type.elem));
+  if (type?.kind !== 'scalar') return undefined;
+  return type.scalar === 'u32' || type.scalar === 'i32' ? scalarShape(type.scalar) : undefined;
+}
+
+function isValueCall(callee: ts.Expression, site: WrittenSite): boolean {
+  if (ts.isIdentifier(callee)) return declarationOf(callee.text, callee) !== undefined;
+  if (!ts.isPropertyAccessExpression(callee)) return true;
+  const receiver = loweredTypeOf(site.sourceFile, callee.expression);
+  if (receiver !== undefined) return receiver.kind === 'struct';
+  return callee.expression.getText() !== 'Math';
+}
+
+export function checkLoweredCall(
+  node: ts.CallExpression | ts.NewExpression,
+  site: WrittenSite,
+): void {
+  const callee = node.expression;
+  const signature = functionValueSignature(loweredTypeOf(site.sourceFile, callee));
+  if (signature === undefined && !isValueCall(callee, site)) return;
+  const name = ts.isPropertyAccessExpression(callee)
+    ? callee.name.text
+    : authoredText(skipParenNodes(callee));
+  node.arguments?.forEach((arg, i) => {
+    const type =
+      signature === undefined ? loweredTypeOf(site.sourceFile, arg) : signature.params[i];
+    const own = `argument ${String(i + 1)} of "${name}"`;
+    checkWritten(arg, shapeOfLowered(type), { own, elements: `the elements of ${own}` }, site);
+  });
 }
 
 export function checkAssertion(node: ts.AsExpression, site: WrittenSite): void {

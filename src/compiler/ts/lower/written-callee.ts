@@ -1,5 +1,5 @@
 import ts from 'typescript';
-import { calleeAt } from '../abstract-const/callee-at.js';
+import { calleeAt, heldCalleeAt } from '../abstract-const/callee-at.js';
 import { declarationOf } from '../abstract-const/declaration-of.js';
 import { declaredNamed } from './written-members.js';
 import { loweredTypeOf } from '../symbols/lowered-expressions.js';
@@ -86,7 +86,7 @@ export function calleeOf(node: ts.CallExpression | ts.NewExpression): WrittenCal
         };
   }
   if (ts.isIdentifier(callee)) {
-    const f = calleeAt(callee.text, callee);
+    const f = calleeAt(callee.text, callee) ?? heldCalleeAt(callee.text, callee);
     if (f !== undefined) return ofSignature(callee.text, f, node.typeArguments);
     const held = declarationOf(callee.text, callee);
     return held?.type !== undefined && ts.isFunctionTypeNode(held.type)

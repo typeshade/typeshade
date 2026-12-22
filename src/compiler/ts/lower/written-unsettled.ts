@@ -38,6 +38,20 @@ function reads(node: ts.Node, has: (d: ts.Node) => boolean): boolean {
   return ts.forEachChild(node, (c) => reads(c, has) || undefined) === true;
 }
 
+export function refusedWithin(node: ts.Node, site: WrittenSite): boolean {
+  const readers = new Set<object>(readerRefusalsOf(site).map((r) => r.diagnostic));
+  const start = node.getStart(site.sourceFile);
+  const end = node.getEnd();
+  return site.earlier.some(
+    (d) =>
+      d.category === 'error' &&
+      !readers.has(d) &&
+      d.start !== undefined &&
+      d.start >= start &&
+      d.start < end,
+  );
+}
+
 export const readsRefused = (node: ts.Node, site: WrittenSite): boolean =>
   reads(
     node,
@@ -47,16 +61,20 @@ export const readsRefused = (node: ts.Node, site: WrittenSite): boolean =>
 const readsUnsettled = (node: ts.Node, site: WrittenSite): boolean =>
   reads(node, (d) => site.unsettled.has(d));
 
-export function leaveUnsettled(target: ts.Node, site: WrittenSite): void {
+export function leaveUnsettled(
+  target: ts.Node,
+  site: WrittenSite,
+  through = rootOf(target) !== target,
+): void {
   const n = rootOf(target);
   if (!ts.isIdentifier(n)) return;
   const d =
     ts.isVariableDeclaration(n.parent) && n.parent.name === n ? n.parent : declarationOf(n.text, n);
   if (d === undefined || site.unsettled.has(d)) return;
   site.unsettled.add(d);
-  if (!ts.isVariableDeclaration(d) || d.initializer === undefined) return;
+  if (!through || !ts.isVariableDeclaration(d) || d.initializer === undefined) return;
   const source = rootOf(d.initializer);
-  if (ts.isIdentifier(source)) leaveUnsettled(source, site);
+  if (ts.isIdentifier(source)) leaveUnsettled(source, site, true);
 }
 
 function rootOf(node: ts.Node): ts.Node {

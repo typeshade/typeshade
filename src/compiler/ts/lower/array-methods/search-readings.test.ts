@@ -125,11 +125,11 @@ describe('a search reads the elements that a store wrote, as "===" does', () => 
   for (const [store, written] of stores) {
     for (const [kind, declared, sought] of elements) {
       it(`refuses "xs.includes" after ${store} over ${kind} elements`, () => {
-        const storeRefused = kind === 'i32' && store !== 'fill' ? [OUTSIDE_I32] : [];
+        const refused = store === 'fill' ? unprovenOf('xs', 'xs.includes') : OUTSIDE_I32;
         bothRefuse(
           program(`${declared} ${written}`, `xs.includes(${sought})`),
           'TS8003',
-          kind === 'i32' ? [...storeRefused, unprovenOf('xs', 'xs.includes')] : storeOf('xs'),
+          kind === 'i32' ? [refused] : storeOf('xs'),
         );
       });
     }

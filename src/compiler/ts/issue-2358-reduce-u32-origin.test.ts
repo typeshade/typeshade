@@ -63,6 +63,20 @@ describe('issue 2358 item 4: a reduce result of u32 operands', () => {
     expect(h.hover('acc')).toContain('u32');
   });
 
+  it('pins the whole remedy of the program of issue #2374 in both halves', () => {
+    bothRefuse(
+      `"use typeshade";
+declare const words: storage<{ list: array<vec4u, 3> }, "read">;
+@fragment export function fs(): location<0, vec4> {
+  const acc = words.list.reduce((a, w) => a | w.x, u32(0));
+  return vec4(f32(acc), 0., 0., 1.);
+}
+`,
+      'TS8003',
+      'The compiler cannot prove that the u32 bits and the TypeScript value of "acc" agree, so the "f32()" does not say which value it means. Write "const acc = i32(words.list.reduce((a, w) => a | w.x, u32(0)))" for the i32 value.',
+    );
+  });
+
   it('refuses an untyped initial in both halves', () => {
     bothRefuse(program('const acc = words.list.reduce((a, w) => a | w.x, 0);'), 'TS8003', [
       'Bitwise "|" needs i32 or u32 operands, got f32. Convert first, e.g. u32(a) | u32(b), or reinterpret the bits with bitcast<u32>(a).',

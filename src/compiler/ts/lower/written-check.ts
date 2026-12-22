@@ -78,6 +78,32 @@ export function unprovenOnBound(e: unknown): Reading[] {
 const holdsRefused = (node: ts.Node, site: WrittenSite): boolean =>
   [...site.refused].some((r) => r.pos >= node.pos && r.end <= node.end);
 
+const differs = (node: ts.Expression, type: WrittenInteger): boolean =>
+  readingsAtType(readingsFrom(node), type) !== undefined;
+
+function differsApart(node: ts.Expression, type: WrittenInteger, site: WrittenSite): boolean {
+  const operands = ts.isBinaryExpression(node)
+    ? [node.left, node.right]
+    : ts.isParenthesizedExpression(node)
+      ? [node.expression]
+      : [];
+  return operands.some(
+    (o) => (!readsRefused(o, site) && differs(o, type)) || differsApart(o, type, site),
+  );
+}
+
+function computesMath(node: ts.Node, type: WrittenInteger): boolean {
+  if (
+    ts.isCallExpression(node) &&
+    ts.isPropertyAccessExpression(node.expression) &&
+    node.expression.expression.getText() === 'Math' &&
+    node.arguments.some((a) => differs(a, type))
+  ) {
+    return true;
+  }
+  return ts.forEachChild(node, (c) => computesMath(c, type) || undefined) === true;
+}
+
 export function refuseAt(
   node: ts.Expression,
   type: WrittenInteger,
@@ -85,15 +111,17 @@ export function refuseAt(
   place: string,
   site: WrittenSite,
 ): void {
-  if (holdsRefused(node, site) || saidAlready(node, site) || readsRefused(node, site)) return;
+  if (holdsRefused(node, site) || saidAlready(node, site)) return;
+  if (readsRefused(node, site) && !differsApart(node, type, site)) return;
   site.refused.add(node);
   if (isAsserted(node)) site.asserted.add(node);
   const inexact = readings.unproven !== true && !Number.isSafeInteger(readings.ts);
+  const noEdit = inexact || computesMath(node, type);
   refuseTwoReadings(site.sourceFile, site.diagnostics, {
     node,
     operation: node.parent,
     operator: type,
-    readings: inexact ? { ...readings, noEdit: true } : readings,
+    readings: noEdit ? { ...readings, noEdit: true } : readings,
     peer: type,
     target: false,
     written: place,
@@ -153,14 +181,14 @@ export function checkWritten(
   const key = `${String(node.pos)}:${String(node.end)}:${JSON.stringify(shape)}`;
   if (site.seen.has(key)) return;
   site.seen.add(key);
-  if (shape.kind === 'scalar') {
-    const readings = readingsAtType(readingsFrom(node), shape.type);
-    if (readings !== undefined) refuseAt(node, shape.type, readings, place.own, site);
-    return;
-  }
   const n = skipParenNodes(node);
   if (ts.isAsExpression(n) || ts.isSatisfiesExpression(n) || ts.isNonNullExpression(n)) {
     checkWritten(n.expression, shape, place, site);
+    return;
+  }
+  if (shape.kind === 'scalar') {
+    const readings = readingsAtType(readingsFrom(node), shape.type);
+    if (readings !== undefined) refuseAt(node, shape.type, readings, place.own, site);
     return;
   }
   if (ts.isConditionalExpression(n)) {
@@ -207,7 +235,11 @@ function overridden(
   later: readonly ts.ObjectLiteralElementLike[],
 ): WrittenShape {
   const names = new Set(later.map((p) => p.name?.getText()));
-  return { ...shape, member: (name) => (names.has(name) ? undefined : shape.member(name)) };
+  return {
+    ...shape,
+    key: `${shape.key}-${[...names].join()}`,
+    member: (name) => (names.has(name) ? undefined : shape.member(name)),
+  };
 }
 
 function checkStruct(

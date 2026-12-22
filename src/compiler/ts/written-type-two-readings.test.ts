@@ -559,3 +559,189 @@ describe('the positions an independent review found silent', () => {
     expect(valuesAt(source)).toEqual(at(4));
   });
 });
+
+const SPREAD = 'interface S { v: u32 }';
+const FN = 'function f(x: u32): u32 {\n  return x;\n}';
+const STORE =
+  'declare const out: storage<array<u32>, "read_write">;\nfunction f(x: u32): void {\n  out[0] = x;\n}';
+const IFACE =
+  'interface I { m(x: u32): u32 }\nclass C implements I {\n  m(x: u32): u32 {\n    return x;\n  }\n}';
+const argumentOf = (name: string): string => `argument 1 of "${name}"`;
+
+describe('an excluded spread member does not hide a later spread (change 0202)', () => {
+  const source = (v: string) =>
+    program(
+      SPREAD,
+      'u32',
+      `const a = { v: ${v} }; const b: S = { ...a, v: u32(1) }; const c: S = { ...a }; return c.v + b.v;`,
+    );
+
+  it('refuses the second spread, takes the conversion and an agreeing value', () => {
+    bothRefuse(source(TREE), 'TS8003', numbers(TREE, 'u32', '"v" of "S"'));
+    expect(valuesAt(source(CONVERTED))).toEqual(at(u32(u32(3000000000 | 0) + 1)));
+    expect(valuesAt(source('5 | 0'))).toEqual(at(6));
+  });
+});
+
+describe('a call through a value or a method is a written position (change 0202)', () => {
+  const calls: readonly (readonly [string, string, string, string])[] = [
+    ['a const alias', FN, 'const g = f; return g(__V__);', '"x" of "g"'],
+    ['an alias of an alias', FN, 'const g = f; const k = g; return k(__V__);', '"x" of "k"'],
+    [
+      'an arrow alias',
+      '',
+      'const f = (x: u32): u32 => x; const g = f; return g(__V__);',
+      '"x" of "g"',
+    ],
+    ['an interface receiver', IFACE, 'const c: I = new C(); return c.m(__V__);', argumentOf('m')],
+    [
+      'an interface parameter',
+      `${IFACE}\nfunction k(i: I) {\n  return i.m(__V__);\n}`,
+      'return k(new C());',
+      argumentOf('m'),
+    ],
+    [
+      'an object literal method',
+      '',
+      'const o = { m(x: u32): u32 { return x; } }; return o.m(__V__);',
+      argumentOf('m'),
+    ],
+  ];
+  for (const [name, decls, body, reader] of calls) {
+    it(`refuses ${name}, takes the conversion and an agreeing value`, () => {
+      const source = (v: string) =>
+        program(decls.replace('__V__', v), 'u32', body.replace('__V__', v));
+      bothRefuse(source(TREE), 'TS8003', numbers(TREE, 'u32', reader));
+      expect(valuesAt(source(CONVERTED))).toEqual(at(u32(3000000000 | 0)));
+      expect(valuesAt(source('5 | 0'))).toEqual(at(5));
+    });
+  }
+
+  const stores: readonly (readonly [string, string, string, string?])[] = [
+    ['a let alias', 'let g = f; g(__V__);', argumentOf('g')],
+    ['an element of a list', 'const fs = [f]; fs[0](__V__);', argumentOf('fs[0]')],
+    ['a selected alias', 'const g = ii > 0 ? f : f; g(__V__);', argumentOf('g')],
+    ['a returned function', 'mk()(__V__);', argumentOf('mk()'), 'function mk() {\n  return f;\n}'],
+    [
+      'a namespace function',
+      'N.g(__V__);',
+      argumentOf('g'),
+      'namespace N {\n  export function g(x: u32): void {\n    out[0] = x;\n  }\n}',
+    ],
+  ];
+  for (const [name, call, reader, more = ''] of stores) {
+    it(`refuses the stored argument of ${name}`, () => {
+      const source = (v: string) =>
+        program(`${STORE}\n${more}`, 'u32', `${call.replace('__V__', v)} return out[0];`);
+      bothRefuse(source(TREE), 'TS8003', numbers(TREE, 'u32', reader));
+      expect(valuesBound(source(CONVERTED), storageArray)).toEqual(at(u32(3000000000 | 0)));
+      expect(valuesBound(source('5 | 0'), storageArray)).toEqual(at(5));
+    });
+  }
+
+  it('refuses a signed i32 tree through an alias', () => {
+    const source = (v: string) =>
+      program(
+        'function f(x: i32): i32 {\n  return x;\n}',
+        'i32',
+        `const g = f; ${H}return g(${v});`,
+      );
+    bothRefuse(source('h + h'), 'TS8003', unproven('h + h', 'i32', '"x" of "g"'));
+    expect(valuesAt(source('i32(h + h)'))).toEqual(at(i32(2 ** 31)));
+  });
+});
+
+describe('a refusal over a Math call names no edit (change 0202)', () => {
+  const noEdit = (text: string, type: string, reader: string): string =>
+    `The compiler cannot prove that the u32 bits and the TypeScript value of "${text}" agree, ` +
+    `so the "${type}" written for ${reader} does not say which value it means.`;
+  const max = 'Math.max(3000000000 | 0, 1)';
+  const abs = 'Math.abs(3000000000 | 0)';
+  const signed = 'Math.max(h + h, 0)';
+
+  it('refuses Math.max and Math.abs over a u32 tree, and takes an agreeing value', () => {
+    bothRefuse(
+      program('', 'u32', `const x: u32 = ${max}; return x;`),
+      'TS8003',
+      noEdit(max, 'u32', '"x"'),
+    );
+    bothRefuse(
+      program('', 'u32', `return ${abs};`),
+      'TS8003',
+      noEdit(abs, 'u32', 'the result of "t"'),
+    );
+    expect(valuesAt(program('', 'u32', 'return Math.max(vi, u32(1));'))).toEqual(at(7));
+  });
+
+  it('names the edit where the arguments of the Math call agree', () => {
+    const agreeing = 'Math.max(5 | 0, 1)';
+    const source = (v: string) => program('', 'i32', `const x: i32 = ${v}; return x;`);
+    bothRefuse(
+      source(agreeing),
+      'TS8003',
+      `${noEdit(agreeing, 'i32', '"x"')} Write "i32(${agreeing})" for the i32 value.`,
+    );
+    expect(valuesAt(source(`i32(${agreeing})`))).toEqual(at(5));
+  });
+
+  it('refuses Math.max over a signed i32 tree', () => {
+    bothRefuse(
+      program('', 'i32', `${H}return ${signed};`),
+      'TS8003',
+      noEdit(signed, 'i32', 'the result of "t"'),
+    );
+  });
+});
+
+describe('a conversion goes inside the assertions (change 0202)', () => {
+  it('names the value under "as unknown as u32"', () => {
+    const source = (v: string) => program('', 'u32', `return (${v}) as unknown as u32;`);
+    bothRefuse(source(TREE), 'TS8003', numbers(TREE, 'u32', 'the type assertion'));
+    expect(valuesAt(source(CONVERTED))).toEqual(at(u32(3000000000 | 0)));
+  });
+});
+
+describe('each written position over one tree is reported (change 0202)', () => {
+  it('reports both annotations of one constant, and the joint edit at it', () => {
+    const source = (k: string) =>
+      program('', 'u32', `const k = ${k}; const a: u32 = k; const b: u32 = k; return a + b;`);
+    bothRefuse(source(TREE), 'TS8003', [numbers('k', 'u32', '"a"'), numbers('k', 'u32', '"b"')]);
+    expect(valuesAt(source(CONVERTED))).toEqual(at(u32(u32(3000000000 | 0) * 2)));
+    const atEach = program(
+      '',
+      'u32',
+      `const k = ${TREE}; const a: u32 = u32(k); const b: u32 = u32(k); return a + b;`,
+    );
+    expect(valuesAt(atEach)).toEqual(at(u32(u32(3000000000 | 0) * 2)));
+  });
+
+  it('reports the annotation and the second tree of the result', () => {
+    const source = (x: string, rest: string) =>
+      program('', 'i32', `${H}const x: i32 = ${x}; return x + ${rest};`);
+    bothRefuse(source('h + h', '(h + h)'), 'TS8003', [
+      unproven('h + h', 'i32', '"x"'),
+      unproven('x + (h + h)', 'i32', 'the result of "t"'),
+    ]);
+    const edited = program('', 'i32', `${H}const x: i32 = i32(h + h); return i32(x + (h + h));`);
+    expect(valuesAt(edited)).toEqual(at(i32(i32(2 ** 31) + 2 ** 31)));
+  });
+});
+
+describe('a construct refused for another reason gets one refusal (change 0202)', () => {
+  it('says only that a mixed tuple is no list', () => {
+    bothRefuse(
+      program('', 'u32', `const p: [[u32, u32], u32] = [[${TREE}, u32(1)], u32(1)]; return p[1];`),
+      'TS8002',
+      '"[[u32, u32], u32]" holds a [u32, u32] and a u32. A list of one type is array<T, N>; a list ' +
+        'of several is a struct, so declare one with a field per element and return that.',
+    );
+  });
+
+  it('says only that a rest parameter is not supported', () => {
+    bothRefuse(
+      program('function g(...xs: u32[]): u32 {\n  return xs[0];\n}', 'u32', `return g(${TREE});`),
+      'TS8020',
+      'Rest parameter "xs" is not supported.',
+    );
+  });
+});
