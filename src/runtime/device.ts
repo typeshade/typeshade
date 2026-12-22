@@ -46,14 +46,14 @@ import {
   compressionOf,
   type CompressionReport,
 } from './device/texture-compression.js';
-import {
-  forgetOwner,
-  type AnyBuffer,
-  type Buffer,
-  type ElementOfTyped,
-  type ScalarArray,
-  type ZeroedBufferElement,
+import type {
+  AnyBuffer,
+  Buffer,
+  ElementOfTyped,
+  ScalarArray,
+  ZeroedBufferElement,
 } from './resource.js';
+import { forgetOwner } from './exported-buffers.js';
 import { fitChunk, type ChunkRate } from './chunk.js';
 import { FreePool } from './free-pool.js';
 import { defaultDevice, endUse, pushUse } from './default-device.js';
