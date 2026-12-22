@@ -18,12 +18,13 @@ const typeScriptValue = (source: string): number => {
     .filter((line) => !line.startsWith('@fragment') && !line.startsWith('"use'))
     .join('\n')
     .replace('export ', '');
+  const values = 'const vec2 = (...xs) => xs, vec3 = vec2;\n';
   const js = ts.transpileModule(script.replace(/array<[^>]*>/g, 'array'), {
     compilerOptions: { target: ts.ScriptTarget.ES2022 },
   }).outputText;
   const helpers =
     'const f32 = Math.fround, i32 = (x) => x | 0, u32 = (x) => x >>> 0, array = (...xs) => xs;\n';
-  return new Function(`${helpers}${js}\nreturn t();`)() as number;
+  return new Function(`${helpers}${values}${js}\nreturn t();`)() as number;
 };
 
 const valuesAt = (source: string): number[] => {
@@ -73,7 +74,41 @@ describe('a generic function that calls itself at an ever larger type (issue 258
     );
   });
 
+  it('is refused at the end of a long cycle, and where the zero value grows', () => {
+    const cycle = Array.from(
+      { length: 20 },
+      (_, i) => `function g${String(i)}${growing(`g${String((i + 1) % 20)}`)}`,
+    ).join('\n');
+    bothRefuse(program(cycle, 'g0(1., 1)'), 'TS8031', ENDLESS('g0'));
+    bothRefuse(
+      program(
+        'function a<T>(x: T, n: i32): f32 { if (n <= 0) { return 1.; } return a<array<T, 3>>(array<T, 3>(), n - 1); }',
+        'a(1., 1)',
+      ),
+      'TS8031',
+      ENDLESS('a'),
+    );
+  });
+
   it.each([
+    [
+      'with 36 sets of type arguments',
+      'function a<A, B>(x: A, y: B, n: i32): f32 { if (n <= 0) { return 1.; } return a<B, f32>(y, 1., n - 1) + a<B, u32>(y, u32(1), n - 1) + a<B, i32>(y, i32(1), n - 1) + a<B, bool>(y, true, n - 1) + a<B, vec2>(y, vec2(1., 1.), n - 1) + a<B, vec3>(y, vec3(1., 1., 1.), n - 1); }',
+      'a(1., 1., 1)',
+      6,
+    ],
+    [
+      'that is local and swaps its type arguments',
+      'function z(): f32 { let k = 3.; function s<T extends f32 | u32, U extends f32 | u32>(x: T, y: U, n: i32): f32 { if (n <= 0) { return f32(x) * 10. + f32(y) + k; } return s<U, T>(y, x, n - 1); } k = 4.; return s(1.5, u32(2), 3) + s(u32(3), 1., 2) * 100.; }',
+      'z()',
+      3525.5,
+    ],
+    [
+      'that is local and calls another local one that calls it',
+      'function z(): f32 { function a<T extends f32 | u32>(x: T, n: i32): f32 { if (n <= 0) { return f32(x) + 1.; } return b<T>(x, n - 1); } function b<T extends f32 | u32>(x: T, n: i32): f32 { if (n <= 0) { return f32(x) + 2.; } return a<T>(x, n - 1); } return a(1.5, 3) + b(u32(2), 2) * 10.; }',
+      'z()',
+      43.5,
+    ],
     [
       'that swaps its type arguments',
       'function s<T, U>(x: T, y: U, n: i32): i32 { if (n <= 0) { return 5; } return s<U, T>(y, x, n - 1); }',

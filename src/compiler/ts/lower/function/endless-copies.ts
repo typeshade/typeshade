@@ -1,8 +1,11 @@
 import type ts from 'typescript';
+import type { FuncDecl } from '../../../../core/ir/nodes.js';
+import type { ShaderType } from '../../../../core/ir/types.js';
 import { TS_CODES } from '../../codes.js';
 import { makeDiagnostic, type TsCompilerDiagnostic } from '../../diagnostic.js';
+import { currentTypeArguments } from '../../generics.js';
 
-export const MOST_COPIES_IN_PROGRESS = 32;
+export const MOST_TIMES_GROWN = 5;
 
 export interface AskedCopy {
   readonly name: string;
@@ -11,19 +14,47 @@ export interface AskedCopy {
   readonly node: ts.Node;
 }
 
-export class EndlessCopies {
+interface RunningCopy {
+  readonly name: string;
+  readonly levels: number;
+  readonly key: string | undefined;
+  readonly stub: FuncDecl;
+}
+
+const levelsOf = (type: ShaderType): number =>
+  type.kind === 'array' ? 1 + levelsOf(type.elem) : 0;
+
+const levelsNow = (): number =>
+  Math.max(0, ...[...(currentTypeArguments()?.values() ?? [])].map(levelsOf));
+
+export class RunningCopies {
+  private readonly running: RunningCopy[] = [];
   private readonly endless = new Set<string>();
 
+  enter(name: string, stub: FuncDecl, key?: string): void {
+    this.running.push({ name, levels: levelsNow(), key, stub });
+  }
+
+  leave(): void {
+    this.running.pop();
+  }
+
+  withKey(key: string): FuncDecl | undefined {
+    return this.running.find((copy) => copy.key === key)?.stub;
+  }
+
   refuse(
-    inProgress: readonly string[],
     { name, shown, handsFunctions, node }: AskedCopy,
     sourceFile: ts.SourceFile,
     diagnostics: TsCompilerDiagnostic[],
   ): boolean {
-    const depth = inProgress.filter((one) => one === name).length;
-    if (depth === 0) return false;
-    if (depth >= MOST_COPIES_IN_PROGRESS) this.endless.add(name);
-    if (!handsFunctions && !this.endless.has(name)) return false;
+    const copies = this.running.filter((copy) => copy.name === name);
+    if (copies.length === 0) return false;
+    const levels = copies.map((copy) => copy.levels);
+    const grows = levelsNow() > Math.max(...levels);
+    const grown = levels.filter((level, i) => level > Math.max(...levels.slice(0, i))).length;
+    if (grows && grown > MOST_TIMES_GROWN) this.endless.add(name);
+    if (!handsFunctions && !(grows && this.endless.has(name))) return false;
     const message = handsFunctions
       ? `"${shown}" calls itself, through the functions it is handed, with a function made ` +
         `anew for each call, so there is no last copy of it to compile. This is not supported yet ` +
