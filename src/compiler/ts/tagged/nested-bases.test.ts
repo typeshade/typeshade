@@ -2,7 +2,7 @@ import ts from 'typescript';
 import { describe, expect, it } from 'bun:test';
 import { compileModule } from '../../../core/oracle.js';
 import { optimizeAt, type OptLevel } from '../../../core/passes/opt/optimize.js';
-import { bothTake } from '../../../testing/both-halves.js';
+import { bothRefuse, bothTake } from '../../../testing/both-halves.js';
 
 const LEVELS: readonly OptLevel[] = ['O0', 'O1', 'O2'];
 
@@ -26,8 +26,22 @@ const typeScriptValue = (source: string): number => {
   return new Function(`${helpers}${js}\nreturn t();`)() as number;
 };
 
+const undeclaredOrDoubleFields = (wgsl: string): string[] => {
+  const structs = [...wgsl.matchAll(/^struct \w+ \{([^}]*)\}/gm)].map((m) =>
+    [...m[1]!.matchAll(/(\w+)\s*:/g)].map((f) => f[1]!),
+  );
+  const declared = new Set(structs.flat());
+  return [
+    ...structs.flatMap((fields) => fields.filter((f, i) => fields.indexOf(f) !== i)),
+    ...[...wgsl.matchAll(/\.([A-Za-z_]\w*)/g)]
+      .map((m) => m[1]!)
+      .filter((f) => !declared.has(f) && !/^[xyzwrgba]{1,4}$/.test(f)),
+  ];
+};
+
 const valuesAt = (source: string): number[] => {
   const { result } = bothTake(source);
+  expect(undeclaredOrDoubleFields(result.wgsl!)).toEqual([]);
   return LEVELS.map((level) =>
     (
       compileModule(optimizeAt(result.module, level), { precision: 'f32' }).fns['t'] as () => number
@@ -122,5 +136,93 @@ function c(x: C): f32 { return x.k() + b(x) * 10.; }`,
     );
     expect(typeScriptValue(source)).toBe(5554442);
     expect(valuesAt(source)).toEqual([5554442, 5554442, 5554442]);
+  });
+
+  it.each([
+    [
+      'a constructor above and below a class that keeps its tag',
+      'class C { c: f32; constructor(c: f32) { this.c = c; } q(): f32 { return this.c; } }\nclass D extends C { w: f32; constructor(w: f32) { super(w + 1.); this.w = w; } q(): f32 { return this.w; } }\nfunction g(c: C): f32 { return c.q(); }',
+      'g(new C(5.)) + g(new D(3.)) * 10.',
+      35,
+    ],
+    [
+      'an abstract class between a class of a contract and the class below it',
+      'interface I { q(): f32 }\nclass B implements I { v: f32 = 1.; q(): f32 { return this.v; } }\nabstract class M extends B { m: f32 = 2.; }\nclass D extends M { d: f32 = 3.; q(): f32 { return this.m * 10. + this.d; } }\nfunction g(b: B): f32 { return b.q(); }\nfunction n(x: I): f32 { if (x instanceof B) { return g(x); } return 0.; }\nfunction m(x: I): f32 { return x instanceof M ? (x as M).m : 0.; }',
+      'n(new B()) + n(new D()) * 100. + m(new D()) * 10000.',
+      22301,
+    ],
+    [
+      'a field an author named as the tag would name one',
+      'class B { v: f32 = 1.; q(): f32 { return 1.; } }\nclass C extends B { D_w: f32 = 5.; q(): f32 { return 2.; } }\nclass D extends C { w: f32 = 3.; q(): f32 { return 3.; } }\nfunction g(c: C): f32 { return c.q() + c.D_w * 10.; }\nfunction n(b: B): f32 { return b instanceof C ? g(b) : 0.; }\nfunction w(b: B): f32 { return b instanceof D ? b.w * 10. + b.D_w : 0.; }',
+      'n(new C()) + n(new D()) * 100. + w(new D()) * 10000.',
+      355352,
+    ],
+    [
+      'a class below with the same methods that a later instanceof tells apart',
+      'class A { v: f32 = 1.; q(): f32 { return 1.; } }\nclass B extends A { b: f32 = 2.; q(): f32 { return 2.; } }\nclass C extends B { c: f32 = 3.; }\nfunction f(a: A): f32 { return a instanceof C ? a.c : a.q(); }\nfunction n(a: A): f32 { if (a instanceof B) { return f(a); } return 0.; }\nfunction h(b: B): f32 { return f(b); }',
+      'n(new C()) + h(new C()) * 10. + h(new B()) * 100.',
+      233,
+    ],
+    [
+      'a contract with a field, passed as the contract above it',
+      'interface I { q(): f32 }\ninterface J extends I { x: f32; r(): f32 }\nclass B implements J { x: f32 = 1.; q(): f32 { return this.x; } r(): f32 { return 2.; } }\nclass C extends B { y: f32 = 4.; q(): f32 { return this.y + this.x; } r(): f32 { return 5.; } }\nfunction i(x: I): f32 { return x.q(); }\nfunction j(x: J): f32 { return i(x) + x.r() * 10. + x.x; }\nfunction b(x: B): f32 { return j(x) + x.q() * 100.; }',
+      'b(new B()) + b(new C()) * 1000.',
+      556122,
+    ],
+  ])('%s', (_, classes, call, want) => {
+    const source = program(classes, call);
+    expect(typeScriptValue(source)).toBe(want);
+    expect(valuesAt(source)).toEqual([want, want, want]);
+  });
+});
+
+const PLAIN = `class B { v: f32 = 1.; q(): f32 { return 1.; } }
+class C extends B { c: f32 = 5.; q(): f32 { return 2.; } }`;
+
+describe('a class gets a tag only where its class is lost and then asked for (Rule 8.9)', () => {
+  it('a field read after a cast leaves a class that a binding holds as it is', () => {
+    const { result } = bothTake(
+      program(
+        `${PLAIN}
+class D extends C { q(): f32 { return 3.; } }
+declare const s: storage<array<C>, "read_write">;
+function n(b: B): f32 { return b instanceof C ? (b as C).c : 0.; }
+@compute([1]) export function cs(): void { s[0].c = n(new C()) + n(new D()) * 10.; }`,
+        'n(new C()) + n(new D()) * 10.',
+      ),
+    );
+    expect(result.wgsl).toContain('struct C {\n  v: f32,\n  c: f32,\n}');
+  });
+
+  it('a class that nothing makes does not count as a class a value can have', () => {
+    const source = program(
+      `${PLAIN}
+class D extends C { w: f32 = 3.; }
+class E extends C { q(): f32 { return 4.; } }
+function g(c: C): f32 { return c.q(); }
+function n(b: B): f32 { if (b instanceof C) { return g(b); } return 0.; }
+function z(): f32 { let d: D = new D(); d.w = 8.; return g(d) + d.w; }`,
+      'n(new C()) + z() * 10.',
+    );
+    expect(typeScriptValue(source)).toBe(102);
+    expect(valuesAt(source)).toEqual([102, 102, 102]);
+  });
+
+  it.each([
+    ['a setter', 'set s(x: f32) { this.v = x; }'],
+    ['a method that returns "this"', 'me(): this { return this; }'],
+  ])('a class with %s cannot keep it, and is refused', (_, member) => {
+    const classes = (read: string): string => `interface I { q(): f32 }
+class C implements I { v: f32 = 1.; q(): f32 { return this.v; } ${member} }
+class D extends C { q(): f32 { return 7.; } }
+function n(x: I): f32 { return x instanceof C ? ${read} : 0.; }`;
+    bothRefuse(
+      program(classes('(x as C).q()'), 'n(new C()) + n(new D()) * 100.'),
+      'TS8099',
+      'A value typed "C" can hold a "D" here, and its class is asked for at run time. "C" or a class below it has a setter, a method that returns "this" or a method that takes a function, so the value cannot keep its class yet. Use the value as it was typed before this step (Rule 8.9).',
+    );
+    const kept = program(classes('x.v + x.q() * 10.'), 'n(new C()) + n(new D()) * 100.');
+    expect(typeScriptValue(kept)).toBe(7111);
+    expect(valuesAt(kept)).toEqual([7111, 7111, 7111]);
   });
 });

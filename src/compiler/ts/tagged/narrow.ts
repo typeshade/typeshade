@@ -8,8 +8,8 @@ import { lowerIdentifier } from '../lower/expression/identifier.js';
 import { TS_CODES } from '../codes.js';
 import { pushDiag } from '../lower/class-methods/push-diag.js';
 import { lowerFromTagged } from './convert.js';
-import { hierarchyOf } from './hierarchy.js';
-import { keepClassOf } from './keep-class.js';
+import { familyOf, hierarchyOf } from './hierarchy.js';
+import { stepToUntagged } from './lost-classes.js';
 import { memberFunctionOf } from '../lower/class-access/checks.js';
 import { isTaggedBase } from './state.js';
 
@@ -77,6 +77,16 @@ export function narrowedTo(node: ts.Identifier): string | undefined {
   return undefined;
 }
 
+export function readsField(node: ts.Expression, cls: string, scope: LoweringScope): boolean {
+  let at: ts.Node = node;
+  while (!ts.isPropertyAccessExpression(at.parent)) {
+    if (!ts.isParenthesizedExpression(at.parent) && !ts.isAssertionExpression(at.parent))
+      return false;
+    at = at.parent;
+  }
+  return at.parent.expression === at && scope.fieldType(cls, at.parent.name.text) !== undefined;
+}
+
 export function narrowIdentifier(
   node: ts.Identifier,
   value: Expr | undefined,
@@ -87,9 +97,9 @@ export function narrowIdentifier(
   const base = value.type.name;
   const cls = narrowedTo(node);
   if (cls === undefined || cls === base || isWriteRoot(node)) return value;
-  if (!hierarchyOf(base, scope.classOrigins()).includes(cls)) return value;
+  if (!familyOf(base, scope.classOrigins()).includes(cls)) return value;
   if (dispatchedThroughBase(node, base, cls, scope)) return value;
-  if (!ts.isPropertyAccessExpression(node.parent)) keepClassOf(cls, sourceFile, scope);
+  if (!readsField(node, cls, scope)) stepToUntagged(undefined, cls, node, sourceFile, scope);
   return lowerFromTagged(value, base, cls, scope) ?? value;
 }
 
