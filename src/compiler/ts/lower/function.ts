@@ -44,6 +44,7 @@ import { currentTypeArguments, instanceName, withTypeArguments } from '../generi
 import { copyTagOf, takesWidthCopies } from '../implicit-parameters.js';
 import { keyId, keyName, placeKey, rootKey } from './function/capture-places.js';
 import { widthCopyFor, type WidthCopy } from './function/implicit-copies.js';
+import { isGenericLocal, localCopyFor } from './local-functions/generic-copies.js';
 import { takesTypeArguments, typeParameterOrder } from './inferred-widths.js';
 import { hostExportedDeclarations } from '../host-exports.js';
 import { moduleIndexConst, moduleScalarValue } from '../index-bound.js';
@@ -1091,6 +1092,7 @@ export function lowerSourceFunctions(
     );
   };
   const localCopies = new Map<string, FuncDecl>();
+  const ownKeys = new WeakMap<FuncDecl, string>();
   const copyLocal = (
     name: string,
     t: { fn: LocalFunction; self: LiftedThis | undefined },
@@ -1100,12 +1102,8 @@ export function lowerSourceFunctions(
     diags: TsCompilerDiagnostic[],
     scope: LoweringScope,
   ): FuncDecl | undefined => {
-    const widths = takesWidthCopies(t.fn.node)
-      ? widthCopyFor(t.fn.node, node.arguments, argTypes)
-      : undefined;
-    return widths?.tag === undefined
-      ? makeLocal(name, t, node, widths, sf, diags, scope)
-      : inCopy(widths.tag, () => makeLocal(name, t, node, widths, sf, diags, scope));
+    const c = localCopyFor(t.fn, node, argTypes, structs, sf, diags);
+    return c?.enter(() => makeLocal(name, { ...t, fn: c.fn }, node, c.widths, sf, diags, scope));
   };
   const makeLocal = (
     name: string,
@@ -1129,14 +1127,11 @@ export function lowerSourceFunctions(
       if (handedFn === undefined) return undefined;
       targets.push({ param, fn: handedFn });
     }
-    const key = [
-      name,
-      owner.name,
-      widths?.suffix ?? '',
-      [...fnAt].join(),
-      ...targets.map((x) => x.fn.name),
-    ].join('|');
-    const had = localCopies.get(key);
+    const own = [name, widths?.suffix, [...fnAt].join(), ...targets.map((x) => x.fn.name)].join(
+      '|',
+    );
+    const key = `${owner.name}|${own}`;
+    const had = localCopies.get(key) ?? (ownKeys.get(owner) === own ? owner : undefined);
     if (had !== undefined) return had;
     if (making.includes(name)) {
       pushDiag(
@@ -1198,6 +1193,7 @@ export function lowerSourceFunctions(
     (stub as { params: FuncDecl['params'] }).params = [...hidden, ...stub.params];
     if (keys.length > 0) file.captures.set(emitted, keys);
     localCopies.set(key, stub);
+    if (isGenericLocal(fn.node) && targets.length === 0) ownKeys.set(stub, own);
     callees.set(emitted, stub);
     recordParamDefaults(
       stub,
