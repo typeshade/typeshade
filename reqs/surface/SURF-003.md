@@ -12,10 +12,10 @@ links:
 - RULE-0802: g8TpiATpj5guRP4BMMR-TpI8T_WfOCWp3GvsRsnvGpg=
 - RULE-0805: Kq2hCdlup1NA0l4vhuwirKDHJRnVjrkr0ZK9UUZFYbQ=
 - RULE-0807: yk8ipEbraGkGUnumzHLwSdV82CBTdMJU_QYyw6xWPPI=
-- RULE-0819: 7OOyGbspEirqV5WQP8X5rLeOnBqfLCO9EzNDoOZXRwk=
+- RULE-0819: yA9-mTi8XVvbIiiVfwnnEIfDNapVt9ytOcg4r92BNtA=
 - RULE-0822: s_iz4qFiUMmMbYzOuSGWMTFmEpxaQmZHWDR2neEjLHw=
 - RULE-1204: Ys-uHcven_ep611-Sn0fWqObOqF0X34MMLbNFPTjzAE=
-- RULE-1206: kggvfIogBKNalh9NEI1GmrgtBSWPAkoSWTMJBwGhkuw=
+- RULE-1206: F98igm-sshNwViq7tm0oBXwywR4xTlItYz1qJorFnh8=
 - RULE-1207: 4Wdd4TzaLlY1omuz_JclzLluDL0Iq3EnVpW4R_o14Ac=
 normative: true
 ref: ''
