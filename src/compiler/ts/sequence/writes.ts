@@ -1,0 +1,133 @@
+import type ts from 'typescript';
+import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
+import type { ShaderType } from '../../../core/ir/types.js';
+import { eachExpr } from '../../../core/ir/visit.js';
+import { isAtomicIntrinsic } from '../../../core/intrinsics.js';
+import { callWrites, type FnWrites } from '../../../core/passes/effects.js';
+import type { TsCompilerDiagnostic } from '../diagnostic.js';
+
+export type Call = Extract<Expr, { op: 'call' }>;
+
+export interface Fn {
+  readonly writes: FnWrites;
+  readonly byName: ReadonlyMap<string, FuncDecl>;
+  readonly locals: ReadonlySet<string>;
+  readonly taken: Set<string>;
+  next: number;
+  readonly sourceFile: ts.SourceFile;
+  readonly diagnostics: TsCompilerDiagnostic[];
+  readonly callCache: WeakMap<Call, ReadonlySet<string>>;
+  readonly writeCache: WeakMap<Expr, boolean>;
+  readonly built: Map<Stmt, 'short-circuit' | 'conditional'>;
+  done: WeakMap<Stmt[], Map<Expr, Expr>>;
+}
+
+export const NONE: ReadonlySet<string> = new Set();
+
+export function writesOf(x: Call, fn: Fn): ReadonlySet<string> {
+  let w = fn.callCache.get(x);
+  if (w === undefined) {
+    w = callWrites(x, fn.writes);
+    fn.callCache.set(x, w);
+  }
+  return w;
+}
+
+export function hasWrite(e: Expr, fn: Fn): boolean {
+  let hit = fn.writeCache.get(e);
+  if (hit === undefined) {
+    hit = false;
+    eachExpr(e, (x) => {
+      if (!hit && x.op === 'call' && writesOf(x, fn).size > 0) hit = true;
+    });
+    fn.writeCache.set(e, hit);
+  }
+  return hit;
+}
+
+export function writesIn(e: Expr, fn: Fn): ReadonlySet<string> {
+  if (!hasWrite(e, fn)) return NONE;
+  const out = new Set<string>();
+  eachExpr(e, (x) => {
+    if (x.op === 'call') for (const n of writesOf(x, fn)) out.add(n);
+  });
+  return out;
+}
+
+export function stmtWrites(s: Stmt, fn: Fn): boolean {
+  switch (s.s) {
+    case 'let':
+      return hasWrite(s.expr, fn);
+    case 'var':
+      return s.init !== undefined && hasWrite(s.init, fn);
+    case 'assign':
+    case 'assignOp':
+      return hasWrite(s.target, fn) || hasWrite(s.expr, fn);
+    case 'call':
+      return hasWrite(s.expr, fn);
+    case 'return':
+      return s.expr !== undefined && hasWrite(s.expr, fn);
+    case 'if':
+      return (
+        s.arms.some((a) => hasWrite(a.cond, fn) || a.body.some((b) => stmtWrites(b, fn))) ||
+        (s.elseBody?.some((b) => stmtWrites(b, fn)) ?? false)
+      );
+    case 'for':
+      return (
+        stmtWrites(s.init, fn) ||
+        hasWrite(s.cond, fn) ||
+        stmtWrites(s.update, fn) ||
+        s.body.some((b) => stmtWrites(b, fn))
+      );
+    case 'switch':
+      return (
+        hasWrite(s.scrut, fn) ||
+        s.cases.some((c) => c.body.some((b) => stmtWrites(b, fn))) ||
+        (s.defaultBody?.some((b) => stmtWrites(b, fn)) ?? false)
+      );
+    default:
+      return false;
+  }
+}
+
+export function readsAny(e: Expr, written: ReadonlySet<string>, fn: Fn): boolean {
+  if (written.size === 0 || isHandle(e.type)) return false;
+  const beyondLocals = [...written].some((n) => !fn.locals.has(n));
+  let hit = false;
+  eachExpr(e, (x) => {
+    if (hit) return;
+    if (
+      (x.op === 'varref' || x.op === 'param' || x.op === 'constref' || x.op === 'externref') &&
+      written.has(x.name)
+    ) {
+      hit = true;
+    } else if (beyondLocals && x.op === 'call' && fn.byName.has(x.fn)) {
+      hit = true;
+    }
+  });
+  return hit;
+}
+
+function isHandle(t: ShaderType): boolean {
+  return (
+    t.kind === 'texture' ||
+    t.kind === 'storage-texture' ||
+    t.kind === 'depth-texture' ||
+    t.kind === 'sampler' ||
+    t.kind === 'sampler-comparison' ||
+    t.kind === 'void'
+  );
+}
+
+export function isPlace(e: Expr): boolean {
+  if (e.op === 'varref' || e.op === 'param') return true;
+  if (e.op === 'member' || e.op === 'index') return isPlace(e.base);
+  return false;
+}
+
+export function placeArg(x: Call, i: number, fn: Fn): boolean {
+  const arg = x.args[i];
+  if (arg === undefined || !isPlace(arg)) return false;
+  if (x.declRef !== undefined) return fn.byName.get(x.fn)?.params[i]?.mode === 'inout';
+  return i === 0 && isAtomicIntrinsic(x.fn);
+}
