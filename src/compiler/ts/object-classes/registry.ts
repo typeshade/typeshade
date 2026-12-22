@@ -48,11 +48,14 @@ export function knownLiteralClass(
   return entriesOf(known, sourceFile).get(node);
 }
 
-const cellTypes = (literal: LiteralClass): string =>
-  literal.captures.map((c) => (c.cell === undefined ? '' : `${c.field}:${typeKey(c.cell)}`)).join();
+const inferredCells = (literal: LiteralClass): string =>
+  literal.captures
+    .filter((c) => c.facts.inferred !== undefined)
+    .map((c) => (c.cell === undefined ? '' : `${c.field}:${typeKey(c.cell)}`))
+    .join();
 
 const sameShape = (a: LiteralClass, b: LiteralClass): boolean =>
-  cellTypes(a) === cellTypes(b) &&
+  inferredCells(a) === inferredCells(b) &&
   a.fields.length === b.fields.length &&
   a.fields.every(
     (f, i) => f.name === b.fields[i]!.name && typeKey(f.type) === typeKey(b.fields[i]!.type),
