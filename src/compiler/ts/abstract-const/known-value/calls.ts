@@ -11,6 +11,7 @@ import {
   isSpreadElement,
   isVariableDeclaration,
 } from 'typescript/ast/is';
+import { absentLiteral } from '../../optional.js';
 import { calleeAt } from '../callee-at.js';
 import { identifiersNamed } from '../syntax-lookup.js';
 
@@ -32,7 +33,8 @@ export function givenTo(p: ParameterDeclaration, call: Call | undefined): Given 
   const args = frame.site.arguments;
   if (p.dotDotDotToken !== undefined || args.some(isSpreadElement)) return { call: frame.from };
   const e = args[frame.fn.parameters.indexOf(p)];
-  return e === undefined ? { e: p.initializer, call } : { e, call: frame.from };
+  const omitted = e === undefined || (p.initializer !== undefined && absentLiteral(e) === 1);
+  return omitted ? { e: p.initializer, call } : { e, call: frame.from };
 }
 
 export function callsOf(fn: SignatureDeclaration): readonly CallExpression[] {
