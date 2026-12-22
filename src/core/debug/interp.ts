@@ -3,6 +3,7 @@ import { consoleArgs, consoleTableRows, type ConsoleMethod } from '../console.js
 import type { Expr, FuncDecl, ModuleDecl, ShaderType, Stmt } from '../ir/index.js';
 import type { SourceSpan } from '../ir/span.js';
 import { parameterLocalsOf } from '../ir/parameter-locals.js';
+import { nameTable } from '../name-table.js';
 import {
   type CpuValue,
   fieldIndex,
@@ -613,9 +614,9 @@ export function makeCtx(
     copies: new Map(
       m.funcs.map((f) => [f.name, copiedParams(f.params, (writes.get(f.name)?.size ?? 0) > 0)]),
     ),
-    bindings: {},
-    vars: {},
-    privates: {},
+    bindings: nameTable(),
+    vars: nameTable(),
+    privates: nameTable(),
     lockstep: false,
     structs: new Map(m.structs.map((s) => [s.name, s])),
     bindingNames: new Set(m.bindings.map((b) => b.name)),
@@ -632,9 +633,7 @@ export function makeCtx(
       ctx.privates[v.name] = v.init
         ? bindValue(drain(evalExpr(v.init, new Map(), ctx)), v.type)
         : zeroOf(v.type, ctx.structs, ctx.overrides);
-    } else {
-      ctx.vars[v.name] = zeroOf(v.type, ctx.structs, ctx.overrides);
-    }
+    } else ctx.vars[v.name] = zeroOf(v.type, ctx.structs, ctx.overrides);
   }
   return ctx;
 }

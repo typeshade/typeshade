@@ -113,6 +113,7 @@ import { createCodegenRuntime, type CodegenRuntime } from './cpu-codegen-full-ru
 import { unboundBindings, zeroLit } from './cpu-codegen/zero-literal.js';
 import { alwaysReturns, returnsNothing } from './cpu-codegen/returns.js';
 import type { Helper } from './cpu-codegen/helper.js';
+import { objectKey, quoted as q } from './js-object-text.js';
 import { isColumnElement } from './cpu-runtime/column-element.js';
 import { writesInRange } from './cpu-runtime/element-write.js';
 
@@ -120,8 +121,6 @@ import { writesInRange } from './cpu-runtime/element-write.js';
  *  bit-identically. Caught by compileModuleJs → that fn falls back to the
  *  interpreter (hybrid module). Never escapes this module. */
 class CodegenUnsupported extends Error {}
-
-const q = (s: string): string => JSON.stringify(s);
 
 /** Emit a JS numeric/boolean literal that reads back to the EXACT same value.
  *  ECMAScript Number→string (radix 10) is the shortest round-trip form, so
@@ -1321,7 +1320,7 @@ function emitConstruct(e: Extract<Expr, { op: 'construct' }>, S: FnCtx): Js {
     const decl = S.mod.structs.get(e.type.name);
     if (decl === undefined) throw new CodegenUnsupported(`struct ${e.type.name} not declared`);
     const vals = decl.fields.map((_, i) => emit(e.args[i]!, S));
-    const fields = decl.fields.map((f, i) => `${q(f.name)}: ${vals[i]!.js}`);
+    const fields = decl.fields.map((f, i) => `${objectKey(f.name)}: ${vals[i]!.js}`);
     return { js: `{ ${fields.join(', ')} }`, fresh: freshAll(vals) };
   }
   // Vector: WGSL splat (single scalar arg fills all N) vs flatten (scalars +
@@ -1861,7 +1860,7 @@ export function generateModuleJs(
       const exit = S.inoutPublish !== undefined ? `\n${S.inoutPublish};` : '';
       const hoist = S.hoisted.length ? `let ${S.hoisted.join(', ')};\n` : '';
       fnSrcs.push(
-        `${q(f.name)}: function(${params.join(', ')}) {\n${hoist}${entry.map((l) => `${l}\n`).join('')}${bodySrc}${exit}\n}`,
+        `${objectKey(f.name)}: function(${params.join(', ')}) {\n${hoist}${entry.map((l) => `${l}\n`).join('')}${bodySrc}${exit}\n}`,
       );
     } catch (err) {
       if (err instanceof CodegenUnsupported) {

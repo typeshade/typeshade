@@ -243,7 +243,7 @@
   "src/core/optimizer-emit-invariants.test.ts": 24,
   "src/core/oracle-backend-parity.test.ts": 94,
   "src/core/oracle.test.ts": 17,
-  "src/core/oracle.ts": 143,
+  "src/core/oracle.ts": 142,
   "src/core/overrides.ts": 16,
   "src/core/owner.ts": 64,
   "src/core/passes/access.ts": 37,
