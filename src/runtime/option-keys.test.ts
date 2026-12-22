@@ -7,32 +7,32 @@ import { GlDrawing } from './gl-draw/drawing.js';
 import { GlSamplerImpl } from './gl-draw/sampler.js';
 import { GlTextureImpl } from './gl-draw/texture.js';
 import { SamplerImpl, TextureImpl, type TextureOptions } from './resources.js';
-import { createDevice } from './device.js';
-import type { Runtime } from './runtime.js';
+import { createDevice, type Device } from './device.js';
 
-declare const rt: Runtime;
-
-const typeProbes = (): void => {
+const typeProbes = (device: Device): void => {
   // @ts-expect-error addressMode is WebGPU's name; the option is address
-  rt.sampler({ addressMode: 'repeat' });
-  rt.sampler({ address: 'repeat' });
-  rt.sampler({ filter: 'linear', mipmapFilter: 'nearest', lodMinClamp: 0, lodMaxClamp: 8 });
+  device.sampler({ addressMode: 'repeat' });
+  device.sampler({ address: 'repeat' });
+  device.sampler({ filter: 'linear', mipmapFilter: 'nearest', lodMinClamp: 0, lodMaxClamp: 8 });
+  // @ts-expect-error address takes 'clamp', 'repeat' or 'mirror'
+  device.sampler({ address: 'mirrored' });
   // @ts-expect-error mipmapFilter takes 'nearest' or 'linear'
-  rt.sampler({ mipmapFilter: 'trilinear' });
+  device.sampler({ mipmapFilter: 'trilinear' });
+  // @ts-expect-error compare takes a comparison function
+  device.sampler({ compare: 'smaller' });
   // @ts-expect-error lodMaxClamp is a number
-  rt.sampler({ lodMaxClamp: 'max' });
+  device.sampler({ lodMaxClamp: 'max' });
   // @ts-expect-error the key is mipmapFilter
-  rt.sampler({ mipFilter: 'linear' });
-  rt.texture({ size: [4, 4], format: 'rgba8unorm', mipLevelCount: 3 });
+  device.sampler({ mipFilter: 'linear' });
+  device.sampler();
+  device.sampler({ label: 'host' } as object);
+  const levels: TextureOptions = { size: [4, 4], format: 'rgba8unorm', mipLevelCount: 3 };
   // @ts-expect-error mipLevelCount is a number, with no 'full' shortcut
   const full: TextureOptions = { size: [4, 4], format: 'rgba8unorm', mipLevelCount: 'full' };
   // @ts-expect-error the key is mipLevelCount
   const misspelled: TextureOptions = { size: [4, 4], format: 'rgba8unorm', mipLevels: 3 };
-  void [full, misspelled];
-  rt.sampler();
-  rt.texture({ size: [4, 4], format: 'rgba8unorm', storage: true });
-  rt.sampler({ label: 'host' } as object);
-  rt.texture({ label: 'host' } as object);
+  const storage: TextureOptions = { size: [4, 4], format: 'rgba8unorm', storage: true };
+  void [levels, full, misspelled, storage];
 };
 void typeProbes;
 

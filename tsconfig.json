@@ -94,7 +94,6 @@
     "src/compiler/ts/uniform-layout-compiled.ts",
     "src/core/testing/call-layer-defaults.ts",
     "src/core/testing/no-inlining.ts",
-    "src/core/testing/old-runtime-forms-quiet.ts",
     "src/runtime/gl-compute-host-harness.ts",
     "src/testing/dims.ts",
     "src/testing/kernel-lower-refusal-helpers.ts",
