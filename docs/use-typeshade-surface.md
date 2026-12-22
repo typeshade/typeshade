@@ -10402,6 +10402,9 @@ The exported `recommendFp64Flavor(signals)` helper remains available for those p
 `DeviceOptions` rejects combinations of `prefer` and `device` in TypeScript and at runtime.
 It is now a union: compose custom host options with `DeviceOptions & { label?: string }`.
 An interface that extended the previous `DeviceOptions` interface must migrate to that intersection.
+`createDevice()` refuses a key that `DeviceOptions` does not take, one that holds `undefined` among
+them, so take the host's own keys off before the call. A misspelled key is a `TypeError`:
+`createDevice() sets preffer, which DeviceOptions does not take; DeviceOptions takes the keys limits, features, poolBytes, fp64Flavor, subgroups, timeBudgetMs, programs, console, consoleBytes, emit, prefer and device.`
 
 **A long kernel in chunks.** A GPU watchdog resets a device whose one submission runs too long:
 Windows after about two seconds, iOS Safari with no reason. A kernel that iterates inside one
