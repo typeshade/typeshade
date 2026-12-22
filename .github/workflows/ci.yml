@@ -23,8 +23,10 @@ name: ci
 #                 6.0.3 (this job) and 7.1.2 (`bun run build`, in every unit worker); see
 #                 scripts/consumer-gate.ts and tsconfig.consumer.json. The package
 #                 depends on its own `typescript`, so the consumer's version changes nothing that
-#                 the compiler reads; it changes only how `shade.d.ts` and `dist/` type-check. Not
-#                 a required check.
+#                 the compiler reads; it changes only how `shade.d.ts` and `dist/` type-check. A
+#                 second case installs `dist/` under the publish manifest into a consumer with lib
+#                 ES2022 and DOM, `skipLibCheck` false and no `@types/node`, and imports each entry
+#                 (scripts/consumer-gate/published.ts). Not a required check.
 #   check         aggregate the pinned workers under the unchanged check name. A failed, cancelled
 #                 or unexpectedly skipped dependency fails the check. ci-unit.yml owns worker
 #                 execution.

@@ -1,3 +1,5 @@
+// Why: TypeScript 7's declarations, which these import, use `Symbol.dispose`.
+/// <reference lib="esnext.disposable" preserve="true" />
 import type { Node, SourceFile } from 'typescript/ast';
 import { isExportDeclaration, isNamedExports, isStringLiteral } from 'typescript/ast/is';
 import { DiagnosticCategory, flattenDiagnosticMessage } from 'typescript/sync';

@@ -167,8 +167,8 @@ Each directory below has its own `AGENTS.md`. Read the nearest one before you ch
   Shard matrices retain `fail-fast: false`; dependency caches are separated by version and shard.
 - `.github/workflows/downstream.yml` installs the compiler candidate's source archive in a
   pinned TypeNN checkout and runs its build and CPU tests. It verifies the installed compiler
-  source before running. Until TypeNN's pin takes them, it installs the candidate's own
-  `typescript` at TypeNN's root and adds `ESNext.Disposable` to TypeNN's `lib` (change 0198).
+  source before running. Until TypeNN's pin takes it, it installs the candidate's own
+  `typescript` at TypeNN's root (change 0198).
   Source changes, manual dispatches and a weekly schedule run this gate;
   GPU coverage remains in the compiler gates and TypeNN's own GPU workflow.
 - `.github/workflows/package-smoke.yml` builds one tarball and installs it in fresh consumers
@@ -300,7 +300,10 @@ Each directory below has its own `AGENTS.md`. Read the nearest one before you ch
 - CI's `consumer-types` job is not a required check. It runs `scripts/consumer-gate.ts --tsc <tsc>` on
   `dist/` with the `tsc` of TypeScript 5.9.3 and 6.0.3 (7.1.2 runs in `bun run build`), so a consumer's own TypeScript
   reads `dist/shade.d.ts` and the declarations without error. `bun run build` runs the same script with the
-  `tsc` of the package.
+  `tsc` of the package. Each run also installs `dist/` under the publish manifest into a consumer with
+  `lib: ["ES2022", "DOM", "DOM.Iterable"]`, `skipLibCheck: false` and no `@types/node`, imports each entry
+  and fails on any error (`scripts/consumer-gate/published.ts`). TypeScript 6 and later get no
+  `@webgpu/types`, which conflicts with their DOM lib.
 - A script that loads the front end runs under Node, as `node --import
 ./scripts/node/register.mjs <script>`: the native sync transport of `typescript/sync` fails under
   Bun 1.4.4 and 1.5.0. Under Bun the front end starts the wasm build of

@@ -85,29 +85,15 @@ jobs:
         run: npm ci
       # TypeNN bundles the compiler's sources into its Vite config with `typescript` external, so
       # the compiler's `typescript/*` imports resolve from TypeNN's root. The root TypeScript must
-      # be the one the candidate depends on (change 0198), and the program must have the
-      # `ESNext.Disposable` lib that TypeScript 7's declarations use. TypeNN takes both at its
-      # next pin; until then this job applies them to the baseline.
+      # be the one the candidate depends on (change 0198). TypeNN takes it at its next pin; until
+      # then this job installs it on the baseline.
       - name: replace the downstream compiler pin with the candidate
         working-directory: .downstream/typenn
         run: |
           typescript="typescript@$(node -p "require('$GITHUB_WORKSPACE/package.json').dependencies.typescript")"
           npm install --no-save --package-lock=false "$RUNNER_TEMP/typeshade-candidate.tar.gz" "$typescript"
+          test "typescript@$(node -p "require('./node_modules/typescript/package.json').version")" = "$typescript"
           echo "Downstream TypeScript: $typescript" >> "$GITHUB_STEP_SUMMARY"
-      - name: give the downstream program the candidate's TypeScript lib
-        working-directory: .downstream/typenn
-        run: |
-          node --input-type=module <<'JS'
-          import { readFileSync, writeFileSync } from 'node:fs';
-          import assert from 'node:assert/strict';
-          const wanted = JSON.parse(readFileSync(`${process.env.GITHUB_WORKSPACE}/package.json`, 'utf8')).dependencies.typescript;
-          assert.equal(JSON.parse(readFileSync('node_modules/typescript/package.json', 'utf8')).version, wanted);
-          const config = JSON.parse(readFileSync('tsconfig.json', 'utf8'));
-          assert(Array.isArray(config.compilerOptions.lib), 'TypeNN tsconfig.json has no compilerOptions.lib');
-          if (!config.compilerOptions.lib.some((lib) => /^esnext(\.disposable)?$/i.test(lib))) config.compilerOptions.lib.push('ESNext.Disposable');
-          writeFileSync('tsconfig.json', `${JSON.stringify(config, null, 2)}\n`);
-          console.log(`TypeScript ${wanted} at the root; lib ${config.compilerOptions.lib.join(', ')}`);
-          JS
       - name: verify the installed compiler source
         run: |
           node --input-type=module <<'JS'
