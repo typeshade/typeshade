@@ -28,7 +28,7 @@ import {
 } from '../core/resident.js';
 import { ownerInUse, textureOwners } from '../core/owner.js';
 import { BUILT_TIERS, TIERS, inBuild, tierNames, tiersLeftOut, type Tier } from '../core/tiers.js';
-import type { Sampler, SamplerOptions, Texture, TextureOptions } from './resources.js';
+import type { Sampler, SamplerSource, Texture, TextureOptions } from './resources.js';
 import type { Pack, PackBindings } from '../core/manifest-types.js';
 import type { Frame, LoadOptions, ProgramRuntime } from './runtime.js';
 import type { Program } from './program.js';
@@ -235,7 +235,7 @@ class DeviceImpl implements Device {
     return texture;
   }
 
-  sampler(options?: SamplerOptions | object): Sampler {
+  sampler(options?: SamplerSource): Sampler {
     this.#usable('sampler()');
     return this.#frames.sampler(options);
   }

@@ -1335,7 +1335,7 @@ reserved`), a fragment output field `gl`, `webgl` or `_webgl` named like its inp
 - **A module constant of matrix type with a run-time value is computed in each function that reads it** (#2026, Rule 11.27). The check that finds a constant expression Tint refuses did not read a matrix: a product of a matrix with a scalar, a vector or a matrix, a sum or a difference of two matrices and `transpose` of one had no value at compile time. A division by a lane of such a product stayed a module `const`, and Tint refused the WGSL. The lift of change 0169 now covers these forms. A lane of a matrix product that is not a number, such as an infinity minus an infinity, marks the product as one that the target may refuse, as it does for a vector. The bundle budgets rise by the matrix evaluator (before on `main`, after): `typeshade/runtime` bytes 185443, 185897 and split total 186884, 187303; `typeshade/emit` bytes, split initial and split total 127317, 127702; `typeshade/fuse` bytes 126348, 126764, split initial 17830, 17832 and split total 126709, 127139. Each is the measured number and is under its ceiling in `scripts/bundle-ceiling.json` (188665, 190230; 130835; 129785, 130250).
 - **The bundle budgets rise by what the fixes of findings D-1, D-2, D-6 and D-7 add** (the audit of
   `src/core/` of 2026-12; `CLAUDE.md`, Merging, The bundle budget and its ceiling). Each number is the
-  measured one. `typeshade/runtime`: `bytes` 183170 to 183345 (+225), `split.total` 184690 to 184904
+  measured one. `typeshade/runtime`: `bytes` 183170 to 183395 (+225), `split.total` 184690 to 184904
   (+214). `typeshade/emit`: `bytes`, `split.initial` and `split.total` 127025 to 127317 (+292).
   `typeshade/fuse`: `bytes` 126005 to 126273 (+268), `split.total` 126457 to 126649 (+192). Each new
   number is under its ceiling of `scripts/bundle-ceiling.json` (188665, 190230, 130835, 129785 and 130250),
@@ -1398,7 +1398,7 @@ reserved`), a fragment output field `gl`, `webgl` or `_webgl` named like its inp
   OUT-D18, OUT-S5, OUT-RHI-1 of `docs/audits/2026-12-outer-duplication.md`; `CLAUDE.md`, Merging,
   The bundle budget and its ceiling). The fixes below add code to the WebGL2 RHI, which is in
   `typeshade/runtime` only. The budget rises to the measured numbers (before on `main` at
-  `0234e7b8`, after, ceiling, gzip bytes): bytes 183345, 184572, 188665 and split total 184904,
+  `0234e7b8`, after, ceiling, gzip bytes): bytes 183395, 184572, 188665 and split total 184904,
   186069, 190230. Split initial measures 52434 and its budget stays 52437. The other four bundles
   measure what they measure on `main`. By finding, measured commit by commit on `b65e6a27` (bytes,
   split total): OUT-D17 14, 16; OUT-D18 511, 535; OUT-S5 216, 191; OUT-RHI-1 387, 383; the move of

@@ -51,5 +51,5 @@ export async function webgl2Runtime(
         `createDevice({ ${name} }): recording console calls is not supported yet on the WebGL2 tier of a Device (Rule 11.9); omit ${name}, or prefer a tier that records.`,
       );
   const { GlRuntimeImpl } = await import('../gl.js');
-  return () => new GlRuntimeImpl(gl, false);
+  return () => new GlRuntimeImpl(gl);
 }

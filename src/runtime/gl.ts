@@ -26,10 +26,7 @@ export class GlRuntimeImpl implements ProgramRuntime<WebGL2RenderingContext> {
   #nearest: RhiSampler | undefined;
   readonly #textures = new LiveSet<GlTextureImpl>();
 
-  constructor(
-    gl: WebGL2RenderingContext,
-    private readonly owned: boolean,
-  ) {
+  constructor(gl: WebGL2RenderingContext) {
     this.rhi = webgl2Device(gl);
     this.drawing = new GlDrawing(this.rhi);
     this.info = deviceInfo('webgl2', gl);
@@ -92,6 +89,5 @@ export class GlRuntimeImpl implements ProgramRuntime<WebGL2RenderingContext> {
 
   destroy(): void {
     for (const t of this.#textures.live()) t.destroy();
-    if (this.owned) this.rhi.destroy();
   }
 }

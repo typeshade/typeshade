@@ -244,7 +244,7 @@ export class RuntimeImpl implements ProgramRuntime {
     this.#sink = typeof options.console === 'function' ? options.console : undefined;
     this.#consoleBytes = options.consoleBytes ?? CONSOLE_BYTES;
     this.#owned = owned;
-    this.#origin = owned ? 'runtime' : openedByDevice ? 'device' : 'host';
+    this.#origin = owned || openedByDevice ? 'device' : 'host';
     this.#emit = options.emit;
     this.#adapter = adapter;
   }

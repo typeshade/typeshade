@@ -49,6 +49,14 @@ declare const out: storage<array<f32>, "read_write">;
 }
 `;
 
+const COPY = `"use typeshade";
+declare const tex: texture_2d<f32>;
+declare const out: storage<array<vec4>, "read_write">;
+@compute([1, 1, 1]) export function copy(g: builtin<"global_invocation_id">) {
+  out[g.x] = textureLoad(tex, vec2u(0, 0), 0);
+}
+`;
+
 const manifest = (source: string): Pack => {
   const r = compile(source);
   expect(r.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
@@ -56,11 +64,12 @@ const manifest = (source: string): Pack => {
 };
 
 const labelOf = (device: object): string => (device as { label: string }).label;
-const gpu = () => {
+const fakeGpu = () => {
   const fake = fakeDevice();
   Object.assign(fake.device, { lost: new Promise(() => undefined) });
-  return fake.device;
+  return fake;
 };
+const gpu = () => fakeGpu().device;
 
 async function drawRows(rt: Device, rows: unknown) {
   const pipeline = await rt.load(manifest(QUAD)).render({ targets: [{ format: 'rgba8unorm' }] });
@@ -163,21 +172,25 @@ describe('a texture of a Device given to an entry of the call layer while anothe
     configure({ prefer: ['webgpu', 'webgl2', 'cpu'], fp64Flavor: 'auto' });
   });
 
-  async function show(): Promise<(canvas: unknown, bindings: unknown) => Promise<void>> {
-    const face = hostFace(SHOW, {
+  async function entry(source: string, name: string) {
+    const face = hostFace(source, {
       fileName: '/app/show.shade.ts',
       runtime: resolve(__dirname, './host/runtime.ts'),
     });
     expect(face.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
     const dir = mkdtempSync(join(tmpdir(), 'typeshade-device-mismatch-'));
     dirs.push(dir);
-    const file = join(dir, 'show.shade.mjs');
+    const file = join(dir, `${name}.shade.mjs`);
     writeFileSync(file, face.code!);
-    const m = (await import(/* @vite-ignore */ pathToFileURL(file).href)) as {
-      show(c: unknown, b: unknown): Promise<void>;
-    };
-    return m.show;
+    const m = (await import(/* @vite-ignore */ pathToFileURL(file).href)) as Record<
+      string,
+      unknown
+    >;
+    return m[name];
   }
+
+  const show = async () => (await entry(SHOW, 'show')) as (c: unknown, b: unknown) => Promise<void>;
+  const copy = async () => (await entry(COPY, 'copy')) as (b: unknown, w: number) => Promise<void>;
 
   class Canvas {
     width = 4;
@@ -189,12 +202,21 @@ describe('a texture of a Device given to an entry of the call layer while anothe
 
   it('runs on the Device of the texture, whatever device the call layer is configured to', async () => {
     g['OffscreenCanvas'] = Canvas;
-    configure({ runtime: { device: gpu() } });
-    const device = await createDevice({ device: gpu() });
+    const configured = fakeGpu();
+    const own = fakeGpu();
+    configure({ runtime: { device: configured.device } });
+    const device = await createDevice({ device: own.device });
     const tex = device.texture({ size: [2, 2], format: 'rgba8unorm' });
     await (
       await show()
     )(new Canvas(), { tex });
+    expect(own.submitted.length).toBe(1);
+    expect(configured.submitted.length).toBe(0);
+    await (
+      await copy()
+    )({ tex, out: new Float32Array(4) }, 1);
+    expect(own.submitted.length).toBe(2);
+    expect(configured.submitted.length).toBe(0);
     await device.dispose();
   });
 

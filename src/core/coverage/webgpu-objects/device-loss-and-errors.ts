@@ -20,7 +20,7 @@ export const DEVICE_LOSS_AND_ERRORS_ROWS: readonly Row[] = [
     webgl2: andGap(
       raw(
         'Device.native',
-        'isContextLost is a member of the context Device.native is; the runtime loses the context it made with WEBGL_lose_context (`GlDevice.destroy` of `src/rhi/webgl2.ts`)',
+        'isContextLost is a member of the context Device.native is; `dispose()` loses no context, so a host that wants to lose one passes its own through `createDevice({ device })`',
       ),
       8,
       'no typed surface reports the loss to the host',

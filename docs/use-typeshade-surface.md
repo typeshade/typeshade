@@ -9246,7 +9246,7 @@ uniform) is refused with the reason, and so is a field named like the accessor's
 host's editor reports TypeScript's `TS2345` on the call, `uniform(Loose)` (`TS2769` on
 `array(Loose, data)`), whose text names `TS8079` and the field, from the types of `uniform`,
 `zeros` and `array` (Amendment A5, D3; Amendment A6). `texture({ size, format })` returns a `Texture`, the type
-`typeshade/runtime` exports for a program runtime's texture (D5). A texture lives on its device
+`typeshade/runtime` exports for a device's texture (D5). A texture lives on its device
 only and takes no range of the region.
 
 **A call on a resource** (change 0138, R2; Rules 8.21 and 11.8). A kernel function that returns
@@ -10393,7 +10393,7 @@ dev.fp64Flavor; // 'integer' on an Apple GPU, 'float' elsewhere
 
 Low-level `emitModule()` and fixed shader text still need an explicit flavor when appropriate.
 The exported `recommendFp64Flavor(signals)` helper remains available for those paths and controlled overrides.
-`DeviceOptions` rejects combinations of `prefer`, `device` and `runtime` in TypeScript and at runtime.
+`DeviceOptions` rejects combinations of `prefer` and `device` in TypeScript and at runtime.
 It is now a union: compose custom host options with `DeviceOptions & { label?: string }`.
 An interface that extended the previous `DeviceOptions` interface must migrate to that intersection.
 
@@ -10597,7 +10597,7 @@ the binding's host value (Rule 8.21):
 | `storage<array<S>>` of a struct                 | an array of objects, or for an exported class a `Buffer<S>` (§64)                            |
 | an atomic, `storage<array<atomic<u32>>>`        | its integer's value, or `Uint32Array` / `Int32Array` for an array                            |
 | a written `storage<T>` whose `T` is one scalar  | a typed array of length one, which the call writes back                                     |
-| `texture_2d<f32>`                               | an image source: `ImageBitmap`, `ImageData`, `HTMLImageElement`, `HTMLCanvasElement`, `HTMLVideoElement` or `OffscreenCanvas`, uploaded at each call, or a program runtime's `Texture` (§69), bound as it is |
+| `texture_2d<f32>`                               | an image source: `ImageBitmap`, `ImageData`, `HTMLImageElement`, `HTMLCanvasElement`, `HTMLVideoElement` or `OffscreenCanvas`, uploaded at each call, or a device's `Texture` (§69), bound as it is |
 | `sampler`                                       | `{ filter?: 'nearest' \| 'linear', address?: 'clamp' \| 'repeat' \| 'mirror' }`, or nothing for linear and clamp |
 
 The call packs each value by the layout the WGSL gives it, padding a `vec3` element to its
@@ -10734,7 +10734,7 @@ the workgroup memory zeroed per workgroup, as the interpreter's own dispatch run
 An entry that reaches a barrier needs a GPU tier, WebGPU or WebGL2; without one the call is
 refused, naming the barrier and its line. One that reads a texture needs a GPU tier: the CPU tier
 cannot read it. On WebGL2 the pass program reads it as a `sampler2D`, the image uploaded at each
-call as `RGBA8` with the filter and address of the sampler its calls pass it; a program runtime's
+call as `RGBA8` with the filter and address of the sampler its calls pass it; a WebGPU device's
 `Texture` is WebGPU's, and the WebGL2 tier refuses it with a `TypeError` that says so. A storage
 texture has no host value yet (#204). `configure({ prefer })` (§65) orders and
 restricts the three tiers as it does a kernel call's, and a list that leaves no tier that can run
@@ -12008,7 +12008,7 @@ chunk of a long kernel may take, 250 ms by default, which `dev.timeBudgetMs` rep
 what the device measured of each key, as `ChunkRate` rows (§65). `dev.dispose()` waits for the
 plans in flight. It lands what a call of the device wrote into each exported storage array, and
 drops the device's copy of it (§64). Then it destroys every array the device holds, each once, and
-the WebGPU device it requested; a `GPUDevice` or a runtime you handed in is left as it is, and a
+the WebGPU device it requested; a `GPUDevice` or a WebGL2 context you handed in is left as it is, and a
 use after `dispose()` is a `TypeError`. Two devices in one context are independent: each has its tier, its arrays, its pool
 and its plans, so two libraries built on the call layer share a page. `configure()` and `fuse()`
 describe the default owner. An ordinary kernel, compute-entry or draw call selects the unique
@@ -12032,7 +12032,7 @@ const dev = await createDevice({
 Requirements are copied before any adapter request. They neither inherit nor change `configure()`'s settings.
 An unavailable requirement refuses a preference that lists WebGPU alone. With later tiers allowed, the owner
 records the reason in `dev.skipped` and tries them; CPU and WebGL2 have no WebGPU capabilities.
-When passing `device` (or the deprecated `runtime`), the supplied device must already enable the requested features
+When passing `device`, the supplied device must already enable the requested features
 and limits. Missing capabilities throw `TypeError` without requesting another adapter or destroying the host's device.
 `dev.info.webgpu` reports enabled features and limits, rather than everything its adapter supports.
 Use `configure()` for the default owner; its existing late-change refusals remain.

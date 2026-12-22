@@ -7,7 +7,7 @@ import type { ConsoleSink } from '../../core/console.js';
 import type { Pack, PackBindings } from '../../core/manifest-types.js';
 import type { Frame, LoadOptions } from '../runtime.js';
 import type { Program } from '../program.js';
-import type { Sampler, SamplerOptions, Texture, TextureOptions } from '../resources.js';
+import type { Sampler, SamplerSource, Texture, TextureOptions } from '../resources.js';
 import type {
   AnyBuffer,
   Buffer,
@@ -168,7 +168,7 @@ export interface Device {
    *  @throws `TypeError` for options that do not fit, and for a format the tier does not hold. */
   texture(options: TextureOptions | object): Texture;
   /** A sampler of `options`, or one that wraps the host's `GPUSampler` (change 0174). */
-  sampler(options?: SamplerOptions | object): Sampler;
+  sampler(options?: SamplerSource): Sampler;
   /** Load a program from its manifest, as a program runtime does (change 0174). A manifest with
    *  no CPU program is refused on the CPU tier.
    *  @throws `TypeError` after `dispose()`. */

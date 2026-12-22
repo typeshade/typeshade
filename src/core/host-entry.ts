@@ -483,7 +483,7 @@ export function useRuntime(rt: { readonly device: object } | undefined): void {
   hostRuntime = rt;
 }
 
-/** The runtime `configure({ runtime })` named, if any: the program runtime's default is it. */
+/** The device `configure({ runtime })` named, if any. */
 export function configuredRuntime(): { readonly device: object } | undefined {
   return hostRuntime;
 }

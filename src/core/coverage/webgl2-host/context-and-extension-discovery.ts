@@ -18,7 +18,7 @@ export const CONTEXT_AND_EXTENSION_DISCOVERY_ROWS: readonly Row[] = [
     ],
     evidence:
       'src/runtime/device/types.ts#DeviceOptions; src/core/gl-context.ts#makeGlContext; src/runtime/host/draw.ts#painterFor~"const gl = canvas.getContext("|painterFor~"antialias: false"',
-    note: "the runtime makes a plain context, or takes the host's context through createDevice({ device }); the call layer makes an opaque, non-antialiased one",
+    note: "a Device uses the call layer's shared context, made with the browser defaults, or the host's context through createDevice({ device }); a draw of the call layer on a canvas makes an opaque, non-antialiased one",
     webgpu: andGap(
       raw(
         'createDevice({ device })',
@@ -31,7 +31,7 @@ export const CONTEXT_AND_EXTENSION_DISCOVERY_ROWS: readonly Row[] = [
     webgl2: andGap(
       raw('createDevice({ device })', 'the host makes its own context and passes it in'),
       8,
-      'the context attributes have no typed form; the runtime makes its own context with the browser defaults (src/core/gl-context.ts:18)',
+      'the context attributes have no typed form; the call layer makes its shared context with the browser defaults (src/core/gl-context.ts:26)',
       639,
     ),
   },
@@ -64,8 +64,8 @@ export const CONTEXT_AND_EXTENSION_DISCOVERY_ROWS: readonly Row[] = [
       'webgl:WEBGL_lose_context.loseContext',
       'webgl:WEBGL_lose_context.restoreContext',
     ],
-    evidence: 'src/rhi/webgl2.ts#GlDevice.destroy (destroy loses the context the runtime made)',
-    note: 'device.dispose() loses the context it made; no typed loss handling on either tier',
+    evidence: 'src/runtime/gl.ts#GlRuntimeImpl.destroy; src/core/gl-context.ts#glContext',
+    note: "device.dispose() loses no WebGL2 context: a Device uses the call layer's shared one or the host's; no typed loss handling on either tier",
     webgpu: andGap(
       raw('Device.native', 'GPUDevice.lost, reached through the device'),
       8,
