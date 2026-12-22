@@ -3,6 +3,7 @@
 import { hasNoWrittenResult, hasNoWrittenType } from './written-annotation.js';
 import { bitRootValue, operatorValue } from './abstract-const/operator-value.js';
 import * as products from './abstract-const/exact-product.js';
+import * as typedOperand from './abstract-const/typed-operand.js';
 import ts from 'typescript';
 import { divisionOrigin, writtenDivisionsOf } from './abstract-const/written-divisions.js';
 import type { Expr } from '../../core/ir/nodes.js';
@@ -2939,7 +2940,7 @@ function readingsAt(n: ts.Expression, sourceFile: ts.SourceFile, w: ReadingWalk)
           : [];
     }
     return of(n.operand).map((p) => {
-      if (p.unknown || p.unproven) return p;
+      if (p.unknown || p.unproven) return typedOperand.withoutOneValue(p);
       if (p.agreeing === true) return { ...CONGRUENT, picks: p.picks };
       const t = tilde ? ~p.ts : -p.ts;
       if (!p.tree) return tilde ? signedReading(t, p.picks) : { ...p, u32: t, ts: t };
@@ -3114,9 +3115,7 @@ function binaryReadingsOf(
     return [products.unprovenBesideTyped(k, [...as, ...bs])];
   }
   if (shiftByTypedAmount && as.some((x) => x.tree && !(x.u32 === 0 && x.ts === 0))) {
-    const exact = as.every((x) => !x.tree || exactSigned(x));
-    if (as.some(products.incongruentReading)) return [INCONGRUENT];
-    return [exact ? AGREEING : keepsCongruence ? CONGRUENT : UNPROVEN];
+    return [typedOperand.treeShiftedByTyped(as, keepsCongruence)];
   }
   const typedSide = as.length === 0 ? left : bs.length === 0 ? right : undefined;
   const typedShift = k === ts.SyntaxKind.LessThanLessThanToken || !keepsCongruence;
@@ -3130,7 +3129,8 @@ function binaryReadingsOf(
     });
     const differing = besideTyped.some((x) => x.congruent === true || provenDiffering(x));
     if (products.incongruentBesideTyped(k, besideTyped, differing, peer)) return [INCONGRUENT];
-    if (peer === 'i32' && besideTyped.some(pastInt32)) return [UNPROVEN];
+    if (peer === 'i32' && besideTyped.some(pastInt32))
+      return [typedOperand.pastTreeBesideI32(besideTyped, bit)];
     const typedMask =
       k === ts.SyntaxKind.AmpersandToken ? maskValue(typedSide, constantOf) : undefined;
     if (typedMask !== undefined && !besideTyped.some((x) => x.unknown || plainUnproven(x))) {

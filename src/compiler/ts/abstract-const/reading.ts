@@ -12,6 +12,7 @@ export interface Reading {
   readonly signed?: boolean;
   readonly agreeing?: boolean;
   readonly bound?: number;
+  readonly oneValue?: boolean;
   readonly reassigned?: boolean;
   readonly picks: readonly (readonly [ts.Node, string])[];
 }
@@ -43,6 +44,7 @@ export const READING_DEPTH = 400;
 export const READING_STEP_LIMIT = 100000;
 
 export function readingValue(x: Reading): string {
+  if (x.oneValue === true) return `v${readingValue({ ...x, oneValue: false })}`;
   if (x.congruent === true) return 'c';
   if (x.agreeing === true) return `a${String(x.bound ?? '')}`;
   const kind = x.signed === true ? 's' : x.tree ? 1 : 0;
