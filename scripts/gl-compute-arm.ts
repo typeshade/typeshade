@@ -39,6 +39,7 @@ import { determinismReport } from '../src/core/passes/determinism.js';
 import { PROGRAMS } from '../src/core/testing/compute-programs.js';
 import { OUT_OF_RANGE_PROGRAMS } from '../src/core/testing/compute-programs/out-of-range.js';
 import { GROUP_15_PROGRAMS } from '../src/core/testing/compute-programs/group-15.js';
+import { TWO_WORD_PROGRAMS } from '../src/core/testing/compute-programs/two-word-sum.js';
 import { runGlModel, storageFloats, storageWords } from '../src/core/testing/gl-model.js';
 import type { ComputeJob, ComputeResult } from './gl-compute-page.js';
 
@@ -98,6 +99,7 @@ export function corpus(): Case[] {
     ...PROGRAMS,
     ...OUT_OF_RANGE_PROGRAMS,
     ...GROUP_15_PROGRAMS,
+    ...TWO_WORD_PROGRAMS,
   })) {
     cases.push({
       id,
