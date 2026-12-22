@@ -1,7 +1,7 @@
 ---
 id: '0204'
 title: An author installs the command from `@typeshade/cli` and runs it as `typeshade`, in place of `tshc`
-status: draft
+status: accepted
 rules:
   - '3.8'
   - '3.9'
@@ -45,7 +45,7 @@ downstream:
 
 | Field                         | Record                                                                                                                                                                                                            |
 | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Proposal `0204`, status `draft`.                                                                                                                                                                                  |
+| Identity and status           | Proposal `0204`, status `accepted`.                                                                                                                                                                               |
 | Date and attribution          | Written 2026-12-22 (Asia/Seoul) by a Claude Code session at the owner's request. This attribution is not an approval.                                                                                             |
 | Applicability / Effectivity   | `package.json`, `src/cli/`, a new `packages/cli/`, the diagnostic texts that name the command, the publish workflow and the documents. All targets: no emitted shader changes. The release version is unassigned. |
 | Review baseline               | `main` at `3da69b4144f1531347b31dc6d169552daa885a4e`.                                                                                                                                                             |
@@ -99,8 +99,8 @@ The owner asked for it on 2026-12-22: "tshc 말고 @typeshade/cli 이걸로" (En
 a new name for the command too. The owner answered: "그냥 바꾸는게 좋아보여요. 다른 라이브러리들도
 그런 느낌이라" (English: "Just changing it looks good. Other libraries feel that way too").
 
-The session's inference is that the command takes the project's name. The owner has not named the
-command. The `bin` entries that npm gave on 2026-12-22 support the inference:
+The session inferred that the command takes the project's name, and the owner approved it on the
+same day (Approval and plan record). The `bin` entries that npm gave on 2026-12-22 support the inference:
 
 | Package            | Command       |
 | ------------------ | ------------- |
@@ -181,6 +181,8 @@ twice, and over the scripts of an earlier `init`; a project whose `typeshade` ha
 
 ### Questions for the owner
 
+The owner approved both recommendations on 2026-12-22.
+
 1. Is the command `typeshade`? Recommended: yes, as `babel` and `vue`. The other names cost a new
    word to learn.
 2. Does the package `typeshade` stop installing a command (D2)? Recommended: yes. The cost is a
@@ -207,7 +209,16 @@ revision that holds this record has not been reviewed again.
 
 ### Approval and plan record
 
-This record does not yet apply. Acceptance needs the owner's answers to the two questions.
+The session showed the owner the revised design (D1 to D6), its costs and the two questions, each
+with the recommendation "yes". The owner answered on 2026-12-22: "승인" (English: "approved"). So:
+
+1. The command is `typeshade`.
+2. The package `typeshade` installs no command.
+
+The approved scope is this document at the revision that sets `status: accepted`. The pull request
+is [#2575](https://github.com/typeshade/typeshade/pull/2575). The session that wrote the proposal
+implements it. The owner publishes the placeholder of `@typeshade/cli` (Publication). No dates are
+agreed.
 
 ### Configuration and validation record
 
