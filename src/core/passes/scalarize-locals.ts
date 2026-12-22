@@ -3,16 +3,39 @@
 import type { Expr, FuncDecl, ModuleDecl, ShaderType, Stmt } from '../ir/index.js';
 import { eachExpr, eachStmtExpr, mapChildren, mapStmtExpr } from '../ir/visit.js';
 import { bodyHasEffectfulCall, fnWrites } from './effects.js';
-import { bodyHasRaw, collectLocals } from './opt/expr-utils.js';
+import { bodyHasRaw, collectLocals, collectMutatedRoots, refsLocal } from './opt/expr-utils.js';
+import { targetRoot } from './opt/expr-utils/roots.js';
 import { seedSuffix, tryUnroll } from './opt/unroll.js';
 import { rewriteBlocks } from './specialize-calls.js';
 
 type Piece = { name: string; type: ShaderType; field: string | number };
 
+function repeatsALoad(loop: Extract<Stmt, { s: 'for' }>, storage: ReadonlySet<string>): boolean {
+  const own = new Set<string>();
+  collectLocals(loop.body, own);
+  if (own.size === 0) return false;
+  collectLocals([loop.init], own);
+  collectMutatedRoots(loop.body, own);
+  let repeats = false;
+  const visit = (s: Stmt): void =>
+    eachStmtExpr(
+      s,
+      (e) =>
+        eachExpr(e, (x) => {
+          if (x.op !== 'index' || !storage.has(targetRoot(x) ?? '')) return;
+          if (!refsLocal(x, own)) repeats = true;
+        }),
+      visit,
+    );
+  loop.body.forEach(visit);
+  return repeats;
+}
+
 export function scalarizeLocals(
   f: FuncDecl,
   m: ModuleDecl,
   fresh: (label: string) => string,
+  expandLoops = true,
 ): FuncDecl {
   if (bodyHasRaw(f.body) || bodyHasEffectfulCall(f.body, fnWrites(m))) return f;
   const parts = new Map<string, { type: ShaderType; pieces: Piece[]; mutable: boolean }>();
@@ -73,10 +96,11 @@ export function scalarizeLocals(
   ])
     taken.add(x.name);
   const counter = { n: seedSuffix(f.body) };
+  const storage = new Set(m.bindings.filter((b) => b.space === 'storage').map((b) => b.name));
   // Expand only a bounded loop writing one of these local arrays. This exposes
   // the producer's constant elements without unrolling unrelated numeric loops.
   const unrolled = rewriteBlocks(f.body, (s) => {
-    if (s.s !== 'for') return [s];
+    if (s.s !== 'for' || !expandLoops) return [s];
     let writesArray = false;
     const scan = (b: Stmt): void => {
       if (
@@ -89,7 +113,7 @@ export function scalarizeLocals(
       eachStmtExpr(b, () => {}, scan);
     };
     for (const b of s.body) scan(b);
-    if (!writesArray) return [s];
+    if (!writesArray || repeatsALoad(s, storage)) return [s];
     return tryUnroll(s, counter, 256, 16, undefined, taken) ?? [s];
   });
   // A dynamic index needs the original array. Never replace it with a guessed

@@ -33,8 +33,8 @@ declare const input: storage<array<f32>>;
 declare const output: storage<array<f32>, "read_write">;
 ${helpers(loopBody, extra)}
 @compute([1]) export function main(): void {
-  output[0] = run(0, output[1]);
-  output[2] = run(4, output[3]);
+  output[0] = consume(produce(0), output[1]);
+  output[2] = consume(produce(4), output[3]);
 }`;
 
 const typescriptValue = (loopBody: string, extra: string, base: number, x: number): number => {
@@ -85,6 +85,25 @@ const runWithLoadCount = (m: ModuleDecl, base: number, x: number): [unknown, num
   return [value, loads];
 };
 
+const mainAt = (m: ModuleDecl, level: OptLevel, x: number): [readonly number[], number] => {
+  const lowered = lowerWgsl(m, level);
+  let loads = 0;
+  const cpu = compileModule(lowered, { precision: 'f32' });
+  cpu.setBinding(
+    'input',
+    new Proxy([...INPUT], {
+      get(target, key, receiver) {
+        if (typeof key === 'string' && /^\d+$/.test(key)) loads++;
+        return Reflect.get(target, key, receiver) as unknown;
+      },
+    }),
+  );
+  const output = [0, x, 0, x];
+  cpu.setBinding('output', output);
+  cpu.dispatch('main', [1, 1, 1]);
+  return [[output[0]!, output[2]!], loads];
+};
+
 const LEVELS: readonly OptLevel[] = ['O0', 'O1', 'O2'];
 
 const BODIES: readonly (readonly [string, string, string])[] = [
@@ -125,14 +144,34 @@ describe('a producer loop with a local of its own is expanded (issue 2218)', () 
   });
 
   it.each(BODIES)('%s: O0, O1 and O2 give the value of TypeScript', (_label, body, extra) => {
-    const { result } = bothTake(program(body, extra));
-    for (const base of [0, 4])
-      for (const x of [-2, 0.5, 3]) {
-        const expected = typescriptValue(body, extra, base, x);
-        for (const level of LEVELS)
-          expect(runWithLoadCount(lowerWgsl(result.module, level), base, x)[0]).toBe(expected);
-      }
-    expect(loopsOf(lowerWgsl(result.module, 'O2'), /_fused$/)).toBe(0);
+    const m = bothTake(program(body, extra)).result.module;
+    const o2 = lowerWgsl(m, 'O2');
+    expect(o2.funcs.some((f) => f.name.endsWith('_fused'))).toBe(true);
+    expect(arrayLocalsOf(o2, /_fused$/)).toBe(0);
+    for (const x of [-2, 0.5, 3]) {
+      const expected = [0, 4].map((base) => typescriptValue(body, extra, base, x));
+      for (const level of LEVELS) expect(mainAt(m, level, x)[0]).toEqual(expected);
+    }
+  });
+
+  it('keeps a loop that loads one element in every trip, so the load is not repeated', () => {
+    const body =
+      'const g = input[base]; if (g > 50.) { const k = input[base + i]; p[i] = k * k + k; }';
+    const m = bothTake(program(body)).result.module;
+    const [o0] = mainAt(m, 'O0', 3);
+    expect(mainAt(m, 'O2', 3)).toEqual([o0, 2]);
+  });
+
+  it('keeps the fused helper with its loops where the copies pass the size limit', () => {
+    const loops = Array.from(
+      { length: 20 },
+      (_, n) =>
+        `for (let j${n}: u32 = 0; j${n} < 8; j${n}++) { const k${n} = input[base + j${n} % 4] + ${n}.; p[j${n} % 4] = p[j${n} % 4] * 0.5 + k${n} * k${n} - k${n} * 3.; }`,
+    ).join('\n');
+    const source = program('p[i] = 0.;').replace('  return p;', `${loops}\n  return p;`);
+    const out = restructureCalls(bothTake(source).result.module);
+    expect(out.funcs.some((f) => f.name.endsWith('_fused'))).toBe(true);
+    expect(loopsOf(out, /_fused$/)).toBe(21);
   });
 
   it('keeps a loop whose copies pass the node budget', () => {

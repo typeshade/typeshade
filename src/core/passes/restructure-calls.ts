@@ -194,11 +194,15 @@ export function restructureCalls(m: ModuleDecl): ModuleDecl {
     );
     const draft: FuncDecl = { name: fresh('fused'), params, ret: root.ret, body };
     const scope = { ...m, funcs: [...m.funcs, ...created, draft] };
-    const scalar = scalarizeLocals(draft, scope, fresh);
-    const full = { ...scope, funcs: [...scope.funcs.slice(0, -1), scalar] };
-    const view = { ...full, funcs: [scalar] };
-    inheritEffects(full, view);
-    const fn = fixpoint(view, [...LEVEL_PASSES.O1, memberFold]).funcs[0]!;
+    const optimized = (expandLoops: boolean): FuncDecl => {
+      const scalar = scalarizeLocals(draft, scope, fresh, expandLoops);
+      const full = { ...scope, funcs: [...scope.funcs.slice(0, -1), scalar] };
+      const view = { ...full, funcs: [scalar] };
+      inheritEffects(full, view);
+      return fixpoint(view, [...LEVEL_PASSES.O1, memberFold]).funcs[0]!;
+    };
+    const expanded = optimized(true);
+    const fn = count(expanded) > 2400 ? optimized(false) : expanded;
     if (count(fn) > 2400) return call;
     shared.set(key, fn);
     created.push(fn);
