@@ -3,6 +3,7 @@ import type { Node, SourceFile } from 'typescript/ast';
 import type { Expr, FuncDecl } from '../../../../core/ir/nodes.js';
 import { typeKey, u32T, type ShaderType } from '../../../../core/ir/types.js';
 import { fileRunTable } from '../../source-file/run-state.js';
+import { settleRequests } from './requests.js';
 
 export interface CellKind {
   readonly type: ShaderType;
@@ -19,6 +20,7 @@ export interface CelledName {
   readonly type: ShaderType;
   readonly site: Node;
   readonly existing?: boolean;
+  readonly checked?: string;
 }
 
 const sanitized = (type: ShaderType): string => typeKey(type).replace(/[^A-Za-z0-9]+/g, '_');
@@ -47,7 +49,8 @@ export function wantCell(sourceFile: SourceFile, key: Node): void {
 
 export function settleCells(sourceFile: SourceFile): boolean {
   const w = wishesOf(sourceFile);
-  const changed = w.wanted.size > 0;
+  const requested = settleRequests(sourceFile);
+  const changed = w.wanted.size > 0 || requested;
   for (const key of w.wanted) w.known.add(key);
   w.wanted.clear();
   kinds.clear();
@@ -119,7 +122,7 @@ export function newCell(type: ShaderType, init: Expr, site: Node): Expr {
   return { op: 'call', type: u32T, fn: kind.makeName, args: [init] };
 }
 
-export const cellIndexName = (irName: string): string => `${irName}_cell`;
+export const cellIndexName = (irName: string): string => `${irName.replace(/_+$/, '')}_cell`;
 
 export function noteCelled(owner: string, name: CelledName): void {
   let mine = celled.get(owner);
