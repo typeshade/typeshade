@@ -60,7 +60,7 @@ function stoppedContext() {
 
 function loseInside(
   { canvas, gl }: { canvas: HTMLCanvasElement; gl: WebGL2RenderingContext },
-  method: 'drawArrays' | 'drawArraysInstanced',
+  method: 'clearBufferfv' | 'drawArrays' | 'drawArraysInstanced',
 ): Promise<unknown> {
   const loss = lossOf(canvas, gl);
   return new Promise((resolve) => {
@@ -168,9 +168,22 @@ async function stoppedDevice(): Promise<string> {
   try {
     device.frame();
   } catch (e) {
-    return text(e).includes('a lost Device stays lost') ? 'refused as lost' : text(e);
+    if (!text(e).includes('a lost Device stays lost')) return text(e);
+    await device.lost;
+    return 'refused as lost, and device.lost settles';
   }
   return 'not refused';
+}
+
+async function lostInPass(): Promise<string> {
+  const context = contextOf();
+  const device = await createDevice({ device: context.gl });
+  const frame = device.frame();
+  frame.pass({ color: [{ target: context.gl, clear: [0, 0, 0, 1] }] }, () => undefined);
+  const event = loseInside(context, 'clearBufferfv');
+  const result = await frame.submit().then(() => 'resolved', text);
+  await event;
+  return result;
 }
 
 async function refusedInPass(
@@ -225,6 +238,7 @@ async function devices(shade: HostLimitsModule, results: Record<string, string>)
     .then(() => pixel(gl), text);
   results['device: a refused storage buffer'] = await refusedInPass(tail as never, device, gl);
   results['device: after a loss whose event the host stopped'] = await stoppedDevice();
+  results['device: the context is lost inside a pass'] = await lostInPass();
   let refused = 'not refused';
   try {
     device.texture({ size: [most + 1, 1], format: 'rgba8unorm' });

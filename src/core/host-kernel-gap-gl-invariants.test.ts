@@ -38,7 +38,7 @@ async function tierFitOn(gl: unknown) {
     'OffscreenCanvas',
     class {
       getContext(): unknown {
-        return typeof gl === 'function' ? (gl as () => unknown)() : gl;
+        return gl;
       }
     },
   );
@@ -63,17 +63,13 @@ describe('the WebGL2 programs of a call', () => {
     expect(programs()).toBe(2);
   });
 
-  it('are compiled again on another context when the browser took the first one (#2718)', async () => {
-    const first = fakeGl();
-    const second = fakeGl();
-    let current = first.gl;
-    const fit = await tierFitOn(() => current);
-    expect(await fit()).toMatchObject({ tier: 'webgl2', gl: first.gl });
-    first.lose();
-    current = second.gl;
-    expect(await fit()).toMatchObject({ tier: 'webgl2', gl: second.gl });
-    expect(await fit()).toMatchObject({ tier: 'webgl2', gl: second.gl });
-    expect([first.programs(), second.programs()]).toEqual([2, 2]);
+  it('refuse the tier with the loss when the context of the call layer is lost (#2718)', async () => {
+    const { gl, programs, lose } = fakeGl();
+    const fit = await tierFitOn(gl);
+    expect(await fit()).toMatchObject({ tier: 'webgl2' });
+    lose();
+    expect(await fit()).toEqual({ why: 'its WebGL2 context was lost' });
+    expect(programs()).toBe(2);
   });
 
   it('refuse the tier with the message of WebGL2 when one of them is refused', async () => {

@@ -1,3 +1,4 @@
+import { refuseLostContext } from '../../core/gl-lost-context.js';
 import { kernelQueue, type ResidentArrayState } from '../../core/resident.js';
 import type { ComputePipeline } from '../program.js';
 import type { Frame, PassTargets, RenderPass } from '../runtime.js';
@@ -53,7 +54,11 @@ export class GlFrameImpl implements Frame {
   }
 
   pass(targets: PassTargets, record: (pass: RenderPass) => void): void {
-    this.record(recordPass(this.drawing, targets, record), []);
+    const run = recordPass(this.drawing, targets, record);
+    this.record(async () => {
+      await run();
+      refuseLostContext(this.drawing.rhi.native as WebGL2RenderingContext, 'frame.pass()');
+    }, []);
   }
 
   generateMipmaps(texture: Texture): void {

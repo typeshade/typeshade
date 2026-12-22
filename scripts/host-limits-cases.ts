@@ -47,7 +47,8 @@ export const WANTED: Readonly<Record<string, string>> = {
   'device: a storage buffer past 2048 columns': '77 33 0 255, GL error 0',
   'device: a refused storage buffer':
     'refused by the size and the limit, GL error 0, the framebuffer of the host, the canvas 9 8 7 255',
-  'device: after a loss whose event the host stopped': 'refused as lost',
+  'device: after a loss whose event the host stopped': 'refused as lost, and device.lost settles',
+  'device: the context is lost inside a pass': LOST('frame.pass()'),
   'device: a texture past MAX_TEXTURE_SIZE': 'refused by the size and the limit, GL error 0',
   'webgpu runner: the most workgroups': 'right',
   'webgpu runner: one workgroup more': 'refused by the size and the limit',

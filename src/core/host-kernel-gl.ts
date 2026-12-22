@@ -84,6 +84,7 @@ export async function compileLoops(
   gl: WebGL2RenderingContext,
   loops: readonly KernelGlLoop[],
 ): Promise<void> {
+  if (gl.isContextLost?.() === true) throw new TypeError('its WebGL2 context was lost');
   await Promise.all(loops.map((l) => loadGlsl(l.glsl)));
   for (const loop of loops) programOf(gl, loop);
 }
