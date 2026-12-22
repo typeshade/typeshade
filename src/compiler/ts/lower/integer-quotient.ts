@@ -24,12 +24,14 @@ import {
   isKindlessBitwise,
   markIntegerQuotient,
   readKindlessExactly,
+  retargetIntLitCtx,
   retypeKindlessDeclared,
 } from '../lit-coerce.js';
+import type { QuotientAt } from '../named-read.js';
 import { wrapChosenF32 } from './wrapped-float-conversion.js';
 
-function guardZero(div: Expr & { op: 'binop' }): Expr {
-  if (div.b.op === 'lit') return div;
+function guardZero(div: Expr & { op: 'binop' }, writtenDivisor: Expr): Expr {
+  if (writtenDivisor.op === 'lit' || (div.b.op === 'lit' && div.b.value !== 0)) return div;
   return optionalHelper('div0', [div.a, div.b], ([a, b]) => ({
     op: 'select',
     type: div.type,
@@ -76,12 +78,7 @@ export function holdReadings(
 
 const heldSites = new WeakMap<Expr, QuotientSite>();
 
-export function floatQuotient(
-  l: Expr,
-  r: Expr,
-  integerAt: (target: ShaderType, declared: boolean) => Expr | undefined,
-  site: QuotientSite,
-): Expr {
+export function floatQuotient(l: Expr, r: Expr, integerAt: QuotientAt, site: QuotientSite): Expr {
   const asF32 = (e: Expr): Expr =>
     intElemOf(e.type) === undefined ? e : { op: 'call', type: f32T, fn: 'f32', args: [e] };
   const float = markIntegerQuotient(
@@ -129,12 +126,15 @@ export function pastI32Readings(
 }
 
 export function integerQuotientIn(
-  at: (t: ShaderType) => readonly [Expr, Expr],
+  [left, right]: readonly [Expr, Expr],
   target: ShaderType,
   declared: boolean,
+  named: boolean,
   site: QuotientSite,
 ): Expr | undefined {
-  const [a, b] = at(target);
+  const names = named ? 'everywhere' : 'none';
+  const a = retargetIntLitCtx(left, site.node.left, target, true, names);
+  const b = retargetIntLitCtx(right, site.node.right, target, true, names);
   if (typeKey(a.type) !== typeKey(target) || typeKey(b.type) !== typeKey(target)) return undefined;
   const u32 = typeKey(target) === 'u32';
   if (declared && (u32 || site.heldPastI32 === true) && site.held !== undefined) {
@@ -143,12 +143,12 @@ export function integerQuotientIn(
   }
   noteWrittenDivisionRead(site.node, site.sourceFile, declared ? 'read' : u32 ? 'u32' : 'i32');
   const div = { op: 'binop', type: target, bop: '/', a, b } as const;
-  return declared ? guardZero(div) : div;
+  return declared ? guardZero(div, right) : div;
 }
 
 export function integerConversionArg(arg: Expr, target: ShaderType): Expr {
   if (isIntegerQuotient(arg)) {
-    const own = integerQuotientAt(arg, target, true);
+    const own = integerQuotientAt(arg, target, true, false);
     if (own !== undefined) return own;
     return integerQuotientAt(arg, typeKey(target) === 'u32' ? i32T : u32T, true) ?? arg;
   }

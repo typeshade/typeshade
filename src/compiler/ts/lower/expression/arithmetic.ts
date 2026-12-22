@@ -14,7 +14,6 @@ import {
   markKindlessLeaf,
   noteKindlessDivision,
   readingsOf,
-  retargetIntLitCtx,
 } from '../../lit-coerce.js';
 import { broadcastResultType, f64WidenResultType } from '../../numeric.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
@@ -125,13 +124,8 @@ export function lowerArithmeticOf(
         [node.left, node.right].some((n) => twoReadingsOf(n) !== undefined),
       );
       const [l, r] = [left, right];
-      const integerAt = (target: ShaderType, declared = true): Expr | undefined =>
-        integerQuotientIn(
-          (t) => [retargetIntLitCtx(l, node.left, t), retargetIntLitCtx(r, node.right, t)],
-          target,
-          declared,
-          quotient,
-        );
+      const integerAt = (target: ShaderType, declared = true, named = true): Expr | undefined =>
+        integerQuotientIn([l, r], target, declared, named, quotient);
       refusedQuotient =
         contextual !== undefined && intElem(contextual) !== undefined
           ? integerAt(contextual)
