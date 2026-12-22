@@ -30,11 +30,3 @@ export function findUseTypeshadeDirective(text: string): TextSpan | undefined {
 export function hasUseTypeshadeDirective(text: string): boolean {
   return findUseTypeshadeDirective(text) !== undefined;
 }
-
-/**
- * True when `text`, read as a TypeScript file, has a top-level `"use typeshade";` statement
- * at exactly `span` (a span `findUseTypeshadeDirective` returned).
- */
-export function isUseTypeshadeDirective(text: string, span: TextSpan): boolean {
-  return spansIn(text).some((found) => found.start === span.start && found.length === span.length);
-}

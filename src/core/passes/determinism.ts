@@ -1,7 +1,8 @@
 // Implements: Rule 11.5 (docs/language-design.md; traced in reqs/).
 
-import type { Expr, ModuleDecl, ShaderType } from '../ir/index.js';
+import type { Expr, ModuleDecl, ShaderType, Stmt } from '../ir/index.js';
 import { eachExpr, eachStmtExpr } from '../ir/visit.js';
+import { compoundValue } from '../ir/compound-value.js';
 import { proveKernels } from './parallel-loop.js';
 import { SUBGROUP_FOLDS, SUBGROUP_LANE_READS } from '../intrinsics.js';
 import type { DeterminismEntry } from './determinism/types.js';
@@ -162,7 +163,11 @@ export function determinismReport(m: ModuleDecl): readonly DeterminismEntry[] {
   for (const v of m.vars ?? []) if (v.init !== undefined) eachExpr(v.init, visitorFor(v.name));
   for (const fn of m.funcs) {
     const visit = visitorFor(fn.name);
-    for (const s of fn.body) eachStmtExpr(s, (e) => eachExpr(e, visit));
+    const see = (s: Stmt): void => {
+      if (s.s === 'assignOp') eachExpr(compoundValue(s), visit);
+      else eachStmtExpr(s, (e) => eachExpr(e, visit), see);
+    };
+    fn.body.forEach(see);
     for (const hit of orders.get(fn.name) ?? []) add(hit, fn.name);
   }
   return [...rows.values()].map(({ hit, count, where }) => ({ ...hit, count, where: [...where] }));

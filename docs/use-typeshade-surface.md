@@ -5873,6 +5873,28 @@ const { determinism } = compile(source);
 //    accuracy: '2^-11 absolute error for x in [-π, π]', count: 1, where: ['fs'] }]
 ```
 
+The determinism report is two lists. `compile().determinism` lists the operations of a module. A host
+member has no expression in a module, so `hostDeterminism` lists the host members of
+`typeshade/runtime` whose result differs by tier on some input (change 0193). It is a table that a
+person writes and a test holds, and the root `typeshade` exports it with its row type
+`HostDeterminismEntry`. A row has `id`, `kind` (`target`: a rule settles the answer, and one tier
+answers differently on some input), `member`, `input`, `tiers` (what `webgpu`, `cpu` and `webgl2` do),
+an optional `note` and `status` (`held` where a test shows the behaviour, `open` where only a real
+device can show it). The one row is the record of an indirect draw whose first instance is not 0 (§69):
+
+```ts
+import { hostDeterminism } from 'typeshade';
+
+hostDeterminism.find((row) => row.id === 'draw-indirect-first-instance');
+// { id: 'draw-indirect-first-instance', kind: 'target',
+//   member: 'RenderPass.draw, RenderPipeline.draw',
+//   input: 'geometry.indirect, a record whose first instance is not 0',
+//   tiers: { webgpu: 'draws nothing without the device feature indirect-first-instance; …',
+//            cpu: 'draws the first instance', webgl2: 'draws the first instance' },
+//   note: 'WebGPU gives the host no way to see the record, so the runtime cannot refuse it.',
+//   status: 'open' }
+```
+
 The subgroup variant of a kernel function's loop (§65, change 0119) adds no row: the runtime
 selects it only for an operator whose result has one value in every order, so the `order` row of
 an `f32` sum or product, which keeps the tree in every text, is the only row a reduction has.
@@ -6228,9 +6250,16 @@ export function bad(a: mat2x3, b: mat2x3): mat3 {
 ```
 
 **A matrix has `+`, `-` and `*` and nothing else.** `m / n` and `m % n` are refused, because
-neither target defines them, and so are the compound spellings `m /= n` and `m %= n`. `m *= n`
-carries the product rule above: the result has to land back in the target's own shape, which a
-square right operand does.
+neither target defines them, and so are the compound spellings `m /= n` and `m %= n`.
+
+**`*=` by a matrix.** `v *= m` is `v = v * m`, never `m * v`, and `a *= m` is `a = a * m`. Each is
+accepted when the product has the target's type, so `m` is square: as many rows as the vector `v`
+has components, or as many as the matrix `a` has columns. The target is a name, a swizzle of a
+vector (`q.xz *= m`), a field or an element. Any other matrix of the same element type is refused
+with `TS8003`, `Type mismatch: cannot *= vec3 and mat2x3. The product vec3 * mat2x3 is vec2. *= on
+a vec3 takes a mat3x3.` `a *= s` with an `f32` `s` scales the matrix `a`, as `a = a * s` does.
+A kernel loop that multiplies an outer variable by a matrix, or an outer matrix by a number, runs
+on the CPU (§65).
 
 **Builtins.** `transpose(m)` on a `matCxR` gives a `matRxC` — a different type unless the
 matrix is square. `determinant(m)` takes a square matrix only, since a non-square one has
@@ -7170,8 +7199,8 @@ checker cannot see is the compiler's to say too: an argument that may be a secon
 object (`TS8073`), two names of one object in one call (`TS8074`) and a local read before it is
 assigned (`TS8075`). The service shows these diagnostics with its own. A hover is the
 compiler's. On a parameter that the function writes it shows `(parameter) c: Cell`, then
-"The caller's object: this function writes it", that assigning to a field or an element changes
-the object the caller passed, and how WGSL and GLSL ES 3.00 take it. Signature help shows the
+"The caller's object: this function writes it", and that assigning to a field or an element changes
+the object the caller passed. Signature help shows the
 plain signature. The ambient library does not declare `inout<T>` and `out<T>`: a written type
 form is `TS8028` with the removal sentence, in the editor as in the compiler. The call site
 carries no mark. `src/compiler/ts/reference-parameters.test.ts` and
@@ -9896,7 +9925,8 @@ is selected. A smaller upload is a memory result; complete-call speed requires m
 - R3: each write lands on a name declared inside it; on an outer array at `a*i + c`, at one index
   whose coefficient of `i` is loop-invariant, or at `i*W + x` over a nested loop of `x` below `W`,
   with one `W` for the whole loop; on a texture at `vec2(i % W, i / W)`; on a variable it
-  combines, `s += e` (or `*=`, `&=`, `|=`, `^=`, `s = min(s, e)`, `s = max(s, e)`); or on an
+  combines, `s += e` (or `*=`, `&=`, `|=`, `^=`, `s = min(s, e)`, `s = max(s, e)`, and no `*`
+  with a matrix); or on an
   integer array combined at any index, `bins[k] += 1`; or on an array parameter the loop only
   pushes onto, `out.push(v)` (below); or on a `Map` or a `Set` parameter it adds to,
   `m.set(k, v)` or `s.add(k)` (§74). An index is read through the constants it
@@ -9924,6 +9954,7 @@ correct either way. The first sentence names the line and your names, and the se
 | R1   | `This loop runs on the CPU because "stride /= 2" does not step through a range of indices. Step by adding a constant.`                                                       |
 | R2   | `This loop runs on the CPU because line 9 returns from inside it, so whether an iteration runs depends on the ones before it. Record the result in an array and read it after the loop.` |
 | R3   | `This loop runs on the CPU because line 49 writes "nearest", which the next iteration reads. Declare it inside the loop, or combine it with one of += *= min max & \| ^.`   |
+| R3   | `This loop runs on the CPU because line 2 writes "v" with a matrix product, which depends on the order of the iterations. Declare it inside the loop if each iteration starts it over.` |
 | R3   | `This loop runs on the CPU because line 4 writes "b[idx[i]]", an element two iterations can share. Write at an index made from "i".`                                        |
 | R4   | `This loop runs on the CPU because line 9 reads "out[i - 1]", which another iteration writes. Read from an array the loop does not write.`                                  |
 | R5   | `This loop runs on the CPU because line 7 calls "tally", which writes "calls". Return the value from "tally" and combine it in the loop instead.`                           |
@@ -10030,7 +10061,10 @@ same way until one is left, and the variable is combined with that last. On WebG
 loop's dispatch and one more per level of partials; the CPU tier and the oracle run the same tree,
 so a sum is the same bits everywhere. It is not the order TypeScript adds in: an `f32` sum of many
 values differs from the sequential reading in the last places, and the tree is the more accurate
-of the two. `compile().determinism` lists each floating-point sum and product a kernel function
+of the two. A product with a matrix is not folded, since it depends on the order: a loop that writes
+`v *= m`, `v = m * v` or `a = a * m` on an outer variable runs on the CPU, in the order of the
+iterations (TS8070). A loop that multiplies an outer matrix by a number, `a *= x`, runs on the CPU
+too: a kernel loop does not combine a matrix with `*` yet. `compile().determinism` lists each floating-point sum and product a kernel function
 reduces as an `order` row (§38). An `f32` `min` or `max` starts from the largest finite `f32`, since WGSL lets a driver
 assume no infinity. The function's `return` then runs on the CPU tier with what the GPU folded; a
 `return` that reads an array's elements, and a statement a later loop replays that reads a
@@ -10417,6 +10451,9 @@ The exported `recommendFp64Flavor(signals)` helper remains available for those p
 `DeviceOptions` rejects combinations of `prefer` and `device` in TypeScript and at runtime.
 It is now a union: compose custom host options with `DeviceOptions & { label?: string }`.
 An interface that extended the previous `DeviceOptions` interface must migrate to that intersection.
+`createDevice()` refuses a key that `DeviceOptions` does not take, one that holds `undefined` among
+them, so take the host's own keys off before the call. A misspelled key is a `TypeError`:
+`createDevice() sets preffer, which DeviceOptions does not take; DeviceOptions takes the keys limits, features, poolBytes, fp64Flavor, subgroups, timeBudgetMs, programs, console, consoleBytes, emit, prefer and device.`
 
 **A long kernel in chunks.** A GPU watchdog resets a device whose one submission runs too long:
 Windows after about two seconds, iOS Safari with no reason. A kernel that iterates inside one
@@ -11936,12 +11973,12 @@ await frame.submit(); // console lines print here
     whose first instance is not 0 needs the device feature `indirect-first-instance`, which
     `createDevice({ features: ['indirect-first-instance'] })` requests. A device without it draws
     nothing for that record. WebGPU gives the host no way to see the record, so the runtime cannot
-    say so. This is a divergence between devices of WebGPU. No `target` row exists for it yet: a
-    separate proposal adds a row kind for a host member (change 0185, V13). What a record whose
+    say so. This is a divergence between devices of WebGPU. The row `draw-indirect-first-instance` of
+    `hostDeterminism` lists it (§38, change 0193). What a record whose
     counts pass the vertex buffer or the index buffer does on WebGPU is not measured yet.
-  - **The CPU tier** calls the same two members of its RHI. `draw()` writes the host copy into a
-    pooled buffer, so the CPU tier matches WebGPU: a host `set()` between `draw()` and `submit()` is
-    not seen. It draws the first vertex, first index, base vertex and first instance of the record.
+  - **The CPU tier** calls the same two members of its RHI. `draw()` writes the host copy into one
+    buffer of the `Buffer`, as WebGPU does, so the CPU tier matches WebGPU: a host `set()` between
+    `draw()` and `submit()` is not seen. It draws the first vertex, first index, base vertex and first instance of the record.
     It refuses the counts past the vertex buffer or the index buffer when the pass runs, with the
     text of the CPU tier for a direct draw, for example `The indexed draw reads 3 indices from 4,
     past the index buffer's 6.` The pool rounds up the size of its buffer, so a slice of an index
@@ -11968,10 +12005,13 @@ await frame.submit(); // console lines print here
   wrote), and a `set()` that waits behind queued calls. In the other cases that make WebGL2 read
   when the pass runs (a call wrote the `Buffer` and `read()` has not brought it back, or its newest
   contents are on the device) `set()` throws, so no host write reaches the draw. Draws that read
-  one `Buffer` share its device buffer on WebGPU and on WebGL2: when a `set()` comes between two
-  `draw()` calls, in one pass or in two frames, both draws show the later copy. The CPU tier takes a
-  pooled buffer of the record for each `draw()`, so each draw there shows its own copy of the
-  record. It takes no other resident `Buffer` yet: a vertex, index or binding `Buffer` of a draw on
+  one `Buffer` share one copy of it on the three tiers: when a `set()` comes between two `draw()`
+  calls, in one pass or in two frames, and the frame of the first call is not submitted before the
+  second call, both draws show the later copy. This holds for the record
+  too: WebGPU and the CPU tier share one device buffer of it, and WebGL2 shares one host copy of it.
+  When the later `set()` changes the length of the record, WebGL2 refuses an earlier draw that
+  reads past the new length when the pass runs, and the CPU tier gives that draw the old buffer.
+  The CPU tier takes no other resident `Buffer` yet: a vertex, index or binding `Buffer` of a draw on
   the CPU tier throws (V2 of the I2 record of change 0185). The escape hatch `RenderPipeline.draw` takes the same `Geometry`, with and
   without `host.encoder`. This form has no run of records in one call, and it takes no host
   `GPUBuffer` as `indirect`: `RenderPass.raw` (Rule 11.17) is the escape hatch.

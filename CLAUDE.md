@@ -334,6 +334,16 @@ ready for review. A draft runs no CI gate, so no CI result stands in for them. C
 gates on a ready pull request, and a red check costs a round trip. The installed Git hooks run the documentation checks above;
 the build, the lint, the format check and the tests are yours to run.
 
+A push, a draft and a manual run of CI skip the steps of `ci.yml` that only a pull request runs.
+On 2026-12-22 change 0198 failed on one of them after a manual run was green, and it needed a new
+branch. So, before you mark a pull request ready:
+
+1. Commit the work and fetch `origin/main`.
+2. Run `bun run pr:checks --title "<title>" --body-file <file>` with the title and the body of the
+   pull request. It reads those steps from `ci.yml` and runs them at the same time.
+3. When a public export or its type changed, run
+   `bun scripts/run-tests.ts src/api-surface.test.ts`.
+
 ## Merging
 
 `main` is protected by a GitHub ruleset: a pull request, a Code Owner review (`.github/CODEOWNERS`)
