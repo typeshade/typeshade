@@ -7,6 +7,7 @@ export type Helper =
   | 'matTransposeShaped'
   | 'setMatColumn'
   | 'setMatElement'
+  | 'elementAt'
   | 'outsideElement'
   | 'splat'
   | 'swiz'

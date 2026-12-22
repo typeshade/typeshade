@@ -26,7 +26,7 @@ import {
   setMatColumn,
   setMatElement,
 } from './cpu-runtime/matrix.js';
-import { hasSlot, outsideElement } from './cpu-runtime/element-write.js';
+import { elementAt, hasSlot, outsideElement } from './cpu-runtime/element-write.js';
 import { GPU_STUBS } from './cpu-runtime/gpu-stubs.js';
 import {
   convertComponent,
@@ -50,6 +50,7 @@ export interface CodegenRuntime {
   matTransposeShaped: typeof matTransposeShaped;
   setMatColumn: typeof setMatColumn;
   setMatElement: typeof setMatElement;
+  elementAt: typeof elementAt;
   outsideElement: typeof outsideElement;
   matMulShaped: typeof matMulShaped;
   vecMatShaped: typeof vecMatShaped;
@@ -168,6 +169,7 @@ export function createRuntimeOver(
     matTransposeShaped,
     setMatColumn,
     setMatElement,
+    elementAt,
     outsideElement,
     B: tables.B,
     L: tables.L,

@@ -17,6 +17,15 @@ export function hasSlot(list: unknown, i: number, extent?: number): list is CpuV
   return i >= 0 && i < list.length && (extent === undefined || i < extent);
 }
 
+export function elementAt(
+  list: CpuValue[],
+  i: number,
+  extent: number | undefined,
+  zero: () => CpuValue,
+): CpuValue {
+  return hasSlot(list, i, extent) ? list[i]! : outsideElement(list, extent, zero);
+}
+
 export function outsideElement(
   list: CpuValue[],
   extent: number | undefined,

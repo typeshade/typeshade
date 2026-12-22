@@ -62,6 +62,10 @@ export function clampedElement(e: IndexExpr, w: PlaceSpeller): string {
   };
   const list = hold(w.expr(e.base));
   const i = hold(w.expr(e.idx));
+  if (typeExtent(e.base.type) === undefined) {
+    const other = `${w.helper('elementAt')}(${list}, ${i}, undefined, () => ${zeroValue(e.type, w)})`;
+    return `(${[...pre, `${list}[${i}] ?? ${other}`].join(', ')})`;
+  }
   const test = insideTest(list, i, e);
   return `(${[...pre, `${test} ? ${list}[${i}] : ${outside(list, e, w)}`].join(', ')})`;
 }

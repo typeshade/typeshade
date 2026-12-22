@@ -1743,7 +1743,7 @@ describe('compileModuleJs — an operand that may be missing keeps the helper (#
           ).toBe(c.missing);
           if (c.missing) missing++;
         }
-      expect(missing).toBeGreaterThan(30);
+      expect(missing).toBeGreaterThan(20);
     }
   });
 

@@ -1,6 +1,6 @@
 import type { Expr, ShaderType } from '../ir/index.js';
 import type { Place } from './column-element.js';
-import { hasSlot, outsideElement, typeExtent } from './element-write.js';
+import { elementAt, hasSlot, typeExtent } from './element-write.js';
 import { cloneValue, type CpuStruct, type CpuValue, fieldIndex, isArr } from './values.js';
 
 type PathStep = Extract<Expr, { op: 'member' | 'index' }>;
@@ -29,9 +29,8 @@ export function elementOf(
 ): Located {
   const list = base.value as unknown as CpuValue[];
   const extent = typeExtent(e.base.type);
-  const inside = hasSlot(list, i, extent);
-  const value = inside ? list[i]! : outsideElement(list, extent, () => zero(e.type));
-  return { value, inside: base.inside && inside };
+  const value = elementAt(list, i, extent, () => zero(e.type));
+  return { value, inside: base.inside && hasSlot(list, i, extent) };
 }
 
 export function locate(e: Expr, evaluate: (e: Expr) => CpuValue, zero: Zero): Located {
