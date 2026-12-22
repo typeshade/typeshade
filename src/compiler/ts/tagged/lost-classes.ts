@@ -18,7 +18,9 @@ interface Step {
   readonly from: string;
   readonly to: string;
   readonly down: boolean;
+  readonly fresh: boolean;
   readonly node: ts.Node;
+  readonly use: ts.Node | 'any';
 }
 
 interface Lost {
@@ -67,7 +69,8 @@ export function mayHold(cls: string, sourceFile: ts.SourceFile, scope: LoweringS
 }
 
 export function stepToUntagged(step: Step, sourceFile: ts.SourceFile, scope: LoweringScope): void {
-  if (isTaggedBase(sourceFile, step.to) || onlyReadsFields(step.node, step.to, scope)) return;
+  if (isTaggedBase(sourceFile, step.to)) return;
+  if (step.use !== 'any' && onlyReadsFields(step.use, step.to, scope)) return;
   recordOf(sourceFile, scope).steps.push(step);
 }
 
@@ -107,13 +110,13 @@ function lostClasses(record: ClassRecord, sourceFile: ts.SourceFile): Map<string
   for (let grew = true; grew;) {
     grew = false;
     for (const step of record.steps) {
-      const { from, to, down } = step;
+      const { from, to, down, fresh } = step;
       const { below } = lost.get(to) ?? { below: new Set<string>() };
       const size = below.size;
       if (!down) below.add(from);
-      if (down || isTaggedBase(sourceFile, from))
+      if (down || (!fresh && isTaggedBase(sourceFile, from)))
         for (const one of heldBelow(down ? to : from, record)) below.add(one);
-      for (const one of (down ? undefined : lost.get(from)?.below) ?? []) below.add(one);
+      for (const one of (down || fresh ? undefined : lost.get(from)?.below) ?? []) below.add(one);
       if (below.size === size) continue;
       grew = true;
       if (!lost.has(to)) lost.set(to, { below, step });
@@ -150,24 +153,34 @@ export function settleLostClasses(sourceFile: ts.SourceFile): {
     new Set([...(upcastBefore.get(sourceFile) ?? []), ...record.upcast]),
   );
   const refusals: TsCompilerDiagnostic[] = [];
-  for (const [cls, { below, step }] of lostClasses(record, sourceFile)) {
-    const missed = [...below].find((one) => isAskedApart(cls, one, record));
-    if (missed === undefined) continue;
-    if (tagEligible(cls, record.scope)) {
-      wantTagForLost(sourceFile, cls, step.from);
-      continue;
+  const lost = lostClasses(record, sourceFile);
+  const settled = new Set<string>();
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const [cls, { below, step }] of lost) {
+      if (settled.has(cls)) continue;
+      const missed = [...below].find((one) => isAskedApart(cls, one, record));
+      if (missed === undefined) continue;
+      settled.add(cls);
+      grew = true;
+      if (tagEligible(cls, record.scope)) {
+        wantTagForLost(sourceFile, cls, step.from);
+        for (const { from, to, down, fresh } of record.steps)
+          if (to === cls && !down && !fresh) record.lifted.add(from);
+        continue;
+      }
+      refusals.push(
+        makeDiagnostic(
+          sourceFile,
+          step.node,
+          `A value typed "${shown(cls)}" can hold a "${shown(missed)}" here, and its class is asked ` +
+            `for at run time. "${shown(cls)}" or a class below it has a setter, a method that ` +
+            `returns "this" or a method that takes a function, so the value cannot keep its class ` +
+            `yet. Keep the value typed "${shown(step.from)}" where its class is asked for (Rule 8.9).`,
+          TS_CODES.UNSUPPORTED,
+        ),
+      );
     }
-    refusals.push(
-      makeDiagnostic(
-        sourceFile,
-        step.node,
-        `A value typed "${shown(cls)}" can hold a "${shown(missed)}" here, and its class is asked ` +
-          `for at run time. "${shown(cls)}" or a class below it has a setter, a method that ` +
-          `returns "this" or a method that takes a function, so the value cannot keep its class ` +
-          `yet. Keep the value typed "${shown(step.from)}" where its class is asked for (Rule 8.9).`,
-        TS_CODES.UNSUPPORTED,
-      ),
-    );
   }
   return { refusals, again };
 }

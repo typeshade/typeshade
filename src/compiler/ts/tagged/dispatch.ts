@@ -4,7 +4,8 @@ import { structT, u32T, type ShaderType } from '../../../core/ir/types.js';
 import { TS_CODES } from '../codes.js';
 import { classOfStruct, type LoweringScope } from '../context.js';
 import { pushDiag } from '../lower/class-methods/push-diag.js';
-import { defaultText, shareParamDefaults } from '../lower/param-defaults.js';
+import { declarationOf } from '../lower/closures.js';
+import { defaultNodeOf, shareParamDefaults } from '../lower/param-defaults.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { memberFunctionOf } from '../lower/class-access/checks.js';
 import { zeroExprOf } from '../lower/class-methods/construct.js';
@@ -17,8 +18,25 @@ import { isTaggedBase } from './state.js';
 
 export type Role = 'method' | 'get' | 'set';
 
+function sameDefault(
+  a: ts.Expression | 'absent' | undefined,
+  b: ts.Expression | 'absent' | undefined,
+): boolean {
+  if (typeof a !== 'object' || typeof b !== 'object') return a === b;
+  if (a === b) return true;
+  if (a.getText() !== b.getText()) return false;
+  const named = (node: ts.Node): (ts.Node | undefined)[] =>
+    ts.isIdentifier(node)
+      ? [declarationOf(node)]
+      : node.getChildren().flatMap((child) => named(child));
+  const inB = named(b);
+  return named(a).every((decl, i) => decl === inB[i]);
+}
+
 function anotherDefault(target: FuncDecl, decl: FuncDecl, given: number): boolean {
-  return decl.params.some((_, i) => i > given && defaultText(target, i) !== defaultText(decl, i));
+  return decl.params.some(
+    (_, i) => i > given && !sameDefault(defaultNodeOf(target, i), defaultNodeOf(decl, i)),
+  );
 }
 
 function resultOf(

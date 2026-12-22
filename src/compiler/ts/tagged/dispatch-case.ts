@@ -78,6 +78,7 @@ function argumentsFor(t: Target, shape: DispatchShape): Expr[] | { readonly unli
       node,
       scope,
       sourceFile,
+      'any',
     );
     if (!same(value.type, want.type))
       return { unlike: `takes ${authorTypeText(want.type)} as "${want.name}"` };

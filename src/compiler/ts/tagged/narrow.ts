@@ -89,7 +89,11 @@ export function narrowIdentifier(
   if (cls === undefined || cls === base || isWriteRoot(node)) return value;
   if (!familyOf(base, scope.classOrigins()).includes(cls)) return value;
   if (dispatchedThroughBase(node, base, cls, scope)) return value;
-  stepToUntagged({ from: base, to: cls, down: true, node }, sourceFile, scope);
+  stepToUntagged(
+    { from: base, to: cls, down: true, fresh: false, node, use: node },
+    sourceFile,
+    scope,
+  );
   return lowerFromTagged(value, base, cls, scope) ?? value;
 }
 

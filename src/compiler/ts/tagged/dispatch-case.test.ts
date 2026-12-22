@@ -122,6 +122,35 @@ describe('a call that picks its method by the tag, with overrides that differ (R
     expect(valuesAt(source)).toEqual([want, want, want]);
   });
 
+  it('an argument keeps its class when only a field of the result is read', () => {
+    const source = program(
+      `class S { s: f32 = 2.; q(): f32 { return 7.; } }
+class R extends S { r: f32 = 3.; }
+class R2 extends R { q(): f32 { return 8.; } }
+class O { s: f32 = 0.; constructor(s: f32) { this.s = s; } }
+class C { v: f32 = 1.; k(x: R): O { return new O(x.q()); } }
+class D extends C { k(x: S): O { return new O(x.q() * 10.); } }
+function h(c: C): f32 { return c.k(new R2()).s; }`,
+      'h(new D()) + h(new C())',
+    );
+    expect(typeScriptValue(source)).toBe(88);
+    expect(valuesAt(source)).toEqual([88, 88, 88]);
+  });
+
+  it('a default of the same text that names another constant is another default', () => {
+    bothRefuse(
+      program(
+        `const K: f32 = 2.;
+class C { v: f32 = 1.; k(x: f32 = K): f32 { return x; } }
+namespace M { const K: f32 = 3.; export class D extends C { d: f32 = 6.; k(x: f32 = K): f32 { return x; } } }
+function g(c: C): f32 { return c.k(); }`,
+        'g(new M.D()) + g(new C()) * 100.',
+      ),
+      'TS8099',
+      '"C.k" runs "M.D.k" for a "M.D", which gives an argument another default, unlike the one it is called as. This is not supported yet: write both alike, or call it on a value typed "M.D" (Rule 8.9).',
+    );
+  });
+
   it('an abstract class with one class below it', () => {
     const source = program(
       `abstract class S { v: f32 = 1.; abstract area(): f32; twice(): f32 { return this.area() * 2.; } }

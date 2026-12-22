@@ -38,12 +38,8 @@ import {
   withheldTableOf,
 } from '../context/field-tables.js';
 import { checkDefiniteAssignment } from '../definite.js';
-import {
-  diagnosticAtSpan,
-  makeDiagnostic,
-  noteUse,
-  type TsCompilerDiagnostic,
-} from '../diagnostic.js';
+import { diagnosticAtSpan, makeDiagnostic, noteUse } from '../diagnostic.js';
+import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { askedBy, recordAskers } from '../function-askers.js';
 import { instanceUsesOf } from '../generic-structs.js';
 import { currentTypeArguments, instanceName, withTypeArguments } from '../generics.js';
@@ -166,7 +162,8 @@ import { settleMadeArray } from './made-array/settle.js';
 import { resourceStructsOf } from './function/resource-structs.js';
 import { InstanceSaid } from './function/instance-said.js';
 import { pushDiag } from './push-diag.js';
-import { registerClassCopy, type ClassFunction, type Receiver } from './class-methods/model.js';
+import type { ClassFunction, Receiver } from './class-methods/model.js';
+import { copyOf, registerClassCopy } from './class-methods/model.js';
 export { pushDiag };
 
 export function lowerSourceFunctions(
@@ -478,7 +475,7 @@ export function lowerSourceFunctions(
     const fill = pendingFill.get(stub);
     if (fill === undefined) return true;
     pendingFill.delete(stub);
-    if (fill()) return true;
+    if (declared.outside(fill)) return true;
     pendingFill.set(stub, fill);
     return false;
   };
@@ -629,8 +626,8 @@ export function lowerSourceFunctions(
     writtenAs.set(name, o.shown);
     const captured = file.captures.get(o.stub.name);
     if (captured !== undefined) file.captures.set(name, captured);
-    byType.set(typeKey(t), askedBy(copy, o.stub));
-    inCopy(name, () => o.refill(copy));
+    byType.set(typeKey(t), askedBy(copyOf(copy, o.stub), o.stub));
+    inCopy(name, () => declared.outside(() => o.refill(copy)));
     return copy;
   };
   const localsOfCopy = (
@@ -1368,7 +1365,7 @@ export function lowerSourceFunctions(
       cf.receiver === undefined || cf.receiver.mode === 'ctor'
         ? cf.receiver
         : { ...cf.receiver, mode: writes ? 'inout' : 'param' };
-    const said = saidFor(cf);
+    const said = declared.running ?? saidFor(cf);
     copies.enter(cf.stub.name, stub);
     try {
       const handed = new Map<string, string>();

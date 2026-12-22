@@ -11,14 +11,129 @@ const names = (id: ts.Identifier): boolean => {
   return !(ts.isTypeReferenceNode(parent) || ts.isPropertyDeclaration(parent));
 };
 
-function parameterOf(call: ts.CallExpression, arg: ts.Node): ts.ParameterDeclaration | undefined {
-  if (!ts.isIdentifier(call.expression)) return undefined;
-  const callee = declarationOf(call.expression);
-  if (callee === undefined || !ts.isFunctionDeclaration(callee) || callee.body === undefined)
+const functionOf = (decl: ts.Node | undefined): ts.FunctionLikeDeclaration | undefined => {
+  if (decl === undefined) return undefined;
+  if (ts.isFunctionDeclaration(decl)) return decl;
+  if (!ts.isVariableDeclaration(decl) || (decl.parent.flags & ts.NodeFlags.Const) === 0)
     return undefined;
-  const param = callee.parameters[call.arguments.findIndex((a) => a === arg)];
-  return param?.dotDotDotToken === undefined ? param : undefined;
+  const value = decl.initializer;
+  return value !== undefined && (ts.isArrowFunction(value) || ts.isFunctionExpression(value))
+    ? value
+    : undefined;
+};
+
+function memberOf(holder: ts.Node | undefined, name: string): ts.Node | undefined {
+  if (holder === undefined) return undefined;
+  if (ts.isClassDeclaration(holder))
+    return holder.members.find(
+      (m) =>
+        ts.isMethodDeclaration(m) &&
+        ts.isIdentifier(m.name) &&
+        m.name.text === name &&
+        ts.getModifiers(m)?.some((k) => k.kind === ts.SyntaxKind.StaticKeyword) === true,
+    );
+  if (!ts.isModuleDeclaration(holder) || holder.body === undefined) return undefined;
+  if (!ts.isModuleBlock(holder.body)) return undefined;
+  for (const st of holder.body.statements) {
+    if (ts.isFunctionDeclaration(st) && st.name?.text === name) return st;
+    if (!ts.isVariableStatement(st)) continue;
+    const hit = st.declarationList.declarations.find(
+      (d) => ts.isIdentifier(d.name) && d.name.text === name,
+    );
+    if (hit !== undefined) return hit;
+  }
+  return undefined;
 }
+
+function everyNode(root: ts.Node, test: (node: ts.Node) => boolean): boolean {
+  return test(root) && ts.forEachChild(root, (child) => !everyNode(child, test)) !== true;
+}
+
+function methodsNamed(name: string, sourceFile: ts.SourceFile): ts.MethodDeclaration[] {
+  const found: ts.MethodDeclaration[] = [];
+  everyNode(sourceFile, (node) => {
+    if (ts.isMethodDeclaration(node) && textOf(node.name) === name) found.push(node);
+    return true;
+  });
+  return found;
+}
+
+const textOf = (name: ts.PropertyName): string | undefined =>
+  ts.isIdentifier(name) || ts.isPrivateIdentifier(name) ? name.text : undefined;
+
+function calleesOf(called: ts.Expression): readonly ts.FunctionLikeDeclaration[] {
+  if (ts.isIdentifier(called)) {
+    const callee = functionOf(declarationOf(called));
+    return callee === undefined ? [] : [callee];
+  }
+  if (!ts.isPropertyAccessExpression(called)) return [];
+  const holder = ts.isIdentifier(called.expression) ? declarationOf(called.expression) : undefined;
+  if (holder === undefined || !(ts.isClassDeclaration(holder) || ts.isModuleDeclaration(holder)))
+    return isHeldFunction(called)
+      ? []
+      : methodsNamed(called.name.text, called.getSourceFile()).filter((m) => m.body !== undefined);
+  const member = memberOf(holder, called.name.text);
+  const callee =
+    member !== undefined && ts.isMethodDeclaration(member) ? member : functionOf(member);
+  return callee === undefined ? [] : [callee];
+}
+
+const holdsValue = (node: ts.Node): node is ts.NamedDeclaration =>
+  ts.isPropertyDeclaration(node) ||
+  ts.isPropertyAssignment(node) ||
+  ts.isShorthandPropertyAssignment(node) ||
+  ts.isGetAccessor(node) ||
+  (ts.isParameter(node) &&
+    ts.isIdentifier(node.name) &&
+    ts.isParameterPropertyDeclaration(node, node.parent));
+
+const isHeldFunction = (called: ts.PropertyAccessExpression): boolean =>
+  !everyNode(
+    called.getSourceFile(),
+    (node) => !holdsValue(node) || textOf(node.name as ts.PropertyName) !== called.name.text,
+  );
+
+function parametersOf(
+  call: ts.CallExpression,
+  arg: ts.Node,
+): readonly ts.ParameterDeclaration[] | undefined {
+  const at = call.arguments.findIndex((a) => a === arg);
+  const params = calleesOf(call.expression).map((callee) =>
+    callee.body === undefined ? undefined : callee.parameters[at],
+  );
+  return params.length > 0 && params.every((p) => p !== undefined && p.dotDotDotToken === undefined)
+    ? (params as readonly ts.ParameterDeclaration[])
+    : undefined;
+}
+
+function everyResultReadsField(
+  from: ts.Node,
+  cls: string,
+  scope: LoweringScope,
+  seen: Set<ts.Node>,
+): boolean {
+  let at = from;
+  while (!ts.isFunctionLike(at) && !ts.isSourceFile(at)) at = at.parent;
+  if (!ts.isFunctionDeclaration(at) || at.name === undefined) return false;
+  if (seen.has(at)) return true;
+  seen.add(at);
+  const { name } = at;
+  return everyNode(at.getSourceFile(), (node) => {
+    if (!ts.isIdentifier(node) || node === name || node.text !== name.text) return true;
+    if (ts.isPropertyAccessExpression(node.parent) && node.parent.name === node) return false;
+    if (declarationOf(node) !== at) return true;
+    return (
+      ts.isCallExpression(node.parent) &&
+      node.parent.expression === node &&
+      onlyReadsFields(node.parent, cls, scope, seen)
+    );
+  });
+}
+
+const isPlainWrite = (node: ts.Node): node is ts.BinaryExpression =>
+  ts.isBinaryExpression(node) &&
+  node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+  ts.isExpressionStatement(node.parent);
 
 function everyUseReadsField(
   decl: Named,
@@ -53,11 +168,23 @@ export function onlyReadsFields(
   while (ts.isParenthesizedExpression(at.parent) || ts.isAssertionExpression(at.parent))
     at = at.parent;
   const { parent } = at;
+  if (ts.isConditionalExpression(parent) && parent.condition !== at)
+    return onlyReadsFields(parent, cls, scope, seen);
+  if (isPlainWrite(parent)) {
+    if (parent.left === at) return true;
+    const target = ts.isIdentifier(parent.left) ? declarationOf(parent.left) : undefined;
+    return (
+      target !== undefined &&
+      (ts.isVariableDeclaration(target) || ts.isParameter(target)) &&
+      everyUseReadsField(target, cls, scope, seen)
+    );
+  }
   if (ts.isPropertyAccessExpression(parent))
     return parent.expression === at && scope.fieldType(cls, parent.name.text) !== undefined;
   if (ts.isVariableDeclaration(parent) && parent.initializer === at)
     return everyUseReadsField(parent, cls, scope, seen);
+  if (ts.isReturnStatement(parent)) return everyResultReadsField(parent, cls, scope, seen);
   if (!ts.isCallExpression(parent)) return false;
-  const param = parameterOf(parent, at);
-  return param !== undefined && everyUseReadsField(param, cls, scope, seen);
+  const params = parametersOf(parent, at);
+  return params?.every((param) => everyUseReadsField(param, cls, scope, seen)) === true;
 }

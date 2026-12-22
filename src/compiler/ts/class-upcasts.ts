@@ -201,6 +201,7 @@ export function readonlyClassUpcast(
   node: ts.Node,
   scope: LoweringScope,
   sourceFile: ts.SourceFile,
+  use: ts.Node | 'any' = node,
 ): Expr {
   if (want?.kind !== 'struct' || expr.type.kind !== 'struct' || expr.type.name === want.name)
     return expr;
@@ -228,7 +229,11 @@ export function readonlyClassUpcast(
   )
     return expr;
   if (projectedWrites(base, new Set(fields.map((f) => f.name)), scope, sourceFile)) return expr;
-  stepToUntagged({ from: derived, to: base, down: false, node }, sourceFile, scope);
+  stepToUntagged(
+    { from: derived, to: base, down: false, fresh: isFreshObject(expr), node, use },
+    sourceFile,
+    scope,
+  );
   const from = expr.type;
   const helper = scope.buildFunction(
     `class-upcast:${derived}:${base}`,
