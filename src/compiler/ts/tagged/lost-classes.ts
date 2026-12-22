@@ -24,8 +24,7 @@ interface Step {
 }
 
 interface Lost {
-  readonly below: Set<string>;
-  readonly step: Step;
+  readonly below: Map<string, Step>;
 }
 
 interface ClassRecord {
@@ -105,22 +104,30 @@ const heldBelow = (cls: string, { upcast, scope }: ClassRecord): string[] =>
     .slice(1)
     .filter((name) => upcast.has(name));
 
+function lostAt(
+  { from, to, down, fresh }: Step,
+  lost: ReadonlyMap<string, Lost>,
+  record: ClassRecord,
+  sourceFile: ts.SourceFile,
+): string[] {
+  if (down) return heldBelow(to, record);
+  if (fresh) return [from];
+  const held = isTaggedBase(sourceFile, from) ? heldBelow(from, record) : [];
+  return [from, ...held, ...(lost.get(from)?.below.keys() ?? [])];
+}
+
 function lostClasses(record: ClassRecord, sourceFile: ts.SourceFile): Map<string, Lost> {
   const lost = new Map<string, Lost>();
   for (let grew = true; grew;) {
     grew = false;
-    for (const step of record.steps) {
-      const { from, to, down, fresh } = step;
-      const { below } = lost.get(to) ?? { below: new Set<string>() };
-      const size = below.size;
-      if (!down) below.add(from);
-      if (down || (!fresh && isTaggedBase(sourceFile, from)))
-        for (const one of heldBelow(down ? to : from, record)) below.add(one);
-      for (const one of (down || fresh ? undefined : lost.get(from)?.below) ?? []) below.add(one);
-      if (below.size === size) continue;
-      grew = true;
-      if (!lost.has(to)) lost.set(to, { below, step });
-    }
+    for (const step of record.steps)
+      for (const one of lostAt(step, lost, record, sourceFile)) {
+        const at = lost.get(step.to) ?? { below: new Map<string, Step>() };
+        lost.set(step.to, at);
+        if (at.below.has(one)) continue;
+        at.below.set(one, step);
+        grew = true;
+      }
   }
   return lost;
 }
@@ -157,14 +164,15 @@ export function settleLostClasses(sourceFile: ts.SourceFile): {
   const settled = new Set<string>();
   for (let grew = true; grew;) {
     grew = false;
-    for (const [cls, { below, step }] of lost) {
+    for (const [cls, { below }] of lost) {
       if (settled.has(cls)) continue;
-      const missed = [...below].find((one) => isAskedApart(cls, one, record));
-      if (missed === undefined) continue;
+      const hit = [...below].find(([one]) => isAskedApart(cls, one, record));
+      if (hit === undefined) continue;
+      const [missed, step] = hit;
       settled.add(cls);
       grew = true;
       if (tagEligible(cls, record.scope)) {
-        wantTagForLost(sourceFile, cls, step.from);
+        wantTagForLost(sourceFile, cls, step);
         for (const { from, to, down, fresh } of record.steps)
           if (to === cls && !down && !fresh) record.lifted.add(from);
         continue;

@@ -276,7 +276,7 @@ describe('a class that a binding holds stays plain while no lost class is asked 
     bothRefuse(
       program(HELD + functions, 'n(new D())'),
       'TS8002',
-      '"C" is held by the binding "u", and a value of a class with subclasses carries a tag and the fields of each subclass, which have no host layout. "C" has a tag here because a value typed "B" becomes a "C", and a call or a test then asks for its class. Keep that value typed "B" in the parameter, the field or the list that takes it, or pass or store the field that you read in its place.',
+      '"C" is held by the binding "u", and a value of a class with subclasses carries a tag and the fields of each subclass, which have no host layout. "C" has a tag here because a value typed "B" becomes a "C", and a call or a test then asks for its class. Keep that value typed "B" in each place that takes it (a local, a parameter, a result, a field, a list), or pass or store the field that you read in its place.',
     );
   });
 });
@@ -333,7 +333,7 @@ describe('a value that only has its fields read is followed through (Rule 8.9)',
     bothRefuse(
       program(STORED + functions, twice),
       'TS8002',
-      '"B" is held by the binding "s", and a value of a class with subclasses carries a tag and the fields of each subclass, which have no host layout. "B" has a tag here because a value typed "C" becomes a "B", and a call or a test then asks for its class. Keep that value typed "C" in the parameter, the field or the list that takes it, or pass or store the field that you read in its place.',
+      '"B" is held by the binding "s", and a value of a class with subclasses carries a tag and the fields of each subclass, which have no host layout. "B" has a tag here because a value typed "C" becomes a "B", and a call or a test then asks for its class. Keep that value typed "C" in each place that takes it (a local, a parameter, a result, a field, a list), or pass or store the field that you read in its place. A function that also takes a "B" can be generic: "<T extends B>".',
     );
   });
 
@@ -384,7 +384,7 @@ ${functions}`,
       bothRefuse(
         program(STORED + held, twice),
         'TS8002',
-        '"B" is held by the binding "s", and a value of a class with subclasses carries a tag and the fields of each subclass, which have no host layout. "B" has a tag here because a value typed "C" becomes a "B", and a call or a test then asks for its class. Keep that value typed "C" in the parameter, the field or the list that takes it, or pass or store the field that you read in its place.',
+        '"B" is held by the binding "s", and a value of a class with subclasses carries a tag and the fields of each subclass, which have no host layout. "B" has a tag here because a value typed "C" becomes a "B", and a call or a test then asks for its class. Keep that value typed "C" in each place that takes it (a local, a parameter, a result, a field, a list), or pass or store the field that you read in its place. A function that also takes a "B" can be generic: "<T extends B>".',
       );
       for (const edit of edits) {
         const source = program(STORED + edit, twice);
@@ -393,6 +393,33 @@ ${functions}`,
       }
     },
   );
+
+  it('a method of a class in a namespace is followed too', () => {
+    const inNamespace = `${STORED}namespace N { export class V<T> { z: f32 = 0.; k(b: B): f32 { return b.v; } } }
+`;
+    for (const made of ['return new N.V<f32>().k(c)', 'const n = new N.V<f32>(); return n.k(c)'])
+      expect(
+        valuesAt(program(`${inNamespace}function j(c: C): f32 { ${made} + c.q(); }`, twice)),
+      ).toEqual([210, 210, 210]);
+  });
+
+  it('the refusal names the value that loses its class, and a generic function takes both', () => {
+    const three = `${STORED}class E extends B { e: f32 = 3.; }
+function rd(e: E): f32 { const xs: array<B, 1> = [e]; return xs[0].v; }
+`;
+    const j = 'function j(c: C): f32 { return rd(new E()) + k(c) + k(new B()) * 0.; }';
+    bothRefuse(
+      program(`${three}function k(b: B): f32 { return b.q(); }\n${j}`, twice),
+      'TS8002',
+      '"B" is held by the binding "s", and a value of a class with subclasses carries a tag and the fields of each subclass, which have no host layout. "B" has a tag here because a value typed "C" becomes a "B", and a call or a test then asks for its class. Keep that value typed "C" in each place that takes it (a local, a parameter, a result, a field, a list), or pass or store the field that you read in its place. A function that also takes a "B" can be generic: "<T extends B>".',
+    );
+    const source = program(
+      `${three}function k<T extends B>(b: T): f32 { return b.q(); }\n${j}`,
+      twice,
+    );
+    expect(typeScriptValue(withoutBinding(source))).toBe(210);
+    expect(valuesAt(source)).toEqual([210, 210, 210]);
+  });
 
   it('a new object has its own class, whatever a value of its type can hold', () => {
     const source = program(
