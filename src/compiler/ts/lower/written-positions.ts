@@ -9,13 +9,15 @@ import type { Reading } from '../abstract-const/reading.js';
 import { readingsRefusalsOf } from '../abstract-const/readings-refusals.js';
 import { freshWalk } from '../abstract-const/reading-walk.js';
 import { readingsAtType, type WrittenInteger } from '../abstract-const/written-readings.js';
-import { calleeAt } from '../abstract-const/callee-at.js';
 import { skipParenNodes } from '../abstract-const/written-syntax.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { calleeOf } from './written-callee.js';
+import { checkAssertion, checkAtomic, checkBinding, checkConstructor } from './written-forms.js';
+import { vectorStored } from './written-lowered.js';
 import {
   checkWritten,
   quoted,
+  unprovenOnBound,
   refuseAt,
   type WrittenPlace,
   type WrittenSite,
@@ -27,7 +29,7 @@ import {
   shapeOfPlace,
   shapeOfType,
   shapeOfValue,
-  vectorStored,
+  elementShape,
   writtenResultNode,
   writtenTypeNode,
   type WrittenShape,
@@ -98,7 +100,8 @@ function storedInto(
 } {
   const found = vectorStored(target, value);
   if (found === undefined) {
-    return { shape: shapeOfPlace(target), place: placeOf(target), wholeVector: false };
+    const shape = shapeOfPlace(target);
+    return { shape, place: placeOf(target), wholeVector: false };
   }
   const own = `a component of ${placeOf(found.vector).own}`;
   return {
@@ -135,32 +138,16 @@ function checkResult(value: ts.Expression, f: ts.SignatureDeclaration, site: Wri
   );
 }
 
-function checkConstructor(node: ts.CallExpression | ts.NewExpression, site: WrittenSite): boolean {
-  const callee = node.expression;
-  if (ts.isNewExpression(node) || !ts.isIdentifier(callee)) return false;
-  const vector = /^vec[234]([iu])?$/.exec(callee.text);
-  if (vector === null || calleeAt(callee.text, callee) !== undefined) return false;
-  const suffix = vector[1];
-  const named = node.typeArguments?.[0];
-  const element =
-    suffix === undefined ? shapeOfType(named) : scalarShape(suffix === 'i' ? 'i32' : 'u32');
-  const shown = suffix === undefined ? `${callee.text}<${named?.getText() ?? ''}>` : callee.text;
-  const place = { own: `a component of "${shown}"`, elements: `a component of "${shown}"` };
-  for (const arg of node.arguments) {
-    if (!ts.isSpreadElement(arg)) checkWritten(arg, element, place, site);
-  }
-  return true;
-}
-
 function checkFill(node: ts.CallExpression | ts.NewExpression, site: WrittenSite): boolean {
   const callee = node.expression;
   if (!ts.isPropertyAccessExpression(callee) || callee.name.text !== 'fill') return false;
   const shape = shapeOfPlace(callee.expression);
   const value = node.arguments?.[0];
-  if (shape?.kind !== 'array' || value === undefined) return false;
+  const element = elementShape(shape, undefined);
+  if (element === undefined || value === undefined) return false;
   const place = placeOf(callee.expression).elements;
   const before = site.refused.size;
-  checkWritten(value, shape.element, { own: place, elements: place }, site);
+  checkWritten(value, element, { own: place, elements: place }, site);
   if (site.refused.size > before) leaveUnsettled(callee.expression, site);
   return true;
 }
@@ -187,6 +174,7 @@ function checkArguments(node: ts.CallExpression | ts.NewExpression, site: Writte
   if (args === undefined || args.length === 0) return;
   if (checkConstructor(node, site)) return;
   if (checkFill(node, site)) return;
+  if (checkAtomic(node, site)) return;
   const callee = calleeOf(node);
   if (callee === undefined) return;
   const parameters = callee.parameters.filter(
@@ -222,8 +210,8 @@ function checkCompound(
   let xs: Reading[];
   try {
     xs = binaryReadingsOf(node, op, node.left, node.right, site.sourceFile, freshWalk()) ?? [];
-  } catch {
-    xs = [];
+  } catch (e) {
+    xs = unprovenOnBound(e);
   }
   const readings = readingsAtType(xs, type);
   if (readings !== undefined) {
@@ -236,10 +224,14 @@ function checkDeclaration(
   site: WrittenSite,
 ): void {
   const name = nameText(node.name);
-  if (node.initializer === undefined || name === undefined) return;
+  if (node.initializer === undefined) return;
+  if (name === undefined) {
+    checkBinding(node, site);
+    return;
+  }
   const type = writtenTypeNode(node);
   const shape = type === undefined ? shapeOfValue(node.initializer) : shapeOfType(type);
-  if (type === undefined && shape?.kind !== 'array') return;
+  if (type === undefined && shape?.kind !== 'array' && shape?.kind !== 'tuple') return;
   const owner =
     ts.isPropertyDeclaration(node) && ts.isClassLike(node.parent)
       ? node.parent.name?.text
@@ -273,6 +265,8 @@ function checkNode(node: ts.Node, site: WrittenSite): void {
     if (node.initializer === undefined || type === undefined) return;
     const place = memberPlace(functionName(node.parent), nameText(node.name) ?? '');
     checkWritten(node.initializer, shapeOfType(type), place, site);
+  } else if (ts.isAsExpression(node)) {
+    checkAssertion(node, site);
   } else if (ts.isReturnStatement(node)) {
     const f = functionAround(node);
     if (node.expression !== undefined && f !== undefined) checkResult(node.expression, f, site);
@@ -303,6 +297,7 @@ function refuseWrittenPositions(
     diagnostics,
     earlier: [...diagnostics],
     refused: new Set(),
+    asserted: new Set(),
     unsettled: new Set(),
     seen: new Set(),
   };

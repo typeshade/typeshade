@@ -1,13 +1,14 @@
 import ts from 'typescript';
 import { declarationOf } from '../abstract-const/declaration-of.js';
 import type { WrittenInteger } from '../abstract-const/written-readings.js';
-import { loweredTypeOf } from '../symbols/lowered-expressions.js';
 import { hasNoWrittenResult, hasNoWrittenType } from '../written-annotation.js';
+import { structOfLowered } from './written-lowered.js';
 import { declaredNamed, structShape } from './written-members.js';
 
 export type WrittenShape =
   | { readonly kind: 'scalar'; readonly type: WrittenInteger }
   | { readonly kind: 'array'; readonly element: WrittenShape }
+  | { readonly kind: 'tuple'; readonly elements: readonly (WrittenShape | undefined)[] }
   | {
       readonly kind: 'struct';
       readonly name: string;
@@ -22,8 +23,37 @@ const RESOURCES = new Set(['storage', 'uniform', 'workgroup', 'privateVar']);
 
 export const scalarShape = (type: WrittenInteger): WrittenShape => ({ kind: 'scalar', type });
 
-const arrayShape = (element: WrittenShape | undefined): WrittenShape | undefined =>
+export const arrayShape = (element: WrittenShape | undefined): WrittenShape | undefined =>
   element === undefined ? undefined : { kind: 'array', element };
+
+export function uniformElement(shape: WrittenShape | undefined): WrittenShape | undefined {
+  if (shape?.kind === 'array') return shape.element;
+  if (shape?.kind !== 'tuple') return undefined;
+  const [first, ...rest] = shape.elements;
+  const same = JSON.stringify(first);
+  return rest.every((s) => JSON.stringify(s) === same) ? first : undefined;
+}
+
+export function elementShape(
+  shape: WrittenShape | undefined,
+  index: ts.Expression | undefined,
+): WrittenShape | undefined {
+  return shape?.kind === 'tuple' && index !== undefined && ts.isNumericLiteral(index)
+    ? shape.elements[Number(index.text)]
+    : uniformElement(shape);
+}
+
+export function typeArgumentsOf(
+  declared: ts.NodeArray<ts.TypeParameterDeclaration> | undefined,
+  given: ts.NodeArray<ts.TypeNode> | undefined,
+): TypeArguments {
+  const out = new Map<string, ts.TypeNode>();
+  declared?.forEach((p, i) => {
+    const t = given?.[i];
+    if (t !== undefined) out.set(p.name.text, t);
+  });
+  return out;
+}
 
 function isTypeParameter(name: string, at: ts.Node): boolean {
   for (let n: ts.Node | undefined = at; n !== undefined; n = n.parent) {
@@ -57,6 +87,10 @@ export function shapeOfType(
   if (ts.isParenthesizedTypeNode(node)) return of(node.type);
   if (ts.isTypeOperatorNode(node)) return of(node.type);
   if (ts.isArrayTypeNode(node)) return arrayShape(of(node.elementType));
+  if (ts.isTupleTypeNode(node)) {
+    const elements = node.elements.map((e) => of(ts.isNamedTupleMember(e) ? e.type : e));
+    return elements.some((e) => e !== undefined) ? { kind: 'tuple', elements } : undefined;
+  }
   if (ts.isTypeLiteralNode(node)) return structShape('the object', node, args, depth + 1);
   if (ts.isUnionTypeNode(node)) {
     const present = node.types.filter(
@@ -77,6 +111,7 @@ export function shapeOfType(
   if (name === 'array' || name === 'Array' || name === 'ReadonlyArray') {
     return arrayShape(of(first));
   }
+  if (RESOURCES.has(name)) return of(first);
   const declared = declaredNamed(name, node);
   if (declared === undefined) return undefined;
   const own = new Map<string, ts.TypeNode>();
@@ -108,7 +143,12 @@ export function shapeOfValue(node: ts.Expression | undefined, depth = 0): Writte
   if (ts.isNewExpression(node) && ts.isIdentifier(node.expression)) {
     const c = declaredNamed(node.expression.text, node);
     return c !== undefined && ts.isClassDeclaration(c)
-      ? structShape(node.expression.text, c, NONE, depth + 1)
+      ? structShape(
+          node.expression.text,
+          c,
+          typeArgumentsOf(c.typeParameters, node.typeArguments),
+          depth + 1,
+        )
       : undefined;
   }
   if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
@@ -138,7 +178,7 @@ export function shapeOfDeclaration(d: ts.Node, depth = 0): WrittenShape | undefi
   const loop = d.parent.parent;
   if (ts.isForOfStatement(loop)) {
     const s = shapeOfValue(loop.expression, depth + 1);
-    return s?.kind === 'array' ? s.element : undefined;
+    return uniformElement(s);
   }
   return shapeOfValue(d.initializer, depth + 1);
 }
@@ -160,8 +200,7 @@ export function shapeOfPlace(node: ts.Expression, depth = 0): WrittenShape | und
     return d === undefined ? undefined : shapeOfDeclaration(d, depth + 1);
   }
   if (ts.isElementAccessExpression(node)) {
-    const s = shapeOfPlace(node.expression, depth + 1);
-    return s?.kind === 'array' ? s.element : undefined;
+    return elementShape(shapeOfPlace(node.expression, depth + 1), node.argumentExpression);
   }
   if (!ts.isPropertyAccessExpression(node)) return undefined;
   const base = node.expression;
@@ -177,34 +216,7 @@ export function shapeOfPlace(node: ts.Expression, depth = 0): WrittenShape | und
         s = structShape(base.text, c, NONE, depth + 1);
       }
     }
-    if (s === undefined) s = shapeOfValue(base, depth + 1);
+    if (s === undefined) s = shapeOfValue(base, depth + 1) ?? structOfLowered(base);
   }
   return s?.kind === 'struct' ? s.member(node.name.text) : undefined;
-}
-
-const integerOf = (node: ts.Expression): WrittenInteger | undefined => {
-  const t = loweredTypeOf(node.getSourceFile(), node);
-  const kind = t?.kind === 'vec' ? t.elem : t?.kind;
-  return kind === 'u32' || kind === 'i32' ? kind : undefined;
-};
-
-const isVector = (node: ts.Expression): boolean =>
-  loweredTypeOf(node.getSourceFile(), node)?.kind === 'vec';
-
-export function vectorStored(
-  target: ts.Expression,
-  value: ts.Expression,
-):
-  | { readonly vector: ts.Expression; readonly type: WrittenInteger; readonly whole: boolean }
-  | undefined {
-  let t = target;
-  while (ts.isParenthesizedExpression(t) || ts.isNonNullExpression(t)) t = t.expression;
-  const part =
-    (ts.isPropertyAccessExpression(t) || ts.isElementAccessExpression(t)) && isVector(t.expression)
-      ? t.expression
-      : undefined;
-  const vector = part ?? (isVector(t) ? t : undefined);
-  if (vector === undefined || isVector(value)) return undefined;
-  const type = integerOf(vector);
-  return type === undefined ? undefined : { vector, type, whole: part === undefined };
 }

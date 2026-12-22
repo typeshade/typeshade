@@ -1,9 +1,9 @@
 import ts from 'typescript';
 import { declarationOf } from '../abstract-const/declaration-of.js';
-import { readingsRefusalsOf } from '../abstract-const/readings-refusals.js';
+import { followOnsOf } from '../abstract-const/readings-refusals.js';
 import { identifiersNamed } from '../abstract-const/syntax-lookup.js';
 import { walkDeclarationOf } from '../abstract-const/walk-declaration.js';
-import type { WrittenSite } from './written-check.js';
+import { readerRefusalsOf, type WrittenSite } from './written-check.js';
 
 function errorWithin(node: ts.Node, site: WrittenSite): boolean {
   const start = node.getStart(site.sourceFile);
@@ -89,9 +89,13 @@ export function carryUnsettled(node: ts.Node, site: WrittenSite): void {
   }
 }
 
+const holds = (outer: ts.Node, inner: ts.Node): boolean =>
+  inner.pos >= outer.pos && inner.end <= outer.end;
+
 export function dropFollowOns(site: WrittenSite): void {
-  for (const r of readingsRefusalsOf.get(site.sourceFile) ?? []) {
-    if (r.written !== undefined || r.target || !readsUnsettled(r.node, site)) continue;
+  const asserted = [...site.asserted];
+  for (const r of [...readerRefusalsOf(site), ...(followOnsOf.get(site.sourceFile) ?? [])]) {
+    if (!readsUnsettled(r.node, site) && !asserted.some((a) => holds(r.node, a))) continue;
     const at = site.diagnostics.indexOf(r.diagnostic);
     if (at >= 0) site.diagnostics.splice(at, 1);
   }

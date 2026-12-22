@@ -1,28 +1,28 @@
-import ts from "typescript";
+import ts from 'typescript';
+import { elementReadings, readingsFrom, refuseTwoReadings } from '../abstract-const.js';
+import { declarationOf } from '../abstract-const/declaration-of.js';
+import { UNPROVEN, type Reading } from '../abstract-const/reading.js';
+import { freshWalk, TooDeep } from '../abstract-const/reading-walk.js';
+import { readingsRefusalsOf, type TwoReadings } from '../abstract-const/readings-refusals.js';
+import { identifiersNamed } from '../abstract-const/syntax-lookup.js';
+import { readingsAtType, type WrittenInteger } from '../abstract-const/written-readings.js';
+import { skipParenNodes } from '../abstract-const/written-syntax.js';
+import type { TsCompilerDiagnostic } from '../diagnostic.js';
+import { readsRefused } from './written-unsettled.js';
 import {
-  elementReadings,
-  readingsFrom,
-  refuseTwoReadings,
-} from "../abstract-const.js";
-import { declarationOf } from "../abstract-const/declaration-of.js";
-import type { Reading } from "../abstract-const/reading.js";
-import { freshWalk } from "../abstract-const/reading-walk.js";
-import type { TwoReadings } from "../abstract-const/readings-refusals.js";
-import { identifiersNamed } from "../abstract-const/syntax-lookup.js";
-import {
-  readingsAtType,
-  type WrittenInteger,
-} from "../abstract-const/written-readings.js";
-import { skipParenNodes } from "../abstract-const/written-syntax.js";
-import type { TsCompilerDiagnostic } from "../diagnostic.js";
-import { readsRefused } from "./written-unsettled.js";
-import { writtenTypeNode, type WrittenShape } from "./written-shape.js";
+  arrayShape,
+  elementShape,
+  uniformElement,
+  writtenTypeNode,
+  type WrittenShape,
+} from './written-shape.js';
 
 export interface WrittenSite {
   readonly sourceFile: ts.SourceFile;
   readonly diagnostics: TsCompilerDiagnostic[];
   readonly earlier: readonly TsCompilerDiagnostic[];
   readonly refused: Set<ts.Node>;
+  readonly asserted: Set<ts.Node>;
   readonly unsettled: Set<ts.Node>;
   readonly seen: Set<string>;
 }
@@ -43,19 +43,40 @@ const statementAround = (node: ts.Node): ts.Node => {
   return n;
 };
 
+const isAsserted = (node: ts.Node): boolean => {
+  let n = node.parent;
+  while (ts.isParenthesizedExpression(n)) n = n.parent;
+  return ts.isAsExpression(n);
+};
+
+export const readerRefusalsOf = (site: WrittenSite) =>
+  (readingsRefusalsOf.get(site.sourceFile) ?? []).filter(
+    (r) => r.written === undefined && !r.target,
+  );
+
 function saidAlready(node: ts.Node, site: WrittenSite): boolean {
+  const readers = new Set(isAsserted(node) ? readerRefusalsOf(site).map((r) => r.diagnostic) : []);
   const start = node.getStart(site.sourceFile);
   const end = node.getEnd();
   const widest = statementAround(node).getWidth(site.sourceFile);
   return site.earlier.some(
     (d) =>
-      d.category === "error" &&
+      d.category === 'error' &&
+      !readers.has(d) &&
       d.start !== undefined &&
       d.start < end &&
       d.start + d.length > start &&
       d.length <= widest,
   );
 }
+
+export function unprovenOnBound(e: unknown): Reading[] {
+  if (!(e instanceof TooDeep || e instanceof RangeError)) throw e;
+  return [UNPROVEN];
+}
+
+const holdsRefused = (node: ts.Node, site: WrittenSite): boolean =>
+  [...site.refused].some((r) => r.pos >= node.pos && r.end <= node.end);
 
 export function refuseAt(
   node: ts.Expression,
@@ -64,15 +85,10 @@ export function refuseAt(
   place: string,
   site: WrittenSite,
 ): void {
-  if (
-    site.refused.has(node) ||
-    saidAlready(node, site) ||
-    readsRefused(node, site)
-  )
-    return;
+  if (holdsRefused(node, site) || saidAlready(node, site) || readsRefused(node, site)) return;
   site.refused.add(node);
-  const inexact =
-    readings.unproven !== true && !Number.isSafeInteger(readings.ts);
+  if (isAsserted(node)) site.asserted.add(node);
+  const inexact = readings.unproven !== true && !Number.isSafeInteger(readings.ts);
   refuseTwoReadings(site.sourceFile, site.diagnostics, {
     node,
     operation: node.parent,
@@ -86,40 +102,28 @@ export function refuseAt(
 
 function checkStored(
   array: ts.Identifier,
-  shape: WrittenShape,
+  element: WrittenShape,
   place: WrittenPlace,
   site: WrittenSite,
 ): boolean {
   const d = declarationOf(array.text, array);
-  if (
-    d === undefined ||
-    !ts.isVariableDeclaration(d) ||
-    writtenTypeNode(d) !== undefined
-  ) {
+  if (d === undefined || !ts.isVariableDeclaration(d) || writtenTypeNode(d) !== undefined) {
     return false;
   }
-  const init =
-    d.initializer === undefined ? undefined : skipParenNodes(d.initializer);
+  const init = d.initializer === undefined ? undefined : skipParenNodes(d.initializer);
   if (init === undefined || !ts.isArrayLiteralExpression(init)) return false;
-  checkWritten(init, shape, place, site);
+  checkWritten(init, arrayShape(element), place, site);
   for (const id of identifiersNamed(site.sourceFile, array.text)) {
     const access = id.parent;
-    if (!ts.isElementAccessExpression(access) || access.expression !== id)
-      continue;
+    if (!ts.isElementAccessExpression(access) || access.expression !== id) continue;
     const store = access.parent;
     if (
       ts.isBinaryExpression(store) &&
       store.left === access &&
       store.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
-      declarationOf(id.text, id) === d &&
-      shape.kind === "array"
+      declarationOf(id.text, id) === d
     ) {
-      checkWritten(
-        store.right,
-        shape.element,
-        { own: place.elements, elements: place.elements },
-        site,
-      );
+      checkWritten(store.right, element, { own: place.elements, elements: place.elements }, site);
     }
   }
   return true;
@@ -133,34 +137,29 @@ function elementsDiffering(
   let xs: Reading[] | undefined;
   try {
     xs = elementReadings(node, site.sourceFile, freshWalk());
-  } catch {
-    return { u32: NaN, ts: NaN, unproven: true };
+  } catch (e) {
+    xs = unprovenOnBound(e);
   }
   return xs === undefined ? undefined : readingsAtType(xs, type);
 }
 
 export function checkWritten(
-  node: ts.Expression,
+  node: ts.Expression | undefined,
   shape: WrittenShape | undefined,
   place: WrittenPlace,
   site: WrittenSite,
 ): void {
-  if (shape === undefined) return;
+  if (node === undefined || shape === undefined) return;
   const key = `${String(node.pos)}:${String(node.end)}:${JSON.stringify(shape)}`;
   if (site.seen.has(key)) return;
   site.seen.add(key);
-  if (shape.kind === "scalar") {
+  if (shape.kind === 'scalar') {
     const readings = readingsAtType(readingsFrom(node), shape.type);
-    if (readings !== undefined)
-      refuseAt(node, shape.type, readings, place.own, site);
+    if (readings !== undefined) refuseAt(node, shape.type, readings, place.own, site);
     return;
   }
   const n = skipParenNodes(node);
-  if (
-    ts.isAsExpression(n) ||
-    ts.isSatisfiesExpression(n) ||
-    ts.isNonNullExpression(n)
-  ) {
+  if (ts.isAsExpression(n) || ts.isSatisfiesExpression(n) || ts.isNonNullExpression(n)) {
     checkWritten(n.expression, shape, place, site);
     return;
   }
@@ -169,12 +168,21 @@ export function checkWritten(
     checkWritten(n.whenFalse, shape, place, site);
     return;
   }
-  if (shape.kind === "struct") {
+  if (shape.kind === 'struct') {
     checkStruct(n, shape, place, site);
     return;
   }
-  const element = shape.element;
   const inner = { own: place.elements, elements: place.elements };
+  if (shape.kind === 'tuple' && ts.isArrayLiteralExpression(n)) {
+    n.elements.forEach((e, i) => {
+      if (ts.isSpreadElement(e)) return;
+      const index = ts.factory.createNumericLiteral(i);
+      checkWritten(e, elementShape(shape, index), inner, site);
+    });
+    return;
+  }
+  const element = uniformElement(shape);
+  if (element === undefined) return;
   if (ts.isArrayLiteralExpression(n)) {
     for (const e of n.elements) {
       if (!ts.isSpreadElement(e)) checkWritten(e, element, inner, site);
@@ -182,57 +190,51 @@ export function checkWritten(
   } else if (
     ts.isCallExpression(n) &&
     ts.isIdentifier(n.expression) &&
-    n.expression.text === "array"
+    n.expression.text === 'array'
   ) {
     for (const e of n.arguments) checkWritten(e, element, inner, site);
-  } else if (element.kind === "scalar") {
-    if (ts.isIdentifier(n) && checkStored(n, shape, place, site)) return;
+  } else if (element.kind === 'scalar') {
+    if (ts.isIdentifier(n) && checkStored(n, element, place, site)) return;
     const readings = elementsDiffering(n, element.type, site);
     if (readings !== undefined) {
-      refuseAt(
-        node,
-        element.type,
-        { ...readings, noEdit: true },
-        place.elements,
-        site,
-      );
+      refuseAt(node, element.type, { ...readings, noEdit: true }, place.elements, site);
     }
   }
 }
 
+function overridden(
+  shape: WrittenShape & { readonly kind: 'struct' },
+  later: readonly ts.ObjectLiteralElementLike[],
+): WrittenShape {
+  const names = new Set(later.map((p) => p.name?.getText()));
+  return { ...shape, member: (name) => (names.has(name) ? undefined : shape.member(name)) };
+}
+
 function checkStruct(
   n: ts.Expression,
-  shape: WrittenShape & { readonly kind: "struct" },
+  shape: WrittenShape & { readonly kind: 'struct' },
   place: WrittenPlace,
   site: WrittenSite,
 ): void {
   if (ts.isIdentifier(n)) {
     const d = declarationOf(n.text, n);
-    if (
-      d !== undefined &&
-      ts.isVariableDeclaration(d) &&
-      writtenTypeNode(d) === undefined
-    ) {
-      const init =
-        d.initializer === undefined ? undefined : skipParenNodes(d.initializer);
-      if (init !== undefined && ts.isObjectLiteralExpression(init)) {
-        checkStruct(init, shape, place, site);
-      }
+    if (d !== undefined && ts.isVariableDeclaration(d) && writtenTypeNode(d) === undefined) {
+      checkWritten(d.initializer, shape, place, site);
     }
     return;
   }
   if (!ts.isObjectLiteralExpression(n)) return;
-  for (const p of n.properties) {
+  n.properties.forEach((p, i) => {
+    if (ts.isSpreadAssignment(p)) {
+      checkWritten(p.expression, overridden(shape, n.properties.slice(i + 1)), place, site);
+      return;
+    }
     const value = ts.isPropertyAssignment(p)
       ? p.initializer
       : ts.isShorthandPropertyAssignment(p)
         ? p.name
         : undefined;
-    if (
-      value === undefined ||
-      !(ts.isIdentifier(p.name!) || ts.isStringLiteral(p.name!))
-    )
-      continue;
+    if (value === undefined || !(ts.isIdentifier(p.name!) || ts.isStringLiteral(p.name!))) return;
     const name = p.name.text;
     checkWritten(
       value,
@@ -243,5 +245,5 @@ function checkStruct(
       },
       site,
     );
-  }
+  });
 }

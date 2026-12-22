@@ -2285,20 +2285,6 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
       -536870912,
     ],
     [
-      'a tree stored through as',
-      `${HEAD2}${FN2}  let a = 5;\n  a = (0xF0000000|0) as u32;\n  return f32(a + a);\n}\n`,
-      'a + a',
-      NaN,
-      -536870912,
-    ],
-    [
-      'a tree read through as',
-      `${HEAD2}${FN2}  let a = (0xF0000000|0);\n  return f32((a as u32) + 0);\n}\n`,
-      '(a as u32) + 0',
-      4026531840,
-      -268435456,
-    ],
-    [
       'a tree read through !',
       `${HEAD2}${FN2}  let a = (0xF0000000|0);\n  return f32(a! + a!);\n}\n`,
       'a! + a!',
@@ -2310,6 +2296,34 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
     (_, source, subject, u, t) => {
       expect(both(source)).toEqual([said1299(subject, u, t, 'f32()', `i32(${subject})`)]);
       const fixed = source.replace(`f32(${subject})`, `f32(i32(${subject}))`);
+      expect(fixed).not.toEqual(source);
+      expect(both(fixed)).toEqual([]);
+    },
+  );
+
+  it.each([
+    [
+      'a tree stored through as',
+      `${HEAD2}${FN2}  let a = 5;\n  a = (0xF0000000|0) as u32;\n  return f32(a + a);\n}\n`,
+      '0xF0000000|0',
+    ],
+    [
+      'a tree read through as',
+      `${HEAD2}${FN2}  let a = (0xF0000000|0);\n  return f32((a as u32) + 0);\n}\n`,
+      'a',
+    ],
+  ] as const)(
+    'change 0202: %s is refused at the "as", and its edit compiles',
+    (_, source, value) => {
+      expect(both(source)).toEqual([
+        `TS8003: "${value}" is 4026531840 on its u32 bits and -268435456 in TypeScript, so the ` +
+          `"u32" written for the type assertion does not say which value it means. Write ` +
+          `"u32(${value})" for the u32 value.`,
+      ]);
+      const fixed = source.replace(
+        `${value === 'a' ? 'a' : `(${value})`} as u32`,
+        `u32(${value}) as u32`,
+      );
       expect(fixed).not.toEqual(source);
       expect(both(fixed)).toEqual([]);
     },

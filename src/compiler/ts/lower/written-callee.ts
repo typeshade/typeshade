@@ -2,7 +2,8 @@ import ts from 'typescript';
 import { calleeAt } from '../abstract-const/callee-at.js';
 import { declarationOf } from '../abstract-const/declaration-of.js';
 import { declaredNamed } from './written-members.js';
-import { classAround, shapeOfPlace, type TypeArguments } from './written-shape.js';
+import { loweredTypeOf } from '../symbols/lowered-expressions.js';
+import { classAround, shapeOfPlace, typeArgumentsOf, type TypeArguments } from './written-shape.js';
 
 export interface WrittenCallee {
   readonly name: string;
@@ -41,26 +42,17 @@ function classOfReceiver(receiver: ts.Expression): ts.ClassLikeDeclaration | und
     return c === undefined ? undefined : baseOf(c);
   }
   const shape = shapeOfPlace(receiver);
+  const lowered = loweredTypeOf(receiver.getSourceFile(), receiver);
   const name =
     shape?.kind === 'struct'
       ? shape.name
-      : ts.isIdentifier(receiver) && declarationOf(receiver.text, receiver) === undefined
-        ? receiver.text
-        : undefined;
+      : lowered?.kind === 'struct'
+        ? lowered.name
+        : ts.isIdentifier(receiver) && declarationOf(receiver.text, receiver) === undefined
+          ? receiver.text
+          : undefined;
   const d = name === undefined ? undefined : declaredNamed(name, receiver);
   return d !== undefined && ts.isClassDeclaration(d) ? d : undefined;
-}
-
-function typeArgumentsOf(
-  declared: ts.NodeArray<ts.TypeParameterDeclaration> | undefined,
-  given: ts.NodeArray<ts.TypeNode> | undefined,
-): TypeArguments {
-  const out = new Map<string, ts.TypeNode>();
-  declared?.forEach((p, i) => {
-    const t = given?.[i];
-    if (t !== undefined) out.set(p.name.text, t);
-  });
-  return out;
 }
 
 function ofSignature(

@@ -91,6 +91,11 @@ export const saysNoEdit = (r: ReadingsRefusal): boolean =>
 
 export const readingsRefusalsOf = new WeakMap<ts.SourceFile, ReadingsRefusal[]>();
 
+export const followOnsOf = new WeakMap<
+  ts.SourceFile,
+  { readonly node: ts.Expression; readonly diagnostic: TsCompilerDiagnostic }[]
+>();
+
 export const compoundTarget = (r: {
   readonly target: boolean;
   readonly operator: string;
