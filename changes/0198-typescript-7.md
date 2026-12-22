@@ -510,8 +510,8 @@ The checks of run 51054227038 on the same head show `skipped`: the pull request 
 
 **What stays open.**
 
-1. Deviations 1, 2, 17, 19, 26, 31, 33 and 44.
-2. Downstream: every pin and every obligation of "What it owes downstream". This status does not mean that they are complete.
+1. Deviations 1, 2, 17, 19, 26, 31 and 33.
+2. Downstream: every pin and every obligation of "What it owes downstream". This status does not mean that they are complete. The submodules `sources/typenn`, `sources/typecv` and `sources/typeaudio` of `typeshade/web` are not read (Deviation 44).
 3. Issues to be filed: the items of "Open issues found during the implementation", Deviations 17, 19 and 34, and the issue that Deviation 42 names.
 4. The `TBD` cells of "Measured costs" that no run has filled.
 
@@ -669,7 +669,70 @@ The items below are the closing record of 2026-12-22. They describe the merged c
     - Callers of `isUseTypeshadeDirective`. The orchestrating session ran GitHub code search over `org:typeshade` at 21:58 KST. The only hit outside this repository is a generated API page, `apps/typeshade/content/api/ko/isusetypeshadedirective.json` of `typeshade/web`. No code calls the function. This part is closed.
     - A `ts.SourceFile` passed to the public API. The first search does not look for it. A later search by name, by the agent that wrote this item, finds files of `typeshade/web` under `apps/typeshade` that hold a changed name. `src/scripts/playground-host-service.ts` holds `positionAt`, `offsetAt` and `SourceFile`. `src/scripts/live-shader.ts` holds `offsetAt`. `scripts/compiler-authoring.test.ts` holds `positionAt`. `src/lib/concepts-emit.ts`, `src/lib/pipeline-samples.ts`, `src/lib/target-mapping.ts`, `src/lib/typescript-lowering.ts` and `scripts/check-page-samples.ts` hold `compileTsSource`. Nobody has read these files for this record, so whether one passes a `ts.SourceFile` is not known. No hit is in `vscode-typeshade`, but a search of that repository for the word `typeshade` gives no hit either. So the search does not reach it.
     - Limit of both: code search covers the default branches that the access of the session grants. A repository outside that access gives no hit and no error.
-    - Disposition: open for the second part only. Next action: read the listed files, and search `vscode-typeshade` from a session that has access to it, before each one moves its pin.
+    - Third reading, 2026-12-22, read-only: `typeshade/web` at `9ba9bacebb56a34d8591202a4b6c7415e28c6923` and `typeshade/vscode-typeshade` at `2058a4cc9c0aba88a557f77277c90296b69e739c`, against the compiler at `b54d73fa9`. It found no `ts.SourceFile` or `ts.Node` that goes to, or comes from, a typeshade function in the tracked text files of the two repositories. It found the uses in "Downstream uses at the next pin". So this reading supersedes "Nobody has read these files" above. Nothing changed in either repository.
+    - Disposition: closed. The 32 rows below are owed downstream at the next pin. This does not mean that they are done. Remaining item: the submodules `sources/typenn`, `sources/typecv` and `sources/typeaudio` of `typeshade/web` are not read, because they were not checked out and the access of the session did not cover them.
+
+#### Downstream uses at the next pin (Deviation 44)
+
+Each row gives the evidence, whether the use breaks at the next pin, the place, the use and the fix. **[ran]** means run in a scratch copy with `b54d73fa9`. **[read]** means read from both sources and not run. **[no mark]** means that the reading gave the row no mark, so do not treat it as run.
+
+Pins that the reading saw:
+
+- `typeshade/web`, `apps/typeshade`: submodule `vendor/shader-dsl` at `809cff689`, TypeScript 5.9.3.
+- `typeshade/web`, `apps/typeaudio`: tarball of `415b276a7`, TypeScript 5.6.3. It must equal the pin of `sources/typeaudio`.
+- `typeshade/web`, `apps/typenn` and `apps/typecv`: submodules `sources/typenn` at `7ffc9fcb8` and `sources/typecv` at `7fdd13d77`, TypeScript 5.9.3.
+- `typeshade/vscode-typeshade`: submodule `vendor/typeshade` at `7f4317a9f`. TypeScript 5.6.3 at the root, `>=5.0.0 <6` in `@typeshade/mcp`, peer `>=5.6.0` in the tsserver plugin.
+
+A daily `pin-compiler` workflow in each repository opens a pull request at compiler `main`.
+
+`typeshade/web` at `9ba9baceb`:
+
+- W1 [ran], breaks: yes. `apps/typeshade/package.json:77`: the vendored compiler resolves TypeScript 5.9.3 and fails on `typescript/ast/is`. Fix: give it `typescript@7.1.2`, keep 5.9.3 for the site.
+- W2 [ran], breaks: yes. `apps/typeshade/astro.config.mjs:203`: `resolve.dedupe: ['typescript']` forces 5.9.3 and the Vite build fails. Fix: remove the dedupe and its comment.
+- W3 [no mark], breaks: no while the site stays on 5.9.3, yes on 7.1.2. `apps/typeshade` `scripts/{astro-semicolons.ts:14, playground-host-types.mjs:14}`, `src/lib/{api.ts:13, builtin-table.ts:15, error-codes.ts:31, language-examples.ts:26, language-reference.ts:28, playground-examples.ts:18, typeplot-shaders.ts:14}`, `src/scripts/{playground-host-default.ts:25, playground-host-service.ts:16}`: classic API on the site's files. Fix: keep 5.9.3 for them.
+- W4 [no mark], breaks: unverified. `apps/typeshade/scripts/playground-host-types.mjs:72-90`: 5.9.3 emits declarations from the vendored source. Fix: run the build; the kept declarations import only relative files.
+- W5 [ran, simulated host with no `process`], breaks: yes. `apps/typeshade/src/scripts/playground-language-worker.ts:61,94`: TS8081 and no hover before init. Fix: `await initCompiler()` before the first query, and keep the message order.
+- W6 [read], breaks: yes. `apps/typeshade/src/scripts/live-shader-compile.ts:77`: `compile()` on the main thread for an edited live example. Fix: init in `loadCompiler()`, or compile in a Worker (Decision 12).
+- W7 [read, no deploy run], breaks: yes. `apps/typeshade/wrangler.jsonc:17`, `apps/typeaudio/wrangler.jsonc:14`: `tsc.wasm` (53,672,775 bytes) passes the Cloudflare static asset limit of 25 MiB. Fix: serve it from R2, or ship it gzipped and pass it to `initCompiler`.
+- W8 [read], breaks: no. `apps/typeshade/public/_headers:12`, `apps/typeaudio/website/public/_headers:8`: the CSP has no `script-src`. Fix: none; a later `script-src` needs `'wasm-unsafe-eval'`.
+- W9 [ran, Bun 1.4.4], breaks: yes. `apps/typeshade/package.json` scripts and tests under `bun`: `compile()` gives TS8081. Fix: add `@typescript/typescript-wasip1-wasm@7.1.2`; `astro build` on Node also needs the platform package.
+- W10 [read], breaks: yes for the new build. `apps/typeshade/scripts/benchmark-compiler.ts:28`: one `node_modules` serves old and new builds. Fix: choose the TypeScript for each revision.
+- W11 [read], breaks: yes. `apps/typeshade/src/lib/api.ts:218,48-73`: `USE_TYPESHADE` moved to a file with no category. Fix: add the category, and add `src/wasm.ts` as an entry point.
+- W12 [read], breaks: yes (`check:api-ko`). `apps/typeshade/content/api/ko/{compiletssourceoptions.json:8, compiletssourceresult.json, findusetypeshadedirective.json:5, hasusetypeshadedirective.json:5, istypeshadesource.json, isusetypeshadedirective.json}`: stale Korean text. Fix: translate, delete the last page after #2849, add `initcompiler.json`.
+- W13 [no mark], breaks: no, the text becomes false. `apps/typeshade/src/i18n/en.ts:2469`, `ko.ts:2389`, `src/lib/examples.ts:249`, `playground.ts:186`: peer dependency and worker size. Fix: say the direct 7.1.2 dependency and `initCompiler` in a browser.
+- W14 [no mark], breaks: no. `apps/typeshade` `check-page-samples.ts:95`, `concepts-emit.ts:10,51`, `pipeline-samples.ts:54`, `target-mapping.ts:73`, `typescript-lowering.ts:196`: `compileTsSource`, no caller passes `sourceFile`. Fix: none beyond W1 and W9.
+- W15 [no mark], breaks: no for the shape. `apps/typeshade/astro.config.mjs:21`, `apps/typeaudio` `website/vite.config.ts:2`, `vitest.config.ts:2`: the `typeshade()` plugin. Fix: none; W1 and W9 apply.
+- W16 [read; the Bun behaviour ran in W9], breaks: yes. `apps/typeaudio/package.json:12-15`, `website/audio-cpu-plugin.ts:5`: compile, plugin and `tshc` under Bun. Fix: add the wasm package 7.1.2 as a devDependency.
+- W17 [read], breaks: yes. `apps/typeaudio/website/editor/code/language/TypeShadeSession.ts:15`, `language.worker.ts:4`: language service in a Worker. Fix: `await initCompiler(...)` before `session.query`.
+- W18 [read for the classic use; `tsc` 5.6.3 unverified], breaks: no. `apps/typeaudio/package.json:31`, `scripts/prepare.mjs:25`, `website/audio-cpu-plugin.ts:6`, `scripts/editor-architecture.mjs:1`: classic TypeScript 5.6.3 beside typeshade. Fix: keep 5.6.3, move the pin with `sources/typeaudio`.
+- W19 [no mark], breaks: unverified. `apps/typenn`, `apps/typecv`: the site code imports no typeshade API, `prepare-source.mjs` builds `sources/*`. Fix: search `typenn` and `typecv`.
+
+`typeshade/vscode-typeshade` at `2058a4cc9`:
+
+- V1 [ran], breaks: yes. `package.json:40`, `scripts/build.mjs:52-57`: the submodule resolves TypeScript 5.6.3 and `npm run build` fails. Fix: install 7.1.2 for the submodule, keep 5.6.3 at the root.
+- V2 [ran], breaks: yes. `scripts/build.mjs:134-150`: `SHADE_DTS` is read through the root `require`. Fix: drop the external there, or start the `require` from the submodule.
+- V3 [ran on equivalent bundles], breaks: yes. `scripts/build.mjs:118,196`, `scripts/package-extension.mjs`: inlined TypeScript gives TS8081. Fix (design decision): ship `typescript` 7.1.2 and its platform package as external, or ship `tsc.wasm` and call `initCompiler`.
+- V4 [read; the no-`process` host ran in W5], breaks: yes. `packages/tsserver-plugin/src/web.ts:25`, `decorate.ts:130`, `build.mjs:177-190`: TS8081 until init in the web worker. Fix: init from the factory and refresh diagnostics; the wasm location and CSP are unverified.
+- V5 [ran], breaks: yes (type check only). `packages/vscode-typeshade/src/extension.ts:66`, `src/model.ts:103`: `isTypeshadeSource(text, uri)`. Fix: remove the second argument.
+- V6 [ran, `tsc`], breaks: no. `packages/vscode-typeshade/src/model.ts:257`: `compileTsSource`. Fix: none.
+- V7 [ran, `tsc`], breaks: no. `tsserver-plugin` `decorate.ts:130`, `vscode-typeshade` `model.ts:136`, `mcp-server` `documents.ts:56`: `createTypeshadeLanguageService` host options. Fix: none.
+- V8 [ran, `tsc`], breaks: no. `packages/tsserver-plugin/src/directive.ts:34,55,77`, `compiler.ts:16`: own directive check, imports `USE_TYPESHADE`. Fix: none in code; correct the stale comment and `docs/design.md:277`.
+- V9 [ran on an equivalent bundle], breaks: yes. `packages/mcp-server/package.json:41`, `build.mjs:270`, `src/documents.ts:17`, `tools.ts:13`, `vocabulary.ts:16`: one TypeScript serves the classic API and the compiler. Fix: depend on 7.1.2, alias 5.6.3 for the classic uses or drop them.
+- V10 [no mark], breaks: no. `packages/tsserver-plugin/package.json:24`: peer `>=5.6.0` admits 7.x, which has no tsserver. Fix: `>=5.6.0 <7`.
+- V11 [read], breaks: no. `packages/vscode-typeshade/src/html.ts:41,81`: the webview CSP has no `wasm-unsafe-eval`, and it runs only `typeshade/runtime`. Fix: none.
+- V12 [no mark], breaks: unverified. `package.json` `engines.vscode` `^1.90.0`: a host with no `process.getBuiltinModule` counts as a browser. Fix: check the minimum VS Code version, raise the engine if needed.
+- V13 [no mark], breaks: no, the text becomes false. `docs/design.md` (section 2, lines 245, 477, 798), `docs/agents.md:58`, header of `scripts/build.mjs`: prose on the inlined 5.6.3. Fix: update with the pin.
+
+Not change 0198, but it breaks at the same pin: `createRuntime`, `Runtime` and `RuntimeOptions` left `typeshade/runtime` (change 0174, commit `0d1e164f4`). Users: `typeshade/web` `src/lib/compute-runner.ts:12,59`, `src/lib/render-runtime.ts:2,21,44`, `scripts/regression-catalog.ts:140,142`; `vscode-typeshade` `src/webview/canvas.ts:20,22,285` ([ran]: TS2305).
+
+Not read or not run:
+
+- The submodules `sources/typenn`, `sources/typecv` and `sources/typeaudio`. The esbuild `external: ["typescript"]` of TypeNN is there, so it is unverified.
+- `radiance`, `@typeshade/prettier-plugin` and `typeplot` v0.2.1.
+- Most site pages, `apps/typeshade/.claude`, `public/benchmarks/artifacts`, `docs/measurements` of `vscode-typeshade` and the translations: searched by pattern, not read.
+- `pnpm install`, a full `astro build`, `check:api`, `check:api-ko`, the typeaudio build, and the `vscode-typeshade` tests, electron suite and web suite: not run at the new pin. No real browser was opened, and nothing was deployed.
+- Other compiler changes between the old pins and `b54d73fa9`: only import paths and imported names were compared, and for `apps/typeaudio` not even those against its own pin.
+- Compiler commits after `b54d73fa9`: their diffs were not read.
 
 ### Open issues found during the implementation
 
@@ -682,10 +745,10 @@ These issues are not caused by this change. This record does not fix them. Each 
 
 ## What it owes downstream
 
-- `typeshade.github.io`. The Playground calls the init and loads the wasm build. A production page compiles at build time. The search for a `ts.SourceFile` passed to the public API has candidate files that nobody has read (Deviation 44). The site regenerates its API pages at its next pin: the page `isusetypeshadedirective.json` goes. Expected work.
-- `vscode-typeshade`. The pin, a check of each editor feature, and the same search. Expected work. Not searched.
+- `typeshade.github.io`. The Playground calls the init and loads the wasm build. A production page compiles at build time. The uses at the next pin are rows W1 to W19 of "Downstream uses at the next pin" (Deviation 44). The site regenerates its API pages at its next pin: the page `isusetypeshadedirective.json` goes. Expected work.
+- `vscode-typeshade`. The pin and a check of each editor feature. Expected work. Rows V1 to V13 give the uses that the reading of 2026-12-22 found.
 - `radiance`. The dependency on `typescript@7.1.2`. Expected work. Not searched.
-- `typenn` and `typecv`. They install a tarball whose dependencies change. Expected work. Not searched.
-- `typeaudio`. Nothing until its first pin.
+- `typenn` and `typecv`. They install a tarball whose dependencies change. Expected work. Their sources are not read (Deviation 44).
+- `typeaudio`. Nothing until its first pin. Amendment of 2026-12-22: `apps/typeaudio` of `typeshade/web` pins a tarball of `415b276a7` (rows W16 to W18). Its `sources/typeaudio` submodule is not read.
 
 Each repository records proposal `0198` in its `compiler-changes.md` when it pins a compiler that carries it (`scripts/downstream-impact.ts`). No downstream change is recorded. Each obligation stays pending after the merge of #2821.
