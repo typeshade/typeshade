@@ -200,12 +200,14 @@ function caseOf(
   };
   const wantValues = run('f32');
   const exactValues = run('f64');
-  const grew = f.params.some(
-    (p, i) =>
-      p.type.kind === 'array' &&
-      (wantValues[i] as unknown as unknown[]).length !== (args[i] as unknown as unknown[]).length,
-  );
-  if (grew)
+  const lengthOf = (name: string): number =>
+    (args[f.params.findIndex((p) => p.name === name)] as unknown as unknown[]).length;
+  const writesPast = gl.loops.some((l: KernelGlLoop, j) => {
+    const { start, step, n } = ranges[j]!;
+    const last = start + step * (n - 1);
+    return n > 0 && (Math.min(start, last) < 0 || Math.max(start, last) >= lengthOf(l.out));
+  });
+  if (writesPast)
     return { refused: 'the arguments index past an array, which the call refuses (Rule 8.22)' };
   const outs = [...new Set(gl.loops.map((l: KernelGlLoop) => l.out))];
   const outScalars = new Map(gl.loops.map((l: KernelGlLoop) => [l.out, l.outScalar] as const));
