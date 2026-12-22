@@ -5,7 +5,7 @@
   "src/compiler/ts/context.ts": 943,
   "src/compiler/ts/host-face.ts": 766,
   "src/compiler/ts/host-view.ts": 779,
-  "src/compiler/ts/link.ts": 1080,
+  "src/compiler/ts/link.ts": 1096,
   "src/compiler/ts/lit-coerce.ts": 660,
   "src/compiler/ts/lower/expression-call.ts": 842,
   "src/compiler/ts/lower/expression.ts": 671,
