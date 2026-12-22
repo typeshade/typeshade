@@ -11,6 +11,8 @@ import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { diagnosticAtSpan } from './diagnostic.js';
 import { TS_CODES } from './codes.js';
 import { noteNames } from './sequence/names.js';
+import { ObjectWrites } from './sequence/object-writes.js';
+import { referenceIn } from './sequence/references.js';
 import { isOrderedSelect, stripOrdered } from './sequence/ordered-select.js';
 
 type Call = Extract<Expr, { op: 'call' }>;
@@ -24,6 +26,7 @@ interface Fn {
   readonly writes: FnWrites;
   readonly byName: ReadonlyMap<string, FuncDecl>;
   readonly locals: ReadonlySet<string>;
+  readonly objects: ObjectWrites;
   readonly taken: Set<string>;
   next: number;
   readonly sourceFile: ts.SourceFile;
@@ -36,6 +39,12 @@ interface Fn {
 
 const NONE: ReadonlySet<string> = new Set();
 
+const REPLACED_LATER =
+  'A later argument of this call may change an object that an earlier argument names, and may ' +
+  'also put a new object in its place. TypeScript passes the first object with its changes, and ' +
+  'that is not supported yet (change 0142, stage 3). Write the later argument as a statement ' +
+  'of its own, in the order that you mean.';
+
 export function sequenceEffects(
   m: ModuleDecl,
   sourceFile: ts.SourceFile,
@@ -44,6 +53,7 @@ export function sequenceEffects(
   const built = new Map<Stmt, 'short-circuit' | 'conditional'>();
   const writes = fnWrites(m);
   const byName = new Map(m.funcs.map((f) => [f.name, f]));
+  const objects = new ObjectWrites(m.funcs);
   for (const f of m.funcs) {
     const locals = new Set<string>(f.params.filter((p) => p.mode !== 'inout').map((p) => p.name));
     collectLocals(f.body, locals);
@@ -51,6 +61,7 @@ export function sequenceEffects(
       writes,
       byName,
       locals,
+      objects,
       taken: namesVisibleIn(m, f),
       next: 0,
       sourceFile,
@@ -177,6 +188,18 @@ function placeArg(x: Call, i: number, fn: Fn): boolean {
   return i === 0 && isAtomicIntrinsic(x.fn);
 }
 
+function readInPlace(x: Call, i: number, fn: Fn): boolean {
+  const object = referenceIn(x.args[i]!);
+  const later = x.args.slice(i + 1);
+  if (object === undefined || !later.some((a) => hasWrite(a, fn))) return false;
+  const fate = fn.objects.fateOf(object, later);
+  if (fate === 'changed and replaced')
+    fn.diagnostics.push(
+      diagnosticAtSpan(fn.sourceFile, x.span, undefined, REPLACED_LATER, TS_CODES.UNSUPPORTED),
+    );
+  return fate === 'changed';
+}
+
 function fresh(fn: Fn): string {
   for (;;) {
     const name = `_seq${fn.next++}`;
@@ -216,6 +239,8 @@ function seqList(
 }
 
 function seqPlace(p: Expr, out: Stmt[], fn: Fn, after: ReadonlySet<string>): Expr {
+  if (p.op === 'construct')
+    return { ...p, args: p.args.map((a) => (referenceIn(a) ? seqPlace(a, out, fn, after) : a)) };
   const idxs: Expr[] = [];
   const collect = (e: Expr): void => {
     if (e.op === 'member') collect(e.base);
@@ -266,7 +291,7 @@ function seqNode(e: Expr, out: Stmt[], whole: boolean, fn: Fn): Expr {
   switch (e.op) {
     case 'call': {
       const args = seqList(
-        e.args.map((expr, i) => ({ expr, place: placeArg(e, i, fn) })),
+        e.args.map((expr, i) => ({ expr, place: placeArg(e, i, fn) || readInPlace(e, i, fn) })),
         out,
         fn,
       );

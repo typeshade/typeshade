@@ -1,0 +1,428 @@
+import ts from 'typescript';
+import { describe, expect, it } from 'bun:test';
+import { bothRefuse, bothTake } from '../../../testing/both-halves.js';
+import { emitGlslModule } from '../../../core/backends/glsl.js';
+import { wgslBackend } from '../../../core/backends/wgsl.js';
+import { emitModuleLowered, type EmitPlugin } from '../../../core/emit.js';
+import type { ModuleDecl } from '../../../core/ir/index.js';
+import { compileModule } from '../../../core/oracle.js';
+
+const ARGS: readonly (readonly [number, number])[] = [
+  [3, -1.5],
+  [1, 2],
+];
+
+function typescriptValues(source: string): number[] {
+  const js = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const exports: Record<string, (x: number, y: number) => number> = {};
+  new Function('exports', 'f32', js)(exports, Math.fround);
+  return ARGS.map((a) => Math.fround(exports['t']!(...a)));
+}
+
+const oracleValues = (m: ModuleDecl): unknown[] => {
+  const cpu = compileModule(m, { precision: 'f32' });
+  return ARGS.map((a) => cpu.fns['t']!(...a));
+};
+
+const CASES: readonly (readonly [string, string])[] = [
+  [
+    'an instance that the next argument writes',
+    `"use typeshade";
+class P { a: f32 = 1; b: f32 = 2; }
+function bump(p: P): f32 { p.a = p.a + 1; return p.a; }
+function f(p: P, v: f32): f32 { return p.a * v + p.b; }
+export function t(x: f32, y: f32): f32 { const q = new P(); q.a = x; return f(q, bump(q)); }
+`,
+  ],
+  [
+    'the receiver of a method',
+    `"use typeshade";
+class P { a: f32 = 1; bump(): f32 { this.a = this.a + 1; return this.a; } m(v: f32): f32 { return this.a * 10 + v; } }
+export function t(x: f32, y: f32): f32 { const q = new P(); q.a = x; return q.m(q.bump()); }
+`,
+  ],
+  [
+    'a module variable that a function writes by its name',
+    `"use typeshade";
+class P { a: f32 = 1; b: f32 = 2; }
+function bump(p: P): f32 { p.a = p.a + 1; return p.a; }
+function f(p: P, v: f32): f32 { return p.a * v + p.b; }
+let A: P;
+function w(): f32 { A.a = A.a + 1; return A.a; }
+export function t(x: f32, y: f32): f32 { A = new P(); A.a = x; return f(A, w()); }
+`,
+  ],
+  [
+    'a module variable that gets a new object, which is then written',
+    `"use typeshade";
+class P { a: f32 = 1; b: f32 = 2; }
+function bump(p: P): f32 { p.a = p.a + 1; return p.a; }
+function f(p: P, v: f32): f32 { return p.a * v + p.b; }
+let A: P;
+function w(): f32 { A = new P(); A.b = 9; return 5; }
+export function t(x: f32, y: f32): f32 { A = new P(); A.a = x; return f(A, w()) + A.b * 100; }
+`,
+  ],
+  [
+    'a module variable that gets a new object',
+    `"use typeshade";
+class P { a: f32 = 1; b: f32 = 2; }
+function bump(p: P): f32 { p.a = p.a + 1; return p.a; }
+function f(p: P, v: f32): f32 { return p.a * v + p.b; }
+let A: P;
+function w(): f32 { A = new P(); return 5; }
+export function t(x: f32, y: f32): f32 { A = new P(); A.a = x; return f(A, w()) + A.b * 100; }
+`,
+  ],
+  [
+    'a new object put there by a function called below',
+    `"use typeshade";
+class P { a: f32 = 1; b: f32 = 2; }
+function bump(p: P): f32 { p.a = p.a + 1; return p.a; }
+function f(p: P, v: f32): f32 { return p.a * v + p.b; }
+let A: P;
+function reset(): void { A = new P(); }
+function w(): f32 { reset(); A.b = 9; return 5; }
+export function t(x: f32, y: f32): f32 { A = new P(); A.a = x; return f(A, w()) + A.b * 100; }
+`,
+  ],
+  [
+    'elements of an array',
+    `"use typeshade";
+class P { a: f32 = 1; b: f32 = 2; }
+function bump(p: P): f32 { p.a = p.a + 1; return p.a; }
+function f(p: P, v: f32): f32 { return p.a * v + p.b; }
+export function t(x: f32, y: f32): f32 { let ps: array<P, 2> = [new P(), new P()]; ps[0].a = x; ps[1].a = y; return f(ps[1], bump(ps[1])) + f(ps[0], bump(ps[1])) * 10; }
+`,
+  ],
+  [
+    'an element whose index variable the next argument writes',
+    `"use typeshade";
+class P { a: f32 = 1; b: f32 = 2; }
+function bump(p: P): f32 { p.a = p.a + 1; return p.a; }
+function f(p: P, v: f32): f32 { return p.a * v + p.b; }
+let J: i32 = 0;
+function next(p: P): f32 { J = J + 1; p.a = p.a + 1; return p.a; }
+export function t(x: f32, y: f32): f32 { J = 0; let ps: array<P, 2> = [new P(), new P()]; ps[0].a = x; ps[1].a = y; return f(ps[J], next(ps[0])); }
+`,
+  ],
+  [
+    'an array',
+    `"use typeshade";
+function push1(xs: array<f32, 3>): f32 { xs[0] = xs[0] + 1; return xs[0]; }
+function s(xs: array<f32, 3>, v: f32): f32 { return xs[0] * v + xs[1]; }
+export function t(x: f32, y: f32): f32 { let xs: array<f32, 3> = [x, y, 1]; return s(xs, push1(xs)); }
+`,
+  ],
+  [
+    'a copy made by slice()',
+    `"use typeshade";
+function push1(xs: array<f32, 3>): f32 { xs[0] = xs[0] + 1; return xs[0]; }
+function s(xs: array<f32, 3>, v: f32): f32 { return xs[0] * v + xs[1]; }
+export function t(x: f32, y: f32): f32 { let xs: array<f32, 3> = [x, y, 1]; return s(xs.slice(), push1(xs)); }
+`,
+  ],
+  [
+    'an array that fill() writes',
+    `"use typeshade";
+function z(xs: array<f32, 3>): f32 { xs.fill(4); return 2; }
+function s(xs: array<f32, 3>, v: f32): f32 { return xs[0] * v + xs[1]; }
+export function t(x: f32, y: f32): f32 { let xs: array<f32, 3> = [x, y, 1]; return s(xs, z(xs)); }
+`,
+  ],
+  [
+    'a field written through its object',
+    `"use typeshade";
+class I { v: f32 = 1; }
+class O { i: I = new I(); w: f32 = 0; }
+function bi(i: I): f32 { i.v = i.v + 1; return i.v; }
+function bo(o: O): f32 { return bi(o.i); }
+function f(i: I, v: f32): f32 { return i.v * 10 + v; }
+export function t(x: f32, y: f32): f32 { const o = new O(); o.i.v = x; return f(o.i, bo(o)) + f(o.i, bi(o.i)) * 100; }
+`,
+  ],
+  [
+    'a field that gets a new object',
+    `"use typeshade";
+class I { v: f32 = 1; }
+class O { i: I = new I(); w: f32 = 0; }
+function ro(o: O): f32 { o.i = new I(); return 2; }
+function f(i: I, v: f32): f32 { return i.v * 10 + v; }
+export function t(x: f32, y: f32): f32 { const o = new O(); o.i.v = x; return f(o.i, ro(o)) + o.i.v * 1000; }
+`,
+  ],
+  [
+    'an object whose field gets a new object',
+    `"use typeshade";
+class I { v: f32 = 1; }
+class O { i: I = new I(); w: f32 = 0; }
+function ro(o: O): f32 { o.i = new I(); return 2; }
+function f(o: O, v: f32): f32 { return o.i.v * 10 + v; }
+export function t(x: f32, y: f32): f32 { const o = new O(); o.i.v = x; return f(o, ro(o)); }
+`,
+  ],
+  [
+    'two objects and two writing arguments',
+    `"use typeshade";
+class P { a: f32 = 1; b: f32 = 2; }
+function bump(p: P): f32 { p.a = p.a + 1; return p.a; }
+function f(p: P, v: f32): f32 { return p.a * v + p.b; }
+function h(p: P, v: f32, q: P, w: f32): f32 { return p.a + v * 10 + q.a * 100 + w * 1000; }
+export function t(x: f32, y: f32): f32 { const q = new P(); const r = new P(); r.a = y; q.a = x; return h(q, bump(r), r, bump(q)); }
+`,
+  ],
+  [
+    'a number read from the object',
+    `"use typeshade";
+class P { a: f32 = 1; b: f32 = 2; }
+function bump(p: P): f32 { p.a = p.a + 1; return p.a; }
+function f(p: P, v: f32): f32 { return p.a * v + p.b; }
+function g(a: f32, v: f32): f32 { return a * 10 + v; }
+export function t(x: f32, y: f32): f32 { const q = new P(); q.a = x; return g(q.a, bump(q)); }
+`,
+  ],
+  [
+    'a second name of an element',
+    `"use typeshade";
+class P { a: f32 = 1; b: f32 = 2; }
+function bump(p: P): f32 { p.a = p.a + 1; return p.a; }
+function f(p: P, v: f32): f32 { return p.a * v + p.b; }
+export function t(x: f32, y: f32): f32 { let ps: array<P, 2> = [new P(), new P()]; ps[1].a = x; const p = ps[1]; return f(p, bump(ps[1])); }
+`,
+  ],
+  [
+    'a write in an arm of a conditional',
+    `"use typeshade";
+class P { a: f32 = 1; b: f32 = 2; }
+function bump(p: P): f32 { p.a = p.a + 1; return p.a; }
+function f(p: P, v: f32): f32 { return p.a * v + p.b; }
+export function t(x: f32, y: f32): f32 { const q = new P(); q.a = x; return f(q, y < 0 ? bump(q) : 3); }
+`,
+  ],
+  [
+    'a write in the right operand of && and ||',
+    `"use typeshade";
+class P { a: f32 = 1; b: f32 = 2; }
+function bump(p: P): f32 { p.a = p.a + 1; return p.a; }
+function f(p: P, v: f32): f32 { return p.a * v + p.b; }
+function g(p: P, v: bool): f32 { return v ? p.a : p.a * 10; }
+export function t(x: f32, y: f32): f32 { const q = new P(); q.a = x; return g(q, y < 0 && bump(q) > 100) + g(q, y > 0 && bump(q) > 0) * 100; }
+`,
+  ],
+  [
+    'a parameter of the caller',
+    `"use typeshade";
+class P { a: f32 = 1; b: f32 = 2; }
+function bump(p: P): f32 { p.a = p.a + 1; return p.a; }
+function f(p: P, v: f32): f32 { return p.a * v + p.b; }
+function k(q: P): f32 { return f(q, bump(q)); }
+export function t(x: f32, y: f32): f32 { const q = new P(); q.a = x; return k(q) + q.a * 100; }
+`,
+  ],
+  [
+    'a local function that writes the captured object',
+    `"use typeshade";
+class P { a: f32 = 1; b: f32 = 2; }
+function bump(p: P): f32 { p.a = p.a + 1; return p.a; }
+function f(p: P, v: f32): f32 { return p.a * v + p.b; }
+export function t(x: f32, y: f32): f32 { const q = new P(); q.a = x; const w = (): f32 => { q.a = q.a + 1; return q.a; }; return f(q, w()); }
+`,
+  ],
+  [
+    'a replacing argument and then a writing one',
+    `"use typeshade";
+class P { a: f32 = 1; b: f32 = 2; }
+function bump(p: P): f32 { p.a = p.a + 1; return p.a; }
+function f(p: P, v: f32): f32 { return p.a * v + p.b; }
+let A: P;
+function w1(): f32 { A = new P(); return 5; }
+function w2(): f32 { A.a = 50; return 5; }
+function h(p: P, v: f32, w: f32): f32 { return p.a * v + w; }
+export function t(x: f32, y: f32): f32 { A = new P(); A.a = x; return h(A, w1(), w2()) + A.a * 100; }
+`,
+  ],
+  [
+    'a replacing argument inside a writing one',
+    `"use typeshade";
+class P { a: f32 = 1; b: f32 = 2; }
+function bump(p: P): f32 { p.a = p.a + 1; return p.a; }
+function f(p: P, v: f32): f32 { return p.a * v + p.b; }
+let A: P;
+function w1(v: f32): f32 { A.a = v; return 5; }
+function w2(): f32 { A = new P(); return 4; }
+export function t(x: f32, y: f32): f32 { A = new P(); A.a = x; return f(A, w1(w2())) + A.a * 100; }
+`,
+  ],
+  [
+    'a call inside a call',
+    `"use typeshade";
+class P { a: f32 = 1; b: f32 = 2; }
+function bump(p: P): f32 { p.a = p.a + 1; return p.a; }
+function f(p: P, v: f32): f32 { return p.a * v + p.b; }
+export function t(x: f32, y: f32): f32 { const q = new P(); q.a = x; return f(q, f(q, bump(q))) + f(q, bump(q)) * 100; }
+`,
+  ],
+  [
+    'an element that gets a new object',
+    `"use typeshade";
+class P { a: f32 = 1; b: f32 = 2; }
+function bump(p: P): f32 { p.a = p.a + 1; return p.a; }
+function f(p: P, v: f32): f32 { return p.a * v + p.b; }
+function r(ps: array<P, 2>, i: i32): f32 { ps[i] = new P(); return 2; }
+export function t(x: f32, y: f32): f32 { let ps: array<P, 2> = [new P(), new P()]; ps[0].a = x; return f(ps[0], r(ps, 0)) + ps[0].a * 100; }
+`,
+  ],
+  [
+    'an array whose element gets a new object',
+    `"use typeshade";
+class P { a: f32 = 1; b: f32 = 2; }
+function bump(p: P): f32 { p.a = p.a + 1; return p.a; }
+function f(p: P, v: f32): f32 { return p.a * v + p.b; }
+function r(ps: array<P, 2>, i: i32): f32 { ps[i] = new P(); return 2; }
+function s(ps: array<P, 2>, v: f32): f32 { return ps[0].a * v; }
+export function t(x: f32, y: f32): f32 { let ps: array<P, 2> = [new P(), new P()]; ps[0].a = x; return s(ps, r(ps, 0)); }
+`,
+  ],
+  [
+    'two module objects',
+    `"use typeshade";
+class P { a: f32 = 1; b: f32 = 2; }
+function bump(p: P): f32 { p.a = p.a + 1; return p.a; }
+function f(p: P, v: f32): f32 { return p.a * v + p.b; }
+let A: P;
+let B: P;
+function w(): f32 { B.a = 9; return 5; }
+export function t(x: f32, y: f32): f32 { A = new P(); B = new P(); A.a = x; B.a = y; return f(A, w()) + f(B, w()) * 100; }
+`,
+  ],
+  [
+    'calls in loops',
+    `"use typeshade";
+class P { a: f32 = 1; b: f32 = 2; }
+function bump(p: P): f32 { p.a = p.a + 1; return p.a; }
+function f(p: P, v: f32): f32 { return p.a * v + p.b; }
+export function t(x: f32, y: f32): f32 { const q = new P(); let s = 0.0; for (let i = 0; i < 4; i++) { s += f(q, bump(q)); } while (s < 100) { s += f(q, bump(q)); } return s; }
+`,
+  ],
+  [
+    'assignments to the object',
+    `"use typeshade";
+class P { a: f32 = 1; b: f32 = 2; }
+function bump(p: P): f32 { p.a = p.a + 1; return p.a; }
+function f(p: P, v: f32): f32 { return p.a * v + p.b; }
+export function t(x: f32, y: f32): f32 { const q = new P(); q.a = x; q.b = f(q, bump(q)); q.a += f(q, bump(q)); return q.a * 100 + q.b; }
+`,
+  ],
+  [
+    'an optional parameter',
+    `"use typeshade";
+class P { a: f32 = 1; b: f32 = 2; }
+function bump(p: P): f32 { p.a = p.a + 1; return p.a; }
+function f(p: P, v: f32): f32 { return p.a * v + p.b; }
+function g(p: P | undefined, v: f32): f32 { return p === undefined ? v : p.a * 10 + v; }
+export function t(x: f32, y: f32): f32 { const q = new P(); q.a = x; return g(q, bump(q)); }
+`,
+  ],
+  [
+    'an optional parameter given an element',
+    `"use typeshade";
+class P { a: f32 = 1; b: f32 = 2; }
+function bump(p: P): f32 { p.a = p.a + 1; return p.a; }
+function f(p: P, v: f32): f32 { return p.a * v + p.b; }
+let J: i32 = 0;
+function next(p: P): f32 { J = J + 1; p.a = p.a + 1; return p.a; }
+function g(p: P | undefined, v: f32): f32 { return p === undefined ? v : p.a * 10 + v; }
+export function t(x: f32, y: f32): f32 { J = 0; let ps: array<P, 2> = [new P(), new P()]; ps[0].a = x; ps[1].a = y; return g(ps[J], next(ps[0])) + g(undefined, next(ps[0])) * 1000; }
+`,
+  ],
+  [
+    'a generic function with a callback',
+    `"use typeshade";
+class P { a: f32 = 1; b: f32 = 2; }
+function bump(p: P): f32 { p.a = p.a + 1; return p.a; }
+function f(p: P, v: f32): f32 { return p.a * v + p.b; }
+function g<X>(p: X, h: (p: X) => f32, v: f32): f32 { return h(p) * v; }
+export function t(x: f32, y: f32): f32 { const q = new P(); q.a = x; return g(q, (p) => p.a + 1, bump(q)); }
+`,
+  ],
+  [
+    'a default value that writes',
+    `"use typeshade";
+class P { a: f32 = 1; b: f32 = 2; }
+function bump(p: P): f32 { p.a = p.a + 1; return p.a; }
+function f(p: P, v: f32): f32 { return p.a * v + p.b; }
+let A: P;
+function w(): f32 { A.a = A.a + 1; return A.a; }
+function g(p: P, v: f32 = w()): f32 { return p.a * 10 + v; }
+export function t(x: f32, y: f32): f32 { A = new P(); A.a = x; return g(A); }
+`,
+  ],
+];
+
+const REFUSED: readonly (readonly [string, string])[] = [
+  [
+    'the object changes and is then replaced',
+    `"use typeshade";
+class P { a: f32 = 1; b: f32 = 2; }
+function bump(p: P): f32 { p.a = p.a + 1; return p.a; }
+function f(p: P, v: f32): f32 { return p.a * v + p.b; }
+let A: P;
+function w(): f32 { A.a = A.a + 1; A = new P(); return 5; }
+export function t(x: f32, y: f32): f32 { A = new P(); A.a = x; return f(A, w()); }
+`,
+  ],
+  [
+    'a branch replaces the object',
+    `"use typeshade";
+class P { a: f32 = 1; b: f32 = 2; }
+function bump(p: P): f32 { p.a = p.a + 1; return p.a; }
+function f(p: P, v: f32): f32 { return p.a * v + p.b; }
+let A: P;
+function w(v: f32): f32 { if (v > 0) { A = new P(); } A.a = 7; return 5; }
+export function t(x: f32, y: f32): f32 { A = new P(); A.a = x; return f(A, w(y)) + A.a * 100; }
+`,
+  ],
+  [
+    'an early return may keep the object',
+    `"use typeshade";
+class P { a: f32 = 1; b: f32 = 2; }
+function bump(p: P): f32 { p.a = p.a + 1; return p.a; }
+function f(p: P, v: f32): f32 { return p.a * v + p.b; }
+let A: P;
+function reset(v: f32): f32 { if (v > 0) { return 1; } A = new P(); return 2; }
+function w(v: f32): f32 { const r = reset(v); A.a = 9; return r; }
+export function t(x: f32, y: f32): f32 { A = new P(); A.a = x; return f(A, w(x)); }
+`,
+  ],
+];
+
+describe('an object argument is a reference that a later argument may write (issue 2544)', () => {
+  for (const [label, source] of CASES)
+    it(`gives the TypeScript value on the oracle and at every level: ${label}`, () => {
+      const { result } = bothTake(source);
+      const expected = typescriptValues(source);
+      expect(oracleValues(result.module)).toEqual(expected);
+      for (const level of ['O0', 'O1', 'O2'] as const)
+        expect(
+          oracleValues(emitModuleLowered(result.module, wgslBackend, undefined, level).lowered),
+        ).toEqual(expected);
+      let glsl: ModuleDecl | undefined;
+      const capture: EmitPlugin = { name: 'capture', transformIR: (m) => (glsl = m) };
+      emitGlslModule(result.module, 'fragment', { plugins: [capture] });
+      expect(oracleValues(glsl!)).toEqual(expected);
+    });
+
+  for (const [label, source] of REFUSED)
+    it(`refuses an object that a later argument changes and may replace: ${label}`, () => {
+      bothRefuse(
+        source,
+        'TS8099',
+        'A later argument of this call may change an object that an earlier argument names, and may ' +
+          'also put a new object in its place. TypeScript passes the first object with its changes, ' +
+          'and that is not supported yet (change 0142, stage 3). Write the later argument as a ' +
+          'statement of its own, in the order that you mean.',
+      );
+    });
+});

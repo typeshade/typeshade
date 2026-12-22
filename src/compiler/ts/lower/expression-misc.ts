@@ -21,6 +21,7 @@ import {
   paramDefault,
   requiredParamCount,
 } from './param-defaults.js';
+import { noteReference } from '../sequence/references.js';
 import { refuseUnsupportedDefault } from './local-default-reads.js';
 import { eachExpr } from '../../../core/ir/visit.js';
 import { absentLiteral, absentOf, isOptional, optionalInner, presentOf } from '../optional.js';
@@ -214,6 +215,8 @@ export function lowerUserCall(
       return undefined;
     }
   }
+  for (const [i, arg] of args.entries())
+    if (i < supplied) noteReference(arg, written[i - leading.length], sourceFile);
   const call = userCallExpr(decl, args, node, sourceFile);
   return wrapHandedResult(call, node, scope, sourceFile, diagnostics);
 }
