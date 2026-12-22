@@ -18,11 +18,12 @@ import type { Receiver } from '../class-methods/model.js';
 import { closureUse, functionAround, type ClosureUse } from '../closures.js';
 import { eachExpr, eachStmtExpr } from '../../../../core/ir/visit.js';
 import { declaresFunction, push, type LocalFunction } from './model.js';
+import { hiddenNames } from './hidden-names.js';
 import { reachedCaptures } from './reached-captures.js';
 
 export interface Lifted {
   readonly fn: LocalFunction;
-  readonly around: ReadonlyMap<ts.Node, FuncDecl>;
+  readonly around: Around;
   readonly self: LiftedThis | undefined;
   readonly said?: TsCompilerDiagnostic[];
 }
@@ -50,13 +51,32 @@ export function capturedName(key: ts.Node): string {
   return n !== undefined && ts.isIdentifier(n) ? n.text : '?';
 }
 
+function hasObjectBetween(from: ts.Node, around: ts.Node): boolean {
+  for (let at = from.parent; at !== undefined && at !== around; at = at.parent) {
+    if (ts.isObjectLiteralElement(at) && ts.isFunctionLike(at)) return true;
+  }
+  return false;
+}
+
+export type Around = ReadonlyMap<ts.Node, FuncDecl>;
+
+export const handedParameters = (around: Around): Around =>
+  new Map([...around].filter(([node]) => ts.isParameter(node)));
+
+export const handedTargets = (
+  targets: readonly { readonly param: ts.ParameterDeclaration; readonly fn: FuncDecl }[],
+): [ts.Node, FuncDecl][] => targets.map((t) => [t.param, t.fn]);
+
 export function liftCaptures(
   lifted: readonly Lifted[],
   callees: ReadonlyMap<string, FuncDecl>,
   file: FileFunctions,
-  handed: ReadonlyMap<ts.Node, FuncDecl> = new Map(),
 ): void {
   const isLocalFunction = declaresFunction;
+  const handedTo = (l: Lifted, param: ts.Node): FuncDecl | undefined =>
+    ts.isParameter(param) ? l.around.get(param) : undefined;
+  const capturesOf = (fn: FuncDecl | undefined): readonly CaptureKey[] =>
+    fn === undefined ? [] : (file.captures.get(fn.name) ?? []);
   const at = new Map<FuncDecl, Map<ts.Node, Lifted>>();
   for (const l of lifted) {
     const owner = callees.get(l.fn.ownerName);
@@ -82,22 +102,26 @@ export function liftCaptures(
     for (const l of lifted) {
       const mine = keys.get(l)!;
       for (const g of uses.get(l)!.calls) {
-        const target = handed.get(g);
+        const target = handedTo(l, g);
         let theirs: readonly CaptureKey[] | undefined;
         if (target !== undefined) {
-          theirs = file.captures.get(target.name) ?? [];
+          theirs = capturesOf(target);
         } else {
           const around = functionAround(g);
           const owner = around === undefined ? undefined : l.around.get(around);
           const callee = owner === undefined ? byDecl.get(g) : at.get(owner)?.get(g);
           if (callee !== undefined) theirs = keys.get(callee)!;
-          else if (owner === undefined && around !== undefined) theirs = reachedCaptures(g);
-          else continue;
+          else if (around !== undefined) {
+            const sameThis = owner !== undefined || !hasObjectBetween(l.fn.node, around);
+            theirs = reachedCaptures(g, (param) => capturesOf(handedTo(l, param))).filter(
+              (k) => k !== THIS_CAPTURE || sameThis,
+            );
+          } else continue;
         }
         for (const k of theirs) {
           if (mine.includes(k)) continue;
           if (k === THIS_CAPTURE) {
-            if (l.self?.receiver === undefined && handed.size === 0) continue;
+            if (l.self?.receiver === undefined && handedParameters(l.around).size === 0) continue;
             mine.unshift(k);
           } else {
             mine.push(k);
@@ -111,8 +135,7 @@ export function liftCaptures(
     const mine = keys.get(l)!;
     if (mine.length === 0) continue;
     const stub = l.fn.stub;
-    const taken = new Set(stub.params.map((p) => p.name));
-    taken.add('self_');
+    const hiddenName = hiddenNames(stub.params, callees);
     const hidden: FuncDecl['params'][number][] = mine.map((k) => {
       if (k === THIS_CAPTURE) {
         const r = l.self?.receiver;
@@ -123,11 +146,7 @@ export function liftCaptures(
           ...(r.mode === 'inout' ? { mode: 'inout' as const } : {}),
         };
       }
-      const base = capturedName(k);
-      let name = base;
-      for (let n = 1; taken.has(name); n++) name = `${base}_${n}`;
-      taken.add(name);
-      return { name, type: voidT };
+      return { name: hiddenName(capturedName(k)), type: voidT };
     });
     (stub as { params: FuncDecl['params'] }).params = [...hidden, ...stub.params];
     shiftParamDefaults(stub, hidden.length);

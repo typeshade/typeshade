@@ -49,6 +49,10 @@ export function bindParameters(
   const parameterLocals: Stmt[] = [];
   const copied: { declared: ts.ParameterDeclaration; param: FuncDecl['params'][number] }[] = [];
   const offset = stub.params.length - declaredParams.length;
+  for (const { name, type } of stub.params.slice(0, offset)) {
+    if (name === 'self_') continue;
+    scope.define({ kind: 'param', name: `#hidden_${name}`, irName: name, type, mutable: true });
+  }
   const parameterNames = new Set<string>();
   stub.params.forEach((p, i) => {
     if (i < offset) return;
