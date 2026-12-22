@@ -238,7 +238,7 @@ export function readersAgree(
     const float = written !== undefined && scalarOfTypeText(written) === 'f32';
     if (written !== undefined && !float) return agrees(q);
     const held = float ? rounded(q) : q;
-    if (seen.has(target)) return false;
+    if (seen.has(target)) return q.type !== 'f32' && agrees(unread);
     const value = heldLater(held, storesOf(target));
     return usesOf(target).every((id) => readersAgree(id, value, past(target)));
   }
