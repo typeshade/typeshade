@@ -16,6 +16,7 @@ import {
   isFunctionDeclaration,
   isFunctionExpression,
   isFunctionLike,
+  isFunctionLikeDeclaration,
   isIdentifier,
   isModuleBlock,
   isObjectLiteralExpression,
@@ -248,12 +249,7 @@ export function isNullableImplicitReturn(
       return false;
   }
   while (node !== undefined && !isFunctionLike(node)) node = node.parent;
-  if (
-    node === undefined ||
-    context.checker === undefined ||
-    !isFunctionLike(node) ||
-    !('body' in node)
-  )
+  if (node === undefined || context.checker === undefined || !isFunctionLikeDeclaration(node))
     return false;
   const signature = context.checker.getSignatureFromDeclaration(node);
   if (signature === undefined) return false;
