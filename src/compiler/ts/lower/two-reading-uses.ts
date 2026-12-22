@@ -3,6 +3,9 @@ import ts from 'typescript';
 import { elementReadings, readingsFrom } from '../abstract-const.js';
 import { authoredText } from '../abstract-const/authored-text.js';
 import { declarationOf } from '../abstract-const/declaration-of.js';
+import { calleeAt } from '../abstract-const/callee-at.js';
+import { walkDeclarationOf } from '../abstract-const/walk-declaration.js';
+import { readingsRefusalsOf } from '../abstract-const/readings-refusals.js';
 import { freshWalk } from '../abstract-const/reading-walk.js';
 import { skipParenNodes } from '../abstract-const/written-syntax.js';
 import { loweredTypeOf } from '../symbols/lowered-expressions.js';
@@ -62,17 +65,45 @@ const isName = (node: ts.Node): boolean => {
   );
 };
 
-const isFunctionName = (node: ts.Expression): boolean => {
-  if (!ts.isIdentifier(node)) return false;
-  const d = declarationOf(node.text, node);
-  return (
-    d !== undefined &&
-    (ts.isFunctionDeclaration(d) ||
-      (ts.isVariableDeclaration(d) &&
-        d.initializer !== undefined &&
-        ts.isFunctionLike(skipParenNodes(d.initializer))))
-  );
-};
+const isFunctionName = (node: ts.Expression): boolean =>
+  ts.isIdentifier(node) && calleeAt(node.text, node) !== undefined;
+
+const loweredBodies = new WeakMap<ts.Node, boolean>();
+
+function isLowered(f: ts.Node, sourceFile: ts.SourceFile): boolean {
+  let known = loweredBodies.get(f);
+  if (known === undefined) {
+    const has = (n: ts.Node): boolean =>
+      (ts.isExpression(n) && loweredTypeOf(sourceFile, n) !== undefined) ||
+      ts.forEachChild(n, (c) => has(c) || undefined) === true;
+    known = has(f);
+    loweredBodies.set(f, known);
+  }
+  return known;
+}
+
+function neverRuns(node: ts.Node, site: WrittenSite): boolean {
+  for (let n: ts.Node | undefined = node.parent; n !== undefined; n = n.parent) {
+    if (ts.isFunctionLike(n)) return !isLowered(n, site.sourceFile);
+  }
+  return false;
+}
+
+function declarationsRead(node: ts.Node, out: Set<ts.Node> = new Set()): Set<ts.Node> {
+  if (ts.isIdentifier(node)) {
+    const d = walkDeclarationOf(node.text, node);
+    if (d !== undefined && !ts.isFunctionLike(d)) out.add(d);
+  }
+  ts.forEachChild(node, (c) => void declarationsRead(c, out));
+  return out;
+}
+
+function readsAlreadyRefused(node: ts.Node, site: WrittenSite): boolean {
+  const refused = readingsRefusalsOf.get(site.sourceFile) ?? [];
+  if (refused.length === 0) return false;
+  const read = declarationsRead(node);
+  return refused.some((r) => [...declarationsRead(r.node)].some((d) => read.has(d)));
+}
 
 function differing(node: ts.Expression, site: WrittenSite): Differing | undefined {
   const kind = loweredTypeOf(site.sourceFile, node)?.kind;
@@ -111,15 +142,18 @@ const calleeRefused = (at: ts.Node, site: WrittenSite): boolean =>
   (readsRefused(at.expression, site) ||
     calleeOf(at)?.parameters.some((p) => refusedWithin(p, site)) === true);
 
+const isLogical = (node: ts.Expression): boolean =>
+  ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.ExclamationToken;
+
 function refuseUse(node: ts.Expression, site: WrittenSite): void {
-  if (outermost(node) !== node || isName(node)) return;
+  if (outermost(node) !== node || isName(node) || isLogical(node)) return;
   if (site.judged.has(node) || site.judged.has(skipParenNodes(node)) || covered(node, site)) return;
   const found = differing(node, site);
-  if (found === undefined || readsOnlyContextParameters(node)) return;
+  if (found === undefined || readsOnlyContextParameters(node) || neverRuns(node, site)) return;
   const verdict = verdictOf(node);
   if (verdict.kind !== 'refuse') return;
   if (refusedUse(verdict.at, site) || calleeRefused(verdict.at, site)) return;
-  if (isParameterAfterRefusal(node, site)) return;
+  if (isParameterAfterRefusal(node, site) || readsAlreadyRefused(node, site)) return;
   const before = site.refused.size;
   const place = verdict.written ?? { consumer: consumerName(verdict.at) };
   refuseAt(node, found.type, found.readings, place, site);

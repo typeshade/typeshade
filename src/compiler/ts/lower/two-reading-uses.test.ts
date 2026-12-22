@@ -19,7 +19,6 @@ describe('a consumer that no rule names is refused (change 0202, Amendment 4)', 
   const cases: readonly (readonly [string, string, string])[] = [
     ['a switch', `switch (${T}) { case 1: return vi; } return vi;`, 'switch'],
     ['a unary plus', `let a = +${T}; return vi;`, '+'],
-    ['a shift amount of a compound store', `let r: u32 = vi; r >>= ${T}; return r;`, '>>='],
   ];
   for (const [name, body, reader] of cases) {
     it(`refuses ${name} and takes the conversion`, () => {
@@ -104,7 +103,17 @@ describe('a carrier, a conversion and a discard are taken (change 0202)', () => 
       `const xs = [u32(1)]; return u32(xs.reduce((a, b) => a + b, ${T}));`,
     ],
   ];
-  for (const [name, decls, body] of taken) {
+  const shifts: readonly (readonly [string, string, string])[] = [
+    ['a shift amount', '', `let a = ${T}; return vi >> a;`],
+    ['a shift amount of a compound store', '', `let r: u32 = vi; r >>= ${T}; return r;`],
+    ['an argument of select', '', `return u32(select(9, ${T}, vi > 3));`],
+    [
+      'an argument of a builtin whose result is read',
+      '',
+      `let a = (1 << 30) | 0; return u32(i32(reverseBits(reverseBits(a)) * 2));`,
+    ],
+  ];
+  for (const [name, decls, body] of [...taken, ...shifts]) {
     it(`takes ${name}`, () => {
       bothTake(program(decls, 'u32', body));
     });
@@ -169,6 +178,18 @@ describe('a place the written-type list returns from without a check is refused 
         'type F = (x: u32) => u32;\nfunction g(f: F): u32 { return f(u32(1)); }',
         'u32',
         'return g((x) => x + u32(1 | 2));',
+      ),
+    );
+  });
+});
+
+describe('a body that is never lowered is not judged (change 0202)', () => {
+  it('takes a method that no call reaches', () => {
+    bothTake(
+      program(
+        'class B { m(x): f32 { const v = 3000000000 | 0; return f32(v) + f32(x); } }',
+        'f32',
+        'return 1.;',
       ),
     );
   });

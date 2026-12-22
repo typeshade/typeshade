@@ -16,11 +16,11 @@ export interface Differing {
 
 function integerOf(node: ts.Expression): WrittenInteger | 'other' | undefined {
   const t = loweredTypeOf(node.getSourceFile(), node);
-  const kind =
-    t?.kind === 'vec' || t?.kind === 'array' ? t.elem : t?.kind === 'scalar' ? t.scalar : undefined;
-  const name = typeof kind === 'object' ? (kind.kind === 'scalar' ? kind.scalar : undefined) : kind;
-  if (name === 'u32' || name === 'i32') return name;
-  return name === undefined ? undefined : 'other';
+  if (t === undefined || t.kind === 'struct') return undefined;
+  const element = t.kind === 'vec' || t.kind === 'array' ? t.elem : t;
+  const name =
+    typeof element === 'string' ? element : element.kind === 'scalar' ? element.scalar : undefined;
+  return name === 'u32' || name === 'i32' ? name : 'other';
 }
 
 export function differingAt(xs: readonly Reading[], node: ts.Expression): Differing | undefined {

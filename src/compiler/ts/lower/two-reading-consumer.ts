@@ -124,11 +124,13 @@ const isTypeParameter = (at: ts.Node, name: string | undefined): boolean => {
   return false;
 };
 
-const isGenericTyped = (node: ts.Node): boolean => {
-  if (!ts.isIdentifier(node)) return false;
+const isGenericTyped = (node: ts.Node, depth = 0): boolean => {
+  if (!ts.isIdentifier(node) || depth > 8) return false;
   const d = walkDeclarationOf(node.text, node);
-  if (d === undefined || !ts.isParameter(d)) return false;
-  return isTypeParameter(d, writtenTypeText(d, d.getSourceFile()));
+  if (d === undefined) return false;
+  if (ts.isParameter(d)) return isTypeParameter(d, writtenTypeText(d, d.getSourceFile()));
+  if (!ts.isVariableDeclaration(d) || d.initializer === undefined || !untyped(d)) return false;
+  return isGenericTyped(skip(d.initializer), depth + 1);
 };
 
 function compound(node: ts.BinaryExpression, op: ts.SyntaxKind): Verdict {
@@ -143,8 +145,30 @@ function compound(node: ts.BinaryExpression, op: ts.SyntaxKind): Verdict {
   return differingAt(xs, node.left) === undefined ? AGREE : refuse(node);
 }
 
+const SHIFTS = new Set([
+  K.LessThanLessThanEqualsToken,
+  K.GreaterThanGreaterThanEqualsToken,
+  K.GreaterThanGreaterThanGreaterThanEqualsToken,
+]);
+
+const sameShiftCount = (value: ts.Expression): boolean =>
+  readingsFrom(value).every(
+    (x) =>
+      !x.tree || (x.unproven !== true && Number.isSafeInteger(x.ts) && (x.u32 - x.ts) % 32 === 0),
+  );
+
 function binary(node: ts.BinaryExpression, value: ts.Node): Verdict {
   const op = node.operatorToken.kind;
+  if (
+    value === node.right &&
+    (SHIFTS.has(op) ||
+      op === K.LessThanLessThanToken ||
+      op === K.GreaterThanGreaterThanToken ||
+      op === K.GreaterThanGreaterThanGreaterThanToken) &&
+    sameShiftCount(value as ts.Expression)
+  ) {
+    return AGREE;
+  }
   if (op === K.CommaToken) return value === node.right ? CARRY : DISCARD;
   if (op === K.EqualsToken) {
     if (value === node.left) return DISCARD;
@@ -209,6 +233,13 @@ function argument(node: ts.CallExpression | ts.NewExpression, value: ts.Node): V
   const i = node.arguments?.indexOf(value as ts.Expression) ?? -1;
   if (ts.isIdentifier(callee) && builtin(callee)) {
     if (/^(u32|i32)$/.test(callee.text)) return AGREE;
+    if (
+      i >= 0 &&
+      !(callee.text === 'select' && i === 2) &&
+      readingsFrom(node).some((x) => x.tree)
+    ) {
+      return CARRY;
+    }
     if (callee.text === 'array' && node.typeArguments === undefined) return verdictOf(node);
     return refuse(node);
   }
