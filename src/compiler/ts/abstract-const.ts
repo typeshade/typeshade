@@ -2,6 +2,7 @@
 
 import { hasNoWrittenResult, hasNoWrittenType } from './written-annotation.js';
 import { bitRootValue, operatorValue } from './abstract-const/operator-value.js';
+import * as products from './abstract-const/exact-product.js';
 import ts from 'typescript';
 import { divisionOrigin, writtenDivisionsOf } from './abstract-const/written-divisions.js';
 import type { Expr } from '../../core/ir/nodes.js';
@@ -71,6 +72,7 @@ import {
   READING_STEP_LIMIT,
   AGREEING,
   CONGRUENT,
+  INCONGRUENT,
   UNKNOWN,
   UNPROVEN,
   agreeingBound,
@@ -2752,6 +2754,7 @@ function variableReadings(
   const reassigned = group.some((v) => storesOf(v, sourceFile).length > (v.initializer ? 1 : 0));
   const executions = groupExecutions(group, (v) => storesOf(v, sourceFile));
   let round = 0;
+  const widths: number[] = [];
   for (; round < Math.min(READING_ROUNDS, executions) && !settled; round++) {
     settled = true;
     for (const v of group) {
@@ -2762,12 +2765,14 @@ function variableReadings(
       values.set(v, bounded);
       w.pending.set(v, bounded);
     }
+    widths.push(products.widestOf([...values.values()].flat()));
     if (own.steps > READING_STEP_LIMIT) break;
   }
   if (round === executions && own.steps <= READING_STEP_LIMIT) settled = true;
   for (const v of group) {
     const found = markReassigned(values.get(v)!, reassigned);
-    values.set(v, settled ? found : [...found, found.some((x) => x.tree) ? UNPROVEN : UNKNOWN]);
+    const unsettled = products.unsettled(widths, executions);
+    values.set(v, settled ? found : [...found, found.some((x) => x.tree) ? unsettled : UNKNOWN]);
     w.pending.delete(v);
     own.deps.delete(v);
   }
@@ -3094,10 +3099,11 @@ function binaryReadingsOf(
     (as.length === 0 && bs.some(withoutNumbers)) ||
     (bs.length === 0 && as.some(withoutNumbers))
   ) {
-    return [UNPROVEN];
+    return [products.unprovenBesideTyped(k, [...as, ...bs])];
   }
   if (shiftByTypedAmount && as.some((x) => x.tree && !(x.u32 === 0 && x.ts === 0))) {
     const exact = as.every((x) => !x.tree || exactSigned(x));
+    if (as.some(products.incongruentReading)) return [INCONGRUENT];
     return [exact ? AGREEING : keepsCongruence ? CONGRUENT : UNPROVEN];
   }
   const typedSide = as.length === 0 ? left : bs.length === 0 ? right : undefined;
@@ -3111,6 +3117,7 @@ function binaryReadingsOf(
       reached: [],
     });
     const differing = besideTyped.some((x) => x.congruent === true || provenDiffering(x));
+    if (products.incongruentBesideTyped(k, besideTyped, differing, peer)) return [INCONGRUENT];
     if (peer === 'i32' && besideTyped.some(pastInt32)) return [UNPROVEN];
     const typedMask =
       k === ts.SyntaxKind.AmpersandToken ? maskValue(typedSide, constantOf) : undefined;
@@ -3135,9 +3142,9 @@ function binaryReadingsOf(
       const push = (r: Reading) =>
         out.push(a.reassigned || b.reassigned ? { ...r, reassigned: true } : r);
       if (a.unknown || b.unknown || plainUnproven(a) || plainUnproven(b)) {
-        out.push({ ...(tree ? UNPROVEN : UNKNOWN), picks });
+        out.push({ ...(tree ? products.unprovenPair(k, a, b) : UNKNOWN), picks });
       } else if (a.unproven || b.unproven || a.agreeing || b.agreeing) {
-        const kept = keepsCongruence ? CONGRUENT : UNPROVEN;
+        const kept = keepsCongruence ? products.congruentPair(k, a, b) : UNPROVEN;
         out.push({ ...(agreeingBound(k, a, b) ?? kept), picks });
       } else if (!tree) {
         if (bit && (isBigNumber(a.ts) || isBigNumber(b.ts))) {
@@ -3200,7 +3207,7 @@ export function refuseTwoReadings(
   diagnostics: TsCompilerDiagnostic[],
   info: Omit<ReadingsRefusal, 'diagnostic'>,
 ): void {
-  const r = info as ReadingsRefusal;
+  const r = products.withoutUnverifiedEdit(info, readingsFrom(info.node)) as ReadingsRefusal;
   r.diagnostic = makeDiagnostic(
     sourceFile,
     info.node,
