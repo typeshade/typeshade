@@ -19,6 +19,17 @@ import { lanesOf, VEC_F32_T, type Width } from './vector-types.js';
 const columnsOf = (m: ReadonlyNode, { cols, rows }: Shape): Vec64[] =>
   Array.from({ length: cols }, (_, j) => columnOf(m, j, rows));
 
+const rowsOf = (m: ReadonlyNode, shape: Shape): Vec64[] => {
+  const columns = columnsOf(m, shape);
+  return lanesOf(shape.rows).map(
+    (c) =>
+      construct(
+        vec64Of(shape.cols),
+        columns.map((column) => laneOf(column, c)),
+      ) as unknown as Vec64,
+  );
+};
+
 const helperName = (shape: Shape, name: string): string => `df64_m${shapeName(shape)}_${name}`;
 
 const columnwise = (name: string, op: (a: Vec64, b: Vec64) => ReadonlyNode) => (shape: Shape) =>
@@ -79,6 +90,13 @@ const MATRIX: Readonly<Record<string, (shape: Shape) => FuncDecl>> = {
         columnsOf(m, shape).map((column) => column.mul(s as F64)),
       ),
     ).decl,
+  matvec: (shape) =>
+    fn(helperName(shape, 'matvec'), { m: mat64Of(shape), v: vec64Of(shape.cols) }, ({ m, v }) =>
+      construct(
+        vec64Of(shape.rows),
+        rowsOf(m, shape).map((row) => dot(row, v as Vec64)),
+      ),
+    ).decl,
   vecmat: (shape) =>
     fn(helperName(shape, 'vecmat'), { v: vec64Of(shape.rows), m: mat64Of(shape) }, ({ v, m }) =>
       construct(
@@ -87,18 +105,9 @@ const MATRIX: Readonly<Record<string, (shape: Shape) => FuncDecl>> = {
       ),
     ).decl,
   transpose: (shape) =>
-    fn(helperName(shape, 'transpose'), { m: mat64Of(shape) }, ({ m }) => {
-      const columns = columnsOf(m, shape);
-      return construct(
-        mat64Of({ cols: shape.rows, rows: shape.cols }),
-        lanesOf(shape.rows).map((c) =>
-          construct(
-            vec64Of(shape.cols),
-            columns.map((column) => laneOf(column, c)),
-          ),
-        ),
-      );
-    }).decl,
+    fn(helperName(shape, 'transpose'), { m: mat64Of(shape) }, ({ m }) =>
+      construct(mat64Of({ cols: shape.rows, rows: shape.cols }), rowsOf(m, shape)),
+    ).decl,
   determinant: (shape) =>
     fn(helperName(shape, 'determinant'), { m: mat64Of(shape) }, ({ m }) =>
       DETERMINANT[shape.cols](columnsOf(m, shape)),

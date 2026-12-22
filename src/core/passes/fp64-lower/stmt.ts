@@ -14,7 +14,7 @@ function stored(target: ShaderType, value: Expr, walk: Walk): Expr {
   if (typeKey(value.type) === typeKey(target)) return walk(value);
   if (isF64(target) && value.type.kind === 'scalar' && value.type.scalar === 'f32')
     return pairOperand(value, walk);
-  throw dslError('SD0041', `assign of ${typeKey(value.type)} to a ${typeKey(target)} target`);
+  throw dslError('SD0041', `assign of ${typeKey(value.type)} to a target of ${typeKey(target)}`);
 }
 
 function lowerAssign(s: Assign, ctx: LowerCtx, walk: Walk): Stmt[] {

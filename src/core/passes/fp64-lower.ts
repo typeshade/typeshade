@@ -17,16 +17,16 @@ import { fnWrites } from './effects.js';
 import { freshTemp, namesVisibleIn, tempCounter } from './fresh-names.js';
 
 /** Which arithmetic primitives back the emulated-double (`df64`) helper functions that
- *  {@link fp64Lower} injects. Both flavours compute the same values; they differ in what a
- *  target's shader compiler is able to do to them.
+ *  {@link fp64Lower} injects. Both flavours compute the same values to the precision of the pair;
+ *  they differ in what a target's shader compiler is able to do to them.
  *
  *  - `'float'`: the default. Error-free transforms written in float arithmetic, protected from
  *    constant folding by a runtime guard binding, `_fp64`, that the host fills with `1.0`.
- *  - `'integer'`: the `twoSum`, `twoProd`, division and square-root leaves are written in
- *    integer bit arithmetic; the compositions above them are shared with `'float'`. A fast-math
- *    pass cannot reassociate integer operations, so the hi/lo split survives on compilers that
- *    fold the float form (Apple Metal, and the ANGLE Direct3D 11 path through FXC). No guard
- *    binding is injected, because the integer bodies never read it.
+ *  - `'integer'`: each sum, product, quotient, square root and dot product is computed in integer
+ *    fixed point and rounded once to the pair; the functions above them are shared with
+ *    `'float'`. A fast-math pass cannot reassociate integer operations, so the hi/lo split
+ *    survives on compilers that fold the float form (Apple Metal, and the ANGLE Direct3D 11 path
+ *    through FXC). No guard binding is injected, because the integer bodies never read it.
  *
  *  Choose `'integer'` when a target's compiler folds the float primitives. The symptom is
  *  emulated-double results degrading to f32 precision on one platform while every other target

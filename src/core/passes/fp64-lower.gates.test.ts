@@ -45,7 +45,7 @@ describe('SD0041 refusals of an expression', () => {
   it('refuses any builtin over a matrix other than transpose and determinant', () => {
     refuses(
       returning([['a', M]], { op: 'call', type: M, fn: 'abs', args: [param('a', M)] }),
-      /f64 op with a mat2x2<f64> operand/,
+      /f64 op with an operand of mat2x2<f64>/,
     );
   });
 
@@ -58,7 +58,7 @@ describe('SD0041 refusals of an expression', () => {
         ],
         { op: 'binop', type: f64T, bop: '+', a: param('a', f64T), b: param('i', i32T) },
       ),
-      /f64 op with a i32 operand/,
+      /f64 op with an operand of i32/,
     );
   });
 
@@ -110,21 +110,21 @@ describe('SD0041 refusals of a statement', () => {
   it('refuses to assign a scalar to a vec64', () => {
     refuses(
       declared(vec3f64T, [{ s: 'assign', target: varref('v', vec3f64T), expr: param('p', f64T) }]),
-      /assign of f64 to a vec3<f64> target/,
+      /assign of f64 to a target of vec3<f64>/,
     );
   });
 
   it('refuses to assign a value that is neither f64 nor f32 to an f64', () => {
     refuses(
       declared(f64T, [{ s: 'assign', target: varref('v', f64T), expr: lit(i32T, 1) }]),
-      /assign of i32 to an? f64 target/,
+      /assign of i32 to a target of f64/,
     );
   });
 
   it('refuses a compound assignment of an integer to an f64', () => {
     refuses(
       declared(f64T, [{ s: 'assignOp', target: varref('v', f64T), bop: '+', expr: lit(i32T, 1) }]),
-      /f64 op with a i32 operand/,
+      /f64 op with an operand of i32/,
     );
   });
 });

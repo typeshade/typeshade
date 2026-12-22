@@ -39,6 +39,8 @@ const ON_AN_INFINITY: Readonly<Record<string, readonly [body: string, expected: 
   then_finite: ['f64(1e38) * f64(x) + f64(x)', Infinity],
   mixed: ['mix(f64(x), f64(1e38) * f64(x), 0.5)', Infinity],
   no_value: ['f64(1e38) * f64(x) - f64(1e38) * f64(x)', NaN],
+  times_zero: ['f64(1e38) * f64(x) * f64(x - x)', NaN],
+  in_a_dot: ['dot(vec2f64(f64(1e38) * f64(x), f64(x)), vec2f64(f64(x), f64(x)))', Infinity],
 };
 
 const SOURCE = `"use typeshade";
@@ -61,12 +63,13 @@ describe('an f64 result past the largest f32 is the infinity that TypeScript giv
       expect(Math.fround(fns[name]!(4) as number)).toBe(expected);
     });
 
-  it.each(Object.entries(ON_AN_INFINITY))(
-    'the float flavour goes on from an infinity: %s',
-    (name, [, expected]) => {
-      expect(engines['the float flavour'].fns[name]!(4)).toBe(expected);
-    },
-  );
+  for (const flavor of ['the float flavour', 'the integer flavour'] as const)
+    it.each(Object.entries(ON_AN_INFINITY))(
+      `${flavor} goes on from an infinity: %s`,
+      (name, [, expected]) => {
+        expect(engines[flavor].fns[name]!(4)).toBe(expected);
+      },
+    );
 });
 
 describe('a quotient next to the largest f32', () => {

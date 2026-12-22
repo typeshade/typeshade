@@ -85,7 +85,7 @@ const splatPair = (pair: Expr, n: Width): Expr => {
 export function pairOperand(x: Expr, walk: Walk): Expr {
   if (isF64(x.type)) return walk(x);
   if (x.type.kind === 'scalar' && x.type.scalar === 'f32') return widen(walk(x));
-  throw dslError('SD0041', `f64 op with a ${typeKey(x.type)} operand`);
+  throw dslError('SD0041', `f64 op with an operand of ${typeKey(x.type)}`);
 }
 export function callHelper(ctx: LowerCtx, name: string, type: ShaderType, args: Expr[]): Expr {
   ctx.used.add(name);

@@ -13,7 +13,6 @@ import {
   toU32,
   u32,
   u32T,
-  vec2,
   vec2fT,
   vec2u,
   vec3,
@@ -88,7 +87,7 @@ const df64_reduceLarge = fn('df64_reduceLarge', { a: vec2fT }, ({ a }) => {
   const last = toF32(low.bitAnd(0x3fffff)).mul(2 ** -62);
   const r = Let(
     df64_mulInRange({
-      a: vec2(fraction.x, fraction.y.add(last)),
+      a: df64_quickTwoSum({ a: fraction.x, b: fraction.y.add(last) }),
       b: pair(Math.PI / 2),
     }),
   );

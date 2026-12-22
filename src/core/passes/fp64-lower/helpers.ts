@@ -95,12 +95,22 @@ class HelperLibrary {
         cols: Number(cols) as Width,
         rows: Number(rows) as Width,
       };
-      return base === 'matvec' ? timesVector(shape) : lowered(derivedMatrix(shape, base!));
+      return base === 'matvec' && this.#leaves === undefined
+        ? timesVector(shape)
+        : lowered(derivedMatrix(shape, base!));
     }
     const n = Number(lanes) as Width;
-    const leaf = this.#leaves?.get(`df64_${base}`);
-    const whole = leaf ? undefined : (vectorHelper(n, name) ?? lowered(derivedVector(n, base!)));
-    return whole ?? lanewise(n, this.#scalar(`df64_${base}`)!, name);
+    if (this.#leaves?.has(`df64_${base}`)) return this.#lanewise(n, base!);
+    return (
+      this.#leaves?.get(name) ??
+      vectorHelper(n, name) ??
+      lowered(derivedVector(n, base!)) ??
+      this.#lanewise(n, base!)
+    );
+  }
+
+  #lanewise(n: Width, base: string): FuncDecl {
+    return lanewise(n, this.#scalar(`df64_${base}`)!, `df64_v${n}_${base}`);
   }
 
   #scalar(name: string): FuncDecl | undefined {

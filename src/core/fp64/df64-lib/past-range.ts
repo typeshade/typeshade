@@ -14,7 +14,7 @@ import { pairVecT, VEC_BOOL_T, VEC_F32_T, VEC_U32_T, type Width } from './vector
 export const F32_LARGEST = 2 ** 128 - 2 ** 104;
 
 const MAGNITUDE = 0x7fffffff;
-const INFINITY_BITS = 0x7f800000;
+export const INFINITY_BITS = 0x7f800000;
 
 // Why: past the largest f32 an error term is `inf - inf`, a NaN, where TypeScript has an infinity. The
 // test reads the bits, since a driver may assume that no float is infinite and may reassociate a sum.

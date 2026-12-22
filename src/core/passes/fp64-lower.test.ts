@@ -617,18 +617,15 @@ describe('integer flavor — fast-math-immune registry, host-guard-free (X-GIS #
   const arithModule = () =>
     module({ funcs: [fn('k', { a: f64T, b: f64T }, (p) => p.a.add(p.b).mul(p.a))] });
 
-  it('swaps in the integer EFT leaves (df64_ipack/df64_iround) the float flavor never emits', () => {
+  it('takes the integer form of each helper under the name the float flavor gives it', () => {
     const m = arithModule();
-    const flo = emitModule(m);
-    const int = emitModule(m, { fp64Flavor: 'integer' });
-    // The compositions bind by the SAME names in both flavors (drop-in leaves)…
-    expect(int).toContain('df64_add');
-    expect(int).toContain('df64_mul');
-    // …only the integer registry carries its exact-rounding integer leaves.
-    expect(int).toContain('df64_ipack');
-    expect(int).toContain('df64_iround');
-    expect(flo).not.toContain('df64_ipack');
-    expect(flo).not.toContain('df64_iround');
+    const [flo, int] = [emitModule(m), emitModule(m, { fp64Flavor: 'integer' })];
+    for (const name of ['fn df64_add(', 'fn df64_mul(']) {
+      expect(int).toContain(name);
+      expect(flo).toContain(name);
+    }
+    expect(int).toContain('fn df64_rounded(');
+    expect(flo).not.toContain('df64_rounded');
   });
 
   it('injects NO _fp64 guard — the integer bodies never fetch it, so the host binds nothing', () => {
