@@ -44,6 +44,12 @@ export function closureHidden(xs: array<f32>, ys: array<f32>, out: array<f32>) {
     out[i] = mixed(i);
   }
 }
+export function closureMethods(xs: array<f32>, ys: array<f32>, out: array<f32>) {
+  for (let i: u32 = 0; i < out.length; i++) {
+    const above = (k: u32): f32 => (ys.some((y) => y > xs[k]) ? 1. : 0.);
+    out[i] = above(i) + f32(xs.findIndex((x) => x == xs[i / 2])) + f32(ys.length);
+  }
+}
 `;
 
 export const KERNEL_CLOSURES = [
@@ -52,6 +58,7 @@ export const KERNEL_CLOSURES = [
   'closurePassed',
   'closureStructs',
   'closureHidden',
+  'closureMethods',
 ] as const;
 
 export function kernelClosureModule(): ModuleDecl {
