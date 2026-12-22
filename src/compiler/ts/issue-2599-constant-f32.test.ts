@@ -48,6 +48,19 @@ describe('a comparison of written numbers has one value at every level (#2599)',
     expect(valuesAt(`return (3000000000|0) / 3 ${op} ${peer} ? 1 : 0;`)).toEqual(at(value ? 1 : 0));
   });
 
+  it.each([
+    ['16777217. > 16777216.', 16777217 > 16777216],
+    ['0.1 + 0.2 > 0.3', 0.1 + 0.2 > 0.3],
+    ['-1.00000001 < -1.', -1.00000001 < -1],
+    ['0.1 + 0.2 <= 0.3', 0.1 + 0.2 <= 0.3],
+  ])('orders two written numbers exactly in both precisions: %s', (condition, value) => {
+    const body = `return ${condition} ? 1 : 0;`;
+    const { result } = bothTake(program(body));
+    expect(valuesAt(body)).toEqual(at(value ? 1 : 0));
+    expect(result.eval('t', [1, 1, 1])).toBe(value ? 1 : 0);
+    expect(result.wgsl).toContain(`return ${value ? '1' : '0'};`);
+  });
+
   it('takes the comparison as the initializer of a module constant', () => {
     const { result } = bothTake(
       '"use typeshade";\nconst B = (5|0) / 2 > 2;\nexport function t(): i32 {\n  return B ? 1 : 0;\n}\n',
