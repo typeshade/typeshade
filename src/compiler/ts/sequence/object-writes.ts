@@ -1,5 +1,5 @@
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
-import { eachStmtExpr, mapChildren } from '../../../core/ir/visit.js';
+import { eachExpr, eachStmtExpr, mapChildren } from '../../../core/ir/visit.js';
 import { collectLocals } from '../../../core/passes/opt/expr-utils.js';
 import { atomicWriteRoot } from '../../../core/passes/effects.js';
 
@@ -75,6 +75,18 @@ function eachStmtIn(body: readonly Stmt[], visit: (s: Stmt) => void): void {
   }
 }
 
+function leaves(body: readonly Stmt[], by: readonly Stmt['s'][]): boolean {
+  let found = false;
+  eachStmtIn(body, (s) => {
+    if (by.includes(s.s)) found = true;
+  });
+  return found;
+}
+
+function withoutLastBreak(body: readonly Stmt[]): readonly Stmt[] {
+  return body.at(-1)?.s === 'break' ? body.slice(0, -1) : body;
+}
+
 type For = Extract<Stmt, { s: 'for' }>;
 
 const COMPARES: Readonly<Record<string, (a: number, b: number) => boolean>> = {
@@ -90,24 +102,28 @@ function runsWhole(s: For): boolean {
   const { a, b, cop } = s.cond;
   if (a.op !== 'varref' || a.name !== s.init.name || b.op !== 'lit') return false;
   if (COMPARES[cop]?.(Number(start.value), Number(b.value)) !== true) return false;
-  let whole = true;
-  eachStmtIn(s.body, (x) => {
-    if (x.s === 'break' || x.s === 'continue' || x.s === 'return' || x.s === 'discard')
-      whole = false;
-  });
-  return whole;
+  return !leaves(s.body, ['break', 'continue', 'return', 'discard']);
 }
 
 class Scope {
   readonly own: ReadonlySet<string>;
   readonly steady: ReadonlySet<string>;
 
-  constructor(f: FuncDecl) {
+  constructor(f: FuncDecl, byName: ReadonlyMap<string, FuncDecl>) {
     const own = new Set(f.params.map((p) => p.name));
     collectLocals(f.body, own);
     this.own = own;
     const steady = new Set(own);
+    const seeCalls = (e: Expr): void =>
+      eachExpr(e, (x) => {
+        if (x.op !== 'call') return;
+        byName.get(x.fn)?.params.forEach((p, i) => {
+          const root = p.mode === 'inout' && x.args[i] ? placeOf(x.args[i])?.root : undefined;
+          if (root !== undefined) steady.delete(root);
+        });
+      });
     eachStmtIn(f.body, (s) => {
+      eachStmtExpr(s, seeCalls);
       if (s.s !== 'assign' && s.s !== 'assignOp') return;
       const root = placeOf(s.target)?.root;
       if (root !== undefined) steady.delete(root);
@@ -209,8 +225,9 @@ class Walk {
       addCommon(replaced, ends);
     } else if (s.s === 'switch') {
       this.expr(s.scrut, replaced);
-      for (const c of s.cases) run(c.body);
-      run(s.defaultBody ?? []);
+      const bodies = [...s.cases.map((c) => c.body), s.defaultBody ?? []].map(withoutLastBreak);
+      for (const b of bodies) run(b);
+      if (!bodies.some((b) => leaves(b, ['break']))) addCommon(replaced, ends);
     }
   }
 
@@ -223,7 +240,7 @@ class Walk {
         this.expr(s.cond, new Map(once));
         const first = new Map(once);
         this.body(s.body, first);
-        this.body([s.update], new Map(first));
+        this.body([s.update], new Map(leaves(s.body, ['continue']) ? once : first));
         if (runsWhole(s)) for (const [k, p] of first) replaced.set(k, p);
       } else eachStmtExpr(s, (e) => this.expr(e, replaced));
       if (s.s === 'assign' || s.s === 'assignOp') {
@@ -253,7 +270,7 @@ export class ObjectWrites {
 
   private scopeOf(f: FuncDecl): Scope {
     let scope = this.scopes.get(f);
-    if (scope === undefined) this.scopes.set(f, (scope = new Scope(f)));
+    if (scope === undefined) this.scopes.set(f, (scope = new Scope(f, this.byName)));
     return scope;
   }
 

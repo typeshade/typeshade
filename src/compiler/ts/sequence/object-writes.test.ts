@@ -409,6 +409,17 @@ export function t(x: f32, y: f32): f32 { A = new P(); A.a = x; return f(A, w(y))
 `,
   ],
   [
+    'a switch whose every case replaces the object',
+    `"use typeshade";
+class P { a: f32 = 1; b: f32 = 2; }
+function bump(p: P): f32 { p.a = p.a + 1; return p.a; }
+function f(p: P, v: f32): f32 { return p.a * v + p.b; }
+let A: P;
+function w(k: i32): f32 { switch (k) { case 0: { A = new P(); break; } case 1: { A = new P(); A.a = 4; break; } default: { A = new P(); } } A.b = 9; return 5; }
+export function t(x: f32, y: f32): f32 { A = new P(); A.a = x; return f(A, w(0)) + f(A, w(1)) + A.b * 100; }
+`,
+  ],
+  [
     'a loop that replaces the object, which is then written',
     `"use typeshade";
 class P { a: f32 = 1; b: f32 = 2; }
@@ -508,6 +519,50 @@ function f(p: P, v: f32): f32 { return p.a * v + p.b; }
 let A: P;
 function w(v: f32): f32 { if (v > 0) { A.a = 7; } else { A = new P(); } return 5; }
 export function t(x: f32, y: f32): f32 { A = new P(); A.a = x; return f(A, w(y)) + A.a * 100; }
+`,
+  ],
+  [
+    'a continue reaches a loop update that changes the object',
+    `"use typeshade";
+class P { a: f32 = 1; b: f32 = 2; }
+function bump(p: P): f32 { p.a = p.a + 1; return p.a; }
+function f(p: P, v: f32): f32 { return p.a * v + p.b; }
+let A: P;
+function touch(): f32 { A.a = 9; return 1; }
+function w(v: f32): f32 { for (let i = 0.0; i < 1; i += touch()) { if (v > 0) { continue; } A = new P(); } return 5; }
+export function t(x: f32, y: f32): f32 { A = new P(); A.a = x; return f(A, w(x)) + A.a * 100; }
+`,
+  ],
+  [
+    'a local function writes the index of the replaced element',
+    `"use typeshade";
+class P { a: f32 = 1; b: f32 = 2; }
+function bump(p: P): f32 { p.a = p.a + 1; return p.a; }
+function f(p: P, v: f32): f32 { return p.a * v + p.b; }
+function w(ps: array<P, 3>, v: f32): f32 { let i = 0; const inc = (): void => { i = i + 1; }; ps[i] = new P(); inc(); ps[i].a = 9; return 5; }
+export function t(x: f32, y: f32): f32 { let ps: array<P, 3> = [new P(), new P(), new P()]; ps[0].a = x; ps[1].a = y; return f(ps[1], w(ps, x)) + ps[0].a * 100 + ps[1].a * 1000; }
+`,
+  ],
+  [
+    'a switch without a default may keep the object',
+    `"use typeshade";
+class P { a: f32 = 1; b: f32 = 2; }
+function bump(p: P): f32 { p.a = p.a + 1; return p.a; }
+function f(p: P, v: f32): f32 { return p.a * v + p.b; }
+let A: P;
+function w(k: i32): f32 { switch (k) { case 0: { A = new P(); break; } case 1: { A = new P(); break; } } A.a = 9; return 5; }
+export function t(x: f32, y: f32): f32 { A = new P(); A.a = x; return f(A, w(7)); }
+`,
+  ],
+  [
+    'a continue in a switch may keep the object',
+    `"use typeshade";
+class P { a: f32 = 1; b: f32 = 2; }
+function bump(p: P): f32 { p.a = p.a + 1; return p.a; }
+function f(p: P, v: f32): f32 { return p.a * v + p.b; }
+let A: P;
+function w(k: i32): f32 { for (let i = 0; i < 2; i++) { switch (k) { case 0: { continue; } default: { A = new P(); } } A.b = 9; } A.a = 8; return 5; }
+export function t(x: f32, y: f32): f32 { A = new P(); A.a = x; return f(A, w(0)); }
 `,
   ],
   [
