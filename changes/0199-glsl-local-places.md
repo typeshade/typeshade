@@ -457,8 +457,9 @@ scope above, with the acceptance criteria above.
 **Delivered configuration.** Pull request #2492, branch `claude/0199-glsl-local-places`, on `main`
 at `e81da5e` with amendment 1 (#2491) as its base. Implementing commits: `39483ff` (the pass, the
 rule and surface text, the goldens), `ab1c0a3` and `e234860` (fixes of the two independent reviews),
-`0171064` (test pins, the bundle budget, `CHANGELOG.md`) and the commit that sets this status
-(the compile-gate leg). Bun 1.5.0, `typescript` as `package.json` pins it. Implemented by a Claude
+`0171064` (test pins, the bundle budget, `CHANGELOG.md`), `a319991` (the compile-gate leg and
+this status) and `880d639` (sixteen more test pins, five GLSL size ceilings of
+`large-zero-sweep.test.ts`). Bun 1.5.0, `typescript` as `package.json` pins it. Implemented by a Claude
 Code child session of the orchestrating session.
 
 **Purity route.** Route 2. `moveLocalPlaces` (`src/core/backends/glsl/moved-locals.ts`) runs last
