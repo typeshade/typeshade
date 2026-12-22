@@ -81,7 +81,7 @@ export function glRuntimeOf(gl: object): Promise<GlRuntimeImpl> {
   let rt = runtimes.get(gl) as Promise<GlRuntimeImpl> | undefined;
   if (rt === undefined) {
     rt = import('../gl.js').then(
-      ({ GlRuntimeImpl }) => new GlRuntimeImpl(gl as WebGL2RenderingContext, false),
+      ({ GlRuntimeImpl }) => new GlRuntimeImpl(gl as WebGL2RenderingContext),
     );
     runtimes.set(gl, rt);
   }

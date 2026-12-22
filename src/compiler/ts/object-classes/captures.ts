@@ -1,7 +1,7 @@
 import ts from 'typescript';
 import { closureUse, declarationOf, functionAround } from '../lower/closures.js';
 import { declaresFunction, localFunctionOf } from '../lower/local-functions/model.js';
-import { literalMethodsOf } from './literal-struct.js';
+import { literalAccessorsOf, literalMethodsOf } from './literal-struct.js';
 
 export interface CapturedLocal {
   readonly decl: ts.Node;
@@ -48,8 +48,8 @@ export function capturesOfLiteral(node: ts.ObjectLiteralExpression): LiteralCapt
       if (callee !== undefined) take(callee, callee as unknown as ts.FunctionDeclaration);
     }
   };
-  for (const method of literalMethodsOf(node))
-    take(method, method as unknown as ts.FunctionDeclaration);
+  for (const member of [...literalMethodsOf(node), ...literalAccessorsOf(node)])
+    take(member, member as unknown as ts.FunctionDeclaration);
   return { locals };
 }
 

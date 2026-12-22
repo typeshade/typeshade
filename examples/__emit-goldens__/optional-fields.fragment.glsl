@@ -17,15 +17,27 @@ struct Hit {
   _opt_vec2_f32_ normal;
   _opt_f32_ radius;
 };
+Hit fs_hit;
+_opt_f32_ fs_cse4;
+Hit fs_flat_;
+_opt_f32_[4] fs_samples;
 layout(std140) uniform size_block_ {
   vec2 _value_;
 } size;
-float shadeOf(Hit h, vec2 light) {
-  float _cse0 = mix(0.0, h.radius.value, h.radius.present);
-  if (h.normal.present) {
-    return (max(dot(h.normal.value, light), 0.0) + (_cse0 * 0.1));
+float shadeOf_fs_flat_(vec2 light) {
+  float _cse0 = mix(0.0, fs_flat_.radius.value, fs_flat_.radius.present);
+  if (fs_flat_.normal.present) {
+    return (max(dot(fs_flat_.normal.value, light), 0.0) + (_cse0 * 0.1));
   }
-  return ((h.t * 0.5) + _cse0);
+  return ((fs_flat_.t * 0.5) + _cse0);
+}
+
+float shadeOf_fs_hit(vec2 light) {
+  float _cse0 = mix(0.0, fs_hit.radius.value, fs_hit.radius.present);
+  if (fs_hit.normal.present) {
+    return (max(dot(fs_hit.normal.value, light), 0.0) + (_cse0 * 0.1));
+  }
+  return ((fs_hit.t * 0.5) + _cse0);
 }
 
 float clampTo(float x, _opt_f32_ limit) {
@@ -35,11 +47,18 @@ float clampTo(float x, _opt_f32_ limit) {
   return min(x, limit.value);
 }
 
-float sampleAll(_opt_f32_[4] samples) {
-  float s_1 = mix(0.0, samples[0].value, samples[0].present);
-  float s_2 = (s_1 + mix(0.0, samples[1].value, samples[1].present));
-  float s_3 = (s_2 + mix(0.0, samples[2].value, samples[2].present));
-  float s_4 = (s_3 + mix(0.0, samples[3].value, samples[3].present));
+float clampTo_fs_cse4(float x) {
+  if ((fs_cse4.present == false)) {
+    return x;
+  }
+  return min(x, fs_cse4.value);
+}
+
+float sampleAll_fs_samples() {
+  float s_1 = mix(0.0, fs_samples[0].value, fs_samples[0].present);
+  float s_2 = (s_1 + mix(0.0, fs_samples[1].value, fs_samples[1].present));
+  float s_3 = (s_2 + mix(0.0, fs_samples[2].value, fs_samples[2].present));
+  float s_4 = (s_3 + mix(0.0, fs_samples[3].value, fs_samples[3].present));
   return s_4;
 }
 layout(location = 0) out vec4 _ret;
@@ -71,12 +90,12 @@ void main() {
       _i1ret = _i1_h;
     }
   }
-  Hit hit = _i1ret;
-  _opt_f32_ _cse4 = _opt_f32_(0.0, false);
-  Hit flat_ = Hit(_cse0, _cse3, _cse4);
-  float r = shadeOf(hit, normalize(vec2(0.3, 1.0)));
-  float g = shadeOf(flat_, _cse2);
-  _opt_f32_[4] samples = _opt_f32_[4](_opt_f32_(_cse0, true), _cse4, _opt_f32_(_cse1, true), _cse4);
-  float b = (clampTo(sampleAll(samples), _opt_f32_(0.75, true)) + clampTo((_cse0 * 0.1), _cse4));
+  fs_hit = _i1ret;
+  fs_cse4 = _opt_f32_(0.0, false);
+  fs_flat_ = Hit(_cse0, _cse3, fs_cse4);
+  float r = shadeOf_fs_hit(normalize(vec2(0.3, 1.0)));
+  float g = shadeOf_fs_flat_(_cse2);
+  fs_samples = _opt_f32_[4](_opt_f32_(_cse0, true), fs_cse4, _opt_f32_(_cse1, true), fs_cse4);
+  float b = (clampTo(sampleAll_fs_samples(), _opt_f32_(0.75, true)) + clampTo_fs_cse4((_cse0 * 0.1)));
   _ret = vec4(r, g, b, 1.0);
 }

@@ -97,10 +97,10 @@ export const BUFFER_USAGE_AND_COLOR_WRITE_ROWS: readonly Row[] = [
     name: '`GPUBufferUsage.QUERY_RESOLVE`',
     covers: ['GPUBufferUsage.QUERY_RESOLVE'],
     evidence:
-      'src/rhi/webgpu.ts#BUFFER; src/runtime/runtime.ts#RenderPass|Frame; src/runtime/runtime.ts#Runtime.device',
+      'src/rhi/webgpu.ts#BUFFER; src/runtime/runtime.ts#RenderPass|Frame; src/runtime/device/types.ts#Device.native',
     webgpu: andGap(
       raw(
-        'Runtime.device',
+        'Device.native',
         'the host creates the buffer on the runtime device and resolves a query set into it on its own encoder',
       ),
       4,

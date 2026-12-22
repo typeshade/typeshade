@@ -1944,7 +1944,7 @@ is no value here, so every call of a local function is written where the variabl
 in scope. Each variable it reads from a function around it is a parameter the emitted function
 takes ahead of its own, and every call passes it. One it writes, or that a local function it
 calls writes, is passed by reference, a pointer in WGSL and an `inout` parameter in GLSL ES
-3.00, so the write lands in the variable itself and the next call sees it:
+3.00 (for a struct or array local, a copy of the function that writes it by its name, §26), so the write lands in the variable itself and the next call sees it:
 
 ```ts
 "use typeshade";
@@ -3644,8 +3644,10 @@ one, each copy takes its space as a suffix, `Ray_at_uniform` and `Ray_at_storage
 function that reads the place by its name, with each index passed as a parameter that the call
 evaluates once: `cam.at(1.)` is `Ray_at_cam(1.0)`, which reads `cam.origin`, and
 `rays[i].at(1.)` is `Ray_at_rays_at(i, 1.0)`. The uniform block is no longer rebuilt whole at
-the call, and a method on an element of an emulated storage binding compiles. A local stays an
-`in` copy on GLSL ES 3.00, which has no reference that only reads.
+the call, and a method on an element of an emulated storage binding compiles. GLSL ES 3.00 declares a struct
+or fixed-size array local that a call takes as a place at module scope, under a name of the
+compiler's own, and calls the copy that reads it by that name (change 0199): `acc.sum()` on a
+local `acc` of `fs` is `Acc_sum_fs_acc()`, which reads `fs_acc.v[i]`.
 
 A copy also remains where the place can change while the method runs: when the method, or a
 function it calls, writes the place by its name; when another argument of the call is a
@@ -3750,7 +3752,8 @@ through `ps`.
 shape: `next()` advances the state and returns the draw. The reference is what carries the object
 back, so the return is free, and the emitted function is WGSL's own idiom for a generator,
 `fn Rng_next(self_: ptr<function, Rng>) -> f32`, and GLSL ES 3.00's, `float Rng_next(inout Rng
-self_)`. On its own line the value is dropped and the write kept; anywhere a value goes, it is
+self_)`, when its object is no local. For the local `rng` below, GLSL ES 3.00 calls
+`Rng_next_fs_rng()`, which writes `fs_rng` by its name (change 0199). On its own line the value is dropped and the write kept; anywhere a value goes, it is
 one.
 
 ```ts
@@ -9259,7 +9262,7 @@ uniform) is refused with the reason, and so is a field named like the accessor's
 host's editor reports TypeScript's `TS2345` on the call, `uniform(Loose)` (`TS2769` on
 `array(Loose, data)`), whose text names `TS8079` and the field, from the types of `uniform`,
 `zeros` and `array` (Amendment A5, D3; Amendment A6). `texture({ size, format })` returns a `Texture`, the type
-`typeshade/runtime` exports for a program runtime's texture (D5). A texture lives on its device
+`typeshade/runtime` exports for a device's texture (D5). A texture lives on its device
 only and takes no range of the region.
 
 **A call on a resource** (change 0138, R2; Rules 8.21 and 11.8). A kernel function that returns
@@ -10242,7 +10245,7 @@ before it. From a call that writes a `Buffer` until `read()` brings its values b
 await `read()` first. The `Buffer` is a buffer of the program runtime too, for a geometry's
 vertices and indices (§69) and for a buffer binding. This version binds it to any buffer binding,
 a uniform and a sized storage binding among them, where change 0138, Amendment A11, Q3 takes the
-plain value: deviation D-l, recorded on #1257 and open. And `configure({ runtime })` puts the calls on that runtime's
+plain value: deviation D-l, recorded on #1257 and open. And `configure({ runtime: { device: device.native } })` puts the calls on that
 device, so one `Buffer` serves both:
 
 ```ts
@@ -10406,7 +10409,7 @@ dev.fp64Flavor; // 'integer' on an Apple GPU, 'float' elsewhere
 
 Low-level `emitModule()` and fixed shader text still need an explicit flavor when appropriate.
 The exported `recommendFp64Flavor(signals)` helper remains available for those paths and controlled overrides.
-`DeviceOptions` rejects combinations of `prefer`, `device` and `runtime` in TypeScript and at runtime.
+`DeviceOptions` rejects combinations of `prefer` and `device` in TypeScript and at runtime.
 It is now a union: compose custom host options with `DeviceOptions & { label?: string }`.
 An interface that extended the previous `DeviceOptions` interface must migrate to that intersection.
 
@@ -10610,7 +10613,7 @@ the binding's host value (Rule 8.21):
 | `storage<array<S>>` of a struct                 | an array of objects, or for an exported class a `Buffer<S>` (§64)                            |
 | an atomic, `storage<array<atomic<u32>>>`        | its integer's value, or `Uint32Array` / `Int32Array` for an array                            |
 | a written `storage<T>` whose `T` is one scalar  | a typed array of length one, which the call writes back                                     |
-| `texture_2d<f32>`                               | an image source: `ImageBitmap`, `ImageData`, `HTMLImageElement`, `HTMLCanvasElement`, `HTMLVideoElement` or `OffscreenCanvas`, uploaded at each call, or a program runtime's `Texture` (§69), bound as it is |
+| `texture_2d<f32>`                               | an image source: `ImageBitmap`, `ImageData`, `HTMLImageElement`, `HTMLCanvasElement`, `HTMLVideoElement` or `OffscreenCanvas`, uploaded at each call, or a device's `Texture` (§69), bound as it is |
 | `sampler`                                       | `{ filter?: 'nearest' \| 'linear', address?: 'clamp' \| 'repeat' \| 'mirror' }`, or nothing for linear and clamp |
 
 The call packs each value by the layout the WGSL gives it, padding a `vec3` element to its
@@ -10733,10 +10736,10 @@ anything runs, with a `TypeError` that names `workgroups.indirect` or `workgroup
 An object with another key, or with no `indirect`, is refused as a wrong count is. The program
 runtime's `dispatch` (§69) takes no indirect count yet (#540).
 
-**Where it runs.** On WebGPU where there is a device: the device of the runtime
-`configure({ runtime })` names (§69), or else one the call requests on first use, with the limits
+**Where it runs.** On WebGPU where there is a device: the device
+`configure({ runtime: { device } })` names (§69), or else one the call requests on first use, with the limits
 and features `configure({ limits, features })` names; `callDevice()` reports that device's limits
-and features (change 0051). Every later call and the default program runtime share it. Where there is none but there is a WebGL2
+and features (change 0051). Every later call shares it. Where there is none but there is a WebGL2
 context, it runs on WebGL2 (change 0054): the entry runs as a pass
 program, its storage and workgroup memory as textures of 32-bit words, a pass at a time, with its
 barriers and atomic operations giving the results WGSL defines (§23, §25). Its storage bindings
@@ -10747,7 +10750,7 @@ the workgroup memory zeroed per workgroup, as the interpreter's own dispatch run
 An entry that reaches a barrier needs a GPU tier, WebGPU or WebGL2; without one the call is
 refused, naming the barrier and its line. One that reads a texture needs a GPU tier: the CPU tier
 cannot read it. On WebGL2 the pass program reads it as a `sampler2D`, the image uploaded at each
-call as `RGBA8` with the filter and address of the sampler its calls pass it; a program runtime's
+call as `RGBA8` with the filter and address of the sampler its calls pass it; a WebGPU device's
 `Texture` is WebGPU's, and the WebGL2 tier refuses it with a `TypeError` that says so. A storage
 texture has no host value yet (#204). `configure({ prefer })` (§65) orders and
 restricts the three tiers as it does a kernel call's, and a list that leaves no tier that can run
@@ -11246,8 +11249,7 @@ await frame.submit(); // console lines print here
   requests with the features and limits `programs` need and the limits `createDevice({ limits })` names
   (change 0051); `device.native` is it either way (`null` on the CPU tier), and `device.limits`
   reports its limits. `device.textureCompression` lists the families of compressed texture formats
-  that it holds (below). `createRuntime()` and `runtime()` are deprecated (change 0174): open a
-  device with `createDevice()` and keep the object.
+  that it holds (below).
 - **The tier** is `device.tier`, `'webgpu'`, `'webgl2'` or `'cpu'` (change 0054). Given a device, the Device
   runs on the tier it belongs to: a `GPUDevice` or a `WebGL2RenderingContext`. Given none, it
   tries the tiers of `createDevice({ prefer })` in order, `['webgpu', 'webgl2', 'cpu']` by default;
@@ -11273,7 +11275,7 @@ await frame.submit(); // console lines print here
   (Rule 11.11), since the runtime has no way to learn its size, and so is a `texture_storage_2d_array`, since a runtime texture is 2D. The
   WebGL2 tier does not support recording a console yet (Rule 11.11):
   `load(m, { console: true })` is refused, and
-  `configure({ runtime })` takes no WebGL2 runtime.
+  `configure({ runtime })` takes no WebGL2 context.
 
   A draw on WebGL2 links the vertex and fragment programs the manifest carries (`gl.vertices`,
   `gl.draws`), and keeps WebGPU's conventions: a texture's row 0 is the top row a pass draws, a
@@ -11775,8 +11777,6 @@ await frame.submit(); // console lines print here
     or says `It holds no compressed format.`, which is all the CPU tier says. A WebGL2 context that has S3TC
     and not the other BC extensions makes BC1 to BC3 and says `It holds part of bc (bc1-rgba-unorm, bc2-rgba-unorm, bc3-rgba-unorm).`;
   - a size that is not in multiples of the block, `storage`, `sampleCount` and `dimension: '3d'`;
-  - `Runtime.texture()` of a compressed format, as "not supported yet" on a program runtime, since only
-    `device.texture()` makes one;
   - a `write()` whose region cuts a block, or whose data has another length than the region takes.
 
   A decode to `rgba8unorm` on a device that lacks the family is later work (OD-11). A host
@@ -11908,8 +11908,8 @@ await frame.submit(); // console lines print here
   - an `indirect` that is not a `Buffer<u32>`:
     `geometry.indirect takes a Buffer<u32>. Got ${value}.` or `Got a Buffer of ${element}.`
   - a `Buffer` of another owner: `geometry.indirect belongs to ${a}, and a draw of ${b} takes the
-    Buffers of ${b}.` A `Device` takes the `Buffer`s of `device.array()`, and a draw of
-    `createRuntime()` takes those of `array()`.
+    Buffers of ${b}.` A `Device` takes the `Buffer`s of `device.array()`, and the default
+    owner takes those of `array()`.
   - a disposed `Buffer`: `geometry.indirect: this Buffer was disposed; make a new one with array().`
   - an `offset` that is not a whole number of 0 or more:
     `geometry.offset takes a whole number of elements. Got ${value}.`
@@ -11994,10 +11994,9 @@ await frame.submit(); // console lines print here
 **One device for both layers.** `configure({ runtime: { device: device.native } })` puts the calls
 of §64, §65 and §67 on that device. A `Device` runs its frames and its kernel calls on one device,
 so a `Buffer` or a `Texture` made on either layer is used on the other; a call that takes an image
-takes a device's `Texture` as it is, and a draw that falls to WebGL2 refuses one. `runtime()`, the
-deprecated default runtime, is on the device the calls use.
+takes a device's `Texture` as it is, and a draw that falls to WebGL2 refuses one.
 
-**Runtime information.** `device.info` uses the same frozen `DeviceInfo` snapshot as a device
+**Device information.** `device.info` uses the same frozen `DeviceInfo` snapshot as a device
 owner (§65; change 0083, Rules 11.11 and 11.17). It describes `device.native`, including a supplied
 WebGPU device or WebGL2 context. Identity remains unavailable when that object cannot report it.
 It remains readable after `await device.dispose()` or device loss as historical information. Native
@@ -12012,13 +12011,11 @@ await device.dispose(); // information still describes the device that opened
 ```
 
 **A device owner.** `createDevice(options)` opens the owner of your kernel calls and entry calls
-(Rule 11.8, change 0071), beside the program runtime. `createDevice({ prefer: ['webgpu',
+(Rule 11.8, change 0071). `createDevice({ prefer: ['webgpu',
 'webgl2', 'cpu'] })` tries the tiers in order and opens on the first that does, reporting it as
 `dev.tier` and each earlier tier's reason in `dev.skipped`, and the tiers after it stay the
 fallback of a call it cannot run. `createDevice({ device })` takes a `GPUDevice` or a WebGL2 context you have, and never destroys it.
-`createDevice({ runtime: rt })` is deprecated with `createRuntime()` (change 0174): it takes a
-runtime of `createRuntime()`, whose device the owner uses. Pass `{ device }` or nothing instead.
-The three are exclusive. `dev.limits` is the device's limits, as `device.limits` is, and empty on a tier with none.
+The two are exclusive. `dev.limits` is the device's limits, as `device.limits` is, and empty on a tier with none.
 `dev.lost` resolves with `{ reason, message }` when the browser invalidates the WebGPU device.
 `dev.wait()` resolves when the device has completed every plan submitted so far
 (`queue.onSubmittedWorkDone()` on WebGPU). `createDevice({ timeBudgetMs })` sets the time one
@@ -12027,7 +12024,7 @@ chunk of a long kernel may take, 250 ms by default, which `dev.timeBudgetMs` rep
 what the device measured of each key, as `ChunkRate` rows (§65). `dev.dispose()` waits for the
 plans in flight. It lands what a call of the device wrote into each exported storage array, and
 drops the device's copy of it (§64). Then it destroys every array the device holds, each once, and
-the WebGPU device it requested; a `GPUDevice` or a runtime you handed in is left as it is, and a
+the WebGPU device it requested; a `GPUDevice` or a WebGL2 context you handed in is left as it is, and a
 use after `dispose()` is a `TypeError`. Two devices in one context are independent: each has its tier, its arrays, its pool
 and its plans, so two libraries built on the call layer share a page. `configure()` and `fuse()`
 describe the default owner. An ordinary kernel, compute-entry or draw call selects the unique
@@ -12051,7 +12048,7 @@ const dev = await createDevice({
 Requirements are copied before any adapter request. They neither inherit nor change `configure()`'s settings.
 An unavailable requirement refuses a preference that lists WebGPU alone. With later tiers allowed, the owner
 records the reason in `dev.skipped` and tries them; CPU and WebGL2 have no WebGPU capabilities.
-When passing `device` (or the deprecated `runtime`), the supplied device must already enable the requested features
+When passing `device`, the supplied device must already enable the requested features
 and limits. Missing capabilities throw `TypeError` without requesting another adapter or destroying the host's device.
 `dev.info.webgpu` reports enabled features and limits, rather than everything its adapter supports.
 Use `configure()` for the default owner; its existing late-change refusals remain.
@@ -12107,7 +12104,7 @@ const program = device.load(brick, { console: true }); // recorded, though the b
 members of a program runtime: `device.load(manifest)`, `device.texture(options)`,
 `device.sampler(options)`, `device.frame()` and `device.submit(...encoders)`, and `device.native`,
 the `GPUDevice`, the `WebGL2RenderingContext` or `null` on the CPU tier. `createDevice` takes
-`programs`, `console`, `consoleBytes` and `emit` with the meaning they had in `createRuntime`, which `createDevice` replaces. A
+`programs`, `console`, `consoleBytes` and `emit` for the frames and the `submit` of the Device. A
 frame, a pass and a draw are as the program runtime has them. They are a transitional layer.
 
 ```ts
@@ -12160,7 +12157,8 @@ they stay.
 file or of a namespace writes a field or an element of its parameter, calls `push` or `fill` on
 it, calls a method that writes its object, or hands it to a parameter that another function
 writes. The compiler reads that from the function (`isWrittenObjectParameter`) and passes the caller's place.
-WGSL takes a pointer, `advance(&rays[id.x], 2.0)`. GLSL ES 3.00 takes an `inout` parameter. The
+WGSL takes a pointer, `advance(&rays[id.x], 2.0)`. GLSL ES 3.00 takes an `inout` parameter, or, for a module
+variable or a moved local (§26), a copy of the function that writes it by its name. The
 author writes neither mark, and no `*` or `&`. A field is reached as `r.origin`, the way a
 method reaches `this.origin` (§26).
 
@@ -12544,7 +12542,7 @@ of the function around it as it does any variable it captures (§14): it takes t
 value while it only reads it, and by reference once it writes it. Inside it, the parameter is
 the caller's object, handed on as itself. `scaleBoth` above is the form. WGSL hands the pointer
 on, `scaleBoth_scale(xs, k)` with `xs: ptr<function, array<f32, 2>>`, and GLSL ES 3.00 the
-`inout` parameter. The call of the local function counts the captured objects as arguments in
+`inout` parameter, or a copy of the function that writes a moved local (§26) by its name. The call of the local function counts the captured objects as arguments in
 the check above.
 
 **Which functions take the caller's object.** At stage 1, a function of the file or of a
