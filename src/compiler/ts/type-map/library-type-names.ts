@@ -31,6 +31,7 @@ export const LIBRARY_TYPE_NAMES: ReadonlySet<string> = new Set([
   'StorageFormat',
   'StorageTexel',
   'String',
+  'Swizzle',
   'SymbolConstructor',
   'TexelCoord2',
   'TexelCoord3',

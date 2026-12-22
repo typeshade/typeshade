@@ -1,6 +1,6 @@
 import ts from 'typescript';
 import { describe, expect, it } from 'bun:test';
-import { bothRefuse, bothTake } from '../testing/both-halves.js';
+import { bothHalves, bothRefuse, bothTake } from '../testing/both-halves.js';
 import { AMBIENT_LIB_FILE_TEXT, SHADE_DTS } from './ambient.js';
 import { VEC_ARITIES, vecTypeName, type VecElem } from './ambient/vector-types.js';
 import { createTypeshadeLanguageService } from './service.js';
@@ -86,7 +86,7 @@ describe('F12 on a swizzle of two or more components opens the vector interface'
   });
 
   it('a single component still opens its own member', () => {
-    const defs = service.getDefinition(MAIN, at('v.x\n', 2));
+    const defs = service.getDefinition(MAIN, at('v.x;', 2));
     expect(defs).toHaveLength(1);
     expect(declarationLineOf(defs[0]!.range.start.line)).toBe('  x: f32');
   });
@@ -206,6 +206,18 @@ describe('the Swizzle helper of the ambient library', () => {
       const source = `"use typeshade";\nfunction f(v: vec2) {\n  const a = v.${bad}\n}\n`;
       bothRefuse(source, 'TS8022', sentence);
     }
+  });
+
+  it('an author who names Swizzle without declaring it is told that the library declares it', () => {
+    const source = `"use typeshade";\nfunction f(v: vec3) {\n  const a: Swizzle = v;\n}\n`;
+    const sentence =
+      'TS8002: "Swizzle" is not a shader type: the library declares it for TypeScript\'s own use.';
+    const halves = bothHalves(source);
+    expect(halves.compiler).toEqual([`typeshade ${sentence}`]);
+    expect(halves.editor).toEqual([
+      "typescript 2314: Generic type 'Swizzle' requires 4 type argument(s).",
+      `typeshade ${sentence}`,
+    ]);
   });
 
   const labels = (source: string, needle: string): string[] => {
