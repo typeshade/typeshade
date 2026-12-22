@@ -4,7 +4,8 @@ import { isTypeParameterDeclaration } from 'typescript/ast/is';
 import type { ProgramView } from '../session/program-view.js';
 import { nameText, signatureText, typeText, writtenText } from './display-text.js';
 import { invokingCallOf } from './invoking-call.js';
-import { signatureAtCall } from './signature-choice.js';
+import { overloadsText, signatureAtCall } from './signature-choice.js';
+import type { FunctionLine } from './function-line.js';
 import type { Subject } from './subject.js';
 
 function writtenConstraintOf(view: ProgramView, type: Type): string | undefined {
@@ -22,7 +23,7 @@ function typeWithConstraint(view: ProgramView, type: Type, node: Node): string {
   return constraint === undefined ? text : `${text} extends ${constraint}`;
 }
 
-export function valueLine(view: ProgramView, subject: Subject, word: string): string {
+export function valueLine(view: ProgramView, subject: Subject, word: string): FunctionLine {
   const { node, symbol } = subject;
   const type = view.checker.getTypeOfSymbolAtLocation(symbol, node);
   const call = invokingCallOf(node);
@@ -30,6 +31,9 @@ export function valueLine(view: ProgramView, subject: Subject, word: string): st
   const shown =
     called === undefined
       ? typeWithConstraint(view, type, node)
-      : signatureText(view, called.signature, node, true);
-  return `${word} ${subject.aliasName ?? nameText(view, symbol, node)}: ${shown}`;
+      : `${signatureText(view, called.signature, node, true)}${overloadsText(called.all)}`;
+  return {
+    text: `${word} ${subject.aliasName ?? nameText(view, symbol, node)}: ${shown}`,
+    signature: called?.signature,
+  };
 }
