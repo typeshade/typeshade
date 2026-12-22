@@ -7,6 +7,7 @@ import {
   f32,
   f32T,
   vec2f64,
+  vec3,
   vec3f64,
   vec3f64T,
   vec2f64T,
@@ -57,7 +58,7 @@ describe('vec64 authoring surface', () => {
 
   it('mixed widths / ints reject at author time', () => {
     expect(() => vec3f64(1, 2, 3).add(vec2f64(1, 2) as never)).toThrow(/SD0002/);
-    expect(() => vec3f64(1, 2, 3).mod(vec3f64(1, 2, 3))).toThrow(/SD0041/);
+    expect(() => vec3f64(1, 2, 3).mod(vec3(1, 2, 3) as never)).toThrow(/SD0004/);
   });
 });
 

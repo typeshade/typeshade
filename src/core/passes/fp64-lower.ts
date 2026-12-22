@@ -65,11 +65,10 @@ const WORDS = '_f64w';
  *  injected `df64_*` helper functions, which are appended to the module's funcs. A module with
  *  no f64 anywhere is returned as the same object.
  *
- *  Supported on f64 operands: `+ - * /`, negation, the six comparisons, `sqrt`, `abs`, `min`,
- *  `max`, `mix` (with an f32 interpolant), `floor`, `fract`, `sin`, `cos`, widening from f32 and
- *  narrowing to f32. On `vecN<f64>` additionally `dot`, `length`, `distance`, `normalize` and
- *  the componentwise forms of the list above; on `matNxN<f64>`, `*` and `transpose`. Any other
- *  builtin on an f64 operand throws; narrow the operand to f32 first when you need one.
+ *  An f64 operand takes the operators, the comparisons, the math builtins, the derivatives and
+ *  the scalar conversions of an f32, and `vecN<f64>` and `matNxN<f64>` take those of their f32
+ *  forms. A builtin that reads the bits or the format of an f32 throws, and so does a subgroup
+ *  operation; narrow the operand to f32 first when you need one.
  *
  *  Two kinds of multiply take a cheaper form. `x * x`, when `x` has no side effect, is
  *  `df64_sqr(x)`, the multiply specialised to one operand. A multiply by a power-of-two
