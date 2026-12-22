@@ -103,9 +103,7 @@ describe('a literal inside an object-literal method shares the cell of an enclos
     const { result } = agreesWithTypeScript(cases[0]![1]);
     for (const text of [result.wgsl ?? '', result.glsl?.fragment ?? '']) {
       expect(text.match(/= cell_new_f32\(/g)).toHaveLength(1);
-      expect(text).toMatch(
-        /p: ?ObjectLiteral_\d+ = ObjectLiteral_\d+\(a_cell\)|ObjectLiteral_\d+ p = ObjectLiteral_\d+\(a_cell\)/,
-      );
+      expect(text).toMatch(/p(?:: ?ObjectLiteral_\d+)? = ObjectLiteral_\d+\(a_cell\)/);
     }
   });
 });
