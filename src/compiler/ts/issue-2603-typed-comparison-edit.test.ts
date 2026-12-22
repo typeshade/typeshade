@@ -186,4 +186,19 @@ describe('a comparison of a quotient beside a typed integer names an edit that k
     const edit = 'Write "let k: i32 = 5" for the integer division.';
     bothRefuse(program(body('i32(k)')), 'TS8003', `${said} ${edit}`);
   });
+
+  it.each([
+    ['vec2u', 'return vec2u(c / 3, 1);'],
+    ['vec3u', 'return vec3u(1, c / 3, 1);'],
+    ['vec4u', 'return vec4u(1, 1, 1, c / 3);'],
+    ['u32', 'let a = array<u32, 2>(c / 3, 1);\n  return a[0];'],
+  ])('names no declared u32 edit for a quotient of a constant in a %s position', (result, body) => {
+    const source = program(`const c = (3000000000 | 0);\n  ${body}`);
+    bothRefuse(
+      source.replace('): i32 {', `): ${result} {`),
+      'TS8003',
+      `"c" is 3000000000 on its u32 bits and ${String(TS_D)} in TypeScript, so the "/" does not ` +
+        'say which value it means.',
+    );
+  });
 });
