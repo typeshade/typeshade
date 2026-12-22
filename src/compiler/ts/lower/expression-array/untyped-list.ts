@@ -1,4 +1,10 @@
-import ts from 'typescript';
+import type { ArrayLiteralExpression, Expression, Node, SourceFile } from 'typescript/ast';
+import {
+  isArrayLiteralExpression,
+  isAsExpression,
+  isOmittedExpression,
+  isTypeReferenceNode,
+} from 'typescript/ast/is';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { f32T } from '../../../../core/ir/types.js';
@@ -15,11 +21,11 @@ import { pushDiag } from '../push-diag.js';
 export interface ListDeclaration {
   readonly said: string;
   readonly head: string;
-  readonly at: ts.Node;
+  readonly at: Node;
 }
 
 export interface ListLowering {
-  readonly sourceFile: ts.SourceFile;
+  readonly sourceFile: SourceFile;
   readonly scope: LoweringScope;
   readonly diagnostics: TsCompilerDiagnostic[];
 }
@@ -27,16 +33,16 @@ export interface ListLowering {
 const NUMERIC_SCALARS = new Set(['f32', 'f64', 'i32', 'u32']);
 
 export function untypedListOf(
-  initializer: ts.Expression,
+  initializer: Expression,
   readonly: boolean,
-): ts.ArrayLiteralExpression | undefined {
-  if (ts.isArrayLiteralExpression(initializer)) return initializer;
+): ArrayLiteralExpression | undefined {
+  if (isArrayLiteralExpression(initializer)) return initializer;
   if (
     readonly &&
-    ts.isAsExpression(initializer) &&
-    ts.isTypeReferenceNode(initializer.type) &&
+    isAsExpression(initializer) &&
+    isTypeReferenceNode(initializer.type) &&
     initializer.type.typeName.getText() === 'const' &&
-    ts.isArrayLiteralExpression(initializer.expression)
+    isArrayLiteralExpression(initializer.expression)
   ) {
     return initializer.expression;
   }
@@ -44,7 +50,7 @@ export function untypedListOf(
 }
 
 export function lowerUntypedList(
-  list: ts.ArrayLiteralExpression,
+  list: ArrayLiteralExpression,
   declared: ListDeclaration,
   { sourceFile, scope, diagnostics }: ListLowering,
 ): Expr | undefined {
@@ -61,7 +67,7 @@ export function lowerUntypedList(
   }
   const found: (ShaderType | 'integer' | 'hole' | 'refused')[] = [];
   for (const element of list.elements) {
-    if (ts.isOmittedExpression(element)) {
+    if (isOmittedExpression(element)) {
       found.push('hole');
       continue;
     }

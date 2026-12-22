@@ -1,13 +1,13 @@
-import ts from 'typescript';
+import { DiagnosticCategory } from 'typescript/sync';
 import type { TypeshadeSeverity } from '../types.js';
 
-export function severityOfTs(category: ts.DiagnosticCategory): TypeshadeSeverity {
+export function severityOfTs(category: DiagnosticCategory): TypeshadeSeverity {
   switch (category) {
-    case ts.DiagnosticCategory.Error:
+    case DiagnosticCategory.Error:
       return 'error';
-    case ts.DiagnosticCategory.Warning:
+    case DiagnosticCategory.Warning:
       return 'warning';
-    case ts.DiagnosticCategory.Suggestion:
+    case DiagnosticCategory.Suggestion:
       return 'hint';
     default:
       return 'information';

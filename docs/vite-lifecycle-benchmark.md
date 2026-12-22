@@ -92,7 +92,7 @@ no concurrent builds, tests or benchmarks.
 
 Each sample has separate Node processes for production build, watch rebuild and development.
 Each project has an empty Vite cache directory. OS file caches remain warm, including from the
-correctness probes. The published package's peer TypeScript comes from the installed toolchain.
+correctness probes. The TypeScript that the package loaded was the 5.6.3 of the installed toolchain, a peer of the package at that time. Since change 0198 the package depends on `typescript@7.1.2` itself.
 The plugin's default options and dependency prebundling remain enabled.
 
 The production consumer is an ES library that retains every shader export and the default

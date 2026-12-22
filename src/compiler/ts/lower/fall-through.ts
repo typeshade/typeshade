@@ -1,4 +1,5 @@
-import ts from 'typescript';
+import type { FunctionLikeDeclaration, SourceFile } from 'typescript/ast';
+import { isBlock } from 'typescript/ast/is';
 import type { Stmt } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import {
@@ -17,18 +18,19 @@ import {
   logicalTypeKey as typeKey,
 } from '../optional.js';
 import { pushDiag } from './push-diag.js';
+import { writtenNameOf } from './declared-function.js';
 
 export function closeFallThrough(
   body: Stmt[],
   result: ShaderType,
   name: string,
-  node: ts.FunctionLikeDeclaration,
+  node: FunctionLikeDeclaration,
   isConstructor: boolean,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt[] {
-  if (node.body === undefined || !ts.isBlock(node.body) || isConstructor) return body;
+  if (node.body === undefined || !isBlock(node.body) || isConstructor) return body;
   if (alwaysReturns(body)) {
     if (typeKey(result) === 'void' || !endsWithoutReturn(body)) return body;
     const inner = isOptional(result) ? optionalInner(result)! : result;
@@ -45,7 +47,7 @@ export function closeFallThrough(
     pushDiag(
       diagnostics,
       sourceFile,
-      node.type ?? node.name ?? node,
+      node.type ?? writtenNameOf(node) ?? node,
       `Function "${name}" returns ${authorTypeText(result)} ${FALL_THROUGH_TAIL}`,
       TS_CODES.RETURN_SHAPE,
     );

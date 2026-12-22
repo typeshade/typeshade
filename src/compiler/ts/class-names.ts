@@ -1,4 +1,29 @@
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type {
+  ClassDeclaration,
+  ClassElement,
+  ClassLikeDeclaration,
+  EntityName,
+  Expression,
+  Node,
+  ParameterDeclaration,
+  SourceFile,
+} from 'typescript/ast';
+import {
+  isAccessorDeclaration,
+  isBinaryExpression,
+  isCallExpression,
+  isClassDeclaration,
+  isConstructorDeclaration,
+  isElementAccessExpression,
+  isIdentifier,
+  isMethodDeclaration,
+  isParenthesizedExpression,
+  isPostfixUnaryExpression,
+  isPrefixUnaryExpression,
+  isPropertyAccessExpression,
+  isPropertyDeclaration,
+} from 'typescript/ast/is';
 import { writtenMemberName } from './class-names/member-names.js';
 import {
   isStaticMember,
@@ -7,60 +32,63 @@ import {
 } from './class-names/member-modifiers.js';
 import { enclosingClasses } from './class-names/private-owner.js';
 import { staticThisClass } from './class-names/static-this.js';
+import { heritageTarget } from './syntax/heritage-target.js';
+import { declaredNameOf } from './syntax/declared-name.js';
+import { fileRunTable } from './source-file/run-state.js';
 
-function namesSuper(node: ts.Node, member: string): boolean {
+function namesSuper(node: Node, member: string): boolean {
   if (
-    ts.isPropertyAccessExpression(node) &&
-    node.expression.kind === ts.SyntaxKind.SuperKeyword &&
+    isPropertyAccessExpression(node) &&
+    node.expression.kind === SyntaxKind.SuperKeyword &&
     node.name.text === member
   ) {
     return true;
   }
-  return ts.forEachChild(node, (n) => namesSuper(n, member)) ?? false;
+  return node.forEachChild((n) => namesSuper(n, member)) ?? false;
 }
 
-const WRITTEN_STATICS = new WeakMap<ts.SourceFile, ReadonlySet<string>>();
+const WRITTEN_STATICS = fileRunTable<ReadonlySet<string>>();
 
-export function writtenStaticFields(sourceFile: ts.SourceFile): ReadonlySet<string> {
+export function writtenStaticFields(sourceFile: SourceFile): ReadonlySet<string> {
   const cached = WRITTEN_STATICS.get(sourceFile);
   if (cached !== undefined) return cached;
   const fields = new Map<string, Set<string>>();
-  const classes: ts.ClassDeclaration[] = [];
-  const collect = (n: ts.Node): void => {
-    if (ts.isClassDeclaration(n) && n.name !== undefined) {
+  const classes: ClassDeclaration[] = [];
+  const collect = (n: Node): void => {
+    if (isClassDeclaration(n) && n.name !== undefined) {
       classes.push(n);
       const own = fields.get(n.name.text) ?? new Set<string>();
       for (const m of n.members) {
-        if (!ts.isPropertyDeclaration(m) || !isStaticMember(m) || isReadonlyMember(m)) continue;
+        if (!isPropertyDeclaration(m) || !isStaticMember(m) || isReadonlyMember(m)) continue;
         const written = writtenMemberName(m.name);
         if (written !== undefined) own.add(written);
       }
       fields.set(n.name.text, own);
     }
-    ts.forEachChild(n, collect);
+    n.forEachChild(collect);
   };
   collect(sourceFile);
   const byName = classesByName(sourceFile);
-  const baseOf = (cls: ts.ClassDeclaration): ts.ClassDeclaration | undefined => {
-    const e = cls.heritageClauses?.find((h) => h.token === ts.SyntaxKind.ExtendsKeyword)?.types[0]
-      ?.expression;
-    const found = e !== undefined && ts.isIdentifier(e) ? byName.get(e.text) : undefined;
+  const baseOf = (cls: ClassDeclaration): ClassDeclaration | undefined => {
+    const first = cls.heritageClauses?.find((h) => h.token === SyntaxKind.ExtendsKeyword)?.types[0];
+    const e = first === undefined ? undefined : heritageTarget(first);
+    const found = e !== undefined && isIdentifier(e) ? byName.get(e.text) : undefined;
     return found?.length === 1 ? found[0] : undefined;
   };
-  const declaresStatic = (cls: ts.ClassDeclaration, member: string): boolean =>
+  const declaresStatic = (cls: ClassDeclaration, member: string): boolean =>
     cls.members.some(
       (m) =>
-        (ts.isMethodDeclaration(m) || ts.isAccessor(m)) &&
+        (isMethodDeclaration(m) || isAccessorDeclaration(m)) &&
         isStaticMember(m) &&
         writtenMemberName(m.name) === member,
     );
-  const reachesSuper = (cls: ts.ClassDeclaration, member: string): boolean =>
+  const reachesSuper = (cls: ClassDeclaration, member: string): boolean =>
     cls.members.some((m) => isStaticMember(m) && namesSuper(m, member));
-  const runsFor = (owner: ts.ClassDeclaration, member: string | undefined): string[] => {
+  const runsFor = (owner: ClassDeclaration, member: string | undefined): string[] => {
     const out = [owner.name!.text];
     if (member === undefined) return out;
     for (const cls of classes) {
-      for (let at: ts.ClassDeclaration | undefined = cls, depth = 0; at !== undefined; depth++) {
+      for (let at: ClassDeclaration | undefined = cls, depth = 0; at !== undefined; depth++) {
         if (at === owner) {
           if (cls !== owner) out.push(cls.name!.text);
           break;
@@ -82,17 +110,17 @@ export function writtenStaticFields(sourceFile: ts.SourceFile): ReadonlySet<stri
     return undefined;
   };
   const out = new Set<string>();
-  const rootsOf = (target: ts.Expression): string[] => {
+  const rootsOf = (target: Expression): string[] => {
     let at = target;
     for (;;) {
-      while (ts.isParenthesizedExpression(at)) at = at.expression;
-      if (ts.isPropertyAccessExpression(at)) {
-        let obj: ts.Expression = at.expression;
-        while (ts.isParenthesizedExpression(obj)) obj = obj.expression;
+      while (isParenthesizedExpression(at)) at = at.expression;
+      if (isPropertyAccessExpression(at)) {
+        let obj: Expression = at.expression;
+        while (isParenthesizedExpression(obj)) obj = obj.expression;
         const field = at.name.text;
-        const owners = ts.isIdentifier(obj)
+        const owners = isIdentifier(obj)
           ? [obj.text]
-          : obj.kind === ts.SyntaxKind.ThisKeyword
+          : obj.kind === SyntaxKind.ThisKeyword
             ? thisClassesOf(obj)
             : [];
         const keys = owners.filter((c) => fields.get(c)?.has(field)).map((c) => `${c}.${field}`);
@@ -106,60 +134,60 @@ export function writtenStaticFields(sourceFile: ts.SourceFile): ReadonlySet<stri
         at = at.expression;
         continue;
       }
-      if (ts.isElementAccessExpression(at)) {
+      if (isElementAccessExpression(at)) {
         at = at.expression;
         continue;
       }
       return [];
     }
   };
-  const thisClassesOf = (node: ts.Node): string[] => {
+  const thisClassesOf = (node: Node): string[] => {
     const owner = staticThisClass(node);
     if (owner?.name === undefined) return [];
-    let member: ts.Node = node;
+    let member: Node = node;
     while (member.parent !== owner) member = member.parent;
     return runsFor(
       owner,
-      ts.isMethodDeclaration(member) || ts.isAccessor(member)
+      isMethodDeclaration(member) || isAccessorDeclaration(member)
         ? writtenMemberName(member.name)
         : undefined,
     );
   };
-  const visit = (n: ts.Node): void => {
-    let target: ts.Expression | undefined;
+  const visit = (n: Node): void => {
+    let target: Expression | undefined;
     if (
-      ts.isBinaryExpression(n) &&
-      n.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
-      n.operatorToken.kind <= ts.SyntaxKind.LastAssignment
+      isBinaryExpression(n) &&
+      n.operatorToken.kind >= SyntaxKind.FirstAssignment &&
+      n.operatorToken.kind <= SyntaxKind.LastAssignment
     ) {
       target = n.left;
     } else if (
-      (ts.isPrefixUnaryExpression(n) || ts.isPostfixUnaryExpression(n)) &&
-      (n.operator === ts.SyntaxKind.PlusPlusToken || n.operator === ts.SyntaxKind.MinusMinusToken)
+      (isPrefixUnaryExpression(n) || isPostfixUnaryExpression(n)) &&
+      (n.operator === SyntaxKind.PlusPlusToken || n.operator === SyntaxKind.MinusMinusToken)
     ) {
       target = n.operand;
     }
     if (target !== undefined) for (const key of rootsOf(target)) out.add(key);
-    ts.forEachChild(n, visit);
+    n.forEachChild(visit);
   };
   visit(sourceFile);
   WRITTEN_STATICS.set(sourceFile, out);
   return out;
 }
 
-const CLASSES = new WeakMap<ts.SourceFile, ReadonlyMap<string, ts.ClassDeclaration[]>>();
+const CLASSES = fileRunTable<ReadonlyMap<string, ClassDeclaration[]>>();
 
-function classesByName(sourceFile: ts.SourceFile): ReadonlyMap<string, ts.ClassDeclaration[]> {
+function classesByName(sourceFile: SourceFile): ReadonlyMap<string, ClassDeclaration[]> {
   const cached = CLASSES.get(sourceFile);
   if (cached !== undefined) return cached;
-  const out = new Map<string, ts.ClassDeclaration[]>();
-  const walk = (n: ts.Node): void => {
-    if (ts.isClassDeclaration(n) && n.name !== undefined) {
+  const out = new Map<string, ClassDeclaration[]>();
+  const walk = (n: Node): void => {
+    if (isClassDeclaration(n) && n.name !== undefined) {
       const list = out.get(n.name.text) ?? [];
       list.push(n);
       out.set(n.name.text, list);
     }
-    ts.forEachChild(n, walk);
+    n.forEachChild(walk);
   };
   walk(sourceFile);
   CLASSES.set(sourceFile, out);
@@ -167,51 +195,49 @@ function classesByName(sourceFile: ts.SourceFile): ReadonlyMap<string, ts.ClassD
 }
 
 export function memberDeclarationInChain(
-  cls: ts.ClassLikeDeclaration,
+  cls: ClassLikeDeclaration,
   member: string,
   isStatic: boolean,
-): ts.ClassElement | ts.ParameterDeclaration | undefined {
-  const seen = new Set<ts.ClassLikeDeclaration>();
-  let at: ts.ClassLikeDeclaration | undefined = cls;
+): ClassElement | ParameterDeclaration | undefined {
+  const seen = new Set<ClassLikeDeclaration>();
+  let at: ClassLikeDeclaration | undefined = cls;
   while (at !== undefined && !seen.has(at)) {
     seen.add(at);
     for (const m of at.members) {
-      if (ts.isConstructorDeclaration(m)) {
+      if (isConstructorDeclaration(m)) {
         if (isStatic) continue;
         for (const p of m.parameters) {
-          if (ts.isIdentifier(p.name) && p.name.text === member && ts.getModifiers(p)?.length) {
+          if (isIdentifier(p.name) && p.name.text === member && p.getModifiers()?.length) {
             return p;
           }
         }
         continue;
       }
-      if (m.name === undefined || isStaticMember(m) !== isStatic) continue;
-      if (writtenMemberName(m.name) === member) return m;
+      const name = declaredNameOf(m);
+      if (name === undefined || isStaticMember(m) !== isStatic) continue;
+      if (writtenMemberName(name) === member) return m;
     }
     at = baseClassOf(at);
   }
   return undefined;
 }
 
-export function baseClassOf(cls: ts.ClassLikeDeclaration): ts.ClassDeclaration | undefined {
-  const e: ts.Expression | undefined = cls.heritageClauses?.find(
-    (h) => h.token === ts.SyntaxKind.ExtendsKeyword,
-  )?.types[0]?.expression;
-  const found: readonly ts.ClassDeclaration[] | undefined =
-    e !== undefined && ts.isIdentifier(e)
-      ? classesByName(cls.getSourceFile()).get(e.text)
-      : undefined;
+export function baseClassOf(cls: ClassLikeDeclaration): ClassDeclaration | undefined {
+  const first = cls.heritageClauses?.find((h) => h.token === SyntaxKind.ExtendsKeyword)?.types[0];
+  const e = first === undefined ? undefined : heritageTarget(first);
+  const found: readonly ClassDeclaration[] | undefined =
+    e !== undefined && isIdentifier(e) ? classesByName(cls.getSourceFile()).get(e.text) : undefined;
   return found?.length === 1 ? found[0] : undefined;
 }
 
 export function classExtends(
-  cls: ts.ClassLikeDeclaration,
-  owner: ts.ClassLikeDeclaration,
+  cls: ClassLikeDeclaration,
+  owner: ClassLikeDeclaration,
 ): boolean | 'unknown' {
   const byName = classesByName(cls.getSourceFile());
-  const seen = new Set<ts.ClassLikeDeclaration>();
-  const viaExpr = (e: ts.Expression): boolean | 'unknown' => {
-    if (ts.isIdentifier(e)) {
+  const seen = new Set<ClassLikeDeclaration>();
+  const viaExpr = (e: Expression | EntityName): boolean | 'unknown' => {
+    if (isIdentifier(e)) {
       const found = byName.get(e.text);
       if (found === undefined) return 'unknown';
       let unknown = false;
@@ -222,7 +248,7 @@ export function classExtends(
       }
       return unknown ? 'unknown' : false;
     }
-    if (ts.isCallExpression(e)) {
+    if (isCallExpression(e)) {
       let unknown = false;
       for (const a of e.arguments) {
         const r = viaExpr(a);
@@ -233,15 +259,15 @@ export function classExtends(
     }
     return 'unknown';
   };
-  const via = (c: ts.ClassLikeDeclaration): boolean | 'unknown' => {
+  const via = (c: ClassLikeDeclaration): boolean | 'unknown' => {
     if (c === owner) return true;
     if (seen.has(c)) return false;
     seen.add(c);
     let unknown = false;
     for (const h of c.heritageClauses ?? []) {
-      if (h.token !== ts.SyntaxKind.ExtendsKeyword) continue;
+      if (h.token !== SyntaxKind.ExtendsKeyword) continue;
       for (const t of h.types) {
-        const r = viaExpr(t.expression);
+        const r = viaExpr(heritageTarget(t));
         if (r === true) return true;
         if (r === 'unknown') unknown = true;
       }
@@ -250,9 +276,9 @@ export function classExtends(
   };
   let unknown = false;
   for (const h of cls.heritageClauses ?? []) {
-    if (h.token !== ts.SyntaxKind.ExtendsKeyword) continue;
+    if (h.token !== SyntaxKind.ExtendsKeyword) continue;
     for (const t of h.types) {
-      const r = viaExpr(t.expression);
+      const r = viaExpr(heritageTarget(t));
       if (r === true) return true;
       if (r === 'unknown') unknown = true;
     }
@@ -262,9 +288,9 @@ export function classExtends(
 
 export function keywordAccessVia(
   access: KeywordAccess,
-  owner: ts.ClassLikeDeclaration,
-  at: ts.Node,
-): ts.ClassLikeDeclaration | 'granted' | undefined {
+  owner: ClassLikeDeclaration,
+  at: Node,
+): ClassLikeDeclaration | 'granted' | undefined {
   const around = enclosingClasses(at);
   if (around.includes(owner)) return owner;
   if (access === 'private') return undefined;

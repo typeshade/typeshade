@@ -1,4 +1,33 @@
-import ts from 'typescript';
+import { ModifierFlags, SyntaxKind } from 'typescript/ast';
+import type {
+  ClassDeclaration,
+  ClassElement,
+  ClassLikeDeclaration,
+  Declaration,
+  FunctionLikeDeclaration,
+  Node,
+  ParameterDeclaration,
+  SourceFile,
+} from 'typescript/ast';
+import {
+  isAccessorDeclaration,
+  isClassDeclaration,
+  isClassElement,
+  isClassExpression,
+  isClassLikeDeclaration,
+  isConstructorDeclaration,
+  isFunctionDeclaration,
+  isFunctionExpression,
+  isGetAccessorDeclaration,
+  isIdentifier,
+  isMethodDeclaration,
+  isParameterDeclaration,
+  isParameterPropertyDeclaration,
+  isPropertyAccessExpression,
+  isPropertyDeclaration,
+  isSetAccessorDeclaration,
+} from 'typescript/ast/is';
+import { getCombinedModifierFlags } from 'typescript/ast/utils';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { baseClassOf, memberDeclarationInChain } from '../class-names.js';
 import {
@@ -12,15 +41,15 @@ import { qualifiedParts } from '../namespaces.js';
 import type { CollectedStruct } from '../struct-model.js';
 import { classDiag } from './diagnostics.js';
 import { a, writtenOwner, twoBodies, twoHalves } from './class-wording.js';
+import { declaredNameOf } from '../syntax/declared-name.js';
 
 type OverrideKind = 'field' | 'field that holds a function' | 'method' | 'accessor';
 
-function overrideKindOf(d: ts.ClassElement | ts.ParameterDeclaration): OverrideKind | undefined {
-  if (ts.isParameter(d)) return 'field';
-  if (ts.isPropertyDeclaration(d))
-    return holdsFunction(d) ? 'field that holds a function' : 'field';
-  if (ts.isMethodDeclaration(d)) return 'method';
-  if (ts.isGetAccessorDeclaration(d) || ts.isSetAccessorDeclaration(d)) return 'accessor';
+function overrideKindOf(d: ClassElement | ParameterDeclaration): OverrideKind | undefined {
+  if (isParameterDeclaration(d)) return 'field';
+  if (isPropertyDeclaration(d)) return holdsFunction(d) ? 'field that holds a function' : 'field';
+  if (isMethodDeclaration(d)) return 'method';
+  if (isGetAccessorDeclaration(d) || isSetAccessorDeclaration(d)) return 'accessor';
   return undefined;
 }
 
@@ -34,31 +63,31 @@ function mayOverride(mine: OverrideKind, theirs: OverrideKind, abstract: boolean
 }
 
 export function checkOverrideKinds(
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): void {
-  const ownerOf = (d: ts.ClassElement | ts.ParameterDeclaration): string => {
-    const cls = ts.isParameter(d) ? d.parent.parent : d.parent;
-    return ts.isClassLike(cls) && cls.name !== undefined ? cls.name.text : '';
+  const ownerOf = (d: ClassElement | ParameterDeclaration): string => {
+    const cls = isParameterDeclaration(d) ? d.parent.parent : d.parent;
+    return isClassLikeDeclaration(cls) && cls.name !== undefined ? cls.name.text : '';
   };
-  const visit = (node: ts.Node): void => {
-    ts.forEachChild(node, visit);
-    if (!ts.isClassDeclaration(node) || node.name === undefined) return;
+  const visit = (node: Node): void => {
+    node.forEachChild(visit);
+    if (!isClassDeclaration(node) || node.name === undefined) return;
     const base = baseClassOf(node);
     if (base === undefined) return;
     const cls = node.name.text;
     const said = new Set<string>();
-    const check = (name: string, mine: OverrideKind, at: ts.Node): void => {
+    const check = (name: string, mine: OverrideKind, at: Node): void => {
       if (said.has(name) || isPrivateName(name)) return;
       const prior = memberDeclarationInChain(base, name, false);
       const theirs = prior === undefined ? undefined : overrideKindOf(prior);
       if (prior === undefined || theirs === undefined) return;
       const abstract =
-        (ts.getCombinedModifierFlags(prior as ts.Declaration) & ts.ModifierFlags.Abstract) !== 0;
+        (getCombinedModifierFlags(prior as Declaration) & ModifierFlags.Abstract) !== 0;
       if (mayOverride(mine, theirs, abstract)) return;
       said.add(name);
       const owner = ownerOf(prior);
-      const type = ts.isPropertyDeclaration(prior) ? prior.type?.getText(sourceFile) : undefined;
+      const type = isPropertyDeclaration(prior) ? prior.type?.getText(sourceFile) : undefined;
       diagnostics.push(
         classDiag(
           sourceFile,
@@ -75,25 +104,26 @@ export function checkOverrideKinds(
       );
     };
     for (const m of node.members) {
-      if (ts.isConstructorDeclaration(m)) {
+      if (isConstructorDeclaration(m)) {
         for (const p of m.parameters) {
-          if (ts.isIdentifier(p.name) && ts.isParameterPropertyDeclaration(p, m)) {
+          if (isIdentifier(p.name) && isParameterPropertyDeclaration(p, m)) {
             check(p.name.text, 'field', p.name);
           }
         }
         continue;
       }
-      if (m.name === undefined || isStaticMember(m)) continue;
-      const name = writtenMemberName(m.name);
+      const written = declaredNameOf(m);
+      if (written === undefined || isStaticMember(m)) continue;
+      const name = writtenMemberName(written);
       const mine = overrideKindOf(m);
-      if (name !== undefined && mine !== undefined) check(name, mine, m.name);
+      if (name !== undefined && mine !== undefined) check(name, mine, written);
     }
-    const walk = (n: ts.Node): void => {
-      if (ts.isClassLike(n) || ts.isFunctionDeclaration(n) || ts.isFunctionExpression(n)) return;
-      if (ts.isPropertyAccessExpression(n) && n.expression.kind === ts.SyntaxKind.SuperKeyword) {
+    const walk = (n: Node): void => {
+      if (isClassLikeDeclaration(n) || isFunctionDeclaration(n) || isFunctionExpression(n)) return;
+      if (isPropertyAccessExpression(n) && n.expression.kind === SyntaxKind.SuperKeyword) {
         const name = n.name.text;
         const prior = memberDeclarationInChain(base, name, false);
-        if (prior !== undefined && ts.isPropertyDeclaration(prior) && holdsFunction(prior)) {
+        if (prior !== undefined && isPropertyDeclaration(prior) && holdsFunction(prior)) {
           diagnostics.push(
             classDiag(
               sourceFile,
@@ -105,44 +135,42 @@ export function checkOverrideKinds(
           );
         }
       }
-      ts.forEachChild(n, walk);
+      n.forEachChild(walk);
     };
-    for (const m of node.members) if (!isStaticMember(m)) ts.forEachChild(m, walk);
+    for (const m of node.members) if (!isStaticMember(m)) m.forEachChild(walk);
   };
   visit(sourceFile);
 }
 
-function wholeClassName(cls: ts.ClassLikeDeclaration): string {
-  return ts.isClassDeclaration(cls) ? qualifiedParts(cls).join('.') : writtenOwner(cls);
+function wholeClassName(cls: ClassLikeDeclaration): string {
+  return isClassDeclaration(cls) ? qualifiedParts(cls).join('.') : writtenOwner(cls);
 }
 
-const isAbstractNode = (n: ts.Node): boolean =>
-  (ts.getCombinedModifierFlags(n as ts.Declaration) & ts.ModifierFlags.Abstract) !== 0;
+const isAbstractNode = (n: Node): boolean =>
+  (getCombinedModifierFlags(n as Declaration) & ModifierFlags.Abstract) !== 0;
 
-const bodiesOf = (
-  cls: ts.ClassLikeDeclaration,
-  member: ts.ClassElement,
-  name: string,
-): ts.ClassElement[] =>
-  cls.members.filter(
-    (m) =>
+const bodiesOf = (cls: ClassLikeDeclaration, member: ClassElement, name: string): ClassElement[] =>
+  cls.members.filter((m) => {
+    const written = declaredNameOf(m);
+    return (
       m.kind === member.kind &&
-      (m as ts.FunctionLikeDeclaration).body !== undefined &&
-      m.name !== undefined &&
-      writtenMemberName(m.name) === name &&
-      isStaticMember(m) === isStaticMember(member),
-  );
+      (m as FunctionLikeDeclaration).body !== undefined &&
+      written !== undefined &&
+      writtenMemberName(written) === name &&
+      isStaticMember(m) === isStaticMember(member)
+    );
+  });
 
 export function abstractRefusal(
-  member: ts.ClassElement,
+  member: ClassElement,
   name: string,
 ): { message: string; withhold: boolean } | undefined {
   if (!isAbstractNode(member)) return undefined;
-  const cls = member.parent as ts.ClassLikeDeclaration;
+  const cls = member.parent as ClassLikeDeclaration;
   const owner = writtenOwner(cls);
-  const abstract = !ts.isClassExpression(cls) && isAbstractNode(cls);
-  const field = ts.isPropertyDeclaration(member);
-  const body = field ? member.initializer : (member as ts.FunctionLikeDeclaration).body;
+  const abstract = !isClassExpression(cls) && isAbstractNode(cls);
+  const field = isPropertyDeclaration(member);
+  const body = field ? member.initializer : (member as FunctionLikeDeclaration).body;
   if (body !== undefined) {
     const plain = field && !holdsFunction(member);
     const or =
@@ -159,7 +187,7 @@ export function abstractRefusal(
   }
   if (field) return undefined;
   const written = bodiesOf(cls, member, name).find((m) => !isAbstractNode(m));
-  if (ts.isMethodDeclaration(member) && written !== undefined) {
+  if (isMethodDeclaration(member) && written !== undefined) {
     return {
       message:
         `A signature of "${owner}.${name}" is abstract, and its body is not; ` +
@@ -169,7 +197,7 @@ export function abstractRefusal(
   }
   if (abstract) return undefined;
   return {
-    message: ts.isClassExpression(cls)
+    message: isClassExpression(cls)
       ? `"${owner}.${name}" is abstract, and the class a mixin returns cannot be; remove ` +
         `"abstract" and give "${name}" a body.`
       : `"${owner}.${name}" is abstract, and "${owner}" is not; mark "${owner}" abstract, or ` +
@@ -178,16 +206,14 @@ export function abstractRefusal(
   };
 }
 
-export function memberShapeSentences(
-  cls: ts.ClassLikeDeclaration,
-): { at: ts.Node; message: string }[] {
+export function memberShapeSentences(cls: ClassLikeDeclaration): { at: Node; message: string }[] {
   const owner = writtenOwner(cls);
-  const out: { at: ts.Node; message: string }[] = [];
+  const out: { at: Node; message: string }[] = [];
   const withBody = new Set<string>();
   const signed = new Set<string>();
   let ctor = false;
   for (const member of cls.members) {
-    if (ts.isConstructorDeclaration(member)) {
+    if (isConstructorDeclaration(member)) {
       if (member.body === undefined) continue;
       if (ctor) {
         out.push({
@@ -200,34 +226,35 @@ export function memberShapeSentences(
       ctor = true;
       continue;
     }
-    const name = member.name === undefined ? undefined : writtenMemberName(member.name);
-    if (name === undefined) continue;
+    const written = declaredNameOf(member);
+    const name = written === undefined ? undefined : writtenMemberName(written);
+    if (written === undefined || name === undefined) continue;
     const key = `${isStaticMember(member) ? 'static ' : ''}${name}`;
     const refusal = abstractRefusal(member, name);
-    const body = ts.isPropertyDeclaration(member)
+    const body = isPropertyDeclaration(member)
       ? member.initializer
-      : (member as ts.FunctionLikeDeclaration).body;
+      : (member as FunctionLikeDeclaration).body;
     if (refusal !== undefined && (body !== undefined || !signed.has(key))) {
       if (body === undefined) signed.add(key);
-      out.push({ at: member.name ?? member, message: refusal.message });
+      out.push({ at: written, message: refusal.message });
     }
-    const kind = ts.isMethodDeclaration(member)
+    const kind = isMethodDeclaration(member)
       ? 'method'
-      : ts.isGetAccessorDeclaration(member)
+      : isGetAccessorDeclaration(member)
         ? 'get'
-        : ts.isSetAccessorDeclaration(member)
+        : isSetAccessorDeclaration(member)
           ? 'set'
-          : ts.isPropertyDeclaration(member) && holdsFunction(member) && !isStaticMember(member)
+          : isPropertyDeclaration(member) && holdsFunction(member) && !isStaticMember(member)
             ? 'method'
             : undefined;
-    if (kind === undefined || body === undefined || member.name === undefined) continue;
+    if (kind === undefined || body === undefined) continue;
     const slot = `${kind} ${key}`;
     if (!withBody.has(slot)) {
       withBody.add(slot);
       continue;
     }
     out.push({
-      at: member.name,
+      at: written,
       message: kind === 'method' ? twoBodies(owner, name) : twoHalves(owner, name, kind),
     });
   }
@@ -236,29 +263,29 @@ export function memberShapeSentences(
 
 export function withUnimplementedAbstracts(
   structs: readonly CollectedStruct[],
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): CollectedStruct[] {
-  const missing = new Map<ts.ClassDeclaration, Set<string>>();
-  const check = (node: ts.ClassDeclaration): void => {
+  const missing = new Map<ClassDeclaration, Set<string>>();
+  const check = (node: ClassDeclaration): void => {
     if (node.name === undefined || isAbstractNode(node) || missing.has(node)) return;
     const cls = node.name.text;
     const names = new Set<string>();
     const owners = new Set<string>();
-    const seen = new Set<ts.ClassDeclaration>([node]);
+    const seen = new Set<ClassDeclaration>([node]);
     let above = baseClassOf(node);
     while (above !== undefined && !seen.has(above)) {
       seen.add(above);
       for (const m of above.members) {
-        if (!ts.isMethodDeclaration(m) && !ts.isAccessor(m)) continue;
+        if (!isMethodDeclaration(m) && !isAccessorDeclaration(m)) continue;
         const name = writtenMemberName(m.name);
         if (name === undefined || names.has(name) || m.body !== undefined) continue;
         const nearest = memberDeclarationInChain(node, name, false);
         if (nearest === undefined || !isAbstractNode(nearest) || nearest.parent === node) continue;
-        if (!ts.isClassElement(nearest) || !isAbstractNode(nearest.parent)) continue;
-        if (bodiesOf(nearest.parent as ts.ClassLikeDeclaration, nearest, name).length > 0) continue;
+        if (!isClassElement(nearest) || !isAbstractNode(nearest.parent)) continue;
+        if (bodiesOf(nearest.parent as ClassLikeDeclaration, nearest, name).length > 0) continue;
         names.add(name);
-        owners.add((nearest.parent as ts.ClassDeclaration).name?.text ?? '');
+        owners.add((nearest.parent as ClassDeclaration).name?.text ?? '');
       }
       above = baseClassOf(above);
     }

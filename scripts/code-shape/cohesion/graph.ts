@@ -1,4 +1,12 @@
-import ts from 'typescript';
+import type { Identifier, Node } from 'typescript/ast';
+import {
+  isIdentifier,
+  isImportDeclaration,
+  isShorthandPropertyAssignment,
+  isStringLiteral,
+} from 'typescript/ast/is';
+import { SymbolFlags } from 'typescript/sync';
+import type { Checker, Symbol } from 'typescript/sync';
 import type { Declaration } from './declarations.js';
 
 export const HUB_SHARE = 0.3;
@@ -10,46 +18,46 @@ export interface ReferenceGraph {
   imports: Set<string>[];
 }
 
-function importSpecifierOf(symbol: ts.Symbol): string | undefined {
-  if ((symbol.flags & ts.SymbolFlags.Alias) === 0) return undefined;
-  for (const declaration of symbol.declarations ?? []) {
-    let node: ts.Node | undefined = declaration;
-    while (node !== undefined && !ts.isImportDeclaration(node)) node = node.parent;
-    if (node !== undefined && ts.isStringLiteral(node.moduleSpecifier)) {
+function importSpecifierOf(symbol: Symbol): string | undefined {
+  if ((symbol.flags & SymbolFlags.Alias) === 0) return undefined;
+  for (const handle of symbol.declarations) {
+    let node: Node | undefined = handle.resolve();
+    while (node !== undefined && !isImportDeclaration(node)) node = node.parent;
+    if (node !== undefined && isStringLiteral(node.moduleSpecifier)) {
       return node.moduleSpecifier.text;
     }
   }
   return undefined;
 }
 
-function symbolOf(checker: ts.TypeChecker, identifier: ts.Identifier): ts.Symbol | undefined {
+function symbolOf(checker: Checker, identifier: Identifier): Symbol | undefined {
   const parent = identifier.parent;
-  if (ts.isShorthandPropertyAssignment(parent) && parent.name === identifier) {
+  if (isShorthandPropertyAssignment(parent) && parent.name === identifier) {
     return checker.getShorthandAssignmentValueSymbol(parent);
   }
   return checker.getSymbolAtLocation(identifier);
 }
 
 export function referenceGraph(
-  checker: ts.TypeChecker,
+  checker: Checker,
   declarations: readonly Declaration[],
 ): ReferenceGraph {
-  const index = new Map<ts.Symbol, number>();
+  const index = new Map<Symbol, number>();
   declarations.forEach((declaration, at) => {
     if (declaration.symbol !== undefined) index.set(declaration.symbol, at);
   });
   const references = declarations.map(() => new Set<number>());
   const imports = declarations.map(() => new Set<string>());
   declarations.forEach((declaration, from) => {
-    const visit = (node: ts.Node): void => {
-      if (ts.isIdentifier(node)) {
+    const visit = (node: Node): void => {
+      if (isIdentifier(node)) {
         const symbol = symbolOf(checker, node);
         const target = symbol === undefined ? undefined : index.get(symbol);
         if (target !== undefined && target !== from) references[from]!.add(target);
         const specifier = symbol === undefined ? undefined : importSpecifierOf(symbol);
         if (specifier !== undefined) imports[from]!.add(specifier);
       }
-      ts.forEachChild(node, visit);
+      node.forEachChild(visit);
     };
     declaration.nodes.forEach(visit);
   });

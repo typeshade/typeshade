@@ -7,7 +7,7 @@
 //   A  WebGPU host API   node_modules/@webgpu/types/dist/index.d.ts, at the pinned version
 //   B  WGSL              src/core/spec-conformance/fixtures/wgsl-names.json
 //   C  GLSL ES 3.00      src/core/spec-conformance/fixtures/glsl-es300-names.json
-//   D  WebGL2 host API   node_modules/typescript/lib/lib.dom.d.ts, and the extensions of
+//   D  WebGL2 host API   node_modules/@typescript/typescript-<platform>/lib/lib.dom.d.ts, and the extensions of
 //                        src/core/spec-conformance/fixtures/webgl-extensions.json
 //
 // WHAT A KEY IS. Table A: `Interface.member` for a method or a descriptor field, the interface name
@@ -90,7 +90,16 @@ export interface SourceMember {
 const WEBGPU_PACKAGE = 'node_modules/@webgpu/types/package.json';
 const WEBGPU_FILE = 'node_modules/@webgpu/types/dist/index.d.ts';
 const TYPESCRIPT_PACKAGE = 'node_modules/typescript/package.json';
-const DOM_FILE = 'node_modules/typescript/lib/lib.dom.d.ts';
+const DOM_FILE = 'node_modules/@typescript/typescript-<platform>/lib/lib.dom.d.ts';
+
+/** TypeScript 7 ships `lib.dom.d.ts` in the native package of the platform, not in `typescript`. */
+export function onThisPlatform(path: string): string {
+  return path.replace('<platform>', `${process.platform}-${process.arch}`);
+}
+
+export function domFilePath(): string {
+  return onThisPlatform(DOM_FILE);
+}
 const FIXTURES = 'src/core/spec-conformance/fixtures';
 const WGSL_FILE = `${FIXTURES}/wgsl-names.json`;
 const GLSL_FILE = `${FIXTURES}/glsl-es300-names.json`;
@@ -682,7 +691,10 @@ function coreWebGlKeys(declared: ReadonlyMap<string, WebGlDecl>): SourceMember[]
 /** Table D, the four WebGL interfaces of `lib.dom.d.ts`: one key per method and non-constant field,
  *  and one per name of `CAPABILITY_CONSTANTS`. Needs no extension fixture. */
 export function readWebGlInterfaces(root: string = REPO_ROOT): SourceMember[] {
-  const declared = parseWebGlInterfaces(readRequired(root, DOM_FILE), new Set(WEBGL_INTERFACES));
+  const declared = parseWebGlInterfaces(
+    readRequired(root, domFilePath()),
+    new Set(WEBGL_INTERFACES),
+  );
   return checked(coreWebGlKeys(declared));
 }
 
@@ -718,7 +730,7 @@ export function parseWebGl2Host(
 /** Table D: the four WebGL interfaces, then each extension of the fixture (see `parseWebGl2Host`). */
 export function readWebGl2Host(root: string = REPO_ROOT): SourceMember[] {
   const extensions = readWebGlExtensions(root);
-  return parseWebGl2Host(readRequired(root, DOM_FILE), extensions);
+  return parseWebGl2Host(readRequired(root, domFilePath()), extensions);
 }
 
 // ─── The five sources, read together ───
@@ -760,7 +772,7 @@ function readFixturePin(file: string, keys: readonly string[]): Record<string, s
 /** The versions and commits the five sources are read at. Each is read on access, so a missing
  *  fixture fails the reader that needs it and not every import of this module. */
 export const PINNED = {
-  /** Pinned exactly in `devDependencies` (proposal 0059, Unresolved decisions, item 3). */
+  /** Pinned exactly in `dependencies` (proposal 0059, Unresolved decisions, item 3). */
   get webgpuTypes() {
     return readPackageVersion(WEBGPU_PACKAGE);
   },

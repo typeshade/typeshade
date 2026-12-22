@@ -1,4 +1,5 @@
-import ts from 'typescript';
+import type { Expression, Node } from 'typescript/ast';
+import { isElementAccessExpression, isPropertyAccessExpression } from 'typescript/ast/is';
 import { nodeAtPosition } from '../positions.js';
 import type { TypeshadeDiagnostic } from '../types.js';
 import { binaryExpressionSpanning } from './gpu-brand.js';
@@ -9,8 +10,8 @@ import { ruleCodeOf } from './rule-code.js';
 export function subjectOf(
   context: DiagnosticFilterContext,
   diagnostic: TypeshadeDiagnostic,
-): ts.Expression | undefined {
-  switch (ruleCodeOf(diagnostic.code)) {
+): Expression | undefined {
+  switch (ruleCodeOf(context, diagnostic)) {
     case 2322:
       return assignedExpressionAt(context, diagnostic.span);
     case 2345:
@@ -23,15 +24,15 @@ export function subjectOf(
       return binaryExpressionSpanning(context, diagnostic.span);
     case 2339:
     case 2551: {
-      let node: ts.Node | undefined = nodeAtPosition(context.sourceFile, diagnostic.span.start);
-      while (node !== undefined && !ts.isPropertyAccessExpression(node)) node = node.parent;
+      let node: Node | undefined = nodeAtPosition(context.sourceFile, diagnostic.span.start);
+      while (node !== undefined && !isPropertyAccessExpression(node)) node = node.parent;
       return node !== undefined && node.name.getStart(context.sourceFile) === diagnostic.span.start
         ? node.expression
         : undefined;
     }
     case 7053: {
-      let node: ts.Node | undefined = nodeAtPosition(context.sourceFile, diagnostic.span.start);
-      while (node !== undefined && !ts.isElementAccessExpression(node)) node = node.parent;
+      let node: Node | undefined = nodeAtPosition(context.sourceFile, diagnostic.span.start);
+      while (node !== undefined && !isElementAccessExpression(node)) node = node.parent;
       return node !== undefined && node.getStart(context.sourceFile) === diagnostic.span.start
         ? node.expression
         : undefined;
