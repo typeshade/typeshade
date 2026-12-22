@@ -21,6 +21,7 @@ import { computedLengthForms, lengthInsertions } from './projection/array-length
 export interface Insertion {
   readonly at: number;
   readonly text: string;
+  readonly quotedAfter?: string;
 }
 
 export type ErasedResult = 'shape' | 'bool';

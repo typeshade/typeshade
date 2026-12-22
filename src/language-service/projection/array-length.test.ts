@@ -1,6 +1,7 @@
 // Verifies: Rule 12.7
 import { describe, expect, it } from 'bun:test';
-import { bothRefuse, bothTake } from '../../testing/both-halves.js';
+import { bothHalves, bothRefuse, bothTake } from '../../testing/both-halves.js';
+import { createTypeshadeLanguageService } from '../service.js';
 
 const CONSTANTS = `const A = 4;
 const B = 3;
@@ -94,5 +95,43 @@ describe('the length keeps its own readings in the editor', () => {
       'TS8022',
       'Unknown identifier "Q".',
     );
+  });
+
+  it('quotes the constructor as the author wrote it', () => {
+    bothRefuse(
+      inFunction('const ys = [...new Array(A * B).fill(0.5)];\n  return ys[i];'),
+      'TS8013',
+      '"...new Array(A * B).fill(0.5)" spreads a list into a list, which a shader array does not do: write its elements, new Array(A * B).fill(0.5)[0], new Array(A * B).fill(0.5)[1], …, new Array(A * B).fill(0.5)[11], or new Array(A * B).fill(0.5).slice() for a copy of the whole array.',
+    );
+  });
+
+  it('keeps the TypeScript error of a length that is no number', () => {
+    const { editor } = bothHalves(
+      inFunction('const xs = new Float32Array(yes);\n  return xs[i];', 'const yes = true;'),
+    );
+    expect(editor).toEqual([
+      "typescript 2345: Argument of type 'boolean' is not assignable to parameter of type 'number'.",
+    ]);
+  });
+
+  it('follows the shorthand { length } to its constant', () => {
+    const uri = 'a.shade.ts';
+    const source = inFunction(
+      'const xs = Array.from({ length }, (_, j) => f32(j));\n  return xs[i];',
+    );
+    const service = createTypeshadeLanguageService();
+    service.openDocument(uri, source);
+    const range = (at: number) => ({
+      start: service.positionAt(uri, at),
+      end: service.positionAt(uri, at + 'length'.length),
+    });
+    const declared = range(source.indexOf('length ='));
+    const used = range(source.indexOf('{ length }') + 2);
+    expect(service.getHover(uri, used.start)?.contents).toContain('const length: f32');
+    expect(service.getDefinition(uri, used.start)).toEqual([{ uri, range: declared }]);
+    expect(service.rename(uri, declared.start, 'size')[uri]?.map((e) => e.range)).toEqual([
+      declared,
+      used,
+    ]);
   });
 });

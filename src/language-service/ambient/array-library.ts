@@ -69,11 +69,11 @@ interface ReadonlyArray<T> {
 // array of holes, which has \`fill\` and nothing else here; the compiler refuses it unfilled.
 // \`Array.from\` hands its function \`undefined\` and the index, an \`i32\` as \`map\` hands it.
 declare var Array: {
-  new <N extends number>(arrayLength: N): { fill<T>(value: T): array<T, N>; readonly [n: number]: never }
-  from<T, N extends number>(arrayLike: { readonly length: N }, mapfn?: (v: undefined, k: i32, ...rest: undefined[]) => T): array<T, N>
+  new <N extends number>(arrayLength: N | number): { fill<T>(value: T): array<T, N>; readonly [n: number]: never }
+  from<T, N extends number>(arrayLike: { readonly length: N | number }, mapfn?: (v: undefined, k: i32, ...rest: undefined[]) => T): array<T, N>
 }
 declare var Float32Array: {
-  new <N extends number>(length?: N): array<f32, N>
+  new <N extends number>(length?: N | number): array<f32, N>
 }
 // What \`[Symbol.iterator]\` above resolves through. \`Symbol\` itself is no name of the shader:
 // the compiler refuses it as a value (TS8022), so declaring it gives an author nothing to write.

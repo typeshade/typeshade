@@ -1,4 +1,5 @@
 import { mapToOriginal, type ProjectionLookup } from '../projection.js';
+import { writtenQuotes } from '../projection/written-quotes.js';
 import type { TypeshadePosition } from '../types.js';
 import type { TypeshadeLanguageService } from './types.js';
 
@@ -13,7 +14,16 @@ export function projected(
     openDocument: (uri, text, version) => inner.openDocument(uri, text, version),
     updateDocument: (uri, text, version) => inner.updateDocument(uri, text, version),
     closeDocument: (uri) => inner.closeDocument(uri),
-    getDiagnostics: (uri) => back(uri, inner.getDiagnostics(uri)),
+    getDiagnostics: (uri) => {
+      const projection = lookup(uri);
+      const found = back(uri, inner.getDiagnostics(uri));
+      return projection === undefined || projection.isIdentity
+        ? found
+        : found.map((d) => ({
+            ...d,
+            message: writtenQuotes(d.message, projection.original, projection.insertions),
+          }));
+    },
     getCompletions: (uri, position) => back(uri, inner.getCompletions(uri, into(uri, position))),
     getHover: (uri, position) => back(uri, inner.getHover(uri, into(uri, position))),
     getDefinition: (uri, position) => back(uri, inner.getDefinition(uri, into(uri, position))),
