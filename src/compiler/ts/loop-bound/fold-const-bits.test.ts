@@ -91,6 +91,13 @@ const rowsOf = (kind: Kind): readonly Row[] => [
   ),
 ];
 
+const foldedOf = (consts: string): ReadonlyMap<string, unknown> =>
+  new Map(
+    bothTake(
+      `"use typeshade";\n${consts}\nexport function g(): i32 { return 0; }\n`,
+    ).result.module.consts.map((c) => [c.name, c.cpuValue]),
+  );
+
 function readAll(consts: string, reads: readonly string[], kind: Kind): number[][] {
   const { result } = bothTake(
     `"use typeshade";\n${consts}\nexport function g(i: i32): ${kind} {\n  switch (i) {\n${reads
@@ -127,18 +134,24 @@ describe('a module constant over a bit builtin holds the value of its type (#270
           ),
           name,
         ).toEqual([want, want, want, want]);
+      const folded = foldedOf(consts);
+      for (const name of ['K', 'L'])
+        expect(
+          rows.map((_, i) => folded.get(`${name}${i}`)),
+          name,
+        ).toEqual(want);
     });
 
     it(`${kind}: each vector`, () => {
       const vector = kind === 'i32' ? 'vec2i' : 'vec2u';
       const consts = rows
         .map(
-          (row, i) => `const V${i} = ${row.call((x) => `${vector}(${kind}(${x}), ${kind}(1))`)};`,
+          (row, i) => `const V${i} = ${row.call((x) => `${vector}(${kind}(1), ${kind}(${x}))`)};`,
         )
         .join('\n');
       const got = readAll(
         consts,
-        rows.map((_, i) => `V${i}.x`),
+        rows.map((_, i) => `V${i}.y`),
         kind,
       );
       expect(got).toEqual([want, want, want, want]);
@@ -173,5 +186,15 @@ export function shifted(x: i32): i32 { return x << firstLeadingBit(-8); }
     expect(result.eval('chained')).toBe(-4);
     expect(result.eval('turns')).toBe(5);
     expect(result.eval('shifted', [3])).toBe(12);
+  });
+
+  it('abs of the i32 minimum is the minimum, as WGSL and the oracle give it', () => {
+    const { result } = bothTake(`"use typeshade";
+const M: i32 = -2147483648;
+const K = abs(M);
+export function g(): i32 { return K; }
+`);
+    expect(result.eval('g')).toBe(-2147483648);
+    expect(result.module.consts.find((c) => c.name === 'K')?.cpuValue).toBe(-2147483648);
   });
 });

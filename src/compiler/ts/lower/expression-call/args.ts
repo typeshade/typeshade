@@ -1,4 +1,9 @@
-import { abstractLiteralOf, isAbstractRead, noteIntegerRead } from '../../abstract-const.js';
+import {
+  abstractLiteralOf,
+  besideI32Readings,
+  isAbstractRead,
+  noteIntegerRead,
+} from '../../abstract-const.js';
 import ts from 'typescript';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import type { Expr } from '../../../../core/ir/nodes.js';
@@ -16,6 +21,13 @@ import { selectArmNodes, stripParens } from '../../select-arms.js';
 import { TS_CODES } from '../../codes.js';
 import { noteDemand } from '../../use-inference.js';
 import { pushDiag } from '../push-diag.js';
+
+export const absPeerKey = (a: Expr, arg: ts.Expression, callee: string): string =>
+  callee === 'abs' &&
+  /^vec[234]<i32>$/.test(typeKey(a.type)) &&
+  besideI32Readings(arg, callee)?.noEdit === true
+    ? 'i32'
+    : typeKey(a.type);
 
 export function foldConstComponent(arg: Expr, scope: LoweringScope): Expr {
   if (arg.op === 'constref') {

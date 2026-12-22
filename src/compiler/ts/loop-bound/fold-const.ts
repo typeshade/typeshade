@@ -94,7 +94,9 @@ export function foldConstNumber(expr: Expr, scope: LoweringScope): number | unde
     const v = TYPED_BIT_BUILTINS.has(expr.fn)
       ? bitBuiltin(expr.fn, args, intElemOf(expr.args[0]!.type) ?? 'u32')
       : f(...args);
-    return typeof v === 'number' && Number.isFinite(v) ? v : undefined;
+    if (typeof v !== 'number' || !Number.isFinite(v)) return undefined;
+    const int = intElemOf(expr.type);
+    return int === undefined ? v : wrapInt(v, int);
   }
   return undefined;
 }

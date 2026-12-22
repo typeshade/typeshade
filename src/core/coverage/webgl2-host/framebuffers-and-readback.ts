@@ -71,7 +71,7 @@ export const FRAMEBUFFERS_AND_READBACK_ROWS: readonly Row[] = [
     note: 'a multisampled draw on WebGL2 is refused; the platform has a multisampled renderbuffer path that the runtime does not take',
     webgpu: gap(
       15,
-      'typed in code; no test reads it on this target (Rule 11.18): no test creates a multisampled target through the runtime; the typed spellings are sampleCount 4 (rt.texture) and multisample.count (RenderState)',
+      'typed in code; no test reads it on this target (Rule 11.18): no test creates a multisampled target through the runtime; the typed spellings are sampleCount 4 (device.texture) and multisample.count (RenderState)',
       645,
     ),
     webgl2: refused(

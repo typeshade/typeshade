@@ -24,10 +24,9 @@ export const STRICT_AND_BIND_GROUP_ROWS: readonly Row[] = [
     kind: 'WebGPU dictionary member',
     name: '`GPUCanvasConfigurationOut.viewFormats`',
     covers: ['GPUCanvasConfigurationOut.viewFormats'],
-    evidence:
-      'src/runtime/runtime.ts#PassTargets.color; src/runtime/runtime.ts#RuntimeOptions.device',
+    evidence: 'src/runtime/runtime.ts#PassTargets.color; src/runtime/device/types.ts#DeviceOptions',
     webgpu: raw(
-      'createRuntime({ device })',
+      'createDevice({ device })',
       'PassTargets.color takes the context the host configured',
     ),
     webgl2: na('WebGL2 has no canvas configuration; its context attributes are table D'),
@@ -37,10 +36,9 @@ export const STRICT_AND_BIND_GROUP_ROWS: readonly Row[] = [
     kind: 'WebGPU dictionary member',
     name: '`GPUCanvasConfigurationOut.toneMapping`',
     covers: ['GPUCanvasConfigurationOut.toneMapping'],
-    evidence:
-      'src/runtime/runtime.ts#PassTargets.color; src/runtime/runtime.ts#RuntimeOptions.device',
+    evidence: 'src/runtime/runtime.ts#PassTargets.color; src/runtime/device/types.ts#DeviceOptions',
     webgpu: raw(
-      'createRuntime({ device })',
+      'createDevice({ device })',
       'PassTargets.color takes the context the host configured',
     ),
     webgl2: na('WebGL2 has no canvas configuration; its context attributes are table D'),

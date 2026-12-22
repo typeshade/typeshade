@@ -6,7 +6,7 @@ import { GlRuntimeImpl } from '../gl.js';
 import { GlFrameImpl } from './frame.js';
 
 const setup = () => {
-  const rt = new GlRuntimeImpl(fakeGl().gl, false);
+  const rt = new GlRuntimeImpl(fakeGl().gl);
   return { rt, state: residentState(array(new Uint32Array(4)))! };
 };
 

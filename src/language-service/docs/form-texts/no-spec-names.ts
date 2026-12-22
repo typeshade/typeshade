@@ -270,4 +270,22 @@ export const NO_SPEC_NAMES: readonly NoSpecNamesGroup[] = [
     reason: 'no overload',
     forms: ['atan(T, T)'],
   },
+  {
+    why: 'a member of `Math` that WGSL has no function of that name for',
+    reason: 'no WGSL function',
+    forms: [
+      'cbrt(number)',
+      'expm1(number)',
+      'fround(number)',
+      'hypot(number, number, number)',
+      'log10(number)',
+      'log1p(number)',
+      'random()',
+    ],
+  },
+  {
+    why: 'the two-argument `Math.atan` of ECMAScript: WGSL spells it `atan2`',
+    reason: 'no overload',
+    forms: ['atan(number, number)'],
+  },
 ];
