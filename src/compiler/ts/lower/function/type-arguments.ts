@@ -7,6 +7,12 @@ import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { mapTsTypeToShaderType } from '../../type-map.js';
 import { functionTypeOf } from '../function-types.js';
 import { pushDiag } from '../function.js';
+import { keepsConstraints } from './type-constraints.js';
+
+type HandedTypes = ReadonlyMap<
+  number,
+  { readonly params: readonly ShaderType[]; readonly ret: ShaderType }
+>;
 
 export function arrayLengthParameters(decl: ts.FunctionDeclaration): ts.TypeParameterDeclaration[] {
   const used = new Set<string>();
@@ -31,20 +37,15 @@ export function arrayLengthParameters(decl: ts.FunctionDeclaration): ts.TypePara
   return decl.typeParameters?.filter((parameter) => used.has(parameter.name.text)) ?? [];
 }
 
-export function typeArgumentsFor(
+function readTypeArguments(
   decl: ts.SignatureDeclaration,
   order: readonly string[],
   node: ts.CallExpression,
   argTypes: readonly (ShaderType | undefined)[],
   sourceFile: ts.SourceFile,
   diagnostics: TsCompilerDiagnostic[],
-  named: ReadonlyMap<
-    number,
-    { readonly params: readonly ShaderType[]; readonly ret: ShaderType }
-  > = new Map(),
-  shown: string = decl.name !== undefined && ts.isIdentifier(decl.name)
-    ? decl.name.text
-    : 'this function',
+  named: HandedTypes,
+  shown: string,
 ): Map<string, ShaderType> | undefined {
   if (order.length === 0) return new Map();
   const out = new Map<string, ShaderType>();
@@ -102,4 +103,52 @@ export function typeArgumentsFor(
     return undefined;
   }
   return out;
+}
+
+function mentions(type: ts.Node | undefined, parameter: string): boolean {
+  if (type === undefined) return false;
+  if (ts.isTypeReferenceNode(type) && ts.isIdentifier(type.typeName)) {
+    if (type.typeName.text === parameter) return true;
+  }
+  return ts.forEachChild(type, (child) => mentions(child, parameter)) ?? false;
+}
+
+export function typeArgumentsFor(
+  decl: ts.SignatureDeclaration,
+  order: readonly string[],
+  node: ts.CallExpression,
+  argTypes: readonly (ShaderType | undefined)[],
+  sourceFile: ts.SourceFile,
+  diagnostics: TsCompilerDiagnostic[],
+  named: HandedTypes = new Map(),
+  shown: string = decl.name !== undefined && ts.isIdentifier(decl.name)
+    ? decl.name.text
+    : 'this function',
+): Map<string, ShaderType> | undefined {
+  const bound = readTypeArguments(
+    decl,
+    order,
+    node,
+    argTypes,
+    sourceFile,
+    diagnostics,
+    named,
+    shown,
+  );
+  if (bound === undefined) return undefined;
+  const settledAt = (parameter: string): ts.Node | undefined => {
+    const written = node.typeArguments?.[order.indexOf(parameter)];
+    if (written !== undefined) return written;
+    const at = decl.parameters.findIndex((p) => mentions(p.type, parameter));
+    return functionTypeOf(decl.parameters[at]?.type) === undefined ? node.arguments[at] : undefined;
+  };
+  const kept = keepsConstraints(
+    shown,
+    decl.typeParameters ?? [],
+    bound,
+    settledAt,
+    sourceFile,
+    diagnostics,
+  );
+  return kept ? bound : undefined;
 }
