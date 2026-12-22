@@ -12,12 +12,15 @@ type Funcs = ReadonlyMap<string, FuncDecl>;
 
 export type CanHold = (type: ShaderType) => boolean;
 
-export function holdersOf(literal: string, structs: StructLookup): CanHold {
+export function holdersOf(
+  literals: { has(name: string): boolean },
+  structs: StructLookup,
+): CanHold {
   const canHold = (type: ShaderType, open: ReadonlySet<string>): boolean => {
     if (type.kind === 'array') return canHold(type.elem, open);
     if (type.kind !== 'struct' || open.has(type.name)) return false;
     const decl = structs(type.name);
-    if (type.name === literal || isFunctionValue(type) || decl === undefined) return true;
+    if (literals.has(type.name) || isFunctionValue(type) || decl === undefined) return true;
     const inner = new Set([...open, type.name]);
     return decl.fields.some((f) => f.name === TAG_FIELD || canHold(f.type, inner));
   };
@@ -74,6 +77,7 @@ export interface LiteralLife {
 export interface Asked {
   readonly owner: FuncDecl;
   readonly captured: string | undefined;
+  readonly handedAt?: number;
   readonly builds: Builds;
   readonly funcs: Funcs;
   readonly canHold: CanHold;
@@ -168,7 +172,9 @@ function lifeOfOne(asked: Asked): LiteralLife {
       const name = named(e);
       if (builds(e)) {
         made.push(step);
-        eachExpr(e, (x) => void beforeBuilt.add(x));
+        beforeBuilt.add(e);
+        const early = e.op === 'call' ? e.args.slice(0, (asked.handedAt ?? 0) + 1) : [e];
+        for (const a of early) eachExpr(a, (x) => void beforeBuilt.add(x));
       }
       if (name !== undefined && holders.has(name)) uses.push({ name, step });
       if (e.op !== 'call') return;

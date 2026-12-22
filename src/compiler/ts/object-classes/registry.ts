@@ -109,3 +109,10 @@ export function holdsLiteralOfOwnCopy(
     );
   });
 }
+
+export function capturedFieldsOf(
+  sourceFile: ts.SourceFile,
+): ReadonlyMap<string, ReadonlySet<string>> {
+  const literals = [known, wanted].flatMap((t) => [...entriesOf(t, sourceFile).values()]);
+  return new Map(literals.map((l) => [l.name, new Set(l.captures.map((c) => c.field))]));
+}

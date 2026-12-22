@@ -1,7 +1,7 @@
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { typeKey } from '../../../core/ir/types.js';
 import { eachExpr, eachStmtExpr } from '../../../core/ir/visit.js';
-import { isSoleName, type Lowered } from './sole-name.js';
+import { isBuiltHere, type Lowered } from './sole-name.js';
 import { paramsOf, placeOf, type Place } from './written-while-held.js';
 
 export interface CallWrites {
@@ -36,11 +36,11 @@ export function writesOfCalls(lowered: Lowered): WritesOfCalls {
       through: new Map(f.params.map((p) => [p.name, new Set<string>()])),
     });
   const writesOf: WritesOfCalls = (callee) => summaries.get(callee);
-  const sole = new Map<string, boolean>();
-  const isSole = (f: FuncDecl, root: string): boolean => {
+  const built = new Map<string, boolean>();
+  const isNewHere = (f: FuncDecl, root: string): boolean => {
     const key = `${f.name} ${root}`;
-    const known = sole.get(key) ?? isSoleName(f, root, lowered);
-    sole.set(key, known);
+    const known = built.get(key) ?? isBuiltHere(f, root, lowered);
+    built.set(key, known);
     return known;
   };
   for (let grew = true; grew;) {
@@ -53,7 +53,7 @@ export function writesOfCalls(lowered: Lowered): WritesOfCalls {
         const written = param === undefined ? owners : [typeKey(param.type), ...owners];
         const news = written.filter((t) => !into.has(t));
         if (news.length === 0) return;
-        if (param === undefined && root !== undefined && isSole(f, root)) return;
+        if (param === undefined && root !== undefined && isNewHere(f, root)) return;
         for (const t of news) into.add(t);
         grew = true;
       };

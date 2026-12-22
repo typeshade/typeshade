@@ -4,20 +4,30 @@ import { eachStmtExpr, mapChildren } from '../../../core/ir/visit.js';
 import { celledIn } from '../function-values/cells/registry.js';
 import { classFunctionOf } from '../lower/class-methods/model.js';
 import type { StructLookup } from '../optional/values.js';
+import { TAG_FIELD } from '../tagged/hierarchy.js';
 import { keepsAnArgument } from './kept-argument.js';
 import { paramsOf, placeOf } from './written-while-held.js';
 
 export interface Lowered {
   readonly funcs: ReadonlyMap<string, FuncDecl>;
   readonly structs: StructLookup;
+  readonly captures: ReadonlyMap<string, ReadonlySet<string>>;
 }
 
 export const isStructOrArray = (t: ShaderType): boolean =>
   t.kind === 'struct' || t.kind === 'array';
 
-const CAPTURED = /^(?:ObjectLiteral(?:In)?_\w+?_)?captured_/;
+export const SELF = 'self_';
 
-function contains(type: ShaderType, part: ShaderType, structs: StructLookup): boolean {
+function isCapture(struct: string, field: string, { structs, captures }: Lowered): boolean {
+  if (captures.get(struct)?.has(field) === true) return true;
+  if (structs(struct)?.fields.some((f) => f.name === TAG_FIELD) !== true) return false;
+  return [...captures].some(([literal, fields]) =>
+    [...fields].some((f) => field === `${literal}_${f}`),
+  );
+}
+
+function contains(type: ShaderType, part: ShaderType, lowered: Lowered): boolean {
   const wanted = typeKey(part);
   const seen = new Set<string>();
   const within = (t: ShaderType): boolean => {
@@ -26,8 +36,11 @@ function contains(type: ShaderType, part: ShaderType, structs: StructLookup): bo
     if (typeKey(t) === wanted) return true;
     if (t.kind === 'array') return within(t.elem);
     if (t.kind !== 'struct') return false;
-    const decl = structs(t.name);
-    return decl === undefined || decl.fields.some((f) => !CAPTURED.test(f.name) && within(f.type));
+    const decl = lowered.structs(t.name);
+    return (
+      decl === undefined ||
+      decl.fields.some((f) => !isCapture(t.name, f.name, lowered) && within(f.type))
+    );
   };
   return within(type);
 }
@@ -53,7 +66,7 @@ interface Given {
 
 function whereItGoes(f: FuncDecl, name: string, lowered: Lowered): Given {
   const handedTo: { f: FuncDecl; name: string }[] = [];
-  let isKept = celledIn(f.name).has(name);
+  let isKept = false;
   const isIt = (e: Expr): boolean =>
     isPlace(e) && isStructOrArray(e.type) && placeOf(e).root === name;
   const hand = (call: Expr & { readonly op: 'call' }, at: number): void => {
@@ -74,9 +87,10 @@ function whereItGoes(f: FuncDecl, name: string, lowered: Lowered): Given {
         }
       });
     else if (e.op === 'construct' && e.type.kind === 'struct') {
-      const fields = lowered.structs(e.type.name)?.fields ?? [];
+      const struct = e.type.name;
+      const fields = lowered.structs(struct)?.fields ?? [];
       e.args.forEach((a, i) => {
-        if (!CAPTURED.test(fields[i]?.name ?? '')) visit(a);
+        if (!isCapture(struct, fields[i]?.name ?? '', lowered)) visit(a);
       });
     } else mapChildren(e, visit);
     return e;
@@ -96,7 +110,12 @@ function whereItGoes(f: FuncDecl, name: string, lowered: Lowered): Given {
   return { isKept, handedTo };
 }
 
-export function isGivenAway(f: FuncDecl, name: string, lowered: Lowered): boolean {
+export function isGivenAway(
+  f: FuncDecl,
+  name: string,
+  lowered: Lowered,
+  isInCell = false,
+): boolean {
   const seen = new Set<string>();
   const queue = [{ f, name }];
   for (let at = queue.pop(); at !== undefined; at = queue.pop()) {
@@ -104,32 +123,43 @@ export function isGivenAway(f: FuncDecl, name: string, lowered: Lowered): boolea
     if (seen.has(key)) continue;
     seen.add(key);
     const { isKept, handedTo } = whereItGoes(at.f, at.name, lowered);
-    if (isKept) return true;
+    const isCelled = celledIn(at.f.name).has(at.name) && !(isInCell && at.f === f);
+    if (isKept || isCelled) return true;
     queue.push(...handedTo);
   }
   return false;
 }
 
-export function isNewObject(e: Expr, lowered: Lowered): boolean {
-  if (!isStructOrArray(e.type)) return true;
-  if (e.op === 'lit') return true;
+export function isNewObject(
+  e: Expr,
+  lowered: Lowered,
+  open: ReadonlySet<string> = new Set(),
+): boolean {
+  if (!isStructOrArray(e.type) || e.op === 'lit') return true;
   if (e.op !== 'construct' && e.op !== 'call') return false;
-  if (!e.args.every((a) => isNewObject(a, lowered))) return false;
+  if (!e.args.every((a) => isNewObject(a, lowered, open))) return false;
   if (e.op === 'construct') return true;
   const maker = lowered.funcs.get(e.fn);
+  if (maker === undefined || classFunctionOf(maker)?.kind !== 'ctor' || open.has(e.fn))
+    return false;
   return (
-    maker !== undefined &&
-    classFunctionOf(maker)?.kind === 'ctor' &&
-    !keepsAnArgument(e.fn, lowered.funcs, (t) => contains(t, e.type, lowered.structs))
+    isBuiltHere(maker, SELF, lowered, false, new Set([...open, e.fn])) &&
+    !keepsAnArgument(e.fn, lowered.funcs, (t) => contains(t, e.type, lowered))
   );
 }
 
-export function isBuiltHere(f: FuncDecl, name: string, lowered: Lowered): boolean {
-  if (celledIn(f.name).has(name)) return false;
+export function isBuiltHere(
+  f: FuncDecl,
+  name: string,
+  lowered: Lowered,
+  isInCell = false,
+  open: ReadonlySet<string> = new Set(),
+): boolean {
+  if (!isInCell && celledIn(f.name).has(name)) return false;
   let declared = false;
   let isNew = true;
   const take = (e: Expr | undefined): void => {
-    if (e !== undefined && !isNewObject(e, lowered)) isNew = false;
+    if (e !== undefined && !isNewObject(e, lowered, open)) isNew = false;
   };
   const visit = (e: Expr): Expr => {
     if (e.op === 'call') {
@@ -137,8 +167,7 @@ export function isBuiltHere(f: FuncDecl, name: string, lowered: Lowered): boolea
       e.args.forEach((a, i) => {
         if (params[i]?.mode !== 'inout' || placeOf(a).root !== name) return;
         const stored = e.args.some(
-          (b, j) =>
-            j !== i && !isNewObject(b, lowered) && contains(a.type, b.type, lowered.structs),
+          (b, j) => j !== i && !isNewObject(b, lowered, open) && contains(a.type, b.type, lowered),
         );
         if (stored) isNew = false;
       });
@@ -160,5 +189,9 @@ export function isBuiltHere(f: FuncDecl, name: string, lowered: Lowered): boolea
   return declared && isNew;
 }
 
-export const isSoleName = (f: FuncDecl, name: string, lowered: Lowered): boolean =>
-  isBuiltHere(f, name, lowered) && !isGivenAway(f, name, lowered);
+export const isSoleName = (
+  f: FuncDecl,
+  name: string,
+  lowered: Lowered,
+  isInCell = false,
+): boolean => isBuiltHere(f, name, lowered, isInCell) && !isGivenAway(f, name, lowered, isInCell);
