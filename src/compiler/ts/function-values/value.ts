@@ -7,6 +7,7 @@ import type { LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { resultCopyOf } from '../use-inference.js';
 import { lowerUserCall } from '../lower/expression-misc.js';
+import { hoistedArguments, isElastic, refuseShortRestCall } from '../lower/omitted-arguments.js';
 import { functionValueSignature, functionValueT, type FunctionSignature } from './registry.js';
 import { zeroOfInner } from '../optional/values.js';
 import { heldCaptureValues, type HeldCaptures } from './captured.js';
@@ -91,6 +92,27 @@ export function heldMemberCalls(
       emittedCallee(scope, name) ??
       forwardDeclaration(name, functionValueCaptures(sourceFile, structName, name), signature),
   );
+  if (signature.rest !== undefined) {
+    for (const [i, decl] of decls.entries()) {
+      const captured = (layout.of.get(names[i]!) ?? []).length;
+      if (refuseShortRestCall(node, decl, captured, sourceFile, diagnostics)) return undefined;
+    }
+  }
+  const takes = decls.map((d, i) => d.params.length - (layout.of.get(names[i]!) ?? []).length);
+  const least = Math.min(...takes);
+  const hoisted =
+    isElastic(signature) && node.arguments.length > least
+      ? hoistedArguments(
+          node.arguments,
+          least,
+          (i) => signature.params[i] ?? signature.rest,
+          node.expression.getText(sourceFile),
+          sourceFile,
+          scope,
+          diagnostics,
+        )
+      : null;
+  if (hoisted === undefined) return undefined;
   const calls: Expr[] = [];
   for (const [i, decl] of decls.entries()) {
     if (decl === undefined) return undefined;
@@ -112,7 +134,17 @@ export function heldMemberCalls(
       sourceFile,
       scope,
       i === 0 ? diagnostics : [],
-      { shown: decl.name, ...(leading.length > 0 ? { leading } : {}) },
+      {
+        shown: decl.name,
+        shape: signature,
+        ...(leading.length > 0 ? { leading } : {}),
+        ...(hoisted === null
+          ? {}
+          : {
+              lowered: hoisted.slice(0, takes[i]),
+              written: node.arguments.slice(0, takes[i]),
+            }),
+      },
     );
     if (call === undefined) return undefined;
     calls.push(call);
