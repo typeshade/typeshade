@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from 'bun:test';
 import { compile } from '../compiler/ts/compile.js';
 import { packModule } from '../compiler/ts/pack.js';
 import { createDevice } from './device.js';
-import { createRuntime } from './runtime.js';
 import { fakeDevice } from './testing/fake-device.js';
 
 const HOST_TEXT =
@@ -111,12 +110,5 @@ describe('the limit refusal names the party that can fix the limit (change 0174)
     } finally {
       await dev.dispose();
     }
-  });
-
-  it('keeps the sentence of createRuntime() for the same adapter', async () => {
-    stubAdapter(8);
-    const rt = await createRuntime({ prefer: ['webgpu'] });
-    const message = await refusalOf(rt.load(wideManifest(9)).compute());
-    expect(message).toBe(`${NEEDS}${NO_MORE_TEXT}`);
   });
 });

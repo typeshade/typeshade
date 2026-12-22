@@ -219,8 +219,12 @@ describe('the TSDoc of Math', () => {
     const sin = mathObject.members.find((m) => (m.name as ts.Identifier).text === 'sin')!;
     const block = blockOf(sin)!;
     expect(block.summary).toBe(flatten(MATH_MEMBER_DOCS['sin']!));
-    expect(tagsOf(block, 'param')).toEqual(['x An angle in radians.']);
-    expect(tagsOf(block, 'returns')).toEqual(['The sine of `x`, of the type of `x`.']);
+    expect(tagsOf(block, 'param')).toEqual([
+      'x An angle in radians. An `f32` or `f64` scalar. WGSL names it `e`.',
+    ]);
+    expect(tagsOf(block, 'returns')).toEqual([
+      'The sine of `x`, from -1 to 1. Its type is the type of `x`.',
+    ]);
     expect(tagsOf(block, 'remarks')[0]).toMatch(/^WGSL specification, § `sin`/);
   });
 

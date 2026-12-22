@@ -37,7 +37,7 @@ export type ReadonlyFieldTable = ReadonlyMap<string, ReadonlyMap<string, ts.Decl
 
 export type RestrictedFieldTable = ReadonlyMap<string, ReadonlyMap<string, RestrictedField>>;
 
-export { capturedFactsOf, irNameOf, readOnlyPhrase, writeRules } from './binding-model.js';
+export { irNameOf, readOnlyPhrase, refusesWrite, writeRules } from './binding-model.js';
 export type { Binding, BindingKind, SuperCtor } from './binding-model.js';
 import type { Binding, SuperCtor } from './binding-model.js';
 

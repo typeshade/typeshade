@@ -1,7 +1,8 @@
 import ts from 'typescript';
 import type { FuncDecl } from '../../../../core/ir/nodes.js';
 import { TS_CODES } from '../../codes.js';
-import { THIS_CAPTURE, capturedFactsOf, writeRules, type LoweringScope } from '../../context.js';
+import { capturedFactsOf } from '../../binding-model.js';
+import { THIS_CAPTURE, writeRules, type LoweringScope } from '../../context.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { CaptureKey } from '../../file-functions.js';
 import { readsByName } from '../closures.js';
