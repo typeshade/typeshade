@@ -50,13 +50,23 @@ export function writesIn(body: readonly Stmt[], c: Ctx): Write[] {
   return out;
 }
 
-export function combineOf(st: Stmt & { s: 'assign' | 'assignOp' }): Pick<Write, 'combine'> {
+const isMatrixProduct = (op: string, a: Expr, b: Expr): boolean =>
+  op === '*' && (a.type.kind === 'mat' || b.type.kind === 'mat');
+
+export function combineOf(
+  st: Stmt & { s: 'assign' | 'assignOp' },
+): Pick<Write, 'combine' | 'ordered'> {
   if (st.s === 'assignOp') {
+    if (isMatrixProduct(st.bop, st.target, st.expr)) return { ordered: true };
     return REDUCE_BOPS.has(st.bop)
       ? { combine: { op: st.bop as LoopReduction['op'], with: st.expr } }
       : {};
   }
   const e = st.expr;
+  if (e.op === 'binop' && isMatrixProduct(e.bop, e.a, e.b)) {
+    const root = rootName(st.target);
+    return root !== undefined && reads(e, root) ? { ordered: true } : {};
+  }
   if (e.op === 'binop' && REDUCE_BOPS.has(e.bop)) {
     if (sameExpr(e.a, st.target))
       return { combine: { op: e.bop as LoopReduction['op'], with: e.b } };

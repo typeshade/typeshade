@@ -239,14 +239,14 @@ function lowerAssignOpTo(
     value = retargetLit(value, right, target.type);
   }
   noteStoredType(undecidedTarget(left, scope, target), value, value.type);
-  if (bop === '*' && isVecByMatrix(target.type, value.type)) {
+  if (bop === '*' && isProductByMatrix(target.type, value.type)) {
     const product = matVecMul(target, value);
     if (product === undefined || typeKey(product.type) !== typeKey(target.type)) {
       pushDiag(
         diagnostics,
         sourceFile,
         right,
-        vecMatMismatch(target.type, value.type, product?.type),
+        productMismatch(target.type, value.type, product?.type),
         TS_CODES.TYPE_MISMATCH,
       );
       return undefined;
@@ -276,21 +276,6 @@ function lowerAssignOpTo(
   if (refuseOperatorKind(bop, target.type, left, sourceFile, diagnostics, true)) {
     return undefined;
   }
-  if (bop === '*' && target.type.kind === 'mat' && value.type.kind === 'mat') {
-    if (target.type.cols !== value.type.rows) {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        right,
-        `Type mismatch: cannot *= ${authorTypeText(target.type)} and ${authorTypeText(value.type)}. WGSL's ` +
-          `matrix product is matKxR * matCxK -> matCxR: the target's ` +
-          `${String(target.type.cols)} columns must meet the right operand's ` +
-          `${String(value.type.rows)} rows, and the product must keep the target's own shape.`,
-        TS_CODES.TYPE_MISMATCH,
-      );
-      return undefined;
-    }
-  }
   if ((bop === '/' || bop === '%') && target.type.kind === 'mat') {
     pushDiag(
       diagnostics,
@@ -316,24 +301,22 @@ function lowerAssignOpTo(
   return { s: 'assignOp', target, bop, expr: value };
 }
 
-type VecType = Extract<ShaderType, { kind: 'vec' }>;
+type ProductTarget = Extract<ShaderType, { kind: 'vec' | 'mat' }>;
 
-const isVecByMatrix = (target: ShaderType, value: ShaderType): target is VecType =>
-  target.kind === 'vec' && value.kind === 'mat' && target.elem === value.elem;
+const isProductByMatrix = (target: ShaderType, value: ShaderType): target is ProductTarget =>
+  (target.kind === 'vec' || (target.kind === 'mat' && target.elem === 'f32')) &&
+  value.kind === 'mat' &&
+  target.elem === value.elem;
 
-function vecMatMismatch(target: VecType, value: ShaderType, product?: ShaderType): string {
-  const vec = authorTypeText(target);
+function productMismatch(target: ProductTarget, value: ShaderType, product?: ShaderType): string {
+  const left = authorTypeText(target);
   const mat = authorTypeText(value);
-  const square = authorTypeText({
-    kind: 'mat',
-    cols: target.n,
-    rows: target.n,
-    elem: 'f32',
-  });
+  const size = target.kind === 'vec' ? target.n : target.cols;
+  const square = authorTypeText({ kind: 'mat', cols: size, rows: size, elem: 'f32' });
   return (
-    `Type mismatch: cannot *= ${vec} and ${mat}. ` +
-    (product === undefined ? '' : `The product ${vec} * ${mat} is ${authorTypeText(product)}. `) +
-    `*= on a ${vec} takes a ${square}.`
+    `Type mismatch: cannot *= ${left} and ${mat}. ` +
+    (product === undefined ? '' : `The product ${left} * ${mat} is ${authorTypeText(product)}. `) +
+    `*= on a ${left} takes a ${square}.`
   );
 }
 

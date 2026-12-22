@@ -106,7 +106,12 @@ export function proveLoop(
     if (whole && first.target.type.kind !== 'array') {
       const op = first.combine?.op;
       if (op === undefined || ws.some((w) => w.combine?.op !== op || reads(w.combine.with, root)))
-        return refuse({ rule: 'R3', why: 'carried', name: root, at: first.at });
+        return refuse({
+          rule: 'R3',
+          why: ws.some((w) => w.ordered) ? 'matrix-product' : 'carried',
+          name: root,
+          at: first.at,
+        });
       reductions.push({ name: root, op, type: first.target.type });
       continue;
     }

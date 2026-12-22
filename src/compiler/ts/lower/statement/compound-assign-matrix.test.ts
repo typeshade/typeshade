@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { bothRefuse, bothTake } from '../../../../testing/both-halves.js';
+import { bothHalves, bothRefuse, bothTake } from '../../../../testing/both-halves.js';
 import { compileModuleJs } from '../../../../core/cpu-codegen.js';
 import { compileModule } from '../../../../core/oracle.js';
 import { steppedResult } from '../../../../testing/stepped-run.js';
@@ -7,7 +7,8 @@ import { steppedResult } from '../../../../testing/stepped-run.js';
 const program = (body: string): string => `"use typeshade";
 const M = mat2x2f(5., 6., 7., 8.);
 let n = 0;
-class P { v: vec2f = vec2f(1., 2.); get w(): vec2f { return this.v; } set w(x: vec2f) { this.v = x; } }
+let w = vec2f(0.);
+class P { v: vec2f = vec2f(1., 2.); get w(): vec2f { return this.v; } set w(x: vec2f) { this.v = x; } turn(): void { this.v *= M; } }
 function next(): i32 { n++; return 0; }
 export function f(): vec4f { ${body} }
 `;
@@ -58,6 +59,42 @@ const CASES: readonly (readonly [string, string, string, readonly number[]])[] =
     'v *= M)',
     [223, 303, 0, 0],
   ],
+  [
+    'a vec3',
+    'const m = mat3x3f(1., 2., 3., 4., 5., 6., 7., 8., 10.); let v = vec3f(1., 2., 3.); v *= m; return vec4f(v, 0.);',
+    'v *= m;',
+    [14, 32, 53, 0],
+  ],
+  [
+    'a vec4',
+    'const m = mat4x4f(1., 2., 0., 0., 0., 1., 0., 0., 0., 0., 1., 3., 4., 0., 0., 1.); let v = vec4f(1., 2., 3., 4.); v *= m; return v;',
+    'v *= m;',
+    [5, 2, 15, 8],
+  ],
+  [
+    'a non-square matrix times a square one',
+    'let a = mat2x3f(1., 2., 3., 4., 5., 6.); a *= M; return vec4f(a[0].x, a[0].y, a[1].x, a[1].z);',
+    'a *= M;',
+    [29, 40, 39, 69],
+  ],
+  [
+    'a module variable',
+    'w = vec2f(1., 2.); w *= M; return vec4f(w, 0., 0.);',
+    'w *= M;',
+    [17, 23, 0, 0],
+  ],
+  [
+    'a method',
+    'const p = new P(); p.turn(); return vec4f(p.v, 0., 0.);',
+    '.v *= M;',
+    [17, 23, 0, 0],
+  ],
+  [
+    'a closure',
+    'let v = vec2f(1., 2.); const turn = (): void => { v *= M; }; turn(); return vec4f(v, 0., 0.);',
+    '*= M;',
+    [17, 23, 0, 0],
+  ],
 ];
 
 describe('*= by a square matrix is the product v * m (#2673)', () => {
@@ -76,11 +113,53 @@ describe('*= by a square matrix is the product v * m (#2673)', () => {
     expect(compound.values).not.toEqual(swapped.values);
   });
 
-  it('steps in the debugger with the same value', () => {
-    const source = program('let v = vec2f(1., 2.); v *= M; return vec4f(v, 0., 0.);');
-    bothTake(source);
-    expect(steppedResult(source, 'f', [])).toEqual([17, 23, 0, 0]);
+  it.each(['f32', 'f64'] as const)(
+    'steps in the debugger at %s with the same value',
+    (precision) => {
+      const source = program('let v = vec2f(1., 2.); v *= M; return vec4f(v, 0., 0.);');
+      bothTake(source);
+      expect(steppedResult(source, 'f', [], { precision })).toEqual([17, 23, 0, 0]);
+    },
+  );
+
+  it('multiplies two matrices in the debugger at f64', () => {
+    const source = program('let a = mat2x2f(1., 2., 3., 4.); a *= M; return vec4f(a[0], a[1]);');
+    expect(steppedResult(source, 'f', [], { precision: 'f64' })).toEqual([23, 34, 31, 46]);
   });
+
+  it('writes a storage variable', () => {
+    const { result } = bothTake(`"use typeshade";
+declare const o: storage<array<vec2f>, "read_write">;
+@compute([1]) export function k(): void { o[0] *= mat2x2f(5., 6., 7., 8.); }
+`);
+    const cpu = compileModule(result.module!);
+    const o = [[1, 2]];
+    cpu.setBinding('o', o);
+    cpu.dispatch('k', 1);
+    expect(o).toEqual([[17, 23]]);
+    expect(result.wgsl).toContain('o[0] *= ');
+  });
+
+  it.each([
+    'let v = vec2f(1., 2.); v *= v.x > 0. ? M : M; return vec4f(v, 0., 0.);',
+    'let a = M; a *= a[0].x > 0. ? M : M; return vec4f(a[0], a[1]);',
+  ])('takes a conditional matrix in both halves: %s', (body) => {
+    bothTake(program(body));
+  });
+
+  it.each(['let v = vec2f(1., 2.); v *= M;', 'let a = M; a *= M;', 'let s = 2.; s /= M[0].x;'])(
+    'reports the determinism of the written-out form: %s',
+    (body) => {
+      const written = body.replace(/(\w+) ([*/])= ([^;]+);$/, '$1 = $1 $2 $3;');
+      const rows = (b: string): string[] =>
+        bothTake(program(`${b} return vec4f(0.);`)).result.determinism.map(
+          (e) => `${e.op} ${e.count}`,
+        );
+      expect(written).not.toBe(body);
+      expect(rows(body)).toEqual(rows(written));
+      expect(rows(body).length).toBeGreaterThan(0);
+    },
+  );
 });
 
 const TAIL = 'return vec4f(0.);';
@@ -93,6 +172,32 @@ describe('*= by a matrix whose product is not the target type (#2673)', () => {
       'Type mismatch: cannot *= vec3 and mat2x3. The product vec3 * mat2x3 is vec2. ' +
         '*= on a vec3 takes a mat3x3.',
     );
+  });
+
+  it('refuses a non-square target times a matrix that does not keep its type', () => {
+    bothRefuse(
+      program(
+        `let a = mat2x3f(1., 2., 3., 4., 5., 6.); a *= mat3x2f(1., 0., 0., 1., 0., 0.); ${TAIL}`,
+      ),
+      'TS8003',
+      'Type mismatch: cannot *= mat2x3 and mat3x2. The product mat2x3 * mat3x2 is mat3x3. ' +
+        '*= on a mat2x3 takes a mat2x2.',
+    );
+  });
+
+  it('refuses two non-square matrices of one shape', () => {
+    bothRefuse(
+      program(`let a = mat2x3f(1., 2., 3., 4., 5., 6.); a *= a; ${TAIL}`),
+      'TS8003',
+      'Type mismatch: cannot *= mat2x3 and mat2x3. *= on a mat2x3 takes a mat2x2.',
+    );
+  });
+
+  it('refuses a repeated swizzle as the target', () => {
+    const halves = bothHalves(program(`let v = vec2f(1.); v.xx *= M; ${TAIL}`));
+    expect(halves.compiler).toHaveLength(1);
+    expect(halves.compiler[0]!.startsWith('typeshade TS8018: ')).toBe(true);
+    expect(halves.editor).toEqual(halves.compiler);
   });
 
   it('refuses a square matrix of another size', () => {

@@ -74,11 +74,15 @@ export function isGpuRightOperand(
   context: DiagnosticFilterContext,
   diagnostic: ts.Diagnostic,
 ): boolean {
-  const binary = binaryExpressionAt(context, diagnostic);
-  if (binary === undefined) return false;
   const pos = diagnostic.start ?? 0;
-  if (pos < binary.right.getStart() || pos >= binary.right.getEnd()) return false;
-  return isGpuValue(context, binary.right);
+  const end = pos + (diagnostic.length ?? 0);
+  let node: ts.Node | undefined = nodeAtPosition(context.sourceFile, pos);
+  while (node !== undefined) {
+    if (ts.isBinaryExpression(node) && node.right.getStart() === pos && node.right.getEnd() === end)
+      return isGpuValue(context, node.right);
+    node = node.parent;
+  }
+  return false;
 }
 
 export function isGpuBinaryOperand(
