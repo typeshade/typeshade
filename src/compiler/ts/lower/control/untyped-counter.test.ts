@@ -41,6 +41,17 @@ describe('the header names whose type no word of the author states (Rule 7.5, ch
     bothRefuse(nested(inner), 'TS8003', REFUSED(type));
   });
 
+  it('leaves out a start at the result of a builtin that has one type', () => {
+    const source = `"use typeshade";
+declare const tex: texture_2d<f32>;
+export function t(): f32 {
+  let s = 0.;
+  for (let j = textureDimensions(tex).x; j > 0; j--) { s += j * 0.5; }
+  return s;
+}`;
+    bothRefuse(source, 'TS8003', REFUSED('u32'));
+  });
+
   it('leaves out a start at an annotated counter', () => {
     const source = nested('let j = i; j < 90; j++', 'let i: i32 = 0; i < 40; i++');
     bothRefuse(source, 'TS8003', REFUSED('i32'));

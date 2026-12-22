@@ -34,7 +34,7 @@ OD-6).
 - **A `for` counter with no written type stands where a float is wanted** (change 0207, Rules 5.1,
   5.3 and 7.5). `for (let i = 0; i < n; i++) { s += a[i] * i; }` compiles: `i` stays an `i32` or a
   `u32`, and it is read as `f32(i)` beside a float, in a float argument, in a float constructor and
-  in a place whose type is a float. `+`, `-`, `*` and unary `-` carry the reading to each counter.
+  in a place whose type is a float. An `f64` place and `f64(i)` hold its exact value. `+`, `-`, `*` and unary `-` carry the reading to each counter.
   An annotated or cast counter keeps its refusal, a parameter `f32 | i32` still takes the integer,
   and `i / 2` where a float is wanted is `TS8003` with `f32(i) / 2` in its sentence. No program that
   compiled before changes.

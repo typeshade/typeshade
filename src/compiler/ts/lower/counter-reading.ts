@@ -17,7 +17,7 @@ import {
   isPropertyAccessExpression,
 } from 'typescript/ast/is';
 import type { BinOp, Expr } from '../../../core/ir/nodes.js';
-import { f32T, isF64, type ShaderType } from '../../../core/ir/types.js';
+import { isF64, type ShaderType } from '../../../core/ir/types.js';
 import { abstractTreeOf } from '../abstract-const.js';
 import { writeRules } from '../binding-model.js';
 import { TS_CODES } from '../codes.js';
@@ -27,6 +27,7 @@ import { isIntegerWritten } from '../integer-written.js';
 import { retargetLit } from '../numeric.js';
 import { logicalTypeKey as typeKey, optionalInner, presentOf } from '../optional.js';
 import { selectArmNodes, stripParens } from '../select-arms.js';
+import { counterValueAs } from './counter-value.js';
 import { hasEffect } from './hoist-order.js';
 import { pushDiag } from './push-diag.js';
 import { staticFieldRead, staticOwnerOf } from './static-field-access.js';
@@ -71,7 +72,7 @@ function readingOf(node: Expression, scope: LoweringScope): CounterReading | und
   if (isIdentifier(inner)) {
     const binding = scope.resolve(inner.text);
     if (binding === undefined) return undefined;
-    if (writeRules(binding).untypedCounter === true) return { counters: [inner] };
+    if (writeRules(binding).untypedCounter !== undefined) return { counters: [inner] };
     return binding.abstract?.integerWritten === true ? WRITTEN : undefined;
   }
   if (isPropertyAccessExpression(inner)) {
@@ -100,7 +101,7 @@ function namesCounter(node: Expression, scope: LoweringScope): boolean {
   const inner = stripParens(node);
   if (isIdentifier(inner)) {
     const binding = scope.resolve(inner.text);
-    return binding !== undefined && writeRules(binding).untypedCounter === true;
+    return binding !== undefined && writeRules(binding).untypedCounter !== undefined;
   }
   if (isPrefixUnaryExpression(inner)) return namesCounter(inner.operand, scope);
   return (
@@ -184,8 +185,9 @@ function counterAs(
   }
   const read = scope.lower.expression(inner, sourceFile, scope, diagnostics);
   if (read === undefined) return undefined;
-  const single: Expr = { op: 'call', type: f32T, fn: 'f32', args: [read] };
-  return isF64(want) ? { op: 'call', type: want, fn: 'f64', args: [single] } : single;
+  const binding = isIdentifier(inner) ? scope.resolve(inner.text) : undefined;
+  const mark = binding && writeRules(binding).untypedCounter;
+  return counterValueAs(read, want, mark?.exactInF32 === true);
 }
 
 export function lowerCounterAs(

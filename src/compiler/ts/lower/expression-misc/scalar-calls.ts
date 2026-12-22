@@ -1,7 +1,7 @@
 import type { CallExpression, SourceFile } from 'typescript/ast';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import type { Expr } from '../../../../core/ir/nodes.js';
-import { boolT, f32T, i32T, u32T } from '../../../../core/ir/types.js';
+import { boolT, f32T, f64T, i32T, u32T } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../../context.js';
 import { resolveMathExpand } from '../../math-alias.js';
@@ -62,7 +62,7 @@ export function lowerScalarCastCall(
     );
     return undefined;
   }
-  const wants = name === 'f64' ? f32T : undefined;
+  const wants = name === 'f64' ? f64T : undefined;
   let lowered = lowerBeside(node.arguments[0]!, wants, sourceFile, scope, diagnostics);
   if (!lowered || refuses(lowered)) return undefined;
   if (name === 'f32') {
@@ -225,7 +225,7 @@ export function lowerRandomCall(
     );
     return undefined;
   }
-  const seed = scope.lower.expression(node.arguments[0]!, sourceFile, scope, diagnostics);
+  const seed = lowerBeside(node.arguments[0]!, f32T, sourceFile, scope, diagnostics);
   if (!seed) return undefined;
   const hashed = lowerRandomHash(seed);
   if (!hashed) {

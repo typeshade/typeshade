@@ -2711,11 +2711,16 @@ export function weighted(p: vec2f): f32 {
 A float is wanted beside a float scalar, vector or matrix in an arithmetic operator, beside a
 float scalar in a comparison, in an argument of a float parameter or builtin, in an element of a
 float vector or matrix constructor, and in an assignment, a typed declaration, a field or a
-`return` whose place is a float. An `f64` place reads `f64(f32(i))`. The loop need not be counted, and a
-header may declare several such names. `+`, `-`, `*` and unary `-` over counters and integers
-written with no type convert each counter, not the result: `(i - 2) * 0.5` starts at `-1` for a
-`u32` counter too, where `f32(i - 2)` wraps. Past 2^24 an `f32` no longer holds each integer, so
-write the cast of the whole expression where the integer result matters.
+`return` whose place is a float. The loop need not be counted, and a header may declare several
+such names. A start that reads a typed name, or a builtin whose result has one type, has a stated
+type: the counters of `let i = n` with `n: i32` and of `let i = textureDimensions(t).x` take the
+written cast.
+
+`+`, `-`, `*` and unary `-` over counters and integers written with no type convert each counter,
+not the result: `(i - 2) * 0.5` starts at `-1` for a `u32` counter too, where `f32(i - 2)` wraps.
+Past 2^24 an `f32` no longer holds each integer, so write the cast of the whole expression where
+the integer result matters. An `f64` place (`const d: f64 = i`) and `f64(i)` hold the exact value
+of every counter.
 
 An integer place takes the integer: an index, a bit operator, `i / 2` where an integer is wanted,
 and a call whose parameter is `f32 | i32` or that has an overload on `i32`. These stay refused

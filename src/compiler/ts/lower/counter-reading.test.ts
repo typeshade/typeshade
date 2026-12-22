@@ -10,11 +10,14 @@ interface Loose { x?: f32 }
 class Holder {
   x: f32;
   constructor(x: f32) { this.x = x; }
+  set y(v: f32) { this.x = v; }
   times(y: f32): f32 { return this.x * y; }
 }
 function g(x: f32): f32 { return x * 2.; }
 function d64(x: f64): f64 { return x; }
 function dflt(x: f32 = 1.): f32 { return x; }
+function scale(x: f32, by: f32 = 2.): f32 { return x * by; }
+function twice(f: (x: f32, by?: f32) => f32, v: f32): f32 { return f(v) + f(v, v); }
 function maybe(x?: f32): f32 { return x ?? 1.; }
 ${top}
 export function t(p: f32, n: i32): f32 {
@@ -43,6 +46,12 @@ describe('a loop counter with no written type in a place that takes a float (cha
     ['a parameter', 's += g(<i>);'],
     ['a parameter with a default', 's += dflt(<i>);'],
     ['an optional parameter', 's += maybe(<i>);'],
+    ['a parameter beside an omitted default', 's += scale(<i>) + scale(1., <i>);'],
+    ['a value of function type, whose dropped argument runs', 's += twice(g, <i>);'],
+    ['a value of function type with a default', 's += twice(scale, <i>);'],
+    ['a local function with a default', 'const f = (x: f32, y: f32 = 3.) => x * y; s += f(<i>);'],
+    ['a setter', 'const h = new Holder(1.); h.y = <i>; s += h.x;'],
+    ['a seed', 's += random(<i>);'],
     ['a constructor parameter and a method parameter', 's += new Holder(<i>).times(<i>);'],
     ['a field of an object literal', 'const q: Pair = { x: <i>, y: 1. }; s += q.x;'],
     ['an optional field', 'const q: Loose = { x: <i> }; s += q.x ?? 1.;'],
@@ -170,6 +179,27 @@ describe('a loop counter with no written type in a place that takes a float (cha
       program('const l: array<f32, 2> = [i, 1.5]; s += l[0];'),
       'TS8003',
       'array<f32, 2> element 0 must be f32, got i32. There is no implicit conversion; cast it.',
+    );
+  });
+
+  it('keeps the refusal of five more forms that have one meaning', () => {
+    const top = `function id<T>(a: T, b: T): T { return a; }
+function unsigned(x: f32 | u32): f32 { return f32(x); }`;
+    const refused = (body: string, message: string): void =>
+      void bothRefuse(program(body, undefined, top), 'TS8003', message);
+    refused('s += id(i, 0.5);', 'Argument 2 of "id" type mismatch.');
+    refused('s += unsigned(i);', 'Argument 1 of "unsigned" type mismatch.');
+    refused(
+      'let o: f32 | undefined; if (p > 1.) { o = 1.; } s += o ?? i;',
+      '"??" gives f32 from "o" and i32 from "i", and a value has one type.',
+    );
+    refused(
+      'const v = array<f32, 2>(i, 1.); s += v[0];',
+      'array<f32, 2> element 0 must be f32, got i32. There is no implicit conversion; cast it.',
+    );
+    refused(
+      's += i! * 0.5;',
+      'Type mismatch: cannot * i32 and f32 — no implicit int/float conversion. Cast explicitly: f32(intVal) or i32(floatVal) / u32(floatVal).',
     );
   });
 
