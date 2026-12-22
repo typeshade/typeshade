@@ -92,7 +92,7 @@ class E extends A(S2) {}`,
 
   it('reads a stage call as the function it wraps, so its refusal is the one diagnostic', () => {
     const refusal =
-      'typeshade TS8028: a stage is an attribute on the function declaration: write "@vertex function vs(…)", or run "tshc migrate" (change 0130)';
+      'typeshade TS8028: a stage is an attribute on the function declaration: write "@vertex function vs(…)", or run "typeshade migrate" (change 0130)';
     const h = read(`"use typeshade";
 const vs = vertex(function vs(p: vec3): vec4 { return vec4(p, 1.); });
 @fragment export function fs(): vec4 { return vec4(0.); }

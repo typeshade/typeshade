@@ -1,4 +1,4 @@
-// The `.gitignore` reader of the `tshc` directory walk (#1001): each pattern form of gitignore(5)
+// The `.gitignore` reader of the `typeshade` directory walk (#1001): each pattern form of gitignore(5)
 // it reads, the order that decides, the rules from above a directory, and the forms it leaves
 // alone. The walk itself is held in run.test.ts; here the matcher stands alone, on paths as the
 // walk spells them.
@@ -214,7 +214,7 @@ const gitReady = process.platform !== 'win32' && spawnSync('git', ['--version'])
 
 describe.runIf(gitReady)('the rows are what git check-ignore says', () => {
   it('gives the verdict of Git on every row', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'tshc-ignore-git-'));
+    const dir = mkdtempSync(join(tmpdir(), 'typeshade-ignore-git-'));
     const env = {
       ...process.env,
       HOME: dir,

@@ -119,7 +119,7 @@ export class ConfigDocument {
     if (current === undefined) this.set(path, value);
     else if (JSON.stringify(current) !== JSON.stringify(value))
       throw new Error(
-        `${this.file}: ${path.join('.')} conflicts with ${JSON.stringify(value)}. Resolve it before running tshc init.`,
+        `${this.file}: ${path.join('.')} conflicts with ${JSON.stringify(value)}. Resolve it before running typeshade init.`,
       );
   }
 
@@ -133,7 +133,7 @@ export class ConfigDocument {
       throw new Error(`${this.file}: ${path.join('.')} must be an array of strings.`);
     if (first && current.includes(wanted[0]) && current[0] !== wanted[0])
       throw new Error(
-        `${this.file}: ${path.join('.')} must put ${JSON.stringify(wanted[0])} first. Resolve it before running tshc init.`,
+        `${this.file}: ${path.join('.')} must put ${JSON.stringify(wanted[0])} first. Resolve it before running typeshade init.`,
       );
     for (const [i, value] of wanted.entries()) {
       if (current.includes(value)) continue;

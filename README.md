@@ -49,14 +49,16 @@ Start with the [Quick start](https://typeshade.dev/guide/quick-start/) and then 
 Install it from npm:
 
 ```bash
-npm install typeshade
+npm install -D typeshade @typeshade/cli
 ```
+
+`typeshade` is the library and the compiler. `@typeshade/cli` installs the `typeshade` command, and the two have one version. A project that runs no command needs only `typeshade`.
 
 The tarball ships compiled ESM with type declarations, so `import { compile } from 'typeshade'` needs no TypeScript toolchain. Alongside them it ships the `.ts` sources the declaration maps point at, so "go to definition" lands on real source. The public subpaths are `typeshade`, `typeshade/compiler` (`compile()` and `reflect()` for a Node build script, with no DOM lib), `typeshade/dev`, `typeshade/debug`, `typeshade/compute`, `typeshade/emit-prod`, `typeshade/vite`, `typeshade/runtime` (the program runtime), `typeshade/emit` (its load-time emitter), `typeshade/fuse` (the scope that runs a chain of kernel calls as one plan), `typeshade/core/ir`, `typeshade/examples` and `typeshade/language-service`; `typeshade/runtime/internal` is what a module the Vite plugin generates imports, and is not API. `typescript` is a peer dependency (`>=5.6.3 <7`) and npm installs it for you: `compile()` is a TypeScript front end, so the main entry needs the parser at run time. TypeScript 7 is excluded deliberately, because its `ts.SyntaxKind` is not the one this compiler reads and the package throws on import against it.
 
 A GitHub source archive has different contents: its CLI and exports point at TypeScript sources,
 and it has no generated `dist/shade.d.ts`. Node refuses to strip types inside `node_modules`,
-so `npx tshc` and the Vite plugin do not run there under Node. Use the published package or a
+so the `typeshade` command and the Vite plugin do not run there under Node. Use the published package or a
 built tarball whose manifest points at compiled JavaScript and generated declarations.
 [The packed journeys](./journeys/README.md) validate that package layout. Building `dist/` alone
 does not redirect the source package's entry points.
@@ -71,7 +73,7 @@ bun node_modules/typeshade/src/cli/bin.ts init
 
 `init` writes configuration; it does not build the installed compiler or supply the missing
 ambient declaration. Its generated scripts and the Vite plugin still need a compatible runtime.
-Use `tshc check` through Bun to validate shaders from this source installation.
+Use `check` through Bun to validate shaders from this source installation.
 
 A source copy, whether an archive or a submodule, has no `dist/shade.d.ts` until a build writes
 it, and an editor that reads a `tsconfig` for `.shade.ts` files then reports errors such as
@@ -143,15 +145,15 @@ for the selected width and reads its `Buffer` output after the plan.
 
 ## Checking shaders from the command line
 
-The package installs one command, `tshc`, as `typescript` installs `tsc`. `tshc check` reports what the editor reports for a `"use typeshade"` file, plus what the WGSL and GLSL backends report when `compile()` runs them, and exits non-zero on an error. It is the check to run in CI and the one to hand a coding agent: plain `tsc` over the same files reports errors the compiler does not have (next section), and a tool that reports errors on correct code gets correct code rewritten.
+The command is `typeshade`, which the package `@typeshade/cli` installs (change 0204). `typeshade check` reports what the editor reports for a `"use typeshade"` file, plus what the WGSL and GLSL backends report when `compile()` runs them, and exits non-zero on an error. It is the check to run in CI and the one to hand a coding agent: plain `tsc` over the same files reports errors the compiler does not have (next section), and a tool that reports errors on correct code gets correct code rewritten.
 
 ```sh
-npx tshc check src/                               # in a project that installs typeshade
-npx -p typeshade tshc check src/                  # anywhere: the package is typeshade, the command tshc
+npx typeshade check src/                          # in a project that installs both packages
+npx @typeshade/cli check src/                     # with nothing installed
 bun vendor/typeshade/src/cli/bin.ts check src/    # from a submodule, which resolves to source
 ```
 
-A directory is searched for `*.shade.ts` files, skipping `node_modules`, `dist`, `.git` and every path a `.gitignore` excludes; a file named on the command line is checked whatever its name. The `.gitignore` files are read as Git reads them, from the root of the repository (the nearest directory with a `.git`) down to each directory searched. A path named on the command line is searched even when a `.gitignore` excludes it, and `.git/info/exclude` and the global ignore file are not read. A symbolic link to a directory that no `.gitignore` excludes is followed. The same search serves `tshc sync` and `tshc migrate`. Each diagnostic prints with the line it points at:
+A directory is searched for `*.shade.ts` files, skipping `node_modules`, `dist`, `.git` and every path a `.gitignore` excludes; a file named on the command line is checked whatever its name. The `.gitignore` files are read as Git reads them, from the root of the repository (the nearest directory with a `.git`) down to each directory searched. A path named on the command line is searched even when a `.gitignore` excludes it, and `.git/info/exclude` and the global ignore file are not read. A symbolic link to a directory that no `.gitignore` excludes is followed. The same search serves `typeshade sync` and `typeshade migrate`. Each diagnostic prints with the line it points at:
 
 ```text
 src/light.shade.ts:4:10 - error TS8003: Type mismatch: cannot + vec3 and vec2. Vectors must have the same size.
@@ -163,6 +165,8 @@ Found 1 error in 1 file (1 file checked).
 ```
 
 `--format short` prints one line per diagnostic, and `--format json` prints the report as data: one-based lines and columns, the UTF-16 span, and `source`, `"typeshade"` or `"typescript"`, for the half that raised it. `--deprecations` adds the warnings `compile(source, { deprecations: true })` reports. The exit status is 0 when no error was found, 1 when one was, and 2 when the command could not run. Over the 73 `.shade.ts` examples it reports no error and 5 warnings, each a GLSL ES 3.00 shortfall `compile()` also reports as `TS8015`.
+
+The command runs the compiler of the project: the `typeshade` package that the working directory resolves. When the versions of `typeshade` and `@typeshade/cli` differ, it stops and names both.
 
 The same check is exported from `typeshade/language-service`, as `checkDocuments` and, for a tool that keeps its own language service open, `checkOpenDocument`, so a tool that reports on shader files gives the command's answer rather than one of its own.
 
@@ -181,22 +185,24 @@ import { height } from './terrain.shade.ts';
 const h = height([0.5, 0.5], [1, 0.5, 2, 0.25]); // a number
 ```
 
-Initialize an existing Vite project after installing the published or built package:
+Initialize an existing Vite project after installing both packages:
 
 ```sh
-npx tshc init
+npm install -D typeshade @typeshade/cli
+npx typeshade init
 ```
 
 The command configures the Vite plugin, host-view resolution, shader project and synchronization scripts (change 0085).
+It adds `typeshade` and `@typeshade/cli` to `devDependencies`, each where it is missing (change 0204).
 It preserves unrelated settings, scripts and JSONC comments. Repeating it changes no file.
 It refuses conflicts before writing. The standard referenced Vite app project is selected automatically;
 `--project` selects another host config. Dynamic Vite configurations retain the manual setup below.
 
 Normal install, typecheck and build scripts then synchronize host views before they are read.
-Generated scripts allow an empty shader tree. Explicit `tshc check` and `tshc sync` still refuse an empty tree unless `--allow-empty` is supplied.
-Shader validation uses `tshc check`, which reads the compiler and editor diagnostics, including shader decorators.
+Generated scripts allow an empty shader tree. Explicit `typeshade check` and `typeshade sync` still refuse an empty tree unless `--allow-empty` is supplied.
+Shader validation uses `typeshade check`, which reads the compiler and editor diagnostics, including shader decorators.
 
-The manual setup remains supported. Add the plugin, host resolution settings and `tshc sync` in `prepare`.
+The manual setup remains supported. Add the plugin, host resolution settings and `typeshade sync` in `prepare`.
 The generated host view (`terrain.shade.typeshade.ts`) is git-ignored:
 
 ```ts
@@ -282,14 +288,14 @@ b.shade.ts:1:1: error: Decorators are not valid here.
 
 The second form is the one for `@fragment` before `export function`. The cause is the parser: oxlint parses every file as TypeScript. `oxlint --help` lists no option that replaces the parser, so no oxlint plugin can fix this. A shader file stays outside oxlint.
 
-`tshc check` validates the shader instead. It reports the language errors of the file (see "Checking shaders from the command line"). A formatter plugin for `.shade.ts` is planned in change 0197.
+`typeshade check` validates the shader instead. It reports the language errors of the file (see "Checking shaders from the command line"). A formatter plugin for `.shade.ts` is planned in change 0197.
 
 To keep oxlint off shader files, do these steps:
 
 1. Open `.oxlintrc.json`, or create it in the project root.
 2. Add `"ignorePatterns": ["**/*.shade.ts"]` to the top-level object.
 3. Run `npx oxlint .` and check that the exit code is 0.
-4. Add `tshc check` to your CI for the shader files.
+4. Add `typeshade check` to your CI for the shader files.
 
 ```jsonc
 // .oxlintrc.json

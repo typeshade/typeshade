@@ -141,7 +141,7 @@ export function warnWrittenBuiltinTypes(
         sf,
         written,
         `"${name}" has the type WGSL gives it, ${authorTypeText(fixed)}: write ` +
-          `${shortBuiltinForm(ref, sf)}, or run "tshc migrate".`,
+          `${shortBuiltinForm(ref, sf)}, or run "typeshade migrate".`,
         TS_CODES.ATTRIBUTE_NAME,
         'warning',
       ),

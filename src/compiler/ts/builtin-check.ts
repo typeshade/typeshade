@@ -153,7 +153,7 @@ export const WGSL_ATTRIBUTES_ELSEWHERE: ReadonlyMap<string, string> = new Map(
     diagnostic:
       '"@diagnostic(…)" is not a decorator the compiler reads (Rule 6.7). Delete it: the ' +
       'compiler rewrites each implicit-LOD sample or derivative it can reach (Rule 8.5) and ' +
-      'reports each other one with TS8052 and the reason. "tshc migrate" deletes it.',
+      'reports each other one with TS8052 and the reason. "typeshade migrate" deletes it.',
     subgroup_size:
       '"@subgroup_size" is WGSL\'s attribute, and is not applied: a compute entry runs at the ' +
       'subgroup size the device chooses. Remove it.',

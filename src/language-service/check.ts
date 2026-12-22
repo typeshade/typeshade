@@ -121,7 +121,7 @@ const sameReport = (a: CheckDiagnostic, b: CheckDiagnostic): boolean =>
   a.code === b.code && a.offset === b.offset && a.length === b.length;
 
 /**
- * One document's diagnostics, as `tshc check` reports them: `service`'s merged list for
+ * One document's diagnostics, as `typeshade check` reports them: `service`'s merged list for
  * `doc.uri`, which the caller has opened in `service`, and then what `compile()` adds that the
  * service does not compute. In document order.
  *

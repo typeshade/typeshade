@@ -35,7 +35,7 @@ const bothSay = (source: string, expected: readonly string[]): void => {
 
 const refused = (callee: string, written: string, options = ''): string =>
   `error TS8028 «${callee}» ${callee === 'workgroup_size' ? `a kernel's size` : 'a stage'} is an ` +
-  `attribute on the function declaration: write "${written}", or run "tshc migrate" ` +
+  `attribute on the function declaration: write "${written}", or run "typeshade migrate" ` +
   `(change 0130)${options}`;
 
 const refusedElsewhere = (callee: string, written: string): string =>
@@ -153,7 +153,7 @@ describe('a stage call is refused with one TS8028, in the compiler and in the ed
       expect(compiled(attribute).wgsl).toBeDefined();
     });
 
-    it(`${name}: "tshc migrate" rewrites the refused form to one that compiles to the same WGSL, GLSL ES 3.00 and reflection`, () => {
+    it(`${name}: "typeshade migrate" rewrites the refused form to one that compiles to the same WGSL, GLSL ES 3.00 and reflection`, () => {
       const migrated = migrateSource(called);
       expect(migrated.skipped).toEqual([]);
       expect(migrated.changes).toBe(refusals.length);
@@ -276,7 +276,7 @@ export const scale = workgroup_size([128], function scale(xs: array<f32>): void 
     );
   });
 
-  it('"tshc migrate" deletes the filter with the call, and the sample is rewritten (Rule 8.5)', () => {
+  it('"typeshade migrate" deletes the filter with the call, and the sample is rewritten (Rule 8.5)', () => {
     const migrated = migrateSource(
       SAMPLE.replace('OPTIONS', '{ diagnostic: ["off", "derivative_uniformity"] },'),
     );

@@ -1,4 +1,4 @@
-// === `tshc migrate`: a "use typeshade" file to the language's own forms ===
+// === `typeshade migrate`: a "use typeshade" file to the language's own forms ===
 //
 // Implements: Rule 6.6, Rule 8.25 (docs/language-design.md; traced in reqs/).
 //

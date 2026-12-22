@@ -184,7 +184,7 @@ It also checks explicit disable, legacy defaults, stripped-manifest refusal and 
 The page runs under a strict CSP. The gate extracts the historical source from Git; CI retains
 full history. No historical runtime copy is shipped or committed.
 
-`journeys/_host-import/` is a different kind of journey, and the harness skips it (a name that starts with `_`). It is a Vite project that imports a `.shade.ts` and calls its functions on the CPU tier (surface §64) and its `@compute` entries on WebGPU (surface §67). `scripts/user-journey.ts` sets it up with the documented lines, from the same tarball, beside `vite` and `typescript`, and `tshc sync` runs as its `prepare` script. Beside them npm installs `journeys/_shade-package/`, a shader package the script packs first, which `src/relief.shade.ts` imports by its name (change 0024): the package publishes its shader modules under the `typeshade` condition of its `exports`, so `tshc sync`, the plugin and plain `tsc` read them from the `node_modules` npm laid out. The journeys project installs it too, since the README's `tsconfig.shade.json` covers this directory. It then checks five things:
+`journeys/_host-import/` is a different kind of journey, and the harness skips it (a name that starts with `_`). It is a Vite project that imports a `.shade.ts` and calls its functions on the CPU tier (surface §64) and its `@compute` entries on WebGPU (surface §67). `scripts/user-journey.ts` sets it up with the documented lines, from the same tarball, beside `vite` and `typescript`, and `typeshade sync` runs as its `prepare` script. Beside them npm installs `journeys/_shade-package/`, a shader package the script packs first, which `src/relief.shade.ts` imports by its name (change 0024): the package publishes its shader modules under the `typeshade` condition of its `exports`, so `typeshade sync`, the plugin and plain `tsc` read them from the `node_modules` npm laid out. The journeys project installs it too, since the README's `tsconfig.shade.json` covers this directory. It then checks five things:
 
 1. `tsc` over the host program reports 0 errors, and a wrong-length vector argument is TS2345 at the host line;
 2. `vite build` bundles it, and the bundle holds no compiler and no `new Function`;
@@ -294,7 +294,7 @@ fallback through `??`, a callback that returns `f32 | undefined`, an inferred `T
 plain-JavaScript reference on WebGPU and the CPU oracle.
 
 The packed initializer journey `journeys/_project-init/` (change 0085) starts with no shader or manual setup.
-`scripts/project-init-journey.ts` installs the tarball, runs `tshc init` twice and checks byte-identical configuration on repetition.
+`scripts/project-init-journey.ts` installs the tarball, runs `typeshade init` twice and checks byte-identical configuration on repetition.
 Install retains the original prepare command and works before the first shader exists.
 A missing host view first makes bare `tsc` fail, proving that the synchronization check can detect its absence.
 Normal typecheck and build scripts regenerate the deleted view, then the production app runs on WebGPU under CSP.

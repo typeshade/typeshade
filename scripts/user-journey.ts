@@ -18,7 +18,7 @@
 //      only `typeshade`, and checks each journey through the compiler, the language service,
 //      plain `tsc`, WebGPU (headless Chromium on SwiftShader) and the CPU oracle;
 //   4. the import path (change 0009): `journeys/_host-import/` becomes a fresh Vite project with
-//      the documented setup, whose `prepare` runs `tshc sync`. Its host file type-checks
+//      the documented setup, whose `prepare` runs `typeshade sync`. Its host file type-checks
 //      with plain `tsc` (and a wrong call is caught), `vite build` bundles it, and Node runs the
 //      bundle, which must print what the plain-JavaScript reference computes and ship no compiler.
 //      One of its shader modules imports a package by its name (Rule 3.9, change 0024):
@@ -262,7 +262,7 @@ async function hostImport(
         version: '1.0.0',
         private: true,
         type: 'module',
-        scripts: { prepare: 'tshc sync' },
+        scripts: { prepare: 'typeshade sync' },
       },
       null,
       2,
@@ -282,7 +282,7 @@ async function hostImport(
     if (!ok) failures.push(what);
   };
   check(existsSync(join(app, 'src', 'terrain.shade.typeshade.ts')), 'prepare wrote the host view');
-  // `relief.shade.ts` imports `shade-contour` by its name, which `tshc sync` read from the
+  // `relief.shade.ts` imports `shade-contour` by its name, which `typeshade sync` read from the
   // `node_modules` npm laid out (change 0024).
   check(
     existsSync(join(app, 'node_modules', 'shade-contour', 'src', 'contour.shade.ts')) &&

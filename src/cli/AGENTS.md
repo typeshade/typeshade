@@ -3,7 +3,7 @@
 
 # src/cli
 
-The `tshc` command. Score 9: 15 files, one distinct domain, the Node boundary in `command.ts`. `src/AGENTS.md` describes the commands.
+The `typeshade` command, which `@typeshade/cli` installs. Score 9: 15 files, one distinct domain, the Node boundary in `command.ts`. `src/AGENTS.md` describes the commands.
 
 ## Where to look
 
@@ -12,8 +12,8 @@ The `tshc` command. Score 9: 15 files, one distinct domain, the Node boundary in
 | Entry (Node host)              | `command.ts` (`runCommand`)        |
 | Source entry                   | `bin.ts`                           |
 | Dispatcher, `USAGE`, `CliHost` | `run.ts` (`runCli`)                |
-| `tshc init`                    | `init.ts` (`initializeProject`)    |
-| `tshc migrate`                 | `migrate.ts` (`migrateSource`)     |
+| `typeshade init`               | `init.ts` (`initializeProject`)    |
+| `typeshade migrate`            | `migrate.ts` (`migrateSource`)     |
 | Config and Vite edits          | `config-edit.ts`, `vite-config.ts` |
 
 ## Conventions
@@ -25,11 +25,11 @@ The `tshc` command. Score 9: 15 files, one distinct domain, the Node boundary in
 
 - Tests sit beside the source and import from `bun:test` explicitly.
 - `ignore.ts` reads `.gitignore` for the directory walk. `paths.ts` holds the shared path rules.
-- `format.ts` backs `tshc format`.
+- `format.ts` backs `typeshade format`.
 
 ## Anti-patterns
 
 - Do not add a static `node:*` import or an `@types/node` import to a file the library build compiles. The library build has `types: []`.
 - `typeshade/cli` runs nothing on import. `packages/cli/src/bin.js` calls `runCommand`.
 - Keep both run paths working: `dist/src/cli/command.js` under Node and `bun src/cli/bin.ts` here.
-- `run.ts` and `migrate.ts` are 396 lines each. Put new commands in a new file.
+- `run.ts` and `migrate.ts` are near the 400-line limit. Put new commands in a new file.

@@ -57,10 +57,10 @@ export async function initializedProject(options: {
   cpSync(join(repo, 'journeys/_project-init/index.html'), join(app, 'index.html'));
   writeFileSync(join(app, 'src/main.ts'), 'export {};\n');
   run('npm', ['install', '--silent', '--no-audit', '--no-fund', tarball, ...dependencies]);
-  const first = run('npx', ['--no-install', 'tshc', 'init']);
+  const first = run('npx', ['--no-install', 'typeshade', 'init']);
   check(
     first.includes('wrote vite.config.ts') && first.includes('wrote tsconfig.json'),
-    'installed tshc creates the Vite and TypeScript setup',
+    'installed typeshade creates the Vite and TypeScript setup',
   );
   const tracked = [
     'package.json',
@@ -70,7 +70,7 @@ export async function initializedProject(options: {
     '.gitignore',
   ];
   const before = tracked.map((p) => readFileSync(join(app, p), 'utf8'));
-  const repeat = run('npx', ['--no-install', 'tshc', 'init']);
+  const repeat = run('npx', ['--no-install', 'typeshade', 'init']);
   check(
     !repeat.includes('wrote ') &&
       before.every((text, i) => text === readFileSync(join(app, tracked[i]!), 'utf8')),

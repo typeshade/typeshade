@@ -78,11 +78,11 @@ export function initializeProject(
 
     const packageText = read('package.json');
     if (packageText === undefined)
-      throw new Error('package.json: tshc init needs an existing Vite project.');
+      throw new Error('package.json: typeshade init needs an existing Vite project.');
     try {
       JSON.parse(packageText.replace(/^\uFEFF/, ''));
     } catch {
-      throw new Error('package.json: fix its JSON before running tshc init.');
+      throw new Error('package.json: fix its JSON before running typeshade init.');
     }
     const pkg = new ConfigDocument('package.json', packageText);
     const viteNames = [
@@ -98,7 +98,7 @@ export function initializeProject(
     );
     if (existingVite.length > 1)
       throw new Error(
-        `Multiple Vite configurations: ${existingVite.join(', ')}. Select one before running tshc init.`,
+        `Multiple Vite configurations: ${existingVite.join(', ')}. Select one before running typeshade init.`,
       );
     const dependencies = [pkg.get(['dependencies']), pkg.get(['devDependencies'])];
     if (
@@ -106,7 +106,7 @@ export function initializeProject(
       !dependencies.some((d) => record(d) && typeof d['vite'] === 'string')
     )
       throw new Error(
-        'package.json: tshc init supports Vite projects. Install Vite before running it.',
+        'package.json: typeshade init supports Vite projects. Install Vite before running it.',
       );
 
     const initialHost = `${JSON.stringify(
@@ -141,7 +141,7 @@ export function initializeProject(
           );
           if (apps.length !== 1)
             throw new Error(
-              'tsconfig.json: project references are ambiguous. Run tshc init --project <host-tsconfig.json>.',
+              'tsconfig.json: project references are ambiguous. Run typeshade init --project <host-tsconfig.json>.',
             );
           configName = relativeTo(root, resolvePath(root, apps[0].path as string));
         }
@@ -169,7 +169,7 @@ export function initializeProject(
     for (const key of ['noEmit', 'allowImportingTsExtensions'] as const) {
       if (effective.options[key] === false)
         throw new Error(
-          `${configName}: compilerOptions.${key} conflicts with true. Resolve it before running tshc init.`,
+          `${configName}: compilerOptions.${key} conflicts with true. Resolve it before running typeshade init.`,
         );
       config.require(['compilerOptions', key], true);
     }
@@ -178,7 +178,7 @@ export function initializeProject(
       (effective.options.declaration && !effective.options.noEmit)
     )
       throw new Error(
-        `${configName}: tshc init needs a Vite host project that does not emit declarations. Select it with --project.`,
+        `${configName}: typeshade init needs a Vite host project that does not emit declarations. Select it with --project.`,
       );
     if (
       config.get(['compilerOptions', 'moduleSuffixes']) === undefined &&
@@ -218,7 +218,7 @@ export function initializeProject(
         JSON.stringify(actual[key]) !== JSON.stringify(expected[key])
       )
         throw new Error(
-          `tsconfig.shade.json: compilerOptions.${key} conflicts with ${JSON.stringify(value)}. Resolve it before running tshc init.`,
+          `tsconfig.shade.json: compilerOptions.${key} conflicts with ${JSON.stringify(value)}. Resolve it before running typeshade init.`,
         );
       shade.require(['compilerOptions', key], value);
     }
@@ -292,7 +292,7 @@ export function initializeProject(
     for (const path of changes.keys())
       if (host.readFile(path) !== originals.get(path))
         throw new Error(
-          `${relativeTo(root, path)} changed during initialization. Run tshc init again.`,
+          `${relativeTo(root, path)} changed during initialization. Run typeshade init again.`,
         );
     for (const [path, text] of changes) {
       host.writeFile(path, text);
@@ -305,7 +305,7 @@ export function initializeProject(
     );
     return 0;
   } catch (error) {
-    host.stderr(`tshc init: ${error instanceof Error ? error.message : String(error)}\n`);
+    host.stderr(`typeshade init: ${error instanceof Error ? error.message : String(error)}\n`);
     return 2;
   }
 }

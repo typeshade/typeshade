@@ -46,7 +46,7 @@ function plainTsc(text: string): readonly ts.Diagnostic[] {
   return program.getSemanticDiagnostics(program.getSourceFile('a.shade.ts'));
 }
 
-describe('tshc check', () => {
+describe('typeshade check', () => {
   it('reports nothing on vector arithmetic the compiler accepts, where plain tsc reports it', () => {
     expect(
       plainTsc(VALID).map((d) => d.code),

@@ -219,13 +219,13 @@ class Varyings extends WithUv() {
     const r = halves.result;
     expect(halves.editor, 'the editor disagrees with compile()').toEqual([
       'typescript 1206: Decorators are not valid here.',
-      'typeshade TS8028: "@location(0)" is the decorated form, which the next release refuses: write "uv: location<0, vec2>", or run "tshc migrate" (change 0111).',
+      'typeshade TS8028: "@location(0)" is the decorated form, which the next release refuses: write "uv: location<0, vec2>", or run "typeshade migrate" (change 0111).',
     ]);
     expect(r.diagnostics.map((d) => [d.category, d.code, d.message])).toEqual([
       [
         'warning',
         'TS8028',
-        '"@location(0)" is the decorated form, which the next release refuses: write "uv: location<0, vec2>", or run "tshc migrate" (change 0111).',
+        '"@location(0)" is the decorated form, which the next release refuses: write "uv: location<0, vec2>", or run "typeshade migrate" (change 0111).',
       ],
     ]);
     expect(r.wgsl).toContain('@location(0) uv: vec2<f32>,');

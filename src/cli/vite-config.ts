@@ -29,7 +29,8 @@ export function configureVite(file: string, text: string): string {
     reportDiagnostics: true,
     compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext },
   }).diagnostics;
-  if (diagnostics?.length) throw new Error(`${file}: fix its syntax before running tshc init.`);
+  if (diagnostics?.length)
+    throw new Error(`${file}: fix its syntax before running typeshade init.`);
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
   const names = new Set<string>();
   const collect = (node: ts.Node): void => {
@@ -58,7 +59,7 @@ export function configureVite(file: string, text: string): string {
   }
   const defaults = source.statements.filter(ts.isExportAssignment);
   if (defaults.length !== 1 || defaults[0]!.isExportEquals)
-    throw new Error(`${file}: tshc init needs one static default Vite configuration.`);
+    throw new Error(`${file}: typeshade init needs one static default Vite configuration.`);
   let object = unwrapped(defaults[0]!.expression);
   if (
     ts.isCallExpression(object) &&
@@ -68,13 +69,13 @@ export function configureVite(file: string, text: string): string {
     object = unwrapped(object.arguments[0]!);
   if (!ts.isObjectLiteralExpression(object))
     throw new Error(
-      `${file}: use a static default object or defineConfig({ ... }) before running tshc init.`,
+      `${file}: use a static default object or defineConfig({ ... }) before running typeshade init.`,
     );
   const properties = new Map<string, ts.PropertyAssignment>();
   for (const p of object.properties) {
     if (!ts.isPropertyAssignment(p) || (!ts.isIdentifier(p.name) && !ts.isStringLiteral(p.name)))
       throw new Error(
-        `${file}: tshc init cannot verify spreads or computed configuration properties. Configure typeshade() manually.`,
+        `${file}: typeshade init cannot verify spreads or computed configuration properties. Configure typeshade() manually.`,
       );
     if (properties.has(p.name.text))
       throw new Error(`${file}: duplicate property ${JSON.stringify(p.name.text)}.`);
@@ -83,7 +84,7 @@ export function configureVite(file: string, text: string): string {
   const plugins = properties.get('plugins');
   const array = plugins ? unwrapped(plugins.initializer) : undefined;
   if (array && !ts.isArrayLiteralExpression(array))
-    throw new Error(`${file}: plugins must be a literal array before running tshc init.`);
+    throw new Error(`${file}: plugins must be a literal array before running typeshade init.`);
   if (
     array &&
     ts.isArrayLiteralExpression(array) &&
@@ -97,7 +98,7 @@ export function configureVite(file: string, text: string): string {
     return text;
   if (array && ts.isArrayLiteralExpression(array) && array.elements.some(ts.isSpreadElement))
     throw new Error(
-      `${file}: tshc init cannot verify a spread plugin list. Configure typeshade() manually.`,
+      `${file}: typeshade init cannot verify a spread plugin list. Configure typeshade() manually.`,
     );
   const needsImport = plugin === undefined;
   if (!plugin) {
