@@ -25,6 +25,7 @@ import { withSpan } from '../../span.js';
 import { TS_CODES } from '../../codes.js';
 import { pushDiag } from '../push-diag.js';
 import { truncate } from './truncate.js';
+import { listSource } from './list-source.js';
 import { lowerLValue } from './lvalue.js';
 import { repeatedAssign } from './repeated-assign.js';
 import { undecidedTarget } from './undecided-target.js';
@@ -149,9 +150,8 @@ export function lowerListAssign(
     return undefined;
   }
   const elem = value.type.elem;
-  const name = scope.defineTemp('_list', value.type);
-  const list: Expr = { op: 'varref', type: value.type, name };
-  const out: Stmt[] = [{ s: 'let', name, expr: value }];
+  const { setup, element } = listSource(places, value, elem, scope);
+  const out: Stmt[] = setup;
   for (const [i, target] of left.elements.entries()) {
     const place = places[i]!;
     if (typeKey(place.type) !== typeKey(elem)) {
@@ -170,7 +170,7 @@ export function lowerListAssign(
         {
           s: 'assign',
           target: place,
-          expr: { op: 'index', type: elem, base: list, idx: { op: 'lit', type: u32T, value: i } },
+          expr: element({ op: 'lit', type: u32T, value: i }),
         } as Stmt,
         sourceFile,
         target,
