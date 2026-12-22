@@ -17,6 +17,7 @@ import { lowerReferenceArgument } from './references.js';
 import { pushDiag } from './push-diag.js';
 import { TS_CODES } from '../codes.js';
 import { declaresParamDefault, paramDefault, requiredParamCount } from './param-defaults.js';
+import { noteReference } from '../sequence/references.js';
 import { refuseUnsupportedDefault } from './local-default-reads.js';
 import { absentLiteral, absentOf, isOptional, optionalInner, presentOf } from '../optional.js';
 import { convertOptional, lowerOptionalInitializer, refuseOptionalUse } from './optional-values.js';
@@ -235,6 +236,8 @@ export function lowerUserCall(
       return undefined;
     }
   }
+  for (const [i, arg] of args.entries())
+    if (i < supplied) noteReference(arg, written[i - leading.length], sourceFile);
   const call = userCallExpr(decl, args, node, sourceFile);
   return wrapHandedResult(call, node, scope, sourceFile, diagnostics);
 }
