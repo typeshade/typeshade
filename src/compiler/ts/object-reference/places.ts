@@ -6,6 +6,7 @@ import {
   isAsExpression,
   isBinaryExpression,
   isClassDeclaration,
+  isConditionalExpression,
   isElementAccessExpression,
   isIdentifier,
   isInterfaceDeclaration,
@@ -94,6 +95,11 @@ export function bare(e: Expression): Expression {
       x = x.left;
     else return x;
   }
+}
+
+export function choicesOf(e: Expression): readonly Expression[] {
+  const x = bare(e);
+  return isConditionalExpression(x) ? [...choicesOf(x.whenTrue), ...choicesOf(x.whenFalse)] : [x];
 }
 
 export function rootOf(place: Expression): { name: Identifier; whole: boolean } | undefined {

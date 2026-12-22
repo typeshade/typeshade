@@ -302,6 +302,7 @@ const held: readonly Case[] = [
   ['a method, handed on', '', 'const k = new M(); via(q, k.go);'],
   ['a static method, handed on', '', 'via(q, S.go);'],
   ['a choice of static methods, handed on', '', 'via(q, d.v > 1. ? S.no : S.go);'],
+  ['a choice that reads the array it hands on', '', 'via(q, q[0].v > 1. ? S.no : S.go);'],
   ['an arrow function, handed on', '', 'via(q, (p: array<Cell, 2>): void => { p.forEach(set); });'],
   [
     'a function that a function takes and hands on',
@@ -397,6 +398,57 @@ const held: readonly Case[] = [
       'static write(q: array<Cell, 2>): f32 { q.forEach(set); return 1.; } ' +
       'static held(q: array<Cell, 2>): f32 { const f = R.read; return f(q); } }',
     'const g = R.write; s = R.held(q) * 10.; s += g(q); s += R.held(q);',
+  ],
+  [
+    'an element of an array with no written type',
+    'function h(q: array<Cell, 2>, i: i32): void { const fs = [S.go, S.no]; fs[i](q); }',
+    'h(q, 1);',
+  ],
+  [
+    'each element of an array with no written type',
+    'function h(q: array<Cell, 2>): void { const fs = [S.go, S.no]; for (const f of fs) { f(q); } }',
+    'h(q);',
+  ],
+  [
+    'the result of a call with no written type',
+    'function one() { return S.go; } function h(q: array<Cell, 2>): void { one()(q); }',
+    'h(q);',
+  ],
+  [
+    'a field of an object that a call with no written type gives',
+    'function one() { return new F(S.go); } ' +
+      'function h(q: array<Cell, 2>): void { const f = one(); f.f(q); }',
+    'h(q);',
+  ],
+  [
+    'a field that a pattern names',
+    'function h(q: array<Cell, 2>, l: L): void { const { f } = l; f(q); }',
+    'h(q, { f: S.go });',
+  ],
+  [
+    'a field that a pattern renames',
+    'function h(q: array<Cell, 2>, l: L): void { const { f: g } = l; g(q); }',
+    'h(q, { f: S.go });',
+  ],
+  [
+    'an element that a pattern names',
+    'function h(q: array<Cell, 2>): void { const [f, g] = [S.go, S.no]; f(q); g(q); }',
+    'h(q);',
+  ],
+  [
+    'a static method that reads an array that has a name, beside one of another type that writes',
+    'class R { static read(q: array<Cell, 2>): f32 { return q[0].v; } ' +
+      'static write(c: Holder): f32 { c.q.forEach(set); return 1.; } } ' +
+      'function h(q: array<Cell, 2>): f32 { const f = R.read; return f(q); } ' +
+      'function w(c: Holder): f32 { const f = R.write; return f(c); }',
+    's = h(same(q)) + w(new Holder());',
+  ],
+  [
+    'a static method that reads, beside one that writes a type alias',
+    'type Two = array<Cell, 2>; class R { static read(q: array<Cell, 2>): f32 { return q[0].v; } ' +
+      'static write(q: Two): f32 { q.forEach(set); return 1.; } } ' +
+      'function h(q: array<Cell, 2>): f32 { const f = R.read; return f(q); }',
+    'const g = R.write; s = h(q) * 10.; s += g(q); s += h(q);',
   ],
   [
     'a choice of static methods whose parameter has a type alias',

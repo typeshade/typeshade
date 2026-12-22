@@ -2,6 +2,7 @@
 import { SyntaxKind } from 'typescript/ast';
 import type {
   ArrowFunction,
+  BindingElement,
   CallExpression,
   ConstructorDeclaration,
   Expression,
@@ -34,6 +35,7 @@ import {
   isIdentifier,
   isMethodDeclaration,
   isNewExpression,
+  isObjectBindingPattern,
   isParameterDeclaration,
   isPropertyAccessExpression,
   isPropertyAssignment,
@@ -97,7 +99,17 @@ export function functionsGivenBy(value: Expression): readonly Callee[] {
     return file === undefined ? [] : [file];
   }
   if (isParameterDeclaration(declared)) return handedTo(declared);
-  return isVariableDeclaration(declared) ? assignedTo(declared) : [];
+  return isVariableDeclaration(declared) ? assignedTo(declared) : takenFrom(declared);
+}
+
+function takenFrom(element: BindingElement): readonly Callee[] {
+  const key = element.propertyName ?? element.name;
+  if (isObjectBindingPattern(element.parent))
+    return key !== undefined && isIdentifier(key)
+      ? heldInField(key.text, element.getSourceFile())
+      : [];
+  const variable = findAncestor(element, isVariableDeclaration);
+  return variable?.initializer === undefined ? [] : functionsGivenBy(variable.initializer);
 }
 
 function nestedFunction(name: Identifier): FunctionDeclaration | undefined {

@@ -1,12 +1,5 @@
 import { NodeFlags, SyntaxKind } from 'typescript/ast';
-import type {
-  Expression,
-  Identifier,
-  Node,
-  ParameterDeclaration,
-  SourceFile,
-  TypeNode,
-} from 'typescript/ast';
+import type { Expression, Identifier, Node, SourceFile, TypeNode } from 'typescript/ast';
 import {
   isArrayLiteralExpression,
   isArrowFunction,
@@ -35,6 +28,8 @@ import { functionAt } from './functions.js';
 import { mayRun } from './members.js';
 import { bare } from './places.js';
 
+type Signature = Pick<Callee, 'parameters' | 'type'>;
+
 const VALUES = fileRunTable<readonly Callee[]>();
 
 export function functionsRunBy(value: Expression): readonly Callee[] {
@@ -49,11 +44,9 @@ export function functionsRunAsACallback(value: Expression): readonly Callee[] {
 
 function withTheOthers(value: Expression): readonly Callee[] {
   const flow = functionsGivenBy(value);
-  const written = parametersOfType(value);
+  const written = writtenTypeOf(value);
   const alike = (f: Callee): boolean =>
-    [...(written === undefined ? [] : [written]), ...flow.map((g) => g.parameters)].some((taken) =>
-      sameTypes(taken, f.parameters),
-    );
+    [...(written === undefined ? [] : [written]), ...flow].some((taken) => sameTypes(taken, f));
   return [...new Set([...flow, ...functionValues(value.getSourceFile()).filter(alike)])];
 }
 
@@ -78,14 +71,14 @@ const namesAMethod = (e: Expression): boolean =>
   (functionAt(e) !== undefined ||
     mayRun(e.expression, e.name.text, 'method', new Reader(e.getSourceFile())).length > 0);
 
-function parametersOfType(value: Expression): readonly ParameterDeclaration[] | undefined {
+function writtenTypeOf(value: Expression): Signature | undefined {
   const sourceFile = value.getSourceFile();
   const type = new Reader(sourceFile).typeOf(value);
   if (type === undefined || type.kind === 'named') return undefined;
   let written: TypeNode = type;
   while (isParenthesizedTypeNode(written)) written = written.type;
   written = aliased(written, sourceFile);
-  return isFunctionTypeNode(written) ? [...written.parameters] : undefined;
+  return isFunctionTypeNode(written) ? written : undefined;
 }
 
 function aliased(type: TypeNode, sourceFile: SourceFile): TypeNode {
@@ -97,19 +90,17 @@ function aliased(type: TypeNode, sourceFile: SourceFile): TypeNode {
   return alias !== undefined && isTypeAliasDeclaration(alias) ? alias.type : type;
 }
 
-function sameTypes(
-  taken: readonly ParameterDeclaration[],
-  given: readonly ParameterDeclaration[],
-): boolean {
-  const text = (q: ParameterDeclaration | undefined): string | undefined =>
-    q?.type === undefined
-      ? undefined
-      : aliased(q.type, q.getSourceFile()).getText().replace(/\s+/g, '');
-  return taken.every((q, i) => {
-    const [a, b] = [text(q), text(given[i])];
-    return a === undefined || b === undefined || a === b;
-  });
+function sameTypes(taken: Signature, given: Signature): boolean {
+  const same = (a: TypeNode | undefined, b: TypeNode | undefined): boolean =>
+    a === undefined || b === undefined || typeText(a) === typeText(b);
+  return (
+    same(taken.type, given.type) &&
+    taken.parameters.every((q, i) => same(q.type, given.parameters[i]?.type))
+  );
 }
+
+const typeText = (type: TypeNode): string =>
+  aliased(type, type.getSourceFile()).getText().replace(/\s+/g, '');
 
 function functionValues(sourceFile: SourceFile): readonly Callee[] {
   const known = VALUES.get(sourceFile);

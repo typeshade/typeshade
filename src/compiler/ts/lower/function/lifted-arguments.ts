@@ -18,7 +18,7 @@ export class LiftedArguments {
   ): FuncDecl | undefined {
     const had = this.byNode.get(node)?.get(owner);
     if (had !== undefined) {
-      diagnostics.push(...had.said.filter((d) => !diagnostics.includes(d)));
+      diagnostics.push(...had.said);
       return had.made;
     }
     const before = diagnostics.length;

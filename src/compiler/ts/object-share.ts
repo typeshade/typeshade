@@ -48,7 +48,7 @@ import {
   ASSIGNS,
   ownerOf,
 } from './object-share/uses.js';
-import { ARRAY_MUTATORS, bare, rootOf } from './object-reference/places.js';
+import { ARRAY_MUTATORS, bare, rootOf, choicesOf } from './object-reference/places.js';
 import { callsArrayMethod } from './array-receiver.js';
 import { isShorthandProperty } from './syntax/shorthand-property.js';
 import { isPlainPlace } from './source-types/members.js';
@@ -219,7 +219,7 @@ export function sharedObjects(
           (m.kind === SyntaxKind.ThisKeyword && mine === undefined) ||
           m.forEachChild(hit) === true;
         const shown = n.expression.getText(sourceFile);
-        if (hit(b) && !out.some((o) => o.node === n))
+        if (choicesOf(b).some(hit) && !out.some((o) => o.node === n))
           out.push({
             node: n,
             pairing: true,
