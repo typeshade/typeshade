@@ -1479,6 +1479,7 @@ reserved`), a fragment output field `gl`, `webgl` or `_webgl` named like its inp
   error (or threw a `RangeError` past the destination), where WebGPU records a validation error and
   copies nothing. Now the call throws `copyBufferToBuffer: 8 bytes from 4 of 8 to 0 of 8 do not fit.`
   when it is recorded, the destination does not change, and the open scope gives the message.
+- **The editor and the surface document give `random` and `fract` the range [0, 1]** (WGSL, `fract`; surface §55). WGSL gives `fract` the closed interval, since `x - floor(x)` of a very small negative `x` rounds to 1.0, and `random(seed)` is a `fract`. The hover, completion and signature text of `fract` and `Math.random`, and one sentence of §55, said [0, 1). No behaviour and no bundle budget changes.
 - **A write past the end of a buffer on WebGL2 is a `TypeError` that the validation scope reports**
   (bug fix, OUT-RHI-1, row C). Before, `writeBuffer` threw a `RangeError` from `TypedArray.set` and
   the scope stayed empty. Now it throws `writeBuffer: 8 bytes at 4 do not fit a buffer of 8.`, the bytes

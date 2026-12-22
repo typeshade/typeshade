@@ -1340,7 +1340,7 @@ A name a `const` binds to a `Math` member is a declaration of the file and wins 
 | operations       | `mod`                    | floor-modulo over the truncating `%`; WGSL reserves the token and gives it no meaning |
 | operations       | `fill`                   | builds an `array<T, N>` from one value; WGSL takes N arguments                        |
 | operations       | `discard`                | WGSL `discard` is a statement, and TypeScript has none to borrow                      |
-| operations       | `random`                 | a hash of its seed, an `f32` in [0, 1); ECMAScript spells a draw `Math.random()`      |
+| operations       | `random`                 | a hash of its seed, an `f32` in [0, 1]; ECMAScript spells a draw `Math.random()`      |
 | operations       | `zip`                    | an array built from two, element by element, by a function the call hands over        |
 | storage textures | `StorageFormat`          | the texel formats a storage-texture binding may carry                                 |
 | storage textures | `ReadWriteStorageFormat` | the subset a device both loads and stores                                             |
