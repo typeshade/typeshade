@@ -62,6 +62,8 @@ export function newObject(e: ts.Expression, reader: Reader): boolean {
     );
   }
   if (!ts.isPropertyAccessExpression(callee)) return false;
+  const ofNamespace = fileFunction(x);
+  if (ofNamespace !== undefined) return returnsNew(ofNamespace, sf);
   if (
     callee.name.text === 'slice' &&
     x.arguments.length === 0 &&

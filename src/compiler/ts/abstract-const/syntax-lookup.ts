@@ -70,6 +70,9 @@ export function identifiersNamed(
   return index.get(name) ?? [];
 }
 
+export const isMemberName = (id: ts.Identifier): boolean =>
+  ts.isPropertyAccessExpression(id.parent) && id.parent.name === id;
+
 export function skipParenUp(n: ts.Node): ts.Node {
   let u = n;
   while (ts.isParenthesizedExpression(u.parent)) u = u.parent;

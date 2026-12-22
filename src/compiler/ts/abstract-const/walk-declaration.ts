@@ -1,4 +1,5 @@
 import ts from 'typescript';
+import { valueDeclaredIn } from '../declared-name.js';
 
 export type WalkDeclaration = ts.ParameterDeclaration | ts.VariableDeclaration | ts.BindingElement;
 
@@ -37,7 +38,12 @@ export function walkDeclarationOf(name: string, at: ts.Node): WalkDeclaration | 
         if (found !== undefined) return found;
       }
     }
-    if (ts.isBlock(n) || ts.isSourceFile(n) || ts.isModuleBlock(n) || ts.isCaseOrDefaultClause(n)) {
+    if (ts.isModuleBlock(n) || ts.isModuleDeclaration(n)) {
+      const value = valueDeclaredIn(n, name);
+      if (value === undefined) continue;
+      return ts.isVariableDeclaration(value) || ts.isBindingElement(value) ? value : undefined;
+    }
+    if (ts.isBlock(n) || ts.isSourceFile(n) || ts.isCaseOrDefaultClause(n)) {
       for (const st of n.statements) {
         const d = ts.isVariableStatement(st) ? fromList(st.declarationList) : undefined;
         if (d !== undefined) return d;
