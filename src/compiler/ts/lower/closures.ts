@@ -199,9 +199,7 @@ const writtenMember = (member: ts.Node): ts.Node => {
 export function thisOwnerOf(node: ts.Node | undefined): ts.Node | undefined {
   for (let at = node; at !== undefined; at = at.parent) {
     if (isThisOwner(at)) return isStatic(at) ? undefined : writtenMember(at);
-    if (ts.isArrowFunction(at)) continue;
-    if (ts.isFunctionExpression(at) && ts.isPropertyDeclaration(at.parent)) continue;
-    if (ts.isFunctionLike(at) || ts.isClassLike(at) || ts.isSourceFile(at)) return undefined;
+    if (ts.isClassLike(at) || ts.isSourceFile(at)) return undefined;
   }
   return undefined;
 }

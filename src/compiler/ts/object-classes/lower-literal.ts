@@ -11,7 +11,7 @@ import {
   wantCell,
 } from '../function-values/cells/registry.js';
 import { functionAround } from '../lower/closures.js';
-import { heldThis, isOnlyClassOf, staysInFunction, thisValue } from './captured-this.js';
+import { heldThis, isOnlyClassOf, staysInFunction, bindingRef } from './captured-this.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import { pushDiag } from '../lower/push-diag.js';
@@ -110,8 +110,9 @@ function refuseLaterDeclaration(
 const HELD_THIS_PROBLEM = {
   written: 'The literal holds a copy of that object, and the method around the literal writes it.',
   outside:
-    'The literal holds a copy of that object, and it is used outside the function that builds it.',
-  inherited: 'The method around the literal belongs to more than one class.',
+    'The literal holds a copy of that object, and the literal is used in another way than ' +
+    'through its members in the function that builds it.',
+  inherited: 'The method around the literal is compiled for more than one class.',
 } as const;
 
 function refuseHeldThis(
@@ -150,7 +151,7 @@ function capturedValue(
   const held = scope.bindingOfDeclaration(c.decl);
   return held === undefined || scope.resolve(c.name) === held
     ? scope.lower.expression(c.use, sourceFile, scope, diagnostics)
-    : { op: held.kind === 'param' ? 'param' : 'varref', type: held.type, name: irNameOf(held) };
+    : bindingRef(held);
 }
 
 function freeField(name: string, taken: Set<string>): string {
@@ -192,7 +193,7 @@ export function lowerLiteralClass(
       }
       const field = freeField(c.name, taken);
       fields.push({ name: field, type: held.type });
-      args.push(thisValue(held));
+      args.push(bindingRef(held));
       captures.push({ field, name: 'outer_this', decl: c.decl, facts: {} });
       continue;
     }

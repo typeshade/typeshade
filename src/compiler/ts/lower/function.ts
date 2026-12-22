@@ -100,7 +100,7 @@ import { collectClassFunctions } from './class-methods.js';
 import { ctorParts, ctorPrologue } from './class-methods/construct.js';
 import { selfRef } from './class-methods/member-lookup.js';
 import { closureUse, readsByName, thisOwnerOf } from './closures.js';
-import { noteCaptures, thisKeyIn } from '../file-functions.js';
+import { copyCaptures, keysBeside, noteCaptures, thisKeyIn } from '../file-functions.js';
 import { valueExprBinding } from './expression-array/list-values.js';
 import { createLoweringScope } from './dispatch.js';
 import { argumentSignature, capturesOfArgument, functionArgument } from './function-args.js';
@@ -631,8 +631,7 @@ export function lowerSourceFunctions(
     };
     callees.set(name, copy);
     writtenAs.set(name, o.shown);
-    const captured = file.captures.get(o.stub.name);
-    if (captured !== undefined) file.captures.set(name, captured);
+    copyCaptures(file, o.stub.name, name);
     byType.set(typeKey(t), copy);
     inCopy(name, () => o.refill(copy));
     return copy;
@@ -1166,7 +1165,8 @@ export function lowerSourceFunctions(
       for (const k of called === undefined ? [] : scope.capturesOf(called)) add(mine, k);
     }
     const keys = [...mine];
-    for (const x of targets) for (const k of scope.capturesOf(x.fn.name)) add(keys, k);
+    for (const x of targets)
+      for (const k of keysBeside(scope, x.fn.name, mine, ownThis)) add(keys, k);
     const emitted = freshName(
       [name, widths?.suffix ?? '', ...targets.map((x) => x.fn.name)]
         .filter((part) => part !== '')

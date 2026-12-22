@@ -3,7 +3,7 @@ import type { FuncDecl } from '../../../../core/ir/nodes.js';
 import { TS_CODES } from '../../codes.js';
 import { THIS_CAPTURE, capturedFactsOf, writeRules, type LoweringScope } from '../../context.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
-import type { CaptureKey } from '../../file-functions.js';
+import { callersThis, type CaptureKey } from '../../file-functions.js';
 import { readsByName, thisOwnerOf } from '../closures.js';
 import type { LocalFunction } from '../local-functions/model.js';
 import { variableRefused } from '../../refused-names.js';
@@ -41,8 +41,8 @@ export function bindHiddenCaptures(request: HiddenCaptureRequest):
   const hidden: FuncDecl['params'][number][] = [];
   for (const k of keys) {
     const held =
-      k === THIS_CAPTURE
-        ? (scope.bindingOfDeclaration(k) ?? scope.resolve('this'))
+      k === THIS_CAPTURE || k === callersThis(scope)
+        ? (scope.bindingOfDeclaration(THIS_CAPTURE) ?? scope.resolve('this'))
         : scope.bindingOfDeclaration(k);
     if (held === undefined) {
       if (

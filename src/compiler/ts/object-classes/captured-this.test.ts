@@ -75,6 +75,18 @@ describe('a method of an object literal calls a function that reads the this aro
         8,
       ],
       [
+        'the literal is in a function declaration of the method',
+        `${h}    function k(): f32 {\n      const o = { x: 100., m(): f32 { return h() + this.x; } };\n` +
+          '      return o.m();\n    }\n    return k();',
+        107,
+      ],
+      [
+        'a function declaration hands it on',
+        `${h}    function k(): f32 { return h() * 2.; }\n` +
+          '    const o = { x: 100., m(): f32 { return k(); } };\n    return o.m() + k();',
+        28,
+      ],
+      [
         'the function is generic',
         '    const h = <T>(v: T): f32 => this.x;\n' +
           '    const o = { x: 100., m(): f32 { return h(1.); } };\n    return o.m();',
@@ -103,6 +115,32 @@ describe('a method of an object literal calls a function that reads the this aro
         `${h}    const o = { m(): f32 {\n      const a: array<f32, 2> = [1., 2.];\n` +
           '      const b = a.map((v) => v * h());\n      return b[1];\n    } };\n    return o.m();',
         14,
+      ],
+      [
+        'the function takes a function that reads the this of the literal',
+        '    const h = (g: () => f32): f32 => this.x + g();\n' +
+          '    const o = { y: 100., m(): f32 { return h(() => this.y); } };\n    return o.m();',
+        107,
+      ],
+      [
+        'the function takes a local function that reads the this of the literal',
+        '    const h = (g: () => f32): f32 => g() * 2. + this.x;\n' +
+          '    const o = { x: 100., m(): f32 { const k = (): f32 => this.x; return h(k); } };\n' +
+          '    return o.m();',
+        207,
+      ],
+      [
+        'a generic function calls another that reads it',
+        `${h}    const g = <T>(v: T): f32 => h() + a * 100.;\n    const a = 2.;\n` +
+          '    const o = { x: 100., m(): f32 { return g(1.); } };\n    return o.m();',
+        207,
+      ],
+      [
+        'map takes the function in the method and in the literal',
+        '    const h = (v: f32): f32 => this.x * v;\n    const a: array<f32, 2> = [1., 2.];\n' +
+          '    const o = { m(): f32 { return a.map(h)[1]; } };\n    const t = a.map(h)[1];\n' +
+          '    return o.m() + t;',
+        28,
       ],
       [
         'the names of the capture are taken',
@@ -157,8 +195,9 @@ describe('a literal that could hold an old object is refused (issue #2441, Rules
   const written =
     'The literal holds a copy of that object, and the method around the literal writes it.';
   const outside =
-    'The literal holds a copy of that object, and it is used outside the function that builds it.';
-  const inherited = 'The method around the literal belongs to more than one class.';
+    'The literal holds a copy of that object, and the literal is used in another way than ' +
+    'through its members in the function that builds it.';
+  const inherited = 'The method around the literal is compiled for more than one class.';
   const o = '    const o = { m(): f32 { return h(); } };\n';
   it.each([
     ['the method writes a field', written, inMethod(`${h}${o}    this.x = 9.;\n    return o.m();`)],

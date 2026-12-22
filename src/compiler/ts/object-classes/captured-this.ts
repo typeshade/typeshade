@@ -1,12 +1,12 @@
 import ts from 'typescript';
-import { irNameOf, type Binding, type LoweringScope } from '../context.js';
+import { THIS_CAPTURE, irNameOf, type Binding, type LoweringScope } from '../context.js';
 import type { Expr } from '../../../core/ir/nodes.js';
 import { literalClassName } from './registry.js';
 import { functionAround, thisOwnerOf } from '../lower/closures.js';
 
 export function heldThis(owner: ts.Node, scope: LoweringScope): Binding | undefined {
   return owner === thisOwnerOf(scope.ownerNode())
-    ? scope.resolve('this')
+    ? (scope.bindingOfDeclaration(THIS_CAPTURE) ?? scope.resolve('this'))
     : scope.bindingOfDeclaration(owner);
 }
 
@@ -69,7 +69,7 @@ function isMemberName(n: ts.Identifier): boolean {
   );
 }
 
-export const thisValue = (held: Binding): Expr => ({
+export const bindingRef = (held: Binding): Expr => ({
   op: held.kind === 'param' ? 'param' : 'varref',
   type: held.type,
   name: irNameOf(held),

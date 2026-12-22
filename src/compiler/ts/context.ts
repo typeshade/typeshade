@@ -9,7 +9,7 @@ import type { FuncDecl, Stmt, StructDecl } from '../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import type { CollectedStruct, PrivateField, RestrictedField } from './struct-model.js';
 import { recordDeclaration, type DeclaredSymbol, type DeclaredSymbolSink } from './symbols.js';
-import { capturesSeenFrom, type CaptureKey, type FileFunctions } from './file-functions.js';
+import { builtFor, capturesIn, type CaptureKey, type FileFunctions } from './file-functions.js';
 import type { LoweringDispatch } from './lowering-dispatch.js';
 import type { FunctionShape } from './lower/function-types.js';
 import type { ClassFunction } from './lower/class-methods/model.js';
@@ -260,7 +260,7 @@ export class LoweringScope {
     captures: readonly CaptureKey[],
     build: (name: string) => FuncDecl,
   ): FuncDecl | undefined {
-    return this.fns.build?.(key, base, shown, captures, build);
+    return builtFor(this, this.fns, this.fns.build?.(key, base, shown, captures, build));
   }
 
   calleeReady(
@@ -741,7 +741,7 @@ export class LoweringScope {
   }
 
   capturesOf(fn: string): readonly CaptureKey[] {
-    return capturesSeenFrom(this, fn, fileFunctionsOf(this.callees));
+    return capturesIn(this, fn, fileFunctionsOf(this.callees));
   }
 
   defineCallee(fn: FuncDecl): void {

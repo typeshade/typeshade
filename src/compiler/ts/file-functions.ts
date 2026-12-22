@@ -88,11 +88,45 @@ export function noteCaptures(
   noteThisOwner(file, fn, scope.ownerNode());
 }
 
+export function copyCaptures(file: FileFunctions, from: string, to: string): void {
+  const keys = file.captures.get(from);
+  if (keys === undefined) return;
+  file.captures.set(to, keys);
+  noteThisOwner(file, to, thisOwnerOfCaptures(file, from));
+}
+
+export function builtFor(
+  scope: LoweringScope,
+  file: FileFunctions,
+  fn: FuncDecl | undefined,
+): FuncDecl | undefined {
+  if (fn !== undefined && thisOwnerOfCaptures(file, fn.name) === undefined)
+    if (file.captures.get(fn.name)?.includes('this') === true)
+      noteThisOwner(file, fn.name, scope.ownerNode());
+  return fn;
+}
+
+export function keysBeside(
+  scope: LoweringScope,
+  fn: string,
+  mine: readonly CaptureKey[],
+  ownThis: ts.Node | undefined,
+): readonly CaptureKey[] {
+  const keys = scope.capturesOf(fn);
+  const caller = callersThis(scope);
+  return ownThis === undefined || caller === undefined || !mine.includes(ownThis)
+    ? keys
+    : keys.map((k) => (k === 'this' ? caller : k));
+}
+
+export const callersThis = (scope: LoweringScope): ts.Node | undefined =>
+  thisOwnerOf(scope.ownerNode());
+
 export function thisKeyIn(scope: LoweringScope, owner: ts.Node | undefined): CaptureKey {
   return owner !== undefined && scope.bindingOfDeclaration(owner) !== undefined ? owner : 'this';
 }
 
-export function capturesSeenFrom(
+export function capturesIn(
   scope: LoweringScope,
   fn: string,
   file: FileFunctions,
