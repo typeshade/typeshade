@@ -19,20 +19,24 @@ surface:
   - 64
   - 68
   - 70
-exports:
-  - runCli
-  - CliHost
+exports: []
 exports-removed: []
 codes: []
 examples: []
 names: []
 downstream:
   - repo: typeshade.github.io
-    what: The setup and command text, in English and in Korean. A code search for `tshc` on 2026-12-22 gave 0 results; search again at the pin
+    what: The setup and command text, in English and in Korean. The independent review read `tshc` in content/guide/ko/the-cpu-oracle.md, content/api/ko/hostface.json and compiler-changes.md
   - repo: vscode-typeshade
-    what: The first line of six host-view fixtures of `packages/tsserver-plugin/src/fixtures.ts`, comments of the MCP server, and the skill (SKILL.md, references/host.md, references/language.md, references/diagnostics.md)
+    what: The first line of the host-view fixtures of `packages/tsserver-plugin/src/fixtures.ts`, comments of the MCP server, and the skill (SKILL.md, references/host.md, references/language.md, references/diagnostics.md)
   - repo: radiance
-    what: Install `@typeshade/cli` and rewrite each `tshc` command. A code search on 2026-12-22 gave 9 results; none was read
+    what: It installs `typeshade` from a source archive and runs `bun --bun tshc sync` in `prepare`. Run the source entry in place of the command until `@typeshade/cli` is published (D6). The review read `tshc` in package.json, tsconfig.json, bunfig.toml, README.md and bun.lock
+  - repo: typenn
+    what: Not read. A code search for `tshc` on 2026-12-22 gave 0 results, and that search also missed known uses in another repository. Search the tree at the pin
+  - repo: typecv
+    what: Not read. The same as typenn
+  - repo: typeaudio
+    what: Not read. The same as typenn
 ---
 
 <!-- doc-refs: skip-file — a proposal names the package and the files that it will add -->
@@ -68,15 +72,25 @@ change 0192 when it is implemented.
    `typeshade`. npm runs the one command of a package for `npx @typeshade/cli`.
 2. **D2. The package `typeshade` installs no command.** Its `bin` goes. Two packages that install
    a command of one name would compete for `node_modules/.bin/typeshade`.
-3. **D3. The command uses the project's compiler.** The code stays in `src/cli/`, since it reads
-   internal modules of the front end. A new subpath, `typeshade/cli`, exports `runCli` and
-   `CliHost`. `@typeshade/cli` holds the Node host of today's `src/cli/bin.ts` and calls it.
-   `typeshade` is a peer dependency of `@typeshade/cli`, at the same version. The command and the
-   Vite plugin then read a file with one compiler.
-4. **D4. No second name.** `tshc` goes, with no alias. Nothing is released (OD-6).
-5. **D5. `init` installs what its scripts run.** `typeshade init` writes scripts that call
-   `typeshade sync` and `typeshade check`, so it adds `@typeshade/cli` to `devDependencies` when it
-   is missing. It rewrites a script that runs `tshc sync`, as it reads one today.
+3. **D3. `@typeshade/cli` is a thin start of the compiler's own command.** The code and its Node
+   host stay in the package `typeshade`, in `src/cli/`, since they read internal modules of the
+   front end. A new subpath, `typeshade/cli`, exports one function that runs the command. It runs
+   nothing on import. The subpath is listed in `NOT_API_SUBPATHS`, as an internal contract of the
+   two packages, so no public export is added. `@typeshade/cli` is a few lines of JavaScript with
+   no build. `typeshade` is its peer dependency at the same version.
+4. **D4. The command uses the project's compiler.** It resolves `typeshade/cli` from the working
+   directory first. Where the project has no `typeshade`, it uses the copy that npm installed as
+   the peer. When the two versions differ, it stops and names both versions and the install command.
+   The command and the Vite plugin then read a file with one compiler.
+5. **D5. `init` installs what its scripts run.** `init` adds no dependency today. After this change
+   it adds `typeshade` and `@typeshade/cli` to `devDependencies`, each where it is missing, at the
+   version that runs. It replaces the whole prefix that an earlier `init` wrote
+   (`tshc sync --allow-empty && tshc check --allow-empty`). A change of the present pattern alone
+   leaves the old commands after the new ones.
+6. **D6. No second name, and a source entry for a source install.** `tshc` goes, with no alias:
+   nothing is released (OD-6). A project that installs the compiler from a source archive has no
+   `@typeshade/cli` before its first publication. It runs
+   `bun node_modules/typeshade/src/cli/bin.ts sync`, which works today and stays.
 
 ## Why
 
@@ -97,8 +111,15 @@ command. The `bin` entries that npm gave on 2026-12-22 support the inference:
 | `@nestjs/cli`      | `nest`        |
 | `@angular/cli`     | `ng`          |
 
-The change also ends a cost of `tshc`. Change 0023 measured that npm refuses a package named
-`tshc`, so `npx tshc` stops with `E404` where nothing is installed.
+The gain is a command that looks like those of other libraries, and a short form that works with
+nothing installed (`npx @typeshade/cli`). Today that form is `npx -p typeshade tshc`.
+
+**Costs.**
+
+1. A project that runs the command installs two packages, whose versions move together.
+2. `npx typeshade check` with nothing installed stops with `could not determine executable to run`,
+   since the package `typeshade` has no command.
+3. The project publishes a second package.
 
 **What it reverses.** Change 0023 records that the maintainer named the command `tshc` on
 2026-09-28. Its reason was that one word, `typeshade`, then names the package, the directive, the
@@ -110,7 +131,8 @@ language and the command. That cost returns. Change 0023 is not an entry of
 1. The package `@typeshade/cli` with the command `tshc`. It changes less text. The owner chose to
    change the name.
 2. The command stays in `typeshade` under the name `typeshade`. It needs one install, and
-   `npx typeshade check` works with nothing installed. It has no `@typeshade/cli`.
+   `npx typeshade check` works with nothing installed. It has none of the three costs. It has no
+   `@typeshade/cli`, which the owner asked for.
 3. `@typeshade/cli` bundles a compiler. It needs no peer, and a project can then check a file with
    one compiler and build it with another.
 
@@ -129,7 +151,7 @@ file writes. It renames a command and adds a package.
 - Rules 3.8, 3.9, 6.6, 6.7, 8.25, 11.20, 12.7 and 13.10: their text names `tshc`. What each rule
   requires does not change.
 - Surface sections 2, 3, 7, 54, 64, 68 and 70: they name the command or quote a diagnostic.
-- Exports `runCli` and `CliHost`: the new subpath `typeshade/cli` (D3).
+- The subpath `typeshade/cli` in `package.json` and `src/api-subpaths.ts` (D3). It is no public API.
 - `src/cli/`, the texts of `src/compiler/ts/` that name `tshc migrate` or `tshc sync`, and the tests
   that pin them in both halves (Rule 12.5).
 - `scripts/publish-manifest.ts`, `scripts/package-smoke.mjs`, `scripts/user-journey.ts`,
@@ -147,12 +169,15 @@ At the baseline, `git grep tshc` gives 137 files and 566 lines, records of the p
 of the work is a text change. D3, D5 and the publication of a second package are design work. Open
 pull requests that touch a diagnostic text can conflict. Time and cost are not estimated.
 
-A person with owner rights on npm must create the trusted publisher of `@typeshade/cli` before its
-first publication. No package of that name exists (`E404` on 2026-12-22).
+**Publication.** `RELEASING.md` section 0 says that the token in CI is scoped to the package
+`typeshade`, and that npm stops accepting such tokens for publishing in January 2027. That token
+cannot publish `@typeshade/cli`. A trusted publisher is set on the page of a package that exists.
+So the owner publishes a placeholder of `@typeshade/cli` once, and then registers the publisher, as
+for `typeshade`. No package of that name exists (`E404` on 2026-12-22).
 
 Validation needs: the packed tarballs of both packages installed in a fresh project;
 `npx typeshade check` there; `npx @typeshade/cli check` in a directory with no install; `init` run
-twice; the package smoke on Linux, Windows and macOS; and the user journeys.
+twice, and over the scripts of an earlier `init`; a project whose `typeshade` has another version (it stops); the package smoke on Linux, Windows and macOS; and the user journeys.
 
 ### Questions for the owner
 
@@ -163,7 +188,22 @@ twice; the package smoke on Linux, Windows and macOS; and the user journeys.
 
 ### Independent review record
 
-This record does not yet apply. One independent review must run before the owner decides.
+One review ran on 2026-12-22, by an Opus sub-agent that did not write the proposal, on the revision
+`3b736772`. It tested stub packages on a local registry with npm 10.9.9, pnpm 10.28.0, Bun 1.4.5
+and yarn 1.22.22. Its verdict was: revise before the owner decides; the direction holds. The
+revision that holds this record has not been reviewed again.
+
+| Finding                                                                                                                  | Answer                                                                                                      |
+| ------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| F1, blocker. radiance installs a source archive, so D2 leaves it with no command, and no published package gives it one. | Fixed: D6 and `downstream`.                                                                                 |
+| F2, high. `npx @typeshade/cli` ran the compiler of the npx cache, not the project's.                                     | Fixed: D4.                                                                                                  |
+| F3, high. pnpm and Bun let two versions mix, and npm stops with `ERESOLVE`.                                              | Fixed: the host stays in `typeshade` (D3), and a difference stops the command (D4).                         |
+| F4, high. The pattern of `init` does not read the scripts that `init` writes, and `init` adds no dependency.             | Fixed: D5.                                                                                                  |
+| F5, high. The token of CI cannot publish the second package, and its page must exist first.                              | Fixed: Publication.                                                                                         |
+| F6, medium. The build of `packages/cli/` had no design.                                                                  | Fixed: no build (D3). `publish-manifest.ts` and `publish.yml` handle one package today and must handle two. |
+| F7, medium. The text overstated the gain.                                                                                | Fixed: Costs.                                                                                               |
+| F8, medium. The front matter was incomplete.                                                                             | Fixed. No public export is added now.                                                                       |
+| F9, low. With a `bin` in both packages, the link followed the install order.                                             | Kept: it supports D2.                                                                                       |
 
 ### Approval and plan record
 
