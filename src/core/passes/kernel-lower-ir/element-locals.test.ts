@@ -230,6 +230,12 @@ describe('no other invocation sees the element while a local holds it (issue 112
       'calls storageBarrier(), and an iteration of a loop is not a workgroup',
     ],
     [
+      'an atomic on a binding of the module',
+      `${FRAMES} { out[v * block + n] = lanes[v].tick(1.); atomicAdd(hits, 1); }`,
+      'declare const hits: storage<atomic<u32>, "read_write">;\n',
+      'writes "hits", which the next iteration reads',
+    ],
+    [
       'a return out of the loop before the store',
       `${FRAMES} { out[v * block + n] = lanes[v].tick(1.); if (lanes[v].t > 2) { return; } }`,
       '',
