@@ -19,6 +19,7 @@ import { lowerHostLooseBlocks } from './host-loose-blocks.js';
 import { lowerComputeToFragment } from './compute-lowering.js';
 import { lowerStorageToDataTexture } from './storage-emulation.js';
 import { glslEs300Backend } from './backend.js';
+import { evaluateBitConstants } from './bit-constants.js';
 import type { GlslEmitOptions } from './options.js';
 
 export function glslEntryName(m: ModuleDecl, name: string | undefined): string | undefined {
@@ -67,7 +68,7 @@ export function lowerForGlsl(authored: ModuleDecl, opts?: GlslEmitOptions): Modu
   const blocks = opts?.emulateCompute ? plugged : lowerBareUniforms(plugged, plan.glsl);
   const legalized = hoistDiscardingCtorArgs(lowerUniformBlockValues(blocks));
   return inheritSpellings(
-    lowerSwitchContinues(smoothstepEqualEdges(selectAsMix(legalized))),
+    evaluateBitConstants(lowerSwitchContinues(smoothstepEqualEdges(selectAsMix(legalized)))),
     authored,
   );
 }

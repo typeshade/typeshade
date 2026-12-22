@@ -26,7 +26,7 @@ import { mapChildren } from '../ir/visit.js';
 import { liftRunTimeConstants } from './const-lift.js';
 import { declaredNames } from './kernel-lower-ir/names.js';
 
-function spell(values: Components, t: ShaderType): Expr {
+export function spellConstant(values: Components, t: ShaderType): Expr {
   if (t.kind !== 'vec') return { op: 'lit', type: t, value: values[0]! };
   const elem: ShaderType = { kind: 'scalar', scalar: t.elem };
   return {
@@ -100,7 +100,7 @@ function settleRight(bop: BinOp, b: Expr, env: Env): Expr {
       : (bop === '<<' || bop === '>>') && v.some((x) => x > 31)
         ? (x: number) => x & 31
         : undefined;
-  return fix ? spell(v.map(fix), b.type) : b;
+  return fix ? spellConstant(v.map(fix), b.type) : b;
 }
 
 function settleNode(e: Expr, env: Env, writes: () => FnWrites): Expr {
@@ -114,7 +114,7 @@ function settleNode(e: Expr, env: Env, writes: () => FnWrites): Expr {
         const d = constValue(b, env);
         if (d !== undefined && d.every((x) => x === 1)) {
           if (e.bop === '/' && typeKey(e.a.type) === typeKey(e.type)) return e.a;
-          if (e.bop === '%' && !exprHasEffect(e.a, writes())) return spell([0], e.type);
+          if (e.bop === '%' && !exprHasEffect(e.a, writes())) return spellConstant([0], e.type);
         }
       }
       const r = b === e.b ? e : { ...e, b };
@@ -122,12 +122,12 @@ function settleNode(e: Expr, env: Env, writes: () => FnWrites): Expr {
       const y = x && constValue(r.b, env);
       if (x === undefined || y === undefined || !refusedOverConstants(r, x, y, int)) return r;
       const v = zip(x, y, (p, q) => scalarBin(r.bop, p, q, int));
-      return v === undefined ? r : spell(v, r.type);
+      return v === undefined ? r : spellConstant(v, r.type);
     }
     case 'unop': {
       const a = isAbstract(e) ? constValue(e.a, env) : undefined;
       if (a === undefined || !a.includes(I32_MIN)) return e;
-      return spell(
+      return spellConstant(
         a.map((v) => wrapInt(-v, int)),
         e.type,
       );
@@ -141,7 +141,7 @@ function settleNode(e: Expr, env: Env, writes: () => FnWrites): Expr {
           const v = constValue(x, env);
           return v === undefined
             ? { op: 'call', type: e.type, fn: 'u32', args: [x] }
-            : spell([wrapInt(v[0]!, 'u32')], e.type);
+            : spellConstant([wrapInt(v[0]!, 'u32')], e.type);
         };
         if (isAbstract(arg.ifTrue) || isAbstract(arg.ifFalse)) {
           return {
@@ -155,7 +155,7 @@ function settleNode(e: Expr, env: Env, writes: () => FnWrites): Expr {
       }
       if (!isAbstract(arg)) return e;
       const v = constValue(arg, env);
-      return v === undefined || v[0]! >= 0 ? e : spell([wrapInt(v[0]!, 'u32')], e.type);
+      return v === undefined || v[0]! >= 0 ? e : spellConstant([wrapInt(v[0]!, 'u32')], e.type);
     }
     default:
       return e;
