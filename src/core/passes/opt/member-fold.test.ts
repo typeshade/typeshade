@@ -255,7 +255,7 @@ describe('memberFold — the barriered renorm zero survives it, and a bare liter
       let n = 0;
       const walk = (e: unknown): void => {
         if (!e || typeof e !== 'object') return;
-        if ((e as { fn?: string }).fn === 'bitcastF32') n++;
+        if (unbarrier(e as Expr) !== e) n++;
         for (const v of Object.values(e as Record<string, unknown>)) {
           if (Array.isArray(v)) v.forEach(walk);
           else if (v && typeof v === 'object') walk(v);

@@ -6050,8 +6050,8 @@ export function lanes(p: vec3f64): vec3 {
 }
 ```
 
-`length`, `distance` and `dot` on a `vec3f64` are `f64`, not `f32`: the pass composes each from
-the scalar transforms and hands back the pair. `determinant` is the exception — a matrix of
+`length`, `distance` and `dot` on a `vec3f64` are `f64`, not `f32`: the pass gives each a
+composition of the scalar transforms and hands back the pair. `determinant` is the exception — a matrix of
 doubles carries only `*` and `transpose`, so `determinant` on one is refused at the call, and
 the remedy is to declare that matrix `mat4`.
 
