@@ -50,6 +50,29 @@ const mapped = (type: string, g: string): string =>
 
 const refused: readonly (readonly [string, string, string, string])[] = [
   [
+    'the objects that map takes from a local arrow with no type that calls a parameter',
+    `${P}\nfunction m(ps: array<P, 2>, k: (p: P) => P): array<P, 2> { ` +
+      'const g = (p: P) => k(p); return ps.map(g); }\n' +
+      'export function f(): f32 { const h = (p: P): P => p; ' +
+      `${MAPPED.replace('m(ps)', 'm(ps, h)')} }`,
+    'TS8099',
+    calledObject('m(ps, h)'),
+  ],
+  [
+    'the objects that map takes, of a type parameter with the name of an alias of a number',
+    `${P}\ntype T = f32;\nfunction m<T>(ps: array<T, 2>): array<T, 2> { ` +
+      `const g = (p: T): T => p; return ps.map(g); }\nexport function f(): f32 { ${MAPPED} }`,
+    'TS8099',
+    calledObject('m(ps)'),
+  ],
+  [
+    'the objects that map takes from an arrow, of such a type parameter',
+    `${P}\ntype T = f32;\nfunction m<T>(ps: array<T, 2>): array<T, 2> { ` +
+      `return ps.map((p: T): T => p); }\nexport function f(): f32 { ${MAPPED} }`,
+    'TS8099',
+    calledObject('m(ps)'),
+  ],
+  [
     'the objects that map takes from a parameter that hides a function of the file',
     `${P}\nfunction g(p: P): f32 { return p.x; }\n` +
       'function m(ps: array<P, 2>, g: (p: P) => P): array<P, 2> { return ps.map(g); }\n' +

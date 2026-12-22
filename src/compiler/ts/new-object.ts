@@ -77,13 +77,12 @@ export function newObject(e: ts.Expression, reader: Reader): boolean {
   if (callee.name.text === 'map' && callsArrayMethod(callee, reader)) {
     const t = reader.lowered?.(x);
     if (t?.kind === 'array') return !isObjectType(t.elem);
-    const given = x.arguments[0] === undefined ? undefined : bare(x.arguments[0]);
-    const f = (given && ts.isIdentifier(given) ? localFunctionNamed(given) : undefined) ?? given;
+    const f = x.arguments[0] === undefined ? undefined : bare(x.arguments[0]);
     if (f !== undefined && (ts.isArrowFunction(f) || ts.isFunctionExpression(f))) {
       if (f.type !== undefined) return !writesAnObject(f.type, sf);
       return !ts.isBlock(f.body) && !reader.isObject(f.body);
     }
-    const result = given === undefined ? undefined : resultTypeOf(f, given);
+    const result = f === undefined ? undefined : resultTypeOf(f);
     if (result !== undefined) return !writesAnObject(result, sf);
   }
   if (staticFactory(callee, 'method', reader)) return true;
@@ -96,12 +95,11 @@ export function newObject(e: ts.Expression, reader: Reader): boolean {
   );
 }
 
-function resultTypeOf(f: ts.Node | undefined, given: ts.Expression): ts.TypeNode | undefined {
-  if (f !== undefined && ts.isFunctionDeclaration(f)) return f.type;
-  return (
-    fileFunctionNamed(given)?.type ??
-    (ts.isIdentifier(given) ? resultTypeOfParameter(given) : undefined)
-  );
+function resultTypeOf(f: ts.Expression): ts.TypeNode | undefined {
+  const named = fileFunctionNamed(f);
+  if (named !== undefined || !ts.isIdentifier(f)) return named?.type;
+  const local = localFunctionNamed(f);
+  return local === undefined ? resultTypeOfParameter(f) : local.type;
 }
 
 function staticFactory(

@@ -21,10 +21,15 @@ import { withEditor } from '../testing/both-halves.js';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
 describe('migrateSource', () => {
-  it('keeps the qualifier on a type of an imported namespace, which may be a number', () => {
+  it.each([
+    'import * as M from "./lib.shade";',
+    'import { M } from "./mid.shade";',
+    'import { L as M } from "./mid.shade";',
+    'import type { M } from "./mid.shade";',
+    'import M from "./mid.shade";',
+  ])('keeps the qualifier on a type of the namespace of %s, which may be a number', (line) => {
     const source =
-      '"use typeshade";\nimport * as M from "./lib.shade";\n' +
-      'function w(@inout s: M.S): void { s = s + 1.; }\n';
+      `"use typeshade";\n${line}\n` + 'function w(@inout s: M.S): void { s = s + 1.; }\n';
     const migrated = migrateSource(source, 'a.shade.ts');
     expect(migrated.text).toBe(source);
     expect(migrated.skipped).toHaveLength(1);
