@@ -151,7 +151,7 @@ export function lowerListAssign(
   const elem = value.type.elem;
   const name = scope.defineTemp('_list', value.type);
   const list: Expr = { op: 'varref', type: value.type, name };
-  const out: Stmt[] = [withSpan({ s: 'let', name, expr: value }, sourceFile, right)];
+  const out: Stmt[] = [{ s: 'let', name, expr: value }];
   for (const [i, target] of left.elements.entries()) {
     const place = places[i]!;
     if (typeKey(place.type) !== typeKey(elem)) {
