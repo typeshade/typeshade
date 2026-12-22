@@ -22,7 +22,7 @@ import { markValueRefusals } from './value-refusals.js';
 import { containsCall } from '../expression-calls.js';
 import { functionValueEligible, lowerFunctionValue } from './value.js';
 import { functionValueSignature, functionValueT } from './registry.js';
-import { namespaceMemberCallee, namespaceMemberName } from '../file-function.js';
+import { namespaceMemberCallee, emittedMemberAt } from '../file-function.js';
 import { functionAsValueSentence, lowerNamedFunctionValue, saidWhyNoResult } from './named.js';
 import { emittedCallee } from '../emitted-callee.js';
 
@@ -134,7 +134,7 @@ export function lowerMethod(
     const held = lowerNamedFunctionValue(node, contextual, sourceFile, scope, diagnostics);
     if (held !== undefined || diagnostics.length > reported) return held;
     if (
-      scope.declarationRefused(namespaceMemberName(node)!) ||
+      scope.declarationRefused(emittedMemberAt(node)!) ||
       saidWhyNoResult(node, sourceFile, scope)
     ) {
       return undefined;

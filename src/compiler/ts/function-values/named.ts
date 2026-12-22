@@ -5,7 +5,7 @@ import { f32T, typeKey, type ShaderType } from '../../../core/ir/types.js';
 import type { LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { emittedCallee } from '../emitted-callee.js';
-import { namespaceMemberName } from '../file-function.js';
+import { emittedMemberAt } from '../file-function.js';
 import { askResultOf, isCallerDecidedResult } from '../use-inference.js';
 import { genericInstanceFor } from './generic-instance.js';
 import { functionValueSignature, functionValueT } from './registry.js';
@@ -28,7 +28,7 @@ function calleeNamed(
   scope: LoweringScope,
 ): FuncDecl | undefined {
   if (ts.isIdentifier(node)) return scope.resolveCallee(node.text);
-  const emitted = namespaceMemberName(node);
+  const emitted = emittedMemberAt(node);
   return emitted === undefined ? undefined : emittedCallee(scope, emitted);
 }
 

@@ -187,6 +187,17 @@ describe('a function of a namespace is held as a value (issue #2578, Rule 8.18)'
     }
   });
 
+  it('has no second diagnostic when its parameter type is refused', () => {
+    const { compiler, editor } = bothHalves(
+      program(
+        `namespace N { export function k(y: Zed): f32 { return 1.; } }\n${h(`const g: ${type} = N.k; return g(x);`)}`,
+      ),
+    );
+    expect(compiler).toHaveLength(1);
+    expect(compiler[0]).toContain('"Zed"');
+    expect(editor.filter((d) => d.includes('TS8099'))).toEqual([]);
+  });
+
   it('is refused with the reason where nothing says which instance of a generic one', () => {
     bothRefuse(
       program(
@@ -195,6 +206,15 @@ describe('a function of a namespace is held as a value (issue #2578, Rule 8.18)'
       'TS8099',
       '"N.k" is a function, and a shader has no function values: nothing at run time can hold ' +
         'one, return one or choose between two. Call it where its value is needed, "N.k(...)", ' +
+        'or hand it to a parameter that takes a function (Rule 8.18).',
+    );
+    bothRefuse(
+      program(
+        `namespace A { export namespace N { export function k<T>(y: T): T { return y; } } }\n${h('const g = A.N.k; return x;')}`,
+      ),
+      'TS8099',
+      '"A.N.k" is a function, and a shader has no function values: nothing at run time can hold ' +
+        'one, return one or choose between two. Call it where its value is needed, "A.N.k(...)", ' +
         'or hand it to a parameter that takes a function (Rule 8.18).',
     );
   });

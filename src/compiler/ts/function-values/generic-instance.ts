@@ -3,7 +3,7 @@ import ts from 'typescript';
 import type { FuncDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import type { LoweringScope } from '../context.js';
-import { namespaceMemberName } from '../file-function.js';
+import { emittedMemberAt } from '../file-function.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 
 export function genericInstanceFor(
@@ -13,7 +13,7 @@ export function genericInstanceFor(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): FuncDecl | undefined {
-  const generic = ts.isIdentifier(name) ? scope.genericName(name.text) : namespaceMemberName(name);
+  const generic = ts.isIdentifier(name) ? scope.genericName(name.text) : emittedMemberAt(name);
   if (generic === undefined || scope.functionParamsOf(generic)?.size) return undefined;
   const passed = params.map(() => ts.factory.createIdentifier('_'));
   const call = ts.factory.createCallExpression(name, undefined, passed);
