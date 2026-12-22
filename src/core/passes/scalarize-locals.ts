@@ -10,10 +10,15 @@ import { rewriteBlocks } from './specialize-calls.js';
 
 type Piece = { name: string; type: ShaderType; field: string | number };
 
+function declaresALocal(loop: Extract<Stmt, { s: 'for' }>): boolean {
+  const own = new Set<string>();
+  collectLocals(loop.body, own);
+  return own.size > 0;
+}
+
 function repeatsALoad(loop: Extract<Stmt, { s: 'for' }>, storage: ReadonlySet<string>): boolean {
   const own = new Set<string>();
   collectLocals(loop.body, own);
-  if (own.size === 0) return false;
   collectLocals([loop.init], own);
   collectMutatedRoots(loop.body, own);
   let repeats = false;
@@ -35,7 +40,7 @@ export function scalarizeLocals(
   f: FuncDecl,
   m: ModuleDecl,
   fresh: (label: string) => string,
-  expandLoops = true,
+  expandLoopsWithLocals = true,
 ): FuncDecl {
   if (bodyHasRaw(f.body) || bodyHasEffectfulCall(f.body, fnWrites(m))) return f;
   const parts = new Map<string, { type: ShaderType; pieces: Piece[]; mutable: boolean }>();
@@ -100,7 +105,7 @@ export function scalarizeLocals(
   // Expand only a bounded loop writing one of these local arrays. This exposes
   // the producer's constant elements without unrolling unrelated numeric loops.
   const unrolled = rewriteBlocks(f.body, (s) => {
-    if (s.s !== 'for' || !expandLoops) return [s];
+    if (s.s !== 'for') return [s];
     let writesArray = false;
     const scan = (b: Stmt): void => {
       if (
@@ -113,7 +118,8 @@ export function scalarizeLocals(
       eachStmtExpr(b, () => {}, scan);
     };
     for (const b of s.body) scan(b);
-    if (!writesArray || repeatsALoad(s, storage)) return [s];
+    if (!writesArray) return [s];
+    if (declaresALocal(s) && (!expandLoopsWithLocals || repeatsALoad(s, storage))) return [s];
     return tryUnroll(s, counter, 256, 16, undefined, taken) ?? [s];
   });
   // A dynamic index needs the original array. Never replace it with a guessed

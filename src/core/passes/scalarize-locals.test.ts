@@ -162,7 +162,15 @@ describe('a producer loop with a local of its own is expanded (issue 2218)', () 
     expect(mainAt(m, 'O2', 3)).toEqual([o0, 2]);
   });
 
-  it('keeps the fused helper with its loops where the copies pass the size limit', () => {
+  it('expands a loop whose load names a variable that each trip moves', () => {
+    const body = 'const g = input[base + at]; at = (at + 1) % 4; p[i] = g * 2.;';
+    const source = program(body).replace('  for (let i', '  let at: u32 = 1;\n  for (let i');
+    const m = bothTake(source).result.module;
+    expect(arrayLocalsOf(restructureCalls(m), /_fused$/)).toBe(0);
+    expect(mainAt(m, 'O2', 3)[0]).toEqual(mainAt(m, 'O0', 3)[0]);
+  });
+
+  it('keeps the loops with a local where the copies pass the size limit, and expands the other loop', () => {
     const loops = Array.from(
       { length: 20 },
       (_, n) =>
@@ -171,7 +179,7 @@ describe('a producer loop with a local of its own is expanded (issue 2218)', () 
     const source = program('p[i] = 0.;').replace('  return p;', `${loops}\n  return p;`);
     const out = restructureCalls(bothTake(source).result.module);
     expect(out.funcs.some((f) => f.name.endsWith('_fused'))).toBe(true);
-    expect(loopsOf(out, /_fused$/)).toBe(21);
+    expect(loopsOf(out, /_fused$/)).toBe(20);
   });
 
   it('keeps a loop whose copies pass the node budget', () => {
