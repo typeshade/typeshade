@@ -62,7 +62,9 @@ const isStorageElement = (t: ShaderType, structs: Structs): boolean =>
     structs
       .get(t.name)
       ?.fields.every(
-        (f) => isLane(f.type) && (f.type.kind === 'scalar' || f.type.elem === 'f32'),
+        (f) =>
+          isLane(f.type) &&
+          (f.type.kind === 'scalar' || (f.type.kind === 'vec' && f.type.elem === 'f32')),
       ) === true);
 
 const isArrayFree = (t: ShaderType, structs: Structs): boolean =>
