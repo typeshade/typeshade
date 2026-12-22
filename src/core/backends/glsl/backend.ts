@@ -10,6 +10,7 @@ import { fixpoint } from '../../passes/opt/index.js';
 import { qualified, glslType, glslLit, glslZero } from './spelling.js';
 import { localLegalizationState, localZero } from './local-zero.js';
 import { isEntry } from './stage-scope.js';
+import { isMovedLocal } from './moved-locals.js';
 
 export function glslModuleVar(v: ModuleVarDecl, structs?: ReadonlyMap<string, StructDecl>): string {
   if (v.space === 'workgroup')
@@ -17,6 +18,7 @@ export function glslModuleVar(v: ModuleVarDecl, structs?: ReadonlyMap<string, St
       `glsl-es300: var<workgroup> ${v.name} is not supported yet in a GLSL ES 3.00 stage (Rule 10.5); a @compute entry that uses it runs on WebGL2 as its pass program (Rule 11.8)`,
     );
   const type = glslType(v.type);
+  if (isMovedLocal(v)) return `${type} ${v.name};`;
   const init = v.init ? emitExprNeutral(v.init, glslEs300Backend) : glslZero(v.type, structs);
   return `${type} ${v.name} = ${init};`;
 }
