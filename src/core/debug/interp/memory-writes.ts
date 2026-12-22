@@ -3,6 +3,7 @@ import type { StepCtx } from './types.js';
 import { matrixSlot } from '../../cpu-runtime/column-element.js';
 import { hasSlot, writesInRange } from '../../cpu-runtime/element-write.js';
 import type { Expr } from '../../ir/index.js';
+import { namesMemory } from './memory-names.js';
 
 export function setSlot(
   container: Record<string | number, CpuValue>,
@@ -62,10 +63,7 @@ export function isMemoryRoot(
   env: Map<string, CpuValue>,
   ctx: StepCtx,
 ): boolean {
-  return (
-    root !== undefined &&
-    !env.has(root) &&
-    !(root in ctx.privates) &&
-    (root in ctx.bindings || root in ctx.vars)
-  );
+  if (root === undefined) return false;
+  if (env.has(root)) return namesMemory(env, root);
+  return !(root in ctx.privates) && (root in ctx.bindings || root in ctx.vars);
 }

@@ -21,7 +21,7 @@
   "src/core/backend.ts": 444,
   "src/core/builtins/coredef.ts": 721,
   "src/core/cpu-codegen.ts": 2034,
-  "src/core/debug/interp.ts": 646,
+  "src/core/debug/interp.ts": 644,
   "src/core/emit.ts": 889,
   "src/core/fp64/df64-lib.ts": 761,
   "src/core/fuse-entry.ts": 889,

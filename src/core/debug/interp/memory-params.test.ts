@@ -114,3 +114,72 @@ describe('dispatch keeps what a method writes to memory (issue 2579)', () => {
     expect(dispatched(body, 'phased', 2).out).toEqual([0, 1]);
   });
 });
+
+const SMALL = `class In { a: f32 = 0.; inc(): void { this.a = this.a + 1.; } }
+class Body {
+  v: vec2 = vec2(0., 0.);
+  env: In = new In();
+  push(d: f32): void { this.v = this.v + vec2(d, 0.); }
+  limit(): void { this.v = max(this.v, vec2(0., 0.)); }
+  put(x: f32): void { this.env = new In(); this.env.a = x; }
+  twice(x: f32): void { this.put(x); this.env.inc(); }
+}
+`;
+
+function small(body: string, order: (typeof ORDERS)[number], size: number) {
+  const m = bothTake(`"use typeshade";
+${SMALL}declare const b: storage<array<Body>, "read_write">;
+declare const out: storage<array<f32>, "read_write">;
+@compute([${size}]) export function main(id: builtin<"global_invocation_id">): void { ${body} }`)
+    .result.module;
+  const memory = {
+    b: [
+      { v: [1, 1], env: { a: 0 } },
+      { v: [1, 1], env: { a: 0 } },
+    ] as unknown as CpuValue,
+    out: [-1, -1] as CpuValue,
+  };
+  dispatchCompute(m, 'main', 1, memory, { precision: 'f32', order });
+  return memory;
+}
+
+const REPLACES: readonly (readonly [string, string, unknown])[] = [
+  [
+    'a field write between two calls that assign the vector',
+    'b[0].push(3.); b[0].v.x = 5.; b[0].limit();',
+    { v: [5, 1], env: { a: 0 } },
+  ],
+  [
+    'a field write between two calls that put a new object',
+    'b[0].put(4.); b[0].env.a = 5.; b[0].put(5.);',
+    { v: [1, 1], env: { a: 5 } },
+  ],
+  [
+    'a method that calls two methods',
+    'b[0].env.a = 9.; b[0].twice(4.); b[0].env.inc();',
+    { v: [1, 1], env: { a: 6 } },
+  ],
+];
+
+describe('dispatch follows a call that replaces what a field holds (issue 2579)', () => {
+  for (const order of ORDERS)
+    it.each(REPLACES)(`${order}: %s`, (_label, body, expected) => {
+      const { b } = small(body, order, 1);
+      expect((b as unknown as unknown[])[0]).toEqual(expected);
+    });
+
+  it.each([
+    ['a vector', 'b[0].v.x = 5.; b[0].push(3.);', 'b[0].v.x', 1],
+    ['an object', 'b[0].env.a = 2.; b[0].put(4.);', 'b[0].env.a', 0],
+  ])('shows no other invocation the write to %s in the same phase', (_l, writes, read, before) => {
+    const body = `if (id.x == 0) { ${writes} } else { out[1] = ${read}; }`;
+    expect(small(body, 'phased', 2).out).toEqual([-1, before]);
+  });
+
+  it('keeps the write of the last invocation, also when it is the value from before', () => {
+    for (const order of ORDERS) {
+      const { b } = small('b[0].put(1. - f32(id.x));', order, 2);
+      expect((b as unknown as unknown[])[0]).toEqual({ v: [1, 1], env: { a: 0 } });
+    }
+  });
+});

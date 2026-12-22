@@ -41,7 +41,7 @@ import { treeCombine, type LoopReduction, type TreeLoop } from '../passes/parall
 import type { StepFrame, StepCtx, Step, Signal } from './interp/types.js';
 import { rootName, whole, markStub } from './interp/stub-marks.js';
 import { setSlot, setElementSlot, setColumn, isMemoryRoot } from './interp/memory-writes.js';
-import { journaledPlace } from './interp/journaled-place.js';
+import { nameMemory, returnedObjects, type ReturnedObjects } from './interp/memory-params.js';
 import { declaredTypes } from './interp/declared-types.js';
 import { bindValue } from './interp/bind-value.js';
 import {
@@ -153,12 +153,13 @@ export function* evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: StepCtx): St
       // Why: an `inout` argument that is a field or an element is resolved once, read there and
       // written back there, as the oracle's `storeBack` does (Rule 8.25).
       const inoutOf = ctx.decls.get(e.fn)?.params;
-      const places: (Place | undefined)[] = [];
+      const places: ({ readonly set: (v: CpuValue) => void } | undefined)[] = [];
       for (const [i, a] of e.args.entries()) {
         const before = ctx.stubHits;
-        const placed = a.op === 'member' || a.op === 'index' || isMemoryRoot(rootName(a), env, ctx);
-        if (inoutOf?.[i]?.mode === 'inout' && placed) {
-          args.push((places[i] = journaledPlace(yield* refOf(a, env, ctx), a, env, ctx)).get());
+        if (inoutOf?.[i]?.mode === 'inout' && (a.op === 'member' || a.op === 'index')) {
+          const place = yield* refOf(a, env, ctx);
+          places[i] = place;
+          args.push(place.get());
         } else args.push(yield* evalExpr(a, env, ctx));
         argStubbed.push(ctx.stubHits > before);
       }
@@ -202,14 +203,14 @@ export function* evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: StepCtx): St
         if (!decl.params.some((p) => p.mode === 'inout')) {
           return yield* callFunction(decl, args, e.span, ctx, argStubbed);
         }
-        const returned: CpuValue[] = [];
+        const returned = returnedObjects(e.args, env, ctx);
         const value = yield* callFunction(decl, args, e.span, ctx, argStubbed, returned);
         for (const [i, p] of decl.params.entries()) {
           const arg = e.args[i];
           if (p.mode !== 'inout' || arg === undefined) continue;
-          const place = places[i];
-          if (place === undefined) yield* setLValue(arg, returned[i] as CpuValue, env, ctx);
-          else place.set(returned[i] as CpuValue);
+          if (arg.op === 'varref' || arg.op === 'param') {
+            yield* setLValue(arg, returned.values[i] as CpuValue, env, ctx);
+          } else places[i]?.set(returned.values[i] as CpuValue);
         }
         return value;
       }
@@ -285,7 +286,7 @@ export function* callFunction(
   callSpan: SourceSpan | undefined,
   ctx: StepCtx,
   stubbedArgs?: readonly boolean[],
-  returned?: CpuValue[],
+  returned?: ReturnedObjects,
 ): Step<CpuValue> {
   const r = yield* runFunction(decl, args, callSpan, ctx, stubbedArgs, returned);
   const caller = ctx.frames[ctx.frames.length - 1];
@@ -299,13 +300,14 @@ export function* runFunction(
   callSpan: SourceSpan | undefined,
   ctx: StepCtx,
   stubbedArgs?: readonly boolean[],
-  returned?: CpuValue[],
+  returned?: ReturnedObjects,
 ): Step<Signal> {
   const env = new Map<string, CpuValue>();
   const copies = ctx.copies.get(decl.name);
   decl.params.forEach((p, i) =>
     env.set(p.name, copies?.[i] === true ? cloneValue(args[i]!) : (args[i] as CpuValue)),
   );
+  if (returned !== undefined) nameMemory(env, decl.params, returned.inMemory);
   const frame: StepFrame = {
     fnName: decl.name,
     fnSpan: decl.span,
@@ -319,7 +321,7 @@ export function* runFunction(
   ctx.frames.push(frame);
   try {
     const signal = yield* execBody(decl.body, env, ctx);
-    if (returned !== undefined) decl.params.forEach((p, i) => (returned[i] = env.get(p.name)!));
+    if (returned !== undefined) returned.values = decl.params.map((p) => env.get(p.name)!);
     return signal;
   } finally {
     ctx.frames.pop();
