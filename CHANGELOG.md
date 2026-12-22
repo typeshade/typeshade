@@ -860,6 +860,7 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
   `h([v * 2., 1.])` gives one `TS8003` for element 1, and `h([v * 2.])` gives one `TS8019`, where each had a
   `TS2322` beside it.
 
+- **`Math.fround(x)` is `f32(x)`** (Rule 9.4). The compiler gave the call the type of `x`, and `compile()` and the editor's hover both showed that type, while the documentation of the member said `f32`. For an `f64`, `i32` or `u32` argument the emit held an `f32` where the program's type said another one, and the CPU tier did not round an `f64`: `x - f64(Math.fround(x))` was 0. The result is now an `f32`. A `bool` argument is refused (`TS8003`, `Math.fround takes a number.`), as the editor already refused it, and the arity sentence names `Math.fround` instead of `Math.f32`. An argument with two readings (`Math.fround(3000000000 | 0)`) is refused (`TS8003`) as `f32()` refuses it, in a sentence that names `Math.fround()`. One difference stays: a `for` counter started at `Math.fround(0)` is an `f32`, as before and as Rule 7.5 says, while one started at `f32(0)` still counts in `i32` (#1242).
 - **A write to a readonly field of an interface or a type alias is refused, and so is `??=` on a readonly field** (bug fix,
   Rule 12.4, OD-13). Before, `interface S { readonly r: f32 }` with `let t = s; t.r = 3.;` (or `+=`) and
   `class S { readonly r: f32 | undefined; … }` with `t.r ??= 3.;` compiled with no word while the editor said
