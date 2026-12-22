@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import ts from 'typescript';
+import type { Node, SourceFile } from 'typescript/ast';
+import { parseSourceFile } from '../../src/compiler/ts/program/source-file.js';
 import { membersOf, topLevel } from '../symbol-anchors/declarations.js';
 
 export interface Decl {
@@ -24,8 +25,8 @@ export const anchorOf = (decl: Decl): string =>
   decl.member === undefined ? decl.symbol : `${decl.symbol}.${decl.member}`;
 
 function describe(
-  source: ts.SourceFile,
-  node: ts.Node,
+  source: SourceFile,
+  node: Node,
   symbol: string,
   member: string | undefined,
   members: readonly Decl[],
@@ -41,7 +42,7 @@ function describe(
   };
 }
 
-function indexSource(source: ts.SourceFile): Decl[] {
+function indexSource(source: SourceFile): Decl[] {
   const decls: Decl[] = [];
   for (const [symbol, nodes] of topLevel(source)) {
     if (!IDENTIFIER.test(symbol)) continue;
@@ -68,7 +69,7 @@ export class SourceIndex {
       const text = readFileSync(full, 'utf8');
       const lines = text.split('\n');
       if (text.endsWith('\n')) lines.pop();
-      const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+      const source = parseSourceFile(file, text);
       indexed = { lines, decls: indexSource(source) };
     }
     this.known.set(file, indexed);

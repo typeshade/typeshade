@@ -341,7 +341,7 @@ export function nameMentions(name: string, files = proseFiles()): Mention[] {
 }
 
 /** Every place a file is named: a resolved path reference in the prose, or a `.md` path in code. */
-export function fileMentions(path: string): Mention[] {
+export function fileMentions(path: string, bareName = true): Mention[] {
   const out: Mention[] = [];
   const tail = path.split('/').slice(-2).join('/');
   const base = path.split('/').pop()!;
@@ -353,6 +353,7 @@ export function fileMentions(path: string): Mention[] {
       if (
         t === path ||
         (!path.startsWith('scratch/') &&
+          (bareName || t.includes('/')) &&
           (path.endsWith(`/${t}`) || (t.includes('/') && t.endsWith(tail)) || t === base))
       ) {
         out.push({ file, line: ref.line, text: linesOf(file)[ref.line - 1]?.trim() ?? ref.text });
@@ -360,6 +361,13 @@ export function fileMentions(path: string): Mention[] {
     }
   }
   return out;
+}
+
+/** Whether another tracked file has the base name of `path`: a bare `index.ts` then names that
+ *  file as much as the gone one, so it is no mention of the gone one. */
+function nameStillTracked(path: string): boolean {
+  const base = `/${path.split('/').pop()!}`;
+  return sourceFiles().some((f) => f !== path && `/${f}`.endsWith(base));
 }
 
 export function ruleMentions(rule: string): Mention[] {
@@ -480,7 +488,7 @@ export function impactOf(
   // 2. Files that are gone.
   for (const path of [...diff.deleted, ...diff.renamed.map(([a]) => a)]) {
     const to = diff.renamed.find(([a]) => a === path)?.[1];
-    const mentions = fileMentions(path).filter(untouched);
+    const mentions = fileMentions(path, !nameStillTracked(path)).filter(untouched);
     if (mentions.length) {
       impacts.push({
         subject: to ? `\`${path}\` moved to \`${to}\`` : `\`${path}\` deleted`,

@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { SourceFile } from 'typescript/ast';
 import { importEdges } from './imports.js';
 import {
   LAYER_ORDER_PATH,
@@ -16,7 +16,7 @@ export function layerOf(rel: string): string | undefined {
 
 export const isLayerSource = (rel: string): boolean => !rel.endsWith('.test.ts');
 
-export function layerSources(ctx: ShapeContext): ts.SourceFile[] {
+export function layerSources(ctx: ShapeContext): SourceFile[] {
   return ctx.all.filter((source) => {
     const rel = ctx.rel(source);
     return isLayerSource(rel) && (ctx.wanted === undefined || ctx.wanted.has(rel));
@@ -24,9 +24,9 @@ export function layerSources(ctx: ShapeContext): ts.SourceFile[] {
 }
 
 export function policyOf(ctx: ShapeContext): LayerPolicy | undefined {
-  const files = ctx.program.getSourceFiles();
-  const source = files.find((sf) => ctx.rel(sf) === LAYER_POLICY_PATH);
-  const orderFile = files.find((sf) => ctx.rel(sf) === LAYER_ORDER_PATH);
+  const { program } = ctx;
+  const source = program.getSourceFile(`${ctx.root}/${LAYER_POLICY_PATH}`);
+  const orderFile = program.getSourceFile(`${ctx.root}/${LAYER_ORDER_PATH}`);
   const order = orderFile === undefined ? undefined : parseLayerOrder(orderFile.text);
   return source === undefined || order === undefined ? undefined : parseLayerPolicy(source, order);
 }

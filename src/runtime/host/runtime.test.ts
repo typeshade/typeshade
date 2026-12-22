@@ -1,7 +1,15 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type { Node } from 'typescript/ast';
+import {
+  isCallExpression,
+  isExportDeclaration,
+  isImportDeclaration,
+  isStringLiteral,
+} from 'typescript/ast/is';
+import { parseSourceFile } from '../../compiler/ts/program/source-file.js';
 import { afterEach, describe, expect, it, vi } from 'bun:test';
 import * as runtime from './runtime.js';
 import { callCompute as programCallCompute } from './entry-program.js';
@@ -17,19 +25,20 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const ENTRY = resolve(HERE, 'runtime.ts');
 
 function importsOf(file: string): { relative: string[]; bare: string[] } {
-  const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest);
+  const source = parseSourceFile(file, readFileSync(file, 'utf8'));
   const found = { relative: [] as string[], bare: [] as string[] };
-  const visit = (node: ts.Node): void => {
+  const visit = (node: Node): void => {
     const specifier =
-      (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier
+      (isImportDeclaration(node) || isExportDeclaration(node)) && node.moduleSpecifier
         ? node.moduleSpecifier
-        : ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword
+        : isCallExpression(node) && node.expression.kind === SyntaxKind.ImportKeyword
           ? node.arguments[0]
           : undefined;
-    if (specifier !== undefined && ts.isStringLiteral(specifier)) {
+    if (specifier !== undefined && isStringLiteral(specifier)) {
       const typeOnly =
-        (ts.isImportDeclaration(node) && node.importClause?.isTypeOnly === true) ||
-        (ts.isExportDeclaration(node) && node.isTypeOnly);
+        (isImportDeclaration(node) &&
+          node.importClause?.phaseModifier === SyntaxKind.TypeKeyword) ||
+        (isExportDeclaration(node) && node.isTypeOnly);
       if (!typeOnly) {
         if (specifier.text.startsWith('.')) {
           const target = resolve(dirname(file), specifier.text.replace(/\.js$/, '.ts'));
@@ -37,7 +46,7 @@ function importsOf(file: string): { relative: string[]; bare: string[] } {
         } else found.bare.push(specifier.text);
       }
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(source);
   return found;

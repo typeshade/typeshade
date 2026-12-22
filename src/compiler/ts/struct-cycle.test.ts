@@ -46,6 +46,7 @@ const memoryHost = (files: Record<string, string>): { host: CliHost; out: string
     cwd: '/p',
     readFile: (path) => files[path],
     writeFile: () => undefined,
+    isSymbolicLink: () => false,
     kind: (path) =>
       files[path] !== undefined
         ? 'file'

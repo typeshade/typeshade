@@ -11,6 +11,7 @@ import { resolvePath, relativeTo } from './paths.js';
 import { inheritedRules, isIgnored, parseIgnoreFile, type IgnoreRule } from './ignore.js';
 import { initializeProject } from './init.js';
 import { migrateSource } from './migrate.js';
+import { unwrittenView } from './unwritten-view.js';
 import {
   formatBuildErrors,
   hostFace,
@@ -27,6 +28,7 @@ export interface CliHost {
   writeFile(path: string, text: string): void;
   /** `'file'`, `'directory'`, or `undefined` when nothing is at `path`. */
   kind(path: string): 'file' | 'directory' | undefined;
+  isSymbolicLink(path: string): boolean;
   /** The names directly inside the directory at `path`. */
   list(path: string): readonly string[];
   stdout(text: string): void;
@@ -335,14 +337,13 @@ function sync(files: readonly string[], host: CliHost, check: boolean): number {
     }
     const viewPath = hostViewPath(path);
     const viewShown = relativeTo(host.cwd, viewPath);
-    if (host.readFile(viewPath) === face.view) {
+    if (host.kind(viewPath) === 'file' && host.readFile(viewPath) === face.view) {
       current++;
       continue;
     }
-    if (check) {
-      host.stderr(
-        `${viewShown} is ${host.kind(viewPath) === 'file' ? 'stale' : 'missing'}; run typeshade sync.\n`,
-      );
+    const unwritten = unwrittenView(host, viewPath, viewShown, check);
+    if (unwritten !== undefined) {
+      host.stderr(unwritten);
       status = 1;
       continue;
     }

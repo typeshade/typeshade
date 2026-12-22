@@ -119,10 +119,10 @@
 //      partials is not folded (the values, and the dispatch count) and one whose partials are
 //      zeroed between the levels.
 //
-// Usage:  bun scripts/gpu-differential.ts            (from the package root)
-//         TYPESHADE_CHROMIUM=/path/to/headless_shell bun scripts/gpu-differential.ts
-//         TYPESHADE_DIFF_SEEDS=400 bun scripts/gpu-differential.ts   (a longer sweep, to hunt)
-//         TYPESHADE_GPU_BACKEND=native TYPESHADE_CHROMIUM=<absolute executable> bun scripts/gpu-differential.ts
+// Usage:  bun run gate:differential            (from the package root)
+//         TYPESHADE_CHROMIUM=/path/to/headless_shell bun run gate:differential
+//         TYPESHADE_DIFF_SEEDS=400 bun run gate:differential   (a longer sweep, to hunt)
+//         TYPESHADE_GPU_BACKEND=native TYPESHADE_CHROMIUM=<absolute executable> bun run gate:differential
 // Software remains the default; native requires observed hardware, with no software fallback.
 //
 // A seed is one generated program, and the seeds of an arm are 1 to `TYPESHADE_DIFF_SEEDS`: a

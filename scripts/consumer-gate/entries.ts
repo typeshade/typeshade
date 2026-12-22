@@ -25,6 +25,7 @@ export const ENTRY_CLASS: Record<string, EntryClass> = {
   './compute': 'plain',
   './fuse': 'plain',
   './vite': 'plain',
+  './wasm': 'dom',
   './language-service': 'plain',
 };
 

@@ -161,7 +161,7 @@ class Body extends Aged(Particle) {}
       const r = halves.result;
       expect(halves.editor, 'the editor disagrees with compile()').toEqual([
         "typescript 2545: A mixin class must have a constructor with a single rest parameter of type 'any[]'.",
-        "typescript 2417: Class static side 'typeof Body' incorrectly extends base class static side '{ prototype: Aged<any>.(Anonymous class); } & typeof Particle'.\n  Types of property 'prototype' are incompatible.\n    Type 'Body' is not assignable to type 'Aged<any>.(Anonymous class) & Particle'.\n      Property 'pos' is missing in type 'Body' but required in type 'Particle'.",
+        "typescript 2417: Class static side 'typeof Body' incorrectly extends base class static side '{ prototype: Aged.(Anonymous class); } & typeof Particle'.\n  Types of property 'prototype' are incompatible.\n    Type 'Body' is not assignable to type 'Aged.(Anonymous class) & Particle'.\n      Property 'pos' is missing in type 'Body' but required in type 'Particle'.",
         'typescript 2510: Base constructors must all have the same return type.',
         "typescript 2339: Property 'pos' does not exist on type 'Body'.",
       ]);

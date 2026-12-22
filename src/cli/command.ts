@@ -1,6 +1,7 @@
+import { isSymbolicLink, type LinkFs } from '../compiler/ts/host-face/view-link.js';
 import { runCli, type CliHost } from './run.js';
 
-interface NodeFs {
+interface NodeFs extends LinkFs {
   readFileSync(path: string, encoding: 'utf8'): string;
   writeFileSync(path: string, text: string): void;
   readdirSync(path: string): string[];
@@ -72,10 +73,14 @@ export async function runCommand(launcherVersion?: string): Promise<void> {
     },
     writeFile: (path, text) => fs.writeFileSync(path, text),
     kind(path) {
-      const stat = fs.statSync(path, { throwIfNoEntry: false });
-      if (stat === undefined) return undefined;
-      return stat.isDirectory() ? 'directory' : stat.isFile() ? 'file' : undefined;
+      try {
+        const stat = fs.statSync(path, { throwIfNoEntry: false });
+        return stat?.isDirectory() ? 'directory' : stat?.isFile() ? 'file' : undefined;
+      } catch {
+        return undefined;
+      }
     },
+    isSymbolicLink: (path) => isSymbolicLink(fs, path),
     list: (path) => fs.readdirSync(path),
     stdout: (text) => void proc.stdout.write(text),
     stderr: (text) => void proc.stderr.write(text),

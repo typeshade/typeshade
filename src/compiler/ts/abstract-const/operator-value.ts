@@ -1,32 +1,32 @@
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
 
-export function bitRootValue(k: ts.SyntaxKind, ua: number, ub: number): number {
-  return k === ts.SyntaxKind.BarToken
+export function bitRootValue(k: SyntaxKind, ua: number, ub: number): number {
+  return k === SyntaxKind.BarToken
     ? (ua | ub) >>> 0
-    : k === ts.SyntaxKind.AmpersandToken
+    : k === SyntaxKind.AmpersandToken
       ? (ua & ub) >>> 0
-      : k === ts.SyntaxKind.CaretToken
+      : k === SyntaxKind.CaretToken
         ? (ua ^ ub) >>> 0
-        : k === ts.SyntaxKind.LessThanLessThanToken
+        : k === SyntaxKind.LessThanLessThanToken
           ? (ua << (ub & 31)) >>> 0
           : ua >>> (ub & 31);
 }
 
-export function operatorValue(k: ts.SyntaxKind, x: number, y: number, unsigned: boolean): number {
+export function operatorValue(k: SyntaxKind, x: number, y: number, unsigned: boolean): number {
   switch (k) {
-    case ts.SyntaxKind.PlusToken:
+    case SyntaxKind.PlusToken:
       return unsigned ? (x + y) >>> 0 : x + y;
-    case ts.SyntaxKind.MinusToken:
+    case SyntaxKind.MinusToken:
       return unsigned ? (x - y) >>> 0 : x - y;
-    case ts.SyntaxKind.AsteriskToken:
+    case SyntaxKind.AsteriskToken:
       return unsigned ? Math.imul(x, y) >>> 0 : x * y;
-    case ts.SyntaxKind.BarToken:
+    case SyntaxKind.BarToken:
       return unsigned ? (x | y) >>> 0 : x | y;
-    case ts.SyntaxKind.AmpersandToken:
+    case SyntaxKind.AmpersandToken:
       return unsigned ? (x & y) >>> 0 : x & y;
-    case ts.SyntaxKind.CaretToken:
+    case SyntaxKind.CaretToken:
       return unsigned ? (x ^ y) >>> 0 : x ^ y;
-    case ts.SyntaxKind.LessThanLessThanToken:
+    case SyntaxKind.LessThanLessThanToken:
       return unsigned ? (x << (y & 31)) >>> 0 : x << (y & 31);
     default:
       return unsigned ? x >>> (y & 31) : x >> (y & 31);

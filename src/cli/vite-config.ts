@@ -1,21 +1,35 @@
 // Edit only a static Vite plugin list; never execute a project's configuration (0085).
-import ts from 'typescript';
+import type { Expression, Node, PropertyAssignment } from 'typescript/ast';
+import {
+  isArrayLiteralExpression,
+  isAsExpression,
+  isCallExpression,
+  isExportAssignment,
+  isIdentifier,
+  isImportDeclaration,
+  isNamespaceImport,
+  isObjectLiteralExpression,
+  isParenthesizedExpression,
+  isPropertyAccessExpression,
+  isPropertyAssignment,
+  isSatisfiesExpression,
+  isSpreadElement,
+  isStringLiteral,
+  isTypeOnlyImportDeclaration,
+} from 'typescript/ast/is';
+import { withSourceUnit } from '../compiler/ts/program/compile-unit.js';
 import { appendList } from './config-edit.js';
 
-function unwrapped(node: ts.Expression): ts.Expression {
-  while (
-    ts.isParenthesizedExpression(node) ||
-    ts.isAsExpression(node) ||
-    ts.isSatisfiesExpression(node)
-  )
+function unwrapped(node: Expression): Expression {
+  while (isParenthesizedExpression(node) || isAsExpression(node) || isSatisfiesExpression(node))
     node = node.expression;
   return node;
 }
 
-function nameOf(node: ts.Expression): string | undefined {
+function nameOf(node: Expression): string | undefined {
   node = unwrapped(node);
-  if (ts.isIdentifier(node)) return node.text;
-  if (ts.isPropertyAccessExpression(node)) {
+  if (isIdentifier(node)) return node.text;
+  if (isPropertyAccessExpression(node)) {
     const object = nameOf(node.expression);
     if (object) return `${object}.${node.name.text}`;
   }
@@ -24,29 +38,26 @@ function nameOf(node: ts.Expression): string | undefined {
 
 /** Add the plugin to a static default configuration, preserving every other source range. */
 export function configureVite(file: string, text: string): string {
-  const diagnostics = ts.transpileModule(text, {
-    fileName: file,
-    reportDiagnostics: true,
-    compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext },
-  }).diagnostics;
-  if (diagnostics?.length)
-    throw new Error(`${file}: fix its syntax before running typeshade init.`);
-  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+  const source = withSourceUnit(file, text, (unit) => {
+    if (unit.syntaxErrors.length > 0)
+      throw new Error(`${file}: fix its syntax before running typeshade init.`);
+    return unit.sourceFile;
+  });
   const names = new Set<string>();
-  const collect = (node: ts.Node): void => {
-    if (ts.isIdentifier(node)) names.add(node.text);
-    ts.forEachChild(node, collect);
+  const collect = (node: Node): void => {
+    if (isIdentifier(node)) names.add(node.text);
+    node.forEachChild(collect);
   };
   collect(source);
   let plugin: string | undefined;
   const define = new Set<string>();
   for (const statement of source.statements) {
-    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier))
-      continue;
-    const bindings = statement.importClause?.namedBindings;
-    if (statement.importClause?.isTypeOnly || !bindings) continue;
+    if (!isImportDeclaration(statement) || !isStringLiteral(statement.moduleSpecifier)) continue;
+    const clause = statement.importClause;
+    const bindings = clause?.namedBindings;
+    if (clause === undefined || isTypeOnlyImportDeclaration(clause) || !bindings) continue;
     const module = statement.moduleSpecifier.text;
-    if (ts.isNamespaceImport(bindings)) {
+    if (isNamespaceImport(bindings)) {
       if (module === 'typeshade/vite') plugin = `${bindings.name.text}.typeshade`;
       if (module === 'vite') define.add(`${bindings.name.text}.defineConfig`);
     } else
@@ -57,23 +68,23 @@ export function configureVite(file: string, text: string): string {
         if (module === 'vite' && original === 'defineConfig') define.add(specifier.name.text);
       }
   }
-  const defaults = source.statements.filter(ts.isExportAssignment);
+  const defaults = source.statements.filter(isExportAssignment);
   if (defaults.length !== 1 || defaults[0]!.isExportEquals)
     throw new Error(`${file}: typeshade init needs one static default Vite configuration.`);
   let object = unwrapped(defaults[0]!.expression);
   if (
-    ts.isCallExpression(object) &&
+    isCallExpression(object) &&
     define.has(nameOf(object.expression) ?? '') &&
     object.arguments.length === 1
   )
     object = unwrapped(object.arguments[0]!);
-  if (!ts.isObjectLiteralExpression(object))
+  if (!isObjectLiteralExpression(object))
     throw new Error(
       `${file}: use a static default object or defineConfig({ ... }) before running typeshade init.`,
     );
-  const properties = new Map<string, ts.PropertyAssignment>();
+  const properties = new Map<string, PropertyAssignment>();
   for (const p of object.properties) {
-    if (!ts.isPropertyAssignment(p) || (!ts.isIdentifier(p.name) && !ts.isStringLiteral(p.name)))
+    if (!isPropertyAssignment(p) || (!isIdentifier(p.name) && !isStringLiteral(p.name)))
       throw new Error(
         `${file}: typeshade init cannot verify spreads or computed configuration properties. Configure typeshade() manually.`,
       );
@@ -83,20 +94,20 @@ export function configureVite(file: string, text: string): string {
   }
   const plugins = properties.get('plugins');
   const array = plugins ? unwrapped(plugins.initializer) : undefined;
-  if (array && !ts.isArrayLiteralExpression(array))
+  if (array && !isArrayLiteralExpression(array))
     throw new Error(`${file}: plugins must be a literal array before running typeshade init.`);
   if (
     array &&
-    ts.isArrayLiteralExpression(array) &&
+    isArrayLiteralExpression(array) &&
     plugin &&
     array.elements.some((entry) => {
-      if (ts.isSpreadElement(entry)) return false;
+      if (isSpreadElement(entry)) return false;
       const call = unwrapped(entry);
-      return ts.isCallExpression(call) && nameOf(call.expression) === plugin;
+      return isCallExpression(call) && nameOf(call.expression) === plugin;
     })
   )
     return text;
-  if (array && ts.isArrayLiteralExpression(array) && array.elements.some(ts.isSpreadElement))
+  if (array && isArrayLiteralExpression(array) && array.elements.some(isSpreadElement))
     throw new Error(
       `${file}: typeshade init cannot verify a spread plugin list. Configure typeshade() manually.`,
     );
@@ -106,7 +117,7 @@ export function configureVite(file: string, text: string): string {
     for (let i = 1; names.has(plugin); i++) plugin = `typeshadePlugin${i}`;
   }
   let changed =
-    array && ts.isArrayLiteralExpression(array)
+    array && isArrayLiteralExpression(array)
       ? appendList(text, array, source, `${plugin}()`)
       : appendList(text, object, source, `plugins: [${plugin}()]`);
   if (needsImport) {

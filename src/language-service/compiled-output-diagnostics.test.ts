@@ -147,9 +147,9 @@ declare const acc: storage<array<atomic<u32>, 1>, "read_write">;
 
   it('keeps repeated output requests out of cached document diagnostics and analysis', () => {
     let analyses = 0;
-    const service = createTypeshadeLanguageServiceWith({}, (sf, imports) => {
+    const service = createTypeshadeLanguageServiceWith({}, (...seam) => {
       analyses++;
-      return analyzeSourceFile(sf, imports);
+      return analyzeSourceFile(...seam);
     });
     service.openDocument(
       FILE,
@@ -183,9 +183,15 @@ declare const result: storage<array<u32>, "read_write">;
       ...compiled.module,
       funcs: compiled.module.funcs.map((f) => ({ ...f, portable: true })),
     });
-    const service = createTypeshadeLanguageServiceWith({}, (sf, imports) => {
-      const analysis = analyzeSourceFile(sf, imports);
-      return { ...analysis, funcs: analysis.funcs.map((f) => ({ ...f, portable: true })) };
+    const service = createTypeshadeLanguageServiceWith({}, (...seam) => {
+      const analysis = analyzeSourceFile(...seam);
+      return {
+        ...analysis,
+        result: {
+          ...analysis.result,
+          funcs: analysis.result.funcs.map((f) => ({ ...f, portable: true })),
+        },
+      };
     });
     service.openDocument(FILE, text);
     for (const target of GLSL) {

@@ -1,6 +1,7 @@
 // Implements: Rule 7.10 (docs/language-design.md; traced in reqs/).
 
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type { PrefixUnaryExpression, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../core/ir/nodes.js';
 import type { LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
@@ -8,17 +9,17 @@ import { dispatchOnTags } from './dispatch.js';
 import { isUnion } from './registry.js';
 
 export function lowerUnionUnary(
-  node: ts.PrefixUnaryExpression,
+  node: PrefixUnaryExpression,
   operand: Expr,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined | 'not-a-union-op' {
   const kind = node.operator;
   const numeric =
-    kind === ts.SyntaxKind.MinusToken ||
-    kind === ts.SyntaxKind.PlusToken ||
-    kind === ts.SyntaxKind.TildeToken;
+    kind === SyntaxKind.MinusToken ||
+    kind === SyntaxKind.PlusToken ||
+    kind === SyntaxKind.TildeToken;
   if (!numeric || !isUnion(operand.type)) return 'not-a-union-op';
   return dispatchOnTags(
     node,

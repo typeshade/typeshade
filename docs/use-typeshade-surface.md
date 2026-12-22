@@ -1944,7 +1944,7 @@ is no value here, so every call of a local function is written where the variabl
 in scope. Each variable it reads from a function around it is a parameter the emitted function
 takes ahead of its own, and every call passes it. One it writes, or that a local function it
 calls writes, is passed by reference, a pointer in WGSL and an `inout` parameter in GLSL ES
-3.00, so the write lands in the variable itself and the next call sees it:
+3.00 (for a struct or array local, a copy of the function that writes it by its name, §26), so the write lands in the variable itself and the next call sees it:
 
 ```ts
 "use typeshade";
@@ -3634,8 +3634,10 @@ one, each copy takes its space as a suffix, `Ray_at_uniform` and `Ray_at_storage
 function that reads the place by its name, with each index passed as a parameter that the call
 evaluates once: `cam.at(1.)` is `Ray_at_cam(1.0)`, which reads `cam.origin`, and
 `rays[i].at(1.)` is `Ray_at_rays_at(i, 1.0)`. The uniform block is no longer rebuilt whole at
-the call, and a method on an element of an emulated storage binding compiles. A local stays an
-`in` copy on GLSL ES 3.00, which has no reference that only reads.
+the call, and a method on an element of an emulated storage binding compiles. GLSL ES 3.00 declares a struct
+or fixed-size array local that a call takes as a place at module scope, under a name of the
+compiler's own, and calls the copy that reads it by that name (change 0199): `acc.sum()` on a
+local `acc` of `fs` is `Acc_sum_fs_acc()`, which reads `fs_acc.v[i]`.
 
 A copy also remains where the place can change while the method runs: when the method, or a
 function it calls, writes the place by its name; when another argument of the call is a
@@ -3740,7 +3742,8 @@ through `ps`.
 shape: `next()` advances the state and returns the draw. The reference is what carries the object
 back, so the return is free, and the emitted function is WGSL's own idiom for a generator,
 `fn Rng_next(self_: ptr<function, Rng>) -> f32`, and GLSL ES 3.00's, `float Rng_next(inout Rng
-self_)`. On its own line the value is dropped and the write kept; anywhere a value goes, it is
+self_)`, when its object is no local. For the local `rng` below, GLSL ES 3.00 calls
+`Rng_next_fs_rng()`, which writes `fs_rng` by its name (change 0199). On its own line the value is dropped and the write kept; anywhere a value goes, it is
 one.
 
 ```ts
@@ -8985,7 +8988,9 @@ The plugin rewrites a view when its module changes, in `vite dev` and in `vite b
 checkout `tsc` often runs before Vite (create-vite's `build` script is `tsc && vite build`), so
 `typeshade sync` writes every view first; `typeshade sync --check` fails on one that is missing or
 stale. A change to a comment alone makes the view stale. The views are generated files, and
-git-ignored.
+git-ignored. When a view is missing or stale and a symbolic link stands at its path, no view is
+written. The plugin fails the build and `typeshade sync` exits 1, each with an error that names the
+link. The file that the link names keeps its text.
 
 **The default export is the program.** A module's host import has one more export than the module
 writes: its default export is the compiled program's manifest (§69), which the view types as
@@ -12146,7 +12151,8 @@ they stay.
 file or of a namespace writes a field or an element of its parameter, calls `push` or `fill` on
 it, calls a method that writes its object, or hands it to a parameter that another function
 writes. The compiler reads that from the function (`isWrittenObjectParameter`) and passes the caller's place.
-WGSL takes a pointer, `advance(&rays[id.x], 2.0)`. GLSL ES 3.00 takes an `inout` parameter. The
+WGSL takes a pointer, `advance(&rays[id.x], 2.0)`. GLSL ES 3.00 takes an `inout` parameter, or, for a module
+variable or a moved local (§26), a copy of the function that writes it by its name. The
 author writes neither mark, and no `*` or `&`. A field is reached as `r.origin`, the way a
 method reaches `this.origin` (§26).
 
@@ -12530,7 +12536,7 @@ of the function around it as it does any variable it captures (§14): it takes t
 value while it only reads it, and by reference once it writes it. Inside it, the parameter is
 the caller's object, handed on as itself. `scaleBoth` above is the form. WGSL hands the pointer
 on, `scaleBoth_scale(xs, k)` with `xs: ptr<function, array<f32, 2>>`, and GLSL ES 3.00 the
-`inout` parameter. The call of the local function counts the captured objects as arguments in
+`inout` parameter, or a copy of the function that writes a moved local (§26) by its name. The call of the local function counts the captured objects as arguments in
 the check above.
 
 **Which functions take the caller's object.** At stage 1, a function of the file or of a

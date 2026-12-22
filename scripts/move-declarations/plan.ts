@@ -1,6 +1,6 @@
 import { dirname, relative } from 'node:path/posix';
 import type { MoveReport } from '../move-purity/check-move.js';
-import { createSide } from '../move-purity/side-program.js';
+import { withSide } from '../move-purity/side-program.js';
 import { lineCount, lineLimitOf } from '../file-size-policy.js';
 import type { MoveOptions } from './arguments.js';
 import { checkComments, surfaceNames } from './comment-ban.js';
@@ -22,7 +22,7 @@ import {
   checkReportClean,
 } from './source-guards.js';
 import type { Workspace } from './workspace.js';
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
 
 export interface PlannedUnit {
   readonly names: readonly string[];
@@ -69,10 +69,12 @@ export async function planMove(
 ): Promise<MovePlan> {
   const { source, target } = checkPaths(workspace, options);
   checkNotCitedByLine(workspace.base, source);
-  const side = createSide(workspace.root, workspace.base);
-  const analysis = analyzeReferences(side, source);
-  const selection = selectUnits(analysis, options.names, options.closure);
-  checkClean(side, analysis, selection);
+  const { analysis, selection } = withSide(workspace.root, workspace.base, (side) => {
+    const analysis = analyzeReferences(side, source);
+    const selection = selectUnits(analysis, options.names, options.closure);
+    checkClean(side, analysis, selection);
+    return { analysis, selection };
+  });
   checkBlockers(selection, source);
   checkLocations(analysis, selection, source, target);
   const { moved } = selection;
@@ -115,7 +117,7 @@ export async function planMove(
       .sort((a, b) => a - b)
       .map((index) => ({
         names: analysis.units[index]!.names,
-        kind: ts.SyntaxKind[analysis.units[index]!.node.kind]!,
+        kind: SyntaxKind[analysis.units[index]!.node.kind]!,
         line: analysis.units[index]!.line,
         lines: lineOf(index),
         pulled: selection.pulled.has(index),

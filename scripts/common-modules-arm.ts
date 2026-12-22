@@ -21,7 +21,7 @@
 // elements at exactly `i`; Rule 11.8) is reported, and allowed only for the functions listed in
 // `REFUSED_ON`.
 //
-//   TYPESHADE_CHROMIUM=/path/to/headless_shell TYPESHADE_DIFF_ARMS=common bun scripts/gpu-differential.ts
+//   TYPESHADE_CHROMIUM=/path/to/headless_shell TYPESHADE_DIFF_ARMS=common bun run gate:differential
 
 import type { Page } from 'playwright';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -37,6 +37,7 @@ import type { ModuleDecl } from '../src/core/ir/index.js';
 import { compileModule } from '../src/core/oracle.js';
 import { determinismReport } from '../src/core/passes/determinism.js';
 import { COMMON_MODULES, publicName } from './bake-common-modules.js';
+import { bunBuild } from './bun-build/client.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (file: string): string | undefined =>
@@ -328,20 +329,9 @@ function compare(
 
 // ─── the page ────────────────────────────────────────────────────────────────────────────────
 
-/** The part of Bun's bundler this uses. */
-interface Bundler {
-  build(o: { entrypoints: string[]; target: 'browser'; format: 'esm'; minify: boolean }): Promise<{
-    success: boolean;
-    logs: unknown[];
-    outputs: { text(): Promise<string> }[];
-  }>;
-}
-
 /** The host face of a module and the runtime's `configure`, bundled for the browser as a
  *  consumer's bundler bundles them, as one script that sets `globalThis.__common`. */
 async function bundleOf(dir: string): Promise<string> {
-  const bun = (globalThis as { Bun?: Bundler }).Bun;
-  if (bun === undefined) throw new Error('the common-module arm needs Bun: run it with bun');
   const tmp = mkdtempSync(join(tmpdir(), 'typeshade-common-'));
   try {
     const entry = join(tmp, 'entry.ts');
@@ -351,14 +341,14 @@ async function bundleOf(dir: string): Promise<string> {
         `import { configure } from ${JSON.stringify(join(ROOT, 'src/runtime.ts'))};\n` +
         `(globalThis as Record<string, unknown>).__common = { m, configure };\n`,
     );
-    const built = await bun.build({
+    const built = await bunBuild({
       entrypoints: [entry],
       target: 'browser',
       format: 'esm',
       minify: false,
     });
     if (!built.success) throw new Error(`bundling ${dir} failed: ${JSON.stringify(built.logs)}`);
-    return await built.outputs[0]!.text();
+    return built.outputs[0]!.text;
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }

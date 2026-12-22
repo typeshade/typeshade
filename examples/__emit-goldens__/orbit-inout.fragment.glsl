@@ -7,36 +7,37 @@ struct Body {
   vec2 vel;
   float spin;
 };
-void Body_step(inout Body self_, float dt) {
-  self_.at = (self_.at + (self_.vel * dt));
-  self_.vel = (self_.vel * 0.985);
+Body fs_b;
+void Body_step_fs_b(float dt) {
+  fs_b.at = (fs_b.at + (fs_b.vel * dt));
+  fs_b.vel = (fs_b.vel * 0.985);
 }
 
-void Body_turn(inout Body self_, float dt) {
-  float a = (self_.spin * dt);
+void Body_turn_fs_b(float dt) {
+  float a = (fs_b.spin * dt);
   float c = cos(a);
   float s = sin(a);
-  self_.vel = vec2(((self_.vel.x * c) - (self_.vel.y * s)), ((self_.vel.x * s) + (self_.vel.y * c)));
+  fs_b.vel = vec2(((fs_b.vel.x * c) - (fs_b.vel.y * s)), ((fs_b.vel.x * s) + (fs_b.vel.y * c)));
 }
 
-void Body_advance(inout Body self_, float dt) {
-  Body_turn(self_, dt);
-  Body_step(self_, dt);
+void Body_advance_fs_b(float dt) {
+  Body_turn_fs_b(dt);
+  Body_step_fs_b(dt);
 }
 layout(location = 0) out vec4 _ret;
 
 void main() {
   vec4 frag = gl_FragCoord;
   vec2 uv = (fract((frag.xy * 0.01)) - vec2(0.5));
-  Body b = Body(uv, (vec2((-uv.y), uv.x) * 0.4), 2.2);
-  Body_advance(b, 0.05);
-  Body_advance(b, 0.05);
-  Body_advance(b, 0.05);
-  Body_advance(b, 0.05);
-  Body_advance(b, 0.05);
-  Body_advance(b, 0.05);
-  Body_advance(b, 0.05);
-  Body_advance(b, 0.05);
-  float glow = (1.0 - smoothstep(0.0, 0.6, length(b.at)));
-  _ret = vec4(glow, ((glow * 0.4) + (b.spin * 0.1)), (0.6 - (glow * 0.3)), 1.0);
+  fs_b = Body(uv, (vec2((-uv.y), uv.x) * 0.4), 2.2);
+  Body_advance_fs_b(0.05);
+  Body_advance_fs_b(0.05);
+  Body_advance_fs_b(0.05);
+  Body_advance_fs_b(0.05);
+  Body_advance_fs_b(0.05);
+  Body_advance_fs_b(0.05);
+  Body_advance_fs_b(0.05);
+  Body_advance_fs_b(0.05);
+  float glow = (1.0 - smoothstep(0.0, 0.6, length(fs_b.at)));
+  _ret = vec4(glow, ((glow * 0.4) + (fs_b.spin * 0.1)), (0.6 - (glow * 0.3)), 1.0);
 }

@@ -1,9 +1,11 @@
-import ts from 'typescript';
+import { ScriptTarget } from 'typescript/ast';
+import { ModuleKind } from 'typescript/sync';
 import { describe, expect, it } from 'bun:test';
 import { bothTake, NO_LIBRARY_WARNING } from '../testing/both-halves.js';
 import { steppedResult } from '../testing/stepped-run.js';
 import { compileModule } from './oracle.js';
 import { compileModuleJs } from './cpu-codegen.js';
+import { withSharedApi } from '../compiler/ts/program/session.js';
 
 function column(values: number[]): number[] {
   ['x', 'y', 'z', 'w'].slice(0, values.length).forEach((name, i) =>
@@ -21,9 +23,11 @@ const matrix =
     Array.from({ length: cols }, (_, c) => column(xs.slice(c * rows, c * rows + rows)));
 
 function typescriptValue(source: string, x: number): number {
-  const js = ts.transpileModule(source.replace('"use typeshade";', ''), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-  }).outputText;
+  const js = withSharedApi((api) =>
+    api.transpileModule(source.replace('"use typeshade";', ''), {
+      compilerOptions: { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022 },
+    }),
+  ).outputText;
   const exports: Record<string, (x: number) => number> = {};
   new Function('exports', 'f32', 'mat2x2', 'mat3x4', js)(
     exports,
