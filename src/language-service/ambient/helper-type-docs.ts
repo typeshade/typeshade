@@ -15,7 +15,7 @@ export const HELPER_TYPE_DOCS: Readonly<Record<string, TsDocParts>> = {
       { name: 'C', text: 'The type of the third argument, if the builtin has one.' },
     ],
   },
-  Swizzle: {
+  VecSwizzles: {
     summary:
       'The picks of two, three and four components of one letter family, such as `xy` or `rgb`. A vector extends it once for `xyzw` and once for `rgba`.',
     typeParams: [

@@ -1360,7 +1360,7 @@ A name a `const` binds to a `Math` member is a declaration of the file and wins 
 | type machinery   | `TexelCoord3`            | a 3d or array texel coordinate, the same union one component wider                    |
 | type machinery   | `BitcastArg`             | what `bitcast<T>` reads, derived from the type argument                               |
 | type machinery   | `VecElemOf`              | a vector type's element kind, keyed on `keyof`                                        |
-| type machinery   | `Swizzle`                | the picks of two to four components of one letter family                              |
+| type machinery   | `VecSwizzles`            | the picks of two to four components of one letter family                              |
 | type machinery   | `VecFor2`                | the `vec2` alias of an element type                                                   |
 | type machinery   | `VecFor3`                | the `vec3` alias of an element type                                                   |
 | type machinery   | `VecFor4`                | the `vec4` alias of an element type                                                   |

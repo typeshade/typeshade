@@ -3,7 +3,7 @@ import { AMBIENT_LIB_URI } from './host.js';
 import { VEC_TYPE_ELEM } from './ambient/vector-types.js';
 
 const MULTI_SWIZZLE = /^(?:[xyzw]{2,4}|[rgba]{2,4})$/;
-const SWIZZLE_HELPER = 'Swizzle';
+const SWIZZLE_HELPER = 'VecSwizzles';
 
 function receiverOf(checker: ts.TypeChecker, name: ts.Node): ts.Type | undefined {
   const parent = name.parent;

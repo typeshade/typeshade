@@ -36,7 +36,7 @@ function swizzleBases(n: 2 | 3 | 4, elem: VecElem): string {
   const vectors = VEC_ARITIES.map((k) => vecTypeName(elem, k)).join(', ');
   return SWIZZLE_FAMILIES.map((family) => {
     const letters = [...family.slice(0, n)].map((c) => `'${c}'`).join(' | ');
-    return `Swizzle<${letters}, ${vectors}>`;
+    return `VecSwizzles<${letters}, ${vectors}>`;
   }).join(',\n    ');
 }
 
@@ -100,7 +100,7 @@ type Record<K extends keyof any, T> = { [P in K]: T }
 // to know the incantation.
 type AnyClass = new (...args: any[]) => object
 
-type Swizzle<L extends string, V2, V3, V4> = { [K in \`\${L}\${L}\`]: V2 } & {
+type VecSwizzles<L extends string, V2, V3, V4> = { [K in \`\${L}\${L}\`]: V2 } & {
   [K in \`\${L}\${L}\${L}\`]: V3
 } & { [K in \`\${L}\${L}\${L}\${L}\`]: V4 }
 

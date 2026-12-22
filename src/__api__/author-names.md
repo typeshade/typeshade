@@ -45,7 +45,6 @@ StorageBufferAccess
 StorageFormat
 StorageTexel
 String
-Swizzle
 Symbol
 SymbolConstructor
 TAU
@@ -58,6 +57,7 @@ VecElemOf
 VecFor2
 VecFor3
 VecFor4
+VecSwizzles
 WriteOnlyStorageFormat
 abs
 acos

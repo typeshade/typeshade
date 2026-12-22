@@ -148,7 +148,7 @@ describe('hover, rename, references and tokens of a swizzle', () => {
   });
 });
 
-describe('the Swizzle helper of the ambient library', () => {
+describe('the VecSwizzles helper of the ambient library', () => {
   const ELEMS: readonly VecElem[] = ['f32', 'i32', 'u32', 'f64', 'bool'];
 
   function expectedMembers(n: 2 | 3 | 4, elem: VecElem): Map<string, string> {
@@ -208,16 +208,21 @@ describe('the Swizzle helper of the ambient library', () => {
     }
   });
 
-  it('an author who names Swizzle without declaring it is told that the library declares it', () => {
-    const source = `"use typeshade";\nfunction f(v: vec3) {\n  const a: Swizzle = v;\n}\n`;
+  it('an author who names VecSwizzles without declaring it is told that the library declares it', () => {
+    const source = `"use typeshade";\nfunction f(v: vec3) {\n  const a: VecSwizzles = v;\n}\n`;
     const sentence =
-      'TS8002: "Swizzle" is not a shader type: the library declares it for TypeScript\'s own use.';
+      'TS8002: "VecSwizzles" is not a shader type: the library declares it for TypeScript\'s own use.';
     const halves = bothHalves(source);
     expect(halves.compiler).toEqual([`typeshade ${sentence}`]);
     expect(halves.editor).toEqual([
-      "typescript 2314: Generic type 'Swizzle' requires 4 type argument(s).",
+      "typescript 2314: Generic type 'VecSwizzles' requires 4 type argument(s).",
       `typeshade ${sentence}`,
     ]);
+  });
+
+  it('an author type named Swizzle in a file with no import or export shows no diagnostic', () => {
+    const source = `"use typeshade";\ntype Swizzle = vec3;\nfunction f(v: Swizzle) {\n  return v.xy;\n}\n`;
+    expect(bothTake(source, { fileName: MAIN }).editor).toEqual([]);
   });
 
   const labels = (source: string, needle: string): string[] => {
@@ -233,10 +238,10 @@ describe('the Swizzle helper of the ambient library', () => {
     );
   });
 
-  it('completion does not offer Swizzle, and does offer an author type of that name', () => {
+  it('completion does not offer VecSwizzles, and does offer an author type of that name', () => {
     const source = `"use typeshade";\nexport function f(v: ) {}\n`;
-    expect(labels(source, 'v: ')).not.toContain('Swizzle');
-    const own = `"use typeshade";\nexport class Swizzle { a: f32 }\nexport function f(v: ) {}\n`;
-    expect(labels(own, 'v: ')).toContain('Swizzle');
+    expect(labels(source, 'v: ')).not.toContain('VecSwizzles');
+    const own = `"use typeshade";\nexport class VecSwizzles { a: f32 }\nexport function f(v: ) {}\n`;
+    expect(labels(own, 'v: ')).toContain('VecSwizzles');
   });
 });

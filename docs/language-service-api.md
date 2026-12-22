@@ -850,7 +850,7 @@ hand-written declarations (see the Playground audit): TS2304 (`builtin` not foun
   swizzles: `v.yx`, `v.xx`, `v.zyx` and `c.bgra`, one to four picks of one family within its
   size, each typed by its length (`vec2` for two). Each vector type is an interface of its own.
   It writes out the single components, and it takes the longer picks from one mapped type over
-  template-literal keys, `Swizzle` (change 0201, amendment 11). Measured on 2026-12-22, `tsc`
+  template-literal keys, `VecSwizzles` (change 0201, amendments 11 and 12). Measured on 2026-12-22, `tsc`
   checked the 128 example programs one by one in 16.7 to 18.1 s with that type and in 18.1 to
   20.3 s with each pick written out, on TypeScript 5.6.3; on 6.0.3 the two differ by less than
   the spread of the runs. A
@@ -1203,8 +1203,8 @@ The ambient file, for either adapter (change 0143):
   TypeScript 5. `SHADE_DTS` and `dist/shade.d.ts` hold neither line, because the second turns off
   the default library for every program that includes the file.
 - The members `v.xy`, `v.rgb` and the other picks of two to four components come from one helper,
-  `Swizzle`, so TypeScript gives no declaration for them. Go to definition on one opens the
-  declaration of the vector's interface. Completion does not offer `Swizzle`.
+  `VecSwizzles`, so TypeScript gives no declaration for them. Go to definition on one opens the
+  declaration of the vector's interface. Completion does not offer `VecSwizzles`.
 - TypeScript 6.0.3 no longer reads that line. So the host also writes a `tsconfig.json` beside
   the file, with `{"compilerOptions":{"noLib":true,"types":[]},"files":["lib.typeshade.d.ts"]}`
   (the file's own name). With `noLib` and no type packages the file shows no diagnostic on
