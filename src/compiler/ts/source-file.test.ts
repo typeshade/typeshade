@@ -59,7 +59,7 @@ describe('Phase 1 — "use typeshade" directive', () => {
       "use typeshade";
       function f(): void {}
     `;
-    expect(findUseTypeshadeDirective(source, 'm.ts')).toBeDefined();
+    expect(findUseTypeshadeDirective(source)).toBeDefined();
     expect(compileTsSource(source).hasDirective).toBe(true);
   });
 
@@ -155,27 +155,27 @@ describe('Phase 1 — "use typeshade" directive', () => {
 
   it('findUseTypeshadeDirective returns the span of the statement', () => {
     const source = `\n"use typeshade";\nconst x = 1;`;
-    const span = findUseTypeshadeDirective(source, 't.ts');
+    const span = findUseTypeshadeDirective(source);
     expect(span).toEqual({ start: 1, length: '"use typeshade";'.length });
-    expect(hasUseTypeshadeDirective(source, 't.ts')).toBe(true);
+    expect(hasUseTypeshadeDirective(source)).toBe(true);
   });
 
   it('findUseTypeshadeDirective counts a leading byte order mark in the span', () => {
     const source = '\uFEFF"use typeshade";\nconst x = 1;';
-    expect(findUseTypeshadeDirective(source, 't.ts')).toEqual({
+    expect(findUseTypeshadeDirective(source)).toEqual({
       start: 1,
       length: '"use typeshade";'.length,
     });
   });
 
   it('findUseTypeshadeDirective returns undefined when absent', () => {
-    expect(findUseTypeshadeDirective('const x = 1;', 't.ts')).toBeUndefined();
-    expect(hasUseTypeshadeDirective('const x = 1;', 't.ts')).toBe(false);
+    expect(findUseTypeshadeDirective('const x = 1;')).toBeUndefined();
+    expect(hasUseTypeshadeDirective('const x = 1;')).toBe(false);
   });
 
   it('findUseTypeshadeDirective ignores a directive inside a nested scope', () => {
     const source = 'function f() {\n  "use typeshade";\n}';
-    expect(findUseTypeshadeDirective(source, 't.ts')).toBeUndefined();
+    expect(findUseTypeshadeDirective(source)).toBeUndefined();
   });
 
   it('answers a text that never says use typeshade without a request', () => {
