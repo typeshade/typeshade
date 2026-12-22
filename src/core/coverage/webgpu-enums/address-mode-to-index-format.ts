@@ -97,13 +97,13 @@ export const ADDRESS_MODE_TO_INDEX_FORMAT_ROWS: readonly Row[] = [
       'src/runtime/host/draw-painters.ts#webgpuPainter~"alphaMode: \'opaque\'"; src/runtime/runtime/frame.ts#viewOf; src/rhi/webgpu.ts#WebGpuDevice.currentTexture; src/runtime/gl-draw/record-pass.ts#recordPass~"currentTexture"; docs/language-design.md:906',
     note: '2 members. the host configures; the call layer draws opaque (Rule 8.24)',
     webgpu: raw(
-      'createRuntime({ device })',
+      'createDevice({ device })',
       'the host configures its own canvas context with the device it passes in, and passes the context as a colour target (`viewOf` of `src/runtime/runtime/frame.ts`)',
     ),
     webgl2: andGap(
       raw(
-        'createRuntime({ device })',
-        'the host creates the WebGL2 context with its attributes and passes it in (`createRuntime` of `src/runtime/runtime.ts`, the `isWebGl2(options.device)` branch); the pass takes the context as its canvas target (`recordPass` of `src/runtime/gl-draw/record-pass.ts`)',
+        'createDevice({ device })',
+        'the host creates the WebGL2 context with its attributes and passes it in (`createDevice` of `src/runtime/runtime.ts`, the `isWebGl2(options.device)` branch); the pass takes the context as its canvas target (`recordPass` of `src/runtime/gl-draw/record-pass.ts`)',
       ),
       8,
       'the context attributes alpha and premultipliedAlpha are set by the host (table D)',
@@ -116,10 +116,10 @@ export const ADDRESS_MODE_TO_INDEX_FORMAT_ROWS: readonly Row[] = [
     name: '`GPUCanvasToneMappingMode`',
     covers: ['GPUCanvasToneMappingMode'],
     evidence:
-      'src/runtime/host/draw-painters.ts#webgpuPainter~"ctx.configure("; src/runtime/runtime.ts#RuntimeOptions',
+      'src/runtime/host/draw-painters.ts#webgpuPainter~"ctx.configure("; src/runtime/device/types.ts#DeviceOptions',
     note: '2 members.',
     webgpu: raw(
-      'createRuntime({ device })',
+      'createDevice({ device })',
       'the host configures toneMapping on its own canvas context, made with the device it passes in (src/runtime/runtime.ts:51-58, 100-101)',
     ),
     webgl2: na('a WebGPU canvas option; WebGL2 canvases have no tone mapping'),
@@ -173,12 +173,12 @@ export const ADDRESS_MODE_TO_INDEX_FORMAT_ROWS: readonly Row[] = [
     name: '`GPUDeviceLostReason`',
     covers: ['GPUDeviceLostReason'],
     evidence:
-      'src/core/host-entry.ts#GpuDevice.lost; src/runtime/runtime.ts#SubmitResult|Runtime.info',
+      'src/core/host-entry.ts#GpuDevice.lost; src/runtime/runtime.ts#SubmitResult; src/runtime/device/types.ts#Device.info',
     note: '2 members. see GPUDevice.lost',
     webgpu: andGap(
       raw(
-        'Runtime.device',
-        'the host reads the loss reason through rt.device.lost; the call layer ignores its value (src/core/host-entry.ts#GpuDevice.lost)',
+        'Device.native',
+        'the host reads the loss reason through device.native.lost; the call layer ignores its value (src/core/host-entry.ts#GpuDevice.lost)',
       ),
       8,
       'no typed surface reports the loss reason to the host; the call layer requests a new device once one is lost (src/runtime/runtime.ts:769)',

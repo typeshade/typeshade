@@ -108,7 +108,7 @@ export class FrameImpl implements Frame {
 
   async submit(): Promise<SubmitResult> {
     if (this.#submitted)
-      throw new TypeError('This frame was submitted already; make a new one with rt.frame().');
+      throw new TypeError('This frame was submitted already; make a new one with device.frame().');
     this.#submitted = true;
     const read = this.rt.recording(this.#own, () => this.rt.takeConsole(this.#enc));
     const done = this.scoped(() => this.rt.rhi.submit([this.#enc]), false);

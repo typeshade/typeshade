@@ -30,9 +30,9 @@
     "bytes": 73715,
     "floor": 19000,
     "split": {
-      "initial": 71036,
+      "initial": 70991,
       "floor": 21700,
-      "total": 72797
+      "total": 72730
     }
   },
   "typeshade/random": {
