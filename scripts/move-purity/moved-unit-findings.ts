@@ -1,5 +1,16 @@
 import { dirname } from 'node:path/posix';
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type { CallExpression, Node, Statement } from 'typescript/ast';
+import {
+  isCallExpression,
+  isExpressionStatement,
+  isIdentifier,
+  isMetaProperty,
+  isStringLiteralLikeNode,
+  isTemplateHead,
+  isTemplateMiddle,
+  isTemplateTail,
+} from 'typescript/ast/is';
 import { fileClassOf } from './file-class.js';
 import { finding, type Finding } from './finding.js';
 import type { Side } from './side-program.js';
@@ -7,50 +18,50 @@ import { testMoveFindings } from './test-moves.js';
 import { isTestCall } from './test-calls.js';
 import type { Unit } from './units.js';
 
-function titleOf(node: ts.Statement): string {
-  const call = ts.isExpressionStatement(node) ? node.expression : undefined;
-  const first = call !== undefined && ts.isCallExpression(call) ? call.arguments[0] : undefined;
+function titleOf(node: Statement): string {
+  const call = isExpressionStatement(node) ? node.expression : undefined;
+  const first = call !== undefined && isCallExpression(call) ? call.arguments[0] : undefined;
   if (first === undefined) return '(untitled)';
-  return ts.isStringLiteralLike(first) ? first.text : first.getText(node.getSourceFile());
+  return isStringLiteralLikeNode(first) ? first.text : first.getText(node.getSourceFile());
 }
 
 const nameOf = (unit: Unit): string => unit.names.join(', ') || '(unnamed)';
 
 const isRelative = (text: string): boolean => /^\.\.?\//.test(text);
 
-function dynamicSpecifierReason(call: ts.CallExpression): string | undefined {
+function dynamicSpecifierReason(call: CallExpression): string | undefined {
   const first = call.arguments[0];
-  if (first === undefined || !ts.isStringLiteralLike(first)) return 'a dynamic specifier';
+  if (first === undefined || !isStringLiteralLikeNode(first)) return 'a dynamic specifier';
   return isRelative(first.text)
     ? `the relative specifier ${JSON.stringify(first.text)}`
     : undefined;
 }
 
-export function locationReason(node: ts.Node, directoryChanged: boolean): string | undefined {
+export function locationReason(node: Node, directoryChanged: boolean): string | undefined {
   let reason: string | undefined;
-  const visit = (current: ts.Node): void => {
+  const visit = (current: Node): void => {
     if (reason !== undefined) return;
-    if (ts.isMetaProperty(current)) reason = 'import.meta';
-    else if (ts.isIdentifier(current) && current.text === '__filename') reason = current.text;
+    if (isMetaProperty(current)) reason = 'import.meta';
+    else if (isIdentifier(current) && current.text === '__filename') reason = current.text;
     else if (directoryChanged) {
-      if (ts.isIdentifier(current) && current.text === '__dirname') reason = current.text;
+      if (isIdentifier(current) && current.text === '__dirname') reason = current.text;
       else if (
-        ts.isCallExpression(current) &&
-        (current.expression.kind === ts.SyntaxKind.ImportKeyword ||
-          (ts.isIdentifier(current.expression) && current.expression.text === 'require'))
+        isCallExpression(current) &&
+        (current.expression.kind === SyntaxKind.ImportKeyword ||
+          (isIdentifier(current.expression) && current.expression.text === 'require'))
       ) {
         reason = dynamicSpecifierReason(current);
       } else if (
-        (ts.isStringLiteralLike(current) ||
-          ts.isTemplateHead(current) ||
-          ts.isTemplateMiddle(current) ||
-          ts.isTemplateTail(current)) &&
+        (isStringLiteralLikeNode(current) ||
+          isTemplateHead(current) ||
+          isTemplateMiddle(current) ||
+          isTemplateTail(current)) &&
         isRelative(current.text)
       ) {
         reason = `the relative path ${JSON.stringify(current.text)}`;
       }
     }
-    ts.forEachChild(current, visit);
+    current.forEachChild(visit);
   };
   visit(node);
   return reason;

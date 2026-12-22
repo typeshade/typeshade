@@ -1,5 +1,5 @@
 import { optionalBindingOf, rawRead } from './bindings.js';
-import type ts from 'typescript';
+import type { Expression, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { LoweringScope } from '../../context.js';
@@ -7,8 +7,8 @@ import { TS_CODES } from '../../codes.js';
 import { pushDiag } from './diagnostic.js';
 
 export function lowerOptionalOperand(
-  node: ts.Expression,
-  sourceFile: ts.SourceFile,
+  node: Expression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
@@ -19,8 +19,8 @@ export function lowerOptionalOperand(
 
 export function once(
   value: Expr,
-  node: ts.Expression,
-  sourceFile: ts.SourceFile,
+  node: Expression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {

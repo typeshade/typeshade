@@ -1,4 +1,64 @@
-import ts from 'typescript';
+import { NodeFlags, SyntaxKind } from 'typescript/ast';
+import type {
+  ArrayLiteralExpression,
+  CallExpression,
+  Identifier,
+  ModuleBlock,
+  Node,
+  SourceFile,
+  TemplateExpression,
+  VariableStatement,
+} from 'typescript/ast';
+import {
+  findAncestor,
+  isArrayLiteralExpression,
+  isArrowFunction,
+  isAsExpression,
+  isAwaitExpression,
+  isBinaryExpression,
+  isCallExpression,
+  isCaseClause,
+  isConditionalExpression,
+  isDecorator,
+  isDoStatement,
+  isElementAccessExpression,
+  isExpressionStatement,
+  isForInStatement,
+  isForOfStatement,
+  isFunctionLike,
+  isHeritageClause,
+  isIdentifier,
+  isIfStatement,
+  isMethodDeclaration,
+  isModuleBlock,
+  isModuleDeclaration,
+  isNewExpression,
+  isNonNullExpression,
+  isObjectLiteralExpression,
+  isParenthesizedExpression,
+  isPostfixUnaryExpression,
+  isPrefixUnaryExpression,
+  isPropertyAccessExpression,
+  isPropertyAssignment,
+  isPropertyDeclaration,
+  isReturnStatement,
+  isSatisfiesExpression,
+  isSourceFile,
+  isSpreadElement,
+  isStringLiteral,
+  isStringLiteralLikeNode,
+  isSwitchStatement,
+  isTaggedTemplateExpression,
+  isTemplateExpression,
+  isThrowStatement,
+  isTryStatement,
+  isTypeNode,
+  isTypeReferenceNode,
+  isVariableDeclaration,
+  isVariableStatement,
+  isWhileStatement,
+  isYieldExpression,
+} from 'typescript/ast/is';
 import { STAGE_CALLEES, looseStageCallOf } from './stage-call.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { ATTRIBUTE_NAMES, checkDeclarationDecorators } from './builtin-check.js';
@@ -12,7 +72,6 @@ import {
   refuseNamespaceStatement,
   statementRefusal,
 } from './namespaces.js';
-import { mixinAppliedBy } from './mixins.js';
 import { foreignNameRemedy } from './foreign-names.js';
 import {
   LIBRARY_TYPE_NAMES,
@@ -28,11 +87,21 @@ import { unknownFunctionSentence } from './unknown-sentences.js';
 import { internalOpOf } from './internal-ops.js';
 import { ARRAY_CONSTRUCTORS, arrayReadAsConstructor } from './lower/array-constructor/form.js';
 import { builtinValueNames } from './builtin-names.js';
+import { asyncOrGeneratorRefusal, isAsyncOrGenerator } from './semantic/async-generator.js';
+import { markRefused, refusedBySemantics, refusedNodesOf } from './semantic/refused-nodes.js';
+import { refuseListSpread } from './semantic/list-spreads.js';
+export { nameListSpread } from './semantic/list-spreads.js';
+export {
+  carryRefusals,
+  refusalWithin,
+  refusedBySemantics,
+  refusedVars,
+} from './semantic/refused-nodes.js';
 
 function push(
   diagnostics: TsCompilerDiagnostic[],
-  sourceFile: ts.SourceFile,
-  node: ts.Node,
+  sourceFile: SourceFile,
+  node: Node,
   message: string,
   code: TsCode,
 ): void {
@@ -40,25 +109,19 @@ function push(
   markRefused(sourceFile, node);
 }
 
-function markRefused(sourceFile: ts.SourceFile, node: ts.Node): void {
-  const refused = REFUSED.get(sourceFile) ?? new Set<ts.Node>();
-  refused.add(node);
-  REFUSED.set(sourceFile, refused);
-}
-
-export function isConsoleArgument(node: ts.Node): boolean {
+export function isConsoleArgument(node: Node): boolean {
   const call = node.parent;
   return (
     call !== undefined &&
-    ts.isCallExpression(call) &&
+    isCallExpression(call) &&
     call.arguments.some((a) => a === node) &&
-    ts.isPropertyAccessExpression(call.expression) &&
-    ts.isIdentifier(call.expression.expression) &&
+    isPropertyAccessExpression(call.expression) &&
+    isIdentifier(call.expression.expression) &&
     call.expression.expression.text === 'console'
   );
 }
 
-function consoleRemedy(node: ts.TemplateExpression, sourceFile: ts.SourceFile): string {
+function consoleRemedy(node: TemplateExpression, sourceFile: SourceFile): string {
   const parts: string[] = [];
   const text = (t: string): void => {
     if (t.trim() !== '') parts.push(JSON.stringify(t.trim()));
@@ -72,36 +135,32 @@ function consoleRemedy(node: ts.TemplateExpression, sourceFile: ts.SourceFile): 
 }
 
 function dynamicImportOf(
-  node: ts.Node,
-): { call: ts.CallExpression; at: ts.Node; specifier: string } | undefined {
-  if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+  node: Node,
+): { call: CallExpression; at: Node; specifier: string } | undefined {
+  if (isCallExpression(node) && node.expression.kind === SyntaxKind.ImportKeyword) {
     const arg = node.arguments[0];
-    return arg !== undefined && ts.isStringLiteralLike(arg)
+    return arg !== undefined && isStringLiteralLikeNode(arg)
       ? { call: node, at: arg, specifier: arg.text }
       : { call: node, at: node, specifier: './file.shade.ts' };
   }
   const call = node.parent;
   if (
-    ts.isIdentifier(node) &&
+    isIdentifier(node) &&
     node.text === 'require' &&
     call !== undefined &&
-    ts.isCallExpression(call) &&
+    isCallExpression(call) &&
     call.expression === node
   ) {
     const arg = call.arguments[0];
-    if (arg !== undefined && ts.isStringLiteralLike(arg)) {
+    if (arg !== undefined && isStringLiteralLikeNode(arg)) {
       return { call, at: node, specifier: arg.text };
     }
   }
   return undefined;
 }
 
-function visit(
-  node: ts.Node,
-  sourceFile: ts.SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
-): void {
-  if (ts.isModuleBlock(node)) {
+function visit(node: Node, sourceFile: SourceFile, diagnostics: TsCompilerDiagnostic[]): void {
+  if (isModuleBlock(node)) {
     for (const stmt of node.statements) {
       if (!refusedInNamespace(stmt)) visit(stmt, sourceFile, diagnostics);
     }
@@ -125,7 +184,7 @@ function visit(
     );
     markRefused(sourceFile, imported.call);
   }
-  if (ts.isNewExpression(node)) {
+  if (isNewExpression(node)) {
     const refused = newRefusal(node, sourceFile);
     if (refused !== undefined) push(diagnostics, sourceFile, node, refused.message, refused.code);
   }
@@ -134,7 +193,7 @@ function visit(
     const sentence = unknownTypeSentence(unknownType.text, namesInScope(node, 'type'));
     push(diagnostics, sourceFile, unknownType, sentence, TS_CODES.UNKNOWN_TYPE);
   }
-  if (ts.isAwaitExpression(node)) {
+  if (isAwaitExpression(node)) {
     push(
       diagnostics,
       sourceFile,
@@ -143,7 +202,7 @@ function visit(
       TS_CODES.HOST_STMT,
     );
   }
-  if (ts.isYieldExpression(node)) {
+  if (isYieldExpression(node)) {
     push(
       diagnostics,
       sourceFile,
@@ -152,10 +211,10 @@ function visit(
       TS_CODES.HOST_STMT,
     );
   }
-  if (node.parent === sourceFile && !ts.isVariableStatement(node) && refusedBySemantics(node)) {
+  if (node.parent === sourceFile && !isVariableStatement(node) && refusedBySemantics(node)) {
     return;
   }
-  if (ts.isForInStatement(node)) {
+  if (isForInStatement(node)) {
     push(
       diagnostics,
       sourceFile,
@@ -165,7 +224,7 @@ function visit(
       TS_CODES.HOST_STMT,
     );
   }
-  if (ts.isTryStatement(node) || ts.isThrowStatement(node)) {
+  if (isTryStatement(node) || isThrowStatement(node)) {
     push(
       diagnostics,
       sourceFile,
@@ -174,29 +233,29 @@ function visit(
       TS_CODES.HOST_STMT,
     );
   }
-  if (ts.isTaggedTemplateExpression(node) || ts.isTemplateExpression(node)) {
+  if (isTaggedTemplateExpression(node) || isTemplateExpression(node)) {
     push(
       diagnostics,
       sourceFile,
       node,
-      ts.isTemplateExpression(node) && isConsoleArgument(node)
+      isTemplateExpression(node) && isConsoleArgument(node)
         ? `A template with a value in it builds text at run time, which a shader has no string ` +
             `for. Pass the text and the value as two arguments: console.log(${consoleRemedy(node, sourceFile)}).`
         : 'Template strings are JS. TypeShade has no string type.',
       TS_CODES.HOST_STMT,
     );
   }
-  if (ts.isSpreadElement(node) && ts.isArrayLiteralExpression(node.parent)) {
+  if (isSpreadElement(node) && isArrayLiteralExpression(node.parent)) {
     if (!isAssignedPattern(node.parent)) refuseListSpread(node, sourceFile, diagnostics);
-  } else if (ts.isSpreadElement(node)) {
+  } else if (isSpreadElement(node)) {
     push(diagnostics, sourceFile, node, 'Spread is a JS runtime operation.', TS_CODES.HOST_STMT);
   }
   const asyncOrGenerator = asyncOrGeneratorRefusal(node);
   if (asyncOrGenerator !== undefined) {
     push(diagnostics, sourceFile, node, asyncOrGenerator.message, asyncOrGenerator.code);
   }
-  if (ts.isVariableStatement(node) && isVarStatement(node) && node.parent !== sourceFile) {
-    if (ts.isModuleBlock(node.parent)) {
+  if (isVariableStatement(node) && isVarStatement(node) && node.parent !== sourceFile) {
+    if (isModuleBlock(node.parent)) {
       const prefix = namespacePrefix(node.parent);
       if (prefix !== undefined) refuseNamespaceStatement(node, prefix, sourceFile, diagnostics);
       return;
@@ -211,259 +270,76 @@ function visit(
     }
   }
   if (holdsItsMistake(node)) return;
-  ts.forEachChild(node, (child) => visit(child, sourceFile, diagnostics));
+  node.forEachChild((child) => visit(child, sourceFile, diagnostics));
 }
 
-export function isVarStatement(node: ts.VariableStatement): boolean {
-  return (node.declarationList.flags & (ts.NodeFlags.Let | ts.NodeFlags.Const)) === 0;
+export function isVarStatement(node: VariableStatement): boolean {
+  return (node.declarationList.flags & (NodeFlags.Let | NodeFlags.Const)) === 0;
 }
 
-function namespacePrefix(block: ts.ModuleBlock): string | undefined {
+function namespacePrefix(block: ModuleBlock): string | undefined {
   let prefix: string | undefined;
-  for (let at: ts.Node = block.parent; !ts.isSourceFile(at); at = at.parent) {
-    if (ts.isModuleBlock(at)) continue;
-    if (!ts.isModuleDeclaration(at) || !ts.isIdentifier(at.name)) return undefined;
-    if (at.modifiers?.some((m) => m.kind === ts.SyntaxKind.DeclareKeyword)) return undefined;
+  for (let at: Node = block.parent; !isSourceFile(at); at = at.parent) {
+    if (isModuleBlock(at)) continue;
+    if (!isModuleDeclaration(at) || !isIdentifier(at.name)) return undefined;
+    if (at.modifiers?.some((m) => m.kind === SyntaxKind.DeclareKeyword)) return undefined;
     prefix = prefix === undefined ? at.name.text : namespaceMemberName(at.name.text, prefix);
   }
   return prefix;
 }
 
-function holdsItsMistake(node: ts.Node): boolean {
+function holdsItsMistake(node: Node): boolean {
   return (
-    ts.isThrowStatement(node) ||
-    ts.isAwaitExpression(node) ||
-    ts.isYieldExpression(node) ||
-    ts.isTemplateExpression(node) ||
-    ts.isTaggedTemplateExpression(node) ||
-    ts.isSpreadElement(node) ||
-    (ts.isFunctionLike(node) && refusedBySemantics(node)) ||
-    (ts.isMethodDeclaration(node) &&
-      ts.isObjectLiteralExpression(node.parent) &&
+    isThrowStatement(node) ||
+    isAwaitExpression(node) ||
+    isYieldExpression(node) ||
+    isTemplateExpression(node) ||
+    isTaggedTemplateExpression(node) ||
+    isSpreadElement(node) ||
+    (isFunctionLike(node) && refusedBySemantics(node)) ||
+    (isMethodDeclaration(node) &&
+      isObjectLiteralExpression(node.parent) &&
       isAsyncOrGenerator(node))
   );
 }
 
-function isAssignedPattern(node: ts.ArrayLiteralExpression): boolean {
-  let at: ts.Node = node;
+function isAssignedPattern(node: ArrayLiteralExpression): boolean {
+  let at: Node = node;
   while (
-    ts.isParenthesizedExpression(at.parent) ||
-    ts.isArrayLiteralExpression(at.parent) ||
-    ts.isSpreadElement(at.parent) ||
-    ts.isObjectLiteralExpression(at.parent) ||
-    (ts.isPropertyAssignment(at.parent) && at.parent.initializer === at)
+    isParenthesizedExpression(at.parent) ||
+    isArrayLiteralExpression(at.parent) ||
+    isSpreadElement(at.parent) ||
+    isObjectLiteralExpression(at.parent) ||
+    (isPropertyAssignment(at.parent) && at.parent.initializer === at)
   ) {
     at = at.parent;
   }
   const holder = at.parent;
   return (
-    (ts.isBinaryExpression(holder) &&
+    (isBinaryExpression(holder) &&
       holder.left === at &&
-      holder.operatorToken.kind === ts.SyntaxKind.EqualsToken) ||
-    ((ts.isForOfStatement(holder) || ts.isForInStatement(holder)) && holder.initializer === at)
+      holder.operatorToken.kind === SyntaxKind.EqualsToken) ||
+    ((isForOfStatement(holder) || isForInStatement(holder)) && holder.initializer === at)
   );
 }
 
-export function isAsyncOrGenerator(node: ts.SignatureDeclaration): boolean {
-  return (
-    (node as { asteriskToken?: ts.AsteriskToken }).asteriskToken !== undefined ||
-    (ts.canHaveModifiers(node) &&
-      (ts.getModifiers(node)?.some((m) => m.kind === ts.SyntaxKind.AsyncKeyword) ?? false))
+export function refusedWhole(sourceFile: SourceFile): Node[] {
+  return refusedNodesOf(sourceFile).filter(
+    (node) => holdsItsMistake(node) || (node.parent === sourceFile && !isVariableStatement(node)),
   );
-}
-
-function asyncOrGeneratorRefusal(node: ts.Node): { message: string; code: TsCode } | undefined {
-  if (!ts.isFunctionLike(node) || !isAsyncOrGenerator(node)) return undefined;
-  if (ts.isFunctionDeclaration(node)) {
-    return { message: asyncOrGeneratorMessage(node, node.name?.text), code: TS_CODES.HOST_STMT };
-  }
-  const member = ts.isMethodDeclaration(node)
-    ? node
-    : ts.isPropertyDeclaration(node.parent) && node.parent.initializer === node
-      ? node.parent
-      : undefined;
-  if (member !== undefined) {
-    if (!ts.isClassLike(member.parent)) return undefined;
-    const written = member.name.getText();
-    const owner = member.parent.name?.text ?? mixinAppliedBy(member.parent, node.getSourceFile());
-    return {
-      message: asyncOrGeneratorMessage(node, owner === undefined ? written : `${owner}.${written}`),
-      code: TS_CODES.CLASS_MEMBER,
-    };
-  }
-  if (!ts.isArrowFunction(node) && !ts.isFunctionExpression(node)) return undefined;
-  const named =
-    node.name?.text ??
-    (ts.isVariableDeclaration(node.parent) &&
-    node.parent.initializer === node &&
-    ts.isIdentifier(node.parent.name)
-      ? node.parent.name.text
-      : undefined);
-  return { message: asyncOrGeneratorMessage(node, named), code: TS_CODES.FUNCTION_SHAPE };
-}
-
-function asyncOrGeneratorMessage(node: ts.SignatureDeclaration, name: string | undefined): string {
-  const shown = name === undefined ? 'This function' : `"${name}"`;
-  const isGenerator = (node as { asteriskToken?: ts.AsteriskToken }).asteriskToken !== undefined;
-  const isAsync =
-    ts.canHaveModifiers(node) &&
-    (ts.getModifiers(node)?.some((m) => m.kind === ts.SyntaxKind.AsyncKeyword) ?? false);
-  const removed = [
-    ...(isAsync ? ['"async"'] : []),
-    ...(isGenerator ? ['the "*"'] : []),
-    ...(isAsync && !isGenerator ? ['each "await"'] : []),
-  ];
-  const wrapped = wrappedReturn(node);
-  if (wrapped === null) removed.push('its return type');
-  const steps = [
-    `Remove ${removed.slice(0, -1).join(', ')}${removed.length > 1 ? ' and ' : ''}${removed.at(-1)!}`,
-    ...(typeof wrapped === 'string' ? [`write its return type as ${wrapped}`] : []),
-    ...(isGenerator ? ['return one value'] : []),
-  ];
-  const remedy =
-    steps.length === 1
-      ? steps[0]!
-      : steps.length === 2 && removed.length === 1
-        ? `${steps[0]!} and ${steps[1]!}`
-        : `${steps.slice(0, -1).join(', ')}, and ${steps.at(-1)!}`;
-  const reason = isAsync ? 'there is no event loop to wait on' : 'nothing suspends it at a "yield"';
-  const what = isAsync ? (isGenerator ? 'an async generator' : 'async') : 'a generator';
-  return `${shown} is ${what}, and a shader function runs to completion in one call: ${reason}. ${remedy}.`;
-}
-
-const RETURN_WRAPPERS: ReadonlySet<string> = new Set([
-  'Promise',
-  'PromiseLike',
-  'Generator',
-  'Iterator',
-  'Iterable',
-  'IterableIterator',
-  'AsyncGenerator',
-  'AsyncIterator',
-  'AsyncIterable',
-  'AsyncIterableIterator',
-]);
-
-function wrappedReturn(node: ts.SignatureDeclaration): string | null | undefined {
-  const type = node.type;
-  if (type === undefined || !ts.isTypeReferenceNode(type) || !ts.isIdentifier(type.typeName)) {
-    return undefined;
-  }
-  if (!RETURN_WRAPPERS.has(type.typeName.text)) return undefined;
-  return type.typeArguments?.[0]?.getText() ?? null;
-}
-
-const REFUSED = new WeakMap<ts.SourceFile, Set<ts.Node>>();
-
-export function refusedBySemantics(node: ts.Node): boolean {
-  return REFUSED.get(node.getSourceFile())?.has(node) ?? false;
-}
-
-export function refusalWithin(node: ts.Node): boolean {
-  for (const refused of REFUSED.get(node.getSourceFile()) ?? []) {
-    if (ts.isVariableStatement(refused)) continue;
-    if (refused.pos >= node.pos && refused.end <= node.end) return true;
-  }
-  return false;
-}
-
-export function refusedWhole(sourceFile: ts.SourceFile): ts.Node[] {
-  return [...(REFUSED.get(sourceFile) ?? [])].filter(
-    (node) =>
-      holdsItsMistake(node) || (node.parent === sourceFile && !ts.isVariableStatement(node)),
-  );
-}
-
-export function refusedVars(sourceFile: ts.SourceFile): ts.VariableStatement[] {
-  return [...(REFUSED.get(sourceFile) ?? [])].filter(ts.isVariableStatement);
-}
-
-export function carryRefusals(
-  from: ts.SourceFile,
-  to: ts.SourceFile,
-  map: (start: number, end: number) => { readonly start: number; readonly end: number } | undefined,
-): void {
-  for (const node of REFUSED.get(from) ?? []) {
-    const at = map(node.getStart(from), node.getEnd());
-    if (at === undefined) continue;
-    let found: ts.Node | undefined;
-    const find = (n: ts.Node): void => {
-      if (found !== undefined || n.getStart(to) > at.start || n.getEnd() < at.end) return;
-      if (n.kind === node.kind && n.getStart(to) === at.start && n.getEnd() === at.end) found = n;
-      else ts.forEachChild(n, find);
-    };
-    ts.forEachChild(to, find);
-    if (found !== undefined) markRefused(to, found);
-  }
-}
-
-interface ListSpread {
-  readonly diagnostics: TsCompilerDiagnostic[];
-  said: TsCompilerDiagnostic;
-  named: string | undefined;
-  asked: boolean;
-}
-
-const LIST_SPREADS = new WeakMap<ts.SourceFile, Map<ts.SpreadElement, ListSpread>>();
-
-function refuseListSpread(
-  spread: ts.SpreadElement,
-  sourceFile: ts.SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
-): void {
-  push(diagnostics, sourceFile, spread, listSpreadMessage(spread, undefined), TS_CODES.HOST_STMT);
-  const spreads = LIST_SPREADS.get(sourceFile) ?? new Map<ts.SpreadElement, ListSpread>();
-  spreads.set(spread, { diagnostics, said: diagnostics.at(-1)!, named: undefined, asked: false });
-  LIST_SPREADS.set(sourceFile, spreads);
-}
-
-function listSpreadMessage(spread: ts.SpreadElement, elements: string | undefined): string {
-  const written = `"...${spread.expression.getText()}"`;
-  return elements === undefined
-    ? `${written} spreads into a list, which a shader array does not do: write the elements ` +
-        `one by one.`
-    : `${written} spreads a list into a list, which a shader array does not do: write its ` +
-        `elements, ${elements}.`;
-}
-
-export function nameListSpread(
-  spread: ts.SpreadElement,
-  elements: string | undefined,
-  sourceFile: ts.SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
-): void {
-  const said = LIST_SPREADS.get(sourceFile)?.get(spread);
-  if (said === undefined) {
-    diagnostics.push(
-      makeDiagnostic(sourceFile, spread, listSpreadMessage(spread, elements), TS_CODES.HOST_STMT),
-    );
-    return;
-  }
-  const named = !said.asked || said.named === elements ? elements : undefined;
-  said.asked = true;
-  if (named === said.named) return;
-  said.named = named;
-  const at = said.diagnostics.indexOf(said.said);
-  said.said = makeDiagnostic(
-    sourceFile,
-    spread,
-    listSpreadMessage(spread, named),
-    TS_CODES.HOST_STMT,
-  );
-  if (at >= 0) said.diagnostics[at] = said.said;
 }
 
 const ALLOWED_TOP = new Set([
-  ts.SyntaxKind.FunctionDeclaration,
-  ts.SyntaxKind.ImportDeclaration,
-  ts.SyntaxKind.ExportDeclaration,
-  ts.SyntaxKind.ExportAssignment,
-  ts.SyntaxKind.TypeAliasDeclaration,
-  ts.SyntaxKind.InterfaceDeclaration,
-  ts.SyntaxKind.ClassDeclaration,
-  ts.SyntaxKind.EnumDeclaration,
-  ts.SyntaxKind.ModuleDeclaration,
-  ts.SyntaxKind.ExpressionStatement,
+  SyntaxKind.FunctionDeclaration,
+  SyntaxKind.ImportDeclaration,
+  SyntaxKind.ExportDeclaration,
+  SyntaxKind.ExportAssignment,
+  SyntaxKind.TypeAliasDeclaration,
+  SyntaxKind.InterfaceDeclaration,
+  SyntaxKind.ClassDeclaration,
+  SyntaxKind.EnumDeclaration,
+  SyntaxKind.ModuleDeclaration,
+  SyntaxKind.ExpressionStatement,
 ]);
 
 const TOP_LEVEL_HOLDS =
@@ -471,15 +347,14 @@ const TOP_LEVEL_HOLDS =
   'variables and resources';
 
 export function analyzeSemantics(
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): void {
   checkDeclarationDecorators(diagnostics, sourceFile);
   for (const stmt of sourceFile.statements) {
-    if (ts.isExpressionStatement(stmt)) {
+    if (isExpressionStatement(stmt)) {
       const e = stmt.expression;
-      if (ts.isStringLiteral(e) && (e.text === 'use typeshade' || e.text === 'use strict'))
-        continue;
+      if (isStringLiteral(e) && (e.text === 'use typeshade' || e.text === 'use strict')) continue;
       if (isEnableDirective(stmt)) continue;
       if (looseStageCallOf(stmt) !== undefined) continue;
       push(
@@ -491,9 +366,9 @@ export function analyzeSemantics(
       );
       continue;
     }
-    if (ts.isVariableStatement(stmt)) {
-      const isConst = (stmt.declarationList.flags & ts.NodeFlags.Const) !== 0;
-      const isLet = (stmt.declarationList.flags & ts.NodeFlags.Let) !== 0;
+    if (isVariableStatement(stmt)) {
+      const isConst = (stmt.declarationList.flags & NodeFlags.Const) !== 0;
+      const isLet = (stmt.declarationList.flags & NodeFlags.Let) !== 0;
       if (!isLet && !isConst) {
         push(
           diagnostics,
@@ -512,7 +387,7 @@ export function analyzeSemantics(
     }
   }
   for (const stmt of sourceFile.statements) {
-    if (ALLOWED_TOP.has(stmt.kind) || ts.isVariableStatement(stmt)) {
+    if (ALLOWED_TOP.has(stmt.kind) || isVariableStatement(stmt)) {
       visit(stmt, sourceFile, diagnostics);
     }
   }
@@ -533,75 +408,73 @@ export const isLibraryValueName = (name: string): boolean =>
 
 const NOT_READ: ReadonlySet<string> = new Set(['_', 'undefined', 'arguments']);
 
-function assignedRoot(id: ts.Identifier): boolean {
-  let at: ts.Node = id;
+function assignedRoot(id: Identifier): boolean {
+  let at: Node = id;
   while (
-    (ts.isPropertyAccessExpression(at.parent) || ts.isElementAccessExpression(at.parent)) &&
+    (isPropertyAccessExpression(at.parent) || isElementAccessExpression(at.parent)) &&
     at.parent.expression === at
   ) {
     at = at.parent;
   }
-  while (ts.isParenthesizedExpression(at.parent)) at = at.parent;
+  while (isParenthesizedExpression(at.parent)) at = at.parent;
   const p = at.parent;
-  if (ts.isPrefixUnaryExpression(p) || ts.isPostfixUnaryExpression(p)) {
-    return (
-      p.operator === ts.SyntaxKind.PlusPlusToken || p.operator === ts.SyntaxKind.MinusMinusToken
-    );
+  if (isPrefixUnaryExpression(p) || isPostfixUnaryExpression(p)) {
+    return p.operator === SyntaxKind.PlusPlusToken || p.operator === SyntaxKind.MinusMinusToken;
   }
   return (
-    ts.isBinaryExpression(p) &&
+    isBinaryExpression(p) &&
     p.left === at &&
-    p.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
-    p.operatorToken.kind <= ts.SyntaxKind.LastAssignment
+    p.operatorToken.kind >= SyntaxKind.FirstAssignment &&
+    p.operatorToken.kind <= SyntaxKind.LastAssignment
   );
 }
 
-function useOf(id: ts.Identifier): 'value' | 'callee' | 'assigned' | undefined {
+function useOf(id: Identifier): 'value' | 'callee' | 'assigned' | undefined {
   const p = id.parent;
-  if (ts.isCallExpression(p) && p.expression === id) return 'callee';
-  if (ts.isPropertyAccessExpression(p)) {
+  if (isCallExpression(p) && p.expression === id) return 'callee';
+  if (isPropertyAccessExpression(p)) {
     return p.expression === id ? (assignedRoot(id) ? 'assigned' : 'value') : undefined;
   }
-  if (ts.isElementAccessExpression(p)) {
+  if (isElementAccessExpression(p)) {
     return p.expression === id && assignedRoot(id) ? 'assigned' : 'value';
   }
   if (
-    ts.isBinaryExpression(p) ||
-    ts.isPrefixUnaryExpression(p) ||
-    ts.isPostfixUnaryExpression(p) ||
-    ts.isParenthesizedExpression(p)
+    isBinaryExpression(p) ||
+    isPrefixUnaryExpression(p) ||
+    isPostfixUnaryExpression(p) ||
+    isParenthesizedExpression(p)
   ) {
     return assignedRoot(id) ? 'assigned' : 'value';
   }
-  if (ts.isVariableDeclaration(p) || ts.isPropertyAssignment(p) || ts.isPropertyDeclaration(p)) {
+  if (isVariableDeclaration(p) || isPropertyAssignment(p) || isPropertyDeclaration(p)) {
     return p.initializer === id ? 'value' : undefined;
   }
-  if (ts.isCallExpression(p) || ts.isNewExpression(p)) {
+  if (isCallExpression(p) || isNewExpression(p)) {
     return p.arguments?.includes(id) === true ? 'value' : undefined;
   }
   if (
-    ts.isReturnStatement(p) ||
-    ts.isConditionalExpression(p) ||
-    ts.isArrayLiteralExpression(p) ||
-    ts.isIfStatement(p) ||
-    ts.isWhileStatement(p) ||
-    ts.isDoStatement(p) ||
-    ts.isSwitchStatement(p) ||
-    ts.isCaseClause(p) ||
-    ts.isForOfStatement(p) ||
-    ts.isAsExpression(p) ||
-    ts.isSatisfiesExpression(p) ||
-    ts.isNonNullExpression(p) ||
-    ts.isExpressionStatement(p) ||
-    (ts.isArrowFunction(p) && p.body === id)
+    isReturnStatement(p) ||
+    isConditionalExpression(p) ||
+    isArrayLiteralExpression(p) ||
+    isIfStatement(p) ||
+    isWhileStatement(p) ||
+    isDoStatement(p) ||
+    isSwitchStatement(p) ||
+    isCaseClause(p) ||
+    isForOfStatement(p) ||
+    isAsExpression(p) ||
+    isSatisfiesExpression(p) ||
+    isNonNullExpression(p) ||
+    isExpressionStatement(p) ||
+    (isArrowFunction(p) && p.body === id)
   ) {
-    return ts.isForOfStatement(p) && p.initializer === id ? undefined : 'value';
+    return isForOfStatement(p) && p.initializer === id ? undefined : 'value';
   }
   return undefined;
 }
 
 function undeclaredValueReport(
-  id: ts.Identifier,
+  id: Identifier,
   use: 'value' | 'callee' | 'assigned',
 ): { readonly message: string; readonly code: TsCode } | undefined {
   const message =
@@ -615,13 +488,13 @@ function undeclaredValueReport(
 }
 
 export function foreignNameReport(
-  id: ts.Identifier,
+  id: Identifier,
 ): { readonly message: string; readonly code: TsCode } | undefined {
-  if (foreignNameRemedy(id.text) === undefined || ts.findAncestor(id, ts.isDecorator)) {
+  if (foreignNameRemedy(id.text) === undefined || findAncestor(id, isDecorator)) {
     return undefined;
   }
   const reference = id.parent;
-  if (ts.isTypeReferenceNode(reference) && reference.typeName === id) {
+  if (isTypeReferenceNode(reference) && reference.typeName === id) {
     const file = id.getSourceFile();
     return (undeclaredTypeName(reference, file) ?? undeclaredGenericBase(reference, file)) === id
       ? {
@@ -635,19 +508,19 @@ export function foreignNameReport(
 }
 
 export function reportUndeclaredValues(
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): void {
   const declared = declaredValueNamesOf(sourceFile);
   const errors = diagnostics.filter(
     (d) => d.category === 'error' && d.fileName === sourceFile.fileName,
   );
-  const covered = (node: ts.Node): boolean => {
+  const covered = (node: Node): boolean => {
     const start = node.getStart(sourceFile);
     const end = node.getEnd();
     return errors.some((d) => d.start <= start && d.start + d.length >= end);
   };
-  const check = (id: ts.Identifier): void => {
+  const check = (id: Identifier): void => {
     const name = id.text;
     if (declared.has(name) || NOT_READ.has(name) || arrayReadAsConstructor(id)) return;
     if (isLibraryValueName(name) && !LIBRARY_TYPE_NAMES.has(name)) return;
@@ -657,28 +530,28 @@ export function reportUndeclaredValues(
     const report = undeclaredValueReport(id, use);
     if (report !== undefined) push(diagnostics, sourceFile, id, report.message, report.code);
   };
-  const walk = (node: ts.Node, inBody: boolean): void => {
-    if (ts.isDecorator(node) || ts.isTypeNode(node) || ts.isHeritageClause(node)) return;
-    if (ts.isNewExpression(node)) {
+  const walk = (node: Node, inBody: boolean): void => {
+    if (isDecorator(node) || isTypeNode(node) || isHeritageClause(node)) return;
+    if (isNewExpression(node)) {
       for (const arg of node.arguments ?? []) walk(arg, inBody);
       return;
     }
-    if (inBody && ts.isIdentifier(node)) {
+    if (inBody && isIdentifier(node)) {
       check(node);
       return;
     }
-    if (ts.isFunctionLike(node)) {
-      const body = (node as { readonly body?: ts.Node }).body;
+    if (isFunctionLike(node)) {
+      const body = (node as { readonly body?: Node }).body;
       if (body !== undefined) walk(body, true);
       return;
     }
-    if (ts.isPropertyDeclaration(node) && node.initializer !== undefined) {
-      if (!node.modifiers?.some((m) => m.kind === ts.SyntaxKind.StaticKeyword)) {
+    if (isPropertyDeclaration(node) && node.initializer !== undefined) {
+      if (!node.modifiers?.some((m) => m.kind === SyntaxKind.StaticKeyword)) {
         walk(node.initializer, true);
       }
       return;
     }
-    ts.forEachChild(node, (child) => walk(child, inBody));
+    node.forEachChild((child) => walk(child, inBody));
   };
   walk(sourceFile, false);
 }

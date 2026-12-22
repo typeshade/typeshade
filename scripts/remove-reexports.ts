@@ -12,17 +12,17 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { formatAs } from './format-text.js';
-import ts from 'typescript';
 import {
   SIZE_BASELINE_PATH,
   lineCount,
   lineLimitOf,
   readSizeBaseline,
 } from './file-size-policy.js';
+import { withSharedApi } from '../src/compiler/ts/program/session.js';
 import { planReexportRemoval, type ReexportPlan } from './remove-reexports/plan.js';
 
 const USAGE =
-  'Usage: bun scripts/remove-reexports.ts --dir <dir> [--facades] [--dry-run] [--json] [--repo <path>]';
+  'Usage: bun run reexports:remove --dir <dir> [--facades] [--dry-run] [--json] [--repo <path>]';
 
 export async function runCli(args: readonly string[], cwd: string): Promise<number> {
   const at = (flag: string): string | undefined => {
@@ -45,11 +45,7 @@ export async function runCli(args: readonly string[], cwd: string): Promise<numb
   const entries = new Set(
     (JSON.stringify(pkg.exports).match(/\.\/src\/[^"]+\.ts/g) ?? []).map((s) => s.slice(2)),
   );
-  const config = ts.getParsedCommandLineOfConfigFile(
-    join(root, 'tsconfig.json'),
-    {},
-    { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => {} },
-  );
+  const { options } = withSharedApi((api) => api.parseConfigFile(join(root, 'tsconfig.json')));
   const ceilings = existsSync(join(root, SIZE_BASELINE_PATH)) ? readSizeBaseline(root) : {};
   const keep = new Map<string, string>();
   let plan: ReexportPlan;
@@ -60,7 +56,7 @@ export async function runCli(args: readonly string[], cwd: string): Promise<numb
       files,
       dir,
       entries,
-      options: config?.options ?? {},
+      options,
       facades: args.includes('--facades'),
       keep,
     });

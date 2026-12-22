@@ -1,5 +1,5 @@
 // Implements: Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
-import ts from 'typescript';
+import type { Identifier, SourceFile } from 'typescript/ast';
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 import { f32T, type ShaderType } from '../../../core/ir/types.js';
 import type { LoweringScope } from '../context.js';
@@ -28,9 +28,9 @@ function fitsSignature(
 }
 
 export function lowerNamedFunctionValue(
-  node: ts.Identifier,
+  node: Identifier,
   contextual: ShaderType | undefined,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {

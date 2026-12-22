@@ -1,4 +1,11 @@
-import ts from 'typescript';
+import type {
+  Expression,
+  Identifier,
+  SourceFile,
+  TypeNode,
+  TypeReferenceNode,
+} from 'typescript/ast';
+import { isLiteralTypeNode, isNumericLiteral } from 'typescript/ast/is';
 import { TS_CODES } from '../codes.js';
 import { makeDiagnostic, type TsCompilerDiagnostic } from '../diagnostic.js';
 import {
@@ -7,10 +14,10 @@ import {
   attributeChainOf,
   builtinNameOf,
   locationRefusal,
-  typeDecoratorsOfType,
+  typeAttributesOfType,
 } from '../attribute-types.js';
 import type { ShaderType } from '../../../core/ir/types.js';
-import { interpolateDecoratorArg } from '../builtin-check.js';
+import { interpolateAttributeArg } from '../builtin-check/interpolate.js';
 import { checkLocationType } from '../builtin-check/location-type.js';
 import { isInvariantTrue } from '../invariant-value.js';
 import { optionsOf } from '../options-object/read.js';
@@ -26,9 +33,9 @@ function pushOnce(diagnostics: TsCompilerDiagnostic[], diagnostic: TsCompilerDia
 }
 
 function refuseBlendSource(
-  at: ts.TypeReferenceNode,
+  at: TypeReferenceNode,
   entryName: string,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): void {
   const options = attributeArgumentsOf(at).options;
@@ -51,17 +58,17 @@ function refuseBlendSource(
 }
 
 function returnInterpolate(
-  resultType: ts.TypeNode | undefined,
+  resultType: TypeNode | undefined,
   entryName: string,
   ret: ShaderType,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): string {
   const found: TsCompilerDiagnostic[] = [];
-  const spelled = interpolateDecoratorArg(
+  const spelled = interpolateAttributeArg(
     found,
     sourceFile,
-    typeDecoratorsOfType(resultType, resultType!.parent),
+    typeAttributesOfType(resultType, resultType!.parent),
   );
   if (spelled !== undefined)
     checkLocationType(
@@ -77,21 +84,21 @@ function returnInterpolate(
 }
 
 export function returnLocationAttr(
-  resultType: ts.TypeNode | undefined,
+  resultType: TypeNode | undefined,
   entryName: string,
   ret: ShaderType,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): string {
   for (const at of attributeChainOf(resultType)) {
-    if ((at.typeName as ts.Identifier).text === 'location') {
+    if ((at.typeName as Identifier).text === 'location') {
       refuseBlendSource(at, entryName, sourceFile, diagnostics);
       const written = at.typeArguments?.[0];
       const argument =
-        written !== undefined && ts.isLiteralTypeNode(written)
-          ? (written.literal as ts.Expression)
+        written !== undefined && isLiteralTypeNode(written)
+          ? (written.literal as Expression)
           : undefined;
-      if (argument !== undefined && ts.isNumericLiteral(argument)) {
+      if (argument !== undefined && isNumericLiteral(argument)) {
         const value = Number(argument.text);
         if (Number.isInteger(value) && value >= 0 && value <= MAX_LOCATION)
           return `@location(${String(value)})${returnInterpolate(resultType, entryName, ret, sourceFile, diagnostics)}`;
@@ -111,13 +118,13 @@ export function returnLocationAttr(
 
 export interface ReturnBuiltin {
   readonly name: string;
-  readonly nameNode: ts.TypeNode;
+  readonly nameNode: TypeNode;
   readonly invariant: boolean;
 }
 
-export function returnBuiltinOf(resultType: ts.TypeNode | undefined): ReturnBuiltin | undefined {
+export function returnBuiltinOf(resultType: TypeNode | undefined): ReturnBuiltin | undefined {
   for (const at of attributeChainOf(resultType)) {
-    if ((at.typeName as ts.Identifier).text === 'builtin') {
+    if ((at.typeName as Identifier).text === 'builtin') {
       const name = builtinNameOf(at);
       if (name === undefined) return undefined;
       return {

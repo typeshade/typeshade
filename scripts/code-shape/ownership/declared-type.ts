@@ -1,4 +1,6 @@
-import ts from 'typescript';
+import type { Node } from 'typescript/ast';
+import { TypeFlags, isIntersectionType, isUnionType } from 'typescript/sync';
+import type { Checker, Type } from 'typescript/sync';
 import type { ShapeContext } from '../types.js';
 
 export interface DeclaredType {
@@ -10,14 +12,19 @@ export interface DeclaredType {
 
 const ANONYMOUS_SYMBOL_NAMES = new Set(['__type', '__object']);
 
-export function lineOf(node: ts.Node): number {
+export function lineOf(node: Node): number {
   const source = node.getSourceFile();
   return source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
 }
 
-export function isObjectLike(checker: ts.TypeChecker, type: ts.Type): boolean {
-  if (type.isUnionOrIntersection()) return type.types.every((part) => isObjectLike(checker, part));
-  if (!(type.flags & ts.TypeFlags.Object)) return false;
+function constituentsOf(type: Type): readonly Type[] | undefined {
+  return isUnionType(type) || isIntersectionType(type) ? type.getTypes() : undefined;
+}
+
+export function isObjectLike(checker: Checker, type: Type): boolean {
+  const parts = constituentsOf(type);
+  if (parts !== undefined) return parts.every((part) => isObjectLike(checker, part));
+  if (!(type.flags & TypeFlags.Object)) return false;
   return (
     !checker.isArrayType(type) &&
     !checker.isTupleType(type) &&
@@ -25,13 +32,15 @@ export function isObjectLike(checker: ts.TypeChecker, type: ts.Type): boolean {
   );
 }
 
-export function declaredTypeOf(ctx: ShapeContext, type: ts.Type): DeclaredType | undefined {
-  const parts = type.isUnionOrIntersection() ? type.types : [type];
+export function declaredTypeOf(ctx: ShapeContext, type: Type): DeclaredType | undefined {
+  const parts = constituentsOf(type) ?? [type];
   const symbol =
-    type.aliasSymbol ??
+    type.getAliasSymbol() ??
     type.getSymbol() ??
-    parts.map((part) => part.aliasSymbol ?? part.getSymbol()).find((found) => found !== undefined);
-  const declaration = symbol?.declarations?.[0];
+    parts
+      .map((part) => part.getAliasSymbol() ?? part.getSymbol())
+      .find((found) => found !== undefined);
+  const declaration = symbol?.declarations[0]?.resolve();
   if (symbol === undefined || declaration === undefined) return undefined;
   const anonymous = ANONYMOUS_SYMBOL_NAMES.has(symbol.name);
   const declaredIn = declaration.getSourceFile();

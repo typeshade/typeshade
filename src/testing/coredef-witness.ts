@@ -21,14 +21,11 @@
 // argument a storage binding of its own the call names bare (`atomicAdd(w3_a0, a1)`), and a
 // row that returns nothing is called as a statement. A family whose rows take other types (a
 // texture, a matrix) extends `row-types.ts` when it lands.
-import ts from 'typescript';
+import { isNumberLiteralType, isStringLiteralType, TypeFlags } from 'typescript/sync';
+import type { Checker, Type, TypeReference } from 'typescript/sync';
 import { compileTsSource } from '../compiler/ts/source-file.js';
 import type { ShaderType } from '../core/ir/types.js';
-import { TypeshadeHost } from '../language-service/host.js';
-import {
-  analyzeSourceFile,
-  createTypeshadeLanguageServiceWith,
-} from '../language-service/service.js';
+import { callBetween, inOneProgram } from './coredef-editor-program.js';
 import {
   isTypeshadeScalar,
   isValueType,
@@ -223,30 +220,30 @@ export function compilerReadings(instances: readonly Instance[]): HalfReading[] 
 
 /** The spelling of TypeScript's type for a call, by the brand keys the ambient library
  *  declares: `[f32Tag]` and its siblings for a scalar, `[vecTag]` for a vector. */
-function spellChecked(checker: ts.TypeChecker, t: ts.Type): string {
-  if (t.flags & ts.TypeFlags.Any) return 'any';
-  if (t.flags & ts.TypeFlags.Void) return 'void';
+function spellChecked(checker: Checker, t: Type): string {
+  if (t.flags & TypeFlags.Any) return 'any';
+  if (t.flags & TypeFlags.Void) return 'void';
   // The compare-exchange's result, which the ambient library spells as its two fields.
   const oldValue = t.getProperty('old_value');
   if (oldValue !== undefined && t.getProperty('exchanged') !== undefined) {
     return `__atomic_compare_exchange_result<${spellChecked(checker, checker.getTypeOfSymbol(oldValue))}>`;
   }
-  if (t.flags & ts.TypeFlags.BooleanLike) return 'bool';
-  const literal = (x: ts.Type): string =>
-    x.isStringLiteral() || x.isNumberLiteral() ? String(x.value) : checker.typeToString(x);
+  if (t.flags & TypeFlags.BooleanLike) return 'bool';
+  const literal = (x: Type): string =>
+    isStringLiteralType(x) || isNumberLiteralType(x) ? String(x.value) : checker.typeToString(x);
   for (const p of checker.getPropertiesOfType(t)) {
     const tag = /^__@(\w+)Tag@/.exec(p.escapedName as string)?.[1];
     if (tag === undefined) continue;
     if (tag === 'vec') {
       const value = checker.getNonNullableType(checker.getTypeOfSymbol(p));
       const args = checker.isTupleType(value)
-        ? checker.getTypeArguments(value as ts.TypeReference)
+        ? checker.getTypeArguments(value as TypeReference)
         : [];
       return args.length === 2 ? `vec${literal(args[1]!)}<${literal(args[0]!)}>` : '#vec';
     }
     return tag;
   }
-  if (t.flags & ts.TypeFlags.NumberLike) return 'number';
+  if (t.flags & TypeFlags.NumberLike) return 'number';
   return checker.typeToString(t);
 }
 
@@ -260,42 +257,27 @@ export function editorReadings(instances: readonly Instance[], ambientLib: strin
   const source = HEAD + witnesses.map((w) => w.text).join('');
   const uri = '/coredef-witnesses.ts';
 
-  const service = createTypeshadeLanguageServiceWith({ ambientLib }, analyzeSourceFile, {
-    merge: false,
-  });
-  service.openDocument(uri, source);
-  const errorsAt = service
-    .getDiagnostics(uri)
-    .filter((d) => d.source === 'typescript' && d.severity === 'error')
-    .map((d) => ({ at: d.span.start, text: `TS${String(d.code)} ${d.message}` }));
+  return inOneProgram(ambientLib, uri, source, (view, errorsAt) => {
+    const checker = view.checker;
+    const sf = view.sourceFile(uri)!;
+    const projection = view.plan.projectionOf(uri)!;
 
-  const host = new TypeshadeHost({ ambientLib });
-  host.openDocument(uri, source);
-  const program = ts.createLanguageService(host, ts.createDocumentRegistry()).getProgram()!;
-  const checker = program.getTypeChecker();
-  const sf = program.getSourceFile(uri)!;
-  const projection = host.projectionOf(uri)!;
-
-  let offset = HEAD.length;
-  return witnesses.map((w) => {
-    const start = offset;
-    offset += w.text.length;
-    const callAt = start + w.text.indexOf(w.call);
-    const from = projection.toProjected(callAt);
-    const to = projection.toProjected(callAt + w.call.length);
-    let node: ts.Node | undefined;
-    const visit = (n: ts.Node): void => {
-      if (n.getStart(sf) > from || n.getEnd() < to) return;
-      if (ts.isCallExpression(n) && n.getStart(sf) === from && n.getEnd() === to) node = n;
-      ts.forEachChild(n, visit);
-    };
-    visit(sf);
-    const errors = errorsAt.filter((e) => e.at >= start && e.at < offset).map((e) => e.text);
-    return {
-      accepts: errors.length === 0,
-      type: node === undefined ? undefined : spellChecked(checker, checker.getTypeAtLocation(node)),
-      errors,
-    };
+    let offset = HEAD.length;
+    return witnesses.map((w) => {
+      const start = offset;
+      offset += w.text.length;
+      const callAt = start + w.text.indexOf(w.call);
+      const from = projection.toProjected(callAt);
+      const to = projection.toProjected(callAt + w.call.length);
+      const node = callBetween(sf, from, to);
+      const errors = errorsAt.filter((e) => e.at >= start && e.at < offset).map((e) => e.text);
+      return {
+        accepts: errors.length === 0,
+        type:
+          node === undefined ? undefined : spellChecked(checker, checker.getTypeAtLocation(node)),
+        errors,
+      };
+    });
   });
 }
 
@@ -332,7 +314,6 @@ export function readCall(
   source: string,
   call: string,
   ambientLib: string,
-  registry: ts.DocumentRegistry = ts.createDocumentRegistry(),
 ): { readonly compiler: HalfReading; readonly editor: HalfReading } {
   const at = source.indexOf(call);
   if (at < 0) throw new Error(`the call ${call} is not in its witness`);
@@ -342,41 +323,28 @@ export function readCall(
     .map((d) => `${d.code} ${d.message}`);
   const e = result.expressions.find((x) => x.start === at && x.length === call.length);
 
-  // A name of its own per program: the registry keys what it caches by name and version, and a
-  // second program under the first one's name would be read as the first.
   const uri = `/witness-${String(++witnessCount)}.shade.ts`;
-  const service = createTypeshadeLanguageServiceWith({ ambientLib }, analyzeSourceFile, {
-    merge: false,
+  const editor = inOneProgram(ambientLib, uri, source, (view, errors) => {
+    const sf = view.sourceFile(uri)!;
+    const projection = view.plan.projectionOf(uri)!;
+    const from = projection.toProjected(at);
+    const to = projection.toProjected(at + call.length);
+    const node = callBetween(sf, from, to);
+    return {
+      accepts: errors.length === 0,
+      type:
+        node === undefined
+          ? undefined
+          : spellChecked(view.checker, view.checker.getTypeAtLocation(node)),
+      errors: errors.map((e) => e.text),
+    };
   });
-  service.openDocument(uri, source);
-  const editorErrors = service
-    .getDiagnostics(uri)
-    .filter((d) => d.source === 'typescript' && d.severity === 'error')
-    .map((d) => `TS${String(d.code)} ${d.message}`);
-  const host = new TypeshadeHost({ ambientLib });
-  host.openDocument(uri, source);
-  const program = ts.createLanguageService(host, registry).getProgram()!;
-  const checker = program.getTypeChecker();
-  const sf = program.getSourceFile(uri)!;
-  const projection = host.projectionOf(uri)!;
-  const from = projection.toProjected(at);
-  const to = projection.toProjected(at + call.length);
-  let node: ts.Node | undefined;
-  const visit = (n: ts.Node): void => {
-    if (ts.isCallExpression(n) && n.getStart(sf) === from && n.getEnd() === to) node = n;
-    ts.forEachChild(n, visit);
-  };
-  visit(sf);
   return {
     compiler: {
       accepts: compilerErrors.length === 0,
       type: e ? spellShader(e.type) : undefined,
       errors: compilerErrors,
     },
-    editor: {
-      accepts: editorErrors.length === 0,
-      type: node === undefined ? undefined : spellChecked(checker, checker.getTypeAtLocation(node)),
-      errors: editorErrors,
-    },
+    editor,
   };
 }

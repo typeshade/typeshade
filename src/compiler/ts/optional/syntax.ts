@@ -1,40 +1,46 @@
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type { BinaryExpression, Expression, Node, TypeNode } from 'typescript/ast';
+import {
+  isIdentifier,
+  isParenthesizedExpression,
+  isParenthesizedTypeNode,
+  isUnionTypeNode,
+} from 'typescript/ast/is';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { typeKey } from '../../../core/ir/types.js';
 import { optionalAbsence } from './registry.js';
 
-export function isUndefinedLiteral(node: ts.Node): boolean {
-  let x: ts.Node = node;
-  while (ts.isParenthesizedExpression(x)) x = x.expression;
-  return ts.isIdentifier(x) && x.text === 'undefined';
+export function isUndefinedLiteral(node: Node): boolean {
+  let x: Node = node;
+  while (isParenthesizedExpression(x)) x = x.expression;
+  return isIdentifier(x) && x.text === 'undefined';
 }
 
-export function optionalTestOperand(node: ts.BinaryExpression): ts.Expression | undefined {
+export function optionalTestOperand(node: BinaryExpression): Expression | undefined {
   const op = node.operatorToken.kind;
-  const loose =
-    op === ts.SyntaxKind.EqualsEqualsToken || op === ts.SyntaxKind.ExclamationEqualsToken;
+  const loose = op === SyntaxKind.EqualsEqualsToken || op === SyntaxKind.ExclamationEqualsToken;
   if (
     !loose &&
-    op !== ts.SyntaxKind.EqualsEqualsEqualsToken &&
-    op !== ts.SyntaxKind.ExclamationEqualsEqualsToken
+    op !== SyntaxKind.EqualsEqualsEqualsToken &&
+    op !== SyntaxKind.ExclamationEqualsEqualsToken
   ) {
     return undefined;
   }
-  const literal = (e: ts.Expression): boolean => {
+  const literal = (e: Expression): boolean => {
     let x = e;
-    while (ts.isParenthesizedExpression(x)) x = x.expression;
-    return isUndefinedLiteral(x) || x.kind === ts.SyntaxKind.NullKeyword;
+    while (isParenthesizedExpression(x)) x = x.expression;
+    return isUndefinedLiteral(x) || x.kind === SyntaxKind.NullKeyword;
   };
   return literal(node.right) ? node.left : literal(node.left) ? node.right : undefined;
 }
 
-export function writesUndefinedUnion(type: ts.TypeNode | undefined): boolean {
+export function writesUndefinedUnion(type: TypeNode | undefined): boolean {
   let t = type;
-  while (t !== undefined && ts.isParenthesizedTypeNode(t)) t = t.type;
+  while (t !== undefined && isParenthesizedTypeNode(t)) t = t.type;
   return (
     t !== undefined &&
-    ts.isUnionTypeNode(t) &&
-    t.types.some((m) => m.kind === ts.SyntaxKind.UndefinedKeyword)
+    isUnionTypeNode(t) &&
+    t.types.some((m) => m.kind === SyntaxKind.UndefinedKeyword)
   );
 }
 
@@ -47,10 +53,10 @@ export function absentRemedyValue(inner: ShaderType, spell: (t: ShaderType) => s
   return `${spell(inner)}()`;
 }
 
-export function absentLiteral(node: ts.Expression): 1 | 2 | undefined {
+export function absentLiteral(node: Expression): 1 | 2 | undefined {
   let x = node;
-  while (ts.isParenthesizedExpression(x)) x = x.expression;
-  return isUndefinedLiteral(x) ? 1 : x.kind === ts.SyntaxKind.NullKeyword ? 2 : undefined;
+  while (isParenthesizedExpression(x)) x = x.expression;
+  return isUndefinedLiteral(x) ? 1 : x.kind === SyntaxKind.NullKeyword ? 2 : undefined;
 }
 
 export function presenceTest(name: string, type: ShaderType): string {
