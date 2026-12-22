@@ -9,8 +9,7 @@ import { authorTypeText } from '../compiler/ts/context.js';
 import { stageDeclarationOfFunction } from '../compiler/ts/stage-call.js';
 import { clampPosition } from './positions.js';
 import type { TypeshadePosition } from './types.js';
-import { optionalInner } from '../compiler/ts/optional.js';
-import { ambientSpelling, sizedArraySpelling } from './projection/spelling.js';
+import { ambientSpelling, memberSpelling, sizedArraySpelling } from './projection/spelling.js';
 import {
   fieldCandidates,
   listCandidates,
@@ -74,17 +73,6 @@ function hasOperator(node: ts.Node): boolean {
     return true;
   }
   return ts.forEachChild(node, (child) => (hasOperator(child) ? true : undefined)) === true;
-}
-
-function memberSpelling(type: ShaderType): string | undefined {
-  if (type.kind === 'scalar') return type.scalar === 'bool' ? undefined : type.scalar;
-  if (type.kind === 'f64') return 'f64';
-  const inner = optionalInner(type);
-  if (inner !== undefined) {
-    const spelled = memberSpelling(inner);
-    return spelled === undefined ? undefined : `${spelled} | undefined`;
-  }
-  return ambientSpelling(type);
 }
 
 export function planInsertions(text: string, fileName: string, imports?: ImportHooks): Insertion[] {
