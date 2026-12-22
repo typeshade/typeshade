@@ -6,9 +6,10 @@ import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { memberFunctionOf } from '../lower/class-access/checks.js';
 import { zeroExprOf } from '../lower/class-methods/construct.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
-import { extraOf, lowerFromTagged } from './convert.js';
-import { hierarchyOf, TAG_FIELD } from './hierarchy.js';
+import { lowerFromTagged } from './convert.js';
+import { declaredFieldsOf, hierarchyOf, TAG_FIELD } from './hierarchy.js';
 import { fieldGetter, fieldSetter } from './field-getter.js';
+import { memberPicked } from './lost-classes.js';
 import { isTaggedBase } from './state.js';
 
 export type Role = 'method' | 'get' | 'set';
@@ -28,16 +29,11 @@ function writeBack(
 ): Stmt[] {
   const self = structT(base);
   const own = structT(cls);
-  const unionFields = scope.structByName(base)?.fields ?? [];
-  const written = (scope.structByName(cls)?.fields ?? []).filter((f) => f.name !== TAG_FIELD);
-  return written.map((f) => {
-    const hit =
-      unionFields.find((u) => u.name === f.name) ??
-      unionFields.find(
-        (u) =>
-          extraOf(u.name, base, scope)?.cls === cls &&
-          extraOf(u.name, base, scope)?.field === f.name,
-      );
+  const structs = scope.classOrigins();
+  const from = structs.find((s) => s.decl.name === cls);
+  const to = structs.find((s) => s.decl.name === base);
+  return (from === undefined ? [] : declaredFieldsOf(from)).map((f) => {
+    const hit = to?.unionFields?.find((u) => u.cls === cls && u.field === f.name);
     return {
       s: 'assign',
       target: {
@@ -104,6 +100,7 @@ export function dispatchDecl(
   diagnostics: TsCompilerDiagnostic[],
   role: Role = 'method',
 ): FuncDecl | undefined {
+  memberPicked(base, member, role, sourceFile, scope);
   const contract = scope.classOrigins().find((s) => s.decl.name === base)?.contract !== undefined;
   const targets: Target[] = hierarchyOf(base, scope.classOrigins()).flatMap((cls, tag) => {
     const found = memberFunctionOf(cls, member, role, scope);
@@ -194,10 +191,11 @@ export function methodOrFirst(
   sourceFile: ts.SourceFile,
   scope: LoweringScope,
 ): ReturnType<typeof memberFunctionOf> {
-  return (
+  const found =
     memberFunctionOf(base, member, 'method', scope) ??
-    firstImplementation(base, member, sourceFile, scope)
-  );
+    firstImplementation(base, member, sourceFile, scope);
+  if (found === undefined) memberPicked(base, member, 'method', sourceFile, scope);
+  return found;
 }
 
 export function dispatchOr(
@@ -209,7 +207,10 @@ export function dispatchOr(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): FuncDecl {
-  if (!isTaggedBase(sourceFile, base)) return decl;
+  if (!isTaggedBase(sourceFile, base)) {
+    memberPicked(base, member, 'method', sourceFile, scope);
+    return decl;
+  }
   return dispatchDecl(base, member, decl, node, sourceFile, scope, diagnostics) ?? decl;
 }
 
@@ -224,7 +225,11 @@ export function getterOf(
   const found =
     memberFunctionOf(base, member, 'get', scope) ??
     firstImplementation(base, member, sourceFile, scope, 'get');
-  if (found === undefined || !isTaggedBase(sourceFile, base)) return found;
+  if (found === undefined) return found;
+  if (!isTaggedBase(sourceFile, base)) {
+    memberPicked(base, member, 'get', sourceFile, scope);
+    return found;
+  }
   const via = dispatchDecl(base, member, found.decl, node, sourceFile, scope, diagnostics, 'get');
   return via === undefined ? found : { ...found, decl: via };
 }
