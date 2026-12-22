@@ -191,6 +191,7 @@ import { ON_WEBGL2, PROGRAM_CASES } from './compute-case.js';
 import type { EntryReport } from './entry-calls-page.js';
 import { colours, differences, expectedFrame, FRAMES, type FrameName } from './render-case.js';
 import { samplerPairFailures } from './sampler-pair-cases.js';
+import { kernelClosureModule } from './kernel-closure-cases.js';
 import { kernelLengthFailures } from './kernel-length-cases.js';
 import { bareUniformFailures } from './bare-uniform-cases.js';
 import {
@@ -589,15 +590,20 @@ function kernelNamesJobs(): Job[] {
     throw new Error(
       `compile-gate: the kernel-names source does not compile: ${r.diagnostics[0]!.message}`,
     );
-  return proveKernels(r.module).map((proof): Job => {
-    const f = r.module.funcs.find((x) => x.name === proof.fn)!;
-    const plan = lowerKernel(f, r.module, proof);
-    const gl = lowerKernelGl(f, r.module, proof);
+  return kernelTextJobs('kernel-names', r.module);
+}
+
+/** The WGSL and the WebGL2 program of each kernel function of `m`, under `<group>/<function>`. */
+function kernelTextJobs(group: string, m: ModuleDecl): Job[] {
+  return proveKernels(m).map((proof): Job => {
+    const f = m.funcs.find((x) => x.name === proof.fn)!;
+    const plan = lowerKernel(f, m, proof);
+    const gl = lowerKernelGl(f, m, proof);
     const wgslOnly = KERNEL_NAMES_WGSL_ONLY.has(proof.fn);
     if ('noGpu' in plan || ('noWebgl2' in gl && !wgslOnly))
-      throw new Error(`compile-gate: kernel-names/${proof.fn} has no GPU or WebGL2 text`);
+      throw new Error(`compile-gate: ${group}/${proof.fn} has no GPU or WebGL2 text`);
     return {
-      id: `kernel-names/${proof.fn}`,
+      id: `${group}/${proof.fn}`,
       wgsl: emitModule(plan.module),
       glsl:
         'noWebgl2' in gl
@@ -2477,6 +2483,7 @@ function readableJobs(): Job[] {
       kernelJobs(),
       deviceRangeJobs(),
       kernelNamesJobs(),
+      kernelTextJobs('kernel-closures', kernelClosureModule()),
       passProgramJobs(),
       glslLibraryJobs(),
       declaredNamesJobs(),

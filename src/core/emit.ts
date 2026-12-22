@@ -6,7 +6,7 @@
 // in `backend.ts`). Backends provide those fragments; they do NOT re-implement
 // the control-flow walk (no duplicated if/for/switch/return logic that can drift).
 
-import { withoutKernels } from './ir/kernels.js';
+import { withoutHostFunctions } from './passes/without-host-functions.js';
 import { UnsupportedFeatureError, type Backend } from './backend.js';
 import type { Expr, Stmt, ModuleDecl, ShaderType, FuncDecl } from './ir/index.js';
 import { stageOf } from './ir/index.js';
@@ -411,10 +411,10 @@ export function lowerForBackend(
   fp64Flavor?: Fp64Flavor,
   onStage?: StageSink,
 ): ModuleDecl {
-  // A kernel function runs on the host's side of the call (Rule 8.22): no target emits it. The
-  // spelling plan (Proposal 0070) is the plan of this kernel-free module, and every module the
+  // A kernel function runs on the host's side of the call (Rule 8.22): no target emits it,
+  // nor a helper that takes its array. The plan (Proposal 0070) is `m`'s, and every module the
   // lowering derives from it inherits that plan, so the writers and the records read one answer.
-  const authored = inheritSpellings(withoutKernels(m), m);
+  const authored = inheritSpellings(withoutHostFunctions(m), m);
   // The host names a host-owned binding and its struct, so the plan never renames them: one the
   // target cannot spell is refused here, with a clear error (Rule 3.2, Proposal 0070, Q3).
   const target = renameTargetOf(be.id);

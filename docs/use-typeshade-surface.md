@@ -1996,7 +1996,10 @@ is no value here, so every call of a local function is written where the variabl
 in scope. Each variable it reads from a function around it is a parameter the emitted function
 takes ahead of its own, and every call passes it. One it writes, or that a local function it
 calls writes, is passed by reference, a pointer in WGSL and an `inout` parameter in GLSL ES
-3.00 (for a struct or array local, a copy of the function that writes it by its name, §26), so the write lands in the variable itself and the next call sees it:
+3.00 (for a struct or array local, a copy of the function that writes it by its name, §26), so
+the write lands in the variable itself and the next call sees it. An array with no size, a
+parameter of a kernel function (§65), is never passed by value, since neither target can: the emitted
+function reads it in place, through a pointer in WGSL and by its name in GLSL ES 3.00:
 
 ```ts
 "use typeshade";
