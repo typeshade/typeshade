@@ -148,7 +148,7 @@ import {
   READING_ROUNDS,
   READING_STEP_LIMIT,
   AGREEING,
-  CONGRUENT,
+  EXACT_CONGRUENT,
   INCONGRUENT,
   UNKNOWN,
   UNPROVEN,
@@ -2830,7 +2830,7 @@ function readingsAt(n: Expression, sourceFile: SourceFile, w: ReadingWalk): Read
     }
     return of(n.operand).map((p) => {
       if (p.unknown || p.unproven) return typedOperand.withoutOneValue(p);
-      if (p.agreeing === true) return { ...CONGRUENT, picks: p.picks };
+      if (p.agreeing === true) return { ...EXACT_CONGRUENT, picks: p.picks };
       const t = tilde ? ~p.ts : -p.ts;
       if (!p.tree) return tilde ? signedReading(t, p.picks) : { ...p, u32: t, ts: t };
       const wrapped = tilde ? ~p.u32 : -p.u32;
@@ -3030,7 +3030,8 @@ export function binaryReadingsOf(
     if (typedMask !== undefined && !besideTyped.some((x) => x.unknown || plainUnproven(x))) {
       return [{ ...AGREEING, bound: typedMask }];
     }
-    if (peer !== 'i32' && peer !== 'f32' && differing) return [CONGRUENT];
+    if (peer !== 'i32' && peer !== 'f32' && differing)
+      return [products.congruentAfter(k, besideTyped)];
   }
   const wrapped = (x: number, y: number): number =>
     k === SyntaxKind.AsteriskToken ? Math.imul(x, y) : op(x, y, false) | 0;

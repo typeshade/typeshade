@@ -1,10 +1,12 @@
 import type { Expression, Node } from 'typescript/ast';
 import { loweredTypeOf } from '../symbols/lowered-expressions.js';
 import { COUNTING_BUILTINS } from './written-syntax.js';
+import { sharesExactLowBits } from './exact-product.js';
 import { readingsAtType } from './written-readings.js';
 import {
   AGREEING,
   CONGRUENT,
+  EXACT_CONGRUENT,
   INCONGRUENT,
   congruentReading,
   provenDiffering,
@@ -57,7 +59,9 @@ export function bitBuiltinReadingsOf(
   if (all.some((x) => x.tree)) {
     if (all.every(congruentReading)) {
       if (COUNTING_BUILTINS.has(callee)) return [{ ...AGREEING, bound: 32 }];
-      if (SAME_LOW_BITS.has(callee)) return [CONGRUENT];
+      if (SAME_LOW_BITS.has(callee)) {
+        return [all.every(sharesExactLowBits) ? EXACT_CONGRUENT : CONGRUENT];
+      }
     }
     if (!READS_THE_SIGN.has(callee)) return [UNPROVEN];
     return args.every((xs, i) => agreesAsLowered(nodes[i]!, xs)) ? [AGREEING] : [INCONGRUENT];

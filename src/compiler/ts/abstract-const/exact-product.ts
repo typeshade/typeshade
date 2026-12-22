@@ -1,5 +1,12 @@
 import { SyntaxKind } from 'typescript/ast';
-import { CONGRUENT, INCONGRUENT, UNPROVEN, widthOf, type Reading } from './reading.js';
+import {
+  CONGRUENT,
+  EXACT_CONGRUENT,
+  INCONGRUENT,
+  UNPROVEN,
+  widthOf,
+  type Reading,
+} from './reading.js';
 
 const EXACT_BITS = 53;
 
@@ -170,8 +177,20 @@ export const incongruentBesideTyped = (
       (k === SyntaxKind.AsteriskToken && differing && !productBesideTypedStaysExact(x, peer)),
   );
 
+export const sharesExactLowBits = (x: Reading): boolean =>
+  x.unknown !== true &&
+  (!x.tree ||
+    x.agreeing === true ||
+    x.exactLowBits === true ||
+    (x.unproven !== true && !incongruentReading(x)));
+
+export const congruentAfter = (k: SyntaxKind, xs: readonly Reading[]): Reading =>
+  INT32_RESULT.has(k) && xs.every(sharesExactLowBits) ? EXACT_CONGRUENT : CONGRUENT;
+
 export const congruentPair = (k: SyntaxKind, a: Reading, b: Reading): Reading =>
-  k === SyntaxKind.AsteriskToken && !productStaysExact(a, b) ? INCONGRUENT : CONGRUENT;
+  k === SyntaxKind.AsteriskToken && !productStaysExact(a, b)
+    ? INCONGRUENT
+    : congruentAfter(k, [a, b]);
 
 export function withoutUnverifiedEdit<T extends { readonly readings: object }>(
   info: T,

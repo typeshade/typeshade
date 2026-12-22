@@ -778,6 +778,22 @@ describe('a written type over a bit operator beside a typed i32 (issue #2497, ch
     ['a typed parameter over &', 'i32', 'return g(a & ii);', 0],
     ['u32() over |', 'u32', 'return u32(a | ii);', 2147483648],
     ['| 0 over |', 'i32', 'return (a | ii) | 0;', -2147483648],
+    ['^ over a function of the bits', 'i32', 'return firstTrailingBit(5 | 0) ^ ii;', 0],
+    ['^ with the function on the right', 'i32', 'return ii ^ reverseBits(5 | 0);', -1610612736],
+    [
+      '| over a shift by a typed amount',
+      'i32',
+      'return ((3000000000 | 0) << ii) | ii;',
+      -1294967296,
+    ],
+    [
+      '| over a function of a typed shift',
+      'i32',
+      'return ii | reverseBits((5 | 0) >> ii);',
+      -1610612736,
+    ],
+    ['^ over a mask', 'i32', 'const m = min(ii, 4294967295 & 255); return (3 ^ m) ^ ii;', 3],
+    ['^ over << by a typed amount', 'i32', 'const k: i32 = ii ^ (a << ii); return k;', -2147483648],
     ['the edit of max', 'i32', 'return i32(max(a | ii, 1));', 1],
   ])('takes %s', (_, result, body, value) => {
     const source = program('function g(x: i32): i32 { return x; }', result, PAST + body);
