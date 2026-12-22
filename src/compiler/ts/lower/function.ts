@@ -163,6 +163,7 @@ import {
   newlineReturnRemedy,
   collectReturns,
 } from './function/return-checks.js';
+import { freeName, takenNames } from './function/taken-names.js';
 import { arrayLengthParameters, typeArgumentsFor } from './function/type-arguments.js';
 import { settleMadeArray } from './made-array/settle.js';
 import { resourceStructsOf } from './function/resource-structs.js';
@@ -343,6 +344,11 @@ export function lowerSourceFunctions(
   const aliasesOf = new Map<string, Map<string, string>>();
   const handedIn = new Map<FuncDecl, Around>();
   const localTemplates = new Map<string, LocalTemplate>();
+  const isTaken = takenNames(
+    [callees, generics, refused, localTemplates],
+    [structs.map((st) => st.decl), consts, bindings, overrides, vars],
+  );
+  const names = { refused, isTaken };
   const seeLocals = (
     decls: readonly LocalFunctionDecl[],
     ownerName: string,
@@ -352,7 +358,7 @@ export function lowerSourceFunctions(
     into: Lifted[] = lifted,
     said: TsCompilerDiagnostic[] = diagnostics,
   ): void => {
-    const found = collectLocalFunctions(decls, ownerName, sourceFile, said, structs, refused);
+    const found = collectLocalFunctions(decls, ownerName, sourceFile, said, structs, names);
     const alias = new Map(outer);
     const kept: LocalFunction[] = [];
     for (const fn of found) {
@@ -943,11 +949,7 @@ export function lowerSourceFunctions(
   const instances = new Map<string, FuncDecl>();
   const instanceSaid = new InstanceSaid();
   const making: string[] = [];
-  const freshName = (base: string): string => {
-    let name = base;
-    for (let n = 1; callees.has(name) || refused.has(name); n++) name = `${base}_${String(n)}`;
-    return name;
-  };
+  const freshName = (base: string): string => freeName(base, isTaken);
   fns.instantiate = (name, node, argTypes, sf, diags, scope): FuncDecl | undefined => {
     const generic = generics.get(name);
     if (generic === undefined) {
@@ -998,10 +1000,7 @@ export function lowerSourceFunctions(
           );
           return undefined;
         }
-        const emitted =
-          targets.length === 0
-            ? typed
-            : freshName([typed, ...targets.map((t) => t.fn.name)].join('_'));
+        const emitted = freshName([typed, ...targets.map((t) => t.fn.name)].join('_'));
         const signatureFrom = diags.length;
         const stub = parseSignature(generic.node, sf, diags, structs, emitted, fnAt);
         const signatureSaid = diags.slice(signatureFrom);
