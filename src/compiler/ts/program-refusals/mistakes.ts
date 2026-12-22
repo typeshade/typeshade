@@ -18,7 +18,7 @@ const samePlace = (a: Span, b: Span, textOf: (fileName: string) => string | unde
   return between !== undefined && onlyExportBetween(between);
 };
 
-function onlyExportBetween(text: string): boolean {
+export function onlyExportBetween(text: string): boolean {
   const scanner = ts.createScanner(ts.ScriptTarget.Latest, /* skipTrivia */ true);
   scanner.setText(text);
   let exported = false;

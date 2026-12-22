@@ -9,6 +9,7 @@ import {
   type Span,
   type Mistakes,
 } from './program-refusals/mistakes.js';
+import { fromExport } from './program-refusals/from-export.js';
 import { programEdges, importWays, type Place } from './program-refusals/import-ways.js';
 
 // Why: one compile of a file as its own program serves every program above it, and an editor's
@@ -147,10 +148,10 @@ export function locateProgramErrors(input: {
     let ways: ReturnType<typeof importWays> | undefined;
     for (const error of errors) {
       const { raised } = error;
-      const said = written(error.mapped.message);
-      const mapped =
-        said === error.mapped.message ? error.mapped : { ...error.mapped, message: said };
-      const site = files.get(mapped.fileName);
+      const site = files.get(error.mapped.fileName);
+      const placed = site ? fromExport(error.mapped, site.sourceFile) : error.mapped;
+      const said = written(placed.message);
+      const mapped = said === placed.message ? placed : { ...placed, message: said };
       if (mapped.category !== 'error' || site === undefined || mapped.fileName === entry.fileName) {
         out.push(mapped);
         continue;

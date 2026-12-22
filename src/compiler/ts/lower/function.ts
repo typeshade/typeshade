@@ -44,7 +44,7 @@ import { currentTypeArguments, instanceName, withTypeArguments } from '../generi
 import { copyTagOf, takesWidthCopies } from '../implicit-parameters.js';
 import { keyId, keyName, placeKey, rootKey } from './function/capture-places.js';
 import { widthCopyFor, type WidthCopy } from './function/implicit-copies.js';
-import { overloadSignatures } from './function/body-less.js';
+import { signaturesOfOneFunction } from './function/body-less.js';
 import { isGenericLocal, localCopyFor } from './local-functions/generic-copies.js';
 import { takesTypeArguments, typeParameterOrder } from './inferred-widths.js';
 import { hostExportedDeclarations } from '../host-exports.js';
@@ -202,7 +202,7 @@ export function lowerSourceFunctions(
       prefix,
     });
   });
-  const signatures = overloadSignatures(decls);
+  const signatures = signaturesOfOneFunction(decls);
   const callees = new Map<string, FuncDecl>();
   const fns = fileFunctionsOf(callees);
   const refused = fns.refused;

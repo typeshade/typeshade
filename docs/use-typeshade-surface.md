@@ -11029,7 +11029,8 @@ records no use, its re-export of the entry point that holds the use; else its im
 candidate that reports the same error at that place when it is compiled on its own, and at that
 place: the same code and sentence, about the same span, reported on the same span. Two spans are
 the same when they end together and start together or with only `export`, optionally
-`default`, and whitespace and comments between their starts; a nested expression is another span. So an error
+`default`, and whitespace and comments between their starts; a nested expression is another span. An error of a
+whole declaration starts at its `export`, whichever file the compile starts from. So an error
 located in an imported file is one that file reports there when it is compiled on its own, and a
 mistake of a file in the middle of a chain of imports is reported in that file and not again in each file above it. A
 middle file whose own program reports the refusal at another of its calls (it makes the
