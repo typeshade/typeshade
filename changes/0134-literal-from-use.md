@@ -1752,15 +1752,17 @@ to change 0202 (pull request #2505).
     `Math.fround(k)`, `vec2f(k, 1).x`, `array<f32, 2>(5, 6)` and a written result.
   - `number` names no GPU type as a written result. On a local it names none either, also through an
     alias, beside `null` or `undefined`, and in a list or a tuple. The origin passes through it.
-  - `as`, `satisfies` and `!` convert nothing. The origin passes through them, as Rule 5.1 says for a
-    constant. `let j = k as f32; return u32(j);` was 0 and is 4294967293. `u32(k as f32)` was
-    4294967293 before.
+  - `as`, `satisfies` and `!` do not end the origin. Surface §14 says that `x as T` is a claim, not a
+    conversion, and "emits exactly what its operand emits". Rule 5.1 carries the origin of a
+    constant through `as` and `!` too. `let j = k as f32; return u32(j);` was 0 and is 4294967293, as
+    `u32(k as f32)` was before.
   - The result of a callback parameter is the result of the function that the call hands over.
     `function run(cb: () => f32)` with `run(() => k)` reads the arrow, which writes no result.
   - `f32(-3)` over a written number is that number once the compiler folds it, as
     `u32(k + f32(2))` read it before.
-  - A written float beside a chosen value leaves the value chosen, as `u32(k + 0.5)` did before.
-    `u32(f > 1.0 ? -3.0 : k)` was 0 and is 4294967293.
+  - A written float beside a chosen value leaves the value chosen: the chosen operand decides, as in
+    `u32(k + 0.5)` before. `u32(f > 1.0 ? -3.0 : k)` was 0 and is 4294967293. Beside no chosen value
+    a written float saturates: `u32(f > 1.0 ? -3.0 : f)` and `let j = -3.0; return u32(j);` give 0.
 - [application of A10, 2026-12-22] A store after the declaration does not change the origin. A10
   decides this for `k`, and by its own words it left the copy and the destructured name open. The
   owner's answer of 2026-12-22 gives them the meaning of `k`. The orchestrating session confirmed
@@ -1787,7 +1789,7 @@ to change 0202 (pull request #2505).
   - a field with no initializer whose type is `number`, of a class or of an interface; a field
     `a: number | null`; a field, a module variable or a module constant whose type is an
     alias or a tuple of `number`;
-  - a written result that is an alias of `number`, `number | null` or `[number, number]`, and a local of type `array<number, 2>`;
+  - a written result that is an alias of `number`, `number` beside `null` or `undefined`, or `[number, number]`, and a local of type `array<number, 2>`;
   - a component of a vector with no written element type (`vec2(k, 1).x`), `Math.hypot`, and a
     name initialized by a `Math` constant (`let j = Math.PI`).
 - Affects: surface §13. No rule text changes.
