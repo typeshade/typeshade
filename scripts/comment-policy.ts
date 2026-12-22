@@ -73,7 +73,7 @@ export function classifyComments(
       (node.parent === source && declaredNames(node).some((n) => publicKeys.has(`${path}#${n}`)));
     if (here) {
       for (const doc of getJSDocCommentsAndTags(node)) {
-        if (isJSDoc(doc)) allowed.add(doc.pos);
+        if (isJSDoc(doc)) allowed.add(doc.end);
       }
     }
     node.forEachChild((child) => visit(child, here));
@@ -91,7 +91,7 @@ export function classifyComments(
       const body = text.slice(range.pos, range.end);
       const lines = body.split('\n').length;
       const at = { pos: range.pos, end: range.end, lines };
-      if (allowed.has(range.pos)) {
+      if (allowed.has(range.end)) {
         found.push({ ...at, kind: 'public' });
         continue;
       }
