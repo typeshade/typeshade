@@ -64,7 +64,7 @@ const untyped = (d: ts.Node): boolean =>
 
 const isVector = (n: ts.Expression): boolean => loweredTypeOf(n.getSourceFile(), n)?.kind === 'vec';
 
-export const isAggregate = (n: ts.Expression): boolean => {
+const isAggregate = (n: ts.Expression): boolean => {
   const kind = loweredTypeOf(n.getSourceFile(), n)?.kind;
   return kind === 'array' || kind === 'struct' || kind === 'vec';
 };
@@ -124,7 +124,7 @@ const isTypeParameter = (at: ts.Node, name: string | undefined): boolean => {
   return false;
 };
 
-export const isGenericTyped = (node: ts.Node): boolean => {
+const isGenericTyped = (node: ts.Node): boolean => {
   if (!ts.isIdentifier(node)) return false;
   const d = walkDeclarationOf(node.text, node);
   if (d === undefined || !ts.isParameter(d)) return false;
