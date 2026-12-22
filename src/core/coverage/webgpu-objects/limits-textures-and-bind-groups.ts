@@ -7,7 +7,7 @@ export const LIMITS_TEXTURES_AND_BIND_GROUPS_ROWS: readonly Row[] = [
     name: '`GPUSupportedLimits.maxTextureDimension1D`',
     covers: ['GPUSupportedLimits.maxTextureDimension1D'],
     evidence: 'changes/0051-device-limits.md:43; changes/0051-device-limits.md:415-416',
-    webgpu: planned('0051', 'rt.limits and requiredLimits'),
+    webgpu: planned('0051', 'device.limits and requiredLimits'),
     webgl2: gap(
       8,
       '0051 excludes WebGL2 (changes/0051-device-limits.md:415-416); #541 asks for the WebGL2 tier',
@@ -20,7 +20,7 @@ export const LIMITS_TEXTURES_AND_BIND_GROUPS_ROWS: readonly Row[] = [
     name: '`GPUSupportedLimits.maxTextureDimension2D`',
     covers: ['GPUSupportedLimits.maxTextureDimension2D'],
     evidence: 'changes/0051-device-limits.md:43; changes/0051-device-limits.md:415-416',
-    webgpu: planned('0051', 'rt.limits and requiredLimits'),
+    webgpu: planned('0051', 'device.limits and requiredLimits'),
     webgl2: gap(
       8,
       '0051 excludes WebGL2 (changes/0051-device-limits.md:415-416); #541 asks for the WebGL2 tier',
@@ -33,7 +33,7 @@ export const LIMITS_TEXTURES_AND_BIND_GROUPS_ROWS: readonly Row[] = [
     name: '`GPUSupportedLimits.maxTextureDimension3D`',
     covers: ['GPUSupportedLimits.maxTextureDimension3D'],
     evidence: 'changes/0051-device-limits.md:43; changes/0051-device-limits.md:415-416',
-    webgpu: planned('0051', 'rt.limits and requiredLimits'),
+    webgpu: planned('0051', 'device.limits and requiredLimits'),
     webgl2: gap(
       8,
       '0051 excludes WebGL2 (changes/0051-device-limits.md:415-416); #541 asks for the WebGL2 tier',
@@ -46,7 +46,7 @@ export const LIMITS_TEXTURES_AND_BIND_GROUPS_ROWS: readonly Row[] = [
     name: '`GPUSupportedLimits.maxTextureArrayLayers`',
     covers: ['GPUSupportedLimits.maxTextureArrayLayers'],
     evidence: 'changes/0051-device-limits.md:43; changes/0051-device-limits.md:415-416',
-    webgpu: planned('0051', 'rt.limits and requiredLimits'),
+    webgpu: planned('0051', 'device.limits and requiredLimits'),
     webgl2: gap(
       8,
       '0051 excludes WebGL2 (changes/0051-device-limits.md:415-416); #541 asks for the WebGL2 tier',
@@ -59,7 +59,7 @@ export const LIMITS_TEXTURES_AND_BIND_GROUPS_ROWS: readonly Row[] = [
     name: '`GPUSupportedLimits.maxBindGroups`',
     covers: ['GPUSupportedLimits.maxBindGroups'],
     evidence: 'changes/0051-device-limits.md:43; changes/0051-device-limits.md:415-416',
-    webgpu: planned('0051', 'rt.limits and requiredLimits'),
+    webgpu: planned('0051', 'device.limits and requiredLimits'),
     webgl2: gap(
       8,
       '0051 excludes WebGL2 (changes/0051-device-limits.md:415-416); #541 asks for the WebGL2 tier',
@@ -72,7 +72,7 @@ export const LIMITS_TEXTURES_AND_BIND_GROUPS_ROWS: readonly Row[] = [
     name: '`GPUSupportedLimits.maxBindGroupsPlusVertexBuffers`',
     covers: ['GPUSupportedLimits.maxBindGroupsPlusVertexBuffers'],
     evidence: 'changes/0051-device-limits.md:43; changes/0051-device-limits.md:415-416',
-    webgpu: planned('0051', 'rt.limits and requiredLimits'),
+    webgpu: planned('0051', 'device.limits and requiredLimits'),
     webgl2: gap(
       8,
       '0051 excludes WebGL2 (changes/0051-device-limits.md:415-416); #541 asks for the WebGL2 tier',
@@ -85,7 +85,7 @@ export const LIMITS_TEXTURES_AND_BIND_GROUPS_ROWS: readonly Row[] = [
     name: '`GPUSupportedLimits.maxBindingsPerBindGroup`',
     covers: ['GPUSupportedLimits.maxBindingsPerBindGroup'],
     evidence: 'changes/0051-device-limits.md:43; changes/0051-device-limits.md:415-416',
-    webgpu: planned('0051', 'rt.limits and requiredLimits'),
+    webgpu: planned('0051', 'device.limits and requiredLimits'),
     webgl2: gap(
       8,
       '0051 excludes WebGL2 (changes/0051-device-limits.md:415-416); #541 asks for the WebGL2 tier',
@@ -98,7 +98,7 @@ export const LIMITS_TEXTURES_AND_BIND_GROUPS_ROWS: readonly Row[] = [
     name: '`GPUSupportedLimits.maxDynamicUniformBuffersPerPipelineLayout`',
     covers: ['GPUSupportedLimits.maxDynamicUniformBuffersPerPipelineLayout'],
     evidence: 'changes/0051-device-limits.md:43; changes/0051-device-limits.md:415-416',
-    webgpu: planned('0051', 'rt.limits and requiredLimits'),
+    webgpu: planned('0051', 'device.limits and requiredLimits'),
     webgl2: gap(
       8,
       '0051 excludes WebGL2 (changes/0051-device-limits.md:415-416); #541 asks for the WebGL2 tier',
@@ -111,7 +111,7 @@ export const LIMITS_TEXTURES_AND_BIND_GROUPS_ROWS: readonly Row[] = [
     name: '`GPUSupportedLimits.maxDynamicStorageBuffersPerPipelineLayout`',
     covers: ['GPUSupportedLimits.maxDynamicStorageBuffersPerPipelineLayout'],
     evidence: 'changes/0051-device-limits.md:43; changes/0051-device-limits.md:415-416',
-    webgpu: planned('0051', 'rt.limits and requiredLimits'),
+    webgpu: planned('0051', 'device.limits and requiredLimits'),
     webgl2: gap(
       8,
       '0051 excludes WebGL2 (changes/0051-device-limits.md:415-416); #541 asks for the WebGL2 tier',

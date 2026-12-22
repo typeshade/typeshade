@@ -69,7 +69,7 @@ describe('a Device on the webgl2 tier holds the frame layer (change 0174)', () =
 
   it('submit() rejects with the sentence of the WebGL2 runtime, which has no encoders', async () => {
     const { dev } = await open();
-    await expect(dev.submit({})).rejects.toThrow('a WebGL2 runtime has no command encoders');
+    await expect(dev.submit({})).rejects.toThrow('a WebGL2 device has no command encoders');
     await dev.dispose();
   });
 

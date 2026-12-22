@@ -28,7 +28,7 @@ export class GlFrameImpl implements Frame {
 
   record(run: () => Promise<void> | void, written: readonly ResidentArrayState[]): void {
     if (this.#submitted)
-      throw new TypeError('This frame was submitted already; make a new one with rt.frame().');
+      throw new TypeError('This frame was submitted already; make a new one with device.frame().');
     if (written.length === 0) this.#runs.push(run);
     else {
       const release = this.drawing.mark(written);
@@ -85,7 +85,7 @@ export class GlFrameImpl implements Frame {
   submit(): ReturnType<Frame['submit']> {
     if (this.#submitted)
       return Promise.reject(
-        new TypeError('This frame was submitted already; make a new one with rt.frame().'),
+        new TypeError('This frame was submitted already; make a new one with device.frame().'),
       );
     this.#submitted = true;
     abandoned.unregister(this);
