@@ -1,5 +1,27 @@
 // Implements: Rule 8.8, Rule 8.25 (docs/language-design.md; traced in reqs/).
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type {
+  CallExpression,
+  Expression,
+  ForOfStatement,
+  Identifier,
+  Node,
+  SourceFile,
+  SuperExpression,
+  ThisExpression,
+} from 'typescript/ast';
+import {
+  isBinaryExpression,
+  isCallExpression,
+  isConditionalExpression,
+  isElementAccessExpression,
+  isForOfStatement,
+  isIdentifier,
+  isMethodDeclaration,
+  isPropertyAccessExpression,
+  isVariableDeclaration,
+  isVariableDeclarationList,
+} from 'typescript/ast/is';
 import { returnsThis } from '../class-names/method-shape.js';
 import { returnsItsParameter } from '../new-object.js';
 import { Reader } from '../source-types.js';
@@ -8,62 +30,55 @@ import { fileFunction } from './functions.js';
 import { membersRead } from './members.js';
 import { bare } from './places.js';
 
-export type OriginRoot = ts.Identifier | ts.ThisExpression | ts.SuperExpression;
+export type OriginRoot = Identifier | ThisExpression | SuperExpression;
 
 export interface Origin {
   readonly root: OriginRoot;
-  readonly place: ts.Expression;
+  readonly place: Expression;
   readonly whole: boolean;
 }
 
 const CHOICES = new Set([
-  ts.SyntaxKind.QuestionQuestionToken,
-  ts.SyntaxKind.BarBarToken,
-  ts.SyntaxKind.AmpersandAmpersandToken,
+  SyntaxKind.QuestionQuestionToken,
+  SyntaxKind.BarBarToken,
+  SyntaxKind.AmpersandAmpersandToken,
 ]);
 
-export function originsOf(e: ts.Expression, sourceFile: ts.SourceFile): readonly Origin[] {
+export function originsOf(e: Expression, sourceFile: SourceFile): readonly Origin[] {
   const x = bare(e);
-  if (
-    ts.isIdentifier(x) ||
-    x.kind === ts.SyntaxKind.ThisKeyword ||
-    x.kind === ts.SyntaxKind.SuperKeyword
-  )
+  if (isIdentifier(x) || x.kind === SyntaxKind.ThisKeyword || x.kind === SyntaxKind.SuperKeyword)
     return [{ root: x as OriginRoot, place: x, whole: true }];
-  if (ts.isPropertyAccessExpression(x) || ts.isElementAccessExpression(x))
+  if (isPropertyAccessExpression(x) || isElementAccessExpression(x))
     return originsOf(x.expression, sourceFile).map(({ root }) => ({
       root,
       place: x,
       whole: false,
     }));
-  if (ts.isConditionalExpression(x))
+  if (isConditionalExpression(x))
     return [...originsOf(x.whenTrue, sourceFile), ...originsOf(x.whenFalse, sourceFile)];
-  if (ts.isBinaryExpression(x)) {
+  if (isBinaryExpression(x)) {
     if (CHOICES.has(x.operatorToken.kind)) {
       const left = presenceOf(x.left) === 'maybe' ? [] : originsOf(x.left, sourceFile);
       return [...left, ...originsOf(x.right, sourceFile)];
     }
-    return x.operatorToken.kind === ts.SyntaxKind.CommaToken ? originsOf(x.right, sourceFile) : [];
+    return x.operatorToken.kind === SyntaxKind.CommaToken ? originsOf(x.right, sourceFile) : [];
   }
-  if (ts.isCallExpression(x)) {
+  if (isCallExpression(x)) {
     const same = sameObjectOf(x, sourceFile);
     return same === undefined ? [] : originsOf(same, sourceFile);
   }
   return [];
 }
 
-function sameObjectOf(
-  call: ts.CallExpression,
-  sourceFile: ts.SourceFile,
-): ts.Expression | undefined {
+function sameObjectOf(call: CallExpression, sourceFile: SourceFile): Expression | undefined {
   const callee = fileFunction(call);
   if (callee !== undefined) {
     const at = returnsItsParameter(callee);
     return at === undefined ? undefined : call.arguments[at];
   }
-  if (!ts.isPropertyAccessExpression(call.expression)) return undefined;
+  if (!isPropertyAccessExpression(call.expression)) return undefined;
   const chained = membersRead(call.expression, new Reader(sourceFile)).some(
-    (m) => ts.isMethodDeclaration(m) && returnsThis(m.body),
+    (m) => isMethodDeclaration(m) && returnsThis(m.body),
   );
   return chained ? call.expression.expression : undefined;
 }
@@ -71,24 +86,24 @@ function sameObjectOf(
 export type Declared = ReturnType<Reader['declOf']>;
 
 export function readsOf(
-  use: ts.Identifier,
+  use: Identifier,
   name: string,
   declared: Declared,
   reader: Reader,
-): readonly ts.Identifier[] {
-  const seen = new Set<ts.Node>();
-  const trace = (id: ts.Identifier): readonly ts.Identifier[] => {
+): readonly Identifier[] {
+  const seen = new Set<Node>();
+  const trace = (id: Identifier): readonly Identifier[] => {
     const d = reader.declOf(id.text, id);
     if (d === declared && id.text === name) return [id];
-    if (d === undefined || seen.has(d) || !ts.isVariableDeclaration(d) || !ts.isIdentifier(d.name))
+    if (d === undefined || seen.has(d) || !isVariableDeclaration(d) || !isIdentifier(d.name))
       return [];
     seen.add(d);
     const list = d.parent;
-    const loop = ts.isVariableDeclarationList(list) && ts.isForOfStatement(list.parent);
-    const from = loop ? (list.parent as ts.ForOfStatement).expression : d.initializer;
+    const loop = isVariableDeclarationList(list) && isForOfStatement(list.parent);
+    const from = loop ? (list.parent as ForOfStatement).expression : d.initializer;
     if (from === undefined) return [];
     return originsOf(from, reader.sourceFile).flatMap(({ root, place, whole }) =>
-      ts.isIdentifier(root) && (loop ? reader.isObject(id) : whole || reader.isObject(place))
+      isIdentifier(root) && (loop ? reader.isObject(id) : whole || reader.isObject(place))
         ? trace(root)
         : [],
     );

@@ -36,9 +36,17 @@ function run(): f32 {
   return s * 1009. + q[0].v * 131. + q[1].v * 17. + d.v;
 }`;
 
+const { Transpiler } = (
+  globalThis as unknown as {
+    Bun: { Transpiler: new (o: { loader: 'ts' }) => { transformSync(text: string): string } };
+  }
+).Bun;
+
 const inJavaScript = (source: string): number => {
-  const erased = new Bun.Transpiler({ loader: 'ts' }).transformSync(source);
-  const run = new Function('f32', `${erased}\nreturn run();`) as (f32: unknown) => number;
+  const erased = new Transpiler({ loader: 'ts' }).transformSync(source);
+  const run = new Function('f32', `${erased}\nreturn run();`) as unknown as (
+    f32: unknown,
+  ) => number;
   return run(Math.fround);
 };
 
@@ -112,6 +120,25 @@ const receivers: readonly Case[] = [
     'a constructor',
     'class K { n: f32 = 0.; constructor(q: array<Cell, 2>) { q.forEach(add); this.n = q[1].v; } }',
     's = new K(make()).n;',
+  ],
+  [
+    'a function that hands it to a local function',
+    'function h(q: array<Cell, 2>): f32 { function f(p: array<Cell, 2>): void { p.forEach(add); } f(q); return q[1].v; }',
+    's = h(q);',
+  ],
+  [
+    'a new array from a call that writes, in a generic function',
+    'function touch(c: Cell): array<Cell, 2> { c.v += 1.; return [new Cell(), new Cell()]; } ' +
+      'function made(q: array<Cell, 2>): array<Cell, 2> { q.forEach(add); return [new Cell(), new Cell()]; } ' +
+      'function f<T>(q: array<Cell, 2>, t: T): f32 { q.forEach(add); return q[0].v; }',
+    's = f(made(touch(d)), 1.);',
+  ],
+  [
+    'an array at an index that a call writes, in a generic function',
+    'function at(c: Cell): i32 { c.v += 1.; return 1; } ' +
+      'function f<T>(q: array<Cell, 2>, t: T): f32 { q.forEach(add); return q[0].v; }',
+    'const hs: array<Holder, 3> = [new Holder(), new Holder(), new Holder()]; ' +
+      's = f(hs[at(d)].q, 1.) + hs[1].q[0].v * 10. + hs[2].q[0].v * 100.;',
   ],
   [
     'a constructor that hands it to super',
@@ -254,6 +281,132 @@ const assigned: readonly Case[] = [
   ],
 ];
 
+const HELD = `type Go = (q: array<Cell, 2>) => void;
+class S {
+  static go(q: array<Cell, 2>): void { q.forEach(set); }
+  static no(q: array<Cell, 2>): void { q.forEach(add); }
+  static all(h: Holder): void { h.q.forEach(set); }
+  static sum(s: f32, h: Holder): f32 { h.q.forEach(add); return s + h.q[0].v; }
+}
+class M { m: f32 = 0.; go(q: array<Cell, 2>): void { q.forEach(set); } }
+class F { f: Go; constructor(f: Go) { this.f = f; } run(q: array<Cell, 2>): void { this.f(q); } }
+interface L { f: Go }
+function each(q: array<Cell, 2>): void { q.forEach(set); }
+function via(q: array<Cell, 2>, f: Go): void { f(q); }
+function all(h: Holder): void { h.q.forEach(add); }
+function pick(n: f32): Go { return n > 0. ? S.no : S.go; }
+`;
+
+const held: readonly Case[] = [
+  ['a method, in a const', '', 'const k = new M(); const g = k.go; g(q);'],
+  ['a method, handed on', '', 'const k = new M(); via(q, k.go);'],
+  ['a static method, handed on', '', 'via(q, S.go);'],
+  ['a choice of static methods, handed on', '', 'via(q, d.v > 1. ? S.no : S.go);'],
+  ['an arrow function, handed on', '', 'via(q, (p: array<Cell, 2>): void => { p.forEach(set); });'],
+  [
+    'a function that a function takes and hands on',
+    'function twice(q: array<Cell, 2>, f: Go): void { via(q, f); via(q, f); }',
+    'twice(q, S.no);',
+  ],
+  [
+    'a const of a const',
+    'function h(q: array<Cell, 2>): void { const g = S.go; const f = g; f(q); }',
+    'h(q);',
+  ],
+  [
+    'a let that is assigned again',
+    'function h(q: array<Cell, 2>, n: f32): void { let g = S.go; if (n > 1.) { g = S.no; } g(q); }',
+    'h(q, d.v);',
+  ],
+  [
+    'an element of an array',
+    'function h(q: array<Cell, 2>, i: i32): void { const fs: array<Go, 2> = [S.go, S.no]; fs[i](q); }',
+    'h(q, 1);',
+  ],
+  [
+    'each element of an array, in a for-of',
+    'function h(q: array<Cell, 2>): void { const fs: array<Go, 2> = [S.go, S.no]; ' +
+      'for (const f of fs) { f(q); } }',
+    'h(q);',
+  ],
+  [
+    'each element of an array, in a forEach',
+    'function h(q: array<Cell, 2>): void { const fs: array<Go, 2> = [S.go, S.no]; ' +
+      'fs.forEach((f) => { f(q); }); }',
+    'h(q);',
+  ],
+  ['the result of a call', 'function h(q: array<Cell, 2>): void { pick(1.)(q); }', 'h(q);'],
+  ['the field of an object that calls it', '', 'const f = new F(S.go); f.run(q);'],
+  [
+    'the field of an object made by its constructor',
+    'function h(q: array<Cell, 2>): void { const f = new F(S.go); f.f(q); }',
+    'h(q);',
+  ],
+  [
+    'the field of an object literal',
+    'function h(q: array<Cell, 2>): void { const l: L = { f: S.go }; l.f(q); }',
+    'h(q);',
+  ],
+  [
+    'a static method, as a callback',
+    '',
+    'const hs: array<Holder, 2> = [new Holder(), new Holder()]; hs.forEach(S.all); s = hs[1].q[0].v;',
+  ],
+  [
+    'a static method, as the callback of a reduce',
+    '',
+    'const hs: array<Holder, 2> = [new Holder(), new Holder()]; ' +
+      's = hs.reduce(S.sum, 0.) * 10. + hs[1].q[1].v;',
+  ],
+  [
+    'a function of the file, in a const, as a callback',
+    '',
+    'const hs: array<Holder, 2> = [new Holder(), new Holder()]; const g = all; hs.forEach(g); ' +
+      's = hs[1].q[0].v;',
+  ],
+  [
+    'a function of the file, called by a method',
+    'class H { all(q: array<Cell, 2>): void { each(q); } }',
+    'new H().all(q);',
+  ],
+  [
+    'a function of the file, called by an arrow function',
+    '',
+    'const g = (p: array<Cell, 2>): void => { each(p); }; g(q);',
+  ],
+  [
+    'a function of the file, called by a generic function',
+    'function h<T>(q: array<Cell, 2>, t: T): void { each(q); }',
+    'h(q, 1.);',
+  ],
+  [
+    'a function of the file, handed to a method',
+    'class H { via(q: array<Cell, 2>, f: Go): void { f(q); } }',
+    'new H().via(q, each);',
+  ],
+  [
+    'a static method that reads, beside one that writes, as callbacks',
+    'class R { static read(h: Holder): f32 { return h.q[0].v; } ' +
+      'static write(h: Holder): f32 { h.q.forEach(set); return 1.; } }',
+    'const hs: array<Holder, 2> = [new Holder(), new Holder()]; ' +
+      's = hs.map(R.read)[1] * 100. + hs.map(R.write)[1] * 10.; s += hs.map(R.read)[1];',
+  ],
+  [
+    'a static method that reads its own parameter, beside one that writes',
+    'class R { static read(q: array<Cell, 2>): f32 { return q[0].v; } ' +
+      'static write(q: array<Cell, 2>): f32 { q.forEach(set); return 1.; } ' +
+      'static held(q: array<Cell, 2>): f32 { const f = R.read; return f(q); } }',
+    'const g = R.write; s = R.held(q) * 10.; s += g(q); s += R.held(q);',
+  ],
+  [
+    'a choice of static methods whose parameter has a type alias',
+    'type Two = array<Cell, 2>; class R { static a(q: Two): void { q.forEach(add); } ' +
+      'static b(q: Two): void { q.forEach(set); } } ' +
+      'function h(q: array<Cell, 2>, n: f32): void { let g = R.a; if (n > 1.) { g = R.b; } g(q); }',
+    'h(q, d.v);',
+  ],
+].map(([name, declarations, body]) => [name!, HELD + declarations!, body!] as const);
+
 describe('a write of the caller’s object, and the value JavaScript gives (#2814)', () => {
   describe.each([
     ['an array method on the parameter of', receivers],
@@ -262,6 +415,7 @@ describe('a write of the caller’s object, and the value JavaScript gives (#281
     ['an array method on a parameter:', onAParameter],
     ['the object of', objects],
     ['a parameter assigned in', assigned],
+    ['a function held as a value:', held],
   ] as const)('%s', (_, cases) => {
     it.each(cases)('%s', async (_name, declarations, body) => {
       const source = program(declarations, body);

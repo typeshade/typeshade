@@ -10,7 +10,7 @@ links:
 - RULE-0702: sILV2hBc_WbxTfCfOfBwDl15mq5RJ1PUpOeXnkjsg9U=
 - RULE-0709: 1PYi6wfg4Drougk1KsJbx_BIAakcsiAkHv6Ka4OtWn0=
 - RULE-0804: G8EmRyc_ON0LQudrSNjeCiJzNVaiSlWk2qkMMpTCsuY=
-- RULE-0808: 5mRWzFLVcuSdIKjxdVQ-uAdw7prHagMwLhDQbL9PkxE=
+- RULE-0808: 9K-KZ4Vgkg4bpV6irayrDkNQjsxbfW0bfZ2NXY7TVhY=
 - RULE-0809: VZVr3ogkI5qKVYxmmLpaYL9AA4jYYAjXo4oSLXt4e9Q=
 - RULE-0810: Y3gqnNIrdugAfBX5VSWV1JtT0TpUZb_lRoPzqnj_rdY=
 - RULE-0811: bdI8v2tZMIqWUKswVcS3dBN7MFB95yqPf4U-ob-yoDQ=
@@ -24,7 +24,7 @@ links:
 - RULE-0821: bSPM1IRuY-OhbmeJgkZ3k-pDic_WGCHw2T9vvHxEaoA=
 - RULE-0828: 1Ca8CiECinZIwBNfolyEwZbIXrHzzJUrgxECTfpG-JM=
 - RULE-0829: z1TM0by1m8PryDB3Fh2NiwSvFRAmZXBInF74a9s1LoM=
-- RULE-1207: AyJrgKgTuuhZKjwdPGx8E4MPfzM3W_dksCj9naniU5Q=
+- RULE-1207: 4Wdd4TzaLlY1omuz_JclzLluDL0Iq3EnVpW4R_o14Ac=
 normative: true
 ref: ''
 reviewed: Nsa2rlcElEvXdIKf-P0qUd8HAQjdlGX-ZPwSjAQ9WVg=

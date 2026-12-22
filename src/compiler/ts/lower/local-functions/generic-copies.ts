@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { Expression, SignatureDeclaration, SourceFile } from 'typescript/ast';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { CollectedStruct } from '../../struct-model.js';
@@ -11,6 +11,7 @@ import { widthCopyFor, type WidthCopy } from '../function/implicit-copies.js';
 import { typeArgumentsFor } from '../function/type-arguments.js';
 import { functionParams } from '../function-types.js';
 import { inCopy } from '../../use-inference-copies.js';
+import { argumentSitesOf } from '../../syntax/written-arguments.js';
 import type { LocalFunction } from './model.js';
 
 export interface LocalCopy {
@@ -24,19 +25,19 @@ const entered =
   <T>(run: () => T): T =>
     withTypeArguments(bound, () => (widths?.tag === undefined ? run() : inCopy(widths.tag, run)));
 
-export const isGenericLocal = (node: ts.SignatureDeclaration): boolean =>
+export const isGenericLocal = (node: SignatureDeclaration): boolean =>
   (node.typeParameters?.length ?? 0) > 0;
 
 export function localCopyFor(
   fn: LocalFunction,
-  call: ts.CallExpression,
+  call: Expression,
   argTypes: readonly (ShaderType | undefined)[],
   structs: readonly CollectedStruct[],
-  sf: ts.SourceFile,
+  sf: SourceFile,
   diags: TsCompilerDiagnostic[],
 ): LocalCopy | undefined {
   const widths = takesWidthCopies(fn.node)
-    ? widthCopyFor(fn.node, call.arguments, argTypes)
+    ? widthCopyFor(fn.node, argumentSitesOf(call, argTypes.length), argTypes)
     : undefined;
   const order = (fn.node.typeParameters ?? []).map((p) => p.name.text);
   if (order.length === 0) return { fn, widths, enter: entered(currentTypeArguments(), widths) };

@@ -1,5 +1,6 @@
 // Implements: Rule 8.8, Rule 8.23, Rule 8.25 (docs/language-design.md; traced in reqs/).
-import ts from 'typescript';
+import type { FunctionLikeDeclaration, Node, SourceFile } from 'typescript/ast';
+import { isForOfStatement, isIdentifier, isVariableDeclarationList } from 'typescript/ast/is';
 import type { FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { parameterLocalsOf } from '../../../core/ir/parameter-locals.js';
 import { sourceSpanOf } from '../../../core/ir/span.js';
@@ -9,13 +10,14 @@ import { isObjectType } from '../new-object.js';
 import type { Declared } from '../object-reference/origins.js';
 import { objectWrites } from '../object-reference/written.js';
 import { effectsOnObjects, followObject, type ReachedWrite } from './object-flow.js';
+import { isCodeSignature } from '../syntax/code-signature.js';
 
 type Var = Stmt & { readonly s: 'var' };
 
 interface Source {
   readonly name: string;
   readonly declared: Declared;
-  readonly scope: ts.Node;
+  readonly scope: Node;
 }
 
 const KERNEL =
@@ -28,8 +30,8 @@ const COPY =
 
 export function refuseLostObjectWrites(
   funcs: readonly FuncDecl[],
-  nodeOf: (fn: string) => ts.Node | undefined,
-  sourceFile: ts.SourceFile,
+  nodeOf: (fn: string) => Node | undefined,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): void {
   if (diagnostics.some((d) => d.category === 'error')) return;
@@ -72,10 +74,10 @@ export function refuseLostObjectWrites(
   }
 }
 
-function parameterNamed(node: ts.Node | undefined, name: string): Source | undefined {
-  if (node === undefined || !ts.isFunctionLike(node)) return undefined;
-  const { body } = node as ts.FunctionLikeDeclaration;
-  const declared = node.parameters.find((q) => ts.isIdentifier(q.name) && q.name.text === name);
+function parameterNamed(node: Node | undefined, name: string): Source | undefined {
+  if (node === undefined || !isCodeSignature(node)) return undefined;
+  const { body } = node as FunctionLikeDeclaration;
+  const declared = node.parameters.find((q) => isIdentifier(q.name) && q.name.text === name);
   return declared === undefined || body === undefined ? undefined : { name, declared, scope: body };
 }
 
@@ -102,19 +104,15 @@ function* elementCopies(body: readonly Stmt[]): Generator<Var> {
   }
 }
 
-function loopNameOf(element: Var, sourceFile: ts.SourceFile): Source | undefined {
+function loopNameOf(element: Var, sourceFile: SourceFile): Source | undefined {
   const start = sourceSpanOf(element)?.start;
-  const find = (n: ts.Node): Source | undefined => {
-    if (ts.isForOfStatement(n) && ts.isVariableDeclarationList(n.initializer)) {
+  const find = (n: Node): Source | undefined => {
+    if (isForOfStatement(n) && isVariableDeclarationList(n.initializer)) {
       const [declared] = n.initializer.declarations;
-      if (
-        n.initializer.getStart(sourceFile) === start &&
-        declared &&
-        ts.isIdentifier(declared.name)
-      )
+      if (n.initializer.getStart(sourceFile) === start && declared && isIdentifier(declared.name))
         return { name: declared.name.text, declared, scope: n.statement };
     }
-    return ts.forEachChild(n, find);
+    return n.forEachChild(find);
   };
   return start === undefined ? undefined : find(sourceFile);
 }
@@ -122,7 +120,7 @@ function loopNameOf(element: Var, sourceFile: ts.SourceFile): Source | undefined
 function reassignment(
   { name, declared, scope }: Source,
   writes: readonly ReachedWrite[],
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
 ): TsCompilerDiagnostic | undefined {
   const { wholeAt } = objectWrites(name, declared, scope, sourceFile);
   if (wholeAt.length === 0) return undefined;

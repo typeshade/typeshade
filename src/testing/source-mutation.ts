@@ -1,4 +1,13 @@
-import ts from 'typescript';
+import type { Identifier, Node, SourceFile } from 'typescript/ast';
+import {
+  isBinaryExpression,
+  isCallExpression,
+  isDecorator,
+  isIdentifier,
+  isNumericLiteral,
+  isTypeReferenceNode,
+} from 'typescript/ast/is';
+import { parseSourceFile } from '../compiler/ts/program/source-file.js';
 import { mulberry32 } from '../core/testing/random-ir.js';
 
 export const MUTATION_KINDS = [
@@ -63,21 +72,21 @@ const STAGE_SWAPS: Readonly<Record<string, string>> = {
   compute: 'fragment',
 };
 
-function sitesOf(sourceFile: ts.SourceFile): Site[] {
+function sitesOf(sourceFile: SourceFile): Site[] {
   const sites: Site[] = [];
-  const visit = (node: ts.Node): void => {
+  const visit = (node: Node): void => {
     collect(node, sourceFile, sites);
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(sourceFile);
   return sites;
 }
 
-function collect(node: ts.Node, sourceFile: ts.SourceFile, sites: Site[]): void {
+function collect(node: Node, sourceFile: SourceFile, sites: Site[]): void {
   const start = node.getStart(sourceFile);
-  if (ts.isIdentifier(node) && node.text in TYPE_SWAPS && isTypeSite(node)) {
+  if (isIdentifier(node) && node.text in TYPE_SWAPS && isTypeSite(node)) {
     sites.push({ kind: 'type-swap', start, end: node.end, replacements: TYPE_SWAPS[node.text]! });
-  } else if (ts.isCallExpression(node) && node.arguments.length > 0) {
+  } else if (isCallExpression(node) && node.arguments.length > 0) {
     node.arguments.forEach((arg, i) => {
       const argStart = arg.getStart(sourceFile);
       const next = node.arguments[i + 1];
@@ -92,7 +101,7 @@ function collect(node: ts.Node, sourceFile: ts.SourceFile, sites: Site[]): void 
         replacements: [`${text}, ${text}`],
       });
     });
-  } else if (ts.isBinaryExpression(node)) {
+  } else if (isBinaryExpression(node)) {
     const operator = node.operatorToken;
     const options = OPERATOR_SWAPS[operator.getText(sourceFile)];
     if (options !== undefined) {
@@ -103,7 +112,7 @@ function collect(node: ts.Node, sourceFile: ts.SourceFile, sites: Site[]): void 
         replacements: options,
       });
     }
-  } else if (ts.isNumericLiteral(node)) {
+  } else if (isNumericLiteral(node)) {
     const own = sourceFile.text.slice(start, node.end);
     sites.push({
       kind: 'literal-boundary',
@@ -111,11 +120,11 @@ function collect(node: ts.Node, sourceFile: ts.SourceFile, sites: Site[]): void 
       end: node.end,
       replacements: BOUNDARY_LITERALS.filter((literal) => literal !== own),
     });
-  } else if (ts.isDecorator(node)) {
-    const callee = ts.isCallExpression(node.expression) ? node.expression.expression : null;
-    const name = ts.isIdentifier(node.expression)
+  } else if (isDecorator(node)) {
+    const callee = isCallExpression(node.expression) ? node.expression.expression : null;
+    const name = isIdentifier(node.expression)
       ? node.expression.text
-      : callee !== null && ts.isIdentifier(callee)
+      : callee !== null && isIdentifier(callee)
         ? callee.text
         : '';
     if (name in STAGE_SWAPS) {
@@ -130,11 +139,11 @@ function collect(node: ts.Node, sourceFile: ts.SourceFile, sites: Site[]): void 
   }
 }
 
-function isTypeSite(identifier: ts.Identifier): boolean {
+function isTypeSite(identifier: Identifier): boolean {
   const parent = identifier.parent;
   if (parent === undefined) return false;
-  if (ts.isTypeReferenceNode(parent)) return parent.typeName === identifier;
-  return ts.isCallExpression(parent) && parent.expression === identifier;
+  if (isTypeReferenceNode(parent)) return parent.typeName === identifier;
+  return isCallExpression(parent) && parent.expression === identifier;
 }
 
 function lineAt(text: string, offset: number): { line: number; text: string } {
@@ -146,13 +155,13 @@ function lineAt(text: string, offset: number): { line: number; text: string } {
 }
 
 export function mutationKindsOf(source: string): readonly MutationKind[] {
-  const sourceFile = ts.createSourceFile('a.shade.ts', source, ts.ScriptTarget.Latest, true);
+  const sourceFile = parseSourceFile('a.shade.ts', source);
   const found = new Set(sitesOf(sourceFile).map((site) => site.kind));
   return MUTATION_KINDS.filter((kind) => found.has(kind));
 }
 
 export function mutate(source: string, seed: number, only?: MutationKind): Mutation | undefined {
-  const sourceFile = ts.createSourceFile('a.shade.ts', source, ts.ScriptTarget.Latest, true);
+  const sourceFile = parseSourceFile('a.shade.ts', source);
   const sites = sitesOf(sourceFile);
   const kinds = MUTATION_KINDS.filter(
     (k) => (only === undefined || k === only) && sites.some((site) => site.kind === k),

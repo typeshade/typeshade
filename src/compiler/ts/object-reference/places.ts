@@ -1,62 +1,94 @@
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type { Expression, Identifier, Node, SourceFile, TypeNode } from 'typescript/ast';
+import {
+  isArrayLiteralExpression,
+  isArrayTypeNode,
+  isAsExpression,
+  isBinaryExpression,
+  isClassDeclaration,
+  isElementAccessExpression,
+  isIdentifier,
+  isInterfaceDeclaration,
+  isLiteralTypeNode,
+  isNonNullExpression,
+  isOmittedExpression,
+  isParenthesizedExpression,
+  isParenthesizedTypeNode,
+  isPostfixUnaryExpression,
+  isPrefixUnaryExpression,
+  isPropertyAccessExpression,
+  isSatisfiesExpression,
+  isSpreadElement,
+  isTupleTypeNode,
+  isTypeAliasDeclaration,
+  isTypeLiteralNode,
+  isTypeReferenceNode,
+  isUnionTypeNode,
+} from 'typescript/ast/is';
 import { isReadonlyArrayOperator } from '../type-map/readonly-array.js';
 import { presenceOf } from './absent.js';
 
 const VALUE_TYPE =
   /^(f16|f32|f64|i32|u32|bool|number|boolean|string|Map|Set|ReadonlyMap|ReadonlySet|vec[234][fiuh]?|mat[234]x[234][fh]?|mat[234][fh]?|atomic|texture\w*|sampler\w*|builtin|location)$/;
 
-export function writesAnObject(type: ts.TypeNode | undefined, sourceFile: ts.SourceFile): boolean {
-  const seen = new Set<string>();
+export function writesAnObject(
+  type: TypeNode | undefined,
+  sourceFile: SourceFile,
+  seen = new Set<string>(),
+): boolean {
   let at = type;
-  while (at !== undefined) {
-    while (ts.isParenthesizedTypeNode(at)) at = at.type;
-    if (isReadonlyArrayOperator(at)) return true;
-    if (ts.isUnionTypeNode(at)) {
-      return at.types.some(
-        (t) =>
-          t.kind !== ts.SyntaxKind.UndefinedKeyword &&
-          !(ts.isLiteralTypeNode(t) && t.literal.kind === ts.SyntaxKind.NullKeyword) &&
-          writesAnObject(t, sourceFile),
-      );
-    }
-    if (ts.isArrayTypeNode(at) || ts.isTypeLiteralNode(at) || ts.isTupleTypeNode(at)) return true;
-    if (!ts.isTypeReferenceNode(at) || !ts.isIdentifier(at.typeName)) return false;
-    const name = at.typeName.text;
-    if (name === 'array' || name === 'Array' || name === 'ReadonlyArray') return true;
-    if (name === 'uniform' || name === 'storage' || name === 'override' || name === 'workgroup') {
-      at = at.typeArguments?.[0];
-      continue;
-    }
-    if (VALUE_TYPE.test(name)) return false;
-    if (seen.has(name)) return false;
-    seen.add(name);
-    let alias: ts.TypeNode | undefined;
-    let declared = false;
-    for (const st of sourceFile.statements) {
-      if (ts.isTypeAliasDeclaration(st) && st.name.text === name) alias = st.type;
-      if ((ts.isClassDeclaration(st) || ts.isInterfaceDeclaration(st)) && st.name?.text === name)
-        declared = true;
-    }
-    if (declared) return true;
-    if (alias === undefined) return true;
-    at = alias;
+  while (at !== undefined && isParenthesizedTypeNode(at)) at = at.type;
+  if (at === undefined) return false;
+  if (isReadonlyArrayOperator(at)) return true;
+  if (isUnionTypeNode(at)) {
+    return at.types.some(
+      (t) =>
+        t.kind !== SyntaxKind.UndefinedKeyword &&
+        !(isLiteralTypeNode(t) && t.literal.kind === SyntaxKind.NullKeyword) &&
+        writesAnObject(t, sourceFile),
+    );
   }
-  return false;
+  if (isArrayTypeNode(at) || isTypeLiteralNode(at) || isTupleTypeNode(at)) return true;
+  if (!isTypeReferenceNode(at) || !isIdentifier(at.typeName)) return false;
+  return namedTypeWritesAnObject(at.typeName.text, at.typeArguments?.[0], sourceFile, seen);
 }
 
-export function bare(e: ts.Expression): ts.Expression {
+export function namedTypeWritesAnObject(
+  name: string,
+  firstArgument: TypeNode | undefined,
+  sourceFile: SourceFile,
+  seen = new Set<string>(),
+): boolean {
+  if (name === 'array' || name === 'Array' || name === 'ReadonlyArray') return true;
+  if (name === 'uniform' || name === 'storage' || name === 'override' || name === 'workgroup') {
+    return writesAnObject(firstArgument, sourceFile, seen);
+  }
+  if (VALUE_TYPE.test(name) || seen.has(name)) return false;
+  seen.add(name);
+  let alias: TypeNode | undefined;
+  let declared = false;
+  for (const st of sourceFile.statements) {
+    if (isTypeAliasDeclaration(st) && st.name.text === name) alias = st.type;
+    if ((isClassDeclaration(st) || isInterfaceDeclaration(st)) && st.name?.text === name)
+      declared = true;
+  }
+  if (declared) return true;
+  return alias === undefined || writesAnObject(alias, sourceFile, seen);
+}
+
+export function bare(e: Expression): Expression {
   let x = e;
   for (;;) {
     if (
-      ts.isParenthesizedExpression(x) ||
-      ts.isNonNullExpression(x) ||
-      ts.isAsExpression(x) ||
-      ts.isSatisfiesExpression(x)
+      isParenthesizedExpression(x) ||
+      isNonNullExpression(x) ||
+      isAsExpression(x) ||
+      isSatisfiesExpression(x)
     )
       x = x.expression;
     else if (
-      ts.isBinaryExpression(x) &&
-      x.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken &&
+      isBinaryExpression(x) &&
+      x.operatorToken.kind === SyntaxKind.QuestionQuestionToken &&
       presenceOf(x.left) === 'always'
     )
       x = x.left;
@@ -64,12 +96,12 @@ export function bare(e: ts.Expression): ts.Expression {
   }
 }
 
-export function rootOf(place: ts.Expression): { name: ts.Identifier; whole: boolean } | undefined {
+export function rootOf(place: Expression): { name: Identifier; whole: boolean } | undefined {
   let at = bare(place);
   let whole = true;
   for (;;) {
-    if (ts.isIdentifier(at)) return { name: at, whole };
-    if (ts.isPropertyAccessExpression(at) || ts.isElementAccessExpression(at)) {
+    if (isIdentifier(at)) return { name: at, whole };
+    if (isPropertyAccessExpression(at) || isElementAccessExpression(at)) {
       at = bare(at.expression);
       whole = false;
     } else return undefined;
@@ -78,21 +110,19 @@ export function rootOf(place: ts.Expression): { name: ts.Identifier; whole: bool
 
 export const ARRAY_MUTATORS = new Set(['push', 'fill']);
 
-export function writeTargets(node: ts.Node): readonly ts.Expression[] {
-  if (ts.isBinaryExpression(node)) {
+export function writeTargets(node: Node): readonly Expression[] {
+  if (isBinaryExpression(node)) {
     const k = node.operatorToken.kind;
-    if (k < ts.SyntaxKind.FirstAssignment || k > ts.SyntaxKind.LastAssignment) return [];
+    if (k < SyntaxKind.FirstAssignment || k > SyntaxKind.LastAssignment) return [];
     const left = bare(node.left);
-    if (k === ts.SyntaxKind.EqualsToken && ts.isArrayLiteralExpression(left)) {
-      return left.elements.filter((e) => !ts.isOmittedExpression(e) && !ts.isSpreadElement(e));
+    if (k === SyntaxKind.EqualsToken && isArrayLiteralExpression(left)) {
+      return left.elements.filter((e) => !isOmittedExpression(e) && !isSpreadElement(e));
     }
     return [node.left];
   }
-  if (ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) {
+  if (isPrefixUnaryExpression(node) || isPostfixUnaryExpression(node)) {
     const k = node.operator;
-    return k === ts.SyntaxKind.PlusPlusToken || k === ts.SyntaxKind.MinusMinusToken
-      ? [node.operand]
-      : [];
+    return k === SyntaxKind.PlusPlusToken || k === SyntaxKind.MinusMinusToken ? [node.operand] : [];
   }
   return [];
 }

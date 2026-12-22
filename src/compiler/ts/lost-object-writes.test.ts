@@ -1,11 +1,11 @@
 // Verifies: Rule 8.8, Rule 8.25 (docs/language-design.md; traced in reqs/).
 import { describe, expect, it } from 'bun:test';
-import ts from 'typescript';
 import type { FuncDecl } from '../../core/ir/nodes.js';
 import { bothHalves, bothRefuse, bothTake } from '../../testing/both-halves.js';
 import { compile } from './compile.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { refuseLostObjectWrites } from './lower/caller-object-writes.js';
+import { parseSourceFile } from './program/source-file.js';
 import { load, type Call } from '../../testing/growing-load.js';
 
 const HEAD = `"use typeshade";
@@ -144,6 +144,14 @@ describe('a parameter assigned whole on some paths only (#2814)', () => {
     ['in the arm that writes', 'if (n > 0) { c = new Cell(); c.v = 5.; }'],
     ['in a while (true) that breaks', 'while (true) { c = new Cell(); break; } c.v = 5.;'],
     ['in a for (;;) that breaks', 'for (;;) { c = new Cell(); break; } c.v = 5.;'],
+    [
+      'in the arm that does not break',
+      'while (true) { if (n > 1) { break; } else { c = new Cell(); } c.v = 5.; break; }',
+    ],
+    [
+      'in the arm that does not continue',
+      'for (let i: u32 = 0; i < 2; i++) { if (i < n) { continue; } else { c = new Cell(); } c.v = 5.; }',
+    ],
     [
       'in a loop with a constant count',
       'for (let i: u32 = 0; i < 2; i++) { c = new Cell(); } c.v = 5.;',
@@ -446,7 +454,7 @@ describe('the check of the lowered functions (#2814)', () => {
         },
       ],
     } as unknown as FuncDecl;
-    const sourceFile = ts.createSourceFile('a.ts', 'let a = 1;', ts.ScriptTarget.Latest, true);
+    const sourceFile = parseSourceFile('a.ts', 'let a = 1;');
     const diagnostics: TsCompilerDiagnostic[] = [];
     refuseLostObjectWrites([lowered], () => sourceFile, sourceFile, diagnostics);
     expect(diagnostics.map((d) => `${d.code}: ${d.message}`)).toEqual([
@@ -685,6 +693,31 @@ describe('a function that hands its array to an array method (#2814)', () => {
       'This call hands "m" to "M.go" twice, and "M.go" writes one of the two: one object under ' +
         'two names inside "M.go", which is not supported yet (change 0142, stage 2). Pass two ' +
         'variables, or give "M.go" one parameter for it.',
+    );
+  });
+
+  it('refuses a method that hands its object to a function of the file that writes it', () => {
+    bothRefuse(
+      called(
+        'class M { go(q: array<Cell, 2>): void { first(q); } } function first(q: array<Cell, 2>): void { q[0].v = 5.; }',
+        `${CELLS} new M().go(q); return q[0].v;`,
+      ),
+      'TS8073',
+      '"first" writes its parameter "q", the caller\'s object (q: array<Cell, 2>), and "q" is a ' +
+        "parameter that holds a copy of its caller's value, which this function cannot hand on as " +
+        'a place. Copy it into a let.',
+    );
+  });
+
+  it('refuses a method that hands its object to a constructor that writes it', () => {
+    bothRefuse(
+      called(
+        'class K { constructor(q: array<Cell, 2>) { q.forEach(set); } } class M { go(q: array<Cell, 2>): void { const k = new K(q); } }',
+        `${CELLS} new M().go(q); return q[0].v;`,
+      ),
+      'TS8099',
+      '"q" already has a name, and this statement gives it a second place. One object under two ' +
+        'names is not supported yet (change 0142, stage 3). Build a new object for the second place.',
     );
   });
 

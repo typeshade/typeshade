@@ -1,154 +1,181 @@
 // Implements: Rule 7.10, Rule 8.8, Rule 8.25 (docs/language-design.md; traced in reqs/).
-import ts from 'typescript';
+import type {
+  Expression,
+  Identifier,
+  Node,
+  ParameterDeclaration,
+  SignatureDeclaration,
+  SourceFile,
+} from 'typescript/ast';
+import {
+  canHaveDecorators,
+  isArrowFunction,
+  isCallExpression,
+  isConstructorDeclaration,
+  isFunctionDeclaration,
+  isFunctionExpression,
+  isIdentifier,
+  isMethodDeclaration,
+  isModuleBlock,
+  isNewExpression,
+  isPropertyAccessExpression,
+  isSourceFile,
+} from 'typescript/ast/is';
 import { methodWritesThis, readRunsAWrite } from '../object-reference.js';
 import { isPropertyName, Reader } from '../source-types.js';
 import { callbackWritesArray } from './callback-writes.js';
 import { originsOf, readsOf, type Declared } from './origins.js';
 import { calleesOf, type Call } from './callees.js';
 import { ARRAY_MUTATORS, bare, writeTargets, writesAnObject } from './places.js';
+import { isDecorator } from 'typescript/ast/is';
+import { nodeRunTable } from '../source-file/run-state.js';
+import { isCodeSignature } from '../syntax/code-signature.js';
 
 export interface ObjectWrites {
-  readonly members: readonly ts.Node[];
-  readonly wholeAt: readonly ts.Node[];
+  readonly members: readonly Node[];
+  readonly wholeAt: readonly Node[];
   readonly captured: boolean;
+  readonly direct: boolean;
 }
 
 export function objectWrites(
   name: string,
   declared: Declared,
-  body: ts.Node,
-  sourceFile: ts.SourceFile,
+  body: Node,
+  sourceFile: SourceFile,
 ): ObjectWrites {
   const reader = new Reader(sourceFile);
-  const members: ts.Node[] = [];
-  const wholeAt: ts.Node[] = [];
+  const members: Node[] = [];
+  const wholeAt: Node[] = [];
   let captured = false;
-  const names = (id: ts.Identifier): boolean =>
+  let direct = false;
+  const names = (id: Identifier): boolean =>
     id.text === name && reader.declOf(name, id) === declared;
-  const scan = (n: ts.Node, inner: boolean): void => {
-    const within = inner || (n !== body && ts.isFunctionLike(n));
-    if (within && ts.isIdentifier(n) && !isPropertyName(n) && names(n)) captured = true;
-    const reads: ts.Identifier[] = [];
+  const scan = (n: Node, inner: boolean): void => {
+    const within = inner || (n !== body && isCodeSignature(n));
+    if (within && isIdentifier(n) && !isPropertyName(n) && names(n)) captured = true;
+    const reads: Identifier[] = [];
     for (const target of writeTargets(n)) {
       const place = bare(target);
-      if (ts.isIdentifier(place)) {
+      if (isIdentifier(place)) {
         if (!names(place)) continue;
         wholeAt.push(n);
       } else reads.push(...readsBehind(place));
     }
-    for (const object of objectsWrittenBy(n, sourceFile)) reads.push(...readsBehind(object));
+    if (reads.length > 0) direct = true;
+    for (const written of writesOf(n, sourceFile)) {
+      const behind = readsBehind(written.object);
+      if (behind.length > 0 && written.direct) direct = true;
+      reads.push(...behind);
+    }
     if (reads.length > 0) members.push(n);
-    ts.forEachChild(n, (c) => scan(c, within));
+    n.forEachChild((c) => scan(c, within));
   };
-  const readsBehind = (place: ts.Expression): readonly ts.Identifier[] =>
+  const readsBehind = (place: Expression): readonly Identifier[] =>
     originsOf(place, sourceFile).flatMap(({ root }) =>
-      ts.isIdentifier(root) ? readsOf(root, name, declared, reader) : [],
+      isIdentifier(root) ? readsOf(root, name, declared, reader) : [],
     );
   scan(body, false);
-  return { members, wholeAt, captured };
+  return { members, wholeAt, captured, direct };
 }
 
-export function objectsWrittenBy(n: ts.Node, sourceFile: ts.SourceFile): readonly ts.Expression[] {
-  if (ts.isPropertyAccessExpression(n)) return readRunsAWrite(n, sourceFile) ? [n.expression] : [];
-  if (!ts.isCallExpression(n) && !ts.isNewExpression(n)) return [];
-  const out: ts.Expression[] = [];
-  if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression)) {
-    const method = n.expression.name.text;
-    if (
-      ARRAY_MUTATORS.has(method) ||
-      methodWritesThis(method, sourceFile, n.expression.expression) ||
-      callbackWritesArray(n, sourceFile)
-    )
-      out.push(n.expression.expression);
+interface Written {
+  readonly object: Expression;
+  readonly direct: boolean;
+}
+
+export const objectsWrittenBy = (n: Node, sourceFile: SourceFile): readonly Expression[] =>
+  writesOf(n, sourceFile).map(({ object }) => object);
+
+function writesOf(n: Node, sourceFile: SourceFile): readonly Written[] {
+  if (isPropertyAccessExpression(n))
+    return readRunsAWrite(n, sourceFile) ? [{ object: n.expression, direct: true }] : [];
+  if (!isCallExpression(n) && !isNewExpression(n)) return [];
+  const out: Written[] = [];
+  if (isCallExpression(n) && isPropertyAccessExpression(n.expression)) {
+    const { expression: object, name } = n.expression;
+    if (callbackWritesArray(n, sourceFile)) out.push({ object, direct: false });
+    else if (ARRAY_MUTATORS.has(name.text) || methodWritesThis(name.text, sourceFile, object))
+      out.push({ object, direct: true });
   }
-  return [...out, ...(n.arguments ?? []).filter((_, i) => writesArgument(n, i, sourceFile))];
+  for (const [i, object] of (n.arguments ?? []).entries()) {
+    if (!writesArgument(n, i, sourceFile)) continue;
+    const taking = calleesOf(n).map((callee) => callee.parameters[i]);
+    out.push({ object, direct: taking.some((q) => q !== undefined && takesDirectly(q)) });
+  }
+  return out;
 }
 
-export function writesArgument(call: Call, index: number, sourceFile: ts.SourceFile): boolean {
+export function writesArgument(call: Call, index: number, sourceFile: SourceFile): boolean {
   return calleesOf(call).some((callee) => {
     const q = callee.parameters[index];
     return q !== undefined && takesThePlace(q, sourceFile);
   });
 }
 
-function onlyHandsOn(n: ts.Node, sourceFile: ts.SourceFile): boolean {
-  if (ts.isNewExpression(n)) return true;
-  if (!ts.isCallExpression(n)) return false;
-  const { expression } = n;
-  if (ts.isPropertyAccessExpression(expression)) {
-    if (callbackWritesArray(n, sourceFile)) return true;
-    if (
-      ARRAY_MUTATORS.has(expression.name.text) ||
-      methodWritesThis(expression.name.text, sourceFile, expression.expression)
-    )
-      return false;
-  }
-  return !calleesOf(n).some(isOfTheFile);
-}
-
-type WithBody = ts.SignatureDeclaration & { readonly body?: ts.Node | undefined };
+type WithBody = SignatureDeclaration & { readonly body?: Node | undefined };
 
 export function isOfTheFile(fn: WithBody): boolean {
   return (
-    ts.isFunctionDeclaration(fn) &&
+    isFunctionDeclaration(fn) &&
     fn.body !== undefined &&
     fn.typeParameters === undefined &&
-    (ts.isSourceFile(fn.parent) || ts.isModuleBlock(fn.parent))
+    (isSourceFile(fn.parent) || isModuleBlock(fn.parent))
   );
 }
 
-const isUntypedArgument = (p: ts.ParameterDeclaration): boolean =>
-  p.type === undefined && (ts.isArrowFunction(p.parent) || ts.isFunctionExpression(p.parent));
+const isUntypedArgument = (p: ParameterDeclaration): boolean =>
+  p.type === undefined && (isArrowFunction(p.parent) || isFunctionExpression(p.parent));
 
 const takesWhatItHandsOn = (fn: WithBody): boolean =>
   fn.body !== undefined &&
-  (ts.isFunctionDeclaration(fn) ||
-    ts.isMethodDeclaration(fn) ||
-    ts.isConstructorDeclaration(fn) ||
-    ts.isArrowFunction(fn) ||
-    ts.isFunctionExpression(fn));
+  (isFunctionDeclaration(fn) ||
+    isMethodDeclaration(fn) ||
+    isConstructorDeclaration(fn) ||
+    isArrowFunction(fn) ||
+    isFunctionExpression(fn));
 
-export function takesThePlace(q: ts.ParameterDeclaration, sourceFile: ts.SourceFile): boolean {
-  const qualified = (ts.canHaveDecorators(q) ? (ts.getDecorators(q) ?? []) : []).some(
+const isQualified = (q: ParameterDeclaration): boolean =>
+  (canHaveDecorators(q) ? (q.modifiers?.filter(isDecorator) ?? []) : []).some(
     (d) =>
-      ts.isIdentifier(d.expression) &&
-      (d.expression.text === 'inout' || d.expression.text === 'out'),
+      isIdentifier(d.expression) && (d.expression.text === 'inout' || d.expression.text === 'out'),
   );
-  return qualified || isWrittenObjectParameter(q, sourceFile);
-}
 
-const WRITTEN = new WeakMap<ts.ParameterDeclaration, boolean>();
+export const takesThePlace = (q: ParameterDeclaration, sourceFile: SourceFile): boolean =>
+  isQualified(q) || isWrittenObjectParameter(q, sourceFile);
 
-const READING = new Set<ts.ParameterDeclaration>();
+export const takesDirectly = (q: ParameterDeclaration): boolean =>
+  isCodeSignature(q.parent) && isOfTheFile(q.parent) && (isQualified(q) || DIRECT.get(q) === true);
 
-export function isWrittenObjectParameter(
-  p: ts.ParameterDeclaration,
-  sourceFile: ts.SourceFile,
-): boolean {
+const WRITTEN = nodeRunTable<ParameterDeclaration, boolean>();
+const DIRECT = nodeRunTable<ParameterDeclaration, boolean>();
+
+const READING = new Set<ParameterDeclaration>();
+
+export function isWrittenObjectParameter(p: ParameterDeclaration, sourceFile: SourceFile): boolean {
   const known = WRITTEN.get(p);
   if (known !== undefined) return known;
-  const fn: WithBody = p.parent;
+  const fn = p.parent;
   if (
+    !isCodeSignature(fn) ||
     !(isOfTheFile(fn) || takesWhatItHandsOn(fn)) ||
-    !ts.isIdentifier(p.name) ||
+    !isIdentifier(p.name) ||
     !(isUntypedArgument(p) || writesAnObject(p.type, sourceFile)) ||
     READING.has(p)
   )
     return false;
   READING.add(p);
-  const w = objectWrites(p.name.text, p, fn.body!, sourceFile);
+  const w = objectWrites(p.name.text, p, (fn as WithBody).body!, sourceFile);
   READING.delete(p);
-  const written =
-    w.members.length > 0 &&
-    w.wholeAt.length === 0 &&
-    (isOfTheFile(fn) || w.members.every((n) => onlyHandsOn(n, sourceFile)));
+  const written = w.members.length > 0 && w.wholeAt.length === 0 && (isOfTheFile(fn) || !w.direct);
   WRITTEN.set(p, written);
+  DIRECT.set(p, w.direct);
   return written;
 }
 
 export function referenceOf(
-  p: ts.ParameterDeclaration,
-  sourceFile: ts.SourceFile = p.getSourceFile(),
+  p: ParameterDeclaration,
+  sourceFile: SourceFile = p.getSourceFile(),
 ): 'inout' | undefined {
   return isWrittenObjectParameter(p, sourceFile) ? 'inout' : undefined;
 }

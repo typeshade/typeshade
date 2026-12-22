@@ -1,6 +1,21 @@
 // Implements: Rule 8.25 (docs/language-design.md; traced in reqs/).
+import { SyntaxKind } from 'typescript/ast';
+import type { CallExpression, Expression, Identifier, Node, SourceFile } from 'typescript/ast';
+import {
+  isArrayLiteralExpression,
+  isBinaryExpression,
+  isCallExpression,
+  isConditionalExpression,
+  isElementAccessExpression,
+  isIdentifier,
+  isLiteralExpression,
+  isNewExpression,
+  isObjectLiteralExpression,
+  isParenthesizedExpression,
+  isPrefixUnaryExpression,
+  isPropertyAccessExpression,
+} from 'typescript/ast/is';
 import { logicalTypeKey as typeKey } from '../optional.js';
-import ts from 'typescript';
 import { isNewObject } from '../new-object.js';
 import type {
   BindingDecl,
@@ -30,36 +45,52 @@ import { checkPlaceWritable } from './statement/writable.js';
 import { refuseLostObjectWrites } from './caller-object-writes.js';
 
 export function writesThroughArgument(
-  call: ts.CallExpression,
+  call: CallExpression,
   index: number,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
 ): boolean {
   return writesArgument(call, index, sourceFile);
 }
 
-function bare(e: ts.Expression): ts.Expression {
+function bare(e: Expression): Expression {
   let x = e;
-  while (ts.isParenthesizedExpression(x)) x = x.expression;
+  while (isParenthesizedExpression(x)) x = x.expression;
   return x;
 }
 
-export function lowerReferenceArgument(
-  arg: ts.Expression,
+function writesItsParameter(param: FuncDecl['params'][number], shown: string): string {
+  return (
+    `"${shown}" writes its parameter "${param.name}", the caller's object ` +
+    `(${param.name}: ${authorTypeText(param.type)})`
+  );
+}
+
+export function copiedPlaceRefusal(
   param: FuncDecl['params'][number],
   shown: string,
-  sourceFile: ts.SourceFile,
+  copy: string,
+): string {
+  return (
+    `${writesItsParameter(param, shown)}, and "${copy}" is a parameter that holds a copy of ` +
+    `its caller's value, which this function cannot hand on as a place. Copy it into a let.`
+  );
+}
+
+export function lowerReferenceArgument(
+  arg: Expression,
+  param: FuncDecl['params'][number],
+  shown: string,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
-  const push = (node: ts.Node, message: string): undefined => {
+  const push = (node: Node, message: string): undefined => {
     diagnostics.push(makeDiagnostic(sourceFile, node, message, TS_CODES.REFERENCE));
     return undefined;
   };
-  const takes =
-    `"${shown}" writes its parameter "${param.name}", the caller's object ` +
-    `(${param.name}: ${authorTypeText(param.type)})`;
+  const takes = writesItsParameter(param, shown);
   const place = bare(arg);
-  if (ts.isIdentifier(place)) {
+  if (isIdentifier(place)) {
     const held = scope.resolve(place.text);
     if (held !== undefined && writeRules(held).reference === true) {
       held.capture?.byRef();
@@ -78,11 +109,7 @@ export function lowerReferenceArgument(
     const found = scope.resolve(root.text);
     const b = found === undefined ? undefined : writeRules(found);
     if (b !== undefined && b.reference !== true && b.kind === 'param' && b.space !== 'storage') {
-      return push(
-        place,
-        `${takes}, and "${root.text}" is a parameter that holds a copy of its caller's value, ` +
-          `which this function cannot hand on as a place. Copy it into a let.`,
-      );
+      return push(place, copiedPlaceRefusal(param, shown, root.text));
     }
     if (b !== undefined && !b.mutable && b.toVar !== undefined) b.toVar();
     if (b !== undefined && !b.mutable) {
@@ -100,16 +127,16 @@ export function lowerReferenceArgument(
     }
   }
   if (
-    ts.isCallExpression(place) ||
-    ts.isNewExpression(place) ||
-    ts.isLiteralExpression(place) ||
-    place.kind === ts.SyntaxKind.TrueKeyword ||
-    place.kind === ts.SyntaxKind.FalseKeyword ||
-    ts.isBinaryExpression(place) ||
-    ts.isPrefixUnaryExpression(place) ||
-    ts.isConditionalExpression(place) ||
-    ts.isObjectLiteralExpression(place) ||
-    ts.isArrayLiteralExpression(place)
+    isCallExpression(place) ||
+    isNewExpression(place) ||
+    isLiteralExpression(place) ||
+    place.kind === SyntaxKind.TrueKeyword ||
+    place.kind === SyntaxKind.FalseKeyword ||
+    isBinaryExpression(place) ||
+    isPrefixUnaryExpression(place) ||
+    isConditionalExpression(place) ||
+    isObjectLiteralExpression(place) ||
+    isArrayLiteralExpression(place)
   ) {
     const object = param.type.kind === 'struct' || param.type.kind === 'array';
     if (object && !isNewObject(place, sourceFile)) {
@@ -153,12 +180,12 @@ export function lowerReferenceArgument(
   return lowered;
 }
 
-function rootIdentifier(place: ts.Expression): ts.Identifier | undefined {
+function rootIdentifier(place: Expression): Identifier | undefined {
   let at = bare(place);
-  while (ts.isPropertyAccessExpression(at) || ts.isElementAccessExpression(at)) {
+  while (isPropertyAccessExpression(at) || isElementAccessExpression(at)) {
     at = bare(at.expression);
   }
-  return ts.isIdentifier(at) ? at : undefined;
+  return isIdentifier(at) ? at : undefined;
 }
 
 function partIn(place: Expr): ShaderType | undefined {
@@ -222,8 +249,8 @@ export function checkReferenceAliases(
   bindings: readonly BindingDecl[],
   vars: readonly ModuleVarDecl[],
   shownOf: (fn: string) => string,
-  fallbackOf: (fn: string) => ts.Node | undefined,
-  sourceFile: ts.SourceFile,
+  fallbackOf: (fn: string) => Node | undefined,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): void {
   refuseLostObjectWrites(funcs, fallbackOf, sourceFile, diagnostics);

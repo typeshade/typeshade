@@ -12582,8 +12582,10 @@ a parameter of a method, a constructor, a local function or a generic function. 
 second name of such a parameter, `const k = c.inner; k.w = 1.`, is refused in the same way. Stage 2 gives them the caller's object (Table 2 of change 0142).
 One case takes the caller's object already: a parameter that such a function, but not a setter,
 writes only by handing it on. `go(q: array<Cell, 2>): void { q.forEach(set); }` in a class writes the
-caller's array, also where the callback is a parameter of function type, and so does a function of
-these kinds that hands `q` to `go`. A write of its own beside it, `q[0].v = 1.`, makes each of the
+caller's array, also where the callback is a parameter of function type, and so does a function of any
+kind but a setter that hands `q` to `go`, or to a function of the file that only hands it on. A
+method read as a value does the same: `const g = k.go; g(q)`, and `run(q, S.go)` where `run` calls
+the function it is handed. A write of its own beside it, `q[0].v = 1.`, makes each of the
 two `TS8018`. A call that hands one array to `go` under two names, `go(q, q)`, is `TS8074`, as for a
 function of the file, and a new array that no local can hold is `TS8073`.
 A kernel function's other object parameter is the next paragraph's case.

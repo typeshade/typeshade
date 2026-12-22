@@ -1,4 +1,5 @@
-import ts from 'typescript';
+import type { Node, SourceFile } from 'typescript/ast';
+import { isIdentifier } from 'typescript/ast/is';
 import { shiftParamDefaults } from '../param-defaults.js';
 import type { Expr, FuncDecl } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
@@ -22,7 +23,7 @@ import { reachedCaptures } from './reached-captures.js';
 
 export interface Lifted {
   readonly fn: LocalFunction;
-  readonly around: ReadonlyMap<ts.Node, FuncDecl>;
+  readonly around: ReadonlyMap<Node, FuncDecl>;
   readonly self: LiftedThis | undefined;
   readonly said?: TsCompilerDiagnostic[];
 }
@@ -45,19 +46,19 @@ export interface CaptureBinding {
   readonly byName: boolean;
 }
 
-export function capturedName(key: ts.Node): string {
-  const n = (key as { name?: ts.Node }).name;
-  return n !== undefined && ts.isIdentifier(n) ? n.text : '?';
+export function capturedName(key: Node): string {
+  const n = (key as { name?: Node }).name;
+  return n !== undefined && isIdentifier(n) ? n.text : '?';
 }
 
 export function liftCaptures(
   lifted: readonly Lifted[],
   callees: ReadonlyMap<string, FuncDecl>,
   file: FileFunctions,
-  handed: ReadonlyMap<ts.Node, FuncDecl> = new Map(),
+  handed: ReadonlyMap<Node, FuncDecl> = new Map(),
 ): void {
   const isLocalFunction = declaresFunction;
-  const at = new Map<FuncDecl, Map<ts.Node, Lifted>>();
+  const at = new Map<FuncDecl, Map<Node, Lifted>>();
   for (const l of lifted) {
     const owner = callees.get(l.fn.ownerName);
     if (owner === undefined) continue;
@@ -65,7 +66,7 @@ export function liftCaptures(
     if (mine === undefined) at.set(owner, (mine = new Map()));
     mine.set(l.fn.decl, l);
   }
-  const byDecl = new Map<ts.Node, Lifted>(lifted.map((l) => [l.fn.decl, l]));
+  const byDecl = new Map<Node, Lifted>(lifted.map((l) => [l.fn.decl, l]));
   const keys = new Map<Lifted, CaptureKey[]>();
   const uses = new Map<Lifted, ClosureUse>();
   for (const l of lifted) {
@@ -239,8 +240,8 @@ export function captureBindings(
 export function captureArguments(
   callee: FuncDecl,
   written: string,
-  node: ts.Node,
-  sourceFile: ts.SourceFile,
+  node: Node,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr[] | undefined {

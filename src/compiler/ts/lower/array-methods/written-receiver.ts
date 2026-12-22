@@ -1,11 +1,19 @@
 // Implements: Rule 8.8, Rule 8.25 (docs/language-design.md; traced in reqs/).
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type { Expression, SourceFile } from 'typescript/ast';
+import {
+  isCallExpression,
+  isElementAccessExpression,
+  isIdentifier,
+  isParenthesizedExpression,
+  isPropertyAccessExpression,
+} from 'typescript/ast/is';
 import type { Expr, FuncDecl } from '../../../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { writeRules, type LoweringScope } from '../../context.js';
 import { TS_CODES } from '../../codes.js';
 import { isNewObject, onlyGivesBack, returnsNewOrParameter } from '../../new-object.js';
-import { functionsGivenBy } from '../../object-reference/callees.js';
+import { functionsRunAsACallback } from '../../object-reference/held-functions.js';
 import { bare, rootOf } from '../../object-reference/places.js';
 import { copiedObjectWrite } from '../statement/writable.js';
 import type { Method } from './loop-function.js';
@@ -14,9 +22,9 @@ import { push } from './push.js';
 const EVERY_ELEMENT = new Set<Method>(['forEach', 'reduce', 'map']);
 
 export interface CallbackSite {
-  readonly receiver: ts.Expression;
-  readonly callback: ts.Expression;
-  readonly init: ts.Expression | undefined;
+  readonly receiver: Expression;
+  readonly callback: Expression;
+  readonly init: Expression | undefined;
   readonly shown: string;
   readonly method: Method;
   readonly kernelArray: boolean;
@@ -27,7 +35,7 @@ export function writtenReceiver(
   own: FuncDecl['params'],
   recv: Expr,
   site: CallbackSite,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): { readonly place: Expr | undefined } | undefined {
@@ -81,23 +89,22 @@ export function writtenReceiver(
   return place === undefined ? undefined : { place };
 }
 
-function placeIn(receiver: ts.Expression): ts.Expression | undefined {
+function placeIn(receiver: Expression): Expression | undefined {
   const e = bare(receiver);
-  const given = ts.isCallExpression(e) ? onlyGivesBack(e) : undefined;
+  const given = isCallExpression(e) ? onlyGivesBack(e) : undefined;
   if (given !== undefined) return placeIn(given);
   return isPlace(e) ? e : undefined;
 }
 
-function isPlace(e: ts.Expression): boolean {
-  if (ts.isParenthesizedExpression(e)) return isPlace(e.expression);
-  if (ts.isPropertyAccessExpression(e) || ts.isElementAccessExpression(e))
-    return isPlace(e.expression);
-  return ts.isIdentifier(e) || e.kind === ts.SyntaxKind.ThisKeyword;
+function isPlace(e: Expression): boolean {
+  if (isParenthesizedExpression(e)) return isPlace(e.expression);
+  if (isPropertyAccessExpression(e) || isElementAccessExpression(e)) return isPlace(e.expression);
+  return isIdentifier(e) || e.kind === SyntaxKind.ThisKeyword;
 }
 
-function ownAccumulator(site: CallbackSite, sourceFile: ts.SourceFile): boolean {
+function ownAccumulator(site: CallbackSite, sourceFile: SourceFile): boolean {
   const callback = site.callback;
   if (site.init === undefined || !isNewObject(site.init, sourceFile)) return false;
-  const written = functionsGivenBy(callback);
+  const written = functionsRunAsACallback(callback);
   return written.length > 0 && written.every((f) => returnsNewOrParameter(f, 0));
 }

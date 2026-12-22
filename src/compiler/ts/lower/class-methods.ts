@@ -1,10 +1,24 @@
 // Why: the emitted object is `self_`, not `self`: Tint refuses `self`, a WGSL reserved word.
 
-import { hasNoWrittenResult } from '../abstract-const.js';
+import { SyntaxKind } from 'typescript/ast';
+import type {
+  AccessorDeclaration,
+  ClassLikeDeclaration,
+  Identifier,
+  SourceFile,
+} from 'typescript/ast';
+import {
+  canHaveDecorators,
+  findAncestor,
+  isClassLikeDeclaration,
+  isDecorator,
+  isFunctionExpression,
+  isIdentifier,
+  isMethodDeclaration,
+  isParameterPropertyDeclaration,
+} from 'typescript/ast/is';
 import { logicalTypeKey as typeKey } from '../optional.js';
-import ts from 'typescript';
 import type { FuncDecl } from '../../../core/ir/nodes.js';
-import type { ShaderType } from '../../../core/ir/types.js';
 import type { SourceSpan } from '../../../core/ir/span.js';
 import { structT } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
@@ -12,15 +26,14 @@ import type { CollectedStruct, FieldInit } from '../struct-model.js';
 import { authorTypeText } from '../context.js';
 import { qualifiedParts } from '../namespaces.js';
 import { pushTypeArguments } from '../generics.js';
-import { isGenericClass, writtenInstanceArgs } from '../generic-structs.js';
+import { writtenInstanceArgs } from '../generic-structs.js';
 import { spanOf } from '../span.js';
-import { parseReturnType } from './function-signature.js';
 import { parseParams } from './function-signature/parameters.js';
 import { recordParamDefaults } from './param-defaults.js';
 import { functionParams } from './function-types.js';
-import { buildsCallerClass, callerClassForm } from '../class-names/static-this.js';
+import { buildsCallerClass } from '../class-names/static-this.js';
 import { returnsThis } from '../class-names/method-shape.js';
-import type { MemberFunction, ClassFunction } from './class-methods/model.js';
+import type { ClassFunction } from './class-methods/model.js';
 import { methodFnName, ctorFnName, registry, collided } from './class-methods/model.js';
 import { pushDiag } from './class-methods/push-diag.js';
 import { ancestorsOf } from './class-methods/super-refs.js';
@@ -40,56 +53,13 @@ import {
   ctorSuperMethods,
   superCtorOf,
 } from './class-methods/constructor-analysis.js';
-
-function methodSignature(
-  method: MemberFunction,
-  shown: string,
-  isStatic: boolean,
-  selfT: ShaderType,
-  sourceFile: ts.SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
-  structs: readonly CollectedStruct[],
-  skip: ReadonlySet<number> = new Set(),
-):
-  | { params: FuncDecl['params'][number][]; ret: ShaderType; infers?: true; callerClass?: true }
-  | undefined {
-  const caller = isStatic ? callerClassForm(method) : undefined;
-  const written = method.parameters.filter(
-    (p, i) => !skip.has(i) && !(caller !== undefined && p === caller.thisParam),
-  );
-  const params = parseParams(written, sourceFile, diagnostics, structs, undefined, {
-    owner: shown,
-    forbidSelf: !isStatic,
-    references: true,
-  });
-  if (!params) return undefined;
-  if (caller !== undefined) {
-    const constraint = (method as ts.MethodDeclaration).typeParameters?.find(
-      (p) => p.name.text === caller.typeParam,
-    )?.constraint;
-    if (
-      selfT.kind === 'struct' &&
-      isGenericClass(selfT.name, sourceFile) &&
-      constraint !== undefined
-    ) {
-      const bound = parseReturnType(constraint, sourceFile, diagnostics, structs, undefined);
-      if (!bound) return undefined;
-      return { params, ret: bound, callerClass: true };
-    }
-    return { params, ret: selfT, callerClass: true };
-  }
-  if (method.type?.kind === ts.SyntaxKind.ThisType) return { params, ret: selfT };
-  const infers = hasNoWrittenResult(method, sourceFile);
-  const ret = parseReturnType(
-    infers ? undefined : method.type,
-    sourceFile,
-    diagnostics,
-    structs,
-    undefined,
-  );
-  if (!ret) return undefined;
-  return infers ? { params, ret, infers: true } : { params, ret };
-}
+import {
+  memberFunctionParams,
+  memberNameOf,
+  memberSiteOf,
+  ownParameters,
+} from '../structs/field-function.js';
+import { methodSignature } from './class-methods/method-signature.js';
 
 function writtenClass(struct: CollectedStruct): string {
   if (struct.classNode === undefined) return struct.decl.name;
@@ -101,7 +71,7 @@ function writtenClass(struct: CollectedStruct): string {
 
 export function collectClassFunctions(
   structs: readonly CollectedStruct[],
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   refused?: Set<string>,
 ): ClassFunction[] {
@@ -153,12 +123,16 @@ export function collectClassFunctions(
         const isSuperBody = body.isSuper;
         const shown = isSuperBody ? `super.${member}` : `${name}.${member}`;
         const isStatic = body.isStatic;
-        const written = method.name.parent;
-        const decorated = ts.canHaveDecorators(written) ? (ts.getDecorators(written) ?? []) : [];
+        const written = memberSiteOf(method);
+        const decorated = canHaveDecorators(written)
+          ? (written.modifiers?.filter(isDecorator) ?? [])
+          : [];
         const at = decorated[0];
         if (at !== undefined && !reported.has(`decorator:${at.pos}`)) {
           reported.add(`decorator:${at.pos}`);
-          const owner = ts.isClassLike(written.parent) ? written.parent.name?.text : undefined;
+          const owner = isClassLikeDeclaration(written.parent)
+            ? written.parent.name?.text
+            : undefined;
           pushDiag(
             diagnostics,
             sourceFile,
@@ -168,13 +142,13 @@ export function collectClassFunctions(
           );
         }
         if (
-          (ts.isMethodDeclaration(method) && method.asteriskToken) ||
-          method.modifiers?.some((m) => m.kind === ts.SyntaxKind.AsyncKeyword)
+          ((isMethodDeclaration(method) || isFunctionExpression(method)) && method.asteriskToken) ||
+          method.modifiers?.some((m) => m.kind === SyntaxKind.AsyncKeyword)
         ) {
           refused?.add(body.fnName);
           continue;
         }
-        const fnAt = half === undefined ? functionParams(method) : new Set<number>();
+        const fnAt = half === undefined ? memberFunctionParams(method) : new Set<number>();
         const signature =
           half === undefined
             ? methodSignature(
@@ -188,7 +162,7 @@ export function collectClassFunctions(
                 fnAt,
               )
             : accessorSignature(
-                method as ts.AccessorDeclaration,
+                method as AccessorDeclaration,
                 half,
                 shown,
                 selfT,
@@ -216,7 +190,7 @@ export function collectClassFunctions(
             pushDiag(
               diagnostics,
               sourceFile,
-              method.name,
+              memberNameOf(method),
               callerClassRefusal(method, body.declaredIn, name, shown),
             );
           }
@@ -243,10 +217,10 @@ export function collectClassFunctions(
           ret,
           body: [],
         };
-        (stub as { span?: SourceSpan }).span = spanOf(sourceFile, method);
-        (stub as { nameSpan?: SourceSpan }).nameSpan = spanOf(sourceFile, method.name);
+        (stub as { span?: SourceSpan }).span = spanOf(sourceFile, memberSiteOf(method));
+        (stub as { nameSpan?: SourceSpan }).nameSpan = spanOf(sourceFile, memberNameOf(method));
         if (fnAt.size === 0 && !(half === undefined && takesWidthCopies(method)))
-          recordParamDefaults(stub, method.parameters, isStatic ? 0 : 1);
+          recordParamDefaults(stub, ownParameters(method), isStatic ? 0 : 1);
         const cf: ClassFunction = {
           stub,
           kind: isStatic ? 'static' : 'method',
@@ -320,8 +294,8 @@ export function collectClassFunctions(
       if (ctor && ctorFnAt.size === 0) recordParamDefaults(stub, ctor.parameters);
       const propNames = new Set(
         (ctor?.parameters ?? [])
-          .filter((p) => ts.isParameterPropertyDeclaration(p, ctor!) && ts.isIdentifier(p.name))
-          .map((p) => (p.name as ts.Identifier).text),
+          .filter((p) => isParameterPropertyDeclaration(p, ctor!) && isIdentifier(p.name))
+          .map((p) => (p.name as Identifier).text),
       );
       const paramProps = params
         .filter(
@@ -335,7 +309,7 @@ export function collectClassFunctions(
       const at = ctor ?? members?.node;
       if (at !== undefined) (stub as { span?: SourceSpan }).span = spanOf(sourceFile, at);
       const superCtor = found ? superCtorOf(found.owner, byName) : undefined;
-      const chain: readonly (ts.ClassLikeDeclaration | undefined)[] = [
+      const chain: readonly (ClassLikeDeclaration | undefined)[] = [
         struct,
         ...ancestorsOf(name, byName),
       ].map((c) => c.classNode);
@@ -346,7 +320,7 @@ export function collectClassFunctions(
       const atOwner: FieldInit[] = [];
       const below: FieldInit[] = [];
       for (const f of fieldInits) {
-        const cls = ts.findAncestor(f.init, ts.isClassLike);
+        const cls = findAncestor(f.init, isClassLikeDeclaration);
         const depth = ownerAt < 0 || cls === undefined ? -1 : chain.indexOf(cls);
         if (depth < 0) first.push(f);
         else if (depth > ownerAt) {

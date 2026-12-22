@@ -6,10 +6,11 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import ts from 'typescript';
+import { ScriptTarget } from 'typescript/ast';
+import { ModuleKind, ModuleResolutionKind } from 'typescript/sync';
 import { hostFace } from './host-face.js';
 import { bothTake } from '../../testing/both-halves.js';
-import { tscDiagnostics } from '../../core/testing/tsc-diagnostics.js';
+import { tscDiagnostics } from '../../testing/tsc-diagnostics.js';
 import { array } from '../../runtime.js';
 
 const RUNTIME = resolve(__dirname, '../../runtime/host/runtime.ts');
@@ -62,18 +63,18 @@ async function load(): Promise<Record<string, (...a: unknown[]) => unknown>> {
   >;
 }
 
-async function hostCodes(host: string): Promise<string[]> {
+function hostCodes(host: string): string[] {
   const dir = mkdtempSync(join(tmpdir(), 'typeshade-default-view-'));
   dirs.push(dir);
   writeFileSync(join(dir, 'terrain.shade.ts'), SOURCE);
   writeFileSync(join(dir, 'terrain.shade.typeshade.ts'), face().view);
   writeFileSync(join(dir, 'app.ts'), host);
-  const diagnostics = await tscDiagnostics([join(dir, 'app.ts')], {
+  const diagnostics = tscDiagnostics([join(dir, 'app.ts')], {
     strict: true,
     noEmit: true,
-    target: ts.ScriptTarget.ES2022,
-    module: ts.ModuleKind.ESNext,
-    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    target: ScriptTarget.ES2022,
+    module: ModuleKind.ESNext,
+    moduleResolution: ModuleResolutionKind.Bundler,
     allowImportingTsExtensions: true,
     moduleSuffixes: ['.typeshade', ''],
     lib: ['lib.es2022.d.ts', 'lib.dom.d.ts'],
@@ -116,7 +117,7 @@ describe('a host call that omits a trailing parameter that has a default (change
   });
 
   describe('tsc over a host file', () => {
-    it('takes a call that omits the argument, passes undefined, or passes a value', async () => {
+    it('takes a call that omits the argument, passes undefined, or passes a value', () => {
       const host = `import { fillRandom, scale, offset, tint } from './terrain.shade.ts';
 const xs = new Float32Array(4);
 await fillRandom(xs);
@@ -128,16 +129,16 @@ offset(3);
 tint();
 tint(undefined);
 `;
-      expect(await hostCodes(host)).toEqual([]);
+      expect(hostCodes(host)).toEqual([]);
     });
 
-    it('still refuses a call that omits a required parameter', async () => {
+    it('still refuses a call that omits a required parameter', () => {
       const host = `import { scale, early, gapped } from './terrain.shade.ts';
 scale();
 early(1);
 gapped(1);
 `;
-      expect(await hostCodes(host)).toEqual(['TS2554', 'TS2554', 'TS2554']);
+      expect(hostCodes(host)).toEqual(['TS2554', 'TS2554', 'TS2554']);
     });
   });
 

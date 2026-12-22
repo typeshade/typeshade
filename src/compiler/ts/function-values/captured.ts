@@ -1,5 +1,6 @@
 // Implements: Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
-import ts from 'typescript';
+import type { Node, SourceFile } from 'typescript/ast';
+import { isFunctionLike, isIterationStatement } from 'typescript/ast/is';
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 import { u32T, type ShaderType } from '../../../core/ir/types.js';
 import {
@@ -43,11 +44,11 @@ export interface HeldCapture {
   readonly reason: 'written' | 'object';
 }
 
-function outermostLoop(at: ts.Node): ts.Node {
-  let loop: ts.Node = at;
-  for (let n: ts.Node | undefined = at.parent; n !== undefined; n = n.parent) {
-    if (ts.isFunctionLike(n)) break;
-    if (ts.isIterationStatement(n, false)) loop = n;
+function outermostLoop(at: Node): Node {
+  let loop: Node = at;
+  for (let n: Node | undefined = at.parent; n !== undefined; n = n.parent) {
+    if (isFunctionLike(n)) break;
+    if (isIterationStatement(n, false)) loop = n;
   }
   return loop;
 }
@@ -55,8 +56,8 @@ function outermostLoop(at: ts.Node): ts.Node {
 function captureProblem(
   decl: FuncDecl,
   i: number,
-  key: ts.Node | typeof THIS_CAPTURE,
-  at: ts.Node,
+  key: Node | typeof THIS_CAPTURE,
+  at: Node,
   scope: LoweringScope,
 ): HeldCapture | undefined {
   if (key === THIS_CAPTURE) return { name: 'this', reason: 'object' };
@@ -84,7 +85,7 @@ const cellableKinds: ReadonlySet<ShaderType['kind']> = new Set([
   'struct',
 ]);
 
-export function cellOwnBinding(key: ts.Node | typeof THIS_CAPTURE, scope: LoweringScope) {
+export function cellOwnBinding(key: Node | typeof THIS_CAPTURE, scope: LoweringScope) {
   if (key === THIS_CAPTURE) return undefined;
   const b = scope.bindingOfDeclaration(key);
   if (b === undefined || b.capture !== undefined || scope.owner() === undefined) return undefined;
@@ -103,8 +104,8 @@ export interface HeldCaptures {
 export function heldCaptureValues(
   decl: FuncDecl,
   shown: string,
-  node: ts.Node,
-  sourceFile: ts.SourceFile,
+  node: Node,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
   structName: string,
@@ -121,8 +122,8 @@ export function heldCaptureValues(
       return undefined;
     }
     celled.set(i, own);
-    if (!isCelled(sourceFile, key as ts.Node)) {
-      wantCell(sourceFile, key as ts.Node);
+    if (!isCelled(sourceFile, key as Node)) {
+      wantCell(sourceFile, key as Node);
       pending = true;
     }
   }
@@ -134,7 +135,7 @@ export function heldCaptureValues(
     const own = celled.get(i);
     if (own !== undefined) {
       const irName = irNameOf(own);
-      noteCelled(scope.owner()!.name, { irName, type: own.type, site: keys[i] as ts.Node });
+      noteCelled(scope.owner()!.name, { irName, type: own.type, site: keys[i] as Node });
       values[i] = { op: 'varref', type: u32T, name: cellIndexName(irName) };
       slots.push({ type: u32T, cell: own.type });
     } else if (!isValueType(value.type)) {
@@ -159,8 +160,8 @@ export function heldCaptureValues(
 export function refuseHeldCapture(
   problem: HeldCapture,
   shown: string,
-  node: ts.Node,
-  sourceFile: ts.SourceFile,
+  node: Node,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): void {
   const refusal = makeDiagnostic(
@@ -185,7 +186,7 @@ export function refuseHeldCapture(
 export function holdsItself(
   captured: readonly Expr[],
   target: string,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   seen: ReadonlySet<string> = new Set(),
 ): boolean {
   return captured.some((c) => {

@@ -1,6 +1,6 @@
 // Verifies: Rule 7.9 (docs/language-design.md; traced in reqs/).
 import { describe, expect, it } from 'bun:test';
-import { bothHalves, bothTake } from '../../../testing/both-halves.js';
+import { bothHalves, bothRefuse, bothTake } from '../../../testing/both-halves.js';
 import { compileModuleJs } from '../../../core/cpu-codegen.js';
 import { compileTsSource } from '../source-file.js';
 
@@ -217,5 +217,305 @@ ${body}
   return vec4(r, 0., 0., 1.);`),
     );
     expect(result.eval('fs', [])).toEqual([9, 0, 0, 1]);
+  });
+});
+
+describe('a held member takes the first arguments its function value is handed (Rule 8.18)', () => {
+  const members = `"use typeshade";
+function g2(a: f32): f32 { return a + 1.; }
+function g0(): f32 { return 7.; }
+function one(a: f32, b?: i32): f32 { return a + f32(b ?? i32(0)); }
+function opt(a: f32, b: i32 = i32(2)): f32 { return a * f32(b); }
+function go(pick: boolean): vec4 {
+  const xs: array<f32, 3> = [1., 2., 3.];
+`;
+  const mapped = (body: string): string =>
+    `${members}${body}
+  return vec4(ys[0], ys[1], ys[2], 1.);
+}
+@fragment export function fs(uv: location<0, vec2>): vec4 { return go(uv.x > 0.5); }
+`;
+  const held = (init: string): string =>
+    mapped(`  const f: (a: f32, b?: i32) => f32 = ${init};
+  const ys = xs.map(f);`);
+
+  const cases: [string, string, number[]][] = [
+    ['a member that takes fewer arguments than the signature', 'g2', [2, 3, 4, 1]],
+    ['a member that takes no argument', 'g0', [7, 7, 7, 1]],
+    ['a member that takes exactly the signature length', 'one', [1, 3, 5, 1]],
+    ['a member whose default parameter the signature makes optional', 'opt', [0, 2, 6, 1]],
+    ['a choice of members of different lengths', 'pick ? g2 : one', [2, 3, 4, 1]],
+  ];
+  for (const [label, init, expected] of cases) {
+    it(`${label}: xs.map(f) with f = ${init}`, () => {
+      expect(bothTake(held(init)).result.eval('fs', UV)).toEqual(expected);
+    });
+  }
+
+  it('a written choice of functions of different lengths is no form map reads', () => {
+    bothRefuse(
+      mapped('  const ys = xs.map(pick ? one : g2);'),
+      'TS8099',
+      '"f" of "xs.map" takes a function, and "pick ? one : g2" is no form it reads one from: ' +
+        'hand over a name, an arrow function written there, a function value that a variable, ' +
+        'a field, an element or a call holds, or a choice among those.',
+    );
+  });
+});
+
+describe('a held callback that may need more arguments than the method passes is refused', () => {
+  const restProgram = (body: string): string => `"use typeshade";
+let total: f32 = 0.;
+function v1(a: f32): void { total += a; }
+function v2(a: f32, b: f32): void { total += a * b; }
+function e1(a: f32): f32 { return a; }
+function e2(a: f32, b: f32): f32 { return a * b; }
+function b1(a: f32): boolean { return a > 1.; }
+function b2(a: f32, b: f32): boolean { return a > b; }
+function r1(acc: f32, a: f32): f32 { return acc + a; }
+function r2(acc: f32, a: f32, b: f32): f32 { return acc + a * b; }
+export function t(ii: i32): f32 {
+  const xs: array<f32, 3> = [1., 3., 2.];
+  ${body}
+}
+`;
+  const needs = (name: string, passed: number, required: number): string =>
+    `This call passes ${String(passed)} argument(s), and the value it calls may hold "${name}", ` +
+    `which needs ${String(required)}. A rest parameter fixes no count, and a shader has no ` +
+    `undefined to fill the rest: pass every argument that a function held under the type needs.`;
+  const cases: [string, string, string, number, number][] = [
+    [
+      'forEach, a choice',
+      'const h: (a: f32, ...r: f32[]) => void = ii > 0 ? v1 : v2; xs.forEach(h); return total;',
+      'v2',
+      1,
+      2,
+    ],
+    [
+      'forEach, one function',
+      'const h: (a: f32, ...r: f32[]) => void = v2; xs.forEach(h); return total;',
+      'v2',
+      1,
+      2,
+    ],
+    [
+      'map, a choice',
+      'const h: (a: f32, ...r: f32[]) => f32 = ii > 0 ? e1 : e2; return xs.map(h)[0];',
+      'e2',
+      1,
+      2,
+    ],
+    [
+      'map, one function',
+      'const h: (a: f32, ...r: f32[]) => f32 = e2; return xs.map(h)[0];',
+      'e2',
+      1,
+      2,
+    ],
+    [
+      'some, a choice',
+      'const h: (a: f32, ...r: f32[]) => boolean = ii > 0 ? b1 : b2; return xs.some(h) ? 1. : 0.;',
+      'b2',
+      1,
+      2,
+    ],
+    [
+      'every, a choice',
+      'const h: (a: f32, ...r: f32[]) => boolean = ii > 0 ? b1 : b2; return xs.every(h) ? 1. : 0.;',
+      'b2',
+      1,
+      2,
+    ],
+    [
+      'findIndex, a choice',
+      'const h: (a: f32, ...r: f32[]) => boolean = ii > 0 ? b1 : b2; return f32(xs.findIndex(h));',
+      'b2',
+      1,
+      2,
+    ],
+    [
+      'findIndex, one function',
+      'const h: (a: f32, ...r: f32[]) => boolean = b2; return f32(xs.findIndex(h));',
+      'b2',
+      1,
+      2,
+    ],
+    [
+      'reduce, a choice',
+      'const h: (acc: f32, a: f32, ...r: f32[]) => f32 = ii > 0 ? r1 : r2; return xs.reduce(h, 0.);',
+      'r2',
+      2,
+      3,
+    ],
+    [
+      'reduce, one function',
+      'const h: (acc: f32, a: f32, ...r: f32[]) => f32 = r2; return xs.reduce(h, 0.);',
+      'r2',
+      2,
+      3,
+    ],
+  ];
+  for (const [label, body, name, passed, required] of cases) {
+    it(label, () => {
+      bothRefuse(restProgram(body), 'TS8019', needs(name, passed, required));
+    });
+  }
+});
+
+describe('a held callback that writes its object parameter is refused', () => {
+  const objectProgram = (kind: 'class' | 'struct', body: string): string => `"use typeshade";
+${kind === 'class' ? 'class C { x: f32 = 0.; }' : 'interface C { x: f32 }'}
+function keep(c: C): void { }
+function bump(c: C): void { c.x += 10.; }
+function bump2(c: C): void { c.x += 20.; }
+function grow(c: C): f32 { c.x += 10.; return c.x; }
+export function t(ii: i32): f32 {
+  const cs: array<C, 2> = ${kind === 'class' ? '[new C(), new C()]' : '[{ x: 0. }, { x: 1. }]'};
+  ${body}
+}
+`;
+  const writes = (name: string, type: string): string =>
+    `"${name}" writes its parameter "c", the caller's object (c: ${type}), and ` +
+    `"callback_arg_0" is a parameter that holds a copy of its caller's value, which this ` +
+    `function cannot hand on as a place. Copy it into a let.`;
+  const cases: [string, 'class' | 'struct', string, string][] = [
+    [
+      'forEach of a held function, a class',
+      'class',
+      'const q: (c: C) => void = bump; cs.forEach(q); return cs[0].x;',
+      'bump',
+    ],
+    [
+      'forEach of a held function, a struct',
+      'struct',
+      'const q: (c: C) => void = bump; cs.forEach(q); return cs[0].x;',
+      'bump',
+    ],
+    [
+      'map of a held function, a class',
+      'class',
+      'const q: (c: C) => f32 = grow; return cs.map(q)[0];',
+      'grow',
+    ],
+    [
+      'map of a held function, a struct',
+      'struct',
+      'const q: (c: C) => f32 = grow; return cs.map(q)[0];',
+      'grow',
+    ],
+    [
+      'forEach of a held choice, a class',
+      'class',
+      'const q: (c: C) => void = ii > 0 ? bump : bump2; cs.forEach(q); return cs[0].x;',
+      'bump',
+    ],
+    [
+      'forEach of a held choice, a struct',
+      'struct',
+      'const q: (c: C) => void = ii > 0 ? bump : bump2; cs.forEach(q); return cs[0].x;',
+      'bump',
+    ],
+    [
+      'forEach of a held choice whose second member writes',
+      'class',
+      'const q: (c: C) => void = ii > 0 ? keep : bump; cs.forEach(q); return cs[0].x;',
+      'bump',
+    ],
+    [
+      'forEach of a written choice, a class',
+      'class',
+      'cs.forEach(ii > 0 ? bump : bump2); return cs[0].x;',
+      'bump',
+    ],
+    [
+      'forEach of a written choice, a struct',
+      'struct',
+      'cs.forEach(ii > 0 ? bump : bump2); return cs[0].x;',
+      'bump',
+    ],
+    [
+      'forEach of a written choice that holds a held function',
+      'class',
+      'const q: (c: C) => void = bump; cs.forEach(ii > 0 ? q : keep); return cs[0].x;',
+      'bump',
+    ],
+  ];
+  for (const [label, kind, body, name] of cases) {
+    it(label, () => {
+      bothRefuse(objectProgram(kind, body), 'TS8073', writes(name, 'C'));
+    });
+  }
+
+  describe('when the member that writes sorts after the first member', () => {
+    const laterProgram = (body: string): string => `"use typeshade";
+class C { x: f32 = 0.; }
+let total: f32 = 0.;
+function kV(c: C): void { total += c.x; }
+function wV(c: C): void { c.x += 1.; }
+function kE(c: C): f32 { return c.x; }
+function wE(c: C): f32 { c.x += 1.; return c.x; }
+function kB(c: C): boolean { return c.x > 1.; }
+function wB(c: C): boolean { c.x += 1.; return c.x > 1.; }
+function kR(acc: f32, c: C): f32 { return acc + c.x; }
+function wR(acc: f32, c: C): f32 { c.x += 1.; return acc + c.x; }
+export function t(ii: i32): f32 {
+  const cs: array<C, 2> = [new C(), new C()];
+  ${body}
+}
+`;
+    const writesLater = (name: string, slot: number): string =>
+      `"${name}" writes its parameter "c", the caller's object (c: C), and ` +
+      `"callback_arg_${String(slot)}" is a parameter that holds a copy of its caller's value, ` +
+      `which this function cannot hand on as a place. Copy it into a let.`;
+    const methods: [string, string, string, string, number][] = [
+      ['forEach', 'void', 'V', 'cs.forEach(CB); return total;', 0],
+      ['map', 'f32', 'E', 'return cs.map(CB)[0];', 0],
+      ['reduce', 'f32', 'R', 'return cs.reduce(CB, 0.);', 1],
+      ['some', 'boolean', 'B', 'return select(0., 1., cs.some(CB));', 0],
+      ['every', 'boolean', 'B', 'return select(0., 1., cs.every(CB));', 0],
+      ['findIndex', 'boolean', 'B', 'return f32(cs.findIndex(CB));', 0],
+    ];
+    for (const [method, ret, suffix, call, slot] of methods) {
+      const params = method === 'reduce' ? '(acc: f32, c: C)' : '(c: C)';
+      const type = `${params} => ${ret}`;
+      const keep = `k${suffix}`;
+      const write = `w${suffix}`;
+      const choices: [string, string][] = [
+        [
+          'a held choice',
+          `const h: ${type} = ii > 0 ? ${keep} : ${write}; ${call.replace('CB', 'h')}`,
+        ],
+        ['a written choice', call.replace('CB', `ii > 0 ? ${write} : ${keep}`)],
+        [
+          'a written choice that holds a held function',
+          `const h: ${type} = ${write}; ${call.replace('CB', `ii > 0 ? ${keep} : h`)}`,
+        ],
+      ];
+      for (const [label, body] of choices) {
+        it(`${method}, ${label}`, () => {
+          bothRefuse(laterProgram(body), 'TS8073', writesLater(write, slot));
+        });
+      }
+    }
+  });
+
+  it('a held callback that only reads its object parameter still runs', () => {
+    bothTake(
+      objectProgram('class', 'const q: (c: C) => void = keep; cs.forEach(q); return cs[0].x;'),
+    );
+  });
+});
+
+describe('a method handed as a function', () => {
+  it('says what its call refuses, though the argument is read more than once', () => {
+    bothRefuse(
+      `"use typeshade";
+class A { static go(n: i32): i32 { return n; } }
+function run(f: (n: f32) => f32): f32 { return f(1.); }
+export function t(): f32 { return run(A.go); }
+`,
+      'TS8003',
+      'Argument 1 of "A.go" type mismatch.',
+    );
   });
 });

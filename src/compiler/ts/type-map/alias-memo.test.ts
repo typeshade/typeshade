@@ -1,4 +1,6 @@
-import ts from 'typescript';
+import type { Node, SourceFile, TypeNode } from 'typescript/ast';
+import { isFunctionDeclaration, isTypeAliasDeclaration } from 'typescript/ast/is';
+import { parseSourceFile } from '../program/source-file.js';
 import { describe, expect, it } from 'bun:test';
 import type { ShaderType } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
@@ -11,13 +13,13 @@ const doubling = (depth: number, leaf = 'f32'): string => {
   return lines.join('\n');
 };
 
-const parameterType = (source: string): { type: ts.TypeNode; file: ts.SourceFile } => {
-  const file = ts.createSourceFile('m.shade.ts', source, ts.ScriptTarget.Latest, true);
-  const f = file.statements.find(ts.isFunctionDeclaration)!;
+const parameterType = (source: string): { type: TypeNode; file: SourceFile } => {
+  const file = parseSourceFile('m.shade.ts', source);
+  const f = file.statements.find(isFunctionDeclaration)!;
   return { type: f.parameters[0]!.type!, file };
 };
 
-const countReads = (node: ts.Node): (() => number) => {
+const countReads = (node: Node): (() => number) => {
   const kind = node.kind;
   let reads = 0;
   Object.defineProperty(node, 'kind', {
@@ -33,7 +35,7 @@ const mapCounting = (
   source: string,
 ): { type: ShaderType | undefined; visits: number; diagnostics: TsCompilerDiagnostic[] } => {
   const { type, file } = parameterType(source);
-  const leaf = file.statements.find(ts.isTypeAliasDeclaration)!.type;
+  const leaf = file.statements.find(isTypeAliasDeclaration)!.type;
   const visits = countReads(leaf);
   const diagnostics: TsCompilerDiagnostic[] = [];
   const mapped = mapTsTypeToShaderType(type, file, diagnostics);

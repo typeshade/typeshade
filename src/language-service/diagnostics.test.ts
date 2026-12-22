@@ -11,6 +11,7 @@ import {
   diagnosticsOf,
   typeScriptHalfOf,
   typeScriptDiagnosticsOf,
+  analysisOf,
 } from './diagnostics-fixtures.js';
 
 describe('Bun names share the compiler refusal across both halves', () => {
@@ -122,7 +123,7 @@ describe('Bun names share the compiler refusal across both halves', () => {
 
   for (const code of [2867, 2868]) {
     const text = source('return Bun;');
-    const analysis = compileTsSource(text, { emit: false });
+    const analysis = analysisOf(text);
     const start = text.indexOf('Bun');
     const diagnostic: TypeshadeDiagnostic = {
       uri: URI,
@@ -140,7 +141,7 @@ describe('Bun names share the compiler refusal across both halves', () => {
       message: 'Unknown identifier "Bun".',
     };
     const merged = (t = diagnostic, c = compiler) =>
-      mergeDiagnostics(analysis.sourceFile, [t], [c], analysis, undefined);
+      mergeDiagnostics(analysis.tree, [t], [c], analysis, undefined);
     it(`merges TS${code} only at the same name`, () => {
       expect(merged()).toEqual([compiler]);
     });
@@ -154,7 +155,7 @@ describe('Bun names share the compiler refusal across both halves', () => {
       expect(merged(diagnostic, { ...compiler, ...patch })).toHaveLength(2);
     });
     it(`keeps TS${code} without a compiler refusal`, () => {
-      expect(mergeDiagnostics(analysis.sourceFile, [diagnostic], [], analysis, undefined)).toEqual([
+      expect(mergeDiagnostics(analysis.tree, [diagnostic], [], analysis, undefined)).toEqual([
         diagnostic,
       ]);
     });
