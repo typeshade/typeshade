@@ -64,3 +64,30 @@ describe('a frame of the WebGL2 runtime and the Buffers that its calls write (OD
     }
   });
 });
+
+describe('a frame of the WebGL2 runtime whose context is lost (#2718)', () => {
+  const LOST =
+    'The WebGL2 context of this frame was lost, and what the frame recorded and drew is lost with it. After "webglcontextrestored", record the frame again on a new Device.';
+
+  it('refuses a frame that was recorded before a loss, also after the restore', async () => {
+    const fake = fakeGl();
+    const rt = new GlRuntimeImpl(fake.gl);
+    const run = vi.fn();
+    const frame = rt.frame() as GlFrameImpl;
+    frame.record(run, []);
+    fake.lose();
+    fake.restore();
+    await expect(frame.submit()).rejects.toThrow(LOST);
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('refuses at the end of the call that lost the context, and runs no later one', async () => {
+    const fake = fakeGl();
+    const frame = new GlRuntimeImpl(fake.gl).frame() as GlFrameImpl;
+    const later = vi.fn();
+    frame.record(() => fake.lose(), []);
+    frame.record(later, []);
+    await expect(frame.submit()).rejects.toThrow(LOST);
+    expect(later).not.toHaveBeenCalled();
+  });
+});

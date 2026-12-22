@@ -73,6 +73,7 @@ export function fakeGl(options: FakeGlOptions = {}): FakeGl {
   };
   const object = (kind: string) => (): object => ({ __name: `${kind}${String(made++)}` });
   let lost = false;
+  let firstValid = 0;
   const listeners = new Set<unknown>();
   const host: Record<string, (...a: unknown[]) => unknown> = {
     isContextLost: () => lost,
@@ -84,7 +85,9 @@ export function fakeGl(options: FakeGlOptions = {}): FakeGl {
     },
     getShaderParameter: () => true,
     getProgramParameter: () => true,
-    isProgram: () => true,
+    isSync: (made) => host['isProgram']!(made),
+    isProgram: (p) =>
+      !lost && Number(/\d+$/.exec((p as { __name: string }).__name)![0]) >= firstValid,
     getUniformBlockIndex: () => 0,
     getActiveUniformBlockParameter: () => 64,
     getUniformLocation: (_p, name) => ({ __name: `location:${String(name)}` }),
@@ -143,6 +146,7 @@ export function fakeGl(options: FakeGlOptions = {}): FakeGl {
   };
   const lose = (): void => {
     lost = true;
+    firstValid = made;
     queueMicrotask(() => {
       for (const fn of [...listeners]) (fn as () => void)();
     });
