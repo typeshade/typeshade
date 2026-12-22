@@ -1,5 +1,5 @@
 ---
-id: '0204'
+id: '0205'
 title: tshc init tells a coding agent how to check and repair a TypeShade project
 status: accepted
 rules: []
@@ -23,7 +23,7 @@ downstream:
 
 | Field                         | Record                                                                                                                                                                       |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Change proposal `0204`, `status: accepted`. The front matter is the identity and lifecycle authority.                                                                        |
+| Identity and status           | Change proposal `0205`, `status: accepted`. The front matter is the identity and lifecycle authority.                                                                        |
 | Date and attribution          | Drafted 2026-12-22 UTC by a Claude agent, at the owner's request of that day. Attribution is not approval.                                                                   |
 | Applicability / Effectivity   | `tshc init`: `src/cli/init.ts`, `src/cli/run.ts` and a new file under `src/cli/`. `README.md`, `AUTHORING.md` and surface section 64. No release version is assigned (OD-6). |
 | Review baseline               | `origin/main` at `45ec273`.                                                                                                                                                  |
@@ -75,6 +75,8 @@ TypeShade setup is ready. Install and run the project scripts normally.
 5. **The guarantees of change 0085 hold.** A second run changes no file. The command reads all files and finds all conflicts before the first write. These are conflicts: one marker without the other, markers in the wrong order, two sections, and a text with U+FFFD or NUL, which the UTF-8 reader gives for a file in another encoding. The command names the file and writes nothing.
 6. **The content.** The section holds only what an agent needs before it can find the rest: the check, the guide, the repair and the generated files. It holds no language rule, because a copied rule goes stale in a project that does not run the command again.
 7. **The code.** The section and its edit are a file of their own, `src/cli/agent-instructions.ts`. `src/cli/run.ts` has 395 lines, and the limit is 400. So its argument parsing moves to a file of its own first, in a commit of its own.
+
+8. **The name of the command.** Proposal 0204 (pull request #2575), which the owner approved on 2026-12-22, renames `tshc` to `typeshade`. The section names the command that the running version installs. The implementation of this proposal comes after the implementation of 0204, so that no project gets a section that names `tshc`. The examples in this file use the name of today. After 0204, read `npx typeshade check`, `npx typeshade init` and `npx typeshade sync`, and the option of that command.
 
 ### Exclusions
 
@@ -184,11 +186,11 @@ The five questions, as the reviewer answered them:
 - **Decision.** The owner answered Question 1 with A on 2026-12-22. Under OD-14, change 4, the answer covers the merge of this proposal once the review and the required checks pass.
 - **Approved scope.** The design of this file, as revised after the independent review.
 - **Responsibility.** The orchestrating session assigns the implementation. It is one pull request, with the move of the argument parsing in a commit of its own.
-- **Milestone.** Not set. The implementation does not depend on #2367, since it touches `src/cli/` only.
+- **Milestone.** Not set. The implementation follows that of proposal 0204 (Design 8). It does not depend on #2367, since it touches `src/cli/` only.
 
 ### Configuration and validation record
 
-This record does not yet apply. Delivery will require the accepted revision, the commits with `Change: 0204`, the configuration and the result of each validation item above.
+This record does not yet apply. Delivery will require the accepted revision, the commits with `Change: 0205`, the configuration and the result of each validation item above.
 
 ## What it owes downstream
 
