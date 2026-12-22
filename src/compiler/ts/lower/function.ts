@@ -38,7 +38,13 @@ import {
   withheldTableOf,
 } from '../context/field-tables.js';
 import { checkDefiniteAssignment } from '../definite.js';
-import { diagnosticAtSpan, makeDiagnostic, noteUse } from '../diagnostic.js';
+import {
+  diagnosticAtSpan,
+  makeDiagnostic,
+  noteUse,
+  type TsCompilerDiagnostic,
+} from '../diagnostic.js';
+import { askedBy, recordAskers } from '../function-askers.js';
 import { instanceUsesOf } from '../generic-structs.js';
 import { currentTypeArguments, instanceName, withTypeArguments } from '../generics.js';
 import { copyTagOf, takesWidthCopies } from '../implicit-parameters.js';
@@ -64,7 +70,6 @@ import {
 } from '../namespaces.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import { isAsyncOrGenerator, isVarStatement, refusalWithin } from '../semantic.js';
-import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { spanOf } from '../span.js';
 import { stageCallOf, stageCallOfDeclaration, stageDeclarationOf } from '../stage-call.js';
 import { checkEntryStageUses } from '../stage-restrictions.js';
@@ -136,6 +141,7 @@ import {
   unsupportedDefaultOf,
 } from './param-defaults.js';
 import { inheritedSayings, sayInherited } from './function/say-inherited.js';
+import { sayAsDeclared } from './function/say-as-declared.js';
 import { isNamespaceConst, namespaceNamesOf } from './function/namespace-names.js';
 import { errorsOf } from './function/errors-of.js';
 import { lowerLocalDefault } from './local-default-reads.js';
@@ -155,8 +161,7 @@ import {
 import { arrayLengthParameters, typeArgumentsFor } from './function/type-arguments.js';
 import { settleMadeArray } from './made-array/settle.js';
 import { pushDiag } from './push-diag.js';
-import type { ClassFunction, Receiver } from './class-methods/model.js';
-import { askedBy, registerClassCopy } from './class-methods/model.js';
+import { registerClassCopy, type ClassFunction, type Receiver } from './class-methods/model.js';
 export { pushDiag };
 
 export function lowerSourceFunctions(
@@ -363,7 +368,7 @@ export function lowerSourceFunctions(
         );
         continue;
       }
-      callees.set(fn.stub.name, fn.stub);
+      callees.set(fn.stub.name, askedBy(fn.stub, callees.get(ownerName)));
       bindLocal(alias, fn);
       kept.push(fn);
     }
@@ -619,7 +624,7 @@ export function lowerSourceFunctions(
     writtenAs.set(name, o.shown);
     const captured = file.captures.get(o.stub.name);
     if (captured !== undefined) file.captures.set(name, captured);
-    byType.set(typeKey(t), copy);
+    byType.set(typeKey(t), askedBy(copy, o.stub));
     inCopy(name, () => o.refill(copy));
     return copy;
   };
@@ -932,7 +937,8 @@ export function lowerSourceFunctions(
     const bound = typeArgumentsFor(generic.node, order, node, argTypes, sf, diags, named);
     if (bound === undefined) return undefined;
     const host = hostCopies.get(name);
-    if (host !== undefined && isHostCopy(generic.node, host, bound)) return host;
+    if (host !== undefined && isHostCopy(generic.node, host, bound))
+      return askedBy(host, undefined);
     const tag = copyTagOf(bound);
     const inTag = <T>(run: () => T): T => (tag === undefined ? run() : inCopy(tag, run));
     return inTag(() =>
@@ -1254,7 +1260,7 @@ export function lowerSourceFunctions(
       cf.node !== undefined && cf.accessor === undefined && takesWidthCopies(cf.node)
         ? widthCopyFor(cf.node, node.arguments ?? [], argTypes)
         : undefined;
-    const run = () => askedBy(makeMember(cf, node, on, widths, sf, diags, scope), scope);
+    const run = () => makeMember(cf, node, on, widths, sf, diags, scope);
     return widths?.tag === undefined ? run() : inCopy(widths.tag, run);
   };
   const makeMember = (
@@ -1624,6 +1630,8 @@ export function lowerSourceFunctions(
     fillLifted(mine, sf, diags);
     return stub;
   };
+  sayAsDeclared(fns, classFns, saidFor);
+  recordAskers(fns, () => filling.at(-1));
   for (const cf of classFns) {
     if (cf.takesFunctions !== undefined) continue;
     if (decidedByCallers.has(cf.stub) && cf.node !== undefined) {
