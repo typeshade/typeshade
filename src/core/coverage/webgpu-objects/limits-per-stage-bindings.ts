@@ -7,7 +7,7 @@ export const LIMITS_PER_STAGE_BINDINGS_ROWS: readonly Row[] = [
     name: '`GPUSupportedLimits.maxSampledTexturesPerShaderStage`',
     covers: ['GPUSupportedLimits.maxSampledTexturesPerShaderStage'],
     evidence: 'changes/0051-device-limits.md:43; changes/0051-device-limits.md:415-416',
-    webgpu: planned('0051', 'rt.limits and requiredLimits'),
+    webgpu: planned('0051', 'device.limits and requiredLimits'),
     webgl2: gap(
       8,
       '0051 excludes WebGL2 (changes/0051-device-limits.md:415-416); #541 asks for the WebGL2 tier',
@@ -20,7 +20,7 @@ export const LIMITS_PER_STAGE_BINDINGS_ROWS: readonly Row[] = [
     name: '`GPUSupportedLimits.maxSamplersPerShaderStage`',
     covers: ['GPUSupportedLimits.maxSamplersPerShaderStage'],
     evidence: 'changes/0051-device-limits.md:43; changes/0051-device-limits.md:415-416',
-    webgpu: planned('0051', 'rt.limits and requiredLimits'),
+    webgpu: planned('0051', 'device.limits and requiredLimits'),
     webgl2: gap(
       8,
       '0051 excludes WebGL2 (changes/0051-device-limits.md:415-416); #541 asks for the WebGL2 tier',
@@ -33,7 +33,7 @@ export const LIMITS_PER_STAGE_BINDINGS_ROWS: readonly Row[] = [
     name: '`GPUSupportedLimits.maxStorageBuffersPerShaderStage`',
     covers: ['GPUSupportedLimits.maxStorageBuffersPerShaderStage'],
     evidence: 'changes/0051-device-limits.md:43; changes/0051-device-limits.md:415-416',
-    webgpu: planned('0051', 'rt.limits and requiredLimits'),
+    webgpu: planned('0051', 'device.limits and requiredLimits'),
     webgl2: gap(
       8,
       '0051 excludes WebGL2 (changes/0051-device-limits.md:415-416); #541 asks for the WebGL2 tier',
@@ -46,7 +46,7 @@ export const LIMITS_PER_STAGE_BINDINGS_ROWS: readonly Row[] = [
     name: '`GPUSupportedLimits.maxStorageBuffersInVertexStage`',
     covers: ['GPUSupportedLimits.maxStorageBuffersInVertexStage'],
     evidence: 'changes/0051-device-limits.md:43; changes/0051-device-limits.md:415-416',
-    webgpu: planned('0051', 'rt.limits and requiredLimits'),
+    webgpu: planned('0051', 'device.limits and requiredLimits'),
     webgl2: gap(
       8,
       '0051 excludes WebGL2 (changes/0051-device-limits.md:415-416); #541 asks for the WebGL2 tier',
@@ -59,7 +59,7 @@ export const LIMITS_PER_STAGE_BINDINGS_ROWS: readonly Row[] = [
     name: '`GPUSupportedLimits.maxStorageBuffersInFragmentStage`',
     covers: ['GPUSupportedLimits.maxStorageBuffersInFragmentStage'],
     evidence: 'changes/0051-device-limits.md:43; changes/0051-device-limits.md:415-416',
-    webgpu: planned('0051', 'rt.limits and requiredLimits'),
+    webgpu: planned('0051', 'device.limits and requiredLimits'),
     webgl2: gap(
       8,
       '0051 excludes WebGL2 (changes/0051-device-limits.md:415-416); #541 asks for the WebGL2 tier',
@@ -72,7 +72,7 @@ export const LIMITS_PER_STAGE_BINDINGS_ROWS: readonly Row[] = [
     name: '`GPUSupportedLimits.maxStorageTexturesPerShaderStage`',
     covers: ['GPUSupportedLimits.maxStorageTexturesPerShaderStage'],
     evidence: 'changes/0051-device-limits.md:43; changes/0051-device-limits.md:415-416',
-    webgpu: planned('0051', 'rt.limits and requiredLimits'),
+    webgpu: planned('0051', 'device.limits and requiredLimits'),
     webgl2: gap(
       8,
       '0051 excludes WebGL2 (changes/0051-device-limits.md:415-416); #541 asks for the WebGL2 tier',
@@ -85,7 +85,7 @@ export const LIMITS_PER_STAGE_BINDINGS_ROWS: readonly Row[] = [
     name: '`GPUSupportedLimits.maxStorageTexturesInVertexStage`',
     covers: ['GPUSupportedLimits.maxStorageTexturesInVertexStage'],
     evidence: 'changes/0051-device-limits.md:43; changes/0051-device-limits.md:415-416',
-    webgpu: planned('0051', 'rt.limits and requiredLimits'),
+    webgpu: planned('0051', 'device.limits and requiredLimits'),
     webgl2: gap(
       8,
       '0051 excludes WebGL2 (changes/0051-device-limits.md:415-416); #541 asks for the WebGL2 tier',
@@ -98,7 +98,7 @@ export const LIMITS_PER_STAGE_BINDINGS_ROWS: readonly Row[] = [
     name: '`GPUSupportedLimits.maxStorageTexturesInFragmentStage`',
     covers: ['GPUSupportedLimits.maxStorageTexturesInFragmentStage'],
     evidence: 'changes/0051-device-limits.md:43; changes/0051-device-limits.md:415-416',
-    webgpu: planned('0051', 'rt.limits and requiredLimits'),
+    webgpu: planned('0051', 'device.limits and requiredLimits'),
     webgl2: gap(
       8,
       '0051 excludes WebGL2 (changes/0051-device-limits.md:415-416); #541 asks for the WebGL2 tier',
@@ -111,7 +111,7 @@ export const LIMITS_PER_STAGE_BINDINGS_ROWS: readonly Row[] = [
     name: '`GPUSupportedLimits.maxUniformBuffersPerShaderStage`',
     covers: ['GPUSupportedLimits.maxUniformBuffersPerShaderStage'],
     evidence: 'changes/0051-device-limits.md:43; changes/0051-device-limits.md:415-416',
-    webgpu: planned('0051', 'rt.limits and requiredLimits'),
+    webgpu: planned('0051', 'device.limits and requiredLimits'),
     webgl2: gap(
       8,
       '0051 excludes WebGL2 (changes/0051-device-limits.md:415-416); #541 asks for the WebGL2 tier',
@@ -124,7 +124,7 @@ export const LIMITS_PER_STAGE_BINDINGS_ROWS: readonly Row[] = [
     name: '`GPUSupportedLimits.maxUniformBufferBindingSize`',
     covers: ['GPUSupportedLimits.maxUniformBufferBindingSize'],
     evidence: 'changes/0051-device-limits.md:43; changes/0051-device-limits.md:415-416',
-    webgpu: planned('0051', 'rt.limits and requiredLimits'),
+    webgpu: planned('0051', 'device.limits and requiredLimits'),
     webgl2: gap(
       8,
       '0051 excludes WebGL2 (changes/0051-device-limits.md:415-416); #541 asks for the WebGL2 tier',
@@ -137,7 +137,7 @@ export const LIMITS_PER_STAGE_BINDINGS_ROWS: readonly Row[] = [
     name: '`GPUSupportedLimits.maxStorageBufferBindingSize`',
     covers: ['GPUSupportedLimits.maxStorageBufferBindingSize'],
     evidence: 'changes/0051-device-limits.md:43; changes/0051-device-limits.md:415-416',
-    webgpu: planned('0051', 'rt.limits and requiredLimits'),
+    webgpu: planned('0051', 'device.limits and requiredLimits'),
     webgl2: gap(
       8,
       '0051 excludes WebGL2 (changes/0051-device-limits.md:415-416); #541 asks for the WebGL2 tier',
@@ -150,7 +150,7 @@ export const LIMITS_PER_STAGE_BINDINGS_ROWS: readonly Row[] = [
     name: '`GPUSupportedLimits.minUniformBufferOffsetAlignment`',
     covers: ['GPUSupportedLimits.minUniformBufferOffsetAlignment'],
     evidence: 'changes/0051-device-limits.md:43; changes/0051-device-limits.md:415-416',
-    webgpu: planned('0051', 'rt.limits and requiredLimits'),
+    webgpu: planned('0051', 'device.limits and requiredLimits'),
     webgl2: gap(
       8,
       '0051 excludes WebGL2 (changes/0051-device-limits.md:415-416); #541 asks for the WebGL2 tier',
@@ -163,7 +163,7 @@ export const LIMITS_PER_STAGE_BINDINGS_ROWS: readonly Row[] = [
     name: '`GPUSupportedLimits.minStorageBufferOffsetAlignment`',
     covers: ['GPUSupportedLimits.minStorageBufferOffsetAlignment'],
     evidence: 'changes/0051-device-limits.md:43; changes/0051-device-limits.md:415-416',
-    webgpu: planned('0051', 'rt.limits and requiredLimits'),
+    webgpu: planned('0051', 'device.limits and requiredLimits'),
     webgl2: gap(
       8,
       '0051 excludes WebGL2 (changes/0051-device-limits.md:415-416); #541 asks for the WebGL2 tier',
