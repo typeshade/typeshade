@@ -1,30 +1,48 @@
 import ts from 'typescript';
+import type { FuncDecl } from '../../../../core/ir/nodes.js';
 import { TS_CODES } from '../../codes.js';
-import { classOfStruct } from '../../context.js';
+import { classOfStruct, type LoweringScope } from '../../context.js';
 import { makeDiagnostic, type TsCompilerDiagnostic } from '../../diagnostic.js';
+import { dispatchOr } from '../../tagged/dispatch.js';
+import { hierarchyOf } from '../../tagged/hierarchy.js';
 import { isTaggedBase } from '../../tagged/state.js';
+import { memberFunctionOf } from '../class-access/checks.js';
 import { unparen, type ClassFunction } from './model.js';
 
-export function refuseRunTimeCopy(
-  cf: ClassFunction,
+const ownClassOnly = (object: ts.Expression): boolean => {
+  const bare = unparen(object);
+  return bare.kind === ts.SyntaxKind.ThisKeyword || ts.isNewExpression(bare);
+};
+
+export function methodAtRunTime(
+  found: { readonly cf: ClassFunction; readonly decl: FuncDecl },
   object: ts.Expression,
   type: string,
-  at: ts.Node,
+  call: ts.CallExpression,
+  at: ts.Identifier | ts.PrivateIdentifier,
   sourceFile: ts.SourceFile,
+  scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
-): boolean {
-  if (cf.takesFunctions === undefined || !isTaggedBase(sourceFile, type)) return false;
-  if (unparen(object).kind === ts.SyntaxKind.ThisKeyword) return false;
-  const shown = `${classOfStruct(type).written}.${cf.member ?? ''}`;
+): FuncDecl | undefined {
+  const member = at.text;
+  const copied =
+    isTaggedBase(sourceFile, type) &&
+    hierarchyOf(type, scope.classOrigins()).some(
+      (cls) => memberFunctionOf(cls, member, 'method', scope)?.cf.takesFunctions !== undefined,
+    );
+  if (!copied) return dispatchOr(type, member, found.decl, call, sourceFile, scope, diagnostics);
+  if (ownClassOnly(object)) return found.decl;
+  const written = classOfStruct(type).written;
   diagnostics.push(
     makeDiagnostic(
       sourceFile,
       at,
-      `"${shown}" is compiled once for each set of types or functions its calls give it, and the ` +
-        `class of this object is known only at run time, which is not supported yet: call it on a ` +
-        `value typed as its own class (Rule 8.9).`,
+      `"${written}.${member}" is compiled once for each set of types or functions its calls give ` +
+        `it, in "${written}" or in a class below it, and an object typed "${written}" can be one ` +
+        `of several classes, known only at run time. This is not supported yet: call it on an ` +
+        `object typed as a class that nothing extends (Rule 8.9).`,
       TS_CODES.UNSUPPORTED,
     ),
   );
-  return true;
+  return undefined;
 }

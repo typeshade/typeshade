@@ -4,8 +4,8 @@ import { currentTypeArguments, withTypeArguments } from '../../generics.js';
 import { takesWidthCopies } from '../../implicit-parameters.js';
 import type { HandedSignature } from '../function/handed-signatures.js';
 import {
-  isGenericSignature,
   typedCopyFor,
+  usesOwnTypeParameter,
   type CopySite,
   type TypedCopy,
 } from '../function/typed-copies.js';
@@ -19,7 +19,7 @@ export interface MemberCopy {
 }
 
 export const isGenericMethod = (cf: ClassFunction): boolean =>
-  cf.takesFunctions !== undefined && cf.node !== undefined && isGenericSignature(cf.node);
+  cf.takesFunctions !== undefined && cf.node !== undefined && usesOwnTypeParameter(cf.node);
 
 export const copiesByTypeOnly = (cf: ClassFunction): boolean =>
   isGenericMethod(cf) && cf.takesFunctions!.size === 0 && !takesWidthCopies(cf.node!);
@@ -40,6 +40,7 @@ export function memberCopyFor(
   const copy = typedCopyFor(
     {
       node,
+      generic: isGenericMethod(cf),
       shown: cf.shown,
       params: stub.params.slice(receivers),
       ret: stub.ret,

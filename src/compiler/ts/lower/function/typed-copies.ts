@@ -17,6 +17,7 @@ type TypeArguments = ReadonlyMap<string, ShaderType>;
 
 export interface CopiedFunction {
   readonly node: ts.SignatureDeclaration;
+  readonly generic: boolean;
   readonly shown: string;
   readonly params: FuncDecl['params'];
   readonly ret: ShaderType;
@@ -41,7 +42,7 @@ export const isGenericSignature = (node: ts.SignatureDeclaration): boolean =>
   (node.typeParameters?.length ?? 0) > 0;
 
 export function writesOwnTypeParameter(
-  type: ts.TypeNode | undefined,
+  type: ts.Node | undefined,
   node: ts.SignatureDeclaration,
 ): boolean {
   const own = new Set((node.typeParameters ?? []).map((p) => p.name.text));
@@ -50,6 +51,11 @@ export function writesOwnTypeParameter(
     (ts.forEachChild(n, writes) ?? false);
   return type !== undefined && writes(type);
 }
+
+export const usesOwnTypeParameter = (node: ts.SignatureDeclaration): boolean =>
+  [...node.parameters, node.type, (node as { body?: ts.Node }).body].some((part) =>
+    writesOwnTypeParameter(part, node),
+  );
 
 const entered =
   (bound: TypeArguments | undefined, widths: WidthCopy | undefined) =>
@@ -67,7 +73,7 @@ export function typedCopyFor(
   const widths = takesWidthCopies(node)
     ? widthCopyFor(node, call.arguments ?? [], argTypes)
     : undefined;
-  if (!isGenericSignature(node) || !ts.isCallExpression(call))
+  if (!fn.generic || !ts.isCallExpression(call))
     return { params, ret, widths, enter: entered(around, widths) };
   const order = node.typeParameters!.map((p) => p.name.text);
   const args = typeArgumentsFor(

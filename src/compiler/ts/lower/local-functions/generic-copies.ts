@@ -25,6 +25,7 @@ export function localCopyFor(
   const copy = typedCopyFor(
     {
       node: fn.node,
+      generic: isGenericSignature(fn.node),
       shown: fn.localName,
       params: fn.stub.params,
       ret: fn.stub.ret,

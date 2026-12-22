@@ -33,7 +33,7 @@ import {
 } from './class-methods/effective-members.js';
 import { callerClassRefusal, accessorSignature } from './class-methods/accessor-signatures.js';
 import { takesWidthCopies } from '../implicit-parameters.js';
-import { isGenericSignature } from './function/typed-copies.js';
+import { usesOwnTypeParameter } from './function/typed-copies.js';
 import {
   namesConstructed,
   callsSuper,
@@ -249,7 +249,7 @@ export function collectClassFunctions(
         const copied =
           half === undefined &&
           (takesWidthCopies(method) ||
-            (isGenericSignature(method) && !(isStatic && callerClassForm(method) !== undefined)));
+            (usesOwnTypeParameter(method) && !(isStatic && callerClassForm(method) !== undefined)));
         if (fnAt.size === 0 && !copied)
           recordParamDefaults(stub, method.parameters, isStatic ? 0 : 1);
         const cf: ClassFunction = {

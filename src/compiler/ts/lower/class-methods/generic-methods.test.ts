@@ -149,6 +149,12 @@ describe('a generic method is compiled once for each set of type arguments (Rule
       25,
     ],
     [
+      'a static override that calls the method above it',
+      'class B { static m<T>(x: T): T { return x; } }\nclass C extends B { static m<T>(x: T): T { return super.m<T>(x); } }',
+      'C.m(2.) + f32(C.m(u32(1)))',
+      3,
+    ],
+    [
       'an override that calls the method above it',
       'class B { m<T extends f32 | u32>(x: T): f32 { return f32(x); } }\nclass C extends B { m<U extends f32 | u32>(x: U): f32 { return super.m<U>(x) * 2.; } }',
       'new C().m(u32(3)) + new B().m(3.)',
@@ -213,7 +219,7 @@ describe('what a call of a generic method refuses, in both halves', () => {
     [
       'a call that does not say the type',
       'TS8002',
-      'm<T>(x: f32): f32 { return x; }',
+      'm<T>(x: f32): T { return x as T; }',
       'new C().m(1.)',
       'This call does not say what "T" is in "C.m". A type argument is read off an argument whose parameter is written as it, or as array<it, N>; write it instead, as "C.m<f32>(…)".',
     ],
@@ -236,8 +242,8 @@ describe('what a call of a generic method refuses, in both halves', () => {
   });
 });
 
-const RUN_TIME = (name: string): string =>
-  `"${name}" is compiled once for each set of types or functions its calls give it, and the class of this object is known only at run time, which is not supported yet: call it on a value typed as its own class (Rule 8.9).`;
+const RUN_TIME = (type: string): string =>
+  `"${type}.m" is compiled once for each set of types or functions its calls give it, in "${type}" or in a class below it, and an object typed "${type}" can be one of several classes, known only at run time. This is not supported yet: call it on an object typed as a class that nothing extends (Rule 8.9).`;
 const HIERARCHY = `class B { v: f32 = 1.; ${WIDE} k(): f32 { return this.m(u32(1)); } }
 class C extends B { m<T extends f32 | u32 | i32>(x: T): f32 { return f32(x) + 10.; } }`;
 
@@ -246,7 +252,7 @@ describe('a generic method on an object whose class is known only at run time (R
     bothRefuse(
       program(`${HIERARCHY}\nfunction f(b: B): f32 { return b.m(1.); }`, 'f(new C()) + f(new B())'),
       'TS8099',
-      RUN_TIME('B.m'),
+      RUN_TIME('B'),
     );
   });
 
@@ -257,7 +263,7 @@ describe('a generic method on an object whose class is known only at run time (R
         'f(new C())',
       ),
       'TS8099',
-      RUN_TIME('I.m'),
+      RUN_TIME('I'),
     );
   });
 
@@ -268,8 +274,53 @@ describe('a generic method on an object whose class is known only at run time (R
         'f(new C())',
       ),
       'TS8099',
-      RUN_TIME('I.m'),
+      RUN_TIME('I'),
     );
+  });
+
+  it.each([
+    ['a class', 'class B { m(x: f32): f32 { return 1.; } }\nclass C extends B {', 'b: B', 'B'],
+    ['an interface', 'interface B { m(x: f32): f32 }\nclass C implements B {', 'b: B', 'B'],
+  ])('is refused where only the class below %s has it', (_, above, param, type) => {
+    bothRefuse(
+      program(
+        `${above} m<T extends f32 | u32>(x: T): f32 { const y: T = x; return f32(y); } }\nfunction f(${param}): f32 { return b.m(0.); }`,
+        'f(new C())',
+      ),
+      'TS8099',
+      RUN_TIME(type),
+    );
+  });
+
+  it.each([
+    [
+      'on a new object',
+      `${HIERARCHY}\nfunction f(b: B): f32 { return b.k(); }`,
+      'new B().m(u32(2)) + f(new C())',
+      13,
+    ],
+    [
+      'through this, where the class below has a generic override',
+      'class B { m(x: f32): f32 { return 1.; } k(): f32 { return this.m(3.); } }\nclass C extends B { m<T extends f32 | u32>(x: T): f32 { const y: T = x; return f32(y) + 1.; } }\nfunction f(b: B): f32 { return b.k(); }',
+      'f(new B()) + 10. * f(new C())',
+      41,
+    ],
+    [
+      'whose type parameter nothing writes, through a base type',
+      'class B { m(x: f32): f32 { return 1.; } }\nclass C extends B { m<T>(x: f32): f32 { return 2.; } }\nfunction f(b: B): f32 { return b.m(0.); }',
+      'f(new B()) + 10. * f(new C())',
+      21,
+    ],
+    [
+      'whose type parameter nothing writes, through an interface',
+      'interface I { m<T>(x: f32): f32 }\nclass C implements I { m<T>(x: f32): f32 { return x; } }\nclass D implements I { m<T>(x: f32): f32 { return x * 2.; } }\nfunction f(i: I): f32 { return i.m<u32>(2.); }',
+      'f(new C()) + 10. * f(new D())',
+      42,
+    ],
+  ])('compiles %s', (_, classes, call, want) => {
+    const source = program(classes, call);
+    expect(typeScriptValue(source)).toBe(want);
+    expect(valuesAt(source)).toEqual([want, want, want]);
   });
 
   it('is called through this in a method that the tag picked', () => {

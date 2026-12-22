@@ -5253,7 +5253,8 @@ not the parameter's is the ordinary mismatch, reported against the instance once
 **A method takes type parameters too**, an instance one and a static one (Rule 8.9). It is compiled
 once for each set of type arguments its calls use, as the function is: with `m<T>(x: T): T` in a class
 `C`, `c.m(1.5)` calls `C_m_f32` and `c.m(u32(1))` calls `C_m_u32`. A class that inherits it has instances
-of its own, and in a generic class the method reads the type arguments of both. Two forms are not
+of its own, and in a generic class the method reads the type arguments of both. A method that never
+writes its type parameter is one function, as if it declared none. Two forms are not
 supported yet, and each refusal says so: a call on an object whose class is known only at run time (a
 base type or an interface that holds one of several classes, `TS8099`), and a field that holds a generic
 function (`TS8035`), which a generic method replaces.
