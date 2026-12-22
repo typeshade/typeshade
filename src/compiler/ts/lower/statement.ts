@@ -1,5 +1,6 @@
 // Implements: Rule 7.4, Rule 7.10 (docs/language-design.md; traced in reqs/).
 
+import { asOneUnit } from '../sequence/moved.js';
 import { noteCallerDecided, readsUndecided } from '../use-inference.js';
 import {
   hasNoWrittenResult,
@@ -97,7 +98,7 @@ export function lowerStatement(
   const list = Array.isArray(lowered) ? lowered : [lowered];
   for (const s of list) withSpan(s, sourceFile, node);
   for (const s of hoisted) withSpan(s, sourceFile, node);
-  if (hoisted.length > 0) return [...hoisted, ...list];
+  if (hoisted.length > 0) return asOneUnit(hoisted, list);
   return Array.isArray(lowered) ? lowered : lowered;
 }
 

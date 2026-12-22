@@ -2,7 +2,7 @@
   "src/compiler/ts/abstract-const.ts": 3307,
   "src/compiler/ts/bindings.ts": 445,
   "src/compiler/ts/builtin-check.ts": 490,
-  "src/compiler/ts/context.ts": 943,
+  "src/compiler/ts/context.ts": 886,
   "src/compiler/ts/host-face.ts": 766,
   "src/compiler/ts/host-view.ts": 779,
   "src/compiler/ts/link.ts": 1123,

@@ -1,5 +1,6 @@
 // Implements: Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
 
+import { runningFirst } from '../sequence/moved.js';
 import ts from 'typescript';
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { typeKey, u32T, type ShaderType } from '../../../core/ir/types.js';
@@ -147,7 +148,7 @@ export function heldMemberCalls(
       },
     );
     if (call === undefined) return undefined;
-    calls.push(call);
+    calls.push(runningFirst(call, hoisted ?? []));
   }
   return calls;
 }

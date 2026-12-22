@@ -3795,7 +3795,10 @@ left one. `select(f, t, c)` is a call, so it runs `f`, `t` and `c` in that order
 condition: a call that writes in `f` or in `t` runs whatever `c` is. A call that is the whole of its statement (`const a = rng.next()`, the value of an
 assignment or a `return`, a condition, a selector, a call statement) stays where it is. This is
 the same for a helper that writes a storage binding or a module variable and for an atomic, which
-could write from inside an expression before any of this (§19, §23, §24). A `while` condition
+could write from inside an expression before any of this (§19, §23, §24). A value that the compiler
+itself holds in a temporary (the left operand of `??`, the receiver of `?.`, an argument that the
+called function does not take) keeps its place in the same order: in `ga[0] + (maybe() ?? 3.)` the
+read of `ga[0]` runs before `maybe()`, and in `[a, xs[f() ?? 0]] = [1., 2.]` the store of `a` does. A `while` condition
 runs on every iteration, so nothing
 in it can move ahead of the loop: a call that writes may be one side of its comparison,
 `while (rng.next() < 0.9)`, and anything deeper is TS8006 with the remedy.
@@ -13428,7 +13431,8 @@ Both comparisons apply where `===` applies to `T` (§27, §52): on a vector the 
 vector of bools picked by the flag through `select`, and on a struct, an array or a matrix the
 comparison is refused with `Compare the fields, or test the flag alone, "v !== undefined".` A
 value a lowering reads twice, a call (`f(x) ?? d` reads its flag and its value), is bound once
-to a temporary ahead of its statement (`let _opt = root(x);`), since a call runs once; a name
+to a temporary ahead of its statement and after what stands on its left (`let _opt = root(x);`,
+Rule 7.9), since a call runs once; a name
 or a member of one needs none. Where no statement can take the temporary, a loop's condition,
 it is refused: `TS8099 "f(x)" is read twice here, for its flag and its value, and runs once:
 take it in a const on a line of its own first, or, in a loop's condition, in a local the body

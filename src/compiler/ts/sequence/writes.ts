@@ -1,10 +1,11 @@
 import type ts from 'typescript';
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
-import { eachExpr } from '../../../core/ir/visit.js';
+import { eachExpr, eachStmtExpr } from '../../../core/ir/visit.js';
 import { isAtomicIntrinsic } from '../../../core/intrinsics.js';
 import { callWrites, type FnWrites } from '../../../core/passes/effects.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
+import type { Moved } from './pending.js';
 
 export type Call = Extract<Expr, { op: 'call' }>;
 
@@ -20,6 +21,8 @@ export interface Fn {
   readonly writeCache: WeakMap<Expr, boolean>;
   readonly built: Map<Stmt, 'short-circuit' | 'conditional'>;
   done: WeakMap<Stmt[], Map<Expr, Expr>>;
+  readonly pending: Map<string, Moved>;
+  readonly runStatement: (s: Stmt, out: Stmt[]) => void;
 }
 
 export const NONE: ReadonlySet<string> = new Set();
@@ -50,6 +53,14 @@ export function writesIn(e: Expr, fn: Fn): ReadonlySet<string> {
   const out = new Set<string>();
   eachExpr(e, (x) => {
     if (x.op === 'call') for (const n of writesOf(x, fn)) out.add(n);
+  });
+  return out;
+}
+
+export function stmtWriteNames(s: Stmt, fn: Fn): ReadonlySet<string> {
+  const out = new Set<string>();
+  eachStmtExpr(s, (e) => {
+    for (const n of writesIn(e, fn)) out.add(n);
   });
   return out;
 }

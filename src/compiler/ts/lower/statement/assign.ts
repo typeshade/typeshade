@@ -1,3 +1,4 @@
+import { writesLanesOf } from '../../sequence/moved.js';
 import { noteStoredType } from '../../use-inference.js';
 import { noteAssignedTag } from '../../union/assigned.js';
 import { declaredWithoutType } from '../../abstract-const.js';
@@ -94,6 +95,7 @@ export function splitSwizzleWrite(
       },
     });
   });
+  writesLanesOf(snap, out.slice(-1 - t.field.length));
   return out;
 }
 
@@ -149,8 +151,13 @@ export function lowerListAssign(
     return undefined;
   }
   const elem = value.type.elem;
-  const list = scope.canHoist() ? scope.hoistTemp('_list', value) : value;
   const out: Stmt[] = [];
+  let list = value;
+  if (scope.canHoist()) {
+    const name = scope.defineTemp('_list', value.type);
+    out.push({ s: 'let', name, expr: value });
+    list = { op: 'varref', type: value.type, name };
+  }
   for (const [i, target] of left.elements.entries()) {
     const place = places[i]!;
     if (typeKey(place.type) !== typeKey(elem)) {

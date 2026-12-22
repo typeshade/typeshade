@@ -1,3 +1,4 @@
+import { runningFirst } from '../sequence/moved.js';
 import { userCallExpr } from './caller-decided.js';
 import ts from 'typescript';
 import { logicalTypeKey as typeKey } from '../optional.js';
@@ -215,7 +216,8 @@ export function lowerUserCall(
     }
   }
   const call = userCallExpr(decl, args, node, sourceFile);
-  return wrapHandedResult(call, node, scope, sourceFile, diagnostics);
+  const result = wrapHandedResult(call, node, scope, sourceFile, diagnostics);
+  return result === undefined ? undefined : runningFirst(result, hoisted ?? []);
 }
 
 function wrapHandedResult(

@@ -1,3 +1,5 @@
+import { asOneUnit } from '../../sequence/moved.js';
+import { withSpan } from '../../span.js';
 import ts from 'typescript';
 import type { Stmt } from '../../../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
@@ -27,6 +29,7 @@ export function lowerDeclarationList(
   const single = declarations.length === 1;
   const results: Stmt[] = [];
   for (const decl of declarations) {
+    const mark = scope.hoistMark();
     const one = lowerVariableDeclaration(
       decl,
       isConst,
@@ -35,8 +38,10 @@ export function lowerDeclarationList(
       diagnostics,
       single ? statement : decl,
     );
-    if (Array.isArray(one)) results.push(...one);
-    else if (one) results.push(one);
+    const lowered = one === undefined ? [] : Array.isArray(one) ? one : [one];
+    const moved = single ? [] : scope.takeHoisted(mark);
+    for (const s of moved) withSpan(s, sourceFile, statement);
+    results.push(...asOneUnit(moved, lowered));
   }
   if (results.length === 0) return undefined;
   return results.length === 1 ? results[0] : results;
