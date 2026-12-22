@@ -17,6 +17,10 @@ OD-6).
 
 ## [Unreleased]
 
+### Changed
+
+- **`createDevice()` refuses a key that `DeviceOptions` does not take** (OD-13). `createDevice({ runtime: { device } })` from JavaScript, or through a cast, opened on the default `prefer` and never used the host's device; a misspelled key (`preffer`, `timeBudget`) was dropped the same way. Each is now a `TypeError`: `createDevice() sets runtime, which DeviceOptions does not take; DeviceOptions takes the keys limits, features, poolBytes, fp64Flavor, subgroups, timeBudgetMs, programs, console, consoleBytes, emit, prefer and device.` A key that holds `undefined` is refused too, as `device.texture()` refuses it. A host that adds keys of its own with `DeviceOptions & { … }` takes them off before the call. The eager-runtime slack of `scripts/bundle-boundary/eager-runtime.ts` rises from 8334 to the measured 8340 raw bytes.
+
 ### Added
 
 - **`@typeshade/prettier-plugin`: Prettier formats a `"use typeshade"` file** (change 0197). A new package at `packages/prettier-plugin/`, not released (OD-6). It registers the parser `typeshade` and the language `TypeShade` for `.shade.ts`, so `{ "plugins": ["@typeshade/prettier-plugin"] }` in `.prettierrc` formats a shader file that stock Prettier refuses with `Decorators are not valid here`. A stage attribute (`@vertex`, `@fragment`, `@compute([8, 8])`, `@workgroup_size([4])`) before a declaration takes its own line; one written after `export`, and an attribute on a parameter, stays inline. Comments around and inside an attribute stay before the declaration. A file with no such decorator formats as the parser `typescript` formats it. A decorator the plugin cannot place makes it throw, and it never drops one. Prettier 3.6 and later select the parser by the name `.shade.ts`; Prettier 3.5 needs an `overrides` entry with `"parser": "typeshade"`. The root adds `prettier` 3.10.3 and 3.5.3 as devDependencies for its tests. No bundle of `typeshade` changes.
