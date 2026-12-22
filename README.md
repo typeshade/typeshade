@@ -73,6 +73,7 @@ bun node_modules/typeshade/src/cli/bin.ts init
 
 `init` writes configuration; it does not build the installed compiler or supply the missing
 ambient declaration. Its generated scripts and the Vite plugin still need a compatible runtime.
+Until `@typeshade/cli` is on npm, remove it from `devDependencies` after `init`, or the next install fails, and run each generated script through `bun node_modules/typeshade/src/cli/bin.ts`.
 Use `check` through Bun to validate shaders from this source installation.
 
 A source copy, whether an archive or a submodule, has no `dist/shade.d.ts` until a build writes

@@ -59,10 +59,13 @@ function launcher(root: string): string {
 const run = (bin: string, cwd: string) =>
   spawnSync('node', [bin, 'check', 'src'], { cwd, encoding: 'utf8' });
 
-const unusable = (version: string, reason: string): string =>
-  `typeshade: the typeshade ${version} found here has no "typeshade/cli" that @typeshade/cli ${V} can run (${reason}).\n` +
-  `Install one version of both: npm install -D typeshade@${V} @typeshade/cli@${V}\n` +
-  `Or run the command of the project's version: npx @typeshade/cli@${version}\n`;
+const INSTALL = `npm install -D typeshade@${V} @typeshade/cli@${V}`;
+
+const noCommand = (version: string): string =>
+  `typeshade: the typeshade ${version} found here has no command.\nInstall one version of both: ${INSTALL}\n`;
+
+const notLoaded = (version: string, reason: string, remedy: string): string =>
+  `typeshade: the command of the typeshade ${version} found here did not load (${reason}).\n${remedy}\n`;
 
 describe('the manifest of @typeshade/cli (change 0204)', () => {
   it('has the version of typeshade, and asks for exactly that version as its peer', () => {
@@ -112,7 +115,7 @@ describe('the compiler the command runs (change 0204, D4)', () => {
     const result = run(launcher(tool), project);
     expect(result.status).toBe(2);
     expect(result.stdout).toBe('');
-    expect(result.stderr).toBe(unusable('0.0.9', 'the package has none'));
+    expect(result.stderr).toBe(noCommand('0.0.9'));
   });
 
   it('stops in the same way where typeshade/cli does not load', () => {
@@ -120,7 +123,52 @@ describe('the compiler the command runs (change 0204, D4)', () => {
     stub(project, '0.0.9', 'throw new Error("not for Node");\n');
     const result = run(launcher(temp()), project);
     expect(result.status).toBe(2);
-    expect(result.stderr).toBe(unusable('0.0.9', 'not for Node'));
+    expect(result.stderr).toBe(
+      notLoaded(
+        '0.0.9',
+        'not for Node',
+        `Install one version of both: ${INSTALL}\nOr run the command of the project's version: npx @typeshade/cli@0.0.9`,
+      ),
+    );
+  });
+
+  it('names the missing package, and no version, where the versions are equal', () => {
+    const project = temp();
+    stub(project, V, "import 'typescript-that-is-absent';\n");
+    const result = run(launcher(temp()), project);
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain("Cannot find package 'typescript-that-is-absent'");
+    expect(result.stderr).toContain(
+      'Install the missing package: npm install -D typescript-that-is-absent\n',
+    );
+    expect(result.stderr).not.toContain('@typeshade/cli@');
+  });
+
+  it('names Bun for a source install under Node', () => {
+    const project = temp();
+    stub(
+      project,
+      V,
+      "throw Object.assign(new Error('no types'), { code: 'ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING' });\n",
+    );
+    const result = run(launcher(temp()), project);
+    expect(result.status).toBe(2);
+    expect(result.stderr).toBe(
+      notLoaded(
+        V,
+        'no types',
+        'It is a source install, which Node does not run. Run it with Bun: bun node_modules/typeshade/src/cli/bin.ts',
+      ),
+    );
+  });
+
+  it('stops with a message where the package.json of typeshade is broken', () => {
+    const project = temp();
+    stub(project, V, answers('project'));
+    writeFileSync(join(project, 'node_modules/typeshade/package.json'), '{');
+    const result = run(launcher(temp()), project);
+    expect(result.status).toBe(2);
+    expect(result.stderr).toBe(noCommand('of an unknown version'));
   });
 
   it('stops and names the install command where there is no typeshade at all', () => {

@@ -4,8 +4,15 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const readVersion = (path) => JSON.parse(readFileSync(path, 'utf8')).version;
-const own = readVersion(new URL('../package.json', import.meta.url));
+function readManifest(path) {
+  try {
+    return JSON.parse(readFileSync(path, 'utf8')) ?? {};
+  } catch {
+    return {};
+  }
+}
+
+const own = readManifest(new URL('../package.json', import.meta.url)).version;
 const install = (version) => `npm install -D typeshade@${version} @typeshade/cli@${version}`;
 
 function stop(message) {
@@ -30,8 +37,7 @@ function installedManifest(require) {
 function manifestAbove(path) {
   for (let directory = dirname(path); ; directory = dirname(directory)) {
     const manifest = join(directory, 'package.json');
-    if (existsSync(manifest) && JSON.parse(readFileSync(manifest, 'utf8')).name === 'typeshade')
-      return manifest;
+    if (readManifest(manifest).name === 'typeshade') return manifest;
     if (directory === dirname(directory)) return undefined;
   }
 }
@@ -42,8 +48,26 @@ async function load(path) {
     if (typeof module.runCommand === 'function') return { run: module.runCommand };
     return { reason: 'it exports no runCommand' };
   } catch (error) {
-    return { reason: error instanceof Error ? error.message : String(error) };
+    return {
+      reason: error instanceof Error ? error.message : String(error),
+      code: error?.code,
+      missing: /^Cannot find package '([^']+)'/.exec(error?.message)?.[1],
+    };
   }
+}
+
+function remedy({ code, missing }, version) {
+  if (version !== own)
+    return (
+      `Install one version of both: ${install(own)}` +
+      (version === undefined
+        ? ''
+        : `\nOr run the command of the project's version: npx @typeshade/cli@${version}`)
+    );
+  if (code === 'ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING')
+    return 'It is a source install, which Node does not run. Run it with Bun: bun node_modules/typeshade/src/cli/bin.ts';
+  if (missing !== undefined) return `Install the missing package: npm install -D ${missing}`;
+  return 'Install the packages of the project again.';
 }
 
 async function main() {
@@ -55,14 +79,19 @@ async function main() {
     if (path === undefined)
       return stop(`no package "typeshade" is installed here. Install both: ${install(own)}`);
   }
-  const command = path === undefined ? { reason: 'the package has none' } : await load(path);
+  if (path === undefined) {
+    const { version = 'of an unknown version' } = readManifest(manifest);
+    return stop(
+      `the typeshade ${version} found here has no command.\n` +
+        `Install one version of both: ${install(own)}`,
+    );
+  }
+  const command = await load(path);
   if (command.run !== undefined) return command.run(own);
-  const found = manifest ?? manifestAbove(path);
-  const version = found === undefined ? 'unknown' : readVersion(found);
+  const { version } = readManifest(manifestAbove(path) ?? path);
   return stop(
-    `the typeshade ${version} found here has no "typeshade/cli" that @typeshade/cli ${own} can run ` +
-      `(${command.reason}).\nInstall one version of both: ${install(own)}\n` +
-      `Or run the command of the project's version: npx @typeshade/cli@${version}`,
+    `the command of the typeshade ${version ?? 'of an unknown version'} found here did not load ` +
+      `(${command.reason}).\n${remedy(command, version)}`,
   );
 }
 

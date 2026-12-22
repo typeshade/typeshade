@@ -104,6 +104,41 @@ describe('explicit project initialization (0085)', () => {
     expect(written.devDependencies).toEqual({ '@typeshade/cli': '0.1.0' });
   });
 
+  it('names each script that still runs the old command, and changes none of them', () => {
+    const scripts = {
+      build: 'vite build',
+      prepare: 'husky && tshc sync',
+      lint: 'eslint . && tshc check src',
+      docs: 'my-tshc && ./tools/tshc',
+    };
+    const h = app({
+      'package.json': JSON.stringify({ name: 'app', devDependencies: { vite: '^7' }, scripts }),
+    });
+    expect(h.run()).toBe(0);
+    const named = h.out.filter((line) => line.includes('still runs tshc'));
+    expect(named).toEqual([
+      'package.json: scripts.prepare still runs tshc, which no package installs. Write typeshade in its place.\n',
+      'package.json: scripts.lint still runs tshc, which no package installs. Write typeshade in its place.\n',
+    ]);
+    const after = json(h.files['/app/package.json']!)['scripts'] as Record<string, string>;
+    expect(after['prepare']).toBe('typeshade sync --allow-empty && husky && tshc sync');
+    expect(after['lint']).toBe(scripts.lint);
+  });
+
+  it('adds no package that another dependency table holds', () => {
+    const h = app({
+      'package.json': JSON.stringify({
+        name: 'app',
+        devDependencies: { vite: '^7' },
+        optionalDependencies: { '@typeshade/cli': '1.0.0' },
+        peerDependencies: { typeshade: '1.0.0' },
+        scripts: { build: 'vite build' },
+      }),
+    });
+    expect(h.run()).toBe(0);
+    expect(json(h.files['/app/package.json']!)['devDependencies']).toEqual({ vite: '^7' });
+  });
+
   it('replaces the scripts an earlier init wrote, once', () => {
     const before = 'tshc sync --allow-empty && tshc check --allow-empty';
     const a = app({

@@ -1838,7 +1838,7 @@ the call. With the published or built packages `typeshade` and `@typeshade/cli`,
 to configure the plugin, host views and synchronization scripts (change 0085).
 An installed GitHub source archive requires `bun node_modules/typeshade/src/cli/bin.ts init`.
 It has no generated `typeshade/shade` declaration, and its CLI and Vite plugin cannot run under Node.
-Initialization does not remove those limits; see [installation](./README.md#getting-started).
+Initialization does not remove those limits; see [installation](./README.md#getting-started), which also says what to do until `@typeshade/cli` is on npm.
 The command preserves unrelated settings and JSONC comments and refuses conflicts before writing.
 Repeated initialization changes no file. Manual setup and `typeshade sync` remain supported.
 Shader checks use the shared `typeshade check` diagnostics; ordinary `tsc` reports TS1206 on each stage attribute and on vector arithmetic, which TypeScript has no operator overloading for, so `typeshade check` and the editor are the checks of a shader file.

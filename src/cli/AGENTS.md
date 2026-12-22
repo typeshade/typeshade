@@ -25,7 +25,7 @@ The `typeshade` command, which `@typeshade/cli` installs. Score 9: 15 files, one
 
 - Tests sit beside the source and import from `bun:test` explicitly.
 - `ignore.ts` reads `.gitignore` for the directory walk. `paths.ts` holds the shared path rules.
-- `format.ts` backs `typeshade format`.
+- `format.ts` writes the reports of `typeshade check` (`--format`).
 
 ## Anti-patterns
 

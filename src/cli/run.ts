@@ -1,7 +1,7 @@
 // === The `typeshade` command, over an injected host ===
 //
 // Argument parsing, file discovery and output, with every filesystem and process call behind
-// `CliHost`. `bin.ts` supplies the Node host; a test supplies an in-memory one. Keeping the
+// `CliHost`. `command.ts` supplies the Node host; a test supplies an in-memory one. Keeping the
 // command host-free is what keeps `src/` free of host types (tsconfig.json `types: []`), which
 // the library has never needed and the command should not be the reason it starts to.
 

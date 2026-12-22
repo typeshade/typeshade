@@ -41,6 +41,12 @@ function upgraded(script: string): string {
     .replace(/^(?:tshc|typeshade) sync(?= && |$)/, SYNC);
 }
 
+function scriptsWithOldCommand(scripts: unknown): string[] {
+  return Object.entries(record(scripts) ? scripts : {}).flatMap(([name, script]) =>
+    typeof script === 'string' && /(?<![\w./@-])tshc(?![\w./-])/.test(script) ? [name] : [],
+  );
+}
+
 function prefixed(value: unknown, prefix: string, fallback: string, label: string): string {
   if (value !== undefined && typeof value !== 'string')
     throw new Error(`${label} must be a string.`);
@@ -258,7 +264,9 @@ export function initializeProject(
       );
     for (const name of ['typeshade', '@typeshade/cli'])
       if (
-        ['dependencies', 'devDependencies'].every((table) => pkg.get([table, name]) === undefined)
+        ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'].every(
+          (table) => pkg.get([table, name]) === undefined,
+        )
       )
         pkg.set(['devDependencies', name], version);
     save(pkg);
@@ -303,6 +311,10 @@ export function initializeProject(
         ? 'TypeShade setup is ready. Install and run the project scripts normally.\n'
         : 'TypeShade setup is up to date.\n',
     );
+    for (const name of scriptsWithOldCommand(pkg.get(['scripts'])))
+      host.stdout(
+        `package.json: scripts.${name} still runs tshc, which no package installs. Write typeshade in its place.\n`,
+      );
     return 0;
   } catch (error) {
     host.stderr(`typeshade init: ${error instanceof Error ? error.message : String(error)}\n`);

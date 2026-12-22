@@ -21,7 +21,7 @@
 // refused with the rename (Rule 3.8). `typeshade sync` writes the same views for a clean
 // checkout before `tsc` runs.
 //
-// Like `src/cli/bin.ts`, this runs on Node, and the library build has no host types
+// Like `src/cli/command.ts`, this runs on Node, and the library build has no host types
 // (`types: []`), so Node filesystem and path access use dynamically imported, local types.
 
 import { isTypeshadeSource } from './compiler/ts/source-file.js';

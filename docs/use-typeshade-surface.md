@@ -8755,6 +8755,7 @@ Node refuses that installation with `ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING
 Run its CLI with `bun node_modules/typeshade/src/cli/bin.ts init`, or replace `init` with `check src` or `sync src`.
 The archive also lacks the generated `dist/shade.d.ts` that `typeshade/shade` names.
 Initialization supplies neither a compiler build nor that declaration, and its generated scripts do not change the runtime.
+Until `@typeshade/cli` is on npm, remove it from `devDependencies` after `init`, or the next install fails, and run each generated script through `bun node_modules/typeshade/src/cli/bin.ts`.
 Use a tarball with compiled JavaScript entry points and generated declarations for the Node/Vite setup below.
 Building `dist/` alone does not redirect the source package's manifest.
 For a source installation, check shaders through Bun's CLI; ordinary `tsc` cannot resolve its missing ambient declaration.
