@@ -87,6 +87,7 @@
     "src/testing/ambient-form-map.ts",
     "src/testing/ambient-function-docs.ts",
     "src/testing/declared-forms.ts",
+    "src/testing/math-forms.ts",
     "src/core/testing/tsc-diagnostics.ts",
     "src/testing/bun-typeshade-plugin.ts",
     "src/testing/bun-runtime.ts",
