@@ -2376,12 +2376,15 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
     expect(mainFirst).toEqual(compiled);
   });
 
-  it('third review of #1304 (D2): an unproven value stays unproven under a mask of low bits', () => {
+  it('third review of #1304 (D2) and issue 1377: an unproven product stays unproven under a mask of low bits, with no edit', () => {
     const source = T12(
       'let v = (0xF0000001 & 0xFF);\n  for (let i = 0; i < ii; i++) {\n    v = v * 3;\n  }\n  return f32(v & 0xFF);',
       'f32',
     );
-    expect(both(source)).toEqual([unproven1299('v & 0xFF', 'f32()', 'i32(v & 0xFF)')]);
+    const blind =
+      'TS8003: The compiler cannot prove that the u32 bits and the TypeScript value of "v & 0xFF" ' +
+      'agree, so the "f32()" does not say which value it means.';
+    expect(both(source)).toEqual([blind]);
   });
 
   it.each([
