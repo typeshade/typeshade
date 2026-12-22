@@ -3,6 +3,7 @@ import * as fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { TextDecoder } from 'node:util';
 import { serverFS } from 'typescript/fs';
 import type { FileSystemCallbacks, FileSystemEntries, FileSystemStat } from 'typescript/fs';
 import {
@@ -23,7 +24,7 @@ function callback(
 
 describe('diskFileSystem', () => {
   let root = '';
-  const disk = diskFileSystem(fs as unknown as DiskFs);
+  const disk = diskFileSystem(fs as unknown as DiskFs, TextDecoder);
   const readFile = callback(disk, 'readFile');
   const fileExists = callback(disk, 'fileExists');
   const directoryExists = callback(disk, 'directoryExists');
@@ -107,18 +108,18 @@ describe('decodeText', () => {
   const bytes = (...values: number[]): Uint8Array => new Uint8Array(values);
 
   it('decodes UTF-8 with and without a byte order mark, as the native compiler reads it', () => {
-    expect(decodeText(bytes(0x6c, 0xc3, 0xbc))).toBe('lü');
-    expect(decodeText(bytes(0xef, 0xbb, 0xbf, 0x6c, 0xc3, 0xbc))).toBe('lü');
+    expect(decodeText(bytes(0x6c, 0xc3, 0xbc), TextDecoder)).toBe('lü');
+    expect(decodeText(bytes(0xef, 0xbb, 0xbf, 0x6c, 0xc3, 0xbc), TextDecoder)).toBe('lü');
   });
 
   it('decodes UTF-16 by its byte order mark, little and big endian', () => {
-    expect(decodeText(bytes(0xff, 0xfe, 0x6c, 0x00, 0xfc, 0x00))).toBe('lü');
-    expect(decodeText(bytes(0xfe, 0xff, 0x00, 0x6c, 0x00, 0xfc))).toBe('lü');
+    expect(decodeText(bytes(0xff, 0xfe, 0x6c, 0x00, 0xfc, 0x00), TextDecoder)).toBe('lü');
+    expect(decodeText(bytes(0xfe, 0xff, 0x00, 0x6c, 0x00, 0xfc), TextDecoder)).toBe('lü');
   });
 
   it('keeps an empty file empty', () => {
-    expect(decodeText(bytes())).toBe('');
-    expect(decodeText(bytes(0xef, 0xbb, 0xbf))).toBe('');
+    expect(decodeText(bytes(), TextDecoder)).toBe('');
+    expect(decodeText(bytes(0xef, 0xbb, 0xbf), TextDecoder)).toBe('');
   });
 });
 

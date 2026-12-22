@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { browserLikeHost } from '../../../testing/browser-like-host.js';
-import { compilerHost, hostOf } from './compiler-host.js';
+import { compilerHost, hostOf, type CompilerHost } from './compiler-host.js';
 import { diskAccessOf } from './node-disk.js';
 
 describe('diskAccessOf', () => {
@@ -17,6 +17,16 @@ describe('diskAccessOf', () => {
     const manifest = `${host.cwd}/package.json` as Parameters<typeof readFile>[0];
     expect(JSON.parse(readFile(manifest) as string).name).toBe('typeshade');
     expect(diskAccessOf(host)).toBe(disk);
+  });
+
+  it('gives no disk to a host whose Node process has no node:util to decode with', () => {
+    const host = compilerHost();
+    const withoutUtil: CompilerHost = {
+      ...host,
+      nodeModule: <T>(id: string): T | undefined =>
+        id === 'node:util' ? undefined : host.nodeModule<T>(id),
+    };
+    expect(diskAccessOf(withoutUtil)).toBeUndefined();
   });
 
   it('takes the case sensitivity of the disk, as the native host does', () => {

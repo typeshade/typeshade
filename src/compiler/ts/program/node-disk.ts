@@ -1,6 +1,11 @@
 import type { FileSystemCallbacks } from 'typescript/fs';
 import type { CompilerHost } from './compiler-host.js';
-import { caseSensitiveFileNames, diskFileSystem, type DiskFs } from './disk-file-system.js';
+import {
+  caseSensitiveFileNames,
+  diskFileSystem,
+  type DiskFs,
+  type NodeUtil,
+} from './disk-file-system.js';
 
 export interface DiskAccess {
   readonly callbacks: FileSystemCallbacks;
@@ -24,9 +29,11 @@ function openDisk(host: CompilerHost): DiskAccess | undefined {
   const fs = host.nodeModule<DiskFs>('node:fs');
   const url = host.nodeModule<NodeUrl>('node:url');
   const process = host.nodeModule<NodeProcessInfo>('node:process');
-  if (fs === undefined || url === undefined || process === undefined) return undefined;
+  const util = host.nodeModule<NodeUtil>('node:util');
+  if (fs === undefined || url === undefined || process === undefined || util === undefined)
+    return undefined;
   return {
-    callbacks: diskFileSystem(fs),
+    callbacks: diskFileSystem(fs, util.TextDecoder),
     useCaseSensitiveFileNames: caseSensitiveFileNames(
       fs,
       process.platform,

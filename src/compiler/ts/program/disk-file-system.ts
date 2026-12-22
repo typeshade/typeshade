@@ -23,6 +23,19 @@ export interface DiskFs {
   realpathSync(path: string): string;
 }
 
+export interface TextDecoding {
+  decode(input: Uint8Array): string;
+}
+
+export type TextDecoderClass = new (
+  label: string,
+  options?: { readonly ignoreBOM?: boolean },
+) => TextDecoding;
+
+export interface NodeUtil {
+  readonly TextDecoder: TextDecoderClass;
+}
+
 const BUNDLED = 'bundled:';
 
 const UTF8_BOM = [0xef, 0xbb, 0xbf];
@@ -32,11 +45,11 @@ const UTF16_BE_BOM = [0xfe, 0xff];
 const startsWith = (bytes: Uint8Array, mark: readonly number[]): boolean =>
   mark.every((byte, at) => bytes[at] === byte);
 
-export function decodeText(bytes: Uint8Array): string {
-  if (startsWith(bytes, UTF16_LE_BOM)) return new TextDecoder('utf-16le').decode(bytes.subarray(2));
-  if (startsWith(bytes, UTF16_BE_BOM)) return new TextDecoder('utf-16be').decode(bytes.subarray(2));
+export function decodeText(bytes: Uint8Array, Decoder: TextDecoderClass): string {
+  if (startsWith(bytes, UTF16_LE_BOM)) return new Decoder('utf-16le').decode(bytes.subarray(2));
+  if (startsWith(bytes, UTF16_BE_BOM)) return new Decoder('utf-16be').decode(bytes.subarray(2));
   const body = startsWith(bytes, UTF8_BOM) ? bytes.subarray(3) : bytes;
-  return new TextDecoder('utf-8', { ignoreBOM: true }).decode(body);
+  return new Decoder('utf-8', { ignoreBOM: true }).decode(body);
 }
 
 const swapCase = (path: string): string =>
@@ -64,7 +77,7 @@ const inBundle = (path: string): boolean => path.startsWith(BUNDLED);
 const child = (directory: string, name: string): string =>
   directory.endsWith('/') ? `${directory}${name}` : `${directory}/${name}`;
 
-export function diskFileSystem(fs: DiskFs): FileSystemCallbacks {
+export function diskFileSystem(fs: DiskFs, Decoder: TextDecoderClass): FileSystemCallbacks {
   const stats = (path: string): DiskStats | undefined => {
     try {
       return fs.statSync(path, { throwIfNoEntry: false });
@@ -93,7 +106,7 @@ export function diskFileSystem(fs: DiskFs): FileSystemCallbacks {
     readFile: (path) => {
       if (inBundle(path)) return serverFS.useOS;
       try {
-        return decodeText(fs.readFileSync(path));
+        return decodeText(fs.readFileSync(path), Decoder);
       } catch {
         return undefined;
       }
