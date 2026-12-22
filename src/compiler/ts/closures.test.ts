@@ -333,7 +333,7 @@ export function run(k: f32): f32 {
       'fn A_m(self_: ptr<function, A>, x: f32) -> f32 {\n  A_m_f(self_, x);',
     );
     expect(r.wgsl).toContain('fn A_m_f(self_: ptr<function, A>, y: f32) {\n  (*self_).g += y;\n}');
-    expect(r.glsl!.fragment).toContain('void A_m_f(inout A self_, float y) {');
+    expect(r.glsl!.fragment).toContain('void A_m_f_run_a(float y) {\n  run_a.g += y;\n}');
   });
 
   it('beside a variable of the method, and in a body a class inherits', () => {

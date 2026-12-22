@@ -3,36 +3,52 @@ import { TS_CODES } from '../codes.js';
 import { classOfStruct, type LoweringScope } from '../context.js';
 import { makeDiagnostic, type TsCompilerDiagnostic } from '../diagnostic.js';
 import { memberFunctionOf } from '../lower/class-access/checks.js';
+import { onlyReadsFields } from './field-only.js';
 import { tagEligible } from './eligible.js';
-import { madeBelow } from './made-classes.js';
-import { isTaggedBase, wantTag } from './state.js';
+import { hierarchyOf } from './hierarchy.js';
+import { isTaggedBase, wantTagForLost } from './state.js';
 
-type Role = 'method' | 'get' | 'set';
+interface Pick {
+  readonly cls: string;
+  readonly member: string;
+  readonly role: 'method' | 'get' | 'set';
+}
 
 interface Step {
-  readonly from?: string;
+  readonly from: string;
   readonly to: string;
+  readonly down: boolean;
   readonly node: ts.Node;
+}
+
+interface Lost {
+  readonly below: Set<string>;
+  readonly step: Step;
 }
 
 interface ClassRecord {
   readonly steps: Step[];
-  readonly seen: Map<string, Set<string>>;
+  readonly upcast: Set<string>;
+  readonly castDown: Set<string>;
+  readonly leftOut: Set<string>;
   readonly lifted: Set<string>;
   readonly tested: Set<string>;
-  readonly picked: Map<string, { member: string; role: Role }>;
+  readonly picks: Map<string, Pick>;
   scope: LoweringScope;
 }
 
+const upcastBefore = new WeakMap<ts.SourceFile, ReadonlySet<string>>();
 const records = new WeakMap<ts.SourceFile, ClassRecord>();
 
 function recordOf(sourceFile: ts.SourceFile, scope: LoweringScope): ClassRecord {
   const record = records.get(sourceFile) ?? {
     steps: [],
-    seen: new Map(),
+    upcast: new Set(),
+    castDown: new Set(),
+    leftOut: new Set(),
     lifted: new Set(),
     tested: new Set(),
-    picked: new Map(),
+    picks: new Map(),
     scope,
   };
   record.scope = scope;
@@ -40,19 +56,19 @@ function recordOf(sourceFile: ts.SourceFile, scope: LoweringScope): ClassRecord 
   return record;
 }
 
-const differ = (a: string, b: string, member: string, role: Role, scope: LoweringScope): boolean =>
-  memberFunctionOf(a, member, role, scope)?.cf.node !==
-  memberFunctionOf(b, member, role, scope)?.cf.node;
+export function classUpcast(from: string, sourceFile: ts.SourceFile, scope: LoweringScope): void {
+  recordOf(sourceFile, scope).upcast.add(from);
+}
 
-export function stepToUntagged(
-  from: string | undefined,
-  to: string,
-  node: ts.Node,
-  sourceFile: ts.SourceFile,
-  scope: LoweringScope,
-): void {
-  if (!isTaggedBase(sourceFile, to))
-    recordOf(sourceFile, scope).steps.push({ to, node, ...(from === undefined ? {} : { from }) });
+export function mayHold(cls: string, sourceFile: ts.SourceFile, scope: LoweringScope): boolean {
+  if (upcastBefore.get(sourceFile)?.has(cls) === true) return true;
+  recordOf(sourceFile, scope).leftOut.add(cls);
+  return false;
+}
+
+export function stepToUntagged(step: Step, sourceFile: ts.SourceFile, scope: LoweringScope): void {
+  if (isTaggedBase(sourceFile, step.to) || onlyReadsFields(step.node, step.to, scope)) return;
+  recordOf(sourceFile, scope).steps.push(step);
 }
 
 export function liftedToTagged(
@@ -60,94 +76,98 @@ export function liftedToTagged(
   sourceFile: ts.SourceFile,
   scope: LoweringScope,
 ): void {
-  if (!isTaggedBase(sourceFile, from)) recordOf(sourceFile, scope).lifted.add(from);
+  recordOf(sourceFile, scope).lifted.add(from);
 }
 
 export function classTested(cls: string, sourceFile: ts.SourceFile, scope: LoweringScope): void {
   recordOf(sourceFile, scope).tested.add(cls);
 }
 
-export function classAsked(cls: string, sourceFile: ts.SourceFile, scope: LoweringScope): void {
-  if (isTaggedBase(sourceFile, cls)) return;
-  const { seen } = recordOf(sourceFile, scope);
-  seen.set(cls, new Set(madeBelow(cls, sourceFile, scope)));
+export function castDownFrom(cls: string, sourceFile: ts.SourceFile, scope: LoweringScope): void {
+  recordOf(sourceFile, scope).castDown.add(cls);
 }
 
 export function memberPicked(
   cls: string,
   member: string,
-  role: Role,
+  role: Pick['role'],
   sourceFile: ts.SourceFile,
   scope: LoweringScope,
 ): void {
-  const record = recordOf(sourceFile, scope);
-  record.picked.set(`${role} ${member}`, { member, role });
-  if (isTaggedBase(sourceFile, cls)) return;
-  const known = record.seen.get(cls) ?? new Set<string>();
-  for (const below of madeBelow(cls, sourceFile, scope))
-    if (differ(cls, below, member, role, scope)) known.add(below);
-  record.seen.set(cls, known);
+  recordOf(sourceFile, scope).picks.set(`${cls} ${role} ${member}`, { cls, member, role });
 }
 
-function lostClasses(
-  record: ClassRecord,
-  sourceFile: ts.SourceFile,
-): Map<string, { below: Set<string>; node: ts.Node }> {
-  const lost = new Map<string, { below: Set<string>; node: ts.Node }>();
+const heldBelow = (cls: string, { upcast, scope }: ClassRecord): string[] =>
+  hierarchyOf(cls, scope.classOrigins())
+    .slice(1)
+    .filter((name) => upcast.has(name));
+
+function lostClasses(record: ClassRecord, sourceFile: ts.SourceFile): Map<string, Lost> {
+  const lost = new Map<string, Lost>();
   for (let grew = true; grew;) {
     grew = false;
-    for (const { from, to, node } of record.steps) {
-      const at = lost.get(to) ?? { below: new Set<string>(), node };
-      lost.set(to, at);
-      const size = at.below.size;
-      const source = from ?? to;
-      if (from !== undefined) at.below.add(from);
-      if (from === undefined || isTaggedBase(sourceFile, from))
-        for (const below of madeBelow(source, sourceFile, record.scope)) at.below.add(below);
-      for (const below of lost.get(source)?.below ?? []) at.below.add(below);
-      grew ||= at.below.size > size;
+    for (const step of record.steps) {
+      const { from, to, down } = step;
+      const { below } = lost.get(to) ?? { below: new Set<string>() };
+      const size = below.size;
+      if (!down) below.add(from);
+      if (down || isTaggedBase(sourceFile, from))
+        for (const one of heldBelow(down ? to : from, record)) below.add(one);
+      for (const one of (down ? undefined : lost.get(from)?.below) ?? []) below.add(one);
+      if (below.size === size) continue;
+      grew = true;
+      if (!lost.has(to)) lost.set(to, { below, step });
     }
   }
   return lost;
 }
 
-function matters(cls: string, below: string, record: ClassRecord): boolean {
-  const { scope } = record;
-  if (record.seen.get(cls)?.has(below) === true) return true;
-  if (!record.lifted.has(cls)) return false;
-  const passes = (name: string, tested: string): boolean =>
-    name === tested || scope.extendsStruct(name, tested);
-  return (
-    [...record.tested].some((tested) => passes(cls, tested) !== passes(below, tested)) ||
-    [...record.picked.values()].some((p) => differ(cls, below, p.member, p.role, scope))
-  );
+function isAskedApart(cls: string, below: string, record: ClassRecord): boolean {
+  const { scope, castDown, lifted, tested } = record;
+  if (castDown.has(cls)) return true;
+  const runsAnother = ({ member, role }: Pick): boolean =>
+    memberFunctionOf(cls, member, role, scope)?.cf.node !==
+    memberFunctionOf(below, member, role, scope)?.cf.node;
+  const picks = [...record.picks.values()];
+  if (picks.some((pick) => (pick.cls === cls || lifted.has(cls)) && runsAnother(pick))) return true;
+  const passes = (name: string, one: string): boolean =>
+    name === one || scope.extendsStruct(name, one);
+  return lifted.has(cls) && [...tested].some((one) => passes(cls, one) !== passes(below, one));
 }
 
 const shown = (cls: string): string => classOfStruct(cls).written;
 
-export function settleLostClasses(sourceFile: ts.SourceFile): TsCompilerDiagnostic[] {
+export function settleLostClasses(sourceFile: ts.SourceFile): {
+  readonly refusals: readonly TsCompilerDiagnostic[];
+  readonly again: boolean;
+} {
   const record = records.get(sourceFile);
   records.delete(sourceFile);
-  if (record === undefined) return [];
+  if (record === undefined) return { refusals: [], again: false };
+  const again = [...record.leftOut].some((cls) => record.upcast.has(cls));
+  upcastBefore.set(
+    sourceFile,
+    new Set([...(upcastBefore.get(sourceFile) ?? []), ...record.upcast]),
+  );
   const refusals: TsCompilerDiagnostic[] = [];
-  for (const [cls, { below, node }] of lostClasses(record, sourceFile)) {
-    const missed = [...below].find((one) => matters(cls, one, record));
+  for (const [cls, { below, step }] of lostClasses(record, sourceFile)) {
+    const missed = [...below].find((one) => isAskedApart(cls, one, record));
     if (missed === undefined) continue;
     if (tagEligible(cls, record.scope)) {
-      wantTag(sourceFile, cls);
+      wantTagForLost(sourceFile, cls, step.from);
       continue;
     }
     refusals.push(
       makeDiagnostic(
         sourceFile,
-        node,
+        step.node,
         `A value typed "${shown(cls)}" can hold a "${shown(missed)}" here, and its class is asked ` +
           `for at run time. "${shown(cls)}" or a class below it has a setter, a method that ` +
           `returns "this" or a method that takes a function, so the value cannot keep its class ` +
-          `yet. Use the value as it was typed before this step (Rule 8.9).`,
+          `yet. Keep the value typed "${shown(step.from)}" where its class is asked for (Rule 8.9).`,
         TS_CODES.UNSUPPORTED,
       ),
     );
   }
-  return refusals;
+  return { refusals, again };
 }

@@ -4,7 +4,8 @@ import type { ShaderType } from '../../../core/ir/types.js';
 import { TS_CODES } from '../codes.js';
 import { makeDiagnostic, type TsCompilerDiagnostic } from '../diagnostic.js';
 import type { CompileTsSourceResult } from '../source-file.js';
-import { isTaggedBase } from './state.js';
+import { classOfStruct } from '../context.js';
+import { isTaggedBase, typedBeforeTag } from './state.js';
 
 function holdsTag(
   type: ShaderType | undefined,
@@ -48,7 +49,13 @@ export function refuseTaggedHostLayouts(
       origin?.contract !== undefined
         ? `a value of a contract carries a tag and the fields of each class that satisfies it, `
         : `a value of a class with subclasses carries a tag and the fields of each subclass, `;
-    const remedy = `Use one concrete class, or a struct with a kind field.`;
+    const before = typedBeforeTag(sourceFile, base);
+    const remedy =
+      before === undefined
+        ? `Use one concrete class, or a struct with a kind field.`
+        : `"${base}" has a tag here because a value typed "${classOfStruct(before).written}" ` +
+          `becomes a "${base}", and a call or a test then asks for its class. Keep that value ` +
+          `typed "${classOfStruct(before).written}", also in the parameter it is passed to.`;
     (result.diagnostics as TsCompilerDiagnostic[]).push(
       makeDiagnostic(
         sourceFile,

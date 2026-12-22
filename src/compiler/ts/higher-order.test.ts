@@ -497,7 +497,9 @@ export function run(k: f32): f32 {
       'fn Swarm_each_run_f(n: ptr<function, f32>, k: f32, self_: ptr<function, Swarm>) {',
     );
     expect(r.wgsl).toContain('fn Swarm_fold_add(self_: ptr<function, Swarm>) -> f32 {');
-    expect(r.glsl!.fragment).toContain('float Swarm_fold_add(Swarm self_) {');
+    expect(r.glsl!.fragment).toContain(
+      'float Swarm_fold_add_run_i0_self_() {\n  float acc = run_i0_self_.base;',
+    );
   });
 
   it('the object a function handed over writes is the one the method reads: one reference (Rule 8.10)', () => {
@@ -534,7 +536,10 @@ export function run(k: f32): f32 {
     expect(r.wgsl).toContain('fn Swarm_each_Swarm_sum_f(k: f32, self_: ptr<function, Swarm>) {');
     expect(r.wgsl).toContain('fn G_twice_run_f(k: f32, self_: ptr<function, G>) {');
     expect(r.wgsl).toContain('G_twice_run_f(k, &g);');
-    expect(r.glsl!.fragment).toContain('void G_twice_run_f(float k, inout G self_) {');
+    expect(r.glsl!.fragment).toContain('void run_f_run_g(float k) {\n  run_g.n += k;\n}');
+    expect(r.glsl!.fragment).toContain(
+      'void G_twice_run_f_run_g(float k) {\n  run_f_run_g(k);\n  run_f_run_g(k);\n  run_g.n += 100.0;\n}',
+    );
   });
 
   it('through super, inherited, and handed on to another method that takes one', () => {

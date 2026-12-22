@@ -230,7 +230,7 @@ function compileOneSource(source: string, options: ProgramOptions): ProgramCompi
     } finally {
       endUseInferencePass(outer);
     }
-    if (!settleAll(sourceFile, compiled.result) || callersSwitchedOff(sourceFile)) {
+    if (!settleAll(sourceFile, compiled.result, callersSwitchedOff(sourceFile))) {
       return callersSwitchedOff(sourceFile) ? withCapNotes(compiled, sourceFile) : compiled;
     }
     if (pass >= MAX_INFERENCE_PASSES) switchCallersOff(sourceFile);

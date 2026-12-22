@@ -22,6 +22,7 @@ import type { Receiver } from './model.js';
 import { ctorFnName, classFunctionOf, unparen } from './model.js';
 import { pushDiag } from './push-diag.js';
 import { selfRef } from './member-lookup.js';
+import { emittedCallee } from '../../emitted-callee.js';
 
 export function zeroExprOf(type: ShaderType, scope: LoweringScope): Expr | undefined {
   switch (type.kind) {
@@ -245,7 +246,7 @@ export function lowerNew(
   const name = instance ?? scope.qualifiedStruct(flat);
   const struct = name === undefined ? undefined : scope.structByName(name);
   if (name === undefined || struct === undefined) return undefined;
-  const decl = scope.resolveCallee(ctorFnName(name));
+  const decl = emittedCallee(scope, ctorFnName(name));
   const cf = decl === undefined ? undefined : classFunctionOf(decl);
   if (decl === undefined || cf?.kind !== 'ctor') {
     if (

@@ -3,6 +3,8 @@ import type ts from 'typescript';
 const tagged = new WeakMap<ts.SourceFile, Set<string>>();
 const wanted = new WeakMap<ts.SourceFile, Set<string>>();
 
+const lostFrom = new WeakMap<ts.SourceFile, Map<string, string>>();
+
 export const isTaggedBase = (sourceFile: ts.SourceFile, name: string): boolean =>
   tagged.get(sourceFile)?.has(name) === true;
 
@@ -19,6 +21,16 @@ export function wantTag(sourceFile: ts.SourceFile, name: string): void {
   wanted.set(sourceFile, names);
 }
 
+export function wantTagForLost(sourceFile: ts.SourceFile, name: string, from: string): void {
+  const steps = lostFrom.get(sourceFile) ?? new Map<string, string>();
+  steps.set(name, from);
+  lostFrom.set(sourceFile, steps);
+  wantTag(sourceFile, name);
+}
+
+export const typedBeforeTag = (sourceFile: ts.SourceFile, name: string): string | undefined =>
+  lostFrom.get(sourceFile)?.get(name);
+
 export function settleTags(sourceFile: ts.SourceFile): boolean {
   const names = wanted.get(sourceFile);
   wanted.delete(sourceFile);
@@ -32,4 +44,5 @@ export function settleTags(sourceFile: ts.SourceFile): boolean {
 export function resetTags(sourceFile: ts.SourceFile): void {
   tagged.delete(sourceFile);
   wanted.delete(sourceFile);
+  lostFrom.delete(sourceFile);
 }

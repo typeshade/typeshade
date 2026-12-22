@@ -246,6 +246,12 @@ The editor experience TypeShade supports is the language service (`typeshade/lan
 
 `lib: []` is required, not a preference. `typeshade/shade` declares its own `Array`, `Function`, `Object`, `Math` and `Pick` stand-ins because a `"use typeshade"` file is not a JavaScript program and must not see the JavaScript standard library. Loading both puts the two sets of declarations in the same program: measured on `hello.shade.ts` with the default lib, that is 19 errors, most of them reported _inside_ `lib.es5.d.ts` and `lib.dom.d.ts` (`Duplicate identifier 'Pick'`, `Cannot redeclare block-scoped variable 'Math'`, `Duplicate index signature for type 'number'`). Keep the shader sources in their own project and they do not meet.
 
+The same errors in an opened `lib.typeshade.d.ts` have the same cause: the editor read the file with the default library. The declarations are correct. Put this `tsconfig.json` beside the file, then restart the TS server:
+
+```json
+{ "compilerOptions": { "noLib": true, "types": [] }, "files": ["lib.typeshade.d.ts"] }
+```
+
 ### What it covers, and what it does not
 
 Configured as above, the 114 `.shade.ts` files under `examples/` type-check with the following TypeScript limitations. The first is on every entry point:
@@ -322,7 +328,7 @@ The site is [typeshade/typeshade.github.io](https://github.com/typeshade/typesha
 
 [`examples/`](./examples) holds runnable shaders and compiler output tests. The `*.shade.ts` files are `"use typeshade"` programs. The registry examples build their IR with the builder of `typeshade/core/ir` ([`docs/ir-builder.md`](./docs/ir-builder.md)), as IR-equality and golden-test machinery, and a twin holds each such example to its `"use typeshade"` file where one exists.
 
-[`examples/hosts/`](./examples/hosts) holds the host examples: each is a `"use typeshade"` module and the `host.ts` that runs it, written as an application writes it. The host imports the module through the Vite plugin and runs it through `typeshade/runtime`: `host-draw` draws a fragment entry into a canvas, `host-compute` dispatches a compute entry, `host-kernel` calls a kernel function, `host-resident` chains kernel calls over `array()` Buffers, `host-helper` calls a helper on the CPU and draws with it on the GPU, `host-program` loads the manifest with `runtime()` and `rt.load()`, `loop-fuse` runs a chain of kernel calls as one dispatch with `fuse()` from `typeshade/fuse`, and `host-set-unique` collects into the host's own `Set` and `Map` from kernel functions (change 0080). Each `run()` resolves to what the host read back. The unit suite holds it to a plain JavaScript reference on the CPU tier, and `bun run gate:journeys` holds it to the same reference on WebGPU and on WebGL2. `typeshade/examples` lists them, with the text of both files, as `hostExamples`, and each one's `tiers`: the tiers its `run()` passed on.
+[`examples/hosts/`](./examples/hosts) holds the host examples: each is a `"use typeshade"` module and the `host.ts` that runs it, written as an application writes it. The host imports the module through the Vite plugin and runs it through `typeshade/runtime`: `host-draw` draws a fragment entry into a canvas, `host-compute` dispatches a compute entry, `host-kernel` calls a kernel function, `host-resident` chains kernel calls over `array()` Buffers, `host-helper` calls a helper on the CPU and draws with it on the GPU, `host-program` loads the manifest with `createDevice()` and `device.load()`, `loop-fuse` runs a chain of kernel calls as one dispatch with `fuse()` from `typeshade/fuse`, and `host-set-unique` collects into the host's own `Set` and `Map` from kernel functions (change 0080). Each `run()` resolves to what the host read back. The unit suite holds it to a plain JavaScript reference on the CPU tier, and `bun run gate:journeys` holds it to the same reference on WebGPU and on WebGL2. `typeshade/examples` lists them, with the text of both files, as `hostExamples`, and each one's `tiers`: the tiers its `run()` passed on.
 
 `createDevice()` from `typeshade/runtime` includes the recorder for `device.fuse()` (change 0085).
 No `import 'typeshade/fuse'` is required for that method. The body runs synchronously;
