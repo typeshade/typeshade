@@ -21,7 +21,7 @@ import { withLinkedOrigin, type LinkedOrigin } from '../written-context.js';
 import { UNKNOWN_NAME_CODES } from './unknown-name-codes.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { remapSpans } from './remap-spans.js';
-import { markLinkedProjections } from './linked-projections.js';
+import { linkedProjectionOf } from './linked-projections.js';
 
 export function compileLinked(
   parsed: ParsedSource,
@@ -76,7 +76,7 @@ function compileLinkedText(
 ): ProgramCompile {
   const entry = parsed.sourceFile;
   const sourceFile = unit.sourceFile;
-  markLinkedProjections(
+  const projection = linkedProjectionOf(
     sourceFile,
     entry,
     linked,
@@ -96,7 +96,8 @@ function compileLinkedText(
       compileText(linked.source, {
         ...options,
         unit,
-        projection: undefined,
+        projection,
+        exportedConstants: undefined,
         readDocument: undefined,
         resolveImport: undefined,
         roots: undefined,
@@ -168,6 +169,7 @@ function compileLinkedText(
         fileName: file.name,
         unit: undefined,
         projection: undefined,
+        exportedConstants: undefined,
         roots: undefined,
         emit: false,
       }).result.diagnostics,

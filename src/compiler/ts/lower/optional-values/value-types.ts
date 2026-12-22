@@ -1,7 +1,8 @@
 import type { Node } from 'typescript/ast';
 import type { ShaderType } from '../../../../core/ir/types.js';
+import { nodeRunTable } from '../../source-file/run-state.js';
 
-const valueTypes = new WeakMap<Node, ShaderType>();
+const valueTypes = nodeRunTable<Node, ShaderType>();
 const valueTypeTrials: Map<Node, ShaderType>[] = [];
 
 export function captureValueTypes<T>(lower: () => T): { value: T; commit: () => void } {

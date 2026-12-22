@@ -11,11 +11,12 @@ import {
   isInterfaceDeclaration,
   isTypeAliasDeclaration,
 } from 'typescript/ast/is';
+import { fileRunTable } from '../source-file/run-state.js';
 
 export type OptionsDeclaration =
   TypeAliasDeclaration | InterfaceDeclaration | ClassDeclaration | EnumDeclaration;
 
-const tables = new WeakMap<SourceFile, ReadonlyMap<string, OptionsDeclaration>>();
+const tables = fileRunTable<ReadonlyMap<string, OptionsDeclaration>>();
 
 function tableOf(sourceFile: SourceFile): ReadonlyMap<string, OptionsDeclaration> {
   const known = tables.get(sourceFile);

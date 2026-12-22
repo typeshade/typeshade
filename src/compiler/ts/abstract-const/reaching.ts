@@ -30,6 +30,7 @@ import {
   isVariableStatement,
 } from 'typescript/ast/is';
 import type { Reading } from './reading.js';
+import { nodeRunTable } from '../source-file/run-state.js';
 
 export interface FlowSources {
   storeSites(d: VariableDeclaration): readonly Node[];
@@ -82,8 +83,8 @@ function functionOf(n: Node): Node | undefined {
   return undefined;
 }
 
-const cache = new WeakMap<Node, Map<string, JointStores | undefined>>();
-const pairSites = new WeakMap<Node, boolean>();
+const cache = nodeRunTable<Node, Map<string, JointStores | undefined>>();
+const pairSites = nodeRunTable<Node, boolean>();
 
 const isTrackedLet = (d: Node): d is VariableDeclaration =>
   isVariableDeclaration(d) &&

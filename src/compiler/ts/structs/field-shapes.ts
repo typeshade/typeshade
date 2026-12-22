@@ -50,6 +50,7 @@ import { contractMemberOf } from './contract-signature.js';
 import { memberNameDiag } from './member-name-diag.js';
 import type { ContractMethod, ReadonlyOwner } from '../struct-model.js';
 import { optionalMarkOf } from './optional-mark.js';
+import { fileRunTable } from '../source-file/run-state.js';
 
 export function promoteClassValues(
   structs: readonly CollectedStruct[],
@@ -90,7 +91,7 @@ export function promoteClassValues(
   });
 }
 
-const inferredFields = new WeakMap<SourceFile, Map<string, InferredValue>>();
+const inferredFields = fileRunTable<Map<string, InferredValue>>();
 
 export function inferredFieldType(
   member: PropertyDeclaration,

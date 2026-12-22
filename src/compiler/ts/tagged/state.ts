@@ -1,7 +1,8 @@
 import type { SourceFile } from 'typescript/ast';
+import { fileRunTable } from '../source-file/run-state.js';
 
-const tagged = new WeakMap<SourceFile, Set<string>>();
-const wanted = new WeakMap<SourceFile, Set<string>>();
+const tagged = fileRunTable<Set<string>>();
+const wanted = fileRunTable<Set<string>>();
 
 export const isTaggedBase = (sourceFile: SourceFile, name: string): boolean =>
   tagged.get(sourceFile)?.has(name) === true;

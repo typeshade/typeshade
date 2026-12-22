@@ -66,6 +66,8 @@ import {
 import { referenceOf } from './object-reference/written.js';
 import { isUndefinedLiteral, optionalTestOperand, writesUndefinedUnion } from './optional.js';
 import { isShorthandProperty } from './syntax/shorthand-property.js';
+import { assignedNames, pathText, rootOf, skipParens } from './narrowing/paths.js';
+import { fileRunTable } from './source-file/run-state.js';
 import {
   pathOf,
   clearUnder,
@@ -94,13 +96,7 @@ interface Target {
 
 const NO_FACTS: Facts = { t: new Map(), f: new Map() };
 
-const skipParens = (e: Expression): Expression => {
-  let x = e;
-  while (isParenthesizedExpression(x)) x = x.expression;
-  return x;
-};
-
-const tables = new WeakMap<SourceFile, ReadonlyMap<Node, Narrowing>>();
+const tables = fileRunTable<ReadonlyMap<Node, Narrowing>>();
 
 export function narrowingAt(
   sourceFile: SourceFile,
@@ -112,53 +108,6 @@ export function narrowingAt(
     tables.set(sourceFile, table);
   }
   return table.get(id);
-}
-
-function assignedNames(body: Node, after: number): Set<string> {
-  const out = new Set<string>();
-  const visit = (n: Node): void => {
-    if (isBinaryExpression(n)) {
-      const k = n.operatorToken.kind;
-      if (
-        k >= SyntaxKind.FirstAssignment &&
-        k <= SyntaxKind.LastAssignment &&
-        n.getStart() >= after
-      ) {
-        const root = rootOf(n.left);
-        if (root !== undefined) out.add(root.text);
-      }
-    }
-    if (
-      (isPrefixUnaryExpression(n) || isPostfixUnaryExpression(n)) &&
-      (n.operator === SyntaxKind.PlusPlusToken || n.operator === SyntaxKind.MinusMinusToken) &&
-      n.getStart() >= after
-    ) {
-      const root = rootOf(n.operand);
-      if (root !== undefined) out.add(root.text);
-    }
-    n.forEachChild(visit);
-  };
-  visit(body);
-  return out;
-}
-
-function rootOf(e: Expression): Identifier | undefined {
-  let x = skipParens(e);
-  while (isPropertyAccessExpression(x) && x.questionDotToken === undefined) {
-    x = skipParens(x.expression);
-  }
-  return isIdentifier(x) ? x : undefined;
-}
-
-function pathText(e: Expression): string | undefined {
-  const x = skipParens(e);
-  if (isIdentifier(x)) return '';
-  if (isPropertyAccessExpression(x) && x.questionDotToken === undefined) {
-    const base = pathText(x.expression);
-    if (base === undefined) return undefined;
-    return base === '' ? x.name.text : `${base}.${x.name.text}`;
-  }
-  return undefined;
 }
 
 function referenceParams(sourceFile: SourceFile): ReadonlyMap<string, ReadonlySet<number>> {

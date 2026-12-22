@@ -2,6 +2,7 @@
 
 import type { Node, SourceFile } from 'typescript/ast';
 import { isNumericLiteral } from 'typescript/ast/is';
+import { fileRunTable } from './source-file/run-state.js';
 
 export interface NumericSuffix {
   readonly literalStart: number;
@@ -12,7 +13,7 @@ export interface NumericSuffix {
 const SUFFIX_LETTERS = 'uifh';
 const IDENTIFIER_PART = /[\p{ID_Continue}$‌‍]/u;
 
-const found = new WeakMap<SourceFile, readonly NumericSuffix[]>();
+const found = fileRunTable<readonly NumericSuffix[]>();
 
 export function numericSuffixesOf(sourceFile: SourceFile): readonly NumericSuffix[] {
   const cached = found.get(sourceFile);

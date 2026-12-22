@@ -12,13 +12,14 @@ export interface LinkedCompile {
 
 export interface ProjectedAnnotations {
   readonly starts: readonly number[];
-  readonly lengths: readonly number[];
+  readonly lengths?: readonly number[] | undefined;
 }
 
 export type ProgramOptions = CompileTsSourceOptions & {
   readonly projection?: ProjectedAnnotations | undefined;
   readonly roots?: readonly LinkRoot[] | undefined;
   readonly unit?: SourceUnit | undefined;
+  readonly exportedConstants?: ReadonlySet<string> | undefined;
 };
 
 export type ProgramCompile = {

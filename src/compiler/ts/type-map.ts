@@ -1,6 +1,7 @@
 // Implements: Rule 4.1, Rule 4.8, Rule 6.6 (docs/language-design.md; traced in reqs/).
 
 import { unsupportedTypeSyntax } from './type-map/unsupported-syntax.js';
+import { refusedTypesOf } from './type-map/refused-types.js';
 import { isBrandType, isShapeLiteral, shapeNameOf } from './type-map/shapes.js';
 import { logicalTypeKey as typeKey } from './optional.js';
 import { settleUnion } from './union/map.js';
@@ -109,6 +110,7 @@ import { writtenName } from './written-context.js';
 import { SCALAR_AND_VEC_MAP, authorTypeName } from './type-map/scalar-names.js';
 import { isIntegerWritten } from './integer-written.js';
 import { arrayOfArguments } from './type-map/array-arguments.js';
+import { fileRunTable } from './source-file/run-state.js';
 
 const MAT_SHAPE: Readonly<Record<string, readonly [2 | 3 | 4, 2 | 3 | 4]>> = Object.fromEntries(
   ([2, 3, 4] as const).flatMap((cols) =>
@@ -185,7 +187,7 @@ function enumNamesOf(sourceFile: SourceFile): ReadonlySet<string> {
   return out;
 }
 
-const ENUM_CACHE = new WeakMap<SourceFile, ReadonlySet<string>>();
+const ENUM_CACHE = fileRunTable<ReadonlySet<string>>();
 
 export function declaredTypeNamesOf(sourceFile: SourceFile): ReadonlySet<string> {
   const cached = DECLARED_TYPES.get(sourceFile);
@@ -212,7 +214,7 @@ export function declaredTypeNamesOf(sourceFile: SourceFile): ReadonlySet<string>
   return out;
 }
 
-const DECLARED_TYPES = new WeakMap<SourceFile, ReadonlySet<string>>();
+const DECLARED_TYPES = fileRunTable<ReadonlySet<string>>();
 
 const LIBRARY_TYPE_REMEDY: Readonly<Record<string, string>> = {
   Number: 'Write f32, i32 or u32.',
@@ -393,20 +395,10 @@ export const retiredWrapperMessage = (fix: string): string =>
   `${RETIRED_VAR_WRAPPER}<T> was removed: a top-level let is already the per-invocation ` +
   `variable. ${fix}`;
 
-const REFUSED_TYPES = new WeakMap<SourceFile, Set<string>>();
-
-export function setRefusedGenerics(sourceFile: SourceFile, names: ReadonlySet<string>): void {
-  REFUSED_TYPES.set(sourceFile, new Set(names));
-}
-
-export function refuseTypeName(sourceFile: SourceFile, name: string): void {
-  const names = REFUSED_TYPES.get(sourceFile) ?? new Set<string>();
-  names.add(name);
-  REFUSED_TYPES.set(sourceFile, names);
-}
+export { refuseTypeName, setRefusedGenerics } from './type-map/refused-types.js';
 
 export function writesRefusedType(typeNode: Node, sourceFile: SourceFile): boolean {
-  const refused = REFUSED_TYPES.get(sourceFile);
+  const refused = refusedTypesOf(sourceFile);
   if (refused === undefined || refused.size === 0) return false;
   const aliases = aliasTargetsOf(sourceFile);
   const followed = new Set<string>();
@@ -509,7 +501,7 @@ function mapType(
       }
       return structT(generic);
     }
-    if (name !== undefined && REFUSED_TYPES.get(sourceFile)?.has(name) === true) {
+    if (name !== undefined && refusedTypesOf(sourceFile)?.has(name) === true) {
       return undefined;
     }
     if (typeNode.typeArguments && typeNode.typeArguments.length > 0) {

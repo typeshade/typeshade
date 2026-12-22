@@ -47,6 +47,7 @@ import { calleeAt } from './callee-at.js';
 import { callbackSources, type Source } from './callback-sources.js';
 import { identifiersNamed, skipParenUp } from './syntax-lookup.js';
 import { writtenTypeText } from './written-syntax.js';
+import { fileRunTable } from '../source-file/run-state.js';
 
 export type ParameterSources = 'declared' | 'callback' | 'escapes' | readonly Source[];
 
@@ -72,7 +73,7 @@ interface FileSources {
   readonly sites: Map<Node, CallSites>;
 }
 
-const sourcesOf = new WeakMap<SourceFile, FileSources>();
+const sourcesOf = fileRunTable<FileSources>();
 
 function fileSources(sourceFile: SourceFile): FileSources {
   let known = sourcesOf.get(sourceFile);

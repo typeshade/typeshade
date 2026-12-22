@@ -47,6 +47,7 @@ import {
 import { foreignNameRemedy } from './foreign-names.js';
 import { isCodeSignature } from './syntax/code-signature.js';
 import { declaredNameOf } from './syntax/declared-name.js';
+import { fileRunTable } from './source-file/run-state.js';
 
 export type NameScopes = Iterable<Iterable<string>>;
 
@@ -186,7 +187,7 @@ export function declaredValueNamesOf(sourceFile: SourceFile): ReadonlySet<string
   return out;
 }
 
-const DECLARED_VALUES = new WeakMap<SourceFile, ReadonlySet<string>>();
+const DECLARED_VALUES = fileRunTable<ReadonlySet<string>>();
 
 function declaredNames(statements: readonly Statement[], meaning: NameMeaning): string[] {
   const out: string[] = [];

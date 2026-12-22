@@ -1,16 +1,13 @@
 import type { Node, SourceFile, VariableStatement } from 'typescript/ast';
 import { isVariableStatement } from 'typescript/ast/is';
+import { fileRunTable } from '../source-file/run-state.js';
 
-const REFUSED = new WeakMap<SourceFile, Set<Node>>();
+const REFUSED = fileRunTable<Set<Node>>();
 
 export function markRefused(sourceFile: SourceFile, node: Node): void {
   const refused = REFUSED.get(sourceFile) ?? new Set<Node>();
   refused.add(node);
   REFUSED.set(sourceFile, refused);
-}
-
-export function forgetRefusals(sourceFile: SourceFile): void {
-  REFUSED.delete(sourceFile);
 }
 
 export function refusedNodesOf(sourceFile: SourceFile): Node[] {

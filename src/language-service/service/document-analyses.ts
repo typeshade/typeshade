@@ -1,10 +1,16 @@
 import type { SourceFile } from 'typescript/ast';
 import { normalizeSourcePath } from '../../compiler/ts/specifier.js';
 import type { CompileTsSourceResult } from '../../compiler/ts/source-file.js';
+import { lastRunOf } from '../../compiler/ts/source-file/begin-run.js';
 import type { LanguageSession } from '../session/language-session.js';
 import type { ProgramPlan } from '../session/program-plan.js';
 import type { TypeshadeDiagnostic } from '../types.js';
 import type { AnalyzeSourceFile } from './types.js';
+
+const heldBy = (entry: DocumentAnalysisEntry): boolean => {
+  const last = lastRunOf(entry.tree);
+  return last === undefined || last === entry.analysis;
+};
 
 export interface DocumentAnalysisEntry {
   readonly key: string;
@@ -35,7 +41,7 @@ export class DocumentAnalyses {
     if (text === undefined) return undefined;
     const key = this.dependencyKeyOf(uri, plan);
     const cached = this.entries.get(uri);
-    if (cached?.key === key) return cached;
+    if (cached?.key === key && heldBy(cached)) return cached;
     const projection = plan.projectionOf(uri);
     const analyzed = this.analyze(
       text,

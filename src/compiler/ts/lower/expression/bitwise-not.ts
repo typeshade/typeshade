@@ -24,8 +24,9 @@ import { pushDiag } from '../push-diag.js';
 import { foldKindlessOrRefuse } from './kindless-division.js';
 import { skipParens } from './parentheses.js';
 import { bitOperandLeaf, integerOperand, noKindOperand } from './operand-reads.js';
+import { nodeRunTable } from '../../source-file/run-state.js';
 
-const peers = new WeakMap<Node, ShaderType>();
+const peers = nodeRunTable<Node, ShaderType>();
 
 function bitwiseNotOfLiteral(side: Expression): PrefixUnaryExpression | undefined {
   const inner = skipParens(side);

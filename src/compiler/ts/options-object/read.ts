@@ -3,6 +3,7 @@ import { optionLiteralOf, optionValueOf, type OptionLiteral } from '../option-va
 import type { OptionName } from '../option-member.js';
 import { gatherType } from './gather.js';
 import { NO_BINDINGS, type OptionMember, type OptionsRead, type OptionsRefusal } from './types.js';
+import { nodeRunTable } from '../source-file/run-state.js';
 
 const literalKey = (read: OptionLiteral): string | undefined =>
   read.kind === 'literal'
@@ -49,7 +50,7 @@ function settle(all: readonly OptionMember[]): OptionsRead {
   return { kind: 'members', members: kept };
 }
 
-const reads = new WeakMap<TypeNode, OptionsRead>();
+const reads = nodeRunTable<TypeNode, OptionsRead>();
 
 export function optionsOf(options: TypeNode): OptionsRead {
   const known = reads.get(options);

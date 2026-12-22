@@ -29,6 +29,7 @@ import {
   resolveMathFn,
 } from './math-alias.js';
 import { unknownNameSentence } from './unknown-names.js';
+import { fileRunTable } from './source-file/run-state.js';
 
 export interface MathBinding {
   readonly member: string;
@@ -212,7 +213,7 @@ export function mathDeclarationOf(
   return { isConst, bound, refusals, names };
 }
 
-const BOUND_NAMES = new WeakMap<SourceFile, ReadonlySet<string>>();
+const BOUND_NAMES = fileRunTable<ReadonlySet<string>>();
 
 function boundNamesOf(sourceFile: SourceFile): ReadonlySet<string> {
   const known = BOUND_NAMES.get(sourceFile);

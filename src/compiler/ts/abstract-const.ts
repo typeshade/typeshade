@@ -76,6 +76,8 @@ import {
   isVariableDeclaration,
 } from 'typescript/ast/is';
 import { divisionOrigin, writtenDivisionsOf } from './abstract-const/written-divisions.js';
+import { projectedSpansOf } from './abstract-const/projected.js';
+import { fileRunTable, nodeRunSet, nodeRunTable } from './source-file/run-state.js';
 import type { Expr } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import { f32T, f64T, i32T, u32T } from '../../core/ir/types.js';
@@ -268,7 +270,7 @@ const readByNode = {
 };
 const byDeclName = new WeakMap<SourceFile, Map<string, AbstractConst>>();
 const divisionsOf = new WeakMap<SourceFile, Map<Node, Division>>();
-const divisionByNode = new WeakMap<Node, Division>();
+const divisionByNode = nodeRunTable<Node, Division>();
 
 export function abstractTreeOf(
   node: Expression,
@@ -338,48 +340,12 @@ export function abstractConstFor(
   return info;
 }
 
-const projectedAnnotations = new WeakMap<SourceFile, ReadonlySet<number>>();
-
-export function markProjectedAnnotations(
-  sourceFile: SourceFile,
-  starts: readonly number[],
-  lengths?: readonly number[],
-): void {
-  projectedAnnotations.set(sourceFile, new Set(starts));
-  if (lengths === undefined) projectedSpans.delete(sourceFile);
-  else
-    projectedSpans.set(
-      sourceFile,
-      starts.map((at, i) => ({ at, length: lengths[i] ?? 0 })),
-    );
-}
-const projectedReaders = new WeakMap<
-  (fileName: string) => string | undefined,
-  (fileName: string) => readonly number[] | undefined
->();
-
-export function markProjectedReader(
-  readDocument: (fileName: string) => string | undefined,
-  offsets: (fileName: string) => readonly number[] | undefined,
-): void {
-  projectedReaders.set(readDocument, offsets);
-}
-
-export function projectedReaderOf(
-  readDocument: (fileName: string) => string | undefined,
-): ((fileName: string) => readonly number[] | undefined) | undefined {
-  return projectedReaders.get(readDocument);
-}
-
-export function projectedAnnotationStarts(sourceFile: SourceFile): ReadonlySet<number> | undefined {
-  return projectedAnnotations.get(sourceFile);
-}
-
-const projectedSpans = new WeakMap<
-  SourceFile,
-  readonly { readonly at: number; readonly length: number }[]
->();
-
+export {
+  markProjectedAnnotations,
+  markProjectedReader,
+  projectedAnnotationStarts,
+  projectedReaderOf,
+} from './abstract-const/projected.js';
 export { hasNoWrittenType, hasNoWrittenResult };
 
 export function recordModuleAbstractConst(
@@ -979,7 +945,7 @@ export function noteCheckedRefusal(sourceFile: SourceFile, refusal: CheckedRefus
   list.push(refusal);
 }
 
-const zeroDivisions = new WeakSet<Node>();
+const zeroDivisions = nodeRunSet<Node>();
 
 export function noteZeroDivision(node: Node): void {
   zeroDivisions.add(node);
@@ -1393,7 +1359,7 @@ export function reportAbstractDivisions(
       diagnostics,
       items,
       cx.reached.map((n) => regionOf(n, sourceFile)),
-      projectedSpans.get(sourceFile) ?? [],
+      projectedSpansOf(sourceFile),
       check,
     );
   }
@@ -1807,7 +1773,7 @@ interface FileNames {
   readonly members: Set<string>;
   readonly typed: Set<string>;
 }
-const fileNamesOf = new WeakMap<SourceFile, FileNames>();
+const fileNamesOf = fileRunTable<FileNames>();
 function fileNames(sourceFile: SourceFile): FileNames {
   let names = fileNamesOf.get(sourceFile);
   if (names !== undefined) return names;
@@ -2122,7 +2088,7 @@ interface ReadingMemo {
   readonly sites: Map<Node, Map<string, Set<Node>>>;
   taint?: FileTaint;
 }
-const readingMemos = new WeakMap<SourceFile, ReadingMemo>();
+const readingMemos = fileRunTable<ReadingMemo>();
 function readingMemo(sourceFile: SourceFile): ReadingMemo {
   let memo = readingMemos.get(sourceFile);
   if (memo === undefined) {

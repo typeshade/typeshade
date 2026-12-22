@@ -1,7 +1,8 @@
 import type { Node, SourceFile } from 'typescript/ast';
 import type { ShaderType } from '../../../core/ir/types.js';
+import { fileRunTable } from '../source-file/run-state.js';
 
-const inferredReturns = new WeakMap<SourceFile, Map<number, ShaderType | null>>();
+const inferredReturns = fileRunTable<Map<number, ShaderType | null>>();
 
 export function recordInferredReturn(sourceFile: SourceFile, node: Node, type: ShaderType): void {
   let table = inferredReturns.get(sourceFile);

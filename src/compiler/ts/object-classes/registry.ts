@@ -1,6 +1,7 @@
 import type { Node, ObjectLiteralExpression, SourceFile } from 'typescript/ast';
 import type { StructField } from '../../../core/ir/nodes.js';
 import { typeKey, type ShaderType } from '../../../core/ir/types.js';
+import { fileRunTable } from '../source-file/run-state.js';
 
 export interface LiteralCapture {
   readonly field: string;
@@ -19,8 +20,8 @@ export interface LiteralClass {
 
 type Table = WeakMap<SourceFile, Map<ObjectLiteralExpression, LiteralClass>>;
 
-const known: Table = new WeakMap();
-const wanted: Table = new WeakMap();
+const known: Table = fileRunTable();
+const wanted: Table = fileRunTable();
 
 function entriesOf(
   table: Table,

@@ -28,6 +28,7 @@ import { isElastic } from '../lower/omitted-arguments.js';
 import { functionValueSignature, functionValueT } from './registry.js';
 import { ownParameters } from '../structs/field-function.js';
 import { emittedCallee } from '../emitted-callee.js';
+import { nodeRunTable } from '../source-file/run-state.js';
 
 export function lowerWrittenFunctionValue(
   node: FunctionArgument,
@@ -68,7 +69,7 @@ function omittedParameters(
   return omittable.some(Boolean) ? { params, omittable } : { params };
 }
 
-const wrappers = new WeakMap<PropertyAccessExpression, Map<string, MadeFunction | null>>();
+const wrappers = nodeRunTable<PropertyAccessExpression, Map<string, MadeFunction | null>>();
 
 function wrapperOf(
   node: PropertyAccessExpression,

@@ -34,6 +34,7 @@ import { declaredNameOf } from '../syntax/declared-name.js';
 import { heritageTarget } from '../syntax/heritage-target.js';
 import { nameAt } from './name-at.js';
 import { writtenTypeText } from './written-syntax.js';
+import { fileRunTable } from '../source-file/run-state.js';
 
 export type MemberDecl =
   | PropertyDeclaration
@@ -50,7 +51,7 @@ export type MemberOwner =
 interface FileClasses {
   readonly subclasses: Map<Node, ClassLikeDeclaration[]>;
 }
-const fileClassesOf = new WeakMap<SourceFile, FileClasses>();
+const fileClassesOf = fileRunTable<FileClasses>();
 export function fileClasses(sourceFile: SourceFile): FileClasses {
   let found = fileClassesOf.get(sourceFile);
   if (found !== undefined) return found;

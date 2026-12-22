@@ -49,6 +49,7 @@ import {
   writeTargets,
   writesAnObject,
 } from './object-reference/places.js';
+import { nodeRunTable } from './source-file/run-state.js';
 
 export function isNewObject(e: Expression, sourceFile: SourceFile, lowered?: ShaderType): boolean {
   return newObject(
@@ -165,7 +166,7 @@ function returnsThis(body: Node): boolean {
   return every && returns > 0;
 }
 
-const NEW = new WeakMap<FunctionLikeDeclaration, boolean>();
+const NEW = nodeRunTable<FunctionLikeDeclaration, boolean>();
 
 function returnsNew(fn: FunctionLikeDeclaration, sourceFile: SourceFile): boolean {
   const known = NEW.get(fn);

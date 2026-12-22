@@ -8,6 +8,7 @@ import {
   isTypeReferenceNode,
 } from 'typescript/ast/is';
 import { libraryFieldType } from './library-field-type.js';
+import { fileRunTable } from '../source-file/run-state.js';
 
 export type ShapeResolver = {
   readonly literalName: (literal: TypeLiteralNode) => string;
@@ -15,7 +16,7 @@ export type ShapeResolver = {
 
 type AliasTable = ReadonlyMap<string, TypeNode>;
 
-const ALIASES = new WeakMap<SourceFile, AliasTable>();
+const ALIASES = fileRunTable<AliasTable>();
 
 function aliasesOf(sourceFile: SourceFile): AliasTable {
   const known = ALIASES.get(sourceFile);

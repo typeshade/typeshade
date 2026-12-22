@@ -1,7 +1,7 @@
 // Implements: Rule 5.1 (docs/language-design.md; traced in reqs/).
 
 import type { Expression, Node, SourceFile } from 'typescript/ast';
-import { isParenthesizedExpression } from 'typescript/ast/is';
+import { inferredOfExpr, inferredReadAt } from './use-inference/inferred-reads.js';
 import type { Expr, FuncDecl } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import { f32T, f64T, i32T, u32T } from '../../core/ir/types.js';
@@ -48,8 +48,6 @@ interface State {
 }
 
 const states = new WeakMap<SourceFile, State>();
-const readByExpr = new WeakMap<Expr, InferredValue>();
-const readByNode = new WeakMap<Node, InferredValue>();
 let current: State | undefined;
 
 export function beginUseInference(sourceFile: SourceFile): void {
@@ -306,25 +304,11 @@ export function useInferenceActive(sourceFile: SourceFile): boolean {
   return states.has(sourceFile);
 }
 
-export function markInferredRead<E extends Expr>(
-  expr: E,
-  node: Node,
-  value: InferredValue | undefined,
-): E {
-  if (value !== undefined) {
-    readByExpr.set(expr, value);
-    if (value.list === undefined || expr.type.kind !== 'array') readByNode.set(node, value);
-  }
-  return expr;
-}
-
-function stripParens(node: Expression): Expression {
-  return isParenthesizedExpression(node) ? stripParens(node.expression) : node;
-}
-
-export function inferredReadAt(node: Expression): InferredValue | undefined {
-  return readByNode.get(stripParens(node));
-}
+export {
+  inferredOfExpr,
+  inferredReadAt,
+  markInferredRead,
+} from './use-inference/inferred-reads.js';
 
 export function isUndecidedRead(node: Expression): boolean {
   const read = inferredReadAt(node);
@@ -334,7 +318,7 @@ export function isUndecidedRead(node: Expression): boolean {
 function undecidedIn(expr: Expr): InferredValue[] {
   const out: InferredValue[] = [];
   const walk = (e: Expr): boolean => {
-    const read = readByExpr.get(e);
+    const read = inferredOfExpr(e);
     if (read !== undefined) {
       const open = read.type === undefined || read.open === true;
       if (open) out.push(read);
@@ -396,10 +380,6 @@ function record(value: InferredValue, asked: Demand): void {
     );
   }
   entry.asked.add(demand);
-}
-
-export function inferredOfExpr(expr: Expr | undefined): InferredValue | undefined {
-  return expr === undefined ? undefined : readByExpr.get(expr);
 }
 
 export function noteDemand(expr: Expr, demand: Demand | ShaderType): void {

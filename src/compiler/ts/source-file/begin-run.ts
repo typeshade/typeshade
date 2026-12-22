@@ -1,13 +1,20 @@
 import type { SourceFile } from 'typescript/ast';
 import { markProjectedAnnotations } from '../abstract-const.js';
-import { forgetRefusals } from '../semantic/refused-nodes.js';
-import type { ProjectedAnnotations } from './program-types.js';
+import { markExportedConstants } from '../abstract-const/exported.js';
+import type { ProgramOptions } from './program-types.js';
+import { forgetRunState } from './run-state.js';
 
-export function beginSourceRun(
-  sourceFile: SourceFile,
-  projection: ProjectedAnnotations | undefined,
-): void {
-  forgetRefusals(sourceFile);
-  if (projection !== undefined)
-    markProjectedAnnotations(sourceFile, projection.starts, projection.lengths);
+export function beginSourceRun(sourceFile: SourceFile, options: ProgramOptions): void {
+  forgetRunState(sourceFile);
+  const projection = options.projection;
+  markProjectedAnnotations(sourceFile, projection?.starts, projection?.lengths);
+  markExportedConstants(sourceFile, options.exportedConstants ?? new Set());
 }
+
+const lastRuns = new WeakMap<SourceFile, object>();
+
+export function endSourceRun(sourceFile: SourceFile, result: object): void {
+  lastRuns.set(sourceFile, result);
+}
+
+export const lastRunOf = (sourceFile: SourceFile): object | undefined => lastRuns.get(sourceFile);
