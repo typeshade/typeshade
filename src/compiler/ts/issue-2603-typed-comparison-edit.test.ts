@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { bothRefuse, bothTake } from '../../testing/both-halves.js';
+import { bothHalves, bothRefuse, bothTake } from '../../testing/both-halves.js';
 import { compileModule } from '../../core/oracle.js';
 import { optimizeAt, type OptLevel } from '../../core/passes/opt/optimize.js';
 
@@ -95,5 +95,73 @@ describe('a comparison of a quotient beside a typed integer names an edit that k
     ['a quotient by 0', returned('(5 | 0) / 0 > ii'), '5 | 0', '(5 | 0) / 0'],
   ])('names no edit for %s', (_, body, subject, quotient) => {
     bothRefuse(program(body), 'TS8003', refused(subject, quotient, NO_EDIT));
+  });
+
+  it.each([
+    ['(5 | 0) / 2 * 5 === ii', 'f32(5 | 0) / 2 * 5 === f32(ii)', (n: number) => 12.5 === n],
+    ['(5 | 0) / 2 * 5 !== ii', 'f32(5 | 0) / 2 * 5 !== f32(ii)', (n: number) => 12.5 !== n],
+    [
+      '(5 | 0) / 2 * 5 - 10 === ii',
+      'f32(5 | 0) / 2 * 5 - 10 === f32(ii)',
+      (n: number) => 2.5 === n,
+    ],
+    ['(5 | 0) / 2 > ii + 1', 'f32(5 | 0) / 2 > f32(ii + 1)', (n: number) => 2.5 > ((n + 1) | 0)],
+  ] as const)(
+    'sees the truncated value far from the exact one: %s',
+    (comparison, edit, expected) => {
+      const quotient = comparison.split(/ (?:===|!==|>) /)[0]!;
+      bothRefuse(program(returned(comparison)), 'TS8003', refused('5 | 0', quotient, float(edit)));
+      answers(returned(edit), 'ii', expected);
+      for (const n of [10, 11, 12, 13]) {
+        const { result } = bothTake(program(returned(edit)));
+        const cpu = compileModule(result.module, { precision: 'f32' });
+        expect((cpu.fns['t'] as (n: number, v: number) => unknown)(n, 0)).toBe(expected(n) ? 1 : 0);
+      }
+    },
+  );
+
+  it('keeps the integer edit where a bound makes both quotients equal', () => {
+    const body = returned('min((5 | 0) / 2, 2) + ii > 3');
+    const edit = 'i32(5 | 0) / 2';
+    bothRefuse(program(body), 'TS8003', refused('5 | 0', '(5 | 0) / 2', integer(edit)));
+    answers(body.replace('(5 | 0) / 2', edit), 'ii', (n) => ((2 + n) | 0) > 3);
+  });
+
+  it('names the integer division of a negated quotient', () => {
+    const body = returned('-((5 | 0) / 2) > ii');
+    const edit = '-(i32(5 | 0) / 2)';
+    bothRefuse(program(body), 'TS8003', refused('5 | 0', '-((5 | 0) / 2)', integer(edit)));
+    answers(returned(`${edit} > ii`), 'ii', (n) => -5 / 2 > n);
+  });
+
+  it('names the comparison in f32 over a constant that another line reads as an integer', () => {
+    const before = 'let k = 5;\n  let z: i32 = k;\n  ';
+    const edit = 'f32(k) / 2 > f32(ii)';
+    const message =
+      '"k" is an i32 where another line reads it, and no operand of "k / 2" has a declared type, ' +
+      `so the "/" does not say which division it is. ${float(edit)}`;
+    bothRefuse(program(returned('k / 2 > ii', before)), 'TS8003', message);
+    answers(returned(edit, before), 'ii', (n) => 5 / 2 > n);
+  });
+
+  it.each([
+    ['a line comment inside the division', '(5 | 0) // c\n / 2 > ii', '5 | 0', '(5 | 0) // c / 2'],
+    [
+      'a quotient that an f32 cannot hold',
+      '(1 | 0) / 10000000000000000000000000 / 10000000000000000000000000 !== ii',
+      '1 | 0',
+      '(1 | 0) / 10000000000000000000000000 / 10000000000000000000000000',
+    ],
+  ])('names no edit for %s', (_, comparison, subject, quotient) => {
+    bothRefuse(program(returned(comparison)), 'TS8003', refused(subject, quotient, NO_EDIT));
+  });
+
+  it('names no edit in a module where another refusal has none', () => {
+    const { compiler, editor } = bothHalves(
+      program(returned('(5 | 0) / 2 > ii && (16777217 | 0) / 2 > ii')),
+    );
+    expect(compiler).toHaveLength(2);
+    expect(compiler.join()).not.toContain('Write "');
+    expect(editor).toEqual(compiler);
   });
 });

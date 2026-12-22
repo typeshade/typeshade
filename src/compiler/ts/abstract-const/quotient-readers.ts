@@ -3,6 +3,7 @@ import { calleeAt } from './callee-at.js';
 import {
   combined,
   constant,
+  exactIn,
   integerDivision,
   negated,
   runtime,
@@ -83,11 +84,11 @@ function remainderAgrees(q: Quotient, other: number, first: boolean): boolean {
   return turns(q.known.ts) === turns(q.known.gpu);
 }
 
-const mapped = (q: Quotient, to: (x: number) => number): Quotient => ({
-  ...q,
-  ...(q.exact === undefined ? {} : { exact: to(q.exact) }),
-  ...(q.known && { known: { ts: to(q.known.ts), gpu: to(q.known.gpu) } }),
-});
+const mapped = ({ exact, ...q }: Quotient, to: (x: number) => number): Quotient => {
+  if (q.known === undefined) return q;
+  const known = { ts: to(q.known.ts), gpu: to(q.known.gpu) };
+  return { ...q, known, ...(exact === undefined ? {} : exactIn(to(exact), known.ts)) };
+};
 
 const rounded = (q: Quotient): Quotient => ({
   ...mapped(q, Math.fround),

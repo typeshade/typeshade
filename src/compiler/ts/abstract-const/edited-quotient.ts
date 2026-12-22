@@ -1,4 +1,5 @@
 import ts from 'typescript';
+import { parseDiagnosticsOf } from '../diagnostic.js';
 import { applied, integerOf, provenNonZero } from './number-of.js';
 import { skipParenNodes } from './written-syntax.js';
 
@@ -52,7 +53,7 @@ export const constant = (value: number, type?: EditType): Quotient => ({
 
 const exactOf = (q: Quotient): number | undefined => q.exact ?? q.known?.ts;
 
-const exactIn = (exact: number | undefined, whole: number): { exact?: number } =>
+export const exactIn = (exact: number | undefined, whole: number): { exact?: number } =>
   exact === undefined || exact === whole ? {} : { exact };
 
 const stored = (type: EditType | undefined, x: number): number =>
@@ -111,6 +112,7 @@ export function integerDivision(
 
 export const parsedEdit = (text: string): ts.Expression | undefined => {
   const file = ts.createSourceFile('edit.ts', `(${text});`, ts.ScriptTarget.Latest, true);
+  if (parseDiagnosticsOf(file).length > 0) return undefined;
   const statement = file.statements[0];
   return statement !== undefined && ts.isExpressionStatement(statement)
     ? statement.expression

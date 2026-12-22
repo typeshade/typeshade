@@ -1728,16 +1728,23 @@ below to the session that did the work. The question was "#2603(값이 달라지
 which names no edit that changes the value, and N12 of #2485?"). The owner answered "네" ("yes").
 
 - [decided] A comparison of a quotient beside a typed `i32` or `u32` stays refused. The refusal
-  names no edit whose program gives another value than TypeScript, and it names an edit that gives
-  the same value where one exists. This narrows the owner's decision of 2026-11-12 on a comparison
-  beside a typed integer ("names a verified edit"). The rest of that decision stays.
+  names no edit whose program gives another value than TypeScript. The recommendation that the
+  owner accepted also said that an edit that gives the same value is named where one exists.
+  This narrows the owner's decision of 2026-11-12 on a comparison beside a typed integer
+  ("names a verified edit"). The rest of that decision stays.
 - Example: `(5 | 0) / 2 > ii` named `i32(5 | 0) / 2`, and for an `ii` of 2 the edited program gave
   false where TypeScript gives true. It now names `f32(5 | 0) / 2 > f32(ii)`.
 - [the agent's choice, OD-14, change 3] The words of the new sentence:
   `Write "f32(5 | 0) / 2 > f32(ii)" for the float comparison.`
-- An `ii` past 2^24: `f32(ii)` can round, and the comparison keeps its answer. The quotient lies
-  between two integers, the edit is named only where the `f32` quotient lies between the same two,
-  and the rounding of `ii` keeps the order of integers.
+- An `ii` past 2^24: `f32(ii)` can round, and the comparison keeps its answer. The edit is named
+  only where the quotient, with 2^-20 of its size on each side, lies between two neighbouring
+  integers. Then the `f32` quotient lies between the same two, and the rounding of `ii` keeps the
+  order of integers.
+- Cost: the refusal names no edit in some programs that have one. Examples are a quotient that ends
+  in .5 above about 2^19, a quotient that a binding holds, and a module where another refusal names
+  no edit.
+- The other operand keeps its typed value (Rule 1.3). For an `ii` of 5, `(5 | 0) / 2 > ii / 2`
+  gives false in TypeScript, and `f32(5 | 0) / 2 > f32(ii / 2)` gives true, since `ii / 2` is 2.
 - An integer division stays named where its truncation changes no answer: `(5 | 0) / 2 < ii` names
   `i32(5 | 0) / 2`.
 - Status: `status: accepted` does not change.

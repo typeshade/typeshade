@@ -39,9 +39,8 @@ function truncationKeepsOrder(q: Quotient, compare: Comparison, first: boolean):
   const whole = q.known.gpu;
   const beside = (n: number): boolean =>
     first ? compare(exact, n) === compare(whole, n) : compare(n, exact) === compare(n, whole);
-  return [Math.floor(exact) - 1, Math.floor(exact), Math.ceil(exact), Math.ceil(exact) + 1].every(
-    beside,
-  );
+  const [below, above] = [Math.floor(exact), Math.ceil(exact)];
+  return [whole, below - 1, below, above, above + 1].every(beside);
 }
 
 export function comparisonAgrees(
