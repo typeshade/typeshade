@@ -199,12 +199,15 @@ export function walkFunction(
           let armsCond: Known = { at: 'uniform', why: cur.why };
           for (const arm of s.arms) {
             const c = classify(cx, cur.env, arm.cond);
+            if (armsCond.at !== 'uniform')
+              checkExpr(arm.cond, { ...cur, ...degrade(cur, { ...armsCond, via }) });
             armsCond = joinKnown(armsCond, c);
+            const reached = joinKnown(c, armsCond);
             const inner = walkBody(arm.body, {
               env: new Map(cur.env),
-              at: join(cur.at, c.at),
-              why: c.at === 'uniform' ? cur.why : c.why,
-              via: c.at === 'uniform' ? cur.via : via,
+              at: join(cur.at, reached.at),
+              why: reached.at === 'uniform' ? cur.why : reached.why,
+              via: reached.at === 'uniform' ? cur.via : via,
               diverged: cur.diverged,
             });
             merged = merged === undefined ? inner.env : mergeEnv(merged, inner.env);
