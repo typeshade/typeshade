@@ -1,6 +1,5 @@
 import type ts from 'typescript';
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
-import type { ShaderType } from '../../../core/ir/types.js';
 import { eachExpr, eachStmtExpr } from '../../../core/ir/visit.js';
 import { TS_CODES } from '../codes.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
@@ -8,8 +7,10 @@ import { wantCell } from '../function-values/cells/registry.js';
 import { classFunctionOf } from '../lower/class-methods/model.js';
 import { pushDiag } from '../lower/push-diag.js';
 import type { StructLookup } from '../optional/values.js';
+import { writesOfCalls, writtenPlaces, type WritesOfCalls } from './call-writes.js';
 import { buildsOver, holdersOf, lifeOfLiteral, type Builds, type CanHold } from './literal-life.js';
-import { eachWrite, ownStorage, placeOf, sharedPartsWrittenBy } from './written-while-held.js';
+import { isBuiltHere, isGivenAway, isSoleName, type Lowered } from './sole-name.js';
+import { eachWrite, placeOf } from './written-while-held.js';
 
 export interface CopiedCapture {
   readonly owner: string;
@@ -19,7 +20,6 @@ export interface CopiedCapture {
   readonly decl: ts.Node;
   readonly use: ts.Node;
   readonly cellable: boolean;
-  readonly isCallersObject: boolean;
   readonly parts: ReadonlySet<string>;
 }
 
@@ -45,9 +45,6 @@ export function noteCopiedCapture(sourceFile: ts.SourceFile, copy: CopiedCapture
   copies.set(sourceFile, mine);
 }
 
-export const isStructOrArray = (t: ShaderType): boolean =>
-  t.kind === 'struct' || t.kind === 'array';
-
 function writtenInMethods(
   sourceFile: ts.SourceFile,
   funcs: ReadonlyMap<string, FuncDecl>,
@@ -63,74 +60,92 @@ function writtenInMethods(
 
 const SELF = 'self_';
 
-function buildsAlone(f: FuncDecl): boolean {
+function buildsAlone(f: FuncDecl, lowered: Lowered): boolean {
   let handsOn = false;
   const visit = (e: Expr): void => {
     if (e.op === 'call' && e.args.some((a) => placeOf(a).root === SELF)) handsOn = true;
   };
   const walk = (s: Stmt): void => eachStmtExpr(s, (e) => eachExpr(e, visit), walk);
   f.body.forEach(walk);
-  return classFunctionOf(f)?.kind === 'ctor' && !handsOn;
+  return classFunctionOf(f)?.kind === 'ctor' && !handsOn && isBuiltHere(f, SELF, lowered);
 }
 
-function writtenParts(funcs: ReadonlyMap<string, FuncDecl>): ReadonlySet<string> {
+function writtenParts(lowered: Lowered): ReadonlySet<string> {
   const written = new Set<string>();
-  for (const f of funcs.values()) {
+  for (const f of lowered.funcs.values()) {
     if (f.span === undefined) continue;
-    const isNew = buildsAlone(f);
-    eachWrite(f.body, funcs, ({ root, owners }) => {
+    const isNew = buildsAlone(f, lowered);
+    eachWrite(f.body, lowered.funcs, ({ root, owners }) => {
       if (!isNew || root !== SELF) owners.forEach((t) => written.add(t));
     });
   }
   return written;
 }
 
-function isWrittenByACaller(
-  callee: FuncDecl,
-  param: string,
+type Verdict = 'kept' | 'written by name' | 'written otherwise' | 'outlives';
+
+interface Question {
+  readonly f: FuncDecl;
+  readonly captured: string | undefined;
+  readonly builds: Builds;
+}
+
+function verdictOf(
+  { f, captured, builds }: Question,
   parts: ReadonlySet<string>,
-  funcs: ReadonlyMap<string, FuncDecl>,
+  lowered: Lowered,
+  writesOf: WritesOfCalls,
   canHold: CanHold,
   open: ReadonlySet<string> = new Set(),
-): boolean {
-  const key = `${callee.name} ${param}`;
-  const index = callee.params.findIndex((p) => p.name === param);
-  if (index < 0 || open.has(key)) return true;
+): Verdict {
+  const { funcs } = lowered;
+  const holds = (types: Iterable<string>): boolean => [...types].some((t) => parts.has(t));
+  const isParam = f.params.some((p) => p.name === captured);
+  const isKeptHere = captured !== undefined && !isGivenAway(f, captured, lowered);
+  const isSole = captured !== undefined && !isParam && isSoleName(f, captured, lowered);
+  const isApart = (root: string | undefined): boolean =>
+    root !== undefined &&
+    ((isParam && isKeptHere && f.params.some((p) => p.name === root)) ||
+      isSoleName(f, root, lowered));
+  const life = lifeOfLiteral({
+    owner: f,
+    captured,
+    builds,
+    funcs,
+    canHold,
+    isOtherWrite: ({ root, owners }) => !isSole && holds(owners) && !isApart(root),
+    writtenBy: (call) => writtenPlaces(call, lowered, writesOf),
+  });
+  if (life.isWrittenByName) return 'written by name';
+  if (life.isWrittenOtherwise) return 'written otherwise';
+  if (isSole || life.leaves === 'not' || !holds(writtenParts(lowered))) return 'kept';
+  if (!isParam || !isKeptHere || life.leaves === 'elsewhere') return 'outlives';
+  const key = `${f.name} ${captured}`;
+  if (open.has(key)) return 'kept';
   const inner = new Set([...open, key]);
-  return [...funcs.values()].some((caller) => {
-    const roots = new Set<string | undefined>();
+  const index = f.params.findIndex((p) => p.name === captured);
+  const isKept = callsOf(f, index, funcs).every(
+    (q) => verdictOf(q, parts, lowered, writesOf, canHold, inner) === 'kept',
+  );
+  return isKept ? 'kept' : 'outlives';
+}
+
+function callsOf(
+  callee: FuncDecl,
+  index: number,
+  funcs: ReadonlyMap<string, FuncDecl>,
+): readonly Question[] {
+  return [...funcs.values()].flatMap((f) => {
+    const questions: Question[] = [];
     const visit = (e: Expr): void => {
       if (e.op !== 'call' || e.fn !== callee.name) return;
       const arg = e.args[index];
-      if (arg !== undefined && !isNewObject(arg, funcs)) roots.add(placeOf(arg).root);
+      questions.push({ f, captured: arg && placeOf(arg).root, builds: (x) => x === e });
     };
     const walk = (s: Stmt): void => eachStmtExpr(s, (e) => eachExpr(e, visit), walk);
-    caller.body.forEach(walk);
-    if (roots.size === 0) return false;
-    const shared = sharedPartsWrittenBy(caller.name, funcs);
-    if ([...parts].some((p) => shared.has(p))) return true;
-    return [...roots].some((root) => {
-      if (root === undefined || !ownStorage(caller).has(root)) return true;
-      const builds: Builds = (e) =>
-        e.op === 'call' && e.fn === callee.name && placeOf(e.args[index]!).root === root;
-      const life = lifeOfLiteral(caller, root, builds, funcs, canHold);
-      if (life.isWrittenMeanwhile) return true;
-      if (life.leaves === 'not' || !caller.params.some((p) => p.name === root)) return false;
-      return (
-        life.leaves === 'elsewhere' ||
-        isWrittenByACaller(caller, root, parts, funcs, canHold, inner)
-      );
-    });
+    f.body.forEach(walk);
+    return questions;
   });
-}
-
-function isNewObject(e: Expr, funcs: ReadonlyMap<string, FuncDecl>): boolean {
-  if (!isStructOrArray(e.type)) return true;
-  if (e.op !== 'construct' && e.op !== 'call') return false;
-  const maker = e.op === 'call' ? funcs.get(e.fn) : undefined;
-  if (e.op === 'call' && (maker === undefined || classFunctionOf(maker)?.kind !== 'ctor'))
-    return false;
-  return e.args.every((a) => isNewObject(a, funcs));
 }
 
 export function settleCopiedCaptures(
@@ -141,32 +156,31 @@ export function settleCopiedCaptures(
 ): void {
   const mine = copies.get(sourceFile) ?? [];
   copies.delete(sourceFile);
-  const byName = new Map(funcs.map((f) => [f.name, f]));
-  const inMethod = writtenInMethods(sourceFile, byName);
+  const lowered = { funcs: new Map(funcs.map((f) => [f.name, f])), structs };
+  const inMethod = writtenInMethods(sourceFile, lowered.funcs);
   if (mine.length === 0) return;
-  const changed = writtenParts(byName);
+  const writesOf = writesOfCalls(lowered);
   for (const copy of mine) {
-    const owner = byName.get(copy.owner);
-    if (owner === undefined) continue;
+    const f = lowered.funcs.get(copy.owner);
+    if (f === undefined) continue;
     const canHold = holdersOf(copy.literal, structs);
     const builds = buildsOver(copy.irName, canHold);
-    const life = lifeOfLiteral(owner, copy.irName, builds, byName, canHold);
-    const holds = (types: ReadonlySet<string>): boolean =>
-      [...copy.parts].some((p) => types.has(p));
-    const written = inMethod.has(copy.decl) || life.isWrittenMeanwhile;
-    if (written && copy.cellable && life.isKnown) wantCell(sourceFile, copy.decl);
-    else if (written) refuse(copy, writtenAfterwards(copy.name), sourceFile, diagnostics);
-    else if (copy.isCallersObject && holds(sharedPartsWrittenBy(copy.owner, byName)))
-      refuse(copy, writtenElsewhere(copy.name), sourceFile, diagnostics);
-    else if (
-      copy.isCallersObject &&
-      life.leaves !== 'not' &&
-      holds(changed) &&
-      (life.leaves === 'elsewhere' ||
-        isWrittenByACaller(owner, copy.irName, copy.parts, byName, canHold))
-    )
-      refuse(copy, outlivesTheCall(copy.name), sourceFile, diagnostics);
+    const verdict = inMethod.has(copy.decl)
+      ? 'written by name'
+      : verdictOf({ f, captured: copy.irName, builds }, copy.parts, lowered, writesOf, canHold);
+    if (verdict === 'kept') continue;
+    if (verdict === 'written by name' && copy.cellable && isBuiltIn(f, builds))
+      wantCell(sourceFile, copy.decl);
+    else refuse(copy, SENTENCES[verdict](copy.name), sourceFile, diagnostics);
   }
+}
+
+function isBuiltIn(f: FuncDecl, builds: Builds): boolean {
+  let found = false;
+  const walk = (s: Stmt): void =>
+    eachStmtExpr(s, (e) => eachExpr(e, (x) => void (found ||= builds(x))), walk);
+  f.body.forEach(walk);
+  return found;
 }
 
 function refuse(
@@ -185,11 +199,18 @@ export const writtenAfterwards = (name: string): string =>
   `deviation D-1).`;
 
 const writtenElsewhere = (name: string): string =>
-  `"${name}" is read by a method of an object literal, and it is the caller's object. A ` +
-  `function that runs after the literal exists can write the object under another name, and ` +
-  `the method keeps the value it had. That is not supported yet (change 0166, deviation D-1).`;
+  `"${name}" is read by a method of an object literal, and the object can have another name. A ` +
+  `write under that name while the literal is in use does not reach the method, which keeps the ` +
+  `value "${name}" had when the literal was built. That is not supported yet (change 0166, ` +
+  `deviation D-1).`;
 
 const outlivesTheCall = (name: string): string =>
-  `"${name}" is read by a method of an object literal, and it is the caller's object. The ` +
-  `literal can be used after this call, where the caller can change "${name}", and the ` +
-  `method keeps the value it had. That is not supported yet (change 0166, deviation D-1).`;
+  `"${name}" is read by a method of an object literal, and another name can hold the object ` +
+  `after this call. The literal can be used there too, and the method keeps the value "${name}" ` +
+  `had when the literal was built. That is not supported yet (change 0166, deviation D-1).`;
+
+const SENTENCES: Record<Exclude<Verdict, 'kept'>, (name: string) => string> = {
+  'written by name': writtenAfterwards,
+  'written otherwise': writtenElsewhere,
+  outlives: outlivesTheCall,
+};

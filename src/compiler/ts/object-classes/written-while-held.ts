@@ -29,7 +29,7 @@ export function partsOf(type: ShaderType, scope: LoweringScope): ReadonlySet<str
   return parts;
 }
 
-interface Place {
+export interface Place {
   readonly root: string | undefined;
   readonly owners: readonly string[];
 }
