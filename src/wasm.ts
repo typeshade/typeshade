@@ -26,12 +26,14 @@ async function packagedWasm(): Promise<PackagedWasm> {
  * `typescript`. Pass the wasm build as a URL, a path, a `Response` or a compiled
  * `WebAssembly.Module` to load it from elsewhere, for example a `Module` posted to a Worker.
  *
- * On Node with the native binary, `initCompiler()` resolves at once and loads nothing, so one
- * host file serves every host. On Node with the native binary, `initCompiler(wasm)` with an
- * argument closes the native API and moves the compiler to the wasm build, which uses about 600 to
- * 800 MB more memory. A call while an earlier call runs returns the same promise. After the start,
- * a later call resolves at once and ignores its argument. A failed call leaves nothing behind, so
- * a later call tries again.
+ * On Node with the native binary, `initCompiler()` with no argument resolves at once, starts
+ * nothing and keeps the native API, so one host file serves every host. A later
+ * `initCompiler(wasm)` with an argument still closes the native API and moves the compiler to the
+ * wasm build, which uses about 600 to 800 MB more memory. A call while an earlier start runs
+ * returns the promise of that start and ignores its own argument. A call while the compiler starts
+ * again after an internal failure waits for that start, then follows these rules. Once the wasm
+ * build runs, a later call resolves at once and ignores its argument. A failed call leaves nothing
+ * behind, so a later call tries again.
  *
  * After an internal failure of the wasm build, only the failing `compile()` reports `TS8081`, and
  * the compiler starts again by itself. On a browser main thread the start runs in the background,

@@ -125,9 +125,9 @@ const result = compile(source);
 ```
 
 - A `compile()` before the init gives one error, `TS8081`: "The compiler is not initialized in this host. Call 'await initCompiler()' from 'typeshade/wasm' once before compile()."
-- On Node with the native binary, `initCompiler()` resolves at once and loads nothing. One host file serves Node and the browser.
-- On Node with the native binary, `initCompiler(wasm)` with an argument closes the native API and moves the compiler to the wasm build, which uses about 600 to 800 MB more memory.
-- After the start, a later `initCompiler()` call resolves at once and ignores its argument.
+- On Node with the native binary, `initCompiler()` with no argument resolves at once, starts nothing and keeps the native API. One host file serves Node and the browser.
+- On Node with the native binary, a later `initCompiler(wasm)` with an argument still closes the native API and moves the compiler to the wasm build, which uses about 600 to 800 MB more memory.
+- A call while an earlier start runs returns the promise of that start and ignores its own argument. Once the wasm build runs, a later `initCompiler()` call resolves at once and ignores its argument.
 - `initCompiler(wasm)` also takes the build as a URL, a path, a `Response` or a compiled `WebAssembly.Module`. The version check runs only when it loads the package itself.
 - `typeshade/vite` keeps the package out of Vite's dependency optimizer, so `vite dev` serves `tsc.wasm`. Without the plugin, add `optimizeDeps: { exclude: ['@typescript/typescript-wasip1-wasm'] }`.
 - A page that never imports `typeshade/wasm` gets no `tsc.wasm` in its build. Compiling at build time with `typeshade/vite` stays the production default.

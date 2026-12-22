@@ -56,6 +56,29 @@ describe('initCompiler', () => {
     expect(performance.now() - started).toBeLessThan(50);
   });
 
+  it('returns the promise of a running start to a call with another source, and ignores it', async () => {
+    const first = initCompiler(WASM_PATH);
+    const second = initCompiler('/no/such/tsc.wasm');
+    expect(second).toBe(first);
+    await second;
+    expect(runningReactor()).toBeDefined();
+    await initCompiler('/no/such/tsc.wasm');
+    expect(runningReactor()).toBeDefined();
+  });
+
+  it('moves a native host to the wasm build on a call with a source after a call with none', async () => {
+    const restore = replaceCompilerHost({ ...compilerHost(), nativeTransportResolves: () => true });
+    try {
+      await initCompiler();
+      expect(runningReactor()).toBeUndefined();
+      await initCompiler(WASM_PATH);
+      expect(runningReactor()).toBeDefined();
+    } finally {
+      restore();
+    }
+    expect(compile(GALLERY[0]!, { fileName: 'g.shade.ts' }).diagnostics).toEqual([]);
+  });
+
   it('compiles the gallery through the wasm build as the native build does', async () => {
     const native = GALLERY.map(outputOf);
     await initCompiler(WASM_PATH);
