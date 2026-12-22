@@ -5866,6 +5866,28 @@ const { determinism } = compile(source);
 //    accuracy: '2^-11 absolute error for x in [-π, π]', count: 1, where: ['fs'] }]
 ```
 
+The determinism report is two lists. `compile().determinism` lists the operations of a module. A host
+member has no expression in a module, so `hostDeterminism` lists the host members of
+`typeshade/runtime` whose result differs by tier on some input (change 0193). It is a table that a
+person writes and a test holds, and the root `typeshade` exports it with its row type
+`HostDeterminismEntry`. A row has `id`, `kind` (`target`: a rule settles the answer, and one tier
+answers differently on some input), `member`, `input`, `tiers` (what `webgpu`, `cpu` and `webgl2` do),
+an optional `note` and `status` (`held` where a test shows the behaviour, `open` where only a real
+device can show it). The one row is the record of an indirect draw whose first instance is not 0 (§69):
+
+```ts
+import { hostDeterminism } from 'typeshade';
+
+hostDeterminism.find((row) => row.id === 'draw-indirect-first-instance');
+// { id: 'draw-indirect-first-instance', kind: 'target',
+//   member: 'RenderPass.draw, RenderPipeline.draw',
+//   input: 'geometry.indirect, a record whose first instance is not 0',
+//   tiers: { webgpu: 'draws nothing without the device feature indirect-first-instance; …',
+//            cpu: 'draws the first instance', webgl2: 'draws the first instance' },
+//   note: 'WebGPU gives the host no way to see the record, so the runtime cannot refuse it.',
+//   status: 'open' }
+```
+
 The subgroup variant of a kernel function's loop (§65, change 0119) adds no row: the runtime
 selects it only for an operator whose result has one value in every order, so the `order` row of
 an `f32` sum or product, which keeps the tree in every text, is the only row a reduction has.
@@ -11921,8 +11943,8 @@ await frame.submit(); // console lines print here
     whose first instance is not 0 needs the device feature `indirect-first-instance`, which
     `createDevice({ features: ['indirect-first-instance'] })` requests. A device without it draws
     nothing for that record. WebGPU gives the host no way to see the record, so the runtime cannot
-    say so. This is a divergence between devices of WebGPU. No `target` row exists for it yet: a
-    separate proposal adds a row kind for a host member (change 0185, V13). What a record whose
+    say so. This is a divergence between devices of WebGPU. The row `draw-indirect-first-instance` of
+    `hostDeterminism` lists it (§38, change 0193). What a record whose
     counts pass the vertex buffer or the index buffer does on WebGPU is not measured yet.
   - **The CPU tier** calls the same two members of its RHI. `draw()` writes the host copy into one
     buffer of the `Buffer`, as WebGPU does, so the CPU tier matches WebGPU: a host `set()` between
