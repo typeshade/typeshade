@@ -15,7 +15,15 @@ import {
   type LoweringScope,
 } from '../../context.js';
 import type { Receiver } from '../class-methods/model.js';
-import { closureUse, functionAround, readsByName, type ClosureUse } from '../closures.js';
+import { noteThisOwner, thisOwnerOfCaptures } from '../../file-functions.js';
+import {
+  closureUse,
+  functionAround,
+  readsByName,
+  type ClosureUse,
+  isThisOwner,
+  thisOwnerOf,
+} from '../closures.js';
 import { eachExpr, eachStmtExpr } from '../../../../core/ir/visit.js';
 import { declaresFunction, push, type LocalFunction } from './model.js';
 import { reachedCaptures } from './reached-captures.js';
@@ -46,6 +54,7 @@ export interface CaptureBinding {
 }
 
 export function capturedName(key: ts.Node): string {
+  if (isThisOwner(key)) return 'this_';
   const n = (key as { name?: ts.Node }).name;
   return n !== undefined && ts.isIdentifier(n) ? n.text : '?';
 }
@@ -77,6 +86,13 @@ export function liftCaptures(
     }
     keys.set(l, mine);
   }
+  for (const l of lifted) {
+    noteThisOwner(file, l.fn.stub.name, l.fn.node);
+  }
+  const thisKey = (callee: string | undefined, from: Lifted): CaptureKey => {
+    const owner = callee === undefined ? undefined : thisOwnerOfCaptures(file, callee);
+    return owner === undefined || owner === thisOwnerOf(from.fn.node) ? THIS_CAPTURE : owner;
+  };
   for (let grew = true; grew;) {
     grew = false;
     for (const l of lifted) {
@@ -94,7 +110,9 @@ export function liftCaptures(
           else if (owner === undefined && around !== undefined) theirs = reachedCaptures(g);
           else continue;
         }
-        for (const k of theirs) {
+        const callee = target?.name ?? byDecl.get(g)?.fn.stub.name;
+        for (const key of theirs) {
+          const k = key === THIS_CAPTURE ? thisKey(callee, l) : key;
           if (mine.includes(k)) continue;
           if (k === THIS_CAPTURE) {
             if (l.self?.receiver === undefined && handed.size === 0) continue;

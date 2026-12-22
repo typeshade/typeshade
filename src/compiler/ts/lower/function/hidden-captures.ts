@@ -7,7 +7,6 @@ import { capturedName, type CaptureBinding } from '../local-functions/captures.j
 export function hiddenCaptures(
   targets: readonly { readonly fn: FuncDecl }[],
   stub: FuncDecl,
-  known: ReadonlyMap<string, readonly CaptureKey[]>,
   scope: LoweringScope,
 ): {
   readonly keys: CaptureKey[];
@@ -16,7 +15,7 @@ export function hiddenCaptures(
 } {
   const keys: CaptureKey[] = [];
   for (const t of targets) {
-    for (const k of known.get(t.fn.name) ?? []) {
+    for (const k of scope.capturesOf(t.fn.name)) {
       if (keys.includes(k)) continue;
       if (k === THIS_CAPTURE) keys.unshift(k);
       else keys.push(k);

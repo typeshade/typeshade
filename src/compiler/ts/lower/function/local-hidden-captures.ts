@@ -4,7 +4,7 @@ import { TS_CODES } from '../../codes.js';
 import { THIS_CAPTURE, capturedFactsOf, writeRules, type LoweringScope } from '../../context.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { CaptureKey } from '../../file-functions.js';
-import { readsByName } from '../closures.js';
+import { readsByName, thisOwnerOf } from '../closures.js';
 import type { LocalFunction } from '../local-functions/model.js';
 import { variableRefused } from '../../refused-names.js';
 import type { Receiver } from '../class-methods/model.js';
@@ -35,6 +35,7 @@ export function bindHiddenCaptures(request: HiddenCaptureRequest):
   const keyName = (k: CaptureKey): string => (k === THIS_CAPTURE ? 'this' : capturedName(k));
   const taken = new Set(stub.params.map((p) => p.name));
   taken.add('self_');
+  const ownThis = thisOwnerOf(fn.node);
   const captures: CaptureBinding[] = [];
   let receiver: Receiver | undefined;
   const hidden: FuncDecl['params'][number][] = [];
@@ -62,7 +63,7 @@ export function bindHiddenCaptures(request: HiddenCaptureRequest):
       );
       return undefined;
     }
-    if (k === THIS_CAPTURE) {
+    if (k === THIS_CAPTURE || k === ownThis) {
       hidden.unshift({
         name: 'self_',
         type: held.type,

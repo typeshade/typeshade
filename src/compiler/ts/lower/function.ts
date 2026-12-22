@@ -99,7 +99,8 @@ import { bindParameters } from './function/bind-parameters.js';
 import { collectClassFunctions } from './class-methods.js';
 import { ctorParts, ctorPrologue } from './class-methods/construct.js';
 import { selfRef } from './class-methods/member-lookup.js';
-import { closureUse, readsByName } from './closures.js';
+import { closureUse, readsByName, thisOwnerOf } from './closures.js';
+import { noteCaptures, thisKeyIn } from '../file-functions.js';
 import { valueExprBinding } from './expression-array/list-values.js';
 import { createLoweringScope } from './dispatch.js';
 import { argumentSignature, capturesOfArgument, functionArgument } from './function-args.js';
@@ -991,9 +992,9 @@ export function lowerSourceFunctions(
           return undefined;
         }
         recordTemplateInstance(stub, generic.node);
-        const { keys, captures, hidden } = hiddenCaptures(targets, stub, file.captures, scope);
+        const { keys, captures, hidden } = hiddenCaptures(targets, stub, scope);
         (stub as { params: FuncDecl['params'] }).params = [...hidden, ...stub.params];
-        if (keys.length > 0) file.captures.set(emitted, keys);
+        noteCaptures(file, emitted, keys, scope);
         instances.set(key, stub);
         callees.set(emitted, stub);
         defaulted.push({ stub, prefix: generic.prefix });
@@ -1148,23 +1149,24 @@ export function lowerSourceFunctions(
     }
     const use = closureUse(fn.node, declaresFunction);
     const mine: CaptureKey[] = use.captures.map((c) => c.decl);
+    const ownThis = thisOwnerOf(fn.node);
     const add = (list: CaptureKey[], k: CaptureKey): void => {
       if (list.includes(k)) return;
-      if (k === THIS_CAPTURE) list.unshift(k);
+      if (k === THIS_CAPTURE || k === ownThis) list.unshift(k);
       else list.push(k);
     };
     if (use.usesThis && ts.isArrowFunction(fn.node) && scope.resolve('this') !== undefined) {
-      add(mine, THIS_CAPTURE);
+      add(mine, thisKeyIn(scope, ownThis));
     }
     const names = aliasAt(aliasesOf.get(fn.ownerName) ?? new Map<string, string>(), fn.decl);
     for (const d of use.calls) {
       if ((fn.node.parameters as readonly ts.Node[]).includes(d)) continue;
       const n = (d as { name?: ts.Node }).name;
       const called = n !== undefined && ts.isIdentifier(n) ? names.get(n.text) : undefined;
-      for (const k of called === undefined ? [] : (file.captures.get(called) ?? [])) add(mine, k);
+      for (const k of called === undefined ? [] : scope.capturesOf(called)) add(mine, k);
     }
     const keys = [...mine];
-    for (const x of targets) for (const k of file.captures.get(x.fn.name) ?? []) add(keys, k);
+    for (const x of targets) for (const k of scope.capturesOf(x.fn.name)) add(keys, k);
     const emitted = freshName(
       [name, widths?.suffix ?? '', ...targets.map((x) => x.fn.name)]
         .filter((part) => part !== '')
@@ -1192,7 +1194,7 @@ export function lowerSourceFunctions(
     if (bound === undefined) return undefined;
     const { hidden, captures, receiver } = bound;
     (stub as { params: FuncDecl['params'] }).params = [...hidden, ...stub.params];
-    if (keys.length > 0) file.captures.set(emitted, keys);
+    noteCaptures(file, emitted, keys, scope);
     localCopies.set(key, stub);
     if (isGenericLocal(fn.node) && targets.length === 0) ownKeys.set(stub, own);
     callees.set(emitted, stub);
@@ -1302,7 +1304,7 @@ export function lowerSourceFunctions(
     }
     const keys: CaptureKey[] = [];
     for (const t of targets) {
-      for (const k of file.captures.get(t.fn.name) ?? []) if (!keys.includes(k)) keys.push(k);
+      for (const k of scope.capturesOf(t.fn.name)) if (!keys.includes(k)) keys.push(k);
     }
     const holderOf = (k: CaptureKey) =>
       k === THIS_CAPTURE ? scope.resolve('this') : scope.bindingOfDeclaration(k);
@@ -1310,7 +1312,7 @@ export function lowerSourceFunctions(
     const share = method ? placeKey(on, scope) : undefined;
     const root = method && share === undefined ? rootKey(on, scope) : undefined;
     if (root !== undefined && keys.includes(root) && (cf.mutates || holderOf(root)?.mutable)) {
-      const t = targets.find((x) => (file.captures.get(x.fn.name) ?? []).includes(root))!;
+      const t = targets.find((x) => scope.capturesOf(x.fn.name).includes(root))!;
       const pname = ts.isIdentifier(t.param.name) ? t.param.name.text : 'f';
       pushDiag(
         diags,
@@ -1386,7 +1388,7 @@ export function lowerSourceFunctions(
       body: [],
     };
     (stub as { span?: SourceSpan }).span = spanOf(sf, member);
-    if (own.length > 0) file.captures.set(emitted, own);
+    noteCaptures(file, emitted, own, scope);
     const made = { decl: stub, writes };
     memberCopies.set(key, made);
     callees.set(emitted, stub);
@@ -1591,7 +1593,7 @@ export function lowerSourceFunctions(
       });
     }
     (stub as { params: FuncDecl['params'] }).params = [...hidden, ...stub.params];
-    if (keys.length > 0) file.captures.set(name, keys);
+    noteCaptures(file, name, keys, scope);
     const outer = scope.localFunctions() ?? new Map<string, string>();
     const mine: Lifted[] = [];
     seeLocals(
@@ -1964,10 +1966,8 @@ function fillFunctionBodyNow(
   const offset = stub.params.length - declaredParams.length;
   const locals = bindParameters(stub, node, declaredParams, scope, sourceFile, diagnostics);
   const self = scope.resolve('this');
-  if (self !== undefined) {
-    scope.bindDeclaration(THIS_CAPTURE, self);
-    for (const k of receiverKeys ?? []) scope.bindDeclaration(k, self);
-  }
+  if (self !== undefined)
+    for (const k of [THIS_CAPTURE, ...(receiverKeys ?? [])]) scope.bindDeclaration(k, self);
   enterLocalFunctionScope(captures ?? [], scope, stub, sourceFile, diagnostics);
   locals.push(...literalCapturePrologue(stub, scope, sourceFile));
   const recordName = (): void => {

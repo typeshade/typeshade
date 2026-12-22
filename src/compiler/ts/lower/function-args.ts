@@ -63,10 +63,9 @@ export function capturesOfArgument(
   if (use.usesThis && ts.isArrowFunction(node) && scope.resolve('this') !== undefined) {
     add(THIS_CAPTURE);
   }
-  const file = fileFunctionsOf(scope.calleeTable());
   for (const d of use.calls) {
     const called = functionOfDeclaration(d, scope);
-    for (const k of called === undefined ? [] : (file.captures.get(called.name) ?? [])) add(k);
+    for (const k of called === undefined ? [] : scope.capturesOf(called.name)) add(k);
   }
   return keys;
 }

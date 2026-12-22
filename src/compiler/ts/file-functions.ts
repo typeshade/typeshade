@@ -1,3 +1,4 @@
+import { isThisOwner, thisOwnerOf } from './lower/closures.js';
 import type ts from 'typescript';
 import type { FuncDecl } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';
@@ -63,3 +64,42 @@ export interface FileFunctions {
 }
 
 export type CaptureKey = ts.Node | typeof THIS_CAPTURE;
+
+const thisOwners = new WeakMap<FileFunctions, Map<string, ts.Node>>();
+
+export const thisOwnerOfCaptures = (file: FileFunctions, fn: string): ts.Node | undefined =>
+  thisOwners.get(file)?.get(fn);
+
+export function noteThisOwner(file: FileFunctions, fn: string, at: ts.Node | undefined): void {
+  const owner = thisOwnerOf(at);
+  if (owner === undefined) return;
+  const mine = thisOwners.get(file) ?? new Map<string, ts.Node>();
+  thisOwners.set(file, mine.set(fn, owner));
+}
+
+export function noteCaptures(
+  file: FileFunctions,
+  fn: string,
+  keys: readonly CaptureKey[],
+  scope: LoweringScope,
+): void {
+  if (keys.length === 0) return;
+  file.captures.set(fn, keys);
+  noteThisOwner(file, fn, scope.ownerNode());
+}
+
+export function thisKeyIn(scope: LoweringScope, owner: ts.Node | undefined): CaptureKey {
+  return owner !== undefined && scope.bindingOfDeclaration(owner) !== undefined ? owner : 'this';
+}
+
+export function capturesSeenFrom(
+  scope: LoweringScope,
+  fn: string,
+  file: FileFunctions,
+): readonly CaptureKey[] {
+  const keys = file.captures.get(fn) ?? [];
+  return keys.map((k) => {
+    if (k === 'this') return thisKeyIn(scope, thisOwnerOfCaptures(file, fn));
+    return isThisOwner(k) && k === thisOwnerOf(scope.ownerNode()) ? 'this' : k;
+  });
+}

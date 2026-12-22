@@ -1,12 +1,13 @@
 import ts from 'typescript';
-import { closureUse, declarationOf, functionAround } from '../lower/closures.js';
+import { closureUse, declarationOf, functionAround, thisOwnerOf } from '../lower/closures.js';
 import { declaresFunction, localFunctionOf } from '../lower/local-functions/model.js';
 import { literalAccessorsOf, literalMethodsOf } from './literal-struct.js';
 
 export interface CapturedLocal {
   readonly decl: ts.Node;
   readonly name: string;
-  readonly use: ts.Identifier;
+  readonly use: ts.Expression;
+  readonly owns?: 'this';
 }
 
 export interface LiteralCaptures {
@@ -27,11 +28,20 @@ function firstUse(body: ts.Node, decl: ts.Node, name: string): ts.Identifier | u
   return found;
 }
 
+function firstThis(at: ts.Node): ts.Expression | undefined {
+  return at.kind === ts.SyntaxKind.ThisKeyword || at.kind === ts.SyntaxKind.SuperKeyword
+    ? (at as ts.Expression)
+    : ts.forEachChild(at, firstThis);
+}
+
 export function capturesOfLiteral(node: ts.ObjectLiteralExpression): LiteralCaptures {
   const locals: CapturedLocal[] = [];
   const reached = new Set<ts.Node>();
   const take = (body: ts.Node, fn: ts.FunctionDeclaration): void => {
     const use = closureUse(fn, declaresFunction);
+    const owner = use.usesThis ? thisOwnerOf(fn) : undefined;
+    if (owner !== undefined && !locals.some((l) => l.decl === owner))
+      locals.push({ decl: owner, name: 'this', use: firstThis(body)!, owns: 'this' });
     for (const c of use.captures) {
       if (locals.some((l) => l.decl === c.decl)) continue;
       const at = firstUse(body, c.decl, c.name);

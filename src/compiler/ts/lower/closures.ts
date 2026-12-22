@@ -180,3 +180,28 @@ export function closureUse(
 
 export const readsByName = (fn: LocalFunctionLike | ts.MethodDeclaration, decl: unknown): boolean =>
   closureUse(fn as LocalFunctionLike, () => false).captures.some((c) => c.decl === decl);
+
+const isStatic = (node: ts.Node): boolean =>
+  ts.canHaveModifiers(node) &&
+  ts.getModifiers(node)?.some((m) => m.kind === ts.SyntaxKind.StaticKeyword) === true;
+
+export const isThisOwner = (node: ts.Node): boolean =>
+  ts.isMethodDeclaration(node) ||
+  ts.isAccessor(node) ||
+  ts.isConstructorDeclaration(node) ||
+  ts.isPropertyDeclaration(node);
+
+const writtenMember = (member: ts.Node): ts.Node => {
+  const written = ts.isMethodDeclaration(member) ? member.name.parent : member;
+  return written !== undefined && ts.isPropertyDeclaration(written) ? written : member;
+};
+
+export function thisOwnerOf(node: ts.Node | undefined): ts.Node | undefined {
+  for (let at = node; at !== undefined; at = at.parent) {
+    if (isThisOwner(at)) return isStatic(at) ? undefined : writtenMember(at);
+    if (ts.isArrowFunction(at)) continue;
+    if (ts.isFunctionExpression(at) && ts.isPropertyDeclaration(at.parent)) continue;
+    if (ts.isFunctionLike(at) || ts.isClassLike(at) || ts.isSourceFile(at)) return undefined;
+  }
+  return undefined;
+}
