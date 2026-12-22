@@ -1,13 +1,10 @@
 import type ts from 'typescript'; // Implements: Rule 7.9 (docs/language-design.md; traced in reqs/).
 import type { Expr, ModuleDecl, Stmt } from '../../core/ir/nodes.js';
 import { boolT } from '../../core/ir/types.js';
-import { eachExpr } from '../../core/ir/visit.js';
 import { fnWrites } from '../../core/passes/effects.js';
 import { namesVisibleIn } from '../../core/passes/fresh-names.js';
 import { collectLocals } from '../../core/passes/opt/expr-utils.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
-import { diagnosticAtSpan } from './diagnostic.js';
-import { TS_CODES } from './codes.js';
 import { isOrderedSelect, stripOrdered } from './sequence/ordered-select.js';
 import {
   NONE,
@@ -22,6 +19,7 @@ import {
   type Fn,
 } from './sequence/writes.js';
 import { fresh, bind, noteNames } from './sequence/names.js';
+import { checkLoopCondition } from './sequence/loop-condition.js';
 
 interface Child {
   readonly expr: Expr;
@@ -352,38 +350,4 @@ function seqStmtIn(s: Stmt, out: Stmt[], fn: Fn): void {
     default:
       out.push(s);
   }
-}
-
-function checkLoopCondition(cond: Expr, fn: Fn): void {
-  if (!hasWrite(cond, fn)) return;
-  if (cond.op === 'compare' && hasWrite(cond.a, fn) !== hasWrite(cond.b, fn)) {
-    const [call, other] = hasWrite(cond.a, fn) ? [cond.a, cond.b] : [cond.b, cond.a];
-    if (
-      call.op === 'call' &&
-      !call.args.some((a) => hasWrite(a, fn)) &&
-      !readsAny(other, writesOf(call, fn), fn)
-    ) {
-      return;
-    }
-  }
-  let first: Call | undefined;
-  eachExpr(cond, (x) => {
-    if (first === undefined && x.op === 'call' && writesOf(x, fn).size > 0) first = x;
-  });
-  const span = first?.span;
-  const text =
-    span !== undefined
-      ? fn.sourceFile.text.slice(span.start, span.start + span.length)
-      : 'a call that writes';
-  fn.diagnostics.push(
-    diagnosticAtSpan(
-      fn.sourceFile,
-      span,
-      undefined,
-      `A while condition runs "${text}" on every iteration, and a call that writes can stand ` +
-        `there only as one side of the comparison. Compare the call alone against the bound, ` +
-        `or call it into a let at the end of the body and compare that.`,
-      TS_CODES.LOOP_BOUND,
-    ),
-  );
 }
