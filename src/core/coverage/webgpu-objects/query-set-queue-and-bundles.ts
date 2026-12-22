@@ -7,9 +7,9 @@ export const QUERY_SET_QUEUE_AND_BUNDLES_ROWS: readonly Row[] = [
     name: '`GPUQuerySet.destroy()`',
     covers: ['GPUQuerySet.destroy'],
     evidence:
-      'src/runtime/runtime.ts#Frame.encoder|RenderPass.raw; src/runtime/runtime.ts#Runtime.device; src/runtime/gl.ts#GlFrameImpl.record|GlFrameImpl.submit',
+      'src/runtime/runtime.ts#Frame.encoder|RenderPass.raw; src/runtime/device/types.ts#Device.native; src/runtime/gl.ts#GlFrameImpl.record|GlFrameImpl.submit',
     webgpu: andGap(
-      raw('Runtime.device', 'the host destroys a query set it made on the runtime device'),
+      raw('Device.native', 'the host destroys a query set it made on the runtime device'),
       4,
       'no typed spelling makes a query set; issue 542 tracks timestamps only',
       542,
@@ -26,9 +26,9 @@ export const QUERY_SET_QUEUE_AND_BUNDLES_ROWS: readonly Row[] = [
     name: '`GPUQuerySet.type`',
     covers: ['GPUQuerySet.type'],
     evidence:
-      'src/runtime/runtime.ts#Frame.encoder|RenderPass.raw; src/runtime/runtime.ts#Runtime.device; src/runtime/gl.ts#GlFrameImpl.record|GlFrameImpl.submit',
+      'src/runtime/runtime.ts#Frame.encoder|RenderPass.raw; src/runtime/device/types.ts#Device.native; src/runtime/gl.ts#GlFrameImpl.record|GlFrameImpl.submit',
     webgpu: andGap(
-      raw('Runtime.device', 'the host reads the type of a query set it made on the runtime device'),
+      raw('Device.native', 'the host reads the type of a query set it made on the runtime device'),
       4,
       'no typed spelling makes a query set; src/runtime makes none; issue 542 tracks timestamps only',
       542,
@@ -45,12 +45,9 @@ export const QUERY_SET_QUEUE_AND_BUNDLES_ROWS: readonly Row[] = [
     name: '`GPUQuerySet.count`',
     covers: ['GPUQuerySet.count'],
     evidence:
-      'src/runtime/runtime.ts#Frame.encoder|RenderPass.raw; src/runtime/runtime.ts#Runtime.device; src/runtime/gl.ts#GlFrameImpl.record|GlFrameImpl.submit',
+      'src/runtime/runtime.ts#Frame.encoder|RenderPass.raw; src/runtime/device/types.ts#Device.native; src/runtime/gl.ts#GlFrameImpl.record|GlFrameImpl.submit',
     webgpu: andGap(
-      raw(
-        'Runtime.device',
-        'the host reads the count of a query set it made on the runtime device',
-      ),
+      raw('Device.native', 'the host reads the count of a query set it made on the runtime device'),
       4,
       'no typed spelling makes a query set; issue 542 tracks timestamps only',
       542,
@@ -164,8 +161,8 @@ export const QUERY_SET_QUEUE_AND_BUNDLES_ROWS: readonly Row[] = [
     kind: 'WebGPU interface member',
     name: '`GPURenderBundleEncoder.finish()`',
     covers: ['GPURenderBundleEncoder.finish'],
-    evidence: 'src/runtime/runtime.ts#Runtime.device',
-    webgpu: raw('Runtime.device', 'made on rt.device'),
+    evidence: 'src/runtime/device/types.ts#Device.native',
+    webgpu: raw('Device.native', 'made on device.native'),
     webgl2: gap(
       1,
       'not supported yet on the WebGL2 tier: the runtime can record the draws of a bundle and replay them in each pass',

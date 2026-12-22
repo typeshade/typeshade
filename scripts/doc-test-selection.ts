@@ -39,7 +39,6 @@ export const CONTROL_FILES = [
   'scripts/test-groups.ts',
   'scripts/doc-test-selection.ts',
   'src/core/testing/call-layer-defaults.ts',
-  'src/core/testing/old-runtime-forms-quiet.ts',
   'src/core/testing/no-inlining.ts',
   'src/testing/bun-typeshade-plugin.ts',
 ] as const;
