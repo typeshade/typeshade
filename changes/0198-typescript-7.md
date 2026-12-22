@@ -621,7 +621,7 @@ Each difference between this record and the delivered work is listed with its di
     - The `RangeError` reaches the caller of `compile()`. No diagnostic reports it. Most of the recorded stacks name a walk of the tree under `src/compiler/ts/`.
     - The failure of a warm wasm host can change with the depth. On Node with wasm, 2200 parentheses gave the `RangeError`, and 2400 gave `TS8081`.
     - The cause of the difference between the first and the warm compile is not analyzed. A browser page and a Worker are unverified.
-    - `README.md`, `src/wasm.ts` and `docs/typescript-7-port-guide.md` still give the earlier figures. This record does not change them.
+    - Pull request #2869 corrects the earlier figures of `README.md`, `src/wasm.ts` and `docs/typescript-7-port-guide.md`.
     - Disposition: open as issue #2856. The native failure is not new.
 
 18. Import attributes. Before (TypeScript 5.6.3): for `export * from "./k.shade.ts" with { type: "json" };` the editor reported `typescript 2318: Cannot find global type 'ImportAttributes'.` and `compile()` reported nothing. After (7.1.2): both halves report nothing. 7.1 still reports TS2318, but as a global diagnostic with no file, and the editor reads only the syntactic and semantic diagnostics of the document. The halves now agree (Rule 12.7). Disposition: made part of the approved text by this amendment.
