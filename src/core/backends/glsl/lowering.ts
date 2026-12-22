@@ -4,6 +4,7 @@ import type { ModuleDecl } from '../../ir/index.js';
 import { isPortableComputeEntry } from '../../passes/portable-kernel.js';
 import { lowerForBackend, applyIRPlugins } from '../../emit.js';
 import { autoVars } from '../../passes/opt/index.js';
+import { bindArrayParams } from '../../passes/bind-array-params.js';
 import { lowerSubgroupsToOneLane } from '../../passes/subgroups-one-lane.js';
 import { sanitizeReservedIdents } from '../glsl-sanitize.js';
 import { renamePredeclaredFunctions } from '../../passes/rename-predeclared.js';
@@ -31,7 +32,7 @@ export function glslBindingNames(m: ModuleDecl): ReadonlyMap<string, string> {
 
 export function lowerForGlsl(authored: ModuleDecl, opts?: GlslEmitOptions): ModuleDecl {
   const plan = spellingsOf(authored);
-  let m = lowerSubgroupsToOneLane(authored);
+  let m = lowerSubgroupsToOneLane(bindArrayParams(authored));
   m = renamePredeclaredFunctions(m, 'glsl');
   const hasStorage = m.bindings.some((b) => b.space === 'storage');
   const hasComputeEntry = m.funcs.some(
