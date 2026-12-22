@@ -49,7 +49,11 @@ TypeShade is a compiler and a runtime. It is a build tool, not a sandbox.
 - The Vite plugin reads each imported shader file, from the project and from `node_modules`, and
   writes the host view `name.shade.typeshade.ts` beside each `*.shade.ts` it transforms.
 - `tshc sync` writes the same host views for every shader file it finds under the working
-  directory. `tshc migrate` and `tshc init` rewrite the files they name.
+  directory.
+- Neither writes a host view through a symbolic link at the path of the view. The writer reports an
+  error that names the link, and the file that the link names keeps its text. A link to a directory
+  above that path is followed.
+- `tshc migrate` and `tshc init` rewrite the files they name.
 
 ### Out of scope
 
