@@ -229,8 +229,7 @@ export interface DebugSession {
    *  @param expression - the watch text, as the user typed it.
    *  @param frameIndex - which frame to evaluate in, innermost first; defaults to 0.
    *  @throws `DebugWatchError` when the text does not compile in that scope, and whatever the
-   *    interpreter throws when evaluating it does (a GPU-only intrinsic with `gpuStubs` off,
-   *    an out-of-range index).
+   *    interpreter throws when evaluating it does (a GPU-only intrinsic with `gpuStubs` off).
    *  @throws `Error` when the session is not paused, or `frameIndex` names no frame.
    */
   evaluate(expression: string, frameIndex?: number): DebugWatchValue;

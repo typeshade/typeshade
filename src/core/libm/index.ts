@@ -7,6 +7,7 @@
 // and binds each builtin of the libm to them, so the interpreter, the generated JavaScript and every
 // helper call one form. No code is built at run time.
 
+import type { outsideElement } from '../cpu-runtime/element-write.js';
 import { trigFactory } from './trig.generated.js';
 import { explogFactory } from './explog.generated.js';
 import { invtrigFactory } from './invtrig.generated.js';
@@ -18,6 +19,7 @@ export interface LibmHost {
   readonly L: Readonly<Record<string, { readonly lane: (...xs: number[]) => number }>>;
   readonly intDiv: (a: number, b: number, kind: 'i32' | 'u32') => number;
   readonly intRem: (a: number, b: number, kind: 'i32' | 'u32') => number;
+  readonly outsideElement: typeof outsideElement;
 }
 
 /** The routines of the libm, one for each function, on an `f64` (Amendment A2 of change 0042).

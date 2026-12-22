@@ -171,20 +171,16 @@ describe('the rules from above the directory a walk starts in', () => {
     '/r/pkg/app/src/a.shade.ts': '',
   };
   const names = (start: string, f: Record<string, string> = files): string[] =>
-    inheritedRules(hostOf(f), start).map((r) => `${r.base}:${r.pattern.source}`);
+    inheritedRules(hostOf(f), start).map((r) => `${r.base}:${r.glob.source}`);
 
   it('reads the .gitignore files from the repository root down to the parent, root first', () => {
-    expect(names('/r/pkg/app/src')).toEqual([
-      '/r:^(?:.*\\/)?one$',
-      '/r/pkg:^(?:.*\\/)?two$',
-      '/r/pkg/app:^(?:.*\\/)?three$',
-    ]);
-    expect(names('/r/pkg')).toEqual(['/r:^(?:.*\\/)?one$']);
+    expect(names('/r/pkg/app/src')).toEqual(['/r:one', '/r/pkg:two', '/r/pkg/app:three']);
+    expect(names('/r/pkg')).toEqual(['/r:one']);
   });
 
   it('leaves the .gitignore of the start itself to the walk', () => {
     expect(names('/r')).toEqual([]);
-    expect(names('/r/pkg/app').includes('/r/pkg/app:^(?:.*\\/)?three$')).toBe(false);
+    expect(names('/r/pkg/app').includes('/r/pkg/app:three')).toBe(false);
   });
 
   it('reads none when no repository is around, since no file above is a project ignore file', () => {
@@ -195,13 +191,13 @@ describe('the rules from above the directory a walk starts in', () => {
   it('stops at the nearest repository: a repository inside another reads its own files only', () => {
     expect(
       names('/r/pkg/app/src', { ...files, '/r/pkg/.git': 'gitdir: ../.git/worktrees/x' }),
-    ).toEqual(['/r/pkg:^(?:.*\\/)?two$', '/r/pkg/app:^(?:.*\\/)?three$']);
+    ).toEqual(['/r/pkg:two', '/r/pkg/app:three']);
     expect(names('/r/pkg', { ...files, '/r/pkg/.git/HEAD': '' })).toEqual([]);
   });
 
   it('reads a root on a Windows drive, and stops at the top', () => {
     const win = { 'D:/w/.git/HEAD': '', 'D:/w/.gitignore': 'one\n', 'D:/w/app/a.shade.ts': '' };
-    expect(names('D:/w/app', win)).toEqual(['D:/w:^(?:.*\\/)?one$']);
+    expect(names('D:/w/app', win)).toEqual(['D:/w:one']);
     expect(names('D:/w/app', { 'D:/w/.gitignore': 'one\n' })).toEqual([]);
   });
 });
