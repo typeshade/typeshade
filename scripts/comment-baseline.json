@@ -49,7 +49,7 @@
   "src/core/backends/wgsl-let-places.ts": 21,
   "src/core/backends/wgsl-mod.test.ts": 3,
   "src/core/backends/wgsl-mod.ts": 26,
-  "src/core/backends/wgsl-ptr.ts": 86,
+  "src/core/backends/wgsl-ptr.ts": 79,
   "src/core/backends/wgsl-return-into.ts": 55,
   "src/core/backends/wgsl-spelling.test.ts": 15,
   "src/core/builtin-ids.ts": 18,
