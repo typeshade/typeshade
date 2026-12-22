@@ -201,7 +201,7 @@ describe('typeshade (command line)', () => {
       'Usage: typeshade check [options] [paths...]',
       '       typeshade sync [--check] [--allow-empty] [paths...]',
     ]);
-    expect(USAGE).not.toMatch(/\btypeshade (check|sync)\b/);
+    expect(USAGE).not.toContain('tshc');
   });
 
   it('answers --help and --version on stdout', () => {
