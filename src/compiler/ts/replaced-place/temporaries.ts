@@ -2,6 +2,8 @@ import type { Expr, Stmt } from '../../../core/ir/nodes.js';
 import type { SourceSpan } from '../../../core/ir/span.js';
 import { eachExpr, eachStmtExpr } from '../../../core/ir/visit.js';
 
+export type Write = Extract<Stmt, { s: 'assign' | 'assignOp' }>;
+
 const PATTERN_SOURCE = /^_list(_\d+)?$/;
 
 export const sameSpan = (a: SourceSpan | undefined, b: SourceSpan | undefined): boolean =>
@@ -31,6 +33,24 @@ export function eachSpanned(
   for (const s of body) step(s, undefined, []);
 }
 
+const partOfList = (e: Expr): string | undefined =>
+  e.op === 'index' && e.base.op === 'varref' && PATTERN_SOURCE.test(e.base.name)
+    ? e.base.name
+    : undefined;
+
+function namesIn(e: Expr): ReadonlySet<string> {
+  const names = new Set<string>();
+  eachExpr(e, (x) => {
+    if (x.op === 'varref') names.add(x.name);
+  });
+  return names;
+}
+
+interface Pattern {
+  readonly span: SourceSpan | undefined;
+  readonly targets: Expr[];
+}
+
 interface Stored {
   readonly span: SourceSpan | undefined;
   readonly values: Expr[];
@@ -38,25 +58,51 @@ interface Stored {
 
 export class Temporaries {
   private readonly byName = new Map<string, Stored>();
+  private readonly patterns = new Map<string, Pattern>();
 
   constructor(body: readonly Stmt[]) {
     eachSpanned(body, (s, span, conditions) => {
-      if (s.s === 'let') this.store(s.name, span, [s.expr]);
-      else if (s.s === 'var') this.store(s.name, span, s.init === undefined ? [] : [s.init]);
+      if (s.s === 'let') {
+        this.store(s.name, span, [s.expr]);
+        if (PATTERN_SOURCE.test(s.name)) this.patterns.set(s.name, { span, targets: [] });
+      } else if (s.s === 'var') this.store(s.name, span, s.init === undefined ? [] : [s.init]);
       else if (s.s === 'assign' && s.target.op === 'varref')
         this.store(s.target.name, span, [...conditions, s.expr]);
+      if (s.s === 'assign') this.patternOf(s.expr, span)?.targets.push(s.target);
     });
   }
 
-  statementOf(written: Expr, span: SourceSpan | undefined): SourceSpan | undefined {
-    const source = written.op === 'index' && written.base.op === 'varref' ? written.base.name : '';
-    const pattern = PATTERN_SOURCE.test(source) ? this.byName.get(source)?.span : undefined;
-    return covers(pattern, span) ? pattern : span;
+  movedAheadOf(s: Write, span: SourceSpan | undefined): Expr[] {
+    const pattern = this.patternOf(s.expr, span);
+    if (pattern === undefined) return [];
+    const later = pattern.targets.slice(pattern.targets.indexOf(s.target) + 1);
+    return later.flatMap((target) => this.behind(target, pattern.span).slice(1));
   }
 
-  behind(e: Expr, span: SourceSpan | undefined): Expr[] {
+  valuesOf(s: Write, span: SourceSpan | undefined): Expr[] {
+    return this.behind(s.expr, this.statementOf(s, span), namesIn(s.target));
+  }
+
+  indexValuesOf(s: Write, index: Expr, span: SourceSpan | undefined): Expr[] {
+    return this.behind(index, this.statementOf(s, span));
+  }
+
+  private statementOf(s: Write, span: SourceSpan | undefined): SourceSpan | undefined {
+    return (this.patternOf(s.expr, span) ?? { span }).span;
+  }
+
+  private patternOf(written: Expr, span: SourceSpan | undefined): Pattern | undefined {
+    const pattern = this.patterns.get(partOfList(written) ?? '');
+    return covers(pattern?.span, span) ? pattern : undefined;
+  }
+
+  private behind(
+    e: Expr,
+    span: SourceSpan | undefined,
+    except: ReadonlySet<string> = new Set(),
+  ): Expr[] {
     const found = [e];
-    const seen = new Set<string>();
+    const seen = new Set(except);
     for (const value of found)
       eachExpr(value, (x) => {
         if (x.op !== 'varref' || seen.has(x.name) || PATTERN_SOURCE.test(x.name)) return;

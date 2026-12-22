@@ -7,10 +7,9 @@ import { collectLocals } from '../../core/passes/opt/expr-utils.js';
 import { TS_CODES } from './codes.js';
 import { diagnosticAtSpan, type TsCompilerDiagnostic } from './diagnostic.js';
 import { writtenPlaceText } from './replaced-place/place-text.js';
-import { eachSpanned, sameSpan, Temporaries } from './replaced-place/temporaries.js';
+import { eachSpanned, sameSpan, Temporaries, type Write } from './replaced-place/temporaries.js';
 
 type Call = Extract<Expr, { op: 'call' }>;
-type Write = Extract<Stmt, { s: 'assign' | 'assignOp' }>;
 type RootKind = 'module' | 'reference' | 'own';
 
 interface Path {
@@ -180,19 +179,17 @@ export function refuseReplacedPlaces(
     const refused: SourceSpan[] = [];
     eachSpanned(f.body, (s, span) => {
       if (!isWrite(s) || (s.target.op !== 'member' && s.target.op !== 'index')) return;
-      const statement = temporaries.statementOf(s.expr, span);
-      const replaces = (e: Expr, holder: Expr): boolean => {
-        const path = scope.pathOf(holder);
+      const replaces = (values: readonly Expr[], held: Expr): boolean => {
+        const path = scope.pathOf(held);
         if (path === undefined) return false;
-        return temporaries
-          .behind(e, statement)
-          .some((value) => replacements.madeIn(value, scope).some((p) => holds(p, path)));
+        return values.some((v) => replacements.madeIn(v, scope).some((p) => holds(p, path)));
       };
       const indexReplaces = (e: Expr): boolean =>
-        (e.op === 'index' && replaces(e.idx, e.base)) ||
+        (e.op === 'index' && replaces(temporaries.indexValuesOf(s, e.idx, span), e.base)) ||
         ((e.op === 'index' || e.op === 'member') && indexReplaces(e.base));
       const holder = s.target.base;
-      if (!replaces(s.expr, holder) && !indexReplaces(s.target)) return;
+      const before = [...temporaries.valuesOf(s, span), ...temporaries.movedAheadOf(s, span)];
+      if (!replaces(before, holder) && !indexReplaces(s.target)) return;
       if (refused.some((earlier) => sameSpan(earlier, span))) return;
       if (span !== undefined) refused.push(span);
       const message = sentence(writtenPlaceText(sourceFile, span), holder.type);

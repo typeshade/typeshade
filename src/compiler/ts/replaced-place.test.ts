@@ -14,6 +14,8 @@ class S {
 enum E { A, B }
 declare const out: storage<array<f32>, "read_write">;
 let ga: array<f32, 2> = [1., 2.];
+let gz: array<f32, 2> = [1., 2.];
+let _list: array<f32, 2> = [5., 6.];
 let gm: mat2x2 = mat2x2(1., 0., 0., 1.);
 class Counted { k: f32 | undefined; }
 class Holder { i: Counted; }
@@ -185,6 +187,21 @@ const REFUSED: readonly (readonly [string, string, string])[] = [
     ofObject('ga[i32(maybe() ?? 1.) - 6]').replace('"ga[i32(maybe() ?? 1.) - 6]"', 'A place'),
   ],
   [
+    'an optional result in the index of a later place of an array pattern',
+    '[ga[0], gz[i32(maybe() ?? 1.) - 7]] = [5., 7.];',
+    ofObject('ga[0]').replace('"ga[0]"', 'A place'),
+  ],
+  [
+    'an optional index beside a module variable with the name of a temporary',
+    'for (_list = [7., 8.]; ga[0] < 5.; ga[0] += 40.) { ga[1] = _list[i32(maybe() ?? 1.) - 7]; }',
+    ofObject('ga[1]'),
+  ],
+  [
+    'a compound assignment of two components from a call that replaces the vector',
+    `${PLACED} const g = (): i32 => 0; const h = (): vec2 => { ps[0].v = vec2(31., 41.); return vec2(7., 8.); }; ps[g()].v.xy += h();`,
+    ofValue('ps[g()].v.xy'),
+  ],
+  [
     'a field that is assigned when it is absent',
     `${HELD} const h = (): f32 => { ho.i = { k: 5. }; return 7.; }; ho.i.k ??= h();`,
     ofObject('ho.i.k'),
@@ -286,6 +303,21 @@ const TAKEN: readonly (readonly [string, string, readonly [number, number]])[] =
     'two components when the outer index replaces the element',
     `${PLACED} const h = (): i32 => { ps[0] = { v: vec2(31., 41.) }; return 0; }; ps[h()].v.xy = vec2(7., 8.); out[0] = ps[0].v.x; out[1] = ps[0].v.y;`,
     [7, 8],
+  ],
+  [
+    'a compound assignment of two components when the outer index replaces the element',
+    `${PLACED} const h = (): i32 => { ps[0] = { v: vec2(31., 41.) }; return 0; }; ps[h()].v.xy += vec2(1., 1.); out[0] = ps[0].v.x; out[1] = ps[0].v.y;`,
+    [32, 42],
+  ],
+  [
+    'a call in the index of a later place of an array pattern',
+    '[ga[0], gz[newIndex()]] = [5., 7.]; out[0] = ga[0]; out[1] = gz[1];',
+    [31, 7],
+  ],
+  [
+    'an optional index of an earlier place of an array pattern',
+    '[gz[i32(maybe() ?? 1.) - 7], ga[0]] = [7., 5.]; out[0] = ga[0]; out[1] = ga[1];',
+    [5, 41],
   ],
   [
     'a write under a condition that replaces the object',
