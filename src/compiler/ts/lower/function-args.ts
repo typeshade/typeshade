@@ -27,6 +27,7 @@ import { isAsyncOrGenerator } from '../semantic.js';
 import { optionalDeclaredType, fitsOptional } from '../optional.js';
 import { variableRefused } from '../refused-names.js';
 import type { FunctionShape } from './function-types.js';
+import { declaresParamDefault } from './param-defaults.js';
 
 function push(
   diagnostics: TsCompilerDiagnostic[],
@@ -154,7 +155,9 @@ export function functionArgument(
       const captured = fileFunctionsOf(scope.calleeTable()).captures.get(decl.name)?.length ?? 0;
       const own = decl.params.slice(captured).map((p) => p.type);
       const asked = shape.ret !== undefined && askResultOf(decl, x, sourceFile, shape.ret);
-      const why = misfit(own, asked ? shape.ret! : decl.ret, shape);
+      const why = misfit(own, asked ? shape.ret! : decl.ret, shape, (i) =>
+        declaresParamDefault(decl, captured + i),
+      );
       if (why !== undefined) {
         push(
           diagnostics,
@@ -217,7 +220,17 @@ export function argumentSignature(
       TS_CODES.FUNCTION_SHAPE,
     );
   }
-  if (node.parameters.length > shape.params.length) {
+  const wants =
+    shape.rest === undefined
+      ? shape.params
+      : [
+          ...shape.params,
+          ...Array.from(
+            { length: Math.max(0, node.parameters.length - shape.params.length) },
+            () => shape.rest!,
+          ),
+        ];
+  if (node.parameters.length > wants.length) {
     return refuse(
       node,
       `This function takes ${String(node.parameters.length)} parameter(s), and "${shape.text}" passes ${String(shape.params.length)}.`,
@@ -229,7 +242,7 @@ export function argumentSignature(
   );
   const params: FuncDecl['params'][number][] = [];
   const written: (ts.ParameterDeclaration | undefined)[] = [];
-  for (const [i, want] of shape.params.entries()) {
+  for (const [i, want] of wants.entries()) {
     const p = node.parameters[i];
     if (p === undefined) {
       let name = `_${String(i + 1)}`;
