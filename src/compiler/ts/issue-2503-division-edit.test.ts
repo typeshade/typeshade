@@ -214,13 +214,15 @@ describe('the value of a named edit is followed to every place that reads it (#2
   });
 
   it('keeps the float edit of a counter whose start an f32 holds exactly', () => {
-    namesEdit([
-      `${N}let n = 0;\n  for (let q = d / 2; q < 1; q++) {\n    n += 1;\n  }\n  return n;`,
-      'd / 2',
-      'f32(d) / 2',
-      'i32',
-      5,
-    ]);
+    const body =
+      'const k = 7;\n  let z: i32 = k;\n  let n = 0;\n  for (let q = k / 2; q < 6; q++) {\n    n += 1;\n  }\n  return n + z;';
+    bothRefuse(
+      program(body),
+      'TS8003',
+      '"k" is an i32 where another line reads it, and no operand of "k / 2" has a declared type, ' +
+        `so the "/" does not say which division it is. ${float('f32(k) / 2')}`,
+    );
+    expect(valuesAt(program(body.replace('k / 2', 'f32(k) / 2')))).toEqual(at(10));
   });
 
   it('names no float edit of a variable stored again where 1 more is lost in an f32', () => {
