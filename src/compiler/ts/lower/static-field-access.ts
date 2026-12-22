@@ -8,7 +8,7 @@ import {
   staticValueName,
   writtenOwner,
 } from '../class-names/static-fields.js';
-import { emittedMemberAt, emittedNamespaceValueAt, namesNamespaceAlone } from '../file-function.js';
+import { emittedMemberAt, emittedNamespaceValueAt } from '../file-function.js';
 
 export const unparen = (e: ts.Expression): ts.Expression =>
   ts.isParenthesizedExpression(e) ? unparen(e.expression) : e;
@@ -69,10 +69,9 @@ export function ownStaticBinding(
   sourceFile: ts.SourceFile,
 ): Binding | undefined {
   const constant = emittedNamespaceValueAt(node);
-  if (constant !== undefined) return readable(scope.resolveModuleValue(constant), scope);
-  return namesNamespaceAlone(node.expression)
-    ? undefined
-    : staticFieldBinding(owner, node.name.text, scope, sourceFile);
+  return constant === undefined
+    ? staticFieldBinding(owner, node.name.text, scope, sourceFile)
+    : readable(scope.resolveModuleValue(constant), scope);
 }
 
 export function staticFieldRead(

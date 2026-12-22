@@ -7,7 +7,7 @@ import { irNameOf, type LoweringScope } from '../context.js';
 import { TS_CODES } from '../codes.js';
 import { withSpan } from '../span.js';
 import { accessorFnName } from '../class-names/member-names.js';
-import { staticName } from '../class-names/static-fields.js';
+import { staticName, writtenOwner } from '../class-names/static-fields.js';
 import { classFunctionOf, isCollidedFunction, type ClassFunction } from './class-methods/model.js';
 import { mutatingReceiver } from './class-methods/mutating.js';
 import {
@@ -65,7 +65,7 @@ export function lowerAccessorRead(
     const taken = emittedCallee(scope, accessorFnName(struct, 'get', written));
     return taken !== undefined && isCollidedFunction(taken) ? undefined : 'none';
   }
-  const shown = `${struct}.${written}`;
+  const shown = `${writtenOwner(struct, sourceFile)}.${written}`;
   if (
     !checkPrivateAccess(
       written,
@@ -169,7 +169,7 @@ export function lowerAccessorTarget(
   const set = usable(setter) ? setter : undefined;
   const either = set ?? get;
   if (either === undefined) return 'not-an-accessor';
-  const shown = `${struct}.${written}`;
+  const shown = `${writtenOwner(struct, sourceFile)}.${written}`;
   if (
     !checkPrivateAccess(
       written,

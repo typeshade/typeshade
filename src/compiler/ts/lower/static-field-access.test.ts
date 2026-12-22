@@ -155,6 +155,16 @@ const rows: Record<string, readonly [string, number]> = {
     `${B}\nclass A extends B { K: f32 = 1.; }\nconst A_K: f32 = 2.;\n${h('return A.K;')}`,
     7,
   ],
+  'an enum after the namespace that is merged with it': [
+    `namespace E { export const Q: f32 = 5.; }\nenum E { K = 3 }\n${h('return f32(E.K) + E.Q;')}`,
+    8,
+  ],
+  'a class merged with a namespace in another block': [
+    `namespace N { export class A { static K: f32 = 7.; v: f32 = 0.; } }\n` +
+      `namespace N { export namespace A { export const Q: f32 = 3.; }\n` +
+      `export function f(): f32 { return A.K + A.Q; } }\n${h('return N.f();')}`,
+    10,
+  ],
   'a static getter that overrides a static field (issue 2806)': [
     `${B}\nclass A extends B { static get K(): f32 { return 1.; } }\n${h('return A.K + B.K * 10.;')}`,
     71,
@@ -214,6 +224,19 @@ describe('a member that nothing declares is no other declaration of its emitted 
         'a public member of "A".',
     ]);
     expect(editor).toContain(compiler[0]!);
+  });
+
+  it('compile() names the class as written where a getter has no setter', () => {
+    const { compiler } = bothHalves(
+      program(
+        'namespace N { class A { static get K(): f32 { return 1.; } v: f32 = 0.; }\n' +
+          `export function f(): f32 { A.K = 2.; return 1.; } }\n${h('return N.f();')}`,
+      ),
+    );
+    expect(compiler).toEqual([
+      'typeshade TS8035: "A.K" has a getter and no setter, so it cannot be assigned. Declare ' +
+        '"set K(value)" beside the getter.',
+    ]);
   });
 
   it('both halves say that a readonly static of two namespaces cannot change', () => {
