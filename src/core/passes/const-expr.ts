@@ -207,7 +207,7 @@ export function constTable(
   return consts;
 }
 
-export const floatingEnvs = (m: ModuleDecl): Env[] =>
+const floatingEnvs = (m: ModuleDecl): Env[] =>
   [Number, Math.fround].map((round) => ({
     consts: constTable(m, round),
     memo: new WeakMap(),

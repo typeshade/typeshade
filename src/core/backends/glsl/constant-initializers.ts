@@ -1,8 +1,7 @@
 import type { Expr, ModuleDecl } from '../../ir/nodes.js';
-import { floatingEnvs, spellConstant } from '../../passes/const-expr.js';
-import { eachExpr } from '../../ir/visit.js';
+import { constTable, spellConstant } from '../../passes/const-expr.js';
 import { liftRunTimeConstants } from '../../passes/const-lift.js';
-import { constValue, type Components } from '../../passes/const-value.js';
+import { constValue, type Env } from '../../passes/const-value.js';
 import { mapExpr } from '../../passes/opt/ir-transform.js';
 import { BIT_HELPER_OF } from '../glsl-bits.js';
 import { intHelperUses, type IntHelperUse } from '../glsl-int.js';
@@ -14,25 +13,11 @@ function callsHelper(e: Expr): boolean {
   return uses.length > 0;
 }
 
-const same = (a: Components, b: Components | undefined): boolean =>
-  b !== undefined && a.length === b.length && a.every((x, i) => x === b[i]);
-
-function hasOnlyAbstractFloats(e: Expr): boolean {
-  let abstract = true;
-  eachExpr(e, (x) => {
-    if (x.op === 'constref' || x.op === 'construct' || (x.op === 'call' && x.fn === 'f32'))
-      abstract = false;
-  });
-  return abstract;
-}
-
 export function settleConstantInitializers(m: ModuleDecl): ModuleDecl {
-  const envs = floatingEnvs(m);
+  const integers: Env = { consts: constTable(m) };
   const settle = (e: Expr): Expr => {
-    if (!callsHelper(e)) return e;
-    const [exact, single] = envs.map((env) => constValue(e, env));
-    const known = exact !== undefined && (hasOnlyAbstractFloats(e) || same(exact, single));
-    return known ? spellConstant(exact, e.type) : e;
+    const value = callsHelper(e) ? constValue(e, integers) : undefined;
+    return value === undefined ? e : spellConstant(value, e.type);
   };
   const evaluated: ModuleDecl = {
     ...m,

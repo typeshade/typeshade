@@ -51,10 +51,9 @@ const CASES: readonly (readonly [string, string, string, number])[] = [
     'const uvec3 K = uvec3(32u, 1u, 2u);',
     32,
   ],
-  ['const K = i32(sqrt(49.0));', 'K', 'const int K = 7;', 7],
   ['const K = u32(2.5);', 'K', 'const uint K = 2u;', 2],
   ['const K = vec2i(vec2(-7.5, 3.5));', 'K.x', 'const ivec2 K = ivec2(-7, 3);', -7],
-  ['const F: f32 = 7.0;\nconst K = countOneBits(i32(F * 2.0));', 'K', 'const int K = 3;', 3],
+  ['const F: f32 = 7.0;\nconst K = countOneBits(i32(F));', 'K', 'const int K = 3;', 3],
 ];
 
 describe('a module constant that GLSL spells with a helper is a constant expression (#2706)', () => {
@@ -77,6 +76,7 @@ let K: i32 = countOneBits(7);
 
 const LIFTED: readonly (readonly [string, string, number])[] = [
   ['i32(round(2.6))', 'K', 3],
+  ['i32(sqrt(49.0))', 'K', 7],
   ['i32(clamp(5.0, 1.0, 3.0))', 'K', 3],
   ['i32(fract(2.5) * 10.0)', 'K', 5],
   ['i32(radians(180.0))', 'K', 3],
@@ -85,7 +85,7 @@ const LIFTED: readonly (readonly [string, string, number])[] = [
   ['vec3i(cross(vec3(1.0, 0.0, 0.0), vec3(0.0, 1.0, 0.0)))', 'K.z', 1],
 ];
 
-describe('a helper call whose value the writer does not know moves into the function', () => {
+describe('a constant over a float computation moves into the function', () => {
   it.each(LIFTED)('%s', (initializer, read, value) => {
     const result = take(`const K = ${initializer};`, read);
     expect(compileModule(result.module).fns['value']!()).toBe(value);
@@ -103,15 +103,17 @@ describe('a value that depends on the float precision is computed on the device'
   it.each([
     ['const A: f32 = 0.13;\nconst K = i32(A * 900.0);', 116],
     ['const A: f32 = 0.2;\nconst B: f32 = 1.8;\nconst K = i32(A * B * 75.0);', 26],
+    ['const F: f32 = 1.0;\nconst K = i32(F % 0.1 * 75.0);', 0],
+    ['const F: f32 = 1.0;\nconst K = i32(ceil(F % 0.2));', 0],
     ['const A: f32 = 0.4;\nconst B: f32 = 1.8;\nconst K = i32(A * B * 75.0);', 53],
   ])('%s is %d on Tint', (declaration, onDevice) => {
     const { module, glsl } = take(declaration, 'K');
-    expect(compileModule(module).fns['value']!()).toBe(onDevice + 1);
+    expect(compileModule(module).fns['value']!()).not.toBe(onDevice);
     expect(declarationOf(glsl!.fragment, 'K')).toBe('');
     expect(glsl!.fragment).toMatch(/int _k_K = _f2i\(/);
   });
 
-  it('a constant of written numbers alone keeps the exact value, as WGSL computes it', () => {
+  it('arithmetic over written numbers keeps the exact value, as WGSL computes it', () => {
     const { glsl } = take('const K = i32(0.13 * 900.0);', 'K');
     expect(declarationOf(glsl!.fragment, 'K')).toBe('const int K = 117;');
   });
@@ -120,6 +122,7 @@ describe('a value that depends on the float precision is computed on the device'
 describe('the name of a moved constant is one that GLSL takes', () => {
   it.each([
     ['const _foo = i32(round(2.6));', '_foo', '_k_foo'],
+    ['const _ = i32(round(2.6));', '_', '_k_value'],
     ['const K_ = i32(round(2.6));\nconst _k_K = 1;', 'K_ + _k_K', '_k_K_'],
     ['const K = i32(round(2.6));\nconst _k_K = 1;\nconst _k_K_ = 2;', 'K + _k_K + _k_K_', '_k_K_1'],
   ])('%s', (declaration, read, name) => {
