@@ -400,6 +400,11 @@ const held: readonly Case[] = [
     'const g = R.write; s = R.held(q) * 10.; s += g(q); s += R.held(q);',
   ],
   [
+    'a static method, assigned to a setter that calls it with its own array',
+    'class H { q: array<Cell, 2> = [new Cell(), new Cell()]; n: f32 = 0.; set all(f: Go) { f(this.q); } }',
+    'const k = new H(); k.all = S.no; s = k.q[0].v * 10. + k.q[1].v;',
+  ],
+  [
     'an element of an array with no written type',
     'function h(q: array<Cell, 2>, i: i32): void { const fs = [S.go, S.no]; fs[i](q); }',
     'h(q, 1);',
