@@ -17,13 +17,47 @@ export interface DiskEntry {
 }
 
 export interface DiskFs {
-  readFileSync(path: string, encoding: 'utf8'): string;
+  readFileSync(path: string): Uint8Array;
   statSync(path: string, options: { throwIfNoEntry: false }): DiskStats | undefined;
   readdirSync(path: string, options: { withFileTypes: true }): readonly DiskEntry[];
   realpathSync(path: string): string;
 }
 
 const BUNDLED = 'bundled:';
+
+const UTF8_BOM = [0xef, 0xbb, 0xbf];
+const UTF16_LE_BOM = [0xff, 0xfe];
+const UTF16_BE_BOM = [0xfe, 0xff];
+
+const startsWith = (bytes: Uint8Array, mark: readonly number[]): boolean =>
+  mark.every((byte, at) => bytes[at] === byte);
+
+export function decodeText(bytes: Uint8Array): string {
+  if (startsWith(bytes, UTF16_LE_BOM)) return new TextDecoder('utf-16le').decode(bytes.subarray(2));
+  if (startsWith(bytes, UTF16_BE_BOM)) return new TextDecoder('utf-16be').decode(bytes.subarray(2));
+  const body = startsWith(bytes, UTF8_BOM) ? bytes.subarray(3) : bytes;
+  return new TextDecoder('utf-8', { ignoreBOM: true }).decode(body);
+}
+
+const swapCase = (path: string): string =>
+  path.replace(/\w/g, (letter) =>
+    letter === letter.toUpperCase() ? letter.toLowerCase() : letter.toUpperCase(),
+  );
+
+export function caseSensitiveFileNames(
+  fs: Pick<DiskFs, 'statSync'>,
+  platform: string,
+  probe: string,
+): boolean {
+  if (platform === 'win32') return false;
+  const swapped = swapCase(probe);
+  if (swapped === probe) return true;
+  try {
+    return fs.statSync(swapped, { throwIfNoEntry: false }) === undefined;
+  } catch {
+    return true;
+  }
+}
 
 const inBundle = (path: string): boolean => path.startsWith(BUNDLED);
 
@@ -59,7 +93,7 @@ export function diskFileSystem(fs: DiskFs): FileSystemCallbacks {
     readFile: (path) => {
       if (inBundle(path)) return serverFS.useOS;
       try {
-        return fs.readFileSync(path, 'utf8');
+        return decodeText(fs.readFileSync(path));
       } catch {
         return undefined;
       }

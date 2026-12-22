@@ -67,14 +67,6 @@ export function startReactorFromDisk(): WasmReactorInstance | undefined {
   return running?.instance;
 }
 
-export function reactorModule(): WasmModule | undefined {
-  return running?.module ?? stopped;
-}
-
-export function separateReactor(module: WasmModule): WasmReactorInstance {
-  return instantiateWasmSync(module, QUIET);
-}
-
 export function stopReactor(): void {
   if (running === undefined) return;
   stopped = running.module;

@@ -1,5 +1,3 @@
-import type { FileSystemCallbacks } from 'typescript/fs';
-import { diskFileSystem, type DiskFs } from './disk-file-system.js';
 import { WASM_PACKAGE, wasmPackageMissing } from './wasm-version.js';
 export type WasmOnDisk =
   | { readonly bytes: Uint8Array; readonly version: string; readonly typescriptVersion: string }
@@ -10,7 +8,6 @@ export interface CompilerHost {
   readonly syncWasmStart: boolean;
   nativeTransportResolves(): boolean;
   wasmOnDisk(): WasmOnDisk | undefined;
-  diskFileSystem(): FileSystemCallbacks | undefined;
   nodeModule<T>(id: string): T | undefined;
 }
 
@@ -74,7 +71,6 @@ function readWasmOnDisk(process: NodeLikeProcess): WasmOnDisk | undefined {
 
 export function hostOf(process: NodeLikeProcess | undefined): CompilerHost {
   let native: boolean | undefined;
-  let disk: FileSystemCallbacks | undefined;
   return {
     cwd: process?.cwd(),
     syncWasmStart: process !== undefined || !('document' in globalThis),
@@ -85,10 +81,6 @@ export function hostOf(process: NodeLikeProcess | undefined): CompilerHost {
         process.getBuiltinModule('node:child_process') !== undefined &&
         platformBinaryResolves(process)),
     wasmOnDisk: () => (process === undefined ? undefined : readWasmOnDisk(process)),
-    diskFileSystem: () =>
-      process === undefined
-        ? undefined
-        : (disk ??= diskFileSystem(process.getBuiltinModule('node:fs') as DiskFs)),
     nodeModule: <T>(id: string) => process?.getBuiltinModule(id) as T | undefined,
   };
 }

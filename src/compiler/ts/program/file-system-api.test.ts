@@ -1,9 +1,13 @@
 import { serverFS } from 'typescript/fs';
 import type { FileSystemCallbacks } from 'typescript/fs';
-import { describe, expect, it } from 'bun:test';
+import { afterEach, describe, expect, it, spyOn } from 'bun:test';
+import { WasmTransport } from 'typescript/wasm';
 import { withSourceUnit } from './compile-unit.js';
+import { compilerHost } from './compiler-host.js';
 import { withFileSystemApi } from './file-system-api.js';
+import { resetCompilerTransport } from './init-compiler.js';
 import { withSharedApi } from './session.js';
+import { runningReactor, stoppedReactorModule } from './wasm-reactor.js';
 
 const FILES = new Map([
   ['/app/tsconfig.json', '{ "extends": "./base.json", "compilerOptions": { "strict": true } }'],
@@ -24,6 +28,10 @@ const FROM_MEMORY: FileSystemCallbacks = {
   writeFile: serverFS.error,
   removeFile: serverFS.error,
 };
+
+afterEach(() => {
+  resetCompilerTransport();
+});
 
 describe('withFileSystemApi', () => {
   it('reads a configuration and its extends from the callbacks, not from the disk', () => {
@@ -58,5 +66,36 @@ describe('withFileSystemApi', () => {
     expect(
       withSourceUnit('after.ts', 'export const a = 1;\n', (unit) => unit.syntaxErrors),
     ).toEqual([]);
+  });
+
+  it('starts no shared reactor and keeps no module when none ran before it', () => {
+    resetCompilerTransport();
+    withFileSystemApi('/app', FROM_MEMORY, () => undefined);
+    expect(runningReactor()).toBeUndefined();
+    expect(stoppedReactorModule()).toBeUndefined();
+  });
+
+  it('closes the transport of its own reactor after a return and after a throw', () => {
+    const closed = new Set<WasmTransport>();
+    const original = WasmTransport.prototype.close;
+    const close = spyOn(WasmTransport.prototype, 'close').mockImplementation(function (
+      this: WasmTransport,
+    ) {
+      closed.add(this);
+      original.call(this);
+    });
+    try {
+      withFileSystemApi('/app', FROM_MEMORY, () => undefined);
+      expect(() =>
+        withFileSystemApi('/app', FROM_MEMORY, () => {
+          throw new Error('the reader failed');
+        }),
+      ).toThrow('the reader failed');
+      const own = compilerHost().nativeTransportResolves() ? 0 : 2;
+      expect(closed.size).toBe(own);
+      for (const transport of closed) expect(Reflect.get(transport, 'closed')).toBe(true);
+    } finally {
+      close.mockRestore();
+    }
   });
 });

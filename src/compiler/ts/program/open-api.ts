@@ -2,6 +2,7 @@ import { API } from 'typescript/sync';
 import { WasmTransport } from 'typescript/wasm';
 import type { WasmReactorInstance } from 'typescript/wasm';
 import { compilerHost } from './compiler-host.js';
+import { diskAccessOf } from './node-disk.js';
 import { CompilerNotInitialized } from './not-initialized.js';
 import {
   reactorPoisoned,
@@ -35,7 +36,13 @@ function onReactor(instance: WasmReactorInstance): OpenedApi {
   let transport: WasmTransport;
   try {
     const host = compilerHost();
-    transport = new WasmTransport({ instance, cwd: host.cwd, fs: host.diskFileSystem() });
+    const disk = diskAccessOf(host);
+    transport = new WasmTransport({
+      instance,
+      cwd: host.cwd,
+      fs: disk?.callbacks,
+      useCaseSensitiveFileNames: disk?.useCaseSensitiveFileNames,
+    });
   } catch (error) {
     stopReactor();
     throw new CompilerNotInitialized('stopped', error);

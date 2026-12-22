@@ -2,9 +2,15 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import * as fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { serverFS } from 'typescript/fs';
 import type { FileSystemCallbacks, FileSystemEntries, FileSystemStat } from 'typescript/fs';
-import { diskFileSystem, type DiskFs } from './disk-file-system.js';
+import {
+  caseSensitiveFileNames,
+  decodeText,
+  diskFileSystem,
+  type DiskFs,
+} from './disk-file-system.js';
 
 function callback(
   callbacks: FileSystemCallbacks,
@@ -30,6 +36,7 @@ describe('diskFileSystem', () => {
     fs.mkdirSync(join(root, 'dir'));
     fs.writeFileSync(join(root, 'dir', 'a.ts'), 'export const a = 1;\n');
     fs.writeFileSync(join(root, 'empty.ts'), '');
+    fs.writeFileSync(join(root, 'bom.ts'), new Uint8Array([0xef, 0xbb, 0xbf, 0x6c, 0x65, 0x74]));
     fs.symlinkSync(join(root, 'dir'), join(root, 'linked-dir'));
     fs.symlinkSync(join(root, 'empty.ts'), join(root, 'linked-file.ts'));
     fs.symlinkSync(join(root, 'nowhere'), join(root, 'dangling'));
@@ -42,6 +49,10 @@ describe('diskFileSystem', () => {
   it('reads a file on disk, and an empty file as an empty text', () => {
     expect(readFile(join(root, 'dir', 'a.ts'))).toBe('export const a = 1;\n');
     expect(readFile(join(root, 'empty.ts'))).toBe('');
+  });
+
+  it('reads a file without its UTF-8 byte order mark', () => {
+    expect(readFile(join(root, 'bom.ts'))).toBe('let');
   });
 
   it('reads a missing file as undefined', () => {
@@ -59,7 +70,7 @@ describe('diskFileSystem', () => {
 
   it('lists a directory by kind, follows its links and leaves out a dangling one', () => {
     const listed = entries(root) as FileSystemEntries;
-    expect([...listed.files].sort()).toEqual(['empty.ts', 'linked-file.ts']);
+    expect([...listed.files].sort()).toEqual(['bom.ts', 'empty.ts', 'linked-file.ts']);
     expect([...listed.directories].sort()).toEqual(['dir', 'linked-dir']);
     expect([...(listed.symlinks ?? [])].sort()).toEqual(['linked-dir', 'linked-file.ts']);
   });
@@ -89,5 +100,53 @@ describe('diskFileSystem', () => {
   it('refuses a write and a removal', () => {
     expect(disk.writeFile).toBe(serverFS.error);
     expect(disk.removeFile).toBe(serverFS.error);
+  });
+});
+
+describe('decodeText', () => {
+  const bytes = (...values: number[]): Uint8Array => new Uint8Array(values);
+
+  it('decodes UTF-8 with and without a byte order mark, as the native compiler reads it', () => {
+    expect(decodeText(bytes(0x6c, 0xc3, 0xbc))).toBe('lü');
+    expect(decodeText(bytes(0xef, 0xbb, 0xbf, 0x6c, 0xc3, 0xbc))).toBe('lü');
+  });
+
+  it('decodes UTF-16 by its byte order mark, little and big endian', () => {
+    expect(decodeText(bytes(0xff, 0xfe, 0x6c, 0x00, 0xfc, 0x00))).toBe('lü');
+    expect(decodeText(bytes(0xfe, 0xff, 0x00, 0x6c, 0x00, 0xfc))).toBe('lü');
+  });
+
+  it('keeps an empty file empty', () => {
+    expect(decodeText(bytes())).toBe('');
+    expect(decodeText(bytes(0xef, 0xbb, 0xbf))).toBe('');
+  });
+});
+
+describe('caseSensitiveFileNames', () => {
+  const statsOf = (existing: readonly string[]): Pick<DiskFs, 'statSync'> => ({
+    statSync: (path) =>
+      existing.includes(path)
+        ? { mode: 0, size: 0, mtime: new Date(0), isFile: () => true, isDirectory: () => false }
+        : undefined,
+  });
+
+  it('is false on Windows, as the native host has it', () => {
+    expect(caseSensitiveFileNames(statsOf([]), 'win32', '/a/Probe.ts')).toBe(false);
+  });
+
+  it('is false where the probe file answers under its swapped case, and true where it does not', () => {
+    expect(caseSensitiveFileNames(statsOf(['/A/pROBE.TS']), 'darwin', '/a/Probe.ts')).toBe(false);
+    expect(caseSensitiveFileNames(statsOf([]), 'linux', '/a/Probe.ts')).toBe(true);
+  });
+
+  it('is true for a probe with no letter to swap', () => {
+    expect(caseSensitiveFileNames(statsOf(['/1/2']), 'darwin', '/1/2')).toBe(true);
+  });
+
+  it('reads this disk as the native host does: case-sensitive on Linux', () => {
+    const probe = fileURLToPath(import.meta.url);
+    expect(caseSensitiveFileNames(fs as unknown as DiskFs, process.platform, probe)).toBe(
+      process.platform === 'linux',
+    );
   });
 });
