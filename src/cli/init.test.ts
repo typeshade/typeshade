@@ -69,10 +69,12 @@ describe('explicit project initialization (0085)', () => {
     const scripts = (
       JSON.parse(a.files['/app/package.json']!) as { scripts: Record<string, string> }
     ).scripts;
-    expect(scripts.prepare).toBe('tshc sync --allow-empty && echo ready');
-    expect(scripts.build).toBe('tshc sync --allow-empty && tshc check --allow-empty && vite build');
+    expect(scripts.prepare).toBe('typeshade sync --allow-empty && echo ready');
+    expect(scripts.build).toBe(
+      'typeshade sync --allow-empty && typeshade check --allow-empty && vite build',
+    );
     expect(scripts['type-check']).toBe(
-      'tshc sync --allow-empty && tshc check --allow-empty && tsc --noEmit',
+      'typeshade sync --allow-empty && typeshade check --allow-empty && tsc --noEmit',
     );
     expect(a.files['/app/vite.config.ts']).toContain('typeshade()');
     const before = { ...a.files };
@@ -81,6 +83,67 @@ describe('explicit project initialization (0085)', () => {
     expect(a.writes).toEqual([]);
     expect(a.files).toEqual(before);
   });
+
+  it('adds both packages at the running version, each where it is missing', () => {
+    const a = app();
+    expect(a.run()).toBe(0);
+    expect(json(a.files['/app/package.json']!).devDependencies).toEqual({
+      vite: '^7',
+      typeshade: 'test',
+      '@typeshade/cli': 'test',
+    });
+    const b = app({
+      'package.json': JSON.stringify({
+        dependencies: { typeshade: '^0.1.0', vite: '^7' },
+        devDependencies: { '@typeshade/cli': '0.1.0' },
+      }),
+    });
+    expect(b.run()).toBe(0);
+    const written = json(b.files['/app/package.json']!);
+    expect(written.dependencies).toEqual({ typeshade: '^0.1.0', vite: '^7' });
+    expect(written.devDependencies).toEqual({ '@typeshade/cli': '0.1.0' });
+  });
+
+  it('replaces the scripts an earlier init wrote, once', () => {
+    const before = 'tshc sync --allow-empty && tshc check --allow-empty';
+    const a = app({
+      'package.json': JSON.stringify({
+        type: 'module',
+        devDependencies: { vite: '^7' },
+        scripts: {
+          prepare: 'tshc sync --allow-empty && echo ready',
+          build: `${before} && vite build`,
+          typecheck: `${before} && tsc --noEmit -p ./tsconfig.json`,
+          'type-check': before,
+        },
+      }),
+    });
+    expect(a.run()).toBe(0);
+    const now = 'typeshade sync --allow-empty && typeshade check --allow-empty';
+    expect(json(a.files['/app/package.json']!).scripts).toEqual({
+      prepare: 'typeshade sync --allow-empty && echo ready',
+      build: `${now} && vite build`,
+      typecheck: `${now} && tsc --noEmit -p ./tsconfig.json`,
+      'type-check': now,
+    });
+    a.writes.length = 0;
+    expect(a.run()).toBe(0);
+    expect(a.writes).toEqual([]);
+  });
+
+  it.each(['tshc sync', 'tshc sync && echo ready', 'typeshade sync'])(
+    'reads a leading bare sync in prepare %s',
+    (prepare) => {
+      const a = app({
+        'package.json': JSON.stringify({ devDependencies: { vite: '^7' }, scripts: { prepare } }),
+      });
+      expect(a.run()).toBe(0);
+      const scripts = json(a.files['/app/package.json']!).scripts as Record<string, string>;
+      expect(scripts.prepare).toBe(
+        prepare.replace(/^(tshc|typeshade) sync/, 'typeshade sync --allow-empty'),
+      );
+    },
+  );
 
   it('preserves JSONC comments, inherited suffixes/excludes, existing plugins and CRLF', () => {
     const config =

@@ -5,8 +5,8 @@ import { ConfigDocument } from './config-edit.js';
 import { resolvePath, relativeTo } from './paths.js';
 import { configureVite } from './vite-config.js';
 
-const SYNC = 'tshc sync --allow-empty';
-const CHECK = 'tshc check --allow-empty';
+const SYNC = 'typeshade sync --allow-empty';
+const CHECK = 'typeshade check --allow-empty';
 const BEFORE_CHECK = `${SYNC} && ${CHECK}`;
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -34,17 +34,28 @@ function options(doc: ConfigDocument, path: string, host: CliHost): ts.ParsedCom
   return result;
 }
 
+function upgraded(script: string): string {
+  return script
+    .replace(/^tshc sync --allow-empty && tshc check --allow-empty(?= && |$)/, BEFORE_CHECK)
+    .replace(/^tshc sync --allow-empty(?= && |$)/, SYNC)
+    .replace(/^(?:tshc|typeshade) sync(?= && |$)/, SYNC);
+}
+
 function prefixed(value: unknown, prefix: string, fallback: string, label: string): string {
   if (value !== undefined && typeof value !== 'string')
     throw new Error(`${label} must be a string.`);
-  const original =
-    typeof value === 'string' ? value.replace(/^tshc sync(?= && |$)/, SYNC) : fallback;
+  const original = typeof value === 'string' ? upgraded(value) : fallback;
   if (original === prefix || original.startsWith(`${prefix} && `)) return original;
   return original ? `${prefix} && ${original}` : prefix;
 }
 
 /** Initialize a Vite host project, refusing every configuration conflict before writing. */
-export function initializeProject(root: string, host: CliHost, project?: string): number {
+export function initializeProject(
+  root: string,
+  host: CliHost,
+  version: string,
+  project?: string,
+): number {
   try {
     if (host.kind(root) !== 'directory') throw new Error(`${root}: expected a project directory.`);
     const originals = new Map<string, string | undefined>();
@@ -245,6 +256,11 @@ export function initializeProject(root: string, host: CliHost, project?: string)
           `package.json: scripts.${key}`,
         ),
       );
+    for (const name of ['typeshade', '@typeshade/cli'])
+      if (
+        ['dependencies', 'devDependencies'].every((table) => pkg.get([table, name]) === undefined)
+      )
+        pkg.set(['devDependencies', name], version);
     save(pkg);
 
     const viteName =

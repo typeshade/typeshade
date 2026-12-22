@@ -230,7 +230,8 @@ export function runCli(argv: readonly string[], host: CliHost, info: CliInfo): n
       );
       return 2;
     }
-    return initializeProject(resolvePath(host.cwd, args.paths[0] ?? '.'), host, args.project);
+    const root = resolvePath(host.cwd, args.paths[0] ?? '.');
+    return initializeProject(root, host, info.version, args.project);
   }
   if (args.project !== undefined) {
     host.stderr('tshc: --project belongs to tshc init.\n');
