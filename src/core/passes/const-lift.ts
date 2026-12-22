@@ -24,7 +24,7 @@ export function liftRunTimeConstants(
   m.externs?.forEach((x) => taken.add(x.name));
   const spelled = new Map<string, string>();
   const fresh = (name: string): string => {
-    const base = `_k_${name.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '')}`;
+    const base = `_k_${name.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'v'}`;
     let spelling = base;
     for (let i = 0; taken.has(spelling); i++) spelling = i === 0 ? `${base}_` : `${base}_${i}`;
     taken.add(spelling);
