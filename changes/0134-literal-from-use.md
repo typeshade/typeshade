@@ -1745,6 +1745,9 @@ number A12 is kept for pull request #2505, and A13 is in pull request #2642.
   past 2^31. `let v = u32(7); let c = 5; let x = v << c; return f32(c * 500000000);` gave 2500000000,
   as TypeScript, and gives -1794967296, with no diagnostic. `ii << c` with `ii: i32` gives that
   value before this amendment too. It is form 3 of the issue, and the fix of form 3 closes it.
+- [merge order] The orchestrating session decided on 2026-12-22 that pull request #2690 lands only
+  with or after the fix of form 3. No right value of `main` then becomes silently wrong. A test of
+  #2690 holds the program above and fails until form 3 is fixed.
 - [open] The fourth program of form 1 in the issue uses the number on the left
   (`let x = (c + 1) << t;` with `t` a `u32` tree). It keeps the value 2147483648.
 - [open] Forms 2 and 3 of the issue wait for pull request #2505.

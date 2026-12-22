@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { bothRefuse, bothTake } from '../../testing/both-halves.js';
+import { bothHalves, bothRefuse, bothTake } from '../../testing/both-halves.js';
 import { compileModule } from '../../core/oracle.js';
 import { optimizeAt, type OptLevel } from '../../core/passes/opt/optimize.js';
 import { emitModule } from '../../core/backends/wgsl.js';
@@ -113,6 +113,13 @@ describe('a use as a shift amount makes no written number a u32 (issue 1497, for
       '"c" is an i32 where another line reads it, and no operand of "c / 2" has a declared type, so the "/" does not say which division it is. Write "let c: i32 = 9" for the integer division.',
     );
     hold([['u32', `let c: i32 = 9; ${body}`, 1879048192]]);
+  });
+
+  it('arithmetic past 2^31 over an amount is right or refused, never silently wrong (form 3)', () => {
+    const source = program('f32', 'let c = 5; let x = vi << c; return f32(c * 500000000);');
+    const halves = bothHalves(source);
+    if (halves.compiler.length > 0) expect(halves.editor).toEqual(halves.compiler);
+    else expect(valuesOf(source)).toEqual(LEVELS.map(() => 2500000000));
   });
 
   it('the shift converts the amount to the u32 that WGSL needs', () => {
