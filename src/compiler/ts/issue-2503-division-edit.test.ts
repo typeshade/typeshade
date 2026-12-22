@@ -213,6 +213,16 @@ describe('the value of a named edit is followed to every place that reads it (#2
     );
   });
 
+  it('keeps the float edit of a counter whose start an f32 holds exactly', () => {
+    namesEdit([
+      `${N}let n = 0;\n  for (let q = d / 2; q < 1; q++) {\n    n += 1;\n  }\n  return n;`,
+      'd / 2',
+      'f32(d) / 2',
+      'i32',
+      5,
+    ]);
+  });
+
   it('names the i32 edit through the variable of a for that a bit operator reads', () => {
     namesEdit([
       `${C}for (let q = d / 3; ii < 5;) {\n    return q | 0;\n  }\n  return 0;`,

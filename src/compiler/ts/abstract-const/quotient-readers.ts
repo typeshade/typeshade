@@ -138,6 +138,9 @@ function unreadOf({ known, integerOver: _, ...q }: Quotient): Quotient {
   return { ...q, wraps: q.wraps || differs };
 }
 
+const laterOf = (q: Quotient): Quotient =>
+  q.type === 'f32' && settled(q) ? { ...unreadOf(q), roundedByAuthor: true } : unreadOf(q);
+
 export function readersAgree(
   e: ts.Node,
   q: Quotient,
@@ -193,7 +196,7 @@ export function readersAgree(
     if (written !== undefined && !float) return agrees(q);
     const held = float ? rounded(q) : q;
     if (!ts.isIdentifier(p.name) || seen.has(p)) return agrees(q);
-    const value = storedAgain(p) ? unreadOf(held) : held;
+    const value = storedAgain(p) ? laterOf(held) : held;
     return usesOf(p).every((id) => readersAgree(id, value, new Set([...seen, p])));
   }
   if (ts.isReturnStatement(p)) {
@@ -230,7 +233,7 @@ export function readersAgree(
         return agrees(q);
       }
       if (written !== 'f32' || seen.has(param)) return true;
-      const held = storedAgain(param) ? unreadOf(rounded(q)) : rounded(q);
+      const held = storedAgain(param) ? laterOf(rounded(q)) : rounded(q);
       return usesOf(param).every((id) => readersAgree(id, held, new Set([...seen, param])));
     }
     if (callee === 'select') return index < 2 ? on(p, q) : agrees(q);
