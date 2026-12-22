@@ -1,20 +1,15 @@
 // Implements: Rule 7.10, Rule 8.8, Rule 8.25 (docs/language-design.md; traced in reqs/).
 import ts from 'typescript';
-import { methodWritesThis } from '../object-reference.js';
+import { methodWritesThis, readRunsAWrite } from '../object-reference.js';
 import { isPropertyName, Reader } from '../source-types.js';
 import { callbackWritesArray } from './callback-writes.js';
 import { originsOf, readsOf, type Declared } from './origins.js';
-import { ARRAY_MUTATORS, bare, fileFunction, writeTargets, writesAnObject } from './places.js';
-
-export interface MemberWrite {
-  readonly at: ts.Node;
-  readonly reads: readonly ts.Identifier[];
-}
+import { fileFunction } from './functions.js';
+import { ARRAY_MUTATORS, bare, writeTargets, writesAnObject } from './places.js';
 
 export interface ObjectWrites {
-  readonly members: readonly MemberWrite[];
+  readonly members: readonly ts.Node[];
   readonly wholeAt: readonly ts.Node[];
-  readonly wholeTargets: ReadonlySet<ts.Node>;
   readonly captured: boolean;
 }
 
@@ -25,9 +20,8 @@ export function objectWrites(
   sourceFile: ts.SourceFile,
 ): ObjectWrites {
   const reader = new Reader(sourceFile);
-  const members: MemberWrite[] = [];
+  const members: ts.Node[] = [];
   const wholeAt: ts.Node[] = [];
-  const wholeTargets = new Set<ts.Node>();
   let captured = false;
   const names = (id: ts.Identifier): boolean =>
     id.text === name && reader.declOf(name, id) === declared;
@@ -40,11 +34,10 @@ export function objectWrites(
       if (ts.isIdentifier(place)) {
         if (!names(place)) continue;
         wholeAt.push(n);
-        wholeTargets.add(place);
       } else reads.push(...readsBehind(place));
     }
     for (const object of objectsWrittenBy(n, sourceFile)) reads.push(...readsBehind(object));
-    if (reads.length > 0) members.push({ at: n, reads });
+    if (reads.length > 0) members.push(n);
     ts.forEachChild(n, (c) => scan(c, within));
   };
   const readsBehind = (place: ts.Expression): readonly ts.Identifier[] =>
@@ -52,10 +45,11 @@ export function objectWrites(
       ts.isIdentifier(root) ? readsOf(root, name, declared, reader) : [],
     );
   scan(body, false);
-  return { members, wholeAt, wholeTargets, captured };
+  return { members, wholeAt, captured };
 }
 
 export function objectsWrittenBy(n: ts.Node, sourceFile: ts.SourceFile): readonly ts.Expression[] {
+  if (ts.isPropertyAccessExpression(n)) return readRunsAWrite(n, sourceFile) ? [n.expression] : [];
   if (!ts.isCallExpression(n)) return [];
   const out: ts.Expression[] = [];
   if (ts.isPropertyAccessExpression(n.expression)) {
@@ -67,7 +61,7 @@ export function objectsWrittenBy(n: ts.Node, sourceFile: ts.SourceFile): readonl
     )
       out.push(n.expression.expression);
   }
-  const callee = fileFunction(n, sourceFile);
+  const callee = fileFunction(n);
   n.arguments.forEach((a, i) => {
     const q = callee?.parameters[i];
     if (q !== undefined && takesThePlace(q, sourceFile)) out.push(a);
@@ -111,40 +105,6 @@ export function isWrittenObjectParameter(
   WRITTEN.set(p, written);
   return written;
 }
-
-export function accessorMayWrite(name: string, sourceFile: ts.SourceFile): boolean {
-  let byName = ACCESSORS.get(sourceFile);
-  if (byName === undefined) ACCESSORS.set(sourceFile, (byName = new Map()));
-  const known = byName.get(name);
-  if (known !== undefined) return known;
-  byName.set(name, false);
-  let writes = false;
-  const scan = (n: ts.Node): void => {
-    if (writes) return;
-    if (writeTargets(n).length > 0) writes = true;
-    if (
-      ts.isCallExpression(n) &&
-      (ts.isPropertyAccessExpression(n.expression) || fileFunction(n, sourceFile) !== undefined)
-    )
-      writes = true;
-    ts.forEachChild(n, scan);
-  };
-  const visit = (n: ts.Node): void => {
-    if (
-      (ts.isGetAccessorDeclaration(n) || ts.isSetAccessorDeclaration(n)) &&
-      n.body !== undefined &&
-      (ts.isIdentifier(n.name) || ts.isPrivateIdentifier(n.name)) &&
-      n.name.text === name
-    )
-      scan(n.body);
-    ts.forEachChild(n, visit);
-  };
-  visit(sourceFile);
-  byName.set(name, writes);
-  return writes;
-}
-
-const ACCESSORS = new WeakMap<ts.SourceFile, Map<string, boolean>>();
 
 export function referenceOf(
   p: ts.ParameterDeclaration,

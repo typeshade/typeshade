@@ -85,7 +85,7 @@ proposal (BF), or needs a decision first.
 | CMP-012 | B    | Float constant arithmetic is written in five folders                                                                 | measured waste                                                               | L      | IC                   | Proposed                                           |
 | CMP-013 | B    | The `pushDiag` wrapper is declared again in 16 places                                                                | safe under the frozen test suite                                             | S      | IC                   | Proposed                                           |
 | CMP-014 | B    | A parenthesis stripper is defined 24 times and written inline 39 times                                               | measured waste                                                               | M      | IC                   | Proposed                                           |
-| CMP-015 | A    | `fileFunctionCalled` is an exact copy of `fileFunction`                                                              | safe under the frozen test suite                                             | S      | IC                   | Proposed                                           |
+| CMP-015 | A    | `lower/references.ts` holds an exact copy of `fileFunction`                                                          | safe under the frozen test suite                                             | S      | IC                   | Fixed in #2817                                     |
 | CMP-016 | A    | `writtenTarget` is copied verbatim                                                                                   | safe under the frozen test suite                                             | S      | IC                   | Proposed                                           |
 | CMP-017 | A    | `lower/function.ts` holds near-copies of two helpers of `lower/function/`                                            | measured waste                                                               | M      | IC                   | Proposed                                           |
 | CMP-018 | A    | `lower/array-methods.ts` and `array-methods/value-methods.ts` share three blocks                                     | measured waste                                                               | S      | IC                   | Proposed                                           |
@@ -450,14 +450,14 @@ K i32 and f32`.
   `lower/` can import it.
 - Pins: no test of a helper. Five copies are exported and have importers.
 
-#### CMP-015. `fileFunctionCalled` is an exact copy of `fileFunction`
+#### CMP-015. `lower/references.ts` holds an exact copy of `fileFunction`
 
 - Question: A. Classification: safe under the frozen test suite. Effort: S.
 - Sites: `lower/references.ts:31-59` and `object-reference/places.ts:72-100`.
 - Evidence:
   `diff <(sed -n 73,99p src/compiler/ts/object-reference/places.ts) <(sed -n 32,58p src/compiler/ts/lower/references.ts) | wc -l`
   gives 0.
-- Both are live. `fileFunction` has 16 call sites in 9 files. `fileFunctionCalled` has one, at
+- Both are live. `fileFunction` has 16 call sites in 9 files. The copy has one, at
   `lower/references.ts:66`.
 - Canonical owner: `object-reference/places.ts:72`. `lower/references.ts` imports
   `object-reference/written.ts` already.

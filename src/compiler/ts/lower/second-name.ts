@@ -88,7 +88,7 @@ export function secondNameOf(
   const list = decl.parent as ts.VariableDeclarationList;
   const isConst = (list.flags & ts.NodeFlags.Const) !== 0;
   const direct = bare(decl.initializer);
-  const from = ts.isIdentifier(direct) ? direct : aliasedCall(decl, sourceFile)?.argument;
+  const from = ts.isIdentifier(direct) ? direct : aliasedCall(decl)?.argument;
   const target = from === undefined ? undefined : scope.resolve(from.text);
   const refuse = (node: ts.Node, message: string): 'refused' => {
     pushDiag(diagnostics, sourceFile, node, message, TS_CODES.UNSUPPORTED);
@@ -101,7 +101,8 @@ export function secondNameOf(
     scope.chainAlias(from) === undefined &&
     (target.kind === 'local' || target.kind === 'param' || target.kind === 'binding') &&
     typeKey(target.type) === typeKey(type);
-  if (!sameType || !(plain || isPlaceChain(init))) {
+  const followed = !ts.isBinaryExpression(direct);
+  if (!sameType || !(plain || (followed && isPlaceChain(init)))) {
     if (
       optionalInner(type) === undefined &&
       optionalInner(init.type) === undefined &&

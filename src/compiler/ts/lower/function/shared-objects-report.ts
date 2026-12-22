@@ -35,21 +35,11 @@ export function reportSharedObjects(
   for (const again of reassignedObjects(node, sourceFile)) {
     say(
       again.node,
-      again.array !== undefined
-        ? `This statement may put another object in "${again.array}" inside the loop that ` +
-            `names its elements "${again.name}". A loop that must keep the array and the ` +
-            `objects it found is not supported yet (change 0142, stage 2). Loop over the ` +
-            `indexes, for (let i = 0; i < ${again.array}.length; i++), and read ` +
-            `${again.array}[i].`
-        : again.maybe === true
-          ? `"${again.name}" is assigned another object here, and a later write may still reach ` +
-            `the object it named until now. A name that names one object on one path and ` +
-            `another object on another is not supported yet (change 0142, stage 2). Declare a ` +
-            `local for the other object.`
-          : `"${again.name}" is assigned another object here, after a write to the object it ` +
-            `named until now. A name that stops naming the caller's object part of the way ` +
-            `through is not supported yet (change 0142, stage 2). Declare a local for the ` +
-            `other object.`,
+      `This statement may put another object in "${again.array}" inside the loop that ` +
+        `names its elements "${again.name}". A loop that must keep the array and the ` +
+        `objects it found is not supported yet (change 0142, stage 2). Loop over the ` +
+        `indexes, for (let i = 0; i < ${again.array}.length; i++), and read ` +
+        `${again.array}[i].`,
     );
   }
   const clean = errorsOf(diagnostics) === 0;

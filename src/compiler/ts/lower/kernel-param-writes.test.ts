@@ -7,7 +7,9 @@ const HEAD =
   '"use typeshade";\n' +
   'class In { w: f32 = 0.; }\n' +
   'class Cell { v: f32 = 0.; inner: In = new In(); tick(): void { this.v += 1.; } ' +
-  'self(): Cell { return this; } }\n' +
+  'self(): Cell { return this; } get next(): f32 { this.v += 1.; return this.v; } }\n' +
+  'namespace N { function set(c: Cell): void { c.v = 40.; } ' +
+  'export function go(c: Cell): void { set(c); } }\n' +
   'class Meter { v: f32 = 0.; tick(): f32 { return this.v; } }\n' +
   'function set(c: Cell): void { c.v = 3.; }\n' +
   'function setIn(c: In): void { c.w = 3.; }\n' +
@@ -44,7 +46,9 @@ describe('a kernel function that writes an object of the host (#2814)', () => {
     ['a method on a returned this', `${LOOP} c.self().tick();`],
     ['a second name from a choice', `${LOOP} const d = c ?? c; d.v = 1.;`],
     ['a part from a choice', `${LOOP} const d = c.inner ?? c.inner; d.w = 1.;`],
-    ['a list assignment of one object', `${LOOP} [c.v, c.inner.w] = [1., 2.];`],
+    ['a getter that writes this', `${LOOP} p[0] = c.next;`],
+    ['a getter on a second name', `${LOOP} const d = c ?? c; p[0] = d.next;`],
+    ['a function of a namespace', `${LOOP} N.go(c);`],
     ['a local function', `const s = (): void => { c.v = 4.; }; ${LOOP} s();`],
   ];
   it.each(struct)('refuses %s', (_, body) => {
@@ -58,6 +62,12 @@ describe('a kernel function that writes an object of the host (#2814)', () => {
     ['a fixed array of structs', 'q: array<Cell, 2>', `${LOOP} q[1].v = 2.;`],
     ['a loop name over a fixed array', 'q: array<Cell, 2>', `${LOOP} for (const e of q) e.v = 2.;`],
     ['a function handed to forEach', 'q: array<Cell, 2>', `${LOOP} q.forEach(set);`],
+    [
+      'a getter of a loop name',
+      'q: array<Cell, 2>',
+      `${LOOP} for (const e of q) { p[0] += e.next; }`,
+    ],
+    ['a getter of an element', 'q: array<Cell, 2>', `${LOOP} const e = q[1]; p[0] = e.next;`],
     ['a loop over a choice', 'q: array<Cell, 2>', `${LOOP} for (const e of q ?? q) e.v = 2.;`],
   ];
   it.each(array)('refuses a write of %s', (_, params, body) => {
@@ -72,6 +82,13 @@ describe('a kernel function that writes an object of the host (#2814)', () => {
     const halves = bothHalves(source);
     expect(halves.compiler).toEqual([`typeshade TS8018: ${refusal('c')}`]);
     expect(halves.editor).toEqual(halves.compiler);
+  });
+
+  it('refuses each target of a list assignment', () => {
+    bothRefuse(kernel('c: Cell', `${LOOP} [c.v, c.inner.w] = [1., 2.];`), 'TS8018', [
+      refusal('c'),
+      refusal('c'),
+    ]);
   });
 
   it('refuses each write of each parameter', () => {
@@ -113,6 +130,7 @@ describe('a kernel function that writes an object of the host (#2814)', () => {
     ['an if', 'if (p[0] > 5.) { c = new Cell(); } c.v = 5.;'],
     ['an early return', 'if (p[0] > 5.) { c = new Cell(); return; } c.v = 5.;'],
     ['a loop', 'for (let i: u32 = 0; i < p.length; i++) { c = new Cell(); } c.v = 5.;'],
+    ['an if, before a getter', 'if (p[0] > 5.) { c = new Cell(); } p[0] = c.next;'],
   ])('refuses the assignment in %s before a write', (_, body) => {
     bothRefuse(kernel('c: Cell', body), 'TS8099', some);
   });
@@ -145,6 +163,15 @@ describe('what a kernel function still does with an object of the host (#2814)',
     ],
     ['holds a value in a local', `const s = c.v * 2.; p[0] = s; p[1] = s;`, [8, 8]],
   ];
+  it('takes a write after an assignment in each arm, on the CPU', () => {
+    const arms = 'if (q[0] > 1.) { c = new Cell(); } else { c = new Cell(); }';
+    const halves = bothHalves(
+      kernel('c: Cell, q: array<f32, 4>', `${LOOP} ${arms} c.v = 9.; p[0] = c.next;`),
+    );
+    expect(halves.compiler).toEqual([]);
+    expect(halves.editor.filter((d) => !d.includes('TS8070'))).toEqual([]);
+  });
+
   it.each(accepted)('%s', async (_, body, values) => {
     const source = kernel('c: Cell, q: array<f32, 4>', body);
     bothTake(source, onCpu);

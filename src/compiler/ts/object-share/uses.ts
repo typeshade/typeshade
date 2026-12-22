@@ -1,5 +1,6 @@
 import ts from 'typescript';
-import { accessorMayWrite, objectsWrittenBy } from '../object-reference/written.js';
+import { accessorWrites } from '../object-reference.js';
+import { objectsWrittenBy } from '../object-reference/written.js';
 import { Reader, isPropertyName, within } from '../source-types.js';
 import { bare, writeTargets } from '../object-reference/places.js';
 
@@ -73,8 +74,7 @@ export function objectWrittenAround(decl: ts.Node, sourceFile: ts.SourceFile): b
 
 export function accessorReceiver(n: ts.Node, sourceFile: ts.SourceFile): ts.Expression | undefined {
   if (!ts.isPropertyAccessExpression(n)) return undefined;
-  if (ts.isCallExpression(n.parent) && n.parent.expression === n) return undefined;
-  return accessorMayWrite(n.name.text, sourceFile) ? n.expression : undefined;
+  return accessorWrites(n, sourceFile) ? n.expression : undefined;
 }
 
 export function eachRunBy(

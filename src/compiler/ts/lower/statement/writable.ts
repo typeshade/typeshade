@@ -225,7 +225,8 @@ export function checkPlaceWritable(
     rules.kind === 'param' &&
     rules.name !== 'this' &&
     rules.space !== 'storage' &&
-    rules.reference !== true;
+    rules.reference !== true &&
+    !mayTakeReference(node, rules.name);
   if (copied) {
     pushDiag(diagnostics, sourceFile, node, copiedObjectWrite(rules.name), TS_CODES.ASSIGN_TARGET);
     return false;

@@ -1,5 +1,6 @@
 import ts from 'typescript';
 import { isReadonlyArrayOperator } from '../type-map/readonly-array.js';
+import { presenceOf } from './absent.js';
 
 const VALUE_TYPE =
   /^(f16|f32|f64|i32|u32|bool|number|boolean|string|Map|Set|ReadonlyMap|ReadonlySet|vec[234][fiuh]?|mat[234]x[234][fh]?|mat[234][fh]?|atomic|texture\w*|sampler\w*|builtin|location)$/;
@@ -45,14 +46,22 @@ export function writesAnObject(type: ts.TypeNode | undefined, sourceFile: ts.Sou
 
 export function bare(e: ts.Expression): ts.Expression {
   let x = e;
-  while (
-    ts.isParenthesizedExpression(x) ||
-    ts.isNonNullExpression(x) ||
-    ts.isAsExpression(x) ||
-    ts.isSatisfiesExpression(x)
-  )
-    x = x.expression;
-  return x;
+  for (;;) {
+    if (
+      ts.isParenthesizedExpression(x) ||
+      ts.isNonNullExpression(x) ||
+      ts.isAsExpression(x) ||
+      ts.isSatisfiesExpression(x)
+    )
+      x = x.expression;
+    else if (
+      ts.isBinaryExpression(x) &&
+      x.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken &&
+      presenceOf(x.left) === 'always'
+    )
+      x = x.left;
+    else return x;
+  }
 }
 
 export function rootOf(place: ts.Expression): { name: ts.Identifier; whole: boolean } | undefined {
@@ -68,36 +77,6 @@ export function rootOf(place: ts.Expression): { name: ts.Identifier; whole: bool
 }
 
 export const ARRAY_MUTATORS = new Set(['push', 'fill']);
-
-export function fileFunction(
-  call: ts.CallExpression,
-  sourceFile: ts.SourceFile,
-): ts.FunctionDeclaration | undefined {
-  const path: string[] = [];
-  let at: ts.Expression = call.expression;
-  while (ts.isPropertyAccessExpression(at)) {
-    path.unshift(at.name.text);
-    at = at.expression;
-  }
-  if (!ts.isIdentifier(at)) return undefined;
-  path.unshift(at.text);
-  let statements: readonly ts.Statement[] = sourceFile.statements;
-  for (const [i, name] of path.entries()) {
-    const last = i === path.length - 1;
-    let next: readonly ts.Statement[] | undefined;
-    for (const st of statements) {
-      if (last && ts.isFunctionDeclaration(st) && st.name?.text === name && st.body) return st;
-      if (!last && ts.isModuleDeclaration(st) && st.name.text === name) {
-        let b = st.body;
-        while (b !== undefined && ts.isModuleDeclaration(b)) b = b.body;
-        if (b !== undefined && ts.isModuleBlock(b)) next = b.statements;
-      }
-    }
-    if (next === undefined) return undefined;
-    statements = next;
-  }
-  return undefined;
-}
 
 export function writeTargets(node: ts.Node): readonly ts.Expression[] {
   if (ts.isBinaryExpression(node)) {

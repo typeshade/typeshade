@@ -1,7 +1,11 @@
 // Verifies: Rule 8.8, Rule 8.25 (docs/language-design.md; traced in reqs/).
 import { describe, expect, it } from 'bun:test';
-import { bothRefuse, bothTake } from '../../testing/both-halves.js';
+import ts from 'typescript';
+import type { FuncDecl } from '../../core/ir/nodes.js';
+import { bothHalves, bothRefuse, bothTake } from '../../testing/both-halves.js';
 import { compile } from './compile.js';
+import type { TsCompilerDiagnostic } from './diagnostic.js';
+import { refuseLostObjectWrites } from './lower/caller-object-writes.js';
 import { load } from '../../testing/growing-load.js';
 
 const HEAD = `"use typeshade";
@@ -11,6 +15,8 @@ class Cell {
   inner: In = new In();
   tick(): void { this.v += 1.; }
   self(): Cell { return this; }
+  look(): f32 { return this.v; }
+  get next(): f32 { this.v += 9.; return this.v; }
 }
 function set(c: Cell): void { c.v = 3.; }
 function bump(s: f32, c: Cell): f32 { c.v += 1.; return s + c.v; }
@@ -32,6 +38,11 @@ const later = (name: string): string =>
   `"${name}" is assigned another object here, and a later write may still reach the object it ` +
   `named until now. A name that names one object on one path and another object on another is ` +
   `not supported yet (change 0142, stage 2). Declare a local for the other object.`;
+
+const after = (name: string): string =>
+  `"${name}" is assigned another object here, after a write to the object it named until now. A ` +
+  `name that stops naming the caller's object part of the way through is not supported yet ` +
+  `(change 0142, stage 2). Declare a local for the other object.`;
 
 const forLoop = (fn: string, parameter: string, why: string, call: string): string =>
   `"${fn}" writes its parameter "${parameter}", and ${why}, which "${call}" does not support yet ` +
@@ -73,6 +84,19 @@ describe('a parameter assigned whole on some paths only (#2814)', () => {
     ['a local function that no one calls', 'const f = (): void => { c = new Cell(); }; c.v = 5.;'],
     ['a write by a function', 'if (n > 0) { c = new Cell(); } set(c);'],
     ['a write by a method', 'if (n > 0) { c = new Cell(); } c.tick();'],
+    ['a write by a getter', 'if (n > 0) { c = new Cell(); } const z = c.next;'],
+    [
+      'a write in a local function',
+      'if (n > 0) { c = new Cell(); } const f = (): void => { c.v = 5.; }; f();',
+    ],
+    [
+      'a loop that ends before',
+      'while (true) { if (n > 1) { break; } c = new Cell(); break; } c.v = 5.;',
+    ],
+    [
+      'several assignments, with one message',
+      'if (n > 0) { c = new Cell(); } if (n > 1) { c = new Cell(); } c.v = 1.; c.v = 2.;',
+    ],
   ];
   it.each(some)('refuses %s', (_, body) => {
     bothRefuse(
@@ -102,6 +126,27 @@ describe('a parameter assigned whole on some paths only (#2814)', () => {
       'switch (n) { case 1: { c = new Cell(); break; } default: { c = new Cell(); } } c.v = 5.;',
     ],
     ['in the arm that writes', 'if (n > 0) { c = new Cell(); c.v = 5.; }'],
+    ['in a while (true) that breaks', 'while (true) { c = new Cell(); break; } c.v = 5.;'],
+    ['in a for (;;) that breaks', 'for (;;) { c = new Cell(); break; } c.v = 5.;'],
+    [
+      'in a loop with a constant count',
+      'for (let i: u32 = 0; i < 2; i++) { c = new Cell(); } c.v = 5.;',
+    ],
+    [
+      'in both arms of a clause',
+      `switch (n) {
+         case 1: { if (n > 0) { c = new Cell(); break; } else { c = new Cell(); break; } }
+         default: { c = new Cell(); }
+       }
+       c.v = 5.;`,
+    ],
+    ['in a local function', 'const f = (): void => { c = new Cell(); }; f(); c.v = 5.;'],
+    ['before a function declared later', 'c = new Cell(); f(); function f(): void { c.v = 5.; }'],
+    ['before a read by a method', 'if (n > 0) { c = new Cell(); } const z = c.look();'],
+    [
+      'before a local function that reads',
+      'if (n > 0) { c = new Cell(); } const set = (d: Cell): f32 => d.v; const z = set(c);',
+    ],
   ];
   it.each(always)('runs an assignment %s, and keeps the object', async (_, body) => {
     expect(
@@ -128,6 +173,289 @@ describe('a second name from a choice (#2814)', () => {
     const source = called(`function h(c: Cell, e: Cell): void { ${body} }`, run);
     expect(written(source, 'h')).toContain('c');
     expect(await valueOf(source)).toBe(value);
+  });
+});
+
+describe('a getter that writes its object (#2814)', () => {
+  const reads: readonly (readonly [string, string, string])[] = [
+    ['a parameter', 'function h(q: array<Cell, 2>): f32 { return q[0].next; }', 'q'],
+    ['a second name', 'function h(q: array<Cell, 2>): f32 { const k = q[0]; return k.next; }', 'q'],
+    [
+      'a loop name',
+      'function h(q: array<Cell, 2>): f32 { let s = 0.; for (const k of q) { s = k.next; } return s; }',
+      'q',
+    ],
+  ];
+  it.each(reads)('writes the object of the caller through %s', async (_, h, name) => {
+    const source = called(h, `${CELLS} const s = h(q); return q[0].v * 10. + s;`);
+    expect(written(source, 'h')).toEqual([name]);
+    expect(await valueOf(source)).toBe(99);
+  });
+
+  it('refuses an assignment after the read', () => {
+    bothRefuse(
+      called(
+        'function h(c: Cell): f32 { const z = c.next; c = new Cell(); return z; }',
+        `${CELL} const z = h(d); return d.v;`,
+      ),
+      'TS8099',
+      after('c'),
+    );
+  });
+
+  it('refuses a loop name that is assigned on some paths', () => {
+    bothRefuse(
+      called(
+        `function h(q: array<Cell, 2>, n: u32): f32 {
+           let s = 0.;
+           for (let k of q) { if (n > 0) { k = new Cell(); } s += k.next; }
+           return s;
+         }`,
+        `${CELLS} return h(q, 1);`,
+      ),
+      'TS8099',
+      later('k'),
+    );
+  });
+
+  it('reads the class of the object, not the name of the getter', () => {
+    const source = called(
+      `class Still { v: f32 = 2.; get next(): f32 { return this.v; } }
+       function h(c: Still): f32 { return c.next; }`,
+      'return h(new Still());',
+    );
+    bothTake(source);
+    expect(written(source, 'h')).toEqual([]);
+  });
+
+  it('refuses it for a class of an imported file', () => {
+    const readDocument = (path: string): string | undefined =>
+      path.endsWith('lib.shade.ts')
+        ? `"use typeshade";
+export class Far { v: f32 = 0.; get next(): f32 { this.v += 1.; return this.v; } }`
+        : undefined;
+    bothRefuse(
+      `"use typeshade";
+import { Far } from './lib.shade';
+export function h(c: Far, n: u32): f32 { if (n > 0) { c = new Far(); } return c.next; }`,
+      'TS8099',
+      later('c'),
+      { fileName: '/a/a.shade.ts', compile: { readDocument } },
+    );
+  });
+});
+
+describe('a name that a namespace declares again (#2814)', () => {
+  const inside: readonly (readonly [string, string, string])[] = [
+    [
+      'a call',
+      `namespace N {
+         function set(c: Cell): void { c.v = 40.; }
+         export function go(q: array<Cell, 2>): void { set(q[0]); set(q[1]); }
+       }`,
+      'N.go(q);',
+    ],
+    [
+      'a function handed to forEach',
+      `namespace N {
+         function set(c: Cell): void { c.v = 40.; }
+         export function go(q: array<Cell, 2>): void { q.forEach(set); }
+       }`,
+      'N.go(q);',
+    ],
+    [
+      'a function of another block',
+      `namespace N { export function put(c: Cell): void { c.v = 40.; } }
+       namespace N { export function go(q: array<Cell, 2>): void { q.forEach(put); } }`,
+      'N.go(q);',
+    ],
+    [
+      'a function of the namespace around',
+      `namespace N {
+         function set(c: Cell): void { c.v = 40.; }
+         export namespace M { export function go(q: array<Cell, 2>): void { q.forEach(set); } }
+       }`,
+      'N.M.go(q);',
+    ],
+  ];
+  it.each(inside)('runs the nearest one for %s', async (_, declarations, call) => {
+    const source = called(declarations, `${CELLS} ${call} return q[0].v + q[1].v;`);
+    expect(await valueOf(source)).toBe(80);
+  });
+
+  it('leaves the object when the nearest one only reads', () => {
+    const source = called(
+      `namespace N {
+         function set(c: Cell): f32 { return c.v; }
+         export function go(c: Cell, n: u32): f32 { if (n > 0) { c = new Cell(); } const z = set(c); return z; }
+       }`,
+      `${CELL} return N.go(d, 1);`,
+    );
+    bothTake(source);
+    expect(written(source, 'N_go')).toEqual([]);
+  });
+});
+
+describe('a second name from a choice, and the object it names (#2814)', () => {
+  const replaced = (name: string, place: string): string =>
+    `"${name}" names "${place}", and this statement puts another object there while "${name}" is ` +
+    `still used. That is not supported yet (change 0142, stage 2). Read what you need from ` +
+    `"${name}" before this statement.`;
+  const wrong: readonly (readonly [string, string, string, string])[] = [
+    [
+      'its part',
+      'c: Cell, e: Cell',
+      'const k = c ?? e; const z = c.inner; k.inner = new In(); z.w = 5.;',
+      'c.inner',
+    ],
+    [
+      'the part of the first name',
+      'c: Cell, e: Cell',
+      'const k = c ?? e; const z = k.inner; c.inner = new In(); z.w = 5.;',
+      'k.inner',
+    ],
+    [
+      'an element',
+      'q: array<Cell, 2>',
+      'const k = q ?? q; const z = q[0]; k[0] = new Cell(); z.v = 5.;',
+      'q[0]',
+    ],
+  ];
+  it.each(wrong)('refuses a new object in %s', (_, params, body, place) => {
+    bothRefuse(`${HEAD}function h(${params}): void { ${body} }`, 'TS8099', replaced('z', place));
+  });
+
+  it('writes an element of the first operand', async () => {
+    const source = called(
+      'function h(q: array<Cell, 2>): void { const k = q ?? q; const z = k[1]; z.tick(); set(z); z.tick(); }',
+      `${CELLS} h(q); return q[1].v;`,
+    );
+    expect(await valueOf(source)).toBe(4);
+  });
+
+  it('writes the first operand alone', async () => {
+    const source = called(
+      'function h(c: Cell, e: Cell): void { const k = c ?? e; k.v = 5.; }',
+      `${CELL} h(d, e); return d.v * 10. + e.v;`,
+    );
+    expect(written(source, 'h')).toEqual(['c']);
+    expect(await valueOf(source)).toBe(52);
+  });
+});
+
+describe('a value that a function writes, and an object that it does not (#2814)', () => {
+  const SC = `"use typeshade";
+class SC { v: f32 = 0.; vs: array<vec4, 2> = [vec4(0.), vec4(0.)]; }
+`;
+  const ptr = 'var _u0_x: vec4<f32> = (*c).vs[0u];\n  _u0_x.x = 5.0;';
+  const only: readonly (readonly [string, string, string])[] = [
+    [
+      'an object the function makes',
+      'const n = new SC(); const k = n ?? c; k.v = 5.; return k.v;',
+      'fn main() {\n  out[0] = 5.0;\n}',
+    ],
+    [
+      'a vector of the array',
+      'let s = 0.; for (let x of c.vs) { x.x = 5.; s += x.x; } return s;',
+      ptr,
+    ],
+    [
+      'a vector of a choice',
+      'let s = 0.; for (let x of c.vs ?? c.vs) { x.x = 5.; s += x.x; } return s;',
+      ptr,
+    ],
+  ];
+  const spaces = ['uniform<SC>', 'storage<SC>', "storage<SC, 'read_write'>"];
+  it.each(
+    only.flatMap(([name, body, emit]) => spaces.map((space) => [name, space, body, emit] as const)),
+  )('takes %s, with the parameter in %s', (_, space, body, emit) => {
+    const source = `${SC}declare const qs: ${space};
+declare const out: storage<array<f32>, 'read_write'>;
+function h(c: SC): f32 { ${body} }
+@compute([1]) export function main(): void { out[0] = h(qs); }`;
+    bothTake(source);
+    const { wgsl } = compile(source);
+    expect(wgsl).toContain(emit);
+    const access = { 'uniform<SC>': 'uniform, SC', 'storage<SC>': 'storage, SC, read' }[space];
+    if (emit === ptr)
+      expect(wgsl).toContain(`fn h(c: ptr<${access ?? 'storage, SC, read_write'}>) -> f32 {`);
+  });
+
+  it('takes a loop over vectors after an assignment on one path', async () => {
+    const source = called(
+      `class VV { vs: array<vec3, 2> = [vec3(1., 1., 1.), vec3(1., 1., 1.)]; }
+       function h(c: VV, n: u32): f32 {
+         let s = 0.;
+         if (n > 5) { c = new VV(); }
+         for (let x of c.vs) { x.x = 5.; s += x.x; }
+         return s;
+       }`,
+      'return h(new VV(), 1);',
+    );
+    expect(await valueOf(source)).toBe(10);
+  });
+});
+
+describe('an array method on an asserted array (#2814)', () => {
+  it.each(['q!', '(q as array<Cell, 2>)', '(q ?? z)'])('writes each element of %s', async (on) => {
+    const source = called(
+      `function h(q: array<Cell, 2>, z: array<Cell, 2>): void { ${on}.forEach(set); }`,
+      `${CELLS} const z: array<Cell, 2> = [new Cell(), new Cell()]; h(q, z); return q[0].v * 10. + q[1].v + z[0].v;`,
+    );
+    expect(await valueOf(source)).toBe(33);
+  });
+
+  it('runs an accumulator that its function replaces with a new object', async () => {
+    const source = called(
+      `function ac(a: Cell, c: Cell): Cell { a.v += c.v; const n = new Cell(); n.v = a.v + 1.; return n; }
+       function h(q: array<Cell, 2>): f32 { return q.reduce(ac, new Cell()).v; }`,
+      `${CELLS} q[0].v = 2.; q[1].v = 3.; return h(q);`,
+    );
+    expect(await valueOf(source)).toBe(7);
+  });
+});
+
+describe('the check of the lowered functions (#2814)', () => {
+  it('refuses a write to a copy that the reading of the source missed', () => {
+    const at = { op: 'param', name: 'c', type: { kind: 'struct', name: 'Cell' } } as const;
+    const lowered: FuncDecl = {
+      name: 'h',
+      params: [{ name: 'c', type: at.type }],
+      ret: { kind: 'void' },
+      body: [
+        {
+          s: 'assign',
+          target: { op: 'member', base: at, member: 'v', type: { kind: 'scalar', scalar: 'f32' } },
+          expr: { op: 'lit', value: 5, type: { kind: 'scalar', scalar: 'f32' } },
+        },
+      ],
+    } as unknown as FuncDecl;
+    const sourceFile = ts.createSourceFile('a.ts', 'let a = 1;', ts.ScriptTarget.Latest, true);
+    const diagnostics: TsCompilerDiagnostic[] = [];
+    refuseLostObjectWrites([lowered], () => sourceFile, sourceFile, diagnostics);
+    expect(diagnostics.map((d) => `${d.code}: ${d.message}`)).toEqual([
+      `TS8018: Cannot write through parameter "c": the write would change a copy, and the ` +
+        `caller's object would keep its value. This form is not supported yet (change 0142, ` +
+        `stage 2). Write the field through the parameter's own name, or return the new value.`,
+    ]);
+  });
+});
+
+describe('one message for one mistake (#2814)', () => {
+  const one: readonly (readonly [string, string])[] = [
+    ['??=', 'c ??= new Cell(); c.v = 5.;'],
+    ['do…while', 'let i: u32 = 0; do { c = new Cell(); i += 1; } while (i < 1); c.v = 5.;'],
+    ['a clause that falls through', 'switch (n) { case 0: c = new Cell(); case 1: c.v = 5.; }'],
+  ];
+  it.each(one)('says nothing more beside the refusal of %s', (_, body) => {
+    const source = called(
+      `function h(c: Cell, n: u32): void { ${body} }`,
+      `${CELL} h(d, 0); return d.v;`,
+    );
+    const halves = bothHalves(source);
+    expect(halves.compiler).toHaveLength(1);
+    expect(halves.compiler[0]).not.toContain('is assigned another object');
+    expect(halves.editor).toEqual(halves.compiler);
   });
 });
 
@@ -215,8 +543,6 @@ describe('a method called on a returned this (#2814)', () => {
 describe('a function that takes values, and writes a second name of a part (#2814)', () => {
   const parts: readonly (readonly [string, string])[] = [
     ['a field', 'const k = c.inner; k.w = 1.;'],
-    ['a choice', 'const k = c ?? c; k.v = 1.;'],
-    ['a method', 'const k = c ?? c; k.tick();'],
     ['a returned this', 'c.self().tick();'],
   ];
   it.each(parts)('refuses %s in a method', (_, body) => {
@@ -227,6 +553,17 @@ describe('a function that takes values, and writes a second name of a part (#281
       ),
       'TS8018',
       copied('c'),
+    );
+  });
+
+  it('names the second name of the whole object', () => {
+    bothRefuse(
+      called(
+        'class M { go(c: Cell): void { const k = c ?? c; k.v = 1.; } }',
+        `${CELL} const m = new M(); m.go(d); return d.v;`,
+      ),
+      'TS8018',
+      copied('k'),
     );
   });
 

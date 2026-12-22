@@ -4,8 +4,9 @@ import type { Expr, FuncDecl } from '../../../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { LoweringScope } from '../../context.js';
 import { TS_CODES } from '../../codes.js';
-import { isNewObject, returnsItsParameter } from '../../new-object.js';
-import { functionNamed } from '../../object-reference/callback-writes.js';
+import { isNewObject, returnsNewOrParameter } from '../../new-object.js';
+import { functionAt } from '../../object-reference/functions.js';
+import { bare } from '../../object-reference/places.js';
 import { originsOf } from '../../object-reference/origins.js';
 import type { Method } from './loop-function.js';
 import { push } from './push.js';
@@ -63,9 +64,10 @@ export function writtenReceiver(
     if (!scope.canHoist()) return refuse(`"${text}" is an array that no name holds`);
     return { place: scope.hoistVar('_arg', recv) };
   }
-  if (!isPlace(site.receiver) || originsOf(site.receiver, sourceFile).length === 0)
+  const named = bare(site.receiver);
+  if (!isPlace(named) || originsOf(named, sourceFile).length === 0)
     return refuse(`"${text}" may be an array that already has a name`);
-  const place = scope.lower.lvalue(site.receiver, sourceFile, scope, diagnostics, true);
+  const place = scope.lower.lvalue(named, sourceFile, scope, diagnostics, true);
   return place === undefined ? undefined : { place };
 }
 
@@ -79,6 +81,6 @@ function isPlace(e: ts.Expression): boolean {
 function ownAccumulator(site: CallbackSite, sourceFile: ts.SourceFile): boolean {
   const callback = site.callback;
   if (site.init === undefined || !isNewObject(site.init, sourceFile)) return false;
-  const written = ts.isIdentifier(callback) ? functionNamed(callback) : undefined;
-  return written !== undefined && returnsItsParameter(written) === 0;
+  const written = ts.isIdentifier(callback) ? functionAt(callback) : undefined;
+  return written !== undefined && returnsNewOrParameter(written, 0);
 }

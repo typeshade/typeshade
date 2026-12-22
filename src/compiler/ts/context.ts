@@ -275,11 +275,10 @@ export class LoweringScope {
   private genericName(name: string): string | undefined {
     const local = this.localFunctions()?.get(name);
     if (local !== undefined && this.fns.generics.has(local)) return local;
-    if (this.fns.generics.has(name)) return name;
     for (const qualified of this.qualifiedNames(name)) {
       if (this.fns.generics.has(qualified)) return qualified;
     }
-    return undefined;
+    return this.fns.generics.has(name) ? name : undefined;
   }
 
   declarationRefused(name: string): boolean {
@@ -769,25 +768,21 @@ export class LoweringScope {
   }
 
   resolveFileCallee(name: string): FuncDecl | undefined {
-    const direct = this.callees.get(name);
-    if (direct !== undefined) return direct;
     for (const qualified of this.qualifiedNames(name)) {
       const hit = this.callees.get(qualified);
       if (hit !== undefined) return hit;
     }
-    return undefined;
+    return this.callees.get(name);
   }
 
   resolveCallee(name: string): FuncDecl | undefined {
     const local = this.localFunctions()?.get(name);
     if (local !== undefined) return this.callees.get(local);
-    const direct = this.callees.get(name);
-    if (direct !== undefined) return direct;
     for (const qualified of this.qualifiedNames(name)) {
       const hit = this.callees.get(qualified);
       if (hit !== undefined) return hit;
     }
-    return undefined;
+    return this.callees.get(name);
   }
 
   private *qualifiedNames(name: string): Generator<string> {

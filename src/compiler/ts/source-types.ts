@@ -1,7 +1,9 @@
 import ts from 'typescript';
 import type { ShaderType } from '../../core/ir/types.js';
 import { isReadonlyArrayOperator } from './type-map/readonly-array.js';
-import { bare, fileFunction, writesAnObject } from './object-reference/places.js';
+import { fileFunction } from './object-reference/functions.js';
+import { memberType, membersRead } from './object-reference/members.js';
+import { bare, writesAnObject } from './object-reference/places.js';
 
 export function membersNamed(name: string, sourceFile: ts.SourceFile): readonly ts.Node[] {
   let byName = MEMBERS.get(sourceFile);
@@ -216,21 +218,10 @@ export class Reader {
       if (d.initializer !== undefined) return this.typeOf(d.initializer);
       return undefined;
     }
-    if (ts.isPropertyAccessExpression(x)) {
-      const types = membersNamed(x.name.text, this.sourceFile)
-        .map((m) =>
-          ts.isMethodDeclaration(m) || ts.isMethodSignature(m)
-            ? undefined
-            : (m as ts.PropertyDeclaration).type,
-        )
-        .filter((t): t is ts.TypeNode => t !== undefined);
-      return types.length === 1 ? types[0] : undefined;
-    }
     if (ts.isElementAccessExpression(x)) return elementType(this.typeOf(x.expression));
-    if (ts.isCallExpression(x)) return fileFunction(x, this.sourceFile)?.type;
     if (ts.isNewExpression(x) && ts.isIdentifier(x.expression))
       return ts.factory.createTypeReferenceNode(x.expression.text);
-    return undefined;
+    return (ts.isCallExpression(x) ? fileFunction(x)?.type : undefined) ?? memberType(x, this);
   }
 
   isObject(e: ts.Expression): boolean {
@@ -265,9 +256,7 @@ export class Reader {
       return d.initializer !== undefined && this.isObject(d.initializer);
     }
     if (ts.isPropertyAccessExpression(x)) {
-      const members = membersNamed(x.name.text, this.sourceFile);
-      if (members.length === 0) return false;
-      return members.some((m) => {
+      return membersRead(x, this).some((m) => {
         if (ts.isMethodDeclaration(m) || ts.isMethodSignature(m)) return false;
         const d = m as ts.PropertyDeclaration;
         if (d.type !== undefined) return writesAnObject(d.type, this.sourceFile);
@@ -283,7 +272,7 @@ export class Reader {
       return this.isObject(x.expression);
     }
     if (ts.isCallExpression(x)) {
-      const callee = fileFunction(x, this.sourceFile);
+      const callee = fileFunction(x);
       if (callee !== undefined)
         return callee.type === undefined || writesAnObject(callee.type, this.sourceFile);
       const local = this.localFunction(x);

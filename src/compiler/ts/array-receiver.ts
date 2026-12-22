@@ -1,6 +1,7 @@
 import ts from 'typescript';
 import { isArrayConstructorExpression } from './lower/array-constructor/form.js';
-import { bare, fileFunction } from './object-reference/places.js';
+import { fileFunction } from './object-reference/functions.js';
+import { bare } from './object-reference/places.js';
 import { Reader, elementType, membersNamed } from './source-types.js';
 
 type Verdict = boolean | undefined;
@@ -50,7 +51,7 @@ function callOwns(
   reader: Reader,
   seen: Set<ts.Node>,
 ): Verdict {
-  const f = fileFunction(x, reader.sourceFile);
+  const f = fileFunction(x);
   if (f !== undefined)
     return f.type === undefined ? undefined : typeOwns(f.type, member, reader, new Set());
   const callee = x.expression;

@@ -6,13 +6,8 @@ import { optionalInner } from './optional.js';
 import { isArrayConstructorExpression } from './lower/array-constructor/form.js';
 import { callsArrayMethod } from './array-receiver.js';
 import { Reader, eachOwn, elementType, isPropertyName, membersNamed } from './source-types.js';
-import {
-  bare,
-  fileFunction,
-  rootOf,
-  writeTargets,
-  writesAnObject,
-} from './object-reference/places.js';
+import { fileFunction } from './object-reference/functions.js';
+import { bare, rootOf, writeTargets, writesAnObject } from './object-reference/places.js';
 
 export function isNewObject(
   e: ts.Expression,
@@ -52,7 +47,7 @@ export function newObject(e: ts.Expression, reader: Reader): boolean {
   if (!ts.isCallExpression(x)) return false;
   const callee = x.expression;
   if (ts.isIdentifier(callee)) {
-    const f = fileFunction(x, sf);
+    const f = fileFunction(x);
     if (f !== undefined) return returnsNew(f, sf);
     return (
       callee.text !== 'select' &&
@@ -139,18 +134,40 @@ function returnsNew(fn: ts.FunctionLikeDeclaration, sourceFile: ts.SourceFile): 
   const known = NEW.get(fn);
   if (known !== undefined) return known;
   NEW.set(fn, false);
+  const every = everyReturn(fn, new Reader(sourceFile), () => false);
+  NEW.set(fn, every);
+  return every;
+}
+
+function everyReturn(
+  fn: ts.FunctionLikeDeclaration,
+  reader: Reader,
+  allowed: (v: ts.Identifier) => boolean,
+): boolean {
   if (fn.body === undefined) return false;
-  const reader = new Reader(sourceFile);
   let returns = 0;
   let every = true;
   eachOwn(fn.body, (n) => {
     if (!ts.isReturnStatement(n) || n.expression === undefined) return;
     returns++;
     const v = bare(n.expression);
-    every &&= newObject(v, reader) || (ts.isIdentifier(v) && builtLocal(v, fn, reader));
+    every &&=
+      newObject(v, reader) || (ts.isIdentifier(v) && (allowed(v) || builtLocal(v, fn, reader)));
   });
-  NEW.set(fn, every && returns > 0);
   return every && returns > 0;
+}
+
+export function returnsNewOrParameter(fn: ts.FunctionDeclaration, at: number): boolean {
+  const reader = new Reader(fn.getSourceFile());
+  const p = fn.parameters[at];
+  let assigned = false;
+  eachOwn(fn.body ?? fn, (n) => {
+    for (const t of writeTargets(n)) {
+      const x = bare(t);
+      if (ts.isIdentifier(x) && reader.declOf(x.text, x) === p) assigned = true;
+    }
+  });
+  return !assigned && everyReturn(fn, reader, (v) => reader.declOf(v.text, v) === p);
 }
 
 function builtLocal(id: ts.Identifier, fn: ts.FunctionLikeDeclaration, reader: Reader): boolean {
@@ -211,12 +228,11 @@ export function returnsItsParameter(callee: ts.FunctionDeclaration): number | un
 
 export function aliasedCall(
   decl: ts.VariableDeclaration,
-  sourceFile: ts.SourceFile,
 ): { readonly argument: ts.Identifier; readonly call: ts.CallExpression } | undefined {
   if (decl.initializer === undefined) return undefined;
   const call = bare(decl.initializer);
   if (!ts.isCallExpression(call)) return undefined;
-  const callee = fileFunction(call, sourceFile);
+  const callee = fileFunction(call);
   const exact = callee === undefined ? undefined : returnsItsParameter(callee);
   const a = exact === undefined ? undefined : call.arguments[exact];
   if (a === undefined) return undefined;
