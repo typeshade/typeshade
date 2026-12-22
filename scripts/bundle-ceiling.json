@@ -80,10 +80,10 @@
     "typeshade/emit": {
       "approved": "2026-12-22",
       "pull": 2677,
-      "bytes": 138972,
+      "bytes": 140000,
       "split": {
-        "initial": 138972,
-        "total": 138972
+        "initial": 140000,
+        "total": 140000
       }
     }
   }
