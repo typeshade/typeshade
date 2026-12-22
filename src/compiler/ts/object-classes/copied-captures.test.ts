@@ -137,6 +137,18 @@ describe('an object changed after an object literal captured it (issue #2554, Ru
       `${P}${made}function make(x: f32): P {\n  const p = new P();\n  p.x = x;\n  return p;\n}\n`,
     ],
     [
+      'as another new object, by its constructor',
+      4,
+      'const s = mk(new P());\nconst q = new P();\nq.x = 3.;\nreturn s.m() + q.x;',
+      P + made,
+    ],
+    [
+      'in a function whose caller hands two objects',
+      1,
+      'const p = new P();\nconst q = new P();\nreturn two(p, q);',
+      `${P}${made}function two(p: P, q: P): f32 {\n  const s = mk(p);\n  q.x = 5.;\n  return s.m();\n}\n`,
+    ],
+    [
       'as a let without an initializer',
       9,
       `let p: P;\np = new P();\n${o}p.x = 9.;\nreturn o.m();`,
@@ -306,6 +318,41 @@ describe('a capture that a copy or a cell cannot follow is refused (issue #2554,
         '  p.x += 1.;\n  if (i > 0) { t += s.m(); }\n  keep(p);\n}\nreturn t;',
       `${P}interface S { m(): f32 }\nlet s: S;\n` +
         'function keep(p: P): void { s = { m(): f32 { return p.x; } }; }\n',
+    ],
+    [
+      'a field named as a capture holds it',
+      outlives,
+      'const p = new P();\nconst s = mk(p);\nconst r: R = { k: 1., captured_p: p };\n' +
+        'r.captured_p.x = 5.;\nreturn s.m();',
+      `${P}${made}interface R { captured_p: P; k: f32 }\n`,
+    ],
+    [
+      'the function returns it and keeps a literal over it',
+      outlives,
+      'const p = make();\np.x = 3.;\nreturn s.m();',
+      `${P}interface S { m(): f32 }\nlet s: S;\nfunction make(): P {\n  const p = new P();\n` +
+        '  s = { m(): f32 { return p.x; } };\n  p.inc();\n  return p;\n}\n',
+    ],
+    [
+      'the function assigns, returns it and keeps a literal over it',
+      outlives,
+      'const p = make();\np.x = 3.;\nreturn s.m();',
+      `${P}interface S { m(): f32 }\nlet s: S;\nfunction make(): P {\n  const p = new P();\n` +
+        '  s = { m(): f32 { return p.x; } };\n  p.x = 2.;\n  return p;\n}\n',
+    ],
+    [
+      'a later argument of the call writes it',
+      outlives,
+      'const p = new P();\nconst s = also(p, inc(p));\nreturn s.m();',
+      `${P}interface S { m(): f32 }\nfunction inc(p: P): f32 { p.x += 1.; return p.x; }\n` +
+        'function also(p: P, k: f32): S { return { m(): f32 { return p.x; } }; }\n',
+    ],
+    [
+      'a field initializer takes a module object',
+      elsewhere.replaceAll('"p"', '"w"'),
+      'g = new P();\nconst w = new W();\nconst o = { m(): f32 { return w.p.x; } };\ng.x = 5.;\n' +
+        'return o.m();',
+      `${P}let g: P;\nclass W { p: P = g; }\n`,
     ],
     [
       'the literal is kept in a module variable',

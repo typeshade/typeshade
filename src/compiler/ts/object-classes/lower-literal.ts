@@ -6,6 +6,7 @@ import { valueFactsOf } from '../binding-model.js';
 import { cellOwnBinding } from '../function-values/captured.js';
 import {
   cellIndexName,
+  celledIn,
   isCelled,
   noteCelled,
   wantCell,
@@ -206,6 +207,17 @@ export function lowerLiteralClass(
         continue;
       }
       const irName = irNameOf(own);
+      if (isStructOrArray(own.type) && celledIn(scope.owner()!.name).get(irName)?.existing !== true)
+        noteCopiedCapture(sourceFile, {
+          owner: scope.owner()!.name,
+          irName,
+          name: c.name,
+          decl: c.decl,
+          use: c.use,
+          cellable: false,
+          isInCell: true,
+          parts: partsOf(own.type, scope),
+        });
       noteCelled(scope.owner()!.name, { irName, type: own.type, site: c.decl });
       const field = freeField(c.name, taken);
       fields.push({ name: field, type: u32T });
@@ -236,11 +248,11 @@ export function lowerLiteralClass(
       noteCopiedCapture(sourceFile, {
         owner: scope.owner()!.name,
         irName: irNameOf(held),
-        literal: literalClassName(node),
         name: c.name,
         decl: c.decl,
         use: c.use,
         cellable: cell !== undefined,
+        isInCell: false,
         parts: partsOf(expr.type, scope),
       });
     captures.push({
