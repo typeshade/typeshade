@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { bothTake } from '../testing/both-halves.js';
+import { bothHalves, bothTake } from '../testing/both-halves.js';
 import { createTypeshadeLanguageService } from './service.js';
 
 const LIB = '/p/lib.shade.ts';
@@ -117,6 +117,20 @@ export function reads(x: f32): f32 {
     expect(hover('WAVE + (Tone')).toBe(fence('const Tone.WAVE: f32'));
     expect(hover('ON ? x')).toBe(fence('const Tone.ON: bool'));
   });
+
+  it.each(['{ a: f32 }', '(x: f32) => f32'])(
+    'keeps the whole name of a class whose type parameter extends %s',
+    (constraint) => {
+      const { hover } = bothHalves(`"use typeshade";
+class B<T extends ${constraint}> { static UP: f32 = 2.; reach: f32 = 1.; }
+const UP: f32 = 1.;
+export function reads(x: f32): f32 { return x * B.UP + UP; }
+`);
+      expect(hover('UP + UP')).toBe(
+        fence(`(property) B<T extends ${constraint.replace('a: f32', 'a: f32;')}>.UP: f32`),
+      );
+    },
+  );
 
   it('keeps the line of the top-level constant itself', () => {
     const hover = hoverIn({ [LIB]: beside }, LIB);
