@@ -8,6 +8,7 @@ import {
   isModuleDeclaration,
   isTypeAliasDeclaration,
 } from 'typescript/ast/is';
+import { fileRunTable } from '../source-file/run-state.js';
 
 export function dottedTypeName(name: EntityName): string | undefined {
   const parts: string[] = [];
@@ -29,7 +30,7 @@ interface NamespaceStructs {
   readonly types: ReadonlySet<string>;
 }
 
-const NS_STRUCT_CACHE = new WeakMap<SourceFile, NamespaceStructs>();
+const NS_STRUCT_CACHE = fileRunTable<NamespaceStructs>();
 
 export function namespaceStructsOf(sourceFile: SourceFile): NamespaceStructs {
   const hit = NS_STRUCT_CACHE.get(sourceFile);

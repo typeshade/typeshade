@@ -28,8 +28,9 @@ import type { Expr } from '../../../core/ir/nodes.js';
 import { isUnion } from './registry.js';
 import { skip } from './condition.js';
 import { writesKey } from './writes.js';
+import { nodeRunTable } from '../source-file/run-state.js';
 
-const ASSIGNED_TAGS = new WeakMap<Node, number>();
+const ASSIGNED_TAGS = nodeRunTable<Node, number>();
 
 export function noteAssignedTag(site: Node, init: Expr): void {
   if (!isUnion(init.type) || init.op !== 'construct') return;

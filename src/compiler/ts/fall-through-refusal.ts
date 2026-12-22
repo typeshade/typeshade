@@ -6,11 +6,12 @@ import {
   isReturnStatement,
   isThrowStatement,
 } from 'typescript/ast/is';
+import { nodeRunSet } from './source-file/run-state.js';
 
 export const FALL_THROUGH_TAIL =
   'but a path reaches the end of its body without a "return". Return a value on every path.';
 
-const refusedReturnIn = new WeakSet<Node>();
+const refusedReturnIn = nodeRunSet<Node>();
 
 const holdsReturn = (node: Node): boolean =>
   isReturnStatement(node) ||

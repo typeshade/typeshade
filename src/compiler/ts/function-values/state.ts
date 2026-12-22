@@ -2,6 +2,7 @@ import type { SourceFile } from 'typescript/ast';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { typeKey } from '../../../core/ir/types.js';
 import { setFunctionValueSlots, functionValueNames } from './registry.js';
+import { fileRunTable } from '../source-file/run-state.js';
 
 export interface CaptureSlot {
   readonly type: ShaderType;
@@ -11,8 +12,8 @@ export interface CaptureSlot {
 type Shapes = Map<string, readonly CaptureSlot[]>;
 type Table = WeakMap<SourceFile, Map<string, Shapes>>;
 
-const known: Table = new WeakMap();
-const wanted: Table = new WeakMap();
+const known: Table = fileRunTable();
+const wanted: Table = fileRunTable();
 
 function membersIn(table: Table, sourceFile: SourceFile, structName: string): Shapes {
   const byStruct = table.get(sourceFile) ?? new Map<string, Shapes>();

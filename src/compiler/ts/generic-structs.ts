@@ -35,6 +35,7 @@ import { instanceName, typeParameterNames } from './generics.js';
 import { declaresContractMember } from './structs/contract-declared.js';
 import { mapTsTypeToShaderType } from './type-map.js';
 import { authorTypeText } from './written-context.js';
+import { fileRunTable } from './source-file/run-state.js';
 
 export interface StructInstance {
   readonly name: string;
@@ -287,7 +288,7 @@ export function isGenericClass(name: string | undefined, sourceFile: SourceFile)
   return name !== undefined && resolveName(name, classesOf(sourceFile)) !== undefined;
 }
 
-const CLASSES = new WeakMap<SourceFile, Map<string, readonly GenericParam[]>>();
+const CLASSES = fileRunTable<Map<string, readonly GenericParam[]>>();
 
 function classesOf(sourceFile: SourceFile): Map<string, readonly GenericParam[]> {
   const hit = CLASSES.get(sourceFile);
@@ -342,7 +343,7 @@ export function ambiguousNew(written: string, sourceFile: SourceFile): string | 
   );
 }
 
-const INSTANCES = new WeakMap<SourceFile, Map<string, StructInstance[]>>();
+const INSTANCES = fileRunTable<Map<string, StructInstance[]>>();
 
 function instancesOf(sourceFile: SourceFile): Map<string, StructInstance[]> {
   const hit = INSTANCES.get(sourceFile);
@@ -365,7 +366,7 @@ export function writtenInstanceArgs(name: string, sourceFile: SourceFile): strin
   return undefined;
 }
 
-const INSTANCE_USES = new WeakMap<SourceFile, Map<string, Node[]>>();
+const INSTANCE_USES = fileRunTable<Map<string, Node[]>>();
 const usesOfInstances = (sourceFile: SourceFile): Map<string, Node[]> => {
   let uses = INSTANCE_USES.get(sourceFile);
   if (uses === undefined) INSTANCE_USES.set(sourceFile, (uses = new Map()));

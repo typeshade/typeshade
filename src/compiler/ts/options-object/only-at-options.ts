@@ -14,6 +14,7 @@ import {
   isTypeAliasDeclaration,
 } from 'typescript/ast/is';
 import { attributeArgumentsOf, isAttributeType } from '../attribute-types.js';
+import { fileRunTable } from '../source-file/run-state.js';
 
 interface Scan {
   readonly byHome: Map<string | undefined, Set<string>>;
@@ -69,7 +70,7 @@ function closure(seeds: ReadonlySet<string>, byHome: ReadonlyMap<string | undefi
   return reached;
 }
 
-const cache = new WeakMap<SourceFile, ReadonlySet<string>>();
+const cache = fileRunTable<ReadonlySet<string>>();
 
 function onlyAtOptions(sourceFile: SourceFile): ReadonlySet<string> {
   const known = cache.get(sourceFile);

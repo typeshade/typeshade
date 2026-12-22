@@ -2,8 +2,9 @@ import type { ClassLikeDeclaration, Node, PropertyDeclaration, SourceFile } from
 import { isClassDeclaration, isPrivateIdentifier, isPropertyDeclaration } from 'typescript/ast/is';
 import { writtenMemberName, emittedMemberName } from './member-names.js';
 import { isStaticMember } from './member-modifiers.js';
+import { fileRunTable } from '../source-file/run-state.js';
 
-const PRIVATE_STATICS = new WeakMap<SourceFile, ReadonlySet<string>>();
+const PRIVATE_STATICS = fileRunTable<ReadonlySet<string>>();
 
 export function privateStaticFields(sourceFile: SourceFile): ReadonlySet<string> {
   const cached = PRIVATE_STATICS.get(sourceFile);
@@ -38,7 +39,7 @@ export function shadowedStaticFields(cls: ClassLikeDeclaration): Set<PropertyDec
   return out;
 }
 
-const STATIC_DECLS = new WeakMap<SourceFile, ReadonlyMap<string, PropertyDeclaration>>();
+const STATIC_DECLS = fileRunTable<ReadonlyMap<string, PropertyDeclaration>>();
 
 export function staticFieldDeclarations(
   sourceFile: SourceFile,

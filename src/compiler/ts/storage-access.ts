@@ -11,10 +11,11 @@ import type { DeclaredSymbol } from './symbols.js';
 import { settleUseInference } from './use-inference.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { writtenNameOf } from './lower/declared-function.js';
+import { fileRunTable } from './source-file/run-state.js';
 
 type StorageAccess = 'read' | 'read_write';
 
-const DECISIONS = new WeakMap<SourceFile, Map<string, StorageAccess>>();
+const DECISIONS = fileRunTable<Map<string, StorageAccess>>();
 
 export function inferredStorageAccess(sourceFile: SourceFile, name: string): StorageAccess {
   let table = DECISIONS.get(sourceFile);

@@ -12,6 +12,7 @@ import {
 } from './registry.js';
 import type { StructLookup } from './values.js';
 import { unionWithin } from '../union/within.js';
+import { fileRunTable } from '../source-file/run-state.js';
 
 export interface OptionalWithin {
   readonly opt: ShaderType;
@@ -130,7 +131,7 @@ export function optionalDeclaredType(
   return undefined;
 }
 
-const OMITTABLE = new WeakMap<SourceFile, Set<string>>();
+const OMITTABLE = fileRunTable<Set<string>>();
 
 export function markOmittableField(sourceFile: SourceFile, struct: string, field: string): void {
   let set = OMITTABLE.get(sourceFile);

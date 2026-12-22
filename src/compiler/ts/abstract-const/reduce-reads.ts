@@ -39,6 +39,7 @@ import { TYPED_BUILTIN } from './written-conversion.js';
 import { COUNTING_BUILTINS } from './written-syntax.js';
 import { optionalMarkOf } from '../structs/optional-mark.js';
 import { declaredNameOf } from '../syntax/declared-name.js';
+import { fileRunTable } from '../source-file/run-state.js';
 
 const BINDINGS = new Set(['uniform', 'storage']);
 const INITIALS = new Set(['u32', 'i32']);
@@ -72,7 +73,7 @@ const OPERATORS = new Set([
   SyntaxKind.BarBarToken,
 ]);
 
-const declaredNamesMemo = new WeakMap<SourceFile, ReadonlySet<string>>();
+const declaredNamesMemo = fileRunTable<ReadonlySet<string>>();
 
 function declaredNames(sourceFile: SourceFile): ReadonlySet<string> {
   const known = declaredNamesMemo.get(sourceFile);

@@ -56,12 +56,13 @@ import { writtenMemberName } from './class-names/member-names.js';
 import { hasNoWrittenResult } from './abstract-const.js';
 import { heritageTarget } from './syntax/heritage-target.js';
 import { declaredNameOf } from './syntax/declared-name.js';
+import { fileRunTable } from './source-file/run-state.js';
 
 export interface LocalNumericInference {
   readonly type?: ShaderType;
   readonly conflict?: string;
 }
-const tables = new WeakMap<SourceFile, ReadonlyMap<VariableDeclaration, LocalNumericInference>>();
+const tables = fileRunTable<ReadonlyMap<VariableDeclaration, LocalNumericInference>>();
 
 function stripParens(node: Expression): Expression {
   return isParenthesizedExpression(node) ? stripParens(node.expression) : node;

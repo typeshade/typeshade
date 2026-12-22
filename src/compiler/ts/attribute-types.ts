@@ -29,6 +29,7 @@ import { namesInScope } from './unknown-names.js';
 import { isOptionsArgument } from './options-object/is-options-argument.js';
 import { optionsOf } from './options-object/read.js';
 import type { Bindings } from './options-object/types.js';
+import { nodeRunTable } from './source-file/run-state.js';
 
 export const ATTRIBUTE_TYPES: Readonly<Record<string, number>> = {
   builtin: 1,
@@ -153,7 +154,7 @@ export function valueTypeOf(node: TypeNode): TypeNode {
   return at;
 }
 
-const cache = new WeakMap<Node, readonly TypeAttribute[]>();
+const cache = nodeRunTable<Node, readonly TypeAttribute[]>();
 
 function literalOf(node: TypeNode | undefined): Expression | undefined {
   if (node === undefined || !isLiteralTypeNode(node)) return undefined;

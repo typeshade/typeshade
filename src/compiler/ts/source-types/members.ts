@@ -14,6 +14,7 @@ import {
   isPropertySignatureDeclaration,
 } from 'typescript/ast/is';
 import { bare } from '../object-reference/places.js';
+import { fileRunTable } from '../source-file/run-state.js';
 
 export function membersNamed(name: string, sourceFile: SourceFile): readonly Node[] {
   let byName = MEMBERS.get(sourceFile);
@@ -45,7 +46,7 @@ export function membersNamed(name: string, sourceFile: SourceFile): readonly Nod
   return byName.get(name) ?? [];
 }
 
-const MEMBERS = new WeakMap<SourceFile, Map<string, Node[]>>();
+const MEMBERS = fileRunTable<Map<string, Node[]>>();
 
 function isField(name: string, sourceFile: SourceFile): boolean {
   const members = membersNamed(name, sourceFile);

@@ -1,8 +1,9 @@
 import type { SourceFile } from 'typescript/ast';
 import type { Binding } from './binding-model.js';
 import { authorTypeText } from './written-context.js';
+import { fileRunTable } from './source-file/run-state.js';
 
-const CALL_FORM_BINDINGS = new WeakMap<SourceFile, Map<string, string>>();
+const CALL_FORM_BINDINGS = fileRunTable<Map<string, string>>();
 
 export function recordCallFormBinding(
   sourceFile: SourceFile,
@@ -14,7 +15,7 @@ export function recordCallFormBinding(
   else CALL_FORM_BINDINGS.set(sourceFile, new Map([[name, argsText]]));
 }
 
-const RECOVERED_BINDINGS = new WeakMap<SourceFile, Set<string>>();
+const RECOVERED_BINDINGS = fileRunTable<Set<string>>();
 
 export function recordRecoveredBinding(sourceFile: SourceFile, name: string): void {
   const found = RECOVERED_BINDINGS.get(sourceFile);

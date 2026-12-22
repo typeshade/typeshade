@@ -41,6 +41,7 @@ export function exportedConstantNames(sourceFile: SourceFile): ReadonlySet<strin
 
 export function markExportedConstants(edited: SourceFile, names: ReadonlySet<string>): void {
   if (names.size > 0) exportedInProgram.set(edited, names);
+  else exportedInProgram.delete(edited);
 }
 
 export function exportedFunction(f: SignatureDeclaration, sourceFile: SourceFile): boolean {

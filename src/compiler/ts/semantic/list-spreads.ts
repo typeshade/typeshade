@@ -1,6 +1,7 @@
 import type { SourceFile, SpreadElement } from 'typescript/ast';
 import { TS_CODES } from '../codes.js';
 import { makeDiagnostic, type TsCompilerDiagnostic } from '../diagnostic.js';
+import { fileRunTable } from '../source-file/run-state.js';
 import { markRefused } from './refused-nodes.js';
 
 interface ListSpread {
@@ -10,7 +11,7 @@ interface ListSpread {
   asked: boolean;
 }
 
-const LIST_SPREADS = new WeakMap<SourceFile, Map<SpreadElement, ListSpread>>();
+const LIST_SPREADS = fileRunTable<Map<SpreadElement, ListSpread>>();
 
 export function refuseListSpread(
   spread: SpreadElement,

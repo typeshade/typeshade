@@ -30,6 +30,7 @@ import { declaredTypeNames } from './decorated-form.js';
 import { makeDiagnostic } from './diagnostic.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { mapTsTypeToShaderType } from './type-map.js';
+import { fileRunTable } from './source-file/run-state.js';
 
 export function shortBuiltinForm(ref: TypeReferenceNode, sf: SourceFile): string {
   const name = ref.typeArguments![0]!.getText(sf);
@@ -52,7 +53,7 @@ function isBuiltinType(node: Node, declared: ReadonlySet<string>): node is TypeR
   );
 }
 
-const found = new WeakMap<SourceFile, readonly WrittenBuiltinType[]>();
+const found = fileRunTable<readonly WrittenBuiltinType[]>();
 
 export function writtenBuiltinTypes(sf: SourceFile): readonly WrittenBuiltinType[] {
   const known = found.get(sf);
@@ -97,7 +98,7 @@ function declaredBy(outer: TypeNode): Node {
   return declares ? holder : outer;
 }
 
-const usesByName = new WeakMap<SourceFile, ReadonlyMap<string, readonly TypeReferenceNode[]>>();
+const usesByName = fileRunTable<ReadonlyMap<string, readonly TypeReferenceNode[]>>();
 
 function usesOf(sf: SourceFile, name: string): readonly TypeReferenceNode[] {
   let table = usesByName.get(sf);

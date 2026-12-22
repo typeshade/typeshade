@@ -7,11 +7,12 @@ const projectedSpans = new WeakMap<SourceFile, readonly ProjectedSpan[]>();
 
 export function markProjectedAnnotations(
   sourceFile: SourceFile,
-  starts: readonly number[],
+  starts: readonly number[] | undefined,
   lengths?: readonly number[],
 ): void {
-  projectedAnnotations.set(sourceFile, new Set(starts));
-  if (lengths === undefined) projectedSpans.delete(sourceFile);
+  if (starts === undefined) projectedAnnotations.delete(sourceFile);
+  else projectedAnnotations.set(sourceFile, new Set(starts));
+  if (starts === undefined || lengths === undefined) projectedSpans.delete(sourceFile);
   else
     projectedSpans.set(
       sourceFile,

@@ -1,6 +1,7 @@
 import type { SourceFile } from 'typescript/ast';
+import { fileRunTable } from '../source-file/run-state.js';
 
-const REFUSED_MODULE_NAMES = new WeakMap<SourceFile, Set<string>>();
+const REFUSED_MODULE_NAMES = fileRunTable<Set<string>>();
 
 export function refuseModuleName(sourceFile: SourceFile, name: string): void {
   const names = REFUSED_MODULE_NAMES.get(sourceFile) ?? new Set<string>();

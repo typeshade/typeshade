@@ -1,10 +1,11 @@
 import type { Expression, Node } from 'typescript/ast';
 import { isParenthesizedExpression } from 'typescript/ast/is';
 import type { Expr } from '../../../core/ir/nodes.js';
+import { nodeRunTable } from '../source-file/run-state.js';
 import type { InferredValue } from '../use-inference.js';
 
 const readByExpr = new WeakMap<Expr, InferredValue>();
-const readByNode = new WeakMap<Node, InferredValue>();
+const readByNode = nodeRunTable<Node, InferredValue>();
 
 export function markInferredRead<E extends Expr>(
   expr: E,

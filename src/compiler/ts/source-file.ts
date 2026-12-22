@@ -10,12 +10,9 @@ import {
 } from './use-inference.js';
 import {
   compilingCheckedEdit,
-  markProjectedAnnotations,
   reportAbstractDivisions,
   resetAbstractConsts,
   abstractConstFacts,
-  exportedConstantNames,
-  markExportedConstants,
 } from './abstract-const.js';
 import { withoutKernelLoops } from './lower/kernel-methods.js';
 import type { Node, SourceFile } from 'typescript/ast';
@@ -24,7 +21,8 @@ import { withSourceUnit, type ParsedSource, type SourceUnit } from './program/co
 import { sourceOrNotInitialized } from './not-initialized-results.js';
 import { withTypeQueries } from './type-map/type-queries.js';
 import { giveHostNames } from './source-file/give-host-names.js';
-import { beginSourceRun } from './source-file/begin-run.js';
+import { beginSourceRun, endSourceRun } from './source-file/begin-run.js';
+import { divisionEditCheck } from './source-file/division-edit-check.js';
 import type {
   BindingDecl,
   ConstDecl,
@@ -199,9 +197,10 @@ function compileUnit(unit: SourceUnit, options: ProgramOptions): HostedCompile {
 }
 
 function compileParsed(parsed: ParsedSource, options: ProgramOptions): HostedCompile {
-  beginSourceRun(parsed.sourceFile, options.projection);
+  beginSourceRun(parsed.sourceFile, options);
   const compiled = withWrittenStructs(() => compileOneSource(parsed, options));
   giveHostNames(compiled, parsed);
+  endSourceRun(parsed.sourceFile, compiled.result);
   return { ...compiled, hostName: parsed.hostName, sourceFile: parsed.sourceFile };
 }
 
@@ -393,16 +392,7 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
     diagnostics.push(...kernelLoopDiagnostics(shape(), () => sourceFile));
   }
   reportUndeclaredValues(sourceFile, diagnostics);
-  const exported = exportedConstantNames(sourceFile);
-  reportAbstractDivisions(sourceFile, diagnostics, (text, starts) => {
-    return withSourceUnit(sourceFile.fileName, text, (edited) => {
-      if (starts !== undefined) markProjectedAnnotations(edited.sourceFile, starts);
-      markExportedConstants(edited.sourceFile, exported);
-      return compileTsProgram(text, { unit: edited, emit: false }).result.diagnostics.filter(
-        (d) => d.category === 'error',
-      );
-    });
-  });
+  reportAbstractDivisions(sourceFile, diagnostics, divisionEditCheck(sourceFile, compileTsProgram));
   warnMigrationForms(sourceFile, diagnostics);
   vars = [
     ...lowerCallCycles(

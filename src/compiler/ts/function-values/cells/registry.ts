@@ -2,6 +2,7 @@
 import type { Node, SourceFile } from 'typescript/ast';
 import type { Expr, FuncDecl } from '../../../../core/ir/nodes.js';
 import { typeKey, u32T, type ShaderType } from '../../../../core/ir/types.js';
+import { fileRunTable } from '../../source-file/run-state.js';
 
 export interface CellKind {
   readonly type: ShaderType;
@@ -29,7 +30,7 @@ interface Wishes {
   known: Set<Node>;
   wanted: Set<Node>;
 }
-const wishes = new WeakMap<SourceFile, Wishes>();
+const wishes = fileRunTable<Wishes>();
 
 function wishesOf(sourceFile: SourceFile): Wishes {
   let w = wishes.get(sourceFile);

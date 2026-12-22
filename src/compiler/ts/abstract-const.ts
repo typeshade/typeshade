@@ -77,6 +77,7 @@ import {
 } from 'typescript/ast/is';
 import { divisionOrigin, writtenDivisionsOf } from './abstract-const/written-divisions.js';
 import { projectedSpansOf } from './abstract-const/projected.js';
+import { fileRunTable, nodeRunSet, nodeRunTable } from './source-file/run-state.js';
 import type { Expr } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import { f32T, f64T, i32T, u32T } from '../../core/ir/types.js';
@@ -257,7 +258,7 @@ const readByNode = {
 };
 const byDeclName = new WeakMap<SourceFile, Map<string, AbstractConst>>();
 const divisionsOf = new WeakMap<SourceFile, Map<Node, Division>>();
-const divisionByNode = new WeakMap<Node, Division>();
+const divisionByNode = nodeRunTable<Node, Division>();
 
 export function abstractTreeOf(
   node: Expression,
@@ -932,7 +933,7 @@ export function noteCheckedRefusal(sourceFile: SourceFile, refusal: CheckedRefus
   list.push(refusal);
 }
 
-const zeroDivisions = new WeakSet<Node>();
+const zeroDivisions = nodeRunSet<Node>();
 
 export function noteZeroDivision(node: Node): void {
   zeroDivisions.add(node);
@@ -1824,7 +1825,7 @@ interface FileNames {
   readonly members: Set<string>;
   readonly typed: Set<string>;
 }
-const fileNamesOf = new WeakMap<SourceFile, FileNames>();
+const fileNamesOf = fileRunTable<FileNames>();
 function fileNames(sourceFile: SourceFile): FileNames {
   let names = fileNamesOf.get(sourceFile);
   if (names !== undefined) return names;
@@ -2139,7 +2140,7 @@ interface ReadingMemo {
   readonly sites: Map<Node, Map<string, Set<Node>>>;
   taint?: FileTaint;
 }
-const readingMemos = new WeakMap<SourceFile, ReadingMemo>();
+const readingMemos = fileRunTable<ReadingMemo>();
 function readingMemo(sourceFile: SourceFile): ReadingMemo {
   let memo = readingMemos.get(sourceFile);
   if (memo === undefined) {

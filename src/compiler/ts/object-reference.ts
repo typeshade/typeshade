@@ -25,6 +25,7 @@ import {
   writeTargets,
 } from './object-reference/places.js';
 import { takesThePlace, accessorMayWrite } from './object-reference/written.js';
+import { fileRunTable } from './source-file/run-state.js';
 
 export function ownParts(
   body: Node,
@@ -135,7 +136,7 @@ export function methodWritesThis(name: string, sourceFile: SourceFile): boolean 
   return writes;
 }
 
-const METHODS = new WeakMap<SourceFile, Map<string, boolean>>();
+const METHODS = fileRunTable<Map<string, boolean>>();
 
 export function namesOfOneObject(name: string, body: Node, sourceFile: SourceFile): Set<string> {
   const names = new Set([name]);

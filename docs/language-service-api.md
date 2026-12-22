@@ -1234,6 +1234,12 @@ Document versions, for either adapter:
   symbols, tokens and hover answer for any file the program holds, a file read through
   `readDocument` included, so such a file can hold an entry too, and every entry whose uri is
   not an open document is dropped whenever a document closes.
+- One tree, many runs: TypeScript 7.1 hands one `SourceFile` to every snapshot that holds the
+  same text under the same name, so the editor's analysis and a `compile()` of that text read
+  the same tree. Each run starts from no state of an earlier run on it
+  (`src/compiler/ts/source-file/run-state.ts`, emptied by `beginSourceRun`), and an entry whose
+  tree another run used after its own is analysed again (`lastRunOf`), because the hover reads
+  side tables keyed by the tree.
   `analysis-cache.test.ts` counts the runs through `createTypeshadeLanguageServiceWith`, a
   variant of the factory that takes the analysis function as a parameter; it is not exported
   from the subpath.

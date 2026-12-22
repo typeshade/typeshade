@@ -37,6 +37,7 @@ import { typeKey } from '../../core/ir/types.js';
 import { WGSL_BUILTIN_TYPES, type FixedTypeBuiltinName } from '../../core/sot.js';
 import { refuseOptionsOutsidePlaces } from './options-object/outside-places.js';
 import { writesAnObject } from './object-reference/places.js';
+import { fileRunTable } from './source-file/run-state.js';
 
 export const STAGE_DECORATORS: ReadonlySet<string> = new Set([
   'vertex',
@@ -135,7 +136,7 @@ function memberSentence(
   return `${written}: write the attribute in the type, as "builtin<…>" or "location<…>", ${MIGRATE}`;
 }
 
-const found = new WeakMap<SourceFile, readonly DecoratedForm[]>();
+const found = fileRunTable<readonly DecoratedForm[]>();
 
 export function decoratedForms(sf: SourceFile): readonly DecoratedForm[] {
   const known = found.get(sf);

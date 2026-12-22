@@ -34,6 +34,7 @@ import { enclosingClasses } from './class-names/private-owner.js';
 import { staticThisClass } from './class-names/static-this.js';
 import { heritageTarget } from './syntax/heritage-target.js';
 import { declaredNameOf } from './syntax/declared-name.js';
+import { fileRunTable } from './source-file/run-state.js';
 
 function namesSuper(node: Node, member: string): boolean {
   if (
@@ -46,7 +47,7 @@ function namesSuper(node: Node, member: string): boolean {
   return node.forEachChild((n) => namesSuper(n, member)) ?? false;
 }
 
-const WRITTEN_STATICS = new WeakMap<SourceFile, ReadonlySet<string>>();
+const WRITTEN_STATICS = fileRunTable<ReadonlySet<string>>();
 
 export function writtenStaticFields(sourceFile: SourceFile): ReadonlySet<string> {
   const cached = WRITTEN_STATICS.get(sourceFile);
@@ -174,7 +175,7 @@ export function writtenStaticFields(sourceFile: SourceFile): ReadonlySet<string>
   return out;
 }
 
-const CLASSES = new WeakMap<SourceFile, ReadonlyMap<string, ClassDeclaration[]>>();
+const CLASSES = fileRunTable<ReadonlyMap<string, ClassDeclaration[]>>();
 
 function classesByName(sourceFile: SourceFile): ReadonlyMap<string, ClassDeclaration[]> {
   const cached = CLASSES.get(sourceFile);

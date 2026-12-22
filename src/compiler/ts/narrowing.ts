@@ -67,6 +67,7 @@ import { referenceOf } from './object-reference/written.js';
 import { isUndefinedLiteral, optionalTestOperand, writesUndefinedUnion } from './optional.js';
 import { isShorthandProperty } from './syntax/shorthand-property.js';
 import { assignedNames, pathText, rootOf, skipParens } from './narrowing/paths.js';
+import { fileRunTable } from './source-file/run-state.js';
 import {
   pathOf,
   clearUnder,
@@ -95,7 +96,7 @@ interface Target {
 
 const NO_FACTS: Facts = { t: new Map(), f: new Map() };
 
-const tables = new WeakMap<SourceFile, ReadonlyMap<Node, Narrowing>>();
+const tables = fileRunTable<ReadonlyMap<Node, Narrowing>>();
 
 export function narrowingAt(
   sourceFile: SourceFile,

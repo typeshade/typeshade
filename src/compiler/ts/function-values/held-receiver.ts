@@ -14,10 +14,11 @@ import { functionValueSignature } from './registry.js';
 import { functionValueEligible, lowerFunctionValue } from './value.js';
 import { argumentNames, type MadeFunction } from './made-function.js';
 import { lowerMethodCallOf } from '../lower/class-methods/call-of-parts.js';
+import { nodeRunTable } from '../source-file/run-state.js';
 
 const RECEIVER = 'callback_receiver';
 
-const wrappers = new WeakMap<PropertyAccessExpression, Map<string, MadeFunction>>();
+const wrappers = nodeRunTable<PropertyAccessExpression, Map<string, MadeFunction>>();
 
 function receiverWrapperOf(
   node: PropertyAccessExpression,

@@ -16,8 +16,9 @@ import {
   isStatement,
   isVariableDeclaration,
 } from 'typescript/ast/is';
+import { fileRunTable } from '../source-file/run-state.js';
 
-const identifiersOf = new WeakMap<SourceFile, Map<string, Identifier[]>>();
+const identifiersOf = fileRunTable<Map<string, Identifier[]>>();
 
 export function nodeSpanning(sourceFile: SourceFile, start: number, end: number): Node | undefined {
   let found: Node | undefined;

@@ -1,6 +1,7 @@
 import type { SourceFile } from 'typescript/ast';
+import { fileRunTable } from '../source-file/run-state.js';
 
-const kindlessModuleConsts = new WeakMap<SourceFile, Set<string>>();
+const kindlessModuleConsts = fileRunTable<Set<string>>();
 
 export function isKindlessModuleConst(sourceFile: SourceFile | undefined, name: string): boolean {
   return sourceFile !== undefined && kindlessModuleConsts.get(sourceFile)?.has(name) === true;

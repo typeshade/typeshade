@@ -1,15 +1,16 @@
-import { markProjectedAnnotations, projectedAnnotationStarts } from '../abstract-const.js';
+import { projectedAnnotationStarts } from '../abstract-const.js';
 import type { Node, SourceFile, TypeNode } from 'typescript/ast';
 import { isTypeNode } from 'typescript/ast/is';
 import type { LinkedProgram } from '../link/types.js';
 import { normalizeSourcePath } from '../specifier.js';
+import type { ProjectedAnnotations } from './program-types.js';
 
-export function markLinkedProjections(
+export function linkedProjectionOf(
   sourceFile: SourceFile,
   entry: SourceFile,
   linked: LinkedProgram,
   projected: ((fileName: string) => readonly number[] | undefined) | undefined,
-): void {
+): ProjectedAnnotations | undefined {
   const entryName = normalizeSourcePath(entry.fileName);
   const startsOf = new Map<string, ReadonlySet<number> | undefined>();
   const starts = (fileName: string): ReadonlySet<number> | undefined => {
@@ -21,7 +22,7 @@ export function markLinkedProjections(
     }
     return startsOf.get(name);
   };
-  if (projectedAnnotationStarts(entry) === undefined && projected === undefined) return;
+  if (projectedAnnotationStarts(entry) === undefined && projected === undefined) return undefined;
   const marks = new Map<number, number>();
   const consider = (at: number, end: number): void => {
     if (at < 0 || marks.has(at)) return;
@@ -38,12 +39,7 @@ export function markLinkedProjections(
     n.forEachChild(visit);
   };
   visit(sourceFile);
-  if (marks.size > 0) {
-    const sorted = [...marks.entries()].sort((a, b) => a[0] - b[0]);
-    markProjectedAnnotations(
-      sourceFile,
-      sorted.map(([at]) => at),
-      sorted.map(([, length]) => length),
-    );
-  }
+  if (marks.size === 0) return undefined;
+  const sorted = [...marks.entries()].sort((a, b) => a[0] - b[0]);
+  return { starts: sorted.map(([at]) => at), lengths: sorted.map(([, length]) => length) };
 }

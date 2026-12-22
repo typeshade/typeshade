@@ -25,6 +25,7 @@ import { containsCall } from '../expression-calls.js';
 import { functionValueEligible, lowerFunctionValue } from './value.js';
 import { functionValueSignature, functionValueT } from './registry.js';
 import { ownParameters } from '../structs/field-function.js';
+import { nodeRunTable } from '../source-file/run-state.js';
 
 export function lowerWrittenFunctionValue(
   node: FunctionArgument,
@@ -42,7 +43,7 @@ export function lowerWrittenFunctionValue(
   return lowerFunctionValue(lifted, site, sourceFile, scope, diagnostics);
 }
 
-const wrappers = new WeakMap<PropertyAccessExpression, Map<string, MadeFunction | null>>();
+const wrappers = nodeRunTable<PropertyAccessExpression, Map<string, MadeFunction | null>>();
 
 function wrapperOf(
   node: PropertyAccessExpression,

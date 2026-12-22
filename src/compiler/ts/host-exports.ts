@@ -24,6 +24,7 @@ import {
   isTypeAliasDeclaration,
   isVariableStatement,
 } from 'typescript/ast/is';
+import { fileRunTable } from './source-file/run-state.js';
 
 export type HostDeclared =
   | FunctionDeclaration
@@ -107,7 +108,7 @@ export function hostExportsOf(sf: SourceFile): HostExport[] {
   return out;
 }
 
-const exportedCache = new WeakMap<SourceFile, ReadonlySet<Node>>();
+const exportedCache = fileRunTable<ReadonlySet<Node>>();
 
 export function hostExportedDeclarations(sf: SourceFile): ReadonlySet<Node> {
   let set = exportedCache.get(sf);

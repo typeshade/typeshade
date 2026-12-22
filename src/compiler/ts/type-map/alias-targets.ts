@@ -1,5 +1,6 @@
 import type { SourceFile, TypeNode } from 'typescript/ast';
 import { isTypeAliasDeclaration, isTypeLiteralNode } from 'typescript/ast/is';
+import { fileRunTable } from '../source-file/run-state.js';
 
 export function aliasTargetsOf(sourceFile: SourceFile): ReadonlyMap<string, TypeNode> {
   const cached = ALIAS_CACHE.get(sourceFile);
@@ -15,4 +16,4 @@ export function aliasTargetsOf(sourceFile: SourceFile): ReadonlyMap<string, Type
   return out;
 }
 
-const ALIAS_CACHE = new WeakMap<SourceFile, ReadonlyMap<string, TypeNode>>();
+const ALIAS_CACHE = fileRunTable<ReadonlyMap<string, TypeNode>>();

@@ -110,6 +110,7 @@ import { writtenName } from './written-context.js';
 import { SCALAR_AND_VEC_MAP, authorTypeName } from './type-map/scalar-names.js';
 import { isIntegerWritten } from './integer-written.js';
 import { arrayOfArguments } from './type-map/array-arguments.js';
+import { fileRunTable } from './source-file/run-state.js';
 
 const MAT_SHAPE: Readonly<Record<string, readonly [2 | 3 | 4, 2 | 3 | 4]>> = Object.fromEntries(
   ([2, 3, 4] as const).flatMap((cols) =>
@@ -186,7 +187,7 @@ function enumNamesOf(sourceFile: SourceFile): ReadonlySet<string> {
   return out;
 }
 
-const ENUM_CACHE = new WeakMap<SourceFile, ReadonlySet<string>>();
+const ENUM_CACHE = fileRunTable<ReadonlySet<string>>();
 
 export function declaredTypeNamesOf(sourceFile: SourceFile): ReadonlySet<string> {
   const cached = DECLARED_TYPES.get(sourceFile);
@@ -213,7 +214,7 @@ export function declaredTypeNamesOf(sourceFile: SourceFile): ReadonlySet<string>
   return out;
 }
 
-const DECLARED_TYPES = new WeakMap<SourceFile, ReadonlySet<string>>();
+const DECLARED_TYPES = fileRunTable<ReadonlySet<string>>();
 
 const LIBRARY_TYPE_REMEDY: Readonly<Record<string, string>> = {
   Number: 'Write f32, i32 or u32.',

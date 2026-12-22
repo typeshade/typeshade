@@ -21,6 +21,7 @@ import {
   writeTargets,
   declaresAgain,
 } from './places.js';
+import { fileRunTable, nodeRunTable } from '../source-file/run-state.js';
 
 export function objectWrites(
   name: string,
@@ -116,7 +117,7 @@ export function takesThePlace(q: ParameterDeclaration, sourceFile: SourceFile): 
   return qualified || isWrittenObjectParameter(q, sourceFile);
 }
 
-const WRITTEN = new WeakMap<ParameterDeclaration, boolean>();
+const WRITTEN = nodeRunTable<ParameterDeclaration, boolean>();
 
 const READING = new Set<ParameterDeclaration>();
 
@@ -173,7 +174,7 @@ export function accessorMayWrite(name: string, sourceFile: SourceFile): boolean 
   return writes;
 }
 
-const ACCESSORS = new WeakMap<SourceFile, Map<string, boolean>>();
+const ACCESSORS = fileRunTable<Map<string, boolean>>();
 
 export function referenceOf(
   p: ParameterDeclaration,
