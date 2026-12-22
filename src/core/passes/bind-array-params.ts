@@ -12,8 +12,8 @@ import { freshSpelling } from './variable-names.js';
 
 const isHelper = (f: FuncDecl): boolean => stageOf(f) === undefined;
 
-const takesArray = (f: FuncDecl): boolean =>
-  isHelper(f) && f.params.some((p) => isRuntimeArray(p.type));
+const takesHostObject = (f: FuncDecl): boolean =>
+  isHelper(f) && f.params.some((p) => isRuntimeArray(p.type) || p.type.kind === 'collection');
 
 const takesArrayByValue = (f: FuncDecl): boolean =>
   isHelper(f) && f.params.some((p) => isRuntimeArray(p.type) && p.mode === undefined);
@@ -21,7 +21,7 @@ const takesArrayByValue = (f: FuncDecl): boolean =>
 function withoutUncalledTakers(m: ModuleDecl): ModuleDecl {
   const reached = reachFrom(
     m,
-    m.funcs.filter((f) => !takesArray(f)),
+    m.funcs.filter((f) => !takesHostObject(f)),
   ).fns;
   return m.funcs.every((f) => reached.has(f.name))
     ? m
@@ -30,7 +30,7 @@ function withoutUncalledTakers(m: ModuleDecl): ModuleDecl {
 
 export function bindArrayParams(authored: ModuleDecl): ModuleDecl {
   const emitted = withoutKernels(authored);
-  if (!emitted.funcs.some(takesArray) || emitted.funcs.some((f) => bodyHasRaw(f.body)))
+  if (!emitted.funcs.some(takesHostObject) || emitted.funcs.some((f) => bodyHasRaw(f.body)))
     return emitted;
   const m = withoutUncalledTakers(emitted);
   const holders = new Map(m.funcs.filter(takesArrayByValue).map((f) => [f.name, f]));

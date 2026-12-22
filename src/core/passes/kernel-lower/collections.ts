@@ -12,6 +12,7 @@ import {
 } from '../kernel-lower-ir.js';
 import { proveKernels } from '../parallel-loop.js';
 import { addsPerRun } from './push-counts.js';
+import { collectionClosures, passesCollection } from './collection-closures.js';
 import { NOT_FOUND, findFunction } from './lookup-search.js';
 
 function readsCollection(sts: readonly Stmt[], name: string): boolean {
@@ -19,10 +20,11 @@ function readsCollection(sts: readonly Stmt[], name: string): boolean {
   const visit = (e: Expr): void =>
     eachExpr(e, (x) => {
       if (
-        x.op === 'call' &&
-        (x.fn === 'collectionHas' || x.fn === 'collectionGet' || x.fn === 'collectionSize') &&
-        x.args[0]?.op === 'param' &&
-        x.args[0].name === name
+        passesCollection(x, name) ||
+        (x.op === 'call' &&
+          (x.fn === 'collectionHas' || x.fn === 'collectionGet' || x.fn === 'collectionSize') &&
+          x.args[0]?.op === 'param' &&
+          x.args[0].name === name)
       )
         found = true;
     });
@@ -126,12 +128,15 @@ export function lowerCollections(
         : { op: 'construct', type: elem, args: [x.args[1]!, x.args[2]!] };
     return { op: 'call', type: u32T, fn: 'push', args: [arr, value] };
   };
-  const lookupOf = (y: Expr & { op: 'call' }): Expr | undefined => {
-    const target = y.args[0];
-    const l = target?.op === 'param' ? finders.get(target.name) : undefined;
+  const lookupOf = (
+    y: Expr & { op: 'call' },
+    collection: string,
+    op: 'param' | 'varref',
+  ): Expr | undefined => {
+    const l = finders.get(collection);
     if (l === undefined) return undefined;
     const keysT: ShaderType = { kind: 'array', elem: u32T };
-    const keysRef: Expr = { op: 'param', type: keysT, name: l.keys };
+    const keysRef: Expr = { op, type: keysT, name: l.keys };
     const lit = (n: number): Expr => ({ op: 'lit', type: u32T, value: n });
     if (y.fn === 'collectionSize') return { op: 'index', type: u32T, base: keysRef, idx: lit(0) };
     const at: Expr = {
@@ -153,20 +158,29 @@ export function lowerCollections(
     return {
       op: 'index',
       type: l.value!,
-      base: { op: 'param', type: valuesT, name: l.values! },
+      base: { op, type: valuesT, name: l.values! },
       idx: at,
     };
   };
+  const isLookup = (y: Expr & { op: 'call' }): boolean =>
+    y.fn === 'collectionHas' || y.fn === 'collectionGet' || y.fn === 'collectionSize';
+  const closures = collectionClosures(
+    m,
+    (y, collection) => (isLookup(y) ? lookupOf(y, collection, 'varref') : undefined),
+    (base) => {
+      let name = base;
+      while (taken.has(name)) name = `${name}_`;
+      taken.add(name);
+      return name;
+    },
+  );
   const rewrite = (e: Expr): Expr => {
     const y = mapChildren(e, rewrite);
-    if (y.op === 'call' && (y.fn === 'collectionAdd' || y.fn === 'collectionSet'))
-      return recordOf(y) ?? y;
-    if (
-      y.op === 'call' &&
-      (y.fn === 'collectionHas' || y.fn === 'collectionGet' || y.fn === 'collectionSize')
-    )
-      return lookupOf(y) ?? y;
-    return y;
+    if (y.op !== 'call') return y;
+    if (y.fn === 'collectionAdd' || y.fn === 'collectionSet') return recordOf(y) ?? y;
+    const target = y.args[0];
+    if (isLookup(y) && target?.op === 'param') return lookupOf(y, target.name, 'param') ?? y;
+    return closures.call(y);
   };
   const stmt = (st: Stmt): Stmt => mapStmtExpr(st, rewrite, stmt);
   const lowered: FuncDecl = {
@@ -177,7 +191,7 @@ export function lowerCollections(
   const m2: ModuleDecl = {
     ...m,
     structs: [...m.structs, ...structs],
-    funcs: [...helpers, ...m.funcs.map((x) => (x === f ? lowered : x))],
+    funcs: [...helpers, ...closures.copies, ...m.funcs.map((x) => (x === f ? lowered : x))],
   };
   const proof2 = proveKernels(m2).find((x) => x.fn === f.name);
   if (proof2 === undefined) return { noGpu: 'its records were not proved' };
