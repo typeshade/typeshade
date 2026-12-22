@@ -109,14 +109,20 @@ const namesOneOf = (at: ts.Node, names: ReadonlySet<string>): boolean =>
   (ts.isIdentifier(at) && names.has(at.text)) ||
   (ts.forEachChild(at, (child) => namesOneOf(child, names)) ?? false);
 
-function namesOuterTypeParameter(
+function namesScopeAround(
   constraint: ts.TypeNode,
   own: readonly ts.TypeParameterDeclaration[],
 ): boolean {
   const outer = new Set<string>();
   for (let at: ts.Node = constraint.parent.parent.parent; at !== undefined; at = at.parent) {
-    if (!ts.isFunctionLike(at) && !ts.isClassLike(at)) continue;
-    for (const p of at.typeParameters ?? []) outer.add(p.name.text);
+    if (ts.isFunctionLike(at) || ts.isClassLike(at)) {
+      for (const p of at.typeParameters ?? []) outer.add(p.name.text);
+    }
+    if (ts.isModuleBlock(at) || ts.isBlock(at)) {
+      for (const st of at.statements) {
+        if (declaresType(st) && st.name !== undefined) outer.add(st.name.text);
+      }
+    }
   }
   for (const p of own) outer.delete(p.name.text);
   return namesOneOf(constraint, outer);
@@ -141,7 +147,7 @@ export function keepsConstraints(
   const broken = parameters.find(({ name, constraint }) => {
     const actual = bound.get(name.text);
     if (constraint === undefined || actual === undefined || holdsOneOf(actual)) return false;
-    if (namesOuterTypeParameter(constraint, parameters)) return false;
+    if (namesScopeAround(constraint, parameters)) return false;
     if (namesOneOf(constraint, unsettled)) return false;
     return (
       withTypeArguments(bound, () => fitsWritten(actual, constraint, sourceFile)) === 'differs'

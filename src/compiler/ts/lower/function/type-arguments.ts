@@ -139,8 +139,11 @@ export function typeArgumentsFor(
   const settledAt = (parameter: string): ts.Node | undefined => {
     const written = node.typeArguments?.[order.indexOf(parameter)];
     if (written !== undefined) return written;
-    const at = decl.parameters.findIndex((p) => mentions(p.type, parameter));
-    return functionTypeOf(decl.parameters[at]?.type) === undefined ? node.arguments[at] : undefined;
+    const by = decl.parameters.filter((p) => mentions(p.type, parameter));
+    const callback = by.some((p) => functionTypeOf(p.type) !== undefined);
+    return callback || by[0] === undefined
+      ? undefined
+      : node.arguments[decl.parameters.indexOf(by[0])];
   };
   const kept = keepsConstraints(
     shown,

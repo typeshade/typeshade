@@ -221,6 +221,26 @@ describe('a type argument fits the constraint of its type parameter (issue 2434,
     );
   });
 
+  it('does not judge a type parameter that a callback settles after an optional value', () => {
+    bothTake(
+      program(
+        'return ap(undefined, g) + x;',
+        'interface HasX { x: f32; }\nfunction g(b: HasX): f32 { return b.x; }\n' +
+          'function ap<T extends vec2>(o: T | undefined, cb: (v: T) => f32): f32 { return o === undefined ? 0. : cb(o); }',
+      ),
+    );
+  });
+
+  it('takes a class of a namespace that an alias of the file shares its name with', () => {
+    bothTake(
+      program(
+        'return N.id(new N.V(x));',
+        'type V = vec3;\nnamespace N {\nexport class V { constructor(public x: f32) {} }\n' +
+          'export function id<T extends V>(v: T): f32 { return v.x; }\n}',
+      ),
+    );
+  });
+
   it('takes an array of an alias whose target a type parameter of the function shadows', () => {
     bothTake(
       program(
