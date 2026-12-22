@@ -4,13 +4,13 @@ import type { Expr } from '../../../core/ir/nodes.js';
 import { literalClassName } from './registry.js';
 import { functionAround, thisOwnerOf } from '../lower/closures.js';
 
-export function heldThis(owner: ts.Node, scope: LoweringScope): Binding | undefined {
+function heldThis(owner: ts.Node, scope: LoweringScope): Binding | undefined {
   return owner === thisOwnerOf(scope.ownerNode())
     ? (scope.bindingOfDeclaration(THIS_CAPTURE) ?? scope.resolve('this'))
     : scope.bindingOfDeclaration(owner);
 }
 
-export function isOnlyClassOf(held: Binding, owner: ts.Node, scope: LoweringScope): boolean {
+function isOnlyClassOf(held: Binding, owner: ts.Node, scope: LoweringScope): boolean {
   if (held.type.kind !== 'struct') return false;
   const body = owner.parent;
   if (ts.isObjectLiteralExpression(body)) return held.type.name === literalClassName(body);
@@ -43,7 +43,7 @@ function givesItselfAway(literal: ts.ObjectLiteralExpression): boolean {
   return bareThis(literal);
 }
 
-export function staysInFunction(literal: ts.ObjectLiteralExpression): boolean {
+function staysInFunction(literal: ts.ObjectLiteralExpression): boolean {
   if (givesItselfAway(literal)) return false;
   const at = skipParens(literal);
   const held = at.parent;
@@ -74,3 +74,31 @@ export const bindingRef = (held: Binding): Expr => ({
   type: held.type,
   name: irNameOf(held),
 });
+
+export type CopyOfThis =
+  { readonly held: Binding } | { readonly held?: undefined; readonly reason: string };
+
+const refused = (reason: string): CopyOfThis => ({ reason });
+
+export function safeCopyOfThis(
+  owner: ts.Node,
+  literal: ts.ObjectLiteralExpression,
+  scope: LoweringScope,
+): CopyOfThis {
+  const held = heldThis(owner, scope);
+  if (held === undefined) return refused('The function around the literal does not hold it.');
+  const cannotBeWritten = held.mutable === false;
+  const hasOneType = isOnlyClassOf(held, owner, scope);
+  const endsWithTheCall = staysInFunction(literal);
+  if (cannotBeWritten && hasOneType && endsWithTheCall) return { held };
+  if (!cannotBeWritten)
+    return refused(
+      'The literal holds a copy of that object, and the method around the literal can write it.',
+    );
+  return refused(
+    hasOneType
+      ? 'The literal holds a copy of that object, and the literal is used in another way than ' +
+          'through its members in the function that builds it.'
+      : 'The method around the literal is compiled for more than one class.',
+  );
+}

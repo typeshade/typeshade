@@ -1,7 +1,7 @@
 import ts from 'typescript';
 import type { Expr, StructField } from '../../../core/ir/nodes.js';
 import { structT, u32T } from '../../../core/ir/types.js';
-import { irNameOf, type Binding, type LoweringScope } from '../context.js';
+import { irNameOf, type LoweringScope } from '../context.js';
 import { valueFactsOf } from '../binding-model.js';
 import { cellOwnBinding } from '../function-values/captured.js';
 import {
@@ -11,7 +11,7 @@ import {
   wantCell,
 } from '../function-values/cells/registry.js';
 import { functionAround } from '../lower/closures.js';
-import { heldThis, isOnlyClassOf, staysInFunction, bindingRef } from './captured-this.js';
+import { safeCopyOfThis, bindingRef } from './captured-this.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import { pushDiag } from '../lower/push-diag.js';
@@ -107,18 +107,9 @@ function refuseLaterDeclaration(
   );
 }
 
-const HELD_THIS_PROBLEM = {
-  written:
-    'The literal holds a copy of that object, and the method around the literal can write it.',
-  outside:
-    'The literal holds a copy of that object, and the literal is used in another way than ' +
-    'through its members in the function that builds it.',
-  inherited: 'The method around the literal is compiled for more than one class.',
-} as const;
-
 function refuseHeldThis(
   c: CapturedLocal,
-  problem: keyof typeof HELD_THIS_PROBLEM,
+  reason: string,
   sourceFile: ts.SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): void {
@@ -127,20 +118,9 @@ function refuseHeldThis(
     sourceFile,
     c.use,
     `A method of an object literal calls a function that reads this "this". ` +
-      `${HELD_THIS_PROBLEM[problem]} That is not supported yet (change 0166, deviation D-11).`,
+      `${reason} That is not supported yet (change 0166, deviation D-11).`,
     TS_CODES.UNSUPPORTED,
   );
-}
-
-function heldThisProblem(
-  held: Binding | undefined,
-  owner: ts.Node,
-  literal: ts.ObjectLiteralExpression,
-  scope: LoweringScope,
-): keyof typeof HELD_THIS_PROBLEM | undefined {
-  if (held?.mutable === true) return 'written';
-  if (held === undefined || !isOnlyClassOf(held, owner, scope)) return 'inherited';
-  return staysInFunction(literal) ? undefined : 'outside';
 }
 
 function capturedValue(
@@ -186,15 +166,14 @@ export function lowerLiteralClass(
   const captures: LiteralCapture[] = [];
   for (const c of captured.locals) {
     if (c.owns === 'this') {
-      const held = heldThis(c.decl, scope);
-      const problem = heldThisProblem(held, c.decl, node, scope);
-      if (held === undefined || problem !== undefined) {
-        refuseHeldThis(c, problem ?? 'inherited', sourceFile, diagnostics);
+      const copy = safeCopyOfThis(c.decl, node, scope);
+      if (copy.held === undefined) {
+        refuseHeldThis(c, copy.reason, sourceFile, diagnostics);
         return undefined;
       }
       const field = freeField(c.name, taken);
-      fields.push({ name: field, type: held.type });
-      args.push(bindingRef(held));
+      fields.push({ name: field, type: copy.held.type });
+      args.push(bindingRef(copy.held));
       captures.push({ field, name: 'outer_this', decl: c.decl, facts: {} });
       continue;
     }
