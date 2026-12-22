@@ -27,6 +27,7 @@ import { diagnosticAtSpan, makeDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import { referenceOf } from '../object-reference/written.js';
 import { checkPlaceWritable } from './statement/writable.js';
+import { refuseKernelParamWrites } from './kernel-param-writes.js';
 
 export function fileFunctionCalled(
   call: ts.CallExpression,
@@ -249,6 +250,7 @@ export function checkReferenceAliases(
   const module = { funcs, bindings, vars, structs: [], consts: [] } as unknown as ModuleDecl;
   const reads = fnReads(module);
   const writes = fnWrites(module);
+  refuseKernelParamWrites(funcs, writes, fallbackOf, sourceFile, diagnostics);
   const byName = new Map(funcs.map((f) => [f.name, f]));
   const moduleNames = new Set([...bindings.map((b) => b.name), ...vars.map((v) => v.name)]);
   const said = new Set<string>();

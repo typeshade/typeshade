@@ -734,6 +734,7 @@ Do not start Execution Graph or class methods before 2–4 are green. (Class met
 | A local read before it is assigned on every path | `TS8075`, by TypeScript's TS2454 rule, which the editor shows in TypeScript's place: `"s" is read here before it is assigned on every path. Assign it before this read, or declare it with a value (Rule 7.6).` No parameter qualifier assigns a variable now (change 0142, §70) |
 | A statement that puts an object that has a name into another holder (`q = a`, `xs[0] = a`, `[a, a]`, `new B(a)`, `xs.push(a)`) where `a` is no local of the function, or is used after the statement; a `const` that names the result of a call that may give an object that has a name, where the function writes an object after it; a statement that puts another object where a second name still names | `TS8099`, one sentence for each of rules 2, 4 and 5 of §70. Rule 2: `"a" is stored in a second place here, and it is used after that. One object under two names is not supported yet (change 0142, stage 3). Store it where it is last used, or build a new object for the second place.` Where the value is no local, `"xs[1]" already has a name, and this statement gives it a second place.`. Rule 4: `"c" would name an object that "pick(a, b)" gives back, which may already have a name, and the function writes an object after that. One object under two names is not supported yet (change 0142, stage 2).` Rule 5: `"q" names "ps[0]", and this statement puts another object there while "q" is still used. That is not supported yet (change 0142, stage 2).` Rule 6 of §70 lifts the first two where the program never writes an object of that type |
 | A parameter qualifier, `@inout` or `@out`, on any parameter | `TS8073`, naming the edit (§70): `"@inout" was removed (change 0142): an object parameter is the caller's object with no mark. Delete "@inout".` On a number, a `bool`, a vector or a matrix: `"@inout" was removed (change 0142): a number, a bool, a vector and a matrix are values. Return the value, and write [a, b] = f(a, b) for more than one.` The editor shows it alone, with no TS1206 beside it. `TS8073` also refuses an argument that may be a second name of an object, handed on from an expression to a written parameter (stage 2) |
+| A kernel function that writes its struct, class instance or fixed-size array parameter: a field or an element, `push` or `fill`, a method that writes its object, a write through a second name, or a call that hands the parameter to a function that writes it | `TS8018`, at each write, in the compiler and in the editor (change 0142, stage 2; §70): `Cannot write through parameter "c" of a kernel function: the host's object is not written back after the call yet (change 0142, stage 2). Write into an array<T> parameter, or return a new value.` |
 | A module const, a module `let`, a static field or an enum member whose initializer calls a function or builds a class of the module | The declaration's own sentence, once, naming it as written (`S.K`): `TS8003` for a constant, which is folded before any function exists, so the value is built inside the function that reads it; `TS8033` for a module variable. A read or a write of it, and a module `let` built from it, add nothing (§12, §24, §26) |
 | An optional value (`T \| undefined`, §76) read where a `T` is needed and nothing narrowed it: an operand, an argument, a `return` of a non-optional function, an index, a member read | `TS8003`, in TypeScript's TS18048, TS2532 and TS2538 place, which the editor shows alone: `"v" is "f32 \| undefined" here, and "*" takes an f32. Test it first, "if (v !== undefined)", or give the absent case a value, "v ?? 0.".` An optional as a condition, `v!`, `undefined` where nothing expects an optional, and `x === undefined` on a value that is always there are `TS8003` too, each naming the edit; `o?.m()`, `typeof v` and a call read twice in a loop condition are `TS8099` (Rule 7.10) |
 | `T \| null`, `T \| undefined` or `T \| null \| undefined` where no optional may stand: an enum member, a `Map` or `Record` value, or a struct or an array that holds one in a binding, a module variable or constant, an override, an entry point's parameter or result, or a kernel function's parameter or result | `TS8002`. `"f32 \| undefined" holds a value and a flag saying whether it is there, which a local, a parameter, a function's result, a struct field or an array element may hold; a binding may not. Carry a u32 flag beside the value, "f32".`, and through a struct or an array `"U" holds "w: f32 \| undefined", a value and a flag saying whether it is there, which a local, a parameter, a function's result, a struct field or an array element may hold; a binding may not. Carry a u32 flag beside the value, "f32".` A kernel function's result names its own two forms: `…; a kernel function's result may not. Carry a u32 flag beside the value, "f32", in an array the function writes, or return a struct with a "found: u32" field beside it.` (#792) (change 0093; §28, §76) |
@@ -9591,6 +9592,8 @@ parameter is a write to the caller's array (§70). `return xs` gives the same ar
 same `Buffer`. Any other function that takes an array with no size is refused as not supported yet (TS8020,
 §20).
 A fixed-size array parameter, `array<T, N>`, is an object too (Rule 8.8, change 0142).
+The host's object, a struct, an instance of a class or an array with a size, is not written back
+after the call yet. A body that writes it is `TS8018`, not supported yet (§70).
 
 ```ts
 export function scale(xs: array<f32>, k: f32) {
@@ -12536,12 +12539,21 @@ on, `scaleBoth_scale(xs, k)` with `xs: ptr<function, array<f32, 2>>`, and GLSL E
 the check above.
 
 **Which functions take the caller's object.** At stage 1, a function of the file or of a
-namespace, a method's object (`this`, Rule 8.10) and a kernel function's array parameter. Every
+namespace, a method's object (`this`, Rule 8.10) and a kernel function's array parameter, of an
+array with no size. Every
 other parameter is a value that the function may not write, and a write through it is `TS8018`:
 a parameter of a method, a constructor, a local function or a generic function. Stage 2 gives them the caller's object (Table 2 of change 0142).
+A kernel function's other object parameter is the next paragraph's case.
 
 **The host.** A host call of a kernel function writes the host's array in place (§65, §67), and
-`return xs` gives the same array or the same `Buffer`. A host call of a function whose struct
+`return xs` gives the same array or the same `Buffer`. A kernel function's other object
+parameter, a struct, an instance of a class or an array with a size, is not written back yet, so a
+body that writes it is `TS8018`, at each write: a field or an element, `push` or `fill`, a method
+that writes its object, a write through a second name, or a call that hands the parameter to a
+function that writes it.
+`Cannot write through parameter "c" of a kernel function: the host's object is not written back after the call yet (change 0142, stage 2). Write into an array<T> parameter, or return a new value.`
+Reading it is accepted, and so is a write after the name is assigned another object
+(`c = new Cell()`, above). A host call of a function whose struct
 parameter the function writes is not supported yet (change 0142, stage 2): the host view
 declares the export `never`, with the reason `parameter "c" is the caller's object, which the
 function writes, and a host call of it is not supported yet (change 0142, stage 2); call it from
