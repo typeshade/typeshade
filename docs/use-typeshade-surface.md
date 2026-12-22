@@ -1420,9 +1420,11 @@ refused, named or inline; write `u32(…)` for its bits. A tree over such consta
 past an `i32` (`BIG + BIG` with `const BIG = 1 << 30`) is refused in both forms too. `const S: i32 = 127` states its type, so
 `w & S` stays refused. Beside an `f32`, `x * MASK` stays refused. A division of two constants
 (`MASK / 2`) is an integer division where a `u32` is declared, and stays refused as an argument
-beside a `u32`, `max(w, MASK / 2)`. Where that divisor is a constant whose value is 0, the quotient
-is 0, as it is for an `i32`. A division that names an enum member (`Flag.Shadow / 2`) is an `i32`
-and is not supported yet where a `u32` is declared. In an expression that reads an inherited static
+beside a `u32`, `max(w, MASK / 2)`. Where that divisor is a constant that a bit or shift operator
+makes and its value is 0 (`const NONE = 1 & 2`), the quotient is 0, as it is for an `i32`. A
+division of two constants of which one is an enum member (`Flag.Shadow / 2`) is an `i32` and is
+not supported yet where a `u32` is declared; `w / Flag.Shadow` with a `u32` `w` is `w / 2u`.
+In an expression that reads an inherited static
 field which a subclass replaces, such a constant can stay refused beside a `u32`: write `u32(…)`.
 A compound assignment to a variable with no
 written type (`let r = w; r += MASK`) is not supported yet: write `let r: u32 = w`.
