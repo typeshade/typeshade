@@ -80,6 +80,7 @@
     "url": "https://github.com/typeshade/typeshade.git"
   },
   "scripts": {
+    "build:emit": "tsc --build --force && bun scripts/emit-shade-dts.ts && bun scripts/build-info.ts",
     "build": "tsc --build --force && bun scripts/emit-shade-dts.ts && tsc -p tsconfig.tests.json && bun scripts/consumer-gate.ts && bun scripts/build-info.ts",
     "test": "bun scripts/run-tests.ts",
     "tshc": "bun src/cli/bin.ts",
