@@ -50,6 +50,22 @@ describe('the compiler host', () => {
     expect(host.wasmOnDisk()).toBeUndefined();
     expect(host.cwd).toBeUndefined();
     expect(host.nodeModule('node:fs')).toBeUndefined();
+    expect(host.diskFileSystem()).toBeUndefined();
+  });
+
+  it('reads the disk through the file system of its Node process', () => {
+    const disk = hostOf(node).diskFileSystem();
+    const readFile = disk?.readFile;
+    if (typeof readFile !== 'function') throw new Error('no disk file system');
+    const manifest = `${node.cwd()}/package.json`;
+    expect(JSON.parse(readFile(manifest as Parameters<typeof readFile>[0]) as string).name).toBe(
+      'typeshade',
+    );
+  });
+
+  it('keeps one disk file system for the life of the host', () => {
+    const host = hostOf(node);
+    expect(host.diskFileSystem()).toBe(host.diskFileSystem());
   });
 
   it('reads the wasm build of the installed package and its version', () => {

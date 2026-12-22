@@ -7,6 +7,7 @@ export function browserLikeHost(where: 'worker' | 'main thread' = 'worker'): Com
     syncWasmStart: where === 'worker',
     nativeTransportResolves: () => false,
     wasmOnDisk: () => undefined,
+    diskFileSystem: () => undefined,
     nodeModule: (id) => real.nodeModule(id),
   };
 }

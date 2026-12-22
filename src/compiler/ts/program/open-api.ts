@@ -34,7 +34,8 @@ export function openApi(): OpenedApi {
 function onReactor(instance: WasmReactorInstance): OpenedApi {
   let transport: WasmTransport;
   try {
-    transport = new WasmTransport({ instance, cwd: compilerHost().cwd });
+    const host = compilerHost();
+    transport = new WasmTransport({ instance, cwd: host.cwd, fs: host.diskFileSystem() });
   } catch (error) {
     stopReactor();
     throw new CompilerNotInitialized('stopped', error);
