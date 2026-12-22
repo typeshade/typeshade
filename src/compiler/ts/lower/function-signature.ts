@@ -14,6 +14,7 @@ import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { spanOf } from '../span.js';
 import { mapTsTypeToShaderType } from '../type-map.js';
 import {
+  refuseComputeResult,
   refuseF64EntryIo,
   refuseVertexWithoutPosition,
   isVertexPosition,
@@ -134,6 +135,7 @@ export function parseSignature(
     },
   );
   if (!params) return undefined;
+  const beforeResult = diagnostics.length;
   const ret = parseReturnType(
     stageInfo.stage === undefined && hasNoWrittenResult(node, sourceFile) ? undefined : node.type,
     sourceFile,
@@ -156,6 +158,13 @@ export function parseSignature(
   ) {
     return undefined;
   }
+  if (
+    stageInfo.stage === 'compute' &&
+    !hasNoWrittenResult(node, sourceFile) &&
+    diagnostics.length === beforeResult &&
+    refuseComputeResult(ret, name, node.type!, sourceFile, diagnostics)
+  )
+    return undefined;
   const refusedResult = refuseBareResultAttribute(
     node.type,
     stageInfo.stage,

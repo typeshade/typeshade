@@ -9,11 +9,11 @@ import { refuseOptionalAt, logicalTypeKey as typeKey } from '../../optional.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import {
   refuseF64EntryIo,
+  refuseComputeResult,
   refuseVertexWithoutPosition,
   isVertexPosition,
   checkStructBuiltinFields,
 } from './entry-refusals.js';
-import { pushDiag } from '../push-diag.js';
 import type { CollectedStruct } from '../../struct-model.js';
 
 export type FunctionNode =
@@ -171,16 +171,7 @@ export function settleInferredEntryResult(
     retBuiltin?: string;
   };
   if (stub.stage === 'compute') {
-    if (typeKey(ret) !== 'void') {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        anchor,
-        `Entry function "${stub.name}" is a compute entry, and a compute entry returns nothing ` +
-          `(WGSL): it returns ${authorTypeText(ret)}. Write the value to a storage binding.`,
-        TS_CODES.RETURN_SHAPE,
-      );
-    }
+    refuseComputeResult(ret, stub.name, anchor, sourceFile, diagnostics);
     return;
   }
   if (typeKey(ret) === 'void') {
