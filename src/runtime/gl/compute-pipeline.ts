@@ -45,7 +45,7 @@ export class GlComputePipelineImpl implements ComputePipeline {
     if (host !== undefined) throw notPassRefusal('dispatch');
     if (!(target instanceof GlFrameImpl))
       throw new TypeError(
-        `dispatch() on WebGL2 records into a frame of the runtime, rt.frame(); got ${describe(target)}.`,
+        `dispatch() on WebGL2 records into a frame of the device, device.frame(); got ${describe(target)}.`,
       );
     const wg = workgroupsOf(this.e, workgroups);
     const given = tentatively(() => this.#bind(bindings));

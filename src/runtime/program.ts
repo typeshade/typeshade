@@ -406,7 +406,7 @@ export interface ComputePipeline<B = Bindings> {
    *  Escape hatch (Rule 11.17): the host's `GPUCommandEncoder` or `GPUComputePassEncoder`, which
    *  the dispatch records into; WebGL2 takes a frame only. A compute pass needs `{ encoder }`,
    *  the `GPUCommandEncoder` that began it (change 0173); the runtime cannot check it. Submit it
-   *  with `rt.submit`: after `device.queue.submit`, its buffers stay until `rt.destroy()`. */
+   *  with `device.submit`: after `device.queue.submit`, its buffers stay until `device.dispose()`. */
   dispatch(
     target: object,
     bindings: B,
@@ -423,8 +423,8 @@ export interface RenderPipeline<B = Bindings> {
   /** Record a draw into the host's render pass, or a frame's.
    *  Escape hatch (Rule 11.17): the host's `GPURenderPassEncoder`, which the draw records into;
    *  WebGL2 takes a frame's pass only. A render pass needs `{ encoder }`, the `GPUCommandEncoder`
-   *  that began it (change 0173); the runtime cannot check it. Submit it with `rt.submit(encoder)`:
-   *  after `device.queue.submit` its buffers stay until `rt.destroy()`. */
+   *  that began it (change 0173); the runtime cannot check it. Submit it with `device.submit(encoder)`:
+   *  after `device.queue.submit` its buffers stay until `device.dispose()`. */
   draw(pass: object, bindings: B, geometry: Geometry, host?: { readonly encoder: object }): void;
 }
 
