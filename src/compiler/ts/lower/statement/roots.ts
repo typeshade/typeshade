@@ -32,9 +32,9 @@ export function staticRootOf(
   let at = target;
   for (;;) {
     if (ts.isPropertyAccessExpression(at)) {
-      const owner = staticOwnerOf(at.expression, scope) ?? namespaceOwnerOf(at, scope);
+      const owner = staticOwnerOf(at.expression, scope, sourceFile) ?? namespaceOwnerOf(at, scope);
       if (owner !== undefined) {
-        const binding = staticFieldRead(owner, at.name.text, scope, sourceFile)?.binding;
+        const binding = staticFieldRead(owner, at, scope, sourceFile)?.binding;
         if (binding !== undefined) {
           return { binding, owner, at, whole: at === target && !into };
         }

@@ -122,9 +122,9 @@ function lowerPropertyAccessOf(
   if (obj.kind === ts.SyntaxKind.SuperKeyword) {
     return lowerSuperAccessorRead(node, sourceFile, scope, diagnostics);
   }
-  const owner = staticOwnerOf(obj, scope) ?? namespaceOwnerOf(node, scope);
+  const owner = staticOwnerOf(obj, scope, sourceFile) ?? namespaceOwnerOf(node, scope);
   if (owner !== undefined) {
-    const read = staticFieldRead(owner, prop, scope, sourceFile);
+    const read = staticFieldRead(owner, node, scope, sourceFile);
     const binding = read?.binding;
     if (read !== undefined && binding !== undefined) {
       if (!checkPrivateStatic(owner, prop, node.name, sourceFile, diagnostics, scope)) {

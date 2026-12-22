@@ -13,7 +13,7 @@ import {
   inheritedPrivateStaticField,
   inheritedStaticWrite,
   constantWrite,
-  staticFieldBinding,
+  ownStaticBinding,
   staticFieldRead,
   namespaceOwnerOf,
   staticOwnerOf,
@@ -140,10 +140,10 @@ export function lowerAccessorTarget(
   }
   const written = node.name.text;
   const obj = node.expression;
-  const owner = staticOwnerOf(obj, scope);
+  const owner = staticOwnerOf(obj, scope, sourceFile);
   let struct: string;
   if (owner !== undefined) {
-    if (staticFieldRead(owner, written, scope, sourceFile) !== undefined) return 'not-an-accessor';
+    if (staticFieldRead(owner, node, scope, sourceFile) !== undefined) return 'not-an-accessor';
     struct = owner;
   } else {
     const peek = peekingReads(() => scope.lower.expression(obj, sourceFile, scope, []));
@@ -304,15 +304,16 @@ export function lowerStaticFieldTarget(
   diagnostics: TsCompilerDiagnostic[],
   into = false,
 ): Expr | 'refused' | undefined {
-  const staticOwner = staticOwnerOf(node.expression, scope) ?? namespaceOwnerOf(node, scope);
+  const staticOwner =
+    staticOwnerOf(node.expression, scope, sourceFile) ?? namespaceOwnerOf(node, scope);
   if (staticOwner === undefined) return undefined;
   const written = node.name.text;
-  const read = into ? staticFieldRead(staticOwner, written, scope, sourceFile) : undefined;
+  const read = into ? staticFieldRead(staticOwner, node, scope, sourceFile) : undefined;
   const owner = read?.declaredOn ?? staticOwner;
-  const b = read?.binding ?? staticFieldBinding(owner, written, scope, sourceFile);
+  const b = read?.binding ?? ownStaticBinding(owner, node, scope, sourceFile);
   if (b === undefined) {
     if (scope.declarationRefused(`${owner}_${emittedMemberName(written)}`)) return 'refused';
-    const inherited = inheritedStaticWrite(owner, written, scope, sourceFile);
+    const inherited = inheritedStaticWrite(owner, node, scope, sourceFile);
     if (inherited !== undefined) {
       pushDiag(diagnostics, sourceFile, node, inherited, TS_CODES.CONST_ASSIGN);
       return 'refused';
