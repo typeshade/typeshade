@@ -1,6 +1,6 @@
 // Implements: Rule 8.22 (docs/language-design.md; traced in reqs/).
 import { lowerHeldCallOf } from '../function-values/value.js';
-import { isTypedU32 } from './expression-call/args.js';
+import { absPeerKey, isTypedU32 } from './expression-call/args.js';
 import {
   isAbstractRead,
   refuseTwoReadings,
@@ -567,7 +567,7 @@ export function lowerCall(
       (a.op !== 'lit' || statesType(node.arguments[i]!)) &&
       !isAbstractRead(node.arguments[i]!) &&
       !isKindlessBitwise(a)
-        ? typeKey(a.type)
+        ? absPeerKey(a, node.arguments[i]!, callee.text)
         : undefined,
     );
     const held = (a: Expr, i: number) =>

@@ -1,5 +1,6 @@
 import type { Expr, ShaderType } from '../ir/index.js';
 import type { CpuValue } from './values.js';
+import { isList } from './element-write.js';
 
 export interface Place {
   readonly get: () => CpuValue;
@@ -29,7 +30,7 @@ export function matrixSlot(
   const at = column * rows + row;
   const inside =
     Number.isInteger(column) && Number.isInteger(row) && column >= 0 && row >= 0 && row < rows;
-  return inside && at < m.length ? at : undefined;
+  return inside && isList(m) && at < m.length ? at : undefined;
 }
 
 export function matrixElement(m: number[], column: number, rows: number, row: number): Place {

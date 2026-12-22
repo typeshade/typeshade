@@ -117,12 +117,7 @@ export function secondNameOf(
   if (ts.isVariableStatement(region)) region = region.parent;
   const uses = usesOfDeclared(decl, region, sourceFile);
   if (uses.some((u) => functionBetween(u, region))) {
-    return refuse(
-      decl.name,
-      `"${name}" is a second name of an object that already has a name, and a function inside ` +
-        `this one uses "${name}". A second name that a local function captures is not ` +
-        `supported yet (change 0142, stage 2). Use the first name in that function.`,
-    );
+    return refuse(decl.name, capturedSecondName(name));
   }
   if (uses.some((u) => wholeWrite(u) === 'compound')) return 'none';
   const assigned = uses.some((u) => wholeWrite(u) === 'assign');
@@ -172,6 +167,43 @@ export function secondNameOf(
   }
   for (const use of uses) scope.setChainAlias(use, (): Expr => cloneIr(fixed));
   return 'bound';
+}
+
+function capturedSecondName(name: string): string {
+  return (
+    `"${name}" is a second name of an object that already has a name, and a function inside ` +
+    `this one uses "${name}". A second name that a local function captures is not ` +
+    `supported yet (change 0142, stage 2). Use the first name in that function.`
+  );
+}
+
+export function refuseCapturedRuntimeArray(
+  decl: ts.VariableDeclaration,
+  sourceFile: ts.SourceFile,
+  diagnostics: TsCompilerDiagnostic[],
+): boolean {
+  if (!ts.isIdentifier(decl.name)) return false;
+  let region: ts.Node = decl.parent.parent;
+  if (ts.isVariableStatement(region)) region = region.parent;
+  const uses = usesOfDeclared(decl, region, sourceFile);
+  if (!uses.some((u) => localFunctionUses(u, region))) return false;
+  const name = decl.name.text;
+  const named = decl.initializer !== undefined && ts.isIdentifier(bare(decl.initializer));
+  const message = named
+    ? capturedSecondName(name)
+    : `"${name}" is an array that this function makes, and a function inside this one ` +
+      `uses it, which is not supported yet. Use "${name}" outside that function.`;
+  pushDiag(diagnostics, sourceFile, decl.name, message, TS_CODES.UNSUPPORTED);
+  return true;
+}
+
+function localFunctionUses(n: ts.Node, region: ts.Node): boolean {
+  let inFunction = false;
+  for (let at = n.parent; at !== undefined && at !== region; at = at.parent) {
+    if (ts.isTypeNode(at) || ts.isClassLike(at)) return false;
+    if (ts.isFunctionLike(at)) inFunction = true;
+  }
+  return inFunction;
 }
 
 function functionBetween(n: ts.Node, region: ts.Node): boolean {
