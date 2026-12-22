@@ -1,4 +1,5 @@
-import { genericDivisionRemedy, noteCheckedRefusal } from '../../abstract-const.js';
+import { noteCheckedRefusal } from '../../abstract-const.js';
+import { genericDivisionRemedy } from '../../abstract-const/division-remedy.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import ts from 'typescript';
 import type { Expr } from '../../../../core/ir/nodes.js';
