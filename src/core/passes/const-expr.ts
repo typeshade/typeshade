@@ -22,6 +22,8 @@ import { mapExpr } from './opt/ir-transform.js';
 import { intElemOf, wrapInt } from './opt/expr-utils.js';
 import { constValue, I32_MIN, zip, type Components, type Env } from './const-value.js';
 import { checkedOperand } from './const-bind.js';
+import { checksRightOperand, overrideOperands, readsOverride } from './override-operands.js';
+import { keyOf } from './opt/expr-utils/key.js';
 import { mapChildren } from '../ir/visit.js';
 import { liftRunTimeConstants } from './const-lift.js';
 import { declaredNames } from './kernel-lower-ir/names.js';
@@ -173,14 +175,19 @@ function settleClamp(e: Extract<Expr, { op: 'call' }>, env: Env): Expr {
   return { op: 'call', type: e.type, fn: 'min', args: [max, high] };
 }
 
-function settleStmt(s: Stmt, f: (e: Expr) => Expr, env: Env): Stmt {
+function settleStmt(
+  s: Stmt,
+  f: (e: Expr) => Expr,
+  env: Env,
+  divisor: (bop: BinOp, e: Expr) => Expr,
+): Stmt {
   const r = mapStmtExpr(
     s,
     (e) => mapExpr(e, f),
-    (b) => settleStmt(b, f, env),
+    (b) => settleStmt(b, f, env, divisor),
   );
   if (r.s !== 'assignOp' || intElemOf(r.target.type) === undefined) return r;
-  const expr = settleRight(r.bop, r.expr, env);
+  const expr = divisor(r.bop, settleRight(r.bop, r.expr, env));
   return expr === r.expr ? r : { ...r, expr };
 }
 
@@ -240,19 +247,32 @@ export function settleConstExprs(m: ModuleDecl): ModuleDecl {
     funcs: lifted.funcs.map((fn) => {
       const lets: Stmt[] = [];
       let next = fn.body.length;
-      const g = (x: Expr): Expr => {
-        const e = f(x);
-        const operand = checkedOperand(e, floating);
-        if (operand === undefined) return e;
+      const bind = (operand: Expr): Expr => {
         let name: string;
         do name = `_c${next++}`;
         while (declared.has(name));
         lets.push({ s: 'let', name, expr: operand });
-        return mapChildren(e, (c) =>
-          c === operand ? { op: 'varref', type: operand.type, name } : c,
-        );
+        return { op: 'varref', type: operand.type, name };
       };
-      const body = fn.body.map((s) => settleStmt(s, g, env));
+      const boundReads = new Map<string, Expr>();
+      const bindOverride = (operand: Expr): Expr => {
+        const key = keyOf(operand);
+        const bound = boundReads.get(key) ?? bind(operand);
+        boundReads.set(key, bound);
+        return bound;
+      };
+      const g = (x: Expr): Expr => {
+        const e = f(x);
+        const checked = checkedOperand(e, floating);
+        if (checked !== undefined) return mapChildren(e, (c) => (c === checked ? bind(c) : c));
+        const reads = overrideOperands(e, (x) => constValue(x, env));
+        return reads.length === 0
+          ? e
+          : mapChildren(e, (c) => (reads.includes(c) ? bindOverride(c) : c));
+      };
+      const divisor = (bop: BinOp, e: Expr): Expr =>
+        checksRightOperand(bop) && readsOverride(e) ? bindOverride(e) : e;
+      const body = fn.body.map((s) => settleStmt(s, g, env, divisor));
       return { ...fn, body: [...lets, ...body] };
     }),
   };

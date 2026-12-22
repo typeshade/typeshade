@@ -2272,6 +2272,10 @@ override<f32>` has nowhere to put one and takes the type's zero. It must be a sc
 each backend emits carries it, so it has to be known here, and `override<bool> = 1` is refused
 rather than emitted as `override q: bool = 1.0;`, which neither compiler accepts. WGSL emits
 `override q: f32 = 0.5;`; GLSL ES 3.00 has no equivalent and emits a `#define`.
+WebGPU evaluates an operation over overrides when it creates the pipeline, and an integer division
+by an override that is 0 fails there. The compiler reads the override from a `let` in such an
+operation (`let _c1 = O;` and `(i / _c1)`), so it has the value of the run-time form on every
+target (Rules 7.4 and 11.27).
 
 For compute specialization, declare an `override<u32>` and reuse its name in the workgroup
 dimensions and the outer length of a workgroup array:
