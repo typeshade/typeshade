@@ -204,8 +204,8 @@ With choice 2 of question 1, the author also writes `as const`.
 - **Rule 3.9.** It gains the value of a constant of a plain file, and how the value is computed. Its list of refusals names what a
   plain file cannot give, in place of "a file that does not begin with the directive (Rule 3.1)".
 - **Surface §68.** The import, its table of refusals, and the sentence on a host that serves only files that begin with the directive.
-- **`src/compiler/ts/link.ts` and `src/compiler/ts/link/`.** A new file evaluates a plain file's constant from its syntax. `link.ts` is on
-  the file-size baseline, so a responsibility moves out of it first.
+- **`src/compiler/ts/link.ts` and `src/compiler/ts/link/`.** A new file evaluates a plain file's constant from its syntax. It uses the 7.1 syntax tree
+  (change 0198).
 - **`src/language-service/`.** Both halves give one answer (Rule 12.7). A report stands in the shader file, since the editor shows
   no TypeShade report in a plain file.
 - **`src/vite.ts` and `src/vite-cache-key.ts`.** A change of a plain file that a shader imports must compile the shader again, and
