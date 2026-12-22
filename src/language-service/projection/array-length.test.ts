@@ -9,6 +9,10 @@ const N = A * B;
 const U: u32 = 12;
 const I: i32 = 12;
 const length = A * B;
+namespace LIMITS {
+  export const a: u32 = 9;
+  export const b: u32 = 3;
+}
 `;
 
 const inFunction = (body: string, top = ''): string => `"use typeshade";
@@ -21,7 +25,7 @@ export function f(i: i32): f32 {
 const hoverOf = (halves: ReturnType<typeof bothTake>, needle: string): string | undefined =>
   halves.hover(needle)?.replace(/```ts\n|\n```/g, '');
 
-const LENGTHS = ['A * B', '(A * B)', 'A + B + 5', 'N', 'U', 'I', 'U * 1'];
+const LENGTHS = ['A * B', '(A * B)', 'A + B + 5', 'N', 'U', 'I', 'U * 1', 'LIMITS.a + LIMITS.b'];
 
 describe('the editor takes a constant length whose type is no literal', () => {
   for (const length of LENGTHS) {
