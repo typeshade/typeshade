@@ -7,7 +7,8 @@ import type { LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { isOptional, optionalInner, presentFlagOf, valueOf } from '../optional.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
-import { declaresParamDefault, paramDefault, requiredParamCount } from './param-defaults.js';
+import { defaultInScope } from './default-readers.js';
+import { declaresParamDefault, requiredParamCount } from './param-defaults.js';
 import { pushDiag } from './push-diag.js';
 
 export interface ElasticShape {
@@ -110,7 +111,7 @@ export function valueOrDefault(
   index: number,
   scope: LoweringScope,
 ): Expr | undefined {
-  const fallback = paramDefault(decl, index, (n) => scope.structByName(n));
+  const fallback = defaultInScope(decl, index, scope);
   if (fallback === undefined) return undefined;
   return {
     op: 'select',

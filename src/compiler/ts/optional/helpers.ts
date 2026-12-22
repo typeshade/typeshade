@@ -5,6 +5,12 @@ import { logicalTypeKey } from '../optional.js';
 // Why: a helper keeps an effectful argument in its expression position. Hoisting the argument
 // before the enclosing statement would reorder the earlier arguments or operands.
 const OPTIONAL_HELPERS = new Map<string, FuncDecl>();
+const HELPERS = new WeakSet<FuncDecl>();
+
+export function markHelper(decl: FuncDecl): void {
+  HELPERS.add(decl);
+}
+
 export function optionalHelper(
   operation: string,
   inputs: readonly Expr[],
@@ -20,11 +26,12 @@ export function optionalHelper(
     const result = build(params.map((p) => ({ op: 'param', ...p })));
     decl = { name, params, ret: result.type, body: [{ s: 'return', expr: result }] };
     OPTIONAL_HELPERS.set(name, decl);
+    markHelper(decl);
   }
   return { op: 'call', type: decl.ret, fn: name, args: [...inputs], declRef: decl };
 }
 
-export function optionalHelpersOf(funcs: readonly FuncDecl[]): FuncDecl[] {
+export function helpersCalledBy(funcs: readonly FuncDecl[]): FuncDecl[] {
   const taken = new Set(funcs.map((f) => f.name));
   const used = new Map<FuncDecl, FuncDecl>();
   const emitted = (helper: FuncDecl): FuncDecl => {
@@ -38,18 +45,21 @@ export function optionalHelpersOf(funcs: readonly FuncDecl[]): FuncDecl[] {
     }
     return decl;
   };
-  for (const f of funcs)
+  const visit = (f: FuncDecl): void => {
     for (const stmt of f.body)
       eachStmtExpr(stmt, (expr) => {
         eachExpr(expr, (e) => {
-          if (e.op !== 'call' || e.declRef === undefined) return;
-          if (OPTIONAL_HELPERS.get(e.fn) !== e.declRef) return;
+          if (e.op !== 'call' || e.declRef === undefined || !HELPERS.has(e.declRef)) return;
+          const seen = used.has(e.declRef);
           const decl = emitted(e.declRef);
+          if (!seen) visit(decl);
           if (decl === e.declRef) return;
           const call = e as { fn: string; declRef: FuncDecl };
           call.fn = decl.name;
           call.declRef = decl;
         });
       });
+  };
+  for (const f of funcs) visit(f);
   return [...used.values()];
 }

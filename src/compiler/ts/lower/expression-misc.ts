@@ -15,12 +15,8 @@ import { captureArguments } from './local-functions/captures.js';
 import { lowerReferenceArgument } from './references.js';
 import { pushDiag } from './push-diag.js';
 import { TS_CODES } from '../codes.js';
-import {
-  declaresParamDefault,
-  noteFilledCall,
-  paramDefault,
-  requiredParamCount,
-} from './param-defaults.js';
+import { declaresParamDefault, noteFilledCall, requiredParamCount } from './param-defaults.js';
+import { defaultInScope } from './default-readers.js';
 import { refuseUnsupportedDefault } from './local-default-reads.js';
 import { eachExpr } from '../../../core/ir/visit.js';
 import { absentLiteral, absentOf, isOptional, optionalInner, presentOf } from '../optional.js';
@@ -152,7 +148,7 @@ export function lowerUserCall(
   // Implements: Rule 8.18
   for (let i = args.length; i < decl.params.length; i++) {
     const filled =
-      paramDefault(decl, i, (n) => scope.structByName(n)) ??
+      defaultInScope(decl, i, scope) ??
       (handed?.omittable?.[i - leading.length] === true && isOptional(decl.params[i]!.type)
         ? absentOf(decl.params[i]!.type, optionalInner(decl.params[i]!.type)!, (n) =>
             scope.structByName(n),
