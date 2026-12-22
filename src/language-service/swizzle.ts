@@ -1,8 +1,8 @@
 import ts from 'typescript';
 import { AMBIENT_LIB_URI } from './host.js';
-import { vecTypeName, type VecElem } from './ambient/vector-types.js';
+import { VEC_TYPE_ELEM, vecTypeName, type VecElem } from './ambient/vector-types.js';
 import { gpuShapeKeysOfType, vectorOfShape } from './diagnostics/gpu-shape.js';
-import { readViewName } from './hover/read-view.js';
+import { isMapped, isReadView, readViewName, viewWhereWrittenOut } from './hover/read-view.js';
 
 const MULTI_SWIZZLE = /^(?:[xyzw]{2,4}|[rgba]{2,4})$/;
 const SWIZZLE_HELPER = 'VecSwizzles';
@@ -19,6 +19,13 @@ function receiverOf(checker: ts.TypeChecker, name: ts.Node): ts.Type | undefined
     (parent.propertyName ?? parent.name) === name
   )
     return checker.getTypeAtLocation(parent.parent);
+  if (
+    ts.isPropertySignature(parent) &&
+    parent.name === name &&
+    ts.isInterfaceDeclaration(parent.parent) &&
+    VEC_TYPE_ELEM.has(parent.parent.name.text)
+  )
+    return checker.getTypeAtLocation(parent.parent);
   return undefined;
 }
 
@@ -26,14 +33,18 @@ function inAmbientLib(declaration: ts.Declaration): boolean {
   return declaration.getSourceFile().fileName === AMBIENT_LIB_URI;
 }
 
+function picksWithin(name: string, width: number): boolean {
+  return [...name].every((c) => Math.max('xyzw'.indexOf(c), 'rgba'.indexOf(c)) < width);
+}
+
 function libraryVectorOf(
   checker: ts.TypeChecker,
   type: ts.Type,
-  location: ts.Node,
+  location: ts.Identifier | ts.StringLiteralLike,
 ): ts.Symbol | undefined {
   const [shape = ''] = gpuShapeKeysOfType(checker, type, location);
   const vector = vectorOfShape(shape);
-  if (vector === undefined) return undefined;
+  if (vector === undefined || !picksWithin(location.text, Number(vector.width))) return undefined;
   const name = vecTypeName(vector.elem as VecElem, Number(vector.width) as 2 | 3 | 4);
   return checker.resolveName(name, undefined, ts.SymbolFlags.Interface, false);
 }
@@ -49,7 +60,7 @@ function swizzledParts(checker: ts.TypeChecker, name: ts.Node): readonly Swizzle
   if (!MULTI_SWIZZLE.test(name.text)) return [];
   const receiver = receiverOf(checker, name);
   if (receiver === undefined) return [];
-  const apparent = checker.getApparentType(receiver);
+  const apparent = checker.getApparentType(checker.getNonNullableType(receiver));
   const parts = (apparent.isUnion() ? apparent.types : [apparent]).map((type) => {
     const property = checker.getPropertyOfType(type, name.text);
     const vector = property === undefined ? undefined : libraryVectorOf(checker, type, name);
@@ -66,14 +77,13 @@ export function swizzleDeclarationsAt(
   checker: ts.TypeChecker,
   name: ts.Node,
 ): readonly ts.Declaration[] {
-  const parts = swizzledParts(checker, name);
-  const interfaces = parts.flatMap((part) =>
-    (part.vector?.declarations ?? []).filter(
+  const declarations = swizzledParts(checker, name).flatMap((part) => [
+    ...(part.vector?.declarations ?? []).filter(
       (d) => ts.isInterfaceDeclaration(d) && inAmbientLib(d),
     ),
-  );
-  const members = parts.flatMap((part) => part.property?.declarations ?? []);
-  return [...new Set([...interfaces, ...members])];
+    ...(part.property?.declarations ?? []),
+  ]);
+  return [...new Set(declarations)];
 }
 
 export function typeScriptSignature(
@@ -90,12 +100,12 @@ export function typeScriptSignature(
       : checker.getTypeOfSymbolAtLocation(part.property, name);
   const view = readViewName(checker, type, name);
   const head = `${name.text}: `;
-  const spelled =
-    view === undefined || !text.includes(head)
-      ? text
-      : `${text.slice(0, text.indexOf(head) + head.length)}${view}`;
-  const bare = `(property) ${head}`;
-  if (part?.vector === undefined || others.length > 0 || !spelled.startsWith(bare)) return spelled;
+  const spelled = text.includes(head)
+    ? viewWhereWrittenOut(text, text.indexOf(head) + name.text.length, view)
+    : text;
+  if (part?.vector === undefined || others.length > 0) return spelled;
+  const isAuthorsMapping = isMapped(part.type) && !isReadView(part.type);
+  if (isAuthorsMapping || !spelled.startsWith(`(property) ${head}`)) return spelled;
   return `(property) ${part.vector.name}.${spelled.slice('(property) '.length)}`;
 }
 

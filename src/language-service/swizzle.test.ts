@@ -518,3 +518,131 @@ describe('the hover of a value of a uniform or a read-only storage buffer', () =
     expect(halves.hover('length')).toContain('function length(v: vec3i)');
   });
 });
+
+describe('signature help over values of a uniform', () => {
+  const labelAt = (source: string): string | undefined => {
+    const own = open(source);
+    const help = own.getSignatureHelp(MAIN, own.positionAt(MAIN, source.indexOf(', );') + 2));
+    return help?.signatures[help.activeSignature]!.label;
+  };
+
+  it.each([
+    [
+      'parameters',
+      'function o(p: uniform<vec4>): f32;\nfunction o(p: uniform<vec3>, q: f32): f32;\nfunction o(p: uniform<vec4> | uniform<vec3>, q?: f32): f32 {\n  return 1.0;\n}\n',
+      'o(p: uniform<vec3>, q: f32): f32',
+    ],
+    [
+      'result',
+      'function o(x: vec4): uniform<vec4>;\nfunction o(x: vec4, n: f32): f32;\nfunction o(x: vec4, n?: f32): uniform<vec4> | f32 {\n  return 1.0;\n}\n',
+      'o(x: vec4, n: f32): f32',
+    ],
+  ])('keeps the %s of the overload it shows', (_name, overloads, label) => {
+    const source = `"use typeshade";\ndeclare const g: uniform<vec4>;\n${overloads}function f(): void {\n  o(g, );\n}\n`;
+    expect(labelAt(source)).toBe(label);
+  });
+
+  it('does not put the result of another overload into the one it shows', () => {
+    const source = `"use typeshade";\nfunction o(x: f32): uniform<vec3>;\nfunction o(x: f32, y: f32): uniform<vec4>;\nfunction o(x: f32, y?: f32): uniform<vec3> | uniform<vec4> {\n  return 1.0;\n}\nfunction f(): void {\n  o(1.0, );\n}\n`;
+    expect(bothHalves(source).compiler).not.toEqual([]);
+    expect(labelAt(source)).toStartWith('o(x: f32, y: f32): {');
+  });
+
+  it('keeps the type that an author wrote for a parameter', () => {
+    const source = `"use typeshade";\ndeclare const g: uniform<vec4>;\nfunction one(a: uniform<vec4>, b: f32): f32 {\n  return b;\n}\nfunction f(): void {\n  one(g, );\n}\n`;
+    expect(bothHalves(source).compiler).not.toEqual([]);
+    expect(labelAt(source)).toBe('one(a: uniform<vec4>, b: f32): f32');
+  });
+});
+
+describe('a swizzle through an optional access', () => {
+  it.each([
+    ['function f(v?: vec3) {\n  const a = v?.xy;\n}', '(property) vec3.xy: vec2 | undefined'],
+    [
+      'class S { n?: vec3f64 }\nfunction f(s: S) {\n  const a = s.n?.xy;\n}',
+      '(property) vec3f64.xy: vec2f64 | undefined',
+    ],
+  ])('%s hovers with the name of the vector', (body, line) => {
+    const source = `"use typeshade";\n${body}\n`;
+    bothTake(source, { fileName: MAIN });
+    expect(reading(source, '.xy;', 1).hover).toBe(line);
+  });
+});
+
+describe('a mapped type that an author wrote over a vector', () => {
+  const W = 'type W<T> = { [K in keyof T]: K extends string ? { a: T[K] } : T[K] };';
+  const RO = 'type RO<T> = { readonly [K in keyof T]: T[K] };';
+
+  it.each([
+    [W, 'W<vec3>', '= v;', '(parameter) v: W<vec3>'],
+    [RO, 'RO<vec3>', '= v;', '(parameter) v: RO<vec3>'],
+    [RO, 'RO<vec3>', 'v.xy', '(property) xy: vec2'],
+  ])('keeps its own name in %s', (alias, written, needle, line) => {
+    const source = `"use typeshade";\n${alias}\nfunction f(v: ${written}) {\n  const a = v;\n  const b = v.xy;\n}\n`;
+    expect(bothHalves(source).compiler).not.toEqual([]);
+    expect(reading(source, needle, 2).hover).toBe(line);
+  });
+
+  it('a call of a builtin spells the argument by the name of the author', () => {
+    const source = `"use typeshade";\n${RO}\nfunction f(v: RO<vec3>) {\n  const a = length(v);\n}\n`;
+    expect(bothHalves(source).compiler).not.toEqual([]);
+    expect(reading(source, 'length', 1).hover).toContain('length(v: RO<vec3>)');
+  });
+
+  it('a mapped type that drops a component names no vector there', () => {
+    const source = `"use typeshade";\ntype No<T> = { [K in keyof T as K extends 'xy' ? never : K]: T[K] };\nfunction f(v: No<vec3>) {\n  const a = v.xy;\n}\n`;
+    expect(bothHalves(source).compiler).not.toEqual([]);
+    const found = reading(source, 'v.xy', 2);
+    expect(found.definitions).toEqual([]);
+    expect(found.token).toEqual([]);
+  });
+});
+
+describe('a member of an author with a name like a swizzle', () => {
+  it.each([
+    ['an interface merged into vec3', 'interface vec3 { ww: f32 }\nfunction f(v: vec3) {', 'ww'],
+    ['an intersection', 'function f(v: vec3 & { xyw: f32 }) {', 'xyw'],
+  ])('%s stays the name of its author', (_name, head, member) => {
+    const source = `"use typeshade";\n${head}\n  const a = v.${member};\n}\n`;
+    expect(bothHalves(source).compiler).not.toEqual([]);
+    const found = reading(source, `v.${member}`, 2);
+    expect(found.definitions).toHaveLength(1);
+    expect(found.definitions[0]).toContain(`${member}: f32`);
+    expect(found.token).toEqual([{ type: 'property', modifiers: [] }]);
+    expect(found.renameOffered).toBe(true);
+  });
+
+  const merged = `"use typeshade";\ninterface vec3 { xy: f32 }\nfunction f(v: vec3) {\n  return v.xy;\n}\n`;
+
+  it.each([
+    ['its use', 'v.xy', 2],
+    ['its declaration', 'xy: f32', 0],
+  ])('a pick that the vector has cannot be renamed at %s', (_name, needle, skip) => {
+    expect(bothHalves(merged).compiler).toEqual([]);
+    const found = reading(merged, needle, skip);
+    expect(found.renameOffered).toBe(false);
+    expect(found.edits).toEqual({});
+  });
+});
+
+describe('a member that an author declares again on their own vector', () => {
+  it('keeps its rename at the declaration', () => {
+    const source = `"use typeshade";\ninterface MyVec extends vec3 {\n  xy: vec2;\n}\nfunction f(m: MyVec) {\n  const a = m.xy;\n}\n`;
+    expect(bothHalves(source).compiler).not.toEqual([]);
+    expect(reading(source, 'xy: vec2', 0).renameOffered).toBe(true);
+  });
+});
+
+describe('F12 on a swizzle of a union', () => {
+  it('keeps the order of the parts', () => {
+    const source = `"use typeshade";\nclass S { xy: f32 }\nfunction f(v: S | vec2 | vec3) {\n  const a = v.xy;\n}\n`;
+    expect(bothHalves(source).compiler).not.toEqual([]);
+    const own = open(source);
+    const found = own.getDefinition(MAIN, own.positionAt(MAIN, source.indexOf('v.xy') + 2));
+    expect(found.map((d) => (d.uri === LIB_URI ? 'library' : 'author'))).toEqual([
+      'author',
+      'library',
+      'library',
+    ]);
+  });
+});
