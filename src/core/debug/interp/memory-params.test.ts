@@ -301,6 +301,7 @@ export function k(out: array<f32>, lanes: array<Cue>): void {
     const { module } = bothTake(source).result;
     const kernel = module.funcs.find((f) => f.name === 'k')!;
     const plan = lowerKernel(kernel, module, proveKernels(module)[0]!);
+    if ('noGpu' in plan) throw new Error(plan.noGpu);
     const start = [[0], [{ p: 0, env: { a: 0, b: 0 } }]] as unknown as CpuValue[];
     const { arrays } = runKernelPlan(module, 'k', plan, start);
     expect(arrays as unknown).toEqual([[9], [{ p: 9, env: { a: 9, b: 45 } }]]);
