@@ -5,11 +5,6 @@ import { analyseWritten, ownSentences } from './written-analysis.js';
 
 type Sentences = ReturnType<typeof ownSentences>;
 
-export interface ProjectedText {
-  readonly projection: Projection;
-  readonly isAnalysisLost: boolean;
-}
-
 function sentencesOnOwnTree(
   text: string,
   fileName: string,
@@ -27,18 +22,16 @@ export function projectText(
   fileName: string,
   imports: ImportHooks,
   readsRewrittenText: () => boolean,
-): ProjectedText {
+): Projection {
   let sentences: Sentences | undefined;
-  let isAnalysisLost = false;
   const insertions = planInsertions(text, fileName, imports, () => {
     const analysis = analyseWritten(text, fileName, imports);
     sentences = analysis && ownSentences(analysis);
-    isAnalysisLost = analysis === undefined;
     return analysis;
   });
   const writtenSentences = (): Sentences => {
     sentences ??= readsRewrittenText() ? sentencesOnOwnTree(text, fileName, imports) : [];
     return sentences ?? [];
   };
-  return { projection: new Projection(text, insertions, writtenSentences), isAnalysisLost };
+  return new Projection(text, insertions, writtenSentences);
 }

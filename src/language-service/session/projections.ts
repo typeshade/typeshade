@@ -26,11 +26,10 @@ export class Projections {
       .join('|');
     const cached = this.cache.get(uri);
     if (cached?.versionKey === versionKey && cached.against === against) return cached.projection;
-    const { projection, isAnalysisLost } = projectText(text, uri, this.workspace.importHooks, () =>
+    const projection = projectText(text, uri, this.workspace.importHooks, () =>
       dependencies.some((dependency) => this.isRewritten(dependency)),
     );
-    if (isAnalysisLost) this.cache.delete(uri);
-    else this.cache.set(uri, { projection, versionKey, against });
+    this.cache.set(uri, { projection, versionKey, against });
     return projection;
   }
 

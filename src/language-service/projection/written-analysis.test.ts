@@ -23,25 +23,16 @@ const failing = (error: Error, times: number) => {
 describe('the analysis of the written text', () => {
   const lost = new TypeScriptProcessLost(new Error('gone'));
 
-  const failedOnce = new CompilerNotInitialized('failed-once');
-  const tooDeep = new CompilerNotInitialized('too-deep');
-
-  it.each([
-    ['the TypeScript process is lost', lost],
-    ['the compiler starts again', failedOnce],
-  ])('compiles again when %s once', (_, error) => {
-    const analysis = analyseWritten(TEXT, NAME, failing(error, 1))!;
-    expect(
-      ownSentences(analysis)
-        .map((d) => d.message)
-        .join(),
-    ).toContain('zzz');
+  it('compiles again when the TypeScript process is lost once', () => {
+    const analysis = analyseWritten(TEXT, NAME, failing(lost, 1))!;
+    const messages = ownSentences(analysis).map((d) => d.message);
+    expect(messages.join()).toContain('zzz');
   });
 
   it.each([
     ['loses the process each time', lost],
-    ['stops the compiler each time', failedOnce],
-    ['nests too deeply', tooDeep],
+    ['stops the compiler', new CompilerNotInitialized('stopped')],
+    ['nests too deeply', new CompilerNotInitialized('too-deep')],
     ['fails inside the compiler', new Error('internal')],
   ])('is absent for a text that %s, so other documents keep their answers', (_, error) => {
     expect(analyseWritten(TEXT, NAME, failing(error, Infinity))).toBeUndefined();

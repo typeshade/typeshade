@@ -9,24 +9,17 @@ import { compileTsProgram } from '../../compiler/ts/source-file.js';
 
 export type WrittenAnalysis = ReturnType<typeof compileTsProgram>;
 
-const STOPS_OF_ONE_SOURCE: ReadonlySet<CompilerStop> = new Set(['failed-once', 'too-deep']);
+const STOPS_BEFORE_START: ReadonlySet<CompilerStop> = new Set(['not-initialized', 'no-build']);
 
-function stopsEverySource(error: unknown): boolean {
-  return error instanceof CompilerNotInitialized && !STOPS_OF_ONE_SOURCE.has(error.stop);
+function hostHasNoCompiler(error: unknown): boolean {
+  return error instanceof CompilerNotInitialized && STOPS_BEFORE_START.has(error.stop);
 }
 
-function hasStartedAgain(error: unknown): boolean {
-  return (
-    error instanceof TypeScriptProcessLost ||
-    (error instanceof CompilerNotInitialized && error.stop === 'failed-once')
-  );
-}
-
-function againAfterRestart<T>(use: () => T): T {
+function againOnLoss<T>(use: () => T): T {
   try {
     return use();
   } catch (error) {
-    if (!hasStartedAgain(error)) throw error;
+    if (!(error instanceof TypeScriptProcessLost)) throw error;
     return use();
   }
 }
@@ -37,11 +30,11 @@ export function analyseWritten(
   imports: ImportHooks | undefined,
 ): WrittenAnalysis | undefined {
   try {
-    return againAfterRestart(() =>
+    return againOnLoss(() =>
       compileTsProgram(text, { fileName, requireDirective: true, emit: false, ...imports }),
     );
   } catch (error) {
-    if (stopsEverySource(error)) throw error;
+    if (hostHasNoCompiler(error)) throw error;
     return undefined;
   }
 }
