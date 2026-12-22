@@ -69,13 +69,43 @@ ${fs('return vec4(ap(dflt, 1.), 0., 0., 1.);')}`,
       '"mb(k)" is "f32 | undefined" here, and argument 2 of "h" takes an f32. Test it first, "if (it !== undefined)", or give the absent case a value, "it ?? 0.".',
     );
   });
-  it('does not read a default ahead of a later argument that could change it', () => {
+  const late = (moved: string) =>
+    `The default of "b" of "d3" reads a value that a later argument may change, and it would be read before that argument runs: that is not supported yet (change 0162). Take ${moved} in a const first, in the written order.`;
+  const state = `function bump(): f32 { n = n + 1.; return n; }
+function d3(a: f32, b: f32 = n, c: f32 = 0.): f32 { return a * 100. + b * 10. + c; }`;
+  it('refuses a default that would be read ahead of a later argument, with a working edit', () => {
     bothRefuse(
-      `${head}function bump(): f32 { n = n + 1.; return n; }
-function d3(a: f32, b: f32 = n, c: f32 = 0.): f32 { return a + b + c; }
+      `${head}${state}
 ${fs('return vec4(d3(1., mb(-1.), bump()), n, 0., 1.);')}`,
-      'TS8003',
-      '"mb(-1.)" is "f32 | undefined" here, and argument 2 of "d3" takes an f32. Test it first, "if (it !== undefined)", or give the absent case a value, "it ?? 0.".',
+      'TS8099',
+      late('"mb(-1.)" and "bump()"'),
+    );
+    bothRefuse(
+      `${head}${state}
+${fs('return vec4(d3(1., undefined, bump()), n, 0., 1.);')}`,
+      'TS8099',
+      late('"bump()"'),
+    );
+    agrees(
+      `${state}
+${fs('const v = mb(-1.); const c = bump(); return vec4(d3(1., v, c), n, 0., 1.);')}`,
+      [111, 1, 0, 1],
+    );
+  });
+  it('refuses a calling default for a value that is no name, with a working edit', () => {
+    const deff = `function next(): f32 { n = n + 1.; return n * 5.; }
+function deff(a: f32, b: f32 = next()): f32 { return a + b; }
+function ap(h: Op, k: f32): f32`;
+    bothRefuse(
+      `${head}${deff} { return h(k, mb(k)); }
+${fs('return vec4(ap(deff, 1.), n, 0., 1.);')}`,
+      'TS8099',
+      '"mb(k)" may be undefined, and the default of "b" of "h" calls a function: that is not supported yet (change 0162) for a value that is not a name. Take it in a const first, "const v = mb(k);", and pass "v".',
+    );
+    agrees(
+      `${deff} { const v = mb(k); return h(k, v); }
+${fs('return vec4(ap(deff, 1.), ap(deff, -1.), n, 1.);')}`,
+      [2, 4, 1, 1],
     );
   });
 });

@@ -32,6 +32,7 @@ import {
   noteFilled,
   optionalForDefault,
   reachesDefault,
+  type Filling,
   valueOrDefault,
   writtenDefault,
 } from './optional-arguments.js';
@@ -113,10 +114,19 @@ export function lowerUserCall(
   const owner = scope.owner();
   const mayOmit = (at: number): boolean =>
     handed === undefined || handed.omittable?.[at - leading.length] === true;
-  const later = (at: number): readonly Expression[] => written.slice(at - leading.length + 1);
-  const orDefault = (value: Expr, arg: Expression, at: number): Expr | undefined =>
+  const filling = (arg: Expression, at: number): Filling => ({
+    decl,
+    index: at,
+    arg,
+    later: written.slice(at - leading.length + 1),
+    shown,
+    scope,
+    sourceFile,
+    diagnostics,
+  });
+  const orDefault = (value: Expr, arg: Expression, at: number): Expr | null | undefined =>
     (mayOmit(at) || isIdentifier(arg)) && reachesDefault(value, decl, at)
-      ? valueOrDefault(value, decl, at, later(at), scope)
+      ? valueOrDefault(value, filling(arg, at))
       : value;
   if (preLowered !== undefined) {
     for (const [i, value] of preLowered.entries()) {
@@ -128,7 +138,7 @@ export function lowerUserCall(
           : typeKey(value.type) === typeKey(inner)
             ? presentOf(want!, value)
             : convertOptional(value, want!, written[i]!, sourceFile, scope, diagnostics);
-      if (fitted === undefined) return undefined;
+      if (!fitted) return undefined;
       args.push(fitted);
     }
   } else {
@@ -141,9 +151,8 @@ export function lowerUserCall(
         args.push(place);
         continue;
       }
-      const filled = mayOmit(at)
-        ? writtenDefault(arg, later(at), decl, at, scope, owner, node)
-        : undefined;
+      const filled = mayOmit(at) ? writtenDefault(filling(arg, at), owner, node) : undefined;
+      if (filled === null) return undefined;
       if (filled !== undefined) {
         args.push(filled);
         continue;
@@ -159,7 +168,7 @@ export function lowerUserCall(
       );
       if (!lowered) return undefined;
       const chosen = orDefault(lowered, arg, at);
-      if (chosen === undefined) return undefined;
+      if (!chosen) return undefined;
       args.push(chosen);
     }
   }

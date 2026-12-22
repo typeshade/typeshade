@@ -11,7 +11,9 @@ import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { eachExpr } from '../../../core/ir/visit.js';
 import { peekingReads } from '../abstract-const.js';
+import { TS_CODES } from '../codes.js';
 import type { LoweringScope } from '../context.js';
+import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import {
   absentLiteral,
   isOptional,
@@ -24,6 +26,7 @@ import {
 import { optionalHelper } from '../optional/helpers.js';
 import { readsOnce } from './optional-values/operands.js';
 import { hasEffect } from './hoist-order.js';
+import { pushDiag } from './push-diag.js';
 import { declaresParamDefault, noteFilledCall, paramDefault } from './param-defaults.js';
 
 function takesDefault(decl: FuncDecl, index: number): boolean {
@@ -87,29 +90,57 @@ export const reachesDefault = (value: Expr, decl: FuncDecl, index: number): bool
   );
 };
 
-const STATE_OPS: ReadonlySet<Expr['op']> = new Set(['call', 'varref', 'member', 'index', 'param']);
+export interface Filling {
+  readonly decl: FuncDecl;
+  readonly index: number;
+  readonly arg: Expression;
+  readonly later: readonly Expression[];
+  readonly shown: string;
+  readonly scope: LoweringScope;
+  readonly sourceFile: SourceFile;
+  readonly diagnostics: TsCompilerDiagnostic[];
+}
 
-function readsEarly(fallback: Expr, later: readonly Expression[]): boolean {
-  let state = false;
-  eachExpr(fallback, (e) => {
-    if (STATE_OPS.has(e.op)) state = true;
+function holdsOp(x: Expr, ops: ReadonlySet<Expr['op']>): boolean {
+  let found = false;
+  eachExpr(x, (e) => {
+    if (ops.has(e.op)) found = true;
   });
-  return state && later.some(hasEffect);
+  return found;
+}
+
+const STATE_OPS: ReadonlySet<Expr['op']> = new Set(['call', 'varref', 'member', 'index', 'param']);
+const CALL_OPS: ReadonlySet<Expr['op']> = new Set(['call']);
+
+function refuse(at: Filling, message: string): null {
+  pushDiag(at.diagnostics, at.sourceFile, at.arg, message, TS_CODES.UNSUPPORTED);
+  return null;
+}
+
+function refuseEarlyRead(at: Filling, fallback: Expr): boolean {
+  if (!holdsOp(fallback, STATE_OPS) || !at.later.some(hasEffect)) return false;
+  const text = (x: Expression): string => `"${x.getText(at.sourceFile)}"`;
+  const first = absentLiteral(at.arg) === undefined ? [at.arg] : [];
+  const moved = [...first, ...at.later.filter(hasEffect)].map(text).join(' and ');
+  refuse(
+    at,
+    `The default of "${at.decl.params[at.index]!.name}" of "${at.shown}" reads a value that a later ` +
+      `argument may change, and it would be read before that argument runs: that is not supported ` +
+      `yet (change 0162). Take ${moved} in a const first, in the written order.`,
+  );
+  return true;
 }
 
 export function writtenDefault(
-  arg: Expression,
-  later: readonly Expression[],
-  decl: FuncDecl,
-  index: number,
-  scope: LoweringScope,
+  at: Filling,
   owner: FuncDecl | undefined,
   node: Node,
-): Expr | undefined {
-  if (absentLiteral(arg) !== 1 || !takesDefault(decl, index)) return undefined;
-  const filled = paramDefault(decl, index, (n) => scope.structByName(n));
-  if (filled !== undefined && readsEarly(filled, later)) return undefined;
-  if (filled !== undefined && owner !== undefined) noteFilled(filled, owner, node);
+): Expr | null | undefined {
+  if (absentLiteral(at.arg) !== 1 || !takesDefault(at.decl, at.index)) return undefined;
+  const filled = paramDefault(at.decl, at.index, (n) => at.scope.structByName(n));
+  if (filled === undefined) return undefined;
+  if (refuseEarlyRead(at, filled)) return null;
+  if (owner !== undefined) noteFilled(filled, owner, node);
   return filled;
 }
 
@@ -119,15 +150,9 @@ export function noteFilled(filled: Expr, owner: FuncDecl, node: Node): void {
   });
 }
 
-export function valueOrDefault(
-  value: Expr,
-  decl: FuncDecl,
-  index: number,
-  later: readonly Expression[],
-  scope: LoweringScope,
-): Expr | undefined {
-  const want = decl.params[index]!.type;
-  const fallback = paramDefault(decl, index, (n) => scope.structByName(n));
+export function valueOrDefault(value: Expr, at: Filling): Expr | null | undefined {
+  const want = at.decl.params[at.index]!.type;
+  const fallback = paramDefault(at.decl, at.index, (n) => at.scope.structByName(n));
   if (fallback === undefined) return undefined;
   const picked = (v: Expr, d: Expr): Expr => ({
     op: 'select',
@@ -136,11 +161,17 @@ export function valueOrDefault(
     ifTrue: valueOf(v, want),
     ifFalse: d,
   });
+  if (isIdentifier(at.arg)) return picked(value, fallback);
+  if (refuseEarlyRead(at, fallback)) return null;
   if (readsOnce(value)) return picked(value, fallback);
-  if (readsEarly(fallback, later)) return value;
-  let calls = false;
-  eachExpr(fallback, (e) => {
-    if (e.op === 'call') calls = true;
-  });
-  return calls ? value : optionalHelper('or', [value, fallback], ([v, d]) => picked(v!, d!));
+  if (holdsOp(fallback, CALL_OPS)) {
+    const written = at.arg.getText(at.sourceFile);
+    return refuse(
+      at,
+      `"${written}" may be undefined, and the default of "${at.decl.params[at.index]!.name}" of ` +
+        `"${at.shown}" calls a function: that is not supported yet (change 0162) for a value that ` +
+        `is not a name. Take it in a const first, "const v = ${written};", and pass "v".`,
+    );
+  }
+  return optionalHelper('or', [value, fallback], ([v, d]) => picked(v!, d!));
 }
