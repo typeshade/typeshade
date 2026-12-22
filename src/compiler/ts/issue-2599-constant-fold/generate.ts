@@ -5,6 +5,7 @@ const F = Math.fround;
 interface Constant {
   readonly text: string;
   readonly value: number;
+  readonly exact: number;
   readonly typed: boolean;
 }
 
@@ -24,6 +25,7 @@ const APPLY: Readonly<Record<string, (a: number, b: number) => number>> = {
   '-': (a, b) => a - b,
   '*': (a, b) => a * b,
   '/': (a, b) => a / b,
+  '%': (a, b) => a % b,
 };
 
 const COMPARE: Readonly<Record<string, (a: number, b: number) => boolean>> = {
@@ -38,7 +40,8 @@ function combine(op: string, a: Constant, b: Constant): Constant {
   const held = typed ? F : Number;
   const value = held(APPLY[op]!(held(a.value), held(b.value)));
   if (!Number.isFinite(F(value))) throw new NoCompileTimeValue();
-  return { text: `(${a.text} ${op} ${b.text})`, value, typed };
+  const exact = APPLY[op]!(a.exact, b.exact);
+  return { text: `(${a.text} ${op} ${b.text})`, value, exact, typed };
 }
 
 export function constantProgram(seed: number): ConstantProgram | undefined {
@@ -55,17 +58,17 @@ function generated(seed: number): ConstantProgram | undefined {
   const pick = <T>(from: readonly T[]): T => from[Math.floor(next() * from.length)]!;
   const written = (): Constant => {
     const text = pick(WRITTEN);
-    return { text, value: Number(text), typed: false };
+    return { text, value: Number(text), exact: Number(text), typed: false };
   };
   const converted = (): Constant => {
     const c = written();
-    return { text: `f32(${c.text})`, value: F(c.value), typed: true };
+    return { text: `f32(${c.text})`, value: F(c.value), exact: c.exact, typed: true };
   };
   const tree = (depth: number, leaf: () => Constant): Constant => {
     if (depth === 0 || next() < 0.2) return leaf();
     if (next() < 0.2) {
       const a = tree(depth - 1, leaf);
-      return { ...a, text: `(-${a.text})`, value: -a.value };
+      return { ...a, text: `(-${a.text})`, value: -a.value, exact: -a.exact };
     }
     const a = tree(depth - 1, leaf);
     return combine(pick(Object.keys(APPLY)), a, tree(depth - 1, leaf));
@@ -80,6 +83,7 @@ function generated(seed: number): ConstantProgram | undefined {
     names.push({
       text: `k${String(i)}`,
       value: annotated ? F(init.value) : init.value,
+      exact: init.exact,
       typed: annotated || init.typed,
     });
   }
@@ -92,7 +96,7 @@ function generated(seed: number): ConstantProgram | undefined {
   const end = (line: string): string => [...lines, line].join(' ');
   if (form < 0.45) return { body: end(`return ${e.text};`), result: 'f32', value: F(e.value) };
   if (form < 0.75) {
-    if (Math.abs(e.value) > 2e9) return undefined;
+    if (![e.value, e.exact].every((x) => Math.abs(x) < 2e9)) return undefined;
     const value = Math.trunc(e.typed ? F(e.value) : e.value) + 0;
     return { body: end(`return i32(${e.text});`), result: 'i32', value };
   }

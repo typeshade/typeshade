@@ -67,7 +67,8 @@ function foldIntToF32(e: Extract<Expr, { op: 'call' }>): Expr | undefined {
   return { op: 'lit', type: e.type, value: arg.value };
 }
 
-const heldByF32 = (v: number): boolean => Number.isFinite(Math.fround(v));
+const heldByF32 = (v: number): boolean =>
+  Number.isFinite(Math.fround(v)) && !Object.is(Math.fround(v), -0);
 
 const heldAs = (t: ShaderType): ((v: number) => number) =>
   t.kind === 'scalar' && t.scalar === 'f32' ? Math.fround : Number;

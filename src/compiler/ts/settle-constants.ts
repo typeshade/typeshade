@@ -12,7 +12,20 @@ function foldedTree(e: Expr, leaf: (e: Expr) => Expr): Expr {
     : leaf(e);
 }
 
-const constantRead = (e: Expr): Expr => abstractLiteralOf(e) ?? e;
+const heldValue = (e: Expr): number | undefined => {
+  if (e.op !== 'lit' || typeof e.value !== 'number') return undefined;
+  const held = Math.fround(e.value);
+  return Number.isFinite(held) && !Object.is(held, -0) ? held : undefined;
+};
+
+function constantRead(e: Expr): Expr {
+  const lit = abstractLiteralOf(e);
+  return lit !== undefined && heldValue(lit) !== undefined ? lit : e;
+}
+
+const holdsRemainder = (e: Expr): boolean =>
+  (e.op === 'binop' && (e.bop === '%' || holdsRemainder(e.a) || holdsRemainder(e.b))) ||
+  (e.op === 'unop' && holdsRemainder(e.a));
 
 const leafAs =
   (mark: (lit: Expr) => Expr) =>
@@ -24,13 +37,11 @@ const leafAs =
 const roundedAtEachStep = leafAs(typedFloatLit);
 const roundedOnce = leafAs((lit) => lit);
 
-const heldValue = (e: Expr): number | undefined =>
-  e.op === 'lit' && typeof e.value === 'number' && Number.isFinite(Math.fround(e.value))
-    ? Math.fround(e.value)
-    : undefined;
-
 function everyTargetAgrees(e: Expr, held: number): boolean {
-  return [roundedAtEachStep, roundedOnce].every((leaf) => heldValue(foldedTree(e, leaf)) === held);
+  return (
+    !holdsRemainder(e) &&
+    [roundedAtEachStep, roundedOnce].every((leaf) => heldValue(foldedTree(e, leaf)) === held)
+  );
 }
 
 class Settler {

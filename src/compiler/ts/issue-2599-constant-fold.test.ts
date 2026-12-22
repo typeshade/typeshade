@@ -106,6 +106,14 @@ describe('written numbers have the ECMAScript value, rounded once (#2599)', () =
     expect(valuesAt(program('return 1. / 0.;'))).toEqual(at(Infinity));
     expect(valuesAt(program('return 1. / 0. + 1. / 2.2;'))).toEqual(at(Infinity));
     expect(valuesAt(program('return 3e38 * 10. / 10.;'))).toEqual(at(Infinity));
+    const overflow = 'const K = 3e38 * 10.;\n  return K / 10.;';
+    expect(valuesAt(program(overflow))).toEqual(at(Infinity));
+  });
+
+  it('keeps the sign of a negative zero', () => {
+    const { result } = bothTake(program('const Z = 1e-50;\n  return 1. / -(Z * Z);'));
+    expect(run(result.module)).toEqual(at(-Infinity));
+    expect(result.wgsl).toContain('(-0.0)');
   });
 });
 
