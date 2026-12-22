@@ -137,17 +137,17 @@ examples: []
 names: []
 downstream:
   - repo: typeshade.github.io
-    what: Any host that compiles at run time (the Playground first) calls the init (Decision 4) and loads the wasm build. A production page compiles at build time. Not searched. A search for a `ts.SourceFile` passed to the public API is owed before the implementation merges.
+    what: Any host that compiles at run time (the Playground first) calls the init (Decision 4) and loads the wasm build. A production page compiles at build time. Read 2026-12-22, read-only: `typeshade/web` at `9ba9bace` passes no `ts.SourceFile` to the public API. Deviation 44 lists its uses. Its submodules `sources/typenn`, `sources/typecv` and `sources/typeaudio` are not read.
   - repo: vscode-typeshade
-    what: The extension bundles the compiler and the language service. It owes the pin, a check of each editor feature (Decision 3) and a search for a `ts.SourceFile` passed to the public API. Not searched.
+    what: The extension bundles the compiler and the language service. It owes the pin and a check of each editor feature (Decision 3). Read 2026-12-22, read-only: `typeshade/vscode-typeshade` at `2058a4cc` passes no `ts.SourceFile` to the public API. Deviation 44 lists its uses.
   - repo: radiance
-    what: Pins the compiler as a submodule. Owes the new dependency on `typescript@7.1.2`. Not searched.
+    what: Pins the compiler as a submodule. Owes the new dependency on `typescript@7.1.2`. Not read.
   - repo: typenn
-    what: Installs the compiler from a tarball. The tarball's dependencies change (Decision 5). Not searched.
+    what: Installs the compiler from a tarball. The tarball's dependencies change (Decision 5). Its source, `sources/typenn` of `typeshade/web`, is not read.
   - repo: typecv
-    what: Installs the compiler from a tarball. The tarball's dependencies change (Decision 5). Not searched.
+    what: Installs the compiler from a tarball. The tarball's dependencies change (Decision 5). Its source, `sources/typecv` of `typeshade/web`, is not read.
   - repo: typeaudio
-    what: No compiler pin yet. Owes nothing until it sets its first pin.
+    what: No compiler pin yet. Owes nothing until it sets its first pin. Amendment of 2026-12-22: `apps/typeaudio` of `typeshade/web` pins a tarball (Deviation 44). Its submodule `sources/typeaudio` is not read.
 ---
 
 <!-- doc-refs: skip-file — a proposal names files and modules that it will add -->
@@ -747,7 +747,7 @@ These issues are not caused by this change. This record does not fix them. Each 
 
 - `typeshade.github.io`. The Playground calls the init and loads the wasm build. A production page compiles at build time. The uses at the next pin are rows W1 to W19 of "Downstream uses at the next pin" (Deviation 44). The site regenerates its API pages at its next pin: the page `isusetypeshadedirective.json` goes. Expected work.
 - `vscode-typeshade`. The pin and a check of each editor feature. Expected work. Rows V1 to V13 give the uses that the reading of 2026-12-22 found.
-- `radiance`. The dependency on `typescript@7.1.2`. Expected work. Not searched.
+- `radiance`. The dependency on `typescript@7.1.2`. Expected work. Not read.
 - `typenn` and `typecv`. They install a tarball whose dependencies change. Expected work. Their sources are not read (Deviation 44).
 - `typeaudio`. Nothing until its first pin. Amendment of 2026-12-22: `apps/typeaudio` of `typeshade/web` pins a tarball of `415b276a7` (rows W16 to W18). Its `sources/typeaudio` submodule is not read.
 
