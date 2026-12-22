@@ -32,6 +32,13 @@ export function callGivesNewObject(
 ): boolean {
   if (isNewObject(e, sourceFile, lowered)) return true;
   const x = bare(e);
+  if (ts.isPropertyAccessExpression(x)) {
+    const getters = membersNamed(x.name.text, sourceFile);
+    return (
+      getters.length > 0 &&
+      getters.every((m) => ts.isGetAccessorDeclaration(m) && makesNewObject(m, sourceFile))
+    );
+  }
   if (!ts.isCallExpression(x)) return false;
   const local = new Reader(sourceFile).localFunction(x);
   if (local !== undefined) return makesNewObject(local, sourceFile);

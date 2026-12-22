@@ -15,6 +15,26 @@ export function rootName(e: Expr): string | undefined {
   return e.op === 'varref' || e.op === 'param' ? e.name : undefined;
 }
 
+function mayBeOnePlace(a: Expr, b: Expr): boolean {
+  if (a.op === 'member' && b.op === 'member')
+    return a.field === b.field && mayBeOnePlace(a.base, b.base);
+  if (a.op === 'index' && b.op === 'index') {
+    const apart = a.idx.op === 'lit' && b.idx.op === 'lit' && a.idx.value !== b.idx.value;
+    return !apart && mayBeOnePlace(a.base, b.base);
+  }
+  const root = rootName(a);
+  return a.op !== 'member' && a.op !== 'index' && root !== undefined && root === rootName(b)
+    ? b.op !== 'member' && b.op !== 'index'
+    : false;
+}
+
+export function storesInto(place: Expr, list: Expr): boolean {
+  if (isCopy(list)) return false;
+  if (list.op === 'select')
+    return storesInto(place, list.ifTrue) || storesInto(place, list.ifFalse);
+  return place.op === 'index' && mayBeOnePlace(place.base, list);
+}
+
 export function rootsOf(list: Expr): readonly string[] {
   if (isCopy(list)) return [];
   if (list.op === 'select') return [...rootsOf(list.ifTrue), ...rootsOf(list.ifFalse)];
@@ -32,8 +52,7 @@ function calls(e: Expr): boolean {
 
 function readsWhatItStores(places: readonly Expr[], list: Expr): boolean {
   if (places.some(calls)) return false;
-  const roots = rootsOf(list);
-  return places.some((p) => roots.includes(rootName(p) ?? ''));
+  return places.some((p) => storesInto(p, list));
 }
 
 function hold(value: Expr, scope: LoweringScope, out: Stmt[]): Expr {

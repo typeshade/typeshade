@@ -4,7 +4,7 @@ import { eachExpr, eachStmtExpr } from '../../core/ir/visit.js';
 import { callWrites, fnWrites } from '../../core/passes/effects.js';
 import { TS_CODES } from './codes.js';
 import { diagnosticAtSpan, type TsCompilerDiagnostic } from './diagnostic.js';
-import { isListCopy, rootName, rootsOf } from './lower/statement/list-source.js';
+import { isListCopy, rootName, rootsOf, storesInto } from './lower/statement/list-source.js';
 
 type Store = Extract<Stmt, { s: 'assign' }>;
 
@@ -28,13 +28,16 @@ function eachBlock(body: readonly Stmt[], visit: (block: readonly Stmt[]) => voi
   }
 }
 
-function writersOfParts(m: ModuleDecl): ReadonlySet<string> {
+function reachesElement(e: Expr): boolean {
+  if (e.op === 'member') return reachesElement(e.base);
+  return e.op === 'index';
+}
+
+function writersOfElements(m: ModuleDecl): ReadonlySet<string> {
   const callees = new Map<string, Set<string>>();
   const writers = new Set<string>();
   const step = (f: FuncDecl, s: Stmt): void => {
-    if ((s.s === 'assign' || s.s === 'assignOp') && s.target.op !== 'varref') {
-      if (s.target.op !== 'param') writers.add(f.name);
-    }
+    if ((s.s === 'assign' || s.s === 'assignOp') && reachesElement(s.target)) writers.add(f.name);
     eachStmtExpr(
       s,
       (e) => eachExpr(e, (x) => x.op === 'call' && callees.get(f.name)!.add(x.fn)),
@@ -64,7 +67,7 @@ export function refuseChangedLists(
     let found = false;
     eachExpr(place, (x) => {
       if (x.op !== 'call' || ![...callWrites(x, writes)].some((n) => roots.includes(n))) return;
-      writers ??= writersOfParts(m);
+      writers ??= writersOfElements(m);
       if (writers.has(x.fn)) found = true;
     });
     return found;
@@ -76,7 +79,7 @@ export function refuseChangedLists(
       const stores = storesOf(s.name, block.slice(i + 1));
       const last = stores.at(-1);
       const byCall = stores.find((t) => changes(t.target, roots));
-      const byStore = stores.slice(0, -1).some((t) => roots.includes(rootName(t.target) ?? ''));
+      const byStore = stores.slice(0, -1).some((t) => storesInto(t.target, s.expr));
       const at = byCall ?? (byStore ? stores.find((t) => hasCall(t.target)) : undefined);
       if (at === undefined || last === undefined) continue;
       const span = at.span;
@@ -85,7 +88,8 @@ export function refuseChangedLists(
         `This list assignment may change its list while it stores the elements, and ` +
         `${text === undefined ? 'a place' : `"${text}"`} runs a call. TypeScript reads each ` +
         `element of the list just before it stores it, which is not supported yet with such a ` +
-        `call. Take the index in a const on a line of its own first, and write the place with it.`;
+        `call. Write one assignment for each place instead, in their order, and read the element of ` +
+        `the list in it.`;
       diagnostics.push(
         diagnosticAtSpan(sourceFile, span, undefined, message, TS_CODES.UNSUPPORTED),
       );
