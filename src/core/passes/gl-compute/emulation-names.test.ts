@@ -112,6 +112,21 @@ describe('the WebGL2 compute emulation does not take the name of an authored mod
     expect(declared.filter((n) => /^_(?:ph|Ph)/u.test(n))).toEqual(added);
   });
 
+  it('keeps the pass program when two authored declarations also share a name (issue #2577)', () => {
+    const loop = 'let s = 0.; for (let i = 0; i < 3; i++) { s += y * f32(i); } return s;';
+    const { result } = bothTake(`${HEADER}
+namespace A { export const K: f32 = 2.; }
+function A_K(y: f32): f32 { ${loop} }
+function _phx(y: f32): f32 { ${loop} }
+@compute([8]) export function main(id: builtin<"global_invocation_id">): void {
+  out[id.x] = A_K(xs[id.x]) * A.K * _phx(1.);
+}
+`);
+    const program = buildGlCompute(result.module, 'main');
+    expect(declarations(program.vertex, 'A_K')).toBe(1);
+    expect(program.vertex).toContain('float A_K_(');
+  });
+
   it('returns the module itself when no name takes an emulation name', () => {
     const { result } = bothTake(SOURCES[0]!.source('plain'));
     const cleared = clearEmulationNames(result.module);
