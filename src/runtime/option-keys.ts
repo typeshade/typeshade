@@ -1,5 +1,5 @@
 import type { DeviceOptions } from './device/types.js';
-import { keyRefusal } from './program.js';
+import { refuseUnknownKey } from '../core/option-keys.js';
 import type { SamplerOptions, TextureOptions } from './resources.js';
 
 const SAMPLER_KEYS: Record<keyof SamplerOptions, true> = {
@@ -36,17 +36,6 @@ const DEVICE_KEYS: Record<KeyOfAny<DeviceOptions>, true> = {
   prefer: true,
   device: true,
 };
-
-function refuseUnknownKey(
-  call: string,
-  owner: string,
-  options: object,
-  table: Record<string, true>,
-): void {
-  const keys = Object.keys(table);
-  const key = Object.keys(options).find((k) => !keys.includes(k));
-  if (key !== undefined) throw new TypeError(keyRefusal(call, key, owner, keys));
-}
 
 export const refuseUnknownSamplerKey = (options: object): void =>
   refuseUnknownKey('device.sampler()', 'SamplerOptions', options, SAMPLER_KEYS);

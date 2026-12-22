@@ -57,6 +57,7 @@ import { fuseSlot } from './fuse-scope.js';
 import { kernelQueue, throwFailure } from './submission.js';
 import { readFence } from './gl-fence.js';
 import { warnDeprecated } from './deprecation.js';
+import { firstChanged, restoresDefaults, sameNames } from './resident/configure-options.js';
 import { BUILT_TIERS, TIERS, inBuild, tierNames, type Tier } from './tiers.js';
 import type { Fp64Flavor } from './passes/fp64-lower.js';
 import { states, residentState } from './resident/registry.js';
@@ -1238,39 +1239,4 @@ export function configure(options: {
   if (options.prefer !== undefined || restoresDefaults(options)) preferred = inBuild(prefer);
   if (options.fp64Flavor !== undefined || restoresDefaults(options))
     fp64Flavor = options.fp64Flavor ?? 'auto';
-}
-
-/** Whether `options` names none of the options, which restores the default tier order and the
- *  default flavor of the emulated double. */
-function restoresDefaults(options: {
-  readonly prefer?: unknown;
-  readonly runtime?: unknown;
-  readonly limits?: unknown;
-  readonly features?: unknown;
-  readonly fp64Flavor?: unknown;
-}): boolean {
-  return (
-    options.prefer === undefined &&
-    options.runtime === undefined &&
-    options.limits === undefined &&
-    options.features === undefined &&
-    options.fp64Flavor === undefined
-  );
-}
-
-/** The first name in either record whose value differs, or undefined when none does. */
-function firstChanged(
-  was: Readonly<Record<string, number>>,
-  now: Readonly<Record<string, number>>,
-): string | undefined {
-  for (const name of [...new Set([...Object.keys(was), ...Object.keys(now)])])
-    if (was[name] !== now[name]) return name;
-  return undefined;
-}
-
-/** Whether two lists of feature names hold the same names. */
-function sameNames(a: readonly string[], b: readonly string[]): boolean {
-  const x = [...new Set(a)].sort();
-  const y = [...new Set(b)].sort();
-  return x.length === y.length && x.every((n, i) => n === y[i]);
 }
