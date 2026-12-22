@@ -1,5 +1,5 @@
 {
-  "src/compiler/ts/abstract-const.ts": 3319,
+  "src/compiler/ts/abstract-const.ts": 3307,
   "src/compiler/ts/bindings.ts": 445,
   "src/compiler/ts/builtin-check.ts": 490,
   "src/compiler/ts/context.ts": 943,
@@ -9,7 +9,7 @@
   "src/compiler/ts/lit-coerce.ts": 660,
   "src/compiler/ts/lower/expression-call.ts": 842,
   "src/compiler/ts/lower/expression.ts": 670,
-  "src/compiler/ts/lower/function.ts": 2160,
+  "src/compiler/ts/lower/function.ts": 2156,
   "src/compiler/ts/module-const.ts": 691,
   "src/compiler/ts/module-vars.ts": 606,
   "src/compiler/ts/narrowing.ts": 732,
@@ -27,7 +27,7 @@
   "src/core/fuse-entry.ts": 889,
   "src/core/fuse-group.ts": 498,
   "src/core/fuse-record.ts": 583,
-  "src/core/host-entry.ts": 1468,
+  "src/core/host-entry.ts": 1462,
   "src/core/host-kernel.ts": 2352,
   "src/core/host-values.ts": 452,
   "src/core/intrinsics.ts": 1279,
@@ -46,9 +46,9 @@
   "src/core/sot.ts": 1139,
   "src/core/testing/draw-harness.ts": 409,
   "src/core/testing/random-ir.ts": 1728,
-  "src/runtime/device.ts": 612,
+  "src/runtime/device.ts": 589,
   "src/runtime/program.ts": 1743,
   "src/runtime/resource.ts": 1234,
-  "src/runtime/runtime.ts": 527,
+  "src/runtime/runtime.ts": 418,
   "src/testing/fuse-chain.ts": 683
 }

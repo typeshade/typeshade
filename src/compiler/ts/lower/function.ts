@@ -38,7 +38,13 @@ import {
   withheldTableOf,
 } from '../context/field-tables.js';
 import { checkDefiniteAssignment } from '../definite.js';
-import { diagnosticAtSpan, makeDiagnostic, noteUse } from '../diagnostic.js';
+import {
+  diagnosticAtSpan,
+  makeDiagnostic,
+  noteUse,
+  type TsCompilerDiagnostic,
+} from '../diagnostic.js';
+import { askedBy, recordAskers } from '../function-askers.js';
 import { instanceUsesOf } from '../generic-structs.js';
 import { currentTypeArguments, instanceName, withTypeArguments } from '../generics.js';
 import { copyTagOf } from '../implicit-parameters.js';
@@ -66,7 +72,6 @@ import {
 } from '../namespaces.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import { isAsyncOrGenerator, isVarStatement, refusalWithin } from '../semantic.js';
-import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { spanOf } from '../span.js';
 import { stageCallOf, stageCallOfDeclaration, stageDeclarationOf } from '../stage-call.js';
 import { checkEntryStageUses } from '../stage-restrictions.js';
@@ -137,7 +142,8 @@ import {
   setParamDefault,
   unsupportedDefaultOf,
 } from './param-defaults.js';
-import { sayInherited } from './function/say-inherited.js';
+import { inheritedSayings, sayInherited } from './function/say-inherited.js';
+import { lowerAsDeclared } from './function/as-declared.js';
 import { isNamespaceConst, namespaceNamesOf } from './function/namespace-names.js';
 import { errorsOf } from './function/errors-of.js';
 import { lowerLocalDefault } from './local-default-reads.js';
@@ -147,6 +153,7 @@ import { checkReferenceAliases } from './references.js';
 import { resolvePendingShares } from './pending-shares.js';
 import { reportSharedObjects } from './function/shared-objects-report.js';
 import { literalCapturePrologue } from '../object-classes/prologue.js';
+import { retypesAsResult, returnedLiteralRefusal } from '../object-classes/returned-literal.js';
 import { lowerStatements } from './statement.js';
 import { lowerVoidArrowBody } from './statement/expression-statement.js';
 import {
@@ -156,9 +163,10 @@ import {
 } from './function/return-checks.js';
 import { arrayLengthParameters, typeArgumentsFor } from './function/type-arguments.js';
 import { settleMadeArray } from './made-array/settle.js';
+import { resourceStructsOf } from './function/resource-structs.js';
+import { InstanceSaid } from './function/instance-said.js';
 import { pushDiag } from './push-diag.js';
-import type { ClassFunction, Receiver } from './class-methods/model.js';
-import { askedBy, registerClassCopy } from './class-methods/model.js';
+import { registerClassCopy, type ClassFunction, type Receiver } from './class-methods/model.js';
 export { pushDiag };
 
 export function lowerSourceFunctions(
@@ -365,7 +373,7 @@ export function lowerSourceFunctions(
         );
         continue;
       }
-      callees.set(fn.stub.name, fn.stub);
+      callees.set(fn.stub.name, askedBy(fn.stub, callees.get(ownerName)));
       bindLocal(alias, fn);
       kept.push(fn);
     }
@@ -408,18 +416,7 @@ export function lowerSourceFunctions(
       );
     }
   }
-  const inheritedSaid: { cf: ClassFunction; said: TsCompilerDiagnostic[] }[] = [];
-  const saidOf = new Map<ClassFunction, TsCompilerDiagnostic[]>();
-  const saidFor = (cf: ClassFunction): TsCompilerDiagnostic[] => {
-    if (cf.inherited !== true) return diagnostics;
-    let said = saidOf.get(cf);
-    if (said === undefined) {
-      said = [];
-      saidOf.set(cf, said);
-      inheritedSaid.push({ cf, said });
-    }
-    return said;
-  };
+  const { inheritedSaid, saidFor, declared } = inheritedSayings(diagnostics);
   for (const cf of classFns) {
     if (cf.node?.body && cf.takesFunctions === undefined) {
       const self = classSelf(cf);
@@ -632,7 +629,7 @@ export function lowerSourceFunctions(
     writtenAs.set(name, o.shown);
     const captured = file.captures.get(o.stub.name);
     if (captured !== undefined) file.captures.set(name, captured);
-    byType.set(typeKey(t), copy);
+    byType.set(typeKey(t), askedBy(copy, o.stub));
     inCopy(name, () => o.refill(copy));
     return copy;
   };
@@ -927,6 +924,7 @@ export function lowerSourceFunctions(
     );
   };
   const instances = new Map<string, FuncDecl>();
+  const instanceSaid = new InstanceSaid();
   const making: string[] = [];
   const freshName = (base: string): string => {
     let name = base;
@@ -947,7 +945,8 @@ export function lowerSourceFunctions(
     const bound = typeArgumentsFor(generic.node, order, node, argTypes, sf, diags, named);
     if (bound === undefined) return undefined;
     const host = hostCopies.get(name);
-    if (host !== undefined && isHostCopy(generic.node, host, bound)) return host;
+    if (host !== undefined && isHostCopy(generic.node, host, bound))
+      return askedBy(host, undefined);
     const tag = copyTagOf(bound);
     const inTag = <T>(run: () => T): T => (tag === undefined ? run() : inCopy(tag, run));
     return inTag(() =>
@@ -970,7 +969,7 @@ export function lowerSourceFunctions(
         );
         const key = [typed, [...fnAt].join(), ...targets.map((t) => t.fn.name)].join('|');
         const had = instances.get(key);
-        if (had !== undefined) return had;
+        if (had !== undefined) return instanceSaid.deliver(had, diags);
         if (fnAt.size > 0 && making.includes(name)) {
           pushDiag(
             diags,
@@ -987,10 +986,12 @@ export function lowerSourceFunctions(
           targets.length === 0
             ? typed
             : freshName([typed, ...targets.map((t) => t.fn.name)].join('_'));
+        const signatureFrom = diags.length;
         const stub = parseSignature(generic.node, sf, diags, structs, emitted, fnAt);
+        const signatureSaid = diags.slice(signatureFrom);
         if (!stub) {
           refused.add(name);
-          return undefined;
+          return instanceSaid.give(signatureSaid, diagnostics);
         }
         recordTemplateInstance(stub, generic.node);
         const { keys, captures, hidden } = hiddenCaptures(targets, stub, file.captures, scope);
@@ -1089,6 +1090,7 @@ export function lowerSourceFunctions(
         } finally {
           making.pop();
           for (const d of diags.slice(saidBefore)) noteUse(d, node, sf);
+          instanceSaid.keep(stub, [...signatureSaid, ...diags.slice(saidBefore)]);
         }
         return stub;
       }),
@@ -1135,7 +1137,7 @@ export function lowerSourceFunctions(
     );
     const key = `${owner.name}|${own}`;
     const had = localCopies.get(key) ?? (ownKeys.get(owner) === own ? owner : undefined);
-    if (had !== undefined) return had;
+    if (had !== undefined) return instanceSaid.deliver(had, diags);
     if (making.includes(name)) {
       pushDiag(
         diags,
@@ -1209,6 +1211,7 @@ export function lowerSourceFunctions(
     const declared = writtenFunctionOf(fn.stub);
     if (declared !== undefined) recordLocalFunction(stub, declared);
     making.push(name);
+    const bodyFrom = diags.length;
     try {
       const handed = new Map<string, string>();
       for (const x of targets) {
@@ -1259,6 +1262,7 @@ export function lowerSourceFunctions(
       fillLifted(lifts, sf, diags);
     } finally {
       making.pop();
+      instanceSaid.keep(stub, diags.slice(bodyFrom));
     }
     return stub;
   };
@@ -1268,7 +1272,7 @@ export function lowerSourceFunctions(
     const handed = () =>
       handedSignatures(cf.takesFunctions!, node, file.captures, scope, sf, diags);
     const c = memberCopyFor(cf, node, argTypes, handed, { structs, sf, diags });
-    return c?.enter(() => askedBy(makeMember(cf, node, on, c, sf, diags, scope), scope));
+    return c?.enter(() => makeMember(cf, node, on, c, sf, diags, scope));
   };
   const makeMember = (
     cf: ClassFunction,
@@ -1326,6 +1330,7 @@ export function lowerSourceFunctions(
       ...targets.map((t) => t.fn.name),
       writes ? 'w' : 'r',
       shared ? keyId(share) : '-',
+      declared.suffix(),
     ].join('|');
     const had = memberCopies.get(key);
     if (had !== undefined) return had;
@@ -1342,7 +1347,7 @@ export function lowerSourceFunctions(
       return undefined;
     }
     const emitted = freshName(
-      [cf.stub.name, widths?.suffix ?? '', ...targets.map((t) => t.fn.name)]
+      [cf.stub.name, widths?.suffix ?? '', ...targets.map((t) => t.fn.name), declared.suffix()]
         .filter((part) => part !== '')
         .join('_'),
     );
@@ -1630,6 +1635,8 @@ export function lowerSourceFunctions(
     fillLifted(mine, sf, diags);
     return stub;
   };
+  lowerAsDeclared(fns, classFns, inheritedSaid, declared, filling);
+  recordAskers(fns, () => filling.at(-1));
   for (const cf of classFns) {
     if (cf.takesFunctions !== undefined) continue;
     if (decidedByCallers.has(cf.stub) && cf.node !== undefined) {
@@ -1685,7 +1692,13 @@ export function lowerSourceFunctions(
     callees,
     file,
   );
-  sayInherited(inheritedSaid, funcs, new Set(classFns.map((cf) => cf.stub)), diagnostics);
+  sayInherited(
+    inheritedSaid,
+    declared.refusals,
+    funcs,
+    new Set(classFns.map((cf) => cf.stub)),
+    diagnostics,
+  );
   checkEntryStageUses(funcs, vars, bindings, nodeByName, sourceFile, diagnostics);
   checkDefiniteAssignment(sourceFile, diagnostics);
   const shownAs = new Map([
@@ -2118,11 +2131,7 @@ function fillFunctionBodyNow(
       continue;
     }
     if (typeKey(r.expr.type) !== typeKey(stub.ret)) {
-      if (
-        r.expr.op === 'construct' &&
-        stub.ret.kind === 'struct' &&
-        r.expr.type.kind === 'struct'
-      ) {
+      if (retypesAsResult(r.expr, stub.ret, sourceFile)) {
         (r.expr as { type: ShaderType }).type = stub.ret;
         continue;
       }
@@ -2137,24 +2146,11 @@ function fillFunctionBodyNow(
                 `(Rule 8.19): make them agree, or write the return type.`
             : ts.isFunctionLike(node) && hasNoWrittenResult(node, sourceFile)
               ? decidedResultMismatch(node, shown, stub, r, captures, sourceFile)
-              : `Function "${shown ?? stub.name}" return type mismatch: declared ${authorTypeText(stub.ret)}, got ${authorTypeText(r.expr.type)}.`,
+              : (returnedLiteralRefusal(r.expr, stub.ret, shown ?? stub.name, sourceFile) ??
+                `Function "${shown ?? stub.name}" return type mismatch: declared ${authorTypeText(stub.ret)}, got ${authorTypeText(r.expr.type)}.`),
           TS_CODES.TYPE_MISMATCH,
         ),
       );
     }
   }
-}
-
-function resourceStructsOf(
-  bindings: readonly BindingDecl[],
-  vars: readonly ModuleVarDecl[],
-): Set<string> {
-  const out = new Set<string>();
-  const see = (t: ShaderType): void => {
-    if (t.kind === 'struct') out.add(t.name);
-    else if (t.kind === 'array') see(t.elem);
-  };
-  for (const b of bindings) see(b.type);
-  for (const v of vars) see(v.type);
-  return out;
 }

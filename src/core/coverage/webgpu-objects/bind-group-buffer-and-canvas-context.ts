@@ -116,9 +116,9 @@ export const BIND_GROUP_BUFFER_AND_CANVAS_CONTEXT_ROWS: readonly Row[] = [
     name: '`GPUCanvasContext.canvas`',
     covers: ['GPUCanvasContext.canvas'],
     evidence:
-      'src/runtime/runtime.ts#RuntimeOptions; src/runtime/runtime.ts#PassTargets.color; src/runtime/runtime/frame.ts#viewOf; src/rhi/webgpu.ts#WebGpuDevice.currentTexture',
+      'src/runtime/device/types.ts#DeviceOptions; src/runtime/runtime.ts#PassTargets.color; src/runtime/runtime/frame.ts#viewOf; src/rhi/webgpu.ts#WebGpuDevice.currentTexture',
     webgpu: raw(
-      'createRuntime({ device })',
+      'createDevice({ device })',
       'the host holds the canvas of its own context; PassTargets.color reads only getCurrentTexture (`viewOf` of `src/runtime/runtime/frame.ts`)',
     ),
     webgl2: na(
@@ -131,9 +131,9 @@ export const BIND_GROUP_BUFFER_AND_CANVAS_CONTEXT_ROWS: readonly Row[] = [
     name: '`GPUCanvasContext.configure()`',
     covers: ['GPUCanvasContext.configure'],
     evidence:
-      'src/runtime/runtime.ts#RuntimeOptions; src/runtime/runtime.ts#PassTargets.color; src/runtime/host/draw-painters.ts#webgpuPainter~"getPreferredCanvasFormat"|webgpuPainter~"ctx.configure("',
+      'src/runtime/device/types.ts#DeviceOptions; src/runtime/runtime.ts#PassTargets.color; src/runtime/host/draw-painters.ts#webgpuPainter~"getPreferredCanvasFormat"|webgpuPainter~"ctx.configure("',
     webgpu: raw(
-      'createRuntime({ device })',
+      'createDevice({ device })',
       'the call layer configures a context it makes, with the preferred format and an opaque alpha mode (src/runtime/host/draw-painters.ts#webgpuPainter~"getPreferredCanvasFormat"|webgpuPainter~"ctx.configure("); the host configures its own context with the device it passes in',
     ),
     webgl2: na(
@@ -146,9 +146,9 @@ export const BIND_GROUP_BUFFER_AND_CANVAS_CONTEXT_ROWS: readonly Row[] = [
     name: '`GPUCanvasContext.unconfigure()`',
     covers: ['GPUCanvasContext.unconfigure'],
     evidence:
-      'src/runtime/runtime.ts#RuntimeOptions; src/runtime/runtime.ts#PassTargets.color; src/runtime/host/draw-painters.ts#webgpuPainter~"ctx.configure("',
+      'src/runtime/device/types.ts#DeviceOptions; src/runtime/runtime.ts#PassTargets.color; src/runtime/host/draw-painters.ts#webgpuPainter~"ctx.configure("',
     webgpu: raw(
-      'createRuntime({ device })',
+      'createDevice({ device })',
       'the host unconfigures its own context; the call layer never does (src/runtime/host/draw-painters.ts#webgpuPainter~"ctx.configure(")',
     ),
     webgl2: na(
@@ -161,9 +161,9 @@ export const BIND_GROUP_BUFFER_AND_CANVAS_CONTEXT_ROWS: readonly Row[] = [
     name: '`GPUCanvasContext.getConfiguration()`',
     covers: ['GPUCanvasContext.getConfiguration'],
     evidence:
-      'src/runtime/runtime.ts#RuntimeOptions; src/runtime/runtime.ts#PassTargets.color; src/runtime/host/draw-painters.ts#webgpuPainter~"ctx.configure("',
+      'src/runtime/device/types.ts#DeviceOptions; src/runtime/runtime.ts#PassTargets.color; src/runtime/host/draw-painters.ts#webgpuPainter~"ctx.configure("',
     webgpu: raw(
-      'createRuntime({ device })',
+      'createDevice({ device })',
       'the host reads the configuration of its own context; the call layer never does (src/runtime/host/draw-painters.ts#webgpuPainter~"ctx.configure(")',
     ),
     webgl2: na(
@@ -176,9 +176,9 @@ export const BIND_GROUP_BUFFER_AND_CANVAS_CONTEXT_ROWS: readonly Row[] = [
     name: '`GPUCanvasContext.getCurrentTexture()`',
     covers: ['GPUCanvasContext.getCurrentTexture'],
     evidence:
-      'src/runtime/runtime.ts#RuntimeOptions; src/runtime/runtime.ts#PassTargets.color; src/runtime/runtime/frame.ts#viewOf; src/rhi/webgpu.ts#WebGpuDevice.currentTexture',
+      'src/runtime/device/types.ts#DeviceOptions; src/runtime/runtime.ts#PassTargets.color; src/runtime/runtime/frame.ts#viewOf; src/rhi/webgpu.ts#WebGpuDevice.currentTexture',
     webgpu: raw(
-      'createRuntime({ device })',
+      'createDevice({ device })',
       'a context the host configured, as a PassTargets.color entry (`viewOf` of `src/runtime/runtime/frame.ts`)',
     ),
     webgl2: na(
