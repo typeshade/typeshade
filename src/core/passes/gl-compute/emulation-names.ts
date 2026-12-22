@@ -33,7 +33,7 @@ export interface ClearedModule {
 
 export function clearEmulationNames(m: ModuleDecl): ClearedModule {
   const authored = spellingsOf(m).glsl;
-  const overrides = new Map([...authored.overrides].filter(([name]) => takesEmulationName(name)));
+  const { overrides } = authored;
   const taken = new Set([...namesInModule(m), ...overrides.values()]);
   const fresh = (names: Iterable<string>): Map<string, string> => {
     const out = new Map<string, string>();

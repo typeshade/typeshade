@@ -1,6 +1,7 @@
 // Verifies: Rule 3.2 (docs/language-design.md; traced in reqs/).
 import { describe, expect, it } from 'bun:test';
 import { bothTake } from '../../../testing/both-halves.js';
+import { emitGlslModule, emitGlslStages } from '../../backends/glsl.js';
 import { glslOverrideNames, pinOverrides } from '../../gl-overrides.js';
 import { compileModule } from '../../oracle.js';
 import { reflect } from '../../reflect.js';
@@ -78,6 +79,26 @@ describe('an override named like an emulation name takes a fresh GLSL spelling (
     expect(definesOf(vertex)).toEqual(['ts_phx_pc_1']);
   });
 
+  it.each([
+    [
+      'a constant',
+      'ts$phx$pc',
+      'const _phx_pc: f32 = 7.;\nexport function k(): f32 { return _phx_pc; }',
+    ],
+    ['a function', 'ts__phx_pc', 'export function _phx_pc(): f32 { return 7.; }'],
+    ['a `$` name', '$phx_pc', ''],
+    ['a `__` name', '__phLoad', ''],
+    [
+      'the length word of an array',
+      '$phx_len_x',
+      'declare const x_: storage<array<f32>>;\nexport function k(): u32 { return x_.length; }',
+    ],
+  ])('the record and the program agree beside %s', (_case, name, more) => {
+    const { names, vertex } = read(name, more);
+    expect(definesOf(vertex)).toEqual([names[name]!]);
+    expect(definesOf(vertex).filter(takesEmulationName)).toEqual([]);
+  });
+
   it('sizes the workgroup by the authored name on WGSL', () => {
     const { result } = bothTake(`"use typeshade";
 declare const out: storage<array<u32>, "read_write">;
@@ -105,5 +126,31 @@ const _phx_pc: override<f32> = 0.5;
 `);
     expect(glslOverrideNames(reflect(result.module))).toEqual({ _phx_pc: 'ts_phx_pc_' });
     expect(definesOf(result.glsl!.fragment)).toEqual(['ts_phx_pc_']);
+  });
+});
+
+describe('overrideValues of the GLSL emitters are keyed by the authored name (#2226)', () => {
+  it.each([
+    ['_phase', 'ts_phase_'],
+    ['_phx_pc', 'ts_phx_pc_'],
+    ['a$b', 'a_b_'],
+    ['min', 'min_'],
+    ['gain', 'gain'],
+  ])('%s', (name, spelled) => {
+    const { result } = bothTake(`"use typeshade";
+const ${name}: override<f32> = 0.5;
+@vertex export function vs(i: builtin<"vertex_index">): vec4 { return vec4(${name}); }
+@fragment export function fs(p: builtin<"position">): vec4 { return vec4(${name}); }
+`);
+    const opts = { overrideValues: { [name]: 3 } };
+    const stages = emitGlslStages(result.module, opts);
+    for (const glsl of [
+      emitGlslModule(result.module, 'fragment', opts),
+      stages.vertex,
+      stages.fragment,
+    ]) {
+      expect(glsl).toContain(`#define ${spelled} 3.0\n`);
+      expect(glsl).not.toContain('#ifndef');
+    }
   });
 });
