@@ -853,13 +853,14 @@ for (let i: u32 = 0; i < 64; i++) {
 }
 ```
 
-The counter needs no annotation when its start is a non-negative literal and the bound is a
-`u32`. It is an `i32` for any other start written as an integer. A start that is a float or states
-an `i32`, `u32` or `f32` (`1.0`, `f32(3)`, `u32(3)`) gives the counter that type. When the start,
-the bound and the step are constants, a step that moves an integer counter away from its bound is refused with
-`TS8007`, because the loop would not exit, and so is an `f32` step that never reaches the bound,
-where the body does not leave the loop or write the counter. `while (cond)` is the open loop, for a
-loop with no counter.
+The counter needs no annotation when its start is a non-negative literal and the bound is a `u32`.
+It is an `i32` for any other start written as an integer. A start that is a float or states an
+`i32`, `u32` or `f32` (`1.0`, `f32(3)`, `u32(3)`) gives the counter that type. When the start, the
+bound and the step are constants, a step that moves an integer counter away from its bound is
+refused with `TS8007`, because the loop would not exit, and so is an `f32` step that never reaches
+the bound, where the body does not leave the loop or write the counter (Appendix B of the language
+design lists the headers that are not checked). `while (cond)` is the open loop, for a loop with no
+counter.
 
 ```ts
 let n: u32 = start;

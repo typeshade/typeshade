@@ -1783,7 +1783,7 @@ export function functionScope(
       ...(moduleAbstractConst(sourceFile, c.name) !== undefined
         ? { abstract: moduleAbstractConst(sourceFile, c.name) }
         : {}),
-      ...valueExprBinding(c),
+      ...valueExprBinding(c, scope),
     });
   }
   for (const b of bindings) {

@@ -1,11 +1,11 @@
 // Implements: Rule 7.5 (docs/language-design.md; traced in reqs/).
 import { logicalTypeKey as typeKey } from '../optional.js';
 import type { Expr, Stmt } from '../../../core/ir/nodes.js';
-import { eachExpr } from '../../../core/ir/visit.js';
 import { collectMutatedRoots } from '../../../core/passes/opt/expr-utils.js';
 import type { LoweringScope } from '../context.js';
 import { TS_CODES, type TsCode } from '../codes.js';
 import { readCond } from './exit-compare.js';
+import { foldsExactly, namesOneNumber } from './f32-exact.js';
 import { f32Stall } from './f32-walk.js';
 import { foldConstNumber } from './fold-const.js';
 import { readStep, stepOperand, stepText } from './step.js';
@@ -72,20 +72,4 @@ function isWrittenOnce(expr: Expr, scope: LoweringScope): boolean {
   if (expr.op === 'unop') return isWrittenOnce(expr.a, scope);
   if (expr.op === 'call' && expr.fn === 'f32') return isWrittenOnce(expr.args[0]!, scope);
   return expr.op === 'lit' || namesOneNumber(expr, scope);
-}
-
-function namesOneNumber(expr: Expr, scope: LoweringScope): boolean {
-  if (expr.op !== 'varref' && expr.op !== 'constref') return false;
-  return scope.resolveIr(expr.name)?.isOneNumber === true;
-}
-
-function foldsExactly(expr: Expr, scope: LoweringScope): boolean {
-  let exact = true;
-  eachExpr(expr, (e) => {
-    const value = foldConstNumber(e, scope);
-    const named = e.op === 'varref' || e.op === 'param' || e.op === 'constref';
-    if (named && !namesOneNumber(e, scope)) exact = false;
-    if (value === undefined || Math.fround(value) !== value) exact = false;
-  });
-  return exact;
 }

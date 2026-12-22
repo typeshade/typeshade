@@ -22,17 +22,22 @@ export function f32Stall(
   for (let turn = 0; turn < MAX_TURNS; turn++) {
     if (!cmpHolds(cop, value, end)) return undefined;
     const next = advance(value, step.op, by);
-    const mayFlushToZero = Math.abs(value) < SMALLEST_NORMAL;
-    const decided = !mayFlushToZero || cmpHolds(cop, 0, end);
-    if (next === value) return decided ? { at: value } : undefined;
+    if (next === value) return holdsWhenFlushed(cop, value, end) ? { at: value } : undefined;
     const returns = step.op !== 'add' && advance(next, step.op, by) === value;
     if (returns && cmpHolds(cop, next, end)) {
-      return decided ? { at: value, back: next } : undefined;
+      return holdsWhenFlushed(cop, value, end) && holdsWhenFlushed(cop, next, end)
+        ? { at: value, back: next }
+        : undefined;
     }
     value = step.op === 'add' ? leapInBinade(value, next, by, end) : next;
   }
   return undefined;
 }
+
+const flushed = (value: number): number => (Math.abs(value) < SMALLEST_NORMAL ? 0 : value);
+
+const holdsWhenFlushed = (cop: CmpOp, value: number, end: number): boolean =>
+  [value, flushed(value)].every((v) => [end, flushed(end)].every((e) => cmpHolds(cop, v, e)));
 
 function advance(value: number, op: Step['op'], by: number): number {
   if (op === 'add') return Math.fround(value + by);
