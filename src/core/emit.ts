@@ -230,24 +230,20 @@ function emitLeaf(
       // documented as never read by the emit path and freely dropped by pass rewrites, so a
       // rewrite that dropped it would silently flip the emit back. A name survives every
       // pass, since a pass that removed the declaration would remove the call with it.
-      const rendered = e.args.map(intrinsicNeedsAtomArgs(e.fn) ? base : r);
+      const rendered = intrinsicNeedsAtomArgs(e.fn) ? base : r;
       // An argument the callee writes through is passed by reference on a target that spells
       // the parameter as a pointer (WGSL `&x`); on one that spells it as a qualifier the
       // argument is the l-value as written, which is what GLSL's `inout` takes.
       const callee = declaredByName.get(e.fn);
-      const args =
-        callee === undefined || be.reference === undefined
-          ? rendered
-          : rendered.map((text, i) => {
-              if (callee.params[i]?.mode !== 'inout') return text;
-              const arg = e.args[i]!;
-              // A pointer this function already holds is passed straight on. Taking its
-              // address again would be `&(*self_)`, which WGSL accepts and no one writes.
-              if ((arg.op === 'varref' || arg.op === 'param') && pointerParams.has(arg.name)) {
-                return arg.name;
-              }
-              return be.reference!(base(arg));
-            });
+      const args = e.args.map((arg, i) => {
+        if (be.reference === undefined || callee?.params[i]?.mode !== 'inout') return rendered(arg);
+        // A pointer this function already holds is passed straight on. Taking its
+        // address again would be `&(*self_)`, which WGSL accepts and no one writes.
+        if ((arg.op === 'varref' || arg.op === 'param') && pointerParams.has(arg.name)) {
+          return arg.name;
+        }
+        return be.reference(base(arg));
+      });
       if (declaredFns.has(e.fn)) return `${e.fn}(${args.join(', ')})`;
       // A float's conversion to an integer saturates in WGSL, and a target whose bare
       // conversion does not spells it through the backend (GLSL ES 3.00, Rule 11.12).
@@ -264,12 +260,13 @@ function emitLeaf(
     case 'member':
       return `${base(e.base)}.${e.field}`;
     case 'construct': {
+      const args = e.args.map(r);
       // An integer vector of one float vector is a conversion, as `i32(x)` is (Rule 11.12).
       if (e.args.length === 1 && e.type.kind === 'vec' && be.floatToInt !== undefined) {
-        const settled = be.floatToInt(e.type, e.args[0]!.type, r(e.args[0]!));
+        const settled = be.floatToInt(e.type, e.args[0]!.type, args[0]!);
         if (settled !== undefined) return settled;
       }
-      return `${be.typeName(e.type)}(${e.args.map(r).join(', ')})`;
+      return `${be.typeName(e.type)}(${args.join(', ')})`;
     }
     // select(false, true, cond) — the writer owns the spelling (WGSL select() vs
     // GLSL ternary). Args passed in WGSL's (false, true, cond) order.

@@ -4,7 +4,7 @@ import { emitExpr, type ParenMode } from './emit.js';
 import type { Backend } from './backend.js';
 import { glslEs300Backend } from './backends/glsl.js';
 import { wgslBackend } from './backends/wgsl.js';
-import { f32T, i32T, u32T, type Expr, type ShaderType } from './ir/index.js';
+import { f32T, i32T, u32T, vec3fT, vec3iT, type Expr, type ShaderType } from './ir/index.js';
 
 type Side = 'left' | 'right';
 
@@ -17,6 +17,24 @@ function chain(depth: number, bop: string, type: ShaderType, side: Side): Expr {
   }
   return e;
 }
+
+function nested(depth: number, wrap: (e: Expr) => Expr): Expr {
+  let e: Expr = { op: 'lit', type: f32T, value: 1 };
+  for (let i = 0; i < depth; i++) e = wrap(e);
+  return e;
+}
+
+const vectorOf = (type: ShaderType, e: Expr): Expr =>
+  ({ op: 'construct', type, args: [e] }) as Expr;
+const callOf = (fn: string, e: Expr): Expr => ({ op: 'call', type: f32T, fn, args: [e] }) as Expr;
+
+const WRAPS: readonly (readonly [string, (e: Expr) => Expr])[] = [
+  ['vec3f', (e) => callOf('length', vectorOf(vec3fT, e))],
+  ['vec3i of a float', (e) => callOf('length', vectorOf(vec3iT, vectorOf(vec3fT, e)))],
+  ['negation', (e) => ({ op: 'unop', type: f32T, uop: '-', a: e }) as Expr],
+  ['member', (e) => ({ op: 'member', type: f32T, base: vectorOf(vec3fT, e), field: 'x' }) as Expr],
+  ['call', (e) => callOf('sin', e)],
+];
 
 function literalsRendered(e: Expr, backend: Backend, parens: ParenMode): number {
   let count = 0;
@@ -57,6 +75,10 @@ describe('the emit walk renders each node of an expression once (#1266)', () => 
               rendered: depth + 1,
             });
           }
+        }
+        for (const [name, wrap] of WRAPS) {
+          const rendered = literalsRendered(nested(12, wrap), backend, parens);
+          expect({ name, rendered }).toEqual({ name, rendered: 1 });
         }
       });
     }
