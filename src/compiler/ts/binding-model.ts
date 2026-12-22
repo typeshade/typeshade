@@ -38,6 +38,7 @@ export interface Binding {
   readonly mutable: boolean;
   readonly constValue?: number | boolean | undefined;
   readonly abstract?: AbstractConst | undefined;
+  readonly untypedInteger?: number | undefined;
   readonly inferred?: InferredValue;
   readonly carries?: Carried;
   readonly indexConstValue?: number | undefined;
