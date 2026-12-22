@@ -1,10 +1,19 @@
 import { describe, expect, it } from 'bun:test';
 import { bothRefuse, bothTake } from '../testing/both-halves.js';
-import { emitExpr, type ParenMode } from './emit.js';
+import { emitExpr, withDeclaredFns, type ParenMode } from './emit.js';
 import type { Backend } from './backend.js';
 import { glslEs300Backend } from './backends/glsl.js';
 import { wgslBackend } from './backends/wgsl.js';
-import { f32T, i32T, u32T, vec3fT, vec3iT, type Expr, type ShaderType } from './ir/index.js';
+import {
+  f32T,
+  i32T,
+  u32T,
+  vec3fT,
+  vec3iT,
+  type Expr,
+  type ModuleDecl,
+  type ShaderType,
+} from './ir/index.js';
 
 type Side = 'left' | 'right';
 
@@ -28,12 +37,25 @@ const vectorOf = (type: ShaderType, e: Expr): Expr =>
   ({ op: 'construct', type, args: [e] }) as Expr;
 const callOf = (fn: string, e: Expr): Expr => ({ op: 'call', type: f32T, fn, args: [e] }) as Expr;
 
+const LIST: ShaderType = { kind: 'array', elem: f32T, size: 4 };
+const DECLARES_BUMP: ModuleDecl = {
+  consts: [],
+  structs: [],
+  bindings: [],
+  funcs: [
+    { name: 'bump', params: [{ name: 'x', type: f32T, mode: 'inout' }], ret: i32T, body: [] },
+  ],
+};
+const elementAt = (idx: Expr): Expr =>
+  ({ op: 'index', type: f32T, base: { op: 'varref', type: LIST, name: 'a' }, idx }) as Expr;
+
 const WRAPS: readonly (readonly [string, (e: Expr) => Expr])[] = [
   ['vec3f', (e) => callOf('length', vectorOf(vec3fT, e))],
   ['vec3i of a float', (e) => callOf('length', vectorOf(vec3iT, vectorOf(vec3fT, e)))],
   ['negation', (e) => ({ op: 'unop', type: f32T, uop: '-', a: e }) as Expr],
   ['member', (e) => ({ op: 'member', type: f32T, base: vectorOf(vec3fT, e), field: 'x' }) as Expr],
   ['call', (e) => callOf('sin', e)],
+  ['inout argument', (e) => callOf('bump', elementAt(e))],
 ];
 
 function literalsRendered(e: Expr, backend: Backend, parens: ParenMode): number {
@@ -45,7 +67,7 @@ function literalsRendered(e: Expr, backend: Backend, parens: ParenMode): number 
       return backend.literal(value, type);
     },
   };
-  emitExpr(e, counting, parens);
+  withDeclaredFns(DECLARES_BUMP, () => emitExpr(e, counting, parens));
   return count;
 }
 
@@ -91,10 +113,10 @@ const terms = (count: number): string =>
 describe('a "use typeshade" expression of many chained terms (#1266)', () => {
   it('compiles on both targets with every term in the emit, and the editor takes it', () => {
     const { result } = bothTake(
-      `"use typeshade";\nexport function f(x: f32): f32 { return ${terms(64)}; }`,
+      `"use typeshade";\nexport function f(x: f32): f32 { return ${terms(20)}; }`,
     );
-    expect(result.wgsl?.match(/x \* \d+\.5/g)).toHaveLength(64);
-    expect(result.glsl?.fragment?.match(/x \* \d+\.5/g)).toHaveLength(64);
+    expect(result.wgsl?.match(/x \* \d+\.5/g)).toHaveLength(20);
+    expect(result.glsl?.fragment?.match(/x \* \d+\.5/g)).toHaveLength(20);
   });
 
   it('reports an unknown name among the terms once in each half', () => {

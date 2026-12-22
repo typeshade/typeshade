@@ -260,13 +260,13 @@ function emitLeaf(
     case 'member':
       return `${base(e.base)}.${e.field}`;
     case 'construct': {
-      const args = e.args.map(r);
       // An integer vector of one float vector is a conversion, as `i32(x)` is (Rule 11.12).
-      if (e.args.length === 1 && e.type.kind === 'vec' && be.floatToInt !== undefined) {
-        const settled = be.floatToInt(e.type, e.args[0]!.type, args[0]!);
-        if (settled !== undefined) return settled;
-      }
-      return `${be.typeName(e.type)}(${args.join(', ')})`;
+      const converts = e.args.length === 1 && e.type.kind === 'vec' && be.floatToInt !== undefined;
+      const sole = converts ? r(e.args[0]!) : undefined;
+      const settled =
+        sole === undefined ? undefined : be.floatToInt?.(e.type, e.args[0]!.type, sole);
+      if (settled !== undefined) return settled;
+      return `${be.typeName(e.type)}(${sole ?? e.args.map(r).join(', ')})`;
     }
     // select(false, true, cond) — the writer owns the spelling (WGSL select() vs
     // GLSL ternary). Args passed in WGSL's (false, true, cond) order.
