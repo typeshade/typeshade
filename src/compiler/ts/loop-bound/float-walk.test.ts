@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'bun:test';
 import type { CmpOp } from '../../../core/ir/nodes.js';
 import { cmpHolds } from './counted-for.js';
-import { f32Stall } from './f32-walk.js';
+import { F32, F64, floatStall, type FloatFormat } from './float-walk.js';
 
 const OPS: readonly CmpOp[] = ['<', '<=', '>', '>=', '==', '!='];
 const STEP_LIMIT = 40_000;
@@ -12,11 +12,12 @@ function stepped(
   cop: CmpOp,
   bound: number,
   by: number,
+  format: FloatFormat,
 ): number | undefined | 'too long' {
   let value = start;
   for (let n = 0; n < STEP_LIMIT; n++) {
     if (!cmpHolds(cop, value, bound)) return undefined;
-    const next = Math.fround(value + by);
+    const next = format.round(value + by);
     if (next === value) return value;
     value = next;
   }
@@ -31,22 +32,25 @@ function seeded(seed: number): () => number {
   };
 }
 
-describe('f32Stall finds where an f32 counter stops', () => {
-  it('agrees with a counter stepped one trip at a time', () => {
+describe('floatStall finds where a float counter stops', () => {
+  it.each([
+    ['f32', F32, 24],
+    ['f64', F64, 53],
+  ] as const)('agrees with an %s counter stepped one trip at a time', (_, format, digits) => {
     const random = seeded(1242);
     const pick = <T>(xs: readonly T[]): T => xs[Math.floor(random() * xs.length)]!;
     const seen = { stuck: 0, ended: 0 };
     for (let n = 0; n < 4000; n++) {
       const by =
-        Math.fround(pick([1, 3, 0.1, 1.5, random()]) * 2 ** pick([-9, 0, 7])) * pick([1, -1]);
-      const near = pick([2 ** 22, 2 ** 23, 2 ** 24, 2 ** 25]) + Math.round(random() * 2000 - 1000);
-      const start = Math.fround(near * Math.abs(by) * pick([1, -1]));
-      const bound = Math.fround(start + by * Math.floor(random() * 3000 - 500));
+        format.round(pick([1, 3, 0.1, 1.5, random()]) * 2 ** pick([-9, 0, 7])) * pick([1, -1]);
+      const near = 2 ** (digits + pick([-2, -1, 0, 1])) + Math.round(random() * 2000 - 1000);
+      const start = format.round(near * Math.abs(by) * pick([1, -1]));
+      const bound = format.round(start + by * Math.floor(random() * 3000 - 500));
       const cop = pick(OPS);
-      const want = stepped(start, cop, bound, by);
+      const want = stepped(start, cop, bound, by, format);
       if (want === 'too long') continue;
       seen[want === undefined ? 'ended' : 'stuck']++;
-      const got = f32Stall(start, cop, bound, { op: 'add', by });
+      const got = floatStall(start, cop, bound, { op: 'add', by }, format);
       expect({ start, cop, bound, by, stuck: got?.at }).toEqual({
         start,
         cop,
@@ -60,18 +64,20 @@ describe('f32Stall finds where an f32 counter stops', () => {
   });
 
   it('walks a long range without a step for each trip', () => {
-    expect(f32Stall(0, '<', 3e38, { op: 'add', by: 1 })).toEqual({ at: 2 ** 24 });
-    expect(f32Stall(-(2 ** 24), '<', 2 ** 24, { op: 'add', by: 1 })).toBeUndefined();
-    expect(f32Stall(0, '!=', 2 ** 23 + 1, { op: 'add', by: 1 })).toBeUndefined();
+    expect(floatStall(0, '<', 1e300, { op: 'add', by: 1 }, F64)).toEqual({ at: 2 ** 53 });
+    expect(floatStall(0, '<', 2 ** 53, { op: 'add', by: 1 }, F64)).toBeUndefined();
+    expect(floatStall(0, '<', 3e38, { op: 'add', by: 1 }, F32)).toEqual({ at: 2 ** 24 });
+    expect(floatStall(-(2 ** 24), '<', 2 ** 24, { op: 'add', by: 1 }, F32)).toBeUndefined();
+    expect(floatStall(0, '!=', 2 ** 23 + 1, { op: 'add', by: 1 }, F32)).toBeUndefined();
   });
 
   it('leaves a factor that shrinks into the subnormals undecided, and finds one that reaches 0', () => {
-    expect(f32Stall(1, '>', 0, { op: 'mul', by: 0.75 })).toBeUndefined();
-    expect(f32Stall(1, '>', 0, { op: 'div', by: 2 })).toBeUndefined();
-    expect(f32Stall(0, '<', 1e-40, { op: 'mul', by: 2 })).toBeUndefined();
-    expect(f32Stall(1, '>', -1e-40, { op: 'mul', by: 0.5 })).toBeUndefined();
-    expect(f32Stall(1e-40, '!=', 0, { op: 'mul', by: -1 })).toBeUndefined();
-    expect(f32Stall(1, '>=', 0, { op: 'mul', by: 0.5 })).toEqual({ at: 0 });
+    expect(floatStall(1, '>', 0, { op: 'mul', by: 0.75 }, F32)).toBeUndefined();
+    expect(floatStall(1, '>', 0, { op: 'div', by: 2 }, F32)).toBeUndefined();
+    expect(floatStall(0, '<', 1e-40, { op: 'mul', by: 2 }, F32)).toBeUndefined();
+    expect(floatStall(1, '>', -1e-40, { op: 'mul', by: 0.5 }, F32)).toBeUndefined();
+    expect(floatStall(1e-40, '!=', 0, { op: 'mul', by: -1 }, F32)).toBeUndefined();
+    expect(floatStall(1, '>=', 0, { op: 'mul', by: 0.5 }, F32)).toEqual({ at: 0 });
   });
 
   it('agrees with a counter multiplied or divided one trip at a time', () => {
@@ -92,7 +98,7 @@ describe('f32Stall finds where an f32 counter stops', () => {
       }
       if (Number.isNaN(value)) continue;
       seen[ends ? 'ended' : 'stuck']++;
-      const stall = f32Stall(start, cop, bound, { op, by });
+      const stall = floatStall(start, cop, bound, { op, by }, F32);
       expect({ op, by, start, cop, bound, stuck: stall !== undefined && ends }).toEqual({
         ...{ op, by, start, cop, bound },
         stuck: false,

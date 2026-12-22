@@ -585,6 +585,12 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **A `for` counter started by `f64(…)` counts in `f64`** (#2561, Rule 7.5). `for (let j = f64(3); j < 8; j++) { a += f32(j / 2); }`
+  counted in `i32` with no word and gave 11; it gives 12.5 now, as `let j: f64 = 3` and TypeScript do. An `f64` counter used as an
+  `i32` (`xs[j]`, `hi(j)`, `j < ii`) is refused with `TS8003`, where it compiled before: write `i32(f32(j))`, or start the counter with `3`.
+  A kernel function's loop over such a counter runs on the CPU with `TS8070`. `TS8007` walks an `f64` header of constants as it walks an
+  `f32` one, an annotated counter included: `for (let j: f64 = 3; j < 8; j--)` compiled and never ended, and it is refused with
+  `for (j = 3; j < 8; j -= 1) does not exit: "j -= 1" leaves "j" at -9007199254740992 in f64.` No bundle number changes.
 - **A `for` counter started by `f32(…)` counts in `f32`** (#1242, Rule 7.5). `for (let j = f32(3); j < 8; j++) { a += f32(j / 2); }`
   counted in `i32` with no word and gave 11; it gives 12.5 now, as TypeScript does. `+f32(3)`, `f32(3)!`, `3 as f32`, `<f32>3`
   and `3 satisfies f32` start an `f32` counter too, and `+u32(3)` and `u32(3) as u32` a `u32` one. An `f32` counter used as an `i32` (`xs[j]`, `hi(j)`,
