@@ -2,6 +2,7 @@ import { checkFp64Flavor } from '../../core/resident.js';
 import type { CallRequest } from '../../core/host-entry.js';
 import type { Fp64Flavor } from '../../core/passes/fp64-lower.js';
 import { DEFAULT_POOL_BYTES } from '../free-pool.js';
+import { refuseUnknownDeviceKey } from '../option-keys.js';
 import { instanceRequest } from './request.js';
 import { frameOptionsOf, type FrameOptions } from './runtimes.js';
 import type { DeviceOptions } from './types.js';
@@ -20,6 +21,7 @@ export interface Settings {
 export function readSettings(options: DeviceOptions): Settings {
   if (typeof options !== 'object' || options === null)
     throw new TypeError('createDevice(): takes an options object.');
+  refuseUnknownDeviceKey(options);
   const given = (['prefer', 'device'] as const).filter((o) => options[o] !== undefined);
   if (given.length > 1)
     throw new TypeError(
