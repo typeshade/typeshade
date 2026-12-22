@@ -65,6 +65,7 @@ export function staticFieldDeclarations(
 export interface NamedClass {
   readonly emitted: string;
   readonly name: string;
+  readonly staticName: string;
   readonly cls: ts.ClassDeclaration;
 }
 
@@ -73,10 +74,14 @@ const NAMED_CLASSES = new WeakMap<ts.SourceFile, readonly NamedClass[]>();
 export function namedClassesOf(sourceFile: ts.SourceFile): readonly NamedClass[] {
   const cached = NAMED_CLASSES.get(sourceFile);
   if (cached !== undefined) return cached;
-  const out: NamedClass[] = [];
+  const found: Omit<NamedClass, 'staticName'>[] = [];
   eachNamespaceStatement(sourceFile.statements, sourceFile, [], (stmt) => {
     if (!ts.isClassDeclaration(stmt) || stmt.name === undefined) return;
-    out.push({ emitted: qualifiedParts(stmt).join('_'), name: stmt.name.text, cls: stmt });
+    found.push({ emitted: qualifiedParts(stmt).join('_'), name: stmt.name.text, cls: stmt });
+  });
+  const out = found.map((c) => {
+    const isShared = found.some((o) => o !== c && (o.name === c.name || o.emitted === c.name));
+    return { ...c, staticName: isShared ? c.emitted : c.name };
   });
   NAMED_CLASSES.set(sourceFile, out);
   return out;
@@ -87,15 +92,13 @@ function classNamed(owner: string, sourceFile: ts.SourceFile): NamedClass | unde
   return classes.find((c) => c.emitted === owner) ?? classes.find((c) => c.name === owner);
 }
 
-export function staticOwnerNameOf(emitted: string, sourceFile: ts.SourceFile): string {
-  const classes = namedClassesOf(sourceFile);
-  const named = classes.find((c) => c.emitted === emitted);
-  if (named === undefined) return emitted;
-  const isShared = classes.some(
-    (c) => c !== named && (c.name === named.name || c.emitted === named.name),
-  );
-  return isShared ? emitted : named.name;
-}
+export const staticOwnerNameOf = (emitted: string, sourceFile: ts.SourceFile): string =>
+  namedClassesOf(sourceFile).find((c) => c.emitted === emitted)?.staticName ?? emitted;
+
+export const staticNameOf = (
+  cls: ts.ClassDeclaration,
+  sourceFile: ts.SourceFile,
+): string | undefined => namedClassesOf(sourceFile).find((c) => c.cls === cls)?.staticName;
 
 export interface StaticValue {
   readonly holder: string;

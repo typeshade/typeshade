@@ -91,6 +91,18 @@ const rows: Record<string, readonly [string, number]> = {
       h('return A.K + A.Q;'),
     10,
   ],
+  'a static of a class of a namespace beside a class of the file': [
+    `namespace N { class A { static K: f32 = 7.; v: f32 = 0.; } export function f(): f32 { return A.K; } }\n` +
+      `class B { static K: f32 = 2.; v: f32 = 0.; }\n${A}\n${h('return N.f() + A.K * 10.;')}`,
+    27,
+  ],
+  'a static that "this" reads in an initializer, beside a class of the file': [
+    `namespace N { class A { static K: f32 = 7.; static Z: f32 = this.K; v: f32 = 0.; } ` +
+      `export function f(): f32 { return A.Z; } }\n` +
+      `class A { static get K(): f32 { return 2.; } v: f32 = 0.; }\n` +
+      h('return N.f() + A.K * 10.;'),
+    27,
+  ],
   'a static getter that overrides a static field (issue 2806)': [
     `${B}\nclass A extends B { static get K(): f32 { return 1.; } }\n${h('return A.K + B.K * 10.;')}`,
     71,
