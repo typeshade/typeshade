@@ -6,6 +6,7 @@ import {
   BUILT,
   ELSEWHERE,
   FRESH,
+  SHARED,
   NONE,
   STALE_BY_NAME,
   STALE_OTHERWISE,
@@ -162,7 +163,8 @@ class Flow {
 
   private forget(): void {
     if (!this.q.object.isSole) return;
-    this.state = new Map([...(this.state ?? [])].filter(([name]) => name.startsWith('@shared ')));
+    for (const [name, level] of this.state ?? [])
+      if (level === FRESH && !name.startsWith(SHARED)) this.state?.delete(name);
   }
 
   private place(e: Expr): void {
@@ -203,15 +205,11 @@ class Flow {
     });
     const levels = this.temps.splice(depth).map((t) => t.level);
     if (this.q.builds(e)) {
-      this.noteBuilt();
+      this.isBuilt = true;
+      this.state?.set(BUILT, FRESH);
       return worse(FRESH, ...levels);
     }
     return this.q.canHold(e.type) ? worse(...levels) : NONE;
-  }
-
-  private noteBuilt(): void {
-    this.isBuilt = true;
-    this.state?.set(BUILT, FRESH);
   }
 
   private call(e: Call): Level {
@@ -238,7 +236,8 @@ class Flow {
     if (kind !== NONE && carried !== NONE && !this.isReadFirst(e, args, kind)) this.use(kind);
     this.write(kind);
     const after = carried === NONE ? NONE : worse(carried, kind);
-    if (builds) this.noteBuilt();
+    if (builds) this.isBuilt = true;
+    if (builds) this.state.set(BUILT, FRESH);
     const params = paramsOf(e, q.lowered.funcs);
     params.forEach((p, i) => {
       const to = e.args[i];
@@ -247,6 +246,7 @@ class Flow {
       this.hold(root, after);
       if (builds && q.handsTo?.has(p.name) === true) this.hold(root, copy.level);
     });
+    if (builds && q.handsTo?.has(ELSEWHERE) === true) this.hold(undefined, copy.level);
     if (after !== NONE && keepsAnArgument(e.fn, q.lowered.funcs, q.canHold))
       this.hold(undefined, after);
     return q.canHold(e.type) ? worse(after, copy.level) : NONE;

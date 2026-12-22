@@ -5,6 +5,7 @@ import { celledIn } from '../function-values/cells/registry.js';
 import { classFunctionOf } from '../lower/class-methods/model.js';
 import type { StructLookup } from '../optional/values.js';
 import { TAG_FIELD } from '../tagged/hierarchy.js';
+import { movesOnce } from './moved-object.js';
 import { keepsAnArgument } from './kept-argument.js';
 import { paramsOf, placeOf } from './written-while-held.js';
 
@@ -131,24 +132,50 @@ export function isGivenAway(f: FuncDecl, name: string, lowered: Lowered): boolea
   return false;
 }
 
-export function isNewObject(
-  e: Expr,
-  lowered: Lowered,
-  open: ReadonlySet<string> = new Set(),
-  handed: ReadonlySet<string> = new Set(),
-): boolean {
+interface Proof {
+  readonly open: ReadonlySet<string>;
+  readonly handed: ReadonlySet<string>;
+  readonly f?: FuncDecl | undefined;
+}
+
+const NOTHING_KNOWN: Proof = { open: new Set(), handed: new Set() };
+
+export const inFunction = (f: FuncDecl): Proof => ({ ...NOTHING_KNOWN, f });
+
+const within = (proof: Proof, key: string): Proof => ({
+  ...proof,
+  open: new Set([...proof.open, key]),
+});
+
+export function isNewObject(e: Expr, lowered: Lowered, proof: Proof = NOTHING_KNOWN): boolean {
   if (!isStructOrArray(e.type) || e.op === 'lit') return true;
-  if (e.op === 'param' || e.op === 'varref') return handed.has(e.name);
+  if (e.op === 'param' || e.op === 'varref')
+    return proof.handed.has(e.name) || isMovedNewObject(e.name, lowered, proof);
   if (e.op !== 'construct' && e.op !== 'call') return false;
-  if (!e.args.every((a) => isNewObject(a, lowered, open, handed))) return false;
+  const struct = e.op === 'construct' && e.type.kind === 'struct' ? e.type.name : undefined;
+  const fields = struct === undefined ? [] : (lowered.structs(struct)?.fields ?? []);
+  const isCopy = (i: number): boolean =>
+    struct !== undefined && isCapture(struct, fields[i]?.name ?? '', lowered);
+  if (!e.args.every((a, i) => isCopy(i) || isNewObject(a, lowered, proof))) return false;
   if (e.op === 'construct') return true;
   const maker = lowered.funcs.get(e.fn);
-  if (maker === undefined || classFunctionOf(maker)?.kind !== 'ctor' || open.has(e.fn))
-    return false;
+  if (maker === undefined || proof.open.has(e.fn)) return false;
+  const inMaker = { ...within(proof, e.fn), handed: handedOnce(maker), f: undefined };
+  const [only] = maker.body;
+  if (maker.body.length === 1 && only?.s === 'return' && only.expr !== undefined)
+    return isNewObject(only.expr, lowered, inMaker);
+  if (classFunctionOf(maker)?.kind !== 'ctor') return false;
   return (
-    isBuiltHere(maker, SELF, lowered, new Set([...open, e.fn]), handedOnce(maker)) &&
+    isBuiltHere(maker, SELF, lowered, inMaker) &&
     !keepsAnArgument(e.fn, lowered.funcs, (t) => contains(t, e.type, lowered))
   );
+}
+
+function isMovedNewObject(name: string, lowered: Lowered, proof: Proof): boolean {
+  const { f } = proof;
+  if (f === undefined || proof.open.has(cellKey(f, name))) return false;
+  if (!movesOnce(f, name)) return false;
+  return isBuiltHere(f, name, lowered, within(proof, cellKey(f, name)));
 }
 
 function handedOnce(maker: FuncDecl): ReadonlySet<string> {
@@ -174,14 +201,14 @@ export function isBuiltHere(
   f: FuncDecl,
   name: string,
   lowered: Lowered,
-  open: ReadonlySet<string> = new Set(),
-  handed: ReadonlySet<string> = new Set(),
+  known: Proof = NOTHING_KNOWN,
 ): boolean {
+  const proof = { ...known, f };
   if (isInOtherCell(f, name, lowered)) return false;
   let declared = false;
   let isNew = true;
   const take = (e: Expr | undefined): void => {
-    if (e !== undefined && !isNewObject(e, lowered, open, handed)) isNew = false;
+    if (e !== undefined && !isNewObject(e, lowered, proof)) isNew = false;
   };
   const visit = (e: Expr): Expr => {
     if (e.op === 'call') {
@@ -189,8 +216,7 @@ export function isBuiltHere(
       e.args.forEach((a, i) => {
         if (params[i]?.mode !== 'inout' || placeOf(a).root !== name) return;
         const stored = e.args.some(
-          (b, j) =>
-            j !== i && !isNewObject(b, lowered, open, handed) && contains(a.type, b.type, lowered),
+          (b, j) => j !== i && !isNewObject(b, lowered, proof) && contains(a.type, b.type, lowered),
         );
         if (stored) isNew = false;
       });

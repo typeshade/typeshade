@@ -187,6 +187,26 @@ describe('an object changed after an object literal captured it (issue #2554, Ru
         'function mkw(w: W): S { return { m(): f32 { return w.p.x; } }; }\n',
     ],
     [
+      'before a call keeps the literal in a module variable',
+      2,
+      'const p = new P();\np.x = 2.;\nkeep(p);\nreturn s.m();',
+      `${P}interface S { m(): f32 }\nlet s: S;\n` +
+        'function keep(p: P): void { s = { m(): f32 { return p.x; } }; }\n',
+    ],
+    [
+      'before another new object takes it, under a literal that is returned',
+      6,
+      'const n = new P();\nn.x = 4.;\nreturn mkw().m() + n.x;',
+      `${P}${holder}interface S { m(): f32 }\nfunction mkw(): S {\n  const p = new P();\n` +
+        '  p.x = 2.;\n  const w = new W(p);\n  return { m(): f32 { return w.p.x; } };\n}\n',
+    ],
+    [
+      'in a new object that the function gives back',
+      6,
+      'return g(new P()).x;',
+      `${P}function g(p: P): P {\n  ${o}  p.x = 3.;\n  const t = o.m();\n  p.x += t;\n  return p;\n}\n`,
+    ],
+    [
       'by a new object in its place',
       1,
       'const ps = [new P(), new P()];\nconst s = mk(ps[0]);\nps[0] = new P();\nps[0].x = 3.;\n' +
@@ -427,6 +447,28 @@ describe('a capture that a copy or a cell cannot follow is refused (issue #2554,
       'g = new P();\nconst w = new W();\nconst o = { m(): f32 { return w.p.x; } };\ng.x = 5.;\n' +
         'return o.m();',
       `${P}let g: P;\nclass W { p: P = g; }\n`,
+    ],
+    [
+      'it is written, and then its name takes a new object',
+      outlives,
+      'let p = new P();\nconst s = mk(p);\np.x = 2.;\np = new P();\nreturn s.m();',
+      P + made,
+    ],
+    [
+      'a function writes it after a call kept the literal',
+      outlives,
+      'const p = new P();\nkeep(p);\np.x = 5.;\nreturn s.m();',
+      `${P}interface S { m(): f32 }\nlet s: S;\n` +
+        'function keep(p: P): void { inner(p); }\n' +
+        'function inner(p: P): void { s = { m(): f32 { return p.x; } }; }\n',
+    ],
+    [
+      'an object that holds it is made in a branch',
+      outlives.replaceAll('"p"', '"w"'),
+      'const p = new P();\nlet w = new W(new P());\nif (p.x > 0.) { w = new W(p); }\n' +
+        'const s = mkw(w);\nw.p.x = 6.;\nreturn s.m();',
+      `${P}${holder}interface S { m(): f32 }\n` +
+        'function mkw(w: W): S { return { m(): f32 { return w.p.x; } }; }\n',
     ],
     [
       'the literal is kept in a module variable',
