@@ -79,7 +79,7 @@ function builtinValue(
       return lo === undefined ? undefined : zip(lo, c!, Math.min);
     }
     default: {
-      const count = BIT_COUNTS[fn];
+      const count = Object.hasOwn(BIT_COUNTS, fn) ? BIT_COUNTS[fn] : undefined;
       if (count !== undefined) return a!.map(count);
       if (!TYPED_BIT_BUILTINS.has(fn)) return undefined;
       const lanes = a!.length;
