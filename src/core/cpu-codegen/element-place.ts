@@ -89,6 +89,7 @@ function reached(e: Expr, w: PlaceSpeller): string {
   if (!mayBeOutside(e, w) || (e.op !== 'member' && e.op !== 'index')) return w.expr(e);
   if (e.op === 'index' && e.base.type.kind === 'mat')
     return `${w.helper('matColumn')}(${scratchBase(e.base, w)}, ${w.expr(e.idx)}, ${e.base.type.rows})`;
+  if (e.op === 'member' && holdsList(e.base.type) && e.field.length > 1) return w.expr(e);
   const base = reached(e.base, w);
   if (e.op === 'member') return `(${base})?.[${memberKey(e)}]`;
   const i = w.expr(e.idx);

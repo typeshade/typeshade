@@ -218,11 +218,7 @@ export function* evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: StepCtx): St
       throw new Error(`typeshade/debug: unknown fn ${e.fn}`);
     }
     case 'member': {
-      const base = yield* locateStep(e.base, env, ctx, evalExpr);
-      const { value } = base;
-      if (isArr(value) && e.field.length > 1)
-        return [...e.field].map((c) => value[fieldIndex(c)] as number);
-      return fieldOf(base, e.field).value;
+      return fieldOf(yield* locateStep(e.base, env, ctx, evalExpr), e.field).value;
     }
     case 'construct': {
       if (e.type.kind === 'array') {

@@ -9,7 +9,7 @@ export function isList(v: unknown): v is ArrayLike<unknown> {
 
 export function typeExtent(t: ShaderType): number | undefined {
   if (t.kind === 'vec' || t.kind === 'vec64') return t.n;
-  return t.kind === 'array' ? t.size : undefined;
+  return t.kind === 'array' && t.sizeOverride === undefined ? t.size : undefined;
 }
 
 export function hasSlot(list: unknown, i: number, extent?: number): list is CpuValue[] {

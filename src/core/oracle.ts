@@ -306,11 +306,7 @@ function evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: Ctx): CpuValue {
       throw new Error(`typeshade/cpu: unknown fn ${e.fn}`);
     }
     case 'member': {
-      const base = reach(e.base, env, ctx);
-      const { value } = base;
-      if (isArr(value) && e.field.length > 1)
-        return [...e.field].map((c) => value[fieldIndex(c)] as number);
-      return fieldOf(base, e.field).value;
+      return fieldOf(reach(e.base, env, ctx), e.field).value;
     }
     case 'construct': {
       // Array literal: keep each element intact (array<vec2,N> → [[x,y],…]).

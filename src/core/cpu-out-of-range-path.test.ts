@@ -266,6 +266,36 @@ describe('a write past the end of an array leaves memory as it was (Rule 1.3, #2
     }
   });
 
+  it.each([
+    { TILE: 4, want: [4, 8] },
+    { TILE: 1, want: [4, 4] },
+  ])('takes the bound of an override-sized array from the size $TILE the host sets', (run) => {
+    const { module } = bothTake(
+      program(`
+  tile[1] = 9.; tile[i & 1] = 9.;
+  for (let j = 0; j < 2; j++) { tile[j] = 4.; }
+  tile[i] = 7.; tile[i] += 1.;
+  xs[0] = tile[0]; xs[1] = tile[min(i, i32(TILE) - 1)];`),
+    ).result;
+    for (const level of LEVELS)
+      for (const make of [compileModule, compileModuleJs]) {
+        const cpu = make(optimizeAt(module, level), { overrides: { TILE: run.TILE } });
+        const bindings = memory(3);
+        for (const [name, value] of Object.entries(bindings)) cpu.setBinding(name, value);
+        cpu.dispatch('k', 1);
+        expect(bindings['xs']).toEqual([...run.want]);
+      }
+  });
+
+  it('reads a component of a swizzle', () => {
+    const source = program(
+      'let v = vec4(1., 2., 3., 4.); let j = 1; xs[0] = v.zyx.x + v.zyx[j] + v.xyz.zy.y; xs[1] = vs[i].yx.x;',
+    );
+    eachRun(source, [1, ...OUTSIDE], (after, run) =>
+      expect({ run, xs: after['xs'] }).toStrictEqual({ run, xs: [7, 4] }),
+    );
+  });
+
   it('gives a callee the last element, and drops what the callee writes', () => {
     const source = `${DECLARATIONS}
 function grown(p: Inner): f32 { p.a += 1.; return p.a; }
