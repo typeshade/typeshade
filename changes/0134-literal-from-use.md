@@ -1773,6 +1773,23 @@ to change 0202 (pull request #2505).
   - An initializer or an argument that reads the author's `f32` saturates, as A10 decides for
     `u32(k + f)`: `let j = k + f`, `let j = f; j = k` and `u32(c ? k : f)`. Both names of
     `let [a, b] = [f, 6]` saturate too, since `f` decides the type of the list.
+- [application of A9 and A10 under OD-13, 2026-12-22] The orchestrating session decided two forms
+  that no text names for a chosen `f32`, and reports both to the owner after the merge. Each value
+  is that of `let k = 5; k -= 8;` and the program, with `f = 1.5` and a true `c`. TypeScript gives
+  4294967293 for each row.
+
+  | Program                            | `main` at `6cc14c4e` | After      |
+  | ---------------------------------- | -------------------- | ---------- |
+  | `return u32(k as f32);`            | 4294967293           | 4294967293 |
+  | `let j = k as f32; return u32(j);` | 0                    | 4294967293 |
+  | `let j: f32 = k; return u32(j);`   | 0                    | 0          |
+  | `return u32(c ? -3.0 : k);`        | 0                    | 4294967293 |
+  | `return u32(c ? -3.0 : f);`        | 0                    | 0          |
+  - `as f32` is a claim that emits what its operand emits, and `main` reads the direct form as `k`.
+    So the copy follows. The annotation `: f32` stays the author's.
+  - `c ? -3.0 : k` is read as `k + 0.5` is, which the test of issue #1353 pins. The step from `+` to
+    `?:` is this application.
+
 - [cost] A program of the last bullet can differ from TypeScript, as A10 already accepted. These
   values do not change with this amendment:
   - `let [a, b] = [f, 6]; a -= 8; return u32(a);` with `f = 1.5` gives 0. TypeScript gives 4294967290.
