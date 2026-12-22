@@ -287,7 +287,7 @@ const result = compileTsSource(source, { fileName });
 Amendment of 2026-12-22. The example above reads `findUseTypeshadeDirective(text)`. The first text passed a file name too. Deviation 16 removed that argument from `findUseTypeshadeDirective`, `hasUseTypeshadeDirective` and `isTypeshadeSource`.
 
 - `CompileTsSourceOptions.sourceFile` and `CompileTsSourceResult.sourceFile` go.
-- `isUseTypeshadeDirective(node: Node)` goes. No caller in this repository uses it, and nothing is released (OD-6). Amendment of 2026-12-21: the front matter lists it under `exports-removed`. A downstream search for a caller is still owed.
+- `isUseTypeshadeDirective(node: Node)` goes. No caller in this repository uses it, and nothing is released (OD-6). Amendment of 2026-12-21: the front matter lists it under `exports-removed`. A downstream search for a caller is still owed. Closing record of 2026-12-22: the search ran and found no code outside this repository that calls it, within the limit that Deviation 44 states.
 - A function that needs the tree parses the text again, or the compiler caches the parse by text and file name. The implementation measures the repeat parse.
 - A policy test fails when a type of `typescript` appears in `src/__api__/surface.md`.
 
@@ -477,6 +477,7 @@ The amended text of this revision has had no third review. The implementation pu
 
 - Accepted proposal revision: #2364 (merge commit `780f3bc71`), with its amendments. The last three are #2809 (`8016759e0`), #2816 (`dd899d7ea`) and #2823 (`26ddc2bde`).
 - Implementation: #2821, head `91b0766d5`, merged on 2026-12-22 at 12:52:48 UTC as `b54d73fa9`. Its commits are `36025b2f6` (code, tests, scripts and CI), `5e4687c25` (documents and records) and `461ef31f5` (the surface line of `Buffer`).
+- Removal of `isUseTypeshadeDirective`: #2849, head `d27593aa3`. It merges before the pull request of this record, #2846 (Deviation 43).
 - Detailed history: branch `claude/ts71-migration-impl` at `f4d719fdb`. Its pull request #2367 is closed without a merge, and #2821 supersedes it. Its tree is the tree of `461ef31f5`, except one line of `src/__api__/surface.md`.
 - Tools: `typescript@7.1.2`, Bun 1.5.0.
 
@@ -509,7 +510,7 @@ The checks of run 51054227038 on the same head show `skipped`: the pull request 
 
 **What stays open.**
 
-1. Deviations 1, 2, 17, 19, 26, 31, 33, 43 and 44.
+1. Deviations 1, 2, 17, 19, 26, 31, 33 and 44.
 2. Downstream: every pin and every obligation of "What it owes downstream". This status does not mean that they are complete.
 3. Issues to be filed: the items of "Open issues found during the implementation", Deviations 17, 19 and 34, and the issue that Deviation 42 names.
 4. The `TBD` cells of "Measured costs" that no run has filled.
@@ -663,8 +664,12 @@ The item below is the third amendment of 2026-12-22. It is checked against the i
 The items below are the closing record of 2026-12-22. They describe the merged code, `main` at `b54d73fa9`.
 
 42. TS2550 in a consumer's type check. This item adds to Deviation 41 what that item does not say. Before (`main` before the migration): a consumer on TypeScript 5.9.3 with `ES2022`, `skipLibCheck: false` and no `@types/node` got 0 errors (the orchestrating session's measurement; not repeated by this record). Found on the implementation branch: the same consumer got the 15 TS2550 errors (`Symbol.dispose`) of Deviation 41, on the entries `typeshade`, `typeshade/compiler`, `typeshade/language-service` and `typeshade/examples`. Cause: published declarations import `typescript/ast` or `typescript/sync`, and the declarations of TypeScript 7.1.2 use `Symbol.dispose`. On `b54d73fa9`, the entry `typeshade` reaches 13 such declaration files, and only these four entries reach any. Fix: the lib reference of Deviation 41 (commit `f4d719fdb` of the detailed history). The consumer case of `scripts/consumer-gate/published.ts` holds it on 5.9.3, 6.0.3 and 7.1.2. Disposition: closed. The cause itself stays: an issue "the public declarations should not reach TypeScript's types" is to be filed.
-43. `isUseTypeshadeDirective` is still exported. Approved: "What it touches" and Deviation 4 say that the export goes, and the front matter lists it under `exports-removed`. Delivered: `src/index.ts` still exports it with a new signature, `(text: string, span: TextSpan) => boolean` in place of `(node: Node) => boolean`. So it takes no TypeScript type, and Decision 8 holds. `docs/typescript-7-port-guide.md` says that it is removed, and `CHANGELOG.md` names it as an export. `scripts/changes.ts` reported the removal as still to do on #2821. The front matter is not stale, so it stays as approved. Disposition: open. Next action: remove the export in a pull request with `Change: 0198`, or amend this record to keep it. The same report also names the export `compileTsSource`. Nothing is owed there: its options and result types changed as declared, and its own signature line did not.
-44. The downstream search. The front matter and finding 8 of the first review say that the search for a `ts.SourceFile` passed to the public API is owed before the implementation merges. The body of #2821 lists it as an open item, and #2821 merged without it. Disposition: open. Next action: search `typeshade.github.io` and `vscode-typeshade` before each one moves its pin.
+43. `isUseTypeshadeDirective` is still exported. Approved: "What it touches" and Deviation 4 say that the export goes, and the front matter lists it under `exports-removed`. Delivered: `src/index.ts` still exports it with a new signature, `(text: string, span: TextSpan) => boolean` in place of `(node: Node) => boolean`. So it takes no TypeScript type, and Decision 8 holds. `docs/typescript-7-port-guide.md` says that it is removed, and `CHANGELOG.md` names it as an export. `scripts/changes.ts` reported the removal as still to do on #2821. The front matter is not stale, so it stays as approved. Disposition: closed by #2849 (head `d27593aa3`), which removes the function and its two re-exports and bakes the surface. Merge order: #2849 first, then #2846, which carries this record. Until #2849 merges, `main` still exports the name. A script compared the front matter with `src/__api__/surface.md` on 2026-12-22. On `main` at `b3b6cbfa1`, `isUseTypeshadeDirective` is the only name of `exports-removed`, and it is still public. On `d27593aa3` it is gone. The front matter has no `exports-renamed` field, and each of the 119 names under `exports` is public on both. The report of `scripts/changes.ts` on #2821 also names the export `compileTsSource`. Nothing is owed there: its options and result types changed as declared, and its own signature line did not.
+44. The downstream search. The front matter and finding 8 of the first review say that the search for a `ts.SourceFile` passed to the public API is owed before the implementation merges. The body of #2821 lists it as an open item, and #2821 merged without it. Two searches ran on 2026-12-22, and they cover different things.
+    - Callers of `isUseTypeshadeDirective`. The orchestrating session ran GitHub code search over `org:typeshade` at 21:58 KST. The only hit outside this repository is a generated API page, `apps/typeshade/content/api/ko/isusetypeshadedirective.json` of `typeshade/web`. No code calls the function. This part is closed.
+    - A `ts.SourceFile` passed to the public API. The first search does not look for it. A later search by name, by the agent that wrote this item, finds files of `typeshade/web` under `apps/typeshade` that hold a changed name. `src/scripts/playground-host-service.ts` holds `positionAt`, `offsetAt` and `SourceFile`. `src/scripts/live-shader.ts` holds `offsetAt`. `scripts/compiler-authoring.test.ts` holds `positionAt`. `src/lib/concepts-emit.ts`, `src/lib/pipeline-samples.ts`, `src/lib/target-mapping.ts`, `src/lib/typescript-lowering.ts` and `scripts/check-page-samples.ts` hold `compileTsSource`. Nobody has read these files for this record, so whether one passes a `ts.SourceFile` is not known. No hit is in `vscode-typeshade`, but a search of that repository for the word `typeshade` gives no hit either. So the search does not reach it.
+    - Limit of both: code search covers the default branches that the access of the session grants. A repository outside that access gives no hit and no error.
+    - Disposition: open for the second part only. Next action: read the listed files, and search `vscode-typeshade` from a session that has access to it, before each one moves its pin.
 
 ### Open issues found during the implementation
 
@@ -677,7 +682,7 @@ These issues are not caused by this change. This record does not fix them. Each 
 
 ## What it owes downstream
 
-- `typeshade.github.io`. The Playground calls the init and loads the wasm build. A production page compiles at build time. The search for a `ts.SourceFile` passed to the public API is owed. Expected work. Not searched.
+- `typeshade.github.io`. The Playground calls the init and loads the wasm build. A production page compiles at build time. The search for a `ts.SourceFile` passed to the public API has candidate files that nobody has read (Deviation 44). The site regenerates its API pages at its next pin: the page `isusetypeshadedirective.json` goes. Expected work.
 - `vscode-typeshade`. The pin, a check of each editor feature, and the same search. Expected work. Not searched.
 - `radiance`. The dependency on `typescript@7.1.2`. Expected work. Not searched.
 - `typenn` and `typecv`. They install a tarball whose dependencies change. Expected work. Not searched.
