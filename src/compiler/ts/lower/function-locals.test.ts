@@ -58,18 +58,16 @@ function b(v: f32): f32 { const add = (x: f32) => x * 5.; return add(v) }`,
     expect(wgsl).toContain('return (N_f(x) + 1.0);');
   });
 
-  it('is refused when its emitted name is a function of the module', () => {
-    const sentence =
-      'typeshade TS8023: "run_add" is both a function of this module and the emitted name of the local "add"; rename one of them.';
-    const h = read(
+  it('takes another emitted name when a function of the module has it', () => {
+    const wgsl = wgslOf(
       entry(
         `function run_add(x: f32): f32 { return x }
 function run(v: f32): f32 { const add = (x: f32) => x + v; return add(1.) + run_add(1.) }`,
         'run(1.)',
       ),
     );
-    expect(h.compiler).toEqual([sentence]);
-    expect(h.editor).toEqual([sentence]);
+    expect(wgsl).toContain('fn run_add_1(v: f32, x: f32) -> f32 {');
+    expect(wgsl).toContain('fn run_add(x: f32) -> f32 {');
   });
 
   it('is copied with its owner by each call that hands the owner a function', () => {

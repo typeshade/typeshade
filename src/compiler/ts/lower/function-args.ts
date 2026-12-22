@@ -15,10 +15,10 @@ import {
 } from '../context.js';
 import { makeDiagnostic } from '../diagnostic.js';
 import { TS_CODES, type TsCode } from '../codes.js';
-import { closureUse } from './closures.js';
 import { namesLocalFunction } from './local-functions.js';
+import { thisWhereCalled } from './function/local-hidden-captures.js';
 import { captureArguments } from './local-functions/captures.js';
-import { declaresFunction } from './local-functions/model.js';
+import { reachedCaptures } from './local-functions/reached-captures.js';
 import { constructorCallbackMessage, isValueConstructor } from './constructors.js';
 import { misfit } from './function-types.js';
 import { genericInstanceFor } from '../function-values/generic-instance.js';
@@ -54,22 +54,11 @@ export function capturesOfArgument(
   node: ts.ArrowFunction | ts.FunctionExpression,
   scope: LoweringScope,
 ): CaptureKey[] {
-  const use = closureUse(node, declaresFunction);
-  const keys: CaptureKey[] = use.captures.map((c) => c.decl);
-  const add = (k: CaptureKey): void => {
-    if (keys.includes(k)) return;
-    if (k === THIS_CAPTURE) keys.unshift(k);
-    else keys.push(k);
-  };
-  if (use.usesThis && ts.isArrowFunction(node) && scope.resolve('this') !== undefined) {
-    add(THIS_CAPTURE);
-  }
   const file = fileFunctionsOf(scope.calleeTable());
-  for (const d of use.calls) {
-    const called = functionOfDeclaration(d, scope);
-    for (const k of called === undefined ? [] : (file.captures.get(called.name) ?? [])) add(k);
-  }
-  return keys;
+  return reachedCaptures(node, (param) => {
+    const called = functionOfDeclaration(param, scope);
+    return called === undefined ? [] : (file.captures.get(called.name) ?? []);
+  }).filter((k) => k !== THIS_CAPTURE || thisWhereCalled(scope) !== undefined);
 }
 
 export function liftWritten(
