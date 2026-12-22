@@ -1,7 +1,7 @@
 ---
 id: '0204'
 title: tshc init tells a coding agent how to check and repair a TypeShade project
-status: draft
+status: accepted
 rules: []
 surface:
   - 64
@@ -23,7 +23,7 @@ downstream:
 
 | Field                         | Record                                                                                                                                                                       |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Change proposal `0204`, `status: draft`. The front matter is the identity and lifecycle authority.                                                                           |
+| Identity and status           | Change proposal `0204`, `status: accepted`. The front matter is the identity and lifecycle authority.                                                                        |
 | Date and attribution          | Drafted 2026-12-22 UTC by a Claude agent, at the owner's request of that day. Attribution is not approval.                                                                   |
 | Applicability / Effectivity   | `tshc init`: `src/cli/init.ts`, `src/cli/run.ts` and a new file under `src/cli/`. `README.md`, `AUTHORING.md` and surface section 64. No release version is assigned (OD-6). |
 | Review baseline               | `origin/main` at `45ec273`.                                                                                                                                                  |
@@ -112,6 +112,8 @@ Assumption: an agent follows the section. This is not measured. The verification
 
 In each case the command prints the `CLAUDE.md` hint and never edits that file.
 
+**Answer: A.** The orchestrating session showed the owner the section, the three choices with their costs, the reviewer's correction of the repair sentence and the design after the review. It asked on 2026-12-22 whether to open this pull request and to go on with A. The owner answered the same day: "네" (English: "Yes").
+
 ## Owner's decisions
 
 - **OD-1.** TypeShade is a language of its own, so the section says that a shader is not ordinary TypeScript. `AUTHORING.md` calls a shader "an ordinary TypeScript file" in one place, and the implementation corrects it.
@@ -150,7 +152,7 @@ Validation that delivery will require:
 - Compatibility: a project that is already set up changes only with `--agents`. No program changes.
 - Bundle size: none expected, since the CLI is in no browser bundle. Not measured.
 - Downstream effort: unknown. `docs/agents.md` and `README.md` of vscode-typeshade were read. typeshade.github.io was not searched.
-- Before acceptance: the owner's answer to Question 1.
+- Before acceptance: nothing is open. The owner answered Question 1.
 
 ### Independent review record
 
@@ -179,7 +181,10 @@ The five questions, as the reviewer answered them:
 
 ### Approval and plan record
 
-This record does not yet apply. Acceptance will require the owner's answer to Question 1, the independent review, the green required checks and the merge reference.
+- **Decision.** The owner answered Question 1 with A on 2026-12-22. Under OD-14, change 4, the answer covers the merge of this proposal once the review and the required checks pass.
+- **Approved scope.** The design of this file, as revised after the independent review.
+- **Responsibility.** The orchestrating session assigns the implementation. It is one pull request, with the move of the argument parsing in a commit of its own.
+- **Milestone.** Not set. The implementation does not depend on #2367, since it touches `src/cli/` only.
 
 ### Configuration and validation record
 
