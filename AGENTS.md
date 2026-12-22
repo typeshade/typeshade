@@ -98,10 +98,11 @@ Each directory below has its own `AGENTS.md`. Read the nearest one before you ch
   builds its tsserver plugin against this working tree, and that path puts the build ahead of
   the extension's copy. Rerun it after a compiler change you want the editor to see, then
   restart the TS server. It also writes `.cache/editor-plugin/lib.typeshade.d.ts`, the ambient
-  declarations a shader sees, for reading, and a `tsconfig.json` beside it. Keep the two files
-  together. Without the `tsconfig.json` the editor adds TypeScript's default library, and the file
-  shows `Duplicate identifier 'Pick'`, `'Record'` and `'length'`. If you see these errors, run the
-  script again and restart the TS server.
+  declarations a shader sees, for reading, and a `tsconfig.json` beside it. Do not edit the
+  declarations; the script writes them again. The file starts with `// @ts-nocheck`, so it shows
+  no diagnostic. Keep the two files together: without the `tsconfig.json` the editor adds
+  TypeScript's default library, whose declarations merge with the file's. If you see duplicate
+  identifiers, run the script again and restart the TS server.
 - Shader source ends every statement with `;`, as the guide spells `"use typeshade";`. That
   covers the `examples/*.shade.ts` files, the `"use typeshade"` fences in the docs, every fence
   in `docs/use-typeshade-surface.md`, and the inline sources the tests compile. Do not write

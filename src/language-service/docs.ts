@@ -87,7 +87,7 @@ function scalarDoc(doc: string): string {
 export const MATH_MEMBER_DOCS: Readonly<Record<string, string>> = {
   fround: docOf(FUNCTION_DOCS, 'f32'),
   random:
-    'Not a GPU builtin: a call with no seed does not compile, because a shader has no random source. Write `random(seed)` with an `f32`, `vec2` or `vec3` seed for a deterministic hash in the range [0, 1).',
+    'Not a GPU builtin: a call with no seed does not compile, because a shader has no random source. Write `random(seed)` with an `f32`, `vec2` or `vec3` seed for a deterministic hash in the range [0, 1].',
   abs: scalarDoc(docOf(FUNCTION_DOCS, 'abs')),
   acos: scalarDoc(docOf(FUNCTION_DOCS, 'acos')),
   acosh: scalarDoc(docOf(FUNCTION_DOCS, 'acosh')),

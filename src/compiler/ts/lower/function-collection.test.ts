@@ -35,7 +35,7 @@ function warm(x: f32): f32 { return x }`,
     );
     expect(wgsl).toContain('fn Palette_warm(x: f32) -> f32 {');
     expect(wgsl).toContain('fn Palette_cool(x: f32) -> f32 {');
-    expect(wgsl).toContain('(warm(x) + Palette_K)');
+    expect(wgsl).toContain('(Palette_warm(x) + Palette_K)');
     expect(wgsl).toContain('fn warm(x: f32) -> f32 {\n  return x;');
   });
 

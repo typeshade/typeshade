@@ -1,4 +1,4 @@
-import type { TypeNode } from 'typescript/ast';
+import type { Identifier, TypeNode } from 'typescript/ast';
 import {
   isArrayTypeNode,
   isIdentifier,
@@ -10,7 +10,7 @@ import { isReadonlyArrayOperator } from '../type-map/readonly-array.js';
 
 export interface NamedSourceType {
   readonly kind: 'named';
-  readonly name: string;
+  readonly name: Identifier;
 }
 
 export type SourceType = TypeNode | NamedSourceType;

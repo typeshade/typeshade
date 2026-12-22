@@ -325,8 +325,12 @@ describe('the notice of the specification at the head of the file', () => {
     expect(SHADE_DTS.startsWith('/**')).toBe(false);
   });
 
-  it('AMBIENT_LIB_FILE_TEXT starts with the reference line, then that block', () => {
-    expect(AMBIENT_LIB_FILE_TEXT.startsWith(`${REFERENCE_LINE}\n${block}\n`)).toBe(true);
+  it('AMBIENT_LIB_FILE_TEXT holds the reference line and then, after its comment, that block', () => {
+    expect(AMBIENT_LIB_FILE_TEXT.startsWith(`// @ts-nocheck\n${REFERENCE_LINE}\n// `)).toBe(true);
+    expect(AMBIENT_LIB_FILE_TEXT).toContain(`\n${block}\n`);
+    expect(AMBIENT_LIB_FILE_TEXT.indexOf(REFERENCE_LINE)).toBeLessThan(
+      AMBIENT_LIB_FILE_TEXT.indexOf(block),
+    );
   });
 
   it('the block holds the whole notice of the specification', () => {

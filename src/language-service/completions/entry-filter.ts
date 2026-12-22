@@ -4,6 +4,7 @@ import { SymbolFlags } from 'typescript/sync';
 import type { CompletionEntry } from 'typescript/sync';
 import { isGpuBrandedType } from '../diagnostics/gpu-brand.js';
 import type { ProgramView } from '../session/program-view.js';
+import { isPickHelper } from '../swizzle/vector-declarations.js';
 import { receiverAt } from './member-receiver.js';
 
 const LISTED_SWIZZLES: ReadonlySet<string> = new Set([
@@ -63,6 +64,7 @@ export function completionEntryFilter(
   if (receiver === undefined) {
     return (entry) =>
       (!dropsClassMembers || !isClassMember(entry)) &&
+      !isPickHelper(entry.name, entry.symbol) &&
       !isTypeParameterBeingDeclared(view, entry, offset);
   }
   const completesVectorMembers = isGpuBrandedType(view.checker.getTypeAtLocation(receiver));

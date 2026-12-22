@@ -25,7 +25,6 @@ import { mapTsTypeToShaderType, withCollections } from '../../type-map.js';
 import { attributesOf } from '../../attribute-types.js';
 import { refuseF64EntryIo, checkStructBuiltinFields } from './entry-refusals.js';
 import { refuseAtomicDeclaration } from '../atomics.js';
-import { functionTypeOf } from '../function-types.js';
 import { referenceOf } from '../../object-reference/written.js';
 import { refuseRuntimeArraySignature } from '../runtime-array.js';
 import { pushDiag } from '../push-diag.js';
@@ -44,7 +43,6 @@ export function parseParams(
     readonly fnName?: string;
     readonly mayBeKernel?: boolean;
     readonly references?: boolean;
-    readonly setter?: boolean;
   } = {},
 ): FuncDecl['params'][number][] | undefined {
   const params: FuncDecl['params'][number][] = [];
@@ -140,18 +138,6 @@ export function parseParams(
         `"${p.name.text}" is a name ${opts.owner ?? 'the method'} gives its object in the ` +
           `emitted function; rename the parameter.`,
         TS_CODES.CLASS_MEMBER,
-      );
-      return undefined;
-    }
-    if (opts.setter === true && functionTypeOf(p.type) !== undefined) {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        p.type ?? p,
-        `"${p.name.text}" takes a function, and ${opts.owner === undefined ? 'this' : `"${opts.owner}"`} ` +
-          `is a setter, whose value an assignment gives it: a shader has no function value to ` +
-          `assign. Take the function in a method instead (Rule 8.18).`,
-        TS_CODES.FUNCTION_SHAPE,
       );
       return undefined;
     }
