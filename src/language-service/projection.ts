@@ -16,6 +16,7 @@ import {
   logicalBitwiseOperations,
   reduceCandidates,
 } from './projection/candidates.js';
+import { computedLengthForms, lengthInsertions } from './projection/array-length.js';
 
 export interface Insertion {
   readonly at: number;
@@ -83,7 +84,8 @@ export function planInsertions(text: string, fileName: string, imports?: ImportH
     fieldCandidates(syntax).length === 0 &&
     reduceCandidates(syntax).length === 0 &&
     logicalBitwiseOperations(syntax).length === 0 &&
-    listCandidates(syntax).length === 0
+    listCandidates(syntax).length === 0 &&
+    computedLengthForms(syntax).length === 0
   ) {
     return [];
   }
@@ -152,6 +154,9 @@ export function planInsertions(text: string, fileName: string, imports?: ImportH
   const lowered = new Map(analysis.expressions.map((e) => [`${e.start}:${e.length}`, e.type]));
   const typeOf = (node: ts.Node): ShaderType | undefined =>
     lowered.get(`${node.getStart(sf)}:${node.getWidth(sf)}`) ?? undefined;
+  const declaredType = (name: ts.Node): ShaderType | undefined =>
+    byNameStart.get(name.getStart(sf)) ?? fieldTypes.get(name.getStart(sf));
+  out.push(...lengthInsertions(sf, typeOf, declaredType));
   for (const call of reduceCandidates(sf)) {
     const type = typeOf(call);
     const spelled = type === undefined ? undefined : memberSpelling(type);
