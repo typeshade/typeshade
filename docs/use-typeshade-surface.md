@@ -576,8 +576,9 @@ fixed number (`location<2, vec4>`). `blend_src` is written on the two fields of 
 (§53). A bare result that writes it is `TS8028`. A returned `f32` is a colour at location 0 unless
 the signature says it is the depth. The editor shows the inferred result where the type would be
 written: a hover on `vs` reads `vs(vi: builtin<"vertex_index">): VsOut` (Rule 12.7). A
-compute entry returns nothing, and one that returns a value is `TS8021`, with a written return
-type (`: u32`) or with none.
+compute entry returns nothing, and one that returns a value is refused (`TS8021`), with a written
+return type (`: u32`) or with none. A written result that no entry may have (a struct with a
+user-defined field, an `f64`, an optional) keeps its own sentence.
 
 A vertex result is the position or a struct that carries it. A location on a bare vertex result
 is refused: the value is the position or a location, never both (Rule 8.2, `TS8020`).

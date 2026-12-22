@@ -25,7 +25,7 @@ describe('a compute entry that returns a value is refused with one sentence (#12
     ['a built-in value', ': builtin<"position">', 'return vec4(1.);', 'vec4'],
     ['an array', ': array<f32, 2>', 'return [1., 2.];', 'array<f32, 2>'],
     ['a body with no return', ': u32', '', 'u32'],
-    ['a body of another type', ': u32', 'return 1.5;', 'u32'],
+    ['a body of another number type', ': u32', 'return 1.5;', 'u32'],
   ])('%s', (_name, result, body, type) => {
     bothRefuse(entry(result, body), 'TS8021', said(type));
   });
