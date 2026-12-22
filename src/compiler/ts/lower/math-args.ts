@@ -150,8 +150,9 @@ export function mathTakesElem(fn: string, elem: string): boolean {
 
 export function mathTakesScalarAt(fn: string, index: number, width: number): boolean {
   const spec = MATH_ARG_SPECS[fn];
-  if (spec === undefined || spec.vector === true) return false;
+  if (spec === undefined) return false;
   const role = spec.roles?.[index] ?? 'same';
+  if (spec.vector === true) return role === 'scalar';
   return role === 'sameOrScalar' || role === 'scalar' || (role === 'same' && width === 1);
 }
 

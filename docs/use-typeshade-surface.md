@@ -2734,7 +2734,9 @@ where a float is wanted:
 | `(i % 2) * 0.5`, `(i & 1) * 0.5`, `abs(i - 2) * 0.5` | `f32(i % 2) * 0.5`: the value is an integer result      |
 | `(c ? i : 0) * 0.5`, `select(0, i, c) * 0.5`         | `f32(c ? i : 0) * 0.5`                                  |
 | `i < p.x` in the header                              | `f32(i) < p.x`                                          |
-| `[i, 1.5]`                                           | `[f32(i), 1.5]`                                         |
+| `[i, 1.5]`, `array<f32, 2>(i, 1.)`                   | `[f32(i), 1.5]`, `array<f32, 2>(f32(i), 1.)`            |
+| `g(i)` with `g(x: f32 \| vec2f)` or such overloads   | `g(f32(i))`: only a parameter that is a float takes it  |
+| `o ?? i` with `o: f32 \| undefined`                  | `o ?? f32(i)`                                           |
 
 All but the first two rows have one meaning and are not supported yet.
 

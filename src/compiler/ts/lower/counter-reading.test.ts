@@ -125,6 +125,14 @@ describe('a loop counter with no written type in a place that takes a float (cha
       bothRefuse(program(body), 'TS8003', say(whole, cast));
       bothTake(program(body.replace(whole, cast)));
     }
+    for (const body of [
+      'const d: f64 = i / 2; s += f32(d);',
+      'let d = f64(0.); d += i / 2; s += f32(d);',
+      's += f32(f64(i / 2));',
+    ]) {
+      bothRefuse(program(body), 'TS8003', say('i / 2', 'f64(i) / 2'));
+      bothTake(program(body.replace('i / 2', 'f64(i) / 2')));
+    }
   });
 
   it('keeps the integer division under a cast, and the float division beside a float', () => {
@@ -182,12 +190,18 @@ describe('a loop counter with no written type in a place that takes a float (cha
     );
   });
 
-  it('keeps the refusal of five more forms that have one meaning', () => {
+  it('keeps the refusal of seven more forms that have one meaning', () => {
     const top = `function id<T>(a: T, b: T): T { return a; }
-function unsigned(x: f32 | u32): f32 { return f32(x); }`;
+function unsigned(x: f32 | u32): f32 { return f32(x); }
+function sized(x: f32 | vec2f): f32 { return 1.; }
+function over(x: f32): f32;
+function over(x: vec2f): f32;
+function over(x: f32 | vec2f): f32 { return 1.; }`;
     const refused = (body: string, message: string): void =>
       void bothRefuse(program(body, undefined, top), 'TS8003', message);
     refused('s += id(i, 0.5);', 'Argument 2 of "id" type mismatch.');
+    refused('s += sized(i);', 'Argument 1 of "sized" type mismatch.');
+    refused('s += over(i);', 'Argument 1 of "over" type mismatch.');
     refused('s += unsigned(i);', 'Argument 1 of "unsigned" type mismatch.');
     refused(
       'let o: f32 | undefined; if (p > 1.) { o = 1.; } s += o ?? i;',

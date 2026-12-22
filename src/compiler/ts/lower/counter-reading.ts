@@ -119,6 +119,7 @@ export function readsCounter(node: Expression, scope: LoweringScope): CounterRea
 function refuseCounterQuotient(
   quotient: BinaryExpression,
   counters: readonly Identifier[],
+  want: ShaderType,
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): void {
@@ -128,7 +129,7 @@ function refuseCounterQuotient(
   const whole = shown(start, end);
   const cast =
     shown(start, counter.getStart(sourceFile)) +
-    `f32(${counter.text})` +
+    `${isF64(want) ? 'f64' : 'f32'}(${counter.text})` +
     shown(counter.getEnd(), end);
   pushDiag(
     diagnostics,
@@ -199,7 +200,7 @@ export function lowerCounterAs(
 ): Expr | undefined {
   const reading = readsCounter(node, scope);
   if (reading?.quotient !== undefined) {
-    refuseCounterQuotient(reading.quotient, reading.counters, sourceFile, diagnostics);
+    refuseCounterQuotient(reading.quotient, reading.counters, want, sourceFile, diagnostics);
     return undefined;
   }
   return counterAs(node, want, sourceFile, scope, diagnostics);

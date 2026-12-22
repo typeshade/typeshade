@@ -26,6 +26,8 @@ describe('a loop counter as an argument of a builtin or a constructor (change 02
     ['s += mix(V, p.xy, @).x;'],
     ['s += smoothstep(0., 9., @);'],
     ['s += step(@, p.x);'],
+    ['s += refract(V, p.xy, @).x;'],
+    ['s += quantizeToF16(@);'],
     ['s += Math.sin(@) + Math.max(@, 0.5) + Math.hypot(@, 1.);'],
     ['s += ldexp(@, 2);'],
     ['s += vec2f(@, 0.).x;'],

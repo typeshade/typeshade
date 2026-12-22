@@ -34,6 +34,7 @@ const elementOf = (type: ShaderType): ShaderType => (isVec64(type) ? f64T : lite
 const widthOf = (type: ShaderType): number => (isVec(type) || isVec64(type) ? type.n : 1);
 
 export function mathPlace(fn: string, node: CallExpression): CounterPlace {
+  if (fn === 'quantizeToF16') return () => f32T;
   const fixed = FIXED_LITERAL_KINDS[fn] ?? {};
   return (index, args) => {
     if (fixed[index] !== undefined) return undefined;
