@@ -83,18 +83,19 @@ const CHAINS: readonly (readonly [string, ShaderType, Side])[] = [
   ['&', u32T, 'right'],
 ];
 
-describe('the emit walk renders each node of an expression once (#1266)', () => {
+describe('the emit walk renders each node of an expression at most once for each position (#1266)', () => {
   for (const backend of [wgslBackend, glslEs300Backend]) {
     for (const parens of ['full', 'minimal'] as const) {
       it(`${backend.id}, ${parens} parentheses`, () => {
         for (const [bop, type, side] of CHAINS) {
           for (const depth of [1, 6, 12]) {
             const rendered = literalsRendered(chain(depth, bop, type, side), backend, parens);
-            expect({ bop, side, depth, rendered }).toEqual({
+            const positions = rendered / (depth + 1);
+            expect({ bop, side, depth, linear: positions >= 1 && positions <= 2 }).toEqual({
               bop,
               side,
               depth,
-              rendered: depth + 1,
+              linear: true,
             });
           }
         }

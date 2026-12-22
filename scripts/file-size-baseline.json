@@ -20,7 +20,7 @@
   "src/core/builtins/coredef.ts": 721,
   "src/core/cpu-codegen.ts": 2013,
   "src/core/debug/interp.ts": 645,
-  "src/core/emit.ts": 886,
+  "src/core/emit.ts": 889,
   "src/core/fp64/df64-lib.ts": 761,
   "src/core/fuse-entry.ts": 889,
   "src/core/fuse-group.ts": 498,
