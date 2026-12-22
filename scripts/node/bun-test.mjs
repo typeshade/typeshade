@@ -4,9 +4,23 @@
 import { existsSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as nodeTest from 'node:test';
-import { expect } from 'expect';
+import { expect as expectPackage } from 'expect';
 
-export { expect };
+// `expect.assertions(n)` and `expect.hasAssertions()` need a runner that checks the count when a
+// test ends, and `node:test` does not, so a test that uses them would pass with no assertion.
+const UNCOUNTED = new Set(['assertions', 'hasAssertions']);
+
+export const expect = new Proxy(expectPackage, {
+  get(target, key, receiver) {
+    if (UNCOUNTED.has(key))
+      return () => {
+        throw new Error(
+          `expect.${String(key)}() is not counted under node --test (scripts/node/bun-test.mjs); assert the values instead.`,
+        );
+      };
+    return Reflect.get(target, key, receiver);
+  },
+});
 export const beforeAll = nodeTest.before;
 export const afterAll = nodeTest.after;
 export const beforeEach = nodeTest.beforeEach;
@@ -15,8 +29,22 @@ export const beforeEach = nodeTest.beforeEach;
 // gets it. Node's `--test-timeout` would also time the loading of a whole file.
 const DEFAULT_TIMEOUT_MS = 90_000;
 
+// A test function that declares a parameter is a `done` callback under `bun test`, and `node:test`
+// would hand it a test context instead and end the test at once.
+function noDoneCallback(name, fn) {
+  if (typeof fn === 'function' && fn.length > 0)
+    throw new Error(
+      `The test "${name}" takes a parameter (a done callback); under node --test (scripts/node/bun-test.mjs) return a promise instead.`,
+    );
+  return fn;
+}
+
 const withTimeout = (base) => (name, fn, timeout) =>
-  base(name, { timeout: typeof timeout === 'number' ? timeout : DEFAULT_TIMEOUT_MS }, fn);
+  base(
+    name,
+    { timeout: typeof timeout === 'number' ? timeout : DEFAULT_TIMEOUT_MS },
+    noDoneCallback(name, fn),
+  );
 
 const shown = (value, conversion) => {
   if (conversion === 's') return String(value);
@@ -54,11 +82,17 @@ export const it = testOf(nodeTest.it);
 export const test = testOf(nodeTest.test);
 let depth = 0;
 
+// Node reports a `describe` body that throws as a failed suite, counts no failed test for it and
+// exits with 0, so the body's error becomes a failing test of the suite.
 export const describe = (name, fn) =>
   nodeTest.describe(name, () => {
     depth += 1;
     try {
       return fn();
+    } catch (error) {
+      nodeTest.it(`the body of "${name}"`, () => {
+        throw error;
+      });
     } finally {
       depth -= 1;
     }
