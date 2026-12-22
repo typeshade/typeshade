@@ -135,7 +135,7 @@ import {
   setParamDefault,
   unsupportedDefaultOf,
 } from './param-defaults.js';
-import { sayInherited } from './function/say-inherited.js';
+import { inheritedSayings, sayInherited } from './function/say-inherited.js';
 import { isNamespaceConst, namespaceNamesOf } from './function/namespace-names.js';
 import { errorsOf } from './function/errors-of.js';
 import { lowerLocalDefault } from './local-default-reads.js';
@@ -406,18 +406,7 @@ export function lowerSourceFunctions(
       );
     }
   }
-  const inheritedSaid: { cf: ClassFunction; said: TsCompilerDiagnostic[] }[] = [];
-  const saidOf = new Map<ClassFunction, TsCompilerDiagnostic[]>();
-  const saidFor = (cf: ClassFunction): TsCompilerDiagnostic[] => {
-    if (cf.inherited !== true) return diagnostics;
-    let said = saidOf.get(cf);
-    if (said === undefined) {
-      said = [];
-      saidOf.set(cf, said);
-      inheritedSaid.push({ cf, said });
-    }
-    return said;
-  };
+  const { inheritedSaid, saidFor } = inheritedSayings(diagnostics);
   for (const cf of classFns) {
     if (cf.node?.body && cf.takesFunctions === undefined) {
       const self = classSelf(cf);

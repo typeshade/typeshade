@@ -8,8 +8,34 @@ import { keepUses, type TsCompilerDiagnostic } from '../../diagnostic.js';
 import { calleeNamesOf } from '../../function-call-graph.js';
 import { memberCopyOrigin, type ClassFunction } from '../class-methods/model.js';
 
+interface InheritedSaid {
+  readonly cf: ClassFunction;
+  readonly said: TsCompilerDiagnostic[];
+}
+
+export type SaidFor = (cf: ClassFunction) => TsCompilerDiagnostic[];
+
+export function inheritedSayings(diagnostics: TsCompilerDiagnostic[]): {
+  readonly inheritedSaid: readonly InheritedSaid[];
+  readonly saidFor: SaidFor;
+} {
+  const inheritedSaid: InheritedSaid[] = [];
+  const saidOf = new Map<ClassFunction, TsCompilerDiagnostic[]>();
+  const saidFor = (cf: ClassFunction): TsCompilerDiagnostic[] => {
+    if (cf.inherited !== true) return diagnostics;
+    let said = saidOf.get(cf);
+    if (said === undefined) {
+      said = [];
+      saidOf.set(cf, said);
+      inheritedSaid.push({ cf, said });
+    }
+    return said;
+  };
+  return { inheritedSaid, saidFor };
+}
+
 export function sayInherited(
-  inherited: readonly { cf: ClassFunction; said: readonly TsCompilerDiagnostic[] }[],
+  inherited: readonly InheritedSaid[],
   funcs: FuncDecl[],
   classStubs: ReadonlySet<FuncDecl>,
   diagnostics: TsCompilerDiagnostic[],
