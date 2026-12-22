@@ -584,8 +584,9 @@ constructor over those, arithmetic over those, or a math builtin over those
 (`const K: f32 = sin(1.)`). A constant read in a function is a name the editor resolves, so
 a renamed or misspelt constant is an error at every use site.
 
-A scalar `f64` constant is also allowed: `const TAU: f64 = 2 * Math.PI` folds to a double for
-the CPU and a literal pair for the GPU. Its permitted builtin calls fold at compile time too.
+An `f64` constant is also allowed: `const TAU: f64 = 2 * Math.PI` folds to a double for
+the CPU and a literal pair for the GPU. Its permitted builtin calls fold at compile time too. A
+vector, a matrix, a list and a struct of doubles fold in the same way, component by component.
 Written `f32` conversions and `f32` operations retain their rounding boundaries; an earlier
 `f32` constant supplies its recorded compile-time value rounded to `f32`, which need not be
 the value of its retained GPU builtin expression. Section 12 of
@@ -2683,9 +2684,9 @@ and lets a subnormal flush to zero, and WGSL fixes no rounding mode. The figure 
 hardware practice; §39 of `docs/use-typeshade-surface.md` has the detail.
 
 An operation keeps the f32 range too: a result that fits an f32 is right however large the
-operands are, but for a sum or a product within one f32 step of the largest f32, which may overflow. A
-product and a partial sum inside `dot` or a matrix multiply are results of their own, so each has
-to fit as well.
+operands are, except within one f32 step of the largest f32. A product and a partial sum inside
+`dot` or a matrix multiply are results of their own, so each has to fit as well. §39 of
+`docs/use-typeshade-surface.md` lists the limits at both ends of the range.
 
 A result past the largest f32 is an infinity, as it is when TypeScript narrows the double with
 `Math.fround`. That too rests on hardware practice: WGSL lets an implementation give any value where
@@ -2695,8 +2696,8 @@ f32 range can come back into it there and not on the GPU.
 ### Declaring an f64 value
 
 Write `f64` where you would write `f32`: in a uniform field, in a parameter, in a local or in a
-scalar module constant. A module initializer folds before emit; its final double and both
-`f32` words must be finite. The [module constant rules](#module-constants) describe its precision boundaries. The
+module constant. A module initializer folds before emit; the final double of a scalar constant
+and both its `f32` words must be finite. The [module constant rules](#module-constants) describe its precision boundaries. The
 operators, the comparisons and the builtins keep their spelling, so a body converted from f32
 usually changes only in its signature.
 
@@ -2720,11 +2721,17 @@ Nothing on the module announces fp64. The lowering pass finds the f64 types itse
 
 An f32 widens to f64 implicitly beside an f64, and the widen is exact, so `x + dx` for an f64
 `x` and an f32 `dx` needs no conversion. `f64(x)` is the explicit spelling of that widen, for
-a value that has to be f64 before it meets any arithmetic. A literal in a position the
-surrounding type declares `f64`, a declaration, a parameter, a field or the other side of an
-operator, keeps the whole double, and so does `f64(0.1)`. Narrowing is always explicit:
-`f32(x)` adds the two halves back together and gives an f32, losing the extra precision.
-`%` and the integer casts `i32(x)` and `u32(x)` on an f64 are refused; narrow to `f32` first.
+a value that has to be f64 before it meets any arithmetic. It also takes an `i32`, a `u32` or a
+`bool`, each without rounding.
+
+A written number where a double is declared, or beside a double, keeps the whole double: in a
+declaration, a parameter, a field, on the other side of an operator, in an argument of a builtin,
+and in `f64(0.1)`. An expression of written numbers is computed in double precision there, so
+`const r: f64 = sqrt(2) / 2` gives what JavaScript gives. The compiler computes it, and the shader
+holds the pair. A number that states its type keeps it: `f32(0.1)` is that f32.
+
+Narrowing is always explicit. `f32(x)` adds the two halves back together and gives an f32, losing
+the extra precision. `i32(x)` and `u32(x)` truncate toward zero, as they do on an f32.
 
 ```ts
 "use typeshade";
@@ -2732,7 +2739,8 @@ operator, keeps the whole double, and so does `f64(0.1)`. Narrowing is always ex
 export function g(a: f32, b: f64): f32 {
   const widened = f64(a); // exact
   const lit: f64 = 1e-9; // a literal in a declared f64 position keeps the double
-  return f32(widened + lit + b); // the explicit narrow
+  const cell = i32(b / 256.); // the whole part, exact where f32 has lost it
+  return f32(widened + lit + b - f64(cell) * 256.); // the explicit narrow
 }
 ```
 
@@ -2742,13 +2750,18 @@ an `f32` at the boundary.
 
 ### The operations f64 supports
 
-The four arithmetic operations, every comparison, `abs`, `cos`, `floor`, `fract`, `max`,
-`min`, `mix`, `round`, `sin` and `sqrt` accept f64 operands. Anything else on an f64 operand
-is refused at the call, naming that list and the narrow to write, so narrow the value with
-`f32(x)` first and finish that part of the computation in f32. `sin` and `cos` are less
-accurate than the arithmetic around them. Relative error for the transcendental itself
-floors at about 2^-36, and it grows with the size of the argument through the range
-reduction.
+An f64 takes every operation that an f32 takes, with the same spelling, and gives an f64: the
+operators with `%` and `**`, the comparisons, `select`, the rounding builtins, `exp`, `log`, the
+trigonometric and hyperbolic functions, and the members of `Math`. The derivatives work in a
+fragment entry. §39 of `docs/use-typeshade-surface.md` has the whole list.
+
+What stays refused has no meaning for a pair of f32 words: the operators on bits, `bitcast` and the
+packing builtins. So does a slot that the target takes as an f32, such as a mip level. The error
+names the conversion to write.
+
+An operation is right to 44 bits or more, and `**` to 40. `sin` and `cos` have an absolute error of
+at most 2^-45, for an argument of any size. Whole numbers of up to 46 bits are exact through
+`+ - * /` and `sqrt`, so `floor(a / b)` of two of them is the number that TypeScript gives.
 
 ```ts
 "use typeshade";
@@ -2827,11 +2840,14 @@ new Float32Array(uniformBuffer, 0, 2).set([hi, lo])
 
 `vec2f64`, `vec3f64` and `vec4f64` are the vector types, built with `vec2f64(x, y)` and its
 siblings. Components, swizzles, componentwise arithmetic with f64, f32 and number broadcast,
-the componentwise builtins of the scalar list but `sqrt`, plus `normalize`, and the reductions
+the builtins of the scalar list, `cross`, `normalize`, `reflect` and `refract`, and the reductions
 `dot`, `length` and `distance`, which give back an f64, all read the same as their f32
-counterparts. A lane is a read: `v.x = …` is refused, so rebuild the whole vector. `vec3(v)`
-narrows one per lane. A vector lowers to a struct holding a hi plane and a lo plane, so
-componentwise work runs once for the whole vector.
+counterparts. A lane is a place too: `v.x = …` and `v[i] *= …` write it. `vec3(v)`
+narrows one per lane, and `vec3f64(w)` widens a `vec3`. A vector lowers to a struct holding a hi
+plane and a lo plane, so componentwise work runs once for the whole vector.
+
+`mat2<f64>`, `mat3<f64>` and `mat4<f64>` are the matrix types. They take `+` and `-`, the products
+with a matrix, a vector and a scalar, `transpose` and `determinant`. A matrix of doubles is square.
 
 ```ts
 "use typeshade";
@@ -2853,7 +2869,8 @@ three or four under std140. A vector vertex attribute would need two slots and i
 
 ### What it costs
 
-One f64 operation is several f32 operations, ten or more for a multiply or an add. So opt in
+One f64 operation is many f32 operations: about 40 to 50 for a multiply or an add, 100 to 200 for
+a divide or a root, and several hundred for a sine or an exponential. So opt in
 per value: hold the coordinates that need the range in f64, narrow as soon as the difference
 is small enough for f32, and let the rest of the shader run at f32 speed.
 

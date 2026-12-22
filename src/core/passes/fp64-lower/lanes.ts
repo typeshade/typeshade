@@ -33,6 +33,12 @@ const member = (type: ShaderType, base: Expr, field: string): Expr => ({
   field,
 });
 
+function word(pair: Expr, which: Which): Expr {
+  const [hi, lo] =
+    pair.op === 'construct' && pair.args.every((a) => a.op === 'lit') ? pair.args : [];
+  return (which === 'hi' ? hi : lo) ?? member(f32T, pair, which === 'hi' ? 'x' : 'y');
+}
+
 export function gathered(ctx: LowerCtx, n: Width, args: readonly Expr[], walk: Walk): Expr {
   const widths = args.map((a) => (isVec64(a.type) ? a.type.n : 1));
   const words = args.map((a) => (isVec64(a.type) ? walk(a) : pairOperand(a, walk)));
@@ -41,7 +47,7 @@ export function gathered(ctx: LowerCtx, n: Width, args: readonly Expr[], walk: W
       vecFT(n),
       words.map((w, i) => {
         const lanes = widths[i]!;
-        return lanes === 1 ? member(f32T, w, which === 'hi' ? 'x' : 'y') : plane(w, lanes, which);
+        return lanes === 1 ? word(w, which) : plane(w, lanes, which);
       }),
     );
   const type = vec64StructT(n);

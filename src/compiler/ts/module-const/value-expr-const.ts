@@ -11,7 +11,7 @@ import {
   refusedDeclarationsOf,
 } from '../context.js';
 import { listBinding } from '../lower/expression-array/list-values.js';
-import { foldedDoubles } from '../module-const-f64.js';
+import { foldDoubles } from '../module-const-f64.js';
 import { isFoldableValueExpr } from '../module-names.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import { constantShown } from './constant-shown.js';
@@ -41,22 +41,18 @@ export function valueExprConst(
     );
     return undefined;
   }
-  if (!isFoldableValueExpr(init, scope, valueExprs)) {
-    diagnostics.push(
-      makeDiagnostic(
-        sourceFile,
-        decl,
-        `${constantShown(decl, sourceFile)} must be constant: a literal, a whole earlier module ` +
-          `const, a constructor over those, or arithmetic over those. ` +
-          `It may call a math builtin over those, but not a declared function or a derivative, ` +
-          `and it cannot read a resource or take a component, field or element.`,
-        TS_CODES.TYPE_MISMATCH,
-      ),
-    );
+  const refuse = (message: string): undefined => {
+    diagnostics.push(makeDiagnostic(sourceFile, decl, message, TS_CODES.TYPE_MISMATCH));
     refusedDeclarationsOf(scope.calleeTable()).add(name);
     refuseModuleName(sourceFile, name);
     return undefined;
-  }
+  };
+  const notConstant =
+    `${constantShown(decl, sourceFile)} must be constant: a literal, a whole earlier module ` +
+    `const, a constructor over those, or arithmetic over those. ` +
+    `It may call a math builtin over those, but not a declared function or a derivative, ` +
+    `and it cannot read a resource or take a component, field or element.`;
+  if (!isFoldableValueExpr(init, scope, valueExprs)) return refuse(notConstant);
   if (!isValueExprType(type)) {
     diagnostics.push(
       makeDiagnostic(
@@ -69,7 +65,8 @@ export function valueExprConst(
     );
     return undefined;
   }
-  const value = foldedDoubles(init, scope);
+  const value = foldDoubles(init, scope);
+  if (value === undefined) return refuse(notConstant);
   scope.define({
     kind: 'module',
     name,

@@ -19,6 +19,7 @@ import { fitsTarget, foldNumericLit, retargetIntLit } from './lit-coerce.js';
 import { retargetF64DeclaredLit } from './written-literal.js';
 import { holdsDoubles } from './widen-to-double.js';
 import { authorTypeText } from './context.js';
+import { F32_MAX } from '../../core/f32-max.js';
 import { wrapInt } from '../../core/passes/opt/expr-utils.js';
 import { noteDemand } from './use-inference.js';
 
@@ -237,7 +238,7 @@ export function lowerScalarCast(
         );
       }
       if (litValue !== undefined) return { op: 'lit', type, value: truncated };
-    } else if (litValue !== undefined && !preserveF32Conversion) {
+    } else if (litValue !== undefined && !preserveF32Conversion && Math.abs(v) <= F32_MAX) {
       return { op: 'lit', type: f32T, value: v };
     }
   }

@@ -76,10 +76,13 @@ function stmtHasF64(s: Stmt): boolean {
 }
 
 export function moduleUsesF64(m: ModuleDecl): boolean {
+  const has = (type: ShaderType, value?: Expr): boolean =>
+    containsF64(type) || (value !== undefined && exprHasF64(value));
   return (
-    m.consts.some((c) => containsF64(c.type)) ||
-    m.structs.some((s) => s.fields.some((f) => containsF64(f.type))) ||
-    [...m.bindings, ...(m.vars ?? [])].some((b) => containsF64(b.type)) ||
+    m.consts.some((c) => has(c.type, c.valueExpr)) ||
+    m.structs.some((s) => s.fields.some((f) => has(f.type))) ||
+    m.bindings.some((b) => has(b.type)) ||
+    (m.vars ?? []).some((v) => has(v.type, v.init)) ||
     m.funcs.some(
       (f) =>
         containsF64(f.ret) || f.params.some((p) => containsF64(p.type)) || f.body.some(stmtHasF64),

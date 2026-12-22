@@ -83,7 +83,7 @@ function lendsNoType(node: ts.Expression): boolean {
 }
 
 export function divisorIsZero(e: Expr, scope: LoweringScope): boolean {
-  if (scope.preservesConstantF32()) return foldF64ModuleConst(e, scope) === 0;
+  if (scope.f64ConstantType()) return foldF64ModuleConst(e, scope) === 0;
   const parts = foldConstComponents(e, scope);
   return parts !== undefined && parts.some((v) => v === 0);
 }

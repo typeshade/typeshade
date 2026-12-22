@@ -24,7 +24,6 @@ import {
   writesRefusedType,
 } from './type-map.js';
 import { recordDeclaration, type DeclaredSymbolSink } from './symbols.js';
-import { foldConstComponents } from './loop-bound/const-components.js';
 import { isIntegerLiteralTree, reportIntLitRange, retargetDeclaredIntLit } from './lit-coerce.js';
 import { hasNoWrittenType, moduleAbstractConst } from './abstract-const.js';
 import { useInferenceActive, type InferredValue } from './use-inference.js';
@@ -34,7 +33,7 @@ import { isOverrideType } from './overrides.js';
 import { inferredModuleValue } from './module-vars/inferred-value.js';
 import { lowerModuleLetList } from './module-vars/untyped-list.js';
 import { listValueOf, valueExprBinding } from './lower/expression-array/list-values.js';
-import { declaredCallIn, isFoldableConstExpr, writtenModuleName } from './module-names.js';
+import { declaredCallIn } from './module-names.js';
 import { staticConstName } from './static-const-name.js';
 import { eachNamespaceStatement } from './namespaces.js';
 import { writtenStaticFields } from './class-names.js';
@@ -44,6 +43,7 @@ import { isStaticMember } from './class-names/member-modifiers.js';
 import { shadowedStaticFields } from './class-names/static-fields.js';
 import type { ScopedConst } from './lower/function-signature/workgroup.js';
 import { refuseOptionalAt, type StructLookup } from './optional.js';
+import { constantInitializer, notConstantMessage } from './module-vars/constant-initializer.js';
 import type { VarSite } from './module-vars/var-site.js';
 import { holdsAtomic, wideAtomicInWorkgroup } from './module-vars/atomic-holders.js';
 import { typeRefusal } from './module-vars/type-refusal.js';
@@ -138,7 +138,7 @@ export function collectModuleVars(
       name: c.name,
       type: c.type,
       mutable: false,
-      constValue: moduleScalarValue(c),
+      constValue: c.type.kind === 'f64' ? c.cpuValue : moduleScalarValue(c),
       indexConstValue: moduleIndexConst(c, scope),
       ...(moduleAbstractConst(sourceFile, c.name) !== undefined
         ? { abstract: moduleAbstractConst(sourceFile, c.name) }
@@ -565,28 +565,14 @@ function finish(
     );
     return undefined;
   }
-  const folds =
-    (init.op === 'lit' && typeof init.value === 'boolean') ||
-    foldConstComponents(init, scope) !== undefined ||
-    isFoldableConstExpr(init, scope);
-  if (!folds) {
-    diagnostics.push(
-      diag(sourceFile, decl.initializer, notConstantMessage(decl, decl.initializer, sourceFile)),
-    );
+  const constant = constantInitializer(decl, decl.initializer, init, sourceFile, scope);
+  if (typeof constant === 'string') {
+    diagnostics.push(diag(sourceFile, decl.initializer, constant));
     refuse(name, sourceFile, scope);
     return undefined;
   }
-  return { name, space, type, init };
+  return { name, space, type, init: constant };
 }
-
-const notConstantMessage = (
-  decl: VarSite,
-  init: ts.Expression,
-  sourceFile: ts.SourceFile,
-): string =>
-  `"${writtenModuleName(decl, sourceFile)}" needs a constant initializer (a literal, a module ` +
-  `const, arithmetic or a math builtin over those); "${init.getText(sourceFile)}" is not one. ` +
-  `Assign it inside the entry.`;
 
 function refuse(name: string, sourceFile: ts.SourceFile, scope: LoweringScope): void {
   refusedDeclarationsOf(scope.calleeTable()).add(name);

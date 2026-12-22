@@ -342,7 +342,7 @@ function lowerBinary(
   if (equality !== 'not-optional') return equality;
   if (refuseKeyOperands(node, left.type, right.type, sourceFile, diagnostics)) return undefined;
   if (
-    !scope.preservesConstantF32() ||
+    scope.f64ConstantType() === undefined ||
     typeKey(left.type) !== 'f32' ||
     typeKey(right.type) !== 'f32'
   ) {

@@ -1210,8 +1210,9 @@ boundary, even inside parentheses or unary minus. Within this initializer, `f32`
 and builtin calls round their operands and results to `f32` at each operation or call.
 `f64(f32(0.1))` therefore stores `Math.fround(0.1)`. With `const A: f32 = 16777216`,
 `f64((A + 1) - A)` stores zero. Widening preserves that rounded value, and subsequent `f64`
-arithmetic uses double precision. These rules apply to the new module-constant calculation;
-they do not change function-body evaluation or the existing scalar constant paths.
+arithmetic uses double precision. These rules apply to a module constant. In a function, an `f32`
+expression is evaluated when the shader runs, and an `f64` expression of written numbers and
+module constants is folded to its double in the same way (§39).
 
 An earlier scalar constant supplies its **recorded compile-time value**, rounded to `f32`
 when its type is `f32`. This does not re-evaluate its retained builtin expression as the GPU
@@ -1220,12 +1221,20 @@ records `B` as 1 for the oracle, while a GPU may compute its typed `f32` express
 The new `const C = f64(B)` folds the recorded value to 1. If the runtime GPU evaluation is
 required, perform the conversion inside the function instead of declaring a new module constant.
 
-The final double and both words produced by the existing split must be finite; an out-of-range
-or nonfinite result is `TS8003` at the declaration. This gives the significand of the emulation,
-not binary64's exponent range. Tiny values follow the existing split's underflow behavior.
-The CPU preserves negative zero; the GPU zero sign is not guaranteed. A division or remainder by a proven
-zero gets the "not supported yet" refusal of §22. Declared-function calls, resources, field or
-element reads and nonconstant operands retain their refusals. Namespace constants and unwritten static fields (§26) use the same rules.
+The final double of a scalar `f64` constant and both words produced by the existing split must be
+finite; an out-of-range or nonfinite result is `TS8003` at the declaration. This gives the
+significand of the emulation, not binary64's exponent range. Tiny values follow the existing
+split's underflow behavior. The CPU preserves negative zero; the GPU zero sign is not guaranteed.
+A division or remainder by a proven zero in a scalar `f64` constant gets the "not supported yet"
+refusal of §22.
+
+A vector, a matrix, a list or a struct with a double that has no finite pair compiles, and so does
+an `f32` constant that narrows one. Each function that reads the constant computes it when the
+shader runs (Rule 6.3), as it does for an `f32` operation past the range (§22):
+`const FAR: vec2f64 = vec2f64(1e30, 1.) * 1e30;` is an infinity and `1e30` on the GPU.
+
+Declared-function calls, resources, field or element reads and nonconstant operands retain their
+refusals. Namespace constants and unwritten static fields (§26) use the same rules.
 
 ### A `Math` member bound to a name
 
@@ -3183,7 +3192,8 @@ const or a module variable.
   constant divided by a proven zero is not supported yet: `"f64(1.) / f64(0.)" is evaluated when the
   shader runs, and a module constant has no such time. A module constant with this form is not
   supported yet. The form compiles inside a function.` (`TS8003`; `moduleRunTimeSentence`, as
-  today).
+  today). A vector, a matrix and a list of `f64` divided by a proven zero compile as the `f32`
+  forms do.
 - Where no operand has a declared type and a position that states an integer type reads the
   quotient (§13), a divisor that is zero at run time gives TypeScript's value instead, 0 (the
   owner's decision of 2026-11-17, Amendment A8 of change 0134). With
@@ -3428,7 +3438,8 @@ effect table (§19) counts a write to a module variable as a write, so a helper 
 
 A variable whose initializer holds a constant operation that WGSL refuses at module scope (`let v: f32 = acos(1.5)`) is declared with no
 initializer, and each entry sets it first. On the CPU the variable still starts from its
-initializer.
+initializer. An initializer of doubles folds to its pair of `f32` words, as a constant does (§12):
+`let origin: f64 = f64(0.1) * 3.;` emits the pair. One with no finite pair is set by each entry.
 
 **On the CPU.** The oracle runs one invocation per call. A per-invocation variable starts from
 its initializer at every host-facing call, and keeps its value across the calls that

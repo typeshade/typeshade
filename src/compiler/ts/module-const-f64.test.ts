@@ -400,3 +400,71 @@ export function k(i: i32): f64 { return T[i] + POINT.y + SQUARE[0].x + ROOT; }
     expect(value).toBeCloseTo(0.2 + 0.2 + 0.1 * 0.1 + Math.SQRT2, 14);
   });
 });
+
+describe('a module constant whose double has no pair of finite words is computed by its reader', () => {
+  it.each([
+    ['vec2f64', 'vec2f64(1., 2.) / vec2f64(0., 1.)', [Infinity, 2]],
+    ['vec2f64', 'vec2f64(1., 2.) / f64(0.)', [Infinity, Infinity]],
+    ['vec2f64', 'vec2f64(1., 2.) / 0.', [Infinity, Infinity]],
+    ['vec2f64', 'vec2f64(1., 2.) % f64(0.)', [NaN, NaN]],
+    ['vec2f64', 'vec2f64(1. / 0., 1.)', [Infinity, 1]],
+    ['mat2<f64>', 'mat2<f64>(f64(1.) / f64(0.), 0., 0., 1.)', [Infinity, 0, 0, 1]],
+    ['array<f64, 2>', '[f64(1.) / f64(0.), 1.]', [Infinity, 1]],
+    ['vec2f64', 'log(vec2f64(0., 1.))', [-Infinity, 0]],
+    ['vec2f64', 'vec2f64(1e30, 1.) * 1e30', [1e30 * 1e30, 1e30]],
+    ['array<f64, 2>', '[f64(1e30) * 1e30, 1.]', [1e30 * 1e30, 1]],
+    ['f32', 'f32(f64(1e30) * 1e30)', 1e30 * 1e30],
+    ['vec2', 'vec2(vec2f64(1e30, 1.) * 1e30)', [1e30 * 1e30, 1e30]],
+  ] as const)('%s = %s', (type, value, want) => {
+    const { result } = bothTake(`"use typeshade";
+const K: ${type} = ${value};
+export function k(): ${type} { return K; }
+`);
+    expect(result.eval('k', [])).toEqual(want as number | number[]);
+    for (const fp64Flavor of ['float', 'integer'] as const) {
+      const wgsl = emitModule(result.module, { fp64Flavor });
+      const glsl = emitGlslModule(result.module, undefined, { fp64Flavor });
+      for (const text of [wgsl, glsl]) {
+        expect(text).not.toMatch(/^const [^(]*\bK\b/m);
+        expect(text).toMatch(/_k_K(: [^=]*)? = [^\n]*df64_/);
+      }
+    }
+  });
+});
+
+describe('a module constant that converts a double is a value, and what is around it stays', () => {
+  it.each([
+    ['f32', 'f32(f64(0.1) * 3.)', 'const K: f32 = 0.30000000000000004;'],
+    ['f32', 'f32(f64(0.1) * 3.) * 2.', 'const K: f32 = 0.6000000000000001;'],
+    ['f32', 'f32(length(vec2f64(3., 4.)))', 'const K: f32 = 5.0;'],
+    ['i32', 'i32(f64(7.5) * 2.)', 'const K: i32 = 15;'],
+    ['bool', 'bool(f64(7.5))', 'const K: bool = true;'],
+    ['vec2', 'vec2(vec2f64(1., 2.) / 2.)', 'const K: vec2<f32> = vec2<f32>(0.5, 1.0);'],
+    ['vec2i', 'vec2i(vec2f64(7.5, -8.5) * 2.)', 'const K: vec2<i32> = vec2<i32>(15, -17);'],
+    ['vec2u', 'vec2u(vec2f64(7.5, 8.5))', 'const K: vec2<u32> = vec2<u32>(7u, 8u);'],
+    ['vec2b', 'vec2b(vec2f64(0., 0.5))', 'const K: vec2<bool> = vec2<bool>(false, true);'],
+    [
+      'mat2',
+      'mat2(mat2<f64>(1., 2., 3., 4.) * 2.)',
+      'const K: mat2x2<f32> = mat2x2<f32>(vec2<f32>(2.0, 4.0), vec2<f32>(6.0, 8.0));',
+    ],
+    ['vec2', 'sin(vec2(vec2f64(1., 2.) / 4.))', 'const K: vec2<f32> = sin(vec2<f32>(0.25, 0.5));'],
+  ] as const)('%s = %s', (type, value, declared) => {
+    const { result } = bothTake(`"use typeshade";
+const K: ${type} = ${value};
+export function k(): f32 { const x = K; return 1.; }
+export function kept(): ${type} { return K; }
+`);
+    expect(result.wgsl).toContain(declared);
+    expect(result.wgsl).not.toContain('df64_');
+  });
+
+  it('leaves the f32 part to the shader when it has a run-time form', () => {
+    const { result } = bothTake(`"use typeshade";
+const K: vec2 = vec2(vec2f64(1., 2.) / 2.) + exp(100.);
+export function k(): vec2 { return K; }
+`);
+    expect(result.wgsl).not.toMatch(/const K\b/);
+    expect(result.wgsl).toContain('(vec2<f32>(0.5, 1.0) + exp(');
+  });
+});

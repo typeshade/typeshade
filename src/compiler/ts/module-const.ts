@@ -30,6 +30,7 @@ import { captureValueTypes } from './lower/optional-values/value-types.js';
 import { mapTsTypeToShaderType } from './type-map.js';
 import { refuseOptionalAt } from './optional.js';
 import { foldConstValue } from './loop-bound/fold-const.js';
+import { fitsF32Range } from './double-value.js';
 import { foldF64ModuleConst } from './module-const-f64.js';
 import {
   kindlessOrigin,
@@ -410,13 +411,15 @@ function lowerOne(
     const lower = (into = diagnostics): Expr | undefined =>
       scope.lower.expression(initializer, sourceFile, scope, into, annotated);
     if (annotated !== undefined) {
-      init = containsF64(annotated) ? scope.withF64ConstPrecision(() => lower()) : lower();
+      init = containsF64(annotated)
+        ? scope.withF64ConstPrecision(annotated, () => lower())
+        : lower();
     } else {
       const trial = (typed: boolean) => {
         const messages: TsCompilerDiagnostic[] = [];
         const records = captureExpressionRecords(sourceFile, () =>
           captureValueTypes(() =>
-            typed ? scope.withF64ConstPrecision(() => lower(messages)) : lower(messages),
+            typed ? scope.withF64ConstPrecision(f64T, () => lower(messages)) : lower(messages),
           ),
         );
         return {
@@ -431,7 +434,7 @@ function lowerOne(
       };
       const ordinary = trial(false);
       if (ordinary.value !== undefined && containsF64(ordinary.value.type)) {
-        init = scope.withF64ConstPrecision(() => lower());
+        init = scope.withF64ConstPrecision(ordinary.value.type, () => lower());
       } else if (ordinary.value === undefined && ordinary.messages.length > 0) {
         const typed = trial(true);
         const selected = typed.value && containsF64(typed.value.type) ? typed : ordinary;
@@ -495,10 +498,7 @@ function lowerOne(
           `divisor. It cannot call a declared function or read a resource, component, field or element.`,
       );
     }
-    // Why: these are splitF64's two words; the front end stays independent of the helper library, which builds GPU functions at import time.
-    const hi = Math.fround(value);
-    const lo = Math.fround(value - hi);
-    if (!Number.isFinite(value) || !Number.isFinite(hi) || !Number.isFinite(lo)) {
+    if (!fitsF32Range(value)) {
       return refuse(
         `Module const "${name}" is f64, but its value cannot be represented by two finite f32 words. ` +
           `Use a finite value within the emulated double's f32 range.`,

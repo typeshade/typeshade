@@ -35,7 +35,7 @@ import { refuseQualifierTypes, refuseRemovedQualifiers } from './decorated-form.
 import { warnMigrationForms } from './migration-warnings.js';
 import { emitWgslKept } from './source-file/wgsl-lowered.js';
 import { reportMisplacedDirective } from './source-file/misplaced-directive.js';
-import { settleLargeZeros } from './large-zero/settle.js';
+import { settleModule } from './settle-module.js';
 import { kernelLoopDiagnostics } from './kernel-loops.js';
 import { arrayLimitDiagnostics } from './array-limits/module-check.js';
 import { findUseTypeshadeDirective, hasUseTypeshadeDirective, USE_TYPESHADE } from './directive.js';
@@ -429,7 +429,7 @@ function compileOnePass(options: ProgramOptions, sourceFile: ts.SourceFile): Pro
       diagnostics,
     ),
   ];
-  vars = settleLargeZeros(funcs, consts, vars);
+  vars = settleModule(funcs, consts, vars);
   dropRepeatedDiagnostics(diagnostics);
   sortDiagnosticsByPosition(diagnostics);
   let wgsl: string | undefined;

@@ -170,7 +170,7 @@ export class LoweringScope {
   private readonly namespaces = new Set<string>();
   private namespacePrefix: string | undefined;
   private staticOwner: string | undefined;
-  private constantF32Conversions = false;
+  private f64Constant: ShaderType | undefined;
   private privates: PrivateFieldTable = new Map();
   private withheldMembers: WithheldTable = new Map();
   private readonlyMembers: ReadonlyFieldTable = new Map();
@@ -484,18 +484,18 @@ export class LoweringScope {
     return this.staticOwner;
   }
 
-  withF64ConstPrecision<T>(lower: () => T): T {
-    const previous = this.constantF32Conversions;
-    this.constantF32Conversions = true;
+  withF64ConstPrecision<T>(type: ShaderType, lower: () => T): T {
+    const previous = this.f64Constant;
+    this.f64Constant = type;
     try {
       return lower();
     } finally {
-      this.constantF32Conversions = previous;
+      this.f64Constant = previous;
     }
   }
 
-  preservesConstantF32(): boolean {
-    return this.constantF32Conversions;
+  f64ConstantType(): ShaderType | undefined {
+    return this.f64Constant;
   }
 
   structByName(name: string): StructDecl | undefined {

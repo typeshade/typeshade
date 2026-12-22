@@ -5,6 +5,7 @@ import type {
   StructDecl,
   BindingDecl,
   ConstDecl,
+  Expr,
   ModuleVarDecl,
 } from '../ir/nodes.js';
 import { stageOf } from '../ir/nodes.js';
@@ -224,31 +225,21 @@ export function fp64Lower(m: ModuleDecl, opts?: Fp64LowerOptions): ModuleDecl {
   // Why: Tint and Dawn drop a binding the shader never reads from a `layout: 'auto'` bind-group layout,
   // and the bind group then no longer matches (a draw that does nothing on D3D12 with NVIDIA).
   if (helpers.some((d) => library.guarded(d.name))) injectGuard(bindings);
+  const withGuard = (e: Expr): Expr => passGuard(e, library.guarded, guardFetch());
   const threaded = funcs.map((f) =>
     bodyHas(f, (x) => x.op === 'call' && library.guarded(x.fn))
       ? {
           ...f,
-          body: f.body.map((s) =>
-            mapStmtExpr(s, (e) => passGuard(e, library.guarded, guardFetch())),
-          ),
+          body: f.body.map((s) => mapStmtExpr(s, withGuard)),
         }
       : f,
   );
-  const guardedConsts = consts.map((c) =>
-    c.valueExpr === undefined
-      ? c
-      : {
-          ...c,
-          valueExpr: passGuard(c.valueExpr, library.guarded, guardFetch()),
-        },
-  );
-
   return {
     ...m,
-    consts: guardedConsts,
+    consts: consts.map((c) => (c.valueExpr ? { ...c, valueExpr: withGuard(c.valueExpr) } : c)),
     structs,
     bindings,
-    ...(vars !== undefined ? { vars } : {}),
+    ...(vars && { vars: vars.map((v) => (v.init ? { ...v, init: withGuard(v.init) } : v)) }),
     funcs: [...threaded, ...helpers],
   };
 }

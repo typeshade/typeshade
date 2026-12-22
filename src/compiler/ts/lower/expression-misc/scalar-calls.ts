@@ -99,10 +99,9 @@ export function lowerScalarCastCall(
   const out = lowerScalarCast(
     name,
     arg,
-    (e) =>
-      scope.preservesConstantF32() ? foldF64ModuleConst(e, scope) : foldConstNumber(e, scope),
+    (e) => (scope.f64ConstantType() ? foldF64ModuleConst(e, scope) : foldConstNumber(e, scope)),
     node.arguments[0]!,
-    scope.preservesConstantF32(),
+    scope.f64ConstantType() !== undefined,
   );
   if (typeof out === 'string') {
     pushDiag(diagnostics, sourceFile, node, out, TS_CODES.TYPE_MISMATCH);

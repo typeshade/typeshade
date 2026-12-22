@@ -135,11 +135,9 @@ describe('vector against scalar broadcast', () => {
     expectBinop(pi, '*', 'vec3<f64>', lit(Math.PI, 'f64'), param('v', 'vec3<f64>'));
   });
 
-  it('keeps an explicit f32() cast against a vec64 as f32', () => {
+  it('reads an explicit f32() cast against a vec64 as the double of the f32', () => {
     const e = lowerReturn('v * f32(0.1)', 'v: vec3f64', 'vec3f64');
-    expectBinop(e, '*', 'vec3<f64>', param('v', 'vec3<f64>'), (b) =>
-      expect(b).toMatchObject({ op: 'call', fn: 'f64', args: [lit(0.1, 'f32')] }),
-    );
+    expectBinop(e, '*', 'vec3<f64>', param('v', 'vec3<f64>'), lit(Math.fround(0.1), 'f64'));
   });
 
   it('emits the low half of a double literal against a vec64', () => {

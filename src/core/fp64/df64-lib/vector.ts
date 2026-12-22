@@ -120,6 +120,8 @@ export function vectorHelpers(n: Width) {
     return planesUnlessPastRange(n, product, hi(p0).mul(2.0));
   });
 
+  const narrow = fn(`df64_v${n}_narrow`, { a: sT }, ({ a }) => hi(a).add(lo(a)));
+
   const dot = fn(`df64_v${n}_dot`, { a: sT, b: sT }, ({ a, b }) => {
     const products = Let(twoProdInRange({ a: hi(a), b: hi(b) }));
     const cross = hi(a)
@@ -165,6 +167,7 @@ export function vectorHelpers(n: Width) {
     settle,
     scale,
     mul,
+    narrow,
     dot,
     length,
     normalize,

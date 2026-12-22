@@ -5,7 +5,7 @@ import { eachExpr, eachStmtExpr } from '../../ir/visit.js';
 import type { Expr, FuncDecl, Stmt } from '../../ir/index.js';
 
 const DECLARED = `"use typeshade";
-class Camera { eye: vec3f64; scale: f64 }
+class Camera { eye: vec3f64; scale: f64; }
 declare const camera: uniform<Camera>;
 declare const xs: storage<array<f64>>;
 `;
