@@ -1,5 +1,10 @@
 import { peekingReads } from '../../abstract-const.js';
-import ts from 'typescript';
+import type { Expression, Identifier, PropertyAccessExpression, SourceFile } from 'typescript/ast';
+import {
+  isIdentifier,
+  isParenthesizedExpression,
+  isPropertyAccessExpression,
+} from 'typescript/ast/is';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { irNameOf, type Binding, type LoweringScope } from '../../context.js';
@@ -7,34 +12,34 @@ import { isOptional, optionalAbsence } from '../../optional.js';
 import { narrowingAt } from '../../narrowing.js';
 import { recordedValueType } from './value-types.js';
 
-export const skipParens = (e: ts.Expression): ts.Expression => {
+export const skipParens = (e: Expression): Expression => {
   let x = e;
-  while (ts.isParenthesizedExpression(x)) x = x.expression;
+  while (isParenthesizedExpression(x)) x = x.expression;
   return x;
 };
 
-export function optionalBindingOf(node: ts.Expression, scope: LoweringScope): Binding | undefined {
+export function optionalBindingOf(node: Expression, scope: LoweringScope): Binding | undefined {
   const x = skipParens(node);
-  if (!ts.isIdentifier(x)) return undefined;
+  if (!isIdentifier(x)) return undefined;
   const b = scope.resolve(x.text);
   if (b === undefined || (b.kind !== 'local' && b.kind !== 'param')) return undefined;
   return isOptional(b.type) ? b : undefined;
 }
 
-export function isMemberPath(e: ts.Expression): e is ts.PropertyAccessExpression {
+export function isMemberPath(e: Expression): e is PropertyAccessExpression {
   const x = skipParens(e);
-  if (!ts.isPropertyAccessExpression(x) || x.questionDotToken !== undefined) return false;
+  if (!isPropertyAccessExpression(x) || x.questionDotToken !== undefined) return false;
   let base = skipParens(x.expression);
-  while (ts.isPropertyAccessExpression(base) && base.questionDotToken === undefined) {
+  while (isPropertyAccessExpression(base) && base.questionDotToken === undefined) {
     base = skipParens(base.expression);
   }
-  return ts.isIdentifier(base);
+  return isIdentifier(base);
 }
 
 export function optionalPathOf(
-  node: ts.Expression,
+  node: Expression,
   scope: LoweringScope,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
 ): { readonly type: ShaderType; readonly text: string } | undefined {
   const b = optionalBindingOf(node, scope);
   if (b !== undefined) return { type: b.type, text: node.getText(sourceFile) };
@@ -45,8 +50,8 @@ export function optionalPathOf(
 }
 
 export function narrowedStateOf(
-  sourceFile: ts.SourceFile,
-  id: ts.Identifier | ts.PropertyAccessExpression,
+  sourceFile: SourceFile,
+  id: Identifier | PropertyAccessExpression,
   type?: ShaderType,
 ): 'present' | 'absent' | undefined {
   const n = narrowingAt(sourceFile, id);

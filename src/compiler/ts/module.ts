@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { parseSourceFile } from './program/source-file.js';
 import type {
   BindingDecl,
   ConstDecl,
@@ -9,7 +9,7 @@ import type {
 } from '../../core/ir/nodes.js';
 import { TS_CODES } from './codes.js';
 import { makeDiagnostic } from './diagnostic.js';
-import { hasUseTypeshadeDirective } from './directive.js';
+import { directiveStatementOf } from './directive-statement.js';
 import { compileTsProgram } from './source-file.js';
 import { emittedStructDecls } from './structs.js';
 import type { DeclaredSymbol } from './symbols.js';
@@ -61,8 +61,8 @@ export function compileTsSources(
   const record = new Map(inputs.map((f) => [f.fileName, f.source]));
   const shaders: typeof inputs = [];
   for (const f of inputs) {
-    const sf = ts.createSourceFile(f.fileName, f.source, ts.ScriptTarget.Latest, true);
-    if (hasUseTypeshadeDirective(sf)) {
+    const sf = parseSourceFile(f.fileName, f.source);
+    if (directiveStatementOf(sf) !== undefined) {
       shaders.push(f);
       continue;
     }
@@ -79,12 +79,7 @@ export function compileTsSources(
   const entryName = entry === undefined ? inputs[0]?.fileName : normalizePath(entry);
   const entryFile = inputs.find((f) => f.fileName === entryName);
   if (entryFile === undefined) {
-    const anchor = ts.createSourceFile(
-      inputs[0]?.fileName ?? 'typeshade',
-      inputs[0]?.source ?? '',
-      ts.ScriptTarget.Latest,
-      true,
-    );
+    const anchor = parseSourceFile(inputs[0]?.fileName ?? 'typeshade', inputs[0]?.source ?? '');
     diagnostics.push(
       makeDiagnostic(
         anchor,

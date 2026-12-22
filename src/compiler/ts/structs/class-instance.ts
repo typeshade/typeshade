@@ -1,4 +1,6 @@
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type { ClassDeclaration, Identifier } from 'typescript/ast';
+import { isDecorator } from 'typescript/ast/is';
 import { structT } from '../../../core/ir/types.js';
 import { checkAttributeName } from '../builtin-check.js';
 import { isStaticMember } from '../class-names/member-modifiers.js';
@@ -16,10 +18,10 @@ import type { CollectionState } from './collection-state.js';
 import { diag } from './diagnostics.js';
 import { basesOf } from './inheritance.js';
 
-function refuseClassDecorators(state: CollectionState, stmt: ts.ClassDeclaration): void {
+function refuseClassDecorators(state: CollectionState, stmt: ClassDeclaration): void {
   const { sourceFile, diagnostics } = state;
   for (const d of stmt.modifiers ?? []) {
-    if (!ts.isDecorator(d)) continue;
+    if (!isDecorator(d)) continue;
     checkAttributeName(diagnostics, sourceFile, d, 'a class');
     const text = d.getText(sourceFile);
     if (/@std140/.test(text) || /@align/.test(text)) {
@@ -31,7 +33,7 @@ function refuseClassDecorators(state: CollectionState, stmt: ts.ClassDeclaration
   }
 }
 
-function classMembersOf(stmt: ts.ClassDeclaration, build: ClassBuild): ClassMembers | undefined {
+function classMembersOf(stmt: ClassDeclaration, build: ClassBuild): ClassMembers | undefined {
   const { methods, accessors, ctor, fieldInits, paramProps } = build;
   return methods.length > 0 || accessors.length > 0 || ctor !== undefined || fieldInits.length > 0
     ? { node: stmt, methods, accessors, ctor, fieldInits, paramProps }
@@ -49,7 +51,7 @@ function isNamespaceClass(build: ClassBuild): true | undefined {
 
 export function collectClassInstance(
   state: CollectionState,
-  stmt: ts.ClassDeclaration & { name: ts.Identifier },
+  stmt: ClassDeclaration & { name: Identifier },
   written: string,
   instance: StructInstance,
   isFirstCase: boolean,
@@ -69,7 +71,7 @@ export function collectClassInstance(
     if (heritage === undefined) return;
     for (const body of heritage.bodies) checkClassMemberShapes(state, body);
     const isAbstract =
-      (stmt.modifiers?.some((m) => m.kind === ts.SyntaxKind.AbstractKeyword) ?? false) || undefined;
+      (stmt.modifiers?.some((m) => m.kind === SyntaxKind.AbstractKeyword) ?? false) || undefined;
     const before = diagnostics.length;
     const build = new ClassBuild(state, structName, shownName);
     for (const member of mixedMembers(

@@ -1,0 +1,73 @@
+import type { Node, Statement } from 'typescript/ast';
+import { isFunctionDeclaration, isIdentifier } from 'typescript/ast/is';
+import type { Symbol } from 'typescript/sync';
+import type { LinkSymbols } from './link-symbols.js';
+import { declaredNames, fixedNameOf, isTopLevelDeclaration, topStatementOf } from './statements.js';
+import type { ProgramFile, Unit } from './types.js';
+
+export interface Units {
+  readonly units: readonly Unit[];
+  readonly unitOfStatement: ReadonlyMap<Statement, Unit>;
+  readonly overloadsOf: ReadonlyMap<Unit, readonly Unit[]>;
+  unitsOf(symbol: Symbol): Unit[];
+  topNameOf(symbol: Symbol): { unit: Unit; name: string } | undefined;
+}
+
+function overloadGroups(units: readonly Unit[]): Map<Unit, readonly Unit[]> {
+  const overloadsOf = new Map<Unit, readonly Unit[]>();
+  const groups = new Map<string, Unit[]>();
+  for (const u of units) {
+    if (!isFunctionDeclaration(u.stmt) || u.names.length !== 1) continue;
+    const k = `${u.file.name}\0${u.names[0]!.text}`;
+    groups.set(k, [...(groups.get(k) ?? []), u]);
+  }
+  for (const group of groups.values()) {
+    for (const u of group) {
+      overloadsOf.set(u, group);
+      for (const other of group) if (other !== u) u.refs.add(other);
+    }
+  }
+  return overloadsOf;
+}
+
+export function unitsOfFiles(files: readonly ProgramFile[], symbols: LinkSymbols): Units {
+  const units: Unit[] = [];
+  const unitOfStatement = new Map<Statement, Unit>();
+  for (const f of files) {
+    for (const stmt of f.sf.statements) {
+      const names = declaredNames(stmt);
+      if (names.length === 0) continue;
+      const unit: Unit = { file: f, stmt, names, fixedName: fixedNameOf(stmt), refs: new Set() };
+      units.push(unit);
+      unitOfStatement.set(stmt, unit);
+    }
+  }
+  const unitOfDeclaration = (declaration: Node): Unit | undefined => {
+    const stmt = topStatementOf(declaration);
+    return stmt === undefined ? undefined : unitOfStatement.get(stmt);
+  };
+  return {
+    units,
+    unitOfStatement,
+    overloadsOf: overloadGroups(units),
+    unitsOf(symbol) {
+      const out: Unit[] = [];
+      for (const d of symbols.declarationsOf(symbol)) {
+        const u = unitOfDeclaration(d);
+        if (u !== undefined && !out.includes(u)) out.push(u);
+      }
+      return out;
+    },
+    topNameOf(symbol) {
+      for (const d of symbols.declarationsOf(symbol)) {
+        if (!isTopLevelDeclaration(d)) continue;
+        const unit = unitOfDeclaration(d);
+        const name = (d as { name?: Node }).name;
+        if (unit !== undefined && name !== undefined && isIdentifier(name)) {
+          return { unit, name: name.text };
+        }
+      }
+      return undefined;
+    },
+  };
+}

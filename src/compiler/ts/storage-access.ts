@@ -1,5 +1,5 @@
 // Implements: Rule 6.2 (docs/language-design.md; traced in reqs/).
-import type ts from 'typescript';
+import type { Declaration, SourceFile } from 'typescript/ast';
 import { stageOf, type BindingDecl, type FuncDecl, type ModuleDecl } from '../../core/ir/nodes.js';
 import { fnWrites } from '../../core/passes/effects.js';
 import { reachFrom } from '../../core/passes/stage-bindings.js';
@@ -10,12 +10,14 @@ import type { CompileTsSourceResult } from './source-file.js';
 import type { DeclaredSymbol } from './symbols.js';
 import { settleUseInference } from './use-inference.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
+import { writtenNameOf } from './lower/declared-function.js';
+import { fileRunTable } from './source-file/run-state.js';
 
 type StorageAccess = 'read' | 'read_write';
 
-const DECISIONS = new WeakMap<ts.SourceFile, Map<string, StorageAccess>>();
+const DECISIONS = fileRunTable<Map<string, StorageAccess>>();
 
-export function inferredStorageAccess(sourceFile: ts.SourceFile, name: string): StorageAccess {
+export function inferredStorageAccess(sourceFile: SourceFile, name: string): StorageAccess {
   let table = DECISIONS.get(sourceFile);
   if (table === undefined) DECISIONS.set(sourceFile, (table = new Map()));
   if (!table.has(name)) table.set(name, 'read_write');
@@ -23,7 +25,7 @@ export function inferredStorageAccess(sourceFile: ts.SourceFile, name: string): 
 }
 
 export function settleLoweredStorageAccess(
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   lowered: { funcs: FuncDecl[]; bindings: BindingDecl[]; symbols: DeclaredSymbol[] },
   diagnostics: readonly TsCompilerDiagnostic[],
 ): void {
@@ -32,7 +34,7 @@ export function settleLoweredStorageAccess(
 }
 
 function giveSettledAccess(
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   { funcs, bindings, symbols }: Parameters<typeof settleLoweredStorageAccess>[1],
 ): void {
   settleStorageAccess(sourceFile, { funcs, bindings });
@@ -49,7 +51,7 @@ function giveSettledAccess(
 }
 
 function dropDeadStorageWriters(
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   funcs: FuncDecl[],
   bindings: readonly BindingDecl[],
 ): void {
@@ -67,10 +69,7 @@ function dropDeadStorageWriters(
   for (const f of dead) funcs.splice(funcs.indexOf(f), 1);
 }
 
-export function isInferredStorageAccess(
-  sourceFile: ts.SourceFile | undefined,
-  name: string,
-): boolean {
+export function isInferredStorageAccess(sourceFile: SourceFile | undefined, name: string): boolean {
   return sourceFile !== undefined && (DECISIONS.get(sourceFile)?.has(name) ?? false);
 }
 
@@ -97,7 +96,7 @@ function writtenByRoots(
 }
 
 function settleStorageAccess(
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   result: Pick<CompileTsSourceResult, 'funcs' | 'bindings'>,
 ) {
   const table = DECISIONS.get(sourceFile);
@@ -117,7 +116,7 @@ function settleStorageAccess(
   return changed;
 }
 
-export function settleInference(sourceFile: ts.SourceFile, result: CompileTsSourceResult) {
+export function settleInference(sourceFile: SourceFile, result: CompileTsSourceResult) {
   const numbers = settleUseInference(sourceFile);
   if (numbers) {
     const table = DECISIONS.get(sourceFile);
@@ -130,16 +129,16 @@ export function settleInference(sourceFile: ts.SourceFile, result: CompileTsSour
 export function checkVertexReadsWritten(
   funcs: readonly FuncDecl[],
   bindings: readonly BindingDecl[],
-  nodeByName: ReadonlyMap<string, ts.NamedDeclaration>,
-  sourceFile: ts.SourceFile,
+  nodeByName: ReadonlyMap<string, Declaration>,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): void {
   const elsewhere = writtenByRoots(funcs, bindings, (f) => isRoot(f) && stageOf(f) !== 'vertex');
   const module = moduleOf(funcs, bindings);
   const writes = fnWrites(module);
   for (const entry of funcs.filter((f) => stageOf(f) === 'vertex')) {
-    const node = nodeByName.get(entry.name);
-    if (node?.name === undefined) continue;
+    const anchor = writtenNameOf(nodeByName.get(entry.name));
+    if (anchor === undefined) continue;
     const own = writes.get(entry.name) ?? new Set<string>();
     for (const name of reachFrom(module, [entry]).bindings) {
       if (bindings.find((b) => b.name === name)?.space !== 'storage') continue;
@@ -148,7 +147,7 @@ export function checkVertexReadsWritten(
         diagnostics.push(
           makeDiagnostic(
             sourceFile,
-            node.name,
+            anchor,
             `WebGPU allows no writable storage buffer in the vertex stage, and the vertex entry ` +
               `"${entry.name}" writes "${name}": write it from a compute or fragment entry, or ` +
               `give the vertex stage a separate binding.`,
@@ -159,7 +158,7 @@ export function checkVertexReadsWritten(
         diagnostics.push(
           makeDiagnostic(
             sourceFile,
-            node.name,
+            anchor,
             `WebGPU allows no writable storage buffer in the vertex stage, and the module writes ` +
               `"${name}" that the vertex entry "${entry.name}" reads: give the vertex stage a ` +
               `separate binding, or declare "${name}" readonly and write nothing to it.`,
@@ -174,7 +173,7 @@ export function checkVertexReadsWritten(
         diagnostics.push(
           makeDiagnostic(
             sourceFile,
-            node.name,
+            anchor,
             `WebGPU allows no writable storage buffer in the vertex stage, and "${name}" is ` +
               `declared "read_write" while the vertex entry "${entry.name}" reads it: remove the ` +
               `"read_write" argument from "${name}", or give the vertex stage a separate binding.`,

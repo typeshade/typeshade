@@ -1,5 +1,9 @@
-import type ts from 'typescript';
+import type { SourceFile } from 'typescript/ast';
 import type { CompileTsSourceResult } from '../../compiler/ts/source-file.js';
+import type {
+  HostedCompile,
+  ProjectedAnnotations,
+} from '../../compiler/ts/source-file/program-types.js';
 import type { ImportHooks } from '../../compiler/ts/link.js';
 import type {
   TypeshadeCompiledOutput,
@@ -16,8 +20,35 @@ import type {
 } from '../types.js';
 
 /**
+ * Configuration for a `createTypeshadeLanguageService` instance (design doc §4).
+ */
+export interface TypeshadeLanguageServiceHost {
+  /** Ambient declarations for the TypeShade globals (`f32`, `vec4`, `uniform<T>`, `@vertex`, and
+   * the rest of the authoring vocabulary). Defaults to the bundled `SHADE_DTS`. */
+  readonly ambientLib?: string;
+  /** The uri of a file the adapter wrote the ambient declarations to, byte for byte the text the
+   * host serves (`ambientLib`, else `SHADE_DTS`), conventionally named `lib.typeshade.d.ts`
+   * (change 0143). A definition in the ambient lib, and the declaration a reference finds there,
+   * are reported at this uri; `positionAt` and `offsetAt` read it as the ambient lib; and it is
+   * never stored as a document, so the vocabulary cannot enter the program twice. Unset, ambient
+   * locations are not reported. The host itself reads and writes no file. */
+  readonly ambientLibUri?: string;
+  /** Resolves an import from a document to another document's uri, for multi-file units.
+   * Default: `resolveSpecifier` (`src/compiler/ts/specifier.ts`), the rule the compiler follows
+   * an import by too: a relative path against the importing document's directory, `.js` and
+   * `.mjs` read as `.ts`, and `.ts` appended to any other path; any other specifier a package,
+   * found in `node_modules` from the document's directory up and read through its
+   * `package.json` (proposal 0024). */
+  readonly resolveImport?: (fromUri: string, specifier: string) => string | undefined;
+  /** Reads a document the adapter has not opened itself (an imported file), and a package's
+   * `package.json`, which the default `resolveImport` reads to find a package. Return
+   * `undefined` when the uri is unknown; the import is then reported as unresolved. */
+  readonly readDocument?: (uri: string) => string | undefined;
+}
+
+/**
  * The full editor-neutral, document-based Typeshade language service surface (design doc §4).
- * One instance owns one `ts.LanguageService` over its own document store; adapters (Monaco,
+ * One instance owns one TypeScript program over its own document store; adapters (Monaco,
  * LSP) send text and positions and read back data — nothing here is asynchronous, and
  * cancellation of a stale request is the adapter's own concern (§8).
  */
@@ -76,10 +107,18 @@ export interface TypeshadeLanguageService {
   offsetAt(uri: string, position: TypeshadePosition): number;
 }
 
+export interface DocumentAnalysis {
+  readonly result: CompileTsSourceResult;
+  readonly tree: SourceFile;
+  readonly fileName: string;
+}
+
 export type AnalyzeSourceFile = (
-  sourceFile: ts.SourceFile,
-  imports?: ImportHooks,
-) => CompileTsSourceResult;
+  text: string,
+  fileName: string,
+  projection: ProjectedAnnotations | undefined,
+  imports: ImportHooks,
+) => HostedCompile;
 
 export interface TypeshadeLanguageServiceTestOptions {
   readonly merge?: boolean;
