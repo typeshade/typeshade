@@ -71,6 +71,10 @@ function forwardDeclaration(
   };
 }
 
+function emittedCallee(scope: LoweringScope, name: string): FuncDecl | undefined {
+  return scope.calleeTable().get(name);
+}
+
 export function heldMemberCalls(
   node: ts.CallExpression,
   held: Expr,
@@ -84,7 +88,7 @@ export function heldMemberCalls(
   const names = functionValueMembers(sourceFile, structName);
   const decls = names.map(
     (name) =>
-      scope.resolveCallee(name) ??
+      emittedCallee(scope, name) ??
       forwardDeclaration(name, functionValueCaptures(sourceFile, structName, name), signature),
   );
   const calls: Expr[] = [];
