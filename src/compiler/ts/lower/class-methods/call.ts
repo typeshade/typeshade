@@ -94,11 +94,10 @@ export function flattenedOwner(expr: Expression, scope: LoweringScope): string |
     }
     return undefined;
   }
-  const joined = parts.join('_');
-  const qualified = scope.qualifiedNamespace(joined);
-  if (qualified !== undefined) return qualified;
-  if (parts.length === 1) return joined;
-  return undefined;
+  const [root, ...members] = parts as [string, ...string[]];
+  if (scope.resolve(root) !== undefined) return undefined;
+  const emitted = [scope.declaredName(root) ?? root, ...members].join('_');
+  return emitted === root || scope.isNamespace(emitted) ? emitted : undefined;
 }
 
 function lowerSuperMethodCall(
@@ -186,6 +185,9 @@ function lowerStaticSuperCall(
   ) {
     return undefined;
   }
+  if (cf?.takesFunctions !== undefined) {
+    return lowerCopyCall(node, cf, undefined, undefined, false, sourceFile, scope, diagnostics);
+  }
   return lowerUserCall(node, decl, sourceFile, scope, diagnostics, { shown: `super.${member}` });
 }
 
@@ -209,7 +211,6 @@ export function lowerClassCall(
   const owner = staticThis ?? flattenedOwner(obj, scope);
   if (
     owner !== undefined &&
-    (staticThis !== undefined || scope.resolve(owner) === undefined) &&
     (scope.structByName(owner) !== undefined || scope.isNamespace(owner))
   ) {
     const name = owner;
@@ -221,7 +222,7 @@ export function lowerClassCall(
         if (decl !== undefined)
           return lowerUserCall(node, decl, sourceFile, scope, diagnostics, { shown });
         const qualified = methodFnName(name, emittedMemberName(member));
-        if (scope.isGenericFunction(qualified)) {
+        if (scope.isGenericDeclaration(qualified)) {
           return lowerGenericCall(node, qualified, shown, sourceFile, scope, diagnostics);
         }
         if (scope.declarationRefused(qualified)) return undefined;

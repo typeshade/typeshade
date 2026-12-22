@@ -1,4 +1,4 @@
-import type { SourceFile } from 'typescript/ast';
+import type { Node, SourceFile } from 'typescript/ast';
 import { isEnumDeclaration } from 'typescript/ast/is';
 import type {
   BindingDecl,
@@ -49,13 +49,13 @@ export function functionScope(
   overrides: readonly OverrideDecl[],
   vars: readonly ModuleVarDecl[],
   sourceFile?: SourceFile,
-  nsPrefix?: string,
+  site?: Node,
 ): LoweringScope {
   const scope = createLoweringScope(callees, symbols);
   if (sourceFile) {
     for (const name of refusedModuleNames(sourceFile)) refusedDeclarationsOf(callees).add(name);
   }
-  scope.setNamespacePrefix(nsPrefix);
+  scope.setSite(site ?? sourceFile);
   scope.setStructs(structs.map((s) => s.decl));
   scope.setClassStructs(structs);
   scope.setPrivateFields(privateFieldTableOf(structs));
@@ -132,7 +132,6 @@ export function lowerParamDefaults(
   symbols: DeclaredSymbolSink | undefined,
   overrides: readonly OverrideDecl[],
   vars: readonly ModuleVarDecl[],
-  nsPrefix?: string,
   final = false,
 ): boolean {
   const nodes = paramDefaultNodes(stub);
@@ -148,7 +147,7 @@ export function lowerParamDefaults(
     overrides,
     vars,
     sourceFile,
-    nsPrefix,
+    nodes[0]![1],
   );
   for (const [i, node] of nodes) {
     const want = stub.params[i]!.type;
