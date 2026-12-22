@@ -141,16 +141,24 @@ describe('Math.fround(x) is f32(x), in both halves', () => {
     );
   });
 
-  it.each(['Math.fround(0)', 'fround(0)', '(Math.fround(0))', 'f32(0)', 'f32(0.0)'])(
-    'keeps a for counter that starts at %s an f32',
-    (start) => {
-      const halves = bothTake(
-        `"use typeshade";\nconst { fround } = Math;\nexport function f(x: f32): f32 {\n  let s = 0.;\n  for (let i = ${start}; i < x; i += 0.5) {\n    s += i;\n  }\n  return s;\n}\n`,
-      );
-      expect(halves.hover('i = ')).toContain('let i: f32');
-      expect(halves.result.eval('f', [1])).toBe(0.5);
-    },
-  );
+  it.each([
+    'Math.fround(0)',
+    'fround(0)',
+    '(Math.fround(0))',
+    '+Math.fround(0)',
+    '+(+fround(0))',
+    'Math.fround(0) as f32',
+    'Math.fround(0) satisfies f32',
+    'Math.fround(0)!',
+    'f32(0)',
+    'f32(0.0)',
+  ])('keeps a for counter that starts at %s an f32', (start) => {
+    const halves = bothTake(
+      `"use typeshade";\nconst { fround } = Math;\nexport function f(x: f32): f32 {\n  let s = 0.;\n  for (let i = ${start}; i < x; i += 0.5) {\n    s += i;\n  }\n  return s;\n}\n`,
+    );
+    expect(halves.hover('i = ')).toContain('let i: f32');
+    expect(halves.result.eval('f', [1])).toBe(0.5);
+  });
 
   it('keeps a for counter that starts at f64(0) an f64', () => {
     const halves = bothTake(

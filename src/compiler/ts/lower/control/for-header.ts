@@ -246,7 +246,17 @@ export function lowerHeaderCounter(
   return { s: 'var', name: irNameOf(bound_), type, init };
 }
 
-function isConversionCall(start: ts.Expression, scope: LoweringScope): boolean {
+function isConversionCall(written: ts.Expression, scope: LoweringScope): boolean {
+  let start = written;
+  while (
+    ts.isParenthesizedExpression(start) ||
+    ts.isAsExpression(start) ||
+    ts.isSatisfiesExpression(start) ||
+    ts.isNonNullExpression(start) ||
+    (ts.isPrefixUnaryExpression(start) && start.operator === ts.SyntaxKind.PlusToken)
+  ) {
+    start = ts.isPrefixUnaryExpression(start) ? start.operand : start.expression;
+  }
   if (!ts.isCallExpression(start)) return false;
   const callee = start.expression;
   if (ts.isPropertyAccessExpression(callee)) {
