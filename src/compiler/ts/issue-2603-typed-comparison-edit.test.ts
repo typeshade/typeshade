@@ -182,7 +182,17 @@ describe('a comparison of a quotient beside a typed integer names an edit that k
       'type, so the "/=" does not say which division it is.';
     const body = (result: string): string =>
       `let k = 5;\n  let z: i32 = k;\n  k /= 2;\n  return ${result};`;
-    bothRefuse(program(body('k > ii ? 1 : 0')), 'TS8003', said);
+    for (const result of [
+      'k > ii ? 1 : 0',
+      '-k < -ii ? 1 : 0',
+      'k * 2 > 4 ? 1 : 0',
+      'Math.max(k, 0) > ii ? 1 : 0',
+      '(ii > 0 ? k : 0) > ii ? 1 : 0',
+    ]) {
+      bothRefuse(program(body(result)), 'TS8003', said);
+    }
+    const held = body('m > 3 ? 1 : 0').replace('return', 'const m = k + 1;\n  return');
+    bothRefuse(program(held), 'TS8003', said);
     const edit = 'Write "let k: i32 = 5" for the integer division.';
     bothRefuse(program(body('i32(k)')), 'TS8003', `${said} ${edit}`);
   });

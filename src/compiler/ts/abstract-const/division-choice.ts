@@ -1,12 +1,10 @@
 import ts from 'typescript';
 import type { DivisionEdit } from '../remedies/contracts.js';
-import { COMPARISONS } from './compared-quotient.js';
 import { onlyConverted } from './converting-readers.js';
 import { declarationOf } from './declaration-of.js';
-import { editedQuotient, parsedEdit, type EditType } from './edited-quotient.js';
+import { editedQuotient, parsedEdit, runtime, type EditType } from './edited-quotient.js';
 import { integerOf, provenNonZero } from './number-of.js';
 import { readersAgree } from './quotient-readers.js';
-import { skipParenUp } from './syntax-lookup.js';
 import { usesOf } from './uses-of.js';
 import { skipParenNodes } from './written-syntax.js';
 
@@ -42,19 +40,17 @@ export function editKeepsValue(
   return onlyConverted(node, type);
 }
 
-function comparedLater(target: ts.Expression): boolean {
+function readersOfTargetAgree(target: ts.Expression, type: 'i32' | 'u32'): boolean {
   const name = skipParenNodes(target);
   const held = ts.isIdentifier(name) ? declarationOf(name.text, name) : undefined;
-  if (held === undefined || !ts.isVariableDeclaration(held)) return false;
-  return usesOf(held).some((id) => {
-    const p = skipParenUp(id).parent;
-    return ts.isBinaryExpression(p) && COMPARISONS.has(p.operatorToken.kind);
-  });
+  if (held === undefined || !ts.isVariableDeclaration(held)) return true;
+  const quotient = { ...runtime(type), truncates: true };
+  return usesOf(held).every((id) => readersAgree(id, quotient));
 }
 
 export function declarationKeepsQuotient(node: ts.BinaryExpression, type: EditType): boolean {
   if (type === 'f32') return true;
-  if (!provenNonZero(node.right) || comparedLater(node.left)) return false;
+  if (!provenNonZero(node.right) || !readersOfTargetAgree(node.left, type)) return false;
   const by = integerOf(node.right);
   return type === 'u32' ? by === undefined || by > 0 : by !== undefined && by !== -1;
 }
