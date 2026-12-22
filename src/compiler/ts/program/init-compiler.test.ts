@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { afterEach, describe, expect, it } from 'bun:test';
+import { afterEach, beforeAll, describe, expect, it } from 'bun:test';
 import { browserLikeHost } from '../../../testing/browser-like-host.js';
 import { compile } from '../compile.js';
 import { compilerHost, replaceCompilerHost } from './compiler-host.js';
@@ -33,6 +33,10 @@ const outputOf = (source: string): unknown => {
   const result = compile(source, { fileName: 'g.shade.ts' });
   return { wgsl: result.wgsl, glsl: result.glsl, diagnostics: result.diagnostics };
 };
+
+beforeAll(() => {
+  resetCompilerTransport();
+});
 
 afterEach(() => {
   resetCompilerTransport();
