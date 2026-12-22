@@ -4,6 +4,8 @@ import { deviceOwners } from '../device-owners.js';
 import type { CallOwner } from '../../core/owner.js';
 import type { Program } from '../program.js';
 import type { Sampler, SamplerOptions, Texture, TextureOptions } from '../resources.js';
+import type { Tier } from '../../core/tiers.js';
+import type { TierRuntime } from './runtimes.js';
 
 type SubmitResult = Awaited<ReturnType<Frame['submit']>>;
 
@@ -15,14 +17,18 @@ export class FrameLayer {
   readonly #submits = new Set<Promise<unknown>>();
 
   constructor(
-    private readonly device: { readonly label: string; readonly owner: CallOwner },
-    private readonly make: () => ProgramRuntime,
+    private readonly device: {
+      readonly label: string;
+      readonly owner: CallOwner;
+      readonly tier: Tier;
+    },
+    private readonly tierRuntime: TierRuntime,
     private readonly refuse?: (what: string) => void,
   ) {}
 
   get runtime(): ProgramRuntime {
     if (this.#runtime === undefined) {
-      this.#runtime = this.make();
+      this.#runtime = this.tierRuntime.make();
       const rhi = (this.#runtime as { rhi?: object }).rhi;
       if (rhi !== undefined) deviceOwners.set(rhi, this.device.owner);
     }
@@ -44,6 +50,10 @@ export class FrameLayer {
       this.#guard(made, ['dispatch', 'draw'], 'a pipeline'),
     );
     return loaded;
+  }
+
+  memoryTexture(at: string, options: TextureOptions) {
+    return this.tierRuntime.memoryTexture?.(at, this.device.tier, options);
   }
 
   texture(options: TextureOptions | object): Texture {

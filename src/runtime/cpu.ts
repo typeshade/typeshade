@@ -9,11 +9,10 @@
 
 import { cpuDevice } from '../rhi/cpu.js';
 import { RuntimeImpl, type ProgramRuntime, type ProgramRuntimeOptions } from './runtime.js';
+import { CpuMemoryTexture } from './runtime/cpu-memory-texture.js';
 
 /** A program runtime on a CPU device of its own. Its `tier` is `'cpu'`. A pass into a canvas takes
  *  the canvas's `2d` context as its target. */
-export function cpuRuntime(
-  options: Pick<ProgramRuntimeOptions, 'consoleBytes'> = {},
-): ProgramRuntime {
-  return new RuntimeImpl(cpuDevice(), options, true) as ProgramRuntime;
+export function cpuRuntime(options: ProgramRuntimeOptions = {}): ProgramRuntime {
+  return new RuntimeImpl(cpuDevice(), options, true, {}, false, CpuMemoryTexture) as ProgramRuntime;
 }

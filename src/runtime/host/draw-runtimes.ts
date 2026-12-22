@@ -89,6 +89,6 @@ export function glRuntimeOf(gl: object): Promise<GlRuntimeImpl> {
 }
 
 export async function cpuRuntimeOf(): Promise<RuntimeImpl> {
-  const { cpuDevice } = await import('../../rhi/cpu.js');
-  return (cpuTier.runtime ??= new RuntimeImpl(cpuDevice(), {}, true));
+  const { cpuRuntime } = await import('../cpu.js');
+  return (cpuTier.runtime ??= cpuRuntime() as RuntimeImpl);
 }

@@ -4,6 +4,12 @@ import { deriveLimits } from '../limits.js';
 import { RuntimeImpl, type ProgramRuntime, type ProgramRuntimeOptions } from '../runtime.js';
 import type { Pack } from '../../core/manifest-types.js';
 import type { DeviceOptions } from './types.js';
+import type { kernelOnlyTexture } from './kernel-only-texture.js';
+
+export interface TierRuntime {
+  readonly make: () => ProgramRuntime;
+  readonly memoryTexture?: typeof kernelOnlyTexture;
+}
 
 export type FrameOptions = ProgramRuntimeOptions & {
   readonly programs?: readonly Pack[] | undefined;
@@ -31,25 +37,35 @@ export function derivedLimits(options: FrameOptions): Record<string, number> {
   return deriveLimits(options.programs ?? [], options.emit !== undefined);
 }
 
-export const webgpuRuntime =
-  (gpu: object, options: FrameOptions, openedByDevice = false) =>
-  (): ProgramRuntime =>
-    new RuntimeImpl(webgpuDevice(gpu), options, false, adapterLimitsOf(gpu), openedByDevice);
+export const webgpuRuntime = (
+  gpu: object,
+  options: FrameOptions,
+  openedByDevice = false,
+): TierRuntime => ({
+  make: () =>
+    new RuntimeImpl(webgpuDevice(gpu), options, false, adapterLimitsOf(gpu), openedByDevice),
+});
 
-export async function cpuRuntime(options: FrameOptions): Promise<() => ProgramRuntime> {
-  const { cpuDevice } = await import('../../rhi/cpu.js');
-  return () => new RuntimeImpl(cpuDevice(), options, true);
+export async function cpuRuntime(options: FrameOptions): Promise<TierRuntime> {
+  const [{ cpuRuntime: make }, { kernelOnlyTexture }] = await Promise.all([
+    import('../cpu.js'),
+    import('./kernel-only-texture.js'),
+  ]);
+  return { make: () => make(options), memoryTexture: kernelOnlyTexture };
 }
 
 export async function webgl2Runtime(
   gl: WebGL2RenderingContext,
   options: FrameOptions,
-): Promise<() => ProgramRuntime> {
+): Promise<TierRuntime> {
   for (const name of ['console', 'consoleBytes', 'emit'] as const)
     if (options[name] !== undefined)
       throw new TypeError(
         `createDevice({ ${name} }): recording console calls is not supported yet on the WebGL2 tier of a Device (Rule 11.9); omit ${name}, or prefer a tier that records.`,
       );
-  const { GlRuntimeImpl } = await import('../gl.js');
-  return () => new GlRuntimeImpl(gl);
+  const [{ GlRuntimeImpl }, { kernelOnlyTexture }] = await Promise.all([
+    import('../gl.js'),
+    import('./kernel-only-texture.js'),
+  ]);
+  return { make: () => new GlRuntimeImpl(gl), memoryTexture: kernelOnlyTexture };
 }
