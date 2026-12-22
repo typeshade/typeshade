@@ -4,9 +4,10 @@ import { calleeAt } from '../callee-at.js';
 interface Arrival {
   readonly sites: ReadonlySet<ts.Node>;
   readonly always: boolean;
+  readonly inputs: ReadonlySet<ts.Node>;
 }
 
-export type Decision = boolean | 'free' | 'bound';
+export type Decision = boolean | 'bound' | ReadonlySet<ts.Node>;
 
 type Decide = (condition: ts.Expression) => Decision;
 
@@ -19,9 +20,21 @@ const within = (n: ts.Node, outer: ts.Node): boolean => n.pos >= outer.pos && n.
 const join = (a: State, b: State): State =>
   a === undefined || b === undefined
     ? (a ?? b)
-    : { sites: new Set([...a.sites, ...b.sites]), always: a.always && b.always };
+    : {
+        sites: new Set([...a.sites, ...b.sites]),
+        always: a.always && b.always,
+        inputs: new Set([...a.inputs, ...b.inputs]),
+      };
 
-const sometimes = (s: State): State => s && { ...s, always: false };
+export const overlap = (a: ReadonlySet<ts.Node>, b: ReadonlySet<ts.Node>): boolean =>
+  [...a].some((x) => b.has(x));
+
+function under(s: State, known: Decision, wanted: boolean): State {
+  if (s === undefined || known === wanted) return s;
+  if (typeof known === 'boolean') return undefined;
+  if (known === 'bound' || overlap(s.inputs, known)) return { ...s, always: false };
+  return { ...s, inputs: new Set([...s.inputs, ...known]) };
+}
 
 export function enclosingFunction(n: ts.Node): ts.SignatureDeclaration | undefined {
   for (let p: ts.Node | undefined = n.parent; p !== undefined; p = p.parent) {
@@ -41,22 +54,19 @@ function leaves(n: ts.Node): boolean {
 
 const bare = (e: ts.Node): ts.Node => (ts.isParenthesizedExpression(e) ? bare(e.expression) : e);
 
-function guarded(at: ts.Node, stop: ts.Node, decide: Decide): boolean | undefined {
-  let always = true;
-  const arm = (condition: ts.Expression, wanted: boolean): boolean => {
-    const known = decide(condition);
-    if (known === 'bound') always = false;
-    return typeof known === 'string' || known === wanted;
+function guarded(at: ts.Node, stop: ts.Node, ins: Arrival, decide: Decide): State {
+  let state: State = ins;
+  const arm = (condition: ts.Expression, wanted: boolean): void => {
+    state = under(state, decide(condition), wanted);
   };
   for (let n = at; n !== stop && n.parent !== undefined; n = n.parent) {
     const p = n.parent;
-    let reached = true;
     if (ts.isConditionalExpression(p) && n !== p.condition) {
-      reached = arm(p.condition, n === p.whenTrue);
+      arm(p.condition, n === p.whenTrue);
     } else if (ts.isBinaryExpression(p) && n === p.right) {
       const k = p.operatorToken.kind;
-      if (k === ts.SyntaxKind.AmpersandAmpersandToken) reached = arm(p.left, true);
-      else if (k === ts.SyntaxKind.BarBarToken) reached = arm(p.left, false);
+      if (k === ts.SyntaxKind.AmpersandAmpersandToken) arm(p.left, true);
+      else if (k === ts.SyntaxKind.BarBarToken) arm(p.left, false);
     } else if (
       ts.isCallExpression(p) &&
       ts.isIdentifier(p.expression) &&
@@ -66,11 +76,10 @@ function guarded(at: ts.Node, stop: ts.Node, decide: Decide): boolean | undefine
       n !== p.arguments[2] &&
       n !== p.expression
     ) {
-      reached = arm(p.arguments[2]!, n === p.arguments[1]);
+      arm(p.arguments[2]!, n === p.arguments[1]);
     }
-    if (!reached) return undefined;
   }
-  return always;
+  return state;
 }
 
 type Loop = ts.ForStatement | ts.WhileStatement | ts.ForInOrOfStatement;
@@ -100,21 +109,14 @@ class Walk {
       inside.length === 0 ? ins : { ...ins, sites: new Set([...ins.sites, ...inside]) };
     for (const t of this.targets) {
       if (!within(t, e)) continue;
-      const always = guarded(t, e, this.decide);
-      if (always === undefined) continue;
-      this.found.set(t, join(this.found.get(t), { ...during, always: during.always && always })!);
+      const here = guarded(t, e, during, this.decide);
+      if (here !== undefined) this.found.set(t, join(this.found.get(t), here)!);
     }
     return this.sites.includes(top) ? { ...during, sites: new Set([top]) } : during;
   }
 
   declarations(list: ts.VariableDeclarationList, ins: State): State {
     return list.declarations.reduce((s, d) => this.piece(d, s, d), ins);
-  }
-
-  branch(condition: ts.Expression, wanted: boolean, ins: State): State {
-    const known = this.decide(condition);
-    if (known === 'bound') return sometimes(ins);
-    return known === 'free' || known === wanted ? ins : undefined;
   }
 
   loop(s: Loop, ins: Arrival): State {
@@ -127,32 +129,34 @@ class Walk {
         : this.piece(s.initializer, start);
     }
     if (each) start = this.piece(s.expression, start);
-    const bound = condition !== undefined && this.decide(condition) === 'bound';
+    const known = condition === undefined || this.decide(condition);
+    const entry = each && typeof known === 'boolean' ? 'bound' : known;
     let head = start!;
     for (;;) {
-      const [again, exit] = this.turn(s, each ? undefined : condition, bound, head);
+      const [again, exit] = this.turn(s, each ? undefined : condition, entry, head);
       const next = join(head, again)!;
       if (next.sites.size === head.sites.size) {
         const out = join(again, exit);
-        const steady = bound ? !leaves(s.statement) : out === undefined ? false : out.always;
-        return { ...join(next, exit)!, always: head.always && steady };
+        const { always, inputs } = leaves(s.statement)
+          ? (out ?? { always: false, inputs: head.inputs })
+          : head;
+        return { ...join(next, exit)!, always, inputs };
       }
-      head = { ...next, always: head.always };
+      head = { ...next, always: head.always, inputs: head.inputs };
     }
   }
 
   private turn(
     s: Loop,
     condition: ts.Expression | undefined,
-    bound: boolean,
+    entry: Decision,
     head: Arrival,
   ): readonly [State, State] {
     this.breaks.push(undefined);
     this.continues.push(undefined);
     let inner: State = this.piece(condition, head);
     if (ts.isForOfStatement(s) || ts.isForInStatement(s)) inner = this.piece(s.initializer, inner);
-    if (condition !== undefined) inner = this.branch(condition, true, inner);
-    else if (bound) inner = sometimes(inner);
+    inner = under(inner, entry, true);
     const skipped = inner === undefined ? head : undefined;
     inner = join(this.statement(s.statement, inner), this.continues.pop());
     if (ts.isForStatement(s)) inner = this.piece(s.incrementor, inner);
@@ -161,8 +165,8 @@ class Walk {
 
   cases(s: ts.SwitchStatement, ins: State): State {
     const start = this.piece(s.expression, ins)!;
-    const bound = this.decide(s.expression) !== 'free';
-    const entry = bound ? sometimes(start) : start;
+    const known = this.decide(s.expression);
+    const entry = under(start, typeof known === 'boolean' ? 'bound' : known, true);
     this.breaks.push(undefined);
     let through: State;
     for (const c of s.caseBlock.clauses) {
@@ -171,7 +175,9 @@ class Walk {
     }
     const out = join(through, this.breaks.pop());
     const all = s.caseBlock.clauses.some(ts.isDefaultClause) ? out : join(out, entry);
-    return all && bound ? { ...all, always: start.always && !this.exits(s.caseBlock) } : all;
+    return all === undefined || this.exits(s.caseBlock)
+      ? all
+      : { ...all, always: start.always, inputs: start.inputs };
   }
 
   private exits(n: ts.Node): boolean {
@@ -216,14 +222,16 @@ class Walk {
   }
 
   private choice(s: ts.IfStatement, ins: State): State {
-    const start = this.piece(s.expression, ins);
+    const start = this.piece(s.expression, ins)!;
     const known = this.decide(s.expression);
-    const then = this.statement(s.thenStatement, this.branch(s.expression, true, start));
-    const no = this.branch(s.expression, false, start);
+    const then = this.statement(s.thenStatement, under(start, known, true));
+    const no = under(start, known, false);
     const other = s.elseStatement === undefined ? no : this.statement(s.elseStatement, no);
     if (typeof known === 'boolean') return known ? then : other;
     const out = join(then, other);
-    return known === 'free' ? out : out && { ...out, always: start!.always && !leaves(s) };
+    return out === undefined || leaves(s)
+      ? out
+      : { ...out, always: start.always, inputs: start.inputs };
   }
 }
 
@@ -236,7 +244,11 @@ export function arrivals(
   const body = (fn as ts.FunctionLikeDeclaration).body;
   if (body === undefined || !targets.every((t) => within(t, body))) return 'unread';
   const walk = new Walk(targets, sites, decide);
-  const ins: Arrival = { sites: new Set(sites.filter(ts.isParameter)), always: true };
+  const ins: Arrival = {
+    sites: new Set(sites.filter(ts.isParameter)),
+    always: true,
+    inputs: new Set(),
+  };
   try {
     if (ts.isBlock(body)) walk.statement(body, ins);
     else walk.piece(body, ins);

@@ -36,9 +36,10 @@ export interface ValueReads {
   readonly writtenTypeText: (d: Held, sf: ts.SourceFile) => string | undefined;
 }
 
-const STEPS = 20000;
+const STEPS = 5000;
 const DEPTH = 200;
-const undecided = (): 'free' => 'free';
+const NO_INPUT: ReadonlySet<ts.Node> = new Set();
+const undecided = (): ReadonlySet<ts.Node> => NO_INPUT;
 
 const COMPONENTS = /^(?:[xyzw]{1,4}|[rgba]{1,4})$/;
 const componentIndex = (c: string): number =>

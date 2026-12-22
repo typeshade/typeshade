@@ -155,6 +155,11 @@ const REFUSED: readonly Refused[] = [
     'k',
     'function select(a: i32, b: i32, c: bool): i32 {\n  return c ? a : b;\n}',
   ],
+  [
+    'a sum behind conditions on two inputs',
+    'if (ii > 0) {\n    return 1.;\n  }\n  if (f > 1.) {\n    return f32(abs(k + 0));\n  }\n  return 1.;',
+    'k + 0',
+  ],
 ];
 
 const MOST = 2147483648;
@@ -371,6 +376,23 @@ const TAKEN: readonly Taken[] = [
     'return f32(g(k));',
     0,
     'function g(p: i32): i32 {\n  const a: array<i32, 2> = [1, 2];\n  const q = (x: i32): i32 => abs(p) + x;\n  if (p == -2147483648) {\n    return 0;\n  }\n  return a.map(q)[0];\n}',
+  ],
+  [
+    'a parameter behind a mask that the minimum turns to 0',
+    'return f32(g(k, f));',
+    0,
+    'function g(p: i32, x: f32): i32 {\n  const w = p == -2147483648 ? 0 : 1;\n  if (x * f32(w) > 0.5) {\n    return abs(p);\n  }\n  return 0;\n}',
+  ],
+  [
+    'a sum behind two conditions that exclude each other',
+    'if (ii < 0) {\n    return 1.;\n  }\n  if (ii < -3) {\n    return f32(abs(k + 0));\n  }\n  return 1.;',
+    1,
+  ],
+  [
+    'a parameter that the call and the function guard on one input',
+    'return ii < 0 ? f32(g(k, ii)) : 0.;',
+    3,
+    'function g(p: i32, x: i32): i32 {\n  if (x < 0) {\n    return 3;\n  }\n  return abs(p);\n}',
   ],
 ];
 

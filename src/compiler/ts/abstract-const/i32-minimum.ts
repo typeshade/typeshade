@@ -1,5 +1,5 @@
 import ts from 'typescript';
-import { arrivals, enclosingFunction } from './known-value/arrival.js';
+import { arrivals, enclosingFunction, overlap } from './known-value/arrival.js';
 import { KnownValues, type ValueReads } from './known-value/known-value.js';
 import { callsOf, type Call } from './known-value/calls.js';
 import { decisionOf } from './known-value/run-time.js';
@@ -21,7 +21,7 @@ const inChain = (call: Call | undefined, fn: ts.Node | undefined): boolean =>
 const outermostSite = (call: Call | undefined): ts.Node | undefined =>
   call?.from === undefined ? call?.site : outermostSite(call.from);
 
-type Reached = 'always' | 'sometimes' | 'never';
+type Reached = ReadonlySet<ts.Node> | 'sometimes' | 'never';
 
 function reached(
   n: ts.Node,
@@ -30,20 +30,24 @@ function reached(
   seen: ReadonlySet<ts.Node> = new Set(),
 ): Reached {
   const fn = enclosingFunction(n);
-  if (fn === undefined) return 'always';
+  if (fn === undefined) return new Set();
   if (seen.has(fn)) return 'sometimes';
   const found = arrivals(fn, [n], [], decisionOf(values, call));
   const here = found === 'unread' ? undefined : found.get(n);
   if (found !== 'unread' && here === undefined) return 'never';
   const inside = new Set([...seen, fn]);
-  let up: readonly Reached[] = ['always'];
+  let up: readonly Reached[] = [new Set()];
   if (call?.fn === fn) up = [reached(call.site, call.from, values)];
   else if (enclosingFunction(fn) !== undefined) {
     const sites = callsOf(fn);
     up = sites.length === 0 ? ['sometimes'] : sites.map((at) => reached(at, call, values, inside));
   }
   if (up.every((r) => r === 'never')) return 'never';
-  return here?.always === true && up.includes('always') ? 'always' : 'sometimes';
+  if (here?.always !== true) return 'sometimes';
+  for (const r of up) {
+    if (typeof r !== 'string' && !overlap(r, here.inputs)) return new Set([...r, ...here.inputs]);
+  }
+  return 'sometimes';
 }
 
 const isDirect = (e: ts.Expression): boolean => {
@@ -73,7 +77,8 @@ export function provesI32Minimum(arg: ts.Expression, reads: MinimumReads): boole
     let callees = values.freeIn(arg, call);
     if (minimumIn(arg, call, values)) {
       const r = reached(arg, call, values);
-      if (r === 'always' || (r === 'sometimes' && call === undefined && isDirect(arg))) return true;
+      if (typeof r !== 'string' || (r === 'sometimes' && call === undefined && isDirect(arg)))
+        return true;
       const outermost = enclosingFunction(outermostSite(call) ?? arg);
       callees = new Set(r === 'sometimes' && outermost !== undefined ? [outermost] : []);
     }

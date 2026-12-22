@@ -16,6 +16,7 @@ export interface Tuple {
 export type Value = Scalar | Tuple | undefined;
 
 export const I32_MINIMUM = -2147483648;
+const EXACT_F32 = 16777216;
 
 export const isTuple = (v: Value): v is Tuple => v !== undefined && 'parts' in v;
 export const isScalar = (v: Value): v is Scalar => v !== undefined && 'bits' in v;
@@ -117,7 +118,8 @@ export function compared(k: ts.SyntaxKind, a: Value, b: Value): boolean | undefi
   if (!isScalar(a) || !isScalar(b)) return undefined;
   const kind = commonKind(a.kind, b.kind);
   if (kind === undefined || kind === 'bool') return undefined;
-  if (kind === 'number' && (a.bits < 0 || b.bits < 0)) return undefined;
+  if (kind === 'number' && ![a.bits, b.bits].every((x) => x >= 0 && x < EXACT_F32))
+    return undefined;
   const [x, y] = kind === 'u32' ? [a.bits >>> 0, b.bits >>> 0] : [a.bits, b.bits];
   switch (k) {
     case ts.SyntaxKind.EqualsEqualsToken:

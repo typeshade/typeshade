@@ -1,9 +1,10 @@
 import ts from 'typescript';
 import { calleeAt } from '../callee-at.js';
 import { exportedFunction } from '../exported.js';
+import { identifiersNamed } from '../syntax-lookup.js';
 import { skipParenNodes } from '../written-syntax.js';
 import { enclosingFunction, type Decision } from './arrival.js';
-import { callsOf, givenTo, type Call } from './calls.js';
+import { givenTo, type Call } from './calls.js';
 import type { KnownValues } from './known-value.js';
 import { compared, I32_MINIMUM, isScalar, truth, type Value } from './value.js';
 
@@ -21,12 +22,31 @@ const together = (sources: readonly Source[]): Source =>
 const takesAnyInput = (fn: ts.SignatureDeclaration): boolean =>
   enclosingFunction(fn) === undefined &&
   ts.isFunctionDeclaration(fn) &&
-  (callsOf(fn).length === 0 || exportedFunction(fn, fn.getSourceFile()));
+  fn.name !== undefined &&
+  (identifiersNamed(fn.getSourceFile(), fn.name.text).length === 1 ||
+    exportedFunction(fn, fn.getSourceFile()));
+
+const MIXES: ReadonlySet<ts.SyntaxKind> = new Set([
+  ts.SyntaxKind.PlusToken,
+  ts.SyntaxKind.MinusToken,
+  ts.SyntaxKind.LessThanToken,
+  ts.SyntaxKind.LessThanEqualsToken,
+  ts.SyntaxKind.GreaterThanToken,
+  ts.SyntaxKind.GreaterThanEqualsToken,
+  ts.SyntaxKind.EqualsEqualsToken,
+  ts.SyntaxKind.EqualsEqualsEqualsToken,
+  ts.SyntaxKind.ExclamationEqualsToken,
+  ts.SyntaxKind.ExclamationEqualsEqualsToken,
+]);
+
+const unmixed = (sources: readonly Source[]): Source =>
+  sources.every((s) => s === 'run time') ? 'run time' : 'bound';
 
 const isLogical = (k: ts.SyntaxKind): boolean =>
   k === ts.SyntaxKind.AmpersandAmpersandToken || k === ts.SyntaxKind.BarBarToken;
 
 class Sources {
+  readonly inputs = new Set<ts.Node>();
   private readonly variables = new Map<ts.Node, Source>();
 
   constructor(private readonly values: KnownValues) {}
@@ -59,7 +79,7 @@ class Sources {
         ? this.condition(side, call)
         : this.of(side, call),
     );
-    return together(sides);
+    return MIXES.has(k) ? together(sides) : unmixed(sides);
   }
 
   condition(e: ts.Expression, call: Call | undefined): Source {
@@ -72,7 +92,7 @@ class Sources {
     if (calleeAt(name, n, Infinity) !== undefined || this.values.declared(n.expression)) {
       return 'bound';
     }
-    return together(n.arguments.map((a) => this.of(a, call)));
+    return unmixed(n.arguments.map((a) => this.of(a, call)));
   }
 
   private named(id: ts.Identifier, call: Call | undefined): Source {
@@ -90,7 +110,10 @@ class Sources {
     const type = d.type?.getText().replace(/\s/g, '') ?? 'number';
     if (!PASSED_BY_VALUE.test(type)) return 'bound';
     const given = givenTo(d, call);
-    if (given === undefined) return takesAnyInput(d.parent) ? 'run time' : 'bound';
+    if (given === undefined) {
+      this.inputs.add(d);
+      return takesAnyInput(d.parent) ? 'run time' : 'bound';
+    }
     return given.e === undefined ? 'bound' : this.of(given.e, given.call);
   }
 }
@@ -108,14 +131,17 @@ function firstTurn(
   const d = ts.isIdentifier(n.left) ? values.heldBy(n.left) : undefined;
   if (d?.initializer === undefined || d.parent !== loop.initializer) return undefined;
   const [start, end] = [values.at(d.initializer, call), values.at(n.right, call)];
-  if (compared(n.operatorToken.kind, start, end) === true) return 'free';
-  const runs = ofKnown(start) === 'fixed' && new Sources(values).of(n.right, call) === 'run time';
-  return runs ? 'free' : 'bound';
+  if (compared(n.operatorToken.kind, start, end) === true) return new Set();
+  const limit = new Sources(values);
+  const runs = ofKnown(start) === 'fixed' && limit.of(n.right, call) === 'run time';
+  return runs ? limit.inputs : 'bound';
 }
 
 export const decisionOf =
   (values: KnownValues, call: Call | undefined) =>
-  (condition: ts.Expression): Decision =>
-    truth(values.at(condition, call)) ??
-    firstTurn(condition, values, call) ??
-    (new Sources(values).condition(condition, call) === 'run time' ? 'free' : 'bound');
+  (condition: ts.Expression): Decision => {
+    const known = truth(values.at(condition, call)) ?? firstTurn(condition, values, call);
+    if (known !== undefined) return known;
+    const sources = new Sources(values);
+    return sources.condition(condition, call) === 'run time' ? sources.inputs : 'bound';
+  };
