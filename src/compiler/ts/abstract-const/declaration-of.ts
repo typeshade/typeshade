@@ -1,4 +1,5 @@
 import ts from 'typescript';
+import { valueDeclaredIn } from '../declared-name.js';
 
 type Declared = ts.ParameterDeclaration | ts.VariableDeclaration;
 
@@ -47,6 +48,11 @@ export function declaredAt(
 ): Declared | 'pattern' | undefined {
   if (ts.isFunctionLike(n)) return inParameters(n.parameters, name);
   if (ts.isBlock(n) || ts.isSourceFile(n)) return inStatements(n.statements, name, before);
+  if (ts.isModuleBlock(n) || ts.isModuleDeclaration(n)) {
+    const value = valueDeclaredIn(n, name);
+    if (value === undefined) return undefined;
+    return ts.isVariableDeclaration(value) ? value : 'pattern';
+  }
   if (ts.isCaseBlock(n)) {
     for (const clause of n.clauses) {
       const found = inStatements(clause.statements, name, before);

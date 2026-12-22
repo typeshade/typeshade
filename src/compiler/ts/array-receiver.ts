@@ -50,7 +50,7 @@ function callOwns(
   reader: Reader,
   seen: Set<ts.Node>,
 ): Verdict {
-  const f = fileFunction(x, reader.sourceFile);
+  const f = fileFunction(x);
   if (f !== undefined)
     return f.type === undefined ? undefined : typeOwns(f.type, member, reader, new Set());
   const callee = x.expression;

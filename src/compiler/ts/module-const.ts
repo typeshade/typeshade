@@ -304,7 +304,7 @@ export function collectModuleConsts(
       if (moduleVarSpace(decl.type) !== undefined) continue;
       if (localFunctionOf(decl) !== undefined) continue;
       if (decl.initializer !== undefined && isStageCall(decl.initializer)) continue;
-      if (isMixinApplication(decl, sourceFile)) continue;
+      if (isMixinApplication(decl)) continue;
       const c = lowerOne(
         decl,
         sourceFile,

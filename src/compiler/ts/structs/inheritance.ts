@@ -156,7 +156,7 @@ export function basesOf(
       out.push(instance);
       continue;
     }
-    if (isMixinHeritage(type.expression, sourceFile)) {
+    if (isMixinHeritage(type.expression)) {
       const applied = applyMixins(shown, type.expression, sourceFile, diagnostics);
       if (applied === undefined) return undefined;
       out.push(...applied.bases);

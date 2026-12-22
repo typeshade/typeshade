@@ -280,6 +280,121 @@ describe('a class reads the names of the place that declares it (issue #2493, Ru
   });
 });
 
+const point = 'class P { v: f32 = 1.; }';
+const gives = (name = 'mk'): string => `function ${name}(p: P): P { return p; }`;
+const builds = (name = 'mk'): string => `function ${name}(p: P): P { return new P(); }`;
+const twoNames = f('const a = new P(); const b = mk(a); b.v = x; return a.v * 100. + b.v;');
+
+describe('an object that a function of a namespace gives back keeps its identity (issue #2493, OD-5)', () => {
+  cases({
+    'where the function of the file gives back its parameter': [
+      `${point}\n${gives()}\nnamespace A { ${builds()} ${twoNames} }\n${callsF}`,
+      105,
+    ],
+    'where the function of the file builds a new object': [
+      `${point}\n${builds()}\nnamespace A { ${gives()} ${twoNames} }\n${callsF}`,
+      505,
+    ],
+    'where the file declares no function of the name': [
+      `${point}\nnamespace A { ${gives()} ${twoNames} }\n${callsF}`,
+      505,
+    ],
+    'where another block exports the function': [
+      `${point}\nnamespace A { export ${gives()} }\nnamespace A { ${twoNames} }\n${callsF}`,
+      505,
+    ],
+    'where the function writes it': [
+      `${point}\nfunction w(p: P): f32 { return p.v; }\nnamespace A { function w(p: P): f32 { p.v = 9.; return 1.; } ${f('const a = new P(); const r = w(a); return a.v * 10. + r;')} }\n${callsF}`,
+      91,
+    ],
+    'where a nested namespace hides a static function of the file': [
+      `class Q { n: f32 = 1.; }\nclass C { n: f32 = 1.; static mk(c: C): C { return new C(); } }\nnamespace A { export namespace C { export function mk(q: Q): Q { return q; } } ${f('const q = new Q(); const d = C.mk(q); d.n = x; return q.n * 10. + d.n;')} }\n${callsF}`,
+      55,
+    ],
+    'where a class of the namespace hides an alias of the file': [
+      `type V = f32;\nnamespace A { export class V { v: f32 = 1.; } function mk(v: V): V { return v; } ${f('const a = new V(); const b = mk(a); b.v = x; return a.v * 8. + b.v;')} }\n${callsF}`,
+      45,
+    ],
+  });
+
+  it('is refused where a class of the namespace holds the object that the class of the file does not', () => {
+    const { compiler, editor } = bothHalves(
+      `"use typeshade"\n${point}\nclass W { p: f32 = 1.; }\nnamespace A { export class W { p: P = new P(); } ${f('const a = new W(); const b: W = { ...a }; b.p.v = x; return a.p.v * 10. + b.p.v;')} }\n${callsF}\n`,
+    );
+    expect(compiler).toHaveLength(1);
+    expect(compiler[0]).toContain('TS8099: "a" is stored in a second place here');
+    expect(editor).toEqual([...compiler]);
+  });
+
+  it('is refused where a function inside the body hides the one of the file', () => {
+    const { compiler, editor } = bothHalves(
+      `"use typeshade"\n${point}\n${builds()}\nexport function h(x: f32): f32 { ${gives()} const a = new P(); const b = mk(a); b.v = x; return a.v * 10. + b.v; }\n`,
+    );
+    expect(compiler).toHaveLength(1);
+    expect(compiler[0]).toContain('TS8099: "b" would name an object that "mk(a)" gives back');
+    expect(editor).toEqual([...compiler]);
+  });
+});
+
+describe('a generic function whose emitted name another function has is refused (issue #2493)', () => {
+  const generic = 'function id<T>(t: T): T { return t; }';
+  for (const [title, body] of [
+    [
+      'before the function',
+      `namespace A { export ${generic} }\n${fn('A_id', 'y * 2.')}\nexport function h(x: f32): f32 { return A.id(x); }`,
+    ],
+    [
+      'after the function',
+      `${fn('A_id', 'y * 2.')}\nnamespace A { export ${generic} }\nexport function h(x: f32): f32 { return A.id(x); }`,
+    ],
+  ] as const) {
+    it(title, () => {
+      bothRefuse(`"use typeshade"\n${body}\n`, 'TS8023', 'Duplicate function "A_id".');
+    });
+  }
+});
+
+describe('a mixin of a namespace (issue #2493, Rule 3.2)', () => {
+  const mixin = (value: string): string =>
+    `function M<T extends AnyClass>(B: T) { return class extends B { w: f32 = ${value}; } }`;
+  cases({
+    'hides the one of the file': [
+      `${point}\n${mixin('5.')}\nnamespace A { ${mixin('25.')} export class D extends M(P) {} ${f('return new D().w;')} }\n${callsF}`,
+      25,
+    ],
+    'extends the class of the namespace': [
+      `${point}\n${mixin('5.')}\nnamespace A { export class P { v: f32 = 9.; } export class D extends M(P) {} ${f('return new D().w * new D().v;')} }\n${callsF}`,
+      45,
+    ],
+  });
+});
+
+describe('the reading of a number follows the declaration (issue #2493, Rule 3.2)', () => {
+  cases({
+    'of a constant next to bits of the file': [
+      `const k = 0xffffffff;\nnamespace A { const k = 7; ${f('return f32(k) / 2.;')} }\n${callsF}`,
+      3.5,
+    ],
+    'of a constant next to a shift of the file': [
+      `const k = 1 << 3;\nnamespace A { const k = 7; ${f('return f32(k / 2);')} }\n${callsF}`,
+      3.5,
+    ],
+    'of a function next to a shift of the file': [
+      `const k = 1 << 3;\nnamespace A { function k(): i32 { return 7; } ${f('return f32(k());')} }\n${callsF}`,
+      7,
+    ],
+  });
+
+  it('and refuses the division of bits that a function of the namespace gives', () => {
+    const { compiler, editor } = bothHalves(
+      `"use typeshade"\nnamespace A { function k() { return 5 & 3; } ${f('return f32(k() / 2);')} }\n${callsF}\n`,
+    );
+    expect(compiler).toHaveLength(1);
+    expect(compiler[0]).toContain('TS8003: "k()" is an integer by its bit operator');
+    expect(editor).toEqual([...compiler]);
+  });
+});
+
 describe('a static member of a class of a namespace (issue #2493, Rule 3.2)', () => {
   cases({
     'is read by the short name of the class': [
@@ -289,6 +404,10 @@ describe('a static member of a class of a namespace (issue #2493, Rule 3.2)', ()
     'is read by the short name when it is private': [
       `namespace A { export class C { static #t: f32 = 2.; m(): f32 { return C.#t; } } ${f('return x * new C().m();')} }\n${callsF}`,
       10,
+    ],
+    'is the constant of the namespace merged with the class': [
+      `namespace A { export class C { v: f32 = 2.; m(): f32 { return C.S * this.v; } } export namespace C { export const S: f32 = 3.; } ${f('return new C().m() * x;')} }\n${callsF}`,
+      30,
     ],
     'starts from the constant of the namespace': [
       `const K: f32 = 1.;\nnamespace A { const K: f32 = 100.; export class C { static t: f32 = K; } ${f('return C.t;')} }\n${callsF}`,

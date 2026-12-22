@@ -85,7 +85,7 @@ export function staticFieldHolder(
   owner: string,
   emittedMember: string,
   sourceFile: ts.SourceFile,
-): string | undefined {
+): string {
   const named = namedClassesOf(sourceFile).find((c) => c.emitted === owner);
   if (named === undefined || named.name === owner) return owner;
   const declares = named.cls.members.some((m) => {
@@ -93,5 +93,5 @@ export function staticFieldHolder(
     const written = writtenMemberName(m.name);
     return written !== undefined && emittedMemberName(written) === emittedMember;
   });
-  return declares ? named.name : undefined;
+  return declares ? named.name : owner;
 }

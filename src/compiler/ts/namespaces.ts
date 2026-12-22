@@ -254,11 +254,23 @@ export function recordLocalFunction(stub: FuncDecl, written: string): void {
 
 export const writtenFunctionOf = (stub: FuncDecl): string | undefined => writtenFunctions.get(stub);
 
-export function namespaceClassAround(node: ts.Node, name: string): string | undefined {
+export function namespaceClassAt(node: ts.Node, name: string): ts.ClassDeclaration | undefined {
   for (let at: ts.Node | undefined = node.parent; at !== undefined; at = at.parent) {
     if (!ts.isModuleDeclaration(at)) continue;
     const hit = namespaceMember(at, name, node);
-    if (hit !== undefined && ts.isClassDeclaration(hit)) return qualifiedParts(hit).join('_');
+    if (hit !== undefined && ts.isClassDeclaration(hit)) return hit;
   }
   return undefined;
+}
+
+export function namespaceClassAround(node: ts.Node, name: string): string | undefined {
+  const found = namespaceClassAt(node, name);
+  return found === undefined ? undefined : qualifiedParts(found).join('_');
+}
+
+export function typeReferenceAt(name: ts.Identifier): ts.TypeReferenceNode {
+  const reference = ts.factory.createTypeReferenceNode(name.text);
+  ts.setTextRange(reference.typeName, name);
+  (reference.typeName as { parent: ts.Node }).parent = name.parent;
+  return reference;
 }

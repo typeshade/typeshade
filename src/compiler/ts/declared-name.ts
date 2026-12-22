@@ -56,7 +56,12 @@ function valuesOf(block: Block): ReadonlyMap<string, Declared> {
   for (const st of statementsOf(block)) {
     const exported = ts.isModuleDeclaration(block) || hasExport(st);
     const see = (name: string, decl: ts.Node): void => {
-      if (!out.has(name)) out.set(name, { decl, exported });
+      const had = out.get(name)?.decl;
+      const isOverload =
+        had !== undefined && ts.isFunctionDeclaration(had) && had.body === undefined;
+      if (had === undefined || (isOverload && ts.isFunctionDeclaration(decl))) {
+        out.set(name, { decl, exported });
+      }
     };
     if (ts.isVariableStatement(st)) {
       for (const d of st.declarationList.declarations) eachBoundName(d.name, d, see);

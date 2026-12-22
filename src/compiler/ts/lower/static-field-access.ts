@@ -20,7 +20,9 @@ export function staticOwnerOf(obj: ts.Expression, scope: LoweringScope): string 
   if (ts.isIdentifier(e) && scope.resolve(e.text) === undefined) {
     const declared = scope.declaredName(e.text) ?? e.text;
     const isHiddenClass = scope.structByName(e.text) !== undefined;
-    return scope.structByName(declared) === undefined || isHiddenClass ? declared : e.text;
+    const isNamespaceClass =
+      scope.structByName(declared) !== undefined && !scope.isNamespace(declared);
+    return isNamespaceClass && !isHiddenClass ? e.text : declared;
   }
   return undefined;
 }
@@ -43,7 +45,6 @@ export function staticFieldBinding(
 ): Binding | undefined {
   const emitted = emittedMemberName(written);
   const holder = staticFieldHolder(owner, emitted, sourceFile);
-  if (holder === undefined) return undefined;
   const b = scope.resolveModuleValue(staticConstName(holder, emitted));
   if (b === undefined || (b.kind !== 'module' && b.kind !== 'modvar')) return undefined;
   if (hiddenByParameter(b, scope)) return undefined;

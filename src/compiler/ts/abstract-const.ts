@@ -51,7 +51,8 @@ import {
   skipParenUp,
 } from './abstract-const/syntax-lookup.js';
 import { carriedParts } from './abstract-const/carried-parts.js';
-import { calleeAt, functionNamed, heldCalleeAt } from './abstract-const/callee-at.js';
+import { calleeAt, heldCalleeAt } from './abstract-const/callee-at.js';
+import { fileFunctionNamed } from './file-function.js';
 import { TYPED_BUILTIN, writtenConversion } from './abstract-const/written-conversion.js';
 import { exportedConstant, exportedFunction } from './abstract-const/exported.js';
 export {
@@ -1435,10 +1436,9 @@ function peerScalar(e: ts.Expression, cx: FlowContext, depth = 0): Scalar | unde
     return undefined;
   }
   if (ts.isCallExpression(e) && ts.isIdentifier(e.expression)) {
-    const callee = e.expression.text;
-    const own = scalarOfTypeText(callee);
+    const own = scalarOfTypeText(e.expression.text);
     if (own !== undefined) return own;
-    const f = functionNamed(cx.sourceFile, callee);
+    const f = fileFunctionNamed(e.expression);
     const result = f === undefined ? undefined : writtenResultText(f, cx.sourceFile);
     return result === undefined ? undefined : scalarOfTypeText(result);
   }
@@ -1522,7 +1522,7 @@ function flowScalars(
     if (callee === 'f32' || callee === 'i32' || callee === 'u32') return;
     const vector = scalarOfTypeText(callee);
     if (vector !== undefined) return add(vector);
-    const f = functionNamed(cx.sourceFile, callee);
+    const f = fileFunctionNamed(p.expression);
     if (f !== undefined) {
       const param = f.parameters[index];
       const declared = param === undefined ? undefined : writtenTypeText(param, cx.sourceFile);

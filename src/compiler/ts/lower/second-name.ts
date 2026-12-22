@@ -88,7 +88,7 @@ export function secondNameOf(
   const list = decl.parent as ts.VariableDeclarationList;
   const isConst = (list.flags & ts.NodeFlags.Const) !== 0;
   const direct = bare(decl.initializer);
-  const from = ts.isIdentifier(direct) ? direct : aliasedCall(decl, sourceFile)?.argument;
+  const from = ts.isIdentifier(direct) ? direct : aliasedCall(decl)?.argument;
   const target = from === undefined ? undefined : scope.resolve(from.text);
   const refuse = (node: ts.Node, message: string): 'refused' => {
     pushDiag(diagnostics, sourceFile, node, message, TS_CODES.UNSUPPORTED);

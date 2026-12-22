@@ -213,6 +213,12 @@ export function lowerSourceFunctions(
   const generics = new Map<string, { node: ts.FunctionDeclaration }>();
   const hostCopies = new Map<string, FuncDecl>();
   const ready: { node: ts.FunctionDeclaration; stub: FuncDecl; prefix: string }[] = [];
+  const refuseDuplicate = (name: string, stmt: ts.FunctionDeclaration): boolean => {
+    if (!callees.has(name) && !generics.has(name)) return false;
+    const message = `Duplicate function "${name}".`;
+    pushDiag(diagnostics, sourceFile, stmt, message, TS_CODES.DUPLICATE_SYMBOL);
+    return true;
+  };
   for (const { node: stmt, irName, prefix } of decls) {
     if (
       !stmt.body &&
@@ -269,6 +275,7 @@ export function lowerSourceFunctions(
         refused.add(base);
         continue;
       }
+      if (refuseDuplicate(base, stmt)) continue;
       generics.set(base, { node: stmt });
       fns.generics.add(base);
       if (fnAt.size > 0) fns.fnParams.set(base, fnAt);
@@ -289,16 +296,7 @@ export function lowerSourceFunctions(
       if (stmt.name !== undefined) refused.add(stmt.name.text);
       continue;
     }
-    if (callees.has(stub.name)) {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        stmt,
-        `Duplicate function "${stub.name}".`,
-        TS_CODES.DUPLICATE_SYMBOL,
-      );
-      continue;
-    }
+    if (refuseDuplicate(stub.name, stmt)) continue;
     callees.set(stub.name, stub);
     if (hasCallerCopies(stmt, stub)) {
       generics.set(stub.name, { node: stmt });
