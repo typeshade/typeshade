@@ -53,6 +53,7 @@ import { localNumericInference } from '../../local-numeric-inference.js';
 import { foldConstValue } from '../../loop-bound/fold-const.js';
 import { isComposite } from './composite.js';
 import { defineLocal } from './define-local.js';
+import { becomesVarOnWrite } from './var-on-write.js';
 import { lowerBindingPattern } from './binding-pattern.js';
 import { builtThisType, redeclaresVar } from './declaration-checks.js';
 
@@ -383,17 +384,7 @@ export function lowerDeclarationKind(
   if (isConst) {
     if (bindingType.kind === 'vec') (bound as { valueExpr?: Expr }).valueExpr = init;
     const stmt = withSpan({ s: 'let', name: ir, expr: init } as Stmt, sourceFile, spanNode);
-    if (isComposite(bindingType) && fresh) {
-      (bound as { toVar?: () => void }).toVar = (): void => {
-        const st = stmt as { s: string; type?: ShaderType; init?: Expr | undefined; expr?: Expr };
-        if (st.s === 'var') return;
-        st.s = 'var';
-        st.type = bindingType;
-        st.init = st.expr;
-        delete st.expr;
-        (bound as { mutable: boolean }).mutable = true;
-      };
-    }
+    if (isComposite(bindingType) && fresh) becomesVarOnWrite(bound, stmt, bindingType);
     return stmt;
   }
   return withSpan({ s: 'var', name: ir, type: bindingType, init } as Stmt, sourceFile, spanNode);
