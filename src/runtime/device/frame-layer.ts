@@ -1,5 +1,5 @@
 import type { Pack, PackBindings } from '../../core/manifest-types.js';
-import type { Frame, LoadOptions, Runtime } from '../runtime.js';
+import type { Frame, LoadOptions, ProgramRuntime } from '../runtime.js';
 import { deviceOwners } from '../device-owners.js';
 import type { CallOwner } from '../../core/owner.js';
 import type { Program } from '../program.js';
@@ -10,17 +10,17 @@ type SubmitResult = Awaited<ReturnType<Frame['submit']>>;
 const guarded = new WeakSet<object>();
 
 export class FrameLayer {
-  #runtime: Runtime | undefined;
+  #runtime: ProgramRuntime | undefined;
   #disposed = false;
   readonly #submits = new Set<Promise<unknown>>();
 
   constructor(
     private readonly device: { readonly label: string; readonly owner: CallOwner },
-    private readonly make: () => Runtime,
+    private readonly make: () => ProgramRuntime,
     private readonly refuse?: (what: string) => void,
   ) {}
 
-  get runtime(): Runtime {
+  get runtime(): ProgramRuntime {
     if (this.#runtime === undefined) {
       this.#runtime = this.make();
       const rhi = (this.#runtime as { rhi?: object }).rhi;
@@ -29,7 +29,7 @@ export class FrameLayer {
     return this.#runtime;
   }
 
-  #usable(at: string): Runtime {
+  #usable(at: string): ProgramRuntime {
     if (this.#disposed)
       throw new TypeError(
         `${this.device.label}.${at}: this Device was disposed. Make a new one with createDevice().`,

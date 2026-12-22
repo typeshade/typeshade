@@ -1701,6 +1701,25 @@ result. Each value was read in
   Rules 5.1 and 12.7 and surfaces 13 and 22.
 - Status: `status: accepted` does not change.
 
+### Amendment A11. The owner's decision on issue #1446 (2026-12-21)
+
+The owner decided issue #1446 on 2026-12-21, in the orchestrating session. The last comment of
+the issue records the decision. The owner chose reading 2 ("네"). This amendment records the
+status. It changes no rule.
+
+- [decided] Reading 2. Rule 1.3 holds for typed `i32` operands: a typed `i32` `/` truncates as
+  WGSL does. Decision (c) of Amendment A8 holds for edits: a refusal over a two-reading tree
+  quotient names `i32(…)` or `u32(…)` only where the edited program gives TypeScript's value.
+  Elsewhere it names no edit.
+- Example: `let c = (3000000000|0); let d = c; return d / 3 < -431655765 ? 1 : 0;` named
+  `i32(d)`, and the edited program gave 0 where TypeScript gives 1. It now names no edit.
+- Cost recorded: `return ii / 3 < -431655765 ? 1 : 0;` with `ii: i32` keeps Rule 1.3's
+  truncation. It gives 0 for `ii = -1294967296`, and TypeScript gives 1.
+- Status: implemented by pull request #2500. The question of A9 and A10 on issue #1446 is
+  closed. Amendment A10's count of open items of A9 goes from five to four, and the count of
+  open items in all goes from nine to eight.
+- Status: `status: accepted` does not change.
+
 ### Configuration and validation record
 
 The change is delivered in parts. `status: accepted` stays until every part is delivered and

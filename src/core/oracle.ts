@@ -53,6 +53,7 @@ import { fnWrites } from './passes/effects.js';
 import { consoleArgs, consoleTableRows, type ConsoleMethod, type ConsoleSink } from './console.js';
 import { dispatchCompute, type WorkgroupCount } from './debug/dispatch.js';
 import { isColumnElement, matrixElement, type Place } from './cpu-runtime/column-element.js';
+import { elementPlace, writesInRange } from './cpu-runtime/element-write.js';
 
 // Preserve the historical `typeshade` oracle surface: the value-model
 // types + the builtin/stub name sets moved to cpu-runtime.ts (single authority),
@@ -426,12 +427,7 @@ function refOf(target: Expr, env: Map<string, CpuValue>, ctx: Ctx): Place {
         set: (v) => setMatColumn(base as number[], i, rows, v as number[]),
       };
     }
-    return {
-      get: () => base[i] as CpuValue,
-      set: (v) => {
-        base[i] = v;
-      },
-    };
+    return elementPlace(base, i, writesInRange(target));
   }
   throw new Error(`typeshade/cpu: bad atomic location ${target.op}`);
 }

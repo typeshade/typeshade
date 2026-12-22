@@ -1305,7 +1305,10 @@ export function written(x: f32): f32 { return clampTo(x, undefined) + scaled(1, 
     expect(r.wgsl).toMatch(/clampTo_function\(uv\.x, (_opt_f32_\(0\.0, false\)|&_cse\d+)\)/);
     expect(r.wgsl).toMatch(/twice\(x, (_opt_f32_\(0\.0, false\)|&_cse\d+)\)/);
     expect(r.wgsl).toMatch(/whole\(x, (_opt_f32_\(0\.0, false\)|&_cse\d+)\)/);
-    expect(r.glsl?.fragment).toContain('float clampTo(float x, _opt_f32_ limit) {');
+    expect(r.glsl?.fragment).toContain('_opt_f32_ fs_cse0;');
+    expect(r.glsl?.fragment).toContain('float clampTo_fs_cse0(float x) {');
+    expect(r.glsl?.fragment).toContain('fs_cse0 = _opt_f32_(0.0, false);');
+    expect(r.glsl?.fragment).toContain('clampTo_fs_cse0(uv.x)');
     const run = cpu(r);
     expect(run('clampTo', 2, absent(0))).toBe(2);
     expect(run('clampTo', 2, present(1))).toBe(1);

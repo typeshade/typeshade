@@ -1,5 +1,6 @@
 // Implements: Rule 2.3, Rule 8.3, Rule 8.8, Rule 8.23 (docs/language-design.md; traced in reqs/).
 
+import { capturedFactsOf } from '../binding-model.js';
 import ts from 'typescript';
 import type {
   BindingDecl,
@@ -28,7 +29,6 @@ import {
   recoveredUsesDroppedSoFar,
   refusedDeclarationsOf,
   refusedModuleNames,
-  capturedFactsOf,
   writeRules,
   type CaptureKey,
 } from '../context.js';
@@ -160,6 +160,8 @@ import {
 } from './function/return-checks.js';
 import { arrayLengthParameters, typeArgumentsFor } from './function/type-arguments.js';
 import { settleMadeArray } from './made-array/settle.js';
+import { resourceStructsOf } from './function/resource-structs.js';
+import { InstanceSaid } from './function/instance-said.js';
 import { pushDiag } from './push-diag.js';
 import type { ClassFunction, Receiver } from './class-methods/model.js';
 import { askedBy, registerClassCopy } from './class-methods/model.js';
@@ -928,6 +930,7 @@ export function lowerSourceFunctions(
     );
   };
   const instances = new Map<string, FuncDecl>();
+  const instanceSaid = new InstanceSaid();
   const making: string[] = [];
   const freshName = (base: string): string => {
     let name = base;
@@ -974,7 +977,7 @@ export function lowerSourceFunctions(
         const pattern = handedPattern(targets, keys, seen);
         const key = [typed, [...fnAt].join(), ...targets.map((t) => t.fn.name), pattern].join('|');
         const had = instances.get(key);
-        if (had !== undefined) return seenBy(scope, file, had, keys);
+        if (had !== undefined) return instanceSaid.deliver(seenBy(scope, file, had, keys), diags);
         if (fnAt.size > 0 && making.includes(name)) {
           refuseEndlessCopies(name, node, sf, diags);
           return undefined;
@@ -983,10 +986,12 @@ export function lowerSourceFunctions(
           targets.length === 0
             ? typed
             : freshName([typed, ...targets.map((t) => t.fn.name)].join('_'));
+        const signatureFrom = diags.length;
         const stub = parseSignature(generic.node, sf, diags, structs, emitted, fnAt);
+        const signatureSaid = diags.slice(signatureFrom);
         if (!stub) {
           refused.add(name);
-          return undefined;
+          return instanceSaid.give(signatureSaid, diagnostics);
         }
         recordTemplateInstance(stub, generic.node);
         const { captures, hidden } = hiddenCaptures(keys, stub, scope);
@@ -1087,6 +1092,7 @@ export function lowerSourceFunctions(
         } finally {
           making.pop();
           for (const d of diags.slice(saidBefore)) noteUse(d, node, sf);
+          instanceSaid.keep(stub, [...signatureSaid, ...diags.slice(saidBefore)]);
         }
         return stub;
       }),
@@ -1159,7 +1165,7 @@ export function lowerSourceFunctions(
     ].join('|');
     const key = `${owner.name}|${own}`;
     const had = localCopies.get(key) ?? (ownKeys.get(owner) === own ? owner : undefined);
-    if (had !== undefined) return seenBy(scope, file, had, keys);
+    if (had !== undefined) return instanceSaid.deliver(seenBy(scope, file, had, keys), diags);
     if (making.includes(name)) {
       refuseEndlessCopies(fn.localName, node, sf, diags);
       return undefined;
@@ -1209,6 +1215,7 @@ export function lowerSourceFunctions(
     const declared = writtenFunctionOf(fn.stub);
     if (declared !== undefined) recordLocalFunction(stub, declared);
     making.push(name);
+    const bodyFrom = diags.length;
     try {
       const handed = new Map<string, string>();
       for (const x of targets) {
@@ -1259,6 +1266,7 @@ export function lowerSourceFunctions(
       fillLifted(lifts, sf, diags);
     } finally {
       making.pop();
+      instanceSaid.keep(stub, diags.slice(bodyFrom));
     }
     return stub;
   };
@@ -2132,18 +2140,4 @@ function fillFunctionBodyNow(
       );
     }
   }
-}
-
-function resourceStructsOf(
-  bindings: readonly BindingDecl[],
-  vars: readonly ModuleVarDecl[],
-): Set<string> {
-  const out = new Set<string>();
-  const see = (t: ShaderType): void => {
-    if (t.kind === 'struct') out.add(t.name);
-    else if (t.kind === 'array') see(t.elem);
-  };
-  for (const b of bindings) see(b.type);
-  for (const v of vars) see(v.type);
-  return out;
 }
