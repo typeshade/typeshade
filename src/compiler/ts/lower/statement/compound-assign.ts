@@ -53,6 +53,7 @@ import {
 import { lowerExpression } from '../expression.js';
 import { matVecMul } from '../index-select.js';
 import { TS_CODES } from '../../codes.js';
+import { untypedIntegerAt } from '../../untyped-integer.js';
 import { pushDiag } from '../push-diag.js';
 import { lowerLValue } from './lvalue.js';
 import { carriedOf } from '../../inferred-origin.js';
@@ -246,6 +247,7 @@ function lowerAssignOpTo(
   } else if (isVec(target.type) || isVec64(target.type) || isF64(target.type)) {
     value = retargetLit(value, right, target.type);
   }
+  if (provenTyped(left)) value = untypedIntegerAt(value, right, target.type);
   noteStoredType(undecidedTarget(left, scope, target), value, value.type);
   if (bop === '*' && isProductByMatrix(target.type, value.type)) {
     const product = matVecMul(target, value);
