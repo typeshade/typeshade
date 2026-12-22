@@ -646,10 +646,10 @@ describe('a refused stage call keeps the checks and the name of the entry it sto
     const arrow = bothHalves(
       `${H}export const fs = fragment((): location<0, vec4> => vec4(1., 0., 0., 1.));\n`,
     );
-    expect(arrow.hover('fs')).toBe('```ts\nfunction fs(): vec4<f32>\n```');
+    expect(arrow.hover('fs')).toBe('```ts\nfunction fs(): vec4\n```');
     const kernel = bothHalves(
       `${H}declare const xs: storage<f32[], "read_write">;\nexport const main = compute([8], (gid: builtin<"global_invocation_id">) => { xs[gid.x] = 1.; });\n`,
     );
-    expect(kernel.hover('main')).toBe('```ts\nfunction main(gid: vec3<u32>): void\n```');
+    expect(kernel.hover('main')).toBe('```ts\nfunction main(gid: vec3u): void\n```');
   });
 });
