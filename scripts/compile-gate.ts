@@ -1687,7 +1687,7 @@ const MODULE_RUN_TIME_FORMS: readonly BoundForm[] = [
 );
 
 /** The `f64` constant operations past the `f32` range that the front end computes at run time
- *  (#1187), and `f32` module constants that hold an `f64` operation. */
+ *  (#1187), and module constants and variables that hold an `f64` operation. */
 const F64_PAST_RANGE_FORMS: readonly BoundForm[] = [
   'f32(f64(1e38) * 4.)',
   'f32(f64(3e38) + f64(3e38))',
@@ -1705,6 +1705,8 @@ const F64_PAST_RANGE_FORMS: readonly BoundForm[] = [
   .concat([
     { ...neighbour('FK0'), helpers: 'const FK0: f32 = f32(f64(1e38) * 4.);' },
     { ...neighbour('FK1'), helpers: 'const FK1: f32 = f32(sqrt(f64(2.)));' },
+    { ...neighbour('FV0'), helpers: 'let FV0: f32 = f32(f64(1e38) * 4.);' },
+    { ...neighbour('f32(FV1)'), helpers: 'let FV1: f64 = f64(2.) * 3.;' },
   ]);
 
 /** `const-bind/helpers`, `const-bind/direct`, `const-bind/nested` and `const-bind/domain` (the

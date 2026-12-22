@@ -1225,7 +1225,8 @@ zero gets the "not supported yet" refusal of §22. Declared-function calls, reso
 element reads and nonconstant operands retain their refusals. Namespace constants and unwritten static fields (§26) use the same rules.
 
 An `f64` constant operation whose value is past the largest finite `f32` is computed at run time:
-in a function, and in each function that reads an `f32` module constant that holds it (Rule 11.27).
+in a function, in each function that reads an `f32` module constant that holds it, and at the start
+of each entry for a module variable (Rule 11.27).
 
 ### A `Math` member bound to a name
 

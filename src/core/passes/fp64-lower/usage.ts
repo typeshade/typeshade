@@ -1,4 +1,4 @@
-import type { Expr, Stmt, ConstDecl, FuncDecl, ModuleDecl } from '../../ir/nodes.js';
+import type { Expr, Stmt, ConstDecl, FuncDecl, ModuleDecl, ModuleVarDecl } from '../../ir/nodes.js';
 import { eachExpr, eachStmtExpr } from '../../ir/visit.js';
 import { type ShaderType, isF64, isVec64, isMat64 } from '../../ir/types.js';
 
@@ -77,9 +77,14 @@ export function constUsesF64(c: ConstDecl): boolean {
   return containsF64(c.type) || (c.valueExpr !== undefined && exprHasF64(c.valueExpr));
 }
 
+export function varUsesF64(v: ModuleVarDecl): boolean {
+  return containsF64(v.type) || (v.init !== undefined && exprHasF64(v.init));
+}
+
 export function moduleUsesF64(m: ModuleDecl): boolean {
   return (
     m.consts.some(constUsesF64) ||
+    (m.vars ?? []).some(varUsesF64) ||
     m.structs.some((s) => s.fields.some((f) => containsF64(f.type))) ||
     m.bindings.some((b) => containsF64(b.type)) ||
     m.funcs.some(

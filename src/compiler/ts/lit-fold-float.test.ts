@@ -72,6 +72,8 @@ describe('an f64 constant operation past the f32 range (Rule 11.27)', () => {
     ['a widening of a narrowing', 'o[0] = f32(f64(f32(f64(1e38) * 4.)));'],
     ['a function-level const', 'const y = f64(1e38) * 4.\n  o[0] = f32(y);'],
     ['a module f32 constant', 'o[0] = M;', 'const M: f32 = f32(f64(1e38) * 4.)'],
+    ['a module f32 variable', 'o[0] = M;', 'let M: f32 = f32(f64(1e38) * 4.)'],
+    ['a module f64 variable', 'o[0] = f32(M);', 'let M: f64 = f64(1e38) * 4.'],
     ['a module f32 constant of a root', 'o[0] = M;', 'const M: f32 = f32(sqrt(f64(2.)))'],
   ];
   for (const [name, body, module] of COMPUTE) {
@@ -99,6 +101,15 @@ describe('an f64 constant operation past the f32 range (Rule 11.27)', () => {
       expect(literalsPastF32(glsl)).toEqual([]);
     });
   }
+
+  it('sets a module f64 variable at the start of the entry, with the guard', () => {
+    const { result } = bothTake(kernel('o[0] = f32(M);', 'let M: f64 = f64(2.) * 3.'));
+    for (const level of LEVELS) {
+      expect(emitModuleAt(result.module, level), level).toMatch(
+        /var<private> M: vec2<f32>;[^]*M = df64_mul\(.*, _fp64_g\);/,
+      );
+    }
+  });
 
   it('folds a product inside the f32 range', () => {
     for (const [body, literal] of [

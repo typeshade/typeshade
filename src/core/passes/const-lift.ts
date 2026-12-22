@@ -39,7 +39,7 @@ export function liftRunTimeConstants(m: ModuleDecl, floating: readonly Env[]): M
   };
   for (const c of m.consts)
     if (taints(c.valueExpr) || callsDoubleSingle(c.valueExpr)) spell(c.name);
-  const lateVars = (m.vars ?? []).filter((v) => taints(v.init));
+  const lateVars = (m.vars ?? []).filter((v) => taints(v.init) || callsDoubleSingle(v.init));
   if (spelled.size + lateVars.length === 0) return m;
   for (const v of lateVars)
     if (m.funcs.some((f) => stageOf(f) && f.params.some((p) => p.name === v.name))) spell(v.name);

@@ -45,7 +45,13 @@ export interface Fp64LowerOptions {
    *  `'float'`; see {@link Fp64Flavor} for when `'integer'` is the right choice. */
   readonly flavor?: Fp64Flavor | undefined;
 }
-import { containsF64, constUsesF64, moduleUsesF64, helperClosure } from './fp64-lower/usage.js';
+import {
+  containsF64,
+  constUsesF64,
+  varUsesF64,
+  moduleUsesF64,
+  helperClosure,
+} from './fp64-lower/usage.js';
 import { guardFetch, passGuard, bodyHas, guardPlan, injectGuard } from './fp64-lower/guard.js';
 import type { LowerCtx } from './fp64-lower/context.js';
 import { pairLit } from './fp64-lower/pair.js';
@@ -169,7 +175,8 @@ export function fp64Lower(m: ModuleDecl, opts?: Fp64LowerOptions): ModuleDecl {
   });
 
   const vars: ModuleVarDecl[] | undefined = m.vars?.map((v) => {
-    if (!containsF64(v.type)) return v;
+    if (!varUsesF64(v)) return v;
+    if (!containsF64(v.type)) return { ...v, init: lowerExpr(v.init!, ctx) };
     recordWidths(v.type);
     return {
       ...v,
@@ -231,12 +238,16 @@ export function fp64Lower(m: ModuleDecl, opts?: Fp64LowerOptions): ModuleDecl {
       : { ...c, valueExpr: passGuard(c.valueExpr, plan.users, guardFetch()) },
   );
 
+  const guardedVars = vars?.map((v) =>
+    v.init === undefined ? v : { ...v, init: passGuard(v.init, plan.users, guardFetch()) },
+  );
+
   return {
     ...m,
     consts: guardedConsts,
     structs,
     bindings,
-    ...(vars !== undefined ? { vars } : {}),
+    ...(guardedVars !== undefined ? { vars: guardedVars } : {}),
     funcs: [...threaded, ...helpers],
   };
 }
