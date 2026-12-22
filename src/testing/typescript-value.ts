@@ -1,0 +1,40 @@
+import ts from 'typescript';
+import { compileModule } from '../core/oracle.js';
+import { optimizeAt, type OptLevel } from '../core/passes/opt/optimize.js';
+import { NO_LIBRARY_WARNING, bothTake, type BothHalves } from './both-halves.js';
+
+const LEVELS: readonly OptLevel[] = ['O0', 'O1', 'O2'];
+
+export const fragmentProgram = (body: string, before = ''): string =>
+  '"use typeshade"\n' +
+  before +
+  `export function f(): f32 {\n${body}\n}\n` +
+  '@fragment export function fs(uv: location<0, vec2>): location<0, vec4> {\n' +
+  '  return vec4(f(), 0., 0., 1.);\n}\n';
+
+export function typescriptValue(source: string): number {
+  const js = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const exports: Record<string, () => number> = {};
+  new Function('exports', 'f32', 'i32', 'u32', js)(
+    exports,
+    Math.fround,
+    (x: number) => Math.trunc(x) | 0,
+    (x: number) => Math.trunc(x) >>> 0,
+  );
+  return exports['f']!();
+}
+
+export function agreesWithTypeScript(body: string, before = ''): BothHalves {
+  const source = fragmentProgram(body, before);
+  const halves = bothTake(source, { allowedWarnings: [NO_LIBRARY_WARNING] });
+  const want = typescriptValue(source);
+  for (const level of LEVELS) {
+    const oracle = compileModule(optimizeAt(halves.result.module, level), { precision: 'f32' });
+    const got = oracle.fns['f']!();
+    if (!Object.is(got, want))
+      throw new Error(`${level} gives ${String(got)}, and TypeScript gives ${String(want)}`);
+  }
+  return halves;
+}
