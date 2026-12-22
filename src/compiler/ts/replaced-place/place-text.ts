@@ -22,6 +22,8 @@ import {
 } from 'typescript/ast/is';
 import type { SourceSpan } from '../../../core/ir/span.js';
 
+const COMMENT = /\/\*[\s\S]*?\*\/|\/\/[^\n]*/g;
+
 const isAssignment = (kind: SyntaxKind): boolean =>
   kind >= SyntaxKind.FirstAssignment && kind <= SyntaxKind.LastAssignment;
 
@@ -85,7 +87,7 @@ function textOf(place: Expression, sourceFile: SourceFile): string {
     return `${textOf(e.expression, sourceFile)}.${e.name.getText(sourceFile)}`;
   if (isElementAccessExpression(e))
     return `${textOf(e.expression, sourceFile)}[${textOf(e.argumentExpression, sourceFile)}]`;
-  return e.getText(sourceFile).replace(/\s*\n\s*/g, ' ');
+  return e.getText(sourceFile).replace(COMMENT, ' ').replace(/\s+/g, ' ');
 }
 
 export function writtenPlaceText(

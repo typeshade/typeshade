@@ -5,6 +5,7 @@ import { eachExpr, eachStmtExpr } from '../../../core/ir/visit.js';
 export type Write = Extract<Stmt, { s: 'assign' | 'assignOp' }>;
 
 const PATTERN_SOURCE = /^_list(_\d+)?$/;
+const ARGUMENT = /^_arg(_\d+)?$/;
 
 export const sameSpan = (a: SourceSpan | undefined, b: SourceSpan | undefined): boolean =>
   a !== undefined && a.start === b?.start && a.length === b.length;
@@ -59,9 +60,16 @@ interface Stored {
 export class Temporaries {
   private readonly byName = new Map<string, Stored>();
   private readonly patterns = new Map<string, Pattern>();
+  private readonly dropped: Stored[];
 
   constructor(body: readonly Stmt[]) {
+    const read = new Set<string>();
     eachSpanned(body, (s, span, conditions) => {
+      eachStmtExpr(
+        s,
+        (e) => namesIn(e).forEach((name) => read.add(name)),
+        () => undefined,
+      );
       if (s.s === 'let') {
         this.store(s.name, span, [s.expr]);
         if (PATTERN_SOURCE.test(s.name)) this.patterns.set(s.name, { span, targets: [] });
@@ -70,6 +78,9 @@ export class Temporaries {
         this.store(s.target.name, span, [...conditions, s.expr]);
       if (s.s === 'assign') this.patternOf(s.expr, span)?.targets.push(s.target);
     });
+    this.dropped = [...this.byName]
+      .filter(([name]) => ARGUMENT.test(name) && !read.has(name))
+      .map(([, stored]) => stored);
   }
 
   movedAheadOf(s: Write, span: SourceSpan | undefined): Expr[] {
@@ -80,11 +91,20 @@ export class Temporaries {
   }
 
   valuesOf(s: Write, span: SourceSpan | undefined): Expr[] {
-    return this.behind(s.expr, this.statementOf(s, span), namesIn(s.target));
+    const values = this.behind(s.expr, this.statementOf(s, span), namesIn(s.target));
+    return this.patternOf(s.expr, span) === undefined
+      ? [...values, ...this.droppedArguments(span)]
+      : values;
   }
 
   indexValuesOf(s: Write, index: Expr, span: SourceSpan | undefined): Expr[] {
     return this.behind(index, this.statementOf(s, span));
+  }
+
+  private droppedArguments(span: SourceSpan | undefined): Expr[] {
+    return this.dropped
+      .filter((stored) => sameSpan(stored.span, span))
+      .flatMap((stored) => stored.values.flatMap((value) => this.behind(value, span)));
   }
 
   private statementOf(s: Write, span: SourceSpan | undefined): SourceSpan | undefined {

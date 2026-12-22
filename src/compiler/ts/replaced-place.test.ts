@@ -40,6 +40,7 @@ function maybeVector(): f32 | undefined { gv = vec2(31., 41.); return 7.; }
 function madeList(): array<f32, 2> { ga = [31., 41.]; return [5., 7.]; }
 function none(): f32 | undefined { return undefined; }
 function isNew(): bool { ga = [31., 41.]; return true; }
+function one(x: f32): f32 { return x; }
 function newColumn(): vec2 { gm = mat2x2(1., 1., 1., 1.); return vec2(7., 8.); }
 function touchArray(): f32 { ga[0] = 31.; ga.fill(5.); return 7.; }
 function touchVector(): f32 { gv.x = 31.; return 7.; }
@@ -192,6 +193,26 @@ const REFUSED: readonly (readonly [string, string, string])[] = [
     ofObject('ga[0]'),
   ],
   [
+    'an argument that the called function drops',
+    'const g: (x: f32, y?: f32) => f32 = one; ga[1] = g(1., newArray());',
+    ofObject('ga[1]'),
+  ],
+  [
+    'an optional argument that the called function drops',
+    'const g: (x: f32, y?: f32) => f32 = one; ga[1] += g(1., maybe() ?? 3.);',
+    ofObject('ga[1]'),
+  ],
+  [
+    'a dropped argument in the index',
+    'const g: (x: f32, y?: f32) => f32 = one; ga[i32(g(1., newArray()))] = 7.;',
+    ofObject('ga[i32(g(1., newArray()))]'),
+  ],
+  [
+    'an index with comments and a line break',
+    'let i = 1; ga[i /* c */ + // note\n 0] = newArray();',
+    ofObject('ga[i + 0]'),
+  ],
+  [
     'an optional index beside a module variable with the name of a temporary',
     'for (_list = [7., 8.]; ga[0] < 5.; ga[0] += 40.) { ga[1] = _list[i32(maybe() ?? 1.) - 7]; }',
     ofObject('ga[1]'),
@@ -313,6 +334,16 @@ const TAKEN: readonly (readonly [string, string, readonly [number, number]])[] =
     'a call in the index of a later place of an array pattern',
     '[ga[0], gz[newIndex()]] = [5., 7.]; out[0] = ga[0]; out[1] = gz[1];',
     [31, 7],
+  ],
+  [
+    'a dropped argument on the right of an array pattern',
+    'const g: (x: f32, y?: f32) => f32 = one; [ga[0], ga[1]] = [g(1., newArray()), 5.]; out[0] = ga[0]; out[1] = ga[1];',
+    [1, 5],
+  ],
+  [
+    'a dropped argument that replaces another array',
+    'const g: (x: f32, y?: f32) => f32 = one; gz[1] = g(1., newArray()); out[0] = gz[0]; out[1] = gz[1];',
+    [1, 1],
   ],
   [
     'an optional index of an earlier place of an array pattern',
