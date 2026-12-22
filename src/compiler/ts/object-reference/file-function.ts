@@ -53,12 +53,6 @@ function namespaceScopes(at: ts.Node, sourceFile: ts.SourceFile): readonly State
   return inward;
 }
 
-export function namespaceDeclares(id: ts.Identifier, sourceFile: ts.SourceFile): boolean {
-  return namespaceScopes(id, sourceFile).some((scopes) =>
-    scopes.some((statements) => declaresIn(statements, id.text)),
-  );
-}
-
 function declaredInFunction(id: ts.Identifier): boolean {
   for (let at: ts.Node | undefined = declarationOf(id)?.parent; at !== undefined; at = at.parent) {
     if (ts.isSourceFile(at) || ts.isModuleBlock(at)) return false;
@@ -67,7 +61,24 @@ function declaredInFunction(id: ts.Identifier): boolean {
   return false;
 }
 
+export const authorDeclares = (id: ts.Identifier, sourceFile: ts.SourceFile): boolean =>
+  declaredInFunction(id) ||
+  namespaceScopes(id, sourceFile).some((scopes) => scopes.some((s) => declaresIn(s, id.text)));
+
+const FOUND = new WeakMap<ts.CallExpression, ts.FunctionDeclaration | null>();
+
 export function fileFunction(
+  call: ts.CallExpression,
+  sourceFile: ts.SourceFile,
+): ts.FunctionDeclaration | undefined {
+  const known = FOUND.get(call);
+  if (known !== undefined) return known ?? undefined;
+  const found = functionCalled(call, sourceFile);
+  FOUND.set(call, found ?? null);
+  return found;
+}
+
+function functionCalled(
   call: ts.CallExpression,
   sourceFile: ts.SourceFile,
 ): ts.FunctionDeclaration | undefined {

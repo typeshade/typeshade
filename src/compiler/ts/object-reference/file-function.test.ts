@@ -103,6 +103,12 @@ const refused: readonly (readonly [string, string, string, string])[] = [
     COMPONENT,
   ],
   [
+    'a function that a switch clause declares',
+    `export function f(): f32 { switch (i32(1.)) { default: ${SAME} ${VECTOR} } }`,
+    'TS8005',
+    COMPONENT,
+  ],
+  [
     'a parameter that hides a function of the file',
     `${NEW}\nfunction g(mk: (p: vec2) => vec2): f32 { ${VECTOR} }\n` +
       'export function f(): f32 { return g((p) => p); }',

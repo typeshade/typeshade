@@ -7,7 +7,7 @@ import { isArrayConstructorExpression } from './lower/array-constructor/form.js'
 import { callsArrayMethod } from './array-receiver.js';
 import { Reader, eachOwn, elementType, isPropertyName, membersNamed } from './source-types.js';
 import { bare, rootOf, writeTargets, writesAnObject } from './object-reference/places.js';
-import { fileFunction, namespaceDeclares } from './object-reference/file-function.js';
+import { fileFunction, authorDeclares } from './object-reference/file-function.js';
 
 export function isNewObject(
   e: ts.Expression,
@@ -53,7 +53,7 @@ export function newObject(e: ts.Expression, reader: Reader): boolean {
       callee.text !== 'select' &&
       reader.localFunction(x) === undefined &&
       !reader.declaresName(callee.text, callee) &&
-      !namespaceDeclares(callee, sf)
+      !authorDeclares(callee, sf)
     );
   }
   if (!ts.isPropertyAccessExpression(callee)) return false;
