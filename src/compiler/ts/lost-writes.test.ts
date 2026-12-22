@@ -5,6 +5,8 @@ import { voidT } from '../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { warnLostWrites } from './lost-writes.js';
 import { bothHalves, bothTake } from '../../testing/both-halves.js';
+import { createTypeshadeLanguageService } from '../../language-service/service.js';
+import { compile } from './compile.js';
 
 const message = (
   written: string,
@@ -13,9 +15,9 @@ const message = (
   kind = 'a top-level let',
   reader = 'fs',
 ): string =>
-  `${written} is written in ${writer}, which no entry calls, and an entry reads it: ${kind} is ` +
-  `per invocation, so the write never reaches ${reader} or a later call. Pass the value from the ` +
-  `host instead: ` +
+  `${written} is written in ${writer}, and no write of it reaches ${reader}: ${kind} is per ` +
+  `invocation, so a write in a host call or in another file's entry never reaches ${reader} or ` +
+  `a later call. Pass the value from the host instead: ` +
   (binding === undefined
     ? 'declare it as a uniform or storage binding and give it at the call.'
     : `declare const ${written.slice(written.lastIndexOf('.') + 1).replace('#', '')}: ` +
@@ -47,7 +49,7 @@ function warnsBoth(source: string, sentences: readonly string[], written: readon
   return halves;
 }
 
-describe('TS8082: a write of a top-level let that no entry calls, to a variable an entry reads', () => {
+describe('TS8082: a write of a top-level let that no entry reaches, to a variable an entry reads', () => {
   it('warns the program of issue #453 in both halves and leaves the emit as it was', () => {
     const halves = warnsBoth(issue, [message('time', 'setTime', 'uniform<f32>')], ['time = v']);
     expect(halves.result.wgsl).toBe(
@@ -251,7 +253,18 @@ describe('warnLostWrites', () => {
       stage: 'fragment',
       params: [],
       ret: voidT,
-      body: [{ s: 'call', expr: { op: 'call', type: voidT, fn: 'g', declRef: missing, args: [] } }],
+      body: [
+        {
+          s: 'call',
+          expr: {
+            op: 'call',
+            type: voidT,
+            fn: 'g',
+            declRef: missing,
+            args: [],
+          },
+        },
+      ],
     };
     const diagnostics: TsCompilerDiagnostic[] = [];
     warnLostWrites(
@@ -311,5 +324,192 @@ export function set() { shared = 1.; }
 export function local(): f32 { let time = 0.; time = 1.; return time; }
 ${readsTime}`),
     );
+  });
+});
+
+const entryReads = (read: string): string =>
+  `@fragment export function fs(): vec4 { return vec4(${read}); }`;
+
+describe('TS8082 stays silent where a host function observes its own write', () => {
+  it('when the writer calls a function that reads the variable', () => {
+    bothTake(
+      program(`let t: f32 = 1;
+function wave(): f32 { return sin(t); }
+export function waveAt(v: f32): f32 { t = v; return wave(); }
+@fragment export function fs(p: builtin<"position">): vec4 { return vec4(wave(), 0., 0., 1.); }`),
+    );
+  });
+
+  it('when the writer reads the variable in another statement', () => {
+    bothTake(
+      program(`let t: f32 = 1;
+export function set(v: f32): f32 { t = v; return t * 2.; }
+${entryReads('t')}`),
+    );
+  });
+
+  it('when a caller of the writer reaches both the write and a read', () => {
+    bothTake(
+      program(`let t: f32 = 1;
+export function setT(v: f32) { t = v; }
+export function getT(): f32 { return t; }
+export function both(v: f32): f32 { setT(v); return getT(); }
+${entryReads('t')}`),
+    );
+  });
+
+  it('when the read comes before the write, which no order analysis separates', () => {
+    bothTake(
+      program(`let t: f32 = 1;
+export function swap(v: f32): f32 { const old = t; t = v; return old; }
+${entryReads('t')}`),
+    );
+  });
+
+  it('but not for a read inside the write statement itself', () => {
+    warnsBoth(
+      program(`let t: f32 = 1;
+export function twice() { t = t * 2.; }
+export function more(v: f32) { t += v; }
+${entryReads('t')}`),
+      [message('t', 'twice', 'uniform<f32>'), message('t', 'more', 'uniform<f32>')],
+      ['t = t * 2.', 't += v'],
+    );
+  });
+
+  it('but not for a reader that the writer does not reach', () => {
+    warnsBoth(
+      program(`let t: f32 = 1;
+export function setT(v: f32) { t = v; }
+export function getT(): f32 { return t; }
+export function other(): f32 { return getT(); }
+${entryReads('t')}`),
+      [message('t', 'setT', 'uniform<f32>')],
+      ['t = v'],
+    );
+  });
+});
+
+describe('TS8082 limits, silent', () => {
+  it('in a module with no entry', () => {
+    bothTake(
+      program(`let t: f32 = 1;
+export function setT(v: f32) { t = v; }
+export function getT(): f32 { return t; }`),
+    );
+  });
+
+  it('when the same entry writes the variable after its read', () => {
+    bothTake(
+      program(`let t: f32 = 1;
+export function setT(v: f32) { t = v; }
+@fragment export function fs(): vec4 { const x = t; t = 2.; return vec4(x); }`),
+    );
+  });
+
+  it('when an entry writes one element and the host writes another', () => {
+    bothTake(
+      program(`let a: array<f32, 2> = [0., 0.];
+export function set(v: f32) { a[1] = v; }
+@fragment export function fs(): vec4 { a[0] = 1.; return vec4(a[1]); }`),
+    );
+  });
+});
+
+const MAIN = '/p/main.shade.ts';
+const LIB = '/p/lib.shade.ts';
+
+function acrossFiles(main: string, lib: string) {
+  const files: Record<string, string> = {
+    [MAIN]: program(main),
+    [LIB]: program(lib),
+  };
+  const readDocument = (name: string): string | undefined => files[name];
+  const service = createTypeshadeLanguageService({ readDocument });
+  service.openDocument(MAIN, files[MAIN]!);
+  service.openDocument(LIB, files[LIB]!);
+  const read = (name: string) => {
+    const result = compile(files[name]!, { fileName: name, readDocument });
+    return {
+      compiler: result.diagnostics.map((d) => [d.fileName, d.code, d.message]),
+      editor: service
+        .getDiagnostics(name)
+        .map((d) => `${d.source} ${String(d.code)}: ${d.message}`),
+    };
+  };
+  return { main: read(MAIN), lib: read(LIB) };
+}
+
+const silent = { compiler: [], editor: [] };
+
+const warned = (file: string, sentence: string) => ({
+  compiler: [[file, 'TS8082', sentence]],
+  editor: [`typeshade TS8082: ${sentence}`],
+});
+
+const libOfT = `let t: f32 = 1;
+export function setT(v: f32) { t = v; }
+export function getT(): f32 { return t; }`;
+
+describe('TS8082 is about the variables and entries of the checked file', () => {
+  it('stays silent for a lib file without an entry, although an importer entry reads it', () => {
+    const got = acrossFiles(
+      `import { getT, setT } from './lib.shade.ts';
+export { setT };
+${entryReads('getT()')}`,
+      libOfT,
+    );
+    expect(got).toEqual({ main: silent, lib: silent });
+  });
+
+  it('warns a lib file with its own entry, although an importer entry calls the writer', () => {
+    const got = acrossFiles(
+      `import { getT, setT } from './lib.shade.ts';
+@fragment export function fs(): vec4 { setT(2.); return vec4(getT()); }`,
+      `${libOfT}
+@fragment export function lfs(): vec4 { return vec4(t); }`,
+    );
+    expect(got).toEqual({
+      main: silent,
+      lib: warned(LIB, message('t', 'setT', 'uniform<f32>', 'a top-level let', 'lfs')),
+    });
+  });
+
+  it('warns the importing file for its own variable, and not the imported one', () => {
+    const got = acrossFiles(
+      `import { fill, setT, getT } from './lib.shade.ts';
+export { setT };
+let a: array<f32, 4> = [0., 0., 0., 0.];
+let t: f32 = 0;
+export function set() { fill(a); }
+export function setOwn(v: f32) { t = v; }
+${entryReads('a[0] + t + getT()')}`,
+      `${libOfT}
+export function fill(x: array<f32, 4>) { x[0] = 1.; }`,
+    );
+    expect(got.lib).toEqual(silent);
+    expect(got.main).toEqual({
+      compiler: [
+        [MAIN, 'TS8082', message('a', 'set', 'storage<array<f32, 4>>')],
+        [MAIN, 'TS8082', message('t', 'setOwn', 'uniform<f32>')],
+      ],
+      editor: [
+        `typeshade TS8082: ${message('a', 'set', 'storage<array<f32, 4>>')}`,
+        `typeshade TS8082: ${message('t', 'setOwn', 'uniform<f32>')}`,
+      ],
+    });
+  });
+
+  it('stays silent for a static field of an imported class', () => {
+    const got = acrossFiles(
+      `import { C } from './lib.shade.ts';
+export function bump() { C.bump(); }
+${entryReads('C.n')}`,
+      `export class C {
+  static n: f32 = 0;
+  static bump(): void { C.n += 1; }
+}`,
+    );
+    expect(got).toEqual({ main: silent, lib: silent });
   });
 });

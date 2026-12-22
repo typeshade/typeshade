@@ -19,7 +19,7 @@ import { diagnosticAtSpan } from './diagnostic.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { moduleVarSourceName } from './module-var-names.js';
 import { staticConstName } from './static-const-name.js';
-import { authorTypeText } from './written-context.js';
+import { authorTypeText, programFileOf } from './written-context.js';
 import type { ShaderType } from '../../core/ir/types.js';
 
 interface Write {
@@ -43,9 +43,10 @@ export const lostWriteMessage = (
   kind: 'let' | 'static',
   binding: string | undefined,
 ): string =>
-  `${written} is written in ${writer}, which no entry calls, and an entry reads it: ` +
-  `${kind === 'let' ? 'a top-level let' : 'a static field'} is per invocation, so the write never ` +
-  `reaches ${entry} or a later call. Pass the value from the host instead: ` +
+  `${written} is written in ${writer}, and no write of it reaches ${entry}: ` +
+  `${kind === 'let' ? 'a top-level let' : 'a static field'} is per invocation, so a write in a ` +
+  `host call or in another file's entry never reaches ${entry} or a later call. ` +
+  `Pass the value from the host instead: ` +
   (binding === undefined
     ? 'declare it as a uniform or storage binding and give it at the call.'
     : `declare const ${binding}, and give it at the call.`);
@@ -125,19 +126,22 @@ function usesOf(
     const owned = new Set(fn.params.map((p) => p.name));
     collectLocals(fn.body, owned);
     const uses: Uses = { writes: [], reads: new Set(), calls: new Set() };
-    const write = (target: Expr | undefined, span: SourceSpan | undefined): void => {
-      if (target === undefined) return;
-      const root = rootOf(target);
-      if (root.op === 'varref' && vars.has(root.name) && !owned.has(root.name))
-        uses.writes.push({ variable: root.name, span, in: fn });
-    };
     const walk = (stmt: Stmt): void => {
+      const written = new Set<string>();
+      const read = new Set<string>();
+      const write = (target: Expr | undefined, span: SourceSpan | undefined): void => {
+        if (target === undefined) return;
+        const root = rootOf(target);
+        if (root.op !== 'varref' || !vars.has(root.name) || owned.has(root.name)) return;
+        written.add(root.name);
+        uses.writes.push({ variable: root.name, span, in: fn });
+      };
       if (stmt.s === 'assign' || stmt.s === 'assignOp') write(stmt.target, stmt.span);
       eachStmtExpr(
         stmt,
         (expr) =>
           eachExpr(expr, (e) => {
-            if (e.op === 'varref' && vars.has(e.name) && !owned.has(e.name)) uses.reads.add(e.name);
+            if (e.op === 'varref' && vars.has(e.name) && !owned.has(e.name)) read.add(e.name);
             if (e.op !== 'call') return;
             const callee = e.declRef ?? byName.get(e.fn);
             if (callee === undefined) {
@@ -153,6 +157,7 @@ function usesOf(
           }),
         walk,
       );
+      for (const name of read) if (!written.has(name)) uses.reads.add(name);
     };
     for (const stmt of fn.body) walk(stmt);
     out.set(fn, uses);
@@ -164,6 +169,30 @@ function reachedFrom(entry: FuncDecl, uses: ReadonlyMap<FuncDecl, Uses>): Readon
   const seen = new Set<FuncDecl>([entry]);
   for (const fn of seen) for (const callee of uses.get(fn)?.calls ?? []) seen.add(callee);
   return seen;
+}
+
+const readsReached = (
+  from: ReadonlySet<FuncDecl>,
+  uses: ReadonlyMap<FuncDecl, Uses>,
+  variable: string,
+): boolean => [...from].some((f) => uses.get(f)?.reads.has(variable) === true);
+
+const isOwn = (node: ts.Node | undefined): boolean =>
+  node === undefined || programFileOf(node) === 0;
+
+function ownVariableNames(
+  sourceFile: ts.SourceFile,
+  statics: ReadonlyMap<string, string>,
+): ReadonlySet<string> {
+  const names = new Set<string>();
+  for (const stmt of sourceFile.statements) {
+    if (!ts.isVariableStatement(stmt) || !isOwn(stmt)) continue;
+    for (const d of stmt.declarationList.declarations)
+      if (ts.isIdentifier(d.name)) names.add(d.name.text);
+  }
+  const fields = staticFieldDeclarations(sourceFile);
+  for (const [name, field] of statics) if (isOwn(fields.get(field))) names.add(name);
+  return names;
 }
 
 function writerName(fn: FuncDecl, node: ts.Node | undefined): string {
@@ -194,8 +223,20 @@ export function warnLostWrites(
   sourceFile: ts.SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): void {
-  const perInvocation = new Map(vars.filter((v) => v.space === 'private').map((v) => [v.name, v]));
-  const entries = funcs
+  const statics = new Map(
+    [...staticFieldDeclarations(sourceFile).keys()].map((field) => {
+      const dot = field.indexOf('.');
+      return [staticConstName(field.slice(0, dot), emittedMemberName(field.slice(dot + 1))), field];
+    }),
+  );
+  const declaredHere = ownVariableNames(sourceFile, statics);
+  const perInvocation = new Map(
+    vars
+      .filter((v) => v.space === 'private' && declaredHere.has(moduleVarSourceName(v)))
+      .map((v) => [v.name, v]),
+  );
+  const ownFuncs = funcs.filter((f) => isOwn(nodes.get(f.name)));
+  const entries = ownFuncs
     .filter((f) => f.stage !== undefined || f.kernel === true)
     .sort((a, b) => (nodes.get(a.name)?.pos ?? 0) - (nodes.get(b.name)?.pos ?? 0));
   if (perInvocation.size === 0 || entries.length === 0) return;
@@ -210,20 +251,20 @@ export function warnLostWrites(
       [...r.funcs].flatMap((f) => (uses.get(f)?.writes ?? []).map((w) => w.variable)),
     ),
   );
-  const statics = new Map(
-    [...staticFieldDeclarations(sourceFile).keys()].map((field) => {
-      const dot = field.indexOf('.');
-      return [staticConstName(field.slice(0, dot), emittedMemberName(field.slice(dot + 1))), field];
-    }),
-  );
+  const hostReach = new Map<FuncDecl, ReadonlySet<FuncDecl>>();
+  const reachOf = (fn: FuncDecl): ReadonlySet<FuncDecl> => {
+    const known = hostReach.get(fn) ?? reachedFrom(fn, uses);
+    hostReach.set(fn, known);
+    return known;
+  };
+  const isReadBack = (w: Write): boolean =>
+    ownFuncs.some((f) => reachOf(f).has(w.in) && readsReached(reachOf(f), uses, w.variable));
   const seen = new Set<string>();
-  for (const fn of funcs) {
+  for (const fn of ownFuncs) {
     for (const w of uses.get(fn)?.writes ?? []) {
-      if (reachedWrites.has(w.variable)) continue;
-      const reader = reached.find((r) =>
-        [...r.funcs].some((f) => uses.get(f)?.reads.has(w.variable) === true),
-      );
-      if (reader === undefined) continue;
+      if (!perInvocation.has(w.variable) || reachedWrites.has(w.variable)) continue;
+      const reader = reached.find((r) => readsReached(r.funcs, uses, w.variable));
+      if (reader === undefined || isReadBack(w)) continue;
       const decl = perInvocation.get(w.variable)!;
       const field = statics.get(decl.name);
       const diagnostic = diagnosticAtSpan(

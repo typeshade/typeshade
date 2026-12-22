@@ -17,11 +17,14 @@ class Derived extends Base {}
 class Sibling extends Base {}`;
 
 const LOST_OFFSET = (reader: string): string =>
-  `warning TS8082 Base.OFFSET is written in bump, which no entry calls, and an entry reads it: a static field is per invocation, so the write never reaches ${reader} or a later call. Pass the value from the host instead: declare const OFFSET: uniform<u32>, and give it at the call.`;
+  `warning TS8082 Base.OFFSET is written in bump, and no write of it reaches ${reader}: a static field is per invocation, so a write in a host call or in another file's entry never reaches ${reader} or a later call. Pass the value from the host instead: declare const OFFSET: uniform<u32>, and give it at the call.`;
 
 function check(body: string, expected: string[] = [], files: Record<string, string> = {}) {
   const source = D + body;
-  const options = { fileName: FILE, readDocument: (name: string) => files[name] };
+  const options = {
+    fileName: FILE,
+    readDocument: (name: string) => files[name],
+  };
   const result = compile(source, options);
   expect(result.diagnostics.map((d) => `${d.category} ${d.code} ${d.message}`)).toEqual(expected);
   const service = createTypeshadeLanguageService(options);
@@ -155,7 +158,12 @@ export function fill(out: array<f32>) {
     for (const [index, receiver] of ['Base', 'Derived', 'Sibling'].entries()) {
       const report = groupCalls(
         [
-          { k: fill, arrays: [arrays[index + 1]], range: { start: 0, n: 8 }, tier: 'webgpu' },
+          {
+            k: fill,
+            arrays: [arrays[index + 1]],
+            range: { start: 0, n: 8 },
+            tier: 'webgpu',
+          },
           { k: read, arrays, range: { start: 0, n: 8 }, tier: 'webgpu' },
         ],
         8,

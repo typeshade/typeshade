@@ -3401,15 +3401,40 @@ writes to it reaches another. Memory the invocations of one workgroup share is `
 memory every invocation shares is a `storage` binding.
 
 **A write that nothing keeps.** A variable that an entry reads, and that is written only in
-functions that no entry calls, is a `TS8082` warning on each write (Rule 12.3, OD-13): the host
-calls such a function by itself, so the value it writes is gone before an entry runs. The program
-still compiles, and the emit is the same. For `time` written in `setTime` and read in `fs`, it
-says `time is written in setTime, which no entry calls, and an entry reads it: a top-level let is
-per invocation, so the write never reaches fs or a later call. Pass the value from the host
-instead: declare const time: uniform<f32>, and give it at the call.` A static field that code
-writes is such a variable too (§26). The warning does not apply to `workgroup<T>`, to a variable
-that no entry reads, or when an entry, or a function it calls, also writes the variable. A kernel
-function (§65) counts as an entry here. A module with an error reports no `TS8082`.
+functions that no entry reaches, is a `TS8082` warning on each such write (Rule 12.3, OD-13): the
+host calls such a function by itself, so the value it writes is gone before an entry runs. The
+program still compiles, and the emit is the same. For `time` written in `setTime` and read in `fs`,
+it says `time is written in setTime, and no write of it reaches fs: a top-level let is per
+invocation, so a write in a host call or in another file's entry never reaches fs or a later call.
+Pass the value from the host instead: declare const time: uniform<f32>, and give it at the call.`
+A static field that code writes is such a variable too (§26). The warning does not apply to
+`workgroup<T>`, to a variable that no entry reads, or when an entry, or a function it calls, also
+writes the variable. A kernel function (§65) counts as an entry here. A module with an error
+reports no `TS8082`.
+
+A write does not warn when a function that no entry reaches, the writer or one of its callers,
+reaches both the write and a read of the variable: that host call observes the value. So
+`waveAt(v)` with `t = v; return wave();`, where `wave` reads `t`, is silent. A read inside the write
+statement itself (`time += v`, `t = t * 2.`) does not count, so those writes still warn.
+
+The check reads one file. It warns for a variable that the checked file declares, and it counts
+only that file's entries and kernels, so `compile()` of a file and the editor on it give the same
+warnings. It is silent in these cases:
+
+- the module has no entry, so a lib file is silent although an importer's entry reads its variable;
+- only functions that are not entries read the variable;
+- the same entry writes the variable, even after its read;
+- an entry writes `a[0]` and the host writes `a[1]`, since the check does not tell elements apart;
+- a host function reads the variable before it writes it, since the check reads no order;
+- the variable is declared in another file.
+
+A lib file with its own entry warns for that entry although an importer's entry calls the writer:
+the write does not reach the lib's entry.
+
+To follow the remedy, also remove a host-called reader of the variable, such as `getTime`: a
+function that reaches a binding is not callable from the host (Rule 8.20). A uniform has no
+initializer, so the host supplies the initial value. A `bool` is given as `uniform<u32>`, so each
+read of `x` becomes `x != 0`.
 
 **What is refused.** A `let` with neither a type nor an initializer, a list without an array
 type, a resource type without `declare` (`let x: storage<array<f32>>` is a binding that lost

@@ -1429,7 +1429,7 @@ export function g(out: array<f32>, t: array<f32>, u: array<f32>, v: array<f32>) 
   }
 }`;
     const lost =
-      'warning TS8082 Voice.count is written in Voice.bump, which no entry calls, and an entry reads it: a static field is per invocation, so the write never reaches g or a later call. Pass the value from the host instead: declare const count: uniform<u32>, and give it at the call.';
+      "warning TS8082 Voice.count is written in Voice.bump, and no write of it reaches g: a static field is per invocation, so a write in a host call or in another file's entry never reaches g or a later call. Pass the value from the host instead: declare const count: uniform<u32>, and give it at the call.";
     expect(compiled(own)).toEqual([lost]);
     expect(edited(own)).toEqual([lost]);
     expect(worded(own, 'g', 't')?.text).toBe('t[i + Voice.OFFSET]');
