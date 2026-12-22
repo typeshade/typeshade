@@ -94,12 +94,13 @@ fn df64_sub(a: vec2<f32>, b: vec2<f32>, _fp64_g: f32) -> vec2<f32> {
 fn df64_floor(a: vec2<f32>, _fp64_g: f32) -> vec2<f32> {
   let _v0 = floor(a.x);
   var _sel0: vec2<f32>;
-  if ((_v0 == a.x)) {
+  let _lc0 = (bitcast<u32>(_v0) & 2147483647u);
+  if ((max(_lc0, _lc0) < 2139095040u)) {
     _sel0 = df64_quickTwoSum(_v0, floor(a.y), _fp64_g);
   } else {
     _sel0 = vec2<f32>(_v0, 0.0);
   }
-  return _sel0;
+  return select(vec2<f32>(_v0, 0.0), _sel0, (_v0 == a.x));
 }
 
 fn df64_fract(a: vec2<f32>, _fp64_g: f32) -> vec2<f32> {

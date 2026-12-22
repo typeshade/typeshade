@@ -50,10 +50,6 @@ fn df64_quotientScale(a: f32, b: f32) -> vec3<f32> {
   return vec3<f32>(select((_v2 * 0.5), _v2, _v3), _v2, select(2.0, 1.0, _v3));
 }
 
-fn df64_splitRounding(product: f32) -> u32 {
-  return select(0u, 2048u, (abs(product) < 8.673617379884035e-19));
-}
-
 fn df64_twoSum(a: f32, b: f32, _fp64_g: f32) -> vec2<f32> {
   let _v0 = (a + b);
   let _v1 = (((_v0 * _fp64_g) - a) * _fp64_g);
@@ -67,19 +63,23 @@ fn df64_quickTwoSum(a: f32, b: f32, _fp64_g: f32) -> vec2<f32> {
   return vec2<f32>(_v0, _v1);
 }
 
-fn df64_split(a: f32, rounding: u32, _fp64_g: f32) -> vec2<f32> {
-  let _v0 = bitcast<f32>(((bitcast<u32>(a) + rounding) & 4294963200u));
+fn df64_split(a: f32, _fp64_g: f32) -> vec2<f32> {
+  let _v0 = bitcast<f32>((bitcast<u32>(a) & 4294963200u));
   let _v1 = ((a * _fp64_g) - _v0);
   return vec2<f32>(_v0, _v1);
 }
 
 fn df64_twoProd(a: f32, b: f32, _fp64_g: f32) -> vec2<f32> {
-  let _v0 = (a * b);
-  let _v1 = df64_splitRounding(_v0);
-  let _v2 = df64_split(a, _v1, _fp64_g);
-  let _v3 = df64_split(b, _v1, _fp64_g);
-  let _v4 = (((((_v2.x * _v3.x) - _v0) + (_v2.x * _v3.y)) + (_v2.y * _v3.x)) + (_v2.y * _v3.y));
-  return vec2<f32>(_v0, _v4);
+  let _v0 = (abs(a) < 1.1641532182693481e-10);
+  let _v1 = (abs(b) < 1.1641532182693481e-10);
+  let _v2 = (a * select(1.0, 4294967296.0, _v0));
+  let _v3 = (b * select(1.0, 4294967296.0, _v1));
+  let _v4 = (_v2 * _v3);
+  let _v5 = df64_split(_v2, _fp64_g);
+  let _v6 = df64_split(_v3, _fp64_g);
+  let _v7 = (((((_v5.x * _v6.x) - _v4) + (_v5.x * _v6.y)) + (_v5.y * _v6.x)) + (_v5.y * _v6.y));
+  let _v8 = (select(1.0, 2.3283064365386963e-10, _v0) * select(1.0, 2.3283064365386963e-10, _v1));
+  return (vec2<f32>(_v4, _v7) * _v8);
 }
 
 fn df64_add(a: vec2<f32>, b: vec2<f32>, _fp64_g: f32) -> vec2<f32> {
@@ -149,12 +149,13 @@ fn df64_eq(a: vec2<f32>, b: vec2<f32>) -> bool {
 fn df64_floor(a: vec2<f32>, _fp64_g: f32) -> vec2<f32> {
   let _v0 = floor(a.x);
   var _sel1: vec2<f32>;
-  if ((_v0 == a.x)) {
+  let _lc0 = (bitcast<u32>(_v0) & 2147483647u);
+  if ((max(_lc0, _lc0) < 2139095040u)) {
     _sel1 = df64_quickTwoSum(_v0, floor(a.y), _fp64_g);
   } else {
     _sel1 = vec2<f32>(_v0, 0.0);
   }
-  return _sel1;
+  return select(vec2<f32>(_v0, 0.0), _sel1, (_v0 == a.x));
 }
 
 fn df64_fract(a: vec2<f32>, _fp64_g: f32) -> vec2<f32> {

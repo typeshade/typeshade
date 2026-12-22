@@ -69,7 +69,7 @@ declare const out: storage<array<f32>, "read_write">;
   const least = bitcast<f32>((li + 1) << 23);
   const past = select(0., 1., f32(x + x) > 3.3e38) + select(0., 1., f32(x / w * x) > 3.3e38);
   out[li * 10 + 8] = f32(f64(small) / x) * (big / small) + past;
-  out[li * 10 + 9] = f32(f64(least * 1.75) / f64(least * 1.25)) + f32(x + x * f64(0.0078125)) / big;
+  out[li * 10 + 9] = f32(f64(least * 1.75) / f64(least * 1.25)) + f32(f64(1.5 / least) * f64(least)) + f32(x + x * f64(0.0078125)) / big;
   out[li * 10 + 7] = f32((v / v.yx).y * (v * w).x / v.x);
 }
 `,

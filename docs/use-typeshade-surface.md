@@ -6160,20 +6160,27 @@ shipping GPU rounds `f32` addition, subtraction and multiplication to nearest ev
 about 2⁻¹⁰² keeps at most its high word, because its low word is then below the smallest normal
 `f32`.
 
-**The range.** `+ - * /`, `sqrt`, `mix`, `length`, `distance` and `normalize` give their result where
-the exact result fits an `f32`, however large the operands are (#2678). A product splits each factor
-by a bit mask, which cannot overflow. The others scale a large operand by a power of two and scale
-the result back; the bounds are in `src/core/fp64/df64-lib/range.ts`. Four limits stay. A sum
-or a product within one `f32` step of the largest `f32` may be an infinity, since the first word is
-rounded before the second one corrects it. A quotient has no such limit. Each product and each partial sum inside `dot` and inside a matrix
-multiply is a result of its own, so it has to fit. On a device that flushes subnormals, a product
-below about 2⁻¹⁰² can lose bits of its high word too, and one next to the smallest normal `f32` can
-be 0. `sin` and `cos` lose accuracy as the argument grows, through the range reduction. From about
-2⁴⁶ no digit is correct, and from about 2⁹⁸ a result can lie outside [-1, 1] or be NaN (#2714).
+**The range.** `+ - * /`, `sqrt`, `mix`, `length`, `distance` and `normalize` give their result to the
+precision of the pair where the exact result fits an `f32`, however large the operands are (#2678). A
+product splits each factor by a bit mask, which cannot overflow, and scales a tiny factor first. The
+others scale their operands by a power of two and scale the result back; the bounds are in
+`src/core/fp64/df64-lib/range.ts`. These limits stay:
+
+- A sum or a product within one `f32` step of the largest `f32` may be an infinity, since the first
+  word is rounded before the second one corrects it. A quotient there is right to the precision of
+  the pair.
+- Each product and each partial sum inside `dot` and inside a matrix multiply is a result of its own,
+  so it has to fit.
+- On a device that flushes subnormals, an operand or a result below about 2⁻¹⁰² keeps at most its high
+  word. `normalize` can lose a lane whose result is below about 2⁻¹²², and `mix` a tiny operand
+  beside one above 2¹⁰⁰.
+- `sin` and `cos` lose accuracy as the argument grows, through the range reduction. From about 2⁴⁶ no
+  digit is correct, and from about 2⁹⁸ a result can lie outside [-1, 1] or be NaN (#2714).
 
 **Past the range.** A result past the largest `f32` is an infinity on both flavours, as `Math.fround`
 gives it for the double. On the `'float'` flavour a later operation reads the infinity as TypeScript
-does (`1 / Infinity` is 0, `Infinity - Infinity` is NaN). The `'integer'` flavour gives no such
+does (`1 / Infinity` is 0, `Infinity - Infinity` is NaN), but the sign of a zero is not kept, so
+`x / -0` is `x / 0`. The `'integer'` flavour gives no such
 promise for an operand that is an infinity or a NaN. WGSL guarantees neither: it lets an
 implementation give any value where a computation makes an infinity (WGSL §15.7.2).
 

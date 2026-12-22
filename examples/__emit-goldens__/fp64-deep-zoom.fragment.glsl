@@ -42,13 +42,14 @@ vec2 df64_sub(vec2 a, vec2 b, float _fp64_g) {
 
 vec2 df64_floor(vec2 a, float _fp64_g) {
   float _v0 = floor(a.x);
-  vec2 _sel3;
-  if ((_v0 == a.x)) {
+  vec2 _sel3 = vec2(0.0);
+  uint _lc0 = (floatBitsToUint(_v0) & 2147483647u);
+  if ((max(_lc0, _lc0) < 2139095040u)) {
     _sel3 = df64_quickTwoSum(_v0, floor(a.y), _fp64_g);
   } else {
     _sel3 = vec2(_v0, 0.0);
   }
-  return _sel3;
+  return mix(vec2(_v0, 0.0), _sel3, bvec2((_v0 == a.x)));
 }
 
 vec2 df64_fract(vec2 a, float _fp64_g) {

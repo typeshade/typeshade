@@ -3,7 +3,6 @@ import {
   fn,
   module,
   f32T,
-  u32T,
   vec2fT,
   f64T,
   sqrt,
@@ -39,7 +38,7 @@ const helperKernels = module({
   funcs: [
     fn('k_twoSum', { a: f32T, b: f32T }, (p) => callFn('df64_twoSum', vec2fT, p.a, p.b)),
     fn('k_quickTwoSum', { a: f32T, b: f32T }, (p) => callFn('df64_quickTwoSum', vec2fT, p.a, p.b)),
-    fn('k_split', { a: f32T, r: u32T }, (p) => callFn('df64_split', vec2fT, p.a, p.r)),
+    fn('k_split', { a: f32T }, (p) => callFn('df64_split', vec2fT, p.a)),
     fn('k_twoProd', { a: f32T, b: f32T }, (p) => callFn('df64_twoProd', vec2fT, p.a, p.b)),
     fn('k_twoSqr', { a: f32T }, (p) => callFn('df64_twoSqr', vec2fT, p.a)),
     fn('k_add', { a: vec2fT, b: vec2fT }, (p) => callFn('df64_add', vec2fT, p.a, p.b)),
@@ -121,21 +120,11 @@ describe('error-free transformations stay exact', () => {
     const top = 2 ** 128 - 2 ** 104;
     for (const a of [1e8 + 8, 0.1, 3.1415927, -2.7182817, 16777215, 2 ** 116, 1e37, top, -top]) {
       const x = Math.fround(a);
-      const [hi, lo] = run('k_split', x, 0);
+      const [hi, lo] = run('k_split', x);
       expect(hi! + lo!, `${x}`).toBe(x);
       expect(Math.abs(hi!), `hi of ${x}`).toBeLessThanOrEqual(Math.abs(x));
       expect(bitsOf(hi!), `hi of ${x}`).toBeLessThanOrEqual(12);
       expect(bitsOf(lo!), `lo of ${x}`).toBeLessThanOrEqual(12);
-    }
-  });
-
-  it('split rounds to 12 bits when it is asked to, and leaves at most 11 below', () => {
-    for (const a of [0.1, 3.1415927, -2.7182817, 16777215, 2 ** -100 * 1.0000001]) {
-      const x = Math.fround(a);
-      const [hi, lo] = run('k_split', x, 0x800);
-      expect(hi! + lo!, `${x}`).toBe(x);
-      expect(bitsOf(hi!), `hi of ${x}`).toBeLessThanOrEqual(12);
-      expect(Math.abs(lo!), `lo of ${x}`).toBeLessThanOrEqual(ulp(x) * 2 ** 11);
     }
   });
 
@@ -217,12 +206,8 @@ describe('composition of the arithmetic', () => {
       'df64_twoProd',
     ]);
     expect(callsOf('df64_sqr', 'df64_').sort()).toEqual(['df64_quickTwoSum', 'df64_twoSqr']);
-    expect(callsOf('df64_twoSqr', 'df64_')).toEqual(['df64_split', 'df64_splitRounding']);
-    expect(callsOf('df64_twoProd', 'df64_')).toEqual([
-      'df64_splitRounding',
-      'df64_split',
-      'df64_split',
-    ]);
+    expect(callsOf('df64_twoSqr', 'df64_')).toEqual(['df64_split']);
+    expect(callsOf('df64_twoProd', 'df64_')).toEqual(['df64_split', 'df64_split']);
   });
 
   it('add is two twoSums and two renormalizations', () => {
