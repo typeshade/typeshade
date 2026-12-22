@@ -2,7 +2,7 @@ import ts from 'typescript';
 import { describe, expect, it } from 'bun:test';
 import { compileModule } from '../../../../core/oracle.js';
 import { optimizeAt, type OptLevel } from '../../../../core/passes/opt/optimize.js';
-import { bothRefuse, bothTake } from '../../../../testing/both-halves.js';
+import { bothHalves, bothRefuse, bothTake } from '../../../../testing/both-halves.js';
 
 const LEVELS: readonly OptLevel[] = ['O0', 'O1', 'O2'];
 
@@ -303,5 +303,38 @@ describe('an arrow function in an inherited method that is copied for each resul
     const source = program(`${RESULTS}\n${NARROWED}`, 'f32(new B().b()) + new B().a()');
     expect(typeScriptValue(source)).toBe(6);
     expect(valuesAt(source)).toEqual([6, 6, 6]);
+  });
+});
+
+describe('the refusal that a subclass and its declaring class share', () => {
+  const NARROW =
+    'class C extends B { h(x: u32): u32 { return x; } k(): f32 { return this.m(u32(1)); } }';
+  const PLAIN = 'class D extends B { k(): f32 { return this.m(u32(1)); } }';
+
+  it.each([
+    ['after', `${NARROW}\n${PLAIN}`],
+    ['before', `${PLAIN}\n${NARROW}`],
+  ])('is said %s a subclass that refuses the copy for its own reason', (_, subclasses) => {
+    bothRefuse(
+      program(
+        `class B { h(x: f32): f32 { return x; } m(x): f32 { return this.h(x); } }\n${subclasses}`,
+        '1.',
+      ),
+      'TS8003',
+      'Argument 1 of "B.h" type mismatch.',
+    );
+  });
+
+  it.each([
+    ['of the class itself', '', 'k(): f32 { return this.m(u32(1)); }'],
+    ['of a subclass', '\nclass C extends B { k(): f32 { return this.m(u32(1)); } }', ''],
+  ])('is said when the sentence names the class, for a method %s', (_, below, own) => {
+    const halves = bothHalves(
+      program(`class B { m(x): f32 { const t: f32 = this; return f32(x); } ${own} }${below}`, '1.'),
+    );
+    const sentence =
+      'typeshade TS8003: Type mismatch: cannot let/const t f32 and B. Types must match.';
+    expect(halves.compiler).toEqual([sentence]);
+    expect(halves.editor).toContain(sentence);
   });
 });

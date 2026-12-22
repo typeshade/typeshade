@@ -1406,7 +1406,7 @@ export function lowerSourceFunctions(
       cf.receiver === undefined || cf.receiver.mode === 'ctor'
         ? cf.receiver
         : { ...cf.receiver, mode: writes ? 'inout' : 'param' };
-    const said = saidFor(cf);
+    const said = declared.running ?? saidFor(cf);
     makingMembers.push(cf.stub.name);
     try {
       const handed = new Map<string, string>();
