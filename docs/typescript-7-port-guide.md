@@ -55,7 +55,7 @@ text and a file name, not a `SourceFile` (Decision 8). Tests import from `bun:te
 | `ts.createPrinter().printNode(...)`                                                   | `api.printer.printNode(node)` on the shared `API`.                                                                                                                                                              |
 | Display parts of quick info, documentation of a signature                             | Not in 7.1. Read the `JSDoc` nodes with `getJSDocCommentsAndTags` from `typescript/ast` (`src/language-service/hover/tags-of.ts`).                                                                              |
 | Compiler options as strings (`target: 'es2022'`)                                      | `RawCompilerOptions` takes enum numbers: `ScriptTarget.ES2022`, `ModuleKind.ESNext`.                                                                                                                            |
-| `findUseTypeshadeDirective(sourceFile)`, `hasUseTypeshadeDirective(sourceFile)`       | `findUseTypeshadeDirective(text)`, `hasUseTypeshadeDirective(text)` (`src/compiler/ts/directive.ts`). `isUseTypeshadeDirective` is removed.                                                                     |
+| `findUseTypeshadeDirective(sourceFile)`, `hasUseTypeshadeDirective(sourceFile)`       | `findUseTypeshadeDirective(text)`, `hasUseTypeshadeDirective(text)` (`src/compiler/ts/directive.ts`). `isUseTypeshadeDirective` is removed: compare with the span of `findUseTypeshadeDirective(text)`.         |
 | `positionAt(sourceFile, offset)`                                                      | `positionAt(text, offset)` (`src/language-service/positions.ts`). `offsetAt`, `rangeForSpan` and `spanForRange` take text too.                                                                                  |
 | `compileTsSource(text, { sourceFile })`                                               | `compileTsSource(text, { fileName })`. `CompileTsSourceOptions` has no `sourceFile`.                                                                                                                            |
 
@@ -234,8 +234,9 @@ Test each such path with `bothTake` and `bothRefuse` on the forms of `main`, as
 - On Node, `typescript/sync` starts a native child process. On Bun and in a browser, the front end
   uses the wasm reactor of `@typescript/typescript-wasip1-wasm`.
 - On Bun, and on a Node host with no native binary, the wasm transport starts by itself.
-- A browser host calls `await initCompiler()` from `typeshade/wasm` once. After that, `compile()` is
-  synchronous. Before it, `compile()` reports `TS8081`.
+- A site compiles at build time (OD-21). A page that compiles at run time, such as a playground,
+  calls `await initCompiler()` from `typeshade/wasm` once. After that, `compile()` is synchronous.
+  Before it, `compile()` reports `TS8081`.
 - A lost native process throws `TypeScriptProcessLost`. `openOnSharedApi` retries an opening request
   once. Do not add a probe, an exit hook or a public close.
 - A file name that reaches the API must be rooted. Inside the compiler, `programNameOf(hostName)`
