@@ -11976,7 +11976,8 @@ await frame.submit(); // console lines print here
   when the pass runs (a call wrote the `Buffer` and `read()` has not brought it back, or its newest
   contents are on the device) `set()` throws, so no host write reaches the draw. Draws that read
   one `Buffer` share one copy of it on the three tiers: when a `set()` comes between two `draw()`
-  calls, in one pass or in two frames, both draws show the later copy. This holds for the record
+  calls, in one pass or in two frames, and the frame of the first call is not submitted before the
+  second call, both draws show the later copy. This holds for the record
   too: WebGPU and the CPU tier share one device buffer of it, and WebGL2 shares one host copy of it.
   When the later `set()` changes the length of the record, WebGL2 refuses an earlier draw that
   reads past the new length when the pass runs, and the CPU tier gives that draw the old buffer.

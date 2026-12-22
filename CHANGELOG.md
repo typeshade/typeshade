@@ -596,7 +596,8 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 - **Two draws that read one indirect record show the same copy on all three tiers** (change 0185,
   V19 closed; OD-15). A host `set()` of the record `Buffer` between two `draw()` calls, in one pass
-  or in two frames, now shows the later copy to both draws on WebGPU, on WebGL2 and on the CPU tier.
+  or in two frames, now shows the later copy to both draws on WebGPU, on WebGL2 and on the CPU tier,
+  when the frame of the first call is not submitted before the second call.
   Before, WebGPU did this, and WebGL2 and the CPU tier gave each draw its own copy. The CPU tier keeps
   one buffer for each record `Buffer` (`src/runtime/indirect-geometry.ts`), and WebGL2 keeps one host
   copy of it (`GlDrawing.recordedNow`), which a frame seals when it submits, so a later frame's draw
