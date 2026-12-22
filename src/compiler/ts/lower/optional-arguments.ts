@@ -1,3 +1,4 @@
+// Implements: Rule 8.18 (docs/language-design.md; traced in reqs/).
 import type { Expression, Node, SourceFile } from 'typescript/ast';
 import {
   isCallExpression,

@@ -1,3 +1,4 @@
+// Implements: Rule 8.18 (docs/language-design.md; traced in reqs/).
 import { SyntaxKind } from 'typescript/ast';
 import type { Node, SourceFile } from 'typescript/ast';
 import {

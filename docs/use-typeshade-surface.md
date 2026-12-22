@@ -1860,6 +1860,9 @@ vignette(uv)            // vignette(uv, 0.8, 1.35)
 vignette(uv, 0.5)       // vignette(uv, 0.5, 1.35)
 ```
 
+A call that writes `undefined`, or passes an optional value that is absent, for a parameter with a
+default takes the default, as TypeScript does, and the argument is evaluated once.
+
 A default works on a function, a local function (a declaration or a `const` arrow), a method, a static
 function and a constructor. It is lowered
 once, at the declaration, in the module's scope, so it may read a module const, a binding, a
@@ -2073,8 +2076,8 @@ body returns is what one `zip` is handed returns. So do an array's own methods, 
 `xs.forEach(f)`, `xs.some(p)`, `xs.every(p)` and `xs.reduce(f, init)`, each a counted loop the call
 runs (§63).
 
-A local function takes a function the same way, and so do a method, a static method, a
-constructor and a field that holds a function (§26): `const twice = (f: (x: f32) => f32, x: f32)
+A local function takes a function the same way, and so do a method, a static method, a setter,
+a constructor and a field that holds a function (§26): `const twice = (f: (x: f32) => f32, x: f32)
 => f(f(x))` in `run`, handed `(x) => x * k`, is `run_twice_run_f(k, x)`. A copy takes what its
 own body captures and what the functions handed over capture, and a variable both reach once:
 a local function that writes `total` and is handed an arrow function that writes it too takes
@@ -2083,8 +2086,8 @@ one `total`, by reference.
 Refused, each with the reason: a function that does not fit the parameter's type (`"add" takes 2
 argument(s), and "(x: f32) => f32" passes 1`); a builtin by its name, or a generic function by its name handed to an
 array's method (`xs.map(id)`), where nothing says which instance to take, for both of which an arrow function
-that calls it is the fix; a parameter of function type on a setter, whose value an assignment
-gives it, or on an entry point, whose parameters the pipeline supplies; and a function that hands itself a function it builds anew
+that calls it is the fix; a parameter of function type on an entry point, whose parameters the
+pipeline supplies; and a function that hands itself a function it builds anew
 on every call, whose copies would never end.
 
 ### A return type left off is the body's to say
