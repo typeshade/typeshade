@@ -12,9 +12,10 @@ import { mutatingReceiver } from './class-methods/mutating.js';
 import {
   inheritedPrivateStaticField,
   inheritedStaticWrite,
-  staticConstantWrite,
+  constantWrite,
   staticFieldBinding,
   staticFieldRead,
+  namespaceOwnerOf,
   staticOwnerOf,
   unparen,
 } from './static-field-access.js';
@@ -303,7 +304,7 @@ export function lowerStaticFieldTarget(
   diagnostics: TsCompilerDiagnostic[],
   into = false,
 ): Expr | 'refused' | undefined {
-  const staticOwner = staticOwnerOf(node.expression, scope);
+  const staticOwner = staticOwnerOf(node.expression, scope) ?? namespaceOwnerOf(node, scope);
   if (staticOwner === undefined) return undefined;
   const written = node.name.text;
   const read = into ? staticFieldRead(staticOwner, written, scope, sourceFile) : undefined;
@@ -332,7 +333,7 @@ export function lowerStaticFieldTarget(
       diagnostics,
       sourceFile,
       node,
-      staticConstantWrite(owner, written, sourceFile),
+      constantWrite(node, owner, sourceFile),
       TS_CODES.CONST_ASSIGN,
     );
     return 'refused';

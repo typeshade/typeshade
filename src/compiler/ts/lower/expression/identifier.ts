@@ -6,7 +6,11 @@ import {
   readTypeFor,
 } from '../../abstract-const.js';
 import ts from 'typescript';
-import { lowerNamedFunctionValue } from '../../function-values/named.js';
+import {
+  functionAsValueSentence,
+  lowerNamedFunctionValue,
+  saidWhyNoResult,
+} from '../../function-values/named.js';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { f32T } from '../../../../core/ir/types.js';
@@ -81,6 +85,7 @@ export function lowerIdentifier(
     const asValue = lowerNamedFunctionValue(node, contextual, sourceFile, scope, diagnostics);
     if (asValue !== undefined) return asValue;
     if (diagnostics.length > reported) return undefined;
+    if (saidWhyNoResult(node, sourceFile, scope)) return undefined;
     if (
       scope.resolveCallee(node.text) !== undefined ||
       scope.isGenericFunction(node.text) ||
@@ -92,10 +97,7 @@ export function lowerIdentifier(
         diagnostics,
         sourceFile,
         node,
-        `"${node.text}" is a function, and a shader has no function values: nothing at run ` +
-          `time can hold one, return one or choose between two. Call it where its value is ` +
-          `needed, "${node.text}(...)", or hand it to a parameter that takes a function ` +
-          `(Rule 8.18).`,
+        functionAsValueSentence(node.text),
         TS_CODES.UNSUPPORTED,
       );
       return undefined;

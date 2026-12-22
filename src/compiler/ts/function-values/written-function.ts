@@ -24,6 +24,8 @@ import { functionValueEligible, lowerFunctionValue } from './value.js';
 import { isOptional, mayBeOptional, optionalT } from '../optional.js';
 import { isElastic } from '../lower/omitted-arguments.js';
 import { functionValueSignature, functionValueT } from './registry.js';
+import { namespaceMemberCallee, emittedMemberAt } from '../file-function.js';
+import { functionAsValueSentence, lowerNamedFunctionValue, saidWhyNoResult } from './named.js';
 import { emittedCallee } from '../emitted-callee.js';
 
 export function lowerWrittenFunctionValue(
@@ -152,6 +154,20 @@ export function lowerMethod(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
+  if (namespaceMemberCallee(node) !== undefined) {
+    const reported = diagnostics.length;
+    const held = lowerNamedFunctionValue(node, contextual, sourceFile, scope, diagnostics);
+    if (held !== undefined || diagnostics.length > reported) return held;
+    if (
+      scope.declarationRefused(emittedMemberAt(node)!) ||
+      saidWhyNoResult(node, sourceFile, scope)
+    ) {
+      return undefined;
+    }
+    const message = functionAsValueSentence(node.getText(sourceFile));
+    diagnostics.push(makeDiagnostic(sourceFile, node, message, TS_CODES.UNSUPPORTED));
+    return undefined;
+  }
   const method = staticMethodOf(node, scope) ?? instanceMethodOf(node, sourceFile, scope);
   if (method === undefined || method.cf.node === undefined) {
     return lowerPropertyAccess(node, sourceFile, scope, diagnostics);

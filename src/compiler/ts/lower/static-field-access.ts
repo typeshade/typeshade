@@ -7,6 +7,7 @@ import {
 } from '../class-names/member-names.js';
 import { isReadonlyMember, isStaticMember } from '../class-names/member-modifiers.js';
 import { privateStaticFields, staticFieldHolder } from '../class-names/static-fields.js';
+import { emittedMemberAt } from '../file-function.js';
 import { staticConstName } from '../static-const-name.js';
 
 export const unparen = (e: ts.Expression): ts.Expression =>
@@ -25,6 +26,15 @@ export function staticOwnerOf(obj: ts.Expression, scope: LoweringScope): string 
     return isNamespaceClass && !isHiddenClass ? e.text : declared;
   }
   return undefined;
+}
+
+export function namespaceOwnerOf(
+  node: ts.PropertyAccessExpression,
+  scope: LoweringScope,
+): string | undefined {
+  const emitted = emittedMemberAt(node);
+  if (emitted === undefined || scope.resolveModuleValue(emitted) === undefined) return undefined;
+  return emitted.slice(0, -(node.name.text.length + 1));
 }
 
 // Why: the IR holds a name once in a function, and the oracle, the code generator, the debugger
@@ -84,11 +94,19 @@ export function inheritedStaticWrite(
   );
 }
 
-export function staticConstantWrite(
+export function constantWrite(
+  node: ts.PropertyAccessExpression,
   owner: string,
-  written: string,
   sourceFile: ts.SourceFile,
 ): string {
+  const written = node.name.text;
+  return emittedMemberAt(node) === undefined
+    ? staticConstantWrite(owner, written, sourceFile)
+    : `Cannot assign to "${node.getText(sourceFile)}": it is a constant of a namespace. Declare ` +
+        `a variable at the top level of the file, "let ${written} = ...", and assign that.`;
+}
+
+function staticConstantWrite(owner: string, written: string, sourceFile: ts.SourceFile): string {
   let readonly = false;
   const walk = (n: ts.Node): void => {
     if (readonly) return;

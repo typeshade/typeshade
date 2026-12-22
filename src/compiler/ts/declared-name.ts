@@ -146,7 +146,7 @@ export function valueDeclaredIn(at: ts.Node, name: string): ts.Node | undefined 
   return ts.isModuleBlock(at) || ts.isSourceFile(at) ? valuesOf(at).get(name)?.decl : undefined;
 }
 
-function emittedNameOf(decl: ts.Node, name: string): string {
+export function emittedNameOf(decl: ts.Node, name: string): string {
   const parts = [name];
   for (let at: ts.Node | undefined = decl.parent; at !== undefined; at = at.parent) {
     if (ts.isModuleDeclaration(at)) parts.unshift(at.name.text);

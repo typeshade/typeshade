@@ -4,6 +4,8 @@ import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 import { f32T, type ShaderType } from '../../../core/ir/types.js';
 import type { LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
+import { emittedCallee } from '../emitted-callee.js';
+import { emittedMemberAt } from '../file-function.js';
 import { askResultOf, isCallerDecidedResult } from '../use-inference.js';
 import { genericInstanceFor } from './generic-instance.js';
 import { functionValueSignature, functionValueT, type FunctionSignature } from './registry.js';
@@ -27,16 +29,41 @@ function fitsSignature(
   );
 }
 
+export const functionAsValueSentence = (name: string): string =>
+  `"${name}" is a function, and a shader has no function values: nothing at run ` +
+  `time can hold one, return one or choose between two. Call it where its value is ` +
+  `needed, "${name}(...)", or hand it to a parameter that takes a function ` +
+  `(Rule 8.18).`;
+
+function calleeNamed(
+  node: ts.Identifier | ts.PropertyAccessExpression,
+  scope: LoweringScope,
+): FuncDecl | undefined {
+  if (ts.isIdentifier(node)) return scope.resolveCallee(node.text);
+  const emitted = emittedMemberAt(node);
+  return emitted === undefined ? undefined : emittedCallee(scope, emitted);
+}
+
+export function saidWhyNoResult(
+  node: ts.Identifier | ts.PropertyAccessExpression,
+  sourceFile: ts.SourceFile,
+  scope: LoweringScope,
+): boolean {
+  const decl = calleeNamed(node, scope);
+  return decl !== undefined && !scope.calleeReady(decl, node, sourceFile, []);
+}
+
 export function lowerNamedFunctionValue(
-  node: ts.Identifier,
+  node: ts.Identifier | ts.PropertyAccessExpression,
   contextual: ShaderType | undefined,
   sourceFile: ts.SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   const signature = functionValueSignature(contextual);
+  const shown = ts.isIdentifier(node) ? node.text : node.getText(sourceFile);
   const decl =
-    scope.resolveCallee(node.text) ??
+    calleeNamed(node, scope) ??
     (signature === undefined
       ? undefined
       : genericInstanceFor(node, signature.params, sourceFile, scope, diagnostics));
@@ -50,7 +77,7 @@ export function lowerNamedFunctionValue(
     fitsSignature(own, decl, scope.capturesOf(decl.name).length, signature) &&
     askResultOf(decl, node, sourceFile, signature.ret)
   ) {
-    return lowerFunctionValue(decl, node, sourceFile, scope, diagnostics, contextual, node.text);
+    return lowerFunctionValue(decl, node, sourceFile, scope, diagnostics, contextual, shown);
   }
   return lowerFunctionValue(
     decl,
@@ -65,6 +92,6 @@ export function lowerNamedFunctionValue(
           fitsSignature(own, decl, scope.capturesOf(decl.name).length, signature)
         ? contextual
         : undefined,
-    node.text,
+    shown,
   );
 }
