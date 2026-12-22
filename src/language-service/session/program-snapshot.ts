@@ -65,6 +65,10 @@ export class ProgramSnapshot implements Pooled {
     this.dispose();
   }
 
+  retire(): void {
+    this.pool.retire(this);
+  }
+
   private projectOf(built: Built): Project {
     const project = built.snapshot.getProject(built.projectId);
     if (project === undefined) throw new Error('The snapshot holds no project for its program.');

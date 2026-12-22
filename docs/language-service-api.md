@@ -807,7 +807,9 @@ real `TS1005`-style codes, so a broken paren is never underlined twice.
 The TypeScript program is one snapshot of the TypeScript 7.1 API (`session/program-snapshot.ts`).
 Its root files are the ambient lib and the service's documents, served as a file layer over a base
 snapshot that holds the ambient lib once. An edit reaches the program through `Snapshot.update`,
-which keeps the syntax tree of every unchanged file. A request reads one `ProgramView`
+which keeps the syntax tree of every unchanged file. The service disposes its snapshot when its
+last document closes, and a service that its host drops with documents still open disposes it
+after the service is garbage collected, never during a request. A request reads one `ProgramView`
 (`session/program-view.ts`) of that snapshot. The TypeShade analysis takes the document text, its
 file name and its projection marks, and it does not read the program's tree.
 
