@@ -7137,6 +7137,11 @@ them by the same suite. `src/core/spec-conformance/coredef-overloads.test.ts` ho
 halves on a witness per instance. The texture builtins keep the declarations the ambient library
 writes, which types every call as `core.def` does, and `coredef-texture-overloads.test.ts` holds
 each supported texture row to both halves in the same way, for each element a texture holds.
+The declaration of a vector writes its single components, and takes the picks of two to four
+components of one letter family, such as `v.xy` or `v.rgb`, from one helper type,
+`VecSwizzles` (change 0201, §9.3 of the language design rules). The names and their types are the
+ones the compiler takes. The hover of `v.xy` reads `(property) vec3.xy: vec2`, and go to
+definition on it opens the vector's interface.
 
 A class field or a function's return the document leaves unannotated is written in by the
 projection when the front end types it a scalar: `#width = 0.05` hovers as `f32`, and `get

@@ -21,7 +21,7 @@ Editor service over the compiler. Score 19: 193 files, 7 subdirectories, barrel 
 | Hover text               | `hover.ts`, `hover/name-model.ts`, `hover/render-name.ts`, `hover/forms.ts`, `hover/call-line.ts`, `docs/function-docs.ts`, `docs/type-docs.ts` |
 | Projection to TypeScript | `projection.ts`, `projection/`                                                                                                                  |
 | Built-in signatures      | `builtin-signatures.ts`, `docs/parameter-names/` (the parameter names), `docs/form-texts/` (the parameter and result texts)                     |
-| Navigation and tokens    | `navigation.ts`, `definition.ts`, `semantic-tokens.ts`                                                                                          |
+| Navigation and tokens    | `navigation.ts`, `definition.ts`, `semantic-tokens.ts`, `swizzle.ts`                                                                            |
 
 ## Conventions
 
