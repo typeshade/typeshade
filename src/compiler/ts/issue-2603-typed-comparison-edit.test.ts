@@ -201,4 +201,22 @@ describe('a comparison of a quotient beside a typed integer names an edit that k
         'say which value it means.',
     );
   });
+
+  it('names the u32 bits of a binding in a u32 position, and none of a constant beside it', () => {
+    const value = (name: string): string =>
+      `"${name}" is 3000000000 on its u32 bits and ${String(TS_D)} in TypeScript, so the "/" does ` +
+      'not say which value it means.';
+    const vector = (body: string): string => program(body).replace('): i32 {', '): vec2u {');
+    const constant = 'const c = (3000000000 | 0);\n  ';
+    bothRefuse(vector(`${D}return vec2u(d / 3, 1);`), 'TS8003', [
+      `${value('d')} Write "u32(d)" for the u32 value.`,
+    ]);
+    bothRefuse(vector(`${constant}return vec2u(c / 3, 1);`), 'TS8003', [value('c')]);
+    const { result } = bothTake(program(`${D}return i32(vec2u(u32(d) / 3, 1).x);`));
+    for (const level of LEVELS) {
+      const cpu = compileModule(optimizeAt(result.module, level), { precision: 'f32' });
+      expect((cpu.fns['t'] as (ii: number, vi: number) => unknown)(0, 0)).toBe(1000000000);
+    }
+    expect(TS_D / 3).toBeLessThan(0);
+  });
 });
