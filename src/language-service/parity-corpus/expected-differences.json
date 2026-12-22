@@ -1,5 +1,17 @@
 [
   {
+    "source": "example/gallery/array-length/array-length.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/array-literal-ramp/array-literal-ramp.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
     "source": "example/gallery/array-methods/array-methods.shade.ts",
     "feature": "signatureHelp",
     "at": "24:23 Light",
@@ -2721,10 +2733,58 @@
     "cause": "2026-12-21, LS-5: the detail of `random` spells the union of its parameter. 5.6 ordered the members of a union by the ids of the types it had made, so the order follows the program (`vec2 | f32 | vec3` where the program made `vec2` first). hover/forms.ts writes the union of the declaration in its written order, `f32 | vec2 | vec3`, which 5.6 gave in the other sources"
   },
   {
+    "source": "example/gallery/array-methods/array-methods.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/atomic-histogram/atomic-histogram.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/bare-position/bare-position.shade.ts",
+    "feature": "signatureHelp",
+    "at": "24:27 xy",
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/bare-position/bare-position.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/bit-bump/bit-bump.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/bitfield-bands/bitfield-bands.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/block-scope/block-scope.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
     "source": "example/gallery/bool-select/bool-select.shade.ts",
     "feature": "completions",
     "labels": ["random"],
     "cause": "2026-12-21, LS-5: the detail of `random` spells the union of its parameter. 5.6 ordered the members of a union by the ids of the types it had made, so the order follows the program (`vec2 | f32 | vec3` where the program made `vec2` first). hover/forms.ts writes the union of the declaration in its written order, `f32 | vec2 | vec3`, which 5.6 gave in the other sources"
+  },
+  {
+    "source": "example/gallery/bool-select/bool-select.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
   },
   {
     "source": "example/gallery/closures/closures.shade.ts",
@@ -2961,10 +3021,538 @@
     "cause": "2026-12-21, LS-5: a local or a parameter of this program is named like a builtin (`ceil`, `determinant`, `distance`, `fill`, `sign`). On main the completion gave it the detail and the documentation of the builtin, because completionDetails resolved the name at the scope of the file (resolveName(name, sourceFile)), a defect of main. The branch reads the entry's own symbol (includeSymbol), so the local has no detail"
   },
   {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "hover",
+    "at": "168:13 fract",
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "hover",
+    "at": "170:11 fract",
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "hover",
+    "at": "175:14 fract",
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "hover",
+    "at": "214:14 fract",
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "hover",
+    "at": "3643:6 fract",
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "hover",
+    "at": "4206:10 fract",
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "signatureHelp",
+    "at": "168:19 vec3",
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "signatureHelp",
+    "at": "170:18 p3",
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "signatureHelp",
+    "at": "170:21 x",
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "signatureHelp",
+    "at": "170:25 p3",
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "signatureHelp",
+    "at": "170:28 y",
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "signatureHelp",
+    "at": "170:33 p3",
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "signatureHelp",
+    "at": "170:36 z",
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "signatureHelp",
+    "at": "175:20 p",
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "signatureHelp",
+    "at": "214:20 p",
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "signatureHelp",
+    "at": "3644:8 height",
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "signatureHelp",
+    "at": "3646:8 Noise",
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "signatureHelp",
+    "at": "3646:14 value",
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "signatureHelp",
+    "at": "4207:12 u",
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "signatureHelp",
+    "at": "4207:14 time",
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/class-builder/class-builder.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/clip-planes/clip-planes.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/closures/closures.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/compute-sync/compute-sync.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/convert-grid/convert-grid.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/cube-array-gather/cube-array-gather.shade.ts",
+    "feature": "signatureHelp",
+    "at": "36:27 xy",
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/cube-array-gather/cube-array-gather.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/cube-env/cube-env.shade.ts",
+    "feature": "signatureHelp",
+    "at": "36:27 xy",
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/cube-env/cube-env.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/cutout/cutout.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/default-args/default-args.shade.ts",
+    "feature": "signatureHelp",
+    "at": "24:21 y",
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/default-args/default-args.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/domain-warp-twin/domain-warp-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/feedback-trail/feedback-trail.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/feedback-trail/trail.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/fp64-burning-ship-twin/fp64-burning-ship-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/fp64-cancellation-twin/fp64-cancellation-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/fp64-checker-plane-twin/fp64-checker-plane-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/fp64-clock-twin/fp64-clock-twin.shade.ts",
+    "feature": "signatureHelp",
+    "at": "43:31 epoch",
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/fp64-clock-twin/fp64-clock-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/fp64-deep-zoom-twin/fp64-deep-zoom-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/fp64-julia-twin/fp64-julia-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/fp64-lane-stripes/fp64-lane-stripes.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/fp64-loran-twin/fp64-loran-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/fp64-mandelbrot-de-twin/fp64-mandelbrot-de-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/fp64-newton-twin/fp64-newton-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/fp64-rtc-twin/fp64-rtc-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/fp64-sine-sweep-twin/fp64-sine-sweep-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/generic-helpers/generic-helpers.shade.ts",
+    "feature": "signatureHelp",
+    "at": "41:27 xy",
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/generic-helpers/generic-helpers.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/gpu-console/gpu-console.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/gradient-twin/gradient-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/hello-uniform-struct/hello-uniform-struct.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/hello-uniform/hello-uniform.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/hello-vsin/hello-vsin.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/hello-vsout/hello-vsout.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/hello/hello.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/higher-order/higher-order.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/hillshade-twin/hillshade-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/id-pick/id-pick.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/imported-noise/imported-noise.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/imported-noise/noise.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/integer-math/integer-math.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/julia-twin/julia-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/kaleidoscope-twin/kaleidoscope-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/kernel-image-invert/kernel-image-invert.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/loop-kernel/loop-kernel.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/loop-on-cpu/loop-on-cpu.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/loop-reduction/loop-reduction.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
     "source": "example/gallery/loop-struct-array/loop-struct-array.shade.ts",
     "feature": "hover",
     "at": "8:21 ps",
     "cause": "The line about the caller's object on a parameter that its function writes no longer says how WGSL and GLSL ES 3.00 take the object, since the form differs with the call (Rules 8.23 and 8.28, 12.7); 5.6.3 answered with that sentence"
+  },
+  {
+    "source": "example/gallery/loop-struct-array/loop-struct-array.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/loops-over-data/loops-over-data.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/mandelbrot-twin/mandelbrot-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/module-const/module-const.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/msaa-resolve/msaa-resolve.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/normal-matrix/normal-matrix.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/ocean-twin/ocean-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/optional-fields/optional-fields.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/optional-values/optional-values.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/packed-bytes/packed-bytes.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/packing-bitcast/packing-bitcast.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/palette-const/palette-const.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/path-tracer/path-tracer.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/pick-composite/pick-composite.shade.ts",
+    "feature": "signatureHelp",
+    "at": "39:30 xy",
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/pick-composite/pick-composite.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/plasma-twin/plasma-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/private-state/private-state.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/reference-parameters/reference-parameters.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
   },
   {
     "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
@@ -2973,16 +3561,256 @@
     "cause": "2026-12-21, LS-5: a local or a parameter of this program is named like a builtin (`distance`, `step`). On main the completion gave it the detail and the documentation of the builtin, because completionDetails resolved the name at the scope of the file (resolveName(name, sourceFile)), a defect of main. The branch reads the entry's own symbol (includeSymbol), so the local has no detail"
   },
   {
+    "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/sample-branch/sample-branch.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/separable-blur/blur-x.shade.ts",
+    "feature": "signatureHelp",
+    "at": "30:44 time",
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/separable-blur/blur-x.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/separable-blur/separable-blur.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/shadow-compare/shadow-compare.shade.ts",
+    "feature": "signatureHelp",
+    "at": "39:27 xy",
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/shadow-compare/shadow-compare.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/starfield-twin/starfield-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/storage-texture/storage-texture.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/subgroup-reduce/subgroup-reduce.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/textured-quad/textured-quad.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/tunnel-twin/tunnel-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/tuple-and-brand/tuple-and-brand.shade.ts",
+    "feature": "signatureHelp",
+    "at": "46:27 xy",
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/tuple-and-brand/tuple-and-brand.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/twin-structs/twin-structs.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/uniform-array/uniform-array.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/voronoi-twin/voronoi-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/workgroup-override/workgroup-override.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/workgroup-reduce/workgroup-reduce.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/workgroup-scratch/workgroup-scratch.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/gallery/workgroup-tile-2d/workgroup-tile-2d.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/hosts/host-draw/host-draw.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/hosts/host-helper/host-helper.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/hosts/host-kernel/host-kernel.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/hosts/host-program/host-program.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/hosts/host-set-unique/host-set-unique.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
     "source": "example/hosts/loop-fuse/loop-fuse.shade.ts",
     "feature": "hover",
     "at": "15:20 out",
     "cause": "The line about the caller's object on a parameter that its function writes no longer says how WGSL and GLSL ES 3.00 take the object, since the form differs with the call (Rules 8.23 and 8.28, 12.7); 5.6.3 answered with that sentence"
   },
   {
+    "source": "example/hosts/loop-fuse/loop-fuse.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/hosts/string-keys-record/string-keys-record.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
     "source": "example/path/double-array/double-array.shade.ts",
     "feature": "hover",
     "at": "3:24 numbers",
     "cause": "The line about the caller's object on a parameter that its function writes no longer says how WGSL and GLSL ES 3.00 take the object, since the form differs with the call (Rules 8.23 and 8.28, 12.7); 5.6.3 answered with that sentence"
+  },
+  {
+    "source": "example/path/first-color/first-color.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/path/fractal/fractal.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/path/histogram/histogram.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/path/image-blur/image-blur.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/path/moving-wave/moving-wave.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/path/palette/palette.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/path/parallel-sum/parallel-sum.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/path/sdf-shapes/sdf-shapes.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/path/tile-pattern/tile-pattern.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "example/path/uv-gradient/uv-gradient.shade.ts",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "fixture/entry-location-hover-imports/SHARED",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "fixture/imported-symbol-hover/DECLARATIONS",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
   },
   {
     "source": "fixture/imported-symbol-hover/FILES",
@@ -3013,5 +3841,41 @@
     "feature": "hover",
     "at": "29:2 w",
     "cause": "The line about the caller's object on a parameter that its function writes no longer says how WGSL and GLSL ES 3.00 take the object, since the form differs with the call (Rules 8.23 and 8.28, 12.7); 5.6.3 answered with that sentence"
+  },
+  {
+    "source": "fixture/imported-symbol-hover/FILES",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "fixture/program-refusal-location/ACCEPTS",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "fixture/program-refusal-location/FS_IN",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "fixture/program-refusal-location/SAME",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "fixture/program-refusal-location/VS",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
+  },
+  {
+    "source": "fixture/projection/SOURCE",
+    "feature": "completions",
+    "labels": ["fract"],
+    "cause": "`fract` and `Math.random` state the range [0, 1], which WGSL gives `fract` (surface §55); 5.6.3 answered with [0, 1)"
   }
 ]
