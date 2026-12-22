@@ -79,18 +79,24 @@ change 0192 when it is implemented.
    two packages, so no public export is added. `@typeshade/cli` is a few lines of JavaScript with
    no build. `typeshade` is its peer dependency at the same version.
 4. **D4. The command uses the project's compiler.** It resolves `typeshade/cli` from the working
-   directory first. Where the project has no `typeshade`, it uses the copy that npm installed as
-   the peer. When the two versions differ, it stops and names both versions and the install command.
-   The command and the Vite plugin then read a file with one compiler.
+   directory first. Only where the project has no `typeshade` does it use the copy that npm
+   installed as the peer. It passes its version to the function of `typeshade/cli`, which compares
+   the two versions before it does anything else. When they differ, it stops and names both
+   versions, the install command and `npx @typeshade/cli@<version of the project>`. Where a
+   `typeshade` is found but has no `typeshade/cli`, the command stops in the same way. Where no
+   `typeshade` exists (yarn 1 installs no peer), it stops and names the install command. The
+   command and the Vite plugin then read a file with one compiler.
 5. **D5. `init` installs what its scripts run.** `init` adds no dependency today. After this change
    it adds `typeshade` and `@typeshade/cli` to `devDependencies`, each where it is missing, at the
-   version that runs. It replaces the whole prefix that an earlier `init` wrote
-   (`tshc sync --allow-empty && tshc check --allow-empty`). A change of the present pattern alone
-   leaves the old commands after the new ones.
+   version that runs. It replaces what an earlier `init` wrote: `tshc sync --allow-empty` in
+   `prepare`, and `tshc sync --allow-empty && tshc check --allow-empty` in the build and typecheck
+   scripts. It also replaces a leading bare `tshc sync`, as it reads one today.
 6. **D6. No second name, and a source entry for a source install.** `tshc` goes, with no alias:
    nothing is released (OD-6). A project that installs the compiler from a source archive has no
    `@typeshade/cli` before its first publication. It runs
-   `bun node_modules/typeshade/src/cli/bin.ts sync`, which works today and stays.
+   `bun node_modules/typeshade/src/cli/bin.ts sync`, which works today and stays. In a source
+   install, `typeshade/cli` is TypeScript, which Node refuses under `node_modules`. So such a
+   project runs the command with Bun after the publication too.
 
 ## Why
 
@@ -120,6 +126,8 @@ nothing installed (`npx @typeshade/cli`). Today that form is `npx -p typeshade t
 2. `npx typeshade check` with nothing installed stops with `could not determine executable to run`,
    since the package `typeshade` has no command.
 3. The project publishes a second package.
+4. In a project on an older version, `npx @typeshade/cli` fetches the newest version and stops. The
+   message names the version to ask for (D4).
 
 **What it reverses.** Change 0023 records that the maintainer named the command `tshc` on
 2026-09-28. Its reason was that one word, `typeshade`, then names the package, the directive, the
@@ -166,7 +174,7 @@ file writes. It renames a command and adds a package.
 ### Draft impact estimate
 
 At the baseline, `git grep tshc` gives 137 files and 566 lines, records of the past included. Most
-of the work is a text change. D3, D5 and the publication of a second package are design work. Open
+of the work is a text change. D3, D4, D5 and the publication of a second package are design work. Open
 pull requests that touch a diagnostic text can conflict. Time and cost are not estimated.
 
 **Publication.** `RELEASING.md` section 0 says that the token in CI is scoped to the package
@@ -192,8 +200,11 @@ The owner approved both recommendations on 2026-12-22.
 
 One review ran on 2026-12-22, by an Opus sub-agent that did not write the proposal, on the revision
 `3b736772`. It tested stub packages on a local registry with npm 10.9.9, pnpm 10.28.0, Bun 1.4.5
-and yarn 1.22.22. Its verdict was: revise before the owner decides; the direction holds. The
-revision that holds this record has not been reviewed again.
+and yarn 1.22.22. Its verdict was: revise before the owner decides; the direction holds.
+
+The same reviewer read the revision `510895d1` on 2026-12-22. It found no blocker, and it confirmed
+that D3, D4 and D6 work with a prototype. It asked for seven corrections. The text of D4, D5, D6
+and the costs now holds them, and the reviewer said that no third review is needed.
 
 | Finding                                                                                                                  | Answer                                                                                                      |
 | ------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
