@@ -1,9 +1,18 @@
 import ts from 'typescript';
+import { STATED_TYPE } from '../stated-type.js';
 import { aliasTargetsOf } from '../type-map/alias-targets.js';
 
 const isAbsence = (type: ts.TypeNode): boolean =>
   type.kind === ts.SyntaxKind.UndefinedKeyword ||
   (ts.isLiteralTypeNode(type) && type.literal.kind === ts.SyntaxKind.NullKeyword);
+
+const isTypeParameterAt = (type: ts.TypeReferenceNode, name: string): boolean =>
+  ts.findAncestor(
+    type,
+    (at) =>
+      (ts.isFunctionLike(at) || ts.isClassLike(at)) &&
+      at.typeParameters?.some((parameter) => parameter.name.text === name) === true,
+  ) !== undefined;
 
 function namesOnlyNumber(type: ts.TypeNode, seen: ReadonlySet<ts.TypeNode>): boolean {
   if (seen.has(type)) return false;
@@ -18,7 +27,9 @@ function namesOnlyNumber(type: ts.TypeNode, seen: ReadonlySet<ts.TypeNode>): boo
     return present.length > 0 && present.every(next);
   }
   if (!ts.isTypeReferenceNode(type) || !ts.isIdentifier(type.typeName)) return false;
-  const target = aliasTargetsOf(type.getSourceFile()).get(type.typeName.text);
+  const name = type.typeName.text;
+  if (STATED_TYPE.test(name) || isTypeParameterAt(type, name)) return false;
+  const target = aliasTargetsOf(type.getSourceFile()).get(name);
   return target !== undefined && next(target);
 }
 
