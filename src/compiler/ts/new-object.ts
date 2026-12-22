@@ -2,6 +2,7 @@
 
 import ts from 'typescript';
 import type { ShaderType } from '../../core/ir/types.js';
+import { fileFunctionNamed } from './file-function.js';
 import { optionalInner } from './optional.js';
 import { declarationOf } from './lower/closures.js';
 import { isArrayConstructorExpression } from './lower/array-constructor/form.js';
@@ -80,13 +81,7 @@ export function newObject(e: ts.Expression, reader: Reader): boolean {
       if (f.type !== undefined) return !writesAnObject(f.type, sf);
       return !ts.isBlock(f.body) && !reader.isObject(f.body);
     }
-    const g =
-      f !== undefined && ts.isIdentifier(f)
-        ? sf.statements.find(
-            (st): st is ts.FunctionDeclaration =>
-              ts.isFunctionDeclaration(st) && st.name?.text === f.text,
-          )
-        : undefined;
+    const g = f === undefined ? undefined : fileFunctionNamed(f);
     if (g?.type !== undefined) return !writesAnObject(g.type, sf);
   }
   if (staticFactory(callee, 'method', reader)) return true;

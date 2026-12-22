@@ -36,6 +36,10 @@ const calledObject = (call: string): string =>
   `(change 0142, stage 2). Read what you need from the call first, or write through the name ` +
   `that holds the object.`;
 
+const MAPPED =
+  'const ps: array<P, 2> = [new P(), new P()]; const a = m(ps); a[0].x = 5.; return a[0].x + ps[0].x;';
+const MAPS = 'function m(ps: array<P, 2>): array<P, 2>';
+
 const refused: readonly (readonly [string, string, string, string])[] = [
   [
     'a function that gives back a module variable',
@@ -109,6 +113,29 @@ const refused: readonly (readonly [string, string, string, string])[] = [
     COMPONENT,
   ],
   [
+    'the elements that map takes from a function of the namespace',
+    inside(
+      `${P}\nfunction g(p: P): f32 { return p.x; }\nnamespace N { function g(p: P): P { return p; } ` +
+        `${MAPS} { return ps.map(g); } export function f(): f32 { ${MAPPED} } }`,
+    ),
+    'TS8099',
+    calledObject('m(ps)'),
+  ],
+  [
+    'the elements that map takes from a local function',
+    `${P}\nfunction g(p: P): f32 { return p.x; }\n` +
+      `${MAPS} { const g = (p: P): P => p; return ps.map(g); }\nexport function f(): f32 { ${MAPPED} }`,
+    'TS8099',
+    calledObject('m(ps)'),
+  ],
+  [
+    'a number that a function of a switch clause gives in two readings',
+    'export function f(): f32 { switch (i32(1.)) { default: ' +
+      'function mk() { return 3000000000 | 0; } const a = mk(); return f32(a % 7); } }',
+    'TS8003',
+    '"a" is 3000000000 on its u32 bits and -1294967296 in TypeScript, so the "%" does not say which value it means. Write "const a: u32 = mk()" for the u32 value.',
+  ],
+  [
     'a parameter that hides a function of the file',
     `${NEW}\nfunction g(mk: (p: vec2) => vec2): f32 { ${VECTOR} }\n` +
       'export function f(): f32 { return g((p) => p); }',
@@ -147,6 +174,15 @@ const taken: readonly (readonly [string, string])[] = [
     'a function of the file that makes its value, beside a hidden one of another block',
     inside(
       `${NEW}\nnamespace N { ${SAME} }\nnamespace N { export function f(): f32 { ${VECTOR} } }`,
+    ),
+  ],
+  [
+    'the numbers that map takes from a function of the namespace',
+    inside(
+      `${P}\nnamespace N { function g(p: P): f32 { return p.x; } ` +
+        'function m(ps: array<P, 2>): array<f32, 2> { return ps.map(g); } ' +
+        'export function f(): f32 { const ps: array<P, 2> = [new P(), new P()]; ' +
+        'const a = m(ps); a[0] = 5.; return a[0] + ps[0].x; } }',
     ),
   ],
   [
