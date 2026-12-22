@@ -90,7 +90,7 @@ export function locateProgramErrors(input: {
     let h = textHashes.get(name);
     if (h === undefined) {
       const text = files.get(name)?.sourceFile.text ?? '';
-      const inserted = input.projected?.(name)?.starts.join() ?? '';
+      const inserted = JSON.stringify(input.projected?.(name)) ?? '';
       h = `${hash53(text)}${hash53(text, 1)}${hash53(inserted)}`;
       textHashes.set(name, h);
     }

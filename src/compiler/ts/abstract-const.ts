@@ -9,7 +9,7 @@ import type { Expr } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import { f32T, f64T, i32T, u32T } from '../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
-import { makeDiagnostic, noteUse } from './diagnostic.js';
+import { makeDiagnostic, noteUse, withMessage } from './diagnostic.js';
 import { TS_CODES } from './codes.js';
 import type { AbstractConstDecl, AbstractConstRead } from './symbols.js';
 import { loweredTypeOf } from './symbols.js';
@@ -1223,10 +1223,10 @@ export function reportAbstractDivisions(
     const text = writtenText(tree).replace(/\s+/g, ' ');
     const said = `"${text}" is an integer by its bit operator, and this position takes an f32.`;
     const edit = programFileOf(at) === 0 ? ` Write "f32(${text})" for the float value.` : '';
-    let current: TsCompilerDiagnostic = { ...d, message: `${said}${edit}` };
+    let current = withMessage(d, `${said}${edit}`);
     diagnostics[i] = current;
     const restate = (message: string): void => {
-      const next = { ...current, message };
+      const next = withMessage(current, message);
       const j = diagnostics.indexOf(current);
       if (j >= 0) diagnostics[j] = next;
       current = next;
@@ -1254,7 +1254,7 @@ export function reportAbstractDivisions(
     let current = d;
     const edit = named.groups!['edit']!;
     const restate = (message: string): void => {
-      const next = { ...current, message };
+      const next = withMessage(current, message);
       const i = diagnostics.indexOf(current);
       if (i >= 0) diagnostics[i] = next;
       current = next;

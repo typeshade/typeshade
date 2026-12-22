@@ -1,23 +1,36 @@
 import ts from 'typescript';
+import { qualifiedParts } from '../../compiler/ts/namespaces.js';
 import { nodeAtPosition } from '../positions.js';
-import type { TypeshadeDiagnostic } from '../types.js';
+import type { TypeshadeDiagnostic, TypeshadeTextSpan } from '../types.js';
 import { spanOfNode } from './spans.js';
 import type { DiagnosticFilterContext } from './types.js';
 
+function signatureAt(
+  sourceFile: ts.SourceFile,
+  span: TypeshadeTextSpan,
+): ts.FunctionDeclaration | undefined {
+  const found = ts.findAncestor(
+    nodeAtPosition(sourceFile, span.start),
+    (n): n is ts.FunctionDeclaration => ts.isFunctionDeclaration(n),
+  );
+  const container = found?.parent;
+  if (found === undefined || found.body !== undefined || container === undefined) return undefined;
+  return ts.isSourceFile(container) || ts.isModuleBlock(container) ? found : undefined;
+}
+
 export function sameFunctionWithNoBody(
-  context: DiagnosticFilterContext,
+  { sourceFile }: DiagnosticFilterContext,
   diagnostic: TypeshadeDiagnostic,
   error: TypeshadeDiagnostic,
 ): boolean {
-  const { sourceFile } = context;
-  const signature = nodeAtPosition(sourceFile, diagnostic.span.start).parent;
-  if (diagnostic.uri !== error.uri || !ts.isFunctionDeclaration(signature)) return false;
-  const container = signature.parent;
-  if (!ts.isSourceFile(container) && !ts.isModuleBlock(container)) return false;
-  return container.statements.some((st) => {
-    if (!ts.isFunctionDeclaration(st) || st.body !== undefined) return false;
-    if (st.name?.text !== signature.name?.text) return false;
-    const whole = spanOfNode(st, sourceFile);
-    return whole.start === error.span.start && whole.length === error.span.length;
-  });
+  if (diagnostic.uri !== error.uri) return false;
+  const signature = signatureAt(sourceFile, diagnostic.span);
+  const refused = signatureAt(sourceFile, error.span);
+  if (signature === undefined || refused === undefined) return false;
+  const whole = spanOfNode(refused, sourceFile);
+  return (
+    whole.start === error.span.start &&
+    whole.length === error.span.length &&
+    qualifiedParts(signature).join('.') === qualifiedParts(refused).join('.')
+  );
 }

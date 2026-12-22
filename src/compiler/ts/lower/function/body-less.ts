@@ -1,4 +1,5 @@
 import ts from 'typescript';
+import { qualifiedParts } from '../../namespaces.js';
 import { isAsyncOrGenerator } from '../../semantic.js';
 
 export interface DeclaredFunction {
@@ -15,7 +16,7 @@ export function signaturesOfOneFunction(
   const functions = new Map<string, ts.FunctionDeclaration[]>();
   for (const { node, prefix } of decls) {
     if (node.name === undefined) continue;
-    const key = `${prefix}\u0000${node.name.text}`;
+    const key = `${prefix}\u0000${qualifiedParts(node).join('.')}`;
     functions.set(key, [...(functions.get(key) ?? []), node]);
   }
   const out = new Set<ts.FunctionDeclaration>();

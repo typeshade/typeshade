@@ -95,16 +95,34 @@ describe('a refused integer tree of an imported file stands in that file, with i
     }
   });
 
-  it('a refusal that only the use makes stays at the use', () => {
-    const lib = `${USE}export function half<T extends number>(x: T): T { return x / 2; }\n`;
-    const main = `${USE}import { half } from "./lib.shade.ts";
-export function f(x: f32): f32 { return half<f32>(x) + half(nope); }
+  it.each([
+    [
+      'a generic function',
+      'export function lum<T extends number>(x: T): f32 { return x * (1 | 2); }',
+      'lum(x)',
+    ],
+    [
+      'a function with a parameter of no type',
+      'export function lum(x) { return x * (1 | 2); }',
+      'lum(x)',
+    ],
+    [
+      'a function that takes a function',
+      'export function lum(g: (a: f32) => f32, x: f32): f32 { return g(x) * (1 | 2); }',
+      'lum((a) => a, x)',
+    ],
+  ])('a refusal that the use of %s makes stands on the use', (_name, declared, call) => {
+    const lib = `${USE}${declared}\n`;
+    const main = `${USE}import { lum } from "./lib.shade.ts";
+export function f(x: f32): f32 { return ${call}; }
 `;
-    const { result } = bothRefuse(main, 'TS8022', 'Unknown identifier "nope".', {
+    const { result } = bothRefuse(main, 'TS8003', byBits('1 | 2', ''), {
       fileName: MAIN,
       compile: { readDocument: (name) => (name === LIB ? lib : undefined) },
     });
-    expect(result.diagnostics.map((d) => d.fileName)).toEqual([MAIN]);
+    expect(
+      result.diagnostics.map((d) => [d.fileName, main.slice(d.start, d.start + d.length)]),
+    ).toEqual([[MAIN, call]]);
   });
 });
 

@@ -69,6 +69,21 @@ export function f(x: vec3): f32 { return lum(x); }
     expect(refusedLines(USE + implemented, needsBody('N_lum'))).toEqual([3]);
   });
 
+  it('namespaces that share an emitted prefix hold two functions', () => {
+    const k = 'export function k(x: f32): f32';
+    const implemented = `namespace A_B { ${k}; }
+namespace A { export namespace B { ${k} { return x; } } }
+`;
+    expect(refusedLines(USE + implemented, needsBody('k'))).toEqual([2]);
+    const neither = `namespace A_B { ${k}; }\nnamespace A { export namespace B { ${k}; } }\n`;
+    expect(refusedLines(USE + neither, [needsBody('k'), needsBody('k')])).toEqual([2, 3]);
+  });
+
+  it('two blocks of one namespace hold one function', () => {
+    const block = 'namespace N { export function k(x: f32): f32; }\n';
+    expect(refusedLines(USE + block + block, needsBody('k'))).toEqual([3]);
+  });
+
   it('signatures with a body compile', () => {
     bothTake(`${USE}${SIGNATURE}${SIGNATURE}export function lum(c: vec3): f32 { return c.x; }\n`);
   });
