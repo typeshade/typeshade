@@ -337,6 +337,7 @@ describe('tshc migrate', () => {
       cwd: '/p',
       readFile: (path) => files[path],
       writeFile: (path, text) => void (files[path] = text),
+      isSymbolicLink: () => false,
       kind: (path) =>
         files[path] !== undefined
           ? 'file'
