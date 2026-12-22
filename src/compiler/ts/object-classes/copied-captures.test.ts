@@ -12,6 +12,7 @@ const up = 'function up(p: P): void { p.x = 9.; }\n';
 const o = 'const o = { m(): f32 { return p.x; } };\n';
 const made =
   'interface S { m(): f32 }\nfunction mk(p: P): S { return { m(): f32 { return p.x; } }; }\n';
+const holder = 'class W {\n  p: P;\n  constructor(p: P) { this.p = p; }\n}\n';
 
 describe('an object changed after an object literal captured it (issue #2554, Rule 8.17)', () => {
   const cases: readonly (readonly [form: string, value: number, body: string, before: string])[] = [
@@ -124,6 +125,18 @@ describe('an object changed after an object literal captured it (issue #2554, Ru
       P + made,
     ],
     [
+      'between two literals that calls return',
+      15,
+      'const p = new P();\nconst a = mk(p).m();\np.x = 5.;\nreturn a * 10. + mk(p).m();',
+      P + made,
+    ],
+    [
+      'by the function that makes it',
+      2,
+      'return mk(make(2.)).m();',
+      `${P}${made}function make(x: f32): P {\n  const p = new P();\n  p.x = x;\n  return p;\n}\n`,
+    ],
+    [
       'as a let without an initializer',
       9,
       `let p: P;\np = new P();\n${o}p.x = 9.;\nreturn o.m();`,
@@ -173,13 +186,14 @@ describe('a capture that a copy or a cell cannot follow is refused (issue #2554,
     `exists. A method keeps the value "${name}" had when the literal was built, and a variable ` +
     'that changes later is not supported yet (change 0166, deviation D-1).';
   const outlives =
-    '"p" is read by a method of an object literal, and it is the caller\'s object. The literal ' +
-    'can be used after this call, where the caller can change "p", and the method keeps the ' +
-    'value it had. That is not supported yet (change 0166, deviation D-1).';
+    '"p" is read by a method of an object literal, and another name can hold the object after ' +
+    'this call. The literal can be used there too, and the method keeps the value "p" had when ' +
+    'the literal was built. That is not supported yet (change 0166, deviation D-1).';
   const elsewhere =
-    '"p" is read by a method of an object literal, and it is the caller\'s object. A function ' +
-    'that runs after the literal exists can write the object under another name, and the method ' +
-    'keeps the value it had. That is not supported yet (change 0166, deviation D-1).';
+    '"p" is read by a method of an object literal, and the object can have another name. A write ' +
+    'under that name while the literal is in use does not reach the method, which keeps the ' +
+    'value "p" had when the literal was built. That is not supported yet (change 0166, ' +
+    'deviation D-1).';
   const run = 'const p = new P();\nreturn g(p) * 10. + p.x;';
   it.each([
     [
@@ -245,6 +259,53 @@ describe('a capture that a copy or a cell cannot follow is refused (issue #2554,
       'return new Q().r;',
       `${P}${made}class Q {\n  r: f32 = 0.;\n  constructor() {\n    const p = new P();\n` +
         '    const s = mk(p);\n    p.x = 9.;\n    this.r = s.m();\n  }\n}\n',
+    ],
+    [
+      'an object that holds it is written',
+      outlives,
+      'const p = new P();\nconst s = mk(p);\nconst w = new W(p);\nw.p.x = 5.;\nreturn s.m();',
+      P + made + holder,
+    ],
+    [
+      'a function writes it through an object that holds it',
+      outlives,
+      'const p = new P();\nconst s = mk(p);\nconst w = new W(p);\nwr(w);\nreturn s.m();',
+      `${P}${made}${holder}function wr(w: W): void { w.p.x = 5.; }\n`,
+    ],
+    [
+      'a constructor stores and writes it',
+      outlives,
+      'const p = new P();\nconst s = mk(p);\nconst k = new K(p);\nreturn s.m() + k.p.x;',
+      `${P}${made}class K {\n  p: P;\n  constructor(p: P) { this.p = p; this.p.x = 5.; }\n}\n`,
+    ],
+    [
+      'a constructor keeps it beside the literal',
+      outlives,
+      'const k = new K(new P());\nk.p.x = 5.;\nreturn k.s.m();',
+      `${P}${made}class K {\n  s: S;\n  p: P;\n  constructor(p: P) { this.s = mk(p); this.p = p; }\n}\n`,
+    ],
+    [
+      'it is taken out of an object by destructuring',
+      outlives,
+      'const w = new W(new P());\nconst s = of(w);\nw.p.x = 5.;\nreturn s.m();',
+      `${P}${holder}interface S { m(): f32 }\n` +
+        'function of(w: W): S { const { p } = w; return { m(): f32 { return p.x; } }; }\n',
+    ],
+    [
+      'the literal is in a cell that another literal holds',
+      outlives,
+      'const p = new P();\nconst q = new P();\nlet s = mk(p);\n' +
+        'const g = { m(): f32 { return s.m(); } };\nif (q.x > 3.) { s = mk(q); }\np.x = 5.;\n' +
+        'return g.m();',
+      P + made,
+    ],
+    [
+      'a loop writes it before a call that keeps the literal',
+      outlives,
+      'const p = new P();\nlet t = 0.;\nfor (let i = 0; i < 3; i++) {\n  if (i > 0) { t += s.m(); }\n' +
+        '  p.x += 1.;\n  if (i > 0) { t += s.m(); }\n  keep(p);\n}\nreturn t;',
+      `${P}interface S { m(): f32 }\nlet s: S;\n` +
+        'function keep(p: P): void { s = { m(): f32 { return p.x; } }; }\n',
     ],
     [
       'the literal is kept in a module variable',

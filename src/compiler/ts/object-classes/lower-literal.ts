@@ -12,7 +12,8 @@ import {
 } from '../function-values/cells/registry.js';
 import { functionAround } from '../lower/closures.js';
 import { safeCopyOfThis, bindingRef } from './captured-this.js';
-import { isStructOrArray, noteCopiedCapture, writtenAfterwards } from './copied-captures.js';
+import { noteCopiedCapture, writtenAfterwards } from './copied-captures.js';
+import { isStructOrArray } from './sole-name.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import { pushDiag } from '../lower/push-diag.js';
@@ -240,7 +241,6 @@ export function lowerLiteralClass(
         decl: c.decl,
         use: c.use,
         cellable: cell !== undefined,
-        isCallersObject: held.kind === 'param' || held.reference === true || ts.isParameter(c.decl),
         parts: partsOf(expr.type, scope),
       });
     captures.push({
