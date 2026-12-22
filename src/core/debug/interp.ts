@@ -1,6 +1,6 @@
 import { checkOrThrow, isCheckCall } from '../check-message.js';
 import { consoleArgs, consoleTableRows, type ConsoleMethod } from '../console.js';
-import type { Expr, FuncDecl, ModuleDecl, ShaderType, Stmt } from '../ir/index.js';
+import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../ir/index.js';
 import type { SourceSpan } from '../ir/span.js';
 import { parameterLocalsOf } from '../ir/parameter-locals.js';
 import {
@@ -31,7 +31,6 @@ import {
   bitBuiltin,
   cloneValue,
   copiedParams,
-  isAggregateType,
 } from '../cpu-runtime.js';
 import { barrierOutsideDispatch } from '../barrier-error.js';
 import { isAtomicIntrinsic, isBarrierIntrinsic } from '../intrinsics.js';
@@ -44,6 +43,7 @@ import { rootName, whole, markStub } from './interp/stub-marks.js';
 import { setSlot, setElementSlot, setColumn, isMemoryRoot } from './interp/memory-writes.js';
 import { journaledPlace } from './interp/journaled-place.js';
 import { declaredTypes } from './interp/declared-types.js';
+import { bindValue } from './interp/bind-value.js';
 import {
   isColumnElement,
   matrixElement,
@@ -429,10 +429,6 @@ function* setLValue(
     return;
   }
   throw new Error(`typeshade/debug: bad assignment target ${target.op}`);
-}
-
-export function bindValue(v: CpuValue, t: ShaderType): CpuValue {
-  return isAggregateType(t) ? cloneValue(v) : v;
 }
 
 export function* execBody(
