@@ -31,6 +31,7 @@ export function outsideElement(
   extent: number | undefined,
   zero: () => CpuValue,
 ): CpuValue {
+  if (!isList(list)) return (list as CpuValue[])[0]!;
   const length = Math.min(list.length, extent ?? list.length);
   return length > 0 ? list[length - 1]! : zero();
 }

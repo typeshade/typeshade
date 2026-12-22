@@ -287,6 +287,21 @@ describe('a write past the end of an array leaves memory as it was (Rule 1.3, #2
       }
   });
 
+  it('keeps a short list that the host gives a fixed-size parameter', () => {
+    const { module } = bothTake(`"use typeshade";
+export function f(p: array<f32, 4>): f32 {
+  p[3] = 8.;
+  for (let j = 0; j < 4; j++) { p[j] = 1.; }
+  return p[0];
+}
+`).result;
+    for (const make of [compileModule, compileModuleJs]) {
+      const list = [5, 6];
+      make(module).fns['f']!(list);
+      expect(list).toEqual([1, 1]);
+    }
+  });
+
   it('reads a component of a swizzle', () => {
     const source = program(
       'let v = vec4(1., 2., 3., 4.); let j = 1; xs[0] = v.zyx.x + v.zyx[j] + v.xyz.zy.y; xs[1] = vs[i].yx.x;',

@@ -200,6 +200,7 @@ function placeSpeller(S: FnCtx): PlaceSpeller {
     },
     helper: (name) => helper(S, name),
     zero: (t) => zeroLit(t, S.mod.structs),
+    pure: (e) => isPure(e, S),
     proves: (e) => S.range.proves(e),
   };
 }
@@ -1327,8 +1328,6 @@ function emitConstruct(e: Extract<Expr, { op: 'construct' }>, S: FnCtx): Js {
   return { js: `[${parts.join(', ')}]`, fresh: true };
 }
 
-/** Assignment as an EXPRESSION (no trailing `;`) — used for for-loop updates
- *  and, with `;` appended, for statements. Mirrors setLValue. */
 /** `atomicAdd(xs[i], v)` and its family. The generated code hands the runtime the container
  *  and the key of the location, or a getter and a setter for a JS local, so the read and the
  *  write-back happen once, in one `atomicStep`, the way the interpreter's `refOf` does. */
@@ -1726,7 +1725,7 @@ export function generateModuleJs(
     hoisted: [],
     n: 0,
     rounded: new Map(),
-    range: new LoopRange({ body: [] }, mod.bindingNames, mod.params),
+    range: new LoopRange({ body: [], params: [] }, [], mod.params),
   };
   mv.consts.forEach((c, i) => {
     const id = `$C_${i}`;
@@ -1756,7 +1755,7 @@ export function generateModuleJs(
       hoisted: [],
       n: 0,
       rounded: new Map(),
-      range: new LoopRange({ body: [] }, mod.bindingNames, mod.params),
+      range: new LoopRange({ body: [], params: [] }, [], mod.params),
     };
     const lines = privates.map(
       (v) =>
@@ -1776,7 +1775,7 @@ export function generateModuleJs(
         hoisted: [],
         n: 0,
         rounded: new Map(),
-        range: new LoopRange(f, mod.bindingNames, mod.params),
+        range: new LoopRange(f, [...mod.bindingNames, ...mod.varNames], mod.params),
       };
       const params = f.params.map((p, i) => {
         const id = `$a${i}`;

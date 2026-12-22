@@ -10,6 +10,7 @@ type Params = ReadonlyMap<string, FuncDecl['params']>;
 type Bound = { readonly list: string } | { readonly count: number };
 
 const LARGEST_STEP = 65536;
+const LARGEST_START = 2147483647;
 
 const literal = (e: Expr | undefined): number | undefined => {
   const v = e === undefined ? undefined : transparent(e);
@@ -39,19 +40,42 @@ function writeCounts(body: readonly Stmt[], params: Params): Map<string, number>
   return counts;
 }
 
+const isBuilt = (e: Expr | undefined): boolean => {
+  if (e === undefined || (e.type.kind !== 'array' && e.type.kind !== 'struct')) return true;
+  return e.op === 'construct' && e.args.every(isBuilt);
+};
+
+function builtNames(body: readonly Stmt[], inherited: ReadonlySet<string>): Set<string> {
+  const declared = new Set<string>();
+  const copied = new Set(inherited);
+  walk(body, (s) => {
+    if (s.s === 'let' || s.s === 'var') {
+      declared.add(s.name);
+      if (!isBuilt(s.s === 'let' ? s.expr : s.init)) copied.add(s.name);
+    }
+    if (s.s !== 'assign' || isBuilt(s.expr)) return;
+    const into = rootName(s.target);
+    if (into !== undefined) copied.add(into);
+  });
+  return new Set([...declared].filter((name) => !copied.has(name)));
+}
+
 export class LoopRange {
   private readonly counters = new Map<string, Bound>();
   private readonly lengths = new Map<string, string>();
   private readonly writes: ReadonlyMap<string, number>;
+  private readonly built: ReadonlySet<string>;
 
   constructor(
-    f: Pick<FuncDecl, 'body'>,
-    private readonly bindings: ReadonlySet<string>,
+    f: Pick<FuncDecl, 'body' | 'params'>,
+    moduleNames: Iterable<string>,
     private readonly params: Params,
   ) {
+    const inherited = new Set([...moduleNames, ...f.params.map((p) => p.name)]);
     this.writes = writeCounts(f.body, params);
+    this.built = builtNames(f.body, inherited);
     walk(f.body, (s) => {
-      if (s.s !== 'let' || this.writes.get(s.name) !== 1) return;
+      if (s.s !== 'let' || this.writes.get(s.name) !== 1 || inherited.has(s.name)) return;
       const list = this.lengthRead(s.expr);
       if (list !== undefined) this.lengths.set(s.name, list);
     });
@@ -72,8 +96,7 @@ export class LoopRange {
 
   proves(e: IndexExpr): boolean {
     const extent = typeExtent(e.base.type);
-    const root = rootName(e.base);
-    const hostSized = e.base.type.kind === 'array' && root !== undefined && this.bindings.has(root);
+    const hostSized = e.base.type.kind === 'array' && !this.hasWholeLists(e.base);
     const idx = transparent(e.idx);
     const fixed = literal(idx);
     if (fixed !== undefined)
@@ -92,6 +115,11 @@ export class LoopRange {
     return isName(e.base) && e.base.name === bound.list;
   }
 
+  private hasWholeLists(list: Expr): boolean {
+    if (list.op === 'member' || list.op === 'index') return this.hasWholeLists(list.base);
+    return list.op === 'constref' || (isName(list) && this.built.has(list.name));
+  }
+
   private lengthRead(e: Expr): string | undefined {
     const v = transparent(e);
     if (v.op !== 'call' || v.fn !== 'arrayLength' || v.declRef !== undefined) return undefined;
@@ -103,7 +131,7 @@ export class LoopRange {
 
   private boundOf(e: Expr): Bound | undefined {
     const count = literal(e);
-    if (count !== undefined) return { count };
+    if (count !== undefined) return count >= 0 ? { count } : undefined;
     const v = transparent(e);
     const list = isName(v) ? this.lengths.get(v.name) : this.lengthRead(v);
     return list === undefined ? undefined : { list };
@@ -113,7 +141,7 @@ export class LoopRange {
     const { init, cond, update, body } = loop;
     if (init.s !== 'var' && init.s !== 'let') return undefined;
     const start = init.s === 'var' ? init.init : init.expr;
-    if (start === undefined || !(isU32(start) || (literal(start) ?? -1) >= 0)) return undefined;
+    if (start === undefined || !(isU32(start) || startsInRange(literal(start)))) return undefined;
     if (cond.op !== 'compare' || cond.cop !== '<') return undefined;
     const counter = cond.a;
     if (!isName(counter) || counter.name !== init.name) return undefined;
@@ -131,6 +159,9 @@ function remainderBound(idx: Expr): number | undefined {
   if (idx.bop === '&') return n + 1;
   return idx.bop === '%' && isU32(idx) && n > 0 ? n : undefined;
 }
+
+const startsInRange = (n: number | undefined): boolean =>
+  n !== undefined && n >= 0 && n <= LARGEST_START;
 
 function steps(update: Stmt, name: string): boolean {
   if (update.s !== 'assign' && update.s !== 'assignOp') return false;
