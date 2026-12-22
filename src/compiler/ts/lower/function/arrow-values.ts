@@ -1,7 +1,7 @@
 import ts from 'typescript';
 import { type FuncDecl, type Stmt } from '../../../../core/ir/nodes.js';
 import { voidT, type ShaderType } from '../../../../core/ir/types.js';
-import { isIntegerWrittenRead } from '../../abstract-const.js';
+import { hasNoWrittenResult, isIntegerWrittenRead } from '../../abstract-const.js';
 import { LoweringScope } from '../../context.js';
 import { reportIntLitRange, retargetIntLitCtx } from '../../lit-coerce.js';
 import { retargetIntegerSelection } from '../../retarget-integer-selection.js';
@@ -15,7 +15,6 @@ import { skipParens } from '../function/return-checks.js';
 import { callsVoidFunction } from '../calls-void-function.js';
 import { noteFirstResultOrigin } from '../../chosen-f32/origin.js';
 import { untypedOrigin } from '../../chosen-f32/declared.js';
-import { statesNoGpuType } from '../../chosen-f32/number-type.js';
 
 export function inferredArrowValue(
   expr: ts.Expression,
@@ -62,7 +61,7 @@ export function lowerArrowValue(
 ): Stmt[] {
   const lowered = scope.lower.expression(expr, sourceFile, scope, diagnostics, stub.ret);
   if (!lowered) return [];
-  if (ts.isArrowFunction(expr.parent) && statesNoGpuType(expr.parent.type))
+  if (ts.isArrowFunction(expr.parent) && hasNoWrittenResult(expr.parent, sourceFile))
     noteFirstResultOrigin(stub, untypedOrigin(lowered, expr, scope));
   const retargeted = retargetIntLitCtx(
     retargetIntegerSelection(lowered, expr, stub.ret),

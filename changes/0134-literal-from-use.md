@@ -1750,9 +1750,11 @@ to change 0202 (pull request #2505).
     `for` counter, a closure, an object literal and a function result.
   - A GPU type that the author writes ends the origin: `let j: f32 = k`, `f32(k)`,
     `Math.fround(k)`, `vec2f(k, 1).x`, `array<f32, 2>(5, 6)` and a written result.
-  - `number` names no GPU type on a local and on a scalar or optional result, also through an alias
-    and beside `null` or `undefined`, and in the list or the tuple of a local, and `as`, `satisfies` and `!` convert nothing. The origin passes
-    through them, as Rule 5.1 says for a constant. `let j = k as f32; return u32(j);` was 0 and is 4294967293. `u32(k as f32)` was 4294967293 before.
+  - `number` names no GPU type as a written result. On a local it names none either, also through an
+    alias, beside `null` or `undefined`, and in a list or a tuple. The origin passes through it.
+  - `as`, `satisfies` and `!` convert nothing. The origin passes through them, as Rule 5.1 says for a
+    constant. `let j = k as f32; return u32(j);` was 0 and is 4294967293. `u32(k as f32)` was
+    4294967293 before.
   - The result of a callback parameter is the result of the function that the call hands over.
     `function run(cb: () => f32)` with `run(() => k)` reads the arrow, which writes no result.
   - `f32(-3)` over a written number is that number once the compiler folds it, as
@@ -1783,8 +1785,9 @@ to change 0202 (pull request #2505).
   - a module variable or constant whose initializer reads a constant (`let m = M;`, `M + 1`) or holds
     a call (`Math.floor(5)`);
   - a field with no initializer whose type is `number`, of a class or of an interface; a field
-    `a: number | null`; a field or a module variable whose type is an alias or a tuple of `number`;
-  - a written result `[number, number]`, and a local of type `array<number, 2>`;
+    `a: number | null`; a field, a module variable or a module constant whose type is an
+    alias or a tuple of `number`;
+  - a written result that is an alias of `number`, `number | null` or `[number, number]`, and a local of type `array<number, 2>`;
   - a component of a vector with no written element type (`vec2(k, 1).x`), `Math.hypot`, and a
     name initialized by a `Math` constant (`let j = Math.PI`).
 - Affects: surface §13. No rule text changes.

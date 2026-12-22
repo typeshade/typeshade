@@ -221,6 +221,20 @@ describe('a function result and a value the compiler holds in a temporary (issue
     expect(valuesOf(source)).toEqual(LEVELS.map(() => MINUS_3));
   });
 
+  it('a written result keeps one value in both orders of the declarations', () => {
+    const ordered = (type: string, value: number): void => {
+      const late = `function late(): ${type} { return -3; }`;
+      const early = 'export function t(f: f32, ii: i32): u32 { return u32(late()); }';
+      for (const body of [`${late}\n${early}`, `${early}\n${late}`]) {
+        const source = `"use typeshade";\ntype N = number;\n${body}\n`;
+        expect(valuesOf(source), body).toEqual(LEVELS.map(() => value));
+      }
+    };
+    ordered('number', MINUS_3);
+    ordered('f32', 0);
+    ordered('N', 0);
+  });
+
   it('the first return decides the origin of a result, as a declaration does', () => {
     const chosen = 'function g(n: i32, f: f32) { if (n > 0) { return -3; } return f; }';
     const author = 'function g(n: i32, f: f32) { if (n < 0) { return f; } return -3; }';
