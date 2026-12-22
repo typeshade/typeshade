@@ -63,7 +63,8 @@ built tarball whose manifest points at compiled JavaScript and generated declara
 [The packed journeys](./journeys/README.md) validate that package layout. Building `dist/` alone
 does not redirect the source package's entry points.
 
-With a source archive installed, run CLI commands explicitly through Bun:
+With a source archive installed, run CLI commands explicitly through Bun. Bun starts the compiler on
+the TypeScript wasm build, so first install `@typescript/typescript-wasip1-wasm` at the version of `typescript` (`npm install -D @typescript/typescript-wasip1-wasm@7.1.2`):
 
 ```sh
 bun node_modules/typeshade/src/cli/bin.ts check src

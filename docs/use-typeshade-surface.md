@@ -8756,6 +8756,7 @@ A repeated successful invocation changes no file. Conflicts are refused before t
 A GitHub source archive instead points the CLI and exports at TypeScript inside `node_modules`.
 Node refuses that installation with `ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING`.
 Run its CLI with `bun node_modules/typeshade/src/cli/bin.ts init`, or replace `init` with `check src` or `sync src`.
+Bun starts the compiler on the TypeScript wasm build, so first install `@typescript/typescript-wasip1-wasm` at the version of `typescript` ([README](../README.md#getting-started)).
 The archive also lacks the generated `dist/shade.d.ts` that `typeshade/shade` names.
 Initialization supplies neither a compiler build nor that declaration, and its generated scripts do not change the runtime.
 Until `@typeshade/cli` is on npm, remove it from `devDependencies` after `init`, or the next install fails, and run each generated script through `bun node_modules/typeshade/src/cli/bin.ts`.
