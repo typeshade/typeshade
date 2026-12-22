@@ -103,6 +103,25 @@ const rows: Record<string, readonly [string, number]> = {
       h('return N.f() + A.K * 10.;'),
     27,
   ],
+  'an inherited constant of a namespace merged with the base': [
+    `class C { static Q: f32 = 9.; v: f32 = 0.; }\nclass B extends C { }\n` +
+      `namespace B { export const Q: f32 = 3.; }\n${A}\n${h('return A.Q + C.Q * 10.;')}`,
+    93,
+  ],
+  'a constant of a merged namespace that "this" and "super" read': [
+    `class C { static Q: f32 = 9.; v: f32 = 0.; }\n` +
+      `class B extends C { static f(): f32 { return this.Q; } }\n` +
+      `namespace B { export const Q: f32 = 3.; }\n` +
+      `class A extends B { static g(): f32 { return super.Q; } }\n` +
+      h('return A.f() + A.g() * 10.;'),
+    33,
+  ],
+  'an enum of the file beside a class of a namespace with its name': [
+    `namespace N { class E { static Q: f32 = 4.; v: f32 = 0.; } ` +
+      `export function f(): f32 { return E.Q; } }\nenum E { K = 3 }\n` +
+      `const Z: f32 = f32(E.K) * 10.;\n${h('return f32(E.K) + N.f() + Z;')}`,
+    37,
+  ],
   'a static getter that overrides a static field (issue 2806)': [
     `${B}\nclass A extends B { static get K(): f32 { return 1.; } }\n${h('return A.K + B.K * 10.;')}`,
     71,

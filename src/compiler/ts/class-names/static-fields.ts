@@ -2,6 +2,7 @@ import ts from 'typescript';
 import { writtenMemberName, emittedMemberName } from './member-names.js';
 import { isStaticMember } from './member-modifiers.js';
 import { eachNamespaceStatement, qualifiedParts } from '../namespaces.js';
+import { emittedNameOf, namespaceBeside, valueDeclaredIn } from '../declared-name.js';
 import { staticConstName } from '../static-const-name.js';
 
 const PRIVATE_STATICS = new WeakMap<ts.SourceFile, ReadonlySet<string>>();
@@ -80,7 +81,10 @@ export function namedClassesOf(sourceFile: ts.SourceFile): readonly NamedClass[]
     found.push({ emitted: qualifiedParts(stmt).join('_'), name: stmt.name.text, cls: stmt });
   });
   const out = found.map((c) => {
-    const isShared = found.some((o) => o !== c && (o.name === c.name || o.emitted === c.name));
+    const ofFile = valueDeclaredIn(sourceFile, c.name);
+    const isShared =
+      (ofFile !== undefined && ofFile !== c.cls) ||
+      found.some((o) => o !== c && (o.name === c.name || o.emitted === c.name));
     return { ...c, staticName: isShared ? c.emitted : c.name };
   });
   NAMED_CLASSES.set(sourceFile, out);
@@ -89,7 +93,15 @@ export function namedClassesOf(sourceFile: ts.SourceFile): readonly NamedClass[]
 
 function classNamed(owner: string, sourceFile: ts.SourceFile): NamedClass | undefined {
   const classes = namedClassesOf(sourceFile);
-  return classes.find((c) => c.emitted === owner) ?? classes.find((c) => c.name === owner);
+  return classes.find((c) => c.emitted === owner) ?? classes.find((c) => c.staticName === owner);
+}
+
+export function mergedConstant(cls: ts.ClassDeclaration, name: string): string | undefined {
+  const merged = namespaceBeside(cls);
+  const decl = merged === undefined ? undefined : valueDeclaredIn(merged, name);
+  return decl !== undefined && ts.isVariableDeclaration(decl)
+    ? emittedNameOf(decl, name)
+    : undefined;
 }
 
 export const staticOwnerNameOf = (emitted: string, sourceFile: ts.SourceFile): string =>
@@ -125,7 +137,12 @@ export function staticValueOf(
           const written = writtenMemberName(m.name);
           return written !== undefined && emittedMemberName(written) === emittedMember;
         });
-  return isDeclared ? { holder, emitted: staticConstName(holder, emittedMember) } : undefined;
+  const emitted = isDeclared
+    ? staticConstName(holder, emittedMember)
+    : named === undefined
+      ? undefined
+      : mergedConstant(named.cls, emittedMember);
+  return emitted === undefined ? undefined : { holder, emitted };
 }
 
 export function declaresStaticFunction(
