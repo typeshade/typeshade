@@ -11,7 +11,8 @@ import { stageOf } from '../ir/nodes.js';
 import { mapStmtExpr } from '../ir/visit.js';
 import { type ShaderType, isVec64, isMat64, typeKey } from '../ir/types.js';
 import { dslError } from '../diagnostics/error.js';
-import { DF64_FNS, DF64_ORDER, DF64_VEC_STRUCTS, DF64_MAT_STRUCTS } from '../fp64/df64-lib.js';
+import { DF64_FNS, DF64_ORDER, DF64_VEC_STRUCTS } from '../fp64/df64-lib.js';
+import { DF64_MAT_STRUCTS } from '../fp64/df64-lib/matrix.js';
 import { DF64_FNS_INT, DF64_ORDER_INT } from '../fp64/df64-int.js';
 import { fnWrites } from './effects.js';
 

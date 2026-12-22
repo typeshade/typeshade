@@ -26,7 +26,8 @@ import {
 import { compileModule, type CpuValue } from '../oracle.js';
 import { fp64Lower } from '../passes/fp64-lower.js';
 import { wgslLayout } from '../reflect.js';
-import { splitF64, FP64_GUARD_NAME, DF64_MAT_STRUCTS, DF64_VEC_STRUCTS } from './df64-lib.js';
+import { splitF64, FP64_GUARD_NAME, DF64_VEC_STRUCTS } from './df64-lib.js';
+import { DF64_MAT_STRUCTS } from './df64-lib/matrix.js';
 
 // ── Authoring surface ──
 

@@ -1,29 +1,7 @@
-// Why: the guarded EFT formulation is luma.gl's (via DSFUN90, the CUDA SDK dsadd/dsmul and
-// Thall's twoSum / quickTwoSum / Veltkamp split / twoProd). WGSL §15.7.5 permits reassociation
-// and fusion, Metal defaults to fast-math, and ANGLE's D3D compiler reassociates, and neither
-// WGSL nor GLSL ES 3.00 has a `precise` qualifier. Each error term of twoSum, quickTwoSum and the
-// Veltkamp split carries one guard factor, a runtime-opaque 1.0 (the `f64Guard` texel fetch).
-// It is a texture and not a uniform because drivers specialize pipelines on observed uniform
-// values and hot-swap re-optimized variants (seen on Windows/NVIDIA); none folds a texel.
-
-// Why: the ~48 bits rest on f32 `+ - *` rounding to nearest, ties to even. GLSL ES 3.00 §4.5.1
-// leaves the rounding mode undefined and lets any operation flush a subnormal, and WGSL fixes
-// no rounding mode, so the claim rests on hardware practice, not on either spec. A flushed
-// subnormal costs the low word of a result below about 2^-102.
-
-// Why: twoProd is split-based, not FMA-based, because WGSL fma() accuracy is "inherited from
-// x*y+z" and fusion is not guaranteed.
-
-// Why: the emit optimizer keeps calls to these helpers opaque through `opaque: true`, which
-// fp64-lower stamps, and not through a name test: `mangle` renames this library on purpose, so
-// a name test held or not depending on plugin order (X-GIS #1926).
-
 import {
   fn,
   Let,
-  Var,
   vec2,
-  sqrt,
   floor,
   abs,
   member,
@@ -31,13 +9,10 @@ import {
   structT,
   f32T,
   vec2fT,
-  vec3fT,
-  vec4fT,
   vec2bT,
   vec3bT,
   vec4bT,
   texture2dfT,
-  f64GuardOne,
   type Node,
   type ReadonlyNode,
   type StructDecl,
@@ -45,6 +20,33 @@ import {
   type FuncDecl,
   type ShaderType,
 } from '../ir/index.js';
+import {
+  one,
+  df64_twoSum,
+  df64_quickTwoSum,
+  df64_split,
+  df64_twoProd,
+  df64_twoSqr,
+  df64_add,
+  df64_sub,
+  df64_mul,
+  df64_sqr,
+  df64_div,
+  df64_sqrt,
+} from './df64-lib/arithmetic.js';
+import {
+  df64_lt,
+  df64_gt,
+  df64_le,
+  df64_ge,
+  df64_eq,
+  df64_ne,
+  df64_abs,
+  df64_min,
+  df64_max,
+} from './df64-lib/compare.js';
+import { defMatHelpers } from './df64-lib/matrix.js';
+import { VEC_F32_T } from './df64-lib/vector-types.js';
 
 /** Split a JavaScript double into the high and low f32 pair an {@link f64T} value carries on
  *  the GPU. `hi` is `Math.fround(x)` and `lo` is `Math.fround(x - hi)`, so `hi + lo`
@@ -170,149 +172,6 @@ export function fp64Guard(at: { group: number; binding: number }): Fp64GuardHand
     },
   };
 }
-
-const one = f64GuardOne() as ReadonlyNode<'f32'>;
-
-const df64_twoSum = fn('df64_twoSum', { a: f32T, b: f32T }, (p) => {
-  const s = Let(p.a.add(p.b));
-  const v = Let(s.mul(one).sub(p.a).mul(one));
-  const e = Let(p.a.sub(s.sub(v).mul(one)).mul(one).add(p.b.sub(v)));
-  return vec2(s, e);
-});
-
-const df64_quickTwoSum = fn('df64_quickTwoSum', { a: f32T, b: f32T }, (p) => {
-  const s = Let(p.a.add(p.b).mul(one));
-  const e = Let(p.b.sub(s.sub(p.a).mul(one)));
-  return vec2(s, e);
-});
-
-const df64_split = fn('df64_split', { a: f32T }, (p) => {
-  const t = Let(p.a.mul(one.mul(4097.0)));
-  const hi = Let(t.mul(one).sub(t.sub(p.a)));
-  const lo = Let(p.a.mul(one).sub(hi));
-  return vec2(hi, lo);
-});
-
-const df64_twoProd = fn('df64_twoProd', { a: f32T, b: f32T }, (p) => {
-  const prod = Let(p.a.mul(p.b));
-  const aS = Let(df64_split({ a: p.a }));
-  const bS = Let(df64_split({ a: p.b }));
-  const e = Let(
-    aS.x.mul(bS.x).sub(prod).add(aS.x.mul(bS.y)).add(aS.y.mul(bS.x)).add(aS.y.mul(bS.y)),
-  );
-  return vec2(prod, e);
-});
-
-const df64_twoSqr = fn('df64_twoSqr', { a: f32T }, (p) => {
-  const prod = Let(p.a.mul(p.a));
-  const aS = Let(df64_split({ a: p.a }));
-  const e = Let(
-    aS.x
-      .mul(aS.x)
-      .sub(prod)
-      .mul(one)
-      .add(aS.x.mul(aS.y).mul(2.0).mul(one))
-      .add(aS.y.mul(aS.y).mul(one)),
-  );
-  return vec2(prod, e);
-});
-
-const df64_add = fn('df64_add', { a: vec2fT, b: vec2fT }, (p) => {
-  const s = Var(df64_twoSum({ a: p.a.x, b: p.b.x }));
-  const t = Let(df64_twoSum({ a: p.a.y, b: p.b.y }));
-  s.y.assign(s.y.add(t.x));
-  s.assign(df64_quickTwoSum({ a: s.x, b: s.y }));
-  s.y.assign(s.y.add(t.y));
-  s.assign(df64_quickTwoSum({ a: s.x, b: s.y }));
-  return s;
-});
-
-const df64_sub = fn('df64_sub', { a: vec2fT, b: vec2fT }, (p) =>
-  df64_add({ a: p.a, b: p.b.neg() }),
-);
-
-const df64_mul = fn('df64_mul', { a: vec2fT, b: vec2fT }, (p) => {
-  const prod = Var(df64_twoProd({ a: p.a.x, b: p.b.x }));
-  prod.y.assign(prod.y.add(p.a.x.mul(p.b.y)));
-  prod.assign(df64_quickTwoSum({ a: prod.x, b: prod.y }));
-  prod.y.assign(prod.y.add(p.a.y.mul(p.b.x)));
-  return df64_quickTwoSum({ a: prod.x, b: prod.y });
-});
-
-const df64_sqr = fn('df64_sqr', { a: vec2fT }, (p) => {
-  const prod = Var(df64_twoSqr({ a: p.a.x }));
-  prod.y.assign(prod.y.add(p.a.x.mul(p.a.y).mul(2.0)));
-  return df64_quickTwoSum({ a: prod.x, b: prod.y });
-});
-
-const df64_div = fn('df64_div', { a: vec2fT, b: vec2fT }, (p) => {
-  const xn = Let(one.div(p.b.x));
-  const yn = Let(p.a.mul(xn));
-  const diff = Let(df64_sub({ a: p.a, b: df64_mul({ a: p.b, b: yn }) }).x);
-  const prod = Let(df64_twoProd({ a: xn, b: diff }));
-  return df64_add({ a: yn, b: prod });
-});
-
-const df64_sqrt = fn(
-  'df64_sqrt',
-  { a: vec2fT },
-  (p) => {
-    const x = Let(one.div(sqrt(p.a.x)));
-    const yn = Let(p.a.x.mul(x));
-    const ynSqr = Let(df64_twoSqr({ a: yn }).mul(one));
-    const diff = Let(df64_sub({ a: p.a, b: ynSqr }).x);
-    const prod = Let(df64_twoProd({ a: x.mul(0.5), b: diff }));
-    const res = Let(df64_add({ a: vec2(yn, 0.0), b: prod }));
-    return p.a.x.eq(0.0).select(vec2(0.0, 0.0), res);
-  },
-  { lintDisable: ['no-float-eq'] }, // exact ==0 zero-guard, not a tolerance bug
-);
-
-const df64_lt = fn(
-  'df64_lt',
-  { a: vec2fT, b: vec2fT },
-  (p) => p.a.x.lt(p.b.x).or(p.a.x.eq(p.b.x).and(p.a.y.lt(p.b.y))),
-  { lintDisable: ['no-float-eq'] },
-);
-const df64_gt = fn(
-  'df64_gt',
-  { a: vec2fT, b: vec2fT },
-  (p) => p.a.x.gt(p.b.x).or(p.a.x.eq(p.b.x).and(p.a.y.gt(p.b.y))),
-  { lintDisable: ['no-float-eq'] },
-);
-const df64_le = fn(
-  'df64_le',
-  { a: vec2fT, b: vec2fT },
-  (p) => p.a.x.lt(p.b.x).or(p.a.x.eq(p.b.x).and(p.a.y.le(p.b.y))),
-  { lintDisable: ['no-float-eq'] },
-);
-const df64_ge = fn(
-  'df64_ge',
-  { a: vec2fT, b: vec2fT },
-  (p) => p.a.x.gt(p.b.x).or(p.a.x.eq(p.b.x).and(p.a.y.ge(p.b.y))),
-  { lintDisable: ['no-float-eq'] },
-);
-const df64_eq = fn(
-  'df64_eq',
-  { a: vec2fT, b: vec2fT },
-  (p) => p.a.x.eq(p.b.x).and(p.a.y.eq(p.b.y)),
-  { lintDisable: ['no-float-eq'] },
-);
-const df64_ne = fn(
-  'df64_ne',
-  { a: vec2fT, b: vec2fT },
-  (p) => p.a.x.ne(p.b.x).or(p.a.y.ne(p.b.y)),
-  { lintDisable: ['no-float-eq'] },
-);
-
-const df64_abs = fn('df64_abs', { a: vec2fT }, (p) => p.a.x.lt(0.0).select(p.a.neg(), p.a));
-
-const df64_min = fn('df64_min', { a: vec2fT, b: vec2fT }, (p) =>
-  df64_lt({ a: p.a, b: p.b }).select(p.a, p.b),
-);
-const df64_max = fn('df64_max', { a: vec2fT, b: vec2fT }, (p) =>
-  df64_gt({ a: p.a, b: p.b }).select(p.a, p.b),
-);
 
 const df64_mix = fn('df64_mix', { a: vec2fT, b: vec2fT, t: f32T }, (p) =>
   df64_add({ a: p.a, b: df64_mul({ a: df64_sub({ a: p.b, b: p.a }), b: vec2(p.t, 0.0) }) }),
@@ -471,7 +330,6 @@ const df64_cos = fn(
   { lintDisable: ['no-float-eq'] },
 );
 
-const VEC_F32_T = { 2: vec2fT, 3: vec3fT, 4: vec4fT } as const;
 const VEC_BOOL_T = { 2: vec2bT, 3: vec3bT, 4: vec4bT } as const;
 
 export const DF64_VEC_STRUCTS: ReadonlyMap<2 | 3 | 4, StructDecl> = new Map(
@@ -646,66 +504,6 @@ function defVecHelpers(n: 2 | 3 | 4): FuncDecl[] {
     vEq.decl,
     vNe.decl,
   ];
-}
-
-export const DF64_MAT_STRUCTS: ReadonlyMap<2 | 3 | 4, StructDecl> = new Map(
-  ([2, 3, 4] as const).map((n) => [
-    n,
-    {
-      name: `DF64Mat${n}`,
-      fields: Array.from({ length: n }, (_, j) => ({
-        name: `c${j}`,
-        type: structT(`DF64Vec${n}`),
-      })),
-    },
-  ]),
-);
-
-function defMatHelpers(n: 2 | 3 | 4): FuncDecl[] {
-  const mT = structT(`DF64Mat${n}`);
-  const vT = structT(`DF64Vec${n}`);
-  const vecFT: ShaderType = VEC_F32_T[n];
-  const LANES = 'xyzw'.slice(0, n).split('');
-  type P = ReadonlyNode<'vec2<f32>'>;
-  const col = (m: ReadonlyNode, j: number) => member(m, `c${j}`, vT);
-  const laneOf = (v: ReadonlyNode, c: string): P =>
-    vec2(member(member(v, 'hi', vecFT), c, f32T), member(member(v, 'lo', vecFT), c, f32T)) as P;
-  const gatherVec = (ls: readonly ReadonlyNode[]) =>
-    construct(vT, [
-      construct(
-        vecFT,
-        ls.map((l) => member(l, 'x', f32T)),
-      ),
-      construct(
-        vecFT,
-        ls.map((l) => member(l, 'y', f32T)),
-      ),
-    ]);
-
-  const matVec = fn(`df64_m${n}_matvec`, { m: mT, v: vT }, (p) => {
-    const cols = LANES.map((_, j) => Let(col(p.m, j)));
-    const vl = LANES.map((c) => Let(laneOf(p.v, c)));
-    const out = LANES.map((ci) => {
-      let acc: P = df64_mul({ a: laneOf(cols[0]!, ci), b: vl[0]! });
-      for (let j = 1; j < n; j++)
-        acc = df64_add({ a: acc, b: df64_mul({ a: laneOf(cols[j]!, ci), b: vl[j]! }) });
-      return Let(acc);
-    });
-    return gatherVec(out);
-  });
-  const matMul = fn(`df64_m${n}_matmul`, { a: mT, b: mT }, (p) =>
-    construct(
-      mT,
-      LANES.map((_, k) => Let(matVec({ m: p.a, v: col(p.b, k) }))),
-    ),
-  );
-  const transpose = fn(`df64_m${n}_transpose`, { m: mT }, (p) =>
-    construct(
-      mT,
-      LANES.map((_, i) => gatherVec(LANES.map((_, j) => Let(laneOf(col(p.m, j), LANES[i]!))))),
-    ),
-  );
-  return [matVec.decl, matMul.decl, transpose.decl];
 }
 
 export const DF64_ORDER: readonly FuncDecl[] = [
