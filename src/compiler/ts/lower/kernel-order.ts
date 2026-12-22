@@ -1,52 +1,64 @@
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
-import { eachExpr, eachStmtExpr, mapChildren } from '../../../core/ir/visit.js';
-import { targetRoot } from '../../../core/passes/opt/expr-utils/roots.js';
+import { eachStmtExpr, mapChildren } from '../../../core/ir/visit.js';
+import {
+  bodyAccesses,
+  byReference,
+  callAccesses,
+  indicesOf,
+  meet,
+  noAccesses,
+  placeOf,
+} from './kernel-access.js';
 
 type Call = Expr & { op: 'call' };
 
-const namesIn = (e: Expr, out: Set<string>): void =>
-  eachExpr(e, (x) => {
-    if (x.op === 'param' || x.op === 'varref') out.add(x.name);
-  });
-
-function writtenBy(call: Call, out: Set<string>): void {
-  call.declRef?.params.forEach((p, i) => {
-    const arg = call.args[i];
-    const root = p.mode === 'inout' && arg !== undefined ? targetRoot(arg) : undefined;
-    if (root !== undefined) out.add(root);
-  });
-}
-
-const meets = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean =>
-  [...a].some((name) => b.has(name));
-
 export function movesPastItsOperands(st: Stmt, loops: (e: Expr) => FuncDecl | undefined): Call[] {
   const out: Call[] = [];
-  const read = new Set<string>();
-  const written = new Set<string>();
-  const moves = (e: Call, fn: FuncDecl, conditional: boolean): boolean => {
-    const uses = new Set<string>();
-    const writes = new Set<string>();
-    namesIn(e, uses);
-    for (const s of fn.body) eachStmtExpr(s, (x) => namesIn(x, uses));
-    writtenBy(e, writes);
-    return (conditional && writes.size > 0) || meets(read, writes) || meets(written, uses);
+  let staying = noAccesses();
+  const moves = (e: Call, conditional: boolean): boolean => {
+    const { reads, writes } = callAccesses(e);
+    return (
+      (conditional && writes.length > 0) ||
+      meet(staying.reads, writes) ||
+      meet(staying.writes, [...reads, ...writes])
+    );
   };
   const visit = (e: Expr, conditional: boolean): void => {
-    const fn = e.op === 'call' ? loops(e) : undefined;
-    if (e.op === 'call' && fn !== undefined && moves(e, fn, conditional)) out.push(e);
+    if (e.op === 'call' && loops(e) !== undefined) {
+      if (moves(e, conditional)) out.push(e);
+      const before = staying;
+      staying = { reads: [...before.reads], writes: [...before.writes] };
+      for (const a of e.args) visit(a, conditional);
+      staying = before;
+      return;
+    }
+    const place = placeOf(e);
+    if (place !== undefined) {
+      for (const k of indicesOf(e)) visit(k, conditional);
+      staying.reads.push(place);
+      return;
+    }
+    if (e.op === 'call') {
+      e.args.forEach((a, i) => {
+        const parts = byReference(e, i) === undefined ? [a] : indicesOf(a);
+        for (const part of parts) visit(part, conditional);
+      });
+      const { reads, writes } = bodyAccesses(e);
+      staying.reads.push(...reads);
+      staying.writes.push(...writes);
+      return;
+    }
     mapChildren(e, (c) => {
       const chosen = (e.op === 'select' && c !== e.cond) || (e.op === 'logical' && c === e.b);
       visit(c, conditional || chosen);
       return c;
     });
-    if (e.op === 'param' || e.op === 'varref') read.add(e.name);
-    if (e.op === 'call') writtenBy(e, written);
   };
   if (st.s === 'if') st.arms.forEach((a, i) => visit(a.cond, i > 0));
-  else if (st.s === 'assign' && (st.target.op === 'varref' || st.target.op === 'param'))
+  else if (st.s === 'assign') {
+    for (const k of indicesOf(st.target)) visit(k, false);
     visit(st.expr, false);
-  else
+  } else
     eachStmtExpr(
       st,
       (e) => visit(e, false),

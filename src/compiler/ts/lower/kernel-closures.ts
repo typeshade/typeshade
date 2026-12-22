@@ -1,13 +1,12 @@
-import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
+import type { FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { sourceSpanOf } from '../../../core/ir/span.js';
-import { eachExpr, eachStmtExpr } from '../../../core/ir/visit.js';
 import { isRuntimeArray } from '../../../core/passes/kernel-lower-ir.js';
 import { guardKernelBody } from '../../../core/passes/kernel-stores.js';
-import { collectMutatedRoots, targetRoot } from '../../../core/passes/opt/expr-utils/roots.js';
 import { TS_CODES } from '../codes.js';
 import { diagnosticAtSpan } from '../diagnostic.js';
 import { kernelSourceNames } from '../kernel-loops.js';
 import { lowerSourceFunctions } from './function.js';
+import { writtenBy } from './kernel-access.js';
 import {
   gapSentence,
   inlineKernelMethods,
@@ -16,26 +15,11 @@ import {
 } from './kernel-methods.js';
 import { countPushedLengths, pushedParams } from './kernel-push.js';
 
-function writtenIn(f: FuncDecl): Set<string> {
-  const out = new Set<string>();
-  collectMutatedRoots(f.body, out);
-  const visit = (e: Expr): void =>
-    eachExpr(e, (x) => {
-      if (x.op !== 'call') return;
-      x.declRef?.params.forEach((p, i) => {
-        const root = p.mode === 'inout' && x.args[i] !== undefined && targetRoot(x.args[i]);
-        if (typeof root === 'string') out.add(root);
-      });
-    });
-  for (const s of f.body) eachStmtExpr(s, visit);
-  return out;
-}
-
 function takeWrittenArraysByReference(closures: readonly FuncDecl[]): void {
   for (let grew = true; grew;) {
     grew = false;
     for (const f of closures) {
-      const written = writtenIn(f);
+      const written = writtenBy(f);
       for (const p of f.params) {
         if (!isRuntimeArray(p.type) || p.mode === 'inout' || !written.has(p.name)) continue;
         p.mode = 'inout';
@@ -80,6 +64,7 @@ export function lowerFunctionsWithKernelLoops(
     (f) => f.kernel !== true && f.params.some((p) => isRuntimeArray(p.type)),
   );
   const kernels = funcs.filter((f) => f.kernel === true);
+  takeWrittenArraysByReference(closures);
   for (const f of [...closures, ...kernels])
     for (const g of writeLoops(f))
       diagnostics.push(
@@ -92,7 +77,5 @@ export function lowerFunctionsWithKernelLoops(
         ),
       );
   kernels.forEach(settleKernelBody);
-  const kept = withoutKernelLoops(funcs);
-  takeWrittenArraysByReference(closures.filter((f) => kept.includes(f)));
-  return kept;
+  return withoutKernelLoops(funcs);
 }

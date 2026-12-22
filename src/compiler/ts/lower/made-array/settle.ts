@@ -5,6 +5,7 @@ import { u32T, voidT } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { TS_CODES } from '../../codes.js';
 import { makeDiagnostic } from '../../diagnostic.js';
+import { countPushedLengths, pushedParams } from '../kernel-push.js';
 import { lengthFromHost } from './length.js';
 import {
   madeLoweringOf,
@@ -141,6 +142,7 @@ export function settleMadeArray(
   quietRepeats(stub, sourceFile, diagnostics);
   const made = madeLoweringOf(stub);
   if (made === undefined || stub.ret.kind !== 'array') return;
+  (stub as { body: readonly Stmt[] }).body = countPushedLengths(stub.body, pushedParams(stub.body));
   const read = readable(stub, made, sourceFile, diagnostics);
   if (read === undefined) return;
   const prelude = stub.body.filter((st) => st.s === 'let' && read.r.needed.has(st.name));

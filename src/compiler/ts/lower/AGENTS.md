@@ -28,7 +28,7 @@ no import from outside except three). It is a distinct domain from the checks th
 | A call to a builtin                     | `expression-call/`, `expression-misc/`, `atomics.ts`, `barriers.ts`        |
 | Class methods, `this`, `new`            | `class-methods/`, `class-access/`, `new-target/`                           |
 | Arrays                                  | `array-constructor/`, `array-methods/`, `made-array/`, `expression-array/` |
-| An array method in a kernel's closure   | `kernel-closures.ts`, `kernel-methods.ts`                                  |
+| An array method in a kernel's closure   | `kernel-closures.ts`, `kernel-methods.ts`, `kernel-order.ts`               |
 | Function signatures, defaults, closures | `function-signature/`, `function/`, `local-functions/`, `closures.ts`      |
 | Optional values                         | `optional-values/` and `optional-values.ts`                                |
 | Object property forms                   | `expression-prop/`                                                         |
