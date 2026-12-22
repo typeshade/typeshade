@@ -1,5 +1,6 @@
 import ts from 'typescript';
 import { valueDeclaredIn } from '../declared-name.js';
+import { blockStatements } from '../scope-statements.js';
 import { declaredAt } from './declaration-of.js';
 
 export function calleeAt(
@@ -8,10 +9,8 @@ export function calleeAt(
   before = at.pos,
 ): ts.FunctionDeclaration | ts.ArrowFunction | ts.FunctionExpression | undefined {
   for (let scope = at.parent as ts.Node | undefined; scope !== undefined; scope = scope.parent) {
-    if (ts.isBlock(scope) || ts.isSourceFile(scope)) {
-      for (const st of scope.statements) {
-        if (ts.isFunctionDeclaration(st) && st.name?.text === name) return st;
-      }
+    for (const st of ts.isSourceFile(scope) ? scope.statements : blockStatements(scope)) {
+      if (ts.isFunctionDeclaration(st) && st.name?.text === name) return st;
     }
     if (ts.isModuleBlock(scope) || ts.isModuleDeclaration(scope)) {
       const value = valueDeclaredIn(scope, name);

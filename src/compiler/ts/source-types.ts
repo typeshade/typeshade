@@ -1,6 +1,7 @@
 import ts from 'typescript';
 import type { ShaderType } from '../../core/ir/types.js';
 import { declaredNameAt, valueDeclaredIn } from './declared-name.js';
+import { blockStatements } from './scope-statements.js';
 import { namespaceClassAt, typeReferenceAt } from './namespaces.js';
 import { isReadonlyArrayOperator } from './type-map/readonly-array.js';
 import { bare, fileFunction, writesAnObject } from './object-reference/places.js';
@@ -328,8 +329,7 @@ export class Reader {
       scope !== undefined;
       scope = scope.parent
     ) {
-      if (!ts.isBlock(scope)) continue;
-      for (const st of scope.statements) {
+      for (const st of blockStatements(scope)) {
         if (ts.isFunctionDeclaration(st) && st.name?.text === callee.text && st.body) return st;
       }
     }

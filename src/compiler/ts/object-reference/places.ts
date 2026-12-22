@@ -6,6 +6,29 @@ import { isReadonlyArrayOperator } from '../type-map/readonly-array.js';
 const VALUE_TYPE =
   /^(f16|f32|f64|i32|u32|bool|number|boolean|string|Map|Set|ReadonlyMap|ReadonlySet|vec[234][fiuh]?|mat[234]x[234][fh]?|mat[234][fh]?|atomic|texture\w*|sampler\w*|builtin|location)$/;
 
+function startsAtANamespace(name: ts.QualifiedName): boolean {
+  let root: ts.EntityName = name;
+  while (ts.isQualifiedName(root)) root = root.left;
+  const { text } = root;
+  for (let at: ts.Node | undefined = name.parent; at !== undefined; at = at.parent) {
+    if (!ts.isSourceFile(at) && !ts.isModuleBlock(at)) continue;
+    if (at.statements.some((st) => ts.isModuleDeclaration(st) && st.name.text === text))
+      return true;
+  }
+  return false;
+}
+
+function namesATypeParameter(name: ts.Identifier): boolean {
+  for (let at: ts.Node | undefined = name.parent; at !== undefined; at = at.parent) {
+    const declared =
+      ts.isFunctionLike(at) || ts.isClassLike(at) || ts.isTypeAliasDeclaration(at)
+        ? at.typeParameters
+        : undefined;
+    if (declared?.some((p) => p.name.text === name.text)) return true;
+  }
+  return false;
+}
+
 export function writesAnObject(type: ts.TypeNode | undefined, sourceFile: ts.SourceFile): boolean {
   const seen = new Set<string>();
   let at = type;
@@ -21,16 +44,17 @@ export function writesAnObject(type: ts.TypeNode | undefined, sourceFile: ts.Sou
       );
     }
     if (ts.isArrayTypeNode(at) || ts.isTypeLiteralNode(at) || ts.isTupleTypeNode(at)) return true;
-    if (!ts.isTypeReferenceNode(at) || !ts.isIdentifier(at.typeName)) return false;
+    if (!ts.isTypeReferenceNode(at)) return false;
+    if (ts.isQualifiedName(at.typeName)) return startsAtANamespace(at.typeName);
     const name = at.typeName.text;
     if (name === 'array' || name === 'Array' || name === 'ReadonlyArray') return true;
     if (name === 'uniform' || name === 'storage' || name === 'override' || name === 'workgroup') {
       at = at.typeArguments?.[0];
       continue;
     }
-    if (VALUE_TYPE.test(name)) return false;
     if (seen.has(name)) return false;
     seen.add(name);
+    if (namesATypeParameter(at.typeName)) return true;
     if (namespaceClassAt(at.typeName, name) !== undefined) return true;
     let alias: ts.TypeNode | undefined;
     let declared = false;
@@ -40,7 +64,7 @@ export function writesAnObject(type: ts.TypeNode | undefined, sourceFile: ts.Sou
         declared = true;
     }
     if (declared) return true;
-    if (alias === undefined) return true;
+    if (alias === undefined) return !VALUE_TYPE.test(name);
     at = alias;
   }
   return false;
