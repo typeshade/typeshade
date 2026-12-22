@@ -4,8 +4,12 @@ import { isReadonlyArrayOperator } from '../type-map/readonly-array.js';
 const VALUE_TYPE =
   /^(f16|f32|f64|i32|u32|bool|number|boolean|string|Map|Set|ReadonlyMap|ReadonlySet|vec[234][fiuh]?|mat[234]x[234][fh]?|mat[234][fh]?|atomic|texture\w*|sampler\w*|builtin|location)$/;
 
-export function writesAnObject(type: ts.TypeNode | undefined, sourceFile: ts.SourceFile): boolean {
-  const seen = new Set<string>();
+export function writesAnObject(
+  type: ts.TypeNode | undefined,
+  sourceFile: ts.SourceFile,
+  followed: ReadonlySet<string> = new Set(),
+): boolean {
+  const seen = new Set(followed);
   let at = type;
   while (at !== undefined) {
     while (ts.isParenthesizedTypeNode(at)) at = at.type;
@@ -15,7 +19,7 @@ export function writesAnObject(type: ts.TypeNode | undefined, sourceFile: ts.Sou
         (t) =>
           t.kind !== ts.SyntaxKind.UndefinedKeyword &&
           !(ts.isLiteralTypeNode(t) && t.literal.kind === ts.SyntaxKind.NullKeyword) &&
-          writesAnObject(t, sourceFile),
+          writesAnObject(t, sourceFile, seen),
       );
     }
     if (ts.isArrayTypeNode(at) || ts.isTypeLiteralNode(at) || ts.isTupleTypeNode(at)) return true;
