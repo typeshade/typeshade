@@ -10,7 +10,7 @@
   "src/cli/format.test.ts": 6,
   "src/cli/format.ts": 21,
   "src/cli/ignore.test.ts": 24,
-  "src/cli/ignore.ts": 41,
+  "src/cli/ignore.ts": 32,
   "src/cli/init.ts": 3,
   "src/cli/migrate.test.ts": 25,
   "src/cli/migrate.ts": 84,
