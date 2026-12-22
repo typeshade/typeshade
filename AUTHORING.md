@@ -554,7 +554,9 @@ The position may be a declared type (`let n: u32 = 16`), the operand beside it, 
 the call passes it to, a struct field or a vector constructor's element. In every float
 position the literal stays an `f32`, so `mix(a, b, 1)` is `mix(a, b, 1.0)`. There is no
 implicit conversion between types: an `i32` value where a `u32` is declared is an error, and
-the cast is written. `docs/use-typeshade-surface.md` §13 has every position.
+the cast is written. An enum member, and a `const` with no written type over bit or shift
+operators (`const MASK = (1 << 7) - 1`), is the exception: beside a `u32` it is read as its value,
+so `flags & MASK` is `flags & 127u`. A negative value there is an error. `docs/use-typeshade-surface.md` §13 has every position.
 
 Negative literals take the type the same way. `x * -6.`, `x + -0.25` and `vec3(-1., 0., 1.)`
 emit the signed literal on both targets, so the sign belongs in the number.

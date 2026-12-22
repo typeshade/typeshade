@@ -29,6 +29,7 @@ import { renameFunctions, renameTargetOf } from './passes/rename-predeclared.js'
 import { spellModule } from './passes/spell-names.js';
 import { assertHostOwnedSpellable, inheritSpellings, spellingsOf } from './spelling-plan.js';
 import { CPU_ONLY_IDS } from './cpu-only-ids.js';
+import { oncePerNeed } from './emit/once-per-need.js';
 
 const pad = (depth: number): string => '  '.repeat(depth);
 
@@ -63,7 +64,7 @@ export function emitExpr(
   // `a-b-c` re-parses identically); its RIGHT child demands strictly more, which
   // is what keeps `a-(b-c)` and `a+(b+c)` parenthesized — reassociating those is
   // a different float result, not a spelling change.
-  const go = (x: Expr, need: number): string => {
+  const go = oncePerNeed((x, need) => {
     const wrap = (s: string, prec: number): string => (prec < need ? `(${s})` : s);
     const full = parens === 'full';
     const r = (y: Expr) => go(y, full ? 0 : 1);
@@ -81,8 +82,7 @@ export function emitExpr(
         ) {
           return be.floatMod(go(x.a, PREC_ATOM), go(x.b, PREC_ATOM));
         }
-        // An integer `/`, `%` or shift whose bare operator leaves an input WGSL settles without
-        // a result on this target (GLSL ES 3.00, Rule 11.12): the backend's helper or mask.
+        // An integer `/`, `%` or shift that the target leaves without a result (Rule 11.12).
         if (be.intBinop !== undefined) {
           const settled = be.intBinop(x.bop, x.b, go(x.a, PREC_ATOM), go(x.b, PREC_ATOM), x.type);
           if (settled !== undefined) return settled;
@@ -131,7 +131,7 @@ export function emitExpr(
           (y) => go(y, full ? 0 : PREC_ATOM),
         );
     }
-  };
+  });
   return go(e, need);
 }
 

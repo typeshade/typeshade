@@ -170,3 +170,80 @@ describe('a method held as a value lowers the same in each run of one text', () 
     }
   });
 });
+
+const INTEGER = '/p/integer.shade.ts';
+const INTEGER_ELSEWHERE = '/p/integer-elsewhere.shade.ts';
+const FLAG_READ = (written: string): string => `"use typeshade";
+enum F { A = 1, C = 7 }
+const S${written} = 5 | 2;
+export function t(w: u32): u32 { return (w & S) + (w & F.C); }
+`;
+const OVERRIDDEN = `"use typeshade";
+enum F { A = 1 }
+class G { static V = 1; static r(w: u32): u32 { return w + (F.A | this.V); } }
+class K extends G { static get V(): i32 { return 6; } }
+export function t(w: u32): u32 { return G.r(w) + K.r(w); }
+`;
+
+describe('a named integer constant reads the same in each run of one text', () => {
+  it.each([
+    ['a constant with no written type', FLAG_READ(''), []],
+    [
+      'a constant written i32',
+      FLAG_READ(': i32'),
+      [
+        'Type mismatch: cannot bitwise u32 and i32 — WGSL has no implicit integer conversion. ' +
+          'Cast one side: u32(…) or i32(…), e.g. a + u32(b).',
+      ],
+    ],
+    [
+      'a static field that a getter replaces',
+      OVERRIDDEN,
+      [
+        'Type mismatch: cannot + u32 and i32 — WGSL has no implicit integer conversion. ' +
+          'Cast one side: u32(…) or i32(…), e.g. a + u32(b).',
+      ],
+    ],
+  ])('%s, compile after compile, while the editor holds the file', (_, text, refusals) => {
+    const alone = compile(text, { fileName: INTEGER_ELSEWHERE });
+    expect(alone.diagnostics.map((d) => d.message)).toEqual(refusals);
+    const service = createTypeshadeLanguageService();
+    service.openDocument(INTEGER, FLAG_READ(''));
+    try {
+      expect(service.getDiagnostics(INTEGER)).toEqual([]);
+      service.updateDocument(INTEGER, text);
+      const shown = () => service.getDiagnostics(INTEGER).map((d) => d.message);
+      expect(shown()).toEqual(refusals);
+      for (const run of [1, 2]) {
+        const held = compile(text, { fileName: INTEGER });
+        expect(
+          held.diagnostics.map((d) => d.message),
+          `run ${run}`,
+        ).toEqual(refusals);
+        expect(held.wgsl, `run ${run}`).toBe(alone.wgsl);
+      }
+      service.updateDocument(INTEGER, FLAG_READ(''));
+      expect(service.getDiagnostics(INTEGER)).toEqual([]);
+      service.updateDocument(INTEGER, text);
+      expect(shown()).toEqual(refusals);
+    } finally {
+      service.closeDocument(INTEGER);
+    }
+  });
+
+  it('gives each import context its own answer', () => {
+    const entry = `"use typeshade";
+import { S } from "./k.shade.ts";
+export function t(w: u32): u32 { return w & S; }
+`;
+    const against = (written: string) =>
+      compile(entry, {
+        fileName: ENTRY,
+        readDocument: (name) =>
+          name === LIB ? `"use typeshade";\nexport const S${written} = 5 | 2;\n` : undefined,
+      });
+    expect(against('').wgsl).toContain('(w & 7u)');
+    expect(against(': i32').diagnostics.map((d) => d.code)).toEqual(['TS8003']);
+    expect(against('').wgsl).toContain('(w & 7u)');
+  });
+});

@@ -1298,7 +1298,11 @@ member name means nothing outside the enum body, as in TypeScript. `const enum` 
 here, since the members are constants either way.
 
 `Mode.Shaded` reads the constant, the enum's name as a type is `i32`, and a member may bound a
-`for` loop and stand in a `switch` case, because a constant is what those need. A `<<`, `>>`,
+`for` loop and stand in a `switch` case, because a constant is what those need. A member has no
+written type, so beside a `u32`, or where a `u32` is declared, it is read as its value (§13):
+`w & Flag.Shadow` with a `u32` `w` is `w & 2u`, and so is a tree of members,
+`w & (Flag.Lit | Flag.Shadow)`. A negative member stays refused there, and a variable, a
+parameter or an annotated constant of the enum's type is an `i32`. A `<<`, `>>`,
 `&`, `|` or `^` over two whole numbers folds now, which is what makes the bit-flag form above
 a constant.
 
@@ -1370,14 +1374,15 @@ is `-1` now).
 
 A literal that is not an integer stays what it is and is diagnosed against the declared type:
 `return 1.5` in a `u32` function is still a type mismatch, and so is passing an `i32` value
-where a `u32` is declared. There is no implicit conversion between types — only a literal,
-which has no type of its own until something states one.
+where a `u32` is declared. There is no implicit conversion between types. Only a literal has no
+type of its own until something states one, and a named integer constant with no written type
+is read as its value beside a `u32` (below).
 
 Three edges of the rule, each of which the diagnostics still cover:
 
 - **It is about how the number is WRITTEN, not what it folds to.** `return 2 + 3` in a `u32`
   function is `return 5u;`, but `return 2.5 + 0.5` is a type mismatch — every leaf of the
-  arithmetic has to be an integer literal.
+  arithmetic has to be an integer literal, or a constant whose value is written as one.
 - **The value has to fit.** `return -1` in a `u32` function, or `2147483648` in an `i32` one,
   is not retyped, and is reported at the literal as TS8003 *The value has to fit: -1 is outside
   u32, which holds 0 to 4294967295 (§13).* The same sentence covers every declared position
@@ -1394,6 +1399,42 @@ Three edges of the rule, each of which the diagnostics still cover:
   `min(i, 4)` already was. A float peer changes nothing, and a builtin with no integer form
   (`pow(2, i)`) keeps its `f32` first argument, so the argument check (TS8036) names `i` as the
   odd one out.
+
+**A named integer constant with no written type is read as its value beside a `u32`.** A
+`const` over a shift or a bit operator is an `i32` constant, and so is an enum member (§12). The
+author wrote no type on either, so a `u32` peer or a declared `u32` reads the number:
+
+```ts
+"use typeshade";
+
+const MASK = (1 << 7) - 1;
+
+enum Flag {
+  Lit = 1 << 0,
+  Shadow = 1 << 1,
+}
+
+export function flags(w: u32): u32 {
+  const both = Flag.Lit | Flag.Shadow;
+  return (w & MASK) + (w & both) + max(w, Flag.Shadow); // 127u, 3u and 2u
+}
+```
+
+It holds for a constant at module scope, in a function, in a namespace, in another file or as a
+static field that no code writes, and for `+`, `-`, `*`, `~`, a unary minus and the bit and shift
+operators over such constants. A negative value (`1 << 31`, `~0`) is not a `u32` and stays
+refused, named or inline; write `u32(…)` for its bits. A tree over such constants whose value is
+past an `i32` (`BIG + BIG` with `const BIG = 1 << 30`) is refused in both forms too. `const S: i32 = 127` states its type, so
+`w & S` stays refused. Beside an `f32`, `x * MASK` stays refused. A division of two constants
+(`MASK / 2`) is an integer division where a `u32` is declared, and stays refused as an argument
+beside a `u32`, `max(w, MASK / 2)`. Where that divisor is a constant that a bit or shift operator
+makes and its value is 0 (`const NONE = 1 & 2`), the quotient is 0, as it is for an `i32`. A
+division of two constants of which one is an enum member (`Flag.Shadow / 2`) is an `i32` and is
+not supported yet where a `u32` is declared; `w / Flag.Shadow` with a `u32` `w` is `w / 2u`.
+In an expression that reads an inherited static
+field which a subclass replaces, such a constant can stay refused beside a `u32`: write `u32(…)`.
+A compound assignment to a variable with no
+written type (`let r = w; r += MASK`) is not supported yet: write `let r: u32 = w`.
 
 `const N: u32 = 16` emits `const N: u32 = 16u;`. That was not true when this section was
 written — the backend spelled every scalar constant with a float literal, so the line read
@@ -1867,6 +1908,9 @@ vignette(uv)            // vignette(uv, 0.8, 1.35)
 vignette(uv, 0.5)       // vignette(uv, 0.5, 1.35)
 ```
 
+A call that writes `undefined`, or passes an optional value that is absent, for a parameter with a
+default takes the default, as TypeScript does, and the argument is evaluated once.
+
 A default works on a function, a local function (a declaration or a `const` arrow), a method, a static
 function and a constructor. It is lowered
 once, at the declaration, in the module's scope, so it may read a module const, a binding, a
@@ -2080,8 +2124,8 @@ body returns is what one `zip` is handed returns. So do an array's own methods, 
 `xs.forEach(f)`, `xs.some(p)`, `xs.every(p)` and `xs.reduce(f, init)`, each a counted loop the call
 runs (§63).
 
-A local function takes a function the same way, and so do a method, a static method, a
-constructor and a field that holds a function (§26): `const twice = (f: (x: f32) => f32, x: f32)
+A local function takes a function the same way, and so do a method, a static method, a setter,
+a constructor and a field that holds a function (§26): `const twice = (f: (x: f32) => f32, x: f32)
 => f(f(x))` in `run`, handed `(x) => x * k`, is `run_twice_run_f(k, x)`. A copy takes what its
 own body captures and what the functions handed over capture, and a variable both reach once:
 a local function that writes `total` and is handed an arrow function that writes it too takes
@@ -2090,8 +2134,8 @@ one `total`, by reference.
 Refused, each with the reason: a function that does not fit the parameter's type (`"add" takes 2
 argument(s), and "(x: f32) => f32" passes 1`); a builtin by its name, or a generic function by its name handed to an
 array's method (`xs.map(id)`), where nothing says which instance to take, for both of which an arrow function
-that calls it is the fix; a parameter of function type on a setter, whose value an assignment
-gives it, or on an entry point, whose parameters the pipeline supplies; and a function that hands itself a function it builds anew
+that calls it is the fix; a parameter of function type on an entry point, whose parameters the
+pipeline supplies; and a function that hands itself a function it builds anew
 on every call, whose copies would never end.
 
 ### A return type left off is the body's to say
@@ -5876,6 +5920,28 @@ const { determinism } = compile(source);
 //    accuracy: '2^-11 absolute error for x in [-π, π]', count: 1, where: ['fs'] }]
 ```
 
+The determinism report is two lists. `compile().determinism` lists the operations of a module. A host
+member has no expression in a module, so `hostDeterminism` lists the host members of
+`typeshade/runtime` whose result differs by tier on some input (change 0193). It is a table that a
+person writes and a test holds, and the root `typeshade` exports it with its row type
+`HostDeterminismEntry`. A row has `id`, `kind` (`target`: a rule settles the answer, and one tier
+answers differently on some input), `member`, `input`, `tiers` (what `webgpu`, `cpu` and `webgl2` do),
+an optional `note` and `status` (`held` where a test shows the behaviour, `open` where only a real
+device can show it). The one row is the record of an indirect draw whose first instance is not 0 (§69):
+
+```ts
+import { hostDeterminism } from 'typeshade';
+
+hostDeterminism.find((row) => row.id === 'draw-indirect-first-instance');
+// { id: 'draw-indirect-first-instance', kind: 'target',
+//   member: 'RenderPass.draw, RenderPipeline.draw',
+//   input: 'geometry.indirect, a record whose first instance is not 0',
+//   tiers: { webgpu: 'draws nothing without the device feature indirect-first-instance; …',
+//            cpu: 'draws the first instance', webgl2: 'draws the first instance' },
+//   note: 'WebGPU gives the host no way to see the record, so the runtime cannot refuse it.',
+//   status: 'open' }
+```
+
 The subgroup variant of a kernel function's loop (§65, change 0119) adds no row: the runtime
 selects it only for an operator whose result has one value in every order, so the `order` row of
 an `f32` sum or product, which keeps the tree in every text, is the only row a reduction has.
@@ -6231,9 +6297,16 @@ export function bad(a: mat2x3, b: mat2x3): mat3 {
 ```
 
 **A matrix has `+`, `-` and `*` and nothing else.** `m / n` and `m % n` are refused, because
-neither target defines them, and so are the compound spellings `m /= n` and `m %= n`. `m *= n`
-carries the product rule above: the result has to land back in the target's own shape, which a
-square right operand does.
+neither target defines them, and so are the compound spellings `m /= n` and `m %= n`.
+
+**`*=` by a matrix.** `v *= m` is `v = v * m`, never `m * v`, and `a *= m` is `a = a * m`. Each is
+accepted when the product has the target's type, so `m` is square: as many rows as the vector `v`
+has components, or as many as the matrix `a` has columns. The target is a name, a swizzle of a
+vector (`q.xz *= m`), a field or an element. Any other matrix of the same element type is refused
+with `TS8003`, `Type mismatch: cannot *= vec3 and mat2x3. The product vec3 * mat2x3 is vec2. *= on
+a vec3 takes a mat3x3.` `a *= s` with an `f32` `s` scales the matrix `a`, as `a = a * s` does.
+A kernel loop that multiplies an outer variable by a matrix, or an outer matrix by a number, runs
+on the CPU (§65).
 
 **Builtins.** `transpose(m)` on a `matCxR` gives a `matRxC` — a different type unless the
 matrix is square. `determinant(m)` takes a square matrix only, since a non-square one has
@@ -9891,7 +9964,8 @@ is selected. A smaller upload is a memory result; complete-call speed requires m
 - R3: each write lands on a name declared inside it; on an outer array at `a*i + c`, at one index
   whose coefficient of `i` is loop-invariant, or at `i*W + x` over a nested loop of `x` below `W`,
   with one `W` for the whole loop; on a texture at `vec2(i % W, i / W)`; on a variable it
-  combines, `s += e` (or `*=`, `&=`, `|=`, `^=`, `s = min(s, e)`, `s = max(s, e)`); or on an
+  combines, `s += e` (or `*=`, `&=`, `|=`, `^=`, `s = min(s, e)`, `s = max(s, e)`, and no `*`
+  with a matrix); or on an
   integer array combined at any index, `bins[k] += 1`; or on an array parameter the loop only
   pushes onto, `out.push(v)` (below); or on a `Map` or a `Set` parameter it adds to,
   `m.set(k, v)` or `s.add(k)` (§74). An index is read through the constants it
@@ -9919,6 +9993,7 @@ correct either way. The first sentence names the line and your names, and the se
 | R1   | `This loop runs on the CPU because "stride /= 2" does not step through a range of indices. Step by adding a constant.`                                                       |
 | R2   | `This loop runs on the CPU because line 9 returns from inside it, so whether an iteration runs depends on the ones before it. Record the result in an array and read it after the loop.` |
 | R3   | `This loop runs on the CPU because line 49 writes "nearest", which the next iteration reads. Declare it inside the loop, or combine it with one of += *= min max & \| ^.`   |
+| R3   | `This loop runs on the CPU because line 2 writes "v" with a matrix product, which depends on the order of the iterations. Declare it inside the loop if each iteration starts it over.` |
 | R3   | `This loop runs on the CPU because line 4 writes "b[idx[i]]", an element two iterations can share. Write at an index made from "i".`                                        |
 | R4   | `This loop runs on the CPU because line 9 reads "out[i - 1]", which another iteration writes. Read from an array the loop does not write.`                                  |
 | R5   | `This loop runs on the CPU because line 7 calls "tally", which writes "calls". Return the value from "tally" and combine it in the loop instead.`                           |
@@ -10025,7 +10100,10 @@ same way until one is left, and the variable is combined with that last. On WebG
 loop's dispatch and one more per level of partials; the CPU tier and the oracle run the same tree,
 so a sum is the same bits everywhere. It is not the order TypeScript adds in: an `f32` sum of many
 values differs from the sequential reading in the last places, and the tree is the more accurate
-of the two. `compile().determinism` lists each floating-point sum and product a kernel function
+of the two. A product with a matrix is not folded, since it depends on the order: a loop that writes
+`v *= m`, `v = m * v` or `a = a * m` on an outer variable runs on the CPU, in the order of the
+iterations (TS8070). A loop that multiplies an outer matrix by a number, `a *= x`, runs on the CPU
+too: a kernel loop does not combine a matrix with `*` yet. `compile().determinism` lists each floating-point sum and product a kernel function
 reduces as an `order` row (§38). An `f32` `min` or `max` starts from the largest finite `f32`, since WGSL lets a driver
 assume no infinity. The function's `return` then runs on the CPU tier with what the GPU folded; a
 `return` that reads an array's elements, and a statement a later loop replays that reads a
@@ -11934,12 +12012,12 @@ await frame.submit(); // console lines print here
     whose first instance is not 0 needs the device feature `indirect-first-instance`, which
     `createDevice({ features: ['indirect-first-instance'] })` requests. A device without it draws
     nothing for that record. WebGPU gives the host no way to see the record, so the runtime cannot
-    say so. This is a divergence between devices of WebGPU. No `target` row exists for it yet: a
-    separate proposal adds a row kind for a host member (change 0185, V13). What a record whose
+    say so. This is a divergence between devices of WebGPU. The row `draw-indirect-first-instance` of
+    `hostDeterminism` lists it (§38, change 0193). What a record whose
     counts pass the vertex buffer or the index buffer does on WebGPU is not measured yet.
-  - **The CPU tier** calls the same two members of its RHI. `draw()` writes the host copy into a
-    pooled buffer, so the CPU tier matches WebGPU: a host `set()` between `draw()` and `submit()` is
-    not seen. It draws the first vertex, first index, base vertex and first instance of the record.
+  - **The CPU tier** calls the same two members of its RHI. `draw()` writes the host copy into one
+    buffer of the `Buffer`, as WebGPU does, so the CPU tier matches WebGPU: a host `set()` between
+    `draw()` and `submit()` is not seen. It draws the first vertex, first index, base vertex and first instance of the record.
     It refuses the counts past the vertex buffer or the index buffer when the pass runs, with the
     text of the CPU tier for a direct draw, for example `The indexed draw reads 3 indices from 4,
     past the index buffer's 6.` The pool rounds up the size of its buffer, so a slice of an index
@@ -11966,10 +12044,13 @@ await frame.submit(); // console lines print here
   wrote), and a `set()` that waits behind queued calls. In the other cases that make WebGL2 read
   when the pass runs (a call wrote the `Buffer` and `read()` has not brought it back, or its newest
   contents are on the device) `set()` throws, so no host write reaches the draw. Draws that read
-  one `Buffer` share its device buffer on WebGPU and on WebGL2: when a `set()` comes between two
-  `draw()` calls, in one pass or in two frames, both draws show the later copy. The CPU tier takes a
-  pooled buffer of the record for each `draw()`, so each draw there shows its own copy of the
-  record. It takes no other resident `Buffer` yet: a vertex, index or binding `Buffer` of a draw on
+  one `Buffer` share one copy of it on the three tiers: when a `set()` comes between two `draw()`
+  calls, in one pass or in two frames, and the frame of the first call is not submitted before the
+  second call, both draws show the later copy. This holds for the record
+  too: WebGPU and the CPU tier share one device buffer of it, and WebGL2 shares one host copy of it.
+  When the later `set()` changes the length of the record, WebGL2 refuses an earlier draw that
+  reads past the new length when the pass runs, and the CPU tier gives that draw the old buffer.
+  The CPU tier takes no other resident `Buffer` yet: a vertex, index or binding `Buffer` of a draw on
   the CPU tier throws (V2 of the I2 record of change 0185). The escape hatch `RenderPipeline.draw` takes the same `Geometry`, with and
   without `host.encoder`. This form has no run of records in one call, and it takes no host
   `GPUBuffer` as `indirect`: `RenderPass.raw` (Rule 11.17) is the escape hatch.
