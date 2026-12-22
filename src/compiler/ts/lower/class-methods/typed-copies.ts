@@ -1,5 +1,6 @@
 import type ts from 'typescript';
-import type { ShaderType } from '../../../../core/ir/types.js';
+import { structT, type ShaderType } from '../../../../core/ir/types.js';
+import { authorTypeText } from '../../context.js';
 import { currentTypeArguments, withTypeArguments } from '../../generics.js';
 import { takesWidthCopies } from '../../implicit-parameters.js';
 import type { HandedSignature } from '../function/handed-signatures.js';
@@ -17,6 +18,11 @@ export interface MemberCopy {
   readonly enter: TypedCopy['enter'];
   readonly fromCall: <T>(run: () => T) => T;
 }
+
+export const writtenMethod = (cf: ClassFunction): string =>
+  cf.member === undefined || cf.shown.startsWith('super.')
+    ? cf.shown
+    : `${authorTypeText(structT(cf.struct.decl.name))}.${cf.member}`;
 
 export const isGenericMethod = (cf: ClassFunction): boolean =>
   cf.takesFunctions !== undefined && cf.node !== undefined && usesOwnTypeParameter(cf.node);
@@ -41,7 +47,7 @@ export function memberCopyFor(
     {
       node,
       generic: isGenericMethod(cf),
-      shown: cf.shown,
+      shown: writtenMethod(cf),
       params: stub.params.slice(receivers),
       ret: stub.ret,
       around: cf.typeArguments,

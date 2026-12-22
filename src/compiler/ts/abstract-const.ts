@@ -53,7 +53,7 @@ import {
   skipParenUp,
 } from './abstract-const/syntax-lookup.js';
 import { carriedParts } from './abstract-const/carried-parts.js';
-import { resultHoldsTypeParameter, returnsTypeParameter } from './abstract-const/generic-result.js';
+import * as generic from './abstract-const/generic-result.js';
 import { calleeAt, functionNamed, heldCalleeAt } from './abstract-const/callee-at.js';
 import { TYPED_BUILTIN, writtenConversion } from './abstract-const/written-conversion.js';
 import { exportedConstant, exportedFunction } from './abstract-const/exported.js';
@@ -2983,7 +2983,7 @@ function readingsAt(n: ts.Expression, sourceFile: ts.SourceFile, w: ReadingWalk)
     }
     if (f.body === undefined) return unproven();
     const result = writtenResultText(f, sourceFile);
-    if (returnsTypeParameter(f)) return unpicked(arms([...n.arguments]));
+    if (generic.returnsTypeParameter(f)) return unpicked(arms([...n.arguments]));
     if (result !== undefined) return [];
     if (!ts.isBlock(f.body)) return unpicked(arms([f.body]));
     return unpicked(arms(returnsOf(f.body)));
@@ -3014,10 +3014,9 @@ function readingsAt(n: ts.Expression, sourceFile: ts.SourceFile, w: ReadingWalk)
       const callable = ts.isMethodDeclaration(m) || ts.isMethodSignature(m);
       if (member.getter === callable) return unproven();
       if (memberTyped(m, sourceFile)) {
-        if (callable && ts.isCallExpression(n) && returnsTypeParameter(m))
-          return unpicked(arms([...n.arguments]));
-        if (callable && resultHoldsTypeParameter(m)) return unproven();
-        return [];
+        if (!callable || !generic.resultHoldsTypeParameter(m)) return [];
+        const passed = generic.argumentsInResult(m, n);
+        return passed.length === 0 ? unproven() : unpicked(arms(passed));
       }
       if (ts.isGetAccessorDeclaration(m) || ts.isMethodDeclaration(m)) {
         return m.body === undefined ? unproven() : unpicked(arms(returnsOf(m.body)));
@@ -3031,7 +3030,8 @@ function readingsAt(n: ts.Expression, sourceFile: ts.SourceFile, w: ReadingWalk)
       const kind = member.getter ? ts.isGetAccessorDeclaration(p) : ts.isMethodDeclaration(p);
       if (!kind) continue;
       const d = p as ts.MethodDeclaration | ts.GetAccessorDeclaration;
-      if (writtenResultText(d, sourceFile) !== undefined) typedResult = true;
+      if (generic.resultHoldsTypeParameter(d)) returns.push(...generic.argumentsInResult(d, n));
+      else if (writtenResultText(d, sourceFile) !== undefined) typedResult = true;
       else if (d.body !== undefined) returns.push(...returnsOf(d.body));
     }
     const taint = fileTaint(sourceFile);
@@ -3222,7 +3222,7 @@ export function refuseTwoReadings(
 }
 
 function writesResult(f: ts.SignatureDeclaration): boolean {
-  return writtenResultText(f, f.getSourceFile()) !== undefined && !returnsTypeParameter(f);
+  return writtenResultText(f, f.getSourceFile()) !== undefined && !generic.returnsTypeParameter(f);
 }
 
 export function provenTyped(node: ts.Expression, depth = 0): boolean {

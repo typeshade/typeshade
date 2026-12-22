@@ -15,3 +15,6 @@ export function resultHoldsTypeParameter(f: ts.SignatureDeclaration): boolean {
     (ts.isIdentifier(n) && own.has(n.text)) || (ts.forEachChild(n, holds) ?? false);
   return f.type !== undefined && holds(f.type);
 }
+
+export const argumentsInResult = (f: ts.SignatureDeclaration, at: ts.Node): ts.Expression[] =>
+  ts.isCallExpression(at) && returnsTypeParameter(f) ? [...at.arguments] : [];

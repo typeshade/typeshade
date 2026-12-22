@@ -698,27 +698,29 @@ export function lowerSourceFunctions(
     const said = saidFor(cf);
     const saidBefore = said.length;
     track(cf.stub, infers, said, node, () =>
-      fillFunctionBody(
-        node,
-        cf.stub,
-        sourceFile,
-        said,
-        callees,
-        consts,
-        bindings,
-        structs,
-        symbols,
-        overrides,
-        vars,
-        cf.receiver,
-        cf.shown,
-        undefined,
-        aliasesOf.get(cf.stub.name),
-        cf.staticOwner,
-        cf.staticSuper,
-        undefined,
-        undefined,
-        infers,
+      withTypeArguments(cf.typeArguments, () =>
+        fillFunctionBody(
+          node,
+          cf.stub,
+          sourceFile,
+          said,
+          callees,
+          consts,
+          bindings,
+          structs,
+          symbols,
+          overrides,
+          vars,
+          cf.receiver,
+          cf.shown,
+          undefined,
+          aliasesOf.get(cf.stub.name),
+          cf.staticOwner,
+          cf.staticSuper,
+          undefined,
+          undefined,
+          infers,
+        ),
       ),
     );
     const made = instanceUsesOf(sourceFile, cf.struct.decl.name);
@@ -1327,7 +1329,7 @@ export function lowerSourceFunctions(
     ].join('|');
     const had = memberCopies.get(key);
     if (had !== undefined) return had;
-    if (makingMembers.includes(cf.stub.name)) {
+    if (fnAt.size > 0 && makingMembers.includes(cf.stub.name)) {
       pushDiag(
         diags,
         sf,

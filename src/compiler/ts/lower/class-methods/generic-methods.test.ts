@@ -113,6 +113,20 @@ describe('a generic method is compiled once for each set of type arguments (Rule
       7.5,
     ],
     [
+      'a recursive call at other types',
+      C(
+        'm<T extends f32 | u32>(x: T, n: i32): f32 { if (n <= 0) { return f32(x); } return this.m<f32>(f32(x) * 2., n - 1); }',
+      ),
+      'new C().m(u32(3), 2)',
+      12,
+    ],
+    [
+      'a type argument that a method of a generic class passes on',
+      'class Box<T> { v: T; constructor(v: T) { this.v = v; } id<V>(x: V): V { return x; } g(): T { return this.id<T>(this.v); } get w(): T { return this.id<T>(this.v); } }',
+      'f32(new Box<u32>(u32(3)).g()) + new Box<f32>(1.).w',
+      4,
+    ],
+    [
       'a recursive call at the same types',
       C('m<T>(x: T, n: i32): T { if (n <= 0) { return x; } return this.m(x, n - 1); }'),
       'new C().m(1.5, 3)',
@@ -242,6 +256,44 @@ describe('what a call of a generic method refuses, in both halves', () => {
   });
 });
 
+describe('a result with two readings through a receiver that names no class (Rule 5.1)', () => {
+  const BASE = 'class B { v: f32 = 1.; m<T>(x: T): T { return x; } }';
+  const TWO = (call: string): string =>
+    `"${call}" is 3000000000 on its u32 bits and -1294967296 in TypeScript, so the "f32()" does not say which value it means. Write "i32(${call})" for the i32 value.`;
+
+  it.each([
+    [
+      'super',
+      'class C extends B { k(): f32 { return f32(super.m<u32>(3000000000 | 0)); } }',
+      'new C().k()',
+      'super.m<u32>(3000000000 | 0)',
+    ],
+    [
+      'an array element',
+      'function q(): f32 { const bs: array<B, 1> = [new B()]; return f32(bs[0].m<u32>(3000000000 | 0)); }',
+      'q()',
+      'bs[0].m<u32>(3000000000 | 0)',
+    ],
+    [
+      'a conditional',
+      'function q(): f32 { const a = new B(); const b = new B(); return f32((a.v > 0. ? a : b).m<u32>(3000000000 | 0)); }',
+      'q()',
+      '(a.v > 0. ? a : b).m<u32>(3000000000 | 0)',
+    ],
+  ])('is refused in both halves through %s', (_, use, call, shown) => {
+    bothRefuse(program(`${BASE}\n${use}`, call), 'TS8003', TWO(shown));
+  });
+
+  it('is taken through super when the argument has one', () => {
+    const source = program(
+      `${BASE}\nclass C extends B { k(): f32 { return f32(super.m<u32>(u32(7))); } }`,
+      'new C().k()',
+    );
+    expect(typeScriptValue(source)).toBe(7);
+    expect(valuesAt(source)).toEqual([7, 7, 7]);
+  });
+});
+
 const RUN_TIME = (type: string): string =>
   `"${type}.m" is compiled once for each set of types or functions its calls give it, in "${type}" or in a class below it, and an object typed "${type}" can be one of several classes, known only at run time. This is not supported yet: call it on an object typed as a class that nothing extends (Rule 8.9).`;
 const HIERARCHY = `class B { v: f32 = 1.; ${WIDE} k(): f32 { return this.m(u32(1)); } }
@@ -333,12 +385,17 @@ describe('a generic method on an object whose class is known only at run time (R
   });
 });
 
-describe('a method copy of a generic class reads the type arguments of its class (Rule 8.9)', () => {
+describe('a method of a generic class reads the type arguments of its class (Rule 8.9)', () => {
   it.each([
     [
       'in a local type',
       'g(y): T { const x: T = this.v; return x; }',
       'f32(new Box<u32>(u32(3)).g(u32(1))) + new Box<f32>(1.).g(i32(1))',
+    ],
+    [
+      'in a local type of a method that is not copied',
+      'g(): T { const x: T = this.v; return x; }',
+      'f32(new Box<u32>(u32(3)).g()) + new Box<f32>(1.).g()',
     ],
     [
       'in the type of a function it takes',

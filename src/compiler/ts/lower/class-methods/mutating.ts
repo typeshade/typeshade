@@ -18,6 +18,7 @@ import { copiesByWidth, lowerDeferredArguments, lowerWidthArguments } from './wi
 import type { ClassFunction } from './model.js';
 import { unparen, declaringClassOf } from './model.js';
 import { methodAtRunTime } from './run-time-copies.js';
+import { writtenMethod } from './typed-copies.js';
 
 export function lowerCopyCall(
   node: ts.CallExpression | ts.NewExpression,
@@ -30,6 +31,7 @@ export function lowerCopyCall(
   diagnostics: TsCompilerDiagnostic[],
   throughSuper = false,
 ): Expr | undefined {
+  const shown = writtenMethod(cf);
   const byWidth = copiesByWidth(cf)
     ? lowerWidthArguments(cf, node, sourceFile, scope, diagnostics)
     : undefined;
@@ -44,7 +46,7 @@ export function lowerCopyCall(
   );
   if (made === undefined) return undefined;
   const { decl, writes } = made;
-  const leading = captureArguments(decl, cf.shown, node, sourceFile, scope, diagnostics);
+  const leading = captureArguments(decl, shown, node, sourceFile, scope, diagnostics);
   if (leading === undefined) return undefined;
   if (throughSuper && recv !== undefined) {
     leading.push(recv);
@@ -57,12 +59,12 @@ export function lowerCopyCall(
             diagnostics,
             sourceFile,
             node,
-            `"${cf.shown}" changes its object and returns nothing; call it on its own line.`,
+            `"${shown}" changes its object and returns nothing; call it on its own line.`,
           );
           return undefined;
         }
       }
-      const target = mutatingReceiver(node, on, cf.shown, sourceFile, scope, diagnostics);
+      const target = mutatingReceiver(node, on, shown, sourceFile, scope, diagnostics);
       if (!target) return undefined;
       leading.push(target);
     } else {
@@ -84,7 +86,7 @@ export function lowerCopyCall(
     );
   if (byWidth !== undefined && lowered === undefined) return undefined;
   return lowerUserCall(node, decl, sourceFile, scope, diagnostics, {
-    shown: cf.shown,
+    shown,
     leading,
     written,
     ...(lowered !== undefined ? { lowered } : {}),
