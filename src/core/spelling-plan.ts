@@ -162,8 +162,6 @@ function collisionSet(m: ModuleDecl, t: SpellTarget): Set<string> {
   return out;
 }
 
-/** The plan of one target. Each kind is allocated once per distinct authored name, in the order
- *  of section 2.3, so the numbering is deterministic. */
 const namesKeptBesideFunctions = (m: ModuleDecl): ReadonlySet<string> =>
   new Set(
     [
@@ -175,6 +173,8 @@ const namesKeptBesideFunctions = (m: ModuleDecl): ReadonlySet<string> =>
     ].flatMap((declared) => declared.map((d) => d.name)),
   );
 
+/** The plan of one target. Each kind is allocated once per distinct authored name, in the order
+ *  of section 2.3, so the numbering is deterministic. */
 function planTarget(m: ModuleDecl, t: SpellTarget): TargetSpellings {
   const taken = collisionSet(m, t);
   const predeclared = predeclaredFunctionNames(t);
