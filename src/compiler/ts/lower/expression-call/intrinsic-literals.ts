@@ -1,7 +1,8 @@
 import ts from 'typescript';
 import type { Expr } from '../../../../core/ir/nodes.js';
-import { i32T, u32T, type ShaderType } from '../../../../core/ir/types.js';
+import { i32T, type ShaderType } from '../../../../core/ir/types.js';
 import { isAbstractRead } from '../../abstract-const.js';
+import { FIXED_LITERAL_KINDS } from '../../fixed-literal-kinds.js';
 import {
   isIntegerLiteralTree,
   isKindlessBitwise,
@@ -21,12 +22,6 @@ function isBareNumericLiteral(node: ts.Expression): boolean {
   }
   return ts.isNumericLiteral(node) || isAbstractRead(node) || isUndecidedRead(node);
 }
-
-const FIXED_LITERAL_KINDS: Readonly<Record<string, Readonly<Record<number, ShaderType>>>> = {
-  ldexp: { 1: i32T },
-  extractBits: { 1: u32T, 2: u32T },
-  insertBits: { 2: u32T, 3: u32T },
-};
 
 export function retargetIntrinsicLiterals(
   args: Expr[],

@@ -89,13 +89,11 @@ export function numericMismatch(op: string, left: ShaderType, right: ShaderType)
         : `Cast one side: ${lk}(…) or ${rk}(…), e.g. a + ${lk === 'i32' ? 'i32' : 'u32'}(b).`)
     );
   }
-  if (
-    (lk === 'f32' && (rk === 'i32' || rk === 'u32')) ||
-    (rk === 'f32' && (lk === 'i32' || lk === 'u32'))
-  ) {
+  const float = [lk, rk].find((k) => k === 'f32' || k === 'f64');
+  if (float !== undefined && [lk, rk].some((k) => k === 'i32' || k === 'u32')) {
     return (
       `Type mismatch: cannot ${op} ${pair} — no implicit int/float conversion. ` +
-      `Cast explicitly: f32(intVal) or i32(floatVal) / u32(floatVal).`
+      `Cast explicitly: ${float}(intVal) or i32(floatVal) / u32(floatVal).`
     );
   }
   if (isVec(left) && isVec(right)) {
@@ -115,11 +113,20 @@ export function numericMismatch(op: string, left: ShaderType, right: ShaderType)
         : `Cast one side per component, e.g. a ${example} ${rebuilt}.`)
     );
   }
-  const [doubles, singles] = isVec64(left) ? [left, right] : [right, left];
-  if (isVec64(doubles) && isVec(singles) && singles.elem === 'f32' && singles.n === doubles.n) {
+  const [doubles, other] = isVec64(left) ? [left, right] : [right, left];
+  if (isVec64(doubles) && (isVec64(other) || isVec(other))) {
+    if (other.n !== doubles.n) {
+      return `Type mismatch: cannot ${op} ${pair}. Vectors must have the same size.`;
+    }
+    const reason =
+      isVec(other) && other.elem === 'f32'
+        ? 'A vector of f32 is not widened to a vector of doubles'
+        : 'Vectors must have the same element type';
     return (
-      `Type mismatch: cannot ${op} ${pair}. A vector of f32 is not widened to a vector of ` +
-      `doubles; convert it with vec${doubles.n}f64(x).`
+      `Type mismatch: cannot ${op} ${pair}. ${reason}; ` +
+      (assign && doubles === right
+        ? `convert the value with ${authorTypeText(left)}(x).`
+        : `convert it with ${authorTypeText(doubles)}(x).`)
     );
   }
   const splatted = (t: ShaderType): boolean => isF64(t) || (isScalar(t) && t.scalar === 'f32');

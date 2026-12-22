@@ -11,6 +11,7 @@ import { intLiteralRangeMessage } from '../int-range.js';
 import { numericMismatch } from '../numeric.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import type { TsCompilerDiagnostic } from '../source-file.js';
+import { typeAsWritten } from '../widen-to-double.js';
 import { skipParens } from './expression/parentheses.js';
 import { pushDiag } from './push-diag.js';
 
@@ -52,7 +53,7 @@ export function refuseNumericMismatch(
     diagnostics,
     sourceFile,
     at,
-    numericMismatch(op, left.type, right.type),
+    numericMismatch(op, typeAsWritten(left), typeAsWritten(right)),
     TS_CODES.TYPE_MISMATCH,
   );
 }

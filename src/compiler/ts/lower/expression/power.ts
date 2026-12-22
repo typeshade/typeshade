@@ -4,6 +4,7 @@ import { logicalTypeKey as typeKey } from '../../optional.js';
 import { authorTypeText } from '../../context.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { TS_CODES } from '../../codes.js';
+import { holdsDoubles } from '../../widen-to-double.js';
 import { pushDiag } from '../push-diag.js';
 import { isFloatPowOperand } from './operand-shapes.js';
 
@@ -15,13 +16,14 @@ export function lowerPower(
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   if (typeKey(left.type) !== typeKey(right.type)) {
+    const exponent = [left, right].some((e) => holdsDoubles(e.type)) ? 'vec3f64(2.)' : 'vec3(2.)';
     pushDiag(
       diagnostics,
       sourceFile,
       node,
       `Type mismatch: cannot ** ${authorTypeText(left.type)} and ${authorTypeText(right.type)}. ` +
         '** is pow(a, b), which takes two values of one type; ' +
-        'splat the exponent, e.g. v ** vec3(2.).',
+        `splat the exponent, e.g. v ** ${exponent}.`,
       TS_CODES.TYPE_MISMATCH,
     );
     return undefined;

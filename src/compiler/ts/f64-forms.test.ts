@@ -6,7 +6,7 @@ import { F64_BUILTINS } from '../../core/fp64/twins.js';
 import type { FuncDecl } from '../../core/ir/nodes.js';
 import { fp64Lower } from '../../core/passes/fp64-lower.js';
 import { fromWords, toWords, type Value } from '../../core/testing/f64-forms/form.js';
-import { bothTake } from '../../testing/both-halves.js';
+import { bothTake, NO_LIBRARY_WARNING } from '../../testing/both-halves.js';
 import { MATH_EXPAND_ALIAS, MATH_FN_ALIAS, MATH_FN_ARITY } from './math-alias.js';
 import { isRemovedCall } from './removed-names.js';
 
@@ -20,6 +20,7 @@ type Row = readonly [
 type Rows = Readonly<Record<string, Row>>;
 interface Group {
   readonly declared?: string;
+  readonly allowedWarnings?: readonly string[];
   readonly rows: Rows;
 }
 
@@ -458,6 +459,7 @@ function chain(v: vec3f64, n: i32): vec3f64 {
   return inner + v;
 }
 `,
+  allowedWarnings: [NO_LIBRARY_WARNING],
   rows: {
     scalar: ['a: f64', 'f64', 'power(a, 3)', [A], A * A * A],
     vector: ['v: vec3f64', 'vec3f64', 'chain(v, 2)', [V], lanes((x) => x * 1.75)],
@@ -552,13 +554,15 @@ describe.each(Object.entries(GROUPS))('%s', (_, group) => {
   const rows = Object.entries(group.rows);
 
   it('is taken by the compiler and the editor, as its f32 form is', () => {
-    bothTake(single(sourceOf(group)));
-    const { result } = bothTake(sourceOf(group));
+    const { allowedWarnings } = group;
+    bothTake(single(sourceOf(group)), { allowedWarnings });
+    const { result } = bothTake(sourceOf(group), { allowedWarnings });
     expect([result.wgsl, result.glsl].map((text) => text !== undefined)).toEqual([true, true]);
   });
 
   it('gives the double that JavaScript gives, also when either flavor emulates it', () => {
-    const { module } = bothTake(sourceOf(group)).result;
+    const { allowedWarnings } = group;
+    const { module } = bothTake(sourceOf(group), { allowedWarnings }).result;
     const reference = compileModuleJs(module).fns as unknown as Functions;
     const declared = new Map(module.funcs.map((f): [string, FuncDecl] => [f.name, f]));
     const flavors = (['float', 'integer'] as const).map((flavor) => {

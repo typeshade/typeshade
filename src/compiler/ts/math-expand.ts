@@ -29,7 +29,22 @@ export const EXPAND_ARITY: Readonly<Record<ExpandId, readonly [fewest: number, m
   hypot: [2, 3],
 };
 
+interface Expansion {
+  readonly id: ExpandId;
+  readonly args: readonly Expr[];
+}
+
+const expansions = new WeakMap<Expr, Expansion>();
+
+export const expansionOf = (expr: Expr): Expansion | undefined => expansions.get(expr);
+
 export function expandMath(id: ExpandId, args: readonly Expr[]): Expr | string {
+  const expanded = expansion(id, args);
+  if (typeof expanded !== 'string') expansions.set(expanded, { id, args });
+  return expanded;
+}
+
+function expansion(id: ExpandId, args: readonly Expr[]): Expr | string {
   const [fewest, most] = EXPAND_ARITY[id];
   if (args.length < fewest || args.length > most) {
     return fewest === most

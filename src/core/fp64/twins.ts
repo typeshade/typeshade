@@ -70,18 +70,8 @@ export const DOUBLE_ONLY_MATH: Readonly<Record<string, string>> = {
   f64Log1p: 'log1p',
 };
 
-export const F64_VEC_REDUCTIONS: readonly string[] = ['dot', 'length', 'distance'];
-export const F64_SCALAR_TWINS: readonly string[] = [...F64_BUILTINS, 'length', 'distance'].sort();
-export const F64_VEC_TWINS: readonly string[] = [...F64_BUILTINS, ...F64_VECTOR_BUILTINS].sort();
-export const F64_VEC_TWIN_KIND: Readonly<Record<string, 'unary' | 'binary' | 'mix'>> = {
-  abs: 'unary',
-  floor: 'unary',
-  fract: 'unary',
-  round: 'unary',
-  normalize: 'unary',
-  sin: 'unary',
-  cos: 'unary',
-  min: 'binary',
-  max: 'binary',
-  mix: 'mix',
-};
+export const F64_SCALAR_FORMS: ReadonlySet<string> = new Set([
+  ...F64_BUILTINS,
+  'length',
+  'distance',
+]);

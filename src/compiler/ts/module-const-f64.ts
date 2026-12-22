@@ -47,31 +47,6 @@ function literalOf(value: Folded, type: ShaderType): Expr {
   return { op: 'construct', type, args: value.map((n) => literalOf(n, lane)) };
 }
 
-export function writtenAsDouble(expr: Expr): Expr | undefined {
-  if (typeKey(expr.type) !== 'f32') return undefined;
-  const type = f64T;
-  switch (expr.op) {
-    case 'lit':
-      return { ...expr, type };
-    case 'unop': {
-      const a = writtenAsDouble(expr.a);
-      return a && { ...expr, type, a };
-    }
-    case 'binop': {
-      const a = writtenAsDouble(expr.a);
-      const b = writtenAsDouble(expr.b);
-      return a && b && { ...expr, type, a, b };
-    }
-    case 'call': {
-      if (expr.declRef !== undefined || !isConstEvaluableMathFn(expr.fn)) return undefined;
-      const args = expr.args.map(writtenAsDouble);
-      return args.every((a) => a !== undefined) ? { ...expr, type, args } : undefined;
-    }
-    default:
-      return undefined;
-  }
-}
-
 function finished(value: Folded, type: ShaderType): Folded {
   const kind = type.kind === 'vec' || type.kind === 'mat' ? type.elem : typeKey(type);
   const one = (n: number): number =>

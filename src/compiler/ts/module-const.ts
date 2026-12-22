@@ -30,7 +30,7 @@ import { captureValueTypes } from './lower/optional-values/value-types.js';
 import { mapTsTypeToShaderType } from './type-map.js';
 import { refuseOptionalAt } from './optional.js';
 import { foldConstValue } from './loop-bound/fold-const.js';
-import { foldF64ModuleConst, writtenAsDouble } from './module-const-f64.js';
+import { foldF64ModuleConst } from './module-const-f64.js';
 import {
   kindlessOrigin,
   markKindlessModuleConst,
@@ -475,7 +475,7 @@ function lowerOne(
       refuseModuleName(sourceFile, name);
       return undefined;
     };
-    if (containsCall(init)) init = writtenAsDouble(init) ?? init;
+    init = retargetIntLitCtx(init, decl.initializer, f64T);
     if (
       init.type.kind !== 'f64' &&
       (containsCall(init) || (init.type.kind === 'scalar' && init.type.scalar !== 'f32'))
@@ -487,7 +487,6 @@ function lowerOne(
             : `Change the annotation to ${authorTypeText(init.type)}.`),
       );
     }
-    init = retargetIntLitCtx(init, decl.initializer, f64T);
     const value = foldF64ModuleConst(init, scope);
     if (value === undefined) {
       return refuse(

@@ -12,6 +12,7 @@ import { COREDEF } from '../../../core/builtins/coredef.js';
 import { supportedRows } from '../../../core/builtins/resolve.js';
 import { scalarDomain, valueRowTypes } from '../../../core/builtins/row-types.js';
 import { MATH_FN_ARITY } from '../math-alias.js';
+import { typeAsWritten } from '../widen-to-double.js';
 
 type Elem = 'f32' | 'i32' | 'u32' | 'bool' | 'f64';
 
@@ -174,16 +175,18 @@ function classWord(elems: readonly Elem[]): string {
   return 'an f32, or a vector of them';
 }
 
+function splatFix(scalar: Shape, vector: Shape): string {
+  const splat = vectorSpelling(vector.elem, vector.n);
+  if (scalar.elem === vector.elem) return ` Splat the scalar to the vector's size: ${splat}(x).`;
+  return scalar.elem === 'f32' && vector.elem === 'f64'
+    ? ` Splat the scalar to the vector's size as doubles: ${splat}(f64(x)).`
+    : '';
+}
+
 function sameFix(first: Shape, other: Shape, elems: readonly Elem[], arg: string): string {
-  if (first.elem === other.elem) {
-    if (first.n !== 1 && other.n === 1) {
-      return ` Splat the scalar to the vector's size: ${vectorSpelling(first.elem, first.n)}(x).`;
-    }
-    if (first.n === 1 && other.n !== 1) {
-      return ` Splat the scalar to the vector's size: ${vectorSpelling(other.elem, other.n)}(x).`;
-    }
-    return ' Give the vectors one size.';
-  }
+  if (first.n !== 1 && other.n === 1) return splatFix(other, first);
+  if (first.n === 1 && other.n !== 1) return splatFix(first, other);
+  if (first.elem === other.elem) return ' Give the vectors one size.';
   if (first.n === other.n && first.elem !== 'bool' && other.elem !== 'bool') {
     const cast = (s: Shape): string =>
       s.n === 1 ? `${s.elem}(x)` : `${vectorSpelling(s.elem, s.n)}(x)`;
@@ -230,33 +233,35 @@ export function checkMathArgs(
   if (spec === undefined) return true;
   const shapes = args.map((a) => shapeOf(a.type));
   const head = shapes[0];
+  const written = args.map(typeAsWritten);
+  const texts = written.map(authorTypeText);
+  const firstText = texts[0]!;
+  const fixOf = (index: number): string => {
+    const [one, other] = [shapeOf(written[0]!), shapeOf(written[index]!)];
+    return one === undefined || other === undefined
+      ? ''
+      : sameFix(one, other, spec.elems, argText(index));
+  };
   if (head === undefined || !spec.elems.includes(head.elem)) {
-    return refuse(
-      0,
-      `${display} takes ${classWord(spec.elems)}; got ${authorTypeText(first.type)}.`,
-    );
+    return refuse(0, `${display} takes ${classWord(spec.elems)}; got ${firstText}.`);
   }
   if (spec.vec3 && head.n !== 3) {
-    return refuse(
-      0,
-      `${display} takes two ${vectorSpelling(head.elem, 3)}; got ${authorTypeText(first.type)}.`,
-    );
+    return refuse(0, `${display} takes two ${vectorSpelling(head.elem, 3)}; got ${firstText}.`);
   }
   if (spec.vector && head.n === 1) {
-    return refuse(0, `${display} takes vectors; got ${authorTypeText(first.type)}.`);
+    return refuse(0, `${display} takes vectors; got ${firstText}.`);
   }
   for (let i = 1; i < args.length; i++) {
-    const arg = args[i]!;
     const shape = shapes[i];
     const role: Role = spec.roles?.[i] ?? 'same';
-    const got = authorTypeText(arg.type);
+    const got = texts[i]!;
     switch (role) {
       case 'same':
         if (shape !== undefined && shape.elem === head.elem && shape.n === head.n) break;
         return refuse(
           i,
-          `${display} takes arguments of one type; the first is ${authorTypeText(first.type)}, this one ${got}.` +
-            (shape === undefined ? '' : sameFix(head, shape, spec.elems, argText(i))),
+          `${display} takes arguments of one type; the first is ${firstText}, this one ${got}.` +
+            fixOf(i),
         );
       case 'sameOrScalar':
         if (
@@ -269,9 +274,9 @@ export function checkMathArgs(
         return refuse(
           i,
           fn === 'min' || fn === 'max'
-            ? `${display} takes arguments of one type; the first is ${authorTypeText(first.type)}, this one ${got}.` +
-                (shape === undefined ? '' : sameFix(head, shape, spec.elems, argText(i)))
-            : `${display} takes this argument as ${authorTypeText(first.type)}, the first argument's type, or as ` +
+            ? `${display} takes arguments of one type; the first is ${firstText}, this one ${got}.` +
+                fixOf(i)
+            : `${display} takes this argument as ${firstText}, the first argument's type, or as ` +
                 `a scalar ${head.elem}; got ${got}.`,
         );
       case 'scalar':
@@ -284,7 +289,7 @@ export function checkMathArgs(
           head.n === 1
             ? `${display} takes an i32 exponent; got ${got}.`
             : `${display} takes a ${vectorSpelling('i32', head.n)} exponent for a ` +
-                `${authorTypeText(first.type)} x, one component each; got ${got}.`,
+                `${firstText} x, one component each; got ${got}.`,
         );
       case 'u32':
         if (shape !== undefined && shape.elem === 'u32' && shape.n === 1) break;

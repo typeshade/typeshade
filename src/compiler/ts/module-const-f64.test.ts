@@ -7,7 +7,7 @@ import { LIBM } from '../../core/cpu-runtime.js';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
 import { fp64Lower } from '../../core/passes/fp64-lower.js';
 import { splitF64 } from '../../core/fp64/df64-lib.js';
-import { F64_SCALAR_TWINS } from '../../core/fp64/twins.js';
+import { F64_BUILTINS } from '../../core/fp64/twins.js';
 import { emitModule } from '../../core/backends/wgsl.js';
 import { emitGlslModule } from '../../core/backends/glsl.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
@@ -111,21 +111,65 @@ describe('f64 module constants', () => {
 
   it('folds f64 builtins through the oracle definitions', () => {
     const cases = [
-      ['abs', 'abs(f64(-0.1))', 0.1],
-      ['ceil', 'ceil(f64(1.25))', 2],
-      ['exp', 'exp(f64(0.1))', Math.exp(0.1)],
-      ['cos', 'cos(f64(0.1))', LIBM.cosF64(0.1)],
-      ['floor', 'floor(f64(-0.1))', -1],
-      ['fract', 'fract(f64(1.25))', 0.25],
-      ['max', 'max(f64(0.1), f64(0.2))', 0.2],
-      ['min', 'min(f64(0.1), f64(0.2))', 0.1],
-      ['mix', 'mix(f64(2), f64(5), f32(0.1))', 2 + 3 * Math.fround(0.1)],
-      ['round', 'round(f64(2.5))', 2],
-      ['sin', 'sin(f64(0.1))', LIBM.sinF64(0.1)],
-      ['sqrt', 'sqrt(f64(2))', Math.sqrt(2)],
+      ['abs(f64(-0.1))', 0.1],
+      ['ceil(f64(1.25))', 2],
+      ['exp(f64(0.1))', Math.exp(0.1)],
+      ['cos(f64(0.1))', LIBM.cosF64(0.1)],
+      ['floor(f64(-0.1))', -1],
+      ['fract(f64(1.25))', 0.25],
+      ['max(f64(0.1), f64(0.2))', 0.2],
+      ['min(f64(0.1), f64(0.2))', 0.1],
+      ['mix(f64(2), f64(5), f32(0.1))', 2 + 3 * Math.fround(0.1)],
+      ['round(f64(2.5))', 2],
+      ['sin(f64(0.1))', LIBM.sinF64(0.1)],
+      ['sqrt(f64(2))', Math.sqrt(2)],
     ] as const;
-    expect<unknown>(F64_SCALAR_TWINS).toEqual(expect.arrayContaining(cases.map(([name]) => name)));
-    for (const [, expr, want] of cases) valueOf(expr, want);
+    for (const [expr, want] of cases) valueOf(expr, want);
+  });
+
+  const ARGUMENTS: Readonly<Record<string, readonly number[]>> = {
+    acosh: [1.3],
+    atan2: [0.3, -0.7],
+    clamp: [0.3, -1, 0.2],
+    fma: [0.1, 0.2, 0.3],
+    ldexp: [0.1, 3],
+    max: [0.1, 0.2],
+    min: [0.1, 0.2],
+    mix: [2, 5, 0.1],
+    mod: [-7.3, 2],
+    pow: [0.3, 0.7],
+    smoothstep: [0, 1, 0.3],
+    step: [0.3, 0.7],
+  };
+  const SPELLED: Readonly<Record<string, string>> = {
+    atan2: 'atan',
+    cbrt: 'Math.cbrt',
+    expm1: 'Math.expm1',
+    log10: 'Math.log10',
+    log1p: 'Math.log1p',
+  };
+
+  it.each([...F64_BUILTINS])(
+    'gives %s over constants the value of the call in a function',
+    (name) => {
+      const values = ARGUMENTS[name] ?? [0.3];
+      const names = values.map((_, i) => 'abc'[i]!);
+      const typed = names.map((n, i) => `${n}: ${name === 'ldexp' && i === 1 ? 'i32' : 'f64'}`);
+      const call = (args: readonly (string | number)[]): string =>
+        name === 'pow' ? args.join(' ** ') : `${SPELLED[name] ?? name}(${args.join(', ')})`;
+      const { result } = bothTake(`"use typeshade";
+const K: f64 = ${call(values)};
+export function constant(): f64 { return K; }
+export function called(${typed.join(', ')}): f64 { return ${call(names)}; }
+`);
+      const want = result.eval('called', [...values]);
+      expect(result.module.consts.find((c) => c.name === 'K')!.cpuValue).toBe(want as number);
+      expect(result.eval('constant', [])).toBe(want);
+    },
+  );
+
+  it('folds a remainder with the sign of the dividend, as TypeScript does', () => {
+    valueOf('f64(-7.5) % 2', -1.5);
   });
 
   it('keeps qualified namespace and unwritten static constants in source order', () => {
@@ -275,12 +319,6 @@ export function k(): f32 { return NEXT; }
       'const, or supported scalar arithmetic and math builtins over those with a non-zero ' +
       'divisor. It cannot call a declared function or read a resource, component, field or element.';
     for (const [before, expr, code, message] of [
-      [
-        '',
-        'f64(1) % 2',
-        'TS8003',
-        'Cannot % f64: the emulated double has no remainder — the fp64 pass has a df64 body for + - * / and the comparisons only. Narrow first, e.g. f32(x) % f32(y).',
-      ],
       ['const V = vec3(1., 2., 3.);', 'f64(V.x)', 'TS8003', constant],
       ['const V: array<f32, 2> = [1., 2.];', 'f64(V[0])', 'TS8003', constant],
       [

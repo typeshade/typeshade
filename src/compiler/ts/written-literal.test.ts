@@ -1,0 +1,71 @@
+// Verifies: Rule 5.2 (docs/language-design.md; traced in reqs/).
+// Verifies: Rule 5.3 (docs/language-design.md; traced in reqs/).
+
+import { describe, expect, it } from 'bun:test';
+import { bothRefuse, bothTake } from '../../testing/both-halves.js';
+
+const local = (init: string, before = ''): string =>
+  `"use typeshade";\nexport function k(): f64 {\n  ${before}\n  const r: f64 = ${init};\n  return r;\n}\n`;
+const returned = (init: string, before = ''): string =>
+  `"use typeshade";\nexport function k(): f64 {\n  ${before}\n  return ${init};\n}\n`;
+const constant = (init: string, before = ''): string =>
+  `"use typeshade";\n${before}\nconst K: f64 = ${init};\nexport function k(): f64 { return K; }\n`;
+
+const WRITTEN: readonly (readonly [init: string, want: number, before: string])[] = [
+  ['0.1 + 0.2', 0.1 + 0.2, ''],
+  ['Math.PI / 180', Math.PI / 180, ''],
+  ['-sin(0.1)', -Math.sin(0.1), ''],
+  ['7 / 2 * sin(0.1)', 3.5 * Math.sin(0.1), ''],
+  ['(sqrt(2) + 1) / 2', (Math.SQRT2 + 1) / 2, ''],
+  ['2 ** 0.5 + 0.1', 2 ** 0.5 + 0.1, ''],
+  ['Math.max(1, 2)', 2, ''],
+  ['atan(0.1, 0.2)', Math.atan2(0.1, 0.2), ''],
+  ['ldexp(0.1, 3)', 0.8, ''],
+  ['Math.log10(2)', Math.log10(2), ''],
+  ['Math.expm1(1e-10)', Math.expm1(1e-10), ''],
+  ['Math.log1p(1e-10)', Math.log1p(1e-10), ''],
+  ['Math.cbrt(0.1)', Math.cbrt(0.1), ''],
+  ['Math.hypot(0.1, 0.2, 0.3)', Math.hypot(0.1, 0.2, 0.3), ''],
+  ['1 / Math.log10(2)', 1 / Math.log10(2), ''],
+  ['-sin(A) * 2', -2 * Math.sin(0.1), 'const A = 0.1;'],
+  ['ldexp(0.1, N) + N', 3.8, 'const N = 3;'],
+];
+
+describe('an expression of written numbers where an f64 is due', () => {
+  for (const [place, source] of Object.entries({ local, returned, constant })) {
+    it.each([...WRITTEN])(`is computed as TypeScript does (${place}): %s`, (init, want, before) => {
+      const got = bothTake(source(init, before)).result.eval('k', []) as number;
+      expect(Math.abs(got - want)).toBeLessThanOrEqual(2 ** -50 * Math.abs(want));
+    });
+  }
+
+  it('is computed as a double beside an f64 too', () => {
+    const { result } = bothTake(
+      `"use typeshade";\nexport function k(x: f64): f64 { return x * -Math.expm1(1e-10); }\n`,
+    );
+    expect(result.eval('k', [3])).toBeCloseTo(-3 * Math.expm1(1e-10), 24);
+  });
+});
+
+describe('an expression that states an f32', () => {
+  it.each([
+    ['f32(0.1)'],
+    ['f32(0.1) * 2'],
+    ['-f32(0.1)'],
+    ['sin(f32(0.1))'],
+    ['sin(0.1) + f32(0.1)'],
+    ['length(vec2(3, 4))'],
+  ])('is not read as a double: %s', (init) => {
+    bothRefuse(
+      local(init),
+      'TS8003',
+      'Type mismatch: cannot let/const r f64 and f32. Types must match.',
+    );
+    bothRefuse(
+      constant(init),
+      'TS8003',
+      'Module const "K" is f64, but its initializer is f32. ' +
+        'Cast it, e.g. f64(...), or change the annotation.',
+    );
+  });
+});

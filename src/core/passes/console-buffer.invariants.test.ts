@@ -45,9 +45,9 @@ describe('console buffer invariants', () => {
     const wgsl = compile(src, { console: 'gpu' }).wgsl!;
     expect(wgsl).toContain('_console.words[_console_0] = bitcast<u32>(df64_narrow(x));');
     expect(wgsl).toContain(
-      '_console.words[(_console_0 + 1u)] = bitcast<u32>(df64_narrow(df64_sub(df64_add(x,',
+      '_console.words[(_console_0 + 1u)] = ' +
+        'bitcast<u32>(df64_narrow(df64_sub(x, vec2<f32>(df64_narrow(x), 0.0), _fp64_g)));',
     );
-    expect(wgsl).toContain('df64_add(vec2<f32>(df64_narrow(x), 0.0),');
   });
 
   it('evaluates each argument once, in order, before the reservation', () => {

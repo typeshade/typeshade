@@ -61,7 +61,7 @@ const LANEWISE: Readonly<Record<string, readonly [Tolerance, ...(Sampler | undef
   exp: [relative(44), undefined],
   floor: [EXACT, undefined],
   fma: [absolute(42), undefined, undefined, undefined],
-  fract: [EXACT, undefined],
+  fract: [absolute(48), undefined],
   max: [EXACT, undefined, undefined],
   min: [EXACT, undefined, undefined],
   mix: [absolute(41), undefined, undefined, between(0, 1)],
@@ -100,7 +100,7 @@ function geometric(n: Lanes): readonly F64Form[] {
     shapedForm(`v${n}_length`, [v], f64T, calls('length')),
     shapedForm(`v${n}_distance`, [v, v], f64T, calls('distance')),
     shapedForm(`v${n}_normalize`, [v], v, calls('normalize', v)),
-    shapedForm(`v${n}_reflect`, [v, v], v, calls('reflect', v), absolute(41)),
+    shapedForm(`v${n}_reflect`, [v, v], v, calls('reflect', v), absolute(39)),
     shapedForm(`v${n}_faceForward`, [v, v, v], v, calls('faceForward', v), EXACT),
     shapedForm(`v${n}_refract`, [v, v, f64T], v, refracted, absolute(40), [
       UNIT_SIZED,

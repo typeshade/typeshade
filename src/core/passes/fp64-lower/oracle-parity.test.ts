@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { compileModuleJs } from '../../cpu-codegen.js';
 import { compileModule } from '../../oracle.js';
+import { flushSubnormals } from '../../testing/flush-subnormals.js';
 import { mulberry32 } from '../../testing/random-ir.js';
 import { MATRIX_FORMS } from '../../testing/f64-forms/matrix.js';
 import { misses, moduleOf } from '../../testing/f64-forms/parity.js';
@@ -17,6 +18,13 @@ describe.each([
     'gives the value of the CPU oracle for each %s form',
     (kind) => {
       expect(misses(FORMS[kind], flavor, samples[kind])).toEqual([]);
+    },
+  );
+
+  it.each(['scalar', 'vector', 'matrix'] as const)(
+    'gives it on a device that flushes subnormals for each %s form',
+    (kind) => {
+      expect(misses(FORMS[kind], flavor, samples[kind], flushSubnormals)).toEqual([]);
     },
   );
 });

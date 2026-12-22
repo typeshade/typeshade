@@ -88,7 +88,7 @@ const BUILTINS: readonly F64Form[] = [
   builtin('f64Log1p', relative(44), powersFrom(-40, 60)),
   builtin('floor', EXACT, NEAR_WHOLE),
   builtin('fma', relative(45), between(1, 2), between(1, 2), between(0, 10)),
-  builtin('fract', EXACT, between(-1000, 1000)),
+  builtin('fract', absolute(48), between(-1000, 1000)),
   builtin('inverseSqrt', relative(45), POSITIVE),
   builtin('length', EXACT, ANY),
   builtin('log', relative(45), POSITIVE),

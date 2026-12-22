@@ -11,7 +11,6 @@ import { splitF64 } from '../../core/fp64/df64-lib.js';
 import { bothRefuse, bothTake } from '../../testing/both-halves.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 import { TS_CODES } from './codes.js';
-import { bothTake } from '../../testing/both-halves.js';
 
 const errorsOf = (src: string): string[] =>
   compileTsSource(src)
@@ -200,7 +199,7 @@ export function declared(a: vec3f64, b: f64): vec3b { const v: vec3f64 = vec3f64
 
   it('still refuses a vec64 beside another width or a vector of f32, whose fix is no splat', () => {
     for (const [b, why] of [
-      ['vec2f64', 'Types must match.'],
+      ['vec2f64', 'Vectors must have the same size.'],
       [
         'vec3',
         'A vector of f32 is not widened to a vector of doubles; convert it with vec3f64(x).',
@@ -228,8 +227,8 @@ export function declared(a: vec3f64, b: f64): vec3b { const v: vec3f64 = vec3f64
         `"use typeshade";\nexport function k(a: vec3f64, b: f64): vec3f64 { return a & b; }\n`,
       ),
     ).toEqual([
-      `${TS_CODES.TYPE_MISMATCH} Bitwise "&" needs i32 or u32 operands, got vec3f64. Narrow ` +
-        `and convert first, e.g. vec3u(vec3(a)) & vec3u(vec3(b)).`,
+      `${TS_CODES.TYPE_MISMATCH} Bitwise "&" needs i32 or u32 operands, got vec3f64. Convert ` +
+        `first, e.g. vec3u(a) & vec3u(b).`,
     ]);
   });
 

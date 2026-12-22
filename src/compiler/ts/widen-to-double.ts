@@ -8,8 +8,17 @@ export function holdsDoubles(t: ShaderType): boolean {
   return t.kind === 'f64' || t.kind === 'vec64' || (t.kind === 'mat' && t.elem === 'f64');
 }
 
+const TYPE_BEFORE_WIDENING = new WeakMap<Expr, ShaderType>();
+
 export function widenToDouble(e: Expr): Expr {
-  return typeKey(e.type) === 'f32' ? { op: 'call', type: f64T, fn: 'f64', args: [e] } : e;
+  if (typeKey(e.type) !== 'f32') return e;
+  const widened: Expr = { op: 'call', type: f64T, fn: 'f64', args: [e] };
+  TYPE_BEFORE_WIDENING.set(widened, e.type);
+  return widened;
+}
+
+export function typeAsWritten(e: Expr): ShaderType {
+  return TYPE_BEFORE_WIDENING.get(e) ?? e.type;
 }
 
 export function widenBesideDouble(operands: readonly Expr[]): Expr[] {
