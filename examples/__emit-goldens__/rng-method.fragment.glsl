@@ -13,7 +13,7 @@ uint _f2u(float x) {
 }
 float Rng_next(inout Rng self_) {
   self_.state = ((self_.state * 747796405u) + 2891336453u);
-  uint word = (((self_.state >> (((self_.state >> 28u) + 4u) & 31u)) ^ self_.state) * 277803737u);
+  uint word = (((self_.state >> ((self_.state >> 28u) + 4u)) ^ self_.state) * 277803737u);
   return (float((((word >> 22u) ^ word) >> 8u)) * 5.960464477539063e-8);
 }
 
