@@ -20,7 +20,6 @@ import {
   texture2dfT,
   Node,
   type ReadonlyNode,
-  type StructDecl,
   type BindingDecl,
   type FuncDecl,
   type ShaderType,
@@ -56,9 +55,12 @@ import { defMatHelpers } from './df64-lib/matrix.js';
 import { VEC_F32_T } from './df64-lib/vector-types.js';
 import {
   df64_lengthScale,
+  df64_mixScale,
   df64_quotientScale,
   df64_rootScale,
+  df64_splitRounding,
   lengthUnscale,
+  mixUnscale,
 } from './df64-lib/range.js';
 
 /** Split a JavaScript double into the high and low f32 pair an {@link f64T} value carries on
@@ -187,9 +189,11 @@ export function fp64Guard(at: { group: number; binding: number }): Fp64GuardHand
 }
 
 const df64_mix = fn('df64_mix', { a: vec2fT, b: vec2fT, t: f32T }, (p) => {
-  const halfA = Let(p.a.mul(0.5));
-  const halfSpan = df64_sub({ a: p.b.mul(0.5), b: halfA });
-  return df64_add({ a: halfA, b: df64_mul({ a: halfSpan, b: vec2(p.t, 0.0) }) }).mul(2.0);
+  const scale = Let(df64_mixScale({ a: p.a.x, b: p.b.x }));
+  const a = Let(p.a.mul(scale));
+  const span = df64_sub({ a: p.b.mul(scale), b: a });
+  const mixed = df64_add({ a, b: df64_mul({ a: span, b: vec2(p.t, 0.0) }) });
+  return mixed.mul(mixUnscale(scale));
 });
 
 const df64_floor = fn(
@@ -348,19 +352,6 @@ const df64_cos = fn(
 const VEC_U32_T = { 2: vec2uT, 3: vec3uT, 4: vec4uT } as const;
 const VEC_BOOL_T = { 2: vec2bT, 3: vec3bT, 4: vec4bT } as const;
 
-export const DF64_VEC_STRUCTS: ReadonlyMap<2 | 3 | 4, StructDecl> = new Map(
-  ([2, 3, 4] as const).map((n) => [
-    n,
-    {
-      name: `DF64Vec${n}`,
-      fields: [
-        { name: 'hi', type: VEC_F32_T[n] },
-        { name: 'lo', type: VEC_F32_T[n] },
-      ],
-    },
-  ]),
-);
-
 function defVecHelpers(n: 2 | 3 | 4): FuncDecl[] {
   const vT: ShaderType = VEC_F32_T[n];
   const sT = structT(`DF64Vec${n}`);
@@ -384,17 +375,13 @@ function defVecHelpers(n: 2 | 3 | 4): FuncDecl[] {
     const e = Let(b.sub(s.sub(a).mul(one)));
     return pair(s, e);
   });
-  const split = fn(`df64_v${n}_split`, { a: vT }, (raw) => {
+  const uT = VEC_U32_T[n];
+  const bits = (bop: '+' | '&', a: ReadonlyNode, b: ReadonlyNode): Node =>
+    new Node({ op: 'binop', type: uT, bop, a: a.expr, b: b.expr });
+  const split = fn(`df64_v${n}_split`, { a: vT, rounding: uT }, (raw) => {
     const a = asV(raw.a);
-    const words = callFn(`bitcastVec${n}U32`, VEC_U32_T[n], a);
-    const mask = construct(VEC_U32_T[n], [u32(SPLIT_MASK)]);
-    const kept = new Node({
-      op: 'binop',
-      type: VEC_U32_T[n],
-      bop: '&',
-      a: words.expr,
-      b: mask.expr,
-    });
+    const mask = construct(uT, [u32(SPLIT_MASK)]);
+    const kept = bits('&', bits('+', callFn(`bitcastVec${n}U32`, uT, a), raw.rounding), mask);
     const h = Let(asV(callFn(`bitcastVec${n}F32`, vT, kept)));
     const l = Let(a.mul(one).sub(h));
     return pair(h, l);
@@ -402,8 +389,10 @@ function defVecHelpers(n: 2 | 3 | 4): FuncDecl[] {
   const twoProd = fn(`df64_v${n}_twoProd`, { a: vT, b: vT }, (raw) => {
     const [a, b] = [asV(raw.a), asV(raw.b)];
     const prod = Let(a.mul(b));
-    const aS = Let(split({ a }));
-    const bS = Let(split({ a: b }));
+    const roundings = LANES.map((c) => df64_splitRounding({ product: member(prod, c, f32T) }));
+    const rounding = Let(construct(uT, roundings));
+    const aS = Let(split({ a, rounding }));
+    const bS = Let(split({ a: b, rounding }));
     const e = Let(
       hi(aS)
         .mul(hi(bS))
@@ -551,6 +540,8 @@ export const DF64_ORDER: readonly FuncDecl[] = [
   df64_quotientScale.decl,
   df64_rootScale.decl,
   df64_lengthScale.decl,
+  df64_mixScale.decl,
+  df64_splitRounding.decl,
   df64_twoSum.decl,
   df64_quickTwoSum.decl,
   df64_split.decl,

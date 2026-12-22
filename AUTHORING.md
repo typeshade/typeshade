@@ -2684,7 +2684,8 @@ hardware practice; §39 of `docs/use-typeshade-surface.md` has the detail.
 
 An operation keeps the f32 range too: a result that fits an f32 is right however large the
 operands are, but for a result within a few f32 steps of the largest f32, which may overflow. A
-product inside `dot` or a matrix multiply is a result of its own, so it has to fit as well.
+product and a partial sum inside `dot` or a matrix multiply are results of their own, so each has
+to fit as well.
 
 ### Declaring an f64 value
 
@@ -2861,7 +2862,7 @@ export function shade(world: f64, camera: f64): f32 {
 ```
 
 Two f64 multiplies cost less, with nothing to write differently. `x * x` is a square, about
-a quarter cheaper than a general multiply, as long as computing `x` has no side effect, such as a
+about a quarter cheaper than a general multiply, as long as computing `x` has no side effect, such as a
 call that writes a storage binding. A multiply or a divide by a power-of-two literal, `2.0`,
 `0.5` or `-4.0`, scales the two f32 words and nothing else, which is exact barring overflow and
 underflow: two f32 operations, none for `1.0`, and a sign change for `-1.0`. A scale that can grow the value

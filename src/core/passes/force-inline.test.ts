@@ -62,8 +62,8 @@ const guarded = module({
  *  The last two multiplies re-guard a value that already rides the guard; `guard(guard(x))`
  *  is `guard(x)` (fp64-lower's `foldGuardChain`), so the term is now `(…) * G` and the kernel
  *  carries 16 × 2 = 32 fewer multiplies. Diffing the flattened WGSL with the guard's name
- *  normalised shows those lines and no other op moving. 376 -> 355 is the mask split of #2678. */
-const FLATTENED_OPS = 355;
+ *  normalised shows those lines and no other op moving. 376 -> 363 is the mask split of #2678. */
+const FLATTENED_OPS = 363;
 
 const BASE = fixpoint(fp64Lower(kernel));
 const SIZE_WIN = forceInline(BASE, 'single-call');

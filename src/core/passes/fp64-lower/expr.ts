@@ -36,6 +36,7 @@ import {
   callHelper,
   renormForCancel,
   renormForCancelVec,
+  renormVec,
   oneValue,
   exactScale,
   scaleIsSafe,
@@ -226,8 +227,8 @@ export function lowerExpr(e: Expr, ctx: LowerCtx): Expr {
         if (e.fn === 'length')
           return callHelper(ctx, `df64_v${n}_length`, vec2fT, [walk(e.args[0]!)]);
         const span = callHelper(ctx, `df64_v${n}_sub`, structT(vec64StructName(n)), [
-          renormForCancelVec(ctx, walk(e.args[0]!), n),
-          renormForCancelVec(ctx, walk(e.args[1]!), n),
+          renormVec(ctx, walk(e.args[0]!), n),
+          renormVec(ctx, walk(e.args[1]!), n),
         ]);
         return callHelper(ctx, `df64_v${n}_length`, vec2fT, [span]);
       }

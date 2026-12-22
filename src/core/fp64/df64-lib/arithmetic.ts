@@ -29,10 +29,11 @@ import {
   bitcastF32,
   f32T,
   vec2fT,
+  u32T,
   f64GuardOne,
   type ReadonlyNode,
 } from '../../ir/index.js';
-import { df64_quotientScale, df64_rootScale, rootUnscale } from './range.js';
+import { df64_quotientScale, df64_rootScale, df64_splitRounding, rootUnscale } from './range.js';
 
 export const one = f64GuardOne() as ReadonlyNode<'f32'>;
 
@@ -49,20 +50,22 @@ export const df64_quickTwoSum = fn('df64_quickTwoSum', { a: f32T, b: f32T }, (p)
   return vec2(s, e);
 });
 
-// Why: the split keeps the top 12 bits of the significand by a mask (Dekker's 4097 * a overflows from
-// 2^116), so each partial product of twoProd has at most 24 bits, and none exceeds the product.
+// Why: the split keeps the top 12 bits of the significand by a mask, since Dekker's 4097 * a
+// overflows from 2^116. Cut toward zero, no partial product exceeds the product, so none overflows.
+// A small product rounds instead: its partial products then lose less where a device flushes.
 export const SPLIT_MASK = 0xfffff000;
 
-export const df64_split = fn('df64_split', { a: f32T }, (p) => {
-  const hi = Let(bitcastF32(bitcastU32(p.a).bitAnd(SPLIT_MASK)));
+export const df64_split = fn('df64_split', { a: f32T, rounding: u32T }, (p) => {
+  const hi = Let(bitcastF32(bitcastU32(p.a).add(p.rounding).bitAnd(SPLIT_MASK)));
   const lo = Let(p.a.mul(one).sub(hi));
   return vec2(hi, lo);
 });
 
 export const df64_twoProd = fn('df64_twoProd', { a: f32T, b: f32T }, (p) => {
   const prod = Let(p.a.mul(p.b));
-  const aS = Let(df64_split({ a: p.a }));
-  const bS = Let(df64_split({ a: p.b }));
+  const rounding = Let(df64_splitRounding({ product: prod }));
+  const aS = Let(df64_split({ a: p.a, rounding }));
+  const bS = Let(df64_split({ a: p.b, rounding }));
   const e = Let(
     aS.x.mul(bS.x).sub(prod).add(aS.x.mul(bS.y)).add(aS.y.mul(bS.x)).add(aS.y.mul(bS.y)),
   );
@@ -71,7 +74,7 @@ export const df64_twoProd = fn('df64_twoProd', { a: f32T, b: f32T }, (p) => {
 
 export const df64_twoSqr = fn('df64_twoSqr', { a: f32T }, (p) => {
   const prod = Let(p.a.mul(p.a));
-  const aS = Let(df64_split({ a: p.a }));
+  const aS = Let(df64_split({ a: p.a, rounding: df64_splitRounding({ product: prod }) }));
   const e = Let(
     aS.x
       .mul(aS.x)

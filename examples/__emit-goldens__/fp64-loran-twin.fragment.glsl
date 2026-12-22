@@ -25,11 +25,15 @@ float _smoothstep_f32(float lo, float hi, float x) {
 }
 
 float df64_rootScale(float a) {
-  return mix(1.0, 2.3283064365386963e-10, (a > 7.922816251426434e+28));
+  return mix(mix(1.0, 18446744073709552000.0, (a < 2.3283064365386963e-10)), 2.3283064365386963e-10, (a > 7.922816251426434e+28));
 }
 
 float df64_lengthScale(float largest) {
   return mix(mix(1.0, 7.737125245533627e+25, (largest < 9.094947017729282e-13)), 1.3552527156068805e-20, (largest > 4611686018427388000.0));
+}
+
+uint df64_splitRounding(float product) {
+  return ((abs(product) < 8.673617379884035e-19) ? 2048u : 0u);
 }
 
 vec2 df64_twoSum(float a, float b, float _fp64_g) {
@@ -45,23 +49,24 @@ vec2 df64_quickTwoSum(float a, float b, float _fp64_g) {
   return vec2(_v0, _v1);
 }
 
-vec2 df64_split(float a, float _fp64_g) {
-  float _v0 = uintBitsToFloat((floatBitsToUint(a) & 4294963200u));
+vec2 df64_split(float a, uint rounding, float _fp64_g) {
+  float _v0 = uintBitsToFloat(((floatBitsToUint(a) + rounding) & 4294963200u));
   float _v1 = ((a * _fp64_g) - _v0);
   return vec2(_v0, _v1);
 }
 
 vec2 df64_twoProd(float a, float b, float _fp64_g) {
   float _v0 = (a * b);
-  vec2 _v1 = df64_split(a, _fp64_g);
-  vec2 _v2 = df64_split(b, _fp64_g);
-  float _v3 = (((((_v1.x * _v2.x) - _v0) + (_v1.x * _v2.y)) + (_v1.y * _v2.x)) + (_v1.y * _v2.y));
-  return vec2(_v0, _v3);
+  uint _v1 = df64_splitRounding(_v0);
+  vec2 _v2 = df64_split(a, _v1, _fp64_g);
+  vec2 _v3 = df64_split(b, _v1, _fp64_g);
+  float _v4 = (((((_v2.x * _v3.x) - _v0) + (_v2.x * _v3.y)) + (_v2.y * _v3.x)) + (_v2.y * _v3.y));
+  return vec2(_v0, _v4);
 }
 
 vec2 df64_twoSqr(float a, float _fp64_g) {
   float _v0 = (a * a);
-  vec2 _v1 = df64_split(a, _fp64_g);
+  vec2 _v1 = df64_split(a, df64_splitRounding(_v0), _fp64_g);
   float _v2 = (((((_v1.x * _v1.x) - _v0) * _fp64_g) + (((_v1.x * _v1.y) * 2.0) * _fp64_g)) + ((_v1.y * _v1.y) * _fp64_g));
   return vec2(_v0, _v2);
 }
@@ -94,7 +99,7 @@ vec2 df64_sqrt(vec2 a, float _fp64_g) {
   vec2 _v4 = (df64_twoSqr(_v3, _fp64_g) * _fp64_g);
   float _v5 = df64_sub(_v1, _v4, _fp64_g).x;
   vec2 _v6 = df64_twoProd((_v2 * 0.5), _v5, _fp64_g);
-  vec2 _v7 = (df64_add(vec2(_v3, 0.0), _v6, _fp64_g) * mix(1.0, 65536.0, (_v0 < 1.0)));
+  vec2 _v7 = (df64_add(vec2(_v3, 0.0), _v6, _fp64_g) * mix(mix(1.0, 2.3283064365386963e-10, (_v0 > 1.0)), 65536.0, (_v0 < 1.0)));
   return mix(_v7, vec2(0.0, 0.0), bvec2((a.x == 0.0)));
 }
 

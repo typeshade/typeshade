@@ -75,13 +75,11 @@ const isHelperOutput = (x: Expr): boolean =>
 export const renormForCancel = (ctx: LowerCtx, x: Expr): Expr =>
   isHelperOutput(x) ? x : callHelper(ctx, 'df64_add', vec2fT, [x, RENORM_ZERO]);
 
+export const renormVec = (ctx: LowerCtx, x: Expr, n: 2 | 3 | 4): Expr =>
+  callHelper(ctx, `df64_v${n}_add`, structT(vec64StructName(n)), [x, splatPair(RENORM_ZERO, n)]);
+
 export const renormForCancelVec = (ctx: LowerCtx, x: Expr, n: 2 | 3 | 4): Expr =>
-  isHelperOutput(x)
-    ? x
-    : callHelper(ctx, `df64_v${n}_add`, structT(vec64StructName(n)), [
-        x,
-        splatPair(RENORM_ZERO, n),
-      ]);
+  isHelperOutput(x) ? x : renormVec(ctx, x, n);
 
 export const oneValue = (a: Expr, b: Expr, ctx: LowerCtx): boolean =>
   typeKey(a.type) === typeKey(b.type) && keyOf(a) === keyOf(b) && !exprHasEffect(a, ctx.writes);

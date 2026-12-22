@@ -16,6 +16,7 @@ import {
   normalize,
   distance,
   mix,
+  max,
   type Expr,
 } from '../ir/index.js';
 import { fp64Lower } from './fp64-lower.js';
@@ -128,12 +129,15 @@ describe('a raw operand is renormed before a cancelling op, and only before one'
     }
   });
 
-  it('distance renorms both raw operands of its one vector subtraction', () => {
+  it.each([
+    ['a raw operand', (a: unknown) => a],
+    ['the raw words that max returns', (a: unknown) => apply(max, a, a)],
+  ])('distance renorms both operands of its one vector subtraction: %s', (_what, operand) => {
     const e = returned(
       module({
         funcs: [
           fn('k', { a: vec3f64T, b: vec3f64T }, f32T, (p, bb) => {
-            bb.ret(toF32(distance(p.a, p.b)));
+            bb.ret(toF32(distance(operand(p.a) as typeof p.a, p.b)));
           }),
         ],
       }),

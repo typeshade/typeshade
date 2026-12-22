@@ -17,7 +17,13 @@ float _smoothstep_f32(float lo, float hi, float x) {
 }
 
 float df64_quotientScale(float a, float b) {
-  return mix(1.0, 2.3283064365386963e-10, (max(abs(a), abs(b)) > 7.922816251426434e+28));
+  float _cse0 = max(abs(a), abs(b));
+  float _sel0 = mix(mix(1.0, 18446744073709552000.0, (_cse0 < 2.3283064365386963e-10)), 2.3283064365386963e-10, (_cse0 > 7.922816251426434e+28));
+  return _sel0;
+}
+
+uint df64_splitRounding(float product) {
+  return ((abs(product) < 8.673617379884035e-19) ? 2048u : 0u);
 }
 
 vec2 df64_twoSum(float a, float b, float _fp64_g) {
@@ -33,18 +39,19 @@ vec2 df64_quickTwoSum(float a, float b, float _fp64_g) {
   return vec2(_v0, _v1);
 }
 
-vec2 df64_split(float a, float _fp64_g) {
-  float _v0 = uintBitsToFloat((floatBitsToUint(a) & 4294963200u));
+vec2 df64_split(float a, uint rounding, float _fp64_g) {
+  float _v0 = uintBitsToFloat(((floatBitsToUint(a) + rounding) & 4294963200u));
   float _v1 = ((a * _fp64_g) - _v0);
   return vec2(_v0, _v1);
 }
 
 vec2 df64_twoProd(float a, float b, float _fp64_g) {
   float _v0 = (a * b);
-  vec2 _v1 = df64_split(a, _fp64_g);
-  vec2 _v2 = df64_split(b, _fp64_g);
-  float _v3 = (((((_v1.x * _v2.x) - _v0) + (_v1.x * _v2.y)) + (_v1.y * _v2.x)) + (_v1.y * _v2.y));
-  return vec2(_v0, _v3);
+  uint _v1 = df64_splitRounding(_v0);
+  vec2 _v2 = df64_split(a, _v1, _fp64_g);
+  vec2 _v3 = df64_split(b, _v1, _fp64_g);
+  float _v4 = (((((_v2.x * _v3.x) - _v0) + (_v2.x * _v3.y)) + (_v2.y * _v3.x)) + (_v2.y * _v3.y));
+  return vec2(_v0, _v4);
 }
 
 vec2 df64_add(vec2 a, vec2 b, float _fp64_g) {
@@ -87,13 +94,13 @@ float df64_narrow(vec2 a) {
 vec2 df64_nint(vec2 a, float _fp64_g) {
   float _v0 = floor((a.x + 0.5));
   float _v1 = mix(_v0, (_v0 - 1.0), ((abs((_v0 - a.x)) == 0.5) && (a.y < 0.0)));
-  vec2 _sel0;
+  vec2 _sel1;
   if ((_v0 == a.x)) {
-    _sel0 = df64_quickTwoSum(_v0, floor((a.y + 0.5)), _fp64_g);
+    _sel1 = df64_quickTwoSum(_v0, floor((a.y + 0.5)), _fp64_g);
   } else {
-    _sel0 = vec2(_v1, 0.0);
+    _sel1 = vec2(_v1, 0.0);
   }
-  return _sel0;
+  return _sel1;
 }
 
 vec2 df64_sin_taylor(vec2 a, float _fp64_g) {
@@ -124,22 +131,22 @@ vec2 df64_sin(vec2 a, float _fp64_g) {
   vec2 _v6 = df64_sin_taylor(_v5, _fp64_g);
   vec2 _v7 = df64_cos_taylor(_v5, _fp64_g);
   float _v8 = abs(_v4);
-  vec2 _sel1 = vec2(0.0);
+  vec2 _sel2 = vec2(0.0);
   vec2 _cse1 = vec2(0.7071067690849304, 1.2101617485882343e-8);
   bool _gv0 = (_v8 == 1.0);
   if (_gv0) {
-    _sel1 = vec2(0.9807852506637573, 2.9739473106360492e-8);
+    _sel2 = vec2(0.9807852506637573, 2.9739473106360492e-8);
   } else {
-    _sel1 = mix(mix(mix(vec2(1.0, 0.0), _cse1, bvec2((_v8 == 4.0))), vec2(0.8314695954322815, 1.687026340846387e-8), bvec2((_v8 == 3.0))), vec2(0.9238795042037964, 2.830748968563057e-8), bvec2((_v8 == 2.0)));
+    _sel2 = mix(mix(mix(vec2(1.0, 0.0), _cse1, bvec2((_v8 == 4.0))), vec2(0.8314695954322815, 1.687026340846387e-8), bvec2((_v8 == 3.0))), vec2(0.9238795042037964, 2.830748968563057e-8), bvec2((_v8 == 2.0)));
   }
-  vec2 _v9 = _sel1;
-  vec2 _sel2;
+  vec2 _v9 = _sel2;
+  vec2 _sel3;
   if (_gv0) {
-    _sel2 = vec2(0.19509032368659973, -1.6704715388726754e-9);
+    _sel3 = vec2(0.19509032368659973, -1.6704715388726754e-9);
   } else {
-    _sel2 = mix(mix(mix(vec2(0.0, 0.0), _cse1, bvec2((_v8 == 4.0))), vec2(0.5555702447891235, -1.1769521357507529e-8), bvec2((_v8 == 3.0))), vec2(0.3826834261417389, 6.2233507236442165e-9), bvec2((_v8 == 2.0)));
+    _sel3 = mix(mix(mix(vec2(0.0, 0.0), _cse1, bvec2((_v8 == 4.0))), vec2(0.5555702447891235, -1.1769521357507529e-8), bvec2((_v8 == 3.0))), vec2(0.3826834261417389, 6.2233507236442165e-9), bvec2((_v8 == 2.0)));
   }
-  vec2 _v10 = _sel2;
+  vec2 _v10 = _sel3;
   vec2 _v11 = mix((-_v10), _v10, bvec2((_v4 >= 0.0)));
   vec2 _v12 = df64_add(df64_mul(_v9, _v6, _fp64_g), df64_mul(_v11, _v7, _fp64_g), _fp64_g);
   vec2 _v13 = df64_sub(df64_mul(_v9, _v7, _fp64_g), df64_mul(_v11, _v6, _fp64_g), _fp64_g);

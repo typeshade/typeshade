@@ -71,15 +71,19 @@ vec2 df64_sub(vec2 a, vec2 b, float _fp64_g) {
   return df64_add(a, (-b), _fp64_g);
 }
 
-vec2 df64_split(float a, float _fp64_g) {
-  float _v0 = uintBitsToFloat((floatBitsToUint(a) & 4294963200u));
+vec2 df64_split(float a, uint rounding, float _fp64_g) {
+  float _v0 = uintBitsToFloat(((floatBitsToUint(a) + rounding) & 4294963200u));
   float _v1 = ((a * _fp64_g) - _v0);
   return vec2(_v0, _v1);
 }
 
+uint df64_splitRounding(float product) {
+  return ((abs(product) < 8.673617379884035e-19) ? 2048u : 0u);
+}
+
 vec2 df64_twoSqr(float a, float _fp64_g) {
   float _v0 = (a * a);
-  vec2 _v1 = df64_split(a, _fp64_g);
+  vec2 _v1 = df64_split(a, df64_splitRounding(_v0), _fp64_g);
   float _v2 = (((((_v1.x * _v1.x) - _v0) * _fp64_g) + (((_v1.x * _v1.y) * 2.0) * _fp64_g)) + ((_v1.y * _v1.y) * _fp64_g));
   return vec2(_v0, _v2);
 }
@@ -92,10 +96,11 @@ vec2 df64_sqr(vec2 a, float _fp64_g) {
 
 vec2 df64_twoProd(float a, float b, float _fp64_g) {
   float _v0 = (a * b);
-  vec2 _v1 = df64_split(a, _fp64_g);
-  vec2 _v2 = df64_split(b, _fp64_g);
-  float _v3 = (((((_v1.x * _v2.x) - _v0) + (_v1.x * _v2.y)) + (_v1.y * _v2.x)) + (_v1.y * _v2.y));
-  return vec2(_v0, _v3);
+  uint _v1 = df64_splitRounding(_v0);
+  vec2 _v2 = df64_split(a, _v1, _fp64_g);
+  vec2 _v3 = df64_split(b, _v1, _fp64_g);
+  float _v4 = (((((_v2.x * _v3.x) - _v0) + (_v2.x * _v3.y)) + (_v2.y * _v3.x)) + (_v2.y * _v3.y));
+  return vec2(_v0, _v4);
 }
 
 vec2 df64_mul(vec2 a, vec2 b, float _fp64_g) {

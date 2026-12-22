@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'bun:test';
 import {
   distance,
+  f32T,
+  u32T,
   dot,
   f64FromParts,
   f64Parts,
@@ -17,7 +19,10 @@ import {
 } from '../../ir/index.js';
 import { compileModuleJs } from '../../cpu-codegen.js';
 import { fp64Lower } from '../../passes/fp64-lower.js';
-import { splitF64 } from '../df64-lib.js';
+import { callFn } from '../../ir/call-fn.js';
+import { DF64_FNS_INT } from '../df64-int.js';
+import { DF64_FNS, DF64_ORDER, splitF64 } from '../df64-lib.js';
+import { helperCallees } from '../../passes/fp64-lower/usage.js';
 import { DF64_RANGE } from './range.js';
 
 type F64 = ReadonlyNode<'f64'>;
@@ -133,11 +138,49 @@ describe.each(['float', 'integer'] as const)(
 describe('the bounds of the library', () => {
   const SMALLEST_NORMAL = 2 ** -126;
 
-  it('a scaled divisor has a normal reciprocal, and the scale is a power of two', () => {
-    const { above, down } = DF64_RANGE.quotient;
-    expect(1 / above).toBeGreaterThanOrEqual(SMALLEST_NORMAL);
-    expect(1 / (F32_MAX * down)).toBeGreaterThanOrEqual(SMALLEST_NORMAL);
-    expect(Number.isInteger(Math.log2(down))).toBe(true);
+  const pairOf = { a: f32T, b: f32T };
+  const probes = module({
+    funcs: [
+      fn('quotient', pairOf, (p) => callFn('df64_quotientScale', f32T, p.a, p.b)),
+      fn('span', pairOf, (p) => callFn('df64_mixScale', f32T, p.a, p.b)),
+      fn('rounding', { a: f32T }, (p) => callFn('df64_splitRounding', u32T, p.a)),
+    ],
+  });
+  const scales = compileModuleJs(
+    { ...probes, funcs: [...DF64_ORDER, ...probes.funcs] },
+    { precision: 'f32' },
+  ).fns;
+
+  it('a divisor has a normal reciprocal after its scale, whatever the dividend is', () => {
+    for (const dividend of [0, 2 ** -126, 1, 2 ** 90, F32_MAX])
+      for (const divisor of [2 ** 96, -(2 ** 97), 2 ** 127, F32_MAX]) {
+        const scale = scales['quotient']!(dividend, divisor) as number;
+        expect(1 / Math.abs(divisor * scale)).toBeGreaterThanOrEqual(SMALLEST_NORMAL);
+        expect(Number.isInteger(Math.log2(scale))).toBe(true);
+      }
+    expect(scales['quotient']!(F32_MAX, 2)).toBe(DF64_RANGE.quotient.down);
+    expect(scales['quotient']!(2 ** -120, -(2 ** -90))).toBe(DF64_RANGE.quotient.up);
+    expect(scales['quotient']!(2 ** -120, 1)).toBe(1);
+  });
+
+  it('both flavours scale the operands of a quotient and of a root', () => {
+    for (const registry of [DF64_FNS, DF64_FNS_INT]) {
+      expect(helperCallees(registry.get('df64_div')!)).toContain('df64_quotientScale');
+      expect(helperCallees(registry.get('df64_sqrt')!)).toContain('df64_rootScale');
+    }
+    expect(helperCallees(DF64_FNS.get('df64_v3_div')!)).toContain('df64_quotientScale');
+  });
+
+  it('mix halves large operands only, so a tiny one keeps its value', () => {
+    expect(scales['span']!(3e38, -3e38)).toBe(0.5);
+    expect(scales['span']!(2 ** -126, 2 ** 100)).toBe(1);
+  });
+
+  it('the split rounds for a small product and cuts for any other', () => {
+    expect(scales['rounding']!(-(2 ** -61))).toBe(0x800);
+    for (const product of [2 ** -60, 1, F32_MAX, Infinity])
+      expect(scales['rounding']!(product)).toBe(0);
+    expect(DF64_RANGE.splitRounds.below / 2 ** 127).toBeLessThan(SMALLEST_NORMAL);
   });
 
   it('a scaled root leaves room above the square, and its inverse scale is exact', () => {

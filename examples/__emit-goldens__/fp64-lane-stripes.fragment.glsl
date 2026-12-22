@@ -12,7 +12,13 @@ layout(std140) uniform u_block_ {
 
 uniform highp sampler2D _fp64;
 float df64_quotientScale(float a, float b) {
-  return mix(1.0, 2.3283064365386963e-10, (max(abs(a), abs(b)) > 7.922816251426434e+28));
+  float _cse0 = max(abs(a), abs(b));
+  float _sel1 = mix(mix(1.0, 18446744073709552000.0, (_cse0 < 2.3283064365386963e-10)), 2.3283064365386963e-10, (_cse0 > 7.922816251426434e+28));
+  return _sel1;
+}
+
+uint df64_splitRounding(float product) {
+  return ((abs(product) < 8.673617379884035e-19) ? 2048u : 0u);
 }
 
 vec2 df64_twoSum(float a, float b, float _fp64_g) {
@@ -28,18 +34,19 @@ vec2 df64_quickTwoSum(float a, float b, float _fp64_g) {
   return vec2(_v0, _v1);
 }
 
-vec2 df64_split(float a, float _fp64_g) {
-  float _v0 = uintBitsToFloat((floatBitsToUint(a) & 4294963200u));
+vec2 df64_split(float a, uint rounding, float _fp64_g) {
+  float _v0 = uintBitsToFloat(((floatBitsToUint(a) + rounding) & 4294963200u));
   float _v1 = ((a * _fp64_g) - _v0);
   return vec2(_v0, _v1);
 }
 
 vec2 df64_twoProd(float a, float b, float _fp64_g) {
   float _v0 = (a * b);
-  vec2 _v1 = df64_split(a, _fp64_g);
-  vec2 _v2 = df64_split(b, _fp64_g);
-  float _v3 = (((((_v1.x * _v2.x) - _v0) + (_v1.x * _v2.y)) + (_v1.y * _v2.x)) + (_v1.y * _v2.y));
-  return vec2(_v0, _v3);
+  uint _v1 = df64_splitRounding(_v0);
+  vec2 _v2 = df64_split(a, _v1, _fp64_g);
+  vec2 _v3 = df64_split(b, _v1, _fp64_g);
+  float _v4 = (((((_v2.x * _v3.x) - _v0) + (_v2.x * _v3.y)) + (_v2.y * _v3.x)) + (_v2.y * _v3.y));
+  return vec2(_v0, _v4);
 }
 
 vec2 df64_add(vec2 a, vec2 b, float _fp64_g) {
@@ -85,13 +92,13 @@ bool df64_eq(vec2 a, vec2 b) {
 
 vec2 df64_floor(vec2 a, float _fp64_g) {
   float _v0 = floor(a.x);
-  vec2 _sel1;
+  vec2 _sel2;
   if ((_v0 == a.x)) {
-    _sel1 = df64_quickTwoSum(_v0, floor(a.y), _fp64_g);
+    _sel2 = df64_quickTwoSum(_v0, floor(a.y), _fp64_g);
   } else {
-    _sel1 = vec2(_v0, 0.0);
+    _sel2 = vec2(_v0, 0.0);
   }
-  return _sel1;
+  return _sel2;
 }
 
 vec2 df64_fract(vec2 a, float _fp64_g) {
@@ -102,14 +109,14 @@ vec2 df64_round(vec2 a, float _fp64_g) {
   vec2 _v0 = df64_floor(a, _fp64_g);
   vec2 _v1 = df64_sub(a, _v0, _fp64_g);
   bool _v2 = (((_v0.x - (floor((_v0.x * 0.5)) * 2.0)) + (_v0.y - (floor((_v0.y * 0.5)) * 2.0))) == 1.0);
-  vec2 _sel2 = vec2(0.0);
+  vec2 _sel3 = vec2(0.0);
   vec2 _cse0 = vec2(0.5, 0.0);
   if ((df64_gt(_v1, _cse0) || (df64_eq(_v1, _cse0) && _v2))) {
-    _sel2 = df64_add(_v0, vec2(1.0, 0.0), _fp64_g);
+    _sel3 = df64_add(_v0, vec2(1.0, 0.0), _fp64_g);
   } else {
-    _sel2 = _v0;
+    _sel3 = _v0;
   }
-  return _sel2;
+  return _sel3;
 }
 
 float df64_narrow(vec2 a) {
