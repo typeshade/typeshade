@@ -1,8 +1,8 @@
 import ts from 'typescript';
 import { asKind, isTuple, type Value } from './value.js';
 
-export type WrittenKind =
-  | { readonly scalar: 'i32' | 'u32' }
+type WrittenKind =
+  | { readonly scalar: 'i32' | 'u32' | 'bool' }
   | { readonly vector: 'i32' | 'u32'; readonly size: number }
   | { readonly array: WrittenKind | undefined };
 
@@ -29,13 +29,14 @@ export function writtenKind(type: ts.TypeNode, depth = 0): WrittenKind | undefin
   if (depth > 16) return undefined;
   if (ts.isParenthesizedTypeNode(type)) return writtenKind(type.type, depth + 1);
   if (ts.isArrayTypeNode(type)) return { array: writtenKind(type.elementType, depth + 1) };
+  if (type.kind === ts.SyntaxKind.BooleanKeyword) return { scalar: 'bool' };
   if (!ts.isTypeReferenceNode(type) || !ts.isIdentifier(type.typeName)) return undefined;
   const name = type.typeName.text;
   const alias = aliasNamed(name, type);
   if (alias !== undefined) {
     return alias.typeParameters === undefined ? writtenKind(alias.type, depth + 1) : undefined;
   }
-  if (name === 'i32' || name === 'u32') return { scalar: name };
+  if (name === 'i32' || name === 'u32' || name === 'bool') return { scalar: name };
   if (name === 'array') {
     const element = type.typeArguments?.[0];
     return element === undefined ? undefined : { array: writtenKind(element, depth + 1) };

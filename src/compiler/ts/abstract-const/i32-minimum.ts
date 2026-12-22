@@ -1,42 +1,14 @@
 import ts from 'typescript';
 import { calleeAt } from './callee-at.js';
-import { arrivalAt, enclosingFunction } from './known-value/arrival.js';
+import { arrivals, enclosingFunction } from './known-value/arrival.js';
 import { KnownValues, type Call, type ValueReads } from './known-value/known-value.js';
+import { decisionOf } from './known-value/bound.js';
+import { usesOf } from './known-value/stores.js';
 import { holdsMinimum, truth } from './known-value/value.js';
 import { identifiersNamed } from './syntax-lookup.js';
 import { skipParenNodes } from './written-syntax.js';
 
-export interface MinimumReads extends ValueReads {
-  readonly reassignedAnywhere: (d: ts.VariableDeclaration) => boolean;
-}
-
-const isTarget = (n: ts.Node, p: ts.Node): boolean =>
-  (ts.isBinaryExpression(p) &&
-    p.left === n &&
-    p.operatorToken.kind === ts.SyntaxKind.EqualsToken) ||
-  ((ts.isForOfStatement(p) || ts.isForInStatement(p)) && p.initializer === n);
-
-const writtenByPattern = (id: ts.Node): boolean => {
-  let n: ts.Node = id;
-  for (let p = n.parent; p !== undefined; n = p, p = n.parent) {
-    if (n !== id && isTarget(n, p)) return true;
-    const passes =
-      ts.isParenthesizedExpression(p) ||
-      ts.isSpreadElement(p) ||
-      ts.isArrayLiteralExpression(p) ||
-      ts.isObjectLiteralExpression(p) ||
-      ts.isShorthandPropertyAssignment(p) ||
-      (ts.isPropertyAssignment(p) && p.initializer === n);
-    if (!passes) return n !== id && isTarget(n, p);
-  }
-  return false;
-};
-
-const patternAssigned = (d: ts.VariableDeclaration, reads: MinimumReads): boolean =>
-  ts.isIdentifier(d.name) &&
-  identifiersNamed(d.getSourceFile(), d.name.text).some(
-    (id) => id !== d.name && writtenByPattern(id) && reads.declarationOf(id.text, id) === d,
-  );
+export type MinimumReads = ValueReads;
 
 const DEPTH = 16;
 const CONTEXTS = 256;
@@ -65,15 +37,35 @@ const calledFrom = (call: Call | undefined, outermost: Call): Call =>
 const inChain = (call: Call | undefined, fn: ts.Node | undefined): boolean =>
   call !== undefined && (call.fn === fn || inChain(call.from, fn));
 
-function reached(n: ts.Node, call: Call | undefined, values: KnownValues): boolean {
+type Reached = 'always' | 'sometimes' | 'never';
+
+function reached(
+  n: ts.Node,
+  call: Call | undefined,
+  values: KnownValues,
+  seen: ReadonlySet<ts.Node> = new Set(),
+): Reached {
   const fn = enclosingFunction(n);
-  if (fn === undefined) return true;
-  const arrival = arrivalAt(n, [], [], (c) => truth(values.at(c, call)));
-  if (arrival === undefined) return false;
-  if (call !== undefined && (arrival === 'unread' || !arrival.always)) return false;
-  if (call === undefined) return true;
-  return call.fn === fn ? reached(call.site, call.from, values) : reached(fn, call, values);
+  if (fn === undefined) return 'always';
+  if (seen.has(fn)) return 'sometimes';
+  const found = arrivals(fn, [n], [], decisionOf(values, call));
+  const here = found === 'unread' ? undefined : found.get(n);
+  if (found !== 'unread' && here === undefined) return 'never';
+  const inside = new Set([...seen, fn]);
+  let up: readonly Reached[] = ['always'];
+  if (call?.fn === fn) up = [reached(call.site, call.from, values)];
+  else if (enclosingFunction(fn) !== undefined) {
+    const sites = callsOf(fn);
+    up = (sites.length === 0 ? [fn] : sites).map((at) => reached(at, call, values, inside));
+  }
+  if (up.every((r) => r === 'never')) return 'never';
+  return here?.always === true && up.includes('always') ? 'always' : 'sometimes';
 }
+
+const isDirect = (e: ts.Expression): boolean => {
+  const n = skipParenNodes(e);
+  return ts.isIdentifier(n) || ts.isCallExpression(n);
+};
 
 function minimumIn(e: ts.Expression, call: Call | undefined, values: KnownValues): boolean {
   const n = skipParenNodes(e);
@@ -84,17 +76,22 @@ function minimumIn(e: ts.Expression, call: Call | undefined, values: KnownValues
   return holdsMinimum(values.at(n, call));
 }
 
+const valuesOf = new WeakMap<ts.SourceFile, KnownValues>();
+
 export function provesI32Minimum(arg: ts.Expression, reads: MinimumReads): boolean {
-  const values = new KnownValues(reads);
+  const sourceFile = arg.getSourceFile();
+  const values = valuesOf.get(sourceFile) ?? new KnownValues(reads);
+  valuesOf.set(sourceFile, values);
+  values.begin();
   const pending: (Call | undefined)[] = [undefined];
   for (let i = 0; i < pending.length; i++) {
     const call = pending[i];
-    values.free.clear();
     if (minimumIn(arg, call, values)) {
-      if (reached(arg, call, values)) return true;
+      const r = reached(arg, call, values);
+      if (r === 'always' || (r === 'sometimes' && call === undefined && isDirect(arg))) return true;
       continue;
     }
-    for (const fn of [...values.free]) {
+    for (const fn of values.freeIn(arg, call)) {
       for (const site of callsOf(fn)) {
         const from = enclosingFunction(site);
         if (pending.length >= CONTEXTS || from === fn || inChain(call, from)) continue;
@@ -104,13 +101,6 @@ export function provesI32Minimum(arg: ts.Expression, reads: MinimumReads): boole
   }
   return false;
 }
-
-const referencesOf = (d: ts.VariableDeclaration, reads: MinimumReads): readonly ts.Identifier[] =>
-  ts.isIdentifier(d.name)
-    ? identifiersNamed(d.getSourceFile(), d.name.text).filter(
-        (id) => id !== d.name && reads.declarationOf(id.text, id) === d,
-      )
-    : [];
 
 const outer = (n: ts.Node): ts.Node | undefined => {
   let up = n.parent;
@@ -134,13 +124,9 @@ export const reachesAbsOfI32 = (
   if (up === undefined || depth > DEPTH) return false;
   if (isCall(up, 'i32')) return reachesAbsOfI32(up, reads, true, depth + 1);
   if (isCall(up, 'abs')) return converted;
-  if (
-    ts.isVariableDeclaration(up) &&
-    ts.isIdentifier(up.name) &&
-    !reads.reassignedAnywhere(up) &&
-    !patternAssigned(up, reads)
-  ) {
-    return referencesOf(up, reads).some((id) => reachesAbsOfI32(id, reads, converted, depth + 1));
-  }
-  return false;
+  if (!ts.isVariableDeclaration(up) || !ts.isIdentifier(up.name)) return false;
+  const { names, stores } = usesOf(up, reads.declarationOf);
+  return (
+    stores.length === 0 && names.some((id) => reachesAbsOfI32(id, reads, converted, depth + 1))
+  );
 };

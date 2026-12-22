@@ -11,6 +11,7 @@ export interface Store {
 }
 
 export interface Uses {
+  readonly names: readonly ts.Identifier[];
   readonly stores: readonly Store[];
   readonly shared: boolean;
 }
@@ -18,7 +19,7 @@ export interface Uses {
 const isAssignment = (k: ts.SyntaxKind): boolean =>
   k >= ts.SyntaxKind.FirstAssignment && k <= ts.SyntaxKind.LastAssignment;
 
-export function accessTop(id: ts.Identifier): ts.Expression {
+function accessTop(id: ts.Identifier): ts.Expression {
   let n: ts.Expression = id;
   for (let p = n.parent; ; p = n.parent) {
     const reaches =
@@ -83,5 +84,5 @@ export function usesOf(
     (id) => id !== d.name && declarationOf(name, id) === d,
   );
   const stores = ids.flatMap((id) => storeAt(accessTop(id)) ?? []);
-  return { stores, shared: ids.some((id) => !readsElement(id)) };
+  return { names: ids, stores, shared: ids.some((id) => !readsElement(id)) };
 }

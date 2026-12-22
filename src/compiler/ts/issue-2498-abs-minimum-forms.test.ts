@@ -25,6 +25,7 @@ const NO_EDIT = (subject: string): string =>
 const ABS = 'function g(p: i32): i32 {\n  return abs(p);\n}';
 const ABS_VEC = 'function g(p: vec2<i32>): i32 {\n  return abs(p).x;\n}';
 const W = 'const w = vec2<i32>(k, 1);\n  ';
+const LOW = 'function low(p: i32): bool {\n  return f32(p) < -2147483000.;\n}';
 const LET_W = 'let w = vec2<i32>(k, 1);\n  ';
 const A = 'const a: array<i32, 2> = [k, 1];\n  ';
 
@@ -111,6 +112,48 @@ const REFUSED: readonly Refused[] = [
     'an array element beside a store of another',
     'let a: array<i32, 2> = [k, 1];\n  a[1] = 3;\n  return f32(abs(a[0]));',
     'a[0]',
+  ],
+  [
+    'a switch whose clauses store the minimum',
+    'let j = 1;\n  switch (ii) {\n    case 1: {\n      j = k;\n      break;\n    }\n    default: {\n      j = k;\n    }\n  }\n  return f32(abs(j));',
+    'j',
+  ],
+  [
+    'a decrement that reaches the minimum',
+    'let j = i32(-2147483647);\n  j--;\n  return f32(abs(j));',
+    'j',
+  ],
+  ['a complement', 'return f32(abs(~i32(2147483647)));', '~i32(2147483647)'],
+  ['a bit operator', 'return f32(abs((k | 0) ^ 0));', '(k | 0) ^ 0'],
+  [
+    'a sum after a loop that a run-time value breaks',
+    'let s = 0;\n  for (let i = 0; i < 3; i++) {\n    if (i > ii) {\n      break;\n    }\n    s += 1;\n  }\n  return f32(abs(k + 0)) + f32(s);',
+    'k + 0',
+  ],
+  [
+    'a parameter in a loop of the function',
+    'return f32(g(k));',
+    'p',
+    'function g(p: i32): i32 {\n  let s = 0;\n  for (let i = 0; i < 2; i++) {\n    s += abs(p);\n  }\n  return s;\n}',
+  ],
+  [
+    'a parameter beside a guard on another one',
+    'return f32(g(k, ii));',
+    'p',
+    'function g(p: i32, q: i32): i32 {\n  if (q > 0) {\n    return 1;\n  }\n  return abs(p);\n}',
+  ],
+  ['a parameter of an arrow', 'const g = (p: i32): i32 => abs(p);\n  return f32(g(k));', 'p'],
+  [
+    'an abs in a parameter default',
+    'return f32(g(0));',
+    'i32(-2147483648)',
+    'function g(p: i32, q: i32 = abs(i32(-2147483648))): i32 {\n  return p + q;\n}',
+  ],
+  [
+    'an abs passed to a function named select',
+    'return f32(select(1, abs(k), k == 5));',
+    'k',
+    'function select(a: i32, b: i32, c: bool): i32 {\n  return c ? a : b;\n}',
   ],
 ];
 
@@ -200,6 +243,69 @@ const TAKEN: readonly Taken[] = [
     'let a: array<i32, 2> = [k, 1];\n  const b = a;\n  b[0] = 8;\n  return f32(abs(a[0]));',
     8,
   ],
+  [
+    'a parameter that a closure reads after a guard',
+    'return f32(g(k));',
+    0,
+    'function g(p: i32): i32 {\n  const q = (): i32 => abs(p);\n  return p == -2147483648 ? 0 : q();\n}',
+  ],
+  [
+    'a call after a guard held by a bool',
+    'const bad: bool = k == -2147483648;\n  if (bad) {\n    return 0.;\n  }\n  return f32(g(k));',
+    0,
+    ABS,
+  ],
+  [
+    'a call after a guard that a function reads',
+    'if (low(k)) {\n    return 0.;\n  }\n  return f32(g(k));',
+    0,
+    `${LOW}\n${ABS}`,
+  ],
+  [
+    'a sum after a guard that a function reads',
+    'const bad = low(k);\n  if (bad) {\n    return 0.;\n  }\n  return f32(abs(k + 0));',
+    0,
+    LOW,
+  ],
+  [
+    'a call in a switch over the value',
+    'switch (k) {\n    case -2147483648: {\n      return 0.;\n    }\n    default: {\n      return f32(g(k));\n    }\n  }',
+    0,
+    ABS,
+  ],
+  [
+    'a call in an arm that a conversion guards',
+    'return f32(k) < -2000000000. ? 0. : f32(g(k));',
+    0,
+    ABS,
+  ],
+  [
+    'a component stored by a destructuring',
+    `${LET_W}[w.x, w.y] = [ii, 1];\n  return f32(abs(w.x));`,
+    9,
+  ],
+  [
+    'an f32 result that rounds',
+    'return f32(abs(i32(lo()) - 100));',
+    Math.fround(2147483620),
+    'function lo(): number {\n  return -2147483548;\n}',
+  ],
+  [
+    'an f32 result with no written type that rounds',
+    'return f32(abs(i32(b()) - 1));',
+    Math.fround(2147483647),
+    'function b() {\n  return -2147483647;\n}',
+  ],
+  [
+    'an f32 array element that rounds',
+    'const q = [-2147483647, 1];\n  return f32(abs(i32(q[0]) - 1));',
+    Math.fround(2147483647),
+  ],
+  [
+    'an f32 ternary that rounds',
+    'return f32(abs(i32(ii > 0 ? -2147483647 : -2147483647) - 1));',
+    Math.fround(2147483647),
+  ],
 ];
 
 describe('abs of a proven i32 minimum is refused where one reading of the value proves it (issue 2498)', () => {
@@ -223,5 +329,10 @@ describe('abs of a proven i32 minimum is refused where one reading of the value 
     for (const [body, helpers] of cases) {
       expect(valuesAt(program(body, helpers), [-9, 7, 1.5])).toEqual(LEVELS.map(() => -MOST));
     }
+  });
+
+  it('reads a chain of 300 stores with one walk of the function', () => {
+    const steps = 'k = k + ii;\n  z += abs(k);\n  '.repeat(300);
+    bothTake(program(`${K}let z = 0;\n  ${steps}return f32(z);`));
   });
 });

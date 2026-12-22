@@ -1,11 +1,14 @@
 import ts from 'typescript';
+import { calleeAt } from '../callee-at.js';
 
-export interface Arrival {
+interface Arrival {
   readonly sites: ReadonlySet<ts.Node>;
   readonly always: boolean;
 }
 
-export type Decide = (condition: ts.Expression) => boolean | undefined;
+export type Decision = boolean | 'free' | 'bound';
+
+type Decide = (condition: ts.Expression) => Decision;
 
 type State = Arrival | undefined;
 
@@ -38,12 +41,12 @@ function leaves(n: ts.Node): boolean {
 
 const bare = (e: ts.Node): ts.Node => (ts.isParenthesizedExpression(e) ? bare(e.expression) : e);
 
-export function guarded(at: ts.Node, stop: ts.Node, decide: Decide): boolean | undefined {
+function guarded(at: ts.Node, stop: ts.Node, decide: Decide): boolean | undefined {
   let always = true;
   const arm = (condition: ts.Expression, wanted: boolean): boolean => {
     const known = decide(condition);
-    if (known === undefined) always = false;
-    return known === undefined || known === wanted;
+    if (known === 'bound') always = false;
+    return typeof known === 'string' || known === wanted;
   };
   for (let n = at; n !== stop && n.parent !== undefined; n = n.parent) {
     const p = n.parent;
@@ -59,6 +62,7 @@ export function guarded(at: ts.Node, stop: ts.Node, decide: Decide): boolean | u
       ts.isIdentifier(p.expression) &&
       p.expression.text === 'select' &&
       p.arguments.length === 3 &&
+      calleeAt('select', p, Infinity) === undefined &&
       n !== p.arguments[2] &&
       n !== p.expression
     ) {
@@ -69,13 +73,21 @@ export function guarded(at: ts.Node, stop: ts.Node, decide: Decide): boolean | u
   return always;
 }
 
+type Loop = ts.ForStatement | ts.WhileStatement | ts.ForInOrOfStatement;
+
+const isLoop = (s: ts.Node): s is Loop =>
+  ts.isForStatement(s) ||
+  ts.isWhileStatement(s) ||
+  ts.isForOfStatement(s) ||
+  ts.isForInStatement(s);
+
 class Walk {
-  found: State;
+  readonly found = new Map<ts.Node, Arrival>();
   private readonly breaks: State[] = [];
   private readonly continues: State[] = [];
 
   constructor(
-    private readonly target: ts.Node,
+    private readonly targets: readonly ts.Node[],
     private readonly sites: readonly ts.Node[],
     private readonly decide: Decide,
   ) {}
@@ -86,11 +98,11 @@ class Walk {
     const inside = this.sites.filter((s) => s !== top && within(s, e));
     const during =
       inside.length === 0 ? ins : { ...ins, sites: new Set([...ins.sites, ...inside]) };
-    if (within(this.target, e)) {
-      const always = guarded(this.target, e, this.decide);
-      if (always !== undefined) {
-        this.found = join(this.found, { ...during, always: during.always && always });
-      }
+    for (const t of this.targets) {
+      if (!within(t, e)) continue;
+      const always = guarded(t, e, this.decide);
+      if (always === undefined) continue;
+      this.found.set(t, join(this.found.get(t), { ...during, always: during.always && always })!);
     }
     return this.sites.includes(top) ? { ...during, sites: new Set([top]) } : during;
   }
@@ -101,67 +113,65 @@ class Walk {
 
   branch(condition: ts.Expression, wanted: boolean, ins: State): State {
     const known = this.decide(condition);
-    return known === undefined ? sometimes(ins) : known === wanted ? ins : undefined;
+    if (known === 'bound') return sometimes(ins);
+    return known === 'free' || known === wanted ? ins : undefined;
   }
 
-  loop(s: ts.IterationStatement, ins: State): State {
-    const condition = ts.isForStatement(s)
-      ? s.condition
-      : ts.isWhileStatement(s) || ts.isDoStatement(s)
-        ? s.expression
-        : undefined;
-    const each = ts.isForOfStatement(s) || ts.isForInStatement(s) ? s : undefined;
-    let head = ins;
+  loop(s: Loop, ins: Arrival): State {
+    const each = ts.isForOfStatement(s) || ts.isForInStatement(s);
+    const condition = ts.isForStatement(s) ? s.condition : s.expression;
+    let start: State = ins;
     if (ts.isForStatement(s) && s.initializer !== undefined) {
-      head = ts.isVariableDeclarationList(s.initializer)
-        ? this.declarations(s.initializer, head)
-        : this.piece(s.initializer, head);
+      start = ts.isVariableDeclarationList(s.initializer)
+        ? this.declarations(s.initializer, start)
+        : this.piece(s.initializer, start);
     }
-    head = this.piece(each?.expression, head);
-    const outer = this.breaks.length;
-    const always = ins !== undefined && ins.always && !leaves(s.statement);
-    let read = -1;
-    while (head !== undefined && head.sites.size !== read) {
-      read = head.sites.size;
-      const [again, exit] = this.turn(s, condition, each, head);
-      this.breaks.length = outer;
-      const next = join(again, head)!;
-      if (next.sites.size === read) return { ...join(next, exit)!, always };
+    if (each) start = this.piece(s.expression, start);
+    const bound = condition !== undefined && this.decide(condition) === 'bound';
+    let head = start!;
+    for (;;) {
+      const [again, exit] = this.turn(s, each ? undefined : condition, bound, head);
+      const next = join(head, again)!;
+      if (next.sites.size === head.sites.size) {
+        const out = join(again, exit);
+        const steady = bound ? !leaves(s.statement) : out === undefined ? false : out.always;
+        return { ...join(next, exit)!, always: head.always && steady };
+      }
       head = { ...next, always: head.always };
     }
-    return head;
   }
 
   private turn(
-    s: ts.IterationStatement,
+    s: Loop,
     condition: ts.Expression | undefined,
-    each: ts.ForInOrOfStatement | undefined,
+    bound: boolean,
     head: Arrival,
   ): readonly [State, State] {
     this.breaks.push(undefined);
     this.continues.push(undefined);
-    let inner: State = head;
-    if (!ts.isDoStatement(s)) {
-      inner = this.piece(condition, inner);
-      if (each !== undefined) inner = sometimes(this.piece(each.initializer, inner));
-      if (condition !== undefined) inner = this.branch(condition, true, inner);
-    }
+    let inner: State = this.piece(condition, head);
+    if (ts.isForOfStatement(s) || ts.isForInStatement(s)) inner = this.piece(s.initializer, inner);
+    if (condition !== undefined) inner = this.branch(condition, true, inner);
+    else if (bound) inner = sometimes(inner);
+    const skipped = inner === undefined ? head : undefined;
     inner = join(this.statement(s.statement, inner), this.continues.pop());
-    if (ts.isDoStatement(s)) inner = this.piece(condition, inner);
     if (ts.isForStatement(s)) inner = this.piece(s.incrementor, inner);
-    return [inner, this.breaks.pop()];
+    return [inner ?? skipped, this.breaks.pop()];
   }
 
   cases(s: ts.SwitchStatement, ins: State): State {
-    const start = this.piece(s.expression, ins);
+    const start = this.piece(s.expression, ins)!;
+    const bound = this.decide(s.expression) !== 'free';
+    const entry = bound ? sometimes(start) : start;
     this.breaks.push(undefined);
     let through: State;
     for (const c of s.caseBlock.clauses) {
-      if (ts.isCaseClause(c)) this.piece(c.expression, sometimes(start));
-      through = this.statements(c.statements, join(sometimes(start), through));
+      if (ts.isCaseClause(c)) this.piece(c.expression, entry);
+      through = this.statements(c.statements, join(entry, through));
     }
-    const out = join(join(through, this.breaks.pop()), sometimes(start));
-    return out && { ...out, always: start!.always && !this.exits(s.caseBlock) };
+    const out = join(through, this.breaks.pop());
+    const all = s.caseBlock.clauses.some(ts.isDefaultClause) ? out : join(out, entry);
+    return all && bound ? { ...all, always: start.always && !this.exits(s.caseBlock) } : all;
   }
 
   private exits(n: ts.Node): boolean {
@@ -181,7 +191,7 @@ class Walk {
     if (ts.isVariableStatement(s)) return this.declarations(s.declarationList, ins);
     if (ts.isExpressionStatement(s)) return this.piece(s.expression, ins);
     if (ts.isIfStatement(s)) return this.choice(s, ins);
-    if (ts.isIterationStatement(s, false)) return this.loop(s, ins);
+    if (isLoop(s)) return this.loop(s, ins);
     if (ts.isSwitchStatement(s)) return this.cases(s, ins);
     if (ts.isReturnStatement(s)) {
       this.piece(s.expression, ins);
@@ -211,25 +221,25 @@ class Walk {
     const then = this.statement(s.thenStatement, this.branch(s.expression, true, start));
     const no = this.branch(s.expression, false, start);
     const other = s.elseStatement === undefined ? no : this.statement(s.elseStatement, no);
-    if (known !== undefined) return known ? then : other;
+    if (typeof known === 'boolean') return known ? then : other;
     const out = join(then, other);
-    return out && { ...out, always: start!.always && !leaves(s) };
+    return known === 'free' ? out : out && { ...out, always: start!.always && !leaves(s) };
   }
 }
 
-export function arrivalAt(
-  target: ts.Node,
-  start: readonly ts.Node[],
+export function arrivals(
+  fn: ts.SignatureDeclaration,
+  targets: readonly ts.Node[],
   sites: readonly ts.Node[],
   decide: Decide,
-): Arrival | 'unread' | undefined {
-  const fn = enclosingFunction(target) as ts.FunctionLikeDeclaration | undefined;
-  if (fn?.body === undefined) return 'unread';
-  const walk = new Walk(target, sites, decide);
-  const ins: Arrival = { sites: new Set(start), always: true };
+): ReadonlyMap<ts.Node, Arrival> | 'unread' {
+  const body = (fn as ts.FunctionLikeDeclaration).body;
+  if (body === undefined || !targets.every((t) => within(t, body))) return 'unread';
+  const walk = new Walk(targets, sites, decide);
+  const ins: Arrival = { sites: new Set(sites.filter(ts.isParameter)), always: true };
   try {
-    if (ts.isBlock(fn.body)) walk.statement(fn.body, ins);
-    else walk.piece(fn.body, ins);
+    if (ts.isBlock(body)) walk.statement(body, ins);
+    else walk.piece(body, ins);
   } catch (e) {
     if (e instanceof Unsupported) return 'unread';
     throw e;

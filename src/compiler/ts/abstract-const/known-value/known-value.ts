@@ -3,12 +3,13 @@ import { calleeAt } from '../callee-at.js';
 import type { Reading } from '../reading.js';
 import {
   COMPOUND_BASE,
-  containsPart,
+  constantTree,
   returnsOf,
   skipParenNodes,
   writtenNumber,
+  writtenResultText,
 } from '../written-syntax.js';
-import { arrivalAt, enclosingFunction } from './arrival.js';
+import { arrivals, enclosingFunction } from './arrival.js';
 import { usesOf, type Held, type Store, type Uses } from './stores.js';
 import {
   binaryValue,
@@ -39,10 +40,9 @@ export interface Call {
   readonly from: Call | undefined;
 }
 
-const NO_CALL = {};
 const STEPS = 20000;
 const DEPTH = 200;
-const undecided = (): undefined => undefined;
+const undecided = (): 'free' => 'free';
 
 const COMPONENTS = /^(?:[xyzw]{1,4}|[rgba]{1,4})$/;
 const componentIndex = (c: string): number =>
@@ -56,28 +56,73 @@ const holdsBits = (x: Reading, n: ts.Expression): boolean =>
   x.u32 >= I32_MINIMUM &&
   x.u32 <= (x.tree || writtenNumber(n) !== undefined ? 4294967295 : 2147483647);
 
+export interface Given {
+  readonly e?: ts.Expression | undefined;
+  readonly call: Call | undefined;
+}
+
+interface Read {
+  readonly value: Value;
+  readonly free: Set<ts.SignatureDeclaration>;
+}
+
 export class KnownValues {
-  readonly free = new Set<ts.SignatureDeclaration>();
-  private readonly values = new Map<object, Map<ts.Node, Value>>();
+  private free = new Set<ts.SignatureDeclaration>();
+  private readonly read = new WeakMap<object, Map<ts.Node, Read>>();
+  private readonly flows = new Map<Held, ReturnType<typeof arrivals>>();
   private readonly uses = new Map<Held, Uses>();
+  private readonly noCall = {};
   private steps = 0;
   private depth = 0;
 
   constructor(private readonly reads: ValueReads) {}
 
-  readonly at = (e: ts.Expression, call: Call | undefined): Value => {
+  begin(): void {
+    this.steps = 0;
+  }
+
+  freeIn(e: ts.Expression, call: Call | undefined): ReadonlySet<ts.SignatureDeclaration> {
+    this.at(e, call);
+    return this.read.get(call ?? this.noCall)?.get(skipParenNodes(e))?.free ?? new Set();
+  }
+
+  at(e: ts.Expression, call: Call | undefined): Value {
     const n = skipParenNodes(e);
-    const byNode = this.values.get(call ?? NO_CALL) ?? new Map<ts.Node, Value>();
-    this.values.set(call ?? NO_CALL, byNode);
-    if (byNode.has(n)) return byNode.get(n);
+    const byNode = this.read.get(call ?? this.noCall) ?? new Map<ts.Node, Read>();
+    this.read.set(call ?? this.noCall, byNode);
+    const known = byNode.get(n);
+    if (known !== undefined) {
+      known.free.forEach((f) => this.free.add(f));
+      return known.value;
+    }
     if (++this.steps > STEPS || this.depth > DEPTH) return undefined;
-    byNode.set(n, undefined);
+    const outer = this.free;
+    const free = (this.free = new Set());
+    byNode.set(n, { value: undefined, free });
     this.depth++;
     const v = this.structural(n, call) ?? this.leaf(n);
     this.depth--;
-    byNode.set(n, v);
-    return v;
-  };
+    const rounds = isScalar(v) && v.kind === 'number' && Math.fround(v.bits) !== v.bits;
+    const value = rounds && !this.written(n) ? undefined : v;
+    byNode.set(n, { value, free });
+    free.forEach((f) => outer.add(f));
+    this.free = outer;
+    return value;
+  }
+
+  private written(e: ts.Expression): boolean {
+    const n = skipParenNodes(e);
+    if (!ts.isIdentifier(n)) return constantTree(n);
+    const d = this.reads.declarationOf(n.text, n);
+    return (
+      d !== undefined &&
+      ts.isVariableDeclaration(d) &&
+      (ts.getCombinedNodeFlags(d) & ts.NodeFlags.Const) !== 0 &&
+      this.reads.writtenTypeText(d, d.getSourceFile()) === undefined &&
+      d.initializer !== undefined &&
+      this.written(d.initializer)
+    );
+  }
 
   private leaf(n: ts.Expression): Value {
     const xs = this.reads.readingsFrom(n);
@@ -88,8 +133,7 @@ export class KnownValues {
         : undefined;
     }
     const c = this.reads.constNumber(n);
-    const exact = c !== undefined && (Math.fround(c) === c || !containsPart(n, ts.isIdentifier));
-    return exact && c === (c | 0) ? scalar('number', c) : undefined;
+    return c !== undefined && c === (c | 0) ? scalar('number', c) : undefined;
   }
 
   private structural(n: ts.Expression, call: Call | undefined): Value {
@@ -175,14 +219,14 @@ export class KnownValues {
   private called(n: ts.CallExpression, call: Call | undefined): Value {
     if (!ts.isIdentifier(n.expression) || n.questionDotToken !== undefined) return undefined;
     const name = n.expression.text;
-    const f = calleeAt(name, n, Infinity);
-    if (f !== undefined) return this.returned(f, n, call);
-    if (this.reads.declarationOf(name, n) !== undefined) return undefined;
     const args = n.arguments;
-    if (args.some(ts.isSpreadElement)) return undefined;
     if ((name === 'i32' || name === 'u32') && args.length === 1) {
       return convertedTo(this.at(args[0]!, call), name);
     }
+    const f = calleeAt(name, n, Infinity);
+    if (f !== undefined) return this.returned(f, n, call);
+    if (this.reads.declarationOf(name, n) !== undefined) return undefined;
+    if (args.some(ts.isSpreadElement)) return undefined;
     if (name === 'select' && args.length === 3) {
       return this.chosen(args[2]!, args[1]!, args[0]!, call);
     }
@@ -226,12 +270,23 @@ export class KnownValues {
     const results = ts.isBlock(f.body) ? returnsOf(f.body) : [f.body];
     const [first, ...rest] = results.map((r) => this.at(r, call));
     const v = rest.reduce<Value>(merged, first);
-    return f.type === undefined || f.type.kind === ts.SyntaxKind.NumberKeyword
+    return writtenResultText(f, f.getSourceFile()) === undefined
       ? v
-      : heldAs(writtenKind(f.type), v);
+      : heldAs(writtenKind(f.type!), v);
   }
 
-  private usesOf(d: Held): Uses {
+  given(p: ts.ParameterDeclaration, call: Call | undefined): Given | undefined {
+    let frame = call;
+    while (frame !== undefined && frame.fn !== p.parent) frame = frame.from;
+    if (frame === undefined) return undefined;
+    const args = frame.site.arguments;
+    if (p.dotDotDotToken !== undefined || args.some(ts.isSpreadElement))
+      return { call: frame.from };
+    const e = args[frame.fn.parameters.indexOf(p)];
+    return e === undefined ? { e: p.initializer, call } : { e, call: frame.from };
+  }
+
+  usesOf(d: Held): Uses {
     let known = this.uses.get(d);
     if (known === undefined) this.uses.set(d, (known = usesOf(d, this.reads.declarationOf)));
     return known;
@@ -258,9 +313,14 @@ export class KnownValues {
       ![id, ...stores.map((s) => s.at)].every((n) => enclosingFunction(n) === fn)
     )
       return undefined;
-    const sites = stores.map((s) => s.at);
-    const arrival = arrivalAt(id, ts.isParameter(d) ? [d] : [], [d, ...sites], undecided);
-    if (arrival === undefined || arrival === 'unread' || arrival.sites.size === 0) return undefined;
+    let flow = this.flows.get(d);
+    if (flow === undefined) {
+      const names = this.usesOf(d).names.filter((n) => enclosingFunction(n) === fn);
+      flow = arrivals(fn, names, [d, ...stores.map((s) => s.at)], undecided);
+      this.flows.set(d, flow);
+    }
+    const arrival = flow === 'unread' ? undefined : flow.get(id);
+    if (arrival === undefined || arrival.sites.size === 0) return undefined;
     const [first, ...rest] = [...arrival.sites].map((site) =>
       site === d
         ? this.initial(d, call)
@@ -317,28 +377,14 @@ export class KnownValues {
     if (!ts.isParameter(d)) {
       return d.initializer === undefined ? undefined : this.asHeld(d, this.at(d.initializer, call));
     }
-    const fn = d.parent;
-    let frame = call;
-    while (frame !== undefined && frame.fn !== fn) frame = frame.from;
-    if (frame === undefined) {
-      this.free.add(fn);
-      return undefined;
-    }
-    if (d.dotDotDotToken !== undefined || frame.site.arguments.some(ts.isSpreadElement)) {
-      return undefined;
-    }
-    const given = frame.site.arguments[fn.parameters.indexOf(d)];
-    if (given !== undefined) return this.asHeld(d, this.at(given, frame.from));
-    return d.initializer === undefined ? undefined : this.asHeld(d, this.at(d.initializer, call));
+    const given = this.given(d, call);
+    if (given === undefined) this.free.add(d.parent);
+    return given?.e === undefined ? undefined : this.asHeld(d, this.at(given.e, given.call));
   }
 
   private asHeld(d: Held, v: Value): Value {
-    if (this.reads.writtenTypeText(d, d.getSourceFile()) !== undefined) {
-      return heldAs(writtenKind(d.type!), v);
-    }
-    const inexact = isScalar(v) && v.kind === 'number' && Math.fround(v.bits) !== v.bits;
-    const isConst =
-      ts.isVariableDeclaration(d) && (ts.getCombinedNodeFlags(d) & ts.NodeFlags.Const) !== 0;
-    return inexact && !isConst ? undefined : v;
+    return this.reads.writtenTypeText(d, d.getSourceFile()) === undefined
+      ? v
+      : heldAs(writtenKind(d.type!), v);
   }
 }
