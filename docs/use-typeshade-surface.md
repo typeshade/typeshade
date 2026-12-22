@@ -6169,8 +6169,9 @@ others scale their operands by a power of two and scale the result back; the bou
 - A result within a few `f32` steps of the largest `f32` may overflow, since the first word is
   rounded before the second one corrects it. On the `'integer'` flavour such a quotient can be a
   wrong finite number.
-- On the `'float'` flavour a sum with an operand whose high word is the largest `f32` itself can be
-  NaN where the result fits, since the two-sum rounds that operand again.
+- On the `'float'` flavour a sum or a difference can be NaN or an infinity where the result fits, when
+  the high word of an operand is exactly the largest `f32`: the two-sum rounds that operand again
+  (#2810). One step below it the result is right.
 - Each product and each partial sum inside `dot` and inside a matrix multiply is a result of its own,
   so it has to fit.
 - An operand or a result below about 2⁻¹⁰² keeps fewer bits than the pair, since its low word is a
