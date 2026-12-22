@@ -25,6 +25,7 @@
 // on real Tint + ANGLE by playground/e2e/_emit-obfuscate-gate.spec.ts.
 
 import type { EmitPlugin } from './core/emit.js';
+import type { ModuleDecl } from './core/ir/index.js';
 import { mangleModule } from './core/passes/mangle.js';
 import { minifyShaderText, type MinifyOptions } from './core/emit-minify.js';
 import { aliasShaderTypes } from './core/emit-alias.js';
@@ -35,6 +36,7 @@ import {
   type InlineDecision,
 } from './core/passes/force-inline.js';
 import { settleConstExprs } from './core/passes/const-expr.js';
+import { autoVars } from './core/passes/opt/index.js';
 import { smoothstepEqualEdges } from './core/backends/smoothstep-helper.js';
 
 export type { EmitPlugin, EmitOptions } from './core/emit.js';
@@ -168,6 +170,9 @@ export function minify(opts?: MinifyOptions): EmitPlugin {
   return { name: 'minify', transformText: (code) => minifyShaderText(code, opts) };
 }
 
+const holdsAutoVars = (m: ModuleDecl): boolean =>
+  autoVars(m).funcs.some((f, i) => f !== m.funcs[i]);
+
 /** Call-graph-flattening plugin: inlines every helper it can at all its call sites, so those
  *  functions vanish from the output and a reader has no structure left to follow.
  *
@@ -232,7 +237,9 @@ export function inline(opts?: {
     name: 'inline',
     transformIR: (m) => {
       const flat = inlineModule(m, opaque, { maxGrowth: opts?.maxGrowth, report: opts?.report });
-      return flat === m ? m : settleConstExprs(smoothstepEqualEdges(flat, 'constant'));
+      return flat === m || holdsAutoVars(m)
+        ? flat
+        : settleConstExprs(smoothstepEqualEdges(flat, 'constant'));
     },
   };
 }

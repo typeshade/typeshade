@@ -116,6 +116,15 @@ let J: i32 = 0;
 function f(p: P, v: f32): f32 { J = J + 1; let k = p.a * v; k = k + f32(J); return k; }
 export function t(x: f32, y: f32): f32 { let ps: array<P, 3> = [new P(), new P(), new P()]; ps[0].a = 5; ps[1].a = 100; ps[2].a = x; J = 0; return f(ps[J], y) + f(ps[J], 2) * 10; }`,
   ],
+  [
+    'an element whose index a function called by the helper writes',
+    `"use typeshade";
+class P { a: f32 = 1; b: f32 = 2; }
+let J: i32 = 0;
+function step(v: f32): f32 { J = J + 1; let r = v; for (let i = 0; i < 40; i++) { if (r > 90) { return r; } r = r * 2 + 1; } return r; }
+function f(p: P, v: f32): f32 { const s = step(v + 9); let k = p.a * v; k = k + s; return k; }
+export function t(x: f32, y: f32): f32 { let ps: array<P, 3> = [new P(), new P(), new P()]; ps[0].a = 5; ps[1].a = 100; ps[2].a = x; J = 0; return f(ps[J], y) + f(ps[J], 2) * 10; }`,
+  ],
 ];
 
 describe('inline() lifts a helper that only reads its object parameter on WGSL (issue 2382)', () => {
