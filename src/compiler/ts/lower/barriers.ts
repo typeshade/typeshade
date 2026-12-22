@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import type { CallExpression, Node, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../core/ir/nodes.js';
 import { builtinResultType } from '../../../core/builtins/resolve.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
@@ -11,8 +11,8 @@ import { rootedIn } from './expression-prop/rooted.js';
 
 function pushDiag(
   diagnostics: TsCompilerDiagnostic[],
-  sourceFile: ts.SourceFile,
-  node: ts.Node,
+  sourceFile: SourceFile,
+  node: Node,
   message: string,
   code: TsCode,
 ): void {
@@ -21,8 +21,8 @@ function pushDiag(
 
 export function lowerBarrierStatement(
   name: string,
-  node: ts.CallExpression,
-  sourceFile: ts.SourceFile,
+  node: CallExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
@@ -55,8 +55,8 @@ export function lowerBarrierStatement(
 
 export function lowerWorkgroupUniformLoad(
   args: readonly Expr[],
-  node: ts.CallExpression,
-  sourceFile: ts.SourceFile,
+  node: CallExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {

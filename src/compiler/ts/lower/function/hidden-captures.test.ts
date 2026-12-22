@@ -1,6 +1,8 @@
 // Verifies: Rule 8.18
-import ts from 'typescript';
+import { ModuleKind } from 'typescript/sync';
+import { ScriptTarget } from 'typescript/ast';
 import { describe, expect, it } from 'bun:test';
+import { withSharedApi } from '../../program/session.js';
 import { compileModule } from '../../../../core/oracle.js';
 import { optimizeAt, type OptLevel } from '../../../../core/passes/opt/optimize.js';
 import { bothRefuse, bothTake } from '../../../../testing/both-halves.js';
@@ -10,9 +12,11 @@ const LEVELS: readonly OptLevel[] = ['O0', 'O1', 'O2'];
 const program = (body: string): string => `"use typeshade";\n${body}\n`;
 
 function typescriptValue(source: string): number {
-  const js = ts.transpileModule(source, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-  }).outputText;
+  const js = withSharedApi((api) =>
+    api.transpileModule(source, {
+      compilerOptions: { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022 },
+    }),
+  ).outputText;
   const exports: Record<string, () => number> = {};
   new Function('exports', 'f32', js)(exports, Math.fround);
   return exports['f']!();

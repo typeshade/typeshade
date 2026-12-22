@@ -1,7 +1,10 @@
-import { markAbstractRead, markCarriedRead } from '../abstract-const.js';
+import { abstractTreeOf, markCarriedRead } from '../abstract-const.js';
+import { markOverriddenStatic } from '../abstract-const/overridden-static.js';
+import { readConstant } from './module-read.js';
 import { markInferredRead } from '../use-inference.js';
 import { inferredFieldOf } from '../structs/field-shapes.js';
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type { Node, PropertyAccessExpression, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../core/ir/nodes.js';
 import { f32T, i32T, type ShaderType } from '../../../core/ir/types.js';
 import { authorTypeText, irNameOf, writtenText, type LoweringScope } from '../context.js';
@@ -21,6 +24,7 @@ import { checkPrivateStatic } from './class-access/private-static.js';
 import { lowerSuperAccessorRead } from './class-access/super-access.js';
 import {
   inheritedPrivateStaticField,
+  replacesStaticField,
   staticFieldRead,
   namespaceOwnerOf,
   staticOwnerOf,
@@ -53,8 +57,8 @@ import { emittedCallee } from '../emitted-callee.js';
 
 export function arrayLengthOf(
   base: Expr,
-  node: ts.Node,
-  sourceFile: ts.SourceFile,
+  node: Node,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
@@ -78,8 +82,8 @@ export function arrayLengthOf(
 }
 
 export function lowerPropertyAccess(
-  node: ts.PropertyAccessExpression,
-  sourceFile: ts.SourceFile,
+  node: PropertyAccessExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
   receiver: ReceiverRead = receiverOf(node, sourceFile, scope, diagnostics),
@@ -99,8 +103,8 @@ export function lowerPropertyAccess(
 }
 
 function lowerPropertyAccessOf(
-  node: ts.PropertyAccessExpression,
-  sourceFile: ts.SourceFile,
+  node: PropertyAccessExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
   receiver: ReceiverRead,
@@ -129,7 +133,7 @@ function lowerPropertyAccessOf(
     );
     return undefined;
   }
-  if (obj.kind === ts.SyntaxKind.SuperKeyword) {
+  if (obj.kind === SyntaxKind.SuperKeyword) {
     return lowerSuperAccessorRead(node, sourceFile, scope, diagnostics);
   }
   const owner = staticOwnerOf(obj, scope) ?? namespaceOwnerOf(node, scope);
@@ -141,6 +145,8 @@ function lowerPropertyAccessOf(
       if (!checkPrivateStatic(owner, prop, node.name, sourceFile, diagnostics, scope)) {
         return undefined;
       }
+      const staleRead = binding.abstract === undefined && abstractTreeOf(node) !== undefined;
+      if (staleRead) markOverriddenStatic(node);
       const at = node.name;
       if (!checkStaticFieldAccess(read.declaredOn, prop, at, sourceFile, scope, diagnostics)) {
         return undefined;
@@ -156,20 +162,17 @@ function lowerPropertyAccessOf(
               node,
               binding.inferred,
             )
-          : markAbstractRead(
-              { op: 'constref', type: binding.type, name: binding.name },
-              node,
-              binding.abstract,
-            );
+          : readConstant(binding, node);
       kernelStaticReadNames.set(ref, writtenText(node).replace(/\s+/g, ' ').trim());
       return ref;
     }
     if (scope.structByName(owner) !== undefined) {
+      if (replacesStaticField(owner, prop, scope, sourceFile)) markOverriddenStatic(node);
       const read = lowerAccessorRead(node, owner, undefined, sourceFile, scope, diagnostics);
       if (read !== 'none') return read;
     }
     if (
-      obj.kind === ts.SyntaxKind.ThisKeyword &&
+      obj.kind === SyntaxKind.ThisKeyword &&
       scope.fieldType(owner, emittedMemberName(prop)) !== undefined
     ) {
       pushDiag(
@@ -323,11 +326,11 @@ export function publicFieldNames(struct: string, scope: LoweringScope): string[]
 }
 
 function recordMember(
-  node: ts.PropertyAccessExpression,
+  node: PropertyAccessExpression,
   base: Expr,
   rec: RecordKeys,
   prop: string,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   const id = rec.keys.indexOf(prop);

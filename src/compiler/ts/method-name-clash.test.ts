@@ -65,7 +65,9 @@ describe('a declaration keeps its name beside a method emitted under it (issue 2
     const { result } = bothTake(fragment(FORMS[0]![2], FORMS[0]![3]));
     expect(result.wgsl).toContain('struct Box_get {');
     expect(result.wgsl).toMatch(/fn Box_get_\(/);
-    expect(emitGlslModule(result.module!, 'fragment')).toMatch(/float Box_get_\(/);
+    const glsl = emitGlslModule(result.module!, 'fragment');
+    expect(glsl).toMatch(/float Box_get_\w+\(/);
+    expect(glsl).not.toMatch(/float Box_get\(/);
     expect(result.module!.funcs.map((f) => f.name)).toContain('Box_get');
   });
 

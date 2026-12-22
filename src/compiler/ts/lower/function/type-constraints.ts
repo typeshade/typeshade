@@ -1,4 +1,28 @@
-import ts from 'typescript';
+import type {
+  ClassDeclaration,
+  EnumDeclaration,
+  InterfaceDeclaration,
+  TypeAliasDeclaration,
+  Node,
+  SourceFile,
+  Statement,
+  TypeNode,
+  TypeParameterDeclaration,
+} from 'typescript/ast';
+import {
+  isClassDeclaration,
+  isClassLikeDeclaration,
+  isEnumDeclaration,
+  isIdentifier,
+  isInterfaceDeclaration,
+  isLiteralTypeNode,
+  isParenthesizedTypeNode,
+  isStatement,
+  isTypeAliasDeclaration,
+  isTypeReferenceNode,
+  isUnionTypeNode,
+} from 'typescript/ast/is';
+import { SyntaxKind } from 'typescript/ast';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { TS_CODES } from '../../codes.js';
 import { authorTypeText } from '../../context.js';
@@ -9,6 +33,7 @@ import { optionalInner } from '../../optional.js';
 import { mapTsTypeToShaderType } from '../../type-map.js';
 import { aliasTargetsOf } from '../../type-map/alias-targets.js';
 import { unionMembers } from '../../union/registry.js';
+import { isCodeSignature } from '../../syntax/code-signature.js';
 import { pushDiag } from '../push-diag.js';
 
 type Fit = 'fits' | 'differs' | 'unknown';
@@ -29,9 +54,9 @@ const isBoolean = (t: ShaderType): boolean => t.kind === 'scalar' && t.scalar ==
 const holdsOneOf = (t: ShaderType): boolean =>
   t.kind === 'struct' && (unionMembers(t) !== undefined || optionalInner(t) !== undefined);
 
-const isAbsence = (t: ts.TypeNode): boolean =>
-  t.kind === ts.SyntaxKind.UndefinedKeyword ||
-  (ts.isLiteralTypeNode(t) && t.literal.kind === ts.SyntaxKind.NullKeyword);
+const isAbsence = (t: TypeNode): boolean =>
+  t.kind === SyntaxKind.UndefinedKeyword ||
+  (isLiteralTypeNode(t) && t.literal.kind === SyntaxKind.NullKeyword);
 
 const when = (holds: boolean): Fit => (holds ? 'fits' : 'differs');
 
@@ -55,40 +80,40 @@ function fitsType(actual: ShaderType, bound: ShaderType): Fit {
   return 'unknown';
 }
 
-const declaresType = (st: ts.Statement): st is ts.DeclarationStatement =>
-  ts.isTypeAliasDeclaration(st) ||
-  ts.isInterfaceDeclaration(st) ||
-  ts.isClassDeclaration(st) ||
-  ts.isEnumDeclaration(st);
+type TypeDeclaration =
+  TypeAliasDeclaration | InterfaceDeclaration | ClassDeclaration | EnumDeclaration;
 
-const boundNameIsDeclaredType = (sourceFile: ts.SourceFile): boolean =>
+const declaresType = (st: Statement): st is TypeDeclaration =>
+  isTypeAliasDeclaration(st) ||
+  isInterfaceDeclaration(st) ||
+  isClassDeclaration(st) ||
+  isEnumDeclaration(st);
+
+const boundNameIsDeclaredType = (sourceFile: SourceFile): boolean =>
   sourceFile.statements.some(
     (st) =>
-      declaresType(st) &&
-      st.name !== undefined &&
-      ts.isIdentifier(st.name) &&
-      boundTypeArgument(st.name.text) !== undefined,
+      declaresType(st) && st.name !== undefined && boundTypeArgument(st.name.text) !== undefined,
   );
 
 function fitsWritten(
   actual: ShaderType,
-  bound: ts.TypeNode,
-  sourceFile: ts.SourceFile,
+  bound: TypeNode,
+  sourceFile: SourceFile,
   aliases: ReadonlySet<string> = new Set(),
 ): Fit {
-  if (ts.isParenthesizedTypeNode(bound)) {
+  if (isParenthesizedTypeNode(bound)) {
     return fitsWritten(actual, bound.type, sourceFile, aliases);
   }
-  if (bound.kind === ts.SyntaxKind.NumberKeyword) return when(isNumber(actual));
-  if (bound.kind === ts.SyntaxKind.BooleanKeyword) return when(isBoolean(actual));
+  if (bound.kind === SyntaxKind.NumberKeyword) return when(isNumber(actual));
+  if (bound.kind === SyntaxKind.BooleanKeyword) return when(isBoolean(actual));
   if (isAbsence(bound)) return 'differs';
-  if (ts.isUnionTypeNode(bound)) {
+  if (isUnionTypeNode(bound)) {
     const each = bound.types.map((t) => fitsWritten(actual, t, sourceFile, aliases));
     if (each.includes('fits')) return 'fits';
     return each.includes('unknown') ? 'unknown' : 'differs';
   }
-  if (!ts.isTypeReferenceNode(bound)) return 'unknown';
-  if (ts.isIdentifier(bound.typeName) && boundTypeArgument(bound.typeName.text) === undefined) {
+  if (!isTypeReferenceNode(bound)) return 'unknown';
+  if (isIdentifier(bound.typeName) && boundTypeArgument(bound.typeName.text) === undefined) {
     const name = bound.typeName.text;
     const target = aliasTargetsOf(sourceFile).get(name);
     if (target !== undefined) {
@@ -105,34 +130,31 @@ function fitsWritten(
   return isRecord ? 'unknown' : fitsType(actual, type);
 }
 
-const namesOneOf = (at: ts.Node, names: ReadonlySet<string>): boolean =>
-  (ts.isIdentifier(at) && names.has(at.text)) ||
-  (ts.forEachChild(at, (child) => namesOneOf(child, names)) ?? false);
+const namesOneOf = (at: Node, names: ReadonlySet<string>): boolean =>
+  (isIdentifier(at) && names.has(at.text)) ||
+  (at.forEachChild((child) => namesOneOf(child, names)) ?? false);
 
-const declaredInside = new WeakMap<ts.SourceFile, ReadonlySet<string>>();
+const declaredInside = new WeakMap<SourceFile, ReadonlySet<string>>();
 
-function typesDeclaredInside(sourceFile: ts.SourceFile): ReadonlySet<string> {
+function typesDeclaredInside(sourceFile: SourceFile): ReadonlySet<string> {
   const known = declaredInside.get(sourceFile);
   if (known !== undefined) return known;
   const names = new Set<string>();
-  const visit = (at: ts.Node): void => {
-    if (ts.isStatement(at) && declaresType(at) && at.parent !== sourceFile) {
+  const visit = (at: Node): void => {
+    if (isStatement(at) && declaresType(at) && at.parent !== sourceFile) {
       if (at.name !== undefined) names.add(at.name.text);
     }
-    ts.forEachChild(at, visit);
+    at.forEachChild(visit);
   };
   visit(sourceFile);
   declaredInside.set(sourceFile, names);
   return names;
 }
 
-function namesScopeAround(
-  constraint: ts.TypeNode,
-  own: readonly ts.TypeParameterDeclaration[],
-): boolean {
+function namesScopeAround(constraint: TypeNode, own: readonly TypeParameterDeclaration[]): boolean {
   const outer = new Set(typesDeclaredInside(constraint.getSourceFile()));
-  for (let at: ts.Node = constraint.parent.parent.parent; at !== undefined; at = at.parent) {
-    if (ts.isFunctionLike(at) || ts.isClassLike(at)) {
+  for (let at: Node = constraint.parent.parent.parent; at !== undefined; at = at.parent) {
+    if (isCodeSignature(at) || isClassLikeDeclaration(at)) {
       for (const p of at.typeParameters ?? []) outer.add(p.name.text);
     }
   }
@@ -140,17 +162,17 @@ function namesScopeAround(
   return namesOneOf(constraint, outer);
 }
 
-const shownType = (t: ShaderType, sourceFile: ts.SourceFile): string =>
+const shownType = (t: ShaderType, sourceFile: SourceFile): string =>
   t.kind === 'struct' && literalClassByName(sourceFile, t.name) !== undefined
     ? 'an object literal'
     : authorTypeText(t);
 
 export function keepsConstraints(
   shown: string,
-  parameters: readonly ts.TypeParameterDeclaration[],
+  parameters: readonly TypeParameterDeclaration[],
   bound: ReadonlyMap<string, ShaderType>,
-  settledAt: (parameter: string) => ts.Node | undefined,
-  sourceFile: ts.SourceFile,
+  settledAt: (parameter: string) => Node | undefined,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
   const unsettled = new Set(

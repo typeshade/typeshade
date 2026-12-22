@@ -1,8 +1,9 @@
-import ts from 'typescript';
+import { ScriptTarget } from 'typescript/ast';
 import { describe, expect, it } from 'bun:test';
 import { bothRefuse, bothTake } from '../../testing/both-halves.js';
 import { compileModule } from '../../core/oracle.js';
 import { optimizeAt, type OptLevel } from '../../core/passes/opt/optimize.js';
+import { withSharedApi } from './program/session.js';
 
 const LEVELS: readonly OptLevel[] = ['O0', 'O1', 'O2'];
 
@@ -12,9 +13,11 @@ const untyped = (body: string): string =>
   `"use typeshade";\nexport function t(p: f32): f32 {\n  ${body}\n}\n`;
 
 const typeScriptValue = (source: string, args: readonly number[]): number => {
-  const js = ts.transpileModule(source.replace('export ', ''), {
-    compilerOptions: { target: ts.ScriptTarget.ES2022 },
-  }).outputText;
+  const js = withSharedApi((api) =>
+    api.transpileModule(source.replace('export ', ''), {
+      compilerOptions: { target: ScriptTarget.ES2022 },
+    }),
+  ).outputText;
   const helpers = 'const f32 = Math.fround, i32 = (x) => x | 0, u32 = (x) => x >>> 0;\n';
   return new Function(`${helpers}${js}\nreturn t(${args.join(', ')});`)() as number;
 };

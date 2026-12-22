@@ -1,10 +1,13 @@
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type { SourceFile, TypeNode } from 'typescript/ast';
+import { isIdentifier } from 'typescript/ast/is';
 import type { FuncDecl, OverrideDecl, WorkgroupShape } from '../../../core/ir/nodes.js';
 import type { SourceSpan } from '../../../core/ir/span.js';
 import { voidT, type ShaderType } from '../../../core/ir/types.js';
 import { workgroupSizeAttr } from '../../../core/ir/workgroup.js';
 import { kernelWorkgroups } from '../../../core/kernel-workgroup.js';
 import { hasNoWrittenResult } from '../abstract-const.js';
+import { writtenDecoratorsOf } from '../attribute-types.js';
 import { TS_CODES } from '../codes.js';
 import { parseStage } from './function-signature/stage.js';
 import { refuseBareResultAttribute } from './function-signature/bare-result-refusals.js';
@@ -17,7 +20,6 @@ import {
   refuseF64EntryIo,
   refuseVertexWithoutPosition,
   isVertexPosition,
-  decoratorsOf,
   checkStructBuiltinFields,
 } from './function-signature/entry-refusals.js';
 import { refuseAtomicDeclaration } from './atomics.js';
@@ -28,15 +30,17 @@ import { markMadeResult } from './made-array/lower.js';
 import { pushDiag } from './push-diag.js';
 import type { CollectedStruct } from '../struct-model.js';
 import { parseParams } from './function-signature/parameters.js';
+import { settleKernelWorkgroup, type ScopedConst } from './function-signature/workgroup.js';
 import {
-  isExported,
-  settleKernelWorkgroup,
-  type ScopedConst,
-} from './function-signature/workgroup.js';
+  declarationSiteOf,
+  declaredFunctionName,
+  isExportedFunction,
+  type DeclaredFunction,
+} from './declared-function.js';
 
 export function parseReturnType(
-  typeNode: ts.TypeNode | undefined,
-  sourceFile: ts.SourceFile,
+  typeNode: TypeNode | undefined,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   structs: readonly CollectedStruct[],
   stage: FuncDecl['stage'] | undefined,
@@ -44,7 +48,7 @@ export function parseReturnType(
 ): ShaderType | undefined {
   if (!typeNode) return voidT;
   let ret: ShaderType = voidT;
-  if (typeNode.kind !== ts.SyntaxKind.VoidKeyword) {
+  if (typeNode.kind !== SyntaxKind.VoidKeyword) {
     const mapped = mapTsTypeToShaderType(typeNode, sourceFile, diagnostics);
     if (refuseAtomicDeclaration(mapped, typeNode, sourceFile, diagnostics, 'a return type'))
       return undefined;
@@ -82,8 +86,8 @@ export function parseReturnType(
 }
 
 export function parseSignature(
-  node: ts.FunctionDeclaration,
-  sourceFile: ts.SourceFile,
+  node: DeclaredFunction,
+  sourceFile: SourceFile,
   reported: TsCompilerDiagnostic[],
   structs: readonly CollectedStruct[] = [],
   irName?: string,
@@ -92,10 +96,11 @@ export function parseSignature(
   overrides: readonly OverrideDecl[] = [],
 ): FuncDecl | undefined {
   let diagnostics = reported;
-  if (!node.name || !ts.isIdentifier(node.name)) {
+  const declared = declaredFunctionName(node);
+  if (!declared || !isIdentifier(declared)) {
     if (
-      decoratorsOf(node).length > 0 &&
-      node.modifiers?.some((m) => m.kind === ts.SyntaxKind.DefaultKeyword) === true
+      writtenDecoratorsOf(node).length > 0 &&
+      node.modifiers?.some((m) => m.kind === SyntaxKind.DefaultKeyword) === true
     )
       return undefined;
     pushDiag(
@@ -112,20 +117,20 @@ export function parseSignature(
       diagnostics,
       sourceFile,
       node,
-      `Function "${node.name.text}" needs a body (no ambient declarations).`,
+      `Function "${declared.text}" needs a body (no ambient declarations).`,
       TS_CODES.FUNCTION_SHAPE,
     );
     return undefined;
   }
-  const name = irName ?? node.name.text;
+  const name = irName ?? declared.text;
   const stageInfo = parseStage(node, sourceFile, diagnostics, consts, overrides);
   if (stageInfo.stageRefused) diagnostics = [];
-  const made = madeCandidate(node, stageInfo.stage === undefined && isExported(node));
+  const made = madeCandidate(node, stageInfo.stage === undefined && isExportedFunction(node));
   const parameters =
     skip === undefined ? node.parameters : node.parameters.filter((_, i) => !skip.has(i));
   const params = parseParams(parameters, sourceFile, diagnostics, structs, stageInfo.stage, {
     fnName: name,
-    mayBeKernel: stageInfo.stage === undefined && isExported(node),
+    mayBeKernel: stageInfo.stage === undefined && isExportedFunction(node),
     references: stageInfo.stage === undefined && node.typeParameters === undefined,
   });
   if (!params) return undefined;
@@ -165,7 +170,7 @@ export function parseSignature(
       (p) =>
         (p.type.kind === 'array' && p.type.size === undefined) ||
         p.type.kind === 'collection' ||
-        (isExported(node) &&
+        (isExportedFunction(node) &&
           stageInfo.stage === undefined &&
           p.type.kind === 'storage-texture' &&
           p.type.dim === '2d'),
@@ -175,7 +180,7 @@ export function parseSignature(
   if (made?.kind === 'kernel' && ret.kind === 'array') markMadeResult(decl, made.decl);
   const optionalOnKernel =
     decl.kernel === true ? node.parameters.find((p) => p.questionToken !== undefined) : undefined;
-  if (optionalOnKernel !== undefined && ts.isIdentifier(optionalOnKernel.name)) {
+  if (optionalOnKernel !== undefined && isIdentifier(optionalOnKernel.name)) {
     pushDiag(
       diagnostics,
       sourceFile,
@@ -213,8 +218,8 @@ export function parseSignature(
     if (size !== undefined) kernelWorkgroups.set(decl, size);
   }
   recordParamDefaults(decl, parameters);
-  (decl as { span?: SourceSpan }).span = spanOf(sourceFile, node);
-  (decl as { nameSpan?: SourceSpan }).nameSpan = spanOf(sourceFile, node.name);
+  (decl as { span?: SourceSpan }).span = spanOf(sourceFile, declarationSiteOf(node));
+  (decl as { nameSpan?: SourceSpan }).nameSpan = spanOf(sourceFile, declared);
   if (stageInfo.stage) (decl as { stage?: FuncDecl['stage'] }).stage = stageInfo.stage;
   const shape = stageInfo.workgroupShape;
   if (shape !== undefined) {

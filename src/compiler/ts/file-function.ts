@@ -1,26 +1,49 @@
 // Implements: Rule 3.2 (docs/language-design.md; traced in reqs/).
 
-import ts from 'typescript';
+import type {
+  ArrowFunction,
+  Expression,
+  FunctionDeclaration,
+  FunctionExpression,
+  Identifier,
+  ModuleDeclaration,
+  Node,
+  PropertyAccessExpression,
+} from 'typescript/ast';
+import {
+  isArrowFunction,
+  isClassDeclaration,
+  isEnumDeclaration,
+  isFunctionDeclaration,
+  isFunctionExpression,
+  isIdentifier,
+  isModuleBlock,
+  isModuleDeclaration,
+  isParenthesizedExpression,
+  isPropertyAccessExpression,
+  isSourceFile,
+  isVariableDeclaration,
+} from 'typescript/ast/is';
 import { emittedNameOf, namespaceBeside, valueDeclaredIn } from './declared-name.js';
 import { declarationOf } from './lower/closures.js';
 
-type Callable = ts.FunctionDeclaration | ts.ArrowFunction | ts.FunctionExpression;
+type Callable = FunctionDeclaration | ArrowFunction | FunctionExpression;
 
-function namespaceMergedWith(decl: ts.Node): ts.ModuleDeclaration | undefined {
-  if (ts.isModuleDeclaration(decl)) return decl;
-  return ts.isClassDeclaration(decl) || ts.isFunctionDeclaration(decl) || ts.isEnumDeclaration(decl)
+function namespaceMergedWith(decl: Node): ModuleDeclaration | undefined {
+  if (isModuleDeclaration(decl)) return decl;
+  return isClassDeclaration(decl) || isFunctionDeclaration(decl) || isEnumDeclaration(decl)
     ? namespaceBeside(decl)
     : undefined;
 }
 
-function fileValueNamed(path: ts.Expression): ts.Node | undefined {
+function fileValueNamed(path: Expression): Node | undefined {
   const members: string[] = [];
   let root = path;
-  while (ts.isPropertyAccessExpression(root) || ts.isParenthesizedExpression(root)) {
-    if (ts.isPropertyAccessExpression(root)) members.unshift(root.name.text);
+  while (isPropertyAccessExpression(root) || isParenthesizedExpression(root)) {
+    if (isPropertyAccessExpression(root)) members.unshift(root.name.text);
     root = root.expression;
   }
-  if (!ts.isIdentifier(root)) return undefined;
+  if (!isIdentifier(root)) return undefined;
   let decl = declarationOf(root);
   for (const member of members) {
     const ns = decl === undefined ? undefined : namespaceMergedWith(decl);
@@ -30,48 +53,45 @@ function fileValueNamed(path: ts.Expression): ts.Node | undefined {
   return decl;
 }
 
-export function fileFunctionNamed(callee: ts.Expression): ts.FunctionDeclaration | undefined {
+export function fileFunctionNamed(callee: Expression): FunctionDeclaration | undefined {
   const decl = fileValueNamed(callee);
-  if (decl === undefined || !ts.isFunctionDeclaration(decl) || decl.body === undefined) {
+  if (decl === undefined || !isFunctionDeclaration(decl) || decl.body === undefined) {
     return undefined;
   }
-  return ts.isSourceFile(decl.parent) || ts.isModuleBlock(decl.parent) ? decl : undefined;
+  return isSourceFile(decl.parent) || isModuleBlock(decl.parent) ? decl : undefined;
 }
 
-export const namespaceMemberOf = (access: ts.PropertyAccessExpression): ts.Node | undefined =>
+export const namespaceMemberOf = (access: PropertyAccessExpression): Node | undefined =>
   fileValueNamed(access);
 
-export function emittedNamespaceValueAt(access: ts.PropertyAccessExpression): string | undefined {
+export function emittedNamespaceValueAt(access: PropertyAccessExpression): string | undefined {
   const decl = namespaceMemberOf(access);
-  return decl !== undefined && ts.isVariableDeclaration(decl)
+  return decl !== undefined && isVariableDeclaration(decl)
     ? emittedNameOf(decl, access.name.text)
     : undefined;
 }
 
-export function emittedMemberAt(access: ts.PropertyAccessExpression): string | undefined {
+export function emittedMemberAt(access: PropertyAccessExpression): string | undefined {
   const decl = namespaceMemberOf(access);
-  return decl === undefined || ts.isModuleDeclaration(decl)
+  return decl === undefined || isModuleDeclaration(decl)
     ? undefined
     : emittedNameOf(decl, access.name.text);
 }
 
-export function namespaceMemberCallee(callee: ts.Expression): Callable | undefined {
-  const decl = ts.isPropertyAccessExpression(callee) ? namespaceMemberOf(callee) : undefined;
+export function namespaceMemberCallee(callee: Expression): Callable | undefined {
+  const decl = isPropertyAccessExpression(callee) ? namespaceMemberOf(callee) : undefined;
   if (decl === undefined) return undefined;
-  if (ts.isFunctionDeclaration(decl)) return decl;
-  let held = ts.isVariableDeclaration(decl) ? decl.initializer : undefined;
-  while (held !== undefined && ts.isParenthesizedExpression(held)) held = held.expression;
-  return held !== undefined && (ts.isArrowFunction(held) || ts.isFunctionExpression(held))
+  if (isFunctionDeclaration(decl)) return decl;
+  let held = isVariableDeclaration(decl) ? decl.initializer : undefined;
+  while (held !== undefined && isParenthesizedExpression(held)) held = held.expression;
+  return held !== undefined && (isArrowFunction(held) || isFunctionExpression(held))
     ? held
     : undefined;
 }
 
-export function memberCalling(
-  id: ts.Identifier,
-  f: ts.Node,
-): ts.PropertyAccessExpression | undefined {
+export function memberCalling(id: Identifier, f: Node): PropertyAccessExpression | undefined {
   const access = id.parent;
-  return ts.isPropertyAccessExpression(access) &&
+  return isPropertyAccessExpression(access) &&
     access.name === id &&
     namespaceMemberCallee(access) === f
     ? access

@@ -1,15 +1,19 @@
 // Verifies: Rule 3.2
-import ts from 'typescript';
+import { ModuleKind } from 'typescript/sync';
+import { ScriptTarget } from 'typescript/ast';
 import { describe, expect, it } from 'bun:test';
+import { withSharedApi } from './program/session.js';
 import { NO_LIBRARY_WARNING, bothHalves, bothTake } from '../../testing/both-halves.js';
 import { LEVELS } from '../../testing/direct-form.js';
 import { compileModule } from '../../core/oracle.js';
 import { optimizeAt } from '../../core/passes/opt/index.js';
 
 function typescriptValue(source: string): number {
-  const js = ts.transpileModule(source, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-  }).outputText;
+  const js = withSharedApi((api) =>
+    api.transpileModule(source, {
+      compilerOptions: { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022 },
+    }),
+  ).outputText;
   const exports: Record<string, (x: number) => number> = {};
   new Function('exports', 'f32', 'i32', js)(exports, Math.fround, (v: number) => v | 0);
   return exports['h']!(5);

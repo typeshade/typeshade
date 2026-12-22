@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { Node } from 'typescript/ast';
 import { LoweringScope } from '../context.js';
 import type { DeclaredSymbolSink } from '../symbols.js';
 import type { FuncDecl } from '../../../core/ir/nodes.js';
@@ -22,7 +22,7 @@ export function createLoweringScope(
   callees?: Map<string, FuncDecl>,
   symbols?: DeclaredSymbolSink,
   moduleKind?: 'constant' | 'variable',
-  site?: ts.Node,
+  site?: Node,
 ): LoweringScope {
   const scope = new LoweringScope(callees, symbols, lowerDispatch);
   if (moduleKind !== undefined) scope.markModuleScope(moduleKind);

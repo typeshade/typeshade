@@ -1,10 +1,19 @@
-import ts from 'typescript';
+import type { CallExpression, Expression, Node } from 'typescript/ast';
+import {
+  isCallExpression,
+  isConditionalExpression,
+  isIdentifier,
+  isParenthesizedExpression,
+  isVariableDeclaration,
+} from 'typescript/ast/is';
 import { arrivals, enclosingFunction, overlap } from './known-value/arrival.js';
-import { KnownValues, type ValueReads } from './known-value/known-value.js';
+import { KnownValues } from './known-value/known-value.js';
+import type { ValueReads } from './known-value/leaf-value.js';
 import { callsOf, type Call } from './known-value/calls.js';
 import { decisionOf } from './known-value/run-time.js';
 import { usesOf } from './known-value/stores.js';
 import { holdsMinimum, truth } from './known-value/value.js';
+import { fileRunTable } from '../source-file/run-state.js';
 import { skipParenNodes } from './written-syntax.js';
 
 export type MinimumReads = ValueReads;
@@ -15,19 +24,19 @@ const CONTEXTS = 256;
 const calledFrom = (call: Call | undefined, outermost: Call): Call =>
   call === undefined ? outermost : { ...call, from: calledFrom(call.from, outermost) };
 
-const inChain = (call: Call | undefined, fn: ts.Node | undefined): boolean =>
+const inChain = (call: Call | undefined, fn: Node | undefined): boolean =>
   call !== undefined && (call.fn === fn || inChain(call.from, fn));
 
-const outermostSite = (call: Call | undefined): ts.Node | undefined =>
+const outermostSite = (call: Call | undefined): Node | undefined =>
   call?.from === undefined ? call?.site : outermostSite(call.from);
 
-type Reached = ReadonlySet<ts.Node> | 'sometimes' | 'never';
+type Reached = ReadonlySet<Node> | 'sometimes' | 'never';
 
 function reached(
-  n: ts.Node,
+  n: Node,
   call: Call | undefined,
   values: KnownValues,
-  seen: ReadonlySet<ts.Node> = new Set(),
+  seen: ReadonlySet<Node> = new Set(),
 ): Reached {
   const fn = enclosingFunction(n);
   if (fn === undefined) return new Set();
@@ -50,23 +59,23 @@ function reached(
   return 'sometimes';
 }
 
-const isDirect = (e: ts.Expression): boolean => {
+const isDirect = (e: Expression): boolean => {
   const n = skipParenNodes(e);
-  return ts.isIdentifier(n) || ts.isCallExpression(n);
+  return isIdentifier(n) || isCallExpression(n);
 };
 
-function minimumIn(e: ts.Expression, call: Call | undefined, values: KnownValues): boolean {
+function minimumIn(e: Expression, call: Call | undefined, values: KnownValues): boolean {
   const n = skipParenNodes(e);
-  if (ts.isConditionalExpression(n) && truth(values.at(n.condition, call)) === undefined) {
+  if (isConditionalExpression(n) && truth(values.at(n.condition, call)) === undefined) {
     const [yes, no] = [n.whenTrue, n.whenFalse].map((arm) => minimumIn(arm, call, values));
     return yes === true && no === true;
   }
   return holdsMinimum(values.at(n, call));
 }
 
-const valuesOf = new WeakMap<ts.SourceFile, KnownValues>();
+const valuesOf = fileRunTable<KnownValues>();
 
-export function provesI32Minimum(arg: ts.Expression, reads: MinimumReads): boolean {
+export function provesI32Minimum(arg: Expression, reads: MinimumReads): boolean {
   const sourceFile = arg.getSourceFile();
   const values = valuesOf.get(sourceFile) ?? new KnownValues(reads);
   valuesOf.set(sourceFile, values);
@@ -93,20 +102,20 @@ export function provesI32Minimum(arg: ts.Expression, reads: MinimumReads): boole
   return false;
 }
 
-const outer = (n: ts.Node): ts.Node | undefined => {
+const outer = (n: Node): Node | undefined => {
   let up = n.parent;
-  while (up !== undefined && ts.isParenthesizedExpression(up)) up = up.parent;
+  while (up !== undefined && isParenthesizedExpression(up)) up = up.parent;
   return up;
 };
 
-const isCall = (n: ts.Node | undefined, name: string): n is ts.CallExpression =>
+const isCall = (n: Node | undefined, name: string): n is CallExpression =>
   n !== undefined &&
-  ts.isCallExpression(n) &&
-  ts.isIdentifier(n.expression) &&
+  isCallExpression(n) &&
+  isIdentifier(n.expression) &&
   n.expression.text === name;
 
 export const reachesAbsOfI32 = (
-  n: ts.Node,
+  n: Node,
   reads: MinimumReads,
   converted = false,
   depth = 0,
@@ -115,7 +124,7 @@ export const reachesAbsOfI32 = (
   if (up === undefined || depth > DEPTH) return false;
   if (isCall(up, 'i32')) return reachesAbsOfI32(up, reads, true, depth + 1);
   if (isCall(up, 'abs')) return converted;
-  if (!ts.isVariableDeclaration(up) || !ts.isIdentifier(up.name)) return false;
+  if (!isVariableDeclaration(up) || !isIdentifier(up.name)) return false;
   const { names, stores } = usesOf(up, reads.declarationOf);
   return (
     stores.length === 0 && names.some((id) => reachesAbsOfI32(id, reads, converted, depth + 1))

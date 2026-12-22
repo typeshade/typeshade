@@ -5,22 +5,6 @@ import { USER_FIRST_BUILTINS } from '../math-alias.js';
 
 export type VecCtorElem = 'f32' | 'i32' | 'u32' | 'f64' | 'bool';
 
-export const TYPE_ARG_ELEM: Readonly<Record<string, VecCtorElem>> = {
-  f32: 'f32',
-  i32: 'i32',
-  u32: 'u32',
-  f64: 'f64',
-  bool: 'bool',
-};
-
-export const SHORT_SUFFIX: Readonly<Record<string, string>> = {
-  f32: 'f',
-  i32: 'i',
-  u32: 'u',
-  f64: 'f64',
-  bool: 'b',
-};
-
 export const VEC_CTOR: Readonly<Record<string, { n: 2 | 3 | 4; elem: VecCtorElem }>> = {
   vec2: { n: 2, elem: 'f32' },
   vec2f: { n: 2, elem: 'f32' },

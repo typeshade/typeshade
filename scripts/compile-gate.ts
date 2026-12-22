@@ -173,8 +173,8 @@
 //      that example's emits before they reach the compilers, and the gate must then fail
 //      NAMING that example and the backend. Never set in CI.
 //
-// Usage:  bun scripts/compile-gate.ts             (from the package root)
-//         TYPESHADE_CHROMIUM=/path/to/headless_shell bun scripts/compile-gate.ts
+// Usage:  bun run gate:compile             (from the package root)
+//         TYPESHADE_CHROMIUM=/path/to/headless_shell bun run gate:compile
 //         — the executable is playwright's installed chromium-headless-shell unless named.
 //
 // Verifies: Rule 1.1, Rule 9.5, Rule 11.3, Rule 11.8, Rule 13.3 (docs/language-design.md; traced in reqs/).

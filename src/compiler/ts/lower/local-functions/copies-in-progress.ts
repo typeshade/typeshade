@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { Node, SourceFile } from 'typescript/ast';
 import { TS_CODES } from '../../codes.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { pushDiag } from '../push-diag.js';
@@ -11,17 +11,17 @@ const endlessSentence = (shown: string, cause: string): string =>
 
 export interface CopyRequest {
   readonly name: string;
-  readonly written: ts.Node;
+  readonly written: Node;
   readonly shown: string;
   readonly handsFunctions: boolean;
-  readonly node: ts.Node;
-  readonly sourceFile: ts.SourceFile;
+  readonly node: Node;
+  readonly sourceFile: SourceFile;
   readonly diagnostics: TsCompilerDiagnostic[];
 }
 
 export class CopiesInProgress {
-  private readonly open: { readonly name: string; readonly written: ts.Node }[] = [];
-  private readonly endless = new Set<ts.Node>();
+  private readonly open: { readonly name: string; readonly written: Node }[] = [];
+  private readonly endless = new Set<Node>();
 
   constructor(private readonly said: TsCompilerDiagnostic[]) {}
 
@@ -42,7 +42,7 @@ export class CopiesInProgress {
     return true;
   }
 
-  during(name: string, written: ts.Node, run: () => void): void {
+  during(name: string, written: Node, run: () => void): void {
     this.open.push({ name, written });
     try {
       run();

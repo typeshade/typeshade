@@ -1,6 +1,15 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type { Expression, Node } from 'typescript/ast';
+import {
+  isBinaryExpression,
+  isIdentifier,
+  isParenthesizedExpression,
+  isPropertyAssignment,
+  isStringLiteralLikeNode,
+} from 'typescript/ast/is';
+import { parseSourceFile } from '../../src/compiler/ts/program/source-file.js';
 import { describeFinding, finding, type Finding } from './finding.js';
 
 export const COVERAGE_DIR = 'src/core/coverage/';
@@ -20,10 +29,10 @@ export type Citations = ReadonlyMap<string, Citation>;
 export const isCoveragePath = (path: string): boolean =>
   path.startsWith(COVERAGE_DIR) && path.endsWith('.ts') && !path.endsWith('.test.ts');
 
-function stringValue(node: ts.Expression): string | undefined {
-  if (ts.isStringLiteralLike(node)) return node.text;
-  if (ts.isParenthesizedExpression(node)) return stringValue(node.expression);
-  if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken) {
+function stringValue(node: Expression): string | undefined {
+  if (isStringLiteralLikeNode(node)) return node.text;
+  if (isParenthesizedExpression(node)) return stringValue(node.expression);
+  if (isBinaryExpression(node) && node.operatorToken.kind === SyntaxKind.PlusToken) {
     const left = stringValue(node.left);
     const right = stringValue(node.right);
     return left === undefined || right === undefined ? undefined : left + right;
@@ -32,21 +41,17 @@ function stringValue(node: ts.Expression): string | undefined {
 }
 
 function evidenceStrings(path: string, text: string): { value: string; line: number }[] {
-  const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, false);
+  const source = parseSourceFile(path, text);
   const found: { value: string; line: number }[] = [];
-  const visit = (node: ts.Node): void => {
-    if (
-      ts.isPropertyAssignment(node) &&
-      ts.isIdentifier(node.name) &&
-      node.name.text === 'evidence'
-    ) {
+  const visit = (node: Node): void => {
+    if (isPropertyAssignment(node) && isIdentifier(node.name) && node.name.text === 'evidence') {
       const value = stringValue(node.initializer);
       if (value !== undefined) {
         const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
         found.push({ value, line });
       }
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(source);
   return found;

@@ -216,8 +216,8 @@ i++)` gave `var i: i32 = 1`, with no word. Rule 7.5 gives such a counter its sta
 - Question: A, possibly C. Classification: suspected defect, not reproduced. Effort: S.
 - Sites: `module-vars.ts:173-186` and `lower/function.ts:1900-1913`.
 - Evidence: the local scanner (section 6) found 9 equal lines at `module-vars.ts:175-183` and
-  `lower/function.ts:1903-1911`. `grep -rn "moduleAbstractConst(sourceFile, c.name)" src` gives 4
-  lines, two in each block.
+  `lower/function.ts:1903-1911`. Update, 2026-12-22 (#2669): each block now spreads one
+  `moduleConstant(sourceFile, c.name)`, so 2 lines name it. The duplication remains.
 - Difference: `lower/function.ts` spreads `valueExprBinding(c)`
   (`lower/expression-array/list-values.ts:20`), which also sets `inferred` for a list constant.
   `module-vars.ts:184` builds `{ valueExpr }` inline and sets no `inferred`.
@@ -851,8 +851,8 @@ K i32 and f32`.
 - `rawRead` (`lower/optional-values/bindings.ts:67-70`) is written inline at
   `lower/class-access/super-access.ts:24-26`, `lower/class-methods/call.ts:136-138`,
   `lower/class-methods/construct.ts:185-187`, `lower/statement/declaration-forms.ts:67-69`.
-- `declaringClass` (`lower/class-access/checks.ts:30-31`) and `declaringClassOf`
-  (`lower/class-methods/model.ts:80-81`) have one body.
+- Done in change 0198: the copy in `lower/class-access/checks.ts` of `declaringClassOf`
+  (`lower/class-methods/model.ts`) is removed, and the access checks call `declaringClassOf`.
 - The block "changes its object and returns nothing": `lower/class-methods/call.ts:360-373` and
   `lower/class-methods/mutating.ts:53-67`.
 - The sentence "is private to X, and this code is outside its class body" is built at
@@ -973,7 +973,7 @@ These are outside the three questions. Each is one line.
 - Exports with no reader outside their file, from the agent's list: `functionValueStructName`,
   `cellKindOf`, `heldMemberCalls`, `lowerHeldCall`, `refuseHeldCapture`, `holdsItself`, `fillOf`,
   `defaultFns`, `privateFieldsOf`, `keyedStructs`.
-- `ts.createSourceFile(...)` with the same five arguments at `source-file.ts:221,412,512` and
+- `ts.createSourceFile(...)` with the same five arguments at `source-file.ts:221,412,512` and <!-- doc-refs: skip — the audit records the code of its date -->
   `link.ts:96`.
 
 ## 5. Not audited

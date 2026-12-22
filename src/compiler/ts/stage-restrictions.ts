@@ -1,5 +1,5 @@
 // Implements: Rule 8.3 (docs/language-design.md; traced in reqs/).
-import ts from 'typescript';
+import type { Declaration, Node, SourceFile } from 'typescript/ast';
 import type { BindingDecl, Expr, FuncDecl, ModuleVarDecl, Stmt } from '../../core/ir/nodes.js';
 import { eachExpr, eachStmtExpr } from '../../core/ir/visit.js';
 import { collectLocals } from '../../core/passes/opt/expr-utils.js';
@@ -14,6 +14,8 @@ import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { sameFile, writtenText } from './context.js';
 import { calleeNamesOf } from './function-call-graph.js';
 import { checkVertexReadsWritten } from './storage-access.js';
+import { declaredNameOf } from './syntax/declared-name.js';
+import { writtenNameOf } from './lower/declared-function.js';
 
 type RenderStage = 'vertex' | 'fragment';
 export const workgroupStageMessage = (name: string, stage: RenderStage): string =>
@@ -27,8 +29,8 @@ type Use = Extract<Expr, { op: 'varref' | 'call' }>;
 export function checkComputeOnlyUses(
   funcs: readonly FuncDecl[],
   vars: readonly ModuleVarDecl[],
-  nodes: ReadonlyMap<string, ts.Node>,
-  sourceFile: ts.SourceFile,
+  nodes: ReadonlyMap<string, Node>,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): void {
   const workgroup = new Set(vars.filter((v) => v.space === 'workgroup').map((v) => v.name));
@@ -57,14 +59,14 @@ export function checkComputeOnlyUses(
   const key = (d: TsCompilerDiagnostic): string =>
     JSON.stringify([d.fileName, d.start, d.length, d.code, d.message]);
   const reported = new Set(diagnostics.map(key));
-  const at = (node: ts.Node, start: number, end: number): ts.Node | undefined => {
+  const at = (node: Node, start: number, end: number): Node | undefined => {
     if (node.getStart(sourceFile) === start && node.getEnd() === end) return node;
-    return ts.forEachChild(node, (child) =>
+    return node.forEachChild((child) =>
       child.pos <= start && child.end >= end ? at(child, start, end) : undefined,
     );
   };
-  const originNodes = new Map<Use, ts.Node | undefined>();
-  const originOf = (use: Use): ts.Node | undefined => {
+  const originNodes = new Map<Use, Node | undefined>();
+  const originOf = (use: Use): Node | undefined => {
     if (!originNodes.has(use)) {
       originNodes.set(
         use,
@@ -101,7 +103,7 @@ export function checkComputeOnlyUses(
         const diagnostic = diagnosticAtSpan(
           sourceFile,
           imported ? undefined : use.span,
-          imported ? ((entryNode as ts.NamedDeclaration).name ?? entryNode) : nodes.get(fn.name),
+          imported ? (declaredNameOf(entryNode) ?? entryNode) : nodes.get(fn.name),
           use.op === 'varref'
             ? workgroupStageMessage(written, entry.stage)
             : barrierStageMessage(use.fn, entry.stage),
@@ -190,8 +192,8 @@ function stageRestrictedOpsOf(body: readonly Stmt[]): Set<string> {
 
 function checkFragmentOnlyOps(
   funcs: readonly FuncDecl[],
-  nodeByName: ReadonlyMap<string, ts.NamedDeclaration>,
-  sourceFile: ts.SourceFile,
+  nodeByName: ReadonlyMap<string, Declaration>,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): void {
   const own = new Map<string, Set<string>>();
@@ -202,8 +204,8 @@ function checkFragmentOnlyOps(
   }
   for (const entry of funcs) {
     if (entry.stage !== 'vertex' && entry.stage !== 'compute') continue;
-    const node = nodeByName.get(entry.name);
-    if (!node?.name) continue;
+    const anchor = writtenNameOf(nodeByName.get(entry.name));
+    if (anchor === undefined) continue;
     const seen = new Set<string>([entry.name]);
     const queue: string[] = [entry.name];
     const reported = new Set<string>();
@@ -221,7 +223,7 @@ function checkFragmentOnlyOps(
         diagnostics.push(
           makeDiagnostic(
             sourceFile,
-            node.name,
+            anchor,
             vertexOnlyRule
               ? `"${op}" is only valid in a fragment or compute shader; ${where}. ` +
                   whyNotVertex(op)
@@ -243,8 +245,8 @@ export function checkEntryStageUses(
   funcs: readonly FuncDecl[],
   vars: readonly ModuleVarDecl[],
   bindings: readonly BindingDecl[],
-  nodes: ReadonlyMap<string, ts.NamedDeclaration>,
-  sourceFile: ts.SourceFile,
+  nodes: ReadonlyMap<string, Declaration>,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): void {
   checkFragmentOnlyOps(funcs, nodes, sourceFile, diagnostics);

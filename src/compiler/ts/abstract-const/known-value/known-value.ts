@@ -1,24 +1,52 @@
-import ts from 'typescript';
+import { NodeFlags, SyntaxKind } from 'typescript/ast';
+import type {
+  BinaryExpression,
+  CallExpression,
+  ElementAccessExpression,
+  Expression,
+  FunctionLikeDeclaration,
+  Identifier,
+  Node,
+  PrefixUnaryExpression,
+  PropertyAccessExpression,
+  SignatureDeclaration,
+} from 'typescript/ast';
+import {
+  isArrayLiteralExpression,
+  isBinaryExpression,
+  isBlock,
+  isCallExpression,
+  isConditionalExpression,
+  isElementAccessExpression,
+  isIdentifier,
+  isNonNullExpression,
+  isOmittedExpression,
+  isParameterDeclaration,
+  isPrefixUnaryExpression,
+  isPropertyAccessExpression,
+  isSatisfiesExpression,
+  isSpreadElement,
+  isVariableDeclaration,
+} from 'typescript/ast/is';
+import { getCombinedNodeFlags } from 'typescript/ast/utils';
 import { calleeAt } from '../callee-at.js';
-import type { Reading } from '../reading.js';
 import { walkDeclarationOf } from '../walk-declaration.js';
 import {
   COMPOUND_BASE,
   constantTree,
   returnsOf,
   skipParenNodes,
-  writtenNumber,
   writtenResultText,
 } from '../written-syntax.js';
 import { arrivals, enclosingFunction } from './arrival.js';
 import { givenTo, type Call } from './calls.js';
+import { leafValue, type ValueReads } from './leaf-value.js';
 import { usesOf, type Held, type Store, type Uses } from './stores.js';
 import {
   binaryValue,
   bool,
   compared,
   convertedTo,
-  I32_MINIMUM,
   isScalar,
   isTuple,
   merged,
@@ -29,38 +57,23 @@ import {
 } from './value.js';
 import { heldAs, vectorKind, writtenKind } from './written-kind.js';
 
-export interface ValueReads {
-  readonly readingsFrom: (e: ts.Expression) => readonly Reading[];
-  readonly constNumber: (e: ts.Expression) => number | undefined;
-  readonly declarationOf: (name: string, at: ts.Node) => ts.Node | undefined;
-  readonly writtenTypeText: (d: Held, sf: ts.SourceFile) => string | undefined;
-}
-
 const STEPS = 5000;
 const DEPTH = 200;
-const NO_INPUT: ReadonlySet<ts.Node> = new Set();
-const undecided = (): ReadonlySet<ts.Node> => NO_INPUT;
+const NO_INPUT: ReadonlySet<Node> = new Set();
+const undecided = (): ReadonlySet<Node> => NO_INPUT;
 
 const COMPONENTS = /^(?:[xyzw]{1,4}|[rgba]{1,4})$/;
 const componentIndex = (c: string): number =>
   'xyzw'.includes(c) ? 'xyzw'.indexOf(c) : 'rgba'.indexOf(c);
 
-const holdsBits = (x: Reading, n: ts.Expression): boolean =>
-  !x.unknown &&
-  !x.unproven &&
-  !x.agreeing &&
-  Number.isInteger(x.u32) &&
-  x.u32 >= I32_MINIMUM &&
-  x.u32 <= (x.tree || writtenNumber(n) !== undefined ? 4294967295 : 2147483647);
-
 interface Read {
   readonly value: Value;
-  readonly free: Set<ts.SignatureDeclaration>;
+  readonly free: Set<SignatureDeclaration>;
 }
 
 export class KnownValues {
-  private free = new Set<ts.SignatureDeclaration>();
-  private readonly read = new WeakMap<object, Map<ts.Node, Read>>();
+  private free = new Set<SignatureDeclaration>();
+  private readonly read = new WeakMap<object, Map<Node, Read>>();
   private readonly flows = new Map<Held, ReturnType<typeof arrivals>>();
   private readonly uses = new Map<Held, Uses>();
   private readonly noCall = {};
@@ -75,14 +88,14 @@ export class KnownValues {
     this.cut = false;
   }
 
-  freeIn(e: ts.Expression, call: Call | undefined): ReadonlySet<ts.SignatureDeclaration> {
+  freeIn(e: Expression, call: Call | undefined): ReadonlySet<SignatureDeclaration> {
     this.at(e, call);
     return this.read.get(call ?? this.noCall)?.get(skipParenNodes(e))?.free ?? new Set();
   }
 
-  at(e: ts.Expression, call: Call | undefined): Value {
+  at(e: Expression, call: Call | undefined): Value {
     const n = skipParenNodes(e);
-    const byNode = this.read.get(call ?? this.noCall) ?? new Map<ts.Node, Read>();
+    const byNode = this.read.get(call ?? this.noCall) ?? new Map<Node, Read>();
     this.read.set(call ?? this.noCall, byNode);
     const known = byNode.get(n);
     if (known !== undefined) {
@@ -97,7 +110,7 @@ export class KnownValues {
     const free = (this.free = new Set());
     byNode.set(n, { value: undefined, free });
     this.depth++;
-    const v = this.structural(n, call) ?? this.leaf(n);
+    const v = this.structural(n, call) ?? leafValue(n, this.reads);
     this.depth--;
     const rounds = isScalar(v) && v.kind === 'number' && Math.fround(v.bits) !== v.bits;
     const value = rounds && !this.written(n) ? undefined : v;
@@ -108,53 +121,40 @@ export class KnownValues {
     return value;
   }
 
-  private written(e: ts.Expression): boolean {
+  private written(e: Expression): boolean {
     const n = skipParenNodes(e);
-    if (!ts.isIdentifier(n)) return constantTree(n);
+    if (!isIdentifier(n)) return constantTree(n);
     const d = this.reads.declarationOf(n.text, n);
     return (
       d !== undefined &&
-      ts.isVariableDeclaration(d) &&
-      (ts.getCombinedNodeFlags(d) & ts.NodeFlags.Const) !== 0 &&
+      isVariableDeclaration(d) &&
+      (getCombinedNodeFlags(d) & NodeFlags.Const) !== 0 &&
       this.reads.writtenTypeText(d, d.getSourceFile()) === undefined &&
       d.initializer !== undefined &&
       this.written(d.initializer)
     );
   }
 
-  private leaf(n: ts.Expression): Value {
-    const xs = this.reads.readingsFrom(n);
-    if (xs.length > 0) {
-      const bits = xs[0]!.u32 | 0;
-      return xs.every((x) => holdsBits(x, n) && (x.u32 | 0) === bits)
-        ? scalar('number', bits)
-        : undefined;
-    }
-    const c = this.reads.constNumber(n);
-    return c !== undefined && c === (c | 0) ? scalar('number', c) : undefined;
-  }
-
-  private structural(n: ts.Expression, call: Call | undefined): Value {
-    if (ts.isNonNullExpression(n) || ts.isSatisfiesExpression(n))
-      return this.at(n.expression, call);
-    if (n.kind === ts.SyntaxKind.TrueKeyword) return bool(true);
-    if (n.kind === ts.SyntaxKind.FalseKeyword) return bool(false);
-    if (ts.isIdentifier(n)) return this.named(n, call);
-    if (ts.isPrefixUnaryExpression(n)) return this.prefixed(n, call);
-    if (ts.isBinaryExpression(n)) return this.binary(n, call);
-    if (ts.isConditionalExpression(n)) {
+  private structural(n: Expression, call: Call | undefined): Value {
+    if (isNonNullExpression(n) || isSatisfiesExpression(n)) return this.at(n.expression, call);
+    if (n.kind === SyntaxKind.TrueKeyword) return bool(true);
+    if (n.kind === SyntaxKind.FalseKeyword) return bool(false);
+    if (isIdentifier(n)) return this.named(n, call);
+    if (isPrefixUnaryExpression(n)) return this.prefixed(n, call);
+    if (isBinaryExpression(n)) return this.binary(n, call);
+    if (isConditionalExpression(n)) {
       return this.chosen(n.condition, n.whenTrue, n.whenFalse, call);
     }
-    if (ts.isArrayLiteralExpression(n)) return this.list('array', n.elements, call);
-    if (ts.isPropertyAccessExpression(n)) return this.swizzled(n, call);
-    if (ts.isElementAccessExpression(n)) return this.element(n, call);
-    return ts.isCallExpression(n) ? this.called(n, call) : undefined;
+    if (isArrayLiteralExpression(n)) return this.list('array', n.elements, call);
+    if (isPropertyAccessExpression(n)) return this.swizzled(n, call);
+    if (isElementAccessExpression(n)) return this.element(n, call);
+    return isCallExpression(n) ? this.called(n, call) : undefined;
   }
 
   private chosen(
-    condition: ts.Expression,
-    yes: ts.Expression,
-    no: ts.Expression,
+    condition: Expression,
+    yes: Expression,
+    no: Expression,
     call: Call | undefined,
   ): Value {
     const known = truth(this.at(condition, call));
@@ -162,39 +162,39 @@ export class KnownValues {
     return merged(this.at(yes, call), this.at(no, call));
   }
 
-  private prefixed(n: ts.PrefixUnaryExpression, call: Call | undefined): Value {
+  private prefixed(n: PrefixUnaryExpression, call: Call | undefined): Value {
     const v = this.at(n.operand, call);
-    if (n.operator === ts.SyntaxKind.ExclamationToken) {
+    if (n.operator === SyntaxKind.ExclamationToken) {
       const b = truth(v);
       return bool(b === undefined ? undefined : !b);
     }
-    if (n.operator === ts.SyntaxKind.MinusToken) {
-      return binaryValue(ts.SyntaxKind.MinusToken, scalar('number', 0), v);
+    if (n.operator === SyntaxKind.MinusToken) {
+      return binaryValue(SyntaxKind.MinusToken, scalar('number', 0), v);
     }
-    return n.operator === ts.SyntaxKind.TildeToken
-      ? binaryValue(ts.SyntaxKind.CaretToken, scalar('number', -1), v)
+    return n.operator === SyntaxKind.TildeToken
+      ? binaryValue(SyntaxKind.CaretToken, scalar('number', -1), v)
       : undefined;
   }
 
-  private binary(n: ts.BinaryExpression, call: Call | undefined): Value {
+  private binary(n: BinaryExpression, call: Call | undefined): Value {
     const k = n.operatorToken.kind;
-    if (k >= ts.SyntaxKind.FirstAssignment && k <= ts.SyntaxKind.LastAssignment) return undefined;
+    if (k >= SyntaxKind.FirstAssignment && k <= SyntaxKind.LastAssignment) return undefined;
     const [a, b] = [this.at(n.left, call), this.at(n.right, call)];
-    if (k === ts.SyntaxKind.AmpersandAmpersandToken || k === ts.SyntaxKind.BarBarToken) {
-      const ends = k === ts.SyntaxKind.BarBarToken;
+    if (k === SyntaxKind.AmpersandAmpersandToken || k === SyntaxKind.BarBarToken) {
+      const ends = k === SyntaxKind.BarBarToken;
       const [x, y] = [truth(a), truth(b)];
       return x === ends || y === ends ? bool(ends) : bool(x === undefined ? undefined : y);
     }
     return bool(compared(k, a, b)) ?? binaryValue(k, a, b);
   }
 
-  private list(of: Tuple['of'], items: readonly ts.Expression[], call: Call | undefined): Value {
-    return items.some((e) => ts.isSpreadElement(e) || ts.isOmittedExpression(e))
+  private list(of: Tuple['of'], items: readonly Expression[], call: Call | undefined): Value {
+    return items.some((e) => isSpreadElement(e) || isOmittedExpression(e))
       ? undefined
       : { of, parts: items.map((e) => this.at(e, call)) };
   }
 
-  private swizzled(n: ts.PropertyAccessExpression, call: Call | undefined): Value {
+  private swizzled(n: PropertyAccessExpression, call: Call | undefined): Value {
     if (n.questionDotToken !== undefined || !COMPONENTS.test(n.name.text)) return undefined;
     const v = this.at(n.expression, call);
     if (!isTuple(v) || v.of !== 'vector') return undefined;
@@ -202,20 +202,20 @@ export class KnownValues {
     return parts.length === 1 ? parts[0] : { of: 'vector', parts };
   }
 
-  private indexOf(n: ts.ElementAccessExpression, call: Call | undefined): number | undefined {
+  private indexOf(n: ElementAccessExpression, call: Call | undefined): number | undefined {
     const i = this.at(n.argumentExpression, call);
     return isScalar(i) && i.kind !== 'bool' ? i.bits : undefined;
   }
 
-  private element(n: ts.ElementAccessExpression, call: Call | undefined): Value {
+  private element(n: ElementAccessExpression, call: Call | undefined): Value {
     const v = this.at(n.expression, call);
     const i = this.indexOf(n, call);
     const part = isTuple(v) && i !== undefined ? v.parts[i] : undefined;
     return isTuple(part) && part.of === 'array' ? undefined : part;
   }
 
-  private called(n: ts.CallExpression, call: Call | undefined): Value {
-    if (!ts.isIdentifier(n.expression) || n.questionDotToken !== undefined) return undefined;
+  private called(n: CallExpression, call: Call | undefined): Value {
+    if (!isIdentifier(n.expression) || n.questionDotToken !== undefined) return undefined;
     const name = n.expression.text;
     const args = n.arguments;
     if ((name === 'i32' || name === 'u32') && args.length === 1) {
@@ -224,7 +224,7 @@ export class KnownValues {
     const f = calleeAt(name, n, Infinity);
     if (f !== undefined) return this.returned(f, n, call);
     if (this.reads.declarationOf(name, n) !== undefined) return undefined;
-    if (args.some(ts.isSpreadElement)) return undefined;
+    if (args.some(isSpreadElement)) return undefined;
     if (name === 'select' && args.length === 3) {
       return this.chosen(args[2]!, args[1]!, args[0]!, call);
     }
@@ -239,7 +239,7 @@ export class KnownValues {
 
   private constructed(
     { vector, size }: { readonly vector: 'i32' | 'u32'; readonly size: number },
-    args: readonly ts.Expression[],
+    args: readonly Expression[],
     call: Call | undefined,
   ): Value {
     const component = (v: Value): Value =>
@@ -256,8 +256,8 @@ export class KnownValues {
   }
 
   private returned(
-    f: ts.FunctionLikeDeclaration,
-    site: ts.CallExpression,
+    f: FunctionLikeDeclaration,
+    site: CallExpression,
     from: Call | undefined,
   ): Value {
     if (f.body === undefined || f.typeParameters !== undefined || f.asteriskToken !== undefined) {
@@ -265,7 +265,7 @@ export class KnownValues {
     }
     for (let c = from; c !== undefined; c = c.from) if (c.fn === f) return undefined;
     const call: Call = { fn: f, site, from };
-    const results = ts.isBlock(f.body) ? returnsOf(f.body) : [f.body];
+    const results = isBlock(f.body) ? returnsOf(f.body) : [f.body];
     const [first, ...rest] = results.map((r) => this.at(r, call));
     const v = rest.reduce<Value>(merged, first);
     return writtenResultText(f, f.getSourceFile()) === undefined
@@ -273,20 +273,20 @@ export class KnownValues {
       : heldAs(writtenKind(f.type!), v);
   }
 
-  declared(id: ts.Identifier): boolean {
+  declared(id: Identifier): boolean {
     return this.reads.declarationOf(id.text, id) !== undefined;
   }
 
-  heldBy(id: ts.Identifier): Held | undefined {
+  heldBy(id: Identifier): Held | undefined {
     const d = this.resolve(id.text, id);
     return d !== undefined &&
-      (ts.isVariableDeclaration(d) || ts.isParameter(d)) &&
-      ts.isIdentifier(d.name)
+      (isVariableDeclaration(d) || isParameterDeclaration(d)) &&
+      isIdentifier(d.name)
       ? (d as Held)
       : undefined;
   }
 
-  private readonly resolve = (name: string, at: ts.Node): ts.Node | undefined =>
+  private readonly resolve = (name: string, at: Node): Node | undefined =>
     this.reads.declarationOf(name, at) ?? walkDeclarationOf(name, at);
 
   usesOf(d: Held): Uses {
@@ -295,7 +295,7 @@ export class KnownValues {
     return known;
   }
 
-  private named(id: ts.Identifier, call: Call | undefined): Value {
+  private named(id: Identifier, call: Call | undefined): Value {
     const d = this.heldBy(id);
     if (d === undefined) return undefined;
     const { stores, shared } = this.usesOf(d);
@@ -306,7 +306,7 @@ export class KnownValues {
   private afterStores(
     d: Held,
     stores: readonly Store[],
-    id: ts.Identifier,
+    id: Identifier,
     call: Call | undefined,
   ): Value {
     const fn = enclosingFunction(d.name);
@@ -337,15 +337,15 @@ export class KnownValues {
 
   private stored(d: Held, s: Store, call: Call | undefined): Value {
     const value = this.assigned(s, call);
-    if (ts.isIdentifier(skipParenNodes(s.target))) return this.asHeld(d, value);
+    if (isIdentifier(skipParenNodes(s.target))) return this.asHeld(d, value);
     const target = skipParenNodes(s.target);
-    if (!ts.isPropertyAccessExpression(target) && !ts.isElementAccessExpression(target)) {
+    if (!isPropertyAccessExpression(target) && !isElementAccessExpression(target)) {
       return undefined;
     }
     const root = skipParenNodes(target.expression);
-    const before = ts.isIdentifier(root) ? this.at(root, call) : undefined;
+    const before = isIdentifier(root) ? this.at(root, call) : undefined;
     if (!isTuple(before)) return undefined;
-    const at = ts.isElementAccessExpression(target)
+    const at = isElementAccessExpression(target)
       ? this.indexOf(target, call)
       : /^[xyzwrgba]$/.test(target.name.text)
         ? componentIndex(target.name.text)
@@ -363,12 +363,10 @@ export class KnownValues {
     if (s.operator === undefined) return undefined;
     if (s.value === undefined) {
       const k =
-        s.operator === ts.SyntaxKind.PlusPlusToken
-          ? ts.SyntaxKind.PlusToken
-          : ts.SyntaxKind.MinusToken;
+        s.operator === SyntaxKind.PlusPlusToken ? SyntaxKind.PlusToken : SyntaxKind.MinusToken;
       return binaryValue(k, this.at(s.target, call), scalar('number', 1));
     }
-    if (s.operator === ts.SyntaxKind.EqualsToken) return this.at(s.value, call);
+    if (s.operator === SyntaxKind.EqualsToken) return this.at(s.value, call);
     const base = COMPOUND_BASE.get(s.operator);
     return base === undefined
       ? undefined
@@ -376,11 +374,11 @@ export class KnownValues {
   }
 
   private initial(d: Held, call: Call | undefined): Value {
-    if (!ts.isParameter(d)) {
+    if (!isParameterDeclaration(d)) {
       return d.initializer === undefined ? undefined : this.asHeld(d, this.at(d.initializer, call));
     }
     const given = givenTo(d, call);
-    if (given === undefined) this.free.add(d.parent);
+    if (given === undefined) this.free.add(d.parent as SignatureDeclaration);
     return given?.e === undefined ? undefined : this.asHeld(d, this.at(given.e, given.call));
   }
 

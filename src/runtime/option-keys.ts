@@ -1,3 +1,4 @@
+import type { DeviceOptions } from './device/types.js';
 import { keyRefusal } from './program.js';
 import type { SamplerOptions, TextureOptions } from './resources.js';
 
@@ -19,6 +20,23 @@ const TEXTURE_KEYS: Record<keyof TextureOptions, true> = {
   mipLevelCount: true,
 };
 
+type KeyOfAny<T> = T extends unknown ? keyof T : never;
+
+const DEVICE_KEYS: Record<KeyOfAny<DeviceOptions>, true> = {
+  limits: true,
+  features: true,
+  poolBytes: true,
+  fp64Flavor: true,
+  subgroups: true,
+  timeBudgetMs: true,
+  programs: true,
+  console: true,
+  consoleBytes: true,
+  emit: true,
+  prefer: true,
+  device: true,
+};
+
 function refuseUnknownKey(
   call: string,
   owner: string,
@@ -35,3 +53,6 @@ export const refuseUnknownSamplerKey = (options: object): void =>
 
 export const refuseUnknownTextureKey = (options: object): void =>
   refuseUnknownKey('device.texture()', 'TextureOptions', options, TEXTURE_KEYS);
+
+export const refuseUnknownDeviceKey = (options: object): void =>
+  refuseUnknownKey('createDevice()', 'DeviceOptions', options, DEVICE_KEYS);

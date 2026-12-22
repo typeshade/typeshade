@@ -1,4 +1,5 @@
-import ts from 'typescript';
+import type { Expression, Identifier, Node, SourceFile } from 'typescript/ast';
+import { isIdentifier, isTypeNode } from 'typescript/ast/is';
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 import { TS_CODES } from '../codes.js';
 import { makeDiagnostic, type TsCompilerDiagnostic } from '../diagnostic.js';
@@ -13,15 +14,11 @@ const LITERAL_CLASS = /^ObjectLiteral_\d+\./;
 
 const READS_A_NAME = new Set<string>([TS_CODES.UNKNOWN_NAME, TS_CODES.UNKNOWN_FN]);
 
-function identifierAt(
-  root: ts.Node,
-  sourceFile: ts.SourceFile,
-  start: number,
-): ts.Identifier | undefined {
-  let found: ts.Identifier | undefined;
-  const visit = (node: ts.Node): void => {
-    if (ts.isIdentifier(node) && node.getStart(sourceFile) === start) found = node;
-    else ts.forEachChild(node, visit);
+function identifierAt(root: Node, sourceFile: SourceFile, start: number): Identifier | undefined {
+  let found: Identifier | undefined;
+  const visit = (node: Node): void => {
+    if (isIdentifier(node) && node.getStart(sourceFile) === start) found = node;
+    else node.forEachChild(visit);
   };
   visit(root);
   return found;
@@ -29,26 +26,26 @@ function identifierAt(
 
 function readsALocalOfAFunction(
   error: TsCompilerDiagnostic,
-  node: ts.Expression,
-  sourceFile: ts.SourceFile,
+  node: Expression,
+  sourceFile: SourceFile,
 ): boolean {
   const id = identifierAt(node, sourceFile, error.start);
   const declaration = id === undefined ? undefined : declarationOf(id);
   return declaration !== undefined && functionAround(declaration) !== undefined;
 }
 
-function readsAnEnclosingFunction(node: ts.Expression): boolean {
+function readsAnEnclosingFunction(node: Expression): boolean {
   const own = functionAround(node);
-  const inside = (n: ts.Node): boolean => n.pos >= node.pos && n.end <= node.end;
-  const reads = (at: ts.Node): boolean => {
-    if (ts.isTypeNode(at)) return false;
-    if (ts.isIdentifier(at) && isValueRead(at)) {
+  const inside = (n: Node): boolean => n.pos >= node.pos && n.end <= node.end;
+  const reads = (at: Node): boolean => {
+    if (isTypeNode(at)) return false;
+    if (isIdentifier(at) && isValueRead(at)) {
       const declaration = declarationOf(at);
       if (declaration === undefined || inside(declaration)) return false;
       const around = functionAround(declaration);
       return around !== undefined && around !== own;
     }
-    return ts.forEachChild(at, reads) ?? false;
+    return at.forEachChild(reads) ?? false;
   };
   return reads(node);
 }
@@ -57,7 +54,7 @@ export function lowerLocalDefault(
   stub: FuncDecl,
   i: number,
   final: boolean,
-  node: ts.Expression,
+  node: Expression,
   diagnostics: TsCompilerDiagnostic[],
   lower: (into: TsCompilerDiagnostic[]) => Expr | undefined,
 ): Expr | undefined {
@@ -82,7 +79,7 @@ export function refuseUnsupportedDefault(
   stub: FuncDecl,
   i: number,
   shown: string,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
   const node = unsupportedDefaultOf(stub, i);

@@ -66,7 +66,7 @@ const SHADOWS: readonly Shadow[] = [
   ]),
 ];
 
-const REFUSES: ReadonlySet<unknown> = new Set([2345, 2559]);
+const REFUSES: ReadonlySet<unknown> = new Set([2345, 2559, 2739, 2740, 2741]);
 
 const REFUSED_WHERE_V_IS_A_TYPE_PARAMETER = 'Box<V>';
 

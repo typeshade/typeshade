@@ -1,7 +1,18 @@
-import ts from 'typescript';
-import { carriedParts, genericArgument } from './carried-parts.js';
+import { SyntaxKind } from 'typescript/ast';
+import type { Expression, Node, ReturnStatement } from 'typescript/ast';
+import {
+  isBinaryExpression,
+  isCallExpression,
+  isFunctionLike,
+  isIdentifier,
+  isPrefixUnaryExpression,
+  isReturnStatement,
+  isSourceFile,
+  isVariableDeclaration,
+} from 'typescript/ast/is';
 import { fileFunctionNamed } from '../file-function.js';
 import { declarationOf } from './declaration-of.js';
+import { carriedParts, genericArgument } from './carried-parts.js';
 import {
   constantTree,
   isShift,
@@ -12,24 +23,24 @@ import {
   writtenTypeText,
 } from './written-syntax.js';
 
-export function kindlessSource(node: ts.Expression, depth = 0): boolean {
+export function kindlessSource(node: Expression, depth = 0): boolean {
   const n = skipParenNodes(node);
   const sourceFile = n.getSourceFile();
   if (depth > 16) return false;
-  const part = (e: ts.Expression) =>
+  const part = (e: Expression) =>
     writtenNumber(e) !== undefined || writtenBitTree(e) || inferredInteger(e, depth + 1);
-  if (ts.isBinaryExpression(n)) {
+  if (isBinaryExpression(n)) {
     const k = n.operatorToken.kind;
     if (isShift(k)) {
       return kindlessSource(n.left, depth + 1);
     }
     const op =
-      k === ts.SyntaxKind.PlusToken ||
-      k === ts.SyntaxKind.MinusToken ||
-      k === ts.SyntaxKind.AsteriskToken ||
-      k === ts.SyntaxKind.BarToken ||
-      k === ts.SyntaxKind.AmpersandToken ||
-      k === ts.SyntaxKind.CaretToken;
+      k === SyntaxKind.PlusToken ||
+      k === SyntaxKind.MinusToken ||
+      k === SyntaxKind.AsteriskToken ||
+      k === SyntaxKind.BarToken ||
+      k === SyntaxKind.AmpersandToken ||
+      k === SyntaxKind.CaretToken;
     return (
       op &&
       part(n.left) &&
@@ -38,17 +49,17 @@ export function kindlessSource(node: ts.Expression, depth = 0): boolean {
     );
   }
   if (
-    ts.isPrefixUnaryExpression(n) &&
-    (n.operator === ts.SyntaxKind.MinusToken || n.operator === ts.SyntaxKind.TildeToken)
+    isPrefixUnaryExpression(n) &&
+    (n.operator === SyntaxKind.MinusToken || n.operator === SyntaxKind.TildeToken)
   ) {
     return kindlessSource(n.operand, depth + 1);
   }
-  if (ts.isIdentifier(n)) {
+  if (isIdentifier(n)) {
     const d = declarationOf(n.text, n);
     return (
       d !== undefined &&
-      ts.isVariableDeclaration(d) &&
-      ts.isSourceFile(d.parent.parent.parent) &&
+      isVariableDeclaration(d) &&
+      isSourceFile(d.parent.parent.parent) &&
       writtenTypeText(d, sourceFile) === undefined &&
       d.initializer !== undefined &&
       writtenBitTree(d.initializer)
@@ -58,18 +69,18 @@ export function kindlessSource(node: ts.Expression, depth = 0): boolean {
   if (carried !== undefined) {
     return carried.every((e) => part(e)) && carried.some((e) => kindlessSource(e, depth + 1));
   }
-  if (ts.isCallExpression(n)) {
+  if (isCallExpression(n)) {
     const f = fileFunctionNamed(n.expression);
     if (f?.body === undefined) return false;
     const generic = genericArgument(f, n, sourceFile);
     if (generic !== undefined) return generic !== null && inferredInteger(generic, depth + 1);
     if (writtenResultText(f, sourceFile) !== undefined) return false;
-    const returns: ts.ReturnStatement[] = [];
-    const walk = (x: ts.Node): void => {
-      if (ts.isReturnStatement(x)) returns.push(x);
-      else if (!ts.isFunctionLike(x)) ts.forEachChild(x, walk);
+    const returns: ReturnStatement[] = [];
+    const walk = (x: Node): void => {
+      if (isReturnStatement(x)) returns.push(x);
+      else if (!isFunctionLike(x)) x.forEachChild(walk);
     };
-    ts.forEachChild(f.body, walk);
+    f.body.forEachChild(walk);
     return (
       returns.length > 0 &&
       returns.every((r) => r.expression !== undefined && inferredInteger(r.expression, depth + 1))
@@ -78,36 +89,35 @@ export function kindlessSource(node: ts.Expression, depth = 0): boolean {
   return false;
 }
 
-function inferredInteger(node: ts.Expression, depth: number): boolean {
+function inferredInteger(node: Expression, depth: number): boolean {
   const n = skipParenNodes(node);
   if (depth > 16) return false;
   if (writtenBitTree(n) || kindlessSource(n, depth + 1)) return true;
-  const part = (e: ts.Expression) =>
-    writtenNumber(e) !== undefined || inferredInteger(e, depth + 1);
+  const part = (e: Expression) => writtenNumber(e) !== undefined || inferredInteger(e, depth + 1);
   const carried = carriedParts(n);
   if (carried !== undefined) {
     return carried.every(part) && carried.some((e) => inferredInteger(e, depth + 1));
   }
-  if (ts.isBinaryExpression(n)) {
+  if (isBinaryExpression(n)) {
     const k = n.operatorToken.kind;
     if (isShift(k)) {
       return inferredInteger(n.left, depth + 1);
     }
     const op =
-      k === ts.SyntaxKind.PlusToken ||
-      k === ts.SyntaxKind.MinusToken ||
-      k === ts.SyntaxKind.AsteriskToken ||
-      k === ts.SyntaxKind.PercentToken ||
-      k === ts.SyntaxKind.BarToken ||
-      k === ts.SyntaxKind.AmpersandToken ||
-      k === ts.SyntaxKind.CaretToken;
+      k === SyntaxKind.PlusToken ||
+      k === SyntaxKind.MinusToken ||
+      k === SyntaxKind.AsteriskToken ||
+      k === SyntaxKind.PercentToken ||
+      k === SyntaxKind.BarToken ||
+      k === SyntaxKind.AmpersandToken ||
+      k === SyntaxKind.CaretToken;
     return op && part(n.left) && part(n.right) && (!constantTree(n.left) || !constantTree(n.right));
   }
-  if (ts.isIdentifier(n)) {
+  if (isIdentifier(n)) {
     const d = declarationOf(n.text, n);
     return (
       d !== undefined &&
-      ts.isVariableDeclaration(d) &&
+      isVariableDeclaration(d) &&
       writtenTypeText(d, n.getSourceFile()) === undefined &&
       d.initializer !== undefined &&
       inferredInteger(d.initializer, depth + 1)

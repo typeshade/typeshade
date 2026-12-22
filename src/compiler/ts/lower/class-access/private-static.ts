@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { Node, SourceFile } from 'typescript/ast';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { LoweringScope } from '../../context.js';
 import { isPrivateName } from '../../class-names/member-names.js';
@@ -6,13 +6,14 @@ import { privateOwner } from '../../class-names/private-owner.js';
 import { emittedClassName, writtenOwner } from '../../class-names/static-fields.js';
 import { inheritedPrivateStatic } from '../static-field-access.js';
 import type { ClassFunction } from '../class-methods/model.js';
-import { declaringClass, pushDiag } from './checks.js';
+import { pushDiag } from './checks.js';
+import { declaringClassOf } from '../class-methods/model.js';
 
 export function checkPrivateStatic(
   owner: string,
   written: string,
-  at: ts.Node,
-  sourceFile: ts.SourceFile,
+  at: Node,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   scope?: LoweringScope,
 ): boolean {
@@ -36,12 +37,12 @@ export function checkPrivateStatic(
 export function checkInheritedPrivateStatic(
   cf: ClassFunction,
   owner: string,
-  at: ts.Node,
-  sourceFile: ts.SourceFile,
+  at: Node,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
   if (cf.kind !== 'static' || cf.member === undefined || !isPrivateName(cf.member)) return true;
-  const cls = declaringClass(cf);
+  const cls = declaringClassOf(cf);
   const declaredIn = cls === undefined ? undefined : emittedClassName(cls);
   if (declaredIn === undefined || declaredIn === owner) return true;
   pushDiag(

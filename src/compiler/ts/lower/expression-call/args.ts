@@ -1,10 +1,12 @@
+import { readsUntypedInteger } from '../../untyped-integer.js';
 import {
   abstractLiteralOf,
   besideI32Readings,
   isAbstractRead,
   noteIntegerRead,
 } from '../../abstract-const.js';
-import ts from 'typescript';
+import type { CallExpression, Expression, SourceFile } from 'typescript/ast';
+import { isNumericLiteral, isPrefixUnaryExpression } from 'typescript/ast/is';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
@@ -22,7 +24,7 @@ import { TS_CODES } from '../../codes.js';
 import { noteDemand } from '../../use-inference.js';
 import { pushDiag } from '../push-diag.js';
 
-export const absPeerKey = (a: Expr, arg: ts.Expression, callee: string): string =>
+export const absPeerKey = (a: Expr, arg: Expression, callee: string): string =>
   callee === 'abs' &&
   /^vec[234]<i32>$/.test(typeKey(a.type)) &&
   besideI32Readings(arg, callee)?.noEdit === true
@@ -53,9 +55,9 @@ export function vecArg(
   id: string,
   tex: Extract<ShaderType, { kind: 'texture' | 'depth-texture' | 'storage-texture' }>,
   arg: Expr,
-  node: ts.Expression,
+  node: Expression,
   what: 'coordinate' | 'gradient',
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
   const want =
@@ -103,12 +105,12 @@ export function vecArg(
   return false;
 }
 
-function isBareNumber(node: ts.Expression): boolean {
-  const inner = ts.isPrefixUnaryExpression(node) ? node.operand : node;
-  return ts.isNumericLiteral(inner) || isAbstractRead(inner);
+function isBareNumber(node: Expression): boolean {
+  const inner = isPrefixUnaryExpression(node) ? node.operand : node;
+  return isNumericLiteral(inner) || isAbstractRead(inner);
 }
 
-function argText(node: ts.Expression, sourceFile: ts.SourceFile): string {
+function argText(node: Expression, sourceFile: SourceFile): string {
   const text = node.getText(sourceFile).replace(/\s+/g, ' ').trim();
   return text.length > 24 ? `${text.slice(0, 24).trimEnd()}…` : text;
 }
@@ -116,9 +118,9 @@ function argText(node: ts.Expression, sourceFile: ts.SourceFile): string {
 export function floatArg(
   id: string,
   arg: Expr,
-  node: ts.Expression,
+  node: Expression,
   what: string,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   const lit = foldNumericLit(arg);
@@ -151,28 +153,28 @@ function wholeNumberMessage(what: string, value: number): string {
   );
 }
 
-function armsOf(arg: Expr, node: ts.Expression): ts.Expression | undefined {
+function armsOf(arg: Expr, node: Expression): Expression | undefined {
   const inner = stripParens(node);
   return arg.op === 'select' && selectArmNodes(arg, inner) !== undefined ? inner : undefined;
 }
 
-export function retargetPositionArms(arg: Expr, node: ts.Expression, want: ShaderType): Expr {
+export function retargetPositionArms(arg: Expr, node: Expression, want: ShaderType): Expr {
   const inner = armsOf(arg, node);
   return inner === undefined ? arg : retargetIntLit(arg, inner, want);
 }
 
 function takePositionArms(
   arg: Expr,
-  node: ts.Expression,
+  node: Expression,
   want: ShaderType,
   what: string,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   const inner = armsOf(arg, node);
   if (inner === undefined) return arg;
   if (reportIntLitRange(arg, inner, want, sourceFile, diagnostics)) return undefined;
-  const retargeted = retargetIntLit(arg, inner, want);
+  const retargeted = readsUntypedInteger(arg) ? arg : retargetIntLit(arg, inner, want);
   const key = typeKey(retargeted.type);
   if (key !== 'i32' && key !== 'u32') return arg;
   const negative = negativeLiteralArm(retargeted);
@@ -190,10 +192,10 @@ function takePositionArms(
 export function intArg(
   id: string,
   argWritten: Expr,
-  node: ts.Expression,
+  node: Expression,
   want: ShaderType,
   what: string,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   const arg = takePositionArms(argWritten, node, want, what, sourceFile, diagnostics);
@@ -237,8 +239,8 @@ export function intArg(
 export function dimsArgs(
   id: string,
   args: readonly Expr[],
-  node: ts.CallExpression,
-  sourceFile: ts.SourceFile,
+  node: CallExpression,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr[] | undefined {
   if (args.length === 1) return [...args];
@@ -269,8 +271,8 @@ export function arity(
   id: string,
   args: readonly Expr[],
   want: number,
-  node: ts.CallExpression,
-  sourceFile: ts.SourceFile,
+  node: CallExpression,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
   if (args.length === want) return true;

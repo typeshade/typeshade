@@ -1,4 +1,10 @@
-import ts from 'typescript';
+import type { Node, ParameterDeclaration, SourceFile } from 'typescript/ast';
+import {
+  isFunctionLike,
+  isIdentifier,
+  isObjectLiteralElement,
+  isParameterDeclaration,
+} from 'typescript/ast/is';
 import { shiftParamDefaults } from '../param-defaults.js';
 import type { Expr, FuncDecl } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
@@ -46,26 +52,26 @@ export interface CaptureBinding {
   readonly byName: boolean;
 }
 
-export function capturedName(key: ts.Node): string {
-  const n = (key as { name?: ts.Node }).name;
-  return n !== undefined && ts.isIdentifier(n) ? n.text : '?';
+export function capturedName(key: Node): string {
+  const n = (key as { name?: Node }).name;
+  return n !== undefined && isIdentifier(n) ? n.text : '?';
 }
 
-function hasObjectBetween(from: ts.Node, around: ts.Node): boolean {
+function hasObjectBetween(from: Node, around: Node): boolean {
   for (let at = from.parent; at !== undefined && at !== around; at = at.parent) {
-    if (ts.isObjectLiteralElement(at) && ts.isFunctionLike(at)) return true;
+    if (isObjectLiteralElement(at) && isFunctionLike(at)) return true;
   }
   return false;
 }
 
-export type Around = ReadonlyMap<ts.Node, FuncDecl>;
+export type Around = ReadonlyMap<Node, FuncDecl>;
 
 export const handedParameters = (around: Around): Around =>
-  new Map([...around].filter(([node]) => ts.isParameter(node)));
+  new Map([...around].filter(([node]) => isParameterDeclaration(node)));
 
 export const handedTargets = (
-  targets: readonly { readonly param: ts.ParameterDeclaration; readonly fn: FuncDecl }[],
-): [ts.Node, FuncDecl][] => targets.map((t) => [t.param, t.fn]);
+  targets: readonly { readonly param: ParameterDeclaration; readonly fn: FuncDecl }[],
+): [Node, FuncDecl][] => targets.map((t) => [t.param, t.fn]);
 
 export function liftCaptures(
   lifted: readonly Lifted[],
@@ -73,11 +79,11 @@ export function liftCaptures(
   file: FileFunctions,
 ): void {
   const isLocalFunction = declaresFunction;
-  const handedTo = (l: Lifted, param: ts.Node): FuncDecl | undefined =>
-    ts.isParameter(param) ? l.around.get(param) : undefined;
+  const handedTo = (l: Lifted, param: Node): FuncDecl | undefined =>
+    isParameterDeclaration(param) ? l.around.get(param) : undefined;
   const capturesOf = (fn: FuncDecl | undefined): readonly CaptureKey[] =>
     fn === undefined ? [] : (file.captures.get(fn.name) ?? []);
-  const at = new Map<FuncDecl, Map<ts.Node, Lifted>>();
+  const at = new Map<FuncDecl, Map<Node, Lifted>>();
   for (const l of lifted) {
     const owner = callees.get(l.fn.ownerName);
     if (owner === undefined) continue;
@@ -85,7 +91,7 @@ export function liftCaptures(
     if (mine === undefined) at.set(owner, (mine = new Map()));
     mine.set(l.fn.decl, l);
   }
-  const byDecl = new Map<ts.Node, Lifted>(lifted.map((l) => [l.fn.decl, l]));
+  const byDecl = new Map<Node, Lifted>(lifted.map((l) => [l.fn.decl, l]));
   const keys = new Map<Lifted, CaptureKey[]>();
   const uses = new Map<Lifted, ClosureUse>();
   for (const l of lifted) {
@@ -258,8 +264,8 @@ export function captureBindings(
 export function captureArguments(
   callee: FuncDecl,
   written: string,
-  node: ts.Node,
-  sourceFile: ts.SourceFile,
+  node: Node,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr[] | undefined {

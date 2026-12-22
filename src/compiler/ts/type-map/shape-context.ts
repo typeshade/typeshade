@@ -1,26 +1,32 @@
-import ts from 'typescript';
+import type { Node, SourceFile, TypeLiteralNode, TypeNode } from 'typescript/ast';
+import {
+  isIdentifier,
+  isParameterDeclaration,
+  isTypeReferenceNode,
+  isVariableDeclaration,
+} from 'typescript/ast/is';
 
 function candidateOf(
-  type: ts.TypeNode | undefined,
+  type: TypeNode | undefined,
   candidates: readonly string[],
 ): string | undefined {
-  if (type === undefined || !ts.isTypeReferenceNode(type) || !ts.isIdentifier(type.typeName))
+  if (type === undefined || !isTypeReferenceNode(type) || !isIdentifier(type.typeName))
     return undefined;
   const name = type.typeName.text;
   return candidates.includes(name) ? name : undefined;
 }
 
 function declaredName(
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   name: string,
   candidates: readonly string[],
 ): string | undefined {
   let found: string | undefined;
-  const visit = (node: ts.Node): void => {
+  const visit = (node: Node): void => {
     if (found !== undefined) return;
     if (
-      (ts.isParameter(node) || ts.isVariableDeclaration(node)) &&
-      ts.isIdentifier(node.name) &&
+      (isParameterDeclaration(node) || isVariableDeclaration(node)) &&
+      isIdentifier(node.name) &&
       node.name.text === name
     )
       found = candidateOf(node.type, candidates);
@@ -31,16 +37,16 @@ function declaredName(
 }
 
 export function namedByContext(
-  literal: ts.TypeLiteralNode,
+  literal: TypeLiteralNode,
   candidates: readonly string[],
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
 ): readonly string[] {
   const parent = literal.parent;
   if (
-    (ts.isVariableDeclaration(parent) || ts.isParameter(parent)) &&
+    (isVariableDeclaration(parent) || isParameterDeclaration(parent)) &&
     parent.type === literal &&
     parent.initializer !== undefined &&
-    ts.isIdentifier(parent.initializer)
+    isIdentifier(parent.initializer)
   ) {
     const named = declaredName(sourceFile, parent.initializer.text, candidates);
     return named === undefined ? [] : [named];

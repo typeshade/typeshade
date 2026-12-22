@@ -1,10 +1,12 @@
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import { placeOf } from '../place-of.js';
-import ts from 'typescript';
+import type { Expression, SourceFile, StringLiteralLikeNode } from 'typescript/ast';
+import { isBinaryExpression, isNumericLiteral, isPrefixUnaryExpression } from 'typescript/ast/is';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { authorTypeText } from '../../context.js';
+import type { BinaryParts } from './binary-parts.js';
 import { pushDiag } from '../push-diag.js';
 import { TS_CODES } from '../../codes.js';
 import { keyTypeText, keysOf, sameKeys } from '../../key-types.js';
@@ -12,9 +14,9 @@ import { skipParens } from './parentheses.js';
 import { isEqualityOperator } from './operators.js';
 
 export function keyLiteral(
-  node: ts.StringLiteralLike,
+  node: StringLiteralLikeNode,
   t: ShaderType,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   const keys = keysOf(t)!;
@@ -22,7 +24,7 @@ export function keyLiteral(
   if (id < 0) {
     const p = node.parent;
     const at =
-      ts.isBinaryExpression(p) && isEqualityOperator(p.operatorToken.kind) ? p : placeOf(node);
+      isBinaryExpression(p) && isEqualityOperator(p.operatorToken.kind) ? p : placeOf(node);
     pushDiag(
       diagnostics,
       sourceFile,
@@ -37,22 +39,22 @@ export function keyLiteral(
 }
 
 export function refuseKeyOperands(
-  node: ts.BinaryExpression,
+  parts: BinaryParts,
   a: ShaderType,
   b: ShaderType,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
   const ka = keysOf(a);
   const kb = keysOf(b);
   if (ka === undefined && kb === undefined) return false;
-  const op = node.operatorToken.getText(sourceFile);
-  if (!isEqualityOperator(node.operatorToken.kind)) {
+  const op = parts.operatorText;
+  if (!isEqualityOperator(parts.operator)) {
     const keys = (ka ?? kb)!;
     pushDiag(
       diagnostics,
       sourceFile,
-      node,
+      parts.site,
       `A value of ${keyTypeText(keys)} is one of its members, and "${op}" has nothing to do ` +
         `with one: compare it with === or !==, or switch over it.`,
       TS_CODES.TYPE_MISMATCH,
@@ -67,7 +69,7 @@ export function refuseKeyOperands(
   pushDiag(
     diagnostics,
     sourceFile,
-    node,
+    parts.site,
     `"${op}" compares ${text(a)} with ${text(b)}, and the two have no value in common. ` +
       `Compare a key with a member of its own union.`,
     TS_CODES.TYPE_MISMATCH,
@@ -75,9 +77,8 @@ export function refuseKeyOperands(
   return true;
 }
 
-export const isNumberLiteral = (e: ts.Expression): boolean =>
-  ts.isNumericLiteral(e) ||
-  (ts.isPrefixUnaryExpression(e) && ts.isNumericLiteral(skipParens(e.operand)));
+export const isNumberLiteral = (e: Expression): boolean =>
+  isNumericLiteral(e) || (isPrefixUnaryExpression(e) && isNumericLiteral(skipParens(e.operand)));
 
 export function keysDisagree(want: ShaderType | undefined, got: ShaderType): boolean {
   if (want === undefined || typeKey(want) !== 'u32' || typeKey(got) !== 'u32') return false;
@@ -110,9 +111,9 @@ export function keyMismatchSentence(
 
 export function refuseKeyMismatch(
   value: Expr,
-  node: ts.Expression,
+  node: Expression,
   contextual: ShaderType | undefined,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
   if (!keysDisagree(contextual, value.type)) return false;

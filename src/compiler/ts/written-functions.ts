@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { Node, SourceFile } from 'typescript/ast';
 import type { FuncDecl } from '../../core/ir/nodes.js';
 import { THIS_CAPTURE } from './context.js';
 import type { CaptureKey } from './file-functions.js';
@@ -6,6 +6,7 @@ import { functionAround } from './lower/closures.js';
 import { capturedName } from './lower/local-functions/captures.js';
 import { classFunctionOf } from './lower/class-methods/model.js';
 import { writtenFunctionOf } from './namespaces.js';
+import { fileRunTable } from './source-file/run-state.js';
 
 export interface WrittenParameter {
   readonly name: string;
@@ -17,11 +18,11 @@ export interface WrittenFunction {
   readonly params: readonly WrittenParameter[];
 }
 
-const byFile = new WeakMap<ts.SourceFile, ReadonlyMap<string, WrittenFunction>>();
+const byFile = fileRunTable<ReadonlyMap<string, WrittenFunction>>();
 
 const OBJECT: WrittenParameter = { name: 'this', from: 'object' };
 
-function isAround(variable: ts.Node, f: FuncDecl): boolean {
+function isAround(variable: Node, f: FuncDecl): boolean {
   const owner = functionAround(variable);
   return (
     owner !== undefined &&
@@ -43,7 +44,7 @@ function parametersOf(f: FuncDecl, captured: readonly CaptureKey[]): WrittenPara
 }
 
 export function recordWrittenFunctions(
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   funcs: FuncDecl[],
   captures: ReadonlyMap<string, readonly CaptureKey[]>,
 ): FuncDecl[] {
@@ -60,6 +61,5 @@ export function recordWrittenFunctions(
   return funcs;
 }
 
-export const writtenFunctionsOf = (
-  sourceFile: ts.SourceFile,
-): ReadonlyMap<string, WrittenFunction> => byFile.get(sourceFile) ?? new Map();
+export const writtenFunctionsOf = (sourceFile: SourceFile): ReadonlyMap<string, WrittenFunction> =>
+  byFile.get(sourceFile) ?? new Map();

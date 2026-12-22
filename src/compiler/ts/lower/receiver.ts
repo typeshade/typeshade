@@ -1,4 +1,5 @@
-import ts from 'typescript';
+import { isPropertyAccessExpression } from 'typescript/ast/is';
+import type { Expression, PropertyAccessExpression, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../core/ir/nodes.js';
 import type { LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
@@ -6,8 +7,8 @@ import type { TsCompilerDiagnostic } from '../diagnostic.js';
 export type ReceiverRead = (into: TsCompilerDiagnostic[]) => Expr | undefined;
 
 function takeWithin(
-  node: ts.Expression,
-  sourceFile: ts.SourceFile,
+  node: Expression,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   before: number,
 ): TsCompilerDiagnostic[] {
@@ -21,8 +22,8 @@ function takeWithin(
 }
 
 export function receiverOf(
-  node: ts.PropertyAccessExpression,
-  sourceFile: ts.SourceFile,
+  node: PropertyAccessExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): ReceiverRead {
@@ -43,12 +44,12 @@ export function receiverOf(
 }
 
 export function calleeReceiver(
-  callee: ts.Expression,
-  sourceFile: ts.SourceFile,
+  callee: Expression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): ReceiverRead | undefined {
-  return ts.isPropertyAccessExpression(callee)
+  return isPropertyAccessExpression(callee)
     ? receiverOf(callee, sourceFile, scope, diagnostics)
     : undefined;
 }

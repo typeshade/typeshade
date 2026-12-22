@@ -1,4 +1,23 @@
-import ts from 'typescript';
+import type {
+  CallExpression,
+  Expression,
+  Node,
+  ObjectLiteralExpression,
+  PropertyName,
+  SourceFile,
+} from 'typescript/ast';
+import {
+  isComputedPropertyName,
+  isIdentifier,
+  isLiteralTypeNode,
+  isNumericLiteral,
+  isObjectLiteralExpression,
+  isPrefixUnaryExpression,
+  isPropertyAssignment,
+  isStringLiteral,
+  isNoSubstitutionTemplateLiteral,
+  isSpreadAssignment,
+} from 'typescript/ast/is';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { makeDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
@@ -16,7 +35,7 @@ type SlotPart = keyof CallSlot;
 type NextBinding = (group: number) => number;
 
 interface Unreadable {
-  readonly at: ts.Node;
+  readonly at: Node;
   readonly part: SlotPart | undefined;
 }
 
@@ -25,43 +44,43 @@ interface SlotReading {
   readonly unreadable: Unreadable[];
 }
 
-const isUndefined = (e: ts.Expression): boolean => ts.isIdentifier(e) && e.text === 'undefined';
+const isUndefined = (e: Expression): boolean => isIdentifier(e) && e.text === 'undefined';
 
-function slotNumber(e: ts.Expression): number | undefined {
+function slotNumber(e: Expression): number | undefined {
   const written = bare(e);
-  if (!ts.isNumericLiteral(written) || !/^\d+$/.test(written.text)) return undefined;
+  if (!isNumericLiteral(written) || !/^\d+$/.test(written.text)) return undefined;
   const value = Number(written.text);
   return value <= GROUP_LARGEST ? value : undefined;
 }
 
-function readPart(reading: SlotReading, part: SlotPart, value: ts.Expression): void {
+function readPart(reading: SlotReading, part: SlotPart, value: Expression): void {
   if (isUndefined(bare(value))) return;
   const read = slotNumber(value);
   reading.slot[part] = read;
   if (read === undefined) reading.unreadable.push({ at: value, part });
 }
 
-function writtenKey(name: ts.PropertyName | undefined): string | undefined {
+function writtenKey(name: PropertyName | undefined): string | undefined {
   if (name === undefined) return undefined;
-  if (!ts.isComputedPropertyName(name)) return name.text;
+  if (!isComputedPropertyName(name)) return name.text;
   const key = bare(name.expression);
-  return ts.isStringLiteralLike(key) ? key.text : undefined;
+  return isStringLiteral(key) || isNoSubstitutionTemplateLiteral(key) ? key.text : undefined;
 }
 
-function readOptions(reading: SlotReading, options: ts.ObjectLiteralExpression): void {
+function readOptions(reading: SlotReading, options: ObjectLiteralExpression): void {
   for (const prop of options.properties) {
-    const part = writtenKey(prop.name);
+    const part = isSpreadAssignment(prop) ? undefined : writtenKey(prop.name);
     if (part === undefined) {
       reading.unreadable.push({ at: prop, part: undefined });
       continue;
     }
     if (part !== 'group' && part !== 'binding') continue;
-    if (ts.isPropertyAssignment(prop)) readPart(reading, part, prop.initializer);
+    if (isPropertyAssignment(prop)) readPart(reading, part, prop.initializer);
     else reading.unreadable.push({ at: prop, part });
   }
 }
 
-function readSlot(call: ts.CallExpression): SlotReading {
+function readSlot(call: CallExpression): SlotReading {
   const reading: SlotReading = {
     slot: { group: undefined, binding: undefined },
     unreadable: [],
@@ -70,7 +89,7 @@ function readSlot(call: ts.CallExpression): SlotReading {
   if (first === undefined) return reading;
   const second = last === undefined || isUndefined(bare(last)) ? undefined : last;
   const options = bare(first);
-  if (ts.isObjectLiteralExpression(options)) {
+  if (isObjectLiteralExpression(options)) {
     readOptions(reading, options);
     if (second === undefined) return reading;
     reading.slot.binding ??= slotNumber(second);
@@ -79,7 +98,7 @@ function readSlot(call: ts.CallExpression): SlotReading {
     if (isUndefined(options)) reading.unreadable.push({ at: first, part: 'group' });
     else readPart(reading, 'group', first);
     readPart(reading, 'binding', second);
-  } else if (ts.isNumericLiteral(options) || ts.isPrefixUnaryExpression(options)) {
+  } else if (isNumericLiteral(options) || isPrefixUnaryExpression(options)) {
     readPart(reading, 'binding', first);
   } else if (!isUndefined(options)) {
     reading.unreadable.push({ at: first, part: undefined });
@@ -93,19 +112,19 @@ function freeGroup(binding: number | undefined, nextBindingIn: NextBinding): num
   return group;
 }
 
-function accessWritten(call: ts.CallExpression): string | undefined {
+function accessWritten(call: CallExpression): string | undefined {
   const typed = call.typeArguments?.[1];
   if (typed !== undefined)
-    return ts.isLiteralTypeNode(typed) && ts.isStringLiteral(typed.literal)
+    return isLiteralTypeNode(typed) && isStringLiteral(typed.literal)
       ? typed.literal.text
       : 'read_write';
   const options = call.arguments[0] === undefined ? undefined : bare(call.arguments[0]);
-  return options !== undefined && ts.isObjectLiteralExpression(options)
+  return options !== undefined && isObjectLiteralExpression(options)
     ? accessOption(options).accessWord
     : undefined;
 }
 
-function typesText(call: ts.CallExpression, sourceFile: ts.SourceFile): string {
+function typesText(call: CallExpression, sourceFile: SourceFile): string {
   const value = call.typeArguments?.[0]?.getText(sourceFile) ?? '';
   const word = accessWritten(call);
   if (call.expression.getText(sourceFile) !== 'storage' || word === undefined) return value;
@@ -114,8 +133,8 @@ function typesText(call: ts.CallExpression, sourceFile: ts.SourceFile): string {
 
 function slotRefusal(
   name: string,
-  call: ts.CallExpression,
-  sourceFile: ts.SourceFile,
+  call: CallExpression,
+  sourceFile: SourceFile,
   { slot, unreadable }: SlotReading,
   nextBindingIn: NextBinding,
 ): string {
@@ -142,8 +161,8 @@ function slotRefusal(
 
 export function readCallSlot(
   name: string,
-  call: ts.CallExpression,
-  sourceFile: ts.SourceFile,
+  call: CallExpression,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   nextBindingIn: NextBinding,
 ): CallSlot | 'refused' {

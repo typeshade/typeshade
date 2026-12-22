@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
 
 export type Kind = 'i32' | 'u32' | 'number' | 'bool';
 
@@ -62,39 +62,39 @@ export function merged(a: Value, b: Value): Value {
     : { kind, bits: a.bits, converted: a.converted || b.converted };
 }
 
-const SHIFTS: ReadonlySet<ts.SyntaxKind> = new Set([
-  ts.SyntaxKind.LessThanLessThanToken,
-  ts.SyntaxKind.GreaterThanGreaterThanToken,
+const SHIFTS: ReadonlySet<SyntaxKind> = new Set([
+  SyntaxKind.LessThanLessThanToken,
+  SyntaxKind.GreaterThanGreaterThanToken,
 ]);
 
-function integerOp(k: ts.SyntaxKind, x: number, y: number, unsigned: boolean): number | undefined {
+function integerOp(k: SyntaxKind, x: number, y: number, unsigned: boolean): number | undefined {
   switch (k) {
-    case ts.SyntaxKind.PlusToken:
+    case SyntaxKind.PlusToken:
       return x + y;
-    case ts.SyntaxKind.MinusToken:
+    case SyntaxKind.MinusToken:
       return x - y;
-    case ts.SyntaxKind.AsteriskToken:
+    case SyntaxKind.AsteriskToken:
       return Math.imul(x, y);
-    case ts.SyntaxKind.BarToken:
+    case SyntaxKind.BarToken:
       return x | y;
-    case ts.SyntaxKind.AmpersandToken:
+    case SyntaxKind.AmpersandToken:
       return x & y;
-    case ts.SyntaxKind.CaretToken:
+    case SyntaxKind.CaretToken:
       return x ^ y;
-    case ts.SyntaxKind.LessThanLessThanToken:
+    case SyntaxKind.LessThanLessThanToken:
       return y >= 0 && y < 32 ? x << y : undefined;
-    case ts.SyntaxKind.GreaterThanGreaterThanToken:
+    case SyntaxKind.GreaterThanGreaterThanToken:
       return y >= 0 && y < 32 ? (unsigned ? x >>> y : x >> y) : undefined;
-    case ts.SyntaxKind.SlashToken:
+    case SyntaxKind.SlashToken:
       return y === 0 || unsigned ? undefined : Math.trunc(x / y);
-    case ts.SyntaxKind.PercentToken:
+    case SyntaxKind.PercentToken:
       return y === 0 || unsigned ? undefined : x % y;
     default:
       return undefined;
   }
 }
 
-function scalarBinary(k: ts.SyntaxKind, a: Value, b: Value): Value {
+function scalarBinary(k: SyntaxKind, a: Value, b: Value): Value {
   if (!isScalar(a) || !isScalar(b) || a.kind === 'bool' || b.kind === 'bool') return undefined;
   const kind = SHIFTS.has(k) ? a.kind : commonKind(a.kind, b.kind);
   if (kind === undefined || kind === 'number') return undefined;
@@ -102,7 +102,7 @@ function scalarBinary(k: ts.SyntaxKind, a: Value, b: Value): Value {
   return r === undefined ? undefined : scalar(kind, r, true);
 }
 
-export function binaryValue(k: ts.SyntaxKind, a: Value, b: Value): Value {
+export function binaryValue(k: SyntaxKind, a: Value, b: Value): Value {
   if (!isTuple(a) && !isTuple(b)) return scalarBinary(k, a, b);
   if ((isTuple(a) && a.of === 'array') || (isTuple(b) && b.of === 'array')) return undefined;
   if (isTuple(a) && isTuple(b) && a.parts.length !== b.parts.length) return undefined;
@@ -114,7 +114,7 @@ export function binaryValue(k: ts.SyntaxKind, a: Value, b: Value): Value {
   };
 }
 
-export function compared(k: ts.SyntaxKind, a: Value, b: Value): boolean | undefined {
+export function compared(k: SyntaxKind, a: Value, b: Value): boolean | undefined {
   if (!isScalar(a) || !isScalar(b)) return undefined;
   const kind = commonKind(a.kind, b.kind);
   if (kind === undefined || kind === 'bool') return undefined;
@@ -122,19 +122,19 @@ export function compared(k: ts.SyntaxKind, a: Value, b: Value): boolean | undefi
     return undefined;
   const [x, y] = kind === 'u32' ? [a.bits >>> 0, b.bits >>> 0] : [a.bits, b.bits];
   switch (k) {
-    case ts.SyntaxKind.EqualsEqualsToken:
-    case ts.SyntaxKind.EqualsEqualsEqualsToken:
+    case SyntaxKind.EqualsEqualsToken:
+    case SyntaxKind.EqualsEqualsEqualsToken:
       return x === y;
-    case ts.SyntaxKind.ExclamationEqualsToken:
-    case ts.SyntaxKind.ExclamationEqualsEqualsToken:
+    case SyntaxKind.ExclamationEqualsToken:
+    case SyntaxKind.ExclamationEqualsEqualsToken:
       return x !== y;
-    case ts.SyntaxKind.LessThanToken:
+    case SyntaxKind.LessThanToken:
       return x < y;
-    case ts.SyntaxKind.LessThanEqualsToken:
+    case SyntaxKind.LessThanEqualsToken:
       return x <= y;
-    case ts.SyntaxKind.GreaterThanToken:
+    case SyntaxKind.GreaterThanToken:
       return x > y;
-    case ts.SyntaxKind.GreaterThanEqualsToken:
+    case SyntaxKind.GreaterThanEqualsToken:
       return x >= y;
     default:
       return undefined;

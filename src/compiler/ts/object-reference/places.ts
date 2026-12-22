@@ -1,27 +1,77 @@
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type {
+  CallExpression,
+  EntityName,
+  Expression,
+  FunctionDeclaration,
+  Identifier,
+  Node,
+  QualifiedName,
+  SourceFile,
+  TypeNode,
+  VariableDeclarationList,
+} from 'typescript/ast';
+import {
+  isArrayLiteralExpression,
+  isArrayTypeNode,
+  isAsExpression,
+  isBinaryExpression,
+  isBlock,
+  isCaseClause,
+  isClassDeclaration,
+  isClassLikeDeclaration,
+  isDefaultClause,
+  isElementAccessExpression,
+  isForInStatement,
+  isForOfStatement,
+  isForStatement,
+  isIdentifier,
+  isInterfaceDeclaration,
+  isLiteralTypeNode,
+  isModuleBlock,
+  isModuleDeclaration,
+  isNonNullExpression,
+  isOmittedExpression,
+  isParenthesizedExpression,
+  isParenthesizedTypeNode,
+  isPostfixUnaryExpression,
+  isPrefixUnaryExpression,
+  isPropertyAccessExpression,
+  isQualifiedName,
+  isSatisfiesExpression,
+  isSourceFile,
+  isSpreadElement,
+  isTupleTypeNode,
+  isTypeAliasDeclaration,
+  isTypeLiteralNode,
+  isTypeReferenceNode,
+  isUnionTypeNode,
+  isVariableDeclarationList,
+  isVariableStatement,
+} from 'typescript/ast/is';
 import { fileFunctionNamed } from '../file-function.js';
 import { namespaceClassAt } from '../namespaces.js';
 import { isReadonlyArrayOperator } from '../type-map/readonly-array.js';
+import { isCodeSignature } from '../syntax/code-signature.js';
 
 const VALUE_TYPE =
   /^(f16|f32|f64|i32|u32|bool|number|boolean|string|Map|Set|ReadonlyMap|ReadonlySet|vec[234][fiuh]?|mat[234]x[234][fh]?|mat[234][fh]?|atomic|texture\w*|sampler\w*|builtin|location)$/;
 
-function startsAtANamespace(name: ts.QualifiedName): boolean {
-  let root: ts.EntityName = name;
-  while (ts.isQualifiedName(root)) root = root.left;
+function startsAtANamespace(name: QualifiedName): boolean {
+  let root: EntityName = name;
+  while (isQualifiedName(root)) root = root.left;
   const { text } = root;
-  for (let at: ts.Node | undefined = name.parent; at !== undefined; at = at.parent) {
-    if (!ts.isSourceFile(at) && !ts.isModuleBlock(at)) continue;
-    if (at.statements.some((st) => ts.isModuleDeclaration(st) && st.name.text === text))
-      return true;
+  for (let at: Node | undefined = name.parent; at !== undefined; at = at.parent) {
+    if (!isSourceFile(at) && !isModuleBlock(at)) continue;
+    if (at.statements.some((st) => isModuleDeclaration(st) && st.name.text === text)) return true;
   }
   return false;
 }
 
-function namesATypeParameter(name: ts.Identifier): boolean {
-  for (let at: ts.Node | undefined = name.parent; at !== undefined; at = at.parent) {
+function namesATypeParameter(name: Identifier): boolean {
+  for (let at: Node | undefined = name.parent; at !== undefined; at = at.parent) {
     const declared =
-      ts.isFunctionLike(at) || ts.isClassLike(at) || ts.isTypeAliasDeclaration(at)
+      isCodeSignature(at) || isClassLikeDeclaration(at) || isTypeAliasDeclaration(at)
         ? at.typeParameters
         : undefined;
     if (declared?.some((p) => p.name.text === name.text)) return true;
@@ -29,65 +79,74 @@ function namesATypeParameter(name: ts.Identifier): boolean {
   return false;
 }
 
-export function writesAnObject(type: ts.TypeNode | undefined, sourceFile: ts.SourceFile): boolean {
-  const seen = new Set<string>();
+export function writesAnObject(
+  type: TypeNode | undefined,
+  sourceFile: SourceFile,
+  seen = new Set<string>(),
+): boolean {
   let at = type;
-  while (at !== undefined) {
-    while (ts.isParenthesizedTypeNode(at)) at = at.type;
-    if (isReadonlyArrayOperator(at)) return true;
-    if (ts.isUnionTypeNode(at)) {
-      return at.types.some(
-        (t) =>
-          t.kind !== ts.SyntaxKind.UndefinedKeyword &&
-          !(ts.isLiteralTypeNode(t) && t.literal.kind === ts.SyntaxKind.NullKeyword) &&
-          writesAnObject(t, sourceFile),
-      );
-    }
-    if (ts.isArrayTypeNode(at) || ts.isTypeLiteralNode(at) || ts.isTupleTypeNode(at)) return true;
-    if (!ts.isTypeReferenceNode(at)) return false;
-    if (ts.isQualifiedName(at.typeName)) return startsAtANamespace(at.typeName);
-    const name = at.typeName.text;
-    if (name === 'array' || name === 'Array' || name === 'ReadonlyArray') return true;
-    if (name === 'uniform' || name === 'storage' || name === 'override' || name === 'workgroup') {
-      at = at.typeArguments?.[0];
-      continue;
-    }
-    if (seen.has(name)) return false;
-    seen.add(name);
-    if (namesATypeParameter(at.typeName)) return true;
-    if (namespaceClassAt(at.typeName, name) !== undefined) return true;
-    let alias: ts.TypeNode | undefined;
-    let declared = false;
-    for (const st of sourceFile.statements) {
-      if (ts.isTypeAliasDeclaration(st) && st.name.text === name) alias = st.type;
-      if ((ts.isClassDeclaration(st) || ts.isInterfaceDeclaration(st)) && st.name?.text === name)
-        declared = true;
-    }
-    if (declared) return true;
-    if (alias === undefined) return !VALUE_TYPE.test(name);
-    at = alias;
+  while (at !== undefined && isParenthesizedTypeNode(at)) at = at.type;
+  if (at === undefined) return false;
+  if (isReadonlyArrayOperator(at)) return true;
+  if (isUnionTypeNode(at)) {
+    return at.types.some(
+      (t) =>
+        t.kind !== SyntaxKind.UndefinedKeyword &&
+        !(isLiteralTypeNode(t) && t.literal.kind === SyntaxKind.NullKeyword) &&
+        writesAnObject(t, sourceFile),
+    );
   }
-  return false;
+  if (isArrayTypeNode(at) || isTypeLiteralNode(at) || isTupleTypeNode(at)) return true;
+  if (!isTypeReferenceNode(at)) return false;
+  if (isQualifiedName(at.typeName)) return startsAtANamespace(at.typeName);
+  return namedTypeWritesAnObject(at.typeName, at.typeArguments?.[0], sourceFile, seen);
 }
 
-export function bare(e: ts.Expression): ts.Expression {
+export function namedTypeWritesAnObject(
+  named: Identifier,
+  firstArgument: TypeNode | undefined,
+  sourceFile: SourceFile,
+  seen = new Set<string>(),
+): boolean {
+  const name = named.text;
+  if (name === 'array' || name === 'Array' || name === 'ReadonlyArray') return true;
+  if (name === 'uniform' || name === 'storage' || name === 'override' || name === 'workgroup') {
+    return writesAnObject(firstArgument, sourceFile, seen);
+  }
+  if (seen.has(name)) return false;
+  seen.add(name);
+  if (namesATypeParameter(named)) return true;
+  if (namespaceClassAt(named, name) !== undefined) return true;
+  let alias: TypeNode | undefined;
+  let declared = false;
+  for (const st of sourceFile.statements) {
+    if (isTypeAliasDeclaration(st) && st.name.text === name) alias = st.type;
+    if ((isClassDeclaration(st) || isInterfaceDeclaration(st)) && st.name?.text === name)
+      declared = true;
+  }
+  if (declared) return true;
+  if (alias === undefined) return !VALUE_TYPE.test(name);
+  return writesAnObject(alias, sourceFile, seen);
+}
+
+export function bare(e: Expression): Expression {
   let x = e;
   while (
-    ts.isParenthesizedExpression(x) ||
-    ts.isNonNullExpression(x) ||
-    ts.isAsExpression(x) ||
-    ts.isSatisfiesExpression(x)
+    isParenthesizedExpression(x) ||
+    isNonNullExpression(x) ||
+    isAsExpression(x) ||
+    isSatisfiesExpression(x)
   )
     x = x.expression;
   return x;
 }
 
-export function rootOf(place: ts.Expression): { name: ts.Identifier; whole: boolean } | undefined {
+export function rootOf(place: Expression): { name: Identifier; whole: boolean } | undefined {
   let at = bare(place);
   let whole = true;
   for (;;) {
-    if (ts.isIdentifier(at)) return { name: at, whole };
-    if (ts.isPropertyAccessExpression(at) || ts.isElementAccessExpression(at)) {
+    if (isIdentifier(at)) return { name: at, whole };
+    if (isPropertyAccessExpression(at) || isElementAccessExpression(at)) {
       at = bare(at.expression);
       whole = false;
     } else return undefined;
@@ -96,40 +155,38 @@ export function rootOf(place: ts.Expression): { name: ts.Identifier; whole: bool
 
 export const ARRAY_MUTATORS = new Set(['push', 'fill']);
 
-export const fileFunction = (call: ts.CallExpression): ts.FunctionDeclaration | undefined =>
+export const fileFunction = (call: CallExpression): FunctionDeclaration | undefined =>
   fileFunctionNamed(call.expression);
 
-export function writeTargets(node: ts.Node): readonly ts.Expression[] {
-  if (ts.isBinaryExpression(node)) {
+export function writeTargets(node: Node): readonly Expression[] {
+  if (isBinaryExpression(node)) {
     const k = node.operatorToken.kind;
-    if (k < ts.SyntaxKind.FirstAssignment || k > ts.SyntaxKind.LastAssignment) return [];
+    if (k < SyntaxKind.FirstAssignment || k > SyntaxKind.LastAssignment) return [];
     const left = bare(node.left);
-    if (k === ts.SyntaxKind.EqualsToken && ts.isArrayLiteralExpression(left)) {
-      return left.elements.filter((e) => !ts.isOmittedExpression(e) && !ts.isSpreadElement(e));
+    if (k === SyntaxKind.EqualsToken && isArrayLiteralExpression(left)) {
+      return left.elements.filter((e) => !isOmittedExpression(e) && !isSpreadElement(e));
     }
     return [node.left];
   }
-  if (ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) {
+  if (isPrefixUnaryExpression(node) || isPostfixUnaryExpression(node)) {
     const k = node.operator;
-    return k === ts.SyntaxKind.PlusPlusToken || k === ts.SyntaxKind.MinusMinusToken
-      ? [node.operand]
-      : [];
+    return k === SyntaxKind.PlusPlusToken || k === SyntaxKind.MinusMinusToken ? [node.operand] : [];
   }
   return [];
 }
 
-export function declaresAgain(scope: ts.Node, name: string): boolean {
-  const named = (list: ts.VariableDeclarationList): boolean =>
-    list.declarations.some((d) => ts.isIdentifier(d.name) && d.name.text === name);
-  if (ts.isBlock(scope) || ts.isCaseClause(scope) || ts.isDefaultClause(scope)) {
-    return scope.statements.some((st) => ts.isVariableStatement(st) && named(st.declarationList));
+export function declaresAgain(scope: Node, name: string): boolean {
+  const named = (list: VariableDeclarationList): boolean =>
+    list.declarations.some((d) => isIdentifier(d.name) && d.name.text === name);
+  if (isBlock(scope) || isCaseClause(scope) || isDefaultClause(scope)) {
+    return scope.statements.some((st) => isVariableStatement(st) && named(st.declarationList));
   }
-  if (ts.isForStatement(scope) || ts.isForOfStatement(scope) || ts.isForInStatement(scope)) {
+  if (isForStatement(scope) || isForOfStatement(scope) || isForInStatement(scope)) {
     const init = scope.initializer;
-    return init !== undefined && ts.isVariableDeclarationList(init) && named(init);
+    return init !== undefined && isVariableDeclarationList(init) && named(init);
   }
-  if (ts.isFunctionLike(scope)) {
-    return scope.parameters.some((q) => ts.isIdentifier(q.name) && q.name.text === name);
+  if (isCodeSignature(scope)) {
+    return scope.parameters.some((q) => isIdentifier(q.name) && q.name.text === name);
   }
   return false;
 }

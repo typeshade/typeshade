@@ -1,4 +1,5 @@
-import ts from 'typescript';
+import type { ClassLikeDeclaration, Node, SourceFile } from 'typescript/ast';
+import { findAncestor, isClassLikeDeclaration } from 'typescript/ast/is';
 import type { FuncDecl } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
@@ -16,30 +17,29 @@ import { privateOwner } from '../../class-names/private-owner.js';
 import { staticFieldDeclaration } from '../../class-names/static-fields.js';
 import { classFunctionOf, methodFnName } from '../class-methods/model.js';
 import type { ClassFunction } from '../class-methods/model.js';
+import { memberSiteOf } from '../../structs/field-function.js';
+import { declaringClassOf } from '../class-methods/model.js';
 import { emittedCallee } from '../../emitted-callee.js';
 
 export function pushDiag(
   diagnostics: TsCompilerDiagnostic[],
-  sourceFile: ts.SourceFile,
-  node: ts.Node,
+  sourceFile: SourceFile,
+  node: Node,
   message: string,
   code: TsCode = TS_CODES.CLASS_MEMBER,
 ): void {
   diagnostics.push(makeDiagnostic(sourceFile, node, message, code));
 }
 
-export const declaringClass = (cf: ClassFunction): ts.ClassLikeDeclaration | undefined =>
-  cf.node !== undefined && ts.isClassLike(cf.node.parent) ? cf.node.parent : undefined;
-
-export const classLabel = (cls: ts.ClassLikeDeclaration | undefined, fallback: string): string =>
+export const classLabel = (cls: ClassLikeDeclaration | undefined, fallback: string): string =>
   cls?.name?.text ?? fallback;
 
 export function checkPrivateAccess(
   written: string,
-  owner: ts.ClassLikeDeclaration | undefined,
+  owner: ClassLikeDeclaration | undefined,
   ownerShown: string,
-  at: ts.Node,
-  sourceFile: ts.SourceFile,
+  at: Node,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
   if (!isPrivateName(written)) return true;
@@ -58,11 +58,11 @@ export function checkPrivateAccess(
 
 export function checkKeywordAccess(
   found: KeywordAccess | undefined,
-  foundOwner: ts.ClassLikeDeclaration | undefined,
+  foundOwner: ClassLikeDeclaration | undefined,
   member: string,
   receiver: string | undefined,
-  at: ts.Node,
-  sourceFile: ts.SourceFile,
+  at: Node,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
   isStatic = false,
@@ -70,12 +70,12 @@ export function checkKeywordAccess(
   let access = found;
   let owner = foundOwner;
   if (access === undefined || owner === undefined) return true;
-  const lexical = ts.findAncestor(at, ts.isClassLike);
+  const lexical = findAncestor(at, isClassLikeDeclaration);
   if (lexical !== undefined && lexical !== owner && classExtends(owner, lexical) === true) {
     const seen = memberDeclarationInChain(lexical, member, isStatic);
     if (seen !== undefined) {
       access = keywordAccessOf(seen);
-      owner = ts.findAncestor(seen, ts.isClassLike);
+      owner = findAncestor(seen, isClassLikeDeclaration);
       if (access === undefined || owner === undefined) return true;
     }
   }
@@ -120,15 +120,15 @@ export function checkKeywordAccess(
 export function checkFunctionAccess(
   cf: ClassFunction,
   receiver: string | undefined,
-  at: ts.Node,
-  sourceFile: ts.SourceFile,
+  at: Node,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
   if (cf.node === undefined || cf.member === undefined) return true;
   return checkKeywordAccess(
-    keywordAccessOf(cf.node),
-    declaringClass(cf),
+    keywordAccessOf(memberSiteOf(cf.node)),
+    declaringClassOf(cf),
     cf.member,
     receiver,
     at,
@@ -142,8 +142,8 @@ export function checkFunctionAccess(
 export function checkFieldAccess(
   struct: string,
   written: string,
-  at: ts.Node,
-  sourceFile: ts.SourceFile,
+  at: Node,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
@@ -156,8 +156,8 @@ export function checkFieldAccess(
 export function checkStaticFieldAccess(
   declaredOn: string,
   written: string,
-  at: ts.Node,
-  sourceFile: ts.SourceFile,
+  at: Node,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
@@ -165,7 +165,7 @@ export function checkStaticFieldAccess(
   if (decl === undefined) return true;
   return checkKeywordAccess(
     keywordAccessOf(decl),
-    ts.isClassLike(decl.parent) ? decl.parent : undefined,
+    isClassLikeDeclaration(decl.parent) ? decl.parent : undefined,
     written,
     undefined,
     at,
@@ -196,7 +196,7 @@ export function memberFunctionOf(
 export function privateFieldReadable(
   struct: string,
   written: string,
-  at: ts.Node,
+  at: Node,
   scope: LoweringScope,
 ): boolean {
   const field = scope.privateField(struct, emittedMemberName(written));
@@ -207,7 +207,7 @@ export function privateFieldReadable(
 export function visibleField(
   struct: string,
   written: string,
-  at: ts.Node,
+  at: Node,
   scope: LoweringScope,
 ): ShaderType | undefined {
   const emitted = emittedMemberName(written);

@@ -1,6 +1,20 @@
 // Implements: Rule 8.8, Rule 8.25 (docs/language-design.md; traced in reqs/).
 
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type { Expression, Identifier, Node, SourceFile } from 'typescript/ast';
+import {
+  isArrowFunction,
+  isCallExpression,
+  isClassDeclaration,
+  isElementAccessExpression,
+  isForOfStatement,
+  isFunctionLike,
+  isIdentifier,
+  isMethodDeclaration,
+  isPropertyAccessExpression,
+  isVariableDeclaration,
+  isVariableDeclarationList,
+} from 'typescript/ast/is';
 import { aliasedCall } from './new-object.js';
 import { Reader } from './source-types.js';
 import {
@@ -11,39 +25,40 @@ import {
   writeTargets,
 } from './object-reference/places.js';
 import { takesThePlace, accessorMayWrite } from './object-reference/written.js';
+import { fileRunTable } from './source-file/run-state.js';
 
 export function ownParts(
-  body: ts.Node,
-  sourceFile: ts.SourceFile,
-): ReadonlyMap<string, { readonly from: ts.Expression; readonly element: boolean }> {
-  const parts = new Map<string, { from: ts.Expression; element: boolean }>();
+  body: Node,
+  sourceFile: SourceFile,
+): ReadonlyMap<string, { readonly from: Expression; readonly element: boolean }> {
+  const parts = new Map<string, { from: Expression; element: boolean }>();
   const reader = new Reader(sourceFile);
-  const rooted = (e: ts.Expression): boolean => {
+  const rooted = (e: Expression): boolean => {
     let at = bare(e);
-    while (ts.isPropertyAccessExpression(at) || ts.isElementAccessExpression(at))
+    while (isPropertyAccessExpression(at) || isElementAccessExpression(at))
       at = bare(at.expression);
     return (
-      at.kind === ts.SyntaxKind.ThisKeyword ||
-      at.kind === ts.SyntaxKind.SuperKeyword ||
-      (ts.isIdentifier(at) && parts.has(at.text))
+      at.kind === SyntaxKind.ThisKeyword ||
+      at.kind === SyntaxKind.SuperKeyword ||
+      (isIdentifier(at) && parts.has(at.text))
     );
   };
   for (let grew = true; grew;) {
     grew = false;
-    const find = (b: ts.Node): void => {
-      let from: ts.Expression | undefined;
-      let into: ts.Identifier | undefined;
+    const find = (b: Node): void => {
+      let from: Expression | undefined;
+      let into: Identifier | undefined;
       let element = false;
-      if (ts.isVariableDeclaration(b) && ts.isIdentifier(b.name) && b.initializer) {
+      if (isVariableDeclaration(b) && isIdentifier(b.name) && b.initializer) {
         from = b.initializer;
         into = b.name;
       } else if (
-        ts.isForOfStatement(b) &&
-        ts.isVariableDeclarationList(b.initializer) &&
-        ts.isIdentifier(b.initializer.declarations[0]!.name)
+        isForOfStatement(b) &&
+        isVariableDeclarationList(b.initializer) &&
+        isIdentifier(b.initializer.declarations[0]!.name)
       ) {
         from = b.expression;
-        into = b.initializer.declarations[0]!.name as ts.Identifier;
+        into = b.initializer.declarations[0]!.name as Identifier;
         element = true;
       }
       if (from !== undefined && into !== undefined && !parts.has(into.text)) {
@@ -52,47 +67,47 @@ export function ownParts(
           grew = true;
         }
       }
-      ts.forEachChild(b, find);
+      b.forEachChild(find);
     };
     find(body);
   }
   return parts;
 }
 
-export function methodWritesThis(name: string, sourceFile: ts.SourceFile): boolean {
+export function methodWritesThis(name: string, sourceFile: SourceFile): boolean {
   let byName = METHODS.get(sourceFile);
   if (byName === undefined) METHODS.set(sourceFile, (byName = new Map()));
   const cached = byName.get(name);
   if (cached !== undefined) return cached;
   byName.set(name, false);
   let writes = false;
-  const visitClass = (n: ts.Node): void => {
-    if (ts.isClassDeclaration(n)) {
+  const visitClass = (n: Node): void => {
+    if (isClassDeclaration(n)) {
       for (const m of n.members) {
-        if (!ts.isMethodDeclaration(m) || m.body === undefined) continue;
-        if (!ts.isIdentifier(m.name) || m.name.text !== name) continue;
+        if (!isMethodDeclaration(m) || m.body === undefined) continue;
+        if (!isIdentifier(m.name) || m.name.text !== name) continue;
         const parts = ownParts(m.body, sourceFile);
-        const ownPart = (e: ts.Expression): boolean => {
+        const ownPart = (e: Expression): boolean => {
           let at = bare(e);
-          while (ts.isPropertyAccessExpression(at) || ts.isElementAccessExpression(at))
+          while (isPropertyAccessExpression(at) || isElementAccessExpression(at))
             at = bare(at.expression);
           return (
-            at.kind === ts.SyntaxKind.ThisKeyword ||
-            at.kind === ts.SyntaxKind.SuperKeyword ||
-            (ts.isIdentifier(at) && parts.has(at.text))
+            at.kind === SyntaxKind.ThisKeyword ||
+            at.kind === SyntaxKind.SuperKeyword ||
+            (isIdentifier(at) && parts.has(at.text))
           );
         };
-        const scan = (b: ts.Node): void => {
-          if (writes || (b !== m.body && ts.isFunctionLike(b) && !ts.isArrowFunction(b))) return;
+        const scan = (b: Node): void => {
+          if (writes || (b !== m.body && isFunctionLike(b) && !isArrowFunction(b))) return;
           if (writeTargets(b).some((target) => ownPart(target))) writes = true;
           if (
-            ts.isPropertyAccessExpression(b) &&
-            !(ts.isCallExpression(b.parent) && b.parent.expression === b) &&
+            isPropertyAccessExpression(b) &&
+            !(isCallExpression(b.parent) && b.parent.expression === b) &&
             ownPart(b.expression) &&
             accessorMayWrite(b.name.text, sourceFile)
           )
             writes = true;
-          if (ts.isCallExpression(b) && ts.isPropertyAccessExpression(b.expression)) {
+          if (isCallExpression(b) && isPropertyAccessExpression(b.expression)) {
             const method = b.expression.name.text;
             if (
               ownPart(b.expression.expression) &&
@@ -100,7 +115,7 @@ export function methodWritesThis(name: string, sourceFile: ts.SourceFile): boole
             )
               writes = true;
           }
-          if (ts.isCallExpression(b)) {
+          if (isCallExpression(b)) {
             const callee = fileFunction(b);
             if (callee !== undefined) {
               b.arguments.forEach((a, i) => {
@@ -109,25 +124,21 @@ export function methodWritesThis(name: string, sourceFile: ts.SourceFile): boole
               });
             }
           }
-          ts.forEachChild(b, scan);
+          b.forEachChild(scan);
         };
         scan(m.body);
       }
     }
-    ts.forEachChild(n, visitClass);
+    n.forEachChild(visitClass);
   };
   visitClass(sourceFile);
   byName.set(name, writes);
   return writes;
 }
 
-const METHODS = new WeakMap<ts.SourceFile, Map<string, boolean>>();
+const METHODS = fileRunTable<Map<string, boolean>>();
 
-export function namesOfOneObject(
-  name: string,
-  body: ts.Node,
-  sourceFile: ts.SourceFile,
-): Set<string> {
+export function namesOfOneObject(name: string, body: Node, sourceFile: SourceFile): Set<string> {
   const names = new Set([name]);
   const reader = new Reader(sourceFile);
   for (let grew = true; grew;) {
@@ -138,21 +149,21 @@ export function namesOfOneObject(
       names.add(b);
       grew = true;
     };
-    const find = (n: ts.Node): void => {
-      if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.initializer !== undefined) {
+    const find = (n: Node): void => {
+      if (isVariableDeclaration(n) && isIdentifier(n.name) && n.initializer !== undefined) {
         const init = bare(n.initializer);
         const from = aliasedCall(n)?.argument ?? init;
         const root = rootOf(from);
         if (root !== undefined && (root.whole || reader.isObject(from)))
           join(root.name.text, n.name.text);
       }
-      if (ts.isForOfStatement(n) && ts.isVariableDeclarationList(n.initializer)) {
+      if (isForOfStatement(n) && isVariableDeclarationList(n.initializer)) {
         const d = n.initializer.declarations[0];
         const root = rootOf(n.expression);
-        if (d !== undefined && ts.isIdentifier(d.name) && root !== undefined)
+        if (d !== undefined && isIdentifier(d.name) && root !== undefined)
           join(root.name.text, d.name.text);
       }
-      ts.forEachChild(n, find);
+      n.forEachChild(find);
     };
     find(body);
   }

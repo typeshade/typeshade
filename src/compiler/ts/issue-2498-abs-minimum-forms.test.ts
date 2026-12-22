@@ -27,6 +27,7 @@ const ABS_VEC = 'function g(p: vec2<i32>): i32 {\n  return abs(p).x;\n}';
 const W = 'const w = vec2<i32>(k, 1);\n  ';
 const LOW = 'function low(p: i32): bool {\n  return f32(p) < -2147483000.;\n}';
 const LET_W = 'let w = vec2<i32>(k, 1);\n  ';
+const ADD = 'function add(a: i32, b: i32 = 1 << 30): i32 {\n  return a + b;\n}';
 const A = 'const a: array<i32, 2> = [k, 1];\n  ';
 
 type Refused = readonly [name: string, body: string, subject: string, helpers?: string];
@@ -150,6 +151,18 @@ const REFUSED: readonly Refused[] = [
     'function g(p: i32, q: i32 = abs(i32(-2147483648))): i32 {\n  return p + q;\n}',
   ],
   [
+    'a default that a written undefined takes',
+    'return f32(abs(add(1 << 30, undefined)));',
+    'add(1 << 30, undefined)',
+    ADD,
+  ],
+  [
+    'a default that a written undefined takes in the function',
+    'return f32(low30(undefined));',
+    'p + p',
+    'function low30(p: i32 = 1 << 30): i32 {\n  return abs(p + p);\n}',
+  ],
+  [
     'an abs passed to a function named select',
     'return f32(select(1, abs(k), k == 5));',
     'k',
@@ -165,6 +178,12 @@ const REFUSED: readonly Refused[] = [
 const MOST = 2147483648;
 
 const TAKEN: readonly Taken[] = [
+  [
+    'a default with no minimum that a written undefined takes',
+    'return f32(abs(add(ii, undefined)));',
+    Math.fround(1073741815),
+    ADD,
+  ],
   ['a store before the abs', 'k = 5;\n  return f32(abs(k));', 5],
   ['a store in one branch', 'if (ii < 0) {\n    k = ii;\n  }\n  return f32(abs(k));', 9],
   [

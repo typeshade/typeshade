@@ -1,5 +1,6 @@
 // Implements: Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
-import ts from 'typescript';
+import { isIdentifier } from 'typescript/ast/is';
+import type { Identifier, PropertyAccessExpression, SourceFile } from 'typescript/ast';
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 import { f32T, type ShaderType } from '../../../core/ir/types.js';
 import type { LoweringScope } from '../context.js';
@@ -36,17 +37,17 @@ export const functionAsValueSentence = (name: string): string =>
   `(Rule 8.18).`;
 
 function calleeNamed(
-  node: ts.Identifier | ts.PropertyAccessExpression,
+  node: Identifier | PropertyAccessExpression,
   scope: LoweringScope,
 ): FuncDecl | undefined {
-  if (ts.isIdentifier(node)) return scope.resolveCallee(node.text);
+  if (isIdentifier(node)) return scope.resolveCallee(node.text);
   const emitted = emittedMemberAt(node);
   return emitted === undefined ? undefined : emittedCallee(scope, emitted);
 }
 
 export function saidWhyNoResult(
-  node: ts.Identifier | ts.PropertyAccessExpression,
-  sourceFile: ts.SourceFile,
+  node: Identifier | PropertyAccessExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
 ): boolean {
   const decl = calleeNamed(node, scope);
@@ -54,14 +55,14 @@ export function saidWhyNoResult(
 }
 
 export function lowerNamedFunctionValue(
-  node: ts.Identifier | ts.PropertyAccessExpression,
+  node: Identifier | PropertyAccessExpression,
   contextual: ShaderType | undefined,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   const signature = functionValueSignature(contextual);
-  const shown = ts.isIdentifier(node) ? node.text : node.getText(sourceFile);
+  const shown = isIdentifier(node) ? node.text : node.getText(sourceFile);
   const decl =
     calleeNamed(node, scope) ??
     (signature === undefined

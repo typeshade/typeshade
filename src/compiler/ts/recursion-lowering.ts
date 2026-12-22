@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { SourceFile } from 'typescript/ast';
 import type { FuncDecl, ModuleVarDecl, StructDecl } from '../../core/ir/nodes.js';
 import { UnsupportedFeatureError } from '../../core/backend.js';
 import { lowerRecursion, RecursionRefusal } from '../../core/passes/recursion.js';
@@ -9,7 +9,7 @@ import { recursionSentence } from './recursion-sentence.js';
 import { writtenFunctionsOf } from './written-functions.js';
 
 export function lowerCallCycles(
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   funcs: FuncDecl[],
   vars: readonly ModuleVarDecl[],
   structs: readonly StructDecl[],

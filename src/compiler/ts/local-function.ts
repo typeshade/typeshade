@@ -1,24 +1,40 @@
-import ts from 'typescript';
+import {
+  isArrowFunction,
+  isFunctionDeclaration,
+  isFunctionExpression,
+  isModuleBlock,
+  isParameterDeclaration,
+  isSourceFile,
+  isVariableDeclaration,
+} from 'typescript/ast/is';
+import type {
+  ArrowFunction,
+  FunctionDeclaration,
+  FunctionExpression,
+  Identifier,
+  TypeNode,
+} from 'typescript/ast';
+import { NodeFlags } from 'typescript/ast';
 import { bare } from './object-reference/places.js';
 import { declarationOf } from './lower/closures.js';
 import { functionTypeOf } from './lower/function-types.js';
 
-type LocalFunction = ts.FunctionDeclaration | ts.ArrowFunction | ts.FunctionExpression;
+type LocalFunction = FunctionDeclaration | ArrowFunction | FunctionExpression;
 
-export function localFunctionNamed(callee: ts.Identifier): LocalFunction | undefined {
+export function localFunctionNamed(callee: Identifier): LocalFunction | undefined {
   const decl = declarationOf(callee);
-  if (decl === undefined || ts.isSourceFile(decl.parent) || ts.isModuleBlock(decl.parent)) {
+  if (decl === undefined || isSourceFile(decl.parent) || isModuleBlock(decl.parent)) {
     return undefined;
   }
-  if (ts.isFunctionDeclaration(decl)) return decl.body === undefined ? undefined : decl;
-  if (!ts.isVariableDeclaration(decl) || decl.initializer === undefined) return undefined;
-  if (!(decl.parent.flags & ts.NodeFlags.Const)) return undefined;
+  if (isFunctionDeclaration(decl)) return decl.body === undefined ? undefined : decl;
+  if (!isVariableDeclaration(decl) || decl.initializer === undefined) return undefined;
+  if (!(decl.parent.flags & NodeFlags.Const)) return undefined;
   const value = bare(decl.initializer);
-  return ts.isArrowFunction(value) || ts.isFunctionExpression(value) ? value : undefined;
+  return isArrowFunction(value) || isFunctionExpression(value) ? value : undefined;
 }
 
-export function resultTypeOfParameter(callee: ts.Identifier): ts.TypeNode | undefined {
+export function resultTypeOfParameter(callee: Identifier): TypeNode | undefined {
   const decl = declarationOf(callee);
-  if (decl === undefined || !ts.isParameter(decl)) return undefined;
+  if (decl === undefined || !isParameterDeclaration(decl)) return undefined;
   return functionTypeOf(decl.type)?.type;
 }

@@ -353,6 +353,13 @@ and every person reads this file before any other document of this repository.
     loop that a constant leaves with no exit ("Infinite loop detected"), and `compile()` takes
     the program: the front end cannot see the fold. Three such forms are new with #2147
     (`while (true) { if (false) { return x; } }`), and four were taken before it.
+  - 2026-12-22, #2616. `createDevice()` refuses an option key that `DeviceOptions` does not take
+    (`TypeError`), where it dropped the key with no word before. An object of type
+    `DeviceOptions & { label?: string }` compiles and is refused at run time, so a host takes its
+    own keys off before the call. Change 0085 (`changes/0085-host-api-defaults.md`) tells such a
+    host to compose the type through an intersection. The check adds 107 gzip bytes to
+    `typeshade/runtime` (117815 to 117922). `configure()`, `device.load()` and `device.fuse()`
+    still drop an unknown key.
 - Reviews (OD-16):
   - 2026-12-08. The list held five lines. The agent showed the five costs and three choices
     (keep, amend, withdraw), and it recommended to keep the entry. OD-16 lets the agent recommend
@@ -619,3 +626,23 @@ and every person reads this file before any other document of this repository.
   TSDoc. The second independent review of proposal 0201 found that this does not match the design,
   which writes the signature line in the compiler's types. The agent showed the owner the sentence
   before and after, and the owner answered: "추천안대로". The owner's words above do not change.
+
+### OD-21. The browser does the least work; the cost goes to the build
+
+- Date: 2026-12-22. The owner asked whether real sites would compile TypeShade at run time, as a
+  playground does with the TypeScript wasm build of change 0198. The agent explained that a
+  deployed page runs `typeshade/runtime`, which holds no compiler, over the output of the build.
+- The owner's words: "플레이그라운드야 설치없이 웹페이지에서 해볼 수 있게 하기 위해서 필요하지만, 그
+  외 실제 현실에서도 그렇게 쓸가봐"; then "브라우저는 덜 일하는게 맞아요. 최소한, 게임이 하고자하는
+  방향과도 맞고요 비용을 컴파일 앞단에 두는거예요."
+- What it means:
+  - Work that the build can do is done at the build. The browser runs the result. OD-19 is this
+    principle for the fusion plan.
+  - A site that ships compiles its shaders at build time. Documents, examples and diagnostics show
+    that way first.
+  - A page that must compile source it receives while it runs, such as a playground, may compile in
+    the browser. This is the exception, and the text that describes it says so.
+  - Work whose input exists only when the program runs stays at run time, for example the limits of
+    the device and the storage of OD-10 that compile time cannot decide.
+- Cost recorded: a build takes longer and its output can grow, since the build makes each variant
+  that the browser would otherwise make.

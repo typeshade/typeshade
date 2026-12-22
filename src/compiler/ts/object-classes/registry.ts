@@ -1,11 +1,12 @@
-import type ts from 'typescript';
+import type { Node, ObjectLiteralExpression, SourceFile } from 'typescript/ast';
 import type { StructField } from '../../../core/ir/nodes.js';
 import { typeKey, type ShaderType } from '../../../core/ir/types.js';
+import { fileRunTable } from '../source-file/run-state.js';
 
 export interface LiteralCapture {
   readonly field: string;
   readonly name: string;
-  readonly decl: ts.Node;
+  readonly decl: Node;
   readonly cell?: ShaderType;
   readonly cellOfConst?: { readonly writableThrough: boolean };
 }
@@ -17,30 +18,30 @@ export interface LiteralClass {
   readonly localFunctions: ReadonlyMap<string, string> | undefined;
 }
 
-type Table = WeakMap<ts.SourceFile, Map<ts.ObjectLiteralExpression, LiteralClass>>;
+type Table = WeakMap<SourceFile, Map<ObjectLiteralExpression, LiteralClass>>;
 
-const known: Table = new WeakMap();
-const wanted: Table = new WeakMap();
+const known: Table = fileRunTable();
+const wanted: Table = fileRunTable();
 
 function entriesOf(
   table: Table,
-  sourceFile: ts.SourceFile,
-): Map<ts.ObjectLiteralExpression, LiteralClass> {
-  const found = table.get(sourceFile) ?? new Map<ts.ObjectLiteralExpression, LiteralClass>();
+  sourceFile: SourceFile,
+): Map<ObjectLiteralExpression, LiteralClass> {
+  const found = table.get(sourceFile) ?? new Map<ObjectLiteralExpression, LiteralClass>();
   table.set(sourceFile, found);
   return found;
 }
 
-export const literalClassName = (node: ts.ObjectLiteralExpression): string =>
+export const literalClassName = (node: ObjectLiteralExpression): string =>
   `ObjectLiteral_${String(node.pos)}`;
 
 export const knownLiteralClasses = (
-  sourceFile: ts.SourceFile,
-): ReadonlyMap<ts.ObjectLiteralExpression, LiteralClass> => entriesOf(known, sourceFile);
+  sourceFile: SourceFile,
+): ReadonlyMap<ObjectLiteralExpression, LiteralClass> => entriesOf(known, sourceFile);
 
 export function knownLiteralClass(
-  sourceFile: ts.SourceFile,
-  node: ts.ObjectLiteralExpression,
+  sourceFile: SourceFile,
+  node: ObjectLiteralExpression,
 ): LiteralClass | undefined {
   return entriesOf(known, sourceFile).get(node);
 }
@@ -52,8 +53,8 @@ const sameShape = (a: LiteralClass, b: LiteralClass): boolean =>
   );
 
 export function wantLiteralClass(
-  sourceFile: ts.SourceFile,
-  node: ts.ObjectLiteralExpression,
+  sourceFile: SourceFile,
+  node: ObjectLiteralExpression,
   wish: LiteralClass,
 ): void {
   const have = entriesOf(known, sourceFile).get(node);
@@ -61,7 +62,7 @@ export function wantLiteralClass(
   entriesOf(wanted, sourceFile).set(node, wish);
 }
 
-export function settleLiteralClasses(sourceFile: ts.SourceFile): boolean {
+export function settleLiteralClasses(sourceFile: SourceFile): boolean {
   const asked = entriesOf(wanted, sourceFile);
   if (asked.size === 0) return false;
   const have = entriesOf(known, sourceFile);
@@ -70,10 +71,7 @@ export function settleLiteralClasses(sourceFile: ts.SourceFile): boolean {
   return true;
 }
 
-export function literalClassByName(
-  sourceFile: ts.SourceFile,
-  name: string,
-): LiteralClass | undefined {
+export function literalClassByName(sourceFile: SourceFile, name: string): LiteralClass | undefined {
   for (const literal of entriesOf(known, sourceFile).values())
     if (literal.name === name) return literal;
   return undefined;

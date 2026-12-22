@@ -108,9 +108,9 @@ function short(c: f32): f32 {
       [114, 2106, 11, 1],
     );
   });
-  it('an argument with an effect that a loop test would run is refused as not supported yet', () => {
-    bothRefuse(
-      `${head}function go(c: f32): f32 {
+  it('an argument with an effect that a loop test would run runs once for each test', () => {
+    agrees(
+      `function go(c: f32): f32 {
   let n = 0.;
   const tick = (): f32 => { n += 1.; return n; };
   const g: Op = sq;
@@ -119,8 +119,7 @@ function short(c: f32): f32 {
   return s + n * 10.;
 }
 @fragment export function fs(): vec4 { return vec4(go(2.), 0., 0., 1.); }`,
-      'TS8099',
-      '"tick()" has a call or a write in it, and "g" does not take it, so it runs first and its value is dropped: that is not supported yet (change 0162) where this call stands, in a loop\'s test. Run it in a statement before the call.',
+      [65, 0, 0, 1],
     );
   });
 });

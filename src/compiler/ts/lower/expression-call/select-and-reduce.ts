@@ -1,5 +1,5 @@
 import { peekingReads } from '../../abstract-const.js';
-import type ts from 'typescript';
+import type { CallExpression, SourceFile } from 'typescript/ast';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
@@ -7,15 +7,15 @@ import { boolT } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../../context.js';
 import { REMOVED_FOLDS } from '../../removed-names.js';
-import { retargetIntLit } from '../../lit-coerce.js';
+import { retargetArmsTogether } from '../beside-peer.js';
 import { TS_CODES } from '../../codes.js';
 import { markOrderedSelect } from '../../sequence/ordered-select.js';
 import { pushDiag } from '../push-diag.js';
 import { selectArmRefusal } from './select-arm-refusal.js';
 
 export function lowerStructuredClone(
-  node: ts.CallExpression,
-  sourceFile: ts.SourceFile,
+  node: CallExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
@@ -77,8 +77,8 @@ export function lowerStructuredClone(
 }
 
 export function lowerSelectCall(
-  node: ts.CallExpression,
-  sourceFile: ts.SourceFile,
+  node: CallExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
@@ -113,8 +113,8 @@ export function lowerSelectCall(
     );
     return undefined;
   }
-  ifFalse = retargetIntLit(ifFalse, node.arguments[0]!, ifTrue.type);
-  ifTrue = retargetIntLit(ifTrue, node.arguments[1]!, ifFalse.type);
+  const nodes = { whenTrue: node.arguments[1]!, whenFalse: node.arguments[0]! };
+  [ifTrue, ifFalse] = retargetArmsTogether(ifTrue, ifFalse, nodes, 'whenFalse');
   if (typeKey(ifTrue.type) !== typeKey(ifFalse.type)) {
     pushDiag(
       diagnostics,
@@ -162,8 +162,8 @@ export function lowerSelectCall(
 
 export function lowerBoolReduce(
   name: 'any' | 'all',
-  node: ts.CallExpression,
-  sourceFile: ts.SourceFile,
+  node: CallExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
