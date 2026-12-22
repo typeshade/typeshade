@@ -1636,9 +1636,15 @@ with the edit that compiles, as above.
 `let`, read it as TypeScript's ToUint32 and ToInt32 do and wrap (change 0134 Amendment A9, issue
 #1353). With `let k = 5; k -= 8;`, `u32(k)` is 4294967293 and `i32(k)` is -3. The conversion
 truncates toward zero, then wraps modulo 2^32, on the `f32` value that the program computes.
-Arithmetic over such a value and written numbers (`u32(k * 2)`) is read the same way. An `f32`
-that the author typed or wrote as a float keeps the saturating conversion of the targets
-(`u32(f - 10.0)` with `f: f32` is 0).
+Arithmetic, a builtin or a conditional over such values and written numbers (`u32(k * 2)`) is read
+the same way. A name with no written type that holds such a value is one too: a copy (`let j = k`),
+a copy of a copy, a destructured name (`let [a, b] = [5, 6]`), a list of such values and its
+elements, and the result of a function with no written result (change 0134 Amendment A13, issue
+#1510). So `u32(j)` is 4294967293 after `let j = k`. The declaration decides this: a later store of
+an author's `f32` into `j` does not change it, as it does not for `k`. An `f32` that the author
+typed or wrote as a float, and an expression that reads one, keeps the saturating conversion of the
+targets: `u32(f - 10.0)` with `f: f32` is 0, and so is `u32(j)` after `let j = k + f` or
+`let j: f32 = k`.
 `compile(source, { deprecations: true })` stays as the mechanism of Rule 13.10 and reports
 nothing until a window opens (`RELEASING.md` §7).
 

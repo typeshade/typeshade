@@ -13,6 +13,8 @@ import { noteCallerDecided, readsUndecided } from '../../use-inference.js';
 import { lowerVoidArrowBody } from '../statement/expression-statement.js';
 import { skipParens } from '../function/return-checks.js';
 import { callsVoidFunction } from '../calls-void-function.js';
+import { noteResultOrigin } from '../../chosen-f32/origin.js';
+import { untypedOrigin } from '../../chosen-f32/declared.js';
 
 export function inferredArrowValue(
   expr: ts.Expression,
@@ -43,6 +45,7 @@ export function inferredArrowValue(
     noteCallerDecided(sourceFile, expr.parent);
   }
   (stub as { ret: ShaderType }).ret = lowered.type;
+  noteResultOrigin(stub, untypedOrigin(lowered, expr, scope));
   if (typeKey(lowered.type) === 'void') {
     return lowered.op === 'call' ? [withSpan({ s: 'call', expr: lowered }, sourceFile, expr)] : [];
   }

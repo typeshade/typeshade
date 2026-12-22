@@ -48,6 +48,8 @@ import { refusedBySemantics } from '../semantic.js';
 import { withSpan } from '../span.js';
 import { TS_CODES } from '../codes.js';
 import { pushDiag } from './push-diag.js';
+import { noteResultOrigin } from '../chosen-f32/origin.js';
+import { untypedOrigin } from '../chosen-f32/declared.js';
 import { unwrapParens } from './statement/roots.js';
 import { truncate } from './statement/truncate.js';
 import { lowerSuperCall } from './statement/declaration-forms.js';
@@ -211,6 +213,8 @@ function lowerStatementKind(
         ? undefined
         : { s: 'return', expr: absentOf(ret!, inner, (n) => scope.structByName(n)) };
     }
+    const into = scope.inferredReturn();
+    if (into !== undefined) noteResultOrigin(into, untypedOrigin(expr, node.expression, scope));
     const owner = scope.owner();
     const ownerNode = scope.ownerNode();
     if (
@@ -252,7 +256,6 @@ function lowerStatementKind(
       }
     }
     if (!ret) {
-      const into = scope.inferredReturn();
       if (into !== undefined) {
         const mask = scope.returnsAbsence() | (optionalAbsence(expr.type) ?? 0);
         const inner = optionalInner(expr.type) ?? expr.type;

@@ -1720,6 +1720,44 @@ status. It changes no rule.
   open items in all goes from nine to eight.
 - Status: `status: accepted` does not change.
 
+### Amendment A13. The owner's decision on issue #1510 (2026-12-22)
+
+The owner decided issue #1510 on 2026-12-22, in the orchestrating session. The question was whether
+`u32()` and `i32()` of a copy or of a destructured name of a compiler-chosen `f32` give TypeScript's
+value. The owner answered: "추천대로" (English: "as you recommend"). The recommendation was that
+they wrap as the binding itself does. Amendment A10 left this question open. The number A12 belongs
+to change 0202 (pull request #2505).
+
+- [decision, owner, 2026-12-22] A copy (`let j = k`) and a destructured name
+  (`let [a, b] = [5, 6]`) of an `f32` that the compiler chose wrap in `u32()` and `i32()`, as the
+  binding `k` does (Amendments A9 and A10). An `f32` that the author wrote keeps WGSL's saturation.
+  - Example, result `u32`: `let k = 5; k -= 8; let j = k; return u32(j);`
+    - Before (`main` at `c9197b4a`): 0. TypeScript gives 4294967293.
+    - After: 4294967293.
+  - Example, result `u32`: `let [a, b] = [5, 6]; a -= 8; return u32(a);`
+    - Before: 0. TypeScript gives 4294967293.
+    - After: 4294967293.
+- [reading, 2026-12-22] The origin belongs to the type of a value, and one predicate reads it
+  (`f32OriginOf` in `src/compiler/ts/chosen-f32/origin.ts`). An expression is compiler-chosen when
+  each `f32` that it reads is compiler-chosen or a written number, and at least one is
+  compiler-chosen. A declaration with no written type takes the origin of its initializer. An
+  initializer that holds only integer-written numbers is compiler-chosen
+  (`let j = Math.floor(5)`), as `let k = 5` is.
+  - The rule reads every form: a chain of copies, arithmetic, a builtin, `?:` and `select`, a list
+    and its elements, an array and an object pattern, a `for` counter, a closure, and the result of
+    a function with no written result. The author wrote no `f32` in any of them.
+  - A type that the author writes ends the origin: `let j: f32 = k`, `f32(k)`, `vec2f(k, 1).x`,
+    `array<f32, 2>(5, 6)` and a written result.
+- [reading, 2026-12-22] A store after the declaration does not change the origin. After
+  `let j = k`, the program `j = f; return u32(j);` wraps, as Amendment A10 decides for `k`. An
+  initializer or an argument that reads the author's `f32` saturates, as A10 decides for
+  `u32(k + f)`: `let j = k + f`, `let j = f; j = k`, `u32(c ? k : f)`, and both names of
+  `let [a, b] = [f, 6]`, where `f` decides the type of the list. No program is refused.
+- [open] A parameter with no written type keeps the saturating conversion:
+  `function g(a) { return u32(a); }` with `g(k)`. One parameter can take a compiler-chosen value
+  from one call and an author's `f32` from another.
+- Status: `status: accepted` does not change.
+
 ### Configuration and validation record
 
 The change is delivered in parts. `status: accepted` stays until every part is delivered and

@@ -17,6 +17,7 @@ import { TS_CODES } from '../../codes.js';
 import { reportIntLitRange, retargetDeclaredIntLit } from '../../lit-coerce.js';
 import { pushDiag } from '../push-diag.js';
 import { isIntegerWritten } from '../../integer-written.js';
+import { markUntypedBinding } from '../../chosen-f32/declared.js';
 
 export function counterShown(node: ts.ForStatement): string {
   const list = node.initializer;
@@ -243,6 +244,7 @@ export function lowerHeaderCounter(
     ...(fromConstant ? { carries: origin } : {}),
     ...(startValue !== undefined ? { inferred: startValue } : {}),
   });
+  if (decl.type === undefined) markUntypedBinding(bound_, init, written, scope);
   scope.recordDeclaration(sourceFile, decl.name, { name, kind: 'local', type, mutable: true });
   scope.bindDeclaration(decl, bound_);
   return { s: 'var', name: irNameOf(bound_), type, init };
