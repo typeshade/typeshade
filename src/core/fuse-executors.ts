@@ -9,6 +9,11 @@ let loaded:
 
 export const loadExecutor = (): Promise<Executor> => {
   const load = fuseSlot.planner ?? inOrder;
-  if (loaded?.load !== load) loaded = { load, executor: load() };
-  return loaded.executor;
+  if (loaded?.load === load) return loaded.executor;
+  const attempt = { load, executor: load() };
+  loaded = attempt;
+  attempt.executor.catch(() => {
+    if (loaded === attempt) loaded = undefined;
+  });
+  return attempt.executor;
 };
