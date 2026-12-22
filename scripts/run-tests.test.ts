@@ -3,11 +3,15 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import {
   chooseFiles,
+  constrainedMemory,
   filesWithoutTests,
+  parallelism,
   parseTestArgs,
   partition,
   runTests,
+  UNKNOWN_MEMORY_WORKERS,
   UsageError,
+  WORKER_MEMORY,
 } from './run-tests.js';
 import { FP64, MOCKS, NO_INLINING, testGroups, type TestGroup } from './test-groups.js';
 
@@ -171,6 +175,62 @@ describe('testGroups', () => {
   });
 });
 
+describe('parallelism', () => {
+  const machine = { cpus: 4, memory: undefined, setting: undefined };
+
+  it('takes the count of TYPESHADE_TEST_PARALLEL first', () => {
+    expect(parallelism({ ...machine, memory: 64 * WORKER_MEMORY, setting: '1' })).toBe(1);
+    expect(parallelism({ ...machine, setting: '7' })).toBe(7);
+  });
+
+  it('refuses a setting that is not a positive integer', () => {
+    for (const setting of ['0', '-2', '1.5', 'two', ''])
+      expect(() => parallelism({ ...machine, setting })).toThrow(UsageError);
+  });
+
+  it('gives one worker for each 4 GiB of the memory, and no more than the CPUs', () => {
+    expect(parallelism({ ...machine, memory: 16 * 2 ** 30 - 1 })).toBe(3);
+    expect(parallelism({ ...machine, memory: 64 * 2 ** 30 })).toBe(4);
+    expect(parallelism({ ...machine, memory: 2 ** 30 })).toBe(1);
+    expect(parallelism({ ...machine, cpus: 0, memory: 64 * 2 ** 30 })).toBe(1);
+  });
+
+  it('gives 2 workers, or fewer CPUs, when no memory limit is known', () => {
+    expect(parallelism(machine)).toBe(UNKNOWN_MEMORY_WORKERS);
+    expect(parallelism({ ...machine, cpus: 1 })).toBe(1);
+  });
+});
+
+describe('constrainedMemory', () => {
+  const unread = (): string => {
+    throw new Error('no cgroup');
+  };
+
+  it('takes the limit that the process reports', () => {
+    expect(constrainedMemory(() => 8 * 2 ** 30, unread)).toBe(8 * 2 ** 30);
+  });
+
+  it('reads the cgroup memory.max when the process reports no limit', () => {
+    for (const reported of [undefined, 0, 2 ** 63])
+      expect(
+        constrainedMemory(
+          () => reported,
+          () => '4294967296\n',
+        ),
+      ).toBe(2 ** 32);
+  });
+
+  it('knows no limit for an unlimited cgroup or none at all', () => {
+    expect(
+      constrainedMemory(
+        () => undefined,
+        () => 'max\n',
+      ),
+    ).toBeUndefined();
+    expect(constrainedMemory(() => undefined, unread)).toBeUndefined();
+  });
+});
+
 describe('runTests', () => {
   const inventory = ['src/a.test.ts', 'src/b.test.ts', 'src/c.test.ts', 'src/m.test.ts'];
   const groups = (all: readonly string[]): TestGroup[] => [
@@ -207,6 +267,7 @@ describe('runTests', () => {
       root: '/repo',
       inventory,
       groups,
+      machine: { cpus: 3, memory: 64 * WORKER_MEMORY, setting: undefined },
       log: (message) => log.push(message),
       spawn: (flags) => {
         const at = calls.length;
@@ -237,7 +298,7 @@ describe('runTests', () => {
     expect(mocks).toContain('p.ts');
     for (const flags of result.calls) {
       expect(flags.some((flag) => flag.startsWith('--shard'))).toBe(false);
-      expect(flags).toContain('--parallel');
+      expect(flags).toContain('--parallel=3');
     }
   });
 

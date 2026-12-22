@@ -6,7 +6,7 @@ import { ENABLED_FEATURES } from './enabled-features.js';
 import { loadExpected, staleExpected, subtractExpected } from './expected.js';
 import { corpusBytes, loadCorpus } from './load.js';
 import { createTypeshadeLanguageService } from '../service.js';
-import type { ParityServiceFactory } from './types.js';
+import type { ParityServiceFactory, SourceCapture } from './types.js';
 
 const corpus = loadCorpus();
 const expected = loadExpected();
@@ -14,6 +14,19 @@ const expected = loadExpected();
 const NEVER_SAMPLED = ['math-call'];
 
 const newService: ParityServiceFactory = (host) => createTypeshadeLanguageService(host);
+
+const WHOLE_CORPUS_MS = 3_600_000;
+
+const compared = new Map<SourceCapture, readonly ParityDifference[]>();
+
+function differencesOf(source: SourceCapture): readonly ParityDifference[] {
+  let found = compared.get(source);
+  if (found === undefined) {
+    found = compareSource(newService, source, corpus.valueTable);
+    compared.set(source, found);
+  }
+  return found;
+}
 
 describe('the 5.6.3 parity corpus', () => {
   it('stays under the cap', () => {
@@ -59,14 +72,17 @@ describe('the 5.6.3 parity corpus', () => {
 describe('the new service against the 5.6.3 corpus', () => {
   for (const feature of ALL_FEATURES) {
     const run = it.skipIf(!ENABLED_FEATURES.includes(feature));
-    run(`${feature}: every difference is expected, and every expected difference is real`, () => {
-      const differences: ParityDifference[] = [];
-      for (const source of corpus.sources) {
-        differences.push(...compareSource(newService, source, corpus.valueTable, [feature]));
-      }
-      const listed = expected.filter((e) => e.feature === feature);
-      expect(subtractExpected(differences, listed)).toEqual([]);
-      expect(staleExpected(differences, listed)).toEqual([]);
-    });
+    run(
+      `${feature}: every difference is expected, and every expected difference is real`,
+      () => {
+        const differences = corpus.sources.flatMap((source) =>
+          differencesOf(source).filter((d) => d.feature === feature),
+        );
+        const listed = expected.filter((e) => e.feature === feature);
+        expect(subtractExpected(differences, listed)).toEqual([]);
+        expect(staleExpected(differences, listed)).toEqual([]);
+      },
+      WHOLE_CORPUS_MS,
+    );
   }
 });

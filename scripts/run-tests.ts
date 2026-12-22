@@ -18,15 +18,79 @@
 // Timings: `--timings FILE` is also passed to each `bun test`, which then starts the slowest files
 // first. `--update-timings` makes each `bun test` write the measured durations into FILE, merged
 // with what it read. It needs `--timings`.
+//
+// Workers: each `bun test` gets `--parallel=N` (`parallelism` below). `TYPESHADE_TEST_PARALLEL=N`
+// sets N; else N is one worker for each 4 GiB of the memory the process may use, at most the CPUs.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { availableParallelism, tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { type TestGroup, testGroups } from './test-groups.js';
 import { testFiles } from './test-inventory.js';
 
 const TIMEOUT_MS = 90_000;
+
+const GIB = 2 ** 30;
+export const WORKER_MEMORY = 4 * GIB;
+export const UNKNOWN_MEMORY_WORKERS = 2;
+const NO_LIMIT = 2 ** 62;
+const CGROUP_MEMORY_MAX = '/sys/fs/cgroup/memory.max';
+
+/** What decides the number of workers: the CPUs, the memory the process may use, and the setting. */
+export interface Machine {
+  readonly cpus: number;
+  readonly memory: number | undefined;
+  readonly setting: string | undefined;
+}
+
+/**
+ * The `--parallel` count of each `bun test`: `TYPESHADE_TEST_PARALLEL` when it is set, else one
+ * worker for each 4 GiB of the memory the process may use and no more than the CPUs. With no
+ * known limit (no `process.constrainedMemory()`, no cgroup `memory.max`) it is 2, never a count
+ * from the machine's total memory, which a container does not give to its processes.
+ */
+export function parallelism(machine: Machine): number {
+  if (machine.setting !== undefined) {
+    const count = Number(machine.setting);
+    if (!Number.isSafeInteger(count) || count < 1)
+      throw new UsageError(
+        `TYPESHADE_TEST_PARALLEL is "${machine.setting}"; expected a positive integer.`,
+      );
+    return count;
+  }
+  const cpus = Math.max(1, machine.cpus);
+  if (machine.memory === undefined) return Math.min(cpus, UNKNOWN_MEMORY_WORKERS);
+  return Math.max(1, Math.min(cpus, Math.floor(machine.memory / WORKER_MEMORY)));
+}
+
+const isLimit = (bytes: number): boolean => Number.isFinite(bytes) && bytes > 0 && bytes < NO_LIMIT;
+
+const reportedLimit = (): number | undefined =>
+  (process as { constrainedMemory?: () => number | undefined }).constrainedMemory?.();
+
+/** The memory this process may use: `process.constrainedMemory()`, else cgroup v2 `memory.max`. */
+export function constrainedMemory(
+  reportedBytes: () => number | undefined = reportedLimit,
+  readLimit: () => string = () => readFileSync(CGROUP_MEMORY_MAX, 'utf8'),
+): number | undefined {
+  const reported = reportedBytes();
+  if (reported !== undefined && isLimit(reported)) return reported;
+  try {
+    const limit = Number(readLimit().trim());
+    return isLimit(limit) ? limit : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function thisMachine(): Machine {
+  return {
+    cpus: availableParallelism(),
+    memory: constrainedMemory(),
+    setting: process.env.TYPESHADE_TEST_PARALLEL,
+  };
+}
 
 export class UsageError extends Error {}
 
@@ -136,6 +200,7 @@ export interface Deps {
   /** Runs `bun` with the flags and returns its exit status. */
   readonly spawn?: (flags: string[]) => number | null;
   readonly log?: (message: string) => void;
+  readonly machine?: Machine;
 }
 
 function spawnBun(flags: string[]): number | null {
@@ -149,6 +214,7 @@ export function runTests(argv: readonly string[], deps: Deps): number {
   const spawn = deps.spawn ?? spawnBun;
   const chosen = chooseFiles(deps.inventory ?? testFiles(deps.root), args.names, deps.root);
   const timings = args.timings === undefined ? {} : readTimings(args.timings);
+  const workers = parallelism(deps.machine ?? thisMachine());
   const mine = new Set(args.shard === undefined ? chosen : partition(chosen, args.shard, timings));
   const scratch = mkdtempSync(join(tmpdir(), 'run-tests-'));
   let status = 0;
@@ -167,14 +233,14 @@ export function runTests(argv: readonly string[], deps: Deps): number {
         '--reporter=junit',
         `--reporter-outfile=${report}`,
         `--timeout=${TIMEOUT_MS}`,
-        '--parallel',
+        `--parallel=${workers}`,
         ...(group.isolate ? [] : ['--no-isolate']),
         ...group.preload.flatMap((file) => ['--preload', file]),
         ...(args.timings === undefined ? [] : [`--timings=${args.timings}`]),
         ...(args.updateTimings ? ['--update-timings'] : []),
         `--files-from=${list}`,
       ];
-      log(`run-tests: group ${group.name}, ${files.length} files`);
+      log(`run-tests: group ${group.name}, ${files.length} files, ${workers} workers`);
       const code = spawn(flags);
       if (code !== 0) fail(code);
       if (!existsSync(report)) {
