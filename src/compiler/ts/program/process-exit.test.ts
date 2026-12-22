@@ -7,10 +7,11 @@ import { describe, expect, it } from 'bun:test';
 const FIXTURE = fileURLToPath(new URL('./process-exit.fixture.ts', import.meta.url));
 const REPOSITORY_ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
 const EXIT_LIMIT_MS = 10_000;
+const NODE_HOST = 'node';
 
 function runFixture(mode: 'exit' | 'hold'): { host: ChildProcess; apiChild: Promise<number> } {
   const host = spawn(
-    process.execPath,
+    NODE_HOST,
     [
       '--experimental-transform-types',
       '--disable-warning=ExperimentalWarning',
