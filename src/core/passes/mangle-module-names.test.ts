@@ -4,6 +4,7 @@ import { emitGlslModule, emitModule, type ModuleDecl } from '../../index.js';
 import { mangle, obfuscate } from '../../emit-prod.js';
 import { renameWorkgroupSizeNames } from '../ir/workgroup.js';
 import { mangleModule } from './mangle.js';
+import { collectLocals } from './opt/expr-utils.js';
 
 const HEADER = `"use typeshade";
 declare const out: storage<array<f32>, "read_write">;
@@ -28,10 +29,11 @@ function repeatedOrHiddenNames(m: ModuleDecl): string[] {
     ...(m.overrides ?? []),
   ].map((d) => d.name);
   const repeated = all.filter((name, i) => all.indexOf(name) !== i);
-  const scoped = m.funcs.flatMap((f) => [
-    ...f.params.map((p) => p.name),
-    ...f.body.flatMap((s) => (s.s === 'let' || s.s === 'var' ? [s.name] : [])),
-  ]);
+  const scoped = m.funcs.flatMap((f) => {
+    const names = new Set(f.params.map((p) => p.name));
+    collectLocals(f.body, names);
+    return [...names];
+  });
   return [...repeated, ...scoped.filter((name) => all.includes(name))];
 }
 
