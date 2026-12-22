@@ -13,8 +13,8 @@
 // and shifts are left alone (semantics/precision care).
 //
 // Also folds literal CONTROL predicates (constexpr conditions): a `compare` of two
-// number literals → a bool literal (mirroring the oracle's f32 `==`/`!=` fround
-// rule so fold == oracle exactly), a `logical` of two bool literals, and a
+// number literals → a bool literal (over the f32 values of f32 operands, as the
+// oracle compares them in f32 precision), a `logical` of two bool literals, and a
 // `select` whose cond folded to a bool literal → the chosen branch. These expose
 // the dead branches that dead-branch.ts then removes.
 
@@ -68,14 +68,6 @@ function foldIntToF32(e: Extract<Expr, { op: 'call' }>): Expr | undefined {
   }
   if (Math.abs(arg.value) > 2 ** 24) return undefined;
   return { op: 'lit', type: e.type, value: arg.value };
-}
-
-const isLess = (a: number, b: number): boolean => a < b;
-
-function roundingReorders(cop: string, a: number, b: number): boolean {
-  if (cop === '==' || cop === '!=') return false;
-  const [x, y] = [Math.fround(a), Math.fround(b)];
-  return isLess(a, b) !== isLess(x, y) || isLess(b, a) !== isLess(y, x);
 }
 
 const heldByF32 = (v: number): boolean => Number.isFinite(Math.fround(v));
@@ -142,8 +134,8 @@ function foldNode(e: Expr): Expr {
     const value = int === undefined ? -e.a.value : wrapInt(-e.a.value, int);
     return heldByF32(value) ? { op: 'lit', type: e.type, value } : e;
   }
-  // compare(lit, lit) -> bool lit. == / != fround f32 operands (matching the
-  // oracle, oracle.ts:208); an ordering folds only where f64 and f32 give one answer.
+  // compare(lit, lit) -> bool lit, over the f32 values of f32 operands: the order and the
+  // equality that a target gives them at run time (#2599).
   if (
     e.op === 'compare' &&
     e.a.op === 'lit' &&
@@ -152,9 +144,9 @@ function foldNode(e: Expr): Expr {
     typeof e.b.value === 'number'
   ) {
     const f32 = e.a.type.kind === 'scalar' && e.a.type.scalar === 'f32';
-    const a = e.a.value,
-      b = e.b.value;
-    if (f32 && roundingReorders(e.cop, a, b)) return e;
+    const held = (x: number): number => (f32 ? Math.fround(x) : x);
+    const a = held(e.a.value),
+      b = held(e.b.value);
     let v: boolean;
     switch (e.cop) {
       case '<':
@@ -170,10 +162,10 @@ function foldNode(e: Expr): Expr {
         v = a >= b;
         break;
       case '==':
-        v = f32 ? Math.fround(a) === Math.fround(b) : a === b;
+        v = a === b;
         break;
       case '!=':
-        v = f32 ? Math.fround(a) !== Math.fround(b) : a !== b;
+        v = a !== b;
         break;
     }
     return { op: 'lit', type: boolT, value: v };

@@ -20,7 +20,7 @@ import { authorTypeText } from './context.js';
 import { wrapInt } from '../../core/passes/opt/expr-utils.js';
 import { abstractLiteralOf, noteF64Read } from './abstract-const.js';
 import { noteDemand } from './use-inference.js';
-import { valueReadByInteger } from './rounded-float-lit.js';
+import { convertedValue } from './rounded-float-lit.js';
 
 export const SCALAR_CAST: Readonly<Record<string, ShaderType>> = {
   f32: f32T,
@@ -253,7 +253,8 @@ export function lowerScalarCast(
           ? { op: 'call', type, fn: name, args: [arg] }
           : { op: 'lit', type, value: wrapInt(truncated, typeKey(type) === 'u32' ? 'u32' : 'i32') };
       }
-      const read = fitsTarget(truncated, type) ? valueReadByInteger(v, arg, argNode) : v;
+      const rounds = litValue !== undefined && fitsTarget(truncated, type);
+      const read = rounds ? convertedValue(v, arg, argNode) : v;
       const held = Math.trunc(read) + 0;
       if (!fitsTarget(held, type)) {
         const unsigned = typeKey(type) === 'u32';

@@ -8,6 +8,7 @@ import {
   readKindlessExactly,
 } from '../../lit-coerce.js';
 import { refuseHeldComparison } from '../integer-quotient.js';
+import { convertedValue } from '../../rounded-float-lit.js';
 import { skipParens } from './parentheses.js';
 
 const VERDICT: Readonly<Record<CmpOp, (a: number, b: number) => boolean>> = {
@@ -31,8 +32,10 @@ export function compareExactly(
     refuseHeldComparison(e);
     if (isIntegerQuotient(e)) noteWrittenDivisionRead(skipParens(n), sourceFile, 'read');
   }
-  const [a, b] = operands.map(([e]) => (e.op === 'lit' ? e.value : undefined));
-  return exact && typeof a === 'number' && typeof b === 'number'
+  const [a, b] = operands.map(([e, n]) =>
+    e.op === 'lit' && typeof e.value === 'number' ? convertedValue(e.value, e, n) : undefined,
+  );
+  return exact && a !== undefined && b !== undefined
     ? { op: 'lit', type: boolT, value: VERDICT[cmp](a, b) }
     : undefined;
 }

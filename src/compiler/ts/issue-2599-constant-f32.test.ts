@@ -32,10 +32,27 @@ describe('a comparison of written numbers has one value at every level (#2599)',
     expect(valuesAt(`return ${condition} ? 1 : 0;`)).toEqual(at(value ? 1 : 0));
   });
 
-  it('does not fold an order that the rounding to f32 changes', () => {
+  it('orders two constants by their f32 values, in the emitted text too', () => {
+    const source = program('return f32(16777217) > f32(16777216) ? 1 : 0;');
     expect(Math.fround(16777217) > 16777216).toBe(false);
     expect(valuesAt('return f32(16777217) > f32(16777216) ? 1 : 0;')).toEqual(at(0));
     expect(valuesAt('return f32(16777217) <= f32(16777216) ? 1 : 0;')).toEqual(at(1));
+    expect(bothTake(source).result.wgsl).toContain('return 0;');
+  });
+
+  it.each([
+    ['f32(-431655765)', '<', QUOTIENT < Math.fround(-431655765)],
+    ['Math.fround(-431655765)', '<', QUOTIENT < Math.fround(-431655765)],
+    ['f32(-431655765)', '>', QUOTIENT > Math.fround(-431655765)],
+  ])('reads the f32 value of a constant %s beside the quotient (%s)', (peer, op, value) => {
+    expect(valuesAt(`return (3000000000|0) / 3 ${op} ${peer} ? 1 : 0;`)).toEqual(at(value ? 1 : 0));
+  });
+
+  it('takes the comparison as the initializer of a module constant', () => {
+    const { result } = bothTake(
+      '"use typeshade";\nconst B = (5|0) / 2 > 2;\nexport function t(): i32 {\n  return B ? 1 : 0;\n}\n',
+    );
+    expect(result.eval('t', [])).toBe(1);
   });
 
   it('keeps the comparison beside a run-time f32', () => {
@@ -64,6 +81,12 @@ describe('i32() and u32() of a constant f32() read the f32 value (#2600)', () =>
 
   it('keeps the exact value of a written float with no f32()', () => {
     expect(valuesAt('return i32(16777217. * 1.);')).toEqual(at(16777217));
+  });
+
+  it('takes a difference of named constants whose f32 value fits', () => {
+    expect(valuesAt('const k = f32(2147483700);\n  return i32(k - f32(100));')).toEqual(
+      at(Math.fround(Math.fround(2147483700) - 100)),
+    );
   });
 
   it('refuses a constant that the f32 rounds out of the integer type', () => {

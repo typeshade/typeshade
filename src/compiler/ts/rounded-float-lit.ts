@@ -26,7 +26,7 @@ function roundedFloatValue(expr: Expr): number | undefined {
   return a === undefined || b === undefined ? undefined : Math.fround(scalarBin(expr.bop, a, b));
 }
 
-export function valueReadByInteger(value: number, arg: Expr, node?: ts.Expression): number {
+export function convertedValue(value: number, arg: Expr, node?: ts.Expression): number {
   if (node === undefined || !convertsToFloat(node)) return value;
   return roundedFloatValue(arg) ?? Math.fround(value);
 }
