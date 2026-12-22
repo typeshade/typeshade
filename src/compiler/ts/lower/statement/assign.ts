@@ -7,7 +7,7 @@ import ts from 'typescript';
 import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
 import { isVec, u32T, type ShaderType } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
-import { LoweringScope, authorTypeText } from '../../context.js';
+import { LoweringScope, authorTypeText, cloneIr } from '../../context.js';
 import { parseSwizzle } from '../../swizzle.js';
 import { lowerAccessorTarget, refuseReadonlyWrite } from '../class-access.js';
 import type { AccessorTarget } from '../class-access/accessor-target.js';
@@ -25,7 +25,7 @@ import { withSpan } from '../../span.js';
 import { TS_CODES } from '../../codes.js';
 import { pushDiag } from '../push-diag.js';
 import { truncate } from './truncate.js';
-import { listSource } from './list-source.js';
+import { storeFromList } from './list-source.js';
 import { lowerLValue } from './lvalue.js';
 import { repeatedAssign } from './repeated-assign.js';
 import { undecidedTarget } from './undecided-target.js';
@@ -150,8 +150,6 @@ export function lowerListAssign(
     return undefined;
   }
   const elem = value.type.elem;
-  const { setup, element } = listSource(places, value, elem, scope);
-  const out: Stmt[] = setup;
   for (const [i, target] of left.elements.entries()) {
     const place = places[i]!;
     if (typeKey(place.type) !== typeKey(elem)) {
@@ -165,19 +163,14 @@ export function lowerListAssign(
       );
       return undefined;
     }
-    out.push(
-      withSpan(
-        {
-          s: 'assign',
-          target: place,
-          expr: element({ op: 'lit', type: u32T, value: i }),
-        } as Stmt,
-        sourceFile,
-        target,
-      ),
-    );
   }
-  return out;
+  return storeFromList(places, value, scope, (list) =>
+    left.elements.map((target, i) => {
+      const idx: Expr = { op: 'lit', type: u32T, value: i };
+      const expr: Expr = { op: 'index', type: elem, base: list, idx };
+      return withSpan<Stmt>({ s: 'assign', target: cloneIr(places[i]!), expr }, sourceFile, target);
+    }),
+  );
 }
 
 export function lowerAssign(

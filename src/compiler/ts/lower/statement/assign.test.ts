@@ -92,19 +92,34 @@ describe('a list assignment that is the body of an arrow function (Rule 7.9, #27
 
 const LIVE_LISTS: readonly (readonly [string, string, readonly [number, number]])[] = [
   ['the array itself', '[ga[1], ga[0]] = ga', [1, 1]],
-  ['one of two arrays', '[ga[1], ga[0]] = n < 1. ? ga : [8., 9.]', [2, 1]],
+  ['the array or a new list', '[ga[1], ga[0]] = n < 1. ? ga : [8., 9.]', [1, 1]],
   ['a choice between two named arrays', '[ga[1], ga[0]] = n < 1. ? ga : gb', [1, 1]],
+  ['the array or the result of a call', '[ga[1], ga[0]] = n > 5. ? pair() : ga', [1, 1]],
+  [
+    'a call in a branch that is not taken',
+    '[ga[1], ga[0]] = n > 5. ? (count() > 0. ? ga : gb) : ga',
+    [1, 1],
+  ],
+  [
+    'an index of a branch that is not taken',
+    '[ga[1], ga[0]] = n > 5. ? rows[i32(count())].a : ga',
+    [1, 1],
+  ],
   ['an array in an array', '[rows[i].a[1], rows[i].a[0]] = rows[i].a', [1, 1]],
 ];
 
 describe('a list assignment from an array that its own places write (Rule 7.9, #2747)', () => {
   for (const [name, assignment, want] of LIVE_LISTS)
-    for (const body of [`${assignment};`, `const h = () => ${assignment}; h();`])
+    for (const body of [
+      `${assignment};`,
+      `const h = () => ${assignment}; h();`,
+      `for (${assignment}; ga[0] > 99.; i++) {}`,
+    ])
       it(`reads each element when it stores it: ${name}, in \`${body}\``, () => {
         const source =
           `"use typeshade"\n${COUNTING}\nlet gb: array<f32, 2> = [8., 9.];\nclass Row { a: array<f32, 2>; }\n` +
           `@fragment export function fs(): vec4 { let i = 1; let rows: array<Row, 2> = [{ a: [5., 6.] }, { a: [1., 2.] }]; ` +
-          `${body} return vec4(ga[0], ga[1], rows[1].a[0], rows[1].a[1]); }\n`;
+          `${body} return vec4(ga[0], ga[1], rows[1].a[0], rows[1].a[1] + n); }\n`;
         const { module } = bothTake(source).result;
         const all = name === 'an array in an array' ? [1, 2, ...want] : [...want, 1, 2];
         for (const make of [compileModule, compileModuleJs])
