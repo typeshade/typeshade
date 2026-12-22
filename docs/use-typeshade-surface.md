@@ -8142,7 +8142,7 @@ of `texture` inside it, and the GLSL result becomes defined too.
 gives.** WGSL has no random built-in at all, and ECMAScript's `random` is a MEMBER of `Math`
 that takes no seed — a free `random` beside it is a different name under the language design
 rules' 2.1(b), and it carries its own §9.3 row in the extension table with `mod` and `fill`. It
-takes an `f32`, a `vec2` or a `vec3` and answers an `f32` in the range [0, 1).
+takes an `f32`, a `vec2` or a `vec3` and answers an `f32` in the range [0, 1].
 
 ```ts
 "use typeshade";
