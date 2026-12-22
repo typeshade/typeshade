@@ -83,9 +83,17 @@ jobs:
       - name: install downstream dependencies
         working-directory: .downstream/typenn
         run: npm ci
+      # TypeNN bundles the compiler's sources into its Vite config with `typescript` external, so
+      # the compiler's `typescript/*` imports resolve from TypeNN's root. The root TypeScript must
+      # be the one the candidate depends on (change 0198). TypeNN takes it at its next pin; until
+      # then this job installs it on the baseline.
       - name: replace the downstream compiler pin with the candidate
         working-directory: .downstream/typenn
-        run: npm install --no-save --package-lock=false "$RUNNER_TEMP/typeshade-candidate.tar.gz"
+        run: |
+          typescript="typescript@$(node -p "require('$GITHUB_WORKSPACE/package.json').dependencies.typescript")"
+          npm install --no-save --package-lock=false "$RUNNER_TEMP/typeshade-candidate.tar.gz" "$typescript"
+          test "typescript@$(node -p "require('./node_modules/typescript/package.json').version")" = "$typescript"
+          echo "Downstream TypeScript: $typescript" >> "$GITHUB_STEP_SUMMARY"
       - name: verify the installed compiler source
         run: |
           node --input-type=module <<'JS'

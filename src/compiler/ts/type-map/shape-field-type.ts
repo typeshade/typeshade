@@ -1,23 +1,32 @@
-import ts from 'typescript';
+import type { SourceFile, TypeLiteralNode, TypeNode } from 'typescript/ast';
+import {
+  isArrayTypeNode,
+  isIdentifier,
+  isParenthesizedTypeNode,
+  isTypeAliasDeclaration,
+  isTypeLiteralNode,
+  isTypeReferenceNode,
+} from 'typescript/ast/is';
 import { libraryFieldType } from './library-field-type.js';
+import { fileRunTable } from '../source-file/run-state.js';
 
 export type ShapeResolver = {
-  readonly literalName: (literal: ts.TypeLiteralNode) => string;
+  readonly literalName: (literal: TypeLiteralNode) => string;
 };
 
-type AliasTable = ReadonlyMap<string, ts.TypeNode>;
+type AliasTable = ReadonlyMap<string, TypeNode>;
 
-const ALIASES = new WeakMap<ts.SourceFile, AliasTable>();
+const ALIASES = fileRunTable<AliasTable>();
 
-function aliasesOf(sourceFile: ts.SourceFile): AliasTable {
+function aliasesOf(sourceFile: SourceFile): AliasTable {
   const known = ALIASES.get(sourceFile);
   if (known !== undefined) return known;
-  const table = new Map<string, ts.TypeNode>();
+  const table = new Map<string, TypeNode>();
   for (const stmt of sourceFile.statements) {
     if (
-      ts.isTypeAliasDeclaration(stmt) &&
+      isTypeAliasDeclaration(stmt) &&
       stmt.typeParameters === undefined &&
-      !ts.isTypeLiteralNode(stmt.type) &&
+      !isTypeLiteralNode(stmt.type) &&
       !table.has(stmt.name.text)
     )
       table.set(stmt.name.text, stmt.type);
@@ -27,17 +36,16 @@ function aliasesOf(sourceFile: ts.SourceFile): AliasTable {
 }
 
 export function resolvedFieldType(
-  node: ts.TypeNode,
-  sourceFile: ts.SourceFile,
+  node: TypeNode,
+  sourceFile: SourceFile,
   shapes: ShapeResolver,
   seen: ReadonlySet<string> = new Set(),
 ): string {
-  if (ts.isTypeLiteralNode(node)) return shapes.literalName(node);
-  if (ts.isParenthesizedTypeNode(node))
-    return resolvedFieldType(node.type, sourceFile, shapes, seen);
-  if (ts.isArrayTypeNode(node))
+  if (isTypeLiteralNode(node)) return shapes.literalName(node);
+  if (isParenthesizedTypeNode(node)) return resolvedFieldType(node.type, sourceFile, shapes, seen);
+  if (isArrayTypeNode(node))
     return `${resolvedFieldType(node.elementType, sourceFile, shapes, seen)}[]`;
-  if (ts.isTypeReferenceNode(node) && ts.isIdentifier(node.typeName)) {
+  if (isTypeReferenceNode(node) && isIdentifier(node.typeName)) {
     const name = node.typeName.text;
     const target = node.typeArguments === undefined ? aliasesOf(sourceFile).get(name) : undefined;
     if (target !== undefined && !seen.has(name))

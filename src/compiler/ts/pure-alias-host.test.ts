@@ -4,9 +4,12 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import ts from 'typescript';
+import { ScriptTarget } from 'typescript/ast';
+import { ModuleKind, ModuleResolutionKind } from 'typescript/sync';
+import type { CompilerOptions } from 'typescript/sync';
 import { hostFace } from './host-face.js';
-import { tscDiagnostics } from '../../core/testing/tsc-diagnostics.js';
+import { tscDiagnostics } from '../../testing/tsc-diagnostics.js';
+import { withHostEditor } from '../../testing/host-editor.js';
 import { typeshade } from '../../vite.js';
 import { runCli, type CliHost } from '../../cli/run.js';
 
@@ -102,7 +105,7 @@ describe('pure aliases through the host paths', () => {
     expect(origins(direct.code)).toEqual([target]);
   });
 
-  it('keeps required and empty entry typing in host tsc and the host language service', async () => {
+  it('keeps required and empty entry typing in host tsc and the host language service', () => {
     const emptyTarget = join(dir, 'empty-body.shade.ts');
     const emptyAlias = join(dir, 'empty-alias.shade.ts');
     files[emptyTarget] =
@@ -130,39 +133,20 @@ scale(new Float32Array(2));
 void manifest;
 `,
     );
-    const options: ts.CompilerOptions = {
+    const options: CompilerOptions = {
       strict: true,
       noEmit: true,
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.ESNext,
-      moduleResolution: ts.ModuleResolutionKind.Bundler,
+      target: ScriptTarget.ES2022,
+      module: ModuleKind.ESNext,
+      moduleResolution: ModuleResolutionKind.Bundler,
       types: [],
     };
-    const expected = [2614, 2614, 2614, 2554, 2345];
-    expect((await tscDiagnostics([app], options)).map((d) => d.code)).toEqual(expected);
-    const editor = ts.createLanguageService({
-      getScriptFileNames: () => [app],
-      getScriptVersion: () => '0',
-      getScriptSnapshot: (file) => {
-        const text = ts.sys.readFile(file);
-        return text === undefined ? undefined : ts.ScriptSnapshot.fromString(text);
-      },
-      getCurrentDirectory: () => dir,
-      getCompilationSettings: () => options,
-      getDefaultLibFileName: ts.getDefaultLibFilePath,
-      fileExists: ts.sys.fileExists,
-      readFile: ts.sys.readFile,
-      readDirectory: ts.sys.readDirectory,
-    });
-    try {
-      expect(
-        [...editor.getSyntacticDiagnostics(app), ...editor.getSemanticDiagnostics(app)].map(
-          (d) => d.code,
-        ),
-      ).toEqual(expected);
-    } finally {
-      editor.dispose();
-    }
+    const expected = [2614, 2614, 2614, 2554, 2741];
+    expect(tscDiagnostics([app], options).map((d) => d.code)).toEqual(expected);
+    withHostEditor(
+      { files: [], rootFiles: [app], compilerOptions: options, disk: 'read' },
+      (editor) => expect(editor.diagnosticsOf(app).map((d) => d.code)).toEqual(expected),
+    );
   });
 
   it('writes the alias view and watches the full chain with portable Vite identity', async () => {

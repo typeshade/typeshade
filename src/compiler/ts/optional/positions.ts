@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { Node, QuestionToken, SourceFile } from 'typescript/ast';
 import type { ShaderType } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { makeDiagnostic } from '../diagnostic.js';
@@ -12,6 +12,7 @@ import {
 } from './registry.js';
 import type { StructLookup } from './values.js';
 import { unionWithin } from '../union/within.js';
+import { fileRunTable } from '../source-file/run-state.js';
 
 export interface OptionalWithin {
   readonly opt: ShaderType;
@@ -63,9 +64,9 @@ export function refusedOptionalPosition(
 
 export function refuseOptionalAt(
   type: ShaderType | undefined,
-  node: ts.Node,
+  node: Node,
   position: string,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[] | undefined,
   spell: (t: ShaderType) => string,
   structs: StructLookup = () => undefined,
@@ -106,9 +107,9 @@ export function refuseOptionalAt(
 
 export function optionalDeclaredType(
   mapped: ShaderType | undefined,
-  questionToken: ts.QuestionToken | undefined,
+  questionToken: QuestionToken | undefined,
   subject: string,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   spell: (t: ShaderType) => string,
 ): ShaderType | undefined {
@@ -130,9 +131,9 @@ export function optionalDeclaredType(
   return undefined;
 }
 
-const OMITTABLE = new WeakMap<ts.SourceFile, Set<string>>();
+const OMITTABLE = fileRunTable<Set<string>>();
 
-export function markOmittableField(sourceFile: ts.SourceFile, struct: string, field: string): void {
+export function markOmittableField(sourceFile: SourceFile, struct: string, field: string): void {
   let set = OMITTABLE.get(sourceFile);
   if (set === undefined) {
     set = new Set();
@@ -141,10 +142,6 @@ export function markOmittableField(sourceFile: ts.SourceFile, struct: string, fi
   set.add(`${struct}.${field}`);
 }
 
-export function isOmittableField(
-  sourceFile: ts.SourceFile,
-  struct: string,
-  field: string,
-): boolean {
+export function isOmittableField(sourceFile: SourceFile, struct: string, field: string): boolean {
   return OMITTABLE.get(sourceFile)?.has(`${struct}.${field}`) ?? false;
 }

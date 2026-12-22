@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { Node, SourceFile } from 'typescript/ast';
 import type { BindingDecl, StructDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { twoRowStd140Reason } from '../../../core/std140.js';
@@ -11,8 +11,8 @@ import { refuseFunctionValueAt } from '../function-values/refusals.js';
 export function checkHostShareable(
   binding: BindingDecl,
   structs: ReadonlyMap<string, StructDecl>,
-  sourceFile: ts.SourceFile,
-  node: ts.Node,
+  sourceFile: SourceFile,
+  node: Node,
   diagnostics: TsCompilerDiagnostic[],
 ): void {
   const space = binding.space === 'storage' ? 'storage' : 'uniform';
@@ -87,10 +87,6 @@ export function checkHostShareable(
   walk(binding.type, binding.name);
 }
 
-function layoutDiag(
-  sourceFile: ts.SourceFile,
-  node: ts.Node,
-  message: string,
-): TsCompilerDiagnostic {
+function layoutDiag(sourceFile: SourceFile, node: Node, message: string): TsCompilerDiagnostic {
   return makeDiagnostic(sourceFile, node, message, TS_CODES.LAYOUT);
 }

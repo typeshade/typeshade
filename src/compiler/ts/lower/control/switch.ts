@@ -1,6 +1,7 @@
 import { noteDemand } from '../../use-inference.js';
 import { noteFoldedRead } from '../../abstract-const.js';
-import ts from 'typescript';
+import type { CaseClause, SourceFile, Statement, SwitchStatement } from 'typescript/ast';
+import { isDefaultClause } from 'typescript/ast/is';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import type { Stmt } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
@@ -16,8 +17,8 @@ import { lowerUnionSwitch } from '../../union/switch.js';
 import { refuseReadsAcrossClauses } from './case-clause-reads.js';
 
 export function lowerSwitch(
-  node: ts.SwitchStatement,
-  sourceFile: ts.SourceFile,
+  node: SwitchStatement,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt | undefined {
@@ -47,7 +48,7 @@ export function lowerSwitch(
   try {
     const clauses = node.caseBlock.clauses;
     for (const [index, clause] of clauses.entries()) {
-      if (ts.isDefaultClause(clause)) {
+      if (isDefaultClause(clause)) {
         if (seenDefault) {
           pushDiag(
             diagnostics,
@@ -61,7 +62,7 @@ export function lowerSwitch(
         seenDefault = true;
       }
       if (fallsIntoABody(clauses, index)) {
-        const isDefault = ts.isDefaultClause(clause);
+        const isDefault = isDefaultClause(clause);
         pushDiag(
           diagnostics,
           sourceFile,
@@ -72,7 +73,7 @@ export function lowerSwitch(
           TS_CODES.SWITCH_CASE,
         );
       }
-      if (ts.isDefaultClause(clause)) {
+      if (isDefaultClause(clause)) {
         if (pending.length > 0) {
           pushDiag(
             diagnostics,
@@ -141,10 +142,10 @@ export function lowerSwitch(
 }
 
 function caseValue(
-  clause: ts.CaseClause,
+  clause: CaseClause,
   scrutKind: string,
   scrutType: ShaderType,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): number | undefined {
@@ -206,8 +207,8 @@ function caseValue(
 }
 
 function caseBody(
-  statements: readonly ts.Statement[],
-  sourceFile: ts.SourceFile,
+  statements: readonly Statement[],
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt[] {

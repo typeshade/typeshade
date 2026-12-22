@@ -1,4 +1,13 @@
-import ts from 'typescript';
+import type { ClassElement } from 'typescript/ast';
+import {
+  isClassStaticBlockDeclaration,
+  isConstructorDeclaration,
+  isGetAccessorDeclaration,
+  isIndexSignatureDeclaration,
+  isMethodDeclaration,
+  isPropertyDeclaration,
+  isSetAccessorDeclaration,
+} from 'typescript/ast/is';
 import { holdsFunction } from '../class-names/method-shape.js';
 import { isStaticMember } from '../class-names/member-modifiers.js';
 import { writtenMemberName } from '../class-names/member-names.js';
@@ -13,13 +22,13 @@ import {
   collectStaticField,
 } from './property-member.js';
 
-export function collectMember(build: ClassBuild, member: ts.ClassElement): void {
+export function collectMember(build: ClassBuild, member: ClassElement): void {
   const { sourceFile, diagnostics } = build.state;
-  if (ts.isConstructorDeclaration(member)) return collectConstructor(build, member);
-  if (ts.isMethodDeclaration(member)) return collectMethod(build, member);
-  if (ts.isGetAccessorDeclaration(member) || ts.isSetAccessorDeclaration(member))
+  if (isConstructorDeclaration(member)) return collectConstructor(build, member);
+  if (isMethodDeclaration(member)) return collectMethod(build, member);
+  if (isGetAccessorDeclaration(member) || isSetAccessorDeclaration(member))
     return collectAccessor(build, member);
-  if (ts.isClassStaticBlockDeclaration(member)) {
+  if (isClassStaticBlockDeclaration(member)) {
     diagnostics.push(
       classDiag(
         sourceFile,
@@ -30,7 +39,7 @@ export function collectMember(build: ClassBuild, member: ts.ClassElement): void 
     );
     return;
   }
-  if (ts.isIndexSignatureDeclaration(member)) {
+  if (isIndexSignatureDeclaration(member)) {
     diagnostics.push(
       classDiag(
         sourceFile,
@@ -40,7 +49,7 @@ export function collectMember(build: ClassBuild, member: ts.ClassElement): void 
     );
     return;
   }
-  if (!ts.isPropertyDeclaration(member)) return;
+  if (!isPropertyDeclaration(member)) return;
   const memberName = writtenMemberName(member.name);
   if (memberName === undefined) {
     diagnostics.push(memberNameDiag(sourceFile, member, build.structName));

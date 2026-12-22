@@ -22,7 +22,8 @@ import { describe, it, expect } from 'bun:test';
 import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import ts from 'typescript';
+import { withConfiguredProject } from '../src/compiler/ts/program/configured-project.js';
+import { diagnosticLines, preEmitDiagnostics } from '../src/testing/diagnostic-lines.js';
 import { compile, compileModule } from '../src/index.js';
 import { runCli, type CliHost } from '../src/cli/run.js';
 import { hostExamples } from './index.js';
@@ -145,39 +146,23 @@ describe('each host file type-checks as an application does (surface §64)', () 
     };
     expect(runCli(['sync', 'hosts'], host, { version: 'test' }), out.join('')).toBe(0);
 
-    const config = ts.getParsedCommandLineOfConfigFile(join(HOSTS, 'tsconfig.json'), undefined, {
-      ...ts.sys,
-      onUnRecoverableConfigFileDiagnostic: (d) => {
-        throw new Error(ts.flattenDiagnosticMessageText(d.messageText, '\n'));
-      },
-    })!;
-    const hostFiles = config.fileNames.filter((f) => f.endsWith('/host.ts'));
-    expect(hostFiles.length).toBe(HOST_ORDER.length);
-    const errors = (program: ts.Program): string[] =>
-      ts.getPreEmitDiagnostics(program).map((d) => {
-        const at = d.file
-          ? `${d.file.fileName.slice(HERE.length + 1)}(${d.file.getLineAndCharacterOfPosition(d.start ?? 0).line + 1}): `
-          : '';
-        return `${at}TS${d.code} ${ts.flattenDiagnosticMessageText(d.messageText, ' ')}`;
-      });
-    const program = ts.createProgram(config.fileNames, config.options);
-    expect(errors(program)).toEqual([]);
+    const tsconfig = join(HOSTS, 'tsconfig.json');
+    const roots = withConfiguredProject(tsconfig, ({ program }) => program.getRootFileNames());
+    expect(roots.filter((f) => f.endsWith('/host.ts')).length).toBe(HOST_ORDER.length);
+    expect(
+      withConfiguredProject(tsconfig, (project) =>
+        diagnosticLines(preEmitDiagnostics(project), HERE),
+      ),
+    ).toEqual([]);
 
     // The instrument: a wrong-length vector at a host's own line is TS2345 there.
-    // TypeScript calls its host with canonical forward-slash file names on Windows too.
     const wrong = join(HOSTS, 'host-helper', 'wrong.ts').replace(/\\/g, '/');
-    const base = ts.createCompilerHost(config.options);
     const text =
       "import { height } from './host-helper.shade.ts';\nexport const h = height([0.5]);\n";
-    const virtual: ts.CompilerHost = {
-      ...base,
-      fileExists: (f) => f === wrong || base.fileExists(f),
-      readFile: (f) => (f === wrong ? text : base.readFile(f)),
-      getSourceFile: (f, v, ...rest) =>
-        f === wrong ? ts.createSourceFile(f, text, v, true) : base.getSourceFile(f, v, ...rest),
-    };
-    const found = errors(
-      ts.createProgram([...config.fileNames, wrong], config.options, virtual, program),
+    const found = withConfiguredProject(
+      tsconfig,
+      (project) => diagnosticLines(preEmitDiagnostics(project), HERE),
+      { files: [{ fileName: wrong, text }] },
     );
     expect(found).toHaveLength(1);
     expect(found[0]).toMatch(/^hosts\/host-helper\/wrong\.ts\(2\): TS2345 /);

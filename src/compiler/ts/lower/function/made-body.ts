@@ -1,0 +1,105 @@
+import type { SourceFile } from 'typescript/ast';
+import type { Expr, FuncDecl, Stmt } from '../../../../core/ir/nodes.js';
+import { u32T, type ShaderType } from '../../../../core/ir/types.js';
+import { authorTypeText, THIS_CAPTURE, type LoweringScope } from '../../context.js';
+import { diagnosticAtSpan, type TsCompilerDiagnostic } from '../../diagnostic.js';
+import { TS_CODES } from '../../codes.js';
+import type { MadeFunction } from '../../function-values/made-function.js';
+import { literalCapturePrologue } from '../../object-classes/prologue.js';
+import { logicalTypeKey as typeKey } from '../../optional.js';
+import { spanOf, withSpan } from '../../span.js';
+import { ctorParts } from '../class-methods/construct.js';
+import { enterLocalFunctionScope } from '../local-functions/enter-scope.js';
+import type { ArgumentCaptures } from './argument-captures.js';
+import { retargetIntLit } from '../../lit-coerce.js';
+
+function voidStatements(value: Expr): Stmt[] {
+  if (value.op === 'call') return [{ s: 'call', expr: value }];
+  if (value.op === 'matchExpr') {
+    return [
+      {
+        s: 'switch',
+        scrut: value.scrutinee,
+        cases: value.cases.map(([tag, call]) => ({ values: [tag], body: voidStatements(call) })),
+        defaultBody: voidStatements(value.default),
+      },
+    ];
+  }
+  if (value.op === 'select') {
+    return [
+      {
+        s: 'if',
+        arms: [{ cond: value.cond, body: voidStatements(value.ifTrue) }],
+        elseBody: voidStatements(value.ifFalse),
+      },
+    ];
+  }
+  return [];
+}
+
+export function fillMadeBody(
+  made: MadeFunction,
+  stub: FuncDecl,
+  scope: LoweringScope,
+  held: ArgumentCaptures,
+  outer: LoweringScope,
+  infers: boolean,
+  sourceFile: SourceFile,
+  diagnostics: TsCompilerDiagnostic[],
+): void {
+  const receiver = held.receiver;
+  scope.setOwner(stub);
+  scope.setSuperMethods(receiver?.superMethods ?? outer.superMethods());
+  scope.setLocalFunctions(outer.localFunctions());
+  scope.setStaticClass(outer.staticClass());
+  const prologue: Stmt[] = [];
+  if (receiver?.mode === 'param') {
+    scope.define({
+      kind: 'param',
+      name: 'this',
+      type: receiver.type,
+      mutable: false,
+      irName: 'self_',
+    });
+  } else if (receiver !== undefined) {
+    prologue.push(...ctorParts(receiver, scope, sourceFile, diagnostics).prologue);
+  }
+  const self = scope.resolve('this');
+  if (self !== undefined) scope.bindDeclaration(THIS_CAPTURE, self);
+  enterLocalFunctionScope(held.captures, scope, stub, sourceFile, diagnostics);
+  const locals = literalCapturePrologue(stub, scope, sourceFile);
+  const typeOf = (name: string): ShaderType =>
+    stub.params.find((p) => p.name === name)?.type ?? u32T;
+  const lowered = made.value({
+    scope,
+    sourceFile,
+    diagnostics,
+    param: (name) => ({ op: 'param', type: typeOf(name), name }),
+  });
+  const value =
+    lowered === undefined || infers || typeKey(stub.ret) === 'void'
+      ? lowered
+      : retargetIntLit(lowered, made.site, stub.ret);
+  if (value !== undefined && infers) (stub as { ret: ShaderType }).ret = value.type;
+  const body: Stmt[] =
+    value === undefined
+      ? []
+      : typeKey(stub.ret) === 'void'
+        ? voidStatements(value).map((s) => withSpan(s, sourceFile, made.site))
+        : [withSpan({ s: 'return', expr: value }, sourceFile, made.site)];
+  (stub as { body: readonly Stmt[] }).body = [...locals, ...prologue, ...body];
+  if (value === undefined || typeKey(stub.ret) === 'void') return;
+  if (typeKey(value.type) !== typeKey(stub.ret)) {
+    diagnostics.push(
+      diagnosticAtSpan(
+        sourceFile,
+        spanOf(sourceFile, made.site),
+        made.site,
+        `Function "${stub.name}" returns ${authorTypeText(stub.ret)} where its calls use it and ` +
+          `${authorTypeText(value.type)} at a "return"; a function returns one type (Rule 8.19): ` +
+          `make them agree, or write the return type.`,
+        TS_CODES.TYPE_MISMATCH,
+      ),
+    );
+  }
+}
