@@ -88,6 +88,17 @@ export function vectorOfShape(shape: string): { elem: string; width: string } | 
   return { elem, width };
 }
 
+const MATRIX_SHAPE = /^matTag:readonly \["(\w+)", (\d), (\d)\]$/;
+
+export function matrixOfShape(
+  shape: string,
+): { elem: string; cols: string; rows: string } | undefined {
+  const match = MATRIX_SHAPE.exec(shape);
+  if (match === null) return undefined;
+  const [, elem = '', cols = '', rows = ''] = match;
+  return { elem, cols, rows };
+}
+
 function comparisonShape(shape: string): string | undefined {
   const n = vectorOfShape(shape)?.width;
   return n === undefined ? undefined : `vecTag:readonly ["bool", ${n}]`;

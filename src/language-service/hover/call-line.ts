@@ -6,6 +6,7 @@ import { paramName } from '../builtin-signatures.js';
 import { tidyTypeText } from './declared-types.js';
 import { declaredForm, formLine, overloadsSuffix, type Form, type FormParameter } from './forms.js';
 import { callTypesAt } from './call-types.js';
+import { readViewName } from './read-view.js';
 import { spellShaderType } from './spell-type.js';
 
 export interface CallTarget {
@@ -31,7 +32,7 @@ function checkerTypeText(checker: ts.TypeChecker, node: ts.Node): string {
   const type = checker.getTypeAtLocation(node);
   if ((type.flags & ts.TypeFlags.NumberLike) !== 0) return 'f32';
   if ((type.flags & ts.TypeFlags.BooleanLike) !== 0) return 'bool';
-  return tidyTypeText(checker.typeToString(type, node));
+  return readViewName(checker, type, node) ?? tidyTypeText(checker.typeToString(type, node));
 }
 
 function parametersOf(
@@ -192,7 +193,8 @@ export function selectAtCall(
   const generic = call.typeArguments === undefined && base.name.includes('<');
   const result = generic
     ? base.result
-    : tidyTypeText(checker.typeToString(resolved.getReturnType(), call));
+    : (readViewName(checker, resolved.getReturnType(), call) ??
+      tidyTypeText(checker.typeToString(resolved.getReturnType(), call)));
   const texts = [result, ...parameters.map((p) => p.type)];
   if (texts.some((t) => /\bany\b/.test(t))) return undefined;
   return {

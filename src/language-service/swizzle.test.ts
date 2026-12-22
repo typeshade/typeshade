@@ -339,7 +339,7 @@ describe('a swizzle of a value of a uniform or a read-only storage buffer', () =
     expect(found.references).toEqual([MAIN, LIB_URI]);
     expect(found.renameOffered).toBe(false);
     expect(found.edits).toEqual({});
-    expect(found.hover).toStartWith(`(property) ${member}: `);
+    expect(found.hover).toStartWith(`(property) ${vector}.${member}: vec`);
   });
 
   it('a destructured swizzle opens the interface and cannot be renamed', () => {
@@ -432,5 +432,89 @@ describe('a swizzle on a type that an author built from a vector', () => {
     expect(found.references).toEqual([MAIN, MAIN, LIB_URI]);
     expect(found.token).toEqual([DEFAULT_LIBRARY_PROPERTY]);
     expect(found.renameOffered).toBe(false);
+  });
+});
+
+const VIEWS = `"use typeshade";
+class U { tint: vec4; m: mat3x3; iv: vec3i; uv: vec3u; d: vec3f64; }
+declare const u: uniform<U>;
+declare const g: uniform<vec4>;
+declare const a: uniform<array<vec4, 4>>;
+declare const s: storage<U, "read">;
+declare const t: storage<vec3, "read">;
+function both<T>(x: T, y: T): T {
+  return y;
+}
+export function f(): vec2 {
+  const chain = u.tint.xyz.zy;
+  const bare = g.xy;
+  const element = a[0].rg;
+  const column = u.m[0].zx;
+  const signed = u.iv.yx;
+  const unsigned = u.uv.yz;
+  const double = u.d.zz;
+  const stored = s.tint.wx;
+  const plain = t.zy;
+  const { xy } = u.tint;
+  const { yx: renamed } = g;
+  const later = xy;
+  const last = renamed;
+  const vector = both(g, g);
+  const matrix = both(u.m, u.m);
+  return later;
+}
+`;
+
+describe('the hover of a value of a uniform or a read-only storage buffer', () => {
+  const own = open(VIEWS);
+  const lineAt = (needle: string, skip: number): string | undefined =>
+    own.getHover(MAIN, own.positionAt(MAIN, VIEWS.indexOf(needle) + skip))?.contents;
+
+  it('reads a program that both halves take', () => {
+    expect(bothTake(VIEWS, { fileName: MAIN }).editor).toEqual([]);
+  });
+
+  it.each([
+    ['u.tint.xyz.zy', 11, '(property) vec3.zy: vec2'],
+    ['u.tint.xyz.zy', 7, '(property) vec4.xyz: vec3'],
+    ['g.xy', 2, '(property) vec4.xy: vec2'],
+    ['a[0].rg', 5, '(property) vec4.rg: vec2'],
+    ['u.m[0].zx', 7, '(property) vec3.zx: vec2'],
+    ['u.iv.yx', 5, '(property) vec3i.yx: vec2i'],
+    ['u.uv.yz', 5, '(property) vec3u.yz: vec2u'],
+    ['u.d.zz', 4, '(property) vec3f64.zz: vec2f64'],
+    ['s.tint.wx', 7, '(property) vec4.wx: vec2'],
+    ['t.zy', 2, '(property) vec3.zy: vec2'],
+    ['{ xy }', 2, 'const xy: vec2'],
+    ['{ yx: renamed }', 2, '(property) vec4.yx: vec2'],
+    ['= xy;', 2, 'const xy: vec2'],
+    ['= renamed;', 2, 'const renamed: vec2'],
+  ])('%s at %i', (needle, skip, line) => {
+    expect(lineAt(needle, skip)).toBe(`\`\`\`ts\n${line}\n\`\`\``);
+  });
+
+  it.each([
+    ['both(g, g)', 'both(x: vec4, y: vec4): vec4'],
+    ['both(u.m, u.m)', 'both(x: mat3x3, y: mat3x3): mat3x3'],
+  ])('signature help of %s spells the views by name', (call, label) => {
+    const position = own.positionAt(MAIN, VIEWS.indexOf(call) + 'both('.length);
+    expect(own.getSignatureHelp(MAIN, position)?.signatures[0]!.label).toBe(label);
+  });
+
+  it('a bool vector, which a uniform cannot hold, is spelled by name too', () => {
+    const source = `"use typeshade";\ndeclare const g: uniform<vec3b>;\nexport function f(): void {\n  const a = g.xy;\n}\n`;
+    const halves = bothRefuse(
+      source,
+      'TS8051',
+      '"g" is a vec3b; a uniform binding holds no bool, alone or in a vector (WGSL\'s host-shareable rule). Use vec3u.',
+    );
+    expect(halves.hover('xy')).toBe('```ts\n(property) vec3b.xy: vec2b\n```');
+  });
+
+  it('a call of a builtin that compile() refuses spells the argument by name', () => {
+    const source = `"use typeshade";\ndeclare const g: uniform<vec3i>;\nexport function f(): void {\n  const a = length(g);\n}\n`;
+    const halves = bothHalves(source);
+    expect(halves.compiler).not.toEqual([]);
+    expect(halves.hover('length')).toContain('function length(v: vec3i)');
   });
 });

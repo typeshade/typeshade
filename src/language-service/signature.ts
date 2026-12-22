@@ -2,6 +2,7 @@ import ts from 'typescript';
 import { STAGE_CALLEES } from '../compiler/ts/stage-call.js';
 import type { CompileTsSourceResult } from '../compiler/ts/source-file.js';
 import { builtinSignatureHelp } from './signature/builtin-help.js';
+import { readViewName } from './hover/read-view.js';
 import type { TypeshadeSignatureHelp } from './types.js';
 
 function callAround(
@@ -39,6 +40,22 @@ function isStageCall(languageService: ts.LanguageService, uri: string, start: nu
   );
 }
 
+function typedAs(text: string, view: string | undefined): string {
+  const at = text.indexOf(': ');
+  return view === undefined || at < 0 ? text : `${text.slice(0, at + 2)}${view}`;
+}
+
+function viewsOfCall(checker: ts.TypeChecker, call: ts.CallExpression) {
+  const resolved = checker.getResolvedSignature(call);
+  if (resolved === undefined) return undefined;
+  return {
+    parameters: resolved.parameters.map((p) =>
+      readViewName(checker, checker.getTypeOfSymbolAtLocation(p, call), call),
+    ),
+    result: readViewName(checker, resolved.getReturnType(), call),
+  };
+}
+
 export function getSignatureHelp(
   languageService: ts.LanguageService,
   uri: string,
@@ -60,14 +77,19 @@ export function getSignatureHelp(
     );
     if (builtin !== undefined) return builtin;
   }
+  const views =
+    found !== undefined && checker !== undefined ? viewsOfCall(checker, found.call) : undefined;
   return {
-    signatures: items.items.map((item) => {
-      const labels = item.parameters.map((p) => ts.displayPartsToString(p.displayParts));
+    signatures: items.items.map((item, index) => {
+      const own = index === items.selectedItemIndex ? views : undefined;
+      const labels = item.parameters.map((p, i) =>
+        typedAs(ts.displayPartsToString(p.displayParts), own?.parameters[i]),
+      );
       return {
         label:
           ts.displayPartsToString(item.prefixDisplayParts) +
           labels.join(ts.displayPartsToString(item.separatorDisplayParts)) +
-          ts.displayPartsToString(item.suffixDisplayParts),
+          typedAs(ts.displayPartsToString(item.suffixDisplayParts), own?.result),
         documentation: ts.displayPartsToString(item.documentation) || undefined,
         parameters: item.parameters.map((p, i) => ({
           label: labels[i]!,

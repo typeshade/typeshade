@@ -2,6 +2,7 @@ import ts from 'typescript';
 import { AMBIENT_LIB_URI } from './host.js';
 import { vecTypeName, type VecElem } from './ambient/vector-types.js';
 import { gpuShapeKeysOfType, vectorOfShape } from './diagnostics/gpu-shape.js';
+import { readViewName } from './hover/read-view.js';
 
 const MULTI_SWIZZLE = /^(?:[xyzw]{2,4}|[rgba]{2,4})$/;
 const SWIZZLE_HELPER = 'VecSwizzles';
@@ -75,22 +76,27 @@ export function swizzleDeclarationsAt(
   return [...new Set([...interfaces, ...members])];
 }
 
-function isMapped(type: ts.Type): boolean {
-  return ((type as ts.ObjectType).objectFlags & ts.ObjectFlags.Mapped) !== 0;
-}
-
-export function namesVectorInPropertyText(
+export function typeScriptSignature(
   program: ts.Program | undefined,
   name: ts.Node,
   text: string,
 ): string {
   if (program === undefined || !ts.isIdentifier(name)) return text;
-  const [part, ...others] = swizzledParts(program.getTypeChecker(), name);
-  if (part?.vector === undefined || others.length > 0 || isMapped(part.type)) return text;
-  const bare = `(property) ${name.text}:`;
-  return text.startsWith(bare)
-    ? `(property) ${part.vector.name}.${text.slice('(property) '.length)}`
-    : text;
+  const checker = program.getTypeChecker();
+  const [part, ...others] = swizzledParts(checker, name);
+  const type =
+    part?.property === undefined
+      ? checker.getTypeAtLocation(name)
+      : checker.getTypeOfSymbolAtLocation(part.property, name);
+  const view = readViewName(checker, type, name);
+  const head = `${name.text}: `;
+  const spelled =
+    view === undefined || !text.includes(head)
+      ? text
+      : `${text.slice(0, text.indexOf(head) + head.length)}${view}`;
+  const bare = `(property) ${head}`;
+  if (part?.vector === undefined || others.length > 0 || !spelled.startsWith(bare)) return spelled;
+  return `(property) ${part.vector.name}.${spelled.slice('(property) '.length)}`;
 }
 
 export function isAmbientSwizzleHelper(
