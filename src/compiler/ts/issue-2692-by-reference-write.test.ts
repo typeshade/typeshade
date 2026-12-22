@@ -227,3 +227,41 @@ function f(${param}: P): void { ${param}.a += 1.; bump(); }
     expect(tail(shadowing)).toBe(tail(other));
   });
 });
+
+describe('issue 2700: a function whose written parameter has the name of a module variable has an effect', () => {
+  const BEFORE = `class P { a: f32 = 1; b: f32 = 2; }
+let A: f32 = 0;
+function w(): f32 { A = A + 1; return A; }
+function g(A: P): f32 {
+  A.a += 1;
+  let k = 0.0;
+  for (let i = 0; i < 40; i++) { k += w(); if (k > 9000) { return k; } }
+  return k;
+}
+function k(v: f32): f32 { const q = new P(); q.a = v; const r = g(q); return r + q.a; }
+`;
+  const ENTRY = `@fragment export function fs(p: builtin<"position">): vec4 { return vec4(t(p.x)); }\n`;
+
+  it('keeps both calls, each with its writes', () => {
+    const source = program('A = -1.5;\n  return k(x) + k(x) * 10;', BEFORE);
+    const { result } = bothTake(source + ENTRY);
+    const want = typeScriptValue(source, 3);
+    expect(want).toBe(24404);
+    expect(valuesAt(result.module, 3)).toEqual([want, want, want]);
+    const wgsl = emitModule(result.module);
+    expect(wgsl.slice(wgsl.indexOf('fn t(')).split('k(x)')).toHaveLength(3);
+  });
+
+  it('reads the variable again after the call', () => {
+    const source = program(
+      'A = -1.5;\n  const z = A * 3;\n  const u = k(x);\n  return z + u + A * 3;',
+      BEFORE,
+    );
+    const { result } = bothTake(source + ENTRY);
+    const want = typeScriptValue(source, 3);
+    expect(valuesAt(result.module, 3)).toEqual([want, want, want]);
+    const wgsl = emitModule(result.module);
+    const body = wgsl.slice(wgsl.indexOf('fn t('));
+    expect(body.slice(body.indexOf('k(x)'))).toContain('A * 3.0');
+  });
+});
