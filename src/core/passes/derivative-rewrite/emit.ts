@@ -7,6 +7,7 @@ import type { Call, TargetPlan, Site, Level, Region, Needs, Tap } from './types.
 import { sliceRegion, Names, namesOf, duplicable, Renamer } from './slice.js';
 import { regionOf } from './chain.js';
 import { operandsOf, handleTypes, replacementOf } from './plan.js';
+import { EarlyValues } from './reuse.js';
 
 const varref = (name: string, type: ShaderType): Expr => ({ op: 'varref', type, name });
 
@@ -135,6 +136,7 @@ export function applyRewrite(
   const names = new Names(namesOf(m, f0));
   const hoisted: Stmt[] = [];
   const handles = new Map<Call, Expr[]>();
+  const early = new EarlyValues(facts, f0);
   let renamer = new Renamer(new Map(), new Map());
   for (let i = 0; i <= k; i++) {
     const level = chain[i]!;
@@ -169,7 +171,9 @@ export function applyRewrite(
           if (t.at === p) handles.set(t.call, emitTap(t, renamer, names, hoisted));
       }
       const s = kept.get(p);
-      if (s !== undefined) hoisted.push(emitStmt(s, renamer, names));
+      if (s === undefined) continue;
+      hoisted.push(emitStmt(s, renamer, names));
+      if (i === 0) early.record(s, renamer.locals);
     }
   }
 
@@ -179,7 +183,13 @@ export function applyRewrite(
     const replace = new Map<Expr, Expr>();
     for (const t of targets)
       replace.set(t.call, replacementOf(t.call, t.plan, handles.get(t.call)!));
-    const body = rebuild(f0.body, replace, hoistStmt, hoisted, builtIfs);
+    const body = rebuild(
+      f0.body,
+      { exprs: replace, values: early.byDeclaration },
+      hoistStmt,
+      hoisted,
+      builtIfs,
+    );
     funcs[funcs.indexOf(f0)] = { ...f0, body };
     return { ...m, funcs };
   }
@@ -222,7 +232,13 @@ export function applyRewrite(
   ]);
   funcs[funcs.indexOf(f0)] = {
     ...f0,
-    body: rebuild(f0.body, replace, hoistStmt, hoisted, builtIfs),
+    body: rebuild(
+      f0.body,
+      { exprs: replace, values: early.byDeclaration },
+      hoistStmt,
+      hoisted,
+      builtIfs,
+    ),
   };
   for (const { of, copy } of copies) {
     const at = funcs.findIndex((f) => f.name === of.name);
