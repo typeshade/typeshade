@@ -5,7 +5,7 @@ import { TYPE_DOCS } from './docs.js';
 import { stageOf } from './navigation.js';
 import { isBuiltinTypeLiteral } from '../compiler/ts/attribute-types.js';
 import { offsetAt, positionAt } from './positions.js';
-import { swizzleVectorsAt } from './swizzle.js';
+import { isSwizzleAt } from './swizzle.js';
 import type {
   TypeshadeRange,
   TypeshadeSemanticToken,
@@ -133,20 +133,18 @@ function collectOverlay(sourceFile: ts.SourceFile): Overlay {
   return { decoratorStarts, entryNameStarts, builtinTokens, builtinStringStarts, valueNames };
 }
 
-function swizzleTokens(
-  checker: ts.TypeChecker,
-  overlay: Overlay,
-  tokens: readonly RawToken[],
-): RawToken[] {
-  const taken = new Set(tokens.map((t) => t.start));
-  return [...overlay.valueNames]
-    .filter(([start, name]) => !taken.has(start) && swizzleVectorsAt(checker, name).length > 0)
-    .map(([start, name]) => ({
-      start,
-      length: name.text.length,
-      type: 'property',
-      modifiers: ['defaultLibrary'],
-    }));
+function swizzleTokens(checker: ts.TypeChecker, overlay: Overlay, tokens: RawToken[]): RawToken[] {
+  const taken = new Map(tokens.map((t, index) => [t.start, index]));
+  return [...overlay.valueNames].flatMap(([start, name]) => {
+    if (!isSwizzleAt(checker, name)) return [];
+    const added = { start, length: name.text.length, type: 'property' as const };
+    const index = taken.get(start);
+    if (index === undefined) return [{ ...added, modifiers: ['defaultLibrary' as const] }];
+    const token = tokens[index]!;
+    if (token.type === 'property' && !token.modifiers.includes('defaultLibrary'))
+      tokens[index] = { ...token, modifiers: [...token.modifiers, 'defaultLibrary'] };
+    return [];
+  });
 }
 
 export function getSemanticTokens(

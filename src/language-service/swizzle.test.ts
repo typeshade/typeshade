@@ -245,3 +245,153 @@ describe('the VecSwizzles helper of the ambient library', () => {
     expect(labels(own, 'v: ')).toContain('VecSwizzles');
   });
 });
+
+const DEFAULT_LIBRARY_PROPERTY = { type: 'property', modifiers: ['defaultLibrary'] };
+
+function reading(source: string, needle: string, skip: number) {
+  const own = open(source);
+  const offset = source.indexOf(needle) + skip;
+  const position = own.positionAt(MAIN, offset);
+  const lineIn = (d: { uri: string; range: { start: { line: number } } }): string =>
+    d.uri === LIB_URI
+      ? declarationLineOf(d.range.start.line)
+      : source.split('\n')[d.range.start.line]!;
+  return {
+    hover: own.getHover(MAIN, position)?.contents.split('\n')[1],
+    definitions: own.getDefinition(MAIN, position).map(lineIn).sort(),
+    references: own.getReferences(MAIN, position).map((r) => r.uri),
+    token: own
+      .getSemanticTokens(MAIN)
+      .filter((t) => t.line === position.line && t.character === position.character)
+      .map(({ type, modifiers }) => ({ type, modifiers })),
+    renameOffered: own.prepareRename(MAIN, position) !== undefined,
+    edits: own.rename(MAIN, position, 'other'),
+  };
+}
+
+const UNIFORMS = `"use typeshade";
+class U { tint: vec4; arr: array<vec4, 2>; m: mat3x3; iv: vec2i; d: vec3f64; }
+declare const u: uniform<U>;
+declare const c: uniform<vec4>;
+declare const a: uniform<array<vec4, 4>>;
+declare const s: storage<vec3, "read">;
+export function f(): vec2 {
+  const whole = u.tint.zw;
+  const { xy } = u.tint;
+  const element = u.arr[0].xyz;
+  const column = u.m[0].zyx;
+  const bare = c.wz;
+  const indexed = a[1].rgb;
+  const integer = u.iv.yx;
+  const double = u.d.xy;
+  const stored = s.zx;
+  return whole + xy;
+}
+`;
+
+describe('a swizzle of a value of a uniform or a read-only storage buffer', () => {
+  it('is read from a program that both halves take', () => {
+    expect(bothTake(UNIFORMS, { fileName: MAIN }).editor).toEqual([]);
+  });
+
+  it.each([
+    ['u.tint.zw', 7, 'zw', 'vec4'],
+    ['u.arr[0].xyz', 9, 'xyz', 'vec4'],
+    ['u.m[0].zyx', 7, 'zyx', 'vec3'],
+    ['c.wz', 2, 'wz', 'vec4'],
+    ['a[1].rgb', 5, 'rgb', 'vec4'],
+    ['u.iv.yx', 5, 'yx', 'vec2i'],
+    ['u.d.xy', 4, 'xy', 'vec3f64'],
+    ['s.zx', 2, 'zx', 'vec3'],
+  ])('%s opens the interface and is no name of the author', (needle, skip, member, vector) => {
+    const found = reading(UNIFORMS, needle, skip);
+    expect(found.definitions).toEqual([`interface ${vector}`]);
+    expect(found.token).toEqual([DEFAULT_LIBRARY_PROPERTY]);
+    expect(found.references).toEqual([MAIN, LIB_URI]);
+    expect(found.renameOffered).toBe(false);
+    expect(found.edits).toEqual({});
+    expect(found.hover).toStartWith(`(property) ${member}: `);
+  });
+
+  it('a destructured swizzle opens the interface and cannot be renamed', () => {
+    const found = reading(UNIFORMS, '{ xy }', 2);
+    expect(found.definitions).toEqual(['interface vec4']);
+    expect(found.references).toContain(LIB_URI);
+    expect(found.renameOffered).toBe(false);
+    expect(found.edits).toEqual({});
+  });
+});
+
+describe('a swizzle on a type that an author built from a vector', () => {
+  const merged = `"use typeshade";\ninterface vec3 { extra: f32 }\nfunction f(v: vec3) {\n  const { zy } = v;\n  return v.xy;\n}\n`;
+
+  it.each([
+    ['v.xy', 2, '(property) vec3.xy: vec2'],
+    ['{ zy }', 2, 'const zy: vec2'],
+  ])('%s of an interface the author merged reads the library only', (needle, skip, hover) => {
+    bothTake(merged, { fileName: MAIN });
+    const found = reading(merged, needle, skip);
+    expect(found.hover).toBe(hover);
+    expect(found.definitions).toContain('interface vec3');
+    expect(found.definitions.filter((d) => d.startsWith('interface vec3 {'))).toEqual([]);
+    expect(found.references).toContain(LIB_URI);
+    expect(found.renameOffered).toBe(false);
+  });
+
+  const extended = `"use typeshade";\ninterface MyVec extends vec3 {}\nfunction f(m: MyVec) {\n  const a = m.xy;\n}\n`;
+  const intersected = `"use typeshade";\nfunction f(v: vec3 & { foo: f32 }) {\n  const a = v.xy;\n}\n`;
+  const spread = `"use typeshade";\nfunction f(v: vec3) {\n  const a = { ...v }.xy;\n}\n`;
+
+  it.each([
+    [
+      'an interface that extends it',
+      extended,
+      'm.xy',
+      2,
+      'TS8010',
+      [
+        '"MyVec" extends "vec3", which this file does not declare as a struct. A base has to be a class or an interface whose fields are shader types.',
+        'Struct "MyVec" has no fields, and neither has what it extends. WGSL requires a struct to declare at least one member.',
+      ],
+    ],
+    [
+      'an intersection',
+      intersected,
+      'v.xy',
+      2,
+      'TS8002',
+      [
+        'An intersection is one value in every one of its types at once, and vec3 and { foo: f32 } have different layouts, so no GPU value is both. Only a brand is erased: a property under a "unique symbol" key, or one typed as a string literal.',
+      ],
+    ],
+    [
+      'a spread',
+      spread,
+      '}.xy',
+      2,
+      'TS8099',
+      ['"..." spreads the fields of a struct, and vec3 has none. Write the components by name.'],
+    ],
+  ])('%s', (_name, source, needle, skip, code, sentences) => {
+    bothRefuse(source, code, sentences);
+    const found = reading(source, needle, skip);
+    expect(found.hover).toBe('(property) vec3.xy: vec2');
+    expect(found.definitions).toEqual(['interface vec3']);
+    expect(found.token).toEqual([DEFAULT_LIBRARY_PROPERTY]);
+    expect(found.references).toEqual([MAIN, LIB_URI]);
+    expect(found.renameOffered).toBe(false);
+  });
+
+  it('a union with a struct opens both declarations', () => {
+    const source = `"use typeshade";\nclass S { xy: f32 }\nfunction f(v: vec2 | S) {\n  const a = v.xy;\n}\n`;
+    bothRefuse(
+      source,
+      'TS8003',
+      '"v" is "vec2 | S" here, and ".xy" needs one of its members. Test it first, "if (v instanceof S)".',
+    );
+    const found = reading(source, 'v.xy', 2);
+    expect(found.definitions).toEqual(['class S { xy: f32 }', 'interface vec2']);
+    expect(found.token).toEqual([DEFAULT_LIBRARY_PROPERTY]);
+    expect(found.renameOffered).toBe(false);
+  });
+});
