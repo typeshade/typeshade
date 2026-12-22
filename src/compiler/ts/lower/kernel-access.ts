@@ -2,11 +2,13 @@ import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { eachStmtExpr, mapChildren } from '../../../core/ir/visit.js';
 import { atomicWriteRoot } from '../../../core/passes/effects.js';
 import { collectLocals } from '../../../core/passes/opt/expr-utils/statements.js';
+import { KERNEL_LOOPS } from './array-methods/loop-limits.js';
 
 type Call = Expr & { op: 'call' };
 type Place = readonly string[];
 
 const ANY = '*';
+const OF_MODULE = 'module ';
 const COMPONENTS = ['xyzw', 'rgba'];
 
 export interface Accesses {
@@ -36,84 +38,116 @@ export function indicesOf(place: Expr): Expr[] {
   return place.op === 'member' ? indicesOf(place.base) : [];
 }
 
+const sameStep = (p: string, q: string): boolean => p === q || p === ANY || q === ANY;
+const sameRoot = (p: string, q: string): boolean =>
+  p === q || p === OF_MODULE + q || q === OF_MODULE + p;
+
 export const meet = (a: readonly Place[], b: readonly Place[]): boolean =>
   a.some((p) =>
-    b.some((q) =>
-      p.slice(0, q.length).every((step, i) => step === q[i] || step === ANY || q[i] === ANY),
+    b.some(
+      (q) =>
+        sameRoot(p[0]!, q[0]!) &&
+        p.slice(1, q.length).every((step, i) => sameStep(step, q[i + 1]!)),
     ),
   );
 
-export const byReference = (call: Call, i: number): Place | undefined =>
+const byReference = (call: Call, i: number): Place | undefined =>
   call.declRef?.params[i]?.mode === 'inout' ? placeOf(call.args[i]!) : undefined;
 
-export function bodyAccesses(call: Call, active: ReadonlySet<FuncDecl> = new Set()): Accesses {
-  const out = noAccesses();
-  const root = atomicWriteRoot(call);
-  if (root !== undefined) out.writes.push([root]);
-  const fn = call.declRef;
-  if (fn === undefined || active.has(fn)) return out;
-  const inner = noAccesses();
-  const within = new Set([...active, fn]);
-  for (const s of fn.body) gatherStmt(s, inner, within);
-  const own = new Set(fn.params.map((p) => p.name));
-  collectLocals(fn.body, own);
-  const outside = (places: readonly Place[]): Place[] =>
-    places.flatMap(([name, ...rest]) => {
-      const at = byReference(
-        call,
-        fn.params.findIndex((p) => p.name === name),
-      );
-      if (at !== undefined) return [[...at, ...rest]];
-      return own.has(name!) ? [] : [[name!, ...rest]];
-    });
-  out.reads.push(...outside(inner.reads));
-  out.writes.push(...outside(inner.writes));
-  return out;
-}
-
-export function callAccesses(call: Call, active?: ReadonlySet<FuncDecl>): Accesses {
-  const out = noAccesses();
-  call.args.forEach((a, i) => {
-    const parts = byReference(call, i) === undefined ? [a] : indicesOf(a);
-    for (const e of parts) gather(e, out, active);
+export function readParts(call: Call): Expr[] {
+  return call.args.flatMap((a, i) => {
+    const elementsStay = call.declRef === undefined && call.fn === 'arrayLength';
+    const place = elementsStay ? placeOf(a) : byReference(call, i);
+    return place === undefined ? [a] : indicesOf(a);
   });
-  const body = bodyAccesses(call, active);
-  out.reads.push(...body.reads);
-  out.writes.push(...body.writes);
-  return out;
 }
 
-function gather(e: Expr, out: Accesses, active?: ReadonlySet<FuncDecl>): void {
-  const place = placeOf(e);
-  if (place !== undefined) {
-    out.reads.push(place);
-    for (const k of indicesOf(e)) gather(k, out, active);
-  } else if (e.op === 'call') {
-    const { reads, writes } = callAccesses(e, active);
-    out.reads.push(...reads);
-    out.writes.push(...writes);
-  } else {
-    mapChildren(e, (c) => {
-      gather(c, out, active);
-      return c;
-    });
+function distinct(places: readonly Place[]): Place[] {
+  return [...new Map(places.map((p) => [p.join(' '), p])).values()];
+}
+
+export class KernelAccess {
+  private readonly summaries = new Map<FuncDecl, Accesses>();
+
+  of(call: Call): Accesses {
+    const out = this.ofBody(call);
+    for (const e of readParts(call)) this.gather(e, out);
+    return out;
   }
-}
 
-function gatherStmt(s: Stmt, out: Accesses, active: ReadonlySet<FuncDecl>): void {
-  if (s.s === 'assign' || s.s === 'assignOp') {
-    const place = placeOf(s.target);
-    if (place !== undefined) out.writes.push(place);
+  ofBody(call: Call): Accesses {
+    const out = noAccesses();
+    const root = atomicWriteRoot(call);
+    if (root !== undefined) out.writes.push([root]);
+    const fn = call.declRef;
+    if (fn === undefined) return out;
+    const params = new Map(fn.params.map((p, i) => [p.name, i]));
+    const here = (places: readonly Place[]): Place[] =>
+      places.flatMap(([name, ...rest]) => {
+        const i = params.get(name!);
+        if (i === undefined) return [[name!, ...rest]];
+        const at = byReference(call, i);
+        return at === undefined ? [] : [[...at, ...rest]];
+      });
+    const { reads, writes } = this.summary(fn);
+    out.reads.push(...here(reads));
+    out.writes.push(...here(writes));
+    return out;
   }
-  eachStmtExpr(
-    s,
-    (e) => gather(e, out, active),
-    (b) => gatherStmt(b, out, active),
-  );
-}
 
-export function writtenBy(fn: FuncDecl): Set<string> {
-  const out = noAccesses();
-  for (const s of fn.body) gatherStmt(s, out, new Set([fn]));
-  return new Set(out.writes.map(([name]) => name!));
+  writtenBy(fn: FuncDecl): Set<string> {
+    return new Set(this.summary(fn).writes.map(([name]) => name!));
+  }
+
+  private summary(fn: FuncDecl): Accesses {
+    const known = this.summaries.get(fn);
+    if (known !== undefined) return known;
+    this.summaries.set(fn, noAccesses());
+    const all = noAccesses();
+    for (const s of fn.body) this.gatherStmt(s, all);
+    const locals = new Set<string>();
+    collectLocals(fn.body, locals);
+    const params = new Set(fn.params.map((p) => p.name));
+    const outside = (places: readonly Place[]): Place[] =>
+      distinct(
+        places.flatMap((place) => {
+          const [name, ...rest] = place;
+          if (params.has(name!) || name!.startsWith(OF_MODULE)) return [place];
+          if (locals.has(name!)) return [];
+          return KERNEL_LOOPS.has(fn) ? [place] : [[OF_MODULE + name!, ...rest]];
+        }),
+      );
+    const out = { reads: outside(all.reads), writes: outside(all.writes) };
+    this.summaries.set(fn, out);
+    return out;
+  }
+
+  private gather(e: Expr, out: Accesses): void {
+    const place = placeOf(e);
+    if (place !== undefined) {
+      out.reads.push(place);
+      for (const k of indicesOf(e)) this.gather(k, out);
+    } else if (e.op === 'call') {
+      const { reads, writes } = this.of(e);
+      out.reads.push(...reads);
+      out.writes.push(...writes);
+    } else {
+      mapChildren(e, (c) => {
+        this.gather(c, out);
+        return c;
+      });
+    }
+  }
+
+  private gatherStmt(s: Stmt, out: Accesses): void {
+    if (s.s === 'assign' || s.s === 'assignOp') {
+      const place = placeOf(s.target);
+      if (place !== undefined) out.writes.push(place);
+    }
+    eachStmtExpr(
+      s,
+      (e) => this.gather(e, out),
+      (b) => this.gatherStmt(b, out),
+    );
+  }
 }

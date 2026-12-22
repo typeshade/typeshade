@@ -1,22 +1,15 @@
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { eachStmtExpr, mapChildren } from '../../../core/ir/visit.js';
-import {
-  bodyAccesses,
-  byReference,
-  callAccesses,
-  indicesOf,
-  meet,
-  noAccesses,
-  placeOf,
-} from './kernel-access.js';
+import { indicesOf, KernelAccess, meet, noAccesses, placeOf, readParts } from './kernel-access.js';
 
 type Call = Expr & { op: 'call' };
 
 export function movesPastItsOperands(st: Stmt, loops: (e: Expr) => FuncDecl | undefined): Call[] {
   const out: Call[] = [];
+  const access = new KernelAccess();
   let staying = noAccesses();
   const moves = (e: Call, conditional: boolean): boolean => {
-    const { reads, writes } = callAccesses(e);
+    const { reads, writes } = access.of(e);
     return (
       (conditional && writes.length > 0) ||
       meet(staying.reads, writes) ||
@@ -39,17 +32,17 @@ export function movesPastItsOperands(st: Stmt, loops: (e: Expr) => FuncDecl | un
       return;
     }
     if (e.op === 'call') {
-      e.args.forEach((a, i) => {
-        const parts = byReference(e, i) === undefined ? [a] : indicesOf(a);
-        for (const part of parts) visit(part, conditional);
-      });
-      const { reads, writes } = bodyAccesses(e);
+      for (const part of readParts(e)) visit(part, conditional);
+      const { reads, writes } = access.ofBody(e);
       staying.reads.push(...reads);
       staying.writes.push(...writes);
       return;
     }
     mapChildren(e, (c) => {
-      const chosen = (e.op === 'select' && c !== e.cond) || (e.op === 'logical' && c === e.b);
+      const chosen =
+        (e.op === 'select' && c !== e.cond) ||
+        (e.op === 'logical' && c === e.b) ||
+        (e.op === 'matchExpr' && c !== e.scrutinee);
       visit(c, conditional || chosen);
       return c;
     });

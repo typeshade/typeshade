@@ -128,6 +128,11 @@ describe('an array method on a captured array in a closure of a kernel function 
       '',
       'let c = 1.; const r = xs.reduce((a, x) => a + x, c + ys.reduce((a, y) => { c += 1.; return a + y; }, 0.)); out[i] = r + c;',
     ],
+    [
+      'the choice of a function value',
+      '',
+      'let c = 0.; const p = (v: f32): f32 => v; const q = (v: f32): f32 => v * 2.; const g = i > 2 ? p : q; const r = g(xs.reduce((a, x) => { c += 1.; return a + x; }, 0.)); out[i] = r + c;',
+    ],
   ])('refuses a method that would move past %s', (_name, module, body) => {
     bothRefuse(program(`${module}\n${kernel(body, three)}`), 'TS8099', order('an array of "f"'));
   });
@@ -140,6 +145,10 @@ describe('an array method on a captured array in a closure of a kernel function 
     [
       'another element than the written one',
       'let c: array<f32, 2> = [0., 3.]; out[i] = c[1] + xs.reduce((a, x) => { c[0] += 1.; return a + x; }, 0.);',
+    ],
+    [
+      'the length of an array that the callback writes',
+      'const v = f32(out.length) * xs.reduce((a, x) => { out[i] += x; return a + x; }, 0.); out[i] += v;',
     ],
     [
       'a method as the start value of another',
@@ -156,6 +165,16 @@ describe('an array method on a captured array in a closure of a kernel function 
       )}`,
       args,
     );
+  });
+
+  it('reads each function once where many calls share them', () => {
+    const levels = Array.from(
+      { length: 40 },
+      (_, j) => `function h${j + 1}(v: f32): f32 { return h${j}(v) + h${j}(v + 1.); }`,
+    ).join('\n');
+    const body = 'out[i] = h40(xs.reduce((a, x) => a + x, 0.));';
+    const source = `function h0(v: f32): f32 { return v; }\n${levels}\n${kernel(body)}`;
+    expect(bothHalves(program(source)).compiler).toEqual([]);
   });
 
   it('writes the array itself where a callback fills a captured array', () => {

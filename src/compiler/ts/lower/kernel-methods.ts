@@ -132,8 +132,8 @@ function statement(st: Stmt, callbacks: ReadonlySet<FuncDecl>, c: Ctx): Stmt[] {
   }
 
   const before: Stmt[] = [];
-  for (const e of movesPastItsOperands(s, (x) => inlined(x, callbacks)))
-    c.gaps.push({ fn: e.fn, why: 'order', at: e.span });
+  const moved = callsIn(s, callbacks) ? movesPastItsOperands(s, (x) => inlined(x, callbacks)) : [];
+  for (const e of moved) c.gaps.push({ fn: e.fn, why: 'order', at: e.span });
   const rewrite = (e: Expr): Expr => {
     const x = mapChildren(e, rewrite);
     const fn = inlined(x, callbacks);

@@ -6,7 +6,7 @@ import { TS_CODES } from '../codes.js';
 import { diagnosticAtSpan } from '../diagnostic.js';
 import { kernelSourceNames } from '../kernel-loops.js';
 import { lowerSourceFunctions } from './function.js';
-import { writtenBy } from './kernel-access.js';
+import { KernelAccess } from './kernel-access.js';
 import {
   gapSentence,
   inlineKernelMethods,
@@ -18,8 +18,9 @@ import { countPushedLengths, pushedParams } from './kernel-push.js';
 function takeWrittenArraysByReference(closures: readonly FuncDecl[]): void {
   for (let grew = true; grew;) {
     grew = false;
+    const access = new KernelAccess();
     for (const f of closures) {
-      const written = writtenBy(f);
+      const written = access.writtenBy(f);
       for (const p of f.params) {
         if (!isRuntimeArray(p.type) || p.mode === 'inout' || !written.has(p.name)) continue;
         p.mode = 'inout';
