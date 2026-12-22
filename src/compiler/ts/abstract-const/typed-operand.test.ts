@@ -48,6 +48,7 @@ const taken: readonly (readonly [string, string])[] = [
     'let a = 1 << 30;\n  if (p > 0.) { a = a + a; }\n  return f32((a | j) % 3);',
   ],
   ['a tree inside i32', 'let a = 1 << 30;\n  return f32((a | j) % 3);'],
+  ['a mask over a shift by a typed amount', `${PAST}let b = a << j;\n  return f32(b & 7);`],
   ['an untyped operand', `${PAST}let k = 1;\n  return f32((a | k) % 3);`],
 ];
 
@@ -74,15 +75,19 @@ const refused: readonly (readonly [string, string, string])[] = [
     unproven('b | j', 'f32()', convert('b | j')),
   ],
   [
-    'a sum over the result that TypeScript rounds, then |',
-    `${PAST}let b = a | j;\n  ${ROUNDED}return f32((b | j) % 3);`,
-    unproven('b | j', '%', convert('b | j')),
+    'a sum over a shifted tree that TypeScript rounds, then a typed mask',
+    `let a = 1 << 30;\n  let b = a << j;\n  ${ROUNDED}return f32(b & i32(7));`,
+    unproven('b & i32(7)', 'f32()', convert('b & i32(7)')),
   ],
-  [
-    'a shift by a sum over the result that TypeScript rounds',
-    `${PAST}let b = a | j;\n  ${ROUNDED}return f32(-j << b);`,
-    unproven('-j << b', 'f32()', convert('-j << b')),
-  ],
+  ...['b | j', '-j << b', 'b & 7'].flatMap((use) =>
+    ['a | j', '-(a | j)', '~(a | j)', '(a | j) << j', 'p > 0. ? a | j : 3'].map(
+      (start): readonly [string, string, string] => [
+        `a sum over ${start} that TypeScript rounds, then ${use}`,
+        `${PAST}let b = ${start};\n  ${ROUNDED}return f32(${use});`,
+        unproven(use, 'f32()', start === '(a | j) << j' ? '' : convert(use)),
+      ],
+    ),
+  ),
   [
     'a product that TypeScript rounds, then |',
     'let a = 123456789 | 0;\n  let c = a * a;\n  return f32((c | j) % 3);',
@@ -114,7 +119,6 @@ describe('a bit operator over an i32 tree past i32 and a typed i32 (issue #2497,
   it.each(refused)('keeps the refusal of %s in both halves', (_, body, text) => {
     bothRefuse(program(body), 'TS8003', text);
   });
-
   it('divides the result as the i32 of its typed operand, as inside the range of i32', () => {
     const quotient = (tree: string): unknown =>
       bothTake(program(`${tree}return f32((a | j) / 2);`)).result.eval('t', [0, -1]);
