@@ -11,6 +11,7 @@ class S {
   renew(): f32 { this.a = [31., 41.]; return 7.; }
   touch(): f32 { this.a[0] = 31.; return 7.; }
 }
+enum E { A, B }
 declare const out: storage<array<f32>, "read_write">;
 let ga: array<f32, 2> = [1., 2.];
 let gv: vec2 = vec2(1., 2.);
@@ -24,6 +25,8 @@ function newField(q: S): f32 { q.a = [31., 41.]; q.v = vec2(31., 41.); return 7.
 function newInner(q: S): f32 { q.inner = { a: [31., 41.] }; return 7.; }
 function newMatrix(q: S): f32 { q.m = mat2x2(1., 1., 1., 1.); return 7.; }
 function passOn(q: S): f32 { return newField(q); }
+function shadowing(ga: array<f32, 2>): f32 { ga[0] = 9.; return newArray(); }
+function ownArray(ga: array<f32, 2>): void { ga[1] = newArray(); out[0] = ga[0]; out[1] = ga[1]; }
 function touchArray(): f32 { ga[0] = 31.; ga.fill(5.); return 7.; }
 function touchVector(): f32 { gv.x = 31.; return 7.; }
 function touchField(q: S): f32 { q.a[0] = 31.; q.v.x = 31.; return 7.; }
@@ -31,41 +34,76 @@ function touchField(q: S): f32 { q.a[0] = 31.; q.v.x = 31.; return 7.; }
 const LOCAL =
   'let s: S = { a: [1., 2.], v: vec2(1., 2.), m: mat2x2(1., 0., 0., 1.), inner: { a: [1., 2.] } };';
 
+const LIST = 'let ls: array<Inner, 2> = [{ a: [1., 2.] }, { a: [3., 4.] }];';
+const TO_OUT = 'out[0] = ls[0].a[0]; out[1] = ls[0].a[1];';
+
 const program = (body: string): string =>
   `${DECLARATIONS}@compute([1, 1, 1]) export function k(): void {\n  ${body}\n}\n`;
 
-const sentence = (place: string): string =>
-  `"${place}" is written here, and a call in this statement replaces the object or the vector that ` +
-  'holds it. TypeScript writes into the one from before the call, which is not supported yet.';
+const start = (place: string): string =>
+  `"${place}" is written here, and a call in this statement may replace`;
+
+const ofObject = (place: string): string =>
+  `${start(place)} the object that holds it. TypeScript writes into the object from before the ` +
+  'call, which is not supported yet.';
+
+const ofValue = (place: string, name: 'vector' | 'matrix' = 'vector'): string =>
+  `${start(place)} the ${name} that holds it. TypeScript writes into the ${name} from before the ` +
+  'call, and WGSL into the new one.';
 
 const REFUSED: readonly (readonly [string, string, string])[] = [
-  ['a module array', 'ga[1] = newArray();', 'ga[1]'],
-  ['a compound assignment', 'ga[1] += newArray();', 'ga[1]'],
-  ['a run-time index', 'let i = 1; ga[i] = newArray();', 'ga[i]'],
-  ['a call in the index', 'ga[newIndex()] = 7.;', 'ga[newIndex()]'],
-  ['an increment at such an index', 'ga[newIndex()]++;', 'ga[newIndex()]'],
-  ['a call that calls the writer', 'ga[1] = through();', 'ga[1]'],
-  ['a module vector', 'gv.y = newVector();', 'gv.y'],
-  ['a vector that a compound assignment replaces', 'gv.y *= addedVector();', 'gv.y'],
-  ['a list in a field', `${LOCAL} s.a[1] = newField(s);`, 's.a[1]'],
-  ['a vector in a field', `${LOCAL} s.v.y = newField(s);`, 's.v.y'],
-  ['a column of a matrix in a field', `${LOCAL} s.m[0][1] = newMatrix(s);`, 's.m[0][1]'],
-  ['a nested field whose holder goes', `${LOCAL} s.inner.a[1] = newInner(s);`, 's.inner.a[1]'],
-  ['a parameter passed on', `${LOCAL} s.a[1] = passOn(s);`, 's.a[1]'],
-  ['a method', `${LOCAL} s.a[1] = s.renew();`, 's.a[1]'],
+  ['a module array', 'ga[1] = newArray();', ofObject('ga[1]')],
+  ['a compound assignment', 'ga[1] += newArray();', ofObject('ga[1]')],
+  ['a run-time index', 'let i = 1; ga[i] = newArray();', ofObject('ga[i]')],
+  ['a call in the index', 'ga[newIndex()] = 7.;', ofObject('ga[newIndex()]')],
+  ['an increment at such an index', 'ga[newIndex()]++;', ofObject('ga[newIndex()]')],
+  ['a call that calls the writer', 'ga[1] = through();', ofObject('ga[1]')],
+  ['a module vector', 'gv.y = newVector();', ofValue('gv.y')],
+  ['a vector that a compound assignment replaces', 'gv.y *= addedVector();', ofValue('gv.y')],
+  ['a list in a field', `${LOCAL} s.a[1] = newField(s);`, ofObject('s.a[1]')],
+  ['a vector in a field', `${LOCAL} s.v.y = newField(s);`, ofValue('s.v.y')],
+  ['a column of a matrix in a field', `${LOCAL} s.m[0][1] = newMatrix(s);`, ofValue('s.m[0][1]')],
+  [
+    'a nested field whose holder goes',
+    `${LOCAL} s.inner.a[1] = newInner(s);`,
+    ofObject('s.inner.a[1]'),
+  ],
+  ['a parameter passed on', `${LOCAL} s.a[1] = passOn(s);`, ofObject('s.a[1]')],
+  ['a method', `${LOCAL} s.a[1] = s.renew();`, ofObject('s.a[1]')],
   [
     'a captured local',
     'let a: array<f32, 2> = [1., 2.]; const h = (): f32 => { a = [3., 4.]; return 7.; }; a[1] = h();',
-    'a[1]',
+    ofObject('a[1]'),
   ],
   [
     'a captured vector',
     'let v = vec2(1., 2.); const h = (): f32 => { v = vec2(3., 4.); return 7.; }; v.y = h();',
-    'v.y',
+    ofValue('v.y'),
+  ],
+  ['two components at once', 'gv.xy = newPair();', ofValue('gv.xy')],
+  [
+    'an index with an index of its own',
+    'let b = [1, 0]; ga[b[b[1]]] = newArray();',
+    ofObject('ga[b[b[1]]]'),
+  ],
+  ['a place with a comment and spaces', 'ga /* c */ [ 1 ] = newArray();', ofObject('ga[1]')],
+  ['a place in parentheses', '(ga[1]) = newArray();', ofObject('ga[1]')],
+  [
+    'the header of a loop',
+    'for (ga[1] = newArray(); ga[0] < 1.; ga[0] += 1.) {}',
+    ofObject('ga[1]'),
+  ],
+  [
+    'a module array beside a parameter of its name',
+    `${LOCAL} ga[1] = shadowing(s.a);`,
+    ofObject('ga[1]'),
+  ],
+  [
+    'an element at a run-time index',
+    `${LIST} let i = 0; let j = 1; const h = (): f32 => { ls[j] = { a: [8., 9.] }; return 7.; }; ls[i].a[1] = h();`,
+    ofObject('ls[i].a[1]'),
   ],
 ];
-
-const PAIR = ['two components at once', 'gv.xy = newPair();', 'gv.xy'] as const;
 
 const TAKEN: readonly (readonly [string, string, readonly [number, number]])[] = [
   [
@@ -113,6 +151,31 @@ const TAKEN: readonly (readonly [string, string, readonly [number, number]])[] =
     'const t = newArray(); ga[1] = t; out[0] = ga[0]; out[1] = ga[1];',
     [31, 7],
   ],
+  [
+    'a parameter with the name of a module array that a call replaces',
+    `${LOCAL} ownArray(s.a);`,
+    [1, 7],
+  ],
+  [
+    'a call that writes a parameter of that name in place',
+    `${LOCAL} s.a[1] = shadowing(s.a); out[0] = s.a[0]; out[1] = s.a[1];`,
+    [9, 7],
+  ],
+  [
+    'a call in an outer index that replaces the inner list',
+    `${LIST} const h = (): i32 => { ls[0].a = [31., 41.]; return 0; }; ls[h()].a[1] = 7.; ${TO_OUT}`,
+    [31, 7],
+  ],
+  [
+    'a call in an outer index that replaces the element',
+    `${LIST} const h = (): i32 => { ls[0] = { a: [31., 41.] }; return 0; }; ls[h()].a[1] = 7.; ${TO_OUT}`,
+    [31, 7],
+  ],
+  [
+    'elements at two constants',
+    `${LIST} const h = (): f32 => { ls[E.B] = { a: [8., 9.] }; return 7.; }; ls[E.A].a[1] = h(); ${TO_OUT}`,
+    [1, 7],
+  ],
 ];
 
 function expectOut(source: string, want: readonly [number, number]): void {
@@ -127,9 +190,9 @@ function expectOut(source: string, want: readonly [number, number]): void {
 }
 
 describe('a write through an object that its own statement replaces (Rule 7.9, OD-5, OD-13, #2693)', () => {
-  for (const [name, body, place] of [...REFUSED, PAIR])
+  for (const [name, body, sentence] of REFUSED)
     it(`refuses ${name}`, () => {
-      bothRefuse(program(body), 'TS8099', sentence(place));
+      bothRefuse(program(body), 'TS8099', sentence);
     });
 
   it('takes an array pattern, whose right-hand side JavaScript evaluates first', () => {
