@@ -6,7 +6,7 @@ import { i32T, u32T } from '../../../../core/ir/types.js';
 import { authorTypeText, type LoweringScope } from '../../context.js';
 import { TS_CODES } from '../../codes.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
-import { abstractLiteralOf } from '../../abstract-const.js';
+import { abstractLiteralOf, noteIntegerContext } from '../../abstract-const.js';
 import {
   foldKindless,
   foldNumericLit,
@@ -21,9 +21,10 @@ import { softDemands } from '../../use-inference.js';
 import { pushDiag } from '../push-diag.js';
 import { foldKindlessOrRefuse } from './kindless-division.js';
 import { intElem, laneCount } from './operand-shapes.js';
-import { bitOperandLeaf, noKindOperand } from './operand-reads.js';
+import { bitOperandLeaf, noKindOperand, readsPastInt32 } from './operand-reads.js';
 
 function shiftAmount(amount: Expr, node: ts.Expression): Expr {
+  if (!readsPastInt32(amount)) noteIntegerContext(node, 'i32', true);
   const asked = softDemands(() => retargetIntLitCtx(amount, node, u32T));
   return intElem(asked.type) === undefined && asked.op === 'select'
     ? softDemands(() => retargetIntLitCtx(asked, node, i32T))

@@ -350,7 +350,7 @@ export function isUndecidedRead(node: ts.Expression): boolean {
   return read !== undefined && read.type === undefined;
 }
 
-function undecidedIn(expr: Expr): InferredValue[] {
+export function undecidedIn(expr: Expr): InferredValue[] {
   const out: InferredValue[] = [];
   const walk = (e: Expr): boolean => {
     const read = readByExpr.get(e);

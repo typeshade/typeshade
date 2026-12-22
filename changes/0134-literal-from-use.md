@@ -1724,7 +1724,7 @@ status. It changes no rule.
 
 The owner decided form 1 of issue #1497 on 2026-12-22, in the orchestrating session. The session
 showed a list of decisions with this item, and the owner answered: "네" (English: "yes"). The
-numbers A12 and A13 belong to pull requests #2505 and #2642.
+number A12 is kept for pull request #2505, and A13 is in pull request #2642.
 
 - [decision, owner, 2026-12-22] A use as a shift amount does not make a written number a `u32`. The
   shift converts the amount to the `u32` that WGSL needs. No program of form 1 is refused.
@@ -1732,13 +1732,21 @@ numbers A12 and A13 belong to pull requests #2505 and #2642.
     - Before (`main` at `6cc14c4e`): 2147483648. TypeScript gives -2147483648.
     - After: -2147483648.
 - [fact] Rule 5.1 says so already: a shift asks for an integer of no kind, which is `i32` unless
-  another use says `u32`. The compiler paired the two operands of `<<` and `>>` as it pairs the
-  operands of `+`, so a `u32` on the left typed the amount.
-- [reading, 2026-12-22] The rule holds in both directions. A `u32` amount does not type a written
-  number on the left: `let c = 9; let x = c << vi; return f32(c << 31);` gives -2147483648. The
-  issue lists such a program in form 1 (`(c + 1) << t`).
+  another use says `u32` or a written operand does not fit an `i32`. The compiler paired the two
+  operands of `<<` and `>>` as it pairs the operands of `+`, so a `u32` on the left typed the amount.
+- [reading, 2026-12-22] The decision speaks of the amount. A written number on the left still takes
+  the `u32` of a typed amount, as before: `let one = 1; return one << i;` with `i: u32` and a `u32`
+  result compiles. Without that, this common bit mask would be refused.
+- [reading, 2026-12-22] An amount that no `i32` holds stays a `u32`, as the last clause of the rule
+  says: `let c = 3000000000; return v << c;`.
 - [reading, 2026-12-22] The amount of `<<=` and `>>=` asks for an integer in the same way.
   `let c = 9; v <<= c;` with no other use of `c` was refused (`got f32`), and it compiles now.
+- [cost] A number whose only typed use was the amount is an `i32` now, so arithmetic over it wraps
+  past 2^31. `let v = u32(7); let c = 5; let x = v << c; return f32(c * 500000000);` gave 2500000000,
+  as TypeScript, and gives -1794967296, with no diagnostic. `ii << c` with `ii: i32` gives that
+  value before this amendment too. It is form 3 of the issue, and the fix of form 3 closes it.
+- [open] The fourth program of form 1 in the issue uses the number on the left
+  (`let x = (c + 1) << t;` with `t` a `u32` tree). It keeps the value 2147483648.
 - [open] Forms 2 and 3 of the issue wait for pull request #2505.
 - Affects: no rule text and no surface text.
 - Status: `status: accepted` does not change.

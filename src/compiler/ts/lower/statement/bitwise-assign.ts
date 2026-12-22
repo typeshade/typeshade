@@ -1,3 +1,4 @@
+import { readsPastInt32 } from '../expression/operand-reads.js';
 import { noteDemand, noteIntegerUse } from '../../use-inference.js';
 import {
   abstractLiteralOf,
@@ -165,7 +166,7 @@ function lowerBitwiseAssignOpTo(
     value = { op: 'lit', type: want, value: folded.value };
   }
   if (isShift) {
-    noteDemand(value, 'int');
+    noteDemand(value, readsPastInt32(value) ? u32T : 'int');
     value = foldShiftAmount(value, scope);
   }
   const amount = isShift ? constShiftAmountOutOfRange(value, scope) : undefined;

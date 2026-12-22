@@ -1,4 +1,4 @@
-import { isUndecidedRead, quietDemands } from '../../use-inference.js';
+import { isUndecidedRead, quietDemands, undecidedIn } from '../../use-inference.js';
 import { abstractLiteralOf, isAbstractRead, isIntegerWrittenRead } from '../../abstract-const.js';
 import ts from 'typescript';
 import type { Expr } from '../../../../core/ir/nodes.js';
@@ -23,16 +23,27 @@ const SHIFTS: ReadonlySet<ts.SyntaxKind> = new Set([
   ts.SyntaxKind.GreaterThanGreaterThanToken,
 ]);
 
+const pastInt32 = (at: ts.Node): boolean =>
+  ts.isNumericLiteral(at)
+    ? Number(at.text) > 2147483647
+    : ts.forEachChild(at, (child) => pastInt32(child) || undefined) === true;
+
+export function readsPastInt32(expr: Expr): boolean {
+  return undecidedIn(expr).some(({ decl }) => pastInt32(decl));
+}
+
 export function pair(left: Expr, right: Expr, node: ts.BinaryExpression): [Expr, Expr] {
-  if (SHIFTS.has(node.operatorToken.kind)) return [left, right];
   const { left: lNode, right: rNode } = node;
+  const freeAmount = SHIFTS.has(node.operatorToken.kind) && !readsPastInt32(right);
   return [
     lendsNoType(rNode)
       ? quietDemands(() => retargetLit(left, lNode, right.type))
       : retargetLit(left, lNode, right.type),
-    lendsNoType(lNode)
-      ? quietDemands(() => retargetLit(right, rNode, left.type))
-      : retargetLit(right, rNode, left.type),
+    freeAmount
+      ? right
+      : lendsNoType(lNode)
+        ? quietDemands(() => retargetLit(right, rNode, left.type))
+        : retargetLit(right, rNode, left.type),
   ];
 }
 

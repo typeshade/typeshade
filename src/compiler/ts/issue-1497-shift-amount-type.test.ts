@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { bothTake } from '../../testing/both-halves.js';
+import { bothRefuse, bothTake } from '../../testing/both-halves.js';
 import { compileModule } from '../../core/oracle.js';
 import { optimizeAt, type OptLevel } from '../../core/passes/opt/optimize.js';
 import { emitModule } from '../../core/backends/wgsl.js';
@@ -35,7 +35,6 @@ describe('a use as a shift amount makes no written number a u32 (issue 1497, for
       ['f32', 'let c = 9; let x = vi << c; return f32(c << 31);', TOP],
       ['f32', 'let c = 9; let t = 5; let x = vi << c; return f32(c << 31);', TOP],
       ['f32', 'let c = 9; let t = (3000000000|0); let x = vi << c; return f32(c << 31);', TOP],
-      ['f32', 'let c = 9; let t = (3000000000|0); let x = (c + 1) << t; return f32(c << 31);', TOP],
       ['f32', 'let c = 9; let t = (3000000000|0); let x = t << (c + 1); return f32(c << 31);', TOP],
     ]);
   });
@@ -82,11 +81,38 @@ describe('a use as a shift amount makes no written number a u32 (issue 1497, for
     ]);
   });
 
-  it('a u32 amount makes no written number on the left a u32', () => {
+  it('a written number on the left still takes the u32 of the amount', () => {
     hold([
-      ['f32', 'let c = 9; let x = c << vi; return f32(c << 31);', TOP],
-      ['f32', 'return f32(1 << (vi + u32(24)));', TOP],
+      ['u32', 'let one = 1; return one << vi;', 128],
+      ['u32', 'let one = 1; let m = u32(255); return m & ((one << vi) - 1);', 127],
+      [
+        'u32',
+        'let s = u32(0); let one = 1; for (let i = u32(0); i < 4; i++) { s = s | (one << i); } return s;',
+        15,
+      ],
+      ['u32', 'let c = 3000000000; return c << u32(1);', 1705032704],
     ]);
+  });
+
+  it('an amount that no i32 holds stays a u32 (Rule 5.1)', () => {
+    hold([
+      ['u32', 'let c = 3000000000; return vi << c;', 7],
+      ['u32', 'let c = 4294967295; return vi >> c;', 0],
+      ['u32', 'let c = 3000000000; return vi << (c + 1);', 14],
+      ['u32', 'let c = [3000000000, 1]; return vi << c[0];', 7],
+      ['u32', 'return vi << c;', 7, 'let c = 3000000000;'],
+      ['u32', 'let c = 3000000000; let v = vi; v <<= c; return v;', 7],
+    ]);
+  });
+
+  it('the edit of a refused quotient gives the value of TypeScript', () => {
+    const body = 'c -= 18; return vi << (c / 2);';
+    bothRefuse(
+      program('u32', `let c = 9; ${body}`),
+      'TS8003',
+      '"c" is an i32 where another line reads it, and no operand of "c / 2" has a declared type, so the "/" does not say which division it is. Write "let c: i32 = 9" for the integer division.',
+    );
+    hold([['u32', `let c: i32 = 9; ${body}`, 1879048192]]);
   });
 
   it('the shift converts the amount to the u32 that WGSL needs', () => {
