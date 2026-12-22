@@ -127,11 +127,35 @@ describe('the vertex results that refuse an imported fragment entry (#1212)', ()
     bothSaySites(files, { [FRAG]: [alone], [B]: [atResult], [A]: [above] }, 3);
   });
 
+  const BRINGS = `${HEAD}${reExports('./b.shade.ts', 'vs')}${reExports('./frag.shade.ts')}`;
+
+  it('a file above one that brings the entries together shows nothing, in either order', () => {
+    const inC: Said = { ...atResult, file: 'c.shade.ts', at: 'vs' };
+    const other = SECOND.replace('vs2', 'vt').replaceAll('Vs2Out', 'VtOut');
+    const T = '/p/t.shade.ts';
+    const above = [
+      `${reExports('./c.shade.ts', 'fs, vs')}${SECOND}`,
+      `${reExports('./c.shade.ts', 'fs, vs')}${reExports('./t.shade.ts', 'vt')}`,
+      `${reExports('./t.shade.ts', 'vt')}${reExports('./c.shade.ts', 'fs, vs')}`,
+    ];
+    for (const a of above) {
+      const files = (vertex: string): Files => ({
+        [FRAG]: HALF,
+        [B]: `${HEAD}${vertex}`,
+        [T]: `${HEAD}${other}`,
+        [C]: BRINGS,
+        [A]: `${HEAD}${a}`,
+      });
+      bothSaySites(files(VS), { [FRAG]: [alone], [C]: [inC], [A]: [inC] }, 2);
+      bothSay(files(GIVES_N), { [FRAG]: [alone] });
+    }
+  });
+
   it('a file that only brings the two entries together: on the vertex entry it names', () => {
     const files = {
       [FRAG]: HALF,
       [B]: `${HEAD}${VS}`,
-      [A]: `${HEAD}${reExports('./b.shade.ts', 'vs')}${reExports('./frag.shade.ts')}`,
+      [A]: BRINGS,
     };
     const above: Said = { ...atResult, file: 'a.shade.ts', at: 'vs' };
     bothSaySites(files, { [FRAG]: [alone], [A]: [above] }, 2);

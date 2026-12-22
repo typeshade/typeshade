@@ -11,7 +11,13 @@ import {
   type CauseSite,
   type DiagnosticSite,
 } from './diagnostic.js';
-import { mistakesOf, reportedAs, type Span, type Mistakes } from './program-refusals/mistakes.js';
+import {
+  mistakesOf,
+  reportedAs,
+  type Mistake,
+  type Span,
+  type Mistakes,
+} from './program-refusals/mistakes.js';
 import { fromExport } from './program-refusals/from-export.js';
 import { programEdges, importWays, type Place } from './program-refusals/import-ways.js';
 
@@ -125,12 +131,12 @@ export function locateProgramErrors(input: {
   };
   const outermost = !OWN_PROGRAMS_RUNNING.has(entry.fileName);
   if (outermost) OWN_PROGRAMS_RUNNING.add(entry.fileName);
-  const ownSentence = (
+  const ownMistake = (
     file: LinkedFile,
     said: TsCompilerDiagnostic,
-    place: Span,
+    place: Span | undefined,
     causes: readonly CauseSite[],
-  ): string | undefined => {
+  ): Mistake | undefined => {
     const id = ownKey(file);
     let own = OWN_PROGRAMS.get(id);
     if (own === undefined) {
@@ -156,6 +162,11 @@ export function locateProgramErrors(input: {
       place,
       (name) => files.get(name)?.sourceFile.text,
     );
+  };
+
+  const placeIn = (span: Span | undefined): Place | undefined => {
+    const file = span && files.get(span.fileName);
+    return file && { file, start: span.start, end: span.start + span.length, use: true };
   };
 
   try {
@@ -187,10 +198,11 @@ export function locateProgramErrors(input: {
         if (had === undefined) chain.push({ file: m.file, start: m.start, end: m.end, use: true });
         else Object.assign(had, { start: m.start, end: m.end });
       }
-      for (const cause of chain.length > 0 ? [] : causes) {
-        const file = files.get(cause.fileName);
-        if (file === undefined || file === site || chain.some((c) => c.file === file)) continue;
-        chain.push({ file, start: cause.start, end: cause.start + cause.length, use: true });
+      const usesElsewhere = chain.length > 0 || causes.length === 0;
+      for (const cause of usesElsewhere ? [] : causes) {
+        const place = placeIn(cause);
+        if (place === undefined || place.file === site) continue;
+        if (!chain.some((c) => c.file === place.file)) chain.push(place);
       }
       const top = chain[chain.length - 1];
       ways ??= importWays(entry, linked, edges);
@@ -203,21 +215,33 @@ export function locateProgramErrors(input: {
         start: c.start,
         length: c.end - c.start,
       });
-      const own = ownSentence(site, mapped, mapped, causes);
+      const own = ownMistake(site, mapped, mapped, causes);
       if (own !== undefined) {
-        const kept = { ...mapped, message: own };
+        const kept = { ...mapped, message: own.sentence };
         setCauses(kept, causes);
         out.push(kept);
         continue;
       }
-      let sentence = mapped.message;
+      const told = usesElsewhere
+        ? undefined
+        : linked.files.reduce<Mistake | undefined>(
+            (found, file) =>
+              found ??
+              (file === site || file.name === entry.fileName
+                ? undefined
+                : ownMistake(file, mapped, undefined, causes)),
+            undefined,
+          );
+      let sentence = told?.sentence ?? mapped.message;
       const owner =
+        placeIn(told?.place) ??
         chain.find((c) => {
           if (c.file.name === entry.fileName) return true;
-          const reported = ownSentence(c.file, mapped, placeOf(c), causes);
-          sentence = reported ?? sentence;
+          const reported = ownMistake(c.file, mapped, placeOf(c), causes);
+          sentence = reported?.sentence ?? sentence;
           return reported !== undefined;
-        }) ?? chain.find((c) => c.use && roots.has(c.file.name));
+        }) ??
+        chain.find((c) => c.use && roots.has(c.file.name));
       if (owner === undefined) {
         out.push(mapped);
         continue;

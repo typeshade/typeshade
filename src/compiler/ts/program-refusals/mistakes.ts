@@ -33,7 +33,7 @@ export function onlyExportBetween(text: string): boolean {
 export const mistakeKey = (code: string | undefined, sentence: string): string =>
   [code ?? '', claimOf(sentence)].join('\u0000');
 
-interface Mistake {
+export interface Mistake {
   readonly site: Span;
   readonly place: Span;
   readonly sentence: string;
@@ -71,14 +71,14 @@ export function reportedAs(
     readonly causes: readonly CauseSite[];
   },
   site: Span,
-  place: Span,
+  place: Span | undefined,
   textOf: (fileName: string) => string | undefined,
-): string | undefined {
+): Mistake | undefined {
   const here = (mistakes.get(mistakeKey(said.code, said.sentence)) ?? []).filter(
     (m) =>
       sameCause(m.causes, said.causes) &&
       samePlace(m.site, site, textOf) &&
-      samePlace(m.place, place, textOf),
+      (place === undefined || samePlace(m.place, place, textOf)),
   );
-  return (here.find((m) => m.sentence === said.sentence) ?? here[0])?.sentence;
+  return here.find((m) => m.sentence === said.sentence) ?? here[0];
 }
