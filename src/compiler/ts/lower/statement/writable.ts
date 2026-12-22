@@ -62,7 +62,7 @@ export function checkRootNamed(
   }
   if (statik !== undefined) {
     const inherited = statik.whole
-      ? inheritedStaticWrite(statik.owner, statik.at.name.text, scope, sourceFile)
+      ? inheritedStaticWrite(statik.owner, statik.at, scope, sourceFile)
       : undefined;
     if (inherited !== undefined) {
       pushDiag(diagnostics, sourceFile, node, inherited, TS_CODES.CONST_ASSIGN);

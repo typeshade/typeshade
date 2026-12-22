@@ -1,6 +1,6 @@
 import ts from 'typescript';
 import { LoweringScope, type Binding } from '../../context.js';
-import { emittedMemberName } from '../../class-names/member-names.js';
+import { staticName } from '../../class-names/static-fields.js';
 import {
   inheritedPrivateStaticField,
   namespaceOwnerOf,
@@ -34,11 +34,11 @@ export function staticRootOf(
     if (ts.isPropertyAccessExpression(at)) {
       const owner = staticOwnerOf(at.expression, scope) ?? namespaceOwnerOf(at, scope);
       if (owner !== undefined) {
-        const binding = staticFieldRead(owner, at.name.text, scope, sourceFile)?.binding;
+        const binding = staticFieldRead(owner, at, scope, sourceFile)?.binding;
         if (binding !== undefined) {
           return { binding, owner, at, whole: at === target && !into };
         }
-        if (scope.declarationRefused(`${owner}_${emittedMemberName(at.name.text)}`)) {
+        if (scope.declarationRefused(staticName(owner, at.name.text, sourceFile))) {
           return { said: true };
         }
         const refused = inheritedPrivateStaticField(owner, at.name.text, scope, sourceFile);

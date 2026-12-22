@@ -1,28 +1,9 @@
 import ts from 'typescript';
 import { writtenMemberName, emittedMemberName } from './member-names.js';
 import { isStaticMember } from './member-modifiers.js';
-import { eachNamespaceStatement, qualifiedParts } from '../namespaces.js';
-
-const PRIVATE_STATICS = new WeakMap<ts.SourceFile, ReadonlySet<string>>();
-
-export function privateStaticFields(sourceFile: ts.SourceFile): ReadonlySet<string> {
-  const cached = PRIVATE_STATICS.get(sourceFile);
-  if (cached !== undefined) return cached;
-  const out = new Set<string>();
-  const walk = (n: ts.Node): void => {
-    if (ts.isClassDeclaration(n) && n.name !== undefined) {
-      for (const m of n.members) {
-        if (ts.isPropertyDeclaration(m) && isStaticMember(m) && ts.isPrivateIdentifier(m.name)) {
-          out.add(`${n.name.text}.${emittedMemberName(m.name.text)}`);
-        }
-      }
-    }
-    ts.forEachChild(n, walk);
-  };
-  walk(sourceFile);
-  PRIVATE_STATICS.set(sourceFile, out);
-  return out;
-}
+import { eachNamespaceStatement } from '../namespaces.js';
+import { emittedNameOf, namespaceBeside, valueDeclaredIn } from '../declared-name.js';
+import { staticConstName } from '../static-const-name.js';
 
 export function shadowedStaticFields(cls: ts.ClassLikeDeclaration): Set<ts.PropertyDeclaration> {
   const seen = new Set<string>();
@@ -75,23 +56,79 @@ export function namedClassesOf(sourceFile: ts.SourceFile): readonly NamedClass[]
   const out: NamedClass[] = [];
   eachNamespaceStatement(sourceFile.statements, sourceFile, [], (stmt) => {
     if (!ts.isClassDeclaration(stmt) || stmt.name === undefined) return;
-    out.push({ emitted: qualifiedParts(stmt).join('_'), name: stmt.name.text, cls: stmt });
+    out.push({ emitted: emittedClassName(stmt)!, name: stmt.name.text, cls: stmt });
   });
   NAMED_CLASSES.set(sourceFile, out);
   return out;
 }
 
-export function staticFieldHolder(
+export const emittedClassName = (cls: ts.ClassLikeDeclaration): string | undefined =>
+  cls.name === undefined ? undefined : emittedNameOf(cls, cls.name.text);
+
+const classNamed = (owner: string, sourceFile: ts.SourceFile): NamedClass | undefined =>
+  namedClassesOf(sourceFile).find((c) => c.emitted === owner);
+
+export const writtenOwner = (owner: string, sourceFile: ts.SourceFile): string =>
+  classNamed(owner, sourceFile)?.name ?? owner;
+
+export const staticName = (owner: string, written: string, sourceFile: ts.SourceFile): string =>
+  staticConstName(writtenOwner(owner, sourceFile), emittedMemberName(written));
+
+export const staticFieldDeclaration = (
   owner: string,
   emittedMember: string,
   sourceFile: ts.SourceFile,
-): string {
-  const named = namedClassesOf(sourceFile).find((c) => c.emitted === owner);
-  if (named === undefined || named.name === owner) return owner;
-  const declares = named.cls.members.some((m) => {
+): ts.PropertyDeclaration | undefined =>
+  classNamed(owner, sourceFile)?.cls.members.find((m): m is ts.PropertyDeclaration => {
     if (!ts.isPropertyDeclaration(m) || !isStaticMember(m)) return false;
     const written = writtenMemberName(m.name);
     return written !== undefined && emittedMemberName(written) === emittedMember;
   });
-  return declares ? named.name : owner;
+
+export function mergedConstant(cls: ts.ClassDeclaration, name: string): string | undefined {
+  const merged = namespaceBeside(cls);
+  const decl = merged === undefined ? undefined : valueDeclaredIn(merged, name);
+  return decl !== undefined && ts.isVariableDeclaration(decl)
+    ? emittedNameOf(decl, name)
+    : undefined;
+}
+
+function declaresEnumMember(owner: string, member: string, sourceFile: ts.SourceFile): boolean {
+  return sourceFile.statements.some(
+    (st) =>
+      ts.isEnumDeclaration(st) &&
+      st.name.text === owner &&
+      st.members.some((m) => ts.isIdentifier(m.name) && m.name.text === member),
+  );
+}
+
+export function staticValueName(
+  owner: string,
+  emittedMember: string,
+  sourceFile: ts.SourceFile,
+): string | undefined {
+  const named = classNamed(owner, sourceFile);
+  if (named === undefined) {
+    return declaresEnumMember(owner, emittedMember, sourceFile)
+      ? staticConstName(owner, emittedMember)
+      : undefined;
+  }
+  return staticFieldDeclaration(owner, emittedMember, sourceFile) === undefined
+    ? mergedConstant(named.cls, emittedMember)
+    : staticConstName(named.name, emittedMember);
+}
+
+export function declaresStaticFunction(
+  owner: string,
+  written: string,
+  sourceFile: ts.SourceFile,
+): boolean {
+  return (
+    classNamed(owner, sourceFile)?.cls.members.some(
+      (m) =>
+        (ts.isMethodDeclaration(m) || ts.isAccessor(m)) &&
+        isStaticMember(m) &&
+        writtenMemberName(m.name) === written,
+    ) ?? false
+  );
 }

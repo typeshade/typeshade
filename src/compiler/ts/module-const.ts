@@ -56,7 +56,7 @@ import { writtenStaticFields } from './class-names.js';
 import { emittedMemberName, writtenMemberName } from './class-names/member-names.js';
 import { holdsFunction } from './class-names/method-shape.js';
 import { isStaticMember } from './class-names/member-modifiers.js';
-import { shadowedStaticFields } from './class-names/static-fields.js';
+import { emittedClassName, shadowedStaticFields } from './class-names/static-fields.js';
 import {
   declaredCallIn,
   writtenModuleName,
@@ -249,7 +249,7 @@ export function collectModuleConsts(
           continue;
         }
         const previousClass = scope.staticClass();
-        scope.setStaticClass(stmt.name.text);
+        scope.setStaticClass(emittedClassName(stmt));
         let c: ConstDecl | undefined;
         try {
           c = lowerOne(
