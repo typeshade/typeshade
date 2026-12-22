@@ -14,7 +14,9 @@ export class GlState {
   readonly provokingVertex: ProvokingVertex | null;
   readonly baseVertex: BaseVertexExtension | null;
   scratchIndices: WebGLBuffer | undefined;
+  noVertices: WebGLVertexArrayObject | undefined | null;
   readonly extensions = new Set<string>();
+  #multisampledScreen: boolean | undefined;
   #screen: { tex: WebGLTexture; w: number; h: number } | undefined;
 
   constructor(readonly gl: GL) {
@@ -44,6 +46,15 @@ export class GlState {
     gl.samplerParameteri(this.nearest, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     gl.samplerParameteri(this.nearest, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.samplerParameteri(this.nearest, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  }
+
+  get multisampledScreen(): boolean {
+    if (this.#multisampledScreen === undefined) {
+      const gl = this.gl;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      this.#multisampledScreen = (gl.getParameter(gl.SAMPLES) as number) > 0;
+    }
+    return this.#multisampledScreen;
   }
 
   screen(): { tex: WebGLTexture; w: number; h: number } {
