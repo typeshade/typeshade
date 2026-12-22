@@ -16,6 +16,8 @@ const holder = 'class W {\n  p: P;\n  constructor(p: P) { this.p = p; }\n}\n';
 const counter =
   'interface T { n(): f32 }\nfunction count(p: P): T {\n' +
   '  return { n(): f32 { p.x += 1.; return p.x; } };\n}\n';
+const writer =
+  'function four(p: P): f32 {\n  const o = { b(): void { p.x += 4.; } };\n  o.b();\n  return p.x;\n}\n';
 
 describe('an object changed after an object literal captured it (issue #2554, Rule 8.17)', () => {
   const cases: readonly (readonly [form: string, value: number, body: string, before: string])[] = [
@@ -205,6 +207,26 @@ describe('an object changed after an object literal captured it (issue #2554, Ru
       6,
       'return g(new P()).x;',
       `${P}function g(p: P): P {\n  ${o}  p.x = 3.;\n  const t = o.m();\n  p.x += t;\n  return p;\n}\n`,
+    ],
+    [
+      'by a method of the literal, beside another object of the caller',
+      6,
+      'const p = new P();\nconst q = new P();\nreturn both(p, q);',
+      `${P}function both(p: P, q: P): f32 {\n  const o = { b(): void { p.x += 4.; } };\n  o.b();\n` +
+        '  return q.x + p.x;\n}\n',
+    ],
+    [
+      'by a method of the literal, over an object that a function made',
+      6,
+      'const p = make(2.);\nconst o = { b(): void { p.x += 4.; } };\no.b();\nreturn p.x;',
+      `${P}function make(x: f32): P {\n  const p = new P();\n  p.x = x;\n  return p;\n}\n`,
+    ],
+    [
+      'by a method that nothing calls, under an object that keeps both',
+      1,
+      'return new Scene().go();',
+      `${P}${made}class Scene {\n  p: P = new P();\n  s: S;\n  constructor() { this.s = mk(this.p); }\n` +
+        '  go(): f32 { return this.s.m(); }\n}\n',
     ],
     [
       'by a new object in its place',
@@ -469,6 +491,25 @@ describe('a capture that a copy or a cell cannot follow is refused (issue #2554,
         'const s = mkw(w);\nw.p.x = 6.;\nreturn s.m();',
       `${P}${holder}interface S { m(): f32 }\n` +
         'function mkw(w: W): S { return { m(): f32 { return w.p.x; } }; }\n',
+    ],
+    [
+      'a method of the literal writes a module object that another function reads',
+      outlives,
+      'gp = new P();\nconst r = four(gp);\nreturn r * 10. + read();',
+      `${P}${writer}let gp: P;\nfunction read(): f32 { return gp.x; }\n`,
+    ],
+    [
+      'a method of the literal writes it, and another parameter can be the object',
+      elsewhere,
+      'const p = new P();\nreturn two(p, p);',
+      `${P}function two(p: P, q: P): f32 {\n  const o = { b(): void { p.x += 4.; } };\n  o.b();\n` +
+        '  return q.x;\n}\n',
+    ],
+    [
+      'it changes its place with another object',
+      outlives,
+      'const w = new Two();\nconst s = mk(w.a);\n[w.a, w.b] = [w.b, w.a];\nw.b.x = 5.;\nreturn s.m();',
+      `${P}${made}class Two {\n  a: P = new P();\n  b: P = new P();\n}\n`,
     ],
     [
       'the literal is kept in a module variable',

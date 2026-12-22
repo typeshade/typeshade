@@ -10,8 +10,10 @@ import type { StructLookup } from '../optional/values.js';
 import { writesOfCalls, type WritesOfCalls } from './call-writes.js';
 import { holdersOf, type CanHold } from './holders.js';
 import { ELSEWHERE } from './flow-state.js';
-import { flowOf, type CapturedObject } from './literal-flow.js';
+import type { CapturedObject } from './flow-question.js';
+import { flowOf } from './literal-flow.js';
 import { PASS_IT } from './pass-it.js';
+import { readsShared, type ReadsShared } from './shared-reads.js';
 import { fieldsReadOf, type FieldsRead } from './read-fields.js';
 import { capturedFieldsOf } from './registry.js';
 import {
@@ -24,7 +26,7 @@ import {
   isSoleName,
   type Lowered,
 } from './sole-name.js';
-import { eachWrite, placeOf } from './written-while-held.js';
+import { eachWrite, ownStorage, placeOf } from './written-while-held.js';
 
 export interface CopiedCapture {
   readonly owner: string;
@@ -91,9 +93,25 @@ function buildsAlone(f: FuncDecl, lowered: Lowered): boolean {
   return classFunctionOf(f)?.kind === 'ctor' && !handsOn && isBuiltHere(f, SELF, lowered);
 }
 
+function reachedFunctions(funcs: ReadonlyMap<string, FuncDecl>): ReadonlySet<FuncDecl> {
+  const reached = new Set<FuncDecl>();
+  const queue = [...funcs.values()].filter((f) => classFunctionOf(f)?.kind !== 'method');
+  const visit = (e: Expr): void => {
+    const callee = e.op === 'call' ? funcs.get(e.fn) : undefined;
+    if (callee !== undefined) queue.push(callee);
+  };
+  const walk = (s: Stmt): void => eachStmtExpr(s, (e) => eachExpr(e, visit), walk);
+  for (let f = queue.pop(); f !== undefined; f = queue.pop()) {
+    if (reached.has(f)) continue;
+    reached.add(f);
+    f.body.forEach(walk);
+  }
+  return reached;
+}
+
 function writtenParts(lowered: Lowered): ReadonlySet<string> {
   const written = new Set<string>();
-  for (const f of lowered.funcs.values()) {
+  for (const f of reachedFunctions(lowered.funcs)) {
     if (f.span === undefined) continue;
     const isNew = buildsAlone(f, lowered);
     eachWrite(f.body, lowered.funcs, ({ root, owners }) => {
@@ -120,6 +138,7 @@ interface Asked {
   readonly writesOf: WritesOfCalls;
   readonly canHold: CanHold;
   readonly cell: ts.Node | undefined;
+  readonly readsShared: ReadsShared;
 }
 
 function verdictOf(
@@ -134,6 +153,7 @@ function verdictOf(
   const isParam = f.params.some((p) => p.name === name);
   const isKeptHere = name !== undefined && !isGivenAway(f, name, lowered);
   const isSole = isNew || (name !== undefined && !isParam && isSoleName(f, name, lowered));
+  const isOwn = name !== undefined && ownStorage(f).has(name);
   const isApart = (root: string | undefined): boolean => {
     if (root === undefined) return false;
     if (isSoleName(f, root, lowered)) return true;
@@ -145,13 +165,17 @@ function verdictOf(
     ...asked,
     object: { ...object, isSole },
     isNewHere: (at, root) => isBuiltHere(at, root, lowered),
+    mayMeet: ({ owners }) => !isSole && !(isKeptHere && isOwn) && holds(owners),
+    isOtherRead: ({ root, owners }, type) => !isSole && holds([type, ...owners]) && !isApart(root),
+    readsOtherwise: (callee) => !isSole && asked.readsShared(callee, (t) => parts.has(t)),
     isOtherWrite: ({ root, owners, site }) =>
       !isSole && holds(owners) && !isApart(root) && (site === undefined || site !== asked.cell),
   });
   const leaves = flow.leavesInResult || flow.leavesElsewhere || flow.leavesThrough.size > 0;
   if (flow.isStaleOtherwise) return 'written otherwise';
   if (flow.isStaleByName) return isParam || isKeptHere || !leaves ? 'written by name' : 'outlives';
-  const isSharedCopy = isParam && isWrittenInside;
+  const isOld = isParam || name === undefined || !isBuiltHere(f, name, lowered);
+  const isSharedCopy = !isSole && isWrittenInside && isOld;
   if (isSole || (!leaves && !isSharedCopy) || !holds(writtenParts(lowered))) return 'kept';
   if (!isParam || !flow.isBuilt) return 'outlives';
   const handsTo = new Set([...flow.leavesThrough, ...(flow.leavesElsewhere ? [ELSEWHERE] : [])]);
@@ -162,6 +186,11 @@ function verdictOf(
   const inner = new Set([...open, key]);
   const isKept = calls.every((q) => verdictOf(q, asked, inner) === 'kept');
   return isKept ? 'kept' : 'outlives';
+}
+
+function areOtherParts(a: Expr, b: Expr): boolean {
+  const [x, y] = [placeOf(a).steps, placeOf(b).steps];
+  return x.some((s, i) => i < y.length && s !== undefined && y[i] !== undefined && s !== y[i]);
 }
 
 function areApart(
@@ -185,7 +214,8 @@ function areApart(
       if (isNewObject(x, lowered) || isNewObject(y, lowered)) return;
       const [p, q] = [placeOf(x).root, placeOf(y).root];
       if (p === undefined || q === undefined) apart = false;
-      else if (p !== q && !isSoleName(g, p, lowered) && !isSoleName(g, q, lowered))
+      else if (p === q) apart &&= areOtherParts(x, y);
+      else if (!isSoleName(g, p, lowered) && !isSoleName(g, q, lowered))
         apart &&= areApart(g, p, q, lowered, inner);
     };
     const walk = (s: Stmt): void => eachStmtExpr(s, (e) => eachExpr(e, visit), walk);
@@ -261,7 +291,14 @@ export function settleCopiedCaptures(
     const cell = isInCell ? copy.decl : undefined;
     const ownCell = isInCell ? cellKey(f, irName) : undefined;
     const mineAsked = { ...lowered, ownCell };
-    const asked = { parts: copy.parts, lowered: mineAsked, writesOf, canHold, cell };
+    const asked = {
+      parts: copy.parts,
+      lowered: mineAsked,
+      writesOf,
+      canHold,
+      cell,
+      readsShared: readsShared(lowered.funcs, cell),
+    };
     const answer = verdictOf({ f, object, builds }, asked);
     const isWritten = answer === 'kept' && !isInCell && object.isWrittenInside;
     const verdict = isWritten ? 'written by name' : answer;
