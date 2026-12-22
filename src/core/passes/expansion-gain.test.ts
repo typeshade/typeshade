@@ -8,10 +8,11 @@ import { restructureCalls } from './restructure-calls.js';
 const ALL = (n: number): string =>
   Array.from({ length: n }, (_, i) => `a = a * 0.5 + p[${i}] * x + a;`).join(' ');
 
-const compiled = (n: number, body: string, reads: string): ModuleDecl =>
+const compiled = (n: number, body: string, reads: string, helpers = ''): ModuleDecl =>
   bothTake(`"use typeshade";
 declare const input: storage<array<f32>>;
 declare const output: storage<array<f32>, "read_write">;
+${helpers}
 function produce(base: u32): array<f32, ${n}> {
   let p: array<f32, ${n}> = fill<f32, ${n}>(0.);
   for (let i: u32 = 0; i < ${n}; i++) { ${body} }
@@ -40,6 +41,12 @@ const hasALoop = (f: FuncDecl): boolean => {
   };
   f.body.forEach(visit);
   return found;
+};
+
+const timed = (run: () => FuncDecl): { ms: number; helper: FuncDecl } => {
+  const start = performance.now();
+  const helper = run();
+  return { ms: performance.now() - start, helper };
 };
 
 const LIGHT = 'const k = input[base + i]; p[i] = k * k + k;';
@@ -83,5 +90,17 @@ describe('a producer loop is expanded only for a gain (issue 2218)', () => {
     const at = nodeCount(kept) + MAX_EXPANSION_GROWTH;
     expect(expansionPays(kept, grown(at), m)).toBe(true);
     expect(expansionPays(kept, grown(at + 1), m)).toBe(false);
+  });
+
+  it('counts the loads of a deep chain of helpers once for each helper', () => {
+    const depth = 40;
+    const chain = Array.from({ length: depth }, (_, i) => {
+      const below = i === 0 ? 'input[0]' : `d${i - 1}(r)`;
+      return `function d${i}(x: f32): f32 { let r = x; if (x > ${i}.) { r = x * 0.5; } return r + ${below} * ${below}; }`;
+    }).join('\n');
+    const m = compiled(12, LIGHT, `a = a + d${depth - 1}(a);`, chain);
+    const { ms, helper } = timed(() => fusedOf(m));
+    expect(hasALoop(helper)).toBe(false);
+    expect(ms).toBeLessThan(20_000);
   });
 });

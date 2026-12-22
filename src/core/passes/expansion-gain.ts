@@ -23,14 +23,23 @@ function arrayLocals(f: FuncDecl): number {
   return n;
 }
 
-function storageLoads(f: FuncDecl, m: ModuleDecl, active: ReadonlySet<string> = new Set()): number {
+function loadCounter(m: ModuleDecl): (f: FuncDecl) => number {
   const storage = new Set(m.bindings.filter((b) => b.space === 'storage').map((b) => b.name));
   const byName = new Map(m.funcs.map((g) => [g.name, g]));
+  const counted = new Map<string, number>();
+  const ofCallee = (name: string): number => {
+    const known = counted.get(name);
+    const callee = byName.get(name);
+    if (known !== undefined || callee === undefined) return known ?? 0;
+    counted.set(name, 0);
+    const n = inBody(callee);
+    counted.set(name, n);
+    return n;
+  };
   const inExpr = (e: Expr, insidePlace: boolean): number => {
     const isPlace = e.op === 'index' || e.op === 'member';
     let n = isPlace && !insidePlace && storage.has(targetRoot(e) ?? '') ? 1 : 0;
-    const callee = e.op === 'call' && !active.has(e.fn) ? byName.get(e.fn) : undefined;
-    if (callee !== undefined) n += storageLoads(callee, m, new Set([...active, callee.name]));
+    if (e.op === 'call') n += ofCallee(e.fn);
     const base = isPlace ? e.base : undefined;
     mapChildren(e, (c) => {
       n += inExpr(c, c === base);
@@ -47,13 +56,15 @@ function storageLoads(f: FuncDecl, m: ModuleDecl, active: ReadonlySet<string> = 
     );
     return s.s === 'for' ? n * (analyzeLoop(s, MAX_COUNTED_TRIPS)?.seq.length ?? 1) : n;
   };
-  return f.body.reduce((n, s) => n + inStmt(s), 0);
+  const inBody = (f: FuncDecl): number => f.body.reduce((n, s) => n + inStmt(s), 0);
+  return inBody;
 }
 
 export function expansionPays(kept: FuncDecl, expanded: FuncDecl, m: ModuleDecl): boolean {
   if (nodeCount(expanded) > nodeCount(kept) + MAX_EXPANSION_GROWTH) return false;
-  const loadsKept = storageLoads(kept, m);
-  const loadsExpanded = storageLoads(expanded, m);
+  const storageLoads = loadCounter(m);
+  const loadsKept = storageLoads(kept);
+  const loadsExpanded = storageLoads(expanded);
   if (loadsExpanded !== loadsKept) return loadsExpanded < loadsKept;
   return arrayLocals(expanded) === 0 && arrayLocals(kept) > 0;
 }
