@@ -136,15 +136,17 @@ export function typeArgumentsFor(
     shown,
   );
   if (bound === undefined) return undefined;
-  const whereSettled = (parameter: string): ts.Node =>
-    node.typeArguments?.[order.indexOf(parameter)] ??
-    node.arguments[decl.parameters.findIndex((p) => mentions(p.type, parameter))] ??
-    node;
+  const settledAt = (parameter: string): ts.Node | undefined => {
+    const written = node.typeArguments?.[order.indexOf(parameter)];
+    if (written !== undefined) return written;
+    const at = decl.parameters.findIndex((p) => mentions(p.type, parameter));
+    return functionTypeOf(decl.parameters[at]?.type) === undefined ? node.arguments[at] : undefined;
+  };
   const kept = keepsConstraints(
     shown,
     decl.typeParameters ?? [],
     bound,
-    whereSettled,
+    settledAt,
     sourceFile,
     diagnostics,
   );

@@ -10,7 +10,6 @@ import { mapTsTypeToShaderType } from '../../type-map.js';
 import { aliasTargetsOf } from '../../type-map/alias-targets.js';
 import { unionMembers } from '../../union/registry.js';
 import { pushDiag } from '../push-diag.js';
-import { declaredMembers } from './declared-members.js';
 
 type Fit = 'fits' | 'differs' | 'unknown';
 
@@ -36,42 +35,7 @@ const isAbsence = (t: ts.TypeNode): boolean =>
 
 const when = (holds: boolean): Fit => (holds ? 'fits' : 'differs');
 
-const SWIZZLE = /^[xyzwrgba]{1,4}$/;
-
-function hasMember(actual: ShaderType, name: string, sourceFile: ts.SourceFile): Fit {
-  if (name in Object.prototype) return 'unknown';
-  switch (actual.kind) {
-    case 'struct': {
-      const has = declaredMembers(actual.name, false, sourceFile);
-      return has === undefined || has.has(name) ? 'unknown' : 'differs';
-    }
-    case 'vec':
-      return SWIZZLE.test(name) || name === 'length' ? 'unknown' : 'differs';
-    case 'array':
-      return name in Array.prototype ? 'unknown' : 'differs';
-    case 'scalar':
-    case 'f64':
-      return name in Number.prototype ? 'unknown' : 'differs';
-    case 'mat':
-      return name === 'length' ? 'unknown' : 'differs';
-    default:
-      return 'unknown';
-  }
-}
-
-function fitsObject(
-  actual: ShaderType,
-  bound: string | ts.TypeLiteralNode,
-  sourceFile: ts.SourceFile,
-): Fit {
-  const needs = [...(declaredMembers(bound, true, sourceFile) ?? [])];
-  return needs.some((name) => hasMember(actual, name, sourceFile) === 'differs')
-    ? 'differs'
-    : 'unknown';
-}
-
-function fitsType(actual: ShaderType, bound: ShaderType, sourceFile: ts.SourceFile): Fit {
-  if (bound.kind === 'struct') return fitsObject(actual, bound.name, sourceFile);
+function fitsType(actual: ShaderType, bound: ShaderType): Fit {
   if (!VALUE_KINDS.has(bound.kind)) return 'unknown';
   if (isNumber(bound)) return when(isNumber(actual));
   if (isBoolean(bound)) return when(isBoolean(actual));
@@ -83,8 +47,10 @@ function fitsType(actual: ShaderType, bound: ShaderType, sourceFile: ts.SourceFi
     return when(actual.cols === bound.cols && actual.rows === bound.rows);
   }
   if (actual.kind === 'array' && bound.kind === 'array') {
-    if (actual.size === undefined || bound.size === undefined) return 'unknown';
-    return actual.size === bound.size ? fitsType(actual.elem, bound.elem, sourceFile) : 'differs';
+    if (actual.size === undefined || bound.size === undefined || bound.elem.kind === 'array') {
+      return 'unknown';
+    }
+    return actual.size === bound.size ? fitsType(actual.elem, bound.elem) : 'differs';
   }
   return 'unknown';
 }
@@ -116,7 +82,6 @@ function fitsWritten(
   if (bound.kind === ts.SyntaxKind.NumberKeyword) return when(isNumber(actual));
   if (bound.kind === ts.SyntaxKind.BooleanKeyword) return when(isBoolean(actual));
   if (isAbsence(bound)) return 'differs';
-  if (ts.isTypeLiteralNode(bound)) return fitsObject(actual, bound, sourceFile);
   if (ts.isUnionTypeNode(bound)) {
     const each = bound.types.map((t) => fitsWritten(actual, t, sourceFile, aliases));
     if (each.includes('fits')) return 'fits';
@@ -135,8 +100,14 @@ function fitsWritten(
   }
   if (bound.typeArguments !== undefined && boundNameIsDeclaredType(sourceFile)) return 'unknown';
   const type = mapTsTypeToShaderType(bound, sourceFile, []);
-  return type === undefined || holdsOneOf(type) ? 'unknown' : fitsType(actual, type, sourceFile);
+  if (type === undefined || holdsOneOf(type)) return 'unknown';
+  const isRecord = type.kind === 'array' && bound.typeName.getText() !== 'array';
+  return isRecord ? 'unknown' : fitsType(actual, type);
 }
+
+const namesOneOf = (at: ts.Node, names: ReadonlySet<string>): boolean =>
+  (ts.isIdentifier(at) && names.has(at.text)) ||
+  (ts.forEachChild(at, (child) => namesOneOf(child, names)) ?? false);
 
 function namesOuterTypeParameter(
   constraint: ts.TypeNode,
@@ -148,9 +119,7 @@ function namesOuterTypeParameter(
     for (const p of at.typeParameters ?? []) outer.add(p.name.text);
   }
   for (const p of own) outer.delete(p.name.text);
-  const names = (at: ts.Node): boolean =>
-    (ts.isIdentifier(at) && outer.has(at.text)) || (ts.forEachChild(at, names) ?? false);
-  return names(constraint);
+  return namesOneOf(constraint, outer);
 }
 
 const shownType = (t: ShaderType, sourceFile: ts.SourceFile): string =>
@@ -162,24 +131,29 @@ export function keepsConstraints(
   shown: string,
   parameters: readonly ts.TypeParameterDeclaration[],
   bound: ReadonlyMap<string, ShaderType>,
-  whereSettled: (parameter: string) => ts.Node,
+  settledAt: (parameter: string) => ts.Node | undefined,
   sourceFile: ts.SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
+  const unsettled = new Set(
+    parameters.map((p) => p.name.text).filter((name) => settledAt(name) === undefined),
+  );
   const broken = parameters.find(({ name, constraint }) => {
     const actual = bound.get(name.text);
     if (constraint === undefined || actual === undefined || holdsOneOf(actual)) return false;
     if (namesOuterTypeParameter(constraint, parameters)) return false;
+    if (namesOneOf(constraint, unsettled)) return false;
     return (
       withTypeArguments(bound, () => fitsWritten(actual, constraint, sourceFile)) === 'differs'
     );
   });
-  if (broken === undefined) return true;
+  const at = broken === undefined ? undefined : settledAt(broken.name.text);
+  if (broken === undefined || at === undefined) return true;
   const name = broken.name.text;
   pushDiag(
     diagnostics,
     sourceFile,
-    whereSettled(name),
+    at,
     `"${name}" of "${shown}" extends ${broken.constraint!.getText()}, and this call makes it ` +
       `${shownType(bound.get(name)!, sourceFile)}, which does not fit.`,
     TS_CODES.TYPE_MISMATCH,

@@ -5249,7 +5249,8 @@ already generic over `Numeric`.
 **Refused, each in one sentence.** A call nothing in which says what the type parameter is; the
 wrong number of type arguments; a type argument that names no type; a type argument that does not
 fit the constraint of its type parameter, `id(x)` of an `f32` where `id<T extends vec2>` (`TS8003`:
-`"T" of "id" extends vec2, and this call makes it f32, which does not fit.`). An argument whose type is
+`"T" of "id" extends vec2, and this call makes it f32, which does not fit.`). The compiler reads a constraint of numbers,
+booleans, vectors, matrices and arrays; one that names members is the editor's to check. An argument whose type is
 not the parameter's is the ordinary mismatch, reported against the instance once it exists.
 
 A generic CLASS is §32, by the same rule and for the same reason.

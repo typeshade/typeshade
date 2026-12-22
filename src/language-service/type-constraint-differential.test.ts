@@ -19,6 +19,10 @@ type V = vec2;
 type B = V;
 type Un = B | f32;
 type Rec = { x: f32; y: f32 };
+type Ch = "x" | "y";
+interface Metres { readonly unit: "m"; }
+type Length = f32 & Metres;
+type Point = vec2 & Metres;
 `;
 
 const BOUNDS = [
@@ -30,6 +34,14 @@ const BOUNDS = [
   ...['{ xy: vec2 }', '{ toFixed(n: number): string }', '{ indexOf(v: f32): i32 }', '{}'],
   ...['object', 'f32[]', 'readonly f32[]', '[f32, f32]', 'keyof P', '1 | 2', '(v: f32) => f32'],
   ...['vec2 & HasX', 'unknown', 'f32 | undefined', 'Un | bool', 'S | V', 'P | array<B, 2>'],
+  ...[
+    'Record<Ch, f32>',
+    'Record<"x", f32>',
+    'Record<Ch, f32> | f32',
+    'Metres',
+    '{ readonly unit: "m" }',
+  ],
+  ...['Length', 'Ch', 'array<array<f32, 2>, 2>', 'array<Record<Ch, f32>, 2>'],
 ];
 
 const VALUES = [
@@ -37,20 +49,26 @@ const VALUES = [
   ...['vec2b(true, false)', 'mat2x2(1., 0., 0., 1.)', 'array<f32, 2>(1., 2.)'],
   ...['array<f32, 3>(1., 2., 3.)', 'array<vec2, 2>(uv, uv)', 'new P(1.)', 'new Q(1., 2.)'],
   ...['array<P, 2>(new P(1.), new P(2.))', 'new S(1.)', 'new O(1.)', 'new A(1.)', 'new G(1.)'],
-  ...['new R(1.)', 'new Box<f32>(1.)', 'E.M'],
+  ...['new R(1.)', 'new Box<f32>(1.)', 'E.M', '1. as Length', 'uv as Point', 'rec', 'arrQ'],
 ];
 
-type Shadow = { readonly by: 'nothing' | 'the caller' | 'the function'; readonly name: string };
+type Shadow = {
+  readonly by: 'nothing' | 'the caller' | 'the function' | 'the function around';
+  readonly name: string;
+};
 
 const SHADOWS: readonly Shadow[] = [
   { by: 'nothing', name: '' },
   ...['V', 'B', 'R', 'HasX'].flatMap((name): Shadow[] => [
     { by: 'the caller', name },
     { by: 'the function', name },
+    { by: 'the function around', name },
   ]),
 ];
 
 const REFUSES: ReadonlySet<unknown> = new Set([2345, 2559]);
+
+const REFUSED_WHERE_V_IS_A_TYPE_PARAMETER = 'Box<V>';
 
 const MARK = '//calls';
 
@@ -60,8 +78,12 @@ function source(bounds: readonly string[], { by, name }: Shadow): string {
     (bound, i) =>
       `function id${i}<${own ? `${name}, ` : ''}TT extends ${bound}>(${own ? `s: ${name}, ` : ''}v: TT): f32 { return 1.; }`,
   );
+  const around = by === 'the function around';
   const body = [
+    ...(around ? functions : []),
     'let q = 0.;',
+    'const rec: Record<Ch, f32> = { x: 1., y: 2. };',
+    'const arrQ: array<Q, 2> = [new Q(1., 2.), new Q(3., 4.)];',
     ...VALUES.map((value, j) => `const a${j} = ${value};`),
     MARK,
     ...bounds.flatMap((_, i) =>
@@ -72,8 +94,8 @@ function source(bounds: readonly string[], { by, name }: Shadow): string {
   return [
     '"use typeshade";',
     TYPES,
-    ...functions,
-    ...(by === 'the caller'
+    ...(around ? [] : functions),
+    ...(by === 'the caller' || around
       ? [
           `function mid<${name}>(s: ${name}, uv: vec2): f32 {`,
           ...body,
@@ -111,16 +133,18 @@ function refused(bounds: readonly string[], shadow: Shadow) {
 describe("compile() refuses a type argument only where TypeScript's checker does (Rule 12.7)", () => {
   for (const shadow of SHADOWS) {
     it(`over each constraint and value, with the type parameter ${shadow.name || '(none)'} of ${shadow.by}`, () => {
-      const named = new RegExp(`\\b(?:${shadow.name}|Un)\\b`);
+      const named = new RegExp(`\\b(?:${shadow.name}|Un|B)\\b`);
       const bounds =
         shadow.by === 'nothing'
           ? BOUNDS
-          : BOUNDS.filter((b, i) => b !== 'Box<V>' && (i % 3 === 0 || named.test(b)));
+          : BOUNDS.filter(
+              (b, i) => b !== REFUSED_WHERE_V_IS_A_TYPE_PARAMETER && (i % 3 === 0 || named.test(b)),
+            );
       const { typescript, compiler } = refused(bounds, shadow);
       const checker = new Set(typescript);
       expect(compiler.filter((pair) => !checker.has(pair))).toEqual([]);
       expect(typescript.filter((pair) => !pair.startsWith('refused '))).toEqual([]);
-      expect(compiler.length).toBeGreaterThan(typescript.length / 3);
+      expect(compiler.length).toBeGreaterThan(typescript.length / 6);
       expect(typescript.length).toBeLessThan(bounds.length * VALUES.length);
     });
   }

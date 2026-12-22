@@ -54,11 +54,6 @@ const FITS: readonly (readonly [bound: string, fits: readonly Argument[]])[] = [
   ['Alias', [...NUMBERS, 'vec2']],
   ['Nested', [...NUMBERS, 'bool', 'vec2']],
   ['f32 | undefined', NUMBERS],
-  ['P', ['vec2', 'vec3', 'vec2i', 'P', 'Q', 'S', 'G']],
-  ['Q', ['vec2', 'vec3', 'vec2i', 'Q']],
-  ['Shape', ['S']],
-  ['HasX', ['vec2', 'vec3', 'vec2i', 'P', 'Q', 'S', 'G']],
-  ['{ x: f32 }', ['vec2', 'vec3', 'vec2i', 'P', 'Q', 'S', 'G']],
 ];
 
 const calls = (bound: string, given: readonly Argument[]): string =>
@@ -196,6 +191,36 @@ describe('a type argument fits the constraint of its type parameter (issue 2434,
       ),
     ],
   ];
+  it('leaves to the editor a constraint that names members, which a brand or a Record can hold', () => {
+    const taken = (declarations: string, body: string): void => {
+      bothTake(
+        `"use typeshade";\n${declarations}\n@fragment export function fs(uv: location<0, vec2>): vec4 {\n${body}\n}\n`,
+      );
+    };
+    const KEYS = 'type Ch = "a" | "b";\nclass S { constructor(public a: f32, public b: f32) {} }\n';
+    taken(
+      `${KEYS}function first<T extends { a: f32 }>(v: T): f32 { return v.a; }`,
+      'const r: Record<Ch, f32> = { a: 1., b: 2. };\nreturn vec4(first(r));',
+    );
+    taken(
+      `${KEYS}function sum<T extends Record<Ch, f32>>(v: T): f32 { return v.a + v.b; }`,
+      'return vec4(sum(new S(1., 2.)));',
+    );
+    taken(
+      'interface Metres { readonly unit: "m"; }\ntype Len = f32 & Metres;\nfunction pass<T extends Metres>(v: T): f32 { return 1.; }',
+      'const a = 1. as Len;\nreturn vec4(pass(a));',
+    );
+  });
+
+  it('does not judge a type parameter that a callback settles', () => {
+    bothTake(
+      program(
+        'return ap(g, x);',
+        'function g(v: vec2): f32 { return v.x; }\nfunction ap<T extends vec2>(cb: (v: T) => f32, d: f32): f32 { return d; }',
+      ),
+    );
+  });
+
   it('takes an array of an alias whose target a type parameter of the function shadows', () => {
     bothTake(
       program(
@@ -226,16 +251,6 @@ describe('a type argument fits the constraint of its type parameter (issue 2434,
           'class S { constructor(public x: f32) {} area(): f32 { return this.x; } }\n' +
           'function area<T extends Shape>(v: T): f32 { return v.area(); }',
       ),
-    );
-    bothRefuse(
-      program(
-        'return area(new S(x));',
-        'interface HasY { y: f32; }\ninterface Shape extends HasY { area(): f32; }\n' +
-          'class S { constructor(public x: f32) {} area(): f32 { return this.x; } }\n' +
-          'function area<T extends Shape>(v: T): f32 { return v.area(); }',
-      ),
-      'TS8003',
-      does('T', 'area', 'Shape', 'S'),
     );
   });
 
