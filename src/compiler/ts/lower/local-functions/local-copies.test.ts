@@ -168,6 +168,22 @@ describe('a local function that calls one that captures passes what it captures 
         `${TWICE}return twice(x) + k;`,
     ],
     [
+      'a writing function that two functions and the owner call',
+      211,
+      'let k = 1.;\nfunction add<T>(v: T, by: f32): f32 { k = k + by; return k; }\n' +
+        'function a<T>(v: T): f32 { return add(v, 1.) * 10.; }\nfunction b(v: f32): f32 { return add(v, 2.) * 10.; }\n' +
+        'const s = a(x) + b(x);\nreturn s + k * 10. + add(x, 107.);',
+    ],
+    [
+      '`this` of the method, beside an object literal whose method has its own',
+      57.5,
+      CALL_K,
+      inMethod(
+        `${THIS_ID}const o = { a: 50., m(): f32 { const z = (q: f32): f32 => q * this.a; return z(1.); } };\n` +
+          'return o.m() + id(1.) + this.a + id(x);',
+      ),
+    ],
+    [
       'a caller with a variable of the same name',
       108.5,
       'const k = x * 3.;\nconst id = (v: f32): f32 => k + v;\n' +
