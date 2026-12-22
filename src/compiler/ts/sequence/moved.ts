@@ -1,5 +1,6 @@
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { eachExpr, eachStmtExpr } from '../../../core/ir/visit.js';
+import { COPIED } from '../copied-value.js';
 
 const INTO = '__movedInto';
 const UNIT = '__movedUnit';
@@ -14,6 +15,7 @@ interface Marks {
   [LANES]?: string;
   [HELD]?: true;
   [LIVE]?: true;
+  [COPIED]?: true;
   [FIRST]?: readonly string[];
 }
 
@@ -88,7 +90,8 @@ export const runWithNext = (s: Stmt, next: Stmt): boolean =>
 
 export function stripMoved(funcs: readonly FuncDecl[]): void {
   const strip = (node: Stmt | Expr): void => {
-    for (const mark of [INTO, UNIT, LANES, FIRST, HELD, LIVE] as const) delete marks(node)[mark];
+    for (const mark of [INTO, UNIT, LANES, FIRST, HELD, LIVE, COPIED] as const)
+      delete marks(node)[mark];
   };
   for (const f of funcs)
     for (const s of f.body) {

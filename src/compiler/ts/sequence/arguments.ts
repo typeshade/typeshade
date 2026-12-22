@@ -1,6 +1,7 @@
 import type { Expr } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { TS_CODES } from '../codes.js';
+import { isCopy } from '../copied-value.js';
 import { diagnosticAtSpan } from '../diagnostic.js';
 import { functionValueSignature } from '../function-values/registry.js';
 import { optionalInner } from '../optional.js';
@@ -34,6 +35,7 @@ interface Objects {
 }
 
 function objectsIn(e: Expr, fn: Fn): Objects {
+  if (isCopy(e)) return { places: [], settled: false };
   if (isPlace(e)) return { places: [e], settled: true };
   if (isConstant(e)) return { places: [], settled: true };
   if (e.op === 'construct' && optionalInner(e.type) !== undefined) return objectsIn(e.args[0]!, fn);

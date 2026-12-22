@@ -122,6 +122,12 @@ describe('an argument that a function takes by reference (Rule 7.9, #2746)', () 
     ]);
   });
 
+  it('an array that slice() copies is the one from before the later argument', () => {
+    const poke1 = 'function poke1(): f32 { ga[0] = 9.; return 1.; }';
+    gives('out[0] = sum(ga.slice(), poke1());', 1 + 2 + 1, poke1);
+    gives('out[0] = sum(n < 1. ? ga.slice() : gz, poke1());', 1 + 2 + 1, poke1);
+  });
+
   it('a write after the replacement goes to the new object, so the old one is copied', () => {
     const reset = 'function reset(): f32 { ga = [0., 0.]; ga[1] += 9.; return 1.; }';
     gives('out[0] = sum(ga, reset());', 1 + 2 + 1, reset);
