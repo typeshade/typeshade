@@ -1,8 +1,8 @@
-import type ts from 'typescript';
+import ts from 'typescript';
 import { structT } from '../../../../core/ir/types.js';
 import { classOfStruct, type LoweringScope } from '../../context.js';
-import { authorTypeText } from '../../written-context.js';
-import { staticMemberNames, unknownNameSentence } from '../../unknown-names.js';
+import { authorTypeText, sameFile } from '../../written-context.js';
+import { staticMemberNames, staticMemberOf, unknownNameSentence } from '../../unknown-names.js';
 
 export function noStaticFunction(
   name: string,
@@ -23,18 +23,31 @@ export function staticOnValue(name: string, member: string): string {
     : `${shown} is static; call it on the class: ${cls.written}.${member}(...).`;
 }
 
+const isPrivate = (member: ts.ClassElement): boolean =>
+  (member.name !== undefined && ts.isPrivateIdentifier(member.name)) ||
+  (ts.getCombinedModifierFlags(member) & ts.ModifierFlags.Private) !== 0;
+
 export function unknownField(
+  read: ts.PropertyAccessExpression,
   name: string,
-  member: string,
   fields: readonly string[],
   scope: LoweringScope,
   sourceFile: ts.SourceFile,
 ): string {
-  const unknown = `Unknown field "${member}" on ${authorTypeText(structT(name))}.`;
-  const holder = [name, ...scope.ancestorsOf(name)]
-    .map(classOfStruct)
-    .find((c) => !c.inNamespace && staticMemberNames(c.base, sourceFile).includes(member));
-  return holder === undefined
-    ? unknownNameSentence(unknown, member, [fields])
-    : `${unknown} It is static: read it on the class, ${holder.written}.${member}.`;
+  const member = read.name.text;
+  const shown = authorTypeText(structT(name));
+  const unknown = `Unknown field "${member}" on ${shown}.`;
+  for (const cls of [name, ...scope.ancestorsOf(name)].map(classOfStruct)) {
+    const declared = staticMemberOf(cls.base, member, sourceFile);
+    if (declared === undefined) continue;
+    const writes =
+      !cls.inNamespace &&
+      !isPrivate(declared) &&
+      scope.resolve(cls.base) === undefined &&
+      sameFile(read, declared);
+    return writes
+      ? `${unknown} It is static: read it on the class, ${cls.written}.${member}.`
+      : `${unknown} It is static, so a value of ${shown} does not have it.`;
+  }
+  return unknownNameSentence(unknown, member, [fields]);
 }

@@ -137,6 +137,7 @@ export function sameMistakeSpans(
   if (code === 2304 && error.code === TS_CODES.ATTRIBUTE_NAME) {
     return sameUtilityOptionsMistake(context, diagnostic, error);
   }
+  if (code === 2576 && !error.message.includes(' is static')) return false;
   if (code === 2717) return sameSecondDeclaration(context, diagnostic, error);
   if (code === 2790) return sameDeleteMistake(context, diagnostic, error);
   if (code === 2339 && error.code === TS_CODES.UNSUPPORTED) {

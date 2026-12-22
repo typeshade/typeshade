@@ -267,8 +267,8 @@ function lowerPropertyAccessOf(
           ? `"${prop}" is private to "${owner}", and this code is outside its class body. Reach ` +
               `it through a member "${owner}" declares without the "#".`
           : unknownField(
+              node,
               base.type.name,
-              prop,
               publicFieldNames(base.type.name, scope),
               scope,
               sourceFile,

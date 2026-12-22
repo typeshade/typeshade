@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { bothRefuse, bothTake } from '../../testing/both-halves.js';
+import { bothHalves, bothRefuse, bothTake } from '../../testing/both-halves.js';
 
 const USE = '"use typeshade";\n';
 const A = `class A {
@@ -11,6 +11,9 @@ const A = `class A {
 `;
 const field = (name: string, cls = 'A'): string =>
   `Unknown field "${name}" on ${cls}. It is static: read it on the class, ${cls}.${name}.`;
+
+const noWayIn = (name: string, cls: string): string =>
+  `Unknown field "${name}" on ${cls}. It is static, so a value of ${cls} does not have it.`;
 
 const at = (source: string, code: string, sentence: string): string[] =>
   bothRefuse(source, code, sentence).result.diagnostics.map((d) =>
@@ -31,7 +34,7 @@ describe('a static member read on a value is one mistake in both halves (Rules 1
     const source = `${USE}${A}function h(A: A): i32 { return A.v; }
 export function f(x: i32): i32 { return h(new A()); }
 `;
-    expect(at(source, 'TS8022', field('v'))).toEqual(['v']);
+    expect(at(source, 'TS8022', noWayIn('v', 'A'))).toEqual(['v']);
   });
 
   it('a static field read on "this", and one of a base class', () => {
@@ -45,6 +48,30 @@ export function f(x: i32): i32 { const b = new B(); return b.v; }
     expect(
       at(inherited, 'TS8022', 'Unknown field "v" on B. It is static: read it on the class, A.v.'),
     ).toEqual(['v']);
+  });
+
+  it('names no read that the file cannot write', () => {
+    const inNamespace = `${USE}namespace N { export ${A}}
+export function f(x: i32): i32 { const a = new N.A(); return a.v; }
+`;
+    expect(at(inNamespace, 'TS8022', noWayIn('v', 'N.A'))).toEqual(['v']);
+    const main = `${USE}import { A as Z } from "./lib.shade.ts";
+export function f(x: i32): i32 { const a = new Z(); return a.v; }
+`;
+    bothRefuse(main, 'TS8022', noWayIn('v', 'A'), {
+      fileName: '/p/main.shade.ts',
+      compile: {
+        readDocument: (name) => (name === '/p/lib.shade.ts' ? `${USE}export ${A}` : undefined),
+      },
+    });
+  });
+
+  it('keeps the report of TypeScript where the compiler does not say that the member is static', () => {
+    const { compiler, editor } = bothHalves(
+      `${USE}${A}export function f(x: i32): i32 { const a = new A(); return a.v(); }\n`,
+    );
+    expect(compiler).toEqual(['typeshade TS8035: "A" has no method "v".']);
+    expect(editor.filter((line) => line.startsWith('typescript 2576:'))).toHaveLength(1);
   });
 
   it('a static method', () => {

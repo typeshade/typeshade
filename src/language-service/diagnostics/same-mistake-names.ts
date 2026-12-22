@@ -79,7 +79,9 @@ export const NAME_MISTAKES: readonly SameMistake[] = [
   {
     typescript: 2576,
     typeshade: new Set(['TS8022', 'TS8035']),
-    reason: 'The same, for a static member read or called on a value of the class.',
+    reason:
+      'The same, for a static member read or called on a value of the class, where the ' +
+      'compiler says that the member is static.',
   },
   {
     typescript: 2551,

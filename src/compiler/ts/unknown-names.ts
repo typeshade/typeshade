@@ -295,6 +295,16 @@ export function staticMemberNames(cls: string, sourceFile: ts.SourceFile): strin
   });
 }
 
+export function staticMemberOf(
+  cls: string,
+  member: string,
+  sourceFile: ts.SourceFile,
+): ts.ClassElement | undefined {
+  const decl = declarationNamed(sourceFile, cls);
+  if (decl === undefined || !ts.isClassDeclaration(decl)) return undefined;
+  return decl.members.find((m) => isStatic(m) && writtenName(m) === member);
+}
+
 export function methodNames(cls: string, sourceFile: ts.SourceFile): string[] {
   const decl = declarationNamed(sourceFile, cls);
   if (decl === undefined || !ts.isClassDeclaration(decl)) return [];
