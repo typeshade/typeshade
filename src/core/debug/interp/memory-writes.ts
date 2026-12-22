@@ -5,6 +5,8 @@ import { hasSlot, writesInRange } from '../../cpu-runtime/element-write.js';
 import type { Expr } from '../../ir/index.js';
 import { namesMemory } from './memory-names.js';
 
+const isHolder = (v: CpuValue): v is CpuValue & object => typeof v === 'object' && v !== null;
+
 export function setSlot(
   container: Record<string | number, CpuValue>,
   key: string | number,
@@ -19,9 +21,12 @@ export function setSlot(
       undo: () => {
         container[key] = before;
       },
-      redo: () => {
-        container[key] = after;
+      redo: (holderNow) => {
+        holderNow(container)[key] = after;
       },
+      ...(isHolder(before) && isHolder(after) && before !== after
+        ? { replaced: [before, after] as const }
+        : {}),
     });
   }
   container[key] = value;
@@ -52,7 +57,7 @@ export function setColumn(
     const after = [...v];
     ctx.journal.push({
       undo: () => setMatColumn(m, j, rows, before),
-      redo: () => setMatColumn(m, j, rows, after),
+      redo: (holderNow) => setMatColumn(holderNow(m), j, rows, after),
     });
   }
   setMatColumn(m, j, rows, v);

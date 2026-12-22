@@ -3,6 +3,9 @@ import { bothTake } from '../../../testing/both-halves.js';
 import type { CpuValue } from '../../cpu-runtime.js';
 import { compileModule } from '../../oracle.js';
 import { dispatchCompute } from '../dispatch.js';
+import { lowerKernel } from '../../passes/kernel-lower.js';
+import { proveKernels } from '../../passes/parallel-loop.js';
+import { runKernelPlan } from '../../testing/kernel-plan.js';
 
 const CLASSES = `class Env {
   a: f32 = 0.;
@@ -239,4 +242,67 @@ describe('dispatch keeps a write beside a call that writes nothing (issue 2579)'
       });
     });
   }
+});
+
+const PAIR = `"use typeshade";
+class V {
+  v: vec2 = vec2(0., 0.); t: array<f32, 2> = [0., 0.];
+  all(y: f32): void { this.v = vec2(y, y); }
+  sety(y: f32): void { this.v.y = y; }
+}
+function put(t: array<f32, 2>, x: f32): void { t[1] = x; }
+declare const g: storage<array<V>, "read_write">;
+`;
+
+describe('dispatch applies the writes of two invocations in their order (issue 2579)', () => {
+  const SWAP = 'const t = g[0].v; g[0].v = g[1].v; g[1].v = t;';
+  for (const order of ORDERS)
+    it.each([
+      ['a method after a method', 'g[0].all(9.);', 'g[0].sety(8.);', [9, 8], [1, 2]],
+      ['a method after a write', 'g[0].v = vec2(9., 9.);', 'g[0].sety(8.);', [9, 8], [1, 2]],
+      ['a write after a write', 'g[0].v = vec2(9., 9.);', 'g[0].v.y = 8.;', [9, 8], [1, 2]],
+      [
+        'a write after two',
+        'g[0].v = vec2(7., 7.); g[0].v = vec2(9., 9.);',
+        'g[0].v.y = 8.;',
+        [9, 8],
+        [1, 2],
+      ],
+      ['a write after a swap', SWAP, 'g[0].v.y = 8.;', [3, 8], [1, 2]],
+      ['a function after an array', 'g[0].t = [5., 6.];', 'put(g[0].t, 8.);', [1, 2], [5, 8]],
+    ])(`${order}: %s`, (_label, first, second, v, t) => {
+      const source = `${PAIR}@compute([2]) export function main(id: builtin<"global_invocation_id">): void {
+        if (id.x == 0) { ${first} } else { ${second} }
+      }`;
+      const g = [
+        { v: [1, 2], t: [1, 2] },
+        { v: [3, 4], t: [3, 4] },
+      ] as unknown as CpuValue;
+      const memory = { g };
+      dispatchCompute(bothTake(source).result.module, 'main', 1, memory, {
+        precision: 'f32',
+        order,
+      });
+      expect((memory.g as unknown as unknown[])[0]).toEqual({ v, t });
+    });
+});
+
+describe('a kernel whose methods write a nested struct (issue 2579)', () => {
+  it('gives the value of TypeScript for a call after a loop of calls', () => {
+    const source = `"use typeshade";
+class Env { a: f32 = 0.; b: f32 = 0.; step(g: f32): void { this.a = this.a + g; this.b = this.b + this.a; } }
+class Cue { p: f32 = 0.; env: Env = new Env(); tick(): f32 { this.p = this.p + 1.; this.env.step(1.); return this.p; } }
+export function k(out: array<f32>, lanes: array<Cue>): void {
+  for (let v: u32 = 0; v < lanes.length; v++) {
+    for (let n: u32 = 0; n < 4; n++) { lanes[v].tick(); lanes[v].tick(); }
+    out[v] = lanes[v].tick();
+  }
+}`;
+    const { module } = bothTake(source).result;
+    const kernel = module.funcs.find((f) => f.name === 'k')!;
+    const plan = lowerKernel(kernel, module, proveKernels(module)[0]!);
+    const start = [[0], [{ p: 0, env: { a: 0, b: 0 } }]] as unknown as CpuValue[];
+    const { arrays } = runKernelPlan(module, 'k', plan, start);
+    expect(arrays as unknown).toEqual([[9], [{ p: 9, env: { a: 9, b: 45 } }]]);
+  });
 });
