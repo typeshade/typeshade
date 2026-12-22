@@ -9,6 +9,7 @@ import { pushDiag } from '../lower/push-diag.js';
 import type { StructLookup } from '../optional/values.js';
 import { writesOfCalls, type WritesOfCalls } from './call-writes.js';
 import { holdersOf, type CanHold } from './holders.js';
+import { ELSEWHERE } from './flow-state.js';
 import { flowOf, type CapturedObject } from './literal-flow.js';
 import { PASS_IT } from './pass-it.js';
 import { fieldsReadOf, type FieldsRead } from './read-fields.js';
@@ -16,6 +17,7 @@ import { capturedFieldsOf } from './registry.js';
 import {
   SELF,
   cellKey,
+  inFunction,
   isBuiltHere,
   isGivenAway,
   isNewObject,
@@ -151,13 +153,14 @@ function verdictOf(
   if (flow.isStaleByName) return isParam || isKeptHere || !leaves ? 'written by name' : 'outlives';
   const isSharedCopy = isParam && isWrittenInside;
   if (isSole || (!leaves && !isSharedCopy) || !holds(writtenParts(lowered))) return 'kept';
-  if (!isParam || !isKeptHere || flow.leavesElsewhere) return 'outlives';
-  const key = `${f.name} ${name} ${[...flow.leavesThrough].join()}`;
+  if (!isParam || !flow.isBuilt) return 'outlives';
+  const handsTo = new Set([...flow.leavesThrough, ...(flow.leavesElsewhere ? [ELSEWHERE] : [])]);
+  const calls = callsOf(f, object, handsTo, lowered);
+  if (!isKeptHere) return !leaves && calls.every((q) => q.isNew) ? 'kept' : 'outlives';
+  const key = `${f.name} ${name} ${[...handsTo].join()}`;
   if (open.has(key)) return 'kept';
   const inner = new Set([...open, key]);
-  const isKept = callsOf(f, object, flow.leavesThrough, lowered).every(
-    (q) => verdictOf(q, asked, inner) === 'kept',
-  );
+  const isKept = calls.every((q) => verdictOf(q, asked, inner) === 'kept');
   return isKept ? 'kept' : 'outlives';
 }
 
@@ -214,7 +217,7 @@ function callsOf(
           isInCell: false,
         },
         builds: (x) => x === e,
-        isNew: arg !== undefined && isNewObject(arg, lowered),
+        isNew: arg !== undefined && isNewObject(arg, lowered, inFunction(f)),
         handedAt,
         handsTo,
       });

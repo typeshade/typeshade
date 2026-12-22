@@ -6,8 +6,9 @@ export type Level = typeof NONE | typeof FRESH | typeof STALE_BY_NAME | typeof S
 
 export const ELSEWHERE = '@elsewhere';
 export const BUILT = '@built';
-export const shared = (name: string): string => `@shared ${name}`;
-export const isMark = (name: string): boolean => name === BUILT || name.startsWith('@shared ');
+export const SHARED = '@shared ';
+export const shared = (name: string): string => `${SHARED}${name}`;
+export const isMark = (name: string): boolean => name === BUILT || name.startsWith(SHARED);
 
 export const worse = (...levels: readonly Level[]): Level => Math.max(NONE, ...levels) as Level;
 
