@@ -21,14 +21,14 @@ export const TEXTURES_ROWS: readonly Row[] = [
     ],
     evidence:
       'src/rhi/webgl2.ts#bindTexture~"activeTexture"|dataTexture~"texSubImage2D"; src/runtime/gl-draw/texture.ts#GlTextureImpl~"createTexture"; src/rhi/white-texture.ts#whiteTexture~"writeTexture" (the _fp64 guard texture, written once); changes/0050-texture-write.md',
-    note: 'rt.texture() makes a 2D texture in any WebGPU-named format WebGL2 has; the host writes bytes into a region of it with Texture.write() as texSubImage2D (change 0050), and a texture of several levels (mipLevelCount) is filled by generateMipmaps(), which draws the chain and calls no generateMipmap (change 0177); copies between textures and texParameter (compare) have no typed form. The sRGB formats (EXT_sRGB is core in WebGL2; `specOf` of `src/rhi/webgl2.ts`) and the cube faces are covered by this row; the WebGL2 route to a cube texture is in the Textures 3D / array row',
+    note: 'device.texture() makes a 2D texture in any WebGPU-named format WebGL2 has; the host writes bytes into a region of it with Texture.write() as texSubImage2D (change 0050), and a texture of several levels (mipLevelCount) is filled by generateMipmaps(), which draws the chain and calls no generateMipmap (change 0177); copies between textures and texParameter (compare) have no typed form. The sRGB formats (EXT_sRGB is core in WebGL2; `specOf` of `src/rhi/webgl2.ts`) and the cube faces are covered by this row; the WebGL2 route to a cube texture is in the Textures 3D / array row',
     webgpu: andGap(
       typed(
         'scripts/compile-gate.ts',
         'Texture.write() writes a region (src/runtime/host-texture-write.test.ts, change 0050); Texture.generateMipmaps() fills the levels (change 0177 M4, src/runtime/generate-mipmaps.test.ts, journeys/mip-chain); raw (copyTextureToTexture on Frame.encoder)',
       ),
       6,
-      'rt.texture() has no cube option; roadmap row 12 names texture_cube (docs/roadmap.md:225)',
+      'device.texture() has no cube option; roadmap row 12 names texture_cube (docs/roadmap.md:225)',
       637,
     ),
     webgl2: andGap(

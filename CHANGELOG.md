@@ -583,6 +583,10 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
   | `typeshade/random`     | `split.initial` |          52353 |    52252 |         53819 |
   | `typeshade/random`     | `split.total`   |          52353 |    52252 |         53819 |
 
+### Removed
+
+- **`createRuntime()`, `runtime()`, `Runtime`, `RuntimeOptions` and `createDevice({ runtime })`** (change 0174, milestones 3 and 4, one pull request by the owner's decision of 2026-12-16). A host opens one object, `createDevice()`, and calls `load`, `texture`, `sampler`, `frame` and `submit` on it; `rt.device` is `device.native` and `rt.destroy()` is `await device.dispose()`. Nothing deprecated stays: no shim, no warning, no alias. `configure({ runtime })` stays and takes `{ device: device.native }` or `null`; it refuses a WebGL2 context as a device. The refusals of a Buffer or a texture of another GPU device in a frame name the Device. A call of the call layer runs on the Device of its texture, so the call-layer refusal of a texture of another GPU device is gone; two Devices in one call get the owner refusal. The budgets of `scripts/bundle-budget.json` are unchanged. Measured with Bun 1.5.0 on the tree merged with `372aa5ca`, this change saves 744 (`bytes`), 1868 (`split.initial`) and 1838 (`split.total`) gzip bytes of `typeshade/runtime`: `main` there measures 118559 bytes and this change 117815. `EAGER_SLACK_BYTES` of `scripts/bundle-boundary/eager-runtime.ts` rises from 6830 to 8334, the measured number, because its entry is `createDevice` now; the standalone eager chunk goes from 36785 to 62198 gzip bytes for the same reason.
+
 ### Fixed
 
 - **The editor offers no `level` for `textureDimensions` of a `texture_depth_multisampled_2d`** (Rule 12.7). The ambient library listed the type in the depth overload that takes `level?`, so signature help showed a parameter that `compile()` and the editor refuse (`TS8019`). The type has its own declaration with the texture alone, and its own hover text.

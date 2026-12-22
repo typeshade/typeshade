@@ -34,7 +34,7 @@ export const TRANSFORM_FEEDBACK_QUERIES_AND_SYNC_ROWS: readonly Row[] = [
       'src/rhi/webgl2.ts#GlRenderPass (the pass makes no query call); src/runtime/gl.ts#GlFrameImpl.record|GlFrameImpl.submit (the frame runs its draws after submit returns); src/core/resident.ts#kernelQueue.run (kernelQueue.run)',
     note: 'timestamps are not spellable on either tier; the query methods that a timer query also uses are in the occlusion row',
     webgpu: andGap(
-      raw('Runtime.device', 'a host GPUQuerySet of type timestamp, made on the runtime device'),
+      raw('Device.native', 'a host GPUQuerySet of type timestamp, made on the runtime device'),
       4,
       'timer queries (timestamps) have no typed form',
       542,
@@ -116,15 +116,15 @@ export const TRANSFORM_FEEDBACK_QUERIES_AND_SYNC_ROWS: readonly Row[] = [
     name: 'Debug: `WEBGL_debug_renderer_info`, `getError`',
     covers: ['webgl:WEBGL_debug_renderer_info', 'webgl:WebGLRenderingContextBase.getError'],
     evidence: 'src/core/host-kernel-gl.ts#onWebgl2~"getError" (getError)',
-    note: 'the host reads them on rt.device',
+    note: 'the host reads them on device.native',
     webgpu: andGap(
-      raw('Runtime.device', 'GPUAdapterInfo (device.adapterInfo); also: typed (pushErrorScope)'),
+      raw('Device.native', 'GPUAdapterInfo (device.adapterInfo); also: typed (pushErrorScope)'),
       8,
       'no typed surface reports adapter info',
       639,
     ),
     webgl2: andGap(
-      raw('Runtime.device', 'the host reads them on rt.device'),
+      raw('Device.native', 'the host reads them on device.native'),
       8,
       'no typed surface reports the renderer strings or the error state',
       639,
