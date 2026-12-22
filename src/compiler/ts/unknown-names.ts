@@ -295,14 +295,14 @@ export function staticMemberNames(cls: string, sourceFile: ts.SourceFile): strin
   });
 }
 
-export function staticMemberOf(
+export function staticMembersOf(
   cls: string,
   member: string,
   sourceFile: ts.SourceFile,
-): ts.ClassElement | undefined {
+): readonly ts.ClassElement[] {
   const decl = declarationNamed(sourceFile, cls);
-  if (decl === undefined || !ts.isClassDeclaration(decl)) return undefined;
-  return decl.members.find((m) => isStatic(m) && writtenName(m) === member);
+  if (decl === undefined || !ts.isClassDeclaration(decl)) return [];
+  return decl.members.filter((m) => isStatic(m) && writtenName(m) === member);
 }
 
 export function methodNames(cls: string, sourceFile: ts.SourceFile): string[] {

@@ -1,8 +1,9 @@
 import ts from 'typescript';
 import { structT } from '../../../../core/ir/types.js';
+import { declaredName, namespaceMember } from '../../namespaces.js';
 import { classOfStruct, type LoweringScope } from '../../context.js';
 import { authorTypeText, sameFile } from '../../written-context.js';
-import { staticMemberNames, staticMemberOf, unknownNameSentence } from '../../unknown-names.js';
+import { staticMemberNames, staticMembersOf, unknownNameSentence } from '../../unknown-names.js';
 
 export function noStaticFunction(
   name: string,
@@ -23,9 +24,22 @@ export function staticOnValue(name: string, member: string): string {
     : `${shown} is static; call it on the class: ${cls.written}.${member}(...).`;
 }
 
-const isPrivate = (member: ts.ClassElement): boolean =>
-  (member.name !== undefined && ts.isPrivateIdentifier(member.name)) ||
-  (ts.getCombinedModifierFlags(member) & ts.ModifierFlags.Private) !== 0;
+const HIDDEN = ts.ModifierFlags.Private | ts.ModifierFlags.Protected;
+
+const readable = (member: ts.ClassElement): boolean =>
+  !ts.isSetAccessorDeclaration(member) &&
+  !(member.name !== undefined && ts.isPrivateIdentifier(member.name)) &&
+  (ts.getCombinedModifierFlags(member) & HIDDEN) === 0;
+
+function shadowed(read: ts.Node, name: string): boolean {
+  for (let at: ts.Node | undefined = read.parent; at !== undefined; at = at.parent) {
+    if (ts.isBlock(at) && at.statements.some((st) => declaredName(st, name) !== undefined)) {
+      return true;
+    }
+    if (ts.isModuleDeclaration(at) && namespaceMember(at, name, read) !== undefined) return true;
+  }
+  return false;
+}
 
 export function unknownField(
   read: ts.PropertyAccessExpression,
@@ -38,13 +52,14 @@ export function unknownField(
   const shown = authorTypeText(structT(name));
   const unknown = `Unknown field "${member}" on ${shown}.`;
   for (const cls of [name, ...scope.ancestorsOf(name)].map(classOfStruct)) {
-    const declared = staticMemberOf(cls.base, member, sourceFile);
-    if (declared === undefined) continue;
+    const declared = staticMembersOf(cls.base, member, sourceFile);
+    if (declared.length === 0) continue;
     const writes =
       !cls.inNamespace &&
-      !isPrivate(declared) &&
+      declared.some(readable) &&
       scope.resolve(cls.base) === undefined &&
-      sameFile(read, declared);
+      !shadowed(read, cls.base) &&
+      sameFile(read, declared[0]!);
     return writes
       ? `${unknown} It is static: read it on the class, ${cls.written}.${member}.`
       : `${unknown} It is static, so a value of ${shown} does not have it.`;

@@ -66,6 +66,42 @@ export function f(x: i32): i32 { const a = new Z(); return a.v; }
     });
   });
 
+  it.each([
+    ['private', 'private static p: i32 = 4;'],
+    ['protected', 'protected static p: i32 = 4;'],
+    ['write-only', 'static set p(x: i32) {}'],
+  ])('names no read of a %s member', (_what, declared) => {
+    const source = `${USE}class A { ${declared} w: i32 = 0; }
+export function f(x: i32): i32 { const a = new A(); return a.p; }
+`;
+    expect(bothHalves(source).compiler).toContain(`typeshade TS8022: ${noWayIn('p', 'A')}`);
+  });
+
+  it.each([
+    [
+      'a class of the namespace around',
+      'namespace N { export class A { q: i32 = 1; } export function k(a: Al): i32 { return a.v; } }',
+    ],
+    [
+      'a local declared below',
+      'function k(a: Al): i32 { const y = a.v; const A: i32 = 1; return y + A; }',
+    ],
+  ])('names no read of a class that %s shadows', (_what, reader) => {
+    const source = `${USE}${A}type Al = A;\n${reader}\nexport function f(x: i32): i32 { return x; }\n`;
+    expect(bothHalves(source).compiler).toEqual([`typeshade TS8022: ${noWayIn('v', 'A')}`]);
+  });
+
+  it('two structs declared twice are two mistakes', () => {
+    const { editor } = bothHalves(`${USE}interface S { v: i32; }
+interface S { v: f32; }
+interface T { v: i32; }
+interface T { v: f32; }
+export function f(x: i32): i32 { return x; }
+`);
+    expect(editor.filter((line) => line.startsWith('typeshade TS8023:'))).toHaveLength(2);
+    expect(editor.filter((line) => line.startsWith('typescript 2717:'))).toHaveLength(0);
+  });
+
   it('keeps the report of TypeScript where the compiler does not say that the member is static', () => {
     const { compiler, editor } = bothHalves(
       `${USE}${A}export function f(x: i32): i32 { const a = new A(); return a.v(); }\n`,
