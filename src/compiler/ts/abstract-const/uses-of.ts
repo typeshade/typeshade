@@ -69,6 +69,38 @@ export type Stores = 'none' | 'replaced' | 'stepped' | 'other';
 
 const STEP_LIMIT = 256;
 
+const BOUND_LIMIT = 32768;
+
+const COMPARES = new Set([
+  ts.SyntaxKind.LessThanToken,
+  ts.SyntaxKind.GreaterThanToken,
+  ts.SyntaxKind.LessThanEqualsToken,
+  ts.SyntaxKind.GreaterThanEqualsToken,
+]);
+
+const isBound = (e: ts.Expression): boolean =>
+  ts.isPrefixUnaryExpression(e)
+    ? e.operator === ts.SyntaxKind.MinusToken && isBound(e.operand)
+    : ts.isNumericLiteral(e) && Number(e.text) <= BOUND_LIMIT;
+
+function countsTo(loop: ts.ForStatement, id: ts.Identifier): boolean {
+  const { condition, incrementor } = loop;
+  if (incrementor === undefined || !inside(id, incrementor)) return false;
+  if (condition === undefined || !ts.isBinaryExpression(condition)) return false;
+  if (!COMPARES.has(condition.operatorToken.kind)) return false;
+  const reads = (e: ts.Expression): boolean => ts.isIdentifier(e) && e.text === id.text;
+  const { left, right } = condition;
+  return (reads(left) && isBound(right)) || (reads(right) && isBound(left));
+}
+
+function repeatsBounded(id: ts.Identifier, scope: ts.Node): boolean {
+  for (let n: ts.Node = id; ; n = n.parent) {
+    if (ts.isIterationStatement(n, false)) return ts.isForStatement(n) && countsTo(n, id);
+    if (n === scope) return true;
+    if (ts.isFunctionLike(n)) return false;
+  }
+}
+
 const isStep = (e: ts.Expression): boolean =>
   ts.isNumericLiteral(e) && Number.isInteger(Number(e.text)) && Number(e.text) <= STEP_LIMIT;
 
@@ -97,7 +129,13 @@ function storeKind(id: ts.Identifier, uses: readonly ts.Identifier[]): Stores {
 
 export function storesOf(d: Held): Stores {
   const uses = usesOf(d);
-  const kinds = new Set(uses.map((id) => storeKind(id, uses)));
+  const scope = scopeOf(d);
+  const kinds = new Set(
+    uses.map((id) => {
+      const kind = storeKind(id, uses);
+      return kind === 'stepped' && !repeatsBounded(id, scope) ? 'other' : kind;
+    }),
+  );
   return (['other', 'stepped', 'replaced'] as const).find((k) => kinds.has(k)) ?? 'none';
 }
 

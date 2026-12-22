@@ -259,6 +259,16 @@ describe('the value of a named edit is followed to every place that reads it (#2
   it.each([
     ['a dead store', 'd / -1294967296', 'let y = i32(x * 100000001);\n  x = 0;\n  return y;'],
     ['a large step', 'd / -1294967296', 'x += 16777216;\n  return i32(x);'],
+    [
+      'a step, then a product of a copy',
+      'd / -1294967296',
+      'x++;\n  let y = x;\n  y *= 100000001;\n  return i32(y);',
+    ],
+    [
+      'a step in a loop that the step does not count',
+      'd / -1294967296',
+      'for (let i = 0; i < 100000; i++) {\n    x += 255;\n  }\n  return i32(x);',
+    ],
     ['a product', 'd / 32768', 'x *= 100000;\n  return i32(x);'],
     [
       'a loop',

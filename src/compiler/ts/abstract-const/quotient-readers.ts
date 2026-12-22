@@ -134,7 +134,7 @@ function builtinName(callee: ts.Expression): string | undefined {
     : undefined;
 }
 
-function unreadOf({ known, integerOver: _, ...q }: Quotient): Quotient {
+function unreadOf({ known, integerOver: _, exactLater: __, ...q }: Quotient): Quotient {
   const differs = known !== undefined && q.type !== 'f32' && known.ts !== known.gpu;
   return { ...q, wraps: q.wraps || differs };
 }
