@@ -1,7 +1,7 @@
 import { fn, abs, max, f32T, type ReadonlyNode } from '../../ir/index.js';
 
 export const DF64_RANGE = {
-  quotient: { above: 2 ** 96, down: 2 ** -32, below: 2 ** -32, up: 2 ** 64 },
+  quotient: { above: 2 ** 96, down: 2 ** -32, below: 1, up: 2 ** 64 },
   root: { above: 2 ** 96, down: 2 ** -32, below: 2 ** -32, up: 2 ** 64 },
   length: { above: 2 ** 62, down: 2 ** -66, below: 2 ** -40, up: 2 ** 86 },
   mix: { above: 2 ** 100, down: 2 ** -1 },

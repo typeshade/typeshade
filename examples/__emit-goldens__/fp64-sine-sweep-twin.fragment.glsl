@@ -18,7 +18,7 @@ float _smoothstep_f32(float lo, float hi, float x) {
 
 float df64_quotientScale(float a, float b) {
   float _cse0 = max(abs(a), abs(b));
-  float _sel0 = mix(mix(1.0, 18446744073709552000.0, (_cse0 < 2.3283064365386963e-10)), 2.3283064365386963e-10, (_cse0 > 7.922816251426434e+28));
+  float _sel0 = mix(mix(1.0, 18446744073709552000.0, (_cse0 < 1.0)), 2.3283064365386963e-10, (_cse0 > 7.922816251426434e+28));
   return _sel0;
 }
 

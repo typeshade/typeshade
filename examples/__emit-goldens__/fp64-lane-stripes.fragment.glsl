@@ -13,7 +13,7 @@ layout(std140) uniform u_block_ {
 uniform highp sampler2D _fp64;
 float df64_quotientScale(float a, float b) {
   float _cse0 = max(abs(a), abs(b));
-  float _sel1 = mix(mix(1.0, 18446744073709552000.0, (_cse0 < 2.3283064365386963e-10)), 2.3283064365386963e-10, (_cse0 > 7.922816251426434e+28));
+  float _sel1 = mix(mix(1.0, 18446744073709552000.0, (_cse0 < 1.0)), 2.3283064365386963e-10, (_cse0 > 7.922816251426434e+28));
   return _sel1;
 }
 

@@ -19,7 +19,7 @@ function flushFn(name: string, type: ShaderType, lanes: number): FuncDecl {
       a: { op: 'call', type: f32T, fn: 'abs', args: [lane] },
       b: lit(LEAST_NORMAL),
     },
-    ifTrue: lit(0),
+    ifTrue: { op: 'binop', type: f32T, bop: '*', a: lane, b: lit(0) },
     ifFalse: lane,
   });
   const laneOf = (i: number): Expr =>
@@ -32,7 +32,6 @@ function flushFn(name: string, type: ShaderType, lanes: number): FuncDecl {
 const lanesOf = (t: ShaderType): number =>
   t.kind === 'scalar' && t.scalar === 'f32' ? 1 : t.kind === 'vec' && t.elem === 'f32' ? t.n : 0;
 
-/** `m`, whose every f32 operation gives 0 for a subnormal result, as a device that flushes does. */
 export function flushSubnormals(m: ModuleDecl): ModuleDecl {
   const mapped = mapModuleExprs(m, (e) => {
     const lanes = lanesOf(e.type);
