@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import ts from 'typescript';
-import { bothTake } from '../../../testing/both-halves.js';
+import { bothHalves, bothTake } from '../../../testing/both-halves.js';
 import { emitModule } from '../../backends/wgsl.js';
 import type { ModuleDecl } from '../../ir/index.js';
 import { compileModule } from '../../oracle.js';
@@ -174,6 +174,46 @@ return vec4(dpdx(c.x), c.x, c.y, 1.);`,
       'function tint(p: vec2): vec4 { return textureSample(t, s, p); }\n',
     );
     expect(emitModule(m)).toMatch(/textureSampleGrad\(/);
+  });
+});
+
+describe('a value that depends on where it is computed keeps its place (issue 2334)', () => {
+  const ACC = 'declare const acc: texture_storage_2d<"r32float", "read_write">;\n';
+  const READS: readonly (readonly [string, string])[] = [
+    ['a number', 'function get(): f32 { return textureLoad(acc, vec2i(0, 0)).x; }\n'],
+    ['a class', 'function get(): Look { return new Look(textureLoad(acc, vec2i(0, 0)).x, 1.); }\n'],
+  ];
+
+  it.each(READS)('a helper that reads a written storage texture as %s', (label, get) => {
+    const height = label === 'a class' ? 'c.height' : 'c';
+    const source = program(
+      `${RETURNS}textureStore(acc, vec2i(0, 0), vec4(v.uv.y, 0., 0., 1.));
+const c = get();
+return vec4(dpdx(${height}), ${height}, 0., 1.);`,
+      `${ACC}${get}`,
+    );
+    const m = bothTake(source, { allowedWarnings: ['Backend emit failed: '] }).result.module;
+    const body = m.funcs.find((f) => f.name === 'fs')!.body;
+    const store = body.findIndex((s) => s.s === 'call');
+    const readsAfter = body.slice(store).filter((s) => s.s === 'let' && s.name === 'c');
+    expect(readsAfter).toMatchObject([{ expr: { op: 'call', fn: 'get' } }]);
+  });
+
+  it.each([
+    ['in the entry', 'const c = subgroupAdd(v.uv.x);', ''],
+    [
+      'in a helper',
+      'const c = sum(v.uv.x);',
+      'function sum(x: f32): f32 { return subgroupAdd(x); }\n',
+    ],
+  ])('a subgroup operation %s after the return is refused in both halves', (_l, line, extra) => {
+    const { compiler, editor } = bothHalves(
+      program(`${RETURNS}${line}\nreturn vec4(dpdx(c), c, 1., 1.);`, extra),
+    );
+    expect(compiler.some((d) => d.includes('TS8052') && d.includes('subgroupAdd()'))).toBe(true);
+    expect(editor.filter((d) => d.includes('TS8052'))).toEqual(
+      compiler.filter((d) => d.includes('TS8052')),
+    );
   });
 });
 

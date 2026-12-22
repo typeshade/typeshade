@@ -2,15 +2,21 @@ import type { Expr, FuncDecl, Stmt } from '../../ir/nodes.js';
 import { eachExpr } from '../../ir/visit.js';
 import { fnWrites } from '../effects.js';
 import { collectMutatedRoots, rootName } from '../opt/expr-utils.js';
+import { SUBGROUP_INTRINSICS } from '../../intrinsics.js';
 import { planOf } from './plan.js';
-import type { ModuleFacts } from './types.js';
+import type { Call, ModuleFacts } from './types.js';
 import { walkExprs } from './walk.js';
+
+const isPlaceDependent = (c: Call): boolean =>
+  planOf(c) !== undefined ||
+  SUBGROUP_INTRINSICS.has(c.fn) ||
+  c.args.some((a) => a.type.kind === 'storage-texture');
 
 export class EarlyValues {
   readonly byDeclaration = new Map<Stmt, Expr>();
   private readonly equalToCopy = new Set<string>();
   private readonly reassigned = new Set<string>();
-  private readonly derivingFunctions = new Map<string, boolean>();
+  private readonly placeDependentFunctions = new Map<string, boolean>();
 
   constructor(
     private readonly facts: ModuleFacts,
@@ -24,7 +30,7 @@ export class EarlyValues {
     const value = s.s === 'let' ? s.expr : s.init;
     const copy = copies.get(s.name);
     if (value === undefined || copy === undefined || this.reassigned.has(s.name)) return;
-    if (this.takesADerivative(value) || !this.readsTheSameValues(value, copies)) return;
+    if (this.dependsOnThePlace(value) || !this.readsTheSameValues(value, copies)) return;
     this.equalToCopy.add(s.name);
     this.byDeclaration.set(s, copy);
   }
@@ -40,25 +46,25 @@ export class EarlyValues {
     return same;
   }
 
-  private takesADerivative(value: Expr): boolean {
-    let takes = false;
+  private dependsOnThePlace(value: Expr): boolean {
+    let depends = false;
     eachExpr(value, (x) => {
-      if (x.op !== 'call' || takes) return;
-      takes = planOf(x) !== undefined || this.functionTakesADerivative(x.fn);
+      if (x.op !== 'call' || depends) return;
+      depends = isPlaceDependent(x) || this.functionDependsOnThePlace(x.fn);
     });
-    return takes;
+    return depends;
   }
 
-  private functionTakesADerivative(name: string): boolean {
-    const known = this.derivingFunctions.get(name);
+  private functionDependsOnThePlace(name: string): boolean {
+    const known = this.placeDependentFunctions.get(name);
     if (known !== undefined) return known;
-    this.derivingFunctions.set(name, false);
-    let takes = false;
+    this.placeDependentFunctions.set(name, false);
+    let depends = false;
     walkExprs(this.facts.byName.get(name)?.body ?? [], (x) => {
-      if (x.op === 'call' && !takes)
-        takes = planOf(x) !== undefined || this.functionTakesADerivative(x.fn);
+      if (x.op === 'call' && !depends)
+        depends = isPlaceDependent(x) || this.functionDependsOnThePlace(x.fn);
     });
-    this.derivingFunctions.set(name, takes);
-    return takes;
+    this.placeDependentFunctions.set(name, depends);
+    return depends;
   }
 }
