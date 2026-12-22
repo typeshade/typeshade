@@ -6,9 +6,9 @@ const sha256 = (text: string): string => createHash('sha256').update(text).diges
 
 describe('ambient library text', () => {
   it('keeps SHADE_DTS byte-identical', () => {
-    expect(SHADE_DTS.length).toBe(868624);
+    expect(SHADE_DTS.length).toBe(804175);
     expect(sha256(SHADE_DTS)).toBe(
-      '9e6fcefbdd119cc3022c314c4d8dad6f1f484eb96698533cca3779fd255dad67',
+      'dd7ffea581d78f83513dabbd914afa4368f9bc4e72c52813aeca385e16da1c18',
     );
   });
 

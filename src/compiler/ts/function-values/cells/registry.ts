@@ -138,6 +138,8 @@ export const cellIndexName = (irName: string): string => `${irName.replace(/_+$/
 export function noteCelled(owner: string, name: CelledName): void {
   let mine = celled.get(owner);
   if (mine === undefined) celled.set(owner, (mine = new Map()));
+  const held = mine.get(name.irName);
+  if (held?.existing === true && held.site === name.site) return;
   mine.set(name.irName, name);
 }
 

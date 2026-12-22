@@ -153,6 +153,9 @@ The editor refuses the option too, `TS2353 Object literal may only specify known
 `{ group, binding }`), which they did not before — every call form that named its slot was
 `TS2554 Expected 0 arguments, but got 1` in the editor on a program the compiler accepts, the
 line this very refusal quotes included.
+Each number is a whole-number literal from 0 to 2147483647, the largest `i32`, as `G` is in
+`group<G, T>`. Any other is `TS8028`, which names the part and a line that compiles:
+`The group of "a" must be a whole-number literal from 0 to 2147483647, the largest i32. Write "const a = uniform<A>({ group: 1 })".`
 
 Product code should use `declare`. A `declare` binding is in group 0 unless its type says otherwise: `declare const obj: group<1, uniform<Obj>>` puts it in group 1 (change 0190). The compiler keeps one slot counter for each group, and a binding takes the next free slot of its group. `group<G, T>` takes a whole-number literal `G` from 0 and a binding type `T`, and it has the type `T` in every other respect. A bad `G` is `TS8028`, `"group<G, T> takes a whole number from 0 and a binding type. Write \"declare const obj: group<1, uniform<Obj>>\"."`. Mixing `declare` and call form in one file shares the counter of each group; collisions still error.
 
@@ -1874,6 +1877,9 @@ as `array(...)` does: elements must agree, and bare integer literals default to 
 Nested object and array patterns reuse ordinary field access, including getters and access
 control. Each bound name keeps its own type, source location, scope and `const` or `let`
 mutability. A `let` binding copies its value; changing it does not write the source array.
+A component of a `const` binding can be written when its element is written in the pattern's own
+list as a call of a vector or matrix type, `const [a, b] = [vec2(1., 2.), v]`: `a.x = 5.` is
+taken, as it is on `const a = vec2(1., 2.)` (Rule 6.10), and `b.x = 5.` is `TS8005`.
 
 The source is evaluated once, including with `const [] = makeValues()`. A nested getter used
 as another pattern's receiver is also evaluated once, in binding order. No missing value is
@@ -7210,6 +7216,11 @@ them by the same suite. `src/core/spec-conformance/coredef-overloads.test.ts` ho
 halves on a witness per instance. The texture builtins keep the declarations the ambient library
 writes, which types every call as `core.def` does, and `coredef-texture-overloads.test.ts` holds
 each supported texture row to both halves in the same way, for each element a texture holds.
+The declaration of a vector writes its single components, and takes the picks of two to four
+components of one letter family, such as `v.xy` or `v.rgb`, from one helper type,
+`VecSwizzles` (change 0201, §9.3 of the language design rules). The names and their types are the
+ones the compiler takes. The hover of `v.xy` reads `(property) vec3.xy: vec2`, and go to
+definition on it opens the vector's interface.
 
 A class field or a function's return the document leaves unannotated is written in by the
 projection when the front end types it a scalar: `#width = 0.05` hovers as `f32`, and `get
@@ -7977,8 +7988,9 @@ The reasons:
 
 | The operand | The reason |
 | --- | --- |
-| reads `read_write` storage, `workgroup` or `private` memory that a function writes | its operand reads "…", which the branch writes |
+| reads `read_write` storage, a `read_write` storage texture, `workgroup` or `private` memory that a function writes | its operand reads "…", which the branch writes |
 | depends on an atomic operation | its operand depends on an atomic operation |
+| depends on a subgroup operation | its operand depends on a subgroup operation, whose value depends on which invocations run it |
 | is computed in a loop without a constant trip count, or with a jump out of it | its operand is computed in a loop whose trip count is not a constant |
 | is an argument of a call with no gradient form that fails one of the above | "…" is a depth texture (or a texture_1d), which has no gradient form, and its arguments are computed in the branch |
 | changes from one iteration of a loop on the path to the next | its operand changes on each iteration of a loop that not every invocation runs |

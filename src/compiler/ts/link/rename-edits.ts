@@ -3,12 +3,9 @@ import {
   canHaveModifiers,
   isBindingElement,
   isExportDeclaration,
-  isFunctionDeclaration,
   isNamedExports,
   isObjectBindingPattern,
-  isParameterDeclaration,
   isShorthandPropertyAssignment,
-  isVariableDeclaration,
 } from 'typescript/ast/is';
 import type { Symbol } from 'typescript/sync';
 import { carries } from './carried-statements.js';
@@ -17,7 +14,7 @@ import type { NameBook } from './emitted-names.js';
 import type { ExportPlan } from './export-plan.js';
 import { identifiersIn } from './identifiers.js';
 import type { LinkSymbols } from './link-symbols.js';
-import { topStatementOf } from './statements.js';
+import { declaresLocalName, topStatementOf } from './statements.js';
 import type { Edit, ProgramFile } from './types.js';
 import type { Units } from './units.js';
 import type { UseTable } from './uses.js';
@@ -30,40 +27,50 @@ export interface EditInputs extends CarryInputs {
   readonly uses: UseTable;
 }
 
-function shadowingLocals(inputs: EditInputs, f: ProgramFile): Map<Symbol, string> {
+function respelledUses({ uses, book }: EditInputs, f: ProgramFile): ReadonlySet<string> {
+  const respelled = new Set<string>();
+  for (const use of uses.usesOf.get(f) ?? []) {
+    const name = book.emittedName(use.unit, use.name);
+    if (use.span !== undefined || name !== use.id.text) respelled.add(name);
+  }
+  return respelled;
+}
+
+export function localNamesOf(
+  inputs: EditInputs,
+  files: Iterable<ProgramFile>,
+): ReadonlyMap<Symbol, string> {
   const { symbols, units, book } = inputs;
   const localNames = new Map<Symbol, string>();
-  const ownNames = new Set(
-    units.units.filter((u) => u.file === f).flatMap((u) => u.names.map((n) => n.text)),
-  );
-  for (const stmt of f.sf.statements) {
-    if (!carries(inputs, f, stmt)) continue;
-    for (const id of identifiersIn(stmt)) {
-      const parent = id.parent;
-      if (!(
-        (isVariableDeclaration(parent) ||
-          isParameterDeclaration(parent) ||
-          isBindingElement(parent) ||
-          isFunctionDeclaration(parent)) &&
-        parent.name === id
-      ))
-        continue;
-      const symbol = symbols.symbolAt(id);
-      if (symbol === undefined || units.topNameOf(symbol) !== undefined || localNames.has(symbol))
-        continue;
-      const owner = book.owner.get(id.text);
-      if (ownNames.has(id.text) || owner === undefined || owner === f) continue;
-      const name = book.fresh(f, id.text);
-      book.reserve(name);
-      localNames.set(symbol, name);
+  for (const f of files) {
+    const ownNames = new Set(
+      units.units.filter((u) => u.file === f).flatMap((u) => u.names.map((n) => n.text)),
+    );
+    const respelled = respelledUses(inputs, f);
+    for (const stmt of f.sf.statements) {
+      if (!carries(inputs, f, stmt)) continue;
+      for (const id of identifiersIn(stmt)) {
+        if (!declaresLocalName(id, respelled) || ownNames.has(id.text)) continue;
+        if ((book.owner.get(id.text) ?? f) === f) continue;
+        const symbol = symbols.symbolAt(id);
+        if (symbol === undefined || units.topNameOf(symbol) !== undefined || localNames.has(symbol))
+          continue;
+        const name = book.fresh(f, id.text);
+        book.reserve(name);
+        localNames.set(symbol, name);
+      }
     }
   }
   return localNames;
 }
 
-function localRenames(inputs: EditInputs, f: ProgramFile, edits: Edit[]): void {
+function localRenames(
+  inputs: EditInputs,
+  localNames: ReadonlyMap<Symbol, string>,
+  f: ProgramFile,
+  edits: Edit[],
+): void {
   const { symbols } = inputs;
-  const localNames = shadowingLocals(inputs, f);
   for (const stmt of f.sf.statements) {
     if (!carries(inputs, f, stmt)) continue;
     for (const id of identifiersIn(stmt)) {
@@ -153,9 +160,13 @@ function useEdits(inputs: EditInputs, f: ProgramFile, edits: Edit[]): void {
   }
 }
 
-export function editsOf(inputs: EditInputs, f: ProgramFile): Edit[] {
+export function editsOf(
+  inputs: EditInputs,
+  localNames: ReadonlyMap<Symbol, string>,
+  f: ProgramFile,
+): Edit[] {
   const edits: Edit[] = [];
-  localRenames(inputs, f, edits);
+  localRenames(inputs, localNames, f, edits);
   declarationEdits(inputs, f, edits);
   useEdits(inputs, f, edits);
   edits.sort((a, b) => a.start - b.start || b.end - a.end);

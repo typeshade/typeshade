@@ -81,7 +81,7 @@ export function objectWrites(
         )
           memberAt.push(n);
       }
-      const callee = fileFunction(n, sourceFile);
+      const callee = fileFunction(n);
       if (callee !== undefined) {
         n.arguments.forEach((a, i) => {
           const root = rootOf(a);
@@ -154,7 +154,7 @@ export function accessorMayWrite(name: string, sourceFile: SourceFile): boolean 
     if (writeTargets(n).length > 0) writes = true;
     if (
       isCallExpression(n) &&
-      (isPropertyAccessExpression(n.expression) || fileFunction(n, sourceFile) !== undefined)
+      (isPropertyAccessExpression(n.expression) || fileFunction(n) !== undefined)
     )
       writes = true;
     n.forEachChild(scan);
