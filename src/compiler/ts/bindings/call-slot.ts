@@ -3,7 +3,9 @@ import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { makeDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import { bare } from '../object-reference/places.js';
+import { accessOption } from './call-options.js';
 import { GROUP_LARGEST } from './group-type.js';
+import { isStorageBufferAccess } from './storage-access-mode.js';
 
 export interface CallSlot {
   readonly group: number | undefined;
@@ -11,6 +13,7 @@ export interface CallSlot {
 }
 
 type SlotPart = keyof CallSlot;
+type NextBinding = (group: number) => number;
 
 interface Unreadable {
   readonly at: ts.Node;
@@ -63,27 +66,46 @@ function readSlot(call: ts.CallExpression): SlotReading {
     slot: { group: undefined, binding: undefined },
     unreadable: [],
   };
-  const [first, second] = call.arguments;
+  const [first, last] = call.arguments;
   if (first === undefined) return reading;
+  const second = last === undefined || isUndefined(bare(last)) ? undefined : last;
   const options = bare(first);
-  if (second === undefined) {
-    if (ts.isObjectLiteralExpression(options)) readOptions(reading, options);
-    else if (ts.isNumericLiteral(options) || ts.isPrefixUnaryExpression(options))
-      readPart(reading, 'binding', first);
-    else if (!isUndefined(options)) reading.unreadable.push({ at: first, part: undefined });
-    return reading;
-  }
-  if (isUndefined(bare(second)) && ts.isNumericLiteral(options)) {
-    readPart(reading, 'binding', first);
-    return reading;
-  }
-  if (ts.isObjectLiteralExpression(options) || isUndefined(options)) {
+  if (ts.isObjectLiteralExpression(options)) {
+    readOptions(reading, options);
+    if (second === undefined) return reading;
+    reading.slot.binding ??= slotNumber(second);
     reading.unreadable.push({ at: second, part: undefined });
-    return reading;
+  } else if (second !== undefined) {
+    if (isUndefined(options)) reading.unreadable.push({ at: first, part: 'group' });
+    else readPart(reading, 'group', first);
+    readPart(reading, 'binding', second);
+  } else if (ts.isNumericLiteral(options) || ts.isPrefixUnaryExpression(options)) {
+    readPart(reading, 'binding', first);
+  } else if (!isUndefined(options)) {
+    reading.unreadable.push({ at: first, part: undefined });
   }
-  readPart(reading, 'group', first);
-  readPart(reading, 'binding', second);
   return reading;
+}
+
+function freeGroup(binding: number | undefined, nextBindingIn: NextBinding): number {
+  let group = 1;
+  while (binding !== undefined && binding < nextBindingIn(group)) group++;
+  return group;
+}
+
+function typesText(call: ts.CallExpression, sourceFile: ts.SourceFile): string {
+  const types = (call.typeArguments ?? []).map((t) => t.getText(sourceFile));
+  const options = call.arguments[0] === undefined ? undefined : bare(call.arguments[0]);
+  const word =
+    options !== undefined && ts.isObjectLiteralExpression(options)
+      ? accessOption(options).accessWord
+      : undefined;
+  const keepsAccess =
+    call.expression.getText(sourceFile) === 'storage' &&
+    types.length === 1 &&
+    word !== undefined &&
+    isStorageBufferAccess(word);
+  return [...types, ...(keepsAccess ? [`"${word}"`] : [])].join(', ');
 }
 
 function slotRefusal(
@@ -91,17 +113,18 @@ function slotRefusal(
   call: ts.CallExpression,
   sourceFile: ts.SourceFile,
   { slot, unreadable }: SlotReading,
+  nextBindingIn: NextBinding,
 ): string {
   const { part } = unreadable[0]!;
-  const bad = (p: SlotPart): boolean =>
-    unreadable.some((u) => u.part === p || u.part === undefined);
-  const group = bad('group') ? 1 : slot.group;
-  const binding = bad('binding') ? 0 : slot.binding;
+  const { binding } = slot;
+  const needsGroup =
+    slot.group === undefined && unreadable.some((u) => u.part === 'group' || u.part === undefined);
+  const group = needsGroup ? freeGroup(binding, nextBindingIn) : slot.group;
   const options = [
     ...(group === undefined ? [] : [`group: ${group}`]),
     ...(binding === undefined ? [] : [`binding: ${binding}`]),
   ].join(', ');
-  const types = (call.typeArguments ?? []).map((t) => t.getText(sourceFile)).join(', ');
+  const args = options === '' ? '' : `{ ${options} }`;
   const range = `from 0 to ${GROUP_LARGEST}, the largest i32`;
   const mistake =
     part === undefined
@@ -109,7 +132,7 @@ function slotRefusal(
       : `The ${part} of "${name}" must be a whole-number literal ${range}.`;
   return (
     `${mistake} Write "const ${name} = ` +
-    `${call.expression.getText(sourceFile)}<${types}>({ ${options} })".`
+    `${call.expression.getText(sourceFile)}<${typesText(call, sourceFile)}>(${args})".`
   );
 }
 
@@ -118,6 +141,7 @@ export function readCallSlot(
   call: ts.CallExpression,
   sourceFile: ts.SourceFile,
   diagnostics: TsCompilerDiagnostic[],
+  nextBindingIn: NextBinding,
 ): CallSlot | 'refused' {
   const reading = readSlot(call);
   const first = reading.unreadable[0];
@@ -126,7 +150,7 @@ export function readCallSlot(
     makeDiagnostic(
       sourceFile,
       first.at,
-      slotRefusal(name, call, sourceFile, reading),
+      slotRefusal(name, call, sourceFile, reading, nextBindingIn),
       TS_CODES.ATTRIBUTE_NAME,
     ),
   );

@@ -387,7 +387,7 @@ function fromCall(
     );
     return undefined;
   }
-  const slot = readCallSlot(name, call, sourceFile, diagnostics);
+  const slot = readCallSlot(name, call, sourceFile, diagnostics, nextBindingIn);
   if (slot === 'refused') {
     recordRecoveredBinding(sourceFile, name);
     return undefined;

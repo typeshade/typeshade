@@ -16,38 +16,27 @@ const both = (remedy: string): string =>
   `Write "const a = ${remedy}".`;
 
 const G1 = 'uniform<A>({ group: 1 })';
-const G1B0 = 'uniform<A>({ group: 1, binding: 0 })';
 
-const refused: readonly (readonly [string, string, string])[] = [
-  ['uniform<A>({ group: 4294967296 })', one('group', G1), G1],
-  ['uniform<A>({ group: 2147483648 })', one('group', G1), G1],
-  ['uniform<A>({ group: -1 })', one('group', G1), G1],
-  ['uniform<A>({ group: 1.5 })', one('group', G1), G1],
+const refused: readonly (readonly [string, (remedy: string) => string, string])[] = [
+  ['uniform<A>({ group: 4294967296 })', (r) => one('group', r), G1],
+  ['uniform<A>({ group: 2147483648 })', (r) => one('group', r), G1],
+  ['uniform<A>({ group: -1 })', (r) => one('group', r), G1],
+  ['uniform<A>({ group: 1.5 })', (r) => one('group', r), G1],
   [
     'uniform<A>({ group: -1, binding: 3 })',
-    one('group', 'uniform<A>({ group: 1, binding: 3 })'),
+    (r) => one('group', r),
     'uniform<A>({ group: 1, binding: 3 })',
   ],
-  [
-    'uniform<A>({ group: 2, binding: -3 })',
-    one('binding', 'uniform<A>({ group: 2, binding: 0 })'),
-    'uniform<A>({ group: 2, binding: 0 })',
-  ],
-  ['uniform<A>({ group: -1, binding: -3 })', one('group', G1B0), G1B0],
-  [
-    'uniform<A>(2147483648)',
-    one('binding', 'uniform<A>({ binding: 0 })'),
-    'uniform<A>({ binding: 0 })',
-  ],
-  ['uniform<A>(-1)', one('binding', 'uniform<A>({ binding: 0 })'), 'uniform<A>({ binding: 0 })'],
-  ['uniform<A>(-1, 0)', one('group', G1B0), G1B0],
-  ['uniform<A>(1, -1)', one('binding', G1B0), G1B0],
-  ['uniform<A>({ group: 2 }, 3)', both(G1B0), G1B0],
-  [
-    'storage<A, "read">({ group: -1 })',
-    one('group', 'storage<A, "read">({ group: 1 })'),
-    'storage<A, "read">({ group: 1 })',
-  ],
+  ['uniform<A>({ group: 2, binding: -3 })', (r) => one('binding', r), 'uniform<A>({ group: 2 })'],
+  ['uniform<A>({ group: -1, binding: -3 })', (r) => one('group', r), G1],
+  ['uniform<A>(2147483648)', (r) => one('binding', r), 'uniform<A>()'],
+  ['uniform<A>(-1)', (r) => one('binding', r), 'uniform<A>()'],
+  ['uniform<A>(-1, undefined)', (r) => one('binding', r), 'uniform<A>()'],
+  ['uniform<A>(-1, 0)', (r) => one('group', r), 'uniform<A>({ group: 1, binding: 0 })'],
+  ['uniform<A>(1, -1)', (r) => one('binding', r), G1],
+  ['uniform<A>(undefined, 3)', (r) => one('group', r), 'uniform<A>({ group: 1, binding: 3 })'],
+  ['uniform<A>({ group: 2 }, 3)', both, 'uniform<A>({ group: 2, binding: 3 })'],
+  ['storage<A, "read">({ group: -1 })', (r) => one('group', r), 'storage<A, "read">({ group: 1 })'],
 ];
 
 const taken: readonly (readonly [string, number, number])[] = [
@@ -69,24 +58,49 @@ const taken: readonly (readonly [string, number, number])[] = [
 
 describe('the group and the binding of a call-form resource (issue #2383, Rule 6.1)', () => {
   it.each(refused)('refuses %s in both halves, and takes its remedy', (written, text, remedy) => {
-    bothRefuse(program(written), 'TS8028', text);
+    bothRefuse(program(written), 'TS8028', text(remedy));
     bothTake(program(remedy));
   });
 
   it('refuses a group that a constant names', () => {
     bothRefuse(program('uniform<A>({ group: N })', 'const N = 1;\n'), 'TS8028', one('group', G1));
-    bothRefuse(program('uniform<A>(N)', 'const N = 1;\n'), 'TS8028', both(G1B0));
+    bothRefuse(program('uniform<A>(N)', 'const N = 1;\n'), 'TS8028', both(G1));
   });
 
   it.each([['uniform<A>({ ...o })'], ['uniform<A>(o)']])(
     'refuses the options of %s, which it cannot read',
     (written) => {
       const halves = bothHalves(program(written));
-      const line = `typeshade TS8028: ${both(G1B0)}`;
+      const line = `typeshade TS8028: ${both(G1)}`;
       expect(halves.compiler).toEqual([line]);
       expect(halves.editor).toContain(line);
     },
   );
+
+  it('names a slot that no earlier binding holds', () => {
+    const beside = (first: string, written: string): string =>
+      program(written, `const b = ${first};\n`);
+    const pairs = [
+      ['uniform<A>()', 'uniform<A>(-1)', one('binding', 'uniform<A>()'), 'uniform<A>()'],
+      [
+        'uniform<A>({ group: 1, binding: 0 })',
+        'uniform<A>({ group: -1, binding: 0 })',
+        one('group', 'uniform<A>({ group: 2, binding: 0 })'),
+        'uniform<A>({ group: 2, binding: 0 })',
+      ],
+    ] as const;
+    for (const [first, written, text, remedy] of pairs) {
+      bothRefuse(beside(first, written), 'TS8028', text);
+      bothTake(beside(first, remedy));
+    }
+  });
+
+  it('keeps the access mode that the removed option named', () => {
+    const line = `typeshade TS8028: ${one('group', 'storage<A, "read">({ group: 1 })')}`;
+    const halves = bothHalves(program('storage<A>({ group: -1, access: "read" })'));
+    expect(halves.compiler).toEqual([line]);
+    expect(halves.editor).toContain(line);
+  });
 
   it.each(taken)('takes %s as group %d, binding %d', (written, group, binding) => {
     const { result } = bothTake(program(written));
