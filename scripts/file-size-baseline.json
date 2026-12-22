@@ -1,5 +1,5 @@
 {
-  "src/compiler/ts/abstract-const.ts": 3313,
+  "src/compiler/ts/abstract-const.ts": 3294,
   "src/compiler/ts/bindings.ts": 445,
   "src/compiler/ts/builtin-check.ts": 490,
   "src/compiler/ts/context.ts": 943,
@@ -15,7 +15,7 @@
   "src/compiler/ts/narrowing.ts": 732,
   "src/compiler/ts/semantic.ts": 684,
   "src/compiler/ts/sequence.ts": 567,
-  "src/compiler/ts/source-file.ts": 799,
+  "src/compiler/ts/source-file.ts": 796,
   "src/compiler/ts/type-map.ts": 1194,
   "src/compiler/ts/use-inference.ts": 451,
   "src/core/backend.ts": 444,

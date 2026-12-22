@@ -354,6 +354,7 @@ by an eighth (the last item):
   and TS7017 with `TS8022`, a `new` of a name a file compiled on its own imports and cannot
   see, or of a member of `globalThis`; TS2693 with `TS8022` and `TS8004` too, a type the
   library declares read or called (`Number(x)`); TS2588 and TS2540 with `TS8005`;
+  TS2391 with `TS8020`, a function with no body, on any of its signatures;
   TS2554 with `TS8019`; TS2322 with `TS8003`; TS2345 and TS2769 with `TS8003`, `TS8019` and
   `TS8036`; TS2365 and TS2367 with `TS8003`, for a comparison of a vector with a vector of
   another size or with a scalar; TS1215, TS1210 and TS1100 with `TS8068`, a declaration that
@@ -1275,7 +1276,8 @@ Document versions, for either adapter:
   point that holds the use (the name); else the module specifier of its import of the file
   below. The error is located in the first candidate whose own program reports the same error
   at that place, and at that place. "The same error" is the same code, the same sentence with
-  each name as its file writes it, and the same span of what it is about; "at that place" is the
+  each name as its file writes it, and the same span of what it is about; a sentence that
+  differs only in the remedy after its claim is the same, and the owner's own sentence is shown (#1314); "at that place" is the
   same span as the place. Two spans are the same when they end together and start together or
   with only `export`, optionally `default`, and whitespace and comments between their starts,
   which the linked program can drop. A nested expression is another span. An error of a whole

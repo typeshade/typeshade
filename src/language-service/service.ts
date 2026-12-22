@@ -2,8 +2,8 @@ import { TS_CODES } from '../compiler/ts/codes.js';
 import {
   isAbstractDivisionRefusal,
   markProjectedAnnotations,
-  markProjectedReader,
 } from '../compiler/ts/abstract-const.js';
+import { markProjectedReader } from '../compiler/ts/abstract-const/projected-readers.js';
 import { relatedSitesOf } from '../compiler/ts/diagnostic.js';
 import ts from 'typescript';
 import { emitModule } from '../core/backends/wgsl.js';
@@ -107,7 +107,10 @@ export function createTypeshadeLanguageServiceWith(
       sourceFileOf(uri)?.text ?? tsHost.getDocumentText(uri) ?? tsHost.readOutsideProgram(uri),
     resolveImport: (fromUri, specifier) => tsHost.resolveImportUri(fromUri, specifier),
   };
-  markProjectedReader(imports.readDocument!, (uri) => tsHost.projectionOf(uri)?.insertionStarts());
+  markProjectedReader(imports.readDocument!, (uri) => {
+    const p = tsHost.projectionOf(uri);
+    return p && { starts: p.insertionStarts(), lengths: p.insertionLengths() };
+  });
 
   function dependencyKey(uri: string): string {
     return dependenciesOf(uri)

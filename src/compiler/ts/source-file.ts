@@ -12,13 +12,13 @@ import {
   compilingCheckedEdit,
   markProjectedAnnotations,
   projectedAnnotationStarts,
-  projectedReaderOf,
   reportAbstractDivisions,
   resetAbstractConsts,
   abstractConstFacts,
   exportedConstantNames,
   markExportedConstants,
 } from './abstract-const.js';
+import { projectedReaderOf, type ProjectedInsertions } from './abstract-const/projected-readers.js';
 import { withoutKernelLoops } from './lower/kernel-methods.js';
 import ts from 'typescript';
 import type {
@@ -92,6 +92,7 @@ import {
   type LinkedOrigin,
 } from './written-context.js';
 import { uniformityMessage, unreachedMessage } from './source-file/uniformity.js';
+import { ownSourceFile } from './source-file/own-source-file.js';
 import { calleesAsWritten } from './source-file/callees-as-written.js';
 import type { CollectedStruct } from './struct-model.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
@@ -512,12 +513,8 @@ function compileLinked(
     true,
     ts.ScriptKind.TS,
   );
-  markLinkedProjections(
-    sourceFile,
-    entry,
-    linked,
-    options.readDocument === undefined ? undefined : projectedReaderOf(options.readDocument),
-  );
+  const projected = projectedReaderOf(options.readDocument);
+  markLinkedProjections(sourceFile, entry, linked, projected);
   const origin: LinkedOrigin = {
     sourceFile,
     files: linked.files.map((f) => f.name),
@@ -596,11 +593,11 @@ function compileLinked(
         ? undefined
         : value,
     ),
+    projected,
     ownProgram: (file) =>
       compileTsProgram(file.sourceFile.text, {
         ...options,
-        fileName: file.name,
-        sourceFile: undefined,
+        sourceFile: ownSourceFile(file, projected),
         roots: undefined,
         emit: false,
       }).result.diagnostics,
@@ -668,7 +665,7 @@ function markLinkedProjections(
   sourceFile: ts.SourceFile,
   entry: ts.SourceFile,
   linked: LinkedProgram,
-  projected: ((fileName: string) => readonly number[] | undefined) | undefined,
+  projected: ProjectedInsertions | undefined,
 ): void {
   const entryName = normalizeSourcePath(entry.fileName);
   const startsOf = new Map<string, ReadonlySet<number> | undefined>();
@@ -676,7 +673,7 @@ function markLinkedProjections(
     const name = normalizeSourcePath(fileName);
     if (!startsOf.has(name)) {
       const own = name === entryName ? projectedAnnotationStarts(entry) : undefined;
-      const read = own ?? projected?.(name);
+      const read = own ?? projected?.(name)?.starts;
       startsOf.set(name, read === undefined ? undefined : new Set(read));
     }
     return startsOf.get(name);

@@ -269,23 +269,6 @@ export function markProjectedAnnotations(
       starts.map((at, i) => ({ at, length: lengths[i] ?? 0 })),
     );
 }
-const projectedReaders = new WeakMap<
-  (fileName: string) => string | undefined,
-  (fileName: string) => readonly number[] | undefined
->();
-
-export function markProjectedReader(
-  readDocument: (fileName: string) => string | undefined,
-  offsets: (fileName: string) => readonly number[] | undefined,
-): void {
-  projectedReaders.set(readDocument, offsets);
-}
-
-export function projectedReaderOf(
-  readDocument: (fileName: string) => string | undefined,
-): ((fileName: string) => readonly number[] | undefined) | undefined {
-  return projectedReaders.get(readDocument);
-}
 
 export function projectedAnnotationStarts(
   sourceFile: ts.SourceFile,
@@ -1233,16 +1216,14 @@ export function reportAbstractDivisions(
       continue;
     if (d.code !== TS_CODES.TYPE_MISMATCH && d.code !== TS_CODES.MATH_ARGUMENT) continue;
     const at = nodeSpanning(sourceFile, d.start, d.start + d.length);
-    if (at === undefined || programFileOf(at) !== 0) continue;
+    if (at === undefined) continue;
     const trees = floatPositionOperands(at, d.message).filter(isTreeOperand);
     if (trees.length !== 1) continue;
     const tree = skipParenNodes(trees[0]!);
     const text = writtenText(tree).replace(/\s+/g, ' ');
     const said = `"${text}" is an integer by its bit operator, and this position takes an f32.`;
-    let current: TsCompilerDiagnostic = {
-      ...d,
-      message: `${said} Write "f32(${text})" for the float value.`,
-    };
+    const edit = programFileOf(at) === 0 ? ` Write "f32(${text})" for the float value.` : '';
+    let current: TsCompilerDiagnostic = { ...d, message: `${said}${edit}` };
     diagnostics[i] = current;
     const restate = (message: string): void => {
       const next = { ...current, message };

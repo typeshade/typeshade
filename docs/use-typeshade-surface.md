@@ -11027,7 +11027,8 @@ from, which is the last. Each candidate has a place for the error: the declarati
 expression in the first file; else the outermost use the file writes; else, where the front end
 records no use, its re-export of the entry point that holds the use; else its import of the file below. The error stands in the first
 candidate that reports the same error at that place when it is compiled on its own, and at that
-place: the same code and sentence, about the same span, reported on the same span. Two spans are
+place: the same code and sentence, about the same span, reported on the same span. Two sentences
+that differ only in the remedy after the claim are the same, and the owner's is the one shown. Two spans are
 the same when they end together and start together or with only `export`, optionally
 `default`, and whitespace and comments between their starts; a nested expression is another span. An error of a
 whole declaration starts at its `export`, whichever file the compile starts from. So an error
