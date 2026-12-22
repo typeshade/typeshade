@@ -156,19 +156,29 @@ export function isNewObject(e: Expr, lowered: Lowered, proof: Proof = NOTHING_KN
   const fields = struct === undefined ? [] : (lowered.structs(struct)?.fields ?? []);
   const isCopy = (i: number): boolean =>
     struct !== undefined && isCapture(struct, fields[i]?.name ?? '', lowered);
-  if (!e.args.every((a, i) => isCopy(i) || isNewObject(a, lowered, proof))) return false;
+  const maker = e.op === 'call' ? lowered.funcs.get(e.fn) : undefined;
+  const isDropped = (i: number): boolean => {
+    const param = maker?.params[i]?.name;
+    return maker !== undefined && param !== undefined && !isGivenAway(maker, param, lowered);
+  };
+  if (!e.args.every((a, i) => isCopy(i) || isNewObject(a, lowered, proof) || isDropped(i)))
+    return false;
   if (e.op === 'construct') return true;
-  const maker = lowered.funcs.get(e.fn);
   if (maker === undefined || proof.open.has(e.fn)) return false;
   const inMaker = { ...within(proof, e.fn), handed: handedOnce(maker), f: undefined };
-  const [only] = maker.body;
-  if (maker.body.length === 1 && only?.s === 'return' && only.expr !== undefined)
-    return isNewObject(only.expr, lowered, inMaker);
-  if (classFunctionOf(maker)?.kind !== 'ctor') return false;
+  if (classFunctionOf(maker)?.kind !== 'ctor') return givesNewObject(maker, lowered, inMaker);
   return (
     isBuiltHere(maker, SELF, lowered, inMaker) &&
     !keepsAnArgument(e.fn, lowered.funcs, (t) => contains(t, e.type, lowered))
   );
+}
+
+function givesNewObject(maker: FuncDecl, lowered: Lowered, proof: Proof): boolean {
+  const given: Expr[] = [];
+  eachStmt(maker.body, (s) => {
+    if (s.s === 'return' && s.expr !== undefined) given.push(s.expr);
+  });
+  return given.length > 0 && given.every((e) => isNewObject(e, lowered, { ...proof, f: maker }));
 }
 
 function isMovedNewObject(name: string, lowered: Lowered, proof: Proof): boolean {

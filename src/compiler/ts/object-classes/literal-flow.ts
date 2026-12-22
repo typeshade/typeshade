@@ -1,7 +1,9 @@
-import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
+import type { Expr, Stmt } from '../../../core/ir/nodes.js';
+import { typeKey } from '../../../core/ir/types.js';
 import { eachStmtExpr, mapChildren } from '../../../core/ir/visit.js';
 import { celledIn } from '../function-values/cells/registry.js';
-import { writtenPlaces, type WritesOfCalls } from './call-writes.js';
+import { writtenPlaces } from './call-writes.js';
+import type { FlowAnswer, FlowQuestion, CapturedObject } from './flow-question.js';
 import {
   BUILT,
   ELSEWHERE,
@@ -19,46 +21,11 @@ import {
   type State,
 } from './flow-state.js';
 import { keepsAnArgument } from './kept-argument.js';
-import type { CanHold } from './holders.js';
-import { isStructOrArray, type Lowered } from './sole-name.js';
-import { ownStorage, paramsOf, placeOf, type Place, type Step } from './written-while-held.js';
+import { isStructOrArray } from './sole-name.js';
+import { ownStorage, paramsOf, placeOf, type Place } from './written-while-held.js';
 
 type Call = Expr & { readonly op: 'call' };
 type Loop = Stmt & { readonly s: 'for' };
-
-export interface CapturedObject {
-  readonly name: string | undefined;
-  readonly steps: readonly Step[];
-  readonly reads: ReadonlySet<string> | undefined;
-  readonly isVariable: boolean;
-  readonly isSole: boolean;
-  readonly isInCell: boolean;
-  readonly isWrittenInside: boolean;
-}
-
-export interface FlowQuestion {
-  readonly f: FuncDecl;
-  readonly object: CapturedObject;
-  readonly builds: (e: Expr) => boolean;
-  readonly handedAt?: number;
-  readonly handsTo?: ReadonlySet<string>;
-  readonly held?: readonly string[];
-  readonly isOtherWrite: (place: Place) => boolean;
-  readonly isNewHere: (f: FuncDecl, name: string) => boolean;
-  readonly canHold: CanHold;
-  readonly lowered: Lowered;
-  readonly writesOf: WritesOfCalls;
-  readonly open?: ReadonlySet<string>;
-}
-
-export interface FlowAnswer {
-  readonly isBuilt: boolean;
-  readonly isStaleByName: boolean;
-  readonly isStaleOtherwise: boolean;
-  readonly leavesInResult: boolean;
-  readonly leavesElsewhere: boolean;
-  readonly leavesThrough: ReadonlySet<string>;
-}
 
 interface Held {
   level: Level;
@@ -140,8 +107,11 @@ class Flow {
 
   private kindOf(place: Place): Level {
     const { object, isOtherWrite } = this.q;
-    if (place.root !== undefined && place.root === object.name)
-      return !object.isInCell && touches(place, object) ? STALE_BY_NAME : NONE;
+    if (place.root !== undefined && place.root === object.name) {
+      if (object.isInCell) return NONE;
+      if (touches(place, object)) return STALE_BY_NAME;
+      return this.q.mayMeet(place) ? STALE_OTHERWISE : NONE;
+    }
     if (!isOtherWrite(place)) return NONE;
     const { root } = place;
     const isAlone =
@@ -177,13 +147,20 @@ class Flow {
     }
   }
 
+  private isSplit(): boolean {
+    const { object } = this.q;
+    return object.isWrittenInside && this.state?.has(BUILT) === true;
+  }
+
   private read(e: Expr): Level {
     this.place(e);
-    const { root } = placeOf(e);
+    const place = placeOf(e);
+    const { root } = place;
     if (root === undefined) return NONE;
     const { object, canHold } = this.q;
-    const isSplit = object.isWrittenInside && !object.isInCell && this.state?.has(BUILT) === true;
-    if (isSplit && root === object.name) this.use(STALE_BY_NAME);
+    const isOwn = root === object.name;
+    if (this.isSplit() && (isOwn ? !object.isInCell : this.q.isOtherRead(place, typeKey(e.type))))
+      this.use(isOwn ? STALE_BY_NAME : STALE_OTHERWISE);
     if (isStructOrArray(e.type)) this.state?.set(shared(root), FRESH);
     if (!canHold(e.type)) return NONE;
     const level = this.state?.get(root) ?? NONE;
@@ -230,6 +207,7 @@ class Flow {
     this.temps.length = depth;
     if (this.state === undefined) return NONE;
     for (const a of args) this.use(a.level);
+    if (this.isSplit() && q.readsOtherwise(e.fn)) this.use(STALE_OTHERWISE);
     const carried = worse(...args.map((a) => a.level));
     const places = writtenPlaces(e, q.lowered, q.writesOf);
     const kind = worse(...places.map((p) => this.kindOf(p)));
