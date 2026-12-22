@@ -20,7 +20,7 @@ function canvasPass(
   const fake = setup({
     ...options,
     size: [10, 7],
-    parameters: { ...HOST, SAMPLES: samples },
+    parameters: { ...HOST, SAMPLES: samples, ...options.parameters },
     returns: { isEnabled: (cap) => on.has(fake.named(cap as number)), ...options.returns },
   });
   const pass = () =>
@@ -74,6 +74,30 @@ describe('a pass into a multisampled canvas on WebGL2 (#2717)', () => {
       'depthRange(0,1)',
       'blendColor(0,0,0,0)',
       'bindFramebuffer(FRAMEBUFFER,null)',
+    ]);
+  });
+
+  it('fills the triangle of the copy under a polygon mode of the host, and gives the mode back', () => {
+    const modes: unknown[] = [];
+    const { fake, pass } = canvasPass(
+      4,
+      {},
+      {
+        extensions: {
+          WEBGL_polygon_mode: {
+            POLYGON_MODE_WEBGL: 0x0b40,
+            FILL_WEBGL: 0x1b02,
+            polygonModeWEBGL: (_face: number, mode: number) =>
+              modes.push([mode, fake.of('drawArrays').length]),
+          },
+        },
+        parameters: { [String(0x0b40)]: 0x1b01 },
+      },
+    );
+    pass();
+    expect(modes).toEqual([
+      [0x1b02, 0],
+      [0x1b01, 1],
     ]);
   });
 

@@ -15,7 +15,7 @@ import {
 } from './host-canvas-cases.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const GIVEN_BACK = ['VIEWPORT', 'DEPTH_RANGE', 'BLEND_COLOR'] as const;
+const GIVEN_BACK = ['VIEWPORT', 'DEPTH_RANGE', 'BLEND_COLOR', 'POLYGON_MODE'] as const;
 
 interface Bundler {
   build(options: { entrypoints: string[]; target: 'browser'; format: 'esm' }): Promise<{
@@ -102,8 +102,9 @@ export function hostCanvasVerdicts(report: HostCanvasReport): number {
   const [first] = report.runs;
   const planted =
     first !== undefined &&
-    runFaults({ ...first, pixels: first.pixels.map((v, k) => (k === 0 ? v ^ 1 : v)) }, first)
-      .length > 0;
+    runFaults({ ...first, pixels: first.pixels.map((v, k) => (k === 0 ? v ^ 1 : v)) }, first).some(
+      (f) => f.startsWith('pixel ('),
+    );
   if (!planted) {
     console.error('FAIL instrument: the host canvas comparison takes a wrong pixel');
     failures += 1;

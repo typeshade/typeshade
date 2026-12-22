@@ -205,7 +205,8 @@ Each directory below has its own `AGENTS.md`. Read the nearest one before you ch
   conformance suite of the render hardware interface on its WebGPU and WebGL2 backends (change
   0120), and draws into a WebGL2 context that the host made (`scripts/host-canvas-arm.ts`), with
   the default attributes and with `antialias: false`: the call layer, the program runtime and
-  `createDevice({ device })` give the same pixels, no GL error and the same GL state after the draw. Needs Chromium once: `./node_modules/.bin/playwright install --only-shell chromium`.
+  `createDevice({ device })` give the same pixels, no GL error and the same GL state after the draw.
+  Needs Chromium once: `./node_modules/.bin/playwright install --only-shell chromium`.
 - MNIST WebGL2 validation CI (`.github/workflows/mnist-webgl2-validation.yml`):
   after building and installing Playwright Chromium, run
   `node --experimental-strip-types journeys/mnist/test-webgl2.mjs --stagesOnly`;

@@ -33,6 +33,9 @@ export function drawToMultisampledScreen(s: GlState): void {
   const bound = gl.getParameter(gl.TEXTURE_BINDING_2D) as WebGLTexture | null;
   const sampler = gl.getParameter(gl.SAMPLER_BINDING) as WebGLSampler | null;
 
+  const { polygonMode } = s;
+  const mode = polygonMode && (gl.getParameter(polygonMode.POLYGON_MODE_WEBGL) as number);
+
   const program = compile(gl, BLIT_VS, FLIP_FS, 'the copy to the canvas');
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   gl.viewport(0, 0, w, h);
@@ -41,9 +44,11 @@ export function drawToMultisampledScreen(s: GlState): void {
   gl.uniform1i(gl.getUniformLocation(program, 'd'), 0);
   gl.bindTexture(gl.TEXTURE_2D, tex);
   gl.bindSampler(0, s.nearest);
-  gl.bindVertexArray((s.noVertices ??= gl.createVertexArray()));
+  gl.bindVertexArray((s.emptyVertexArray ??= gl.createVertexArray()));
+  polygonMode?.polygonModeWEBGL(gl.FRONT_AND_BACK, polygonMode.FILL_WEBGL);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
 
+  if (mode !== null) polygonMode?.polygonModeWEBGL(gl.FRONT_AND_BACK, mode);
   gl.useProgram(null);
   gl.bindVertexArray(vao);
   gl.bindTexture(gl.TEXTURE_2D, bound);

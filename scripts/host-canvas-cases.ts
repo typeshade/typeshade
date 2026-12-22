@@ -1,7 +1,7 @@
 export const WIDTH = 7;
 export const HEIGHT = 5;
 export const LOW = 64;
-export const HOST_COLOUR = [200, 100, 50, 255] as const;
+export const HOST_COLOUR = [200, 100, 50, 64] as const;
 
 export const CONTEXTS = [
   { name: 'default attributes', multisampled: true, alpha: true, attributes: undefined },
@@ -54,7 +54,9 @@ export function wantedPixels(path: HostCanvasPath, alpha: boolean): number[] {
     for (let x = 0; x < WIDTH; x++) {
       if (path === 'clear' || (path === 'load' && y >= 2))
         out.push(
-          ...(path === 'load' && x === 0 && y === HEIGHT - 1 ? [0, 0, 0, 255] : HOST_COLOUR),
+          ...(path === 'load' && x === 0 && y === HEIGHT - 1
+            ? [0, 0, 0, alpha ? 0 : 255]
+            : [...HOST_COLOUR.slice(0, 3), alpha ? HOST_COLOUR[3] : 255]),
         );
       else out.push(x * 30, y * 50, LOW, alpha ? 128 : 255);
     }

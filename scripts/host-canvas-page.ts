@@ -66,7 +66,15 @@ interface Host {
   readonly state: () => Record<string, string>;
 }
 
-function hostState(gl: WebGL2RenderingContext): Host {
+interface PolygonMode {
+  readonly POLYGON_MODE_WEBGL: number;
+  readonly LINE_WEBGL: number;
+  polygonModeWEBGL(face: number, mode: number): void;
+}
+
+function hostState(gl: WebGL2RenderingContext, outlines: boolean): Host {
+  const polygons = gl.getExtension('WEBGL_polygon_mode') as PolygonMode | null;
+  if (outlines) polygons?.polygonModeWEBGL(gl.FRONT_AND_BACK, polygons.LINE_WEBGL);
   const names = new Map<unknown, string>();
   const named = <T>(name: string, o: T): T => {
     names.set(o, name);
@@ -104,6 +112,7 @@ function hostState(gl: WebGL2RenderingContext): Host {
     const out: Record<string, string> = {};
     for (const f of FLAGS) out[f] = String(gl.isEnabled(gl[f]));
     for (const v of VALUES) out[v] = show(gl.getParameter(gl[v]));
+    if (polygons !== null) out['POLYGON_MODE'] = show(gl.getParameter(polygons.POLYGON_MODE_WEBGL));
     const active = gl.getParameter(gl.ACTIVE_TEXTURE) as number;
     for (const unit of [0, 1, 2]) {
       gl.activeTexture(gl.TEXTURE0 + unit);
@@ -117,6 +126,7 @@ function hostState(gl: WebGL2RenderingContext): Host {
 }
 
 const COLOUR = 'rgba8unorm';
+const HOST_CLEAR = HOST_COLOUR.map((v) => v / 255) as [number, number, number, number];
 
 async function draw(
   path: HostCanvasPath,
@@ -135,9 +145,8 @@ async function draw(
     targets: [COLOUR],
   });
   if (path === 'clear') {
-    const clear = [HOST_COLOUR[0]! / 255, HOST_COLOUR[1]! / 255, HOST_COLOUR[2]! / 255, 1] as const;
     const frame = device.frame();
-    frame.pass({ color: [{ target: gl, clear }] }, () => undefined);
+    frame.pass({ color: [{ target: gl, clear: HOST_CLEAR }] }, () => undefined);
     await frame.submit();
     return;
   }
@@ -165,15 +174,15 @@ async function run(
   try {
     const samples = gl.getParameter(gl.SAMPLES) as number;
     if (path === 'load') {
-      gl.clearColor(HOST_COLOUR[0]! / 255, HOST_COLOUR[1]! / 255, HOST_COLOUR[2]! / 255, 1);
+      gl.clearColor(...HOST_CLEAR);
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.enable(gl.SCISSOR_TEST);
       gl.scissor(0, 0, 1, 1);
-      gl.clearColor(0, 0, 0, 1);
+      gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.disable(gl.SCISSOR_TEST);
     }
-    const host = hostState(gl);
+    const host = hostState(gl, path === 'clear');
     const before = host.state();
     let failure: string | undefined;
     try {
