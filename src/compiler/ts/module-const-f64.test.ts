@@ -67,6 +67,8 @@ describe('f64 module constants', () => {
     ['f64(1 / 3)', 1 / 3],
     ['-0.', -0],
     ['sin(0.1)', LIBM.sinF64(0.1)],
+    ['f64(sin(0.1))', LIBM.sinF64(0.1)],
+    ['f64(true)', 1],
     ['1e-50', 1e-50],
     ['3.4028234663852886e38', 3.4028234663852886e38],
   ] as const)('keeps the double of %s and emits its literal pair', (expr, want) => {
@@ -78,7 +80,8 @@ describe('f64 module constants', () => {
     ['f64((-f32(0.1)))', -Math.fround(0.1)],
     ['f64(f32(0.1) + f32(0.2))', Math.fround(Math.fround(0.1) + Math.fround(0.2))],
     ['f64(f32(f64(1 / 3)))', Math.fround(1 / 3)],
-    ['f64(sin(0.1))', Math.fround(LIBM.sinF64(Math.fround(0.1)))],
+    ['f64(sin(f32(0.1)))', Math.fround(LIBM.sinF64(Math.fround(0.1)))],
+    ['f64(f32(0.1) * 2)', Math.fround(0.1) * 2],
     ['f64(ceil(0.1))', 1],
     ['f64(f32(firstLeadingBit(i32(-1))))', -1],
     ['f64(f32(firstLeadingBit(u32(4294967295))))', 31],

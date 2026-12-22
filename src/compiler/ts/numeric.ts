@@ -40,10 +40,6 @@ export function literalPeerType(peer: ShaderType): ShaderType {
   return peer;
 }
 
-function stripParens(node: ts.Expression): ts.Expression {
-  return ts.isParenthesizedExpression(node) ? stripParens(node.expression) : node;
-}
-
 export function retargetLit(expr: Expr, node: ts.Expression, peer: ShaderType): Expr {
   noteDemand(expr, peer);
   if (holdsDoubles(peer)) return retargetF64DeclaredLit(expr, node);
@@ -207,13 +203,11 @@ export function lowerScalarCast(
     );
   }
   if (name === 'f64') {
-    const lit = typeKey(arg.type) === 'f32' ? foldNumericLit(arg) : arg;
-    if (lit.op === 'lit' && typeof lit.value === 'number') {
-      const narrowed =
-        typeKey(lit.type) === 'f32' &&
-        argNode !== undefined &&
-        ts.isCallExpression(stripParens(argNode));
-      return { op: 'lit', type: f64T, value: narrowed ? Math.fround(lit.value) : lit.value };
+    const written = argNode === undefined ? arg : retargetF64DeclaredLit(arg, argNode);
+    if (isF64(written.type)) return written;
+    if (arg.op === 'lit' && typeof arg.value === 'number') {
+      const value = typeKey(arg.type) === 'f32' ? Math.fround(arg.value) : arg.value;
+      return { op: 'lit', type: f64T, value };
     }
     return { op: 'call', type: f64T, fn: 'f64', args: [arg] };
   }

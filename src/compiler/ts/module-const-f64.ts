@@ -67,10 +67,10 @@ function fold(expr: Expr, scope: LoweringScope): Folded | undefined {
 function foldUnrounded(expr: Expr, scope: LoweringScope): Folded | undefined {
   switch (expr.op) {
     case 'lit':
-      return typeof expr.value === 'number' ? expr.value : undefined;
+      return Number(expr.value);
     case 'constref': {
       const bound = scope.resolveIr(expr.name);
-      if (typeof bound?.constValue === 'number') return bound.constValue;
+      if (bound?.constValue !== undefined) return Number(bound.constValue);
       return bound?.valueExpr && fold(bound.valueExpr, scope);
     }
     case 'unop': {

@@ -2,12 +2,22 @@
 // Verifies: Rule 5.3 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'bun:test';
+import { compileModuleJs } from '../../core/cpu-codegen.js';
+import { f64T, type ModuleDecl } from '../../core/ir/index.js';
+import { fp64Lower } from '../../core/passes/fp64-lower.js';
+import { fromWords } from '../../core/testing/f64-forms/form.js';
 import { bothRefuse, bothTake } from '../../testing/both-halves.js';
+
+const emulated = (module: ModuleDecl): number => {
+  const { fns } = compileModuleJs(fp64Lower(module), { precision: 'f32' });
+  return Number(fromWords(f64T, (fns as Record<string, () => unknown>)['k']!())[0]);
+};
 
 const local = (init: string, before = ''): string =>
   `"use typeshade";\nexport function k(): f64 {\n  ${before}\n  const r: f64 = ${init};\n  return r;\n}\n`;
 const returned = (init: string, before = ''): string =>
   `"use typeshade";\nexport function k(): f64 {\n  ${before}\n  return ${init};\n}\n`;
+const cast = (init: string, before = ''): string => returned(`f64(${init})`, before);
 const constant = (init: string, before = ''): string =>
   `"use typeshade";\n${before}\nconst K: f64 = ${init};\nexport function k(): f64 { return K; }\n`;
 
@@ -32,10 +42,12 @@ const WRITTEN: readonly (readonly [init: string, want: number, before: string])[
 ];
 
 describe('an expression of written numbers where an f64 is due', () => {
-  for (const [place, source] of Object.entries({ local, returned, constant })) {
+  for (const [place, source] of Object.entries({ local, returned, cast, constant })) {
     it.each([...WRITTEN])(`is computed as TypeScript does (${place}): %s`, (init, want, before) => {
-      const got = bothTake(source(init, before)).result.eval('k', []) as number;
-      expect(Math.abs(got - want)).toBeLessThanOrEqual(2 ** -50 * Math.abs(want));
+      const { result } = bothTake(source(init, before));
+      const error = (got: number): number => Math.abs(got - want) / Math.abs(want);
+      expect(error(result.eval('k', []) as number)).toBeLessThanOrEqual(2 ** -50);
+      expect(error(emulated(result.module))).toBeLessThanOrEqual(2 ** -42);
     });
   }
 
@@ -67,5 +79,16 @@ describe('an expression that states an f32', () => {
       'Module const "K" is f64, but its initializer is f32. ' +
         'Cast it, e.g. f64(...), or change the annotation.',
     );
+  });
+
+  it.each([
+    ['f32(0.1)', Math.fround(0.1)],
+    ['f32(0.1) * 2', Math.fround(0.1) * 2],
+    ['-f32(0.1)', -Math.fround(0.1)],
+    ['f32(true)', 1],
+  ])('is widened by f64(), and not read again as a double: %s', (init, want) => {
+    for (const source of [returned, constant]) {
+      expect(emulated(bothTake(source(`f64(${init})`)).result.module)).toBe(want);
+    }
   });
 });
