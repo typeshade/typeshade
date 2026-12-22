@@ -2,6 +2,7 @@
 
 import { describe, expect, it } from 'bun:test';
 import { bothTake } from '../../../testing/both-halves.js';
+import { emitGlslFragment } from '../glsl.js';
 import { compileModule } from '../../oracle.js';
 import { buildGlCompute } from '../../passes/gl-compute.js';
 import { GLSL_BIT_HELPERS, GLSL_INT_HELPERS } from '../../glsl-writer-names.js';
@@ -116,6 +117,37 @@ describe('a value that depends on the float precision is computed on the device'
   it('arithmetic over written numbers keeps the exact value, as WGSL computes it', () => {
     const { glsl } = take('const K = i32(0.13 * 900.0);', 'K');
     expect(declarationOf(glsl!.fragment, 'K')).toBe('const int K = 117;');
+  });
+});
+
+describe('a module variable never loses its initializer without a word', () => {
+  const variable = `"use typeshade";
+const C = i32(round(2.6));
+let K: i32 = C;
+export function h(): f32 { return f32(K); }
+`;
+
+  it('where no entry can assign it, the text keeps the initializer, which GLSL refuses', () => {
+    const { glsl } = bothTake(variable).result;
+    expect(glsl!.library).toContain('const int C = _f2i(roundEven(2.6));');
+    expect(glsl!.library).toContain('int K = C;');
+  });
+
+  it('where the entries are left out of the text too', () => {
+    const { module } = bothTake(`${variable}
+@fragment export function fs(p: builtin<"position">): vec4 { return vec4(h()); }
+`).result;
+    expect(emitGlslFragment(module).source).toContain('int K = C;');
+  });
+
+  it('a known value starts the variable in a library', () => {
+    const { glsl } = bothTake(`"use typeshade";
+const C = i32(2.6);
+let K: i32 = C % 2;
+export function h(): f32 { return f32(K); }
+`).result;
+    expect(declarationOf(glsl!.library!, 'K')).toBe('int K = 0;');
+    expect(glsl!.library).not.toMatch(HELPER_CALL);
   });
 });
 

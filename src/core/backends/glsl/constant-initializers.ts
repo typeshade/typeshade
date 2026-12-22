@@ -1,4 +1,5 @@
 import type { Expr, ModuleDecl } from '../../ir/nodes.js';
+import { eachExpr } from '../../ir/visit.js';
 import { constTable, spellConstant } from '../../passes/const-expr.js';
 import { liftRunTimeConstants } from '../../passes/const-lift.js';
 import { constValue, type Env } from '../../passes/const-value.js';
@@ -11,6 +12,20 @@ function callsHelper(e: Expr): boolean {
   const uses: IntHelperUse[] = [];
   intHelperUses(e, uses);
   return uses.length > 0;
+}
+
+function variableNeedsHelper(m: ModuleDecl): boolean {
+  const over = new Set<string>();
+  const reaches = (e: Expr | undefined): boolean => {
+    let hit = false;
+    if (e !== undefined)
+      eachExpr(e, (x) => {
+        hit ||= callsHelper(x) || (x.op === 'constref' && over.has(x.name));
+      });
+    return hit;
+  };
+  for (const c of m.consts) if (reaches(c.valueExpr)) over.add(c.name);
+  return m.vars?.some((v) => reaches(v.init)) ?? false;
 }
 
 export function settleConstantInitializers(m: ModuleDecl): ModuleDecl {
@@ -26,5 +41,5 @@ export function settleConstantInitializers(m: ModuleDecl): ModuleDecl {
     ),
     vars: m.vars?.map((v) => (v.init === undefined ? v : { ...v, init: mapExpr(v.init, settle) })),
   };
-  return liftRunTimeConstants(evaluated, callsHelper);
+  return variableNeedsHelper(evaluated) ? evaluated : liftRunTimeConstants(evaluated, callsHelper);
 }

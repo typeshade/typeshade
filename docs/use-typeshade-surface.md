@@ -1144,7 +1144,7 @@ a builtin over constants is a constant expression in WGSL and in GLSL ES 3.00, s
 computes its own `sin(1.0)`; the front end still knows the value, so an integer one can bound
 a loop, and the CPU oracle computes the same call. A constant whose call Rule 11.27 binds in a function is the exception: it is emitted as a `let` in each function that reads it, and the front end holds no value for it. On GLSL ES 3.00, an operation that the writer spells with a helper function
 (a bit builtin, some integer `/` and `%`, and a conversion of an `f32` to an integer) is no constant expression, so the GLSL holds its value:
-`const K = countOneBits(7);` is `const int K = 3;`. A conversion of a float computation (`i32(round(2.5))`, `i32(A * 900.)` with `const A: f32 = 0.13`) is not held as a value, since it depends on the rounding of the device: each function that reads the constant computes it. The annotation has to agree with the call's
+`const K = countOneBits(7);` is `const int K = 3;`. A conversion of a float computation (`i32(round(2.5))`, `i32(A * 900.)` with `const A: f32 = 0.13`) is not held as a value, since it depends on the rounding of the device: each function that reads the constant computes it. A module variable that starts from such a constant is not supported yet on GLSL ES 3.00. The annotation has to agree with the call's
 type: `const K: i32 = floor(2.7)` is refused, since the emitted line would carry both. It may
 not call a declared function or a derivative (`fwidth`, `dpdx`, `dpdy`), read a resource, or
 take a component, field or element — `vec3(UP.x, 0., 0.)` is refused even though both writers
