@@ -6243,9 +6243,16 @@ export function bad(a: mat2x3, b: mat2x3): mat3 {
 ```
 
 **A matrix has `+`, `-` and `*` and nothing else.** `m / n` and `m % n` are refused, because
-neither target defines them, and so are the compound spellings `m /= n` and `m %= n`. `m *= n`
-carries the product rule above: the result has to land back in the target's own shape, which a
-square right operand does.
+neither target defines them, and so are the compound spellings `m /= n` and `m %= n`.
+
+**`*=` by a matrix.** `v *= m` is `v = v * m`, never `m * v`, and `a *= m` is `a = a * m`. Each is
+accepted when the product has the target's type, so `m` is square: as many rows as the vector `v`
+has components, or as many as the matrix `a` has columns. The target is a name, a swizzle of a
+vector (`q.xz *= m`), a field or an element. Any other matrix of the same element type is refused
+with `TS8003`, `Type mismatch: cannot *= vec3 and mat2x3. The product vec3 * mat2x3 is vec2. *= on
+a vec3 takes a mat3x3.` `a *= s` with an `f32` `s` scales the matrix `a`, as `a = a * s` does.
+A kernel loop that multiplies an outer variable by a matrix, or an outer matrix by a number, runs
+on the CPU (§65).
 
 **Builtins.** `transpose(m)` on a `matCxR` gives a `matRxC` — a different type unless the
 matrix is square. `determinant(m)` takes a square matrix only, since a non-square one has
@@ -9908,7 +9915,8 @@ is selected. A smaller upload is a memory result; complete-call speed requires m
 - R3: each write lands on a name declared inside it; on an outer array at `a*i + c`, at one index
   whose coefficient of `i` is loop-invariant, or at `i*W + x` over a nested loop of `x` below `W`,
   with one `W` for the whole loop; on a texture at `vec2(i % W, i / W)`; on a variable it
-  combines, `s += e` (or `*=`, `&=`, `|=`, `^=`, `s = min(s, e)`, `s = max(s, e)`); or on an
+  combines, `s += e` (or `*=`, `&=`, `|=`, `^=`, `s = min(s, e)`, `s = max(s, e)`, and no `*`
+  with a matrix); or on an
   integer array combined at any index, `bins[k] += 1`; or on an array parameter the loop only
   pushes onto, `out.push(v)` (below); or on a `Map` or a `Set` parameter it adds to,
   `m.set(k, v)` or `s.add(k)` (§74). An index is read through the constants it
@@ -9936,6 +9944,7 @@ correct either way. The first sentence names the line and your names, and the se
 | R1   | `This loop runs on the CPU because "stride /= 2" does not step through a range of indices. Step by adding a constant.`                                                       |
 | R2   | `This loop runs on the CPU because line 9 returns from inside it, so whether an iteration runs depends on the ones before it. Record the result in an array and read it after the loop.` |
 | R3   | `This loop runs on the CPU because line 49 writes "nearest", which the next iteration reads. Declare it inside the loop, or combine it with one of += *= min max & \| ^.`   |
+| R3   | `This loop runs on the CPU because line 2 writes "v" with a matrix product, which depends on the order of the iterations. Declare it inside the loop if each iteration starts it over.` |
 | R3   | `This loop runs on the CPU because line 4 writes "b[idx[i]]", an element two iterations can share. Write at an index made from "i".`                                        |
 | R4   | `This loop runs on the CPU because line 9 reads "out[i - 1]", which another iteration writes. Read from an array the loop does not write.`                                  |
 | R5   | `This loop runs on the CPU because line 7 calls "tally", which writes "calls". Return the value from "tally" and combine it in the loop instead.`                           |
@@ -10042,7 +10051,10 @@ same way until one is left, and the variable is combined with that last. On WebG
 loop's dispatch and one more per level of partials; the CPU tier and the oracle run the same tree,
 so a sum is the same bits everywhere. It is not the order TypeScript adds in: an `f32` sum of many
 values differs from the sequential reading in the last places, and the tree is the more accurate
-of the two. `compile().determinism` lists each floating-point sum and product a kernel function
+of the two. A product with a matrix is not folded, since it depends on the order: a loop that writes
+`v *= m`, `v = m * v` or `a = a * m` on an outer variable runs on the CPU, in the order of the
+iterations (TS8070). A loop that multiplies an outer matrix by a number, `a *= x`, runs on the CPU
+too: a kernel loop does not combine a matrix with `*` yet. `compile().determinism` lists each floating-point sum and product a kernel function
 reduces as an `order` row (§38). An `f32` `min` or `max` starts from the largest finite `f32`, since WGSL lets a driver
 assume no infinity. The function's `return` then runs on the CPU tier with what the GPU folded; a
 `return` that reads an array's elements, and a statement a later loop replays that reads a
