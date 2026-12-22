@@ -1273,10 +1273,7 @@ ${H3}export function t(vi: u32, x: f32, xs: array<f32, 8>): f32 {
     for (const [body, types] of [
       ['const k = 7; h(k); return f32(h(x + k / 2));', 'f32(…)'],
       ['const k = 7; h(k); return vi + k / 2;', 'u32(…)'],
-      ['const k = 7; h(k); return xs[-k / 2];', 'i32(…) or u32(…)'],
-      ['const k = 7; h(k); return f32(h(-k / 2));', 'u32(…)'],
-      ['const k = 7; h(k); return f32(vi + -k / 2);', 'u32(…)'],
-      ['const k = 7; h(k); let j: u32 = -k / 2; return f32(j);', 'u32(…)'],
+      ['const k = 7; h(k); return xs[-k / 2];', 'i32(…)'],
     ] as const) {
       const source = t(body);
       const lines = compile(source).diagnostics.map((d) => d.message);
@@ -1295,6 +1292,22 @@ ${H3}export function t(vi: u32, x: f32, xs: array<f32, 8>): f32 {
       }
     }
   });
+
+  it.each([
+    'const k = 7; h(k); return f32(h(-k / 2));',
+    'const k = 7; h(k); return f32(vi + -k / 2);',
+    'const k = 7; h(k); let j: u32 = -k / 2; return f32(j);',
+  ])(
+    'names no u32 edit under a minus, whose value is not that of TypeScript (#2503): %s',
+    (body) => {
+      const source = t(body);
+      const lines = compile(source).diagnostics.map((d) => d.message);
+      expect(lines).toEqual([
+        expect.stringContaining("Declare the type of the division's operands to choose it."),
+      ]);
+      expect(editor(source).map((l) => l.replace(/^TS\d+: /, ''))).toEqual(lines);
+    },
+  );
 
   it("the named edits compile together (the owner's decision of 2026-11-12)", () => {
     const source = t('const k = 7; h(k); return f32(vi + k / 2) + x * (k / 3);');

@@ -1,0 +1,229 @@
+import { describe, expect, it } from 'bun:test';
+import { bothRefuse, bothTake } from '../../testing/both-halves.js';
+import { compileModule } from '../../core/oracle.js';
+import { optimizeAt, type OptLevel } from '../../core/passes/opt/optimize.js';
+
+const program = (body: string, result = 'i32'): string =>
+  `"use typeshade";\nexport function t(ii: i32, vi: u32, f: f32): ${result} {\n  ${body}\n}\n`;
+
+const LEVELS: readonly OptLevel[] = ['O0', 'O1', 'O2'];
+
+const valuesAt = (source: string, args: readonly unknown[] = [-9, 7, 1.5]): unknown[] => {
+  const { result } = bothTake(source);
+  return LEVELS.map((level) => {
+    const cpu = compileModule(optimizeAt(result.module, level), { precision: 'f32' });
+    return (cpu.fns['t'] as (...a: readonly unknown[]) => unknown)(...args);
+  });
+};
+
+const at = (value: number): number[] => LEVELS.map(() => value);
+
+const C = 'let c = (3000000000|0);\n  let d = c;\n  ';
+const LOW = 'let c = (2147483648|0);\n  let d = c;\n  ';
+const N = 'let d = (-7|0);\n  ';
+const A = 'let a = 1 << 30;\n  let b = a + a;\n  ';
+const TS_D = 3000000000 | 0;
+const LOWEST = 2147483648 | 0;
+const TS_B = (2 ** 30 + 2 ** 30) | 0;
+
+const NO_EDIT = "Declare the type of the division's operands to choose it.";
+
+const division = (quotient: string, remedy = NO_EDIT, subject = 'd', by = 'its bit operator') =>
+  `"${subject}" is an integer by ${by}, and no operand of "${quotient}" has a declared type, so ` +
+  `the "/" does not say which division it is. ${remedy}`;
+
+const integer = (edit: string): string => `Write "${edit}" for the integer division.`;
+const float = (edit: string): string => `Write "${edit}" for the float division.`;
+
+const value = (name: string, edit?: string): string =>
+  `The compiler cannot prove that the u32 bits and the TypeScript value of "${name}" agree, so ` +
+  `the "/" does not say which value it means.${edit === undefined ? '' : ` Write "${edit}" for the i32 value.`}`;
+
+type Named = readonly [body: string, quotient: string, edit: string, result: string, ts: number];
+
+const namesEdit = ([body, quotient, edit, result, ts]: Named): void => {
+  const remedy = edit.includes('f32(') ? float(edit) : integer(edit);
+  bothRefuse(program(body, result), 'TS8003', division(quotient, remedy));
+  expect(valuesAt(program(body.replace(quotient, edit), result))).toEqual(at(ts));
+};
+
+describe('a refused division names an edit only where it gives the value of TypeScript (#2503)', () => {
+  it('names no edit for a divisor of 0 that an integer position reads', () => {
+    expect((TS_D / 0) | 0).toBe(0);
+    for (const [body, quotient] of [
+      ['return (d / 0) | 0;', 'd / 0'],
+      ['return ~(d / 0);', 'd / 0'],
+      ['return d / 0;', 'd / 0'],
+      ['const z = 0;\n  return (d / z) | 0;', 'd / z'],
+      ['let z = 0|0;\n  return (d / z) | 0;', 'd / z'],
+    ] as const) {
+      bothRefuse(program(C + body), 'TS8003', division(quotient));
+    }
+    expect(valuesAt(program(`${C}return i32(d) / 0 | 0;`))).toEqual(at(TS_D));
+  });
+
+  it('keeps the float edit of a divisor of 0 where an f32 or a comparison reads it', () => {
+    namesEdit([`${C}return d / 0;`, 'd / 0', 'f32(i32(d)) / 0', 'f32', -Infinity]);
+    namesEdit([
+      `${C}let q = d / 0;\n  return q > 5 ? 1 : 0;`,
+      'd / 0',
+      'f32(i32(d)) / 0',
+      'i32',
+      TS_D / 0 > 5 ? 1 : 0,
+    ]);
+  });
+
+  it('names no edit for the lowest i32 by -1 where a declared i32 reads the quotient', () => {
+    expect(LOWEST / -1).toBe(2147483648);
+    for (const [body, quotient] of [
+      ['return d / -1;', 'd / -1'],
+      ['let x: i32 = d / -1;\n  return x;', 'd / -1'],
+      ['return d / -1 + 1;', 'd / -1'],
+      ['let m = (-1|0);\n  return d / m;', 'd / m'],
+    ] as const) {
+      bothRefuse(program(LOW + body), 'TS8003', division(quotient));
+    }
+    expect(valuesAt(program(`${LOW}return i32(d) / -1;`))).toEqual(at(LOWEST));
+  });
+
+  it('keeps the i32 edit by -1 where a conversion wraps it, and for any other dividend', () => {
+    const wrapped = (LOWEST / -1) | 0;
+    namesEdit([`${LOW}return (d / -1) | 0;`, 'd / -1', 'i32(d) / -1', 'i32', wrapped]);
+    namesEdit([`${LOW}return i32(d / -1);`, 'd / -1', 'i32(d) / -1', 'i32', wrapped]);
+    namesEdit([`${LOW}return (d / -1) >> 1;`, 'd / -1', 'i32(d) / -1', 'i32', wrapped >> 1]);
+    namesEdit([`${C}return d / -1;`, 'd / -1', 'i32(d) / -1', 'i32', TS_D / -1]);
+    namesEdit([`${LOW}return d / -2;`, 'd / -2', 'i32(d) / -2', 'i32', LOWEST / -2]);
+  });
+
+  it('names no float edit whose rounding a comparison or a conversion sees', () => {
+    expect(TS_D / 3 < -431655765).toBe(true);
+    const compared = `${C}let q = d / 3;\n  return q < -431655765 ? 1 : 0;`;
+    bothRefuse(program(compared), 'TS8003', division('d / 3'));
+    expect(valuesAt(program(compared.replace('d / 3', 'f32(i32(d)) / 3')))).toEqual(at(0));
+    bothRefuse(program(`${C}return i32(d / 3 + 1);`), 'TS8003', division('d / 3'));
+    expect((TS_D / 3 + 1) | 0).toBe(-431655764);
+    expect(valuesAt(program(`${C}return i32(f32(i32(d)) / 3 + 1);`))).toEqual(at(-431655776));
+  });
+
+  it('names no float edit beside a run-time f32 that can equal the rounded quotient', () => {
+    const body = `${C}let q = d / 3;\n  return q > f ? 1 : 0;`;
+    bothRefuse(program(body), 'TS8003', division('d / 3'));
+    expect(TS_D / 3 > -431655776).toBe(true);
+    const edited = program(body.replace('d / 3', 'f32(i32(d)) / 3'));
+    expect(valuesAt(edited, [-9, 7, -431655776])).toEqual(at(0));
+  });
+
+  it('names the i32 edit in place of a float edit that rounds, where i32() reads the quotient', () => {
+    namesEdit([`${C}return i32(d / -3);`, 'd / -3', 'i32(d) / -3', 'i32', Math.trunc(TS_D / -3)]);
+    namesEdit([
+      `${C}let q = d / 3;\n  return i32(q);`,
+      'd / 3',
+      'i32(d) / 3',
+      'i32',
+      Math.trunc(TS_D / 3),
+    ]);
+  });
+
+  it('keeps the float edit where the rounding changes nothing that is read', () => {
+    namesEdit([
+      `${C}let q = d / 3;\n  return q < 5 ? 1 : 0;`,
+      'd / 3',
+      'f32(i32(d)) / 3',
+      'i32',
+      TS_D / 3 < 5 ? 1 : 0,
+    ]);
+    namesEdit([
+      `${N}let q = d / 2;\n  return q < -3 ? 1 : 0;`,
+      'd / 2',
+      'f32(d) / 2',
+      'i32',
+      -7 / 2 < -3 ? 1 : 0,
+    ]);
+    namesEdit([`${C}return d / 3;`, 'd / 3', 'f32(i32(d)) / 3', 'f32', Math.fround(TS_D / 3)]);
+    namesEdit([`${N}return d / 2 + f;`, 'd / 2', 'f32(d) / 2', 'f32', -7 / 2 + 1.5]);
+  });
+
+  it('names no float edit that u32() reads below 0, where a conversion of an f32 stops at 0', () => {
+    expect((-7 / 2 / 1) >>> 0).toBe(4294967293);
+    bothRefuse(program(`${N}return u32(d / 2 / 1);`, 'u32'), 'TS8003', division('d / 2'));
+    expect(valuesAt(program(`${N}return u32(f32(d) / 2 / 1);`, 'u32'))).toEqual(at(0));
+  });
+
+  it('names no declaration for a /= by a divisor that can be 0', () => {
+    const said = (divisor: string, remedy = ''): string =>
+      `"d" is an integer by its bit operator, and no operand of "d /= ${divisor}" has a declared ` +
+      `type, so the "/=" does not say which division it is.${remedy}`;
+    bothRefuse(program(`${N}d /= 0;\n  return d;`), 'TS8003', said('0'));
+    expect(valuesAt(program('let d: i32 = (-7|0);\n  d /= 0;\n  return d;'))).toEqual(at(-7));
+    bothRefuse(
+      program(`${N}d /= 2;\n  return d;`),
+      'TS8003',
+      said('2', ` ${integer('let d: i32 = (-7|0)')}`),
+    );
+    expect(valuesAt(program('let d: i32 = (-7|0);\n  d /= 2;\n  return d;'))).toEqual(at(-3));
+  });
+
+  it('gives both refusals of a module no edit where one of them names none', () => {
+    bothRefuse(program(`${C}let x = (d / 0) | 0;\n  return x + ((d / 7) | 0);`), 'TS8003', [
+      division('d / 0'),
+      division('d / 7', 'Write i32(…) or u32(…) around "d" to choose the division.'),
+    ]);
+  });
+});
+
+describe('a refused tree quotient names no edit where the divisor can be 0 (#2504)', () => {
+  const READERS: readonly (readonly [string, (q: number) => number, string])[] = [
+    ['return (b / ii) | 0;', (q) => q | 0, 'return (i32(b) / ii) | 0;'],
+    ['return ~(b / ii);', (q) => ~q, 'return ~(i32(b) / ii);'],
+    ['return b / ii;', (q) => q | 0, 'return i32(b) / ii;'],
+  ];
+
+  it.each(READERS)('names none by a typed i32 parameter: %s', (body, read, edited) => {
+    bothRefuse(program(A + body), 'TS8003', value('b'));
+    expect(valuesAt(program(A + edited), [-9, 7, 1.5])).toEqual(at(read(TS_B / -9)));
+    expect(read(TS_B / 0)).toBe(read(0));
+    expect(valuesAt(program(A + edited), [0, 7, 1.5])).toEqual(at(read(TS_B)));
+  });
+
+  it('names none by a typed u32 parameter', () => {
+    const body = 'let a = (3000000000|0);\n  return a / vi;';
+    bothRefuse(
+      program(body, 'u32'),
+      'TS8003',
+      `"a" is 3000000000 on its u32 bits and ${String(TS_D)} in TypeScript, so the "/" does not ` +
+        'say which value it means.',
+    );
+    const edited = program(body.replace('a / vi', 'u32(a) / vi'), 'u32');
+    expect(valuesAt(edited, [0, 7, 0])).toEqual(at(Math.trunc(3000000000 / 7)));
+    expect(valuesAt(edited, [0, 0, 0])).toEqual(at(3000000000));
+  });
+
+  it('names the edit by a divisor that is proven not 0', () => {
+    for (const [setup, divisor, by] of [
+      ['', '9', 9],
+      ['const z = 9;\n  ', 'z', 9],
+      ['let z: i32 = 9;\n  ', 'z', 9],
+      ['', '(ii | 1)', -9],
+      ['let z = ii | 1;\n  ', 'z', -9],
+      ['', 'i32(vi | 2)', 7],
+    ] as const) {
+      const body = `${A}${setup}return (b / ${divisor}) | 0;`;
+      bothRefuse(program(body), 'TS8003', value('b', 'i32(b)'));
+      expect(valuesAt(program(body.replace('(b /', '(i32(b) /')))).toEqual(at((TS_B / by) | 0));
+    }
+  });
+
+  it('names none where a store, a guard or -1 leaves the divisor unproven', () => {
+    for (const body of [
+      'let z: i32 = 9;\n  z = ii;\n  return (b / z) | 0;',
+      'let z: i32 = 9;\n  if (ii > 0) {\n    z -= 9;\n  }\n  return (b / z) | 0;',
+      'if (ii !== 0) {\n    return (b / ii) | 0;\n  }\n  return 0;',
+      'return b / (ii | 1);',
+      'return b / -1;',
+    ]) {
+      bothRefuse(program(A + body), 'TS8003', value('b'));
+    }
+    expect(valuesAt(program(`${A}return i32(b) / (ii | 1);`), [-1, 7, 1.5])).toEqual(at(TS_B));
+    expect(TS_B / -1).toBe(2147483648);
+  });
+});

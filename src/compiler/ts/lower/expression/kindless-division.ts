@@ -1,5 +1,6 @@
 import { noteCheckedRefusal } from '../../abstract-const.js';
-import { genericDivisionRemedy } from '../../abstract-const/division-remedy.js';
+import { editKeepsValue } from '../../abstract-const/division-choice.js';
+import { ALL_SCALARS, genericDivisionRemedy } from '../../abstract-const/division-remedy.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import ts from 'typescript';
 import type { Expr } from '../../../../core/ir/nodes.js';
@@ -90,15 +91,25 @@ export function foldKindlessOrRefuse(
         if (edit === undefined) known.set(key, (edit = treeQuotientEdit(root, sourceFile, type)));
         return edit;
       };
-      const diagnostic = (): TsCompilerDiagnostic =>
-        quotientDiagnostic(
+      const kept = (type: 'i32' | 'u32' | 'f32'): boolean =>
+        editKeepsValue(root, editIn(type === 'f32' ? undefined : { kind: 'scalar', scalar: type }));
+      const diagnostic = (): TsCompilerDiagnostic => {
+        const preferred = editIn(state.peer);
+        const named =
+          state.edit !== undefined
+            ? state.edit
+            : editKeepsValue(root, preferred)
+              ? preferred
+              : null;
+        return quotientDiagnostic(
           root,
           sourceFile,
-          state.edit === undefined ? editIn(state.peer) : state.edit,
+          named,
           state.peer,
           treeQuotientEdit(root, sourceFile, state.peer, false),
-          state.allowed,
+          state.edit === undefined && named === null ? ALL_SCALARS.filter(kept) : state.allowed,
         );
+      };
       const lit = pending(diagnostic(), (peer) => {
         state.peer = peer;
         state.edit = undefined;

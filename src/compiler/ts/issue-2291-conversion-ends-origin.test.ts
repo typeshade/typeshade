@@ -207,7 +207,7 @@ export function t(ii: i32, vi: u32): f32 {
     bothRefuse(
       divide('function g() {\n  return 2;\n}', 'g()'),
       'TS8003',
-      '"s" is an integer by inference, and no operand of "s /= g()" has a declared type, so the "/=" does not say which division it is. Declare "s" with i32 or u32 to choose the division.',
+      '"s" is an integer by inference, and no operand of "s /= g()" has a declared type, so the "/=" does not say which division it is.',
     );
   });
 
@@ -215,7 +215,7 @@ export function t(ii: i32, vi: u32): f32 {
     bothRefuse(
       divide('function g(a: i32) {\n  return a;\n}', 'g(ii)'),
       'TS8003',
-      '"s" is an integer by inference, and no operand of "s /= g(ii)" has a declared type, so the "/=" does not say which division it is. Declare "s" with i32 or u32 to choose the division.',
+      '"s" is an integer by inference, and no operand of "s /= g(ii)" has a declared type, so the "/=" does not say which division it is.',
     );
   });
 });

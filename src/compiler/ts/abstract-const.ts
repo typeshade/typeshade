@@ -69,6 +69,13 @@ import {
 } from './abstract-const/readings-sentence.js';
 import { provesI32Minimum } from './abstract-const/i32-minimum.js';
 import { ALL_SCALARS, genericDivisionRemedy } from './abstract-const/division-remedy.js';
+import {
+  declarationKeepsQuotient,
+  divisionEditKeeps,
+  editKeepsValue,
+  keptTypes,
+  type Role,
+} from './abstract-const/division-choice.js';
 import { editKeepsQuotient } from './abstract-const/quotient-edit.js';
 import { declarationChange } from './abstract-const/declaration-change.js';
 import { reassignedAnywhere } from './abstract-const/reassigned-anywhere.js';
@@ -827,7 +834,7 @@ function divisionSentence(
     const types = [...(allowed ?? ['i32', 'u32', 'f32'])];
     const list =
       types.length <= 1 ? (types[0] ?? '') : `${types.slice(0, -1).join(', ')} or ${types.at(-1)!}`;
-    remedy = `Declare "${name}" with ${list} to choose the division.`;
+    remedy = list === '' ? '' : `Declare "${name}" with ${list} to choose the division.`;
   } else {
     remedy = genericDivisionRemedy(
       originUnits(node, 'f32').map((n) =>
@@ -837,7 +844,7 @@ function divisionSentence(
       { node, constant: true },
     );
   }
-  return `${what} "${written}" has a declared type, so the "${operator}" ${NO_DIVISION}. ${remedy}`;
+  return `${what} "${written}" has a declared type, so the "${operator}" ${NO_DIVISION}. ${remedy}`.trimEnd();
 }
 
 function convertedEdit(
@@ -885,7 +892,7 @@ export function noteQuotientRead(node: ts.Node): void {
 }
 
 export interface CheckedRefusal {
-  readonly node: ts.Node;
+  readonly node: ts.Expression;
   readonly peer: () => string | undefined;
   readonly edit: (type: 'f32' | 'i32' | 'u32') => string;
   readonly current: () => TsCompilerDiagnostic | undefined;
@@ -899,6 +906,10 @@ export function noteCheckedRefusal(sourceFile: ts.SourceFile, refusal: CheckedRe
   if (list === undefined) checkedRefusalsOf.set(sourceFile, (list = []));
   list.push(refusal);
 }
+
+const DECLARED_INTEGER = /: (i32|u32) =/;
+const INTEGERS: readonly Scalar[] = ['i32', 'u32'];
+const ANY_USE = { first: 'f32', second: 'i32', allowed: ALL_SCALARS } as const;
 
 const zeroDivisions = new WeakSet<ts.Node>();
 
@@ -961,7 +972,10 @@ export function reportAbstractDivisions(
       noteUse(d, read.node, sourceFile);
       return d;
     };
-    let current = sentence(edits[0]!);
+    const keeps = (e: DivisionEdit): boolean => divisionEditKeeps(node, e);
+    const kept = (types: readonly Scalar[]): readonly Scalar[] =>
+      types.filter((t) => keeps(convertedEdit(node, t, sourceFile)));
+    let current = keeps(edits[0]!) ? sentence(edits[0]!) : sentence(null, kept(ALL_SCALARS));
     diagnostics.push(current);
     const say = (edit: DivisionEdit | null, allowed?: readonly Scalar[]) =>
       (current = replace(current, sentence(edit, allowed)));
@@ -971,7 +985,7 @@ export function reportAbstractDivisions(
         if (node.operatorToken.kind === ts.SyntaxKind.SlashEqualsToken) {
           const variable = carriedByNode.get(skipParenNodes(node.left))?.variable;
           const change =
-            variable === undefined
+            variable === undefined || !keeps(edits[0]!)
               ? undefined
               : declarationChange(variable.name, node.left, variable.type);
           const decl = variable === undefined ? undefined : declarationOf(variable.name, node.left);
@@ -984,34 +998,45 @@ export function reportAbstractDivisions(
             sets: [change, change],
             conflict: use?.conflict === true,
             name: () => undefined,
-            generic: () => say(null, use?.allowed),
+            generic: () =>
+              say(
+                null,
+                (use?.allowed ?? ALL_SCALARS).filter((t) => declarationKeepsQuotient(node, t)),
+              ),
           };
         }
         if (division.asked !== undefined) {
-          const second = edits.find((e, i) => i > 0 && e.change !== undefined) ?? edits[0]!;
+          const first = edits.find((e) => e.change !== undefined && keeps(e));
+          const second = edits.find((e) => e !== first && e.change !== undefined && keeps(e));
           const { allowed } = typesFromUse(node, undefined, cx);
           return {
             diagnostic: () => current,
-            sets: [edits[0]!.change, second.change],
+            sets: [first?.change, (second ?? first)?.change],
             conflict: false,
             name: (set) => {
-              if (set === 1) say(second);
+              const named = set === 0 ? first : (second ?? first);
+              if (named !== undefined && named !== edits[0]) say(named);
             },
-            generic: () => say(null, allowed),
+            generic: () => say(null, kept(allowed)),
           };
         }
-        const { first, second, conflict, allowed } = typesFromUse(node, undefined, cx);
+        const use = typesFromUse(node, undefined, cx);
+        const { conflict } = use;
         const edit = (t: Scalar): DivisionEdit =>
           t === 'f32' ? edits[0]! : convertedEdit(node, t, sourceFile);
+        const { first, second, allowed, exhausted } = keptTypes(use, (t, role) =>
+          editKeepsValue(node, edit(t).change?.text ?? edit(t).text, role),
+        );
         return {
           diagnostic: () => current,
-          sets: [edit(first).change, edit(second).change],
+          sets: [first && edit(first).change, second && edit(second).change],
           conflict,
           name: (set) => {
             const t = set === 0 ? first : second;
-            if (t !== 'f32') say(edit(t));
+            if (t !== undefined && t !== 'f32') say(edit(t));
           },
           generic: () => say(null, allowed),
+          ...(exhausted ? { bare: () => say(null, []) } : {}),
         };
       },
     });
@@ -1031,29 +1056,28 @@ export function reportAbstractDivisions(
       edit: string | null,
       kind: string,
       allowed?: readonly Scalar[],
-    ): TsCompilerDiagnostic =>
-      makeDiagnostic(
-        sourceFile,
-        node,
+    ): TsCompilerDiagnostic => {
+      const integers = (allowed ?? INTEGERS).filter((t) => t !== 'f32').join(' or ');
+      const said =
         `"${w.subject}" is an integer ${divisionOrigin(w, hasNoWrittenResult)}, and no operand of "${text}" has a ` +
-          `declared type, so the "${operator}" ${NO_DIVISION}. ` +
-          (edit !== null
-            ? `Write "${edit}" for the ${kind} division.`
-            : assign
-              ? `Declare "${w.subject}" with ${(allowed ?? ['i32', 'u32'])
-                  .filter((t) => t !== 'f32')
-                  .join(' or ')} to choose the division.`
-              : genericDivisionRemedy(
-                  w.subjects,
-                  w.noEdit === true
-                    ? []
-                    : w.readings === true
-                      ? heldWraps(node, allowed ?? ALL_SCALARS)
-                      : allowed,
-                  { node },
-                )),
-        TS_CODES.TYPE_MISMATCH,
-      );
+        `declared type, so the "${operator}" ${NO_DIVISION}. ` +
+        (edit !== null
+          ? `Write "${edit}" for the ${kind} division.`
+          : assign
+            ? integers === ''
+              ? ''
+              : `Declare "${w.subject}" with ${integers} to choose the division.`
+            : genericDivisionRemedy(
+                w.subjects,
+                w.noEdit === true
+                  ? []
+                  : w.readings === true
+                    ? heldWraps(node, allowed ?? ALL_SCALARS)
+                    : allowed,
+                { node },
+              ));
+      return makeDiagnostic(sourceFile, node, said.trimEnd(), TS_CODES.TYPE_MISMATCH);
+    };
     const editIn = (t: Scalar): string =>
       t === 'f32' || w.peerEdit === undefined ? w.edit : w.peerEdit(t);
     const peer = w.peerEdit !== undefined ? w.peer : undefined;
@@ -1061,7 +1085,12 @@ export function reportAbstractDivisions(
       diagnostics.push(sentence(null, 'integer'));
       continue;
     }
-    let current = sentence(editIn(peer ?? 'f32'), peer === undefined ? w.kind : 'integer');
+    const keeps = (t: Scalar, role: Role = 'asked'): boolean =>
+      assign ? declarationKeepsQuotient(node, t) : editKeepsValue(node, editIn(t), role);
+    const preferred = assign ? (DECLARED_INTEGER.exec(w.edit)?.[1] as Scalar) : (peer ?? 'f32');
+    let current = keeps(preferred)
+      ? sentence(editIn(peer ?? 'f32'), peer === undefined ? w.kind : 'integer')
+      : sentence(null, 'integer', keptTypes(ANY_USE, keeps).allowed);
     diagnostics.push(current);
     const say = (edit: string | null, kind = 'integer', allowed?: readonly Scalar[]) =>
       (current = replace(current, sentence(edit, kind, allowed)));
@@ -1070,7 +1099,7 @@ export function reportAbstractDivisions(
       ...(peer !== undefined ? { peer } : {}),
       build: (cx) => {
         if (assign) {
-          const declared = /: (i32|u32) =/.exec(w.edit)?.[1] as Scalar | undefined;
+          const declared = DECLARED_INTEGER.exec(w.edit)?.[1] as Scalar | undefined;
           const name = node.left.getText(sourceFile);
           const decl = declarationOf(name, node.left);
           if (
@@ -1089,25 +1118,31 @@ export function reportAbstractDivisions(
           }
           const use = typesFromUse(decl.initializer, undefined, cx);
           const asked = (t: Scalar): Scalar => (t === 'f32' ? declared : t);
+          const integers = use.allowed.filter((t) => t !== 'f32');
+          const change = (t: Scalar): SourceChange | undefined =>
+            keeps(t) ? declarationChange(name, node.left, t) : undefined;
           const editIn = (t: Scalar) => w.edit.replace(/: (i32|u32) =/, `: ${t} =`);
           return {
             diagnostic: () => current,
-            sets: [
-              declarationChange(name, node.left, asked(use.first)),
-              declarationChange(name, node.left, asked(use.second)),
-            ],
+            sets: [change(asked(use.first)), change(asked(use.second))],
             conflict: use.conflict,
             name: (set) => {
               const t = asked(set === 0 ? use.first : use.second);
               if (t !== declared) say(editIn(t));
             },
             generic: () =>
-              say(null, 'integer', use.allowed.some((t) => t !== 'f32') ? use.allowed : undefined),
+              say(
+                null,
+                'integer',
+                (integers.length > 0 ? integers : INTEGERS).filter((t) => keeps(t)),
+              ),
           };
         }
-        const { first, second, conflict, allowed } = typesFromUse(node, peer, cx);
-        const change = (t: Scalar): SourceChange | undefined =>
-          w.readings === true && readsNegativeAsWgsl(node)
+        const use = typesFromUse(node, peer, cx);
+        const { conflict } = use;
+        const { first, second, allowed, exhausted } = keptTypes(use, keeps);
+        const change = (t: Scalar | undefined): SourceChange | undefined =>
+          t === undefined || (w.readings === true && readsNegativeAsWgsl(node))
             ? undefined
             : { start: node.getStart(sourceFile), end: node.getEnd(), text: editIn(t) };
         return {
@@ -1116,9 +1151,12 @@ export function reportAbstractDivisions(
           conflict,
           name: (set) => {
             const t = set === 0 ? first : second;
-            if (t !== (peer ?? 'f32')) say(editIn(t), t === 'f32' ? 'float' : 'integer');
+            if (t !== undefined && t !== (peer ?? 'f32')) {
+              say(editIn(t), t === 'f32' ? 'float' : 'integer');
+            }
           },
           generic: () => say(null, 'integer', allowed),
+          ...(exhausted ? { bare: () => say(null, 'integer', []) } : {}),
         };
       },
     });
@@ -1151,21 +1189,23 @@ export function reportAbstractDivisions(
       node: r.node,
       ...(peer !== undefined ? { peer } : {}),
       build: (cx) => {
-        const { first, second, conflict, allowed } = typesFromUse(r.node, peer, cx);
-        const change = (t: Scalar): SourceChange => ({
-          start: r.node.getStart(sourceFile),
-          end: r.node.getEnd(),
-          text: r.edit(t),
-        });
+        const use = typesFromUse(r.node, peer, cx);
+        const { conflict } = use;
+        const { first, second, allowed, exhausted } = keptTypes(use, (t, role) =>
+          editKeepsValue(r.node, r.edit(t), role),
+        );
+        const change = (t: Scalar | undefined): SourceChange | undefined =>
+          t && { start: r.node.getStart(sourceFile), end: r.node.getEnd(), text: r.edit(t) };
         return {
           diagnostic: r.current,
           sets: [change(first), change(second)],
           conflict,
           name: (set) => {
             const t = set === 0 ? first : second;
-            if (t !== (peer ?? 'f32')) r.restate(r.edit(t));
+            if (t !== undefined && t !== (peer ?? 'f32')) r.restate(r.edit(t));
           },
           generic: () => r.restate(null, allowed),
+          ...(exhausted ? { bare: () => r.restate(null, []) } : {}),
         };
       },
     });

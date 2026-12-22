@@ -33,7 +33,6 @@ const valuesAt = (source: string, args: readonly unknown[]): unknown[] => {
 describe('a refused / names what makes the operand an integer (issue 1300)', () => {
   it.each([
     ['i32', 'let a = ii;\n  a = a / 2;\n  return a;', 'a', 'a / 2', '/', 'i32(a) / 2'],
-    ['i32', 'let a = ii;\n  a = 2 / a;\n  return a;', 'a', '2 / a', '/', '2 / i32(a)'],
     ['u32', 'let n = xs.length;\n  n = n / 2;\n  return n;', 'n', 'n / 2', '/', 'u32(n) / 2'],
     ['u32', 'let a = vi;\n  a = a / 2;\n  return a;', 'a', 'a / 2', '/', 'u32(a) / 2'],
     ['u32', 'let a = pass(vi);\n  a = a / 2;\n  return a;', 'a', 'a / 2', '/', 'u32(a) / 2'],
@@ -79,12 +78,6 @@ describe('a refused / names what makes the operand an integer (issue 1300)', () 
   it.each([
     ['let a = ii;\n  a = (a | 0) / 2;\n  return a;', 'a | 0', '(a | 0) / 2', 'i32(a | 0) / 2'],
     ['let a = ii;\n  a = (a & 3) / 2;\n  return a;', 'a & 3', '(a & 3) / 2', 'i32(a & 3) / 2'],
-    [
-      'let a = ii;\n  a = (a | 0) / (a | 1);\n  return a;',
-      'a | 0',
-      '(a | 0) / (a | 1)',
-      'i32(a | 0) / i32(a | 1)',
-    ],
     ['let a = ii;\n  let b = a | 0;\n  a = b / 2;\n  return a;', 'b', 'b / 2', 'i32(b) / 2'],
     [
       'let a = ii;\n  a = ((a | 0) + 1) / 2;\n  return a;',
@@ -119,6 +112,33 @@ describe('a refused / names what makes the operand an integer (issue 1300)', () 
         `Write "${edit}" for the integer division.`,
       );
       bothRefuse(program('i32', body), 'TS8003', said);
+    },
+  );
+
+  it.each([
+    ['let a = ii;\n  a = 2 / a;\n  return a;', 'a', '2 / a', '2 / i32(a)', 0, 2],
+    [
+      'let a = ii;\n  a = -2147483648 / (a | 1);\n  return a;',
+      'a | 1',
+      '-2147483648 / (a | 1)',
+      '-2147483648 / i32(a | 1)',
+      -1,
+      -2147483648,
+    ],
+  ] as const)(
+    'names no edit where the divisor can be 0, or -1 beside the lowest i32 (#2503): %s',
+    (body, subject, written, edit, ii, value) => {
+      const said = sentence(
+        subject,
+        INFERENCE,
+        written,
+        '/',
+        "Declare the type of the division's operands to choose it.",
+      );
+      bothRefuse(program('i32', body), 'TS8003', said);
+      expect(valuesAt(program('i32', body.replace(written, edit)), [ii, 0, []])).toEqual(
+        LEVELS.map(() => value),
+      );
     },
   );
 

@@ -131,7 +131,7 @@ const Q: vec3 = vec3(1., 2., 3.) / STEP;
 }
 `,
       TS_CODES.TYPE_MISMATCH,
-      '"a" is an integer by its bit operator, and no operand of "a /= 0" has a declared type, so the "/=" does not say which division it is. Write "let a: i32 = 1|2" for the integer division.',
+      '"a" is an integer by its bit operator, and no operand of "a /= 0" has a declared type, so the "/=" does not say which division it is.',
     );
   });
 
