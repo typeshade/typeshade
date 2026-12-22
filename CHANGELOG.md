@@ -602,6 +602,17 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **Two draws that read one indirect record show the same copy on all three tiers** (change 0185,
+  V19 closed; OD-15). A host `set()` of the record `Buffer` between two `draw()` calls, in one pass
+  or in two frames, now shows the later copy to both draws on WebGPU, on WebGL2 and on the CPU tier,
+  when the frame of the first call is not submitted before the second call.
+  Before, WebGPU did this, and WebGL2 and the CPU tier gave each draw its own copy. The CPU tier keeps
+  one buffer for each record `Buffer` (`src/runtime/indirect-geometry.ts`), and WebGL2 keeps one host
+  copy of it (`GlDrawing.recordedNow`), which a frame seals when it submits, so a later frame's draw
+  cannot change the copy of a frame that was submitted. A `set()` that changes the length of the record is the open
+  deviation V20. Bundle (OD-18), measured on 2026-12-22 against `main` `7305bb2a5`:
+  `typeshade/runtime` `bytes` 117922 to 118167 (+245), `split.initial` 68258 to 68319 (+61),
+  `split.total` 122285 to 122574 (+289). Each budget rises to the measured number, under its ceiling.
 - **The editor's hover of an `f64` parameter that its function writes no longer throws** (OD-1, Rule 12.7). A parameter such as `vs: array<f64>` of a kernel function failed `getHover` with SD0040, so the editor showed nothing, at the declaration and at each use. It now shows `(parameter) vs: array<f64>` and the line about the caller's object. That line no longer says how WGSL and GLSL ES 3.00 take the object, since the form differs with the call: a kernel function's array is a storage buffer, not a `ptr<function, array<f32>>`, and in GLSL a function that an entry calls is a copy with no `inout` parameter. A fixed-size array, a tuple and a `Record` of `f64` threw too, and arrays of `vec3f64` and of `mat2x2<f64>`. No emitted code changes.
 - **The editor's semantic tokens give each called name one type** (`getSemanticTokens`, `docs/language-service-api.md` §4). A method was `property`, so an editor gave `at` in `r.at(1)` and in its declaration the colour of a variable. It is now `function`, and so is a field that holds a function. A name that is a type alias and a function (`f32`, `u32`, `vec2f`, `mat4x4`, `array`) was `type` also where the program calls it, while `vec2(1, 2)` was `function`. Each is now `function` at a value position and stays `type` at a type position. No token type is added, and no bundle budget changes
 - **A write at an index out of range keeps a vector, a matrix or a fixed-size array whole on the CPU** (#2468; Rule 1.3). On the CPU oracle (`compile().eval`, `compileModule`), the generated CPU code (`compileModuleJs`) and the debugger, a write at a run-time index out of range lengthened the value: `a[j] = vec2(x, x)` with `j = 3` on a `mat2x2` gave a list of 8, `v[i] = x` with `i = 3` on a `vec2` a list of 4, and an index of `-1` added a property `"-1"`. The three engines now drop such a write, as #2467 did for an element of a matrix column, which is one of the results WGSL permits; an atomic update out of range is dropped too. The WGSL and the GLSL do not change. An array with no size (a storage array of run-time size) keeps the plain write (#2484).
