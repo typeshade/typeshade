@@ -72,7 +72,6 @@ export const NODE = [
 export const NODE_PRELOAD = [
   './src/core/testing/call-layer-defaults.ts',
   './src/testing/compiler-transport-defaults.ts',
-  './src/core/testing/old-runtime-forms-quiet.ts',
 ];
 
 export type Runner = 'bun' | 'node';
