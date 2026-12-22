@@ -18,7 +18,6 @@ const refusal = (reader: string, edit = true): string =>
 describe('a consumer that no rule names is refused (change 0202, Amendment 4)', () => {
   const cases: readonly (readonly [string, string, string])[] = [
     ['a switch', `switch (${T}) { case 1: return vi; } return vi;`, 'switch'],
-    ['a unary plus', `let a = +${T}; return vi;`, '+'],
   ];
   for (const [name, body, reader] of cases) {
     it(`refuses ${name} and takes the conversion`, () => {
@@ -27,6 +26,27 @@ describe('a consumer that no rule names is refused (change 0202, Amendment 4)', 
       bothTake(program('', 'u32', body.replace(T, `u32(${TEXT})`)));
     });
   }
+
+  it('takes a unary plus, which converts nothing', () => {
+    bothTake(program('', 'u32', `let a = +${T}; return vi;`));
+    bothTake(program('', 'u32', `return u32(+${T});`));
+  });
+
+  it('refuses the value behind a unary plus at a written type', () => {
+    bothRefuse(
+      program('', 'u32', `return +${T};`),
+      'TS8003',
+      `"+${TREE}" is 3000000000 on its u32 bits and -1294967296 in TypeScript, so the "u32" written for the result of "t" does not say which value it means. Write "u32(+${TREE})" for the u32 value.`,
+    );
+  });
+
+  it('refuses a compound divide whose divisor it cannot prove beside a typed peer', () => {
+    bothRefuse(
+      program('', 'i32', 'let s: i32 = ii; s /= (((-(5 | 0)) >> vi) >> (~(1 | 2))); return s;'),
+      'TS8003',
+      'The compiler cannot prove that the u32 bits and the TypeScript value of "((-(5 | 0)) >> vi) >> (~(1 | 2))" agree, so the "/=" does not say which value it means. Write "i32(((-(5 | 0)) >> vi) >> (~(1 | 2)))" for the i32 value.',
+    );
+  });
 
   it('is total: a consumer kind that does not exist is refused', () => {
     const consumer = { kind: 9999 as ts.SyntaxKind };

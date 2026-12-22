@@ -333,6 +333,7 @@ export function verdictOf(node: ts.Node): Verdict {
       if (unary.operator === K.PlusPlusToken || unary.operator === K.MinusMinusToken) {
         return storedInto(unary.operand) ? CARRY : refuse(unary);
       }
+      if (unary.operator === K.PlusToken) return CARRY;
       return unary.operator === K.MinusToken || unary.operator === K.TildeToken
         ? computed(unary, [unary.operand])
         : refuse(unary);

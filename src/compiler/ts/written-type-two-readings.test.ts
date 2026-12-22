@@ -593,18 +593,18 @@ describe('a call through a value or a method is a written position (change 0202)
       'const f = (x: u32): u32 => x; const g = f; return g(__V__);',
       '"x" of "g"',
     ],
-    ['an interface receiver', IFACE, 'const c: I = new C(); return c.m(__V__);', argumentOf('m')],
+    ['an interface receiver', IFACE, 'const c: I = new C(); return c.m(__V__);', '"x" of "m"'],
     [
       'an interface parameter',
       `${IFACE}\nfunction k(i: I) {\n  return i.m(__V__);\n}`,
       'return k(new C());',
-      argumentOf('m'),
+      '"x" of "m"',
     ],
     [
       'an object literal method',
       '',
       'const o = { m(x: u32): u32 { return x; } }; return o.m(__V__);',
-      argumentOf('m'),
+      '"x" of "m"',
     ],
   ];
   for (const [name, decls, body, reader] of calls) {
@@ -625,7 +625,7 @@ describe('a call through a value or a method is a written position (change 0202)
     [
       'a namespace function',
       'N.g(__V__);',
-      argumentOf('g'),
+      '"x" of "g"',
       'namespace N {\n  export function g(x: u32): void {\n    out[0] = x;\n  }\n}',
     ],
   ];
