@@ -1,4 +1,3 @@
-import { shiftAmount } from '../expression/shift.js';
 import { noteDemand, noteIntegerUse } from '../../use-inference.js';
 import {
   abstractLiteralOf,
@@ -134,7 +133,7 @@ function lowerBitwiseAssignOpTo(
   const isShift = bop === '<<' || bop === '>>';
   const want = isShift ? u32T : target.type;
   if (value.op === 'select') {
-    value = isShift ? shiftAmount(value, right) : retargetIntLitCtx(value, right, want);
+    value = retargetIntLitCtx(value, right, want);
     if (!isShift && reportIntLitRange(value, right, want, sourceFile, diagnostics))
       return undefined;
   }

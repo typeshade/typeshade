@@ -23,7 +23,7 @@ import { foldKindlessOrRefuse } from './kindless-division.js';
 import { intElem, laneCount } from './operand-shapes.js';
 import { bitOperandLeaf, noKindOperand } from './operand-reads.js';
 
-export function shiftAmount(amount: Expr, node: ts.Expression): Expr {
+function shiftAmount(amount: Expr, node: ts.Expression): Expr {
   const asked = softDemands(() => retargetIntLitCtx(amount, node, u32T));
   return intElem(asked.type) === undefined && asked.op === 'select'
     ? softDemands(() => retargetIntLitCtx(asked, node, i32T))

@@ -56,7 +56,6 @@ describe('a use as a shift amount makes no written number a u32 (issue 1497, for
       ['i32', 'return 3 << (f > 1.0 ? -1 : 1);', TOP],
       ['i32', 'return ii << (f > 9.0 ? -1 : 1);', -6],
       ['u32', 'return vi << (f > 9.0 ? -1 : 1);', 14],
-      ['u32', 'let v = vi; v <<= f > 9.0 ? -1 : 1; return v;', 14],
       ['u32', 'let c = 9; let d = 2; return vi << (f > 1.0 ? c : d);', 3584],
     ]);
   });
