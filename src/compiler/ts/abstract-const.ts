@@ -69,6 +69,7 @@ import {
   readingsSentenceOf,
 } from './abstract-const/readings-sentence.js';
 import { provesI32Minimum } from './abstract-const/i32-minimum.js';
+import { editKeepsQuotient } from './abstract-const/quotient-edit.js';
 import {
   READING_DEPTH,
   READING_ROUNDS,
@@ -1181,6 +1182,7 @@ export function reportAbstractDivisions(
           const use = typesFromUse(r.operation, undefined, cx);
           if (use.first === 'i32' || use.first === 'f32') [first, second] = ['i32', 'u32'];
         }
+        if (!editKeepsQuotient(r, first) && editKeepsQuotient(r, second)) first = second;
         const text = skipParenNodes(r.node).getText(sourceFile);
         const constant = untypedConstant(r.node);
         const declared = r.target || constant !== undefined;
@@ -1190,6 +1192,7 @@ export function reportAbstractDivisions(
         const change = (t: 'u32' | 'i32'): SourceChange | undefined =>
           elsewhere ||
           r.readings.noEdit === true ||
+          !editKeepsQuotient(r, t) ||
           (wgslAbs && (t === 'i32' || r.operator === 'f32()'))
             ? undefined
             : declared
@@ -1217,7 +1220,14 @@ export function reportAbstractDivisions(
             if (t !== 'u32' || declared) say(t);
           },
           generic: () =>
-            say(r.readings.noEdit === true || (first === 'i32' && wgslAbs) ? 'none' : null),
+            say(
+              r.readings.noEdit === true ||
+                (first === 'i32' && wgslAbs) ||
+                !editKeepsQuotient(r, first) ||
+                !editKeepsQuotient(r, second)
+                ? 'none'
+                : null,
+            ),
           bare: () => say('none'),
         };
       },
