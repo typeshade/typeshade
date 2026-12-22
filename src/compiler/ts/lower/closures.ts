@@ -118,7 +118,7 @@ export function functionAround(node: ts.Node): ts.SignatureDeclaration | undefin
 const within = (outer: ts.Node, inner: ts.Node): boolean =>
   inner.pos >= outer.pos && inner.end <= outer.end;
 
-function isValueRead(id: ts.Identifier): boolean {
+export function isValueRead(id: ts.Identifier): boolean {
   const p = id.parent;
   if (ts.isPropertyAccessExpression(p) && p.name === id) return false;
   if (ts.isQualifiedName(p)) return false;
