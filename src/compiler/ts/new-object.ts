@@ -158,6 +158,7 @@ function builtLocal(id: ts.Identifier, fn: ts.FunctionLikeDeclaration, reader: R
   if (
     d === undefined ||
     !ts.isVariableDeclaration(d) ||
+    !declaredIn(d, fn.body!) ||
     d.initializer === undefined ||
     !newObject(d.initializer, reader)
   )
@@ -177,6 +178,11 @@ function builtLocal(id: ts.Identifier, fn: ts.FunctionLikeDeclaration, reader: R
   };
   walk(fn.body!);
   return kept;
+}
+
+function declaredIn(d: ts.Node, body: ts.Node): boolean {
+  for (let at = d.parent; at !== undefined; at = at.parent) if (at === body) return true;
+  return false;
 }
 
 export function returnsItsParameter(callee: ts.FunctionDeclaration): number | undefined {
