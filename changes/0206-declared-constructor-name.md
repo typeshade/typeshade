@@ -1,7 +1,7 @@
 ---
 id: '0206'
 title: A function the author declares under a value constructor's name takes the call, as every other declared function does
-status: draft
+status: accepted
 rules:
 - '9.5'
 surface:
@@ -21,7 +21,7 @@ downstream: []
 
 | Field                         | Record                                                                                                                                                                                                                                                                                               |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Change 0206, `draft`.                                                                                                                                                                                                                                                                                |
+| Identity and status           | Change 0206, `accepted`.                                                                                                                                                                                                                                                                             |
 | Date and attribution          | 2026-12-22, KST (authorship). Written by an agent session for issue #2318. The question was put to the owner by the orchestrating session.                                                                                                                                                           |
 | Applicability / Effectivity   | Rule 9.5, surface §10 and §68; the front end (`src/compiler/ts/`); `src/core/` (the two CPU engines, the debugger, the parallel-loop proof, the kernel stores, the f64 lowering, the GLSL writer); the language service, which repeats the diagnostics. All targets. No release version is assigned. |
 | Review baseline               | `main` at `c9197b4`. The measurements below ran at `45ec273570`.                                                                                                                                                                                                                                     |
@@ -65,7 +65,7 @@ export function g(): f32 { return f32(2.); }
 The line "Derives from" of the rule changes too. Its words "Rule 4.2 for the constructors, and surface
 §10 for the two casts that stay the declaration's, `bool` and `f64`, which WGSL does not have" go.
 
-| Call                                           | Before            | After                                         |
+| Call                                           | Compiler before   | Compiler after                                |
 | ---------------------------------------------- | ----------------- | --------------------------------------------- |
 | `vec3(1., 2., 3.)` beside `vec3(x: f32)`       | builds the vector | `TS8019`: "vec3" expects 1 argument(s), got 3 |
 | `f32()` beside `f32(): f32 { return 7.; }`     | 0, no diagnostic  | 7                                             |
@@ -82,7 +82,7 @@ What does not change:
   (`f32_`), so `f32` stays the type in WGSL.
 - A declaration that is no function. `const f32 = 3.; f32(2.)` gives 2 with no diagnostic today, and
   TypeScript refuses it as not callable. `const fract = 3.; fract(2.5)` has the same gap, so it is no
-  matter of constructors. It is a separate defect against OD-13, reported to the orchestrating session.
+  matter of constructors. It is a separate defect against OD-13. No issue number is assigned yet.
 
 ## Why
 
@@ -165,7 +165,7 @@ had to learn.
 **Matches on the IR (known).** A call in the IR that carries `declRef` is never a conversion. Each place below matches the name of a constructor and does
 not test `declRef`. Each tests it first after this change:
 
-- `src/core/oracle.ts`, `src/core/cpu-codegen.ts` and `src/core/debug/interp.ts`: the CPU truncates the argument of a declared `u32(x: f32)`, where WGSL and GLSL call the function.
+- `src/core/oracle.ts`, `src/core/cpu-codegen.ts` and `src/core/debug/interp.ts`: the CPU truncates the argument of a declared `u32(x: f32)`, where WGSL and GLSL call the function (the debugger: read, not run).
 - `src/core/passes/parallel-loop/expression-equality.ts`: a declared `u32` reads as its argument, so the proof accepts a kernel loop in which two iterations share an element.
 - `src/compiler/ts/loop-bound/fold-const.ts`: a declared `i32` folds to its argument in a shift amount, a loop step and a `case`.
 - `src/core/passes/kernel-stores.ts`, `src/core/passes/fp64-lower/expr.ts`, `src/core/backends/glsl-int.ts`, `src/compiler/ts/lit-coerce.ts` and
@@ -175,12 +175,14 @@ not test `declRef`. Each tests it first after this change:
 `i32Argument`), `syntax-lookup.ts` (`isTypedConstructor`), `quotient-edit.ts` and `element-stores.ts` under `src/compiler/ts/abstract-const/`; `abstract-const.ts` (`CASTS`, `provenTyped` and
 the other tests of a callee's text); `STATED_TYPE` in `lit-coerce.ts`.
 
+**Sentences and edits (known).** `src/compiler/ts/numeric.ts` holds the mismatch sentences that write a cast, and `src/compiler/ts/remedies/candidates.ts` the edits.
+
 The lists can miss a place. A test therefore finds each match of a constructor's name on a call, in `src/compiler/` and `src/core/`, that has no declaration check.
 
 **Order.** The checks in `src/core/` and the folder land before the call changes, in a commit of their own.
 
 **Relation to #2535.** That pull request makes `w(2.)` of `import { f32 as w }` reach the function through a rename in the linker. It waits. The implementation takes its tests and its fix of
-`compile().eval`, and needs no rename: the call reaches the function under its own name. The checks above come first, since the rename hides these places today.
+`compile().eval`, and needs no rename: the call reaches the function under its own name. The checks above come first, since on `main` the precedence of the constructor keeps a declared call of these names out of the IR, and the rename of #2535 would do the same for an import.
 
 **Compatibility.** A program that declares such a function and means the builtin by its call changes its value or is refused. Nothing is released (OD-6).
 
@@ -190,9 +192,10 @@ The lists can miss a place. A test therefore finds each match of a constructor's
   giving the function another name.
 - A wrapper of that name can no longer use the builtin in its own body. `function f32(x: i32): f32 { return f32(x) * 2.; }` converts today. After the change it calls itself with no end, as in TypeScript, and
   neither half says so. Moving it to another file does not help.
-- A sentence such as "Cast explicitly: f32(intVal)" would name the author's function. Where the scope declares the name, the compiler offers no such edit.
-- `vec3<f32>(2.)` beside a function with no type parameter compiles, and the editor reports TS2558. The compiler does this for every declared function today (`q<f32>(2.)`). It is an existing difference from
-  Rule 12.7, and this change adds the constructor names to it.
+- A sentence such as "Cast explicitly: f32(intVal)" would name the author's function. Where the scope declares the name, the sentence leaves out that cast and says that the declaration hides the built-in
+  conversion, and the compiler offers no edit that writes the name.
+- `vec3<f32>(2.)` beside a function with no type parameter is refused, as TypeScript refuses it (TS2558). The compiler takes `q<f32>(2.)` of any declared function today with no word, which is an existing
+  defect against OD-13 and Rule 12.7. The implementation closes it for every declared function, or for the constructor names only, and names the issue for the rest.
 
 **Conflict.** #2367 rewrites `src/compiler/ts` for TypeScript 7.1 and must carry the change.
 
@@ -204,6 +207,8 @@ The lists can miss a place. A test therefore finds each match of a constructor's
 - The value of the transpiled TypeScript against both CPU engines and the debugger at O0, O1 and O2, with a run-time argument for `u32` and `i32`.
 - A kernel index, a loop step, a shift amount, a `case`, a division, a loop counter and a `select` over a declared `i32`, `u32` or `f32`, each beside the same function under the name `q`.
 - The test that finds a match with no declaration check.
+- A mismatch and a division in a file that declares `f32`, `i32` or `u32`: the sentence and the edits, in both halves.
+- A call with type arguments of a function that declares none.
 - Neighbours: the builtin with no declaration, beside a type, a class and a field of the name, and in another file of the program.
 - The emitted WGSL on Tint and the GLSL on WebGL2.
 - The tests that pin the old clause change: `src/compiler/ts/declared-builtin-names.test.ts`, `src/compiler/ts/matrices.test.ts`, `src/core/passes/rename-predeclared.test.ts` and the declared-names
@@ -228,10 +233,21 @@ first. The direction holds.
 | N2, N3, N4, N6, N7. Signatures, the record of 0029, the pull request, the tests and one more contradiction. | Fixed.                                                                        |
 | N5. The downstream repositories were not searched.                                                          | Open: this session cannot read them (below).                                  |
 
+The same reviewer read revision `e995efd` on 2026-12-22 and closed B1 to B4, M1, M2, M4, N2 to N4, N6 and N7. Verdict: accept with the edits below.
+
+| Finding                                                                                      | Answer                                                                                                            |
+| -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| R1. The rule refuses a call that does not fit, and a recorded cost let `vec3<f32>(2.)` pass. | Fixed: the call is refused.                                                                                       |
+| R2. The text did not say what a sentence that writes a cast becomes.                         | Fixed: the cost, the code list and the validation. M3 is fixed in this part, and the cost of the wrapper is kept. |
+| R3. The downstream text misstated what change 0029 found.                                    | Fixed.                                                                                                            |
+| R4. The reason for the order of the work was false.                                          | Fixed.                                                                                                            |
+
 ### Approval and plan record
 
-This record does not yet apply. Acceptance requires the independent review above, the owner's answer as this proposal records it, and the merge of this text with
-`status: accepted`. No implementation starts before that merge.
+- **Decision.** The owner's answer of 2026-12-22, as quoted under Owner's decisions. Under OD-14, change 4, it covers the merge once the review and the required checks pass.
+- **Approved scope.** The design of this file, as revised after the two readings of the independent review.
+- **Responsibility.** The orchestrating session assigns the implementation.
+- **Milestone.** Not set. No implementation starts before this text is on `main`.
 
 ### Configuration and validation record
 
@@ -239,6 +255,5 @@ This record does not yet apply. It will hold the commits, the pull requests, the
 
 ## What it owes downstream
 
-Nothing is known to be owed. Change 0029 searched typeshade.dev and vscode-typeshade for the clause and found no page that
-states it. This session cannot read those repositories, so the search was not repeated. The implementation repeats it before it sets
+No hand-written page is known to be owed. Change 0029 searched typeshade.dev and vscode-typeshade for text on which of a builtin and a declared function a call reaches, and found none. The site renders Rule 9.5 from the pin, so that page changes when the pin moves. This session cannot read those repositories, so the search was not repeated. The implementation repeats it before it sets
 `status: implemented`.
