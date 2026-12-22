@@ -9,6 +9,8 @@ const PREFIX = '__fn_';
 export interface FunctionSignature {
   readonly params: readonly ShaderType[];
   readonly ret: ShaderType;
+  readonly omittable?: readonly boolean[];
+  readonly rest?: ShaderType;
 }
 
 interface FunctionValueEntry {
@@ -19,8 +21,12 @@ interface FunctionValueEntry {
 const FUNCTION_VALUES = new Map<string, FunctionValueEntry>();
 
 export function functionValueStructName(signature: FunctionSignature): string {
-  return `${PREFIX}${[...signature.params, signature.ret]
-    .map((t) => (t.kind === 'struct' ? t.name : typeKey(t)))
+  const keyOf = (t: ShaderType): string => (t.kind === 'struct' ? t.name : typeKey(t));
+  const omitted = signature.omittable?.some(Boolean)
+    ? [`o${signature.omittable.map((o) => (o ? '1' : '0')).join('')}`]
+    : [];
+  const rest = signature.rest === undefined ? [] : ['rest', keyOf(signature.rest)];
+  return `${PREFIX}${[...signature.params.map(keyOf), keyOf(signature.ret), ...omitted, ...rest]
     .join('_')
     .replace(/[^A-Za-z0-9_]+/g, '_')
     .replace(/_+$/, '')}`;
