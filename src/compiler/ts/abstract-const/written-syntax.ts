@@ -379,3 +379,8 @@ export function writtenResultText(
 ): string | undefined {
   return hasNoWrittenResult(fn, sourceFile) ? undefined : fn.type!.getText(sourceFile);
 }
+
+export function writesResult(f: ts.SignatureDeclaration): boolean {
+  const result = writtenResultText(f, f.getSourceFile());
+  return result !== undefined && !(f.typeParameters ?? []).some((t) => t.name.text === result);
+}

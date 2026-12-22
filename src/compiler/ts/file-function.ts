@@ -4,9 +4,11 @@ import ts from 'typescript';
 import { valueDeclaredIn } from './declared-name.js';
 import { declarationOf } from './lower/closures.js';
 
-export function fileFunctionNamed(callee: ts.Expression): ts.FunctionDeclaration | undefined {
+type Callable = ts.FunctionDeclaration | ts.ArrowFunction | ts.FunctionExpression;
+
+function fileValueNamed(path: ts.Expression): ts.Node | undefined {
   const members: string[] = [];
-  let root = callee;
+  let root = path;
   while (ts.isPropertyAccessExpression(root)) {
     members.unshift(root.name.text);
     root = root.expression;
@@ -17,8 +19,27 @@ export function fileFunctionNamed(callee: ts.Expression): ts.FunctionDeclaration
     if (decl === undefined || !ts.isModuleDeclaration(decl)) return undefined;
     decl = valueDeclaredIn(decl, member);
   }
+  return decl;
+}
+
+export function fileFunctionNamed(callee: ts.Expression): ts.FunctionDeclaration | undefined {
+  const decl = fileValueNamed(callee);
   if (decl === undefined || !ts.isFunctionDeclaration(decl) || decl.body === undefined) {
     return undefined;
   }
   return ts.isSourceFile(decl.parent) || ts.isModuleBlock(decl.parent) ? decl : undefined;
+}
+
+export const namespaceMemberOf = (access: ts.PropertyAccessExpression): ts.Node | undefined =>
+  fileValueNamed(access);
+
+export function namespaceMemberCallee(callee: ts.Expression): Callable | undefined {
+  const decl = ts.isPropertyAccessExpression(callee) ? namespaceMemberOf(callee) : undefined;
+  if (decl === undefined) return undefined;
+  if (ts.isFunctionDeclaration(decl)) return decl;
+  let held = ts.isVariableDeclaration(decl) ? decl.initializer : undefined;
+  while (held !== undefined && ts.isParenthesizedExpression(held)) held = held.expression;
+  return held !== undefined && (ts.isArrowFunction(held) || ts.isFunctionExpression(held))
+    ? held
+    : undefined;
 }

@@ -1,4 +1,5 @@
 import ts from 'typescript';
+import { namespaceMemberCallee } from '../file-function.js';
 import { isIntegerWritten } from '../integer-written.js';
 import { calleeAt } from './callee-at.js';
 import { carriedParts } from './carried-parts.js';
@@ -41,9 +42,11 @@ export function floatValued(e: ts.Expression, depth = 0): boolean {
       next(d.initializer)
     );
   }
-  if (!ts.isCallExpression(e) || !ts.isIdentifier(e.expression)) return false;
-  const name = e.expression.text;
-  const fn = calleeAt(name, e);
+  if (!ts.isCallExpression(e)) return false;
+  const ofNamespace = namespaceMemberCallee(e.expression);
+  if (ofNamespace === undefined && !ts.isIdentifier(e.expression)) return false;
+  const name = e.expression.getText();
+  const fn = ofNamespace ?? calleeAt(name, e);
   if (fn === undefined) {
     return FLOAT_TYPE.test(name) || (carriedParts(e)?.some(next) ?? false);
   }

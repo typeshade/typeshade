@@ -60,7 +60,7 @@ function integerByBitOperator(
       integerByBitOperator(d.initializer, noWrittenResult, depth + 1)
     );
   }
-  if (ts.isCallExpression(n) && ts.isIdentifier(n.expression)) {
+  if (ts.isCallExpression(n)) {
     const fn = fileFunctionNamed(n.expression);
     return (
       fn?.body !== undefined &&

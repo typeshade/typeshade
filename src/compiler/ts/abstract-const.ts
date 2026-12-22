@@ -38,6 +38,7 @@ import {
   writtenBitTree,
   writtenNumber,
   writtenResultText,
+  writesResult,
   writtenTypeText,
 } from './abstract-const/written-syntax.js';
 import {
@@ -52,7 +53,8 @@ import {
 } from './abstract-const/syntax-lookup.js';
 import { carriedParts } from './abstract-const/carried-parts.js';
 import { calleeAt, heldCalleeAt } from './abstract-const/callee-at.js';
-import { fileFunctionNamed } from './file-function.js';
+import { fileFunctionNamed, namespaceMemberCallee, namespaceMemberOf } from './file-function.js';
+import { propertyScalar } from './abstract-const/property-scalar.js';
 import { TYPED_BUILTIN, writtenConversion } from './abstract-const/written-conversion.js';
 import { exportedConstant, exportedFunction } from './abstract-const/exported.js';
 export {
@@ -1347,19 +1349,6 @@ function scalarOfType(t: ShaderType | undefined): Scalar | undefined {
   return s === 'f32' || s === 'i32' || s === 'u32' ? s : undefined;
 }
 
-function propertyScalar(sourceFile: ts.SourceFile, name: string): Scalar | undefined {
-  let found: Scalar | undefined;
-  for (const id of identifiersNamed(sourceFile, name)) {
-    const d = id.parent;
-    if (!(ts.isPropertyDeclaration(d) || ts.isPropertySignature(d)) || d.name !== id) continue;
-    const written = writtenTypeText(d, sourceFile);
-    const s = written === undefined ? undefined : scalarOfTypeText(written);
-    if (s === undefined || (found !== undefined && found !== s)) return undefined;
-    found = s;
-  }
-  return found;
-}
-
 const ARITHMETIC = new Set([
   ts.SyntaxKind.PlusToken,
   ts.SyntaxKind.MinusToken,
@@ -2303,6 +2292,10 @@ function accessTainted(
   taint: FileTaint,
   sourceFile: ts.SourceFile,
 ): boolean {
+  const ofNamespace = namespaceMemberOf(p);
+  if (ofNamespace !== undefined) {
+    return taint.vars.has(ofNamespace) || taint.names.has(p.name.text);
+  }
   const m = memberOfAccess(p, sourceFile);
   if (m === 'value') return false;
   return m !== undefined && !ts.isSetAccessorDeclaration(m)
@@ -2958,6 +2951,11 @@ function readingsAt(n: ts.Expression, sourceFile: ts.SourceFile, w: ReadingWalk)
       return { ...p, u32: p.signed === true ? wrapped | 0 : wrapped >>> 0, ts: t };
     });
   }
+  const held = ts.isPropertyAccessExpression(n) ? namespaceMemberOf(n) : undefined;
+  if (held !== undefined && ts.isVariableDeclaration(held)) {
+    if (writtenTypeText(held, sourceFile) !== undefined) return [];
+    return variableReadings(held, sourceFile, w);
+  }
   if (ts.isIdentifier(n)) {
     const d = declarationAt(n, sourceFile);
     if (d === undefined) return unproven();
@@ -2981,10 +2979,12 @@ function readingsAt(n: ts.Expression, sourceFile: ts.SourceFile, w: ReadingWalk)
     }
     return arms([n.whenTrue, n.whenFalse]);
   }
-  if (ts.isCallExpression(n) && ts.isIdentifier(n.expression)) {
-    const callee = n.expression.text;
-    const f = calleeAt(callee, n) ?? heldCalleeAt(callee, n);
-    if (f === undefined && declarationAt(n.expression, sourceFile) !== undefined) return unproven();
+  const ofNamespace = ts.isCallExpression(n) ? namespaceMemberCallee(n.expression) : undefined;
+  if (ts.isCallExpression(n) && (ts.isIdentifier(n.expression) || ofNamespace !== undefined)) {
+    const callee = n.expression.getText(sourceFile);
+    const f = ofNamespace ?? calleeAt(callee, n) ?? heldCalleeAt(callee, n);
+    const id = n.expression as ts.Identifier;
+    if (f === undefined && declarationAt(id, sourceFile) !== undefined) return unproven();
     if (f === undefined) {
       if (callee === 'select' && n.arguments.length === 3) {
         return arms([n.arguments[0]!, n.arguments[1]!]);
@@ -3288,11 +3288,6 @@ export function reassignedAnywhere(d: ts.VariableDeclaration): boolean {
   });
 }
 
-function writesResult(f: ts.SignatureDeclaration): boolean {
-  const result = writtenResultText(f, f.getSourceFile());
-  return result !== undefined && !(f.typeParameters ?? []).some((t) => t.name.text === result);
-}
-
 export function provenTyped(node: ts.Expression, depth = 0): boolean {
   const n = skipParenNodes(node);
   if (depth > 32) return false;
@@ -3310,6 +3305,8 @@ export function provenTyped(node: ts.Expression, depth = 0): boolean {
       return n.arguments.length === 0 || n.arguments.some((e) => provenTyped(e, depth + 1));
     }
     if (ts.isPropertyAccessExpression(callee)) {
+      const ofNamespace = namespaceMemberCallee(callee);
+      if (ofNamespace !== undefined) return writesResult(ofNamespace);
       const sourceFile = n.getSourceFile();
       const m = memberOfAccess(callee, sourceFile);
       if (m === 'value') return true;

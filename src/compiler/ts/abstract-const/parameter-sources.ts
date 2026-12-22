@@ -1,4 +1,5 @@
 import ts from 'typescript';
+import { namespaceMemberCallee } from '../file-function.js';
 import { calleeAt } from './callee-at.js';
 import { callbackSources, type Source } from './callback-sources.js';
 import { identifiersNamed, skipParenUp } from './syntax-lookup.js';
@@ -137,9 +138,11 @@ function callSitesOf(
     if (id === name) continue;
     const parent = id.parent;
     if (ts.isExportSpecifier(parent) || ts.isExportAssignment(parent)) continue;
-    if (namesAnother(id)) continue;
-    if (calleeAt(name.text, id, Infinity) !== callable) continue;
-    const up = skipParenUp(id);
+    const access = ts.isPropertyAccessExpression(parent) && parent.name === id ? parent : undefined;
+    const isMember = access !== undefined && namespaceMemberCallee(access) === callable;
+    if (!isMember && namesAnother(id)) continue;
+    if (!isMember && calleeAt(name.text, id, Infinity) !== callable) continue;
+    const up = skipParenUp(isMember ? access : id);
     const call = up.parent;
     if (
       ts.isCallExpression(call) &&
@@ -165,6 +168,8 @@ function calleesOf(call: ts.CallExpression, sourceFile: ts.SourceFile): ts.Signa
     return f === undefined ? [] : [f];
   }
   if (!ts.isPropertyAccessExpression(callee)) return [];
+  const ofNamespace = namespaceMemberCallee(callee);
+  if (ofNamespace !== undefined) return [ofNamespace];
   const declared = identifiersNamed(sourceFile, callee.name.text).filter(
     (id) =>
       !ts.isPropertyAccessExpression(id.parent) &&
