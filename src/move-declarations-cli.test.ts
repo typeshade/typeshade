@@ -2,10 +2,13 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import ts from 'typescript';
+import { ScriptTarget } from 'typescript/ast';
+import { ModuleKind, ModuleResolutionKind } from 'typescript/sync';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'bun:test';
 import { runMove } from '../scripts/move-declarations/run.js';
 import { runCli } from '../scripts/move-purity.js';
+import { withOpenProject } from './compiler/ts/program/open-project.js';
+import { preEmitDiagnostics } from './testing/diagnostic-lines.js';
 
 let root = '';
 let output: string[] = [];
@@ -121,7 +124,7 @@ describe('the move-declarations command line (docs/structure-refactoring-plan.md
 
   it('reports a bad command line with exit 2', async () => {
     expect(await runMove(['--from', 'src/a.ts'], root)).toBe(2);
-    expect(errors.join('\n')).toContain('Usage: bun scripts/move-declarations.ts');
+    expect(errors.join('\n')).toContain('Usage: bun run move:declarations');
     expect(await runMove(['--bogus'], root)).toBe(2);
   });
 });
@@ -137,20 +140,24 @@ const STUBS: Record<string, string> = {
 };
 
 function diagnosticsOf(files: readonly string[]): number {
-  const program = ts.createProgram(
-    files.map((file) => join(root, file)),
+  return withOpenProject(
     {
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.ESNext,
-      moduleResolution: ts.ModuleResolutionKind.Bundler,
-      strict: true,
-      noEmit: true,
-      skipLibCheck: true,
-      types: [],
-      allowImportingTsExtensions: true,
+      files: [],
+      rootFiles: files.map((file) => join(root, file)),
+      compilerOptions: {
+        target: ScriptTarget.ES2022,
+        module: ModuleKind.ESNext,
+        moduleResolution: ModuleResolutionKind.Bundler,
+        strict: true,
+        noEmit: true,
+        skipLibCheck: true,
+        types: [],
+        allowImportingTsExtensions: true,
+      },
+      disk: 'read',
     },
+    (project) => preEmitDiagnostics(project).length,
   );
-  return ts.getPreEmitDiagnostics(program).length;
 }
 
 describe('the move-declarations command line on a real file of src/', () => {

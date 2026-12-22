@@ -70,8 +70,7 @@ export class TypeshadeLanguageService {
 }
 ```
 
-Every conversion goes through the parsed `ts.SourceFile` (`getLineStarts`,
-`getPositionOfLineAndCharacter`, `getLineAndCharacterOfPosition`) with clamping, so CRLF sources
+Every conversion goes through the line starts of the document text (`src/language-service/positions.ts`: a line ends at `\n`, `\r\n`, `\r`, U+2028 or U+2029) with clamping, so CRLF sources
 and positions past the end of the file are handled. Completion and hover are still table-driven
 (no TypeScript program yet); that is what §4 and §5 change.
 
@@ -107,16 +106,16 @@ Rules that follow from the picture:
 
 ## 2. Conventions
 
-| Topic              | Convention                                                                    | Why                                                                                          |
-| ------------------ | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| Positions          | `{ line, character }`, both zero-based, `character` in UTF-16 code units      | LSP default (`positionEncoding: utf-16`); Monaco adds 1 on its side                          |
-| Ranges             | `{ start, end }`, half-open, `end` exclusive                                  | LSP                                                                                          |
-| Offsets            | UTF-16 code unit index into the document text                                 | matches `ts.SourceFile` positions, so no conversion layer between TypeScript and the service |
-| Documents          | identified by a `uri` string; the service holds the text                      | needed for multi-file (`import`) and for incremental reuse                                   |
-| Versions           | optional integer per document, monotonic                                      | lets adapters drop stale results                                                             |
-| Diagnostics source | every diagnostic carries `source: 'typeshade'` or `'typescript'` and a `code` | adapters can separate the two, and the Playground can hide TypeScript false positives        |
-| Line endings       | derived from the parsed `ts.SourceFile` line map, never by splitting on `\n`  | CRLF sources were off by one per line in the first version                                   |
-| Markdown           | hover and completion documentation are Markdown strings                       | LSP `MarkupContent`, Monaco `IMarkdownString`                                                |
+| Topic              | Convention                                                                                                | Why                                                                                                                |
+| ------------------ | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Positions          | `{ line, character }`, both zero-based, `character` in UTF-16 code units                                  | LSP default (`positionEncoding: utf-16`); Monaco adds 1 on its side                                                |
+| Ranges             | `{ start, end }`, half-open, `end` exclusive                                                              | LSP                                                                                                                |
+| Offsets            | UTF-16 code unit index into the document text                                                             | matches the positions of the TypeScript 7.1 syntax tree, so no conversion layer between TypeScript and the service |
+| Documents          | identified by a `uri` string; the service holds the text                                                  | needed for multi-file (`import`) and for incremental reuse                                                         |
+| Versions           | optional integer per document, monotonic                                                                  | lets adapters drop stale results                                                                                   |
+| Diagnostics source | every diagnostic carries `source: 'typeshade'` or `'typescript'` and a `code`                             | adapters can separate the two, and the Playground can hide TypeScript false positives                              |
+| Line endings       | derived from the line starts of the text (`\n`, `\r\n`, `\r`, U+2028, U+2029), never by splitting on `\n` | CRLF sources were off by one per line in the first version                                                         |
+| Markdown           | hover and completion documentation are Markdown strings                                                   | LSP `MarkupContent`, Monaco `IMarkdownString`                                                                      |
 
 ## 3. Types
 
@@ -565,7 +564,7 @@ a document and the shader files it imports (Rule 3.9), and the cached analysis o
 the analysis of its program. This document's table holds this document's spans only, so the
 hover joins by the declaration: TypeScript resolves the hovered name to a file and an offset,
 and the linker's map (`LinkedProgram.map`) gives the symbol the front end declared there
-(`importedSymbolAt`, `src/language-service/hover.ts`).
+(`importedSymbolOf`, `src/language-service/hover/imported-symbol.ts`).
 
 - It serves an imported field, function, module constant, module variable, override and
   binding, read by name, through a re-export or through `import * as`. `HALF` of
@@ -615,7 +614,7 @@ Function signatures and entry IO are read by `src/compiler/ts/lower/function-sig
 existing signature helpers for compatibility. Class and local-function readers use the signature
 module directly. Inferred entry results are checked by the same module after their bodies settle.
 
-The service owns analysis in `DocumentCacheEntry` (`src/language-service/service.ts`), keyed by
+The service owns analysis in `DocumentAnalyses` (`src/language-service/service/document-analyses.ts`), keyed by
 the document and its import dependencies. Diagnostics, symbols, tokens, hover and output share
 that result. `src/language-service/analysis-cache.test.ts` checks reuse and dependency invalidation;
 this refactor does not add another cache or change diagnostic filtering.
@@ -758,7 +757,7 @@ analysis of its program. The number is the one that program has, which `compile(
 - The join is the declaration, not the name. TypeScript resolves the hovered name to a file and
   an offset. The linker kept, for every span of the linked source, the file and the offsets
   the author wrote (`LinkedProgram.map`, `src/compiler/ts/link.ts`). `linkedFieldAt`
-  (`src/language-service/hover.ts`) finds the field the front end declared there, through
+  (`src/language-service/hover/linked-field.ts`) finds the field the front end declared there, through
   `linkedCompileOf` (`src/compiler/ts/source-file.ts`). A renamed import
   (`import { VsOut as V }`), a re-export, a namespace and a second struct of the same name in
   the importing file each reach the right field.
@@ -805,10 +804,14 @@ it once did. Inside the language service, `getDiagnostics` drops the compiler's 
 the same errors already reach the editor from TypeScript's own syntactic diagnostics, under their
 real `TS1005`-style codes, so a broken paren is never underlined twice.
 
-The TypeScript program is built by a `ts.LanguageServiceHost` whose script snapshots are the
-service's documents plus the ambient lib. `getScriptVersion` follows the document version, so
-TypeScript reuses unchanged files. The TypeShade analysis runs on `program.getSourceFile(uri)`,
-never on a second parse.
+The TypeScript program is one snapshot of the TypeScript 7.1 API (`session/program-snapshot.ts`).
+Its root files are the ambient lib and the service's documents, served as a file layer over a base
+snapshot that holds the ambient lib once. An edit reaches the program through `Snapshot.update`,
+which keeps the syntax tree of every unchanged file. The service disposes its snapshot when its
+last document closes, and a service that its host drops with documents still open disposes it
+after the service is garbage collected, never during a request. A request reads one `ProgramView`
+(`session/program-view.ts`) of that snapshot. The TypeShade analysis takes the document text, its
+file name and its projection marks, and it does not read the program's tree.
 
 ## 6. TypeScript diagnostics that the ambient lib cannot silence
 
@@ -853,7 +856,7 @@ hand-written declarations (see the Playground audit): TS2304 (`builtin` not foun
   generated by a mapped type over template-literal keys made a check about twice as slow. A
   native vector also takes an index, a constant or a value (`v[i]`), as WGSL does. A completion
   lists the components and the prefix swizzles only, since the whole set is 680 names on a
-  `vec4` (`completions.ts`).
+  `vec4` (`completions/entry-filter.ts`).
 - An object literal typed as a class that declares methods (`let rng: Rng = { state: 1 }`) is a
   class's value, which is its fields (Rule 6.9); TypeScript's TS2741 "Property 'next' is
   missing" (TS2739 and TS2740 for more than one) is dropped when every member it finds missing
@@ -872,11 +875,9 @@ hand-written declarations (see the Playground audit): TS2304 (`builtin` not foun
   per-invocation `let calls: u32`, and workgroup memory, `let tile: workgroup<array<f32, 64>>`,
   which takes no initializer, since WGSL gives a `var<workgroup>` none. A kernel writes such a
   variable through an element or a field (`tile[i] = x`), which TypeScript does not count as an
-  assignment to `tile`, and `calls += 1` reads before it writes. TypeScript 5.7 and later report
-  a `let` that no statement assigns as used before being assigned (TS2454) in every function
-  that reads it; 5.6, the version this repository installs, reports nothing. The Playground
-  bundles TypeScript 5.9, and four compute examples would not compile there. The service drops
-  every TS2454. A local read before its first assignment is the compiler's `TS8075` (Rule 7.6,
+  assignment to `tile`, and `calls += 1` reads before it writes. TypeScript 5.7 and later, 7.1
+  included, report a `let` that no statement assigns as used before being assigned (TS2454) in
+  every function that reads it. The service drops every TS2454. A local read before its first assignment is the compiler's `TS8075` (Rule 7.6,
   proposal 0043), which reads TypeScript's rule and also counts an argument an `@out` parameter
   takes as an assignment; the editor shows that sentence in TypeScript's place.
 - WGSL's phony assignment `_ = f(x)` (surface §19, §52) names `_`, which no source of the
@@ -1077,6 +1078,7 @@ each meaning copied from that file's own comment):
 | `TS8069` | `MISPLACED_DIRECTIVE`       | A `"use typeshade"` directive after another top-level statement (Rule 3.1, #200): TypeScript reads a late one as an ordinary string, since a directive is only a leading string-literal statement. Reported on the directive; the rest of the file is still checked. Distinct from `TS8001`, which means no directive at all.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `TS8077` | `KERNEL_WORKGROUP_REDUCES`  | An error on a kernel function with `@workgroup_size([n])` that has a loop which reduces: a reduction always runs in workgroups of 256, so the attribute cannot be honored. The remedy is to remove the attribute, or to put the reduction in a function of its own.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `TS8079` | `HOST_RESERVED_FIELD`       | An error on the declaration of a field, named like a member of its host accessor, of the class of an exported binding that is a host resource (an exported class, not abstract, with the layout): `set` on the class of an exported `uniform<T>` or of an exported storage array's element and on every struct it holds, `needsUpdate` or `dispose` on the class of an exported `uniform<T>` (Rule 6.1, change 0138, Amendment A5, D3). The host reaches each field as a property of the accessor, so such a field has none; the remedy is to rename the field.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `TS8081` | `COMPILER_NOT_INITIALIZED`  | An error at the start of the file when the host has no compiler yet: a browser page, a Worker or another host with no native TypeScript binary, before `initCompiler()` of `typeshade/wasm` resolved (change 0198, Decision 4). Other sentences report a source that nests too deeply for the wasm build, a wasm build that stopped after an internal failure (it starts again by itself), and a missing or wrong wasm build on a host with no native binary. `compile()` and `getDiagnostics` report it with the same text; the other requests of the language service give no answer. The remedy is `await initCompiler()`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `TS8099` | `UNSUPPORTED`               | Catch-all for a diagnostic whose site does not yet deserve its own code; parked past the sequential range instead of at its head. (Codes from TS8038 on are drawn from per-branch blocks, so the sequence has gaps there — `codes.ts` says why.)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 
 ### A local built by vector arithmetic (#162)
@@ -1149,7 +1151,7 @@ An insertion never spans a line break, so the two texts have the same lines. Onl
 document is projected; a file pulled in through `readDocument` is read as written. An open
 document that another document imports is linked into that document's program as TypeScript
 holds it, projected. The service records each file's insertion offsets beside its reader
-(`markProjectedReader` in `src/compiler/ts/abstract-const.ts`), and the linked program reads none of the inserted
+(`markProjectedReader` in `src/compiler/ts/abstract-const/projected.ts`), and the linked program reads none of the inserted
 annotations as written, in an import and in the importing entry, so `compile()` and the editor
 give the same answer with the import open or closed (#1299). A named edit is checked without
 those annotations, as `compile()` reads the files, so the editor names the same edit with the
@@ -1213,10 +1215,11 @@ The ambient file, for either adapter (change 0143):
 Document versions, for either adapter:
 
 - `openDocument` and `updateDocument` take the adapter's version, and the service does not
-  rely on it: the script version TypeScript compares (`TypeshadeHost.getScriptVersion`) is
-  that version plus a store-wide revision that changes whenever the stored text changes, so a
-  text change under a repeated version, or under no version at all, is seen as a change by
-  TypeScript and by the caches of §8 alike. An unchanged text under a new version keeps its
+  rely on it: the version key of a document (`DocumentStore.versionKeyOf`,
+  `src/language-service/session/document-store.ts`) is that version plus a store-wide revision
+  that changes whenever the stored text changes, so a text change under a repeated version, or
+  under no version at all, reaches the TypeScript program as a changed file and the caches of
+  §8 alike. An unchanged text under a new version keeps its
   revision.
 - A file pulled in through `readDocument` gets a version of its own, `imported.<revision>`,
   which cannot collide with an adapter's version; opening that uri in the editor replaces the
@@ -1224,10 +1227,11 @@ Document versions, for either adapter:
 
 ## 8. Incrementality and performance
 
-- One `ts.LanguageService` per service instance; documents are snapshots with versions.
-- What is cached: one entry per document a request has asked about (`service.ts`'s `cache`),
-  holding the front-end analysis of that document (`compileTsSource` over the program's own
-  `ts.SourceFile`, with `emit: false` and `requireDirective: true`) and, once `getDiagnostics`
+- One TypeScript 7.1 program snapshot per service instance; an edit updates it and a request reads
+  one `ProgramView` of it (§5).
+- What is cached: one entry per document a request has asked about (`service/document-analyses.ts`),
+  holding the front-end analysis of that document (`compileTsProgram` over the document text, with
+  `emit: false` and `requireDirective: true`) and, once `getDiagnostics`
   has asked for them, the merged TypeScript and TypeShade diagnostics. `getDiagnostics`,
   `getDocumentSymbols`, `getSemanticTokens`, `getHover` and `getCompiledOutput` all read that
   one analysis, so an editor refresh that asks for all of them lowers the document once, not
@@ -1238,10 +1242,16 @@ Document versions, for either adapter:
   `analysis-cache.test.ts` counts the runs through `createTypeshadeLanguageServiceWith`, a
   variant of the factory that takes the analysis function as a parameter; it is not exported
   from the subpath.
+- One tree, many runs: TypeScript 7.1 hands one `SourceFile` to every snapshot that holds the
+  same text under the same name, so the editor's analysis and a `compile()` of that text read
+  the same tree. Each run starts from no state of an earlier run on it
+  (`src/compiler/ts/source-file/run-state.ts`, emptied by `beginSourceRun`), and an entry whose
+  tree another run used after its own is analysed again (`lastRunOf`), because the hover reads
+  side tables keyed by the tree.
 - How it invalidates: the entry is keyed by `dependencyKey(uri)`, the document's own script
   version followed by the version of every document it imports, transitively, each specifier
-  resolved through the host's own import rule (`TypeshadeHost.resolveImportUri`, the method
-  `resolveModuleNameLiterals` also uses) over every module reference in the file: the static
+  resolved through the host's own import rule (`Workspace.resolveImportUri`, the method that
+  also builds the program's module resolutions) over every module reference in the file: the static
   `import`/`export ... from` declarations, an `import("...")` type, a dynamic `import("...")`
   call and an `import x = require("...")`, the same references the TypeScript program
   resolves. A request whose key differs from the stored one recomputes; `openDocument`,
@@ -1249,7 +1259,7 @@ Document versions, for either adapter:
   or closing an imported document refreshes the importing document's diagnostics on its next
   request without that document being touched: an edited import carries a new revision (§7);
   a closed one is re-read through `readDocument` when the host has one, under a new revision
-  again, and otherwise drops to `getScriptVersion`'s `'0'`; each changes the key. An
+  again, and otherwise drops to the version key `'0'`; each changes the key. An
   unresolvable specifier contributes nothing to the key; TypeScript reports it from the
   importing file, whose version the key already carries. A package's `package.json` is read once
   until the store next changes, so a package installed while a document is open is found at the
@@ -1304,19 +1314,19 @@ Document versions, for either adapter:
   `dist/src/language-service/index.js` + `.d.ts`, and the manifest inside the npm tarball —
   derived from this same `exports` map by `scripts/publish-manifest.ts` — points the subpath
   there. In the repository and for a submodule consumer the subpath still resolves to source.
-- `typescript` is a `peerDependencies` entry, and as of the packaging work it is `>=5.0.0 <6`
-  (`<7` since CI runs TypeScript 6.0.3 too, #259) and NO LONGER optional. The `peerDependenciesMeta` optional flag was written on the premise
-  that "a consumer that never touches `./language-service` installs nothing extra", and that
-  premise is false: `src/compiler/ts/source-file.ts` imports `typescript` at module scope and
-  `src/index.ts` re-exports `compile` from it, so a bare `import { emitModule } from 'typeshade'`
-  loads the parser too. Measured on an installed tarball with no `typescript` present:
-  `ERR_MODULE_NOT_FOUND: Cannot find package 'typescript' imported from
-dist/src/compiler/ts/source-file.js`. npm installs a required peer automatically, so
-  `npm install typeshade` now yields a working package. The upper bound is measured as well —
-  npm resolved `>=5.0.0` to TypeScript 7.0.2, whose default export carries no `SyntaxKind`, and
-  the package threw `Cannot read properties of undefined (reading 'PlusToken')` at module load.
-  `AGENTS.md` no longer claims "no runtime dependencies"; the IR and the backends still have
-  none, and the `"use typeshade"` front end is the exception.
+- `typescript` is a `dependencies` entry at `7.1.2` (change 0198). It was a required peer
+  (`>=5.0.0 <6`, then `>=5.6.3 <7`) and, before the packaging work, an optional one. The optional flag
+  rested on the premise that "a consumer that never touches `./language-service` installs nothing
+  extra", and that premise is false: `src/compiler/ts/source-file.ts` loads the front end at module
+  scope and `src/index.ts` re-exports `compile` from it, so a bare
+  `import { emitModule } from 'typeshade'` loads it too. Measured on an installed tarball with no
+  `typescript` present: `ERR_MODULE_NOT_FOUND: Cannot find package 'typescript' imported from
+dist/src/compiler/ts/source-file.js`. A direct dependency installs the front end with the
+  package and pins its version, so the package never reads the `typescript` of the consumer's
+  project. The consumer's own TypeScript, 5.9, 6.0 or 7.1, changes only how that project's `tsc`
+  type-checks `shade.d.ts` and the declarations; the CI job `consumer-types` checks that on 5.9.3,
+  6.0.3 and 7.1.2. `AGENTS.md` no longer claims "no runtime dependencies"; the IR and the backends
+  still have none, and the `"use typeshade"` front end is the exception.
 - Landed since: the ambient declarations ship as a file too. `scripts/emit-shade-dts.ts` writes
   `dist/shade.d.ts` out of the `SHADE_DTS` string (`ambient.ts`, still the only authority) at
   build time, and the types-only subpath `typeshade/shade` resolves to it, so a `tsc` user
@@ -1345,7 +1355,7 @@ dist/src/compiler/ts/source-file.js`. npm installs a required peer automatically
    `@builtin`/`@location` (`STRUCT_FIELD_MISSING_ATTR`, which change 0135 keeps for a compute
    entry alone); all surfaced as coded diagnostics (§6).
 6. **Partly done: packaging.** The `./language-service` exports subpath, the `typescript`
-   peer dependency, the built `dist/` and the shipped `dist/shade.d.ts` behind the
+   dependency, the built `dist/` and the shipped `dist/shade.d.ts` behind the
    `typeshade/shade` subpath have landed (§9). Still missing: an npm publish.
 7. **Not started: Monaco adapter** in the site, replacing the Playground's inline logic; the
    Playground pins the published package or the public subpath, never a deep path.

@@ -1,7 +1,7 @@
 // Implements: Rule 6.2, an atomic builtin on a read binding (docs/language-design.md; traced in reqs/).
 
 import { logicalTypeKey as typeKey } from '../optional.js';
-import ts from 'typescript';
+import type { CallExpression, Node, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { i32T, u32T, vec2uT } from '../../../core/ir/types.js';
@@ -16,8 +16,8 @@ import { builtinResultType } from '../../../core/builtins/resolve.js';
 
 function pushDiag(
   diagnostics: TsCompilerDiagnostic[],
-  sourceFile: ts.SourceFile,
-  node: ts.Node,
+  sourceFile: SourceFile,
+  node: Node,
   message: string,
   code: TsCode,
 ): void {
@@ -32,8 +32,8 @@ export function atomicWithin(t: ShaderType): Extract<ShaderType, { kind: 'atomic
 
 export function refuseAtomicDeclaration(
   t: ShaderType | undefined,
-  node: ts.Node,
-  sourceFile: ts.SourceFile,
+  node: Node,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   where: string,
 ): boolean {
@@ -59,8 +59,8 @@ export function refuseAtomicDeclaration(
 
 export function refuseBareAtomic(
   t: ShaderType,
-  node: ts.Node,
-  sourceFile: ts.SourceFile,
+  node: Node,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
@@ -82,8 +82,8 @@ const locationRoot = (e: Expr): Expr =>
 
 export function lowerAtomicCall(
   name: string,
-  node: ts.CallExpression,
-  sourceFile: ts.SourceFile,
+  node: CallExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {

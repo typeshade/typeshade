@@ -5,9 +5,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import ts from 'typescript';
+import { ScriptTarget } from 'typescript/ast';
+import { ModuleKind, ModuleResolutionKind } from 'typescript/sync';
 import { hostFace } from './host-face.js';
-import { tscDiagnostics } from '../../core/testing/tsc-diagnostics.js';
+import { tscDiagnostics } from '../../testing/tsc-diagnostics.js';
 
 const VIEW_RUNTIME = resolve(__dirname, '../../runtime/host/runtime.ts');
 const RUNTIME = resolve(__dirname, '../../runtime.ts');
@@ -94,7 +95,7 @@ const BODIES = {
 type Case = keyof typeof BODIES;
 const checked = new Map<Case, string[]>();
 
-beforeAll(async () => {
+beforeAll(() => {
   const dir = mkdtempSync(join(tmpdir(), 'typeshade-typed-'));
   dirs.push(dir);
   writeFileSync(join(dir, 'mesh.shade.ts'), MESH);
@@ -108,12 +109,12 @@ beforeAll(async () => {
     files.set(file, errors);
     checked.set(name, errors);
   }
-  const diagnostics = await tscDiagnostics([...files.keys()], {
+  const diagnostics = tscDiagnostics([...files.keys()], {
     strict: true,
     noEmit: true,
-    target: ts.ScriptTarget.ES2022,
-    module: ts.ModuleKind.ESNext,
-    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    target: ScriptTarget.ES2022,
+    module: ModuleKind.ESNext,
+    moduleResolution: ModuleResolutionKind.Bundler,
     allowImportingTsExtensions: true,
     moduleSuffixes: ['.typeshade', ''],
     lib: ['lib.es2022.d.ts', 'lib.dom.d.ts'],

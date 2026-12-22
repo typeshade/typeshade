@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { SourceFile } from 'typescript/ast';
 import type { FuncDecl, ModuleDecl, ShaderType, Stmt } from '../../../core/ir/index.js';
 import { eachStmtExpr } from '../../../core/ir/visit.js';
 import type { SourceSpan } from '../../../core/ir/span.js';
@@ -15,7 +15,7 @@ type Where = {
 
 export function arrayLimitDiagnostics(
   m: ModuleDecl,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   symbols: readonly DeclaredSymbol[],
 ): TsCompilerDiagnostic[] {
   const structs: Structs = new Map(m.structs.map((s) => [s.name, s]));

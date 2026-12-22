@@ -1,7 +1,27 @@
 // Verifies: Rule 12.7
-import { describe, expect, it } from 'bun:test';
+import { afterEach, describe, expect, it } from 'bun:test';
+import { compile } from '../../compiler/ts/compile.js';
 import { bothHalves, bothRefuse, bothTake } from '../../testing/both-halves.js';
 import { createTypeshadeLanguageService } from '../service.js';
+
+const toClose: (() => void)[] = [];
+
+afterEach(() => {
+  for (const close of toClose.splice(0)) close();
+});
+
+const closingService = (
+  ...host: Parameters<typeof createTypeshadeLanguageService>
+): ReturnType<typeof createTypeshadeLanguageService> => {
+  const service = createTypeshadeLanguageService(...host);
+  return {
+    ...service,
+    openDocument: (uri, text, version) => {
+      toClose.push(() => service.closeDocument(uri));
+      service.openDocument(uri, text, version);
+    },
+  };
+};
 
 const CONSTANTS = `const A = 4;
 const B = 3;
@@ -59,7 +79,7 @@ describe('the editor takes a constant length whose type is no literal', () => {
   });
 
   it('a file that imports, in each place and in a generic body of two element types', () => {
-    const service = createTypeshadeLanguageService();
+    const service = closingService();
     service.openDocument('file:///size.shade.ts', '"use typeshade";\nexport const K = 4;\n');
     const open = 'file:///importing.shade.ts';
     service.openDocument(
@@ -167,7 +187,7 @@ function g(): void { const n = 12; ${refilled('n')} }
   });
 
   it('keeps the sentence of an imported file out of the open one', () => {
-    const service = createTypeshadeLanguageService();
+    const service = closingService();
     service.openDocument(
       'file:///lib.shade.ts',
       `"use typeshade";
@@ -193,7 +213,7 @@ function f(): void { h(); const K = 6;
   });
 
   it('quotes the written text in the diagnostics of a compiled output, the imported ones too', () => {
-    const service = createTypeshadeLanguageService();
+    const service = closingService();
     const lib = 'file:///quoted-lib.shade.ts';
     const open = 'file:///quoted.shade.ts';
     service.openDocument(
@@ -226,7 +246,7 @@ export function own(): f32 { return g<f32>(1.); }
 import { g } from "./generic-lib.shade.ts";
 export function f(): f32 { return g<u32>(1); }
 `;
-    const service = createTypeshadeLanguageService();
+    const service = closingService();
     service.openDocument('file:///generic-lib.shade.ts', lib);
     service.openDocument('file:///caller.shade.ts', source);
     const messages = service.getDiagnostics('file:///caller.shade.ts').map((d) => d.message);
@@ -239,7 +259,7 @@ export function f(): f32 { return g<u32>(1); }
   it('reads an imported file again when its open document closes', () => {
     const lib = 'file:///closed-lib.shade.ts';
     const open = 'file:///reader.shade.ts';
-    const service = createTypeshadeLanguageService({
+    const service = closingService({
       readDocument: (name) => (name === lib ? '"use typeshade";\nexport let K = 4;\n' : undefined),
     });
     service.openDocument(
@@ -264,7 +284,7 @@ export function f(): f32 { const x = new Float32Array(K); return x[0]; }
   return a[i] + b[i];`,
     );
     const uri = 'a.shade.ts';
-    const service = createTypeshadeLanguageService();
+    const service = closingService();
     service.openDocument(uri, source);
     const from = service.positionAt(uri, source.indexOf('length: N'));
     const found = service.getReferences(uri, from).filter((r) => r.uri === uri);
@@ -288,7 +308,7 @@ export function f(): f32 { const x = new Float32Array(K); return x[0]; }
     const source = inFunction(
       'const xs = Array.from({ length }, (_, j) => f32(j));\n  return xs[i];',
     );
-    const service = createTypeshadeLanguageService();
+    const service = closingService();
     service.openDocument(uri, source);
     const range = (at: number) => ({
       start: service.positionAt(uri, at),
@@ -309,7 +329,7 @@ export function f(): f32 { const x = new Float32Array(K); return x[0]; }
     const source = inFunction(
       'const xs = Array.from({ length: N }, (_, j) => f32(j));\n  return xs[i];',
     );
-    const service = createTypeshadeLanguageService();
+    const service = closingService();
     service.openDocument(uri, source);
     const name = source.indexOf('length: N');
     for (const at of [name + 1, name + 'length'.length, name + 'length: N'.length]) {
@@ -341,7 +361,7 @@ export function f(): f32 { const x = new Float32Array(K); return x[0]; }
       'return f32(Array.from({ length: U }, () => new S()).length);',
       'class S { a: f32 = 1.0 }',
     );
-    const service = createTypeshadeLanguageService();
+    const service = closingService();
     service.openDocument(uri, source);
     const edits = service.rename(
       uri,
@@ -352,5 +372,40 @@ export function f(): f32 { const x = new Float32Array(K); return x[0]; }
       source.indexOf('class S') + 6,
       source.indexOf('S()'),
     ]);
+  });
+});
+
+describe('the size of a length belongs to one run of a text', () => {
+  const uri = '/p/entry.shade.ts';
+  const text = `"use typeshade";
+import { N } from "./size.shade.ts";
+export function f(i: i32): f32 {
+  const xs = new Array(N * 2).fill(0.5);
+  return xs[i];
+}
+`;
+  const library = (size: number): string => `"use typeshade";\nexport const N = ${size};\n`;
+  const readFor = (size: number) => (name: string) =>
+    name === '/p/size.shade.ts' ? library(size) : undefined;
+
+  it('gives the compiler and two editors that hold the same text their own size', () => {
+    const shown = [3, 5].map((size) => {
+      const service = closingService({ readDocument: readFor(size) });
+      service.openDocument(uri, text);
+      return () => [
+        service.getDiagnostics(uri),
+        service.getHover(uri, service.positionAt(uri, text.indexOf('xs =')))?.contents,
+      ];
+    });
+    const emitted = (size: number): string | undefined =>
+      compile(text, { fileName: uri, readDocument: readFor(size) }).wgsl;
+    for (let round = 0; round < 2; round++) {
+      expect(shown.map((show) => show())).toEqual([
+        [[], expect.stringContaining('array<f32, 6>')],
+        [[], expect.stringContaining('array<f32, 10>')],
+      ]);
+      expect(emitted(3)).toContain('array<f32, 6>');
+      expect(emitted(5)).toContain('array<f32, 10>');
+    }
   });
 });

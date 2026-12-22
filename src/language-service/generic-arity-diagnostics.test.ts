@@ -1,7 +1,7 @@
 // Verifies: Rule 12.4, Rule 12.5, Rule 12.7 (docs/language-design.md; traced in reqs/).
+import { analysisOf } from './diagnostics-fixtures.js';
 import { describe, expect, it } from 'bun:test';
 import { compile } from '../compiler/ts/compile.js';
-import { compileTsSource } from '../compiler/ts/source-file.js';
 import { checkDocuments } from './check.js';
 import { mergeDiagnostics } from './diagnostics.js';
 import { analyzeSourceFile, createTypeshadeLanguageServiceWith } from './service.js';
@@ -184,7 +184,7 @@ describe('generic type-argument arity is merged only with its compiler refusal',
 
 describe('generic arity merging requires the same error and exact call', () => {
   const source = run(id, 'id<f32, i32>(id<f32, i32>(1.))');
-  const analysis = compileTsSource(source, { fileName: URI, emit: false });
+  const analysis = analysisOf(source, URI);
   const make = (code: string | number, start: number, length: number): TypeshadeDiagnostic => ({
     uri: URI,
     range: {
@@ -207,7 +207,7 @@ describe('generic arity merging requires the same error and exact call', () => {
     'id<f32, i32>(id<f32, i32>(1.))'.length,
   );
   const merge = (t = typescript, c = compiler, a: typeof analysis | undefined = analysis) =>
-    mergeDiagnostics(analysis.sourceFile, [t], [c], a, undefined);
+    mergeDiagnostics(analysis.tree, [t], [c], a, undefined);
 
   it('merges matching error codes at the type list and whole call', () => {
     expect(merge()).toEqual([compiler]);
@@ -253,12 +253,10 @@ describe('generic arity merging requires the same error and exact call', () => {
   });
   it('keeps diagnostics without compiler analysis', () => {
     expect(
-      mergeDiagnostics(analysis.sourceFile, [typescript], [compiler], undefined, undefined),
+      mergeDiagnostics(analysis.tree, [typescript], [compiler], undefined, undefined),
     ).toHaveLength(2);
   });
   it('keeps diagnostics when the analysis is stale', () => {
-    expect(
-      merge(typescript, compiler, compileTsSource(source + '\n', { fileName: URI, emit: false })),
-    ).toHaveLength(2);
+    expect(merge(typescript, compiler, analysisOf(source + '\n', URI))).toHaveLength(2);
   });
 });

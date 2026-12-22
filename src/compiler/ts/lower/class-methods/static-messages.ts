@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { SourceFile } from 'typescript/ast';
 import { classOfStruct, type LoweringScope } from '../../context.js';
 import { staticMemberNames, unknownNameSentence } from '../../unknown-names.js';
 
@@ -6,7 +6,7 @@ export function noStaticFunction(
   name: string,
   member: string,
   scope: LoweringScope,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
 ): string {
   return unknownNameSentence(`"${name}" has no static function "${member}".`, member, [
     [name, ...scope.ancestorsOf(name)].flatMap((c) => staticMemberNames(c, sourceFile)),

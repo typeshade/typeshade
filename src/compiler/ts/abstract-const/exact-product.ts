@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
 import { CONGRUENT, INCONGRUENT, UNPROVEN, widthOf, type Reading } from './reading.js';
 
 const EXACT_BITS = 53;
@@ -51,39 +51,39 @@ export const productBesideTypedStaysExact = (x: Reading, peer: string | undefine
   exactWith([x], peerBits(peer));
 
 const INT32_RESULT = new Set([
-  ts.SyntaxKind.BarToken,
-  ts.SyntaxKind.AmpersandToken,
-  ts.SyntaxKind.CaretToken,
-  ts.SyntaxKind.LessThanLessThanToken,
-  ts.SyntaxKind.GreaterThanGreaterThanToken,
+  SyntaxKind.BarToken,
+  SyntaxKind.AmpersandToken,
+  SyntaxKind.CaretToken,
+  SyntaxKind.LessThanLessThanToken,
+  SyntaxKind.GreaterThanGreaterThanToken,
 ]);
 
-function widthAfter(k: ts.SyntaxKind, xs: readonly Reading[]): number | undefined {
+function widthAfter(k: SyntaxKind, xs: readonly Reading[]): number | undefined {
   if (INT32_RESULT.has(k)) return 32;
   const widths = xs.map(widthOf);
   if (!widths.every((w) => w !== undefined)) return undefined;
-  return k === ts.SyntaxKind.AsteriskToken
+  return k === SyntaxKind.AsteriskToken
     ? widths.reduce((a, b) => a + b, 0)
     : Math.max(...widths) + 1;
 }
 
-const unprovenAfter = (k: ts.SyntaxKind, xs: readonly Reading[]): Reading => {
+const unprovenAfter = (k: SyntaxKind, xs: readonly Reading[]): Reading => {
   const bits = widthAfter(k, xs);
   return bits === undefined ? UNPROVEN : bits > EXACT_BITS ? INCONGRUENT : { ...UNPROVEN, bits };
 };
 
-export const unprovenPair = (k: ts.SyntaxKind, a: Reading, b: Reading): Reading =>
+export const unprovenPair = (k: SyntaxKind, a: Reading, b: Reading): Reading =>
   a.incongruent === true ||
   b.incongruent === true ||
-  (k === ts.SyntaxKind.AsteriskToken && !productStaysExact(a, b))
+  (k === SyntaxKind.AsteriskToken && !productStaysExact(a, b))
     ? INCONGRUENT
     : unprovenAfter(k, [a, b]);
 
-export const unprovenBesideTyped = (k: ts.SyntaxKind, xs: readonly Reading[]): Reading =>
+export const unprovenBesideTyped = (k: SyntaxKind, xs: readonly Reading[]): Reading =>
   xs.some(
     (x) =>
       x.incongruent === true ||
-      (k === ts.SyntaxKind.AsteriskToken && !productBesideTypedStaysExact(x, undefined)),
+      (k === SyntaxKind.AsteriskToken && !productBesideTypedStaysExact(x, undefined)),
   )
     ? INCONGRUENT
     : INT32_RESULT.has(k)
@@ -126,7 +126,7 @@ export function unsettled(widths: readonly number[], executions: number): Readin
 }
 
 export const incongruentBesideTyped = (
-  k: ts.SyntaxKind,
+  k: SyntaxKind,
   besideTyped: readonly Reading[],
   differing: boolean,
   peer: string | undefined,
@@ -135,11 +135,11 @@ export const incongruentBesideTyped = (
   besideTyped.some(
     (x) =>
       incongruentReading(x) ||
-      (k === ts.SyntaxKind.AsteriskToken && differing && !productBesideTypedStaysExact(x, peer)),
+      (k === SyntaxKind.AsteriskToken && differing && !productBesideTypedStaysExact(x, peer)),
   );
 
-export const congruentPair = (k: ts.SyntaxKind, a: Reading, b: Reading): Reading =>
-  k === ts.SyntaxKind.AsteriskToken && !productStaysExact(a, b) ? INCONGRUENT : CONGRUENT;
+export const congruentPair = (k: SyntaxKind, a: Reading, b: Reading): Reading =>
+  k === SyntaxKind.AsteriskToken && !productStaysExact(a, b) ? INCONGRUENT : CONGRUENT;
 
 export function withoutUnverifiedEdit<T extends { readonly readings: object }>(
   info: T,

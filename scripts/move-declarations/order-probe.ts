@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { parseSourceFile } from '../../src/compiler/ts/program/source-file.js';
 import type { OrderEvidence } from '../move-purity/check-move.js';
 import { cleanTest } from '../move-purity/clean-files.js';
 import type { Link } from '../move-purity/module-links.js';
@@ -9,7 +9,7 @@ export interface OrderProbe {
 }
 
 function linkTexts(path: string, text: string): string[] {
-  const file = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
+  const file = parseSourceFile(path, text);
   return file.statements.filter(isModuleLink).map((statement) => statement.getText(file));
 }
 

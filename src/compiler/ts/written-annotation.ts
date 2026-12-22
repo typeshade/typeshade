@@ -1,13 +1,15 @@
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type { Node, SignatureDeclaration, SourceFile, TypeNode } from 'typescript/ast';
+import { isArrayTypeNode } from 'typescript/ast/is';
 import { projectedAnnotationStarts } from './abstract-const.js';
 
-export const isInferredNumberType = (type: ts.TypeNode): boolean =>
-  type.kind === ts.SyntaxKind.NumberKeyword ||
-  (ts.isArrayTypeNode(type) && type.elementType.kind === ts.SyntaxKind.NumberKeyword);
+export const isInferredNumberType = (type: TypeNode): boolean =>
+  type.kind === SyntaxKind.NumberKeyword ||
+  (isArrayTypeNode(type) && type.elementType.kind === SyntaxKind.NumberKeyword);
 
 export function hasNoWrittenType(
-  decl: { readonly type?: ts.TypeNode; readonly name: ts.Node },
-  sourceFile: ts.SourceFile,
+  decl: { readonly type?: TypeNode; readonly name: Node },
+  sourceFile: SourceFile,
 ): boolean {
   return (
     decl.type === undefined ||
@@ -16,11 +18,8 @@ export function hasNoWrittenType(
   );
 }
 
-export function hasNoWrittenResult(
-  fn: ts.SignatureDeclaration,
-  sourceFile: ts.SourceFile,
-): boolean {
-  if (fn.type === undefined || fn.type.kind === ts.SyntaxKind.NumberKeyword) return true;
+export function hasNoWrittenResult(fn: SignatureDeclaration, sourceFile: SourceFile): boolean {
+  if (fn.type === undefined || fn.type.kind === SyntaxKind.NumberKeyword) return true;
   const starts = projectedAnnotationStarts(sourceFile);
   if (starts === undefined) return false;
   const colon = sourceFile.text.lastIndexOf(':', fn.type.getStart(sourceFile));

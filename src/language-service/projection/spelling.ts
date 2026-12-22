@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { Expression, Node } from 'typescript/ast';
 import type { ShaderType } from '../../core/ir/types.js';
 import { authorTypeText } from '../../compiler/ts/context.js';
 import { optionalInner } from '../../compiler/ts/optional.js';
@@ -30,10 +30,10 @@ export function memberSpelling(type: ShaderType): string | undefined {
 
 export function sizedArraySpelling(
   type: ShaderType | undefined,
-  field: ts.Node | undefined,
+  field: Node | undefined,
 ): string | undefined {
   if (type?.kind !== 'array' || type.size === undefined) return undefined;
-  const initializer = (field as { readonly initializer?: ts.Expression } | undefined)?.initializer;
+  const initializer = (field as { readonly initializer?: Expression } | undefined)?.initializer;
   if (
     field !== undefined &&
     (initializer === undefined || !isArrayConstructorExpression(initializer))

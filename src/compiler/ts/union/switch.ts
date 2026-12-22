@@ -1,6 +1,7 @@
 // Implements: Rule 7.10 (docs/language-design.md; traced in reqs/).
 
-import ts from 'typescript';
+import type { Node, SourceFile, Statement, SwitchStatement } from 'typescript/ast';
+import { isDefaultClause, isStringLiteralLikeNode } from 'typescript/ast/is';
 import type { Expr, Stmt } from '../../../core/ir/nodes.js';
 import { u32T } from '../../../core/ir/types.js';
 import type { LoweringScope } from '../context.js';
@@ -17,12 +18,12 @@ import { unionMembers } from './registry.js';
 
 interface Group {
   readonly tags: number[];
-  readonly body: readonly ts.Statement[];
+  readonly body: readonly Statement[];
 }
 
 export function lowerUnionSwitch(
-  node: ts.SwitchStatement,
-  sourceFile: ts.SourceFile,
+  node: SwitchStatement,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt | undefined | 'not-a-union-switch' {
@@ -41,15 +42,15 @@ export function lowerUnionSwitch(
   const taken = new Set<number>();
   const groups: Group[] = [];
   let pending: number[] = [];
-  let defaultBody: readonly ts.Statement[] | undefined;
+  let defaultBody: readonly Statement[] | undefined;
   let refused = false;
-  const refuse = (at: ts.Node, sentence: string): void => {
+  const refuse = (at: Node, sentence: string): void => {
     refused = true;
     pushDiag(diagnostics, sourceFile, at, sentence, TS_CODES.SWITCH_CASE);
   };
   const clauses = node.caseBlock.clauses;
   for (const [index, clause] of clauses.entries()) {
-    const isDefault = ts.isDefaultClause(clause);
+    const isDefault = isDefaultClause(clause);
     if (fallsIntoABody(clauses, index)) {
       refuse(
         isDefault ? (clause.getFirstToken(sourceFile) ?? clause) : clause.expression,
@@ -69,7 +70,7 @@ export function lowerUnionSwitch(
       continue;
     }
     const label = skip(clause.expression);
-    if (!ts.isStringLiteralLike(label)) {
+    if (!isStringLiteralLikeNode(label)) {
       refuse(
         clause.expression,
         `A switch over a union takes string labels: the words of "typeof" or the values of a ` +
@@ -88,7 +89,7 @@ export function lowerUnionSwitch(
   if (pending.length > 0) groups.push({ tags: pending, body: [] });
   if (refused) return undefined;
   const tag: Expr = { op: 'member', type: u32T, base: settled, field: 'tag' };
-  const lowerBody = (statements: readonly ts.Statement[]): Stmt[] => {
+  const lowerBody = (statements: readonly Statement[]): Stmt[] => {
     const body = scope.lower.statements(statements, sourceFile, scope, diagnostics);
     if (body.length > 0 && body[body.length - 1]!.s === 'break') body.pop();
     return body;

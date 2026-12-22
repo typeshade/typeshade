@@ -1,4 +1,16 @@
-import type ts from 'typescript';
+import type {
+  AccessorDeclaration,
+  ArrowFunction,
+  ClassDeclaration,
+  ClassLikeDeclaration,
+  ConstructorDeclaration,
+  Expression,
+  FunctionExpression,
+  InterfaceDeclaration,
+  MethodDeclaration,
+  ObjectLiteralExpression,
+  TypeLiteralNode,
+} from 'typescript/ast';
 import type { StructDecl } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import type { KeywordAccess } from './class-names/member-modifiers.js';
@@ -24,7 +36,7 @@ export type CollectedStruct = {
   readonly bases?: readonly string[];
   readonly binding?: ReadonlyMap<string, ShaderType>;
   readonly abstract?: true;
-  readonly classNode?: ts.ClassDeclaration;
+  readonly classNode?: ClassDeclaration;
   readonly privateFields?: ReadonlyMap<string, PrivateField>;
   readonly withheld?: ReadonlySet<string>;
   readonly withheldFunctions?: ReadonlySet<string>;
@@ -33,29 +45,33 @@ export type CollectedStruct = {
   readonly staticHolder?: string;
 };
 
-export type ReadonlyOwner = ts.ClassLikeDeclaration | ts.InterfaceDeclaration | ts.TypeLiteralNode;
+export type ReadonlyOwner = ClassLikeDeclaration | InterfaceDeclaration | TypeLiteralNode;
 
 export interface RestrictedField {
   readonly access: KeywordAccess;
-  readonly owner: ts.ClassLikeDeclaration;
+  readonly owner: ClassLikeDeclaration;
 }
 
 export interface PrivateField {
   readonly written: string;
-  readonly owner: ts.ClassLikeDeclaration;
+  readonly owner: ClassLikeDeclaration;
 }
 
 export interface FieldInit {
   readonly name: string;
   readonly type: ShaderType;
-  readonly init: ts.Expression;
+  readonly init: Expression;
 }
 
+export type FieldFunction = ArrowFunction | FunctionExpression;
+
+export type ClassMethod = MethodDeclaration | FieldFunction;
+
 export interface ClassMembers {
-  readonly node: ts.ClassDeclaration;
-  readonly methods: readonly ts.MethodDeclaration[];
-  readonly accessors: readonly ts.AccessorDeclaration[];
-  readonly ctor: ts.ConstructorDeclaration | undefined;
+  readonly node: ClassDeclaration | ObjectLiteralExpression;
+  readonly methods: readonly ClassMethod[];
+  readonly accessors: readonly AccessorDeclaration[];
+  readonly ctor: ConstructorDeclaration | undefined;
   readonly fieldInits: readonly FieldInit[];
   readonly paramProps: readonly string[];
 }
