@@ -173,6 +173,24 @@ function isInlinable(m: ModuleDecl, f: FuncDecl, requireMultiStatement: boolean)
   return true;
 }
 
+function liftedNames(
+  locals: ReadonlySet<string>,
+  prefix: string,
+  temps: readonly string[],
+): ReadonlyMap<string, string> {
+  const taken = new Set(temps);
+  const names = new Map<string, string>();
+  for (const local of locals) {
+    const plain = `${prefix}${local.replace(/^_+/, '')}`;
+    const stem = plain.endsWith('_') ? plain : `${plain}_`;
+    let fresh = plain;
+    for (let n = 1; taken.has(fresh); n++) fresh = `${stem}${n}`;
+    taken.add(fresh);
+    names.set(local, fresh);
+  }
+  return names;
+}
+
 export function inlineLinearFn(m: ModuleDecl, name: string, counter: { n: number }): ModuleDecl {
   const target = m.funcs.find((f) => f.name === name);
   const lb = target && liftableBody(target);
@@ -202,12 +220,9 @@ export function inlineLinearFn(m: ModuleDecl, name: string, counter: { n: number
         lifted.push({ s: 'let', name: argTmp, expr: x.args[i]! });
         subst.set(param.name, { op: 'varref', type: param.type, name: argTmp });
       });
-      const localRen = new Map<string, string>();
-      const locals = declaredNamesDeep(lb.prelude);
-      for (const name of locals) {
-        const bare = name.replace(/^_/, '');
-        localRen.set(name, `${p}${bare !== name && locals.has(bare) ? name : bare}`);
-      }
+      const retTmp = `${p}ret`;
+      const temps = [retTmp, ...target.params.map((_, i) => `${p}a${i}`)];
+      const localRen = liftedNames(declaredNamesDeep(lb.prelude), p, temps);
       const rw = (ex: Expr): Expr =>
         mapExpr(ex, (y) => {
           if (y.op === 'param' || y.op === 'varref') {
@@ -217,7 +232,6 @@ export function inlineLinearFn(m: ModuleDecl, name: string, counter: { n: number
           return y;
         });
       for (const st of lb.prelude) lifted.push(renameStmt(st, localRen, rw));
-      const retTmp = `${p}ret`;
       lifted.push({ s: 'let', name: retTmp, expr: rw(lb.ret) });
       return { op: 'varref', type: target.ret, name: retTmp };
     });
