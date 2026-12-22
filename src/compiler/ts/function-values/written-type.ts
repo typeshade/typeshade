@@ -6,6 +6,8 @@ import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { makeDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import { voidT } from '../../../core/ir/types.js';
+import { optionalDeclaredType } from '../optional.js';
+import { authorTypeText } from '../context.js';
 import { functionValueT } from './registry.js';
 
 export function mapFunctionTypeNode(
@@ -27,15 +29,36 @@ export function mapFunctionTypeNode(
     return undefined;
   };
   const params: ShaderType[] = [];
+  const omittable: boolean[] = [];
+  let rest: ShaderType | undefined;
   for (const p of node.parameters) {
     if (p.type === undefined) return refuse(p, 'each parameter must write its type');
-    if (p.questionToken !== undefined || p.dotDotDotToken !== undefined) {
-      return refuse(p, 'a function value takes plain parameters');
+    if (p.dotDotDotToken !== undefined) {
+      if (!ts.isArrayTypeNode(p.type)) {
+        return refuse(p, 'a rest parameter is written "...name: T[]"');
+      }
+      rest = mapOne(p.type.elementType);
+      if (rest === undefined) return undefined;
+      continue;
     }
-    const mapped = mapOne(p.type);
+    const mapped = optionalDeclaredType(
+      mapOne(p.type),
+      p.questionToken,
+      `parameter "${p.name.getText(sourceFile)}?" of "${text}"`,
+      sourceFile,
+      diagnostics ?? [],
+      authorTypeText,
+    );
     if (mapped === undefined) return undefined;
     params.push(mapped);
+    omittable.push(p.questionToken !== undefined);
   }
   const ret = node.type.kind === ts.SyntaxKind.VoidKeyword ? voidT : mapOne(node.type);
-  return ret === undefined ? undefined : functionValueT({ params, ret });
+  if (ret === undefined) return undefined;
+  return functionValueT({
+    params,
+    ret,
+    ...(omittable.some(Boolean) ? { omittable } : {}),
+    ...(rest === undefined ? {} : { rest }),
+  });
 }

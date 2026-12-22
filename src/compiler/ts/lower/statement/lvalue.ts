@@ -5,6 +5,7 @@ import {
   dropsRecoveredUse,
   irNameOf,
   readOnlyPhrase,
+  refusesWrite,
   writableRemedy,
   writeRules,
 } from '../../context.js';
@@ -117,7 +118,7 @@ export function lowerLValue(
   }
   const rules = writeRules(binding);
   if (!rules.mutable && into && rules.toVar !== undefined) rules.toVar();
-  if (!rules.mutable) {
+  if (refusesWrite(rules, into)) {
     if (
       into &&
       rules.kind === 'local' &&

@@ -166,12 +166,6 @@ describe('issue 1331: a u32 tree variable keeps two readings through a store and
         READ,
       243,
     ],
-    [
-      'a while loop',
-      'let acc = 1;\n  let k = 0;\n  while (k < 5) {\n    k = k + 1;\n    acc = acc * 3;\n  }\n  ' +
-        READ,
-      243,
-    ],
   ] as const)(
     'owner decision of 2026-11-18: a variable stored in a loop states no numbers: %s',
     (_, body, ts) => {
@@ -180,6 +174,19 @@ describe('issue 1331: a u32 tree variable keeps two readings through a store and
       expect(run(source.replace('f32(acc)', 'f32(i32(acc))'))).toBe(ts | 0);
     },
   );
+
+  const blind = (subject: string, at: string): string =>
+    `The compiler cannot prove that the u32 bits and the TypeScript value of "${subject}" agree, ` +
+    `so the "${at}" does not say which value it means.`;
+
+  it('issue 1377: a product in a loop with no bound the compiler proves names no edit, and i32() is refused', () => {
+    const body =
+      'let acc = 1;\n  let k = 0;\n  while (k < 5) {\n    k = k + 1;\n    acc = acc * 3;\n  }\n  ' +
+      READ;
+    const source = program(T + body, 'f32');
+    bothRefuse(source, 'TS8003', blind('acc', 'f32()'));
+    bothRefuse(source.replace('f32(acc)', 'f32(i32(acc))'), 'TS8003', blind('acc', 'i32()'));
+  });
 
   it('owner decision of 2026-11-18: a declaration inside an outer loop, followed to its end, compiles', () => {
     const body = `let s = 0.0;\n  for (let j = 0; j < 3; j++) {\n    let acc = 1;\n    for (let k = 0; k < 5; k++) {\n      acc = acc * 3;\n    }\n    let x = acc ^ t;\n    s = s + f32(acc);\n  }\n  return s;`;
@@ -257,12 +264,11 @@ describe('issue 1331: a u32 tree variable keeps two readings through a store and
     },
   );
 
-  it('owner decision of 2026-11-18: a store in a for header states no numbers', () => {
+  it('owner decision of 2026-11-18 and issue 1377: a product in a for header with no proven bound refuses its i32()', () => {
     const body =
       'let t = (3000000000|0);\n  let s = 0.0;\n  for (let c = 1; i32(c) < 5; c = c * 3) {\n    let x = c ^ t;\n    s = s + f32(c << 31);\n  }\n  return s;';
     const source = program(body, 'f32');
-    bothRefuse(source, 'TS8003', unproven('c << 31', 'f32()', 'i32(c << 31)'));
-    expect(run(source.replace('f32(c << 31)', 'f32(i32(c << 31))'))).toBe(-4294967296);
+    bothRefuse(source, 'TS8003', blind('c', 'i32()'));
   });
 
   it('a store in a for header refuses the plain test at "<", with no edit', () => {

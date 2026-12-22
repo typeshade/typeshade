@@ -1858,13 +1858,6 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
       '%=',
       'let a: u32 = u32(3000000000|0)',
     ],
-    [
-      '/= vi',
-      'let a = (3000000000|0);\n  a /= vi;\n  return a;',
-      'a',
-      '/=',
-      'let a: u32 = u32(3000000000|0)',
-    ],
     ['f32()', 'return u32(f32((0xF0000000|0)));', '0xF0000000|0', 'f32()', 'u32(0xF0000000|0)'],
   ])(
     'F3 (D2): every operation whose two readings differ is refused: %s',
@@ -1885,6 +1878,14 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
       expect(both(fixed)).toEqual([]);
     },
   );
+
+  it('F3 (D2): a "/=" by a typed u32 names no declaration, which TypeScript does not read (#1446)', () => {
+    const got = both(T12('let a = (3000000000|0);\n  a /= vi;\n  return a;', 'u32'));
+    expect(got).toHaveLength(1);
+    expect(got[0]).toContain('"a" is ');
+    expect(got[0]).toContain('so the "/=" does not say which value it means.');
+    expect(got[0]).not.toContain('Write');
+  });
 
   it("C1: f32() of a value with two readings names TypeScript's value, i32(…)", () => {
     const source = T12('return f32((0xF0000000|0));', 'f32');
@@ -1938,7 +1939,6 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
 
   it.each([
     ['+', 'return u32((3000000000|0) + vi);', (3000000000 + 7) >>> 0],
-    ['*', 'return u32((3000000000|0) * vi);', Math.imul(3000000000 | 0, 7) >>> 0],
     ['&', 'return u32((3000000000|0) & vi);', (3000000000 & 7) >>> 0],
     ['<<', 'return u32((3000000000|0) << vi);', ((3000000000 | 0) << 7) >>> 0],
   ])(
@@ -1949,6 +1949,16 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
       expect(compile(source).eval('t', [-3, 7, 2.5])).toBe(value);
     },
   );
+
+  it.each([
+    ['u32()', 'return u32((3000000000|0) * vi);', '"u32()"'],
+    ['a written result', 'return (3000000000|0) * vi;', '"u32" written for the result of "t"'],
+  ])('F3 (D2): a product beside a typed u32 that no double holds is refused: %s', (_, body, at) => {
+    expect(both(T12(body, 'u32'))).toEqual([
+      'TS8003: The compiler cannot prove that the u32 bits and the TypeScript value of ' +
+        `"(3000000000|0) * vi" agree, so the ${at} does not say which value it means.`,
+    ]);
+  });
 
   it('F3 (D2): the u32 edit compiles to the u32 value', () => {
     const source = T12('let a = (3000000000|0);\n  let b = u32(a);\n  return b / vi;', 'u32');
@@ -2394,12 +2404,15 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
     expect(mainFirst).toEqual(compiled);
   });
 
-  it('third review of #1304 (D2): an unproven value stays unproven under a mask of low bits', () => {
+  it('third review of #1304 (D2) and issue 1377: an unproven product stays unproven under a mask of low bits, with no edit', () => {
     const source = T12(
       'let v = (0xF0000001 & 0xFF);\n  for (let i = 0; i < ii; i++) {\n    v = v * 3;\n  }\n  return f32(v & 0xFF);',
       'f32',
     );
-    expect(both(source)).toEqual([unproven1299('v & 0xFF', 'f32()', 'i32(v & 0xFF)')]);
+    const blind =
+      'TS8003: The compiler cannot prove that the u32 bits and the TypeScript value of "v & 0xFF" ' +
+      'agree, so the "f32()" does not say which value it means.';
+    expect(both(source)).toEqual([blind]);
   });
 
   it.each([
@@ -2483,12 +2496,6 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
       'v',
       '<',
     ],
-    [
-      'pattern division',
-      'class S2 { v = 0; w = 0; }\nexport function t(ii: i32, vi: u32, f: f32): f32 {\n  let s = new S2(); s.v = (0xF0000000|0); let { v } = s; return f32(v / 2);\n}\n',
-      'v',
-      '/',
-    ],
   ] as const)(
     'fourth review of #1304 (D2): %s is refused in both halves',
     (_, main, subject, at) => {
@@ -2497,6 +2504,14 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
       ]);
     },
   );
+
+  it('fourth review of #1304 (D2): pattern division under f32() names no truncating edit (#1446)', () => {
+    const main =
+      'class S2 { v = 0; w = 0; }\nexport function t(ii: i32, vi: u32, f: f32): f32 {\n  let s = new S2(); s.v = (0xF0000000|0); let { v } = s; return f32(v / 2);\n}\n';
+    expect(both(`"use typeshade";\n${main}`)).toEqual([
+      unproven1299('v', '/', 'i32(v)').replace(/ Write .*$/, ''),
+    ]);
+  });
 
   const S2_1319 = 'class S2 { v = 0; w = 0; }\n';
   const Q_1319 = 'class Q { v: i32 = 0; }\n';

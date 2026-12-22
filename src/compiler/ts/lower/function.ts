@@ -145,6 +145,7 @@ import { checkReferenceAliases } from './references.js';
 import { resolvePendingShares } from './pending-shares.js';
 import { reportSharedObjects } from './function/shared-objects-report.js';
 import { literalCapturePrologue } from '../object-classes/prologue.js';
+import { retypesAsResult, returnedLiteralRefusal } from '../object-classes/returned-literal.js';
 import { lowerStatements } from './statement.js';
 import { lowerVoidArrowBody } from './statement/expression-statement.js';
 import {
@@ -154,6 +155,8 @@ import {
 } from './function/return-checks.js';
 import { arrayLengthParameters, typeArgumentsFor } from './function/type-arguments.js';
 import { settleMadeArray } from './made-array/settle.js';
+import { resourceStructsOf } from './function/resource-structs.js';
+import { InstanceSaid } from './function/instance-said.js';
 import { pushDiag } from './push-diag.js';
 import type { ClassFunction, Receiver } from './class-methods/model.js';
 import { askedBy, registerClassCopy } from './class-methods/model.js';
@@ -923,6 +926,7 @@ export function lowerSourceFunctions(
     );
   };
   const instances = new Map<string, FuncDecl>();
+  const instanceSaid = new InstanceSaid();
   const making: string[] = [];
   const freshName = (base: string): string => {
     let name = base;
@@ -966,7 +970,7 @@ export function lowerSourceFunctions(
         );
         const key = [typed, [...fnAt].join(), ...targets.map((t) => t.fn.name)].join('|');
         const had = instances.get(key);
-        if (had !== undefined) return had;
+        if (had !== undefined) return instanceSaid.deliver(had, diags);
         if (fnAt.size > 0 && making.includes(name)) {
           pushDiag(
             diags,
@@ -983,10 +987,12 @@ export function lowerSourceFunctions(
           targets.length === 0
             ? typed
             : freshName([typed, ...targets.map((t) => t.fn.name)].join('_'));
+        const signatureFrom = diags.length;
         const stub = parseSignature(generic.node, sf, diags, structs, emitted, fnAt);
+        const signatureSaid = diags.slice(signatureFrom);
         if (!stub) {
           refused.add(name);
-          return undefined;
+          return instanceSaid.give(signatureSaid, diagnostics);
         }
         recordTemplateInstance(stub, generic.node);
         const { keys, captures, hidden } = hiddenCaptures(targets, stub, file.captures, scope);
@@ -1085,6 +1091,7 @@ export function lowerSourceFunctions(
         } finally {
           making.pop();
           for (const d of diags.slice(saidBefore)) noteUse(d, node, sf);
+          instanceSaid.keep(stub, [...signatureSaid, ...diags.slice(saidBefore)]);
         }
         return stub;
       }),
@@ -1131,7 +1138,7 @@ export function lowerSourceFunctions(
     );
     const key = `${owner.name}|${own}`;
     const had = localCopies.get(key) ?? (ownKeys.get(owner) === own ? owner : undefined);
-    if (had !== undefined) return had;
+    if (had !== undefined) return instanceSaid.deliver(had, diags);
     if (making.includes(name)) {
       pushDiag(
         diags,
@@ -1205,6 +1212,7 @@ export function lowerSourceFunctions(
     const declared = writtenFunctionOf(fn.stub);
     if (declared !== undefined) recordLocalFunction(stub, declared);
     making.push(name);
+    const bodyFrom = diags.length;
     try {
       const handed = new Map<string, string>();
       for (const x of targets) {
@@ -1255,6 +1263,7 @@ export function lowerSourceFunctions(
       fillLifted(lifts, sf, diags);
     } finally {
       making.pop();
+      instanceSaid.keep(stub, diags.slice(bodyFrom));
     }
     return stub;
   };
@@ -2123,11 +2132,7 @@ function fillFunctionBodyNow(
       continue;
     }
     if (typeKey(r.expr.type) !== typeKey(stub.ret)) {
-      if (
-        r.expr.op === 'construct' &&
-        stub.ret.kind === 'struct' &&
-        r.expr.type.kind === 'struct'
-      ) {
+      if (retypesAsResult(r.expr, stub.ret, sourceFile)) {
         (r.expr as { type: ShaderType }).type = stub.ret;
         continue;
       }
@@ -2142,24 +2147,11 @@ function fillFunctionBodyNow(
                 `(Rule 8.19): make them agree, or write the return type.`
             : ts.isFunctionLike(node) && hasNoWrittenResult(node, sourceFile)
               ? decidedResultMismatch(node, shown, stub, r, captures, sourceFile)
-              : `Function "${shown ?? stub.name}" return type mismatch: declared ${authorTypeText(stub.ret)}, got ${authorTypeText(r.expr.type)}.`,
+              : (returnedLiteralRefusal(r.expr, stub.ret, shown ?? stub.name, sourceFile) ??
+                `Function "${shown ?? stub.name}" return type mismatch: declared ${authorTypeText(stub.ret)}, got ${authorTypeText(r.expr.type)}.`),
           TS_CODES.TYPE_MISMATCH,
         ),
       );
     }
   }
-}
-
-function resourceStructsOf(
-  bindings: readonly BindingDecl[],
-  vars: readonly ModuleVarDecl[],
-): Set<string> {
-  const out = new Set<string>();
-  const see = (t: ShaderType): void => {
-    if (t.kind === 'struct') out.add(t.name);
-    else if (t.kind === 'array') see(t.elem);
-  };
-  for (const b of bindings) see(b.type);
-  for (const v of vars) see(v.type);
-  return out;
 }

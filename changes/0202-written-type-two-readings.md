@@ -95,6 +95,23 @@ between the tree and its reader.
      (`v.x = 3000000000 | 0` with `v: vec2u`, `v.y = h + h` with `v: vec2i`). The edit wraps the
      stored value: `v.x = u32(3000000000 | 0)`. Amendment 2 (2026-12-22, before acceptance) adds
      it: the implementation found the store silent.
+   - a type assertion to a written integer type (`(3000000000 | 0) as u32`). TypeScript's `as`
+     converts nothing, as an annotation does not. The edit wraps the asserted value:
+     `u32(3000000000 | 0) as u32`, or `u32(3000000000 | 0)`.
+   - an argument of a builtin whose parameter is a written integer type in the ambient library
+     and that stores or returns the value as it is: `atomicStore`, `atomicAdd` and the other
+     atomic builtins over `atomic<u32>` or `atomic<i32>`. The edit wraps the argument:
+     `atomicStore(at[0], u32(3000000000 | 0))`. A builtin that D2 already reads (`max`, `min`,
+     `clamp`, `abs`, `sign`, `f32()`) keeps the refusal of D2.
+
+   Amendment 3 (2026-12-22) adds the type assertion and the atomic builtins. It also states three
+   cases that item 1 already covers, which the independent reviews of the implementing pull
+   request found silent: an element of a tuple type (`[u32, u32]`), a resource declared with a
+   type (`let tile: workgroup<array<u32, 2>>;`, `declare const out: storage<array<u32>, "read_write">;`),
+   and a struct reached through an object spread, a method on a call or a `new` receiver, a
+   generic class instantiated with an integer type argument (`new B<u32>(…)`), or a variable
+   whose struct type the compiler gave an unannotated object literal. A tuple pattern with a
+   written type (`const [a]: [u32] = [3000000000 | 0]`) is an annotation of a `const`.
 
    Amendment 1 (2026-12-21, before acceptance) adds the constructor. Issue #1380 lists
    `vec2i(ii, h + h)` among its forms, and the owner asked for the fix at the root ("근본적으로
@@ -153,6 +170,45 @@ between the tree and its reader.
    - the place is named as `"k"` for a variable, `the result of "mk"`, `"x" of "g"`,
      `the elements of "xs"` and `"v" of "S"`. The numbers follow Amendment A8: a refusal states
      them only where no variable it involves is reassigned after its declaration.
+
+6. **The closed default (Amendment 4, 2026-12-22).** One place decides that a two-reading value
+   is read: its consumer, the node that takes its value. A consumer of a value with two readings
+   that differ, or that the walk cannot prove agree, is classified against a short list:
+   - **Carry.** The consumer gives a value that the walk follows in its turn: `+`, `-`, `*`, `&`,
+     `|`, `^`, `<<` and `~` beside a typed `u32` and unary `-` as Amendments A7 and A8 read them,
+     the arms of `?:`, the right side of a comma, parentheses, `!`, `satisfies`, and a store into
+     a carrier the walk tracks (an untyped `let` or `const`, an element or a property of a
+     literal whose own consumer carries, an untyped parameter whose arguments the walk reads, the
+     result of a function with no written result).
+   - **Agree.** The consumer makes the two readings one: `u32(…)`, `i32(…)`, and a `| 0` or a mask
+     that Amendments A7 and A8 prove.
+   - **Discard.** The consumer does not read the value: an expression statement, `void`, the update
+     of a `for`.
+   - **Refuse.** Every other consumer, also one that no list names (a method of a `Map`-like
+     value, a tagged template, a call whose callee the compiler cannot resolve). Rule 5.1's
+     sentence "A value the compiler cannot prove must be refused, never accepted" decides this:
+     a consumer the compiler does not know is a reader it cannot prove.
+
+   The written integer types of item 1 are refusing consumers, and the place name of the sentence
+   comes from them. A refusing consumer that item 1 does not name uses the generic reader form of
+   the sentence of Amendment A7: `so the "<consumer>" does not say which value it means`. The
+   refusals that the lowering's readers give today keep their sentences, and one mistake gives one
+   diagnostic (Rule 12.4). The edit is verified as item 3 says, and none is named where none
+   verifies.
+
+   Amendment 4 replaces the lists of positions that the implementing pull request first had. Each
+   review round of #2505 found a position that the lists did not name and that therefore
+   compiled with no word. With the closed default, a position that nobody listed is refused, not
+   passed. The measurement of the design (2026-12-22, `b2df66ed0`): the 128 programs of
+   `examples/` hold no node with two readings, so the closed default changes no example.
+
+   Also recorded by Amendment 4: a refusal whose refused expression holds a `Math.*` call over a
+   two-reading argument names no edit. `u32(Math.max(3000000000 | 0, 1))` gives 3000000000 on the
+   GPU and 1 in TypeScript, so the edit does not verify (decision (c) of Amendment A8). That
+   `Math.max`, `Math.min`, `Math.abs` and `Math.sign` are not readers of the two readings, as
+   `max`, `min`, `abs` and `sign` are, is a gap of Rule 5.1 as it stands
+   (`const m = Math.max(3000000000 | 0, 1); return u32(m);` compiles on `main`). It is fixed by a
+   pull request of its own under Rule 5.1, not by this change.
 
 ### Values that change
 
@@ -345,7 +401,7 @@ The implementing pull request replaces these sentences of Rule 5.1 at `e81da5e`:
   reaches (an annotation, a written result type, a typed parameter, a field or an array element
   whose type is written, reached by a store, an object-literal property, an array-literal element
   or an array argument, an argument of an integer vector constructor, a vector component reached
-  by a store, and the stored result of an assignment or a compound assignment to a
+  by a store, a type assertion `as`, an argument of an atomic builtin, and the stored result of an assignment or a compound assignment to a
   variable of a written type) holds the bits read
   as that type; where that differs from TypeScript's value, or the compiler cannot prove that it
   agrees, the position must be refused with the verified edit `u32(…)` at a `u32` and `i32(…)` at
@@ -360,6 +416,11 @@ The implementing pull request replaces these sentences of Rule 5.1 at `e81da5e`:
   with "A typed `i32` position that such a tree reaches (`let b: i32 = a + a`, an argument of a
   parameter `x: i32`) is refused with the edit `i32(…)`, as every written integer type above is
   (change 0202)."
+
+- Add, after the sentence of the written integer types: "A consumer of a value with two readings
+  that differ, or that the compiler cannot prove agree, is refused unless it carries the value to
+  a node the walk follows, makes the two readings one (`u32(…)`, `i32(…)`, a proven `| 0` or
+  mask) or discards it; a consumer that no rule names is refused (change 0202, Amendment 4)."
 
 The implementing pull request may correct the wording of these sentences. It does not change
 their meaning without an amendment of this proposal.

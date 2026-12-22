@@ -44,7 +44,7 @@ describe('a consumer that no rule names is refused (change 0202, Amendment 4)', 
     bothRefuse(
       program('', 'i32', 'let s: i32 = ii; s /= (((-(5 | 0)) >> vi) >> (~(1 | 2))); return s;'),
       'TS8003',
-      'The compiler cannot prove that the u32 bits and the TypeScript value of "((-(5 | 0)) >> vi) >> (~(1 | 2))" agree, so the "/=" does not say which value it means. Write "i32(((-(5 | 0)) >> vi) >> (~(1 | 2)))" for the i32 value.',
+      'The compiler cannot prove that the u32 bits and the TypeScript value of "((-(5 | 0)) >> vi) >> (~(1 | 2))" agree, so the "/=" does not say which value it means.',
     );
   });
 

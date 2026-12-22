@@ -263,15 +263,13 @@ describe('a signed i32 tree of two readings at a written i32 is refused (change 
     });
   }
 
-  it("names the conversion for the declaration a '/=' divides", () => {
-    const source = (decl: string) => program('', 'i32', `${H}${decl} b /= 7; return b;`);
+  it("names no edit for a '/=' whose quotient the i32 conversion would change (#2500)", () => {
     bothRefuse(
-      source('let b = h + h;'),
+      program('', 'i32', `${H}let b = h + h; b /= 7; return b;`),
       'TS8003',
       'The compiler cannot prove that the u32 bits and the TypeScript value of "b" agree, so the ' +
-        '"/=" does not say which value it means. Write "let b: i32 = i32(h + h)" for the i32 value.',
+        '"/=" does not say which value it means.',
     );
-    expect(valuesAt(source('let b: i32 = i32(h + h);'))).toEqual(at(Math.trunc(i32(2 ** 31) / 7)));
   });
 
   const M = 'const M = 1 << 31;';
@@ -377,9 +375,12 @@ describe('a product past 2^53 at a written type names no edit (issue 2501)', () 
     );
   });
 
-  it('names no edit because u32(d) differs between the halves', () => {
-    expect(valuesAt(program('', 'u32', `${D}let e: u32 = u32(d);\n  return e;`))).toEqual(
-      at(1210366977),
+  it('refuses u32(d) too, whose value differs from TypeScript (#2496)', () => {
+    bothRefuse(
+      program('', 'u32', `${D}let e: u32 = u32(d);\n  return e;`),
+      'TS8003',
+      '"d" is 1210366977 on its u32 bits and -3884901886294967300 in TypeScript, so the "u32()" ' +
+        'does not say which value it means.',
     );
     expect(((3000000001 | 0) * 3000000001) >>> 0).toBe(1210366976);
   });
@@ -743,5 +744,21 @@ describe('a construct refused for another reason gets one refusal (change 0202)'
       'TS8020',
       'Rest parameter "xs" is not supported.',
     );
+  });
+});
+
+describe('a written position names no quotient edit that changes the value (#2500, #2603)', () => {
+  const sentence =
+    '"c" is 3000000001 on its u32 bits and -1294967295 in TypeScript, so the "/" does not say ' +
+    'which value it means.';
+  const c = 'let c = (3000000001 | 0); ';
+
+  it.each([
+    ['a typed parameter', 'function g(p: u32): u32 { return p; }', 'return g(c / 3);'],
+    ['a vector component', '', 'const v = vec2u(c / 3, 1); return v.x;'],
+    ['an array element', '', 'const v = array<u32, 2>(c / 3, 1); return v[0];'],
+    ['a component store', '', 'let v = vec2u(0, 1); v.x = c / 3; return v.x;'],
+  ])('%s', (_, decls, body) => {
+    bothRefuse(program(decls, 'u32', c + body), 'TS8003', sentence);
   });
 });

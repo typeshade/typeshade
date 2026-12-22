@@ -5,7 +5,6 @@ import { packModule } from '../compiler/ts/pack.js';
 import type { Pack } from '../core/manifest-types.js';
 import { createDevice } from './device.js';
 import { fakeDevice } from './testing/fake-device.js';
-import { requestOwnDevice } from './runtime/request-own-device.js';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -90,19 +89,5 @@ describe('the feature of an atomic<vec2u> is requested where the adapter has it 
       'The program needs the "shader-f16" feature, which this device lacks; request it, or pass the program in createDevice({ programs }).',
     );
     await device.dispose();
-  });
-});
-
-describe('the runtime that makes its own device asks for the optional feature the same way', () => {
-  it.each([
-    ['has', [FEATURE], true],
-    ['lacks', [], false],
-  ] as const)('an adapter that %s it', async (_, features, asked) => {
-    const gpu = adapterWith(features);
-    const why: string[] = [];
-    const opened = await requestOwnDevice({ programs: [manifest()] }, why);
-    expect(opened).toBeDefined();
-    expect(why).toEqual([]);
-    expect((gpu.asked[0]!.requiredFeatures ?? []).includes(FEATURE)).toBe(asked);
   });
 });

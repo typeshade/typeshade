@@ -1701,7 +1701,26 @@ result. Each value was read in
   Rules 5.1 and 12.7 and surfaces 13 and 22.
 - Status: `status: accepted` does not change.
 
-### Amendment A11. Status of #1380 (2026-12-21)
+### Amendment A11. The owner's decision on issue #1446 (2026-12-21)
+
+The owner decided issue #1446 on 2026-12-21, in the orchestrating session. The last comment of
+the issue records the decision. The owner chose reading 2 ("네"). This amendment records the
+status. It changes no rule.
+
+- [decided] Reading 2. Rule 1.3 holds for typed `i32` operands: a typed `i32` `/` truncates as
+  WGSL does. Decision (c) of Amendment A8 holds for edits: a refusal over a two-reading tree
+  quotient names `i32(…)` or `u32(…)` only where the edited program gives TypeScript's value.
+  Elsewhere it names no edit.
+- Example: `let c = (3000000000|0); let d = c; return d / 3 < -431655765 ? 1 : 0;` named
+  `i32(d)`, and the edited program gave 0 where TypeScript gives 1. It now names no edit.
+- Cost recorded: `return ii / 3 < -431655765 ? 1 : 0;` with `ii: i32` keeps Rule 1.3's
+  truncation. It gives 0 for `ii = -1294967296`, and TypeScript gives 1.
+- Status: implemented by pull request #2500. The question of A9 and A10 on issue #1446 is
+  closed. Amendment A10's count of open items of A9 goes from five to four, and the count of
+  open items in all goes from nine to eight.
+- Status: `status: accepted` does not change.
+
+### Amendment A12. Status of #1380 (2026-12-21)
 
 A status record. No decision of this change is new or different.
 
@@ -1709,14 +1728,15 @@ A status record. No decision of this change is new or different.
   annotation, a written result type, a typed parameter, field or element, a component of an integer
   vector constructor and the stored result of a compound assignment. `let r: i32 = h + h + ii`,
   `vec2i(ii, h + h)`, `div(b, ii)` and `return h + h` in an `i32` result are refused with the edit
-  `i32(…)`. The edit that `b /= 7` names is `let b: i32 = i32(h + h)`.
+  `i32(…)`. `b /= 7` over such a `b` is refused
+  with no edit, because the edited program does not give TypeScript's value (Amendment A11).
 - Two forms that issue #1380 lists still compile with no diagnostic, because an operand, not a written
   type, reads them: `let h = (0xFFFFFFFF & 0x40000000); f32(h + h + ii)` gives -2147483648 where
   TypeScript gives 2147483648, and `f32(ii + (5|0) * -1e9)` gives -705032704 where TypeScript gives
   -4999999997 before rounding to `f32`.
 - Open items. Amendment A8 keeps three: decision (e) (issue #1399), the numbers of a refusal sentence
-  (issue #1386) and the two forms of issue #1380 above. With the five items of Amendment A9, eight
-  items are open in all.
+  (issue #1386) and the two forms of issue #1380 above. With the four items of Amendment A9 after
+  Amendment A11, seven items are open in all.
 - Status: `status: accepted` does not change.
 
 ### Configuration and validation record

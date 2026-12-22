@@ -1,6 +1,8 @@
 // Implements: Rule 5.1, Rule 5.2 (docs/language-design.md; traced in reqs/).
 
 import { hasNoWrittenResult, hasNoWrittenType } from './written-annotation.js';
+import { bitRootValue, operatorValue } from './abstract-const/operator-value.js';
+import * as products from './abstract-const/exact-product.js';
 import ts from 'typescript';
 import { divisionOrigin, writtenDivisionsOf } from './abstract-const/written-divisions.js';
 import type { Expr } from '../../core/ir/nodes.js';
@@ -64,12 +66,14 @@ import { floatStored } from './abstract-const/float-valued.js';
 import { groupExecutions } from './abstract-const/trip-count.js';
 import { absOfI32Minimum, readingsSentenceOf } from './abstract-const/readings-sentence.js';
 import { provesI32Minimum } from './abstract-const/i32-minimum.js';
+import { editKeepsQuotient } from './abstract-const/quotient-edit.js';
 import {
   READING_DEPTH,
   READING_ROUNDS,
   READING_STEP_LIMIT,
   AGREEING,
   CONGRUENT,
+  INCONGRUENT,
   UNKNOWN,
   UNPROVEN,
   agreeingBound,
@@ -98,18 +102,11 @@ import { kindlessSource } from './abstract-const/kindless-source.js';
 import { FLOAT_MISMATCH, SHIFT_EDIT, VALUE_EDIT } from './abstract-const/edit-patterns.js';
 import {
   compoundTarget,
-  conversionAt,
-  declarationChange,
   readingsRefusalsOf,
   saysNoEdit,
   readingsRemedy,
-  type TwoReadings,
 } from './abstract-const/readings-refusals.js';
-export {
-  declarationWithType,
-  refuseTwoReadings,
-  type TwoReadings,
-} from './abstract-const/readings-refusals.js';
+export { declarationWithType, refuseTwoReadings } from './abstract-const/readings-refusals.js';
 
 export { kindlessSource };
 import {
@@ -141,6 +138,11 @@ import {
   type Source,
 } from './abstract-const/callback-sources.js';
 import { typedNode, untypedConstant } from './abstract-const/typed-node.js';
+import { reassignedAnywhere } from './abstract-const/reassigned-anywhere.js';
+export { reassignedAnywhere } from './abstract-const/reassigned-anywhere.js';
+import { conversionAt, declarationChange } from './abstract-const/declaration-change.js';
+import { twoReadingsAmong, type TwoReadings } from './abstract-const/two-readings.js';
+export type { TwoReadings } from './abstract-const/two-readings.js';
 export { declaredWithoutType } from './abstract-const/typed-node.js';
 import { divisionEdits as buildDivisionEdits } from './remedies/candidates.js';
 import { NO_DIVISION } from './remedies/contracts.js';
@@ -1195,12 +1197,16 @@ export function reportAbstractDivisions(
         const text = skipParenNodes(r.node).getText(sourceFile);
         const constant = untypedConstant(r.node);
         const declared = r.written === undefined && (r.target || constant !== undefined);
+        const keeps = (t: 'u32' | 'i32'): boolean => editKeepsQuotient(r, t, declared);
+        if (!keeps(first) && keeps(second)) first = second;
+        const both = keeps('u32') && keeps('i32');
         const elsewhere =
           declared && constant !== undefined && programFileOf(constant) !== programFileOf(r.node);
         const wgslAbs = absOfI32Minimum(r, readingsFrom(r.node), READS);
         const change = (t: 'u32' | 'i32'): SourceChange | undefined =>
           elsewhere ||
           r.readings.noEdit === true ||
+          !keeps(t) ||
           (wgslAbs && (t === 'i32' || r.operator === 'f32()'))
             ? undefined
             : declared
@@ -1227,7 +1233,8 @@ export function reportAbstractDivisions(
             const t = set === 0 ? first : second;
             if (t !== (r.peer ?? 'u32') || declared) say(t);
           },
-          generic: () => say(saysNoEdit(r) || (first === 'i32' && wgslAbs) ? 'none' : null),
+          generic: () =>
+            say(saysNoEdit(r) || !both || (first === 'i32' && wgslAbs) ? 'none' : null),
           bare: () => say('none'),
         };
       },
@@ -1698,14 +1705,6 @@ export function twoReadingsOf(node: ts.Expression, single = false): TwoReadings 
 
 export function elementTwoReadingsOf(array: ts.Expression): TwoReadings | undefined {
   return twoReadingsAmong(readingsFrom(array, true), false);
-}
-
-function twoReadingsAmong(xs: readonly Reading[], single: boolean): TwoReadings | undefined {
-  const proven = xs.find((x) => provenDiffering(x) && x.signed !== true && !x.reassigned);
-  if (proven !== undefined && (!single || xs.length === 1))
-    return { u32: proven.u32, ts: proven.ts };
-  const unproven = xs.some((x) => x.unproven || provenDiffering(x));
-  return unproven ? { u32: NaN, ts: NaN, unproven: true } : undefined;
 }
 
 export function besideI32Readings(arg: ts.Expression, callee: string): TwoReadings | undefined {
@@ -2762,6 +2761,7 @@ function variableReadings(
   const reassigned = group.some((v) => storesOf(v, sourceFile).length > (v.initializer ? 1 : 0));
   const executions = groupExecutions(group, (v) => storesOf(v, sourceFile));
   let round = 0;
+  const widths: number[] = [];
   for (; round < Math.min(READING_ROUNDS, executions) && !settled; round++) {
     settled = true;
     for (const v of group) {
@@ -2772,12 +2772,14 @@ function variableReadings(
       values.set(v, bounded);
       w.pending.set(v, bounded);
     }
+    widths.push(products.widestOf([...values.values()].flat()));
     if (own.steps > READING_STEP_LIMIT) break;
   }
   if (round === executions && own.steps <= READING_STEP_LIMIT) settled = true;
   for (const v of group) {
     const found = markReassigned(values.get(v)!, reassigned);
-    values.set(v, settled ? found : [...found, found.some((x) => x.tree) ? UNPROVEN : UNKNOWN]);
+    const unsettled = products.unsettled(widths, executions);
+    values.set(v, settled ? found : [...found, found.some((x) => x.tree) ? unsettled : UNKNOWN]);
     w.pending.delete(v);
     own.deps.delete(v);
   }
@@ -3073,16 +3075,7 @@ export function binaryReadingsOf(
   if (!bit && !arith) return undefined;
   const lv = writtenNumber(left);
   const rv = writtenNumber(right);
-  const rootOf = (ua: number, ub: number): number =>
-    k === ts.SyntaxKind.BarToken
-      ? (ua | ub) >>> 0
-      : k === ts.SyntaxKind.AmpersandToken
-        ? (ua & ub) >>> 0
-        : k === ts.SyntaxKind.CaretToken
-          ? (ua ^ ub) >>> 0
-          : k === ts.SyntaxKind.LessThanLessThanToken
-            ? (ua << (ub & 31)) >>> 0
-            : ua >>> (ub & 31);
+  const rootOf = (ua: number, ub: number): number => bitRootValue(k, ua, ub);
   if (bit && lv !== undefined && rv !== undefined && (isBigNumber(lv) || isBigNumber(rv))) {
     const u = rootOf(lv >>> 0, rv >>> 0);
     return [{ u32: u, ts: u | 0, tree: true, picks: [] }];
@@ -3100,26 +3093,7 @@ export function binaryReadingsOf(
     w.deps.add('steps');
     return [UNPROVEN];
   }
-  const op = (x: number, y: number, unsigned: boolean): number => {
-    switch (k) {
-      case ts.SyntaxKind.PlusToken:
-        return unsigned ? (x + y) >>> 0 : x + y;
-      case ts.SyntaxKind.MinusToken:
-        return unsigned ? (x - y) >>> 0 : x - y;
-      case ts.SyntaxKind.AsteriskToken:
-        return unsigned ? Math.imul(x, y) >>> 0 : x * y;
-      case ts.SyntaxKind.BarToken:
-        return unsigned ? (x | y) >>> 0 : x | y;
-      case ts.SyntaxKind.AmpersandToken:
-        return unsigned ? (x & y) >>> 0 : x & y;
-      case ts.SyntaxKind.CaretToken:
-        return unsigned ? (x ^ y) >>> 0 : x ^ y;
-      case ts.SyntaxKind.LessThanLessThanToken:
-        return unsigned ? (x << (y & 31)) >>> 0 : x << (y & 31);
-      default:
-        return unsigned ? x >>> (y & 31) : x >> (y & 31);
-    }
-  };
+  const op = (x: number, y: number, unsigned: boolean): number => operatorValue(k, x, y, unsigned);
   const typedPart = (e: ts.Expression) =>
     typedNode(e) || ts.isElementAccessExpression(e) || ts.isPropertyAccessExpression(e);
   const shiftByTypedAmount =
@@ -3132,10 +3106,11 @@ export function binaryReadingsOf(
     (as.length === 0 && bs.some(withoutNumbers)) ||
     (bs.length === 0 && as.some(withoutNumbers))
   ) {
-    return [UNPROVEN];
+    return [products.unprovenBesideTyped(k, [...as, ...bs])];
   }
   if (shiftByTypedAmount && as.some((x) => x.tree && !(x.u32 === 0 && x.ts === 0))) {
     const exact = as.every((x) => !x.tree || exactSigned(x));
+    if (as.some(products.incongruentReading)) return [INCONGRUENT];
     return [exact ? AGREEING : keepsCongruence ? CONGRUENT : UNPROVEN];
   }
   const typedSide = as.length === 0 ? left : bs.length === 0 ? right : undefined;
@@ -3149,6 +3124,7 @@ export function binaryReadingsOf(
       reached: [],
     });
     const differing = besideTyped.some((x) => x.congruent === true || provenDiffering(x));
+    if (products.incongruentBesideTyped(k, besideTyped, differing, peer)) return [INCONGRUENT];
     if (peer === 'i32' && besideTyped.some(pastInt32)) return [UNPROVEN];
     const typedMask =
       k === ts.SyntaxKind.AmpersandToken ? maskValue(typedSide, constantOf) : undefined;
@@ -3173,9 +3149,9 @@ export function binaryReadingsOf(
       const push = (r: Reading) =>
         out.push(a.reassigned || b.reassigned ? { ...r, reassigned: true } : r);
       if (a.unknown || b.unknown || plainUnproven(a) || plainUnproven(b)) {
-        out.push({ ...(tree ? UNPROVEN : UNKNOWN), picks });
+        out.push({ ...(tree ? products.unprovenPair(k, a, b) : UNKNOWN), picks });
       } else if (a.unproven || b.unproven || a.agreeing || b.agreeing) {
-        const kept = keepsCongruence ? CONGRUENT : UNPROVEN;
+        const kept = keepsCongruence ? products.congruentPair(k, a, b) : UNPROVEN;
         out.push({ ...(agreeingBound(k, a, b) ?? kept), picks });
       } else if (!tree) {
         if (bit && (isBigNumber(a.ts) || isBigNumber(b.ts))) {
@@ -3195,25 +3171,6 @@ export function binaryReadingsOf(
     }
   }
   return boundedReadings(out);
-}
-
-export function reassignedAnywhere(d: ts.VariableDeclaration): boolean {
-  if (!ts.isIdentifier(d.name)) return false;
-  const name = d.name.text;
-  return identifiersNamed(d.getSourceFile(), name).some((id) => {
-    if (id === d.name) return false;
-    const p = skipParenUp(id);
-    const parent = p.parent;
-    const target =
-      (ts.isBinaryExpression(parent) &&
-        parent.left === p &&
-        parent.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
-        parent.operatorToken.kind <= ts.SyntaxKind.LastAssignment) ||
-      ((ts.isPrefixUnaryExpression(parent) || ts.isPostfixUnaryExpression(parent)) &&
-        (parent.operator === ts.SyntaxKind.PlusPlusToken ||
-          parent.operator === ts.SyntaxKind.MinusMinusToken));
-    return target && declarationOf(name, id) === d;
-  });
 }
 
 function writesResult(f: ts.SignatureDeclaration): boolean {

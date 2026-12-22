@@ -85,6 +85,7 @@ import {
   type LoopReduction,
   type TreeLoop,
 } from './passes/parallel-loop.js';
+import { rootName } from './passes/parallel-loop/statement-walk.js';
 import { treeIdentity } from './kernel-tree.js';
 import type { CpuPrecision } from './oracle.js';
 import { consoleTableRows, type ConsoleSink } from './console.js';
@@ -113,6 +114,7 @@ import { unboundBindings, zeroLit } from './cpu-codegen/zero-literal.js';
 import { alwaysReturns, returnsNothing } from './cpu-codegen/returns.js';
 import type { Helper } from './cpu-codegen/helper.js';
 import { isColumnElement } from './cpu-runtime/column-element.js';
+import { writesInRange } from './cpu-runtime/element-write.js';
 
 /** Sentinel: a per-fn body used an IR construct the codegen can't emit
  *  bit-identically. Caught by compileModuleJs → that fn falls back to the
@@ -544,13 +546,6 @@ interface Absence {
   /** Whether the parameter or local `name` of `fn`, or a module variable or binding of that
    *  name, may hold one. */
   holds(fn: string, name: string): boolean;
-}
-
-/** The variable an assignment to `target` writes into: `v` for `v`, `v.x`, `v[i].pos`. */
-function rootName(target: Expr): string | undefined {
-  let x = target;
-  while (x.op === 'member' || x.op === 'index') x = x.base;
-  return x.op === 'varref' || x.op === 'param' ? x.name : undefined;
 }
 
 /** Follow every value of `m` that may be missing to where it is kept, to a fixed point. A
@@ -1138,7 +1133,10 @@ function emitCall(e: Call, S: FnCtx): Js {
       places[i] = `${helper(S, 'setMatColumn')}(${base}, ${key}, ${rows}, %VALUE%)`;
       return `(${base} = ${emitExpr(a.base, S)}, ${key} = ${keyJs}, ${helper(S, 'matColumn')}(${base}, ${key}, ${rows}))`;
     }
-    places[i] = `${base}[${key}] = %VALUE%`;
+    places[i] =
+      a.op === 'index' && writesInRange(a)
+        ? `${helper(S, 'setElement')}(${base}, ${key}, %VALUE%)`
+        : `${base}[${key}] = %VALUE%`;
     return `(${base} = ${emitExpr(a.base, S)}, ${key} = ${keyJs}, ${base}[${key}])`;
   });
   switch (kind) {
@@ -1412,6 +1410,8 @@ function emitAssignExpr(target: Expr, valueStr: string, S: FnCtx): string {
     if (target.base.type.kind === 'mat') {
       return `${helper(S, 'setMatColumn')}(${emitExpr(target.base, S)}, ${emitExpr(target.idx, S)}, ${target.base.type.rows}, ${valueStr})`;
     }
+    if (writesInRange(target))
+      return `${helper(S, 'setElement')}(${emitExpr(target.base, S)}, ${emitExpr(target.idx, S)}, ${valueStr})`;
     return `(${emitExpr(target.base, S)})[${emitExpr(target.idx, S)}] = ${valueStr}`;
   }
   throw new CodegenUnsupported(`assignment target ${target.op}`);
