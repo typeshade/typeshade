@@ -8,23 +8,33 @@ interface Path {
 }
 
 const DEEPEST = 6;
+const ANY_ELEMENT = '[]';
+
+function stepOf(e: Extract<Expr, { op: 'member' | 'index' }>): string {
+  if (e.op === 'member') return e.field;
+  return e.idx.op === 'lit' ? `[${String(e.idx.value)}]` : ANY_ELEMENT;
+}
 
 function pathOf(e: Expr): Path | undefined {
   if (e.op === 'varref' || e.op === 'param') return { root: e.name, steps: [] };
   if (e.op !== 'member' && e.op !== 'index') return undefined;
   const base = pathOf(e.base);
-  const step = e.op === 'member' ? e.field : '[]';
-  return base === undefined ? undefined : { root: base.root, steps: [...base.steps, step] };
+  return base && { root: base.root, steps: [...base.steps, stepOf(e)] };
 }
 
-const holds = (outer: Path, inner: Path): boolean =>
-  outer.root === inner.root && outer.steps.every((step, i) => step === inner.steps[i]);
+const mayBeOneStep = (a: string, b: string): boolean =>
+  a === b || (a.startsWith('[') && b.startsWith('[') && (a === ANY_ELEMENT || b === ANY_ELEMENT));
 
-export type ReplacedBy = ReadonlyMap<string, readonly Path[]>;
+const mayHold = (outer: Path, inner: Path): boolean =>
+  outer.root === inner.root &&
+  outer.steps.length <= inner.steps.length &&
+  outer.steps.every((step, i) => mayBeOneStep(step, inner.steps[i]!));
 
-function replacedIn(
+export type StoresOf = ReadonlyMap<string, readonly Path[]>;
+
+function storesIn(
   e: Expr,
-  by: ReplacedBy,
+  by: StoresOf,
   functions: ReadonlyMap<string, FuncDecl>,
   see: (p: Path) => void,
 ): void {
@@ -40,24 +50,26 @@ function replacedIn(
   });
 }
 
-export function replacedObjects(
+export function storesOfFunctions(
   functions: ReadonlyMap<string, FuncDecl>,
   localsOf: (f: FuncDecl) => ReadonlySet<string>,
-): ReplacedBy {
+): StoresOf {
   const by = new Map<string, Path[]>([...functions.keys()].map((name) => [name, []]));
+  const known = new Set<string>();
   let grew = true;
   const follow = (f: FuncDecl): void => {
-    const known = by.get(f.name)!;
     const locals = localsOf(f);
     const add = (p: Path | undefined): void => {
       if (p === undefined || locals.has(p.root)) return;
-      if (known.some((k) => k.root === p.root && k.steps.join() === p.steps.join())) return;
-      known.push(p);
+      const key = [f.name, p.root, ...p.steps].join(' ');
+      if (known.has(key)) return;
+      known.add(key);
+      by.get(f.name)!.push(p);
       grew = true;
     };
     const step = (s: Stmt): void => {
-      if (s.s === 'assign') add(pathOf(s.target));
-      eachStmtExpr(s, (e) => replacedIn(e, by, functions, add), step);
+      if (s.s === 'assign' || s.s === 'assignOp') add(pathOf(s.target));
+      eachStmtExpr(s, (e) => storesIn(e, by, functions, add), step);
     };
     f.body.forEach(step);
   };
@@ -68,19 +80,25 @@ export function replacedObjects(
   return by;
 }
 
-export function mayReplace(
+export type Fate = 'kept' | 'replaced' | 'replaced and written';
+
+export function fateOf(
   object: Expr,
   later: readonly Expr[],
   pending: ReadonlyMap<string, Moved>,
-  by: ReplacedBy,
+  by: StoresOf,
   functions: ReadonlyMap<string, FuncDecl>,
-): boolean {
+): Fate {
   const path = pathOf(object);
-  if (path === undefined) return true;
-  let found = false;
+  let replaced = false;
+  let written = false;
   const seen = new Set<string>();
   const visit = (e: Expr): void => {
-    replacedIn(e, by, functions, (p) => (found ||= holds(p, path)));
+    storesIn(e, by, functions, (p) => {
+      if (path === undefined) return;
+      if (mayHold(p, path)) replaced = true;
+      else if (mayHold(path, p)) written = true;
+    });
     eachExpr(e, (x) => {
       if (x.op === 'varref') runs(x.name);
     });
@@ -92,5 +110,6 @@ export function mayReplace(
     for (const s of moved.statements) eachStmtExpr(s, visit);
   };
   later.forEach(visit);
-  return found;
+  if (!replaced) return 'kept';
+  return written ? 'replaced and written' : 'replaced';
 }

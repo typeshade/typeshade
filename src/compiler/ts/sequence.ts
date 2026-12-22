@@ -6,7 +6,7 @@ import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { isOrderedSelect, stripOrdered } from './sequence/ordered-select.js';
 import { movedTempOf, runWithNext, stripMoved, unitOf } from './sequence/moved.js';
 import { argumentsOf, type Child } from './sequence/arguments.js';
-import { replacedObjects, type ReplacedBy } from './sequence/replaced-objects.js';
+import { storesOfFunctions, type StoresOf } from './sequence/stored-objects.js';
 import { afterItsOperands, heldAcross, runMoved, waitForMoved } from './sequence/run-moved.js';
 import { lanesAfter, type Lane } from './sequence/lanes.js';
 import { acts, pendingIn, pendingInAll, writesAfterEach } from './sequence/pending.js';
@@ -30,11 +30,11 @@ export function sequenceEffects(
 ): ReadonlyMap<Stmt, 'short-circuit' | 'conditional'> {
   const built = new Map<Stmt, 'short-circuit' | 'conditional'>();
   const byName = new Map(m.funcs.map((f) => [f.name, f]));
-  let replaced: ReplacedBy | undefined;
+  let stores: StoresOf | undefined;
   const shared = {
     writes: fnWrites(m),
     byName,
-    replaced: () => (replaced ??= replacedObjects(byName, localsOf)),
+    stores: () => (stores ??= storesOfFunctions(byName, localsOf)),
     built,
     sourceFile,
     diagnostics,
@@ -71,6 +71,16 @@ function seqList(
 }
 
 function seqPlace(p: Expr, out: Stmt[], fn: Fn, after: ReadonlySet<string>): Expr {
+  if (p.op === 'construct') {
+    const [object, ...rest] = p.args;
+    return object ? { ...p, args: [seqPlace(object, out, fn, after), ...rest] } : p;
+  }
+  if (p.op === 'select') {
+    const asked = seqExpr(p.cond, out, false, fn);
+    const cond = readsAny(asked, after, fn) ? bind(asked, out, fn) : asked;
+    const [ifTrue, ifFalse] = [p.ifTrue, p.ifFalse].map((arm) => seqPlace(arm, out, fn, after));
+    return { ...p, cond, ifTrue: ifTrue!, ifFalse: ifFalse! };
+  }
   const idxs: Expr[] = [];
   const collect = (e: Expr): void => {
     if (e.op === 'member') collect(e.base);
@@ -285,7 +295,8 @@ function seqTarget(p: Expr, out: Stmt[], fn: Fn, after: ReadonlySet<string>): Ex
 
 function seqStmtIn(s: Stmt, out: Stmt[], fn: Fn): void {
   switch (s.s) {
-    case 'let': {
+    case 'let':
+    case 'call': {
       const expr = seqExpr(s.expr, out, true, fn);
       out.push(expr === s.expr ? s : { ...s, expr });
       return;
@@ -293,11 +304,6 @@ function seqStmtIn(s: Stmt, out: Stmt[], fn: Fn): void {
     case 'var': {
       const init = seqExpr(s.init!, out, true, fn);
       out.push(init === s.init ? s : { ...s, init });
-      return;
-    }
-    case 'call': {
-      const expr = seqExpr(s.expr, out, true, fn);
-      out.push(expr === s.expr ? s : { ...s, expr });
       return;
     }
     case 'return': {

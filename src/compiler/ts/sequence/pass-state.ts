@@ -12,7 +12,7 @@ export function localsOf(f: FuncDecl): ReadonlySet<string> {
 export function passStateOf(
   m: ModuleDecl,
   f: FuncDecl,
-  shared: Pick<Fn, 'writes' | 'byName' | 'replaced' | 'built' | 'sourceFile' | 'diagnostics'>,
+  shared: Pick<Fn, 'writes' | 'byName' | 'stores' | 'built' | 'sourceFile' | 'diagnostics'>,
   runStatement: Fn['runStatement'],
 ): Fn {
   return {

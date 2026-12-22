@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'bun:test';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
 import { compileModule } from '../../core/oracle.js';
-import { bothTake } from '../../testing/both-halves.js';
+import { bothRefuse, bothTake } from '../../testing/both-halves.js';
 
 const DECLARATIONS = `"use typeshade";
 declare const out: storage<array<f32>, "read_write">;
@@ -57,11 +57,11 @@ const UNIONS: readonly (readonly [string, string, number])[] = [
   ],
 ];
 
-const program = (body: string): string =>
-  `${DECLARATIONS}@compute([1, 1, 1]) export function k(): void {\n  const acc = new Acc(); ${body}\n}\n`;
+const program = (body: string, more = ''): string =>
+  `${DECLARATIONS}${more}\n@compute([1, 1, 1]) export function k(): void {\n  const acc = new Acc(); ${body}\n}\n`;
 
-function gives(body: string, want: number): string {
-  const { result } = bothTake(program(body));
+function gives(body: string, want: number, more = ''): string {
+  const { result } = bothTake(program(body, more));
   for (const make of [compileModule, compileModuleJs]) {
     const cpu = make(result.module);
     const out = [0];
@@ -77,6 +77,32 @@ describe('an argument that a function takes by reference (Rule 7.9, #2746)', () 
     it(`${name} is read when the function runs`, () => {
       gives(body, want);
     });
+
+  it('a choice, an optional object and one element are read when the function runs too', () => {
+    const absent =
+      'function has(p: Acc | undefined, x: f32): f32 { return p === undefined ? x : p.v * x; }';
+    gives('const b = new Acc(); out[0] = read(n < 1. ? acc : b, acc.opt(2.) ?? 1.);', 9);
+    gives('out[0] = has(acc, acc.opt(2.) ?? 1.);', 9, absent);
+    gives('out[0] = has(n < 1. ? acc : undefined, acc.opt(2.) ?? 1.);', 9, absent);
+    gives(
+      'let ps: array<Acc, 2> = [new Acc(), new Acc()]; ' +
+        'const h = (): f32 | undefined => { ps[1] = new Acc(); ps[0].v = 9.; return 1.; }; ' +
+        'out[0] = read(ps[0], h() ?? 2.);',
+      9,
+    );
+  });
+
+  it('an object that a later argument may write and replace is refused', () => {
+    const swap = 'function swap(): f32 { ga[1] = 9.; if (n > 9.) { ga = [5., 6.]; } return 1.; }';
+    bothRefuse(
+      program('out[0] = sum(ga, swap());', swap),
+      'TS8099',
+      '"sum(ga, swap())" passes an object, and a later argument may write into that object and ' +
+        'also put another one in its place. The function then reads the object from before, with ' +
+        'what was written into it, which is not supported yet. Take the later argument in a ' +
+        'const on a line of its own first, if the function may read the new object.',
+    );
+  });
 
   it('an array that a later argument replaces is the one from before the call', () => {
     gives('out[0] = sum(ga, maybe() ?? 1.);', 1 + 2 + 7);
