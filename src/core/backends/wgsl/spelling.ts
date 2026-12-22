@@ -1,3 +1,4 @@
+import { F32_MAX } from '../../f32-max.js';
 import type { ShaderType } from '../../ir/index.js';
 import { dslError } from '../../diagnostics/error.js';
 
@@ -82,11 +83,14 @@ export function wgslType(t: ShaderType): string {
 /** Spell `v` as an `f32` literal, in the form WGSL and GLSL share: an integer-looking value
  *  gets a `.0` suffix so a float context never sees an integer literal.
  *
- *  @throws `SD0017` if `v` is not finite. Neither WGSL nor GLSL has a NaN or Infinity
- *  literal, so `String(v)` would place an unparseable token in the module. */
+ *  A value past the largest finite `f32` that rounds to it is spelled as that rounded value.
+ *
+ *  @throws `SD0017` if `v` is not finite as an `f32`. Neither WGSL nor GLSL has a NaN or
+ *  Infinity literal, so `String(v)` would place an unparseable token in the module. */
 export function f32Lit(v: number): string {
-  if (!Number.isFinite(v)) throw dslError('SD0017', `f32 literal ${v}`);
-  const s = String(v);
+  const rounded = Math.fround(v);
+  if (!Number.isFinite(rounded)) throw dslError('SD0017', `f32 literal ${v}`);
+  const s = String(Math.abs(v) > F32_MAX ? rounded : v);
   return /[.eE]/.test(s) ? s : `${s}.0`;
 }
 

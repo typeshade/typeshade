@@ -1,6 +1,8 @@
-import { F32_MAX } from '../../core/f32-max.js';
+import type { ShaderType } from '../../core/ir/types.js';
+import { isF64 } from '../../core/ir/types.js';
 
 export function foldFloatLit(
+  type: ShaderType,
   bop: '+' | '-' | '*' | '/' | '%',
   a: number,
   b: number,
@@ -8,5 +10,5 @@ export function foldFloatLit(
   if ((bop === '/' || bop === '%') && b === 0) return undefined;
   const v =
     bop === '+' ? a + b : bop === '-' ? a - b : bop === '*' ? a * b : bop === '/' ? a / b : a % b;
-  return Math.abs(v) > F32_MAX ? undefined : v;
+  return Number.isFinite(isF64(type) ? v : Math.fround(v)) ? v : undefined;
 }

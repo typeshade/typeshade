@@ -17,11 +17,11 @@ declare const pixels: storage<T, "read_write">  resource slot, writable
 
 GPU has three things. The grammar has three places.
 
-| GPU              | TypeShade                                      | Where the attribute is written                          |
-|------------------|------------------------------------------------|---------------------------------------------------------|
-| Buffer / UBO     | `declare const` + `uniform<T>` / `storage<T, A>` | In the type; a decorator is refused                     |
-| Value layout     | `class`, `interface` or `type` alias           | In the field's type, when one is written: `builtin<"position">`, `location<0, vec2>`; `@align` on a class field |
-| Shader stage     | top-level function declaration                 | Before the declaration, `@vertex`, `@fragment`, `@compute([64])` |
+| GPU          | TypeShade                                        | Where the attribute is written                                                                                  |
+| ------------ | ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| Buffer / UBO | `declare const` + `uniform<T>` / `storage<T, A>` | In the type; a decorator is refused                                                                             |
+| Value layout | `class`, `interface` or `type` alias             | In the field's type, when one is written: `builtin<"position">`, `location<0, vec2>`; `@align` on a class field |
+| Shader stage | top-level function declaration                   | Before the declaration, `@vertex`, `@fragment`, `@compute([64])`                                                |
 
 Do not put an entry method on a class. Do not use a class as a bind group.
 
@@ -75,19 +75,19 @@ export function k(gid: builtin<"global_invocation_id">): void {
 for `src` and `{ space: "storage", access: "read_write" }` for `dst`, and a uniform binding has
 no `access` field at all.
 
-| Declaration | Space | Access | Emitted |
-|-------------|-------|--------|---------|
-| `declare const x: uniform<T>` | uniform | read | `var<uniform> x: T;` |
-| `declare const x: storage<T>` | storage | inferred | `var<storage, read> x: T;` when no entry writes `x`, else `var<storage, read_write> x: T;`. A write in a function that no entry reaches does not count: it draws no `TS8005`, and a function that no entry reaches and that writes such a binding is not emitted (Rule 6.2, change 0114, Amendment A17) |
-| `declare const x: storage<T, "read">` | storage | read | `var<storage, read> x: T;`; a write is `TS8005` |
-| `declare const x: storage<T, "read_write">` | storage | read_write | `var<storage, read_write> x: T;`; a vertex entry that reads `x` is `TS8099`, written or not (Rule 6.2, change 0114, Amendment A17) |
-| `declare const x: storage<f32[]>`, `storage<Array<f32>>` | storage | inferred | as `storage<array<f32>>` (§20, change 0114) |
-| `declare const x: storage<readonly f32[]>`, `storage<ReadonlyArray<f32>>` | storage | read | `readonly` promises that nothing writes `x`, and a write is `TS8005` (§20, change 0114) |
-| `declare const x: T` | illegal | space required | `TS8099` |
-| `declare let x: storage<T>` | illegal | the mode is a type argument | `TS8099` |
-| `declare let x: uniform<T>` | illegal | a uniform is read-only | `TS8099` |
-| `declare const x: storage<T, "write">` | illegal | a buffer has no write-only mode | `TS8002` |
-| `declare const x: uniform<T, A>` | illegal | a uniform has no mode | `TS8002` |
+| Declaration                                                               | Space   | Access                          | Emitted                                                                                                                                                                                                                                                                                                 |
+| ------------------------------------------------------------------------- | ------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `declare const x: uniform<T>`                                             | uniform | read                            | `var<uniform> x: T;`                                                                                                                                                                                                                                                                                    |
+| `declare const x: storage<T>`                                             | storage | inferred                        | `var<storage, read> x: T;` when no entry writes `x`, else `var<storage, read_write> x: T;`. A write in a function that no entry reaches does not count: it draws no `TS8005`, and a function that no entry reaches and that writes such a binding is not emitted (Rule 6.2, change 0114, Amendment A17) |
+| `declare const x: storage<T, "read">`                                     | storage | read                            | `var<storage, read> x: T;`; a write is `TS8005`                                                                                                                                                                                                                                                         |
+| `declare const x: storage<T, "read_write">`                               | storage | read_write                      | `var<storage, read_write> x: T;`; a vertex entry that reads `x` is `TS8099`, written or not (Rule 6.2, change 0114, Amendment A17)                                                                                                                                                                      |
+| `declare const x: storage<f32[]>`, `storage<Array<f32>>`                  | storage | inferred                        | as `storage<array<f32>>` (§20, change 0114)                                                                                                                                                                                                                                                             |
+| `declare const x: storage<readonly f32[]>`, `storage<ReadonlyArray<f32>>` | storage | read                            | `readonly` promises that nothing writes `x`, and a write is `TS8005` (§20, change 0114)                                                                                                                                                                                                                 |
+| `declare const x: T`                                                      | illegal | space required                  | `TS8099`                                                                                                                                                                                                                                                                                                |
+| `declare let x: storage<T>`                                               | illegal | the mode is a type argument     | `TS8099`                                                                                                                                                                                                                                                                                                |
+| `declare let x: uniform<T>`                                               | illegal | a uniform is read-only          | `TS8099`                                                                                                                                                                                                                                                                                                |
+| `declare const x: storage<T, "write">`                                    | illegal | a buffer has no write-only mode | `TS8002`                                                                                                                                                                                                                                                                                                |
+| `declare const x: uniform<T, A>`                                          | illegal | a uniform has no mode           | `TS8002`                                                                                                                                                                                                                                                                                                |
 
 **What each refusal says.** Every sentence below names the line to write instead, and the
 refused declaration is still COLLECTED, so the one sentence is not buried under an
@@ -109,7 +109,7 @@ refused declaration is still COLLECTED, so the one sentence is not buried under 
   A `uniform` gets the same first clause and no remedy: there is no writable uniform.
   The remedy names the form the file uses and the type as an AUTHOR spells it: a call-form
   binding is answered with `Write "const src = storage<array<f32>, "read_write">()" to write to
-  it.`, and a vector, a matrix or an emulated double is named `vec4`, `mat2x3`, `vec2f64` and
+it.`, and a vector, a matrix or an emulated double is named `vec4`, `mat2x3`, `vec2f64` and
   not by the compiler's internal key (`vec4<f32>`). `vec4<f32>` is also a spelling an author may
   write (change 0155), and the editor takes it. `src.length = 2` gets no remedy at all, because it is
   `TS8018` under either mode.
@@ -170,7 +170,6 @@ Class values and their fields may be nullable in function scope: `C | null`, `T 
 `T | null | undefined` follow §76 (change 0098). Their logical types remain distinct even
 when two-state optionals share a physical struct.
 
-
 Plain data without field metadata uses a type alias:
 
 ```ts
@@ -187,8 +186,12 @@ accepts all three.
 An object type literal stands wherever a type stands, with no alias (change 0165):
 
 ```ts
-function area(s: { width: f32; height: f32 }): f32 { return s.width * s.height; }
-function box(): { a: f32; b: f32 } { return { a: 1, b: 2 }; }
+function area(s: { width: f32; height: f32 }): f32 {
+  return s.width * s.height;
+}
+function box(): { a: f32; b: f32 } {
+  return { a: 1, b: 2 };
+}
 const local: { a: f32; b: f32 } = box();
 declare const frame: uniform<{ size: vec2; time: f32 }>;
 ```
@@ -262,7 +265,7 @@ Of the attributes, the compiler applies `location`, `builtin`, `interpolate`, `i
 also apply to a bare entry PARAMETER, which is how a fragment entry that takes one varying
 writes it. A bare parameter with no attribute is a user-defined input too (§3). The field
 decorators are refused rather than silently dropped, under two codes: `@align` on a field is `TS8010` ("@align on a
-field is not applied"), so the `@align(16)` above is *(target)*; `@size` is `TS8028`, named as
+field is not applied"), so the `@align(16)` above is _(target)_; `@size` is `TS8028`, named as
 WGSL's attribute and not applied, since a field takes the size WGSL's layout gives its type
 (§51); `@offset` and `@ignore` are `TS8028` ("Unknown attribute"), because neither WGSL nor the
 compiler's attribute list has them. Measured, not assumed: each of the five was compiled to read
@@ -456,14 +459,14 @@ carries no `builtin<…>` is user-defined: `uv: vec2`. The compiler gives it its
 `location<n, T>` writes one. A written `n` is always the location. Where the value stands
 decides what it is, as in WGSL, and how the compiler numbers it:
 
-| Where the value stands | What it is | Its location when none is written |
-| --- | --- | --- |
-| A vertex entry's parameter, or a field of one | A vertex attribute | The lowest number no written location of that entry holds, in declaration order (the order the vertex buffer is packed in, Rule 6.8) |
-| A field of a struct that a vertex entry returns | A value between stages | The lowest number no written location of that struct holds, in declaration order. The scope is the struct, so a struct has one set of locations wherever it is used |
-| A fragment entry's input: a field of a struct no vertex entry returns, or a bare parameter | A value between stages | The location the field of the same name has in the vertex results of the program |
-| A vertex entry's bare result | The position | Not a location: a bare vertex result is the position, and one written `location<n, …>` is refused (`TS8020`) |
-| A fragment entry's result, or a field of it | A render target | The lowest number no written location of that entry holds, in declaration order. A bare result is location 0 |
-| A compute entry's parameter, or a field of one | Refused | None: a compute entry has no user-defined input (`TS8029`, §7) |
+| Where the value stands                                                                     | What it is             | Its location when none is written                                                                                                                                   |
+| ------------------------------------------------------------------------------------------ | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A vertex entry's parameter, or a field of one                                              | A vertex attribute     | The lowest number no written location of that entry holds, in declaration order (the order the vertex buffer is packed in, Rule 6.8)                                |
+| A field of a struct that a vertex entry returns                                            | A value between stages | The lowest number no written location of that struct holds, in declaration order. The scope is the struct, so a struct has one set of locations wherever it is used |
+| A fragment entry's input: a field of a struct no vertex entry returns, or a bare parameter | A value between stages | The location the field of the same name has in the vertex results of the program                                                                                    |
+| A vertex entry's bare result                                                               | The position           | Not a location: a bare vertex result is the position, and one written `location<n, …>` is refused (`TS8020`)                                                        |
+| A fragment entry's result, or a field of it                                                | A render target        | The lowest number no written location of that entry holds, in declaration order. A bare result is location 0                                                        |
+| A compute entry's parameter, or a field of one                                             | Refused                | None: a compute entry has no user-defined input (`TS8029`, §7)                                                                                                      |
 
 ```ts
 "use typeshade";
@@ -621,16 +624,16 @@ entry may also return nothing, which is what a program that only writes to stora
 
 ## 4. What we will not do
 
-| Idea | Why not |
-|------|--------|
-| `@uniform const scale` | A resource is spelled by its type, `declare const scale: uniform<f32>` (§1). TypeScript parses a decorator on a `const` and refuses it itself (TS1206); the compiler refuses every decorator on a declaration as `TS8028` (§7) |
-| `class Scene { @compute paint() {} }` | `this` is not a GPU instance; an entry is a top-level function declaration (§3) |
-| Static class as bind group | Extra ban list; emit `.d.ts` instead |
-| Per-decl binding numbers as the happy path | Host mismatch is silent on GPU |
-| JS `Array` / `filter` length change | IR + WGSL constraints |
+| Idea                                                           | Why not                                                                                                                                                                                                                                               |
+| -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@uniform const scale`                                         | A resource is spelled by its type, `declare const scale: uniform<f32>` (§1). TypeScript parses a decorator on a `const` and refuses it itself (TS1206); the compiler refuses every decorator on a declaration as `TS8028` (§7)                        |
+| `class Scene { @compute paint() {} }`                          | `this` is not a GPU instance; an entry is a top-level function declaration (§3)                                                                                                                                                                       |
+| Static class as bind group                                     | Extra ban list; emit `.d.ts` instead                                                                                                                                                                                                                  |
+| Per-decl binding numbers as the happy path                     | Host mismatch is silent on GPU                                                                                                                                                                                                                        |
+| JS `Array` / `filter` length change                            | IR + WGSL constraints                                                                                                                                                                                                                                 |
 | A function held in a variable, returned, or chosen at run time | Accepted (Rules 8.17 and 8.18, change 0162). A function value is a tag, and a call of it is a switch on the tag; a function value in a binding, an entry's or kernel function's I/O, and `===` of two function values are `TS8002`, not supported yet |
-| Implicit `gid` / `vid` / `pid` globals | Hidden stage inputs make dependencies less explicit |
-| Recursion, direct or mutual | Accepted (Rule 8.4, change 0163). The compiler lowers each call cycle to a loop over an explicit stack that it owns, and a full stack rejects the call with `RangeError` (`Maximum call stack size exceeded`) |
+| Implicit `gid` / `vid` / `pid` globals                         | Hidden stage inputs make dependencies less explicit                                                                                                                                                                                                   |
+| Recursion, direct or mutual                                    | Accepted (Rule 8.4, change 0163). The compiler lowers each call cycle to a loop over an explicit stack that it owns, and a full stack rejects the call with `RangeError` (`Maximum call stack size exceeded`)                                         |
 
 ---
 
@@ -685,60 +688,60 @@ Do not start Execution Graph or class methods before 2–4 are green. (Class met
 
 ## 7. Diagnostics (required)
 
-| Situation | Error |
-|-----------|-------|
-| `declare const x: f32` | need `uniform<T>` or `storage<T>` |
-| `declare let x: storage<T>` | `TS8099`. `"x" is a storage binding, and a binding is declared const: write "declare const x: storage<T, "read_write">". A storage binding's access mode is its second type argument, not the declaration keyword.` The binding is collected as `read_write` anyway, so the sentence is not buried (§1) |
-| `declare let x: uniform<T>` | `TS8099`. `"x" is a uniform binding, and a binding is declared const: write "declare const x: uniform<T>". A uniform buffer is read-only, so there is no writable form of it to ask for.` |
-| an access word outside `"read"` and `"read_write"` | `TS8002`. `storage<T, Access> Access is "read" or "read_write"; got "write". A storage BUFFER has no write-only mode; that is a storage texture's, texture_storage_2d<Format, "write">.` Collected as `read_write` (§1); TS2344 in the editor |
-| a second type argument on a `uniform<T>` | `TS8002`. `uniform<T> takes one type argument. A uniform buffer is read-only, so it has no access mode to write.` TS2314 in the editor |
-| the retired `{ access }` option on the call form | `TS8099`, naming the type-argument spelling to write (§1). Reported and ignored: the mode comes from the type argument |
-| assign to a read resource: a `uniform<T>`, a `storage<T, "read">` or a `storage<readonly T[]>` (a `storage<T>` that no `"read"` or `readonly` promises is inferred `read_write` by a write that some entry reaches, and a write in a function that no entry reaches is accepted, Rule 6.2) | `TS8005`, whose sentence names the `storage<T, "read_write">` line to write when the target is a storage binding, the compiler READ its declared type (a recovered type names no line: the line would drop what it could not read) and the target is a place on some mode (`md[0]` on an `f64` matrix, `src.length`, an emulated-double lane `dv[0].x` and a swizzle that repeats a component `v.xx` are each the same refusal on either mode, and name no line). TS2542 on an index and TS2540 on a field in the editor, before `compile()` is called (§1) |
-| a storage binding the module writes that a vertex entry reads | `TS8099` at the vertex entry, one sentence: `WebGPU allows no writable storage buffer in the vertex stage, and the module writes "pos" that the vertex entry "vs" reads: give the vertex stage a separate binding, or declare "pos" readonly and write nothing to it.` (§1, Rule 6.2) |
-| a storage binding declared `"read_write"` that a vertex entry reads, and that no other entry writes | `TS8099` at the vertex entry, one sentence: `WebGPU allows no writable storage buffer in the vertex stage, and "xs" is declared "read_write" while the vertex entry "vs" reads it: remove the "read_write" argument from "xs", or give the vertex stage a separate binding.` (§1, Rule 6.2) |
-| a storage binding a vertex entry writes itself | `TS8099` at the vertex entry, one sentence: `WebGPU allows no writable storage buffer in the vertex stage, and the vertex entry "vs" writes "xs": write it from a compute or fragment entry, or give the vertex stage a separate binding.` (§1, Rule 6.2) |
-| two resources share `@binding` | name both |
-| a decorator on a declaration: a binding, an override, a `const` or `let` at any depth, an enum, an interface, a type alias, a namespace, a function declared in another function's body, or a `static` field | `TS8028`, one per decorator, saying what it is: `@group` and `@binding` are WGSL's and not applied, since `reflect()` reports the group and slot each binding gets (§1); `@id` is not applied, since the host sets an override by its name; `@size` and `@align` are named as a struct field's (§51); an attribute the compiler reads elsewhere by what it marks (`"@fragment" does not apply to a local function: it marks an entry function. Remove it.`); a name WGSL does not have either is `Unknown attribute`. The editor shows this sentence alone, without TypeScript's TS1206, or its TS2304 on a name the ambient library does not declare |
-| `@size` on a function, a parameter or a class, `@align` on a function or a parameter | `TS8028`, `"@align" is WGSL's attribute for a struct field, not a function. Remove it.` On a field, and `@align` on a class, they keep their own sentences (§51) |
-| `@std140` anywhere but on a class | `TS8028`, `"@std140" is not applied: WGSL lays out a struct by its own rules, which reflect() reports. Remove it.` On a class it keeps `TS8010`, `@std140 on a class is not applied.` |
-| a decorator on a constructor, an overload signature, an abstract member, a mixin, a class expression, a class declared in a function's body, an index signature, or a parameter of one of those | `TS8028`, one per decorator, answered as on a declaration. On an overload signature an attribute its implementation reads is to be written there: `"@fragment" does not apply to an overload signature: it marks an entry function. Write it on the implementation.` The overload carrying `@fragment` used to leave the module with no entry |
-| a decorator that is not a name, anywhere: `@N.k`, `@a.b(1)`, `@(fragment)` | `TS8028`, `"@N.k" is not applied: an attribute is written "@name" or "@name(...)". Remove it.` |
-| an attribute where the place does not apply it: `@location`, `@builtin`, `@interpolate` or `@invariant` on a class, `@location` or `@builtin` on a function, a stage on a field or a parameter, `@blend_src` on a parameter | `TS8028`, naming what it marks: `"@location" does not apply to a class: it marks an entry's input or output. Remove it.` Each was dropped with no word |
-| `@builtin`, `@location`, `@interpolate`, `@invariant` or `@blend_src` on a parameter of a function that is not an entry: a helper, a local function, a method, a constructor | `TS8028`, `"@location" does not apply to a parameter of a function that is not an entry: it marks an entry's input or output. Remove it.` Tint refuses the WGSL it was (`'@location' is not valid for non-entry point function parameters`) |
-| builtin parameter on an incompatible stage | stage mismatch |
-| a written type that WGSL fixes on a built-in value: `builtin<"vertex_index", u32>`, `builtin<"position", vec4, { invariant: true }>` | a `TS8028` warning, once, on the written type, in the compiler and in the editor (Rule 6.6, change 0135, the migration release): `"vertex_index" has the type WGSL gives it, u32: write builtin<"vertex_index">, or run "tshc migrate".` The release after it refuses the written type. A written type that is not WGSL's keeps `TS8003` alone (§53) |
-| `builtin<"clip_distances">`, with no type | `TS8003`, in the compiler and in the editor, which shows it alone: `Builtin "clip_distances" has no single type: write builtin<"clip_distances", array<f32, N>> with N from 1 to 8.` (§3) |
-| a fragment input that writes no location, a field or a bare parameter, whose name no vertex result has, or to which two give different locations | `TS8010`: `"FsIn.n" has no location and the vertex results give "n" none: write location<n, T> on it.`; `… give "n" 1 in "A" and 0 in "C": …` (§3) |
-| a fragment entry with two user-defined (location) inputs of one name at two locations | `TS8010`: `"x" names inputs of "fs" at locations 1 and 0: a value between stages is linked by its name, so a fragment entry has one location input of a name. Rename all but one of them.` (§3) |
-| a field with no location that two places of its struct would give two numbers | `TS8010`: `"S.a" has no location and its uses give it 1 as an input of "v1" and 0 as an input of "v2": write location<n, T> on it.` (§3) |
-| a user-defined input of a compute entry: a bare parameter, or a field of its struct, with a `location<…>` or with no attribute | `TS8029`: `"x" is a user-defined input of a compute entry, which has no user IO: a compute shader reads its work from resources and the builtin<…> invocation ids.`; with a location, `"x" is at a location<…> on a compute entry, …`. A bare parameter with no attribute compiled before, to WGSL that Tint refuses (§3) |
-| `@compute` method on a class | an entry is declared at the top level, not on a class (Rule 8.1) |
-| `@diagnostic(…)` anywhere: on a function, a field, a parameter or a declaration | `TS8028`, an error, in the compiler and in the editor: `"@diagnostic(…)" is not a decorator the compiler reads (Rule 6.7). Delete it: the compiler rewrites each implicit-LOD sample or derivative it can reach (Rule 8.5) and reports each other one with TS8052 and the reason. "tshc migrate" deletes it.` Change 0132 removed the filter, with no warning release (§54) |
-| a stage call of change 0111, `vertex(f)`, `fragment(f)`, `compute([…], f)` or `workgroup_size([…], f)`, and so an entry written as a `const`, an arrow function or a function expression through one, wherever it is written | `TS8028`, an error, once, on the name called, in the compiler and in the editor (Rule 6.7, changes 0130 and 0140): `a stage is an attribute on the function declaration: write "@vertex export function vs(…)", or run "tshc migrate" (change 0130)`. The text names the attribute with its size, and an option written after the function to delete. Nothing else is said about the refused entry. A declaration of the file under one of the four names is the file's, and a call of it is not refused (§3) |
-| `export default` on an entry | `TS8028`, an error, on `default`, in the compiler and in the editor (Rule 8.1, change 0140): `an entry takes its declaration's name; write "export function k"` (§3) |
-| an argument or an empty argument list on `@vertex` or `@fragment`: `@vertex(1)`, `@fragment({ … })`, `@vertex()`, `@fragment()` | `TS8028`, an error, once, on the attribute, in the compiler and in the editor (Rule 8.1): `"@vertex" takes no argument: write "@vertex" and delete "(1)" (Rule 8.1).`, and for the empty list `… delete "()" (Rule 8.1).` (change 0130, amendment A1). The function is still read as the entry (§3). `@compute()` is accepted (Rule 8.7). A type argument, `@compute<f32>([8])`, is the row "a decorator that is not a name" above |
-| a second `@workgroup_size([n])` on one function | `TS8028`, an error, on the second attribute, and on each further one, in the compiler and in the editor (Rule 8.22; change 0130, amendment A1): `"@workgroup_size([16])" is a second "@workgroup_size" on "scale", after "@workgroup_size([8])": a function takes at most one "@workgroup_size([n])"; delete "@workgroup_size([16])" (Rule 8.22).` The first one sets the size (§3, §65) |
-| a decorator of the decorated form where it is read: `@builtin`, `@location`, `@interpolate`, `@invariant` or `@blend_src` on a parameter or a field | a `TS8028` warning, one per decorator, in the compiler and in the editor, naming the new spelling (change 0111, the migration release): for an attribute the member's type, `write "pos: builtin<"position", { invariant: true }>"`. A decorator refused where it is written keeps that refusal alone. The release after it refuses each one. The editor drops TypeScript's TS1206 on a parameter's decorator only while `compile()` warns on it. A stage attribute on a function, `@vertex`, `@fragment`, `@compute(…)` or `@workgroup_size(…)`, is the entry's form (change 0130): no warning, and the editor drops its TS1206 in every file. A parameter qualifier, `@inout` or `@out`, is no decorated form. Change 0142 removed it, and `TS8073` refuses it (§70). The editor reports no TS2564 (`strictPropertyInitialization: false`) |
-| the type form of a parameter qualifier, `inout<T>` or `out<T>`, in any type position: a parameter, a local, a result, a type alias, a generic argument or a field | a `TS8028` error, once, at the written `inout<…>`, in the compiler and in the editor (change 0142). On an object parameter: `"inout<array<f32, 2>>" was removed (change 0142): an object parameter is the caller's object with no mark. Delete "inout<>" and write the type: "a: array<f32, 2>".` Elsewhere: `"inout<f32>" was removed (change 0142): it was the type form of a parameter qualifier, and here the type is "f32". Write that type.` The ambient library no longer declares `inout<T>` and `out<T>` |
-| a function that reaches itself, directly or through other functions | `TS8031` on the call that closes the cycle, naming the whole cycle |
-| `.length` on an `array<T>` with no `N` that is not in storage | `TS8032`. A `storage` array reads the bound buffer's length as `arrayLength(&x)` (§20); for a local, a parameter or a `uniform<array<T>>` the fix is an explicit size, `array<f32, 3>` |
-| a call of a name that change 0112 removed: `arrayLength`, `log10`, `log1p`, `expm1`, `cbrt`, `hypot`, `sum`, `none`, `pow`; a read of `PI`, `E`, `LN2`, `LN10`, `LOG2E` or `LOG10E`; `any(xs, p)` or `all(xs, p)` | `TS8004` for a call, `TS8022` for a read, `TS8019` for the two folds, each in one sentence that names the spelling to write: `arrayLength was removed: write xs.length.`, `PI was removed: write Math.PI.`, `any expects 1 argument, got 2; the array fold was removed: write xs.some(p).` (§10) |
-| a vector or matrix argument to a `Math` member: `Math.sqrt(v)`, `Math.max(v, 0.)`, `Math.pow(v, w)` | `TS8003`, in one sentence that names the WGSL name or operator that takes the vector: `Math.sqrt takes a number; for a vec3 write sqrt(v).`, `Math.pow takes a number; for a vec3 write v ** w.` The editor reports the same sentence (§10) |
-| A module variable declared or used where its address space forbids | `TS8033`. A `let` with neither type nor initializer, a resource type without `declare` (`"dst" is a storage binding the host provides, and needs declare: write "declare const dst: storage<array<f32>, "read_write">".` — the mode is the one the `let` asked for, and a resource with no type argument names the shape `storage<...>`), a `const` with a wrapper, a `workgroup` initializer, a type the space cannot hold, an initializer that is not a constant, or workgroup memory read from a vertex or fragment entry (§24) |
-| A barrier where one cannot stand | `TS8034`. `workgroupBarrier()` or `storageBarrier()` in a vertex or fragment entry, or used as a value (§25). One under a branch the invocations may not share is `TS8052` (§54) |
-| A class member the surface does not take, or a method call the class rules refuse | `TS8035`. A static field that holds a function, a decorator on a method, `this` outside a method, a method called on the class or a static function on a value, a member the class does not have, a member a class that extends declares as another kind than its base, `super.f` on a field that holds a function, a method that changes its object called on a `const` whose value something else may hold, a parameter or a dropped value, one that returns nothing used as a value, a `private`, `protected` or `#x` member named where TypeScript does not allow it, or a changing call on the copy a `return this` method hands back inside an expression (§26) |
-| A call that writes in a `while` condition, anywhere but as one side of its comparison | `TS8006`. The condition runs on every iteration, so the call cannot move ahead of the loop to run in source order; compare the call alone, or call it into a `let` at the end of the body (§26, Rule 7.9) |
-| A name the file does not declare: a value, a callee, a type, a field, a member, an assignment target, an attribute, a `@builtin` id, an `enable` extension, an import | `TS8022`, `TS8004`, `TS8002` and the rest, on the name, with the remedy in one order (Rule 12.1): TypeShade's spelling of a GLSL or HLSL name (`lerp` is `mix`), else the name of the same kind it is spelled like (`Did you mean "clamp"?`), else the declaration it needs. `window`, `Date` and `fetch` are such names, once, where they are used, in a body a call lowers or not; a type nothing declares is `TS8002` wherever it is written, a claim, a type argument (`B<vec3<Foo>>` included), an alias, an `implements` clause and the base a class or an interface extends included. A type the library declares for TypeScript's own use (`Number`, `Object`) read or called is said to be one, and `Math`, `console` and `Symbol` to be what they are. A name the file declares is the file's, whatever it spells, `class Mat` and `interface Pick` included (§28), except `eval` and `arguments`, which strict mode lets no variable, parameter or function bind (`TS8068`) |
-| A math builtin called with arguments its signature does not take | `TS8036`. Two shapes that had to agree (`dot(vec3, vec2)`, `clamp(v, 0., 1.)` on a vector), an element kind the builtin has no form for (`sin` on an integer vector), a scalar where a vector is due (`normalize(s)`, `cross` on a `vec2`), `mix`'s factor, `refract`'s eta, `ldexp`'s exponent or a bit offset of the wrong shape, or `transpose` on a non-matrix; the fix is named (§10) |
-| `new` on anything but a class the file declares | `TS8035`, once for the file, naming what the target is and what to write: a WGSL constructor or a function is called without `new`, a WGSL type with no constructor (`sampler`, a texture) and a type the library declares for TypeScript (`Array`) are types, `Symbol` is the library's own, an enum's values are its members, a mixin applied to a class is built through a class that extends it, and an interface, a type alias, a namespace, a type parameter, a value and an `abstract` class are no class to build. A target nothing declares, and a member the object before it does not have, is `TS8022` (§26) |
-| A local read before it is assigned on every path | `TS8075`, by TypeScript's TS2454 rule, which the editor shows in TypeScript's place: `"s" is read here before it is assigned on every path. Assign it before this read, or declare it with a value (Rule 7.6).` No parameter qualifier assigns a variable now (change 0142, §70) |
-| A statement that puts an object that has a name into another holder (`q = a`, `xs[0] = a`, `[a, a]`, `new B(a)`, `xs.push(a)`) where `a` is no local of the function, or is used after the statement; a `const` that names the result of a call that may give an object that has a name, where the function writes an object after it; a statement that puts another object where a second name still names | `TS8099`, one sentence for each of rules 2, 4 and 5 of §70. Rule 2: `"a" is stored in a second place here, and it is used after that. One object under two names is not supported yet (change 0142, stage 3). Store it where it is last used, or build a new object for the second place.` Where the value is no local, `"xs[1]" already has a name, and this statement gives it a second place.`. Rule 4: `"c" would name an object that "pick(a, b)" gives back, which may already have a name, and the function writes an object after that. One object under two names is not supported yet (change 0142, stage 2).` Rule 5: `"q" names "ps[0]", and this statement puts another object there while "q" is still used. That is not supported yet (change 0142, stage 2).` Rule 6 of §70 lifts the first two where the program never writes an object of that type |
-| A parameter qualifier, `@inout` or `@out`, on any parameter | `TS8073`, naming the edit (§70): `"@inout" was removed (change 0142): an object parameter is the caller's object with no mark. Delete "@inout".` On a number, a `bool`, a vector or a matrix: `"@inout" was removed (change 0142): a number, a bool, a vector and a matrix are values. Return the value, and write [a, b] = f(a, b) for more than one.` The editor shows it alone, with no TS1206 beside it. `TS8073` also refuses an argument that may be a second name of an object, handed on from an expression to a written parameter (stage 2) |
-| A module const, a module `let`, a static field or an enum member whose initializer calls a function or builds a class of the module | The declaration's own sentence, once, naming it as written (`S.K`): `TS8003` for a constant, which is folded before any function exists, so the value is built inside the function that reads it; `TS8033` for a module variable. A read or a write of it, and a module `let` built from it, add nothing (§12, §24, §26) |
-| An optional value (`T \| undefined`, §76) read where a `T` is needed and nothing narrowed it: an operand, an argument, a `return` of a non-optional function, an index, a member read | `TS8003`, in TypeScript's TS18048, TS2532 and TS2538 place, which the editor shows alone: `"v" is "f32 \| undefined" here, and "*" takes an f32. Test it first, "if (v !== undefined)", or give the absent case a value, "v ?? 0.".` An optional as a condition, `v!`, `undefined` where nothing expects an optional, and `x === undefined` on a value that is always there are `TS8003` too, each naming the edit; `o?.m()`, `typeof v` and a call read twice in a loop condition are `TS8099` (Rule 7.10) |
-| `T \| null`, `T \| undefined` or `T \| null \| undefined` where no optional may stand: an enum member, a `Map` or `Record` value, or a struct or an array that holds one in a binding, a module variable or constant, an override, an entry point's parameter or result, or a kernel function's parameter or result | `TS8002`. `"f32 \| undefined" holds a value and a flag saying whether it is there, which a local, a parameter, a function's result, a struct field or an array element may hold; a binding may not. Carry a u32 flag beside the value, "f32".`, and through a struct or an array `"U" holds "w: f32 \| undefined", a value and a flag saying whether it is there, which a local, a parameter, a function's result, a struct field or an array element may hold; a binding may not. Carry a u32 flag beside the value, "f32".` A kernel function's result names its own two forms: `…; a kernel function's result may not. Carry a u32 flag beside the value, "f32", in an array the function writes, or return a struct with a "found: u32" field beside it.` (#792) (change 0093; §28, §76) |
-| A loop that pushes onto the array a kernel function grows, whose start or bound reads a value the call does not know before it runs (the counter of a loop around it, an element of an array parameter, the length of the array itself), in a function that no count pass serves, where the proof accepts every loop and the function could otherwise run on a device (§65, change 0114, Amendment A17, R3-Q2) | `TS8070`, a warning, on the first such loop, in the compiler and in the editor: `"for (let j: u32 = 0; j < counts[at[i]]; j++)" pushes onto "out", and its start or bound reads a value the call does not know before it runs, so this function runs on the CPU, where the array grows as it is pushed to.` The function runs on the CPU tier, where the array grows as it is pushed to. |
-| An optional parameter `x?: T` on an entry point or on a kernel function, `x?: T = d`, or a required parameter after an optional one | `TS8020`, on the parameter (change 0093; §14, §76): `An entry's parameters come from the pipeline, not from a call, so "w" cannot be optional. Write "w: T".`; `A kernel function's parameters come from the host, not from a call, so "k" cannot be optional. Write "k: T".`; `"k?: T = d" gives "k" two fillers: a parameter is optional, or has a default, not both (TypeScript's TS1015). Write "k?: T" or "k: T = d".`; `"x" is required and follows the optional parameter "k": a required parameter cannot follow an optional one (TypeScript's TS1016). Write "x?: T", or move it before "k".` The editor shows each in TypeScript's TS1015 or TS1016 place |
+| Situation                                                                                                                                                                                                                                                                                                                                                                                                      | Error                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `declare const x: f32`                                                                                                                                                                                                                                                                                                                                                                                         | need `uniform<T>` or `storage<T>`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `declare let x: storage<T>`                                                                                                                                                                                                                                                                                                                                                                                    | `TS8099`. `"x" is a storage binding, and a binding is declared const: write "declare const x: storage<T, "read_write">". A storage binding's access mode is its second type argument, not the declaration keyword.` The binding is collected as `read_write` anyway, so the sentence is not buried (§1)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `declare let x: uniform<T>`                                                                                                                                                                                                                                                                                                                                                                                    | `TS8099`. `"x" is a uniform binding, and a binding is declared const: write "declare const x: uniform<T>". A uniform buffer is read-only, so there is no writable form of it to ask for.`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| an access word outside `"read"` and `"read_write"`                                                                                                                                                                                                                                                                                                                                                             | `TS8002`. `storage<T, Access> Access is "read" or "read_write"; got "write". A storage BUFFER has no write-only mode; that is a storage texture's, texture_storage_2d<Format, "write">.` Collected as `read_write` (§1); TS2344 in the editor                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| a second type argument on a `uniform<T>`                                                                                                                                                                                                                                                                                                                                                                       | `TS8002`. `uniform<T> takes one type argument. A uniform buffer is read-only, so it has no access mode to write.` TS2314 in the editor                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| the retired `{ access }` option on the call form                                                                                                                                                                                                                                                                                                                                                               | `TS8099`, naming the type-argument spelling to write (§1). Reported and ignored: the mode comes from the type argument                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| assign to a read resource: a `uniform<T>`, a `storage<T, "read">` or a `storage<readonly T[]>` (a `storage<T>` that no `"read"` or `readonly` promises is inferred `read_write` by a write that some entry reaches, and a write in a function that no entry reaches is accepted, Rule 6.2)                                                                                                                     | `TS8005`, whose sentence names the `storage<T, "read_write">` line to write when the target is a storage binding, the compiler READ its declared type (a recovered type names no line: the line would drop what it could not read) and the target is a place on some mode (`md[0]` on an `f64` matrix, `src.length`, an emulated-double lane `dv[0].x` and a swizzle that repeats a component `v.xx` are each the same refusal on either mode, and name no line). TS2542 on an index and TS2540 on a field in the editor, before `compile()` is called (§1)                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| a storage binding the module writes that a vertex entry reads                                                                                                                                                                                                                                                                                                                                                  | `TS8099` at the vertex entry, one sentence: `WebGPU allows no writable storage buffer in the vertex stage, and the module writes "pos" that the vertex entry "vs" reads: give the vertex stage a separate binding, or declare "pos" readonly and write nothing to it.` (§1, Rule 6.2)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| a storage binding declared `"read_write"` that a vertex entry reads, and that no other entry writes                                                                                                                                                                                                                                                                                                            | `TS8099` at the vertex entry, one sentence: `WebGPU allows no writable storage buffer in the vertex stage, and "xs" is declared "read_write" while the vertex entry "vs" reads it: remove the "read_write" argument from "xs", or give the vertex stage a separate binding.` (§1, Rule 6.2)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| a storage binding a vertex entry writes itself                                                                                                                                                                                                                                                                                                                                                                 | `TS8099` at the vertex entry, one sentence: `WebGPU allows no writable storage buffer in the vertex stage, and the vertex entry "vs" writes "xs": write it from a compute or fragment entry, or give the vertex stage a separate binding.` (§1, Rule 6.2)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| two resources share `@binding`                                                                                                                                                                                                                                                                                                                                                                                 | name both                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| a decorator on a declaration: a binding, an override, a `const` or `let` at any depth, an enum, an interface, a type alias, a namespace, a function declared in another function's body, or a `static` field                                                                                                                                                                                                   | `TS8028`, one per decorator, saying what it is: `@group` and `@binding` are WGSL's and not applied, since `reflect()` reports the group and slot each binding gets (§1); `@id` is not applied, since the host sets an override by its name; `@size` and `@align` are named as a struct field's (§51); an attribute the compiler reads elsewhere by what it marks (`"@fragment" does not apply to a local function: it marks an entry function. Remove it.`); a name WGSL does not have either is `Unknown attribute`. The editor shows this sentence alone, without TypeScript's TS1206, or its TS2304 on a name the ambient library does not declare                                                                                                                                                                                                                                                                                                                                  |
+| `@size` on a function, a parameter or a class, `@align` on a function or a parameter                                                                                                                                                                                                                                                                                                                           | `TS8028`, `"@align" is WGSL's attribute for a struct field, not a function. Remove it.` On a field, and `@align` on a class, they keep their own sentences (§51)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `@std140` anywhere but on a class                                                                                                                                                                                                                                                                                                                                                                              | `TS8028`, `"@std140" is not applied: WGSL lays out a struct by its own rules, which reflect() reports. Remove it.` On a class it keeps `TS8010`, `@std140 on a class is not applied.`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| a decorator on a constructor, an overload signature, an abstract member, a mixin, a class expression, a class declared in a function's body, an index signature, or a parameter of one of those                                                                                                                                                                                                                | `TS8028`, one per decorator, answered as on a declaration. On an overload signature an attribute its implementation reads is to be written there: `"@fragment" does not apply to an overload signature: it marks an entry function. Write it on the implementation.` The overload carrying `@fragment` used to leave the module with no entry                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| a decorator that is not a name, anywhere: `@N.k`, `@a.b(1)`, `@(fragment)`                                                                                                                                                                                                                                                                                                                                     | `TS8028`, `"@N.k" is not applied: an attribute is written "@name" or "@name(...)". Remove it.`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| an attribute where the place does not apply it: `@location`, `@builtin`, `@interpolate` or `@invariant` on a class, `@location` or `@builtin` on a function, a stage on a field or a parameter, `@blend_src` on a parameter                                                                                                                                                                                    | `TS8028`, naming what it marks: `"@location" does not apply to a class: it marks an entry's input or output. Remove it.` Each was dropped with no word                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `@builtin`, `@location`, `@interpolate`, `@invariant` or `@blend_src` on a parameter of a function that is not an entry: a helper, a local function, a method, a constructor                                                                                                                                                                                                                                   | `TS8028`, `"@location" does not apply to a parameter of a function that is not an entry: it marks an entry's input or output. Remove it.` Tint refuses the WGSL it was (`'@location' is not valid for non-entry point function parameters`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| builtin parameter on an incompatible stage                                                                                                                                                                                                                                                                                                                                                                     | stage mismatch                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| a written type that WGSL fixes on a built-in value: `builtin<"vertex_index", u32>`, `builtin<"position", vec4, { invariant: true }>`                                                                                                                                                                                                                                                                           | a `TS8028` warning, once, on the written type, in the compiler and in the editor (Rule 6.6, change 0135, the migration release): `"vertex_index" has the type WGSL gives it, u32: write builtin<"vertex_index">, or run "tshc migrate".` The release after it refuses the written type. A written type that is not WGSL's keeps `TS8003` alone (§53)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `builtin<"clip_distances">`, with no type                                                                                                                                                                                                                                                                                                                                                                      | `TS8003`, in the compiler and in the editor, which shows it alone: `Builtin "clip_distances" has no single type: write builtin<"clip_distances", array<f32, N>> with N from 1 to 8.` (§3)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| a fragment input that writes no location, a field or a bare parameter, whose name no vertex result has, or to which two give different locations                                                                                                                                                                                                                                                               | `TS8010`: `"FsIn.n" has no location and the vertex results give "n" none: write location<n, T> on it.`; `… give "n" 1 in "A" and 0 in "C": …` (§3)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| a fragment entry with two user-defined (location) inputs of one name at two locations                                                                                                                                                                                                                                                                                                                          | `TS8010`: `"x" names inputs of "fs" at locations 1 and 0: a value between stages is linked by its name, so a fragment entry has one location input of a name. Rename all but one of them.` (§3)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| a field with no location that two places of its struct would give two numbers                                                                                                                                                                                                                                                                                                                                  | `TS8010`: `"S.a" has no location and its uses give it 1 as an input of "v1" and 0 as an input of "v2": write location<n, T> on it.` (§3)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| a user-defined input of a compute entry: a bare parameter, or a field of its struct, with a `location<…>` or with no attribute                                                                                                                                                                                                                                                                                 | `TS8029`: `"x" is a user-defined input of a compute entry, which has no user IO: a compute shader reads its work from resources and the builtin<…> invocation ids.`; with a location, `"x" is at a location<…> on a compute entry, …`. A bare parameter with no attribute compiled before, to WGSL that Tint refuses (§3)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `@compute` method on a class                                                                                                                                                                                                                                                                                                                                                                                   | an entry is declared at the top level, not on a class (Rule 8.1)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `@diagnostic(…)` anywhere: on a function, a field, a parameter or a declaration                                                                                                                                                                                                                                                                                                                                | `TS8028`, an error, in the compiler and in the editor: `"@diagnostic(…)" is not a decorator the compiler reads (Rule 6.7). Delete it: the compiler rewrites each implicit-LOD sample or derivative it can reach (Rule 8.5) and reports each other one with TS8052 and the reason. "tshc migrate" deletes it.` Change 0132 removed the filter, with no warning release (§54)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| a stage call of change 0111, `vertex(f)`, `fragment(f)`, `compute([…], f)` or `workgroup_size([…], f)`, and so an entry written as a `const`, an arrow function or a function expression through one, wherever it is written                                                                                                                                                                                   | `TS8028`, an error, once, on the name called, in the compiler and in the editor (Rule 6.7, changes 0130 and 0140): `a stage is an attribute on the function declaration: write "@vertex export function vs(…)", or run "tshc migrate" (change 0130)`. The text names the attribute with its size, and an option written after the function to delete. Nothing else is said about the refused entry. A declaration of the file under one of the four names is the file's, and a call of it is not refused (§3)                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `export default` on an entry                                                                                                                                                                                                                                                                                                                                                                                   | `TS8028`, an error, on `default`, in the compiler and in the editor (Rule 8.1, change 0140): `an entry takes its declaration's name; write "export function k"` (§3)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| an argument or an empty argument list on `@vertex` or `@fragment`: `@vertex(1)`, `@fragment({ … })`, `@vertex()`, `@fragment()`                                                                                                                                                                                                                                                                                | `TS8028`, an error, once, on the attribute, in the compiler and in the editor (Rule 8.1): `"@vertex" takes no argument: write "@vertex" and delete "(1)" (Rule 8.1).`, and for the empty list `… delete "()" (Rule 8.1).` (change 0130, amendment A1). The function is still read as the entry (§3). `@compute()` is accepted (Rule 8.7). A type argument, `@compute<f32>([8])`, is the row "a decorator that is not a name" above                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| a second `@workgroup_size([n])` on one function                                                                                                                                                                                                                                                                                                                                                                | `TS8028`, an error, on the second attribute, and on each further one, in the compiler and in the editor (Rule 8.22; change 0130, amendment A1): `"@workgroup_size([16])" is a second "@workgroup_size" on "scale", after "@workgroup_size([8])": a function takes at most one "@workgroup_size([n])"; delete "@workgroup_size([16])" (Rule 8.22).` The first one sets the size (§3, §65)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| a decorator of the decorated form where it is read: `@builtin`, `@location`, `@interpolate`, `@invariant` or `@blend_src` on a parameter or a field                                                                                                                                                                                                                                                            | a `TS8028` warning, one per decorator, in the compiler and in the editor, naming the new spelling (change 0111, the migration release): for an attribute the member's type, `write "pos: builtin<"position", { invariant: true }>"`. A decorator refused where it is written keeps that refusal alone. The release after it refuses each one. The editor drops TypeScript's TS1206 on a parameter's decorator only while `compile()` warns on it. A stage attribute on a function, `@vertex`, `@fragment`, `@compute(…)` or `@workgroup_size(…)`, is the entry's form (change 0130): no warning, and the editor drops its TS1206 in every file. A parameter qualifier, `@inout` or `@out`, is no decorated form. Change 0142 removed it, and `TS8073` refuses it (§70). The editor reports no TS2564 (`strictPropertyInitialization: false`)                                                                                                                                           |
+| the type form of a parameter qualifier, `inout<T>` or `out<T>`, in any type position: a parameter, a local, a result, a type alias, a generic argument or a field                                                                                                                                                                                                                                              | a `TS8028` error, once, at the written `inout<…>`, in the compiler and in the editor (change 0142). On an object parameter: `"inout<array<f32, 2>>" was removed (change 0142): an object parameter is the caller's object with no mark. Delete "inout<>" and write the type: "a: array<f32, 2>".` Elsewhere: `"inout<f32>" was removed (change 0142): it was the type form of a parameter qualifier, and here the type is "f32". Write that type.` The ambient library no longer declares `inout<T>` and `out<T>`                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| a function that reaches itself, directly or through other functions                                                                                                                                                                                                                                                                                                                                            | `TS8031` on the call that closes the cycle, naming the whole cycle                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `.length` on an `array<T>` with no `N` that is not in storage                                                                                                                                                                                                                                                                                                                                                  | `TS8032`. A `storage` array reads the bound buffer's length as `arrayLength(&x)` (§20); for a local, a parameter or a `uniform<array<T>>` the fix is an explicit size, `array<f32, 3>`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| a call of a name that change 0112 removed: `arrayLength`, `log10`, `log1p`, `expm1`, `cbrt`, `hypot`, `sum`, `none`, `pow`; a read of `PI`, `E`, `LN2`, `LN10`, `LOG2E` or `LOG10E`; `any(xs, p)` or `all(xs, p)`                                                                                                                                                                                              | `TS8004` for a call, `TS8022` for a read, `TS8019` for the two folds, each in one sentence that names the spelling to write: `arrayLength was removed: write xs.length.`, `PI was removed: write Math.PI.`, `any expects 1 argument, got 2; the array fold was removed: write xs.some(p).` (§10)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| a vector or matrix argument to a `Math` member: `Math.sqrt(v)`, `Math.max(v, 0.)`, `Math.pow(v, w)`                                                                                                                                                                                                                                                                                                            | `TS8003`, in one sentence that names the WGSL name or operator that takes the vector: `Math.sqrt takes a number; for a vec3 write sqrt(v).`, `Math.pow takes a number; for a vec3 write v ** w.` The editor reports the same sentence (§10)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| A module variable declared or used where its address space forbids                                                                                                                                                                                                                                                                                                                                             | `TS8033`. A `let` with neither type nor initializer, a resource type without `declare` (`"dst" is a storage binding the host provides, and needs declare: write "declare const dst: storage<array<f32>, "read_write">".` — the mode is the one the `let` asked for, and a resource with no type argument names the shape `storage<...>`), a `const` with a wrapper, a `workgroup` initializer, a type the space cannot hold, an initializer that is not a constant, or workgroup memory read from a vertex or fragment entry (§24)                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| A barrier where one cannot stand                                                                                                                                                                                                                                                                                                                                                                               | `TS8034`. `workgroupBarrier()` or `storageBarrier()` in a vertex or fragment entry, or used as a value (§25). One under a branch the invocations may not share is `TS8052` (§54)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| A class member the surface does not take, or a method call the class rules refuse                                                                                                                                                                                                                                                                                                                              | `TS8035`. A static field that holds a function, a decorator on a method, `this` outside a method, a method called on the class or a static function on a value, a member the class does not have, a member a class that extends declares as another kind than its base, `super.f` on a field that holds a function, a method that changes its object called on a `const` whose value something else may hold, a parameter or a dropped value, one that returns nothing used as a value, a `private`, `protected` or `#x` member named where TypeScript does not allow it, or a changing call on the copy a `return this` method hands back inside an expression (§26)                                                                                                                                                                                                                                                                                                                  |
+| A call that writes in a `while` condition, anywhere but as one side of its comparison                                                                                                                                                                                                                                                                                                                          | `TS8006`. The condition runs on every iteration, so the call cannot move ahead of the loop to run in source order; compare the call alone, or call it into a `let` at the end of the body (§26, Rule 7.9)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| A name the file does not declare: a value, a callee, a type, a field, a member, an assignment target, an attribute, a `@builtin` id, an `enable` extension, an import                                                                                                                                                                                                                                          | `TS8022`, `TS8004`, `TS8002` and the rest, on the name, with the remedy in one order (Rule 12.1): TypeShade's spelling of a GLSL or HLSL name (`lerp` is `mix`), else the name of the same kind it is spelled like (`Did you mean "clamp"?`), else the declaration it needs. `window`, `Date` and `fetch` are such names, once, where they are used, in a body a call lowers or not; a type nothing declares is `TS8002` wherever it is written, a claim, a type argument (`B<vec3<Foo>>` included), an alias, an `implements` clause and the base a class or an interface extends included. A type the library declares for TypeScript's own use (`Number`, `Object`) read or called is said to be one, and `Math`, `console` and `Symbol` to be what they are. A name the file declares is the file's, whatever it spells, `class Mat` and `interface Pick` included (§28), except `eval` and `arguments`, which strict mode lets no variable, parameter or function bind (`TS8068`) |
+| A math builtin called with arguments its signature does not take                                                                                                                                                                                                                                                                                                                                               | `TS8036`. Two shapes that had to agree (`dot(vec3, vec2)`, `clamp(v, 0., 1.)` on a vector), an element kind the builtin has no form for (`sin` on an integer vector), a scalar where a vector is due (`normalize(s)`, `cross` on a `vec2`), `mix`'s factor, `refract`'s eta, `ldexp`'s exponent or a bit offset of the wrong shape, or `transpose` on a non-matrix; the fix is named (§10)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `new` on anything but a class the file declares                                                                                                                                                                                                                                                                                                                                                                | `TS8035`, once for the file, naming what the target is and what to write: a WGSL constructor or a function is called without `new`, a WGSL type with no constructor (`sampler`, a texture) and a type the library declares for TypeScript (`Array`) are types, `Symbol` is the library's own, an enum's values are its members, a mixin applied to a class is built through a class that extends it, and an interface, a type alias, a namespace, a type parameter, a value and an `abstract` class are no class to build. A target nothing declares, and a member the object before it does not have, is `TS8022` (§26)                                                                                                                                                                                                                                                                                                                                                               |
+| A local read before it is assigned on every path                                                                                                                                                                                                                                                                                                                                                               | `TS8075`, by TypeScript's TS2454 rule, which the editor shows in TypeScript's place: `"s" is read here before it is assigned on every path. Assign it before this read, or declare it with a value (Rule 7.6).` No parameter qualifier assigns a variable now (change 0142, §70)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| A statement that puts an object that has a name into another holder (`q = a`, `xs[0] = a`, `[a, a]`, `new B(a)`, `xs.push(a)`) where `a` is no local of the function, or is used after the statement; a `const` that names the result of a call that may give an object that has a name, where the function writes an object after it; a statement that puts another object where a second name still names    | `TS8099`, one sentence for each of rules 2, 4 and 5 of §70. Rule 2: `"a" is stored in a second place here, and it is used after that. One object under two names is not supported yet (change 0142, stage 3). Store it where it is last used, or build a new object for the second place.` Where the value is no local, `"xs[1]" already has a name, and this statement gives it a second place.`. Rule 4: `"c" would name an object that "pick(a, b)" gives back, which may already have a name, and the function writes an object after that. One object under two names is not supported yet (change 0142, stage 2).` Rule 5: `"q" names "ps[0]", and this statement puts another object there while "q" is still used. That is not supported yet (change 0142, stage 2).` Rule 6 of §70 lifts the first two where the program never writes an object of that type                                                                                                                  |
+| A parameter qualifier, `@inout` or `@out`, on any parameter                                                                                                                                                                                                                                                                                                                                                    | `TS8073`, naming the edit (§70): `"@inout" was removed (change 0142): an object parameter is the caller's object with no mark. Delete "@inout".` On a number, a `bool`, a vector or a matrix: `"@inout" was removed (change 0142): a number, a bool, a vector and a matrix are values. Return the value, and write [a, b] = f(a, b) for more than one.` The editor shows it alone, with no TS1206 beside it. `TS8073` also refuses an argument that may be a second name of an object, handed on from an expression to a written parameter (stage 2)                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| A module const, a module `let`, a static field or an enum member whose initializer calls a function or builds a class of the module                                                                                                                                                                                                                                                                            | The declaration's own sentence, once, naming it as written (`S.K`): `TS8003` for a constant, which is folded before any function exists, so the value is built inside the function that reads it; `TS8033` for a module variable. A read or a write of it, and a module `let` built from it, add nothing (§12, §24, §26)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| An optional value (`T \| undefined`, §76) read where a `T` is needed and nothing narrowed it: an operand, an argument, a `return` of a non-optional function, an index, a member read                                                                                                                                                                                                                          | `TS8003`, in TypeScript's TS18048, TS2532 and TS2538 place, which the editor shows alone: `"v" is "f32 \| undefined" here, and "*" takes an f32. Test it first, "if (v !== undefined)", or give the absent case a value, "v ?? 0.".` An optional as a condition, `v!`, `undefined` where nothing expects an optional, and `x === undefined` on a value that is always there are `TS8003` too, each naming the edit; `o?.m()`, `typeof v` and a call read twice in a loop condition are `TS8099` (Rule 7.10)                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `T \| null`, `T \| undefined` or `T \| null \| undefined` where no optional may stand: an enum member, a `Map` or `Record` value, or a struct or an array that holds one in a binding, a module variable or constant, an override, an entry point's parameter or result, or a kernel function's parameter or result                                                                                            | `TS8002`. `"f32 \| undefined" holds a value and a flag saying whether it is there, which a local, a parameter, a function's result, a struct field or an array element may hold; a binding may not. Carry a u32 flag beside the value, "f32".`, and through a struct or an array `"U" holds "w: f32 \| undefined", a value and a flag saying whether it is there, which a local, a parameter, a function's result, a struct field or an array element may hold; a binding may not. Carry a u32 flag beside the value, "f32".` A kernel function's result names its own two forms: `…; a kernel function's result may not. Carry a u32 flag beside the value, "f32", in an array the function writes, or return a struct with a "found: u32" field beside it.` (#792) (change 0093; §28, §76)                                                                                                                                                                                           |
+| A loop that pushes onto the array a kernel function grows, whose start or bound reads a value the call does not know before it runs (the counter of a loop around it, an element of an array parameter, the length of the array itself), in a function that no count pass serves, where the proof accepts every loop and the function could otherwise run on a device (§65, change 0114, Amendment A17, R3-Q2) | `TS8070`, a warning, on the first such loop, in the compiler and in the editor: `"for (let j: u32 = 0; j < counts[at[i]]; j++)" pushes onto "out", and its start or bound reads a value the call does not know before it runs, so this function runs on the CPU, where the array grows as it is pushed to.` The function runs on the CPU tier, where the array grows as it is pushed to.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| An optional parameter `x?: T` on an entry point or on a kernel function, `x?: T = d`, or a required parameter after an optional one                                                                                                                                                                                                                                                                            | `TS8020`, on the parameter (change 0093; §14, §76): `An entry's parameters come from the pipeline, not from a call, so "w" cannot be optional. Write "w: T".`; `A kernel function's parameters come from the host, not from a call, so "k" cannot be optional. Write "k: T".`; `"k?: T = d" gives "k" two fillers: a parameter is optional, or has a default, not both (TypeScript's TS1015). Write "k?: T" or "k: T = d".`; `"x" is required and follows the optional parameter "k": a required parameter cannot follow an optional one (TypeScript's TS1016). Write "x?: T", or move it before "k".` The editor shows each in TypeScript's TS1015 or TS1016 place                                                                                                                                                                                                                                                                                                                    |
 
 ---
 
@@ -768,7 +771,7 @@ export function paint(
 ```
 
 **Rule:** a target example — grammar this document freezes but the compiler does not accept
-yet — stays in this document, is labelled *(target)*, and is never copied into `README.md`,
+yet — stays in this document, is labelled _(target)_, and is never copied into `README.md`,
 the org profile, or any other front-facing page. Those pages carry only examples that
 compile, which `src/compiler/ts/doc-snippets.test.ts` enforces.
 
@@ -785,25 +788,25 @@ A write lands on a name, or on a field, component or element of one. The chain m
 deep as the types allow; what decides whether it is legal is the **root** of the chain.
 
 ```ts
-v = vec3(0., 1., 0.);      // a name
-v.x = 0.;                  // a component
-v.x += 1.;                 // and the compound and ++ / -- forms
-o.pos = vec4(p, 0., 1.);   // a field
-o.pos.x = 2.;              // a component of a field
-ps[i].a = 1.;              // a field of an element
-pixels[i] = 1.;            // an element
+v = vec3(0, 1, 0); // a name
+v.x = 0; // a component
+v.x += 1; // and the compound and ++ / -- forms
+o.pos = vec4(p, 0, 1); // a field
+o.pos.x = 2; // a component of a field
+ps[i].a = 1; // a field of an element
+pixels[i] = 1; // an element
 ```
 
-| Root | Writable? |
-|------|-----------|
-| `let` local | yes |
-| `declare const x: storage<T, "read_write">` | yes |
-| `const` local | no: `TS8005` |
-| `declare const x: uniform<T>` / `storage<T, "read">` / `storage<readonly T[]>` | no: `TS8005` |
-| `declare const x: storage<T>` | yes: an entry that writes it makes it `read_write` (Rule 6.2, change 0114, Amendment A17) |
-| a function parameter | no: `TS8018` |
-| an object parameter that the function writes | yes: the caller's object (§70) |
-| anything that is not a name (`vec3(0.).x`) | no: `TS8018` |
+| Root                                                                           | Writable?                                                                                 |
+| ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| `let` local                                                                    | yes                                                                                       |
+| `declare const x: storage<T, "read_write">`                                    | yes                                                                                       |
+| `const` local                                                                  | no: `TS8005`                                                                              |
+| `declare const x: uniform<T>` / `storage<T, "read">` / `storage<readonly T[]>` | no: `TS8005`                                                                              |
+| `declare const x: storage<T>`                                                  | yes: an entry that writes it makes it `read_write` (Rule 6.2, change 0114, Amendment A17) |
+| a function parameter                                                           | no: `TS8018`                                                                              |
+| an object parameter that the function writes                                   | yes: the caller's object (§70)                                                            |
+| anything that is not a name (`vec3(0.).x`)                                     | no: `TS8018`                                                                              |
 
 The parameter row covers writing **through** a parameter (`p.x = 1.`, `p.xs[i] = 1.`) and
 writing it **whole** (`p = 1.`, `p += 1.`, `p++`) alike. The whole write used to be accepted and
@@ -836,7 +839,7 @@ literal of the target's type, and no vector literal has a spelling, so `v++` nev
 shader text on any target. Write the addition out instead:
 
 ```ts
-v = v + vec3(1., 1., 1.);   // instead of v++ on a vec3
+v = v + vec3(1, 1, 1); // instead of v++ on a vec3
 ```
 
 An `i32` or `u32` vector takes the same addition with bare literals, `v = v + vec2i(1, 1)`,
@@ -862,23 +865,23 @@ carries. Beyond the set that was already there (`sin` … `clamp`, `mix`, `smoot
 `length`, `dot`, `cross`, `distance`, `normalize`, `mod`, `fract`, `degrees`, `radians`,
 `inverseSqrt`):
 
-| Spelling | Meaning |
-|----------|---------|
-| `exp2(x)` | 2ˣ |
-| `saturate(x)` | `clamp(x, 0., 1.)`; GLSL ES 3.00 has no `saturate`, so it is inlined there |
-| `fwidth(x)`, `dpdx(x)`, `dpdy(x)` | screen-space derivatives (`dFdx` / `dFdy` in GLSL) |
-| `fma(a, b, c)` | `a·b + c`; GLSL ES 3.00 has no `fma`, so it is inlined there |
-| `atan(y, x)` | the two-argument arctangent (`atan2` in WGSL); `atan(x)` is still one argument |
-| `select(f, t, c)` | the value of `t` where `c` is true and of `f` elsewhere. **WGSL's order: the condition is last.** A call: `f`, `t` and `c` are all evaluated, in that order (Rule 7.9). Write `c ? t : f` to run one arm. A vector-of-bools `c` picks per component (§27). A matrix, a struct or a fixed-size array takes a `bool` `c` only (a texture, a sampler, a function and a runtime-sized array are not values it can hold: `compile()` and the editor refuse the first, the second and the last with `TS8003`, `select cannot take texture_2d<f32> arms: a resource handle is not a value, and no variable can hold one. Read each resource where it is used, and select between the results.`, and Tint refuses the `var` that would hold each), and lowers to an `if` on each target as `c ? t : f` does (§31), with `f`, `t` and `c` still evaluated in that order (Rule 7.9); the editor takes the same forms |
-| `a ** b` | WGSL's `pow(a, b)`, the one spelling of it (change 0112). Both operands must have one type; splat a scalar exponent |
-| `reflect(i, n)`, `refract(i, n, eta)`, `faceForward(n, i, nref)` | the geometry three; `faceforward` in GLSL. `eta` is a scalar |
-| `transpose(m)`, `determinant(m)` | on a `mat4`; `determinant` is an `f32` |
-| `ldexp(x, e)` | `x · 2ᵉ`; `e` is an `i32`, or an integer vector of `x`'s shape. A bare literal `e` is an `i32`. GLSL ES 3.00 has no `ldexp`, so it is `x * intBitsToFloat(((e >> 1) + 127) << 23) * intBitsToFloat(((e - (e >> 1)) + 127) << 23)` there, the scale built in two halves so that every legal exponent, -149 to 128, agrees with WGSL (§38) |
-| `countOneBits(x)`, `reverseBits(x)` | on a `u32` or `i32` or a vector of them; the `_popcnt` / `_brev` helpers in GLSL (see below) |
-| `countLeadingZeros(x)`, `countTrailingZeros(x)` | 32 for zero; the `_clz` / `_ctz` helpers in GLSL |
-| `firstLeadingBit(x)`, `firstTrailingBit(x)` | the result keeps `x`'s type (all ones for "none": `0xffffffff` on a `u32`, `-1` on an `i32`); the `_msb` / `_lsb` helpers in GLSL |
-| `extractBits(e, offset, count)`, `insertBits(e, newbits, offset, count)` | WGSL's clamping of `offset` and `count` to the 32 bits, on the CPU too; the `_xbits` / `_ibits` helpers in GLSL. Bare literals there are `u32` |
-| `dpdxCoarse(x)`, `dpdxFine(x)`, `dpdyCoarse(x)`, `dpdyFine(x)`, `fwidthCoarse(x)`, `fwidthFine(x)` | the derivatives at a stated granularity; GLSL ES 3.00 has one of each kind and picks its own, so they spell `dFdx` / `dFdy` / `fwidth` there. Fragment-only, like the plain three |
+| Spelling                                                                                           | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `exp2(x)`                                                                                          | 2ˣ                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `saturate(x)`                                                                                      | `clamp(x, 0., 1.)`; GLSL ES 3.00 has no `saturate`, so it is inlined there                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `fwidth(x)`, `dpdx(x)`, `dpdy(x)`                                                                  | screen-space derivatives (`dFdx` / `dFdy` in GLSL)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `fma(a, b, c)`                                                                                     | `a·b + c`; GLSL ES 3.00 has no `fma`, so it is inlined there                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `atan(y, x)`                                                                                       | the two-argument arctangent (`atan2` in WGSL); `atan(x)` is still one argument                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `select(f, t, c)`                                                                                  | the value of `t` where `c` is true and of `f` elsewhere. **WGSL's order: the condition is last.** A call: `f`, `t` and `c` are all evaluated, in that order (Rule 7.9). Write `c ? t : f` to run one arm. A vector-of-bools `c` picks per component (§27). A matrix, a struct or a fixed-size array takes a `bool` `c` only (a texture, a sampler, a function and a runtime-sized array are not values it can hold: `compile()` and the editor refuse the first, the second and the last with `TS8003`, `select cannot take texture_2d<f32> arms: a resource handle is not a value, and no variable can hold one. Read each resource where it is used, and select between the results.`, and Tint refuses the `var` that would hold each), and lowers to an `if` on each target as `c ? t : f` does (§31), with `f`, `t` and `c` still evaluated in that order (Rule 7.9); the editor takes the same forms |
+| `a ** b`                                                                                           | WGSL's `pow(a, b)`, the one spelling of it (change 0112). Both operands must have one type; splat a scalar exponent                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `reflect(i, n)`, `refract(i, n, eta)`, `faceForward(n, i, nref)`                                   | the geometry three; `faceforward` in GLSL. `eta` is a scalar                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `transpose(m)`, `determinant(m)`                                                                   | on a `mat4`; `determinant` is an `f32`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `ldexp(x, e)`                                                                                      | `x · 2ᵉ`; `e` is an `i32`, or an integer vector of `x`'s shape. A bare literal `e` is an `i32`. GLSL ES 3.00 has no `ldexp`, so it is `x * intBitsToFloat(((e >> 1) + 127) << 23) * intBitsToFloat(((e - (e >> 1)) + 127) << 23)` there, the scale built in two halves so that every legal exponent, -149 to 128, agrees with WGSL (§38)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `countOneBits(x)`, `reverseBits(x)`                                                                | on a `u32` or `i32` or a vector of them; the `_popcnt` / `_brev` helpers in GLSL (see below)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `countLeadingZeros(x)`, `countTrailingZeros(x)`                                                    | 32 for zero; the `_clz` / `_ctz` helpers in GLSL                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `firstLeadingBit(x)`, `firstTrailingBit(x)`                                                        | the result keeps `x`'s type (all ones for "none": `0xffffffff` on a `u32`, `-1` on an `i32`); the `_msb` / `_lsb` helpers in GLSL                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `extractBits(e, offset, count)`, `insertBits(e, newbits, offset, count)`                           | WGSL's clamping of `offset` and `count` to the 32 bits, on the CPU too; the `_xbits` / `_ibits` helpers in GLSL. Bare literals there are `u32`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `dpdxCoarse(x)`, `dpdxFine(x)`, `dpdyCoarse(x)`, `dpdyFine(x)`, `fwidthCoarse(x)`, `fwidthFine(x)` | the derivatives at a stated granularity; GLSL ES 3.00 has one of each kind and picks its own, so they spell `dFdx` / `dFdy` / `fwidth` there. Fragment-only, like the plain three                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 
 Roadmap 0.2 item 8 added the rows from `reflect` down. Each is evaluated by the CPU oracle
 (the derivatives as the zero placeholder the plain ones are, under `gpuStubs`), the bit
@@ -994,15 +997,15 @@ table.
 these names, so each has one spelling. A call or a read of the removed name is refused in one
 sentence that names the one to write (§7):
 
-| Removed | Write |
-|---------|-------|
-| `arrayLength(xs)` | `xs.length` (§20) |
-| `pow(a, b)` | `a ** b` |
-| `PI`, `E`, `LN2`, `LN10`, `LOG2E`, `LOG10E` | `Math.PI`, `Math.E`, `Math.LN2`, `Math.LN10`, `Math.LOG2E`, `Math.LOG10E` |
-| `log10(x)`, `log1p(x)`, `expm1(x)`, `cbrt(x)`, `hypot(a, b)` | `Math.log10(x)`, `Math.log1p(x)`, `Math.expm1(x)`, `Math.cbrt(x)`, `Math.hypot(a, b)` |
-| `sum(xs)` | `xs.reduce((a, b) => a + b)` (§63) |
-| `any(xs, p)`, `all(xs, p)` | `xs.some(p)`, `xs.every(p)` (§63); `any(v)` and `all(v)` on a bool or a bool vector stay (§27) |
-| `none(xs, p)` | `!xs.some(p)` (§63) |
+| Removed                                                      | Write                                                                                          |
+| ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| `arrayLength(xs)`                                            | `xs.length` (§20)                                                                              |
+| `pow(a, b)`                                                  | `a ** b`                                                                                       |
+| `PI`, `E`, `LN2`, `LN10`, `LOG2E`, `LOG10E`                  | `Math.PI`, `Math.E`, `Math.LN2`, `Math.LN10`, `Math.LOG2E`, `Math.LOG10E`                      |
+| `log10(x)`, `log1p(x)`, `expm1(x)`, `cbrt(x)`, `hypot(a, b)` | `Math.log10(x)`, `Math.log1p(x)`, `Math.expm1(x)`, `Math.cbrt(x)`, `Math.hypot(a, b)`          |
+| `sum(xs)`                                                    | `xs.reduce((a, b) => a + b)` (§63)                                                             |
+| `any(xs, p)`, `all(xs, p)`                                   | `xs.some(p)`, `xs.every(p)` (§63); `any(v)` and `all(v)` on a bool or a bool vector stay (§27) |
+| `none(xs, p)`                                                | `!xs.some(p)` (§63)                                                                            |
 
 `TAU` stays, since neither ECMAScript nor WGSL has it. A function or a constant the file declares
 under one of these names is the file's own (Rule 9.5), so `const PI = Math.PI;` is ordinary
@@ -1044,13 +1047,13 @@ A `vecN` constructor either **composes** a vector out of parts of its own elemen
 **converts** one whole vector of the same size:
 
 ```ts
-vec3(a, b, c);        // compose: three f32
-vec3(0.5);            // splat
-vec4(v3, 1.);         // compose from a vec3 and a scalar
-vec4(v2, v2);         // compose from two vec2
-vec3f(v);             // convert: v is a vec3u, every component becomes an f32
-vec3u(v);             // convert the other way
-vec2(gid.xy);         // convert a vec2<u32> swizzle to vec2<f32>
+vec3(a, b, c); // compose: three f32
+vec3(0.5); // splat
+vec4(v3, 1); // compose from a vec3 and a scalar
+vec4(v2, v2); // compose from two vec2
+vec3f(v); // convert: v is a vec3u, every component becomes an f32
+vec3u(v); // convert the other way
+vec2(gid.xy); // convert a vec2<u32> swizzle to vec2<f32>
 ```
 
 The converting form is WGSL's `vecN<T>(e: vecN<S>)` and GLSL ES 3.00's `vec3(uv)`, and the
@@ -1089,11 +1092,11 @@ emits and evaluates:
 "use typeshade";
 
 const PI2: f32 = 6.28318; // scalar, as before
-const UP = vec3(0., 1., 0.); // → const UP: vec3<f32> = vec3<f32>(0.0, 1.0, 0.0);
-const SKY: vec4 = vec4(0.4, 0.6, 0.9, 1.);
-const XS: array<f32, 3> = array<f32, 3>(1., 2., 3.);
-const PAL = array<vec4, 2>(vec4(1., 0., 0., 1.), vec4(0., 1., 0., 1.));
-const K: f32 = 2.;
+const UP = vec3(0, 1, 0); // → const UP: vec3<f32> = vec3<f32>(0.0, 1.0, 0.0);
+const SKY: vec4 = vec4(0.4, 0.6, 0.9, 1);
+const XS: array<f32, 3> = array<f32, 3>(1, 2, 3);
+const PAL = array<vec4, 2>(vec4(1, 0, 0, 1), vec4(0, 1, 0, 1));
+const K: f32 = 2;
 const V = vec3(K, K, K); // an earlier const is a valid component
 
 export function pick(i: i32): vec4 {
@@ -1119,7 +1122,7 @@ const C = 0.1;
 const M = K * 2; // a constant of no fixed type too; its value is ECMAScript's, 6
 
 export function sum(vi: u32, x: f32, d: f64, xs: array<f32, 8>): f32 {
-  let a = 0.;
+  let a = 0;
   for (let j = 0; j < N; j++) {
     a += xs[j]; // N is an i32 beside j
   }
@@ -1176,7 +1179,7 @@ A module const of a struct type takes the struct its annotation names, the way a
 apart at module scope, where the field names alone cannot answer:
 
 ```ts
-const ORIGIN: P = { x: 0., y: 1. }; // → const ORIGIN: P = P(0.0, 1.0);
+const ORIGIN: P = { x: 0, y: 1 }; // → const ORIGIN: P = P(0.0, 1.0);
 ```
 
 ### Scalar `f64` constants
@@ -1224,9 +1227,13 @@ The CPU preserves negative zero; the GPU zero sign is not guaranteed. A division
 zero gets the "not supported yet" refusal of §22. Declared-function calls, resources, field or
 element reads and nonconstant operands retain their refusals. Namespace constants and unwritten static fields (§26) use the same rules.
 
-An `f64` constant operation whose value is past the largest finite `f32` is computed at run time:
-in a function, in each function that reads an `f32` module constant that holds it, and at the start
-of each entry for a module variable (Rule 11.27).
+The compiler folds `f64` constant arithmetic in doubles, so only the result of an operation chain
+must fit: `f64(1e38) * 4. / 8.` folds to `5e37`. A result past the largest finite `f32` is not
+folded, and the emulated double computes it at run time (Rule 11.27): in a function, in each
+function that reads a module constant of `f32` type or of `array<f64, N>` type that holds it, and
+at the start of each entry for a module variable. A scalar `f64` module constant has no run-time
+form: `const M: f64 = f64(1e38) * 4.` is `TS8003` (Rule 6.3), while
+`const M: array<f64, 2> = [f64(1e38) * 4., f64(1.)]` compiles.
 
 ### A `Math` member bound to a name
 
@@ -1328,7 +1335,7 @@ export function positions(i: i32, c: bool, xs: array<f32, 4>): u32 {
   const s: Id = { id: 0 }; // the struct field's type
   const v = vec3u(1, 2, 3); // the constructor's element type
   const t: u32 = c ? 1 : 2; // through both arms, from the position around it
-  let acc = 0.;
+  let acc = 0;
   for (let k = 0; k < 4; k++) {
     // i32, the type an induction variable must have
     acc += xs[0]; // an index is an i32
@@ -1376,8 +1383,8 @@ Three edges of the rule, each of which the diagnostics still cover:
   function is `return 5u;`, but `return 2.5 + 0.5` is a type mismatch — every leaf of the
   arithmetic has to be an integer literal.
 - **The value has to fit.** `return -1` in a `u32` function, or `2147483648` in an `i32` one,
-  is not retyped, and is reported at the literal as TS8003 *The value has to fit: -1 is outside
-  u32, which holds 0 to 4294967295 (§13).* The same sentence covers every declared position
+  is not retyped, and is reported at the literal as TS8003 _The value has to fit: -1 is outside
+  u32, which holds 0 to 4294967295 (§13)._ The same sentence covers every declared position
   above: a declaration, an assignment, a `for` init, a return, an argument, a struct field, a
   vector constructor's element and a conditional's arm. A compound assignment refuses such a
   literal with this sentence too: `a += 4294967295` and `a |= 4294967295` with an `i32` `a`, as
@@ -1613,7 +1620,12 @@ such a counter a type, a `/` over it is refused: the counter was an `i32` before
 and the `/` does not say which division it is (the owner's decision of 2026-11-11).
 
 ```ts
-for (let j = 0; ; j++) { a += f32(j / 2); if (j > 5) { break; } }
+for (let j = 0; ; j++) {
+  a += f32(j / 2);
+  if (j > 5) {
+    break;
+  }
+}
 // TS8003: "j" is the counter of a "for" that is not counted, and no use gives it a type. No
 // operand of "j / 2" has a declared type, so the "/" does not say which division it is. Write
 // "f32(j) / 2" for the float division.
@@ -1651,7 +1663,6 @@ nothing until a window opens (`RELEASING.md` §7).
 Parameters and written or inferred results may include null (§76, change 0098). A `?`
 parameter adds undefined to its type; a null default is accepted when the type admits null.
 
-
 A value parameter may be reassigned whole (`a = value`, `a += value`, an integer `a++`).
 The compiler initializes a mutable local from the immutable GPU input and resolves body
 reads and writes to it, so the caller's argument stays unchanged (Rule 8.8). A closure
@@ -1676,7 +1687,7 @@ was already lowered; only the source language refused them.
 ```ts
 "use typeshade";
 
-const PALETTE_WARM = 1.;
+const PALETTE_WARM = 1;
 
 export function band(seed: i32, t: f32): vec3 {
   let bits: i32 = seed;
@@ -1687,7 +1698,7 @@ export function band(seed: i32, t: f32): vec3 {
   bits >>= 0;
 
   let rgb: vec3;
-  rgb = vec3(0., 0., 0.);
+  rgb = vec3(0, 0, 0);
   switch (bits) {
     case 0:
       rgb = vec3(0.1, 0.1, 0.12);
@@ -1770,10 +1781,10 @@ type, not conversions, so each emits exactly what its operand emits (roadmap 0.3
 [#92](https://github.com/typeshade/typeshade/issues/92)):
 
 ```ts
-const K = 3. as const;
+const K = 3 as const;
 const half = 0.5 as f32;
-const v = <vec2>vec2(1., 2.);
-const p = { x: 1., y: 2. } satisfies P;
+const v = <vec2>vec2(1, 2);
+const p = { x: 1, y: 2 } satisfies P;
 const x = u!.x;
 ```
 
@@ -1799,11 +1810,13 @@ in the order written (roadmap 0.3 item T7,
 be read this way: a struct, by field name, and a vector, by component name or by a swizzle.
 
 ```ts
-const { x, y: b } = uv;          // let x = uv.x;  let b = uv.y;
-const { xy } = uv;               // let xy = uv.xy;
-const { a, k } = u;              // let a = u.a;   let k = u.k;
-const { i: { a } } = u;          // let a = u.i.a;
-let { x } = uv;                  // var x: f32 = uv.x;
+const { x, y: b } = uv; // let x = uv.x;  let b = uv.y;
+const { xy } = uv; // let xy = uv.xy;
+const { a, k } = u; // let a = u.a;   let k = u.k;
+const {
+  i: { a },
+} = u; // let a = u.i.a;
+let { x } = uv; // var x: f32 = uv.x;
 ```
 
 The value on the right is evaluated once. A bare name is read again for each field, since
@@ -1826,8 +1839,8 @@ A function-local array pattern reads a homogeneous fixed-length array by index (
 Omitted positions consume an element; fewer positions than the source length are allowed:
 
 ```ts
-const [first, , last] = array(1., 2., 3.);
-let [copy] = [1., 2.];
+const [first, , last] = array(1, 2, 3);
+let [copy] = [1, 2];
 const [a, b]: [u32, u32] = [1, 2];
 ```
 
@@ -2115,9 +2128,17 @@ generic function's instance has copies of its own. Each copy infers its own loca
 a copy decides its own callee's copy:
 
 ```ts
-function g() { let k = 0; k += 1; return k; }
-export function a(v: u32): u32 { return v + g(); } // calls g_u32, whose k is a u32
-export function b(x: f32): f32 { return x * g(); } // calls g, whose k is an f32
+function g() {
+  let k = 0;
+  k += 1;
+  return k;
+}
+export function a(v: u32): u32 {
+  return v + g();
+} // calls g_u32, whose k is a u32
+export function b(x: f32): f32 {
+  return x * g();
+} // calls g, whose k is an f32
 ```
 
 Where no call decides (a function only the host calls, a call in a cast, `u32(g())`), the result
@@ -2323,7 +2344,7 @@ export function fs(uv: location<0, vec2>): vec4 {
 ```
 
 ```ts
-const rock = device.texture({ size: [256, 256], format: 'astc-8x8-unorm' });
+const rock = device.texture({ size: [256, 256], format: "astc-8x8-unorm" });
 rock.write(blocks); // 32 × 32 blocks of 16 bytes
 ```
 
@@ -2347,7 +2368,7 @@ export function probe(): void {
 ```
 
 ```ts
-const atlas = device.texture({ size: [4, 4, 3], format: 'rgba8unorm' });
+const atlas = device.texture({ size: [4, 4, 3], format: "rgba8unorm" });
 atlas.write(bytes, { layer: 2, origin: [1, 1], size: [1, 1] }); // 4 bytes: one texel of layer 2
 ```
 
@@ -2364,11 +2385,15 @@ build script that calls `compile()` passes them beside the shader:
 
 ```ts
 const result = compile(source, {
-  fileName: 'repro.shade.ts',
+  fileName: "repro.shade.ts",
   resources: {
-    distances: { format: 'rgba8unorm' },
-    bits: { format: 'r32uint' },
-    smooth: { magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge' },
+    distances: { format: "rgba8unorm" },
+    bits: { format: "r32uint" },
+    smooth: {
+      magFilter: "linear",
+      minFilter: "linear",
+      addressModeU: "clamp-to-edge",
+    },
   },
 });
 reflect(result.module); // distances: textureFormat 'rgba8unorm'; smooth: samplerState { ... }
@@ -2460,10 +2485,10 @@ exactly which one it returns.
 
 A declared struct also improves the diagnostics, because there is something to name:
 
-| | before | after |
-| --- | --- | --- |
-| `return { a: 1. }` for a two-field `P` | `Object literal { a } does not match a known struct.` | `Missing field "b" for struct P.` |
-| `return { a: 1., c: 2. }` | `Object literal { a, c } does not match a known struct.` | `Struct P has no field "c".` |
+|                                        | before                                                   | after                             |
+| -------------------------------------- | -------------------------------------------------------- | --------------------------------- |
+| `return { a: 1. }` for a two-field `P` | `Object literal { a } does not match a known struct.`    | `Missing field "b" for struct P.` |
+| `return { a: 1., c: 2. }`              | `Object literal { a, c } does not match a known struct.` | `Struct P has no field "c".`      |
 
 The context reaches **inward**: the struct is resolved before the field values are lowered, so
 a nested literal is built against the type of the field it fills. `{ i: { x: 1. } }` for an
@@ -2472,11 +2497,11 @@ a nested literal is built against the type of the field it fills. `{ i: { x: 1. 
 **Three more positions declare a type without an annotation of their own**, and each one
 takes it:
 
-| | where the type comes from |
-| --- | --- |
-| `o = { a: 3., b: 4. }` | the target's own declaration, carried to the assignment |
-| `c ? { … } : { … }` | the ternary's position, passed to both arms |
-| `array<Q, 2>({ … }, { … })` | the constructor's type argument |
+|                             | where the type comes from                               |
+| --------------------------- | ------------------------------------------------------- |
+| `o = { a: 3., b: 4. }`      | the target's own declaration, carried to the assignment |
+| `c ? { … } : { … }`         | the ternary's position, passed to both arms             |
+| `array<Q, 2>({ … }, { … })` | the constructor's type argument                         |
 
 What is left to name matching is a position that declares nothing at all: a literal as an
 operand, an index, or the base of a property access. A twin is unresolvable there, as before.
@@ -2493,7 +2518,6 @@ A **repeated** field keeps taking the last value, in every position, as it alway
 `{ a: 1., a: 2., b: 3. }` builds `P(2., 3.)`. TypeScript's own `TS1117` reports it in the
 editor, so the compiler does not repeat the complaint.
 
-
 ### `...` spreads a struct's fields
 
 `{ ...p, y: 9. }` is the fields of `p` with `y` written over one of them, so it lowers to one
@@ -2501,9 +2525,9 @@ read per field of `p`'s struct (roadmap 0.3 item T7,
 [#92](https://github.com/typeshade/typeshade/issues/92)):
 
 ```ts
-const q: P = { ...p, y: 9. };     // P(p.x, 9.0)
-const q: P = { y: 9., ...p };     // P(p.x, p.y)
-const q: Inner = { ...o.i, b: 9. }; // Inner(o.i.a, 9.0)
+const q: P = { ...p, y: 9 }; // P(p.x, 9.0)
+const q: P = { y: 9, ...p }; // P(p.x, p.y)
+const q: Inner = { ...o.i, b: 9 }; // Inner(o.i.a, 9.0)
 ```
 
 `{ ...p }` of a struct that has no object field is a copy: a new object that no other name holds
@@ -2548,8 +2572,8 @@ refused before change 0136, most of them with a sentence that said to write the 
 "use typeshade";
 
 export function isqrt(x: f32): f32 {
-  const a = max(x, 0.);
-  let r = max(a, 1.);
+  const a = max(x, 0);
+  let r = max(a, 1);
   for (;;) {
     const next = 0.5 * (r + a / r);
     if (abs(next - r) < 0.0001) {
@@ -2561,8 +2585,8 @@ export function isqrt(x: f32): f32 {
 }
 
 export function ramp(): f32 {
-  let s = 0.;
-  for (let x = 0.; x < 1.; x += 0.25) {
+  let s = 0;
+  for (let x = 0; x < 1; x += 0.25) {
     s += x; // x is an f32: its initializer is
   }
   for (let i = 0, j = 10; i < j; i++, j--) {
@@ -2572,18 +2596,18 @@ export function ramp(): f32 {
 }
 ```
 
-| Header | Before change 0136 |
-| --- | --- |
-| `for (;;) { …; if (c) { break; } }` | `TS8007 for is missing an exit condition.` |
-| `for (let x = 0.; x < 1.; x += 0.25)` | `TS8003 cannot compare i32 and f32` (the counter was made an `i32`) |
-| `for (let x: f32 = 0.; x < 1.; x += 0.25)` | `TS8008 for induction must be i32 or u32, got f32.` |
-| `for (let i = 0, j = 10; i < j; i++, j--)` | `TS8008 for-init must declare exactly one identifier.` |
-| `for (k = 2; k < 6; k++)`, `for (; k < 6; k++)` | ``TS8008 for-init must be `let i: i32 = <start>` …`` |
-| `for (let i = 0; i < 6;) { i += 2; }` | `TS8008 for-update is required (e.g. i++).` |
-| `for (let i = 0; i < n; i++) { n -= 1; }` | `TS8006 for bound reads "n", which the loop body writes, …` |
-| `for (let i = 0; !done; i++)`, `i < n && acc < 3.` | `TS8006 for exit must compare "i" to a bound …`, `… joins the bound …` |
-| `for (let i = 0; i != n; i++)`, `n` a uniform | `TS8006 … with a runtime bound exits only if "i += 1" lands on it exactly.` |
-| `for (let i = 1; i < 100; i = i * 3 + 1)`, `i >>= 1`, `v.x += 1.` | `TS8008 for-update must be i++ / i += <const>, or i *= / /= <const>.` |
+| Header                                                            | Before change 0136                                                          |
+| ----------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `for (;;) { …; if (c) { break; } }`                               | `TS8007 for is missing an exit condition.`                                  |
+| `for (let x = 0.; x < 1.; x += 0.25)`                             | `TS8003 cannot compare i32 and f32` (the counter was made an `i32`)         |
+| `for (let x: f32 = 0.; x < 1.; x += 0.25)`                        | `TS8008 for induction must be i32 or u32, got f32.`                         |
+| `for (let i = 0, j = 10; i < j; i++, j--)`                        | `TS8008 for-init must declare exactly one identifier.`                      |
+| `for (k = 2; k < 6; k++)`, `for (; k < 6; k++)`                   | ``TS8008 for-init must be `let i: i32 = <start>` …``                        |
+| `for (let i = 0; i < 6;) { i += 2; }`                             | `TS8008 for-update is required (e.g. i++).`                                 |
+| `for (let i = 0; i < n; i++) { n -= 1; }`                         | `TS8006 for bound reads "n", which the loop body writes, …`                 |
+| `for (let i = 0; !done; i++)`, `i < n && acc < 3.`                | `TS8006 for exit must compare "i" to a bound …`, `… joins the bound …`      |
+| `for (let i = 0; i != n; i++)`, `n` a uniform                     | `TS8006 … with a runtime bound exits only if "i += 1" lands on it exactly.` |
+| `for (let i = 1; i < 100; i = i * 3 + 1)`, `i >>= 1`, `v.x += 1.` | `TS8008 for-update must be i++ / i += <const>, or i *= / /= <const>.`       |
 
 A name the header declares with no type and a value written as an integer is still an `i32`,
 or a `u32` against a `u32` bound, so `for (let i = 0; i < 10; i++)` counts in `i32` as it always
@@ -2733,9 +2757,9 @@ class Scene {
 declare const scene: uniform<Scene>;
 
 export function lit(p: vec3): f32 {
-  let s = 0.;
+  let s = 0;
   for (const l of scene.lights) {
-    s += l.power / (1. + distance(p, l.pos));
+    s += l.power / (1 + distance(p, l.pos));
   }
   return s;
 }
@@ -2769,15 +2793,15 @@ are iterable, so the loop type-checks there too.
 "use typeshade";
 
 export function shrink(): f32 {
-  let a = 0.;
+  let a = 0;
   for (let i: i32 = 64; i > 1; i /= 2) {
-    a += 1.; // 64 32 16 8 4 2, six trips
+    a += 1; // 64 32 16 8 4 2, six trips
   }
   for (let j: i32 = 1; j < 64; j *= 2) {
-    a += 1.;
+    a += 1;
   }
   for (let k: i32 = 8; k > 0; k -= 2) {
-    a += 1.;
+    a += 1;
   }
   return a;
 }
@@ -2792,10 +2816,10 @@ start, so no `for` it heads would exit.
 **A loop that exits too late is told that, not that it does not exit.** The trip count is
 computed rather than walked, so the answer is exact at any size:
 
-| | before | after |
-| --- | --- | --- |
+|                                       | before                                         | after                                                       |
+| ------------------------------------- | ---------------------------------------------- | ----------------------------------------------------------- |
 | `for (let i: i32 = 0; i < 1024; i++)` | `for (i = 0; i < 1024; step 1) does not exit.` | `for trip count 1024 exceeds 256.`, and since #203 no error |
-| `for (let i: i32 = 0; i < 16; i--)` | `for (i = 0; i < 16; step -1) does not exit.` | `for (i = 0; i < 16; i -= 1) does not exit.` |
+| `for (let i: i32 = 0; i < 16; i--)`   | `for (i = 0; i < 16; step -1) does not exit.`  | `for (i = 0; i < 16; i -= 1) does not exit.`                |
 
 The old counter walked the sequence and could only look 258 steps ahead, so a policy violation
 (the ceiling #203 later removed) and a non-terminating loop shared one message. They are different mistakes and the fix for each
@@ -2834,9 +2858,9 @@ scope:
 "use typeshade";
 
 export function ramp(i: i32): f32 {
-  const stops: array<f32, 3> = [0., 0.5, 1.];
+  const stops: array<f32, 3> = [0, 0.5, 1];
   const weights: array<i32, 3> = [1, 2, 1];
-  let scratch: array<f32, 2> = [0., 0.];
+  let scratch: array<f32, 2> = [0, 0];
   scratch[0] = stops[i] * f32(weights[i]);
   return scratch[0];
 }
@@ -2850,9 +2874,9 @@ A list with no annotation takes its element type and its length from its element
 0114, S2), in a function body and at module scope, for a `const` and a `let`:
 
 ```ts
-const stops = [0., 0.5, 1.];          // array<f32, 3>
-const corners = [vec2(0.), vec2(1.)]; // array<vec2, 2>
-const LUT = [0.25, 0.5] as const;     // module scope: array<f32, 2>, read-only
+const stops = [0, 0.5, 1]; // array<f32, 3>
+const corners = [vec2(0), vec2(1)]; // array<vec2, 2>
+const LUT = [0.25, 0.5] as const; // module scope: array<f32, 2>, read-only
 ```
 
 It is the declaration the annotated list makes, and the editor's hover shows the sized type,
@@ -2862,12 +2886,12 @@ const.` in both halves. A function-local `as const` list is not taken yet. The e
 one type, and a list that does not says which types it found, one sentence on the declaration:
 
 - `[1., true]`: `"const a" takes its type from its list, whose elements must share one type:
-  element 0 is f32 and element 1 is bool.`
+element 0 is f32 and element 1 is bool.`
 - `[1, 2.5]`, an integer-written number beside a float (change 0114, decision D2, until #148
   settles the integer default): `… element 0 is an integer-written number and element 1 is f32.
-  Declare the type: const a: array<f32, 2> = [...].`
+Declare the type: const a: array<f32, 2> = [...].`
 - `[]`: `"const a" takes its type and its length from its list, and an empty list has neither: a
-  shader array has at least one element. Write its elements.`
+shader array has at least one element. Write its elements.`
 - A list of integer-written numbers alone, `[1, 2, 3]`, takes its element type from its uses
   (change 0114, Amendment A3, stage S2c; Rule 5.1), as a `let` of an integer-written number does
   (§13), for a `const` and a `let`, in a function body and at module scope. An element read
@@ -2876,12 +2900,11 @@ one type, and a list that does not says which types it found, one sentence on th
   `for (const x of a)` decide it. Where no use decides, it is `array<f32, 3>`. The hover shows the
   decided type, `const a: array<u32, 3>` where an index and a `u32` use meet. Uses that need
   `i32` and `u32` are refused as for a `let`: `Cannot infer "a": its uses require i32 and u32.
-  Write an explicit type annotation on "a" and cast the uses that need another type.` A `/` over
+Write an explicit type annotation on "a" and cast the uses that need another type.` A `/` over
   an element that its uses make an integer is refused as the `/` over a `let` is: `"a" is a u32
-  where another line reads it, and no operand of "a[0] / 2" has a declared type, so the "/" does
-  not say which division it is. Write "u32(a[0]) / 2" for the integer division.`
-- An element that is a `select` or a `?:` of written numbers (`[select(0, 1, c), 2]`, §13, change
-  0189) is an integer-written number in this list: the elements take their type from the uses as
+where another line reads it, and no operand of "a[0] / 2" has a declared type, so the "/" does
+not say which division it is. Write "u32(a[0]) / 2" for the integer division.`
+- An element that is a `select` or a `?:` of written numbers (`[select(0, 1, c), 2]`, §13, change 0189) is an integer-written number in this list: the elements take their type from the uses as
   `[0, 2]` does. Beside a float element it is refused as `[1, 2.5]` is. A list at module scope
   that holds one stays refused (§24).
 
@@ -2908,12 +2931,12 @@ it means:
 - An **array of arrays** is not supported yet, list or call (Rule 1.2). The GLSL backend has no
   lowering for it on the WebGL2 tier. The compiler refuses it on every tier, so that the two
   targets agree about the same source. Measured through the compile gate,
-  `array<array<f32, 2>, 2>` passes Tint. The WebGL2 context fails it with *arrays of arrays
-  supported in GLSL ES 3.10 and above only*. That is an API fact, and the lowering is
+  `array<array<f32, 2>, 2>` passes Tint. The WebGL2 context fails it with _arrays of arrays
+  supported in GLSL ES 3.10 and above only_. That is an API fact, and the lowering is
   TypeShade's work (OD-11). Flatten it: one `array<f32, 4>` indexed by `row * width + column`.
 - A spread and a hole are refused. A spread is one sentence that names the elements to write in
   its place: `[...xs, 3.]` with an `array<f32, 2>` `xs` is `"...xs" spreads a list into a list,
-  which a shader array does not do: write its elements, xs[0], xs[1].` A list that is the spread
+which a shader array does not do: write its elements, xs[0], xs[1].` A list that is the spread
   alone, `[...xs]`, ends its sentence with `, or xs.slice() for a copy of the whole array.`
   (change 0142, §63). A hole is an element with no value.
 
@@ -2923,7 +2946,6 @@ The call form types its arguments by the same rule and the same check, so
 `array<u32, 2>(-1, 2)` is refused with the list's element message. `array(1, 2, 3)`, which
 states no element type, infers `array<f32, 3>`: nothing declares an integer there, so §13 gives
 each literal `f32`.
-
 
 ---
 
@@ -3182,8 +3204,8 @@ const or a module variable.
   `1. % 0.` and the operations past the range of f32 (`exp(100.)`, `10. ** 40.`, `3e38 * 10.`,
   `3e38 + 3e38`). The value on the device may differ from the oracle's (Rule 6.3). A scalar `f64`
   constant divided by a proven zero is not supported yet: `"f64(1.) / f64(0.)" is evaluated when the
-  shader runs, and a module constant has no such time. A module constant with this form is not
-  supported yet. The form compiles inside a function.` (`TS8003`; `moduleRunTimeSentence`, as
+shader runs, and a module constant has no such time. A module constant with this form is not
+supported yet. The form compiles inside a function.` (`TS8003`; `moduleRunTimeSentence`, as
   today).
 - Where no operand has a declared type and a position that states an integer type reads the
   quotient (§13), a divisor that is zero at run time gives TypeScript's value instead, 0 (the
@@ -3191,8 +3213,8 @@ const or a module variable.
   `function gg() { return 5 | 0; }`, `let a = (-7|0); let z = gg() - 5; let j: i32 = a / z;`
   makes `j` 0. A kindless `7 / 0` is a float quotient, so `const K: i32 = 7 / 0` is refused with
   the sentence of its valid neighbour `7 / 2`: at module scope `Module const "K" is declared i32
-  but its value is f32.`, and for a module variable `TS8033`, `"V" is declared i32 but its
-  initializer is f32.` Issue #1965 holds that case.
+but its value is f32.`, and for a module variable `TS8033`, `"V" is declared i32 but its
+initializer is f32.` Issue #1965 holds that case.
 
 The zero test is a generated helper, `_opt_div0_i32_i32_` or `_opt_div0_u32_u32_`. It evaluates
 each operand once and in order, so a divisor that is a call runs once. A quotient of an inferred
@@ -3534,7 +3556,6 @@ TS8003 now with "call it on its own line".
 Nullable constructors, fields, methods, accessors and callable fields follow §76 (change
 0098). Access-control and readonly rules still apply. Uninitialized nullable instance fields
 start null, or undefined when admitted; static optional data remains refused as module state.
-
 
 Parameters of methods, constructors and accessors have the same value-local reassignment
 as plain functions (Rule 8.8). A constructor's parameter property receives its input before
@@ -3880,27 +3901,27 @@ are said where a body that builds it is lowered. In the editor each is one diagn
 compiler's, with TypeScript's report of the same `new` merged into it (TS7009, TS2351, TS2693,
 TS2511, TS2708 and TS7017), and its report of any name in the target (TS2304, TS2339):
 
-| written | what it says |
-| --- | --- |
-| `new Date()`, and nothing declares `Date` | `TS8022`: `Date` is an unknown name, as it is in any other position, and the name a misspelled one is spelled like is a class, never a value: `new Pos()` beside a parameter `pos` names none |
-| `new vec3f(1., 2., 3.)`, `new f32(1)` | `TS8035`: a WGSL constructor is called without `new`, `vec3f(1., 2., 3.)` |
-| `new sampler()`, `new texture_2d<f32>()` | `TS8035`: it is a type, not a value, and WGSL gives it no constructor |
-| `new Number(1)` | `TS8035`: it is a type the library declares for TypeScript's own use, not a value |
-| `new Array(4)` with no `fill` | `TS8099`: `"new Array(4)" makes an array of holes in JavaScript, and a hole is not supported yet. Fill it: new Array(4).fill(v).` (change 0114, S2; §63) |
-| `new Symbol()` | `TS8035`: it is no class a shader has, which the library declares for TypeScript's own use |
-| `new F()` on a function, `new Math.sin(1.)` | `TS8035`: `F` is a function, which is called without `new`, `F()` |
-| `new E()` on an enum | `TS8035`: an enum's values are its members, `E.A` |
-| `new c()` on a local or a parameter, `new PI()`, `new E.A()`, `new N()` on a namespace, `new T()` on a type parameter | `TS8035`: it is a value, a namespace or a type parameter, and not a class |
-| `new Math()`, `new console()` | `TS8035`: it is an object of functions, and one of them is called, `Math.sin(x)` |
-| `new A()` on `const A = B`, or on `const A = class {…}` | Nothing more: the declaration is refused, since a class is no value |
-| `new g()` on a function the file imports | `TS8035`: `g` is a function, which is called without `new`, `g()`, in the compiler and in the editor, which both read the file with what it imports (§68). An import neither follows is its own `TS8072`, and the `new` and the local it builds add nothing |
-| `new M()` on a mixin applied to a class, `const M = Tinted(B)` | `TS8035`: it is built through a class that extends it, `class C extends M {}` (§29) |
-| `new Math.Foo()`, `new C.q()` | `TS8022`: `Math` has no member `Foo`, `C` no static member `q` |
-| `new I()` on an interface or a type alias | `TS8035`: it is a type, not a value, and carries no constructor; write the object literal or declare it as a class |
-| `new S()` on `type S = vec3` | `TS8035`: its target is built without `new`, `vec3()` |
-| `new S()` on an `abstract` class | `TS8035`: there is no instance of it to build; construct a class that extends it |
-| `new P(1., 2.)` where `P` declares no constructor | `TS8019`: TypeScript's implicit constructor takes no arguments; declare one, or write the fields |
-| `const K = new P(1.)` or `const K = g()` at module scope, or in a static field (`this.f()` included) | `TS8003` from the constant's own check: a module constant is folded before any function exists, so build the value inside the function that reads it. A module `let` says it as `TS8033`, and a read or a write of `K` adds nothing |
+| written                                                                                                               | what it says                                                                                                                                                                                                                                                |
+| --------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `new Date()`, and nothing declares `Date`                                                                             | `TS8022`: `Date` is an unknown name, as it is in any other position, and the name a misspelled one is spelled like is a class, never a value: `new Pos()` beside a parameter `pos` names none                                                               |
+| `new vec3f(1., 2., 3.)`, `new f32(1)`                                                                                 | `TS8035`: a WGSL constructor is called without `new`, `vec3f(1., 2., 3.)`                                                                                                                                                                                   |
+| `new sampler()`, `new texture_2d<f32>()`                                                                              | `TS8035`: it is a type, not a value, and WGSL gives it no constructor                                                                                                                                                                                       |
+| `new Number(1)`                                                                                                       | `TS8035`: it is a type the library declares for TypeScript's own use, not a value                                                                                                                                                                           |
+| `new Array(4)` with no `fill`                                                                                         | `TS8099`: `"new Array(4)" makes an array of holes in JavaScript, and a hole is not supported yet. Fill it: new Array(4).fill(v).` (change 0114, S2; §63)                                                                                                    |
+| `new Symbol()`                                                                                                        | `TS8035`: it is no class a shader has, which the library declares for TypeScript's own use                                                                                                                                                                  |
+| `new F()` on a function, `new Math.sin(1.)`                                                                           | `TS8035`: `F` is a function, which is called without `new`, `F()`                                                                                                                                                                                           |
+| `new E()` on an enum                                                                                                  | `TS8035`: an enum's values are its members, `E.A`                                                                                                                                                                                                           |
+| `new c()` on a local or a parameter, `new PI()`, `new E.A()`, `new N()` on a namespace, `new T()` on a type parameter | `TS8035`: it is a value, a namespace or a type parameter, and not a class                                                                                                                                                                                   |
+| `new Math()`, `new console()`                                                                                         | `TS8035`: it is an object of functions, and one of them is called, `Math.sin(x)`                                                                                                                                                                            |
+| `new A()` on `const A = B`, or on `const A = class {…}`                                                               | Nothing more: the declaration is refused, since a class is no value                                                                                                                                                                                         |
+| `new g()` on a function the file imports                                                                              | `TS8035`: `g` is a function, which is called without `new`, `g()`, in the compiler and in the editor, which both read the file with what it imports (§68). An import neither follows is its own `TS8072`, and the `new` and the local it builds add nothing |
+| `new M()` on a mixin applied to a class, `const M = Tinted(B)`                                                        | `TS8035`: it is built through a class that extends it, `class C extends M {}` (§29)                                                                                                                                                                         |
+| `new Math.Foo()`, `new C.q()`                                                                                         | `TS8022`: `Math` has no member `Foo`, `C` no static member `q`                                                                                                                                                                                              |
+| `new I()` on an interface or a type alias                                                                             | `TS8035`: it is a type, not a value, and carries no constructor; write the object literal or declare it as a class                                                                                                                                          |
+| `new S()` on `type S = vec3`                                                                                          | `TS8035`: its target is built without `new`, `vec3()`                                                                                                                                                                                                       |
+| `new S()` on an `abstract` class                                                                                      | `TS8035`: there is no instance of it to build; construct a class that extends it                                                                                                                                                                            |
+| `new P(1., 2.)` where `P` declares no constructor                                                                     | `TS8019`: TypeScript's implicit constructor takes no arguments; declare one, or write the fields                                                                                                                                                            |
+| `const K = new P(1.)` or `const K = g()` at module scope, or in a static field (`this.f()` included)                  | `TS8003` from the constant's own check: a module constant is folded before any function exists, so build the value inside the function that reads it. A module `let` says it as `TS8033`, and a read or a write of `K` adds nothing                         |
 
 The module-scope row follows from WGSL, whose module scope calls no function the module declares (Tint:
 "user-declared functions cannot be called at module-scope"). The rest are TypeScript's own
@@ -4817,7 +4838,7 @@ _ret = vec4(c, float(any(equal(m, bvec3(false, false, false)))));
 - **`any(m)` and `all(m)`** reduce a vector of bools to one bool, the same builtins on both
   targets. A scalar bool passes through. The array folds `any(xs, pred)` and `all(xs, pred)` were
   removed (change 0112): a second argument is `TS8019` with the fix, `any expects 1 argument, got 2;
-  the array fold was removed: write xs.some(p).`, and `xs.every(p)` for `all` (§63). A numeric
+the array fold was removed: write xs.some(p).`, and `xs.every(p)` for `all` (§63). A numeric
   vector is TS8003, and an array is TS8003 with the same fix. The callback of `xs.some(p)` is any
   function value (Rule 8.18, §14): a function the file declares, a local one included, which hands
   each call what it captures (Rule 8.17), an arrow function written in the call, or a function held
@@ -4869,7 +4890,7 @@ abstract class Shape {
   }
   abstract sdf(p: vec2): f32;
   coverage(p: vec2): f32 {
-    return 1. - smoothstep(0., 0.02, this.sdf(p));
+    return 1 - smoothstep(0, 0.02, this.sdf(p));
   }
 }
 class Circle extends Shape {
@@ -4982,12 +5003,12 @@ and ESSL 100 did not. `examples/gallery/tuple-and-brand/tuple-and-brand.shade.ts
 
 ```ts
 function bounds(scale: f32): [near: f32, far: f32] {
-  return [0.05 * scale, 8. * scale];
+  return [0.05 * scale, 8 * scale];
 }
 function mid(span: [f32, f32]): f32 {
   return (span[0] + span[1]) * 0.5;
 }
-const depth = mid([0.05, 8.]);           // a list, in a position that declares the type
+const depth = mid([0.05, 8]); // a list, in a position that declares the type
 ```
 
 A list now takes its type from any position that declares one, not from a `const` alone: a
@@ -5017,17 +5038,17 @@ way. `tsc` is what enforces the distinction, which is where it belongs.
 
 **Refused, each in one sentence naming the reason and what to write instead.**
 
-| Written | Why there is nothing for it to be |
-| --- | --- |
-| `string`, `'lo' \| 1` | a string has no GPU representation. A union of string literals alone, `'lo' \| 'hi'`, is a key type, whose values the GPU holds as ids (§75). A string literal written as an argument of `console.log` is a label, which the host keeps (§66). |
-| `null` alone as a type | An absent-only type has no payload. Write `T \| null` (§76, Rule 7.10). |
+| Written                                                                                                                                                                                                                                                   | Why there is nothing for it to be                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `string`, `'lo' \| 1`                                                                                                                                                                                                                                     | a string has no GPU representation. A union of string literals alone, `'lo' \| 'hi'`, is a key type, whose values the GPU holds as ids (§75). A string literal written as an argument of `console.log` is a label, which the host keeps (§66).                                                                                                                                                                                                                                                                     |
+| `null` alone as a type                                                                                                                                                                                                                                    | An absent-only type has no payload. Write `T \| null` (§76, Rule 7.10).                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `f32 \| undefined` as an enum member or a `Map` or `Record` value, or in a struct or an array that reaches a binding, a module variable, a module constant, an override, an entry point's parameter or result, or a kernel function's parameter or result | an optional value is a local, a parameter, a function's result, and in function scope a struct field or an array element (§76, change 0093), and this position cannot carry its flag: WGSL forbids a `bool` in host-shareable memory, a field or an element in a binding would change a layout `reflect()` reports, and an entry's IO has no `bool` form. The sentence names the field or the element that holds it (`"U" holds "w: f32 \| undefined", …; a binding may not.`). Carry a u32 flag beside the value. |
-| `[f32, vec3]` | a list of several types is a struct. Declare one with a field per element. |
-| `[f32, ...f32[]]` | every array outside storage has a length known at compile time. |
-| `symbol` | a symbol is a JS runtime value. Only a brand key is erased. |
-| `f32 & vec3` | two carriers have different layouts, so no one value is both. |
-| `'x' in b` | a struct has exactly the fields its type declares, so the answer is in the type. Write the field access. |
-| `number`, `boolean` | are not refused (Rule 4.6, change 0159). `boolean` is `bool`. `number` is inferred from its uses, and `f32` where none decides; a parameter takes its width from the calls. `f32`, `i32` and `u32` fix a width. |
+| `[f32, vec3]`                                                                                                                                                                                                                                             | a list of several types is a struct. Declare one with a field per element.                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `[f32, ...f32[]]`                                                                                                                                                                                                                                         | every array outside storage has a length known at compile time.                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `symbol`                                                                                                                                                                                                                                                  | a symbol is a JS runtime value. Only a brand key is erased.                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `f32 & vec3`                                                                                                                                                                                                                                              | two carriers have different layouts, so no one value is both.                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `'x' in b`                                                                                                                                                                                                                                                | a struct has exactly the fields its type declares, so the answer is in the type. Write the field access.                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `number`, `boolean`                                                                                                                                                                                                                                       | are not refused (Rule 4.6, change 0159). `boolean` is `bool`. `number` is inferred from its uses, and `f32` where none decides; a parameter takes its width from the calls. `f32`, `i32` and `u32` fix a width.                                                                                                                                                                                                                                                                                                    |
 
 **And one operator with nothing to be either.** `a >>> b` is refused for a cast and `>>`: a GPU shift is one
 operator whose meaning the **operand's** kind fixes — `>>` on a `u32` is already the logical
@@ -5148,7 +5169,7 @@ function Tinted<TBase extends AnyClass>(Base: TBase) {
   return class extends Base {
     tint: vec3;
     lit(cover: f32): vec3 {
-      return this.tint * smoothstep(0., 1., cover);
+      return this.tint * smoothstep(0, 1, cover);
     }
   };
 }
@@ -5261,10 +5282,10 @@ A generic CLASS is §32, by the same rule and for the same reason.
 Issue #113. `c ? a : b` where the two arms are structs, or fixed-length arrays, is a value chosen
 at run time, and **neither target has an operator for it**. Measured on the real backends:
 
-| target | the obvious spelling | verdict |
-| --- | --- | --- |
-| WGSL | `select(Ray, Ray, bool)` | Tint: `no matching call to 'select(Ray, Ray, bool)'` — `select` is declared for a scalar or a vector, and WGSL has no ternary at all |
-| GLSL ES 3.00 | `((c) ? r1 : r2)` | WebGL2: `'?:' : ternary operator is not allowed for structures in ESSL 1.0 and webgl`, and the same for arrays |
+| target       | the obvious spelling     | verdict                                                                                                                              |
+| ------------ | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| WGSL         | `select(Ray, Ray, bool)` | Tint: `no matching call to 'select(Ray, Ray, bool)'` — `select` is declared for a scalar or a vector, and WGSL has no ternary at all |
+| GLSL ES 3.00 | `((c) ? r1 : r2)`        | WebGL2: `'?:' : ternary operator is not allowed for structures in ESSL 1.0 and webgl`, and the same for arrays                       |
 
 The GLSL row is worth reading twice: the ES 3.00 spec's ternary takes any two operands of one
 type, so the spec says a struct is fine. The driver says no, and the driver is what the emitted
@@ -5331,7 +5352,6 @@ one binding, so it takes a runtime condition AND two distinguishable arms to rea
 Generic class instantiation preserves optional absent identity (§76, change 0098):
 `Box<f32 | null>` and `Box<f32 | undefined>` have different logical types even though their
 optional payloads share a physical layout.
-
 
 Derived values of a generic base instance follow the same read-only base-view proof as ordinary
 classes (§26); the proof compares the resolved field types and inherited method bodies.
@@ -5486,11 +5506,11 @@ layer, so `textureStore(dst, at, 0, texel)` writes layer `0` and not a `0.0` Tin
 **Tint compiles a shader; a device binds one.** Asked directly, Tint accepts every format at
 every access mode. A real device, asked to build a bind group layout for each pair, does not:
 
-| written | Tint | a device |
-| --- | --- | --- |
-| `texture_storage_2d<rgba8unorm, write>` | accepts | accepts |
+| written                                      | Tint        | a device                                                       |
+| -------------------------------------------- | ----------- | -------------------------------------------------------------- |
+| `texture_storage_2d<rgba8unorm, write>`      | accepts     | accepts                                                        |
 | `texture_storage_2d<rgba8unorm, read_write>` | **accepts** | `RGBA8Unorm does not support storage texture access ReadWrite` |
-| `texture_storage_2d<rg16float, write>` | **accepts** | `RG16Float does not support storage texture access WriteOnly` |
+| `texture_storage_2d<rg16float, write>`       | **accepts** | `RG16Float does not support storage texture access WriteOnly`  |
 
 So this surface refuses both, with the reason and the fix. `"read_write"` is `"r32uint"`,
 `"r32sint"` and `"r32float"` and nothing else; a format outside the sixteen every device stores
@@ -5525,7 +5545,13 @@ declare const shadowSmp: sampler_comparison;
 declare const cascades: texture_depth_2d_array;
 
 const lit = textureSampleCompare(shadowMap, shadowSmp, uv, depthHere);
-const litFar = textureSampleCompareLevel(cascades, shadowSmp, uv, band, depthHere);
+const litFar = textureSampleCompareLevel(
+  cascades,
+  shadowSmp,
+  uv,
+  band,
+  depthHere,
+);
 ```
 
 ```wgsl
@@ -5553,12 +5579,12 @@ it a real driver refuses the shader.
 **Measured, on Tint and on a WebGL2 driver.** Every accepted shape above compiles on both.
 Four refusals were measured too, and this surface says each first, in the author's own file:
 
-| written | Tint | this compiler |
-| --- | --- | --- |
-| an ordinary `sampler` in `textureSampleCompare` | `no matching call` | `compares through a sampler_comparison; got sampler` |
-| a `sampler_comparison` in `textureSample`, `textureSampleLevel`, `textureSampleBias` or `textureSampleGrad` | `no matching call` | `filters a texel through an ordinary sampler` |
-| a value that is no sampler (a vector, a number, a texture) where one of those four takes its sampler | `no matching call` | `reads through an ordinary sampler; got vec2` |
-| `textureSampleCompare` in a compute entry | `built-in cannot be used by compute pipeline stage` | `is only valid in a fragment shader` |
+| written                                                                                                     | Tint                                                | this compiler                                        |
+| ----------------------------------------------------------------------------------------------------------- | --------------------------------------------------- | ---------------------------------------------------- |
+| an ordinary `sampler` in `textureSampleCompare`                                                             | `no matching call`                                  | `compares through a sampler_comparison; got sampler` |
+| a `sampler_comparison` in `textureSample`, `textureSampleLevel`, `textureSampleBias` or `textureSampleGrad` | `no matching call`                                  | `filters a texel through an ordinary sampler`        |
+| a value that is no sampler (a vector, a number, a texture) where one of those four takes its sampler        | `no matching call`                                  | `reads through an ordinary sampler; got vec2`        |
+| `textureSampleCompare` in a compute entry                                                                   | `built-in cannot be used by compute pipeline stage` | `is only valid in a fragment shader`                 |
 
 The two sampler kinds are **not interchangeable in either direction**, and they are two IR kinds
 rather than a flag on one, so no site can read one as the other by accident. `tsc` refuses the
@@ -5583,7 +5609,7 @@ it, so the IR keeps modelling its closest target.
 
 **A plain read of a depth texture is refused for now, with the reason.** `textureSample` with an
 ordinary sampler, or `textureLoad`, on a `texture_depth_2d` is legal WGSL and Tint takes it.
-On GLSL the combined sampler's type is decided by the *read* — `sampler2D` for a plain one,
+On GLSL the combined sampler's type is decided by the _read_ — `sampler2D` for a plain one,
 `sampler2DShadow` for a comparison — so a depth texture read both ways in one module needs
 WebGPU's separate samplers, which GLSL ES 3.00 has no form of. That is a capability of its own
 (`separateSamplers`, one texture through samplers of different kinds) and a later item; until
@@ -5597,7 +5623,7 @@ sampler reflects as `resourceKind: 'sampler'` with `samplerComparison: true`, fo
 `GPUSamplerBindingLayout.type: 'comparison'`. Both flags are always set on their kind and absent
 on every other, so a host never reads absence as "not depth" on a buffer.
 
-**The CPU twins yield 1.** The CPU tier does not read a depth texture yet (not supported yet on the CPU tier, Rule 11.7). A comparison yields a *factor*, and
+**The CPU twins yield 1.** The CPU tier does not read a depth texture yet (not supported yet on the CPU tier, Rule 11.7). A comparison yields a _factor_, and
 the placeholder that leaves the rest of the shader alone is the identity for the multiply it
 feeds — where a texel read yields opaque black, because a texel has no identity and a factor
 does. `examples/gallery/shadow-compare/shadow-compare.shade.ts` is the gate's evidence on both targets.
@@ -5605,7 +5631,7 @@ does. `examples/gallery/shadow-compare/shadow-compare.shade.ts` is the gate's ev
 ## 35. Cube and 3D textures, bias and gradients
 
 Roadmap 0.4 item 12, the portable half. A **cube texture** is six faces looked up by a
-*direction*; a **3D texture** is a volume addressed by a `vec3` coordinate. Both are core in
+_direction_; a **3D texture** is a volume addressed by a `vec3` coordinate. Both are core in
 both targets — WGSL `texture_cube<f32>` / `texture_3d<f32>`, GLSL ES 3.00 `samplerCube` /
 `sampler3D` — so a module carrying one emits both halves and needs no capability. Two sampling
 forms join them, `textureSampleBias` and `textureSampleGrad`, and the depth texture of §34
@@ -5617,10 +5643,15 @@ declare const lut: texture_3d<f32>;
 declare const pointShadow: texture_depth_cube;
 
 const sky = textureSample(env, smp, dir); // by direction
-const glossy = textureSampleBias(env, smp, dir, 2.); // the implicit level, shifted coarser
-const graded = textureSampleLevel(lut, smp, sky.rgb, 0.); // the colour IS the coordinate
+const glossy = textureSampleBias(env, smp, dir, 2); // the implicit level, shifted coarser
+const graded = textureSampleLevel(lut, smp, sky.rgb, 0); // the colour IS the coordinate
 const detail = textureSampleGrad(albedo, smp, uv, ddx, ddy); // explicit gradients, any stage
-const lit = textureSampleCompare(pointShadow, shadowSmp, normalize(toLight), length(toLight));
+const lit = textureSampleCompare(
+  pointShadow,
+  shadowSmp,
+  normalize(toLight),
+  length(toLight),
+);
 const size = textureDimensions(lut); // vec3u: a volume's size is three wide
 ```
 
@@ -5644,11 +5675,11 @@ uvec3 size = uvec3(textureSize(lut, 0));
 
 **One read id per shape, and the width rides on the type.** `textureSample` on a cube is the
 same neutral id as on a 2D texture — WGSL spells both `textureSample`, GLSL both `texture` —
-because the coordinate's width is a fact about the *texture's* type, not about the call. What
+because the coordinate's width is a fact about the _texture's_ type, not about the call. What
 the front end adds is the check: a `vec2` on a cube, a `vec3` on a 2D texture, a `vec2i` fetch
 on a 3D one, a gradient of the wrong width — each is refused at the argument, in the author's
 own file, where Tint would say `no matching call` and a WebGL2 driver `no matching overloaded
-function` about generated code. The two shapes that *do* restructure their arguments are their
+function` about generated code. The two shapes that _do_ restructure their arguments are their
 own ids, per the rule the array layer is written under (§34): a **3D size** is `uvec3` where the
 2D wrapper is `uvec2` (`textureDimensions3d`), and a **cube comparison** folds the reference into
 a `vec4` where the 2D one folds it into a `vec3` (`textureSampleCompareCube`). A cube's own size
@@ -5657,13 +5688,13 @@ is two wide on both targets — the size of one face — so it keeps the 2D id.
 **Measured, on Tint and on a WebGL2 driver.** Every accepted shape above compiles on both.
 Three facts decided the design:
 
-| shape | Tint | WebGL2 driver | so |
-| --- | --- | --- | --- |
-| `textureSampleBias` outside a fragment stage | `built-in cannot be used by compute pipeline stage` | `no matching overloaded function` (vertex) | fragment-only, with `textureSample` and `dpdx` |
-| `textureSampleGrad` in a compute / vertex stage | accepts | accepts | any stage |
-| `textureLod` on `samplerCubeShadow` | — | `no matching overloaded function` | level 0 is `textureGrad` with zero `vec3` gradients, as on the 2D array shadow |
+| shape                                           | Tint                                                | WebGL2 driver                              | so                                                                             |
+| ----------------------------------------------- | --------------------------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------ |
+| `textureSampleBias` outside a fragment stage    | `built-in cannot be used by compute pipeline stage` | `no matching overloaded function` (vertex) | fragment-only, with `textureSample` and `dpdx`                                 |
+| `textureSampleGrad` in a compute / vertex stage | accepts                                             | accepts                                    | any stage                                                                      |
+| `textureLod` on `samplerCubeShadow`             | —                                                   | `no matching overloaded function`          | level 0 is `textureGrad` with zero `vec3` gradients, as on the 2D array shadow |
 
-A bias shifts the *implicit* level of detail, which needs the derivatives only a fragment quad
+A bias shifts the _implicit_ level of detail, which needs the derivatives only a fragment quad
 has; explicit gradients need none. The shadow-cube `textureLod` gap is the one §34 met on the
 2D array, met again one dim over, and answered the same way — a zero gradient is a level of
 detail of −∞, clamped to the base level.
@@ -5726,7 +5757,7 @@ let passes = textureGatherCompare(shadow, shadowSmp, uv, 0.5);
 
 **Three capabilities, derived. Not supported yet on the WebGL2 tier (Rule 10.5).** The GLSL
 lowering of `texture_1d`, `texture_cube_array` and `textureGather` is deferred (Rule 10.5).
-Measured on a WebGL2 driver, for the record: `sampler1D` is a *reserved word*,
+Measured on a WebGL2 driver, for the record: `sampler1D` is a _reserved word_,
 `samplerCubeArray` needs `GL_EXT_texture_cube_map_array`, which the driver reports "not
 supported", and `textureGather` arrived in ES 3.10 ("no matching overloaded function"). Those
 are API facts, and the lowering is TypeShade's work (OD-11). So each is a **derived** capability —
@@ -5741,7 +5772,7 @@ was measured accepted, gather in a compute stage too (a one-off probe that was n
 has **none** on a depth texture, whose texels have one channel; the layer follows the coordinate
 on an array; the reference follows the layer on the compare form. This surface keeps that order
 rather than inventing a TypeScript-flavoured one, so a WGSL author's muscle memory carries over
-and the spec's own tables document the calls — the front end finds the texture by its *kind*
+and the spec's own tables document the calls — the front end finds the texture by its _kind_
 rather than its position. The component must be a whole number from 0 to 3 **written in the
 call**: WGSL requires a const-expression there and makes any other value a shader-creation
 error, so it is refused here, at the argument, with the channel names. `textureGather`'s result
@@ -5754,7 +5785,7 @@ declaration is admitted now and `textureSample` on it names `textureGather`.
 sampling forms are their own ids (`textureSampleCubeArray`, …`LevelCubeArray`, …`BiasCubeArray`,
 …`GradCubeArray`, …`CompareCubeArray`, …`CompareLevelCubeArray`) rather than the 2d-array ones,
 even though GLSL never emits either: the 2d-array spellings fold the layer into a
-`vec3(uv, layer)`, which would be well-formed and *wrong* text for a cube array, and an id's
+`vec3(uv, layer)`, which would be well-formed and _wrong_ text for a cube array, and an id's
 text must never depend on the texture it happens to be called on. The gathers are six ids by
 the same rule (`textureGather`, `…Array`, `…Depth`, `…DepthArray`, `…Compare`,
 `…CompareArray`); a cube gathers with the 2d id, since the coordinate's width rides on the type.
@@ -5860,7 +5891,7 @@ export function fs(uv: location<0, vec2>): Color {
 ```
 
 ```ts
-import { compile } from 'typeshade';
+import { compile } from "typeshade";
 
 const { determinism } = compile(source);
 // [{ op: 'sin', elem: 'f32', kind: 'absolute',
@@ -5899,17 +5930,17 @@ the grouping is computed in integers, or in values no step rounds.
 
 **The kinds.** `kind` says why an entry is there, and `accuracy` says how far it may go:
 
-| `kind`      | What it covers                                                                                                                             | Examples                                                                                                                                  |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `ulp`       | a bound in units in the last place                                                                                                         | `/` (2.5 ULP), `exp`, `exp2`, `atan`, `atan2`, `inverseSqrt`, `unpack4x8unorm`                                                            |
-| `absolute`  | an absolute error bound over an interval, or the worse of one and an inherited formula                                                     | `sin`, `cos`, `log`, `log2`, `asin`, `acos`, `tanh`                                                                                       |
-| `inherited` | defined by a formula the driver may evaluate any way at least as accurate, reassociated or fused                                           | `pow`, `sqrt`, `tan`, `mix`, `smoothstep`, `fract`, `length`, `normalize`, `dot`, `cross`, `fma`, `mod`, `%`, `degrees`, `radians`, `mat * vec`, `mat * mat` |
-| `unbounded` | the spec asks only for a pragmatically useful result                                                                                       | `dpdx`, `dpdy`, `fwidth` and their coarse and fine forms, `determinant`                                                                   |
-| `filtered`  | a texture read whose footprint, filtering and level of detail selection are implementation-defined                                         | every `textureSample*`, the comparison forms included, and `textureGather`, whose four texels the footprint selects                       |
-| `target`    | one answer on WGSL, but the GLSL ES 3.00 spelling may answer differently on some input                                                     | the four packs — `pack4x8unorm`, `pack4x8snorm`, `pack2x16unorm`, `pack2x16snorm` — at an exact half; the four `quantizeToF16` widths     |
-| `emulated`  | an `f64` operation: f32 pairs whose error terms hold while the driver neither reassociates nor fuses them                                  | every arithmetic operator, `floor`, and every bounded builtin on `f64`, `vecNf64` and `matNf64`                                            |
-| `order`     | a floating-point reduction of a kernel function's loop (§65): one answer on every tier, the tree of Rule 7.2, which is not the loop's sequential order | `s += x` and `s *= x` on `f32` or `f64`, listed under the kernel function after its own operations                                          |
-| `order`     | an `f32` scatter with `+=` at a computed index (§65): one answer on the CPU tier, the tree of Rule 7.2 over the iterations; no GPU tier lowers it yet, so the answer holds only where it runs | `g[idx[i]] += x[i]` on an `f32` parameter array, listed under the kernel function after its own operations                                                     |
+| `kind`      | What it covers                                                                                                                                                                                | Examples                                                                                                                                                     |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `ulp`       | a bound in units in the last place                                                                                                                                                            | `/` (2.5 ULP), `exp`, `exp2`, `atan`, `atan2`, `inverseSqrt`, `unpack4x8unorm`                                                                               |
+| `absolute`  | an absolute error bound over an interval, or the worse of one and an inherited formula                                                                                                        | `sin`, `cos`, `log`, `log2`, `asin`, `acos`, `tanh`                                                                                                          |
+| `inherited` | defined by a formula the driver may evaluate any way at least as accurate, reassociated or fused                                                                                              | `pow`, `sqrt`, `tan`, `mix`, `smoothstep`, `fract`, `length`, `normalize`, `dot`, `cross`, `fma`, `mod`, `%`, `degrees`, `radians`, `mat * vec`, `mat * mat` |
+| `unbounded` | the spec asks only for a pragmatically useful result                                                                                                                                          | `dpdx`, `dpdy`, `fwidth` and their coarse and fine forms, `determinant`                                                                                      |
+| `filtered`  | a texture read whose footprint, filtering and level of detail selection are implementation-defined                                                                                            | every `textureSample*`, the comparison forms included, and `textureGather`, whose four texels the footprint selects                                          |
+| `target`    | one answer on WGSL, but the GLSL ES 3.00 spelling may answer differently on some input                                                                                                        | the four packs — `pack4x8unorm`, `pack4x8snorm`, `pack2x16unorm`, `pack2x16snorm` — at an exact half; the four `quantizeToF16` widths                        |
+| `emulated`  | an `f64` operation: f32 pairs whose error terms hold while the driver neither reassociates nor fuses them                                                                                     | every arithmetic operator, `floor`, and every bounded builtin on `f64`, `vecNf64` and `matNf64`                                                              |
+| `order`     | a floating-point reduction of a kernel function's loop (§65): one answer on every tier, the tree of Rule 7.2, which is not the loop's sequential order                                        | `s += x` and `s *= x` on `f32` or `f64`, listed under the kernel function after its own operations                                                           |
+| `order`     | an `f32` scatter with `+=` at a computed index (§65): one answer on the CPU tier, the tree of Rule 7.2 over the iterations; no GPU tier lowers it yet, so the answer holds only where it runs | `g[idx[i]] += x[i]` on an `f32` parameter array, listed under the kernel function after its own operations                                                   |
 
 **`smoothstep` with equal edges.** `smoothstep` is `inherited` from `t * t * (3 - 2 * t)`,
 `t = clamp((x - edge0) / (edge1 - edge0), 0, 1)`. With `edge0` equal to `edge1` the formula divides
@@ -5963,16 +5994,16 @@ Measured on 2026-11-10 on Chromium 153.0.8010.12, Tint at run time and WebGL2 (A
 SwiftShader Vulkan, with the operands read from a buffer, eleven special pairs part (Amendment A4
 of change 0042):
 
-| Pair              | The CPU tiers (ECMA-262) | Tint and WebGL2 (SwiftShader) |
-| ----------------- | ------------------------ | ----------------------------- |
-| `(-2, 3)`         | -8                       | 8                             |
-| `(-2, 0.5)`       | NaN                      | 1.4142138                     |
-| `(1, Infinity)`, `(1, -Infinity)`, `(-1, Infinity)`, `(1, NaN)` | NaN | +Infinity |
-| `(Infinity, 0)`   | 1                        | +Infinity                     |
-| `(-0, 3)`         | -0                       | +0                            |
-| `(0, -1)`         | +Infinity                | 2^127                         |
-| `(-0, -1)`        | -Infinity                | 2^127                         |
-| `(-Infinity, 3)`  | -Infinity                | +Infinity                     |
+| Pair                                                            | The CPU tiers (ECMA-262) | Tint and WebGL2 (SwiftShader) |
+| --------------------------------------------------------------- | ------------------------ | ----------------------------- |
+| `(-2, 3)`                                                       | -8                       | 8                             |
+| `(-2, 0.5)`                                                     | NaN                      | 1.4142138                     |
+| `(1, Infinity)`, `(1, -Infinity)`, `(-1, Infinity)`, `(1, NaN)` | NaN                      | +Infinity                     |
+| `(Infinity, 0)`                                                 | 1                        | +Infinity                     |
+| `(-0, 3)`                                                       | -0                       | +0                            |
+| `(0, -1)`                                                       | +Infinity                | 2^127                         |
+| `(-0, -1)`                                                      | -Infinity                | 2^127                         |
+| `(-Infinity, 3)`                                                | -Infinity                | +Infinity                     |
 
 `(-2, 2)`, `(0, 0)`, `(NaN, 0)`, `(-0, 2)`, `(-0, -2)` and `(Infinity, -1)` agreed. `(2, 0.5)`
 gave 1.4142138, 2 ULP from ECMAScript: an accuracy point inside the bound WGSL inherits, not a
@@ -5991,11 +6022,11 @@ it, and everything else is a bug in one of the two.
 
 ## 39. `f64`: the emulated double
 
-Neither target has a 64-bit float. `f64` is an *emulated* double: a pair of `f32` words whose
+Neither target has a 64-bit float. `f64` is an _emulated_ double: a pair of `f32` words whose
 sum is the value, and a library of error-free transforms over that pair. The type is yours to
 write; a pass rewrites every `f64` into `vec2<f32>` plus `df64_*` calls before any backend sees
 one, so WGSL and GLSL ES 3.00 both receive ordinary `f32` code and the CPU oracle evaluates the
-same program as a JavaScript double, which *is* an IEEE binary64.
+same program as a JavaScript double, which _is_ an IEEE binary64.
 
 What that buys is significand, not range: about 48 bits against `f32`'s 24. A world coordinate
 near 10⁷ has an `f32` ulp of 1, so `fract(x)` there is a constant and the detail is gone;
@@ -6006,20 +6037,20 @@ halves side by side.
 "use typeshade";
 
 class Uniforms {
-  origin: f64;   // one vec2<f32> slot; the host writes the two words
+  origin: f64; // one vec2<f32> slot; the host writes the two words
   span: f32;
 }
 declare const u: uniform<Uniforms>;
 
 export function stripes(t: f32): f64 {
-  const stripe: f64 = 0.125;       // a literal in a DECLARED f64 position keeps the double
-  const world = u.origin * 2.5;    // a literal beside an f64 is lifted to an f64 literal
+  const stripe: f64 = 0.125; // a literal in a DECLARED f64 position keeps the double
+  const world = u.origin * 2.5; // a literal beside an f64 is lifted to an f64 literal
   const swept = world + u.span * t; // an f32 beside an f64 widens exactly, as vec2<f32>(x, 0.)
   return fract(swept / stripe);
 }
 ```
 
-A literal is retyped only where the surrounding type *says* `f64` — a declaration, a parameter,
+A literal is retyped only where the surrounding type _says_ `f64` — a declaration, a parameter,
 a field, a return, or the other side of an operator. `f64(0.1)` says it explicitly and is left
 alone; it carries the whole double too (the cast folds a literal argument at full precision),
 so the two spellings emit the same pair. What the retype buys is that the natural one compiles:
@@ -6044,10 +6075,10 @@ into — and `vecN(v)` narrows one per lane, which is `f32(lane)` N times.
 
 ```ts
 export function lanes(p: vec3f64): vec3 {
-  const x = p.x;        // f64
-  const first = p[1];   // f64 — a CONSTANT lane; p[i] with a variable i has no lowering
-  const pair = p.xy;    // vec2f64
-  return vec3(p);       // the per-lane narrow
+  const x = p.x; // f64
+  const first = p[1]; // f64 — a CONSTANT lane; p[i] with a variable i has no lowering
+  const pair = p.xy; // vec2f64
+  return vec3(p); // the per-lane narrow
 }
 ```
 
@@ -6059,11 +6090,11 @@ the remedy is to declare that matrix `mat4`.
 **What is emulated, and what is refused.** There is a `df64_*` body for ten builtins on a scalar
 and thirteen on a vector, and for nothing else:
 
-| shape | lowered |
-| --- | --- |
-| `f64` | `abs`, `cos`, `floor`, `fract`, `max`, `min`, `mix`, `round`, `sin`, `sqrt`, and `+ - * /` with the six comparisons |
-| `vecN<f64>` | the same, minus `sqrt`, plus `normalize`, and the reductions `dot`, `length`, `distance` |
-| `matNxN<f64>` | `*` and `transpose` |
+| shape         | lowered                                                                                                             |
+| ------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `f64`         | `abs`, `cos`, `floor`, `fract`, `max`, `min`, `mix`, `round`, `sin`, `sqrt`, and `+ - * /` with the six comparisons |
+| `vecN<f64>`   | the same, minus `sqrt`, plus `normalize`, and the reductions `dot`, `length`, `distance`                            |
+| `matNxN<f64>` | `*` and `transpose`                                                                                                 |
 
 Everything else is refused **at the call**, naming the list and the narrow:
 
@@ -6176,7 +6207,7 @@ export function shapes(a: mat3, b: mat2x3, c: mat4x3): vec3 {
   //  mat3   = mat3x3   3 columns of 3
   //  mat2x3           2 columns of 3
   //  mat4x3           4 columns of 3
-  const d: mat2x3f = b;  // mat2x3f = mat2x3, WGSL's alias
+  const d: mat2x3f = b; // mat2x3f = mat2x3, WGSL's alias
   return a[0] + d[1] + c[3];
 }
 ```
@@ -6187,10 +6218,10 @@ only on a square matrix, which is why it was worth saying once here.
 **Constructors.** Four forms, and a matrix takes whichever one fits:
 
 ```ts
-const fromColumns = mat3(vec3(1., 0., 0.), vec3(0., 1., 0.), vec3(0., 0., 1.));
-const fromParts   = mat2x3(1., 2., 3., 4., 5., 6.);   // column by column
-const zero        = mat2();
-const truncated   = mat3(model);                       // the upper-left 3×3 of a mat4
+const fromColumns = mat3(vec3(1, 0, 0), vec3(0, 1, 0), vec3(0, 0, 1));
+const fromParts = mat2x3(1, 2, 3, 4, 5, 6); // column by column
+const zero = mat2();
+const truncated = mat3(model); // the upper-left 3×3 of a mat4
 ```
 
 Truncation is offered and widening is not: `mat3(m4)` is the normal matrix a renderer wants,
@@ -6199,12 +6230,12 @@ author's choice rather than the compiler's.
 
 **Products.** The table is wgsl.txt:9960-9995, and GLSL ES 3.00 spells each one the same way:
 
-| written | means | result |
-| --- | --- | --- |
-| `m * s`, `s * m` | component-wise scaling | the matrix's own type |
-| `m * v` | the column-vector product, `matCxR * vecC` | `vecR` |
-| `v * m` | the **row**-vector product, `vecR * matCxR`, which is `transpose(m) * v` | `vecC` |
-| `a * b` | `matKxR * matCxK`, the shared dimension cancelling | `matCxR` |
+| written          | means                                                                    | result                |
+| ---------------- | ------------------------------------------------------------------------ | --------------------- |
+| `m * s`, `s * m` | component-wise scaling                                                   | the matrix's own type |
+| `m * v`          | the column-vector product, `matCxR * vecC`                               | `vecR`                |
+| `v * m`          | the **row**-vector product, `vecR * matCxR`, which is `transpose(m) * v` | `vecC`                |
+| `a * b`          | `matKxR * matCxK`, the shared dimension cancelling                       | `matCxR`              |
 
 `v * m` and `m * v` are different products, so the one you want is the one you write. A pair
 whose dimensions do not meet is refused at the operator, naming both shapes and the rule. That
@@ -6317,11 +6348,11 @@ case a cast fixes.
 Three rules of WGSL say where a call may stand, and all three are now checked at the entry, in
 the author's file, with the call chain named:
 
-| Rule | What it covers |
-| --- | --- |
-| fragment only | `textureSample` and `textureSampleBias` (the implicit level of detail needs the screen-space derivatives), `textureSampleCompare` (same, through a comparison sampler), and `dpdx` / `dpdy` / `fwidth` with their coarse and fine forms |
-| fragment or compute | `textureStore`, ANY call touching a storage texture declared `"read_write"` — a read, a `textureDimensions`, a `textureNumLayers` — and every `atomic*` builtin |
-| any stage | `textureSampleLevel`, `textureSampleGrad`, `textureSampleCompareLevel`, `textureLoad`, `textureGather` and every query |
+| Rule                | What it covers                                                                                                                                                                                                                          |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| fragment only       | `textureSample` and `textureSampleBias` (the implicit level of detail needs the screen-space derivatives), `textureSampleCompare` (same, through a comparison sampler), and `dpdx` / `dpdy` / `fwidth` with their coarse and fine forms |
+| fragment or compute | `textureStore`, ANY call touching a storage texture declared `"read_write"` — a read, a `textureDimensions`, a `textureNumLayers` — and every `atomic*` builtin                                                                         |
+| any stage           | `textureSampleLevel`, `textureSampleGrad`, `textureSampleCompareLevel`, `textureLoad`, `textureGather` and every query                                                                                                                  |
 
 The second row is not about the builtin but about the RESOURCE: a storage texture with write
 access must not be reached from a vertex stage at all, so measuring or reading one there is
@@ -6372,15 +6403,15 @@ the registry was written. Nothing on this surface could NAME them, so every one 
 `Unknown function`. They are authorable now, with `quantizeToF16` and the 4x8 signed pair added
 beside them:
 
-| Written | WGSL | GLSL ES 3.00 |
-| --- | --- | --- |
-| `pack4x8unorm(v)`, `pack4x8snorm(v)` | the builtin | hand-inlined (ES 3.10 has the builtin, ES 3.00 does not) |
-| `unpack4x8unorm(u)`, `unpack4x8snorm(u)` | the builtin | hand-inlined |
-| `pack2x16float/unorm/snorm(v)` | the builtin | `packHalf2x16` / `packUnorm2x16` / `packSnorm2x16` |
-| `unpack2x16float/unorm/snorm(u)` | the builtin | `unpackHalf2x16` / `unpackUnorm2x16` / `unpackSnorm2x16` |
-| `bitcast<u32>(x)`, `bitcast<f32>(x)` | `bitcast<T>(x)` | `floatBitsToUint` / `uintBitsToFloat` |
-| `bitcast<vec2u/vec3u/vec4u>(v)`, `bitcast<vec2/vec3/vec4>(v)` | `bitcast<vecN<T>>(v)` | `floatBitsToUint` / `uintBitsToFloat` on the vector |
-| `quantizeToF16(x)` | the builtin | `unpackHalf2x16(packHalf2x16(...))`, two components at a time |
+| Written                                                       | WGSL                  | GLSL ES 3.00                                                  |
+| ------------------------------------------------------------- | --------------------- | ------------------------------------------------------------- |
+| `pack4x8unorm(v)`, `pack4x8snorm(v)`                          | the builtin           | hand-inlined (ES 3.10 has the builtin, ES 3.00 does not)      |
+| `unpack4x8unorm(u)`, `unpack4x8snorm(u)`                      | the builtin           | hand-inlined                                                  |
+| `pack2x16float/unorm/snorm(v)`                                | the builtin           | `packHalf2x16` / `packUnorm2x16` / `packSnorm2x16`            |
+| `unpack2x16float/unorm/snorm(u)`                              | the builtin           | `unpackHalf2x16` / `unpackUnorm2x16` / `unpackSnorm2x16`      |
+| `bitcast<u32>(x)`, `bitcast<f32>(x)`                          | `bitcast<T>(x)`       | `floatBitsToUint` / `uintBitsToFloat`                         |
+| `bitcast<vec2u/vec3u/vec4u>(v)`, `bitcast<vec2/vec3/vec4>(v)` | `bitcast<vecN<T>>(v)` | `floatBitsToUint` / `uintBitsToFloat` on the vector           |
+| `quantizeToF16(x)`                                            | the builtin           | `unpackHalf2x16(packHalf2x16(...))`, two components at a time |
 
 A pack takes exactly the vector its name says and yields a `u32`; an unpack takes a `u32` and
 yields the vector. There is one overload each, and a wrong shape says so:
@@ -6436,10 +6467,10 @@ to even.
 Three spellings WGSL has that this surface lacked:
 
 ```ts
-const zero = vec3();               // the zero value: every component the element's zero
-const ids = vec3<u32>(1, 2, 3);    // the element named as a type argument
-const xs = array(1., 2., 3.);      // the element type and the count inferred
-const stack = array<u32, 32>();    // the zero value of an array (change 0047)
+const zero = vec3(); // the zero value: every component the element's zero
+const ids = vec3<u32>(1, 2, 3); // the element named as a type argument
+const xs = array(1, 2, 3); // the element type and the count inferred
+const stack = array<u32, 32>(); // the zero value of an array (change 0047)
 ```
 
 `vec3<u32>(1, 2, 3)` is the one that mattered most, because it used to compile clean and build a
@@ -6490,12 +6521,12 @@ A builtin with no entry in the intrinsic registry is spelled the same on every t
 true of `abs` and `dot` for most of their forms and false for two, which the registry claimed
 anyway. Measured on a WebGL2 driver, with a broken shader fed to the same instrument first:
 
-| form | WGSL (Tint) | GLSL ES 3.00 (WebGL2) |
-| --- | --- | --- |
-| `abs` on a `u32` or a vector of them | accepts | **"no matching overloaded function found"** |
-| `dot` on integer vectors, either signedness | accepts | **"no matching overloaded function found"** |
-| `abs` on an `i32` or a vector of them | accepts | accepts |
-| `dot` on float vectors | accepts | accepts |
+| form                                        | WGSL (Tint) | GLSL ES 3.00 (WebGL2)                       |
+| ------------------------------------------- | ----------- | ------------------------------------------- |
+| `abs` on a `u32` or a vector of them        | accepts     | **"no matching overloaded function found"** |
+| `dot` on integer vectors, either signedness | accepts     | **"no matching overloaded function found"** |
+| `abs` on an `i32` or a vector of them       | accepts     | accepts                                     |
+| `dot` on float vectors                      | accepts     | accepts                                     |
 
 So an unsigned `abs` is now the IDENTITY on GLSL — which is what it is, since an unsigned value
 has no sign to take — and an integer `dot` becomes a `_idot` helper, one overload per vector
@@ -6510,10 +6541,10 @@ leaves the other surface emitting the GLSL no driver takes. So the `fn()` builti
 function, and while they are there an integer `dot` gets the type its operands actually give:
 
 ```ts
-import { fn, dot, abs, vec3iT, vec3uT } from 'typeshade/core/ir';
+import { fn, dot, abs, vec3iT, vec3uT } from "typeshade/core/ir";
 
-const sq = fn('sq', { v: vec3iT }, ({ v }) => dot(v, v)); //     -> i32, emits _idot on GLSL
-const mag = fn('mag', { v: vec3uT }, ({ v }) => abs(v)); //      -> the operand itself on GLSL
+const sq = fn("sq", { v: vec3iT }, ({ v }) => dot(v, v)); //     -> i32, emits _idot on GLSL
+const mag = fn("mag", { v: vec3uT }, ({ v }) => abs(v)); //      -> the operand itself on GLSL
 ```
 
 `dot` used to be typed `f32` for every operand that was not an emulated double, so the integer
@@ -6548,14 +6579,14 @@ The refusal is for FLOATS only, and that is a measurement rather than a simplifi
 `u32(i)` on an `i32` — and `i32(u)` on a `u32` — is a bit reinterpretation. Both targets perform
 it and both agree on the answer:
 
-| spelling | WGSL (Tint) | GLSL ES 3.00 (WebGL2) |
-| --- | --- | --- |
-| `u32(-1i)` | accepts, 4294967295 | `uint(-1)` accepts, 4294967295 |
-| `i32(4294967295u)` | accepts, -1 | `int(4294967295u)` accepts, -1 |
-| `u32(-1)` | **"value -1 cannot be represented as 'u32'"** | `uint(-1)` accepts |
+| spelling           | WGSL (Tint)                                   | GLSL ES 3.00 (WebGL2)          |
+| ------------------ | --------------------------------------------- | ------------------------------ |
+| `u32(-1i)`         | accepts, 4294967295                           | `uint(-1)` accepts, 4294967295 |
+| `i32(4294967295u)` | accepts, -1                                   | `int(4294967295u)` accepts, -1 |
+| `u32(-1)`          | **"value -1 cannot be represented as 'u32'"** | `uint(-1)` accepts             |
 
 The last row is the whole problem, and it is about the SPELLING. An unsuffixed integer literal
-in WGSL is an *abstract* integer, and an abstract integer has to be representable in whatever it
+in WGSL is an _abstract_ integer, and an abstract integer has to be representable in whatever it
 is converted to; with the `i` suffix it is a concrete `i32` and the conversion is the ordinary
 reinterpretation. This backend writes `u32` literals with their `u` and `i32` literals with no
 suffix at all, so once const propagation had substituted a negative `i32` constant into a
@@ -6678,13 +6709,13 @@ texture, and it was an arity error here while the GLSL column had spelled
 `textureSize(t, int(level))` all along. A STORAGE texture does not get it, and that is measured
 rather than reasoned:
 
-| spelling | WGSL (Tint) |
-| --- | --- |
-| `textureDimensions(t: texture_2d<f32>, 0u)` | accepts |
-| `textureDimensions(t: texture_2d<f32>, <runtime u32>)` | accepts |
-| `textureDimensions(t: texture_depth_2d, 0u)` | accepts |
+| spelling                                                       | WGSL (Tint)                           |
+| -------------------------------------------------------------- | ------------------------------------- |
+| `textureDimensions(t: texture_2d<f32>, 0u)`                    | accepts                               |
+| `textureDimensions(t: texture_2d<f32>, <runtime u32>)`         | accepts                               |
+| `textureDimensions(t: texture_depth_2d, 0u)`                   | accepts                               |
 | `textureDimensions(t: texture_storage_2d<r32float, read>, 0u)` | **"no matching call"**, 33 candidates |
-| `textureDimensions(t: texture_multisampled_2d<f32>, 0u)` | **"no matching call"**, 33 candidates |
+| `textureDimensions(t: texture_multisampled_2d<f32>, 0u)`       | **"no matching call"**, 33 candidates |
 
 A storage texture and a multisampled one have exactly one level, so there is no level to ask
 for, and the extra argument is refused where it is written rather than emitted for Tint to
@@ -6704,10 +6735,10 @@ no diagnostic anywhere. `bgra8unorm` is the seventeenth entry and the first that
 Measured on two independent Chromium builds, asking a real device for a bind group layout at
 each access mode:
 
-| device | `bgra8unorm` at `write` | at `read` | at `read_write` |
-| --- | --- | --- | --- |
-| nothing requested | **refused** | refused | refused |
-| requested `bgra8unorm-storage` | accepts | **refused** | **refused** |
+| device                         | `bgra8unorm` at `write` | at `read`   | at `read_write` |
+| ------------------------------ | ----------------------- | ----------- | --------------- |
+| nothing requested              | **refused**             | refused     | refused         |
+| requested `bgra8unorm-storage` | accepts                 | **refused** | **refused**     |
 
 Tint compiles every one of those spellings, so neither a shader compiler nor the compile gate
 can tell them apart. So the format is authorable at `write`, refused at the other two with the
@@ -6738,7 +6769,8 @@ requested at `requestDevice`, it is either present in the browser's WGSL impleme
 
 ```ts
 for (const f of reflect(m).requiredLanguageFeatures) {
-  if (!navigator.gpu.wgslLanguageFeatures.has(f)) throw new Error(`WGSL lacks ${f}`);
+  if (!navigator.gpu.wgslLanguageFeatures.has(f))
+    throw new Error(`WGSL lacks ${f}`);
 }
 ```
 
@@ -6780,16 +6812,16 @@ The values are not read off the specification. Each call was DISPATCHED on a rea
 the compile gate's own instruments and the buffer read back, and the CPU oracle was written to
 those numbers:
 
-| call | the device wrote |
-| --- | --- |
-| `dot4U8Packed(0x01010101, 0x01010101)` | `4` |
-| `dot4U8Packed(0xFF000000, 0xFF000000)` | `65025`, which is 255 × 255 |
-| `dot4I8Packed(0xFF000000, 0xFF000000)` | `1`, because 0xFF is −1 signed |
-| `dot4I8Packed(0x80808080, 0x01010101)` | `-512`, which is 4 × (−128 × 1) |
-| `pack4xU8(vec4u(0x1FF, 0, 0, 0))` | `0xFF` — TRUNCATED, not clamped |
-| `pack4xU8Clamp(vec4u(400, 2, 3, 4))` | `0x040302FF` — 400 saturates to 255 |
-| `pack4xI8Clamp(vec4i(400, -400, 3, 4))` | `0x0403807F` — 127 and −128 |
-| `unpack4xI8(0x04FD02FF)` | `(-1, 2, -3, 4)` |
+| call                                    | the device wrote                    |
+| --------------------------------------- | ----------------------------------- |
+| `dot4U8Packed(0x01010101, 0x01010101)`  | `4`                                 |
+| `dot4U8Packed(0xFF000000, 0xFF000000)`  | `65025`, which is 255 × 255         |
+| `dot4I8Packed(0xFF000000, 0xFF000000)`  | `1`, because 0xFF is −1 signed      |
+| `dot4I8Packed(0x80808080, 0x01010101)`  | `-512`, which is 4 × (−128 × 1)     |
+| `pack4xU8(vec4u(0x1FF, 0, 0, 0))`       | `0xFF` — TRUNCATED, not clamped     |
+| `pack4xU8Clamp(vec4u(400, 2, 3, 4))`    | `0x040302FF` — 400 saturates to 255 |
+| `pack4xI8Clamp(vec4i(400, -400, 3, 4))` | `0x0403807F` — 127 and −128         |
+| `unpack4xI8(0x04FD02FF)`                | `(-1, 2, -3, 4)`                    |
 
 Every pack returns a `u32`, the SIGNED ones included: the result is four bytes in a word, not a
 number with a sign (WGSL index.bs:20307, :20341). Only the unpacks and `dot4I8Packed` are
@@ -6808,19 +6840,20 @@ exists, and the gate runs its Tint half alone. No rule defers this family by nam
 
 On the WGSL side there is nothing to declare, and that is measured rather than assumed:
 
-| spelling | Tint |
-| --- | --- |
-| the call, with nothing declared | accepts |
-| `requires packed_4x8_integer_dot_product;` | accepts, changes nothing |
-| `enable packed_4x8_integer_dot_product;` | **"expected extension \| Possible values: 'clip_distances', 'dual_source_blending', 'f16', 'primitive_index', 'subgroups'"** |
+| spelling                                   | Tint                                                                                                                         |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| the call, with nothing declared            | accepts                                                                                                                      |
+| `requires packed_4x8_integer_dot_product;` | accepts, changes nothing                                                                                                     |
+| `enable packed_4x8_integer_dot_product;`   | **"expected extension \| Possible values: 'clip_distances', 'dual_source_blending', 'f16', 'primitive_index', 'subgroups'"** |
 
-It is a WGSL *language* feature, not an extension: a property of the browser's implementation
+It is a WGSL _language_ feature, not an extension: a property of the browser's implementation
 rather than of the device, and not something requested at `requestDevice`. So the emitted module
 carries no directive and the host checks for it before it builds the shader module:
 
 ```ts
 for (const f of reflect(m).requiredLanguageFeatures) {
-  if (!navigator.gpu.wgslLanguageFeatures.has(f)) throw new Error(`WGSL lacks ${f}`);
+  if (!navigator.gpu.wgslLanguageFeatures.has(f))
+    throw new Error(`WGSL lacks ${f}`);
 }
 ```
 
@@ -6850,13 +6883,13 @@ if (claim.exchanged) {
 
 The result is a STRUCT, and WGSL gives it no writable name. Measured on Tint:
 
-| spelling | Tint |
-| --- | --- |
-| `let r = atomicCompareExchangeWeak(&a, 1u, 2u);` | accepts |
-| `r.old_value`, `r.exchanged` | accepts |
-| `r.oldValue` | **"struct member oldValue not found"** |
+| spelling                                            | Tint                                        |
+| --------------------------------------------------- | ------------------------------------------- |
+| `let r = atomicCompareExchangeWeak(&a, 1u, 2u);`    | accepts                                     |
+| `r.old_value`, `r.exchanged`                        | accepts                                     |
+| `r.oldValue`                                        | **"struct member oldValue not found"**      |
 | `var r: __atomic_compare_exchange_result<u32> = …;` | **"invalid type for variable declaration"** |
-| the call with its result ignored | accepts — it is not `@must_use` |
+| the call with its result ignored                    | accepts — it is not `@must_use`             |
 
 So the fields are spelled the way the target spells them, in snake_case, the result is bound with
 `const` and never annotated, and **no struct declaration is emitted**: WGSL's is built in, and
@@ -6876,18 +6909,18 @@ workgroup gets the same one:
 const agreed: u32 = workgroupUniformLoad(leader);
 ```
 
-It carries a barrier's placement rules, because it *is* two barriers around a read:
+It carries a barrier's placement rules, because it _is_ two barriers around a read:
 
-| spelling | Tint |
-| --- | --- |
-| in a compute entry, outside any branch | accepts |
-| inside an `if` or a `switch` on a uniform, or on `workgroup_id` | accepts |
+| spelling                                                                                                       | Tint                                                                       |
+| -------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| in a compute entry, outside any branch                                                                         | accepts                                                                    |
+| inside an `if` or a `switch` on a uniform, or on `workgroup_id`                                                | accepts                                                                    |
 | inside an `if` on `local_invocation_id`, after a `return` or a `break` taken under one, or in a loop it bounds | **"'workgroupUniformLoad' must only be called from uniform control flow"** |
-| right of `lid.x > 2 &&` or `lid.x > 2 \|\|` | **"'workgroupUniformLoad' must only be called from uniform control flow"** |
-| in an arm of `lid.x > 2 ? … : …` that picks an array or a struct | **"'workgroupUniformLoad' must only be called from uniform control flow"** |
-| in the condition of a loop that a `continue` under `local_invocation_id` cuts short | **"'workgroupUniformLoad' must only be called from uniform control flow"** |
-| of a storage pointer | **"no matching call"**, both candidates workgroup pointers |
-| of a `vec4`, of an array element | accepts — any shape that memory holds |
+| right of `lid.x > 2 &&` or `lid.x > 2 \|\|`                                                                    | **"'workgroupUniformLoad' must only be called from uniform control flow"** |
+| in an arm of `lid.x > 2 ? … : …` that picks an array or a struct                                               | **"'workgroupUniformLoad' must only be called from uniform control flow"** |
+| in the condition of a loop that a `continue` under `local_invocation_id` cuts short                            | **"'workgroupUniformLoad' must only be called from uniform control flow"** |
+| of a storage pointer                                                                                           | **"no matching call"**, both candidates workgroup pointers                 |
+| of a `vec4`, of an array element                                                                               | accepts — any shape that memory holds                                      |
 
 The compiler reads the call with §54's uniformity walk, as it reads a barrier, so the refused
 rows are TS8052 at the call, worded as the barrier's, and the accepted ones compile. It used
@@ -6930,22 +6963,21 @@ Nullable reads and hovers follow §76 (change 0098). The editor replaces TS18047
 TS2531 and TS2533 with the compiler's TS8003 at the same location and displays the logical
 `T | null` or `T | null | undefined` type.
 
-
 The ambient library is a second implementation of this surface's type rules, written in
 TypeScript's vocabulary rather than the compiler's, and two implementations drift. A rule the
 ambient lib states more NARROWLY than the compiler is the worse failure: red squiggles on a
 program that compiles, which stops an author who was right. Eight such rows are closed:
 
-| spelling | the editor used to say | now |
-| --- | --- | --- |
-| `select(a, b, c)` on bools | "Argument of type 'boolean' is not assignable to parameter of type 'Numeric'" | clean |
-| `select(vec2b(…), vec2b(…), c)` | the same, about `vec2b` | clean |
-| `vec3(x, v2)`, `vec4(x, v2, w)`, `vec4(x, y, v2)` | "Argument of type 'f32' is not assignable to parameter of type 'vec2'" | clean |
-| `f32(true)`, `i32(true)`, `u32(true)` | "Argument of type 'boolean' is not assignable to parameter of type 'number'" | clean |
-| `m[3].xyz` and `m[0] = vec4(1.)` on a `mat4`, and the same on every square matrix | "Property 'xyz' does not exist on type 'never'"; "Type 'vec4' is not assignable to type 'never'" | clean |
+| spelling                                                                          | the editor used to say                                                                                          | now   |
+| --------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ----- |
+| `select(a, b, c)` on bools                                                        | "Argument of type 'boolean' is not assignable to parameter of type 'Numeric'"                                   | clean |
+| `select(vec2b(…), vec2b(…), c)`                                                   | the same, about `vec2b`                                                                                         | clean |
+| `vec3(x, v2)`, `vec4(x, v2, w)`, `vec4(x, y, v2)`                                 | "Argument of type 'f32' is not assignable to parameter of type 'vec2'"                                          | clean |
+| `f32(true)`, `i32(true)`, `u32(true)`                                             | "Argument of type 'boolean' is not assignable to parameter of type 'number'"                                    | clean |
+| `m[3].xyz` and `m[0] = vec4(1.)` on a `mat4`, and the same on every square matrix | "Property 'xyz' does not exist on type 'never'"; "Type 'vec4' is not assignable to type 'never'"                | clean |
 | `m[i]` on a `mat4` or a `mat2x3`, with `i: u32` or a `for` counter, and `m[0][1]` | "Element implicitly has an 'any' type because expression of type 'u32' can't be used to index type 'mat4<f32>'" | clean |
-| `v[0]` and `v[i]` on a `vec4`, read or written | the same, on type 'vec4' | clean |
-| `v.yx` on a `vec2`, `v.zyx` on a `vec4`, `c.bgra` | "Property 'yx' does not exist on type 'vec2'" | clean |
+| `v[0]` and `v[i]` on a `vec4`, read or written                                    | the same, on type 'vec4'                                                                                        | clean |
+| `v.yx` on a `vec2`, `v.zyx` on a `vec4`, `c.bgra`                                 | "Property 'yx' does not exist on type 'vec2'"                                                                   | clean |
 
 `select` takes any scalar or vector WGSL gives it, bools and emulated doubles included
 (wgsl.txt:21338-21352). The call `select(f, t, c)` also takes a matrix, a struct or a fixed-size array with a `bool`
@@ -6989,13 +7021,13 @@ the point, because a readonly index signature that was not per binding is exactl
 positive this surface removed once already, when every compute kernel reported TS2542 on the
 store it exists to make.
 
-| spelling | the editor used to say | now |
-| --- | --- | --- |
-| `src[0] = 1.` on `storage<array<f32>>` | nothing | TS2542 |
-| `camera.fov = 1.` on `uniform<Camera>` | nothing | TS2540 |
-| `b.w[0] = 1.`, `xs[0].q = 1.` (one level down) | nothing | TS2542, TS2540 |
-| `dst[0] = 1.` on `storage<array<f32>, "read_write">` | clean | clean |
-| `storage<T, "write">` | TS2314, "requires 1 type argument" | TS2344, against the two words |
+| spelling                                             | the editor used to say             | now                           |
+| ---------------------------------------------------- | ---------------------------------- | ----------------------------- |
+| `src[0] = 1.` on `storage<array<f32>>`               | nothing                            | TS2542                        |
+| `camera.fov = 1.` on `uniform<Camera>`               | nothing                            | TS2540                        |
+| `b.w[0] = 1.`, `xs[0].q = 1.` (one level down)       | nothing                            | TS2542, TS2540                |
+| `dst[0] = 1.` on `storage<array<f32>, "read_write">` | clean                              | clean                         |
+| `storage<T, "write">`                                | TS2314, "requires 1 type argument" | TS2344, against the two words |
 
 A read is untouched, which is what the view must not cost: a struct copied out of a read array,
 `length(p.offset)`, `.length` on a read array, a method called on a class-typed read binding and
@@ -7013,9 +7045,14 @@ editor is silent about both while `compile()` refuses them:
 declare const bins: storage<array<atomic<u32>>>;
 atomicAdd(bins[0], 1); // TS8005 from the compiler, nothing from TypeScript
 
-class Acc { total: f32 = 0. as f32; add(x: f32): void { this.total = this.total + x; } }
+class Acc {
+  total: f32 = 0 as f32;
+  add(x: f32): void {
+    this.total = this.total + x;
+  }
+}
 declare const acc: storage<Acc>;
-acc.add(1.); // TS8035 from the compiler, nothing from TypeScript
+acc.add(1); // TS8035 from the compiler, nothing from TypeScript
 ```
 
 An `atomic<T>` is one symbol-keyed brand, and `ReadView` passes a symbol key through as it
@@ -7032,10 +7069,10 @@ differs. Recorded as the Appendix B row for design rule 6.2 in `docs/language-de
 The index signature a vector and an `f32` matrix take admits what an array's does, and the
 compiler alone refuses the rest:
 
-| spelling | the compiler | the editor |
-| --- | --- | --- |
+| spelling                               | the compiler                                    | the editor                    |
+| -------------------------------------- | ----------------------------------------------- | ----------------------------- |
 | `m[4]` on a `mat4`, `v[4]` on a `vec4` | TS8016, "Index 4 is out of range for length 4." | the compiler's sentence alone |
-| `m[j]` with `j: f32` | TS8003, "Index must be i32 or u32." | the compiler's sentence alone |
+| `m[j]` with `j: f32`                   | TS8003, "Index must be i32 or u32."             | the compiler's sentence alone |
 
 Each drew TS7053 beside the compiler's sentence while the two types took literal keys only, two
 sentences for one mistake, and now draws one. Plain `tsc` has no compiler beside it and says
@@ -7045,8 +7082,8 @@ nothing about either, as it says nothing about `a[5]` on an `array<f32, 3>`.
 
 Drift the other way, which §49 calls the worse failure: red on a program that runs.
 
-| spelling | the compiler | the editor |
-| --- | --- | --- |
+| spelling                                                  | the compiler                                      | the editor                                              |
+| --------------------------------------------------------- | ------------------------------------------------- | ------------------------------------------------------- |
 | `s = 1.` on `declare const s: storage<f32, "read_write">` | `var<storage, read_write> s: f32;` then `s = 1.0` | TS2588, "Cannot assign to 's' because it is a constant" |
 
 It is the price of the keyword. A binding is `declare const` (§1), and TypeScript will
@@ -7062,11 +7099,11 @@ of this section has it.
 
 ### The second type argument, where the two layers still part
 
-| spelling | the compiler | the editor |
-| --- | --- | --- |
-| `type A = "read_write"` then `storage<array<f32>, A>` | TS8002, `got A`: the mode is read off the literal type and an alias is not one, so it is recovered as read_write | clean, since `A` satisfies `StorageBufferAccess` |
-| `storage<array<f32>, "read_write", "x">` | clean; a third type argument is not read | TS2707, "requires between 1 and 2 type arguments" |
-| `declare let counts: storage<array<u32>>` beside `counts[gid.x] = 1` | TS8099 on the declaration alone: the binding is recovered as read_write, so the write is not a second sentence | TS8099 and TS2542 on the write, because the library reads the type as DECLARED and the recovery is the compiler's |
+| spelling                                                             | the compiler                                                                                                     | the editor                                                                                                        |
+| -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `type A = "read_write"` then `storage<array<f32>, A>`                | TS8002, `got A`: the mode is read off the literal type and an alias is not one, so it is recovered as read_write | clean, since `A` satisfies `StorageBufferAccess`                                                                  |
+| `storage<array<f32>, "read_write", "x">`                             | clean; a third type argument is not read                                                                         | TS2707, "requires between 1 and 2 type arguments"                                                                 |
+| `declare let counts: storage<array<u32>>` beside `counts[gid.x] = 1` | TS8099 on the declaration alone: the binding is recovered as read_write, so the write is not a second sentence   | TS8099 and TS2542 on the write, because the library reads the type as DECLARED and the recovery is the compiler's |
 
 Each is one mistake answered twice or once too few, never a program that runs differently. The
 first two follow from where the mode is read: the compiler reads a string literal type out of
@@ -7089,7 +7126,9 @@ whose types are scalars and vectors (92 instances) found these three shapes and 
 ### A binding takes an object type literal
 
 ```ts
-interface P { m: mat4 }
+interface P {
+  m: mat4;
+}
 declare const U: uniform<P>; // fine
 declare const V: uniform<{ m: mat4 }>; // fine: one anonymous struct (change 0165)
 ```
@@ -7193,7 +7232,7 @@ function with `return undefined;` beside `return x * 0.5;` and no written result
 
 ## 50. `enable`, `requires`, and the built-in values behind an extension
 
-WGSL turns a language extension on with a module-scope `enable f16;` and names a *language*
+WGSL turns a language extension on with a module-scope `enable f16;` and names a _language_
 extension with `requires <feature>;` — two different axes, and neither had an author spelling.
 
 **Some built-in values derive their own `enable`.** `builtin<"clip_distances", T>` is a
@@ -7217,14 +7256,14 @@ export function fs(pi: builtin<"primitive_index">): vec4 { // fragment INPUT onl
 }
 ```
 
-| id | stage and direction | type | capability · directive · host feature |
-| --- | --- | --- | --- |
-| `clip_distances` | vertex output | `array<f32, N>`, 1 ≤ N ≤ 8 | `clipDistances` · `enable clip_distances;` · `clip-distances` |
-| `primitive_index` | fragment input | `u32` | `primitiveIndex` · `enable primitive_index;` · `primitive-index` |
-| `subgroup_invocation_id` | compute **or fragment** input | `u32` | `subgroups` · `enable subgroups;` · `subgroups` |
-| `subgroup_size` | compute **or fragment** input | `u32` | `subgroups` · `enable subgroups;` · `subgroups` |
-| `subgroup_id` | compute input | `u32` | `subgroups` · `enable subgroups;` · `subgroups` (change 0117) |
-| `num_subgroups` | compute input | `u32` | `subgroups` · `enable subgroups;` · `subgroups` (change 0117) |
+| id                       | stage and direction           | type                       | capability · directive · host feature                            |
+| ------------------------ | ----------------------------- | -------------------------- | ---------------------------------------------------------------- |
+| `clip_distances`         | vertex output                 | `array<f32, N>`, 1 ≤ N ≤ 8 | `clipDistances` · `enable clip_distances;` · `clip-distances`    |
+| `primitive_index`        | fragment input                | `u32`                      | `primitiveIndex` · `enable primitive_index;` · `primitive-index` |
+| `subgroup_invocation_id` | compute **or fragment** input | `u32`                      | `subgroups` · `enable subgroups;` · `subgroups`                  |
+| `subgroup_size`          | compute **or fragment** input | `u32`                      | `subgroups` · `enable subgroups;` · `subgroups`                  |
+| `subgroup_id`            | compute input                 | `u32`                      | `subgroups` · `enable subgroups;` · `subgroups` (change 0117)    |
+| `num_subgroups`          | compute input                 | `u32`                      | `subgroups` · `enable subgroups;` · `subgroups` (change 0117)    |
 
 `location<0, vec4, { blend_src: 0 | 1 }>` on a fragment output derives `dualSourceBlending` the same way (§53).
 
@@ -7271,7 +7310,7 @@ lists it apart from `requiredFeatures`, the manifest carries it as `optionalFeat
 runtime asks the adapter for it where the adapter has it (§69). A module without the type has
 neither the directive nor the feature.
 
-**The `requires` axis.** A WGSL *language* extension changes what the text may say and is
+**The `requires` axis.** A WGSL _language_ extension changes what the text may say and is
 checked by the host against `navigator.gpu.wgslLanguageFeatures`, not requested at
 `requestDevice`. `reflect().requiredLanguageFeatures` reports it and the WGSL writer emits the
 directive. One row is emitted today: a storage texture bound `read` or `read_write` needs
@@ -7296,7 +7335,7 @@ Tint of the Chromium the compile gate runs (2026-09-21):
   `expected ')' for builtin attribute`. There is nothing to lower it to.
 - `requires uniform_buffer_standard_layout;` is refused by Chromium 141
   (`chromium_headless_shell-1194`) with `feature 'uniform_buffer_standard_layout' is not
-  supported`, and accepted by Chromium 153, which lists the feature. Either way nothing this
+supported`, and accepted by Chromium 153, which lists the feature. Either way nothing this
   compiler emits asks for it, and that is the point: a `requires` naming a feature an
   implementation lacks is itself a shader-creation error, so emitting it could only NARROW
   where a module runs. §51 pads the uniform array instead, which needs nothing of the device.
@@ -7368,9 +7407,9 @@ rewritten one field deeper:
 "use typeshade";
 
 class Palette {
-  count: f32;              // a scalar BEFORE the list, which is where @align earns its keep
-  weights: array<f32, 4>;  // four floats in the source
-  stops: array<vec4, 2>;   // already 16 bytes an element — untouched
+  count: f32; // a scalar BEFORE the list, which is where @align earns its keep
+  weights: array<f32, 4>; // four floats in the source
+  stops: array<vec4, 2>; // already 16 bytes an element — untouched
 }
 declare const U: uniform<Palette>;
 ```
@@ -7445,11 +7484,11 @@ type.
 **Three shapes are refused rather than emitted**, each because nothing here could emit the
 bytes `reflect()` reports for it:
 
-| Written | Why |
-| --- | --- |
-| `array<array<f32, 2>, 3>` in a uniform | Two levels need the 16-byte element rule and there is one member to carry `@align`. Use a list of a struct, or of a `vec4`. |
-| `uniform<array<f32, 4>>` — a bare list as the whole binding | No member to carry `@align(16)`, and `reflect().uniforms` describes nothing for it. Wrap it in a struct. |
-| one struct bound as `uniform<S>` AND `storage<S>` | The two address spaces lay the same array out differently (std430 keeps the natural stride), so padding it for one corrupts the other. Declare one struct per address space. |
+| Written                                                     | Why                                                                                                                                                                          |
+| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `array<array<f32, 2>, 3>` in a uniform                      | Two levels need the 16-byte element rule and there is one member to carry `@align`. Use a list of a struct, or of a `vec4`.                                                  |
+| `uniform<array<f32, 4>>` — a bare list as the whole binding | No member to carry `@align(16)`, and `reflect().uniforms` describes nothing for it. Wrap it in a struct.                                                                     |
+| one struct bound as `uniform<S>` AND `storage<S>`           | The two address spaces lay the same array out differently (std430 keeps the natural stride), so padding it for one corrupts the other. Declare one struct per address space. |
 
 A list of `vec4` is exempt from all three — its stride is already 16 — which is what keeps them
 from reading as a blanket ban on lists.
@@ -7468,12 +7507,12 @@ closes. They stay refused until both halves move together.
 **Four shapes a struct used to hide.** The type map sees a field's type; it does not see which
 address space the field ends up in, so these reached the backend as text a driver refuses:
 
-| Written | Refused with |
-| --- | --- |
-| `interface U { flag: bool }` in a `uniform` or `storage` | `TS8051` — `"U.flag" is a bool; a uniform struct holds numeric scalars only (WGSL's host-shareable rule). Use u32.` |
+| Written                                                                                  | Refused with                                                                                                                                                                                                            |
+| ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `interface U { flag: bool }` in a `uniform` or `storage`                                 | `TS8051` — `"U.flag" is a bool; a uniform struct holds numeric scalars only (WGSL's host-shareable rule). Use u32.`                                                                                                     |
 | `class U { a: f32; b: vec3b }` in a `uniform`, `storage<array<vec2b>>`, `uniform<vec4b>` | `TS8051` — `"U.b" is a vec3b; a uniform binding holds no bool, alone or in a vector (WGSL's host-shareable rule). Use vec3u.`, the path naming the field, `xs[]` for an element or the binding for its whole type (§27) |
-| `interface S { xs: array<f32>; k: f32 }` | `TS8051` — a runtime-sized list that is not the last field, so nothing after it has an offset |
-| `uniform<array<f32>>` | `TS8051` — a uniform buffer has one size; give the list a length or declare it `storage<T>` |
+| `interface S { xs: array<f32>; k: f32 }`                                                 | `TS8051` — a runtime-sized list that is not the last field, so nothing after it has an offset                                                                                                                           |
+| `uniform<array<f32>>`                                                                    | `TS8051` — a uniform buffer has one size; give the list a length or declare it `storage<T>`                                                                                                                             |
 
 Beside them, and not an address-space rule at all: `array<T, 0>` (and a negative or fractional
 length) is refused at the type as `TS8002`, wherever it is written. A list of no elements has
@@ -7489,8 +7528,7 @@ in one array<u32> and each row's first index in an array<u32> of offsets, read a
 'uniform' as it is non-host-shareable`, while the GLSL writer emitted it into the std140 block
 without complaint. That is a silent divergence between the two targets, not a shared failure,
 and silent divergence is what this compiler exists to remove. A vector of bools is the same
-rule (`type 'vec3<bool>' cannot be used ...`), and was refused only as a scalar until proposal
-0008. A `bool` or `vec3b` local, parameter or return is untouched — the rule is about
+rule (`type 'vec3<bool>' cannot be used ...`), and was refused only as a scalar until proposal 0008. A `bool` or `vec3b` local, parameter or return is untouched — the rule is about
 host-shared bytes.
 
 ## 52. Operators, switch and statements: what WGSL spells, and what it does not
@@ -7505,9 +7543,9 @@ equal-types rule. Both paths now agree:
 "use typeshade";
 
 export function f(x: i32, n: i32, u: u32): i32 {
-  const a = x << n;        // WGSL (x << u32(n))
-  const b = x >> u;         // WGSL (x >> u), no cast needed
-  const c = x << 3;         // WGSL (x << 3u), the literal retyped rather than wrapped
+  const a = x << n; // WGSL (x << u32(n))
+  const b = x >> u; // WGSL (x >> u), no cast needed
+  const c = x << 3; // WGSL (x << 3u), the literal retyped rather than wrapped
   return a + b + c;
 }
 ```
@@ -7523,12 +7561,12 @@ shifted, not a type error, and a `vec2i` amount takes the same conversion the sc
 lane wider (`x << vec2<u32>(n)`). Measured on Chromium 141 (`chromium_headless_shell-1194`),
 with the broken-shader instrument check passing on both compilers first:
 
-| Written | Tint | ANGLE |
-| --- | --- | --- |
-| `vec2<u32> << vec2<u32>` | accepted | accepted |
-| `vec2<i32> << vec2<u32>` (the conversion this inserts) | accepted | accepted |
-| `vec2<i32> << vec2<i32>` (unconverted) | `no matching overload for 'operator << (vec2<i32>, vec2<i32>)'` | accepted |
-| `vec2<u32> << u32` (scalar broadcast) | `no matching overload for 'operator << (vec2<u32>, u32)'` | accepted |
+| Written                                                | Tint                                                            | ANGLE    |
+| ------------------------------------------------------ | --------------------------------------------------------------- | -------- |
+| `vec2<u32> << vec2<u32>`                               | accepted                                                        | accepted |
+| `vec2<i32> << vec2<u32>` (the conversion this inserts) | accepted                                                        | accepted |
+| `vec2<i32> << vec2<i32>` (unconverted)                 | `no matching overload for 'operator << (vec2<i32>, vec2<i32>)'` | accepted |
+| `vec2<u32> << u32` (scalar broadcast)                  | `no matching overload for 'operator << (vec2<u32>, u32)'`       | accepted |
 
 So the conversion is load-bearing, and the scalar broadcast — which GLSL ES 3.00 §5.9 takes and
 WGSL has no overload for — is refused here rather than emitted, with the splat named in the
@@ -7543,16 +7581,16 @@ between them; there is no gate example, because no `.shade.ts` can carry one.
 
 **`~`, unary `+`, and the minus WGSL does not have.**
 
-| Written | Result |
-| --- | --- |
-| `~x` on an `i32` or `u32` | `~x` on both targets. Its value differs by kind, and the CPU oracle routes it by the static kind as it does the other bit builtins: `~5` is `-6` on an `i32` and `4294967290` on a `u32`. |
-| `+x` on a number | `x`. The identity both targets give it, emitting nothing. |
-| `-u` on a `u32` | Refused. WGSL defines unary `-` for the signed and float kinds only, and `(-u)` is `no matching overload for 'operator - (u32)'`. The message names both fixes at the operand's own width: `0u - x` / `i32(x)` for a scalar, `vec4u(0u) - x` / `vec4i(x)` for a `vec4u`. |
-| `~x` on an `f32`, `+b` on a `bool` | Refused, naming the kinds each takes. |
+| Written                            | Result                                                                                                                                                                                                                                                                   |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `~x` on an `i32` or `u32`          | `~x` on both targets. Its value differs by kind, and the CPU oracle routes it by the static kind as it does the other bit builtins: `~5` is `-6` on an `i32` and `4294967290` on a `u32`.                                                                                |
+| `+x` on a number                   | `x`. The identity both targets give it, emitting nothing.                                                                                                                                                                                                                |
+| `-u` on a `u32`                    | Refused. WGSL defines unary `-` for the signed and float kinds only, and `(-u)` is `no matching overload for 'operator - (u32)'`. The message names both fixes at the operand's own width: `0u - x` / `i32(x)` for a scalar, `vec4u(0u) - x` / `vec4i(x)` for a `vec4u`. |
+| `~x` on an `f32`, `+b` on a `bool` | Refused, naming the kinds each takes.                                                                                                                                                                                                                                    |
 
 **One switch clause, several selectors.** TypeScript spells "two labels, one body" as an empty
 clause above a full one, and the compiler used to refuse that shape as
-`switch case fall-through is not allowed` — the one shape that is *not* fall-through, since
+`switch case fall-through is not allowed` — the one shape that is _not_ fall-through, since
 an empty clause has nothing to fall through (a body that does fall through is refused, §14):
 
 ```ts
@@ -7561,9 +7599,12 @@ an empty clause has nothing to fall through (a body that does fall through is re
 export function tier(k: i32): i32 {
   switch (k) {
     case 0:
-    case 1: return 10;   // WGSL `case 0, 1: {`   ·   GLSL `case 0: case 1: {`
-    case 2: return 20;
-    default: return 99;
+    case 1:
+      return 10; // WGSL `case 0, 1: {`   ·   GLSL `case 0: case 1: {`
+    case 2:
+      return 20;
+    default:
+      return 99;
   }
 }
 ```
@@ -7591,7 +7632,7 @@ default does needs its own body; WGSL has no form for sharing the default's.
 And the mirror image: an **empty `default:` with a clause after it**. TypeScript falls it
 through into that clause; both targets run nothing. `default: case 2: return 0;` emitted
 `default: { }`, so a selector that matched nothing else left the switch where TypeScript
-returns 0. An empty `default:` as the *last* clause does nothing in either language, so it
+returns 0. An empty `default:` as the _last_ clause does nothing in either language, so it
 stays legal.
 
 **A parameter remains a value when rebound.** WGSL inputs are immutable, so a whole-value
@@ -7626,7 +7667,7 @@ or of a namespace does: move the write there, or return the new value.`
 - Calling an entry point is refused. WGSL says an entry point may not be called; the pipeline
   invokes it. The fix is to move the body into a plain function both call.
 - `_ = f()` is WGSL's phony assignment: call it, drop the result. It read as `Cannot assign to
-  unknown name "_"`. A local named `_` is spelled differently on the target (§62), so it is no
+unknown name "_"`. A local named `_` is spelled differently on the target (§62), so it is no
   refusal. Where no local named `_` is in scope, the bare `_` is the phony target, and `_ = 1.`
   (not a call) is still refused. What it buys is that
   the **line** is accepted: a pure call whose result is dropped is then removed outright by the
@@ -7670,12 +7711,12 @@ the qualifier. So one source described two different programs, and the WGSL half
 refuses. Measured on Chromium 141 (`chromium_headless_shell-1194`), with the broken-shader
 instrument check passing on both compilers first:
 
-| Written | Verdict |
-| --- | --- |
+| Written                                        | Verdict                                                                           |
+| ---------------------------------------------- | --------------------------------------------------------------------------------- |
 | WGSL `@location(0) id: u32` on a vertex output | `integral user-defined vertex outputs must have a '@interpolate(flat)' attribute` |
-| WGSL the same with `@interpolate(flat)` | accepted |
-| GLSL ES 3.00 `in uint id;` | `'in' : must use 'flat' interpolation here` |
-| GLSL ES 3.00 `flat in uint id;` | accepted |
+| WGSL the same with `@interpolate(flat)`        | accepted                                                                          |
+| GLSL ES 3.00 `in uint id;`                     | `'in' : must use 'flat' interpolation here`                                       |
+| GLSL ES 3.00 `flat in uint id;`                | accepted                                                                          |
 
 The attribute is derived from the TYPE now, for a scalar and a vector alike, on both writers,
 and for both spellings of a varying — a struct field and a bare entry parameter. The parameter
@@ -7692,8 +7733,8 @@ location (§3), and an integer one takes `flat` the same way.
 
 interface VsOut {
   pos: builtin<"position">;
-  id: u32;       // @location(0) · WGSL @interpolate(flat) · GLSL `flat out uint id;`
-  uv: vec2;      // @location(1) · untouched: a float varying interpolates
+  id: u32; // @location(0) · WGSL @interpolate(flat) · GLSL `flat out uint id;`
+  uv: vec2; // @location(1) · untouched: a float varying interpolates
 }
 ```
 
@@ -7706,13 +7747,13 @@ option of `location<n, T, O>`, its third type argument, or of `builtin<"...", O>
 `@blend_src(1)` on a class field or an entry parameter, stays accepted until the release after
 the migration release (change 0111, D5).
 
-| Written | WGSL | GLSL ES 3.00 |
-| --- | --- | --- |
-| `location<1, u32, { interpolate: "flat" }>` | `@interpolate(flat)` | `flat` |
-| `{ interpolate: ["perspective", "centroid"] }` | `@interpolate(perspective, centroid)` | `smooth centroid` |
-| `{ interpolate: "linear" }`, `{ interpolate: [ …, "sample"] }` | as written | **not supported yet on the WebGL2 tier (Rule 10.3)** — the module has no GLSL half until a lowering exists |
-| `builtin<"position", { invariant: true }>` | `@invariant @builtin(position)` | `invariant gl_Position;` |
-| `{ blend_src: 0 }` / `{ blend_src: 1 }` at one location | `enable dual_source_blending;` + the attributes | **not supported yet on the WebGL2 tier (Rule 10.3)** — no GLSL lowering of a second blend source exists yet |
+| Written                                                        | WGSL                                            | GLSL ES 3.00                                                                                                |
+| -------------------------------------------------------------- | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `location<1, u32, { interpolate: "flat" }>`                    | `@interpolate(flat)`                            | `flat`                                                                                                      |
+| `{ interpolate: ["perspective", "centroid"] }`                 | `@interpolate(perspective, centroid)`           | `smooth centroid`                                                                                           |
+| `{ interpolate: "linear" }`, `{ interpolate: [ …, "sample"] }` | as written                                      | **not supported yet on the WebGL2 tier (Rule 10.3)** — the module has no GLSL half until a lowering exists  |
+| `builtin<"position", { invariant: true }>`                     | `@invariant @builtin(position)`                 | `invariant gl_Position;`                                                                                    |
+| `{ blend_src: 0 }` / `{ blend_src: 1 }` at one location        | `enable dual_source_blending;` + the attributes | **not supported yet on the WebGL2 tier (Rule 10.3)** — no GLSL lowering of a second blend source exists yet |
 
 The two "not supported yet" rows fail the module CLOSED on GLSL rather than emitting something else:
 `emitGlslModule` throws and the module simply has no GLSL text, the way a storage texture
@@ -7727,33 +7768,33 @@ carries its own rule, and WGSL has no interpolation to give it.
 
 **What is refused, one sentence each.**
 
-| Written | Why |
-| --- | --- |
-| `ok: location<0, bool>`, or `ok: bool` as a user-defined input or output | a value passed between stages is a numeric scalar or a numeric vector; `bool` is not host-shareable. Send a `u32` and compare it. |
-| two members at one location | each slot carries one value. The exception is a dual-source pair, where the slot is the location AND the blend source. Checked after `extends` splices a base's fields in, and across an entry's parameter list as well as a struct. A field of a struct parameter beside a bare parameter, and the fields of two struct parameters, are checked together too: `"fs" puts "s.a" and "b" both at location<0, …>; each slot carries one value.` (a field is named by its parameter) |
-| the same `builtin<"…">` twice among the inputs of one entry (parameters and the fields of struct parameters), or twice among the fields of its result struct | an entry takes each built-in once: `"fs" puts "a" and "b" both at builtin<"position">; an entry takes each built-in once.` Two fields of one struct are one diagnostic at the struct: `Struct "VOut" puts "a" and "b" both at builtin<"position">; an entry takes each built-in once.` Tint refuses the module (`'@builtin(position)' appears multiple times as pipeline input`). |
-| `x: location<0, f32>` or `x: f32` on a compute entry | a compute shader has no user IO: it reads its work from resources and the built-in invocation ids. Both spellings — a bare parameter and a struct member. |
-| `i: builtin<"vertex_index", f32>` | each built-in value has one type, which `WGSL_BUILTIN_TYPES` holds; this one is `u32`. |
-| `{ interpolate: "perspective" }` on a `u32` varying | an integer has one interpolation and it is `flat`. Tint: `interpolation type must be 'flat' for integral user-defined IO types`, while GLSL answers from the type and emits `flat` whatever the attribute says. |
-| `{ blend_src: 0 }` with no `{ blend_src: 1 }` | a dual-source blend mixes two colours, so both sit at the same location. Stated from the spec: the gate's adapter has no `dual-source-blending` feature, so Tint refuses the directive before reaching the rule. A bare fragment result that writes one `blend_src` is refused by the next row. |
-| `{ blend_src: 0 }` or `{ blend_src: 1 }` on a bare fragment result: `fs(): location<0, vec4, { blend_src: 1 }>` | `TS8028`: `The result of "fs" writes { blend_src: 1 }; a dual-source blend mixes two colours, so both sit at the same location<…>. Return a struct that declares { blend_src: 0 } and { blend_src: 1 }.` A bare result is one output, and a dual-source blend needs two. Write the struct pair. The option was dropped with no word (change 0157). |
-| a bare `@vertex` result written at a location: `vs(): location<3, vec4>`, with or without options | `TS8020`: `"vs" is a vertex entry, so it returns the position, and a value is the position or a location, never both. The result is written location<3, …>. Return a vec4 for the position, or a struct with a field typed builtin<"position"> and a field typed location<3, vec4>.` |
-| `{ invariant: true }` on a bare result that is not `builtin<"position">` of a vertex entry: `fs(): location<0, vec4, { invariant: true }>`, `builtin<"frag_depth", { invariant: true }>` | `TS8010`, as on a struct field: `The invariant option belongs on builtin<"position">: it is WGSL's promise that this position is computed the same way in two pipelines, and no other output has that meaning.` |
-| a value of `invariant` that resolves to `boolean`: `builtin<"position", { invariant: boolean }>`, `type B = boolean`, `true \| false` | `TS8028`: `invariant is written "B", which is boolean: it takes the literal true or false, as { invariant: true }. A type that is both does not say which one the program means. Write { invariant: true } for the promise, or write no option.` |
-| a value of `invariant` that is another type, or a qualified name that the compiler does not read as a value (a namespace that the file does not declare, a namespace with no such type, `globalThis.X`, a class of a namespace, an enum member): `{ invariant: string }`, `{ invariant: Q.Z }`, `{ invariant: E.A }` | `TS8028`: `invariant is written "string", which the compiler does not read as true or false. It reads the literal true or false, or an alias of one: write { invariant: true }, or write no option.` |
-| a value of `invariant` in a form that the compiler does not read yet: a conditional type, a `typeof` query | `TS8028`: `invariant is written "typeof K", which is not supported yet. Write the literal true or false, or an alias of one: { invariant: true }, or write no option.` |
-| a value of `interpolate` in a form that is not supported yet: an indexed access, a conditional type, a `typeof` query, an enum member, an intersection (`"flat" & string`), a generic alias (`Id<"flat">`), an optional or a rest element of a pair (`["linear", "centroid"?]`, `["linear", ...string[]]`, `[type: "linear", sampling?: "centroid"]`) | `TS8028`: `interpolate is written "typeof k", which is not supported yet. Write the type as a string, "flat", "linear" or "perspective", or an alias of one: { interpolate: "flat" }.` |
-| a value of `blend_src` that is not the literal 0 or 1, or an alias of one: `{ blend_src: 0 \| 1 }`, `{ blend_src: number }`, an indexed access, an enum member, an intersection (`A & 0`), a generic alias (`Id<0>`) | `TS8028`: `blend_src is written "Z", which is more than one value: it takes the literal 0 or 1. A type that allows either does not say which one the program means. Write { blend_src: 0 } or { blend_src: 1 }.` The other types get `blend_src is written "number", which the compiler does not read as 0 or 1. It reads the literal 0 or 1, or an alias of one: write { blend_src: 0 } or { blend_src: 1 }.`, and a form that is not supported yet (an indexed access, a conditional type, a `typeof` query, an enum member, an intersection, a generic alias) gets `blend_src is written "typeof K", which is not supported yet. Write the literal 0 or 1, or an alias of one: { blend_src: 0 } or { blend_src: 1 }.` A qualified name that the compiler does not read as a value (`{ blend_src: Q.Z }` where the file declares no namespace `Q`, `N.Z` where `N` declares no `Z`, `globalThis.X`, a class of a namespace, a type of a namespace of an imported file) gets the first sentence, in one field and in a pair: the slot sentence of its struct is hidden. A namespace member (`{ blend_src: N.Z }`, or a union with one: `N.Z \| 0`, at any depth: `N.I.B`, or in `declare global`) gets the `TS8014` of the namespace alone: the slot sentence of its struct is hidden, as it is for every refused value. |
-| a namespace member as the value of `interpolate`, as a member of a union, or as an element of its pair: `{ interpolate: N.Z }`, `{ interpolate: N.Z \| "flat" }`, `{ interpolate: ["linear", N.Z] }` | `TS8014`: the sentence of the namespace, alone; no sentence of `interpolate` comes with it. Another element of the pair that is no string (`[N.Z, string]`) is a second mistake and keeps its own sentence. |
-| a form that is not supported yet where options stand: `Readonly<O>`, `Partial<O>`, `Required<O>`, `Pick`, `Omit`, `Record`, `NonNullable`, `Exclude`, `ReturnType`, `Map`, a `typeof` query, a conditional type, an indexed access, a mapped type, a `class` with a method, a constructor or a private member, a method named like an option | `TS8028`: `"Readonly<O>" stands where options stand, which is not supported yet. Write the options in place, or as a type alias or an interface of option names: { interpolate: "flat" }.` The form has one meaning on the GPU, and the compiler does not read it yet (text X). |
-| a type that is no object type where options stand: `true`, `string`, `3`, `any`, `never`, `null`, `void`, `undefined`, an array, a tuple, an enum, a vector, `{ interpolate: "flat" } & vec4` | `TS8028`: `"true" stands where options stand, and it is not an object type. Write the options as an object type: { interpolate: "flat" }.` The options of `location<n, T, O>` are an object type, so the form has no meaning there (text N). In the second argument of `builtin<N, O>` such a type is the value type T. |
-| a union of option types: `type O = { interpolate: "flat" } \| { interpolate: "linear" }`, `location<0, vec4, O>` | `TS8028`: `"O" is a union of option types, which is more than one set of options. A union does not say which set the program means. Write one set of options.` (text U) |
-| a member that is not an option name, in a named type or in place: `type O = { interpolate: "flat", color: 1 }`, `{ interpolate: "flat", color: 1 }` | `TS8028`: `"O" stands where options stand, and "color" is not an option. The options are interpolate, invariant and blend_src. Remove "color".` A member with no meaning on the GPU is not dropped with no word (text K). |
-| an intersection that gives one option two different values: `A & B` with `{ interpolate: "flat" }` and `{ interpolate: "linear" }` | `TS8028`: `"A & B" gives interpolate two values, "flat" and "linear", so no value is both. Write the option once.` The same value twice is one meaning and is read (text C1). |
-| an attribute type written in place with options where no entry input or output stands: the result of a helper function or a method, a local or module variable, an accessor, an arrow function, a type assertion, a type parameter constraint | `TS8028`: `"{ invariant: true }" is written where no entry input or output stands, and options mark an entry's input or output. Write them on an entry's parameter, result or struct field, or remove them.` Options mark an entry's input or output, so there they mean nothing, and they are not dropped with no word. |
-| a type alias whose target is an attribute type with options, written where no entry input or output stands: the result of a helper function, a local or module variable, an accessor, an arrow function, a type assertion, a type parameter constraint, a member of a union, a type argument, a field typed `P \| undefined` | `TS8028`: `"{ invariant: true }", the options of P, are written where no entry input or output stands, and options mark an entry's input or output. Write P on an entry's parameter, result or struct field, or use a type with no options.` The alias is the attribute type it names (Rule 4.2), so the refusal is that of the written form, and it stands on the alias. |
-| a bare `@fragment` result that is a `builtin<…>` WGSL does not give a fragment output: `fs(): builtin<"position">` | `TS8025`, as on a struct field: `Builtin "position" is not a valid fragment output; it is a vertex output or fragment input.` |
-| a vertex output and a fragment input that disagree at one location | an interstage slot is one type, interpolated one way, on both sides. Compared in WGSL's canonical form, so `@interpolate(flat)` and `@interpolate(flat, first)` are one answer, and so are `@interpolate(perspective, center)` and no attribute at all. |
+| Written                                                                                                                                                                                                                                                                                                                                               | Why                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ok: location<0, bool>`, or `ok: bool` as a user-defined input or output                                                                                                                                                                                                                                                                              | a value passed between stages is a numeric scalar or a numeric vector; `bool` is not host-shareable. Send a `u32` and compare it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| two members at one location                                                                                                                                                                                                                                                                                                                           | each slot carries one value. The exception is a dual-source pair, where the slot is the location AND the blend source. Checked after `extends` splices a base's fields in, and across an entry's parameter list as well as a struct. A field of a struct parameter beside a bare parameter, and the fields of two struct parameters, are checked together too: `"fs" puts "s.a" and "b" both at location<0, …>; each slot carries one value.` (a field is named by its parameter)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| the same `builtin<"…">` twice among the inputs of one entry (parameters and the fields of struct parameters), or twice among the fields of its result struct                                                                                                                                                                                          | an entry takes each built-in once: `"fs" puts "a" and "b" both at builtin<"position">; an entry takes each built-in once.` Two fields of one struct are one diagnostic at the struct: `Struct "VOut" puts "a" and "b" both at builtin<"position">; an entry takes each built-in once.` Tint refuses the module (`'@builtin(position)' appears multiple times as pipeline input`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `x: location<0, f32>` or `x: f32` on a compute entry                                                                                                                                                                                                                                                                                                  | a compute shader has no user IO: it reads its work from resources and the built-in invocation ids. Both spellings — a bare parameter and a struct member.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `i: builtin<"vertex_index", f32>`                                                                                                                                                                                                                                                                                                                     | each built-in value has one type, which `WGSL_BUILTIN_TYPES` holds; this one is `u32`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `{ interpolate: "perspective" }` on a `u32` varying                                                                                                                                                                                                                                                                                                   | an integer has one interpolation and it is `flat`. Tint: `interpolation type must be 'flat' for integral user-defined IO types`, while GLSL answers from the type and emits `flat` whatever the attribute says.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `{ blend_src: 0 }` with no `{ blend_src: 1 }`                                                                                                                                                                                                                                                                                                         | a dual-source blend mixes two colours, so both sit at the same location. Stated from the spec: the gate's adapter has no `dual-source-blending` feature, so Tint refuses the directive before reaching the rule. A bare fragment result that writes one `blend_src` is refused by the next row.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `{ blend_src: 0 }` or `{ blend_src: 1 }` on a bare fragment result: `fs(): location<0, vec4, { blend_src: 1 }>`                                                                                                                                                                                                                                       | `TS8028`: `The result of "fs" writes { blend_src: 1 }; a dual-source blend mixes two colours, so both sit at the same location<…>. Return a struct that declares { blend_src: 0 } and { blend_src: 1 }.` A bare result is one output, and a dual-source blend needs two. Write the struct pair. The option was dropped with no word (change 0157).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| a bare `@vertex` result written at a location: `vs(): location<3, vec4>`, with or without options                                                                                                                                                                                                                                                     | `TS8020`: `"vs" is a vertex entry, so it returns the position, and a value is the position or a location, never both. The result is written location<3, …>. Return a vec4 for the position, or a struct with a field typed builtin<"position"> and a field typed location<3, vec4>.`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `{ invariant: true }` on a bare result that is not `builtin<"position">` of a vertex entry: `fs(): location<0, vec4, { invariant: true }>`, `builtin<"frag_depth", { invariant: true }>`                                                                                                                                                              | `TS8010`, as on a struct field: `The invariant option belongs on builtin<"position">: it is WGSL's promise that this position is computed the same way in two pipelines, and no other output has that meaning.`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| a value of `invariant` that resolves to `boolean`: `builtin<"position", { invariant: boolean }>`, `type B = boolean`, `true \| false`                                                                                                                                                                                                                 | `TS8028`: `invariant is written "B", which is boolean: it takes the literal true or false, as { invariant: true }. A type that is both does not say which one the program means. Write { invariant: true } for the promise, or write no option.`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| a value of `invariant` that is another type, or a qualified name that the compiler does not read as a value (a namespace that the file does not declare, a namespace with no such type, `globalThis.X`, a class of a namespace, an enum member): `{ invariant: string }`, `{ invariant: Q.Z }`, `{ invariant: E.A }`                                  | `TS8028`: `invariant is written "string", which the compiler does not read as true or false. It reads the literal true or false, or an alias of one: write { invariant: true }, or write no option.`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| a value of `invariant` in a form that the compiler does not read yet: a conditional type, a `typeof` query                                                                                                                                                                                                                                            | `TS8028`: `invariant is written "typeof K", which is not supported yet. Write the literal true or false, or an alias of one: { invariant: true }, or write no option.`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| a value of `interpolate` in a form that is not supported yet: an indexed access, a conditional type, a `typeof` query, an enum member, an intersection (`"flat" & string`), a generic alias (`Id<"flat">`), an optional or a rest element of a pair (`["linear", "centroid"?]`, `["linear", ...string[]]`, `[type: "linear", sampling?: "centroid"]`) | `TS8028`: `interpolate is written "typeof k", which is not supported yet. Write the type as a string, "flat", "linear" or "perspective", or an alias of one: { interpolate: "flat" }.`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| a value of `blend_src` that is not the literal 0 or 1, or an alias of one: `{ blend_src: 0 \| 1 }`, `{ blend_src: number }`, an indexed access, an enum member, an intersection (`A & 0`), a generic alias (`Id<0>`)                                                                                                                                  | `TS8028`: `blend_src is written "Z", which is more than one value: it takes the literal 0 or 1. A type that allows either does not say which one the program means. Write { blend_src: 0 } or { blend_src: 1 }.` The other types get `blend_src is written "number", which the compiler does not read as 0 or 1. It reads the literal 0 or 1, or an alias of one: write { blend_src: 0 } or { blend_src: 1 }.`, and a form that is not supported yet (an indexed access, a conditional type, a `typeof` query, an enum member, an intersection, a generic alias) gets `blend_src is written "typeof K", which is not supported yet. Write the literal 0 or 1, or an alias of one: { blend_src: 0 } or { blend_src: 1 }.` A qualified name that the compiler does not read as a value (`{ blend_src: Q.Z }` where the file declares no namespace `Q`, `N.Z` where `N` declares no `Z`, `globalThis.X`, a class of a namespace, a type of a namespace of an imported file) gets the first sentence, in one field and in a pair: the slot sentence of its struct is hidden. A namespace member (`{ blend_src: N.Z }`, or a union with one: `N.Z \| 0`, at any depth: `N.I.B`, or in `declare global`) gets the `TS8014` of the namespace alone: the slot sentence of its struct is hidden, as it is for every refused value. |
+| a namespace member as the value of `interpolate`, as a member of a union, or as an element of its pair: `{ interpolate: N.Z }`, `{ interpolate: N.Z \| "flat" }`, `{ interpolate: ["linear", N.Z] }`                                                                                                                                                  | `TS8014`: the sentence of the namespace, alone; no sentence of `interpolate` comes with it. Another element of the pair that is no string (`[N.Z, string]`) is a second mistake and keeps its own sentence.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| a form that is not supported yet where options stand: `Readonly<O>`, `Partial<O>`, `Required<O>`, `Pick`, `Omit`, `Record`, `NonNullable`, `Exclude`, `ReturnType`, `Map`, a `typeof` query, a conditional type, an indexed access, a mapped type, a `class` with a method, a constructor or a private member, a method named like an option          | `TS8028`: `"Readonly<O>" stands where options stand, which is not supported yet. Write the options in place, or as a type alias or an interface of option names: { interpolate: "flat" }.` The form has one meaning on the GPU, and the compiler does not read it yet (text X).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| a type that is no object type where options stand: `true`, `string`, `3`, `any`, `never`, `null`, `void`, `undefined`, an array, a tuple, an enum, a vector, `{ interpolate: "flat" } & vec4`                                                                                                                                                         | `TS8028`: `"true" stands where options stand, and it is not an object type. Write the options as an object type: { interpolate: "flat" }.` The options of `location<n, T, O>` are an object type, so the form has no meaning there (text N). In the second argument of `builtin<N, O>` such a type is the value type T.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| a union of option types: `type O = { interpolate: "flat" } \| { interpolate: "linear" }`, `location<0, vec4, O>`                                                                                                                                                                                                                                      | `TS8028`: `"O" is a union of option types, which is more than one set of options. A union does not say which set the program means. Write one set of options.` (text U)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| a member that is not an option name, in a named type or in place: `type O = { interpolate: "flat", color: 1 }`, `{ interpolate: "flat", color: 1 }`                                                                                                                                                                                                   | `TS8028`: `"O" stands where options stand, and "color" is not an option. The options are interpolate, invariant and blend_src. Remove "color".` A member with no meaning on the GPU is not dropped with no word (text K).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| an intersection that gives one option two different values: `A & B` with `{ interpolate: "flat" }` and `{ interpolate: "linear" }`                                                                                                                                                                                                                    | `TS8028`: `"A & B" gives interpolate two values, "flat" and "linear", so no value is both. Write the option once.` The same value twice is one meaning and is read (text C1).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| an attribute type written in place with options where no entry input or output stands: the result of a helper function or a method, a local or module variable, an accessor, an arrow function, a type assertion, a type parameter constraint                                                                                                         | `TS8028`: `"{ invariant: true }" is written where no entry input or output stands, and options mark an entry's input or output. Write them on an entry's parameter, result or struct field, or remove them.` Options mark an entry's input or output, so there they mean nothing, and they are not dropped with no word.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| a type alias whose target is an attribute type with options, written where no entry input or output stands: the result of a helper function, a local or module variable, an accessor, an arrow function, a type assertion, a type parameter constraint, a member of a union, a type argument, a field typed `P \| undefined`                          | `TS8028`: `"{ invariant: true }", the options of P, are written where no entry input or output stands, and options mark an entry's input or output. Write P on an entry's parameter, result or struct field, or use a type with no options.` The alias is the attribute type it names (Rule 4.2), so the refusal is that of the written form, and it stands on the alias.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| a bare `@fragment` result that is a `builtin<…>` WGSL does not give a fragment output: `fs(): builtin<"position">`                                                                                                                                                                                                                                    | `TS8025`, as on a struct field: `Builtin "position" is not a valid fragment output; it is a vertex output or fragment input.`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| a vertex output and a fragment input that disagree at one location                                                                                                                                                                                                                                                                                    | an interstage slot is one type, interpolated one way, on both sides. Compared in WGSL's canonical form, so `@interpolate(flat)` and `@interpolate(flat, first)` are one answer, and so are `@interpolate(perspective, center)` and no attribute at all.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 
 The interstage rule is the one that needed somewhere new to live. When both stages share a
 struct they agree by construction; two structs — which is what an author writes when the
@@ -7779,34 +7820,34 @@ Measured on Chromium 141 (`chromium_headless_shell-1194`) and 153
 (`chromium_headless_shell-1243`, the build CI installs), IDENTICALLY on both, with the
 broken-shader instrument check passing on both compilers first:
 
-| Written | Verdict |
-| --- | --- |
-| `textureSample` under `if (uv.x > 0.5)` on a fragment input | `'textureSample' must only be called from uniform control flow` |
-| the same with `diagnostic(off, derivative_uniformity);` at module scope | accepted | <!-- doc-refs: skip — a Tint measurement of WGSL's own filter, which change 0132 removed from the language -->
-| the same with `@diagnostic(off, derivative_uniformity)` on the entry | accepted | <!-- doc-refs: skip — a Tint measurement of WGSL's own filter, which change 0132 removed from the language -->
-| `textureSample` under `if (k > 0.5)` on a uniform buffer value | accepted |
-| `textureSampleLevel` under a condition on a fragment input | accepted |
-| `dpdx` under a condition on a fragment input | `'dpdx' must only be called from uniform control flow` |
-| `workgroupBarrier` under a condition on a uniform buffer value | accepted |
-| `workgroupBarrier` under `if (id.x > 4u)` on `local_invocation_id` | `'workgroupBarrier' must only be called from uniform control flow` |
-| the same, **with** `diagnostic(off, derivative_uniformity);` in the module | still `'workgroupBarrier' must only be called from uniform control flow` | <!-- doc-refs: skip — a Tint measurement of WGSL's own filter, which change 0132 removed from the language -->
-| `if (uv.x > 1.) { return … }` above a `textureSample` | `'textureSample' must only be called from uniform control flow` |
-| `if (uv.x > 1.) { discard }` above a `textureSample`, and above a `fwidth` | accepted |
-| `if (id.x > 4u) { break }` or `{ continue }` in a loop, a barrier below the loop | accepted |
-| the same, a barrier in the loop body, below the jump or above it | `'workgroupBarrier' must only be called from uniform control flow` |
-| the same, a `textureSample` in the loop body | `'textureSample' must only be called from uniform control flow` |
-| the same, a barrier after the loop under a branch on a local the loop writes | `'workgroupBarrier' must only be called from uniform control flow` |
-| `if (id.x > 4u) { break }` out of a `switch` case, a barrier after the `switch` | accepted |
-| the same, `if (k > 0.5) { break }` on a uniform, or `if (done(i)) { break }` on a helper that compares to one | accepted |
-| `workgroupUniformLoad` under `if (k > 0.5)` on a uniform buffer value | accepted |
-| `workgroupUniformLoad` after `if (id.x > 4u) { return }`, or in a loop `id.x` bounds | `'workgroupUniformLoad' must only be called from uniform control flow` |
-| `workgroupUniformLoad` in the condition `i < id.x + workgroupUniformLoad(&w)` | `'workgroupUniformLoad' must only be called from uniform control flow` |
-| `workgroupUniformLoad`, or a `textureSample`, right of `&&` or `\|\|` whose left side reads `id.x` or `uv.x` | `'workgroupUniformLoad'` (or `'textureSample'`) `must only be called from uniform control flow` |
-| `workgroupUniformLoad` handed to a helper that writes, right of `id.x > 2u &&`, which the compiler writes as `var _seq0 = …; if (_seq0) { … }` | `'workgroupUniformLoad' must only be called from uniform control flow` |
-| the same right of `opaque() > 0.5 &&` or `\|\|`, or in an arm of `opaque() > 0.5 ? … : …`, where `opaque` returns a uniform | accepted |
+| Written                                                                                                                                                                                              | Verdict                                                                                         |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `textureSample` under `if (uv.x > 0.5)` on a fragment input                                                                                                                                          | `'textureSample' must only be called from uniform control flow`                                 |
+| the same with `diagnostic(off, derivative_uniformity);` at module scope                                                                                                                              | accepted                                                                                        | <!-- doc-refs: skip — a Tint measurement of WGSL's own filter, which change 0132 removed from the language --> |
+| the same with `@diagnostic(off, derivative_uniformity)` on the entry                                                                                                                                 | accepted                                                                                        | <!-- doc-refs: skip — a Tint measurement of WGSL's own filter, which change 0132 removed from the language --> |
+| `textureSample` under `if (k > 0.5)` on a uniform buffer value                                                                                                                                       | accepted                                                                                        |
+| `textureSampleLevel` under a condition on a fragment input                                                                                                                                           | accepted                                                                                        |
+| `dpdx` under a condition on a fragment input                                                                                                                                                         | `'dpdx' must only be called from uniform control flow`                                          |
+| `workgroupBarrier` under a condition on a uniform buffer value                                                                                                                                       | accepted                                                                                        |
+| `workgroupBarrier` under `if (id.x > 4u)` on `local_invocation_id`                                                                                                                                   | `'workgroupBarrier' must only be called from uniform control flow`                              |
+| the same, **with** `diagnostic(off, derivative_uniformity);` in the module                                                                                                                           | still `'workgroupBarrier' must only be called from uniform control flow`                        | <!-- doc-refs: skip — a Tint measurement of WGSL's own filter, which change 0132 removed from the language --> |
+| `if (uv.x > 1.) { return … }` above a `textureSample`                                                                                                                                                | `'textureSample' must only be called from uniform control flow`                                 |
+| `if (uv.x > 1.) { discard }` above a `textureSample`, and above a `fwidth`                                                                                                                           | accepted                                                                                        |
+| `if (id.x > 4u) { break }` or `{ continue }` in a loop, a barrier below the loop                                                                                                                     | accepted                                                                                        |
+| the same, a barrier in the loop body, below the jump or above it                                                                                                                                     | `'workgroupBarrier' must only be called from uniform control flow`                              |
+| the same, a `textureSample` in the loop body                                                                                                                                                         | `'textureSample' must only be called from uniform control flow`                                 |
+| the same, a barrier after the loop under a branch on a local the loop writes                                                                                                                         | `'workgroupBarrier' must only be called from uniform control flow`                              |
+| `if (id.x > 4u) { break }` out of a `switch` case, a barrier after the `switch`                                                                                                                      | accepted                                                                                        |
+| the same, `if (k > 0.5) { break }` on a uniform, or `if (done(i)) { break }` on a helper that compares to one                                                                                        | accepted                                                                                        |
+| `workgroupUniformLoad` under `if (k > 0.5)` on a uniform buffer value                                                                                                                                | accepted                                                                                        |
+| `workgroupUniformLoad` after `if (id.x > 4u) { return }`, or in a loop `id.x` bounds                                                                                                                 | `'workgroupUniformLoad' must only be called from uniform control flow`                          |
+| `workgroupUniformLoad` in the condition `i < id.x + workgroupUniformLoad(&w)`                                                                                                                        | `'workgroupUniformLoad' must only be called from uniform control flow`                          |
+| `workgroupUniformLoad`, or a `textureSample`, right of `&&` or `\|\|` whose left side reads `id.x` or `uv.x`                                                                                         | `'workgroupUniformLoad'` (or `'textureSample'`) `must only be called from uniform control flow` |
+| `workgroupUniformLoad` handed to a helper that writes, right of `id.x > 2u &&`, which the compiler writes as `var _seq0 = …; if (_seq0) { … }`                                                       | `'workgroupUniformLoad' must only be called from uniform control flow`                          |
+| the same right of `opaque() > 0.5 &&` or `\|\|`, or in an arm of `opaque() > 0.5 ? … : …`, where `opaque` returns a uniform                                                                          | accepted                                                                                        |
 | `workgroupUniformLoad` in an arm of a `?:` on `id.x` that picks an array, a struct, a matrix or a `vec3f64`, which WGSL writes as an `if`, or a `textureSample` in one on `uv.x` that picks a struct | `'workgroupUniformLoad'` (or `'textureSample'`) `must only be called from uniform control flow` |
-| the same on a uniform, or in a `?:` that picks a scalar or a vector, which is WGSL's `select` | accepted |
-| a barrier under `if (rw.length > 4u)` on a `read_write` storage array, or in a loop it bounds | accepted |
+| the same on a uniform, or in a `?:` that picks a scalar or a vector, which is WGSL's `select`                                                                                                        | accepted                                                                                        |
+| a barrier under `if (rw.length > 4u)` on a `read_write` storage array, or in a loop it bounds                                                                                                        | accepted                                                                                        |
 
 Every one of those is reported by `createShaderModule`, not only by `createRenderPipeline` — so
 the compile gate already runs Tint's own uniformity check on every example, and the acceptance
@@ -7903,30 +7944,30 @@ textureSampleLevel or textureSampleGrad with the level or the gradients you want
 
 The reasons:
 
-| The operand | The reason |
-| --- | --- |
-| reads `read_write` storage, `workgroup` or `private` memory that a function writes | its operand reads "…", which the branch writes |
-| depends on an atomic operation | its operand depends on an atomic operation |
-| is computed in a loop without a constant trip count, or with a jump out of it | its operand is computed in a loop whose trip count is not a constant |
-| is an argument of a call with no gradient form that fails one of the above | "…" is a depth texture (or a texture_1d), which has no gradient form, and its arguments are computed in the branch |
-| changes from one iteration of a loop on the path to the next | its operand changes on each iteration of a loop that not every invocation runs |
-| depends on anything else the compiler cannot repeat (a `raw` statement, a write through an `inout` parameter, a call with an effect) | its operand depends on a value the compiler cannot recompute there |
+| The operand                                                                                                                          | The reason                                                                                                         |
+| ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| reads `read_write` storage, `workgroup` or `private` memory that a function writes                                                   | its operand reads "…", which the branch writes                                                                     |
+| depends on an atomic operation                                                                                                       | its operand depends on an atomic operation                                                                         |
+| is computed in a loop without a constant trip count, or with a jump out of it                                                        | its operand is computed in a loop whose trip count is not a constant                                               |
+| is an argument of a call with no gradient form that fails one of the above                                                           | "…" is a depth texture (or a texture_1d), which has no gradient form, and its arguments are computed in the branch |
+| changes from one iteration of a loop on the path to the next                                                                         | its operand changes on each iteration of a loop that not every invocation runs                                     |
+| depends on anything else the compiler cannot repeat (a `raw` statement, a write through an `inout` parameter, a call with an effect) | its operand depends on a value the compiler cannot recompute there                                                 |
 
 A barrier's sentence is the one below. The sentence names the statement that made the flow non-uniform, and the move that fits it.
 Each move compiles on Tint:
 
-| The call is reached | The sentence says it is reached | The move |
-| --- | --- | --- |
-| under an `if` or a `switch` on the value | under … | out of the branch, or the call hoisted above it |
-| right of an `&&` or `\|\|` whose left side reads it | on the right of an && or \|\| whose left side reads … | before the `&&` or `\|\|` |
-| in an arm of a `?:` WGSL writes as an `if`, whose condition reads it | in an arm of a ?: whose condition reads … | before the `?:` |
-| after a `return` taken under it | after a return taken under … | above the return |
-| in a loop whose condition reads it | in a loop whose condition reads … | out of the loop |
-| in a loop a `break` taken under it leaves early | in a loop some invocations leave by a break taken under … | out of the loop |
-| in a loop a `continue` taken under it cuts short | in a loop where some invocations skip ahead by a continue taken under … | out of the loop |
-| after a `break` taken under it out of a `switch` case | after a break out of the switch taken under … | above the break |
-| in or after a loop a `return` taken under it leaves | after a return taken inside a loop under … | above the loop |
-| after a loop whose condition reads it, which a `return` on a shared value left | after a return inside a loop whose condition reads … | above the loop |
+| The call is reached                                                            | The sentence says it is reached                                         | The move                                        |
+| ------------------------------------------------------------------------------ | ----------------------------------------------------------------------- | ----------------------------------------------- |
+| under an `if` or a `switch` on the value                                       | under …                                                                 | out of the branch, or the call hoisted above it |
+| right of an `&&` or `\|\|` whose left side reads it                            | on the right of an && or \|\| whose left side reads …                   | before the `&&` or `\|\|`                       |
+| in an arm of a `?:` WGSL writes as an `if`, whose condition reads it           | in an arm of a ?: whose condition reads …                               | before the `?:`                                 |
+| after a `return` taken under it                                                | after a return taken under …                                            | above the return                                |
+| in a loop whose condition reads it                                             | in a loop whose condition reads …                                       | out of the loop                                 |
+| in a loop a `break` taken under it leaves early                                | in a loop some invocations leave by a break taken under …               | out of the loop                                 |
+| in a loop a `continue` taken under it cuts short                               | in a loop where some invocations skip ahead by a continue taken under … | out of the loop                                 |
+| after a `break` taken under it out of a `switch` case                          | after a break out of the switch taken under …                           | above the break                                 |
+| in or after a loop a `return` taken under it leaves                            | after a return taken inside a loop under …                              | above the loop                                  |
+| after a loop whose condition reads it, which a `return` on a shared value left | after a return inside a loop whose condition reads …                    | above the loop                                  |
 
 The sentence names the statement whose own condition made the flow non-uniform first. A loop
 inside an `if` on the value is reached under that `if`, whatever its bound, and a `break` on a
@@ -7971,12 +8012,12 @@ with `'workgroupBarrier' must only be called from uniform control flow`. The uni
 uniform-compound neighbours compile. Restoring the old floor retains its conservative refusal
 for those valid helper conditions too; it does not change the inline analysis.
 
-- Never *more* uniform than the arguments that reach the result. A bare `unknown` laundered a
+- Never _more_ uniform than the arguments that reach the result. A bare `unknown` laundered a
   definitely non-uniform value, so a one-line
   `function edge(x: f32): bool { return x > 0.5 }` put `if (edge(v.uv.x)) { textureSample(…) }`
   straight past the walk while the same condition written inline was refused. A helper is not a
   policy boundary.
-- But no *less* uniform than those either, which is why it is the arguments the result depends
+- But no _less_ uniform than those either, which is why it is the arguments the result depends
   on and not all of them. `function lightingMode(uv: vec2, mode: f32): bool { return mode > 0.5 }`
   answers from `mode`; `uv` is handed over and never reaches the value. Joining every argument
   refused `if (lightingMode(v.uv, k)) { textureSample(…) }` on a uniform `k`, which Tint
@@ -7984,7 +8025,7 @@ for those valid helper conditions too; it does not change the inline analysis.
 
 So the call-graph fixpoint computes a **summary** per function — the parameter positions its
 return value depends on — and a call site joins the arguments at those positions and no others.
-Data *and* control dependence count: `function pick(x: f32, y: f32) { if (x > 0.5) { return 1. }
+Data _and_ control dependence count: `function pick(x: f32, y: f32) { if (x > 0.5) { return 1. }
 return y }` returns a value that differs by `x` though no `return` mentions it, so a `return`
 carries the parameters of every condition it sits under. The summary is transitive, so
 `outer(p, q) { return inner(q, p) }` depends on `q` alone when `inner`'s result depends on its
@@ -7998,11 +8039,15 @@ The environment is threaded in statement order and merged at each branch's join:
 
 ```ts
 const edge = v.uv.x > 0.5;
-if (edge) { return textureSample(t, s, v.uv); }   // non-uniform, naming VsOut.uv — the root, not the name (rewritten, or refused when unreachable)
+if (edge) {
+  return textureSample(t, s, v.uv);
+} // non-uniform, naming VsOut.uv — the root, not the name (rewritten, or refused when unreachable)
 
 let g: f32 = v.uv.x;
 g = 0.25;
-if (g > 0.5) { return textureSample(t, s, v.uv); }   // accepted: order decides, and so does Tint
+if (g > 0.5) {
+  return textureSample(t, s, v.uv);
+} // accepted: order decides, and so does Tint
 ```
 
 An earlier version joined every write to a name regardless of order, and was wrong in both
@@ -8025,8 +8070,10 @@ The argument half is what makes the walk read a helper as its callers use it:
 
 ```ts
 export function shade(x: f32, uv: vec2): vec4 {
-  if (x > 0.5) { return textureSample(t, s, uv); }   // non-uniform when x was handed v.uv.x
-  return vec4(0., 0., 0., 1.);
+  if (x > 0.5) {
+    return textureSample(t, s, uv);
+  } // non-uniform when x was handed v.uv.x
+  return vec4(0, 0, 0, 1);
 }
 // shade(v.uv.x, v.uv)  → non-uniform, naming VsOut.uv: rewritten, or refused when unreachable
 // shade(k, v.uv)       → accepted, and Tint accepts it too
@@ -8041,20 +8088,20 @@ helper-only module exactly as it was.
 ADDRESS SPACE, and Tint does not look at the write side at all — it refuses a read of a
 `private` variable that nothing in the module writes. The table, every row measured:
 
-| A read of | Class |
-| --- | --- |
-| a module `let` (`var<private>`) | **non-uniform** |
-| `workgroup` memory | **non-uniform** |
-| a `read_write` storage binding (`declare let`) | **non-uniform** |
-| a `uniform` binding | uniform |
-| a read-only storage binding (`declare const`) | uniform |
-| a module `const`, an `override` | uniform |
-| `workgroupUniformLoad(x)` | uniform, by construction |
+| A read of                                                                                | Class                                            |
+| ---------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| a module `let` (`var<private>`)                                                          | **non-uniform**                                  |
+| `workgroup` memory                                                                       | **non-uniform**                                  |
+| a `read_write` storage binding (`declare let`)                                           | **non-uniform**                                  |
+| a `uniform` binding                                                                      | uniform                                          |
+| a read-only storage binding (`declare const`)                                            | uniform                                          |
+| a module `const`, an `override`                                                          | uniform                                          |
+| `workgroupUniformLoad(x)`                                                                | uniform, by construction                         |
 | `.length` of a runtime-sized storage array, `read_write` included (WGSL's `arrayLength`) | uniform: the size the host bound, not an element |
 
 `workgroupUniformLoad` is the carve-out and it is load-bearing: with a workgroup read
 non-uniform on sight, it is the only spelling left that can carry a barrier — which is exactly
-what the builtin is for, since it *is* one value for the whole workgroup with a barrier on each
+what the builtin is for, since it _is_ one value for the whole workgroup with a barrier on each
 side. It is the value the CALL produces that is uniform, not the argument. The call itself is
 held to the barrier's threshold, for the same reason: a `workgroupUniformLoad` reached where the
 walk has proven the flow non-uniform is TS8052, worded as a barrier's, and so is one inside an
@@ -8152,10 +8199,10 @@ takes an `f32`, a `vec2` or a `vec3` and answers an `f32` in the range [0, 1).
 "use typeshade";
 
 export function noise(t: f32, uv: vec2, p: vec3): vec4 {
-  const a = random(t);    // an f32 seed
-  const b = random(uv);   // a vec2 seed
-  const c = random(p);    // a vec3 seed
-  return vec4(a, b, c, 1.);
+  const a = random(t); // an f32 seed
+  const b = random(uv); // a vec2 seed
+  const c = random(p); // a vec3 seed
+  return vec4(a, b, c, 1);
 }
 ```
 
@@ -8168,17 +8215,17 @@ a GPU. The two paragraphs below say why.
 "use typeshade";
 
 export function cell(uv: vec2): f32 {
-  return random(floor(uv * 8.));   // one value per 8x8 cell
+  return random(floor(uv * 8)); // one value per 8x8 cell
 }
 ```
 
 **What is emitted**, measured on this tree, is the sine hash the shader-toy idiom made common:
 
-| Written | WGSL (the GLSL ES 3.00 text is the same with `vec2`/`vec3` spelled GLSL's way) |
-| --- | --- |
-| `random(x)` on an `f32` | `fract((sin(x) * 43758.5453123))` |
-| `random(uv)` on a `vec2` | `fract((sin(dot(uv, vec2<f32>(12.9898, 78.233))) * 43758.5453123))` |
-| `random(p)` on a `vec3` | `fract((sin(dot(p, vec3<f32>(12.9898, 78.233, 37.719))) * 43758.5453123))` |
+| Written                  | WGSL (the GLSL ES 3.00 text is the same with `vec2`/`vec3` spelled GLSL's way) |
+| ------------------------ | ------------------------------------------------------------------------------ |
+| `random(x)` on an `f32`  | `fract((sin(x) * 43758.5453123))`                                              |
+| `random(uv)` on a `vec2` | `fract((sin(dot(uv, vec2<f32>(12.9898, 78.233))) * 43758.5453123))`            |
+| `random(p)` on a `vec3`  | `fract((sin(dot(p, vec3<f32>(12.9898, 78.233, 37.719))) * 43758.5453123))`     |
 
 A `vec2` and a `vec3` seed are dotted into one `f32` first, so all three are the same one-argument
 hash. There is no `random` call in the IR: the front end expands it where it stands, so
@@ -8189,12 +8236,12 @@ diagnostic still point at the `random(x)` that was written, not at the `sin` ins
 **The seed is an `f32`, a `vec2` or a `vec3`, and the editor cannot hold you to that.** The
 declaration reads `random(seed: f32 | vec2 | vec3): f32`, which is what the compiler enforces:
 
-| Written | Verdict |
-| --- | --- |
-| `random(s)` on a `u32`, an `i32` or an `f64` | `TS8003 random(seed) seed must be f32, vec2, or vec3; got u32.` (and `i32`, `f64`) |
-| `random(v)` on a `vec4` | the same sentence with `vec4`, and TypeScript's own `Argument of type 'vec4' is not assignable to parameter of type 'f32 \| vec2 \| vec3'` |
-| `random(3)` | accepted: an integer literal in a float position is an `f32` (the language design rules' 5.1, and §13 here), so this is `random(3.)` |
-| `random()` | `TS8019`, one sentence naming the three shapes; `Math.random()` with no seed does not compile either |
+| Written                                      | Verdict                                                                                                                                    |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `random(s)` on a `u32`, an `i32` or an `f64` | `TS8003 random(seed) seed must be f32, vec2, or vec3; got u32.` (and `i32`, `f64`)                                                         |
+| `random(v)` on a `vec4`                      | the same sentence with `vec4`, and TypeScript's own `Argument of type 'vec4' is not assignable to parameter of type 'f32 \| vec2 \| vec3'` |
+| `random(3)`                                  | accepted: an integer literal in a float position is an `f32` (the language design rules' 5.1, and §13 here), so this is `random(3.)`       |
+| `random()`                                   | `TS8019`, one sentence naming the three shapes; `Math.random()` with no seed does not compile either                                       |
 
 The `vec4` row is the only one TypeScript itself reports. **Measured** through the language
 service: the scalar brands are OPTIONAL properties — `type f32 = number & { readonly [f32Tag]?: true }`,
@@ -8211,10 +8258,10 @@ to about 640, and the determinism report (§38) already lists `sin` in the absol
 reason. Multiplying by 43758.5453123 and taking `fract` turns that error into a different
 answer, not a nearby one. Measured:
 
-| Seed | `sin` exact | `sin` moved by 2⁻¹¹ |
-| --- | --- | --- |
-| `random(0.5)` | 0.9642 | 0.3306 |
-| `random(12.)` | 0.3497 | 0.7161 |
+| Seed          | `sin` exact | `sin` moved by 2⁻¹¹ |
+| ------------- | ----------- | ------------------- |
+| `random(0.5)` | 0.9642      | 0.3306              |
+| `random(12.)` | 0.3497      | 0.7161              |
 
 [#181](https://github.com/typeshade/typeshade/issues/181) measures the emitted expression against
 the f64 CPU oracle at up to **0.8078** apart on a [0, 1) range, with Tint and ANGLE agreeing with
@@ -8347,19 +8394,19 @@ the 26 keywords and 146 reserved words of the spec, transcribed from its source;
 are read off ANGLE's version-gated lexer at shader version 300, which is what a WebGL2 context
 gives. Measured in Chromium, through the compile gate's instrument:
 
-| Written | WGSL on Tint | GLSL ES 3.00 on ANGLE |
-| --- | --- | --- |
-| a field or constant named `half` | accepted | `'half' : Illegal use of reserved word` |
-| a local named `as` | `'as' is a reserved keyword` | — |
-| a local named `discard` | `expected identifier for variable declaration` | — |
-| a name named `filter` | `'filter' is a reserved keyword` | `'filter' : Illegal use of reserved word` |
-| a local named `__x` | `identifiers must not start with two or more underscores` | — |
-| a function, a parameter, a local, a field or a module variable named `scale$`, `$a`, `k$` | `invalid character found` | — |
-| a name named `input`, `sample`, `image2D` | accepted | `Illegal use of reserved word` |
-| a name named `gl_Scale` | accepted | `'gl_' : reserved built-in name` |
-| a name named `a__b` | accepted | `identifiers containing two consecutive underscores (__) are reserved` |
-| a name named `buffer`, `packed` | accepted | accepted |
-| a name named `shared`, `with` | `is a reserved keyword` | accepted |
+| Written                                                                                   | WGSL on Tint                                              | GLSL ES 3.00 on ANGLE                                                  |
+| ----------------------------------------------------------------------------------------- | --------------------------------------------------------- | ---------------------------------------------------------------------- |
+| a field or constant named `half`                                                          | accepted                                                  | `'half' : Illegal use of reserved word`                                |
+| a local named `as`                                                                        | `'as' is a reserved keyword`                              | —                                                                      |
+| a local named `discard`                                                                   | `expected identifier for variable declaration`            | —                                                                      |
+| a name named `filter`                                                                     | `'filter' is a reserved keyword`                          | `'filter' : Illegal use of reserved word`                              |
+| a local named `__x`                                                                       | `identifiers must not start with two or more underscores` | —                                                                      |
+| a function, a parameter, a local, a field or a module variable named `scale$`, `$a`, `k$` | `invalid character found`                                 | —                                                                      |
+| a name named `input`, `sample`, `image2D`                                                 | accepted                                                  | `Illegal use of reserved word`                                         |
+| a name named `gl_Scale`                                                                   | accepted                                                  | `'gl_' : reserved built-in name`                                       |
+| a name named `a__b`                                                                       | accepted                                                  | `identifiers containing two consecutive underscores (__) are reserved` |
+| a name named `buffer`, `packed`                                                           | accepted                                                  | accepted                                                               |
+| a name named `shared`, `with`                                                             | `is a reserved keyword`                                   | accepted                                                               |
 
 The last two rows are why each list is read from its own target's authority rather than from
 one merged vocabulary. `buffer` and `shared` become GLSL keywords in ES 3.10 and `packed` is
@@ -8509,12 +8556,12 @@ module constant or a constant of no fixed type (Rule 5.1).
 | `Array.from({ length: N }, f)` | `array<R, N>`   | `f(undefined, i)` for each index `i`; `R` is what `f` returns |
 
 ```ts
-const weights = new Array(16).fill(0.5);                  // array<f32, 16>
-const zeros = new Float32Array(4);                        // array<f32, 4>
+const weights = new Array(16).fill(0.5); // array<f32, 16>
+const zeros = new Float32Array(4); // array<f32, 4>
 const ramp = Array.from({ length: 8 }, (_, i) => f32(i)); // array<f32, 8>
 
 class Layer {
-  weights = new Array(16).fill(0.); // a class field's size comes from its initializer
+  weights = new Array(16).fill(0); // a class field's size comes from its initializer
 }
 ```
 
@@ -8530,11 +8577,11 @@ loop (`array_from_f`). An integer-written `v` takes the element type of a declar
 Refused, each in both halves with `TS8099`, not supported yet, unless it says otherwise:
 
 - `new Array(N)` with no `fill`, which JavaScript fills with holes: `"new Array(4)" makes an
-  array of holes in JavaScript, and a hole is not supported yet. Fill it: new Array(4).fill(v).`
+array of holes in JavaScript, and a hole is not supported yet. Fill it: new Array(4).fill(v).`
   `new Array()` and `new Array(a, b)` stay `TS8035`;
 - a length that is no constant: `"new Float32Array(n)" takes its length from "n", which is no
-  constant, and an array whose length is known only when the shader runs is not supported yet
-  here. Write a constant length: an integer literal or a module constant.` A length of 0 is not
+constant, and an array whose length is known only when the shader runs is not supported yet
+here. Write a constant length: an integer literal or a module constant.` A length of 0 is not
   supported yet either, and a negative or fractional length is `TS8003`, the `RangeError`
   JavaScript throws;
 - an integer-written `v` that no declared type types, whose uses would decide its type (change
@@ -8592,8 +8639,7 @@ type the shader can hold: a scalar, a `bool`, a vector, a matrix, an `f64`, an a
 an enum member. A string has no GPU representation (§28), and a label never reaches one: it is
 kept on the host, and the event carries it in the place it was written, so the call above
 delivers `["large value at", 136, 272]`. A template with a value in it builds text at run time,
-and is refused with the arguments to write instead (`console.log(\`x = ${x}\`)` is
-`console.log("x =", x)`); so is any other string that is not a literal.
+and is refused with the arguments to write instead (`console.log(\`x = ${x}\`)`is`console.log("x =", x)`); so is any other string that is not a literal.
 
 **`console.table` takes one value**, the data to show: an array, a struct, a vector, a matrix or
 a scalar, anything `console.log` takes but text. The event carries it as `console.log`'s would,
@@ -8629,7 +8675,10 @@ things:
 
 ```js
 const log = result.console;
-const buf = device.createBuffer({ size: 8 + 4 * 16384, usage: STORAGE | COPY_SRC | COPY_DST });
+const buf = device.createBuffer({
+  size: 8 + 4 * 16384,
+  usage: STORAGE | COPY_SRC | COPY_DST,
+});
 // bind `buf` at @group(log.group) @binding(log.binding), with the module's other resources;
 device.queue.writeBuffer(buf, 0, new Uint32Array([0, 0])); // before each dispatch or draw
 // after it: copy `buf` into a MAP_READ buffer, map it, and
@@ -8697,7 +8746,6 @@ words. It completes the six methods after `console.` and no other.
 Nullable classes and nested optional fields also have no host value (§76, change 0098).
 The same boundary refusal applies to null-only, undefined-only and three-state optionals.
 
-
 An ordinary TypeScript file imports a `.shade.ts` and calls the helper functions it exports. The
 call runs the module's own code **on the CPU tier, not on the GPU**, at `f32` precision, the way
 the GPU would compute it (Rule 11.7). It is how host code shares a shader's math: a height query,
@@ -8741,7 +8789,7 @@ A parameter written as an object type literal is a host value of the same form a
 That module is `terrain.shade.ts`. A host file calls it like any other module:
 
 ```ts
-import { height, normal } from './terrain.shade.ts';
+import { height, normal } from "./terrain.shade.ts";
 
 const k = [1, 0.5, 2, 0.25] as const;
 const h = height([0.5, 0.5], k); // an f32: a number
@@ -8782,8 +8830,8 @@ The manual setup remains supported below. The import journey (`journeys/_host-im
 
 ```ts
 // vite.config.ts
-import { defineConfig } from 'vite';
-import { typeshade } from 'typeshade/vite';
+import { defineConfig } from "vite";
+import { typeshade } from "typeshade/vite";
 
 export default defineConfig({ plugins: [typeshade()] });
 ```
@@ -8876,7 +8924,10 @@ export declare const EPS: f32;
 export declare function height(p: vec2, k: vec4): f32;
 export declare function normal(p: vec2, k: vec4): vec3;
 /** Draws one frame into target. The first draw into a canvas decides its tier: WebGPU, then WebGL2, then the CPU. The promise resolves when the frame is submitted; nothing is read back. */
-export declare function fs(target: HTMLCanvasElement | OffscreenCanvas, bindings: {}): Promise<void>;
+export declare function fs(
+  target: HTMLCanvasElement | OffscreenCanvas,
+  bindings: {},
+): Promise<void>;
 ```
 
 **The names in the view** (change 0116). The view spells each type with the name the shader
@@ -8885,8 +8936,8 @@ one for each value type of the shader's vocabulary, and the view imports the nam
 from the runtime it imports `Pack` from. A host file imports them the same way:
 
 ```ts
-import type { f32, vec2, vec4 } from 'typeshade/runtime';
-import { height } from './terrain.shade.ts';
+import type { f32, vec2, vec4 } from "typeshade/runtime";
+import { height } from "./terrain.shade.ts";
 
 const k: vec4 = [1, 0.5, 2, 0.25];
 const h: f32 = height([0.5, 0.5], k);
@@ -8938,7 +8989,7 @@ plain words and names no rule, change, issue or diagnostic code. It stands after
 summary and before the first block tag (`@param`, `@returns`, `@remarks`), after one empty comment
 line, so a hover shows it with the summary and not under a tag. When the author has no block tag, it
 follows the whole text. An export with no JSDoc and such a sentence has the sentence alone. The
-continuation lines of an author's block are written with ` * `, and the indent that the author gave
+continuation lines of an author's block are written with `*`, and the indent that the author gave
 them under the first line is dropped. A class stands over several lines, so the comment of a field
 is on the line of the field. So is the comment of each member the view declares: the constructor, a
 method, each half of an accessor and a static method. A member declared `never` (Rule 8.20) has the
@@ -8999,8 +9050,8 @@ no host face, as it never had. A bundle that imports the default export alone ca
 manifest and none of the CPU tier.
 
 ```ts
-import program from './terrain.shade.ts'; // the manifest: WGSL, bindings, entries (§69)
-import { height } from './terrain.shade.ts'; // a helper, on the CPU tier
+import program from "./terrain.shade.ts"; // the manifest: WGSL, bindings, entries (§69)
+import { height } from "./terrain.shade.ts"; // a helper, on the CPU tier
 ```
 
 **What a host can call** (Rule 8.20): an exported function that is not an entry point, is not
@@ -9015,34 +9066,34 @@ A compute entry is called, and a
 full-screen fragment entry drawn, as §67 says, and a kernel function called as §65 says. Every other export is in the view as `never`, with the reason in a comment, so calling one
 is a type error at the host's own line.
 
-| Export                                       | In the host view                                             |
-| -------------------------------------------- | ------------------------------------------------------------ |
-| a function a host can call                   | `export declare function f(…): …`                            |
-| a constant                                   | `export declare const K: …`, a frozen copy                   |
-| an `enum`                                    | its members as values, and a type of their numbers           |
-| a `class` (§26)                              | `export declare class C { constructor(…); … }`, a value      |
-| an `interface` or a `type`; a `class` with a field that has no host value | `export interface S { … }`      |
-| a compute entry                              | `export declare function e(bindings, workgroups): Promise<void>` (§67) |
-| a full-screen fragment entry                 | `export declare function e(target, bindings?): Promise<void>` when no host binding is reached; otherwise `bindings` is required (Rule 8.24; §67) |
-| a kernel function (§65)                      | `export declare function k(…): Promise<R>`                   |
-| a kernel function that makes its result (§65) | `export declare function k(…): Promise<Float32Array>` for `f32[]` and a vector of `f32` (`vec4f[]`, its components one after another), `Promise<Int32Array>` for `i32[]` and `vec2i[]`, `Promise<Uint32Array>` for `u32[]` and `vec2u[]`, `Promise<T[]>` for a struct `T`, whose unwritten elements of a fill, and pushes of one object, share one object as in JavaScript (Amendment A8, item 4); no argument for the array it makes; for one it grows with `push`, the elements pushed (S5d) |
-| a vertex entry, a generic function, a binding, anything else | `never`, with the reason and the work that adds it |
+| Export                                                                    | In the host view                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| a function a host can call                                                | `export declare function f(…): …`                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| a constant                                                                | `export declare const K: …`, a frozen copy                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| an `enum`                                                                 | its members as values, and a type of their numbers                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| a `class` (§26)                                                           | `export declare class C { constructor(…); … }`, a value                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| an `interface` or a `type`; a `class` with a field that has no host value | `export interface S { … }`                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| a compute entry                                                           | `export declare function e(bindings, workgroups): Promise<void>` (§67)                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| a full-screen fragment entry                                              | `export declare function e(target, bindings?): Promise<void>` when no host binding is reached; otherwise `bindings` is required (Rule 8.24; §67)                                                                                                                                                                                                                                                                                                                                               |
+| a kernel function (§65)                                                   | `export declare function k(…): Promise<R>`                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| a kernel function that makes its result (§65)                             | `export declare function k(…): Promise<Float32Array>` for `f32[]` and a vector of `f32` (`vec4f[]`, its components one after another), `Promise<Int32Array>` for `i32[]` and `vec2i[]`, `Promise<Uint32Array>` for `u32[]` and `vec2u[]`, `Promise<T[]>` for a struct `T`, whose unwritten elements of a fill, and pushes of one object, share one object as in JavaScript (Amendment A8, item 4); no argument for the array it makes; for one it grows with `push`, the elements pushed (S5d) |
+| a vertex entry, a generic function, a binding, anything else              | `never`, with the reason and the work that adds it                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 
 **Host values** (Rule 8.21) are the representation the CPU tier already runs on:
 
-| TypeShade type                            | spelled in the view as                              | argument                                                   | result         |
-| ----------------------------------------- | --------------------------------------------------- | ---------------------------------------------------------- | -------------- |
-| `f32`, `f64`                              | `f32`, `f64`                                        | `number` (an `f32` is rounded as a buffer write rounds it) | `number`       |
-| `i32`, `u32`                              | `i32`, `u32`                                        | `number`, an integer in the type's range                   | `number`       |
-| `bool`                                    | `bool`                                              | `boolean`                                                  | `boolean`      |
-| `vecN` and its `f`, `i`, `u`, `f64` forms | `vec3`, `vec3i`, `vec3u`, `vec3f64`                 | `readonly [number, …]` of N                                | the same       |
-| `vecNb`                                   | `vec3b`                                             | `readonly [boolean, …]` of N                               | the same       |
-| `matCxR`                                  | `mat2x3`, `mat4x4`; `mat4x4<f64>` for a `mat4<f64>` | `readonly [number, …]` of C×R, column-major                | the same       |
-| `array<T, N>`                             | `array<T, N>`                                       | `readonly T[]` of N                                        | the same       |
+| TypeShade type                            | spelled in the view as                                                                | argument                                                   | result                                                                                              |
+| ----------------------------------------- | ------------------------------------------------------------------------------------- | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `f32`, `f64`                              | `f32`, `f64`                                                                          | `number` (an `f32` is rounded as a buffer write rounds it) | `number`                                                                                            |
+| `i32`, `u32`                              | `i32`, `u32`                                                                          | `number`, an integer in the type's range                   | `number`                                                                                            |
+| `bool`                                    | `bool`                                                                                | `boolean`                                                  | `boolean`                                                                                           |
+| `vecN` and its `f`, `i`, `u`, `f64` forms | `vec3`, `vec3i`, `vec3u`, `vec3f64`                                                   | `readonly [number, …]` of N                                | the same                                                                                            |
+| `vecNb`                                   | `vec3b`                                                                               | `readonly [boolean, …]` of N                               | the same                                                                                            |
+| `matCxR`                                  | `mat2x3`, `mat4x4`; `mat4x4<f64>` for a `mat4<f64>`                                   | `readonly [number, …]` of C×R, column-major                | the same                                                                                            |
+| `array<T, N>`                             | `array<T, N>`                                                                         | `readonly T[]` of N                                        | the same                                                                                            |
 | a struct                                  | its name, the class for an exported class; its fields where the view declares no name | an object of its fields, an instance of its class included | an instance of its class where the class is exported and not abstract, else an object of its fields |
-| an `enum`                                 | `i32`                                               | the member's number                                        | the same       |
-| a key type (§75)                          | the union of its members                            | one of its members, a string                               | the same       |
-| a `Record` over a key type (§75)          | an object of its members                            | an object with one property for each member                | the same       |
+| an `enum`                                 | `i32`                                                                                 | the member's number                                        | the same                                                                                            |
+| a key type (§75)                          | the union of its members                                                              | one of its members, a string                               | the same                                                                                            |
+| a `Record` over a key type (§75)          | an object of its members                                                              | an object with one property for each member                | the same                                                                                            |
 
 Each argument is checked and converted at the call, for the caller `tsc` did not read: an
 `ArrayLike` of the right length, a `Float32Array` included, becomes a fresh array, and a value
@@ -9069,7 +9120,7 @@ declares a filter as a class, and a kernel function runs a bank of them:
 
 /** A one-pole lowpass with its state. */
 export class OnePole {
-  z: f32 = 0.;
+  z: f32 = 0;
   k: f32;
   constructor(k: f32) {
     this.k = k;
@@ -9082,7 +9133,12 @@ export class OnePole {
 }
 
 /** Runs every filter of the bank over its block, one lane per filter. */
-export function run(out: array<f32>, xs: array<f32>, filters: array<OnePole>, block: u32) {
+export function run(
+  out: array<f32>,
+  xs: array<f32>,
+  filters: array<OnePole>,
+  block: u32,
+) {
   for (let i: u32 = 0; i < filters.length; i++) {
     for (let n: u32 = 0; n < block; n++) {
       out[i * block + n] = filters[i].tick(xs[i * block + n]);
@@ -9095,7 +9151,7 @@ That module is `filters.shade.ts`. A host file builds the bank with the class's 
 tests one filter on the CPU tier, and hands the instances to the kernel as the structs they are:
 
 ```ts
-import { OnePole, run } from './filters.shade.ts';
+import { OnePole, run } from "./filters.shade.ts";
 
 const filters = Array.from({ length: 64 }, () => new OnePole(0.1)); // the constructor, on the CPU tier
 filters[0].tick(1); // the method, on the CPU tier, with the same math the kernel runs
@@ -9116,7 +9172,12 @@ export declare class OnePole {
   tick(x: f32): f32;
 }
 /** Runs every filter of the bank over its block, one lane per filter. … */
-export declare function run(out: array<f32>, xs: array<f32>, filters: array<OnePole>, block: u32): Promise<void>;
+export declare function run(
+  out: array<f32>,
+  xs: array<f32>,
+  filters: array<OnePole>,
+  block: u32,
+): Promise<void>;
 ```
 
 `new OnePole(0.1)` checks and converts its arguments as a helper call does, runs the class's
@@ -9201,8 +9262,8 @@ data a host keeps for the GPU. `uniform(Camera, { … })` makes one struct laid 
 structs laid out as a `storage<array<Particle>>` binding is, a `Buffer<Particle>`.
 
 ```ts
-import { uniform, zeros, array } from 'typeshade/runtime';
-import { Camera, Particle } from './scene.shade.ts';
+import { uniform, zeros, array } from "typeshade/runtime";
+import { Camera, Particle } from "./scene.shade.ts";
 
 const camera = uniform(Camera, { time: 0 });
 camera.pos.set(0, 2, 5); // a vector, from its components
@@ -9262,8 +9323,8 @@ its class, and a `Uniform` where they take its struct, an exported binding among
 does not block and returns nothing. The host awaits only `read()`:
 
 ```ts
-import { uniform, zeros } from 'typeshade/runtime';
-import { Particle, Params, age, move } from './scene.shade.ts';
+import { uniform, zeros } from "typeshade/runtime";
+import { Particle, Params, age, move } from "./scene.shade.ts";
 
 const ps = zeros(Particle, 1024);
 const p = uniform(Params, { dt: 1 / 60, drag: 0 });
@@ -9285,9 +9346,9 @@ buffer's range of the region.
 
 The window of a `Buffer` is the time from a call that writes it to its `read()`. In the window the
 buffer's values are on the device. `set` of the buffer then throws a `TypeError`, as `get` does
-(the owner's decision of 2026-11-11): `` Buffer<Particle>[0].life.get(): a call wrote
+(the owner's decision of 2026-11-11): ``Buffer<Particle>[0].life.get(): a call wrote
 Buffer<Particle>, and its values are on the device until `await Buffer<Particle>.read()` brings
-them back; await it first. `` A `set` there would write the element's other fields back over what
+them back; await it first.`` A `set` there would write the element's other fields back over what
 the call wrote. `set(data)`, `resize` and `needsUpdate` throw too, since each would drop or
 overwrite what the call wrote. The owner accepted these three with the merge of the slice that
 added them (change 0138, Amendment A7).
@@ -9296,27 +9357,27 @@ Beside the checks of a call with plain data, a call on a resource refuses these,
 at the call, and then changes no `Buffer`:
 
 - a result no `Buffer` holds (a matrix of `f64`, an `array<S, N>` whose `S` holds a `Record` or a
-  matrix of `f64`, and a struct that holds one): `` f(): takes a resource, and returns
-  mat2x2<f64>, which has no host value. A call on a resource gives a Buffer for a number, a vector,
-  a bool, a key, a matrix of f32, an array<T, N> of them or of structs, and a struct or a Record of
-  those (change 0138, Amendments A10 Q-C, A11 Q6 and A12, decision 4); pass plain data and await
-  the call. `` An `array<Record<K, T>, N>` and a nested sized array are refused in the source
+  matrix of `f64`, and a struct that holds one): `f(): takes a resource, and returns
+mat2x2<f64>, which has no host value. A call on a resource gives a Buffer for a number, a vector,
+a bool, a key, a matrix of f32, an array<T, N> of them or of structs, and a struct or a Record of
+those (change 0138, Amendments A10 Q-C, A11 Q6 and A12, decision 4); pass plain data and await
+the call.` An `array<Record<K, T>, N>` and a nested sized array are refused in the source
   already, with `TS8099`.
 - a `Map`, a `Set` or a sized binding the call writes that is no `Buffer`: `living(): parameter
-  "seen" is written by the call, which takes a resource, so it does not block and nothing waits to
-  read it back: pass a Buffer, or array(xs), and await its read() (change 0138, R2).`
+"seen" is written by the call, which takes a resource, so it does not block and nothing waits to
+read it back: pass a Buffer, or array(xs), and await its read() (change 0138, R2).`
 - a `Buffer` of another class, or a `Buffer` of scalars of another element, or one whose length is
   no whole number of the vector's components.
 - a `Buffer` where no array with no size is taken, a storage binding of a stated size among them:
   `move(): parameter "p" takes no storage array, and got Buffer<Particle>. A Buffer is an argument
-  where the function or the entry takes an array with no size of its class.`
+where the function or the entry takes an array with no size of its class.`
 - a `Buffer` for a parameter that is no number, vector, `bool`, key or matrix of `f32`, or a
-  `Buffer` of another element or of more than one element for one that is: `` trace(): parameter
-  "m" (mat3x3) takes a Buffer of one mat3x3, or of 9 f32 numbers; got a Buffer of 8 f32 numbers. ``
+  `Buffer` of another element or of more than one element for one that is: `trace(): parameter
+"m" (mat3x3) takes a Buffer of one mat3x3, or of 9 f32 numbers; got a Buffer of 8 f32 numbers.`
 - a `Buffer<bool>` for an array, since no `array<bool>` exists, and a `Buffer<K>` or a matrix
-  `Buffer` for an array of another element: `` sumf(): parameter "xs" (array<f32>) takes no Buffer
-  of 1 bool: no array<bool> exists, since a bool has no storage layout (change 0138, Amendment
-  A12, decision 4). ``
+  `Buffer` for an array of another element: `sumf(): parameter "xs" (array<f32>) takes no Buffer
+of 1 bool: no array<bool> exists, since a bool has no storage layout (change 0138, Amendment
+A12, decision 4).`
 
 A call on a resource that writes a plain array with no size waits (change 0138, Amendments A10
 and A11, Q7): it returns a promise, fills the array in place when it has run, and gives its result
@@ -9348,13 +9409,13 @@ when it runs, so a result is another call's argument: `damp(ps, energy(ps))`.
 
 Each kind reads as its host value does (change 0138, Amendment A12, Q1 to Q7, B2-1 and B2-2):
 
-| Kind | Result | `read()` gives | `at(i).get()` gives | Another call takes it as |
-| --- | --- | --- | --- | --- |
-| `bool`, `vecN<bool>` | `Buffer<bool>`, `Buffer<vec3b>`: one `u32` word of 0 or 1 for each component | a `boolean[]`, the components one after another | a `boolean`, or a `boolean[]` | a `bool` or `vecN<bool>` parameter; no `array<bool>` exists |
-| `matCxR` of `f32` | `Buffer<mat4x4>`; `length` counts matrices | a `Float32Array`, column-major, with no padding | a `Float32Array` of one matrix | a matrix parameter (one matrix), an `array<matCxR>` (`N`), padded at the call |
-| key `K` | `Buffer<K>`: one `u32` id for each element | a `K[]` of the member strings | a member string | a parameter of `K`; an `array<K>`, the ids as they are |
-| `Record<K, T>` | an object of `Buffer<T>`, one for each member | each member's `read()` | as `T` gives | each member's `Buffer` where `T` is taken |
-| `array<S, N>` | one `Buffer<S>` of `N` elements | an `S[]`: instances of an exported class, or plain objects | the struct accessor | an `array<S>` parameter |
+| Kind                 | Result                                                                       | `read()` gives                                             | `at(i).get()` gives            | Another call takes it as                                                      |
+| -------------------- | ---------------------------------------------------------------------------- | ---------------------------------------------------------- | ------------------------------ | ----------------------------------------------------------------------------- |
+| `bool`, `vecN<bool>` | `Buffer<bool>`, `Buffer<vec3b>`: one `u32` word of 0 or 1 for each component | a `boolean[]`, the components one after another            | a `boolean`, or a `boolean[]`  | a `bool` or `vecN<bool>` parameter; no `array<bool>` exists                   |
+| `matCxR` of `f32`    | `Buffer<mat4x4>`; `length` counts matrices                                   | a `Float32Array`, column-major, with no padding            | a `Float32Array` of one matrix | a matrix parameter (one matrix), an `array<matCxR>` (`N`), padded at the call |
+| key `K`              | `Buffer<K>`: one `u32` id for each element                                   | a `K[]` of the member strings                              | a member string                | a parameter of `K`; an `array<K>`, the ids as they are                        |
+| `Record<K, T>`       | an object of `Buffer<T>`, one for each member                                | each member's `read()`                                     | as `T` gives                   | each member's `Buffer` where `T` is taken                                     |
+| `array<S, N>`        | one `Buffer<S>` of `N` elements                                              | an `S[]`: instances of an exported class, or plain objects | the struct accessor            | an `array<S>` parameter                                                       |
 
 A matrix parameter also takes a `Buffer<f32>` of exactly its `C * R` components, column-major, and
 an `array<matCxR>` a `Buffer<f32>` whose length is a multiple of `C * R`. The struct accessor of a
@@ -9411,15 +9472,15 @@ elements, each laid out by the exported class's layouts and made once by the gen
 ```ts
 // scene.shade.ts
 export class Camera {
-  pos: vec3 = vec3(0.);
-  time: f32 = 0.;
+  pos: vec3 = vec3(0);
+  time: f32 = 0;
 }
 export declare const camera: uniform<Camera>;
 ```
 
 ```ts
 // host.ts
-import { camera } from './scene.shade.ts';
+import { camera } from "./scene.shade.ts";
 
 camera.pos.set(0, 2, 5); // a field, through its accessor
 camera.set({ time: now / 1000 }); // `camera = …` is a type error: an import is read-only
@@ -9432,7 +9493,7 @@ export declare const all: storage<array<Particle>, "read_write">;
 
 ```ts
 // host.ts
-import { all } from './scene.shade.ts';
+import { all } from "./scene.shade.ts";
 
 all.resize(1024); // 1024 zeroed elements
 all.at(0).pos.set(0, 1, 0);
@@ -9457,8 +9518,8 @@ field's declaration, in the compiler and in the editor:
 ```ts
 // scene.shade.ts
 export class Camera {
-  pos: vec3 = vec3(0.);
-  dispose: f32 = 0.; // TS8079: the accessor's own method
+  pos: vec3 = vec3(0);
+  dispose: f32 = 0; // TS8079: the accessor's own method
 }
 export declare const camera: uniform<Camera>;
 ```
@@ -9576,7 +9637,7 @@ export function render(k: vec4, size: u32, out: array<f32>) {
 }
 
 export function total(xs: array<f32>): f32 {
-  let s = 0.;
+  let s = 0;
   for (const x of xs) {
     s += x;
   }
@@ -9716,7 +9777,7 @@ export function render(k: vec4, size: u32): f32[] {
   const out: f32[] = [];
   for (let i: u32 = 0; i < size * size; i++) {
     const p = vec2(f32(i % size), f32(i / size)) / f32(size);
-    if (height(p, k) > 0.) {
+    if (height(p, k) > 0) {
       out.push(height(p, k));
     }
   }
@@ -9819,7 +9880,7 @@ and the elements of its arrays, and the stores run in the order you write them:
 "use typeshade";
 
 export function sumInto(xs: array<f32>, sums: array<f32>) {
-  let s = 0.;
+  let s = 0;
   for (let i: u32 = 0; i < xs.length; i++) {
     s += xs[i];
   }
@@ -9842,7 +9903,12 @@ loop's range is then the device's, and the loop runs on the GPU from a count no 
 ```ts
 "use typeshade";
 
-export function gather(count: array<u32>, list: array<u32>, xs: array<f32>, out: array<f32>) {
+export function gather(
+  count: array<u32>,
+  list: array<u32>,
+  xs: array<f32>,
+  out: array<f32>,
+) {
   const n: u32 = count[0];
   for (let j: u32 = 0; j < n; j++) {
     out[j] = xs[list[j]];
@@ -9904,16 +9970,16 @@ at `v`, which R3 admits.
 **A loop the proof refuses runs on the CPU**, with a warning, TS8070, on the loop. The program is
 correct either way. The first sentence names the line and your names, and the second the remedy:
 
-| Rule | Warning                                                                                                                                                                      |
-| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| R1   | `This loop runs on the CPU because it is an open loop, a while or a for that is not counted, whose trip count is known only when it ends. A counted for loop runs on the GPU.` |
-| R1   | `This loop runs on the CPU because "stride /= 2" does not step through a range of indices. Step by adding a constant.`                                                       |
+| Rule | Warning                                                                                                                                                                                  |
+| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R1   | `This loop runs on the CPU because it is an open loop, a while or a for that is not counted, whose trip count is known only when it ends. A counted for loop runs on the GPU.`           |
+| R1   | `This loop runs on the CPU because "stride /= 2" does not step through a range of indices. Step by adding a constant.`                                                                   |
 | R2   | `This loop runs on the CPU because line 9 returns from inside it, so whether an iteration runs depends on the ones before it. Record the result in an array and read it after the loop.` |
-| R3   | `This loop runs on the CPU because line 49 writes "nearest", which the next iteration reads. Declare it inside the loop, or combine it with one of += *= min max & \| ^.`   |
-| R3   | `This loop runs on the CPU because line 4 writes "b[idx[i]]", an element two iterations can share. Write at an index made from "i".`                                        |
-| R4   | `This loop runs on the CPU because line 9 reads "out[i - 1]", which another iteration writes. Read from an array the loop does not write.`                                  |
-| R5   | `This loop runs on the CPU because line 7 calls "tally", which writes "calls". Return the value from "tally" and combine it in the loop instead.`                           |
-| R6   | `This loop runs on the CPU because line 5 calls console.log, whose lines would print in another order on the GPU. Log after the loop.`                                      |
+| R3   | `This loop runs on the CPU because line 49 writes "nearest", which the next iteration reads. Declare it inside the loop, or combine it with one of += *= min max & \| ^.`                |
+| R3   | `This loop runs on the CPU because line 4 writes "b[idx[i]]", an element two iterations can share. Write at an index made from "i".`                                                     |
+| R4   | `This loop runs on the CPU because line 9 reads "out[i - 1]", which another iteration writes. Read from an array the loop does not write.`                                               |
+| R5   | `This loop runs on the CPU because line 7 calls "tally", which writes "calls". Return the value from "tally" and combine it in the loop instead.`                                        |
+| R6   | `This loop runs on the CPU because line 5 calls console.log, whose lines would print in another order on the GPU. Log after the loop.`                                                   |
 
 The editor shows the same warning. Only a kernel function's loops are candidates: a loop in an
 entry, a helper or a fragment shader stays per-invocation code, as it always was.
@@ -9924,7 +9990,7 @@ entry, a helper or a fragment shader stays per-invocation code, as it always was
 **The call.** A host file imports a kernel function like any export (§64) and awaits it:
 
 ```ts
-import { render, total } from './terrain.shade.ts';
+import { render, total } from "./terrain.shade.ts";
 
 const img = new Float32Array(512 * 512);
 await render([1, 0.5, 2, 0.25], 512, img); // each loop ran on the GPU; img is filled in place
@@ -9935,15 +10001,15 @@ It is asynchronous from the start, and it returns `Promise<void>` or `Promise<R>
 Each array it writes is read back into yours in place. A call that takes a `Buffer` or a `Uniform`
 returns nothing and does not block, and a `Buffer` it writes keeps the values until `read()` (§64).
 
-| Parameter                           | Host value                                                                        |
-| ----------------------------------- | --------------------------------------------------------------------------------- |
-| a value (`f32`, `vec4`, a struct…) | the host value §64 gives it                                                       |
-| `array<f32>`, `array<i32>`, `array<u32>` | `Float32Array`, `Int32Array`, `Uint32Array`                                  |
-| `array<vecN>` of those              | the scalar's typed array, `N` numbers per element; the call pads a `vec3` element. `.length` counts vectors (change 0068). |
-| `array<S>`, a struct                | an array of objects                                                               |
-| `array<f32>`, `array<i32>`, `array<u32>`, `array<vecN>` of those | also a `Buffer` of the scalar, and for a vector a `Buffer<vecN>` (below; change 0138, Amendments A10 and A11) |
-| `array<S>`, or a struct `S`, of an exported class | also a `Buffer<S>`, or a `Uniform<S>` (§64) |
-| an array a loop pushes onto | any of the above, or `{ array, length, offset? }`: the array with its held length (below, change 0094) |
+| Parameter                                                        | Host value                                                                                                                 |
+| ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| a value (`f32`, `vec4`, a struct…)                               | the host value §64 gives it                                                                                                |
+| `array<f32>`, `array<i32>`, `array<u32>`                         | `Float32Array`, `Int32Array`, `Uint32Array`                                                                                |
+| `array<vecN>` of those                                           | the scalar's typed array, `N` numbers per element; the call pads a `vec3` element. `.length` counts vectors (change 0068). |
+| `array<S>`, a struct                                             | an array of objects                                                                                                        |
+| `array<f32>`, `array<i32>`, `array<u32>`, `array<vecN>` of those | also a `Buffer` of the scalar, and for a vector a `Buffer<vecN>` (below; change 0138, Amendments A10 and A11)              |
+| `array<S>`, or a struct `S`, of an exported class                | also a `Buffer<S>`, or a `Uniform<S>` (§64)                                                                                |
+| an array a loop pushes onto                                      | any of the above, or `{ array, length, offset? }`: the array with its held length (below, change 0094)                     |
 
 **Where it runs.** When the proof accepts every loop of the function, each loop is one dispatch
 on WebGPU, one invocation per iteration, in order; the call reads back what each loop wrote
@@ -10075,9 +10141,9 @@ reads the `for` loop:
 
 export function stats(xs: array<f32>, out: array<f32>): f32 {
   xs.forEach((x, i) => {
-    out[i] = x * 2.;
+    out[i] = x * 2;
   });
-  const s = xs.reduce((a, x) => a + x * x, 0.);
+  const s = xs.reduce((a, x) => a + x * x, 0);
   return sqrt(s);
 }
 ```
@@ -10145,11 +10211,11 @@ ECMAScript's `push` appends after an array's `length`, and the call leaves the n
 word, so a chain of calls keeps the count on the device:
 
 ```ts
-import { createDevice } from 'typeshade/runtime';
-import { strong } from './strong.shade.ts';
+import { createDevice } from "typeshade/runtime";
+import { strong } from "./strong.shade.ts";
 
-const dev = await createDevice({ prefer: ['webgpu', 'cpu'] });
-const out = dev.array(1024, 'u32'); // the capacity
+const dev = await createDevice({ prefer: ["webgpu", "cpu"] });
+const out = dev.array(1024, "u32"); // the capacity
 const count = dev.array(new Uint32Array([0])); // the length, held on the device
 await dev.fuse(() => {
   void strong(xs, 0.5, { array: out, length: count }); // appends after count[0]
@@ -10168,17 +10234,17 @@ later call that reads the word sees the new length (§71). The host view types t
 array a loop pushes onto, and nowhere else. These are the refusals, each a `TypeError` at the
 call:
 
-| Refused                                         | Wording                                                                                                                 |
-| ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| the object on an array no loop pushes onto      | `keepAbove(): parameter "xs" is an array no loop pushes onto, so it takes no { array, length, offset? }. Pass the array itself.` |
-| a `length` that is no `Buffer<u32>`             | `keepAbove(): "list.length" is a Buffer<u32> that holds the length of "list"; got a Uint32Array.`                       |
-| a `Buffer` of another element                   | `keepAbove(): "list.length" is a Buffer<u32>; got a Buffer of a Float32Array.`                                         |
-| an `offset` that is no whole number from 0      | `keepAbove(): "list.offset" counts elements of "list.length", so it is a whole number from 0; got -1.`                  |
-| an `offset` past the array                      | `keepAbove(): "list.offset" is 2, and the length at it needs 3 elements; "list.length" holds 2.`                       |
-| a `length` that is another argument             | `keepStore(): "list.length" is the same Buffer as parameter "count".`                                                  |
-| a disposed `Buffer`                             | `keepAbove(): "list.length": this Buffer was disposed; make a new one with array().`                                |
-| a scratch array of a `fuse` scope               | `keepAbove(): "list.length" is a scratch array of fuse(), which the host never reads. Make the length with array() or device.array().` |
-| a `Buffer` of another owner                     | the owner refusal of §65 (`A device's arrays`), with `"list.length"` as the name                                         |
+| Refused                                    | Wording                                                                                                                                |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| the object on an array no loop pushes onto | `keepAbove(): parameter "xs" is an array no loop pushes onto, so it takes no { array, length, offset? }. Pass the array itself.`       |
+| a `length` that is no `Buffer<u32>`        | `keepAbove(): "list.length" is a Buffer<u32> that holds the length of "list"; got a Uint32Array.`                                      |
+| a `Buffer` of another element              | `keepAbove(): "list.length" is a Buffer<u32>; got a Buffer of a Float32Array.`                                                         |
+| an `offset` that is no whole number from 0 | `keepAbove(): "list.offset" counts elements of "list.length", so it is a whole number from 0; got -1.`                                 |
+| an `offset` past the array                 | `keepAbove(): "list.offset" is 2, and the length at it needs 3 elements; "list.length" holds 2.`                                       |
+| a `length` that is another argument        | `keepStore(): "list.length" is the same Buffer as parameter "count".`                                                                  |
+| a disposed `Buffer`                        | `keepAbove(): "list.length": this Buffer was disposed; make a new one with array().`                                                   |
+| a scratch array of a `fuse` scope          | `keepAbove(): "list.length" is a scratch array of fuse(), which the host never reads. Make the length with array() or device.array().` |
+| a `Buffer` of another owner                | the owner refusal of §65 (`A device's arrays`), with `"list.length"` as the name                                                       |
 
 An object with another key is no held length: the call refuses it as a wrong array.
 
@@ -10240,7 +10306,7 @@ plain value: deviation D-l, recorded on #1257 and open. And `configure({ runtime
 device, so one `Buffer` serves both:
 
 ```ts
-import { array } from 'typeshade/runtime';
+import { array } from "typeshade/runtime";
 
 const dev = array(new Float32Array(512 * 512));
 render(k, 512, dev); // does not block, and returns nothing
@@ -10265,13 +10331,13 @@ entry call, which a kernel or an entry wrote (§67, change 0075).
 number as a number, and the first use gives the `Buffer` the element it needs (OD-7). The places
 that fix it, each with the element it fixes:
 
-| Place | Element |
-| --- | --- |
+| Place                                                                                              | Element                                                    |
+| -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
 | an array with no size of numbers or vectors, of a kernel function, an entry or the program runtime | its scalar: `array<u32>` and `array<vec3<u32>>` give `u32` |
-| a number or vector parameter | its scalar: an `f64` parameter gives `f64` |
-| a matrix parameter, an `array<matCxR>` | `f32` |
-| a held length, an indirect workgroup count, a geometry's indices | `u32` |
-| a geometry's vertices | the scalar every vertex attribute has |
+| a number or vector parameter                                                                       | its scalar: an `f64` parameter gives `f64`                 |
+| a matrix parameter, an `array<matCxR>`                                                             | `f32`                                                      |
+| a held length, an indirect workgroup count, a geometry's indices                                   | `u32`                                                      |
+| a geometry's vertices                                                                              | the scalar every vertex attribute has                      |
 
 The use checks each number as a plain argument of the element is checked: `1.5` or `-1` for a
 `u32` is a `TypeError` that names its index, and the call changes nothing. A use the call refuses
@@ -10333,11 +10399,14 @@ naming both before execution. Inside `dev.fuse()` (§71), the scope fixes the ow
 and the reads:
 
 ```ts
-import { createDevice } from 'typeshade/runtime';
+import { createDevice } from "typeshade/runtime";
 
-const dev = await createDevice({ prefer: ['webgpu', 'cpu'], poolBytes: 64 * 1024 * 1024 });
+const dev = await createDevice({
+  prefer: ["webgpu", "cpu"],
+  poolBytes: 64 * 1024 * 1024,
+});
 const a = dev.array(new Float32Array(n));
-const out = dev.array(n, 'f32');
+const out = dev.array(n, "f32");
 relu(out, a); // selects dev; read() waits for this call
 dev.release(a); // the next array(n, 'f32'), or array() of a Float32Array of n, takes it
 const values = await out.read();
@@ -10345,7 +10414,7 @@ await dev.dispose();
 ```
 
 ```ts
-const out = array(1_000_000, 'f32'); // no host copy, no upload
+const out = array(1_000_000, "f32"); // no host copy, no upload
 fill(out); // the call makes a zeroed device buffer and writes no byte
 const y = await out.read(); // one download, the first copy of the array
 ```
@@ -10392,9 +10461,9 @@ An invalid setting is a `TypeError`:
 A module that emulates no `f64` is unchanged by the option, and so are the WebGL2 and CPU tiers.
 
 ```ts
-import { createDevice } from 'typeshade/runtime';
+import { createDevice } from "typeshade/runtime";
 
-const dev = await createDevice({ prefer: ['webgpu', 'cpu'] });
+const dev = await createDevice({ prefer: ["webgpu", "cpu"] });
 dev.fp64Flavor; // 'integer' on an Apple GPU, 'float' elsewhere
 ```
 
@@ -10422,18 +10491,21 @@ device then sizes each chunk under its time budget (Rule 11.8, change 0074):
   the device learns the rate of `key` from it. `dev.chunkRates` holds what it measured.
 
 ```ts
-import { createDevice } from 'typeshade/runtime';
-import { relax } from './solver.shade.ts';
+import { createDevice } from "typeshade/runtime";
+import { relax } from "./solver.shade.ts";
 
-const dev = await createDevice({ prefer: ['webgpu', 'cpu'], timeBudgetMs: 250 });
+const dev = await createDevice({
+  prefer: ["webgpu", "cpu"],
+  timeBudgetMs: 250,
+});
 const x = dev.array(start); // the state stays on the device between chunks
-for (let swept = 0; swept < 160; ) {
-  const sweeps = dev.chunkSize('relax', 160 - swept);
+for (let swept = 0; swept < 160;) {
+  const sweeps = dev.chunkSize("relax", 160 - swept);
   await dev.fuse(
     () => {
       relax(x, sweeps); // runs `sweeps` sweeps
     },
-    { chunk: { key: 'relax', units: sweeps } },
+    { chunk: { key: "relax", units: sweeps } },
   );
   swept += sweeps;
 }
@@ -10465,16 +10537,20 @@ export function invert(
 ```
 
 ```ts
-const device = await createDevice({ prefer: ['webgpu'] });
-const dst = device.texture({ size: [w, h], format: 'rgba8unorm', storage: true });
+const device = await createDevice({ prefer: ["webgpu"] });
+const dst = device.texture({
+  size: [w, h],
+  format: "rgba8unorm",
+  storage: true,
+});
 await invert(image, dst, w, h); // image: an ImageBitmap, ImageData, canvas or Texture
 const bytes = await dst.read();
 ```
 
-| Parameter                  | Host value                                                                                              |
-| -------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Parameter                  | Host value                                                                                                                   |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | `texture_2d<f32>`          | an `ImageBitmap`, `ImageData`, `HTMLImageElement`, `HTMLCanvasElement`, `HTMLVideoElement`, `OffscreenCanvas` or a `Texture` |
-| `texture_storage_2d<F, A>` | a `Texture` of format `F` a device made with `storage: true`                                            |
+| `texture_storage_2d<F, A>` | a `Texture` of format `F` a device made with `storage: true`                                                                 |
 
 A device's texture belongs to that device. An ordinary call selects that owner, and refuses a
 resource of another owner before execution. Before anything runs the call checks each texture a loop
@@ -10529,7 +10605,7 @@ export function scale(gid: builtin<"global_invocation_id">) {
 ```
 
 ```ts
-import { scale } from './kernels.shade.ts';
+import { scale } from "./kernels.shade.ts";
 
 const xs = Float32Array.from({ length: 256 }, (_, i) => i);
 const ys = new Float32Array(256);
@@ -10545,13 +10621,13 @@ await scale({ k: 2.5, xs, ys }, Math.ceil(xs.length / 64), {
   constants: { GAIN: 0.5 },
 });
 
-import { createDevice } from 'typeshade/runtime';
+import { createDevice } from "typeshade/runtime";
 
 const device = await createDevice();
 try {
-  const width = device.tier === 'webgl2' ? 64 : 32;
+  const width = device.tier === "webgl2" ? 64 : 32;
   const input = device.array(xs);
-  const output = device.array(xs.length, 'f32');
+  const output = device.array(xs.length, "f32");
   const report = await device.fuse(() => {
     scale({ k: 2.5, xs: input, ys: output }, Math.ceil(xs.length / width), {
       constants: { WIDTH: width },
@@ -10596,16 +10672,16 @@ The runtime validates a selected size; it does not tune it for the input or the 
 and no other, so a missing or misspelled binding is a type error at the host's line. Each takes
 the binding's host value (Rule 8.21):
 
-| Binding                                         | Host value                                                                                   |
-| ----------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `uniform<T>`, a sized `storage<T>`              | `T`'s host value (§64); for a `uniform<T>` of an exported class, also a `Uniform<T>` (§64)   |
-| `storage<array<T>>` of a scalar or a vector     | `Float32Array`, `Int32Array` or `Uint32Array`, the components one after another             |
-| the same of an `f64` or a `vecNf64`             | `Float64Array`, which the runtime splits into the two `f32`s the GPU holds                   |
-| `storage<array<S>>` of a struct                 | an array of objects, or for an exported class a `Buffer<S>` (§64)                            |
-| an atomic, `storage<array<atomic<u32>>>`        | its integer's value, or `Uint32Array` / `Int32Array` for an array                            |
-| a written `storage<T>` whose `T` is one scalar  | a typed array of length one, which the call writes back                                     |
-| `texture_2d<f32>`                               | an image source: `ImageBitmap`, `ImageData`, `HTMLImageElement`, `HTMLCanvasElement`, `HTMLVideoElement` or `OffscreenCanvas`, uploaded at each call, or a device's `Texture` (§69), bound as it is |
-| `sampler`                                       | `{ filter?: 'nearest' \| 'linear', address?: 'clamp' \| 'repeat' \| 'mirror' }`, or nothing for linear and clamp |
+| Binding                                        | Host value                                                                                                                                                                                          |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `uniform<T>`, a sized `storage<T>`             | `T`'s host value (§64); for a `uniform<T>` of an exported class, also a `Uniform<T>` (§64)                                                                                                          |
+| `storage<array<T>>` of a scalar or a vector    | `Float32Array`, `Int32Array` or `Uint32Array`, the components one after another                                                                                                                     |
+| the same of an `f64` or a `vecNf64`            | `Float64Array`, which the runtime splits into the two `f32`s the GPU holds                                                                                                                          |
+| `storage<array<S>>` of a struct                | an array of objects, or for an exported class a `Buffer<S>` (§64)                                                                                                                                   |
+| an atomic, `storage<array<atomic<u32>>>`       | its integer's value, or `Uint32Array` / `Int32Array` for an array                                                                                                                                   |
+| a written `storage<T>` whose `T` is one scalar | a typed array of length one, which the call writes back                                                                                                                                             |
+| `texture_2d<f32>`                              | an image source: `ImageBitmap`, `ImageData`, `HTMLImageElement`, `HTMLCanvasElement`, `HTMLVideoElement` or `OffscreenCanvas`, uploaded at each call, or a device's `Texture` (§69), bound as it is |
+| `sampler`                                      | `{ filter?: 'nearest' \| 'linear', address?: 'clamp' \| 'repeat' \| 'mirror' }`, or nothing for linear and clamp                                                                                    |
 
 The call packs each value by the layout the WGSL gives it, padding a `vec3` element to its
 16-byte stride, and refuses one that does not fit with a `TypeError` naming the entry, the
@@ -10621,8 +10697,8 @@ A call that takes one is a call on a resource (§64): it does not block, and ret
 that writes a plain array waits (Amendment A11, Q7):
 
 ```ts
-import { array } from 'typeshade/runtime';
-import { scale, blockSum } from './kernels.shade.ts';
+import { array } from "typeshade/runtime";
+import { scale, blockSum } from "./kernels.shade.ts";
 
 const xs = Float32Array.from({ length: 256 }, (_, i) => Math.sin(i));
 const ys = array(new Float32Array(256));
@@ -10646,7 +10722,7 @@ a resource does (§64). A `Buffer` the entry writes keeps its values on the devi
 reads what an earlier call wrote:
 
 ```ts
-import { all, camera, step } from './scene.shade.ts'; // step reaches camera and all
+import { all, camera, step } from "./scene.shade.ts"; // step reaches camera and all
 
 all.resize(1024);
 camera.set({ time: now / 1000 });
@@ -10694,8 +10770,8 @@ export function markGroups(
 ```
 
 ```ts
-import { array } from 'typeshade/runtime';
-import { planGroups, markGroups } from './kernels.shade.ts';
+import { array } from "typeshade/runtime";
+import { planGroups, markGroups } from "./kernels.shade.ts";
 
 const counts = array(new Uint32Array(6)); // planGroups writes [x, y, z] at element 3
 const marks = array(new Uint32Array(64));
@@ -10754,9 +10830,9 @@ A fragment entry that reads no builtin but `position` and `front_facing`, and wr
 canvas with a full-screen triangle the runtime supplies:
 
 ```ts
-import { fs } from './plasma.shade.ts';
+import { fs } from "./plasma.shade.ts";
 
-const canvas = document.querySelector('canvas')!;
+const canvas = document.querySelector("canvas")!;
 const frame = (t: number) => {
   fs(canvas, { frame: { time: t / 1000, scale: 0.02 } }); // queued; nothing is read back
   requestAnimationFrame(frame);
@@ -10984,11 +11060,15 @@ Here `k.shade.ts` is the alias; the first file supplies its target:
 "use typeshade";
 declare const unused: uniform<f32>;
 declare const gain: uniform<f32>;
-function privateHelper(x: f32): f32 { return x * 2.; }
-export function scale(x: f32): f32 { return x * gain; }
+function privateHelper(x: f32): f32 {
+  return x * 2;
+}
+export function scale(x: f32): f32 {
+  return x * gain;
+}
 
 // k.shade.ts
-"use typeshade";
+("use typeshade");
 export * from "./new/k.shade.ts";
 ```
 
@@ -11057,23 +11137,23 @@ follow; a use of what it would have bound reports nothing more (Rule 12.4), and 
 TypeScript's report of the same mistake (`TS2307`, `TS2305`, `TS2724`, `TS2459`, `TS2613`,
 `TS1202`) into it.
 
-| What the file writes                         | `TS8072`                                                                                                                              |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| a path that names no file                    | `Cannot find the shader module "./nosie.shade.ts" (looked for "src/nosie.shade.ts").`                                                 |
-| a compile with no `readDocument`             | `"./noise.shade.ts" was not read: this compile has no readDocument. Pass compile() a readDocument that returns the file's text.`       |
-| a file without the directive                 | `"./util.ts" is not a shader module: it does not begin with "use typeshade". A shader module imports only another shader module.`     |
-| a package no `node_modules` holds            | `Cannot find the package "shade-noise" (looked in node_modules from "src" up).`                                                       |
-| a subpath `exports` does not name, or maps to `null` | `"shade-noise" does not export "./warp": its package.json "exports" names no module for it.`                                   |
-| the name alone, with no `exports`            | `"shade-noise" has no module to import by its name alone: its package.json has no "exports". Import one of its files, such as "shade-noise/noise.shade.ts".` The example is its `main`, or an `index.shade.ts` at its root or in `src/`, when that is a shader module; with none, `Import one of its files by its path in the package, "shade-noise/<path>".` |
-| a package's file without the directive       | `"shade-noise" resolves to "node_modules/shade-noise/dist/index.js", which does not begin with "use typeshade". A package publishes its shader modules under the "typeshade" condition of "exports".` |
-| a `#` specifier (a package's `imports` field) | `"#noise" names a package's own import map, which a shader module does not read. Import the file by a relative path.`                |
-| neither a relative path nor a package name   | `"/src/noise.shade.ts" is not a relative path or a package name. A shader module imports a file of its program by a relative path, such as "./noise.shade.ts", or a package by its name.` |
-| a name the file declares and does not export | `"./noise.shade.ts" declares "hash" and does not export it. Export it there, or declare what you need in this file.`                  |
-| a name the file does not declare             | `"./noise.shade.ts" has no export "fmb". Did you mean "fbm"?`                                                                         |
-| a default import                             | `A shader module has no default export. Import the names you use: import { name } from "./noise.shade.ts".`                           |
-| an import that names nothing                 | `This import names nothing, and importing a shader module does nothing else. Import the names you use: import { name } from "./noise.shade.ts".` |
-| `import(...)`, `require(...)` or `import x = require(...)` | `A shader module is imported by an import declaration at the top of the file: import { name } from "./noise.shade.ts".` |
-| a module namespace used as a value           | `"noise" is a module namespace, read one name at a time (noise.name). It is not a value.`                                             |
+| What the file writes                                       | `TS8072`                                                                                                                                                                                                                                                                                                                                                      |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| a path that names no file                                  | `Cannot find the shader module "./nosie.shade.ts" (looked for "src/nosie.shade.ts").`                                                                                                                                                                                                                                                                         |
+| a compile with no `readDocument`                           | `"./noise.shade.ts" was not read: this compile has no readDocument. Pass compile() a readDocument that returns the file's text.`                                                                                                                                                                                                                              |
+| a file without the directive                               | `"./util.ts" is not a shader module: it does not begin with "use typeshade". A shader module imports only another shader module.`                                                                                                                                                                                                                             |
+| a package no `node_modules` holds                          | `Cannot find the package "shade-noise" (looked in node_modules from "src" up).`                                                                                                                                                                                                                                                                               |
+| a subpath `exports` does not name, or maps to `null`       | `"shade-noise" does not export "./warp": its package.json "exports" names no module for it.`                                                                                                                                                                                                                                                                  |
+| the name alone, with no `exports`                          | `"shade-noise" has no module to import by its name alone: its package.json has no "exports". Import one of its files, such as "shade-noise/noise.shade.ts".` The example is its `main`, or an `index.shade.ts` at its root or in `src/`, when that is a shader module; with none, `Import one of its files by its path in the package, "shade-noise/<path>".` |
+| a package's file without the directive                     | `"shade-noise" resolves to "node_modules/shade-noise/dist/index.js", which does not begin with "use typeshade". A package publishes its shader modules under the "typeshade" condition of "exports".`                                                                                                                                                         |
+| a `#` specifier (a package's `imports` field)              | `"#noise" names a package's own import map, which a shader module does not read. Import the file by a relative path.`                                                                                                                                                                                                                                         |
+| neither a relative path nor a package name                 | `"/src/noise.shade.ts" is not a relative path or a package name. A shader module imports a file of its program by a relative path, such as "./noise.shade.ts", or a package by its name.`                                                                                                                                                                     |
+| a name the file declares and does not export               | `"./noise.shade.ts" declares "hash" and does not export it. Export it there, or declare what you need in this file.`                                                                                                                                                                                                                                          |
+| a name the file does not declare                           | `"./noise.shade.ts" has no export "fmb". Did you mean "fbm"?`                                                                                                                                                                                                                                                                                                 |
+| a default import                                           | `A shader module has no default export. Import the names you use: import { name } from "./noise.shade.ts".`                                                                                                                                                                                                                                                   |
+| an import that names nothing                               | `This import names nothing, and importing a shader module does nothing else. Import the names you use: import { name } from "./noise.shade.ts".`                                                                                                                                                                                                              |
+| `import(...)`, `require(...)` or `import x = require(...)` | `A shader module is imported by an import declaration at the top of the file: import { name } from "./noise.shade.ts".`                                                                                                                                                                                                                                       |
+| a module namespace used as a value                         | `"noise" is a module namespace, read one name at a time (noise.name). It is not a value.`                                                                                                                                                                                                                                                                     |
 
 **Not yet.** A host file that imports a package's `.shade.ts` itself, through the Vite plugin: the
 plugin writes a module's host view beside it, and a package's directory is not the project's to
@@ -11087,7 +11167,7 @@ and a module's host import gives it as its default export (§64). It is plain JS
 writes it to disk, a worker posts it and a cache stores it unchanged.
 
 ```ts
-import { compile, packModule } from 'typeshade';
+import { compile, packModule } from "typeshade";
 
 const program = packModule(compile(source).module, { console: true });
 program.schema; // 4: a reader refuses a schema it does not know
@@ -11210,7 +11290,7 @@ in this version.
 
 ```ts
 const shown = packModule(module, {
-  emit: { level: 'O1', parens: 'minimal', fp64Flavor: 'integer' },
+  emit: { level: "O1", parens: "minimal", fp64Flavor: "integer" },
 });
 shown.emit; // { level: 'O1', parens: 'minimal', fp64Flavor: 'integer' }
 const program = device.load(shown); // runs the WGSL its reader was shown, with the bindings it lists
@@ -11226,11 +11306,11 @@ is 129,192 bytes, below the retained 36,293/129,352 initial/aggregate caps.
 Applications can omit unused exports through their bundler:
 
 ```ts
-import { createDevice } from 'typeshade/runtime';
-import particles from './particles.shade.ts'; // the manifest (§64)
+import { createDevice } from "typeshade/runtime";
+import particles from "./particles.shade.ts"; // the manifest (§64)
 
 const device = await createDevice({ programs: [particles] }); // or { device }, the host's own
-const step = await device.load(particles).compute('step');
+const step = await device.load(particles).compute("step");
 const frame = device.frame();
 frame.dispatch(step, { params: { dt: 0.016 }, particles: gpuBuffer }, 64);
 await frame.submit(); // console lines print here
@@ -11296,8 +11376,8 @@ await frame.submit(); // console lines print here
   with `createDevice({ prefer: ['webgl2'] })`.
 
   ```ts
-  const device = await createDevice({ device: canvas.getContext('webgl2')! });
-  const sky = await device.load(scene).render({ targets: ['rgba8unorm'] });
+  const device = await createDevice({ device: canvas.getContext("webgl2")! });
+  const sky = await device.load(scene).render({ targets: ["rgba8unorm"] });
   const frame = device.frame();
   frame.pass({ color: [{ target: device.native, clear: [0, 0, 0, 1] }] }, (p) =>
     p.draw(sky, { sky: { color: [0.2, 0.4, 0.8, 1], z: 0.9 } }, { count: 3 }),
@@ -11306,14 +11386,19 @@ await frame.submit(); // console lines print here
   ```
 
   ```ts
-  const device = await createDevice({ prefer: ['webgl2'] }); // or { device: canvas.getContext('webgl2') }
+  const device = await createDevice({ prefer: ["webgl2"] }); // or { device: canvas.getContext('webgl2') }
   device.tier; // 'webgl2'
   const sums = array(new Float32Array(256));
   const frame = device.frame();
-  frame.dispatch(await device.load(reduce).compute('main'), { values, sums }, 4);
+  frame.dispatch(
+    await device.load(reduce).compute("main"),
+    { values, sums },
+    4,
+  );
   await frame.submit();
   await sums.read(); // what the dispatch wrote
   ```
+
 - **A program** comes from `device.load(manifest)`, which refuses another schema and a feature the
   device lacks. `program.compute(entry, options)` resolves to a cached pipeline, laid out from the
   manifest: the bindings its entries reach, visible to the stages that reach them. `program.render(state)`
@@ -11346,8 +11431,10 @@ await frame.submit(); // console lines print here
   ```ts
   // Decal: a coplanar draw that wins the depth test. A bias on depth32float-stencil8 is refused on WebGL2.
   const decal = await program.render({
-    vertex: 'vs', fragment: 'fs', targets: [format],
-    depth: { format: 'depth32float', bias: { constant: -2 } },
+    vertex: "vs",
+    fragment: "fs",
+    targets: [format],
+    depth: { format: "depth32float", bias: { constant: -2 } },
   });
   ```
 
@@ -11356,19 +11443,38 @@ await frame.submit(); // console lines print here
   // its reference, so neither draw depends on the pass value. Pass 1 writes the reference, 1, where the
   // shape is drawn. A value that changes from draw to draw needs pass.setStencilReference before it.
   const mark = await program.render({
-    vertex: 'vs', fragment: 'fs', targets: [format],
-    depth: { format: 'depth24plus-stencil8', compare: 'always', write: false, stencil: { passOp: 'replace', reference: 1 } },
+    vertex: "vs",
+    fragment: "fs",
+    targets: [format],
+    depth: {
+      format: "depth24plus-stencil8",
+      compare: "always",
+      write: false,
+      stencil: { passOp: "replace", reference: 1 },
+    },
   });
   // Pass 2 keeps the depth and the stencil, and draws where the stencil is not 1.
   const outline = await program.render({
-    vertex: 'vs', fragment: 'fs', targets: [format],
-    depth: { format: 'depth24plus-stencil8', write: false, stencil: { compare: 'not-equal', reference: 1 } },
-  });
-  frame.pass({ color: [{ target: colour }], depth: { target: depthBuffer } }, (pass) => {
-    pass.draw(mark, markBindings, shape);
+    vertex: "vs",
+    fragment: "fs",
+    targets: [format],
+    depth: {
+      format: "depth24plus-stencil8",
+      write: false,
+      stencil: { compare: "not-equal", reference: 1 },
+    },
   });
   frame.pass(
-    { color: [{ target: colour, load: 'load' }], depth: { target: depthBuffer, load: 'load' } },
+    { color: [{ target: colour }], depth: { target: depthBuffer } },
+    (pass) => {
+      pass.draw(mark, markBindings, shape);
+    },
+  );
+  frame.pass(
+    {
+      color: [{ target: colour, load: "load" }],
+      depth: { target: depthBuffer, load: "load" },
+    },
     (pass) => {
       pass.draw(outline, outlineBindings, shape);
     },
@@ -11390,17 +11496,26 @@ await frame.submit(); // console lines print here
 
   ```ts
   const program = device.load(scene);
-  const fine = await program.render({ targets: ['bgra8unorm'], constants: { quality: 3 } });
-  const coarse = await program.render({ targets: ['bgra8unorm'], constants: { quality: 1 } });
-  const step = await program.compute('step', { constants: { iterations: 64 } });
+  const fine = await program.render({
+    targets: ["bgra8unorm"],
+    constants: { quality: 3 },
+  });
+  const coarse = await program.render({
+    targets: ["bgra8unorm"],
+    constants: { quality: 1 },
+  });
+  const step = await program.compute("step", { constants: { iterations: 64 } });
   ```
+
 - For a compute entry whose `@compute([…])` dimensions use an override, `ComputePipeline.workgroupShape`
   is the resolved shape for that pipeline. Select the size in ordinary TypeScript from the input
   shape, then use it both as the override and to calculate dispatch workgroups:
 
   ```ts
   const size = columns >= 4096 ? 256 : 64;
-  const pipeline = await program.compute('reduce', { constants: { WG_SIZE: size } });
+  const pipeline = await program.compute("reduce", {
+    constants: { WG_SIZE: size },
+  });
   const groups = Math.ceil(columns / pipeline.workgroupShape[0]);
   frame.dispatch(pipeline, { input, output }, groups);
   ```
@@ -11412,6 +11527,7 @@ await frame.submit(); // console lines print here
   `compileModule(module, { overrides: { WG_SIZE: size } })` or
   `compileModuleJs(module, { overrides: { WG_SIZE: size } })`; the CPU dispatch uses that shape and
   allocates the scratch array at the selected length.
+
 - **A texture is laid out by the calls that read it.** A texture's bind group layout names a
   `sampleType`, and the manifest gives it with the rest of the binding's resource, computed from
   the calls that read the texture (`reflect()` reports the same word): `depth` for a depth
@@ -11430,10 +11546,13 @@ await frame.submit(); // console lines print here
 
   ```ts
   // The program declares `level: texture_2d<f32>` and reads it with textureLoad alone.
-  const level = device.texture({ size: [width, height], format: 'r32float' });
+  const level = device.texture({ size: [width, height], format: "r32float" });
   const effect = await device.load(program).render({ targets: [format] });
-  frame.pass({ color: [context] }, (pass) => pass.draw(effect, { level }, { count: 3 }));
+  frame.pass({ color: [context] }, (pass) =>
+    pass.draw(effect, { level }, { count: 3 }),
+  );
   ```
+
 - **Bindings go by name.** A draw or a dispatch takes `{ name: value }`: a plain host value
   (Rule 8.21), packed by the binding's layout into buffers the runtime reuses; for a storage
   array with no size, a `Buffer` of the scalars (§65), uploaded on its first use and bound as it
@@ -11461,11 +11580,14 @@ await frame.submit(); // console lines print here
   program's only one of a stage.
 
   ```ts
-  import mesh from './mesh.shade.ts';
-  const pipeline = await device.load(mesh).render({ vertex: 'vs', fragment: 'fs' });
+  import mesh from "./mesh.shade.ts";
+  const pipeline = await device
+    .load(mesh)
+    .render({ vertex: "vs", fragment: "fs" });
   pass.draw(pipeline, { veiw: { viewProj, time } }, geometry);
   //                    ~~~~ tsc: an error at this argument, which names "veiw"
   ```
+
 - **A frame** is one encoder: `frame.dispatch()` and `frame.pass(targets, record)`, a render pass
   into textures or a canvas context, then `submit()`. A host that owns its encoders records with
   `pipeline.dispatch(encoder, …)`, or with `pipeline.dispatch(pass, …, { encoder })` and
@@ -11489,8 +11611,9 @@ await frame.submit(); // console lines print here
   //  ^ refused: dispatch() into a GPUComputePassEncoder needs the encoder that began the pass:
   //    write dispatch(pass, bindings, workgroups, { encoder }).
   ```
+
 - **A pass sets its viewport, scissor and blend constant.** `pass.setViewport(x, y, width, height,
-  minDepth?, maxDepth?)` sets a sub-viewport, and its depth range, which is 0 to 1 when the depths
+minDepth?, maxDepth?)` sets a sub-viewport, and its depth range, which is 0 to 1 when the depths
   are omitted. `pass.setScissorRect(x, y, width, height)` clips the draws that follow to a
   rectangle, which the runtime clips to a `Texture` or canvas target. `pass.setBlendConstant(color)`
   sets the constant that a `constant` blend factor reads. `pass.setStencilReference(reference)`
@@ -11507,36 +11630,36 @@ await frame.submit(); // console lines print here
 
   The render-state names correspond to these WebGPU names:
 
-  | WebGPU name | TypeShade name | Refused by |
-  | --- | --- | --- |
-  | `setViewport` | `RenderPass.setViewport(x, y, width, height, minDepth?, maxDepth?)` | WebGL2: a depth range other than 0 to 1 under `frag_depth` |
-  | `setScissorRect` | `RenderPass.setScissorRect(x, y, width, height)` | none |
-  | `setBlendConstant` | `RenderPass.setBlendConstant(color)` | none |
-  | `setBlendConstant` (pass only in WebGPU) | `RenderState.blendConstant` | none |
-  | `depthCompare` | `RenderState.depth.compare` | none |
-  | `depthWriteEnabled` | `RenderState.depth.write` | none |
-  | `GPUCompareFunction` | `CompareFunction` | none |
-  | `stencilFront`, `stencilBack` | `RenderState.depth.stencil.front`, `RenderState.depth.stencil.back` (the shared face fields apply to both) | none |
-  | `GPUStencilFaceState.compare` | `RenderState.depth.stencil.compare` | none |
-  | `GPUStencilFaceState.failOp`, `depthFailOp`, `passOp` | `RenderState.depth.stencil.failOp`, `depthFailOp`, `passOp` | none |
-  | `GPUStencilOperation` | `StencilOperation` | none |
-  | `stencilReadMask`, `stencilWriteMask` | `RenderState.depth.stencil.readMask`, `writeMask` | none |
-  | `setStencilReference` | `RenderPass.setStencilReference(reference)`, `RenderState.depth.stencil.reference` | none |
-  | `depthBias` | `RenderState.depth.bias.constant` | WebGL2: a non-zero value on a format other than `depth24plus`, `depth32float` and `depth24plus-stencil8` |
-  | `depthBiasSlopeScale` | `RenderState.depth.bias.slopeScale` | WebGL2: a non-zero value on a format other than `depth24plus`, `depth32float` and `depth24plus-stencil8` |
-  | `depthBiasClamp` | `RenderState.depth.bias.clamp` | WebGL2: a non-zero value when the context lacks `EXT_polygon_offset_clamp` |
-  | `GPUMultisampleState.mask` | `RenderState.multisample.mask` | both tiers: a mask other than the default with a count other than 1 |
-  | `loadOp` | `PassTargets.color[].load`, `DepthAttachment.load` | none |
-  | `clearValue` | `PassTargets.color[].clear` | none |
-  | `depthClearValue` | `DepthAttachment.clear` | both tiers: a value outside 0 to 1 |
-  | `storeOp` | `PassTargets.color[].store` | both tiers: `'discard'` on a canvas target |
-  | `depthStoreOp` | `DepthAttachment.store` | none |
-  | `GPUStoreOp` | `'store'` or `'discard'` | none |
-  | `depthReadOnly` | `DepthAttachment.readOnly` | WebGL2: a draw that binds the attachment as a texture |
-  | `stencilClearValue` | `DepthAttachment.stencil.clear` | both tiers: a value outside 0 to 255 |
-  | `stencilLoadOp` | `DepthAttachment.stencil.load` | none |
-  | `stencilStoreOp` | `DepthAttachment.stencil.store` | none |
-  | `stencilReadOnly` | `DepthAttachment.stencil.readOnly` | WebGL2: a draw that binds the attachment as a texture |
+  | WebGPU name                                           | TypeShade name                                                                                             | Refused by                                                                                               |
+  | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+  | `setViewport`                                         | `RenderPass.setViewport(x, y, width, height, minDepth?, maxDepth?)`                                        | WebGL2: a depth range other than 0 to 1 under `frag_depth`                                               |
+  | `setScissorRect`                                      | `RenderPass.setScissorRect(x, y, width, height)`                                                           | none                                                                                                     |
+  | `setBlendConstant`                                    | `RenderPass.setBlendConstant(color)`                                                                       | none                                                                                                     |
+  | `setBlendConstant` (pass only in WebGPU)              | `RenderState.blendConstant`                                                                                | none                                                                                                     |
+  | `depthCompare`                                        | `RenderState.depth.compare`                                                                                | none                                                                                                     |
+  | `depthWriteEnabled`                                   | `RenderState.depth.write`                                                                                  | none                                                                                                     |
+  | `GPUCompareFunction`                                  | `CompareFunction`                                                                                          | none                                                                                                     |
+  | `stencilFront`, `stencilBack`                         | `RenderState.depth.stencil.front`, `RenderState.depth.stencil.back` (the shared face fields apply to both) | none                                                                                                     |
+  | `GPUStencilFaceState.compare`                         | `RenderState.depth.stencil.compare`                                                                        | none                                                                                                     |
+  | `GPUStencilFaceState.failOp`, `depthFailOp`, `passOp` | `RenderState.depth.stencil.failOp`, `depthFailOp`, `passOp`                                                | none                                                                                                     |
+  | `GPUStencilOperation`                                 | `StencilOperation`                                                                                         | none                                                                                                     |
+  | `stencilReadMask`, `stencilWriteMask`                 | `RenderState.depth.stencil.readMask`, `writeMask`                                                          | none                                                                                                     |
+  | `setStencilReference`                                 | `RenderPass.setStencilReference(reference)`, `RenderState.depth.stencil.reference`                         | none                                                                                                     |
+  | `depthBias`                                           | `RenderState.depth.bias.constant`                                                                          | WebGL2: a non-zero value on a format other than `depth24plus`, `depth32float` and `depth24plus-stencil8` |
+  | `depthBiasSlopeScale`                                 | `RenderState.depth.bias.slopeScale`                                                                        | WebGL2: a non-zero value on a format other than `depth24plus`, `depth32float` and `depth24plus-stencil8` |
+  | `depthBiasClamp`                                      | `RenderState.depth.bias.clamp`                                                                             | WebGL2: a non-zero value when the context lacks `EXT_polygon_offset_clamp`                               |
+  | `GPUMultisampleState.mask`                            | `RenderState.multisample.mask`                                                                             | both tiers: a mask other than the default with a count other than 1                                      |
+  | `loadOp`                                              | `PassTargets.color[].load`, `DepthAttachment.load`                                                         | none                                                                                                     |
+  | `clearValue`                                          | `PassTargets.color[].clear`                                                                                | none                                                                                                     |
+  | `depthClearValue`                                     | `DepthAttachment.clear`                                                                                    | both tiers: a value outside 0 to 1                                                                       |
+  | `storeOp`                                             | `PassTargets.color[].store`                                                                                | both tiers: `'discard'` on a canvas target                                                               |
+  | `depthStoreOp`                                        | `DepthAttachment.store`                                                                                    | none                                                                                                     |
+  | `GPUStoreOp`                                          | `'store'` or `'discard'`                                                                                   | none                                                                                                     |
+  | `depthReadOnly`                                       | `DepthAttachment.readOnly`                                                                                 | WebGL2: a draw that binds the attachment as a texture                                                    |
+  | `stencilClearValue`                                   | `DepthAttachment.stencil.clear`                                                                            | both tiers: a value outside 0 to 255                                                                     |
+  | `stencilLoadOp`                                       | `DepthAttachment.stencil.load`                                                                             | none                                                                                                     |
+  | `stencilStoreOp`                                      | `DepthAttachment.stencil.store`                                                                            | none                                                                                                     |
+  | `stencilReadOnly`                                     | `DepthAttachment.stencil.readOnly`                                                                         | WebGL2: a draw that binds the attachment as a texture                                                    |
 
   A scissored user-interface pass sets the rectangle from a layout box. The box may hold
   fractions, so each side is rounded, and the whole attachment is restored before the draws that
@@ -11544,7 +11667,7 @@ await frame.submit(); // console lines print here
 
   ```ts
   const box = panel.getBoundingClientRect();
-  frame.pass({ color: [{ target: colour, load: 'load' }] }, (pass) => {
+  frame.pass({ color: [{ target: colour, load: "load" }] }, (pass) => {
     pass.setScissorRect(
       Math.round(box.x),
       Math.round(box.y),
@@ -11574,24 +11697,33 @@ await frame.submit(); // console lines print here
 
   ```ts
   const glow = await program.render({
-    vertex: 'vs',
-    fragment: 'fs',
+    vertex: "vs",
+    fragment: "fs",
     targets: [
       {
         format,
         blend: {
-          color: { srcFactor: 'constant', dstFactor: 'one-minus-constant', operation: 'add' },
-          alpha: { srcFactor: 'constant', dstFactor: 'one-minus-constant', operation: 'add' },
+          color: {
+            srcFactor: "constant",
+            dstFactor: "one-minus-constant",
+            operation: "add",
+          },
+          alpha: {
+            srcFactor: "constant",
+            dstFactor: "one-minus-constant",
+            operation: "add",
+          },
         },
       },
     ],
     blendConstant: [0.25, 0.5, 0.75, 1],
   });
-  frame.pass({ color: [{ target: colour, load: 'load' }] }, (pass) => {
+  frame.pass({ color: [{ target: colour, load: "load" }] }, (pass) => {
     pass.setBlendConstant([0, 0, 0, 1]);
     pass.draw(glow, sceneBindings, geometry); // the pipeline's constant, 0.25, 0.5, 0.75, 1
   });
   ```
+
 - **A pass attachment stores or discards, and a depth aspect is read-only.** A colour target and a depth attachment take `store`, which is `'store'` or `'discard'`. The default is `'store'`. A discarded attachment reads as zero afterwards on both tiers. On WebGL2 the pass clears it to 0 at its end. That clear may cost the bandwidth that `'discard'` saves on a tile-based or integrated GPU. The cost is not measured on a device yet. A canvas colour target refuses `'discard'`.
 
   A depth attachment takes `readOnly`, `true` or `false`. A read-only aspect takes no `clear`, `load` or `store`. A pipeline that writes depth is refused on a pass whose depth aspect is read-only. Set `depth.write` to `false`. A pipeline that writes stencil is refused on a pass whose stencil aspect is read-only. Set the stencil write mask to 0, or give the attachment `stencil: { readOnly: false }`. The WebGL2 tier refuses a draw that binds the depth attachment of its own pass as a texture. Sample it in a later pass.
@@ -11602,7 +11734,10 @@ await frame.submit(); // console lines print here
   // A discarded depth and stencil. The colour is kept. The depth and the stencil are not read after
   // the pass. The stencil store follows the depth store unless its stencil object sets its own.
   frame.pass(
-    { color: [{ target: colour }], depth: { target: depthBuffer, store: 'discard' } },
+    {
+      color: [{ target: colour }],
+      depth: { target: depthBuffer, store: "discard" },
+    },
     (pass) => {
       pass.draw(scene, sceneBindings, geometry);
     },
@@ -11613,13 +11748,16 @@ await frame.submit(); // console lines print here
   // Translucent pass: depth-tested against the opaque depth, and not written. The depth attachment is
   // read-only, so the pipeline sets write: false.
   const glass = await program.render({
-    vertex: 'vs',
-    fragment: 'fs',
+    vertex: "vs",
+    fragment: "fs",
     targets: [format],
-    depth: { format: 'depth24plus', compare: 'less', write: false },
+    depth: { format: "depth24plus", compare: "less", write: false },
   });
   frame.pass(
-    { color: [{ target: colour, load: 'load' }], depth: { target: depthBuffer, readOnly: true } },
+    {
+      color: [{ target: colour, load: "load" }],
+      depth: { target: depthBuffer, readOnly: true },
+    },
     (pass) => {
       pass.draw(glass, glassBindings, panes);
     },
@@ -11653,7 +11791,7 @@ await frame.submit(); // console lines print here
   does after.
 
   ```ts
-  const hdr = device.texture({ size: [width, height], format: 'rgba16float' });
+  const hdr = device.texture({ size: [width, height], format: "rgba16float" });
   // …a frame draws into it, and is submitted…
   const radiance = await hdr.readFloats(); // r, g, b, a of each texel, row by row
   const halves = await hdr.read(); // the same texels' bytes, 8 to a texel
@@ -11669,7 +11807,7 @@ await frame.submit(); // console lines print here
   the top row first, as many bytes to a texel as the format has, and the channels in the format's
   order. A `bgra8unorm` texel is blue, green, red, alpha. A half-float format takes the half-float
   bits, and the host converts its numbers first. `byteLength` is `width × height × the bytes of a
-  texel`, exactly. The runtime reads the bytes from the `byteOffset` of the view for its
+texel`, exactly. The runtime reads the bytes from the `byteOffset` of the view for its
   `byteLength`, and ignores the element type. It copies them at the call, so the host may reuse its
   array when `write()` returns.
 
@@ -11681,7 +11819,7 @@ await frame.submit(); // console lines print here
   - a `layer` or a `mipLevel` that is no whole number in range, an `origin` or a `size` that is no
     pair of whole numbers, and a region that passes the level;
   - a 3D texture, a multisampled texture and `depth32float` (`write() cannot write a depth32float
-    texture`);
+texture`);
   - the other depth and stencil formats, as "not supported yet", since they have no byte layout
     here (a compressed format takes blocks, change 0186);
   - an `snorm` format on the WebGL2 tier, which its read-back refuses too;
@@ -11733,11 +11871,12 @@ await frame.submit(); // console lines print here
   error on the texture, and the next `read()` or `readFloats()` of the texture rejects with it once.
 
   ```ts
-  const atlas = device.texture({ size: [256, 256, 4], format: 'rgba8unorm' });
+  const atlas = device.texture({ size: [256, 256, 4], format: "rgba8unorm" });
   atlas.write(layer2Bytes, { layer: 2 }); // the whole of layer 2: 256 × 256 × 4 bytes
   atlas.write(tile, { layer: 2, origin: [64, 64], size: [32, 32] }); // a 32 × 32 tile of layer 2
   const layer2 = await atlas.read({ layer: 2 }); // layer 2, tightly packed
   ```
+
 - **A host makes a texture of compressed blocks, and chooses its files before it fetches** (change
   0186). `device.textureCompression` is a read-only list of the families that the device holds, in
   the order `'bc'`, `'etc2'`, `'astc'`, and it is known when `createDevice()` resolves. A family is
@@ -11764,7 +11903,7 @@ await frame.submit(); // console lines print here
   pins its words:
 
   - a format of a family the device does not hold: `texture(): bc7-rgba-unorm is not supported yet on this
-    device (Rule 11.11). It holds astc.` The last sentence names the families that the device holds,
+device (Rule 11.11). It holds astc.` The last sentence names the families that the device holds,
     or says `It holds no compressed format.`, which is all the CPU tier says. A WebGL2 context that has S3TC
     and not the other BC extensions makes BC1 to BC3 and says `It holds part of bc (bc1-rgba-unorm, bc2-rgba-unorm, bc3-rgba-unorm).`;
   - a size that is not in multiples of the block, `storage`, `sampleCount` and `dimension: '3d'`;
@@ -11774,15 +11913,24 @@ await frame.submit(); // console lines print here
   that lacks the family fetches an uncompressed format, which takes 16 times the memory of ASTC 8x8.
 
   ```ts
-  const family = ['astc', 'bc', 'etc2'].find((f) => device.textureCompression.includes(f));
+  const family = ["astc", "bc", "etc2"].find((f) =>
+    device.textureCompression.includes(f),
+  );
   const format = family
-    ? { astc: 'astc-8x8-unorm', bc: 'bc7-rgba-unorm', etc2: 'etc2-rgb8unorm' }[family]
-    : 'rgba8unorm'; // no family: fetch an uncompressed file
-  const rock = device.texture({ size: [2048, 2048], format, mipLevelCount: 12 });
+    ? { astc: "astc-8x8-unorm", bc: "bc7-rgba-unorm", etc2: "etc2-rgb8unorm" }[
+        family
+      ]
+    : "rgba8unorm"; // no family: fetch an uncompressed file
+  const rock = device.texture({
+    size: [2048, 2048],
+    format,
+    mipLevelCount: 12,
+  });
   rock.write(await fetchBlocks(`rock.${family}.0`)); // level 0, whole
   rock.write(await fetchBlocks(`rock.${family}.3`), { mipLevel: 3 });
   rock.write(page, { origin: [512, 256], size: [136, 136] }); // one page of blocks
   ```
+
 - **What a host writes, and what it may leave out.** The JSDoc of `RenderState`, `PassTargets`,
   `Geometry`, `TextureOptions` and `SamplerOptions` gives each field's default, which the API
   reference shows. A plain options object of `device.sampler()` or `device.texture()` that sets a key the options do not take
@@ -11800,24 +11948,32 @@ await frame.submit(); // console lines print here
   Q3). A `Buffer` of any other element there is a `TypeError` naming the field:
 
   ```ts
-  const depth = device.texture({ size: [width, height], format: 'depth24plus' });
+  const depth = device.texture({
+    size: [width, height],
+    format: "depth24plus",
+  });
   const sky = await device.load(skyProgram).render({
     targets: [format],
-    depth: { format: 'depth24plus', compare: 'always', write: false }, // drawn behind everything
+    depth: { format: "depth24plus", compare: "always", write: false }, // drawn behind everything
   });
   const mesh = await device.load(meshProgram).render({
     targets: [format],
-    depth: { format: 'depth24plus' }, // compares 'less' and writes
-    primitive: { cullMode: 'back' },
+    depth: { format: "depth24plus" }, // compares 'less' and writes
+    primitive: { cullMode: "back" },
   });
 
   const frame = device.frame();
   frame.pass({ color: [context], depth }, (pass) => {
     pass.draw(sky, { view }, { count: 3 }); // a full-screen triangle: no vertex buffer
-    pass.draw(mesh, { view, model }, { count: indices.length, vertices, indices });
+    pass.draw(
+      mesh,
+      { view, model },
+      { count: indices.length, vertices, indices },
+    );
   });
   await frame.submit();
   ```
+
 - **Where a draw starts (change 0188).** A `Geometry` of a direct draw takes four optional
   whole numbers, each 0 when omitted. `firstVertex` is the vertex of `vertices` where a draw
   without `indices` starts, counted in vertices of the vertex entry's layout. `firstIndex` is the
@@ -11860,10 +12016,11 @@ await frame.submit(); // console lines print here
   has it. Without it, WebGL2 draws a rebased copy of the indices. The CPU tier reads the indices
   itself. The rebased copy, the CPU tier and the flat-input path refuse an index plus `baseVertex`
   below 0 when the pass runs. They use the text `geometry.baseVertex ${n} gives the index ${i} a
-  value below 0.` The flat-input path is the one without `WEBGL_provoking_vertex`, and it turns
+value below 0.` The flat-input path is the one without `WEBGL_provoking_vertex`, and it turns
   the indices also when the extension exists. With the extension and no flat-input path, the
   driver owns an index below 0. Rule 11.11 holds the rule. An indirect record gives the same
   four members (next item).
+
 - **A draw that reads its counts from a record (change 0185).** A `Geometry` may give
   `{ indirect, offset? }` in place of `count` and `instances`. `indirect` is a `Buffer<u32>` that
   holds one draw record, and `offset` is the element of `indirect` where the record starts (0 when
@@ -11872,7 +12029,9 @@ await frame.submit(); // console lines print here
 
   ```ts
   frame.dispatch(cull, { clusters, view, record }, groups);
-  frame.pass(targets, (pass) => pass.draw(rocks, bindings, { indirect: record }));
+  frame.pass(targets, (pass) =>
+    pass.draw(rocks, bindings, { indirect: record }),
+  );
   await frame.submit();
   ```
 
@@ -11899,7 +12058,7 @@ await frame.submit(); // console lines print here
   - an `indirect` that is not a `Buffer<u32>`:
     `geometry.indirect takes a Buffer<u32>. Got ${value}.` or `Got a Buffer of ${element}.`
   - a `Buffer` of another owner: `geometry.indirect belongs to ${a}, and a draw of ${b} takes the
-    Buffers of ${b}.` A `Device` takes the `Buffer`s of `device.array()`, and the default
+Buffers of ${b}.` A `Device` takes the `Buffer`s of `device.array()`, and the default
     owner takes those of `array()`.
   - a disposed `Buffer`: `geometry.indirect: this Buffer was disposed; make a new one with array().`
   - an `offset` that is not a whole number of 0 or more:
@@ -11908,7 +12067,7 @@ await frame.submit(); // console lines print here
     `geometry.offset ${offset}: the record takes ${n} elements, and the Buffer has ${length}.`
   - a record `Buffer` that the same draw binds as a storage `Buffer` that its fragment entry writes:
     `geometry.indirect is also binding "${name}". WebGPU cannot read a record from a buffer that the
-    same draw binds as storage, so pass another Buffer.` A read-only storage or uniform binding of
+same draw binds as storage, so pass another Buffer.` A read-only storage or uniform binding of
     the same `Buffer` is not refused. Another draw of the same pass that binds the record as
     `read_write` storage is a WebGPU validation error that this check does not see.
 
@@ -11930,7 +12089,7 @@ await frame.submit(); // console lines print here
     not seen. It draws the first vertex, first index, base vertex and first instance of the record.
     It refuses the counts past the vertex buffer or the index buffer when the pass runs, with the
     text of the CPU tier for a direct draw, for example `The indexed draw reads 3 indices from 4,
-    past the index buffer's 6.` The pool rounds up the size of its buffer, so a slice of an index
+past the index buffer's 6.` The pool rounds up the size of its buffer, so a slice of an index
     buffer that passes the end by less than the rounding is not seen.
   - **WebGL2** takes the host copy of the `Buffer` when `draw()` records, and then draws, when the
     pass runs, as the direct draw does with the same numbers: the same uniform for the first
@@ -11961,6 +12120,7 @@ await frame.submit(); // console lines print here
   the CPU tier throws (V2 of the I2 record of change 0185). The escape hatch `RenderPipeline.draw` takes the same `Geometry`, with and
   without `host.encoder`. This form has no run of records in one call, and it takes no host
   `GPUBuffer` as `indirect`: `RenderPass.raw` (Rule 11.17) is the escape hatch.
+
 - **The console.** `load(m, { console: true })` selects `m.console` or `m.variants.console` without
   an emitter or IR. Only `m.console` enables recording by default; an optional variant remains
   quiet. `console: false` disables recording in either form. A program loaded to record binds a console buffer for each dispatch and draw, and
@@ -11975,7 +12135,9 @@ await frame.submit(); // console lines print here
   lines takes the count.
 
   ```ts
-  const device = await createDevice({ console: (event) => captured.push(event) });
+  const device = await createDevice({
+    console: (event) => captured.push(event),
+  });
   // …
   const { console: buffers } = await frame.submit();
   for (const { entry, lines, dropped } of buffers)
@@ -11994,7 +12156,7 @@ It remains readable after `await device.dispose()` or device loss as historical 
 handles remain on the documented escape hatches; the snapshot contains none.
 
 ```ts
-import { buildInfo, createDevice } from 'typeshade/runtime';
+import { buildInfo, createDevice } from "typeshade/runtime";
 
 const device = await createDevice();
 const information = { build: buildInfo, device: device.info };
@@ -12030,9 +12192,9 @@ Disposal waits for captured calls; new calls after disposal starts are refused.
 
 ```ts
 const dev = await createDevice({
-  prefer: ['webgpu'],
+  prefer: ["webgpu"],
   limits: { maxStorageBufferBindingSize: 256 * 1024 * 1024 },
-  features: ['shader-f16'],
+  features: ["shader-f16"],
 });
 ```
 
@@ -12048,7 +12210,7 @@ Use `configure()` for the default owner; its existing late-change refusals remai
 enabling it. The host can turn recording on for one loaded program:
 
 ```ts
-import { createDevice } from 'typeshade/runtime';
+import { createDevice } from "typeshade/runtime";
 
 const device = await createDevice();
 const program = device.load(brick, { console: true });
@@ -12066,8 +12228,8 @@ Selecting a variant changes neither the manifest nor the next load's default.
 takes it as a plug-in, so a host that does not pass it ships no emitter:
 
 ```ts
-import { createDevice } from 'typeshade/runtime';
-import { repack } from 'typeshade/emit';
+import { createDevice } from "typeshade/runtime";
+import { repack } from "typeshade/emit";
 
 const device = await createDevice({ emit: repack });
 const program = device.load(brick, { console: true }); // recorded, though the build did not record
@@ -12099,12 +12261,12 @@ the `GPUDevice`, the `WebGL2RenderingContext` or `null` on the CPU tier. `create
 frame, a pass and a draw are as the program runtime has them. They are a transitional layer.
 
 ```ts
-import { createDevice } from 'typeshade/runtime';
-import scene from './scene.shade.ts';
+import { createDevice } from "typeshade/runtime";
+import scene from "./scene.shade.ts";
 
-const device = await createDevice({ prefer: ['webgpu'], programs: [scene] });
+const device = await createDevice({ prefer: ["webgpu"], programs: [scene] });
 const program = device.load(scene);
-const step = await program.compute('step');
+const step = await program.compute("step");
 const particles = device.array(new Float32Array(1024 * 4));
 const frame = device.frame();
 frame.dispatch(step, { params: { dt: 0.016 }, particles }, 16);
@@ -12243,11 +12405,24 @@ whole program. A refusal is `TS8099`, not supported yet, unless a rule names ano
 snippets below use these types:
 
 ```ts
-class P { x: f32 = 0.; y: f32 = 0.; }
-class B { c: P = new P(); }
-function id(p: P): P { return p; }
-function pick(p: P, q: P): P { return q.x > p.x ? q : p; }
-function mk(v: f32): P { const p = new P(); p.x = v; return p; }
+class P {
+  x: f32 = 0;
+  y: f32 = 0;
+}
+class B {
+  c: P = new P();
+}
+function id(p: P): P {
+  return p;
+}
+function pick(p: P, q: P): P {
+  return q.x > p.x ? q : p;
+}
+function mk(v: f32): P {
+  const p = new P();
+  p.x = v;
+  return p;
+}
 ```
 
 1. **A second name is the same place.** `const q = p`, `let q = p`, `const q = ps[i]`,
@@ -12264,7 +12439,7 @@ export function f(): f32 {
   let i = 1;
   const q = ps[i];
   i = 0;
-  q.x = 9.;
+  q.x = 9;
   return ps[1].x; // 9., as in JavaScript
 }
 ```
@@ -12282,7 +12457,7 @@ export function f(): f32 {
 // rule 2: accepted. `a` is a local that the function does not use after the store.
 export function f(): f32 {
   const a = new P();
-  a.x = 3.;
+  a.x = 3;
   const xs: array<P, 2> = [new P(), new P()];
   xs[1] = a;
   return xs[1].x;
@@ -12318,7 +12493,7 @@ export function f(): f32 {
 // accepted: rule 3. `mk(3.)` builds its result and stores it nowhere else.
 export function f(): f32 {
   const xs: array<P, 2> = [new P(), new P()];
-  xs[0] = mk(3.);
+  xs[0] = mk(3);
   return xs[0].x;
 }
 ```
@@ -12337,7 +12512,7 @@ export function f(): f32 {
    where the function, after that declaration, writes no object and only reads the `const`. A
    `let`, and a `const` where the function writes an object after the declaration, is `TS8099`:
    `"c" would name an object that "pick(a, b)" gives back, which may already have a name, and the
-   function writes an object after that`. A call that is read directly, `pick(a, b).x`, is no
+function writes an object after that`. A call that is read directly, `pick(a, b).x`, is no
    declaration and no refusal.
 
 ```ts
@@ -12345,7 +12520,7 @@ export function f(): f32 {
 export function f(): f32 {
   const a = new P();
   const b = new P();
-  b.x = 2.;
+  b.x = 2;
   const c = pick(a, b);
   return c.x;
 }
@@ -12357,7 +12532,7 @@ export function f(): f32 {
   const a = new P();
   const b = new P();
   const c = pick(a, b);
-  c.x = 1.;
+  c.x = 1;
   return a.x;
 }
 ```
@@ -12365,7 +12540,7 @@ export function f(): f32 {
 5. **A place that a second name names stays that place while the name is read.** A statement
    that assigns the place, or a holder of it, is `TS8099` where the function reads the name after
    it, or in a loop that holds the statement. The sentence says `"q" names "ps[0]", and this
-   statement puts another object there while "q" is still used`. The right side of such a
+statement puts another object there while "q" is still used`. The right side of such a
    statement is read before the place is assigned, so `ps[i] = { x: p.x + 1., y: p.y }` is no
    refusal for `const p = ps[i]`.
 
@@ -12395,12 +12570,21 @@ export function f(): f32 {
 
 ```ts
 // accepted: rule 6. Nothing in the program writes a `Ship` or a `Details`.
-class Ship { x: f32 = 0.; }
-class Details { ship: Ship; constructor(ship: Ship) { this.ship = ship; } }
+class Ship {
+  x: f32 = 0;
+}
+class Details {
+  ship: Ship;
+  constructor(ship: Ship) {
+    this.ship = ship;
+  }
+}
 class Scene {
   ship: Ship = new Ship();
   details: Details;
-  constructor() { this.details = new Details(this.ship); }
+  constructor() {
+    this.details = new Details(this.ship);
+  }
 }
 export function f(): f32 {
   const s = new Scene();
@@ -12410,14 +12594,25 @@ export function f(): f32 {
 
 ```ts
 // TS8099: rule 6 does not apply. `drift` writes a `Ship`, so the store is refused again.
-class Ship { x: f32 = 0.; }
-class Details { ship: Ship; constructor(ship: Ship) { this.ship = ship; } }
+class Ship {
+  x: f32 = 0;
+}
+class Details {
+  ship: Ship;
+  constructor(ship: Ship) {
+    this.ship = ship;
+  }
+}
 class Scene {
   ship: Ship = new Ship();
   details: Details;
-  constructor() { this.details = new Details(this.ship); }
+  constructor() {
+    this.details = new Details(this.ship);
+  }
 }
-function drift(s: Ship): void { s.x += 1.; }
+function drift(s: Ship): void {
+  s.x += 1;
+}
 export function f(): f32 {
   const s = new Scene();
   return s.details.ship.x + s.ship.x;
@@ -12433,12 +12628,12 @@ refused before and is accepted now, by rule 1, because a name of an element writ
 // accepted: example 1. `p` is read before the new object is put in its place.
 export function f(): f32 {
   const ps: array<P, 2> = [new P(), new P()];
-  ps[0].x = 2.;
-  ps[0].y = 3.;
+  ps[0].x = 2;
+  ps[0].y = 3;
   const i = 0;
   const p = ps[i];
-  ps[i] = { x: p.x + p.y * 2., y: p.y };
-  return ps[0].x * 10. + ps[0].y; // 83.
+  ps[i] = { x: p.x + p.y * 2, y: p.y };
+  return ps[0].x * 10 + ps[0].y; // 83.
 }
 ```
 
@@ -12448,7 +12643,7 @@ export function f(): f32 {
   const ps: array<P, 2> = [new P(), new P()];
   const i = 1;
   const p = ps[i];
-  p.x = 9.;
+  p.x = 9;
   return ps[i].x; // 9., as in JavaScript
 }
 ```
@@ -12457,13 +12652,13 @@ Example 2 is the second snippet of rule 2 above.
 
 **A copy.** The language adds no copy construct. A copy is a name JavaScript has:
 
-| Written | Gives | Section |
-| --- | --- | --- |
-| `xs.slice()` with no argument, on numbers or vectors | a new array | §63 |
-| `structuredClone(v)` of a struct that is no class, or of an array with a size | a deep copy | §10 |
-| `{ ...p }` of a struct with no object field | a new object | §16 |
-| `[...xs]` alone | `TS8013`; the sentence ends `…, or xs.slice() for a copy of the whole array.` | §18 |
-| `new P(p.x, p.y)`, or a `clone()` the class writes | a new instance | §26 |
+| Written                                                                       | Gives                                                                         | Section |
+| ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ------- |
+| `xs.slice()` with no argument, on numbers or vectors                          | a new array                                                                   | §63     |
+| `structuredClone(v)` of a struct that is no class, or of an array with a size | a deep copy                                                                   | §10     |
+| `{ ...p }` of a struct with no object field                                   | a new object                                                                  | §16     |
+| `[...xs]` alone                                                               | `TS8013`; the sentence ends `…, or xs.slice() for a copy of the whole array.` | §18     |
+| `new P(p.x, p.y)`, or a `clone()` the class writes                            | a new instance                                                                | §26     |
 
 Two forms are `TS8099`, not supported yet (change 0142, stage 3): `structuredClone` of an
 instance of a class, and `xs.slice()` of an array of objects. Each sentence says what to write
@@ -12476,11 +12671,11 @@ parameter handed on as itself, `this` where a method may write it, or a value no
 
 - a read-only resource, a `uniform<T>` or a `storage<T>` with no `"read_write"`:
   `"bump" writes its parameter "p", the caller's object (p: Cell), and "src" is a read-only
-  resource. Write "declare const src: storage<array<Cell>, "read_write">" to write to it.`
+resource. Write "declare const src: storage<array<Cell>, "read_write">" to write to it.`
 - an expression that may be an object that has a name, handed to a parameter that the callee
   writes, `nudge(pick(a, a))`: `"nudge" writes its parameter "p", and "pick(a, a)" may be an
-  object that already has a name. Passing it on from an expression is not supported yet
-  (change 0142, stage 2): name it first, const r = pick(a, a), and pass r.` A `const` of a call
+object that already has a name. Passing it on from an expression is not supported yet
+(change 0142, stage 2): name it first, const r = pick(a, a), and pass r.` A `const` of a call
   of a function whose every `return` names one parameter is the same place (rule 1), so
   `const r = id(a)` and `nudge(r)` is accepted.
 
@@ -12488,11 +12683,11 @@ parameter handed on as itself, `this` where a method may write it, or a value no
 which is what a method that changes its object already is, and each target spells it its own
 way:
 
-| | WGSL | GLSL ES 3.00 | CPU (oracle, generated code, debugger) |
-| --- | --- | --- | --- |
-| the parameter | `r: ptr<function, Ray>`; `r: ptr<storage, Ray, read_write>` for a storage element | `inout Ray r` | a copy in |
-| a read and a write in the body | `(*r).origin = …` | `r.origin = …` | the copy |
-| the call | `advance(&rays[id.x], 2.0)` | `advance(r, 2.0)` | stored back into the place on return |
+|                                | WGSL                                                                              | GLSL ES 3.00      | CPU (oracle, generated code, debugger) |
+| ------------------------------ | --------------------------------------------------------------------------------- | ----------------- | -------------------------------------- |
+| the parameter                  | `r: ptr<function, Ray>`; `r: ptr<storage, Ray, read_write>` for a storage element | `inout Ray r`     | a copy in                              |
+| a read and a write in the body | `(*r).origin = …`                                                                 | `r.origin = …`    | the copy                               |
+| the call                       | `advance(&rays[id.x], 2.0)`                                                       | `advance(r, 2.0)` | stored back into the place on return   |
 
 A function whose calls pass places in more than one address space is compiled once for each on
 WGSL, as a method is. A reference to a storage element or to a field or element of a local
@@ -12574,7 +12769,7 @@ export function mul(out: array<f32>, a: array<f32>, b: array<f32>): void {
 
 export function relu(out: array<f32>, x: array<f32>): void {
   for (let i: u32 = 0; i < out.length; i++) {
-    out[i] = max(x[i], 0.);
+    out[i] = max(x[i], 0);
   }
 }
 ```
@@ -12582,9 +12777,9 @@ export function relu(out: array<f32>, x: array<f32>): void {
 Use `device.fuse()` for a device owner (§69). It needs no registration import, and it runs in order until the page runs `import 'typeshade/fuse'`, which installs the planner (change 0196). The named `fuse` API remains available for default-owner arrays:
 
 ```ts
-import { array } from 'typeshade/runtime';
-import { fuse } from 'typeshade/fuse';
-import { add, mul, relu } from './ops.shade.ts';
+import { array } from "typeshade/runtime";
+import { fuse } from "typeshade/fuse";
+import { add, mul, relu } from "./ops.shade.ts";
 
 const [a, b, c] = [xs, ys, zs].map((v) => array(v)); // three Buffer<f32> of n elements
 const out = array(new Float32Array(n));
@@ -12621,21 +12816,21 @@ the `_fp64` guard is bound under `'float'` and absent under `'integer'`.
 
 A call that cannot be recorded throws a `TypeError` that names it, since it would run before the calls recorded earlier. An entry call (§67) is recorded too, and it forms a group of its own in the plan (fact F8): no kernel call joins it and it joins none. An entry call with an indirect count, `{ indirect, offset? }` (§67, change 0075), is recorded the same way. The plan reads its counts array as a read of the call, so the call runs after the last call before it that wrote the array, and its counts can be what an earlier call of the same plan wrote. A kernel call that passes a held length, `{ array, length, offset? }` (§65, change 0094), is recorded too, and the plan reads its held length as a read and a write of the call: it runs after the last call before it that wrote the word, and a later call that reads the word sees the new length. A kernel call whose loop reads its trip count from an array (§65, change 0094) runs after the last call before it that wrote that array, as for any array it reads, so `gather(count, list, xs, out)` after a push that leaves the new length in `count` dispatches from that length, on the device, with nothing read back between the calls. A `fuse` called in the body joins the scope that is open and returns the report of that scope. A body that throws leaves nothing to run, and `fuse` rejects with its error. These are the wordings, with the names of your own call in place of `add`, `out` and `blur`:
 
-| Refused                                   | Wording                                                                                                                                                                      |
-| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| a body that is not a function             | `fuse(): takes the body of the scope as a function; got the string "add".`                                                                                                   |
-| an `async` body                           | `fuse(): the body is synchronous, and this one is not. A call made after an await runs outside the scope. Remove async, and await the promise that fuse() returns.`          |
-| a kernel call that writes a host array    | `add(): parameter "out" is a Float32Array, and a call inside fuse() writes only a Buffer. fuse() reads nothing back. Pass array(...), or call add() outside fuse().`          |
-| a call with the wrong number of arguments | `add() takes 3 arguments; got 2.`                                                                                                                                            |
-| a kernel function that makes its result (§65; change 0114, S5) | `render(): returns the array it makes, "out", and a call inside fuse() that makes its result is not supported yet. Call render() outside fuse().` |
-| an entry call that takes a host array (§67) | `blur(): binding "t" is a Float32Array, and a call inside fuse() takes a storage array with no size only as a Buffer. Pass array(...), or call blur() outside fuse().`      |
-| an entry call that writes a host value (§67) | `blur(): binding "sink" is a Float32Array, and a call inside fuse() writes only a Buffer. fuse() reads nothing back. Pass array(...), or call blur() outside fuse().`      |
-| a draw (§67)                              | `fs(): a draw cannot run inside fuse(), which records kernel calls only. Call it outside fuse().`                                                                            |
-| `read()` of a `Buffer`                    | `read(): a read of a Buffer cannot run inside fuse(), which records kernel calls only. Call it outside fuse().`                                                              |
-| `set()` of a `Buffer`                     | `set(): a set of a Buffer cannot run inside fuse(), which records kernel calls only. Call it outside fuse().`                                                                |
-| `dispose()` of a `Buffer`                 | `dispose(): the dispose of a Buffer cannot run inside fuse(), which records kernel calls only. Call it outside fuse().`                                                      |
-| any other use of the kernel queue         | `the kernel queue: a call that joins it cannot run inside fuse(), which records kernel calls only. Call it outside fuse().` Or `a call that waits on it`, in the same words. |
-| the device changes while the scope runs   | `fuse(): the device changed while the scope ran.` An `Error`, which rejects `fuse`.                                                                                          |
+| Refused                                                        | Wording                                                                                                                                                                      |
+| -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| a body that is not a function                                  | `fuse(): takes the body of the scope as a function; got the string "add".`                                                                                                   |
+| an `async` body                                                | `fuse(): the body is synchronous, and this one is not. A call made after an await runs outside the scope. Remove async, and await the promise that fuse() returns.`          |
+| a kernel call that writes a host array                         | `add(): parameter "out" is a Float32Array, and a call inside fuse() writes only a Buffer. fuse() reads nothing back. Pass array(...), or call add() outside fuse().`         |
+| a call with the wrong number of arguments                      | `add() takes 3 arguments; got 2.`                                                                                                                                            |
+| a kernel function that makes its result (§65; change 0114, S5) | `render(): returns the array it makes, "out", and a call inside fuse() that makes its result is not supported yet. Call render() outside fuse().`                            |
+| an entry call that takes a host array (§67)                    | `blur(): binding "t" is a Float32Array, and a call inside fuse() takes a storage array with no size only as a Buffer. Pass array(...), or call blur() outside fuse().`       |
+| an entry call that writes a host value (§67)                   | `blur(): binding "sink" is a Float32Array, and a call inside fuse() writes only a Buffer. fuse() reads nothing back. Pass array(...), or call blur() outside fuse().`        |
+| a draw (§67)                                                   | `fs(): a draw cannot run inside fuse(), which records kernel calls only. Call it outside fuse().`                                                                            |
+| `read()` of a `Buffer`                                         | `read(): a read of a Buffer cannot run inside fuse(), which records kernel calls only. Call it outside fuse().`                                                              |
+| `set()` of a `Buffer`                                          | `set(): a set of a Buffer cannot run inside fuse(), which records kernel calls only. Call it outside fuse().`                                                                |
+| `dispose()` of a `Buffer`                                      | `dispose(): the dispose of a Buffer cannot run inside fuse(), which records kernel calls only. Call it outside fuse().`                                                      |
+| any other use of the kernel queue                              | `the kernel queue: a call that joins it cannot run inside fuse(), which records kernel calls only. Call it outside fuse().` Or `a call that waits on it`, in the same words. |
+| the device changes while the scope runs                        | `fuse(): the device changed while the scope ran.` An `Error`, which rejects `fuse`.                                                                                          |
 
 **When the plan runs.** When the body returns, the plan runs as one item of the kernel queue, at the place `fuse` was called (Rule 11.8). The calls made before it have run. A call or a `read()` made after `fuse` was called sees what the plan wrote, whether or not the promise of `fuse` has resolved. The promise resolves to the report when the plan has run, and rejects with the first error. Every recorded call is checked before the first one runs, as a call outside a scope is (a value that does not fit, an array shorter than a loop writes, one `Buffer` as two parameters), so a call that fails its check fails the plan before any call has run. The error rejects the promise of each recorded call, and stays on each `Buffer` they write, for `read()` to throw, as the error of a failed call outside a scope does.
 
@@ -12659,34 +12854,34 @@ The facts read a method call's accesses through the object it is called on (Rule
 
 **What stays apart, and how the report says it.** A call that does not join the group before it starts a group of its own, and the `why` of that group says in your names which fact failed. Its words are `a and b run as two dispatches because` and a reason, where `a` is the call that the fact fails against and `b` the call that stands apart. An access is given as the compiler words it for `TS8070` (§65): the access as you wrote it, and the one-based line of its statement. These are all the reasons:
 
-| Fact                  | The reason, after `a and b run as two dispatches because`                                         |
-| --------------------- | ------------------------------------------------------------------------------------------------- |
-| F1                    | `b takes a texture` (change 0077: a texture call runs in a group of its own)                      |
-| F1                    | `b pushes onto an array` (change 0078: its count, scan and store are one item of the plan)        |
-| F1                    | `b takes a Map or a Set` (change 0080: its records are applied in the order of a sequential run)   |
-| F1                    | `b stores into an array after its loops` (change 0094: its loops and its stores are one item)     |
-| F1                    | `b pushes after a held length` (change 0094: its count, scan and store read and write the word)   |
+| Fact                  | The reason, after `a and b run as two dispatches because`                                                                                                                                 |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| F1                    | `b takes a texture` (change 0077: a texture call runs in a group of its own)                                                                                                              |
+| F1                    | `b pushes onto an array` (change 0078: its count, scan and store are one item of the plan)                                                                                                |
+| F1                    | `b takes a Map or a Set` (change 0080: its records are applied in the order of a sequential run)                                                                                          |
+| F1                    | `b stores into an array after its loops` (change 0094: its loops and its stores are one item)                                                                                             |
+| F1                    | `b pushes after a held length` (change 0094: its count, scan and store read and write the word)                                                                                           |
 | F1                    | `b reads its trip count from an array` (change 0094: its range entry and its loop's indirect dispatch are one item; `dispatches` counts each once, and the group's `indirect` is not set) |
-| F1                    | `b was built without typeshade({ fuse: true })`                                                   |
-| F1                    | `b has more than one loop`                                                                        |
-| F1                    | `b scatters`                                                                                      |
-| F1                    | `` b has a loop with a `continue` ``                                                              |
-| F1                    | `b has a loop that runs no iteration`                                                             |
-| F1 (the earlier call) | the same words about `a`, when `a` is the call that fails                                         |
-| F6                    | `a reduces`                                                                                       |
-| F2                    | `the trip counts differ (1000 and 999)`                                                           |
-| F2                    | `the loops start at different indices (0 and 1)`                                                  |
-| F2                    | `the loops step by different amounts (1 and 2)`                                                   |
-| F3                    | `` b reads `t[i - 1]` (line 9) ``                                                                 |
-| F3                    | `` a writes `out[2 * i]` (line 4) ``                                                              |
-| F3                    | `` b reads `t` other than at its loop's counter ``, when the compiler has no words for the access |
-| F4                    | `b writes an array a also writes`                                                                 |
-| F4                    | `b writes an array a reads`                                                                       |
-| F4                    | `they see one array as array<f32> in a and array<vec2<f32>> in b`                                 |
-| F5                    | `one dispatch would bind 9 storage buffers, and the device allows 8`                              |
-| F7                    | `workgroup size 64 of quad() differs from 128 of scale()`                                         |
-| F7                    | `workgroup size 128 of scale() differs from the tree size 256 of total()`                         |
-| the fused entry       | `the fused entry could not be built: ` and the reason                                             |
+| F1                    | `b was built without typeshade({ fuse: true })`                                                                                                                                           |
+| F1                    | `b has more than one loop`                                                                                                                                                                |
+| F1                    | `b scatters`                                                                                                                                                                              |
+| F1                    | `` b has a loop with a `continue` ``                                                                                                                                                      |
+| F1                    | `b has a loop that runs no iteration`                                                                                                                                                     |
+| F1 (the earlier call) | the same words about `a`, when `a` is the call that fails                                                                                                                                 |
+| F6                    | `a reduces`                                                                                                                                                                               |
+| F2                    | `the trip counts differ (1000 and 999)`                                                                                                                                                   |
+| F2                    | `the loops start at different indices (0 and 1)`                                                                                                                                          |
+| F2                    | `the loops step by different amounts (1 and 2)`                                                                                                                                           |
+| F3                    | ``b reads `t[i - 1]` (line 9)``                                                                                                                                                           |
+| F3                    | ``a writes `out[2 * i]` (line 4)``                                                                                                                                                        |
+| F3                    | ``b reads `t` other than at its loop's counter``, when the compiler has no words for the access                                                                                           |
+| F4                    | `b writes an array a also writes`                                                                                                                                                         |
+| F4                    | `b writes an array a reads`                                                                                                                                                               |
+| F4                    | `they see one array as array<f32> in a and array<vec2<f32>> in b`                                                                                                                         |
+| F5                    | `one dispatch would bind 9 storage buffers, and the device allows 8`                                                                                                                      |
+| F7                    | `workgroup size 64 of quad() differs from 128 of scale()`                                                                                                                                 |
+| F7                    | `workgroup size 128 of scale() differs from the tree size 256 of total()`                                                                                                                 |
+| the fused entry       | `the fused entry could not be built: ` and the reason                                                                                                                                     |
 
 Three reasons are whole sentences, with no `a and b run as two dispatches because` before them. `WebGL2 runs the calls apart` is the reason of each group but the first on WebGL2. `b runs on the CPU, ` followed by the function's own reason (`prefix runs on the CPU, a loop of it runs on the CPU (TS8070)`) is the reason of a function that runs on the CPU. The host view's comment of that function gives a plain sentence in its place, with no code (§64). `b runs apart from a, which runs on the CPU` (or `on WebGL2`) is the reason of a call that would join a group on WebGPU after a call that ran on another tier. The first group has none of these reasons, and neither has a group on the CPU tier whose function lowers.
 
@@ -12706,7 +12901,7 @@ Hand-built report groups must supply their actual count; CPU groups supply zero.
 
 ```ts
 interface FuseReport {
-  readonly tier: 'webgpu' | 'webgl2' | 'cpu';
+  readonly tier: "webgpu" | "webgl2" | "cpu";
   readonly dispatches: number;
   readonly submissions: number;
   readonly webgpuScratch?: {
@@ -12718,7 +12913,7 @@ interface FuseReport {
   readonly groups: readonly {
     readonly calls: readonly string[];
     readonly fused: boolean;
-    readonly tier: 'webgpu' | 'webgl2' | 'cpu';
+    readonly tier: "webgpu" | "webgl2" | "cpu";
     readonly dispatches: number;
     readonly why?: string;
     readonly workgroupShapes?: readonly (readonly [number, number, number])[];
@@ -12726,7 +12921,11 @@ interface FuseReport {
     readonly indirect?: true;
   }[];
   readonly inOrder?: true;
-  readonly chunk?: { readonly key: string; readonly units: number; readonly elapsedMs: number };
+  readonly chunk?: {
+    readonly key: string;
+    readonly units: number;
+    readonly elapsedMs: number;
+  };
 }
 ```
 
@@ -12743,8 +12942,8 @@ interface FuseReport {
 **WebGPU scratch storage.** Every new runtime report includes `webgpuScratch` (change 0128).
 Its four counters describe the plan's actual scratch buffer acquisitions:
 
-| Counter          | Meaning                                                                    |
-| ---------------- | -------------------------------------------------------------------------- |
+| Counter          | Meaning                                                                     |
+| ---------------- | --------------------------------------------------------------------------- |
 | `allocations`    | New WebGPU storage buffers acquired for scratch arrays.                     |
 | `allocatedBytes` | The sum of those new buffers' descriptor sizes.                             |
 | `reuses`         | Existing storage buffers borrowed from the owner's pool for scratch arrays. |
@@ -12774,7 +12973,27 @@ allocations. This is an illustrative count, not a memory-usage or performance me
 **The GPU time.** When the device has the `timestamp-query` feature, each group that ran on WebGPU has `gpuTime`: the GPU time of its compute passes, in nanoseconds, as the device measured it. The feature is requested when the adapter reports it, and a device without it runs the same plan with no `gpuTime` on any group, which is not 0. A group on WebGL2 or on the CPU tier has none, and neither has a group whose timestamps could not be read, or whose submission held more than 2,048 passes. The time of a group is the sum of its passes; gaps between passes are in no group's time, and the browser may round each timestamp to a coarser step. The report of a scope that runs one fused group on such a device reads:
 
 ```json
-{"tier":"webgpu","dispatches":1,"submissions":1,"groups":[{"calls":["add","mul","relu"],"fused":true,"tier":"webgpu","workgroupShapes":[[64,1,1]],"gpuTime":412800,"dispatches":1}],"webgpuScratch":{"allocations":0,"allocatedBytes":0,"reuses":0,"reusedBytes":0}}
+{
+  "tier": "webgpu",
+  "dispatches": 1,
+  "submissions": 1,
+  "groups": [
+    {
+      "calls": ["add", "mul", "relu"],
+      "fused": true,
+      "tier": "webgpu",
+      "workgroupShapes": [[64, 1, 1]],
+      "gpuTime": 412800,
+      "dispatches": 1
+    }
+  ],
+  "webgpuScratch": {
+    "allocations": 0,
+    "allocatedBytes": 0,
+    "reuses": 0,
+    "reusedBytes": 0
+  }
+}
 ```
 
 **Scratch arrays.** `scope.scratch(length)` makes a handle for an intermediate that you never read. A kernel call takes it where it takes an `array<f32>`. `scope.scratch(n, 'i32')` and `scope.scratch(n, 'u32')` make an `array<i32>` and an `array<u32>`. `scope.scratch(n, 'vec4f')` makes an `array<vec4f>` of `n` vectors, which is `4 × n` numbers of the `Float32Array` the handle holds. It holds zeros when the plan starts, as a new buffer does.
@@ -12785,18 +13004,18 @@ allocations. This is an illustrative count, not a memory-usage or performance me
 - A scratch array is a `Buffer`, a `Buffer<vec4f>` for `'vec4f'` (change 0138, Amendment A10, slice 1). `read()` rejects with a `TypeError`, and `set()`, `resize()`, `at()` and `needsUpdate` throw one. `dispose()` does nothing, since the plan frees the array. A kernel call that takes it outside the body that made it, or after the plan has run, is a `TypeError`. So is an entry call (§67) that takes it, and a draw (§67) that takes it. An entry call in the body that takes a scratch array is refused, since only a kernel call may take one: the words are those of a kernel call, `blur(): binding "t" is a scratch array. Only the kernel calls in the body of the fuse() scope that made it may take it.`
 - A `Buffer` from `array()` keeps its buffer and its write inside a fused group, so the host can read it after the scope.
 
-| Refused                                                  | Wording                                                                                                                                                                                                                                                                                                                           |
-| -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `read()`                                                 | `read(): this is a scratch array, which the host never reads. Make it with array() to read it after the scope.`                                                                                                                                                                                                                |
-| `set()`, `resize()`, `at()`, `needsUpdate`               | `set(): this is a scratch array, which the host never reads or writes. Make it with array() to use it after the scope.` The same wording names `resize()`, `at()` and `needsUpdate`.                                                                                                                                           |
-| a call outside the body that made it                     | `add(): parameter "t" is a scratch array. Only the kernel calls in the body of the fuse() scope that made it may take it.`                                                                                                                                                                                                        |
-| a call after the plan has run                            | `add(): parameter "t" is a scratch array of a fuse() scope whose plan has run. A scratch array lives only until its plan has run.`                                                                                                                                                                                                |
-| an entry call or a draw (§67) that takes it              | `blur(): binding "t" is a scratch array of a fuse() scope whose plan has run. A scratch array lives only until its plan has run.` A draw has its own name there. A draw made before the plan has run gets `fs(): binding "t" is a scratch array. Only the kernel calls in the body of the fuse() scope that made it may take it.` |
-| `scratch()` after the body returned                      | `scratch(): the body of this fuse() scope has returned. Make a scratch array while the body runs, and use it there.`                                                                                                                                                                                                              |
-| a length that is not a whole number from 0 to 4294967295 | `scratch(): takes a length that is a whole number from 0 to 4294967295; got the string "8".`                                                                                                                                                                                                                                      |
-| an element other than `'f32'`, `'i32'`, `'u32'` or `'vec4f'` | `scratch(): the element is 'f32', 'i32', 'u32' or 'vec4f'; got the string "f16".`                                                                                                                                                                                                                                                          |
-| an empty scratch array in a call                         | `add(): parameter "t" (array<f32>): got an empty array, which WebGPU cannot bind.`                                                                                                                                                                                                                                                |
-| one element type where a parameter takes another         | `add(): parameter "t" (array<f32>): got a scratch array of i32 numbers, which only an array<i32> takes.` A `'vec4f'` array gets `add(): parameter "t" (array<f32>): got a scratch array of vec4f, which only an array<vec4f> takes.`.                                                                                                                                                                                                                          |
+| Refused                                                      | Wording                                                                                                                                                                                                                                                                                                                           |
+| ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `read()`                                                     | `read(): this is a scratch array, which the host never reads. Make it with array() to read it after the scope.`                                                                                                                                                                                                                   |
+| `set()`, `resize()`, `at()`, `needsUpdate`                   | `set(): this is a scratch array, which the host never reads or writes. Make it with array() to use it after the scope.` The same wording names `resize()`, `at()` and `needsUpdate`.                                                                                                                                              |
+| a call outside the body that made it                         | `add(): parameter "t" is a scratch array. Only the kernel calls in the body of the fuse() scope that made it may take it.`                                                                                                                                                                                                        |
+| a call after the plan has run                                | `add(): parameter "t" is a scratch array of a fuse() scope whose plan has run. A scratch array lives only until its plan has run.`                                                                                                                                                                                                |
+| an entry call or a draw (§67) that takes it                  | `blur(): binding "t" is a scratch array of a fuse() scope whose plan has run. A scratch array lives only until its plan has run.` A draw has its own name there. A draw made before the plan has run gets `fs(): binding "t" is a scratch array. Only the kernel calls in the body of the fuse() scope that made it may take it.` |
+| `scratch()` after the body returned                          | `scratch(): the body of this fuse() scope has returned. Make a scratch array while the body runs, and use it there.`                                                                                                                                                                                                              |
+| a length that is not a whole number from 0 to 4294967295     | `scratch(): takes a length that is a whole number from 0 to 4294967295; got the string "8".`                                                                                                                                                                                                                                      |
+| an element other than `'f32'`, `'i32'`, `'u32'` or `'vec4f'` | `scratch(): the element is 'f32', 'i32', 'u32' or 'vec4f'; got the string "f16".`                                                                                                                                                                                                                                                 |
+| an empty scratch array in a call                             | `add(): parameter "t" (array<f32>): got an empty array, which WebGPU cannot bind.`                                                                                                                                                                                                                                                |
+| one element type where a parameter takes another             | `add(): parameter "t" (array<f32>): got a scratch array of i32 numbers, which only an array<i32> takes.` A `'vec4f'` array gets `add(): parameter "t" (array<f32>): got a scratch array of vec4f, which only an array<vec4f> takes.`.                                                                                             |
 
 **A reduction at the end.** `total(xs)` is the reduction of §65, `s += x` over the elements of `xs`. As the last call of a scope it takes the calls before it into its loop. `add(t, a, b); mul(u, t, c); sum = total(u)` is one loop dispatch, in which each iteration computes `t[i]` and `u[i]` and then adds `u[i]`. The folds of the partials and the result of the call are the ones the call has outside a scope (Rule 7.2), so the sum is the same bits on every tier. The loop makes one partial for each 256 iterations, and a dispatch folds 256 partials into one. The loop's dispatch and each dispatch that folds a level are in the plan's one submission. They share one device buffer of partials, each level has a uniform of its own, and the same submission copies the folded value, and the result of the call is made from that copy. With 1,000 elements that is four partials and one fold, so the report says 2 dispatches and 1 submission. With 70,000 elements it is 274 partials and two folds, so the report says 3 dispatches and 1 submission. A reduction called outside a scope is one submission in the same way.
 
@@ -12828,11 +13047,11 @@ call you queue after the chunk is in neither its plan nor its time. A plan with 
 above and does not wait for the fence. `fuse(body)` of `typeshade/fuse` takes no
 chunk. These are the refusals, each a `TypeError` that rejects the promise:
 
-| Refused                                         | Wording                                                                                                                        |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| a `key` that is not a non-empty string          | `Device #1.fuse(): chunk.key takes a non-empty string that names the kernel loop.`                                             |
-| `units` that is not a whole number of 1 or more | `Device #1.fuse(): chunk.units takes a whole number of 1 or more.`                                                             |
-| a chunked plan inside another `fuse()` body     | `the kernel queue: a call that joins it cannot run inside fuse(), which records kernel calls only. Call it outside fuse().`    |
+| Refused                                         | Wording                                                                                                                     |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| a `key` that is not a non-empty string          | `Device #1.fuse(): chunk.key takes a non-empty string that names the kernel loop.`                                          |
+| `units` that is not a whole number of 1 or more | `Device #1.fuse(): chunk.units takes a whole number of 1 or more.`                                                          |
+| a chunked plan inside another `fuse()` body     | `the kernel queue: a call that joins it cannot run inside fuse(), which records kernel calls only. Call it outside fuse().` |
 
 **Not yet.** A group fuses calls at the same index, one loop each. A stencil, a gather, a strided write and a function with two loops stay apart. WebGL2 does not fuse: change 0058 planned a fused group that writes one array there, and it is not built. A scratch array holds a number or a `vec4f`; a `vec2f`, a `vec3f`, an integer vector or a struct element is a later change, and so is a view over part of an array.
 
@@ -12851,7 +13070,14 @@ over `Buffer`s (§65), alone or inside a `fuse` body:
 
 ```ts
 import { fuse } from "typeshade/fuse";
-import { fill, add, relu, sumAxis, exclusiveScan, compact } from "typeshade/algorithms";
+import {
+  fill,
+  add,
+  relu,
+  sumAxis,
+  exclusiveScan,
+  compact,
+} from "typeshade/algorithms";
 import { fillUniform } from "typeshade/random";
 
 await fuse(() => {
@@ -12872,16 +13098,16 @@ Each function writes every element of its output (Rule 8.23), so a pooled array 
 `histogram` is the one exception, which adds into the bins it is given. An array parameter is an
 `array<f32>` unless the row says otherwise.
 
-| Group            | Functions                                                                                                                                                           | Contract                                                                                                                                                                                                                                                                                                                                  |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Copy and fill    | `copy(out, x)`, `fill(out, value)`, `sequence(out, start, step)`                                                                                                    | One loop at `i`. `sequence` writes `start + f32(i) * step`.                                                                                                                                                                                                                                                                              |
-| Binary maps      | `add`, `sub`, `mul`, `div` as `(out, a, b)`; `scale(out, x, k)`                                                                                                     | One loop at `i`.                                                                                                                                                                                                                                                                                                                         |
-| Unary maps       | `abs`, `neg`, `sqrt`, `rsqrt`, `exp`, `log`, `expm1`, `log1p`, `floor`, `ceil`, `round`, `sign`, `sin`, `cos`, `tan`, `tanh`, `sigmoid`, `relu` as `(out, x)`; `clip(out, x, lo, hi)` | One loop at `i`. `expm1` and `log1p` keep a series where `\|x\| < 0.01`; `sigmoid` reaches `exp` through the non-positive side. In the shader module each is `<op>Map` (`absMap`), since a kernel function cannot carry a builtin's name; the host face exports it under the builtin's name (change 0072, Amendment 1). |
-| Whole reductions | `sum(x): f32`, `max(x): f32`, `min(x): f32`                                                                                                                         | A kernel function with a result, folded in Rule 7.2's one tree order on every tier. `max` and `min` start from the lowest and the highest finite `f32`. In the shader module they are `sum`, `maxAll` and `minAll`.                                                                                                                      |
-| Axis reductions  | `sumAxis`, `meanAxis`, `prodAxis`, `maxAxis`, `minAxis`, `argMaxAxis`, `argMinAxis` as `(out, x, axis: u32, inner: u32)`                                            | `x` is read as `[outer, axis, inner]`. One loop at `i` over `out`, each element a serial fold in ascending `k`. `argMaxAxis` and `argMinAxis` write the index as `f32`, the first maximum or minimum winning a tie.                                                                                                                         |
-| Scan             | `inclusiveScan(out, x, sums)`, `exclusiveScan(out, x, sums)` over `array<u32>`                                                                                       | Two loops of one kernel function, with no barrier (change 0072, Amendment 1): the first writes the sum of each block of `x` into `sums`, the caller's scratch of at least one element; the second writes each element's prefix within its block plus the sums of the blocks before it. The block is `ceil(x.length / sums.length)`, so a `sums` of about `sqrt(n)` elements costs about `2 n sqrt(n)` reads. Both loops run on WebGL2; their `x.length` and `sums.length` reads use element counts supplied by the call. |
-| Compaction       | `compact(out, x, flags: array<u32>, offsets: array<u32>)`                                                                                                           | The elements whose flag is 1, in their order, where `offsets` is the exclusive scan of `flags`; 0 past the count of kept elements. Written as a gather at `i`, the source found by a binary search over `offsets[k] + flags[k]`, since a scatter to `offsets[i]` runs on the CPU only (Rule 8.22, R3). It also runs on WebGL2, using the supplied element count for `x.length`. |
-| Histogram        | `histogram(bins: array<u32>, x, lo, hi)`                                                                                                                            | Adds the count of `x` in each of `bins.length` equal bins over `[lo, hi)` into `bins`, a value outside clamped to the edge bins. Each add is an atomic on WebGPU and a plain add in iteration order on the CPU tier; the WebGL2 tier does not support a kernel function's atomic add yet, so the call falls to the next tier (Rule 11.8). The caller zeroes `bins`.                         |
+| Group            | Functions                                                                                                                                                                             | Contract                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Copy and fill    | `copy(out, x)`, `fill(out, value)`, `sequence(out, start, step)`                                                                                                                      | One loop at `i`. `sequence` writes `start + f32(i) * step`.                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| Binary maps      | `add`, `sub`, `mul`, `div` as `(out, a, b)`; `scale(out, x, k)`                                                                                                                       | One loop at `i`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| Unary maps       | `abs`, `neg`, `sqrt`, `rsqrt`, `exp`, `log`, `expm1`, `log1p`, `floor`, `ceil`, `round`, `sign`, `sin`, `cos`, `tan`, `tanh`, `sigmoid`, `relu` as `(out, x)`; `clip(out, x, lo, hi)` | One loop at `i`. `expm1` and `log1p` keep a series where `\|x\| < 0.01`; `sigmoid` reaches `exp` through the non-positive side. In the shader module each is `<op>Map` (`absMap`), since a kernel function cannot carry a builtin's name; the host face exports it under the builtin's name (change 0072, Amendment 1).                                                                                                                                                                                                  |
+| Whole reductions | `sum(x): f32`, `max(x): f32`, `min(x): f32`                                                                                                                                           | A kernel function with a result, folded in Rule 7.2's one tree order on every tier. `max` and `min` start from the lowest and the highest finite `f32`. In the shader module they are `sum`, `maxAll` and `minAll`.                                                                                                                                                                                                                                                                                                      |
+| Axis reductions  | `sumAxis`, `meanAxis`, `prodAxis`, `maxAxis`, `minAxis`, `argMaxAxis`, `argMinAxis` as `(out, x, axis: u32, inner: u32)`                                                              | `x` is read as `[outer, axis, inner]`. One loop at `i` over `out`, each element a serial fold in ascending `k`. `argMaxAxis` and `argMinAxis` write the index as `f32`, the first maximum or minimum winning a tie.                                                                                                                                                                                                                                                                                                      |
+| Scan             | `inclusiveScan(out, x, sums)`, `exclusiveScan(out, x, sums)` over `array<u32>`                                                                                                        | Two loops of one kernel function, with no barrier (change 0072, Amendment 1): the first writes the sum of each block of `x` into `sums`, the caller's scratch of at least one element; the second writes each element's prefix within its block plus the sums of the blocks before it. The block is `ceil(x.length / sums.length)`, so a `sums` of about `sqrt(n)` elements costs about `2 n sqrt(n)` reads. Both loops run on WebGL2; their `x.length` and `sums.length` reads use element counts supplied by the call. |
+| Compaction       | `compact(out, x, flags: array<u32>, offsets: array<u32>)`                                                                                                                             | The elements whose flag is 1, in their order, where `offsets` is the exclusive scan of `flags`; 0 past the count of kept elements. Written as a gather at `i`, the source found by a binary search over `offsets[k] + flags[k]`, since a scatter to `offsets[i]` runs on the CPU only (Rule 8.22, R3). It also runs on WebGL2, using the supplied element count for `x.length`.                                                                                                                                          |
+| Histogram        | `histogram(bins: array<u32>, x, lo, hi)`                                                                                                                                              | Adds the count of `x` in each of `bins.length` equal bins over `[lo, hi)` into `bins`, a value outside clamped to the edge bins. Each add is an atomic on WebGPU and a plain add in iteration order on the CPU tier; the WebGL2 tier does not support a kernel function's atomic add yet, so the call falls to the next tier (Rule 11.8). The caller zeroes `bins`.                                                                                                                                                      |
 
 **The planner's facts.** Every map writes `out` at `i` and reads its inputs at `i`, so a chain of
 maps is one dispatch (F3), and a whole reduction joins a chain as its last call (F6). An axis
@@ -12932,13 +13158,13 @@ export function jitter(out: array<f32>, seed: u32): void {
 }
 ```
 
-| Face   | Functions                                                              | Contract                                                                                                                                                                                                        |
-| ------ | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Device | `xorshift32(state: u32): u32`                                          | One step of xorshift32 (shifts 13, 17, 5). A zero state stays zero, and the caller seeds with a non-zero word.                                                                                                  |
-| Device | `hash32(x: u32): u32`                                                  | A 32-bit integer finaliser, the `lowbias32` constants (`x ^= x >> 16; x *= 0x7feb352d; x ^= x >> 15; x *= 0x846ca68b; x ^= x >> 16`), for a stateless draw from an index. `hash32(0)` is 0.                     |
-| Device | `uniform(word: u32): f32`                                              | The 24 high bits of `word` as an `f32` in `[0, 1)`: `f32(word >> 8) / 2^24`, exact in f32, so the same word is the same number on every tier.                                                                   |
+| Face   | Functions                                                              | Contract                                                                                                                                                                                                               |
+| ------ | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Device | `xorshift32(state: u32): u32`                                          | One step of xorshift32 (shifts 13, 17, 5). A zero state stays zero, and the caller seeds with a non-zero word.                                                                                                         |
+| Device | `hash32(x: u32): u32`                                                  | A 32-bit integer finaliser, the `lowbias32` constants (`x ^= x >> 16; x *= 0x7feb352d; x ^= x >> 15; x *= 0x846ca68b; x ^= x >> 16`), for a stateless draw from an index. `hash32(0)` is 0.                            |
+| Device | `uniform(word: u32): f32`                                              | The 24 high bits of `word` as an `f32` in `[0, 1)`: `f32(word >> 8) / 2^24`, exact in f32, so the same word is the same number on every tier.                                                                          |
 | Host   | `fillUniform(out, seed: u32)`, `fillWords(out: array<u32>, seed: u32)` | Kernel functions. Element `i` is `uniform(hash32(seed ^ i))` and `hash32(seed ^ i)`, so the result depends on the seed and the index only, not on the tier or the dispatch shape. Element `i = seed` draws the word 0. |
-| Host   | `generator(seed: u32): () => number`                                   | Plain JavaScript, the same `hash32` and `uniform` of the baked face over a counter from 0, so a host-side shuffle and a device-side draw from one seed agree bit for bit (decision D5). The seed is a 32-bit word. |
+| Host   | `generator(seed: u32): () => number`                                   | Plain JavaScript, the same `hash32` and `uniform` of the baked face over a counter from 0, so a host-side shuffle and a device-side draw from one seed agree bit for bit (decision D5). The seed is a 32-bit word.     |
 
 **The host face.** Host code imports the same subpath; the three helpers are there too, as
 functions that run on the CPU (§64), and `fillUniform`, `fillWords` and `generator` beside them.
@@ -12969,7 +13195,7 @@ export function labels(pixels: array<u32>, seen: Set<u32>): u32 {
 
 export function lookup(keys: array<u32>, last: Map<u32, f32>, out: array<f32>) {
   for (let i: u32 = 0; i < keys.length; i++) {
-    out[i] = last.has(keys[i]) ? last.get(keys[i])! : -1.;
+    out[i] = last.has(keys[i]) ? last.get(keys[i])! : -1;
   }
 }
 ```
@@ -13132,14 +13358,17 @@ In a binding of an entry (§67) and in a kernel function's array with no size (�
 its id, a number, and a `Record` the array of its values in id order. This is the open
 deviation D1 of change 0081. The call converts parameters, results and collection keys.
 
-
 **Numeric keys.** A numeric `Record` is also an array on every target. Its host value has
 numeric object properties. Computed enum member names are accepted in its object literal:
 
 ```ts
 "use typeshade";
 
-enum Lane { Blue = 2, Red = 0, Green = 1 }
+enum Lane {
+  Blue = 2,
+  Red = 0,
+  Green = 1,
+}
 export function weight(k: Lane, by: Record<Lane, f32>): f32 {
   const gain: Record<0 | 1 | 2, f32> = { 2: 0.5, 0: 1.5, 1: 1.0 };
   return by[k] * gain[k];
@@ -13157,6 +13386,7 @@ names the parameter. `Map<string, V>` and `Set<string>` remain refused.
 The complete example is `examples/hosts/string-keys-record/string-keys-record.shade.ts`, with
 its caller in `examples/hosts/string-keys-record/host.ts`. It runs on WebGPU, WebGL2 and the CPU
 tier. `examples/hosts/host-set-unique/host.ts` also calls a kernel with string-keyed collections.
+
 ## 76. Optional values: `T | undefined`, `T | null` and three states
 
 A union of two or more GPU types, `f32 | vec3`, is held as `{ tag: u32, m0, m1, … }` in the
@@ -13202,7 +13432,7 @@ a sentinel value such as `1e20` instead, which no checker tests.
 type Curve = (x: f32) => f32 | undefined;
 
 function root(x: f32): f32 | undefined {
-  if (x < 0.) {
+  if (x < 0) {
     return undefined;
   }
   return sqrt(x);
@@ -13217,7 +13447,7 @@ function sampleOr(f: Curve, x: f32, fallback: f32): f32 {
 }
 
 export function probe(x: f32): f32 {
-  return sampleOr(root, x, 0.) + (root(x) ?? 1.);
+  return sampleOr(root, x, 0) + (root(x) ?? 1);
 }
 ```
 
@@ -13277,21 +13507,21 @@ vector, a matrix, an array with a size or a struct.`
 
 **Where an optional value may stand.**
 
-| Position | |
-| --- | --- |
-| a `let` or `const` in a function body, with or without a type annotation | allowed |
-| a parameter of a function that is not an entry and not a kernel function, of a method, of a local function | allowed |
-| the result of such a function, written or inferred (§14, Rule 8.19) | allowed |
-| the parameters and the result of a function-typed parameter (§14, Rule 8.18) | allowed |
-| a field of a class, an interface or a type literal, a parameter property included, `f: T \| undefined` or `f?: T`, the struct in function scope | allowed (change 0093) |
-| an array element, `array<f32 \| undefined, 4>`, the array in function scope | allowed (change 0093); `(f32 \| undefined)[]` is the array with no size `array<f32 \| undefined>` (§20, change 0114), refused for its element as that array is |
-| an optional parameter `x?: T` on a helper, a method, a static function, a constructor, a local function, a function-typed parameter's type and an arrow function written as an argument | allowed (change 0093): `x` is `T \| undefined`, and a call may omit it |
-| `x?: T` on an entry point or on a kernel function, `x?: T = d`, a required parameter after an optional one | refused (`TS8020`) |
-| a struct with an optional field, or an array of optionals, as a uniform or storage binding, a workgroup or private module variable, a module constant or an override | refused (`TS8002`) at the declaration, naming the field (change 0093) |
-| the same as an entry point's parameter or result, a vertex or fragment IO struct, or as a kernel function's parameter, a storage array's element, a `Map` or `Set` value | refused (`TS8002`) at the parameter or the result, naming the field (change 0093) |
-| a kernel function's result, directly or through a struct's field | refused (`TS8002`) at the result type, naming the field; the remedy names a `u32` flag in an array the function writes, or a struct with a `found: u32` field (#792) |
-| an enum member, a `Map` value, a `Record` value | refused (`TS8002`) |
-| an exported helper's parameter or result, on the host (§64), a struct with an optional field, an array of optionals and an optional parameter included | no host value |
+| Position                                                                                                                                                                                |                                                                                                                                                                      |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| a `let` or `const` in a function body, with or without a type annotation                                                                                                                | allowed                                                                                                                                                              |
+| a parameter of a function that is not an entry and not a kernel function, of a method, of a local function                                                                              | allowed                                                                                                                                                              |
+| the result of such a function, written or inferred (§14, Rule 8.19)                                                                                                                     | allowed                                                                                                                                                              |
+| the parameters and the result of a function-typed parameter (§14, Rule 8.18)                                                                                                            | allowed                                                                                                                                                              |
+| a field of a class, an interface or a type literal, a parameter property included, `f: T \| undefined` or `f?: T`, the struct in function scope                                         | allowed (change 0093)                                                                                                                                                |
+| an array element, `array<f32 \| undefined, 4>`, the array in function scope                                                                                                             | allowed (change 0093); `(f32 \| undefined)[]` is the array with no size `array<f32 \| undefined>` (§20, change 0114), refused for its element as that array is       |
+| an optional parameter `x?: T` on a helper, a method, a static function, a constructor, a local function, a function-typed parameter's type and an arrow function written as an argument | allowed (change 0093): `x` is `T \| undefined`, and a call may omit it                                                                                               |
+| `x?: T` on an entry point or on a kernel function, `x?: T = d`, a required parameter after an optional one                                                                              | refused (`TS8020`)                                                                                                                                                   |
+| a struct with an optional field, or an array of optionals, as a uniform or storage binding, a workgroup or private module variable, a module constant or an override                    | refused (`TS8002`) at the declaration, naming the field (change 0093)                                                                                                |
+| the same as an entry point's parameter or result, a vertex or fragment IO struct, or as a kernel function's parameter, a storage array's element, a `Map` or `Set` value                | refused (`TS8002`) at the parameter or the result, naming the field (change 0093)                                                                                    |
+| a kernel function's result, directly or through a struct's field                                                                                                                        | refused (`TS8002`) at the result type, naming the field; the remedy names a `u32` flag in an array the function writes, or a struct with a `found: u32` field (#792) |
+| an enum member, a `Map` value, a `Record` value                                                                                                                                         | refused (`TS8002`)                                                                                                                                                   |
+| an exported helper's parameter or result, on the host (§64), a struct with an optional field, an array of optionals and an optional parameter included                                  | no host value                                                                                                                                                        |
 
 Function scope is the type of a local, a parameter, a function's result or a function-typed
 parameter's parameter or result, or a field or an element of one of these. One struct
@@ -13336,8 +13566,8 @@ class Hit {
 function make(x: f32): Hit {
   const h = new Hit(); // h.n and h.r start absent
   h.t = x;
-  if (x > 0.) {
-    h.n = vec2(x, 1.); // present
+  if (x > 0) {
+    h.n = vec2(x, 1); // present
   }
   return h;
 }
@@ -13415,14 +13645,14 @@ D2, a recorded divergence, Rule 7.2); its sentence names the copy to test: `TS80
 
 **The operators.**
 
-| Written | Lowered |
-| --- | --- |
-| `v ?? d` | `select(d, v.value, v.present)`; an `if` when `d` writes, so `d` runs only when `v` is absent (Rule 7.9), and when `d` is costly (change 0097, §31); `d` optional makes the result optional (`a ?? b ?? 1e3`) |
-| `o?.f`, `o?.xy`, `o?.[i]` | an optional of the member, `{ value: o.value.f, present: o.present }`; the member of an absent `o` is its zero, and the flag alone says what the result is |
-| `v === undefined`, `v !== undefined` | `!v.present`, `v.present` |
-| `v === x`, `x` a `T` | `v.present && v.value == x`; `!==` is its negation |
-| `v === w`, both optional | equal flags and, when both are present, equal values: two absent values are equal |
-| `v ??= d` | `if (!v.present) { v = d; }` |
+| Written                              | Lowered                                                                                                                                                                                                       |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `v ?? d`                             | `select(d, v.value, v.present)`; an `if` when `d` writes, so `d` runs only when `v` is absent (Rule 7.9), and when `d` is costly (change 0097, §31); `d` optional makes the result optional (`a ?? b ?? 1e3`) |
+| `o?.f`, `o?.xy`, `o?.[i]`            | an optional of the member, `{ value: o.value.f, present: o.present }`; the member of an absent `o` is its zero, and the flag alone says what the result is                                                    |
+| `v === undefined`, `v !== undefined` | `!v.present`, `v.present`                                                                                                                                                                                     |
+| `v === x`, `x` a `T`                 | `v.present && v.value == x`; `!==` is its negation                                                                                                                                                            |
+| `v === w`, both optional             | equal flags and, when both are present, equal values: two absent values are equal                                                                                                                             |
+| `v ??= d`                            | `if (!v.present) { v = d; }`                                                                                                                                                                                  |
 
 Both comparisons apply where `===` applies to `T` (§27, §52): on a vector the result is a
 vector of bools picked by the flag through `select`, and on a struct, an array or a matrix the
@@ -13487,22 +13717,22 @@ TypeScript accepts, a recorded divergence (Rule 7.2).
 
 **Refused, each in one sentence with the edit to write.**
 
-| Written | Sentence |
-| --- | --- |
-| `v * 2.`, `f(v)`, `return v` in a function returning `f32`, `xs[v]`, `p.x` on `p: P \| undefined`, where nothing narrowed `v` | `TS8003 "v" is "f32 \| undefined" here, and "*" takes an f32. Test it first, "if (v !== undefined)", or give the absent case a value, "v ?? 0.".` The phrase after `and` names the position: `argument 1 of "f" takes`, `the result here is`, `".x" needs`, `an index needs`. The remedy's value is the zero as the author writes it: `0.`, `0`, `false`, `vec2()`, `P()` |
-| `if (v)`, `v && …`, `!v`, `while (v)`, `v ? a : b` | `TS8003 A condition is a bool, and "v" is "f32 \| undefined". Write "v !== undefined".`; for a `bool \| undefined`, `Write "v === true", or "v ?? false".` |
-| `v!` | `TS8003 "v!" asserts that "v" is there, which a shader cannot check. Test it, "if (v !== undefined)", or give the absent case a value, "v ?? 0.".` |
-| `undefined` where no optional is expected (`return undefined;` in a function returning `f32`) | `TS8003 "undefined" is the absent value of an optional type, "T \| undefined", and nothing here declares one (Rule 7.10). Write it where a "T \| undefined" is expected: a result, a local or a parameter declared so.`, on the statement for a `return`, where TypeScript puts its TS2322 |
-| `x === undefined` on an `x: f32` | `TS8003 "x" is an f32, which is always there, so comparing it with undefined is never true. Declare it "f32 \| undefined" if it may be absent, or drop the test.` |
-| `o?.m()`, `f?.()` | `TS8099 "?." before a call tests a function value, and a shader has none. Test the object first, "if (o !== undefined)", and call it there.` |
-| `v ?? w` with `v: f32 \| undefined` and `w: i32` | `TS8003 "??" gives f32 from "v" and i32 from "w", and a value has one type.` (`v ?? 1` takes the literal as an `f32`, as an argument does, §13) |
-| `x ??= d` on an `x: f32` | `TS8003 "??=" assigns an optional local or parameter when it is absent, and "x" is an f32.` |
-| `h.k * 2.`, `return h.k` in a function returning `f32`, `let y: f32 = h.k`, `y = h.k`, `s += h.k`, `sqrt(h.k)`, `vec2(h.k, 1.)`, where nothing narrowed the path (change 0093) | `TS8003 "h.k" is "f32 \| undefined" here, and the result here is an f32. Test it first, "if (h.k !== undefined)", or give the absent case a value, "h.k ?? 0.".` A call or any other expression that gives an optional reads `"f(x)" is "f32 \| undefined" here, …, "if (it !== undefined)", …, "it ?? 0.".`; `if (h.k)` is the condition sentence with the path, and `h.k!` the `v!` sentence |
-| `xs[0] * 2.` on an `array<f32 \| undefined, 4>` (change 0093) | `TS8003 "xs[0]" is "f32 \| undefined" here, and "*" takes an f32. Take it in a const first, "const x = xs[0]; if (x !== undefined)", or give the absent case a value, "xs[0] ?? 0.".` |
-| `t?: texture_2d<f32>` as a field or a parameter (change 0093) | `TS8002 "t?" on "Q" would hold a texture_2d<f32> and a flag saying whether it is there, and an optional holds what a function-scope struct field may: a scalar, a vector, a matrix, an array with a size or a struct.`; `parameter "t?"` for a parameter |
-| `w?: f32` on an entry point, `k?: f32` on a kernel function, `k?: f32 = 1.`, a required `x: f32` after `k?: f32` (change 0093) | `TS8020`, on the parameter: `An entry's parameters come from the pipeline, not from a call, so "w" cannot be optional. Write "w: T".`; `A kernel function's parameters come from the host, not from a call, so "k" cannot be optional. Write "k: T".`; `"k?: T = d" gives "k" two fillers: a parameter is optional, or has a default, not both (TypeScript's TS1015). Write "k?: T" or "k: T = d".`; `"x" is required and follows the optional parameter "k": a required parameter cannot follow an optional one (TypeScript's TS1016). Write "x?: T", or move it before "k".` |
-| `plain(x: f32)` handed to `f: (x?: f32) => f32`; `(x?: f32) => …` handed to `f: (x: f32) => f32` (change 0093) | `TS8003 "plain" takes f32 for argument 1, where "(x?: f32) => f32" passes f32 \| undefined, so it cannot be "f" of "apply".`; `TS8003 "x" is written f32 \| undefined, and "(x: f32) => f32" passes f32.` |
-| a struct with an optional field, or an array of optionals, as a binding, a module variable, a module constant, an override, an entry's parameter or result, or a kernel function's parameter (change 0093) | `TS8002 "U" holds "w: f32 \| undefined", a value and a flag saying whether it is there, which a local, a parameter, a function's result, a struct field or an array element may hold; a binding may not. Carry a u32 flag beside the value, "f32".`, the position phrase and the path as above |
+| Written                                                                                                                                                                                                    | Sentence                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `v * 2.`, `f(v)`, `return v` in a function returning `f32`, `xs[v]`, `p.x` on `p: P \| undefined`, where nothing narrowed `v`                                                                              | `TS8003 "v" is "f32 \| undefined" here, and "*" takes an f32. Test it first, "if (v !== undefined)", or give the absent case a value, "v ?? 0.".` The phrase after `and` names the position: `argument 1 of "f" takes`, `the result here is`, `".x" needs`, `an index needs`. The remedy's value is the zero as the author writes it: `0.`, `0`, `false`, `vec2()`, `P()`                                                                                                                                                                                                      |
+| `if (v)`, `v && …`, `!v`, `while (v)`, `v ? a : b`                                                                                                                                                         | `TS8003 A condition is a bool, and "v" is "f32 \| undefined". Write "v !== undefined".`; for a `bool \| undefined`, `Write "v === true", or "v ?? false".`                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `v!`                                                                                                                                                                                                       | `TS8003 "v!" asserts that "v" is there, which a shader cannot check. Test it, "if (v !== undefined)", or give the absent case a value, "v ?? 0.".`                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `undefined` where no optional is expected (`return undefined;` in a function returning `f32`)                                                                                                              | `TS8003 "undefined" is the absent value of an optional type, "T \| undefined", and nothing here declares one (Rule 7.10). Write it where a "T \| undefined" is expected: a result, a local or a parameter declared so.`, on the statement for a `return`, where TypeScript puts its TS2322                                                                                                                                                                                                                                                                                     |
+| `x === undefined` on an `x: f32`                                                                                                                                                                           | `TS8003 "x" is an f32, which is always there, so comparing it with undefined is never true. Declare it "f32 \| undefined" if it may be absent, or drop the test.`                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `o?.m()`, `f?.()`                                                                                                                                                                                          | `TS8099 "?." before a call tests a function value, and a shader has none. Test the object first, "if (o !== undefined)", and call it there.`                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `v ?? w` with `v: f32 \| undefined` and `w: i32`                                                                                                                                                           | `TS8003 "??" gives f32 from "v" and i32 from "w", and a value has one type.` (`v ?? 1` takes the literal as an `f32`, as an argument does, §13)                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `x ??= d` on an `x: f32`                                                                                                                                                                                   | `TS8003 "??=" assigns an optional local or parameter when it is absent, and "x" is an f32.`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `h.k * 2.`, `return h.k` in a function returning `f32`, `let y: f32 = h.k`, `y = h.k`, `s += h.k`, `sqrt(h.k)`, `vec2(h.k, 1.)`, where nothing narrowed the path (change 0093)                             | `TS8003 "h.k" is "f32 \| undefined" here, and the result here is an f32. Test it first, "if (h.k !== undefined)", or give the absent case a value, "h.k ?? 0.".` A call or any other expression that gives an optional reads `"f(x)" is "f32 \| undefined" here, …, "if (it !== undefined)", …, "it ?? 0.".`; `if (h.k)` is the condition sentence with the path, and `h.k!` the `v!` sentence                                                                                                                                                                                 |
+| `xs[0] * 2.` on an `array<f32 \| undefined, 4>` (change 0093)                                                                                                                                              | `TS8003 "xs[0]" is "f32 \| undefined" here, and "*" takes an f32. Take it in a const first, "const x = xs[0]; if (x !== undefined)", or give the absent case a value, "xs[0] ?? 0.".`                                                                                                                                                                                                                                                                                                                                                                                          |
+| `t?: texture_2d<f32>` as a field or a parameter (change 0093)                                                                                                                                              | `TS8002 "t?" on "Q" would hold a texture_2d<f32> and a flag saying whether it is there, and an optional holds what a function-scope struct field may: a scalar, a vector, a matrix, an array with a size or a struct.`; `parameter "t?"` for a parameter                                                                                                                                                                                                                                                                                                                       |
+| `w?: f32` on an entry point, `k?: f32` on a kernel function, `k?: f32 = 1.`, a required `x: f32` after `k?: f32` (change 0093)                                                                             | `TS8020`, on the parameter: `An entry's parameters come from the pipeline, not from a call, so "w" cannot be optional. Write "w: T".`; `A kernel function's parameters come from the host, not from a call, so "k" cannot be optional. Write "k: T".`; `"k?: T = d" gives "k" two fillers: a parameter is optional, or has a default, not both (TypeScript's TS1015). Write "k?: T" or "k: T = d".`; `"x" is required and follows the optional parameter "k": a required parameter cannot follow an optional one (TypeScript's TS1016). Write "x?: T", or move it before "k".` |
+| `plain(x: f32)` handed to `f: (x?: f32) => f32`; `(x?: f32) => …` handed to `f: (x: f32) => f32` (change 0093)                                                                                             | `TS8003 "plain" takes f32 for argument 1, where "(x?: f32) => f32" passes f32 \| undefined, so it cannot be "f" of "apply".`; `TS8003 "x" is written f32 \| undefined, and "(x: f32) => f32" passes f32.`                                                                                                                                                                                                                                                                                                                                                                      |
+| a struct with an optional field, or an array of optionals, as a binding, a module variable, a module constant, an override, an entry's parameter or result, or a kernel function's parameter (change 0093) | `TS8002 "U" holds "w: f32 \| undefined", a value and a flag saying whether it is there, which a local, a parameter, a function's result, a struct field or an array element may hold; a binding may not. Carry a u32 flag beside the value, "f32".`, the position phrase and the path as above                                                                                                                                                                                                                                                                                 |
 
 Each refusal is one diagnostic in the editor too (§49): TypeScript's TS18048, TS2532 and
 TS2538 at an un-narrowed read give way to the compiler's `TS8003`, its TS1015 and TS1016 at an
@@ -13575,16 +13805,16 @@ change. The signatures come from Tint's overload table through the overlay (Rule
 table: `subgroupAdd(x)` on a `vec3u` is a `vec3u` in both halves, and a `bool` argument is refused
 by both. The `f16` instances of each row stay out, as Rule 4.7 keeps them out of every family.
 
-| Group | Names | Takes | Gives |
-| --- | --- | --- | --- |
-| reductions | `subgroupAdd`, `subgroupMul`, `subgroupMin`, `subgroupMax` | an `f32`, `i32` or `u32`, or a vector of them | the same type: the fold of every lane's value |
-| bit reductions | `subgroupAnd`, `subgroupOr`, `subgroupXor` | an `i32` or `u32`, or a vector of them | the same type |
-| scans | `subgroupExclusiveAdd`, `subgroupInclusiveAdd`, `subgroupExclusiveMul`, `subgroupInclusiveMul` | an `f32`, `i32` or `u32`, or a vector of them | the same type: the fold of the lanes before this one, without or with it |
-| votes | `subgroupAll(p)`, `subgroupAny(p)` | a `bool` | a `bool`: whether every lane's, or any lane's, `p` is true |
-| ballot | `subgroupBallot(p)` | a `bool` | a `vec4u`: one bit per lane, lane `i` at bit `i % 32` of word `i / 32` |
-| election | `subgroupElect()` | nothing | a `bool`: true in exactly one lane |
-| broadcasts | `subgroupBroadcast(x, lane)`, `subgroupBroadcastFirst(x)` | a scalar or vector of `f32`, `i32` or `u32`, and a lane written as a number in the call | the named lane's `x`, or the first active lane's |
-| shuffles | `subgroupShuffle(x, lane)`, `subgroupShuffleDown(x, delta)`, `subgroupShuffleUp(x, delta)`, `subgroupShuffleXor(x, mask)` | the same, and a `u32` lane or delta computed at run time | lane `lane`'s `x`, lane `id + delta`'s, lane `id - delta`'s, lane `id ^ mask`'s |
+| Group          | Names                                                                                                                     | Takes                                                                                   | Gives                                                                           |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| reductions     | `subgroupAdd`, `subgroupMul`, `subgroupMin`, `subgroupMax`                                                                | an `f32`, `i32` or `u32`, or a vector of them                                           | the same type: the fold of every lane's value                                   |
+| bit reductions | `subgroupAnd`, `subgroupOr`, `subgroupXor`                                                                                | an `i32` or `u32`, or a vector of them                                                  | the same type                                                                   |
+| scans          | `subgroupExclusiveAdd`, `subgroupInclusiveAdd`, `subgroupExclusiveMul`, `subgroupInclusiveMul`                            | an `f32`, `i32` or `u32`, or a vector of them                                           | the same type: the fold of the lanes before this one, without or with it        |
+| votes          | `subgroupAll(p)`, `subgroupAny(p)`                                                                                        | a `bool`                                                                                | a `bool`: whether every lane's, or any lane's, `p` is true                      |
+| ballot         | `subgroupBallot(p)`                                                                                                       | a `bool`                                                                                | a `vec4u`: one bit per lane, lane `i` at bit `i % 32` of word `i / 32`          |
+| election       | `subgroupElect()`                                                                                                         | nothing                                                                                 | a `bool`: true in exactly one lane                                              |
+| broadcasts     | `subgroupBroadcast(x, lane)`, `subgroupBroadcastFirst(x)`                                                                 | a scalar or vector of `f32`, `i32` or `u32`, and a lane written as a number in the call | the named lane's `x`, or the first active lane's                                |
+| shuffles       | `subgroupShuffle(x, lane)`, `subgroupShuffleDown(x, delta)`, `subgroupShuffleUp(x, delta)`, `subgroupShuffleXor(x, mask)` | the same, and a `u32` lane or delta computed at run time                                | lane `lane`'s `x`, lane `id + delta`'s, lane `id - delta`'s, lane `id ^ mask`'s |
 
 A bare integer literal in a lane position is a `u32`, as WGSL materialises it there (§10): the
 WGSL for `subgroupBroadcast(x, 3)` is `subgroupBroadcast(x, 3u)`. `subgroupBroadcast`'s lane is a
@@ -13626,18 +13856,18 @@ one invocation, by decision D1 of change 0117 (the alternative was failing the G
 `subgroup_id` is `local_invocation_index`, `num_subgroups` is the workgroup's invocation count,
 and each function gives the value it gives a subgroup of one lane, with `x` the lane's argument:
 
-| Function | Value |
-| --- | --- |
-| `subgroupAdd`, `subgroupMul`, `subgroupMin`, `subgroupMax`, `subgroupAnd`, `subgroupOr`, `subgroupXor` | `x` |
-| `subgroupInclusiveAdd`, `subgroupInclusiveMul` | `x` |
-| `subgroupExclusiveAdd` | `0` of `x`'s type |
-| `subgroupExclusiveMul` | `1` of `x`'s type |
-| `subgroupAll(p)`, `subgroupAny(p)` | `p` |
-| `subgroupBallot(p)` | `vec4u(u32(p), 0, 0, 0)` |
-| `subgroupElect()` | `true` |
-| `subgroupBroadcast(x, lane)`, `subgroupShuffle(x, lane)` | `x`; a `lane` other than 0 is a `target` row |
-| `subgroupBroadcastFirst(x)` | `x` |
-| `subgroupShuffleDown(x, delta)`, `subgroupShuffleUp(x, delta)`, `subgroupShuffleXor(x, mask)` | `x`; a `delta` or `mask` other than 0 is a `target` row |
+| Function                                                                                               | Value                                                   |
+| ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------- |
+| `subgroupAdd`, `subgroupMul`, `subgroupMin`, `subgroupMax`, `subgroupAnd`, `subgroupOr`, `subgroupXor` | `x`                                                     |
+| `subgroupInclusiveAdd`, `subgroupInclusiveMul`                                                         | `x`                                                     |
+| `subgroupExclusiveAdd`                                                                                 | `0` of `x`'s type                                       |
+| `subgroupExclusiveMul`                                                                                 | `1` of `x`'s type                                       |
+| `subgroupAll(p)`, `subgroupAny(p)`                                                                     | `p`                                                     |
+| `subgroupBallot(p)`                                                                                    | `vec4u(u32(p), 0, 0, 0)`                                |
+| `subgroupElect()`                                                                                      | `true`                                                  |
+| `subgroupBroadcast(x, lane)`, `subgroupShuffle(x, lane)`                                               | `x`; a `lane` other than 0 is a `target` row            |
+| `subgroupBroadcastFirst(x)`                                                                            | `x`                                                     |
+| `subgroupShuffleDown(x, delta)`, `subgroupShuffleUp(x, delta)`, `subgroupShuffleXor(x, mask)`          | `x`; a `delta` or `mask` other than 0 is a `target` row |
 
 The GLSL writer rewrites each call to that value before any pass reads a call by its name
 (`src/core/passes/subgroups-one-lane.ts`), and the folder then does what it does with any
@@ -13664,17 +13894,17 @@ and the WebGPU tier runs the device's.
 **The refusals, in both halves (Rules 12.1, 12.5 and 12.7).** Each is one sentence at the argument
 or the call; the editor refuses the same programs over the generated declarations.
 
-| Program | Refusal |
-| --- | --- |
-| `subgroupAdd(p)` on a `bool` | `TS8003 subgroupAdd takes an f32, i32 or u32, or a vector of them; got bool.` |
-| `subgroupAnd(x)` on an `f32` | `TS8003 subgroupAnd takes an i32 or u32, or a vector of them; got f32.` |
-| `subgroupAll(x)` on an `f32` | `TS8003 subgroupAll takes a bool; got f32.` |
-| `subgroupAdd(x, x)` | `TS8019 subgroupAdd expects 1 argument(s), got 2.` |
-| `subgroupBroadcast(x, i)` with `i` a parameter | `TS8003 subgroupBroadcast's lane is a number written in the call (a const-expression in WGSL). For a lane computed at run time write subgroupShuffle(e, id).` |
-| `subgroupShuffle(x, i)` with `i` an `f32` | `TS8003 subgroupShuffle's lane must be a u32; got f32.` |
-| a vertex entry that reaches a subgroup call | `WGSL allows a subgroup built-in function in a fragment or compute stage only.` |
-| a call under a value the invocations do not share | `TS8052`, the sentence above (§54) |
-| `builtin<"subgroup_id">` on a fragment entry | `TS8025`, naming the compute stage |
+| Program                                           | Refusal                                                                                                                                                       |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `subgroupAdd(p)` on a `bool`                      | `TS8003 subgroupAdd takes an f32, i32 or u32, or a vector of them; got bool.`                                                                                 |
+| `subgroupAnd(x)` on an `f32`                      | `TS8003 subgroupAnd takes an i32 or u32, or a vector of them; got f32.`                                                                                       |
+| `subgroupAll(x)` on an `f32`                      | `TS8003 subgroupAll takes a bool; got f32.`                                                                                                                   |
+| `subgroupAdd(x, x)`                               | `TS8019 subgroupAdd expects 1 argument(s), got 2.`                                                                                                            |
+| `subgroupBroadcast(x, i)` with `i` a parameter    | `TS8003 subgroupBroadcast's lane is a number written in the call (a const-expression in WGSL). For a lane computed at run time write subgroupShuffle(e, id).` |
+| `subgroupShuffle(x, i)` with `i` an `f32`         | `TS8003 subgroupShuffle's lane must be a u32; got f32.`                                                                                                       |
+| a vertex entry that reaches a subgroup call       | `WGSL allows a subgroup built-in function in a fragment or compute stage only.`                                                                               |
+| a call under a value the invocations do not share | `TS8052`, the sentence above (§54)                                                                                                                            |
+| `builtin<"subgroup_id">` on a fragment entry      | `TS8025`, naming the compute stage                                                                                                                            |
 
 **Measured on Tint** (Chrome for Testing 153, SwiftShader, 2026-11-02, Rule 13.3): every function
 and the four values compile under `enable subgroups;`; a call without the directive is refused;
@@ -13717,20 +13947,23 @@ that changes the rounding of `f32` arithmetic (reassociation, distribution, fact
 operand is finite and not NaN, apart from the sign of a zero. The compiler may apply each one once
 it can prove that domain. No value-domain analysis exists yet, so it applies none of them today:
 
-| Rewrite             | Result | What breaks it                    |
-| ------------------- | ------ | --------------------------------- |
-| `x * 0`             | `0`    | `x` NaN or infinite               |
-| `0 * x`             | `0`    | `x` NaN or infinite               |
-| `x - x`             | `0`    | `x` NaN or infinite               |
-| `mix(a, b, 0)`      | `a`    | `b` NaN or infinite               |
-| `mix(a, b, 1)`      | `b`    | `a` NaN or infinite               |
+| Rewrite        | Result | What breaks it      |
+| -------------- | ------ | ------------------- |
+| `x * 0`        | `0`    | `x` NaN or infinite |
+| `0 * x`        | `0`    | `x` NaN or infinite |
+| `x - x`        | `0`    | `x` NaN or infinite |
+| `mix(a, b, 0)` | `a`    | `b` NaN or infinite |
+| `mix(a, b, 1)` | `b`    | `a` NaN or infinite |
 
 **Before and after.** Before change 0131, an author wrote:
 
 ```ts
-const tick = numerics(["finite-math"], function tick(base: vec3f, x: vec3f, spread: f32): vec3f {
-  return mix(base, x, 0.0).add(spread * hash12(base.xy));
-});
+const tick = numerics(
+  ["finite-math"],
+  function tick(base: vec3f, x: vec3f, spread: f32): vec3f {
+    return mix(base, x, 0.0).add(spread * hash12(base.xy));
+  },
+);
 ```
 
 After it, the same function is written with no wrapper:
