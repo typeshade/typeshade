@@ -35,7 +35,6 @@ export type NewTarget =
   | {
       readonly kind: 'class';
       readonly flat: string;
-      readonly dotted: string;
       readonly decl: ts.ClassDeclaration;
     }
   /** A value that holds a class, `const A = B` or `const Q = class {…}`: a class is no value
@@ -221,8 +220,7 @@ function classify(
 ): NewTarget {
   if (ts.isClassDeclaration(decl)) {
     if (isAbstract(decl)) return refused(abstractNewMessage(shown));
-    const parts = qualifiedParts(decl);
-    return { kind: 'class', flat: parts.join('_'), dotted: parts.join('.'), decl };
+    return { kind: 'class', flat: qualifiedParts(decl).join('_'), decl };
   }
   const holdsFunction =
     ts.isVariableDeclaration(decl) &&

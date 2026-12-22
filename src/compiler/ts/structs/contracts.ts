@@ -14,7 +14,7 @@ function implementsNames(struct: CollectedStruct, sourceFile: ts.SourceFile): Se
       for (const type of h.types) {
         if (!ts.isIdentifier(type.expression)) continue;
         const written = type.expression.text;
-        names.add(genericStructName(written, type.typeArguments, sourceFile) ?? written);
+        names.add(genericStructName(type, sourceFile) ?? written);
       }
     }
   } finally {

@@ -140,7 +140,7 @@ export function basesOf(
   for (const type of extendsClause.types) {
     if (type.typeArguments && type.typeArguments.length > 0) {
       const instance = ts.isIdentifier(type.expression)
-        ? genericStructName(type.expression.text, type.typeArguments, sourceFile)
+        ? genericStructName(type, sourceFile)
         : undefined;
       if (instance === undefined) {
         diagnostics.push(

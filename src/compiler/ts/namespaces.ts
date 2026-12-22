@@ -201,11 +201,10 @@ const isExported = (st: ts.Statement): boolean =>
   ts.getModifiers(st as ts.HasModifiers)?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword) ??
   false;
 
-export function namespaceMember(
+export function* visibleStatements(
   ns: ts.ModuleDeclaration,
-  name: string,
   from?: ts.Node,
-): ts.Node | undefined {
+): Generator<ts.Statement> {
   const around = ns.parent;
   const blocks =
     ts.isSourceFile(around) || ts.isModuleBlock(around)
@@ -220,21 +219,29 @@ export function namespaceMember(
   for (const block of blocks) {
     const body = block.body;
     if (body !== undefined && ts.isModuleDeclaration(body)) {
-      if (ts.isIdentifier(body.name) && body.name.text === name) return body;
+      yield body;
       continue;
     }
     if (body === undefined || !ts.isModuleBlock(body)) continue;
     const own = from !== undefined && from.pos >= body.pos && from.end <= body.end;
-    for (const st of body.statements) {
-      const hit = declaredName(st, name);
-      if (hit !== undefined && (own || isExported(st))) return hit;
-    }
+    for (const st of body.statements) if (own || isExported(st)) yield st;
+  }
+}
+
+export function namespaceMember(
+  ns: ts.ModuleDeclaration,
+  name: string,
+  from?: ts.Node,
+): ts.Node | undefined {
+  for (const st of visibleStatements(ns, from)) {
+    const hit = declaredName(st, name);
+    if (hit !== undefined) return hit;
   }
   return undefined;
 }
 
 export function qualifiedParts(
-  decl: ts.ClassDeclaration | ts.FunctionDeclaration | ts.VariableDeclaration,
+  decl: ts.VariableDeclaration | (ts.DeclarationStatement & { readonly name?: ts.Node }),
 ): string[] {
   const parts = [decl.name !== undefined && ts.isIdentifier(decl.name) ? decl.name.text : ''];
   for (let at: ts.Node | undefined = decl.parent; at !== undefined; at = at.parent) {

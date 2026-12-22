@@ -1,7 +1,7 @@
 import ts from 'typescript';
 import { boolT, f32T, structT } from '../../core/ir/types.js';
 import { lookupTypeName } from './type-map.js';
-import { newInstanceName } from './generic-structs.js';
+import { writtenInstanceName } from './generic-structs.js';
 import { constructedArrayType } from './lower/array-constructor/field-type.js';
 import { isArrayConstructorExpression as isArrayConstructor } from './lower/array-constructor/form.js';
 
@@ -18,7 +18,7 @@ export function initializerType(init: ts.Expression, sourceFile: ts.SourceFile) 
   if (e.kind === ts.SyntaxKind.TrueKeyword || e.kind === ts.SyntaxKind.FalseKeyword) return boolT;
   if (isArrayConstructor(e)) return constructedArrayType(e, sourceFile, initializerType);
   if (ts.isNewExpression(e) && ts.isIdentifier(e.expression)) {
-    return structT(newInstanceName(e, e.expression.text, sourceFile) ?? e.expression.text);
+    return structT(writtenInstanceName(e, sourceFile) ?? e.expression.text);
   }
   if (ts.isCallExpression(e) && ts.isIdentifier(e.expression) && e.typeArguments === undefined) {
     return lookupTypeName(e.expression.text);

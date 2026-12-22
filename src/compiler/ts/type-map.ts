@@ -34,7 +34,7 @@ import {
   namespaceStructsOf,
 } from './type-map/namespace-structs.js';
 import { boundTypeArgument } from './generics.js';
-import { genericStructName, isGenericClass } from './generic-structs.js';
+import { genericStructName, namesGenericClass } from './generic-structs.js';
 import { TS_CODES, type TsCode } from './codes.js';
 import {
   declaredValueNamesOf,
@@ -269,7 +269,7 @@ function mappedWhereWritten(generic: ts.TypeReferenceNode, sourceFile: ts.Source
     if (ts.isNewExpression(outer)) return false;
     if (!ts.isTypeReferenceNode(outer)) return true;
     const name = typeNameOf(outer) ?? dottedTypeName(outer.typeName);
-    if (isGenericClass(name, sourceFile)) return false;
+    if (namesGenericClass(outer, sourceFile)) return false;
     if (name === undefined || !MAPS_ITS_ARGUMENT.has(name)) return true;
     if (fileDeclaresType(outer, name, sourceFile)) return true;
   }
@@ -443,14 +443,13 @@ function mapType(
       }
       return HANDLE_MAP[name];
     }
-    const generic = name ?? dottedTypeName(typeNode.typeName);
-    if (generic !== undefined && isGenericClass(generic, sourceFile)) {
-      const instance = genericStructName(generic, typeNode.typeArguments, sourceFile);
+    if (namesGenericClass(typeNode, sourceFile)) {
+      const instance = genericStructName(typeNode, sourceFile);
       if (instance !== undefined) return structT(instance);
       if (typeNode.typeArguments?.some((a) => writesUndeclaredType(a, sourceFile))) {
         return undefined;
       }
-      return structT(generic);
+      return structT(name ?? dottedTypeName(typeNode.typeName)!);
     }
     if (name !== undefined && REFUSED_TYPES.get(sourceFile)?.has(name) === true) {
       return undefined;
