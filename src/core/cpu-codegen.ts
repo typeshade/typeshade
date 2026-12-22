@@ -1342,8 +1342,6 @@ function emitConstruct(e: Extract<Expr, { op: 'construct' }>, S: FnCtx): Js {
   return { js: `[${parts.join(', ')}]`, fresh: true };
 }
 
-/** Assignment as an EXPRESSION (no trailing `;`) — used for for-loop updates
- *  and, with `;` appended, for statements. Mirrors setLValue. */
 /** `atomicAdd(xs[i], v)` and its family. The generated code hands the runtime the container
  *  and the key of the location, or a getter and a setter for a JS local, so the read and the
  *  write-back happen once, in one `atomicStep`, the way the interpreter's `refOf` does. */
