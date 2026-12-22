@@ -105,6 +105,29 @@ function computesMath(node: ts.Node, type: WrittenInteger): boolean {
   return ts.forEachChild(node, (c) => computesMath(c, type) || undefined) === true;
 }
 
+const isMathCall = (node: ts.Node): boolean =>
+  ts.isCallExpression(node) &&
+  ts.isPropertyAccessExpression(node.expression) &&
+  node.expression.expression.getText() === 'Math';
+
+function passedToMath(node: ts.Node): boolean {
+  for (let n = node.parent; n !== undefined && !ts.isStatement(n); n = n.parent) {
+    if (isMathCall(n)) return true;
+  }
+  return false;
+}
+
+const isUntypedSetterValue = (node: ts.Node): boolean => {
+  if (!ts.isIdentifier(node)) return false;
+  const d = declarationOf(node.text, node);
+  return (
+    d !== undefined &&
+    ts.isParameter(d) &&
+    d.type === undefined &&
+    ts.isSetAccessorDeclaration(d.parent)
+  );
+};
+
 export function refuseAt(
   node: ts.Expression,
   type: WrittenInteger,
@@ -113,11 +136,12 @@ export function refuseAt(
   site: WrittenSite,
 ): void {
   if (holdsRefused(node, site) || saidAlready(node, site)) return;
+  if (isUntypedSetterValue(skipParenNodes(node))) return;
   if (readsRefused(node, site) && !differsApart(node, type, site)) return;
   site.refused.add(node);
   if (isAsserted(node)) site.asserted.add(node);
   const inexact = readings.unproven !== true && !Number.isSafeInteger(readings.ts);
-  const noEdit = inexact || computesMath(node, type);
+  const noEdit = inexact || computesMath(node, type) || passedToMath(node);
   refuseTwoReadings(site.sourceFile, site.diagnostics, {
     node,
     operation: node.parent,

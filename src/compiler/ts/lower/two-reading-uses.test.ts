@@ -214,3 +214,49 @@ describe('a body that is never lowered is not judged (change 0202)', () => {
     );
   });
 });
+
+describe('one refusal does not hide an unrelated mistake (change 0202)', () => {
+  const switched = 'function f(p) { switch (p) { default: return 0; } }\n';
+  const program = (body: string, top = ''): string =>
+    `"use typeshade";\n${top}export function t(ii: i32, vi: u32): i32 {\n  ${body}\n}\n`;
+  const read = (text: string, u32: number, ts: number, reader: string, edit: string): string =>
+    `"${text}" is ${String(u32)} on its u32 bits and ${String(ts)} in TypeScript, so the ${reader} ` +
+    `does not say which value it means. Write "${edit}" for the u32 value.`;
+
+  it('keeps a later mistake beside a refused parameter use', () => {
+    bothRefuse(
+      program('let k: u32 = 3000000000 | 0;\n  return f(2500000000 | 0);', switched),
+      'TS8003',
+      [
+        read('p', 2500000000, -1794967296, '"switch"', 'u32(p)'),
+        read(
+          '3000000000 | 0',
+          3000000000,
+          -1294967296,
+          '"u32" written for "k"',
+          'u32(3000000000 | 0)',
+        ),
+      ],
+    );
+  });
+
+  it('keeps a mistake that shares only an agreeing declaration', () => {
+    bothRefuse(
+      program(
+        'let n = 1;\n  let p: u32 = (3000000000|0) + n;\n' +
+          '  switch (2500000000 | n) { default: return 0; }',
+      ),
+      'TS8003',
+      [
+        read(
+          '(3000000000|0) + n',
+          3000000001,
+          -1294967295,
+          '"u32" written for "p"',
+          'u32((3000000000|0) + n)',
+        ),
+        read('2500000000 | n', 2500000001, -1794967295, '"switch"', 'u32(2500000000 | n)'),
+      ],
+    );
+  });
+});

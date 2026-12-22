@@ -31,9 +31,13 @@ export function checkConstructor(
     suffix === undefined ? shapeOfType(named) : scalarShape(suffix === 'i' ? 'i32' : 'u32');
   const shown = suffix === undefined ? `${callee.text}<${named?.getText() ?? ''}>` : callee.text;
   const place = { own: `a component of "${shown}"`, elements: `a component of "${shown}"` };
-  for (const arg of node.arguments) {
-    if (!ts.isSpreadElement(arg)) checkWritten(arg, element, place, site);
-  }
+  const texts = node.arguments.map((arg) => arg.getText());
+  node.arguments.forEach((arg, i) => {
+    if (ts.isSpreadElement(arg)) return;
+    const twice = texts.indexOf(texts[i]!) !== texts.lastIndexOf(texts[i]!);
+    const own = `argument ${String(i + 1)} of "${shown}"`;
+    checkWritten(arg, element, twice ? { own, elements: own } : place, site);
+  });
   return true;
 }
 

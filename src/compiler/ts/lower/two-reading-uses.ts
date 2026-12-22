@@ -6,6 +6,8 @@ import { declarationOf } from '../abstract-const/declaration-of.js';
 import { calleeAt } from '../abstract-const/callee-at.js';
 import { walkDeclarationOf } from '../abstract-const/walk-declaration.js';
 import { readingsRefusalsOf } from '../abstract-const/readings-refusals.js';
+import { sourceExpression, type Source } from '../abstract-const/callback-sources.js';
+import { parameterSources } from '../abstract-const/parameter-sources.js';
 import { freshWalk } from '../abstract-const/reading-walk.js';
 import { skipParenNodes } from '../abstract-const/written-syntax.js';
 import { loweredTypeOf } from '../symbols/lowered-expressions.js';
@@ -47,11 +49,23 @@ const COMPUTED = new Set([
   ts.SyntaxKind.ParenthesizedExpression,
 ]);
 
-const isParameterAfterRefusal = (node: ts.Expression, site: WrittenSite): boolean => {
+const readsDeclaration = (node: ts.Node, d: ts.Declaration): boolean =>
+  (ts.isIdentifier(node) && declarationOf(node.text, node) === d) ||
+  ts.forEachChild(node, (c) => readsDeclaration(c, d) || undefined) === true;
+
+const overlaps = (a: ts.Node, b: ts.Node): boolean =>
+  (a.pos <= b.pos && a.end >= b.end) || (b.pos <= a.pos && b.end >= a.end);
+
+function isParameterAfterRefusal(node: ts.Expression, site: WrittenSite): boolean {
   if (site.refused.size === 0 || !ts.isIdentifier(node)) return false;
   const d = declarationOf(node.text, node);
-  return d !== undefined && ts.isParameter(d);
-};
+  if (d === undefined || !ts.isParameter(d)) return false;
+  const sources = parameterSources(d, site.sourceFile);
+  const fed = Array.isArray(sources) ? (sources as readonly Source[]).map(sourceExpression) : [];
+  return [...site.refused].some(
+    (r) => readsDeclaration(r, d) || fed.some((source) => overlaps(source, r)),
+  );
+}
 
 const isName = (node: ts.Node): boolean => {
   const p = node.parent;
@@ -89,20 +103,26 @@ function neverRuns(node: ts.Node, site: WrittenSite): boolean {
   return false;
 }
 
-function declarationsRead(node: ts.Node, out: Set<ts.Node> = new Set()): Set<ts.Node> {
+function differingDeclarations(node: ts.Node, out: Set<ts.Node> = new Set()): Set<ts.Node> {
   if (ts.isIdentifier(node)) {
     const d = walkDeclarationOf(node.text, node);
-    if (d !== undefined && !ts.isFunctionLike(d)) out.add(d);
+    if (
+      d !== undefined &&
+      !ts.isFunctionLike(d) &&
+      differingAt(readingsFrom(node), node) !== undefined
+    ) {
+      out.add(d);
+    }
   }
-  ts.forEachChild(node, (c) => void declarationsRead(c, out));
+  ts.forEachChild(node, (c) => void differingDeclarations(c, out));
   return out;
 }
 
 function readsAlreadyRefused(node: ts.Node, site: WrittenSite): boolean {
   const refused = readingsRefusalsOf.get(site.sourceFile) ?? [];
   if (refused.length === 0) return false;
-  const read = declarationsRead(node);
-  return refused.some((r) => [...declarationsRead(r.node)].some((d) => read.has(d)));
+  const read = differingDeclarations(node);
+  return refused.some((r) => [...differingDeclarations(r.node)].some((d) => read.has(d)));
 }
 
 function differing(node: ts.Expression, site: WrittenSite): Differing | undefined {

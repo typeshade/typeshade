@@ -2,6 +2,7 @@
 import ts from 'typescript';
 import { memberTyped, readingsFrom } from '../abstract-const.js';
 import { calleeAt } from '../abstract-const/callee-at.js';
+import { incongruentReading } from '../abstract-const/exact-product.js';
 import { declarationOf } from '../abstract-const/declaration-of.js';
 import { identifiersNamed } from '../abstract-const/syntax-lookup.js';
 import { walkDeclarationOf } from '../abstract-const/walk-declaration.js';
@@ -35,7 +36,8 @@ const K = ts.SyntaxKind;
 
 function resultOf(f: ts.SignatureDeclaration, at: ts.Node, value: ts.Node): Verdict {
   if (isGenericTyped(value)) return CARRY;
-  if (writtenResultText(f, f.getSourceFile()) !== undefined) return refuse(at);
+  const result = writtenResultText(f, f.getSourceFile());
+  if (result !== undefined) return isTypeParameter(value, result) ? CARRY : refuse(at);
   if (ts.isMethodDeclaration(f) || ts.isGetAccessorDeclaration(f)) return CARRY;
   if (ts.isFunctionDeclaration(f)) return CARRY;
   if (!ts.isArrowFunction(f) && !ts.isFunctionExpression(f)) return refuse(at);
@@ -80,12 +82,17 @@ function laterArrow(callee: ts.Expression): ts.SignatureDeclaration | undefined 
   return ts.isArrowFunction(f) || ts.isFunctionExpression(f) ? f : undefined;
 }
 
+const isCongruent = (value: ts.Expression): boolean =>
+  !readingsFrom(value).some(incongruentReading);
+
 function argument(node: ts.CallExpression | ts.NewExpression, value: ts.Node): Verdict {
   const callee = node.expression;
   if (value === callee) return CARRY;
   const i = node.arguments?.indexOf(value as ts.Expression) ?? -1;
   if (ts.isIdentifier(callee) && builtin(callee)) {
-    if (/^(u32|i32)$/.test(callee.text)) return AGREE;
+    if (/^(u32|i32)$/.test(callee.text)) {
+      return isCongruent(value as ts.Expression) ? AGREE : refuse(node);
+    }
     if (
       i >= 0 &&
       !(callee.text === 'select' && i === 2) &&

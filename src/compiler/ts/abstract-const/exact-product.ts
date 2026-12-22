@@ -1,5 +1,13 @@
 import ts from 'typescript';
-import { CONGRUENT, INCONGRUENT, UNPROVEN, widthOf, type Reading } from './reading.js';
+import {
+  AGREEING,
+  CONGRUENT,
+  INCONGRUENT,
+  UNPROVEN,
+  congruentReading,
+  widthOf,
+  type Reading,
+} from './reading.js';
 
 const EXACT_BITS = 53;
 
@@ -140,6 +148,15 @@ export const incongruentBesideTyped = (
 
 export const congruentPair = (k: ts.SyntaxKind, a: Reading, b: Reading): Reading =>
   k === ts.SyntaxKind.AsteriskToken && !productStaysExact(a, b) ? INCONGRUENT : CONGRUENT;
+
+const BITS_ONLY = new Set([
+  ts.SyntaxKind.BarToken,
+  ts.SyntaxKind.AmpersandToken,
+  ts.SyntaxKind.CaretToken,
+]);
+
+export const besideI32Bits = (k: ts.SyntaxKind, xs: readonly Reading[]): Reading =>
+  BITS_ONLY.has(k) && xs.every(congruentReading) ? AGREEING : UNPROVEN;
 
 export function withoutUnverifiedEdit<T extends { readonly readings: object }>(
   info: T,

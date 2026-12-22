@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { bothRefuse, bothTake } from '../../testing/both-halves.js';
+import { bothTake } from '../../testing/both-halves.js';
 
 const program = (body: string, ret: string, pre = ''): string =>
   `"use typeshade";\n${pre}export function t(ii: i32, vi: u32, f: f32): ${ret} {\n  ${body}\n}\n`;
@@ -37,15 +37,9 @@ describe('issue 1309: an arm set beside a typed arm compiles with its value (D2)
     [`clamp(${X}, ${X}, ii)`, -1294967296],
     [`clamp(ii, ${X}, ${X})`, -1294967296],
   ] as const)(
-    'change 0202: an arm set beside a typed i32 in a builtin is refused at the i32 result: %s',
+    'change 0202: an arm set beside a typed i32 in a builtin agrees at the i32 result: %s',
     (call, value) => {
-      bothRefuse(
-        program(`${Q}return ${call};`, 'i32'),
-        'TS8003',
-        `The compiler cannot prove that the u32 bits and the TypeScript value of "${call}" agree, ` +
-          `so the "i32" written for the result of "t" does not say which value it means. ` +
-          `Write "i32(${call})" for the i32 value.`,
-      );
+      expect(run(program(`${Q}return ${call};`, 'i32'))).toBe(value);
       expect(run(program(`${Q}return i32(${call});`, 'i32'))).toBe(value);
     },
   );

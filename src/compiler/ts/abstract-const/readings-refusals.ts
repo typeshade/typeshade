@@ -7,6 +7,7 @@ import { declarationOf } from './declaration-of.js';
 import { readingsSentenceOf } from './readings-sentence.js';
 import { skipParenNodes } from './written-syntax.js';
 import * as products from './exact-product.js';
+import { readsGeneric } from './reads-generic.js';
 import { isShorthand, storedDiffering } from './declaration-change.js';
 import type { TwoReadings } from './two-readings.js';
 export type { TwoReadings } from './two-readings.js';
@@ -76,7 +77,10 @@ export function refuseTwoReadings(
   diagnostics: TsCompilerDiagnostic[],
   info: Omit<ReadingsRefusal, 'diagnostic'>,
 ): void {
-  const r = products.withoutUnverifiedEdit(info, readingsFrom(info.node)) as ReadingsRefusal;
+  const verified = readsGeneric(info.node)
+    ? { ...info, readings: { ...info.readings, noEdit: true } }
+    : info;
+  const r = products.withoutUnverifiedEdit(verified, readingsFrom(info.node)) as ReadingsRefusal;
   r.diagnostic = makeDiagnostic(
     sourceFile,
     info.node,

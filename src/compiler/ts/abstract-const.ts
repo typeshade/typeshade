@@ -17,7 +17,6 @@ import {
   constantTree,
   ARITH,
   reachedBy,
-  COUNTING_BUILTINS,
   ONE,
   constantValue,
   isBitwise,
@@ -54,6 +53,7 @@ import {
 } from './abstract-const/syntax-lookup.js';
 import { carriedParts } from './abstract-const/carried-parts.js';
 import { calleeAt, functionNamed, heldCalleeAt } from './abstract-const/callee-at.js';
+import { constantOf } from './abstract-const/constant-of.js';
 import { TYPED_BUILTIN, writtenConversion } from './abstract-const/written-conversion.js';
 import { exportedConstant, exportedFunction } from './abstract-const/exported.js';
 export {
@@ -92,7 +92,11 @@ import {
   type Reading,
 } from './abstract-const/reading.js';
 import type { AbstractConst, Carried, IntegerRead, Origin } from './abstract-const/types.js';
-import { VALUE_BUILTINS, builtinReadingsOf } from './abstract-const/builtin-readings.js';
+import {
+  VALUE_BUILTINS,
+  bitBuiltinReadingsOf,
+  builtinReadingsOf,
+} from './abstract-const/builtin-readings.js';
 import * as flow from './abstract-const/reaching.js';
 import { heldWraps, readsNegativeAsWgsl } from './abstract-const/held-use.js';
 import { declarationOf } from './abstract-const/declaration-of.js';
@@ -1717,13 +1721,6 @@ export function besideI32Readings(arg: ts.Expression, callee: string): TwoReadin
 
 const READS = { readingsFrom, constNumber, declarationOf, writtenTypeText, reassignedAnywhere };
 
-const constantOf = (id: ts.Identifier): readonly [ts.Expression, boolean] | undefined => {
-  const d = declarationOf(id.text, id);
-  if (d === undefined || !ts.isVariableDeclaration(d) || !(d.parent.flags & ts.NodeFlags.Const))
-    return undefined;
-  return d.initializer && [d.initializer, writtenTypeText(d, id.getSourceFile()) !== undefined];
-};
-
 interface FileNames {
   readonly accessors: Set<string>;
   readonly members: Set<string>;
@@ -2978,14 +2975,10 @@ function readingsAt(n: ts.Expression, sourceFile: ts.SourceFile, w: ReadingWalk)
         const args = n.arguments.map((a) => readingsOfNode(a, sourceFile, w));
         const pure = () => readsOnly(n, sourceFile);
         const together = (x: Reading, y: Reading) => flow.coexist(x, y, n, flowSources(sourceFile));
-        return builtinReadingsOf(callee, args, () => taintedNode(n, sourceFile), pure, w, together);
+        const tainted = () => taintedNode(n, sourceFile);
+        return builtinReadingsOf(callee, n.arguments, args, tainted, pure, w, together);
       }
-      const args = n.arguments.map(of);
-      if (args.some((a) => a.some((x) => x.tree && !exactSigned(x)))) return [UNPROVEN];
-      if (args.some((a) => a.some(exactSigned))) {
-        return COUNTING_BUILTINS.has(callee) ? [{ ...AGREEING, bound: 32 }] : [UNPROVEN];
-      }
-      return args.some((a) => a.length > 0) ? [UNKNOWN] : [];
+      return bitBuiltinReadingsOf(callee, n.arguments, n.arguments.map(of));
     }
     if (f.body === undefined) return unproven();
     const result = writtenResultText(f, sourceFile);
@@ -3125,7 +3118,8 @@ export function binaryReadingsOf(
     });
     const differing = besideTyped.some((x) => x.congruent === true || provenDiffering(x));
     if (products.incongruentBesideTyped(k, besideTyped, differing, peer)) return [INCONGRUENT];
-    if (peer === 'i32' && besideTyped.some(pastInt32)) return [UNPROVEN];
+    if (peer === 'i32' && besideTyped.some(pastInt32))
+      return [products.besideI32Bits(k, besideTyped)];
     const typedMask =
       k === ts.SyntaxKind.AmpersandToken ? maskValue(typedSide, constantOf) : undefined;
     if (typedMask !== undefined && !besideTyped.some((x) => x.unknown || plainUnproven(x))) {

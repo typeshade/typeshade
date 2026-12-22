@@ -22,6 +22,12 @@ export const CONGRUENT: Reading = { ...UNPROVEN, congruent: true };
 export const INCONGRUENT: Reading = { ...UNPROVEN, incongruent: true };
 export const AGREEING: Reading = { u32: NaN, ts: NaN, tree: true, agreeing: true, picks: [] };
 
+export const congruentReading = (x: Reading): boolean =>
+  !x.tree ||
+  x.agreeing === true ||
+  x.congruent === true ||
+  (x.unproven !== true && Number.isSafeInteger(x.ts) && x.ts >>> 0 === x.u32 >>> 0);
+
 export const exactSigned = (x: Reading): boolean => x.signed === true && x.u32 === x.ts;
 
 export const signedPair = (a: Reading, b: Reading): boolean =>
