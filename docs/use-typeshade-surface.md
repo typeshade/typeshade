@@ -3420,7 +3420,9 @@ statement itself (`time += v`, `t = t * 2.`, or in a function the statement call
 call argument is the exception: another read of the variable in the statement counts, so
 `return fill(a) + a[0];` is silent. A function that the module does not hold, such as a generic
 function that nothing instantiates, counts in the same way: the check reads its source, and counts a
-name only when it resolves to the variable or to a function of the file.
+name only when it resolves by scope to the variable or to a function of the file. A method call whose
+receiver the source does not name, such as `o.bump()`, counts each method `bump` of the file's
+classes.
 
 The check reads one file. It warns for a variable that the checked file declares, and it counts
 only that file's entries and kernels, so `compile()` of a file and the editor on it give the same

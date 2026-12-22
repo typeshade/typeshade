@@ -1,5 +1,11 @@
 import ts from 'typescript';
-import { checkerOf } from './checker.js';
+import {
+  anyMembersNamed,
+  declarationNamed,
+  isCalled,
+  membersNamed,
+  receiverOf,
+} from './resolve.js';
 
 type Declared = ts.FunctionLikeDeclaration;
 
@@ -32,23 +38,58 @@ export function declarationKey(node: ts.Node | undefined): ts.Node | undefined {
   return node;
 }
 
-function referencesIn(fn: Declared, checker: ts.TypeChecker): Set<ts.Node> {
+const isName = (node: ts.Identifier): boolean => {
+  const parent = node.parent;
+  if (ts.isShorthandPropertyAssignment(parent)) return false;
+  if (ts.isBindingElement(parent) && parent.propertyName === node) return true;
+  if (ts.isLabeledStatement(parent) || ts.isBreakOrContinueStatement(parent)) return true;
+  return (parent as ts.NamedDeclaration).name === node;
+};
+
+function referencesIn(fn: Declared, sourceFile: ts.SourceFile): Set<ts.Node> {
   const references = new Set<ts.Node>();
+  const add = (nodes: readonly (ts.Node | undefined)[]): void => {
+    for (const node of nodes) if (node !== undefined) references.add(declarationKey(node)!);
+  };
+  const destructure = (pattern: ts.ObjectBindingPattern, from: ts.Expression): void => {
+    const receiver = receiverOf(from);
+    if (receiver === undefined) return;
+    for (const element of pattern.elements) {
+      const key = element.propertyName ?? element.name;
+      if (element.dotDotDotToken !== undefined) add(receiver.holder.members);
+      else if (ts.isIdentifier(key) || ts.isStringLiteral(key) || ts.isPrivateIdentifier(key))
+        add(membersNamed(receiver, key.text));
+    }
+  };
   const visit = (node: ts.Node): void => {
-    if (ts.isIdentifier(node) || ts.isPrivateIdentifier(node)) {
-      const symbol =
-        ts.isShorthandPropertyAssignment(node.parent) && node.parent.name === node
-          ? checker.getShorthandAssignmentValueSymbol(node.parent)
-          : checker.getSymbolAtLocation(node);
-      for (const declaration of symbol?.declarations ?? [])
-        references.add(declarationKey(declaration)!);
+    if (ts.isExpressionWithTypeArguments(node)) visit(node.expression);
+    else if (ts.isTypeNode(node)) return;
+    else if (ts.isIdentifier(node)) {
+      if (!isName(node)) add([declarationNamed(node.text, node)]);
+    } else if (ts.isPropertyAccessExpression(node)) {
+      const receiver = receiverOf(node.expression);
+      const name = node.name.text;
+      add(
+        receiver === undefined
+          ? anyMembersNamed(sourceFile, name, isCalled(node))
+          : membersNamed(receiver, name),
+      );
+      visit(node.expression);
     } else if (
       ts.isBinaryExpression(node) &&
       node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
       ts.isIdentifier(node.left)
     )
       visit(node.right);
-    else ts.forEachChild(node, visit);
+    else {
+      if (
+        ts.isVariableDeclaration(node) &&
+        ts.isObjectBindingPattern(node.name) &&
+        node.initializer !== undefined
+      )
+        destructure(node.name, node.initializer);
+      ts.forEachChild(node, visit);
+    }
   };
   if (fn.body !== undefined) visit(fn.body);
   return references;
@@ -60,9 +101,10 @@ export function referencesOfUnlowered(
   lowered: ReadonlySet<ts.Node | undefined>,
 ): readonly ReadonlySet<ts.Node>[] {
   const unlowered = statements.flatMap(functionsOf).filter((fn) => !lowered.has(fn));
-  if (unlowered.length === 0) return [];
-  const checker = checkerOf(sourceFile);
-  const pending = unlowered.map((fn) => ({ fn, references: referencesIn(fn, checker) }));
+  const pending = unlowered.map((fn) => ({
+    fn,
+    references: referencesIn(fn, sourceFile),
+  }));
   return pending.map(({ references }) => {
     const all = new Set(references);
     for (const reference of all)

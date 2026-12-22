@@ -590,6 +590,13 @@ ${readsTime}`;
       `export function g<T>(p: { x: f32 }, q: T) { setTime(p.x); }
 export class Q<T> { x(): f32 { return time; } }`,
     ],
+    [
+      'an inner function that shadows the variable',
+      `export function g<T>(x: T) {
+  function time(): f32 { return 1.; }
+  setTime(time());
+}`,
+    ],
   ])('warns beside %s', (_, held) => {
     warnsBoth(program(`${base}\n${held}`), [warning], ['time = v']);
   });
@@ -606,8 +613,26 @@ export class Q<T> { x(): f32 { return time; } }`,
       `function apply(f: (v: f32) => void) { f(1.); }
 export function g<T>(x: T): f32 { apply(setTime); return time; }`,
     ],
+    [
+      'a method of a receiver that no scope resolves',
+      `export class K<T> { bump() { setTime(1.); } }
+export function g<T extends { bump(): void }>(o: T): f32 { o.bump(); return time; }`,
+    ],
   ])('stays silent beside a read through %s', (_, held) => {
     bothTake(program(`${base}\n${held}`));
+  });
+});
+
+describe('TS8082 counts a destructuring from a class as a read of its static field', () => {
+  it('stays silent when an uninstantiated generic function writes it and takes it', () => {
+    bothTake(
+      program(`class C {
+  static n: f32 = 0;
+  static set(v: f32): void { C.n = v; }
+}
+export function g<T>(x: T): f32 { C.set(1.); const { n } = C; return n; }
+${entryReads('C.n')}`),
+    );
   });
 });
 
