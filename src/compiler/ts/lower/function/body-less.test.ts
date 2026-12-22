@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { createTypeshadeLanguageService } from '../../../../language-service/service.js';
-import { bothRefuse, bothTake } from '../../../../testing/both-halves.js';
+import { bothHalves, bothRefuse, bothTake } from '../../../../testing/both-halves.js';
 import { compile } from '../../compile.js';
 
 const USE = '"use typeshade";\n';
@@ -77,6 +77,17 @@ namespace A { export namespace B { ${k} { return x; } } }
     expect(refusedLines(USE + implemented, needsBody('k'))).toEqual([2]);
     const neither = `namespace A_B { ${k}; }\nnamespace A { export namespace B { ${k}; } }\n`;
     expect(refusedLines(USE + neither, [needsBody('k'), needsBody('k')])).toEqual([2, 3]);
+  });
+
+  it('keeps the report of TypeScript about another function', () => {
+    const { editor } = bothHalves(`${USE}export function hue(c: f32): f32;
+${SIGNATURE}export function hue(c: f32): f32 { return c; }
+`);
+    expect(editor.map((line) => line.slice(0, line.indexOf(':')))).toEqual([
+      'typescript 2391',
+      'typeshade TS8020',
+      'typescript 2389',
+    ]);
   });
 
   it('two blocks of one namespace hold one function', () => {
