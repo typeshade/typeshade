@@ -5,7 +5,7 @@ export type CompilerStop =
 
 const SENTENCES: Readonly<Record<CompilerStop, string>> = {
   'not-initialized':
-    "The compiler is not initialized in this host. Call 'await initCompiler()' from 'typeshade/wasm' once before compile().",
+    "The compiler is not initialized in this host. Compile at build time with 'typeshade/vite'. A page that compiles at run time, such as a playground, calls 'await initCompiler()' from 'typeshade/wasm' once before compile().",
   'no-build':
     'This host has no native TypeScript binary, and the TypeScript wasm build could not start.',
   'too-deep':
