@@ -1,7 +1,7 @@
 // The WGSL `mod` spelling writes each operand twice; an operand that holds a call goes through a
 // helper instead, so the call runs once (#841, N2). See wgsl-mod.ts.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { emitModule } from './wgsl.js';
 import { emitGlslModule } from './glsl.js';
 import { f32T, vec3fT, type ShaderType } from '../ir/types.js';

@@ -7,7 +7,7 @@ import { surfaceFindings } from './export-surface.js';
 import { filePairs } from './file-pairs.js';
 import { finding, type Finding } from './finding.js';
 import { freeCommentFindings, preambleFindings } from './free-comments.js';
-import { VITEST_CONFIG_PATH, listedPaths } from './vitest-config.js';
+import { TEST_GROUPS_PATH, listedPaths } from './test-groups.js';
 import { linkFindings } from './module-evaluation.js';
 import { cleanFileFindings } from './clean-files.js';
 import { configPathFindings } from './config-paths.js';
@@ -145,7 +145,7 @@ export function checkMove(
         match.moved,
         baseSide,
         headSide,
-        listedPaths(base.get(VITEST_CONFIG_PATH), head.get(VITEST_CONFIG_PATH)),
+        listedPaths(base.get(TEST_GROUPS_PATH), head.get(TEST_GROUPS_PATH)),
         options.allowTestMoves === true,
       ),
       ...cleanFileFindings({

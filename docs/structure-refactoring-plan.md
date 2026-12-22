@@ -1044,7 +1044,7 @@ the affected set took 11 minutes for one comment-removal slice, and CI runs the 
      A range that moves a test call fails with `test code moved` unless the CLI gets `--allow-test-moves`.
      CI does not pass the flag.
      With the flag, and only then, one exception holds for series S11 and S12. A top-level `describe`, `it` or `test` call may move
-     between two files that vitest runs, when both are clean test files.
+     between two files that `bun test` runs, when both are clean test files.
      A test file is clean when it has only evaluation-free declarations and such calls at the top level.
      A `describe` call, `describe.each(...)(...)` included, is such a call only when its callback body
      holds, recursively, only `it` and `test` calls, nested `describe` calls, the hooks `beforeEach`,
@@ -1055,8 +1055,7 @@ the affected set took 11 minutes for one comment-removal slice, and CI runs the 
      Other code in the body is `collection-time code in describe`.
      The source and the target file must hold the same free comments that contain `Verifies:` or `Implements:`.
      A hook, a `vi.*` call or any other active statement in the source or the target file refuses the move.
-     The source and the target file must also have the same `@vitest-` pragma comments.
-     Neither file may be named in a path list of a vitest project of `vitest.config.ts`.
+     Neither file may be named in a path list of a test group of `scripts/test-groups.ts`.
      A test file whose last test moves out changes the set of its dependencies, and the check refuses it.
    - P7. Nothing else changed.
      No document is free.
@@ -1070,7 +1069,7 @@ the affected set took 11 minutes for one comment-removal slice, and CI runs the 
      A mode change or a symlink is refused.
      A path of the checks may not change (`a pure move may not change the checks path`): `scripts/move-purity/`,
      `scripts/move-purity.ts`, `.github/`, `scripts/*-policy.ts`, `scripts/*-baseline.json` other than the two baselines,
-     `vitest.config.ts`, `tsconfig*.json`, `bunfig.toml` and `package.json`.
+     `scripts/test-groups.ts`, `tsconfig*.json`, `bunfig.toml` and `package.json`.
    - Further refusals, each a finding of the check:
      a changed or added file may not hold an import or an export with an empty binding list and a specifier
      (`empty import or export from path`);
@@ -1085,7 +1084,7 @@ the affected set took 11 minutes for one comment-removal slice, and CI runs the 
      a unit moves only between files under the same top-level directory (`src/` to `src/`);
      a changed, added or deleted `.shade.ts` file is refused, since the check does not model shaders
      (`shade files do not take part in a pure move`);
-     a file whose repository path is written in `tsconfig*.json`, `bunfig.toml`, `vitest.config.ts`,
+     a file whose repository path is written in `tsconfig*.json`, `bunfig.toml`, `scripts/test-groups.ts`,
      `package.json` or a `scripts/*.json` that is not a baseline may not gain or lose units
      and may not be added or deleted (`path is named in <config>`).
 

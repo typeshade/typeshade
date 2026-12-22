@@ -23,7 +23,7 @@
 
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { compile } from '../src/compiler/ts/compile.js';
 import { examples } from './index.js';
 import { emitModule, emitGlslModule } from '../src/index.js';

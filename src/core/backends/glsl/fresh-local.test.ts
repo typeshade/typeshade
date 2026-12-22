@@ -1,5 +1,5 @@
 // Verifies: Rule 3.4 (docs/language-design.md; traced in reqs/).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { glslCannotSpell } from '../../reserved-words.js';
 import { freshLocal, glslSafeStem } from './fresh-local.js';
 import { glslVertexInputName } from '../../spelling-entry-io.js';

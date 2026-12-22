@@ -8,7 +8,7 @@
 //
 // Verifies: Rule 11.10.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from '../../compiler/ts/compile.js';
 import { buildManifest } from '../manifest.js';
 import type { ModuleDecl } from '../ir/nodes.js';

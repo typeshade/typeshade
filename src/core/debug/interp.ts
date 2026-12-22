@@ -43,6 +43,12 @@ import type { StepFrame, StepCtx, Step, Signal } from './interp/types.js';
 import { rootName, whole, markStub } from './interp/stub-marks.js';
 import { setSlot, setColumn, isMemoryRoot } from './interp/memory-writes.js';
 import { declaredTypes } from './interp/declared-types.js';
+import {
+  isColumnElement,
+  matrixElement,
+  matrixSlot,
+  type Place,
+} from '../cpu-runtime/column-element.js';
 export type {
   StepFrame,
   StepEvent,
@@ -320,11 +326,7 @@ export function* runFunction(
   }
 }
 
-function* refOf(
-  target: Expr,
-  env: Map<string, CpuValue>,
-  ctx: StepCtx,
-): Step<{ readonly get: () => CpuValue; readonly set: (v: CpuValue) => void }> {
+function* refOf(target: Expr, env: Map<string, CpuValue>, ctx: StepCtx): Step<Place> {
   if (target.op === 'varref' || target.op === 'param') {
     const name = target.name;
     if (env.has(name))
@@ -339,6 +341,21 @@ function* refOf(
     }
     if (ctx.bindingNames.has(name)) throw noValueFor(name);
     throw new Error(`typeshade/debug: unbound ${name}`);
+  }
+  if (isColumnElement(target)) {
+    const m = (yield* evalExpr(target.base.base, env, ctx)) as number[];
+    const column = (yield* evalExpr(target.base.idx, env, ctx)) as number;
+    const row =
+      target.op === 'member' ? fieldIndex(target.field) : yield* evalExpr(target.idx, env, ctx);
+    const element = matrixElement(m, column, target.base.base.type.rows, row as number);
+    const at = matrixSlot(m, column, target.base.base.type.rows, row as number);
+    const logged = isMemoryRoot(rootName(target), env, ctx);
+    return {
+      get: element.get,
+      set: (v) => {
+        if (at !== undefined) setSlot(m as unknown as Record<number, CpuValue>, at, v, ctx, logged);
+      },
+    };
   }
   if (target.op === 'member') {
     const base = yield* evalExpr(target.base, env, ctx);
@@ -407,29 +424,8 @@ function* setLValue(
     env.set(target.name, value);
     return;
   }
-  if (target.op === 'member') {
-    const base = yield* evalExpr(target.base, env, ctx);
-    const logged = isMemoryRoot(rootName(target), env, ctx);
-    if (isArr(base)) {
-      setSlot(
-        base as unknown as Record<number, CpuValue>,
-        fieldIndex(target.field),
-        value,
-        ctx,
-        logged,
-      );
-    } else setSlot(base as Record<string, CpuValue>, target.field, value, ctx, logged);
-    return;
-  }
-  if (target.op === 'index') {
-    const base = (yield* evalExpr(target.base, env, ctx)) as CpuValue[];
-    const idx = (yield* evalExpr(target.idx, env, ctx)) as number;
-    const logged = isMemoryRoot(rootName(target), env, ctx);
-    if (target.base.type.kind === 'mat') {
-      setColumn(base as number[], idx, target.base.type.rows, value as number[], ctx, logged);
-      return;
-    }
-    setSlot(base as unknown as Record<number, CpuValue>, idx, value, ctx, logged);
+  if (target.op === 'member' || target.op === 'index') {
+    (yield* refOf(target, env, ctx)).set(value);
     return;
   }
   throw new Error(`typeshade/debug: bad assignment target ${target.op}`);

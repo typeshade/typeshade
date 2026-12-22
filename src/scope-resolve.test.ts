@@ -7,7 +7,7 @@
 // (a stale index, a missing project) and its answer, the choice between the graph and git
 // resolvers, and the rule that keeps only tracked paths. Each repository is a throwaway one.
 
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

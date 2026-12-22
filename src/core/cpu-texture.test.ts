@@ -4,7 +4,7 @@
 // a load gives, and the edge, where a load reads the nearest texel inside and a store outside is
 // dropped (surface §33).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { CpuTexture, cpuFormatGap, cpuTextureCall } from './cpu-texture.js';
 import { compileModule } from './oracle.js';
 import { compileModuleJs } from './cpu-codegen.js';

@@ -4,7 +4,7 @@
 // Verifies: Rule 11.8 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 11.13 (docs/language-design.md; traced in reqs/).
 
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'bun:test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';

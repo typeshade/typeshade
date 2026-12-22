@@ -17,7 +17,7 @@
 // Verifies: Rule 3.5 (docs/language-design.md; traced in reqs/).
 
 import { keepHelpers } from '../testing/keep-helpers.js';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from '../../compiler/ts/compile.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 

@@ -311,8 +311,8 @@ function existing(path: string): Existing {
 }
 
 /**
- * The front matter of a Doorstop item, read without a YAML library: this module runs under vitest
- * on Node as well as under Bun, and the package keeps no dependency for its scripts. It reads the
+ * The front matter of a Doorstop item, read without a YAML library: this module runs under Bun,
+ * and the package keeps no dependency for its scripts. It reads the
  * subset Doorstop writes: `key: scalar`, `key:` then `- scalar` items, and `- key: scalar` items
  * with indented `key: scalar` continuation lines (a map per item).
  */

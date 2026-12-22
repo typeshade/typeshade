@@ -1,6 +1,6 @@
 // Verifies: Rule 11.11, Rule 12.5.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { downsample } from '../core/mip-filter.js';
 import { fakeGl } from '../rhi/webgl2-fake-gl.js';
 import { createDevice } from './device.js';

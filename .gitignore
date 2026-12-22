@@ -13,5 +13,5 @@ __pycache__/
 # Host views `tshc sync` and the Vite plugin write beside a shader module (surface §64).
 *.shade.typeshade.ts
 .omc/
-# Vitest 5 writes its reports and attachments here; src/vite.test.ts writes its modules here.
-.vitest/
+# The tests of src/vite*.test.ts and src/bundle-*.test.ts write their modules here.
+.bun-test/

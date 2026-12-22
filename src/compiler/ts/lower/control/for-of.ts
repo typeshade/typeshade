@@ -14,6 +14,9 @@ import { objectWrites } from '../../object-reference/written.js';
 import { arrayLengthOf } from '../expression-prop.js';
 import { holdIndexesOnce } from '../second-name.js';
 import { defineLoopElement } from '../for-of-element.js';
+import { isNewObject } from '../../new-object.js';
+import { bare, rootOf } from '../../object-reference/places.js';
+import { writeRules } from '../../binding-model.js';
 
 export function lowerForOf(
   node: ts.ForOfStatement,
@@ -85,15 +88,42 @@ export function lowerForOf(
     );
     return undefined;
   }
+  const iterated = copiesItsArray(node.expression, fixed, sourceFile, scope)
+    ? scope.hoistTemp('_copy', fixed)
+    : fixed;
   return lowerForOfOver(
     node,
     list,
     decl as ts.VariableDeclaration & { readonly name: ts.Identifier },
-    fixed as Expr & { readonly type: { readonly kind: 'array' } & ShaderType },
+    iterated as Expr & { readonly type: { readonly kind: 'array' } & ShaderType },
     sourceFile,
     scope,
     diagnostics,
   );
+}
+
+function copiesItsArray(
+  source: ts.Expression,
+  array: Expr,
+  sourceFile: ts.SourceFile,
+  scope: LoweringScope,
+): boolean {
+  return (
+    array.type.kind === 'array' &&
+    array.type.size !== undefined &&
+    !copiesReadOnlyResource(source, scope) &&
+    isNewObject(source, sourceFile, array.type)
+  );
+}
+
+function copiesReadOnlyResource(source: ts.Expression, scope: LoweringScope): boolean {
+  let at = bare(source);
+  while (ts.isCallExpression(at) && ts.isPropertyAccessExpression(at.expression))
+    at = bare(at.expression.expression);
+  const root = rootOf(at);
+  const found = root === undefined ? undefined : scope.resolve(root.name.text);
+  const rules = found === undefined ? undefined : writeRules(found);
+  return rules !== undefined && rules.kind === 'binding' && !rules.mutable;
 }
 
 function lowerForOfOver(
@@ -177,6 +207,7 @@ function lowerForOfOver(
       );
       return undefined;
     }
+    scope.bindDeclaration(decl, element);
     if (names) {
       for (const use of usesOf(decl.name.text, node.statement))
         scope.setChainAlias(use, (): Expr => ({

@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { typeshade } from './vite.js';
@@ -8,7 +8,7 @@ const dirs: string[] = [];
 afterAll(() => {
   for (const d of dirs) rmSync(d, { recursive: true, force: true });
 });
-const TEMP_ROOT = join(import.meta.dirname, '..', '.vitest');
+const TEMP_ROOT = join(import.meta.dirname, '..', '.bun-test');
 const tempDir = (): string => {
   mkdirSync(TEMP_ROOT, { recursive: true });
   const d = mkdtempSync(join(TEMP_ROOT, 'typeshade-cache-key-'));

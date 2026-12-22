@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { fn, module, f32, f32T, NODE_BRAND, isNodeValue, type ReadonlyNode } from './index.js';
 import { emitModule } from '../backends/wgsl.js';
 

@@ -1,6 +1,6 @@
 // Verifies: Rule 6.2 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { compileTsSource } from './source-file.js';
@@ -43,7 +43,7 @@ function checkRemedies(program: string, hole?: EditorHole): string[] {
   const lines = remediesOf(program);
   const fixed = lines.reduce(applyRemedy, program);
   expect(errorsOf(fixed), `after writing ${JSON.stringify(lines)}`).toEqual([]);
-  expect(
+  expect<unknown>(
     editorDiagnostics(fixed),
     hole === undefined ? `after writing ${JSON.stringify(lines)}` : hole.why,
   ).toEqual(hole?.diagnostics ?? []);

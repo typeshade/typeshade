@@ -1,5 +1,5 @@
 // Verifies: Rule 12.4, Rule 12.5, Rule 12.7 (docs/language-design.md; traced in reqs/).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import ts from 'typescript';
 import { compile } from './compile.js';
 import { TS_CODES } from './codes.js';
@@ -24,7 +24,7 @@ function paired(source: string, files: Readonly<Record<string, string>> = {}) {
   for (const [file, text] of Object.entries(documents)) service.openDocument(file, text);
   try {
     for (const file of Object.keys(documents)) {
-      expect(
+      expect<unknown>(
         service.getDiagnostics(file).map(({ code, message, span }) => ({ code, message, ...span })),
       ).toEqual(
         result.diagnostics

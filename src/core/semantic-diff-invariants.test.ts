@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { externRef, f32, f32T, fn, module } from './ir/index.js';
 import type { Expr, FuncDecl, ModuleDecl, Stmt, StructDecl } from './ir/index.js';
 import { isSemanticallyEqual, semanticDiff } from './semantic-diff.js';

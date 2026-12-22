@@ -11,7 +11,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bakeLibm, libmGenerated, libmSource } from '../../../scripts/bake-libm.js';
 import { compileLibmSource } from '../../compiler/ts/libm-source.js';
 import { compile } from '../../compiler/ts/compile.js';
@@ -302,7 +302,7 @@ describe('engine against engine: explog.gate.json', () => {
   });
 
   it('this engine makes the inputs and the results that the file hashes', () => {
-    expect(caseRows(CASES, sha256)).toEqual(file.rows);
+    expect<unknown>(caseRows(CASES, sha256)).toEqual(file.rows);
   });
 
   it('sees a wrong routine: one result of log with its last bit changed is reported', () => {

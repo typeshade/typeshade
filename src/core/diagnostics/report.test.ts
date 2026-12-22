@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { diagnose, formatReport } from './report.js';
 import { module, fn, f32T, f32, voidT } from '../ir/index.js';
 import type { Backend, CapProfile } from '../backend.js';

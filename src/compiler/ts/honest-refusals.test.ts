@@ -1,6 +1,6 @@
 // Verifies: Rule 4.5, Rule 4.6, Rule 7.8, Rule 12.1, Rule 12.4, Rule 12.5, Rule 12.6 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from './compile.js';
 import { emitModuleAt } from '../../core/backends/wgsl.js';
 import { compileTsSource } from './source-file.js';
@@ -1225,8 +1225,8 @@ describe('one mistake, one diagnostic, in compile() and in the editor', () => {
   ];
   for (const [name, src, expected] of cases) {
     it(name, () => {
-      expect(compiled(src)).toEqual(expected);
-      expect(edited(src)).toEqual(expected);
+      expect<unknown>(compiled(src)).toEqual(expected);
+      expect<unknown>(edited(src)).toEqual(expected);
     });
   }
 

@@ -51,7 +51,7 @@ import {
   skipParenUp,
 } from './abstract-const/syntax-lookup.js';
 import { carriedParts } from './abstract-const/carried-parts.js';
-import { calleeAt, functionNamed } from './abstract-const/callee-at.js';
+import { calleeAt, functionNamed, heldCalleeAt } from './abstract-const/callee-at.js';
 import { TYPED_BUILTIN, writtenConversion } from './abstract-const/written-conversion.js';
 import { exportedConstant, exportedFunction } from './abstract-const/exported.js';
 export {
@@ -104,7 +104,7 @@ import {
   numberReading,
   type ReadingWalk,
 } from './abstract-const/reading-walk.js';
-import { bigLiteralsOf, untypedTreeSource } from './abstract-const/tree-sources.js';
+import { bigLiteralsOf, containsTree, untypedTreeSource } from './abstract-const/tree-sources.js';
 import {
   elementSources,
   elementStore,
@@ -1598,11 +1598,6 @@ export const NO_WRAP_REMEDY = "Declare the type of the division's operands to ch
 const constNumber = (node: ts.Expression): number | undefined =>
   constantValue(node, (id) => untypedConstant(id)?.initializer);
 
-function containsTree(node: ts.Node): boolean {
-  if (ts.isExpression(node) && (writtenBitTree(node) || kindlessSource(node))) return true;
-  return ts.forEachChild(node, (c) => (containsTree(c) ? true : undefined)) === true;
-}
-
 export function wrapsCannotChoose(
   at: ts.Expression,
   allowed: readonly string[],
@@ -1709,7 +1704,14 @@ function declarationChange(name: string, at: ts.Node, type: string): SourceChang
 }
 
 export function twoReadingsOf(node: ts.Expression, single = false): TwoReadings | undefined {
-  const xs = readingsFrom(node);
+  return twoReadingsAmong(readingsFrom(node), single);
+}
+
+export function elementTwoReadingsOf(array: ts.Expression): TwoReadings | undefined {
+  return twoReadingsAmong(readingsFrom(array, true), false);
+}
+
+function twoReadingsAmong(xs: readonly Reading[], single: boolean): TwoReadings | undefined {
   const proven = xs.find((x) => provenDiffering(x) && x.signed !== true && !x.reassigned);
   if (proven !== undefined && (!single || xs.length === 1))
     return { u32: proven.u32, ts: proven.ts };
@@ -1733,49 +1735,6 @@ export function besideI32Readings(arg: ts.Expression, callee: string): TwoReadin
 }
 
 const READS = { readingsFrom, constNumber, declarationOf, writtenTypeText, reassignedAnywhere };
-
-export function assignedReadings(
-  node: ts.Expression,
-  depth = 0,
-): { readonly u32: number; readonly ts: number } | undefined {
-  const direct = twoReadingsOf(node);
-  if (direct !== undefined || depth > 16) return direct;
-  const n = skipParenNodes(node);
-  if (ts.isBinaryExpression(n)) {
-    const k = n.operatorToken.kind;
-    const carries =
-      k === ts.SyntaxKind.PlusToken ||
-      k === ts.SyntaxKind.MinusToken ||
-      k === ts.SyntaxKind.AsteriskToken ||
-      k === ts.SyntaxKind.BarToken ||
-      k === ts.SyntaxKind.AmpersandToken ||
-      k === ts.SyntaxKind.CaretToken ||
-      k === ts.SyntaxKind.LessThanLessThanToken;
-    return carries
-      ? (assignedReadings(n.left, depth + 1) ?? assignedReadings(n.right, depth + 1))
-      : undefined;
-  }
-  if (
-    ts.isPrefixUnaryExpression(n) &&
-    (n.operator === ts.SyntaxKind.MinusToken || n.operator === ts.SyntaxKind.TildeToken)
-  ) {
-    return assignedReadings(n.operand, depth + 1);
-  }
-  if (ts.isConditionalExpression(n)) {
-    return assignedReadings(n.whenTrue, depth + 1) ?? assignedReadings(n.whenFalse, depth + 1);
-  }
-  if (
-    ts.isCallExpression(n) &&
-    ts.isIdentifier(n.expression) &&
-    n.expression.text === 'select' &&
-    n.arguments.length === 3
-  ) {
-    return (
-      assignedReadings(n.arguments[0]!, depth + 1) ?? assignedReadings(n.arguments[1]!, depth + 1)
-    );
-  }
-  return undefined;
-}
 
 const constantOf = (id: ts.Identifier): readonly [ts.Expression, boolean] | undefined => {
   const d = declarationOf(id.text, id);
@@ -2719,14 +2678,21 @@ function taintedNode(node: ts.Node, sourceFile: ts.SourceFile): boolean {
   return result;
 }
 
-export function readingsFrom(node: ts.Expression): Reading[] {
+export function readingsFrom(node: ts.Expression, elements = false): Reading[] {
   const sourceFile = node.getSourceFile();
   if (!taintedNode(skipParenNodes(node), sourceFile)) return [];
   const targets: ts.Expression[] = [node];
   for (let restart = 0; restart < READING_RESTARTS; restart++) {
     const target = targets[targets.length - 1]!;
     try {
-      const r = readingsOfNode(target, sourceFile, freshWalk());
+      const w = freshWalk();
+      const r =
+        elements && targets.length === 1
+          ? [
+              ...(elementReadings(target, sourceFile, w) ?? []),
+              ...readingsOfNode(target, sourceFile, w),
+            ]
+          : readingsOfNode(target, sourceFile, w);
       targets.pop();
       if (targets.length === 0) return r;
     } catch (e) {
@@ -3017,11 +2983,12 @@ function readingsAt(n: ts.Expression, sourceFile: ts.SourceFile, w: ReadingWalk)
   }
   if (ts.isCallExpression(n) && ts.isIdentifier(n.expression)) {
     const callee = n.expression.text;
-    if (callee === 'select' && n.arguments.length === 3) {
-      return arms([n.arguments[0]!, n.arguments[1]!]);
-    }
-    const f = calleeAt(callee, n);
+    const f = calleeAt(callee, n) ?? heldCalleeAt(callee, n);
+    if (f === undefined && declarationAt(n.expression, sourceFile) !== undefined) return unproven();
     if (f === undefined) {
+      if (callee === 'select' && n.arguments.length === 3) {
+        return arms([n.arguments[0]!, n.arguments[1]!]);
+      }
       if (TYPED_BUILTIN.test(callee)) return [];
       if (VALUE_BUILTINS.has(callee)) {
         const args = n.arguments.map((a) => readingsOfNode(a, sourceFile, w));

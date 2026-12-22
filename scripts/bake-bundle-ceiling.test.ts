@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { ceilingOf, ceilingsOf, parseGateOutput } from './bake-bundle-ceiling.js';
 
 const SAMPLE = `typeshade/runtime: 377 modules, none of the compiler; 183170 bytes minified and gzipped (floor 17600, budget 183170); scan: 567345 bytes read, none of new Function, Function(, eval( and import(
@@ -34,6 +34,6 @@ describe('bake-bundle-ceiling', () => {
       measured: Parameters<typeof ceilingsOf>[0];
       ceilings: unknown;
     };
-    expect(ceilingsOf(file.measured)).toEqual(file.ceilings);
+    expect<unknown>(ceilingsOf(file.measured)).toEqual(file.ceilings);
   });
 });

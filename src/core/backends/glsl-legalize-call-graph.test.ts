@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { f32T, structT } from 'typeshade/core/ir';
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from 'typeshade';
 import { hoistDiscardingCtorArgs, transitivelyDiscardingFns } from './glsl-legalize.js';

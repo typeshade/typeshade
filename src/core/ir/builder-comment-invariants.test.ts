@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { Builder, f32T, fn, u32, u32T, voidT } from './index.js';
 
 describe('fn() portable declaration', () => {

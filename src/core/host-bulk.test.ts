@@ -10,7 +10,7 @@
 // Values are random 32-bit patterns, so denormals, infinities, both zeros and every NaN payload
 // (quiet and signalling) are drawn, and a seeded generator makes each run the same run.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import {
   bulkOf,
   byteSize,

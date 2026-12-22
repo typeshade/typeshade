@@ -1,7 +1,7 @@
 // ═══ pruneRedundantPrototypes / emit-prod prune() — what it drops, and what it must not ═══
 
 import { keepHelpers } from './testing/keep-helpers.js';
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { pruneRedundantPrototypes, obfuscate } from '../emit-prod.js';
 import { fn, module, vec2, vec4, f32, f32T, vec2fT, vec4fT } from './ir/index.js';
 import { ioStruct, builtin, location } from './sot.js';

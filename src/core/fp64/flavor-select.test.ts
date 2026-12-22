@@ -1,6 +1,6 @@
 // flavor-select: real-world signal fixtures → the flavor a device NEEDS.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { recommendFp64Flavor, isAppleGpu } from './flavor-select.js';
 
 describe('recommendFp64Flavor', () => {

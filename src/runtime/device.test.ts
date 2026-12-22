@@ -11,7 +11,7 @@
 //
 // Verifies: Rule 8.23, Rule 11.8, Rule 11.11, Rule 11.13 (docs/language-design.md; traced in reqs/).
 
-import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'bun:test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';

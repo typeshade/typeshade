@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { CONFORMANCE, NOT_REACHED, differences } from './rhi-conformance.js';
 
 const read = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8');

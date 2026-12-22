@@ -6,7 +6,7 @@
 // drawBuffers, per-attachment readback) is
 // playground/e2e/_shader-dsl-mrt-render.spec.ts.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { mrtGateModule } from './_mrt-gate.js';
 import { emitModule, emitGlslModule, reflect } from '../src/index.js';
 

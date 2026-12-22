@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { checkCommentRemoval } from '../scripts/move-purity/check-comments.js';
 import type { DiffEntry } from '../scripts/move-purity/outside-move.js';
 import { tree } from './core/testing/move-purity-fixtures.js';

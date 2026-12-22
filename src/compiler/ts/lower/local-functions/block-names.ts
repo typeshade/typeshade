@@ -48,3 +48,10 @@ export function blockNamesAt(
   const block = ts.isCaseClause(at) || ts.isDefaultClause(at) ? at.parent : at;
   return BLOCK_NAMES.get(base)?.get(block);
 }
+
+export function withOuterNames(own: LocalNames | undefined, outer: LocalNames): LocalNames {
+  const merged = new Map([...outer, ...(own ?? [])]);
+  const blocks = own === undefined ? undefined : BLOCK_NAMES.get(own);
+  if (blocks !== undefined) BLOCK_NAMES.set(merged, blocks);
+  return merged;
+}

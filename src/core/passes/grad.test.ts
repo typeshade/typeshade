@@ -4,7 +4,7 @@
 // codegen), so a rule that is wrong, or a tangent that goes missing through a branch, a loop or
 // a call, fails by the number it gets wrong.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from '../../compiler/ts/compile.js';
 import { compileModule } from '../oracle.js';
 import { compileModuleJs } from '../cpu-codegen.js';
@@ -489,7 +489,7 @@ export function f(x: f32, k: f32): f32 {
   return sin(g(k) * x) + smoothstep(0., 1., k) * length(vec2(x, k))
 }`);
     const d = grad(m, 'f', 'k');
-    expect(d.module.funcs.slice(0, m.funcs.length)).toEqual(m.funcs);
+    expect<unknown>(d.module.funcs.slice(0, m.funcs.length)).toEqual(m.funcs);
     const withEntry = withFragmentCalling(d.module, d.name);
     const wgsl = keepHelpers(emitModule)(withEntry);
     expect(wgsl).toContain('fn f_d_k(x: f32, k: f32) -> f32');

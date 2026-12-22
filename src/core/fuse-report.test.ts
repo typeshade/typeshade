@@ -5,7 +5,7 @@
 //
 // Verifies: Rule 11.13 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { mergeReports, type FuseReport } from '../runtime.js';
 import * as root from '../index.js';
 import * as fuse from '../fuse.js';

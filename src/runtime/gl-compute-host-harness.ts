@@ -1,9 +1,9 @@
-import { vi } from 'vitest';
-import { runGlCompute } from '../core/gl-compute.js';
+import { vi } from 'bun:test';
+import type { runGlCompute } from '../core/gl-compute.js';
 import { GlRuntimeImpl } from './gl.js';
 
 type Dispatch = Parameters<typeof runGlCompute>;
-export const dispatched = vi.mocked(runGlCompute);
+export const dispatched = vi.fn<typeof runGlCompute>(async () => undefined as never);
 export const lastArgs = (): Dispatch[2] => dispatched.mock.calls.at(-1)![2];
 
 export function recordingGl(): { gl: WebGL2RenderingContext; calls: string[] } {

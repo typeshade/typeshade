@@ -1,7 +1,7 @@
 // How `tshc check` prints a report: the `tsc --pretty` layout, one line per diagnostic,
 // or versioned JSON (`src/cli/format.ts`).
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { checkDocuments, type CheckDocument } from '../language-service/check.js';
 import { formatCheckReport } from './format.js';
 

@@ -1,5 +1,5 @@
 import ts from 'typescript';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'bun:test';
 import type { TsCompilerDiagnostic } from '../source-file.js';
 import { TS_CODES } from '../codes.js';
 import type { BatchItem, SourceChange } from './contracts.js';

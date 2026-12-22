@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { glStub, runnerOn, kernelOf } from './runner-webgl2-contract-fixtures.js';
 
 describe('createComputeRunner webgl2 tier: draw state', () => {

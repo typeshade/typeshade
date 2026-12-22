@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach } from 'bun:test';
 import { setSourceTracing } from './loc.js';
 import { emitModule } from '../backends/wgsl.js';
 import { module, fn, f32T, u32T, vec2fT, vec4fT, f32, vec2, vec4, If } from '../ir/index.js';

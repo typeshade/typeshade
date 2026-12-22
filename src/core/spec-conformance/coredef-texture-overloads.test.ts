@@ -34,7 +34,7 @@
 // this repository. They are kept verbatim so a row here can be matched against the issue
 // that filed it; `core.def:N` is Tint's intrinsic table, of which
 // `src/core/spec-conformance/fixtures/` holds the checked-in texture and stage slices.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
