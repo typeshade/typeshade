@@ -30,7 +30,7 @@ import type {
   ModuleVarDecl,
   OverrideDecl,
 } from '../../core/ir/nodes.js';
-import { refuseStageCalls, stageCallOf } from './stage-call.js';
+import { refuseStageCalls } from './stage-call.js';
 import { refuseQualifierTypes, refuseRemovedQualifiers } from './decorated-form.js';
 import { warnMigrationForms } from './migration-warnings.js';
 import { emitWgslKept } from './source-file/wgsl-lowered.js';
@@ -84,6 +84,7 @@ import { reasonKey, rewriteDerivatives } from '../../core/passes/derivative-rewr
 import { checkBuiltinTypeForms } from './builtin-type-form.js';
 import { giveEntryLocations } from './entry-locations.js';
 import { locateProgramErrors } from './program-refusals.js';
+import { entryDeclaration } from './source-file/entry-declaration.js';
 import { interstageMismatches } from '../../core/passes/lint/rules/interstage-io.js';
 import {
   authorTypeText,
@@ -788,12 +789,4 @@ export function reportCrossDeclarationCollisions(
       } else kindOf.set(d.name, kind);
     }
   }
-}
-
-function entryDeclaration(sourceFile: ts.SourceFile, name: string): ts.Node | undefined {
-  return sourceFile.statements.find(
-    (st) =>
-      (ts.isFunctionDeclaration(st) && st.name?.text === name) ||
-      stageCallOf(st)?.declaration.name.text === name,
-  );
 }
