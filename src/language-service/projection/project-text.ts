@@ -1,5 +1,4 @@
 import type { ImportHooks } from '../../compiler/ts/link.js';
-import { unlessNotInitialized } from '../../compiler/ts/program/not-initialized.js';
 import { planInsertions, Projection } from '../projection.js';
 import { analyseWritten, ownSentences } from './written-analysis.js';
 
@@ -10,11 +9,16 @@ function sentencesOnOwnTree(
   fileName: string,
   imports: ImportHooks,
 ): Sentences | undefined {
-  const analysis = unlessNotInitialized(
-    () => analyseWritten(`${text}\n`, fileName, imports),
-    () => undefined,
-  );
+  const analysis = analyseWritten(`${text}\n`, fileName, imports);
   return analysis && ownSentences(analysis);
+}
+
+function unlessItFails<T>(use: () => T): T | undefined {
+  try {
+    return use();
+  } catch {
+    return undefined;
+  }
 }
 
 export function projectText(
@@ -30,7 +34,9 @@ export function projectText(
     return analysis;
   });
   const writtenSentences = (): Sentences => {
-    sentences ??= readsRewrittenText() ? sentencesOnOwnTree(text, fileName, imports) : [];
+    sentences ??= unlessItFails(() =>
+      readsRewrittenText() ? sentencesOnOwnTree(text, fileName, imports) : [],
+    );
     return sentences ?? [];
   };
   return new Projection(text, insertions, writtenSentences);
