@@ -17,6 +17,8 @@ export function isPathStep(e: Expr): e is PathStep {
 
 export function fieldOf(base: Located, field: string): Located {
   const { value, inside } = base;
+  if (isArr(value) && field.length > 1)
+    return { value: [...field].map((c) => value[fieldIndex(c)]) as CpuValue, inside };
   if (isArr(value)) return { value: value[fieldIndex(field)] as CpuValue, inside };
   return { value: (value as CpuStruct)[field]!, inside };
 }
