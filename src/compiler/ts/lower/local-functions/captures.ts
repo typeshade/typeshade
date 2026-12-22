@@ -91,8 +91,7 @@ export function liftCaptures(
           const owner = around === undefined ? undefined : l.around.get(around);
           const callee = owner === undefined ? byDecl.get(g) : at.get(owner)?.get(g);
           if (callee !== undefined) theirs = keys.get(callee)!;
-          else if (owner === undefined && around !== undefined) theirs = reachedCaptures(g);
-          else continue;
+          else theirs = reachedCaptures(g);
         }
         for (const k of theirs) {
           if (mine.includes(k)) continue;

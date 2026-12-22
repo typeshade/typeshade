@@ -46,6 +46,7 @@ import { currentTypeArguments, instanceName, withTypeArguments } from '../generi
 import { copyTagOf } from '../implicit-parameters.js';
 import { keyId, keyName, placeKey, rootKey } from './function/capture-places.js';
 import type { WidthCopy } from './function/implicit-copies.js';
+import { reachedCaptures } from './local-functions/reached-captures.js';
 import { localCopyFor } from './local-functions/generic-copies.js';
 import { memberCopyFor, type MemberCopy } from './class-methods/typed-copies.js';
 import { takesTypeArguments, typeParameterOrder } from './inferred-widths.js';
@@ -1141,7 +1142,8 @@ export function lowerSourceFunctions(
       if ((fn.node.parameters as readonly ts.Node[]).includes(d)) continue;
       const n = (d as { name?: ts.Node }).name;
       const called = n !== undefined && ts.isIdentifier(n) ? names.get(n.text) : undefined;
-      for (const k of called === undefined ? [] : (file.captures.get(called) ?? [])) add(mine, k);
+      const known = called === undefined ? undefined : file.captures.get(called);
+      for (const k of known ?? reachedCaptures(d)) add(mine, k);
     }
     const keys = [...mine];
     for (const x of targets) for (const k of file.captures.get(x.fn.name) ?? []) add(keys, k);

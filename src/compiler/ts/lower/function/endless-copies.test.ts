@@ -19,7 +19,7 @@ const typeScriptValue = (source: string): number => {
     .join('\n')
     .replace('export ', '');
   const values = 'const vec2 = (...xs) => xs, vec3 = vec2;\n';
-  const js = ts.transpileModule(script.replace(/array<[^>]*>/g, 'array'), {
+  const js = ts.transpileModule(script.replace(/(?<![<\w])array<[^(;=]*?>(?=\()/g, 'array'), {
     compilerOptions: { target: ts.ScriptTarget.ES2022 },
   }).outputText;
   const helpers =
@@ -116,6 +116,26 @@ describe('a generic function that calls itself at an ever larger type (issue 258
       'function z(): f32 { let k = 3.; function s<T extends f32 | u32, U extends f32 | u32>(x: T, y: U, n: i32): f32 { if (n <= 0) { return f32(x) * 10. + f32(y) + k; } return s<U, T>(y, x, n - 1); } k = 4.; return s(1.5, u32(2), 3) + s(u32(3), 1., 2) * 100.; }',
       'z()',
       3525.5,
+    ],
+    [
+      'at seven written types, each nested deeper',
+      `function a<T>(n: i32): i32 { if (n <= 0) { return 1; } return ${[1, 2, 3, 4, 5, 6, 7]
+        .map((levels) => `a<${'array<'.repeat(levels)}f32${', 1>'.repeat(levels)}>(n - 1)`)
+        .join(' + ')}; }`,
+      'f32(a<f32>(1))',
+      7,
+    ],
+    [
+      'that is local, takes a number and is called from an arrow function it hands on',
+      'function ap(f: (y: f32) => f32): f32 { return f(1.); }\nfunction z(p: f32): f32 { function a(x: number, n: i32): f32 { if (n <= 0) { return f32(x) + p; } return ap((y: f32): f32 => a(y, n - 1) + f32(x)); } return a(2., 2); }',
+      'z(3.)',
+      7,
+    ],
+    [
+      'through two local ones, of which the later one reads a parameter',
+      'function z(p: f32): f32 { function a(x: number, n: i32): f32 { if (n <= 0) { return f32(x); } return b(x, n - 1); } function b(x: number, n: i32): f32 { if (n <= 0) { return f32(x) + p; } return a(x, n - 1) + 1.; } return a(1.5, 4); }',
+      'z(3.)',
+      3.5,
     ],
     [
       'that is local and takes a number',

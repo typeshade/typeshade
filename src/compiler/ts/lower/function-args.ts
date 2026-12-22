@@ -18,6 +18,7 @@ import { TS_CODES, type TsCode } from '../codes.js';
 import { closureUse } from './closures.js';
 import { namesLocalFunction } from './local-functions.js';
 import { captureArguments } from './local-functions/captures.js';
+import { reachedCaptures } from './local-functions/reached-captures.js';
 import { declaresFunction } from './local-functions/model.js';
 import { constructorCallbackMessage, isValueConstructor } from './constructors.js';
 import { misfit } from './function-types.js';
@@ -67,7 +68,8 @@ export function capturesOfArgument(
   const file = fileFunctionsOf(scope.calleeTable());
   for (const d of use.calls) {
     const called = functionOfDeclaration(d, scope);
-    for (const k of called === undefined ? [] : (file.captures.get(called.name) ?? [])) add(k);
+    const known = called === undefined ? undefined : file.captures.get(called.name);
+    for (const k of known ?? reachedCaptures(d)) add(k);
   }
   return keys;
 }
