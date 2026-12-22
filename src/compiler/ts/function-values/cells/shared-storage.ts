@@ -4,7 +4,9 @@ import { eachExpr, eachStmtExpr } from '../../../../core/ir/visit.js';
 import { fnReads, fnWrites } from '../../../../core/passes/effects.js';
 import { TS_CODES } from '../../codes.js';
 import { diagnosticAtSpan, type TsCompilerDiagnostic } from '../../diagnostic.js';
+import { PASS_IT } from '../../object-classes/pass-it.js';
 import { placeOf } from '../../object-classes/written-while-held.js';
+import { cellKinds } from './registry.js';
 
 export function refuseSharedCellStorage(
   sourceFile: ts.SourceFile,
@@ -39,7 +41,7 @@ export function refuseSharedCellStorage(
       diagnosticAtSpan(
         sourceFile,
         call.span,
-        undefined,
+        siteOf(taken[0]!.root),
         sharedStorage(shownOf(call.fn)),
         TS_CODES.UNSUPPORTED,
       ),
@@ -49,8 +51,11 @@ export function refuseSharedCellStorage(
   for (const f of funcs) f.body.forEach(walk);
 }
 
+const siteOf = (cells: string): ts.Node | undefined =>
+  cellKinds().find((k) => k.arrayName === cells)?.sites[0];
+
 const sharedStorage = (callee: string): string =>
   `"${callee}" writes an object that this call hands to it, and a function value or an object ` +
   `literal holds that object, or another one of its type, while "${callee}" runs. The two are ` +
   `in one storage, which a call cannot reach in two ways: that is not supported yet (change ` +
-  `0162, deviation D5: the cell of a by-reference capture).`;
+  `0162, deviation D5: the cell of a by-reference capture). ${PASS_IT}`;

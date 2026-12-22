@@ -88,7 +88,7 @@ export function cellOwnBinding(key: ts.Node | typeof THIS_CAPTURE, scope: Loweri
   if (key === THIS_CAPTURE || isOuterThis(key)) return undefined;
   const b = scope.bindingOfDeclaration(key);
   if (b === undefined || b.capture !== undefined || scope.owner() === undefined) return undefined;
-  if (b.reference === true) return undefined;
+  if (b.reference === true && !ts.isParameter(key)) return undefined;
   if ((b.kind !== 'local' && b.kind !== 'param') || !cellableKinds.has(b.type.kind)) {
     return undefined;
   }

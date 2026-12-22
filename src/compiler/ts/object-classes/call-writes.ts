@@ -1,13 +1,26 @@
+import type ts from 'typescript';
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { typeKey } from '../../../core/ir/types.js';
 import { eachExpr, eachStmtExpr } from '../../../core/ir/visit.js';
+import { celledIn } from '../function-values/cells/registry.js';
 import { isBuiltHere, type Lowered } from './sole-name.js';
 import { paramsOf, placeOf, type Place } from './written-while-held.js';
 
 export interface CallWrites {
-  readonly shared: Set<string>;
-  readonly through: ReadonlyMap<string, Set<string>>;
+  readonly shared: Map<ts.Node | undefined, Set<string>>;
+  readonly through: ReadonlyMap<string, Map<string, Written>>;
 }
+
+type Written = Omit<Place, 'root'>;
+
+const DEPTH = 3;
+
+function cut({ owners, steps, isExact }: Written): Written {
+  return { owners, steps: steps.slice(0, DEPTH), isExact: isExact && steps.length <= DEPTH };
+}
+
+const keyOf = ({ owners, steps, isExact }: Written): string =>
+  `${owners.join()}|${steps.map((s) => s ?? '*').join()}|${String(isExact)}`;
 
 export type WritesOfCalls = (callee: string) => CallWrites | undefined;
 
@@ -17,13 +30,25 @@ export function writtenPlaces(
   writesOf: WritesOfCalls,
 ): readonly Place[] {
   const writes = writesOf(call.fn);
-  const places: Place[] = [{ root: undefined, owners: [...(writes?.shared ?? [])] }];
+  const nowhere = { root: undefined, steps: [], isExact: false };
+  const places: Place[] = [...(writes?.shared ?? [])].map(([site, owners]) => ({
+    ...nowhere,
+    owners: [...owners],
+    site,
+  }));
   paramsOf(call, lowered.funcs).forEach((p, i) => {
     const arg = call.args[i];
     if (p.mode !== 'inout' || arg === undefined) return;
-    const { root, owners } = placeOf(arg);
-    const inner = writes === undefined ? [typeKey(p.type)] : [...writes.through.get(p.name)!];
-    if (inner.length > 0) places.push({ root, owners: [...inner, ...owners] });
+    const at = placeOf(arg);
+    const unknown: Written = { owners: [typeKey(p.type)], steps: [], isExact: false };
+    const inner = writes === undefined ? [unknown] : [...writes.through.get(p.name)!.values()];
+    for (const w of inner)
+      places.push({
+        root: at.root,
+        owners: [...new Set([...w.owners, ...at.owners])].sort(),
+        steps: [...at.steps, ...w.steps],
+        isExact: w.isExact,
+      });
   });
   return places;
 }
@@ -32,8 +57,8 @@ export function writesOfCalls(lowered: Lowered): WritesOfCalls {
   const summaries = new Map<string, CallWrites>();
   for (const f of lowered.funcs.values())
     summaries.set(f.name, {
-      shared: new Set(),
-      through: new Map(f.params.map((p) => [p.name, new Set<string>()])),
+      shared: new Map(),
+      through: new Map(f.params.map((p) => [p.name, new Map<string, Written>()])),
     });
   const writesOf: WritesOfCalls = (callee) => summaries.get(callee);
   const built = new Map<string, boolean>();
@@ -47,14 +72,23 @@ export function writesOfCalls(lowered: Lowered): WritesOfCalls {
     grew = false;
     for (const f of lowered.funcs.values()) {
       const mine = summaries.get(f.name)!;
-      const take = ({ root, owners }: Place): void => {
-        const param = f.params.find((p) => p.name === root && p.mode === 'inout');
-        const into = param === undefined ? mine.shared : mine.through.get(param.name)!;
-        const written = param === undefined ? owners : [typeKey(param.type), ...owners];
-        const news = written.filter((t) => !into.has(t));
+      const take = (place: Place): void => {
+        const param = f.params.find((p) => p.name === place.root && p.mode === 'inout');
+        if (param !== undefined) {
+          const written = cut(place);
+          const into = mine.through.get(param.name)!;
+          const key = keyOf(written);
+          if (into.has(key)) return;
+          into.set(key, written);
+          grew = true;
+          return;
+        }
+        const site = place.site ?? celledIn(f.name).get(place.root ?? '')?.site;
+        const known = mine.shared.get(site) ?? new Set<string>();
+        const news = place.owners.filter((t) => !known.has(t));
         if (news.length === 0) return;
-        if (param === undefined && root !== undefined && isNewHere(f, root)) return;
-        for (const t of news) into.add(t);
+        if (place.root !== undefined && isNewHere(f, place.root)) return;
+        mine.shared.set(site, new Set([...known, ...news]));
         grew = true;
       };
       const visit = (e: Expr): void => {

@@ -12,7 +12,13 @@ export interface Lowered {
   readonly funcs: ReadonlyMap<string, FuncDecl>;
   readonly structs: StructLookup;
   readonly captures: ReadonlyMap<string, ReadonlySet<string>>;
+  readonly ownCell?: string | undefined;
 }
+
+export const cellKey = (f: FuncDecl, name: string): string => `${f.name} ${name}`;
+
+const isInOtherCell = (f: FuncDecl, name: string, lowered: Lowered): boolean =>
+  celledIn(f.name).has(name) && lowered.ownCell !== cellKey(f, name);
 
 export const isStructOrArray = (t: ShaderType): boolean =>
   t.kind === 'struct' || t.kind === 'array';
@@ -110,12 +116,7 @@ function whereItGoes(f: FuncDecl, name: string, lowered: Lowered): Given {
   return { isKept, handedTo };
 }
 
-export function isGivenAway(
-  f: FuncDecl,
-  name: string,
-  lowered: Lowered,
-  isInCell = false,
-): boolean {
+export function isGivenAway(f: FuncDecl, name: string, lowered: Lowered): boolean {
   const seen = new Set<string>();
   const queue = [{ f, name }];
   for (let at = queue.pop(); at !== undefined; at = queue.pop()) {
@@ -123,7 +124,7 @@ export function isGivenAway(
     if (seen.has(key)) continue;
     seen.add(key);
     const { isKept, handedTo } = whereItGoes(at.f, at.name, lowered);
-    const isCelled = celledIn(at.f.name).has(at.name) && !(isInCell && at.f === f);
+    const isCelled = isInOtherCell(at.f, at.name, lowered);
     if (isKept || isCelled) return true;
     queue.push(...handedTo);
   }
@@ -143,7 +144,7 @@ export function isNewObject(
   if (maker === undefined || classFunctionOf(maker)?.kind !== 'ctor' || open.has(e.fn))
     return false;
   return (
-    isBuiltHere(maker, SELF, lowered, false, new Set([...open, e.fn])) &&
+    isBuiltHere(maker, SELF, lowered, new Set([...open, e.fn])) &&
     !keepsAnArgument(e.fn, lowered.funcs, (t) => contains(t, e.type, lowered))
   );
 }
@@ -152,10 +153,9 @@ export function isBuiltHere(
   f: FuncDecl,
   name: string,
   lowered: Lowered,
-  isInCell = false,
   open: ReadonlySet<string> = new Set(),
 ): boolean {
-  if (!isInCell && celledIn(f.name).has(name)) return false;
+  if (isInOtherCell(f, name, lowered)) return false;
   let declared = false;
   let isNew = true;
   const take = (e: Expr | undefined): void => {
@@ -189,9 +189,5 @@ export function isBuiltHere(
   return declared && isNew;
 }
 
-export const isSoleName = (
-  f: FuncDecl,
-  name: string,
-  lowered: Lowered,
-  isInCell = false,
-): boolean => isBuiltHere(f, name, lowered, isInCell) && !isGivenAway(f, name, lowered, isInCell);
+export const isSoleName = (f: FuncDecl, name: string, lowered: Lowered): boolean =>
+  isBuiltHere(f, name, lowered) && !isGivenAway(f, name, lowered);
