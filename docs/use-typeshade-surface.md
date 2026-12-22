@@ -7904,8 +7904,9 @@ The reasons:
 
 | The operand | The reason |
 | --- | --- |
-| reads `read_write` storage, `workgroup` or `private` memory that a function writes | its operand reads "…", which the branch writes |
+| reads `read_write` storage, a `read_write` storage texture, `workgroup` or `private` memory that a function writes | its operand reads "…", which the branch writes |
 | depends on an atomic operation | its operand depends on an atomic operation |
+| depends on a subgroup operation | its operand depends on a subgroup operation, whose value depends on which invocations run it |
 | is computed in a loop without a constant trip count, or with a jump out of it | its operand is computed in a loop whose trip count is not a constant |
 | is an argument of a call with no gradient form that fails one of the above | "…" is a depth texture (or a texture_1d), which has no gradient form, and its arguments are computed in the branch |
 | changes from one iteration of a loop on the path to the next | its operand changes on each iteration of a loop that not every invocation runs |
