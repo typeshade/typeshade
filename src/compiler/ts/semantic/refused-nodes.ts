@@ -9,6 +9,10 @@ export function markRefused(sourceFile: SourceFile, node: Node): void {
   REFUSED.set(sourceFile, refused);
 }
 
+export function forgetRefusals(sourceFile: SourceFile): void {
+  REFUSED.delete(sourceFile);
+}
+
 export function refusedNodesOf(sourceFile: SourceFile): Node[] {
   return [...(REFUSED.get(sourceFile) ?? [])];
 }

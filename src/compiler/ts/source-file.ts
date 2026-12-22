@@ -24,6 +24,7 @@ import { withSourceUnit, type ParsedSource, type SourceUnit } from './program/co
 import { sourceOrNotInitialized } from './not-initialized-results.js';
 import { withTypeQueries } from './type-map/type-queries.js';
 import { giveHostNames } from './source-file/give-host-names.js';
+import { beginSourceRun } from './source-file/begin-run.js';
 import type {
   BindingDecl,
   ConstDecl,
@@ -198,12 +199,7 @@ function compileUnit(unit: SourceUnit, options: ProgramOptions): HostedCompile {
 }
 
 function compileParsed(parsed: ParsedSource, options: ProgramOptions): HostedCompile {
-  if (options.projection !== undefined)
-    markProjectedAnnotations(
-      parsed.sourceFile,
-      options.projection.starts,
-      options.projection.lengths,
-    );
+  beginSourceRun(parsed.sourceFile, options.projection);
   const compiled = withWrittenStructs(() => compileOneSource(parsed, options));
   giveHostNames(compiled, parsed);
   return { ...compiled, hostName: parsed.hostName, sourceFile: parsed.sourceFile };
