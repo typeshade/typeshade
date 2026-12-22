@@ -52,7 +52,6 @@ import {
   readInto,
   writableList,
 } from './host-entry/layout.js';
-import { refuseTextureOfOtherDevice } from './device-mismatch.js';
 import { gpuHandle, type HandleDevice } from './host-entry/gpu-handle.js';
 import { imageOf, samplingOf, type Image, type Sampling } from './host-entry/image-source.js';
 import {
@@ -484,7 +483,7 @@ export function useRuntime(rt: { readonly device: object } | undefined): void {
   hostRuntime = rt;
 }
 
-/** The runtime `configure({ runtime })` named, if any: the program runtime's default is it. */
+/** The device `configure({ runtime })` named, if any. */
 export function configuredRuntime(): { readonly device: object } | undefined {
   return hostRuntime;
 }
@@ -1244,11 +1243,6 @@ export class DispatchBatch {
           const at = new Map<DrawBinding, number>();
           for (const b of e.bindings) {
             if (!isBuffer(b)) {
-              refuseTextureOfOtherDevice(
-                `${e.name}(): binding "${b.name}"`,
-                checked.images.get(b.name)?.source,
-                d,
-              );
               resources.set(b, gpuHandle(d as unknown as HandleDevice, b, checked, owned));
               continue;
             }

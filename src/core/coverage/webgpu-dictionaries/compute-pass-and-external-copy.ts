@@ -11,7 +11,7 @@ export const COMPUTE_PASS_AND_EXTERNAL_COPY_ROWS: readonly Row[] = [
     webgpu: andGap(
       raw(
         'ComputePipeline.dispatch(target, …)',
-        'the host opens its own compute pass and dispatches a runtime program into it; a timestamp query set needs a device that has timestamp-query, passed with createRuntime({ device })',
+        'the host opens its own compute pass and dispatches a runtime program into it; a timestamp query set needs a device that has timestamp-query, passed with createDevice({ device })',
       ),
       4,
       'Frame.dispatch opens the pass; timestampWrites has no typed spelling',
@@ -33,7 +33,7 @@ export const COMPUTE_PASS_AND_EXTERNAL_COPY_ROWS: readonly Row[] = [
     webgpu: andGap(
       raw(
         'ComputePipeline.dispatch(target, …)',
-        'the host records the pass with its own query set; a timestamp query set needs a device that has timestamp-query, passed with createRuntime({ device })',
+        'the host records the pass with its own query set; a timestamp query set needs a device that has timestamp-query, passed with createDevice({ device })',
       ),
       4,
       'timestamp writes have no typed spelling',
@@ -55,7 +55,7 @@ export const COMPUTE_PASS_AND_EXTERNAL_COPY_ROWS: readonly Row[] = [
     webgpu: andGap(
       raw(
         'ComputePipeline.dispatch(target, …)',
-        'the host records the pass with its own query set; a timestamp query set needs a device that has timestamp-query, passed with createRuntime({ device })',
+        'the host records the pass with its own query set; a timestamp query set needs a device that has timestamp-query, passed with createDevice({ device })',
       ),
       4,
       'timestamp writes have no typed spelling',
@@ -77,7 +77,7 @@ export const COMPUTE_PASS_AND_EXTERNAL_COPY_ROWS: readonly Row[] = [
     webgpu: andGap(
       raw(
         'ComputePipeline.dispatch(target, …)',
-        'the host records the pass with its own query set; a timestamp query set needs a device that has timestamp-query, passed with createRuntime({ device })',
+        'the host records the pass with its own query set; a timestamp query set needs a device that has timestamp-query, passed with createDevice({ device })',
       ),
       4,
       'timestamp writes have no typed spelling',

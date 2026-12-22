@@ -171,6 +171,45 @@ between the tree and its reader.
      `the elements of "xs"` and `"v" of "S"`. The numbers follow Amendment A8: a refusal states
      them only where no variable it involves is reassigned after its declaration.
 
+6. **The closed default (Amendment 4, 2026-12-22).** One place decides that a two-reading value
+   is read: its consumer, the node that takes its value. A consumer of a value with two readings
+   that differ, or that the walk cannot prove agree, is classified against a short list:
+   - **Carry.** The consumer gives a value that the walk follows in its turn: `+`, `-`, `*`, `&`,
+     `|`, `^`, `<<` and `~` beside a typed `u32` and unary `-` as Amendments A7 and A8 read them,
+     the arms of `?:`, the right side of a comma, parentheses, `!`, `satisfies`, and a store into
+     a carrier the walk tracks (an untyped `let` or `const`, an element or a property of a
+     literal whose own consumer carries, an untyped parameter whose arguments the walk reads, the
+     result of a function with no written result).
+   - **Agree.** The consumer makes the two readings one: `u32(…)`, `i32(…)`, and a `| 0` or a mask
+     that Amendments A7 and A8 prove.
+   - **Discard.** The consumer does not read the value: an expression statement, `void`, the update
+     of a `for`.
+   - **Refuse.** Every other consumer, also one that no list names (a method of a `Map`-like
+     value, a tagged template, a call whose callee the compiler cannot resolve). Rule 5.1's
+     sentence "A value the compiler cannot prove must be refused, never accepted" decides this:
+     a consumer the compiler does not know is a reader it cannot prove.
+
+   The written integer types of item 1 are refusing consumers, and the place name of the sentence
+   comes from them. A refusing consumer that item 1 does not name uses the generic reader form of
+   the sentence of Amendment A7: `so the "<consumer>" does not say which value it means`. The
+   refusals that the lowering's readers give today keep their sentences, and one mistake gives one
+   diagnostic (Rule 12.4). The edit is verified as item 3 says, and none is named where none
+   verifies.
+
+   Amendment 4 replaces the lists of positions that the implementing pull request first had. Each
+   review round of #2505 found a position that the lists did not name and that therefore
+   compiled with no word. With the closed default, a position that nobody listed is refused, not
+   passed. The measurement of the design (2026-12-22, `b2df66ed0`): the 128 programs of
+   `examples/` hold no node with two readings, so the closed default changes no example.
+
+   Also recorded by Amendment 4: a refusal whose refused expression holds a `Math.*` call over a
+   two-reading argument names no edit. `u32(Math.max(3000000000 | 0, 1))` gives 3000000000 on the
+   GPU and 1 in TypeScript, so the edit does not verify (decision (c) of Amendment A8). That
+   `Math.max`, `Math.min`, `Math.abs` and `Math.sign` are not readers of the two readings, as
+   `max`, `min`, `abs` and `sign` are, is a gap of Rule 5.1 as it stands
+   (`const m = Math.max(3000000000 | 0, 1); return u32(m);` compiles on `main`). It is fixed by a
+   pull request of its own under Rule 5.1, not by this change.
+
 ### Values that change
 
 Each program of the table above is refused in both halves. Each named edit gives the value that
@@ -377,6 +416,11 @@ The implementing pull request replaces these sentences of Rule 5.1 at `e81da5e`:
   with "A typed `i32` position that such a tree reaches (`let b: i32 = a + a`, an argument of a
   parameter `x: i32`) is refused with the edit `i32(…)`, as every written integer type above is
   (change 0202)."
+
+- Add, after the sentence of the written integer types: "A consumer of a value with two readings
+  that differ, or that the compiler cannot prove agree, is refused unless it carries the value to
+  a node the walk follows, makes the two readings one (`u32(…)`, `i32(…)`, a proven `| 0` or
+  mask) or discards it; a consumer that no rule names is refused (change 0202, Amendment 4)."
 
 The implementing pull request may correct the wording of these sentences. It does not change
 their meaning without an amendment of this proposal.

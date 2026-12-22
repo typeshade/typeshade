@@ -59,12 +59,12 @@ export function checkCapabilities(device: GpuDevice, request: CallRequest): void
       );
     if (isMinimumLimit(name) ? asked < value : asked > value)
       throw new TypeError(
-        `The device has ${name} ${value}; createDevice({ limits }) asks for ${asked}. Enable the limit when requesting this device, or omit device and runtime.`,
+        `The device has ${name} ${value}; createDevice({ limits }) asks for ${asked}. Enable the limit when requesting this device, or omit device.`,
       );
   }
   for (const name of request.features)
     if (device.features?.has(name) !== true)
       throw new TypeError(
-        `createDevice({ features }): the supplied device has not enabled "${name}". Enable it when requesting this device, or omit device and runtime.`,
+        `createDevice({ features }): the supplied device has not enabled "${name}". Enable it when requesting this device, or omit device.`,
       );
 }

@@ -1,7 +1,7 @@
 ---
 id: '0199'
 title: On GLSL ES 3.00 a struct or array local that a call reads or writes in place is read and written by its name, not copied at the call
-status: accepted
+status: implemented
 rules:
   - '7.2'
   - '8.25'
@@ -22,7 +22,7 @@ downstream: []
 
 | Field                         | Record                                                                                                                                                                                                                                                                                                                                             |
 | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Proposal 0199, `status: draft`. The front matter is the identity and lifecycle authority.                                                                                                                                                                                                                                                          |
+| Identity and status           | Proposal 0199, `status: implemented`. The front matter is the identity and lifecycle authority.                                                                                                                                                                                                                                                    |
 | Date and attribution          | Authored 2026-12-21, UTC, by a Claude Code agent (a child session of the orchestrating session). Amendment 1, the same day, added surface §14, which the implementation found. The date is the authorship date, not an approval date.                                                                                                              |
 | Request source                | Issue [#2358](https://github.com/typeshade/typeshade/issues/2358), item 2, filed by the owner on 2026-12-21: an array field in a class makes the first ANGLE D3D11 link 5 to 8 times slower than a local array (13.5 to 15.9 s against 1.8 to 2.0 s). The issue is the motivation. It is not the claim of this proposal (What changes, The claim). |
 | Applicability / effectivity   | `docs/language-design.md` (Rule 8.28), `reqs/` (its item), `docs/use-typeshade-surface.md` §26 and §70, the GLSL ES 3.00 lowering (`src/core/backends/glsl/`), and the GLSL golden snapshots. WGSL, the CPU tiers, the exports, the diagnostic codes and the examples do not change. No release version is assigned.                               |
@@ -454,10 +454,73 @@ scope above, with the acceptance criteria above.
 
 ### Configuration and validation record
 
-This record does not yet apply. Delivery will require the commits that implement it, the GLSL
-emit tests, the equivalence tests against the CPU oracle, the compile gate (Tint + WebGL2), the
-copy counts and the emit-size measurement of the acceptance criteria, and the statement
-"D3D11 link time: not measured (owner's decision 2026-12-21)".
+**Delivered configuration.** Pull request #2492, branch `claude/0199-glsl-local-places`, on `main`
+at `e81da5e` with amendment 1 (#2491) as its base. Implementing commits: `39483ff` (the pass, the
+rule and surface text, the goldens), `ab1c0a3` and `e234860` (fixes of the two independent reviews),
+`0171064` (test pins, the bundle budget, `CHANGELOG.md`), `a319991` (the compile-gate leg and
+this status) and `880d639` (sixteen more test pins, five GLSL size ceilings of
+`large-zero-sweep.test.ts`). Bun 1.5.0, `typescript` as `package.json` pins it. Implemented by a Claude
+Code child session of the orchestrating session.
+
+**Purity route.** Route 2. `moveLocalPlaces` (`src/core/backends/glsl/moved-locals.ts`) runs last
+in `lowerForGlsl`, after `lowerForBackend`, the IR plugins and `readLocalsInPlace`. It moves the
+locals and then calls `lowerGlobalPlaceArguments` a second time with the moved names as its only
+roots. The first call, for the module variables the program declares, stays where it was.
+
+**Acceptance criteria, observed results (2026-12-21, Linux).**
+
+1. Copy count. The representative program is pinned in
+   `src/core/backends/glsl/moved-locals.test.ts` ("the program of the proposal copies acc at no
+   call"). Before (`e81da5e`): 2 (`Acc_add(inout Acc self_, …)`, `Acc_sum(Acc self_)`). After: 0.
+   Over the 250 GLSL goldens, the parameters of a struct or fixed-array type of the emitted
+   functions other than `main`: 74 before, 3 after. The 3 take an argument that is no place
+   (`clampTo(x, _opt_f32_(0.75, true))`, and two entry implementations that take their input
+   struct). The counts of the Why table came from a program that is not in the tree; the pinned
+   program's counts above replace them.
+2. Emit size. The 250 GLSL goldens: 323707 bytes before, 331691 after (+7984, +2.5%). The growth is
+   the cost the Why section estimates: a callee is emitted once for each moved local it reaches.
+3. Equivalence. `moved-locals.test.ts` holds each of the seven cases of the plan, and the program
+   of a moved name against a module variable, to the CPU oracle (`compileModule` at f64 and f32,
+   `compileModuleJs`) and pins its GLSL text. Case 1 without an initializer is also a test built as
+   IR, because the front end refuses that source (`TS8075`): the zero is observable on each trip.
+   On a device: the eight `run(x)` programs were drawn on WebGL2 (ANGLE on SwiftShader, headless
+   Chromium) through `drawnFunction` of `src/core/testing/draw-harness.ts`, 64 argument lists
+   each, and every pixel equalled the f32 oracle bit for bit. That run is local and is not in CI:
+   no case is a kernel plan, so none is added to `gate:differential`. Cases 4 and 7 (both stages,
+   the portable fragment path, the pass program of Rule 11.8) are text tests only. The compile
+   gate holds the representative program and three name-collision programs (the moved-local
+   leg of `scripts/compile-gate.ts`).
+4. WGSL. `bun run bake:goldens` changed GLSL goldens only (18 files); no WGSL golden changed.
+5. Compile gate. `bun run gate:compile` on this branch with the moved-local leg (ANGLE on
+   SwiftShader): 580 examples, WGSL on Tint 580, GLSL ES 3.00 on WebGL2 434 (vertex, fragment and
+   link), render pipelines on Tint 392, failures 0.
+   `TYPESHADE_DIFF_ARMS=class,glsl bun run gate:differential`: the GLSL arm 288 functions, failures
+   0; the class arm 7 classes and 14 members, entry/webgl2 0 ULP over 9200 values, failures 0.
+6. Both halves. The source tests read `compile()` and the language service through `bothTake`.
+
+D3D11 link time: not measured (owner's decision 2026-12-21).
+
+**Deviations.**
+
+- Surface §14 was not declared. Disposition: closed by amendment 1 (#2491).
+- The moved name avoids more than the names of the functions and module variables: every name a
+  body declares or reads, each struct field name (an entry's field is a varying of that name),
+  `_ret`, each `<binding>_block_` and the writer's globals (`GLSL_WRITER_GLOBALS`). The copies
+  that the second call of `lowerGlobalPlaceArguments` makes avoid the same set. The two reviews
+  found the collisions (a varying, `typeshade_first_instance`, a copy named after another moved
+  local). Disposition: closed, inside "the name of the moved variable avoids …".
+- A function that holds a `raw` statement keeps its locals, because the raw text can name one.
+  Disposition: closed, an exclusion inside "a local that no call takes as a place stays a local"
+  (the pass cannot see the place).
+- Found and left: the copies of the first call of `lowerGlobalPlaceArguments` (module variables)
+  still check only the names of the functions, so a copy can meet a module variable of its name.
+  That is older than this change. Disposition: open, outside this proposal.
+
+**Independent reviews of the implementation.** Opus 5.5 (adversarial) and Sonnet, both of `fe85e76`.
+Neither found a program whose GLSL computes a value other than the oracle's. Both found the
+collision with a varying (blocking); Opus found the writer's globals and the copy names; Sonnet
+found the raw statement and the weak tests of case 1. Each is fixed in `ab1c0a3` or `e234860` and
+pinned by a test.
 
 ## What it owes downstream
 
