@@ -127,7 +127,8 @@ export function parseParams(
         );
         return undefined;
       }
-      if (refuseDefaultReadingAParameter(p, parameters, sourceFile, diagnostics)) return undefined;
+      if (refuseDefaultReadingAParameter(p, p.parent.parameters, sourceFile, diagnostics))
+        return undefined;
     }
     if (opts.forbidSelf && p.name.text === 'self_') {
       pushDiag(
@@ -359,7 +360,7 @@ function refuseDefaultReadingAParameter(
   for (const other of parameters) if (ts.isIdentifier(other.name)) names.add(other.name.text);
   let found: { at: ts.Node; what: string } | undefined;
   const walk = (node: ts.Node): void => {
-    if (found) return;
+    if (found || (ts.isTypeNode(node) && !ts.isExpressionWithTypeArguments(node))) return;
     if (node.kind === ts.SyntaxKind.ThisKeyword) {
       found = { at: node, what: 'this' };
       return;

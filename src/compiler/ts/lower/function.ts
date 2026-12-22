@@ -100,7 +100,7 @@ import { handedSignatures } from './function/handed-signatures.js';
 import { classOuterNames, classSelf } from './function/class-self.js';
 import { withoutValueArguments } from '../function-values/arguments.js';
 import { ownLocalParameters, ownMemberParameters } from '../function-values/held-parameters.js';
-import { hiddenCaptures } from './function/hidden-captures.js';
+import { takeHiddenCaptures } from './function/hidden-captures.js';
 import { hasCallerCopies, isHostCopy } from './function/exported-copies.js';
 import { bindParameters } from './function/bind-parameters.js';
 import { collectClassFunctions } from './class-methods.js';
@@ -998,8 +998,7 @@ export function lowerSourceFunctions(
           return instanceSaid.give(signatureSaid, diagnostics);
         }
         recordTemplateInstance(stub, generic.node);
-        const { keys, captures, hidden } = hiddenCaptures(targets, stub, file.captures, scope);
-        (stub as { params: FuncDecl['params'] }).params = [...hidden, ...stub.params];
+        const { keys, captures } = takeHiddenCaptures(targets, stub, file.captures, scope);
         if (keys.length > 0) file.captures.set(emitted, keys);
         instances.set(key, stub);
         callees.set(emitted, stub);

@@ -121,18 +121,13 @@ export function parseSignature(
   const stageInfo = parseStage(node, sourceFile, diagnostics, consts, overrides);
   if (stageInfo.stageRefused) diagnostics = [];
   const made = madeCandidate(node, stageInfo.stage === undefined && isExported(node));
-  const params = parseParams(
-    skip === undefined ? node.parameters : node.parameters.filter((_, i) => !skip.has(i)),
-    sourceFile,
-    diagnostics,
-    structs,
-    stageInfo.stage,
-    {
-      fnName: name,
-      mayBeKernel: stageInfo.stage === undefined && isExported(node),
-      references: stageInfo.stage === undefined && node.typeParameters === undefined,
-    },
-  );
+  const parameters =
+    skip === undefined ? node.parameters : node.parameters.filter((_, i) => !skip.has(i));
+  const params = parseParams(parameters, sourceFile, diagnostics, structs, stageInfo.stage, {
+    fnName: name,
+    mayBeKernel: stageInfo.stage === undefined && isExported(node),
+    references: stageInfo.stage === undefined && node.typeParameters === undefined,
+  });
   if (!params) return undefined;
   const ret = parseReturnType(
     stageInfo.stage === undefined && hasNoWrittenResult(node, sourceFile) ? undefined : node.type,
@@ -217,7 +212,7 @@ export function parseSignature(
     );
     if (size !== undefined) kernelWorkgroups.set(decl, size);
   }
-  recordParamDefaults(decl, node.parameters);
+  recordParamDefaults(decl, parameters);
   (decl as { span?: SourceSpan }).span = spanOf(sourceFile, node);
   (decl as { nameSpan?: SourceSpan }).nameSpan = spanOf(sourceFile, node.name);
   if (stageInfo.stage) (decl as { stage?: FuncDecl['stage'] }).stage = stageInfo.stage;
