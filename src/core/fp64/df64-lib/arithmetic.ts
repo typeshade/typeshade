@@ -1,8 +1,9 @@
 // Why: the guarded EFT formulation is luma.gl's (via DSFUN90, the CUDA SDK dsadd/dsmul and
 // Thall's twoSum / quickTwoSum / Veltkamp split / twoProd). WGSL §15.7.5 permits reassociation
 // and fusion, Metal defaults to fast-math, and ANGLE's D3D compiler reassociates, and neither
-// WGSL nor GLSL ES 3.00 has a `precise` qualifier. Each error term of twoSum, quickTwoSum and the
-// Veltkamp split carries one guard factor, a runtime-opaque 1.0 (the `f64Guard` texel fetch).
+// WGSL nor GLSL ES 3.00 has a `precise` qualifier. Each error term of twoSum and quickTwoSum
+// and the low part of the split carry one guard factor, a runtime-opaque 1.0 (the `f64Guard`
+// texel fetch).
 // It is a texture and not a uniform because drivers specialize pipelines on observed uniform
 // values and hot-swap re-optimized variants (seen on Windows/NVIDIA); none folds a texel.
 
@@ -24,11 +25,14 @@ import {
   Var,
   vec2,
   sqrt,
+  bitcastU32,
+  bitcastF32,
   f32T,
   vec2fT,
   f64GuardOne,
   type ReadonlyNode,
 } from '../../ir/index.js';
+import { df64_quotientScale, df64_rootScale, rootUnscale } from './range.js';
 
 export const one = f64GuardOne() as ReadonlyNode<'f32'>;
 
@@ -45,9 +49,12 @@ export const df64_quickTwoSum = fn('df64_quickTwoSum', { a: f32T, b: f32T }, (p)
   return vec2(s, e);
 });
 
+// Why: the split keeps the top 12 bits of the significand by a mask (Dekker's 4097 * a overflows from
+// 2^116), so each partial product of twoProd has at most 24 bits, and none exceeds the product.
+export const SPLIT_MASK = 0xfffff000;
+
 export const df64_split = fn('df64_split', { a: f32T }, (p) => {
-  const t = Let(p.a.mul(one.mul(4097.0)));
-  const hi = Let(t.mul(one).sub(t.sub(p.a)));
+  const hi = Let(bitcastF32(bitcastU32(p.a).bitAnd(SPLIT_MASK)));
   const lo = Let(p.a.mul(one).sub(hi));
   return vec2(hi, lo);
 });
@@ -104,25 +111,40 @@ export const df64_sqr = fn('df64_sqr', { a: vec2fT }, (p) => {
   return df64_quickTwoSum({ a: prod.x, b: prod.y });
 });
 
-export const df64_div = fn('df64_div', { a: vec2fT, b: vec2fT }, (p) => {
-  const xn = Let(one.div(p.b.x));
-  const yn = Let(p.a.mul(xn));
-  const diff = Let(df64_sub({ a: p.a, b: df64_mul({ a: p.b, b: yn }) }).x);
-  const prod = Let(df64_twoProd({ a: xn, b: diff }));
+type P = ReadonlyNode<'vec2<f32>'>;
+type F = ReadonlyNode<'f32'>;
+type TwoProd = (args: { a: F; b: F }) => P;
+
+export const quotientOf = (dividend: P, divisor: P, unit: F, twoProd: TwoProd): P => {
+  const scale = Let(df64_quotientScale({ a: dividend.x, b: divisor.x }));
+  const a = Let(dividend.mul(scale));
+  const b = Let(divisor.mul(scale));
+  const xn = Let(unit.div(b.x));
+  const yn = Let(a.mul(xn));
+  const diff = Let(df64_sub({ a, b: df64_mul({ a: b, b: yn }) }).x);
+  const prod = Let(twoProd({ a: xn, b: diff }));
   return df64_add({ a: yn, b: prod });
-});
+};
+
+export const rootOf = (radicand: P, unit: F, twoProd: TwoProd, squareOf: (a: F) => P): P => {
+  const scale = Let(df64_rootScale({ a: radicand.x }));
+  const a = Let(radicand.mul(scale));
+  const x = Let(unit.div(sqrt(a.x)));
+  const yn = Let(a.x.mul(x));
+  const ynSqr = Let(squareOf(yn));
+  const diff = Let(df64_sub({ a, b: ynSqr }).x);
+  const prod = Let(twoProd({ a: x.mul(0.5), b: diff }));
+  const res = Let(df64_add({ a: vec2(yn, 0.0), b: prod }).mul(rootUnscale(scale)));
+  return radicand.x.eq(0.0).select(vec2(0.0, 0.0), res);
+};
+
+export const df64_div = fn('df64_div', { a: vec2fT, b: vec2fT }, (p) =>
+  quotientOf(p.a, p.b, one, df64_twoProd),
+);
 
 export const df64_sqrt = fn(
   'df64_sqrt',
   { a: vec2fT },
-  (p) => {
-    const x = Let(one.div(sqrt(p.a.x)));
-    const yn = Let(p.a.x.mul(x));
-    const ynSqr = Let(df64_twoSqr({ a: yn }).mul(one));
-    const diff = Let(df64_sub({ a: p.a, b: ynSqr }).x);
-    const prod = Let(df64_twoProd({ a: x.mul(0.5), b: diff }));
-    const res = Let(df64_add({ a: vec2(yn, 0.0), b: prod }));
-    return p.a.x.eq(0.0).select(vec2(0.0, 0.0), res);
-  },
+  (p) => rootOf(p.a, one, df64_twoProd, (a) => df64_twoSqr({ a }).mul(one)),
   { lintDisable: ['no-float-eq'] }, // exact ==0 zero-guard, not a tolerance bug
 );

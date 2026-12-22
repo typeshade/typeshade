@@ -6157,6 +6157,16 @@ shipping GPU rounds `f32` addition, subtraction and multiplication to nearest ev
 about 2⁻¹⁰² keeps only its high word, because its low word is then below the smallest normal
 `f32`.
 
+**The range.** An operation whose exact result fits an `f32` gives that result, however large its
+operands are (#2678). A product splits each factor by a bit mask, which cannot overflow. `/`, `sqrt`,
+`length`, `distance` and `normalize` scale a large operand by a power of two and scale the result
+back, and `mix` works on halves; the bounds are in `src/core/fp64/df64-lib/range.ts`. Two limits
+stay. A result within a few `f32` steps of the largest `f32` may overflow, since the first word is
+rounded before the second one corrects it. Each product inside `dot` and inside a matrix multiply is
+a result of its own, so it has to fit. `sin` and `cos` lose their accuracy as the argument grows,
+through the range reduction, and a very large argument gives a value with no correct digit, which
+can lie outside [-1, 1].
+
 ## 40. Matrices: every `matCxR`
 
 A matrix is `cols` columns of `rows` components, column-major, which is what both targets are.

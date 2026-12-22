@@ -4,22 +4,28 @@ import {
   vec2,
   floor,
   abs,
+  max,
+  u32,
   member,
   construct,
   structT,
   f32T,
   vec2fT,
+  vec2uT,
+  vec3uT,
+  vec4uT,
   vec2bT,
   vec3bT,
   vec4bT,
   texture2dfT,
-  type Node,
+  Node,
   type ReadonlyNode,
   type StructDecl,
   type BindingDecl,
   type FuncDecl,
   type ShaderType,
 } from '../ir/index.js';
+import { callFn } from '../ir/call-fn.js';
 import {
   one,
   df64_twoSum,
@@ -33,6 +39,7 @@ import {
   df64_sqr,
   df64_div,
   df64_sqrt,
+  SPLIT_MASK,
 } from './df64-lib/arithmetic.js';
 import {
   df64_lt,
@@ -47,6 +54,12 @@ import {
 } from './df64-lib/compare.js';
 import { defMatHelpers } from './df64-lib/matrix.js';
 import { VEC_F32_T } from './df64-lib/vector-types.js';
+import {
+  df64_lengthScale,
+  df64_quotientScale,
+  df64_rootScale,
+  lengthUnscale,
+} from './df64-lib/range.js';
 
 /** Split a JavaScript double into the high and low f32 pair an {@link f64T} value carries on
  *  the GPU. `hi` is `Math.fround(x)` and `lo` is `Math.fround(x - hi)`, so `hi + lo`
@@ -173,9 +186,11 @@ export function fp64Guard(at: { group: number; binding: number }): Fp64GuardHand
   };
 }
 
-const df64_mix = fn('df64_mix', { a: vec2fT, b: vec2fT, t: f32T }, (p) =>
-  df64_add({ a: p.a, b: df64_mul({ a: df64_sub({ a: p.b, b: p.a }), b: vec2(p.t, 0.0) }) }),
-);
+const df64_mix = fn('df64_mix', { a: vec2fT, b: vec2fT, t: f32T }, (p) => {
+  const halfA = Let(p.a.mul(0.5));
+  const halfSpan = df64_sub({ a: p.b.mul(0.5), b: halfA });
+  return df64_add({ a: halfA, b: df64_mul({ a: halfSpan, b: vec2(p.t, 0.0) }) }).mul(2.0);
+});
 
 const df64_floor = fn(
   'df64_floor',
@@ -330,6 +345,7 @@ const df64_cos = fn(
   { lintDisable: ['no-float-eq'] },
 );
 
+const VEC_U32_T = { 2: vec2uT, 3: vec3uT, 4: vec4uT } as const;
 const VEC_BOOL_T = { 2: vec2bT, 3: vec3bT, 4: vec4bT } as const;
 
 export const DF64_VEC_STRUCTS: ReadonlyMap<2 | 3 | 4, StructDecl> = new Map(
@@ -348,6 +364,7 @@ export const DF64_VEC_STRUCTS: ReadonlyMap<2 | 3 | 4, StructDecl> = new Map(
 function defVecHelpers(n: 2 | 3 | 4): FuncDecl[] {
   const vT: ShaderType = VEC_F32_T[n];
   const sT = structT(`DF64Vec${n}`);
+  const LANES = 'xyzw'.slice(0, n).split('');
   type V = ReadonlyNode<'vec2<f32>'>;
   const asV = (x: ReadonlyNode): V => x as unknown as V;
   const pair = (hi: ReadonlyNode, lo: ReadonlyNode) => construct(sT, [hi, lo]);
@@ -369,8 +386,16 @@ function defVecHelpers(n: 2 | 3 | 4): FuncDecl[] {
   });
   const split = fn(`df64_v${n}_split`, { a: vT }, (raw) => {
     const a = asV(raw.a);
-    const t = Let(a.mul(one.mul(4097.0)));
-    const h = Let(t.mul(one).sub(t.sub(a)));
+    const words = callFn(`bitcastVec${n}U32`, VEC_U32_T[n], a);
+    const mask = construct(VEC_U32_T[n], [u32(SPLIT_MASK)]);
+    const kept = new Node({
+      op: 'binop',
+      type: VEC_U32_T[n],
+      bop: '&',
+      a: words.expr,
+      b: mask.expr,
+    });
+    const h = Let(asV(callFn(`bitcastVec${n}F32`, vT, kept)));
     const l = Let(a.mul(one).sub(h));
     return pair(h, l);
   });
@@ -406,14 +431,19 @@ function defVecHelpers(n: 2 | 3 | 4): FuncDecl[] {
     return quickTwoSum({ a: hi(r1), b: lo(r1).add(lo(p.a).mul(hi(p.b))) });
   });
   const div = fn(`df64_v${n}_div`, { a: sT, b: sT }, (p) => {
-    const xn = Let(one.div(hi(p.b)));
-    const yn = Let(pair(hi(p.a).mul(xn), lo(p.a).mul(xn)));
-    const diff = Let(hi(sub({ a: p.a, b: mul({ a: p.b, b: yn }) })));
+    const lanes = LANES.map((c) =>
+      df64_quotientScale({ a: member(hi(p.a), c, f32T), b: member(hi(p.b), c, f32T) }),
+    );
+    const scale = Let(asV(construct(vT, lanes)));
+    const a = Let(pair(hi(p.a).mul(scale), lo(p.a).mul(scale)));
+    const b = Let(pair(hi(p.b).mul(scale), lo(p.b).mul(scale)));
+    const xn = Let(one.div(hi(b)));
+    const yn = Let(pair(hi(a).mul(xn), lo(a).mul(xn)));
+    const diff = Let(hi(sub({ a, b: mul({ a: b, b: yn }) })));
     const prod = Let(twoProd({ a: xn, b: diff }));
     return add({ a: yn, b: prod });
   });
 
-  const LANES = 'xyzw'.slice(0, n).split('');
   type P = ReadonlyNode<'vec2<f32>'>;
   const laneOf = (x: ReadonlyNode, c: string): P =>
     vec2(member(member(x, 'hi', vT), c, f32T), member(member(x, 'lo', vT), c, f32T)) as P;
@@ -456,12 +486,22 @@ function defVecHelpers(n: 2 | 3 | 4): FuncDecl[] {
   const vCos = fn(`df64_v${n}_cos`, { a: sT }, (p) =>
     gather(LANES.map((c) => Let(df64_cos({ a: laneOf(p.a, c) })))),
   );
+  const scaledLength = (v: ReadonlyNode) => {
+    const raw = LANES.map((c) => Let(laneOf(v, c)));
+    const largest = raw.map((l) => abs(l.x)).reduce((x, y) => max(x, y));
+    const scale = Let(df64_lengthScale({ largest }));
+    const lanes = raw.map((l) => Let(l.mul(scale)));
+    const squares = lanes.map((a): P => df64_sqr({ a }));
+    const length = Let(df64_sqrt({ a: squares.reduce((x, y) => df64_add({ a: x, b: y })) }));
+    return { lanes, length, scale };
+  };
+  const vLength = fn(`df64_v${n}_length`, { a: sT }, (p) => {
+    const { length, scale } = scaledLength(p.a);
+    return length.mul(lengthUnscale(scale));
+  });
   const vNormalize = fn(`df64_v${n}_normalize`, { a: sT }, (p) => {
-    const ls = LANES.map((c) => Let(laneOf(p.a, c)));
-    let sq = df64_mul({ a: ls[0]!, b: ls[0]! });
-    for (let i = 1; i < n; i++) sq = df64_add({ a: sq, b: df64_mul({ a: ls[i]!, b: ls[i]! }) });
-    const len = Let(df64_sqrt({ a: sq }));
-    return gather(ls.map((l) => Let(df64_div({ a: l, b: len }))));
+    const { lanes, length } = scaledLength(p.a);
+    return gather(lanes.map((a) => Let(df64_div({ a, b: length }))));
   });
 
   const compareLanes = (name: string, lane: typeof df64_lt) =>
@@ -496,6 +536,7 @@ function defVecHelpers(n: 2 | 3 | 4): FuncDecl[] {
     vRound.decl,
     vSin.decl,
     vCos.decl,
+    vLength.decl,
     vNormalize.decl,
     vLt.decl,
     vGt.decl,
@@ -507,6 +548,9 @@ function defVecHelpers(n: 2 | 3 | 4): FuncDecl[] {
 }
 
 export const DF64_ORDER: readonly FuncDecl[] = [
+  df64_quotientScale.decl,
+  df64_rootScale.decl,
+  df64_lengthScale.decl,
   df64_twoSum.decl,
   df64_quickTwoSum.decl,
   df64_split.decl,
@@ -546,14 +590,3 @@ export const DF64_ORDER: readonly FuncDecl[] = [
 ];
 
 export const DF64_FNS: ReadonlyMap<string, FuncDecl> = new Map(DF64_ORDER.map((d) => [d.name, d]));
-
-export const DF64_CALLS = {
-  twoSum: df64_twoSum,
-  quickTwoSum: df64_quickTwoSum,
-  twoProd: df64_twoProd,
-  twoSqr: df64_twoSqr,
-  add: df64_add,
-  sub: df64_sub,
-  mul: df64_mul,
-  div: df64_div,
-} as const;

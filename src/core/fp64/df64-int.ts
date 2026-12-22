@@ -45,7 +45,6 @@ import {
   fn,
   Let,
   vec2,
-  sqrt,
   min,
   u32,
   f32,
@@ -63,7 +62,8 @@ import {
   type FuncDecl,
   type ShaderType,
 } from '../ir/index.js';
-import { DF64_FNS, DF64_ORDER, DF64_CALLS } from './df64-lib.js';
+import { DF64_FNS, DF64_ORDER } from './df64-lib.js';
+import { quotientOf, rootOf } from './df64-lib/arithmetic.js';
 
 type UN = ReadonlyNode<'u32'>;
 type FN = ReadonlyNode<'f32'>;
@@ -294,26 +294,14 @@ const df64_i_twoSqr = fn('df64_twoSqr', { a: f32T }, (p) => df64_i_twoProd({ a: 
 // composition calls (df64_sub / df64_mul / df64_add / df64_twoProd / df64_twoSqr)
 // resolve inside the integer registry.
 
-const df64_i_div = fn('df64_div', { a: vec2fT, b: vec2fT }, (p) => {
-  const xn = Let(f32(1.0).div(p.b.x));
-  const yn = Let(p.a.mul(xn));
-  const diff = Let(DF64_CALLS.sub({ a: p.a, b: DF64_CALLS.mul({ a: p.b, b: yn }) }).x);
-  const prod = Let(df64_i_twoProd({ a: xn, b: diff }));
-  return DF64_CALLS.add({ a: yn, b: prod });
-});
+const df64_i_div = fn('df64_div', { a: vec2fT, b: vec2fT }, (p) =>
+  quotientOf(p.a, p.b, f32(1.0), df64_i_twoProd),
+);
 
 const df64_i_sqrt = fn(
   'df64_sqrt',
   { a: vec2fT },
-  (p) => {
-    const x = Let(f32(1.0).div(sqrt(p.a.x)));
-    const yn = Let(p.a.x.mul(x));
-    const ynSqr = Let(df64_i_twoSqr({ a: yn }));
-    const diff = Let(DF64_CALLS.sub({ a: p.a, b: ynSqr }).x);
-    const prod = Let(df64_i_twoProd({ a: x.mul(0.5), b: diff }));
-    const res = Let(DF64_CALLS.add({ a: vec2(yn, 0.0), b: prod }));
-    return p.a.x.eq(0.0).select(vec2(0.0, 0.0), res);
-  },
+  (p) => rootOf(p.a, f32(1.0), df64_i_twoProd, (a) => df64_i_twoSqr({ a })),
   { lintDisable: ['no-float-eq'] }, // exact ==0 zero-guard, same as the float body
 );
 

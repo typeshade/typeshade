@@ -349,7 +349,7 @@ function half(x: f64): f64 {
     expect(wgsl).not.toMatch(/\bdf64_(mul|div)\(/);
   });
 
-  it('length / distance / dot(v, v) square each lane with df64_sqr', () => {
+  it('dot(v, v) squares each lane with df64_sqr; length and distance call one helper', () => {
     /** `k(u, w: vec3<f64>) -> f32`, the narrow of `body`, emitted. */
     const emitV = (body: (p: { u: V64; w: V64 }) => F64): string =>
       kText(
@@ -357,15 +357,13 @@ function half(x: f64): f64 {
           funcs: [fn('k', { u: vec3f64T, w: vec3f64T }, f32T, (p, bb) => bb.ret(toF32(body(p))))],
         }),
       );
-    for (const body of [
-      (p: { u: V64; w: V64 }) => length(p.u),
-      (p: { u: V64; w: V64 }) => distance(p.u, p.w),
-      (p: { u: V64; w: V64 }) => dot(p.u, p.u),
-    ]) {
-      const k = emitV(body);
-      expect(k.match(/df64_sqr\(/g)).toHaveLength(3);
-      expect(k).not.toMatch(/df64_mul\(/);
-    }
+    const square = emitV((p) => dot(p.u, p.u));
+    expect(square.match(/df64_sqr\(/g)).toHaveLength(3);
+    expect(square).not.toMatch(/df64_mul\(/);
+    expect(emitV((p) => length(p.u)).match(/df64_v3_length\(/g)).toHaveLength(1);
+    const span = emitV((p) => distance(p.u, p.w));
+    expect(span.match(/df64_v3_length\(/g)).toHaveLength(1);
+    expect(span.match(/df64_v3_sub\(/g)).toHaveLength(1);
     // dot of two different vectors is still a sum of products.
     expect(emitV((p) => dot(p.u, p.w))).toMatch(/df64_mul\(/);
   });

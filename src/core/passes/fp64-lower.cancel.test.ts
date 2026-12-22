@@ -128,7 +128,7 @@ describe('a raw operand is renormed before a cancelling op, and only before one'
     }
   });
 
-  it('distance renorms the raw lane operands of every per-lane subtraction', () => {
+  it('distance renorms both raw operands of its one vector subtraction', () => {
     const e = returned(
       module({
         funcs: [
@@ -141,12 +141,12 @@ describe('a raw operand is renormed before a cancelling op, and only before one'
     const subs: Expr[] = [];
     const visit = (x: Expr): void => {
       if (isCall(x)) {
-        if (x.fn === 'df64_sub') subs.push(x);
+        if (x.fn === 'df64_v3_sub') subs.push(x);
         x.args.forEach(visit);
       }
     };
     visit(e);
-    expect(subs).toHaveLength(3);
+    expect(subs).toHaveLength(1);
     for (const s of subs) expect(argsOf(s).map(isRenorm)).toEqual([true, true]);
   });
 });

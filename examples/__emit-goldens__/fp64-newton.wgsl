@@ -96,6 +96,10 @@ fn fs_newton(vo: VsOut) -> @location(0) vec4<f32> {
   return vec4<f32>((_v35 * mix(0.25, 1.0, _v36)), 1.0);
 }
 
+fn df64_quotientScale(a: f32, b: f32) -> f32 {
+  return select(1.0, 2.3283064365386963e-10, (max(abs(a), abs(b)) > 7.922816251426434e+28));
+}
+
 fn df64_twoSum(a: f32, b: f32, _fp64_g: f32) -> vec2<f32> {
   let _v0 = (a + b);
   let _v1 = (((_v0 * _fp64_g) - a) * _fp64_g);
@@ -110,10 +114,9 @@ fn df64_quickTwoSum(a: f32, b: f32, _fp64_g: f32) -> vec2<f32> {
 }
 
 fn df64_split(a: f32, _fp64_g: f32) -> vec2<f32> {
-  let _v0 = (a * (_fp64_g * 4097.0));
-  let _v1 = ((_v0 * _fp64_g) - (_v0 - a));
-  let _v2 = ((a * _fp64_g) - _v1);
-  return vec2<f32>(_v1, _v2);
+  let _v0 = bitcast<f32>((bitcast<u32>(a) & 4294963200u));
+  let _v1 = ((a * _fp64_g) - _v0);
+  return vec2<f32>(_v0, _v1);
 }
 
 fn df64_twoProd(a: f32, b: f32, _fp64_g: f32) -> vec2<f32> {
@@ -160,11 +163,14 @@ fn df64_sqr(a: vec2<f32>, _fp64_g: f32) -> vec2<f32> {
 }
 
 fn df64_div(a: vec2<f32>, b: vec2<f32>, _fp64_g: f32) -> vec2<f32> {
-  let _v0 = (_fp64_g / b.x);
+  let _v0 = df64_quotientScale(a.x, b.x);
   let _v1 = (a * _v0);
-  let _v2 = df64_sub(a, df64_mul(b, _v1, _fp64_g), _fp64_g).x;
-  let _v3 = df64_twoProd(_v0, _v2, _fp64_g);
-  return df64_add(_v1, _v3, _fp64_g);
+  let _v2 = (b * _v0);
+  let _v3 = (_fp64_g / _v2.x);
+  let _v4 = (_v1 * _v3);
+  let _v5 = df64_sub(_v1, df64_mul(_v2, _v4, _fp64_g), _fp64_g).x;
+  let _v6 = df64_twoProd(_v3, _v5, _fp64_g);
+  return df64_add(_v4, _v6, _fp64_g);
 }
 
 fn df64_narrow(a: vec2<f32>) -> f32 {

@@ -223,20 +223,13 @@ export function lowerExpr(e: Expr, ctx: LowerCtx): Expr {
           }
           return acc!;
         }
-        if (e.fn === 'length') {
-          const a = walk(e.args[0]!);
-          return callHelper(ctx, 'df64_sqrt', vec2fT, [sumSquares((i) => lane(a, n, i))]);
-        }
-        const a = walk(e.args[0]!);
-        const b = walk(e.args[1]!);
-        return callHelper(ctx, 'df64_sqrt', vec2fT, [
-          sumSquares((i) =>
-            callHelper(ctx, 'df64_sub', vec2fT, [
-              renormForCancel(ctx, lane(a, n, i)),
-              renormForCancel(ctx, lane(b, n, i)),
-            ]),
-          ),
+        if (e.fn === 'length')
+          return callHelper(ctx, `df64_v${n}_length`, vec2fT, [walk(e.args[0]!)]);
+        const span = callHelper(ctx, `df64_v${n}_sub`, structT(vec64StructName(n)), [
+          renormForCancelVec(ctx, walk(e.args[0]!), n),
+          renormForCancelVec(ctx, walk(e.args[1]!), n),
         ]);
+        return callHelper(ctx, `df64_v${n}_length`, vec2fT, [span]);
       }
       if (isVec64(e.type) && VEC_CALL_KIND[e.fn] !== undefined) {
         const n = e.type.n;

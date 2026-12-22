@@ -11,6 +11,10 @@ layout(std140) uniform u_block_ {
 };
 
 uniform highp sampler2D _fp64;
+float df64_quotientScale(float a, float b) {
+  return mix(1.0, 2.3283064365386963e-10, (max(abs(a), abs(b)) > 7.922816251426434e+28));
+}
+
 vec2 df64_twoSum(float a, float b, float _fp64_g) {
   float _v0 = (a + b);
   float _v1 = (((_v0 * _fp64_g) - a) * _fp64_g);
@@ -25,10 +29,9 @@ vec2 df64_quickTwoSum(float a, float b, float _fp64_g) {
 }
 
 vec2 df64_split(float a, float _fp64_g) {
-  float _v0 = (a * (_fp64_g * 4097.0));
-  float _v1 = ((_v0 * _fp64_g) - (_v0 - a));
-  float _v2 = ((a * _fp64_g) - _v1);
-  return vec2(_v1, _v2);
+  float _v0 = uintBitsToFloat((floatBitsToUint(a) & 4294963200u));
+  float _v1 = ((a * _fp64_g) - _v0);
+  return vec2(_v0, _v1);
 }
 
 vec2 df64_twoProd(float a, float b, float _fp64_g) {
@@ -62,11 +65,14 @@ vec2 df64_mul(vec2 a, vec2 b, float _fp64_g) {
 }
 
 vec2 df64_div(vec2 a, vec2 b, float _fp64_g) {
-  float _v0 = (_fp64_g / b.x);
+  float _v0 = df64_quotientScale(a.x, b.x);
   vec2 _v1 = (a * _v0);
-  float _v2 = df64_sub(a, df64_mul(b, _v1, _fp64_g), _fp64_g).x;
-  vec2 _v3 = df64_twoProd(_v0, _v2, _fp64_g);
-  return df64_add(_v1, _v3, _fp64_g);
+  vec2 _v2 = (b * _v0);
+  float _v3 = (_fp64_g / _v2.x);
+  vec2 _v4 = (_v1 * _v3);
+  float _v5 = df64_sub(_v1, df64_mul(_v2, _v4, _fp64_g), _fp64_g).x;
+  vec2 _v6 = df64_twoProd(_v3, _v5, _fp64_g);
+  return df64_add(_v4, _v6, _fp64_g);
 }
 
 bool df64_gt(vec2 a, vec2 b) {

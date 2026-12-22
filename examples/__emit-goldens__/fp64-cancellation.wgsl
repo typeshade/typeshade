@@ -96,10 +96,9 @@ fn df64_quickTwoSum(a: f32, b: f32, _fp64_g: f32) -> vec2<f32> {
 }
 
 fn df64_split(a: f32, _fp64_g: f32) -> vec2<f32> {
-  let _v0 = (a * (_fp64_g * 4097.0));
-  let _v1 = ((_v0 * _fp64_g) - (_v0 - a));
-  let _v2 = ((a * _fp64_g) - _v1);
-  return vec2<f32>(_v1, _v2);
+  let _v0 = bitcast<f32>((bitcast<u32>(a) & 4294963200u));
+  let _v1 = ((a * _fp64_g) - _v0);
+  return vec2<f32>(_v0, _v1);
 }
 
 fn df64_twoProd(a: f32, b: f32, _fp64_g: f32) -> vec2<f32> {

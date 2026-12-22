@@ -15,7 +15,7 @@ import { callFn } from '../ir/call-fn.js';
 import { compileModule, type CpuValue } from '../oracle.js';
 import { fp64Lower } from '../passes/fp64-lower.js';
 import { eachExpr, eachStmtExpr } from '../ir/visit.js';
-import { DF64_CALLS, DF64_FNS, DF64_ORDER, DF64_TRIG_CONSTANTS, splitF64 } from './df64-lib.js';
+import { DF64_FNS, DF64_ORDER, DF64_TRIG_CONSTANTS, splitF64 } from './df64-lib.js';
 
 const decl = (name: string): FuncDecl => DF64_FNS.get(name)!;
 
@@ -115,32 +115,36 @@ describe('error-free transformations stay exact', () => {
     expect(sum(violated)).not.toBe(0.5 + 1e8);
   });
 
-  it('split reconstructs a, with at most 12 bits in hi and 11 in lo', () => {
-    for (const a of [1e8 + 8, 0.1, 3.1415927, -2.7182817, 16777215, 2 ** -20 * 1.0000001]) {
+  it('split reconstructs a, with at most 12 bits in each part, over the whole range', () => {
+    const top = 2 ** 128 - 2 ** 104;
+    for (const a of [1e8 + 8, 0.1, 3.1415927, -2.7182817, 16777215, 2 ** 116, 1e37, top, -top]) {
       const x = Math.fround(a);
       const [hi, lo] = run('k_split', x);
       expect(hi! + lo!, `${x}`).toBe(x);
+      expect(Math.abs(hi!), `hi of ${x}`).toBeLessThanOrEqual(Math.abs(x));
       expect(bitsOf(hi!), `hi of ${x}`).toBeLessThanOrEqual(12);
-      expect(bitsOf(lo!), `lo of ${x}`).toBeLessThanOrEqual(11);
+      expect(bitsOf(lo!), `lo of ${x}`).toBeLessThanOrEqual(12);
     }
   });
 
-  it('split overflows above about 2^115 and is exact below it', () => {
-    const [hiOk, loOk] = run('k_split', 2 ** 114);
-    expect(hiOk! + loOk!).toBe(2 ** 114);
-    const [hiBad, loBad] = run('k_split', 2 ** 116);
-    expect(hiBad! + loBad!).not.toBe(2 ** 116);
+  it('split masks the bits of a and guards the low part, so neither cancels', () => {
+    for (const name of ['df64_split', 'df64_v2_split', 'df64_v3_split', 'df64_v4_split']) {
+      const masks = exprsOf(decl(name)).filter((x) => x.op === 'binop' && x.bop === '&');
+      expect(masks, name).toHaveLength(1);
+      expect(guardCount(name), name).toBe(1);
+    }
   });
 
-  it('split multiplies by 4097 times the guard, so the constant cannot fold', () => {
-    const guarded = exprsOf(decl('df64_split')).filter(
-      (x) =>
-        x.op === 'binop' &&
-        x.bop === '*' &&
-        [x.a, x.b].some(isGuard) &&
-        [x.a, x.b].some((y) => y.op === 'lit' && y.value === 4097),
-    );
-    expect(guarded).toHaveLength(1);
+  it('twoProd is exact where each operand has 24 significant bits', () => {
+    const wide = [2 ** 24 - 1, 2 ** 23 + 1, 0xaaaaab, 0xfff001, 0x800fff, 0xffefff];
+    for (const a of wide)
+      for (const b of wide) {
+        const r = run('k_twoProd', a, -b);
+        expect([r[0], r[1]], `${a} * ${b}`).toEqual([
+          Math.fround(-a * b),
+          -a * b - Math.fround(-a * b),
+        ]);
+      }
   });
 
   it('twoProd and twoSqr are exact products', () => {
@@ -326,10 +330,5 @@ describe('the registry', () => {
       ))
         expect(names.indexOf(callee), `${d.name} calls ${callee}`).toBeLessThan(i);
     });
-  });
-
-  it('the call handles are the registered helpers', () => {
-    for (const [key, handle] of Object.entries(DF64_CALLS))
-      expect(handle.decl, key).toBe(decl(`df64_${key}`));
   });
 });

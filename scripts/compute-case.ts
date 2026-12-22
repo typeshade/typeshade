@@ -27,6 +27,10 @@
 // `emulationNames` names a module constant `_phx_wg` and a helper `_phLoad`, as the pass program of the
 // WebGL2 tier declares them itself; each takes a fresh GLSL spelling there (#2141, Rule 3.2).
 //
+// `largeDoubles` runs each `f64` operation on operands of 2^96 to 2^127, whose result fits an `f32`
+// (#2678). Each value it writes is a ratio near 1, so a NaN, a 0 or a wrong word shows. The CPU tier
+// computes in binary64, so it is the reference that the GPU tiers cannot agree past.
+//
 // `doubleStorage` writes scalar and vec2/3/4 doubles with nonzero low words, then reads
 // them across a storage barrier. Its f32 check magnifies the low word, so losing it cannot
 // hide within a relative comparison tolerance. Both GL tiers must run it (#1021).
@@ -44,6 +48,24 @@
 
 /** Each case as an author writes it, by its id. */
 export const COMPUTE_CASES = {
+  largeDoubles: `"use typeshade";
+declare const out: storage<array<f32>, "read_write">;
+@compute([32]) export function main(li: builtin<"local_invocation_index">): void {
+  const word = bitcast<f32>((li + 223) << 23);
+  const big = word * 1.75;
+  const x = f64(big);
+  const w = f64(1.) / f64(f32(li + 3));
+  const v = vec2f64(x * f64(0.375), x * f64(0.5));
+  out[li * 8] = f32(x * w) / big;
+  out[li * 8 + 1] = f32(x / (x * w)) / f32(li + 3);
+  out[li * 8 + 2] = f32(sqrt(x)) / sqrt(big);
+  out[li * 8 + 3] = f32(mix(x, -x, 0.25)) / big;
+  out[li * 8 + 4] = f32(length(v)) / big;
+  out[li * 8 + 5] = f32(distance(v, v * w)) / big;
+  out[li * 8 + 6] = f32(normalize(v).x);
+  out[li * 8 + 7] = f32((v / v.yx).y * (v * w).x / v.x);
+}
+`,
   doubleStorage: `"use typeshade";
 declare const scalar: storage<array<f64>, "read_write">;
 declare const pairs: storage<array<vec2f64>, "read_write">;

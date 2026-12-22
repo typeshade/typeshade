@@ -72,10 +72,9 @@ vec2 df64_sub(vec2 a, vec2 b, float _fp64_g) {
 }
 
 vec2 df64_split(float a, float _fp64_g) {
-  float _v0 = (a * (_fp64_g * 4097.0));
-  float _v1 = ((_v0 * _fp64_g) - (_v0 - a));
-  float _v2 = ((a * _fp64_g) - _v1);
-  return vec2(_v1, _v2);
+  float _v0 = uintBitsToFloat((floatBitsToUint(a) & 4294963200u));
+  float _v1 = ((a * _fp64_g) - _v0);
+  return vec2(_v0, _v1);
 }
 
 vec2 df64_twoSqr(float a, float _fp64_g) {
