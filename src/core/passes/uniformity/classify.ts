@@ -143,7 +143,7 @@ export function classify(cx: Cx, env: Env, e: Expr): Known {
           ? { at: 'unknown', why: `${e.fn}(…)` }
           : joinAll(cx, env, e.args, `${e.fn}(…)`);
       }
-      const summary = cx.retDeps.get(e.fn);
+      const summary = cx.retDeps(e, cx.f);
       const reaching =
         summary === undefined ? e.args : e.args.filter((_a, i) => summary.result.params.has(i));
       const callee = `${cx.source.calleeText?.(e) ?? e.fn}(…)`;

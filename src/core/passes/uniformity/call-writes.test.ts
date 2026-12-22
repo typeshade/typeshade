@@ -119,6 +119,83 @@ describe('a barrier under an object that a call writes (issue 2584)', () => {
   });
 });
 
+const POINTERS = `"use typeshade";
+class P { n: u32; m: u32; k: u32; take(x: u32): u32 { this.n += x; return 1; } }
+declare const cfg: uniform<u32>;
+declare const shared: uniform<P>;
+declare const st: storage<array<u32>, "read_write">;
+function sum(o: P): u32 {
+  let t: u32 = 0;
+  for (let i: u32 = 0; i < 4; i += 1) { if (t > o.m) { return t; } t += o.k * i; }
+  return t;
+}
+function mid(o: P, x: u32): u32 { if (x > 1) { st[0] = sum(o); } return o.n; }
+function outer(o: P, x: u32): u32 { return mid(o, x); }
+function local(x: u32): u32 { const q: P = { n: cfg, m: 0, k: 1 }; q.n = 2; if (x > 1) { st[0] = sum(q); } return q.n; }
+function global(x: u32): u32 { if (x > 1) { st[0] = sum(shared); } return shared.n; }
+function make(k: u32): P { return { n: k, m: 0, k: 1 }; }
+function drops(k: u32): u32 { if (k > 1) { drops(k - 1); } return 1; }
+function takes(o: P, x: u32): void { o.m = o.take(x); }
+function plain(): u32 { return cfg; }
+function first(o: P): void { o.n = 1; if (o.m > 1) { workgroupBarrier(); } }
+`;
+
+const pointers = (body: string): string => `${POINTERS}@compute([4])
+export function main(id: builtin<"global_invocation_id">): void {
+  const a: P = { n: cfg, m: 0, k: cfg };
+  const b: P = { n: cfg, m: 0, k: cfg };
+  a.n = cfg;
+  ${body}
+}`;
+
+const breaksOn = (value: string): string =>
+  pointers(
+    `for (let i: u32 = 0; i < 3; i += 1) { if (${value} > 2) { break; } workgroupBarrier(); }`,
+  );
+
+// Why: each verdict is Tint's, in Chrome for Testing 159 on 2026-12-22. An object that a call only
+// reads is a pointer where the call hands it a place, and Tint taints what a pointer names.
+describe('a barrier after a call that only reads an object (issue 2584)', () => {
+  it.each([
+    ['a place', breaksOn('mid(a, id.x)')],
+    ['a place through a second helper', breaksOn('outer(a, id.x)')],
+    ['a uniform', breaksOn('mid(shared, id.x)')],
+    ['a local of the helper', breaksOn('local(id.x)')],
+    ['the result of a recursion that drops its own result', breaksOn('drops(cfg)')],
+  ])('refuses %s', (_label, source) => {
+    const { compiler, editor } = bothHalves(source);
+    expect(compiler).toHaveLength(1);
+    expect(compiler[0]).toContain('TS8052');
+    expect(editor).toEqual(compiler);
+  });
+
+  it.each([
+    ['the result of a call', breaksOn('mid(make(cfg), id.x)')],
+    ['a literal', breaksOn('mid({ n: cfg, m: 0, k: 1 }, id.x)')],
+    ['the result of a call through a second helper', breaksOn('outer(make(cfg), id.x)')],
+    ['a uniform that the helper names', breaksOn('global(id.x)')],
+    [
+      'an object whose field takes the result of its own method',
+      pointers('takes(a, id.x); if (a.k > 1) { workgroupBarrier(); }'),
+    ],
+    [
+      'the same in a closure',
+      pointers(
+        'const h = () => { a.m = a.take(id.x); if (a.k > 1) { workgroupBarrier(); } }; h();',
+      ),
+    ],
+    ['a parameter that is not proven uniform', pointers('a.m = plain(); first(a);')],
+    [
+      'a captured object that takes the result of a call',
+      pointers('const h = () => { a.n = sum(b); if (a.k > 1) { workgroupBarrier(); } }; h();'),
+    ],
+  ])('takes %s', (_label, source) => {
+    const { compiler, editor } = bothHalves(source);
+    expect(compiler).toEqual([]);
+    expect(editor).toEqual([]);
+  });
+});
+
 const LOOK = `class Look {
   height: f32;
   foam: f32;
@@ -212,5 +289,23 @@ describe('a derivative under a value that Tint calls non-uniform is moved (issue
         const value: unknown = cpu.fns['fs']!({ pos: [0, 0, 0, 1], uv });
         expect(value).toEqual(fs({ uv: { x: uv[0], y: uv[1] } }));
       }
+  });
+});
+
+describe('a derivative whose operand calls a recursive helper (issue 2584)', () => {
+  it.each(['fact(g) > 1.', 'v.uv.y > 0.5'])('is refused under %s, and nothing throws', (cond) => {
+    const { compiler, editor } = bothHalves(`"use typeshade";
+interface VsOut { pos: builtin<"position">; uv: location<0, vec2>; }
+@vertex export function vs(): VsOut { return { pos: vec4(0., 0., 0., 1.), uv: vec2(0., 0.) }; }
+declare const g: uniform<f32>;
+function fact(k: f32): f32 { if (k > 1.) { return k * fact(k - 1.); } return 1.; }
+@fragment export function fs(v: VsOut): vec4 {
+  let r = 0.;
+  if (${cond}) { r = dpdx(fact(g) * v.uv.y); }
+  return vec4(r);
+}`);
+    expect(compiler).toHaveLength(1);
+    expect(compiler[0]).toContain('depends on a value the compiler cannot recompute there');
+    expect(editor).toEqual(compiler);
   });
 });

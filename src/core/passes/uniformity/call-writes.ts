@@ -9,7 +9,7 @@ type Call = Extract<Expr, { op: 'call' }>;
 
 function nonUniformObjects(cx: Cx, flow: Flow, call: Call): Map<string, Known> {
   const out = new Map<string, Known>();
-  for (const [at, taint] of cx.retDeps.get(call.fn)?.objects ?? []) {
+  for (const [at, taint] of cx.retDeps(call, cx.f)?.objects ?? []) {
     const root = call.args[at] && rootVarref(call.args[at]);
     if (root === undefined) continue;
     const callee = `${cx.source.calleeText?.(call) ?? call.fn}(…)`;

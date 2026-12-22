@@ -187,10 +187,10 @@ export function walkFunction(
               joinKnown(v, under),
             );
             const old =
-              s.s === 'assign' && s.target.op === 'varref' ? undefined : cur.env.get(root);
+              s.s === 'assign' && s.target.op === 'varref' ? undefined : before.env.get(root);
             const next = old ? joinKnown(old, whole) : whole;
-            if (next.at !== 'unknown' || !isCaptured(s.target))
-              cur = { ...cur, env: bind(cur, root, next) };
+            const held = next.at === 'unknown' && isCaptured(s.target) ? old : next;
+            cur = { ...cur, env: bind(cur, root, held) };
           }
           break;
         }

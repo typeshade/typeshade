@@ -33,8 +33,9 @@ export function rootVarref(target: Expr): string | undefined {
 export const isCaptured = (target: Expr): boolean =>
   target.op === 'member' || target.op === 'index' ? isCaptured(target.base) : target.op === 'param';
 
-export function bind(flow: Flow, name: string, value: Known): Env {
+export function bind(flow: Flow, name: string, value: Known | undefined): Env {
   const next = new Map(flow.env);
-  next.set(name, value);
+  if (value === undefined) next.delete(name);
+  else next.set(name, value);
   return next;
 }

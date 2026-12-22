@@ -1,13 +1,13 @@
 import type { Expr, FuncDecl, Stmt } from '../../ir/nodes.js';
 import { DERIVATIVE_INTRINSICS } from '../../intrinsics.js';
 import { eachOperand } from '../access.js';
-import { readsInPlace } from '../reads-in-place.js';
 import { pickedBySelect } from './flow.js';
 import { rootVarref, targetIndices } from './places.js';
 import { NONE, covers, union } from './taint.js';
-import type { Effects, NonUniformSource, ReturnDeps, Taint } from './types.js';
+import type { Effects, NonUniformSource, Taint } from './types.js';
 
 type Values = Map<string, Taint>;
+type Call = Extract<Expr, { op: 'call' }>;
 
 interface Reached {
   readonly values: Values;
@@ -49,14 +49,14 @@ const OUT_OF_LOOP: ReadonlySet<Stmt['s']> = new Set(['return']);
 
 export function effectsOf(
   f: FuncDecl,
-  known: ReturnDeps,
+  placed: ReadonlySet<number>,
+  callee: (call: Call, places: ReadonlySet<string>) => Effects | undefined,
   sourceOf: (name: string) => NonUniformSource | undefined,
 ): Effects {
   let result = NONE;
   const objects = new Map<number, Taint>();
-  const inPlace = new Set(f.params.flatMap((p, i) => (readsInPlace(f, p) ? [i] : [])));
-  const addressable = new Set(
-    f.params.filter((p) => p.mode === 'inout' || readsInPlace(f, p)).map((p) => p.name),
+  const places = new Set(
+    f.params.filter((p, i) => p.mode === 'inout' || placed.has(i)).map((p) => p.name),
   );
 
   const evaluate = (e: Expr, at: Reached): Taint => {
@@ -76,7 +76,7 @@ export function effectsOf(
       return union(cond, evaluate(e.ifTrue, arms), evaluate(e.ifFalse, arms));
     }
     if (e.op === 'call') {
-      const summary = known.get(e.fn);
+      const summary = callee(e, places);
       if (summary !== undefined) return callOf(e, summary, at);
       if (e.declRef === undefined && e.fn === 'workgroupUniformLoad') return NONE;
       if (e.declRef === undefined && DERIVATIVE_INTRINSICS.has(e.fn))
@@ -89,7 +89,7 @@ export function effectsOf(
     return union(...parts);
   };
 
-  const callOf = (e: Extract<Expr, { op: 'call' }>, summary: Effects, at: Reached): Taint => {
+  const callOf = (e: Call, summary: Effects, at: Reached): Taint => {
     const args = e.args.map((a) => evaluate(a, at));
     const reaching = (t: Taint): Taint =>
       union(
@@ -105,19 +105,20 @@ export function effectsOf(
     // call only reads it (measured).
     for (const i of summary.inPlace) {
       const root = e.args[i] && rootVarref(e.args[i]);
-      if (root === undefined || !addressable.has(root)) continue;
+      if (root === undefined || !places.has(root)) continue;
       at.values.set(root, union(at.values.get(root) ?? NONE, at.control));
     }
     return reaching(summary.result);
   };
 
   const store = (s: Extract<Stmt, { s: 'assign' | 'assignOp' }>, at: Reached): void => {
+    const root = rootVarref(s.target);
+    const whole = s.s === 'assign' && (s.target.op === 'varref' || s.target.op === 'param');
+    // Why: for `o.f = call(o)` Tint reads the rest of `o` before the call writes it (measured).
+    const old = whole || root === undefined ? NONE : (at.values.get(root) ?? NONE);
     const value = evaluate(s.expr, at);
     const indices = targetIndices(s.target).map((i) => evaluate(i, at));
-    const root = rootVarref(s.target);
     if (root === undefined) return;
-    const whole = s.s === 'assign' && (s.target.op === 'varref' || s.target.op === 'param');
-    const old = whole ? NONE : (at.values.get(root) ?? NONE);
     at.values.set(root, union(old, value, ...indices, at.control));
   };
 
@@ -185,7 +186,7 @@ export function effectsOf(
           break;
         case 'var':
           at.values.set(s.name, s.init ? evaluate(s.init, at) : NONE);
-          addressable.add(s.name);
+          places.add(s.name);
           break;
         case 'assign':
         case 'assignOp':
@@ -242,5 +243,5 @@ export function effectsOf(
   );
   const end = run(f.body, { values, control: NONE }, { breaks: [], continues: [] });
   if (end !== undefined) leave(end.values);
-  return { result, objects, inPlace };
+  return { result, objects, inPlace: placed };
 }

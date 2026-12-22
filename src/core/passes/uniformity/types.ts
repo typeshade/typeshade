@@ -55,7 +55,10 @@ export interface Effects {
   readonly inPlace: ReadonlySet<number>;
 }
 
-export type ReturnDeps = ReadonlyMap<string, Effects>;
+export type ReturnDeps = (
+  call: Extract<Expr, { op: 'call' }>,
+  caller: FuncDecl,
+) => Effects | undefined;
 
 export interface UniformitySource {
   readonly builtIfs?: ReadonlyMap<Stmt, 'short-circuit' | 'conditional'>;

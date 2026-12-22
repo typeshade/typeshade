@@ -1,29 +1,44 @@
-import type { FuncDecl, ModuleDecl } from '../../ir/nodes.js';
+import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../../ir/nodes.js';
 import { eachStmtExpr, eachExpr } from '../../ir/visit.js';
+import { readsInPlace } from '../reads-in-place.js';
 import { effectsOf } from './call-effects.js';
-import type { Effects, NonUniformSource, ReturnDeps, Taint } from './types.js';
+import { rootVarref } from './places.js';
+import type { Effects, NonUniformSource, ReturnDeps } from './types.js';
 
-function calleesOf(f: FuncDecl, byName: ReadonlyMap<string, FuncDecl>): Set<string> {
-  const out = new Set<string>();
-  const visit = (s: FuncDecl['body'][number]): void =>
+type Call = Extract<Expr, { op: 'call' }>;
+
+function callsOf(f: FuncDecl, byName: ReadonlyMap<string, FuncDecl>): Call[] {
+  const out: Call[] = [];
+  const visit = (s: Stmt): void =>
     eachStmtExpr(
       s,
-      (e) => eachExpr(e, (x) => void (x.op === 'call' && byName.has(x.fn) && out.add(x.fn))),
+      (e) => eachExpr(e, (x) => void (x.op === 'call' && byName.has(x.fn) && out.push(x))),
       visit,
     );
   f.body.forEach(visit);
   return out;
 }
 
-function reachesItself(name: string, callees: ReadonlyMap<string, ReadonlySet<string>>): boolean {
+function varsOf(f: FuncDecl): Set<string> {
+  const out = new Set<string>();
+  const visit = (s: Stmt): void => {
+    if (s.s === 'var') out.add(s.name);
+    eachStmtExpr(s, () => undefined, visit);
+  };
+  f.body.forEach(visit);
+  return out;
+}
+
+function reachesItself(name: string, calls: ReadonlyMap<string, readonly Call[]>): boolean {
   const seen = new Set<string>();
-  const next = [...(callees.get(name) ?? [])];
-  for (let at = next.pop(); at !== undefined; at = next.pop()) {
-    if (at === name) return true;
-    if (seen.has(at)) continue;
-    seen.add(at);
-    next.push(...(callees.get(at) ?? []));
-  }
+  const next = [name];
+  for (let at = next.pop(); at !== undefined; at = next.pop())
+    for (const { fn } of calls.get(at) ?? []) {
+      if (fn === name) return true;
+      if (seen.has(fn)) continue;
+      seen.add(fn);
+      next.push(fn);
+    }
   return false;
 }
 
@@ -32,23 +47,56 @@ export function returnDependencies(
   byName: ReadonlyMap<string, FuncDecl>,
   sourceOf: (name: string) => NonUniformSource | undefined,
 ): ReturnDeps {
-  const callees = new Map(m.funcs.map((f) => [f.name, calleesOf(f, byName)]));
-  const out = new Map<string, Effects>();
-  const recursive = new Map<string, Taint>();
-  for (const f of m.funcs)
-    if (reachesItself(f.name, callees)) {
-      const result: Taint = { params: new Set(f.params.keys()), nonUniform: 'recursion' };
-      recursive.set(f.name, result);
-      out.set(f.name, { result, objects: new Map(), inPlace: new Set() });
-    }
-  const seen = new Set<string>();
-  const summarise = (f: FuncDecl): void => {
-    if (seen.has(f.name)) return;
-    seen.add(f.name);
-    for (const name of callees.get(f.name) ?? []) summarise(byName.get(name)!);
-    const effects = effectsOf(f, out, sourceOf);
-    out.set(f.name, { ...effects, result: recursive.get(f.name) ?? effects.result });
+  const calls = new Map(m.funcs.map((f) => [f.name, callsOf(f, byName)]));
+  const globals = new Set([...m.bindings, ...(m.vars ?? [])].map((x) => x.name));
+  const recursive = new Set(m.funcs.filter((f) => reachesItself(f.name, calls)).map((f) => f.name));
+
+  // Why: a parameter that a function only reads is a pointer where the call hands it a place, and a
+  // value otherwise (Rule 8.28), so a function has one summary for each set of such parameters.
+  const placedBy = (call: Call, places: ReadonlySet<string>): Set<number> => {
+    const f = byName.get(call.fn)!;
+    return new Set(
+      f.params.flatMap((p, i) => {
+        const root = readsInPlace(f, p) && call.args[i] ? rootVarref(call.args[i]) : undefined;
+        return root !== undefined && (places.has(root) || globals.has(root)) ? [i] : [];
+      }),
+    );
   };
-  m.funcs.forEach(summarise);
-  return out;
+
+  const summaries = new Map<string, Effects>();
+  const summaryOf = (call: Call, places: ReadonlySet<string>): Effects | undefined => {
+    const f = byName.get(call.fn);
+    if (f === undefined) return undefined;
+    const placed = placedBy(call, places);
+    const key = `${f.name}|${[...placed].join()}`;
+    const known = summaries.get(key);
+    if (known !== undefined) return known;
+    const effects: Effects = recursive.has(f.name)
+      ? {
+          result: { params: new Set(f.params.keys()), nonUniform: 'recursion' },
+          objects: new Map(),
+          inPlace: placed,
+        }
+      : effectsOf(f, placed, summaryOf, sourceOf);
+    summaries.set(key, effects);
+    return effects;
+  };
+
+  const placesOf = new Map(
+    m.funcs.map((f) => {
+      const written = f.params.filter((p) => p.mode === 'inout').map((p) => p.name);
+      return [f.name, new Set([...varsOf(f), ...written])];
+    }),
+  );
+  const pending = [...m.funcs];
+  for (let f = pending.pop(); f !== undefined; f = pending.pop())
+    for (const call of calls.get(f.name)!) {
+      const callee = byName.get(call.fn)!;
+      const places = placesOf.get(callee.name)!;
+      const before = places.size;
+      for (const i of placedBy(call, placesOf.get(f.name)!)) places.add(callee.params[i]!.name);
+      if (places.size > before) pending.push(callee);
+    }
+
+  return (call, caller) => summaryOf(call, placesOf.get(caller.name) ?? new Set());
 }
