@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { bothRefuse, bothTake } from '../../../../testing/both-halves.js';
+import { bothHalves, bothRefuse, bothTake } from '../../../../testing/both-halves.js';
 import { takesAsTypeScript } from '../../../../testing/typescript-value.js';
 
 const program = (body: string, top = ''): string =>
@@ -76,6 +76,12 @@ const FORMS: readonly Form[] = [
     `${G}return ap(g) + h_g(x);`,
     `function ap(f: (v: f32) => f32): f32 { return f(1.); }\n${plus1000('h_g')}`,
   ],
+  [
+    'a module function that takes a number named like such a local (issue 2792)',
+    201.25,
+    'const g = (y: number): f32 => f32(y) * 100.;\nreturn g(2.) + h_g(1.);',
+    'function h_g(y: number): f32 { return f32(y) + 0.25; }',
+  ],
   ['a local read as a value', 5, `${G}const q = x > 1. ? g : h_g;\nreturn q(x);`, plus1000('h_g')],
 ];
 
@@ -122,6 +128,35 @@ describe('the name the compiler gives a local function is one that nothing else 
       '"N_f" is both a function of this module and the emitted name of the local "f"; rename one of them.',
     );
   });
+
+  const HELD = {
+    'of written types': '(y: f32): f32 => y',
+    'that takes a number': '(y: number): f32 => f32(y)',
+    generic: '<T>(y: T): f32 => 1.',
+  };
+  const DECLARED_BESIDE = {
+    'a function': plus1000('N_f'),
+    'a function that takes a number': 'function N_f(y: number): f32 { return f32(y) + 1000.; }',
+    'a generic function': 'function N_f<T>(y: T): f32 { return 1000.; }',
+    'a held function that takes a number': 'const N_f = (y: number): f32 => f32(y) + 1000.;',
+  };
+  for (const [kind, held] of Object.entries(HELD)) {
+    for (const [other, declared] of Object.entries(DECLARED_BESIDE)) {
+      it(`refuses a held function of a namespace ${kind}, beside ${other} (issue 2731)`, () => {
+        const { compiler, editor } = bothHalves(
+          program(
+            'return N.f(1.) + N_f(1.);',
+            `namespace N { export const f = ${held}; }\n${declared}`,
+          ),
+        );
+        expect(compiler).toHaveLength(1);
+        expect(compiler[0]).toStartWith(
+          'typeshade TS8023: "N_f" is both a function of this module',
+        );
+        expect(editor).toEqual(compiler);
+      });
+    }
+  }
 
   it('gives no author the generated name to call', () => {
     bothRefuse(
