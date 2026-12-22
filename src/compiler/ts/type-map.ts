@@ -1,6 +1,7 @@
 // Implements: Rule 4.1, Rule 4.8, Rule 6.6 (docs/language-design.md; traced in reqs/).
 
 import { unsupportedTypeSyntax } from './type-map/unsupported-syntax.js';
+import { refusedTypesOf } from './type-map/refused-types.js';
 import { isBrandType, isShapeLiteral, shapeNameOf } from './type-map/shapes.js';
 import { logicalTypeKey as typeKey } from './optional.js';
 import { settleUnion } from './union/map.js';
@@ -393,20 +394,10 @@ export const retiredWrapperMessage = (fix: string): string =>
   `${RETIRED_VAR_WRAPPER}<T> was removed: a top-level let is already the per-invocation ` +
   `variable. ${fix}`;
 
-const REFUSED_TYPES = new WeakMap<SourceFile, Set<string>>();
-
-export function setRefusedGenerics(sourceFile: SourceFile, names: ReadonlySet<string>): void {
-  REFUSED_TYPES.set(sourceFile, new Set(names));
-}
-
-export function refuseTypeName(sourceFile: SourceFile, name: string): void {
-  const names = REFUSED_TYPES.get(sourceFile) ?? new Set<string>();
-  names.add(name);
-  REFUSED_TYPES.set(sourceFile, names);
-}
+export { refuseTypeName, setRefusedGenerics } from './type-map/refused-types.js';
 
 export function writesRefusedType(typeNode: Node, sourceFile: SourceFile): boolean {
-  const refused = REFUSED_TYPES.get(sourceFile);
+  const refused = refusedTypesOf(sourceFile);
   if (refused === undefined || refused.size === 0) return false;
   const aliases = aliasTargetsOf(sourceFile);
   const followed = new Set<string>();
@@ -509,7 +500,7 @@ function mapType(
       }
       return structT(generic);
     }
-    if (name !== undefined && REFUSED_TYPES.get(sourceFile)?.has(name) === true) {
+    if (name !== undefined && refusedTypesOf(sourceFile)?.has(name) === true) {
       return undefined;
     }
     if (typeNode.typeArguments && typeNode.typeArguments.length > 0) {

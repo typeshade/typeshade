@@ -23,6 +23,7 @@ import { selectArmNodes, stripParens } from './select-arms.js';
 import { outOfRangeInArithmetic } from './out-of-range-arithmetic.js';
 import { fitsTarget, intLiteralRangeMessage, isIntScalar } from './int-range.js';
 import { retargetF64DeclaredLit, statesType } from './written-literal.js';
+import { isKindlessModuleConst } from './lit-coerce/kindless-module-consts.js';
 export {
   fitsTarget,
   foldNumericLit,
@@ -341,22 +342,15 @@ function kindlessValue(expr: Expr): number | undefined {
   }
 }
 
-const kindlessModuleConsts = new WeakMap<SourceFile, Set<string>>();
-
-export function isKindlessModuleConst(sourceFile: SourceFile, name: string): boolean {
-  return kindlessModuleConsts.get(sourceFile)?.has(name) === true;
-}
-
 export function markKindlessLeaf(lit: Expr): Expr {
   kindlessBitwise.set(lit, lit);
   return lit;
 }
 
-export function markKindlessModuleConst(sourceFile: SourceFile, name: string): void {
-  let names = kindlessModuleConsts.get(sourceFile);
-  if (names === undefined) kindlessModuleConsts.set(sourceFile, (names = new Set()));
-  names.add(name);
-}
+export {
+  isKindlessModuleConst,
+  markKindlessModuleConst,
+} from './lit-coerce/kindless-module-consts.js';
 
 const kindlessBindings = new WeakMap<object, string>();
 
@@ -409,14 +403,12 @@ export function kindlessOrigin(
   const abstract = abstractLiteralOf(expr);
   if (
     abstract !== undefined &&
-    kindlessModuleConsts.get(sourceFile!)?.has((expr as { name?: string }).name ?? '') !== true
+    !isKindlessModuleConst(sourceFile, (expr as { name?: string }).name ?? '')
   ) {
     return abstract.op === 'lit' && typeof abstract.value === 'number' ? 'written' : 'typed';
   }
   if (expr.op === 'constref') {
-    return sourceFile !== undefined && kindlessModuleConsts.get(sourceFile)?.has(expr.name) === true
-      ? 'kindless'
-      : 'typed';
+    return isKindlessModuleConst(sourceFile, expr.name) ? 'kindless' : 'typed';
   }
   if (expr.op === 'varref' || expr.op === 'param') {
     const b = resolve(expr.name);

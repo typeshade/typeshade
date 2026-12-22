@@ -1146,7 +1146,7 @@ An insertion never spans a line break, so the two texts have the same lines. Onl
 document is projected; a file pulled in through `readDocument` is read as written. An open
 document that another document imports is linked into that document's program as TypeScript
 holds it, projected. The service records each file's insertion offsets beside its reader
-(`markProjectedReader` in `src/compiler/ts/abstract-const.ts`), and the linked program reads none of the inserted
+(`markProjectedReader` in `src/compiler/ts/abstract-const/projected.ts`), and the linked program reads none of the inserted
 annotations as written, in an import and in the importing entry, so `compile()` and the editor
 give the same answer with the import open or closed (#1299). A named edit is checked without
 those annotations, as `compile()` reads the files, so the editor names the same edit with the

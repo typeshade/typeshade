@@ -76,6 +76,7 @@ import {
   isVariableDeclarationList,
 } from 'typescript/ast/is';
 import { divisionOrigin, writtenDivisionsOf } from './abstract-const/written-divisions.js';
+import { projectedSpansOf } from './abstract-const/projected.js';
 import type { Expr } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import { f32T, f64T, i32T, u32T } from '../../core/ir/types.js';
@@ -326,48 +327,12 @@ export function abstractConstFor(
   return info;
 }
 
-const projectedAnnotations = new WeakMap<SourceFile, ReadonlySet<number>>();
-
-export function markProjectedAnnotations(
-  sourceFile: SourceFile,
-  starts: readonly number[],
-  lengths?: readonly number[],
-): void {
-  projectedAnnotations.set(sourceFile, new Set(starts));
-  if (lengths === undefined) projectedSpans.delete(sourceFile);
-  else
-    projectedSpans.set(
-      sourceFile,
-      starts.map((at, i) => ({ at, length: lengths[i] ?? 0 })),
-    );
-}
-const projectedReaders = new WeakMap<
-  (fileName: string) => string | undefined,
-  (fileName: string) => readonly number[] | undefined
->();
-
-export function markProjectedReader(
-  readDocument: (fileName: string) => string | undefined,
-  offsets: (fileName: string) => readonly number[] | undefined,
-): void {
-  projectedReaders.set(readDocument, offsets);
-}
-
-export function projectedReaderOf(
-  readDocument: (fileName: string) => string | undefined,
-): ((fileName: string) => readonly number[] | undefined) | undefined {
-  return projectedReaders.get(readDocument);
-}
-
-export function projectedAnnotationStarts(sourceFile: SourceFile): ReadonlySet<number> | undefined {
-  return projectedAnnotations.get(sourceFile);
-}
-
-const projectedSpans = new WeakMap<
-  SourceFile,
-  readonly { readonly at: number; readonly length: number }[]
->();
-
+export {
+  markProjectedAnnotations,
+  markProjectedReader,
+  projectedAnnotationStarts,
+  projectedReaderOf,
+} from './abstract-const/projected.js';
 export { hasNoWrittenType, hasNoWrittenResult };
 
 export function recordModuleAbstractConst(
@@ -1375,7 +1340,7 @@ export function reportAbstractDivisions(
       diagnostics,
       items,
       cx.reached.map((n) => regionOf(n, sourceFile)),
-      projectedSpans.get(sourceFile) ?? [],
+      projectedSpansOf(sourceFile),
       check,
     );
   }

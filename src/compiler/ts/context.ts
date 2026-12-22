@@ -94,16 +94,7 @@ export function fileFunctionsOf(callees: Map<string, FuncDecl>): FileFunctions {
 export const refusedDeclarationsOf = (callees: Map<string, FuncDecl>): Set<string> =>
   fileFunctionsOf(callees).refused;
 
-const REFUSED_MODULE_NAMES = new WeakMap<SourceFile, Set<string>>();
-
-export function refuseModuleName(sourceFile: SourceFile, name: string): void {
-  const names = REFUSED_MODULE_NAMES.get(sourceFile) ?? new Set<string>();
-  names.add(name);
-  REFUSED_MODULE_NAMES.set(sourceFile, names);
-}
-
-export const refusedModuleNames = (sourceFile: SourceFile): ReadonlySet<string> =>
-  REFUSED_MODULE_NAMES.get(sourceFile) ?? new Set();
+export { refuseModuleName, refusedModuleNames } from './context/refused-module-names.js';
 
 export function cloneIr<T>(value: T): T {
   if (Array.isArray(value)) return value.map((v) => cloneIr(v)) as T;
