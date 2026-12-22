@@ -1,0 +1,86 @@
+import { describe, expect, it } from 'bun:test';
+import { bothRefuse, bothTake } from '../../testing/both-halves.js';
+
+const USE = '"use typeshade";\n';
+const A = `class A {
+  static v: i32 = 3;
+  static m(x: i32): i32 { return x; }
+  static get g(): i32 { return 1; }
+  w: i32 = 0;
+}
+`;
+const field = (name: string, cls = 'A'): string =>
+  `Unknown field "${name}" on ${cls}. It is static: read it on the class, ${cls}.${name}.`;
+
+const at = (source: string, code: string, sentence: string): string[] =>
+  bothRefuse(source, code, sentence).result.diagnostics.map((d) =>
+    source.slice(d.start, d.start + d.length),
+  );
+
+describe('a static member read on a value is one mistake in both halves (Rules 12.4 and 12.7, #1328)', () => {
+  it.each([
+    ['a static field', 'v', 'const a = new A(); return a.v;'],
+    ['a static getter', 'g', 'const a = new A(); return a.g;'],
+    ['a write of a static field', 'v', 'const a = new A(); a.v = 2; return 1;'],
+  ])('%s', (_what, name, body) => {
+    const source = `${USE}${A}export function f(x: i32): i32 { ${body} }\n`;
+    expect(at(source, 'TS8022', field(name))).toEqual([name]);
+  });
+
+  it('a static field of an owner that a parameter shadows', () => {
+    const source = `${USE}${A}function h(A: A): i32 { return A.v; }
+export function f(x: i32): i32 { return h(new A()); }
+`;
+    expect(at(source, 'TS8022', field('v'))).toEqual(['v']);
+  });
+
+  it('a static field read on "this", and one of a base class', () => {
+    const own = `${USE}class A { static v: i32 = 3; w: i32 = 0; r(): i32 { return this.v; } }
+export function f(x: i32): i32 { return new A().r(); }
+`;
+    expect(at(own, 'TS8022', field('v'))).toEqual(['v']);
+    const inherited = `${USE}${A}class B extends A { z: i32 = 0; }
+export function f(x: i32): i32 { const b = new B(); return b.v; }
+`;
+    expect(
+      at(inherited, 'TS8022', 'Unknown field "v" on B. It is static: read it on the class, A.v.'),
+    ).toEqual(['v']);
+  });
+
+  it('a static method', () => {
+    const source = `${USE}${A}export function f(x: i32): i32 { const a = new A(); return a.m(x); }\n`;
+    expect(at(source, 'TS8035', '"A.m" is static; call it on the class: A.m(...).')).toEqual([
+      'a.m',
+    ]);
+  });
+
+  it('a field no class has keeps its sentence', () => {
+    const source = `${USE}${A}export function f(x: i32): i32 { const a = new A(); return a.zz; }\n`;
+    expect(at(source, 'TS8022', 'Unknown field "zz" on A.')).toEqual(['zz']);
+  });
+
+  it('the member read on the class compiles', () => {
+    const { result } = bothTake(
+      `${USE}${A}export function f(x: i32): i32 { return A.v * 100 + A.m(x) * 10 + A.g; }\n`,
+    );
+    expect(result.eval('f', [5])).toBe(351);
+  });
+});
+
+describe('a class beside an interface of its name is one mistake in both halves (Rule 12.4, #1328)', () => {
+  const sentence =
+    'Struct "S" is declared more than once. A class, an interface and a type alias are three ' +
+    'spellings of one struct, not declarations that merge — TypeScript would merge two ' +
+    'interfaces, and the merged layout would disagree with this one at every use site.';
+
+  it.each([
+    ['of another type', 'class S { v = 0; }'],
+    ['of the same type', 'class S { v: i32 = 0; }'],
+  ])('with a field %s', (_what, declared) => {
+    const source = `${USE}interface S { v: i32; }
+${declared}
+export function f(x: i32): i32 { return x; }
+`;
+    expect(at(source, 'TS8023', sentence)).toEqual(['S']);
+  });
+});

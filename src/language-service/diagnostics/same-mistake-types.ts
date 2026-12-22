@@ -2,6 +2,13 @@ import type { SameMistake } from './same-mistake-type.js';
 
 export const TYPE_MISTAKES: readonly SameMistake[] = [
   {
+    typescript: 2717,
+    typeshade: new Set(['TS8023']),
+    reason:
+      'A field that two declarations of one struct type apart, on the field, where the compiler ' +
+      'refuses the second declaration.',
+  },
+  {
     typescript: 2353,
     typeshade: new Set(['TS8010']),
     reason: 'An object literal that names a field its struct does not have.',

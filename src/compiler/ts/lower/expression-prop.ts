@@ -4,7 +4,7 @@ import { inferredFieldOf } from '../structs/field-shapes.js';
 import ts from 'typescript';
 import type { Expr } from '../../../core/ir/nodes.js';
 import { f32T, i32T, type ShaderType } from '../../../core/ir/types.js';
-import { authorTypeText, irNameOf, writtenText, type LoweringScope } from '../context.js';
+import { irNameOf, writtenText, type LoweringScope } from '../context.js';
 import { kernelStaticReadNames } from '../kernel-loops.js';
 import {
   MATH_MEMBER_NAMES,
@@ -41,6 +41,7 @@ import { pushDiag } from './push-diag.js';
 import { TS_CODES } from '../codes.js';
 import { enumMemberNames, staticMemberNames, unknownNameSentence } from '../unknown-names.js';
 import { staticFieldRefused } from '../refused-names.js';
+import { unknownField } from './class-methods/static-messages.js';
 import { lowerCollectionSize } from './collections.js';
 import { storageRooted } from './expression-prop/rooted.js';
 import { JS_ARRAY_METHODS } from './expression-prop/js-array-methods.js';
@@ -265,9 +266,13 @@ function lowerPropertyAccessOf(
         hidden !== undefined && hidden.written === prop
           ? `"${prop}" is private to "${owner}", and this code is outside its class body. Reach ` +
               `it through a member "${owner}" declares without the "#".`
-          : unknownNameSentence(`Unknown field "${prop}" on ${authorTypeText(base.type)}.`, prop, [
+          : unknownField(
+              base.type.name,
+              prop,
               publicFieldNames(base.type.name, scope),
-            ]),
+              scope,
+              sourceFile,
+            ),
         hidden !== undefined ? TS_CODES.CLASS_MEMBER : TS_CODES.UNKNOWN_NAME,
       );
       return undefined;
