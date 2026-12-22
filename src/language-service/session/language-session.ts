@@ -18,7 +18,7 @@ export interface SessionResources {
   readonly bases: AmbientBases;
 }
 
-const LIVE_SNAPSHOT_LIMIT = 16;
+const LIVE_SNAPSHOT_LIMIT = 4;
 
 export function createSessionResources(limit: number = LIVE_SNAPSHOT_LIMIT): SessionResources {
   const pool = new SnapshotPool(limit);
