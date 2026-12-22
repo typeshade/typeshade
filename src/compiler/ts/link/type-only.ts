@@ -1,4 +1,7 @@
 import ts from 'typescript';
+import { TS_CODES } from '../codes.js';
+import { makeDiagnostic, type TsCompilerDiagnostic } from '../diagnostic.js';
+import type { Unit } from './types.js';
 
 export function typeOnlyImports(checker: ts.TypeChecker): {
   readonly importsTypeOnly: (symbol: ts.Symbol) => boolean;
@@ -48,5 +51,68 @@ export function typeOnlyImports(checker: ts.TypeChecker): {
     }
     return typeOnly;
   };
-  return { importsTypeOnly: (symbol) => importsTypeOnly(symbol) };
+  const known = new Map<ts.Symbol, boolean>();
+  return {
+    importsTypeOnly: (symbol) => {
+      let typeOnly = known.get(symbol);
+      if (typeOnly === undefined) known.set(symbol, (typeOnly = importsTypeOnly(symbol)));
+      return typeOnly;
+    },
+  };
+}
+
+export function readsValue(id: ts.Identifier): boolean {
+  let read: ts.Node = id;
+  while (ts.isPropertyAccessExpression(read.parent) && read.parent.expression === read) {
+    read = read.parent;
+  }
+  const at = read.parent;
+  if (ts.isExpressionWithTypeArguments(at) && ts.isHeritageClause(at.parent)) {
+    return at.parent.token === ts.SyntaxKind.ExtendsKeyword && ts.isClassLike(at.parent.parent);
+  }
+  return !(
+    ts.isTypeReferenceNode(at) ||
+    ts.isQualifiedName(at) ||
+    ts.isTypeQueryNode(at) ||
+    ts.isExportSpecifier(at) ||
+    ts.isExportAssignment(at)
+  );
+}
+
+export function attributeRefusesAlone(id: ts.Identifier, declared: Unit | undefined): boolean {
+  const attribute = ts.findAncestor(id, ts.isDecorator);
+  if (attribute === undefined) return false;
+  const call = attribute.expression;
+  const name = ts.isCallExpression(call) ? call.expression : call;
+  const takesOverride =
+    ts.isIdentifier(name) && (name.text === 'compute' || name.text === 'workgroup_size');
+  return !takesOverride || declared?.fixedName !== 'override';
+}
+
+export function typeOnlyRefusal(
+  sourceFile: ts.SourceFile,
+  id: ts.Identifier,
+  binding: ts.Symbol,
+): TsCompilerDiagnostic {
+  const declared = binding.declarations?.[0];
+  const imported =
+    declared !== undefined && ts.isTypeOnlyImportDeclaration(declared) ? declared : undefined;
+  return makeDiagnostic(
+    sourceFile,
+    id,
+    imported === undefined
+      ? `"${id.text}" is a type here, not a value: an "export type" on its way to this file ` +
+          `drops the value. Export it there without "type".`
+      : `"${id.text}" is a type here, not a value: this file imports it with "type". Write ` +
+          `${valueImport(imported)}.`,
+    TS_CODES.UNKNOWN_NAME,
+  );
+}
+
+function valueImport(declared: ts.TypeOnlyImportDeclaration): string {
+  const clause = ts.findAncestor(declared, ts.isImportDeclaration);
+  const from = clause === undefined ? '' : ` from ${clause.moduleSpecifier.getText()}`;
+  return ts.isImportSpecifier(declared)
+    ? `import { ${declared.propertyName === undefined ? '' : `${declared.propertyName.text} as `}${declared.name.text} }${from}`
+    : `import * as ${declared.name!.text}${from}`;
 }

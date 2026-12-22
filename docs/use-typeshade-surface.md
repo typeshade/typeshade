@@ -11071,6 +11071,15 @@ TypeScript's report of the same mistake (`TS2307`, `TS2305`, `TS2724`, `TS2459`,
 | `import(...)`, `require(...)` or `import x = require(...)` | `A shader module is imported by an import declaration at the top of the file: import { name } from "./noise.shade.ts".` |
 | a module namespace used as a value           | `"noise" is a module namespace, read one name at a time (noise.name). It is not a value.`                                             |
 
+**A type-only import brings no value.** `import type { N }`, `import { type N }` and
+`import type * as lib` bring what a type names, as TypeScript reads them, and so does a name that an
+`export type` drops on its way. A read of one as a value (an operand, an argument, a call, `new`, a
+static field, a base class, an override in `@compute([N])`) is `TS8022`, on the name, at each read,
+in place of TypeScript's TS1361 and TS1362:
+`"N" is a type here, not a value: this file imports it with "type". Write import { N } from "./noise.shade.ts".`,
+or `"N" is a type here, not a value: an "export type" on its way to this file drops the value. Export it there without "type".`
+As the size of an array it is the `TS8002` of any name that is no override (§24).
+
 **Not yet.** A host file that imports a package's `.shade.ts` itself, through the Vite plugin: the
 plugin writes a module's host view beside it, and a package's directory is not the project's to
 write. A package's `imports` map (`#name`) is refused, as above.
