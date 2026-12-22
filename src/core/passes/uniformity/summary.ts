@@ -2,7 +2,7 @@ import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../../ir/nodes.js';
 import { eachStmtExpr, eachExpr } from '../../ir/visit.js';
 import { readsInPlace } from '../reads-in-place.js';
 import { effectsOf } from './call-effects.js';
-import { rootVarref } from './places.js';
+import { targetRoot } from '../opt/expr-utils/roots.js';
 import type { Effects, NonUniformSource, ReturnDeps } from './types.js';
 
 type Call = Extract<Expr, { op: 'call' }>;
@@ -57,7 +57,7 @@ export function returnDependencies(
     const f = byName.get(call.fn)!;
     return new Set(
       f.params.flatMap((p, i) => {
-        const root = readsInPlace(f, p) && call.args[i] ? rootVarref(call.args[i]) : undefined;
+        const root = readsInPlace(f, p) && call.args[i] ? targetRoot(call.args[i]) : undefined;
         return root !== undefined && (places.has(root) || globals.has(root)) ? [i] : [];
       }),
     );

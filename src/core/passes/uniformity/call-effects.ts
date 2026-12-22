@@ -2,7 +2,8 @@ import type { Expr, FuncDecl, Stmt } from '../../ir/nodes.js';
 import { DERIVATIVE_INTRINSICS } from '../../intrinsics.js';
 import { eachOperand } from '../access.js';
 import { pickedBySelect } from './flow.js';
-import { rootVarref, targetIndices } from './places.js';
+import { targetIndices } from './places.js';
+import { targetRoot } from '../opt/expr-utils/roots.js';
 import { NONE, covers, union } from './taint.js';
 import type { Effects, NonUniformSource, Taint } from './types.js';
 
@@ -97,14 +98,14 @@ export function effectsOf(
         ...[...t.params].map((i) => args[i] ?? NONE),
       );
     for (const [i, t] of summary.objects) {
-      const root = e.args[i] && rootVarref(e.args[i]);
+      const root = e.args[i] && targetRoot(e.args[i]);
       if (root === undefined) continue;
       at.values.set(root, union(at.values.get(root) ?? NONE, reaching(t), at.control));
     }
     // Why: Tint taints an object whose pointer a call takes under non-uniform control, also when the
     // call only reads it (measured).
     for (const i of summary.inPlace) {
-      const root = e.args[i] && rootVarref(e.args[i]);
+      const root = e.args[i] && targetRoot(e.args[i]);
       if (root === undefined || !places.has(root)) continue;
       at.values.set(root, union(at.values.get(root) ?? NONE, at.control));
     }
@@ -112,7 +113,7 @@ export function effectsOf(
   };
 
   const store = (s: Extract<Stmt, { s: 'assign' | 'assignOp' }>, at: Reached): void => {
-    const root = rootVarref(s.target);
+    const root = targetRoot(s.target);
     const whole = s.s === 'assign' && (s.target.op === 'varref' || s.target.op === 'param');
     // Why: for `o.f = call(o)` Tint reads the rest of `o` before the call writes it (measured).
     const old = whole || root === undefined ? NONE : (at.values.get(root) ?? NONE);

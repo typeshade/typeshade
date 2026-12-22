@@ -2,7 +2,7 @@ import type { Expr } from '../../ir/nodes.js';
 import { eachExpr } from '../../ir/visit.js';
 import { NON_UNIFORM_BECAUSE, joinAll } from './classify.js';
 import { joinKnown } from './lattice.js';
-import { rootVarref } from './places.js';
+import { targetRoot } from '../opt/expr-utils/roots.js';
 import type { Cx, Env, Flow, Known } from './types.js';
 
 type Call = Extract<Expr, { op: 'call' }>;
@@ -10,7 +10,7 @@ type Call = Extract<Expr, { op: 'call' }>;
 function nonUniformObjects(cx: Cx, flow: Flow, call: Call): Map<string, Known> {
   const out = new Map<string, Known>();
   for (const [at, taint] of cx.retDeps(call, cx.f)?.objects ?? []) {
-    const root = call.args[at] && rootVarref(call.args[at]);
+    const root = call.args[at] && targetRoot(call.args[at]);
     if (root === undefined) continue;
     const callee = `${cx.source.calleeText?.(call) ?? call.fn}(…)`;
     const sources = call.args.filter((_a, i) => taint.params.has(i));

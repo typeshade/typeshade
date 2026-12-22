@@ -21,8 +21,9 @@ import type {
 import { join, UNKNOWN, rank, joinKnown, degrade, sameEnv, mergeEnv } from './lattice.js';
 import { classify } from './classify.js';
 import { afterCalls } from './call-writes.js';
-import { targetIndices, rootVarref } from './places.js';
-import { bind, isCaptured, joinExit, afterLoop, writesIn, pickedBySelect } from './flow.js';
+import { targetIndices, isCaptured, bind } from './places.js';
+import { targetRoot } from '../opt/expr-utils/roots.js';
+import { joinExit, afterLoop, writesIn, pickedBySelect } from './flow.js';
 
 // Why: `workgroupUniformLoad` has a barrier on each side (wgsl.txt:26057), and Tint applies the
 // barrier's rule to it (measured). It stays apart from `BARRIER_INTRINSICS`, which the CPU oracle
@@ -178,7 +179,7 @@ export function walkFunction(
           break;
         case 'assign':
         case 'assignOp': {
-          const root = rootVarref(s.target);
+          const root = targetRoot(s.target);
           if (root !== undefined) {
             const v = classify(cx, cur.env, s.expr);
             const under: Known = { at: cur.at, why: cur.why };
