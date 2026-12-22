@@ -16,6 +16,7 @@ import type {
   VariableDeclarationList,
 } from 'typescript/ast';
 import {
+  isArrayBindingPattern,
   isArrayLiteralExpression,
   isArrowFunction,
   isBindingElement,
@@ -26,7 +27,6 @@ import {
   isConditionalExpression,
   isDefaultClause,
   isElementAccessExpression,
-  isEnumDeclaration,
   isForInStatement,
   isForOfStatement,
   isForStatement,
@@ -42,7 +42,6 @@ import {
   isNewExpression,
   isObjectBindingPattern,
   isObjectLiteralExpression,
-  isArrayBindingPattern,
   isParameterDeclaration,
   isParenthesizedTypeNode,
   isPropertyAccessExpression,
@@ -57,6 +56,8 @@ import {
   isVariableStatement,
 } from 'typescript/ast/is';
 import type { ShaderType } from '../../core/ir/types.js';
+import { declaredNameAt, valueDeclaredIn } from './declared-name.js';
+import { namespaceClassAt } from './namespaces.js';
 import { elementType, type SourceType } from './source-types/element-type.js';
 import {
   bare,
@@ -123,8 +124,12 @@ export class Reader {
     };
     for (let scope = at.parent; scope !== undefined; scope = scope.parent) {
       let hit: Decl | undefined;
-      if (isBlock(scope) || isSourceFile(scope) || isModuleBlock(scope))
-        hit = inStatements(scope.statements);
+      if (isModuleBlock(scope) || isModuleDeclaration(scope)) {
+        const value = valueDeclaredIn(scope, name);
+        if (value === undefined) continue;
+        return isVariableDeclaration(value) || isBindingElement(value) ? value : undefined;
+      }
+      if (isBlock(scope) || isSourceFile(scope)) hit = inStatements(scope.statements);
       else if (isCaseClause(scope) || isDefaultClause(scope)) hit = inStatements(scope.statements);
       else if (isForStatement(scope) || isForOfStatement(scope) || isForInStatement(scope))
         hit =
@@ -169,18 +174,12 @@ export class Reader {
 
   declaresName(name: string, at: Node): boolean {
     if (this.declOf(name, at) !== undefined) return true;
+    if (declaredNameAt(at, name) !== undefined) return true;
     return this.sourceFile.statements.some(
       (st) =>
-        ((isFunctionDeclaration(st) ||
-          isClassDeclaration(st) ||
-          isModuleDeclaration(st) ||
-          isEnumDeclaration(st)) &&
-          st.name?.getText(this.sourceFile) === name) ||
-        (isVariableStatement(st) &&
-          st.declarationList.declarations.some((d) => d.name.getText(this.sourceFile) === name)) ||
-        (isImportDeclaration(st) &&
-          (st.importClause?.getText(this.sourceFile) ?? '').match(new RegExp(`\\b${name}\\b`)) !==
-            null),
+        isImportDeclaration(st) &&
+        (st.importClause?.getText(this.sourceFile) ?? '').match(new RegExp(`\\b${name}\\b`)) !==
+          null,
     );
   }
 
@@ -219,9 +218,9 @@ export class Reader {
       return types.length === 1 ? types[0] : undefined;
     }
     if (isElementAccessExpression(x)) return elementType(this.typeOf(x.expression));
-    if (isCallExpression(x)) return fileFunction(x, this.sourceFile)?.type;
+    if (isCallExpression(x)) return fileFunction(x)?.type;
     if (isNewExpression(x) && isIdentifier(x.expression))
-      return { kind: 'named', name: x.expression.text };
+      return { kind: 'named', name: x.expression };
     return undefined;
   }
 
@@ -277,7 +276,7 @@ export class Reader {
       return this.isObject(x.expression);
     }
     if (isCallExpression(x)) {
-      const callee = fileFunction(x, this.sourceFile);
+      const callee = fileFunction(x);
       if (callee !== undefined)
         return callee.type === undefined || writesAnObject(callee.type, this.sourceFile);
       const local = this.localFunction(x);
@@ -335,14 +334,15 @@ export class Reader {
       t.kind === 'named'
         ? t.name
         : isTypeReferenceNode(t) && isIdentifier(t.typeName)
-          ? t.typeName.text
+          ? t.typeName
           : undefined;
     if (t.kind !== 'named' && isTypeLiteralNode(t)) members = t.members;
     else if (name !== undefined) {
-      for (const st of this.sourceFile.statements) {
-        if ((isInterfaceDeclaration(st) || isClassDeclaration(st)) && st.name?.text === name)
+      members = namespaceClassAt(name, name.text)?.members;
+      for (const st of members === undefined ? this.sourceFile.statements : []) {
+        if ((isInterfaceDeclaration(st) || isClassDeclaration(st)) && st.name?.text === name.text)
           members = st.members;
-        if (isTypeAliasDeclaration(st) && st.name.text === name && isTypeLiteralNode(st.type))
+        if (isTypeAliasDeclaration(st) && st.name.text === name.text && isTypeLiteralNode(st.type))
           members = st.type.members;
       }
     }

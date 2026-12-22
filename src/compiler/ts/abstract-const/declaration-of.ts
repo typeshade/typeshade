@@ -14,10 +14,14 @@ import {
   isForOfStatement,
   isForStatement,
   isIdentifier,
+  isModuleBlock,
+  isModuleDeclaration,
   isSourceFile,
+  isVariableDeclaration,
   isVariableDeclarationList,
   isVariableStatement,
 } from 'typescript/ast/is';
+import { valueDeclaredIn } from '../declared-name.js';
 import { isCodeSignature } from '../syntax/code-signature.js';
 
 type Declared = ParameterDeclaration | VariableDeclaration;
@@ -67,6 +71,11 @@ export function declaredAt(
 ): Declared | 'pattern' | undefined {
   if (isCodeSignature(n)) return inParameters(n.parameters, name);
   if (isBlock(n) || isSourceFile(n)) return inStatements(n.statements, name, before);
+  if (isModuleBlock(n) || isModuleDeclaration(n)) {
+    const value = valueDeclaredIn(n, name);
+    if (value === undefined) return undefined;
+    return isVariableDeclaration(value) ? value : 'pattern';
+  }
   if (isCaseBlock(n)) {
     for (const clause of n.clauses) {
       const found = inStatements(clause.statements, name, before);
