@@ -140,6 +140,7 @@ import {
 import { sayInherited } from './function/say-inherited.js';
 import { isNamespaceConst, namespaceNamesOf } from './function/namespace-names.js';
 import { errorsOf } from './function/errors-of.js';
+import { EndlessCopies } from './function/endless-copies.js';
 import { lowerLocalDefault } from './local-default-reads.js';
 import { inferredArrowValue, lowerArrowValue } from './function/arrow-values.js';
 import { writtenModuleNames } from './function/written-module-names.js';
@@ -928,6 +929,7 @@ export function lowerSourceFunctions(
   };
   const instances = new Map<string, FuncDecl>();
   const making: string[] = [];
+  const endless = new EndlessCopies();
   const freshName = (base: string): string => {
     let name = base;
     for (let n = 1; callees.has(name) || refused.has(name); n++) name = `${base}_${String(n)}`;
@@ -971,18 +973,8 @@ export function lowerSourceFunctions(
         const key = [typed, [...fnAt].join(), ...targets.map((t) => t.fn.name)].join('|');
         const had = instances.get(key);
         if (had !== undefined) return had;
-        if (fnAt.size > 0 && making.includes(name)) {
-          pushDiag(
-            diags,
-            sf,
-            node,
-            `"${name}" calls itself, through the functions it is handed, with a function made ` +
-              `anew for each call, so there is no last copy of it to compile. This is not supported yet ` +
-              `(change 0163).`,
-            TS_CODES.RECURSION,
-          );
-          return undefined;
-        }
+        const asked = { name, shown: name, handsFunctions: fnAt.size > 0, node };
+        if (endless.refuse(making, asked, sf, diags)) return undefined;
         const emitted =
           targets.length === 0
             ? typed
@@ -1136,18 +1128,8 @@ export function lowerSourceFunctions(
     const key = `${owner.name}|${own}`;
     const had = localCopies.get(key) ?? (ownKeys.get(owner) === own ? owner : undefined);
     if (had !== undefined) return had;
-    if (making.includes(name)) {
-      pushDiag(
-        diags,
-        sf,
-        node,
-        `"${fn.localName}" calls itself, through the functions it is handed, with a function ` +
-          `made anew for each call, so there is no last copy of it to compile. This is not supported yet ` +
-          `(change 0163).`,
-        TS_CODES.RECURSION,
-      );
-      return undefined;
-    }
+    const asked = { name, shown: fn.localName, handsFunctions: fnAt.size > 0, node };
+    if (endless.refuse(making, asked, sf, diags)) return undefined;
     const use = closureUse(fn.node, declaresFunction);
     const mine: CaptureKey[] = use.captures.map((c) => c.decl);
     const add = (list: CaptureKey[], k: CaptureKey): void => {
@@ -1329,18 +1311,8 @@ export function lowerSourceFunctions(
     ].join('|');
     const had = memberCopies.get(key);
     if (had !== undefined) return had;
-    if (fnAt.size > 0 && makingMembers.includes(cf.stub.name)) {
-      pushDiag(
-        diags,
-        sf,
-        node,
-        `"${cf.shown}" calls itself, through the functions it is handed, with a function made ` +
-          `anew for each call, so there is no last copy of it to compile. This is not supported yet ` +
-          `(change 0163).`,
-        TS_CODES.RECURSION,
-      );
-      return undefined;
-    }
+    const asked = { name: cf.stub.name, shown: cf.shown, handsFunctions: fnAt.size > 0, node };
+    if (endless.refuse(makingMembers, asked, sf, diags)) return undefined;
     const emitted = freshName(
       [cf.stub.name, widths?.suffix ?? '', ...targets.map((t) => t.fn.name)]
         .filter((part) => part !== '')
