@@ -194,7 +194,10 @@ export function run(): f32 { let x = new Cell(); x.v = 1.; let y = new Cell(); y
       36,
     );
     expect(r.wgsl).toContain('scaleBoth_scale(a, k, b);');
-    expect(r.glsl!.fragment).toContain('scaleBoth_scale(a, k, b);');
+    expect(r.glsl!.fragment).toContain('void scaleBoth_scale_run_x_run_y(float k)');
+    expect(r.glsl!.fragment).toContain('scaleBoth_scale_run_x_run_y(k);');
+    expect(r.glsl!.fragment).toContain('run_x.v = (run_x.v * k);');
+    expect(r.glsl!.fragment).toContain('run_y.v = (run_y.v * k);');
   });
 
   it('takes it by value while it only reads it', () => {

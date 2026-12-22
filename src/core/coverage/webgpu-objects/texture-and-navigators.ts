@@ -83,7 +83,7 @@ export const TEXTURE_AND_NAVIGATORS_ROWS: readonly Row[] = [
       'src/runtime/resources.ts#TextureOptions; src/runtime/gl-draw/texture.ts#GlTextureImpl.constructor',
     webgpu: gap(
       15,
-      'typed in code; no test reads it on this target (Rule 11.18): no test passes a three-value size to rt.texture on WebGPU; the typed surface is TextureOptions.size[2]',
+      'typed in code; no test reads it on this target (Rule 11.18): no test passes a three-value size to device.texture on WebGPU; the typed surface is TextureOptions.size[2]',
       645,
     ),
     webgl2: typed(
@@ -116,7 +116,7 @@ export const TEXTURE_AND_NAVIGATORS_ROWS: readonly Row[] = [
       'src/runtime/resources.ts#TextureOptions; src/runtime/gl-draw/texture.ts#GlTextureImpl.constructor',
     webgpu: gap(
       15,
-      'typed in code; no test reads it on this target (Rule 11.18): no test passes sampleCount to rt.texture on WebGPU; the typed surface is TextureOptions.sampleCount (src/runtime/resources.ts:25, 222); roadmap 13 names the multisampled texture type texture_2d_ms (docs/roadmap.md:226)',
+      'typed in code; no test reads it on this target (Rule 11.18): no test passes sampleCount to device.texture on WebGPU; the typed surface is TextureOptions.sampleCount (src/runtime/resources.ts:25, 222); roadmap 13 names the multisampled texture type texture_2d_ms (docs/roadmap.md:226)',
       645,
     ),
     webgl2: refused(
@@ -134,7 +134,7 @@ export const TEXTURE_AND_NAVIGATORS_ROWS: readonly Row[] = [
       'src/runtime/resources.ts#TextureOptions.dimension; src/runtime/resources.ts#TextureImpl~"o.dimension"; src/runtime/gl-draw/texture.ts#GlTextureImpl.constructor',
     webgpu: gap(
       15,
-      'typed in code; no test reads it on this target (Rule 11.18): no test passes dimension to rt.texture; TextureOptions.dimension (src/runtime/resources.ts:23, 229): the typed Texture creates a texture of this dimension; the runtime makes no 1d texture (src/runtime/resources.ts:23); texture_1d is shipped as a WGSL spelling (roadmap 12, docs/roadmap.md:225); roadmap 13c names storage 1d textures (docs/roadmap.md:229)',
+      'typed in code; no test reads it on this target (Rule 11.18): no test passes dimension to device.texture; TextureOptions.dimension (src/runtime/resources.ts:23, 229): the typed Texture creates a texture of this dimension; the runtime makes no 1d texture (src/runtime/resources.ts:23); texture_1d is shipped as a WGSL spelling (roadmap 12, docs/roadmap.md:225); roadmap 13c names storage 1d textures (docs/roadmap.md:229)',
       645,
     ),
     webgl2: typed(
@@ -233,9 +233,9 @@ export const TEXTURE_AND_NAVIGATORS_ROWS: readonly Row[] = [
     kind: 'WebGPU interface member',
     name: '`GPUUncapturedErrorEvent.error`',
     covers: ['GPUUncapturedErrorEvent.error'],
-    evidence: 'src/runtime/runtime.ts#Runtime.device',
+    evidence: 'src/runtime/device/types.ts#Device.native',
     webgpu: andGap(
-      raw('Runtime.device', 'rt.device'),
+      raw('Device.native', 'device.native'),
       8,
       'no typed surface reports an uncaptured error',
       639,
@@ -269,7 +269,7 @@ export const TEXTURE_AND_NAVIGATORS_ROWS: readonly Row[] = [
     kind: 'WebGPU interface',
     name: '`Navigator`',
     covers: ['Navigator'],
-    evidence: 'src/runtime/runtime/request-own-device.ts#requestOwnDevice~"gpuOf()"',
+    evidence: 'src/core/host-entry/request-device.ts#requestCallDevice~"navigator?.gpu"',
     webgpu: typed('src/runtime/runtime.test.ts', 'navigator.gpu through NavigatorGPU.gpu'),
     webgl2: na('navigator.gpu is the WebGPU entry point; WebGL2 has none'),
   },
@@ -278,7 +278,7 @@ export const TEXTURE_AND_NAVIGATORS_ROWS: readonly Row[] = [
     kind: 'WebGPU interface',
     name: '`WorkerNavigator`',
     covers: ['WorkerNavigator'],
-    evidence: 'src/runtime/runtime/request-own-device.ts#requestOwnDevice~"gpuOf()"',
+    evidence: 'src/core/host-entry/request-device.ts#requestCallDevice~"navigator?.gpu"',
     webgpu: gap(
       15,
       'typed in code; no test reads it on this target (Rule 11.18): no test runs the runtime in a worker; navigator.gpu is read through NavigatorGPU.gpu',

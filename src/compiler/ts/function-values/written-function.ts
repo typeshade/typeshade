@@ -25,6 +25,7 @@ import { functionValueEligible, lowerFunctionValue } from './value.js';
 import { isOptional, mayBeOptional, optionalT } from '../optional.js';
 import { isElastic } from '../lower/omitted-arguments.js';
 import { functionValueSignature, functionValueT } from './registry.js';
+import { emittedCallee } from '../emitted-callee.js';
 
 export function lowerWrittenFunctionValue(
   node: ts.ArrowFunction | ts.FunctionExpression,
@@ -98,7 +99,7 @@ function staticMethodOf(
   if (scope.resolve(on.text) !== undefined || scope.structByName(on.text) === undefined) {
     return undefined;
   }
-  const decl = scope.resolveCallee(methodFnName(on.text, emittedMemberName(node.name.text)));
+  const decl = emittedCallee(scope, methodFnName(on.text, emittedMemberName(node.name.text)));
   const cf = decl === undefined ? undefined : classFunctionOf(decl);
   return decl !== undefined && cf?.kind === 'static' && cf.member === node.name.text
     ? { decl, cf, receivers: 0 }

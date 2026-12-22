@@ -8,7 +8,7 @@ import { webgl2Device } from '../rhi/webgl2.js';
 import { type Pack, type PackBindings } from '../core/manifest-types.js';
 import { checkManifest, type Program } from './program.js';
 import type { Sampler, SamplerSource, Texture, TextureOptions } from './resources.js';
-import type { Frame, LoadOptions, PassTargets, RenderPass, Runtime } from './runtime.js';
+import type { Frame, LoadOptions, PassTargets, RenderPass, ProgramRuntime } from './runtime.js';
 import { GlDrawing } from './gl-draw/drawing.js';
 import { GlSamplerImpl } from './gl-draw/sampler.js';
 import { GlTextureImpl } from './gl-draw/texture.js';
@@ -16,7 +16,7 @@ import { recordPass } from './gl-draw/record-pass.js';
 import { LiveSet } from './runtime/live-set.js';
 import { GlFrameImpl } from './gl/frame.js';
 
-export class GlRuntimeImpl implements Runtime<WebGL2RenderingContext> {
+export class GlRuntimeImpl implements ProgramRuntime<WebGL2RenderingContext> {
   readonly info: DeviceInfo;
   readonly tier = 'webgl2';
   readonly limits: Readonly<Record<string, number>> = Object.freeze({});
@@ -26,10 +26,7 @@ export class GlRuntimeImpl implements Runtime<WebGL2RenderingContext> {
   #nearest: RhiSampler | undefined;
   readonly #textures = new LiveSet<GlTextureImpl>();
 
-  constructor(
-    gl: WebGL2RenderingContext,
-    private readonly owned: boolean,
-  ) {
+  constructor(gl: WebGL2RenderingContext) {
     this.rhi = webgl2Device(gl);
     this.drawing = new GlDrawing(this.rhi);
     this.info = deviceInfo('webgl2', gl);
@@ -85,13 +82,12 @@ export class GlRuntimeImpl implements Runtime<WebGL2RenderingContext> {
   submit(): ReturnType<Frame['submit']> {
     return Promise.reject(
       new TypeError(
-        'submit(...encoders): a WebGL2 runtime has no command encoders; submit a frame, rt.frame().submit().',
+        'submit(...encoders): a WebGL2 device has no command encoders; submit a frame, device.frame().submit().',
       ),
     );
   }
 
   destroy(): void {
     for (const t of this.#textures.live()) t.destroy();
-    if (this.owned) this.rhi.destroy();
   }
 }
