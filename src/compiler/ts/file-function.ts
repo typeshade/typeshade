@@ -41,6 +41,11 @@ export function fileFunctionNamed(callee: ts.Expression): ts.FunctionDeclaration
 export const namespaceMemberOf = (access: ts.PropertyAccessExpression): ts.Node | undefined =>
   fileValueNamed(access);
 
+export function namesNamespaceAlone(path: ts.Expression): boolean {
+  const decl = fileValueNamed(path);
+  return decl !== undefined && ts.isModuleDeclaration(decl);
+}
+
 export function emittedNamespaceValueAt(access: ts.PropertyAccessExpression): string | undefined {
   const decl = namespaceMemberOf(access);
   return decl !== undefined && ts.isVariableDeclaration(decl)

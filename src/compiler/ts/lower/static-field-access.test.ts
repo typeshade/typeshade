@@ -1,7 +1,12 @@
 // Verifies: Rule 3.2
 import ts from 'typescript';
 import { describe, expect, it } from 'bun:test';
-import { NO_LIBRARY_WARNING, bothRefuse, bothTake } from '../../../testing/both-halves.js';
+import {
+  NO_LIBRARY_WARNING,
+  bothHalves,
+  bothRefuse,
+  bothTake,
+} from '../../../testing/both-halves.js';
 import { LEVELS } from '../../../testing/direct-form.js';
 import { compileModule } from '../../../core/oracle.js';
 import { optimizeAt } from '../../../core/passes/opt/index.js';
@@ -122,6 +127,34 @@ const rows: Record<string, readonly [string, number]> = {
       `const Z: f32 = f32(E.K) * 10.;\n${h('return f32(E.K) + N.f() + Z;')}`,
     37,
   ],
+  'an inherited static inside a namespace': [
+    `namespace N { ${B} ${A} export function f(): f32 { return A.K; } }\n` +
+      `const A_K: f32 = 2.;\n${h('return N.f() + A_K * 10.;')}`,
+    27,
+  ],
+  'a static that the file writes, beside a class of the file with its name': [
+    `namespace N { class A { static K: f32 = 7.; static Z: f32 = this.K; v: f32 = 0.; } ` +
+      `export function f(): f32 { A.Z += 1.; return A.Z; } }\n` +
+      `class A { static get K(): f32 { return 2.; } v: f32 = 0.; }\n` +
+      h('return N.f() + A.K * 10.;'),
+    28,
+  ],
+  'a private static of two namespaces': [
+    `namespace M { export class E { static Q: f32 = 1.; v: f32 = 0.; } }\n` +
+      `namespace N { class E { static #K: f32 = 4.; static J: f32 = E.#K + this.#K; ` +
+      `v: f32 = 0.; }\n` +
+      `export function f(): f32 { return E.J; } }\n${h('return N.f();')}`,
+    8,
+  ],
+  'a private static beside an inherited one of its name': [
+    `${B}\nclass A extends B { static #K: f32 = 3.; static g(): f32 { return A.#K; } }\n` +
+      h('return A.K + A.g() * 10.;'),
+    37,
+  ],
+  'an inherited static beside a field of an instance': [
+    `${B}\nclass A extends B { K: f32 = 1.; }\nconst A_K: f32 = 2.;\n${h('return A.K;')}`,
+    7,
+  ],
   'a static getter that overrides a static field (issue 2806)': [
     `${B}\nclass A extends B { static get K(): f32 { return 1.; } }\n${h('return A.K + B.K * 10.;')}`,
     71,
@@ -166,6 +199,32 @@ describe('a member that nothing declares is no other declaration of its emitted 
       'TS8005',
       '"A.K" is a static "B" declares, and assigning it through "A" would give "A" a copy of its ' +
         'own in TypeScript. Write "B.K".',
+    );
+  });
+
+  it('the keyword of a static holds beside an enum with the name of its class', () => {
+    const { compiler, editor } = bothHalves(
+      program(
+        'enum A { Z = 1 }\nnamespace N { class A { private static K: f32 = 7.; v: f32 = 0.; }\n' +
+          `export function f(): f32 { return A.K; } }\n${h('return N.f();')}`,
+      ),
+    );
+    expect(compiler).toEqual([
+      'typeshade TS8035: "A.K" is private, so only the body of "A" may name it. Reach it through ' +
+        'a public member of "A".',
+    ]);
+    expect(editor).toContain(compiler[0]!);
+  });
+
+  it('both halves say that a readonly static of two namespaces cannot change', () => {
+    bothRefuse(
+      program(
+        'namespace M { export class E { static Q: f32 = 1.; v: f32 = 0.; } }\n' +
+          'namespace N { class E { static readonly K: f32 = 1.; v: f32 = 0.; }\n' +
+          `export function f(): f32 { E.K = 3.; return 1.; } }\n${h('return N.f();')}`,
+      ),
+      'TS8005',
+      'Cannot assign to "E.K" — it is static readonly.',
     );
   });
 });

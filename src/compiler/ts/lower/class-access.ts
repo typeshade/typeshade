@@ -6,7 +6,8 @@ import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { irNameOf, type LoweringScope } from '../context.js';
 import { TS_CODES } from '../codes.js';
 import { withSpan } from '../span.js';
-import { accessorFnName, emittedMemberName } from '../class-names/member-names.js';
+import { accessorFnName } from '../class-names/member-names.js';
+import { staticName } from '../class-names/static-fields.js';
 import { classFunctionOf, isCollidedFunction, type ClassFunction } from './class-methods/model.js';
 import { mutatingReceiver } from './class-methods/mutating.js';
 import {
@@ -140,7 +141,7 @@ export function lowerAccessorTarget(
   }
   const written = node.name.text;
   const obj = node.expression;
-  const owner = staticOwnerOf(obj, scope, sourceFile);
+  const owner = staticOwnerOf(obj, scope);
   let struct: string;
   if (owner !== undefined) {
     if (staticFieldRead(owner, node, scope, sourceFile) !== undefined) return 'not-an-accessor';
@@ -304,15 +305,14 @@ export function lowerStaticFieldTarget(
   diagnostics: TsCompilerDiagnostic[],
   into = false,
 ): Expr | 'refused' | undefined {
-  const staticOwner =
-    staticOwnerOf(node.expression, scope, sourceFile) ?? namespaceOwnerOf(node, scope);
+  const staticOwner = staticOwnerOf(node.expression, scope) ?? namespaceOwnerOf(node, scope);
   if (staticOwner === undefined) return undefined;
   const written = node.name.text;
   const read = into ? staticFieldRead(staticOwner, node, scope, sourceFile) : undefined;
   const owner = read?.declaredOn ?? staticOwner;
   const b = read?.binding ?? ownStaticBinding(owner, node, scope, sourceFile);
   if (b === undefined) {
-    if (scope.declarationRefused(`${owner}_${emittedMemberName(written)}`)) return 'refused';
+    if (scope.declarationRefused(staticName(owner, written, sourceFile))) return 'refused';
     const inherited = inheritedStaticWrite(owner, node, scope, sourceFile);
     if (inherited !== undefined) {
       pushDiag(diagnostics, sourceFile, node, inherited, TS_CODES.CONST_ASSIGN);
