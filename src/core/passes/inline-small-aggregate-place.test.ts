@@ -57,9 +57,10 @@ const RENDERER_ARG = {
 describe('inlineSmall reads a struct or array argument in place (Rule 8.28, #2358 item 2)', () => {
   it('reads `this.scene` in place in each inlined call inside the loop', () => {
     const r = compiled(RENDERER);
-    const glsl = fnText(r.glsl!.fragment!, 'vec4 R_trace(');
-    expect(glsl).not.toMatch(/Scene _i\w+ = self_\.scene;/);
+    const glsl = fnText(r.glsl!.fragment!, 'vec4 R_trace_fs_r(');
+    expect(glsl).not.toMatch(/Scene _i\w+ = fs_r\.scene;/);
     expect(glsl).not.toMatch(AGGREGATE_LET);
+    expect(glsl).toContain('fs_r.scene.light.pos');
     expect(fnText(r.wgsl!, 'fn R_trace(')).not.toMatch(/let _i\w+ = \(\*self_\)\.scene;/);
     same(r.module, 'R_trace', RENDERER_ARG, [0.5, 1, -2]);
   });
@@ -70,10 +71,12 @@ describe('inlineSmall reads a struct or array argument in place (Rule 8.28, #235
       import.meta.url,
     );
     const r = compiled(readFileSync(path, 'utf8'), 'rt-renderer-class.shade.ts');
-    const glsl = fnText(r.glsl!.fragment!, 'vec3 Renderer_trace(');
-    expect(glsl).not.toMatch(/Scene _i\w+ = self_\.scene;/);
+    const glsl = fnText(r.glsl!.fragment!, 'vec3 Renderer_trace_');
+    expect(glsl).not.toMatch(/Scene _i\w+ = [\w.]+\.scene;/);
     expect(glsl).not.toMatch(AGGREGATE_LET);
-    expect(glsl).toContain('Scene_raymarch(self_.scene, _i18_shadowRay, _i18_distanceToLight)');
+    expect(glsl).toContain(
+      'Scene_raymarch_fs_i20_self_scene_Renderer_trace_i18_shadowRay(_i18_distanceToLight)',
+    );
   });
 
   it('reads an element of a struct array at a variable index in place', () => {
@@ -83,10 +86,10 @@ interface Box { items: array<Item, 4>; }
 function score(it: Item, k: f32): f32 { return it.w * k + it.v.x - it.v.y; }
 function sum(b: Box, n: i32): f32 { let s = 0.; for (let i = 0; i < n; i++) { s += score(b.items[i], f32(i)); } return s; }
 @fragment export function fs(p: builtin<"position">): location<0, vec4> { const b: Box = { items: array({ w: 1., v: p.xy }, { w: 2., v: p.yx }, { w: 3., v: p.xy }, { w: 4., v: p.yx }) }; return vec4(sum(b, i32(p.x))); }`);
-    const glsl = fnText(r.glsl!.fragment!, 'float sum(');
+    const glsl = fnText(r.glsl!.fragment!, 'float sum_fs_b(');
     expect(glsl).not.toMatch(/Item _i\w+ = /);
-    expect(glsl).toContain('b.items[i].w');
-    expect(glsl).not.toContain('score(');
+    expect(glsl).toContain('fs_b.items[i].w');
+    expect(glsl).not.toContain('score');
     const box = {
       items: [1, 2, 3, 4].map((w) => ({ w, v: [w * 0.5, -w] })),
     };
@@ -103,8 +106,8 @@ function run(o: Outer, n: i32): f32 { let s = 0.; for (let i = 0; i < n; i++) { 
     const wgsl = fnText(r.wgsl!, 'fn run(');
     expect(wgsl).toMatch(/var _i\w+: Inner = \(\*o\)\.inner;/);
     expect(wgsl.match(/: Inner = /g)).toHaveLength(1);
-    const glsl = fnText(r.glsl!.fragment!, 'float run(');
-    expect(glsl.match(/Inner _i\w+ = o\.inner;/g)).toHaveLength(1);
+    const glsl = fnText(r.glsl!.fragment!, 'float run_fs_o(');
+    expect(glsl.match(/Inner _i\w+ = fs_o\.inner;/g)).toHaveLength(1);
     same(r.module, 'run', { inner: { x: 2, y: 3 }, k: 1 }, 4);
   });
 
@@ -118,7 +121,7 @@ function dot2(v: Inner, w: f32): f32 { return v.x * v.y + v.x * w + v.y; }
 function run(a: Acc, n: i32): f32 { let acc = a; let s = 0.; for (let i = 0; i < n; i++) { s += dot2(acc.inner, acc.grow()); } return s; }
 @fragment export function fs(p: builtin<"position">): location<0, vec4> { const a = new Acc(); a.inner = { x: p.x, y: p.y }; return vec4(run(a, i32(p.x))); }`);
     expect(fnText(r.wgsl!, 'fn run(')).toMatch(/var _seq\d+: Inner = \(\*a\)\.inner;/);
-    expect(fnText(r.glsl!.fragment!, 'float run(')).toMatch(/Inner _seq\d+ = a\.inner;/);
+    expect(fnText(r.glsl!.fragment!, 'float run_fs_a(')).toMatch(/Inner _seq\d+ = fs_a\.inner;/);
     same(r.module, 'run', { inner: { x: 2, y: 3 }, n: 0 }, 4);
     expect(compileModule(r.module).fns.run!({ inner: { x: 2, y: 3 }, n: 0 }, 4)).toBe(122);
   });
@@ -130,8 +133,8 @@ interface Box { items: array<Item, 4>; }
 function score(it: Item, k: f32): f32 { return it.w * k + it.v.x - it.v.y + it.w; }
 function sum(b: Box, n: i32): f32 { let s = 0.; for (let i = 0; i < n; i++) { s += score(b.items[(i + 1) & 3], f32(i)); } return s; }
 @fragment export function fs(p: builtin<"position">): location<0, vec4> { const b: Box = { items: array({ w: 1., v: p.xy }, { w: 2., v: p.yx }, { w: 3., v: p.xy }, { w: 4., v: p.yx }) }; return vec4(sum(b, i32(p.x))); }`);
-    const glsl = fnText(r.glsl!.fragment!, 'float sum(');
-    expect(glsl).toMatch(/Item _i\w+ = b\.items\[\(\(i \+ 1\) & 3\)\];/);
+    const glsl = fnText(r.glsl!.fragment!, 'float sum_fs_b(');
+    expect(glsl).toMatch(/Item _i\w+ = fs_b\.items\[\(\(i \+ 1\) & 3\)\];/);
     const box = { items: [1, 2, 3, 4].map((w) => ({ w, v: [w * 0.5, -w] })) };
     same(r.module, 'sum', box, 6);
   });

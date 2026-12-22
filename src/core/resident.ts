@@ -1166,9 +1166,9 @@ export function configure(options: {
       (typeof rt !== 'object' || typeof rt.device !== 'object' || rt.device === null)
     )
       throw new TypeError('configure(): runtime takes { device: device.native }, or null.');
-    if (rt !== null && (rt as { tier?: unknown }).tier === 'webgl2')
+    if (rt !== null && 'createTransformFeedback' in rt.device)
       throw new TypeError(
-        'configure(): runtime takes a WebGPU runtime; on WebGL2 the calls use a context of their own.',
+        'configure(): runtime takes { device: device.native } of a WebGPU device; on WebGL2 the calls use a context of their own.',
       );
   }
   const runtimeAfter = options.runtime !== undefined ? options.runtime : configuredRuntime();

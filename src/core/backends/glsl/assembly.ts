@@ -24,6 +24,7 @@ import { topoSortStructs, topoSortFuncs } from './topo-sort.js';
 import { entryGlobals, isEntry, stageScope } from './stage-scope.js';
 import { structByName } from './entry-builtins.js';
 import { glslModuleVar, glslEs300Backend } from './backend.js';
+import { isMovedLocal, movedLocalReached } from './moved-locals.js';
 import { assertHostBlockStructsAreNotShared } from './host-block-structs.js';
 import { spellingsOf } from '../../spelling-plan.js';
 import { isModuleOwnedStructUniform } from '../../spelling-uniform-blocks.js';
@@ -169,8 +170,11 @@ function assembleGlslParts(
 
   if (lowered.consts.length)
     parts.push(lowered.consts.map((c) => glslEs300Backend.emitConst(c)).join('\n'));
-  if (lowered.vars?.length)
-    parts.push(lowered.vars.map((v) => glslModuleVar(v, structs)).join('\n'));
+  const emitted = omitEntries === true ? helpers : [...helpers, ...entries];
+  const vars = (lowered.vars ?? []).filter(
+    (v) => !isMovedLocal(v) || movedLocalReached(v, emitted),
+  );
+  if (vars.length) parts.push(vars.map((v) => glslModuleVar(v, structs)).join('\n'));
 
   const structCandidates = lowered.structs.filter(
     (s) => !bindingStructNames.has(s.name) && (scope === null || scope.structs.has(s.name)),
