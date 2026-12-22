@@ -51,6 +51,16 @@ describe('a use as a shift amount makes no written number a u32 (issue 1497, for
     ]);
   });
 
+  it('a conditional amount, also with a negative arm (Rule 7.4 takes it modulo 32)', () => {
+    hold([
+      ['i32', 'return 3 << (f > 1.0 ? -1 : 1);', TOP],
+      ['i32', 'return ii << (f > 9.0 ? -1 : 1);', -6],
+      ['u32', 'return vi << (f > 9.0 ? -1 : 1);', 14],
+      ['u32', 'let v = vi; v <<= f > 9.0 ? -1 : 1; return v;', 14],
+      ['u32', 'let c = 9; let d = 2; return vi << (f > 1.0 ? c : d);', 3584],
+    ]);
+  });
+
   it('beside an i32 use the number is an i32, and beside a u32 use a u32', () => {
     hold([
       ['f32', 'let c = 9; let x = vi << c; let y = c + ii; return f32(c << 31);', TOP],

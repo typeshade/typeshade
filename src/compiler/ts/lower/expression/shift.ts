@@ -23,6 +23,13 @@ import { foldKindlessOrRefuse } from './kindless-division.js';
 import { intElem, laneCount } from './operand-shapes.js';
 import { bitOperandLeaf, noKindOperand } from './operand-reads.js';
 
+export function shiftAmount(amount: Expr, node: ts.Expression): Expr {
+  const asked = softDemands(() => retargetIntLitCtx(amount, node, u32T));
+  return intElem(asked.type) === undefined && asked.op === 'select'
+    ? softDemands(() => retargetIntLitCtx(asked, node, i32T))
+    : asked;
+}
+
 export function lowerShift(
   bit: BinOp,
   left: Expr,
@@ -53,7 +60,7 @@ export function lowerShift(
   const targetT =
     lv.op === 'lit' && typeof lv.value === 'number' && lv.value > 2147483647 ? u32T : i32T;
   left = softDemands(() => retargetIntLitCtx(l, node.left, targetT));
-  right = softDemands(() => retargetIntLitCtx(r, node.right, u32T));
+  right = shiftAmount(r, node.right);
   if (writtenTarget && noKindOperand(r, node.right) && laneCount(left.type) === 1) {
     const tree: Expr = { op: 'binop', type: targetT, bop: bit, a: left, b: right };
     if (foldKindless(tree) !== undefined) {
