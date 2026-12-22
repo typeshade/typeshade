@@ -88,7 +88,7 @@ export class Temporaries {
   }
 
   private statementOf(s: Write, span: SourceSpan | undefined): SourceSpan | undefined {
-    return (this.patternOf(s.expr, span) ?? { span }).span;
+    return this.patternOf(s.expr, span)?.span ?? span;
   }
 
   private patternOf(written: Expr, span: SourceSpan | undefined): Pattern | undefined {

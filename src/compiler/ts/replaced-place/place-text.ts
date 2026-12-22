@@ -59,12 +59,22 @@ function nodeAt(sourceFile: ts.SourceFile, span: SourceSpan): ts.Node | undefine
   return ts.forEachChild(sourceFile, visit);
 }
 
+function textOf(place: ts.Expression, sourceFile: ts.SourceFile): string {
+  return ts
+    .createPrinter({ removeComments: true })
+    .printNode(ts.EmitHint.Expression, place, sourceFile)
+    .replace(/\s*\n\s*/g, ' ');
+}
+
 export function writtenPlaceText(
   sourceFile: ts.SourceFile,
   span: SourceSpan | undefined,
 ): string | undefined {
   const node = span === undefined ? undefined : nodeAt(sourceFile, span);
   if (node === undefined) return undefined;
+  const placeOfPattern = ts.isExpression(node) ? bare(node) : undefined;
+  if (placeOfPattern !== undefined && isPart(placeOfPattern))
+    return textOf(placeOfPattern, sourceFile);
   const found: Written[] = [];
   if (ts.isForStatement(node))
     for (const part of [node.initializer, node.incrementor]) {
@@ -72,9 +82,5 @@ export function writtenPlaceText(
     }
   else writesIn(node, found);
   const running = found.filter((w) => mayRunCode(w.value) || indexMayRunCode(w.place));
-  if (running.length !== 1) return undefined;
-  const printer = ts.createPrinter({ removeComments: true });
-  return printer
-    .printNode(ts.EmitHint.Expression, running[0]!.place, sourceFile)
-    .replace(/\s*\n\s*/g, ' ');
+  return running.length === 1 ? textOf(running[0]!.place, sourceFile) : undefined;
 }

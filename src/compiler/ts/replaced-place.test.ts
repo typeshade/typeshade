@@ -184,12 +184,12 @@ const REFUSED: readonly (readonly [string, string, string])[] = [
   [
     'an optional result in the index of an array pattern',
     '[ga[i32(maybe() ?? 1.) - 6], ga[0]] = [7., 5.];',
-    ofObject('ga[i32(maybe() ?? 1.) - 6]').replace('"ga[i32(maybe() ?? 1.) - 6]"', 'A place'),
+    ofObject('ga[i32(maybe() ?? 1.) - 6]'),
   ],
   [
     'an optional result in the index of a later place of an array pattern',
     '[ga[0], gz[i32(maybe() ?? 1.) - 7]] = [5., 7.];',
-    ofObject('ga[0]').replace('"ga[0]"', 'A place'),
+    ofObject('ga[0]'),
   ],
   [
     'an optional index beside a module variable with the name of a temporary',
