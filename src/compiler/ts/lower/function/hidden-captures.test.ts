@@ -73,6 +73,20 @@ const taken: readonly (readonly [string, string])[] = [
     'a function of a namespace',
     `namespace N { export ${G.trim()} }\n${f('return N.g((p) => p);')}`,
   ],
+  [
+    'a method whose default has the name of its function parameter as a type',
+    'type h = f32;\nclass K { g(h: (p: f32) => f32, k: f32 = 3. as h): f32 { return h(1.) + k; } }\n' +
+      f('return new K().g((p) => p * 2.);'),
+  ],
+  [
+    'a method whose default has that name as a key of a type',
+    'class K { g(x: (p: f32) => f32, k: f32 = ({ x: 3., y: 4. } as { x: f32; y: f32 }).y): f32 ' +
+      `{ return x(1.) + k; } }\n${f('return new K().g((p) => p * 2.);')}`,
+  ],
+  [
+    'a function whose default has the name of a parameter that is a number as a type',
+    `type h = f32;\nfunction g(h: f32, k: f32 = 3. as h): f32 { return h + k; }\n${f('return g(1.);')}`,
+  ],
 ];
 
 describe('a default beside a parameter that takes a function (issue #2606, Rule 8.18)', () => {
