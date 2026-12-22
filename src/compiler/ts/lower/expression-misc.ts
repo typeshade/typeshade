@@ -36,6 +36,7 @@ import {
   valueOrDefault,
   type ElasticShape,
 } from './omitted-arguments.js';
+import { lowerIntoPlace, readsCounterAs } from './counter-reading.js';
 
 const isCallOrNew = (node: Expression): node is CallExpression | NewExpression =>
   isCallExpression(node) || isNewExpression(node);
@@ -136,12 +137,12 @@ export function lowerUserCall(
         continue;
       }
       const optionalHeld = optionalForDefault(arg, decl, leading.length + i, scope);
-      const lowered = scope.lower.expression(
+      const lowered = lowerIntoPlace(
         arg,
+        optionalHeld ?? decl.params[leading.length + i]?.type,
         sourceFile,
         scope,
         diagnostics,
-        optionalHeld ?? decl.params[leading.length + i]?.type,
       );
       if (!lowered) return undefined;
       const chosen =
@@ -311,9 +312,9 @@ export function lowerGenericCall(
   for (const [i, value] of lowered.entries()) {
     const want = decl.params[leading.length + i]?.type;
     const one =
-      value !== undefined && !wantsContext(value, want)
+      value !== undefined && !wantsContext(value, want) && !readsCounterAs(want, written[i]!, scope)
         ? value
-        : scope.lower.expression(written[i]!, sourceFile, scope, diagnostics, want);
+        : lowerIntoPlace(written[i]!, want, sourceFile, scope, diagnostics);
     if (one === undefined) return undefined;
     values.push(one);
   }

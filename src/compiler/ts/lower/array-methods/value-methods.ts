@@ -14,6 +14,7 @@ import { push } from './push.js';
 import { refuseSearchReadings } from './search-readings.js';
 import { pathRoot, rebase, pathKey } from './capture-path.js';
 import { I32_MAX, KERNEL_LOOPS } from './loop-limits.js';
+import { lowerIntoPlace } from '../counter-reading.js';
 
 type ValueMethod = 'fill' | 'indexOf' | 'lastIndexOf' | 'includes';
 
@@ -70,7 +71,7 @@ export function lowerValueMethod(
     );
   }
   const arg = args[0]!;
-  const lowered = scope.lower.expression(arg, sourceFile, scope, diagnostics, elem);
+  const lowered = lowerIntoPlace(arg, elem, sourceFile, scope, diagnostics);
   if (lowered === undefined) return undefined;
   const value = retargetDeclaredIntLit(lowered, arg, elem);
   if (typeKey(value.type) !== typeKey(elem)) {

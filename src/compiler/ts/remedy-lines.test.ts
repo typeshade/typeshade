@@ -554,6 +554,12 @@ describe('every refusal that names a line is pinned above', () => {
     { file: 'structs/property-member.ts', sites: 3, lines: 0, note: 'quotes a member shape' },
     { file: 'structs/abstract-checks.ts', sites: 1, lines: 0, note: 'quotes a member shape' },
     {
+      file: 'lower/counter-reading.ts',
+      sites: 1,
+      lines: 0,
+      note: 'names `f32(i) / 2` for the `/` over a loop counter in a float position: an expression, no declaration; `lower/counter-reading.test.ts` applies it and holds the result to compile clean in both halves (change 0207)',
+    },
+    {
       file: 'lower/expression-prop/object-literal.ts',
       sites: 1,
       lines: 0,

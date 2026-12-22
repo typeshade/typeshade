@@ -148,6 +148,13 @@ export function mathTakesElem(fn: string, elem: string): boolean {
   return spec === undefined || (spec.elems as readonly string[]).includes(elem);
 }
 
+export function mathTakesScalarAt(fn: string, index: number, width: number): boolean {
+  const spec = MATH_ARG_SPECS[fn];
+  if (spec === undefined || spec.vector === true) return false;
+  const role = spec.roles?.[index] ?? 'same';
+  return role === 'sameOrScalar' || role === 'scalar' || (role === 'same' && width === 1);
+}
+
 const VEC_SUFFIX: Readonly<Record<string, string>> = {
   f32: '',
   i32: 'i',

@@ -41,7 +41,7 @@ import {
 } from '../lit-coerce.js';
 import { spanOf } from '../span.js';
 import { internalOpOf, lowerInternalOp } from '../internal-ops.js';
-import { refuseOptionalCall, refuseOptionalUse } from './optional-values.js';
+import { refuseOptionalCall } from './optional-values.js';
 import { JS_ARRAY_METHODS } from './expression-prop/js-array-methods.js';
 import { lowerAtomicCall } from './atomics.js';
 import { lowerCollectionCall } from './collections.js';
@@ -92,6 +92,13 @@ import { vectorMethodMessage } from './expression-call/vector-method-message.js'
 import { lowerUnionCall } from '../union/call.js';
 import { retargetIntrinsicLiterals } from './expression-call/intrinsic-literals.js';
 import { isFunctionArgument } from './expression-call/call-spellings.js';
+import { lowerIntoPlace } from './counter-reading.js';
+import {
+  componentPlace,
+  lowerArguments,
+  mathPlace,
+  readsCounterAsFloat,
+} from './expression-call/counter-arguments.js';
 
 const READINGS_SENSITIVE: ReadonlySet<string> = new Set(['min', 'max', 'clamp', 'abs', 'sign']);
 
@@ -320,7 +327,7 @@ export function lowerCall(
       ) {
         const elem = seen.recv.type.elem;
         const arg = node.arguments[0]!;
-        const lowered = scope.lower.expression(arg, sourceFile, scope, diagnostics, elem);
+        const lowered = lowerIntoPlace(arg, elem, sourceFile, scope, diagnostics);
         if (lowered === undefined) return undefined;
         const value = retargetDeclaredIntLit(lowered, arg, elem);
         if (typeKey(value.type) !== typeKey(elem)) {
@@ -526,17 +533,19 @@ export function lowerCall(
     return undefined;
   }
 
-  const args: Expr[] = [];
-  for (const arg of node.arguments) {
-    const lowered = scope.lower.expression(arg, sourceFile, scope, diagnostics);
-    if (!lowered) return undefined;
-    if (refuseOptionalUse(lowered, arg, sourceFile, diagnostics)) return undefined;
-    args.push(lowered);
-  }
+  const place =
+    ctor !== undefined
+      ? componentPlace(ctor, node, sourceFile)
+      : intrinsicId === undefined
+        ? undefined
+        : mathPlace(intrinsicId, node);
+  const args = lowerArguments(node, place, sourceFile, scope, diagnostics);
+  if (args === undefined) return undefined;
   if (
     isIdentifier(callee) &&
     ctor === undefined &&
     READINGS_SENSITIVE.has(callee.text) &&
+    !readsCounterAsFloat(args, node, scope) &&
     scope.resolveCallee(callee.text) === undefined
   ) {
     const peers = args.map((a, i) =>

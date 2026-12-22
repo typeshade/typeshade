@@ -97,6 +97,7 @@ import {
 import { keyLiteral, refuseKeyOperands } from './expression/key-operands.js';
 import { pair } from './expression/operand-reads.js';
 import { lowerArithmeticOf } from './expression/arithmetic.js';
+import { counterSide, lowerBesideFloat } from './expression/beside-counter.js';
 import { lowerBitwise } from './expression/bitwise.js';
 import { binaryPartsOf } from './expression/binary-parts.js';
 import { refuseKeyMismatch } from './expression/key-operands.js';
@@ -310,10 +311,20 @@ function lowerBinary(
     whole && ctx === undefined
       ? lowerOptionalOperand(side, sourceFile, scope, diagnostics)
       : lowerExpression(side, sourceFile, scope, diagnostics, ctx);
-  const waitsLeft = literalLeft || waitsForPeer(node.operatorToken.kind, node.left);
+  const counter = counterSide(node, scope);
+  const beside = (peer: Expr | undefined): Expr | undefined | 'ordinary' =>
+    counter === undefined || peer === undefined
+      ? 'ordinary'
+      : lowerBesideFloat(node, counter, peer, sourceFile, scope, diagnostics, contextual);
+  const waitsLeft =
+    literalLeft || counter === 'left' || waitsForPeer(node.operatorToken.kind, node.left);
   let right = waitsLeft ? operand(node.right, undefined) : undefined;
+  const readLeft = counter === 'left' ? beside(right) : 'ordinary';
+  if (readLeft !== 'ordinary') return readLeft;
   notePeerOfBitwiseNot(node.operatorToken.kind, node.left, right?.type);
   let left = operand(node.left, literalLeft ? right?.type : undefined);
+  const readRight = counter === 'right' ? beside(left) : 'ordinary';
+  if (readRight !== 'ordinary') return readRight;
   const rightMark = scope.hoistMark();
   if (!waitsLeft) {
     notePeerOfBitwiseNot(node.operatorToken.kind, node.right, left?.type);

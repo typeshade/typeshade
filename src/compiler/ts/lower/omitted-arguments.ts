@@ -1,17 +1,7 @@
 // Implements: Rule 8.18 (docs/language-design.md; traced in reqs/).
 import { SyntaxKind } from 'typescript/ast';
 import type { Expression, Node, SourceFile } from 'typescript/ast';
-import {
-  isAwaitExpression,
-  isBinaryExpression,
-  isCallExpression,
-  isDeleteExpression,
-  isIdentifier,
-  isNewExpression,
-  isNumericLiteral,
-  isPostfixUnaryExpression,
-  isPrefixUnaryExpression,
-} from 'typescript/ast/is';
+import { isIdentifier, isNumericLiteral } from 'typescript/ast/is';
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { TS_CODES } from '../codes.js';
@@ -21,6 +11,8 @@ import { isOptional, optionalInner, presentFlagOf, valueOf } from '../optional.j
 import { logicalTypeKey as typeKey } from '../optional.js';
 import { declaresParamDefault, paramDefault, requiredParamCount } from './param-defaults.js';
 import { pushDiag } from './push-diag.js';
+import { lowerIntoPlace } from './counter-reading.js';
+import { hasEffect } from './has-effect.js';
 
 export interface ElasticShape {
   readonly omittable?: readonly boolean[];
@@ -29,29 +21,6 @@ export interface ElasticShape {
 
 export const isElastic = (shape: ElasticShape | undefined): boolean =>
   shape !== undefined && (shape.rest !== undefined || shape.omittable?.some(Boolean) === true);
-
-function hasEffect(x: Node): boolean {
-  let found = false;
-  const visit = (n: Node): void => {
-    if (
-      isCallExpression(n) ||
-      isNewExpression(n) ||
-      isAwaitExpression(n) ||
-      isDeleteExpression(n) ||
-      (isBinaryExpression(n) &&
-        n.operatorToken.kind >= SyntaxKind.FirstAssignment &&
-        n.operatorToken.kind <= SyntaxKind.LastAssignment) ||
-      ((isPrefixUnaryExpression(n) || isPostfixUnaryExpression(n)) &&
-        (n.operator === SyntaxKind.PlusPlusToken || n.operator === SyntaxKind.MinusMinusToken))
-    ) {
-      found = true;
-      return;
-    }
-    n.forEachChild(visit);
-  };
-  visit(x);
-  return found;
-}
 
 export function takenArguments(
   written: readonly Expression[],
@@ -89,7 +58,7 @@ export function hoistedArguments(
   }
   const out: Expr[] = [];
   for (const [i, arg] of args.entries()) {
-    const value = scope.lower.expression(arg, sourceFile, scope, diagnostics, want(i));
+    const value = lowerIntoPlace(arg, want(i), sourceFile, scope, diagnostics);
     if (value === undefined) return undefined;
     out.push(i <= last && !isLiteral(arg) ? scope.hoistTemp('_arg', value) : value);
   }

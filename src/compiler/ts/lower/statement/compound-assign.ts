@@ -50,7 +50,8 @@ import {
   retargetIntLitCtx,
   reportIntLitRange,
 } from '../../lit-coerce.js';
-import { lowerExpression } from '../expression.js';
+import { lowerBeside, readsCounterAs } from '../counter-reading.js';
+import { floatBeside } from '../expression/beside-counter.js';
 import { matVecMul } from '../index-select.js';
 import { TS_CODES } from '../../codes.js';
 import { untypedIntegerAt } from '../../untyped-integer.js';
@@ -140,11 +141,14 @@ function lowerAssignOpTo(
       diagnostics,
     );
   }
-  let value = lowerExpression(right, sourceFile, scope, diagnostics);
+  const place =
+    undecidedTarget(left, scope, target) === undefined ? floatBeside(bop, target.type) : undefined;
+  const readsAsFloat = readsCounterAs(place, right, scope);
+  let value = lowerBeside(right, place, sourceFile, scope, diagnostics);
   if (!value) return undefined;
   if (!isOptional(target.type) && refuseOptionalUse(value, right, sourceFile, diagnostics))
     return undefined;
-  if (target.op === 'varref' && ['+', '-', '*'].includes(bop)) {
+  if (!readsAsFloat && target.op === 'varref' && ['+', '-', '*'].includes(bop)) {
     markReadingsWith(
       scope.resolveIr(target.name),
       readingsOf(value, (n) => scope.resolveIr(n)) ?? twoReadingsOf(right),
@@ -173,7 +177,8 @@ function lowerAssignOpTo(
       return undefined;
     }
   }
-  if (bop === '/' && isBinaryExpression(left.parent) && target.op === 'varref') {
+  const quotient = bop === '/' && !readsAsFloat && isBinaryExpression(left.parent);
+  if (quotient && target.op === 'varref') {
     const inner = isParenthesizedExpression(left) ? left.expression : left;
     const untyped =
       isIdentifier(inner) &&
@@ -199,7 +204,7 @@ function lowerAssignOpTo(
       noteWrittenDivision(left.parent, sourceFile, left.getText(sourceFile), declared, 'integer');
     }
   }
-  if (bop === '/' && isBinaryExpression(left.parent)) {
+  if (quotient) {
     const inner = isParenthesizedExpression(left) ? left.expression : left;
     if (isIdentifier(inner)) {
       const bound = scope.resolve(inner.text);
