@@ -11,6 +11,7 @@ import {
   isClassElement,
   isDecorator,
   isFunctionDeclaration,
+  isFunctionLikeDeclaration,
   isIdentifier,
   isParameterDeclaration,
   isParenthesizedTypeNode,
@@ -42,7 +43,7 @@ function standsAtPlace(outer: TypeNode): boolean {
   const at = outer.parent;
   if (isTypeAliasDeclaration(at)) return true;
   if (isPropertyDeclaration(at) || isPropertySignatureDeclaration(at)) return true;
-  if (isParameterDeclaration(at)) return 'body' in at.parent;
+  if (isParameterDeclaration(at)) return isFunctionLikeDeclaration(at.parent);
   return isFunctionDeclaration(at) && at.type === outer && isEntry(at);
 }
 
