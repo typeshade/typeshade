@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { bothTake } from '../../testing/both-halves.js';
+import { bothHalves, bothRefuse, bothTake } from '../../testing/both-halves.js';
 import { compileModule } from '../../core/oracle.js';
 import { optimizeAt, type OptLevel } from '../../core/passes/opt/optimize.js';
 import { emitModule } from '../../core/backends/wgsl.js';
@@ -88,6 +88,8 @@ describe('a destructured name of a compiler-chosen f32 wraps (issue 1510)', () =
     hold('u32', [
       ['let [a, b] = [5, 6]; a -= 8; return u32(a);', MINUS_3],
       ['let [a, b] = [5, 6]; return u32(b - 8);', 4294967294],
+      ['let [a, b] = [5, 6]; return u32(a - 8);', MINUS_3],
+      ['let [a, b] = [5, 6]; a *= 1000000000; a *= 5; return u32(a);', 3525163008],
       ['const [a, b] = [5, 6]; return u32(a - 8);', MINUS_3],
       ['let [, b] = [5, 6]; b -= 8; return u32(b);', 4294967294],
       [`${K}let [a, b] = [k, 6]; return u32(a);`, MINUS_3],
@@ -140,6 +142,120 @@ describe('the other places a chosen f32 is read from (issue 1510)', () => {
       [`${K}let j = k; const h = () => j; return u32(h());`, MINUS_3],
       [`${K}let j = k; for (let n = j; n < 0; n++) { return u32(n); } return 7;`, MINUS_3],
     ]);
+  });
+});
+
+describe('a type that names no GPU type decides nothing (issue 1510)', () => {
+  it('number, on a name, a list, a pattern and a result', () => {
+    hold('u32', [
+      [`${K}let j: number = k; return u32(j);`, MINUS_3],
+      ['let xs: [number, number] = [5, 6]; xs[0] -= 8; return u32(xs[0]);', MINUS_3],
+      ['let [a, b]: [number, number] = [5, 6]; a -= 8; return u32(a);', MINUS_3],
+      ['return u32(g());', MINUS_3, `function g(): number { ${K}let j = k; return j; }`],
+    ]);
+  });
+});
+
+describe('an object literal that holds a chosen f32 (issue 1510)', () => {
+  it('a captured name and a field', () => {
+    hold('u32', [
+      [`${K}const o = { m() { return u32(k); } }; return o.m();`, MINUS_3],
+      [`${K}let j = k; const o = { m() { return u32(j); } }; j -= 1; return o.m();`, MINUS_3 - 1],
+      [`${K}const o = { a: k, m() { return u32(this.a); } }; return o.m();`, MINUS_3],
+      [`${K}const o = { a: k, m() { return 1; } }; let { a } = o; return u32(a);`, MINUS_3],
+      ['const o = { a: f, m() { return 1; } }; return u32(o.a - 8.0);', 0],
+    ]);
+  });
+});
+
+describe('an author f32 stored after the declaration (issue 1510, Amendment A10)', () => {
+  it('does not change the origin of a copy, and an initializer that reads it is the author', () => {
+    hold('u32', [
+      [`${K}k += f; let j = k; return u32(j);`, 4294967295],
+      [`${K}let j = k; j += f; return u32(j);`, 4294967295],
+      [`${K}let j = k; if (f > 1.0) { j = f - 10.0; } return u32(j);`, 4294967288],
+      [`${K}let j = f - 10.0; j = k; return u32(j);`, 0],
+    ]);
+  });
+});
+
+describe('a function result and a value the compiler holds in a temporary (issue 1510)', () => {
+  const NEXT = 'let cnt = 5; function g() { cnt -= 8; return cnt; }';
+
+  it('a call that writes state, inside another expression', () => {
+    hold('u32', [
+      ['return u32(f > 1.0 ? g() : 1);', MINUS_3, NEXT],
+      ['let j = f > 1.0 ? g() : cnt; return u32(j);', MINUS_3, NEXT],
+      ['let xs = [cnt, g()]; return u32(xs[1]);', MINUS_3, NEXT],
+      ['let j = Math.max(cnt - 9, g()); return u32(j);', MINUS_3, NEXT],
+      ['const h = (n: i32) => n < 0 ? g() : cnt; return u32(h(ii));', MINUS_3, NEXT],
+    ]);
+  });
+
+  it('an optional value and its default', () => {
+    hold('u32', [
+      ['let o = f > 1.0 ? -3 : undefined; return u32(o ?? 1);', MINUS_3],
+      ['let o = f > 1.0 ? 5 : null; let q = o ?? 1; q -= 8; return u32(q);', MINUS_3],
+      [`${K}let o = f > 9.0 ? 1 : undefined; let q = o ?? k; return u32(q);`, MINUS_3],
+      ['let o = f > 1.0 ? f : undefined; let q = o ?? 1; q -= 8; return u32(q);', 0],
+    ]);
+  });
+
+  it('the order of the declarations does not decide', () => {
+    const source =
+      '"use typeshade";\nexport function t(f: f32, ii: i32): u32 { return u32(f > 1.0 ? h() : 1); }\n' +
+      `function h() { return g(); }\nfunction g() { ${K}return k; }\n`;
+    expect(valuesOf(source)).toEqual(LEVELS.map(() => MINUS_3));
+  });
+
+  it('a result that holds a written float is the author, whatever its arguments are', () => {
+    hold('u32', [
+      ['let j = g(3); j -= 8; return u32(j);', 0, 'function g(n: i32) { return 5.0; }'],
+      ['let j = g(3); j -= 8; return u32(j);', MINUS_3, 'function g(n: i32) { return 5; }'],
+      ['return u32(g(ii));', 0, 'function g(n: i32) { if (n < 0) { return -3.0; } return 5; }'],
+      ['return u32(g(ii));', 0, 'function g(n: i32) { return n < 0 ? -3.0 : 5; }'],
+    ]);
+  });
+});
+
+describe('a constant and an assertion (issue 1510)', () => {
+  it('a computed constant stays a constant expression', () => {
+    hold('u32', [
+      ['const m = Math.floor(5); switch (ii) { case i32(m): return 1; default: return 2; }', 2],
+      ['const m = Math.floor(5); switch (ii + 8) { case i32(m): return 1; default: return 2; }', 1],
+    ]);
+  });
+
+  it('a constant past the range of the conversion stays refused', () => {
+    const source = program('u32', 'const m = Math.floor(5) - 8; return u32(m);');
+    const [sentence] = bothHalves(source).compiler;
+    expect(sentence).toStartWith('typeshade TS8003: u32(-3) is out of range');
+    bothRefuse(source, 'TS8003', sentence!.slice('typeshade TS8003: '.length));
+  });
+
+  it('an assertion converts nothing, so the origin passes through it (Rule 5.1)', () => {
+    hold('u32', [
+      [`${K}let j = k as f32; return u32(j);`, MINUS_3],
+      [`${K}let j = k satisfies f32; return u32(j);`, MINUS_3],
+      ['let j = 5 as f32; j -= 8; return u32(j);', MINUS_3],
+      ['let j = 5.0 as f32; j -= 8; return u32(j);', 0],
+      ['let j = Math.fround(5); j -= 8; return u32(j);', 0],
+    ]);
+  });
+});
+
+describe('the refused neighbours of the issue keep their refusal (issue 1510)', () => {
+  it('a copy beside a typed i32, and an object literal of no struct', () => {
+    bothRefuse(
+      program('u32', `${K}let j = k; return u32(j + ii);`),
+      'TS8003',
+      'Type mismatch: cannot + f32 and i32 — no implicit int/float conversion. Cast explicitly: f32(intVal) or i32(floatVal) / u32(floatVal).',
+    );
+    bothRefuse(
+      program('u32', 'let { a, b } = { a: 5, b: 6 }; a -= 8; return u32(a);'),
+      'TS8022',
+      'Object literal { a, b } does not match a known struct.',
+    );
   });
 });
 

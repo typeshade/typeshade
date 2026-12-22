@@ -42,7 +42,6 @@ import {
 import { foldConstValue } from '../loop-bound/fold-const.js';
 import { foldIndexConst } from '../index-bound.js';
 import { carriedOf } from '../inferred-origin.js';
-import { f32OriginOf, settleF32Origin, together } from '../chosen-f32/origin.js';
 
 export function lowerIndex(
   node: ts.ElementAccessExpression,
@@ -270,9 +269,7 @@ export function lowerSelect(
     pushDiag(diagnostics, sourceFile, node, refusal, TS_CODES.TYPE_MISMATCH);
     return undefined;
   }
-  const origin = together([f32OriginOf(ifTrue, scope), f32OriginOf(ifFalse, scope)]);
-  const chosen = scope.selectWithSetup(cond, ifTrue, ifFalse, trueSetup, falseSetup);
-  return settleF32Origin(chosen, origin);
+  return scope.selectWithSetup(cond, ifTrue, ifFalse, trueSetup, falseSetup);
 }
 
 export function matVecMul(left: Expr, right: Expr): Expr | undefined {

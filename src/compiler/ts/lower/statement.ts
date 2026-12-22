@@ -213,8 +213,6 @@ function lowerStatementKind(
         ? undefined
         : { s: 'return', expr: absentOf(ret!, inner, (n) => scope.structByName(n)) };
     }
-    const into = scope.inferredReturn();
-    if (into !== undefined) noteResultOrigin(into, untypedOrigin(expr, node.expression, scope));
     const owner = scope.owner();
     const ownerNode = scope.ownerNode();
     if (
@@ -222,6 +220,7 @@ function lowerStatementKind(
       ownerNode !== undefined &&
       (scope.inferredReturn() !== undefined || hasNoWrittenResult(ownerNode, sourceFile))
     ) {
+      noteResultOrigin(owner, untypedOrigin(expr, node.expression, scope));
       noteCarriedReturn(
         sourceFile,
         owner.name,
@@ -256,6 +255,7 @@ function lowerStatementKind(
       }
     }
     if (!ret) {
+      const into = scope.inferredReturn();
       if (into !== undefined) {
         const mask = scope.returnsAbsence() | (optionalAbsence(expr.type) ?? 0);
         const inner = optionalInner(expr.type) ?? expr.type;

@@ -1,7 +1,7 @@
 import ts from 'typescript';
 import { type FuncDecl, type Stmt } from '../../../../core/ir/nodes.js';
 import { voidT, type ShaderType } from '../../../../core/ir/types.js';
-import { isIntegerWrittenRead } from '../../abstract-const.js';
+import { hasNoWrittenResult, isIntegerWrittenRead } from '../../abstract-const.js';
 import { LoweringScope } from '../../context.js';
 import { reportIntLitRange, retargetIntLitCtx } from '../../lit-coerce.js';
 import { retargetIntegerSelection } from '../../retarget-integer-selection.js';
@@ -61,6 +61,8 @@ export function lowerArrowValue(
 ): Stmt[] {
   const lowered = scope.lower.expression(expr, sourceFile, scope, diagnostics, stub.ret);
   if (!lowered) return [];
+  if (ts.isArrowFunction(expr.parent) && hasNoWrittenResult(expr.parent, sourceFile))
+    noteResultOrigin(stub, untypedOrigin(lowered, expr, scope));
   const retargeted = retargetIntLitCtx(
     retargetIntegerSelection(lowered, expr, stub.ret),
     expr,

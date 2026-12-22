@@ -4,6 +4,7 @@
 import type { Expr } from '../../../core/ir/nodes.js';
 import { boolT, f32T, i32T, u32T } from '../../../core/ir/types.js';
 import { optionalHelper } from '../optional/helpers.js';
+import { foldConstNumber } from '../loop-bound/fold-const.js';
 import { f32OriginOf } from '../chosen-f32/origin.js';
 import type { LoweringScope } from '../context.js';
 
@@ -25,7 +26,7 @@ export function wrapChosenF32(
 ): Expr | undefined {
   const chosen =
     arg.type.kind === 'scalar' && arg.type.scalar === 'f32' && f32OriginOf(arg, scope) === 'chosen';
-  if (!chosen) return undefined;
+  if (!chosen || foldConstNumber(arg, scope) !== undefined) return undefined;
   const target = name === 'u32' ? u32T : i32T;
   const other = name === 'u32' ? i32T : u32T;
   return optionalHelper(`wrap_${name}`, [arg], ([v]) => {

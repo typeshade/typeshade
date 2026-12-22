@@ -36,3 +36,13 @@ export function homeTagOf(stub: FuncDecl): string | undefined {
 export function currentCopy(): string | undefined {
   return copyTag;
 }
+
+const calleeKeys = new WeakMap<ts.Node, Map<string, object>>();
+
+export function calleeKeyOf(node: ts.Node, instance = ''): object {
+  let byInstance = calleeKeys.get(node);
+  if (byInstance === undefined) calleeKeys.set(node, (byInstance = new Map()));
+  let key = byInstance.get(instance);
+  if (key === undefined) byInstance.set(instance, (key = { node, instance }));
+  return key;
+}

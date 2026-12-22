@@ -14,6 +14,7 @@ export interface LiteralClass {
   readonly name: string;
   readonly fields: readonly StructField[];
   readonly captures: readonly LiteralCapture[];
+  readonly chosenF32: ReadonlySet<string>;
   readonly localFunctions: ReadonlyMap<string, string> | undefined;
 }
 
@@ -47,6 +48,8 @@ export function knownLiteralClass(
 
 const sameShape = (a: LiteralClass, b: LiteralClass): boolean =>
   a.fields.length === b.fields.length &&
+  a.chosenF32.size === b.chosenF32.size &&
+  [...a.chosenF32].every((name) => b.chosenF32.has(name)) &&
   a.fields.every(
     (f, i) => f.name === b.fields[i]!.name && typeKey(f.type) === typeKey(b.fields[i]!.type),
   );

@@ -1741,22 +1741,41 @@ to change 0202 (pull request #2505).
   (`f32OriginOf` in `src/compiler/ts/chosen-f32/origin.ts`). An expression is compiler-chosen when
   each `f32` that it reads is compiler-chosen or a written number, and at least one is
   compiler-chosen. A declaration with no written type takes the origin of its initializer. An
-  initializer that holds only integer-written numbers is compiler-chosen
+  initializer or a result that holds only integer-written numbers is compiler-chosen
   (`let j = Math.floor(5)`), as `let k = 5` is.
-  - The rule reads every form: a chain of copies, arithmetic, a builtin, `?:` and `select`, a list
-    and its elements, an array and an object pattern, a `for` counter, a closure, and the result of
-    a function with no written result. The author wrote no `f32` in any of them.
-  - A type that the author writes ends the origin: `let j: f32 = k`, `f32(k)`, `vec2f(k, 1).x`,
-    `array<f32, 2>(5, 6)` and a written result.
-- [reading, 2026-12-22] A store after the declaration does not change the origin. After
-  `let j = k`, the program `j = f; return u32(j);` wraps, as Amendment A10 decides for `k`. An
-  initializer or an argument that reads the author's `f32` saturates, as A10 decides for
-  `u32(k + f)`: `let j = k + f`, `let j = f; j = k`, `u32(c ? k : f)`, and both names of
-  `let [a, b] = [f, 6]`, where `f` decides the type of the list. No program is refused.
-- [open] A parameter with no written type keeps the saturating conversion:
-  `function g(a) { return u32(a); }` with `g(k)`. One parameter can take a compiler-chosen value
-  from one call and an author's `f32` from another.
-- Status: `status: accepted` does not change.
+  - The predicate reads an expression from its operands, so it holds no list of forms. The tests
+    hold a chain of copies, arithmetic, a builtin, `?:`, `select`, `??`, a list, both patterns, a
+    `for` counter, a closure, an object literal and a function result.
+  - A GPU type that the author writes ends the origin: `let j: f32 = k`, `f32(k)`,
+    `Math.fround(k)`, `vec2f(k, 1).x`, `array<f32, 2>(5, 6)` and a written result.
+  - `number` names no GPU type, and `as`, `satisfies` and `!` convert nothing. The origin passes
+    through them, as Rule 5.1 says for a constant. `let j = k as f32; return u32(j);` was 0 and is 4294967293. `u32(k as f32)` was 4294967293 before.
+  - A written float beside a chosen value leaves the value chosen, as `u32(k + 0.5)` did before.
+    `u32(f > 1.0 ? -3.0 : k)` was 0 and is 4294967293.
+- [application of A10, 2026-12-22] A store after the declaration does not change the origin. A10
+  decides this for `k`, and by its own words it left the copy and the destructured name open. The
+  owner's answer of 2026-12-22 gives them the meaning of `k`. The orchestrating session confirmed
+  this application. No program is newly refused.
+  - After `let j = k`, the program `j = f - 10.0; return u32(j);` gives 4294967288, as it does for
+    `k`. It gave 0 before.
+  - `k += f; let j = k; return u32(j);` gives 4294967295, as `u32(k)` does. It gave 0 before.
+  - An initializer or an argument that reads the author's `f32` saturates, as A10 decides for
+    `u32(k + f)`: `let j = k + f`, `let j = f; j = k` and `u32(c ? k : f)`. Both names of
+    `let [a, b] = [f, 6]` saturate too, since `f` decides the type of the list.
+- [cost] A program of the last bullet can differ from TypeScript, as A10 already accepted. These
+  values do not change with this amendment:
+  - `let [a, b] = [f, 6]; a -= 8; return u32(a);` with `f = 1.5` gives 0. TypeScript gives 4294967290.
+  - `let k = 5; k -= 8; return u32(f > 1.0 ? k : f);` gives 0. TypeScript gives 4294967293.
+- [open] These forms hold no `f32` that the author wrote, and they keep the saturating conversion:
+  - a parameter with no written type, with a default or of a generic function, and a parameter of a
+    callback: `function g(a) { return u32(a); }` with `g(k)`. One parameter can take a chosen value
+    from one call and an author's `f32` from another;
+  - the elements that a callback returns (`xs.map(() => -3)`);
+  - a module variable or constant whose initializer is computed or a copy (`let m = M;`);
+  - a component of a vector with no written element type (`vec2(k, 1).x`), and `Math.hypot`.
+- Affects: surface §13. No rule text changes.
+- Status: implemented by pull request #2642, which is not merged at the time of this amendment.
+  `status: accepted` does not change.
 
 ### Configuration and validation record
 

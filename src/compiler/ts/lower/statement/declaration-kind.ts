@@ -40,7 +40,7 @@ import { foldConstValue } from '../../loop-bound/fold-const.js';
 import { isComposite } from './composite.js';
 import { defineLocal } from './define-local.js';
 import { markDeclaredOrigins } from './declared-origins.js';
-import { markUntypedBinding } from '../../chosen-f32/declared.js';
+import { markUntypedBinding, statesNoGpuType } from '../../chosen-f32/declared.js';
 import { lowerBindingPattern } from './binding-pattern.js';
 import { builtThisType, redeclaresVar } from './declaration-checks.js';
 
@@ -358,7 +358,7 @@ export function lowerDeclarationKind(
     sourceFile,
     scope,
   );
-  if (writtenType === undefined) markUntypedBinding(bound, init, decl.initializer, scope);
+  if (statesNoGpuType(writtenType)) markUntypedBinding(bound, init, decl.initializer, scope);
   const ir = irNameOf(bound);
   if (isConst) {
     if (bindingType.kind === 'vec') (bound as { valueExpr?: Expr }).valueExpr = init;
