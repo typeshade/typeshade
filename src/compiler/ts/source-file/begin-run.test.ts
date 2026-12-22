@@ -271,3 +271,31 @@ export function t(w: u32): u32 { return w & S; }
     expect(against('').wgsl).toContain('(w & 7u)');
   });
 });
+
+const CYCLE = (name: string): string => `"use typeshade";
+export function t(n: i32): i32 {
+  let ${name} = 0;
+  function down(k: i32): i32 { ${name} += k; return k <= 0 ? ${name} : down(k - 1); }
+  return down(n);
+}
+`;
+const WRITES = (name: string): string =>
+  `"down" is in a call cycle that writes "${name}", a variable of a function around it. This is not supported yet (change 0163).`;
+
+describe('the names of a refused recursion are those of the compiled text', () => {
+  it('compile after compile, while the editor holds the file with another name', () => {
+    bothRefuse(CYCLE('sum'), 'TS8031', WRITES('sum'), { fileName: ELSEWHERE });
+    const service = createTypeshadeLanguageService();
+    service.openDocument(SHOWN, CYCLE('all'));
+    try {
+      const shown = () => service.getDiagnostics(SHOWN).map((d) => [String(d.code), d.message]);
+      expect(shown()).toEqual([['TS8031', WRITES('all')]]);
+      expect(codesOf(SHOWN, CYCLE('sum'))).toEqual([['TS8031', WRITES('sum')]]);
+      expect(codesOf(SHOWN, CYCLE('all'))).toEqual([['TS8031', WRITES('all')]]);
+      expect(codesOf(SHOWN, CYCLE('sum'))).toEqual([['TS8031', WRITES('sum')]]);
+      expect(shown()).toEqual([['TS8031', WRITES('all')]]);
+    } finally {
+      service.closeDocument(SHOWN);
+    }
+  });
+});
