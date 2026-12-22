@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'bun:test';
 import { createTypeshadeLanguageService } from './service.js';
 import { compile } from '../compiler/ts/compile.js';
-import { spellShaderType } from './hover.js';
+import { spellShaderType } from './hover/spell-type.js';
 import { MATH_MEMBER_DOCS, FUNCTION_DOCS } from './docs.js';
 import { compileModuleJs } from '../core/cpu-codegen.js';
 import {

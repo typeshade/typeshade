@@ -1,41 +1,40 @@
-import ts from 'typescript';
+import type { TextSpan } from '../../core/text-span.js';
+import { directiveSpans } from './directive-scan.js';
 
-/** The exact string the directive must carry. */
-export const USE_TYPESHADE = 'use typeshade';
+const BYTE_ORDER_MARK = '\uFEFF';
 
-/**
- * Returns true when `node` is a top-level `"use typeshade";` statement.
- *
- * Accepts both single- and double-quoted string literals. Does not accept
- * template literals or concatenated expressions.
- */
-export function isUseTypeshadeDirective(node: ts.Node): boolean {
-  if (!ts.isExpressionStatement(node)) return false;
-  const expr = node.expression;
-  if (!ts.isStringLiteral(expr)) return false;
-  return expr.text === USE_TYPESHADE;
+function spansIn(text: string): TextSpan[] {
+  const markLength = text.startsWith(BYTE_ORDER_MARK) ? BYTE_ORDER_MARK.length : 0;
+  return directiveSpans(text.slice(markLength)).map((span) => ({
+    start: span.start + markLength,
+    length: span.length,
+  }));
 }
 
 /**
- * Scan the top-level statements of a SourceFile and return the first
- * `"use typeshade";` directive, or `undefined` if none is present.
+ * Read `text` as a TypeScript file and return the span of its first top-level
+ * `"use typeshade";` statement, or `undefined` if none is present.
  *
- * Only direct children of the SourceFile are examined (no nested scopes).
+ * Only top-level statements are examined (no nested scopes). Single- and double-quoted
+ * string literals count; template literals and concatenations do not. The span is in `text`,
+ * a leading byte order mark included. The TypeScript scanner reads it, so it needs no compiler.
  */
-export function findUseTypeshadeDirective(
-  sourceFile: ts.SourceFile,
-): ts.ExpressionStatement | undefined {
-  for (const stmt of sourceFile.statements) {
-    if (isUseTypeshadeDirective(stmt)) {
-      return stmt as ts.ExpressionStatement;
-    }
-  }
-  return undefined;
+export function findUseTypeshadeDirective(text: string): TextSpan | undefined {
+  return spansIn(text)[0];
 }
 
 /**
- * True when the SourceFile contains at least one top-level `"use typeshade";`.
+ * True when `text`, read as a TypeScript file, contains at least one top-level
+ * `"use typeshade";`.
  */
-export function hasUseTypeshadeDirective(sourceFile: ts.SourceFile): boolean {
-  return findUseTypeshadeDirective(sourceFile) !== undefined;
+export function hasUseTypeshadeDirective(text: string): boolean {
+  return findUseTypeshadeDirective(text) !== undefined;
+}
+
+/**
+ * True when `text`, read as a TypeScript file, has a top-level `"use typeshade";` statement
+ * at exactly `span` (a span `findUseTypeshadeDirective` returned).
+ */
+export function isUseTypeshadeDirective(text: string, span: TextSpan): boolean {
+  return spansIn(text).some((found) => found.start === span.start && found.length === span.length);
 }

@@ -50,6 +50,8 @@ import { gzipSync } from 'node:zlib';
  *  Raised to 8334 on 2026-12-16 (change 0174, milestone 4), the measured number: `createRuntime` left
  *  the entry, so the standalone runtime is the chunk of `createDevice`, which holds the call layer,
  *  and what the compiler shares with it counts as extra (scripts/bundle-boundary.ts, D38 of the record).
+ *  Raised to 8338 on 2026-12-22 (#2543), the measured number: the 121 modules of the eager chunk and
+ *  their rendered lengths equal those of main, and the 4 bytes are longer minified names.
  *  The bytes were not measured for each module. Lower it when a change brings the number down.
  *  Raised to 8340 on 2026-12-22 (createDevice() refuses an unknown option key, OD-13), the measured
  *  number: the list of the keys and its refusal. */

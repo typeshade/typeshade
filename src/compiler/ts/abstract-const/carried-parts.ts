@@ -1,9 +1,22 @@
-import ts from 'typescript';
+import type {
+  CallExpression,
+  Expression,
+  FunctionDeclaration,
+  Identifier,
+  ReturnStatement,
+  SourceFile,
+} from 'typescript/ast';
+import {
+  isCallExpression,
+  isConditionalExpression,
+  isIdentifier,
+  isReturnStatement,
+} from 'typescript/ast/is';
 import { skipParenNodes, writtenResultText } from './written-syntax.js';
 
-export function carriedParts(n: ts.Expression): readonly ts.Expression[] | undefined {
-  if (ts.isConditionalExpression(n)) return [n.whenTrue, n.whenFalse];
-  if (!ts.isCallExpression(n) || !ts.isIdentifier(n.expression)) return undefined;
+export function carriedParts(n: Expression): readonly Expression[] | undefined {
+  if (isConditionalExpression(n)) return [n.whenTrue, n.whenFalse];
+  if (!isCallExpression(n) || !isIdentifier(n.expression)) return undefined;
   const name = n.expression.text;
   if (name === 'select' && n.arguments.length === 3) return n.arguments.slice(0, 2);
   if (['abs', 'sign', 'min', 'max', 'clamp'].includes(name) && n.arguments.length > 0) {
@@ -13,10 +26,10 @@ export function carriedParts(n: ts.Expression): readonly ts.Expression[] | undef
 }
 
 export function genericArgument(
-  f: ts.FunctionDeclaration,
-  call: ts.CallExpression,
-  sourceFile: ts.SourceFile,
-): ts.Expression | null | undefined {
+  f: FunctionDeclaration,
+  call: CallExpression,
+  sourceFile: SourceFile,
+): Expression | null | undefined {
   const result = writtenResultText(f, sourceFile);
   if (result === undefined || !(f.typeParameters ?? []).some((t) => t.name.text === result)) {
     return undefined;
@@ -24,19 +37,17 @@ export function genericArgument(
   const at = f.parameters.findIndex(
     (p) => p.type !== undefined && p.type.getText(sourceFile) === result,
   );
-  const returns: ts.ReturnStatement[] = [...(f.body?.statements ?? [])].filter(
-    ts.isReturnStatement,
-  );
+  const returns: ReturnStatement[] = [...(f.body?.statements ?? [])].filter(isReturnStatement);
   const param = f.parameters[at];
   if (
     param === undefined ||
-    !ts.isIdentifier(param.name) ||
+    !isIdentifier(param.name) ||
     returns.length === 0 ||
     !returns.every(
       (r) =>
         r.expression !== undefined &&
-        ts.isIdentifier(skipParenNodes(r.expression)) &&
-        (skipParenNodes(r.expression) as ts.Identifier).text === (param.name as ts.Identifier).text,
+        isIdentifier(skipParenNodes(r.expression)) &&
+        (skipParenNodes(r.expression) as Identifier).text === (param.name as Identifier).text,
     )
   ) {
     return null;

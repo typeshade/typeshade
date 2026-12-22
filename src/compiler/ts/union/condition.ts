@@ -1,6 +1,16 @@
 // Implements: Rule 7.10 (docs/language-design.md; traced in reqs/).
 
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type { BinaryExpression, Expression } from 'typescript/ast';
+import {
+  isBinaryExpression,
+  isIdentifier,
+  isParenthesizedExpression,
+  isPrefixUnaryExpression,
+  isPropertyAccessExpression,
+  isStringLiteralLikeNode,
+  isTypeOfExpression,
+} from 'typescript/ast/is';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { fullMask, maskWhere, TYPEOF_WORDS, typeofMask } from './classes.js';
 import { optionalTestOperand } from '../optional/syntax.js';
@@ -19,73 +29,65 @@ export interface Reading {
   readonly keysOfField: (struct: string, field: string) => readonly string[] | undefined;
 }
 
-export const skip = (e: ts.Expression): ts.Expression =>
-  ts.isParenthesizedExpression(e) ? skip(e.expression) : e;
+export const skip = (e: Expression): Expression =>
+  isParenthesizedExpression(e) ? skip(e.expression) : e;
 
-export function pathKey(e: ts.Expression): string | undefined {
+export function pathKey(e: Expression): string | undefined {
   const x = skip(e);
-  if (ts.isIdentifier(x)) return x.text;
-  if (ts.isPropertyAccessExpression(x) && x.questionDotToken === undefined) {
+  if (isIdentifier(x)) return x.text;
+  if (isPropertyAccessExpression(x) && x.questionDotToken === undefined) {
     const base = pathKey(x.expression);
     return base === undefined ? undefined : `${base}.${x.name.text}`;
   }
   return undefined;
 }
 
-const EQUAL = new Set([ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.EqualsEqualsToken]);
+const EQUAL = new Set([SyntaxKind.EqualsEqualsEqualsToken, SyntaxKind.EqualsEqualsToken]);
 const UNEQUAL = new Set([
-  ts.SyntaxKind.ExclamationEqualsEqualsToken,
-  ts.SyntaxKind.ExclamationEqualsToken,
+  SyntaxKind.ExclamationEqualsEqualsToken,
+  SyntaxKind.ExclamationEqualsToken,
 ]);
 
-export const isEquality = (kind: ts.SyntaxKind): boolean => EQUAL.has(kind) || UNEQUAL.has(kind);
+export const isEquality = (kind: SyntaxKind): boolean => EQUAL.has(kind) || UNEQUAL.has(kind);
 
 export function typeofWord(
-  e: ts.BinaryExpression,
-): { readonly operand: ts.Expression; readonly word: string } | undefined {
+  e: BinaryExpression,
+): { readonly operand: Expression; readonly word: string } | undefined {
   const [a, b] = [skip(e.left), skip(e.right)];
-  const test = ts.isTypeOfExpression(a) ? a : ts.isTypeOfExpression(b) ? b : undefined;
+  const test = isTypeOfExpression(a) ? a : isTypeOfExpression(b) ? b : undefined;
   const lit = test === a ? b : a;
-  if (test === undefined || !ts.isStringLiteralLike(lit) || !TYPEOF_WORDS.has(lit.text))
+  if (test === undefined || !isStringLiteralLikeNode(lit) || !TYPEOF_WORDS.has(lit.text))
     return undefined;
   return { operand: test.expression, word: lit.text };
 }
 
-export function conditionFacts(
-  cond: ts.Expression,
-  key: string,
-  reading: Reading,
-): Facts | undefined {
+export function conditionFacts(cond: Expression, key: string, reading: Reading): Facts | undefined {
   const all = fullMask(reading.count);
   const x = skip(cond);
-  if (ts.isPrefixUnaryExpression(x) && x.operator === ts.SyntaxKind.ExclamationToken) {
+  if (isPrefixUnaryExpression(x) && x.operator === SyntaxKind.ExclamationToken) {
     const inner = conditionFacts(x.operand, key, reading);
     return inner === undefined ? undefined : { t: inner.f, f: inner.t };
   }
-  if (!ts.isBinaryExpression(x)) return undefined;
+  if (!isBinaryExpression(x)) return undefined;
   const op = x.operatorToken.kind;
-  if (op === ts.SyntaxKind.AmpersandAmpersandToken || op === ts.SyntaxKind.BarBarToken) {
+  if (op === SyntaxKind.AmpersandAmpersandToken || op === SyntaxKind.BarBarToken) {
     const a = conditionFacts(x.left, key, reading) ?? { t: all, f: all };
     const b = conditionFacts(x.right, key, reading) ?? { t: all, f: all };
-    return op === ts.SyntaxKind.AmpersandAmpersandToken
+    return op === SyntaxKind.AmpersandAmpersandToken
       ? { t: a.t & b.t, f: a.f | b.f }
       : { t: a.t | b.t, f: a.f & b.f };
   }
   const held = heldMask(x, key, reading);
   if (held === undefined) return undefined;
   const negated = UNEQUAL.has(op);
-  if (!negated && !EQUAL.has(op) && op !== ts.SyntaxKind.InstanceOfKeyword) return undefined;
+  if (!negated && !EQUAL.has(op) && op !== SyntaxKind.InstanceOfKeyword) return undefined;
   return negated ? { t: all & ~held, f: held } : { t: held, f: all & ~held };
 }
 
-export function heldMask(
-  e: ts.BinaryExpression,
-  key: string,
-  reading: Reading,
-): number | undefined {
-  if (e.operatorToken.kind === ts.SyntaxKind.InstanceOfKeyword) {
+export function heldMask(e: BinaryExpression, key: string, reading: Reading): number | undefined {
+  if (e.operatorToken.kind === SyntaxKind.InstanceOfKeyword) {
     const cls = skip(e.right);
-    if (pathKey(e.left) !== key || !ts.isIdentifier(cls)) return undefined;
+    if (pathKey(e.left) !== key || !isIdentifier(cls)) return undefined;
     return maskWhere(
       reading.members,
       (m) =>
@@ -123,13 +125,13 @@ const typeofHeld = (word: string, reading: Reading): number =>
   (word === 'object' ? bitOf(reading.nullTag) : 0);
 
 export type SwitchScrutinee =
-  | { readonly kind: 'typeof'; readonly operand: ts.Expression }
-  | { readonly kind: 'field'; readonly operand: ts.Expression; readonly name: string };
+  | { readonly kind: 'typeof'; readonly operand: Expression }
+  | { readonly kind: 'field'; readonly operand: Expression; readonly name: string };
 
-export function switchScrutinee(e: ts.Expression): SwitchScrutinee | undefined {
+export function switchScrutinee(e: Expression): SwitchScrutinee | undefined {
   const x = skip(e);
-  if (ts.isTypeOfExpression(x)) return { kind: 'typeof', operand: x.expression };
-  if (ts.isPropertyAccessExpression(x) && x.questionDotToken === undefined)
+  if (isTypeOfExpression(x)) return { kind: 'typeof', operand: x.expression };
+  if (isPropertyAccessExpression(x) && x.questionDotToken === undefined)
     return { kind: 'field', operand: x.expression, name: x.name.text };
   return undefined;
 }
@@ -141,9 +143,9 @@ export const labelMask = (scrutinee: SwitchScrutinee, label: string, reading: Re
 
 const bitOf = (tag: number | undefined): number => (tag === undefined ? 0 : 1 << tag);
 
-export function absentTest(e: ts.BinaryExpression):
+export function absentTest(e: BinaryExpression):
   | {
-      readonly operand: ts.Expression;
+      readonly operand: Expression;
       readonly undefined: boolean;
       readonly null: boolean;
     }
@@ -152,22 +154,18 @@ export function absentTest(e: ts.BinaryExpression):
   if (operand === undefined) return undefined;
   const literal = skip(operand === e.left ? e.right : e.left);
   const loose =
-    e.operatorToken.kind === ts.SyntaxKind.EqualsEqualsToken ||
-    e.operatorToken.kind === ts.SyntaxKind.ExclamationEqualsToken;
-  const isNull = literal.kind === ts.SyntaxKind.NullKeyword;
+    e.operatorToken.kind === SyntaxKind.EqualsEqualsToken ||
+    e.operatorToken.kind === SyntaxKind.ExclamationEqualsToken;
+  const isNull = literal.kind === SyntaxKind.NullKeyword;
   return { operand, undefined: loose || !isNull, null: loose || isNull };
 }
 
 export function discriminantTest(
-  e: ts.BinaryExpression,
-): { readonly base: ts.Expression; readonly name: string; readonly value: string } | undefined {
+  e: BinaryExpression,
+): { readonly base: Expression; readonly name: string; readonly value: string } | undefined {
   const [a, b] = [skip(e.left), skip(e.right)];
-  const access = ts.isPropertyAccessExpression(a)
-    ? a
-    : ts.isPropertyAccessExpression(b)
-      ? b
-      : undefined;
+  const access = isPropertyAccessExpression(a) ? a : isPropertyAccessExpression(b) ? b : undefined;
   const lit = access === a ? b : a;
-  if (access === undefined || !ts.isStringLiteralLike(lit)) return undefined;
+  if (access === undefined || !isStringLiteralLikeNode(lit)) return undefined;
   return { base: access.expression, name: access.name.text, value: lit.text };
 }

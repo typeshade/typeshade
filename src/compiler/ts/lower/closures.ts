@@ -1,49 +1,98 @@
-import ts from 'typescript';
-import { stageDeclarationOfFunction } from '../stage-call.js';
+import { SyntaxKind } from 'typescript/ast';
+import type {
+  ArrowFunction,
+  BindingName,
+  FunctionDeclaration,
+  FunctionExpression,
+  Identifier,
+  Node,
+  SignatureDeclaration,
+  SourceFile,
+  Statement,
+  VariableDeclaration,
+} from 'typescript/ast';
+import {
+  isArrowFunction,
+  isBindingElement,
+  isBlock,
+  isBreakOrContinueStatement,
+  isCaseBlock,
+  isCatchClause,
+  isClassDeclaration,
+  isClassLikeDeclaration,
+  isEnumDeclaration,
+  isEnumMember,
+  isForInStatement,
+  isForOfStatement,
+  isForStatement,
+  isFunctionDeclaration,
+  isFunctionExpression,
+  isFunctionLike,
+  isIdentifier,
+  isImportDeclaration,
+  isLabeledStatement,
+  isMethodDeclaration,
+  isMethodSignatureDeclaration,
+  isModuleBlock,
+  isModuleDeclaration,
+  isNamedImports,
+  isParameterDeclaration,
+  isPropertyAccessExpression,
+  isPropertyAssignment,
+  isPropertyDeclaration,
+  isPropertySignatureDeclaration,
+  isQualifiedName,
+  isSourceFile,
+  isTypeNode,
+  isVariableDeclaration,
+  isVariableDeclarationList,
+  isVariableStatement,
+} from 'typescript/ast/is';
+import { isCodeSignature } from '../syntax/code-signature.js';
 
-export type LocalFunctionLike = ts.ArrowFunction | ts.FunctionExpression | ts.FunctionDeclaration;
+export type LocalFunctionLike = ArrowFunction | FunctionExpression | FunctionDeclaration;
 
 export interface CapturedName {
-  readonly decl: ts.Node;
+  readonly decl: Node;
   readonly name: string;
 }
 
 export interface ClosureUse {
   readonly captures: readonly CapturedName[];
-  readonly calls: ReadonlySet<ts.Node>;
+  readonly calls: ReadonlySet<Node>;
   readonly usesThis: boolean;
 }
 
-function binderOf(pattern: ts.BindingName, name: string): ts.Node | undefined {
-  if (ts.isIdentifier(pattern)) return pattern.text === name ? pattern : undefined;
+function binderOf(pattern: BindingName, name: string): Node | undefined {
+  if (isIdentifier(pattern)) return pattern.text === name ? pattern : undefined;
   for (const el of pattern.elements) {
-    if (ts.isOmittedExpression(el)) continue;
+    if (el.name === undefined) continue;
     const hit = binderOf(el.name, name);
-    if (hit !== undefined) return ts.isIdentifier(el.name) ? el : hit;
+    if (hit !== undefined) return isIdentifier(el.name) ? el : hit;
   }
   return undefined;
 }
 
-export function declaringNode(decl: ts.VariableDeclaration, name: string): ts.Node {
-  if (ts.isIdentifier(decl.name)) return decl;
+export function declaringNode(decl: VariableDeclaration, name: string): Node {
+  if (isIdentifier(decl.name)) return decl;
   const hit = binderOf(decl.name, name);
   return hit ?? decl;
 }
 
-function declaredIn(statements: readonly ts.Statement[], name: string): ts.Node | undefined {
+function declaredIn(statements: readonly Statement[], name: string): Node | undefined {
   for (const st of statements) {
-    if (ts.isVariableStatement(st)) {
+    if (isVariableStatement(st)) {
       for (const d of st.declarationList.declarations) {
         const hit = binderOf(d.name, name);
-        if (hit !== undefined) return ts.isIdentifier(d.name) ? d : hit;
+        if (hit !== undefined) return isIdentifier(d.name) ? d : hit;
       }
     } else if (
-      (ts.isFunctionDeclaration(st) ||
-        ts.isClassDeclaration(st) ||
-        ts.isEnumDeclaration(st) ||
-        ts.isModuleDeclaration(st)) &&
+      (isFunctionDeclaration(st) ||
+        isClassDeclaration(st) ||
+        isEnumDeclaration(st) ||
+        isModuleDeclaration(st)) &&
       st.name !== undefined &&
-      ts.isIdentifier(st.name) &&
+      isIdentifier(st.name) &&
       st.name.text === name
     ) {
       return st;
@@ -52,37 +101,37 @@ function declaredIn(statements: readonly ts.Statement[], name: string): ts.Node 
   return undefined;
 }
 
-export function declarationOf(id: ts.Identifier): ts.Node | undefined {
+export function declarationOf(id: Identifier): Node | undefined {
   const name = id.text;
-  for (let at: ts.Node | undefined = id.parent; at !== undefined; at = at.parent) {
-    if (ts.isFunctionLike(at)) {
+  for (let at: Node | undefined = id.parent; at !== undefined; at = at.parent) {
+    if (isCodeSignature(at)) {
       for (const p of at.parameters) {
         const hit = binderOf(p.name, name);
-        if (hit !== undefined) return ts.isIdentifier(p.name) ? p : hit;
+        if (hit !== undefined) return isIdentifier(p.name) ? p : hit;
       }
-      if (ts.isFunctionExpression(at) && at.name?.text === name) return at;
+      if (isFunctionExpression(at) && at.name?.text === name) return at;
     }
-    if (ts.isBlock(at) || ts.isSourceFile(at) || ts.isModuleBlock(at)) {
+    if (isBlock(at) || isSourceFile(at) || isModuleBlock(at)) {
       const hit = declaredIn(at.statements, name);
       if (hit !== undefined) return hit;
     }
-    if (ts.isCaseBlock(at)) {
+    if (isCaseBlock(at)) {
       for (const clause of at.clauses) {
         const hit = declaredIn(clause.statements, name);
         if (hit !== undefined) return hit;
       }
     }
     if (
-      (ts.isForStatement(at) || ts.isForOfStatement(at) || ts.isForInStatement(at)) &&
+      (isForStatement(at) || isForOfStatement(at) || isForInStatement(at)) &&
       at.initializer !== undefined &&
-      ts.isVariableDeclarationList(at.initializer)
+      isVariableDeclarationList(at.initializer)
     ) {
       for (const d of at.initializer.declarations) {
         const hit = binderOf(d.name, name);
-        if (hit !== undefined) return ts.isIdentifier(d.name) ? d : hit;
+        if (hit !== undefined) return isIdentifier(d.name) ? d : hit;
       }
     }
-    if (ts.isCatchClause(at) && at.variableDeclaration !== undefined) {
+    if (isCatchClause(at) && at.variableDeclaration !== undefined) {
       const hit = binderOf(at.variableDeclaration.name, name);
       if (hit !== undefined) return at.variableDeclaration;
     }
@@ -90,69 +139,85 @@ export function declarationOf(id: ts.Identifier): ts.Node | undefined {
   return undefined;
 }
 
-export function importsName(sourceFile: ts.SourceFile, name: string): boolean {
+export function importsName(sourceFile: SourceFile, name: string): boolean {
   return sourceFile.statements.some((st) => {
-    const bindings = ts.isImportDeclaration(st) ? st.importClause?.namedBindings : undefined;
+    const bindings = isImportDeclaration(st) ? st.importClause?.namedBindings : undefined;
     return (
       bindings !== undefined &&
-      ts.isNamedImports(bindings) &&
+      isNamedImports(bindings) &&
       bindings.elements.some((el) => el.name.text === name)
     );
   });
 }
 
-export function functionAround(node: ts.Node): ts.SignatureDeclaration | undefined {
+export function functionAround(node: Node): SignatureDeclaration | undefined {
   for (let at = node.parent; at !== undefined; at = at.parent) {
-    if (ts.isFunctionLike(at)) return stageDeclarationOfFunction(at) ?? at;
-    if (ts.isSourceFile(at) || ts.isModuleBlock(at) || ts.isClassLike(at)) return undefined;
+    if (isCodeSignature(at)) return at;
+    if (isSourceFile(at) || isModuleBlock(at) || isClassLikeDeclaration(at)) return undefined;
   }
   return undefined;
 }
 
-const within = (outer: ts.Node, inner: ts.Node): boolean =>
+const within = (outer: Node, inner: Node): boolean =>
   inner.pos >= outer.pos && inner.end <= outer.end;
 
-function isValueRead(id: ts.Identifier): boolean {
+function isValueRead(id: Identifier): boolean {
   const p = id.parent;
-  if (ts.isPropertyAccessExpression(p) && p.name === id) return false;
-  if (ts.isQualifiedName(p)) return false;
+  if (isPropertyAccessExpression(p) && p.name === id) return false;
+  if (isQualifiedName(p)) return false;
   if (
-    (ts.isVariableDeclaration(p) ||
-      ts.isParameter(p) ||
-      ts.isFunctionDeclaration(p) ||
-      ts.isFunctionExpression(p) ||
-      ts.isClassDeclaration(p) ||
-      ts.isBindingElement(p) ||
-      ts.isPropertyAssignment(p) ||
-      ts.isPropertyDeclaration(p) ||
-      ts.isMethodDeclaration(p) ||
-      ts.isEnumMember(p) ||
-      ts.isPropertySignature(p) ||
-      ts.isMethodSignature(p)) &&
+    (isVariableDeclaration(p) ||
+      isParameterDeclaration(p) ||
+      isFunctionDeclaration(p) ||
+      isFunctionExpression(p) ||
+      isClassDeclaration(p) ||
+      isBindingElement(p) ||
+      isPropertyAssignment(p) ||
+      isPropertyDeclaration(p) ||
+      isMethodDeclaration(p) ||
+      isEnumMember(p) ||
+      isPropertySignatureDeclaration(p) ||
+      isMethodSignatureDeclaration(p)) &&
     p.name === id
   ) {
     return false;
   }
-  if (ts.isBindingElement(p) && p.propertyName === id) return false;
-  if (ts.isLabeledStatement(p) || ts.isBreakOrContinueStatement(p)) return false;
+  if (isBindingElement(p) && p.propertyName === id) return false;
+  if (isLabeledStatement(p) || isBreakOrContinueStatement(p)) return false;
   return true;
 }
 
 export function closureUse(
   fn: LocalFunctionLike,
-  isLocalFunction: (decl: ts.Node) => boolean,
+  isLocalFunction: (decl: Node) => boolean,
+): ClosureUse {
+  const roots = [...fn.parameters, ...(fn.body === undefined ? [] : [fn.body])];
+  return useWithin(fn, roots, isArrowFunction(fn), isLocalFunction);
+}
+
+export const readsUse = (
+  site: Node,
+  reads: readonly Node[],
+  isLocalFunction: (decl: Node) => boolean,
+): ClosureUse => useWithin(site, reads, true, isLocalFunction);
+
+function useWithin(
+  fn: Node,
+  roots: readonly Node[],
+  own: boolean,
+  isLocalFunction: (decl: Node) => boolean,
 ): ClosureUse {
   const captures: CapturedName[] = [];
-  const seen = new Set<ts.Node>();
-  const calls = new Set<ts.Node>();
+  const seen = new Set<Node>();
+  const calls = new Set<Node>();
   let usesThis = false;
-  const walk = (n: ts.Node, thisIsOurs: boolean): void => {
-    if (ts.isTypeNode(n)) return;
-    if (n.kind === ts.SyntaxKind.ThisKeyword) {
+  const walk = (n: Node, thisIsOurs: boolean): void => {
+    if (isTypeNode(n)) return;
+    if (n.kind === SyntaxKind.ThisKeyword) {
       if (thisIsOurs) usesThis = true;
       return;
     }
-    if (ts.isIdentifier(n)) {
+    if (isIdentifier(n)) {
       if (!isValueRead(n)) return;
       const decl = declarationOf(n);
       if (decl === undefined || within(fn, decl)) return;
@@ -168,12 +233,9 @@ export function closureUse(
       return;
     }
     // Why: a function inside this one has its own `this` unless it is an arrow, whose `this` is ours.
-    const ours =
-      ts.isFunctionLike(n) && n !== fn ? thisIsOurs && ts.isArrowFunction(n) : thisIsOurs;
-    ts.forEachChild(n, (c) => walk(c, ours));
+    const ours = isFunctionLike(n) && n !== fn ? thisIsOurs && isArrowFunction(n) : thisIsOurs;
+    n.forEachChild((c) => walk(c, ours));
   };
-  const own = ts.isArrowFunction(fn);
-  for (const p of fn.parameters) walk(p, own);
-  if (fn.body !== undefined) walk(fn.body, own);
+  for (const root of roots) walk(root, own);
   return { captures, calls, usesThis };
 }

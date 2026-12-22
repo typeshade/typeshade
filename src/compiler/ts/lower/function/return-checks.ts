@@ -1,9 +1,25 @@
-import ts from 'typescript';
+import type { Expression, Node, SourceFile } from 'typescript/ast';
+import {
+  isBlock,
+  isCaseClause,
+  isDefaultClause,
+  isExpressionStatement,
+  isIdentifier,
+  isParenthesizedExpression,
+  isReturnStatement,
+  isVariableDeclaration,
+} from 'typescript/ast/is';
 import type { Expr, FuncDecl, Stmt } from '../../../../core/ir/nodes.js';
+import type { ShaderType } from '../../../../core/ir/types.js';
 import type { SourceSpan } from '../../../../core/ir/span.js';
 import { authorTypeText } from '../../context.js';
 import type { FunctionNode } from '../function-signature/workgroup.js';
 import type { CaptureBinding } from '../local-functions/captures.js';
+
+export const twoResultTypesText = (shown: string, first: ShaderType, other: ShaderType): string =>
+  `Function "${shown}" returns ${authorTypeText(first)} at its first "return" and ` +
+  `${authorTypeText(other)} at another; a function returns one type ` +
+  `(Rule 8.19): make them agree, or write the return type.`;
 
 export function decidedResultMismatch(
   node: FunctionNode,
@@ -11,13 +27,12 @@ export function decidedResultMismatch(
   stub: FuncDecl,
   r: { readonly expr?: Expr | undefined; readonly span?: SourceSpan | undefined },
   captures: readonly CaptureBinding[] | undefined,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
 ): string {
   const written =
-    (node as { name?: ts.Node }).name ??
-    (ts.isVariableDeclaration(node.parent) ? node.parent.name : undefined);
-  const name =
-    shown ?? (written !== undefined && ts.isIdentifier(written) ? written.text : stub.name);
+    (node as { name?: Node }).name ??
+    (isVariableDeclaration(node.parent) ? node.parent.name : undefined);
+  const name = shown ?? (written !== undefined && isIdentifier(written) ? written.text : stub.name);
   const got = authorTypeText(r.expr!.type);
   const text =
     r.span === undefined ? '' : sourceFile.text.slice(r.span.start, r.span.start + r.span.length);
@@ -40,25 +55,22 @@ export function decidedResultMismatch(
   );
 }
 
-export function newlineReturnRemedy(
-  sourceFile: ts.SourceFile,
-  span: SourceSpan | undefined,
-): string {
+export function newlineReturnRemedy(sourceFile: SourceFile, span: SourceSpan | undefined): string {
   if (span === undefined) return '';
   let remedy = '';
-  const visit = (node: ts.Node): void => {
-    if (ts.isReturnStatement(node) && node.getStart(sourceFile) === span.start) {
+  const visit = (node: Node): void => {
+    if (isReturnStatement(node) && node.getStart(sourceFile) === span.start) {
       if (node.expression !== undefined || node.getText(sourceFile).endsWith(';')) return;
       const parent = node.parent;
       const siblings =
-        ts.isBlock(parent) || ts.isCaseClause(parent) || ts.isDefaultClause(parent)
+        isBlock(parent) || isCaseClause(parent) || isDefaultClause(parent)
           ? parent.statements
           : undefined;
       if (siblings === undefined) return;
       const next = siblings[siblings.indexOf(node) + 1];
       if (
         next !== undefined &&
-        ts.isExpressionStatement(next) &&
+        isExpressionStatement(next) &&
         /[\r\n\u2028\u2029]/.test(sourceFile.text.slice(node.end, next.getStart(sourceFile)))
       ) {
         remedy =
@@ -66,7 +78,7 @@ export function newlineReturnRemedy(
       }
       return;
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(sourceFile);
   return remedy;
@@ -93,8 +105,8 @@ export function collectReturns(
   return out;
 }
 
-export function skipParens(e: ts.Expression): ts.Expression {
+export function skipParens(e: Expression): Expression {
   let x = e;
-  while (ts.isParenthesizedExpression(x)) x = x.expression;
+  while (isParenthesizedExpression(x)) x = x.expression;
   return x;
 }

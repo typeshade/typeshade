@@ -1,4 +1,18 @@
-import ts from 'typescript';
+import type { Declaration, Identifier, Node, StringLiteral } from 'typescript/ast';
+import {
+  findAncestor,
+  isExportDeclaration,
+  isExportSpecifier,
+  isIdentifier,
+  isImportClause,
+  isImportDeclaration,
+  isImportSpecifier,
+  isShorthandPropertyAssignment,
+  isSourceFile,
+  isTypeOnlyExportDeclaration,
+} from 'typescript/ast/is';
+import { SymbolFlags } from 'typescript/sync';
+import type { Symbol } from 'typescript/sync';
 import type { Side } from './side-program.js';
 import { analyzeSource, type Unit } from './units.js';
 
@@ -8,37 +22,32 @@ interface Bindings {
 }
 
 export interface Keyer {
-  keyOfSymbol(symbol: ts.Symbol | undefined, text: string, self?: ts.Node): string;
-  symbolAt(identifier: ts.Identifier): ts.Symbol | undefined;
+  keyOfSymbol(symbol: Symbol | undefined, text: string, self?: Node): string;
+  symbolAt(identifier: Identifier): Symbol | undefined;
   unitBindings(unit: Unit): Bindings;
   exportKeys(path: string): Map<string, string> | undefined;
 }
 
 const NODE_MODULES = '/node_modules/';
 
-export function identifiersOf(node: ts.Node): ts.Identifier[] {
-  const found: ts.Identifier[] = [];
-  const visit = (current: ts.Node): void => {
-    if (ts.isIdentifier(current)) found.push(current);
-    ts.forEachChild(current, visit);
+export function identifiersOf(node: Node): Identifier[] {
+  const found: Identifier[] = [];
+  const visit = (current: Node): void => {
+    if (isIdentifier(current)) found.push(current);
+    current.forEachChild(visit);
   };
   visit(node);
   return found;
 }
 
-function topLevelOf(node: ts.Node): ts.Node {
+function topLevelOf(node: Node): Node {
   let current = node;
-  while (current.parent && !ts.isSourceFile(current.parent)) current = current.parent;
+  while (current.parent && !isSourceFile(current.parent)) current = current.parent;
   return current;
 }
 
-function isTypeOnlyExport(declaration: ts.Declaration | undefined): boolean {
-  if (!declaration) return false;
-  if (ts.isExportSpecifier(declaration)) {
-    return declaration.isTypeOnly || declaration.parent.parent.isTypeOnly;
-  }
-  if (ts.isNamespaceExport(declaration)) return declaration.parent.isTypeOnly;
-  return false;
+function isTypeOnlyExport(declaration: Declaration | undefined): boolean {
+  return declaration !== undefined && isTypeOnlyExportDeclaration(declaration);
 }
 
 export function createKeyer(
@@ -47,9 +56,9 @@ export function createKeyer(
   fileId: (path: string) => string = (path) => path,
 ): Keyer {
   const { checker } = side;
-  const resolve = (symbol: ts.Symbol): ts.Symbol => {
+  const resolve = (symbol: Symbol): Symbol => {
     let current = symbol;
-    for (let step = 0; step < 32 && current.flags & ts.SymbolFlags.Alias; step += 1) {
+    for (let step = 0; step < 32 && current.flags & SymbolFlags.Alias; step += 1) {
       current = checker.getAliasedSymbol(current);
     }
     return current;
@@ -61,7 +70,7 @@ export function createKeyer(
     return fileName.startsWith(`${side.root}/`) ? fileName.slice(side.root.length + 1) : fileName;
   };
 
-  const keyOfDeclaration = (declaration: ts.Declaration, name: string, self?: ts.Node): string => {
+  const keyOfDeclaration = (declaration: Declaration, name: string, self?: Node): string => {
     const source = declaration.getSourceFile();
     const top = topLevelOf(declaration);
     if (self !== undefined && top === self) return 'self';
@@ -71,38 +80,38 @@ export function createKeyer(
     return unit ? `${instanceId(unit)}:${name}` : `file:${path}:${name}`;
   };
 
-  const unresolvedImportKey = (symbol: ts.Symbol): string | undefined => {
-    if (!(symbol.flags & ts.SymbolFlags.Alias)) return undefined;
+  const unresolvedImportKey = (symbol: Symbol): string | undefined => {
+    if (!(symbol.flags & SymbolFlags.Alias)) return undefined;
     const target = checker.getAliasedSymbol(symbol);
-    if (target.declarations?.length || target.name !== 'unknown') return undefined;
-    const declaration = symbol.declarations?.[0];
+    if (target.declarations.length > 0 || target.name !== 'unknown') return undefined;
+    const declaration = symbol.declarations[0]?.resolve();
     if (!declaration) return undefined;
-    const owner = ts.findAncestor(
+    const owner = findAncestor(
       declaration,
-      (n) => ts.isImportDeclaration(n) || ts.isExportDeclaration(n),
+      (n) => isImportDeclaration(n) || isExportDeclaration(n),
     );
     const specifier =
-      owner && (ts.isImportDeclaration(owner) || ts.isExportDeclaration(owner))
-        ? (owner.moduleSpecifier as ts.StringLiteral | undefined)?.text
+      owner && (isImportDeclaration(owner) || isExportDeclaration(owner))
+        ? (owner.moduleSpecifier as StringLiteral | undefined)?.text
         : undefined;
     if (specifier === undefined) return undefined;
     let imported = '*';
-    if (ts.isImportSpecifier(declaration) || ts.isExportSpecifier(declaration)) {
+    if (isImportSpecifier(declaration) || isExportSpecifier(declaration)) {
       imported = (declaration.propertyName ?? declaration.name).text;
-    } else if (ts.isImportClause(declaration)) imported = 'default';
+    } else if (isImportClause(declaration)) imported = 'default';
     return `import:${specifier}#${imported}`;
   };
 
-  const keyOfSymbol = (symbol: ts.Symbol | undefined, text: string, self?: ts.Node): string => {
+  const keyOfSymbol = (symbol: Symbol | undefined, text: string, self?: Node): string => {
     if (!symbol) return `global:${text}`;
     const unresolved = unresolvedImportKey(symbol);
     if (unresolved !== undefined) return unresolved;
     const resolved = resolve(symbol);
-    const declaration = resolved.declarations?.[0];
+    const declaration = resolved.declarations[0]?.resolve();
     if (!declaration) {
       return resolved.name === 'unknown' ? `unresolved:${text}` : `nodecl:${resolved.name}`;
     }
-    if (ts.isSourceFile(declaration)) {
+    if (isSourceFile(declaration)) {
       const path = side.pathOf(declaration.fileName);
       return path === undefined
         ? `ext:${externalName(declaration.fileName)}`
@@ -111,14 +120,17 @@ export function createKeyer(
     return keyOfDeclaration(declaration, resolved.name, self);
   };
 
-  const symbolAt = (identifier: ts.Identifier): ts.Symbol | undefined => {
+  const symbolAt = (identifier: Identifier): Symbol | undefined => {
     const parent = identifier.parent;
-    if (ts.isShorthandPropertyAssignment(parent) && parent.name === identifier) {
+    if (isShorthandPropertyAssignment(parent) && parent.name === identifier) {
       return (
         checker.getShorthandAssignmentValueSymbol(parent) ?? checker.getSymbolAtLocation(identifier)
       );
     }
-    if (ts.isExportSpecifier(parent) && !parent.parent.parent.moduleSpecifier) {
+    if (
+      isExportSpecifier(parent) &&
+      findAncestor(parent, isExportDeclaration)?.moduleSpecifier === undefined
+    ) {
       return checker.getExportSpecifierLocalTargetSymbol(parent);
     }
     return checker.getSymbolAtLocation(identifier);
@@ -140,11 +152,11 @@ export function createKeyer(
     if (!moduleSymbol) return surface;
     for (const exported of checker.getExportsOfModule(moduleSymbol)) {
       const resolved = resolve(exported);
-      const typeOnly = isTypeOnlyExport(exported.declarations?.[0]);
+      const typeOnly = isTypeOnlyExport(exported.declarations[0]?.resolve());
       const kind = [
-        resolved.flags & ts.SymbolFlags.Value && !typeOnly ? 'v' : '',
-        resolved.flags & ts.SymbolFlags.Type ? 't' : '',
-        resolved.flags & ts.SymbolFlags.Namespace && !typeOnly ? 'n' : '',
+        resolved.flags & SymbolFlags.Value && !typeOnly ? 'v' : '',
+        resolved.flags & SymbolFlags.Type ? 't' : '',
+        resolved.flags & SymbolFlags.Namespace && !typeOnly ? 'n' : '',
       ].join('');
       surface.set(exported.name, `${kind}|${keyOfSymbol(exported, exported.name)}`);
     }

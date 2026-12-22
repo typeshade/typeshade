@@ -1,4 +1,6 @@
-import ts from 'typescript';
+import { NodeFlags } from 'typescript/ast';
+import type { Expression, Node } from 'typescript/ast';
+import { isVariableDeclaration, isVariableDeclarationList } from 'typescript/ast/is';
 import { provenI32Minimum, type Reading } from './reading.js';
 import { reachesAbsOfI32, type MinimumReads } from './i32-minimum.js';
 import { skipParenNodes } from './written-syntax.js';
@@ -6,7 +8,7 @@ import { declarationOf } from './declaration-of.js';
 
 export function readingsSentenceOf(
   r: {
-    readonly node: ts.Expression;
+    readonly node: Expression;
     readonly operator: string;
     readonly readings: { readonly u32: number; readonly ts: number; readonly unproven?: boolean };
   },
@@ -28,7 +30,7 @@ export function readingsSentenceOf(
 export const absOfI32Minimum = (
   r: {
     readonly operator: string;
-    readonly operation?: ts.Node;
+    readonly operation?: Node;
     readonly readings: { readonly ts: number; readonly unproven?: boolean };
   },
   all: readonly Reading[],
@@ -42,18 +44,16 @@ export const absOfI32Minimum = (
       all.length > 0 &&
       all.every(provenI32Minimum);
 
-export function declaredWith(name: string, at: ts.Node, type: string): string | undefined {
+export function declaredWith(name: string, at: Node, type: string): string | undefined {
   const d = declarationOf(name, at);
-  if (d === undefined || !ts.isVariableDeclaration(d) || d.initializer === undefined)
-    return undefined;
+  if (d === undefined || !isVariableDeclaration(d) || d.initializer === undefined) return undefined;
   const list = d.parent;
-  const keyword =
-    ts.isVariableDeclarationList(list) && list.flags & ts.NodeFlags.Const ? 'const' : 'let';
+  const keyword = isVariableDeclarationList(list) && list.flags & NodeFlags.Const ? 'const' : 'let';
   return `${keyword} ${name}: ${type} = ${d.initializer.getText().replace(/\s+/g, ' ')}`;
 }
 
 export function readingsRemedy(
-  r: { readonly node: ts.Expression; readonly target: boolean },
+  r: { readonly node: Expression; readonly target: boolean },
   type: 'u32' | 'i32' | null,
 ): string {
   const text = skipParenNodes(r.node).getText().replace(/\s+/g, ' ');

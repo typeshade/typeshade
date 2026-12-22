@@ -1,4 +1,15 @@
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type { Expression, Node, ObjectLiteralExpression, SourceFile } from 'typescript/ast';
+import {
+  isArrayLiteralExpression,
+  isBinaryExpression,
+  isIdentifier,
+  isObjectLiteralExpression,
+  isParenthesizedExpression,
+  isPropertyAssignment,
+  isStringLiteralLikeNode,
+} from 'typescript/ast/is';
+import { parseSourceFile } from '../../src/compiler/ts/program/source-file.js';
 
 export type Quote = "'" | '"' | '`';
 
@@ -13,10 +24,10 @@ export interface EvidenceLiteral {
   readonly covers: readonly string[];
 }
 
-function stringValue(node: ts.Expression): string | undefined {
-  if (ts.isStringLiteralLike(node)) return node.text;
-  if (ts.isParenthesizedExpression(node)) return stringValue(node.expression);
-  if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken) {
+function stringValue(node: Expression): string | undefined {
+  if (isStringLiteralLikeNode(node)) return node.text;
+  if (isParenthesizedExpression(node)) return stringValue(node.expression);
+  if (isBinaryExpression(node) && node.operatorToken.kind === SyntaxKind.PlusToken) {
     const left = stringValue(node.left);
     const right = stringValue(node.right);
     return left === undefined || right === undefined ? undefined : left + right;
@@ -24,39 +35,39 @@ function stringValue(node: ts.Expression): string | undefined {
   return undefined;
 }
 
-function siblingValue(row: ts.ObjectLiteralExpression, key: string): ts.Expression | undefined {
+function siblingValue(row: ObjectLiteralExpression, key: string): Expression | undefined {
   for (const property of row.properties) {
-    if (ts.isPropertyAssignment(property) && ts.isIdentifier(property.name)) {
+    if (isPropertyAssignment(property) && isIdentifier(property.name)) {
       if (property.name.text === key) return property.initializer;
     }
   }
   return undefined;
 }
 
-function coversOf(row: ts.ObjectLiteralExpression): string[] {
+function coversOf(row: ObjectLiteralExpression): string[] {
   const covers = siblingValue(row, 'covers');
-  if (covers === undefined || !ts.isArrayLiteralExpression(covers)) return [];
+  if (covers === undefined || !isArrayLiteralExpression(covers)) return [];
   return covers.elements.flatMap((element) => {
-    const value = ts.isStringLiteralLike(element) ? element.text : undefined;
+    const value = isStringLiteralLikeNode(element) ? element.text : undefined;
     return value === undefined ? [] : [value];
   });
 }
 
-function quoteOf(source: ts.SourceFile, node: ts.Expression): Quote | undefined {
-  if (!ts.isStringLiteralLike(node)) return undefined;
+function quoteOf(source: SourceFile, node: Expression): Quote | undefined {
+  if (!isStringLiteralLikeNode(node)) return undefined;
   const first = node.getText(source)[0];
   return first === "'" || first === '"' || first === '`' ? first : undefined;
 }
 
 export function findEvidenceLiterals(file: string, text: string): EvidenceLiteral[] {
-  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+  const source = parseSourceFile(file, text);
   const found: EvidenceLiteral[] = [];
-  const visit = (node: ts.Node): void => {
+  const visit = (node: Node): void => {
     if (
-      ts.isPropertyAssignment(node) &&
-      ts.isIdentifier(node.name) &&
+      isPropertyAssignment(node) &&
+      isIdentifier(node.name) &&
       node.name.text === 'evidence' &&
-      ts.isObjectLiteralExpression(node.parent)
+      isObjectLiteralExpression(node.parent)
     ) {
       const value = stringValue(node.initializer);
       if (value !== undefined) {
@@ -73,7 +84,7 @@ export function findEvidenceLiterals(file: string, text: string): EvidenceLitera
         });
       }
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(source);
   return found;
