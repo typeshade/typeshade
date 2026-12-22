@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { PrefixUnaryExpression, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import { authorTypeText } from '../../context.js';
 import { TS_CODES } from '../../codes.js';
@@ -11,8 +11,8 @@ import { foldKindlessOrRefuse } from './kindless-division.js';
 
 export function lowerNegation(
   operand: Expr,
-  node: ts.PrefixUnaryExpression,
-  sourceFile: ts.SourceFile,
+  node: PrefixUnaryExpression,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   if (isKindlessBitwise(operand)) {
@@ -40,8 +40,8 @@ export function lowerNegation(
 
 export function lowerIdentity(
   operand: Expr,
-  node: ts.PrefixUnaryExpression,
-  sourceFile: ts.SourceFile,
+  node: PrefixUnaryExpression,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   const k = operand.type.kind === 'vec' ? operand.type.elem : typeKey(operand.type);

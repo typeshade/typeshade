@@ -1,13 +1,11 @@
-import ts from 'typescript';
+import { parseSourceFile } from '../src/compiler/ts/program/source-file.js';
 import { describe, expect, it } from 'bun:test';
 import { ALPHA, BETA, exported, tree } from '../src/core/testing/move-purity-fixtures.js';
 import { checkMove, formatReport } from './move-purity.js';
 import { fileComments } from './move-purity/comments.js';
 
 const comments = (text: string): string[] =>
-  fileComments(ts.createSourceFile('src/a.ts', text, ts.ScriptTarget.Latest, true), 'src/a.ts').map(
-    (c) => c.text,
-  );
+  fileComments(parseSourceFile('src/a.ts', text), 'src/a.ts').map((c) => c.text);
 
 describe('the move-purity check (docs/structure-refactoring-plan.md, S0 item a)', () => {
   it('accepts a declaration moved from one file to another', () => {

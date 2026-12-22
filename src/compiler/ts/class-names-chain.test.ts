@@ -1,4 +1,12 @@
-import ts from 'typescript';
+import type {
+  ClassDeclaration,
+  ClassElement,
+  ClassLikeDeclaration,
+  Node,
+  SourceFile,
+} from 'typescript/ast';
+import { isClassDeclaration, isIdentifier, isParameterDeclaration } from 'typescript/ast/is';
+import { parseSourceFile } from './program/source-file.js';
 import { describe, expect, it } from 'bun:test';
 import {
   baseClassOf,
@@ -8,25 +16,27 @@ import {
 } from './class-names.js';
 import { keywordAccessOf } from './class-names/member-modifiers.js';
 import { staticFieldDeclarations } from './class-names/static-fields.js';
+import { declaredNameOf } from './syntax/declared-name.js';
 
-function parse(text: string): ts.SourceFile {
-  return ts.createSourceFile('a.ts', text, ts.ScriptTarget.ES2022, true);
+function parse(text: string): SourceFile {
+  return parseSourceFile('a.ts', text);
 }
 
-function classNamed(file: ts.SourceFile, name: string, nth = 0): ts.ClassDeclaration {
-  const found: ts.ClassDeclaration[] = [];
-  const walk = (n: ts.Node): void => {
-    if (ts.isClassDeclaration(n) && n.name?.text === name) found.push(n);
-    ts.forEachChild(n, walk);
+function classNamed(file: SourceFile, name: string, nth = 0): ClassDeclaration {
+  const found: ClassDeclaration[] = [];
+  const walk = (n: Node): void => {
+    if (isClassDeclaration(n) && n.name?.text === name) found.push(n);
+    n.forEachChild(walk);
   };
   walk(file);
   return found[nth]!;
 }
 
-function memberNamed(cls: ts.ClassLikeDeclaration, name: string): ts.ClassElement {
-  return cls.members.find(
-    (m) => m.name !== undefined && ts.isIdentifier(m.name) && m.name.text === name,
-  )!;
+function memberNamed(cls: ClassLikeDeclaration, name: string): ClassElement {
+  return cls.members.find((m) => {
+    const written = declaredNameOf(m);
+    return written !== undefined && isIdentifier(written) && written.text === name;
+  })!;
 }
 
 describe('keyword access', () => {
@@ -62,7 +72,7 @@ class H extends Mixin(Missing) {}
 class I extends Mixin(Dup) {}
 class J extends Mixin(B) {}
 class K {}`);
-  const cls = (name: string): ts.ClassDeclaration => classNamed(file, name);
+  const cls = (name: string): ClassDeclaration => classNamed(file, name);
 
   it('finds the base when the file declares exactly one class of that name', () => {
     expect(baseClassOf(cls('B'))).toBe(cls('A'));
@@ -87,7 +97,7 @@ class K {}`);
 
   it('finds a parameter property as the parameter that declares it', () => {
     const found = memberDeclarationInChain(cls('C'), 'p', false);
-    expect(found !== undefined && ts.isParameter(found)).toBe(true);
+    expect(found !== undefined && isParameterDeclaration(found)).toBe(true);
     expect(memberDeclarationInChain(cls('C'), 'q', false)).toBeUndefined();
     expect(memberDeclarationInChain(cls('C'), 'p', true)).toBeUndefined();
   });
@@ -137,7 +147,7 @@ class Owner { private a = 1; protected b = 2; }
 class Child extends Owner { m() { return this.b; } }
 class Stranger { m() { return 1; } }
 class Unknown extends Missing { m() { return 1; } }`);
-  const inside = (name: string): ts.Node => memberNamed(classNamed(file, name), 'm');
+  const inside = (name: string): Node => memberNamed(classNamed(file, name), 'm');
   const owner = classNamed(file, 'Owner');
 
   it('grants the owner its own body for either access', () => {

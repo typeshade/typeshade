@@ -1,4 +1,6 @@
-import ts from 'typescript';
+import type { NamedExports } from 'typescript/ast';
+import { isExportDeclaration } from 'typescript/ast/is';
+import { parseSourceFile } from './program/source-file.js';
 import { describe, expect, it } from 'bun:test';
 import type { generateModuleJs } from '../../core/cpu-codegen.js';
 import type { Pack } from '../../core/manifest.js';
@@ -33,10 +35,10 @@ describe('the generated module', () => {
   );
 
   it.each([['g'], ['class'], ['$a_1']])('exports a name that is an identifier: %s', (name) => {
-    const sf = ts.createSourceFile('m.mjs', textOf(name), ts.ScriptTarget.Latest, true);
-    const exported = sf.statements.filter(ts.isExportDeclaration);
+    const sf = parseSourceFile('m.mjs', textOf(name));
+    const exported = sf.statements.filter(isExportDeclaration);
     expect(exported).toHaveLength(1);
-    const clause = exported[0]!.exportClause as ts.NamedExports;
+    const clause = exported[0]!.exportClause as NamedExports;
     expect(clause.elements.map((e) => e.name.getText(sf))).toEqual([name]);
   });
 });

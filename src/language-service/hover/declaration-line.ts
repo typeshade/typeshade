@@ -1,16 +1,17 @@
-import ts from 'typescript';
+import type { Node, SourceFile } from 'typescript/ast';
+import { isFunctionDeclaration, isParameterDeclaration } from 'typescript/ast/is';
 import { referenceOf } from '../../compiler/ts/object-reference/written.js';
 import type { DeclaredSymbol } from '../../compiler/ts/symbols.js';
 import { nodeAt } from './node-at.js';
 import type { StructNames } from './types.js';
 import { spellShaderType } from './spell-type.js';
 
-export function isReferenceParam(sourceFile: ts.SourceFile, param: DeclaredSymbol): boolean {
-  let node: ts.Node | undefined = nodeAt(sourceFile, param.start);
-  while (node !== undefined && !ts.isParameter(node)) node = node.parent;
+export function isReferenceParam(sourceFile: SourceFile, param: DeclaredSymbol): boolean {
+  let node: Node | undefined = nodeAt(sourceFile, param.start);
+  while (node !== undefined && !isParameterDeclaration(node)) node = node.parent;
   return (
     node !== undefined &&
-    ts.isFunctionDeclaration(node.parent) &&
+    isFunctionDeclaration(node.parent) &&
     referenceOf(node, sourceFile) !== undefined
   );
 }
@@ -20,14 +21,6 @@ export function referenceLine(param: DeclaredSymbol): string {
     `The caller's object: this function writes it. Assigning to a field or an element of ` +
     `\`${param.name}\` changes the object the caller passed.`
   );
-}
-
-export function ownerOf(quickInfo: ts.QuickInfo): string | undefined {
-  const parts = quickInfo.displayParts ?? [];
-  const name = parts.map((p) => p.kind).lastIndexOf('propertyName');
-  const space = parts.findIndex((p) => p.kind === 'space');
-  if (name < 2 || space < 0 || space >= name || parts[name - 1]?.text !== '.') return undefined;
-  return ts.displayPartsToString(parts.slice(space + 1, name - 1));
 }
 
 export function declarationLine(
