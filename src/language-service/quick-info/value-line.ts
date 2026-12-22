@@ -35,9 +35,7 @@ export function valueLine(view: ProgramView, subject: Subject, word: string): Fu
       ? typeWithConstraint(view, type, node)
       : `${signatureText(view, called.signature, node, true)}${overloadsText(called.all)}`;
   const name =
-    subject.aliasName ??
-    (symbol.declarations.length === 0 ? pickLineName(view, node) : undefined) ??
-    nameText(view, symbol, node);
+    subject.aliasName ?? pickLineName(view, node, symbol) ?? nameText(view, symbol, node);
   return {
     text: `${word} ${name}: ${shown}`,
     signature: called?.signature,

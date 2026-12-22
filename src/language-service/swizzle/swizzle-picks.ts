@@ -60,7 +60,8 @@ export function pickPartsAt(view: ProgramView, node: Node): readonly PickPart[] 
     : [];
 }
 
-export function pickLineName(view: ProgramView, node: Node): string | undefined {
+export function pickLineName(view: ProgramView, node: Node, symbol: Symbol): string | undefined {
+  if (!isPickName(node) || symbol.declarations.length > 0) return undefined;
   const [part, ...others] = pickPartsAt(view, node);
   if (part?.vector === undefined || others.length > 0) return undefined;
   const isAuthorsMapping = part.type.isMappedType() && !isReadView(part.type);

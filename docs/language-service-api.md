@@ -853,10 +853,11 @@ hand-written declarations (see the Playground audit): TS2304 (`builtin` not foun
   swizzles: `v.yx`, `v.xx`, `v.zyx` and `c.bgra`, one to four picks of one family within its
   size, each typed by its length (`vec2` for two). Each vector type is an interface of its own.
   It writes out the single components, and it takes the longer picks from one mapped type over
-  template-literal keys, `VecSwizzles` (change 0201, amendments 11 and 12). Measured on 2026-12-22, `tsc`
-  checked the 128 example programs one by one in 16.7 to 18.1 s with that type and in 18.1 to
+  template-literal keys, `VecSwizzles` (change 0201, amendments 11 and 12). Measured on 2026-12-22,
+  `tsc` checked the 128 example programs one by one in 16.7 to 18.1 s with that type and in 18.1 to
   20.3 s with each pick written out, on TypeScript 5.6.3; on 6.0.3 the two differ by less than
-  the spread of the runs. A
+  the spread of the runs. On 7.1.2 the same check takes 12.8 to 13.1 s of processor time with that
+  type and 16.6 to 17.0 s with each pick written out. A
   native vector also takes an index, a constant or a value (`v[i]`), as WGSL does. A completion
   lists the components and the prefix swizzles only, since the whole set is 680 names on a
   `vec4` (`completions/entry-filter.ts`).
