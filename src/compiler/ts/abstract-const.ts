@@ -62,7 +62,12 @@ export {
 import { saysDivisionAgain } from './abstract-const/division-repeat.js';
 import { floatStored } from './abstract-const/float-valued.js';
 import { groupExecutions } from './abstract-const/trip-count.js';
-import { absOfI32Minimum, readingsSentenceOf } from './abstract-const/readings-sentence.js';
+import {
+  absOfI32Minimum,
+  declaredWith,
+  readingsRemedy,
+  readingsSentenceOf,
+} from './abstract-const/readings-sentence.js';
 import { provesI32Minimum } from './abstract-const/i32-minimum.js';
 import {
   READING_DEPTH,
@@ -3226,30 +3231,6 @@ interface ReadingsRefusal {
 }
 
 const readingsRefusalsOf = new WeakMap<ts.SourceFile, ReadingsRefusal[]>();
-
-function declaredWith(name: string, at: ts.Node, type: string): string | undefined {
-  const d = declarationOf(name, at);
-  if (d === undefined || !ts.isVariableDeclaration(d) || d.initializer === undefined)
-    return undefined;
-  const list = d.parent;
-  const keyword =
-    ts.isVariableDeclarationList(list) && list.flags & ts.NodeFlags.Const ? 'const' : 'let';
-  return `${keyword} ${name}: ${type} = ${d.initializer.getText().replace(/\s+/g, ' ')}`;
-}
-
-function readingsRemedy(r: ReadingsRefusal, type: 'u32' | 'i32' | null): string {
-  const text = skipParenNodes(r.node).getText().replace(/\s+/g, ' ');
-  if (r.target) {
-    if (type === null) return `Declare "${text}" with u32 or i32 to choose its value.`;
-    const line = declaredWith(text, r.node, type);
-    return line === undefined
-      ? `Declare "${text}" with ${type} to choose its value.`
-      : `Write "${line}" for the ${type} value.`;
-  }
-  return type === null
-    ? `Write u32(…) or i32(…) around "${text}" to choose its value.`
-    : `Write "${type}(${text})" for the ${type} value.`;
-}
 
 export function refuseTwoReadings(
   sourceFile: ts.SourceFile,
