@@ -108,7 +108,9 @@ The `.` entry (`typeshade`) also exports `createDevice`, so a program that type-
 
 ### Compiling in a browser
 
-A page that compiles at run time, such as a playground, runs the compiler on the TypeScript wasm build (change 0198). Install it at the version of `typescript`:
+Compile at build time with `typeshade/vite`. The page then ships WGSL, GLSL and the small runtime, and no compiler. A site or a game needs nothing from this section.
+
+The exception is a page that compiles what its visitor types, such as a playground. It runs the compiler on the TypeScript wasm build (change 0198). Install it at the version of `typescript`:
 
 ```sh
 npm install @typescript/typescript-wasip1-wasm@7.1.2
@@ -124,13 +126,13 @@ await initCompiler();
 const result = compile(source);
 ```
 
-- A `compile()` before the init gives one error, `TS8081`: "The compiler is not initialized in this host. Call 'await initCompiler()' from 'typeshade/wasm' once before compile()."
+- A `compile()` before the init gives one error, `TS8081`: "The compiler is not initialized in this host. Compile at build time with 'typeshade/vite'. A page that compiles at run time, such as a playground, calls 'await initCompiler()' from 'typeshade/wasm' once before compile()."
 - On Node with the native binary, `initCompiler()` with no argument resolves at once, starts nothing and keeps the native API. One host file serves Node and the browser.
 - On Node with the native binary, a later `initCompiler(wasm)` with an argument still closes the native API and moves the compiler to the wasm build, which uses about 600 to 800 MB more memory.
 - A call while an earlier start runs returns the promise of that start and ignores its own argument. Once the wasm build runs, a later `initCompiler()` call resolves at once and ignores its argument.
 - `initCompiler(wasm)` also takes the build as a URL, a path, a `Response` or a compiled `WebAssembly.Module`. The version check runs only when it loads the package itself.
 - `typeshade/vite` keeps the package out of Vite's dependency optimizer, so `vite dev` serves `tsc.wasm`. Without the plugin, add `optimizeDeps: { exclude: ['@typescript/typescript-wasip1-wasm'] }`.
-- A page that never imports `typeshade/wasm` gets no `tsc.wasm` in its build. Compiling at build time with `typeshade/vite` stays the production default.
+- A page that never imports `typeshade/wasm` gets no `tsc.wasm` in its build.
 - `tsc.wasm` is 53.7 MB, 13.5 MB with gzip. A page with a Content Security Policy needs `'wasm-unsafe-eval'` in `script-src`.
 - The wasm build costs memory. Measured in Node 22 on 2026-12-21: the process grew by about 200 MB at the start and to about 1 GB after 20 gallery compiles. The reactor's own memory stayed at 35 MB; the rest is the machine code that V8 compiles from the 53.7 MB module. Run `compile()` and the language service in one Worker, or compile the `WebAssembly.Module` once and post it to each Worker for `initCompiler(module)`.
 - A synchronous request cannot be interrupted. To stop a long compile, call `worker.terminate()`.
