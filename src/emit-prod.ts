@@ -34,6 +34,7 @@ import {
   type InlineOpaque,
   type InlineDecision,
 } from './core/passes/force-inline.js';
+import { settleConstExprs } from './core/passes/const-expr.js';
 
 export type { EmitPlugin, EmitOptions } from './core/emit.js';
 export { minifyShaderText, type MinifyOptions } from './core/emit-minify.js';
@@ -226,8 +227,10 @@ export function inline(opts?: {
   const opaque = opts?.opaque ?? 'keep';
   return {
     name: 'inline',
-    transformIR: (m) =>
-      inlineModule(m, opaque, { maxGrowth: opts?.maxGrowth, report: opts?.report }),
+    transformIR: (m) => {
+      const flat = inlineModule(m, opaque, { maxGrowth: opts?.maxGrowth, report: opts?.report });
+      return flat === m ? m : settleConstExprs(flat);
+    },
   };
 }
 
