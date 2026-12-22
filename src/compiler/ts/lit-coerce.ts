@@ -1,7 +1,7 @@
 // Implements: Rule 5.1 (docs/language-design.md; traced in reqs/).
 
 import { logicalTypeKey as typeKey } from './optional.js';
-import ts from 'typescript';
+import type ts from 'typescript';
 import type { Expr } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import { isF64 } from '../../core/ir/types.js';
@@ -22,7 +22,8 @@ import { foldNumericLit } from './fold-numeric-lit.js';
 import { selectArmNodes, stripParens } from './select-arms.js';
 import { outOfRangeInArithmetic } from './out-of-range-arithmetic.js';
 import { fitsTarget, intLiteralRangeMessage, isIntScalar } from './int-range.js';
-import { retargetF64DeclaredLit, statesType } from './written-literal.js';
+import { retargetF64DeclaredLit } from './written-literal.js';
+import { retargetWrittenIntLit } from './retarget-written-int-lit.js';
 export {
   fitsTarget,
   foldNumericLit,
@@ -544,19 +545,6 @@ export function retargetIntLit(expr: Expr, node: ts.Expression, peer: ShaderType
     return { op: 'lit', type: peer, value: abstract.value };
   }
   return retargetWrittenIntLit(expr, node, peer);
-}
-
-function retargetWrittenIntLit(expr: Expr, node: ts.Expression, peer: ShaderType): Expr {
-  const folded = foldNumericLit(expr);
-  if (folded.op !== 'lit' || typeof folded.value !== 'number') return folded;
-  if (!isIntScalar(peer)) return folded;
-  if (statesType(node)) return folded;
-  if (!isIntegerLiteralNode(node) && folded === expr) return folded;
-  if (!isIntegerLiteralNode(node) && !Number.isInteger(folded.value)) return folded;
-  if (!isIntegerLiteralNode(node) && expr.op !== 'unop' && expr.op !== 'binop') return folded;
-  if (!isIntegerLiteralNode(node) && expr.op === 'lit') return folded;
-  if (!fitsTarget(folded.value, peer)) return expr;
-  return { op: 'lit', type: peer, value: folded.value };
 }
 
 export function retargetIntLitCtx(
