@@ -7,9 +7,9 @@ export const CANVAS_AND_COLOR_TARGET_ROWS: readonly Row[] = [
     name: '`GPUCanvasConfiguration.device`',
     covers: ['GPUCanvasConfiguration.device'],
     evidence:
-      'src/runtime/runtime.ts#PassTargets.color; src/runtime/host/draw.ts#painterFor~"as GpuCanvasContext"; src/runtime/host/draw-painters.ts#webgpuPainter~"ctx.configure("; src/runtime/runtime.ts#RuntimeOptions',
+      'src/runtime/runtime.ts#PassTargets.color; src/runtime/host/draw.ts#painterFor~"as GpuCanvasContext"; src/runtime/host/draw-painters.ts#webgpuPainter~"ctx.configure("; src/runtime/device/types.ts#DeviceOptions',
     webgpu: raw(
-      'createRuntime({ device })',
+      'createDevice({ device })',
       'the host configures its context; the call layer configures an opaque one (Rule 8.24)',
     ),
     webgl2: na('WebGL2 has no configure(); the WebGL2 context is the device (table D)'),
@@ -20,9 +20,9 @@ export const CANVAS_AND_COLOR_TARGET_ROWS: readonly Row[] = [
     name: '`GPUCanvasConfiguration.format`',
     covers: ['GPUCanvasConfiguration.format'],
     evidence:
-      'src/runtime/runtime.ts#PassTargets.color; src/runtime/host/draw.ts#painterFor~"as GpuCanvasContext"; src/runtime/host/draw-painters.ts#webgpuPainter~"ctx.configure("; src/runtime/runtime.ts#RuntimeOptions.device',
+      'src/runtime/runtime.ts#PassTargets.color; src/runtime/host/draw.ts#painterFor~"as GpuCanvasContext"; src/runtime/host/draw-painters.ts#webgpuPainter~"ctx.configure("; src/runtime/device/types.ts#DeviceOptions',
     webgpu: raw(
-      'createRuntime({ device })',
+      'createDevice({ device })',
       'the host configures its context; the call layer configures an opaque one (Rule 8.24)',
     ),
     webgl2: na('WebGL2 has no canvas configuration; its context attributes are table D'),
@@ -33,9 +33,9 @@ export const CANVAS_AND_COLOR_TARGET_ROWS: readonly Row[] = [
     name: '`GPUCanvasConfiguration.usage`',
     covers: ['GPUCanvasConfiguration.usage'],
     evidence:
-      'src/runtime/runtime.ts#PassTargets.color; src/runtime/host/draw.ts#painterFor~"as GpuCanvasContext"; src/runtime/host/draw-painters.ts#webgpuPainter~"ctx.configure("; src/runtime/runtime.ts#RuntimeOptions.device',
+      'src/runtime/runtime.ts#PassTargets.color; src/runtime/host/draw.ts#painterFor~"as GpuCanvasContext"; src/runtime/host/draw-painters.ts#webgpuPainter~"ctx.configure("; src/runtime/device/types.ts#DeviceOptions',
     webgpu: raw(
-      'createRuntime({ device })',
+      'createDevice({ device })',
       'the host configures its context; the call layer configures an opaque one (Rule 8.24)',
     ),
     webgl2: na('WebGL2 has no canvas configuration; its context attributes are table D'),
@@ -46,9 +46,9 @@ export const CANVAS_AND_COLOR_TARGET_ROWS: readonly Row[] = [
     name: '`GPUCanvasConfiguration.viewFormats`',
     covers: ['GPUCanvasConfiguration.viewFormats'],
     evidence:
-      'src/runtime/runtime.ts#PassTargets.color; src/runtime/host/draw.ts#painterFor~"as GpuCanvasContext"; src/runtime/host/draw-painters.ts#webgpuPainter~"ctx.configure("; src/runtime/runtime.ts#RuntimeOptions.device',
+      'src/runtime/runtime.ts#PassTargets.color; src/runtime/host/draw.ts#painterFor~"as GpuCanvasContext"; src/runtime/host/draw-painters.ts#webgpuPainter~"ctx.configure("; src/runtime/device/types.ts#DeviceOptions',
     webgpu: raw(
-      'createRuntime({ device })',
+      'createDevice({ device })',
       'the host configures its context; the call layer configures an opaque one (Rule 8.24)',
     ),
     webgl2: na('WebGL2 has no canvas configuration; its context attributes are table D'),
@@ -61,11 +61,11 @@ export const CANVAS_AND_COLOR_TARGET_ROWS: readonly Row[] = [
     evidence:
       'src/runtime/runtime.ts#PassTargets.color; src/runtime/host/draw.ts#painterFor~"as GpuCanvasContext"; src/runtime/host/draw-painters.ts#webgpuPainter~"ctx.configure("; src/runtime/runtime/is-webgl2.ts#isWebGl2',
     webgpu: raw(
-      'createRuntime({ device })',
+      'createDevice({ device })',
       'the host configures its context; the call layer configures an opaque one (Rule 8.24)',
     ),
     webgl2: andGap(
-      raw('createRuntime({ device })', 'the host sets drawingBufferColorSpace on its own context'),
+      raw('createDevice({ device })', 'the host sets drawingBufferColorSpace on its own context'),
       8,
       'the drawing-buffer colour space is a context property the host sets (table D)',
       639,
@@ -77,9 +77,9 @@ export const CANVAS_AND_COLOR_TARGET_ROWS: readonly Row[] = [
     name: '`GPUCanvasConfiguration.toneMapping`',
     covers: ['GPUCanvasConfiguration.toneMapping'],
     evidence:
-      'src/runtime/runtime.ts#PassTargets.color; src/runtime/host/draw.ts#painterFor~"as GpuCanvasContext"; src/runtime/host/draw-painters.ts#webgpuPainter~"ctx.configure("; src/runtime/runtime.ts#RuntimeOptions.device',
+      'src/runtime/runtime.ts#PassTargets.color; src/runtime/host/draw.ts#painterFor~"as GpuCanvasContext"; src/runtime/host/draw-painters.ts#webgpuPainter~"ctx.configure("; src/runtime/device/types.ts#DeviceOptions',
     webgpu: raw(
-      'createRuntime({ device })',
+      'createDevice({ device })',
       'the host configures its context; the call layer configures an opaque one (Rule 8.24)',
     ),
     webgl2: na('WebGL2 has no canvas configuration; its context attributes are table D'),
@@ -92,12 +92,12 @@ export const CANVAS_AND_COLOR_TARGET_ROWS: readonly Row[] = [
     evidence:
       'src/runtime/runtime.ts#PassTargets.color; src/runtime/host/draw.ts#painterFor~"as GpuCanvasContext"; src/runtime/host/draw-painters.ts#webgpuPainter~"ctx.configure("; src/runtime/runtime/is-webgl2.ts#isWebGl2; src/runtime/host/draw.ts#painterFor~"premultipliedAlpha: false"',
     webgpu: raw(
-      'createRuntime({ device })',
+      'createDevice({ device })',
       'the host configures its context; the call layer configures an opaque one (Rule 8.24)',
     ),
     webgl2: andGap(
       raw(
-        'createRuntime({ device })',
+        'createDevice({ device })',
         'the host sets alpha or premultipliedAlpha on its own context',
       ),
       8,
@@ -110,9 +110,8 @@ export const CANVAS_AND_COLOR_TARGET_ROWS: readonly Row[] = [
     kind: 'WebGPU dictionary member',
     name: '`GPUCanvasToneMapping.mode`',
     covers: ['GPUCanvasToneMapping.mode'],
-    evidence:
-      'src/runtime/runtime.ts#PassTargets.color; src/runtime/runtime.ts#RuntimeOptions.device',
-    webgpu: raw('createRuntime({ device })', 'host-configured context'),
+    evidence: 'src/runtime/runtime.ts#PassTargets.color; src/runtime/device/types.ts#DeviceOptions',
+    webgpu: raw('createDevice({ device })', 'host-configured context'),
     webgl2: na('WebGL2 has no tone mapping of a context'),
   },
   {

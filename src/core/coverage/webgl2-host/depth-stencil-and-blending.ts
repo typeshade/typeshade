@@ -56,8 +56,8 @@ export const DEPTH_STENCIL_AND_BLENDING_ROWS: readonly Row[] = [
     webgpu: gap(1, 'unclippedDepth (depth clamp)', 632),
     webgl2: andGap(
       raw(
-        'Runtime.device',
-        'the host enables the clamp on rt.device; the runtime sets and resets none',
+        'Device.native',
+        'the host enables the clamp on device.native; the runtime sets and resets none',
       ),
       1,
       'depth clamp has no typed form',
