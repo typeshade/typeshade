@@ -14,6 +14,7 @@ type AnyAl = any;
 type UnknownAl = unknown;
 const outer = vec2(1., 2.);
 class P { t = vec2(1., 2.); }
+class P2 { constructor(public x: f32) {} }
 function dec(x: f32): (...a: any[]) => void { return () => {}; }
 function isA<T>(x: T) { return x instanceof A; }
 function saysA<T>(x: T): x is T & A { return x instanceof A; }
@@ -209,6 +210,13 @@ const CLASSES = [
   'class D5 { m<Q>(@dec(outer.x) outer: Q): f32 { return 1.; } }',
   'function d6<Q>(q: Q): f32 { class C extends P { static t: Q; m(): f32 { return this.t.x; } } return new C().m(); }',
   'class D7<Q> { static t: f32; constructor(public t: Q) {} m(): f32 { return this.t.x; } }',
+  'function e0<Q>(r: Q): f32 { function h(r: P2): f32 { const o = { [r.x]: 1. }; return 1.; } return 1.; }',
+  'function e1<Q>(r: Q): f32 { const h = (r: P2): f32 => { const o = { [r.x]: 1. }; return 1.; }; return 1.; }',
+  'function e2<Q>(r: Q, o: any): f32 { function h(r: P2): f32 { const { [r.x]: z } = o; return 1.; } return 1.; }',
+  'function e3<Q>(r: Q): f32 { function h(r: P2): f32 { @dec(r.x) class C {} return 1.; } return 1.; }',
+  'function e4<Q>(r: P2): f32 { class C { [r.x]<Q>(r: Q): f32 { return 1.; } } return 1.; }',
+  'function e5<Q>(r: P2): f32 { const o = { [r.x]<Q>(r: Q): f32 { return 1.; } }; return 1.; }',
+  'function e6<Q>(r: Q): f32 { const o = { [r.x]: 1. }; return 1.; }',
 ];
 
 const CODES: ReadonlySet<unknown> = new Set([2339, 2313]);

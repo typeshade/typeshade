@@ -87,13 +87,11 @@ export function declarationAt(
 ): ts.Node | 'unclear' | undefined {
   const declared = (scopes.get(name) ?? []).filter((d) => d.spaces.includes(space));
   if (declared.length === 0) return undefined;
-  let isOutside = false;
+  const outside = new Set<ts.Node>();
   for (let n: ts.Node | undefined = at.parent; n !== undefined; n = n.parent) {
-    if (ts.isDecorator(n) || ts.isComputedPropertyName(n)) isOutside = true;
-    if (isOutside) {
-      if (ts.isFunctionLike(n) || ts.isClassElement(n)) isOutside = false;
-      continue;
-    }
+    if (ts.isDecorator(n) || ts.isComputedPropertyName(n))
+      outside.add(ts.isParameter(n.parent) ? n.parent.parent : n.parent);
+    if (outside.has(n)) continue;
     const isBody = space === 'value' && ts.isBlock(n) && ts.isFunctionLike(n.parent);
     const here = declared.filter((d) => d.scope === n || (isBody && d.scope === n!.parent));
     if (here.length === 1) return here[0]!.node;
