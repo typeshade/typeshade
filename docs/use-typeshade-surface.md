@@ -1073,10 +1073,12 @@ which clamp to the largest integers an `f32` holds in the target's range and tur
 every source but NaN converts the same way on every target, and nothing needs clamping first. An
 integer source is reinterpreted as it was.
 
-The writer leaves the helper out where the compiler proves that the source is a number in the
-target's range: `u32(f32(i) * 0.5)` with a counter `i` of a `for` loop is `uint((float(i) * 0.5))`.
-A value that a varying, a uniform or a texture gives can be NaN, and a `clamp` does not remove a
-NaN, so `u32(clamp(uv.x, 0., 9.))` keeps the helper.
+The writer leaves the helper out of a scalar conversion where the compiler proves that the source
+is a number in the target's range: `u32(f32(i) * 0.5)` with a counter `i` of a `for` loop is
+`uint((float(i) * 0.5))`. A value that a varying, a uniform or a texture gives can be NaN, and a
+`clamp` does not remove a NaN, so `u32(clamp(uv.x, 0., 9.))` keeps the helper. So do a vector
+conversion, a conversion under `floatPrecision: 'mediump'`, and each one of `emitGlslFragment`,
+whose host states the precision.
 
 A NaN source has no one answer: WGSL leaves its conversion indeterminate. The oracle and the GLSL
 writer give 0, and the WebGPU adapter the compile gate uses gave `i32(NaN)` the least `i32` and
@@ -3156,7 +3158,8 @@ amount included, so no form is refused (change 0168, Rule 7.4). `x << 40` is `x 
 vector amount. At module scope the amount folds the same way: `const K: i32 = 1 << 40` is 256,
 `const K: i32 = 1 << -1` is -2147483648 and `const K: u32 = u32(3) >> 32` is 3. A run-time amount
 passes, and the GLSL writer masks it the way WGSL does, `x << (n & 31u)`, so `x << n` with `n` at 32
-is `x` on every target (Rule 11.12).
+is `x` on every target (Rule 11.12). An amount that the compiler proves below 32 needs no mask:
+`x << (n & 15)` stays as written.
 
 **A division or remainder by a constant zero compiles.** WGSL makes a constant divisor of zero a
 shader-creation error, and gives a run-time divisor that is zero a value. The compiler gives the

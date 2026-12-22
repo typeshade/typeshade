@@ -6,7 +6,7 @@ import {
   elemOf,
   rangeOfExpr,
   rangeOfType,
-  readsItsArguments,
+  writesNoArgument,
   type ValueRange,
 } from './value-range.js';
 
@@ -40,7 +40,7 @@ function writtenNames(
   const seeCall = (e: Expr): void => {
     if (e.op !== 'call') return;
     const callee = funcs.get(e.fn);
-    if (callee === undefined && readsItsArguments(e.fn)) return;
+    if (callee === undefined && writesNoArgument(e.fn)) return;
     e.args.forEach((a, i) => {
       if (callee === undefined || callee.params[i]?.mode === 'inout') add(a);
     });
@@ -71,13 +71,17 @@ function settles(bop: BinOp, a: ValueRange, b: ValueRange | undefined): boolean 
   return b.lo >= 1 || b.hi <= -2 || (b.hi <= -1 && a.lo > -2147483648);
 }
 
-export function settleIntegers(m: ModuleDecl): ModuleDecl {
+export function settleIntegers(m: ModuleDecl, fullPrecision: boolean): ModuleDecl {
   const funcs = new Map(m.funcs.map((f) => [f.name, f]));
   const declared: ReadonlySet<string> = new Set(funcs.keys());
   const consts = new Map<string, ValueRange>();
 
   const rangeIn = (e: Expr, ranges: Ranges): ValueRange | undefined =>
-    rangeOfExpr(e, (n) => (n.op === 'constref' ? consts : ranges).get(n.name), declared);
+    rangeOfExpr(e, {
+      ofName: (n) => (n.op === 'constref' ? consts : ranges).get(n.name),
+      declared,
+      fullPrecision,
+    });
 
   for (const c of m.consts) {
     if (elemOf(c.type) === undefined) continue;
@@ -173,7 +177,7 @@ export function settleIntegers(m: ModuleDecl): ModuleDecl {
     const c = loop.cond;
     if (type === undefined || init.init === undefined || step === undefined || step < 1)
       return unknown;
-    if (writtenNames(loop.body, funcs).has(init.name)) return unknown;
+    if (writtenNames([...loop.body, { s: 'call', expr: c }], funcs).has(init.name)) return unknown;
     if (c.op !== 'compare' || (c.cop !== '<' && c.cop !== '<=')) return unknown;
     if (c.a.op !== 'varref' || c.a.name !== init.name) return unknown;
     const start = rangeIn(init.init, outer);

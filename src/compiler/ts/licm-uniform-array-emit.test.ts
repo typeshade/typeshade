@@ -124,6 +124,6 @@ export function fs(position: builtin<"position">): vec4 {
   return shade(sc, 3, position);
 }`);
     expect(glsl).not.toMatch(/Light\[4\] _licm/);
-    expect(glsl).toContain('lit(su.lights[_irem(i, 4)], p)');
+    expect(glsl).toContain('lit(su.lights[(i % 4)], p)');
   });
 });

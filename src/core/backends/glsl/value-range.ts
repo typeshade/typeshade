@@ -7,7 +7,11 @@ export interface ValueRange {
   readonly hi: number;
 }
 
-export type RangeOfName = (e: Expr & { op: 'varref' | 'constref' }) => ValueRange | undefined;
+export interface RangeFacts {
+  readonly ofName: (e: Expr & { op: 'varref' | 'constref' }) => ValueRange | undefined;
+  readonly declared: ReadonlySet<string>;
+  readonly fullPrecision: boolean;
+}
 
 type Elem = 'i32' | 'u32' | 'f32';
 
@@ -18,6 +22,7 @@ const TYPE_RANGE: Readonly<Record<'i32' | 'u32', ValueRange>> = {
 
 const FLOAT_ERROR = 2 ** -20;
 const FLOAT_LIMIT = 1e38;
+const SMALLEST_NORMAL = 2 ** -126;
 const SMALLEST_DIVISOR = 1e-30;
 
 export function elemOf(t: ShaderType): Elem | undefined {
@@ -30,9 +35,17 @@ export function rangeOfType(t: ShaderType): ValueRange | undefined {
   return elem === undefined || elem === 'f32' ? undefined : TYPE_RANGE[elem];
 }
 
+const largest = (r: ValueRange): number => Math.max(Math.abs(r.lo), Math.abs(r.hi));
+
+const flushed = (r: ValueRange): ValueRange => ({
+  lo: r.lo > 0 && r.lo < SMALLEST_NORMAL ? 0 : r.lo,
+  hi: r.hi < 0 && r.hi > -SMALLEST_NORMAL ? 0 : r.hi,
+});
+
 function exactly(elem: Elem, value: number): ValueRange | undefined {
-  const held = elem === 'f32' ? Math.fround(value) : value;
-  return Math.abs(held) <= FLOAT_LIMIT ? { lo: held, hi: held } : undefined;
+  return elem === 'f32'
+    ? rounded({ lo: Math.fround(value), hi: Math.fround(value) }, 0)
+    : { lo: value, hi: value };
 }
 
 const within = (r: ValueRange, elem: 'i32' | 'u32'): ValueRange =>
@@ -48,11 +61,9 @@ const corners = (a: ValueRange, b: ValueRange, f: (x: number, y: number) => numb
   return { lo: Math.min(...at), hi: Math.max(...at) };
 };
 
-const largest = (r: ValueRange): number => Math.max(Math.abs(r.lo), Math.abs(r.hi));
-
 function rounded(r: ValueRange, error: number): ValueRange | undefined {
   const out = { lo: r.lo - error, hi: r.hi + error };
-  return largest(out) <= FLOAT_LIMIT ? out : undefined;
+  return largest(out) <= FLOAT_LIMIT ? flushed(out) : undefined;
 }
 
 function scaledError(r: ValueRange): ValueRange | undefined {
@@ -159,24 +170,20 @@ const BUILTIN_RANGE: Readonly<
 
 const CONVERSIONS: ReadonlySet<string> = new Set(['i32', 'u32', 'f32']);
 
-export const readsItsArguments = (fn: string): boolean =>
+export const writesNoArgument = (fn: string): boolean =>
   CONVERSIONS.has(fn) || Object.hasOwn(BUILTIN_RANGE, fn);
 
-export function rangeOfExpr(
-  e: Expr,
-  ofName: RangeOfName,
-  declared: ReadonlySet<string>,
-): ValueRange | undefined {
-  const of = (x: Expr): ValueRange | undefined => rangeOfExpr(x, ofName, declared);
+export function rangeOfExpr(e: Expr, facts: RangeFacts): ValueRange | undefined {
+  const of = (x: Expr): ValueRange | undefined => rangeOfExpr(x, facts);
   const elem = elemOf(e.type);
-  if (elem === undefined) return undefined;
+  if (elem === undefined || (elem === 'f32' && !facts.fullPrecision)) return undefined;
   const known = ((): ValueRange | undefined => {
     switch (e.op) {
       case 'lit':
         return typeof e.value === 'number' ? exactly(elem, e.value) : undefined;
       case 'varref':
       case 'constref':
-        return ofName(e);
+        return facts.ofName(e);
       case 'unop': {
         const a = of(e.a);
         if (a === undefined) return undefined;
@@ -205,7 +212,7 @@ export function rangeOfExpr(
         return parts.reduce((a, b) => a && b && hull(a, b));
       }
       case 'call': {
-        if (declared.has(e.fn)) return undefined;
+        if (facts.declared.has(e.fn)) return undefined;
         const args = e.args.map(of);
         if (!args.every((a) => a !== undefined)) return undefined;
         if (CONVERSIONS.has(e.fn))

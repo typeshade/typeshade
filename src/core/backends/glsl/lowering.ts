@@ -30,7 +30,11 @@ export function glslBindingNames(m: ModuleDecl): ReadonlyMap<string, string> {
   return new Map([...spellingsOf(m).glsl.bindings].map(([written, emitted]) => [emitted, written]));
 }
 
-export function lowerForGlsl(authored: ModuleDecl, opts?: GlslEmitOptions): ModuleDecl {
+export function lowerForGlsl(
+  authored: ModuleDecl,
+  opts?: GlslEmitOptions,
+  ownsPrecision = true,
+): ModuleDecl {
   const plan = spellingsOf(authored);
   let m = lowerSubgroupsToOneLane(authored);
   m = renamePredeclaredFunctions(m, 'glsl');
@@ -67,8 +71,9 @@ export function lowerForGlsl(authored: ModuleDecl, opts?: GlslEmitOptions): Modu
   // eslint-disable-next-line @typescript-eslint/no-deprecated -- preserve the deprecated option's existing loose-uniform contract.
   const blocks = opts?.emulateCompute ? plugged : lowerBareUniforms(plugged, plan.glsl);
   const legalized = hoistDiscardingCtorArgs(lowerUniformBlockValues(blocks));
+  const written = lowerSwitchContinues(smoothstepEqualEdges(selectAsMix(legalized)));
   return inheritSpellings(
-    settleIntegers(lowerSwitchContinues(smoothstepEqualEdges(selectAsMix(legalized)))),
+    ownsPrecision ? settleIntegers(written, opts?.floatPrecision !== 'mediump') : written,
     authored,
   );
 }

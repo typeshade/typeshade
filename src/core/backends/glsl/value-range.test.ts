@@ -3,7 +3,7 @@ import { describe, expect, it } from 'bun:test';
 import type { BinOp, Expr } from '../../ir/nodes.js';
 import { f32T, i32T, u32T } from '../../ir/types.js';
 import { intDiv, intRem } from '../../scalar-arith.js';
-import { rangeOfExpr, type ValueRange } from './value-range.js';
+import { rangeOfExpr, type RangeFacts, type ValueRange } from './value-range.js';
 
 const wrap = (n: bigint, kind: 'i32' | 'u32'): number =>
   Number(kind === 'i32' ? BigInt.asIntN(32, n) : BigInt.asUintN(32, n));
@@ -45,7 +45,11 @@ const samples = ({ lo, hi }: ValueRange, ends: readonly number[]): number[] => [
   ...ends.filter((v) => v > lo && v < hi),
 ];
 
-const NONE: ReadonlySet<string> = new Set();
+const facts = (
+  ofName: RangeFacts['ofName'],
+  declared: readonly string[] = [],
+  fullPrecision = true,
+): RangeFacts => ({ ofName, declared: new Set(declared), fullPrecision });
 
 describe('the range of an integer expression holds every value it computes', () => {
   for (const kind of ['i32', 'u32'] as const)
@@ -64,7 +68,10 @@ describe('the range of an integer expression holds every value it computes', () 
         const outside: string[] = [];
         for (const a of intervals)
           for (const b of intervals) {
-            const r = rangeOfExpr(e, (n) => (n.name === 'a' ? a : b), NONE)!;
+            const r = rangeOfExpr(
+              e,
+              facts((n) => (n.name === 'a' ? a : b)),
+            )!;
             for (const x of samples(a, ends))
               for (const y of samples(b, ends)) {
                 const v = evaluated(bop, x, y, kind);
@@ -82,23 +89,72 @@ describe('the range of a float expression', () => {
 
   it('is unknown for a source of no known range, since it can be a NaN', () => {
     const clamped: Expr = { op: 'call', type: f32T, fn: 'clamp', args: [x, lit(0), lit(9)] };
-    expect(rangeOfExpr(clamped, () => undefined, NONE)).toBeUndefined();
+    expect(
+      rangeOfExpr(
+        clamped,
+        facts(() => undefined),
+      ),
+    ).toBeUndefined();
   });
 
   it('is unknown for a call of a function the module declares under a builtin name', () => {
     const floored: Expr = { op: 'call', type: f32T, fn: 'floor', args: [lit(2.5)] };
-    expect(rangeOfExpr(floored, () => undefined, NONE)).toEqual({ lo: 2, hi: 2 });
-    expect(rangeOfExpr(floored, () => undefined, new Set(['floor']))).toBeUndefined();
+    expect(
+      rangeOfExpr(
+        floored,
+        facts(() => undefined),
+      ),
+    ).toEqual({ lo: 2, hi: 2 });
+    expect(
+      rangeOfExpr(
+        floored,
+        facts(() => undefined, ['floor']),
+      ),
+    ).toBeUndefined();
   });
 
   it('does not claim that a difference with an error is at or above zero', () => {
     const difference: Expr = { op: 'binop', type: f32T, bop: '-', a: x, b: x };
-    const r = rangeOfExpr(difference, () => ({ lo: 5, hi: 5 }), NONE)!;
+    const r = rangeOfExpr(
+      difference,
+      facts(() => ({ lo: 5, hi: 5 })),
+    )!;
     expect(r.lo).toBeLessThan(0);
   });
 
   it('is unknown for a quotient by a range that holds zero', () => {
     const quotient: Expr = { op: 'binop', type: f32T, bop: '/', a: lit(1), b: x };
-    expect(rangeOfExpr(quotient, () => ({ lo: 0, hi: 5 }), NONE)).toBeUndefined();
+    expect(
+      rangeOfExpr(
+        quotient,
+        facts(() => ({ lo: 0, hi: 5 })),
+      ),
+    ).toBeUndefined();
+  });
+
+  it('reaches zero where a product or a literal is below the least normal f32', () => {
+    const tiny: Expr = { op: 'binop', type: f32T, bop: '*', a: x, b: lit(1e-24) };
+    const up: Expr = { op: 'call', type: f32T, fn: 'ceil', args: [tiny] };
+    expect(
+      rangeOfExpr(
+        up,
+        facts(() => ({ lo: 1e-24, hi: 8e-24 })),
+      )!.lo,
+    ).toBe(0);
+    expect(
+      rangeOfExpr(
+        lit(1e-40),
+        facts(() => undefined),
+      )!.lo,
+    ).toBe(0);
+  });
+
+  it('is unknown where the emit does not declare full precision', () => {
+    expect(
+      rangeOfExpr(
+        lit(1),
+        facts(() => undefined, [], false),
+      ),
+    ).toBeUndefined();
   });
 });
