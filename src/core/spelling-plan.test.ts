@@ -480,14 +480,44 @@ describe('a name that two kinds of declaration share (issue #2577)', () => {
       }),
     );
     for (const target of [plan.wgsl, plan.glsl]) {
-      expect(valuesOf(target)).toEqual([target.consts.get('A_K')!]);
+      expect([...target.consts]).toEqual([['A_K', 'A_K_']]);
+      expect(valuesOf(target)).toEqual(['A_K_']);
     }
+  });
+
+  it('respells the function and the struct beside a binding that the host names', () => {
+    const plan = planSpellings(
+      moduleOf({
+        structs: [struct],
+        funcs: [helper('A_K')],
+        bindings: [
+          { name: 'A_K', group: 0, binding: 0, space: 'uniform', owner: 'host', type: f32T },
+        ],
+      }),
+    );
+    for (const target of [plan.wgsl, plan.glsl]) {
+      const names = ['A_K', target.structs.get('A_K'), target.funcs.get('A_K')];
+      expect(new Set(names).size).toBe(3);
+      expect(names).not.toContain(undefined);
+    }
+  });
+
+  it('respells the constant beside an entry point on WGSL, and not on GLSL', () => {
+    const plan = planSpellings(
+      moduleOf({
+        consts: [constOf('A_K')],
+        funcs: [{ ...helper('A_K'), attrs: ['@fragment'], stage: 'fragment' }],
+      }),
+    );
+    expect([...plan.wgsl.consts]).toEqual([['A_K', 'A_K_']]);
+    expect(plan.glsl.consts.size).toBe(0);
   });
 
   it('respells the function alone beside a constant', () => {
     const plan = planSpellings(moduleOf({ consts: [constOf('A_K')], funcs: [helper('A_K')] }));
     for (const target of [plan.wgsl, plan.glsl]) {
-      expect(valuesOf(target)).toEqual([target.funcs.get('A_K')!]);
+      expect([...target.funcs]).toEqual([['A_K', 'A_K_']]);
+      expect(valuesOf(target)).toEqual(['A_K_']);
     }
   });
 });

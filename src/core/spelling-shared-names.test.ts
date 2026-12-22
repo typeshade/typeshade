@@ -175,6 +175,39 @@ describe('a name that the host reads keeps its spelling (issue #2577, Rule 3.2)'
     }
   });
 
+  it('for an entry point beside a class of a namespace and beside a static field', () => {
+    for (const [declared, use] of [
+      ['namespace A { export class K { v: f32 = 4.; } }', 'const k = new A.K(); k.v += uv.x;'],
+      ['class A { static K: f32 = 6.; }', 'A.K = A.K + uv.x;'],
+    ] as const) {
+      const { result } = bothTake(
+        `"use typeshade"\n${declared}\n` +
+          `@fragment export function A_K(uv: location<0, vec2>): vec4 { ${use} return vec4(${use.includes('new') ? 'k.v' : 'A.K'}); }\n`,
+      );
+      const names = declaredIn(result.wgsl!, WGSL_DECLARATION);
+      expect(names).toEqual([...new Set(names)]);
+      expect(names).toContain('A_K_');
+      expect(result.wgsl).toMatch(/@fragment\s+fn A_K\(/);
+    }
+  });
+
+  it('for an override beside a function of a namespace and beside a class', () => {
+    for (const [declared, use] of [
+      [`namespace A { export function K(y: f32): f32 { ${loop('y')} } }`, 'A.K(x)'],
+      ['namespace A { export class K { v: f32 = 4.; } }', 'k.v'],
+    ] as const) {
+      const { result } = bothTake(
+        `"use typeshade"\ndeclare const A_K: override<f32>;\n${declared}\n` +
+          `${fragment(`${use === 'k.v' ? 'const k = new A.K(); k.v += x;' : ''} return vec4(A_K + ${use});`)}\n`,
+        { allowedWarnings: [NO_LIBRARY_WARNING] },
+      );
+      const names = declaredIn(result.wgsl!, WGSL_DECLARATION);
+      expect(names).toEqual([...new Set(names)]);
+      expect(names).toContain('A_K_');
+      expect(result.wgsl).toMatch(/override A_K:/);
+    }
+  });
+
   it('for a binding whose struct has the name of a constant or of a function', () => {
     for (const member of [
       'export const K: f32 = 2.;',
