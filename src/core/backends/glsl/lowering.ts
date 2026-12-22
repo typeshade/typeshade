@@ -17,9 +17,10 @@ import { lowerGlobalPlaceArguments } from '../glsl-global-places.js';
 import { readLocalsInPlace } from '../../passes/local-places.js';
 import { lowerHostLooseBlocks } from './host-loose-blocks.js';
 import { lowerComputeToFragment } from './compute-lowering.js';
+import { moveLocalPlaces } from './moved-locals.js';
 import { lowerStorageToDataTexture } from './storage-emulation.js';
 import { glslEs300Backend } from './backend.js';
-import { evaluateBitConstants } from './bit-constants.js';
+import { settleConstantInitializers } from './constant-initializers.js';
 import type { GlslEmitOptions } from './options.js';
 
 export function glslEntryName(m: ModuleDecl, name: string | undefined): string | undefined {
@@ -68,7 +69,11 @@ export function lowerForGlsl(authored: ModuleDecl, opts?: GlslEmitOptions): Modu
   const blocks = opts?.emulateCompute ? plugged : lowerBareUniforms(plugged, plan.glsl);
   const legalized = hoistDiscardingCtorArgs(lowerUniformBlockValues(blocks));
   return inheritSpellings(
-    evaluateBitConstants(lowerSwitchContinues(smoothstepEqualEdges(selectAsMix(legalized)))),
+    moveLocalPlaces(
+      lowerSwitchContinues(
+        smoothstepEqualEdges(selectAsMix(settleConstantInitializers(legalized))),
+      ),
+    ),
     authored,
   );
 }

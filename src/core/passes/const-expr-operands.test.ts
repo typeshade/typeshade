@@ -145,6 +145,31 @@ describe('an integer builtin over constants is a constant the pass evaluates', (
     );
   });
 
+  it('a conversion between integer vectors keeps the bits', () => {
+    const x = param('x', vec2iT);
+    const zeros = (b: number): Expr => ({
+      op: 'construct',
+      type: vec2iT,
+      args: [vec2u(0, b)],
+    });
+    const settled = settleBody(
+      vec2iT,
+      [{ s: 'return', expr: bin('/', x, zeros(4294967295)) }],
+      [],
+      vec2iT,
+    );
+    expect(settled).toEqual([
+      {
+        s: 'return',
+        expr: bin('/', x, { op: 'construct', type: vec2iT, args: [i(1), i(-1)] }),
+      },
+    ]);
+    const kept: Stmt[] = [
+      { s: 'return', expr: bin('/', x, { op: 'construct', type: vec2iT, args: [vec2u(2, 3)] }) },
+    ];
+    expect(settleBody(vec2iT, kept, [], vec2iT)).toEqual(kept);
+  });
+
   it('a remainder of the most negative i32 by -1 is refused over a converted operand', () => {
     expect(settleSigned(bin('%', toI(u(2147483648)), i(-1)))).toEqual(i(0));
   });

@@ -4,9 +4,9 @@ import { describe, expect, it } from 'bun:test';
 import { bothTake } from '../../../testing/both-halves.js';
 import { compileModule } from '../../oracle.js';
 import { buildGlCompute } from '../../passes/gl-compute.js';
-import { BIT_HELPER_OF } from '../glsl-bits.js';
+import { GLSL_BIT_HELPERS, GLSL_INT_HELPERS } from '../../glsl-writer-names.js';
 
-const HELPER_CALL = new RegExp(`\\b(?:${Object.values(BIT_HELPER_OF).join('|')})\\(`);
+const HELPER_CALL = new RegExp(`\\b(?:${[...GLSL_BIT_HELPERS, ...GLSL_INT_HELPERS].join('|')})\\(`);
 
 const take = (declaration: string, read: string) =>
   bothTake(`"use typeshade";
@@ -40,9 +40,24 @@ const CASES: readonly (readonly [string, string, string, number])[] = [
   ['const K = extractBits(vec2i(6, 255), 0, 3);', 'K.y', 'const ivec2 K = ivec2(-2, -1);', -1],
   ['const A: i32 = 7;\nconst K = countOneBits(A);', 'K', 'const int K = 3;', 3],
   ['const K = f32(countOneBits(7));', 'K', 'const float K = float(3);', 3],
+  ['const K = countOneBits(7) % 2;', 'K', 'const int K = 1;', 1],
+  ['const K = i32(-7) % 3;', 'K', 'const int K = -1;', -1],
+  ['const K = extractBits(255, 0, 3) / -1;', 'K', 'const int K = 1;', 1],
+  ['const K = 7 / firstLeadingBit(-1);', 'K', 'const int K = -7;', -7],
+  ['const K = vec2i(7, 9) % vec2i(2, 2);', 'K.y', 'const ivec2 K = ivec2(1, 1);', 1],
+  [
+    'const K = countOneBits(vec3u(vec3i(-1, 2, 3)));',
+    'K.x',
+    'const uvec3 K = uvec3(32u, 1u, 2u);',
+    32,
+  ],
+  ['const K = i32(sqrt(49.0));', 'K', 'const int K = 7;', 7],
+  ['const K = u32(2.5);', 'K', 'const uint K = 2u;', 2],
+  ['const K = vec2i(vec2(-7.5, 3.5));', 'K.x', 'const ivec2 K = ivec2(-7, 3);', -7],
+  ['const F: f32 = 7.0;\nconst K = countOneBits(i32(F * 2.0));', 'K', 'const int K = 3;', 3],
 ];
 
-describe('a module constant over a bit builtin is a constant expression on GLSL (#2706)', () => {
+describe('a module constant that GLSL spells with a helper is a constant expression (#2706)', () => {
   it.each(CASES)('%s', (declaration, read, glsl, value) => {
     const result = take(declaration, read);
     expect(compileModule(result.module).fns['value']!()).toBe(value);
@@ -60,6 +75,42 @@ let K: i32 = countOneBits(7);
   });
 });
 
+const LIFTED: readonly (readonly [string, string, number])[] = [
+  ['i32(round(2.6))', 'K', 3],
+  ['i32(clamp(5.0, 1.0, 3.0))', 'K', 3],
+  ['i32(fract(2.5) * 10.0)', 'K', 5],
+  ['i32(radians(180.0))', 'K', 3],
+  ['countOneBits(i32(round(6.6)))', 'K', 3],
+  ['vec2i(round(vec2(2.6, 3.6)))', 'K.y', 4],
+  ['vec3i(cross(vec3(1.0, 0.0, 0.0), vec3(0.0, 1.0, 0.0)))', 'K.z', 1],
+];
+
+describe('a helper call whose value the writer does not know moves into the function', () => {
+  it.each(LIFTED)('%s', (initializer, read, value) => {
+    const result = take(`const K = ${initializer};`, read);
+    expect(compileModule(result.module).fns['value']!()).toBe(value);
+    const programs = [result.glsl!.fragment, buildGlCompute(result.module, 'cs').vertex];
+    for (const program of programs) {
+      expect(declarationOf(program, 'K')).toBe('');
+      expect(program).toMatch(HELPER_CALL);
+      const constants = program.split('\n').filter((line) => line.startsWith('const '));
+      expect(constants.filter((line) => HELPER_CALL.test(line))).toEqual([]);
+    }
+  });
+});
+
+describe('a constant that reads a moved constant moves with it', () => {
+  it('through a vector', () => {
+    const { module, glsl } = take(
+      'const K = vec2i(round(vec2(2.6, 3.6)));\nconst L = K + vec2i(1, 1);',
+      'L.y',
+    );
+    expect(compileModule(module).fns['value']!()).toBe(5);
+    expect(declarationOf(glsl!.fragment, 'K')).toBe('');
+    expect(declarationOf(glsl!.fragment, 'L')).toBe('');
+  });
+});
+
 describe('the neighbours keep their spelling', () => {
   it('WGSL keeps the call, which its const-expressions take', () => {
     expect(take('const K = countOneBits(7);', 'K').wgsl).toContain(
@@ -72,6 +123,11 @@ describe('the neighbours keep their spelling', () => {
 @fragment export function fs(p: builtin<"position">): vec4 { return vec4(f32(countOneBits(i32(p.x)))); }
 `).result;
     expect(glsl!.fragment).toMatch(HELPER_CALL);
+  });
+
+  it('an operator that GLSL takes in a constant expression stays', () => {
+    const { glsl } = take('const K = u32(9) / countOneBits(u32(7));', 'K');
+    expect(declarationOf(glsl!.fragment, 'K')).toBe('const uint K = (9u / 3u);');
   });
 
   it('a constant over a builtin that GLSL has keeps the call', () => {

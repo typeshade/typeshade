@@ -18,7 +18,7 @@ declare const ids: storage<array<u32>>;
 const setup = async () => {
   const r = compile(SOURCE);
   expect(r.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
-  const rt = new GlRuntimeImpl(fakeGl().gl, false);
+  const rt = new GlRuntimeImpl(fakeGl().gl);
   const pipeline = (await rt
     .load(packModule(r.module, { console: false }))
     .render({ vertex: 'vs', fragment: 'fs' })) as RenderPipeline;

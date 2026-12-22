@@ -4,8 +4,8 @@ derived: false
 level: 52
 links:
 - RULE-0703: dg4uzav_rg6XoVu7GPWJl1-ldfIExMJUCzfIWZ_t6i0=
-- RULE-0808: LuYpYhKMjHsGtO0RZ_RQ8rsssgcPa6W7VtI7oDZPYrg=
-- RULE-1127: J7_q1so7LPZhgQeqCWKCvRdSTg_oYJ4z2rD6UPgmjdU=
+- RULE-0808: M5Z8lodS3oKeH92BvZidGvdHEJYkIPABwqXY2KpKC4s=
+- RULE-1127: 86ancNkfSETS4rbTIPPKmb_rGky_VRnsh0yEMolkdPI=
 normative: true
 ref: ''
 reviewed: 1ofGjGxtNkWb8jqsw7VXwEveZKhMGkYFiQIZRqrN6Uc=

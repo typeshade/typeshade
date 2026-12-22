@@ -7,12 +7,10 @@ import type { Expr, ModuleDecl, Stmt } from '../ir/nodes.js';
 import { stageOf } from '../ir/index.js';
 import { eachExpr, mapStmtExpr } from '../ir/visit.js';
 import { mapExpr } from './opt/ir-transform.js';
-import { checkedOperand } from './const-bind.js';
 import { collectLocals } from './opt/expr-utils/statements.js';
 import { declaredNames } from './kernel-lower-ir/names.js';
-import type { Env } from './const-value.js';
 
-export function liftRunTimeConstants(m: ModuleDecl, floating: readonly Env[]): ModuleDecl {
+export function liftRunTimeConstants(m: ModuleDecl, refused: (e: Expr) => boolean): ModuleDecl {
   const taken = declaredNames(m);
   m.externs?.forEach((x) => taken.add(x.name));
   const spelled = new Map<string, string>();
@@ -26,7 +24,7 @@ export function liftRunTimeConstants(m: ModuleDecl, floating: readonly Env[]): M
     let hit = false;
     if (e) {
       eachExpr(e, (x) => {
-        hit ||= (x.op === 'constref' && spelled.has(x.name)) || !!checkedOperand(x, floating);
+        hit ||= (x.op === 'constref' && spelled.has(x.name)) || refused(x);
       });
     }
     return hit;
