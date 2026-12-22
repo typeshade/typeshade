@@ -515,7 +515,7 @@ true is a set of steps with tools, each an industry practice, not a memory:
   `typescript/ast/factory`, `typescript/sync`, ...), and `src/typescript-import-policy.test.ts`
   fails an import of the root, a namespace or default import, and a re-export.
   `src/compiler/ts/program/` owns the `API` session and the leases of the parsed source files.
-  `src/index.ts` re-exports `compile` from `src/compiler/ts/source-file.ts`, so it is not
+  `src/index.ts` re-exports `compile` from `src/compiler/ts/compile.ts`, so it is not
   confined to `./language-service`. The IR, the emitter and the three backends still need
   nothing. Dev only: `@types/node`,
   `@webgpu/types` and `playwright` for the compile gate.
