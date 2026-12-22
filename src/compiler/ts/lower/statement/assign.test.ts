@@ -1,5 +1,7 @@
-// Verifies: Rule 12.7 (docs/language-design.md; traced in reqs/).
+// Verifies: Rule 7.9, Rule 12.7 (docs/language-design.md; traced in reqs/).
 import { describe, expect, it } from 'bun:test';
+import { compileModuleJs } from '../../../../core/cpu-codegen.js';
+import { compileModule } from '../../../../core/oracle.js';
 import { bothRefuse, bothTake } from '../../../../testing/both-halves.js';
 
 const fragment = (declarations: string, body: string, result: string): string =>
@@ -52,4 +54,38 @@ describe('a list assignment that writes no readonly field', () => {
     const body = 'let s = new S(3.);';
     bothTake(fragment(declarations, body, 's.r'));
   });
+});
+
+const COUNTING = `let ga: array<f32, 2> = [1., 2.];
+let n: f32 = 0.;
+function count(): f32 { n += 1.; return n; }
+function pair(): array<f32, 2> { n += 1.; return [n, n + 1.]; }
+function each(f: (x: f32) => void): void { f(1.); f(2.); }`;
+
+const BARE_BODIES: readonly (readonly [string, string, readonly [number, number, number]])[] = [
+  ['a call in the list', 'const h = () => [ga[0], ga[1]] = [count(), 5.]; h();', [1, 5, 1]],
+  [
+    'a list in parentheses',
+    'const h = () => ([ga[0], ga[1]] = [count(), 5.]); h(); h();',
+    [2, 5, 2],
+  ],
+  ['a call that gives the list', 'const h = () => [ga[0], ga[1]] = pair(); h();', [1, 2, 1]],
+  ['a swap of two elements', 'const h = () => [ga[0], ga[1]] = [ga[1], ga[0]]; h();', [2, 1, 0]],
+  ['a call in a place', 'const h = () => [n, ga[i32(count()) - 6]] = [5., 9.]; h();', [9, 2, 6]],
+  ['a callback', 'each((x) => [ga[0], ga[1]] = [count() + x, x]);', [4, 2, 2]],
+  [
+    'a local named _list',
+    'let _list = 5.; const h = () => [ga[0], ga[1]] = [count(), _list]; h();',
+    [1, 5, 1],
+  ],
+];
+
+describe('a list assignment that is the body of an arrow function (Rule 7.9, #2747)', () => {
+  for (const [name, body, [first, second, runs]] of BARE_BODIES)
+    it(`runs its right-hand side once: ${name}`, () => {
+      const source = `"use typeshade"\n${COUNTING}\n@fragment export function fs(): vec4 { ${body} return vec4(ga[0], ga[1], n, 1.); }\n`;
+      const { module } = bothTake(source).result;
+      for (const make of [compileModule, compileModuleJs])
+        expect(make(module).fns.fs!(), make.name).toEqual([first, second, runs, 1]);
+    });
 });

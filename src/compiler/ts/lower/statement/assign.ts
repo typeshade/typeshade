@@ -149,8 +149,9 @@ export function lowerListAssign(
     return undefined;
   }
   const elem = value.type.elem;
-  const list = scope.canHoist() ? scope.hoistTemp('_list', value) : value;
-  const out: Stmt[] = [];
+  const name = scope.defineTemp('_list', value.type);
+  const list: Expr = { op: 'varref', type: value.type, name };
+  const out: Stmt[] = [withSpan({ s: 'let', name, expr: value }, sourceFile, right)];
   for (const [i, target] of left.elements.entries()) {
     const place = places[i]!;
     if (typeKey(place.type) !== typeKey(elem)) {
