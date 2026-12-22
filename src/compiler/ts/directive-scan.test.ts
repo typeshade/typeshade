@@ -9,11 +9,7 @@ import { browserLikeHost } from '../../testing/browser-like-host.js';
 import { bothRefuse, bothTake } from '../../testing/both-halves.js';
 import { checkDocuments } from '../../language-service/check.js';
 import { compile } from './compile.js';
-import {
-  findUseTypeshadeDirective,
-  hasUseTypeshadeDirective,
-  isUseTypeshadeDirective,
-} from './directive.js';
+import { findUseTypeshadeDirective, hasUseTypeshadeDirective } from './directive.js';
 import { directiveSpans } from './directive-scan.js';
 import { isDirectiveStatement } from './directive-statement.js';
 import { replaceCompilerHost } from './program/compiler-host.js';
@@ -370,8 +366,6 @@ describe('the directive read by the scanner', () => {
     const text = `${BOM}// c\n"use typeshade";\n${BODY}`;
     const span = findUseTypeshadeDirective(text);
     expect(span).toEqual({ start: 6, length: 16 });
-    expect(isUseTypeshadeDirective(text, span!)).toBe(true);
-    expect(isUseTypeshadeDirective(text, { start: 6, length: 15 })).toBe(false);
     expect(hasUseTypeshadeDirective(`${BODY}`)).toBe(false);
   });
 });
@@ -431,7 +425,7 @@ describe('the directive reads before initCompiler() in a host with no native bin
       bothRefuse(
         source,
         'TS8081',
-        "The compiler is not initialized in this host. Call 'await initCompiler()' from 'typeshade/wasm' once before compile().",
+        "The compiler is not initialized in this host. Compile at build time with 'typeshade/vite'. A page that compiles at run time, such as a playground, calls 'await initCompiler()' from 'typeshade/wasm' once before compile().",
       );
     } finally {
       restore();
