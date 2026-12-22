@@ -7,7 +7,7 @@
 // exclusions (control flow, for-header call sites, df64, entry, recursion) are
 // asserted to leave the function untouched.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import {
   module,
   fn,

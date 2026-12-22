@@ -1,4 +1,4 @@
-import { describe, it } from 'vitest';
+import { describe, it } from 'bun:test';
 import { bothRefuse, bothTake } from '../../../testing/both-halves.js';
 import { TS_CODES } from '../codes.js';
 

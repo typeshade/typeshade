@@ -1,4 +1,4 @@
-import { describe, it } from 'vitest';
+import { describe, it } from 'bun:test';
 import { bothRefuse, bothTake } from '../../../testing/both-halves.js';
 
 const SENTENCE = 'The default for "a" is i32, and the parameter is f32.';

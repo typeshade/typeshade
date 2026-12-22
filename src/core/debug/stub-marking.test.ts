@@ -17,7 +17,7 @@
 // the derivatives are not in the callable surface (§2.4 says exactly this). `step.test.ts`
 // builds its own stub module the same way and for the same reason.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import {
   f32T,
   i32T,

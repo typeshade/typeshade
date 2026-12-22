@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bothHalves, bothRefuse, bothTake } from '../../testing/both-halves.js';
 
 const program = (decl: string): string => `"use typeshade";
@@ -109,13 +109,16 @@ describe('issue 2358 item 4: a reduce result of u32 operands', () => {
     expect(stemsOf(h.editor)).toEqual([sentence]);
   });
 
-  it('refuses a division of a wrapping reduce result in both halves', () => {
+  it('refuses a division of a wrapping reduce result in both halves, and names no truncating edit (#1446)', () => {
     const h = bothHalves(
       program(
         'const acc = words.list.reduce((a, w) => 3000000000 | 0, u32(0)); const q = f32(acc / u32(7));',
       ),
     );
-    const sentences = [WRAPS('acc', '/'), WRAPS('acc', 'f32()')];
+    const sentences = [
+      WRAPS('acc', '/'),
+      `${WRAPS('acc', 'f32()')} Declare "acc" with u32 or i32 to choose its value.`,
+    ];
     expect(stemsOf(h.compiler)).toEqual(sentences);
     expect(stemsOf(h.editor)).toEqual(sentences);
   });

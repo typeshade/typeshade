@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from '../compiler/ts/compile.js';
 import { compileModule } from './oracle.js';
 import type { ConsoleEvent } from './console.js';

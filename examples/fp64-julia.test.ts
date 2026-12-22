@@ -19,7 +19,7 @@
 // calls no df64 comparison (48 bits change which side of 16 |z|² lies on only within an f32
 // rounding of the threshold; `fp64-julia.ts` has the measurement).
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { examples } from './index.js';
 import { shadeExamples } from './_shade.js';
 import { emitModule } from '../src/index.js';

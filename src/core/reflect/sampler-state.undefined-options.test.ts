@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { SAMPLER_DEFAULTS, samplerStateOf } from './sampler-state.js';
 
 describe('a sampler member that is present with the value undefined reads as absent', () => {

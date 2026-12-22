@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { emitModule } from '../../core/backends/wgsl.js';
 import { emitGlslStages } from '../../core/backends/glsl.js';
 import { compileModule } from '../../core/oracle.js';

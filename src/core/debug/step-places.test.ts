@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import type { CpuValue } from '../cpu-runtime.js';
 import {
   boolT,

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bothHalves, bothRefuse } from '../testing/both-halves.js';
 
 const FS = (decl: string, body = '  return vec4(1.);'): string => `"use typeshade"

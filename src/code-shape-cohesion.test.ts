@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { analyseFile } from '../scripts/code-shape/cohesion/components.js';
 import {
   cohesion,

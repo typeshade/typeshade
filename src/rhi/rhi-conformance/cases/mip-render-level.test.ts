@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { differences } from '../../rhi-conformance.js';
 import { onCpu, onPerturbedCpu } from '../../../testing/rhi-case.js';
 import { mipRenderLevel } from './mip-render-level.js';

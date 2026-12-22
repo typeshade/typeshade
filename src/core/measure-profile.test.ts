@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { profileEmit } from './measure.js';
 import { module, fn, f32, f32T, sin, cos } from './ir/index.js';
 

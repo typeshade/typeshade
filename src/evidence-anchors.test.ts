@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'bun:test';
 import { COVERAGE_ROWS, type Row } from './core/coverage/index.js';
 import { checkEvidence, loadContext } from '../scripts/bake-capability-coverage.js';
 import { lineCitedPaths } from '../scripts/move-purity/line-citations.js';

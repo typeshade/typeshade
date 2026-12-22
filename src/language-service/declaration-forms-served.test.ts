@@ -1,6 +1,6 @@
 // Verifies: Rule 12.7 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { formsServed, reachedByPrograms } from '../testing/ambient-form-map.js';
 import { ROWS_FIRST } from './ambient-parity-rows-first.js';
 import { ROWS_SECOND } from './ambient-parity-rows-second.js';
@@ -63,13 +63,13 @@ describe('the forms that each declaration serves', () => {
     }).toEqual({
       witnessed: 276,
       parity: 30,
-      all: 751,
+      all: 752,
       unreached: {
         constructor: 257,
         extension: 10,
         packing: 16,
         'specification builtin': 124,
-        texture: 61,
+        texture: 62,
       },
     });
   });

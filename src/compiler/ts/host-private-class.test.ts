@@ -1,6 +1,6 @@
 // Verifies: Rule 8.21 (docs/language-design.md; traced in reqs/).
 
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'bun:test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -144,7 +144,7 @@ describe('a private name is the key "#n" of an instance (Rule 8.21, Amendment 2,
     expect(Object.getOwnPropertyNames(c)).not.toContain('n');
     expect(Object.getOwnPropertyDescriptor(Counter.prototype, 'n')?.get).toBeTypeOf('function');
     expect(c.n).toBe(5);
-    expect({ ...c }).toEqual({ '#n': 5, step: 1 });
+    expect<unknown>({ ...c }).toEqual({ '#n': 5, step: 1 });
     expect(JSON.stringify(c)).toBe('{"#n":5,"step":1}');
   });
 

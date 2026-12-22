@@ -74,7 +74,7 @@
 // The goldens live in `__emit-goldens__/` with the emits they are derived from, so the one
 // bake protocol in `_goldens.ts` covers them: `UPDATE_EMIT_GOLDENS=1`.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { shadeExamples, SHADE_TWINS } from './_shade.js';
 import { examples } from './index.js';
 import { checkGolden } from './_goldens.js';

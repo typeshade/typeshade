@@ -1,6 +1,6 @@
 import ts from 'typescript';
 
-export const VITEST_CONFIG_PATH = 'vitest.config.ts';
+export const TEST_GROUPS_PATH = 'scripts/test-groups.ts';
 
 export const KNOWN_PATH_LISTS: readonly string[] = [
   'MOCKS',
@@ -12,7 +12,7 @@ export const KNOWN_PATH_LISTS: readonly string[] = [
 export function pathLists(text: string | undefined): Map<string, string[]> {
   const lists = new Map<string, string[]>();
   if (text === undefined) return lists;
-  const source = ts.createSourceFile(VITEST_CONFIG_PATH, text, ts.ScriptTarget.Latest, true);
+  const source = ts.createSourceFile(TEST_GROUPS_PATH, text, ts.ScriptTarget.Latest, true);
   for (const statement of source.statements) {
     if (!ts.isVariableStatement(statement)) continue;
     for (const declaration of statement.declarationList.declarations) {

@@ -10,7 +10,7 @@
 // The recorder is scripted by which SOURCE it is handed, not by call order, so the arms stay
 // meaningful if the implementation reorders its calls.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { builtin, ioStruct, uniformStruct } from './sot.js';
 import { fn, module, vec4, f32T, vec4fT } from './ir/index.js';
 import { variantFamily } from './variant-family.js';

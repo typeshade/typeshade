@@ -13,7 +13,7 @@
 //
 // The report is a starting point, not a gate. This file pins the mapping it reports.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { layerOf, obligations } from '../scripts/scope/layers.js';

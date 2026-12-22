@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import type { Expr, Stmt } from '../ir/nodes.js';
 import type { ShaderType } from '../ir/types.js';
 import { i32T, u32T } from '../ir/types.js';

@@ -1,14 +1,14 @@
 import { createHash } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { ATTRIBUTE_NAMES, SHADE_DTS, WGSL_BUILTIN_NAMES } from './ambient.js';
 
 const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');
 
 describe('ambient library text', () => {
   it('keeps SHADE_DTS byte-identical', () => {
-    expect(SHADE_DTS.length).toBe(715513);
+    expect(SHADE_DTS.length).toBe(868624);
     expect(sha256(SHADE_DTS)).toBe(
-      '7806ba802dab426533ec9374d2ad7e99c545c363e2970de7b64b350af7f1adfd',
+      '9e6fcefbdd119cc3022c314c4d8dad6f1f484eb96698533cca3779fd255dad67',
     );
   });
 

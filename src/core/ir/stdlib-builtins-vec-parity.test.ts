@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { module, fn, vec2fT, vec3fT, smoothstep, fma, atan2 } from './index.js';
 import { compileModule } from '../oracle.js';
 

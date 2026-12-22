@@ -6,7 +6,7 @@
 // and with the int→uint cast on gl_VertexID. The real-WebGL2 compile+render of these same
 // modules is the sibling Playwright spec (playground/e2e/_shader-dsl-examples-render.spec.ts).
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { examples } from './index.js';
 import { emitGlslModule, reflect } from '../src/index.js';
 

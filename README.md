@@ -246,6 +246,12 @@ The editor experience TypeShade supports is the language service (`typeshade/lan
 
 `lib: []` is required, not a preference. `typeshade/shade` declares its own `Array`, `Function`, `Object`, `Math` and `Pick` stand-ins because a `"use typeshade"` file is not a JavaScript program and must not see the JavaScript standard library. Loading both puts the two sets of declarations in the same program: measured on `hello.shade.ts` with the default lib, that is 19 errors, most of them reported _inside_ `lib.es5.d.ts` and `lib.dom.d.ts` (`Duplicate identifier 'Pick'`, `Cannot redeclare block-scoped variable 'Math'`, `Duplicate index signature for type 'number'`). Keep the shader sources in their own project and they do not meet.
 
+The same errors in an opened `lib.typeshade.d.ts` have the same cause: the editor read the file with the default library. The declarations are correct. Put this `tsconfig.json` beside the file, then restart the TS server:
+
+```json
+{ "compilerOptions": { "noLib": true, "types": [] }, "files": ["lib.typeshade.d.ts"] }
+```
+
 ### What it covers, and what it does not
 
 Configured as above, the 114 `.shade.ts` files under `examples/` type-check with the following TypeScript limitations. The first is on every entry point:

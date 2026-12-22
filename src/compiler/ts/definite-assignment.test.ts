@@ -1,5 +1,5 @@
 // Verifies: Rule 7.6, Rule 8.25, Rule 12.7 (docs/language-design.md; traced in reqs/).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import ts from 'typescript';
 import { compile } from './compile.js';
 import { emitGlslModule } from '../../core/backends/glsl.js';

@@ -9,17 +9,18 @@ links:
 - RULE-0706: fQIv21s4aiFtUh1tichGvGbM1--te5IpAd4UUdcv7c4=
 - RULE-0710: 8uBjsh8wiCO_aw1lNLgfGiG7HywcEhUY3cR1WG4Zriw=
 - RULE-0804: G8EmRyc_ON0LQudrSNjeCiJzNVaiSlWk2qkMMpTCsuY=
-- RULE-0808: vyXSpNZ4BwEhSLc8wOZo1XguGO1j2i0gCIF-8pSr2Fg=
-- RULE-0817: jDjetpwjlkawVdscVKqJglIq49FsN0wRTmUSqmixf4g=
-- RULE-0818: IyGUnMYc0lJC8XwX0dCOrcxn9xsc0FXsy6kXiacgWXQ=
+- RULE-0808: LuYpYhKMjHsGtO0RZ_RQ8rsssgcPa6W7VtI7oDZPYrg=
+- RULE-0809: bGa3qPj69R7VfaX2mAW_9KPBMZJ5CT_O2e0Saq5IF7M=
+- RULE-0817: p6je1j3aLHJt3pWBVYiGdp5in7MiMTYNa_4B_kVm0kA=
+- RULE-0818: tuM1SeA-WFzXhrh7KmcGqLZ5HAo_3NF33HNRbdT4WWA=
 - RULE-0819: 7OOyGbspEirqV5WQP8X5rLeOnBqfLCO9EzNDoOZXRwk=
 - RULE-0821: bSPM1IRuY-OhbmeJgkZ3k-pDic_WGCHw2T9vvHxEaoA=
 normative: true
 ref: ''
-reviewed: -sWimeQGrZwJazv6TdTa7hQbiH9n0IiOdJiWw9gDLME=
+reviewed: BuQF9h26pq_xBM_z9aeFMeOmiXj2i7KKQzCGKCWCMCI=
 source: docs/use-typeshade-surface.md §14
 ---
 
 # TypeScript shapes the parser already had
 
-docs/use-typeshade-surface.md §14, "TypeScript shapes the parser already had": the surface section that explains Rule 2.1, Rule 6.10, Rule 7.2, Rule 7.6, Rule 7.10, Rule 8.4, Rule 8.8, Rule 8.17, Rule 8.18, Rule 8.19, Rule 8.21.
+docs/use-typeshade-surface.md §14, "TypeScript shapes the parser already had": the surface section that explains Rule 2.1, Rule 6.10, Rule 7.2, Rule 7.6, Rule 7.10, Rule 8.4, Rule 8.8, Rule 8.9, Rule 8.17, Rule 8.18, Rule 8.19, Rule 8.21.

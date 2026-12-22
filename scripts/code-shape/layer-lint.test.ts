@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { forbiddenImports } from './forbidden-imports.js';
 import { layerLintZones } from './layer-lint.js';
 

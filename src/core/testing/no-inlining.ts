@@ -1,4 +1,4 @@
-import { afterAll, beforeAll } from 'vitest';
+import { afterAll, beforeAll } from 'bun:test';
 import { setSmallInlining } from '../passes/specialize-and-inline.js';
 
 setSmallInlining(false);

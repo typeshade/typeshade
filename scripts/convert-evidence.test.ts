@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { afterAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'bun:test';
 import type { Row } from '../src/core/coverage/index.js';
 import { checkEvidence, type Context } from './bake-capability-coverage.js';
 import { runCli } from './convert-evidence.js';

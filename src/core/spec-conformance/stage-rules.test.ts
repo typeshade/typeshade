@@ -24,7 +24,7 @@
 // `textureNumLayers`) are staged for SOME overloads only — the writable-storage ones — and no
 // id-level set can express that. They are recorded below and left to
 // `coredef-texture-overloads.test.ts`, which claims each overload separately.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

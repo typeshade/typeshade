@@ -1,4 +1,8 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test';
+import { mock } from 'bun:test';
+import * as glContextModule from '../../core/gl-context.js';
+import * as glComputeModule from '../../core/gl-compute.js';
+import * as glImageModule from '../../core/gl-image.js';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -7,24 +11,27 @@ import { hostFace } from './host-face.js';
 import { array } from '../../runtime.js';
 import { configure, kernelQueue, residentState } from '../../core/resident.js';
 
-const webgl = vi.hoisted(() => ({ context: null as unknown }));
-vi.mock('../../core/gl-context.js', async (original) => ({
-  ...(await original<typeof import('../../core/gl-context.js')>()),
+const webgl = { context: null as unknown };
+const glContextReal = { ...glContextModule };
+mock.module('../../core/gl-context.js', () => ({
+  ...glContextReal,
   glContext: () => webgl.context,
 }));
 
-const glCompute = vi.hoisted(() => ({ runs: [] as unknown[][] }));
-vi.mock('../../core/gl-compute.js', async (original) => ({
-  ...(await original<typeof import('../../core/gl-compute.js')>()),
+const glCompute = { runs: [] as unknown[][] };
+const glComputeReal = { ...glComputeModule };
+mock.module('../../core/gl-compute.js', () => ({
+  ...glComputeReal,
   runGlCompute: async (...a: unknown[]) => {
     glCompute.runs.push(a);
     return { passes: 1 };
   },
 }));
 
-const uploads = vi.hoisted(() => ({ samplers: [] as unknown[] }));
-vi.mock('../../core/gl-image.js', async (original) => ({
-  ...(await original<typeof import('../../core/gl-image.js')>()),
+const uploads = { samplers: [] as unknown[] };
+const glImageReal = { ...glImageModule };
+mock.module('../../core/gl-image.js', () => ({
+  ...glImageReal,
   uploadImage: (_gl: unknown, _source: unknown, sampler: unknown) => {
     uploads.samplers.push(sampler);
   },
@@ -104,9 +111,12 @@ describe('an entry called with plain data after a recorded call failed', () => {
     await kernelQueue.idle();
     configure({ prefer: ['cpu'] });
     const plain = new Float32Array(1);
-    await expect(Promise.resolve().then(() => entries.bump({ xs: plain }, 1))).rejects.toThrow(
-      /bump\(\) was called at/,
-    );
+    await expect(
+      Promise.resolve().then(() => {
+        const called = entries.bump({ xs: plain }, 1);
+        return called;
+      }),
+    ).rejects.toThrow(/bump\(\) was called at/);
     expect([...plain]).toEqual([0]);
     await entries.bump({ xs: plain }, 1);
     expect([...plain]).toEqual([1]);

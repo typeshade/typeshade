@@ -14,7 +14,7 @@ name: ci
 #
 # TypeShade's gate. The jobs below, on every push to main and every pull request:
 #
-#   quality       lint (`bun lint`), format, runtime bundle boundary and pull-request document/policy
+#   quality       lint (`bun lint`), format, `bun check`, runtime bundle boundary and pull-request document/policy
 #                 checks, parallel with the unit workers.
 #   unit-pinned   the emitting build and noEmit test/script build, then the selected unit suite
 #                 in three workers. Documents-only pull requests select document readers.
@@ -27,7 +27,7 @@ name: ci
 #                 or unexpectedly skipped dependency fails the corresponding check. One version's
 #                 check reads only that version's workers. ci-unit.yml owns worker execution.
 #
-# Code pull requests select through Vitest's static graph plus conservative external-input
+# Code pull requests select through the static import graph plus conservative external-input
 # readers. Other events run the full applicable suite. Sharding divides execution, not coverage;
 # every worker uses the same selection and reports its partition. The emit goldens retain the
 # same cross-version byte checks, so GPU gates remain on the package's pinned TypeScript.
@@ -143,8 +143,9 @@ jobs:
           base: ${{ github.base_ref }}
           title: ${{ github.event.pull_request.title }}
 
-  # Keep source checks parallel with unit shards. Builds stay in each unit worker because
-  # tests inspect emitted files as well as source (scripts/publish-manifest.test.ts).
+  # Keep source checks parallel with unit shards. Each unit worker emits `dist/` because tests
+  # inspect emitted files as well as source (scripts/publish-manifest.test.ts). The pinned
+  # build's checks run here once, not in every shard.
   quality:
     name: source and policy checks
     needs: scope
@@ -164,6 +165,10 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run lint
       - run: bun run format:check
+      - name: build, test type check and consumer gate (pinned TypeScript)
+        run: bun run build
+      - name: type check with bun check
+        run: bun check -p tsconfig.tests.json
       - name: runtime bundle boundary
         run: bun scripts/bundle-boundary.ts
       - name: documentation impact

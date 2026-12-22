@@ -11,7 +11,7 @@
 //
 // Verifies: Rule 8.29 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { hostFace } from '../compiler/ts/host-face.js';
 import { DEFAULT_STORAGE_BUFFERS, groupCalls, type GroupCall } from './fuse-group.js';
 import type { KernelFace } from './host-kernel.js';

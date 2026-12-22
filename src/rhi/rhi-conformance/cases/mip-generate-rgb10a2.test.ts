@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { onCpu } from '../../../testing/rhi-case.js';
 import { mipGenerateRgb10a2 } from './mip-generate-rgb10a2.js';
 

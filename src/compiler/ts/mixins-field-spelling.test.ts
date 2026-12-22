@@ -1,4 +1,4 @@
-import { describe, it } from 'vitest';
+import { describe, it } from 'bun:test';
 import { bothRefuse } from '../../testing/both-halves.js';
 
 describe('two mixins give one field two spellings of one type', () => {

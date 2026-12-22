@@ -1,5 +1,5 @@
 // Verifies: Rule 3.2 (docs/language-design.md; traced in reqs/).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from '../compiler/ts/compile.js';
 import { startDebugSession } from './session.js';
 
@@ -26,7 +26,7 @@ describe('a kernel local that has the name of an entry name is paused and watche
       expect([...frame.locals.keys()].filter((n) => n.startsWith(`${name}_`))).toEqual([]);
       const held = frame.locals.get(name);
       expect(held).toBe(4);
-      expect(session.evaluate(name).value).toBe(held);
+      expect<unknown>(session.evaluate(name).value).toBe(held);
       expect(session.evaluate(`${name} + 1.`).value).toBe(5);
     });
   }

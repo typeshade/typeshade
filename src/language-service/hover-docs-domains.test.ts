@@ -1,6 +1,6 @@
 // Verifies: Rule 12.7
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { createTypeshadeLanguageService } from './service.js';
 import { compile } from '../compiler/ts/compile.js';
 import { spellShaderType } from './hover.js';
@@ -152,8 +152,8 @@ export function mp(x: f32, y: f32): f32 {
       const contents = hoverAt(needle, plus)?.replace(/\s+/g, ' ');
       expect(contents, needle).toContain(MATH_MEMBER_DOCS.pow);
       expect(contents, needle).toContain('GPU result is undefined');
-      expect(contents, needle).toContain('when `x` is 1 and `y` is infinite');
-      expect(contents, needle).toContain('when `x` is infinite and `y` is 0');
+      expect(contents, needle).toContain('when `base` is 1 and `exponent` is infinite');
+      expect(contents, needle).toContain('when `base` is infinite and `exponent` is 0');
       expect(contents, needle).not.toContain('produces NaN');
     }
   });

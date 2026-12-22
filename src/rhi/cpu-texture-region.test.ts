@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { cpuDevice } from './cpu.js';
 import type { CpuTexture } from './cpu/canvas.js';
 import type { RhiDevice, RhiTexture, RhiTextureWrite } from './rhi.js';
