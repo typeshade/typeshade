@@ -17,6 +17,7 @@ import { lowerGlobalPlaceArguments } from '../glsl-global-places.js';
 import { readLocalsInPlace } from '../../passes/local-places.js';
 import { lowerHostLooseBlocks } from './host-loose-blocks.js';
 import { lowerComputeToFragment } from './compute-lowering.js';
+import { moveLocalPlaces } from './moved-locals.js';
 import { lowerStorageToDataTexture } from './storage-emulation.js';
 import { glslEs300Backend } from './backend.js';
 import type { GlslEmitOptions } from './options.js';
@@ -67,7 +68,7 @@ export function lowerForGlsl(authored: ModuleDecl, opts?: GlslEmitOptions): Modu
   const blocks = opts?.emulateCompute ? plugged : lowerBareUniforms(plugged, plan.glsl);
   const legalized = hoistDiscardingCtorArgs(lowerUniformBlockValues(blocks));
   return inheritSpellings(
-    lowerSwitchContinues(smoothstepEqualEdges(selectAsMix(legalized))),
+    moveLocalPlaces(lowerSwitchContinues(smoothstepEqualEdges(selectAsMix(legalized)))),
     authored,
   );
 }
