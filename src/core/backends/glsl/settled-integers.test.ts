@@ -172,8 +172,23 @@ interface Varyings { color: location<0, vec4>; id: location<1, vec2u> }
   const quotientOf = (divisor: string): string =>
     FS(`  const k = f32((u.d & 7) + 1)\n  return vec4(f32(u.c / ${divisor}))`);
 
-  it('keeps the helper where a product of small numbers can be zero in f32', () => {
-    expect(glslOf(quotientOf('u32(ceil(k * 1e-24 * 1e-24))'))).toContain('_udiv(');
+  it('keeps the helper where a product can be zero in f32, in the written order or grouped', () => {
+    for (const product of [
+      'k * 1e-24 * 1e-24',
+      'k * 1e-23 * 1e-23 * 1e37 * 1e10',
+      'k / 1e23 / 1e23 * 1e37 * 1e10',
+      '1. / (k * 1e30) * 1e30 * 1e8',
+    ])
+      expect(glslOf(quotientOf(`u32(ceil(${product}))`))).toContain('_udiv(');
+  });
+
+  it('carries the factors of a product through a name', () => {
+    const glsl = glslOf(
+      FS(`  const k = f32((u.d & 7) + 1) * 1e-23
+  const n = k * 1e-23
+  return vec4(f32(u.c / u32(ceil(n * 1e37 * 1e10))))`),
+    );
+    expect(glsl).toContain('_udiv(');
   });
 
   it('proves nothing from a float of a mediump emit, or of a host that states the precision', () => {

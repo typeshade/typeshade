@@ -5,6 +5,7 @@ import type { ShaderType } from '../../ir/types.js';
 export interface ValueRange {
   readonly lo: number;
   readonly hi: number;
+  readonly exponentReach?: number;
 }
 
 export interface RangeFacts {
@@ -21,9 +22,7 @@ const TYPE_RANGE: Readonly<Record<'i32' | 'u32', ValueRange>> = {
 };
 
 const FLOAT_ERROR = 2 ** -20;
-const FLOAT_LIMIT = 1e38;
-const SMALLEST_NORMAL = 2 ** -126;
-const SMALLEST_DIVISOR = 1e-30;
+const EXPONENT_REACH_LIMIT = 100;
 
 export function elemOf(t: ShaderType): Elem | undefined {
   const elem = t.kind === 'scalar' ? t.scalar : t.kind === 'vec' ? t.elem : undefined;
@@ -37,15 +36,28 @@ export function rangeOfType(t: ShaderType): ValueRange | undefined {
 
 const largest = (r: ValueRange): number => Math.max(Math.abs(r.lo), Math.abs(r.hi));
 
-const flushed = (r: ValueRange): ValueRange => ({
-  lo: r.lo > 0 && r.lo < SMALLEST_NORMAL ? 0 : r.lo,
-  hi: r.hi < 0 && r.hi > -SMALLEST_NORMAL ? 0 : r.hi,
-});
+const exponentReachOf = (r: ValueRange): number =>
+  r.exponentReach ??
+  Math.max(
+    ...[r.lo, r.hi].map((bound) => (bound === 0 ? 0 : Math.abs(Math.log2(Math.abs(bound))))),
+  );
 
-function exactly(elem: Elem, value: number): ValueRange | undefined {
-  return elem === 'f32'
-    ? rounded({ lo: Math.fround(value), hi: Math.fround(value) }, 0)
-    : { lo: value, hi: value };
+// Why: a GLSL driver may group the factors of a product in any order (WGSL §15.7.5 allows it too), so
+// a bound holds only where no product of any of them leaves the normal f32 numbers.
+function heldInAnyGrouping(
+  r: ValueRange,
+  parts: readonly ValueRange[],
+  isProduct: boolean,
+): ValueRange | undefined {
+  const reaches = parts.map(exponentReachOf);
+  const ofParts = isProduct ? reaches.reduce((x, y) => x + y) : Math.max(0, ...reaches);
+  const exponentReach = Math.max(ofParts, exponentReachOf({ lo: r.lo, hi: r.hi }));
+  return exponentReach <= EXPONENT_REACH_LIMIT ? { lo: r.lo, hi: r.hi, exponentReach } : undefined;
+}
+
+function exactly(elem: Elem, value: number): ValueRange {
+  const held = elem === 'f32' ? Math.fround(value) : value;
+  return { lo: held, hi: held };
 }
 
 const within = (r: ValueRange, elem: 'i32' | 'u32'): ValueRange =>
@@ -61,32 +73,29 @@ const corners = (a: ValueRange, b: ValueRange, f: (x: number, y: number) => numb
   return { lo: Math.min(...at), hi: Math.max(...at) };
 };
 
-function rounded(r: ValueRange, error: number): ValueRange | undefined {
-  const out = { lo: r.lo - error, hi: r.hi + error };
-  return largest(out) <= FLOAT_LIMIT ? flushed(out) : undefined;
-}
+const widened = (r: ValueRange, error: number): ValueRange => ({
+  lo: r.lo - error,
+  hi: r.hi + error,
+});
 
-function scaledError(r: ValueRange): ValueRange | undefined {
-  const out = {
-    lo: r.lo - Math.abs(r.lo) * FLOAT_ERROR,
-    hi: r.hi + Math.abs(r.hi) * FLOAT_ERROR,
-  };
-  return rounded(out, 0);
-}
+const scaledError = (r: ValueRange): ValueRange => ({
+  lo: r.lo - Math.abs(r.lo) * FLOAT_ERROR,
+  hi: r.hi + Math.abs(r.hi) * FLOAT_ERROR,
+});
 
 function floatBinop(bop: string, a: ValueRange, b: ValueRange): ValueRange | undefined {
   const error = (largest(a) + largest(b)) * FLOAT_ERROR;
   switch (bop) {
     case '+': {
-      const sum = rounded({ lo: a.lo + b.lo, hi: a.hi + b.hi }, error);
-      return sum && a.lo >= 0 && b.lo >= 0 ? { lo: Math.max(sum.lo, 0), hi: sum.hi } : sum;
+      const sum = widened({ lo: a.lo + b.lo, hi: a.hi + b.hi }, error);
+      return a.lo >= 0 && b.lo >= 0 ? { lo: Math.max(sum.lo, 0), hi: sum.hi } : sum;
     }
     case '-':
-      return rounded({ lo: a.lo - b.hi, hi: a.hi - b.lo }, error);
+      return widened({ lo: a.lo - b.hi, hi: a.hi - b.lo }, error);
     case '*':
       return scaledError(corners(a, b, (x, y) => x * y));
     case '/':
-      return b.lo >= SMALLEST_DIVISOR ? scaledError(corners(a, b, (x, y) => x / y)) : undefined;
+      return b.lo > 0 ? scaledError(corners(a, b, (x, y) => x / y)) : undefined;
     default:
       return undefined;
   }
@@ -136,7 +145,7 @@ function intBinop(bop: string, a: ValueRange, b: ValueRange, elem: 'i32' | 'u32'
   }
 }
 
-function converted(to: Elem, from: Elem | undefined, r: ValueRange): ValueRange | undefined {
+function converted(to: Elem, from: Elem | undefined, r: ValueRange): ValueRange {
   if (to === 'f32') return from === 'f32' ? r : scaledError(r);
   return within(from === 'f32' ? { lo: Math.trunc(r.lo), hi: Math.trunc(r.hi) } : r, to);
 }
@@ -174,7 +183,12 @@ export const writesNoArgument = (fn: string): boolean =>
   CONVERSIONS.has(fn) || Object.hasOwn(BUILTIN_RANGE, fn);
 
 export function rangeOfExpr(e: Expr, facts: RangeFacts): ValueRange | undefined {
-  const of = (x: Expr): ValueRange | undefined => rangeOfExpr(x, facts);
+  const parts: ValueRange[] = [];
+  const of = (x: Expr): ValueRange | undefined => {
+    const r = rangeOfExpr(x, facts);
+    if (r !== undefined) parts.push(r);
+    return r;
+  };
   const elem = elemOf(e.type);
   if (elem === undefined || (elem === 'f32' && !facts.fullPrecision)) return undefined;
   const known = ((): ValueRange | undefined => {
@@ -225,5 +239,7 @@ export function rangeOfExpr(e: Expr, facts: RangeFacts): ValueRange | undefined 
         return undefined;
     }
   })();
-  return known ?? rangeOfType(e.type);
+  if (elem !== 'f32') return known ?? rangeOfType(e.type);
+  if (known === undefined || e.op === 'varref' || e.op === 'constref') return known;
+  return heldInAnyGrouping(known, parts, e.op === 'binop' && (e.bop === '*' || e.bop === '/'));
 }

@@ -104,7 +104,7 @@ describe('the range of a float expression', () => {
         floored,
         facts(() => undefined),
       ),
-    ).toEqual({ lo: 2, hi: 2 });
+    ).toMatchObject({ lo: 2, hi: 2 });
     expect(
       rangeOfExpr(
         floored,
@@ -132,21 +132,19 @@ describe('the range of a float expression', () => {
     ).toBeUndefined();
   });
 
-  it('reaches zero where a product or a literal is below the least normal f32', () => {
-    const tiny: Expr = { op: 'binop', type: f32T, bop: '*', a: x, b: lit(1e-24) };
-    const up: Expr = { op: 'call', type: f32T, fn: 'ceil', args: [tiny] };
-    expect(
+  it('is unknown where a grouping of the factors can leave the normal f32 numbers', () => {
+    const scaled = (...factors: number[]): ValueRange | undefined =>
       rangeOfExpr(
-        up,
-        facts(() => ({ lo: 1e-24, hi: 8e-24 })),
-      )!.lo,
-    ).toBe(0);
-    expect(
-      rangeOfExpr(
-        lit(1e-40),
-        facts(() => undefined),
-      )!.lo,
-    ).toBe(0);
+        factors.reduce<Expr>(
+          (a, factor) => ({ op: 'binop', type: f32T, bop: '*', a, b: lit(factor) }),
+          x,
+        ),
+        facts(() => ({ lo: 1, hi: 8 })),
+      );
+    expect(scaled(0.5, 0.25)!.lo).toBeGreaterThan(0.1);
+    expect(scaled(1e-23, 1e-23, 1e37)).toBeUndefined();
+    expect(scaled(1e20, 1e20, 1e-28)).toBeUndefined();
+    expect(scaled(1e-40)).toBeUndefined();
   });
 
   it('is unknown where the emit does not declare full precision', () => {
