@@ -1,6 +1,15 @@
 // Implements: Rule 7.10 (docs/language-design.md; traced in reqs/).
 
-import ts from 'typescript';
+import type { CallExpression, Expression, Node, SourceFile } from 'typescript/ast';
+import {
+  isCallExpression,
+  isElementAccessExpression,
+  isFunctionLike,
+  isIdentifier,
+  isNumericLiteral,
+  isPropertyAccessExpression,
+  isStringLiteralLikeNode,
+} from 'typescript/ast/is';
 import type { Expr } from '../../../core/ir/nodes.js';
 import type { LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
@@ -13,7 +22,7 @@ import { converted, isInteger } from './mix.js';
 import { isUnion } from './registry.js';
 import { writtenNumber } from './written.js';
 
-const inProgress = new WeakSet<ts.Node>();
+const inProgress = new WeakSet<Node>();
 
 function namesUserFunction(name: string, scope: LoweringScope): boolean {
   return (
@@ -33,54 +42,54 @@ function namesPlainFunction(name: string, scope: LoweringScope): boolean {
   );
 }
 
-function isBuiltinCallee(callee: ts.Expression, scope: LoweringScope): boolean {
-  if (ts.isIdentifier(callee)) return !namesUserFunction(callee.text, scope);
+function isBuiltinCallee(callee: Expression, scope: LoweringScope): boolean {
+  if (isIdentifier(callee)) return !namesUserFunction(callee.text, scope);
   return (
-    ts.isPropertyAccessExpression(callee) &&
-    ts.isIdentifier(callee.expression) &&
+    isPropertyAccessExpression(callee) &&
+    isIdentifier(callee.expression) &&
     callee.expression.text === 'Math'
   );
 }
 
-const callName = (node: ts.CallExpression): string =>
-  ts.isIdentifier(node.expression) ? node.expression.text : '';
+const callName = (node: CallExpression): string =>
+  isIdentifier(node.expression) ? node.expression.text : '';
 
-const isPath = (node: ts.Node): boolean =>
-  ts.isIdentifier(node) ||
-  (ts.isPropertyAccessExpression(node) &&
+const isPath = (node: Node): boolean =>
+  isIdentifier(node) ||
+  (isPropertyAccessExpression(node) &&
     node.questionDotToken === undefined &&
     isPath(node.expression)) ||
-  (ts.isElementAccessExpression(node) &&
+  (isElementAccessExpression(node) &&
     node.questionDotToken === undefined &&
     isPath(node.expression) &&
-    (ts.isIdentifier(node.argumentExpression) || ts.isNumericLiteral(node.argumentExpression)));
+    (isIdentifier(node.argumentExpression) || isNumericLiteral(node.argumentExpression)));
 
-function readsUnionPath(node: ts.Node, sourceFile: ts.SourceFile, scope: LoweringScope): boolean {
-  if (ts.isFunctionLike(node)) return false;
+function readsUnionPath(node: Node, sourceFile: SourceFile, scope: LoweringScope): boolean {
+  if (isFunctionLike(node)) return false;
   if (isPath(node)) {
     const mark = scope.hoistMark();
     const peeked = peekingReads(() =>
-      scope.lower.expression(node as ts.Expression, sourceFile, scope, []),
+      scope.lower.expression(node as Expression, sourceFile, scope, []),
     );
     scope.takeHoisted(mark);
     return isUnion(peeked?.type);
   }
-  if (ts.isCallExpression(node) && namesPlainFunction(callName(node), scope)) {
+  if (isCallExpression(node) && namesPlainFunction(callName(node), scope)) {
     const mark = scope.hoistMark();
     const peeked = peekingReads(() => scope.lower.expression(node, sourceFile, scope, []));
     scope.takeHoisted(mark);
     if (isUnion(peeked?.type)) return true;
   }
-  const children: ts.Node[] = [];
-  if (ts.isCallExpression(node)) children.push(...node.arguments);
-  else if (ts.isPropertyAccessExpression(node)) children.push(node.expression);
-  else ts.forEachChild(node, (c) => void children.push(c));
+  const children: Node[] = [];
+  if (isCallExpression(node)) children.push(...node.arguments);
+  else if (isPropertyAccessExpression(node)) children.push(node.expression);
+  else node.forEachChild((c) => void children.push(c));
   return children.some((c) => readsUnionPath(c, sourceFile, scope));
 }
 
 export function lowerUnionCall(
-  node: ts.CallExpression,
-  sourceFile: ts.SourceFile,
+  node: CallExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
   lowerPlain: (out: TsCompilerDiagnostic[]) => Expr | undefined,
@@ -88,9 +97,9 @@ export function lowerUnionCall(
   if (inProgress.has(node) || node.arguments.length === 0) return 'not-a-union-call';
   if (!isBuiltinCallee(node.expression, scope)) return 'not-a-union-call';
   if (!node.arguments.some((a) => readsUnionPath(a, sourceFile, scope))) return 'not-a-union-call';
-  const operands: { node: ts.Expression; value: Expr }[] = [];
+  const operands: { node: Expression; value: Expr }[] = [];
   for (const arg of node.arguments) {
-    if (writtenNumber(arg) !== undefined || ts.isStringLiteralLike(arg)) continue;
+    if (writtenNumber(arg) !== undefined || isStringLiteralLikeNode(arg)) continue;
     const value = scope.lower.expression(arg, sourceFile, scope, diagnostics);
     if (value === undefined) return undefined;
     operands.push({ node: arg, value });

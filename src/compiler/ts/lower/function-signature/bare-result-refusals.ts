@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import type { Identifier, SourceFile, TypeNode, TypeReferenceNode } from 'typescript/ast';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { attributeArgumentsOf, attributeChainOf, builtinNameOf } from '../../attribute-types.js';
 import { checkBuiltinStage, checkBuiltinType } from '../../builtin-check.js';
@@ -15,9 +15,9 @@ import { refuseOptionValues } from '../../option-values.js';
 import { optionsOf } from '../../options-object/read.js';
 import { pushDiag } from '../push-diag.js';
 
-function firstWrittenAttribute(resultType: ts.TypeNode): ts.TypeReferenceNode | undefined {
+function firstWrittenAttribute(resultType: TypeNode): TypeReferenceNode | undefined {
   return attributeChainOf(resultType).find((at) => {
-    const name = (at.typeName as ts.Identifier).text;
+    const name = (at.typeName as Identifier).text;
     return name === 'location' || name === 'builtin';
   });
 }
@@ -28,8 +28,8 @@ const BUILTIN_OPTION_SENTENCES: Readonly<Record<string, string>> = {
 };
 
 function refuseBuiltinOptions(
-  written: ts.TypeReferenceNode,
-  sourceFile: ts.SourceFile,
+  written: TypeReferenceNode,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
   const options = attributeArgumentsOf(written).options;
@@ -45,18 +45,18 @@ function refuseBuiltinOptions(
 }
 
 export function refuseBareResultAttribute(
-  resultType: ts.TypeNode | undefined,
+  resultType: TypeNode | undefined,
   stage: 'vertex' | 'fragment' | 'compute' | undefined,
   entryName: string,
   ret: ShaderType,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
   if (resultType === undefined || (stage !== 'vertex' && stage !== 'fragment')) return false;
   if (refuseOptionValues(resultType, sourceFile, diagnostics).any) return true;
   const written = firstWrittenAttribute(resultType);
   if (written === undefined) return false;
-  const kind = (written.typeName as ts.Identifier).text;
+  const kind = (written.typeName as Identifier).text;
   const number = written.typeArguments?.[0];
   if (stage === 'vertex' && kind === 'location' && number !== undefined) {
     const shown = number.getText(sourceFile);

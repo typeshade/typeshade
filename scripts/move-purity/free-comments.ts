@@ -3,7 +3,7 @@ import { finding, type Finding } from './finding.js';
 import type { FilePairs } from './file-pairs.js';
 import { groupBy, matchGroups } from './group-match.js';
 import type { Side } from './side-program.js';
-import { analyzeSource } from './units.js';
+import { analyzeSource, hasByteOrderMark } from './units.js';
 
 export function freeComments(side: Side, path: string): FileComment[] {
   const source = side.sourceOf(path);
@@ -58,9 +58,11 @@ export function preambleFindings(base: Side, head: Side, files: FilePairs): Find
     if (!before || !after) continue;
     const was = analyzeSource(before, pair.base);
     const now = analyzeSource(after, pair.head);
-    if (was.bom !== now.bom) {
+    const wasMarked = hasByteOrderMark(base.texts.get(pair.base) ?? '');
+    const nowMarked = hasByteOrderMark(head.texts.get(pair.head) ?? '');
+    if (wasMarked !== nowMarked) {
       findings.push(
-        finding('preamble', pair.head, `byte order mark base ${was.bom} head ${now.bom}`),
+        finding('preamble', pair.head, `byte order mark base ${wasMarked} head ${nowMarked}`),
       );
     }
     if (was.shebang !== now.shebang) {

@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { SourceFile } from 'typescript/ast';
 import { u32T } from '../../../core/ir/types.js';
 import type { CollectedStruct } from '../struct-model.js';
 import { hierarchyOf, TAG_FIELD, unionFieldName } from './hierarchy.js';
@@ -6,7 +6,7 @@ import { isTaggedBase } from './state.js';
 
 export function withTaggedUnions(
   structs: readonly CollectedStruct[],
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
 ): CollectedStruct[] {
   return structs.map((s) => {
     if (!isTaggedBase(sourceFile, s.decl.name)) return s;

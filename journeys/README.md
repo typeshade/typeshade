@@ -293,6 +293,16 @@ fallback through `??`, a callback that returns `f32 | undefined`, an inferred `T
 `?.` on an optional struct and a local narrowed by an assignment, each against a
 plain-JavaScript reference on WebGPU and the CPU oracle.
 
+The browser compile journey `journeys/_browser-compile/` (change 0198) is step 6 of the gate.
+`scripts/browser-compile-journey.ts` installs the tarball, Vite and `@typescript/typescript-wasip1-wasm`.
+Its page awaits `initCompiler()` of `typeshade/wasm` and compiles journey shaders on the main thread and in a module Worker.
+Each WGSL must equal what Node's native build gives, from `vite build`, under a Content Security Policy and from `vite dev`.
+A page that never imports `typeshade/wasm` gets `TS8081` from `compile()`, and its build holds no `.wasm` file.
+
+The older TypeScript journey (change 0198) is step 7 of the gate.
+`scripts/older-typescript-journey.ts` installs the tarball beside `typescript@6.0.3` and Vite, in a project with no other TypeScript.
+It checks that npm keeps the compiler's own TypeScript beside the root's, and that `typeshade/vite` builds `src/plain.ts` of `journeys/_host-import/` there.
+
 The packed initializer journey `journeys/_project-init/` (change 0085) starts with no shader or manual setup.
 `scripts/project-init-journey.ts` installs the tarball, runs `tshc init` twice and checks byte-identical configuration on repetition.
 Install retains the original prepare command and works before the first shader exists.

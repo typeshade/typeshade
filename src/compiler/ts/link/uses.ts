@@ -1,0 +1,153 @@
+import type { Identifier, Node, Statement } from 'typescript/ast';
+import {
+  isExportDeclaration,
+  isImportDeclaration,
+  isImportEqualsDeclaration,
+  isPropertyAccessExpression,
+  isQualifiedName,
+  isShorthandPropertyAssignment,
+} from 'typescript/ast/is';
+import { SymbolFlags } from 'typescript/sync';
+import type { Symbol } from 'typescript/sync';
+import { TS_CODES } from '../codes.js';
+import type { TsCompilerDiagnostic } from '../diagnostic.js';
+import type { ArraySizes } from './array-sizes.js';
+import { diagnosticInFile } from './host-diagnostic.js';
+import { identifiersIn, isUse } from './identifiers.js';
+import type { LinkSymbols } from './link-symbols.js';
+import type { ProgramFile, SilencedUse, Unit } from './types.js';
+import type { Units } from './units.js';
+
+export interface Use {
+  readonly id: Identifier;
+  readonly span?: Node;
+  readonly unit: Unit;
+  readonly name: string;
+}
+
+export interface UnresolvedSize {
+  readonly file: ProgramFile;
+  readonly id: Identifier;
+}
+
+export interface UseTable {
+  readonly written: ReadonlySet<string>;
+  readonly globalsOf: ReadonlyMap<Statement, ReadonlyMap<string, Identifier[]>>;
+  readonly usesOf: ReadonlyMap<ProgramFile, readonly Use[]>;
+  readonly unresolvedSizes: readonly UnresolvedSize[];
+}
+
+export interface UseInputs {
+  readonly files: readonly ProgramFile[];
+  readonly symbols: LinkSymbols;
+  readonly units: Units;
+  readonly sizes: ArraySizes;
+  readonly dead: ReadonlySet<Symbol>;
+  readonly diagnostics: TsCompilerDiagnostic[];
+  readonly silenced: SilencedUse[];
+}
+
+export function silenceUse(silenced: SilencedUse[], file: ProgramFile, id: Identifier): void {
+  silenced.push({ file: file.name, start: id.getStart(file.sf), end: id.getEnd(), name: id.text });
+}
+
+export function collectUses(inputs: UseInputs): UseTable {
+  const { files, symbols, units, sizes, dead, diagnostics, silenced } = inputs;
+  const written = new Set<string>();
+  const globalsOf = new Map<Statement, Map<string, Identifier[]>>();
+  const usesOf = new Map<ProgramFile, Use[]>();
+  const unresolvedSizes: UnresolvedSize[] = [];
+  const silence = (f: ProgramFile, id: Identifier): void => silenceUse(silenced, f, id);
+  for (const f of files) {
+    const uses: Use[] = [];
+    usesOf.set(f, uses);
+    for (const stmt of f.sf.statements) {
+      if (
+        isImportDeclaration(stmt) ||
+        (isExportDeclaration(stmt) && stmt.moduleSpecifier !== undefined) ||
+        isImportEqualsDeclaration(stmt)
+      ) {
+        continue;
+      }
+      const from = units.unitOfStatement.get(stmt);
+      const g = new Map<string, Identifier[]>();
+      globalsOf.set(stmt, g);
+      for (const id of identifiersIn(stmt)) {
+        written.add(id.text);
+        if (!isUse(id)) continue;
+        const p = id.parent;
+        if (sizes.isArraySize(id)) {
+          const size = sizes.sizeValueOf(f, id);
+          if (size === 'refused') {
+            silence(f, id);
+            continue;
+          }
+          if (size !== undefined) {
+            uses.push({ id, unit: size.unit, name: size.name });
+            from?.refs.add(size.unit);
+            continue;
+          }
+          unresolvedSizes.push({ file: f, id });
+          continue;
+        }
+        let symbol = isShorthandPropertyAssignment(p)
+          ? symbols.shorthandValueOf(p)
+          : symbols.symbolAt(id);
+        if (symbol === undefined) {
+          const list = g.get(id.text) ?? [];
+          list.push(id);
+          g.set(id.text, list);
+          continue;
+        }
+        if ((symbol.flags & SymbolFlags.Alias) !== 0) {
+          if (dead.has(symbol)) {
+            silence(f, id);
+            continue;
+          }
+          const target = symbols.resolveAlias(symbol);
+          if (target === undefined) {
+            silence(f, id);
+            continue;
+          }
+          symbol = target;
+        }
+        if (symbols.isModule(symbol)) {
+          const member =
+            isPropertyAccessExpression(p) && p.expression === id
+              ? p.name
+              : isQualifiedName(p) && p.left === id
+                ? p.right
+                : undefined;
+          const memberSymbol = member === undefined ? undefined : symbols.symbolAt(member);
+          const target =
+            memberSymbol === undefined ? undefined : symbols.resolveAlias(memberSymbol);
+          const top = target === undefined ? undefined : units.topNameOf(target);
+          if (member === undefined || top === undefined) {
+            diagnostics.push(
+              diagnosticInFile(
+                f,
+                member === undefined ? id : p,
+                `"${id.text}" is a module namespace, read one name at a time ` +
+                  `(${id.text}.name). It is not a value.`,
+                TS_CODES.IMPORT,
+              ),
+            );
+            silence(f, id);
+            continue;
+          }
+          uses.push({ id, span: p, unit: top.unit, name: top.name });
+          from?.refs.add(top.unit);
+          continue;
+        }
+        const top = units.topNameOf(symbol);
+        if (top !== undefined) {
+          uses.push({ id, unit: top.unit, name: top.name });
+          from?.refs.add(top.unit);
+          continue;
+        }
+        for (const u of units.unitsOf(symbol)) from?.refs.add(u);
+      }
+    }
+  }
+  return { written, globalsOf, usesOf, unresolvedSizes };
+}

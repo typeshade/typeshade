@@ -1,14 +1,14 @@
-import type ts from 'typescript';
+import type { ClassElement, TypeElement, TypeNode } from 'typescript/ast';
 import type { OptionName } from '../option-member.js';
 
-export type Bindings = ReadonlyMap<string, ts.TypeNode>;
+export type Bindings = ReadonlyMap<string, TypeNode>;
 
 export const NO_BINDINGS: Bindings = new Map();
 
 export interface OptionMember {
   readonly name: OptionName;
-  readonly member: ts.TypeElement | ts.ClassElement;
-  readonly type: ts.TypeNode | undefined;
+  readonly member: TypeElement | ClassElement;
+  readonly type: TypeNode | undefined;
   readonly bindings: Bindings;
 }
 
@@ -22,8 +22,8 @@ export type OptionsRefusal =
   | {
       readonly kind: 'conflict';
       readonly key: OptionName;
-      readonly first: ts.TypeNode;
-      readonly second: ts.TypeNode;
+      readonly first: TypeNode;
+      readonly second: TypeNode;
     };
 
 export type OptionsRead =

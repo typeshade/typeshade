@@ -1,7 +1,7 @@
 // Implements: Rule 5.1 (docs/language-design.md; traced in reqs/).
 
 import { logicalTypeKey as typeKey } from './optional.js';
-import ts from 'typescript';
+import type { Expression, Node, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import { isF64 } from '../../core/ir/types.js';
@@ -23,6 +23,7 @@ import { selectArmNodes, stripParens } from './select-arms.js';
 import { outOfRangeInArithmetic } from './out-of-range-arithmetic.js';
 import { fitsTarget, intLiteralRangeMessage, isIntScalar } from './int-range.js';
 import { retargetF64DeclaredLit, statesType } from './written-literal.js';
+import { isKindlessModuleConst } from './lit-coerce/kindless-module-consts.js';
 export {
   fitsTarget,
   foldNumericLit,
@@ -341,22 +342,15 @@ function kindlessValue(expr: Expr): number | undefined {
   }
 }
 
-const kindlessModuleConsts = new WeakMap<ts.SourceFile, Set<string>>();
-
-export function isKindlessModuleConst(sourceFile: ts.SourceFile, name: string): boolean {
-  return kindlessModuleConsts.get(sourceFile)?.has(name) === true;
-}
-
 export function markKindlessLeaf(lit: Expr): Expr {
   kindlessBitwise.set(lit, lit);
   return lit;
 }
 
-export function markKindlessModuleConst(sourceFile: ts.SourceFile, name: string): void {
-  let names = kindlessModuleConsts.get(sourceFile);
-  if (names === undefined) kindlessModuleConsts.set(sourceFile, (names = new Set()));
-  names.add(name);
-}
+export {
+  isKindlessModuleConst,
+  markKindlessModuleConst,
+} from './lit-coerce/kindless-module-consts.js';
 
 const kindlessBindings = new WeakMap<object, string>();
 
@@ -402,21 +396,19 @@ const STATED_TYPE = /^(f32|f16|f64|i32|u32|bool|vec[234][fiuh]?|mat[234](x[234])
 export function kindlessOrigin(
   expr: Expr,
   resolve: (name: string) => object | undefined,
-  sourceFile?: ts.SourceFile,
+  sourceFile?: SourceFile,
 ): 'kindless' | 'written' | 'typed' {
   if (kindlessBitwise.has(expr)) return 'kindless';
   if (expr.op === 'lit') return typeof expr.value === 'number' ? 'written' : 'typed';
   const abstract = abstractLiteralOf(expr);
   if (
     abstract !== undefined &&
-    kindlessModuleConsts.get(sourceFile!)?.has((expr as { name?: string }).name ?? '') !== true
+    !isKindlessModuleConst(sourceFile, (expr as { name?: string }).name ?? '')
   ) {
     return abstract.op === 'lit' && typeof abstract.value === 'number' ? 'written' : 'typed';
   }
   if (expr.op === 'constref') {
-    return sourceFile !== undefined && kindlessModuleConsts.get(sourceFile)?.has(expr.name) === true
-      ? 'kindless'
-      : 'typed';
+    return isKindlessModuleConst(sourceFile, expr.name) ? 'kindless' : 'typed';
   }
   if (expr.op === 'varref' || expr.op === 'param') {
     const b = resolve(expr.name);
@@ -473,7 +465,7 @@ export function markQuotientBinding(binding: object): void {
   quotientBindings.add(binding);
 }
 
-export function markQuotientRead(read: Expr, binding: object, node?: ts.Node): Expr {
+export function markQuotientRead(read: Expr, binding: object, node?: Node): Expr {
   if (quotientBindings.has(binding)) {
     if (node !== undefined) noteQuotientRead(node);
     integerQuotients.set(read, (target) => ({
@@ -495,7 +487,7 @@ export function integerQuotientAt(
   return at === undefined || !isIntScalar(target) ? undefined : at(target, declared);
 }
 
-function armTakesPeer(arm: Expr, node: ts.Expression): boolean {
+function armTakesPeer(arm: Expr, node: Expression): boolean {
   return (
     arm.op === 'select' ||
     isKindlessBitwise(arm) ||
@@ -504,11 +496,11 @@ function armTakesPeer(arm: Expr, node: ts.Expression): boolean {
   );
 }
 
-function retargetArm(arm: Expr, node: ts.Expression, peer: ShaderType): Expr {
+function retargetArm(arm: Expr, node: Expression, peer: ShaderType): Expr {
   return armTakesPeer(arm, node) ? retargetIntLit(arm, node, peer) : arm;
 }
 
-function retargetSelectArms(expr: Expr, node: ts.Expression, peer: ShaderType): Expr {
+function retargetSelectArms(expr: Expr, node: Expression, peer: ShaderType): Expr {
   const arms = expr.op === 'select' ? selectArmNodes(expr, stripParens(node)) : undefined;
   if (expr.op !== 'select' || arms === undefined) return expr;
   const ifTrue = retargetArm(expr.ifTrue, arms.whenTrue, peer);
@@ -518,7 +510,7 @@ function retargetSelectArms(expr: Expr, node: ts.Expression, peer: ShaderType): 
   return { ...expr, type: ifTrue.type, ifTrue, ifFalse };
 }
 
-export function retargetIntLit(expr: Expr, node: ts.Expression, peer: ShaderType): Expr {
+export function retargetIntLit(expr: Expr, node: Expression, peer: ShaderType): Expr {
   noteDemand(expr, peer);
   if (expr.op === 'select' && isIntScalar(peer)) return retargetSelectArms(expr, node, peer);
   const kindless = retypeKindless(expr, peer, false);
@@ -546,7 +538,7 @@ export function retargetIntLit(expr: Expr, node: ts.Expression, peer: ShaderType
   return retargetWrittenIntLit(expr, node, peer);
 }
 
-function retargetWrittenIntLit(expr: Expr, node: ts.Expression, peer: ShaderType): Expr {
+function retargetWrittenIntLit(expr: Expr, node: Expression, peer: ShaderType): Expr {
   const folded = foldNumericLit(expr);
   if (folded.op !== 'lit' || typeof folded.value !== 'number') return folded;
   if (!isIntScalar(peer)) return folded;
@@ -561,7 +553,7 @@ function retargetWrittenIntLit(expr: Expr, node: ts.Expression, peer: ShaderType
 
 export function retargetIntLitCtx(
   expr: Expr,
-  node: ts.Expression,
+  node: Expression,
   target: ShaderType,
   declared = true,
 ): Expr {
@@ -586,7 +578,7 @@ export function retargetIntLitCtx(
   return retargetIntLit(expr, node, target);
 }
 
-export function retargetDeclaredIntLit(expr: Expr, node: ts.Expression, target: ShaderType): Expr {
+export function retargetDeclaredIntLit(expr: Expr, node: Expression, target: ShaderType): Expr {
   const byContext = retargetIntLitCtx(expr, node, target);
   if (byContext !== expr || !isIntScalar(target) || isKindlessBitwise(expr)) return byContext;
   if (expr.op !== 'lit' || typeof expr.value !== 'number') return expr;
@@ -596,9 +588,9 @@ export function retargetDeclaredIntLit(expr: Expr, node: ts.Expression, target: 
 
 export function outOfRangeIntLit(
   expr: Expr,
-  node: ts.Expression,
+  node: Expression,
   target: ShaderType,
-): { readonly value: number; readonly node: ts.Expression } | undefined {
+): { readonly value: number; readonly node: Expression } | undefined {
   if (!isIntScalar(target)) return undefined;
   const inner = stripParens(node);
   const arms = selectArmNodes(expr, inner);
@@ -626,9 +618,9 @@ export function outOfRangeIntLit(
 
 export function reportIntLitRange(
   expr: Expr,
-  node: ts.Expression,
+  node: Expression,
   target: ShaderType,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   const bad = outOfRangeIntLit(expr, node, target);

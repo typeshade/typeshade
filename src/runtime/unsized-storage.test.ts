@@ -10,11 +10,12 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import ts from 'typescript';
+import { ScriptTarget } from 'typescript/ast';
+import { ModuleKind, ModuleResolutionKind } from 'typescript/sync';
 import { hostFace } from '../compiler/ts/host-face.js';
 import { compile } from '../compiler/ts/compile.js';
 import { createTypeshadeLanguageService } from '../language-service/service.js';
-import { tscDiagnostics } from '../core/testing/tsc-diagnostics.js';
+import { tscDiagnostics } from '../testing/tsc-diagnostics.js';
 import { Region } from './region.js';
 import {
   dirtyRange,
@@ -304,7 +305,7 @@ describe('a resize moves the range in the region (R17)', () => {
 });
 
 describe('a host program over the view types the buffer', () => {
-  it('types resize and set, and refuses a wrong length, wrong data and a binding with no resource', async () => {
+  it('types resize and set, and refuses a wrong length, wrong data and a binding with no resource', () => {
     const f = face();
     const dir = mkdtempSync(join(tmpdir(), 'typeshade-unsized-storage-view-'));
     dirs.push(dir);
@@ -333,12 +334,12 @@ describe('a host program over the view types the buffer', () => {
     ];
     const app = join(dir, 'app.ts');
     writeFileSync(app, `${head}${lines.join('\n')}\nexport { n, r, s };\n`);
-    const found = await tscDiagnostics([app], {
+    const found = tscDiagnostics([app], {
       strict: true,
       noEmit: true,
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.ESNext,
-      moduleResolution: ts.ModuleResolutionKind.Bundler,
+      target: ScriptTarget.ES2022,
+      module: ModuleKind.ESNext,
+      moduleResolution: ModuleResolutionKind.Bundler,
       allowImportingTsExtensions: true,
       moduleSuffixes: ['.typeshade', ''],
       lib: ['lib.es2022.d.ts', 'lib.esnext.disposable.d.ts', 'lib.dom.d.ts'],
@@ -368,7 +369,7 @@ describe('a host program over the view types the buffer', () => {
       'ps.dispose();: TS2339',
       'b.dispose();: ',
       '{ using u = zeros(Particle, 1); }: ',
-      '{ using u = ps; }: TS2850',
+      '{ using u = ps; }: TS2741',
       'ps.resize("8");: TS2345',
       'ps.set([{ nope: 1 }]);: TS2353',
       'ps.set({ life: 1 });: TS2353',

@@ -1,31 +1,41 @@
-import ts from 'typescript';
+import type { BindingName, Identifier, Node, SourceFile, Statement } from 'typescript/ast';
+import {
+  isClassDeclaration,
+  isEnumDeclaration,
+  isFunctionDeclaration,
+  isIdentifier,
+  isInterfaceDeclaration,
+  isTypeAliasDeclaration,
+  isVariableStatement,
+} from 'typescript/ast/is';
+import type { Checker, Symbol } from 'typescript/sync';
 
 export interface Declaration {
   name: string;
   line: number;
   lines: number;
-  nodes: ts.Node[];
-  symbol: ts.Symbol | undefined;
+  nodes: Node[];
+  symbol: Symbol | undefined;
 }
 
-function bindingNames(name: ts.BindingName): ts.Identifier[] {
-  if (ts.isIdentifier(name)) return [name];
+function bindingNames(name: BindingName): Identifier[] {
+  if (isIdentifier(name)) return [name];
   return name.elements.flatMap((element) =>
-    ts.isOmittedExpression(element) ? [] : bindingNames(element.name),
+    element.name === undefined ? [] : bindingNames(element.name),
   );
 }
 
-function namedNodes(statement: ts.Statement): { name: ts.Identifier; node: ts.Node }[] {
+function namedNodes(statement: Statement): { name: Identifier; node: Node }[] {
   if (
-    ts.isFunctionDeclaration(statement) ||
-    ts.isClassDeclaration(statement) ||
-    ts.isTypeAliasDeclaration(statement) ||
-    ts.isInterfaceDeclaration(statement) ||
-    ts.isEnumDeclaration(statement)
+    isFunctionDeclaration(statement) ||
+    isClassDeclaration(statement) ||
+    isTypeAliasDeclaration(statement) ||
+    isInterfaceDeclaration(statement) ||
+    isEnumDeclaration(statement)
   ) {
     return statement.name === undefined ? [] : [{ name: statement.name, node: statement }];
   }
-  if (!ts.isVariableStatement(statement)) return [];
+  if (!isVariableStatement(statement)) return [];
   const declarators = statement.declarationList.declarations;
   const single = declarators.length === 1;
   return declarators.flatMap((declarator) =>
@@ -36,13 +46,13 @@ function namedNodes(statement: ts.Statement): { name: ts.Identifier; node: ts.No
   );
 }
 
-function linesOf(source: ts.SourceFile, node: ts.Node): { line: number; lines: number } {
+function linesOf(source: SourceFile, node: Node): { line: number; lines: number } {
   const first = source.getLineAndCharacterOfPosition(node.getStart(source)).line;
   const last = source.getLineAndCharacterOfPosition(node.getEnd()).line;
   return { line: first + 1, lines: last - first + 1 };
 }
 
-export function declarationsOf(checker: ts.TypeChecker, source: ts.SourceFile): Declaration[] {
+export function declarationsOf(checker: Checker, source: SourceFile): Declaration[] {
   const byName = new Map<string, Declaration>();
   for (const statement of source.statements) {
     for (const { name, node } of namedNodes(statement)) {
@@ -65,7 +75,7 @@ export function declarationsOf(checker: ts.TypeChecker, source: ts.SourceFile): 
   return [...byName.values()];
 }
 
-export function fileLineCount(source: ts.SourceFile): number {
+export function fileLineCount(source: SourceFile): number {
   const text = source.text;
   const breaks = text.split('\n').length;
   return text.endsWith('\n') ? breaks - 1 : breaks;
