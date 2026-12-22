@@ -131,7 +131,6 @@ function proves(n: ts.Expression, at: ts.Node | undefined, depth: number): boole
     return found !== undefined && provenNonZero(found.held, undefined, depth + 1);
   }
   if (ts.isConditionalExpression(n)) return next(n.whenTrue) && next(n.whenFalse);
-  if (ts.isPrefixUnaryExpression(n)) return n.operator === K.MinusToken && next(n.operand);
   if (ts.isBinaryExpression(n)) {
     return n.operatorToken.kind === K.BarToken && (next(n.left) || next(n.right));
   }

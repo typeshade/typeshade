@@ -20,13 +20,30 @@ const isName = (id: ts.Identifier): boolean => {
   );
 };
 
+function scopeOf(d: ts.Node): ts.Node {
+  let n = d.parent;
+  while (
+    !ts.isBlock(n) &&
+    !ts.isSourceFile(n) &&
+    !ts.isCaseBlock(n) &&
+    !ts.isIterationStatement(n, false) &&
+    !ts.isFunctionLike(n)
+  ) {
+    n = n.parent;
+  }
+  return n;
+}
+
+const inside = (n: ts.Node, scope: ts.Node): boolean => n.pos >= scope.pos && n.end <= scope.end;
+
 export function usesOf(d: Held): readonly ts.Identifier[] {
   if (!ts.isIdentifier(d.name)) return [];
   const name = d.name.text;
+  const scope = scopeOf(d);
   return identifiersNamed(d.getSourceFile(), name).filter((id) => {
-    if (id === d.name || isName(id)) return false;
+    if (id === d.name || isName(id) || !inside(id, scope)) return false;
     const found = declarationOf(name, id);
-    return found === d || found === undefined;
+    return found === d || found === undefined || !inside(found, scope);
   });
 }
 

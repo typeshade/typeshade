@@ -317,6 +317,23 @@ describe('a refused tree quotient names no edit where the divisor can be 0 (#250
     bothRefuse(module(`${A}${setup}return (b / ${divisor}) | 0;`, before), 'TS8003', value('b'));
   });
 
+  it('names none where a closure above the declaration stores to it, or a minus wraps', () => {
+    for (const setup of [
+      'const w = () => {\n    k = 0;\n  };\n  let k: i32 = 3;\n  w();\n  return (b / k) | 0;',
+      'let k = i32(-2147483648);\n  return (b / -k) | 0;',
+    ]) {
+      bothRefuse(module(A + setup, 'let k: i32 = 5;\n'), 'TS8003', value('b'));
+    }
+  });
+
+  it('names the edit beside a loop variable of another function with the same name', () => {
+    const before =
+      'function s(): i32 {\n  let n: i32 = 0;\n  for (let k = 0; k < 2; k++) {\n    n += 1;\n  }\n  return n;\n}\n';
+    const body = `${A}let k = 3;\n  return (b / k) | 0;`;
+    bothRefuse(module(body, before), 'TS8003', value('b', 'i32(b)'));
+    expect(valuesAt(module(body.replace('(b /', '(i32(b) /'), before))).toEqual(at((TS_B / 3) | 0));
+  });
+
   it('names none by u32() of a negative float, which is 0 on the device', () => {
     bothRefuse(
       program('let a = (3000000000|0);\n  let h = -3.0;\n  return a / u32(h);', 'u32'),
