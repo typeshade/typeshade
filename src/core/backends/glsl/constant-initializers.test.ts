@@ -99,6 +99,38 @@ describe('a helper call whose value the writer does not know moves into the func
   });
 });
 
+describe('a value that depends on the float precision is computed on the device', () => {
+  it.each([
+    ['const A: f32 = 0.13;\nconst K = i32(A * 900.0);', 116],
+    ['const A: f32 = 0.2;\nconst B: f32 = 1.8;\nconst K = i32(A * B * 75.0);', 26],
+    ['const A: f32 = 0.4;\nconst B: f32 = 1.8;\nconst K = i32(A * B * 75.0);', 53],
+  ])('%s is %d on Tint', (declaration, onDevice) => {
+    const { module, glsl } = take(declaration, 'K');
+    expect(compileModule(module).fns['value']!()).toBe(onDevice + 1);
+    expect(declarationOf(glsl!.fragment, 'K')).toBe('');
+    expect(glsl!.fragment).toMatch(/int _k_K = _f2i\(/);
+  });
+
+  it('a constant of written numbers alone keeps the exact value, as WGSL computes it', () => {
+    const { glsl } = take('const K = i32(0.13 * 900.0);', 'K');
+    expect(declarationOf(glsl!.fragment, 'K')).toBe('const int K = 117;');
+  });
+});
+
+describe('the name of a moved constant is one that GLSL takes', () => {
+  it.each([
+    ['const _foo = i32(round(2.6));', '_foo', '_k_foo'],
+    ['const K_ = i32(round(2.6));\nconst _k_K = 1;', 'K_ + _k_K', '_k_K_'],
+    ['const K = i32(round(2.6));\nconst _k_K = 1;\nconst _k_K_ = 2;', 'K + _k_K + _k_K_', '_k_K_1'],
+  ])('%s', (declaration, read, name) => {
+    const result = take(declaration, read);
+    for (const program of [result.glsl!.fragment, buildGlCompute(result.module, 'cs').vertex]) {
+      expect(program).toContain(`int ${name} = _f2i(`);
+      expect(program).not.toMatch(/\w__\w|\w__\b/);
+    }
+  });
+});
+
 describe('a constant that reads a moved constant moves with it', () => {
   it('through a vector', () => {
     const { module, glsl } = take(

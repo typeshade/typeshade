@@ -15,8 +15,9 @@ export function liftRunTimeConstants(m: ModuleDecl, refused: (e: Expr) => boolea
   m.externs?.forEach((x) => taken.add(x.name));
   const spelled = new Map<string, string>();
   const spell = (name: string): void => {
-    let spelling = `_k_${name.replace(/\W/g, '_')}`;
-    while (taken.has(spelling)) spelling += '_';
+    const base = `_k_${name}`.replace(/[\W_]+/g, '_').replace(/_$/, '');
+    let spelling = taken.has(base) ? `${base}_` : base;
+    for (let n = 1; taken.has(spelling); n++) spelling = `${base}_${String(n)}`;
     taken.add(spelling);
     spelled.set(name, spelling);
   };
