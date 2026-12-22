@@ -197,9 +197,9 @@ export class GlRenderPipelineImpl implements RenderPipeline {
       if (state !== undefined) residents.push(state);
     }
     const stride = this.vs.vertex?.arrayStride;
-    const words =
+    const record =
       isIndirect(geometry) && d.settled(indirectState(geometry))
-        ? readHostRecord(geometry)
+        ? d.recordedNow(indirectState(geometry))
         : undefined;
     const { pipeline, layout } = this.built;
     const run = (p: RhiRenderPass): void => {
@@ -222,7 +222,7 @@ export class GlRenderPipelineImpl implements RenderPipeline {
         drawHostRecord(
           p,
           geometry,
-          words ?? readHostRecord(geometry),
+          readHostRecord(geometry, record?.()),
           boundLengths(geometry, stride, { vertices: vb, indices: ib?.buffer }),
         );
       else drawDirect(p, geometry);
