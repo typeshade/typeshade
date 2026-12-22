@@ -4,6 +4,7 @@ import { irNameOf, type LoweringScope } from '../context.js';
 import { classFunctionOf } from '../lower/class-methods/model.js';
 import { selfRef } from '../lower/class-methods/member-lookup.js';
 import { noteCelled } from '../function-values/cells/registry.js';
+import { isStructOrArray, noteCaptureInMethod } from './copied-captures.js';
 import { literalClassByName } from './registry.js';
 import { readsByName } from '../lower/closures.js';
 import { withOuterNames } from '../lower/local-functions/block-names.js';
@@ -39,6 +40,12 @@ export function literalCapturePrologue(
       };
     }
     scope.bindDeclaration(c.decl, stored);
+    if (c.cell === undefined && isStructOrArray(type))
+      noteCaptureInMethod(sourceFile, {
+        method: stub.name,
+        irName: irNameOf(stored),
+        decl: c.decl,
+      });
     if (c.cell !== undefined) {
       noteCelled(stub.name, {
         irName: irNameOf(stored),

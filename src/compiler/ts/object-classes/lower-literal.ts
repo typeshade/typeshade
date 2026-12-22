@@ -11,8 +11,8 @@ import {
   wantCell,
 } from '../function-values/cells/registry.js';
 import { functionAround } from '../lower/closures.js';
-import { safeCopyOfThis, bindingRef, staysInFunction } from './captured-this.js';
-import { isObjectType, noteCopiedCapture, writtenAfterwards } from './copied-captures.js';
+import { safeCopyOfThis, bindingRef } from './captured-this.js';
+import { isStructOrArray, noteCopiedCapture, writtenAfterwards } from './copied-captures.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import { pushDiag } from '../lower/push-diag.js';
@@ -170,6 +170,7 @@ export function lowerLiteralClass(
     node.properties.flatMap((p) => (p.name ? [p.name.getText(sourceFile)] : [])),
   );
   const name = literalClassName(node, scope.owner()?.name ?? '');
+  let waitsForCells = false;
   const captures: LiteralCapture[] = [];
   for (const c of captured.locals) {
     if (c.owns === 'this') {
@@ -201,7 +202,8 @@ export function lowerLiteralClass(
     if (own !== undefined) {
       if (!isCelled(sourceFile, c.decl)) {
         wantCell(sourceFile, c.decl);
-        return undefined;
+        waitsForCells = true;
+        continue;
       }
       const irName = irNameOf(own);
       noteCelled(scope.owner()!.name, { irName, type: own.type, site: c.decl });
@@ -230,7 +232,7 @@ export function lowerLiteralClass(
     fields.push({ name: field, type: expr.type });
     args.push(expr);
     const held = scope.bindingOfDeclaration(c.decl);
-    if (held !== undefined && isObjectType(expr.type))
+    if (held !== undefined && isStructOrArray(expr.type))
       noteCopiedCapture(sourceFile, {
         owner: scope.owner()!.name,
         irName: irNameOf(held),
@@ -241,7 +243,6 @@ export function lowerLiteralClass(
         cellable: cell !== undefined,
         isCallersObject: held.kind === 'param' || held.reference === true || ts.isParameter(c.decl),
         parts: partsOf(expr.type, scope),
-        staysInFunction: staysInFunction(node),
       });
     captures.push({
       field,
@@ -250,6 +251,7 @@ export function lowerLiteralClass(
       facts: held === undefined ? {} : valueFactsOf(held),
     });
   }
+  if (waitsForCells) return undefined;
   wantLiteralClass(sourceFile, {
     node,
     name,
