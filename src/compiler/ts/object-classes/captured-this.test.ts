@@ -243,6 +243,22 @@ describe('a literal that could hold an old object is refused (issue #2441, Rules
       inMethod(`${h}${o}    const p = o;\n    return p.m();`),
     ],
     [
+      'the literal has a contract',
+      outside,
+      `interface S { m(): f32 }\n` +
+        inMethod(`${h}    const o: S = { m(): f32 { return h(); } };\n    return o.m();`),
+    ],
+    [
+      'an arrow function uses the literal',
+      outside,
+      inMethod(`${h}${o}    const k = (): f32 => o.m();\n    return k();`),
+    ],
+    [
+      'a method of the literal is read as a value',
+      outside,
+      inMethod(`${h}${o}    const k = o.m;\n    return k();`),
+    ],
+    [
       'the subclass has the method too',
       inherited,
       `class C {\n  x: f32 = 7.;\n  v(): f32 { return 1.; }\n  r(): f32 {\n` +
