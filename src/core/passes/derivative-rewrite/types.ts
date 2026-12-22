@@ -34,6 +34,7 @@ export interface Level {
 
 export interface Region {
   readonly items: readonly Stmt[];
+  readonly owners: readonly { readonly at: number; readonly stmt: Stmt }[];
   readonly loops: readonly { readonly at: number; readonly loop: Extract<Stmt, { s: 'for' }> }[];
 }
 
@@ -49,6 +50,7 @@ export interface Needs {
   readonly locals: Set<string>;
   readonly types: Map<string, ShaderType>;
   readonly params: Set<string>;
+  readonly loadedTextures: Set<string>;
 }
 
 export interface Tap {

@@ -59,12 +59,14 @@ function hoistOf(
 export function regionOf(level: Level): Region {
   const items: Stmt[] = [];
   const loops: { at: number; loop: Extract<Stmt, { s: 'for' }> }[] = [];
+  const owners: { at: number; stmt: Stmt }[] = [];
   const { frames } = level.site;
   for (let k = level.startFrame; k < frames.length; k++) {
     const { block, index } = frames[k]!;
     const from = k === level.startFrame ? level.startIndex : 0;
     for (let j = from; j < index; j++) items.push(block[j]!);
     const owner = block[index]!;
+    owners.push({ at: items.length, stmt: owner });
     const last = k === frames.length - 1;
     if (
       owner.s === 'for' &&
@@ -73,7 +75,7 @@ export function regionOf(level: Level): Region {
       if (k > level.startFrame || index >= from) loops.push({ at: items.length, loop: owner });
     }
   }
-  return { items, loops };
+  return { items, owners, loops };
 }
 
 export const nameOf = (e: Expr | undefined): string | undefined =>
