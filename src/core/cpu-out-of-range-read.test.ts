@@ -162,6 +162,23 @@ describe('a read at an index out of range is the last element (Rule 1.3, change 
     everyRun('picked[0] = xs[i]; picked[1] = vs[i][i]; picked[2] = items[i].v[i];', 1, [2, 5, 22]);
   });
 
+  it.each([
+    { TILE: 5, last: 6 },
+    { TILE: 1, last: 2 },
+  ])('reads the last element of an array the host sizes to $TILE', ({ TILE, last }) => {
+    const source = program(`
+  for (let j = 0; j < 5; j++) { tile[j] = f32(j) + 2.; }
+  picked[0] = tile[i]; picked[1] = tile[2]; picked[2] = tile[i & 1];`);
+    for (const level of LEVELS)
+      for (const make of [compileModule, compileModuleJs]) {
+        const cpu = make(moduleOf(source, level), { overrides: { TILE } });
+        const m = memory(7);
+        for (const [name, value] of Object.entries(m)) cpu.setBinding(name, value);
+        cpu.dispatch('k', 1);
+        expect(m['picked']).toEqual([last, Math.min(4, last), Math.min(3, last)]);
+      }
+  });
+
   it('reads the zero value of the element type from an array with no element', () => {
     const body =
       'picked[0] = xs[i] + 1.; picked[1] = vs[i].y + items[i].v.z + 2.; picked[2] = f32(atomicLoad(counts[i])) + 3.;';
