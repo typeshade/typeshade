@@ -1,4 +1,6 @@
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type { Node, PropertyDeclaration, SourceFile } from 'typescript/ast';
+import { isIdentifier, isPropertyDeclaration } from 'typescript/ast/is';
 import type { BindingDecl, StructDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
@@ -6,28 +8,30 @@ import { makeDiagnostic } from '../diagnostic.js';
 import { authorTypeText } from '../context.js';
 import { TS_CODES } from '../codes.js';
 import { classDeclarationIn, classInFile, hostResourceOf } from '../host-resource.js';
+import { heritageTarget } from '../syntax/heritage-target.js';
 
 const ACCESSOR_OWN = ['set'];
 const UNIFORM_OWN = ['set', 'needsUpdate', 'dispose'];
 
 function fieldDeclaration(
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   struct: string,
   field: string,
-): { readonly cls: string; readonly node: ts.Node } | undefined {
+): { readonly cls: string; readonly node: Node } | undefined {
   const seen = new Set<string>();
   for (let name: string | undefined = struct; name !== undefined && !seen.has(name);) {
     seen.add(name);
     const decl = classDeclarationIn(sourceFile, name);
     if (decl === undefined) return undefined;
     const m = decl.members.find(
-      (x): x is ts.PropertyDeclaration =>
-        ts.isPropertyDeclaration(x) && x.name.getText(sourceFile) === field,
+      (x): x is PropertyDeclaration =>
+        isPropertyDeclaration(x) && x.name.getText(sourceFile) === field,
     );
     if (m !== undefined) return { cls: name, node: m.name };
-    const base = decl.heritageClauses?.find((h) => h.token === ts.SyntaxKind.ExtendsKeyword)
-      ?.types[0]?.expression;
-    name = base !== undefined && ts.isIdentifier(base) ? base.text : undefined;
+    const first = decl.heritageClauses?.find((h) => h.token === SyntaxKind.ExtendsKeyword)
+      ?.types[0];
+    const base = first === undefined ? undefined : heritageTarget(first);
+    name = base !== undefined && isIdentifier(base) ? base.text : undefined;
   }
   return undefined;
 }
@@ -35,7 +39,7 @@ function fieldDeclaration(
 export function refuseReservedFields(
   exported: readonly (readonly [BindingDecl, string])[],
   structs: ReadonlyMap<string, StructDecl>,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): void {
   if (exported.length === 0) return;

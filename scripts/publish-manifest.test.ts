@@ -37,7 +37,8 @@ import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import ts from 'typescript';
+import { ScriptTarget } from 'typescript/ast';
+import { ModuleKind, ModuleResolutionKind } from 'typescript/sync';
 import {
   derivePublishManifest,
   distStem,
@@ -45,6 +46,7 @@ import {
   verifyTargets,
   type Manifest,
 } from './publish-manifest.js';
+import { withOpenProject } from '../src/compiler/ts/program/open-project.js';
 import { SHADE_DTS_PATH } from './emit-shade-dts.js';
 import { SHADE_DTS } from '../src/language-service/ambient.js';
 
@@ -313,19 +315,26 @@ describe('the manifest npm publishes', () => {
   // has to be stated as an exclusion list and then CHECKED against the closure.
   it('D4 — the emitted examples are exactly `examples/index.ts` and its closure', () => {
     const ENTRY = 'examples/index.ts';
-    const program = ts.createProgram([join(PKG_DIR, ENTRY)], {
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.ESNext,
-      moduleResolution: ts.ModuleResolutionKind.Bundler,
-      noEmit: true,
-      skipLibCheck: true,
-      types: [],
-    });
+    const fileNames = withOpenProject(
+      {
+        files: [],
+        rootFiles: [join(PKG_DIR, ENTRY)],
+        compilerOptions: {
+          target: ScriptTarget.ES2022,
+          module: ModuleKind.ESNext,
+          moduleResolution: ModuleResolutionKind.Bundler,
+          noEmit: true,
+          skipLibCheck: true,
+          types: [],
+        },
+        disk: 'read',
+      },
+      ({ program }) => program.getSourceFileNames(),
+    );
     const examplesDir = join(PKG_DIR, 'examples').replace(/\\/g, '/');
     const reachable = new Set(
-      program
-        .getSourceFiles()
-        .map((f) => f.fileName.replace(/\\/g, '/'))
+      fileNames
+        .map((f) => f.replace(/\\/g, '/'))
         .filter((f) => f.startsWith(`${examplesDir}/`))
         .map((f) => `examples/${f.slice(examplesDir.length + 1)}`),
     );

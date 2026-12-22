@@ -1,6 +1,32 @@
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type { Node, SourceFile, VariableDeclaration } from 'typescript/ast';
+import {
+  isClassDeclaration,
+  isConstructorDeclaration,
+  isEnumDeclaration,
+  isEnumMember,
+  isGetAccessorDeclaration,
+  isIdentifier,
+  isInterfaceDeclaration,
+  isMethodDeclaration,
+  isNumericLiteral,
+  isPrivateIdentifier,
+  isPropertyDeclaration,
+  isPropertySignatureDeclaration,
+  isSetAccessorDeclaration,
+  isStringLiteral,
+  isTypeAliasDeclaration,
+  isTypeLiteralNode,
+  isVariableDeclaration,
+  isVariableDeclarationList,
+  isVariableStatement,
+} from 'typescript/ast/is';
+import { getLeadingCommentRanges, getTrailingCommentRanges } from 'typescript/ast/scanner';
+import type { CommentRange } from 'typescript/ast/scanner';
 import { isStaticMember } from './class-names/member-modifiers.js';
 import type { LinkedProgram } from './link/types.js';
+import { heritageTarget } from './syntax/heritage-target.js';
+import { declaredNameOf } from './syntax/declared-name.js';
 
 export type DocBlock = readonly string[];
 
@@ -21,8 +47,8 @@ export function memberKey(
 const STAR = 0x2a;
 const SLASH = 0x2f;
 
-const isJsDoc = (text: string, c: ts.CommentRange): boolean =>
-  c.kind === ts.SyntaxKind.MultiLineCommentTrivia &&
+const isJsDoc = (text: string, c: CommentRange): boolean =>
+  c.kind === SyntaxKind.MultiLineCommentTrivia &&
   text.charCodeAt(c.pos + 2) === STAR &&
   text.charCodeAt(c.pos + 3) !== SLASH;
 
@@ -32,11 +58,11 @@ function dedent(line: string, column: number): string {
   return line.slice(n);
 }
 
-function blocksAbove(node: ts.Node, sf: ts.SourceFile): DocBlock[] {
+function blocksAbove(node: Node, sf: SourceFile): DocBlock[] {
   const text = sf.text;
   const comments = [
-    ...(ts.isVariableDeclaration(node) ? (ts.getTrailingCommentRanges(text, node.pos) ?? []) : []),
-    ...(ts.getLeadingCommentRanges(text, node.pos) ?? []),
+    ...(isVariableDeclaration(node) ? (getTrailingCommentRanges(text, node.pos) ?? []) : []),
+    ...(getLeadingCommentRanges(text, node.pos) ?? []),
   ];
   return comments
     .filter((c) => c.end <= node.end && isJsDoc(text, c))
@@ -49,65 +75,63 @@ function blocksAbove(node: ts.Node, sf: ts.SourceFile): DocBlock[] {
     });
 }
 
-function variableBlocks(d: ts.VariableDeclaration, sf: ts.SourceFile): DocBlock[] {
+function variableBlocks(d: VariableDeclaration, sf: SourceFile): DocBlock[] {
   const list = d.parent;
-  if (!ts.isVariableDeclarationList(list)) return blocksAbove(d, sf);
+  if (!isVariableDeclarationList(list)) return blocksAbove(d, sf);
   const statement = list.parent;
   const above =
-    ts.isVariableStatement(statement) && list.declarations[0] === d
-      ? blocksAbove(statement, sf)
-      : [];
+    isVariableStatement(statement) && list.declarations[0] === d ? blocksAbove(statement, sf) : [];
   return [...above, ...blocksAbove(d, sf)];
 }
 
-function carriesComment(member: ts.Node): boolean {
-  if (ts.isConstructorDeclaration(member) || ts.isMethodDeclaration(member))
+function carriesComment(member: Node): boolean {
+  if (isConstructorDeclaration(member) || isMethodDeclaration(member))
     return (
       member.body !== undefined ||
-      (ts.getModifiers(member) ?? []).some((m) => m.kind === ts.SyntaxKind.AbstractKeyword)
+      (member.getModifiers() ?? []).some((m) => m.kind === SyntaxKind.AbstractKeyword)
     );
   return (
-    ts.isEnumMember(member) ||
-    ts.isPropertySignature(member) ||
-    ts.isPropertyDeclaration(member) ||
-    ts.isGetAccessorDeclaration(member) ||
-    ts.isSetAccessorDeclaration(member)
+    isEnumMember(member) ||
+    isPropertySignatureDeclaration(member) ||
+    isPropertyDeclaration(member) ||
+    isGetAccessorDeclaration(member) ||
+    isSetAccessorDeclaration(member)
   );
 }
 
-function membersOf(decl: ts.Node): readonly ts.Node[] {
-  if (ts.isEnumDeclaration(decl) || ts.isClassDeclaration(decl) || ts.isInterfaceDeclaration(decl))
+function membersOf(decl: Node): readonly Node[] {
+  if (isEnumDeclaration(decl) || isClassDeclaration(decl) || isInterfaceDeclaration(decl))
     return decl.members.filter(carriesComment);
-  if (ts.isTypeAliasDeclaration(decl) && ts.isTypeLiteralNode(decl.type))
+  if (isTypeAliasDeclaration(decl) && isTypeLiteralNode(decl.type))
     return decl.type.members.filter(carriesComment);
   return [];
 }
 
-function basesOf(decl: ts.Node): string[] {
-  if (!ts.isClassDeclaration(decl) && !ts.isInterfaceDeclaration(decl)) return [];
+function basesOf(decl: Node): string[] {
+  if (!isClassDeclaration(decl) && !isInterfaceDeclaration(decl)) return [];
   return (decl.heritageClauses ?? [])
-    .filter((clause) => clause.token === ts.SyntaxKind.ExtendsKeyword)
-    .flatMap((clause) => clause.types.map((type) => type.expression))
-    .filter(ts.isIdentifier)
+    .filter((clause) => clause.token === SyntaxKind.ExtendsKeyword)
+    .flatMap((clause) => clause.types.map(heritageTarget))
+    .filter(isIdentifier)
     .map((name) => name.text);
 }
 
-function memberName(member: ts.Node): string | undefined {
-  const name = (member as ts.NamedDeclaration).name;
+function memberName(member: Node): string | undefined {
+  const name = declaredNameOf(member);
   if (name === undefined) return undefined;
-  if (ts.isIdentifier(name) || ts.isStringLiteral(name) || ts.isNumericLiteral(name)) {
+  if (isIdentifier(name) || isStringLiteral(name) || isNumericLiteral(name)) {
     return name.text;
   }
-  return ts.isPrivateIdentifier(name) && ts.isPropertyDeclaration(member) ? name.text : undefined;
+  return isPrivateIdentifier(name) && isPropertyDeclaration(member) ? name.text : undefined;
 }
 
-function keyOf(member: ts.Node): string | undefined {
-  if (ts.isConstructorDeclaration(member)) return CONSTRUCTOR;
+function keyOf(member: Node): string | undefined {
+  if (isConstructorDeclaration(member)) return CONSTRUCTOR;
   const name = memberName(member);
   if (name === undefined) return undefined;
-  const half = ts.isGetAccessorDeclaration(member)
+  const half = isGetAccessorDeclaration(member)
     ? 'get'
-    : ts.isSetAccessorDeclaration(member)
+    : isSetAccessorDeclaration(member)
       ? 'set'
       : undefined;
   return memberKey(name, {
@@ -117,17 +141,17 @@ function keyOf(member: ts.Node): string | undefined {
 }
 
 function writtenDeclaration(
-  decl: ts.Node,
-  face: ts.SourceFile,
+  decl: Node,
+  face: SourceFile,
   linked: LinkedProgram | undefined,
-): { readonly node: ts.Node; readonly sf: ts.SourceFile } | undefined {
+): { readonly node: Node; readonly sf: SourceFile } | undefined {
   if (linked === undefined) return { node: decl, sf: face };
   const at = linked.map(decl.getStart(face), decl.getEnd());
   if (at === undefined) return undefined;
   const sf = at.file.sourceFile;
   const statement = sf.statements.find((s) => s.getStart(sf) <= at.start && at.start < s.getEnd());
   if (statement === undefined) return undefined;
-  if (!ts.isVariableStatement(statement)) return { node: statement, sf };
+  if (!isVariableStatement(statement)) return { node: statement, sf };
   const declarator = statement.declarationList.declarations.find(
     (d) => d.getStart(sf) <= at.start && at.start < d.getEnd(),
   );
@@ -135,18 +159,18 @@ function writtenDeclaration(
 }
 
 function memberDocs(
-  decl: ts.Node,
-  face: ts.SourceFile,
-  declared: ReadonlyMap<string, ts.Node>,
+  decl: Node,
+  face: SourceFile,
+  declared: ReadonlyMap<string, Node>,
   linked: LinkedProgram | undefined,
-  seen: Set<ts.Node>,
+  seen: Set<Node>,
 ): Map<string, DocBlock[]> {
   const members = new Map<string, DocBlock[]>();
   const written = seen.has(decl) ? undefined : writtenDeclaration(decl, face, linked);
   if (written === undefined) return members;
   seen.add(decl);
   const own = membersOf(written.node);
-  const ownConstructor = own.some(ts.isConstructorDeclaration);
+  const ownConstructor = own.some(isConstructorDeclaration);
   for (const member of own) {
     const key = keyOf(member);
     if (key === undefined) continue;
@@ -163,15 +187,15 @@ function memberDocs(
 }
 
 export function exportDocs(
-  decl: ts.Node,
-  face: ts.SourceFile,
-  declared: ReadonlyMap<string, ts.Node>,
+  decl: Node,
+  face: SourceFile,
+  declared: ReadonlyMap<string, Node>,
   linked?: LinkedProgram,
 ): ExportDocs | undefined {
   const written = writtenDeclaration(decl, face, linked);
   if (written === undefined) return undefined;
   const { node, sf } = written;
-  const blocks = ts.isVariableDeclaration(node) ? variableBlocks(node, sf) : blocksAbove(node, sf);
+  const blocks = isVariableDeclaration(node) ? variableBlocks(node, sf) : blocksAbove(node, sf);
   const members = memberDocs(decl, face, declared, linked, new Set());
   return blocks.length === 0 && members.size === 0 ? undefined : { blocks, members };
 }

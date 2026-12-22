@@ -1,7 +1,13 @@
 import { peekingReads } from '../../abstract-const.js';
 import { dispatchOr } from '../../tagged/dispatch.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
-import ts from 'typescript';
+import type { CallExpression, Expression, Node, SourceFile } from 'typescript/ast';
+import {
+  isCallExpression,
+  isIdentifier,
+  isNewExpression,
+  isPropertyAccessExpression,
+} from 'typescript/ast/is';
 import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { readOnlyPhrase, writableRemedy, type LoweringScope, writeRules } from '../../context.js';
@@ -20,19 +26,33 @@ import type { ClassFunction } from './model.js';
 import { unparen, declaringClassOf } from './model.js';
 
 export function lowerCopyCall(
-  node: ts.CallExpression | ts.NewExpression,
+  node: Expression,
   cf: ClassFunction,
-  on: ts.Expression | undefined,
+  on: Expression | undefined,
   recv: Expr | undefined,
   asStatement: boolean,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
   throughSuper = false,
+  lowered?: readonly Expr[],
 ): Expr | undefined {
-  const byWidth = copiesByWidth(cf)
-    ? lowerWidthArguments(cf, node, sourceFile, scope, diagnostics)
-    : undefined;
+  const call = isCallExpression(node) || isNewExpression(node) ? node : undefined;
+  if (copiesByWidth(cf) && call === undefined) {
+    pushDiag(
+      diagnostics,
+      sourceFile,
+      node,
+      `"${cf.shown}" reads the width of a number parameter from the arguments of a call, and ` +
+        `a function value has no call: write the type of each parameter, or hand over an ` +
+        `arrow function that calls it.`,
+    );
+    return undefined;
+  }
+  const byWidth =
+    call !== undefined && copiesByWidth(cf)
+      ? lowerWidthArguments(cf, call, sourceFile, scope, diagnostics)
+      : undefined;
   if (copiesByWidth(cf) && byWidth === undefined) return undefined;
   const made = scope.instantiateMember(
     cf,
@@ -72,7 +92,15 @@ export function lowerCopyCall(
     }
   }
   const fnAt = withoutValueArguments(cf.takesFunctions, node, sourceFile, scope);
-  const written = (node.arguments ?? []).filter((_, i) => !fnAt.has(i));
+  if (lowered !== undefined) {
+    return lowerUserCall(node, decl, sourceFile, scope, diagnostics, {
+      shown: cf.shown,
+      leading,
+      lowered,
+      written: lowered.map(() => node),
+    });
+  }
+  const written = (call?.arguments ?? []).filter((_, i) => !fnAt.has(i));
   return lowerUserCall(node, decl, sourceFile, scope, diagnostics, {
     shown: cf.shown,
     leading,
@@ -82,17 +110,17 @@ export function lowerCopyCall(
 }
 
 export function mutatingReceiver(
-  node: ts.Node,
-  obj: ts.Expression,
+  node: Node,
+  obj: Expression,
   shown: string,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   const bare = unparen(obj);
   const alias = scope.chainAlias(bare);
   if (alias !== undefined) return alias();
-  if (ts.isIdentifier(bare)) {
+  if (isIdentifier(bare)) {
     const found = scope.resolve(bare.text);
     const b = found === undefined ? undefined : writeRules(found);
     if (b !== undefined && b.kind === 'param') {
@@ -133,7 +161,7 @@ export function mutatingReceiver(
       return undefined;
     }
   }
-  if (ts.isCallExpression(bare) && ts.isPropertyAccessExpression(bare.expression)) {
+  if (isCallExpression(bare) && isPropertyAccessExpression(bare.expression)) {
     const receiver = bare.expression.expression;
     const inner = peekingReads(() => scope.lower.expression(receiver, sourceFile, scope, []));
     const link =
@@ -152,7 +180,7 @@ export function mutatingReceiver(
       return undefined;
     }
   }
-  if (ts.isCallExpression(bare) || ts.isNewExpression(bare)) {
+  if (isCallExpression(bare) || isNewExpression(bare)) {
     pushDiag(
       diagnostics,
       sourceFile,
@@ -166,13 +194,13 @@ export function mutatingReceiver(
 }
 
 export function lowerMutatingCall(
-  node: ts.CallExpression,
-  sourceFile: ts.SourceFile,
+  node: CallExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt | undefined | 'not-a-mutating-call' {
   const callee = node.expression;
-  if (!ts.isPropertyAccessExpression(callee)) return 'not-a-mutating-call';
+  if (!isPropertyAccessExpression(callee)) return 'not-a-mutating-call';
   const obj = callee.expression;
   const member = callee.name.text;
   const peek = peekingReads(() => scope.lower.expression(obj, sourceFile, scope, []));

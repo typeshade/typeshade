@@ -1,6 +1,7 @@
 // Implements: Rule 7.10 (docs/language-design.md; traced in reqs/).
 
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type { BinaryExpression, Expression, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../core/ir/nodes.js';
 import { boolT, u32T } from '../../../core/ir/types.js';
 import type { LoweringScope } from '../context.js';
@@ -41,8 +42,8 @@ export function tagIn(value: Expr, mask: number, count: number): Expr {
 }
 
 export function lowerUnionTest(
-  node: ts.BinaryExpression,
-  sourceFile: ts.SourceFile,
+  node: BinaryExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined | 'not-a-union-test' {
@@ -87,10 +88,10 @@ export function lowerUnionTest(
 }
 
 export function unionAbsentTest(
-  node: ts.BinaryExpression,
+  node: BinaryExpression,
   value: Expr,
-  operand: ts.Expression,
-  sourceFile: ts.SourceFile,
+  operand: Expression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
@@ -103,7 +104,7 @@ export function unionAbsentTest(
   return tagIn(settled, isUnequal(node) ? fullMask(count) & ~held : held, count);
 }
 
-function absentMaskOf(node: ts.BinaryExpression, union: ShaderType): number {
+function absentMaskOf(node: BinaryExpression, union: ShaderType): number {
   const absent = absentTest(node)!;
   const bit = (tag: number | undefined): number => (tag === undefined ? 0 : 1 << tag);
   return (
@@ -112,6 +113,6 @@ function absentMaskOf(node: ts.BinaryExpression, union: ShaderType): number {
   );
 }
 
-const isUnequal = (node: ts.BinaryExpression): boolean =>
-  node.operatorToken.kind === ts.SyntaxKind.ExclamationEqualsEqualsToken ||
-  node.operatorToken.kind === ts.SyntaxKind.ExclamationEqualsToken;
+const isUnequal = (node: BinaryExpression): boolean =>
+  node.operatorToken.kind === SyntaxKind.ExclamationEqualsEqualsToken ||
+  node.operatorToken.kind === SyntaxKind.ExclamationEqualsToken;
