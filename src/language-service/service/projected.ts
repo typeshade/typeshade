@@ -15,7 +15,10 @@ export function projected(
     const lists = new Map(
       uris.map((uri) => {
         const own = found.filter((d) => d.uri === uri);
-        return [uri, withWrittenSentences(own, lookup(uri)?.insertions ?? []).values()];
+        return [
+          uri,
+          withWrittenSentences(own, lookup(uri)?.writtenSentences ?? (() => [])).values(),
+        ];
       }),
     );
     return found.map((d) => lists.get(d.uri)?.next().value ?? d);

@@ -90,3 +90,22 @@ export function closeExpressionTable(sourceFile: ts.SourceFile): LoweredExpressi
   }
   return out.sort((a, b) => a.start - b.start || b.length - a.length);
 }
+
+export function mapLoweredExpressions(
+  linked: ts.SourceFile,
+  entry: ts.SourceFile,
+  expressions: readonly LoweredExpression[],
+  at: (start: number, length: number) => { start: number; length: number } | undefined,
+): LoweredExpression[] {
+  const sizes = new Map<string, number>();
+  loweredArraySizes.set(entry, sizes);
+  for (const [key, size] of loweredArraySizes.get(linked) ?? []) {
+    const [start, length] = key.split(':').map(Number) as [number, number];
+    const to = at(start, length);
+    if (to !== undefined) sizes.set(`${to.start}:${to.length}`, size);
+  }
+  return expressions.flatMap((x) => {
+    const to = at(x.start, x.length);
+    return to === undefined ? [] : [{ ...x, ...to }];
+  });
+}

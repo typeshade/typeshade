@@ -35,4 +35,4 @@ Editor service over the compiler. Score 19: 193 files, 7 subdirectories, barrel 
 - `src/code-shape-core.test.ts` lets this directory import `core` only, among the layers it models.
 - `src/both-halves-policy.test.ts` skips this directory by design.
 - `src/api-surface.test.ts` pins the export count of `./language-service`, and `src/author-names.test.ts` pins `SHADE_DTS`. A new public export needs a re-bake: `bake:api-surface`, `bake:author-names`.
-- Hotspots: `projection.ts` (388), `service.ts` (382), `hover.ts` (367). Do not grow them.
+- Hotspots: `projection.ts` (383), `service.ts` (382), `hover.ts` (367). Do not grow them.

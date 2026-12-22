@@ -2,7 +2,6 @@
 
 import ts from 'typescript';
 import type { ShaderType } from '../core/ir/types.js';
-import { compileTsSource } from '../compiler/ts/source-file.js';
 import type { ImportHooks } from '../compiler/ts/link.js';
 import { inferredReturnAt } from '../compiler/ts/symbols.js';
 import { authorTypeText } from '../compiler/ts/context.js';
@@ -16,6 +15,7 @@ import {
   logicalBitwiseOperations,
   reduceCandidates,
 } from './projection/candidates.js';
+import { analyseWritten, ownSentences } from './projection/written-analysis.js';
 import type { LiteralInsertion } from './projection/inserted-text.js';
 import { computedLengthForms, lengthInsertions } from './projection/computed-length.js';
 
@@ -80,7 +80,12 @@ function hasOperator(node: ts.Node): boolean {
   return ts.forEachChild(node, (child) => (hasOperator(child) ? true : undefined)) === true;
 }
 
-export function planInsertions(text: string, fileName: string, imports?: ImportHooks): Insertion[] {
+export function planInsertions(
+  text: string,
+  fileName: string,
+  imports?: ImportHooks,
+  analyse = () => analyseWritten(text, fileName, imports),
+): Insertion[] {
   const syntax = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true);
   if (
     candidates(syntax).length === 0 &&
@@ -93,18 +98,8 @@ export function planInsertions(text: string, fileName: string, imports?: ImportH
   ) {
     return [];
   }
-  let analysis: ReturnType<typeof compileTsSource>;
-  try {
-    analysis = compileTsSource(text, {
-      fileName,
-      requireDirective: true,
-      emit: false,
-      ...imports,
-    });
-  } catch {
-    return [];
-  }
-  if (!analysis.hasDirective) return [];
+  const analysis = analyse();
+  if (!analysis?.hasDirective) return [];
   const byNameStart = new Map<number, ShaderType>();
   for (const symbol of analysis.symbols) {
     if (symbol.kind === 'local' || symbol.kind === 'const')
@@ -160,8 +155,7 @@ export function planInsertions(text: string, fileName: string, imports?: ImportH
     lowered.get(`${node.getStart(sf)}:${node.getWidth(sf)}`) ?? undefined;
   const declaredType = (name: ts.Node): ShaderType | undefined =>
     byNameStart.get(name.getStart(sf)) ?? fieldTypes.get(name.getStart(sf));
-  const sentences = analysis.diagnostics.filter((d) => d.fileName === sf.fileName);
-  out.push(...lengthInsertions(sf, sentences, typeOf, declaredType));
+  out.push(...lengthInsertions(sf, typeOf, declaredType));
   for (const call of reduceCandidates(sf)) {
     const type = typeOf(call);
     const spelled = type === undefined ? undefined : memberSpelling(type);
@@ -269,6 +263,7 @@ export class Projection {
   constructor(
     readonly original: string,
     readonly insertions: readonly Insertion[],
+    readonly writtenSentences: () => ReturnType<typeof ownSentences> = () => [],
   ) {
     let out = '';
     let from = 0;

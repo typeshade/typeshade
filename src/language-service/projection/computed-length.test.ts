@@ -58,6 +58,33 @@ describe('the editor takes a constant length whose type is no literal', () => {
     }
   });
 
+  it('a file that imports, in each place and in a generic body of two element types', () => {
+    const service = createTypeshadeLanguageService();
+    service.openDocument('file:///size.shade.ts', '"use typeshade";\nexport const K = 4;\n');
+    const open = 'file:///importing.shade.ts';
+    service.openDocument(
+      open,
+      `"use typeshade";
+import { K } from "./size.shade.ts";
+const A = 4;
+const M: array<f32, 8> = new Array(A * 2).fill(0.5);
+class S { xs: array<f32, 8> = new Array(K * 2).fill(0.5); }
+function takes(a: array<f32, 8>): f32 { return a[0]; }
+function g<T>(a: T): array<T, 8> { return new Array(K * 2).fill(a); }
+function made(): array<f32, 8> { return new Float32Array(A * 2); }
+export function f(i: i32): f32 {
+  let xs: array<f32, 8> = Array.from({ length: K * 2 }, (_, j) => f32(j));
+  xs = new Float32Array(K + 4);
+  const s = new S();
+  return xs[i] + M[i] + s.xs[i] + takes(new Array(K * 2).fill(1.)) + made()[i]
+    + g<f32>(1.)[i] + f32(g<u32>(1)[i]);
+}
+`,
+    );
+    expect(service.getDiagnostics(open)).toEqual([]);
+    expect(service.getCompiledOutput(open, 'wgsl')?.diagnostics).toEqual([]);
+  });
+
   it('the shorthand { length }', () => {
     bothTake(inFunction('const xs = Array.from({ length }, (_, j) => f32(j));\n  return xs[i];'));
   });
@@ -187,6 +214,26 @@ function f(): void { h(); const K = 6; const a = new Float32Array(K).fill(1.).fi
     expect(messages.some((m) => m.includes('"new Float32Array(K).fill(1.).fill(1.)"'))).toBe(true);
     expect(messages.some((m) => m.includes('"new Float32Array(L).fill(1.).fill(1.)"'))).toBe(true);
     expect(messages.filter((m) => m.includes(' as '))).toEqual([]);
+  });
+
+  it('quotes the written text of an open library in a refusal of the file that calls it', () => {
+    const lib = `"use typeshade";
+const A = 4;
+export function g<T>(a: T): f32 { const x = new Array(A * 2).fill(a) as array<f32, 8>; return x[0]; }
+export function own(): f32 { return g<f32>(1.); }
+`;
+    const source = `"use typeshade";
+import { g } from "./generic-lib.shade.ts";
+export function f(): f32 { return g<u32>(1); }
+`;
+    const service = createTypeshadeLanguageService();
+    service.openDocument('file:///generic-lib.shade.ts', lib);
+    service.openDocument('file:///caller.shade.ts', source);
+    const messages = service.getDiagnostics('file:///caller.shade.ts').map((d) => d.message);
+    expect(messages.some((m) => m.includes('"new Array(A * 2).fill(a) as array<f32, 8>"'))).toBe(
+      true,
+    );
+    expect(messages.filter((m) => m.includes('(A * 2)) as') || m.includes('as 8'))).toEqual([]);
   });
 
   it('gives the shorthand its own range among the references to the property', () => {

@@ -1,6 +1,7 @@
 import ts from 'typescript';
 import { SHADE_DTS } from './ambient.js';
-import { Projection, planInsertions } from './projection.js';
+import type { Projection } from './projection.js';
+import { projectText } from './projection/project-text.js';
 import { vectorTypeArgumentsAsShortNames } from './projection/vector-type-arguments.js';
 import {
   normalizeSourcePath,
@@ -201,7 +202,7 @@ export class TypeshadeHost implements ts.LanguageServiceHost {
     if (doc.projection !== undefined && doc.checkedAt === this.revision) return doc.projection;
     const against = this.importRevisions(uri, doc.text);
     if (doc.projection === undefined || doc.projectedAgainst !== against) {
-      const next = new Projection(doc.text, planInsertions(doc.text, uri, this.imports));
+      const next = projectText(doc.text, uri, this.imports);
       if (doc.projection !== undefined && next.projected !== doc.projection.projected) {
         doc.revision = ++this.revision;
       }

@@ -6,7 +6,6 @@ import {
   unparenthesized,
 } from '../../compiler/ts/lower/array-constructor/form.js';
 import { loweredArraySize } from '../../compiler/ts/symbols.js';
-import type { TsCompilerDiagnostic } from '../../compiler/ts/diagnostic.js';
 import type { Insertion } from '../projection.js';
 import type { LiteralInsertion } from './inserted-text.js';
 
@@ -59,7 +58,6 @@ function insertionsAround(length: ts.Expression, literal: LiteralInsertion): Ins
 
 export function lengthInsertions(
   sourceFile: ts.SourceFile,
-  sentences: readonly TsCompilerDiagnostic[],
   loweredType: TypeOfNode,
   declaredType: TypeOfNode,
 ): Insertion[] {
@@ -71,6 +69,6 @@ export function lengthInsertions(
     const length = constructedLength(form);
     if (size === undefined || length === undefined || isBool(loweredType(length))) return [];
     const range = { from: form.getStart(), upTo: form.getEnd() };
-    return insertionsAround(length, { label: String(size), ...range, sentences });
+    return insertionsAround(length, { label: String(size), ...range });
   });
 }
