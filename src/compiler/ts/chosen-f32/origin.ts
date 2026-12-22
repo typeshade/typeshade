@@ -78,9 +78,7 @@ export function markChosenBinding(binding: Binding | undefined): void {
   if (binding !== undefined && holdsF32(binding.type)) chosenBindings.add(writeRules(binding));
 }
 
-export function noteResultOrigin(fn: FuncDecl, origin: F32Origin): void {
+export function noteFirstResultOrigin(fn: FuncDecl, origin: F32Origin): void {
   const key = resultKeyOf(fn);
-  const before = results.get(key);
-  const joined = before?.of === fn ? together([before.origin, origin]) : origin;
-  results.set(key, { of: fn, origin: joined });
+  if (results.get(key)?.of !== fn) results.set(key, { of: fn, origin });
 }

@@ -151,6 +151,13 @@ describe('a type that names no GPU type decides nothing (issue 1510)', () => {
       [`${K}let j: number = k; return u32(j);`, MINUS_3],
       ['let xs: [number, number] = [5, 6]; xs[0] -= 8; return u32(xs[0]);', MINUS_3],
       ['let [a, b]: [number, number] = [5, 6]; a -= 8; return u32(a);', MINUS_3],
+      ['let j: N = 5; j -= 8; return u32(j);', MINUS_3, 'type N = number;'],
+      ['let j: N = 5; j -= 8; return u32(j);', 0, 'type N = f32;'],
+      ['let j: number | null = 5; j = -3; return u32(j ?? 1);', MINUS_3],
+      ['let j: f32 | null = 5; j = -3; return u32(j ?? 1);', 0],
+      ['let xs: [a: number, b: number] = [5, 6]; xs[0] -= 8; return u32(xs[0]);', MINUS_3],
+      ['const h = (): number => -3; return u32(h());', MINUS_3],
+      ['const h = (): f32 => -3; return u32(h());', 0],
       ['return u32(g());', MINUS_3, `function g(): number { ${K}let j = k; return j; }`],
     ]);
   });
@@ -206,6 +213,18 @@ describe('a function result and a value the compiler holds in a temporary (issue
       '"use typeshade";\nexport function t(f: f32, ii: i32): u32 { return u32(f > 1.0 ? h() : 1); }\n' +
       `function h() { return g(); }\nfunction g() { ${K}return k; }\n`;
     expect(valuesOf(source)).toEqual(LEVELS.map(() => MINUS_3));
+  });
+
+  it('the first return decides the origin of a result, as a declaration does', () => {
+    const chosen = 'function g(n: i32, f: f32) { if (n > 0) { return -3; } return f; }';
+    const author = 'function g(n: i32, f: f32) { if (n < 0) { return f; } return -3; }';
+    const call = 'let j = g(ii, f - 9.0); return u32(j);';
+    hold('u32', [
+      [call, 4294967289, chosen],
+      [call, 0, author],
+      ['return u32(g(ii, f - 9.0));', 4294967289, chosen],
+      ['return u32(g(ii, f - 9.0));', 0, author],
+    ]);
   });
 
   it('a result that holds a written float is the author, whatever its arguments are', () => {

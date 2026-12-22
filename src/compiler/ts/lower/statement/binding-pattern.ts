@@ -23,7 +23,8 @@ import { publicFieldNames } from '../expression-prop.js';
 import { pushDiag } from '../push-diag.js';
 import { unwrapParens } from './roots.js';
 import { defineLocal } from './define-local.js';
-import { markUntypedBinding, statesNoGpuType } from '../../chosen-f32/declared.js';
+import { markUntypedBinding } from '../../chosen-f32/declared.js';
+import { statesNoGpuType } from '../../chosen-f32/number-type.js';
 import { f32OriginOf, markChosenBinding } from '../../chosen-f32/origin.js';
 import { inferredFieldUp, untypedFieldRead } from '../../structs/untyped-field-read.js';
 

@@ -48,8 +48,9 @@ import { refusedBySemantics } from '../semantic.js';
 import { withSpan } from '../span.js';
 import { TS_CODES } from '../codes.js';
 import { pushDiag } from './push-diag.js';
-import { noteResultOrigin } from '../chosen-f32/origin.js';
+import { noteFirstResultOrigin } from '../chosen-f32/origin.js';
 import { untypedOrigin } from '../chosen-f32/declared.js';
+import { statesNoGpuType } from '../chosen-f32/number-type.js';
 import { unwrapParens } from './statement/roots.js';
 import { truncate } from './statement/truncate.js';
 import { lowerSuperCall } from './statement/declaration-forms.js';
@@ -215,12 +216,13 @@ function lowerStatementKind(
     }
     const owner = scope.owner();
     const ownerNode = scope.ownerNode();
+    if (owner && statesNoGpuType(ownerNode?.type) && absentLiteral(node.expression) === undefined)
+      noteFirstResultOrigin(owner, untypedOrigin(expr, node.expression, scope));
     if (
       owner !== undefined &&
       ownerNode !== undefined &&
       (scope.inferredReturn() !== undefined || hasNoWrittenResult(ownerNode, sourceFile))
     ) {
-      noteResultOrigin(owner, untypedOrigin(expr, node.expression, scope));
       noteCarriedReturn(
         sourceFile,
         owner.name,

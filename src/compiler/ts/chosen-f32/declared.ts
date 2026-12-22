@@ -15,13 +15,6 @@ import {
   type F32Origin,
 } from './origin.js';
 
-export function statesNoGpuType(type: ts.TypeNode | undefined): boolean {
-  if (type === undefined || type.kind === ts.SyntaxKind.NumberKeyword) return true;
-  if (ts.isArrayTypeNode(type)) return statesNoGpuType(type.elementType);
-  if (ts.isTupleTypeNode(type)) return type.elements.every(statesNoGpuType);
-  return ts.isTypeOperatorNode(type) && statesNoGpuType(type.type);
-}
-
 function bareOf(node: ts.Expression): ts.Expression {
   return ts.isParenthesizedExpression(node) ||
     ts.isAsExpression(node) ||

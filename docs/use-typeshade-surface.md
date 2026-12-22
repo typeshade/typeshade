@@ -1645,14 +1645,15 @@ A name that takes its type from such a value is one too (change 0134 Amendment A
 - a destructured name: `let [a, b] = [5, 6]`, and a field pattern over such a field;
 - a list of such values, and its elements;
 - a name in a closure, and a field or a captured name of an object literal;
-- the result of a function with no written result.
+- the result of a function with no written result, whose first `return` decides.
 
 The declaration decides this. A later store of an author's `f32` into `j` does not change it, as it
-does not for `k`. The type `number` names no GPU type, and `as`, `satisfies` and `!` convert
-nothing, so none of them changes the origin.
+does not for `k`. A local declared `number` states no GPU type, and `as`, `satisfies` and `!`
+convert nothing, so none of them changes the origin. Amendment A13 lists the forms that are not
+read this way yet, such as a parameter with no written type.
 
 An `f32` that the author typed, or declared with a written float, keeps the saturating conversion of
-the targets. An expression that reads one keeps it too. `u32(f - 10.0)` with `f: f32` is 0, and
+the targets. An expression that takes its value from one keeps it too. `u32(f - 10.0)` with `f: f32` is 0, and
 `u32(j)` is 0 after `let j = k + f`, `let j: f32 = k` and `let j = 5.0; j -= 8`.
 `compile(source, { deprecations: true })` stays as the mechanism of Rule 13.10 and reports
 nothing until a window opens (`RELEASING.md` §7).

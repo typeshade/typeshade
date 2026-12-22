@@ -1740,7 +1740,9 @@ to change 0202 (pull request #2505).
 - [reading, 2026-12-22] The origin belongs to the type of a value, and one predicate reads it
   (`f32OriginOf` in `src/compiler/ts/chosen-f32/origin.ts`). An expression is compiler-chosen when
   each `f32` that it reads is compiler-chosen or a written number, and at least one is
-  compiler-chosen. A declaration with no written type takes the origin of its initializer. An
+  compiler-chosen. Only an operand that gives the value counts, not a condition or an index. A
+  declaration with no written type takes the origin of its initializer, and a function with no
+  written result takes the origin of its first `return`, which decides its type (Rule 8.19). An
   initializer or a result that holds only integer-written numbers is compiler-chosen
   (`let j = Math.floor(5)`), as `let k = 5` is.
   - The predicate reads an expression from its operands, so it holds no list of forms. The tests
@@ -1748,8 +1750,13 @@ to change 0202 (pull request #2505).
     `for` counter, a closure, an object literal and a function result.
   - A GPU type that the author writes ends the origin: `let j: f32 = k`, `f32(k)`,
     `Math.fround(k)`, `vec2f(k, 1).x`, `array<f32, 2>(5, 6)` and a written result.
-  - `number` names no GPU type, and `as`, `satisfies` and `!` convert nothing. The origin passes
+  - `number` names no GPU type, also through an alias, beside `null` or `undefined`, and in a list
+    or a tuple, and `as`, `satisfies` and `!` convert nothing. The origin passes
     through them, as Rule 5.1 says for a constant. `let j = k as f32; return u32(j);` was 0 and is 4294967293. `u32(k as f32)` was 4294967293 before.
+  - The result of a callback parameter is the result of the function that the call hands over.
+    `function run(cb: () => f32)` with `run(() => k)` reads the arrow, which writes no result.
+  - `f32(-3)` over a written number is that number once the compiler folds it, as
+    `u32(k + f32(2))` read it before.
   - A written float beside a chosen value leaves the value chosen, as `u32(k + 0.5)` did before.
     `u32(f > 1.0 ? -3.0 : k)` was 0 and is 4294967293.
 - [application of A10, 2026-12-22] A store after the declaration does not change the origin. A10
@@ -1766,13 +1773,19 @@ to change 0202 (pull request #2505).
   values do not change with this amendment:
   - `let [a, b] = [f, 6]; a -= 8; return u32(a);` with `f = 1.5` gives 0. TypeScript gives 4294967290.
   - `let k = 5; k -= 8; return u32(f > 1.0 ? k : f);` gives 0. TypeScript gives 4294967293.
-- [open] These forms hold no `f32` that the author wrote, and they keep the saturating conversion:
+- [open] These forms hold no `f32` that the author wrote, and they can keep the saturating
+  conversion. None of them changes with this amendment, except the copy in the first item:
   - a parameter with no written type, with a default or of a generic function, and a parameter of a
     callback: `function g(a) { return u32(a); }` with `g(k)`. One parameter can take a chosen value
-    from one call and an author's `f32` from another;
-  - the elements that a callback returns (`xs.map(() => -3)`);
-  - a module variable or constant whose initializer is computed or a copy (`let m = M;`);
-  - a component of a vector with no written element type (`vec2(k, 1).x`), and `Math.hypot`.
+    from one call and an author's `f32` from another. On `main` the first call already decides:
+    after `g(5)`, `u32(a)` wraps for every call. A copy (`let b = a`) follows its parameter;
+  - the elements that a callback returns (`xs.map(() => -3)`), and the result of `reduce`;
+  - a module variable that copies a constant (`let m = M;`), and a module variable or constant whose
+    initializer holds a call (`Math.floor(5)`);
+  - a field with no initializer whose type is `number`, of a class or of an interface, and a field
+    `a: number | null`;
+  - a component of a vector with no written element type (`vec2(k, 1).x`), `Math.hypot`, and a
+    name initialized by a `Math` constant (`let j = Math.PI`).
 - Affects: surface §13. No rule text changes.
 - Status: implemented by pull request #2642, which is not merged at the time of this amendment.
   `status: accepted` does not change.
