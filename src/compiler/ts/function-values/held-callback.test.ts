@@ -446,6 +446,59 @@ export function t(ii: i32): f32 {
     });
   }
 
+  describe('when the member that writes sorts after the first member', () => {
+    const laterProgram = (body: string): string => `"use typeshade";
+class C { x: f32 = 0.; }
+let total: f32 = 0.;
+function kV(c: C): void { total += c.x; }
+function wV(c: C): void { c.x += 1.; }
+function kE(c: C): f32 { return c.x; }
+function wE(c: C): f32 { c.x += 1.; return c.x; }
+function kB(c: C): boolean { return c.x > 1.; }
+function wB(c: C): boolean { c.x += 1.; return c.x > 1.; }
+function kR(acc: f32, c: C): f32 { return acc + c.x; }
+function wR(acc: f32, c: C): f32 { c.x += 1.; return acc + c.x; }
+export function t(ii: i32): f32 {
+  const cs: array<C, 2> = [new C(), new C()];
+  ${body}
+}
+`;
+    const writesLater = (name: string, slot: number): string =>
+      `"${name}" writes its parameter "c", the caller's object (c: C), and ` +
+      `"callback_arg_${String(slot)}" is a parameter that holds a copy of its caller's value, ` +
+      `which this function cannot hand on as a place. Copy it into a let.`;
+    const methods: [string, string, string, string, number][] = [
+      ['forEach', 'void', 'V', 'cs.forEach(CB); return total;', 0],
+      ['map', 'f32', 'E', 'return cs.map(CB)[0];', 0],
+      ['reduce', 'f32', 'R', 'return cs.reduce(CB, 0.);', 1],
+      ['some', 'boolean', 'B', 'return select(0., 1., cs.some(CB));', 0],
+      ['every', 'boolean', 'B', 'return select(0., 1., cs.every(CB));', 0],
+      ['findIndex', 'boolean', 'B', 'return f32(cs.findIndex(CB));', 0],
+    ];
+    for (const [method, ret, suffix, call, slot] of methods) {
+      const params = method === 'reduce' ? '(acc: f32, c: C)' : '(c: C)';
+      const type = `${params} => ${ret}`;
+      const keep = `k${suffix}`;
+      const write = `w${suffix}`;
+      const choices: [string, string][] = [
+        [
+          'a held choice',
+          `const h: ${type} = ii > 0 ? ${keep} : ${write}; ${call.replace('CB', 'h')}`,
+        ],
+        ['a written choice', call.replace('CB', `ii > 0 ? ${write} : ${keep}`)],
+        [
+          'a written choice that holds a held function',
+          `const h: ${type} = ${write}; ${call.replace('CB', `ii > 0 ? ${keep} : h`)}`,
+        ],
+      ];
+      for (const [label, body] of choices) {
+        it(`${method}, ${label}`, () => {
+          bothRefuse(laterProgram(body), 'TS8073', writesLater(write, slot));
+        });
+      }
+    }
+  });
+
   it('a held callback that only reads its object parameter still runs', () => {
     bothTake(
       objectProgram('class', 'const q: (c: C) => void = keep; cs.forEach(q); return cs[0].x;'),
