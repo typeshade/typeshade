@@ -36,23 +36,29 @@ vec2 df64_quickTwoSum(float a, float b, float _fp64_g) {
   return vec2(_v0, _v1);
 }
 
-vec2 df64_add(vec2 a, vec2 b, float _fp64_g) {
+vec2 df64_addInRange(vec2 a, vec2 b, float _fp64_g) {
   vec2 _v0 = df64_twoSum(a.x, b.x, _fp64_g);
-  float _v1 = _v0.x;
-  vec2 _v2 = df64_twoSum(a.y, b.y, _fp64_g);
-  _v0.y = (_v0.y + _v2.x);
-  _v0 = df64_quickTwoSum(_v0.x, _v0.y, _fp64_g);
-  _v0.y = (_v0.y + _v2.y);
-  vec2 _v3 = df64_quickTwoSum(_v0.x, _v0.y, _fp64_g);
-  return mix(vec2((_v1 * 2.0), 0.0), _v3, bvec2((max((floatBitsToUint(_v1) & 2147483647u), (floatBitsToUint(_v3.x) & 2147483647u)) < 2139095040u)));
+  vec2 _v1 = df64_twoSum(a.y, b.y, _fp64_g);
+  vec2 _v2 = df64_quickTwoSum(_v0.x, (_v0.y + _v1.x), _fp64_g);
+  return df64_quickTwoSum(_v2.x, (_v2.y + _v1.y), _fp64_g);
 }
 
-vec2 df64_sub(vec2 a, vec2 b, float _fp64_g) {
-  return df64_add(a, (-b), _fp64_g);
+vec2 df64_add(vec2 a, vec2 b, float _fp64_g) {
+  vec2 _v0 = df64_addInRange(a, b, _fp64_g);
+  return mix(vec2(((a.x + b.x) * 1.0000001192092896), 0.0), _v0, bvec2(((floatBitsToUint(_v0.x) & 2147483647u) < 2139095040u)));
 }
 
 float df64_narrow(vec2 a) {
   return (a.x + a.y);
+}
+
+vec2 df64_settle(vec2 a, float _fp64_g) {
+  float _cse0 = uintBitsToFloat(floatBitsToUint(0.0));
+  return df64_add(a, vec2(_cse0, _cse0), _fp64_g);
+}
+
+vec2 df64_sub(vec2 a, vec2 b, float _fp64_g) {
+  return df64_add(a, (-b), _fp64_g);
 }
 in vec2 uv;
 layout(location = 0) out vec4 _ret;
@@ -68,14 +74,12 @@ void main() {
   bool _v5 = (_cse0 || (u.fp64 < 0.5));
   vec2 _cse1 = vec2(u.center.hi.x, u.center.lo.x);
   vec2 _cse2 = vec2(u.mark.hi.x, u.mark.lo.x);
-  float _cse6 = uintBitsToFloat(floatBitsToUint(0.0));
-  vec2 _cse3 = vec2(_cse6, _cse6);
-  float _v6 = df64_narrow(df64_sub(df64_add(_cse1, vec2(_v3, 0.0), _fp64_g), df64_add(_cse2, _cse3, _fp64_g), _fp64_g));
-  vec2 _cse4 = vec2(u.center.hi.y, u.center.lo.y);
-  vec2 _cse5 = vec2(u.mark.hi.y, u.mark.lo.y);
-  float _v7 = df64_narrow(df64_sub(df64_add(_cse4, vec2(_v4, 0.0), _fp64_g), df64_add(_cse5, _cse3, _fp64_g), _fp64_g));
+  float _v6 = df64_narrow(df64_sub(df64_add(_cse1, vec2(_v3, 0.0), _fp64_g), df64_settle(_cse2, _fp64_g), _fp64_g));
+  vec2 _cse3 = vec2(u.center.hi.y, u.center.lo.y);
+  vec2 _cse4 = vec2(u.mark.hi.y, u.mark.lo.y);
+  float _v7 = df64_narrow(df64_sub(df64_add(_cse3, vec2(_v4, 0.0), _fp64_g), df64_settle(_cse4, _fp64_g), _fp64_g));
   float _v8 = ((df64_narrow(_cse1) + _v3) - df64_narrow(_cse2));
-  float _v9 = ((df64_narrow(_cse4) + _v4) - df64_narrow(_cse5));
+  float _v9 = ((df64_narrow(_cse3) + _v4) - df64_narrow(_cse4));
   float _v10 = mix(_v6, _v8, _v5);
   float _v11 = mix(_v7, _v9, _v5);
   float _v12 = (_v0 * 0.125);

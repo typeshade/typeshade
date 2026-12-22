@@ -6043,7 +6043,10 @@ lowers to, and the only way to write an f64 constant was the explicit cast.
 
 An expression of written numbers is read in the same way, each number in it as a double: a sign,
 an operator, a conditional and a math builtin may join them. So `const r: f64 = sqrt(2) / 2`,
-`x * sin(0.1)` and `f64(1 / 3)` give what JavaScript gives, to the precision below.
+`x * sin(0.1)` and `f64(1 / 3)` give what JavaScript gives, to the precision below. The compiler
+computes such an expression, and one that reads a module constant or a `const` of written numbers,
+so the shader holds the pair: `x * (Math.PI / 180.)` is one product. An expression that has no
+finite pair is computed when the shader runs.
 
 A number that states its type keeps it. `f32(0.1)` says which precision it means, so
 `f64(f32(0.1))` widens that `f32` exactly, to the pair `(0.10000000149011612, 0.0)`, as
@@ -9950,7 +9953,8 @@ is selected. A smaller upload is a memory result; complete-call speed requires m
 - R3: each write lands on a name declared inside it; on an outer array at `a*i + c`, at one index
   whose coefficient of `i` is loop-invariant, or at `i*W + x` over a nested loop of `x` below `W`,
   with one `W` for the whole loop; on a texture at `vec2(i % W, i / W)`; on a variable it
-  combines, `s += e` (or `*=`, `&=`, `|=`, `^=`, `s = min(s, e)`, `s = max(s, e)`); or on an
+  combines, `s += e` (or `*=`, `&=`, `|=`, `^=`, `s = min(s, e)`, `s = max(s, e)`, and no `*`
+  with a matrix); or on an
   integer array combined at any index, `bins[k] += 1`; or on an array parameter the loop only
   pushes onto, `out.push(v)` (below); or on a `Map` or a `Set` parameter it adds to,
   `m.set(k, v)` or `s.add(k)` (§74). An index is read through the constants it
@@ -9978,6 +9982,7 @@ correct either way. The first sentence names the line and your names, and the se
 | R1   | `This loop runs on the CPU because "stride /= 2" does not step through a range of indices. Step by adding a constant.`                                                       |
 | R2   | `This loop runs on the CPU because line 9 returns from inside it, so whether an iteration runs depends on the ones before it. Record the result in an array and read it after the loop.` |
 | R3   | `This loop runs on the CPU because line 49 writes "nearest", which the next iteration reads. Declare it inside the loop, or combine it with one of += *= min max & \| ^.`   |
+| R3   | `This loop runs on the CPU because line 2 writes "v" with a matrix product, which depends on the order of the iterations. Declare it inside the loop if each iteration starts it over.` |
 | R3   | `This loop runs on the CPU because line 4 writes "b[idx[i]]", an element two iterations can share. Write at an index made from "i".`                                        |
 | R4   | `This loop runs on the CPU because line 9 reads "out[i - 1]", which another iteration writes. Read from an array the loop does not write.`                                  |
 | R5   | `This loop runs on the CPU because line 7 calls "tally", which writes "calls". Return the value from "tally" and combine it in the loop instead.`                           |

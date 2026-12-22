@@ -226,6 +226,14 @@ describe('away from a call the hover shows the first form and a count of the oth
     );
   });
 
+  it('keeps the name of a type parameter that counts elements', () => {
+    expect(awayLine('fill')).toBe('function fill(value: T): array<T, N>');
+    const source = '"use typeshade"\nexport function f(xs: array<f32, 3>): f32 { return xs[0]; }\n';
+    expect(firstLineOf(bothTake(source).hover('array<f32'))).toBe(
+      'function array(...values: readonly T[]): array<T, N>',
+    );
+  });
+
   it('writes a Math member and a constant as the owner reads them', () => {
     expect(memberLine('sin')).toBe('(method) Math.sin(x: f32): f32');
     expect(memberLine('atan')).toBe('(method) Math.atan(x: f32): f32 (+1 overload)');

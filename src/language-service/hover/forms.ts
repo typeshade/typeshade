@@ -11,7 +11,12 @@ import { parseRowType } from '../../core/builtins/row-types.js';
 import { voidT } from '../../core/ir/types.js';
 import { paramName } from '../builtin-signatures.js';
 import { memoised, writtenText, type AmbientLibrary } from './ambient-library.js';
-import { firstAdmittedText, substituteTypeParameters, tidyTypeText } from './declared-types.js';
+import {
+  firstAdmittedText,
+  substituteTypeParameters,
+  tidyTypeText,
+  typesOfNumbers,
+} from './declared-types.js';
 import { spellShaderType } from './spell-type.js';
 
 export interface FormParameter {
@@ -105,8 +110,9 @@ export function declaredForm(
   const replacements = new Map<string, string>();
   const boolean = /^vec[234]$/.test(name) && namesBool(declaration);
   let written = name;
+  const numbers = typesOfNumbers(declaration.type);
   for (const p of typeParameters) {
-    const first = firstAdmittedText(library, p);
+    const first = numbers.has(p.name.text) ? 'f32' : firstAdmittedText(library, p);
     if (first !== undefined) replacements.set(p.name.text, first);
     else if (boolean) {
       replacements.set(p.name.text, 'bool');

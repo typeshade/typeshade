@@ -1,4 +1,4 @@
-// Verifies: Rule 6.3 (docs/language-design.md; traced in reqs/).
+// Verifies: Rule 6.3, Rule 6.5 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'bun:test';
 import { emitGlslModule } from '../../../core/backends/glsl.js';

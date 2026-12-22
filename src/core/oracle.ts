@@ -18,7 +18,6 @@ import {
   type CpuValue,
   fieldIndex,
   isArr,
-  applyBin,
   BUILTINS,
   GPU_STUBS,
   zeroOf,
@@ -41,9 +40,6 @@ import {
   matTransposeShaped,
   matColumn,
   setMatColumn,
-  matVecShaped,
-  vecMatShaped,
-  matMulShaped,
 } from './cpu-runtime.js';
 import { barrierOutsideDispatch } from './barrier-error.js';
 import { isAtomicIntrinsic, isBarrierIntrinsic } from './intrinsics.js';
@@ -52,6 +48,7 @@ import { fnWrites } from './passes/effects.js';
 import { consoleArgs, consoleTableRows, type ConsoleMethod, type ConsoleSink } from './console.js';
 import { dispatchCompute, type WorkgroupCount } from './debug/dispatch.js';
 import { isColumnElement, matrixElement, type Place } from './cpu-runtime/column-element.js';
+import { binopValue } from './cpu-runtime/binop-value.js';
 import { elementPlace, writesInRange } from './cpu-runtime/element-write.js';
 
 // Preserve the historical `typeshade` oracle surface: the value-model
@@ -153,32 +150,8 @@ function evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: Ctx): CpuValue {
       throw new Error(`typeshade/cpu: unbound ${e.name}`);
     }
     case 'binop': {
-      const av = evalExpr(e.a, env, ctx),
-        bv = evalExpr(e.b, env, ctx);
-      // mat * vec (column-major) — the MVP transform. Dispatched by the
-      // operand's static type since values are type-blind number[] at runtime.
-      if (e.bop === '*' && e.a.type.kind === 'mat' && isVectorType(e.b.type)) {
-        return matVecShaped(av as number[], bv as number[], e.a.type.cols, e.a.type.rows);
-      }
-      // A real column-major matrix product — needed for the mat64 (emulated
-      // double) matmul path, whose metamorphic gate evaluates the AUTHORED
-      // module here. (The native-mat*mat case stays supported by the same code.)
-      if (e.bop === '*' && e.a.type.kind === 'mat' && e.b.type.kind === 'mat') {
-        return matMulShaped(
-          av as number[],
-          bv as number[],
-          e.a.type.cols,
-          e.a.type.rows,
-          e.b.type.cols,
-        );
-      }
-      // Why: a row vector times a matrix is `transpose(m) * v` (wgsl.txt:9960-9995).
-      if (e.bop === '*' && isVectorType(e.a.type) && e.b.type.kind === 'mat') {
-        return vecMatShaped(av as number[], bv as number[], e.b.type.cols, e.b.type.rows);
-      }
-      // The RESULT type's numeric kind drives WGSL integer semantics (wrap, truncating
-      // `/`, `x / 0 = x`, i32 arithmetic `>>`) in the shared scalarBin (X-GIS #2274).
-      return applyBin(e.bop, av, bv, numKindOf(e.type));
+      const a = evalExpr(e.a, env, ctx);
+      return binopValue(e.bop, a, evalExpr(e.b, env, ctx), e.a.type, e.b.type, e.type);
     }
     case 'unop': {
       // The negation of the least `i32` is itself on both targets, as `wrapValue` says.
@@ -590,15 +563,10 @@ function execBody(body: readonly Stmt[], env: Map<string, CpuValue>, ctx: Ctx): 
         setLValue(s.target, bindValue(evalExpr(s.expr, env, ctx), s.expr.type), env, ctx);
         break;
       case 'assignOp': {
-        const cur = evalExpr(s.target, env, ctx);
-        // X-GIS #763 O6 — thread the numeric kind exactly as the binop path does
-        // (oracle.ts binop case): `x >>= y` on an i32 target is an ARITHMETIC
-        // shift; the flag was once applied to one of the two eval sites only.
-        const kind = numKindOf(s.target.type);
-        // No bindValue here, in either backend: applyBin builds its result with `.map()`, so
-        // an aggregate one is always a fresh array and there is nothing to alias. A clone
-        // would be a copy per compound assignment in a hot loop, bought for nothing.
-        setLValue(s.target, applyBin(s.bop, cur, evalExpr(s.expr, env, ctx), kind), env, ctx);
+        const { type } = s.target;
+        const a = evalExpr(s.target, env, ctx);
+        const b = evalExpr(s.expr, env, ctx);
+        setLValue(s.target, binopValue(s.bop, a, b, type, s.expr.type, type), env, ctx);
         break;
       }
       case 'return':

@@ -4,7 +4,7 @@ import { CORPUS_DIRECTORY } from './load.js';
 import type { ParityDifference } from './compare.js';
 
 export interface ExpectedDifference {
-  readonly source: string;
+  readonly source?: string;
   readonly feature: string;
   readonly at?: string;
   readonly labels?: readonly string[];
@@ -18,7 +18,7 @@ export function loadExpected(directory: string = CORPUS_DIRECTORY): ExpectedDiff
 }
 
 const matches = (entry: ExpectedDifference, d: ParityDifference): boolean =>
-  entry.source === d.source &&
+  (entry.source === undefined || entry.source === d.source) &&
   entry.feature === d.feature &&
   (entry.at === undefined || entry.at === d.at);
 
@@ -26,15 +26,28 @@ interface Labelled {
   readonly label: string;
 }
 
+interface Help {
+  readonly signatures: readonly Labelled[];
+}
+
 const itemsOf = (value: unknown): readonly Labelled[] =>
   Array.isArray(value) ? (value as Labelled[]) : [];
 
-export function differingLabels(d: ParityDifference): readonly string[] {
+function differingItems(d: ParityDifference): string[] {
   const before = new Map(itemsOf(d.old).map((item) => [item.label, JSON.stringify(item)]));
   const after = new Map(itemsOf(d.now).map((item) => [item.label, JSON.stringify(item)]));
   return [...new Set([...before.keys(), ...after.keys()])].filter(
     (label) => before.get(label) !== after.get(label),
   );
+}
+
+const helpedNames = (value: unknown): string[] =>
+  ((value as Help | undefined)?.signatures ?? []).map(({ label }) => /^[^(<]*/.exec(label)![0]);
+
+export function differingLabels(d: ParityDifference): readonly string[] {
+  if (d.feature === 'hover') return [(d.at ?? '').replace(/^\S* /, '')];
+  if (d.feature === 'signatureHelp') return [...new Set([d.old, d.now].flatMap(helpedNames))];
+  return differingItems(d);
 }
 
 function covered(d: ParityDifference, expected: readonly ExpectedDifference[]): boolean {
@@ -45,9 +58,12 @@ function covered(d: ParityDifference, expected: readonly ExpectedDifference[]): 
   return differing.length > 0 && differing.every((label) => labels.has(label));
 }
 
-const reaches = (entry: ExpectedDifference, d: ParityDifference): boolean =>
-  matches(entry, d) &&
-  (entry.labels === undefined || differingLabels(d).some((l) => entry.labels!.includes(l)));
+function isReal(entry: ExpectedDifference, differences: readonly ParityDifference[]): boolean {
+  const reached = differences.filter((d) => matches(entry, d));
+  if (entry.labels === undefined) return reached.length > 0;
+  const differing = new Set(reached.flatMap(differingLabels));
+  return entry.labels.every((label) => differing.has(label));
+}
 
 export function subtractExpected(
   differences: readonly ParityDifference[],
@@ -60,5 +76,5 @@ export function staleExpected(
   differences: readonly ParityDifference[],
   expected: readonly ExpectedDifference[],
 ): ExpectedDifference[] {
-  return expected.filter((entry) => !differences.some((d) => reaches(entry, d)));
+  return expected.filter((entry) => !isReal(entry, differences));
 }

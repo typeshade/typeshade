@@ -132,8 +132,17 @@ export function firstAdmittedText(
     return firstOfTypeNode(library, declaration.defaultType);
   }
   if (declaration.constraint === undefined) return undefined;
-  if (declaration.constraint.kind === SyntaxKind.NumberKeyword) return 'f32';
+  if (declaration.constraint.kind === SyntaxKind.NumberKeyword) return undefined;
   return firstOfTypeNode(library, declaration.constraint);
+}
+
+export function typesOfNumbers(result: TypeNode | undefined): ReadonlySet<string> {
+  const readsNumbers =
+    result !== undefined &&
+    isTypeReferenceNode(result) &&
+    isIdentifier(result.typeName) &&
+    result.typeName.text === 'ScalarOf';
+  return new Set(readsNumbers ? result.typeArguments?.map(writtenText) : []);
 }
 
 export function substituteTypeParameters(

@@ -437,6 +437,8 @@ describe('a module constant that converts a double is a value, and what is aroun
     ['f32', 'f32(f64(0.1) * 3.)', 'const K: f32 = 0.30000000000000004;'],
     ['f32', 'f32(f64(0.1) * 3.) * 2.', 'const K: f32 = 0.6000000000000001;'],
     ['f32', 'f32(length(vec2f64(3., 4.)))', 'const K: f32 = 5.0;'],
+    ['f32', 'f32(sqrt(f64(2.)))', 'const K: f32 = 1.4142135623730951;'],
+    ['f32', 'sin(0.5) + f32(sqrt(f64(2.)))', 'const K: f32 = (sin(0.5) + 1.4142135623730951);'],
     ['i32', 'i32(f64(7.5) * 2.)', 'const K: i32 = 15;'],
     ['bool', 'bool(f64(7.5))', 'const K: bool = true;'],
     ['vec2', 'vec2(vec2f64(1., 2.) / 2.)', 'const K: vec2<f32> = vec2<f32>(0.5, 1.0);'],

@@ -145,13 +145,13 @@ function orderHits(m: ModuleDecl): ReadonlyMap<string, readonly Hit[]> {
  *  inherited from a formula the driver may reassociate or fuse (`pow`, `mix`, `normalize`,
  *  `fma`, `fract`, the matrix products), a derivative or `determinant`, a filtered texture read
  *  or gather, an operation the GLSL ES 3.00 spelling may answer differently (the `pack`
- *  builtins, `quantizeToF16`), every emulated `f64` arithmetic operator and bounded builtin,
- *  and each floating-point reduction of a kernel function's loop, which runs in the tree order
- *  (`order`, after the function's own operations). Empty
- *  when every operation in the module has one answer under the assumption the module header
- *  states, which is when a GPU result and the CPU oracle can differ only by the oracle's own
- *  rounding and never by the driver's choice. A `raw` statement is opaque and contributes
- *  nothing; a call to the module's own helper is not listed itself, its body is.
+ *  builtins, `quantizeToF16`), every emulated `f64` arithmetic operator, rounding builtin and
+ *  bounded builtin, and each floating-point reduction of a kernel function's loop, which runs
+ *  in the tree order (`order`, after the function's own operations). Empty when every operation
+ *  in the module has one answer under the assumption the module header states, which is when a
+ *  GPU result and the CPU oracle can differ only by the oracle's own rounding and never by the
+ *  driver's choice. A `raw` statement is opaque and contributes nothing; a call to the module's
+ *  own helper is not listed itself, its body is.
  *  {@link accuracyOf} answers for a single operation.
  *
  *  Exported from `typeshade`; `compile()` returns it as `determinism`.

@@ -50,7 +50,7 @@ import { mapTsTypeToShaderType } from './type-map.js';
 import { refuseOptionalAt } from './optional.js';
 import { foldConstValue } from './loop-bound/fold-const.js';
 import { fitsF32Range } from './double-value.js';
-import { foldF64ModuleConst } from './module-const-f64.js';
+import { foldDoubles, foldF64ModuleConst } from './module-const-f64.js';
 import {
   kindlessOrigin,
   markKindlessModuleConst,
@@ -512,7 +512,6 @@ function lowerOne(
     ...(abstract !== undefined ? { abstract } : {}),
   });
   scope.recordDeclaration(sourceFile, decl.name, { name, kind: 'const', type });
-  return called
-    ? { name, type, wgslValue: value, cpuValue: value, valueExpr: init }
-    : { name, type, wgslValue: value, cpuValue: value };
+  const valueExpr = called ? (foldDoubles(init, scope) ?? init) : undefined;
+  return { name, type, wgslValue: value, cpuValue: value, ...(valueExpr && { valueExpr }) };
 }
