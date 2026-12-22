@@ -33,6 +33,10 @@ function memberOf(holder: ts.Node | undefined, name: string): ts.Node | undefine
         ts.getModifiers(m)?.some((k) => k.kind === ts.SyntaxKind.StaticKeyword) === true,
     );
   if (!ts.isModuleDeclaration(holder) || holder.body === undefined) return undefined;
+  const blocks = (holder.parent as ts.SourceFile | ts.ModuleBlock).statements.filter(
+    (st) => ts.isModuleDeclaration(st) && st.name.text === holder.name.text,
+  );
+  if (blocks.length > 1) return undefined;
   if (!ts.isModuleBlock(holder.body)) return undefined;
   for (const st of holder.body.statements) {
     if (ts.isFunctionDeclaration(st) && st.name?.text === name) return st;
@@ -61,6 +65,28 @@ function methodsNamed(name: string, sourceFile: ts.SourceFile): ts.MethodDeclara
 const textOf = (name: ts.PropertyName): string | undefined =>
   ts.isIdentifier(name) || ts.isPrivateIdentifier(name) ? name.text : undefined;
 
+const namesClass = (type: ts.TypeNode | undefined): boolean => {
+  if (type === undefined || !ts.isTypeReferenceNode(type) || !ts.isIdentifier(type.typeName))
+    return false;
+  const { typeName } = type;
+  const found = declarationOf(typeName);
+  if (found !== undefined) return ts.isClassDeclaration(found);
+  return type
+    .getSourceFile()
+    .statements.some((st) => ts.isInterfaceDeclaration(st) && st.name.text === typeName.text);
+};
+
+function isObject(receiver: ts.Expression): boolean {
+  if (ts.isParenthesizedExpression(receiver)) return isObject(receiver.expression);
+  if (receiver.kind === ts.SyntaxKind.ThisKeyword || ts.isNewExpression(receiver)) return true;
+  if (!ts.isIdentifier(receiver)) return false;
+  const found = declarationOf(receiver);
+  if (found === undefined || !(ts.isVariableDeclaration(found) || ts.isParameter(found)))
+    return false;
+  if (found.type !== undefined) return namesClass(found.type);
+  return found.initializer !== undefined && ts.isNewExpression(found.initializer);
+}
+
 function calleesOf(called: ts.Expression): readonly ts.FunctionLikeDeclaration[] {
   if (ts.isIdentifier(called)) {
     const callee = functionOf(declarationOf(called));
@@ -69,7 +95,7 @@ function calleesOf(called: ts.Expression): readonly ts.FunctionLikeDeclaration[]
   if (!ts.isPropertyAccessExpression(called)) return [];
   const holder = ts.isIdentifier(called.expression) ? declarationOf(called.expression) : undefined;
   if (holder === undefined || !(ts.isClassDeclaration(holder) || ts.isModuleDeclaration(holder)))
-    return isHeldFunction(called)
+    return isHeldFunction(called) || !isObject(called.expression)
       ? []
       : methodsNamed(called.name.text, called.getSourceFile()).filter((m) => m.body !== undefined);
   const member = memberOf(holder, called.name.text);
@@ -121,7 +147,9 @@ function everyResultReadsField(
   return everyNode(at.getSourceFile(), (node) => {
     if (!ts.isIdentifier(node) || node === name || node.text !== name.text) return true;
     if (ts.isPropertyAccessExpression(node.parent) && node.parent.name === node) return false;
-    if (declarationOf(node) !== at) return true;
+    const found = declarationOf(node);
+    if (found !== at)
+      return found !== undefined && (ts.isVariableDeclaration(found) || ts.isParameter(found));
     return (
       ts.isCallExpression(node.parent) &&
       node.parent.expression === node &&
