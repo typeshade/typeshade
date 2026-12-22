@@ -79,7 +79,8 @@ describe('a quotient of written integers over a constant 0 is 0 in an integer po
   });
 
   it('leaves no constant division by zero for a target to evaluate', () => {
-    const { wgsl } = bothTake(program(`${TREE}return d / 0;`)).result;
+    const { wgsl } = bothTake(program('return 7 / (0|0);')).result;
+    expect(wgsl).toContain('return 0;');
     expect(wgsl).not.toContain('/ 0');
   });
 });
