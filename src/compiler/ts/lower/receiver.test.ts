@@ -151,6 +151,20 @@ function late(a: f32) { if (a) { return 1.; } return a; }`,
     );
   });
 
+  it('are reported when the receiver holds the function that is called', () => {
+    bothRefuse(
+      `"use typeshade";
+interface G { g: (a: f32) => f32 }
+function scaled(k: f32): G { return { g: (a: f32) => a * k }; }
+export function f(xs: array<f32, 2>): f32 {
+  return scaled(xs.map((e) => { const k: i32 = e; return e; })[0]).g(2.);
+}`,
+      'TS8003',
+      'Type mismatch: cannot let/const k i32 and f32 — no implicit int/float conversion. Cast ' +
+        'explicitly: f32(intVal) or i32(floatVal) / u32(floatVal).',
+    );
+  });
+
   it('name the edit of a quotient in the receiver that its uses allow', () => {
     const refusal = (edits: string): string =>
       '"1 | 2" is an integer by its bit operator, and no operand of "(1 | 2) / 2" has a declared ' +

@@ -236,5 +236,6 @@ export function lowerHeldCallOf(
   if (invoked !== undefined) return invoked;
   const value = heldCallee(node.expression, sourceFile, scope, diagnostics, receiver);
   if (value === undefined) return undefined;
+  receiver?.(diagnostics);
   return { expr: lowerHeldCall(node, value, sourceFile, scope, diagnostics) };
 }
