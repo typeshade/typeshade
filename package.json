@@ -28,9 +28,6 @@
     "node": ">=20"
   },
   "main": "./src/index.ts",
-  "bin": {
-    "tshc": "./src/cli/bin.ts"
-  },
   "exports": {
     ".": "./src/index.ts",
     "./dev": "./src/dev.ts",
@@ -50,6 +47,7 @@
       "typeshade": "./src/random/index.shade.ts",
       "default": "./src/random/index.ts"
     },
+    "./cli": "./src/cli/command.ts",
     "./compiler": "./src/compiler.ts",
     "./core/ir": "./src/core/ir/index.ts",
     "./examples": "./examples/index.ts",
@@ -83,7 +81,7 @@
     "build:emit": "tsc --build --force && bun scripts/emit-shade-dts.ts && bun scripts/build-info.ts",
     "build": "tsc --build --force && bun scripts/emit-shade-dts.ts && tsc -p tsconfig.tests.json && bun scripts/consumer-gate.ts && bun scripts/build-info.ts",
     "test": "bun scripts/run-tests.ts",
-    "tshc": "bun src/cli/bin.ts",
+    "typeshade": "bun src/cli/bin.ts",
     "editor:plugin": "bun scripts/editor-plugin.ts",
     "bench:gl-compute": "bun scripts/gl-compute-bench.ts",
     "bench:stepping": "bun scripts/bench-stepping.ts",

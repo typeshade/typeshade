@@ -5,7 +5,6 @@
   "src/author-names.test.ts": 42,
   "src/both-halves-policy.test.ts": 13,
   "src/changelog.test.ts": 18,
-  "src/cli/bin.ts": 12,
   "src/cli/config-edit.ts": 5,
   "src/cli/format.test.ts": 6,
   "src/cli/format.ts": 21,

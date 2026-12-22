@@ -3,13 +3,14 @@
 
 # src/cli
 
-The `tshc` command. Score 9: 15 files, one distinct domain, the Node boundary in `bin.ts`. `src/AGENTS.md` describes the commands.
+The `tshc` command. Score 9: 15 files, one distinct domain, the Node boundary in `command.ts`. `src/AGENTS.md` describes the commands.
 
 ## Where to look
 
 | Task                           | Location                           |
 | ------------------------------ | ---------------------------------- |
-| Entry (Node host)              | `bin.ts`                           |
+| Entry (Node host)              | `command.ts` (`runCommand`)        |
+| Source entry                   | `bin.ts`                           |
 | Dispatcher, `USAGE`, `CliHost` | `run.ts` (`runCli`)                |
 | `tshc init`                    | `init.ts` (`initializeProject`)    |
 | `tshc migrate`                 | `migrate.ts` (`migrateSource`)     |
@@ -17,10 +18,10 @@ The `tshc` command. Score 9: 15 files, one distinct domain, the Node boundary in
 
 ## Conventions
 
-- `run.ts` touches no Node API. It takes a `CliHost` (`readFile`, `writeFile`, `list`, `stdout`, `stderr`, `cwd`). `bin.ts` supplies the Node one.
-- `bin.ts` loads `node:fs`, `node:url` and `process` by a string-typed dynamic import and its own interfaces (`NodeFs`, `NodeProcess`, `NodeUrl`).
-- Paths use forward slashes. `bin.ts` converts `cwd`.
-- `bin.ts` reads the version from the nearest `package.json`, so it works from source and from `dist`.
+- `run.ts` touches no Node API. It takes a `CliHost` (`readFile`, `writeFile`, `list`, `stdout`, `stderr`, `cwd`). `command.ts` supplies the Node one.
+- `command.ts` loads `node:fs`, `node:url` and `process` by a string-typed dynamic import and its own interfaces (`NodeFs`, `NodeProcess`, `NodeUrl`).
+- Paths use forward slashes. `command.ts` converts `cwd`.
+- `command.ts` reads the version from the nearest `package.json`, so it works from source and from `dist`.
 
 - Tests sit beside the source and import from `bun:test` explicitly.
 - `ignore.ts` reads `.gitignore` for the directory walk. `paths.ts` holds the shared path rules.
@@ -29,5 +30,6 @@ The `tshc` command. Score 9: 15 files, one distinct domain, the Node boundary in
 ## Anti-patterns
 
 - Do not add a static `node:*` import or an `@types/node` import to a file the library build compiles. The library build has `types: []`.
-- Keep both run paths working: `dist/src/cli/bin.js` under Node and `bun src/cli/bin.ts` here.
+- `typeshade/cli` runs nothing on import.
+- Keep both run paths working: `dist/src/cli/command.js` under Node and `bun src/cli/bin.ts` here.
 - `run.ts` and `migrate.ts` are 396 lines each. Put new commands in a new file.
