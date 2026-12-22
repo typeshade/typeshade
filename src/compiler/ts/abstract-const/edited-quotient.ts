@@ -74,7 +74,9 @@ export function integerDivision(
   type: 'i32' | 'u32',
   nonZero: () => boolean,
 ): Quotient | undefined {
-  const [of, by] = [a.known, b.known];
+  const inType = ({ known }: Quotient): Quotient['known'] =>
+    known && { ts: known.ts, gpu: stored(type, known.gpu) };
+  const [of, by] = [inType(a), inType(b)];
   if (by === undefined ? !nonZero() : by.gpu === 0) return undefined;
   const lowest = of === undefined || of.gpu === LOWEST;
   const minusOne = by === undefined || by.gpu === -1;

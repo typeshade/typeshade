@@ -42,13 +42,14 @@ export function editKeepsValue(
   if (q.reinterprets === 'runtime' || (role === 'standsIn' && q.reinterprets === 'known')) {
     return false;
   }
-  return !q.truncates || onlyConverted(node, type);
+  return onlyConverted(node, type);
 }
 
 export function declarationKeepsQuotient(node: ts.BinaryExpression, type: EditType): boolean {
   if (type === 'f32') return true;
   if (!provenNonZero(node.right)) return false;
-  return type === 'u32' || (integerOf(node.right) ?? -1) !== -1;
+  const by = integerOf(node.right);
+  return type === 'u32' ? by === undefined || by > 0 : by !== undefined && by !== -1;
 }
 
 const DECLARED = /^(?:(?:let|const|static) )?[^ :]+: (i32|u32|f32) = /;
@@ -63,6 +64,14 @@ export function divisionEditKeeps(node: ts.BinaryExpression, edit: DivisionEdit)
     : editKeepsValue(node, node.getText(), 'asked', declared);
 }
 
+export function offeredTypes(
+  types: readonly EditType[],
+  keeps: (type: EditType, role: Role) => boolean,
+): readonly EditType[] {
+  const floatFails = types.includes('f32') && !keeps('f32', 'asked');
+  return types.filter((t) => keeps(t, floatFails ? 'offered' : 'asked'));
+}
+
 export function keptTypes(
   use: TypesFromUse,
   keeps: (type: EditType, role: Role) => boolean,
@@ -72,7 +81,7 @@ export function keptTypes(
     keeps(t, standsIn ? 'standsIn' : 'asked') ? t : undefined;
   const first = kept(use.first, floatFails);
   const second = kept(use.second, floatFails || use.first === 'f32');
-  const allowed = use.allowed.filter((t) => keeps(t, floatFails ? 'offered' : 'asked'));
+  const allowed = offeredTypes(use.allowed, keeps);
   return {
     first: first ?? second,
     second: second ?? first,

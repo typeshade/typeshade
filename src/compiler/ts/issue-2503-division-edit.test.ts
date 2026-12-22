@@ -171,6 +171,84 @@ describe('a refused division names an edit only where it gives the value of Type
   });
 });
 
+const module = (body: string, before = '', after = '', result = 'i32'): string =>
+  `"use typeshade";\n${before}export function t(ii: i32, vi: u32, f: f32): ${result} {\n  ${body}\n}\n${after}`;
+
+describe('the value of a named edit is followed to every place that reads it (#2503)', () => {
+  const G = 'let c = (3000000000|0);\n  let d = c;\n  return d / 3;\n}\n';
+
+  it.each([
+    [
+      'the variable of a for',
+      module(`${C}for (let q = d / 3; q < -431655765;) {\n    return 1;\n  }\n  return 0;`),
+    ],
+    [
+      'a call of an exported function',
+      module('return g() < -431655765 ? 1 : 0;', `export function g() {\n  ${G}`),
+    ],
+    [
+      'a call of a function with an f32 result',
+      module('return g() < -431655765 ? 1 : 0;', `function g(): f32 {\n  ${G}`),
+    ],
+    [
+      'an f32 parameter',
+      module(
+        `${C}return h(d / 3);`,
+        'function h(x: f32): i32 {\n  return x < -431655765 ? 1 : 0;\n}\n',
+      ),
+    ],
+  ])('names no float edit that rounds through %s', (_, source) => {
+    bothRefuse(source, 'TS8003', division('d / 3'));
+  });
+
+  it('names no float edit for a constant that is declared below its reader', () => {
+    bothRefuse(
+      module(
+        'return q < -431655765 ? 1 : 0;',
+        '',
+        'const c = (3000000000|0) + 0;\nconst d = c;\nconst q = d / 3;\n',
+      ),
+      'TS8003',
+      `"d" is an i32 where another line reads it, and no operand of "d / 3" has a declared type, ` +
+        `so the "/" does not say which division it is. ${NO_EDIT}`,
+    );
+  });
+
+  it('names the i32 edit through the variable of a for that a bit operator reads', () => {
+    namesEdit([
+      `${C}for (let q = d / 3; ii < 5;) {\n    return q | 0;\n  }\n  return 0;`,
+      'd / 3',
+      'i32(d) / 3',
+      'i32',
+      (TS_D / 3) | 0,
+    ]);
+  });
+
+  it('names no u32 edit whose bits a >> reads as a negative number in TypeScript', () => {
+    bothRefuse(
+      program(`${C}return (d / 1) >> 1;`, 'u32'),
+      'TS8003',
+      division('d / 1', 'Write i32(…) around "d" to choose the division.'),
+    );
+  });
+
+  it('names no i32 edit in place of a float edit where later arithmetic can wrap it', () => {
+    const body = 'let d = (2147483647|0);\n  let q = d / 1;\n  q = q + 1;\n  return q > 0 ? 1 : 0;';
+    bothRefuse(program(body), 'TS8003', division('d / 1'));
+    expect(valuesAt(program(body.replace('d / 1', 'i32(d) / 1')))).toEqual(at(0));
+  });
+
+  it('names the i32 edit where an f32 cannot hold the largest i32', () => {
+    namesEdit([
+      'let d = (2147483647|0);\n  let q = d / 1;\n  return i32(q);',
+      'd / 1',
+      'i32(d) / 1',
+      'i32',
+      2147483647,
+    ]);
+  });
+});
+
 describe('a refused tree quotient names no edit where the divisor can be 0 (#2504)', () => {
   const READERS: readonly (readonly [string, (q: number) => number, string])[] = [
     ['return (b / ii) | 0;', (q) => q | 0, 'return (i32(b) / ii) | 0;'],
@@ -225,5 +303,41 @@ describe('a refused tree quotient names no edit where the divisor can be 0 (#250
     }
     expect(valuesAt(program(`${A}return i32(b) / (ii | 1);`), [-1, 7, 1.5])).toEqual(at(TS_B));
     expect(TS_B / -1).toBe(2147483648);
+  });
+
+  it.each([
+    [
+      'a store above the declaration',
+      'w();\n  ',
+      'k',
+      'function w(): void {\n  k = 0;\n}\nlet k: i32 = 3;\n',
+    ],
+    ['a constant that wraps to 0', 'let k = i32(65536) * 65536;\n  ', 'k', ''],
+    ['a sum that wraps', 'let g = i32(2147483647);\n  let k = (g + 1) / i32(2);\n  ', 'k', ''],
+  ])('names none where the divisor is not the number it seems: %s', (_, setup, divisor, before) => {
+    bothRefuse(module(`${A}${setup}return (b / ${divisor}) | 0;`, before), 'TS8003', value('b'));
+  });
+
+  it('names none by u32() of a negative float, which is 0 on the device', () => {
+    bothRefuse(
+      program('let a = (3000000000|0);\n  let h = -3.0;\n  return a / u32(h);', 'u32'),
+      'TS8003',
+      `"a" is 3000000000 on its u32 bits and ${String(TS_D)} in TypeScript, so the "/" does not ` +
+        'say which value it means.',
+    );
+  });
+
+  it('proves a divisor of a long chain once for each name', () => {
+    const chain = Array.from(
+      { length: 24 },
+      (_, i) => `let k${String(i + 1)} = k${String(i)} | k${String(i)};\n  `,
+    ).join('');
+    const started = performance.now();
+    bothRefuse(
+      program(`${A}let k0 = ii | 1;\n  ${chain}return (b / k24) | 0;`),
+      'TS8003',
+      value('b'),
+    );
+    expect(performance.now() - started).toBeLessThan(20000);
   });
 });

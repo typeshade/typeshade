@@ -1,6 +1,5 @@
 import ts from 'typescript';
 import { functionNamed } from './callee-at.js';
-import { declarationOf } from './declaration-of.js';
 import {
   combined,
   constant,
@@ -9,9 +8,9 @@ import {
   runtime,
   type Quotient,
 } from './edited-quotient.js';
-import { exportedConstant, exportedFunction } from './exported.js';
+import { exportedFunction } from './exported.js';
 import { integerOf, provenNonZero } from './number-of.js';
-import { reassignedAnywhere } from './reassigned-anywhere.js';
+import { storedAgain, usesOf } from './uses-of.js';
 import { identifiersNamed, skipParenUp } from './syntax-lookup.js';
 import {
   BITWISE,
@@ -24,6 +23,7 @@ import {
 const K = ts.SyntaxKind;
 const DEPTH = 64;
 const LARGEST = 2147483647;
+const LARGEST_F32 = { i32: 2147483520, u32: 4294967040 };
 
 const ARITHMETIC = new Set([
   K.PlusToken,
@@ -114,8 +114,8 @@ const fromF32 = (type: string, x: number): number =>
     ? 0
     : Math.trunc(
         type === 'u32'
-          ? Math.min(Math.max(x, 0), 4294967295)
-          : Math.min(Math.max(x, -LARGEST - 1), LARGEST),
+          ? Math.min(Math.max(x, 0), LARGEST_F32.u32)
+          : Math.min(Math.max(x, -LARGEST - 1), LARGEST_F32.i32),
       );
 
 function convertedAgrees(type: string, q: Quotient): boolean {
@@ -133,6 +133,11 @@ function builtinName(callee: ts.Expression): string | undefined {
     : undefined;
 }
 
+function unreadOf({ known, integerOver: _, ...q }: Quotient): Quotient {
+  const differs = known !== undefined && q.type !== 'f32' && known.ts !== known.gpu;
+  return { ...q, wraps: q.wraps || differs };
+}
+
 export function readersAgree(
   e: ts.Node,
   q: Quotient,
@@ -142,14 +147,7 @@ export function readersAgree(
   const n = skipParenUp(e);
   const p = n.parent;
   if (!sameBits(q)) return false;
-  const {
-    known: _,
-    integerOver: __,
-    ...unread
-  } = {
-    ...q,
-    wraps: q.wraps || (q.type !== 'f32' && !agrees(q)),
-  };
+  const unread = unreadOf(q);
   const on = (next: ts.Node, value: Quotient): boolean => readersAgree(next, value, seen);
   if (ts.isPrefixUnaryExpression(p)) {
     if (p.operator === K.MinusToken) return on(p, negated(q));
@@ -157,8 +155,11 @@ export function readersAgree(
   }
   if (ts.isBinaryExpression(p)) {
     const op = p.operatorToken.kind;
-    if (BITWISE.has(op)) return true;
     const first = p.left === n;
+    if (op === K.GreaterThanGreaterThanToken && first && q.type === 'u32') {
+      return q.known !== undefined && q.known.gpu <= LARGEST;
+    }
+    if (BITWISE.has(op)) return true;
     const other = numberIn(first ? p.right : p.left);
     const compare = COMPARISONS.get(op);
     if (compare !== undefined) {
@@ -191,27 +192,27 @@ export function readersAgree(
     const float = written !== undefined && scalarOfTypeText(written) === 'f32';
     if (written !== undefined && !float) return agrees(q);
     const held = float ? rounded(q) : q;
-    if (exportedConstant(p) && q.type === 'f32') return true;
     if (!ts.isIdentifier(p.name) || seen.has(p)) return agrees(q);
-    const name = p.name.text;
-    const value = reassignedAnywhere(p) ? unread : held;
-    return identifiersNamed(p.getSourceFile(), name)
-      .filter((id) => id !== p.name && declarationOf(name, id) === p)
-      .every((id) => readersAgree(id, value, new Set([...seen, p])));
+    const value = storedAgain(p) ? unreadOf(held) : held;
+    return usesOf(p).every((id) => readersAgree(id, value, new Set([...seen, p])));
   }
   if (ts.isReturnStatement(p)) {
     const fn = ts.findAncestor(p, ts.isFunctionLike);
     if (fn === undefined) return agrees(q);
     const result = writtenResultText(fn, fn.getSourceFile());
-    if (result !== undefined) return scalarOfTypeText(result) === 'f32' || agrees(q);
-    if (exportedFunction(fn, fn.getSourceFile()) && q.type === 'f32') return true;
-    if (!ts.isFunctionDeclaration(fn) || fn.name === undefined || seen.has(fn)) return agrees(q);
+    const float = result !== undefined && scalarOfTypeText(result) === 'f32';
+    if (result !== undefined && !float) return agrees(q);
+    const held = float ? rounded(q) : q;
+    const leaves = q.type === 'f32' && exportedFunction(fn, fn.getSourceFile());
+    if (!ts.isFunctionDeclaration(fn) || fn.name === undefined || seen.has(fn)) {
+      return float || leaves || agrees(q);
+    }
     return identifiersNamed(fn.getSourceFile(), fn.name.text)
-      .filter((id) => id !== fn.name)
+      .filter((id) => id !== fn.name && !ts.isExportSpecifier(id.parent))
       .every((id) =>
         ts.isCallExpression(id.parent) && id.parent.expression === id
-          ? readersAgree(id.parent, q, new Set([...seen, fn]))
-          : agrees(q),
+          ? readersAgree(id.parent, held, new Set([...seen, fn]))
+          : agrees(held),
       );
   }
   if (ts.isCallExpression(p) && p.expression !== n) {
@@ -225,7 +226,12 @@ export function readersAgree(
     if (fn !== undefined) {
       const param = fn.parameters[index];
       const written = param && writtenTypeText(param, p.getSourceFile());
-      return (written !== undefined && scalarOfTypeText(written) === 'f32') || agrees(q);
+      if (param === undefined || written === undefined || scalarOfTypeText(written) !== 'f32') {
+        return agrees(q);
+      }
+      if (written !== 'f32' || seen.has(param)) return true;
+      const held = storedAgain(param) ? unreadOf(rounded(q)) : rounded(q);
+      return usesOf(param).every((id) => readersAgree(id, held, new Set([...seen, param])));
     }
     if (callee === 'select') return index < 2 ? on(p, q) : agrees(q);
     const bound = BOUNDS.get(callee);

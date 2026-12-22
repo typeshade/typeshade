@@ -1,7 +1,6 @@
 import ts from 'typescript';
-import { declarationOf } from './declaration-of.js';
-import { reassignedAnywhere } from './reassigned-anywhere.js';
-import { identifiersNamed, skipParenUp } from './syntax-lookup.js';
+import { skipParenUp } from './syntax-lookup.js';
+import { storedAgain, usesOf } from './uses-of.js';
 import { scalarOfTypeText, writtenTypeText } from './written-syntax.js';
 
 const BIT_READERS = new Set([
@@ -55,10 +54,7 @@ export function onlyConverted(division: ts.Node, type: 'i32' | 'u32', depth = 0)
   if (type === 'i32' && readAsI32Bits(division)) return true;
   const p = skipParenUp(division).parent;
   if (depth > 16 || !ts.isVariableDeclaration(p) || !ts.isIdentifier(p.name)) return false;
-  if (writtenTypeText(p, p.getSourceFile()) !== undefined || reassignedAnywhere(p)) return false;
-  const name = p.name.text;
-  const reads = identifiersNamed(p.getSourceFile(), name).filter(
-    (id) => id !== p.name && declarationOf(name, id) === p,
-  );
+  if (writtenTypeText(p, p.getSourceFile()) !== undefined || storedAgain(p)) return false;
+  const reads = usesOf(p);
   return reads.length > 0 && reads.every((id) => onlyConverted(id, type, depth + 1));
 }

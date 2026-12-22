@@ -51,7 +51,8 @@ export function editKeepsQuotient(
   const held = value ?? integerOf(r.node);
   const tree =
     held === undefined ? runtime(type) : constant(type === 'i32' ? held | 0 : held >>> 0, type);
-  const peer = other === undefined ? runtime(type) : constant(other, type);
+  const peer =
+    other === undefined ? runtime(type) : constant(type === 'i32' ? other | 0 : other >>> 0, type);
   const edited = integerDivision(left ? tree : peer, left ? peer : tree, type, () =>
     provenNonZero(division.right),
   );

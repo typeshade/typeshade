@@ -125,8 +125,16 @@ describe('a refused / names what makes the operand an integer (issue 1300)', () 
       -1,
       -2147483648,
     ],
+    [
+      'let a = ii;\n  a = (a | 0) / (a | 1);\n  return a;',
+      'a | 0',
+      '(a | 0) / (a | 1)',
+      'i32(a | 0) / i32(a | 1)',
+      8,
+      0,
+    ],
   ] as const)(
-    'names no edit where the divisor can be 0, or -1 beside the lowest i32 (#2503): %s',
+    'names no edit where the compiler cannot prove the divisor (#2503): %s',
     (body, subject, written, edit, ii, value) => {
       const said = sentence(
         subject,

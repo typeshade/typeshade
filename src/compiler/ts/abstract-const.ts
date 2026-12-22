@@ -72,6 +72,7 @@ import {
   divisionEditKeeps,
   editKeepsValue,
   keptTypes,
+  offeredTypes,
   type Role,
 } from './abstract-const/division-choice.js';
 import { constNumber, isTreeOperand, propertyScalar } from './abstract-const/tree-operand.js';
@@ -908,7 +909,6 @@ export function noteCheckedRefusal(sourceFile: ts.SourceFile, refusal: CheckedRe
 
 const DECLARED_INTEGER = /: (i32|u32) =/;
 const INTEGERS: readonly Scalar[] = ['i32', 'u32'];
-const ANY_USE = { first: 'f32', second: 'i32', allowed: ALL_SCALARS } as const;
 
 const zeroDivisions = new WeakSet<ts.Node>();
 
@@ -973,7 +973,9 @@ export function reportAbstractDivisions(
     };
     const keeps = (e: DivisionEdit): boolean => divisionEditKeeps(node, e);
     const kept = (types: readonly Scalar[]): readonly Scalar[] =>
-      types.filter((t) => keeps(convertedEdit(node, t, sourceFile)));
+      offeredTypes(types, (t, role) =>
+        editKeepsValue(node, convertedEdit(node, t, sourceFile).change!.text, role),
+      );
     let current = keeps(edits[0]!) ? sentence(edits[0]!) : sentence(null, kept(ALL_SCALARS));
     diagnostics.push(current);
     const say = (edit: DivisionEdit | null, allowed?: readonly Scalar[]) =>
@@ -1089,7 +1091,7 @@ export function reportAbstractDivisions(
     const preferred = assign ? (DECLARED_INTEGER.exec(w.edit)?.[1] as Scalar) : (peer ?? 'f32');
     let current = keeps(preferred)
       ? sentence(editIn(peer ?? 'f32'), peer === undefined ? w.kind : 'integer')
-      : sentence(null, 'integer', keptTypes(ANY_USE, keeps).allowed);
+      : sentence(null, 'integer', offeredTypes(ALL_SCALARS, keeps));
     diagnostics.push(current);
     const say = (edit: string | null, kind = 'integer', allowed?: readonly Scalar[]) =>
       (current = replace(current, sentence(edit, kind, allowed)));
