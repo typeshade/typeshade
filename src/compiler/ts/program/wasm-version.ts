@@ -18,3 +18,12 @@ export function wasmPackageMissing(cause: unknown): Error {
     cause,
   });
 }
+
+export function wasmBuildUnreadable(cause: unknown): Error {
+  const detail = cause instanceof Error ? cause.message : String(cause);
+  return new Error(
+    `${WASM_PACKAGE} is installed, but its wasm build could not be read: ${detail}. ` +
+      'Install the package again at the version of typescript.',
+    { cause },
+  );
+}

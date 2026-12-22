@@ -1,4 +1,4 @@
-import { WASM_PACKAGE, wasmPackageMissing } from './wasm-version.js';
+import { WASM_PACKAGE, wasmBuildUnreadable, wasmPackageMissing } from './wasm-version.js';
 export type WasmOnDisk =
   | { readonly bytes: Uint8Array; readonly version: string; readonly typescriptVersion: string }
   | { readonly missing: Error };
@@ -59,14 +59,18 @@ function readWasmOnDisk(process: NodeLikeProcess): WasmOnDisk | undefined {
   } catch (cause) {
     return { missing: wasmPackageMissing(cause) };
   }
-  const wasm = resolver(process, manifest).resolve(`${WASM_PACKAGE}/lib/tsc.wasm`);
   const versionOf = (path: string): string =>
     (JSON.parse(fs.readFileSync(path, 'utf8')) as { version: string }).version;
-  return {
-    bytes: fs.readFileSync(wasm),
-    version: versionOf(manifest),
-    typescriptVersion: versionOf(resolver(process, here()).resolve('typescript/package.json')),
-  };
+  try {
+    const wasm = resolver(process, manifest).resolve(`${WASM_PACKAGE}/lib/tsc.wasm`);
+    return {
+      bytes: fs.readFileSync(wasm),
+      version: versionOf(manifest),
+      typescriptVersion: versionOf(resolver(process, here()).resolve('typescript/package.json')),
+    };
+  } catch (cause) {
+    return { missing: wasmBuildUnreadable(cause) };
+  }
 }
 
 export function hostOf(process: NodeLikeProcess | undefined): CompilerHost {

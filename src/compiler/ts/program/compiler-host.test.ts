@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'bun:test';
+import { bothRefuse } from '../../../testing/both-halves.js';
 import {
   compilerHost,
   hostOf,
   replaceCompilerHost,
   type NodeLikeProcess,
 } from './compiler-host.js';
+import { resetCompilerTransport } from './init-compiler.js';
 
 const node = (globalThis as unknown as { process: NodeLikeProcess }).process;
 
@@ -16,6 +18,24 @@ function processLike(overrides: Partial<NodeLikeProcess>): NodeLikeProcess {
     getBuiltinModule: (id) => node.getBuiltinModule(id),
     cwd: () => node.cwd(),
     ...overrides,
+  };
+}
+
+const UNREADABLE =
+  '@typescript/typescript-wasip1-wasm is installed, but its wasm build could not be read: ' +
+  'ENOENT: no such file or directory. Install the package again at the version of typescript.';
+
+interface FsLike {
+  readFileSync(path: string, encoding?: 'utf8'): string | Uint8Array;
+}
+
+function withoutTscWasm(): FsLike {
+  const fs = node.getBuiltinModule('node:fs') as FsLike;
+  return {
+    readFileSync(path, encoding) {
+      if (path.endsWith('tsc.wasm')) throw new Error('ENOENT: no such file or directory');
+      return fs.readFileSync(path, encoding);
+    },
   };
 }
 
@@ -58,6 +78,29 @@ describe('the compiler host', () => {
     expect(found?.version).toBe('7.1.2');
     expect(found?.typescriptVersion).toBe('7.1.2');
     expect(found?.bytes.byteLength).toBeGreaterThan(50_000_000);
+  });
+
+  it('reports a package whose tsc.wasm cannot be read as missing, and does not throw', () => {
+    const unreadable = processLike({
+      versions: { bun: '1.5.0' },
+      getBuiltinModule: (id) => (id === 'node:fs' ? withoutTscWasm() : node.getBuiltinModule(id)),
+    });
+    const found = hostOf(unreadable).wasmOnDisk();
+    expect(found !== undefined && 'missing' in found ? found.missing.message : found).toBe(
+      UNREADABLE,
+    );
+    const restore = replaceCompilerHost(hostOf(unreadable));
+    try {
+      resetCompilerTransport();
+      bothRefuse(
+        '"use typeshade";\nexport function f(x: f32): f32 {\n  return x;\n}\n',
+        'TS8081',
+        `This host has no native TypeScript binary, and the TypeScript wasm build could not start. ${UNREADABLE}`,
+      );
+    } finally {
+      restore();
+      resetCompilerTransport();
+    }
   });
 
   it('restores the host it replaced', () => {
