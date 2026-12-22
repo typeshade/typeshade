@@ -2,7 +2,10 @@ import type ts from 'typescript';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
-import { f32T, i32T } from '../../../../core/ir/types.js';
+import { f32T, f64T, i32T } from '../../../../core/ir/types.js';
+import { retargetLit } from '../../numeric.js';
+import { matrixTypeOf } from '../../type-map/matrix.js';
+import { vectorCtorType } from './vector-ctor.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../../context.js';
 import { refuseOptionalUse } from '../optional-values.js';
@@ -33,19 +36,22 @@ export function lowerMatrixCtor(
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   const { cols, rows } = shape;
-  const type: ShaderType = { kind: 'mat', cols, rows, elem: 'f32' };
+  const type = writtenMatrixType(shape, node, sourceFile, diagnostics);
+  if (type === undefined) return undefined;
+  const { elem } = type;
+  const elemT = elem === 'f64' ? f64T : f32T;
   const shown = authorTypeText(type);
-  const colT: ShaderType = { kind: 'vec', n: rows, elem: 'f32' };
+  const colT = vectorCtorType(rows, elem);
   const args: Expr[] = [];
   for (const arg of node.arguments) {
     const lowered = scope.lower.expression(arg, sourceFile, scope, diagnostics);
     if (!lowered) return undefined;
     if (refuseOptionalUse(lowered, arg, sourceFile, diagnostics)) return undefined;
-    args.push(lowered);
+    args.push(elem === 'f64' ? retargetLit(lowered, arg, f64T) : lowered);
   }
 
   if (args.length === 0) {
-    const zero: Expr = { op: 'lit', type: f32T, value: 0 };
+    const zero: Expr = { op: 'lit', type: elemT, value: 0 };
     return {
       op: 'construct',
       type,
@@ -60,17 +66,6 @@ export function lowerMatrixCtor(
   if (args.length === 1 && args[0]!.type.kind === 'mat') {
     const from = args[0]!;
     const src = from.type as Extract<ShaderType, { kind: 'mat' }>;
-    if (src.elem !== 'f32') {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        node,
-        `${shown} cannot be built from ${authorTypeText(src)}: the emulated-double matrices are ` +
-          `their own square shapes and do not convert.`,
-        TS_CODES.TYPE_MISMATCH,
-      );
-      return undefined;
-    }
     if (src.cols < cols || src.rows < rows) {
       pushDiag(
         diagnostics,
@@ -83,38 +78,26 @@ export function lowerMatrixCtor(
       );
       return undefined;
     }
-    return {
-      op: 'construct',
-      type,
-      args: Array.from({ length: cols }, (_, c): Expr => {
-        const column: Expr = {
-          op: 'index',
-          type: { kind: 'vec', n: src.rows, elem: 'f32' },
-          base: from,
-          idx: { op: 'lit', type: i32T, value: c },
-        };
-        return src.rows === rows
-          ? column
-          : { op: 'member', type: colT, base: column, field: 'xyzw'.slice(0, rows) };
-      }),
-    };
+    const sameShape = src.cols === cols && src.rows === rows;
+    const cut: Expr =
+      sameShape && src.elem !== elem ? from : truncated(from, src, { ...type, elem: src.elem });
+    return src.elem === elem ? cut : { op: 'construct', type, args: [cut] };
   }
 
-  if (
-    args.length === cols &&
-    args.every((a) => a.type.kind === 'vec' && a.type.n === rows && a.type.elem === 'f32')
-  ) {
+  if (args.length === cols && args.every((a) => typeKey(a.type) === typeKey(colT))) {
     return { op: 'construct', type, args };
   }
 
   if (args.length === cols * rows) {
-    const bad = args.findIndex((a) => typeKey(a.type) !== 'f32');
+    const bad = args.findIndex((a) => typeKey(a.type) !== elem);
     if (bad >= 0) {
+      const given = args[bad]!.type;
       pushDiag(
         diagnostics,
         sourceFile,
         node.arguments[bad] ?? node,
-        `${shown} takes f32 components; argument ${bad + 1} is ${authorTypeText(args[bad]!.type)}.`,
+        `${shown} takes ${elem} components; argument ${bad + 1} is ${authorTypeText(given)}.` +
+          (elem === 'f64' && typeKey(given) === 'f32' ? ' Widen it first, f64(x).' : ''),
         TS_CODES.TYPE_MISMATCH,
       );
       return undefined;
@@ -134,10 +117,53 @@ export function lowerMatrixCtor(
     diagnostics,
     sourceFile,
     node,
-    `${shown} takes ${cols} vec${rows} columns, ${cols * rows} f32 components, a larger ` +
-      `matrix to truncate, or nothing for the zero matrix; got ${args.length} argument(s)` +
+    `${shown} takes ${cols} ${authorTypeText(colT)} columns, ${cols * rows} ${elem} components, a ` +
+      `larger matrix to truncate, or nothing for the zero matrix; got ${args.length} argument(s)` +
       `${args.length > 0 ? ` (${args.map((a) => authorTypeText(a.type)).join(', ')})` : ''}.`,
     TS_CODES.ARITY_MISMATCH,
   );
   return undefined;
+}
+
+function writtenMatrixType(
+  shape: { cols: 2 | 3 | 4; rows: 2 | 3 | 4 },
+  node: ts.CallExpression,
+  sourceFile: ts.SourceFile,
+  diagnostics: TsCompilerDiagnostic[],
+): Extract<ShaderType, { kind: 'mat' }> | undefined {
+  const name = node.expression.getText(sourceFile);
+  const elemArg = node.typeArguments?.[0];
+  const type = matrixTypeOf(name, [shape.cols, shape.rows], elemArg, node, sourceFile, diagnostics);
+  if (type?.elem !== 'f64' || !name.endsWith('f')) return type;
+  pushDiag(
+    diagnostics,
+    sourceFile,
+    node,
+    `${name}<f64> names two element types; ${name} is already f32. Write ${name.slice(0, -1)}<f64>.`,
+    TS_CODES.TYPE_MISMATCH,
+  );
+  return undefined;
+}
+
+function truncated(
+  from: Expr,
+  src: Extract<ShaderType, { kind: 'mat' }>,
+  to: Extract<ShaderType, { kind: 'mat' }>,
+): Expr {
+  const colT = vectorCtorType(to.rows, to.elem);
+  return {
+    op: 'construct',
+    type: to,
+    args: Array.from({ length: to.cols }, (_, c): Expr => {
+      const column: Expr = {
+        op: 'index',
+        type: vectorCtorType(src.rows, src.elem),
+        base: from,
+        idx: { op: 'lit', type: i32T, value: c },
+      };
+      return src.rows === to.rows
+        ? column
+        : { op: 'member', type: colT, base: column, field: 'xyzw'.slice(0, to.rows) };
+    }),
+  };
 }

@@ -7,15 +7,11 @@ import {
   type CpuValue,
   fieldIndex,
   isArr,
-  applyBin,
   BUILTINS,
   GPU_STUBS,
   zeroOf,
-  matVecShaped,
   matTransposeShaped,
   matColumn,
-  matMulShaped,
-  vecMatShaped,
   numKindOf,
   wrapValue,
   elemKindOf,
@@ -42,6 +38,7 @@ import type { StepFrame, StepCtx, Step, Signal } from './interp/types.js';
 import { rootName, whole, markStub } from './interp/stub-marks.js';
 import { setSlot, setElementSlot, setColumn, isMemoryRoot } from './interp/memory-writes.js';
 import { declaredTypes } from './interp/declared-types.js';
+import { binopValue } from '../cpu-runtime/binop-value.js';
 import {
   isColumnElement,
   matrixElement,
@@ -94,22 +91,7 @@ export function* evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: StepCtx): St
     case 'binop': {
       const av = yield* evalExpr(e.a, env, ctx);
       const bv = yield* evalExpr(e.b, env, ctx);
-      if (e.bop === '*' && e.a.type.kind === 'mat' && isVectorType(e.b.type)) {
-        return matVecShaped(av as number[], bv as number[], e.a.type.cols, e.a.type.rows);
-      }
-      if (e.bop === '*' && e.a.type.kind === 'mat' && e.b.type.kind === 'mat') {
-        return matMulShaped(
-          av as number[],
-          bv as number[],
-          e.a.type.cols,
-          e.a.type.rows,
-          e.b.type.cols,
-        );
-      }
-      if (e.bop === '*' && isVectorType(e.a.type) && e.b.type.kind === 'mat') {
-        return vecMatShaped(av as number[], bv as number[], e.b.type.cols, e.b.type.rows);
-      }
-      return applyBin(e.bop, av, bv, numKindOf(e.type));
+      return binopValue(e.bop, av, bv, e.a.type, e.b.type, e.type);
     }
     case 'unop': {
       const a = yield* evalExpr(e.a, env, ctx);
@@ -466,9 +448,9 @@ export function* execBody(
       case 'assignOp': {
         const before = ctx.stubHits;
         const cur = yield* evalExpr(s.target, env, ctx);
-        const kind = numKindOf(s.target.type);
         const rhs = yield* evalExpr(s.expr, env, ctx);
-        yield* setLValue(s.target, applyBin(s.bop, cur, rhs, kind), env, ctx);
+        const value = binopValue(s.bop, cur, rhs, s.target.type, s.expr.type, s.target.type);
+        yield* setLValue(s.target, value, env, ctx);
         markStub(frame, rootName(s.target), ctx.stubHits > before, whole(s.target));
         break;
       }

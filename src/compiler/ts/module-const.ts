@@ -9,10 +9,11 @@ import {
 } from './abstract-const.js';
 import { logicalTypeKey as typeKey } from './optional.js';
 import ts from 'typescript';
-import { isValueExprType } from './module-const/value-expr-type.js';
+import { constantShown } from './module-const/constant-shown.js';
+import { valueExprConst } from './module-const/value-expr-const.js';
+import { containsF64 } from '../../core/passes/fp64-lower/usage.js';
 import { isStageCall } from './stage-call.js';
 import type { ConstDecl, Expr, StructDecl } from '../../core/ir/nodes.js';
-import type { ShaderType } from '../../core/ir/types.js';
 import { f64T, i32T } from '../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import {
@@ -29,7 +30,7 @@ import { captureValueTypes } from './lower/optional-values/value-types.js';
 import { mapTsTypeToShaderType } from './type-map.js';
 import { refuseOptionalAt } from './optional.js';
 import { foldConstValue } from './loop-bound/fold-const.js';
-import { foldF64ModuleConst } from './module-const-f64.js';
+import { foldF64ModuleConst, writtenAsDouble } from './module-const-f64.js';
 import {
   kindlessOrigin,
   markKindlessModuleConst,
@@ -38,7 +39,6 @@ import {
 } from './lit-coerce.js';
 import { lowerUntypedList, untypedListOf } from './lower/expression-array/untyped-list.js';
 import { containsCall } from './expression-calls.js';
-import { listBinding } from './lower/expression-array/list-values.js';
 import { writtenTypeOf } from './lower/written-type.js';
 import { createLoweringScope } from './lower/dispatch.js';
 import { lowerArrayLiteral, refuseListSpread } from './lower/expression-array.js';
@@ -57,20 +57,8 @@ import { emittedMemberName, writtenMemberName } from './class-names/member-names
 import { holdsFunction } from './class-names/method-shape.js';
 import { isStaticMember } from './class-names/member-modifiers.js';
 import { shadowedStaticFields } from './class-names/static-fields.js';
-import {
-  declaredCallIn,
-  writtenModuleName,
-  isFoldableValueExpr,
-  isTopLevelConst,
-} from './module-names.js';
+import { declaredCallIn, isFoldableValueExpr, isTopLevelConst } from './module-names.js';
 import { staticConstName } from './static-const-name.js';
-
-const constantShown = (
-  decl: ts.VariableDeclaration | ts.PropertyDeclaration,
-  sourceFile: ts.SourceFile,
-): string =>
-  `${ts.isPropertyDeclaration(decl) ? 'Static field' : 'Module const'} ` +
-  `"${writtenModuleName(decl, sourceFile)}"`;
 
 function declaredCallMessage(
   decl: ts.VariableDeclaration | ts.PropertyDeclaration,
@@ -323,68 +311,6 @@ export function collectModuleConsts(
   return out;
 }
 
-function valueExprConst(
-  name: string,
-  decl: ConstSite,
-  init: Expr,
-  annotated: ShaderType | undefined,
-  sourceFile: ts.SourceFile,
-  scope: LoweringScope,
-  diagnostics: TsCompilerDiagnostic[],
-  valueExprs: ReadonlyMap<string, Expr>,
-): ConstDecl | undefined {
-  const type = annotated ?? init.type;
-  if (annotated && typeKey(annotated) !== typeKey(init.type)) {
-    diagnostics.push(
-      makeDiagnostic(
-        sourceFile,
-        decl,
-        `Module const "${name}" is declared ${authorTypeText(annotated)} but its value is ${authorTypeText(init.type)}.`,
-        TS_CODES.TYPE_MISMATCH,
-      ),
-    );
-    return undefined;
-  }
-  if (!isFoldableValueExpr(init, scope, valueExprs)) {
-    diagnostics.push(
-      makeDiagnostic(
-        sourceFile,
-        decl,
-        `${constantShown(decl, sourceFile)} must be constant: a literal, a whole earlier module ` +
-          `const, a constructor over those, or arithmetic over those. ` +
-          `It may call a math builtin over those, but not a declared function or a derivative, ` +
-          `and it cannot read a resource or take a component, field or element.`,
-        TS_CODES.TYPE_MISMATCH,
-      ),
-    );
-    refusedDeclarationsOf(scope.calleeTable()).add(name);
-    refuseModuleName(sourceFile, name);
-    return undefined;
-  }
-  if (!isValueExprType(type)) {
-    diagnostics.push(
-      makeDiagnostic(
-        sourceFile,
-        decl,
-        `Module const "${name}" must be a foldable scalar (literal or const expression), ` +
-          `or a whole vector or array built from them; ${authorTypeText(type)} is neither.`,
-        TS_CODES.TYPE_MISMATCH,
-      ),
-    );
-    return undefined;
-  }
-  scope.define({
-    kind: 'module',
-    name,
-    type,
-    mutable: false,
-    valueExpr: init,
-    ...listBinding(init),
-  });
-  scope.recordDeclaration(sourceFile, decl.name, { name, kind: 'const', type });
-  return { name, type, wgslValue: 0, cpuValue: type.kind === 'scalar' ? NaN : 0, valueExpr: init };
-}
-
 type ConstSite = ts.VariableDeclaration | ts.PropertyDeclaration;
 
 function lowerOne(
@@ -484,7 +410,7 @@ function lowerOne(
     const lower = (into = diagnostics): Expr | undefined =>
       scope.lower.expression(initializer, sourceFile, scope, into, annotated);
     if (annotated !== undefined) {
-      init = annotated.kind === 'f64' ? scope.withF64ConstPrecision(() => lower()) : lower();
+      init = containsF64(annotated) ? scope.withF64ConstPrecision(() => lower()) : lower();
     } else {
       const trial = (typed: boolean) => {
         const messages: TsCompilerDiagnostic[] = [];
@@ -504,11 +430,11 @@ function lowerOne(
         };
       };
       const ordinary = trial(false);
-      if (ordinary.value?.type.kind === 'f64') {
+      if (ordinary.value !== undefined && containsF64(ordinary.value.type)) {
         init = scope.withF64ConstPrecision(() => lower());
       } else if (ordinary.value === undefined && ordinary.messages.length > 0) {
         const typed = trial(true);
-        const selected = typed.value?.type.kind === 'f64' ? typed : ordinary;
+        const selected = typed.value && containsF64(typed.value.type) ? typed : ordinary;
         selected.commit();
         init = selected.value;
       } else {
@@ -549,18 +475,15 @@ function lowerOne(
       refuseModuleName(sourceFile, name);
       return undefined;
     };
+    if (containsCall(init)) init = writtenAsDouble(init) ?? init;
     if (
       init.type.kind !== 'f64' &&
       (containsCall(init) || (init.type.kind === 'scalar' && init.type.scalar !== 'f32'))
     ) {
-      const conversion =
-        init.type.kind === 'scalar' && (init.type.scalar === 'i32' || init.type.scalar === 'u32')
-          ? 'f64(f32(...))'
-          : 'f64(...)';
       return refuse(
         `Module const "${name}" is f64, but its initializer is ${authorTypeText(init.type)}. ` +
           (init.type.kind === 'scalar' && init.type.scalar !== 'bool'
-            ? `Cast it, e.g. ${conversion}, or change the annotation.`
+            ? 'Cast it, e.g. f64(...), or change the annotation.'
             : `Change the annotation to ${authorTypeText(init.type)}.`),
       );
     }

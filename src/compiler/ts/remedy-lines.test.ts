@@ -411,13 +411,6 @@ describe('a refusal names no line when it could not make the line good', () => {
     says: readonly string[];
   }[] = [
     {
-      what: 'an f64 matrix, which no access mode makes indexable',
-      read: 'declare const md: storage<mat3<f64>>',
-      writable: 'declare const md: storage<mat3<f64>, "read_write">',
-      body: 'md[0] = vec3f64(f64(1.), f64(2.), f64(3.))',
-      says: ['TS8003 Cannot index mat3x3<f64>.'],
-    },
-    {
       what: 'a matrix with no emulated-double form, recovered',
       read: 'declare const mnd: storage<mat2x3<f64>, "read">',
       writable: 'declare const mnd: storage<mat2x3<f64>, "read_write">',
@@ -433,13 +426,6 @@ describe('a refusal names no line when it could not make the line good', () => {
         'TS8002 Unknown type "vec2h"',
         'TS8004 Unknown function "vec2h". Did you mean "vec2"?',
       ],
-    },
-    {
-      what: 'a lane of an emulated-double vector, which is a read on either mode',
-      read: 'declare const dv: storage<array<vec2f64>>',
-      writable: 'declare const dv: storage<array<vec2f64>, "read_write">',
-      body: 'dv[0].x = f64(1.)',
-      says: ['TS8018 Cannot assign to the lane ".x" of a vec2f64'],
     },
     {
       what: 'a swizzle that names a component twice',
@@ -459,6 +445,13 @@ describe('a refusal names no line when it could not make the line good', () => {
       expect(errorsOf(write(row.writable, row.body))).toEqual(messages);
     });
   }
+
+  it('takes a lane and a column of doubles as a place when the binding is writable', () => {
+    const lane = 'declare const dv: storage<array<vec2f64>, "read_write">';
+    const column = 'declare const md: storage<mat3<f64>, "read_write">';
+    expect(errorsOf(write(lane, 'dv[0].x = f64(1.)'))).toEqual([]);
+    expect(errorsOf(write(column, 'md[0] = vec3f64(f64(1.), f64(2.), f64(3.))'))).toEqual([]);
+  });
 
   const recovered: readonly { what: string; decl: string; body: string; first: string }[] = [
     {

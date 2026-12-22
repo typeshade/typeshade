@@ -81,8 +81,8 @@ describe('determinant and transpose', () => {
     refuses('const a = determinant(mat2x3())', 2769, 'TS8036');
   });
 
-  it('refuse the determinant of a matrix of doubles', () => {
-    refuses('let m: mat3<f64>\n const a = determinant(m)', 2769, 'TS8036');
+  it('take the determinant of a matrix of doubles as an f64', () => {
+    takes('function g(m: mat3<f64>): f64 { return determinant(m) }');
   });
 
   it('turn a non-square matrix into the one of swapped dimensions', () => {

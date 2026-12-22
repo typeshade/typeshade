@@ -13,6 +13,7 @@ import { emitGlslModule } from '../../core/backends/glsl.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 import { hostFace } from './host-face.js';
 import { compileTsSource } from './source-file.js';
+import { bothTake } from '../../testing/both-halves.js';
 
 const OVERFLOW =
   'Module const "K" is f64, but its value cannot be represented by two finite f32 words. ' +
@@ -65,6 +66,7 @@ describe('f64 module constants', () => {
     ['2 * Math.PI', 2 * Math.PI],
     ['f64(1 / 3)', 1 / 3],
     ['-0.', -0],
+    ['sin(0.1)', LIBM.sinF64(0.1)],
     ['1e-50', 1e-50],
     ['3.4028234663852886e38', 3.4028234663852886e38],
   ] as const)('keeps the double of %s and emits its literal pair', (expr, want) => {
@@ -107,9 +109,11 @@ describe('f64 module constants', () => {
     valueOf(expr, want, 'const A: f64 = 0.1;', true);
   });
 
-  it('folds exactly the existing ten f64 builtins through the oracle definitions', () => {
+  it('folds f64 builtins through the oracle definitions', () => {
     const cases = [
       ['abs', 'abs(f64(-0.1))', 0.1],
+      ['ceil', 'ceil(f64(1.25))', 2],
+      ['exp', 'exp(f64(0.1))', Math.exp(0.1)],
       ['cos', 'cos(f64(0.1))', LIBM.cosF64(0.1)],
       ['floor', 'floor(f64(-0.1))', -1],
       ['fract', 'fract(f64(1.25))', 0.25],
@@ -120,7 +124,7 @@ describe('f64 module constants', () => {
       ['sin', 'sin(f64(0.1))', LIBM.sinF64(0.1)],
       ['sqrt', 'sqrt(f64(2))', Math.sqrt(2)],
     ] as const;
-    expect<unknown>(cases.map(([name]) => name)).toEqual(F64_SCALAR_TWINS);
+    expect<unknown>(F64_SCALAR_TWINS).toEqual(expect.arrayContaining(cases.map(([name]) => name)));
     for (const [, expr, want] of cases) valueOf(expr, want);
   });
 
@@ -205,7 +209,7 @@ export function k(): f64 { return K; }
 `);
     const message =
       'Module const "K" is f64, but its initializer is i32. ' +
-      'Cast it, e.g. f64(f32(...)), or change the annotation.';
+      'Cast it, e.g. f64(...), or change the annotation.';
     expect(result.diagnostics.map((d) => [d.code, d.message])).toEqual([['TS8003', message]]);
     expect(editor.map((d) => [d.code, d.message])).toEqual([['TS8003', message]]);
   });
@@ -273,12 +277,6 @@ export function k(): f32 { return NEXT; }
     for (const [before, expr, code, message] of [
       [
         '',
-        'ceil(f64(1))',
-        'TS8036',
-        'ceil has no emulated-double form; got f64. On an f64 the pass lowers abs, cos, floor, fract, max, min, mix, round, sin and sqrt — narrow first, e.g. ceil(f32(x)).',
-      ],
-      [
-        '',
         'f64(1) % 2',
         'TS8003',
         'Cannot % f64: the emulated double has no remainder — the fp64 pass has a df64 body for + - * / and the comparisons only. Narrow first, e.g. f32(x) % f32(y).',
@@ -299,12 +297,6 @@ export function k(): f32 { return NEXT; }
       ],
       ['declare const U: uniform<f32>;', 'f64(U)', 'TS8022', 'Unknown identifier "U".'],
       ['let A: f32 = 1.;', 'f64(A)', 'TS8022', 'Unknown identifier "A".'],
-      [
-        '',
-        'sin(0.1)',
-        'TS8003',
-        'Module const "K" is f64, but its initializer is f32. Cast it, e.g. f64(...), or change the annotation.',
-      ],
       [
         'const B: bool = true;',
         'B',
@@ -347,5 +339,23 @@ export function k(): f64 { return K; }
     expect(face.diagnostics).toEqual([]);
     expect(face.view).toContain('export declare const K: f64;');
     expect(face.code).toContain('0.2');
+  });
+});
+
+describe('a module constant of doubles is folded from written numbers', () => {
+  it('for a list, a struct, a matrix and arithmetic over them', () => {
+    const source = `"use typeshade";
+const T = [f64(0.1), 0.2];
+interface Point { x: f64; y: f64 }
+const POINT: Point = { x: 0.1, y: 0.2 };
+const M = mat2<f64>(0.1, 0, 0, 0.2);
+const SQUARE = M * M;
+const ROOT: f64 = Math.sqrt(2);
+export function k(i: i32): f64 { return T[i] + POINT.y + SQUARE[0].x + ROOT; }
+`;
+    const { result } = bothTake(source);
+    expect(result.wgsl).not.toMatch(/^const .*df64_/m);
+    const value = compileModuleJs(result.module).fns.k!(1);
+    expect(value).toBeCloseTo(0.2 + 0.2 + 0.1 * 0.1 + Math.SQRT2, 14);
   });
 });

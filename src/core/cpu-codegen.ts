@@ -1255,11 +1255,9 @@ function emitBinop(e: Extract<Expr, { op: 'binop' }>, S: FnCtx): Js {
   return { js: emitScalarBin(e.bop, a, b, kind, S) };
 }
 
-/** `applyBin(bop, a, b, kind)`, the value of a compound assignment `a bop= b`: per component
- *  where the types say `a` is a vector and `b` one of its width or a scalar, inline for two
- *  scalars, and through the runtime otherwise. Never a matrix product: `applyBin` is
- *  component-wise whatever the operands are, in both engines. */
 function applyBinJs(bop: BinOp, a: Expr, b: Expr, kind: NumKind, S: FnCtx): string {
+  if (bop === '*' && b.type.kind === 'mat')
+    return emitBinop({ op: 'binop', type: a.type, bop, a, b }, S).js;
   const n = widthOf(a.type);
   if (n !== undefined && fits(b.type, n) && !anyMissing([a, b], S)) {
     return arrayOf(

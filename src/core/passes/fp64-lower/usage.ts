@@ -10,7 +10,7 @@ export function containsF64(t: ShaderType): boolean {
   return false;
 }
 
-function exprHasF64(e: Expr): boolean {
+export function exprHasF64(e: Expr): boolean {
   if (containsF64(e.type)) return true;
   switch (e.op) {
     case 'lit':

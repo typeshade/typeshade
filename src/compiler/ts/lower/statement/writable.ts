@@ -1,12 +1,9 @@
 import ts from 'typescript';
 import { heldRefusal } from '../pending-shares.js';
 import type { Expr } from '../../../../core/ir/nodes.js';
-import type { ShaderType } from '../../../../core/ir/types.js';
-import { isVec64 } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import {
   LoweringScope,
-  authorTypeText,
   readOnlyPhrase,
   refusesWrite,
   writableRemedy,
@@ -232,26 +229,6 @@ export function checkPlaceWritable(
     return false;
   }
   binding.capture?.byRef();
-  return true;
-}
-
-export function refuseVec64LaneWrite(
-  base: ShaderType,
-  what: string,
-  node: ts.Node,
-  sourceFile: ts.SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
-): boolean {
-  if (!isVec64(base)) return false;
-  pushDiag(
-    diagnostics,
-    sourceFile,
-    node,
-    `Cannot assign to ${what} of a ${authorTypeText(base)}: an emulated-double vector is a pair of ` +
-      `hi/lo planes after lowering, so a lane of it is a read, not a place. Rebuild the ` +
-      `vector instead, e.g. v = vec${(base as { n: number }).n}f64(x, …).`,
-    TS_CODES.ASSIGN_TARGET,
-  );
   return true;
 }
 

@@ -17,6 +17,7 @@ import {
 } from '../../core/ir/types.js';
 import { fitsTarget, foldNumericLit, retargetIntLit } from './lit-coerce.js';
 import { retargetF64DeclaredLit } from './written-literal.js';
+import { holdsDoubles } from './widen-to-double.js';
 import { authorTypeText } from './context.js';
 import { wrapInt } from '../../core/passes/opt/expr-utils.js';
 import { noteDemand } from './use-inference.js';
@@ -45,7 +46,7 @@ function stripParens(node: ts.Expression): ts.Expression {
 
 export function retargetLit(expr: Expr, node: ts.Expression, peer: ShaderType): Expr {
   noteDemand(expr, peer);
-  if (isF64(peer) || isVec64(peer)) return retargetF64DeclaredLit(expr, node);
+  if (holdsDoubles(peer)) return retargetF64DeclaredLit(expr, node);
   return retargetIntLit(expr, node, literalPeerType(peer));
 }
 

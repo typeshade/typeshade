@@ -236,7 +236,7 @@ class P {
     }
   });
 
-  it('keeps a wrong count TS8019, and refuses an array with no size or no zero literal', () => {
+  it('keeps a wrong count TS8019, and refuses an array with no size', () => {
     const err = (body: string): string[] =>
       withEditor(compile)(
         `"use typeshade";
@@ -253,9 +253,7 @@ ${body}
     expect(err('  const a = array<u32>();\n  return n;')).toEqual([
       'TS8099 array<u32>() has no zero value: an array with no size lives only in a storage binding, which the host fills. Give it a size: array<u32, 4>().',
     ]);
-    expect(err('  const a = array<f64, 2>();\n  return n;')).toEqual([
-      'TS8019 array<f64, 2>() has no zero-value form here: its element f64 has no zero literal on this path. Write the 2 elements out.',
-    ]);
+    expect(err('  const a = array<f64, 2>();\n  return n;')).toEqual([]);
   });
 
   it('refuses a second element name, and one that is not an element at all', () => {

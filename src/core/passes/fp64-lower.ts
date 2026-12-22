@@ -46,7 +46,7 @@ export interface Fp64LowerOptions {
    *  `'float'`; see {@link Fp64Flavor} for when `'integer'` is the right choice. */
   readonly flavor?: Fp64Flavor | undefined;
 }
-import { containsF64, moduleUsesF64 } from './fp64-lower/usage.js';
+import { containsF64, exprHasF64, moduleUsesF64 } from './fp64-lower/usage.js';
 import { guardFetch, passGuard, bodyHas, injectGuard } from './fp64-lower/guard.js';
 import { FLOAT_HELPERS, INTEGER_HELPERS } from './fp64-lower/helpers.js';
 import { computedNames } from './fp64-lower/computed.js';
@@ -141,7 +141,7 @@ export function fp64Lower(m: ModuleDecl, opts?: Fp64LowerOptions): ModuleDecl {
     },
   };
   const consts: ConstDecl[] = m.consts.map((c) => {
-    if (!containsF64(c.type)) return c;
+    if (!containsF64(c.type) && !(c.valueExpr && exprHasF64(c.valueExpr))) return c;
     recordShapes(c.type, ctx);
     const valueExpr = c.valueExpr !== undefined ? lowerExpr(c.valueExpr, ctx) : pairLit(c.cpuValue);
     return {
@@ -173,7 +173,7 @@ export function fp64Lower(m: ModuleDecl, opts?: Fp64LowerOptions): ModuleDecl {
   });
 
   const vars: ModuleVarDecl[] | undefined = m.vars?.map((v) => {
-    if (!containsF64(v.type)) return v;
+    if (!containsF64(v.type) && !(v.init && exprHasF64(v.init))) return v;
     recordShapes(v.type, ctx);
     return {
       ...v,

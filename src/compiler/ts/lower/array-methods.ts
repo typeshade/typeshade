@@ -2,7 +2,7 @@ import { logicalTypeKey as typeKey } from '../optional.js';
 import ts from 'typescript';
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
-import { boolT, i32T, voidT } from '../../../core/ir/types.js';
+import { boolT, i32T, isF64, voidT } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
 import { TS_CODES } from '../codes.js';
@@ -165,7 +165,8 @@ export function lowerArrayMethod(
     if (init !== undefined) {
       const lowered = scope.lower.expression(init, sourceFile, scope, diagnostics, acc);
       if (lowered === undefined) return undefined;
-      initExpr = acc === undefined ? lowered : retargetDeclaredIntLit(lowered, init, acc);
+      const stated = acc ?? (isF64(elem) ? elem : undefined);
+      initExpr = stated === undefined ? lowered : retargetDeclaredIntLit(lowered, init, stated);
       if (acc === undefined) acc = initExpr.type;
       if (typeKey(initExpr.type) !== typeKey(acc)) {
         return push(

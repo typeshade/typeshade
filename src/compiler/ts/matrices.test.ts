@@ -20,6 +20,7 @@ const ALL: readonly (readonly [2 | 3 | 4, 2 | 3 | 4])[] = SHAPES.flatMap((c) =>
 const nameOf = (cols: number, rows: number): string => `mat${cols}x${rows}`;
 const comps = (n: number): string => Array.from({ length: n }, (_, i) => `${i + 1}.`).join(', ');
 
+import { bothTake } from '../../testing/both-halves.js';
 describe('the nine shapes', () => {
   it.each(ALL)(
     'mat%ix%i declares, constructs, multiplies and transposes on both targets',
@@ -213,14 +214,17 @@ export function b(x: mat3, y: mat3): mat3 { return x - y; }
     }
   });
 
-  it('refuses a scalar of the wrong element kind beside an emulated-double matrix', () => {
+  it('takes an f64 or an f32 scalar beside an emulated-double matrix, and no f64 beside an f32 one', () => {
+    bothTake(`"use typeshade";
+export function f(m: mat3<f64>, s: f64, x: f32): mat3<f64> { return m * s + s * m + m * x; }
+`);
     for (const body of [
-      'export function f(m: mat3<f64>, s: f64): mat3<f64> { return m * s }',
-      'export function f(m: mat3<f64>, s: f64): mat3<f64> { return s * m }',
+      'export function f(m: mat3, s: f64): mat3 { return m * s }',
+      'export function f(m: mat3, s: f64): mat3 { return s * m }',
     ]) {
       const errors = errorsOf(`"use typeshade"\n${body}\n`);
       expect(errors, body).toHaveLength(1);
-      expect(errors[0], body).toContain('mat3x3<f64>');
+      expect(errors[0], body).toContain('mat3x3');
       expect(errors[0], body).not.toContain('Backend emit failed');
     }
   });

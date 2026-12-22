@@ -449,6 +449,21 @@ let place: vec3f64 = vec3f64(0.1);
   },
 };
 
+const RECURSION: Group = {
+  declared: `
+function power(x: f64, n: i32): f64 { return n < 1 ? 1. : x * power(x, n - 1); }
+function chain(v: vec3f64, n: i32): vec3f64 {
+  if (n < 1) return v;
+  const inner = chain(v * 0.5, n - 1);
+  return inner + v;
+}
+`,
+  rows: {
+    scalar: ['a: f64', 'f64', 'power(a, 3)', [A], A * A * A],
+    vector: ['v: vec3f64', 'vec3f64', 'chain(v, 2)', [V], lanes((x) => x * 1.75)],
+  },
+};
+
 const ABOVE_ONE = new Set(['acosh']);
 const sampleOf = (name: string, width: number): Value => {
   const lane = (i: number): number => (ABOVE_ONE.has(name) ? 1.3 : 0.3) + i / 8;
@@ -485,6 +500,7 @@ const GROUPS: Readonly<Record<string, Group>> = {
   'a lane': { rows: LANES },
   'a matrix': { rows: MATRICES },
   'a module value': CONSTANTS,
+  'a function that calls itself': RECURSION,
   'a builtin function of f64': { rows: callsOf(FREE, 'f64', 1) },
   'a builtin function of vec2f64': { rows: callsOf(FREE, 'vec2f64', 2) },
   'a builtin function of vec3f64': { rows: callsOf(FREE, 'vec3f64', 3) },

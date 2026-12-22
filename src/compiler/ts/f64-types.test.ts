@@ -11,6 +11,7 @@ import { splitF64 } from '../../core/fp64/df64-lib.js';
 import { bothRefuse, bothTake } from '../../testing/both-halves.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 import { TS_CODES } from './codes.js';
+import { bothTake } from '../../testing/both-halves.js';
 
 const errorsOf = (src: string): string[] =>
   compileTsSource(src)
@@ -527,14 +528,10 @@ export function k(a: f64, b: f64, c: f64): f64 {
     expect(emulated).toBe(123);
   });
 
-  it('refuses a dynamic lane, which is a swizzle by a value neither target spells', () => {
-    expect(
-      errorsOf(`"use typeshade"\nexport function k(a: vec3f64, i: i32): f64 { return a[i] }\n`),
-    ).toEqual([
-      'A vec3f64 is indexed by a constant lane, since an emulated double is a pair of ' +
-        'hi/lo planes and a lane of it is a swizzle of both; write v.x, v.y or a whole-number ' +
-        'index.',
-    ]);
+  it('takes a lane by a run-time index, read and written', () => {
+    bothTake(`"use typeshade";
+export function k(a: vec3f64, i: i32): f64 { let r = a; r[i] *= 2; return r[i] + a[i]; }
+`);
   });
 
   it('refuses a lane past the end', () => {

@@ -35,6 +35,7 @@ function cpu(c: ReturnType<typeof compiled>, fn: string, args: readonly number[]
   ];
 }
 
+import { bothTake } from '../../testing/both-halves.js';
 describe('a shift amount is a u32 on both paths', () => {
   it('wraps an i32 shift count in u32 on WGSL and masks it on GLSL', () => {
     const c = compiled(`export function f(x: i32, n: i32): i32 { return x << n }
@@ -508,20 +509,15 @@ describe('an operator takes the kinds of operand WGSL gives it (Rule 7.1)', () =
         'by column, all(m[0] === n[0]).',
     ],
     [
-      '=== on two matrices of doubles, whose columns cannot be indexed',
+      '=== on two matrices of doubles',
       'export function k(m: mat3<f64>, n: mat3<f64>): bool { return m === n }',
-      'Cannot === mat3x3<f64>: WGSL compares scalars and vectors, not a matrix.',
+      'Cannot === mat3x3<f64>: WGSL compares scalars and vectors, not a matrix. Compare it ' +
+        'column by column, all(m[0] === n[0]).',
     ],
     [
       '< on two matrices',
       'export function k(m: mat2, n: mat2): bool { return m < n }',
       'Cannot < mat2x2: WGSL orders numbers and vectors of numbers, not a matrix.',
-    ],
-    [
-      '- on two matrices of doubles',
-      'export function k(m: mat3<f64>): mat3<f64> { return m - m }',
-      'Cannot - mat3x3<f64>: the fp64 pass lowers only * and transpose on a matrix of ' +
-        'doubles. Declare the matrix mat3x3 where you need -.',
     ],
     [
       '== on two samplers',
@@ -571,7 +567,8 @@ describe('an operator takes the kinds of operand WGSL gives it (Rule 7.1)', () =
     [
       'unary - on a matrix of doubles',
       'export function k(m: mat4<f64>): mat4<f64> { return -m }',
-      'Unary "-" is not defined on mat4x4<f64>; WGSL has no negation for a matrix.',
+      'Unary "-" is not defined on mat4x4<f64>; WGSL has no negation for a matrix. Write x * -1. ' +
+        'to negate each entry.',
     ],
     [
       'unary - on a texture',
@@ -635,18 +632,6 @@ export function k(): f32 { let o = new O(); o.i += o.j; return o.i.x }`,
       'Cannot -= vec3b: WGSL has no arithmetic on a vector of bools. Convert it to numbers ' +
         'first, e.g. vec3u(a).',
     ],
-    [
-      '+= on a matrix of doubles',
-      'export function k(m: mat3<f64>): mat3<f64> { let p = m; p += m; return p }',
-      'Cannot += mat3x3<f64>: the fp64 pass lowers only * and transpose on a matrix of ' +
-        'doubles. Declare the matrix mat3x3 where you need +=.',
-    ],
-    [
-      '*= on a matrix of doubles, whose product the pass has no compound form of',
-      'export function k(m: mat3<f64>, n: mat3<f64>): mat3<f64> { let p = m; p *= n; return p }',
-      'Cannot *= mat3x3<f64>: the fp64 pass lowers the product of two matrices of doubles and ' +
-        'not its compound assignment. Write m = m * n.',
-    ],
   ])('refuses %s, once, on the line', (_what, source, message) => {
     const r = compileTsSource(`"use typeshade"\n${source}`);
     expect(r.diagnostics.map((d) => [d.code, d.message])).toEqual([
@@ -705,6 +690,18 @@ export function u(p: mat3, v: vec3, s: f32): mat3 { return +p * (+s + (+v).x) }`
     expect(c.wgsl).toContain('return ((a & c) | (a != c));');
     expect(c.wgsl).toContain('return (((-x) & y) ^ ~y);');
     expect(c.wgsl).toContain('return ((p + q) - (p * q));');
+  });
+
+  it('takes + - and their compound forms, and *=, on two matrices of doubles', () => {
+    bothTake(`"use typeshade";
+export function k(m: mat3<f64>, n: mat3<f64>): mat3<f64> {
+  let p = m - n;
+  p += m;
+  p -= n;
+  p *= n;
+  return p * -1.;
+}
+export function e(m: mat3<f64>, n: mat3<f64>): bool { return all(m[0] === n[0]); }`);
   });
 
   it('compiles every remedy the refusals name', () => {

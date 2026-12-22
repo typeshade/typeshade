@@ -14,7 +14,6 @@ import {
   f32T,
   i32T,
   boolT,
-  matT,
   structT,
   arrayT,
   samplerT,
@@ -59,6 +58,7 @@ import { isReadonlyArrayOperator } from './type-map/readonly-array.js';
 import { memoizedAlias, withAliasMemo } from './type-map/alias-memo.js';
 import { aliasTargetsOf } from './type-map/alias-targets.js';
 import { writtenName } from './written-context.js';
+import { matrixTypeOf } from './type-map/matrix.js';
 import { SCALAR_AND_VEC_MAP, authorTypeName } from './type-map/scalar-names.js';
 import { isIntegerWritten } from './integer-written.js';
 import { refuseArrayLength, writtenLength } from './array-limits/written-length.js';
@@ -921,36 +921,7 @@ function mapGeneric(
   }
   const matShape = name === undefined ? undefined : MAT_SHAPE[name];
   if (matShape !== undefined) {
-    const [cols, rows] = matShape;
-    const elemName = typeNameOfArg(args[0]);
-    if (elemName === 'u32' || elemName === 'i32' || elemName === 'bool') {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        typeNode,
-        `${name} is floating-point only (${name}<f32>). WGSL gives matCxR<T> only f32, f16 ` +
-          `and AbstractFloat (wgsl.txt:4621), and GLSL ES 3.00 has no integer matrix either.`,
-      );
-      return undefined;
-    }
-    if (elemName === 'f64') {
-      if (cols !== rows) {
-        pushDiag(
-          diagnostics,
-          sourceFile,
-          typeNode,
-          `${name}<f64> has no emulated-double form: the fp64 pass carries a square matrix ` +
-            `of doubles only (mat2, mat3, mat4). Declare it ${name} and narrow, or use a ` +
-            `square shape.`,
-          TS_CODES.MAT_UNSUPPORTED,
-        );
-        return undefined;
-      }
-      return matT(cols, rows, 'f64');
-    }
-    if (elemName === 'f32' || elemName === undefined) return matT(cols, rows);
-    pushDiag(diagnostics, sourceFile, typeNode, `${name}<T> T must be f32 or f64.`);
-    return undefined;
+    return matrixTypeOf(name!, matShape, args[0], typeNode, sourceFile, diagnostics);
   }
   const base = undeclaredGenericBase(typeNode, sourceFile);
   if (base !== undefined) {
