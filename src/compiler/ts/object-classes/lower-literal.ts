@@ -14,7 +14,13 @@ import { functionAround } from '../lower/closures.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import { pushDiag } from '../lower/push-diag.js';
-import { capturesOfLiteral, writesOf, writtenAfter } from './captures.js';
+import {
+  capturesOfLiteral,
+  declaredAfter,
+  writesOf,
+  writtenAfter,
+  type CapturedLocal,
+} from './captures.js';
 import { literalClassName, wantLiteralClass, type LiteralCapture } from './registry.js';
 
 interface LiteralField {
@@ -83,6 +89,43 @@ function declaredConst(decl: ts.Node): boolean {
   );
 }
 
+function refuseLaterDeclaration(
+  c: CapturedLocal,
+  sourceFile: ts.SourceFile,
+  diagnostics: TsCompilerDiagnostic[],
+): void {
+  pushDiag(
+    diagnostics,
+    sourceFile,
+    c.use,
+    `"${c.name}" is read by a method of an object literal, and it is declared after the ` +
+      `literal. A method keeps the value "${c.name}" had when the literal was built, and a ` +
+      `variable that is declared later is not supported yet (change 0166, deviation D-1). ` +
+      `Declare "${c.name}" above the literal.`,
+    TS_CODES.UNSUPPORTED,
+  );
+}
+
+function capturedValue(
+  c: CapturedLocal,
+  sourceFile: ts.SourceFile,
+  scope: LoweringScope,
+  diagnostics: TsCompilerDiagnostic[],
+): Expr | undefined {
+  const held = scope.bindingOfDeclaration(c.decl);
+  return held === undefined || scope.resolve(c.name) === held
+    ? scope.lower.expression(c.use, sourceFile, scope, diagnostics)
+    : { op: held.kind === 'param' ? 'param' : 'varref', type: held.type, name: irNameOf(held) };
+}
+
+function freeField(name: string, taken: Set<string>): string {
+  const base = `captured_${name}`;
+  let field = base;
+  for (let n = 1; taken.has(field); n++) field = `${base}_${String(n)}`;
+  taken.add(field);
+  return field;
+}
+
 export function lowerLiteralClass(
   node: ts.ObjectLiteralExpression,
   sourceFile: ts.SourceFile,
@@ -100,8 +143,15 @@ export function lowerLiteralClass(
     args.push(expr);
   }
   const captured = capturesOfLiteral(node);
+  const taken = new Set(
+    node.properties.flatMap((p) => (p.name ? [p.name.getText(sourceFile)] : [])),
+  );
   const captures: LiteralCapture[] = [];
   for (const c of captured.locals) {
+    if (scope.bindingOfDeclaration(c.decl) === undefined && declaredAfter(c.decl, node)) {
+      refuseLaterDeclaration(c, sourceFile, diagnostics);
+      return undefined;
+    }
     const again =
       writtenAfter(c.decl, node) ??
       writesOf(c.decl).find((w) => functionAround(w) !== functionAround(c.decl));
@@ -113,7 +163,7 @@ export function lowerLiteralClass(
       }
       const irName = irNameOf(own);
       noteCelled(scope.owner()!.name, { irName, type: own.type, site: c.decl });
-      const field = `captured_${c.name}`;
+      const field = freeField(c.name, taken);
       fields.push({ name: field, type: u32T });
       args.push({ op: 'varref', type: u32T, name: cellIndexName(irName) });
       captures.push({
@@ -141,9 +191,9 @@ export function lowerLiteralClass(
       );
       return undefined;
     }
-    const expr = scope.lower.expression(c.use, sourceFile, scope, diagnostics);
+    const expr = capturedValue(c, sourceFile, scope, diagnostics);
     if (expr === undefined) return undefined;
-    const field = `captured_${c.name}`;
+    const field = freeField(c.name, taken);
     fields.push({ name: field, type: expr.type });
     args.push(expr);
     const held = scope.bindingOfDeclaration(c.decl);

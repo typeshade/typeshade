@@ -53,6 +53,9 @@ export function capturesOfLiteral(node: ts.ObjectLiteralExpression): LiteralCapt
   return { locals };
 }
 
+export const declaredAfter = (decl: ts.Node, literal: ts.Node): boolean =>
+  decl.pos >= literal.end && functionAround(decl) === functionAround(literal);
+
 function writtenTarget(node: ts.Node): ts.Expression | undefined {
   if (
     ts.isBinaryExpression(node) &&

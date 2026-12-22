@@ -99,7 +99,7 @@ import { bindParameters } from './function/bind-parameters.js';
 import { collectClassFunctions } from './class-methods.js';
 import { ctorParts, ctorPrologue } from './class-methods/construct.js';
 import { selfRef } from './class-methods/member-lookup.js';
-import { closureUse } from './closures.js';
+import { closureUse, readsByName } from './closures.js';
 import { valueExprBinding } from './expression-array/list-values.js';
 import { createLoweringScope } from './dispatch.js';
 import { argumentSignature, capturesOfArgument, functionArgument } from './function-args.js';
@@ -1181,7 +1181,7 @@ export function lowerSourceFunctions(
       keys,
       mine,
       stub,
-      localName: fn.localName,
+      fn,
       owner,
       node,
       sourceFile: sf,
@@ -1574,7 +1574,7 @@ export function lowerSourceFunctions(
       const of = writeRules(held);
       captures.push({
         key: k,
-        byName: true,
+        byName: readsByName(node, k),
         binding: {
           kind: 'param',
           name: base,

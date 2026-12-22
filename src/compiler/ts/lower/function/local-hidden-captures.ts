@@ -4,6 +4,8 @@ import { TS_CODES } from '../../codes.js';
 import { THIS_CAPTURE, capturedFactsOf, writeRules, type LoweringScope } from '../../context.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { CaptureKey } from '../../file-functions.js';
+import { readsByName } from '../closures.js';
+import type { LocalFunction } from '../local-functions/model.js';
 import { variableRefused } from '../../refused-names.js';
 import type { Receiver } from '../class-methods/model.js';
 import { capturedName, type CaptureBinding } from '../local-functions/captures.js';
@@ -13,7 +15,7 @@ export interface HiddenCaptureRequest {
   readonly keys: readonly CaptureKey[];
   readonly mine: readonly CaptureKey[];
   readonly stub: FuncDecl;
-  readonly localName: string;
+  readonly fn: Pick<LocalFunction, 'localName' | 'node'>;
   readonly owner: FuncDecl;
   readonly node: ts.CallExpression;
   readonly sourceFile: ts.SourceFile;
@@ -29,8 +31,7 @@ export function bindHiddenCaptures(request: HiddenCaptureRequest):
       readonly receiver: Receiver | undefined;
     }
   | undefined {
-  const { keys, mine, stub, localName, owner, node, sourceFile, scope, refusals, diagnostics } =
-    request;
+  const { keys, mine, stub, fn, owner, node, sourceFile, scope, refusals, diagnostics } = request;
   const keyName = (k: CaptureKey): string => (k === THIS_CAPTURE ? 'this' : capturedName(k));
   const taken = new Set(stub.params.map((p) => p.name));
   taken.add('self_');
@@ -54,9 +55,9 @@ export function bindHiddenCaptures(request: HiddenCaptureRequest):
         diagnostics,
         sourceFile,
         node,
-        `"${localName}" reads "${keyName(k)}", which is not declared yet where ` +
-          `"${localName}" is called: a let or a const is not there before its declaration, ` +
-          `and TypeScript throws. Call "${localName}" after "${keyName(k)}" is declared.`,
+        `"${fn.localName}" reads "${keyName(k)}", which is not declared yet where ` +
+          `"${fn.localName}" is called: a let or a const is not there before its declaration, ` +
+          `and TypeScript throws. Call "${fn.localName}" after "${keyName(k)}" is declared.`,
         TS_CODES.UNKNOWN_NAME,
       );
       return undefined;
@@ -93,7 +94,7 @@ export function bindHiddenCaptures(request: HiddenCaptureRequest):
     const of = writeRules(held);
     captures.push({
       key: k,
-      byName: true,
+      byName: readsByName(fn.node, k),
       binding: {
         kind: 'param',
         name: base,

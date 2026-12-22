@@ -15,7 +15,7 @@ import {
   type LoweringScope,
 } from '../../context.js';
 import type { Receiver } from '../class-methods/model.js';
-import { closureUse, functionAround, type ClosureUse } from '../closures.js';
+import { closureUse, functionAround, readsByName, type ClosureUse } from '../closures.js';
 import { eachExpr, eachStmtExpr } from '../../../../core/ir/visit.js';
 import { declaresFunction, push, type LocalFunction } from './model.js';
 import { reachedCaptures } from './reached-captures.js';
@@ -177,6 +177,7 @@ export function captureBindings(
       }
       continue;
     }
+    const byName = readsByName(l.fn.node, k);
     const around = functionAround(k);
     const declaring = around === undefined ? undefined : l.around.get(around);
     if (declaring === undefined) {
@@ -189,7 +190,7 @@ export function captureBindings(
       const root = writeRules(held);
       captures.push({
         key: k,
-        byName: true,
+        byName,
         binding: {
           kind: 'param',
           name: capturedName(k),
@@ -212,7 +213,7 @@ export function captureBindings(
     const writable = param as { mode?: 'inout' };
     captures.push({
       key: k,
-      byName: true,
+      byName,
       binding: {
         kind: 'param',
         name: capturedName(k),

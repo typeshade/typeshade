@@ -177,3 +177,6 @@ export function closureUse(
   if (fn.body !== undefined) walk(fn.body, own);
   return { captures, calls, usesThis };
 }
+
+export const readsByName = (fn: LocalFunctionLike | ts.MethodDeclaration, decl: unknown): boolean =>
+  closureUse(fn as LocalFunctionLike, () => false).captures.some((c) => c.decl === decl);
