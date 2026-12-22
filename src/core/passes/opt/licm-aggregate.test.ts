@@ -28,8 +28,8 @@ const module = (): ReturnType<typeof compile>['module'] => {
 describe('LICM does not copy a whole struct or array out of a loop (#2358, item 2)', () => {
   it('reads the array field of a struct parameter in place on GLSL ES 3.00', () => {
     const glsl = emitGlslModule(module(), 'fragment');
-    expect(glsl).not.toMatch(/float\[16\] _licm\d+ = c\.slots;/);
-    expect(glsl).toContain('s += (c.slots[i] * _licm0);');
+    expect(glsl).not.toMatch(/float\[16\] _licm\d+ = \w+\.slots;/);
+    expect(glsl).toContain('s += (fs_c.slots[i] * _licm0);');
     expect(glsl).toContain('float _licm0 = sin(k);');
   });
 

@@ -17,6 +17,7 @@ import { lowerGlobalPlaceArguments } from '../glsl-global-places.js';
 import { readLocalsInPlace } from '../../passes/local-places.js';
 import { lowerHostLooseBlocks } from './host-loose-blocks.js';
 import { lowerComputeToFragment } from './compute-lowering.js';
+import { moveLocalPlaces } from './moved-locals.js';
 import { lowerStorageToDataTexture } from './storage-emulation.js';
 import { settleIntegers } from './settled-integers.js';
 import { glslEs300Backend } from './backend.js';
@@ -71,7 +72,9 @@ export function lowerForGlsl(
   // eslint-disable-next-line @typescript-eslint/no-deprecated -- preserve the deprecated option's existing loose-uniform contract.
   const blocks = opts?.emulateCompute ? plugged : lowerBareUniforms(plugged, plan.glsl);
   const legalized = hoistDiscardingCtorArgs(lowerUniformBlockValues(blocks));
-  const written = lowerSwitchContinues(smoothstepEqualEdges(selectAsMix(legalized)));
+  const written = moveLocalPlaces(
+    lowerSwitchContinues(smoothstepEqualEdges(selectAsMix(legalized))),
+  );
   return inheritSpellings(
     ownsPrecision ? settleIntegers(written, opts?.floatPrecision !== 'mediump') : written,
     authored,
