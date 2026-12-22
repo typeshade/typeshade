@@ -16,7 +16,7 @@ afterAll(() => {
 function underNode(name: string, body: string): { status: number | null; output: string } {
   const file = join(scratch, `${name}.test.ts`);
   writeFileSync(file, `import { describe, expect, it } from 'bun:test';\n${body}`);
-  const run = spawnSync('node', [...NODE_FLAGS, '--test', file], {
+  const run = spawnSync('node', [...NODE_FLAGS, '--test', '--test-reporter=tap', file], {
     cwd: ROOT,
     encoding: 'utf8',
   });

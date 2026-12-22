@@ -17,14 +17,15 @@ import { FP64, MOCKS, NO_INLINING, NO_INLINING_MOCKS, NODE } from './test-groups
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const VITEST_MOCKS = new Set(['mock', 'doMock']);
+const RESETS = 'resetModules';
 const MOCKING = new Map<string, Map<string, { object: string; members: Set<string> }>>([
   ['vitest', new Map([['vi', { object: 'vi', members: VITEST_MOCKS }]])],
   [
     'bun:test',
     new Map([
-      ['vi', { object: 'vi', members: VITEST_MOCKS }],
+      ['vi', { object: 'vi', members: new Set([...VITEST_MOCKS, RESETS]) }],
       ['mock', { object: 'mock', members: new Set(['module']) }],
-      ['jest', { object: 'jest', members: new Set(['mock']) }],
+      ['jest', { object: 'jest', members: new Set(['mock', RESETS]) }],
     ]),
   ],
 ]);
@@ -68,8 +69,9 @@ export function mockCalls(path: string, text: string): MockCalls {
   const { direct, namespaces } = mockingNames(source);
   let viMock = false;
   let moduleMock = false;
-  const note = (found: Mocking): void => {
-    if (found.object === 'vi') viMock = true;
+  const note = (found: Mocking, member: string): void => {
+    if (!found.members.has(member)) return;
+    if (found.object === 'vi' && VITEST_MOCKS.has(member)) viMock = true;
     else moduleMock = true;
   };
   const visit = (node: Node): void => {
@@ -78,14 +80,14 @@ export function mockCalls(path: string, text: string): MockCalls {
       const target = callee.expression;
       if (isIdentifier(target)) {
         const found = direct.get(target.text);
-        if (found?.members.has(callee.name.text)) note(found);
+        if (found !== undefined) note(found, callee.name.text);
       } else if (
         isPropertyAccessExpression(target) &&
         isIdentifier(target.expression) &&
         namespaces.has(target.expression.text)
       ) {
         const found = MOCKING.get('bun:test')?.get(target.name.text);
-        if (found?.members.has(callee.name.text)) note(found);
+        if (found !== undefined) note(found, callee.name.text);
       }
     }
     node.forEachChild(visit);
@@ -109,19 +111,19 @@ describe('a test file that mocks a module runs in an isolated group (scripts/tes
     ).toEqual([]);
   });
 
-  it('lists every file that calls mock.module or jest.mock in MOCKS, or in NODE', () => {
+  it('lists every file that calls mock.module, jest.mock or resetModules in MOCKS, or in NODE', () => {
     const missing = calling.filter((path) => !MOCKS.includes(path) && !NODE.includes(path));
     expect(
       missing,
-      `${missing.join(', ')} call mock.module or jest.mock outside an isolated group: a mock takes effect only for a module that the worker loads after it, and the shared group reuses modules (CLAUDE.md, A test leaves the worker as it found it). List each file in MOCKS of scripts/test-groups.ts, or in NODE when its point is the native transport (each file of NODE runs in a node process of its own).`,
+      `${missing.join(', ')} call mock.module, jest.mock or resetModules outside an isolated group: a mock takes effect only for a module that the worker loads after it, resetModules leaves a later file of the worker with a second copy of the modules it reloads, and the shared group reuses modules (CLAUDE.md, A test leaves the worker as it found it). List each file in MOCKS of scripts/test-groups.ts, or in NODE when its point is the native transport (each file of NODE runs in a node process of its own).`,
     ).toEqual([]);
   });
 
-  it('lists in MOCKS only files that exist and call mock.module or jest.mock', () => {
+  it('lists in MOCKS only files that exist and call mock.module, jest.mock or resetModules', () => {
     const stale = MOCKS.filter((path) => !calling.includes(path));
     expect(
       stale,
-      `${stale.join(', ')} are in MOCKS of scripts/test-groups.ts and do not exist or call neither mock.module nor jest.mock (CLAUDE.md, A test leaves the worker as it found it). Remove each entry.`,
+      `${stale.join(', ')} are in MOCKS of scripts/test-groups.ts and do not exist or call none of mock.module, jest.mock and resetModules (CLAUDE.md, A test leaves the worker as it found it). Remove each entry.`,
     ).toEqual([]);
   });
 
@@ -172,6 +174,20 @@ describe('a test file that mocks a module runs in an isolated group (scripts/tes
     expect(
       mockCalls('a.test.ts', "import { mock as m } from 'bun:test';\nm.module('x', () => ({}));\n"),
     ).toEqual(module);
+  });
+
+  it('fires on vi.resetModules and jest.resetModules as a call that needs an isolated group', () => {
+    const module = { viMock: false, moduleMock: true };
+    expect(mockCalls('a.test.ts', "import { vi } from 'bun:test';\nvi.resetModules();\n")).toEqual(
+      module,
+    );
+    expect(
+      mockCalls('a.test.ts', "import * as bt from 'bun:test';\nbt.jest.resetModules();\n"),
+    ).toEqual(module);
+    expect(mockCalls('a.test.ts', "import { vi } from 'vitest';\nvi.resetModules();\n")).toEqual({
+      viMock: false,
+      moduleMock: false,
+    });
   });
 
   it('fires on vi.mock and vi.doMock as the call that it refuses', () => {

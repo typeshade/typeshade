@@ -8,6 +8,9 @@
 // `src/fuse.test.ts` mocks `core/gl-context.js` and `core/gl-compute.js`, and in a shuffled order
 // (seed 11) four of its WebGL2-tier tests read the real `glContext` and failed. List such a file
 // in `MOCKS`. `vi.mock` and `vi.doMock` are refused: they do not reach a transitive importer.
+// A file that calls `vi.resetModules` (or `jest.resetModules`) is listed too. Without isolation it
+// leaves the worker with two copies of the modules it reloads: on 2026-12-22 a later file reset the
+// wasm reactor of one copy of `wasm-reactor.ts` and compiled on the other, and 8 tests failed.
 export const MOCKS = [
   'src/fuse.test.ts',
   'src/core/host-entry-program-tiers.test.ts',
@@ -30,6 +33,12 @@ export const MOCKS = [
   'src/compiler/ts/compile.backend-throw.test.ts',
   'src/compiler/ts/source-file.backend-throw.test.ts',
   'src/language-service/compiled-output-diagnostics.backend-throw.test.ts',
+  'src/core/host-entry-program-install.test.ts',
+  'src/core/fuse-planner-slot.test.ts',
+  'src/core/ir/builder-invariants.test.ts',
+  'src/core/ir/node-invariants.test.ts',
+  'src/core/host-kernel-gap-gl-invariants.test.ts',
+  'src/core/host-entry.test.ts',
 ];
 
 // This file ran slower after other tests in the shared-worker measurements.
