@@ -12,7 +12,7 @@ import {
 import { callFn } from '../../ir/call-fn.js';
 import { df64_inverseSqrt, df64_sqrt, df64_twoSum, one, SPLIT_MASK } from './arithmetic.js';
 import type { Pair } from './pair.js';
-import { planesUnlessPastRange, unlessPastRange } from './past-range.js';
+import { ONE_STEP_PAST, planesUnlessPastRange, scaledBack, unlessPastRange } from './past-range.js';
 import { DF64_RANGE, unitScale } from './range.js';
 import { scaleLanes, tinyLanes } from './tiny-lanes.js';
 import {
@@ -92,7 +92,7 @@ export function vectorHelpers(n: Width) {
     const t = Let(twoSum({ a: lo(p.a), b: lo(p.b) }));
     const r1 = Let(quickTwoSum({ a: hi(s1), b: lo(s1).add(hi(t)) }));
     const sum = quickTwoSum({ a: hi(r1), b: lo(r1).add(lo(t)) });
-    return planesUnlessPastRange(n, sum, hi(s1).mul(2.0));
+    return planesUnlessPastRange(n, sum, hi(s1).mul(ONE_STEP_PAST));
   });
   const sub = fn(`df64_v${n}_sub`, { a: sT, b: sT }, (p) =>
     add({ a: p.a, b: pair(hi(p.b).neg(), lo(p.b).neg()) }),
@@ -129,7 +129,7 @@ export function vectorHelpers(n: Width) {
   };
   const length = fn(`df64_v${n}_length`, { a: sT }, ({ a }) => {
     const { up, scaled } = scaledToUnit(a);
-    return Let(df64_sqrt({ a: dot({ a: scaled, b: scaled }) as Pair })).mul(up);
+    return scaledBack(df64_sqrt({ a: dot({ a: scaled, b: scaled }) as Pair }), up);
   });
   const normalize = fn(`df64_v${n}_normalize`, { a: sT }, ({ a }) => {
     const { scaled } = scaledToUnit(a);

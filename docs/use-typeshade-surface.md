@@ -6204,15 +6204,19 @@ flavor keeps the exponent apart from the digits. These limits stay:
 - On the float flavor each product and each partial sum inside `dot` and inside a matrix multiply
   is a result of its own, so it has to fit. The integer flavor adds the exact products and rounds
   once, so only the result has to fit.
+- On the float flavor a sum or a difference with the largest `f32` itself as an operand can keep
+  the bits of an `f32` only: the two-sum rounds that operand again (#2810). One step below it the
+  result has the precision of the pair.
 - A word below the smallest normal `f32`, 2⁻¹²⁶, counts as 0 on a device that flushes subnormals,
-  and always on the integer flavor. An operand or a result above about 2⁻⁷⁸ loses nothing by it.
-  One below about 2⁻¹⁰² keeps its high word only.
+  and in a product on the integer flavor. An operand or a result above about 2⁻⁷⁸ loses nothing by
+  it. One below about 2⁻¹⁰² keeps its high word only, and a subnormal one is 0.
 
 **Past the range.** A result past the largest `f32` is an infinity on both flavors, as `Math.fround`
-gives it for the double. A later operation reads the infinity as TypeScript does (`1 / Infinity` is
-0, `Infinity - Infinity` is NaN). The float flavor does not keep the sign of a zero divisor, so
-`x / -0` is `x / 0` there. WGSL guarantees none of this: it lets an implementation give any value
-where a computation makes an infinity (WGSL §15.7.2).
+gives it for the double, and two of them compare equal whatever made them. A later operation reads
+the infinity as TypeScript does (`1 / Infinity` is 0, `Infinity - Infinity` is NaN). The float
+flavor does not keep the sign of a zero divisor, so `x / -0` is `x / 0` there. WGSL guarantees none
+of this: it lets an implementation give any value where a computation makes an infinity (WGSL
+§15.7.2).
 
 ## 40. Matrices: every `matCxR`
 

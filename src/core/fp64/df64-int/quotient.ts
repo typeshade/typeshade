@@ -2,19 +2,22 @@ import { f32, fn, Let, max, round, toF32, toI32, u32, vec2fT } from '../../ir/in
 import { widened, type Word } from '../df64-lib/pair.js';
 import { INFINITY_BITS } from '../df64-lib/past-range.js';
 import { factorOf, inUnitsOf } from './factor.js';
-import { limbsOf, lowLimb, magnitudeOf, rounded } from './fixed-point.js';
+import { exponentOf, limbsOf, lowLimb, magnitudeOf, rounded } from './fixed-point.js';
 
 const DIGIT_BITS = 24;
 const GUARD_BITS = 3;
 const REST_BITS = DIGIT_BITS - GUARD_BITS;
+const SUBNORMAL_UP = 2 ** 64;
 
 const scaled = (x: Word, bits: number): Word => x.mul(2 ** bits);
 
 // Why: a remainder is far smaller than the two products it is the difference of, so wrapping i32
 // arithmetic gives it exactly, however many ULP the driver's own division is off.
 export const df64_div = fn('df64_div', { a: vec2fT, b: vec2fT }, (p) => {
-  const [a, b] = [factorOf(p.a.x), factorOf(p.b.x)];
-  const [aLow, bLow] = [inUnitsOf(a, p.a.y), inUnitsOf(b, p.b.y)];
+  const up = Let(exponentOf(magnitudeOf(p.b.x)).gt(0).select(1, SUBNORMAL_UP));
+  const [dividend, whole] = [Let(p.a.mul(up)), Let(p.b.mul(up))];
+  const [a, b] = [factorOf(dividend.x), factorOf(whole.x)];
+  const [aLow, bLow] = [inUnitsOf(a, dividend.y), inUnitsOf(b, whole.y)];
   const divisor = Let(toI32(b.whole));
   const inverse = Let(f32(1).div(b.whole));
 
@@ -38,7 +41,7 @@ export const df64_div = fn('df64_div', { a: vec2fT, b: vec2fT }, (p) => {
   const quotient = Let(
     rounded({ ...limbs, high: first.add(limbs.high) }, a.exponent.sub(b.exponent).sub(DIGIT_BITS)),
   );
-  const past = p.a.x.div(p.b.x).mul(b.exponent.gt(0).select(2.0, 1.0));
+  const past = p.a.x.div(p.b.x).mul(2.0);
   return max(max(a.size, b.size), magnitudeOf(quotient.x))
     .lt(u32(INFINITY_BITS))
     .and(b.exponent.gt(0))

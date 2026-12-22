@@ -26,6 +26,15 @@ export const unlessPastRange = (corrected: Pair, otherwise: Word): Pair => {
   return isFinite(value.x).select(value, widened(otherwise));
 };
 
+export const scaledBack = (pair: Pair, by: Word): Pair => {
+  const value = Let(pair.mul(by));
+  return unlessPastRange(value, value.x);
+};
+
+// Why: the error of a sum with the largest f32 can overflow where the sum is in range. This factor
+// makes an infinity of the two largest f32 only, so such a sum keeps the precision of an f32.
+export const ONE_STEP_PAST = 1 + 2 ** -23;
+
 export function planesUnlessPastRange(n: Width, corrected: ReadonlyNode, otherwise: ReadonlyNode) {
   const planeT = VEC_F32_T[n];
   const wordsT = VEC_U32_T[n];

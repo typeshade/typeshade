@@ -21,7 +21,7 @@ uniform highp sampler2D _fp64;
 vec3 df64_quotientScale(float a, float b) {
   float _v0 = abs(a);
   float _v1 = abs(b);
-  float _v2 = mix(mix(1.0, 18446744073709552000.0, (max(_v0, _v1) < 2.3283064365386963e-10)), 2.3283064365386963e-10, (max(_v0, _v1) > 7.922816251426434e+28));
+  float _v2 = mix(mix(1.0, 18446744073709552000.0, (max(_v0, _v1) < 1.0)), 2.3283064365386963e-10, (max(_v0, _v1) > 7.922816251426434e+28));
   bool _v3 = (_v0 < _v1);
   return vec3(mix((_v2 * 0.5), _v2, _v3), _v2, mix(2.0, 1.0, _v3));
 }
@@ -128,7 +128,8 @@ vec2 df64_div(vec2 a, vec2 b, float _fp64_g) {
   float _v5 = df64_addInRange(_v1, (-df64_mulInRange(_v2, _v4, _fp64_g)), _fp64_g).x;
   vec2 _v6 = df64_twoProd(_v3, _v5, _fp64_g);
   vec2 _v7 = df64_addInRange(_v4, _v6, _fp64_g);
-  return (mix(vec2(_v4.x, 0.0), _v7, bvec2((max((floatBitsToUint(_v5) & 2147483647u), (floatBitsToUint(_v4.x) & 2147483647u)) < 2139095040u))) * _v0.z);
+  vec2 _v8 = (mix(vec2(_v4.x, 0.0), _v7, bvec2((max((floatBitsToUint(_v5) & 2147483647u), (floatBitsToUint(_v4.x) & 2147483647u)) < 2139095040u))) * _v0.z);
+  return mix(vec2(_v8.x, 0.0), _v8, bvec2(((floatBitsToUint(_v8.x) & 2147483647u) < 2139095040u)));
 }
 
 float df64_narrow(vec2 a) {

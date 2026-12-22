@@ -60,7 +60,7 @@ fn fs_sweep(vo: VsOut) -> @location(0) vec4<f32> {
 fn df64_quotientScale(a: f32, b: f32) -> vec3<f32> {
   let _v0 = abs(a);
   let _v1 = abs(b);
-  let _v2 = select(select(1.0, 18446744073709552000.0, (max(_v0, _v1) < 2.3283064365386963e-10)), 2.3283064365386963e-10, (max(_v0, _v1) > 7.922816251426434e+28));
+  let _v2 = select(select(1.0, 18446744073709552000.0, (max(_v0, _v1) < 1.0)), 2.3283064365386963e-10, (max(_v0, _v1) > 7.922816251426434e+28));
   let _v3 = (_v0 < _v1);
   return vec3<f32>(select((_v2 * 0.5), _v2, _v3), _v2, select(2.0, 1.0, _v3));
 }
@@ -150,7 +150,8 @@ fn df64_div(a: vec2<f32>, b: vec2<f32>, _fp64_g: f32) -> vec2<f32> {
   let _v5 = df64_addInRange(_v1, (-df64_mulInRange(_v2, _v4, _fp64_g)), _fp64_g).x;
   let _v6 = df64_twoProd(_v3, _v5, _fp64_g);
   let _v7 = df64_addInRange(_v4, _v6, _fp64_g);
-  return (select(vec2<f32>(_v4.x, 0.0), _v7, (max((bitcast<u32>(_v5) & 2147483647u), (bitcast<u32>(_v4.x) & 2147483647u)) < 2139095040u)) * _v0.z);
+  let _v8 = (select(vec2<f32>(_v4.x, 0.0), _v7, (max((bitcast<u32>(_v5) & 2147483647u), (bitcast<u32>(_v4.x) & 2147483647u)) < 2139095040u)) * _v0.z);
+  return select(vec2<f32>(_v8.x, 0.0), _v8, ((bitcast<u32>(_v8.x) & 2147483647u) < 2139095040u));
 }
 
 fn df64_narrow(a: vec2<f32>) -> f32 {

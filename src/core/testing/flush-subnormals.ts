@@ -19,7 +19,7 @@ function flushFn(name: string, type: ShaderType, lanes: number): FuncDecl {
       a: { op: 'call', type: f32T, fn: 'abs', args: [lane] },
       b: lit(LEAST_NORMAL),
     },
-    ifTrue: lit(0),
+    ifTrue: { op: 'binop', type: f32T, bop: '*', a: lane, b: lit(0) },
     ifFalse: lane,
   });
   const laneOf = (i: number): Expr =>

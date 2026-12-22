@@ -32,7 +32,7 @@ import {
   f64GuardOne,
 } from '../../ir/index.js';
 import type { Pair, Word } from './pair.js';
-import { unlessPastRange } from './past-range.js';
+import { ONE_STEP_PAST, unlessPastRange } from './past-range.js';
 import { factorScales, quotientScale, rootScale } from './range.js';
 
 export const one = f64GuardOne() as Word;
@@ -102,7 +102,7 @@ export const df64_addInRange = fn('df64_addInRange', { a: vec2fT, b: vec2fT }, (
 });
 
 export const df64_add = fn('df64_add', { a: vec2fT, b: vec2fT }, ({ a, b }) =>
-  unlessPastRange(df64_addInRange({ a, b }), a.x.add(b.x).mul(2.0)),
+  unlessPastRange(df64_addInRange({ a, b }), a.x.add(b.x).mul(ONE_STEP_PAST)),
 );
 
 export const df64_sub = fn('df64_sub', { a: vec2fT, b: vec2fT }, (p) =>

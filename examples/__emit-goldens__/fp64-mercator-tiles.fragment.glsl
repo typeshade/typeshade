@@ -81,9 +81,8 @@ vec2 df64_mul(vec2 a, vec2 b, float _fp64_g) {
 
 vec2 df64_floor(vec2 a, float _fp64_g) {
   float _v0 = floor(a.x);
-  vec2 _sel0 = vec2(0.0);
-  uint _lc0 = (floatBitsToUint(_v0) & 2147483647u);
-  if ((max(_lc0, _lc0) < 2139095040u)) {
+  vec2 _sel0;
+  if (((floatBitsToUint(_v0) & 2147483647u) < 2139095040u)) {
     _sel0 = df64_quickTwoSum(_v0, floor(a.y), _fp64_g);
   } else {
     _sel0 = vec2(_v0, 0.0);

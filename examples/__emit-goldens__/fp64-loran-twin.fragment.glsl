@@ -107,60 +107,27 @@ vec2 df64_sqr(vec2 a, float _fp64_g) {
 }
 
 vec2 df64_sqrt(vec2 a, float _fp64_g) {
-  bool _cse1 = (a.x == 0.0);
-  bool _guard0 = (_cse1 == false);
-  float _v0 = 0.0;
-  if (_guard0) {
-    _v0 = df64_rootScale(a.x);
-  }
-  vec2 _v1 = vec2(0.0);
-  if (_guard0) {
-    _v1 = (a * _v0);
-  }
-  float _v2 = 0.0;
-  if (_guard0) {
-    _v2 = (_fp64_g / sqrt(_v1.x));
-  }
-  float _v3 = 0.0;
-  if (_guard0) {
-    _v3 = (_v1.x * _v2);
-  }
-  vec2 _v4 = vec2(0.0);
-  if (_guard0) {
-    _v4 = (df64_twoSqr(_v3, _fp64_g) * _fp64_g);
-  }
-  float _v5 = 0.0;
-  if (_guard0) {
-    _v5 = df64_addInRange(_v1, (-_v4), _fp64_g).x;
-  }
-  vec2 _v6 = vec2(0.0);
-  if (_guard0) {
-    _v6 = df64_twoProd((_v2 * 0.5), _v5, _fp64_g);
-  }
-  vec2 _v7 = vec2(0.0);
-  if (_guard0) {
-    _v7 = (df64_addInRange(vec2(_v3, 0.0), _v6, _fp64_g) * mix(mix(1.0, 2.3283064365386963e-10, (_v0 > 1.0)), 65536.0, (_v0 < 1.0)));
-  }
-  vec2 _sel0;
-  if (_cse1) {
-    _sel0 = vec2(0.0, 0.0);
-  } else {
-    uint _cse0 = (floatBitsToUint(a.x) & 2147483647u);
-    _sel0 = mix(vec2(a.x, 0.0), _v7, bvec2((max(_cse0, _cse0) < 2139095040u)));
-  }
-  return _sel0;
+  float _v0 = df64_rootScale(a.x);
+  vec2 _v1 = (a * _v0);
+  float _v2 = sqrt(_v1.x);
+  float _v3 = (_fp64_g / _v2);
+  float _v4 = (_v1.x * _v3);
+  vec2 _v5 = (df64_twoSqr(_v4, _fp64_g) * _fp64_g);
+  float _v6 = df64_addInRange(_v1, (-_v5), _fp64_g).x;
+  vec2 _v7 = df64_twoProd((_v3 * 0.5), _v6, _fp64_g);
+  vec2 _v8 = (df64_addInRange(vec2(_v4, 0.0), _v7, _fp64_g) * mix(mix(1.0, 2.3283064365386963e-10, (_v0 > 1.0)), 65536.0, (_v0 < 1.0)));
+  return mix(mix(vec2(_v2, 0.0), _v8, bvec2(((floatBitsToUint(_v2) & 2147483647u) < 2139095040u))), vec2(0.0, 0.0), bvec2((a.x == 0.0)));
 }
 
 vec2 df64_floor(vec2 a, float _fp64_g) {
   float _v0 = floor(a.x);
-  vec2 _sel1 = vec2(0.0);
-  uint _lc0 = (floatBitsToUint(_v0) & 2147483647u);
-  if ((max(_lc0, _lc0) < 2139095040u)) {
-    _sel1 = df64_quickTwoSum(_v0, floor(a.y), _fp64_g);
+  vec2 _sel0;
+  if (((floatBitsToUint(_v0) & 2147483647u) < 2139095040u)) {
+    _sel0 = df64_quickTwoSum(_v0, floor(a.y), _fp64_g);
   } else {
-    _sel1 = vec2(_v0, 0.0);
+    _sel0 = vec2(_v0, 0.0);
   }
-  return mix(vec2(_v0, 0.0), _sel1, bvec2((_v0 == a.x)));
+  return mix(vec2(_v0, 0.0), _sel0, bvec2((_v0 == a.x)));
 }
 
 vec2 df64_fract(vec2 a, float _fp64_g) {
@@ -207,7 +174,8 @@ vec2 df64_v2_length(DF64Vec2 a, float _fp64_g) {
   vec2 _v3 = (_v0 * _v2);
   vec2 _v4 = (_v1 * _v2);
   vec2 _v5 = df64_sqrt(df64_add(df64_sqr(_v3, _fp64_g), df64_sqr(_v4, _fp64_g), _fp64_g), _fp64_g);
-  return (_v5 * mix(mix(1.0, 1.2924697071141057e-26, (_v2 > 1.0)), 73786976294838210000.0, (_v2 < 1.0)));
+  vec2 _v6 = (_v5 * mix(mix(1.0, 1.2924697071141057e-26, (_v2 > 1.0)), 73786976294838210000.0, (_v2 < 1.0)));
+  return mix(vec2(_v6.x, 0.0), _v6, bvec2(((floatBitsToUint(_v6.x) & 2147483647u) < 2139095040u)));
 }
 in vec2 uv;
 layout(location = 0) out vec4 _ret;

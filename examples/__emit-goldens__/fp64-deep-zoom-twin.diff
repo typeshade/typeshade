@@ -77,8 +77,7 @@
    let _v0 = floor(a.x);
 -  var _sel3: vec2<f32>;
 +  var _sel0: vec2<f32>;
-   let _lc0 = (bitcast<u32>(_v0) & 2147483647u);
-   if ((max(_lc0, _lc0) < 2139095040u)) {
+   if (((bitcast<u32>(_v0) & 2147483647u) < 2139095040u)) {
 -    _sel3 = df64_quickTwoSum(_v0, floor(a.y), _fp64_g);
 +    _sel0 = df64_quickTwoSum(_v0, floor(a.y), _fp64_g);
    } else {
