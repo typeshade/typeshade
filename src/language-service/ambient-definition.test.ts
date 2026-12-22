@@ -10,6 +10,7 @@ import { TypeshadeHost } from './host.js';
 import { docOfDeclaration } from '../testing/ambient-function-docs.js';
 
 const LIB_URI = '/ext/lib.typeshade.d.ts';
+const NOCHECK_LINE = '// @ts-nocheck';
 const REFERENCE_LINE = '/// <reference no-default-lib="true"/>';
 const SHIPPED = new URL('../../dist/shade.d.ts', import.meta.url);
 const MAIN = '/p/main.shade.ts';
@@ -219,13 +220,30 @@ describe('a decorator resolves by scope, not by name', () => {
 });
 
 describe('the file that F12 opens', () => {
-  it('is the reference line and SHADE_DTS, and SHADE_DTS does not hold the line', () => {
-    expect(AMBIENT_LIB_FILE_TEXT).toBe(`${REFERENCE_LINE}\n${SHADE_DTS}`);
+  it('is the two lines, a comment for its reader and SHADE_DTS, which holds neither line', () => {
+    const lines = AMBIENT_LIB_FILE_TEXT.split('\n');
+    expect(lines.slice(0, 2)).toEqual([NOCHECK_LINE, REFERENCE_LINE]);
+    const comment = lines.slice(2, lines.indexOf('/*'));
+    expect(comment.length).toBeGreaterThan(0);
+    expect(comment.every((line) => line.startsWith('// '))).toBe(true);
+    expect(comment.join(' ')).toContain('tsconfig.json');
+    expect(AMBIENT_LIB_FILE_TEXT.endsWith(`\n${SHADE_DTS}`)).toBe(true);
     expect(SHADE_DTS).not.toContain(REFERENCE_LINE);
+    expect(SHADE_DTS).not.toContain(NOCHECK_LINE);
   });
 
-  it.runIf(existsSync(SHIPPED))('dist/shade.d.ts does not hold the reference line', () => {
+  it.runIf(existsSync(SHIPPED))('dist/shade.d.ts holds neither line', () => {
     expect(readFileSync(SHIPPED, 'utf8')).not.toContain(REFERENCE_LINE);
+    expect(readFileSync(SHIPPED, 'utf8')).not.toContain(NOCHECK_LINE);
+  });
+
+  it('shows no diagnostic to TypeScript that reads it alone with the default library', () => {
+    const noReference = AMBIENT_LIB_FILE_TEXT.replace(`${REFERENCE_LINE}\n`, '');
+    expect(diagnosticsWithDefaultLibrary(AMBIENT_LIB_FILE_TEXT)).toEqual([]);
+    expect(diagnosticsWithDefaultLibrary(noReference)).toEqual([]);
+    expect(diagnosticsWithDefaultLibrary(noReference.replace(`${NOCHECK_LINE}\n`, ''))).not.toEqual(
+      [],
+    );
   });
 
   it('shows no diagnostic to TypeScript with noLib and no type packages', () => {
@@ -251,6 +269,27 @@ describe('the file that F12 opens', () => {
     );
   });
 });
+
+function diagnosticsWithDefaultLibrary(text: string): readonly string[] {
+  const fileName = '/ext/lib.typeshade.d.ts';
+  const options: ts.CompilerOptions = {
+    target: ts.ScriptTarget.ES2020,
+    types: [],
+    noEmit: true,
+  };
+  const host = ts.createCompilerHost(options);
+  const read = host.getSourceFile.bind(host);
+  host.getSourceFile = (name, languageVersion, ...rest) =>
+    name === fileName
+      ? ts.createSourceFile(name, text, languageVersion, true)
+      : read(name, languageVersion, ...rest);
+  const fileExists = host.fileExists.bind(host);
+  host.fileExists = (name) => name === fileName || fileExists(name);
+  const program = ts.createProgram([fileName], options, host);
+  return ts
+    .getPreEmitDiagnostics(program, program.getSourceFile(fileName))
+    .map((d) => ts.flattenDiagnosticMessageText(d.messageText, '\n'));
+}
 
 const LIBRARY = ts.createSourceFile(
   'lib.d.ts',
