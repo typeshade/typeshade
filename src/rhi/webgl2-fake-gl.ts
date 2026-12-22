@@ -14,6 +14,7 @@ export interface FakeGlOptions {
   readonly returns?: Readonly<Record<string, (...args: unknown[]) => unknown>>;
   readonly missing?: readonly string[];
   readonly size?: readonly [number, number];
+  readonly bufferFormat?: string;
 }
 
 export interface FakeGl {
@@ -106,6 +107,8 @@ export function fakeGl(options: FakeGlOptions = {}): FakeGl {
   const props: Record<string, unknown> = {
     drawingBufferWidth: width,
     drawingBufferHeight: height,
+    drawingBufferFormat:
+      options.bufferFormat === undefined ? undefined : constant(options.bufferFormat),
     canvas: {
       __name: 'canvas',
       addEventListener: (type: string, fn: unknown) => {
