@@ -386,6 +386,32 @@ const S = 5 | 2; const Z0 = 1 & 2;`;
     expect(u32!.result.eval('t', [9])).toBe(value);
     expect(i32!.result.eval('t', [9])).toBe(value);
   });
+
+  it.each([
+    ['Z0', 100],
+    ['F.Z', 100],
+    ['0', 101],
+  ])('runs a call in the dividend of a quotient by %s', (divisor, value) => {
+    const calls = `${head} let cnt: u32 = 0;
+function bump(): u32 { cnt += 1; return cnt; }`;
+    for (const type of ['u32', 'i32']) {
+      const body = `const q: ${type} = (bump() > 3 ? S : 1) / ${divisor}; return cnt * 100 + u32(q);`;
+      const taken = bothTake(unit(calls, body));
+      expect(taken.result.wgsl).toContain('bump()');
+      expect(taken.result.eval('t', [9])).toBe(value);
+    }
+  });
+
+  it('refuses a quotient with an enum member where a u32 is declared', () => {
+    const flags = 'enum F { C = 7 } const S = 5 | 2;';
+    for (const quotient of ['F.C / 2', 'S / F.C']) {
+      bothRefuse(
+        unit(flags, `return ${quotient};`),
+        'TS8003',
+        'Function "t" return type mismatch: declared u32, got i32.',
+      );
+    }
+  });
 });
 
 describe('a body that is lowered once for each class', () => {

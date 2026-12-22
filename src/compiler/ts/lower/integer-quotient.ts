@@ -30,10 +30,7 @@ import type { QuotientAt } from '../named-read.js';
 import { wrapChosenF32 } from './wrapped-float-conversion.js';
 
 function guardZero(div: Expr & { op: 'binop' }, writtenDivisor: Expr): Expr {
-  if (writtenDivisor.op === 'lit') return div;
-  if (div.b.op === 'lit') {
-    return div.b.value === 0 ? { op: 'lit', type: div.type, value: 0 } : div;
-  }
+  if (writtenDivisor.op === 'lit' || (div.b.op === 'lit' && div.b.value !== 0)) return div;
   return optionalHelper('div0', [div.a, div.b], ([a, b]) => ({
     op: 'select',
     type: div.type,
