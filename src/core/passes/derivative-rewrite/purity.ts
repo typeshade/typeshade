@@ -1,6 +1,6 @@
 import type { Expr, ModuleDecl, Stmt } from '../../ir/nodes.js';
 import type { ShaderType } from '../../ir/types.js';
-import { mapChildren } from '../../ir/visit.js';
+import { eachExpr, eachStmtExpr, mapChildren } from '../../ir/visit.js';
 import { isAtomicIntrinsic, isKnownIntrinsic, SUBGROUP_INTRINSICS } from '../../intrinsics.js';
 import { argAccess } from '../access.js';
 import { EFFECTFUL_INTRINSICS, SYNC_WRITE, fnReads, fnWrites } from '../effects.js';
@@ -25,9 +25,13 @@ export function factsOf(m: ModuleDecl): ModuleFacts {
 const isUserCall = (facts: ModuleFacts, c: Call): boolean =>
   c.declRef !== undefined || (facts.byName.has(c.fn) && !isKnownIntrinsic(c.fn));
 
-const TEXTURE_MEASURES: ReadonlySet<string> = new Set(['textureDimensions', 'textureNumLayers']);
+const TEXTURE_MEASURES: ReadonlySet<string> = new Set([
+  'textureDimensions',
+  'textureNumLayers',
+  'textureNumLayersStorage',
+]);
 
-const isStorageTexture = (b: { readonly type: ShaderType }): boolean =>
+export const isStorageTexture = (b: { readonly type: ShaderType }): boolean =>
   b.type.kind === 'storage-texture';
 
 function checkMemory(facts: ModuleFacts, name: string): void {
@@ -35,6 +39,19 @@ function checkMemory(facts: ModuleFacts, name: string): void {
   const b = facts.m.bindings.find((x) => x.name === name);
   if (b !== undefined && b.space !== 'storage' && !isStorageTexture(b)) return;
   refuse({ kind: 'memory', name });
+}
+
+function loadsTexture(facts: ModuleFacts, c: Call, at: number): boolean {
+  if (!isUserCall(facts, c)) return !TEXTURE_MEASURES.has(c.fn);
+  const callee = facts.byName.get(c.fn);
+  const param = callee?.params[at];
+  if (callee === undefined || param === undefined) return true;
+  let loads = false;
+  walkExprs(callee.body, (e) => {
+    if (e.op !== 'call' || loads) return;
+    loads = e.args.some((a, i) => rootName(a) === param.name && loadsTexture(facts, e, i));
+  });
+  return loads;
 }
 
 function checkPureCall(facts: ModuleFacts, name: string): void {
@@ -63,11 +80,10 @@ function checkPureCall(facts: ModuleFacts, name: string): void {
       if (e.op !== 'call') return;
       if (isUserCall(facts, e)) checkPureCall(facts, e.fn);
       else checkIntrinsic(e.fn);
-      if (TEXTURE_MEASURES.has(e.fn)) return;
-      for (const a of e.args) {
+      e.args.forEach((a, i) => {
         const root = isStorageTexture(a) ? rootName(a) : undefined;
-        if (root !== undefined) checkMemory(facts, root);
-      }
+        if (root !== undefined && loadsTexture(facts, e, i)) checkMemory(facts, root);
+      });
     });
   } catch (e) {
     if (!(e instanceof Refusal)) throw e;
@@ -98,15 +114,23 @@ export function localWrites(facts: ModuleFacts, stmts: readonly Stmt[]): Set<str
     for (const b of blocksOf(s)) b.forEach(stmt);
   };
   stmts.forEach(stmt);
-  walkExprs(stmts, (e) => {
-    if (e.op !== 'call' || !isUserCall(facts, e)) return;
-    const f = facts.byName.get(e.fn);
-    f?.params.forEach((p, i) => {
-      if (p.mode !== 'inout') return;
-      const r = e.args[i] && rootName(e.args[i]);
-      if (r !== undefined) out.add(r);
-    });
+  walkExprs(stmts, (e) => addCallWrites(facts, e, out));
+  return out;
+}
+
+function addCallWrites(facts: ModuleFacts, e: Expr, out: Set<string>): void {
+  if (e.op !== 'call' || !isUserCall(facts, e)) return;
+  facts.byName.get(e.fn)?.params.forEach((p, i) => {
+    if (p.mode !== 'inout') return;
+    const r = e.args[i] && rootName(e.args[i]);
+    if (r !== undefined) out.add(r);
   });
+}
+
+export function headerWrites(facts: ModuleFacts, s: Stmt): Set<string> {
+  const out = new Set<string>();
+  const inExpr = (e: Expr): void => eachExpr(e, (x) => addCallWrites(facts, x, out));
+  eachStmtExpr(s, inExpr, () => {});
   return out;
 }
 
@@ -127,6 +151,20 @@ export function assignedWithoutDeclaration(stmts: readonly Stmt[]): Map<string, 
   return assigned;
 }
 
+export function addTextureRead(
+  facts: ModuleFacts,
+  texture: Expr,
+  loads: boolean,
+  needs: Needs,
+): void {
+  const name = rootName(texture);
+  if (name === undefined) return refuse({ kind: 'other' });
+  if (texture.op === 'param') {
+    needs.params.add(name);
+    if (loads) needs.loadedTextures.add(name);
+  } else if (loads) checkMemory(facts, name);
+}
+
 export function addReads(facts: ModuleFacts, e: Expr, needs: Needs): void {
   const visit = (x: Expr): void => {
     switch (x.op) {
@@ -144,7 +182,10 @@ export function addReads(facts: ModuleFacts, e: Expr, needs: Needs): void {
         if (isUserCall(facts, x)) checkPureCall(facts, x.fn);
         else checkIntrinsic(x.fn);
         x.args.forEach((a, i) => {
-          if (TEXTURE_MEASURES.has(x.fn) && isStorageTexture(a)) return;
+          if (isStorageTexture(a)) {
+            addTextureRead(facts, a, loadsTexture(facts, x, i), needs);
+            return;
+          }
           if (!isUserCall(facts, x) && argAccess(x.fn, i) === 'length') {
             const r = rootName(a);
             if (r !== undefined && !facts.memory.has(r)) needs.locals.add(r);

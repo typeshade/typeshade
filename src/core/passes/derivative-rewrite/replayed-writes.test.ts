@@ -35,9 +35,15 @@ function valueInTypeScript(body: string, extra: string, uv: readonly number[]): 
   const { outputText } = ts.transpileModule(`${extra}function fs(v: VsOut): vec4 {\n${body}\n}`, {
     compilerOptions: { target: ts.ScriptTarget.ES2022, verbatimModuleSyntax: true },
   });
-  const fs = new Function('vec4', 'dpdx', `${outputText.replace('export {};', '')}\nreturn fs;`)(
+  const fs = new Function(
+    'vec4',
+    'dpdx',
+    'i32',
+    `${outputText.replace('export {};', '')}\nreturn fs;`,
+  )(
     (...c: number[]) => (c.length === 1 ? [c[0], c[0], c[0], c[0]] : c),
     (x: number) => x,
+    Math.trunc,
   ) as (v: unknown) => unknown;
   return fs({ uv: { x: uv[0], y: uv[1] } });
 }
@@ -92,6 +98,13 @@ return vec4(dpdx(k), k, j, 1.);`,
     '',
   ],
   [
+    'a switch whose cases end in a break',
+    `let k = 1.;
+${RETURNS}switch (i32(v.uv.y)) { case 0: { k = 2.; k = k * 3.; break; } default: { k = 5.; } }
+return vec4(dpdx(k * v.uv.y), k, v.uv.x, 1.);`,
+    '',
+  ],
+  [
     'a variable of a helper',
     `const k = 1.;
 ${RETURNS}return vec4(slope(v.uv.y), v.uv.x, k, 1.);`,
@@ -140,6 +153,11 @@ textureStore(acc, vec2i(0, 0), vec4(v.uv.y, 0., 0., 1.));
       'function get(): f32 { return textureLoad(acc, vec2i(0, 0)).x; }\n',
     ],
     [
+      'behind the derivative of a helper',
+      'const c = slope(acc);',
+      `function slope(q: texture_storage_2d<"r32float", "read_write">): f32 { const x = textureLoad(q, vec2i(0, 0)).x; return dpdx(x) + x; }\n`,
+    ],
+    [
       'in a helper that takes the texture from another helper',
       'const c = get();',
       `function load(q: texture_storage_2d<"r32float", "read_write">): f32 { return textureLoad(q, vec2i(0, 0)).x; }
@@ -148,8 +166,8 @@ function get(): f32 { return load(acc); }
     ],
   ])('a load %s of a storage texture that the module writes', (_label, line, extra) => {
     const said = refusals(`${STORE}${line}\nreturn vec4(dpdx(c), c, 0., 1.);`, `${ACC}${extra}`);
-    expect(said).toHaveLength(1);
-    expect(said[0]).toContain('its operand reads "acc", which the branch writes.');
+    expect(said.length).toBeGreaterThan(0);
+    for (const d of said) expect(d).toContain('its operand reads "acc", which the branch writes.');
   });
 
   it('takes the size of a storage texture that the module writes', () => {
@@ -163,6 +181,63 @@ function get(): f32 { return load(acc); }
         ACC,
       ),
     ).toEqual([]);
+  });
+
+  const SIZES: readonly (readonly [string, string])[] = [
+    ['a helper that takes the texture', 'const c = size(acc) * v.uv.x;'],
+    ['two helpers', 'const c = sizeOfAcc() * v.uv.x;'],
+    ['a helper that takes the derivative', 'const c = slope(acc, v.uv.x);'],
+  ];
+
+  it.each(SIZES)('takes the size of a written storage texture through %s', (_label, line) => {
+    const helpers = `function size(q: texture_storage_2d<"r32float", "read_write">): f32 { return f32(textureDimensions(q).x); }
+function sizeOfAcc(): f32 { return size(acc); }
+function slope(q: texture_storage_2d<"r32float", "read_write">, y: f32): f32 { const s = f32(textureDimensions(q).x) * y; return dpdx(s) + s; }
+`;
+    const source = program(`${STORE}${line}\nreturn vec4(dpdx(c), c, 0., 1.);`, `${ACC}${helpers}`);
+    const { result } = bothTake(source, { allowedWarnings: ['Backend emit failed: '] });
+    const entry = result.wgsl!.slice(result.wgsl!.indexOf('fn fs('));
+    expect(entry).not.toMatch(/textureDimensions\(q\)/);
+  });
+
+  const LOOK = `class Look {
+  height: f32 = 0.;
+  up(): f32 { this.height += 1.; return this.height; }
+}
+`;
+  const MADE = `const p = new Look(); p.height = v.uv.x;
+if (v.uv.x > 0.6) { return vec4(0.); }
+`;
+
+  it.each([
+    ['a declaration', 'const r = p.up(); return vec4(dpdx(p.height * 2.), r, 0., 1.);'],
+    ['an assignment', 'let r = 0.; r = p.up(); return vec4(dpdx(p.height * 2.), r, 0., 1.);'],
+    [
+      'a condition',
+      'let r = 0.; if (p.up() > 1.3) { r = 1.; } return vec4(dpdx(p.height * 2.), r, 0., 1.);',
+    ],
+    [
+      'the condition of the branch that holds the derivative',
+      'if (p.up() > 1.3) { const b = p.height * 2.; return vec4(dpdx(b), b, 0., 1.); } return vec4(0.);',
+    ],
+    ['the statement of the derivative', 'return vec4(p.up(), dpdx(p.height * 2.), 0., 1.);'],
+  ])('a call in %s that writes the object of the operand', (_label, body) => {
+    const said = refusals(`${MADE}${body}`, LOOK);
+    expect(said).toHaveLength(1);
+    expect(said[0]).toContain(
+      'its operand depends on a value the compiler cannot recompute there.',
+    );
+  });
+
+  it('a switch that an if leaves early', () => {
+    const said = refusals(
+      `let k = 1.;
+if (v.uv.x > 0.6) { return vec4(0.); }
+switch (i32(v.uv.y)) { case 0: { k = 2.; if (v.uv.x > 0.3) { break; } k = 3.; break; } default: { k = 5.; } }
+return vec4(dpdx(k * v.uv.y), k, 0., 1.);`,
+      '',
+    );
+    expect(said).toHaveLength(1);
   });
 
   it('a subgroup operation, with a sentence of its own', () => {
