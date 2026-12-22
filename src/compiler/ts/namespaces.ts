@@ -197,14 +197,15 @@ function declaredName(st: ts.Statement, name: string): ts.Node | undefined {
   return undefined;
 }
 
-const isExported = (st: ts.Statement): boolean =>
+export const isExported = (st: ts.Statement): boolean =>
   ts.getModifiers(st as ts.HasModifiers)?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword) ??
   false;
 
-export function* visibleStatements(
+export function namespaceMember(
   ns: ts.ModuleDeclaration,
+  name: string,
   from?: ts.Node,
-): Generator<ts.Statement> {
+): ts.Node | undefined {
   const around = ns.parent;
   const blocks =
     ts.isSourceFile(around) || ts.isModuleBlock(around)
@@ -219,23 +220,15 @@ export function* visibleStatements(
   for (const block of blocks) {
     const body = block.body;
     if (body !== undefined && ts.isModuleDeclaration(body)) {
-      yield body;
+      if (ts.isIdentifier(body.name) && body.name.text === name) return body;
       continue;
     }
     if (body === undefined || !ts.isModuleBlock(body)) continue;
     const own = from !== undefined && from.pos >= body.pos && from.end <= body.end;
-    for (const st of body.statements) if (own || isExported(st)) yield st;
-  }
-}
-
-export function namespaceMember(
-  ns: ts.ModuleDeclaration,
-  name: string,
-  from?: ts.Node,
-): ts.Node | undefined {
-  for (const st of visibleStatements(ns, from)) {
-    const hit = declaredName(st, name);
-    if (hit !== undefined) return hit;
+    for (const st of body.statements) {
+      const hit = declaredName(st, name);
+      if (hit !== undefined && (own || isExported(st))) return hit;
+    }
   }
   return undefined;
 }

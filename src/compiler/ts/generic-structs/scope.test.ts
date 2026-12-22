@@ -128,6 +128,34 @@ export function f(x: f32): f32 { const b: Box<f32> = new Box<f32>(x); return (b.
     ).toBe(65);
   });
 
+  it.each([
+    ['dotted', 'namespace A.B { ', ' }'],
+    ['nested', 'namespace A { export namespace B { ', ' } }'],
+  ])('a generic class of a namespace that %s blocks merge', (_form, open, close) => {
+    expect(
+      taken(`${USE}class Box { a: f32 = 2.; }
+${open}export class Z { z: f32 = 1.; }${close}
+${open}export ${BOX}${close}
+${open}export function g(b: Box<f32>): f32 { return b.v; }${close}
+declare const u: uniform<A.B.Box<f32>>;
+function scaled(x: f32): f32 { return x * u.v; }
+export function f(x: f32): f32 {
+  const b: A.B.Box<f32> = { v: x };
+  return A.B.g(b) * 10. + new Box().a;
+}
+`),
+    ).toBe(52);
+  });
+
+  it('a type parameter shadows no class that is built or extended', () => {
+    expect(
+      taken(`${USE}${BOX}class D<Box> extends Box<f32> { constructor(v: f32) { super(v); } }
+function made<Box>(y: Box): f32 { const z = new Box<f32>(3.); return z.v; }
+export function f(x: f32): f32 { return new D<f32>(x).v * 10. + made<f32>(x); }
+`),
+    ).toBe(53);
+  });
+
   it('a type parameter named like a generic class', () => {
     expect(
       taken(`${USE}${BOX}function same<Box>(x: Box): Box { return x; }
