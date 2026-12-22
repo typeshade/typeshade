@@ -41,10 +41,12 @@ import { checkDefiniteAssignment } from '../definite.js';
 import { diagnosticAtSpan, makeDiagnostic, noteUse } from '../diagnostic.js';
 import { instanceUsesOf } from '../generic-structs.js';
 import { currentTypeArguments, instanceName, withTypeArguments } from '../generics.js';
-import { copyTagOf, takesWidthCopies } from '../implicit-parameters.js';
+import { copyTagOf } from '../implicit-parameters.js';
 import { keyId, keyName, placeKey, rootKey } from './function/capture-places.js';
-import { widthCopyFor, type WidthCopy } from './function/implicit-copies.js';
-import { isGenericLocal, localCopyFor } from './local-functions/generic-copies.js';
+import type { WidthCopy } from './function/implicit-copies.js';
+import { localCopyFor } from './local-functions/generic-copies.js';
+import { memberCopyFor, type MemberCopy } from './class-methods/typed-copies.js';
+import { isGenericSignature } from './function/typed-copies.js';
 import { takesTypeArguments, typeParameterOrder } from './inferred-widths.js';
 import { hostExportedDeclarations } from '../host-exports.js';
 import { moduleIndexConst, moduleScalarValue } from '../index-bound.js';
@@ -1192,7 +1194,7 @@ export function lowerSourceFunctions(
     (stub as { params: FuncDecl['params'] }).params = [...hidden, ...stub.params];
     if (keys.length > 0) file.captures.set(emitted, keys);
     localCopies.set(key, stub);
-    if (isGenericLocal(fn.node) && targets.length === 0) ownKeys.set(stub, own);
+    if (isGenericSignature(fn.node) && targets.length === 0) ownKeys.set(stub, own);
     callees.set(emitted, stub);
     recordParamDefaults(
       stub,
@@ -1261,18 +1263,16 @@ export function lowerSourceFunctions(
   const memberCopies = new Map<string, { decl: FuncDecl; writes: boolean }>();
   const makingMembers: string[] = [];
   fns.instantiateMember = (cf, node, on, argTypes, sf, diags, scope) => {
-    const widths =
-      cf.node !== undefined && cf.accessor === undefined && takesWidthCopies(cf.node)
-        ? widthCopyFor(cf.node, node.arguments ?? [], argTypes)
-        : undefined;
-    const run = () => askedBy(makeMember(cf, node, on, widths, sf, diags, scope), scope);
-    return widths?.tag === undefined ? run() : inCopy(widths.tag, run);
+    const handed = () =>
+      handedSignatures(cf.takesFunctions!, node, file.captures, scope, sf, diags);
+    const c = memberCopyFor(cf, node, argTypes, handed, { structs, sf, diags });
+    return c?.enter(() => askedBy(makeMember(cf, node, on, c, sf, diags, scope), scope));
   };
   const makeMember = (
     cf: ClassFunction,
     node: ts.CallExpression | ts.NewExpression,
     on: ts.Expression | undefined,
-    widths: WidthCopy | undefined,
+    { typed, widths, fromCall }: MemberCopy,
     sf: ts.SourceFile,
     diags: TsCompilerDiagnostic[],
     scope: LoweringScope,
@@ -1285,15 +1285,8 @@ export function lowerSourceFunctions(
       const param = member.parameters[i]!;
       const shape = shapeOf(functionTypeOf(param.type)!, sf, diags);
       if (shape === undefined) return undefined;
-      const fn = functionArgument(
-        node as ts.CallExpression,
-        i,
-        param,
-        shape,
-        cf.shown,
-        scope,
-        sf,
-        diags,
+      const fn = fromCall(() =>
+        functionArgument(node as ts.CallExpression, i, param, shape, cf.shown, scope, sf, diags),
       );
       if (fn === undefined) return undefined;
       targets.push({ param, fn });
@@ -1352,7 +1345,7 @@ export function lowerSourceFunctions(
         .join('_'),
     );
     const receiverParams = cf.kind === 'method' ? cf.stub.params.slice(0, 1) : [];
-    const ownParams = ownMemberParameters(cf, fnAt, widths, { sf, diags, structs });
+    const ownParams = ownMemberParameters(typed, fnAt, widths, { sf, diags, structs });
     const taken = new Set(ownParams.map((p) => p.name));
     if (cf.kind !== 'static') taken.add('self_');
     const captures: CaptureBinding[] = [];
@@ -1380,7 +1373,7 @@ export function lowerSourceFunctions(
         })),
         ...ownParams,
       ],
-      ret: cf.stub.ret,
+      ret: typed.stub.ret,
       body: [],
     };
     (stub as { span?: SourceSpan }).span = spanOf(sf, member);

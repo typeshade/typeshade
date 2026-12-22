@@ -51,6 +51,7 @@ import {
   skipParenUp,
 } from './abstract-const/syntax-lookup.js';
 import { carriedParts } from './abstract-const/carried-parts.js';
+import { resultHoldsTypeParameter, returnsTypeParameter } from './abstract-const/generic-result.js';
 import { calleeAt, functionNamed, heldCalleeAt } from './abstract-const/callee-at.js';
 import { TYPED_BUILTIN, writtenConversion } from './abstract-const/written-conversion.js';
 import { exportedConstant, exportedFunction } from './abstract-const/exported.js';
@@ -3005,9 +3006,7 @@ function readingsAt(n: ts.Expression, sourceFile: ts.SourceFile, w: ReadingWalk)
     }
     if (f.body === undefined) return unproven();
     const result = writtenResultText(f, sourceFile);
-    if (result !== undefined && (f.typeParameters ?? []).some((t) => t.name.text === result)) {
-      return unpicked(arms([...n.arguments]));
-    }
+    if (returnsTypeParameter(f)) return unpicked(arms([...n.arguments]));
     if (result !== undefined) return [];
     if (!ts.isBlock(f.body)) return unpicked(arms([f.body]));
     return unpicked(arms(returnsOf(f.body)));
@@ -3038,7 +3037,9 @@ function readingsAt(n: ts.Expression, sourceFile: ts.SourceFile, w: ReadingWalk)
       const callable = ts.isMethodDeclaration(m) || ts.isMethodSignature(m);
       if (member.getter === callable) return unproven();
       if (memberTyped(m, sourceFile)) {
-        if (callable && (m.typeParameters ?? []).length > 0) return unproven();
+        if (callable && ts.isCallExpression(n) && returnsTypeParameter(m))
+          return unpicked(arms([...n.arguments]));
+        if (callable && resultHoldsTypeParameter(m)) return unproven();
         return [];
       }
       if (ts.isGetAccessorDeclaration(m) || ts.isMethodDeclaration(m)) {
@@ -3289,8 +3290,7 @@ export function reassignedAnywhere(d: ts.VariableDeclaration): boolean {
 }
 
 function writesResult(f: ts.SignatureDeclaration): boolean {
-  const result = writtenResultText(f, f.getSourceFile());
-  return result !== undefined && !(f.typeParameters ?? []).some((t) => t.name.text === result);
+  return writtenResultText(f, f.getSourceFile()) !== undefined && !returnsTypeParameter(f);
 }
 
 export function provenTyped(node: ts.Expression, depth = 0): boolean {

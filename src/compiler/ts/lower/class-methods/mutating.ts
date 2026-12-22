@@ -15,9 +15,10 @@ import {
   memberFunctionOf,
 } from '../class-access/checks.js';
 import { pushDiag } from './push-diag.js';
-import { copiesByWidth, lowerWidthArguments } from './width-arguments.js';
+import { copiesByWidth, lowerDeferredArguments, lowerWidthArguments } from './width-arguments.js';
 import type { ClassFunction } from './model.js';
 import { unparen, declaringClassOf } from './model.js';
+import { refuseRunTimeCopy } from './run-time-copies.js';
 
 export function lowerCopyCall(
   node: ts.CallExpression | ts.NewExpression,
@@ -73,11 +74,21 @@ export function lowerCopyCall(
   }
   const fnAt = withoutValueArguments(cf.takesFunctions, node, sourceFile, scope);
   const written = (node.arguments ?? []).filter((_, i) => !fnAt.has(i));
+  const lowered =
+    byWidth &&
+    lowerDeferredArguments(
+      byWidth,
+      decl.params.slice(leading.length).map((p) => p.type),
+      sourceFile,
+      scope,
+      diagnostics,
+    );
+  if (byWidth !== undefined && lowered === undefined) return undefined;
   return lowerUserCall(node, decl, sourceFile, scope, diagnostics, {
     shown: cf.shown,
     leading,
     written,
-    ...(byWidth !== undefined ? { lowered: byWidth.values } : {}),
+    ...(lowered !== undefined ? { lowered } : {}),
   });
 }
 
@@ -187,6 +198,7 @@ export function lowerMutatingCall(
     return 'not-a-mutating-call';
   }
   const { cf } = found;
+  if (refuseRunTimeCopy(cf, obj, name, callee.name, sourceFile, diagnostics)) return undefined;
   const decl = dispatchOr(name, member, found.decl, node, sourceFile, scope, diagnostics);
   if (!checkPrivateAccess(member, declaringClassOf(cf), name, callee.name, sourceFile, diagnostics))
     return undefined;

@@ -10,7 +10,7 @@ export type HandedSignature = { params: readonly ShaderType[]; ret: ShaderType }
 
 export function handedSignatures(
   fnAt: ReadonlySet<number>,
-  node: ts.CallExpression,
+  node: ts.CallExpression | ts.NewExpression,
   captures: ReadonlyMap<string, readonly CaptureKey[]>,
   scope: LoweringScope,
   sourceFile: ts.SourceFile,
@@ -18,7 +18,7 @@ export function handedSignatures(
 ): Map<number, HandedSignature> {
   const named = new Map<number, HandedSignature>();
   for (const i of fnAt) {
-    const arg = node.arguments[i];
+    const arg = node.arguments?.[i];
     const x = arg === undefined ? undefined : skipParens(arg);
     if (x === undefined || !ts.isIdentifier(x)) continue;
     const decl = scope.resolveCallee(x.text);

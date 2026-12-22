@@ -11,7 +11,7 @@ import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import type { CollectedStruct, FieldInit } from '../struct-model.js';
 import { authorTypeText } from '../context.js';
 import { qualifiedParts } from '../namespaces.js';
-import { pushTypeArguments } from '../generics.js';
+import { currentTypeArguments, pushTypeArguments } from '../generics.js';
 import { isGenericClass, writtenInstanceArgs } from '../generic-structs.js';
 import { spanOf } from '../span.js';
 import { parseReturnType } from './function-signature.js';
@@ -33,6 +33,7 @@ import {
 } from './class-methods/effective-members.js';
 import { callerClassRefusal, accessorSignature } from './class-methods/accessor-signatures.js';
 import { takesWidthCopies } from '../implicit-parameters.js';
+import { isGenericSignature } from './function/typed-copies.js';
 import {
   namesConstructed,
   callsSuper,
@@ -128,6 +129,7 @@ export function collectClassFunctions(
   );
   for (const struct of structs) {
     const unbind = pushTypeArguments(struct.binding ?? inheritedBinding(struct, byName));
+    const classTypes = currentTypeArguments();
     try {
       const name = struct.decl.name;
       const selfT = structT(name);
@@ -244,7 +246,11 @@ export function collectClassFunctions(
         };
         (stub as { span?: SourceSpan }).span = spanOf(sourceFile, method);
         (stub as { nameSpan?: SourceSpan }).nameSpan = spanOf(sourceFile, method.name);
-        if (fnAt.size === 0 && !(half === undefined && takesWidthCopies(method)))
+        const copied =
+          half === undefined &&
+          (takesWidthCopies(method) ||
+            (isGenericSignature(method) && !(isStatic && callerClassForm(method) !== undefined)));
+        if (fnAt.size === 0 && !copied)
           recordParamDefaults(stub, method.parameters, isStatic ? 0 : 1);
         const cf: ClassFunction = {
           stub,
@@ -276,9 +282,8 @@ export function collectClassFunctions(
           ...('fromGetter' in signature && signature.fromGetter === true
             ? { valueFromGetter: true as const }
             : {}),
-          ...(fnAt.size > 0 || (half === undefined && takesWidthCopies(method))
-            ? { takesFunctions: fnAt }
-            : {}),
+          ...(fnAt.size > 0 || copied ? { takesFunctions: fnAt } : {}),
+          ...(classTypes !== undefined ? { typeArguments: classTypes } : {}),
         };
         registry.set(stub, cf);
         if (
@@ -376,6 +381,7 @@ export function collectClassFunctions(
         },
         mutates: false,
         ...(ctorFnAt.size > 0 ? { takesFunctions: ctorFnAt } : {}),
+        ...(classTypes !== undefined ? { typeArguments: classTypes } : {}),
       };
       registry.set(stub, cf);
       out.push(cf);

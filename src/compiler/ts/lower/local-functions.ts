@@ -12,7 +12,7 @@ import { parseReturnType } from './function-signature.js';
 import { parseParams } from './function-signature/parameters.js';
 import { declarationOf, functionAround } from './closures.js';
 import { functionParams } from './function-types.js';
-import { isGenericLocal } from './local-functions/generic-copies.js';
+import { isGenericSignature } from './function/typed-copies.js';
 import { markLocalDefaults, recordParamDefaults } from './param-defaults.js';
 import {
   declaresFunction,
@@ -133,7 +133,7 @@ export function collectLocalFunctions(
       ownerName,
       decl,
       infers,
-      ...(fnAt.size > 0 || takesWidthCopies(node) || isGenericLocal(node)
+      ...(fnAt.size > 0 || takesWidthCopies(node) || isGenericSignature(node)
         ? { takesFunctions: fnAt }
         : {}),
     });

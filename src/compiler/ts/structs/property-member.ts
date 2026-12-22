@@ -45,8 +45,8 @@ export function functionFieldRefusal(
     return {
       at: fn,
       message:
-        `"${shown}" takes type parameters, and a method does not; write it as a generic ` +
-        `function of the module.`,
+        `"${shown}" is a field that holds a generic function, which is not supported yet; ` +
+        `write it as a generic method of the class.`,
     };
   }
   return undefined;

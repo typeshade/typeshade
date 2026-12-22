@@ -29,6 +29,7 @@ import { pushDiag } from './push-diag.js';
 import { dispatchOr, emptyContractCall, methodOrFirst } from '../../tagged/dispatch.js';
 import { accessorHalf, memberFunctionsOf } from './member-lookup.js';
 import { noStaticFunction, staticOnValue } from './static-messages.js';
+import { refuseRunTimeCopy } from './run-time-copies.js';
 
 const refusedMember = (name: string, member: string, scope: LoweringScope): boolean =>
   [name, ...scope.ancestorsOf(name)].some((c) =>
@@ -345,6 +346,7 @@ export function lowerClassCall(
     return undefined;
   }
   const { cf } = found;
+  if (refuseRunTimeCopy(cf, obj, name, callee.name, sourceFile, diagnostics)) return undefined;
   const decl = dispatchOr(name, member, found.decl, node, sourceFile, scope, diagnostics);
   if (!checkPrivateAccess(member, declaringClassOf(cf), name, callee.name, sourceFile, diagnostics))
     return undefined;
