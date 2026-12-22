@@ -49,6 +49,7 @@ export interface FieldInit {
   readonly name: string;
   readonly type: ShaderType;
   readonly init: ts.Expression;
+  readonly typeArguments?: ReadonlyMap<string, ShaderType> | undefined;
 }
 
 export interface ClassMembers {

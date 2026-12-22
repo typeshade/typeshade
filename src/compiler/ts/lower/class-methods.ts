@@ -379,7 +379,7 @@ export function collectClassFunctions(
         },
         mutates: false,
         ...(ctorFnAt.size > 0 ? { takesFunctions: ctorFnAt } : {}),
-        typeArguments: found?.owner === struct ? struct.binding : undefined,
+        typeArguments: found?.owner.binding,
       };
       registry.set(stub, cf);
       out.push(cf);

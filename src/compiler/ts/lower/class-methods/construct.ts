@@ -7,6 +7,7 @@ import { zeroArrayOf } from '../../large-zero/marker.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { FieldInit } from '../../struct-model.js';
 import { irNameOf, type LoweringScope } from '../../context.js';
+import { withTypeArguments } from '../../generics.js';
 import { ambiguousNew, newInstanceName } from '../../generic-structs.js';
 import { newRefusal, newTargetOf, thisObjectNewMessage } from '../new-target.js';
 import { TS_CODES } from '../../codes.js';
@@ -114,7 +115,9 @@ function initAssigns(
   const out: Stmt[] = [];
   for (const f of inits) {
     if (type.kind === 'struct' && scope.isWithheld(type.name, f.name)) continue;
-    const lowered = scope.lower.expression(f.init, sourceFile, scope, diagnostics, f.type);
+    const lowered = withTypeArguments(f.typeArguments, () =>
+      scope.lower.expression(f.init, sourceFile, scope, diagnostics, f.type),
+    );
     if (!lowered) continue;
     const retargeted = retargetIntLitCtx(lowered, f.init, f.type);
     const init =

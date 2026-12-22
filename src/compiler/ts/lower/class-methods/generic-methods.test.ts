@@ -449,6 +449,18 @@ describe('a member reads the type parameters of the class that declares it (Rule
       3.5,
     ],
     [
+      'a field initializer of a base reads the type of the file',
+      'class T { q: f32 = 5.; }\nclass P<U> { u: U; constructor(u: U) { this.u = u; } }\nclass B { w: f32 = new P<T>(new T()).u.q; }\nclass C<T> extends B { c: T; constructor(c: T) { super(); this.c = c; } }',
+      'new C<f32>(1.).w',
+      5,
+    ],
+    [
+      'an inherited constructor reads the type argument of its class',
+      'class B<T> { v: T; constructor(v: T) { const q: T = v; this.v = q; } }\nclass D<T> extends B<u32> { k(x: T): T { return x; } }',
+      'f32(new D<f32>(u32(4)).v)',
+      4,
+    ],
+    [
       'an inherited method reads the type argument of its class',
       'class B<T> { v: T; constructor(v: T) { this.v = v; } g(): T { const z: T = this.v; return z; } }\nclass C<T> extends B<u32> { w: T; constructor(w: T) { super(u32(3)); this.w = w; } }',
       'f32(new C<f32>(1.5).g()) + new C<f32>(1.5).w',
