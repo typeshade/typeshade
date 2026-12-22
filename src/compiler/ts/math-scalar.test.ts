@@ -133,6 +133,14 @@ describe('Math.fround(x) is f32(x), in both halves', () => {
     bothRefuse(source(param, 'Math.fround(x)', 'f32'), 'TS8003', 'Math.fround takes a number.');
   });
 
+  it('refuses an argument with two readings, as f32() does', () => {
+    bothRefuse(
+      source('f32', 'Math.fround(3000000000 | 0)', 'f32'),
+      'TS8003',
+      '"3000000000 | 0" is 3000000000 on its u32 bits and -1294967296 in TypeScript, so the "f32()" does not say which value it means. Write "i32(3000000000 | 0)" for the i32 value.',
+    );
+  });
+
   it('refuses a call with no argument', () => {
     bothRefuse(
       source('f32', 'Math.fround()', 'f32'),
