@@ -290,3 +290,18 @@ describe('a copy that the declaring class would refuse for another reason, or ne
     );
   });
 });
+
+describe('an arrow function in an inherited method that is copied for each result type', () => {
+  const RESULTS =
+    'class B { h(): f32 { return 1.; } r() { const g = (): f32 => 1. + this.h(); const z: f32 = g(); return 2; } a(): f32 { return this.r() * 1.5; } b(): u32 { return u32(1) + this.r(); } }';
+
+  it('is refused in both halves when the subclass is live', () => {
+    bothRefuse(program(`${RESULTS}\n${NARROWED}`, 'f32(new C().b())'), 'TS8003', ONLY_THERE);
+  });
+
+  it('compiles when nothing uses the subclass', () => {
+    const source = program(`${RESULTS}\n${NARROWED}`, 'f32(new B().b()) + new B().a()');
+    expect(typeScriptValue(source)).toBe(6);
+    expect(valuesAt(source)).toEqual([6, 6, 6]);
+  });
+});

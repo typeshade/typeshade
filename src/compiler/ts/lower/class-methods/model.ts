@@ -60,8 +60,13 @@ const copiedFrom = new WeakMap<FuncDecl, FuncDecl>();
 
 export const memberCopySource = (decl: FuncDecl): FuncDecl | undefined => copiedFrom.get(decl);
 
+export function copyOf(copy: FuncDecl, source: FuncDecl): FuncDecl {
+  copiedFrom.set(copy, source);
+  return copy;
+}
+
 export function registerClassCopy(copy: FuncDecl, cf: ClassFunction, writes: boolean): void {
-  copiedFrom.set(copy, cf.stub);
+  copyOf(copy, cf.stub);
   const receiver: Receiver | undefined =
     cf.receiver === undefined || cf.receiver.mode === 'ctor'
       ? cf.receiver

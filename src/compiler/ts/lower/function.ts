@@ -163,7 +163,8 @@ import { settleMadeArray } from './made-array/settle.js';
 import { resourceStructsOf } from './function/resource-structs.js';
 import { InstanceSaid } from './function/instance-said.js';
 import { pushDiag } from './push-diag.js';
-import { registerClassCopy, type ClassFunction, type Receiver } from './class-methods/model.js';
+import type { ClassFunction, Receiver } from './class-methods/model.js';
+import { copyOf, registerClassCopy } from './class-methods/model.js';
 export { pushDiag };
 
 export function lowerSourceFunctions(
@@ -626,7 +627,7 @@ export function lowerSourceFunctions(
     writtenAs.set(name, o.shown);
     const captured = file.captures.get(o.stub.name);
     if (captured !== undefined) file.captures.set(name, captured);
-    byType.set(typeKey(t), askedBy(copy, o.stub));
+    byType.set(typeKey(t), askedBy(copyOf(copy, o.stub), o.stub));
     inCopy(name, () => o.refill(copy));
     return copy;
   };
