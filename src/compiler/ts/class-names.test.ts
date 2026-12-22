@@ -1,4 +1,27 @@
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type {
+  Block,
+  ClassDeclaration,
+  ClassElement,
+  ClassLikeDeclaration,
+  MethodDeclaration,
+  Node,
+  PrivateIdentifier,
+  PropertyDeclaration,
+  SourceFile,
+} from 'typescript/ast';
+import {
+  isClassDeclaration,
+  isClassStaticBlockDeclaration,
+  isConstructorDeclaration,
+  isFunctionDeclaration,
+  isIdentifier,
+  isMethodDeclaration,
+  isParameterDeclaration,
+  isPrivateIdentifier,
+  isPropertyAccessExpression,
+} from 'typescript/ast/is';
+import { parseSourceFile } from './program/source-file.js';
 import { describe, expect, it } from 'bun:test';
 import {
   accessorFnName,
@@ -15,45 +38,47 @@ import {
 } from './class-names/static-this.js';
 import { enclosingClasses, privateOwner } from './class-names/private-owner.js';
 import { holdsFunction, returnsThis } from './class-names/method-shape.js';
+import { declaredNameOf } from './syntax/declared-name.js';
 
-function parse(text: string): ts.SourceFile {
-  return ts.createSourceFile('a.ts', text, ts.ScriptTarget.ES2022, true);
+function parse(text: string): SourceFile {
+  return parseSourceFile('a.ts', text);
 }
 
-function classNamed(file: ts.SourceFile, name: string, nth = 0): ts.ClassDeclaration {
-  const found: ts.ClassDeclaration[] = [];
-  const walk = (n: ts.Node): void => {
-    if (ts.isClassDeclaration(n) && n.name?.text === name) found.push(n);
-    ts.forEachChild(n, walk);
+function classNamed(file: SourceFile, name: string, nth = 0): ClassDeclaration {
+  const found: ClassDeclaration[] = [];
+  const walk = (n: Node): void => {
+    if (isClassDeclaration(n) && n.name?.text === name) found.push(n);
+    n.forEachChild(walk);
   };
   walk(file);
   return found[nth]!;
 }
 
-function memberNamed(cls: ts.ClassLikeDeclaration, name: string): ts.ClassElement {
-  return cls.members.find(
-    (m) => m.name !== undefined && ts.isIdentifier(m.name) && m.name.text === name,
-  )!;
+function memberNamed(cls: ClassLikeDeclaration, name: string): ClassElement {
+  return cls.members.find((m) => {
+    const written = declaredNameOf(m);
+    return written !== undefined && isIdentifier(written) && written.text === name;
+  })!;
 }
 
-function firstOf<T extends ts.Node>(file: ts.Node, test: (n: ts.Node) => n is T): T {
+function firstOf<T extends Node>(file: Node, test: (n: Node) => n is T): T {
   let hit: T | undefined;
-  const walk = (n: ts.Node): void => {
+  const walk = (n: Node): void => {
     if (hit === undefined && test(n)) hit = n;
-    else ts.forEachChild(n, walk);
+    else n.forEachChild(walk);
   };
   walk(file);
   return hit!;
 }
 
-function methodBody(text: string): ts.Block {
-  return firstOf(parse(text), ts.isMethodDeclaration).body!;
+function methodBody(text: string): Block {
+  return firstOf(parse(text), isMethodDeclaration).body!;
 }
 
 describe('member names', () => {
   it('writes an identifier or a private name and refuses a quoted or computed one', () => {
     const cls = classNamed(parse('class C { a = 1; #b = 2; "c" = 3; [d] = 4; }'), 'C');
-    const written = cls.members.map((m) => writtenMemberName(m.name!));
+    const written = cls.members.map((m) => writtenMemberName(declaredNameOf(m)!));
     expect(written).toEqual(['a', '#b', undefined, undefined]);
   });
 
@@ -84,11 +109,11 @@ class Outer {
   }
 }`);
 
-  const access = (name: string): ts.Node =>
+  const access = (name: string): Node =>
     firstOf(
       file,
-      (n): n is ts.PrivateIdentifier =>
-        ts.isPrivateIdentifier(n) && n.text === name && ts.isPropertyAccessExpression(n.parent),
+      (n): n is PrivateIdentifier =>
+        isPrivateIdentifier(n) && n.text === name && isPropertyAccessExpression(n.parent),
     );
 
   it('lists the enclosing classes innermost first', () => {
@@ -136,7 +161,7 @@ describe('holdsFunction', () => {
       parse('class C { a = () => 1; b = function () { return 1; }; c = 1; d; }'),
       'C',
     );
-    const held = cls.members.map((m) => holdsFunction(m as ts.PropertyDeclaration));
+    const held = cls.members.map((m) => holdsFunction(m as PropertyDeclaration));
     expect(held).toEqual([true, true, false, false]);
   });
 });
@@ -155,8 +180,8 @@ class C {
 }
 function plain() { return this; }`);
   const cls = classNamed(file, 'C');
-  const thisAt = (name: string): ts.Node =>
-    firstOf(memberNamed(cls, name), (n): n is ts.Node => n.kind === ts.SyntaxKind.ThisKeyword);
+  const thisAt = (name: string): Node =>
+    firstOf(memberNamed(cls, name), (n): n is Node => n.kind === SyntaxKind.ThisKeyword);
 
   it('finds the static member through the arrow functions between', () => {
     expect(staticThisMember(thisAt('viaMethod'))).toBe(memberNamed(cls, 'viaMethod'));
@@ -166,21 +191,21 @@ function plain() { return this; }`);
   });
 
   it('finds a static block', () => {
-    const block = cls.members.find(ts.isClassStaticBlockDeclaration)!;
-    const at = firstOf(block, (n): n is ts.Node => n.kind === ts.SyntaxKind.ThisKeyword);
+    const block = cls.members.find(isClassStaticBlockDeclaration)!;
+    const at = firstOf(block, (n): n is Node => n.kind === SyntaxKind.ThisKeyword);
     expect(staticThisMember(at)).toBe(block);
   });
 
   it('gives nothing for an instance member, a constructor or a plain function', () => {
     expect(staticThisMember(thisAt('instance'))).toBeUndefined();
     expect(staticThisMember(thisAt('viaFunction'))).toBeUndefined();
-    const ctor = cls.members.find(ts.isConstructorDeclaration)!;
+    const ctor = cls.members.find(isConstructorDeclaration)!;
     expect(
-      staticThisMember(firstOf(ctor, (n): n is ts.Node => n.kind === ts.SyntaxKind.ThisKeyword)),
+      staticThisMember(firstOf(ctor, (n): n is Node => n.kind === SyntaxKind.ThisKeyword)),
     ).toBeUndefined();
-    const plain = file.statements.find(ts.isFunctionDeclaration)!;
+    const plain = file.statements.find(isFunctionDeclaration)!;
     expect(
-      staticThisMember(firstOf(plain, (n): n is ts.Node => n.kind === ts.SyntaxKind.ThisKeyword)),
+      staticThisMember(firstOf(plain, (n): n is Node => n.kind === SyntaxKind.ThisKeyword)),
     ).toBeUndefined();
   });
 
@@ -191,7 +216,7 @@ function plain() { return this; }`);
 
   it('gives no class for a class expression', () => {
     const expr = parse('const K = class { static m() { return this; } };');
-    const at = firstOf(expr, (n): n is ts.Node => n.kind === ts.SyntaxKind.ThisKeyword);
+    const at = firstOf(expr, (n): n is Node => n.kind === SyntaxKind.ThisKeyword);
     expect(staticThisClass(at)).toBeUndefined();
   });
 });
@@ -216,8 +241,7 @@ class Disc {
   m<C extends Disc>(this: { new (): C }): C { return new this(); }
 }`);
   const cls = classNamed(file, 'Disc');
-  const method = (name: string): ts.MethodDeclaration =>
-    memberNamed(cls, name) as ts.MethodDeclaration;
+  const method = (name: string): MethodDeclaration => memberNamed(cls, name) as MethodDeclaration;
 
   it('reads the form when the parameter builds a type parameter the method returns', () => {
     const form = callerClassForm(method('ok'));
@@ -240,10 +264,10 @@ class Disc {
   });
 
   it('types a this by the parameter only in a method of the form', () => {
-    const thisIn = (name: string): ts.Node =>
+    const thisIn = (name: string): Node =>
       firstOf(
         method(name),
-        (n): n is ts.Node => n.kind === ts.SyntaxKind.ThisKeyword && !ts.isParameter(n.parent),
+        (n): n is Node => n.kind === SyntaxKind.ThisKeyword && !isParameterDeclaration(n.parent),
       );
     expect(isCallerClassThis(thisIn('ok'))).toBe(true);
     expect(isCallerClassThis(thisIn('plainNew'))).toBe(false);

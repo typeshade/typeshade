@@ -85,7 +85,7 @@ export function runCli(args: string[], cwd: string): number {
   const baseRef = flagValue(args, '--base');
   if (baseRef === undefined) {
     console.error(
-      'Usage: bun scripts/move-purity.ts --base <ref> [--head <ref>] [--require] [--title <text>] [--allow-test-moves] [--repo <path>] [--json]\n       bun scripts/move-purity.ts --clean-report [--json]',
+      'Usage: bun run move:check --base <ref> [--head <ref>] [--require] [--title <text>] [--allow-test-moves] [--repo <path>] [--json]\n       bun run move:check --clean-report [--json]',
     );
     return 2;
   }

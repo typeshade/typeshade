@@ -79,6 +79,19 @@ describe('the language and the parser', () => {
     );
   });
 
+  it('names the parser as the reason for an attribute TypeScript parses as no decorator', async () => {
+    await expect(format('const a = (@location(0) x: f32) => x;')).rejects.toThrow(
+      'cannot place "@location(0)": TypeScript parses no decorator there.',
+    );
+  });
+
+  it('formats a template string that holds an @, beside an attribute', async () => {
+    const input = 'const s = `a@b ${1} @c(0)`;\n@vertex   export function vs(){}\n';
+    expect(await format(input)).toBe(
+      'const s = `a@b ${1} @c(0)`;\n@vertex\nexport function vs() {}\n',
+    );
+  });
+
   it('refuses a range, and names the whole file', async () => {
     const input = 'const   z=1;\n@vertex   export function vs(){}\nconst   y=2;\n';
     await expect(format(input, { rangeStart: 13, rangeEnd: 40 })).rejects.toThrow(

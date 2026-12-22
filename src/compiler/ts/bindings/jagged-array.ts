@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { Node, SourceFile } from 'typescript/ast';
 import type { ShaderType } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { makeDiagnostic } from '../diagnostic.js';
@@ -31,8 +31,8 @@ function jaggedWithin(
 
 export function refuseJaggedArray(
   type: ShaderType | undefined,
-  node: ts.Node,
-  sourceFile: ts.SourceFile,
+  node: Node,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   structs: StructLookup,
 ): boolean {

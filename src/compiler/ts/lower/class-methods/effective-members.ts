@@ -1,4 +1,5 @@
-import ts from 'typescript';
+import type { ConstructorDeclaration, Node } from 'typescript/ast';
+import { isPropertyDeclaration } from 'typescript/ast/is';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import type { CollectedStruct, FieldInit } from '../../struct-model.js';
 import {
@@ -13,6 +14,7 @@ import { methodFnName, MISSING_HALF, superFieldKey } from './model.js';
 import { accessorHalf, memberFunctionsOf } from './member-lookup.js';
 import { ancestorsOf, superKey, eachSuperRef, superTargetOf } from './super-refs.js';
 import type { ClassBody, MemberCollision } from './collected-types.js';
+import { memberNameOf } from '../../structs/field-function.js';
 
 export function effectiveMembers(
   struct: CollectedStruct,
@@ -50,7 +52,7 @@ export function effectiveMembers(
   const taken = new Map<string, string>();
   for (const owner of chain) {
     for (const m of memberFunctionsOf(owner)) {
-      const written = writtenMemberName(m.name);
+      const written = writtenMemberName(memberNameOf(m));
       if (written === undefined) continue;
       const isStatic = isStaticMember(m);
       const half = accessorHalf(m);
@@ -69,7 +71,7 @@ export function effectiveMembers(
         const two = prior.key !== key || prior.owner !== owner.decl.name;
         if (two && (isPrivateName(written) || isPrivateName(prior.written))) {
           collisions.push({
-            at: m.name,
+            at: memberNameOf(m),
             fnName,
             message:
               `"${prior.shown}" and "${shown}" would both be the function "${fnName}": a ` +
@@ -84,7 +86,7 @@ export function effectiveMembers(
   }
   if (struct.binding === undefined) {
     for (const f of struct.classNode?.members ?? []) {
-      if (!ts.isPropertyDeclaration(f) || !isStaticMember(f)) continue;
+      if (!isPropertyDeclaration(f) || !isStaticMember(f)) continue;
       const written = writtenMemberName(f.name);
       if (written === undefined) continue;
       const fnName = methodFnName(target, emittedMemberName(written));
@@ -103,7 +105,7 @@ export function effectiveMembers(
       });
     }
   }
-  const follow = (body: ts.Node, declaredIn: string, isStatic = false): Map<string, string> => {
+  const follow = (body: Node, declaredIn: string, isStatic = false): Map<string, string> => {
     const superMethods = new Map<string, string>();
     eachSuperRef(body, (ref) => {
       const found = superTargetOf(target, declaredIn, ref, byName, isStatic);
@@ -152,11 +154,11 @@ export function effectiveMembers(
 export function effectiveCtor(
   struct: CollectedStruct,
   byName: ReadonlyMap<string, CollectedStruct>,
-): { node: ts.ConstructorDeclaration; owner: CollectedStruct } | undefined {
+): { node: ConstructorDeclaration; owner: CollectedStruct } | undefined {
   const seen = new Set<string>();
   const walk = (
     s: CollectedStruct | undefined,
-  ): { node: ts.ConstructorDeclaration; owner: CollectedStruct } | undefined => {
+  ): { node: ConstructorDeclaration; owner: CollectedStruct } | undefined => {
     if (!s || seen.has(s.decl.name)) return undefined;
     seen.add(s.decl.name);
     if (s.members?.ctor) return { node: s.members.ctor, owner: s };

@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { PrefixUnaryExpression, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import { boolT } from '../../../../core/ir/types.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
@@ -9,8 +9,8 @@ import { pushDiag } from '../push-diag.js';
 
 export function lowerLogicalNot(
   operand: Expr,
-  node: ts.PrefixUnaryExpression,
-  sourceFile: ts.SourceFile,
+  node: PrefixUnaryExpression,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   if (operand.type.kind === 'vec' && operand.type.elem === 'bool') {

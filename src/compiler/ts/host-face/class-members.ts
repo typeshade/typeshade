@@ -1,4 +1,21 @@
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type {
+  AccessorDeclaration,
+  ArrowFunction,
+  ClassDeclaration,
+  FunctionExpression,
+  Node,
+  SignatureDeclaration,
+} from 'typescript/ast';
+import {
+  canHaveModifiers,
+  isClassDeclaration,
+  isGetAccessorDeclaration,
+  isIdentifier,
+  isMethodDeclaration,
+  isPropertyDeclaration,
+  isSetAccessorDeclaration,
+} from 'typescript/ast/is';
 import type { HostType } from '../../../core/host-values.js';
 import { exportsOf } from './exports.js';
 import { baseClassOf } from '../class-names.js';
@@ -19,14 +36,14 @@ import type { CollectedStruct } from '../struct-model.js';
 import type { FaceCtx } from './context.js';
 import { isFunctionType } from './type-nodes.js';
 import { methodFnName } from '../lower/class-methods/model.js';
+import { declaredNameOf } from '../syntax/declared-name.js';
 
-const hasModifier = (node: ts.Node, kind: ts.SyntaxKind): boolean =>
-  (ts.canHaveModifiers(node) ? ts.getModifiers(node) : undefined)?.some((m) => m.kind === kind) ??
-  false;
+const hasModifier = (node: Node, kind: SyntaxKind): boolean =>
+  (canHaveModifiers(node) ? node.getModifiers() : undefined)?.some((m) => m.kind === kind) ?? false;
 
-export function classChain(cls: ts.ClassDeclaration): ts.ClassDeclaration[] {
-  const out: ts.ClassDeclaration[] = [];
-  let at: ts.ClassDeclaration | undefined = cls;
+export function classChain(cls: ClassDeclaration): ClassDeclaration[] {
+  const out: ClassDeclaration[] = [];
+  let at: ClassDeclaration | undefined = cls;
   while (at !== undefined && !out.includes(at)) {
     out.push(at);
     at = baseClassOf(at);
@@ -34,13 +51,13 @@ export function classChain(cls: ts.ClassDeclaration): ts.ClassDeclaration[] {
   return out;
 }
 
-const isGenericMember = (f: ts.SignatureDeclaration): boolean =>
+const isGenericMember = (f: SignatureDeclaration): boolean =>
   (f.typeParameters?.length ?? 0) > 0 &&
-  !f.parameters.some((p) => ts.isIdentifier(p.name) && p.name.text === 'this');
+  !f.parameters.some((p) => isIdentifier(p.name) && p.name.text === 'this');
 
 export function memberCall(
   fn: string,
-  node: ts.SignatureDeclaration | undefined,
+  node: SignatureDeclaration | undefined,
   instance: boolean,
   self: boolean,
   c: FaceCtx,
@@ -92,7 +109,7 @@ function exportedBelow(struct: string, c: FaceCtx): string | undefined {
   const byName = new Map(c.collected.map((x) => [x.decl.name, x]));
   for (const ref of exportsOf(c.sf)) {
     const decl = ref.decl;
-    if (decl === undefined || !ts.isClassDeclaration(decl) || decl.name === undefined) continue;
+    if (decl === undefined || !isClassDeclaration(decl) || decl.name === undefined) continue;
     if ((decl.typeParameters?.length ?? 0) > 0) continue;
     const x = byName.get(decl.name.text);
     if (x === undefined || x.abstract === true || x.namespace === true) continue;
@@ -105,7 +122,7 @@ function exportedBelow(struct: string, c: FaceCtx): string | undefined {
 
 export function classMembers(
   name: string,
-  decl: ts.ClassDeclaration,
+  decl: ClassDeclaration,
   struct: CollectedStruct,
   c: FaceCtx,
 ): ClassMember[] {
@@ -115,15 +132,16 @@ export function classMembers(
   const seen = new Set<string>();
   for (const cls of classChain(decl)) {
     for (const m of cls.members) {
-      if (m.name === undefined) continue;
-      const written = writtenMemberName(m.name);
+      const memberName = declaredNameOf(m);
+      if (memberName === undefined) continue;
+      const written = writtenMemberName(memberName);
       if (written === undefined) continue;
       const isStatic = isStaticMember(m);
-      const accessor = ts.isGetAccessorDeclaration(m) || ts.isSetAccessorDeclaration(m);
-      const holder = ts.isPropertyDeclaration(m) && holdsFunction(m) && !isStatic;
-      if (!ts.isMethodDeclaration(m) && !accessor && !holder) continue;
-      const abstract = hasModifier(m, ts.SyntaxKind.AbstractKeyword);
-      if (ts.isMethodDeclaration(m) && m.body === undefined && !abstract) continue;
+      const accessor = isGetAccessorDeclaration(m) || isSetAccessorDeclaration(m);
+      const holder = isPropertyDeclaration(m) && holdsFunction(m) && !isStatic;
+      if (!isMethodDeclaration(m) && !accessor && !holder) continue;
+      const abstract = hasModifier(m, SyntaxKind.AbstractKeyword);
+      if (isMethodDeclaration(m) && m.body === undefined && !abstract) continue;
       const key = `${isStatic ? 'static ' : ''}${written}`;
       if (seen.has(key)) continue;
       seen.add(key);
@@ -133,15 +151,15 @@ export function classMembers(
       const isAbstract = abstract && struct.abstract === true;
       if (accessor) {
         const halves = cls.members.filter(
-          (x): x is ts.AccessorDeclaration =>
-            (ts.isGetAccessorDeclaration(x) || ts.isSetAccessorDeclaration(x)) &&
+          (x): x is AccessorDeclaration =>
+            (isGetAccessorDeclaration(x) || isSetAccessorDeclaration(x)) &&
             isStaticMember(x) === isStatic &&
             writtenMemberName(x.name) === written,
         );
         const parts: { get?: MemberCall; set?: MemberCall } = {};
         let reason: string | undefined;
         for (const h of halves) {
-          const half = ts.isGetAccessorDeclaration(h) ? 'get' : 'set';
+          const half = isGetAccessorDeclaration(h) ? 'get' : 'set';
           const call =
             owner === undefined
               ? { reason: REASON.abstractMember(name, written) }
@@ -158,8 +176,8 @@ export function classMembers(
         });
         continue;
       }
-      const fn = holder ? (m.initializer as ts.ArrowFunction | ts.FunctionExpression) : m;
-      const self = !isStatic && ts.isMethodDeclaration(m) && returnsThis(m.body);
+      const fn = holder ? (m.initializer as ArrowFunction | FunctionExpression) : m;
+      const self = !isStatic && isMethodDeclaration(m) && returnsThis(m.body);
       const builder = isStatic && struct.abstract === true && buildsCallerClass(m);
       const call = builder
         ? { reason: abstractBuilderText(name, written, exportedBelow(own, c)) }
@@ -167,7 +185,7 @@ export function classMembers(
           ? { reason: REASON.abstractMember(name, written) }
           : memberCall(
               methodFnName(owner, emittedMemberName(written)),
-              fn as ts.SignatureDeclaration,
+              fn as SignatureDeclaration,
               !isStatic,
               self,
               c,
