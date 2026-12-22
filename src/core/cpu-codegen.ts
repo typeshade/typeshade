@@ -206,6 +206,7 @@ function placeSpeller(S: FnCtx): PlaceSpeller {
     },
     helper: (name) => helper(S, name),
     zero: (t) => zeroLit(t, S.mod.structs),
+    pure: (e) => isPure(e, S),
     proves: (e) => S.range?.proves(e) ?? false,
   };
 }
@@ -1790,7 +1791,7 @@ export function generateModuleJs(
         hoisted: [],
         n: 0,
         rounded: new Map(),
-        range: new LoopRange(f, mod.bindingNames, mod.params),
+        range: new LoopRange(f, [...mod.bindingNames, ...mod.varNames], mod.params),
         clamped: new WeakSet(),
       };
       const params = f.params.map((p, i) => {

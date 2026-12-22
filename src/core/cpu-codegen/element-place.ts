@@ -11,6 +11,7 @@ export interface PlaceSpeller {
   temp(): string;
   helper(name: Helper): string;
   zero(t: ShaderType): string;
+  pure(e: Expr): boolean;
   proves(e: IndexExpr): boolean;
 }
 
@@ -51,13 +52,13 @@ export function mayBeOutside(e: Expr, w: PlaceSpeller): boolean {
 
 export function clampedElement(e: IndexExpr, w: PlaceSpeller): string {
   const pre: string[] = [];
-  const hold = (js: string): string => {
-    if (isIdentifier(js) || /^\d+$/.test(js)) return js;
+  const hold = (js: string, always = false): string => {
+    if (!always && (isIdentifier(js) || /^\d+$/.test(js))) return js;
     const t = w.temp();
     pre.push(`${t} = ${js}`);
     return t;
   };
-  const list = hold(w.expr(e.base));
+  const list = hold(w.expr(e.base), !w.pure(e.idx));
   const i = hold(w.expr(e.idx));
   const test = insideTest(list, i, e);
   return `(${[...pre, `${test} ? ${list}[${i}] : ${outside(list, e, w)}`].join(', ')})`;
@@ -115,16 +116,18 @@ export function assignElement(
 ): string {
   const { pre, place } = settled(target, w, !valueIsPure);
   const base = reached(place.base, w);
-  const list = isIdentifier(base) ? base : w.temp();
-  const steps = [...pre, ...(list === base ? [] : [`${list} = ${base}`])];
+  const isSteady = valueIsPure && w.pure(target.idx);
+  const list = isIdentifier(base) && isSteady ? base : w.temp();
+  const found = list === base ? [] : [`${list} = ${base}`];
+  const steps = isIdentifier(base) ? [...found, ...pre] : [...pre, ...found];
   let stored = value;
   if (!valueIsPure) {
     stored = w.temp();
     steps.push(`${stored} = ${value}`);
   }
-  const found = mayBeOutside(place.base, w) ? `${list} !== undefined && ` : '';
+  const reachable = mayBeOutside(place.base, w) ? `${list} !== undefined && ` : '';
   const test = w.proves(place) ? '' : `${insideTest(list, w.expr(place.idx), place)} && `;
-  return sequence([...steps, `${found}${test}(${list}[${w.expr(place.idx)}] = ${stored})`]);
+  return sequence([...steps, `${reachable}${test}(${list}[${w.expr(place.idx)}] = ${stored})`]);
 }
 
 export function assignMember(target: MemberExpr, value: string, w: PlaceSpeller): string {
