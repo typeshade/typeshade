@@ -6,7 +6,6 @@ import {
   markCarriedRead,
   noteAbstractDivision,
   noteWrittenDivision,
-  noteWrittenDivisionRead,
   twoReadingsOf,
 } from '../abstract-const.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
@@ -16,12 +15,7 @@ import { lowerNumericLiteral } from './expression/numeric-literal.js';
 import type { Expr } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { boolT, i32T, u32T, isF64, isVec64 } from '../../../core/ir/types.js';
-import {
-  integerQuotientIn,
-  floatQuotient,
-  quotientPeerEdit,
-  refuseHeldComparison,
-} from './integer-quotient.js';
+import { integerQuotientIn, floatQuotient, quotientPeerEdit } from './integer-quotient.js';
 import type { QuotientSite } from './integer-quotient.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
@@ -37,8 +31,6 @@ import {
   foldKindless,
   markKindlessLeaf,
   noteKindlessDivision,
-  isIntegerQuotient,
-  readKindlessExactly,
   retargetIntLitCtx,
 } from '../lit-coerce.js';
 import { lowerIndex, lowerSelect, matVecMul } from './index-select.js';
@@ -99,6 +91,7 @@ import {
 } from './expression/operand-reads.js';
 import { moduleZeroDivision } from './expression/module-zero-division.js';
 import { operandOrigin } from './expression/operand-origin.js';
+import { compareExactly } from './expression/float-comparison.js';
 import { refuseKeyMismatch } from './expression/key-operands.js';
 import { lowerLiteralForContext } from './expression/literal-context.js';
 
@@ -608,14 +601,9 @@ function lowerBinary(
   const cmp = compareOperator(node.operatorToken.kind);
   if (cmp !== undefined) {
     if (typeKey(left.type) === 'f32' && typeKey(right.type) === 'f32') {
-      for (const [e, n] of [
-        [left, node.left],
-        [right, node.right],
-      ] as const) {
-        readKindlessExactly(e);
-        refuseHeldComparison(e);
-        if (isIntegerQuotient(e)) noteWrittenDivisionRead(skipParens(n), sourceFile, 'read');
-      }
+      const operands = [[left, node.left] as const, [right, node.right] as const];
+      const exact = compareExactly(cmp, operands, sourceFile);
+      if (exact !== undefined) return exact;
     }
     if (f64WidenResultType(left.type, right.type, '-') !== undefined) {
       return { op: 'compare', type: boolT, cop: cmp, a: left, b: right };

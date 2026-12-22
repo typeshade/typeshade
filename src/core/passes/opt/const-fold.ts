@@ -70,6 +70,14 @@ function foldIntToF32(e: Extract<Expr, { op: 'call' }>): Expr | undefined {
   return { op: 'lit', type: e.type, value: arg.value };
 }
 
+const isLess = (a: number, b: number): boolean => a < b;
+
+function roundingReorders(cop: string, a: number, b: number): boolean {
+  if (cop === '==' || cop === '!=') return false;
+  const [x, y] = [Math.fround(a), Math.fround(b)];
+  return isLess(a, b) !== isLess(x, y) || isLess(b, a) !== isLess(y, x);
+}
+
 const heldByF32 = (v: number): boolean => Number.isFinite(Math.fround(v));
 
 function foldNode(e: Expr): Expr {
@@ -135,7 +143,7 @@ function foldNode(e: Expr): Expr {
     return heldByF32(value) ? { op: 'lit', type: e.type, value } : e;
   }
   // compare(lit, lit) -> bool lit. == / != fround f32 operands (matching the
-  // oracle, oracle.ts:208); ordering stays f64 (the stricter mirror for thresholds).
+  // oracle, oracle.ts:208); an ordering folds only where f64 and f32 give one answer.
   if (
     e.op === 'compare' &&
     e.a.op === 'lit' &&
@@ -146,6 +154,7 @@ function foldNode(e: Expr): Expr {
     const f32 = e.a.type.kind === 'scalar' && e.a.type.scalar === 'f32';
     const a = e.a.value,
       b = e.b.value;
+    if (f32 && roundingReorders(e.cop, a, b)) return e;
     let v: boolean;
     switch (e.cop) {
       case '<':

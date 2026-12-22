@@ -20,6 +20,7 @@ import { authorTypeText } from './context.js';
 import { wrapInt } from '../../core/passes/opt/expr-utils.js';
 import { abstractLiteralOf, noteF64Read } from './abstract-const.js';
 import { noteDemand } from './use-inference.js';
+import { valueReadByInteger } from './rounded-float-lit.js';
 
 export const SCALAR_CAST: Readonly<Record<string, ShaderType>> = {
   f32: f32T,
@@ -252,11 +253,13 @@ export function lowerScalarCast(
           ? { op: 'call', type, fn: name, args: [arg] }
           : { op: 'lit', type, value: wrapInt(truncated, typeKey(type) === 'u32' ? 'u32' : 'i32') };
       }
-      if (!fitsTarget(truncated, type)) {
+      const read = fitsTarget(truncated, type) ? valueReadByInteger(v, arg, argNode) : v;
+      const held = Math.trunc(read) + 0;
+      if (!fitsTarget(held, type)) {
         const unsigned = typeKey(type) === 'u32';
         const bounds = unsigned ? '0., 4294967295.' : '-2147483648., 2147483647.';
         return (
-          `${name}(${String(v)}) is out of range: ${unsigned ? 'a' : 'an'} ${authorTypeText(type)} ` +
+          `${name}(${String(read)}) is out of range: ${unsigned ? 'a' : 'an'} ${authorTypeText(type)} ` +
           `holds ${unsigned ? '0 to 4294967295' : '-2147483648 to 2147483647'}, and the two ` +
           `targets compute different values for a float that does not. Measured: u32(-1.) is ` +
           `0 on WGSL and 4294967295 on GLSL ES 3.00, and u32(4.3e9) is 4294967295 there and ` +
@@ -264,7 +267,7 @@ export function lowerScalarCast(
           `${name}(clamp(x, ${bounds})).`
         );
       }
-      if (litValue !== undefined) return { op: 'lit', type, value: truncated };
+      if (litValue !== undefined) return { op: 'lit', type, value: held };
     } else if (litValue !== undefined && !preserveF32Conversion) {
       return { op: 'lit', type: f32T, value: v };
     }
