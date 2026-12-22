@@ -49,7 +49,7 @@ const VALUES = [
   ...['vec2b(true, false)', 'mat2x2(1., 0., 0., 1.)', 'array<f32, 2>(1., 2.)'],
   ...['array<f32, 3>(1., 2., 3.)', 'array<vec2, 2>(uv, uv)', 'new P(1.)', 'new Q(1., 2.)'],
   ...['array<P, 2>(new P(1.), new P(2.))', 'new S(1.)', 'new O(1.)', 'new A(1.)', 'new G(1.)'],
-  ...['new R(1.)', 'new Box<f32>(1.)', 'E.M', '1. as Length', 'uv as Point', 'rec', 'arrQ'],
+  ...['new R(1.)', 'new Box<f32>(1.)', 'E.M', '1. as Length', 'uv as Point', 'rec', 'arrQ', 's'],
 ];
 
 type Shadow = {
@@ -84,6 +84,7 @@ function source(bounds: readonly string[], { by, name }: Shadow): string {
     'let q = 0.;',
     'const rec: Record<Ch, f32> = { x: 1., y: 2. };',
     'const arrQ: array<Q, 2> = [new Q(1., 2.), new Q(3., 4.)];',
+    ...(by === 'nothing' || own ? ['const s = uv.x;'] : []),
     ...VALUES.map((value, j) => `const a${j} = ${value};`),
     MARK,
     ...bounds.flatMap((_, i) =>
