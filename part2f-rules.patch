@@ -1,0 +1,84 @@
+diff --git a/src/compiler/ts/lower/loop-test.ts b/src/compiler/ts/lower/loop-test.ts
+--- a/src/compiler/ts/lower/loop-test.ts
++++ b/src/compiler/ts/lower/loop-test.ts
+@@ -1 +1,2 @@
++// Implements: Rule 8.18 (docs/language-design.md; traced in reqs/).
+ import type { Node, SourceFile } from 'typescript/ast';
+diff --git a/src/compiler/ts/lower/hoist-order.ts b/src/compiler/ts/lower/hoist-order.ts
+--- a/src/compiler/ts/lower/hoist-order.ts
++++ b/src/compiler/ts/lower/hoist-order.ts
+@@ -1 +1,2 @@
++// Implements: Rule 8.18 (docs/language-design.md; traced in reqs/).
+ import { SyntaxKind } from 'typescript/ast';
+diff --git a/src/compiler/ts/lower/optional-arguments.ts b/src/compiler/ts/lower/optional-arguments.ts
+--- a/src/compiler/ts/lower/optional-arguments.ts
++++ b/src/compiler/ts/lower/optional-arguments.ts
+@@ -1 +1,2 @@
++// Implements: Rule 7.10, Rule 8.18 (docs/language-design.md; traced in reqs/).
+ import type { Expression, Node, SourceFile } from 'typescript/ast';
+diff --git a/src/compiler/ts/lower/loop-test.test.ts b/src/compiler/ts/lower/loop-test.test.ts
+--- a/src/compiler/ts/lower/loop-test.test.ts
++++ b/src/compiler/ts/lower/loop-test.test.ts
+@@ -1 +1,2 @@
++// Verifies: Rule 8.18 (docs/language-design.md; traced in reqs/).
+ import { describe, expect, it } from 'bun:test';
+diff --git a/src/compiler/ts/lower/optional-arguments.test.ts b/src/compiler/ts/lower/optional-arguments.test.ts
+--- a/src/compiler/ts/lower/optional-arguments.test.ts
++++ b/src/compiler/ts/lower/optional-arguments.test.ts
+@@ -1 +1,2 @@
++// Verifies: Rule 7.10, Rule 8.18 (docs/language-design.md; traced in reqs/).
+ import { describe, expect, it } from 'bun:test';
+diff --git a/src/compiler/ts/function-values/function-value-setter.test.ts b/src/compiler/ts/function-values/function-value-setter.test.ts
+--- a/src/compiler/ts/function-values/function-value-setter.test.ts
++++ b/src/compiler/ts/function-values/function-value-setter.test.ts
+@@ -1 +1,2 @@
++// Verifies: Rule 8.18 (docs/language-design.md; traced in reqs/).
+ import { describe, expect, it } from 'bun:test';
+diff --git a/docs/language-design.md b/docs/language-design.md
+index c3afc089..0126b978 100644
+--- a/docs/language-design.md
++++ b/docs/language-design.md
+@@ -776,6 +776,7 @@ A field `f?: T` is the same type as `f: T | undefined`, and an object literal ma
+ Each internal struct is declared before the first struct of the module that holds it and after the struct its `T` names, and one no declared struct holds after every declared struct, on every target (change 0093, decision D11).
+ `undefined` written where an optional is expected is the absent value, the zero of `T` and `false`; a value of `T` written there is present, that value and `true`; a `let` whose type includes `undefined` starts undefined; a local of `T | null` with no initializer is unassigned and a premature read is `TS8075`; `undefined` anywhere else must be refused (`TS8003`).
+ A parameter `x?: T` of a function that is no entry point and no kernel function, of a method, of a static function, of a constructor, of a local function, of a function-typed parameter's type (Rule 8.18) and of an arrow function written as an argument declares `x` as `T | undefined` in the body; a call may omit it, and the omitted argument is the absent value, filled where the call is as a default is (surface §14), or may write `undefined` for it; a call with too few arguments counts an optional parameter as one with a default (`TS8019`); an integer literal handed to an `i32 | undefined` takes the `i32` first (change 0093, decisions D5 and D6).
++A parameter with a default, `x: T = d`, takes `d` where the call writes `undefined` for it or passes an optional value that is absent, as TypeScript runs it; the argument is evaluated once, in the written order, and `d` runs only then.
+ `x?: T` on an entry point, whose parameters come from the pipeline, and on a kernel function, whose parameters come from the host, `x?: T = d` (TypeScript's TS1015) and a required parameter after an optional one (TypeScript's TS1016) must be refused (`TS8020`), each in one sentence that names the edit, since the compiler reads no checker (Rule 12.7).
+ The compiler must follow TypeScript's narrowing of a local or a parameter read by its name, and of a member path rooted at one, `h.n` or `h.a.n` (change 0093, decision D2), for these forms: `v === undefined`, `v !== undefined`, `v == undefined` and `v != undefined`, in either operand order and through `!`; the conditions of `if`, `?:`, `&&`, `||`, `while` and `for`; an early `return`, `break` or `continue`; an assignment or an initializer, after which `v` is present when the value is a `T` and absent when it is `undefined`; and `v ??= d`, after which `v` is present.
+ Inside a local function or an arrow function, a `const` keeps its narrowing, and a `let` or a parameter keeps it only when nothing assigns it after the closure, as TypeScript keeps them; a bare `discard` (Rule 7.7) does not end a path for the walk, since TypeScript's flow does not know it, so a read after `if (v === undefined) { discard; }` is refused in both halves.
+diff --git a/docs/use-typeshade-surface.md b/docs/use-typeshade-surface.md
+index f5098ce2..b77bfb96 100644
+--- a/docs/use-typeshade-surface.md
++++ b/docs/use-typeshade-surface.md
+@@ -1860,6 +1860,9 @@ vignette(uv)            // vignette(uv, 0.8, 1.35)
+ vignette(uv, 0.5)       // vignette(uv, 0.5, 1.35)
+ ```
+ 
++A call that writes `undefined`, or passes an optional value that is absent, for a parameter with a
++default takes the default, as TypeScript does, and the argument is evaluated once.
++
+ A default works on a function, a local function (a declaration or a `const` arrow), a method, a static
+ function and a constructor. It is lowered
+ once, at the declaration, in the module's scope, so it may read a module const, a binding, a
+@@ -2073,8 +2076,8 @@ body returns is what one `zip` is handed returns. So do an array's own methods,
+ `xs.forEach(f)`, `xs.some(p)`, `xs.every(p)` and `xs.reduce(f, init)`, each a counted loop the call
+ runs (§63).
+ 
+-A local function takes a function the same way, and so do a method, a static method, a
+-constructor and a field that holds a function (§26): `const twice = (f: (x: f32) => f32, x: f32)
++A local function takes a function the same way, and so do a method, a static method, a setter,
++a constructor and a field that holds a function (§26): `const twice = (f: (x: f32) => f32, x: f32)
+ => f(f(x))` in `run`, handed `(x) => x * k`, is `run_twice_run_f(k, x)`. A copy takes what its
+ own body captures and what the functions handed over capture, and a variable both reach once:
+ a local function that writes `total` and is handed an arrow function that writes it too takes
+@@ -2083,8 +2086,8 @@ one `total`, by reference.
+ Refused, each with the reason: a function that does not fit the parameter's type (`"add" takes 2
+ argument(s), and "(x: f32) => f32" passes 1`); a builtin by its name, or a generic function by its name handed to an
+ array's method (`xs.map(id)`), where nothing says which instance to take, for both of which an arrow function
+-that calls it is the fix; a parameter of function type on a setter, whose value an assignment
+-gives it, or on an entry point, whose parameters the pipeline supplies; and a function that hands itself a function it builds anew
++that calls it is the fix; a parameter of function type on an entry point, whose parameters the
++pipeline supplies; and a function that hands itself a function it builds anew
+ on every call, whose copies would never end.
+ 
+ ### A return type left off is the body's to say
