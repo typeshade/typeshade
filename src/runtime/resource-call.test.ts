@@ -14,11 +14,12 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import ts from 'typescript';
+import { ScriptTarget } from 'typescript/ast';
+import { ModuleKind, ModuleResolutionKind } from 'typescript/sync';
 import { hostFace } from '../compiler/ts/host-face.js';
 import { compile } from '../compiler/ts/compile.js';
 import { createTypeshadeLanguageService } from '../language-service/service.js';
-import { tscDiagnostics } from '../core/testing/tsc-diagnostics.js';
+import { tscDiagnostics } from '../testing/tsc-diagnostics.js';
 import { array, configure, uniform, zeros } from '../runtime.js';
 import { kernelQueue } from '../core/resident.js';
 import { failurePending } from '../core/submission.js';
@@ -472,7 +473,7 @@ describe('a held length on a call on a resource, and a recovery before the next 
 });
 
 describe('a host program over the view types the calls on resources', () => {
-  it('accepts a Buffer, a Uniform and an exported binding where a call takes them', async () => {
+  it('accepts a Buffer, a Uniform and an exported binding where a call takes them', () => {
     const f = face();
     const dir = mkdtempSync(join(tmpdir(), 'typeshade-resource-call-view-'));
     dirs.push(dir);
@@ -497,12 +498,12 @@ describe('a host program over the view types the calls on resources', () => {
     ];
     const app = join(dir, 'app.ts');
     writeFileSync(app, `${head}${lines.join('\n')}\nexport { a, b, t, n };\n`);
-    const found = await tscDiagnostics([app], {
+    const found = tscDiagnostics([app], {
       strict: true,
       noEmit: true,
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.ESNext,
-      moduleResolution: ts.ModuleResolutionKind.Bundler,
+      target: ScriptTarget.ES2022,
+      module: ModuleKind.ESNext,
+      moduleResolution: ModuleResolutionKind.Bundler,
       allowImportingTsExtensions: true,
       moduleSuffixes: ['.typeshade', ''],
       lib: ['lib.es2022.d.ts', 'lib.esnext.disposable.d.ts', 'lib.dom.d.ts'],

@@ -1,7 +1,9 @@
 // Verifies: Rule 7.5, Rule 12.6 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'bun:test';
-import ts from 'typescript';
+import { ScriptKind } from 'typescript/ast';
+import type { FunctionDeclaration } from 'typescript/ast';
+import { parseSourceFile } from './program/source-file.js';
 import { compileTsSource, type TsCompilerDiagnostic } from './source-file.js';
 import { compile } from './compile.js';
 import { createLoweringScope } from './lower/dispatch.js';
@@ -282,14 +284,12 @@ describe('a for update is lowered or refused, never dropped (Rules 7.5, 12.6)', 
   });
 
   it('refuses the loop, with a reason, when a refusal inside it said nothing', () => {
-    const sourceFile = ts.createSourceFile(
+    const sourceFile = parseSourceFile(
       'dropped.ts',
       'function f() {\nfor (let i: i32 = 0; i < 16; zz += 1) { }\n}',
-      ts.ScriptTarget.Latest,
-      true,
-      ts.ScriptKind.TS,
+      ScriptKind.TS,
     );
-    const body = (sourceFile.statements[0] as ts.FunctionDeclaration).body!.statements;
+    const body = (sourceFile.statements[0] as FunctionDeclaration).body!.statements;
     const silent: TsCompilerDiagnostic[] = [];
     const push = silent.push.bind(silent);
     silent.push = (...ds) => push(...ds.filter((d) => d.code === 'TS8099'));

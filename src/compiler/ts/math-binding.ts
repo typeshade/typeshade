@@ -1,6 +1,23 @@
 // Implements: Rule 6.3, Rule 9.4, Rule 9.5 (docs/language-design.md; traced in reqs/).
 
-import ts from 'typescript';
+import { NodeFlags } from 'typescript/ast';
+import type {
+  Expression,
+  Identifier,
+  Node,
+  PropertyAccessExpression,
+  SourceFile,
+  VariableDeclaration,
+} from 'typescript/ast';
+import {
+  isBindingElement,
+  isIdentifier,
+  isObjectBindingPattern,
+  isParenthesizedExpression,
+  isPropertyAccessExpression,
+  isVariableDeclaration,
+  isVariableDeclarationList,
+} from 'typescript/ast/is';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { TS_CODES, type TsCode } from './codes.js';
 import { makeDiagnostic } from './diagnostic.js';
@@ -12,6 +29,7 @@ import {
   resolveMathFn,
 } from './math-alias.js';
 import { unknownNameSentence } from './unknown-names.js';
+import { fileRunTable } from './source-file/run-state.js';
 
 export interface MathBinding {
   readonly member: string;
@@ -19,7 +37,7 @@ export interface MathBinding {
 }
 
 export interface MathBoundName {
-  readonly name: ts.Identifier;
+  readonly name: Identifier;
   readonly member: string;
 }
 
@@ -30,12 +48,12 @@ export interface MathDeclaration {
   readonly names: readonly string[];
 }
 
-export const isMathIdentifier = (e: ts.Expression): e is ts.Identifier =>
-  ts.isIdentifier(e) && e.text === 'Math' && declarationOf(e) === undefined;
+export const isMathIdentifier = (e: Expression): e is Identifier =>
+  isIdentifier(e) && e.text === 'Math' && declarationOf(e) === undefined;
 
-const unwrap = (e: ts.Expression): ts.Expression => {
+const unwrap = (e: Expression): Expression => {
   let at = e;
-  while (ts.isParenthesizedExpression(at)) at = at.expression;
+  while (isParenthesizedExpression(at)) at = at.expression;
   return at;
 };
 
@@ -44,41 +62,39 @@ const isFunctionMember = (member: string): boolean =>
   resolveMathExpand(member) !== undefined ||
   member === 'random';
 
-function memberInitializer(
-  init: ts.Expression | undefined,
-): ts.PropertyAccessExpression | undefined {
+function memberInitializer(init: Expression | undefined): PropertyAccessExpression | undefined {
   if (init === undefined) return undefined;
   const at = unwrap(init);
-  return ts.isPropertyAccessExpression(at) &&
+  return isPropertyAccessExpression(at) &&
     at.questionDotToken === undefined &&
     isMathIdentifier(at.expression)
     ? at
     : undefined;
 }
 
-const isConstDeclaration = (decl: ts.VariableDeclaration): boolean =>
-  ts.isVariableDeclarationList(decl.parent) && (decl.parent.flags & ts.NodeFlags.Const) !== 0;
+const isConstDeclaration = (decl: VariableDeclaration): boolean =>
+  isVariableDeclarationList(decl.parent) && (decl.parent.flags & NodeFlags.Const) !== 0;
 
-const isLetDeclaration = (decl: ts.VariableDeclaration): boolean =>
-  ts.isVariableDeclarationList(decl.parent) && (decl.parent.flags & ts.NodeFlags.Let) !== 0;
+const isLetDeclaration = (decl: VariableDeclaration): boolean =>
+  isVariableDeclarationList(decl.parent) && (decl.parent.flags & NodeFlags.Let) !== 0;
 
 const letSentence = (shown: string): string =>
   `"Math.${shown}" is a function, and a shader has no function values: bind it with const, ` +
   `const { ${shown} } = Math. A let would hold a function value.`;
 
 export function mathDeclarationOf(
-  decl: ts.VariableDeclaration,
-  sourceFile: ts.SourceFile,
+  decl: VariableDeclaration,
+  sourceFile: SourceFile,
 ): MathDeclaration | undefined {
   const init = decl.initializer === undefined ? undefined : unwrap(decl.initializer);
   if (init === undefined || (!isConstDeclaration(decl) && !isLetDeclaration(decl))) {
     return undefined;
   }
   const isConst = isConstDeclaration(decl);
-  const refuse = (at: ts.Node, message: string, code: TsCode): TsCompilerDiagnostic =>
+  const refuse = (at: Node, message: string, code: TsCode): TsCompilerDiagnostic =>
     makeDiagnostic(sourceFile, at, message, code);
 
-  if (ts.isIdentifier(decl.name)) {
+  if (isIdentifier(decl.name)) {
     const access = memberInitializer(init);
     if (access === undefined) return undefined;
     const member = access.name.text;
@@ -114,7 +130,7 @@ export function mathDeclarationOf(
     };
   }
 
-  if (!ts.isObjectBindingPattern(decl.name) || !isMathIdentifier(init)) return undefined;
+  if (!isObjectBindingPattern(decl.name) || !isMathIdentifier(init)) return undefined;
   const bound: MathBoundName[] = [];
   const refusals: TsCompilerDiagnostic[] = [];
   const names: string[] = [];
@@ -129,7 +145,8 @@ export function mathDeclarationOf(
     );
   }
   for (const element of decl.name.elements) {
-    if (ts.isIdentifier(element.name)) names.push(element.name.text);
+    if (element.name === undefined) continue;
+    if (isIdentifier(element.name)) names.push(element.name.text);
     if (element.dotDotDotToken !== undefined) {
       refusals.push(
         refuse(
@@ -153,7 +170,7 @@ export function mathDeclarationOf(
       continue;
     }
     const key = element.propertyName ?? element.name;
-    if (!ts.isIdentifier(key)) {
+    if (!isIdentifier(key)) {
       refusals.push(
         refuse(
           key,
@@ -164,7 +181,7 @@ export function mathDeclarationOf(
       );
       continue;
     }
-    if (!ts.isIdentifier(element.name)) {
+    if (!isIdentifier(element.name)) {
       refusals.push(
         refuse(
           element.name,
@@ -196,41 +213,43 @@ export function mathDeclarationOf(
   return { isConst, bound, refusals, names };
 }
 
-const BOUND_NAMES = new WeakMap<ts.SourceFile, ReadonlySet<string>>();
+const BOUND_NAMES = fileRunTable<ReadonlySet<string>>();
 
-function boundNamesOf(sourceFile: ts.SourceFile): ReadonlySet<string> {
+function boundNamesOf(sourceFile: SourceFile): ReadonlySet<string> {
   const known = BOUND_NAMES.get(sourceFile);
   if (known !== undefined) return known;
   const names = new Set<string>();
-  const visit = (node: ts.Node): void => {
-    if (ts.isVariableDeclaration(node) && node.initializer !== undefined) {
+  const visit = (node: Node): void => {
+    if (isVariableDeclaration(node) && node.initializer !== undefined) {
       const init = unwrap(node.initializer);
-      if (ts.isObjectBindingPattern(node.name) && ts.isIdentifier(init) && init.text === 'Math') {
-        for (const el of node.name.elements) if (ts.isIdentifier(el.name)) names.add(el.name.text);
-      } else if (ts.isIdentifier(node.name) && ts.isPropertyAccessExpression(init)) {
+      if (isObjectBindingPattern(node.name) && isIdentifier(init) && init.text === 'Math') {
+        for (const el of node.name.elements) {
+          if (el.name !== undefined && isIdentifier(el.name)) names.add(el.name.text);
+        }
+      } else if (isIdentifier(node.name) && isPropertyAccessExpression(init)) {
         names.add(node.name.text);
       }
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(sourceFile);
   BOUND_NAMES.set(sourceFile, names);
   return names;
 }
 
-export function mathBindingOf(id: ts.Identifier): MathBinding | undefined {
+export function mathBindingOf(id: Identifier): MathBinding | undefined {
   const sourceFile = id.getSourceFile();
   if (!boundNamesOf(sourceFile).has(id.text)) return undefined;
   const found = declarationOf(id);
   if (found === undefined) return undefined;
-  let decl: ts.VariableDeclaration | undefined;
-  if (ts.isBindingElement(found)) {
+  let decl: VariableDeclaration | undefined;
+  if (isBindingElement(found)) {
     const pattern = found.parent;
     decl =
-      ts.isObjectBindingPattern(pattern) && ts.isVariableDeclaration(pattern.parent)
+      isObjectBindingPattern(pattern) && isVariableDeclaration(pattern.parent)
         ? pattern.parent
         : undefined;
-  } else if (ts.isVariableDeclaration(found)) {
+  } else if (isVariableDeclaration(found)) {
     decl = found;
   }
   if (decl === undefined || !isConstDeclaration(decl)) return undefined;
@@ -241,7 +260,7 @@ export function mathBindingOf(id: ts.Identifier): MathBinding | undefined {
   return { member: hit.member, constant: resolveMathConst(hit.member) !== undefined };
 }
 
-export function isMathAlias(decl: ts.VariableDeclaration, sourceFile: ts.SourceFile): boolean {
+export function isMathAlias(decl: VariableDeclaration, sourceFile: SourceFile): boolean {
   const made = mathDeclarationOf(decl, sourceFile);
   return made !== undefined && made.isConst && made.refusals.length === 0;
 }

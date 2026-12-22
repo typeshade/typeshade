@@ -1,18 +1,22 @@
 // Verifies: Rule 3.2
-import ts from 'typescript';
+import { ScriptTarget } from 'typescript/ast';
+import { ModuleKind } from 'typescript/sync';
 import { describe, expect, it } from 'bun:test';
 import { NO_LIBRARY_WARNING, bothHalves, bothRefuse, bothTake } from '../../testing/both-halves.js';
 import { LEVELS } from '../../testing/direct-form.js';
 import { compileModule } from '../../core/oracle.js';
 import { optimizeAt } from '../../core/passes/opt/index.js';
 import type { CompileOptions } from './compile.js';
+import { withSharedApi } from './program/session.js';
 
 type HostFn = (...args: number[]) => number;
 
 function typescriptValue(source: string, args: readonly number[]): number {
-  const js = ts.transpileModule(source, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-  }).outputText;
+  const js = withSharedApi((api) =>
+    api.transpileModule(source, {
+      compilerOptions: { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022 },
+    }),
+  ).outputText;
   const exports: Record<string, HostFn> = {};
   new Function('exports', 'f32', 'i32', 'vec2', js)(
     exports,

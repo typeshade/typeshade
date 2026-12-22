@@ -1,11 +1,12 @@
+import { ScriptTarget } from 'typescript/ast';
 import { describe, expect, it } from 'bun:test';
-import ts from 'typescript';
 import { bothHalves, bothTake } from '../../../testing/both-halves.js';
 import type { Expr, ModuleDecl, Stmt } from '../../ir/index.js';
 import { mapStmtExpr } from '../../ir/visit.js';
 import { compileModule } from '../../oracle.js';
 import { mapExpr } from '../opt/ir-transform.js';
 import { optimizeAt, type OptLevel } from '../opt/optimize.js';
+import { withSharedApi } from '../../../compiler/ts/program/session.js';
 
 const HEAD = `interface VsOut { pos: builtin<"position">; uv: location<0, vec2>; }
 @vertex export function vs(): VsOut {
@@ -32,9 +33,11 @@ const POINTS: readonly (readonly [number, number])[] = [
 ];
 
 function valueInTypeScript(body: string, extra: string, uv: readonly number[]): unknown {
-  const { outputText } = ts.transpileModule(`${extra}function fs(v: VsOut): vec4 {\n${body}\n}`, {
-    compilerOptions: { target: ts.ScriptTarget.ES2022, verbatimModuleSyntax: true },
-  });
+  const { outputText } = withSharedApi((api) =>
+    api.transpileModule(`${extra}function fs(v: VsOut): vec4 {\n${body}\n}`, {
+      compilerOptions: { target: ScriptTarget.ES2022, verbatimModuleSyntax: true },
+    }),
+  );
   const fs = new Function(
     'vec4',
     'dpdx',

@@ -23,6 +23,7 @@ const TSCONFIG = {
     noEmit: true,
     skipLibCheck: false,
     types: ['node'],
+    rootDir: 'src',
   },
   include: ['src/**/*.ts'],
 };

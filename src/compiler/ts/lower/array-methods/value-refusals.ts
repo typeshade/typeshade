@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { Node, SourceFile } from 'typescript/ast';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { authorTypeText } from '../../context.js';
@@ -9,8 +9,8 @@ export function searchElementRefusal(
   elem: ShaderType,
   shown: string,
   recvText: string,
-  at: ts.Node,
-  sourceFile: ts.SourceFile,
+  at: Node,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): undefined {
   return push(
@@ -28,8 +28,8 @@ export function sharedFillRefusal(
   elem: ShaderType,
   shown: string,
   recvText: string,
-  at: ts.Node,
-  sourceFile: ts.SourceFile,
+  at: Node,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): undefined {
   return push(

@@ -1,24 +1,30 @@
-import ts from 'typescript';
+import type {
+  CallExpression,
+  ObjectLiteralElementLike,
+  ObjectLiteralExpression,
+  SourceFile,
+} from 'typescript/ast';
+import { isIdentifier, isPropertyAssignment, isStringLiteral } from 'typescript/ast/is';
 import { isStorageBufferAccess } from './storage-access-mode.js';
 
 export function callArgsText(
-  call: ts.CallExpression,
-  sourceFile: ts.SourceFile,
+  call: CallExpression,
+  sourceFile: SourceFile,
   keptOptions: string | undefined,
 ): string {
   if (keptOptions !== undefined) return keptOptions === '' ? '()' : `({ ${keptOptions} })`;
   return `(${call.arguments.map((a) => a.getText(sourceFile)).join(', ')})`;
 }
 
-export function accessOption(obj: ts.ObjectLiteralExpression): {
-  readonly access?: ts.ObjectLiteralElementLike;
+export function accessOption(obj: ObjectLiteralExpression): {
+  readonly access?: ObjectLiteralElementLike;
   readonly accessWord?: string;
 } {
   const prop = obj.properties
-    .filter(ts.isPropertyAssignment)
-    .find((p) => ts.isIdentifier(p.name) && p.name.text === 'access');
+    .filter(isPropertyAssignment)
+    .find((p) => isIdentifier(p.name) && p.name.text === 'access');
   if (prop === undefined) return {};
-  return ts.isStringLiteral(prop.initializer)
+  return isStringLiteral(prop.initializer)
     ? { access: prop, accessWord: prop.initializer.text }
     : { access: prop };
 }

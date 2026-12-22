@@ -1,4 +1,5 @@
-import ts from 'typescript';
+import { ScriptTarget } from 'typescript/ast';
+import { ModuleKind } from 'typescript/sync';
 import { describe, expect, it } from 'bun:test';
 import { bothTake } from '../../testing/both-halves.js';
 import { emitGlslModule } from '../backends/glsl.js';
@@ -7,6 +8,7 @@ import { emitModuleLowered, type EmitPlugin } from '../emit.js';
 import type { ModuleDecl } from '../ir/index.js';
 import { compileModule } from '../oracle.js';
 import { inline } from '../../emit-prod.js';
+import { withSharedApi } from '../../compiler/ts/program/session.js';
 
 const ARGS: readonly (readonly [number, number])[] = [
   [1, 2],
@@ -14,9 +16,11 @@ const ARGS: readonly (readonly [number, number])[] = [
 ];
 
 function typescriptValues(source: string): number[] {
-  const js = ts.transpileModule(source, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-  }).outputText;
+  const js = withSharedApi((api) =>
+    api.transpileModule(source, {
+      compilerOptions: { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022 },
+    }),
+  ).outputText;
   const exports: Record<string, (x: number, y: number) => number> = {};
   new Function('exports', js)(exports);
   return ARGS.map((a) => exports['t']!(...a));

@@ -1,4 +1,5 @@
-import ts from 'typescript';
+import { isFunctionDeclaration } from 'typescript/ast/is';
+import { parseSourceFile } from '../../../compiler/ts/program/source-file.js';
 import { describe, expect, it } from 'bun:test';
 import { SHADE_DTS } from '../../ambient.js';
 import { flatSignature, parseFunctionSignature } from '../../ambient/declared-function.js';
@@ -23,10 +24,10 @@ function addedDeclarationCounts(): Record<string, number> {
   const generated = new Set(
     [...generatedOverloads().values()].flat().map((overload) => flat(overload)),
   );
-  const file = ts.createSourceFile('a.d.ts', SHADE_DTS, ts.ScriptTarget.Latest, true);
+  const file = parseSourceFile('a.d.ts', SHADE_DTS);
   const counts: Record<string, number> = {};
   file.forEachChild((node) => {
-    if (!ts.isFunctionDeclaration(node) || node.name === undefined) return;
+    if (!isFunctionDeclaration(node) || node.name === undefined) return;
     if (generated.has(flat(node.getText())) || !(node.name.text in FUNCTION_DOCS)) return;
     const types = node.parameters.map((p) => collapse(p.type?.getText() ?? ''));
     if (isAddedByTypeShade(node.name.text, types))

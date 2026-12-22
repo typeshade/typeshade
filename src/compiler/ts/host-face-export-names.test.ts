@@ -1,4 +1,5 @@
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import { parseSourceFile } from './program/source-file.js';
 import { describe, expect, it } from 'bun:test';
 import { bothRefuse } from '../../testing/both-halves.js';
 import { TS_CODES } from './codes.js';
@@ -18,9 +19,7 @@ function face(source: string, files: Readonly<Record<string, string>> = {}) {
 }
 
 const kindsOf = (code: string): string[] =>
-  ts
-    .createSourceFile('m.mjs', code, ts.ScriptTarget.Latest, true)
-    .statements.map((s) => ts.SyntaxKind[s.kind]!);
+  parseSourceFile('m.mjs', code).statements.map((s) => SyntaxKind[s.kind]!);
 
 describe('the host face of an export under a string name', () => {
   it('writes no module and no view for the hostile name, and names the refusal', () => {

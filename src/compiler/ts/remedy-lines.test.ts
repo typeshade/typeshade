@@ -529,12 +529,18 @@ describe('every refusal that names a line is pinned above', () => {
     },
     {
       file: 'bindings.ts',
-      sites: 4,
-      lines: 4,
-      note: 'the keyword arm of each form, the atomic arm and the handle arm',
+      sites: 3,
+      lines: 3,
+      note: 'the keyword arm of the declare form, the atomic arm and the handle arm',
     },
     {
-      file: 'context.ts',
+      file: 'bindings/from-call.ts',
+      sites: 1,
+      lines: 1,
+      note: 'the keyword arm of the call form, moved out of bindings.ts with fromCall',
+    },
+    {
+      file: 'binding-records.ts',
       sites: 1,
       lines: 1,
       note: 'writableRemedy names the one replacement declaration; unsafe class base views now say to keep the concrete type, rather than quote a line to write (class-upcasts.test.ts)',

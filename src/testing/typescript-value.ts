@@ -1,7 +1,9 @@
-import ts from 'typescript';
+import { ScriptTarget } from 'typescript/ast';
+import { ModuleKind } from 'typescript/sync';
 import { compileModule } from '../core/oracle.js';
 import { optimizeAt, type OptLevel } from '../core/passes/opt/optimize.js';
 import { NO_LIBRARY_WARNING, bothTake, type BothHalves } from './both-halves.js';
+import { withSharedApi } from '../compiler/ts/program/session.js';
 
 const LEVELS: readonly OptLevel[] = ['O0', 'O1', 'O2'];
 
@@ -13,9 +15,11 @@ export const fragmentProgram = (body: string, before = ''): string =>
   '  return vec4(f(), 0., 0., 1.);\n}\n';
 
 export function typescriptValue(source: string): number {
-  const js = ts.transpileModule(source, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-  }).outputText;
+  const js = withSharedApi((api) =>
+    api.transpileModule(source, {
+      compilerOptions: { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022 },
+    }),
+  ).outputText;
   const exports: Record<string, () => number> = {};
   new Function('exports', 'f32', 'i32', 'u32', js)(
     exports,

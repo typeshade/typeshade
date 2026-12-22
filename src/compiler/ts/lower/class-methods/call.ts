@@ -1,5 +1,12 @@
 import { logicalTypeKey as typeKey } from '../../optional.js';
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type {
+  CallExpression,
+  Expression,
+  PropertyAccessExpression,
+  SourceFile,
+} from 'typescript/ast';
+import { isIdentifier, isPropertyAccessExpression } from 'typescript/ast/is';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { authorTypeText, classOfStruct, irNameOf, type LoweringScope } from '../../context.js';
@@ -8,14 +15,9 @@ import { lowerGenericCall, lowerUserCall } from '../expression-misc.js';
 import { buildsCallerClass } from '../../class-names/static-this.js';
 import { emittedMemberName, writtenMemberName } from '../../class-names/member-names.js';
 import { isStaticMember } from '../../class-names/member-modifiers.js';
-import {
-  checkFunctionAccess,
-  checkPrivateAccess,
-  memberFunctionOf,
-  visibleField,
-} from '../class-access/checks.js';
-import { checkInheritedPrivateStatic } from '../class-access/private-static.js';
+import { checkFunctionAccess, memberFunctionOf, visibleField } from '../class-access/checks.js';
 import { lowerCopyCall, mutatingReceiver } from './mutating.js';
+import { reachesInstanceMember, reachesStaticMember } from './member-access.js';
 import {
   methodFnName,
   isCollidedFunction,
@@ -23,12 +25,12 @@ import {
   MISSING_HALF,
   NO_SUPER,
   unparen,
-  declaringClassOf,
 } from './model.js';
 import { pushDiag } from './push-diag.js';
 import { dispatchOr, emptyContractCall, methodOrFirst } from '../../tagged/dispatch.js';
 import { accessorHalf, memberFunctionsOf } from './member-lookup.js';
 import { noStaticFunction, staticOnValue } from './static-messages.js';
+import { memberNameOf } from '../../structs/field-function.js';
 import { emittedCallee } from '../../emitted-callee.js';
 
 const refusedMember = (name: string, member: string, scope: LoweringScope): boolean =>
@@ -61,7 +63,7 @@ function abstractBuilderSentence(
             (m) =>
               isStaticMember(m) &&
               accessorHalf(m) === undefined &&
-              writtenMemberName(m.name) === member,
+              writtenMemberName(memberNameOf(m)) === member,
           );
     if (written === undefined) continue;
     if (!buildsCallerClass(written)) return undefined;
@@ -77,15 +79,15 @@ function abstractBuilderSentence(
   return undefined;
 }
 
-function flattenedOwner(expr: ts.Expression, scope: LoweringScope): string | undefined {
+export function flattenedOwner(expr: Expression, scope: LoweringScope): string | undefined {
   const parts: string[] = [];
-  let node: ts.Expression = expr;
+  let node: Expression = expr;
   for (;;) {
-    if (ts.isIdentifier(node)) {
+    if (isIdentifier(node)) {
       parts.unshift(node.text);
       break;
     }
-    if (ts.isPropertyAccessExpression(node)) {
+    if (isPropertyAccessExpression(node)) {
       parts.unshift(node.name.text);
       node = node.expression;
       continue;
@@ -99,10 +101,10 @@ function flattenedOwner(expr: ts.Expression, scope: LoweringScope): string | und
 }
 
 function lowerSuperMethodCall(
-  node: ts.CallExpression,
-  callee: ts.PropertyAccessExpression,
+  node: CallExpression,
+  callee: PropertyAccessExpression,
   member: string,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
@@ -157,10 +159,10 @@ function lowerSuperMethodCall(
 }
 
 function lowerStaticSuperCall(
-  node: ts.CallExpression,
-  callee: ts.PropertyAccessExpression,
+  node: CallExpression,
+  callee: PropertyAccessExpression,
   member: string,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
@@ -190,20 +192,20 @@ function lowerStaticSuperCall(
 }
 
 export function lowerClassCall(
-  node: ts.CallExpression,
-  callee: ts.PropertyAccessExpression,
-  sourceFile: ts.SourceFile,
+  node: CallExpression,
+  callee: PropertyAccessExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
   seen: { recv?: Expr } = {},
 ): Expr | undefined | 'not-a-class-call' {
   const obj = callee.expression;
   const member = callee.name.text;
-  if (obj.kind === ts.SyntaxKind.SuperKeyword) {
+  if (obj.kind === SyntaxKind.SuperKeyword) {
     return lowerSuperMethodCall(node, callee, member, sourceFile, scope, diagnostics);
   }
   const staticThis =
-    unparen(obj).kind === ts.SyntaxKind.ThisKeyword && scope.resolve('this') === undefined
+    unparen(obj).kind === SyntaxKind.ThisKeyword && scope.resolve('this') === undefined
       ? scope.staticClass()
       : undefined;
   const owner = staticThis ?? flattenedOwner(obj, scope);
@@ -259,14 +261,7 @@ export function lowerClassCall(
       );
       return undefined;
     }
-    if (
-      !checkPrivateAccess(member, declaringClassOf(cf), name, callee.name, sourceFile, diagnostics)
-    )
-      return undefined;
-    if (!checkInheritedPrivateStatic(cf, name, callee, sourceFile, diagnostics)) return undefined;
-    if (!checkFunctionAccess(cf, undefined, callee.name, sourceFile, scope, diagnostics)) {
-      return undefined;
-    }
+    if (!reachesStaticMember(cf, name, callee, sourceFile, scope, diagnostics)) return undefined;
     if (cf.kind !== 'static') {
       if (scope.isWithheld(name, emittedMemberName(member))) return undefined;
       pushDiag(
@@ -348,9 +343,7 @@ export function lowerClassCall(
   }
   const { cf } = found;
   const decl = dispatchOr(name, member, found.decl, node, sourceFile, scope, diagnostics);
-  if (!checkPrivateAccess(member, declaringClassOf(cf), name, callee.name, sourceFile, diagnostics))
-    return undefined;
-  if (!checkFunctionAccess(cf, name, callee.name, sourceFile, scope, diagnostics)) return undefined;
+  if (!reachesInstanceMember(cf, name, callee, sourceFile, scope, diagnostics)) return undefined;
   if (cf.kind === 'static') {
     if (withheld) return undefined;
     pushDiag(diagnostics, sourceFile, callee, staticOnValue(name, member));
