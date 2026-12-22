@@ -1,5 +1,18 @@
-import ts from 'typescript';
-import { attributeChainOf, attributeDecoratorsOf } from '../attribute-types.js';
+import type {
+  Identifier,
+  Node,
+  PropertyDeclaration,
+  PropertySignatureDeclaration,
+  SourceFile,
+} from 'typescript/ast';
+import { isNumericLiteral } from 'typescript/ast/is';
+import {
+  attributeCallArgumentsOf,
+  attributeNameOf,
+  hasInvariantAttribute,
+  type Attribute,
+} from '../attribute.js';
+import { attributeChainOf, attributesOf } from '../attribute-types.js';
 import type { StructField } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { structT } from '../../../core/ir/types.js';
@@ -7,13 +20,8 @@ import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { declaredTypeNamesOf } from '../type-map.js';
 import { TS_CODES } from '../codes.js';
 import { makeDiagnostic } from '../diagnostic.js';
-import {
-  readIoAttributes,
-  checkBuiltinName,
-  checkBuiltinType,
-  hasInvariantDecorator,
-  interpolateDecoratorArg,
-} from '../builtin-check.js';
+import { readIoAttributes, checkBuiltinName, checkBuiltinType } from '../builtin-check.js';
+import { interpolateAttributeArg } from '../builtin-check/interpolate.js';
 import { checkLocationType } from '../builtin-check/location-type.js';
 import { authorTypeText } from '../context.js';
 import { diag } from './diagnostics.js';
@@ -34,13 +42,13 @@ export function hasRefusedIoAttribute(field: StructField): boolean {
 }
 
 export function checkUncollectedIo(
-  member: ts.PropertyDeclaration | ts.PropertySignature,
-  sourceFile: ts.SourceFile,
+  member: PropertyDeclaration | PropertySignatureDeclaration,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   parameters: ReadonlySet<string> = new Set(),
 ): void {
   for (const ref of attributeChainOf(member.type)) {
-    const name = (ref.typeName as ts.Identifier).text;
+    const name = (ref.typeName as Identifier).text;
     if (declaredTypeNamesOf(sourceFile).has(name) || parameters.has(name)) return;
     const argument = ref.typeArguments?.[0];
     if ((name === 'builtin' || name === 'location') && argument !== undefined) {
@@ -51,25 +59,25 @@ export function checkUncollectedIo(
       if (dependent) return;
     }
   }
-  const decos = attributeDecoratorsOf(member);
-  const io = readIoAttributes(diagnostics, sourceFile, decos);
+  const attributes = attributesOf(member);
+  const io = readIoAttributes(diagnostics, sourceFile, attributes);
   if (
     io.invalid ||
     (io.builtin !== undefined &&
       !checkBuiltinName(diagnostics, sourceFile, io.builtin.argNode, io.builtin.name))
   ) {
-    readFieldOptions(member, decos, sourceFile, diagnostics);
+    readFieldOptions(member, attributes, sourceFile, diagnostics);
   }
 }
 
 function readFieldOptions(
-  member: ts.PropertyDeclaration | ts.PropertySignature,
-  decos: readonly ts.Decorator[],
-  sourceFile: ts.SourceFile,
+  member: PropertyDeclaration | PropertySignatureDeclaration,
+  attributes: readonly Attribute[],
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): { interpolate: string | undefined; blendSrc: number | undefined } {
-  const interpolate = interpolateDecoratorArg(diagnostics, sourceFile, decos);
-  const blendSrc = numberDecorator(member, 'blend_src');
+  const interpolate = interpolateAttributeArg(diagnostics, sourceFile, attributes);
+  const blendSrc = numberAttribute(member, 'blend_src');
   if (blendSrc !== undefined && blendSrc !== 0 && blendSrc !== 1) {
     diagnostics.push(
       diag(
@@ -84,16 +92,16 @@ function readFieldOptions(
 
 export function setEntryAttributes(
   field: StructField,
-  member: ts.PropertyDeclaration | ts.PropertySignature,
+  member: PropertyDeclaration | PropertySignatureDeclaration,
   type: ShaderType,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   unknownAttribute: boolean,
 ): void {
-  const decos = attributeDecoratorsOf(member);
-  const io = readIoAttributes(diagnostics, sourceFile, decos);
+  const attributes = attributesOf(member);
+  const io = readIoAttributes(diagnostics, sourceFile, attributes);
   if (refuseOptionValues(member.type, sourceFile, diagnostics).blend) refusedBlendFields.add(field);
-  const { interpolate, blendSrc } = readFieldOptions(member, decos, sourceFile, diagnostics);
+  const { interpolate, blendSrc } = readFieldOptions(member, attributes, sourceFile, diagnostics);
   if (io.invalid) {
     refusedIoFields.add(field);
     return;
@@ -109,7 +117,7 @@ export function setEntryAttributes(
   if (builtin) {
     checkBuiltinType(diagnostics, sourceFile, builtinArg!.argNode, builtin, type);
   }
-  const invariant = hasInvariantDecorator(decos);
+  const invariant = hasInvariantAttribute(attributes);
   if (interpolate !== undefined && loc === undefined && !hasRefusedIoAttribute(field)) {
     diagnostics.push(
       diag(
@@ -146,13 +154,11 @@ export function setEntryAttributes(
   if (blendSrc !== undefined) (field as { blendSrc?: number }).blendSrc = blendSrc;
 }
 
-function numberDecorator(node: ts.Node, name: string): number | undefined {
-  for (const d of attributeDecoratorsOf(node)) {
-    if (!ts.isCallExpression(d.expression)) continue;
-    if (!ts.isIdentifier(d.expression.expression) || d.expression.expression.text !== name)
-      continue;
-    const a = d.expression.arguments[0];
-    if (a && ts.isNumericLiteral(a)) return Number(a.text);
+function numberAttribute(node: Node, name: string): number | undefined {
+  for (const d of attributesOf(node)) {
+    if (attributeNameOf(d) !== name) continue;
+    const a = attributeCallArgumentsOf(d)?.[0];
+    if (a && isNumericLiteral(a)) return Number(a.text);
   }
   return undefined;
 }
@@ -162,8 +168,8 @@ function numberDecorator(node: ts.Node, name: string): number | undefined {
 // shape it allows.
 export function checkLocationSlots(
   diagnostics: TsCompilerDiagnostic[],
-  sourceFile: ts.SourceFile,
-  node: ts.Node | undefined,
+  sourceFile: SourceFile,
+  node: Node | undefined,
   structName: string,
   fields: readonly StructField[],
 ): void {

@@ -1,4 +1,14 @@
-import ts from 'typescript';
+import type { Node, SourceFile } from 'typescript/ast';
+import {
+  isClassDeclaration,
+  isEnumDeclaration,
+  isFunctionDeclaration,
+  isIdentifier,
+  isInterfaceDeclaration,
+  isModuleDeclaration,
+  isTypeAliasDeclaration,
+  isVariableDeclaration,
+} from 'typescript/ast/is';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import type { LinkedFile, LinkedProgram } from './link/types.js';
 import { relatedSitesOf, setRelatedSites, usesOf, type DiagnosticSite } from './diagnostic.js';
@@ -38,22 +48,22 @@ interface ProgramError {
 const IDENTIFIER_WORDS = /[\p{ID_Start}_$][\p{ID_Continue}$\u200c\u200d]*/gu;
 const IDENTIFIER = /^[\p{ID_Start}_$][\p{ID_Continue}$\u200c\u200d]*$/u;
 
-function declaresModuleName(node: ts.Node): boolean {
+function declaresModuleName(node: Node): boolean {
   return (
-    ts.isFunctionDeclaration(node) ||
-    ts.isClassDeclaration(node) ||
-    ts.isInterfaceDeclaration(node) ||
-    ts.isTypeAliasDeclaration(node) ||
-    ts.isEnumDeclaration(node) ||
-    ts.isModuleDeclaration(node) ||
-    ts.isVariableDeclaration(node)
+    isFunctionDeclaration(node) ||
+    isClassDeclaration(node) ||
+    isInterfaceDeclaration(node) ||
+    isTypeAliasDeclaration(node) ||
+    isEnumDeclaration(node) ||
+    isModuleDeclaration(node) ||
+    isVariableDeclaration(node)
   );
 }
 
 export function locateProgramErrors(input: {
-  readonly entry: ts.SourceFile;
+  readonly entry: SourceFile;
   readonly linked: LinkedProgram;
-  readonly linkedSource: ts.SourceFile;
+  readonly linkedSource: SourceFile;
   readonly roots: ReadonlySet<string>;
   readonly errors: readonly ProgramError[];
   readonly resolve: (from: string, specifier: string) => string | undefined;
@@ -67,9 +77,9 @@ export function locateProgramErrors(input: {
   const written = (message: string): string => {
     if (renames === undefined) {
       const found = new Map<string, string>();
-      const visit = (node: ts.Node): void => {
-        if (ts.isIdentifier(node)) {
-          const parent = node.parent as ts.Node & { readonly name?: ts.Node };
+      const visit = (node: Node): void => {
+        if (isIdentifier(node)) {
+          const parent = node.parent as Node & { readonly name?: Node };
           if (parent.name !== node || !declaresModuleName(parent)) return;
           const m = linked.map(node.getStart(linkedSource), node.getEnd());
           const text = m?.file.sourceFile.text.slice(m.start, m.end);
@@ -77,7 +87,7 @@ export function locateProgramErrors(input: {
             found.set(node.text, text);
           return;
         }
-        ts.forEachChild(node, visit);
+        node.forEachChild(visit);
       };
       visit(linkedSource);
       renames = found;

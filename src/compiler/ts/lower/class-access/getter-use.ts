@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { Node, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { LoweringScope } from '../../context.js';
@@ -11,8 +11,8 @@ export function destructuredGetter(
   struct: string,
   field: string,
   base: Expr,
-  at: ts.Node,
-  sourceFile: ts.SourceFile,
+  at: Node,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined | 'none' {
@@ -49,9 +49,9 @@ export function getterInChain(e: Expr): ClassFunction | undefined {
 }
 
 export function refuseWriteThroughGetter(
-  node: ts.Node,
+  node: Node,
   cf: ClassFunction,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): void {
   pushDiag(

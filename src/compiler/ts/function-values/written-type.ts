@@ -1,6 +1,8 @@
 // Implements: Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
 
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type { FunctionTypeNode, Node, SourceFile, TypeNode } from 'typescript/ast';
+import { isArrayTypeNode } from 'typescript/ast/is';
 import type { ShaderType } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { makeDiagnostic } from '../diagnostic.js';
@@ -11,13 +13,13 @@ import { authorTypeText } from '../context.js';
 import { functionValueT } from './registry.js';
 
 export function mapFunctionTypeNode(
-  node: ts.FunctionTypeNode,
-  sourceFile: ts.SourceFile,
+  node: FunctionTypeNode,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[] | undefined,
-  mapOne: (type: ts.TypeNode) => ShaderType | undefined,
+  mapOne: (type: TypeNode) => ShaderType | undefined,
 ): ShaderType | undefined {
   const text = node.getText(sourceFile);
-  const refuse = (at: ts.Node, why: string): undefined => {
+  const refuse = (at: Node, why: string): undefined => {
     diagnostics?.push(
       makeDiagnostic(
         sourceFile,
@@ -34,7 +36,7 @@ export function mapFunctionTypeNode(
   for (const p of node.parameters) {
     if (p.type === undefined) return refuse(p, 'each parameter must write its type');
     if (p.dotDotDotToken !== undefined) {
-      if (!ts.isArrayTypeNode(p.type)) {
+      if (!isArrayTypeNode(p.type)) {
         return refuse(p, 'a rest parameter is written "...name: T[]"');
       }
       rest = mapOne(p.type.elementType);
@@ -53,7 +55,7 @@ export function mapFunctionTypeNode(
     params.push(mapped);
     omittable.push(p.questionToken !== undefined);
   }
-  const ret = node.type.kind === ts.SyntaxKind.VoidKeyword ? voidT : mapOne(node.type);
+  const ret = node.type.kind === SyntaxKind.VoidKeyword ? voidT : mapOne(node.type);
   if (ret === undefined) return undefined;
   return functionValueT({
     params,

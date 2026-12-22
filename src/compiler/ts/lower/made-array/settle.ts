@@ -1,5 +1,5 @@
 // Implements: Rule 8.23 (docs/language-design.md; traced in reqs/).
-import type ts from 'typescript';
+import type { Identifier, SourceFile } from 'typescript/ast';
 import type { Expr, FuncDecl, Stmt } from '../../../../core/ir/nodes.js';
 import { u32T, voidT } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
@@ -55,7 +55,7 @@ function withoutResult(body: readonly Stmt[], param: string, result?: Expr): Stm
 function readable(
   stub: FuncDecl,
   made: MadeLowering,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ):
   | {
@@ -106,7 +106,7 @@ function readable(
 
 function quietRepeats(
   stub: FuncDecl,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): void {
   for (const node of nodesSaidOnce(stub)) {
@@ -135,7 +135,7 @@ function sharing(
 
 export function settleMadeArray(
   stub: FuncDecl,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): void {
   quietRepeats(stub, sourceFile, diagnostics);
@@ -162,7 +162,7 @@ export function settleMadeArray(
     ...shared,
     param: made.param,
     count,
-    shown: (made.decl.name as ts.Identifier).text,
+    shown: (made.decl.name as Identifier).text,
     element: made.element,
     ...(read.length !== undefined ? { length: read.length } : {}),
     ...(read.capacity !== undefined ? { capacity: read.capacity } : {}),

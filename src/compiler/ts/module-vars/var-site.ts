@@ -1,3 +1,3 @@
-import type ts from 'typescript';
+import type { PropertyDeclaration, VariableDeclaration } from 'typescript/ast';
 
-export type VarSite = ts.VariableDeclaration | ts.PropertyDeclaration;
+export type VarSite = VariableDeclaration | PropertyDeclaration;
