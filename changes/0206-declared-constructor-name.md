@@ -82,7 +82,7 @@ What does not change:
   (`f32_`), so `f32` stays the type in WGSL.
 - A declaration that is no function. `const f32 = 3.; f32(2.)` gives 2 with no diagnostic today, and
   TypeScript refuses it as not callable. `const fract = 3.; fract(2.5)` has the same gap, so it is no
-  matter of constructors. It is a separate defect against OD-13. No issue number is assigned yet.
+  matter of constructors. It is a separate defect against OD-13. Issue #2659 holds it.
 
 ## Why
 
@@ -229,7 +229,7 @@ first. The direction holds.
 | M2. The line "Derives from", the requirement and one diagnostic text change too.                            | Fixed: What it touches.                                                       |
 | M3. A wrapper loses the builtin in its own body, and remedies name the author's function.                   | Kept as a cost, recorded. A remedy is not offered where the name is declared. |
 | M4. The review ran after the owner's answer.                                                                | Kept: recorded under Owner's decisions. The open findings go to the owner.    |
-| N1. `const f32 = 3.; f32(2.)` gives 2 with no word.                                                         | Kept outside: a separate defect, reported.                                    |
+| N1. `const f32 = 3.; f32(2.)` gives 2 with no word.                                                         | Kept outside: a separate defect, #2659.                                       |
 | N2, N3, N4, N6, N7. Signatures, the record of 0029, the pull request, the tests and one more contradiction. | Fixed.                                                                        |
 | N5. The downstream repositories were not searched.                                                          | Open: this session cannot read them (below).                                  |
 
