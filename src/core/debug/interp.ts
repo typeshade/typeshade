@@ -42,6 +42,7 @@ import { treeCombine, type LoopReduction, type TreeLoop } from '../passes/parall
 import type { StepFrame, StepCtx, Step, Signal } from './interp/types.js';
 import { rootName, whole, markStub } from './interp/stub-marks.js';
 import { setSlot, setElementSlot, setColumn, isMemoryRoot } from './interp/memory-writes.js';
+import { journaledPlace } from './interp/journaled-place.js';
 import { declaredTypes } from './interp/declared-types.js';
 import {
   isColumnElement,
@@ -152,13 +153,12 @@ export function* evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: StepCtx): St
       // Why: an `inout` argument that is a field or an element is resolved once, read there and
       // written back there, as the oracle's `storeBack` does (Rule 8.25).
       const inoutOf = ctx.decls.get(e.fn)?.params;
-      const places: ({ readonly set: (v: CpuValue) => void } | undefined)[] = [];
+      const places: (Place | undefined)[] = [];
       for (const [i, a] of e.args.entries()) {
         const before = ctx.stubHits;
-        if (inoutOf?.[i]?.mode === 'inout' && (a.op === 'member' || a.op === 'index')) {
-          const place = yield* refOf(a, env, ctx);
-          places[i] = place;
-          args.push(place.get());
+        const placed = a.op === 'member' || a.op === 'index' || isMemoryRoot(rootName(a), env, ctx);
+        if (inoutOf?.[i]?.mode === 'inout' && placed) {
+          args.push((places[i] = journaledPlace(yield* refOf(a, env, ctx), a, env, ctx)).get());
         } else args.push(yield* evalExpr(a, env, ctx));
         argStubbed.push(ctx.stubHits > before);
       }
@@ -207,9 +207,9 @@ export function* evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: StepCtx): St
         for (const [i, p] of decl.params.entries()) {
           const arg = e.args[i];
           if (p.mode !== 'inout' || arg === undefined) continue;
-          if (arg.op === 'varref' || arg.op === 'param') {
-            yield* setLValue(arg, returned[i] as CpuValue, env, ctx);
-          } else places[i]?.set(returned[i] as CpuValue);
+          const place = places[i];
+          if (place === undefined) yield* setLValue(arg, returned[i] as CpuValue, env, ctx);
+          else place.set(returned[i] as CpuValue);
         }
         return value;
       }
