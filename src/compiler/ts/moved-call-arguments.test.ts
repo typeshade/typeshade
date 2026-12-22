@@ -109,6 +109,13 @@ describe('an argument that a function takes by reference (Rule 7.9, #2746)', () 
       'TS8099',
       lost('sum(n > 1. ? ga : gb, both())'),
     );
+    const write =
+      'let gb: array<f32, 2> = [3., 4.]; function write(): f32 { ga[0] = 9.; return 1.; }';
+    bothRefuse(
+      program('out[0] = sum(select(gb, ga, n < 1.), write());', write),
+      'TS8099',
+      lost('sum(select(gb, ga, n < 1.), write())'),
+    );
     bothRefuse(program('out[0] = sum(ga, swap());\n out[1] = sum(ga, swap());', swap), 'TS8099', [
       lost('sum(ga, swap())'),
       lost('sum(ga, swap())'),
@@ -118,6 +125,9 @@ describe('an argument that a function takes by reference (Rule 7.9, #2746)', () 
   it('a write after the replacement goes to the new object, so the old one is copied', () => {
     const reset = 'function reset(): f32 { ga = [0., 0.]; ga[1] += 9.; return 1.; }';
     gives('out[0] = sum(ga, reset());', 1 + 2 + 1, reset);
+    const maybeReset =
+      'function reset(): f32 { if (ga[0] > 0.) { ga = [0., 0.]; ga[1] += 9.; } return 1.; }';
+    gives('out[0] = sum(ga, reset());', 1 + 2 + 1, maybeReset);
   });
 
   it('an array that a later argument replaces is the one from before the call', () => {

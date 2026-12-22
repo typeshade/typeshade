@@ -36,6 +36,13 @@ const isInside = (p: Path, made: Path): boolean =>
   p.steps.length > made.steps.length &&
   made.steps.every((step, i) => step !== ANY_ELEMENT && step === p.steps[i]);
 
+function blocksOf(s: Stmt): readonly (readonly Stmt[])[] {
+  if (s.s === 'if') return [...s.arms.map((a) => a.body), s.elseBody ?? []];
+  if (s.s === 'for') return [[s.init], s.body, [s.update]];
+  if (s.s === 'switch') return [...s.cases.map((c) => c.body), s.defaultBody ?? []];
+  return [];
+}
+
 export type StoresOf = ReadonlyMap<string, readonly Path[]>;
 
 function storesIn(
@@ -78,13 +85,12 @@ export function storesOfFunctions(
     const follow = (body: readonly Stmt[], before: readonly Path[]): void => {
       const made = [...before];
       for (const s of body) {
-        const inner: Stmt[] = [];
         eachStmtExpr(
           s,
           (e) => storesIn(e, by, functions, (p) => add(p, made)),
-          (b) => inner.push(b),
+          () => {},
         );
-        for (const b of inner) follow([b], made);
+        for (const block of blocksOf(s)) follow(block, made);
         if (s.s !== 'assign' && s.s !== 'assignOp') continue;
         const target = pathOf(s.target);
         add(target, made);

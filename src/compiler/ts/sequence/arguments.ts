@@ -37,14 +37,13 @@ function objectsIn(e: Expr, fn: Fn): Objects {
   if (isPlace(e)) return { places: [e], settled: true };
   if (isConstant(e)) return { places: [], settled: true };
   if (e.op === 'construct' && optionalInner(e.type) !== undefined) return objectsIn(e.args[0]!, fn);
-  if (e.op !== 'select' || isOrderedSelect(e) || e.cond.type.kind === 'vec')
-    return { places: [], settled: false };
+  if (e.op !== 'select') return { places: [], settled: false };
   const arms = [e.ifTrue, e.ifFalse];
   const inside = arms.map((arm) => objectsIn(arm, fn));
   const runs = arms.some((arm) => hasWrite(arm, fn) || pendingIn(arm, fn).length > 0);
   return {
     places: inside.flatMap((o) => o.places),
-    settled: !runs && inside.every((o) => o.settled),
+    settled: !runs && !isOrderedSelect(e) && inside.every((o) => o.settled),
   };
 }
 
