@@ -1,6 +1,6 @@
 // Verifies: Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
 import { describe, expect, it } from 'bun:test';
-import { bothRefuse, bothTake } from '../../../testing/both-halves.js';
+import { bothTake } from '../../../testing/both-halves.js';
 import { compileModule } from '../../../core/oracle.js';
 import { compileModuleJs } from '../../../core/cpu-codegen.js';
 
@@ -76,12 +76,16 @@ function go(k: f32): f32 {
       [4, 9, -4, 1],
     );
   });
-  it('a method with a default parameter, read where no function type is written, says so', () => {
-    bothRefuse(
-      `${head}class K { m(a: f32, b: f32 = 2.): f32 { return a * b; } }
-@fragment export function fs(): vec4 { const o = new K(); const g = o.m; return vec4(g(2.), 0., 0., 1.); }`,
-      'TS8099',
-      '"o.m" has an optional, default or rest parameter, so its function type has one, and that type is not supported yet (change 0162): hand it where a function type that names the parameters it is called with is written, such as "(a: f32) => f32".',
+  it('a method with a default or optional parameter, read where no function type is written, is a function value', () => {
+    agrees(
+      `class K { m(a: f32, b: f32 = 2.): f32 { return a * b; } n(a: f32, b?: f32): f32 { return b === undefined ? a : a - b; } }
+@fragment export function fs(): vec4 {
+  const o = new K();
+  const g = o.m;
+  const h = o.n;
+  return vec4(g(2.), g(2., 5.), h(3.) + h(3., 1.), 1.);
+}`,
+      [4, 10, 5, 1],
     );
   });
 });

@@ -154,8 +154,13 @@ describe('a list form that converts nothing ends no origin (Rule 5.1)', () => {
     );
   });
 
-  it('refuses a division of the first element, under an f32()', () => {
-    bothRefuse(program('return f32(r[0] / 7);'), 'TS8003', unproved('/', 'i32', 'i32'));
+  it('refuses a division of the first element, under an f32(), and names no truncating edit (#1446)', () => {
+    bothRefuse(
+      program('return f32(r[0] / 7);'),
+      'TS8003',
+      'The compiler cannot prove that the u32 bits and the TypeScript value of "r[0]" agree, so ' +
+        'the "/" does not say which value it means.',
+    );
   });
 
   it('refuses a max() over the first element', () => {
