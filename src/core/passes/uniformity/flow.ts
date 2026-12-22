@@ -1,7 +1,7 @@
-import type { Stmt } from '../../ir/nodes.js';
+import type { Expr, Stmt } from '../../ir/nodes.js';
 import { eachStmtExpr } from '../../ir/visit.js';
 import type { ShaderType } from '../../ir/types.js';
-import type { Via, Exit } from './types.js';
+import type { Env, Exit, Flow, Known, Via } from './types.js';
 import { degrade, mergeEnv } from './lattice.js';
 
 export function joinExit(a: Exit | undefined, b: Exit | undefined): Exit | undefined {
@@ -26,4 +26,16 @@ export function writesIn(stmts: readonly Stmt[]): number {
 
 export function pickedBySelect(t: ShaderType): boolean {
   return t.kind === 'scalar' || t.kind === 'vec' || t.kind === 'f64';
+}
+
+// Why: the object that a lifted closure writes is a `param` of it, where a function writes its own
+// parameter as a `varref`.
+export const isCaptured = (target: Expr): boolean =>
+  target.op === 'member' || target.op === 'index' ? isCaptured(target.base) : target.op === 'param';
+
+export function bind(flow: Flow, name: string, value: Known | undefined): Env {
+  const next = new Map(flow.env);
+  if (value === undefined) next.delete(name);
+  else next.set(name, value);
+  return next;
 }
