@@ -105,6 +105,17 @@ return vec4(dpdx(k * v.uv.y), k, v.uv.x, 1.);`,
     '',
   ],
   [
+    'a switch that an if leaves where no later statement writes the operand',
+    `let k = 1.;
+let j = 0.;
+${RETURNS}switch (i32(v.uv.y)) {
+  case 0: { k = k + 5.; if (v.uv.x > 0.3) { k = k * 2.; break; } j = 1.; break; }
+  default: { if (v.uv.x > 0.3) { break; } j = 2.; }
+}
+return vec4(dpdx(k * v.uv.y), k, j, 1.);`,
+    '',
+  ],
+  [
     'a variable of a helper',
     `const k = 1.;
 ${RETURNS}return vec4(slope(v.uv.y), v.uv.x, k, 1.);`,
@@ -183,6 +194,27 @@ function get(): f32 { return load(acc); }
     ).toEqual([]);
   });
 
+  it('a load behind the only derivative, which a helper takes', () => {
+    const slope =
+      'function slope(q: texture_storage_2d<"r32float", "read_write">, x: f32): f32 { return dpdx(textureLoad(q, vec2i(0, 0)).x * x); }\n';
+    const said = refusals(`${STORE}return vec4(slope(acc, v.uv.x));`, `${ACC}${slope}`);
+    expect(said).toHaveLength(1);
+    expect(said[0]).toContain('its operand reads "acc", which the branch writes.');
+  });
+
+  it('takes the layer count of a written storage array', () => {
+    const layers = 'declare const pile: texture_storage_2d_array<"r32float", "read_write">;\n';
+    expect(
+      refusals(
+        `if (v.uv.x > 0.6) { return vec4(0.); }
+textureStore(pile, vec2i(0, 0), 0, vec4(1.));
+const c = f32(textureNumLayers(pile)) * v.uv.x;
+return vec4(dpdx(c), c, 0., 1.);`,
+        layers,
+      ),
+    ).toEqual([]);
+  });
+
   const SIZES: readonly (readonly [string, string])[] = [
     ['a helper that takes the texture', 'const c = size(acc) * v.uv.x;'],
     ['two helpers', 'const c = sizeOfAcc() * v.uv.x;'],
@@ -229,11 +261,17 @@ if (v.uv.x > 0.6) { return vec4(0.); }
     );
   });
 
-  it('a switch that an if leaves early', () => {
+  it.each([
+    ['in the case', 'k = 2.; if (v.uv.x > 0.3) { break; } k = 3.; break;'],
+    [
+      'inside another if',
+      'k = 2.; if (v.uv.x > 0.1) { if (v.uv.x > 0.3) { break; } k = 3.; } break;',
+    ],
+  ])('a switch that an if leaves before a later assignment %s', (_label, clause) => {
     const said = refusals(
       `let k = 1.;
 if (v.uv.x > 0.6) { return vec4(0.); }
-switch (i32(v.uv.y)) { case 0: { k = 2.; if (v.uv.x > 0.3) { break; } k = 3.; break; } default: { k = 5.; } }
+switch (i32(v.uv.y)) { case 0: { ${clause} } default: { k = 5.; } }
 return vec4(dpdx(k * v.uv.y), k, 0., 1.);`,
       '',
     );
