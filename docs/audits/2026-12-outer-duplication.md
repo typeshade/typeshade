@@ -288,7 +288,7 @@ No reproduction ran on a GPU or in a browser: the CPU RHI, the fake WebGL2 conte
 - Sites: `src/runtime/runtime.ts:356-358` (`texture` keeps no list), `:470-474` (`destroy`). The
   sibling that is right: `src/runtime/device.ts:311` (`#textures`), `:459`, `:560-561`.
 - Reproduction (script `rtdestroy-tex.ts`): two `rt.texture(…)`, then `rt.destroy()`: 0 calls of
-  `destroyTexture`. The doc comment of `Runtime.destroy` says "Release what the runtime made".
+  `destroyTexture`. The doc comment of `destroy` of the program runtime (removed from the exports by change 0174) said "Release what the runtime made".
 - Canonical owner: `RuntimeImpl`, with the pattern of `DeviceImpl`.
 - Public export touched: no. Effort: S. Route: a bug fix that needs no proposal.
 
@@ -340,7 +340,7 @@ No reproduction ran on a GPU or in a browser: the CPU RHI, the fake WebGL2 conte
   encoder A records; `await rt.submit(A)`; encoder C records with `scale = 100`;
   `rt.submit(B, C)`. Observed: the output of B is `[100, 100, 100, 100]`. Expected:
   `[10, 10, 10, 10]`. `submit(A)` gave the uniform buffer of B to the free list, and C took it.
-- Behaviour that must survive: `Runtime.submit(...encoders)` takes encoders of the host (Rule
+- Behaviour that must survive: `submit(...encoders)` of the program runtime (now `Device.submit`, change 0174) takes encoders of the host (Rule
   11.17); a pooled buffer returns after the work is done; a frame keeps its own list.
 - Canonical owner: `RuntimeImpl.recording()` of `src/runtime/runtime.ts:414`, with one list for
   each native encoder, as a frame has.
@@ -394,8 +394,8 @@ No reproduction ran on a GPU or in a browser: the CPU RHI, the fake WebGL2 conte
 
 - Question: A, C. Classification: suspected defect at one edge; reproduced with a fake device. A
   real `GPUDevice` reports its limits.
-- Sites: `src/runtime/runtime/device-limits.ts:53-70` (`checkDeviceLimits` returns when the device
-  reports no limit), `:4-25` (`requestLimits`, the same return);
+- Sites, removed by change 0174: `src/runtime/runtime/device-limits.ts:53-70` (the device check returned when the device
+  reported no limit), `:4-25` (the adapter check, the same return);
   `src/runtime/device.ts:909-929` (`checkCapabilities` has no such return).
 - Reproduction (script `limits-edge.ts`): with `limits = { maxBindGroups: 4 }`, `createRuntime`
   accepts and `createDevice` throws `"maxBindGroups" is not a limit this device reports.`

@@ -18,8 +18,8 @@ export const DEVICE_CREATORS_ROWS: readonly Row[] = [
     covers: ['GPUDevice.createTexture'],
     evidence:
       'src/runtime/resources.ts#TextureImpl~"createTexture"; src/runtime/gl.ts#GlRuntimeImpl.texture; src/rhi/webgl2/texture-ops.ts#createGlTexture',
-    webgpu: typed('journeys/engine/engine.mjs', 'rt.texture()'),
-    webgl2: typed('scripts/compile-gate.ts', 'rt.texture()'),
+    webgpu: typed('journeys/engine/engine.mjs', 'device.texture()'),
+    webgl2: typed('scripts/compile-gate.ts', 'device.texture()'),
   },
   {
     table: 'A',
@@ -28,8 +28,8 @@ export const DEVICE_CREATORS_ROWS: readonly Row[] = [
     covers: ['GPUDevice.createSampler'],
     evidence:
       'src/runtime/resources.ts#SamplerImpl; src/rhi/webgpu/texture-ops.ts#createSampler; src/runtime/gl.ts#GlRuntimeImpl.sampler; src/runtime/gl-draw/sampler.ts#GlSamplerImpl',
-    webgpu: typed('journeys/engine/engine.mjs', 'rt.sampler()'),
-    webgl2: typed('scripts/compile-gate.ts', 'rt.sampler()'),
+    webgpu: typed('journeys/engine/engine.mjs', 'device.sampler()'),
+    webgl2: typed('scripts/compile-gate.ts', 'device.sampler()'),
   },
   {
     table: 'A',
@@ -137,16 +137,16 @@ export const DEVICE_CREATORS_ROWS: readonly Row[] = [
     name: '`GPUDevice.createCommandEncoder()`',
     covers: ['GPUDevice.createCommandEncoder'],
     evidence: 'src/runtime/runtime.ts#RuntimeImpl.load; src/runtime/gl.ts#GlFrameImpl.encoder',
-    webgpu: typed('src/runtime/runtime.test.ts', 'rt.frame()'),
-    webgl2: refused('Rule 11.11', 'rt.frame()', 'the WebGL2 tier refuses a GPUCommandEncoder'),
+    webgpu: typed('src/runtime/runtime.test.ts', 'device.frame()'),
+    webgl2: refused('Rule 11.11', 'device.frame()', 'the WebGL2 tier refuses a GPUCommandEncoder'),
   },
   {
     table: 'A',
     kind: 'WebGPU interface member',
     name: '`GPUDevice.createRenderBundleEncoder()`',
     covers: ['GPUDevice.createRenderBundleEncoder'],
-    evidence: 'src/runtime/runtime.ts#Runtime.device',
-    webgpu: raw('Runtime.device', 'rt.device'),
+    evidence: 'src/runtime/device/types.ts#Device.native',
+    webgpu: raw('Device.native', 'device.native'),
     webgl2: gap(
       1,
       'not supported yet on the WebGL2 tier: the runtime can record the draws of a bundle and replay them in each pass',
@@ -159,10 +159,10 @@ export const DEVICE_CREATORS_ROWS: readonly Row[] = [
     name: '`GPUDevice.createQuerySet()`',
     covers: ['GPUDevice.createQuerySet'],
     evidence:
-      'src/runtime/runtime.ts#Frame.encoder|RenderPass.raw; src/runtime/runtime.ts#Runtime.device; src/runtime/gl.ts#GlFrameImpl.record|GlFrameImpl.submit',
+      'src/runtime/runtime.ts#Frame.encoder|RenderPass.raw; src/runtime/device/types.ts#Device.native; src/runtime/gl.ts#GlFrameImpl.record|GlFrameImpl.submit',
     webgpu: andGap(
       raw(
-        'Runtime.device',
+        'Device.native',
         'the host creates the query set on the runtime device, and its own pass uses it',
       ),
       4,

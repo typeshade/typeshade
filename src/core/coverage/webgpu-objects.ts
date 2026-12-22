@@ -13,7 +13,7 @@
 //   with a program of the runtime, through that hatch and with no change to the shader. Either the
 //   capability takes effect on a draw, a dispatch or a submit that the runtime makes, or the host
 //   reads it from an object the hatch gives (the device loss, and the size, usage, map state and write
-//   mapping of a host buffer). A query set made on `Runtime.device` is raw: the host's own pass records the
+//   mapping of a host buffer). A query set made on `Device.native` is raw: the host's own pass records the
 //   runtime's draws with `RenderPipeline.draw`. The typed spelling a raw cell lacks is a sub-gap
 //   (`andGap`) of the group that fits.
 // - `gap` names its group of GAP_GROUPS and, where one exists, its issue. A hatch can reach the
@@ -29,7 +29,7 @@
 // - `refused` and `planned` name a rule or a proposal.
 //
 // A canvas context is configured by the host with the device it passes in, through
-// `createRuntime({ device })`. It is not an escape hatch of Rule 11.17. A raw cell has no sub-gap
+// `createDevice({ device })`. It is not an escape hatch of Rule 11.17. A raw cell has no sub-gap
 // when no gap group names the part it lacks: the debug labels (`GPUDebugCommandsMixin`), the render
 // bundles, the buffer size, usage, map state and write mapping (`GPUBuffer.size`,
 // `GPUBuffer.usage`, `GPUBuffer.mapState`, `GPUMapMode.WRITE`, `GPUBufferUsage.MAP_WRITE`), and the
