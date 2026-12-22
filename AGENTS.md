@@ -181,8 +181,8 @@ Each directory below has its own `AGENTS.md`. Read the nearest one before you ch
   in the `runtime bundle boundary` step of the `source and policy checks` job (`quality`). The
   required check `typecheck + unit` needs that job and fails when it does not succeed.
   The ceiling of each number in `scripts/bundle-ceiling.json` is its size at the start of a
-  milestone plus 3%. Only `bun run bake:bundle-ceiling` writes that file, at the end of a
-  milestone. Inside the ceiling, any pull request raises a budget to the measured number and no
+  milestone plus 3%. Only `bun run bake:bundle-ceiling` writes those numbers, at the end of a
+  milestone; `exceptions` holds a rise that the owner approved, until then. Inside the ceiling, any pull request raises a budget to the measured number and no
   more, and its `CHANGELOG.md` entry gives the bytes. A budget over its ceiling goes to the owner,
   or waits for the reset (`CLAUDE.md`, Merging).
 - `bun run gate:compile`: every registered example emitted and compiled, a function declared
