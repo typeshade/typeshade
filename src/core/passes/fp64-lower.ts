@@ -55,6 +55,7 @@ import { recordShapes, type LowerCtx } from './fp64-lower/context.js';
 import { pairLit } from './fp64-lower/pair.js';
 import { lowerExpr } from './fp64-lower/expr.js';
 import { lowerStmt } from './fp64-lower/stmt.js';
+import { unroundedNames } from './fp64-lower/unrounded-names.js';
 export { foldGuardChain, hoistGuardFetch } from './fp64-lower/guard.js';
 
 const WORDS = '_f64w';
@@ -71,14 +72,16 @@ const WORDS = '_f64w';
  *  forms. A builtin that reads the bits or the format of an f32 throws, and so does a subgroup
  *  operation; narrow the operand to f32 first when you need one.
  *
- *  Two kinds of multiply take a cheaper form. `x * x`, when `x` has no side effect, is
- *  `df64_sqr(x)`, the multiply specialised to one operand. A multiply by a power-of-two
- *  literal, or a divide by such a literal, scales the two words of the pair by an f32 literal,
- *  which is exact barring overflow and underflow. A scale that can grow the value (|s| > 1) is
- *  two f32 multiplies where it is an operand of `+ - * /` and `x` is computed at run time.
- *  Elsewhere it is a call of `df64_scale`, which gives an infinity the low word 0, and which
- *  WGSL never evaluates while it creates the shader, where a constant that overflows is an
- *  error.
+ *  Three kinds of multiply take a cheaper form. `x * x`, when `x` has no side effect, is
+ *  `df64_sqr(x)`, the multiply specialised to one operand. On the `'float'` flavour a product
+ *  that is a term of a `+` or a `-` leaves its last rounding to the sum: `a * b + c` is
+ *  `df64_sum(df64_product(a, b), c)`. A local that holds only such products, and that only sums
+ *  read, holds them unrounded too. A multiply by a power-of-two literal, or a divide by such a
+ *  literal, scales the two words of the pair by an f32 literal, which is exact barring overflow
+ *  and underflow. A scale that can grow the value (|s| > 1) is two f32 multiplies where it is an
+ *  operand of `+ - * /` and `x` is computed at run time. Elsewhere it is a call of `df64_scale`,
+ *  which gives an infinity the low word 0, and which WGSL never evaluates while it creates the
+ *  shader, where a constant that overflows is an error.
  *
  *  When an injected helper reads the runtime guard, the pass also declares the `_fp64` guard
  *  binding at group 0, first index past the module's own group-0 bindings. Declare
@@ -140,6 +143,8 @@ export function fp64Lower(m: ModuleDecl, opts?: Fp64LowerOptions): ModuleDecl {
     settlesLoads: !integer,
     computed: new Set(),
     settledWrites: new Set(),
+    joinsProducts: !integer,
+    unrounded: new Set(),
     fresh: () => {
       throw new Error('a module-scope expression writes no lane');
     },
@@ -212,6 +217,7 @@ export function fp64Lower(m: ModuleDecl, opts?: Fp64LowerOptions): ModuleDecl {
     const inFunction = {
       ...ctx,
       ...(ctx.settlesLoads ? settledNames(f, declared, moduleNames) : {}),
+      ...(ctx.joinsProducts ? { unrounded: unroundedNames(f, moduleNames) } : {}),
       fresh: () => freshTemp(WORDS, temps),
     };
     const body = f.body.flatMap((s) => lowerStmt(s, inFunction));

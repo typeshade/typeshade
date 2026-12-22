@@ -31,9 +31,9 @@ import {
   vec2fT,
   f64GuardOne,
 } from '../../ir/index.js';
-import type { Pair, Word } from './pair.js';
+import type { Pair, Word, Words } from './pair.js';
 import { ONE_STEP_PAST, scaledBack, unlessPastRange } from './past-range.js';
-import { factorScales, quotientScale, rootScale } from './range.js';
+import { quotientScale, rootScale, unitScale } from './range.js';
 
 export const one = f64GuardOne() as Word;
 
@@ -60,15 +60,12 @@ export const df64_split = fn('df64_split', { a: f32T }, (p) => {
   return vec2(hi, lo);
 });
 
-export const df64_twoProdInRange = fn('df64_twoProdInRange', { a: f32T, b: f32T }, (p) => {
-  const prod = Let(p.a.mul(p.b));
-  const aS = Let(df64_split({ a: p.a }));
-  const bS = Let(df64_split({ a: p.b }));
-  const e = Let(
-    aS.x.mul(bS.x).sub(prod).add(aS.x.mul(bS.y)).add(aS.y.mul(bS.x)).add(aS.y.mul(bS.y)),
-  );
-  return vec2(prod, e);
-});
+const productOfParts = (prod: Word, a: Words, b: Words): Pair =>
+  vec2(prod, Let(a.x.mul(b.x).sub(prod).add(a.x.mul(b.y)).add(a.y.mul(b.x)).add(a.y.mul(b.y))));
+
+export const df64_twoProdInRange = fn('df64_twoProdInRange', { a: f32T, b: f32T }, ({ a, b }) =>
+  productOfParts(Let(a.mul(b)), Let(df64_split({ a })), Let(df64_split({ a: b }))),
+);
 
 export const df64_twoSqrInRange = fn('df64_twoSqrInRange', { a: f32T }, (p) => {
   const prod = Let(p.a.mul(p.a));
@@ -84,14 +81,14 @@ export const df64_twoSqrInRange = fn('df64_twoSqrInRange', { a: f32T }, (p) => {
   return vec2(prod, e);
 });
 
+// Why: a device that flushes subnormals loses the low part of a tiny factor. So the second factor takes
+// the power of two of the first, and is as large as the product. Where the product is tiny too, the high
+// part is read back from the lost low part, and the product keeps its high word.
 export const df64_twoProd = fn('df64_twoProd', { a: f32T, b: f32T }, (p) => {
-  const scale = factorScales(p.a, p.b);
-  return scale.back(df64_twoProdInRange({ a: p.a.mul(scale.a), b: p.b.mul(scale.b) }));
-});
-
-export const df64_twoSqr = fn('df64_twoSqr', { a: f32T }, (p) => {
-  const scale = factorScales(p.a, p.a);
-  return scale.back(df64_twoSqrInRange({ a: p.a.mul(scale.a) }));
+  const { down, up } = unitScale(p.a);
+  const [a, b] = [Let(p.a.mul(down)), Let(p.b.mul(up))];
+  const low = Let(df64_split({ a: b }).y);
+  return productOfParts(Let(a.mul(b)), Let(df64_split({ a })), { x: Let(b.sub(low)), y: low });
 });
 
 export const df64_addInRange = fn('df64_addInRange', { a: vec2fT, b: vec2fT }, ({ a, b }) => {
@@ -111,7 +108,7 @@ export const opaqueZero = (): Word => bitcastF32(bitcastU32(f32(0)));
 // before an operation that cancels. A sum with a zero that the driver does not know computes the
 // word again, and no test can run those drivers.
 export const df64_settle = fn('df64_settle', { a: vec2fT }, ({ a }) =>
-  df64_add({ a, b: vec2(opaqueZero(), opaqueZero()) }),
+  unlessPastRange(df64_addInRange({ a, b: vec2(opaqueZero(), opaqueZero()) }), a.x),
 );
 
 export const df64_scale = fn('df64_scale', { a: vec2fT, by: f32T }, ({ a, by }) =>
@@ -144,7 +141,7 @@ export const df64_sqrInRange = fn('df64_sqrInRange', { a: vec2fT }, ({ a }) =>
 );
 
 export const df64_sqr = fn('df64_sqr', { a: vec2fT }, ({ a }) => {
-  const square = Let(df64_twoSqr({ a: a.x }));
+  const square = Let(df64_twoSqrInRange({ a: a.x }));
   return unlessPastRange(plusTwice(square, a), square.x.mul(2.0));
 });
 

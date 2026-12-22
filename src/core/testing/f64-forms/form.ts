@@ -55,6 +55,7 @@ export const signedPowersFrom =
   (low: number, high: number): Sampler =>
   (random) =>
     sign(random) * powersFrom(low, high)(random);
+export const UNIT_SIZED: Sampler = (random) => sign(random) * between(0.25, 4)(random);
 export const wholeBelow =
   (limit: number): Sampler =>
   (random) =>

@@ -54,7 +54,8 @@ float df64_narrow(vec2 a) {
 
 vec2 df64_settle(vec2 a, float _fp64_g) {
   float _cse0 = uintBitsToFloat(floatBitsToUint(0.0));
-  return df64_add(a, vec2(_cse0, _cse0), _fp64_g);
+  vec2 _v0 = df64_addInRange(a, vec2(_cse0, _cse0), _fp64_g);
+  return mix(vec2(a.x, 0.0), _v0, bvec2(((floatBitsToUint(_v0.x) & 2147483647u) < 2139095040u)));
 }
 
 vec2 df64_sub(vec2 a, vec2 b, float _fp64_g) {

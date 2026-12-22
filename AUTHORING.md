@@ -2887,12 +2887,15 @@ export function shade(world: f64, camera: f64): f32 {
 }
 ```
 
-Two f64 multiplies cost less, with nothing to write differently. `x * x` is a square, about a
-quarter cheaper than a general multiply, as long as computing `x` has no side effect, such as a
-call that writes a storage binding. A multiply or a divide by a power-of-two literal, `2.0`,
-`0.5` or `-4.0`, scales the two f32 words, which is exact barring overflow and underflow: two f32
-operations, none for `1.0`, and a sign change for `-1.0`. A scale by more than 1 whose result is
-stored, compared or returned takes four more, which test it for the end of the range.
+Three f64 multiplies cost less, with nothing to write differently. `x * x` is a square, about a
+third cheaper than a general multiply, as long as computing `x` has no side effect, such as a
+call that writes a storage binding. A product that is added or subtracted, as in `a * b + c` and
+`s += a * b`, leaves its last rounding to the sum, so the two together cost about a third less. A
+`const` between the two changes nothing, as long as only sums read it. A multiply or a divide by
+a power-of-two literal, `2.0`, `0.5` or `-4.0`, scales the two f32 words, which is exact barring
+overflow and underflow: two f32 operations, none for `1.0`, and a sign change for `-1.0`. A scale
+by more than 1 whose result is stored, compared or returned takes four more, which test it for
+the end of the range.
 
 One example in the gallery, `examples/gallery/fp64-lane-stripes/fp64-lane-stripes.shade.ts`, runs one formula on both
 types side by side, and shows the f32 half collapsing to a flat field while the f64 half

@@ -9,6 +9,12 @@ const BODIES: Readonly<Record<string, readonly [body: string, expected: number]>
   square: ['f64(x * 1e30) * f64(x * 1e30)', Infinity],
   sum: ['f64(x * 7.5e37) + f64(x * 7.5e37)', Infinity],
   difference: ['f64(x * -7.5e37) - f64(x * 7.5e37)', -Infinity],
+  sum_of_products: ['f64(x * 5e18) * f64(x * 2.5e18) + f64(x * 2.5e18) * f64(x * 5e18)', Infinity],
+  sum_with_a_product: ['f64(x * 7.5e37) + f64(x * 5e18) * f64(x * 2.5e18)', Infinity],
+  difference_of_products: [
+    'f64(x * -5e18) * f64(x * 2.5e18) - f64(x * 2.5e18) * f64(x * 5e18)',
+    -Infinity,
+  ],
   quotient: ['f64(1e38) / f64(x * 2.5e-11)', Infinity],
   by_zero: ['f64(x) / f64(x - x)', Infinity],
   negative_by_zero: ['f64(-x) / f64(x - x)', -Infinity],
@@ -22,6 +28,14 @@ const BODIES: Readonly<Record<string, readonly [body: string, expected: number]>
   vector_product_beside: [
     '(vec3f64(f64(1e38), f64(x), f64(x)) * vec3f64(f64(x), f64(x), f64(x))).z',
     16,
+  ],
+  vector_sum_of_products: [
+    '(vec2f64(f64(x), f64(x * 5e18)) * vec2f64(f64(x), f64(x * 2.5e18)) + vec2f64(f64(x), f64(x * 7.5e37))).y',
+    Infinity,
+  ],
+  vector_sum_of_products_beside: [
+    '(vec2f64(f64(x), f64(x * 5e18)) * vec2f64(f64(x), f64(x * 2.5e18)) + vec2f64(f64(x), f64(x * 7.5e37))).x',
+    20,
   ],
   vector_quotient: ['(vec2f64(f64(1e38), f64(x)) / vec2f64(f64(x * 2.5e-11), f64(x))).x', Infinity],
   vector_quotient_beside: ['(vec2f64(f64(1e38), f64(x)) / vec2f64(f64(x * 2.5e-11), f64(x))).y', 1],
@@ -41,6 +55,8 @@ const ON_AN_INFINITY: Readonly<Record<string, readonly [body: string, expected: 
   then_finite: ['f64(1e38) * f64(x) + f64(x)', Infinity],
   mixed: ['mix(f64(x), f64(1e38) * f64(x), 0.5)', Infinity],
   no_value: ['f64(1e38) * f64(x) - f64(1e38) * f64(x)', NaN],
+  less_a_product: ['f64(x) - f64(1e38) * f64(x)', -Infinity],
+  product_of_zero_and_infinity: ['f64(x - x) * (f64(1e38) * f64(x)) + f64(x)', NaN],
   times_zero: ['f64(1e38) * f64(x) * f64(x - x)', NaN],
   in_a_dot: ['dot(vec2f64(f64(1e38) * f64(x), f64(x)), vec2f64(f64(x), f64(x)))', Infinity],
 };
@@ -150,6 +166,7 @@ describe('a sum and a product next to the largest f32', () => {
 export function sum${PAIR} { return f32(${A} + ${B}); }
 export function product${PAIR} { return f32(${A} * ${B}); }
 export function square${PAIR} { const a = ${A}; return f32(a * a); }
+export function twice_product${PAIR} { const a = ${A}; const b = ${B}; return f32(a * b + b * a); }
 export function sum_lane${PAIR} { return f32((vec2f64(${one}, ${A}) + vec2f64(${one}, ${B})).y); }
 export function product_lane${PAIR} { return f32((vec2f64(${one}, ${A}) * vec2f64(${one}, ${B})).y); }
 `).result;
@@ -163,6 +180,16 @@ export function product_lane${PAIR} { return f32((vec2f64(${one}, ${A}) * vec2f6
       return [wanted / b, b];
     },
     square: (wanted) => [Math.sqrt(wanted), Math.sqrt(wanted)],
+    twice_product: (wanted, i) => {
+      const b = (1 + fraction(i)) * 2 ** (i % 100);
+      return [wanted / 2 / b, b];
+    },
+  };
+  const exactOf: Record<string, (x: number, y: number) => number> = {
+    sum: (x, y) => x + y,
+    product: (x, y) => x * y,
+    square: (x, y) => x * y,
+    twice_product: (x, y) => 2 * x * y,
   };
 
   it.each(['float', 'integer'] as const)(
@@ -170,13 +197,13 @@ export function product_lane${PAIR} { return f32((vec2f64(${one}, ${A}) * vec2f6
     (flavor) => {
       const { fns } = compileModule(fp64Lower(module, { flavor }), { precision: 'f32' });
       const seen = { finite: 0, infinite: 0 };
-      for (const name of Object.keys(fns).filter((n) => /^(sum|product|square)/.test(n))) {
+      for (const name of Object.keys(fns).filter((n) => n.replace('_lane', '') in exactOf)) {
         const kind = name.replace('_lane', '');
         for (let i = 0; i < 600; i++) {
           const steps = (i % 33) / 4 - 4.1;
           const [a, b] = operandsOf[kind]!(LARGEST + steps * ulp, i).map(splitF64);
           const [x, y] = [a![0] + a![1], b![0] + b![1]];
-          const exact = Math.fround(kind === 'sum' ? x + y : x * y);
+          const exact = Math.fround(exactOf[kind]!(x, y));
           const got = Math.fround(fns[name]!(...a!, ...b!) as number);
           if (steps > -1.2 && steps < 0.6 && got === Infinity) continue;
           seen[Number.isFinite(exact) ? 'finite' : 'infinite']++;

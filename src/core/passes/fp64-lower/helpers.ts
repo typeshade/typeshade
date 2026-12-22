@@ -14,7 +14,7 @@ import { mapType } from './mapping.js';
 import { lowerStmt } from './stmt.js';
 import { helperCallees } from './usage.js';
 
-const IN_HELPER: LowerCtx = {
+const inHelper = (joinsProducts: boolean): LowerCtx => ({
   used: new Set(),
   vecWidths: new Set(),
   matShapes: new Map(),
@@ -25,18 +25,12 @@ const IN_HELPER: LowerCtx = {
   settlesLoads: false,
   computed: new Set(),
   settledWrites: new Set(),
+  joinsProducts,
+  unrounded: new Set(),
   fresh: () => {
     throw new Error('a df64 helper writes no lane');
   },
-};
-
-const lowered = (d: FuncDecl | undefined): FuncDecl | undefined =>
-  d && {
-    ...d,
-    params: d.params.map((p) => ({ ...p, type: mapType(p.type) })),
-    ret: mapType(d.ret),
-    body: d.body.flatMap((s) => lowerStmt(s, IN_HELPER)),
-  };
+});
 
 interface Helper {
   readonly decl: FuncDecl;
@@ -49,10 +43,12 @@ const WHOLE_POWER = /^df64_pow(\d+)$/;
 
 class HelperLibrary {
   readonly #leaves: ReadonlyMap<string, FuncDecl> | undefined;
+  readonly #ctx: LowerCtx;
   readonly #made = new Map<string, Helper>();
 
   constructor(leaves?: ReadonlyMap<string, FuncDecl>) {
     this.#leaves = leaves;
+    this.#ctx = inHelper(leaves === undefined);
   }
 
   readonly guarded = (name: string): boolean => this.#made.get(name)?.guarded ?? false;
@@ -98,15 +94,26 @@ class HelperLibrary {
       };
       return base === 'matvec' && this.#leaves === undefined
         ? timesVector(shape)
-        : lowered(derivedMatrix(shape, base!));
+        : this.#lowered(derivedMatrix(shape, base!));
     }
     const n = Number(lanes) as Width;
     if (this.#leaves?.has(`df64_${base}`)) return this.#lanewise(n, base!);
     return (
       this.#leaves?.get(name) ??
       vectorHelper(n, name) ??
-      lowered(derivedVector(n, base!)) ??
+      this.#lowered(derivedVector(n, base!)) ??
       this.#lanewise(n, base!)
+    );
+  }
+
+  #lowered(d: FuncDecl | undefined): FuncDecl | undefined {
+    return (
+      d && {
+        ...d,
+        params: d.params.map((p) => ({ ...p, type: mapType(p.type) })),
+        ret: mapType(d.ret),
+        body: d.body.flatMap((s) => lowerStmt(s, this.#ctx)),
+      }
     );
   }
 
@@ -119,7 +126,9 @@ class HelperLibrary {
     return (
       this.#leaves?.get(name) ??
       DF64_SCALARS.get(name) ??
-      lowered(power ? wholePower(Number(power[1])) : derivedScalar(name.slice('df64_'.length)))
+      this.#lowered(
+        power ? wholePower(Number(power[1])) : derivedScalar(name.slice('df64_'.length)),
+      )
     );
   }
 }

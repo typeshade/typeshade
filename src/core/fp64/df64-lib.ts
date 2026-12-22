@@ -25,6 +25,7 @@ import {
 import { DF64_DERIVATIVES } from './df64-lib/derivative.js';
 import { df64_exp, df64_exp2, df64_halfExpm1, df64_ldexp } from './df64-lib/exponential.js';
 import { df64_mix } from './df64-lib/interpolate.js';
+import { df64_difference, df64_product, df64_square, df64_sum } from './df64-lib/product-sum.js';
 import { df64_log, df64_log1pOfDouble, df64_log2 } from './df64-lib/logarithm.js';
 import {
   df64_atan2,
@@ -52,6 +53,10 @@ export const DF64_SCALARS: ReadonlyMap<string, FuncDecl> = new Map(
     df64_scale,
     df64_settle,
     df64_sqr,
+    df64_product,
+    df64_square,
+    df64_sum,
+    df64_difference,
     df64_div,
     df64_sqrt,
     df64_inverseSqrt,

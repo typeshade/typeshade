@@ -9,6 +9,7 @@ import {
   returns,
   sampled,
   signedPowersFrom,
+  UNIT_SIZED,
   vec64,
   wholeBelow,
   type F64Form,
@@ -16,10 +17,10 @@ import {
   type Sampler,
   type Tolerance,
 } from './form.js';
+import { productSums } from './product-sums.js';
 
 export const WIDTHS = [2, 3, 4] as const;
 const LANES = 'xyzw';
-const UNIT_SIZED: Sampler = (random) => (random() < 0.5 ? -1 : 1) * between(0.25, 4)(random);
 
 export function shapedForm(
   name: string,
@@ -279,6 +280,7 @@ function splat(type: ShaderType, value: number): Expr {
 
 export const VECTOR_FORMS: readonly F64Form[] = WIDTHS.flatMap((n) => [
   ...operators(n),
+  ...productSums(vec64(n), `v${n}_`),
   ...lanewise(n),
   ...geometric(n),
   ...built(n),

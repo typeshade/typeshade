@@ -182,18 +182,24 @@ DF64Vec2 df64_v2_quickTwoSum(vec2 a, vec2 b, float _fp64_g) {
   return DF64Vec2(_v0, _v1);
 }
 
-DF64Vec2 df64_v2_add(DF64Vec2 a, DF64Vec2 b, float _fp64_g) {
+DF64Vec2 df64_v2_addInRange(DF64Vec2 a, DF64Vec2 b, float _fp64_g) {
   DF64Vec2 _v0 = df64_v2_twoSum(a.hi, b.hi, _fp64_g);
   DF64Vec2 _v1 = df64_v2_twoSum(a.lo, b.lo, _fp64_g);
   DF64Vec2 _v2 = df64_v2_quickTwoSum(_v0.hi, (_v0.lo + _v1.hi), _fp64_g);
-  DF64Vec2 _v3 = df64_v2_quickTwoSum(_v2.hi, (_v2.lo + _v1.lo), _fp64_g);
-  bvec2 _v4 = lessThan((floatBitsToUint(_v3.hi) & uvec2(2147483647u)), uvec2(2139095040u));
-  return DF64Vec2(mix((_v0.hi * 1.0000001192092896), _v3.hi, _v4), mix(vec2(0.0), _v3.lo, _v4));
+  return df64_v2_quickTwoSum(_v2.hi, (_v2.lo + _v1.lo), _fp64_g);
 }
 
 DF64Vec2 df64_v2_settle(DF64Vec2 a, float _fp64_g) {
   vec2 _cse0 = vec2(uintBitsToFloat(floatBitsToUint(0.0)));
-  return df64_v2_add(a, DF64Vec2(_cse0, _cse0), _fp64_g);
+  DF64Vec2 _v0 = df64_v2_addInRange(a, DF64Vec2(_cse0, _cse0), _fp64_g);
+  bvec2 _v1 = lessThan((floatBitsToUint(_v0.hi) & uvec2(2147483647u)), uvec2(2139095040u));
+  return DF64Vec2(mix(a.hi, _v0.hi, _v1), mix(vec2(0.0), _v0.lo, _v1));
+}
+
+DF64Vec2 df64_v2_add(DF64Vec2 a, DF64Vec2 b, float _fp64_g) {
+  DF64Vec2 _v0 = df64_v2_addInRange(a, b, _fp64_g);
+  bvec2 _v1 = lessThan((floatBitsToUint(_v0.hi) & uvec2(2147483647u)), uvec2(2139095040u));
+  return DF64Vec2(mix(((a.hi + b.hi) * 1.0000001192092896), _v0.hi, _v1), mix(vec2(0.0), _v0.lo, _v1));
 }
 
 DF64Vec2 df64_v2_sub(DF64Vec2 a, DF64Vec2 b, float _fp64_g) {

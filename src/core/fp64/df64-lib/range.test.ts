@@ -23,7 +23,7 @@ import { compileModuleJs } from '../../cpu-codegen.js';
 import { fp64Lower } from '../../passes/fp64-lower.js';
 import { splitF64 } from '../df64-lib.js';
 import { flushSubnormals } from '../../testing/flush-subnormals.js';
-import { DF64_RANGE, df64_mixScale, quotientScale, rootScale, unitScale } from './range.js';
+import { df64_mixScale, quotientScale, rootScale, unitScale } from './range.js';
 
 type F64 = ReadonlyNode<'f64'>;
 type Row = readonly [number, number, number, number];
@@ -63,6 +63,29 @@ const OPERATIONS: readonly Operation[] = [
   },
   { name: 'dot', build: (a, b) => dot(vec2f64(a, b), vec2f64(b, a)), exact: (a, b) => 2 * a * b },
   {
+    name: 'product_sum',
+    build: (a, b) => a.mul(b).add(b.mul(a)),
+    exact: (a, b) => 2 * a * b,
+  },
+  {
+    name: 'product_minus',
+    build: (a, b) => a.mul(b).sub(a),
+    exact: (a, b) => a * b - a,
+  },
+  {
+    name: 'square_sum',
+    build: (a, b) => a.mul(a).add(b.mul(b)),
+    exact: (a, b) => a * a + b * b,
+  },
+  {
+    name: 'vector_product_sum',
+    build: (a, b) =>
+      vec2f64(a, b)
+        .mul(vec2f64(b, a))
+        .add(vec2f64(b, a).mul(vec2f64(a, b))).x,
+    exact: (a, b) => 2 * a * b,
+  },
+  {
     name: 'vector_mul',
     build: (a, b) => vec2f64(a, b).mul(vec2f64(b, a)).x,
     exact: (a, b) => a * b,
@@ -73,6 +96,8 @@ const OPERATIONS: readonly Operation[] = [
     exact: (a, b) => a / b,
   },
 ];
+
+const SQUARES: ReadonlySet<string> = new Set(['sqr', 'square_sum']);
 
 const kernels = module({
   funcs: OPERATIONS.map(({ name, build }) =>
@@ -129,7 +154,7 @@ describe.each(['float', 'integer'] as const)(
             wrong.push(`${name}(${a}, ${b}) is ${want}, got ${hi} + ${lo}`);
         }
         expect(wrong.slice(0, 5)).toEqual([]);
-        expect(large).toBeGreaterThan(name === 'sqr' ? -1 : 50);
+        expect(large).toBeGreaterThan(SQUARES.has(name) ? -1 : 50);
       },
     );
 
@@ -178,11 +203,15 @@ describe.each(['float', 'integer'] as const)(
     it('a product of a tiny factor and a large one keeps the bits of the pair', () => {
       const cases = TINY.map((tiny, i): [number, number, number] => {
         const other = Math.fround((mantissa(i + 7) / tiny) * 2 ** ((i % 9) - 1));
-        return Number.isFinite(other) ? [other, tiny, other * tiny] : [1, 1, 1];
+        const factors = i % 2 === 0 ? ([other, tiny] as const) : ([tiny, other] as const);
+        return Number.isFinite(other) ? [...factors, other * tiny] : [1, 1, 1];
       });
       expect(cases.filter(([a]) => a !== 1).length).toBeGreaterThan(150);
       for (const name of ['mul', 'vector_mul'])
         expect(worst(name, cases), name).toBeLessThan(2 ** -44);
+      const twice = cases.map(([a, b, ab]) => [a, b, 2 * ab] as const);
+      for (const name of ['product_sum', 'vector_product_sum'])
+        expect(worst(name, twice), name).toBeLessThan(2 ** -44);
     });
 
     it('a quotient over a tiny divisor keeps the bits of the pair', () => {
@@ -219,7 +248,11 @@ describe.each(['float', 'integer'] as const)(
         const b = Math.fround(mantissa(i + 5) * 2 ** (-64 + (i % 20)));
         return [a, b, a * b];
       });
-      expect(worst('mul', cases)).toBeLessThan(2 ** -22);
+      for (const name of ['mul', 'vector_mul'])
+        expect(worst(name, cases), name).toBeLessThan(2 ** -22);
+      const twice = cases.map(([a, b, ab]) => [a, b, 2 * ab] as const);
+      for (const name of ['product_sum', 'vector_product_sum'])
+        expect(worst(name, twice), name).toBeLessThan(2 ** -22);
     });
   },
 );
@@ -302,13 +335,5 @@ describe('the bounds of the library', () => {
   it('mix halves large operands only, so a tiny one keeps its value', () => {
     expect(scales['span']!(3e38, -3e38) as unknown).toBe(0.5);
     expect(scales['span']!(2 ** -126, 2 ** 100) as unknown).toBe(1);
-  });
-
-  it('a tiny factor has a normal low part after its scale, and no product of it overflows', () => {
-    const { below, up } = DF64_RANGE.factor;
-    const LAST_BIT = 2 ** -23;
-    expect(SMALLEST_NORMAL * up * LAST_BIT).toBeGreaterThanOrEqual(SMALLEST_NORMAL);
-    expect(below * LAST_BIT).toBeGreaterThanOrEqual(SMALLEST_NORMAL);
-    expect(below * up * 2 ** 128).toBeLessThanOrEqual(2 ** 127);
   });
 });

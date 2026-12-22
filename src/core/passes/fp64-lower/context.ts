@@ -15,6 +15,8 @@ export interface LowerCtx {
   readonly settlesLoads: boolean;
   readonly computed: ReadonlySet<string>;
   readonly settledWrites: ReadonlySet<Stmt>;
+  readonly joinsProducts: boolean;
+  readonly unrounded: ReadonlySet<string>;
   readonly fresh: () => string;
 }
 

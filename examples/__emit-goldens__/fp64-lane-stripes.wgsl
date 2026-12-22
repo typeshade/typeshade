@@ -123,10 +123,18 @@ fn df64_fract(a: vec2<f32>, _fp64_g: f32) -> vec2<f32> {
 }
 
 fn df64_twoProd(a: f32, b: f32, _fp64_g: f32) -> vec2<f32> {
-  let _v0 = (abs(a) < 1.1641532182693481e-10);
-  let _v1 = (abs(b) < 1.1641532182693481e-10);
-  let _v2 = (select(1.0, 2.3283064365386963e-10, _v0) * select(1.0, 2.3283064365386963e-10, _v1));
-  return (df64_twoProdInRange((a * select(1.0, 4294967296.0, _v0)), (b * select(1.0, 4294967296.0, _v1)), _fp64_g) * _v2);
+  let _v0 = max(min((bitcast<u32>(a) & 2139095040u), 2122317824u), 8388608u);
+  let _v1 = (2130706432u - _v0);
+  let _v2 = bitcast<f32>(_v1);
+  let _v3 = bitcast<f32>(_v0);
+  let _v4 = (a * _v2);
+  let _v5 = (b * _v3);
+  let _v6 = df64_split(_v5, _fp64_g).y;
+  let _v7 = (_v4 * _v5);
+  let _v8 = df64_split(_v4, _fp64_g);
+  let _v9 = (_v5 - _v6);
+  let _v10 = (((((_v8.x * _v9) - _v7) + (_v8.x * _v6)) + (_v8.y * _v9)) + (_v8.y * _v6));
+  return vec2<f32>(_v7, _v10);
 }
 
 fn df64_mul(a: vec2<f32>, b: vec2<f32>, _fp64_g: f32) -> vec2<f32> {

@@ -54,7 +54,7 @@ const guarded = module({
   funcs: [fn('g', { a: f64T, b: f64T }, f32T, (p, bb) => bb.ret(toF32(p.a.div(p.b))))],
 });
 
-const FLATTENED_OPS = 343;
+const FLATTENED_OPS = 335;
 
 const BASE = fixpoint(fp64Lower(kernel));
 const SIZE_WIN = forceInline(BASE, 'single-call');

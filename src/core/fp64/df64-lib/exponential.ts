@@ -25,7 +25,7 @@ import {
   df64_sqrInRange,
   df64_twoSum,
 } from './arithmetic.js';
-import { pair, widened, word, type Pair, type Word } from './pair.js';
+import { pair, widened, word, type Pair, type Word, type Words } from './pair.js';
 import { unlessPastRange } from './past-range.js';
 import { df64_plusSmallProduct, inverseFactorial, powerSeries } from './series.js';
 
@@ -61,7 +61,7 @@ const df64_expParts = fn('df64_expParts', { a: vec2fT }, ({ a }) => {
   return vec3(m.x, m.y, k);
 });
 
-const onePlus = (m: { readonly x: Word; readonly y: Word }): Pair => {
+const onePlus = (m: Words): Pair => {
   const sum = Let(df64_quickTwoSum({ a: f32(1), b: m.x }));
   return df64_quickTwoSum({ a: sum.x, b: sum.y.add(m.y) });
 };

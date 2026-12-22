@@ -16,6 +16,11 @@ const source = module({
     fn('whole_quotient', { a: f64T, b: f64T }, ({ a, b }) => floor(a.div(b))),
     fn('root', { a: f64T }, ({ a }) => sqrt(a)),
     fn('whole_root', { a: f64T }, ({ a }) => floor(sqrt(a))),
+    fn('product_plus', { a: f64T, b: f64T, c: f64T }, ({ a, b, c }) => a.mul(b).add(c)),
+    fn('products_apart', { a: f64T, b: f64T, c: f64T, d: f64T }, ({ a, b, c, d }) =>
+      a.mul(b).sub(c.mul(d)),
+    ),
+    fn('squares_apart', { a: f64T, b: f64T }, ({ a, b }) => a.mul(a).sub(b.mul(b))),
   ],
 });
 
@@ -24,6 +29,10 @@ const whole = (bits: number): number => Math.floor((1 + random()) * 2 ** (bits -
 const signed = (x: number): number => (random() < 0.5 ? -x : x);
 const LARGEST_BITS = 46;
 const upTo = (bits: number): number => 1 + Math.floor(random() * bits);
+const factorsBelow = (bits: number): readonly [number, number] => {
+  const bitsOfFirst = upTo(bits - 1);
+  return [signed(whole(bitsOfFirst)), whole(bits - bitsOfFirst)];
+};
 
 describe.each(['float', 'integer'] as const)('an exact result, %s flavour', (flavor) => {
   const { fns } = compileModuleJs(fp64Lower(source, { flavor }), { precision: 'f32' });
@@ -41,6 +50,9 @@ describe.each(['float', 'integer'] as const)('an exact result, %s flavour', (fla
       const divisor = whole(upTo(24));
       const quotient = signed(whole(upTo(LARGEST_BITS - Math.ceil(Math.log2(divisor + 1)))));
       const root = whole(upTo(23));
+      const [p, q] = factorsBelow(LARGEST_BITS - 1);
+      const [r, s] = factorsBelow(LARGEST_BITS - 1);
+      const [x, y] = [signed(whole(upTo(23))), whole(upTo(23))];
       const of = (x: number): Pair => splitF64(x);
       return [
         ['sum', [of(a), of(b)], of(a + b)],
@@ -50,6 +62,9 @@ describe.each(['float', 'integer'] as const)('an exact result, %s flavour', (fla
         ['whole_quotient', [of(quotient * divisor), of(divisor)], of(quotient)],
         ['root', [of(root * root)], of(root)],
         ['whole_root', [of(root * root)], of(root)],
+        ['product_plus', [of(p), of(q), of(a)], of(p * q + a)],
+        ['products_apart', [of(p), of(q), of(r), of(s)], of(p * q - r * s)],
+        ['squares_apart', [of(x), of(y)], of(x * x - y * y)],
       ];
     });
     expect(misses).toEqual([]);
@@ -64,6 +79,7 @@ describe.each(['float', 'integer'] as const)('an exact result, %s flavour', (fla
         [0, 0],
         [1, 0],
       ];
+      const y = splitF64(signed(1 + random()));
       const scale = 2 ** (upTo(40) - 20);
       const scaled: Pair = [high * scale, low * scale];
       return [
@@ -77,6 +93,10 @@ describe.each(['float', 'integer'] as const)('an exact result, %s flavour', (fla
         ['quotient', [x, one!], x],
         ['quotient', [scaled, [scale, 0]], x],
         ['quotient', [x, x], one!],
+        ['product_plus', [x, one!, zero!], x],
+        ['product_plus', [x, zero!, x], x],
+        ['products_apart', [x, y, y, x], zero!],
+        ['squares_apart', [x, x], zero!],
       ];
     });
     expect(misses).toEqual([]);

@@ -28,7 +28,7 @@ const kernels = module({
     fn('k_quickTwoSum', { a: f32T, b: f32T }, (p) => callFn('df64_quickTwoSum', vec2fT, p.a, p.b)),
     fn('k_split', { a: f32T }, (p) => callFn('df64_split', vec2fT, p.a)),
     fn('k_twoProd', { a: f32T, b: f32T }, (p) => callFn('df64_twoProd', vec2fT, p.a, p.b)),
-    fn('k_twoSqr', { a: f32T }, (p) => callFn('df64_twoSqr', vec2fT, p.a)),
+    fn('k_twoSqr', { a: f32T }, (p) => callFn('df64_twoSqrInRange', vec2fT, p.a)),
     fn('k_add', { a: vec2fT, b: vec2fT }, (p) => callFn('df64_add', vec2fT, p.a, p.b)),
     fn('k_sub', { a: vec2fT, b: vec2fT }, (p) => callFn('df64_sub', vec2fT, p.a, p.b)),
     fn('k_sqrt', { a: vec2fT }, (p) => callFn('df64_sqrt', vec2fT, p.a)),
@@ -188,13 +188,15 @@ describe.each(FLAVORS)('results stay normalized, %s flavour', (flavor) => {
       fn('a_mul', { a: f64T, b: f64T }, (p) => p.a.mul(p.b)),
       fn('a_sqr', { a: f64T, b: f64T }, (p) => p.a.mul(p.a)),
       fn('a_div', { a: f64T, b: f64T }, (p) => p.a.div(p.b)),
+      fn('a_product_sum', { a: f64T, b: f64T }, (p) => p.a.mul(p.b).add(p.a)),
+      fn('a_square_less', { a: f64T, b: f64T }, (p) => p.a.mul(p.a).sub(p.b.mul(p.b))),
     ],
   });
   const lowered = compileModule(fp64Lower(authored, { flavor }), { precision: 'f32' }).fns;
 
-  it('lo stays within half an ulp of hi after add, mul, sqr and div', () => {
+  it('lo stays within half an ulp of hi after each operation and each sum of products', () => {
     const xs = [1e8 + 0.5, 3.14159265358979, -2.718281828459045, 1 / 3, 123456.789, 2 ** -20 / 7];
-    for (const name of ['a_add', 'a_mul', 'a_sqr', 'a_div'])
+    for (const name of Object.keys(lowered).filter((n) => n.startsWith('a_')))
       for (const a of xs)
         for (const b of xs) {
           const [hi, lo] = lowered[name]!(splitF64(a), splitF64(b)) as [number, number];

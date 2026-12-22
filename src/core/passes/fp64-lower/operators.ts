@@ -3,14 +3,15 @@ import { shapeName } from '../../fp64/df64-lib/matrix.js';
 import type { Expr } from '../../ir/nodes.js';
 import { boolT, isF64, isMat64, isVec64, typeKey, vec2fT } from '../../ir/types.js';
 import type { LowerCtx, Walk } from './context.js';
-import { negatedPlanes, vecOperand } from './lanes.js';
+import { formOf } from './form.js';
+import { negatedPlanes } from './lanes.js';
 import { exactScaleOf } from './literals.js';
-import { BINOP_HELPER, COMPARE_HELPER, mapType, vec64StructT } from './mapping.js';
+import { BINOP_HELPER, COMPARE_HELPER, mapType } from './mapping.js';
 import { callHelper, oneValue, operandWalk, pairOperand } from './pair.js';
-import { readUnderScale, scaledPair, scaledVector, type InfinityReadBy } from './scale.js';
+import { productSum, type Binop } from './product-sums.js';
+import { readUnderScale, type InfinityReadBy } from './scale.js';
 import { holdsF64 } from './usage.js';
 
-type Binop = Extract<Expr, { op: 'binop' }>;
 type Unop = Extract<Expr, { op: 'unop' }>;
 type Compare = Extract<Expr, { op: 'compare' }>;
 
@@ -56,31 +57,21 @@ const readBy =
   (x) =>
     x.op === 'binop' && holdsF64(x.type) ? lowerBinop(x, ctx, walk, read) : walk(x);
 
-function vectorBinop(e: Binop, read: InfinityReadBy, ctx: LowerCtx, walk: Walk): Expr {
-  const n = (e.type as Extract<Expr['type'], { kind: 'vec64' }>).n;
+function doubleBinop(e: Binop, read: InfinityReadBy, ctx: LowerCtx, walk: Walk): Expr {
+  const form = formOf(e.type, ctx);
   const scale = exactScaleOf(e);
   if (scale !== undefined) {
     const words = readBy(readUnderScale(scale.by, read), ctx, walk);
-    return scaledVector(vecOperand(scale.of, n, ctx, words), n, scale.by, read, ctx);
+    return form.scaled(form.words(scale.of, words), scale.by, read);
   }
+  const sum = productSum(e, form, ctx, readBy('highWord', ctx, walk));
+  if (sum !== undefined) return sum;
   const op = helperOf(e);
   const words = operandWalk(e, ctx, readBy(readOfInfinity(op), ctx, walk));
-  const operands = [e.a, e.b].map((x) => vecOperand(x, n, ctx, words));
-  return callHelper(ctx, `df64_v${n}_${op}`, vec64StructT(n), operands);
-}
-
-function scalarBinop(e: Binop, read: InfinityReadBy, ctx: LowerCtx, walk: Walk): Expr {
-  const scale = exactScaleOf(e);
-  if (scale !== undefined) {
-    const words = readBy(readUnderScale(scale.by, read), ctx, walk);
-    return scaledPair(pairOperand(scale.of, words), scale.by, read, ctx);
-  }
-  const op = helperOf(e);
-  const words = operandWalk(e, ctx, readBy(readOfInfinity(op), ctx, walk));
-  if (op === 'mul' && isF64(e.a.type) && oneValue(e.a, e.b, ctx))
-    return callHelper(ctx, 'df64_sqr', vec2fT, [words(e.a)]);
-  const operands = [e.a, e.b].map((x) => pairOperand(x, words));
-  return callHelper(ctx, `df64_${op}`, vec2fT, operands);
+  if (op === 'mul' && isF64(e.type) && isF64(e.a.type) && oneValue(e.a, e.b, ctx))
+    return callHelper(ctx, 'df64_sqr', form.type, [words(e.a)]);
+  const operands = [e.a, e.b].map((x) => form.words(x, words));
+  return callHelper(ctx, `${form.prefix}${op}`, form.type, operands);
 }
 
 export function lowerBinop(
@@ -90,8 +81,7 @@ export function lowerBinop(
   read: InfinityReadBy = 'bothWords',
 ): Expr {
   if (isMat64(e.a.type) || isMat64(e.b.type)) return matrixBinop(e, ctx, walk);
-  if (isVec64(e.type)) return vectorBinop(e, read, ctx, walk);
-  if (isF64(e.type)) return scalarBinop(e, read, ctx, walk);
+  if (isVec64(e.type) || isF64(e.type)) return doubleBinop(e, read, ctx, walk);
   return { ...e, a: walk(e.a), b: walk(e.b) };
 }
 

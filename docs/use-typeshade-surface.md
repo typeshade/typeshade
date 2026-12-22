@@ -6195,8 +6195,8 @@ the float fallback; they do not prove precision on unidentified hardware. `recom
 - `+ - * /`, `sqrt` and the other builtins of a scalar are right to 44 bits or more, `pow` and `**`
   to 40. `sin` and `cos` have an absolute error of at most 2⁻⁴⁵, for an argument of any size.
 - An operation that adds terms (`dot`, `mix`, `mod`, `distance`, `reflect`, a product of matrices,
-  `determinant`) keeps its bits relative to its largest term. Where the terms cancel, the result
-  has fewer digits, as it has in a double.
+  `determinant`, a sum with a product in it such as `a * b + c`) keeps its bits relative to its
+  largest term. Where the terms cancel, the result has fewer digits, as it has in a double.
 
 **What the 48 bits rest on.** On the `'float'` flavor the pair keeps its extra bits only while
 every `f32` `+`, `-` and `*` inside the error-free transforms rounds to nearest, ties to even.

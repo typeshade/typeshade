@@ -45,7 +45,7 @@ const zerosAddedBy = (type: ShaderType, helper: string): readonly Expr[] => {
   for (const s of settle.body)
     eachStmtExpr(s, (e) =>
       eachExpr(e, (x) => {
-        if (x.op === 'call' && x.fn.endsWith('add') && x.args[1]!.op === 'construct')
+        if (x.op === 'call' && x.fn.endsWith('addInRange') && x.args[1]!.op === 'construct')
           zeros.push(...x.args[1]!.args);
       }),
     );

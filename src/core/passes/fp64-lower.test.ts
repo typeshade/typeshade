@@ -166,7 +166,7 @@ describe('rewrite shapes', () => {
     const wgsl = emitModule(module({ funcs: [k] }));
     expect(wgsl).toMatch(/let (\w+) = bitcast<f32>\(bitcast<u32>\(0\.0\)\);/);
     const zero = /let (\w+) = bitcast<f32>\(bitcast<u32>\(0\.0\)\);/.exec(wgsl)![1]!;
-    expect(wgsl).toContain(`df64_add(a, vec2<f32>(${zero}, ${zero}), _fp64_g)`);
+    expect(wgsl).toContain(`df64_addInRange(a, vec2<f32>(${zero}, ${zero}), _fp64_g)`);
     const body = wgsl.slice(wgsl.indexOf('fn k('), wgsl.indexOf('\n}\n', wgsl.indexOf('fn k(')));
     expect(body.match(/df64_reduce\(/g)).toHaveLength(1);
     expect(body.match(/df64_sinReduced\(/g)).toHaveLength(2);
@@ -247,8 +247,12 @@ describe('cheaper multiplies: the square and exact power-of-two scaling', () => 
     expect(names).not.toContain('df64_mul');
     expect(names).not.toContain('df64_twoProd');
     // Dependency-first, so GLSL's define-before-use holds.
-    expect(names.indexOf('df64_twoSqr')).toBeLessThan(names.indexOf('df64_sqr'));
-    expect(names.indexOf('df64_quickTwoSum')).toBeLessThan(names.indexOf('df64_sqr'));
+    const at = (name: string): number => {
+      expect(names).toContain(name);
+      return names.indexOf(name);
+    };
+    expect(at('df64_twoSqrInRange')).toBeLessThan(at('df64_sqr'));
+    expect(at('df64_quickTwoSum')).toBeLessThan(at('df64_sqr'));
     // A compound expression squares once too: `(a + b) * (a + b)`.
     expect(kBody((p) => p.a.add(p.b).mul(p.a.add(p.b)))).toContain(
       'df64_sqr(df64_add(a, b, _fp64_g), _fp64_g)',
@@ -525,11 +529,11 @@ function nextv(i: u32): vec3<f64> {
   });
 
   it('a scaled helper output is still a helper output; a scaled LOADED pair is renormed', () => {
-    // (a * b) * 2 - b: the scaled product's lo word was computed by df64_mul's quickTwoSum, so
-    // the cancelling sub renorms only the raw param `b`, exactly as it did before the scaling.
+    // (a * b) * 2 - b: the scaled product's lo word was computed by df64_product, so the
+    // cancelling difference renorms only the raw param `b`, exactly as it did before the scaling.
     const k = kBody((p) => p.a.mul(p.b).mul(2.0).sub(p.b));
     expect(k).toContain(
-      'df64_sub((df64_mul(a, b, _fp64_g) * 2.0), df64_settle(b, _fp64_g), _fp64_g)',
+      'df64_difference((df64_product(a, b, _fp64_g) * 2.0), df64_settle(b, _fp64_g), _fp64_g)',
     );
     // a * 2 - b: `a` is a raw param, and so is the pair it scales.
     expect(kBody((p) => p.a.mul(2.0).sub(p.b))).toContain('df64_sub(df64_settle((a * 2.0), ');
@@ -861,12 +865,11 @@ describe('the guard: folded, threaded, read once per function', () => {
     const k = wgsl.slice(wgsl.indexOf('fn k('), wgsl.indexOf('\n}\n', wgsl.indexOf('fn k(')));
     expect(k.indexOf('let _fp64_g = textureLoad(_fp64, vec2<i32>(0, 0), 0).x;')).toBeGreaterThan(0);
     expect(k.indexOf('let _fp64_g')).toBeLessThan(k.indexOf('for ('));
-    expect(k).toContain('df64_add(df64_mul(acc, k, _fp64_g), c, _fp64_g)');
+    expect(k).toContain('df64_sum(df64_product(acc, k, _fp64_g), c, _fp64_g)');
     // Every helper declares the parameter rather than reading the texture.
-    for (const f of wgsl
-      .split('\nfn ')
-      .filter((f) => f.startsWith('df64_twoSum') || f.startsWith('df64_add')))
-      expect(f.slice(0, f.indexOf('{'))).toContain('_fp64_g: f32');
+    const guarded = wgsl.split('\nfn ').filter((f) => /^df64_(twoSum|sum|product)\(/.test(f));
+    expect(guarded).toHaveLength(3);
+    for (const f of guarded) expect(f.slice(0, f.indexOf('{'))).toContain('_fp64_g: f32');
 
     const glsl = emitGlslModule(loop(), 'fragment');
     expect(glsl.match(/texelFetch\(_fp64/g)).toHaveLength(1);
@@ -916,10 +919,10 @@ describe('the guard: folded, threaded, read once per function', () => {
       ],
     });
     const wgsl = emitModule(m);
-    const hoisted = /let (_\w+) = df64_mul\(a, b, _fp64_g\);/.exec(wgsl);
+    const hoisted = /let (_\w+) = df64_product\(a, b, _fp64_g\);/.exec(wgsl);
     expect(hoisted).not.toBeNull();
     expect(wgsl.indexOf(hoisted![0])).toBeLessThan(wgsl.indexOf('for ('));
-    expect(wgsl).toContain(`acc = df64_add(acc, ${hoisted![1]}, _fp64_g);`);
+    expect(wgsl).toContain(`acc = df64_sum(acc, ${hoisted![1]}, _fp64_g);`);
   });
 
   it('hoistGuardFetch picks a fresh name when _fp64_g is taken, and is the identity without a fetch', () => {

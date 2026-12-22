@@ -3,15 +3,23 @@ import type { Expr, Stmt } from '../../ir/nodes.js';
 import { isF64, typeKey, type ShaderType } from '../../ir/types.js';
 import type { LowerCtx, Walk } from './context.js';
 import { lowerExpr } from './expr.js';
+import { formOf } from './form.js';
 import { mapType } from './mapping.js';
 import { pairOperand, settled } from './pair.js';
+import { unroundedProduct } from './product-sums.js';
 import { containsF64, holdsF64 } from './usage.js';
 import { lowerSplitWrite, pinnedPlace, splitsWrite } from './writes.js';
 
 type Assign = Extract<Stmt, { s: 'assign' }>;
 
-const written = (by: Stmt, value: Expr, ctx: LowerCtx, walk: Walk): Expr =>
-  ctx.settledWrites.has(by) ? settled(ctx, value, walk(value)) : walk(value);
+function written(by: Stmt, name: string | undefined, value: Expr, ctx: LowerCtx, walk: Walk): Expr {
+  if (ctx.settledWrites.has(by)) return settled(ctx, value, walk(value));
+  const product =
+    name !== undefined && ctx.unrounded.has(name)
+      ? unroundedProduct(value, formOf(value.type, ctx), ctx, walk)
+      : undefined;
+  return product ?? walk(value);
+}
 
 function stored(target: ShaderType, value: Expr, walk: Walk): Expr {
   if (typeKey(value.type) === typeKey(target)) return walk(value);
@@ -26,7 +34,8 @@ function lowerAssign(s: Assign, ctx: LowerCtx, walk: Walk): Stmt[] {
   if (splitsWrite(target))
     return lowerSplitWrite(target, expr, stored(target.type, expr, walk), ctx, walk);
   if (!holdsF64(target.type)) return [{ ...s, target: walk(target), expr: walk(expr) }];
-  const words = (x: Expr): Expr => written(s, x, ctx, walk);
+  const name = target.op === 'varref' ? target.name : undefined;
+  const words = (x: Expr): Expr => written(s, name, x, ctx, walk);
   return [{ ...s, target: walk(target), expr: stored(target.type, expr, words) }];
 }
 
@@ -53,7 +62,7 @@ export function lowerStmt(s: Stmt, ctx: LowerCtx): Stmt[] {
   const block = (body: readonly Stmt[]): Stmt[] => body.flatMap((b) => lowerStmt(b, ctx));
   switch (s.s) {
     case 'let':
-      return [{ ...s, expr: written(s, s.expr, ctx, walk) }];
+      return [{ ...s, expr: written(s, s.name, s.expr, ctx, walk) }];
     case 'call':
       return [{ ...s, expr: walk(s.expr) }];
     case 'var':
@@ -61,7 +70,7 @@ export function lowerStmt(s: Stmt, ctx: LowerCtx): Stmt[] {
         {
           ...s,
           type: mapType(s.type),
-          ...(s.init !== undefined ? { init: written(s, s.init, ctx, walk) } : {}),
+          ...(s.init !== undefined ? { init: written(s, s.name, s.init, ctx, walk) } : {}),
         },
       ];
     case 'assign':

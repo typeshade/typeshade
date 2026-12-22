@@ -93,10 +93,18 @@ vec2 df64_fract(vec2 a, float _fp64_g) {
 }
 
 vec2 df64_twoProd(float a, float b, float _fp64_g) {
-  bool _v0 = (abs(a) < 1.1641532182693481e-10);
-  bool _v1 = (abs(b) < 1.1641532182693481e-10);
-  float _v2 = (mix(1.0, 2.3283064365386963e-10, _v0) * mix(1.0, 2.3283064365386963e-10, _v1));
-  return (df64_twoProdInRange((a * mix(1.0, 4294967296.0, _v0)), (b * mix(1.0, 4294967296.0, _v1)), _fp64_g) * _v2);
+  uint _v0 = max(min((floatBitsToUint(a) & 2139095040u), 2122317824u), 8388608u);
+  uint _v1 = (2130706432u - _v0);
+  float _v2 = uintBitsToFloat(_v1);
+  float _v3 = uintBitsToFloat(_v0);
+  float _v4 = (a * _v2);
+  float _v5 = (b * _v3);
+  float _v6 = df64_split(_v5, _fp64_g).y;
+  float _v7 = (_v4 * _v5);
+  vec2 _v8 = df64_split(_v4, _fp64_g);
+  float _v9 = (_v5 - _v6);
+  float _v10 = (((((_v8.x * _v9) - _v7) + (_v8.x * _v6)) + (_v8.y * _v9)) + (_v8.y * _v6));
+  return vec2(_v7, _v10);
 }
 
 vec2 df64_mul(vec2 a, vec2 b, float _fp64_g) {

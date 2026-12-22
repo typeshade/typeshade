@@ -18,6 +18,8 @@ const PAST: Readonly<Record<string, string>> = {
   difference: `${BIG} - x * f64(-7.4e37)`,
   product: `${BIG} * 3.`,
   square: `${BIG} * ${BIG}`,
+  sum_of_products: `${BIG} * f64(0.9) + ${BIG} * f64(0.8)`,
+  squares_apart: `${BIG} * ${BIG} - x * x`,
   quotient: `${BIG} / f64(0.3)`,
   of_zero: `${BIG} / (x - f64(4.))`,
   reciprocal: '1. / (x * f64(5e-40))',

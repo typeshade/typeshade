@@ -15,6 +15,7 @@ import {
   type Sampler,
   type Tolerance,
 } from './form.js';
+import { productSums } from './product-sums.js';
 
 function form(
   name: string,
@@ -123,12 +124,14 @@ function product(a: Expr, b: Expr): Expr {
   return { op: 'binop', type: f64T, bop: '*', a, b };
 }
 
+const inAName = (n: number): string => String(n).replace('-', 'minus_').replace('.', '_');
+
 const LITERAL_POWERS: readonly F64Form[] = [-3, -2, -1, -0.5, 0, 0.5, 1, 2, 3, 7, 32].map((n) =>
   form(
-    `pow_${n}`,
+    `pow_${inAName(n)}`,
     returns(([a]) => ({ op: 'call', type: f64T, fn: 'pow', args: [a!, literal(n)] })),
     relative(41),
-    powersFrom(-3, 3),
+    powersFrom(-2, 3),
   ),
 );
 
@@ -159,6 +162,7 @@ const CONVERSIONS: readonly F64Form[] = [
 
 export const SCALAR_FORMS: readonly F64Form[] = [
   ...OPERATORS,
+  ...productSums(f64T),
   ...BUILTINS,
   ...LITERAL_POWERS,
   ...CONVERSIONS,

@@ -66,11 +66,11 @@ const returned = (m: ModuleDecl): Expr => {
 const isScaled = (e: Expr): boolean => e.op === 'binop' && e.bop === '*' && e.b.op === 'lit';
 const calls = (e: Expr, helper: RegExp): boolean => e.op === 'call' && helper.test(e.fn);
 const isScaledByCall = (e: Expr): boolean => calls(e, /^df64_(v\d_)?scale$/);
-const isProduct = (e: Expr): boolean => calls(e, /^df64_(v\d_)?mul$/);
+const isProduct = (e: Expr): boolean => calls(e, /^df64_(v\d_)?product$/);
 
 const underSum = (x: Expr, params: readonly [string, ShaderType][], extra = {}): Expr => {
   const sumOf = returned(rawModule(params, plus(x, lit(x.type, 1)), extra));
-  if (sumOf.op !== 'call' || sumOf.fn !== 'df64_add') throw new Error('not a sum');
+  if (sumOf.op !== 'call' || !/^df64_(add|sum)$/.test(sumOf.fn)) throw new Error('not a sum');
   return sumOf.args[0]!;
 };
 

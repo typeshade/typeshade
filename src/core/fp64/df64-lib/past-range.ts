@@ -7,9 +7,9 @@ import {
   u32,
   type ReadonlyNode,
 } from '../../ir/index.js';
-import { callFn } from '../../ir/call-fn.js';
+import { lanesOfBits, maskedBits } from './lane-bits.js';
 import { widened, type Pair, type Word } from './pair.js';
-import { pairVecT, VEC_BOOL_T, VEC_F32_T, VEC_U32_T, type Width } from './vector-types.js';
+import { pairVecT, VEC_BOOL_T, VEC_F32_T, type Width } from './vector-types.js';
 
 export const F32_LARGEST = 2 ** 128 - 2 ** 104;
 
@@ -37,23 +37,15 @@ export const ONE_STEP_PAST = 1 + 2 ** -23;
 
 export function planesUnlessPastRange(n: Width, corrected: ReadonlyNode, otherwise: ReadonlyNode) {
   const planeT = VEC_F32_T[n];
-  const wordsT = VEC_U32_T[n];
   const value = Let(corrected);
   const plane = (which: 'hi' | 'lo') => member(value, which, planeT);
-  const magnitudes = new Node({
-    op: 'binop',
-    type: wordsT,
-    bop: '&',
-    a: callFn(`bitcastVec${n}U32`, wordsT, plane('hi')).expr,
-    b: construct(wordsT, [u32(MAGNITUDE)]).expr,
-  });
   const inRange = Let(
     new Node({
       op: 'compare',
       type: VEC_BOOL_T[n],
       cop: '<',
-      a: magnitudes.expr,
-      b: construct(wordsT, [u32(INFINITY_BITS)]).expr,
+      a: maskedBits(n, plane('hi'), MAGNITUDE).expr,
+      b: lanesOfBits(n, INFINITY_BITS).expr,
     }),
   );
   const pick = (which: 'hi' | 'lo', past: ReadonlyNode): Node =>

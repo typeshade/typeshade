@@ -121,7 +121,8 @@
  
  fn df64_settle(a: vec2<f32>, _fp64_g: f32) -> vec2<f32> {
    let _cse0 = bitcast<f32>(bitcast<u32>(0.0));
-   return df64_add(a, vec2<f32>(_cse0, _cse0), _fp64_g);
+   let _v0 = df64_addInRange(a, vec2<f32>(_cse0, _cse0), _fp64_g);
+   return select(vec2<f32>(a.x, 0.0), _v0, ((bitcast<u32>(_v0.x) & 2147483647u) < 2139095040u));
  }
  
  fn df64_sub(a: vec2<f32>, b: vec2<f32>, _fp64_g: f32) -> vec2<f32> {
