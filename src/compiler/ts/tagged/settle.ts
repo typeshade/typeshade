@@ -14,17 +14,20 @@ import { settleLiteralClasses } from '../object-classes/registry.js';
 export function settleAll(
   sourceFile: ts.SourceFile,
   result: Parameters<typeof settleInference>[1],
+  lastPass: boolean,
 ): boolean {
   const lost = settleLostClasses(sourceFile);
   const cellsChanged = settleCells(sourceFile);
+  const classesChanged = settleTags(sourceFile) || lost.again;
   const tagsChanged =
-    settleTags(sourceFile) ||
+    classesChanged ||
     settleFunctionValues(sourceFile) ||
     settleLiteralClasses(sourceFile) ||
     cellsChanged;
   if (!tagsChanged) {
     refuseTaggedHostLayouts(sourceFile, result as CompileTsSourceResult);
-    (result.diagnostics as TsCompilerDiagnostic[]).push(...lost);
+    (result.diagnostics as TsCompilerDiagnostic[]).push(...lost.refusals);
   }
-  return settleInference(sourceFile, result) || tagsChanged;
+  const inferred = settleInference(sourceFile, result);
+  return classesChanged || ((inferred || tagsChanged) && !lastPass);
 }

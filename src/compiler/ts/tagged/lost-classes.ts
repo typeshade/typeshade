@@ -30,12 +30,14 @@ interface ClassRecord {
   readonly steps: Step[];
   readonly upcast: Set<string>;
   readonly castDown: Set<string>;
+  readonly leftOut: Set<string>;
   readonly lifted: Set<string>;
   readonly tested: Set<string>;
   readonly picks: Map<string, Pick>;
   scope: LoweringScope;
 }
 
+const upcastBefore = new WeakMap<ts.SourceFile, ReadonlySet<string>>();
 const records = new WeakMap<ts.SourceFile, ClassRecord>();
 
 function recordOf(sourceFile: ts.SourceFile, scope: LoweringScope): ClassRecord {
@@ -43,6 +45,7 @@ function recordOf(sourceFile: ts.SourceFile, scope: LoweringScope): ClassRecord 
     steps: [],
     upcast: new Set(),
     castDown: new Set(),
+    leftOut: new Set(),
     lifted: new Set(),
     tested: new Set(),
     picks: new Map(),
@@ -55,6 +58,12 @@ function recordOf(sourceFile: ts.SourceFile, scope: LoweringScope): ClassRecord 
 
 export function classUpcast(from: string, sourceFile: ts.SourceFile, scope: LoweringScope): void {
   recordOf(sourceFile, scope).upcast.add(from);
+}
+
+export function mayHold(cls: string, sourceFile: ts.SourceFile, scope: LoweringScope): boolean {
+  if (upcastBefore.get(sourceFile)?.has(cls) === true) return true;
+  recordOf(sourceFile, scope).leftOut.add(cls);
+  return false;
 }
 
 export function stepToUntagged(step: Step, sourceFile: ts.SourceFile, scope: LoweringScope): void {
@@ -128,10 +137,18 @@ function isAskedApart(cls: string, below: string, record: ClassRecord): boolean 
 
 const shown = (cls: string): string => classOfStruct(cls).written;
 
-export function settleLostClasses(sourceFile: ts.SourceFile): TsCompilerDiagnostic[] {
+export function settleLostClasses(sourceFile: ts.SourceFile): {
+  readonly refusals: readonly TsCompilerDiagnostic[];
+  readonly again: boolean;
+} {
   const record = records.get(sourceFile);
   records.delete(sourceFile);
-  if (record === undefined) return [];
+  if (record === undefined) return { refusals: [], again: false };
+  const again = [...record.leftOut].some((cls) => record.upcast.has(cls));
+  upcastBefore.set(
+    sourceFile,
+    new Set([...(upcastBefore.get(sourceFile) ?? []), ...record.upcast]),
+  );
   const refusals: TsCompilerDiagnostic[] = [];
   for (const [cls, { below, step }] of lostClasses(record, sourceFile)) {
     const missed = [...below].find((one) => isAskedApart(cls, one, record));
@@ -152,5 +169,5 @@ export function settleLostClasses(sourceFile: ts.SourceFile): TsCompilerDiagnost
       ),
     );
   }
-  return refusals;
+  return { refusals, again };
 }
