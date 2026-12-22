@@ -45,6 +45,7 @@ import { hasUseTypeshadeDirective } from './directive.js';
 import { settleAll, settleLoweredStorageAccess } from './tagged/settle.js';
 import { withCapNotes } from './source-file/cap-notes.js';
 import { applyCells } from './function-values/cells/apply.js';
+import { refuseReplacedPlaces } from './replaced-place.js';
 import { sequenceEffects } from './sequence.js';
 import { analyzeSemantics, reportUndeclaredValues } from './semantic.js';
 import { collectModuleConsts } from './module-const.js';
@@ -327,18 +328,16 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
       spelling: 'interface' as const,
     })),
   );
-  const builtIfs = sequenceEffects(
-    {
-      consts: [...consts],
-      structs: emittedStructDecls(structs),
-      bindings: [...bindings],
-      funcs,
-      overrides: [...overrides],
-      vars: [...vars],
-    },
-    sourceFile,
-    diagnostics,
-  );
+  const shape = (): ModuleDecl => ({
+    consts: [...consts],
+    structs: emittedStructDecls(structs),
+    bindings: [...bindings],
+    funcs: [...funcs],
+    overrides: [...overrides],
+    vars: [...vars],
+  });
+  refuseReplacedPlaces(shape(), sourceFile, diagnostics);
+  const builtIfs = sequenceEffects(shape(), sourceFile, diagnostics);
   for (const m of interstageMismatches(emittedStructDecls(structs), funcs, authorTypeText)) {
     diagnostics.push(
       makeDiagnostic(
@@ -349,14 +348,6 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
       ),
     );
   }
-  const shape = (): ModuleDecl => ({
-    consts: [...consts],
-    structs: emittedStructDecls(structs),
-    bindings: [...bindings],
-    funcs: [...funcs],
-    overrides: [...overrides],
-    vars: [...vars],
-  });
   diagnostics.push(...arrayLimitDiagnostics(shape(), sourceFile, symbols));
   if (!compilingCheckedEdit()) {
     const rewrite = rewriteDerivatives(shape(), {
