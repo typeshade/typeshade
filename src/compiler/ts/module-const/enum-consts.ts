@@ -5,6 +5,7 @@ import type { ConstDecl } from '../../../core/ir/nodes.js';
 import { i32T } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { LoweringScope, refuseModuleName } from '../context.js';
+import { recordModuleConstant } from '../abstract-const/module-constants.js';
 import { foldConstValue } from '../loop-bound/fold-const.js';
 import { TS_CODES } from '../codes.js';
 import { makeDiagnostic } from '../diagnostic.js';
@@ -120,7 +121,15 @@ export function collectEnum(
       );
       continue;
     }
-    scope.define({ kind: 'module', name, type: i32T, mutable: false, constValue: value });
+    const constant = recordModuleConstant(sourceFile, name, { untypedInteger: value });
+    scope.define({
+      kind: 'module',
+      name,
+      type: i32T,
+      mutable: false,
+      constValue: value,
+      ...constant,
+    });
     scope.recordDeclaration(sourceFile, member.name, { name, kind: 'const', type: i32T });
     out.push({ name, type: i32T, wgslValue: value, cpuValue: value });
   }

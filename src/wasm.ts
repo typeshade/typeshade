@@ -37,9 +37,9 @@ async function packagedWasm(): Promise<PackagedWasm> {
  *
  * After an internal failure of the wasm build, only the failing `compile()` reports `TS8081`, and
  * the compiler starts again by itself. On a browser main thread the start runs in the background,
- * and `compile()` reports `TS8081` until `initCompiler()` resolves. A source that nests too deeply,
- * such as about 1000 `else if` branches or 500 nested parentheses in Node, exceeds the stack of
- * the wasm build and gets its own `TS8081` sentence.
+ * and `compile()` reports `TS8081` until `initCompiler()` resolves. The stack of the host limits the
+ * nesting of a source. In Node 22, the first `compile()` gives `TS8081` near 263 nested parentheses
+ * or 735 chained `else if`. After many compiles, it can throw a `RangeError` near 2150 levels.
  *
  * A page with a Content Security Policy needs `'wasm-unsafe-eval'` in `script-src`.
  *

@@ -101,11 +101,20 @@ export function isGpuRightOperand(
   context: DiagnosticFilterContext,
   diagnostic: Diagnostic,
 ): boolean {
-  const binary = binaryExpressionAt(context, spanOfCheckerDiagnostic(diagnostic));
-  if (binary === undefined) return false;
-  const pos = diagnostic.pos;
-  if (pos < binary.right.getStart() || pos >= binary.right.getEnd()) return false;
-  return isGpuValue(context, binary.right);
+  const { start, length } = spanOfCheckerDiagnostic(diagnostic);
+  const end = start + length;
+  let node: Node | undefined = nodeAtPosition(context.sourceFile, start);
+  while (node !== undefined) {
+    if (
+      isBinaryExpression(node) &&
+      node.right.getStart() === start &&
+      node.right.getEnd() === end
+    ) {
+      return isGpuValue(context, node.right);
+    }
+    node = node.parent;
+  }
+  return false;
 }
 
 export function isGpuBinaryOperand(

@@ -16,14 +16,8 @@ import { captureArguments } from './local-functions/captures.js';
 import { lowerReferenceArgument } from './references.js';
 import { pushDiag } from './push-diag.js';
 import { TS_CODES } from '../codes.js';
-import {
-  declaresParamDefault,
-  noteFilledCall,
-  paramDefault,
-  requiredParamCount,
-} from './param-defaults.js';
+import { declaresParamDefault, paramDefault, requiredParamCount } from './param-defaults.js';
 import { refuseUnsupportedDefault } from './local-default-reads.js';
-import { eachExpr } from '../../../core/ir/visit.js';
 import { absentLiteral, absentOf, isOptional, optionalInner, presentOf } from '../optional.js';
 import { holdsDoubles } from '../widen-to-double.js';
 import { convertOptional, lowerOptionalInitializer, refuseOptionalUse } from './optional-values.js';
@@ -32,11 +26,17 @@ import type { FunctionShape } from './function-types.js';
 import {
   hoistedArguments,
   isElastic,
-  optionalForDefault,
   takenArguments,
-  valueOrDefault,
   type ElasticShape,
 } from './omitted-arguments.js';
+import {
+  noteFilled,
+  optionalForDefault,
+  reachesDefault,
+  type Filling,
+  valueOrDefault,
+  writtenDefault,
+} from './optional-arguments.js';
 
 const isCallOrNew = (node: Expression): node is CallExpression | NewExpression =>
   isCallExpression(node) || isNewExpression(node);
@@ -112,50 +112,69 @@ export function lowerUserCall(
   const preLowered =
     given !== undefined && (hoisted !== null || isElastic(handed)) ? given.slice(0, takes) : given;
   const args: Expr[] = [...leading];
+  const owner = scope.owner();
+  const mayOmit = (at: number): boolean =>
+    handed === undefined || handed.omittable?.[at - leading.length] === true;
+  const filling = (arg: Expression, at: number): Filling => ({
+    decl,
+    index: at,
+    arg,
+    later: written.slice(at - leading.length + 1),
+    shown,
+    scope,
+    sourceFile,
+    diagnostics,
+  });
+  const orDefault = (value: Expr, arg: Expression, at: number): Expr | null | undefined =>
+    (mayOmit(at) || isIdentifier(arg)) && reachesDefault(value, decl, at)
+      ? valueOrDefault(value, filling(arg, at))
+      : value;
   if (preLowered !== undefined) {
     for (const [i, value] of preLowered.entries()) {
       const want = decl.params[leading.length + i]?.type;
       const inner = optionalInner(want);
       const fitted =
         inner === undefined
-          ? isOptional(value.type) && declaresParamDefault(decl, leading.length + i)
-            ? (valueOrDefault(value, want!, decl, leading.length + i, scope) ?? value)
-            : value
+          ? orDefault(value, written[i]!, leading.length + i)
           : typeKey(value.type) === typeKey(inner)
             ? presentOf(want!, value)
             : convertOptional(value, want!, written[i]!, sourceFile, scope, diagnostics);
-      if (fitted === undefined) return undefined;
+      if (!fitted) return undefined;
       args.push(fitted);
     }
   } else {
     for (const [i, arg] of written.entries()) {
-      const param = decl.params[leading.length + i];
+      const at = leading.length + i;
+      const param = decl.params[at];
       if (param?.mode === 'inout') {
         const place = lowerReferenceArgument(arg, param, shown, sourceFile, scope, diagnostics);
         if (!place) return undefined;
         args.push(place);
         continue;
       }
-      const optionalHeld = optionalForDefault(arg, decl, leading.length + i, scope);
+      const filled = mayOmit(at) ? writtenDefault(filling(arg, at), owner, node) : undefined;
+      if (filled === null) return undefined;
+      if (filled !== undefined) {
+        args.push(filled);
+        continue;
+      }
       const lowered = scope.lower.expression(
         arg,
         sourceFile,
         scope,
         diagnostics,
-        optionalHeld ?? decl.params[leading.length + i]?.type,
+        (mayOmit(at) || isIdentifier(arg)
+          ? optionalForDefault(arg, decl, at, sourceFile, scope)
+          : undefined) ?? param?.type,
       );
       if (!lowered) return undefined;
-      const chosen =
-        optionalHeld === undefined
-          ? lowered
-          : valueOrDefault(lowered, param!.type, decl, leading.length + i, scope);
-      if (chosen === undefined) return undefined;
+      const chosen = orDefault(lowered, arg, at);
+      if (!chosen) return undefined;
       args.push(chosen);
     }
   }
   const supplied = args.length;
   let broken = false;
-  const owner = scope.owner();
   // Implements: Rule 8.18
   for (let i = args.length; i < decl.params.length; i++) {
     const filled =
@@ -170,11 +189,7 @@ export function lowerUserCall(
       break;
     }
     args.push(filled);
-    if (owner) {
-      eachExpr(filled, (e) => {
-        if (e.op === 'call' && e.declRef !== undefined) noteFilledCall(owner, e.fn, node);
-      });
-    }
+    if (owner) noteFilled(filled, owner, node);
   }
   if (broken) {
     for (let i = args.length; i < decl.params.length; i++)

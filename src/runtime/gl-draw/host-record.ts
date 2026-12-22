@@ -9,10 +9,17 @@ function checkSpan(n: number, what: string, buffer: string, length: number | und
     throw new TypeError(`the record asks for ${n} ${what}, and the ${buffer} has ${length}.`);
 }
 
-export function readHostRecord(geometry: IndirectGeometry): readonly number[] {
+export function readHostRecord(
+  geometry: IndirectGeometry,
+  view: ArrayLike<number> = indirectState(geometry).view() as ArrayLike<number>,
+): readonly number[] {
   const at = recordOffset(geometry);
-  const view = indirectState(geometry).view() as ArrayLike<number>;
-  return Array.from({ length: recordWords(geometry) }, (_, i) => view[at + i]!);
+  const words = recordWords(geometry);
+  if (at + words > view.length)
+    throw new TypeError(
+      `geometry.offset ${at}: the record takes ${words} elements, and the Buffer has ${view.length}.`,
+    );
+  return Array.from({ length: words }, (_, i) => view[at + i]!);
 }
 
 export interface BoundLengths {

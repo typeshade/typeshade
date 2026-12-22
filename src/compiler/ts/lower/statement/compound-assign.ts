@@ -47,7 +47,9 @@ import {
   reportIntLitRange,
 } from '../../lit-coerce.js';
 import { lowerExpression } from '../expression.js';
+import { matVecMul } from '../index-select.js';
 import { TS_CODES } from '../../codes.js';
+import { untypedIntegerAt } from '../../untyped-integer.js';
 import { pushDiag } from '../push-diag.js';
 import { lowerLValue } from './lvalue.js';
 import { carriedOf } from '../../inferred-origin.js';
@@ -238,12 +240,25 @@ function lowerAssignOpTo(
       (takesIntLiteral(value, right) && fitsTarget(value.value, target.type)))
   ) {
     value = { op: 'lit', type: target.type, value: value.value };
-  } else if (isVec(target.type) || isVec64(target.type) || isF64(target.type)) {
+  } else if (isVec(target.type) || holdsDoubles(target.type)) {
     value = retargetLit(value, right, target.type);
   }
   if (holdsDoubles(target.type)) value = widenToDouble(value);
+  if (provenTyped(left)) value = untypedIntegerAt(value, right, target.type);
   noteStoredType(undecidedTarget(left, scope, target), value, value.type);
-  if (typeKey(target.type) !== typeKey(value.type)) {
+  if (bop === '*' && isProductByMatrix(target.type, value.type)) {
+    const product = matVecMul(target, value);
+    if (product === undefined || typeKey(product.type) !== typeKey(target.type)) {
+      pushDiag(
+        diagnostics,
+        sourceFile,
+        right,
+        productMismatch(target.type, value.type, product?.type),
+        TS_CODES.TYPE_MISMATCH,
+      );
+      return undefined;
+    }
+  } else if (typeKey(target.type) !== typeKey(value.type) && !scalesMatrix(bop, target, value)) {
     const broadcast = broadcastResultType(target.type, value.type, bop);
     if (!broadcast || typeKey(broadcast) !== typeKey(target.type)) {
       const message =
@@ -266,21 +281,6 @@ function lowerAssignOpTo(
   if (refuseOperatorKind(bop, target.type, left, sourceFile, diagnostics, true)) {
     return undefined;
   }
-  if (bop === '*' && target.type.kind === 'mat' && value.type.kind === 'mat') {
-    if (target.type.cols !== value.type.rows) {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        right,
-        `Type mismatch: cannot *= ${authorTypeText(target.type)} and ${authorTypeText(value.type)}. WGSL's ` +
-          `matrix product is matKxR * matCxK -> matCxR: the target's ` +
-          `${String(target.type.cols)} columns must meet the right operand's ` +
-          `${String(value.type.rows)} rows, and the product must keep the target's own shape.`,
-        TS_CODES.TYPE_MISMATCH,
-      );
-      return undefined;
-    }
-  }
   if ((bop === '/' || bop === '%') && target.type.kind === 'mat') {
     pushDiag(
       diagnostics,
@@ -293,6 +293,32 @@ function lowerAssignOpTo(
     return undefined;
   }
   return { s: 'assignOp', target, bop, expr: value };
+}
+
+const scalesMatrix = (bop: BinOp, target: Expr, value: Expr): boolean =>
+  bop === '*' &&
+  (value.type.kind === 'scalar' || isF64(value.type)) &&
+  matVecMul(target, value) !== undefined;
+
+type ProductTarget = Extract<ShaderType, { kind: 'vec' | 'vec64' | 'mat' }>;
+
+function isProductByMatrix(target: ShaderType, value: ShaderType): target is ProductTarget {
+  if (value.kind !== 'mat') return false;
+  if (target.kind === 'vec64') return value.elem === 'f64';
+  return (target.kind === 'vec' || target.kind === 'mat') && target.elem === value.elem;
+}
+
+function productMismatch(target: ProductTarget, value: ShaderType, product?: ShaderType): string {
+  const left = authorTypeText(target);
+  const mat = authorTypeText(value);
+  const size = target.kind === 'mat' ? target.cols : target.n;
+  const elem = holdsDoubles(target) ? 'f64' : 'f32';
+  const square = authorTypeText({ kind: 'mat', cols: size, rows: size, elem });
+  return (
+    `Type mismatch: cannot *= ${left} and ${mat}. ` +
+    (product === undefined ? '' : `The product ${left} * ${mat} is ${authorTypeText(product)}. `) +
+    `*= on a ${left} takes a ${square}.`
+  );
 }
 
 function isNumericScalar(t: ShaderType): boolean {

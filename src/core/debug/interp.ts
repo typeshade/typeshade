@@ -2,6 +2,7 @@ import { checkOrThrow, isCheckCall } from '../check-message.js';
 import { consoleArgs, consoleTableRows, type ConsoleMethod } from '../console.js';
 import type { Expr, FuncDecl, ModuleDecl, ShaderType, Stmt } from '../ir/index.js';
 import type { SourceSpan } from '../ir/span.js';
+import { compoundValue } from '../ir/compound-value.js';
 import { parameterLocalsOf } from '../ir/parameter-locals.js';
 import {
   type CpuValue,
@@ -447,9 +448,7 @@ export function* execBody(
       }
       case 'assignOp': {
         const before = ctx.stubHits;
-        const cur = yield* evalExpr(s.target, env, ctx);
-        const rhs = yield* evalExpr(s.expr, env, ctx);
-        const value = binopValue(s.bop, cur, rhs, s.target.type, s.expr.type, s.target.type);
+        const value = yield* evalExpr(compoundValue(s), env, ctx);
         yield* setLValue(s.target, value, env, ctx);
         markStub(frame, rootName(s.target), ctx.stubHits > before, whole(s.target));
         break;

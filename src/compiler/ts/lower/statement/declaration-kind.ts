@@ -57,6 +57,7 @@ import { isComposite } from './composite.js';
 import { defineLocal } from './define-local.js';
 import { lowerBindingPattern } from './binding-pattern.js';
 import { bindRuntimeArrayAlias } from './runtime-array-alias.js';
+import { untypedIntegerConst } from '../../untyped-integer.js';
 import { builtThisType, redeclaresVar } from './declaration-checks.js';
 import { lowerUninitialized } from './uninitialized.js';
 
@@ -299,6 +300,9 @@ export function lowerDeclarationKind(
         )
       : undefined,
     inferredValue ?? listValueOf(init),
+    isConst && writtenType === undefined
+      ? untypedIntegerConst(bindingType, init, decl.initializer)
+      : {},
   );
   if (!bound) return undefined;
   const refusedQuotient = isIntegerQuotient(init) || pendingKindlessRefusal(init) === 'quotient';

@@ -3,6 +3,7 @@
 
 import { checkOrThrow, isCheckCall } from './check-message.js';
 import type { Expr, Stmt, ModuleDecl, StructDecl, ShaderType, FuncDecl } from './ir/index.js';
+import { compoundValue } from './ir/compound-value.js';
 import { validate } from './passes/validate.js';
 import { autoVars } from './passes/opt/index.js';
 import { froundF32 } from './passes/precision.js';
@@ -562,13 +563,9 @@ function execBody(body: readonly Stmt[], env: Map<string, CpuValue>, ctx: Ctx): 
         // rather than shared with the source.
         setLValue(s.target, bindValue(evalExpr(s.expr, env, ctx), s.expr.type), env, ctx);
         break;
-      case 'assignOp': {
-        const { type } = s.target;
-        const a = evalExpr(s.target, env, ctx);
-        const b = evalExpr(s.expr, env, ctx);
-        setLValue(s.target, binopValue(s.bop, a, b, type, s.expr.type, type), env, ctx);
+      case 'assignOp':
+        setLValue(s.target, evalExpr(compoundValue(s), env, ctx), env, ctx);
         break;
-      }
       case 'return':
         return { kind: 'return', value: s.expr ? evalExpr(s.expr, env, ctx) : undefined };
       case 'break':

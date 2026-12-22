@@ -7,6 +7,7 @@ import {
 } from 'typescript/ast/is';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import { i32T, type ShaderType } from '../../../../core/ir/types.js';
+import { lacksDeclaredKind } from '../beside-peer.js';
 import { isAbstractRead } from '../../abstract-const.js';
 import { FIXED_LITERAL_KINDS } from '../../fixed-literal-kinds.js';
 import {
@@ -15,7 +16,9 @@ import {
   retargetIntLit,
   retargetIntLitCtx,
 } from '../../lit-coerce.js';
+import { logicalTypeKey as typeKey } from '../../optional.js';
 import { literalPeerType } from '../../numeric.js';
+import { untypedIntegerOf } from '../../untyped-integer.js';
 import { isUndecidedRead } from '../../use-inference.js';
 import { argumentsBesideDouble } from '../../widen-to-double.js';
 import { mathTakesElem } from '../math-args.js';
@@ -27,6 +30,28 @@ function isBareNumericLiteral(node: Expression): boolean {
     return isBareNumericLiteral(node.operand);
   }
   return isNumericLiteral(node) || isAbstractRead(node) || isUndecidedRead(node);
+}
+
+function typedPeerIndex(
+  args: readonly Expr[],
+  node: CallExpression,
+  statesKind: (a: Expression, i: number) => boolean,
+  fixed: Readonly<Record<number, ShaderType>>,
+): number {
+  const first = node.arguments.findIndex(statesKind);
+  if (first < 0 || untypedIntegerOf(args[first], node.arguments[first]!) === undefined) {
+    return first;
+  }
+  const unsigned = node.arguments.findIndex(
+    (a, i) =>
+      statesKind(a, i) &&
+      fixed[i] === undefined &&
+      args[i] !== undefined &&
+      typeKey(literalPeerType(args[i]!.type)) === 'u32' &&
+      !lacksDeclaredKind(args[i]) &&
+      untypedIntegerOf(args[i], a) === undefined,
+  );
+  return unsigned < 0 ? first : unsigned;
 }
 
 export function retargetIntrinsicLiterals(
@@ -54,13 +79,15 @@ export function retargetIntrinsicLiterals(
       }
     }
   }
-  const typedIndex = node.arguments.findIndex(
-    (a, i) => !isBareNumericLiteral(a) && !(args[i] !== undefined && isKindlessBitwise(args[i]!)),
-  );
+  const statesKind = (a: Expression, i: number): boolean =>
+    !isBareNumericLiteral(a) && !(args[i] !== undefined && isKindlessBitwise(args[i]!));
+  const typedIndex = typedPeerIndex(args, node, statesKind, fixed);
   const peerIndex =
     typedIndex >= 0 ? typedIndex : node.arguments.findIndex((a) => !isBareNumericLiteral(a));
   const toPeer = (e: Expr, n: Expression, t: ShaderType): Expr =>
-    isKindlessBitwise(e) ? retargetIntLit(e, n, t) : retargetIntLitCtx(e, n, t);
+    isKindlessBitwise(e)
+      ? retargetIntLit(e, n, t)
+      : retargetIntLitCtx(e, n, t, true, 'outside a quotient');
   const peer = peerIndex >= 0 ? args[peerIndex]?.type : undefined;
   if (!peer && !mathTakesElem(intrinsicId, 'f32') && mathTakesElem(intrinsicId, 'i32')) {
     for (let i = 0; i < args.length; i++) {

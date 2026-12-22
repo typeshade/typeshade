@@ -185,7 +185,7 @@ export function lowerCall(
     }
     if (jsName === 'random')
       return { result: lowerRandomCall(node, sourceFile, scope, diagnostics) };
-    if (resolveMathExpand(jsName)) {
+    if (resolveMathExpand(jsName) || jsName === 'fround') {
       return {
         result: lowerExpandCall(jsName, node, sourceFile, scope, diagnostics, (args) =>
           refuseVectorArgs(args, jsName),

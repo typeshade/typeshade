@@ -12,7 +12,6 @@ import {
   type Absence,
   presentOf,
 } from '../optional.js';
-import { retargetChoiceArm } from '../numeric.js';
 import type {
   ConditionalExpression,
   ElementAccessExpression,
@@ -28,6 +27,7 @@ import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
 import { TS_CODES, type TsCode } from '../codes.js';
 import { makeDiagnostic } from '../diagnostic.js';
+import { retargetArmsTogether } from './beside-peer.js';
 import { integerQuotientAt, retargetIntLit, retypeKindlessDeclared } from '../lit-coerce.js';
 import {
   continuesOptionalChain,
@@ -232,8 +232,7 @@ export function lowerSelect(
     );
     return undefined;
   }
-  ifTrue = retargetChoiceArm(ifTrue, node.whenTrue, ifFalse.type);
-  ifFalse = retargetChoiceArm(ifFalse, node.whenFalse, ifTrue.type);
+  [ifTrue, ifFalse] = retargetArmsTogether(ifTrue, ifFalse, node, 'whenTrue');
   if (typeKey(ifTrue.type) !== typeKey(ifFalse.type)) {
     if (
       refuseLiteralPastPeer(ifTrue, node.whenTrue, ifFalse, node.whenFalse, sourceFile, diagnostics)

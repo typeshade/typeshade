@@ -1,4 +1,4 @@
-import { noteFoldedRead } from '../../abstract-const.js';
+import { noteFoldedRead, provenTyped } from '../../abstract-const.js';
 import { SyntaxKind } from 'typescript/ast';
 import type { BinaryExpression, Expression, SourceFile } from 'typescript/ast';
 import {
@@ -14,6 +14,7 @@ import { isVec, isVec64, type ShaderType } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { authorTypeText, dropsRecoveredUse, type LoweringScope } from '../../context.js';
 import { irNameOf, readOnlyPhrase, writableRemedy, writeRules } from '../../context.js';
+import { untypedIntegerAt } from '../../untyped-integer.js';
 import { foldConstNumber } from '../../loop-bound/fold-const.js';
 import { forUpdateRefusal } from '../../loop-bound/step.js';
 import { withSpan } from '../../span.js';
@@ -190,6 +191,7 @@ export function lowerUpdate(
         if (sum.op !== 'binop') return refuse();
         rhs = step.first ? sum.a : sum.b;
       }
+      if (provenTyped(left)) rhs = untypedIntegerAt(rhs, step.by, binding.type);
       if (isFoldableStepType(binding.type)) {
         const folded = foldConstNumber(rhs, scope);
         if (

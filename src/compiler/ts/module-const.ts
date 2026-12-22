@@ -1,12 +1,7 @@
 // Implements: Rule 6.3, Rule 7.4 (docs/language-design.md; traced in reqs/).
 
 import { exportedConstant } from './abstract-const.js';
-import {
-  abstractConstFor,
-  hasNoWrittenType,
-  noteIntegerRead,
-  recordModuleAbstractConst,
-} from './abstract-const.js';
+import { abstractConstFor, hasNoWrittenType, noteIntegerRead } from './abstract-const.js';
 import { logicalTypeKey as typeKey } from './optional.js';
 import { SyntaxKind } from 'typescript/ast';
 import type {
@@ -43,8 +38,7 @@ import {
   sameFile,
   writtenText,
 } from './context.js';
-import type { DeclaredSymbolSink } from './symbols.js';
-import { captureExpressionRecords } from './symbols.js';
+import { captureExpressionRecords, type DeclaredSymbolSink } from './symbols.js';
 import { captureValueTypes } from './lower/optional-values/value-types.js';
 import { mapTsTypeToShaderType } from './type-map.js';
 import { refuseOptionalAt } from './optional.js';
@@ -80,6 +74,8 @@ import { shadowedStaticFields } from './class-names/static-fields.js';
 import { declaredCallIn, isFoldableValueExpr, isTopLevelConst } from './module-names.js';
 import { staticConstName } from './static-const-name.js';
 import { collectEnum } from './module-const/enum-consts.js';
+import { recordModuleConstant } from './abstract-const/module-constants.js';
+import { untypedIntegerConst } from './untyped-integer.js';
 
 function declaredCallMessage(
   decl: VariableDeclaration | PropertyDeclaration,
@@ -502,14 +498,19 @@ function lowerOne(
           isPropertyDeclaration(decl) ? 'static' : 'const',
         )
       : undefined;
-  if (abstract !== undefined) recordModuleAbstractConst(sourceFile, name, abstract);
+  const constant = recordModuleConstant(sourceFile, name, {
+    ...(abstract !== undefined ? { abstract } : {}),
+    ...(hasNoWrittenType(decl, sourceFile)
+      ? untypedIntegerConst(type, init, decl.initializer)
+      : {}),
+  });
   scope.define({
     kind: 'module',
     name,
     type,
     mutable: false,
     constValue: typeof folded === 'boolean' ? folded : value,
-    ...(abstract !== undefined ? { abstract } : {}),
+    ...constant,
   });
   scope.recordDeclaration(sourceFile, decl.name, { name, kind: 'const', type });
   const valueExpr = called ? (foldDoubles(init, scope) ?? init) : undefined;

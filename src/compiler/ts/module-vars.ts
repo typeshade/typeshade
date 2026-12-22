@@ -36,7 +36,8 @@ import {
 } from './type-map.js';
 import { recordDeclaration, type DeclaredSymbolSink } from './symbols.js';
 import { isIntegerLiteralTree } from './lit-coerce.js';
-import { hasNoWrittenType, moduleAbstractConst } from './abstract-const.js';
+import { hasNoWrittenType } from './abstract-const.js';
+import { moduleConstant } from './abstract-const/module-constants.js';
 import { useInferenceActive, type InferredValue } from './use-inference.js';
 import { createLoweringScope } from './lower/dispatch.js';
 import { refuseListSpread } from './lower/expression-array.js';
@@ -148,9 +149,7 @@ export function collectModuleVars(
       mutable: false,
       constValue: c.type.kind === 'f64' ? c.cpuValue : moduleScalarValue(c),
       indexConstValue: moduleIndexConst(c, scope),
-      ...(moduleAbstractConst(sourceFile, c.name) !== undefined
-        ? { abstract: moduleAbstractConst(sourceFile, c.name) }
-        : {}),
+      ...moduleConstant(sourceFile, c.name),
       ...valueExprBinding(c),
     });
   }
