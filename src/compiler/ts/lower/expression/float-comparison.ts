@@ -1,6 +1,6 @@
 import type ts from 'typescript';
 import type { CmpOp, Expr } from '../../../../core/ir/nodes.js';
-import { boolT } from '../../../../core/ir/types.js';
+import { boolT, i32T } from '../../../../core/ir/types.js';
 import { noteWrittenDivisionRead } from '../../abstract-const.js';
 import {
   isIntegerQuotient,
@@ -13,7 +13,7 @@ import { foldNumericLit } from '../../fold-numeric-lit.js';
 import type { LoweringScope } from '../../context.js';
 import { foldConstNumber } from '../../loop-bound/fold-const.js';
 import { skipParens } from './parentheses.js';
-import { isLoopCondition, isWrittenNumber } from './written-number.js';
+import { isInLoopCondition, isWrittenNumber } from './written-number.js';
 
 const VERDICT: Readonly<Record<CmpOp, (a: number, b: number) => boolean>> = {
   '<': (a, b) => a < b,
@@ -23,6 +23,14 @@ const VERDICT: Readonly<Record<CmpOp, (a: number, b: number) => boolean>> = {
   '==': (a, b) => a === b,
   '!=': (a, b) => a !== b,
 };
+
+const comparisonThatGives = (verdict: boolean): Expr => ({
+  op: 'compare',
+  type: boolT,
+  cop: verdict ? '==' : '!=',
+  a: { op: 'lit', type: i32T, value: 1 },
+  b: { op: 'lit', type: i32T, value: 1 },
+});
 
 export function compareExactly(
   cmp: CmpOp,
@@ -40,7 +48,7 @@ export function compareExactly(
     refuseHeldComparison(e);
     if (isIntegerQuotient(e)) noteWrittenDivisionRead(skipParens(n), sourceFile, 'read');
   }
-  if (!exact || isLoopCondition(node)) return undefined;
+  if (!exact) return undefined;
   const [a, b] = operands.map(([e, n]) => {
     if (written) return foldConstNumber(e, scope);
     const lit = foldNumericLit(e);
@@ -48,7 +56,9 @@ export function compareExactly(
       ? convertedValue(lit.value, e, n)
       : undefined;
   });
-  return a !== undefined && b !== undefined
-    ? { op: 'lit', type: boolT, value: VERDICT[cmp](a, b) }
-    : undefined;
+  if (a === undefined || b === undefined) return undefined;
+  const verdict = VERDICT[cmp](a, b);
+  return isInLoopCondition(node)
+    ? comparisonThatGives(verdict)
+    : { op: 'lit', type: boolT, value: verdict };
 }
