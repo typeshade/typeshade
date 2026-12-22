@@ -1,5 +1,4 @@
 import ts from 'typescript';
-import type { ShaderType } from '../../../../core/ir/types.js';
 import type { CollectedStruct, FieldInit } from '../../struct-model.js';
 import {
   accessorFnName,
@@ -167,20 +166,4 @@ export function effectiveCtor(
     return undefined;
   };
   return walk(struct);
-}
-
-export function inheritedBinding(
-  struct: CollectedStruct,
-  byName: ReadonlyMap<string, CollectedStruct>,
-  seen: Set<string> = new Set(),
-): ReadonlyMap<string, ShaderType> | undefined {
-  for (const base of struct.bases ?? []) {
-    if (seen.has(base)) continue;
-    seen.add(base);
-    const owner = byName.get(base);
-    if (owner === undefined) continue;
-    const found = owner.binding ?? inheritedBinding(owner, byName, seen);
-    if (found !== undefined) return found;
-  }
-  return undefined;
 }

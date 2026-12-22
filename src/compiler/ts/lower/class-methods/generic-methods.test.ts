@@ -443,6 +443,12 @@ describe('a member reads the type parameters of the class that declares it (Rule
       3.5,
     ],
     [
+      'the signature of a subclass method reads the type of the file',
+      below(`${SUPER} own(x: T): T { return x / 2; }`),
+      'new C().own(7)',
+      3.5,
+    ],
+    [
       'an inherited method reads the type argument of its class',
       'class B<T> { v: T; constructor(v: T) { this.v = v; } g(): T { const z: T = this.v; return z; } }\nclass C<T> extends B<u32> { w: T; constructor(w: T) { super(u32(3)); this.w = w; } }',
       'f32(new C<f32>(1.5).g()) + new C<f32>(1.5).w',
