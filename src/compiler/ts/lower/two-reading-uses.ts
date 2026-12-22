@@ -20,6 +20,7 @@ import {
   type WrittenSite,
 } from './written-check.js';
 import { calleeOf } from './written-callee.js';
+import { agreesByTruncation } from './structural-congruence.js';
 import { leaveUnsettled, readsRefused, refusedWithin } from './written-unsettled.js';
 
 const VALUES = new Set([
@@ -180,7 +181,8 @@ function refuseUse(node: ts.Expression, site: WrittenSite): void {
   if (outermost(node) !== node || isName(node) || isLogical(node)) return;
   if (site.judged.has(node) || site.judged.has(skipParenNodes(node)) || covered(node, site)) return;
   const found = differing(node, site);
-  if (found === undefined || readsOnlyContextParameters(node) || neverRuns(node, site)) return;
+  if (found === undefined || agreesByTruncation(node, found.type)) return;
+  if (readsOnlyContextParameters(node) || neverRuns(node, site)) return;
   const verdict = verdictOf(node);
   if (verdict.kind !== 'refuse') return;
   if (refusedUse(verdict.at, site) || calleeRefused(verdict.at, site)) return;

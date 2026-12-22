@@ -8,6 +8,7 @@ import { identifiersNamed } from '../abstract-const/syntax-lookup.js';
 import { readingsAtType, type WrittenInteger } from '../abstract-const/written-readings.js';
 import { skipParenNodes } from '../abstract-const/written-syntax.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
+import { agreesByTruncation } from './structural-congruence.js';
 import { readsRefused } from './written-unsettled.js';
 import {
   arrayShape,
@@ -215,7 +216,8 @@ export function checkWritten(
   if (shape.kind === 'scalar') {
     site.judged.add(node).add(n);
     const readings = readingsAtType(readingsFrom(node), shape.type);
-    if (readings !== undefined) refuseAt(node, shape.type, readings, place.own, site);
+    if (readings !== undefined && !agreesByTruncation(n, shape.type))
+      refuseAt(node, shape.type, readings, place.own, site);
     return;
   }
   if (ts.isConditionalExpression(n)) {

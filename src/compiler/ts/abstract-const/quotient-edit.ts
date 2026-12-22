@@ -1,5 +1,6 @@
 import ts from 'typescript';
 import { constantValue, scalarOfTypeText, skipParenNodes } from './written-syntax.js';
+import { givesBack } from './same-tree.js';
 import { untypedConstant } from './typed-node.js';
 
 interface QuotientRefusal {
@@ -112,6 +113,7 @@ export function editKeepsQuotient(
   type: 'u32' | 'i32',
   declared: boolean,
 ): boolean {
+  if (!declared && givesBack(r.node, type, r.readings.unproven)) return false;
   if (!DIVISIONS.has(r.operator) || !ts.isBinaryExpression(r.operation)) return true;
   if (exactQuotient(r.operation, r, type, declared)) return true;
   if (declared || r.operator !== '/' || divisorKnownZero(r.operation, r)) return false;

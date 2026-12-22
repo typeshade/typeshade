@@ -11,6 +11,7 @@ import { elementSources } from '../abstract-const/element-stores.js';
 import { incongruentReading } from '../abstract-const/exact-product.js';
 import { parameterSources } from '../abstract-const/parameter-sources.js';
 import { congruentReading, type Reading } from '../abstract-const/reading.js';
+import { truncated } from '../abstract-const/same-tree.js';
 import { walkDeclarationOf } from '../abstract-const/walk-declaration.js';
 import {
   COUNTING_BUILTINS,
@@ -167,4 +168,9 @@ export function congruentValue(value: ts.Expression): boolean {
   if (readings.every(congruentReading)) return true;
   if (readings.some(incongruentReading)) return false;
   return preserves(value, { open: new Set(), depth: 0 });
+}
+
+export function agreesByTruncation(value: ts.Expression, type: string): boolean {
+  const operand = type === 'i32' ? truncated(value) : undefined;
+  return operand !== undefined && congruentValue(operand);
 }

@@ -83,3 +83,67 @@ describe('a conversion takes an operand that is congruent by structure (change 0
     expect(valuesAt(source.replace('v >> 1', 'i32(v) >> 1'))).toEqual(at(G >> 1));
   });
 });
+
+describe('a linear accumulator past 2^53 under a conversion (change 0202)', () => {
+  const STEP = 1073741825;
+  const ROUNDS = 16777300;
+  const loop = (bound: string, store: string) =>
+    `let g = 1 << 30; for (let k = 0; k < ${bound}; k++) { ${store} } `;
+
+  it('would give two values at a trip count the CPU reads', () => {
+    let typed = G;
+    let bits = G;
+    for (let k = 0; k < ROUNDS; k++) {
+      typed += STEP;
+      bits = (bits + STEP) | 0;
+    }
+    expect([typed >>> 0, bits >>> 0]).toEqual([1082130432, 1090519124]);
+  });
+
+  it.each([
+    ['u32(g)', 'ii', `g = g + ${STEP};`, 'u32', 'g'],
+    ['a compound store', 'ii', `g += ${STEP};`, 'u32', 'g'],
+    ['a sum', 'ii', `g = g + ${STEP};`, 'u32', 'g + 1'],
+    ['i32()', 'ii', `g = g + ${STEP};`, 'i32', 'g'],
+    ['a falling store', 'ii', `g = g - ${STEP};`, 'u32', 'g'],
+    ['a constant trip count', `${ROUNDS}`, `g = g + ${STEP};`, 'u32', 'g'],
+  ])('refuses %s with no edit', (_name, bound, store, type, value) => {
+    bothRefuse(
+      program('', type, `${loop(bound, store)}return ${type}(${value});`),
+      'TS8003',
+      unproven(value, `${type}()`),
+    );
+  });
+
+  it.each([
+    ['a small step', '', 's = s + 3;'],
+    ['a step of the counter', '', 's = s + k;'],
+    [
+      'a masked element',
+      'declare const xs: storage<array<u32>, "read">;',
+      's = s + (xs[k] & 0xFFFF);',
+    ],
+  ])('takes %s', (_name, decls, store) => {
+    bothTake(
+      program(decls, 'u32', `let s = 0; for (let k = 0; k < ii; k++) { ${store} } return u32(s);`),
+    );
+  });
+
+  it('takes a small step from a large start', () => {
+    expect(valuesAt(program('', 'u32', `${loop('ii', 'g = g + 3;')}return u32(g);`))).toEqual(
+      at(G),
+    );
+  });
+
+  it('takes "g | 0" as an i32 result, with no edit that gives it back', () => {
+    expect(valuesAt(program('', 'i32', `${LOOP}return g | 0;`))).toEqual(at(G));
+  });
+
+  it('names no edit where the only i32 edit is the text itself', () => {
+    bothRefuse(
+      program('', 'f32', `${LOOP}return f32(g | 0);`),
+      'TS8003',
+      unproven('g | 0', 'f32()'),
+    );
+  });
+});

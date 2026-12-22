@@ -2758,7 +2758,7 @@ function variableReadings(
   const reassigned = group.some((v) => storesOf(v, sourceFile).length > (v.initializer ? 1 : 0));
   const executions = groupExecutions(group, (v) => storesOf(v, sourceFile));
   let round = 0;
-  const widths: number[] = [];
+  const spans: products.Span[] = [];
   for (; round < Math.min(READING_ROUNDS, executions) && !settled; round++) {
     settled = true;
     for (const v of group) {
@@ -2769,13 +2769,13 @@ function variableReadings(
       values.set(v, bounded);
       w.pending.set(v, bounded);
     }
-    widths.push(products.widestOf([...values.values()].flat()));
+    spans.push(products.spanOf([...values.values()].flat()));
     if (own.steps > READING_STEP_LIMIT) break;
   }
   if (round === executions && own.steps <= READING_STEP_LIMIT) settled = true;
   for (const v of group) {
     const found = markReassigned(values.get(v)!, reassigned);
-    const unsettled = products.unsettled(widths, executions);
+    const unsettled = products.unsettled(spans, executions);
     values.set(v, settled ? found : [...found, found.some((x) => x.tree) ? unsettled : UNKNOWN]);
     w.pending.delete(v);
     own.deps.delete(v);

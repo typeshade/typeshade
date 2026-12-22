@@ -20,7 +20,7 @@ export function readingsSentenceOf(
     return (
       `The compiler cannot prove that the u32 bits and the TypeScript value of "${text}" ` +
       `agree, so the ${reader} does not say which value it means. ${remedy}`
-    );
+    ).trimEnd();
   }
   return (
     `"${text}" is ${String(r.readings.u32)} on its u32 bits and ${String(r.readings.ts)} in ` +

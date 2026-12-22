@@ -7,6 +7,7 @@ import { declarationOf } from './declaration-of.js';
 import { readingsSentenceOf } from './readings-sentence.js';
 import { skipParenNodes } from './written-syntax.js';
 import * as products from './exact-product.js';
+import { givesBack } from './same-tree.js';
 import { readsGeneric } from './reads-generic.js';
 import { isShorthand, storedDiffering } from './declaration-change.js';
 import type { TwoReadings } from './two-readings.js';
@@ -66,7 +67,8 @@ export function readingsRemedy(r: ReadingsRefusal, type: 'u32' | 'i32' | null): 
       ? `Declare "${text}" with ${type} to choose its value.`
       : `Write "${line}" for the ${type} value.`;
   }
-  if (r.readings.noEdit === true) return '';
+  if (r.readings.noEdit === true || (type !== null && givesBack(r.node, type, r.readings.unproven)))
+    return '';
   return type === null
     ? `Write u32(…) or i32(…) around "${text}" to choose its value.`
     : `Write "${isShorthand(r.node) ? `${text}: ` : ''}${type}(${text})" for the ${type} value.`;
@@ -77,9 +79,13 @@ export function refuseTwoReadings(
   diagnostics: TsCompilerDiagnostic[],
   info: Omit<ReadingsRefusal, 'diagnostic'>,
 ): void {
-  const verified = readsGeneric(info.node)
-    ? { ...info, readings: { ...info.readings, noEdit: true } }
-    : info;
+  const onlyItself =
+    info.readings.unproven === true &&
+    (givesBack(info.node, 'i32', true) || givesBack(info.node, 'u32', true));
+  const verified =
+    onlyItself || readsGeneric(info.node)
+      ? { ...info, readings: { ...info.readings, noEdit: true } }
+      : info;
   const r = products.withoutUnverifiedEdit(verified, readingsFrom(info.node)) as ReadingsRefusal;
   r.diagnostic = makeDiagnostic(
     sourceFile,
