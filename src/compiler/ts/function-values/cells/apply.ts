@@ -16,6 +16,10 @@ import {
 } from './registry.js';
 import { settleCopiedCaptures } from '../../object-classes/copied-captures.js';
 import { settleHeldCopies } from '../../object-classes/written-while-held.js';
+import { classFunctionOf } from '../../lower/class-methods/model.js';
+import { zeroOfInner, type StructLookup } from '../../optional/values.js';
+import type { CollectedStruct } from '../../struct-model.js';
+import { refuseSharedCellStorage } from './shared-storage.js';
 import { allocationCounts } from './capacity.js';
 
 function rewriteExpr(by: ReadonlyMap<string, CelledName>, e: Expr): Expr {
@@ -31,12 +35,11 @@ function rewriteExpr(by: ReadonlyMap<string, CelledName>, e: Expr): Expr {
   return inner;
 }
 
-function rewriteStmt(by: ReadonlyMap<string, CelledName>, s: Stmt): Stmt {
+function rewriteStmt(by: ReadonlyMap<string, CelledName>, s: Stmt, structs: StructLookup): Stmt {
   if ((s.s === 'var' || s.s === 'let') && by.has(s.name)) {
     const name = by.get(s.name)!;
     const init = s.s === 'var' ? s.init : s.expr;
-    const value: Expr =
-      init === undefined ? { op: 'lit', type: name.type, value: 0 } : rewriteExpr(by, init);
+    const value = init === undefined ? zeroOfInner(name.type, structs) : rewriteExpr(by, init);
     return {
       s: 'var',
       name: cellIndexName(s.name),
@@ -48,11 +51,15 @@ function rewriteStmt(by: ReadonlyMap<string, CelledName>, s: Stmt): Stmt {
   return mapStmtExpr(
     s,
     (e) => rewriteExpr(by, e),
-    (b) => rewriteStmt(by, b),
+    (b) => rewriteStmt(by, b, structs),
   );
 }
 
-function rewriteFunction(f: FuncDecl, by: ReadonlyMap<string, CelledName>): FuncDecl {
+function rewriteFunction(
+  f: FuncDecl,
+  by: ReadonlyMap<string, CelledName>,
+  structs: StructLookup,
+): FuncDecl {
   const entry: Stmt[] = f.params
     .filter((p) => by.has(p.name))
     .map((p) => ({
@@ -61,7 +68,7 @@ function rewriteFunction(f: FuncDecl, by: ReadonlyMap<string, CelledName>): Func
       type: u32T,
       init: newCell(p.type, { op: 'param', type: p.type, name: p.name }, by.get(p.name)!.site),
     }));
-  const rest = f.body.map((s) => rewriteStmt(by, s));
+  const rest = f.body.map((s) => rewriteStmt(by, s, structs));
   return { ...f, body: [...entry, ...rest] };
 }
 
@@ -69,12 +76,15 @@ export function applyCells(
   sourceFile: ts.SourceFile,
   funcs: FuncDecl[],
   diagnostics: TsCompilerDiagnostic[],
+  structs: readonly CollectedStruct[],
 ): ModuleVarDecl[] {
+  const decls = new Map(structs.map((s) => [s.decl.name, s.decl]));
+  const structOf: StructLookup = (name) => decls.get(name);
   settleHeldCopies(sourceFile, funcs);
-  settleCopiedCaptures(sourceFile, funcs, diagnostics);
+  settleCopiedCaptures(sourceFile, funcs, diagnostics, structOf);
   const rewritten = funcs.map((f) => {
     const by = celledIn(f.name);
-    return by.size === 0 ? f : rewriteFunction(f, by);
+    return by.size === 0 ? f : rewriteFunction(f, by, structOf);
   });
   const used = new Set<string>();
   for (const f of rewritten)
@@ -111,7 +121,10 @@ export function applyCells(
     );
     helpers.push(kind.helper);
   }
-  funcs.splice(0, funcs.length, ...helpers, ...rewritten);
+  const shown = new Map(funcs.map((f) => [f.name, classFunctionOf(f)?.shown]));
+  const all = [...helpers, ...rewritten];
+  refuseSharedCellStorage(sourceFile, all, vars, (fn) => shown.get(fn) ?? fn, diagnostics);
+  funcs.splice(0, funcs.length, ...all);
   return vars;
 }
 

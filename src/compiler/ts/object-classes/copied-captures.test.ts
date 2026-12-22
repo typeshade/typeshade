@@ -10,6 +10,8 @@ import {
 const P = 'class P {\n  x: f32 = 1.;\n  inc(): void { this.x += 1.; }\n}\n';
 const up = 'function up(p: P): void { p.x = 9.; }\n';
 const o = 'const o = { m(): f32 { return p.x; } };\n';
+const made =
+  'interface S { m(): f32 }\nfunction mk(p: P): S { return { m(): f32 { return p.x; } }; }\n';
 
 describe('an object changed after an object literal captured it (issue #2554, Rule 8.17)', () => {
   const cases: readonly (readonly [form: string, value: number, body: string, before: string])[] = [
@@ -54,12 +56,100 @@ describe('an object changed after an object literal captured it (issue #2554, Ru
       'const p = new P();\nconst s: S = { m(): f32 { return p.x; } };\np.inc();\nreturn s.m();',
       `${P}interface S { m(): f32 }\n`,
     ],
+    [
+      'by a local function that a method of the literal calls',
+      22,
+      'const p = new P();\nconst k = (): void => { p.inc(); };\n' +
+        'const o = { m(): f32 { return p.x; }, go(): void { k(); } };\n' +
+        'o.go();\nreturn o.m() * 10. + p.x;',
+      P,
+    ],
+    [
+      'by a local function that another literal calls',
+      9,
+      `const p = new P();\nconst k = (): void => { up(p); };\n${o}` +
+        'const w = { go(): void { k(); } };\nw.go();\nreturn o.m();',
+      P + up,
+    ],
+    [
+      'earlier in a loop that the literal outlives',
+      7,
+      'const p = new P();\nlet s: S = { m(): f32 { return 0.; } };\nlet t = 0.;\n' +
+        'for (let i = 0; i < 3; i++) {\n  p.inc();\n  t += s.m();\n' +
+        '  s = { m(): f32 { return p.x; } };\n}\nreturn t;',
+      `${P}interface S { m(): f32 }\n`,
+    ],
+    [
+      'where the loop makes the object too, before the literal',
+      6,
+      'let t = 0.;\nfor (let i = 0; i < 3; i++) {\n  const p = new P();\n  p.inc();\n' +
+        '  t += use({ m(): f32 { return p.x; } });\n}\nreturn t;',
+      `${P}interface S { m(): f32 }\nfunction use(s: S): f32 { return s.m(); }\n`,
+    ],
+    [
+      'after the last use of the literal',
+      17,
+      `const p = new P();\n${o}const a = o.m();\np.x = 7.;\nreturn a * 10. + p.x;`,
+      P,
+    ],
+    [
+      'in the other branch',
+      9,
+      `const p = new P();\nif (p.x > 3.) {\n  ${o}  return o.m();\n}\np.x = 9.;\nreturn p.x;`,
+      P,
+    ],
+    [
+      'before the call that returns a literal over it',
+      2,
+      'const p = new P();\np.x = 2.;\nreturn mk(p).m();',
+      P + made,
+    ],
+    [
+      'after the last use of a literal that a call returned',
+      25,
+      'const p = new P();\np.x = 2.;\nconst s = mk(p);\nconst a = s.m();\np.x = 5.;\n' +
+        'return a * 10. + p.x;',
+      P + made,
+    ],
+    [
+      'under two calls, before the first',
+      2,
+      'const p = new P();\np.x = 2.;\nreturn over(p).m();',
+      `${P}${made}function over(p: P): S { return mk(p); }\n`,
+    ],
+    [
+      'where it is another object of its type',
+      6,
+      'const p = new P();\nconst q = new P();\nconst s = mk(p);\nq.x = 5.;\nreturn s.m() + q.x;',
+      P + made,
+    ],
+    [
+      'as a let without an initializer',
+      9,
+      `let p: P;\np = new P();\n${o}p.x = 9.;\nreturn o.m();`,
+      P,
+    ],
     ['before the literal exists', 2, `const p = new P();\np.inc();\n${o}return o.m();`, P],
     [
       'before the literal exists, as a parameter',
       22,
       'const p = new P();\nreturn g(p) * 10. + p.x;',
       `${P}function g(p: P): f32 {\n  p.inc();\n  ${o}  return o.m();\n}\n`,
+    ],
+    [
+      'nowhere but in a constructor, under a literal that a function returns',
+      4,
+      'const a = new A(4.);\nreturn mk(a).m();',
+      'class A {\n  v: f32 = 1.;\n  constructor(v: f32) { this.v = v; }\n}\n' +
+        'interface S { m(): f32 }\nfunction mk(a: A): S { return { m(): f32 { return a.v; } }; }\n',
+    ],
+    [
+      'in an array of its type that map makes',
+      4,
+      'const a: array<f32, 2> = [1., 2.];\nconst b: array<f32, 2> = [3., 4.];\n' +
+        'const c = b.map((v) => v);\nreturn mk(a).m() + c[0];',
+      'interface S { m(): f32 }\n' +
+        'function mk(a: array<f32, 2>): S { return { m(): f32 { return a[0]; } }; }\n',
     ],
     [
       'and one that a function returns a literal over, where nothing writes its type',
@@ -86,6 +176,10 @@ describe('a capture that a copy or a cell cannot follow is refused (issue #2554,
     '"p" is read by a method of an object literal, and it is the caller\'s object. The literal ' +
     'can be used after this call, where the caller can change "p", and the method keeps the ' +
     'value it had. That is not supported yet (change 0166, deviation D-1).';
+  const elsewhere =
+    '"p" is read by a method of an object literal, and it is the caller\'s object. A function ' +
+    'that runs after the literal exists can write the object under another name, and the method ' +
+    'keeps the value it had. That is not supported yet (change 0166, deviation D-1).';
   const run = 'const p = new P();\nreturn g(p) * 10. + p.x;';
   it.each([
     [
@@ -102,7 +196,7 @@ describe('a capture that a copy or a cell cannot follow is refused (issue #2554,
     ],
     [
       "the caller's object is written through a cell",
-      after('p'),
+      elsewhere,
       'const p = new P();\nconst d = { go(): void { p.x = 9.; } };\nreturn g(p, d);',
       `${P}function g(p: P, d: { go(): void }): f32 {\n  ${o}  d.go();\n  return o.m();\n}\n`,
     ],
@@ -118,6 +212,64 @@ describe('a capture that a copy or a cell cannot follow is refused (issue #2554,
       outlives,
       'const p = new P();\nconst o = mk(p);\np.x = 9.;\nreturn o.m();',
       `${P}function mk(p: P) { return { m(): f32 { return p.x; } }; }\n`,
+    ],
+    [
+      'the literal is returned through two calls',
+      outlives,
+      'const p = new P();\nconst s = over(p);\np.x = 5.;\nreturn s.m();',
+      `${P}${made}function over(p: P): S { return mk(p); }\n`,
+    ],
+    [
+      'the literal is made again in a loop that writes the object',
+      outlives,
+      'const p = new P();\nlet s = mk(p);\nlet t = 0.;\nfor (let i = 0; i < 3; i++) {\n' +
+        '  p.x += 1.;\n  t += s.m();\n  s = mk(p);\n}\nreturn t;',
+      P + made,
+    ],
+    [
+      'a call may hand the object on under another name',
+      outlives,
+      'const p = new P();\nconst s = mk(id(p));\np.x = 5.;\nreturn s.m();',
+      `${P}${made}function id(p: P): P { return p; }\n`,
+    ],
+    [
+      'one of two objects is picked',
+      outlives,
+      'const p = new P();\nconst q = new P();\nconst s = mk(p.x > 0. ? p : q);\np.x = 5.;\n' +
+        'return s.m();',
+      P + made,
+    ],
+    [
+      'the object is written in a constructor alone',
+      outlives,
+      'return new Q().r;',
+      `${P}${made}class Q {\n  r: f32 = 0.;\n  constructor() {\n    const p = new P();\n` +
+        '    const s = mk(p);\n    p.x = 9.;\n    this.r = s.m();\n  }\n}\n',
+    ],
+    [
+      'the literal is kept in a module variable',
+      outlives,
+      'const p = new P();\nkeep(p);\np.x = 5.;\nreturn s.m();',
+      `${P}interface S { m(): f32 }\nlet s: S;\n` +
+        'function keep(p: P): void { s = { m(): f32 { return p.x; } }; }\n',
+    ],
+    [
+      'a constructor hands its new object to a call',
+      outlives.replaceAll('"p"', '"q"'),
+      'return new Q().r;',
+      'interface S { m(): f32 }\nfunction mk(q: Q): S { return { m(): f32 { return q.v; } }; }\n' +
+        'class Q {\n  v: f32 = 1.;\n  r: f32 = 0.;\n  constructor() {\n    const s = mk(this);\n' +
+        '    this.v = 9.;\n    this.r = s.m();\n  }\n}\n',
+    ],
+    [
+      'a method writes its object while a literal reads it',
+      '"Ray.step" writes an object that this call hands to it, and a function value or an object ' +
+        'literal holds that object, or another one of its type, while "Ray.step" runs. The two ' +
+        'are in one storage, which a call cannot reach in two ways: that is not supported yet ' +
+        '(change 0162, deviation D5: the cell of a by-reference capture).',
+      'const r = new Ray();\nr.step({ at(): f32 { return r.t * 0.5; } });\nreturn r.t;',
+      'interface D { at(): f32 }\nclass Ray {\n  t: f32 = 1.;\n' +
+        '  step(d: D): void { this.t += d.at(); }\n}\n',
     ],
   ] as const)('%s', (_, sentence, body, before) => {
     bothRefuse(fragmentProgram(body, before), 'TS8099', sentence);

@@ -324,7 +324,7 @@ function compileOnePass(options: ProgramOptions, sourceFile: ts.SourceFile): Pro
       vars,
     ),
   );
-  vars = [...vars, ...applyCells(sourceFile, funcs, diagnostics)];
+  vars = [...vars, ...applyCells(sourceFile, funcs, diagnostics, structs)];
   giveEntryLocations(sourceFile, diagnostics, structs, funcs);
   settleLoweredStorageAccess(sourceFile, { funcs, bindings, symbols }, diagnostics);
   funcs.unshift(...optionalHelpersOf(funcs));

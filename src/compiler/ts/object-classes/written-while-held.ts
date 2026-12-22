@@ -73,7 +73,7 @@ export function eachWrite(
   body.forEach(walk);
 }
 
-function ownStorage(f: FuncDecl): ReadonlySet<string> {
+export function ownStorage(f: FuncDecl): ReadonlySet<string> {
   const own = new Set(f.params.map((p) => p.name));
   const walk = (s: Stmt): void => {
     if (s.s === 'var' || s.s === 'let') own.add(s.name);
