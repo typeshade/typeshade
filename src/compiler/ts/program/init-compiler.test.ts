@@ -10,7 +10,6 @@ import {
   transportLeftChanged,
   type PackagedWasm,
 } from './init-compiler.js';
-import { isSharedApi, withSharedApi } from './session.js';
 import { runningReactor, startReactorFromDisk } from './wasm-reactor.js';
 import { initCompiler } from '../../../wasm.js';
 
@@ -40,11 +39,6 @@ afterEach(() => {
 });
 
 describe('initCompiler', () => {
-  it('resolves at once on Node with the native binary and loads nothing', async () => {
-    await initCompiler();
-    expect(runningReactor()).toBeUndefined();
-  });
-
   it('shares one promise between calls that overlap, and resolves at once after the start', async () => {
     const first = initCompiler(WASM_PATH);
     const second = initCompiler(WASM_PATH);
@@ -60,13 +54,6 @@ describe('initCompiler', () => {
     const native = GALLERY.map(outputOf);
     await initCompiler(WASM_PATH);
     expect(GALLERY.map(outputOf)).toEqual(native);
-  });
-
-  it('closes the native API that a compile() opened before an explicit start', async () => {
-    const native = withSharedApi((api) => api);
-    await initCompiler(WASM_PATH);
-    expect(isSharedApi(native)).toBe(false);
-    expect(compile(GALLERY[0]!).wgsl).toBeDefined();
   });
 
   it('refuses a path with no file, and a later call with a good path starts', async () => {

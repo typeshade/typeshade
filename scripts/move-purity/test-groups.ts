@@ -13,6 +13,7 @@ export const KNOWN_PATH_LISTS: readonly string[] = [
   'FP64',
   'NO_INLINING',
   'NO_INLINING_MOCKS',
+  'NODE',
 ];
 
 export function pathLists(text: string | undefined): Map<string, string[]> {

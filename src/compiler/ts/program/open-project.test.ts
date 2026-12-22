@@ -5,8 +5,7 @@ import { ModuleKind, ModuleResolutionKind } from 'typescript/sync';
 import type { Project, RawCompilerOptions } from 'typescript/sync';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'bun:test';
 import { heldSnapshots } from '../../../testing/typescript-api-handles.js';
-import { apiChildProcesses, killApiChildProcesses } from './api-child-processes.js';
-import { openProject, openResolver, withOpenProject, withResolver } from './open-project.js';
+import { openProject, withOpenProject, withResolver } from './open-project.js';
 import { withSharedApi } from './session.js';
 
 const OPTIONS: RawCompilerOptions = {
@@ -17,8 +16,6 @@ const OPTIONS: RawCompilerOptions = {
   noLib: true,
   types: [],
 };
-
-const ABANDONED = 'The API that held this object was abandoned; open it again.';
 
 const root = mkdtempSync(join(tmpdir(), 'typeshade-open-project-'));
 const helper = join(root, 'helper.ts');
@@ -116,18 +113,6 @@ describe('withOpenProject', () => {
     expect(found).toEqual([]);
   });
 
-  it('reports the failure of the callback when the API dies inside it', () => {
-    expect(() =>
-      withOpenProject({ files, compilerOptions: OPTIONS, disk: 'unread' }, () => {
-        killApiChildProcesses();
-        throw new Error('the reader failed');
-      }),
-    ).toThrow('the reader failed');
-    expect(
-      withOpenProject({ files, compilerOptions: OPTIONS, disk: 'read' }, unresolvedImports),
-    ).toEqual([]);
-  });
-
   it('disposes its snapshot after the callback returns and when it throws', () => {
     const before = withSharedApi(heldSnapshots);
     withOpenProject({ files, compilerOptions: OPTIONS, disk: 'unread' }, () => undefined);
@@ -164,15 +149,6 @@ describe('openProject', () => {
     expect(() => open.use(unresolvedImports)).toThrow('This object is closed.');
   });
 
-  it('starts no API process when close() follows an abandon', () => {
-    const open = openProject(request);
-    killApiChildProcesses();
-    expect(() => withSharedApi((api) => api.createSourceFile('/dead.ts', 'let x;'))).toThrow();
-    expect(apiChildProcesses()).toHaveLength(0);
-    open.close();
-    expect(apiChildProcesses()).toHaveLength(0);
-  });
-
   it('disposes the snapshot when the program it made has no project', () => {
     const dispose = vi.fn();
     const fake = {
@@ -190,18 +166,6 @@ describe('openProject', () => {
     });
     expect(dispose).toHaveBeenCalledOnce();
   });
-
-  it('refuses a use after its API was abandoned, closes without a throw, and opens again', () => {
-    const open = openProject(request);
-    killApiChildProcesses();
-    expect(() => withSharedApi((api) => api.createSourceFile('/dead.ts', 'let x;'))).toThrow();
-    expect(() => open.use(unresolvedImports)).toThrow(ABANDONED);
-    expect(() => open.close()).not.toThrow();
-    const reopened = openProject(request);
-    expect(reopened.use(unresolvedImports)).toEqual([]);
-    reopened.close();
-    expect(apiChildProcesses()).toHaveLength(1);
-  });
 });
 
 describe('withResolver and openResolver', () => {
@@ -212,17 +176,5 @@ describe('withResolver and openResolver', () => {
     expect(resolved.resolvedModule?.resolvedFileName).toBe(
       join(root, 'node_modules/pkg/index.d.ts'),
     );
-  });
-
-  it('holds a resolver until close() and refuses a use after an abandon', () => {
-    const open = openResolver(OPTIONS);
-    const found = open.use((resolver) =>
-      resolver.resolveModuleName('pkg', root, ModuleKind.ESNext),
-    );
-    expect(found.resolvedModule).toBeDefined();
-    killApiChildProcesses();
-    expect(() => withSharedApi((api) => api.createSourceFile('/dead.ts', 'let x;'))).toThrow();
-    expect(() => open.use(() => undefined)).toThrow(ABANDONED);
-    expect(() => open.close()).not.toThrow();
   });
 });

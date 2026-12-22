@@ -1,8 +1,10 @@
 // Usage: bun scripts/run-tests.ts [--shard I/N] [--timings FILE [--update-timings]] [test files...]
 //
-// Runs the test files of src/, scripts/ and examples/ (or the ones named), one `bun test` process
-// for each group of scripts/test-groups.ts. Exit code: 2 for a wrong argument, else the first
-// failing group's, else 0.
+// Runs the test files of src/, scripts/, examples/ and packages/ (or the ones named), one `bun test`
+// process for each group of scripts/test-groups.ts, and for the group `node` one `node --test`
+// process for each file, with `bun:test` resolved to `scripts/node/bun-test.mjs`. Each run writes
+// a junit report, and a file whose report counts no test fails the run. Exit code: 2 for a wrong
+// argument, else the first failing run's, else 0.
 //
 // Named files: each is a path relative to the root (`./` and `\` are normalised) and must be in
 // the inventory of scripts/test-inventory.ts. A name that is not there is an error. With no name,
@@ -26,7 +28,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { availableParallelism, tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { type TestGroup, testGroups } from './test-groups.js';
+import { type Runner, type TestGroup, testGroups } from './test-groups.js';
 import { testFiles } from './test-inventory.js';
 
 const TIMEOUT_MS = 90_000;
@@ -109,6 +111,12 @@ export interface TestArgs {
 export function filesWithoutTests(junit: string): string[] {
   const suites = junit.matchAll(/<testsuite name="([^"]*)" file="([^"]*)" tests="(\d+)"/g);
   return [...suites].filter((m) => m[1] === m[2] && m[3] === '0').map((m) => m[1]!);
+}
+
+/** The number of tests in a report of Node's junit reporter, or undefined when it states none. */
+export function nodeReportTests(junit: string): number | undefined {
+  const stated = /<!-- tests (\d+) -->/.exec(junit);
+  return stated === null ? undefined : Number(stated[1]);
 }
 
 export function parseShard(value: string): Shard {
@@ -197,21 +205,99 @@ export interface Deps {
   readonly root: string;
   readonly inventory?: readonly string[];
   readonly groups?: (all: readonly string[]) => readonly TestGroup[];
-  /** Runs `bun` with the flags and returns its exit status. */
-  readonly spawn?: (flags: string[]) => number | null;
+  /** Runs `bun` or `node` with the flags and returns its exit status. */
+  readonly spawn?: (flags: string[], runner: Runner) => number | null;
   readonly log?: (message: string) => void;
   readonly machine?: Machine;
 }
 
-function spawnBun(flags: string[]): number | null {
-  return spawnSync(process.execPath, flags, { stdio: 'inherit' }).status;
+export const NODE_FLAGS: readonly string[] = [
+  '--experimental-transform-types',
+  '--disable-warning=ExperimentalWarning',
+  '--experimental-test-module-mocks',
+  '--import',
+  './scripts/node/register.mjs',
+  '--import',
+  './scripts/node/bun-test-shim.mjs',
+];
+
+function spawnRunner(flags: string[], runner: Runner): number | null {
+  const command = runner === 'node' ? 'node' : process.execPath;
+  return spawnSync(command, flags, { stdio: 'inherit' }).status;
+}
+
+interface GroupRun {
+  readonly group: TestGroup;
+  readonly files: readonly string[];
+  readonly scratch: string;
+  readonly args: TestArgs;
+  readonly workers: number;
+  readonly spawn: (flags: string[], runner: Runner) => number | null;
+  readonly log: (message: string) => void;
+  readonly fail: (code: number | null) => void;
+}
+
+function runBunGroup({ group, files, scratch, args, workers, spawn, log, fail }: GroupRun): void {
+  const list = join(scratch, `${group.name}.txt`);
+  writeFileSync(list, `${files.join('\n')}\n`);
+  const report = join(scratch, `${group.name}.xml`);
+  const flags = [
+    'test',
+    '--reporter=junit',
+    `--reporter-outfile=${report}`,
+    `--timeout=${TIMEOUT_MS}`,
+    `--parallel=${workers}`,
+    ...(group.isolate ? [] : ['--no-isolate']),
+    ...group.preload.flatMap((file) => ['--preload', file]),
+    ...(args.timings === undefined ? [] : [`--timings=${args.timings}`]),
+    ...(args.updateTimings ? ['--update-timings'] : []),
+    `--files-from=${list}`,
+  ];
+  log(`run-tests: group ${group.name}, ${files.length} files, ${workers} workers`);
+  const code = spawn(flags, 'bun');
+  if (code !== 0) fail(code);
+  if (!existsSync(report)) {
+    log(`run-tests: group ${group.name} wrote no report, so its files are not counted`);
+    fail(1);
+    return;
+  }
+  const empty = filesWithoutTests(readFileSync(report, 'utf8'));
+  for (const file of empty) log(`run-tests: ${file} has no test`);
+  if (empty.length > 0) fail(1);
+}
+
+function runNodeGroup({ group, files, scratch, spawn, log, fail }: GroupRun): void {
+  log(`run-tests: group ${group.name}, ${files.length} files, one node --test process each`);
+  files.forEach((file, at) => {
+    const report = join(scratch, `${group.name}-${at}.xml`);
+    const flags = [
+      ...NODE_FLAGS,
+      ...group.preload.flatMap((preload) => ['--import', preload]),
+      '--test',
+      '--test-reporter=spec',
+      '--test-reporter-destination=stdout',
+      '--test-reporter=junit',
+      `--test-reporter-destination=${report}`,
+      file,
+    ];
+    const code = spawn(flags, 'node');
+    if (code !== 0) fail(code);
+    if (!existsSync(report)) {
+      log(`run-tests: ${file} wrote no report, so its tests are not counted`);
+      fail(1);
+      return;
+    }
+    if ((nodeReportTests(readFileSync(report, 'utf8')) ?? 0) > 0) return;
+    log(`run-tests: ${file} has no test`);
+    fail(1);
+  });
 }
 
 /** Runs the tests the arguments choose and returns the exit code. Throws `UsageError` for a wrong argument. */
 export function runTests(argv: readonly string[], deps: Deps): number {
   const args = parseTestArgs(argv);
   const log = deps.log ?? ((message: string) => console.error(message));
-  const spawn = deps.spawn ?? spawnBun;
+  const spawn = deps.spawn ?? spawnRunner;
   const chosen = chooseFiles(deps.inventory ?? testFiles(deps.root), args.names, deps.root);
   const timings = args.timings === undefined ? {} : readTimings(args.timings);
   const workers = parallelism(deps.machine ?? thisMachine());
@@ -225,32 +311,9 @@ export function runTests(argv: readonly string[], deps: Deps): number {
     for (const group of (deps.groups ?? testGroups)(chosen)) {
       const files = group.files.filter((file) => mine.has(file));
       if (files.length === 0) continue;
-      const list = join(scratch, `${group.name}.txt`);
-      writeFileSync(list, `${files.join('\n')}\n`);
-      const report = join(scratch, `${group.name}.xml`);
-      const flags = [
-        'test',
-        '--reporter=junit',
-        `--reporter-outfile=${report}`,
-        `--timeout=${TIMEOUT_MS}`,
-        `--parallel=${workers}`,
-        ...(group.isolate ? [] : ['--no-isolate']),
-        ...group.preload.flatMap((file) => ['--preload', file]),
-        ...(args.timings === undefined ? [] : [`--timings=${args.timings}`]),
-        ...(args.updateTimings ? ['--update-timings'] : []),
-        `--files-from=${list}`,
-      ];
-      log(`run-tests: group ${group.name}, ${files.length} files, ${workers} workers`);
-      const code = spawn(flags);
-      if (code !== 0) fail(code);
-      if (!existsSync(report)) {
-        log(`run-tests: group ${group.name} wrote no report, so its files are not counted`);
-        fail(1);
-        continue;
-      }
-      const empty = filesWithoutTests(readFileSync(report, 'utf8'));
-      for (const file of empty) log(`run-tests: ${file} has no test`);
-      if (empty.length > 0) fail(1);
+      const run: GroupRun = { group, files, scratch, args, workers, spawn, log, fail };
+      if (group.runner === 'node') runNodeGroup(run);
+      else runBunGroup(run);
     }
   } finally {
     rmSync(scratch, { recursive: true, force: true });

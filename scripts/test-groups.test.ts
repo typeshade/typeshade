@@ -13,7 +13,7 @@ import {
 import { parseSourceFile } from '../src/compiler/ts/program/source-file.js';
 import { describe, expect, it } from 'bun:test';
 import { testFiles } from './test-inventory.js';
-import { FP64, MOCKS, NO_INLINING, NO_INLINING_MOCKS } from './test-groups.js';
+import { FP64, MOCKS, NO_INLINING, NO_INLINING_MOCKS, NODE } from './test-groups.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const VITEST_MOCKS = new Set(['mock', 'doMock']);
@@ -109,11 +109,11 @@ describe('a test file that mocks a module runs in an isolated group (scripts/tes
     ).toEqual([]);
   });
 
-  it('lists every file that calls mock.module or jest.mock in MOCKS', () => {
-    const missing = calling.filter((path) => !MOCKS.includes(path));
+  it('lists every file that calls mock.module or jest.mock in MOCKS, or in NODE', () => {
+    const missing = calling.filter((path) => !MOCKS.includes(path) && !NODE.includes(path));
     expect(
       missing,
-      `${missing.join(', ')} call mock.module or jest.mock outside an isolated group: a mock takes effect only for a module that the worker loads after it, and the shared group reuses modules (CLAUDE.md, A test leaves the worker as it found it). List each file in MOCKS of scripts/test-groups.ts.`,
+      `${missing.join(', ')} call mock.module or jest.mock outside an isolated group: a mock takes effect only for a module that the worker loads after it, and the shared group reuses modules (CLAUDE.md, A test leaves the worker as it found it). List each file in MOCKS of scripts/test-groups.ts, or in NODE when its point is the native transport (each file of NODE runs in a node process of its own).`,
     ).toEqual([]);
   });
 
@@ -126,17 +126,17 @@ describe('a test file that mocks a module runs in an isolated group (scripts/tes
   });
 
   it('puts each test file in one group', () => {
-    const lists = [MOCKS, FP64, NO_INLINING];
+    const lists = [MOCKS, FP64, NO_INLINING, NODE];
     const all = lists.flat();
     expect(
       all.filter((path, index) => all.indexOf(path) !== index),
-      'Each file is in more than one of MOCKS, FP64 and NO_INLINING of scripts/test-groups.ts, so it ' +
-        'would run in two groups. Keep each file in one list and remove it from the others.',
+      'Each file is in more than one of MOCKS, FP64, NO_INLINING and NODE of scripts/test-groups.ts, ' +
+        'so it would run in two groups. Keep each file in one list and remove it from the others.',
     ).toEqual([]);
     expect(
       all.filter((path) => !files.includes(path)),
-      'Each file is in MOCKS, FP64 or NO_INLINING of scripts/test-groups.ts and is not a test file of ' +
-        'src, scripts or examples. Fix the path, or remove the entry.',
+      'Each file is in MOCKS, FP64, NO_INLINING or NODE of scripts/test-groups.ts and is not a test ' +
+        'file of src, scripts, examples or packages. Fix the path, or remove the entry.',
     ).toEqual([]);
     expect(
       NO_INLINING_MOCKS.filter((path) => !MOCKS.includes(path)),

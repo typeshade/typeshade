@@ -2,12 +2,9 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'bun:test';
-import { heldSnapshots } from '../../testing/typescript-api-handles.js';
 import { compile } from './compile.js';
 import { TS_CODES } from './codes.js';
 import { linkProgram } from './link.js';
-import { killApiChildProcesses } from './program/api-child-processes.js';
-import { withSharedApi } from './program/session.js';
 
 const D = '"use typeshade";\n';
 
@@ -67,19 +64,6 @@ describe('what the linker reads (Rule 3.9)', () => {
       ]);
     } finally {
       rmSync(directory, { recursive: true, force: true });
-    }
-  });
-});
-
-describe('the trees of a link', () => {
-  it('stay readable after the link, after the process that parsed them died, and hold no snapshot', () => {
-    const before = withSharedApi(heldSnapshots);
-    const result = linked(DIAMOND, '/w/main.shade.ts');
-    expect(withSharedApi(heldSnapshots)).toBe(before);
-    killApiChildProcesses();
-    for (const file of result.files) {
-      expect(file.sourceFile.getText()).toBe(DIAMOND[file.name]);
-      expect(file.sourceFile.statements.length).toBeGreaterThan(0);
     }
   });
 });

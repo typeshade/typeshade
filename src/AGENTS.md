@@ -342,7 +342,7 @@ table of `docs/language-design.md` §9, and `argument-access.test.ts` holds
 
 - Tests are co-located (`*.test.ts` beside the file). Examples and their emit goldens
   (`examples/__emit-goldens__/`) are tested from `examples/`.
-- `bun run test`: the `bun test` suite (`scripts/run-tests.ts`) over `src/**`, `scripts/**` and `examples/**`.
+- `bun run test`: the `bun test` suite (`scripts/run-tests.ts`) over `src/**`, `scripts/**`, `examples/**` and `packages/**`, with the files of `NODE` (`scripts/test-groups.ts`) under `node --test`.
 - `bun run build`: the type check, including the `@ts-expect-error` probes in the
   `core/ir/*.test.ts` files; a stale directive fails it.
 - `bun run gate:compile`: every registered example compiled by Tint and a WebGL2 context, and

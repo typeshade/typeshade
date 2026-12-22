@@ -20,10 +20,6 @@ function processLike(overrides: Partial<NodeLikeProcess>): NodeLikeProcess {
 }
 
 describe('the compiler host', () => {
-  it('uses the native transport on Node when the platform binary resolves', () => {
-    expect(hostOf(node).nativeTransportResolves()).toBe(true);
-  });
-
   it('does not use the native transport on Bun', () => {
     expect(hostOf(processLike({ versions: { bun: '1.5.0' } })).nativeTransportResolves()).toBe(
       false,
