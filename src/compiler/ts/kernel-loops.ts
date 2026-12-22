@@ -155,6 +155,8 @@ class Wording {
       case 'R3':
         if (r.why === 'carried')
           return `${why} ${this.line(r.at)} writes "${this.value(r.name)}", which the next iteration reads. Declare it inside the loop, or combine it with one of ${COMBINE}.`;
+        if (r.why === 'header')
+          return `${why} a call in its header, on ${this.line(r.at)}, writes "${this.value(r.name)}". Make that call before the loop or in its body.`;
         if (r.why === 'push-mixed')
           return `${why} ${this.line(r.at)} writes "${this.local(r.name)}" in place, and the loop also pushes onto it. Push every element, or write every element in place.`;
         if (r.target.type.kind === 'storage-texture')

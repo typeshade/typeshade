@@ -9,6 +9,7 @@ import {
   type FnReads,
   type FnWrites,
 } from '../../../core/passes/effects.js';
+import { collectMutatedRoots } from '../../../core/passes/opt/expr-utils.js';
 
 type ForStmt = Stmt & { s: 'for' };
 
@@ -19,14 +20,20 @@ export function eachBoundRead(e: Expr, visit: (e: Expr) => void): void {
   });
 }
 
-function boundNames(loop: ForStmt, counter: string, reads: FnReads): Set<string> {
-  const names = new Set<string>();
+interface BoundNames {
+  readonly spelled: ReadonlySet<string>;
+  readonly readByFunctions: ReadonlySet<string>;
+}
+
+function boundNames(loop: ForStmt, counter: string, reads: FnReads): BoundNames {
+  const spelled = new Set<string>();
+  const readByFunctions = new Set<string>();
   eachBoundRead(loop.cond, (x) => {
     if ((x.op === 'varref' || x.op === 'param' || x.op === 'externref') && x.name !== counter)
-      names.add(x.name);
-    if (x.op === 'call') for (const name of reads.get(x.fn) ?? []) names.add(name);
+      spelled.add(x.name);
+    if (x.op === 'call') for (const name of reads.get(x.fn) ?? []) readByFunctions.add(name);
   });
-  return names;
+  return { spelled, readByFunctions };
 }
 
 function namesFunctionsWriteIn(body: readonly Stmt[], writes: FnWrites): ReadonlySet<string> {
@@ -53,9 +60,15 @@ export function openLoopsWhoseBoundACallWrites(funcs: readonly FuncDecl[]): void
   const reads = fnReads(m);
   const settle = (st: Stmt): void => {
     if (st.s === 'for' && st.counted !== undefined) {
-      const written = namesFunctionsWriteIn([{ s: 'call', expr: st.cond }, ...st.body], writes);
-      const bound = boundNames(st, st.counted.name, reads);
-      if ([...bound].some((name) => written.has(name)))
+      const everyTrip: Stmt[] = [{ s: 'call', expr: st.cond }, ...st.body];
+      const { spelled, readByFunctions } = boundNames(st, st.counted.name, reads);
+      const byFunctions = namesFunctionsWriteIn(everyTrip, writes);
+      const byAnything = new Set<string>();
+      collectMutatedRoots(everyTrip, byAnything, writes);
+      if (
+        [...spelled].some((name) => byFunctions.has(name)) ||
+        [...readByFunctions].some((name) => byAnything.has(name))
+      )
         delete (st as { counted?: ForStmt['counted'] }).counted;
     }
     eachStmtExpr(st, () => {}, settle);

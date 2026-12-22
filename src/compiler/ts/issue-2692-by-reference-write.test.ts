@@ -202,3 +202,28 @@ describe('a call writes a module variable whose name a reference of the callee h
     expect(valuesAt(bothTake(source).result.module, 0)).toEqual([want, want, want]);
   });
 });
+
+describe('a copy of a storage element is kept ahead of a call that writes the element', () => {
+  const source = (param: string): string => `"use typeshade";
+type S = { a: f32, b: vec3, c: array<f32, 8> };
+declare const g: storage<array<S, 4>, "read_write">;
+declare const out: storage<array<f32>, "read_write">;
+class P { a: f32; constructor(a: f32) { this.a = a; } }
+function bump(): void { g[1].a += 10.; g[1].c[2] = 7.; }
+function f(${param}: P): void { ${param}.a += 1.; bump(); }
+@compute([1, 1, 1]) export function k(): void {
+  const o = new P(1.);
+  const c = structuredClone(g[1]);
+  f(o);
+  out[0] = c.a; out[1] = o.a;
+}
+`;
+  const tail = (wgsl: string): string => wgsl.slice(wgsl.indexOf('fn k('), wgsl.indexOf('f(&o)'));
+
+  it('also where the reference of the callee has the name of the binding', () => {
+    const shadowing = emitModule(bothTake(source('g')).result.module);
+    const other = emitModule(bothTake(source('p')).result.module);
+    expect(tail(shadowing)).toContain('g[1]');
+    expect(tail(shadowing)).toBe(tail(other));
+  });
+});

@@ -51,13 +51,10 @@ export function proveLoop(
   const effect = callEffects([header, ...loop.body], c);
   if (effect !== undefined) return refuse(effect);
   const writtenByHeader = writesIn([header], c).find((w) => w.root !== i);
-  if (writtenByHeader !== undefined)
-    return refuse({
-      rule: 'R3',
-      why: 'carried',
-      name: writtenByHeader.root,
-      at: writtenByHeader.at,
-    });
+  if (writtenByHeader !== undefined) {
+    const { root: name, at } = writtenByHeader;
+    return refuse({ rule: 'R3', why: 'header', name, at });
+  }
 
   const local = new Set<string>();
   const lets = new Map(outerLets);

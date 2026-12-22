@@ -57,6 +57,10 @@ describe('a loop whose bound a call writes is not counted (Rule 7.5)', () => {
       loop('', 'less();', 'limit()', `${DEC}function limit(): i32 { return n; }\n`),
     ],
     [
+      'the body itself, where the bound reads the variable through a call',
+      loop('', 'n += -1;', 'limit()', `${DEC}function limit(): i32 { return n; }\n`),
+    ],
+    [
       'the condition itself',
       loop('let n = 9; const lim = (): i32 => { n -= 1; return n; };', '', 'lim()'),
     ],
@@ -144,23 +148,31 @@ export function rows(out: f32[], n: i32): void {
     expect(proveKernels(result.module)[0]!.loops[0]!.ok).toBe(false);
   });
 
+  const OPEN =
+    'it is an open loop, a while or a for that is not counted, whose trip count is known only ' +
+    'when it ends. A counted for loop runs on the GPU.';
+  const HEADER =
+    'a call in its header, on line 4, writes "c". Make that call before the loop or in its body.';
+
   it.each([
-    ['condition', 'let c = n; const lim = (): i32 => { c += 1; return n; };', '0', 'lim()'],
-    ['start', 'let c = 1; const st = (): i32 => { c = 5; return 0; };', 'st()', 'n'],
-  ])('runs on the CPU when a call in its %s writes a variable', (_label, before, start, bound) => {
-    const { result, compiler, editor } = bothHalves(`"use typeshade";
+    ['condition', 'let c = n; const lim = (): i32 => { c += 1; return n; };', '0', 'lim()', OPEN],
+    ['start', 'let c = 1; const st = (): i32 => { c = 5; return 0; };', 'st()', 'n', HEADER],
+  ])(
+    'runs on the CPU when a call in its %s writes a variable',
+    (_label, before, start, bound, why) => {
+      const { result, compiler, editor } = bothHalves(`"use typeshade";
 export function k(out: f32[], n: i32): void {
   ${before}
   for (let i: i32 = ${start}; i < ${bound}; i++) { out[i] = f32(c); }
 }
 `);
-    expect(compiler).toEqual([]);
-    const said = result.diagnostics.map((d) => `typeshade ${d.code}: ${d.message}`);
-    expect(said).toHaveLength(1);
-    expect(said[0]).toStartWith('typeshade TS8070: This loop runs on the CPU because ');
-    expect(editor).toEqual(said);
-    expect(proveKernels(result.module)[0]!.loops[0]!.ok).toBe(false);
-  });
+      expect(compiler).toEqual([]);
+      const said = [`typeshade TS8070: This loop runs on the CPU because ${why}`];
+      expect(result.diagnostics.map((d) => `typeshade ${d.code}: ${d.message}`)).toEqual(said);
+      expect(editor).toEqual(said);
+      expect(proveKernels(result.module)[0]!.loops[0]!.ok).toBe(false);
+    },
+  );
 
   it('stays a row of its own when nothing moves the inner counter', () => {
     const { result } = bothTake(rows(''));

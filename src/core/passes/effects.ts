@@ -258,18 +258,26 @@ export function fnWrites(m: ModuleDecl): FnWrites {
   return writes;
 }
 
+export function moduleNamesWrittenBy(fn: string, writes: FnWrites): string[] {
+  const references = new Set(
+    (paramsOf.get(writes)?.get(fn) ?? []).filter((p) => p.mode === 'inout').map((p) => p.name),
+  );
+  const shadowed = shadowedWritesOf.get(writes)?.get(fn);
+  return [...(writes.get(fn) ?? [])].filter((n) => !references.has(n) || shadowed?.has(n) === true);
+}
+
 export function callWrites(x: Expr & { op: 'call' }, writes: FnWrites): ReadonlySet<string> {
-  const out = new Set<string>();
-  const params = paramsOf.get(writes)?.get(x.fn);
-  const shadowed = shadowedWritesOf.get(writes)?.get(x.fn);
-  for (const name of writes.get(x.fn) ?? []) {
-    const at = params?.findIndex((p) => p.mode === 'inout' && p.name === name) ?? -1;
-    if (at < 0 || shadowed?.has(name) === true) out.add(name);
-    if (at < 0) continue;
-    const arg = x.args[at];
-    const root = arg === undefined ? undefined : targetRoot(arg);
-    if (root !== undefined && (root.op === 'varref' || root.op === 'param')) out.add(root.name);
-  }
+  const out = new Set<string>(moduleNamesWrittenBy(x.fn, writes));
+  const written = writes.get(x.fn);
+  paramsOf
+    .get(writes)
+    ?.get(x.fn)
+    ?.forEach((p, at) => {
+      const arg = x.args[at];
+      if (p.mode !== 'inout' || written?.has(p.name) !== true || arg === undefined) return;
+      const root = targetRoot(arg);
+      if (root.op === 'varref' || root.op === 'param') out.add(root.name);
+    });
   const root = atomicWriteRoot(x);
   if (root !== undefined) out.add(root);
   return out;
