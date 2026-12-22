@@ -2,8 +2,10 @@ import type { Expr, Stmt, FuncDecl, ModuleDecl } from '../../ir/nodes.js';
 import { eachExpr, eachStmtExpr } from '../../ir/visit.js';
 import { type ShaderType, isF64, isVec64, isMat64 } from '../../ir/types.js';
 
+export const holdsF64 = (t: ShaderType): boolean => isF64(t) || isVec64(t) || isMat64(t);
+
 export function containsF64(t: ShaderType): boolean {
-  if (isF64(t) || isVec64(t) || isMat64(t)) return true;
+  if (holdsF64(t)) return true;
   if (t.kind === 'array') return containsF64(t.elem);
   return false;
 }
@@ -77,7 +79,7 @@ export function moduleUsesF64(m: ModuleDecl): boolean {
   return (
     m.consts.some((c) => containsF64(c.type)) ||
     m.structs.some((s) => s.fields.some((f) => containsF64(f.type))) ||
-    m.bindings.some((b) => containsF64(b.type)) ||
+    [...m.bindings, ...(m.vars ?? [])].some((b) => containsF64(b.type)) ||
     m.funcs.some(
       (f) =>
         containsF64(f.ret) || f.params.some((p) => containsF64(p.type)) || f.body.some(stmtHasF64),

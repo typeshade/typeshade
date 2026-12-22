@@ -13,6 +13,7 @@ export interface LowerCtx {
   readonly constTypes: ReadonlySet<string>;
   readonly fnNames: ReadonlySet<string>;
   readonly settlesLoads: boolean;
+  readonly computed: ReadonlySet<string>;
   readonly fresh: () => string;
 }
 

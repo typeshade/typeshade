@@ -6,7 +6,9 @@ import { splitF64 } from '../../fp64/df64-lib/split.js';
 import { intElemOf, keyOf } from '../opt/expr-utils.js';
 import { exprHasEffect } from '../effects.js';
 import { dslError } from '../../diagnostics/error.js';
+import { isComputed } from './computed.js';
 import type { LowerCtx, Walk } from './context.js';
+import { exactScale } from './literals.js';
 
 export const litF32 = (v: number): Expr => ({
   op: 'lit',
@@ -90,53 +92,20 @@ export function callHelper(ctx: LowerCtx, name: string, type: ShaderType, args: 
   return { op: 'call', type, fn: name, args };
 }
 
-const isHelperOutput = (x: Expr): boolean =>
-  (x.op === 'call' && x.fn.startsWith('df64_')) || (isScaledPair(x) && isHelperOutput(x.a));
-
 // Why: a driver's fast-math (Apple Metal, ANGLE over FXC) drops the loaded lo word of a pair before
 // a cancelling op; the twoSum of df64_add(x, 0) computes it again, and no test can run those drivers.
-export const renormForCancel = (ctx: LowerCtx, x: Expr): Expr =>
-  isHelperOutput(x) || !ctx.settlesLoads
-    ? x
-    : callHelper(ctx, 'df64_add', vec2fT, [x, RENORM_ZERO]);
+export const settled = (ctx: LowerCtx, source: Expr, pair: Expr): Expr =>
+  !ctx.settlesLoads || isComputed(source, ctx.computed)
+    ? pair
+    : callHelper(ctx, 'df64_add', vec2fT, [pair, RENORM_ZERO]);
 
-export const renormVec = (ctx: LowerCtx, x: Expr, n: Width): Expr =>
-  ctx.settlesLoads
-    ? callHelper(ctx, `df64_v${n}_add`, vec64StructT(n), [x, splatPair(RENORM_ZERO, n)])
-    : x;
-
-export const renormForCancelVec = (ctx: LowerCtx, x: Expr, n: Width): Expr =>
-  isHelperOutput(x) ? x : renormVec(ctx, x, n);
+export const settledVec = (ctx: LowerCtx, source: Expr, vector: Expr, n: Width): Expr =>
+  !ctx.settlesLoads || isComputed(source, ctx.computed)
+    ? vector
+    : callHelper(ctx, `df64_v${n}_add`, vec64StructT(n), [vector, splatPair(RENORM_ZERO, n)]);
 
 export const oneValue = (a: Expr, b: Expr, ctx: LowerCtx): boolean =>
   typeKey(a.type) === typeKey(b.type) && keyOf(a) === keyOf(b) && !exprHasEffect(a, ctx.writes);
-
-export function literalValue(x: Expr): number | undefined {
-  if (x.op === 'call' && x.fn === 'f64' && x.args.length === 1) return literalValue(x.args[0]!);
-  if (x.op === 'unop') {
-    const value = literalValue(x.a);
-    return value && -value;
-  }
-  if (x.op !== 'lit' || typeof x.value !== 'number') return undefined;
-  return isF64(x.type) || (x.type.kind === 'scalar' && x.type.scalar === 'f32')
-    ? x.value
-    : undefined;
-}
-
-export function exactScale(x: Expr, divide: boolean): number | undefined {
-  const c = literalValue(x);
-  if (c === undefined) return undefined;
-  const s = divide ? 1 / c : c;
-  const m = Math.abs(s);
-  if (!(m >= 2 ** -126 && m <= 2 ** 127)) return undefined;
-  return 2 ** Math.round(Math.log2(m)) === m ? s : undefined;
-}
-
-function isScaledPair(x: Expr): x is Extract<Expr, { op: 'binop' }> {
-  return (
-    x.op === 'binop' && x.bop === '*' && typeKey(x.type) === typeKey(vec2fT) && x.b.op === 'lit'
-  );
-}
 
 function scalePair(pair: Expr, s: number): Expr {
   if (s === 1) return pair;

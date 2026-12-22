@@ -4,7 +4,8 @@ import { f64T, isVec64 } from '../../ir/types.js';
 import type { LowerCtx, Walk } from './context.js';
 import { vecOperand } from './lanes.js';
 import { mapType } from './mapping.js';
-import { callHelper, literalValue, pairOperand } from './pair.js';
+import { literalValue } from './literals.js';
+import { callHelper, pairOperand } from './pair.js';
 
 type Call = Extract<Expr, { op: 'call' }>;
 

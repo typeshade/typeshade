@@ -4,17 +4,17 @@ import type { Expr } from '../../ir/nodes.js';
 import { boolT, isF64, isMat64, isVec64, typeKey, vec2fT } from '../../ir/types.js';
 import type { LowerCtx, Walk } from './context.js';
 import { negatedPlanes, vecOperand } from './lanes.js';
+import { exactScale } from './literals.js';
 import { BINOP_HELPER, COMPARE_HELPER, mapType, vec64StructT } from './mapping.js';
 import {
   callHelper,
   cheapMulDiv,
-  exactScale,
   once,
   pairOperand,
-  renormForCancel,
-  renormForCancelVec,
   scaleIsSafe,
   scaleVec,
+  settled,
+  settledVec,
   vecPlanes,
 } from './pair.js';
 
@@ -68,8 +68,10 @@ function vectorBinop(e: Binop, ctx: LowerCtx, walk: Walk): Expr {
       if (planes !== undefined && scaleIsSafe(lv(), s, ctx)) return scaleVec(planes, n, s);
     }
   }
-  const settled = (x: Expr): Expr => (CANCELLING.has(op) ? renormForCancelVec(ctx, x, n) : x);
-  return callHelper(ctx, `df64_v${n}_${op}`, vec64StructT(n), [settled(va()), settled(vb())]);
+  const operand = (source: Expr, vector: Expr): Expr =>
+    CANCELLING.has(op) ? settledVec(ctx, source, vector, n) : vector;
+  const args = [operand(e.a, va()), operand(e.b, vb())];
+  return callHelper(ctx, `df64_v${n}_${op}`, vec64StructT(n), args);
 }
 
 function scalarBinop(e: Binop, ctx: LowerCtx, walk: Walk): Expr {
@@ -80,8 +82,9 @@ function scalarBinop(e: Binop, ctx: LowerCtx, walk: Walk): Expr {
     const cheap = cheapMulDiv(e.bop, e.a, e.b, ctx, la, lb);
     if (cheap !== undefined) return cheap;
   }
-  const settled = (x: Expr): Expr => (CANCELLING.has(op) ? renormForCancel(ctx, x) : x);
-  return callHelper(ctx, `df64_${op}`, vec2fT, [settled(la()), settled(lb())]);
+  const operand = (source: Expr, pair: Expr): Expr =>
+    CANCELLING.has(op) ? settled(ctx, source, pair) : pair;
+  return callHelper(ctx, `df64_${op}`, vec2fT, [operand(e.a, la()), operand(e.b, lb())]);
 }
 
 export function lowerBinop(e: Binop, ctx: LowerCtx, walk: Walk): Expr {

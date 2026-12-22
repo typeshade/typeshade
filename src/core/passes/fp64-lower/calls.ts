@@ -9,29 +9,14 @@ import { shapeName } from '../../fp64/df64-lib/matrix.js';
 import type { Width } from '../../fp64/df64-lib/vector-types.js';
 import { isKnownIntrinsic } from '../../intrinsics.js';
 import type { Expr } from '../../ir/nodes.js';
-import {
-  f32T,
-  i32T,
-  isF64,
-  isMat64,
-  isVec64,
-  typeKey,
-  vec2fT,
-  vec3fT,
-  type ShaderType,
-} from '../../ir/types.js';
+import { f32T, i32T, isF64, isMat64, isVec64, typeKey, vec2fT, vec3fT } from '../../ir/types.js';
+import { intElemOf } from '../opt/expr-utils.js';
 import type { LowerCtx, Walk } from './context.js';
 import { vecOperand } from './lanes.js';
 import { mapType } from './mapping.js';
-import {
-  callHelper,
-  pairOperand,
-  renormForCancel,
-  renormForCancelVec,
-  renormVec,
-  widen,
-} from './pair.js';
+import { callHelper, pairOperand, settled, settledVec, widen } from './pair.js';
 import { powerOfLiteral } from './power.js';
+import { holdsF64 } from './usage.js';
 
 type Call = Extract<Expr, { op: 'call' }>;
 
@@ -75,7 +60,6 @@ const OF_VECTORS: ReadonlySet<string> = new Set([...LANEWISE, ...F64_VECTOR_BUIL
 const OF_SCALARS: ReadonlySet<string> = new Set([...LANEWISE, 'length', 'distance']);
 
 const literalI32 = (value: number): Expr => ({ op: 'lit', type: i32T, value });
-const holdsF64 = (t: ShaderType): boolean => isF64(t) || isVec64(t) || isMat64(t);
 
 function widened(x: Expr, ctx: LowerCtx, walk: Walk): Expr {
   if (isF64(x.type)) return walk(x);
@@ -92,25 +76,25 @@ function widthOf(e: Call): Width | undefined {
 
 function vectorCall(e: Call, n: Width, ctx: LowerCtx, walk: Walk): Expr {
   if (e.fn === 'distance') {
-    const ends = e.args.map((a) => renormVec(ctx, vecOperand(a, n, ctx, walk), n));
+    const ends = e.args.map((a) => settledVec(ctx, a, vecOperand(a, n, ctx, walk), n));
     const span = callHelper(ctx, `df64_v${n}_sub`, mapType({ kind: 'vec64', n }), ends);
     return callHelper(ctx, `df64_v${n}_length`, vec2fT, [span]);
   }
   const lanes = LANEWISE.has(e.fn);
   const args = e.args.map((a) => {
-    if (!holdsF64(a.type) && a.type.kind === 'vec') return walk(a);
+    if (intElemOf(a.type) !== undefined) return walk(a);
     if (!lanes && isF64(a.type)) return walk(a);
     const arg = vecOperand(a, n, ctx, walk);
-    return PASSES_WORDS_ON.has(e.fn) ? arg : renormForCancelVec(ctx, arg, n);
+    return PASSES_WORDS_ON.has(e.fn) ? arg : settledVec(ctx, a, arg, n);
   });
   return callHelper(ctx, `df64_v${n}_${e.fn}`, mapType(e.type), args);
 }
 
 function scalarCall(e: Call, ctx: LowerCtx, walk: Walk): Expr {
   const args = e.args.map((a) => {
-    if (a.type.kind === 'scalar' && a.type.scalar === 'i32') return walk(a);
+    if (intElemOf(a.type) !== undefined) return walk(a);
     const arg = pairOperand(a, walk);
-    return PASSES_WORDS_ON.has(e.fn) ? arg : renormForCancel(ctx, arg);
+    return PASSES_WORDS_ON.has(e.fn) ? arg : settled(ctx, a, arg);
   });
   if (e.fn === 'sin' || e.fn === 'cos') {
     const angle = callHelper(ctx, 'df64_reduce', vec3fT, args);

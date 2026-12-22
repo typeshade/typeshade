@@ -1,16 +1,14 @@
 import { dslError } from '../../diagnostics/error.js';
 import type { Expr, Stmt } from '../../ir/nodes.js';
-import { isF64, isMat64, isVec64, typeKey, type ShaderType } from '../../ir/types.js';
+import { isF64, typeKey, type ShaderType } from '../../ir/types.js';
 import type { LowerCtx, Walk } from './context.js';
 import { lowerExpr } from './expr.js';
 import { mapType } from './mapping.js';
 import { pairOperand } from './pair.js';
-import { containsF64 } from './usage.js';
+import { containsF64, holdsF64 } from './usage.js';
 import { lowerSplitWrite, pinnedPlace, splitsWrite } from './writes.js';
 
 type Assign = Extract<Stmt, { s: 'assign' }>;
-
-const holdsF64 = (t: ShaderType): boolean => isF64(t) || isVec64(t) || isMat64(t);
 
 function stored(target: ShaderType, value: Expr, walk: Walk): Expr {
   if (typeKey(value.type) === typeKey(target)) return walk(value);
