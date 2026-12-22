@@ -89,6 +89,13 @@ import { internalOpOf } from './internal-ops.js';
 import { ARRAY_CONSTRUCTORS, arrayReadAsConstructor } from './lower/array-constructor/form.js';
 import { builtinValueNames } from './builtin-names.js';
 import { asyncOrGeneratorRefusal, isAsyncOrGenerator } from './semantic/async-generator.js';
+import { markRefused, refusedBySemantics, refusedNodesOf } from './semantic/refused-nodes.js';
+export {
+  carryRefusals,
+  refusalWithin,
+  refusedBySemantics,
+  refusedVars,
+} from './semantic/refused-nodes.js';
 
 function push(
   diagnostics: TsCompilerDiagnostic[],
@@ -99,12 +106,6 @@ function push(
 ): void {
   diagnostics.push(makeDiagnostic(sourceFile, node, message, code));
   markRefused(sourceFile, node);
-}
-
-function markRefused(sourceFile: SourceFile, node: Node): void {
-  const refused = REFUSED.get(sourceFile) ?? new Set<Node>();
-  refused.add(node);
-  REFUSED.set(sourceFile, refused);
 }
 
 export function isConsoleArgument(node: Node): boolean {
@@ -321,47 +322,10 @@ function isAssignedPattern(node: ArrayLiteralExpression): boolean {
   );
 }
 
-const REFUSED = new WeakMap<SourceFile, Set<Node>>();
-
-export function refusedBySemantics(node: Node): boolean {
-  return REFUSED.get(node.getSourceFile())?.has(node) ?? false;
-}
-
-export function refusalWithin(node: Node): boolean {
-  for (const refused of REFUSED.get(node.getSourceFile()) ?? []) {
-    if (isVariableStatement(refused)) continue;
-    if (refused.pos >= node.pos && refused.end <= node.end) return true;
-  }
-  return false;
-}
-
 export function refusedWhole(sourceFile: SourceFile): Node[] {
-  return [...(REFUSED.get(sourceFile) ?? [])].filter(
+  return refusedNodesOf(sourceFile).filter(
     (node) => holdsItsMistake(node) || (node.parent === sourceFile && !isVariableStatement(node)),
   );
-}
-
-export function refusedVars(sourceFile: SourceFile): VariableStatement[] {
-  return [...(REFUSED.get(sourceFile) ?? [])].filter(isVariableStatement);
-}
-
-export function carryRefusals(
-  from: SourceFile,
-  to: SourceFile,
-  map: (start: number, end: number) => { readonly start: number; readonly end: number } | undefined,
-): void {
-  for (const node of REFUSED.get(from) ?? []) {
-    const at = map(node.getStart(from), node.getEnd());
-    if (at === undefined) continue;
-    let found: Node | undefined;
-    const find = (n: Node): void => {
-      if (found !== undefined || n.getStart(to) > at.start || n.getEnd() < at.end) return;
-      if (n.kind === node.kind && n.getStart(to) === at.start && n.getEnd() === at.end) found = n;
-      else n.forEachChild(find);
-    };
-    to.forEachChild(find);
-    if (found !== undefined) markRefused(to, found);
-  }
 }
 
 interface ListSpread {
