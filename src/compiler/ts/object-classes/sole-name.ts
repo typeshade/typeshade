@@ -135,18 +135,39 @@ export function isNewObject(
   e: Expr,
   lowered: Lowered,
   open: ReadonlySet<string> = new Set(),
+  handed: ReadonlySet<string> = new Set(),
 ): boolean {
   if (!isStructOrArray(e.type) || e.op === 'lit') return true;
+  if (e.op === 'param' || e.op === 'varref') return handed.has(e.name);
   if (e.op !== 'construct' && e.op !== 'call') return false;
-  if (!e.args.every((a) => isNewObject(a, lowered, open))) return false;
+  if (!e.args.every((a) => isNewObject(a, lowered, open, handed))) return false;
   if (e.op === 'construct') return true;
   const maker = lowered.funcs.get(e.fn);
   if (maker === undefined || classFunctionOf(maker)?.kind !== 'ctor' || open.has(e.fn))
     return false;
   return (
-    isBuiltHere(maker, SELF, lowered, new Set([...open, e.fn])) &&
+    isBuiltHere(maker, SELF, lowered, new Set([...open, e.fn]), handedOnce(maker)) &&
     !keepsAnArgument(e.fn, lowered.funcs, (t) => contains(t, e.type, lowered))
   );
+}
+
+function handedOnce(maker: FuncDecl): ReadonlySet<string> {
+  const times = new Map<string, number>();
+  const visit = (e: Expr): Expr => {
+    const isObject = isPlace(e) && isStructOrArray(e.type);
+    const { root } = isObject ? placeOf(e) : { root: undefined };
+    if (root === undefined) return mapChildren(e, visit);
+    times.set(root, (times.get(root) ?? 0) + 1);
+    return e;
+  };
+  eachStmt(maker.body, (s) =>
+    eachStmtExpr(
+      s,
+      (e) => void visit(e),
+      () => undefined,
+    ),
+  );
+  return new Set(maker.params.map((p) => p.name).filter((name) => times.get(name) === 1));
 }
 
 export function isBuiltHere(
@@ -154,12 +175,13 @@ export function isBuiltHere(
   name: string,
   lowered: Lowered,
   open: ReadonlySet<string> = new Set(),
+  handed: ReadonlySet<string> = new Set(),
 ): boolean {
   if (isInOtherCell(f, name, lowered)) return false;
   let declared = false;
   let isNew = true;
   const take = (e: Expr | undefined): void => {
-    if (e !== undefined && !isNewObject(e, lowered, open)) isNew = false;
+    if (e !== undefined && !isNewObject(e, lowered, open, handed)) isNew = false;
   };
   const visit = (e: Expr): Expr => {
     if (e.op === 'call') {
@@ -167,7 +189,8 @@ export function isBuiltHere(
       e.args.forEach((a, i) => {
         if (params[i]?.mode !== 'inout' || placeOf(a).root !== name) return;
         const stored = e.args.some(
-          (b, j) => j !== i && !isNewObject(b, lowered, open) && contains(a.type, b.type, lowered),
+          (b, j) =>
+            j !== i && !isNewObject(b, lowered, open, handed) && contains(a.type, b.type, lowered),
         );
         if (stored) isNew = false;
       });
