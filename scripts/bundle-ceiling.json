@@ -75,5 +75,16 @@
         "total": 55040
       }
     }
+  },
+  "exceptions": {
+    "typeshade/emit": {
+      "approved": "2026-12-22",
+      "pull": 2677,
+      "bytes": 138972,
+      "split": {
+        "initial": 138972,
+        "total": 138972
+      }
+    }
   }
 }
