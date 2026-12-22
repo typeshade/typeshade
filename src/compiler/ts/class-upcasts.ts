@@ -7,9 +7,10 @@ import type { ShaderType } from '../../core/ir/types.js';
 import { structT } from '../../core/ir/types.js';
 import type { LoweringScope } from './context.js';
 import { mapTsTypeToShaderType } from './type-map.js';
+import { liftedToTagged, stepToUntagged } from './tagged/lost-classes.js';
 import { isTaggedBase, wantTag } from './tagged/state.js';
-import { isContract, liftContract, liftToTagged } from './tagged/convert.js';
-import { mayTag, tagEligible } from './tagged/eligible.js';
+import { liftToTagged } from './tagged/convert.js';
+import { isFreshObject, mayTag, tagEligible } from './tagged/eligible.js';
 import { classFunctionOf } from './lower/class-methods/model.js';
 import { declarationOf } from './lower/closures.js';
 import type { ClassFunction } from './lower/class-methods/model.js';
@@ -155,7 +156,7 @@ export function projectedWrites(
   return unsafe;
 }
 
-export function equivalentMethods(base: string, derived: string, scope: LoweringScope): boolean {
+function equivalentMethods(base: string, derived: string, scope: LoweringScope): boolean {
   const functions = scope
     .allCallees()
     .map(classFunctionOf)
@@ -197,6 +198,7 @@ export function equivalentMethods(base: string, derived: string, scope: Lowering
 export function readonlyClassUpcast(
   expr: Expr,
   want: ShaderType | undefined,
+  node: ts.Node,
   scope: LoweringScope,
   sourceFile: ts.SourceFile,
 ): Expr {
@@ -205,14 +207,14 @@ export function readonlyClassUpcast(
   const derived = expr.type.name;
   const base = want.name;
   if (!scope.extendsStruct(derived, base)) return expr;
-  if (isTaggedBase(sourceFile, base))
+  if (isTaggedBase(sourceFile, base)) {
+    if (!isFreshObject(expr)) liftedToTagged(derived, sourceFile, scope);
     return (
       (mayTag(expr, base, scope, sourceFile)
-        ? isContract(derived, scope)
-          ? liftContract(expr, derived, base, scope)
-          : liftToTagged(expr, derived, base, scope)
+        ? liftToTagged(expr, derived, base, scope)
         : undefined) ?? expr
     );
+  }
   const origin = scope.classOrigins().find((s) => s.decl.name === base);
   const concrete = scope.classOrigins().find((s) => s.decl.name === derived);
   if (origin?.spelling !== 'class' || concrete?.spelling !== 'class') return expr;
@@ -225,6 +227,7 @@ export function readonlyClassUpcast(
   )
     return expr;
   if (projectedWrites(base, new Set(fields.map((f) => f.name)), scope, sourceFile)) return expr;
+  stepToUntagged(derived, base, node, sourceFile, scope);
   const from = expr.type;
   const helper = scope.buildFunction(
     `class-upcast:${derived}:${base}`,
