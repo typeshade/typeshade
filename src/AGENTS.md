@@ -278,8 +278,9 @@ table of `docs/language-design.md` §9, and `argument-access.test.ts` holds
   `declRef` reaches a function the module declares, which wins over the builtin of its name
   (Rule 9.5), so the table is read through `callArgAccess`, never by the call's name alone.
 - **The pre-emit pipeline is shared.** `lowerForBackend` runs `bindArrayParams`
-  (`core/passes/bind-array-params.ts`: no kernel function is emitted, and a function that takes an
-  array with no size, a closure of a kernel function, reads the storage binding that each call names;
+  (`core/passes/bind-array-params.ts`: no kernel function is emitted, nor a helper that takes an
+  array with no size and that nothing calls; one that takes it by value, a closure of a kernel
+  function, reads the storage binding that each call names, and its new names avoid the spelling plan;
   `lowerForGlsl` runs it first too, before its storage emulation), `renamePredeclaredFunctions` (a
   function the module declares under a name its target predeclares becomes another, so from there
   a call's name says whether it reaches the declaration or the builtin, Rule 9.5), `validate`,

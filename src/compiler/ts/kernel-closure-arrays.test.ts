@@ -25,7 +25,12 @@ function typescriptArrays(source: string, args: Arrays): Arrays {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
   const exports: Record<string, (...a: unknown[]) => unknown> = {};
-  new Function('exports', 'f32', 'u32', js)(exports, Math.fround, (v: number) => v >>> 0);
+  new Function('exports', 'f32', 'u32', 'i32', js)(
+    exports,
+    Math.fround,
+    (v: number) => v >>> 0,
+    (v: number) => v | 0,
+  );
   const values = args.map(copy);
   exports['f']!(...values);
   return values;
@@ -153,6 +158,65 @@ export function f(out: array<f32>, xs: array<f32>, ys: array<f32>) {
   }
 }`,
       [zeros(9), ramp(16, 0.5), ramp(16, -0.25)],
+    );
+  });
+
+  it('keeps a renamed parameter apart from an array whose name a target cannot spell', () => {
+    const m = agrees(
+      `export function f(out: array<f32>, xs: array<f32>, xs$: array<f32>) {
+  for (let i: u32 = 0; i < out.length; i++) {
+    const at = (k: u32): f32 => { if (xs[k] > 0.) { return xs[k]; } return 0.5; };
+    const g = (xs: u32): f32 => {
+      let s = at(xs);
+      for (let d: u32 = 0; d < 3; d++) { s += xs$[xs + d]; }
+      return s;
+    };
+    out[i] = g(i);
+  }
+}`,
+      [zeros(9), ramp(16, 0.5), ramp(16, -0.25)],
+    );
+    expect(glslOf(m)).not.toMatch(/\[\]/);
+  });
+
+  it('reads a whole struct element in the scan of the issue, as a closure and as an argument', () => {
+    const cells = Array.from({ length: 24 }, (_, i) => ({ dir: i % 4, item: (i * 5) % 3 }));
+    const neighbor = `class Cell { dir: u32 = 0; item: u32 = 0; }
+function neighbor(x: u32, y: u32, dir: u32, width: u32, height: u32): i32 {
+  if (dir == 0) { if (y == 0) { return -1; } return i32((y - 1) * width + x); }
+  if (dir == 1) { if (x + 1 >= width) { return -1; } return i32(y * width + x + 1); }
+  if (dir == 2) { if (y + 1 >= height) { return -1; } return i32((y + 1) * width + x); }
+  if (x == 0) { return -1; }
+  return i32(y * width + x - 1);
+}`;
+    const scan = (read: string): string => `let first: i32 = -1;
+  for (let d: u32 = 0; d < 4; d++) {
+    const n: i32 = neighbor(at % 6, u32(at / 6), d, 6, 4);
+    if (n >= 0 && first < 0) {
+      const nc: Cell = ${read};
+      if (nc.item != 0 && nc.dir == (d + 2) % 4) { first = n; }
+    }
+  }
+  return first;`;
+    const head = 'export function f(next: array<i32>, prev: array<Cell>) {';
+    const args = [zeros(24), cells as unknown as CpuValue];
+    agrees(
+      `${neighbor}
+${head}
+  for (let i: u32 = 0; i < next.length; i++) {
+    const giver = (at: u32): i32 => { ${scan('prev[u32(n)]')} };
+    next[i] = giver(i);
+  }
+}`,
+      args,
+    );
+    agrees(
+      `${neighbor}
+function giver(at: u32, read: (index: u32) => Cell): i32 { ${scan('read(u32(n))')} }
+${head}
+  for (let i: u32 = 0; i < next.length; i++) { next[i] = giver(i, (k: u32): Cell => prev[k]); }
+}`,
+      args,
     );
   });
 

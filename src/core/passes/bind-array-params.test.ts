@@ -49,7 +49,7 @@ const module = (...funcs: FuncDecl[]): ModuleDecl => ({
   bindings: [binding('out', 0, 'read_write'), binding('xs', 1, 'read'), binding('ys', 2, 'read')],
   funcs,
 });
-const read = helper('read', [{ s: 'return', expr: at(param('p', arrayT), lit(0)) }]);
+const read = helper('pick', [{ s: 'return', expr: at(param('p', arrayT), lit(0)) }]);
 const xs = ref('xs', arrayT);
 const ys = ref('ys', arrayT);
 
@@ -63,15 +63,15 @@ describe('bindArrayParams', () => {
     const m = module(read, entry(call(read, xs), call(read, ys), call(read, xs)));
     const bound = bindArrayParams(m);
     expect(bound.funcs.map((f) => [f.name, f.params])).toEqual([
-      ['read', []],
-      ['read_', []],
+      ['pick', []],
+      ['pick_', []],
       ['main', []],
     ]);
     expect(bound.funcs[0]!.body).toEqual([{ s: 'return', expr: at(xs, lit(0)) }]);
     expect(bound.funcs[1]!.body).toEqual([{ s: 'return', expr: at(ys, lit(0)) }]);
     expect(
       bound.funcs[2]!.body.map((s) => (s.s === 'assign' && s.expr.op === 'call' ? s.expr.fn : '')),
-    ).toEqual(['read', 'read_', 'read']);
+    ).toEqual(['pick', 'pick_', 'pick']);
   });
 
   it('follows the array through a function that hands it on', () => {
@@ -104,6 +104,24 @@ describe('bindArrayParams', () => {
       { s: 'let', name: 'ys_', expr: at(ys, param('xs', u32T)) },
       { s: 'return', expr: ref('ys_', f32T) },
     ]);
+  });
+
+  it.each(['max', 'mix', 'at$'])('gives the second copy of %s a name of its own', (name) => {
+    const named = helper(name, read.body as Stmt[], { name: 'k', type: u32T });
+    const wgsl = emitModule(module(named, entry(call(named, xs, lit(0)), call(named, ys, lit(0)))));
+    expect(wgsl).toContain('xs[0u]');
+    expect(wgsl).toContain('ys[0u]');
+  });
+
+  it('keeps a function that only writes its array through a pointer', () => {
+    const writes: FuncDecl = {
+      name: 'writes',
+      params: [{ name: 'p', type: arrayT, mode: 'inout' }],
+      ret: f32T,
+      body: read.body,
+    };
+    const m = module(writes, entry(call(writes, ref('out', arrayT))));
+    expect(bindArrayParams(m)).toBe(m);
   });
 
   it('leaves the module as it is when a call hands on a place that is no binding', () => {

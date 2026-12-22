@@ -24,7 +24,7 @@ import { describe, expect, it } from 'bun:test';
 import { resolve } from 'node:path';
 import { compile } from '../compiler/ts/compile.js';
 import { hostFace } from '../compiler/ts/host-face.js';
-import { emitModule, lowerWgsl } from './backends/wgsl.js';
+import { emitModule, emitModuleAt, lowerWgsl } from './backends/wgsl.js';
 import { fusedFor, uniformFor, type Fused } from './fuse-entry.js';
 import { assignSlots, groupCalls, type GroupCall } from './fuse-group.js';
 import type { KernelFace } from './host-kernel.js';
@@ -76,12 +76,12 @@ export function square(out: array<f32>, x: array<f32>): void {
 }
 export function windowed(out: array<f32>, x: array<f32>): void {
   for (let i: u32 = 0; i < out.length; i++) {
-    const near = (k: u32): f32 => {
+    const near$ = (k: u32): f32 => {
       let s = 0.;
       for (let d: u32 = 1; d < 4; d++) { s += x[k / d]; }
       return s;
     };
-    out[i] = near(i) - near(i / 2);
+    out[i] = near$(i) - near$(i / 2);
   }
 }
 export function copy(out: array<f32>, x: array<f32>): void {
@@ -760,6 +760,17 @@ describe('a fused group computes what its calls compute, bit for bit', () => {
     for (const level of ch.levels ?? LEVELS) {
       const { store } = together(ch.steps, ch.init, level);
       expect(differing(want, store), `at ${level ?? 'the module as built'}`).toEqual([]);
+    }
+  });
+
+  it('emits no function that takes an array for a closure fused over two arrays (#1244)', () => {
+    const ch = FUSED.find((x) => x.title.startsWith('a closure that reads its array'))!;
+    const { module } = together(ch.steps, ch.init).fused;
+    for (const level of ['O0', 'O1', 'O2'] as const) {
+      const wgsl = emitModuleAt(module, level);
+      expect(wgsl, level).toMatch(/fn windowed_near_\(k: u32\)/);
+      expect(wgsl, level).toMatch(/fn windowed_near_\d\(k: u32\)/);
+      expect(wgsl, level).not.toMatch(/fn [^{]*array</);
     }
   });
 

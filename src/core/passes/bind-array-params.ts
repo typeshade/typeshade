@@ -1,21 +1,46 @@
 import type { Expr, FuncDecl, ModuleDecl } from '../ir/nodes.js';
 import { stageOf } from '../ir/nodes.js';
 import { withoutKernels } from '../ir/kernels.js';
+import { plannedNames, spellingsOf } from '../spelling-plan.js';
 import { isRuntimeArray } from './kernel-lower-ir/walk.js';
 import { declaredNames } from './kernel-lower-ir/names.js';
 import { bodyHasRaw } from './opt/expr-utils.js';
 import { renameDeclared } from './rename-declared.js';
 import { rewriteExprsInFunc } from './rename-varrefs.js';
+import { reachFrom } from './stage-bindings.js';
 import { freshSpelling } from './variable-names.js';
 
-const holdsArrays = (f: FuncDecl): boolean =>
-  stageOf(f) === undefined && f.params.some((p) => isRuntimeArray(p.type));
+const isHelper = (f: FuncDecl): boolean => stageOf(f) === undefined;
+
+const takesArray = (f: FuncDecl): boolean =>
+  isHelper(f) && f.params.some((p) => isRuntimeArray(p.type));
+
+const takesArrayByValue = (f: FuncDecl): boolean =>
+  isHelper(f) && f.params.some((p) => isRuntimeArray(p.type) && p.mode === undefined);
+
+function withoutUncalledTakers(m: ModuleDecl): ModuleDecl {
+  const reached = reachFrom(
+    m,
+    m.funcs.filter((f) => !takesArray(f)),
+  ).fns;
+  return m.funcs.every((f) => reached.has(f.name))
+    ? m
+    : { ...m, funcs: m.funcs.filter((f) => reached.has(f.name)) };
+}
 
 export function bindArrayParams(authored: ModuleDecl): ModuleDecl {
-  const m = withoutKernels(authored);
-  const holders = new Map(m.funcs.filter(holdsArrays).map((f) => [f.name, f]));
-  if (holders.size === 0 || m.funcs.some((f) => bodyHasRaw(f.body))) return m;
-  const taken = declaredNames(m);
+  const emitted = withoutKernels(authored);
+  if (!emitted.funcs.some(takesArray) || emitted.funcs.some((f) => bodyHasRaw(f.body)))
+    return emitted;
+  const m = withoutUncalledTakers(emitted);
+  const holders = new Map(m.funcs.filter(takesArrayByValue).map((f) => [f.name, f]));
+  if (holders.size === 0) return m;
+  const plan = spellingsOf(authored);
+  const taken = new Set([
+    ...declaredNames(m),
+    ...plannedNames(plan.wgsl),
+    ...plannedNames(plan.glsl),
+  ]);
   const copies = new Map<string, Map<string, FuncDecl>>();
   let unbound = false;
 
@@ -69,7 +94,7 @@ export function bindArrayParams(authored: ModuleDecl): ModuleDecl {
   };
 
   const kept = new Map(
-    m.funcs.filter((f) => !holdsArrays(f)).map((f) => [f, rewriteExprsInFunc(f, bindCall)]),
+    m.funcs.filter((f) => !holders.has(f.name)).map((f) => [f, rewriteExprsInFunc(f, bindCall)]),
   );
   if (unbound) return m;
   return {

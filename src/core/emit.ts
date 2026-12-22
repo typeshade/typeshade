@@ -411,8 +411,8 @@ export function lowerForBackend(
   fp64Flavor?: Fp64Flavor,
   onStage?: StageSink,
 ): ModuleDecl {
-  // A kernel function runs on the host's side of the call (Rule 8.22): no target emits it. The
-  // spelling plan (Proposal 0070) is the plan of this kernel-free module, and every module the
+  // A kernel function runs on the host's side of the call (Rule 8.22): no target emits it,
+  // nor a helper that takes its array. The plan (Proposal 0070) is `m`'s, and every module the
   // lowering derives from it inherits that plan, so the writers and the records read one answer.
   const authored = inheritSpellings(bindArrayParams(m), m);
   // The host names a host-owned binding and its struct, so the plan never renames them: one the
