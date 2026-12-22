@@ -1219,7 +1219,6 @@ export function reportAbstractDivisions(
           diagnostic: () => r.diagnostic,
           sets: [change(first), change(second)],
           conflict: false,
-          ...(keeps(first) ? {} : { namesNone: () => say('none') }),
           name: (set) => {
             const t = set === 0 ? first : second;
             if (t !== 'u32' || declared) say(t);

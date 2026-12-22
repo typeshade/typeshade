@@ -143,13 +143,13 @@ describe('a refused tree quotient names no edit that truncates where TypeScript 
     );
   });
 
-  it("keeps the other refusal's verified edit beside a refusal that names none", () => {
+  it('gives the generic sentence to another refusal of a module whose quotient names none', () => {
     const remainder = (edit: string): string =>
       `"d" is 3000000000 on its u32 bits and ${String(TS_D)} in TypeScript, so the "%" does not ` +
       `say which value it means.${edit}`;
     bothRefuse(program(`${C}let x = 7 / d < 0 ? 1 : 0;\n  return x + d % 7;`), 'TS8003', [
       numbers('d'),
-      remainder(' Write "i32(d)" for the i32 value.'),
+      remainder(' Write u32(…) or i32(…) around "d" to choose its value.'),
     ]);
     expect(TS_D % 7 === 0).toBe(true);
     expect(valuesAt(program(`${C}return i32(d) % 7;`))).toEqual(at(0));
