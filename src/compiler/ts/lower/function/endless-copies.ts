@@ -8,14 +8,19 @@ export function refuseEndlessCopies(
   node: ts.Node,
   sourceFile: ts.SourceFile,
   diagnostics: TsCompilerDiagnostic[],
-): void {
+  made: 'function' | 'literal' = 'function',
+): undefined {
+  const how =
+    made === 'function'
+      ? 'through the functions it is handed, with a function made anew for each call'
+      : 'with a type that holds an object literal made anew for each call';
   pushDiag(
     diagnostics,
     sourceFile,
     node,
-    `"${shown}" calls itself, through the functions it is handed, with a function made anew for ` +
-      `each call, so there is no last copy of it to compile. This is not supported yet ` +
-      `(change 0163).`,
+    `"${shown}" calls itself, ${how}, so there is no last copy of it to compile. This is not ` +
+      `supported yet (change 0163).`,
     TS_CODES.RECURSION,
   );
+  return undefined;
 }

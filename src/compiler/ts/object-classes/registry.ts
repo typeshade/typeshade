@@ -40,7 +40,8 @@ export function literalClassName(node: ts.ObjectLiteralExpression, owner: string
   const names = namesByOwner.get(node) ?? new Map<string, string>();
   namesByOwner.set(node, names);
   const first = plainName(node);
-  const name = names.get(owner) ?? (names.size === 0 ? first : `${first}_${owner}`);
+  const name =
+    names.get(owner) ?? (names.size === 0 ? first : `ObjectLiteralIn_${owner}_${String(node.pos)}`);
   names.set(owner, name);
   return name;
 }
@@ -92,3 +93,19 @@ export const literalClassByName = (
   sourceFile: ts.SourceFile,
   name: string,
 ): LiteralClass | undefined => entriesOf(known, sourceFile).get(name);
+
+export function holdsLiteralOfOwnCopy(
+  sourceFile: ts.SourceFile,
+  types: Iterable<ShaderType>,
+): boolean {
+  const made = [
+    ...entriesOf(known, sourceFile).values(),
+    ...entriesOf(wanted, sourceFile).values(),
+  ];
+  return [...types].map(typeKey).some((text) => {
+    const held = made.filter((c) => text.includes(c.name));
+    return held.some((c) =>
+      held.some((d) => d.node === c.node && d.name !== c.name && d.name.includes(c.name)),
+    );
+  });
+}

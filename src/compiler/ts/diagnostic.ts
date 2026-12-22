@@ -32,6 +32,9 @@ export interface TsCompilerDiagnostic {
   readonly endCharacter: number;
 }
 
+const inSourceNames = (message: string): string =>
+  message.replace(/\bObjectLiteralIn_\w+?_(\d+)(?![\w])/g, 'ObjectLiteral_$1');
+
 function diagnosticForSpan(
   sourceFile: ts.SourceFile,
   start: number,
@@ -43,7 +46,7 @@ function diagnosticForSpan(
   const startPos = sourceFile.getLineAndCharacterOfPosition(start);
   const endPos = sourceFile.getLineAndCharacterOfPosition(end);
   return {
-    message,
+    message: inSourceNames(message),
     fileName: sourceFile.fileName,
     line: startPos.line + 1,
     character: startPos.character + 1,

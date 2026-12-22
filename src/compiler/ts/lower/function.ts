@@ -1,5 +1,6 @@
 // Implements: Rule 2.3, Rule 8.3, Rule 8.8, Rule 8.23 (docs/language-design.md; traced in reqs/).
 
+import { holdsLiteralOfOwnCopy } from '../object-classes/registry.js';
 import { capturedFactsOf } from '../binding-model.js';
 import ts from 'typescript';
 import type {
@@ -978,9 +979,8 @@ export function lowerSourceFunctions(
         const key = [typed, [...fnAt].join(), ...targets.map((t) => t.fn.name), pattern].join('|');
         const had = instances.get(key);
         if (had !== undefined) return instanceSaid.deliver(seenBy(scope, file, had, keys), diags);
-        if (fnAt.size > 0 && making.includes(name)) {
-          refuseEndlessCopies(name, node, sf, diags);
-          return undefined;
+        if (making.includes(name) && (fnAt.size > 0 || holdsLiteralOfOwnCopy(sf, bound.values()))) {
+          return refuseEndlessCopies(name, node, sf, diags, fnAt.size > 0 ? 'function' : 'literal');
         }
         const emitted =
           targets.length === 0

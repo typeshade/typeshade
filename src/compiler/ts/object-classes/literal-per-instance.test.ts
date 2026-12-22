@@ -48,6 +48,22 @@ describe('each copy of a function has its own class for an object literal (issue
         '    return o.m();\n  }\n}\n' +
         'class D extends B {\n  y: f32 = 3.;\n  v(): f32 { return 2.; }\n}\n',
     ],
+    [
+      'a method whose name holds the name of the subclass',
+      107107,
+      'return new C().r() * 1000. + new D().r();',
+      'class C {\n  k: f32 = 7.;\n  r(): f32 {\n    const q = this.k;\n' +
+        '    const o = { m(): f32 { return q; }, D_r_m(): f32 { return 100.; } };\n' +
+        '    return o.m() + o.D_r_m();\n  }\n}\nclass D extends C { z: f32 = 9.; }\n',
+    ],
+    [
+      'a generic function that hands its literal to itself as its contract',
+      2,
+      'return h({ m(): f32 { return 3.; } }, 2);',
+      'interface M { m(): f32 }\nfunction h<T extends M>(x: T, n: i32): f32 {\n' +
+        '  const o: M = { m(): f32 { return 2.; } };\n  if (n <= 0) { return x.m(); }\n' +
+        '  return h(o, n - 1);\n}\n',
+    ],
   ];
   for (const [form, value, body, before] of cases) {
     it(form, () => {
@@ -77,6 +93,50 @@ describe('each copy of a function has its own class for an object literal (issue
       source,
       'TS8003',
       `Function "ObjectLiteral_${at}.m" return type mismatch: declared i32, got f32.`,
+    );
+  });
+
+  it.each([
+    [
+      'itself',
+      'h',
+      'return h(1., 2);',
+      'function h<T>(x: T, n: i32): f32 {\n  const o = { m(): f32 { return 2.; } };\n' +
+        '  if (n <= 0) { return o.m(); }\n  return h(o, n - 1);\n}\n',
+    ],
+    [
+      'another that calls it',
+      'b',
+      'return a({ m(): f32 { return 3.; } }, 2);',
+      'interface M { m(): f32 }\nfunction b<T extends M>(x: T, n: i32): f32 { return a(x, n); }\n' +
+        'function a<T extends M>(x: T, n: i32): f32 {\n' +
+        '  const o = { m(): f32 { return x.m() * 2.; } };\n  if (n <= 0) { return o.m(); }\n' +
+        '  return b(o, n - 1);\n}\n',
+    ],
+  ] as const)(
+    'refuses a generic function that hands its literal to %s',
+    (_, name, body, before) => {
+      bothRefuse(
+        fragmentProgram(body, before),
+        'TS8031',
+        `"${name}" calls itself, with a type that holds an object literal made anew for each call, ` +
+          'so there is no last copy of it to compile. This is not supported yet (change 0163).',
+      );
+    },
+  );
+
+  it('names the literal of a second copy as that of the first in a diagnostic', () => {
+    const source = fragmentProgram(
+      'return g(1.5, true) + g(i32(5), false);',
+      'interface S { m(): f32 }\nfunction g<T>(x: T, b: bool): f32 {\n' +
+        '  let o: S | undefined = undefined;\n  if (b) { o = { m(): f32 { return f32(x); } }; }\n' +
+        '  return b ? 1. : 2.;\n}\n',
+    );
+    const at = String(source.indexOf(' { m(): f32 { return f32(x)'));
+    bothRefuse(
+      source,
+      'TS8003',
+      `Type mismatch: cannot assign ObjectLiteral_${at} to S | undefined. Types must match.`,
     );
   });
 
