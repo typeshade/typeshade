@@ -1,7 +1,7 @@
 ---
 id: '0207'
 title: An integer `for` counter that has no written type can stand where a float is wanted
-status: draft
+status: accepted
 rules:
   - '5.1'
   - '5.3'
@@ -27,7 +27,7 @@ downstream:
 
 | Field                         | Record                                                                                                                                                                                                                 |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Change proposal `0207`, `status: draft`. The front matter is the identity and lifecycle authority.                                                                                                                     |
+| Identity and status           | Change proposal `0207`, `status: accepted`. The front matter is the identity and lifecycle authority.                                                                                                                  |
 | Date and attribution          | Written 2026-12-22 (KST) by a Claude Code session. The owner approved drafting it on 2026-12-22 ("네 추천대로 진행해주세요"), for issue #2668. This row is attribution, not approval of the design.                    |
 | Applicability / Effectivity   | The lowering of an operand, an argument and a constructor element in `src/compiler/ts/`, Rules 5.3 and 7.5, surface sections 13 and 17. All backends, the CPU oracle and the language service. No release is assigned. |
 | Review baseline               | `origin/main` at `6cc14c4e`. Every "Measured" line was run on that commit on 2026-12-22.                                                                                                                               |
@@ -70,7 +70,7 @@ In each row the compiler and the editor agree.
 
 The same number compiles when another loop holds it: `let i = 0; while (i < 4) { s += i * 0.5; i++; }` is accepted, and so is `for (let i = 0; ; i++)` with a `break`. There, `i` is an `f32` by Rule 5.1.
 
-### After (Proposal, option B of Question 1)
+### After (approved: option B of Question 1)
 
 The counter keeps its integer type. Where a float is wanted, it is read as `f32(i)`.
 
@@ -147,7 +147,7 @@ Cost of B: a name that is not a header name does not get the reading. `let i = 0
 
 The proposal reverses no entry. Rule 5.3 ("There is no implicit conversion between concrete types") points the other way. An entry takes precedence over a rule, but whether OD-7 reaches this case is for the owner to say.
 
-**Question 1.** Which option: A, B, C or D? Recommended: B. Not answered yet.
+**Question 1.** Which option: A, B, C or D? Recommended: B. The owner answered on 2026-12-22 to the request to settle on B: "네". The design is option B.
 
 ## Why the compiler cannot do it
 
@@ -199,7 +199,11 @@ The five questions, as the reviewer answered them:
 
 ### Approval and plan record
 
-This record does not yet apply. Acceptance will require the owner's answer to Question 1.
+- **Decision.** The owner approved option B on 2026-12-22 ("네"), after the independent review, with the table of the four options and one example before and after. Under OD-14, change 4, the answer covers the merge of this proposal once the review and the required checks pass.
+- **Approved scope.** Items 1 to 6 of What changes. Option D is not approved.
+- **Responsibility.** The session that wrote this file implements it, or hands it to a session of its own. The implementation is one pull request.
+- **Milestone.** Not set. The conflicts with #2542, #2609 and #2367 are read again when the implementation starts.
+- **Before the merge of the implementation.** It changes how an author writes an example, so its pull request shows the comparison, and the owner says "merge" (`CLAUDE.md`, Merging).
 
 ### Configuration and validation record
 
