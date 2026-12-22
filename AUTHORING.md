@@ -2655,7 +2655,7 @@ program.gl?.computes // { evalField: … }, the pass program WebGL2 runs
 ```
 
 `program.gl.computes` holds each compute entry's pass program, or the reason it has none.
-`typeshade/runtime` runs it with `rt.load(program).compute('evalField')` on whichever tier the
+`typeshade/runtime` runs it with `device.load(program).compute('evalField')` on whichever tier the
 device is (`docs/use-typeshade-surface.md` §69). Barriers, workgroup memory and atomics run in
 the WebGL2 tier's passes too, in an order WGSL allows (`changes/0054-webgl2-compute.md`). An
 entry with no pass program, one that reads a 1D, cube-array or multisampled texture for
