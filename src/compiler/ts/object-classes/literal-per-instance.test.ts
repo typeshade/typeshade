@@ -57,6 +57,21 @@ describe('each copy of a function has its own class for an object literal (issue
         '    return o.m() + o.D_r_m();\n  }\n}\nclass D extends C { z: f32 = 9.; }\n',
     ],
     [
+      'instances that convert what a method returns',
+      6.5,
+      'return g(1.5) + g(i32(5));',
+      'function g<T extends number>(x: T): f32 {\n' +
+        '  const o = { m(): f32 { return f32(x); } };\n  return o.m();\n}\n',
+    ],
+    [
+      'instances that write which division an integer takes',
+      2108.75,
+      'return g(1.5) + g(i32(5)) * 100.;',
+      'function g<T extends number>(x: T): f32 {\n  const n = 7;\n' +
+        '  const o = { m(): f32 { return f32(x) * f32(n) / 2.; } };\n' +
+        '  return o.m() + f32(n) / 2.;\n}\n',
+    ],
+    [
       'a generic function that hands its literal to itself as its contract',
       2,
       'return h({ m(): f32 { return 3.; } }, 2);',
@@ -120,7 +135,8 @@ describe('each copy of a function has its own class for an object literal (issue
         fragmentProgram(body, before),
         'TS8031',
         `"${name}" calls itself, with a type that holds an object literal made anew for each call, ` +
-          'so there is no last copy of it to compile. This is not supported yet (change 0163).',
+          'so there is no last copy of it to compile. This is not supported yet (change 0163). ' +
+          'Give the literal an interface as its written type: const o: M = { … }.',
       );
     },
   );

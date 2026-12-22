@@ -29,19 +29,28 @@ export function partsOf(type: ShaderType, scope: LoweringScope): ReadonlySet<str
   return parts;
 }
 
+export type Step = string | undefined;
+
 export interface Place {
   readonly root: string | undefined;
   readonly owners: readonly string[];
+  readonly steps: readonly Step[];
+  readonly isExact: boolean;
+  readonly site?: ts.Node | undefined;
 }
 
 export function placeOf(e: Expr): Place {
   const owners: string[] = [];
+  const steps: Step[] = [];
   let at = e;
   while (at.op === 'member' || at.op === 'index') {
+    if (at.op === 'member') steps.unshift(at.field);
+    else steps.unshift(at.idx.op === 'lit' ? String(at.idx.value) : undefined);
     at = at.base;
     owners.push(typeKey(at.type));
   }
-  return { root: at.op === 'varref' || at.op === 'param' ? at.name : undefined, owners };
+  const root = at.op === 'varref' || at.op === 'param' ? at.name : undefined;
+  return { root, owners, steps, isExact: true };
 }
 
 export const paramsOf = (
@@ -63,7 +72,7 @@ export function eachWrite(
     e.args.forEach((a, i) => {
       if (params[i]?.mode !== 'inout') return;
       const place = placeOf(a);
-      onWrite({ root: place.root, owners: [typeKey(a.type), ...place.owners] });
+      onWrite({ ...place, owners: [typeKey(a.type), ...place.owners], isExact: false });
     });
   };
   const walk = (s: Stmt): void => {

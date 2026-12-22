@@ -13,6 +13,9 @@ const o = 'const o = { m(): f32 { return p.x; } };\n';
 const made =
   'interface S { m(): f32 }\nfunction mk(p: P): S { return { m(): f32 { return p.x; } }; }\n';
 const holder = 'class W {\n  p: P;\n  constructor(p: P) { this.p = p; }\n}\n';
+const counter =
+  'interface T { n(): f32 }\nfunction count(p: P): T {\n' +
+  '  return { n(): f32 { p.x += 1.; return p.x; } };\n}\n';
 
 describe('an object changed after an object literal captured it (issue #2554, Rule 8.17)', () => {
   const cases: readonly (readonly [form: string, value: number, body: string, before: string])[] = [
@@ -149,6 +152,67 @@ describe('an object changed after an object literal captured it (issue #2554, Ru
       `${P}${made}function two(p: P, q: P): f32 {\n  const s = mk(p);\n  q.x = 5.;\n  return s.m();\n}\n`,
     ],
     [
+      'before an object keeps the literal over it',
+      2,
+      'const p = new P();\np.x = 2.;\nconst h = new H();\nh.set(p);\nreturn h.s.m();',
+      P +
+        made +
+        'class Z implements S { m(): f32 { return 0.; } }\nclass H {\n  s: S = new Z();\n  set(p: P): void { this.s = mk(p); }\n}\n',
+    ],
+    [
+      'in a field that the literal does not read',
+      3,
+      'const c = new C();\nconst o = over(c);\nfor (let i = 0; i < 3; i++) { c.n += o.m(); }\nreturn c.n;',
+      'class C {\n  r: f32 = 1.;\n  n: f32 = 0.;\n}\ninterface S { m(): f32 }\n' +
+        'function over(c: C): S { return { m(): f32 { return c.r; } }; }\n',
+    ],
+    [
+      'in another element of the array',
+      1,
+      'const ps = [new P(), new P()];\nconst s = mk(ps[0]);\nps[1].x = 3.;\nreturn s.m();',
+      P + made,
+    ],
+    [
+      'to a new object that is built after the literal',
+      9,
+      'const q = new Q();\nconst o = { m(): f32 { return q.p.x; } };\nconst n = new P();\nn.x = 9.;\n' +
+        'q.p = n;\nreturn o.m();',
+      `${P}class Q { p: P = new P(); }\n`,
+    ],
+    [
+      'by a new object in its place',
+      1,
+      'const ps = [new P(), new P()];\nconst s = mk(ps[0]);\nps[0] = new P();\nps[0].x = 3.;\n' +
+        'return s.m();',
+      P + made,
+    ],
+    [
+      'between a use and a new literal, in a loop',
+      6,
+      'const p = new P();\nlet s = mk(p);\nlet t = 0.;\nfor (let i = 0; i < 3; i++) {\n' +
+        '  t += s.m();\n  p.x += 1.;\n  s = mk(p);\n}\nreturn t;',
+      P + made,
+    ],
+    [
+      'by a method that has read the literal',
+      1.5,
+      'const r = new Ray();\nr.step({ at(): f32 { return r.t * 0.5; } });\nreturn r.t;',
+      'interface D { at(): f32 }\nclass Ray {\n  t: f32 = 1.;\n' +
+        '  step(d: D): void { this.t += d.at(); }\n}\n',
+    ],
+    [
+      'by a method of the literal, over an object that the caller reads no more',
+      23,
+      'const t = count(new P());\nreturn t.n() * 10. + t.n();',
+      P + counter,
+    ],
+    [
+      'by the owner, over an object that the caller reads no more',
+      5,
+      'const p = new P();\nreturn g(p);',
+      `${P}function g(p: P): f32 {\n  ${o}  p.x = 5.;\n  return o.m();\n}\n`,
+    ],
+    [
       'as a let without an initializer',
       9,
       `let p: P;\np = new P();\n${o}p.x = 9.;\nreturn o.m();`,
@@ -193,30 +257,33 @@ describe('an object changed after an object literal captured it (issue #2554, Ru
 });
 
 describe('a capture that a copy or a cell cannot follow is refused (issue #2554, Rules 8.17 and 12.5)', () => {
+  const passIt =
+    ' Give the method a parameter for the object, and pass the object at each call. A method that ' +
+    'writes the object cannot take it yet: write it in a function of the file.';
   const after = (name: string): string =>
     `"${name}" is read by a method of an object literal, and it is written after the literal ` +
     `exists. A method keeps the value "${name}" had when the literal was built, and a variable ` +
-    'that changes later is not supported yet (change 0166, deviation D-1).';
+    `that changes later is not supported yet (change 0166, deviation D-1).${passIt}`;
   const outlives =
-    '"p" is read by a method of an object literal, and another name can hold the object after ' +
-    'this call. The literal can be used there too, and the method keeps the value "p" had when ' +
-    'the literal was built. That is not supported yet (change 0166, deviation D-1).';
+    '"p" is used by a method of an object literal, and another name can hold the object after ' +
+    'this call. The literal has its own copy of the object, so a write on one side does not ' +
+    `reach the other. That is not supported yet (change 0166, deviation D-1).${passIt}`;
   const elsewhere =
     '"p" is read by a method of an object literal, and the object can have another name. A write ' +
     'under that name while the literal is in use does not reach the method, which keeps the ' +
     'value "p" had when the literal was built. That is not supported yet (change 0166, ' +
-    'deviation D-1).';
+    `deviation D-1).${passIt}`;
   const run = 'const p = new P();\nreturn g(p) * 10. + p.x;';
   it.each([
     [
       "the caller's object is written by its method",
-      after('p'),
+      outlives,
       run,
       `${P}function g(p: P): f32 {\n  ${o}  p.inc();\n  return o.m();\n}\n`,
     ],
     [
       "a field of the caller's object is written",
-      after('p'),
+      outlives,
       run,
       `${P}function g(p: P): f32 {\n  ${o}  p.x = 5.;\n  return o.m();\n}\n`,
     ],
@@ -370,16 +437,67 @@ describe('a capture that a copy or a cell cannot follow is refused (issue #2554,
         '    this.v = 9.;\n    this.r = s.m();\n  }\n}\n',
     ],
     [
-      'a method writes its object while a literal reads it',
+      'a method writes its object in a loop while a literal reads it',
       '"Ray.step" writes an object that this call hands to it, and a function value or an object ' +
         'literal holds that object, or another one of its type, while "Ray.step" runs. The two ' +
         'are in one storage, which a call cannot reach in two ways: that is not supported yet ' +
-        '(change 0162, deviation D5: the cell of a by-reference capture).',
+        `(change 0162, deviation D5: the cell of a by-reference capture).${passIt}`,
       'const r = new Ray();\nr.step({ at(): f32 { return r.t * 0.5; } });\nreturn r.t;',
-      'interface D { at(): f32 }\nclass Ray {\n  t: f32 = 1.;\n' +
-        '  step(d: D): void { this.t += d.at(); }\n}\n',
+      'interface D { at(): f32 }\nclass Ray {\n  t: f32 = 1.;\n  step(d: D): void {\n' +
+        '    for (let i = 0; i < 3; i++) { this.t += d.at(); }\n  }\n}\n',
+    ],
+    [
+      'a method of the literal writes it, and the caller reads it after',
+      outlives,
+      'const p = new P();\nconst t = count(p);\nt.n();\nreturn p.x;',
+      P + counter,
+    ],
+    [
+      'two literals write it',
+      outlives,
+      'const p = new P();\nconst t = count(p);\nconst u = count(p);\nt.n();\nreturn u.n();',
+      P + counter,
     ],
   ] as const)('%s', (_, sentence, body, before) => {
     bothRefuse(fragmentProgram(body, before), 'TS8099', sentence);
   });
+});
+
+describe('what a refusal tells the author to write gives the value of TypeScript (issue #2554, Rule 12.5)', () => {
+  const taking =
+    'interface S { m(p: P): f32 }\nfunction mk(): S { return { m(p: P): f32 { return p.x; } }; }\n';
+  const cases: readonly (readonly [form: string, value: number, body: string, before: string])[] = [
+    [
+      'a method that takes the object, where the owner writes it',
+      55,
+      'const p = new P();\nreturn g(p) * 10. + p.x;',
+      `${P}function g(p: P): f32 {\n  const o = { m(q: P): f32 { return q.x; } };\n  p.x = 5.;\n` +
+        '  return o.m(p);\n}\n',
+    ],
+    [
+      'a method that takes the object, where another object holds it',
+      5,
+      'const s = mk();\nconst w = new W(new P());\nw.p.x = 5.;\nreturn s.m(w.p);',
+      P + holder + taking,
+    ],
+    [
+      'a method that takes the object whose method calls it in a loop',
+      3.375,
+      'const r = new Ray();\nr.step({ at(q: Ray): f32 { return q.t * 0.5; } });\nreturn r.t;',
+      'interface D { at(r: Ray): f32 }\nclass Ray {\n  t: f32 = 1.;\n  step(d: D): void {\n' +
+        '    for (let i = 0; i < 3; i++) { this.t += d.at(this); }\n  }\n}\n',
+    ],
+    [
+      'a function of the file that writes the object',
+      32,
+      'const p = new P();\ncount(p);\nreturn count(p) * 10. + p.x - 1.;',
+      `${P}function count(p: P): f32 { p.x += 1.; return p.x; }\n`,
+    ],
+  ];
+  for (const [form, value, body, before] of cases) {
+    it(form, () => {
+      expect(typescriptValue(fragmentProgram(body, before))).toBe(value);
+      agreesWithTypeScript(body, before);
+    });
+  }
 });
