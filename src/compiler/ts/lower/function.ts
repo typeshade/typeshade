@@ -476,7 +476,7 @@ export function lowerSourceFunctions(
     const fill = pendingFill.get(stub);
     if (fill === undefined) return true;
     pendingFill.delete(stub);
-    if (fill()) return true;
+    if (declared.outside(fill)) return true;
     pendingFill.set(stub, fill);
     return false;
   };
@@ -628,7 +628,7 @@ export function lowerSourceFunctions(
     const captured = file.captures.get(o.stub.name);
     if (captured !== undefined) file.captures.set(name, captured);
     byType.set(typeKey(t), askedBy(copyOf(copy, o.stub), o.stub));
-    inCopy(name, () => o.refill(copy));
+    inCopy(name, () => declared.outside(() => o.refill(copy)));
     return copy;
   };
   const localsOfCopy = (

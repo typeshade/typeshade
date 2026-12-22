@@ -338,3 +338,51 @@ describe('the refusal that a subclass and its declaring class share', () => {
     expect(halves.editor).toContain(sentence);
   });
 });
+
+describe('a function that is first lowered while a declaring copy is', () => {
+  const FIRST = (z: string): string =>
+    `class Q { v: f32 = 0.; ${z} }
+class B { h(x): f32 { return f32(x) + fr(); } m(x): f32 { return this.h(x); } }
+class C extends B { h(x): u32 { return u32(x); } k(): f32 { return this.m(u32(1)); } }
+function fr() { const q = new Q(); return q.z(u32(3)); }`;
+
+  it('keeps its refusal for the caller that is live', () => {
+    bothRefuse(
+      program(FIRST('z(x): f32 { let r = 1.; r += x * 2.; return r; }'), 'fr()'),
+      'TS8003',
+      PRODUCT,
+    );
+  });
+
+  it('is emitted once, under its own name', () => {
+    const source = program(
+      FIRST(
+        'z(x): f32 { let r = 1.; for (let i = 0; i < 3; i++) { r += f32(x) * 2.; } return r; }',
+      ),
+      'fr() + new Q().z(u32(3))',
+    );
+    expect(typeScriptValue(source)).toBe(38);
+    expect(valuesAt(source)).toEqual([38, 38, 38]);
+    const names = bothTake(source).result.module.funcs.map((f) => f.name);
+    expect(names.filter((name) => name.startsWith('Q_z'))).toEqual(['Q_z_u32']);
+  });
+
+  it.each([
+    [
+      'in an arrow function inside an arrow function',
+      'class B { m(x): f32 { return x; } }\nclass C extends B { k(): f32 { const g = (): f32 => { const q = (): f32 => this.m(u32(1)); return q(); }; return g(); } }',
+      'B',
+    ],
+    [
+      'of a generic declaring class',
+      'class B<T> { v: T; constructor(v: T) { this.v = v; } m(x): f32 { return x; } }\nclass C extends B<f32> { constructor() { super(1.); } k(): f32 { return this.m(u32(1)); } }',
+      'B_f32',
+    ],
+  ])('is refused for a dead call %s', (_, classes, name) => {
+    bothRefuse(
+      program(classes, '1.'),
+      'TS8003',
+      `Function "${name}.m" return type mismatch: declared f32, got u32.`,
+    );
+  });
+});

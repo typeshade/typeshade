@@ -9,41 +9,55 @@ export interface DeclaredRefusal {
   readonly said: readonly TsCompilerDiagnostic[];
 }
 
+interface Run {
+  readonly id: number;
+  readonly said: TsCompilerDiagnostic[];
+}
+
 export class DeclaredRun {
-  running: TsCompilerDiagnostic[] | undefined;
   readonly refusals: DeclaredRefusal[] = [];
+  private run: Run | undefined;
   private runs = 0;
 
-  suffix(): string {
-    return this.running === undefined ? '' : `declared${String(this.runs)}`;
+  get running(): TsCompilerDiagnostic[] | undefined {
+    return this.run?.said;
   }
 
-  lower(subclass: ClassFunction, declaring: ClassFunction, run: () => void): void {
+  suffix(): string {
+    return this.run === undefined ? '' : `declared${String(this.run.id)}`;
+  }
+
+  outside<T>(work: () => T): T {
+    return this.within(undefined, work);
+  }
+
+  lower(subclass: ClassFunction, declaring: ClassFunction, work: () => void): void {
     const said: TsCompilerDiagnostic[] = [];
-    this.running = said;
-    this.runs++;
-    try {
-      run();
-    } finally {
-      this.running = undefined;
-    }
+    this.within({ id: ++this.runs, said }, work);
     this.refusals.push({
       subclass: subclass.struct.decl.name,
       declaring: declaring.struct.decl.name,
       said: said.filter((d) => d.category === 'error'),
     });
   }
+
+  private within<T>(run: Run | undefined, work: () => T): T {
+    const before = this.run;
+    this.run = run;
+    try {
+      return work();
+    } finally {
+      this.run = before;
+    }
+  }
 }
 
-function asWritten(message: string, subclass: string, declaring: string): string {
-  const names: readonly (readonly [string, string])[] = [
-    [authorTypeText(structT(subclass)), authorTypeText(structT(declaring))],
-    [subclass, declaring],
-  ];
-  return names.reduce(
-    (text, [from, to]) =>
-      text.replace(/[A-Za-z_$][\w$]*(?:<[^"]*?>)?/g, (word) => (word === from ? to : word)),
-    message,
+function namings(message: string, subclass: string, declaring: string): string[] {
+  const spellings = (name: string): string[] => [name, authorTypeText(structT(name))];
+  return spellings(declaring).map((to) =>
+    message.replace(/[A-Za-z_$][\w$]*(?:<[^"]*?>)?/g, (word) =>
+      spellings(subclass).includes(word) ? to : word,
+    ),
   );
 }
 
@@ -55,14 +69,13 @@ export function sharedRefusals(
     const own = inherited
       .filter(({ cf }) => cf.struct.decl.name === subclass)
       .flatMap((entry) => entry.said);
-    const named = (d: TsCompilerDiagnostic): string => asWritten(d.message, subclass, declaring);
     return said.flatMap((above) => {
       const here = own.find(
         (d) =>
           d.code === above.code &&
           d.start === above.start &&
           d.length === above.length &&
-          named(d) === above.message,
+          namings(d.message, subclass, declaring).includes(above.message),
       );
       return here === undefined ? [] : [{ here, above }];
     });
