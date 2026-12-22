@@ -1,14 +1,12 @@
 import ts from 'typescript';
-import { provenI32Minimum, type Reading } from './reading.js';
 import { calleeAt } from './callee-at.js';
+import { arrivalAt, enclosingFunction } from './known-value/arrival.js';
+import { KnownValues, type Call, type ValueReads } from './known-value/known-value.js';
+import { holdsMinimum, truth } from './known-value/value.js';
 import { identifiersNamed } from './syntax-lookup.js';
 import { skipParenNodes } from './written-syntax.js';
 
-export interface MinimumReads {
-  readonly readingsFrom: (e: ts.Expression) => readonly Reading[];
-  readonly constNumber: (e: ts.Expression) => number | undefined;
-  readonly declarationOf: (name: string, at: ts.Node) => ts.Node | undefined;
-  readonly writtenTypeText: (d: ts.VariableDeclaration, sf: ts.SourceFile) => string | undefined;
+export interface MinimumReads extends ValueReads {
   readonly reassignedAnywhere: (d: ts.VariableDeclaration) => boolean;
 }
 
@@ -40,147 +38,72 @@ const patternAssigned = (d: ts.VariableDeclaration, reads: MinimumReads): boolea
     (id) => id !== d.name && writtenByPattern(id) && reads.declarationOf(id.text, id) === d,
   );
 
-function initializerOf(id: ts.Identifier, reads: MinimumReads): ts.Expression | undefined {
-  const d = reads.declarationOf(id.text, id);
-  return d !== undefined &&
-    ts.isVariableDeclaration(d) &&
-    ts.isIdentifier(d.name) &&
-    [undefined, 'i32'].includes(reads.writtenTypeText(d, id.getSourceFile())) &&
-    !reads.reassignedAnywhere(d) &&
-    !patternAssigned(d, reads)
-    ? d.initializer
-    : undefined;
-}
-
-const MINIMUM = -2147483648;
 const DEPTH = 16;
+const CONTEXTS = 256;
 
-function bitsOf(
-  e: ts.Expression,
-  reads: MinimumReads,
-  depth: number,
-  converted: boolean,
-): number | undefined {
+function callsOf(fn: ts.SignatureDeclaration): readonly ts.CallExpression[] {
+  const named = ts.isFunctionDeclaration(fn)
+    ? fn.name
+    : ts.isVariableDeclaration(fn.parent)
+      ? fn.parent.name
+      : undefined;
+  if (named === undefined || !ts.isIdentifier(named)) return [];
+  return identifiersNamed(fn.getSourceFile(), named.text).flatMap((id) => {
+    const p = id.parent;
+    return ts.isCallExpression(p) &&
+      p.expression === id &&
+      p.questionDotToken === undefined &&
+      calleeAt(named.text, id, Infinity) === fn
+      ? [p]
+      : [];
+  });
+}
+
+const calledFrom = (call: Call | undefined, outermost: Call): Call =>
+  call === undefined ? outermost : { ...call, from: calledFrom(call.from, outermost) };
+
+const inChain = (call: Call | undefined, fn: ts.Node | undefined): boolean =>
+  call !== undefined && (call.fn === fn || inChain(call.from, fn));
+
+function reached(n: ts.Node, call: Call | undefined, values: KnownValues): boolean {
+  const fn = enclosingFunction(n);
+  if (fn === undefined) return true;
+  const arrival = arrivalAt(n, [], [], (c) => truth(values.at(c, call)));
+  if (arrival === undefined) return false;
+  if (call !== undefined && (arrival === 'unread' || !arrival.always)) return false;
+  if (call === undefined) return true;
+  return call.fn === fn ? reached(call.site, call.from, values) : reached(fn, call, values);
+}
+
+function minimumIn(e: ts.Expression, call: Call | undefined, values: KnownValues): boolean {
   const n = skipParenNodes(e);
-  if (depth > DEPTH) return undefined;
-  if (ts.isIdentifier(n)) {
-    const init = initializerOf(n, reads);
-    return init === undefined ? undefined : bitsOf(init, reads, depth + 1, converted);
+  if (ts.isConditionalExpression(n) && truth(values.at(n.condition, call)) === undefined) {
+    const [yes, no] = [n.whenTrue, n.whenFalse].map((arm) => minimumIn(arm, call, values));
+    return yes === true && no === true;
   }
-  if (
-    ts.isCallExpression(n) &&
-    ts.isIdentifier(n.expression) &&
-    (n.expression.text === 'i32' || n.expression.text === 'u32') &&
-    n.arguments.length === 1
-  ) {
-    return bitsOf(n.arguments[0]!, reads, depth + 1, true);
-  }
-  if (!converted) return undefined;
-  const xs = reads.readingsFrom(n);
-  if (xs.length > 0) {
-    return xs.every(provenI32Minimum) ? MINIMUM : undefined;
-  }
-  const c = reads.constNumber(n);
-  return c === MINIMUM ? MINIMUM : undefined;
+  return holdsMinimum(values.at(n, call));
 }
 
-const provesScalarMinimum = (n: ts.Expression, reads: MinimumReads): boolean =>
-  (ts.isIdentifier(n) ||
-    (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === 'i32')) &&
-  bitsOf(n, reads, 0, false) === MINIMUM;
-
-const I32_VECTOR_TYPE = /^vec[234](<i32>|i)$/;
-
-const i32VectorConstructor = (n: ts.Node, reads: MinimumReads): n is ts.CallExpression =>
-  ts.isCallExpression(n) &&
-  ts.isIdentifier(n.expression) &&
-  reads.declarationOf(n.expression.text, n) === undefined &&
-  calleeAt(n.expression.text, n) === undefined &&
-  I32_VECTOR_TYPE.test(
-    n.expression.text +
-      (n.typeArguments === undefined
-        ? ''
-        : `<${n.typeArguments.map((t) => t.getText()).join(',')}>`),
-  );
-
-const accessChainTop = (id: ts.Identifier): ts.Node => {
-  let n: ts.Node = id;
-  for (let p = n.parent; ; n = p, p = n.parent) {
-    const reaches =
-      ts.isParenthesizedExpression(p) ||
-      ((ts.isPropertyAccessExpression(p) || ts.isElementAccessExpression(p)) && p.expression === n);
-    if (!reaches) return n;
+export function provesI32Minimum(arg: ts.Expression, reads: MinimumReads): boolean {
+  const values = new KnownValues(reads);
+  const pending: (Call | undefined)[] = [undefined];
+  for (let i = 0; i < pending.length; i++) {
+    const call = pending[i];
+    values.free.clear();
+    if (minimumIn(arg, call, values)) {
+      if (reached(arg, call, values)) return true;
+      continue;
+    }
+    for (const fn of [...values.free]) {
+      for (const site of callsOf(fn)) {
+        const from = enclosingFunction(site);
+        if (pending.length >= CONTEXTS || from === fn || inChain(call, from)) continue;
+        pending.push(calledFrom(call, { fn, site, from: undefined }));
+      }
+    }
   }
-};
-
-const storesInto = (id: ts.Identifier): boolean => {
-  const top = accessChainTop(id);
-  const p = top.parent;
-  if (top !== id && (isTarget(top, p) || writtenByPattern(top))) return true;
-  if (
-    (ts.isPrefixUnaryExpression(p) || ts.isPostfixUnaryExpression(p)) &&
-    (p.operator === ts.SyntaxKind.PlusPlusToken || p.operator === ts.SyntaxKind.MinusMinusToken)
-  ) {
-    return true;
-  }
-  return (
-    ts.isBinaryExpression(p) &&
-    p.left === top &&
-    p.operatorToken.kind >= ts.SyntaxKind.FirstCompoundAssignment &&
-    p.operatorToken.kind <= ts.SyntaxKind.LastCompoundAssignment
-  );
-};
-
-function vectorInitializerOf(id: ts.Identifier, reads: MinimumReads): ts.Expression | undefined {
-  const d = reads.declarationOf(id.text, id);
-  if (
-    d === undefined ||
-    !ts.isVariableDeclaration(d) ||
-    !ts.isIdentifier(d.name) ||
-    reads.reassignedAnywhere(d) ||
-    patternAssigned(d, reads)
-  ) {
-    return undefined;
-  }
-  const written = reads.writtenTypeText(d, id.getSourceFile());
-  if (written !== undefined && !I32_VECTOR_TYPE.test(written.replace(/\s/g, ''))) return undefined;
-  return referencesOf(d, reads).some(storesInto) ? undefined : d.initializer;
+  return false;
 }
-
-const statesI32 = (n: ts.Expression, reads: MinimumReads): boolean => {
-  if (!ts.isIdentifier(n)) return false;
-  const d = reads.declarationOf(n.text, n);
-  return (
-    d !== undefined &&
-    ts.isVariableDeclaration(d) &&
-    reads.writtenTypeText(d, n.getSourceFile()) === 'i32'
-  );
-};
-
-const componentProvesMinimum = (a: ts.Expression, reads: MinimumReads): boolean => {
-  const n = skipParenNodes(a);
-  return bitsOf(n, reads, 0, !statesI32(n, reads)) === MINIMUM;
-};
-
-function provesVectorMinimum(e: ts.Expression, reads: MinimumReads, depth: number): boolean {
-  const n = skipParenNodes(e);
-  if (depth > DEPTH) return false;
-  if (ts.isIdentifier(n)) {
-    const init = vectorInitializerOf(n, reads);
-    return init !== undefined && provesVectorMinimum(init, reads, depth + 1);
-  }
-  return (
-    i32VectorConstructor(n, reads) &&
-    n.arguments.some(
-      (a) => componentProvesMinimum(a, reads) || provesVectorMinimum(a, reads, depth + 1),
-    )
-  );
-}
-
-export const provesI32Minimum = (arg: ts.Expression, reads: MinimumReads): boolean => {
-  const n = skipParenNodes(arg);
-  return provesScalarMinimum(n, reads) || provesVectorMinimum(n, reads, 0);
-};
 
 const referencesOf = (d: ts.VariableDeclaration, reads: MinimumReads): readonly ts.Identifier[] =>
   ts.isIdentifier(d.name)
