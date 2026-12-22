@@ -9996,6 +9996,7 @@ correct either way. The first sentence names the line and your names, and the se
 | R2   | `This loop runs on the CPU because line 9 returns from inside it, so whether an iteration runs depends on the ones before it. Record the result in an array and read it after the loop.` |
 | R3   | `This loop runs on the CPU because line 49 writes "nearest", which the next iteration reads. Declare it inside the loop, or combine it with one of += *= min max & \| ^.`   |
 | R3   | `This loop runs on the CPU because line 2 writes "v" with a matrix product, which depends on the order of the iterations. Declare it inside the loop if each iteration starts it over.` |
+| R3   | `This loop runs on the CPU because its header, on line 4, calls a function that writes "c". Make that call before the loop.`                                                |
 | R3   | `This loop runs on the CPU because line 4 writes "b[idx[i]]", an element two iterations can share. Write at an index made from "i".`                                        |
 | R4   | `This loop runs on the CPU because line 9 reads "out[i - 1]", which another iteration writes. Read from an array the loop does not write.`                                  |
 | R5   | `This loop runs on the CPU because line 7 calls "tally", which writes "calls". Return the value from "tally" and combine it in the loop instead.`                           |

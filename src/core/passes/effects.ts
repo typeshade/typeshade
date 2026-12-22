@@ -30,6 +30,8 @@ const memo = new WeakMap<ModuleDecl, FnWrites>();
 
 const paramsOf = new WeakMap<FnWrites, ReadonlyMap<string, FuncDecl['params']>>();
 
+const shadowedWritesOf = new WeakMap<FnWrites, ReadonlyMap<string, ReadonlySet<string>>>();
+
 const targetRoot = (e: Expr): Expr =>
   e.op === 'index' || e.op === 'member' ? targetRoot(e.base) : e;
 
@@ -194,6 +196,9 @@ export function callReadsAny(
   return false;
 }
 
+const inoutNames = (f: FuncDecl | undefined): ReadonlySet<string> =>
+  new Set((f?.params ?? []).filter((p) => p.mode === 'inout').map((p) => p.name));
+
 export function fnWrites(m: ModuleDecl): FnWrites {
   const hit = memo.get(m);
   if (hit !== undefined) return hit;
@@ -215,6 +220,7 @@ export function fnWrites(m: ModuleDecl): FnWrites {
     collectLocals(f.body, o);
     owned.set(f.name, o);
   }
+  const shadowed = new Map(m.funcs.map((f) => [f.name, new Set<string>()]));
   let changed = true;
   while (changed) {
     changed = false;
@@ -231,36 +237,47 @@ export function fnWrites(m: ModuleDecl): FnWrites {
           });
         });
       }
+      const own = shadowed.get(f.name)!;
+      const shadowedBefore = own.size;
+      const byReference = inoutNames(f);
       for (const callee of callees.get(f.name)!) {
-        const decl = byName.get(callee);
-        const through = new Set(
-          (decl?.params ?? []).filter((p) => p.mode === 'inout').map((p) => p.name),
-        );
+        const through = inoutNames(byName.get(callee));
+        const hidden = shadowed.get(callee);
         for (const name of writes.get(callee) ?? []) {
-          if (!through.has(name)) w.add(name);
+          if (through.has(name) && hidden?.has(name) !== true) continue;
+          w.add(name);
+          if (byReference.has(name)) own.add(name);
         }
       }
-      if (w.size !== before) changed = true;
+      if (w.size !== before || own.size !== shadowedBefore) changed = true;
     }
   }
   memo.set(m, writes);
+  shadowedWritesOf.set(writes, shadowed);
   paramsOf.set(writes, new Map(m.funcs.map((f) => [f.name, f.params])));
   return writes;
 }
 
+export function moduleNamesWrittenBy(fn: string, writes: FnWrites): string[] {
+  const references = new Set(
+    (paramsOf.get(writes)?.get(fn) ?? []).filter((p) => p.mode === 'inout').map((p) => p.name),
+  );
+  const shadowed = shadowedWritesOf.get(writes)?.get(fn);
+  return [...(writes.get(fn) ?? [])].filter((n) => !references.has(n) || shadowed?.has(n) === true);
+}
+
 export function callWrites(x: Expr & { op: 'call' }, writes: FnWrites): ReadonlySet<string> {
-  const out = new Set<string>();
-  const params = paramsOf.get(writes)?.get(x.fn);
-  for (const name of writes.get(x.fn) ?? []) {
-    const at = params?.findIndex((p) => p.mode === 'inout' && p.name === name) ?? -1;
-    if (at < 0) {
-      out.add(name);
-      continue;
-    }
-    const arg = x.args[at];
-    const root = arg === undefined ? undefined : targetRoot(arg);
-    if (root !== undefined && (root.op === 'varref' || root.op === 'param')) out.add(root.name);
-  }
+  const out = new Set<string>(moduleNamesWrittenBy(x.fn, writes));
+  const written = writes.get(x.fn);
+  paramsOf
+    .get(writes)
+    ?.get(x.fn)
+    ?.forEach((p, at) => {
+      const arg = x.args[at];
+      if (p.mode !== 'inout' || written?.has(p.name) !== true || arg === undefined) return;
+      const root = targetRoot(arg);
+      if (root.op === 'varref' || root.op === 'param') out.add(root.name);
+    });
   const root = atomicWriteRoot(x);
   if (root !== undefined) out.add(root);
   return out;
@@ -309,8 +326,18 @@ export function calleeWritesOf(s: Stmt, writes: FnWrites, out: Set<string>): voi
       eachExpr(e, (x) => {
         if (x.op !== 'call') return;
         for (const name of callWrites(x, writes)) out.add(name);
+        for (const name of namesPassedByReference(x, writes)) out.add(name);
       });
     },
     () => {},
   );
+}
+
+function namesPassedByReference(x: Expr & { op: 'call' }, writes: FnWrites): string[] {
+  const params = paramsOf.get(writes)?.get(x.fn) ?? x.declRef?.params ?? [];
+  return params.flatMap((p, at) => {
+    const arg = x.args[at];
+    const root = p.mode === 'inout' && arg !== undefined ? targetRoot(arg) : undefined;
+    return root?.op === 'varref' || root?.op === 'param' ? [root.name] : [];
+  });
 }

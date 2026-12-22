@@ -37,6 +37,7 @@ import { namesVisibleIn } from './fresh-names.js';
 import {
   atomicWriteRoot,
   callWrites,
+  moduleNamesWrittenBy,
   EFFECTFUL_INTRINSICS,
   fnWrites,
   SYNC_WRITE,
@@ -170,16 +171,14 @@ function writePathsIn(
   eachBodyExpr(body, (x) => {
     if (x.op === 'call') {
       const written = writes.get(x.fn) ?? new Set<string>();
-      const inout = new Set<string>();
       byName.get(x.fn)?.params.forEach((p, i) => {
         if (p.mode !== 'inout') return;
-        inout.add(p.name);
         const arg = x.args[i];
         const r = arg === undefined ? undefined : targetRoot(arg);
         if (written.has(p.name) && r !== undefined) add(r, pathOf(arg!));
       });
       // Each module name the callee writes, itself or below, is written whole.
-      for (const n of written) if (!inout.has(n)) add(n, []);
+      for (const n of moduleNamesWrittenBy(x.fn, writes)) add(n, []);
     }
     const r = atomicWriteRoot(x);
     if (r !== undefined) add(r, []);

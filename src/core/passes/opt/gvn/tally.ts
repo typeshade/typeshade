@@ -1,5 +1,5 @@
 import type { Expr, Stmt } from '../../../ir/index.js';
-import type { FnReads } from '../../effects.js';
+import type { FnReads, FnWrites } from '../../effects.js';
 import { isCompound, isWorthHoisting, keyOf, refsLocal } from '../expr-utils.js';
 import { exprsRunOncePerBlockRun } from './positions.js';
 
@@ -14,6 +14,7 @@ export interface TallyScope {
   readonly localSet: ReadonlySet<string>;
   readonly loadRoots: ReadonlySet<string>;
   readonly reads: FnReads;
+  readonly writes: FnWrites;
 }
 
 function tallyExpr(e: Expr, stmt: number, guarded: boolean, scope: TallyScope, into: Tally): void {

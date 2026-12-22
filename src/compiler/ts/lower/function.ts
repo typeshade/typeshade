@@ -163,7 +163,7 @@ import {
   twoResultTypesText,
 } from './function/return-checks.js';
 import { arrayLengthParameters, typeArgumentsFor } from './function/type-arguments.js';
-import { settleMadeArray } from './made-array/settle.js';
+import { settleLoops } from './settle-loops.js';
 import { InstanceSaid } from './function/instance-said.js';
 import { pushDiag } from './push-diag.js';
 import type { ClassFunction, Receiver } from './class-methods/model.js';
@@ -1635,6 +1635,7 @@ export function lowerSourceFunctions(
     callees,
     file,
   );
+  settleLoops(funcs, sourceFile, diagnostics);
   sayInherited(inheritedSaid, funcs, new Set(classFns.map((cf) => cf.stub)), diagnostics);
   checkEntryStageUses(funcs, vars, bindings, nodeByName, sourceFile, diagnostics);
   checkDefiniteAssignment(sourceFile, diagnostics);
@@ -1681,7 +1682,6 @@ export function fillFunctionBody(
   const fill = (): void => unpeekedReads(() => fillFunctionBodyNow(...args));
   if (home === undefined) fill();
   else inCopy(home, fill);
-  settleMadeArray(args[1], args[2], args[3]);
 }
 
 function fillFunctionBodyNow(

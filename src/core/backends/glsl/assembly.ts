@@ -15,6 +15,7 @@ import { INTRINSIC_HELPERS } from '../../intrinsics.js';
 import { BIT_HELPER_OF, bitHelperDefs } from '../glsl-bits.js';
 import { intDivHelper, intHelperDefs, intHelperUses, type IntHelperUse } from '../glsl-int.js';
 import { fragmentRequires, type FragmentDeclares } from '../../fragment.js';
+import { fnWrites } from '../../passes/effects.js';
 import { texturePairs } from '../../passes/texture-pairs.js';
 import { applyTextPlugins, withDeclaredFns } from '../../emit.js';
 import { wgslLayout } from '../../reflect/layout.js';
@@ -278,7 +279,10 @@ function assembleGlslParts(
     parts.push(ordered.map((f) => glslEs300Backend.emitFunc(f, opts?.parens)).join('\n\n'));
   if (entries.length && omitEntries !== true) {
     const globals = entryGlobals(lowered, scope);
-    parts.push(entries.map((f) => emitGlslEntry(f, structs, opts?.parens, globals)).join('\n\n'));
+    const writes = fnWrites(lowered);
+    parts.push(
+      entries.map((f) => emitGlslEntry(f, structs, writes, opts?.parens, globals)).join('\n\n'),
+    );
   }
 
   const spelled = parts.join('\n');

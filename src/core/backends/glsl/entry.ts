@@ -3,6 +3,7 @@ import { stageOf } from '../../ir/index.js';
 import { ioAttrOf, retIoAttrOf } from '../../ir/entry-io.js';
 import { UnsupportedFeatureError } from '../../backend.js';
 import { collectLocals, collectMutatedRoots } from '../../passes/opt/expr-utils.js';
+import type { FnWrites } from '../../passes/effects.js';
 import { singleExitBody } from '../../passes/single-exit.js';
 import { mapExpr, mapStmt } from '../../passes/opt/ir-transform.js';
 import { emitBody, emitExpr as emitExprNeutral, type ParenMode } from '../../emit.js';
@@ -67,9 +68,13 @@ function structFieldSources(
   return out;
 }
 
-function onlyFieldReads(shape: { prelude: readonly Stmt[]; ret?: Expr }, name: string): boolean {
+function onlyFieldReads(
+  shape: { prelude: readonly Stmt[]; ret?: Expr },
+  name: string,
+  writes: FnWrites,
+): boolean {
   const mutated = new Set<string>();
-  collectMutatedRoots(shape.prelude, mutated);
+  collectMutatedRoots(shape.prelude, mutated, writes);
   if (mutated.has(name)) return false;
   let refs = 0;
   let asBase = 0;
@@ -150,6 +155,7 @@ function topLevelLocals(body: readonly Stmt[]): string[] {
 export function emitGlslEntry(
   f: FuncDecl,
   structs: ReadonlyMap<string, StructDecl>,
+  writes: FnWrites,
   parens?: ParenMode,
   globals: ReadonlySet<string> = new Set(),
 ): string {
@@ -261,7 +267,7 @@ export function emitGlslEntry(
       if (prm.type.kind !== 'struct') continue;
       const src = structFieldSources(prm, structs, inputs);
       if ([...src.values()].some((t) => bodyLocals.has(t))) continue;
-      if (!onlyFieldReads(shape, prm.name)) continue;
+      if (!onlyFieldReads(shape, prm.name, writes)) continue;
       inlinedFields.set(prm.name, src);
     }
 
