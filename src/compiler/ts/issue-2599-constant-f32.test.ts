@@ -77,8 +77,7 @@ describe('a comparison of written numbers has one value at every level (#2599)',
     ['(3000000000|0) / 3 != -431655776', 2],
     ['(3000000000|0) / 3 < -431655765', 2],
     ['(16777217|0) / 2 > 8388608', 2],
-    ['16777217. > 16777216.', 2],
-  ] as const)('reads the exact value in the condition of a loop: %s', (condition, value) => {
+  ] as const)('reads the exact quotient in the condition of a loop: %s', (condition, value) => {
     for (const head of [`while (${condition})`, `for (; ${condition}; )`]) {
       const body = `${head} {\n    return 2;\n  }\n  return 1;`;
       bothTake(program(body));

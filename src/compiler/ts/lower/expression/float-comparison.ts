@@ -41,14 +41,15 @@ export function compareExactly(
 ): Expr | undefined {
   const orders = cmp !== '==' && cmp !== '!=';
   const written = orders && operands.every(([, n]) => isWrittenNumber(n));
-  let exact = written;
+  let quotient = false;
   for (const [e, n] of operands) {
-    exact ||= pendingKindlessRefusal(e) === 'quotient';
+    quotient ||= pendingKindlessRefusal(e) === 'quotient';
     readKindlessExactly(e);
     refuseHeldComparison(e);
     if (isIntegerQuotient(e)) noteWrittenDivisionRead(skipParens(n), sourceFile, 'read');
   }
-  if (!exact) return undefined;
+  const inLoop = isInLoopCondition(node);
+  if (!quotient && (!written || inLoop)) return undefined;
   const [a, b] = operands.map(([e, n]) => {
     if (written) return foldConstNumber(e, scope);
     const lit = foldNumericLit(e);
@@ -58,7 +59,5 @@ export function compareExactly(
   });
   if (a === undefined || b === undefined) return undefined;
   const verdict = VERDICT[cmp](a, b);
-  return isInLoopCondition(node)
-    ? comparisonThatGives(verdict)
-    : { op: 'lit', type: boolT, value: verdict };
+  return inLoop ? comparisonThatGives(verdict) : { op: 'lit', type: boolT, value: verdict };
 }
