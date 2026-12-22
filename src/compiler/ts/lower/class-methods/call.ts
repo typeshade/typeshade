@@ -183,6 +183,9 @@ function lowerStaticSuperCall(
   ) {
     return undefined;
   }
+  if (cf?.takesFunctions !== undefined) {
+    return lowerCopyCall(node, cf, undefined, undefined, false, sourceFile, scope, diagnostics);
+  }
   return lowerUserCall(node, decl, sourceFile, scope, diagnostics, { shown: `super.${member}` });
 }
 
