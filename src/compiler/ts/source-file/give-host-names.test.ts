@@ -44,6 +44,15 @@ describe('the file name of a compile result', () => {
     expect(funcs.map((f) => f.span?.file)).toEqual(funcs.map(() => 'untitled:Untitled-1'));
   });
 
+  it.each([
+    ['./a.shade.ts', 'a.shade.ts'],
+    ['w/../a.shade.ts', 'a.shade.ts'],
+    ['C:\\w\\a.shade.ts', 'C:/w/a.shade.ts'],
+  ])('normalizes %s to %s on a diagnostic, as TypeScript normalizes a name', (given, named) => {
+    const { diagnostics } = compileTsSource(BROKEN, { fileName: given });
+    expect(new Set(diagnostics.map((d) => d.fileName))).toEqual(new Set([named]));
+  });
+
   it('keeps a rooted file name as the program holds it', () => {
     const { diagnostics } = compileTsSource(BROKEN, { fileName: '/w/a.shade.ts' });
     expect(diagnostics[0]!.fileName).toBe('/w/a.shade.ts');
