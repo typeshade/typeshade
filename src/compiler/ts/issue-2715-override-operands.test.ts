@@ -41,6 +41,13 @@ describe('an operation that WebGPU checks when it creates the pipeline reads its
   it.each([
     ['return 1. / F;', '  let _c1 = F;\n  return (1.0 / _c1);', 0, Infinity],
     ['return min(F * 1e38, 7.);', '  let _c1 = F;\n  return min((_c1 * 1e+38), 7.0);', 100, 7],
+    ['return mod(2., F);', '  let _c1 = F;\n  return (2.0 - _c1 * floor(2.0 / _c1));', 2, 0],
+    [
+      'return quantizeToF16(vec2(F)).x;',
+      '  let _c1 = vec2<f32>(F);\n  return quantizeToF16(_c1).x;',
+      2,
+      2,
+    ],
     ['return min(sqrt(F), 7.);', '  let _c1 = F;\n  return min(sqrt(_c1), 7.0);', 100, 7],
     ['return smoothstep(F, 1., f);', undefined, 1, 0],
   ])('%s', (body, wgsl, value, result) => {
@@ -54,6 +61,14 @@ describe('an operation that WebGPU checks when it creates the pipeline reads its
     );
     expect(wgsl.match(/= O;/g)).toHaveLength(1);
     expect(wgsl).not.toMatch(/[/%]=? O\b/);
+  });
+
+  it('leaves an operand that reads the invocation', () => {
+    const { wgsl } = bothTake(`"use typeshade";
+declare const F: override<f32>;
+@fragment export function fs(uv: location<0, vec2>): vec4 { return vec4(2. / (F + dpdx(F)), uv, 1.); }
+`).result;
+    expect(wgsl).toContain('(2.0 / (F + dpdx(F)))');
   });
 
   it('leaves an operation that WebGPU does not check', () => {
