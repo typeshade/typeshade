@@ -102,6 +102,18 @@ describe('the group and the binding of a call-form resource (issue #2383, Rule 6
     expect(halves.editor).toContain(line);
   });
 
+  it('names a line that compiles beside a refused access mode', () => {
+    const written = 'storage<A, "write">({ group: -1 })';
+    const remedy = 'storage<A, "read_write">({ group: 1 })';
+    const { compiler, editor } = bothHalves(program(written));
+    const line = `typeshade TS8028: ${one('group', remedy)}`;
+    expect(compiler).toHaveLength(2);
+    expect(compiler[0]).toStartWith('typeshade TS8002: storage<T, Access> Access is');
+    expect(compiler[1]).toBe(line);
+    expect(editor).toContain(line);
+    bothTake(program(remedy));
+  });
+
   it.each(taken)('takes %s as group %d, binding %d', (written, group, binding) => {
     const { result } = bothTake(program(written));
     expect(result.wgsl).toContain(`@group(${group}) @binding(${binding}) var<uniform> a`);

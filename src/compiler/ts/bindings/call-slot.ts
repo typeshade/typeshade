@@ -93,19 +93,23 @@ function freeGroup(binding: number | undefined, nextBindingIn: NextBinding): num
   return group;
 }
 
-function typesText(call: ts.CallExpression, sourceFile: ts.SourceFile): string {
-  const types = (call.typeArguments ?? []).map((t) => t.getText(sourceFile));
+function accessWritten(call: ts.CallExpression): string | undefined {
+  const typed = call.typeArguments?.[1];
+  if (typed !== undefined)
+    return ts.isLiteralTypeNode(typed) && ts.isStringLiteral(typed.literal)
+      ? typed.literal.text
+      : 'read_write';
   const options = call.arguments[0] === undefined ? undefined : bare(call.arguments[0]);
-  const word =
-    options !== undefined && ts.isObjectLiteralExpression(options)
-      ? accessOption(options).accessWord
-      : undefined;
-  const keepsAccess =
-    call.expression.getText(sourceFile) === 'storage' &&
-    types.length === 1 &&
-    word !== undefined &&
-    isStorageBufferAccess(word);
-  return [...types, ...(keepsAccess ? [`"${word}"`] : [])].join(', ');
+  return options !== undefined && ts.isObjectLiteralExpression(options)
+    ? accessOption(options).accessWord
+    : undefined;
+}
+
+function typesText(call: ts.CallExpression, sourceFile: ts.SourceFile): string {
+  const value = call.typeArguments?.[0]?.getText(sourceFile) ?? '';
+  const word = accessWritten(call);
+  if (call.expression.getText(sourceFile) !== 'storage' || word === undefined) return value;
+  return `${value}, "${isStorageBufferAccess(word) ? word : 'read_write'}"`;
 }
 
 function slotRefusal(

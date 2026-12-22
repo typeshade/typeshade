@@ -387,11 +387,6 @@ function fromCall(
     );
     return undefined;
   }
-  const slot = readCallSlot(name, call, sourceFile, diagnostics, nextBindingIn);
-  if (slot === 'refused') {
-    recordRecoveredBinding(sourceFile, name);
-    return undefined;
-  }
   let access: StorageBufferAccess | undefined;
   if (kind === 'storage') {
     access = readStorageAccess(call.typeArguments?.[1], sourceFile, diagnostics, name);
@@ -405,6 +400,11 @@ function fromCall(
         TS_CODES.UNKNOWN_TYPE,
       ),
     );
+  }
+  const slot = readCallSlot(name, call, sourceFile, diagnostics, nextBindingIn);
+  if (slot === 'refused') {
+    recordRecoveredBinding(sourceFile, name);
+    return undefined;
   }
   let keptOptions: string | undefined;
   const arg0 = call.arguments[0];
