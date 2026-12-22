@@ -39,24 +39,30 @@ function readAsI32Bits(division: ts.BinaryExpression): boolean {
   return BIT_READERS.has(kind) || (SHIFT_READERS.has(kind) && p.left === use);
 }
 
-const editedValue = (r: QuotientRefusal, type: 'u32' | 'i32'): number | undefined =>
-  r.readings.unproven === true || !Number.isFinite(r.readings.ts)
-    ? undefined
-    : type === 'i32'
-      ? r.readings.ts | 0
-      : r.readings.ts >>> 0;
+function editedValue(
+  r: QuotientRefusal,
+  type: 'u32' | 'i32',
+  declared: boolean,
+): number | undefined {
+  if (r.readings.unproven === true || !Number.isFinite(r.readings.ts)) return undefined;
+  const value = type === 'i32' ? r.readings.ts | 0 : r.readings.ts >>> 0;
+  return declared && value !== r.readings.ts ? undefined : value;
+}
 
 const constantOf = (node: ts.Expression): number | undefined =>
   constantValue(node, (id) => untypedConstant(id)?.initializer);
+
+const treeIsDividend = (division: ts.BinaryExpression, r: QuotientRefusal): boolean =>
+  skipParenNodes(division.left) === skipParenNodes(r.node);
 
 function exactQuotient(
   division: ts.BinaryExpression,
   r: QuotientRefusal,
   type: 'u32' | 'i32',
+  declared: boolean,
 ): boolean {
-  const own = skipParenNodes(r.node);
-  const left = skipParenNodes(division.left) === own;
-  const value = editedValue(r, type);
+  const left = treeIsDividend(division, r);
+  const value = editedValue(r, type, declared);
   const other = constantOf(left ? division.right : division.left);
   if (value === undefined || other === undefined) return false;
   const q = left ? value / other : other / value;
@@ -64,8 +70,24 @@ function exactQuotient(
   return Number.isInteger(q) && q >= low && q <= high;
 }
 
-export function editKeepsQuotient(r: QuotientRefusal, type: 'u32' | 'i32'): boolean {
+function divisorKnownNonZero(division: ts.BinaryExpression, r: QuotientRefusal): boolean {
+  if (!treeIsDividend(division, r)) return false;
+  const divisor = constantOf(division.right);
+  return divisor !== undefined && divisor !== 0;
+}
+
+export function editKeepsQuotient(
+  r: QuotientRefusal,
+  type: 'u32' | 'i32',
+  declared: boolean,
+): boolean {
   if (!DIVISIONS.has(r.operator) || !ts.isBinaryExpression(r.operation)) return true;
-  if (exactQuotient(r.operation, r, type)) return true;
-  return type === 'i32' && r.operator === '/' && readAsI32Bits(r.operation);
+  if (exactQuotient(r.operation, r, type, declared)) return true;
+  return (
+    type === 'i32' &&
+    !declared &&
+    r.operator === '/' &&
+    divisorKnownNonZero(r.operation, r) &&
+    readAsI32Bits(r.operation)
+  );
 }

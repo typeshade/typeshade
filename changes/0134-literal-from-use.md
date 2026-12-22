@@ -1716,7 +1716,8 @@ status. It changes no rule.
 - Cost recorded: `return ii / 3 < -431655765 ? 1 : 0;` with `ii: i32` keeps Rule 1.3's
   truncation. It gives 0 for `ii = -1294967296`, and TypeScript gives 1.
 - Status: implemented by pull request #2500. The question of A9 and A10 on issue #1446 is
-  closed. Amendment A10's count of open items goes from five to four.
+  closed. Amendment A10's count of open items of A9 goes from five to four, and the count of
+  open items in all goes from nine to eight.
 - Status: `status: accepted` does not change.
 
 ### Configuration and validation record

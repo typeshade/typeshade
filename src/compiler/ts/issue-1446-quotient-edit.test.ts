@@ -73,11 +73,17 @@ describe('a refused tree quotient names no edit that truncates where TypeScript 
     );
   });
 
-  it('still names the edit where a bit operator truncates the quotient as TypeScript does', () => {
-    const value = ((TS_B | 0) / -9) | 0;
-    expect(value).toBe(238609294);
-    bothRefuse(program(`${A}return (b / ii) | 0;`), 'TS8003', unproven('b', 'i32(b)'));
-    expect(valuesAt(program(`${A}return i32(b) / ii | 0;`))).toEqual(at(value));
+  it('names the edit where a bit operator truncates a quotient by a constant as TypeScript does', () => {
+    const value = ((TS_B | 0) / 7) | 0;
+    expect(value).toBe(-306783378);
+    bothRefuse(program(`${A}return (b / 7) | 0;`), 'TS8003', unproven('b', 'i32(b)'));
+    expect(valuesAt(program(`${A}return i32(b) / 7 | 0;`))).toEqual(at(value));
+  });
+
+  it('names no edit where a bit operator reads a quotient by a divisor that can be 0', () => {
+    expect(((TS_B | 0) / 0) | 0).toBe(0);
+    bothRefuse(program(`${A}return (b / ii) | 0;`), 'TS8003', unproven('b'));
+    expect(valuesAt(program(`${A}return i32(b) / ii | 0;`), [0, 7, 1.5])).toEqual(at(-2147483648));
   });
 
   it("keeps Rule 1.3 for typed i32 operands: the quotient truncates where TypeScript's does not", () => {
@@ -85,5 +91,44 @@ describe('a refused tree quotient names no edit that truncates where TypeScript 
     expect(valuesAt(program('return ii / 3 < -431655765 ? 1 : 0;'), [-1294967296, 7, 1.5])).toEqual(
       at(0),
     );
+  });
+
+  it('names a u32 edit only where the u32 quotient is exact', () => {
+    const value = (TS_D >>> 0) / 2;
+    expect(Number.isInteger(value)).toBe(true);
+    bothRefuse(
+      program(`${C}let y: u32 = d / 2;\n  return i32(y);`),
+      'TS8003',
+      `${numbers('d')} Write "u32(d)" for the u32 value.`,
+    );
+    expect(valuesAt(program(`${C}let y: u32 = u32(d) / 2;\n  return i32(y);`))).toEqual(
+      at(value | 0),
+    );
+  });
+
+  it('names no declared u32 edit: TypeScript keeps the value the declaration does not change', () => {
+    const sentence = (op: string, name = 'd'): string =>
+      `"${name}" is 3000000000 on its u32 bits and ${String(TS_D)} in TypeScript, so the "${op}" ` +
+      'does not say which value it means.';
+    expect(TS_D / 3 > 5).toBe(false);
+    expect((TS_D >>> 0) / 3 > 5).toBe(true);
+    bothRefuse(
+      program('const c = (3000000000|0);\n  return c / 3 > 5 ? 1 : 0;'),
+      'TS8003',
+      sentence('/', 'c'),
+    );
+    bothRefuse(program(`${C}d /= 3;\n  return 0;`), 'TS8003', sentence('/='));
+    bothRefuse(program(`${C}d /= 7;\n  return 0;`), 'TS8003', sentence('/='));
+  });
+
+  it('names no generic wrap where two refusals of the module cannot be verified', () => {
+    bothRefuse(program(`${C}let y: u32 = d / 7;\n  let z: u32 = d / 7;\n  return 0;`), 'TS8003', [
+      numbers('d'),
+      numbers('d'),
+    ]);
+    bothRefuse(program(`${C}let y: u32 = d / 7;\n  return d / d > 0 ? 1 : 0;`), 'TS8003', [
+      numbers('d'),
+      numbers('d'),
+    ]);
   });
 });

@@ -1183,17 +1183,18 @@ export function reportAbstractDivisions(
           const use = typesFromUse(r.operation, undefined, cx);
           if (use.first === 'i32' || use.first === 'f32') [first, second] = ['i32', 'u32'];
         }
-        if (!editKeepsQuotient(r, first) && editKeepsQuotient(r, second)) first = second;
         const text = skipParenNodes(r.node).getText(sourceFile);
         const constant = untypedConstant(r.node);
         const declared = r.target || constant !== undefined;
+        const keeps = (t: 'u32' | 'i32'): boolean => editKeepsQuotient(r, t, declared);
+        if (!keeps(first) && keeps(second)) first = second;
         const elsewhere =
           constant !== undefined && programFileOf(constant) !== programFileOf(r.node);
         const wgslAbs = absOfI32Minimum(r, readingsFrom(r.node), READS);
         const change = (t: 'u32' | 'i32'): SourceChange | undefined =>
           elsewhere ||
           r.readings.noEdit === true ||
-          !editKeepsQuotient(r, t) ||
+          !keeps(t) ||
           (wgslAbs && (t === 'i32' || r.operator === 'f32()'))
             ? undefined
             : declared
@@ -1224,8 +1225,7 @@ export function reportAbstractDivisions(
             say(
               r.readings.noEdit === true ||
                 (first === 'i32' && wgslAbs) ||
-                !editKeepsQuotient(r, first) ||
-                !editKeepsQuotient(r, second)
+                !(keeps('u32') && keeps('i32'))
                 ? 'none'
                 : null,
             ),
