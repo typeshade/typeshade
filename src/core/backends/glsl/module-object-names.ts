@@ -74,7 +74,7 @@ function renameIn(f: FuncDecl, fresh: (name: string) => string | undefined): Fun
 export function freeModuleObjectNames(authored: ModuleDecl, plan: SpellingPlan): ModuleDecl {
   const m = autoVars(authored);
   const objects = new Set([
-    ...[...m.bindings, ...(m.vars ?? []), ...m.consts, ...(m.overrides ?? [])].map((o) => o.name),
+    ...[...m.bindings, ...(m.vars ?? [])].map((o) => o.name),
     ...looseFieldNames(m),
   ]);
   const taken = new Set([...namesInModule(m), ...plannedNames(plan.glsl)]);
