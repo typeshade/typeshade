@@ -15,8 +15,9 @@ import { TS_CODES } from './codes.js';
 import { makeDiagnostic } from './diagnostic.js';
 import { exportedByList } from './host-resource.js';
 import { checkHostShareable } from './bindings/host-shareable.js';
-import { accessOptionGoneText, callArgsText, parseOptions } from './bindings/call-options.js';
+import { accessOption, accessOptionGoneText, callArgsText } from './bindings/call-options.js';
 import { readStorageAccess, type StorageBufferAccess } from './bindings/storage-access-mode.js';
+import { readCallSlot } from './bindings/call-slot.js';
 import { unwrapGroup } from './bindings/group-type.js';
 import { refuseJaggedArray } from './bindings/jagged-array.js';
 import { refuseReservedFields } from './bindings/reserved-fields.js';
@@ -386,8 +387,6 @@ function fromCall(
     );
     return undefined;
   }
-  let group = 0;
-  let binding: number | undefined;
   let access: StorageBufferAccess | undefined;
   if (kind === 'storage') {
     access = readStorageAccess(call.typeArguments?.[1], sourceFile, diagnostics, name);
@@ -402,18 +401,15 @@ function fromCall(
       ),
     );
   }
+  const slot = readCallSlot(name, call, sourceFile, diagnostics, nextBindingIn);
+  if (slot === 'refused') {
+    recordRecoveredBinding(sourceFile, name);
+    return undefined;
+  }
   let keptOptions: string | undefined;
   const arg0 = call.arguments[0];
-  if (arg0 && ts.isNumericLiteral(arg0)) {
-    binding = Number(arg0.text);
-    if (call.arguments[1] && ts.isNumericLiteral(call.arguments[1])) {
-      group = binding;
-      binding = Number(call.arguments[1].text);
-    }
-  } else if (arg0 && ts.isObjectLiteralExpression(arg0)) {
-    const opt = parseOptions(arg0);
-    if (opt.group !== undefined) group = opt.group;
-    if (opt.binding !== undefined) binding = opt.binding;
+  if (arg0 && ts.isObjectLiteralExpression(arg0)) {
+    const opt = accessOption(arg0);
     keptOptions = arg0.properties
       .filter((prop) => prop !== opt.access)
       .map((prop) => prop.getText(sourceFile))
@@ -430,9 +426,10 @@ function fromCall(
     }
   }
   recordCallFormBinding(sourceFile, name, callArgsText(call, sourceFile, keptOptions));
+  const group = slot.group ?? 0;
   return {
     group,
-    binding: binding ?? nextBindingIn(group),
+    binding: slot.binding ?? nextBindingIn(group),
     name,
     space: kind === 'storage' ? 'storage' : 'uniform',
     access,

@@ -10,30 +10,17 @@ export function callArgsText(
   return `(${call.arguments.map((a) => a.getText(sourceFile)).join(', ')})`;
 }
 
-export function parseOptions(obj: ts.ObjectLiteralExpression): {
-  group?: number;
-  binding?: number;
-  access?: ts.ObjectLiteralElementLike;
-  accessWord?: string;
+export function accessOption(obj: ts.ObjectLiteralExpression): {
+  readonly access?: ts.ObjectLiteralElementLike;
+  readonly accessWord?: string;
 } {
-  const out: {
-    group?: number;
-    binding?: number;
-    access?: ts.ObjectLiteralElementLike;
-    accessWord?: string;
-  } = {};
-  for (const prop of obj.properties) {
-    if (!ts.isPropertyAssignment(prop) || !ts.isIdentifier(prop.name)) continue;
-    const key = prop.name.text;
-    if ((key === 'group' || key === 'binding') && ts.isNumericLiteral(prop.initializer)) {
-      out[key] = Number(prop.initializer.text);
-    }
-    if (key === 'access') {
-      out.access = prop;
-      if (ts.isStringLiteral(prop.initializer)) out.accessWord = prop.initializer.text;
-    }
-  }
-  return out;
+  const prop = obj.properties
+    .filter(ts.isPropertyAssignment)
+    .find((p) => ts.isIdentifier(p.name) && p.name.text === 'access');
+  if (prop === undefined) return {};
+  return ts.isStringLiteral(prop.initializer)
+    ? { access: prop, accessWord: prop.initializer.text }
+    : { access: prop };
 }
 
 export function accessOptionGoneText(
