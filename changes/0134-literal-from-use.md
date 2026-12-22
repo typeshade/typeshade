@@ -1790,7 +1790,7 @@ to change 0202 (pull request #2505).
   - `c ? -3.0 : k` is read as `k + 0.5` is, which the test of issue #1353 pins. The step from `+` to
     `?:` is this application.
 
-- [cost] A program of the last bullet can differ from TypeScript, as A10 already accepted. These
+- [cost] A program that reads the author's `f32` can differ from TypeScript, as A10 already accepted. These
   values do not change with this amendment:
   - `let [a, b] = [f, 6]; a -= 8; return u32(a);` with `f = 1.5` gives 0. TypeScript gives 4294967290.
   - `let k = 5; k -= 8; return u32(f > 1.0 ? k : f);` gives 0. TypeScript gives 4294967293.
