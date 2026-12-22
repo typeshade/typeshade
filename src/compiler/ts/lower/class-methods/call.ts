@@ -29,6 +29,7 @@ import { pushDiag } from './push-diag.js';
 import { dispatchOr, emptyContractCall, methodOrFirst } from '../../tagged/dispatch.js';
 import { accessorHalf, memberFunctionsOf } from './member-lookup.js';
 import { noStaticFunction, staticOnValue } from './static-messages.js';
+import { emittedCallee } from '../../emitted-callee.js';
 
 const refusedMember = (name: string, member: string, scope: LoweringScope): boolean =>
   [name, ...scope.ancestorsOf(name)].some((c) =>
@@ -115,7 +116,7 @@ function lowerSuperMethodCall(
     return undefined;
   }
   const fn = scope.superMethods()?.get(member);
-  const decl = fn === undefined ? undefined : scope.resolveCallee(fn);
+  const decl = fn === undefined ? undefined : emittedCallee(scope, fn);
   if (!decl) {
     pushDiag(
       diagnostics,
@@ -165,7 +166,7 @@ function lowerStaticSuperCall(
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   const fn = scope.superMethods()?.get(member);
-  const decl = fn === undefined || fn === MISSING_HALF ? undefined : scope.resolveCallee(fn);
+  const decl = fn === undefined || fn === MISSING_HALF ? undefined : emittedCallee(scope, fn);
   if (!decl) {
     pushDiag(
       diagnostics,
@@ -211,7 +212,7 @@ export function lowerClassCall(
   ) {
     const name = owner;
     const shown = `${name}.${member}`;
-    const decl = scope.resolveCallee(methodFnName(name, emittedMemberName(member)));
+    const decl = emittedCallee(scope, methodFnName(name, emittedMemberName(member)));
     const cf = decl === undefined ? undefined : classFunctionOf(decl);
     if (cf === undefined) {
       if (scope.isNamespace(name)) {
@@ -298,7 +299,7 @@ export function lowerClassCall(
     if (scope.ancestorsOf(name).some((a) => scope.structByName(a) === undefined)) {
       return undefined;
     }
-    const taken = scope.resolveCallee(methodFnName(name, emittedMemberName(member)));
+    const taken = emittedCallee(scope, methodFnName(name, emittedMemberName(member)));
     if (taken !== undefined && isCollidedFunction(taken)) return undefined;
     if (refusedMember(name, member, scope)) return undefined;
     const accessor =

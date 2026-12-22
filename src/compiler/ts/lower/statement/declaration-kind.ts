@@ -42,6 +42,7 @@ import { defineLocal } from './define-local.js';
 import { markDeclaredOrigins } from './declared-origins.js';
 import { markUntypedBinding, statesNoGpuType } from '../../chosen-f32/declared.js';
 import { lowerBindingPattern } from './binding-pattern.js';
+import { bindRuntimeArrayAlias } from './runtime-array-alias.js';
 import { builtThisType, redeclaresVar } from './declaration-checks.js';
 
 export function lowerDeclarationKind(
@@ -237,24 +238,7 @@ export function lowerDeclarationKind(
   if (holdsRuntimeArray) {
     const target = isConst && init.op === 'varref' ? scope.resolveIr(init.name) : undefined;
     if (target !== undefined) {
-      try {
-        scope.defineAlias(name, target);
-      } catch (e) {
-        pushDiag(
-          diagnostics,
-          sourceFile,
-          decl.name,
-          e instanceof Error ? e.message : String(e),
-          TS_CODES.DUPLICATE_SYMBOL,
-        );
-        return undefined;
-      }
-      scope.recordDeclaration(sourceFile, decl.name, {
-        name,
-        kind: 'local',
-        type: target.type,
-        mutable: false,
-      });
+      bindRuntimeArrayAlias(decl, name, target, sourceFile, scope, diagnostics);
       return undefined;
     }
     refuseRuntimeArrayLocal(

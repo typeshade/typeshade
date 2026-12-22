@@ -111,8 +111,10 @@ export function run(f: f32): f32 {
     expect(w).toContain('Temperature_set_celsius(&t, (Temperature_get_celsius(&t) + 1.0));');
     expect(w).toContain('return Temperature_get_celsius(&t);');
     const g = r.glsl!.fragment;
-    expect(g).toContain('void Temperature_set_celsius(inout Temperature self_, float v) {');
-    expect(g).toContain('float Temperature_get_celsius(Temperature self_) {');
+    expect(g).toContain(
+      'void Temperature_set_celsius_run_t(float v) {\n  run_t.celsius = max(v, -200.0);\n}',
+    );
+    expect(g).toContain('float Temperature_get_celsius_run_t() {\n  return run_t.celsius;\n}');
   });
 
   it('the oracle, the codegen and the debugger agree', () => {
@@ -600,7 +602,10 @@ export function run(): f32 {
       'Clamped_super_Counter_set_value(self_, (Clamped_super_Counter_get_value(self_) * 2.0));',
     );
     expect(r.glsl?.fragment).toContain(
-      'void Clamped_super_Counter_set_value(inout Clamped self_, float v)',
+      'void Clamped_super_Counter_set_value_run_c(float v) {\n  run_c.n = v;\n}',
+    );
+    expect(r.glsl?.fragment).toContain(
+      'void Clamped_super_Counter_set_value_run_d(float v) {\n  run_d.n = v;\n}',
     );
   });
 
@@ -1230,7 +1235,9 @@ class V {
     const r = compile(src);
     expect(r.diagnostics).toEqual([]);
     expect(r.wgsl).toContain('  V_setX(&v, 3.0);\n  V_setY(&v, 4.0);\n  V_scale(&v, 2.0);');
-    expect(r.glsl?.fragment).toContain('  V_setX(v, 3.0);\n  V_setY(v, 4.0);\n  V_scale(v, 2.0);');
+    expect(r.glsl?.fragment).toContain(
+      '  V_setX_run_v(3.0);\n  V_setY_run_v(4.0);\n  V_scale_run_v(2.0);',
+    );
     expect(runAll(src)).toBe(10);
   });
 
@@ -1257,7 +1264,7 @@ export function run(): f32 {
     expect(r.wgsl).toContain(
       'fn W_reset(self_: ptr<function, W>) -> W {\n  W_setX(self_, 0.0);\n  return W_setY(self_, 0.0);',
     );
-    expect(r.glsl?.fragment).toContain('  V_setX(u, 6.0);\n  float l = V_len(u);');
+    expect(r.glsl?.fragment).toContain('  V_setX_run_u(6.0);\n  float l = V_len_run_u();');
     expect(runAll(src)).toBe(512);
   });
 
@@ -1493,7 +1500,10 @@ export function run(): f32 {
     expect(r.wgsl).toContain(
       'fn Ship_drift(self_: ptr<function, Ship>, dt: f32) -> vec2<f32> {\n  Body_step(&(*self_).hull, dt);\n  return (*self_).hull.pos;\n}',
     );
-    expect(r.glsl!.fragment).toContain('vec2 Ship_drift(inout Ship self_, float dt) {');
+    expect(r.glsl!.fragment).toContain(
+      'vec2 Ship_drift_run_ship(float dt) {\n  Body_step_run_ship_hull(dt);\n  return run_ship.hull.pos;\n}',
+    );
+    expect(r.glsl!.fragment).toContain('run_ship.hull.pos += (run_ship.hull.vel * dt);');
     expect(runAll(SHIP)).toBeCloseTo(50.75, 5);
   });
 
