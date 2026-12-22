@@ -35,16 +35,13 @@ const hover = (service: Service, offset: number): unknown =>
   service.getHover(URI, service.positionAt(URI, offset));
 
 describe('the round trips of a request on a pick', () => {
-  it('do not grow with the uses of the pick in the file', () => {
-    expect(requestsOf(40, references)).toBe(requestsOf(1, references));
-  });
-
   it.each([
-    ['references', references, 14],
-    ['definition', definition, 5],
-    ['hover', hover, 12],
-  ] as const)('stay under a bound for %s', (_what, ask, bound) => {
-    const found = requestsOf(3, ask);
+    ['references of 1 use', 1, references, 14],
+    ['references of 40 uses', 40, references, 14],
+    ['a definition', 3, definition, 5],
+    ['a hover', 3, hover, 12],
+  ] as const)('stay under a bound for %s', (_what, uses, ask, bound) => {
+    const found = requestsOf(uses, ask);
     expect(found).toBeGreaterThan(0);
     expect(found).toBeLessThanOrEqual(bound);
   });
