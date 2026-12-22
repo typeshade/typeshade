@@ -1,18 +1,22 @@
 // Implements: Rule 8.18 (docs/language-design.md; traced in reqs/).
-import { SyntaxKind } from 'typescript/ast';
 import type { Expression, Node, SourceFile } from 'typescript/ast';
-import { isIdentifier, isNumericLiteral } from 'typescript/ast/is';
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { TS_CODES } from '../codes.js';
 import type { LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
-import { isOptional, optionalInner, presentFlagOf, valueOf } from '../optional.js';
-import { logicalTypeKey as typeKey } from '../optional.js';
-import { declaresParamDefault, paramDefault, requiredParamCount } from './param-defaults.js';
+import { isOptional } from '../optional.js';
+import { isFunctionValue } from '../function-values/registry.js';
+import {
+  canRunAhead,
+  hasEffect,
+  isLiteralNode,
+  refuseCopiedObject,
+  refuseOvertaking,
+} from './hoist-order.js';
+import { requiredParamCount } from './param-defaults.js';
 import { pushDiag } from './push-diag.js';
 import { lowerIntoPlace } from './counter-reading.js';
-import { hasEffect } from './has-effect.js';
 
 export interface ElasticShape {
   readonly omittable?: readonly boolean[];
@@ -22,6 +26,9 @@ export interface ElasticShape {
 export const isElastic = (shape: ElasticShape | undefined): boolean =>
   shape !== undefined && (shape.rest !== undefined || shape.omittable?.some(Boolean) === true);
 
+const isObject = (type: ShaderType): boolean =>
+  type.kind !== 'scalar' && !isFunctionValue(type) && !isOptional(type);
+
 export function takenArguments(
   written: readonly Expression[],
   takes: number,
@@ -29,9 +36,6 @@ export function takenArguments(
 ): readonly Expression[] {
   return isElastic(shape) && written.length > takes ? written.slice(0, takes) : written;
 }
-
-const isLiteral = (x: Expression): boolean =>
-  isNumericLiteral(x) || x.kind === SyntaxKind.TrueKeyword || x.kind === SyntaxKind.FalseKeyword;
 
 export function hoistedArguments(
   args: readonly Expression[],
@@ -44,7 +48,7 @@ export function hoistedArguments(
 ): readonly Expr[] | undefined | null {
   const last = args.reduce((found, a, i) => (i >= takesLeast && hasEffect(a) ? i : found), -1);
   if (last < 0) return null;
-  if (!scope.canHoist()) {
+  if (!canRunAhead(scope)) {
     pushDiag(
       diagnostics,
       sourceFile,
@@ -56,47 +60,21 @@ export function hoistedArguments(
     );
     return undefined;
   }
+  const call = args[last]!.parent;
+  if (!scope.canHoist() && refuseOvertaking(call, args[last]!, scope, sourceFile, diagnostics)) {
+    return undefined;
+  }
   const out: Expr[] = [];
   for (const [i, arg] of args.entries()) {
     const value = lowerIntoPlace(arg, want(i), sourceFile, scope, diagnostics);
     if (value === undefined) return undefined;
-    out.push(i <= last && !isLiteral(arg) ? scope.hoistTemp('_arg', value) : value);
+    if (i > last || isLiteralNode(arg)) out.push(value);
+    else if (!scope.canHoist() && isObject(value.type)) {
+      if (refuseCopiedObject(arg, call, scope, sourceFile, diagnostics)) return undefined;
+      out.push(value);
+    } else out.push(scope.hoistTemp('_arg', value));
   }
   return out;
-}
-
-export function optionalForDefault(
-  arg: Expression,
-  decl: FuncDecl,
-  index: number,
-  scope: LoweringScope,
-): ShaderType | undefined {
-  const want = decl.params[index]?.type;
-  if (want === undefined || isOptional(want) || !declaresParamDefault(decl, index)) {
-    return undefined;
-  }
-  if (!isIdentifier(arg)) return undefined;
-  const held = scope.resolve(arg.text)?.type;
-  const inner = optionalInner(held);
-  return inner !== undefined && typeKey(inner) === typeKey(want) ? held : undefined;
-}
-
-export function valueOrDefault(
-  value: Expr,
-  want: ShaderType,
-  decl: FuncDecl,
-  index: number,
-  scope: LoweringScope,
-): Expr | undefined {
-  const fallback = paramDefault(decl, index, (n) => scope.structByName(n));
-  if (fallback === undefined) return undefined;
-  return {
-    op: 'select',
-    type: want,
-    cond: presentFlagOf(value),
-    ifTrue: valueOf(value, want),
-    ifFalse: fallback,
-  };
 }
 
 export function refuseShortRestCall(

@@ -27,7 +27,7 @@ import { isIntegerWritten } from '../integer-written.js';
 import { retargetLit } from '../numeric.js';
 import { logicalTypeKey as typeKey, optionalInner, presentOf } from '../optional.js';
 import { selectArmNodes, stripParens } from '../select-arms.js';
-import { hasEffect } from './has-effect.js';
+import { hasEffect } from './hoist-order.js';
 import { pushDiag } from './push-diag.js';
 import { staticFieldRead, staticOwnerOf } from './static-field-access.js';
 
