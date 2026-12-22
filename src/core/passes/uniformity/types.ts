@@ -39,26 +39,22 @@ export interface Known {
 
 export type Env = Map<string, Known>;
 
-// Why: Tint accepts a helper whose result does not depend on its non-uniform argument (measured on
-// Chromium 141: five shapes), so a call site joins only the arguments the summary names. Locals are
-// flow-insensitive on purpose: a larger summary can only refuse more (#180).
+export type NonUniformSource = 'memory' | 'module variable' | 'derivative';
 
-export interface Summary {
-  readonly params: ReadonlySet<number>;
-  // Why: Tint refuses a helper that returns a `private`, `workgroup` or `read_write` storage value
-  // and accepts one that returns a `uniform` (measured), so one bit carries the address space out.
-  readonly nonUniform: NonUniformSource | undefined;
-  readonly writes: ReadonlyMap<number, ParamWrite>;
-}
-
-export type NonUniformSource = 'memory' | 'derivative';
-
-export interface ParamWrite {
+export interface Taint {
   readonly params: ReadonlySet<number>;
   readonly nonUniform: NonUniformSource | undefined;
 }
 
-export type ReturnDeps = ReadonlyMap<string, Summary>;
+// Why: Tint accepts a helper whose result does not depend on its non-uniform argument, and refuses one
+// that returns a `private`, `workgroup` or `read_write` storage value (measured). An object that a call
+// takes by pointer has a taint of its own when the call returns, also when the call only reads it.
+export interface Effects {
+  readonly result: Taint;
+  readonly objects: ReadonlyMap<number, Taint>;
+}
+
+export type ReturnDeps = ReadonlyMap<string, Effects>;
 
 export interface UniformitySource {
   readonly builtIfs?: ReadonlyMap<Stmt, 'short-circuit' | 'conditional'>;

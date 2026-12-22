@@ -67,5 +67,10 @@ describe('an else if after a non-uniform condition is non-uniform (issue 2584)',
     expect(compiler[0]).toContain('under "id" (@builtin(global_invocation_id))');
     expect(editor).toEqual(compiler);
     expect(bothHalves(source('g > 2.')).compiler).toEqual([]);
+    const called = source('done(g)').replace(
+      '@compute',
+      'function done(k: f32): bool { return k > 3.; }\n@compute',
+    );
+    expect(bothHalves(called).compiler).toEqual([]);
   });
 });

@@ -17,6 +17,7 @@ export function targetIndices(target: Expr): Expr[] {
 export function rootVarref(target: Expr): string | undefined {
   switch (target.op) {
     case 'varref':
+    case 'param':
       return target.name;
     case 'member':
       return rootVarref(target.base);

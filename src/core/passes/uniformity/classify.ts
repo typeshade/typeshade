@@ -30,10 +30,13 @@ function paramUniformity(
     };
   }
   const t = p.type;
-  if (t.kind === 'struct' && m.structs.some((s) => s.name === t.name)) {
-    return { at: 'unknown', why: `"${p.name}"` };
-  }
-  return undefined;
+  const fields = t.kind === 'struct' ? m.structs.find((s) => s.name === t.name)?.fields : undefined;
+  if (t.kind !== 'struct' || fields === undefined) return undefined;
+  const parts = fields.map((x) => fieldUniformity(m, t.name, x.name, stage));
+  const varies = parts.find((x) => x?.at === 'non-uniform');
+  return varies === undefined
+    ? { at: 'unknown', why: `"${p.name}"` }
+    : { at: 'non-uniform', why: `"${p.name}", which holds ${varies.why}` };
 }
 
 function fieldUniformity(
@@ -64,6 +67,7 @@ function fieldUniformity(
 
 export const NON_UNIFORM_BECAUSE: Readonly<Record<NonUniformSource, string>> = {
   memory: 'which reads memory the invocations share',
+  'module variable': 'which reads a module variable, which each invocation owns',
   derivative: 'which differences neighbouring invocations',
 };
 
@@ -140,11 +144,14 @@ export function classify(cx: Cx, env: Env, e: Expr): Known {
       }
       const summary = cx.retDeps.get(e.fn);
       const reaching =
-        summary === undefined ? e.args : e.args.filter((_a, i) => summary.params.has(i));
+        summary === undefined ? e.args : e.args.filter((_a, i) => summary.result.params.has(i));
       const callee = `${cx.source.calleeText?.(e) ?? e.fn}(…)`;
       const fromArgs = joinAll(cx, env, reaching, callee);
-      if (summary?.nonUniform !== undefined)
-        return { at: 'non-uniform', why: `${callee}, ${NON_UNIFORM_BECAUSE[summary.nonUniform]}` };
+      if (summary?.result.nonUniform !== undefined)
+        return {
+          at: 'non-uniform',
+          why: `${callee}, ${NON_UNIFORM_BECAUSE[summary.result.nonUniform]}`,
+        };
       // Why: Tint refuses `edge(v.uv.x)` for `edge(x) { return x > 0.5 }` and accepts `edge(k)` on a
       // uniform (measured, Chromium 141), so a user call is at least `unknown` and at most as uniform
       // as the arguments its result depends on.

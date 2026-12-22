@@ -9,6 +9,8 @@ const OBJECT = `class S {
   f: f32;
   add(k: u32): void { this.n += k; }
   reset(): void { this.n = 0; }
+  take(k: u32): u32 { this.n += k; return this.n; }
+  total(): u32 { return this.n; }
 }
 declare const cfg: uniform<u32>;
 declare const st: storage<array<u32>, "read_write">;
@@ -21,17 +23,32 @@ function fromMemory(a: S): void { a.n = st[0]; }
 function fromVariable(a: S): void { a.n = mine; }
 function nested(a: S, k: u32): void { set(a, k); }
 function reads(a: S, k: u32): u32 { return a.n + k; }
+function returnsFirst(a: S, k: u32): void { if (k > 2) { return; } a.n = 1; }
+function returnsInLoop(a: S, k: u32): void {
+  for (let i: u32 = 0; i < 4; i++) { if (i > k) { return; } a.n += 1; }
+}
+function breaksInLoop(a: S, k: u32): void {
+  for (let i: u32 = 0; i < 4; i++) { if (i > k) { break; } a.n += 1; }
+}
+function picks(a: S, k: u32): void { switch (k) { case 1: { a.n = 1; break; } default: { } } }
+function writesOther(a: S, b: S, k: u32): void { a.n = b.n; b.n = k; }
+function writesEarly(a: S, k: u32): void { let t: u32 = 1; a.n = t; t = k; st[1] = t; }
+function branchesApart(a: S): void { if (mine > 2) { st[2] = 0; } a.n = 1; }
+function branchesLater(a: S): void { a.n = 1; if (st[0] > 2) { st[1] = 0; } }
+function returnsLater(a: S, k: u32): void { a.n = 1; if (k > 2) { return; } st[1] = 0; }
 `;
 
 const entry = (body: string): string => `"use typeshade";
 ${OBJECT}@compute([4]) export function main(id: builtin<"global_invocation_id">): void {
   const a: S = { n: 0, f: 0. };
+  const b: S = { n: 0, f: 0. };
   ${body}
 }`;
 
 const BARRIER = 'if (a.n > 1) { workgroupBarrier(); }';
 const ID = '"id" (@builtin(global_invocation_id))';
 const MEMORY = 'which reads memory the invocations share';
+const VARIABLE = 'which reads a module variable, which each invocation owns';
 
 function barrierSays(body: string): string[] {
   const { compiler, editor } = bothHalves(entry(body));
@@ -50,7 +67,15 @@ const REFUSED: readonly (readonly [string, string, string])[] = [
   ['a function that calls another', 'nested(a, id.x);', ID],
   ['a function that reads storage', 'fromMemory(a);', `fromMemory(…), ${MEMORY}`],
   ['a function that branches on storage', 'setIfMemory(a);', `setIfMemory(…), ${MEMORY}`],
-  ['a function that reads a module variable', 'fromVariable(a);', `fromVariable(…), ${MEMORY}`],
+  ['a function that reads a module variable', 'fromVariable(a);', `fromVariable(…), ${VARIABLE}`],
+  ['a function that returns before the write', 'returnsFirst(a, id.x);', ID],
+  ['a function that returns from a loop', 'returnsInLoop(a, id.x);', ID],
+  ['a function that breaks a loop', 'breaksInLoop(a, id.x);', ID],
+  ['a function that writes in a switch', 'picks(a, id.x);', ID],
+  ['the object that takes the value', 'writesOther(b, a, id.x);', ID],
+  ['a closure that writes the object', 'const g = () => { a.n = id.x; }; g();', '"id"'],
+  ['a closure that calls a method', 'const g = (k: u32) => { a.add(k); }; g(id.x);', ID],
+  ['a call on the right of &&', 'if (id.x > 1 && a.take(1) > 1) { st[0] = 1; }', ID],
   ['a call under a non-uniform branch', 'if (id.x > 1) { a.add(1); }', ID],
   ['a field that a later call resets', 'a.add(id.x); a.reset();', ID],
   ['an earlier trip of a loop', `for (let i: u32 = 0; i < 4; i++) { ${BARRIER} a.add(id.x); }`, ID],
@@ -62,6 +87,14 @@ const TAKEN: readonly (readonly [string, string])[] = [
   ['a function that sets a uniform', 'set(a, cfg);'],
   ['a function that sets a field under a uniform', 'setIf(a, cfg);'],
   ['a function that calls another with a uniform', 'nested(a, cfg);'],
+  ['a function that writes the value to another object', 'writesOther(a, b, id.x);'],
+  ['a function that reads the value after the write', 'writesEarly(a, id.x);'],
+  ['a function that branches on memory apart from the write', 'branchesApart(a);'],
+  ['a function that branches on memory after the write', 'branchesLater(a);'],
+  ['a function that returns after the write', 'returnsLater(a, id.x);'],
+  ['a closure that writes a uniform', 'const g = () => { a.n = cfg; }; g();'],
+  ['a loop whose condition calls and writes', 'while (a.take(1) < 4) { st[0] = 1; }'],
+  ['a loop whose body calls', 'while (a.total() < 5) { a.add(1); }'],
   ['a function that only reads the object', 'const q = reads(a, id.x);'],
   ['an earlier trip of a loop', `for (let i: u32 = 0; i < 4; i++) { ${BARRIER} a.add(1); }`],
 ];
@@ -90,6 +123,7 @@ function slope(p: Look): f32 {
 }
 function lift(p: Look, x: f32): void { p.height = x; }
 function change(x: f32): f32 { return dpdx(x); }
+function across(p: VsOut): f32 { return p.uv.x; }
 `;
 
 const fragment = (body: string): string => `"use typeshade";
@@ -115,6 +149,11 @@ const DERIVATIVES: readonly (readonly [string, string, string])[] = [
   [
     'a branch on a helper that returns a derivative of a constant',
     `if (change(1.5) > 0.25) { return vec4(0.); } ${LATER}`,
+    'fn fs(',
+  ],
+  [
+    'a branch on a helper that takes the whole stage input',
+    `if (across(v) > 0.6) { return vec4(0.); } ${LATER}`,
     'fn fs(',
   ],
 ];
