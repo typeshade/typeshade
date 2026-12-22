@@ -1,5 +1,6 @@
 import ts from 'typescript';
 import { nodeAtPosition, touchingNodeAtPosition } from './positions.js';
+import { swizzleDeclarationsAt } from './swizzle.js';
 
 type DefinitionEntry = { fileName: string; textSpan: ts.TextSpan };
 
@@ -112,6 +113,17 @@ function callAt(node: ts.Node): ts.CallExpression | undefined {
   return ts.isCallExpression(call) && call.expression === callee ? call : undefined;
 }
 
+export function swizzleEntriesAt(
+  program: ts.Program,
+  uri: string,
+  offset: number,
+): DefinitionEntry[] {
+  const sourceFile = program.getSourceFile(uri);
+  if (sourceFile === undefined) return [];
+  const node = touchingNodeAtPosition(sourceFile, offset);
+  return swizzleDeclarationsAt(program.getTypeChecker(), node).map(entryOfDeclaration);
+}
+
 export function definitionEntriesAt(
   languageService: ts.LanguageService,
   program: ts.Program,
@@ -128,6 +140,8 @@ export function definitionEntriesAt(
     const declarations = checker.getSymbolAtLocation(builtinReference.typeName)?.declarations;
     return (declarations ?? []).filter(isTypeOnlyDeclaration).map(entryOfDeclaration);
   }
+  const vectors = swizzleEntriesAt(program, uri, offset);
+  if (vectors.length > 0) return vectors;
   const definitions = languageService.getDefinitionAtPosition(uri, offset) ?? [];
   const node = touchingNodeAtPosition(sourceFile, offset);
   if (!ts.isIdentifier(node)) return definitions;

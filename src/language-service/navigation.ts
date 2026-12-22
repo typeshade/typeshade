@@ -2,8 +2,9 @@ import ts from 'typescript';
 import type { CompileTsSourceResult } from '../compiler/ts/source-file.js';
 import { isUseTypeshadeDirective } from '../compiler/ts/directive.js';
 import { AMBIENT_LIB_URI } from './host.js';
-import { nodeAtPosition, rangeForSpan } from './positions.js';
-import { definitionEntriesAt, guardedDecoratorAt } from './definition.js';
+import { nodeAtPosition, rangeForSpan, touchingNodeAtPosition } from './positions.js';
+import { definitionEntriesAt, guardedDecoratorAt, swizzleEntriesAt } from './definition.js';
+import { swizzleDeclarationsAt } from './swizzle.js';
 import { WGSL_BUILTIN_NAMES } from './ambient.js';
 import type {
   TypeshadeDocumentSymbol,
@@ -93,7 +94,8 @@ export function getReferences(
     ),
     ...(includeDeclaration && s.definition.fileName === AMBIENT_LIB_URI ? [s.definition] : []),
   ]);
-  return locationsFrom(program, entries, ambientLibUri);
+  const vectors = includeDeclaration ? swizzleEntriesAt(program, uri, offset) : [];
+  return locationsFrom(program, [...entries, ...vectors], ambientLibUri);
 }
 
 function interfaceOrAliasMembers(
@@ -227,6 +229,16 @@ function definesInAmbientLib(
   return defs !== undefined && defs.some((d) => d.fileName === AMBIENT_LIB_URI);
 }
 
+function isSwizzleAt(
+  languageService: ts.LanguageService,
+  sourceFile: ts.SourceFile,
+  offset: number,
+): boolean {
+  const program = languageService.getProgram();
+  const node = touchingNodeAtPosition(sourceFile, offset);
+  return program !== undefined && swizzleDeclarationsAt(program.getTypeChecker(), node).length > 0;
+}
+
 function isRenameRefusedAt(
   languageService: ts.LanguageService,
   sourceFile: ts.SourceFile,
@@ -237,6 +249,7 @@ function isRenameRefusedAt(
     isUseTypeshadeDirectiveAt(sourceFile, offset) ||
     isBuiltinStringLiteralAt(sourceFile, offset) ||
     isDecoratorOnFunctionDeclarationAt(sourceFile, offset) ||
+    isSwizzleAt(languageService, sourceFile, offset) ||
     definesInAmbientLib(languageService, uri, offset)
   );
 }

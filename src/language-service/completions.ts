@@ -2,6 +2,7 @@ import ts from 'typescript';
 import { WGSL_BUILTIN_NAMES } from './ambient.js';
 import { isBuiltinTypeLiteral } from '../compiler/ts/attribute-types.js';
 import { isGpuBrandedType } from './diagnostics.js';
+import { isAmbientSwizzleHelper } from './swizzle.js';
 import { nodeAtPosition } from './positions.js';
 import type { TypeshadeCompletionItem, TypeshadeCompletionKind } from './types.js';
 import { slotAt } from './completions/slot-at.js';
@@ -172,6 +173,10 @@ function tsCompletions(
     isGpuBrandedType(place.checker.getTypeAtLocation(place.receiver));
   return result.entries
     .filter((entry) => !vector || !SWIZZLE.test(entry.name) || LISTED_SWIZZLES.has(entry.name))
+    .filter(
+      (entry) =>
+        place === undefined || !isAmbientSwizzleHelper(place.checker, place.sourceFile, entry.name),
+    )
     .map((entry) => ({
       label: entry.name,
       kind: kindOfTsCompletion(entry.kind),

@@ -12,6 +12,7 @@ import { ioAttrOf, retIoAttrOf } from '../core/ir/entry-io.js';
 import type { FuncDecl } from '../core/ir/nodes.js';
 import type { ShaderType } from '../core/ir/types.js';
 import { rangeForSpan, touchingNodeAtPosition } from './positions.js';
+import { namesVectorInPropertyText } from './swizzle.js';
 import type { TypeshadeHover } from './types.js';
 import { nodeAt } from './hover/node-at.js';
 import type { HoverProgram, HoverPrograms } from './hover/types.js';
@@ -339,7 +340,7 @@ export function getHover(
       struct,
     ) ??
     line() ??
-    ts.displayPartsToString(quickInfo.displayParts);
+    namesVectorInPropertyText(typescript, node, ts.displayPartsToString(quickInfo.displayParts));
   const resource =
     imported?.binding !== undefined
       ? bindingLine(imported.binding)

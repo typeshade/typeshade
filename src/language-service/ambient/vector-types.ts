@@ -30,19 +30,18 @@ export function vecTypeName(elem: VecElem, n: 2 | 3 | 4): string {
   return `vec${n}${elem === 'i32' ? 'i' : 'u'}`;
 }
 
-function swizzleMembers(n: 2 | 3 | 4, lane: string, elem: VecElem): string[] {
-  const out: string[] = [];
-  for (const family of ['xyzw', 'rgba']) {
-    const letters = [...family.slice(0, n)];
-    let picks = [''];
-    for (let k = 1; k <= 4; k++) {
-      picks = picks.flatMap((p) => letters.map((c) => p + c));
-      const type = k === 1 ? lane : vecTypeName(elem, k as 2 | 3 | 4);
-      for (const p of picks) out.push(`  ${p}: ${type}`);
-    }
-  }
-  return out;
+const SWIZZLE_FAMILIES = ['xyzw', 'rgba'] as const;
+
+function swizzleBases(n: 2 | 3 | 4, elem: VecElem): string {
+  const vectors = VEC_ARITIES.map((k) => vecTypeName(elem, k)).join(', ');
+  return SWIZZLE_FAMILIES.map((family) => {
+    const letters = [...family.slice(0, n)].map((c) => `'${c}'`).join(' | ');
+    return `Swizzle<${letters}, ${vectors}>`;
+  }).join(',\n    ');
 }
+
+const singleLetters = (n: 2 | 3 | 4, elem: VecElem): string[] =>
+  SWIZZLE_FAMILIES.flatMap((family) => [...family.slice(0, n)].map((c) => `  ${c}: ${elem}`));
 
 const vecInterfaces = (elem: VecElem): string =>
   VEC_ARITIES.map((n) => {
@@ -51,9 +50,10 @@ const vecInterfaces = (elem: VecElem): string =>
         ? [`  readonly [vec64Tag]: ${n}`, ...Array.from({ length: n }, (_, i) => `  ${i}: f64`)]
         : [`  readonly [vecTag]: readonly ['${elem}', ${n}]`, `  [index: number]: ${elem}`];
     return [
-      `interface ${vecTypeName(elem, n)} {`,
+      `interface ${vecTypeName(elem, n)}`,
+      `  extends ${swizzleBases(n, elem)} {`,
       ...head,
-      ...swizzleMembers(n, elem, elem),
+      ...singleLetters(n, elem),
       '}',
     ].join('\n');
   }).join('\n');
@@ -99,6 +99,10 @@ type Record<K extends keyof any, T> = { [P in K]: T }
 // TypeScript handbook does, works just as well; this is here so a shader author does not have
 // to know the incantation.
 type AnyClass = new (...args: any[]) => object
+
+type Swizzle<L extends string, V2, V3, V4> = { [K in \`\${L}\${L}\`]: V2 } & {
+  [K in \`\${L}\${L}\${L}\`]: V3
+} & { [K in \`\${L}\${L}\${L}\${L}\`]: V4 }
 
 declare const vecTag: unique symbol
 // The lanes an emulated-double vector may be indexed by, as NUMERIC LITERAL keys rather than

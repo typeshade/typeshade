@@ -5,6 +5,7 @@ import { TYPE_DOCS } from './docs.js';
 import { stageOf } from './navigation.js';
 import { isBuiltinTypeLiteral } from '../compiler/ts/attribute-types.js';
 import { offsetAt, positionAt } from './positions.js';
+import { swizzleVectorsAt } from './swizzle.js';
 import type {
   TypeshadeRange,
   TypeshadeSemanticToken,
@@ -132,6 +133,22 @@ function collectOverlay(sourceFile: ts.SourceFile): Overlay {
   return { decoratorStarts, entryNameStarts, builtinTokens, builtinStringStarts, valueNames };
 }
 
+function swizzleTokens(
+  checker: ts.TypeChecker,
+  overlay: Overlay,
+  tokens: readonly RawToken[],
+): RawToken[] {
+  const taken = new Set(tokens.map((t) => t.start));
+  return [...overlay.valueNames]
+    .filter(([start, name]) => !taken.has(start) && swizzleVectorsAt(checker, name).length > 0)
+    .map(([start, name]) => ({
+      start,
+      length: name.text.length,
+      type: 'property',
+      modifiers: ['defaultLibrary'],
+    }));
+}
+
 export function getSemanticTokens(
   languageService: ts.LanguageService,
   sourceFile: ts.SourceFile,
@@ -196,6 +213,10 @@ export function getSemanticTokens(
         ? 'resource'
         : baseType;
     tokens.push({ start, length, type, modifiers });
+  }
+
+  for (const token of swizzleTokens(checker, overlay, tokens)) {
+    if (token.start >= lo && token.start + token.length <= hi) tokens.push(token);
   }
 
   for (const token of overlay.builtinTokens) {
