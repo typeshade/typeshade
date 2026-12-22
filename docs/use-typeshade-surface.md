@@ -1291,7 +1291,11 @@ member name means nothing outside the enum body, as in TypeScript. `const enum` 
 here, since the members are constants either way.
 
 `Mode.Shaded` reads the constant, the enum's name as a type is `i32`, and a member may bound a
-`for` loop and stand in a `switch` case, because a constant is what those need. A `<<`, `>>`,
+`for` loop and stand in a `switch` case, because a constant is what those need. A member has no
+written type, so beside a `u32`, or where a `u32` is declared, it is read as its value (§13):
+`w & Flag.Shadow` with a `u32` `w` is `w & 2u`, and so is a tree of members,
+`w & (Flag.Lit | Flag.Shadow)`. A negative member stays refused there, and a variable, a
+parameter or an annotated constant of the enum's type is an `i32`. A `<<`, `>>`,
 `&`, `|` or `^` over two whole numbers folds now, which is what makes the bit-flag form above
 a constant.
 
@@ -1363,14 +1367,15 @@ is `-1` now).
 
 A literal that is not an integer stays what it is and is diagnosed against the declared type:
 `return 1.5` in a `u32` function is still a type mismatch, and so is passing an `i32` value
-where a `u32` is declared. There is no implicit conversion between types — only a literal,
-which has no type of its own until something states one.
+where a `u32` is declared. There is no implicit conversion between types. Only a literal has no
+type of its own until something states one, and a named integer constant with no written type
+is read as its value beside a `u32` (below).
 
 Three edges of the rule, each of which the diagnostics still cover:
 
 - **It is about how the number is WRITTEN, not what it folds to.** `return 2 + 3` in a `u32`
   function is `return 5u;`, but `return 2.5 + 0.5` is a type mismatch — every leaf of the
-  arithmetic has to be an integer literal.
+  arithmetic has to be an integer literal, or a constant whose value is written as one.
 - **The value has to fit.** `return -1` in a `u32` function, or `2147483648` in an `i32` one,
   is not retyped, and is reported at the literal as TS8003 *The value has to fit: -1 is outside
   u32, which holds 0 to 4294967295 (§13).* The same sentence covers every declared position
@@ -1387,6 +1392,42 @@ Three edges of the rule, each of which the diagnostics still cover:
   `min(i, 4)` already was. A float peer changes nothing, and a builtin with no integer form
   (`pow(2, i)`) keeps its `f32` first argument, so the argument check (TS8036) names `i` as the
   odd one out.
+
+**A named integer constant with no written type is read as its value beside a `u32`.** A
+`const` over a shift or a bit operator is an `i32` constant, and so is an enum member (§12). The
+author wrote no type on either, so a `u32` peer or a declared `u32` reads the number:
+
+```ts
+"use typeshade";
+
+const MASK = (1 << 7) - 1;
+
+enum Flag {
+  Lit = 1 << 0,
+  Shadow = 1 << 1,
+}
+
+export function flags(w: u32): u32 {
+  const both = Flag.Lit | Flag.Shadow;
+  return (w & MASK) + (w & both) + max(w, Flag.Shadow); // 127u, 3u and 2u
+}
+```
+
+It holds for a constant at module scope, in a function, in a namespace, in another file or as a
+static field that no code writes, and for `+`, `-`, `*`, `~`, a unary minus and the bit and shift
+operators over such constants. A negative value (`1 << 31`, `~0`) is not a `u32` and stays
+refused, named or inline; write `u32(…)` for its bits. A tree over such constants whose value is
+past an `i32` (`BIG + BIG` with `const BIG = 1 << 30`) is refused in both forms too. `const S: i32 = 127` states its type, so
+`w & S` stays refused. Beside an `f32`, `x * MASK` stays refused. A division of two constants
+(`MASK / 2`) is an integer division where a `u32` is declared, and stays refused as an argument
+beside a `u32`, `max(w, MASK / 2)`. Where that divisor is a constant that a bit or shift operator
+makes and its value is 0 (`const NONE = 1 & 2`), the quotient is 0, as it is for an `i32`. A
+division of two constants of which one is an enum member (`Flag.Shadow / 2`) is an `i32` and is
+not supported yet where a `u32` is declared; `w / Flag.Shadow` with a `u32` `w` is `w / 2u`.
+In an expression that reads an inherited static
+field which a subclass replaces, such a constant can stay refused beside a `u32`: write `u32(…)`.
+A compound assignment to a variable with no
+written type (`let r = w; r += MASK`) is not supported yet: write `let r: u32 = w`.
 
 `const N: u32 = 16` emits `const N: u32 = 16u;`. That was not true when this section was
 written — the backend spelled every scalar constant with a float literal, so the line read
@@ -1860,6 +1901,9 @@ vignette(uv)            // vignette(uv, 0.8, 1.35)
 vignette(uv, 0.5)       // vignette(uv, 0.5, 1.35)
 ```
 
+A call that writes `undefined`, or passes an optional value that is absent, for a parameter with a
+default takes the default, as TypeScript does, and the argument is evaluated once.
+
 A default works on a function, a local function (a declaration or a `const` arrow), a method, a static
 function and a constructor. It is lowered
 once, at the declaration, in the module's scope, so it may read a module const, a binding, a
@@ -2073,8 +2117,8 @@ body returns is what one `zip` is handed returns. So do an array's own methods, 
 `xs.forEach(f)`, `xs.some(p)`, `xs.every(p)` and `xs.reduce(f, init)`, each a counted loop the call
 runs (§63).
 
-A local function takes a function the same way, and so do a method, a static method, a
-constructor and a field that holds a function (§26): `const twice = (f: (x: f32) => f32, x: f32)
+A local function takes a function the same way, and so do a method, a static method, a setter,
+a constructor and a field that holds a function (§26): `const twice = (f: (x: f32) => f32, x: f32)
 => f(f(x))` in `run`, handed `(x) => x * k`, is `run_twice_run_f(k, x)`. A copy takes what its
 own body captures and what the functions handed over capture, and a variable both reach once:
 a local function that writes `total` and is handed an arrow function that writes it too takes
@@ -2083,8 +2127,8 @@ one `total`, by reference.
 Refused, each with the reason: a function that does not fit the parameter's type (`"add" takes 2
 argument(s), and "(x: f32) => f32" passes 1`); a builtin by its name, or a generic function by its name handed to an
 array's method (`xs.map(id)`), where nothing says which instance to take, for both of which an arrow function
-that calls it is the fix; a parameter of function type on a setter, whose value an assignment
-gives it, or on an entry point, whose parameters the pipeline supplies; and a function that hands itself a function it builds anew
+that calls it is the fix; a parameter of function type on an entry point, whose parameters the
+pipeline supplies; and a function that hands itself a function it builds anew
 on every call, whose copies would never end.
 
 ### A return type left off is the body's to say

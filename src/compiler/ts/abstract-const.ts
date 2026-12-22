@@ -1,5 +1,7 @@
 // Implements: Rule 5.1, Rule 5.2 (docs/language-design.md; traced in reqs/).
 
+import { resetModuleConstants } from './abstract-const/module-constants.js';
+import { constantStaticInitializer } from './abstract-const/constant-static.js';
 import { hasNoWrittenResult, hasNoWrittenType } from './written-annotation.js';
 import { bitRootValue, operatorValue } from './abstract-const/operator-value.js';
 import * as products from './abstract-const/exact-product.js';
@@ -268,7 +270,6 @@ const readByNode = {
   has: (node: Node): boolean => marksOf(node).read.has(node),
   set: (node: Node, info: AbstractConst): void => void marksOf(node).read.set(node, info),
 };
-const byDeclName = new WeakMap<SourceFile, Map<string, AbstractConst>>();
 const divisionsOf = new WeakMap<SourceFile, Map<Node, Division>>();
 const divisionByNode = nodeRunTable<Node, Division>();
 
@@ -348,18 +349,8 @@ export {
 } from './abstract-const/projected.js';
 export { hasNoWrittenType, hasNoWrittenResult };
 
-export function recordModuleAbstractConst(
-  sourceFile: SourceFile,
-  irName: string,
-  info: AbstractConst,
-): void {
-  let table = byDeclName.get(sourceFile);
-  if (table === undefined) byDeclName.set(sourceFile, (table = new Map()));
-  table.set(irName, info);
-}
-
 export function resetAbstractConsts(sourceFile: SourceFile): void {
-  byDeclName.delete(sourceFile);
+  resetModuleConstants(sourceFile);
   divisionsOf.delete(sourceFile);
   writtenDivisionsOf.delete(sourceFile);
   readingsRefusalsOf.delete(sourceFile);
@@ -367,13 +358,6 @@ export function resetAbstractConsts(sourceFile: SourceFile): void {
   checkedRefusalsOf.delete(sourceFile);
   nodeMarks.delete(sourceFile);
   carriedByFunction.delete(sourceFile);
-}
-
-export function moduleAbstractConst(
-  sourceFile: SourceFile | undefined,
-  irName: string,
-): AbstractConst | undefined {
-  return sourceFile === undefined ? undefined : byDeclName.get(sourceFile)?.get(irName);
 }
 
 const readTypes = new Map<AbstractConst, ShaderType>();
@@ -2943,7 +2927,8 @@ function readingsAt(n: Expression, sourceFile: SourceFile, w: ReadingWalk): Read
       if (isGetAccessorDeclaration(m) || isMethodDeclaration(m)) {
         return m.body === undefined ? unproven() : unpicked(arms(returnsOf(m.body)));
       }
-      return [UNPROVEN];
+      const constant = constantStaticInitializer(m, n, provenTyped);
+      return constant === undefined ? [UNPROVEN] : of(constant);
     }
     const returns: Expression[] = [];
     let typedResult = false;
