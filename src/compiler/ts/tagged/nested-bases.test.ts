@@ -280,3 +280,76 @@ describe('a class that a binding holds stays plain while no lost class is asked 
     );
   });
 });
+
+const STORED = `declare const s: storage<array<B>, "read">;
+class B { v: f32 = 1.; q(): f32 { return this.v; } }
+class C extends B { c: f32 = 5.; }
+class D extends C { q(): f32 { return 9.; } }
+class U { z: f32 = 0.; k(b: B): f32 { return b.v; } static k2(b: B): f32 { return b.v; } }
+export function use(): f32 { return s[0].q(); }
+`;
+const twice = 'j(new D()) + j(new C()) * 100.';
+const withoutBinding = (source: string): string =>
+  source.replace(/^declare.*$/m, '').replace(/^export function use.*$/m, '');
+
+describe('a value that only has its fields read is followed through (Rule 8.9)', () => {
+  it.each([
+    ['a method', 'function j(c: C): f32 { return new U().k(c) + c.q(); }'],
+    ['a static method', 'function j(c: C): f32 { return U.k2(c) + c.q(); }'],
+    [
+      'an arrow function',
+      'const k = (b: B): f32 => b.v;\nfunction j(c: C): f32 { return k(c) + c.q(); }',
+    ],
+    [
+      'the result of a function',
+      'function up(c: C): B { return c; }\nfunction j(c: C): f32 { return up(c).v + c.q(); }',
+    ],
+    [
+      'a conditional',
+      'function j(c: C): f32 { const b: B = c.c > 0. ? c : new B(); return b.v + c.q(); }',
+    ],
+    ['an assignment', 'function j(c: C): f32 { let b: B = new B(); b = c; return b.v + c.q(); }'],
+  ])('%s', (_, functions) => {
+    const source = program(STORED + functions, twice);
+    expect(typeScriptValue(withoutBinding(source))).toBe(210);
+    expect(valuesAt(source)).toEqual([210, 210, 210]);
+  });
+
+  it.each([
+    [
+      'a method that a class below overrides',
+      'class W extends U { k(b: B): f32 { return b.q(); } }\nfunction j(c: C): f32 { return new W().k(c) + c.q(); }',
+    ],
+    [
+      'a method of an object literal behind a contract',
+      'interface K { k(b: B): f32 }\nfunction h(k: K, c: C): f32 { return k.k(c); }\nfunction j(c: C): f32 { return h({ k(b: B): f32 { return b.q(); } }, c) + c.q(); }',
+    ],
+    [
+      'a function that is handed on',
+      'function up(c: C): B { return c; }\nfunction ap(f: (c: C) => B, c: C): f32 { return f(c).q(); }\nfunction j(c: C): f32 { return up(c).v + ap(up, c) + c.q(); }',
+    ],
+    ['an assignment', 'function j(c: C): f32 { let b: B = new B(); b = c; return b.q() + c.q(); }'],
+  ])('and %s that asks for the class is refused', (_, functions) => {
+    bothRefuse(
+      program(STORED + functions, twice),
+      'TS8002',
+      '"B" is held by the binding "s", and a value of a class with subclasses carries a tag and the fields of each subclass, which have no host layout. "B" has a tag here because a value typed "C" becomes a "B", and a call or a test then asks for its class. Keep that value typed "C", also in the parameter it is passed to.',
+    );
+  });
+
+  it('a new object has its own class, whatever a value of its type can hold', () => {
+    const source = program(
+      `declare const s: storage<array<B>, "read">;
+class B { v: f32 = 1.; w: f32 = 2.; q(): f32 { return this.v; } }
+class C extends B { c: f32 = 5.; }
+class D extends C { d: f32 = 3.; q(): f32 { return this.d; } }
+export function use(): f32 { return s[0].q(); }
+function k(b: B): f32 { return b.q(); }
+function y(c: C): f32 { return c.c; }
+function z(d: D): f32 { return d.q() + y(d); }`,
+      'k(new C()) + z(new D()) * 10.',
+    );
+    expect(typeScriptValue(withoutBinding(source))).toBe(81);
+    expect(valuesAt(source)).toEqual([81, 81, 81]);
+  });
+});

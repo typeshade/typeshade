@@ -36,11 +36,11 @@ export function shareParamDefaults(from: FuncDecl, to: FuncDecl): void {
   if (slots) DEFAULTS.set(to, slots);
 }
 
-export function defaultText(stub: FuncDecl, i: number): string | undefined {
+export function defaultNodeOf(stub: FuncDecl, i: number): ts.Expression | 'absent' | undefined {
   const slot = DEFAULTS.get(stub)?.[i];
   if (slot === undefined) return undefined;
-  if ('absent' in slot) return 'undefined';
-  return ('node' in slot ? slot.node : slot.unsupported).getText();
+  if ('absent' in slot) return 'absent';
+  return 'node' in slot ? slot.node : slot.unsupported;
 }
 
 export function shiftParamDefaults(stub: FuncDecl, by: number): void {

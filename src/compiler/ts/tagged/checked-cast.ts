@@ -32,7 +32,11 @@ export function lowerCheckedCast(
   scope: LoweringScope,
 ): Expr | undefined {
   classTested(cls, sourceFile, scope);
-  stepToUntagged({ from: base, to: cls, down: true, node }, sourceFile, scope);
+  stepToUntagged(
+    { from: base, to: cls, down: true, fresh: false, node, use: node },
+    sourceFile,
+    scope,
+  );
   const names = hierarchyOf(base, scope.classOrigins());
   const accepted = names
     .map((n, i) => (n === cls || scope.extendsStruct(n, cls) ? i : -1))
