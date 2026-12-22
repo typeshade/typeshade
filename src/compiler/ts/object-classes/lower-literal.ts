@@ -11,7 +11,8 @@ import {
   wantCell,
 } from '../function-values/cells/registry.js';
 import { functionAround } from '../lower/closures.js';
-import { safeCopyOfThis, bindingRef } from './captured-this.js';
+import { safeCopyOfThis, bindingRef, staysInFunction } from './captured-this.js';
+import { isObjectType, noteCopiedCapture, partsOf, writtenAfterwards } from './copied-captures.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import { pushDiag } from '../lower/push-diag.js';
@@ -184,7 +185,8 @@ export function lowerLiteralClass(
     const again =
       writtenAfter(c.decl, node) ??
       writesOf(c.decl).find((w) => functionAround(w) !== functionAround(c.decl));
-    const own = again === undefined ? undefined : cellOwnBinding(c.decl, scope);
+    const cell = cellOwnBinding(c.decl, scope);
+    const own = again !== undefined || isCelled(sourceFile, c.decl) ? cell : undefined;
     if (own !== undefined) {
       if (!isCelled(sourceFile, c.decl)) {
         wantCell(sourceFile, c.decl);
@@ -208,16 +210,7 @@ export function lowerLiteralClass(
       continue;
     }
     if (again !== undefined) {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        c.use,
-        `"${c.name}" is read by a method of an object literal, and it is written after the ` +
-          `literal exists. A method keeps the value "${c.name}" had when the literal was ` +
-          `built, and a variable that changes later is not supported yet (change 0166, ` +
-          `deviation D-1).`,
-        TS_CODES.UNSUPPORTED,
-      );
+      pushDiag(diagnostics, sourceFile, c.use, writtenAfterwards(c.name), TS_CODES.UNSUPPORTED);
       return undefined;
     }
     const expr = capturedValue(c, sourceFile, scope, diagnostics);
@@ -226,6 +219,19 @@ export function lowerLiteralClass(
     fields.push({ name: field, type: expr.type });
     args.push(expr);
     const held = scope.bindingOfDeclaration(c.decl);
+    if (held !== undefined && isObjectType(expr.type))
+      noteCopiedCapture(sourceFile, {
+        owner: scope.owner()!.name,
+        irName: irNameOf(held),
+        literal: literalClassName(node),
+        name: c.name,
+        decl: c.decl,
+        use: c.use,
+        cellable: cell !== undefined,
+        isCallersObject: held.kind === 'param' || held.reference === true || ts.isParameter(c.decl),
+        parts: partsOf(expr.type, scope),
+        staysInFunction: staysInFunction(node),
+      });
     captures.push({
       field,
       name: c.name,

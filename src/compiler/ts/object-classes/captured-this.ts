@@ -43,7 +43,7 @@ function givesItselfAway(literal: ts.ObjectLiteralExpression): boolean {
   return bareThis(literal);
 }
 
-function staysInFunction(literal: ts.ObjectLiteralExpression): boolean {
+export function staysInFunction(literal: ts.ObjectLiteralExpression): boolean {
   if (givesItselfAway(literal)) return false;
   const at = skipParens(literal);
   const held = at.parent;
