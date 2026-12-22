@@ -21,7 +21,8 @@ import {
 import { allocationCounts } from './capacity.js';
 import { settleShared } from './checks.js';
 import type { Indexed } from './by-index.js';
-import { CELL_BYTES, tooLarge, unbounded } from './refusals.js';
+import { CELL_BYTES, tooLarge, twoWays, unbounded } from './refusals.js';
+import { reachedTwoWays } from './two-ways.js';
 
 interface Rewrite {
   readonly by: ReadonlyMap<string, CelledName>;
@@ -127,7 +128,7 @@ function usedKinds(funcs: readonly FuncDecl[]): readonly CellKind[] {
 export function applyCells(
   sourceFile: SourceFile,
   funcs: FuncDecl[],
-  collected: readonly CollectedStruct[],
+  collected: CollectedStruct[],
   diagnostics: TsCompilerDiagnostic[],
 ): ModuleVarDecl[] {
   const structs = declarationsOf(collected);
@@ -159,8 +160,13 @@ export function applyCells(
       { name: kind.topName, space: 'private', type: u32T },
     );
     helpers.push(kind.helper);
+    if (kind.box !== undefined)
+      collected.push({ decl: kind.box, packing: 'wgsl', spelling: 'interface' });
   }
   const first = kinds.find((k) => k.sites.length > 0)?.sites[0];
+  const twice = reachedTwoWays(rewritten);
+  if (twice !== undefined && first !== undefined)
+    diagnostics.push(twoWays(sourceFile, first, twice.callee));
   if (bytes > CELL_BYTES && first !== undefined)
     diagnostics.push(tooLarge(sourceFile, first, bytes));
   funcs.splice(0, funcs.length, ...helpers, ...rewritten);

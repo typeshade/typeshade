@@ -81,7 +81,7 @@ export function holdShared(
     !changed &&
     !isIndexed(sourceFile, owner, irName) &&
     !isValueType(binding.type) &&
-    !holdsItself([value], at.structName, sourceFile);
+    !holdsItself([value], at.structName, sourceFile, (n) => scope.structByName(n));
   if (copied) {
     noteCopy(capture);
     return { value, slot: { type: value.type } };

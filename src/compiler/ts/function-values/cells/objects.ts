@@ -32,13 +32,40 @@ function rootName(e: Expr): string | undefined {
   return at.op === 'varref' || at.op === 'param' ? at.name : undefined;
 }
 
-export function writtenObjects(funcs: readonly FuncDecl[]): ReadonlySet<string> {
+const SELF = 'self_';
+
+function staysInside(f: FuncDecl): boolean {
+  let out = true;
+  const read = (e: Expr): void => {
+    if (e.op === 'varref' && e.name === SELF) out = false;
+    else if (e.op === 'member' || e.op === 'index') {
+      if (rootName(e) !== SELF) read(e.base);
+      if (e.op === 'index') read(e.idx);
+    } else
+      mapChildren(e, (child) => {
+        read(child);
+        return child;
+      });
+  };
+  const walk = (s: Stmt): void => {
+    if (s.s === 'return' && s.expr?.op === 'varref' && s.expr.name === SELF) return;
+    eachStmtExpr(s, read, walk);
+  };
+  f.body.forEach(walk);
+  return out;
+}
+
+export function writtenObjects(
+  funcs: readonly FuncDecl[],
+  capturing: ReadonlySet<string>,
+): ReadonlySet<string> {
   const out = new Set<string>();
   for (const f of funcs) {
-    const building = classFunctionOf(f)?.kind === 'ctor';
+    const building =
+      classFunctionOf(f)?.kind === 'ctor' && !capturing.has(f.name) && staysInside(f);
     const walk = (s: Stmt): void => {
       if (s.s === 'assign' || s.s === 'assignOp') {
-        if (!(building && rootName(s.target) === 'self_')) {
+        if (!(building && rootName(s.target) === SELF)) {
           for (let at = s.target; at.op === 'member' || at.op === 'index'; at = at.base)
             out.add(typeKey(at.base.type));
         }

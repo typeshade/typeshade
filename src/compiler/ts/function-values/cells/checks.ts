@@ -6,7 +6,7 @@ import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { isValueType } from '../captured.js';
 import { functionValueNames } from '../registry.js';
 import { functionValueMembers } from '../state.js';
-import { indexer, type Indexed, type Program } from './by-index.js';
+import { indexer, sharedElsewhere, writtenName, type Indexed, type Program } from './by-index.js';
 import { celledIn } from './registry.js';
 import { copiedCaptures, indexedCaptures, wantIndexed } from './requests.js';
 import { escapes, isWritten, writtenObjects, type Structs } from './objects.js';
@@ -33,7 +33,14 @@ export function settleShared(
   const program: Program = {
     funcs: new Map(funcs.map((f) => [f.name, f])),
     structs,
-    written: writtenObjects(funcs),
+    written: writtenObjects(
+      funcs,
+      new Set(
+        [...copiedCaptures(), ...indexedCaptures()]
+          .filter((c) => c.name === 'this')
+          .map((c) => c.owner),
+      ),
+    ),
     held: new Set(functionValueNames().flatMap((s) => functionValueMembers(sourceFile, s))),
     exported: exportedNames(sourceFile),
   };
@@ -54,8 +61,10 @@ export function settleShared(
       if (shown === undefined || isValueType(celled.type)) continue;
       if (!isWritten(celled.type, program.written, structs)) continue;
       if (!escapes(program.funcs, f.name, celled.irName)) continue;
-      const why = `the object of "${celled.irName}" is also stored, returned or given a second name`;
-      diagnostics.push(notOneObject(sourceFile, celled.site as Node, shown, celled.irName, why));
+      const why = sharedElsewhere(celled.irName);
+      diagnostics.push(
+        notOneObject(sourceFile, celled.site as Node, shown, writtenName(celled.irName), why),
+      );
     }
   }
   return indexed;

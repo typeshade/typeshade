@@ -48,3 +48,13 @@ export const tooLarge = (sourceFile: SourceFile, at: Node, bytes: number): TsCom
       `not supported yet ${DEVIATION}. Create fewer function values, or pass the variable as an ` +
       'argument.',
   );
+
+export const twoWays = (sourceFile: SourceFile, at: Node, callee: string): TsCompilerDiagnostic =>
+  refusal(
+    sourceFile,
+    at,
+    `A function value holds a variable or an object in a cell, and a call passes it to "${callee}" ` +
+      `while code that "${callee}" runs reads or writes the cell: one object reached two ways in ` +
+      `one call is not supported yet ${DEVIATION}. Read what the call needs from it before the ` +
+      'call, and pass that value.',
+  );

@@ -67,8 +67,10 @@ export function isFresh(program: Program, e: Expr): boolean {
   return callee !== undefined && classFunctionOf(callee)?.kind === 'ctor';
 }
 
-const sharedElsewhere = (name: string): string =>
-  `the object of "${name}" is also stored, returned or given a second name`;
+export const writtenName = (name: string): string => (name === 'self_' ? 'this' : name);
+
+export const sharedElsewhere = (name: string): string =>
+  `the object of "${writtenName(name)}" is also stored, returned or given a second name`;
 
 export function indexer(program: Program, indexed: Indexed, site: Node) {
   const done = new Set<string>();

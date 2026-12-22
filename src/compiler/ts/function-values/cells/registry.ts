@@ -1,6 +1,6 @@
 // Implements: Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
 import type { Node, SourceFile } from 'typescript/ast';
-import type { Expr, FuncDecl } from '../../../../core/ir/nodes.js';
+import type { Expr, FuncDecl, StructDecl } from '../../../../core/ir/nodes.js';
 import { typeKey, u32T, type ShaderType } from '../../../../core/ir/types.js';
 import { fileRunTable } from '../../source-file/run-state.js';
 import { settleRequests } from './requests.js';
@@ -13,6 +13,7 @@ export interface CellKind {
   readonly makeName: string;
   readonly sites: Node[];
   readonly helper: FuncDecl;
+  readonly box?: StructDecl;
 }
 
 export interface CelledName {
@@ -58,11 +59,22 @@ export function settleCells(sourceFile: SourceFile): boolean {
   return changed;
 }
 
+function element(box: StructDecl | undefined, type: ShaderType, base: Expr, idx: Expr): Expr {
+  if (box === undefined) return { op: 'index', type, base, idx };
+  const held: Expr = { op: 'index', type: { kind: 'struct', name: box.name }, base, idx };
+  return { op: 'member', type, base: held, field: 'v' };
+}
+
 export function cellKindOf(type: ShaderType): CellKind {
   const key = sanitized(type);
   let kind = kinds.get(key);
   if (kind === undefined) {
-    const array = { kind: 'array' as const, elem: type, size: 1 };
+    const box: StructDecl | undefined =
+      type.kind === 'array'
+        ? { name: `cell_box_${key}`, fields: [{ name: 'v', type }] }
+        : undefined;
+    const elem: ShaderType = box === undefined ? type : { kind: 'struct', name: box.name };
+    const array = { kind: 'array' as const, elem, size: 1 };
     const arrayName = `cells_${key}`;
     const topName = `cells_top_${key}`;
     const makeName = `cell_new_${key}`;
@@ -87,18 +99,22 @@ export function cellKindOf(type: ShaderType): CellKind {
         },
         {
           s: 'assign',
-          target: {
-            op: 'index',
-            type,
-            base: { op: 'varref', type: array, name: arrayName },
-            idx: slot(),
-          },
+          target: element(box, type, { op: 'varref', type: array, name: arrayName }, slot()),
           expr: { op: 'param', type, name: 'v' },
         },
         { s: 'return', expr: slot() },
       ],
     };
-    kind = { type, array, arrayName, topName, makeName, sites: [], helper };
+    kind = {
+      type,
+      array,
+      arrayName,
+      topName,
+      makeName,
+      sites: [],
+      helper,
+      ...(box === undefined ? {} : { box }),
+    };
     kinds.set(key, kind);
   }
   return kind;
@@ -108,12 +124,7 @@ export const cellKinds = (): readonly CellKind[] => [...kinds.values()];
 
 export function cellRead(type: ShaderType, at: Expr): Expr {
   const kind = cellKindOf(type);
-  return {
-    op: 'index',
-    type,
-    base: { op: 'varref', type: kind.array, name: kind.arrayName },
-    idx: at,
-  };
+  return element(kind.box, type, { op: 'varref', type: kind.array, name: kind.arrayName }, at);
 }
 
 export function newCell(type: ShaderType, init: Expr, site: Node): Expr {

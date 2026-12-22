@@ -1,7 +1,7 @@
 // Implements: Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
 import type { Node, SourceFile } from 'typescript/ast';
 import { isFunctionLike, isIterationStatement, isParameterDeclaration } from 'typescript/ast/is';
-import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
+import type { Expr, FuncDecl, StructDecl } from '../../../core/ir/nodes.js';
 import { u32T, type ShaderType } from '../../../core/ir/types.js';
 import {
   THIS_CAPTURE,
@@ -186,7 +186,7 @@ export function heldCaptureValues(
         diagnostics,
       );
       return undefined;
-    } else if (holdsItself([value], structName, sourceFile)) {
+    } else if (holdsItself([value], structName, sourceFile, (n) => scope.structByName(n))) {
       values[i] = newCell(value.type, value, node);
       slots.push({ type: u32T, cell: value.type });
     } else {
@@ -226,17 +226,19 @@ export function holdsItself(
   captured: readonly Expr[],
   target: string,
   sourceFile: SourceFile,
-  seen: ReadonlySet<string> = new Set(),
+  structByName: (name: string) => StructDecl | undefined,
 ): boolean {
-  return captured.some((c) => {
-    const t = c.type;
-    if (t.kind !== 'struct' || !isFunctionValue(t) || seen.has(t.name)) return false;
+  const seen = new Set<string>();
+  const holds = (t: ShaderType): boolean => {
+    if (t.kind === 'array') return holds(t.elem);
+    if (t.kind !== 'struct') return false;
     if (t.name === target) return true;
-    const inner = slotLayoutOf(sourceFile, t.name).slots.map((type): Expr => ({
-      op: 'lit',
-      type,
-      value: 0,
-    }));
-    return holdsItself(inner, target, sourceFile, new Set([...seen, t.name]));
-  });
+    if (seen.has(t.name)) return false;
+    seen.add(t.name);
+    const inner = isFunctionValue(t)
+      ? slotLayoutOf(sourceFile, t.name).slots
+      : (structByName(t.name)?.fields.map((f) => f.type) ?? []);
+    return inner.some(holds);
+  };
+  return captured.some((c) => holds(c.type));
 }
