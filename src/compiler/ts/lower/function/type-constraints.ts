@@ -109,19 +109,31 @@ const namesOneOf = (at: ts.Node, names: ReadonlySet<string>): boolean =>
   (ts.isIdentifier(at) && names.has(at.text)) ||
   (ts.forEachChild(at, (child) => namesOneOf(child, names)) ?? false);
 
+const declaredInside = new WeakMap<ts.SourceFile, ReadonlySet<string>>();
+
+function typesDeclaredInside(sourceFile: ts.SourceFile): ReadonlySet<string> {
+  const known = declaredInside.get(sourceFile);
+  if (known !== undefined) return known;
+  const names = new Set<string>();
+  const visit = (at: ts.Node): void => {
+    if (ts.isStatement(at) && declaresType(at) && at.parent !== sourceFile) {
+      if (at.name !== undefined) names.add(at.name.text);
+    }
+    ts.forEachChild(at, visit);
+  };
+  visit(sourceFile);
+  declaredInside.set(sourceFile, names);
+  return names;
+}
+
 function namesScopeAround(
   constraint: ts.TypeNode,
   own: readonly ts.TypeParameterDeclaration[],
 ): boolean {
-  const outer = new Set<string>();
+  const outer = new Set(typesDeclaredInside(constraint.getSourceFile()));
   for (let at: ts.Node = constraint.parent.parent.parent; at !== undefined; at = at.parent) {
     if (ts.isFunctionLike(at) || ts.isClassLike(at)) {
       for (const p of at.typeParameters ?? []) outer.add(p.name.text);
-    }
-    if (ts.isModuleBlock(at) || ts.isBlock(at)) {
-      for (const st of at.statements) {
-        if (declaresType(st) && st.name !== undefined) outer.add(st.name.text);
-      }
     }
   }
   for (const p of own) outer.delete(p.name.text);

@@ -232,13 +232,15 @@ describe('a type argument fits the constraint of its type parameter (issue 2434,
   });
 
   it('takes a class of a namespace that an alias of the file shares its name with', () => {
-    bothTake(
-      program(
-        'return N.id(new N.V(x));',
-        'type V = vec3;\nnamespace N {\nexport class V { constructor(public x: f32) {} }\n' +
-          'export function id<T extends V>(v: T): f32 { return v.x; }\n}',
-      ),
-    );
+    const V = 'export class V { constructor(public x: f32) {} }';
+    const id = 'export function id<T extends V>(v: T): f32 { return v.x; }';
+    for (const [path, namespaces] of [
+      ['N', `namespace N {\n${V}\n${id}\n}`],
+      ['N', `namespace N { ${V} }\nnamespace N { ${id} }`],
+      ['N.M', `namespace N.M { ${V} }\nnamespace N.M { ${id} }`],
+    ] as const) {
+      bothTake(program(`return ${path}.id(new ${path}.V(x));`, `type V = vec3;\n${namespaces}`));
+    }
   });
 
   it('takes an array of an alias whose target a type parameter of the function shadows', () => {
