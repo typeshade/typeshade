@@ -144,6 +144,16 @@ describe('a builder module on GLSL ES 3.00 (issue 2628)', () => {
     expect(values).toEqual([65126.14453125, 65126.14453125]);
   });
 
+  it('still refuses a local that has the name of a parameter', () => {
+    const h = fn('h', { gain: f32T }, f32T, (p) => {
+      const own = Var('gain', p.gain.add(1));
+      own.assign(own.mul(2));
+      return own;
+    });
+    const m = module({ uses: [gain], funcs: [h, entry(() => h(f32(3)))] });
+    expect(() => emitGlslModule(m, 'fragment')).toThrow('SD0112');
+  });
+
   it('frees the name of a field of a loose host block', () => {
     const cam = hostBlock(
       'Cam',

@@ -1,7 +1,7 @@
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../../ir/index.js';
 import { stageOf } from '../../ir/index.js';
 import { mapChildren, mapStmtExpr } from '../../ir/visit.js';
-import { namesInModule } from '../../passes/fresh-names.js';
+import { looseFieldNames, namesInModule } from '../../passes/fresh-names.js';
 import { bodyHasRaw } from '../../passes/opt/expr-utils.js';
 import { autoVars } from '../../passes/opt/index.js';
 import { freshSpelling } from '../../passes/variable-names.js';
@@ -71,42 +71,26 @@ function renameIn(f: FuncDecl, fresh: (name: string) => string | undefined): Fun
   return { ...f, params, body: block(f.body, scope) };
 }
 
-function moduleObjectNames(m: ModuleDecl): Set<string> {
-  const loose = new Set(
-    m.bindings.flatMap((b) =>
-      b.glsl === 'loose' && b.type.kind === 'struct' ? [b.type.name] : [],
-    ),
-  );
-  return new Set(
-    [
-      ...m.bindings,
-      ...(m.vars ?? []),
-      ...m.consts,
-      ...(m.overrides ?? []),
-      ...m.structs.filter((s) => loose.has(s.name)).flatMap((s) => s.fields),
-    ].map((o) => o.name),
-  );
-}
-
 export function freeModuleObjectNames(authored: ModuleDecl, plan: SpellingPlan): ModuleDecl {
   const m = autoVars(authored);
-  const objects = moduleObjectNames(m);
+  const objects = new Set([
+    ...[...m.bindings, ...(m.vars ?? []), ...m.consts, ...(m.overrides ?? [])].map((o) => o.name),
+    ...looseFieldNames(m),
+  ]);
   const taken = new Set([...namesInModule(m), ...plannedNames(plan.glsl)]);
-  let renamed = false;
-  const funcs = m.funcs.map((f) => {
-    if (bodyHasRaw(f.body)) return f;
-    const used = new Set(taken);
-    return renameIn(f, (name) => {
-      if (!objects.has(name)) return undefined;
-      const free = freshSpelling(
+  const freed = new Map<string, string>();
+  const free = (name: string): string | undefined => {
+    if (objects.has(name) && !freed.has(name)) {
+      const spelling = freshSpelling(
         name,
-        (c) => used.has(c),
+        (c) => taken.has(c),
         () => false,
       );
-      used.add(free);
-      renamed = true;
-      return free;
-    });
-  });
-  return renamed ? { ...m, funcs } : authored;
+      taken.add(spelling);
+      freed.set(name, spelling);
+    }
+    return freed.get(name);
+  };
+  const funcs = m.funcs.map((f) => (bodyHasRaw(f.body) ? f : renameIn(f, free)));
+  return freed.size > 0 ? { ...m, funcs } : authored;
 }
