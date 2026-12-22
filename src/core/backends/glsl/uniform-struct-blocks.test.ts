@@ -177,7 +177,9 @@ interface VsOut {
 }
 `);
     const fragment = uninlined(() => emitGlslStages(result.module).fragment);
-    expect(fragment).toMatch(/float f\(P \w+\) \{/u);
+    expect(fragment).toContain('\nP fs_c;\n');
+    expect(fragment).toContain('_sel0 = a;');
+    expect(fragment).toContain('float f_fs_c() {\n  return fs_c.k.y;');
     expect(fragment).not.toContain('P_value');
   });
 
