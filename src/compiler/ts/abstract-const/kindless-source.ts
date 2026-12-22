@@ -10,8 +10,8 @@ import {
   isSourceFile,
   isVariableDeclaration,
 } from 'typescript/ast/is';
+import { fileFunctionNamed } from '../file-function.js';
 import { declarationOf } from './declaration-of.js';
-import { functionNamed } from './callee-at.js';
 import { carriedParts, genericArgument } from './carried-parts.js';
 import {
   constantTree,
@@ -70,7 +70,7 @@ export function kindlessSource(node: Expression, depth = 0): boolean {
     return carried.every((e) => part(e)) && carried.some((e) => kindlessSource(e, depth + 1));
   }
   if (isCallExpression(n) && isIdentifier(n.expression)) {
-    const f = functionNamed(sourceFile, n.expression.text);
+    const f = fileFunctionNamed(n.expression);
     if (f?.body === undefined) return false;
     const generic = genericArgument(f, n, sourceFile);
     if (generic !== undefined) return generic !== null && inferredInteger(generic, depth + 1);

@@ -2,11 +2,10 @@
 
 import { moduleIndexConst, moduleScalarValue } from './index-bound.js';
 import { NodeFlags, SyntaxKind } from 'typescript/ast';
-import type { ClassDeclaration, SourceFile, TypeNode, VariableDeclaration } from 'typescript/ast';
+import type { SourceFile, TypeNode, VariableDeclaration } from 'typescript/ast';
 import {
   isArrayLiteralExpression,
   isArrowFunction,
-  isClassDeclaration,
   isFunctionExpression,
   isIdentifier,
   isPropertyDeclaration,
@@ -36,7 +35,8 @@ import {
 } from './type-map.js';
 import { recordDeclaration, type DeclaredSymbolSink } from './symbols.js';
 import { isIntegerLiteralTree } from './lit-coerce.js';
-import { hasNoWrittenType, moduleAbstractConst } from './abstract-const.js';
+import { hasNoWrittenType } from './abstract-const.js';
+import { moduleConstant } from './abstract-const/module-constants.js';
 import { useInferenceActive, type InferredValue } from './use-inference.js';
 import { createLoweringScope } from './lower/dispatch.js';
 import { refuseListSpread } from './lower/expression-array.js';
@@ -46,12 +46,11 @@ import { lowerModuleLetList } from './module-vars/untyped-list.js';
 import { listValueOf, valueExprBinding } from './lower/expression-array/list-values.js';
 import { declaredCallIn } from './module-names.js';
 import { staticConstName } from './static-const-name.js';
-import { eachNamespaceStatement } from './namespaces.js';
 import { writtenStaticFields } from './class-names.js';
 import { emittedMemberName, writtenMemberName } from './class-names/member-names.js';
 import { holdsFunction } from './class-names/method-shape.js';
 import { isStaticMember } from './class-names/member-modifiers.js';
-import { shadowedStaticFields } from './class-names/static-fields.js';
+import { namedClassesOf, shadowedStaticFields } from './class-names/static-fields.js';
 import type { ScopedConst } from './lower/function-signature/workgroup.js';
 import { refuseOptionalAt, type StructLookup } from './optional.js';
 import type { VarSite } from './module-vars/var-site.js';
@@ -128,7 +127,7 @@ export function collectModuleVars(
 ): ModuleVarDecl[] {
   const out: ModuleVarDecl[] = [];
   const seen = new Set<string>();
-  const scope = createLoweringScope(undefined, undefined, 'variable');
+  const scope = createLoweringScope(undefined, undefined, 'variable', sourceFile);
   const sizeOverrides = new Map(
     overrides.map((override) => [
       override.name,
@@ -148,19 +147,13 @@ export function collectModuleVars(
       mutable: false,
       constValue: moduleScalarValue(c),
       indexConstValue: moduleIndexConst(c, scope),
-      ...(moduleAbstractConst(sourceFile, c.name) !== undefined
-        ? { abstract: moduleAbstractConst(sourceFile, c.name) }
-        : {}),
+      ...moduleConstant(sourceFile, c.name),
       ...valueExprBinding(c),
     });
   }
   const writtenStatics = writtenStaticFields(sourceFile);
-  const classes: ClassDeclaration[] = [];
-  eachNamespaceStatement(sourceFile.statements, sourceFile, [], (stmt) => {
-    if (isClassDeclaration(stmt) && stmt.name !== undefined) classes.push(stmt);
-  });
-  for (const cls of classes) {
-    const owner = cls.name!.text;
+  for (const { cls, name: owner } of namedClassesOf(sourceFile)) {
+    scope.setSite(cls);
     const shadowed = shadowedStaticFields(cls);
     for (const member of cls.members) {
       if (!isPropertyDeclaration(member) || !isStaticMember(member)) continue;

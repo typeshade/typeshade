@@ -27,6 +27,8 @@ import { eachExpr } from '../../../../core/ir/visit.js';
 import { isKnownIntrinsic } from '../../../../core/intrinsics.js';
 import { EFFECTFUL_INTRINSICS } from '../../../../core/passes/effects.js';
 
+const NUMBER_KEYS: ReadonlySet<string> = new Set(['f32', 'f64', 'i32', 'u32']);
+
 const SCALAR_ZERO: Readonly<Record<string, Expr | undefined>> = {
   f32: { op: 'lit', type: f32T, value: 0 },
   i32: { op: 'lit', type: i32T, value: 0 },
@@ -40,6 +42,8 @@ export function lowerScalarCastCall(
   sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
+  refuses: (arg: Expr) => boolean = () => false,
+  shown = `${name}()`,
 ): Expr | undefined {
   if (node.arguments.length === 0) {
     const zero = SCALAR_ZERO[name];
@@ -58,7 +62,7 @@ export function lowerScalarCastCall(
     return undefined;
   }
   let lowered = scope.lower.expression(node.arguments[0]!, sourceFile, scope, diagnostics);
-  if (!lowered) return undefined;
+  if (!lowered || refuses(lowered)) return undefined;
   if (name === 'f32') {
     const arg = node.arguments[0]!;
     const readings = readingsOf(lowered, (n) => scope.resolveIr(n)) ?? twoReadingsOf(arg);
@@ -66,7 +70,7 @@ export function lowerScalarCastCall(
       refuseTwoReadings(sourceFile, diagnostics, {
         node: arg,
         operation: node,
-        operator: 'f32()',
+        operator: shown,
         readings,
         target: false,
       });
@@ -129,6 +133,7 @@ export function lowerExpandCall(
   diagnostics: TsCompilerDiagnostic[],
   refuse: (args: readonly Expr[]) => boolean = () => false,
 ): Expr | undefined {
+  if (name === 'fround') return lowerFroundCall(node, sourceFile, scope, diagnostics, refuse);
   const id = resolveMathExpand(name);
   if (!id) return undefined;
   const args: Expr[] = [];
@@ -160,6 +165,46 @@ export function lowerExpandCall(
     return undefined;
   }
   return out;
+}
+
+function lowerFroundCall(
+  node: CallExpression,
+  sourceFile: SourceFile,
+  scope: LoweringScope,
+  diagnostics: TsCompilerDiagnostic[],
+  refuse: (args: readonly Expr[]) => boolean,
+): Expr | undefined {
+  if (node.arguments.length !== 1) {
+    pushDiag(
+      diagnostics,
+      sourceFile,
+      node,
+      `Math.fround expects 1 argument(s), got ${node.arguments.length}.`,
+      TS_CODES.ARITY_MISMATCH,
+    );
+    return undefined;
+  }
+  const cast = lowerScalarCastCall(
+    'f32',
+    node,
+    sourceFile,
+    scope,
+    diagnostics,
+    (arg) => {
+      if (refuse([arg])) return true;
+      if (NUMBER_KEYS.has(typeKey(arg.type))) return false;
+      pushDiag(
+        diagnostics,
+        sourceFile,
+        node,
+        'Math.fround takes a number.',
+        TS_CODES.TYPE_MISMATCH,
+      );
+      return true;
+    },
+    'Math.fround()',
+  );
+  return cast?.op === 'lit' ? { op: 'call', type: f32T, fn: 'f32', args: [cast] } : cast;
 }
 
 export function lowerRandomCall(

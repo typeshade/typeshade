@@ -11,6 +11,7 @@ import {
 } from 'typescript/ast/is';
 import { nodeAtPosition } from '../positions.js';
 import type { ProgramView } from '../session/program-view.js';
+import { pickDeclarationsAt } from '../swizzle/vector-declarations.js';
 import { declaresType, isTypeOnlyDeclaration } from './declaration-kinds.js';
 import { decoratorSitesAt } from './decorator-sites.js';
 import { siteOfDeclaration, type DefinitionSite } from './definition-site.js';
@@ -61,6 +62,8 @@ export function definitionEntriesAt(
       .map(siteOfDeclaration);
   }
   const node = getTouchingPropertyName(sourceFile, offset);
+  const picked = pickDeclarationsAt(view, node);
+  if (picked.length > 0) return picked.map(siteOfDeclaration);
   const definitions = definitionSitesOf(view, node);
   if (!isIdentifier(node)) return definitions;
   if (isTypePosition(node)) return definitions.filter((d) => declaresType(d.declaration));

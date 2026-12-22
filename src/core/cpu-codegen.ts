@@ -76,6 +76,7 @@ import type {
 import { workgroupShapeOf } from './ir/index.js';
 import { resolveWorkgroupShape } from './ir/workgroup.js';
 import { eachExpr, eachStmtExpr } from './ir/visit.js';
+import { compoundValue } from './ir/compound-value.js';
 import { validate } from './passes/validate.js';
 import { autoVars } from './passes/opt/index.js';
 import { froundF32 } from './passes/precision.js';
@@ -1258,23 +1259,6 @@ function emitBinop(e: Extract<Expr, { op: 'binop' }>, S: FnCtx): Js {
   return { js: emitScalarBin(e.bop, a, b, kind, S) };
 }
 
-/** `applyBin(bop, a, b, kind)`, the value of a compound assignment `a bop= b`: per component
- *  where the types say `a` is a vector and `b` one of its width or a scalar, inline for two
- *  scalars, and through the runtime otherwise. Never a matrix product: `applyBin` is
- *  component-wise whatever the operands are, in both engines. */
-function applyBinJs(bop: BinOp, a: Expr, b: Expr, kind: NumKind, S: FnCtx): string {
-  const n = widthOf(a.type);
-  if (n !== undefined && fits(b.type, n) && !anyMissing([a, b], S)) {
-    return arrayOf(
-      lanewise([a, b], n, S, ([x, y]) => ({ js: emitScalarBin(bop, x!.js, y!.js, kind, S) })),
-    ).js;
-  }
-  const x = emitExpr(a, S);
-  const y = emitExpr(b, S);
-  if (!isArrayValued(a.type) && !isArrayValued(b.type)) return emitScalarBin(bop, x, y, kind, S);
-  return `${helper(S, 'applyBin')}(${q(bop)}, ${x}, ${y}, ${q(kind)})`;
-}
-
 /** scalarBin's spellings, token for token: the float kind is plain JS arithmetic; an
  *  integer kind wraps with `| 0` / `>>> 0` exactly as `wrapInt` does, multiplies through
  *  `Math.imul`, and divides / takes the remainder through the SAME `intDiv` / `intRem`
@@ -1442,10 +1426,8 @@ function emitStmt(s: Stmt, S: FnCtx): string {
     }
     case 'assign':
       return `${emitAssignExpr(s.target, bindJs(emit(s.expr, S), s.expr.type, S), S)};`;
-    case 'assignOp': {
-      const val = applyBinJs(s.bop, s.target, s.expr, numKindOf(s.target.type), S);
-      return `${emitAssignExpr(s.target, val, S)};`;
-    }
+    case 'assignOp':
+      return `${emitAssignExpr(s.target, emitExpr(compoundValue(s), S), S)};`;
     case 'return':
       if (S.inoutPublish !== undefined) {
         if (!s.expr) return `return void (${S.inoutPublish});`;
@@ -1582,10 +1564,7 @@ function identityJs(r: LoopReduction): string {
  *  a declaration. `undefined` for any other statement. */
 function emitHeaderAssign(s: Stmt, S: FnCtx): string | undefined {
   if (s.s === 'assign') return emitAssignExpr(s.target, bindJs(emit(s.expr, S), s.expr.type, S), S);
-  if (s.s === 'assignOp') {
-    const val = applyBinJs(s.bop, s.target, s.expr, numKindOf(s.target.type), S);
-    return emitAssignExpr(s.target, val, S);
-  }
+  if (s.s === 'assignOp') return emitAssignExpr(s.target, emitExpr(compoundValue(s), S), S);
   return undefined;
 }
 

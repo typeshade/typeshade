@@ -10,7 +10,7 @@ which is what the changelog, filing one entry per commit SUBJECT, cannot show (X
 This is not a version. A mirror consumer pins a SHA (X-GIS #1681), and `git diff` over two SHAs
 of this file is the exact list of what changed for them.
 
-## `.` — 285 exports
+## `.` — 286 exports
 
 ```
 accuracyOf
@@ -150,6 +150,8 @@ GradResult
 GuardDefines
 HandleArray
 hasUseTypeshadeDirective
+hostDeterminism
+HostDeterminismEntry
 hostFeaturesFor
 Interpolation
 IntKey
@@ -171,7 +173,6 @@ isMat64
 isScalar
 isSemanticallyEqual
 isTypeshadeSource
-isUseTypeshadeDirective
 isVec
 isVec64
 KeyOf
@@ -976,7 +977,7 @@ uniform
 xorshift32
 ```
 
-## Shapes — 751 definitions
+## Shapes — 752 definitions
 
 ```
 src/algorithms/index.ts#abs  const  { (out: Float32Array, x: Float32Array): Promise<void>; (out: Buffer<f32>, x: Buffer<f32> | Float32Array): void; (out: Buffer<f32> | Float32Array, x: Buffer<f32> | Float32Array): Promise<void>; }
@@ -1027,7 +1028,6 @@ src/compiler/ts/diagnostic.ts#TsCompilerDiagnostic  interface  { category: "erro
 src/compiler/ts/directive-statement.ts#USE_TYPESHADE  const  "use typeshade"
 src/compiler/ts/directive.ts#findUseTypeshadeDirective  function  (text: string) => TextSpan
 src/compiler/ts/directive.ts#hasUseTypeshadeDirective  function  (text: string) => boolean
-src/compiler/ts/directive.ts#isUseTypeshadeDirective  function  (text: string, span: TextSpan) => boolean
 src/compiler/ts/foreign-names.ts#FOREIGN_NAMES  const  Readonly<Record<string, ForeignName>>
 src/compiler/ts/foreign-names.ts#ForeignName  interface  { from: "GLSL and HLSL" | "GLSL" | "HLSL"; io?: "either" | "input" | "output"; kind: "address space" | "attribute" | "builtin" | "function" | "operator" | "statement" | "type"; name?: string; note?: string }
 src/compiler/ts/foreign-names.ts#foreignNameRemedy  function  (name: string) => string
@@ -1450,6 +1450,8 @@ src/core/passes/compose.ts#ComposeOptions  interface  { allowUnswapped?: boolean
 src/core/passes/compose.ts#composeModule  function  (m: ModuleDecl, swaps: Record<string, readonly Stmt[]>, opts?: ComposeOptions) => ModuleDecl
 src/core/passes/determinism.ts#determinismReport  function  (m: ModuleDecl) => readonly DeterminismEntry[]
 src/core/passes/determinism/accuracy.ts#accuracyOf  function  (op: string) => DeterminismAccuracy
+src/core/passes/determinism/host.ts#HostDeterminismEntry  interface  { id: string; input: string; kind: "target"; member: string; note?: string; status: "held" | "open"; tiers: { readonly webgpu: string; readonly cpu: string; readonly webgl2: string; } }
+src/core/passes/determinism/host.ts#hostDeterminism  const  readonly HostDeterminismEntry[]
 src/core/passes/determinism/types.ts#DeterminismAccuracy  type  { readonly kind: "exact"; readonly note?: string; } | { readonly kind: "absolute" | "filtered" | "inherited" | "target" | "ulp" | "unbounded"; readonly bound: string; readonly note?: string; }
 src/core/passes/determinism/types.ts#DeterminismEntry  interface  { accuracy: string; count: number; elem: "f32" | "f64"; kind: DeterminismKind; note?: string; op: string; where: readonly string[] }
 src/core/passes/determinism/types.ts#DeterminismKind  type  "absolute" | "emulated" | "filtered" | "inherited" | "order" | "target" | "ulp" | "unbounded"

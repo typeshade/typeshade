@@ -10,6 +10,7 @@ import {
 } from 'typescript/ast/is';
 import { TypeFormatFlags } from 'typescript/sync';
 import type { Signature, Symbol, Type } from 'typescript/sync';
+import { readViewName } from '../hover/read-view.js';
 import type { ProgramView } from '../session/program-view.js';
 
 const TYPE_TEXT_FLAGS = TypeFormatFlags.UseAliasDefinedOutsideCurrentScope;
@@ -39,7 +40,10 @@ export function writtenText(view: ProgramView, node: Node): string {
 }
 
 export function typeText(view: ProgramView, type: Type, enclosing: Node): string {
-  return doubleQuoted(view.checker.typeToString(type, enclosing, TYPE_TEXT_FLAGS));
+  return (
+    readViewName(view, type, enclosing) ??
+    doubleQuoted(view.checker.typeToString(type, enclosing, TYPE_TEXT_FLAGS))
+  );
 }
 
 export function typeParameterDeclarationText(

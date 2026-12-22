@@ -297,6 +297,7 @@ const TYPESHADE_EXTENSIONS: readonly { name: string; reason: string }[] = [
   },
   { name: 'BitcastArg', reason: 'what `bitcast<T>` reads, derived from the type argument' },
   { name: 'VecElemOf', reason: "a vector type's element kind, keyed on `keyof`" },
+  { name: 'VecSwizzles', reason: 'the picks of two to four components of one letter family' },
   { name: 'VecFor2', reason: 'the `vec2` alias of an element type' },
   { name: 'VecFor3', reason: 'the `vec3` alias of an element type' },
   { name: 'VecFor4', reason: 'the `vec4` alias of an element type' },

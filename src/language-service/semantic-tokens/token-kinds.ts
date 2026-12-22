@@ -16,6 +16,7 @@ import {
 import { SymbolFlags } from 'typescript/sync';
 import type { NodeHandle, Symbol } from 'typescript/sync';
 import type { ProgramView } from '../session/program-view.js';
+import { isPickText } from '../swizzle/pick-names.js';
 import type { TypeshadeSemanticTokenType } from '../types.js';
 
 export type SymbolTokenKind =
@@ -126,7 +127,9 @@ export function kindOfSymbol(
   const byFlags = kindOfFlags(symbol.flags, identifier);
   if (byFlags !== undefined) return byFlags;
   const handle = symbol.valueDeclaration ?? symbol.declarations[0];
-  if (handle === undefined) return undefined;
+  if (handle === undefined) {
+    return symbol.flags & SymbolFlags.Property && isPickText(symbol.name) ? 'property' : undefined;
+  }
   return handle.kind === SyntaxKind.BindingElement
     ? kindOfBindingElement(view, handle)
     : KIND_OF_DECLARATION[handle.kind];

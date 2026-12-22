@@ -282,11 +282,12 @@ export const TEXTURE_DECLARATION_NAMES: Readonly<Record<string, readonly string[
   'textureDimensions(texture_1d<E>, number)': ['texture', 'level'],
   'textureDimensions(texture_multisampled_2d<E>)': ['texture'],
   'textureNumSamples(texture_multisampled_2d<E> | texture_depth_multisampled_2d)': ['texture'],
-  'textureDimensions(texture_depth_2d | texture_depth_2d_array | texture_depth_cube | texture_depth_cube_array | texture_depth_multisampled_2d, number)':
+  'textureDimensions(texture_depth_2d | texture_depth_2d_array | texture_depth_cube | texture_depth_cube_array, number)':
     ['texture', 'level'],
   'textureNumLayers(texture_cube_array<E>)': ['texture'],
   'textureNumLayers(texture_depth_cube_array)': ['texture'],
   'textureNumLayers(texture_depth_2d_array)': ['texture'],
+  'textureDimensions(texture_depth_multisampled_2d)': ['texture'],
   'textureDimensions(texture_storage_2d<F, A> | texture_storage_2d_array<F, A>)': ['texture'],
   'textureNumLayers(texture_2d_array<E>)': ['texture'],
   'textureNumLayers(texture_storage_2d_array<F, A>)': ['texture'],
