@@ -69,4 +69,13 @@ ${fs('return vec4(ap(dflt, 1.), 0., 0., 1.);')}`,
       '"mb(k)" is "f32 | undefined" here, and argument 2 of "h" takes an f32. Test it first, "if (it !== undefined)", or give the absent case a value, "it ?? 0.".',
     );
   });
+  it('does not read a default ahead of a later argument that could change it', () => {
+    bothRefuse(
+      `${head}function bump(): f32 { n = n + 1.; return n; }
+function d3(a: f32, b: f32 = n, c: f32 = 0.): f32 { return a + b + c; }
+${fs('return vec4(d3(1., mb(-1.), bump()), n, 0., 1.);')}`,
+      'TS8003',
+      '"mb(-1.)" is "f32 | undefined" here, and argument 2 of "d3" takes an f32. Test it first, "if (it !== undefined)", or give the absent case a value, "it ?? 0.".',
+    );
+  });
 });

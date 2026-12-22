@@ -6,6 +6,7 @@ import {
   isCallExpression,
   isConditionalExpression,
   isDeleteExpression,
+  isElementAccessExpression,
   isForStatement,
   isFunctionLike,
   isIdentifier,
@@ -13,6 +14,7 @@ import {
   isNumericLiteral,
   isPostfixUnaryExpression,
   isPrefixUnaryExpression,
+  isPropertyAccessExpression,
   isStatement,
 } from 'typescript/ast/is';
 import { TS_CODES } from '../codes.js';
@@ -39,18 +41,29 @@ export const hasEffect = (x: Node): boolean =>
 export const isLiteralNode = (x: Node): boolean =>
   isNumericLiteral(x) || x.kind === SyntaxKind.TrueKeyword || x.kind === SyntaxKind.FalseKeyword;
 
+const isMath = (x: Node): boolean => isIdentifier(x) && x.text === 'Math';
+
 function changesUnder(n: Node, scope: LoweringScope): boolean {
   if (isWrite(n) || isNewExpression(n) || n.kind === SyntaxKind.ThisKeyword) return true;
+  if (isElementAccessExpression(n)) return true;
+  if (isPropertyAccessExpression(n)) return !isMath(n.expression);
   if (isCallExpression(n)) {
     const callee = n.expression;
+    if (isPropertyAccessExpression(callee)) return !isMath(callee.expression);
     return !isIdentifier(callee) || scope.resolveCallee(callee.text) !== undefined;
   }
   if (!isIdentifier(n)) return false;
   const held = scope.resolve(n.text);
-  return (
-    held !== undefined &&
-    (held.mutable || held.type.kind === 'struct' || held.type.kind === 'array')
-  );
+  return held !== undefined && (held.mutable || held.type.kind !== 'scalar');
+}
+
+function calleeChanges(call: Node, scope: LoweringScope): Node | undefined {
+  if (!isCallExpression(call)) return undefined;
+  const callee = call.expression;
+  const changes = isIdentifier(callee)
+    ? scope.resolve(callee.text)?.mutable === true
+    : holds(callee, (n) => changesUnder(n, scope));
+  return changes ? callee : undefined;
 }
 
 const isGuard = (n: Node): boolean =>
@@ -86,7 +99,7 @@ export function refuseOvertaking(
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
-  const ahead = writtenAhead(call, scope);
+  const ahead = calleeChanges(call, scope) ?? writtenAhead(call, scope);
   if (ahead === undefined) return false;
   pushDiag(
     diagnostics,
@@ -95,6 +108,26 @@ export function refuseOvertaking(
     `"${moved.getText(sourceFile)}" runs in a statement of its own before "${call.getText(sourceFile)}", ` +
       `and "${ahead.getText(sourceFile)}" is written before it in the same expression, so it would run ` +
       `late: that is not supported yet (change 0162). Take "${ahead.getText(sourceFile)}" in a const first.`,
+    TS_CODES.UNSUPPORTED,
+  );
+  return true;
+}
+
+export function refuseCopiedObject(
+  arg: Node,
+  call: Node,
+  scope: LoweringScope,
+  sourceFile: SourceFile,
+  diagnostics: TsCompilerDiagnostic[],
+): boolean {
+  if (isIdentifier(arg) && scope.resolve(arg.text)?.mutable === false) return false;
+  pushDiag(
+    diagnostics,
+    sourceFile,
+    arg,
+    `"${arg.getText(sourceFile)}" passes an object to "${call.getText(sourceFile)}", whose dropped ` +
+      `argument runs first: in a loop's test that is supported only for a const so far (change 0162). ` +
+      `Take the call out of the test.`,
     TS_CODES.UNSUPPORTED,
   );
   return true;

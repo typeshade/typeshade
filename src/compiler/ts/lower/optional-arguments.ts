@@ -23,6 +23,7 @@ import {
 } from '../optional.js';
 import { optionalHelper } from '../optional/helpers.js';
 import { readsOnce } from './optional-values/operands.js';
+import { hasEffect } from './hoist-order.js';
 import { declaresParamDefault, noteFilledCall, paramDefault } from './param-defaults.js';
 
 function takesDefault(decl: FuncDecl, index: number): boolean {
@@ -86,8 +87,19 @@ export const reachesDefault = (value: Expr, decl: FuncDecl, index: number): bool
   );
 };
 
+const STATE_OPS: ReadonlySet<Expr['op']> = new Set(['call', 'varref', 'member', 'index', 'param']);
+
+function readsEarly(fallback: Expr, later: readonly Expression[]): boolean {
+  let state = false;
+  eachExpr(fallback, (e) => {
+    if (STATE_OPS.has(e.op)) state = true;
+  });
+  return state && later.some(hasEffect);
+}
+
 export function writtenDefault(
   arg: Expression,
+  later: readonly Expression[],
   decl: FuncDecl,
   index: number,
   scope: LoweringScope,
@@ -96,6 +108,7 @@ export function writtenDefault(
 ): Expr | undefined {
   if (absentLiteral(arg) !== 1 || !takesDefault(decl, index)) return undefined;
   const filled = paramDefault(decl, index, (n) => scope.structByName(n));
+  if (filled !== undefined && readsEarly(filled, later)) return undefined;
   if (filled !== undefined && owner !== undefined) noteFilled(filled, owner, node);
   return filled;
 }
@@ -110,6 +123,7 @@ export function valueOrDefault(
   value: Expr,
   decl: FuncDecl,
   index: number,
+  later: readonly Expression[],
   scope: LoweringScope,
 ): Expr | undefined {
   const want = decl.params[index]!.type;
@@ -123,6 +137,7 @@ export function valueOrDefault(
     ifFalse: d,
   });
   if (readsOnce(value)) return picked(value, fallback);
+  if (readsEarly(fallback, later)) return value;
   let calls = false;
   eachExpr(fallback, (e) => {
     if (e.op === 'call') calls = true;

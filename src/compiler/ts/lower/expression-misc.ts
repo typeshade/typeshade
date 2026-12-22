@@ -113,9 +113,10 @@ export function lowerUserCall(
   const owner = scope.owner();
   const mayOmit = (at: number): boolean =>
     handed === undefined || handed.omittable?.[at - leading.length] === true;
+  const later = (at: number): readonly Expression[] => written.slice(at - leading.length + 1);
   const orDefault = (value: Expr, arg: Expression, at: number): Expr | undefined =>
     (mayOmit(at) || isIdentifier(arg)) && reachesDefault(value, decl, at)
-      ? valueOrDefault(value, decl, at, scope)
+      ? valueOrDefault(value, decl, at, later(at), scope)
       : value;
   if (preLowered !== undefined) {
     for (const [i, value] of preLowered.entries()) {
@@ -140,7 +141,9 @@ export function lowerUserCall(
         args.push(place);
         continue;
       }
-      const filled = mayOmit(at) ? writtenDefault(arg, decl, at, scope, owner, node) : undefined;
+      const filled = mayOmit(at)
+        ? writtenDefault(arg, later(at), decl, at, scope, owner, node)
+        : undefined;
       if (filled !== undefined) {
         args.push(filled);
         continue;

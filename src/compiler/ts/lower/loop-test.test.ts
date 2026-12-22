@@ -83,4 +83,56 @@ describe('a dropped argument with an effect in a loop test (0162, D2a)', () => {
       overtaken('f()', 'g(s, f())', 'n'),
     );
   });
+  it('is refused where the callee or a member could be read late', () => {
+    bothRefuse(
+      `${head}class C { static v: f32 = 0.; static bump(): f32 { C.v += 1.; return C.v; } }
+@fragment export function fs(): vec4 {
+  const g: Op = sq;
+  let s = 0.;
+  while (C.v < g(s, C.bump())) { s += 1.; }
+  return vec4(s, n, 0., 1.);
+}`,
+      'TS8099',
+      overtaken('C.bump()', 'g(s, C.bump())', 'C.v'),
+    );
+    bothRefuse(
+      `${head}@fragment export function fs(): vec4 {
+  let h: Op = sq;
+  const swap = (): f32 => { h = sq; return 0.; };
+  let k = 0.;
+  while (h(0., swap()) < 1. && k < 1.) { k += 1.; }
+  return vec4(k, n, 0., 1.);
+}`,
+      'TS8099',
+      overtaken('swap()', 'h(0., swap())', 'h'),
+    );
+  });
+  it('passes a const object by reference and refuses another one', () => {
+    const { result } = bothTake(`${head}class P { x: f32 = 1.; }
+function bump(p: P): f32 { p.x += 1.; return p.x; }
+type OpP = (p: P, b?: f32) => f32;
+@fragment export function fs(): vec4 {
+  const g: OpP = bump;
+  const p = new P();
+  let k = 0.;
+  while (g(p, f()) < 4. && k < 10.) { k += 1.; }
+  return vec4(k, p.x, n, 1.);
+}`);
+    for (const run of [compileModule, compileModuleJs])
+      expect(run(result.module).fns.fs!(), run.name).toEqual([2, 4, 3, 1]);
+    bothRefuse(
+      `${head}class P { x: f32 = 1.; }
+function read(p: P): f32 { return p.x; }
+type OpP = (p: P, b?: f32) => f32;
+@fragment export function fs(): vec4 {
+  const g: OpP = read;
+  let p = new P();
+  let k = 0.;
+  while (g(p, f()) < 4. && k < 3.) { k += 1.; }
+  return vec4(k, p.x, n, 1.);
+}`,
+      'TS8099',
+      '"p" passes an object to "g(p, f())", whose dropped argument runs first: in a loop\'s test that is supported only for a const so far (change 0162). Take the call out of the test.',
+    );
+  });
 });

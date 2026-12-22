@@ -5,7 +5,15 @@ import type { ShaderType } from '../../../core/ir/types.js';
 import { TS_CODES } from '../codes.js';
 import type { LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
-import { canRunAhead, hasEffect, isLiteralNode, refuseOvertaking } from './hoist-order.js';
+import { isOptional } from '../optional.js';
+import { isFunctionValue } from '../function-values/registry.js';
+import {
+  canRunAhead,
+  hasEffect,
+  isLiteralNode,
+  refuseCopiedObject,
+  refuseOvertaking,
+} from './hoist-order.js';
 import { requiredParamCount } from './param-defaults.js';
 import { pushDiag } from './push-diag.js';
 
@@ -16,6 +24,9 @@ export interface ElasticShape {
 
 export const isElastic = (shape: ElasticShape | undefined): boolean =>
   shape !== undefined && (shape.rest !== undefined || shape.omittable?.some(Boolean) === true);
+
+const isObject = (type: ShaderType): boolean =>
+  type.kind !== 'scalar' && !isFunctionValue(type) && !isOptional(type);
 
 export function takenArguments(
   written: readonly Expression[],
@@ -56,7 +67,11 @@ export function hoistedArguments(
   for (const [i, arg] of args.entries()) {
     const value = scope.lower.expression(arg, sourceFile, scope, diagnostics, want(i));
     if (value === undefined) return undefined;
-    out.push(i <= last && !isLiteralNode(arg) ? scope.hoistTemp('_arg', value) : value);
+    if (i > last || isLiteralNode(arg)) out.push(value);
+    else if (!scope.canHoist() && isObject(value.type)) {
+      if (refuseCopiedObject(arg, call, scope, sourceFile, diagnostics)) return undefined;
+      out.push(value);
+    } else out.push(scope.hoistTemp('_arg', value));
   }
   return out;
 }
