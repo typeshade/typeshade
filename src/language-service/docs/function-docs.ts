@@ -54,8 +54,8 @@ export const FUNCTION_DOCS: Readonly<Record<string, string>> = {
     'Refracts the incident vector `i` through a surface with normal `n` and ratio of indices `eta`; returns the zero vector on total internal reflection. Both vectors should be normalized.',
   faceForward:
     'Returns `n` if `dot(nref, i)` is negative, else `-n`: the normal that faces the incident vector. `faceforward` on GLSL.',
-  transpose: 'Returns the transpose of a `mat4`.',
-  determinant: 'Returns the determinant of a `mat4` as an `f32`.',
+  transpose: 'Returns the transpose of the matrix `m`.',
+  determinant: 'Returns the determinant of the matrix `m` as an `f32`.',
   ldexp:
     'Returns `x * 2^e`: an `f32` or float vector `x` with an `i32` or integer vector exponent `e` of the same shape. A bare literal exponent is an `i32`. Spelled through `intBitsToFloat` on GLSL ES 3.00, which has no `ldexp`.',
   quantizeToF16:
@@ -67,11 +67,11 @@ export const FUNCTION_DOCS: Readonly<Record<string, string>> = {
   textureBarrier:
     'Holds every invocation of the workgroup until all have arrived, ordering their writes to the TEXTURE address space. A statement, in a compute entry or a function it calls, in uniform control flow; not supported yet on the WebGL2 tier, where an entry that reaches a texture does not run as the pass program (Rule 8.24). Part of the `readonly_and_readwrite_storage_textures` WGSL language feature that `reflect().requiredLanguageFeatures` reports.',
   workgroupUniformLoad:
-    "Reads one value out of workgroup memory with a barrier on each side, so every invocation of the workgroup gets the same one. Takes a place in `workgroup<T>` memory, not storage, and returns its type. It cuts a phase on WebGL2 as a barrier does (Rule 8.24), and it carries a barrier's placement rules: a compute entry or a function it calls, in uniform control flow.",
+    "Reads one value out of workgroup memory with a barrier on each side, so every invocation of the workgroup gets the same one. Takes the place `w` in `workgroup<T>` memory, not storage, and returns its type. It cuts a phase on WebGL2 as a barrier does (Rule 8.24), and it carries a barrier's placement rules: a compute entry or a function it calls, in uniform control flow.",
   dot4U8Packed:
-    'Reads both `u32` arguments as four UNSIGNED bytes and sums the four products into a `u32`. Not supported yet on the WebGL2 tier: TypeShade emits no GLSL ES 3.00 form of it, so a module using it emits WGSL alone. The host should check `navigator.gpu.wgslLanguageFeatures` for `packed_4x8_integer_dot_product`, which `reflect().requiredLanguageFeatures` reports.',
+    'Reads `a` and `b`, both `u32`, as four UNSIGNED bytes and sums the four products into a `u32`. Not supported yet on the WebGL2 tier: TypeShade emits no GLSL ES 3.00 form of it, so a module using it emits WGSL alone. The host should check `navigator.gpu.wgslLanguageFeatures` for `packed_4x8_integer_dot_product`, which `reflect().requiredLanguageFeatures` reports.',
   dot4I8Packed:
-    'Reads both `u32` arguments as four SIGNED bytes and sums the four products into an `i32`, wrapping at 32 bits. Not supported yet on the WebGL2 tier, like `dot4U8Packed`.',
+    'Reads `a` and `b`, both `u32`, as four SIGNED bytes and sums the four products into an `i32`, wrapping at 32 bits. Not supported yet on the WebGL2 tier, like `dot4U8Packed`.',
   pack4xU8:
     'Packs the low byte of each component of the `vec4u` `e` into a `u32`, component 0 in the low byte. A component that does not fit is TRUNCATED, not clamped; `pack4xU8Clamp` saturates instead. Not supported yet on the WebGL2 tier.',
   pack4xI8:
@@ -103,19 +103,19 @@ export const FUNCTION_DOCS: Readonly<Record<string, string>> = {
   unpack2x16snorm:
     'Unpacks the two signed 16-bit halves of the `u32` `e` into a `vec2` of values in [-1, 1], the low 16 bits into component 0. `unpackSnorm2x16` on GLSL ES 3.00.',
   bitcast:
-    'Reads the same 32 bits as another type, each component of a vector the same way: `bitcast<u32>(x)` on an `f32`, `bitcast<f32>(x)` on a `u32`, `bitcast<vec4u>(v)` on a `vec4` and `bitcast<vec4>(w)` on a `vec4u`, `floatBitsToUint` / `uintBitsToFloat` on GLSL ES 3.00. It reinterprets, it does not convert; `u32(x)` is the conversion. A NaN or subnormal bit pattern has no portable answer, so keep an integer word in a `storage<array<u32>>` or `storage<array<vec4u>>` binding, not in the bits of an `f32`.',
+    'Reads the 32 bits of `e` as another type, each component of a vector the same way: `bitcast<u32>(x)` on an `f32`, `bitcast<f32>(x)` on a `u32`, `bitcast<vec4u>(v)` on a `vec4` and `bitcast<vec4>(w)` on a `vec4u`, `floatBitsToUint` / `uintBitsToFloat` on GLSL ES 3.00. It reinterprets, it does not convert; `u32(x)` is the conversion. A NaN or subnormal bit pattern has no portable answer, so keep an integer word in a `storage<array<u32>>` or `storage<array<vec4u>>` binding, not in the bits of an `f32`.',
   countOneBits:
-    'The number of 1 bits in each component of a `u32` or `i32` (or vector of them). A `_popcnt` helper on GLSL ES 3.00, which has no bit builtins.',
+    'The number of 1 bits in each component of `value`, a `u32` or `i32` (or vector of them). A `_popcnt` helper on GLSL ES 3.00, which has no bit builtins.',
   reverseBits:
-    'Reverses the 32 bits of each component of a `u32` or `i32` (or vector of them). A `_brev` helper on GLSL ES 3.00.',
+    'Reverses the 32 bits of each component of `value`, a `u32` or `i32` (or vector of them). A `_brev` helper on GLSL ES 3.00.',
   countLeadingZeros:
-    'The number of leading 0 bits in each component of a `u32` or `i32` (32 for zero). A `_clz` helper on GLSL ES 3.00.',
+    'The number of leading 0 bits in each component of `value`, a `u32` or `i32` (32 for zero). A `_clz` helper on GLSL ES 3.00.',
   countTrailingZeros:
-    'The number of trailing 0 bits in each component of a `u32` or `i32` (32 for zero). A `_ctz` helper on GLSL ES 3.00.',
+    'The number of trailing 0 bits in each component of `value`, a `u32` or `i32` (32 for zero). A `_ctz` helper on GLSL ES 3.00.',
   firstLeadingBit:
-    'The position of the most significant 1 bit of a `u32` (0xffffffff for zero), or of the most significant bit that differs from the sign bit of an `i32` (-1 for 0 and -1). A `_msb` helper on GLSL ES 3.00.',
+    'The position of the most significant 1 bit of `value`, a `u32` (0xffffffff for zero), or of the most significant bit that differs from the sign bit of `value`, an `i32` (-1 for 0 and -1). A `_msb` helper on GLSL ES 3.00.',
   firstTrailingBit:
-    'The position of the least significant 1 bit of a `u32` or `i32`, or all ones (0xffffffff / -1) for zero. A `_lsb` helper on GLSL ES 3.00.',
+    'The position of the least significant 1 bit of `value`, a `u32` or `i32`, or all ones (0xffffffff / -1) for zero. A `_lsb` helper on GLSL ES 3.00.',
   extractBits:
     'Extracts `count` bits of `e` starting at bit `offset`, sign-extended for an `i32`; the offset and count are clamped to the 32 bits as WGSL specifies. A `_xbits` helper on GLSL ES 3.00.',
   insertBits:
@@ -135,8 +135,8 @@ export const FUNCTION_DOCS: Readonly<Record<string, string>> = {
   dpdx: 'Returns the partial derivative of `x` with respect to the window x coordinate, componentwise over vectors. Fragment stage only (`dFdx` on GLSL); the CPU oracle returns zero.',
   dpdy: 'Returns the partial derivative of `x` with respect to the window y coordinate, componentwise over vectors. Fragment stage only (`dFdy` on GLSL); the CPU oracle returns zero.',
   fma: 'Returns `a * b + c`, componentwise over vectors. GLSL ES 3.00 has no `fma`, so the product and sum are inlined there.',
-  any: 'Whether any component of a vector of bools is true: `any(a < b)`. A scalar bool passes through. Over an array, write `xs.some((x) => ...)`.',
-  all: 'Whether every component of a vector of bools is true: `all(a === b)`. A scalar bool passes through. Over an array, write `xs.every((x) => ...)`.',
+  any: 'Whether any component of the vector of bools `v` is true: `any(a < b)`. A scalar bool passes through. Over an array, write `xs.some((x) => ...)`.',
+  all: 'Whether every component of the vector of bools `v` is true: `all(a === b)`. A scalar bool passes through. Over an array, write `xs.every((x) => ...)`.',
   zip: 'A fixed-size array built from the arrays `xs` and `ys` of one length, element by element: `zip(xs, ys, (a, b) => a * b)`. Unrolled into one call of `f` per element; the function may read the variables around it.',
   select:
     "Returns `trueValue` where `cond` is true and `falseValue` where it is false, in WGSL's argument order: the condition comes last. A call: `falseValue`, `trueValue` and `cond` are all evaluated, in that order. Write `cond ? trueValue : falseValue` to evaluate one arm.",
@@ -240,13 +240,13 @@ export const FUNCTION_DOCS: Readonly<Record<string, string>> = {
   smoothstep:
     'Applies Hermite interpolation between `edge0` and `edge1`, clamped to `[0, 1]`. Returns 0 when `x` is less than or equal to `edge0`, 1 when greater than or equal to `edge1`, and interpolates smoothly between. Componentwise over vectors.',
   length:
-    'Returns the length (magnitude) of a vector, computed as the square root of the sum of squared components.',
+    'Returns the length (magnitude) of the vector `v`, computed as the square root of the sum of squared components.',
   distance: 'Returns the Euclidean distance between `a` and `b`, computed as `length(a - b)`.',
-  dot: 'Returns the dot product of two vectors: the sum of products of corresponding components. Reduces a vector to a scalar.',
+  dot: 'Returns the dot product of the vectors `a` and `b`: the sum of products of corresponding components. Reduces a vector to a scalar.',
   cross:
-    'Computes the cross product of two `vec3` values, returning a `vec3`. Undefined for other vector shapes.',
+    'Computes the cross product of the `vec3` values `a` and `b`, returning a `vec3`. Undefined for other vector shapes.',
   normalize:
-    "Returns a unit vector in the same direction as the input, computed by dividing each component by the vector's length. For the zero vector the GPU result is undefined, and the CPU oracle returns NaN in each component. Also accepts `f64` operands.",
+    "Returns a unit vector in the same direction as `v`, computed by dividing each component by the vector's length. For the zero vector the GPU result is undefined, and the CPU oracle returns NaN in each component. Also accepts `f64` operands.",
   degrees: 'Converts `x` from radians to degrees, multiplying by 180/π.',
   radians: 'Converts `x` from degrees to radians, multiplying by π/180.',
   f32: 'Casts `value` to `f32` single-precision floating-point by inlining a literal value rounded to 32-bit precision. This is equivalent to `Math.fround(value)`.',
@@ -325,7 +325,7 @@ export const FUNCTION_DOCS: Readonly<Record<string, string>> = {
   vec4f64:
     'Builds a `vec4f64` from four `f64` scalars `x`, `y`, `z` and `w`, a `vec3f64` `xyz` and a scalar `w`, a `vec2f64` `xy` and two scalars `z` and `w`, or broadcasts the `f64` scalar `value`; emulated in software on both GPU targets.',
   array:
-    'Builds an `array<T, N>` from exactly N values of type T. Without type arguments, `array(v1, v2, ..., vN)` reads T and N off the values, as WGSL does; `array<T, N>(v1, ..., vN)` names them, and `array<T, N>()` is the zero value, every element the zero of its type. An array has the methods `map`, `forEach`, `some`, `every` and `reduce`, each a counted loop over its elements that calls the function it is handed with the element, its `i32` index and the array.',
+    'Builds an `array<T, N>` from exactly N `values` of type T. Without type arguments, `array(v1, v2, ..., vN)` reads T and N off the values, as WGSL does; `array<T, N>(v1, ..., vN)` names them, and `array<T, N>()` is the zero value, every element the zero of its type. An array has the methods `map`, `forEach`, `some`, `every` and `reduce`, each a counted loop over its elements that calls the function it is handed with the element, its `i32` index and the array.',
   fill: 'Creates an `array<T, N>` where every element is `value`; requires type arguments `fill<T, N>(value)`.',
   uniform:
     'Declares a uniform binding of type T, at the optional `slot` and `binding`; use `declare const name: uniform<T>` or `const name = uniform<T>()`.',
