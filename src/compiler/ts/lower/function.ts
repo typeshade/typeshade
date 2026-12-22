@@ -1656,6 +1656,7 @@ export function lowerSourceFunctions(
         vars,
         sourceFile,
       );
+      scope.setOwner(cf.stub);
       (cf.stub as { body: readonly Stmt[] }).body = [
         ...ctorPrologue(cf.receiver, scope, sourceFile, diagnostics),
         { s: 'return', expr: selfRef(cf.receiver.type, scope) },
