@@ -1,4 +1,4 @@
-import { factsOf, localWrites, addReads } from './purity.js';
+import { factsOf, localWrites, addReads, assignedWithoutDeclaration } from './purity.js';
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../../ir/nodes.js';
 import type { ShaderType } from '../../ir/types.js';
 import { rebuild, deepCopy } from './rebuild.js';
@@ -164,6 +164,12 @@ export function applyRewrite(
         }
       });
       renamer = new Renamer(new Map(), params);
+    }
+    for (const [n, type] of assignedWithoutDeclaration([...kept.values()])) {
+      if (renamer.locals.has(n)) continue;
+      const name = names.fresh(n);
+      hoisted.push({ s: 'var', name, type });
+      renamer.locals.set(n, varref(name, type));
     }
     for (let p = 0; p <= region.items.length; p++) {
       if (i === k) {

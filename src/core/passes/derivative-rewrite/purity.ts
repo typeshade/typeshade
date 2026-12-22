@@ -1,6 +1,7 @@
 import type { Expr, ModuleDecl, Stmt } from '../../ir/nodes.js';
+import type { ShaderType } from '../../ir/types.js';
 import { mapChildren } from '../../ir/visit.js';
-import { isAtomicIntrinsic, isKnownIntrinsic } from '../../intrinsics.js';
+import { isAtomicIntrinsic, isKnownIntrinsic, SUBGROUP_INTRINSICS } from '../../intrinsics.js';
 import { argAccess } from '../access.js';
 import { EFFECTFUL_INTRINSICS, SYNC_WRITE, fnReads, fnWrites } from '../effects.js';
 import { Refusal, refuse, type DerivativeRewriteReason } from './refusal.js';
@@ -24,10 +25,15 @@ export function factsOf(m: ModuleDecl): ModuleFacts {
 const isUserCall = (facts: ModuleFacts, c: Call): boolean =>
   c.declRef !== undefined || (facts.byName.has(c.fn) && !isKnownIntrinsic(c.fn));
 
+const TEXTURE_MEASURES: ReadonlySet<string> = new Set(['textureDimensions', 'textureNumLayers']);
+
+const isStorageTexture = (b: { readonly type: ShaderType }): boolean =>
+  b.type.kind === 'storage-texture';
+
 function checkMemory(facts: ModuleFacts, name: string): void {
   if (!facts.memory.has(name) || !facts.written.has(name)) return;
   const b = facts.m.bindings.find((x) => x.name === name);
-  if (b !== undefined && b.space !== 'storage') return;
+  if (b !== undefined && b.space !== 'storage' && !isStorageTexture(b)) return;
   refuse({ kind: 'memory', name });
 }
 
@@ -41,7 +47,8 @@ function checkPureCall(facts: ModuleFacts, name: string): void {
     if (f === undefined || f.params.some((p) => p.mode === 'inout')) refuse({ kind: 'other' });
     const w = fnWrites(facts.m).get(name);
     if (w !== undefined && w.size > 0) refuse({ kind: 'other' });
-    for (const r of fnReads(facts.m).get(name) ?? []) checkMemory(facts, r);
+    const textures = new Set(facts.m.bindings.filter(isStorageTexture).map((b) => b.name));
+    for (const r of fnReads(facts.m).get(name) ?? []) if (!textures.has(r)) checkMemory(facts, r);
     const stmt = (s: Stmt): void => {
       if (s.s === 'discard' || s.s === 'raw' || s.s === 'placeholder') refuse({ kind: 'other' });
       if (s.s === 'for' && s.counted?.trips === undefined) refuse({ kind: 'loop-trips' });
@@ -55,7 +62,14 @@ function checkPureCall(facts: ModuleFacts, name: string): void {
     walkExprs(f!.body, (e) => {
       if (e.op !== 'call') return;
       if (isUserCall(facts, e)) checkPureCall(facts, e.fn);
-      else checkIntrinsic(e.fn);
+      else {
+        checkIntrinsic(e.fn);
+        if (TEXTURE_MEASURES.has(e.fn)) return;
+        for (const a of e.args) {
+          const root = isStorageTexture(a) ? rootName(a) : undefined;
+          if (root !== undefined) checkMemory(facts, root);
+        }
+      }
     });
   } catch (e) {
     if (!(e instanceof Refusal)) throw e;
@@ -67,6 +81,7 @@ function checkPureCall(facts: ModuleFacts, name: string): void {
 
 function checkIntrinsic(fn: string): void {
   if (isAtomicIntrinsic(fn)) refuse({ kind: 'atomic' });
+  if (SUBGROUP_INTRINSICS.has(fn)) refuse({ kind: 'subgroup' });
   if (EFFECTFUL_INTRINSICS.has(fn)) refuse({ kind: 'other' });
 }
 
@@ -97,6 +112,23 @@ export function localWrites(facts: ModuleFacts, stmts: readonly Stmt[]): Set<str
   return out;
 }
 
+export function assignedWithoutDeclaration(stmts: readonly Stmt[]): Map<string, ShaderType> {
+  const declared = new Set<string>();
+  const assigned = new Map<string, ShaderType>();
+  const stmt = (s: Stmt): void => {
+    if (s.s === 'let' || s.s === 'var') declared.add(s.name);
+    if (s.s === 'assign' && s.target.op === 'varref') assigned.set(s.target.name, s.target.type);
+    if (s.s === 'for') {
+      stmt(s.init);
+      stmt(s.update);
+    }
+    for (const b of blocksOf(s)) b.forEach(stmt);
+  };
+  stmts.forEach(stmt);
+  for (const name of declared) assigned.delete(name);
+  return assigned;
+}
+
 export function addReads(facts: ModuleFacts, e: Expr, needs: Needs): void {
   const visit = (x: Expr): void => {
     switch (x.op) {
@@ -114,6 +146,7 @@ export function addReads(facts: ModuleFacts, e: Expr, needs: Needs): void {
         if (isUserCall(facts, x)) checkPureCall(facts, x.fn);
         else checkIntrinsic(x.fn);
         x.args.forEach((a, i) => {
+          if (TEXTURE_MEASURES.has(x.fn) && isStorageTexture(a)) return;
           if (!isUserCall(facts, x) && argAccess(x.fn, i) === 'length') {
             const r = rootName(a);
             if (r !== undefined && !facts.memory.has(r)) needs.locals.add(r);
