@@ -71,12 +71,22 @@ const STEP_LIMIT = 256;
 
 const BOUND_LIMIT = 32768;
 
-const COMPARES = new Set([
-  ts.SyntaxKind.LessThanToken,
-  ts.SyntaxKind.GreaterThanToken,
-  ts.SyntaxKind.LessThanEqualsToken,
-  ts.SyntaxKind.GreaterThanEqualsToken,
+const RISES_TO = new Map<ts.SyntaxKind, boolean>([
+  [ts.SyntaxKind.LessThanToken, true],
+  [ts.SyntaxKind.LessThanEqualsToken, true],
+  [ts.SyntaxKind.GreaterThanToken, false],
+  [ts.SyntaxKind.GreaterThanEqualsToken, false],
 ]);
+
+function rises(id: ts.Identifier): boolean {
+  const p = skipParenUp(id).parent;
+  const kind = ts.isBinaryExpression(p)
+    ? p.operatorToken.kind
+    : ts.isPrefixUnaryExpression(p) || ts.isPostfixUnaryExpression(p)
+      ? p.operator
+      : undefined;
+  return kind === ts.SyntaxKind.PlusPlusToken || kind === ts.SyntaxKind.PlusEqualsToken;
+}
 
 const isBound = (e: ts.Expression): boolean =>
   ts.isPrefixUnaryExpression(e)
@@ -87,10 +97,12 @@ function countsTo(loop: ts.ForStatement, id: ts.Identifier): boolean {
   const { condition, incrementor } = loop;
   if (incrementor === undefined || !inside(id, incrementor)) return false;
   if (condition === undefined || !ts.isBinaryExpression(condition)) return false;
-  if (!COMPARES.has(condition.operatorToken.kind)) return false;
+  const below = RISES_TO.get(condition.operatorToken.kind);
+  if (below === undefined) return false;
   const reads = (e: ts.Expression): boolean => ts.isIdentifier(e) && e.text === id.text;
   const { left, right } = condition;
-  return (reads(left) && isBound(right)) || (reads(right) && isBound(left));
+  if (reads(left)) return isBound(right) && below === rises(id);
+  return reads(right) && isBound(left) && below !== rises(id);
 }
 
 function repeatsBounded(id: ts.Identifier, scope: ts.Node): boolean {
@@ -114,10 +126,21 @@ export const replacedBy = (id: ts.Identifier): ts.Expression | undefined => {
     : undefined;
 };
 
+const stepsItself = (value: ts.Expression, name: string): boolean =>
+  ts.isBinaryExpression(value) &&
+  (value.operatorToken.kind === ts.SyntaxKind.PlusToken ||
+    value.operatorToken.kind === ts.SyntaxKind.MinusToken) &&
+  ts.isIdentifier(value.left) &&
+  value.left.text === name &&
+  isStep(value.right);
+
 function storeKind(id: ts.Identifier, uses: readonly ts.Identifier[]): Stores {
   if (!stores(id)) return 'none';
   const value = replacedBy(id);
-  if (value !== undefined) return uses.some((use) => inside(use, value)) ? 'other' : 'replaced';
+  if (value !== undefined) {
+    if (!uses.some((use) => inside(use, value))) return 'replaced';
+    return stepsItself(value, id.text) ? 'stepped' : 'other';
+  }
   const p = skipParenUp(id).parent;
   if (!ts.isBinaryExpression(p)) return writtenByPattern(id) ? 'other' : 'stepped';
   const op = p.operatorToken.kind;

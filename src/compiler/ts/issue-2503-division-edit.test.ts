@@ -279,6 +279,30 @@ describe('the value of a named edit is followed to every place that reads it (#2
     bothRefuse(program(`${C}let x = ${quotient};\n  ${rest}`), 'TS8003', division(quotient));
   });
 
+  it.each([
+    ['q = q + 1;\n  return (q / 2) | 0;', 'd / 1', 'let d = (2147483647|0);\n  '],
+    ['q++;\n  return (q % 7) | 0;', 'd / 1', 'let d = (2147483647|0);\n  '],
+    [
+      'for (; q > 0; q += 255) {\n    if (q > 20000000) {\n      break;\n    }\n  }\n  return i32(q);',
+      'd / -1294967296',
+      C,
+    ],
+  ])('names no edit where a later store leaves the exact range: %s', (rest, quotient, setup) => {
+    const { compiler, editor } = bothHalves(program(`${setup}let q = ${quotient};\n  ${rest}`));
+    expect(editor).toEqual(compiler);
+    expect(compiler).toContain(`typeshade TS8003: ${division(quotient)}`);
+  });
+
+  it('keeps the edit of a copy of a stepped variable that is stepped too', () => {
+    namesEdit([
+      `${C}let x = d / -1294967296;\n  x++;\n  let y = x;\n  y++;\n  return i32(y);`,
+      'd / -1294967296',
+      'f32(i32(d)) / -1294967296',
+      'i32',
+      3,
+    ]);
+  });
+
   it('keeps the edit of a variable whose later stores do not read it', () => {
     const exact = TS_D / 7;
     namesEdit([

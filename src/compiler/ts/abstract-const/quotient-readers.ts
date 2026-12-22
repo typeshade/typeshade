@@ -1,5 +1,5 @@
 import ts from 'typescript';
-import { functionNamed } from './callee-at.js';
+import { calleeAt } from './callee-at.js';
 import {
   combined,
   constant,
@@ -139,6 +139,7 @@ function unreadOf({ known, integerOver: _, exactLater: __, ...q }: Quotient): Qu
   return { ...q, wraps: q.wraps || differs };
 }
 
+const NEAR_ENOUGH = 1073741824;
 const ROOM = 4194304;
 const SMALLEST_STEP = 256;
 
@@ -150,6 +151,11 @@ function leavesRoom(value: number): boolean {
 
 function heldLater(q: Quotient, stores: Stores): Quotient {
   if (stores === 'none' || stores === 'replaced') return q;
+  if (stores === 'stepped' && q.exactLater === true) return q;
+  if (q.type !== 'f32' && q.known !== undefined) {
+    const near = stores === 'stepped' && Math.abs(q.known.gpu) <= NEAR_ENOUGH;
+    return { ...unreadOf(q), wraps: q.wraps || !near };
+  }
   const exact = q.type === 'f32' && settled(q) && q.known !== undefined;
   return stores === 'stepped' && exact && leavesRoom(q.known!.gpu)
     ? { ...unreadOf(q), exactLater: true }
@@ -217,6 +223,7 @@ export function readersAgree(
     if (!ARITHMETIC.has(op) && !(op === K.EqualsToken && heldIn(n) !== undefined)) {
       return assignmentAgrees(p, q, first);
     }
+    if (q.wraps && (op === K.SlashToken || op === K.PercentToken)) return false;
     if (op === K.SlashToken && (q.type === 'i32' || q.type === 'u32')) {
       const peer = other === undefined || !fits(q.type, other) ? runtime(q.type) : constant(other);
       const nonZero = (): boolean => first && provenNonZero(p.right);
@@ -268,7 +275,7 @@ export function readersAgree(
     if (callee === 'f32') return on(p, rounded(q));
     if (scalarOfTypeText(callee) === 'f32') return true;
     const index = p.arguments.indexOf(n as ts.Expression);
-    const fn = functionNamed(p.getSourceFile(), callee);
+    const fn = calleeAt(callee, p);
     if (fn !== undefined) {
       const param = fn.parameters[index];
       const written = param && writtenTypeText(param, p.getSourceFile());
@@ -290,7 +297,8 @@ export function readersAgree(
     }
     const whole = WHOLE.get(callee);
     if (whole === undefined) return settled(q) || (!JUMPS.has(callee) && on(p, unread));
-    if (q.known === undefined) return callee === 'abs' ? on(p, unread) : agrees(q);
+    if (q.known === undefined)
+      return callee === 'abs' ? on(p, q.exactLater ? q : unread) : agrees(q);
     const known = { ts: whole(q.known.ts), gpu: whole(q.known.gpu) };
     if (callee !== 'abs' && Math.fround(known.ts) !== Math.fround(known.gpu)) return false;
     return on(p, { ...q, known });
