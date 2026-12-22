@@ -53,11 +53,18 @@ function isAbstractFloat(e: Expr): boolean {
   }
 }
 
+const holdsF32 = (e: Expr): boolean =>
+  e.op !== 'lit' || !isF32(e.type) || Math.fround(e.value as number) === e.value;
+
+const roundsOnce = (e: Expr): boolean =>
+  e.op === 'call' && e.args.every((a) => a.op === 'lit' && holdsF32(a));
+
 function hasOneValue(e: Expr, reader: Reader): boolean {
   const [wide, narrow] = [Number, Math.fround].map(
     (round) => constValue(e, { consts: NO_CONSTS, round })?.[0],
   );
-  if (wide === undefined || narrow === undefined || wide !== wide) return false;
+  if (wide === undefined || narrow === undefined || wide !== wide)
+    return reader === 'rounds' && roundsOnce(e);
   const held = Math.fround(narrow);
   if (reader === 'rounds') return Object.is(Math.fround(wide), held);
   return Object.is(wide, held) && held <= LARGEST_CONVERTED[reader];

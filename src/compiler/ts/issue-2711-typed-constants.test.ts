@@ -82,6 +82,12 @@ describe('a declared f32 keeps its value where its literal moves into a use (#27
     );
   });
 
+  it('leaves one call over f32 values, whose result is rounded once', () => {
+    expect(emitted('return inverseSqrt(4.) + f;', 'O1', 'f32')).toBe(
+      'return (inverseSqrt(4.0) + f);',
+    );
+  });
+
   it('leaves a number with no written type at its exact value', () => {
     const body = 'const x = 16777217.; return i32(x - 16777216.);';
     expect(emitted(body)).toBe('return 1;');
