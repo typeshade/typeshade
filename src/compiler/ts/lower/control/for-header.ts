@@ -9,7 +9,8 @@ import { i32T, type ShaderType } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { LoweringScope } from '../../context.js';
 import { cloneIr, irNameOf } from '../../context.js';
-import { isIntScalar } from '../../lit-coerce.js';
+import { isIntScalar, markQuotientBinding } from '../../lit-coerce.js';
+import { readsRefusedQuotient } from '../../refused-quotient.js';
 import { mapTsTypeToShaderType } from '../../type-map.js';
 import { numericMismatch } from '../../numeric.js';
 import { withSpan } from '../../span.js';
@@ -205,7 +206,8 @@ export function lowerHeaderCounter(
     ts.isIdentifier(start.expression) &&
     ['i32', 'u32'].includes(start.expression.text) &&
     scope.resolveCallee(start.expression.text) === undefined;
-  if (!fromConstant && !conversion && (annotated !== undefined || !floatWritten)) {
+  const quotient = annotated === undefined && readsRefusedQuotient(init);
+  if (!fromConstant && !conversion && !quotient && (annotated !== undefined || !floatWritten)) {
     const hint =
       decl.type === undefined &&
       ts.isNumericLiteral(start) &&
@@ -243,6 +245,7 @@ export function lowerHeaderCounter(
     ...(fromConstant ? { carries: origin } : {}),
     ...(startValue !== undefined ? { inferred: startValue } : {}),
   });
+  if (quotient) markQuotientBinding(bound_);
   scope.recordDeclaration(sourceFile, decl.name, { name, kind: 'local', type, mutable: true });
   scope.bindDeclaration(decl, bound_);
   return { s: 'var', name: irNameOf(bound_), type, init };
