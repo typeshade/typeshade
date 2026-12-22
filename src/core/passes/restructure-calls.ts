@@ -16,15 +16,10 @@ import { bodyHasRaw, collectLocals, keyOf } from './opt/expr-utils.js';
 import { mapExpr } from './opt/ir-transform.js';
 import { fixpoint, LEVEL_PASSES } from './opt/optimize.js';
 import { memberFold } from './opt/member-fold.js';
+import { expansionPays, nodeCount } from './expansion-gain.js';
 import { scalarizeLocals } from './scalarize-locals.js';
 import { outlineRegions } from './outline-regions.js';
 import { connectLocalCalls } from './connect-local-calls.js';
-
-function count(f: FuncDecl): number {
-  let n = 0;
-  for (const s of f.body) eachStmtExpr(s, (e) => eachExpr(e, () => n++));
-  return n;
-}
 
 export function restructureCalls(m: ModuleDecl): ModuleDecl {
   if (!m.funcs.some((f) => stageOf(f) !== undefined) || m.funcs.some((f) => bodyHasRaw(f.body)))
@@ -71,7 +66,7 @@ export function restructureCalls(m: ModuleDecl): ModuleDecl {
         !f.opaque &&
         f.ret.kind !== 'void' &&
         !f.params.some((p) => p.mode === 'inout') &&
-        count(f) <= 800 &&
+        nodeCount(f) <= 800 &&
         !bodyHasEffectfulCall(f.body, writes) &&
         (writes.get(f.name)?.size ?? 0) === 0,
     );
@@ -161,7 +156,7 @@ export function restructureCalls(m: ModuleDecl): ModuleDecl {
           children.map((c) => c.expr),
         );
         body.push(...inlined.body.slice(0, -1));
-        nodes += count(f);
+        nodes += nodeCount(f);
         producers++;
         return { expr: inlined.ret!, key: `${f.name}(${children.map((c) => c.key).join(',')})` };
       }
@@ -184,7 +179,7 @@ export function restructureCalls(m: ModuleDecl): ModuleDecl {
     const key = `${root.name}(${children.map((c) => c.key).join(',')})`;
     const old = shared.get(key);
     if (old) return { ...call, fn: old.name, declRef: old, args };
-    nodes += count(root);
+    nodes += nodeCount(root);
     if (nodes > 1600 || copied + nodes > 6400 || created.length >= 8) return call;
     body.push(
       ...snapshot(
@@ -201,9 +196,10 @@ export function restructureCalls(m: ModuleDecl): ModuleDecl {
       inheritEffects(full, view);
       return fixpoint(view, [...LEVEL_PASSES.O1, memberFold]).funcs[0]!;
     };
+    const kept = optimized(false);
     const expanded = optimized(true);
-    const fn = count(expanded) > 2400 ? optimized(false) : expanded;
-    if (count(fn) > 2400) return call;
+    const fn = expansionPays(kept, expanded, scope) ? expanded : kept;
+    if (nodeCount(fn) > 2400) return call;
     shared.set(key, fn);
     created.push(fn);
     copied += nodes;
