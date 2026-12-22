@@ -1,19 +1,21 @@
-import type ts from 'typescript';
-import type { AbstractConst } from './types.js';
+import ts from 'typescript';
+import type { AbstractConst, IntegerRead } from './types.js';
 
-export function takeIntegerReads(
+const inLiteralMember = (read: IntegerRead): boolean =>
+  ts.findAncestor(read.node, (n) => ts.isObjectLiteralElement(n) && ts.isFunctionLike(n)) !==
+  undefined;
+
+export function shareIntegerReads(
   into: AbstractConst | undefined,
   from: AbstractConst | undefined,
-  within: ts.Node,
+  seen = new Set<AbstractConst>(),
 ): void {
-  if (into === undefined || from === undefined || into === from) return;
-  const inside = from.integerReads.filter(
-    (r) => r.node.pos >= within.pos && r.node.end <= within.end,
-  );
-  for (const read of inside) {
-    if (!into.integerReads.some((r) => r.node === read.node)) into.integerReads.push(read);
+  if (into === undefined || from === undefined || seen.has(into)) return;
+  seen.add(into);
+  if (into.integerReads !== from.integerReads) {
+    into.integerReads.push(...from.integerReads.filter(inLiteralMember));
+    from.integerReads = into.integerReads;
   }
-  for (const [i, source] of into.sources.entries()) {
-    takeIntegerReads(source, from.sources[i], within);
-  }
+  for (const [i, source] of into.sources.entries())
+    shareIntegerReads(source, from.sources[i], seen);
 }

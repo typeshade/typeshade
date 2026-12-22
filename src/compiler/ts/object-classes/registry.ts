@@ -1,6 +1,6 @@
 import type ts from 'typescript';
 import type { StructField } from '../../../core/ir/nodes.js';
-import { takeIntegerReads } from '../abstract-const/integer-reads.js';
+import { shareIntegerReads } from '../abstract-const/integer-reads.js';
 import type { ValueFacts } from '../binding-model.js';
 import { typeKey, type ShaderType } from '../../../core/ir/types.js';
 
@@ -48,11 +48,14 @@ export function knownLiteralClass(
   return entriesOf(known, sourceFile).get(node);
 }
 
-const cellTypes = (literal: LiteralClass): string =>
-  literal.captures.map((c) => (c.cell === undefined ? '' : `${c.field}:${typeKey(c.cell)}`)).join();
+const inferredCells = (literal: LiteralClass): string =>
+  literal.captures
+    .filter((c) => c.facts.inferred !== undefined)
+    .map((c) => (c.cell === undefined ? '' : `${c.field}:${typeKey(c.cell)}`))
+    .join();
 
 const sameShape = (a: LiteralClass, b: LiteralClass): boolean =>
-  cellTypes(a) === cellTypes(b) &&
+  inferredCells(a) === inferredCells(b) &&
   a.fields.length === b.fields.length &&
   a.fields.every(
     (f, i) => f.name === b.fields[i]!.name && typeKey(f.type) === typeKey(b.fields[i]!.type),
@@ -67,7 +70,7 @@ export function wantLiteralClass(
   if (have !== undefined && sameShape(have, wish)) {
     for (const c of wish.captures) {
       const before = have.captures.find((h) => h.decl === c.decl);
-      takeIntegerReads(c.facts.abstract, before?.facts.abstract, node);
+      shareIntegerReads(c.facts.abstract, before?.facts.abstract);
     }
     entriesOf(known, sourceFile).set(node, wish);
     return;
