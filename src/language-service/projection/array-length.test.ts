@@ -109,6 +109,25 @@ describe('the length keeps its own readings in the editor', () => {
     );
   });
 
+  it('quotes each of two lengths with one text, and a quote that is cut', () => {
+    const refilled = (length: string, name = 'b'): string =>
+      `const ${name} = new Float32Array(${length}).fill(1.).fill(1.);`;
+    for (const source of [
+      `"use typeshade";
+function f(): void { const n = 1; ${refilled('n')} }
+function g(): void { const n = 12; ${refilled('n')} }
+`,
+      inFunction(
+        `${refilled('LONG_CONSTANT_NAME')}\n  ${refilled('new Float32Array(N).length', 'c')}\n  return 1.;`,
+        'const LONG_CONSTANT_NAME = 12;',
+      ),
+    ]) {
+      const { compiler, editor } = bothHalves(source);
+      expect(compiler).toHaveLength(2);
+      expect(editor).toEqual(compiler);
+    }
+  });
+
   it('keeps the TypeScript error of a length that is no number', () => {
     const { editor } = bothHalves(
       inFunction('const xs = new Float32Array(yes);\n  return xs[i];', 'const yes = true;'),
@@ -141,11 +160,16 @@ describe('the length keeps its own readings in the editor', () => {
 
   it('offers no size as a completion inside the length', () => {
     const uri = 'a.shade.ts';
-    const source = inFunction('const xs = new Array(N).fill(0.5);\n  return xs[i];');
+    const source = inFunction(
+      'const xs = Array.from({ length: N }, (_, j) => f32(j));\n  return xs[i];',
+    );
     const service = createTypeshadeLanguageService();
     service.openDocument(uri, source);
-    const at = service.positionAt(uri, source.indexOf('Array(N') + 'Array(N'.length);
-    expect(service.getCompletions(uri, at).map((c) => c.label)).not.toContain('12');
+    const name = source.indexOf('length: N');
+    for (const at of [name + 1, name + 'length'.length, name + 'length: N'.length]) {
+      const offered = service.getCompletions(uri, service.positionAt(uri, at));
+      expect(offered.map((c) => c.label)).not.toContain('12');
+    }
   });
 
   it('names no element type, so Array.from takes any element', () => {

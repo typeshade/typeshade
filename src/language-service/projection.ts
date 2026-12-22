@@ -16,14 +16,14 @@ import {
   logicalBitwiseOperations,
   reduceCandidates,
 } from './projection/candidates.js';
+import type { LiteralInsertion } from './projection/inserted-text.js';
 import { computedLengthForms, lengthInsertions } from './projection/array-length.js';
 
 export interface Insertion {
   readonly at: number;
   readonly text: string;
   readonly leads?: boolean;
-  readonly literal?: { readonly upTo: number; readonly label: string };
-  readonly quote?: { readonly shown: string; readonly written: string };
+  readonly literal?: LiteralInsertion;
 }
 
 export type ErasedResult = 'shape' | 'bool';
@@ -159,7 +159,7 @@ export function planInsertions(text: string, fileName: string, imports?: ImportH
     lowered.get(`${node.getStart(sf)}:${node.getWidth(sf)}`) ?? undefined;
   const declaredType = (name: ts.Node): ShaderType | undefined =>
     byNameStart.get(name.getStart(sf)) ?? fieldTypes.get(name.getStart(sf));
-  out.push(...lengthInsertions(sf, typeOf, declaredType));
+  out.push(...lengthInsertions(sf, analysis.diagnostics, typeOf, declaredType));
   for (const call of reduceCandidates(sf)) {
     const type = typeOf(call);
     const spelled = type === undefined ? undefined : memberSpelling(type);

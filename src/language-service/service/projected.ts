@@ -1,5 +1,5 @@
 import { mapToOriginal, type ProjectionLookup } from '../projection.js';
-import { isInsertedLiteral, writtenQuotes } from '../projection/inserted-text.js';
+import { isInsertedLiteral, withWrittenSentences } from '../projection/inserted-text.js';
 import type { TypeshadePosition } from '../types.js';
 import type { TypeshadeLanguageService } from './types.js';
 
@@ -19,10 +19,7 @@ export function projected(
       const found = back(uri, inner.getDiagnostics(uri));
       return projection === undefined || projection.isIdentity
         ? found
-        : found.map((d) => ({
-            ...d,
-            message: writtenQuotes(d.message, projection.original, projection.insertions),
-          }));
+        : withWrittenSentences(found, projection.insertions);
     },
     getCompletions: (uri, position) => {
       const projection = lookup(uri);

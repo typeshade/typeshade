@@ -5,7 +5,9 @@ import {
   isArrayConstructorExpression,
   unparenthesized,
 } from '../../compiler/ts/lower/array-constructor/form.js';
+import type { TsCompilerDiagnostic } from '../../compiler/ts/diagnostic.js';
 import type { Insertion } from '../projection.js';
+import type { LiteralInsertion } from './inserted-text.js';
 
 type TypeOfNode = (node: ts.Node) => ShaderType | undefined;
 
@@ -44,27 +46,18 @@ export function computedLengthForms(sourceFile: ts.SourceFile): ts.Expression[] 
   return out;
 }
 
-function insertionsAround(length: ts.Expression, size: number): Insertion[] {
-  const written = length.getText();
-  const at = length.getStart();
+function insertionsAround(length: ts.Expression, literal: LiteralInsertion): Insertion[] {
   const isShorthand = ts.isShorthandPropertyAssignment(length.parent);
-  const upTo = length.getEnd();
-  const before = isShorthand ? `${written}: (` : '(';
-  const after = `) as ${String(size)}`;
+  const text = isShorthand ? `${length.getText()}: (` : '(';
   return [
-    {
-      at,
-      text: before,
-      leads: true,
-      literal: { upTo, label: String(size) },
-      quote: { shown: `${before}${written}${after}`, written },
-    },
-    { at: upTo, text: after },
+    { at: length.getStart(), text, leads: true, literal },
+    { at: length.getEnd(), text: `) as ${literal.label}` },
   ];
 }
 
 export function lengthInsertions(
   sourceFile: ts.SourceFile,
+  sentences: readonly TsCompilerDiagnostic[],
   loweredType: TypeOfNode,
   declaredType: TypeOfNode,
 ): Insertion[] {
@@ -74,6 +67,7 @@ export function lengthInsertions(
       sizeOf(loweredType(form)) ?? (name === undefined ? undefined : sizeOf(declaredType(name)));
     const length = constructedLength(form);
     if (size === undefined || length === undefined || isBool(loweredType(length))) return [];
-    return insertionsAround(length, size);
+    const range = { from: form.getStart(), upTo: form.getEnd() };
+    return insertionsAround(length, { label: String(size), ...range, sentences });
   });
 }
