@@ -18,6 +18,8 @@ const counter =
   '  return { n(): f32 { p.x += 1.; return p.x; } };\n}\n';
 const writer =
   'function four(p: P): f32 {\n  const o = { b(): void { p.x += 4.; } };\n  o.b();\n  return p.x;\n}\n';
+const lit =
+  'class Q { x: f32 = 1.; }\ninterface S { m(): f32 }\nfunction lit(q: Q): S { return { m(): f32 { return q.x; } }; }\n';
 
 describe('an object changed after an object literal captured it (issue #2554, Rule 8.17)', () => {
   const cases: readonly (readonly [form: string, value: number, body: string, before: string])[] = [
@@ -227,6 +229,13 @@ describe('an object changed after an object literal captured it (issue #2554, Ru
       'return new Scene().go();',
       `${P}${made}class Scene {\n  p: P = new P();\n  s: S;\n  constructor() { this.s = mk(this.p); }\n` +
         '  go(): f32 { return this.s.m(); }\n}\n',
+    ],
+    [
+      'before the literal, by a method that gives its object back',
+      3,
+      'const p = new Chain();\np.set(3.);\nreturn over(p).m();',
+      'class Chain {\n  x: f32 = 1.;\n  set(v: f32): Chain { this.x = v; return this; }\n}\n' +
+        'interface S { m(): f32 }\nfunction over(p: Chain): S { return { m(): f32 { return p.x; } }; }\n',
     ],
     [
       'by a new object in its place',
@@ -465,7 +474,7 @@ describe('a capture that a copy or a cell cannot follow is refused (issue #2554,
     ],
     [
       'a field initializer takes a module object',
-      elsewhere.replaceAll('"p"', '"w"'),
+      outlives.replaceAll('"p"', '"w"'),
       'g = new P();\nconst w = new W();\nconst o = { m(): f32 { return w.p.x; } };\ng.x = 5.;\n' +
         'return o.m();',
       `${P}let g: P;\nclass W { p: P = g; }\n`,
@@ -510,6 +519,28 @@ describe('a capture that a copy or a cell cannot follow is refused (issue #2554,
       outlives,
       'const w = new Two();\nconst s = mk(w.a);\n[w.a, w.b] = [w.b, w.a];\nw.b.x = 5.;\nreturn s.m();',
       `${P}${made}class Two {\n  a: P = new P();\n  b: P = new P();\n}\n`,
+    ],
+    [
+      'an object that holds it goes to another object',
+      outlives.replaceAll('"p"', '"q"'),
+      'const h = new Hold();\nconst s = lit(h.q);\nconst w = new Wrap(h);\nw.h.q.x = 5.;\nreturn s.m();',
+      `${lit}class Hold { q: Q = new Q(); }\n` +
+        'class Wrap {\n  h: Hold;\n  constructor(h: Hold) { this.h = h; }\n}\n',
+    ],
+    [
+      'a callee puts it in an object of its own',
+      outlives.replaceAll('"p"', '"q"'),
+      'const h = new Hold();\nconst s = lit(h.q);\ntake(h);\nreturn s.m();',
+      `${lit}class Hold { q: Q = new Q(); }\nclass Other { q: Q = new Q(); }\n` +
+        'function change(h: Hold, o: Other): void { [h.q, o.q] = [o.q, h.q]; }\n' +
+        'function take(h: Hold): void {\n  const o = new Other();\n  change(h, o);\n  o.q.x = 5.;\n}\n',
+    ],
+    [
+      'a method of a literal gives it back',
+      [outlives.replaceAll('"p"', '"q"'), outlives.replaceAll('"p"', '"q"')],
+      'const q = new Q();\nconst g = getter(q);\nconst s = lit(g.get());\nq.x = 5.;\nreturn s.m();',
+      `${lit}interface G { get(): Q }\n` +
+        'function getter(q: Q): G { return { get(): Q { return q; } }; }\n',
     ],
     [
       'the literal is kept in a module variable',

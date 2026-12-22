@@ -1,6 +1,6 @@
 import type { Expr, Stmt } from '../../../core/ir/nodes.js';
 import { typeKey } from '../../../core/ir/types.js';
-import { eachStmtExpr, mapChildren } from '../../../core/ir/visit.js';
+import { mapChildren } from '../../../core/ir/visit.js';
 import { celledIn } from '../function-values/cells/registry.js';
 import { writtenPlaces } from './call-writes.js';
 import type { FlowAnswer, FlowQuestion, CapturedObject } from './flow-question.js';
@@ -8,20 +8,16 @@ import {
   BUILT,
   ELSEWHERE,
   FRESH,
-  SHARED,
   NONE,
   STALE_BY_NAME,
   STALE_OTHERWISE,
-  isMark,
   isSame,
   join,
-  shared,
   worse,
   type Level,
   type State,
 } from './flow-state.js';
 import { keepsAnArgument } from './kept-argument.js';
-import { isStructOrArray } from './sole-name.js';
 import { ownStorage, paramsOf, placeOf, type Place } from './written-while-held.js';
 
 type Call = Expr & { readonly op: 'call' };
@@ -109,23 +105,16 @@ class Flow {
     const { object, isOtherWrite } = this.q;
     if (place.root !== undefined && place.root === object.name) {
       if (object.isInCell) return NONE;
-      if (touches(place, object)) return STALE_BY_NAME;
-      return this.q.mayMeet(place) ? STALE_OTHERWISE : NONE;
+      return touches(place, object) ? STALE_BY_NAME : NONE;
     }
-    if (!isOtherWrite(place)) return NONE;
-    const { root } = place;
-    const isAlone =
-      root !== undefined &&
-      this.state?.has(shared(root)) !== true &&
-      this.q.isNewHere(this.q.f, root);
-    return isAlone ? NONE : STALE_OTHERWISE;
+    return isOtherWrite(place) ? STALE_OTHERWISE : NONE;
   }
 
   private write(kind: Level): void {
     if (kind === NONE || this.state === undefined) return;
     for (const t of this.temps) if (t.level !== NONE) t.level = worse(t.level, kind);
     for (const [name, level] of this.state) {
-      if (isMark(name)) continue;
+      if (name === BUILT) continue;
       if (name === ELSEWHERE) this.use(kind);
       this.state.set(name, worse(level, kind));
     }
@@ -133,8 +122,7 @@ class Flow {
 
   private forget(): void {
     if (!this.q.object.isSole) return;
-    for (const [name, level] of this.state ?? [])
-      if (level === FRESH && !name.startsWith(SHARED)) this.state?.delete(name);
+    for (const [name, level] of this.state ?? []) if (level === FRESH) this.state?.delete(name);
   }
 
   private place(e: Expr): void {
@@ -161,7 +149,6 @@ class Flow {
     const isOwn = root === object.name;
     if (this.isSplit() && (isOwn ? !object.isInCell : this.q.isOtherRead(place, typeKey(e.type))))
       this.use(isOwn ? STALE_BY_NAME : STALE_OTHERWISE);
-    if (isStructOrArray(e.type)) this.state?.set(shared(root), FRESH);
     if (!canHold(e.type)) return NONE;
     const level = this.state?.get(root) ?? NONE;
     this.use(level);
@@ -290,7 +277,6 @@ class Flow {
   private declare(name: string, expr: Expr | undefined): void {
     const level = expr === undefined ? NONE : this.value(expr);
     if (name === this.q.object.name) this.forget();
-    this.state?.delete(shared(name));
     this.replace(name, level);
   }
 
@@ -312,7 +298,8 @@ class Flow {
     else if (s.s === 'switch') this.pick(s);
     else if (s.s === 'break' || s.s === 'continue') this.jump(s.s);
     else if (s.s === 'discard') this.state = undefined;
-    else eachStmtExpr(s, (e) => void this.value(e));
+    else if (s.s === 'call') this.value(s.expr);
+    else this.use(STALE_OTHERWISE);
   }
 
   private choose(s: Stmt & { readonly s: 'if' }): void {
