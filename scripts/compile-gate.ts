@@ -113,6 +113,8 @@
 // are, on both compilers and on both tiers that draw, with the varying that shares an entry
 // parameter's name linked across the two stages. Their instrument is the unfixed text, which
 // Tint and ANGLE refused when it was measured (the pull request of #1010), and the cut arm.
+// Two programs of the same list hold declarations of two kinds that get one emitted name (#2577):
+// Tint said `redeclaration of 'A_K'` and ANGLE `'A_K' : redefinition` before the plan respelled one.
 //
 // THE OPEN-LOOP LEG (change 0136, Rules 7.5, 8.19, 13.3). A `for` that is not counted is an open
 // loop, and an entry that writes no return type returns what its body says. The examples hold
@@ -1206,6 +1208,59 @@ const SHADOWED_CALL_CLASS = `class Voice {
 }`;
 
 const SHADOWED_CALL_SOURCES: readonly { readonly id: string; readonly source: string }[] = [
+  {
+    id: 'shared-name/a function beside a constant of a namespace and one beside a static field',
+    source: shadowedCallSource({
+      declarations: `namespace A {
+  export const K: f32 = 2.;
+}
+class B {
+  static t: f32 = 3.;
+}
+function A_K(y: f32): f32 {
+  let s = 0.;
+  for (let i = 0; i < 3; i++) { s += y * f32(i); }
+  return s;
+}
+function B_t(y: f32): f32 {
+  let s = 1.;
+  for (let i = 0; i < 3; i++) { s *= y + f32(i); }
+  return s;
+}`,
+      fragment: `@fragment export function fs(uv: location<0, vec2>): vec4 {
+  B.t = B.t + uv.x;
+  return vec4(A.K + A_K(uv.x), B.t + B_t(uv.y), 0., 1.);
+}`,
+    }),
+  },
+  {
+    id: 'shared-name/a class beside a function and a class beside a constant',
+    source: shadowedCallSource({
+      declarations: `class A_K {
+  v: f32 = 9.;
+}
+namespace A {
+  export function K(y: f32): f32 {
+    let s = 0.;
+    for (let i = 0; i < 3; i++) { s += y * f32(i); }
+    return s;
+  }
+}
+namespace B {
+  export class K {
+    v: f32 = 4.;
+  }
+}
+const B_K: f32 = 5.;`,
+      fragment: `@fragment export function fs(uv: location<0, vec2>): vec4 {
+  const a = new A_K();
+  const b = new B.K();
+  a.v += uv.x;
+  b.v += uv.y;
+  return vec4(a.v + A.K(uv.x), b.v + B_K, 0., 1.);
+}`,
+    }),
+  },
   {
     id: 'shadowed-call/helper parameter',
     source: shadowedCallSource({
