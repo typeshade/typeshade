@@ -1,11 +1,10 @@
 import ts from 'typescript';
-import { calleeAt } from './callee-at.js';
 import { arrivals, enclosingFunction } from './known-value/arrival.js';
-import { KnownValues, type Call, type ValueReads } from './known-value/known-value.js';
-import { decisionOf } from './known-value/bound.js';
+import { KnownValues, type ValueReads } from './known-value/known-value.js';
+import { callsOf, type Call } from './known-value/calls.js';
+import { decisionOf } from './known-value/run-time.js';
 import { usesOf } from './known-value/stores.js';
 import { holdsMinimum, truth } from './known-value/value.js';
-import { identifiersNamed } from './syntax-lookup.js';
 import { skipParenNodes } from './written-syntax.js';
 
 export type MinimumReads = ValueReads;
@@ -13,29 +12,14 @@ export type MinimumReads = ValueReads;
 const DEPTH = 16;
 const CONTEXTS = 256;
 
-function callsOf(fn: ts.SignatureDeclaration): readonly ts.CallExpression[] {
-  const named = ts.isFunctionDeclaration(fn)
-    ? fn.name
-    : ts.isVariableDeclaration(fn.parent)
-      ? fn.parent.name
-      : undefined;
-  if (named === undefined || !ts.isIdentifier(named)) return [];
-  return identifiersNamed(fn.getSourceFile(), named.text).flatMap((id) => {
-    const p = id.parent;
-    return ts.isCallExpression(p) &&
-      p.expression === id &&
-      p.questionDotToken === undefined &&
-      calleeAt(named.text, id, Infinity) === fn
-      ? [p]
-      : [];
-  });
-}
-
 const calledFrom = (call: Call | undefined, outermost: Call): Call =>
   call === undefined ? outermost : { ...call, from: calledFrom(call.from, outermost) };
 
 const inChain = (call: Call | undefined, fn: ts.Node | undefined): boolean =>
   call !== undefined && (call.fn === fn || inChain(call.from, fn));
+
+const outermostSite = (call: Call | undefined): ts.Node | undefined =>
+  call?.from === undefined ? call?.site : outermostSite(call.from);
 
 type Reached = 'always' | 'sometimes' | 'never';
 
@@ -56,7 +40,7 @@ function reached(
   if (call?.fn === fn) up = [reached(call.site, call.from, values)];
   else if (enclosingFunction(fn) !== undefined) {
     const sites = callsOf(fn);
-    up = (sites.length === 0 ? [fn] : sites).map((at) => reached(at, call, values, inside));
+    up = sites.length === 0 ? ['sometimes'] : sites.map((at) => reached(at, call, values, inside));
   }
   if (up.every((r) => r === 'never')) return 'never';
   return here?.always === true && up.includes('always') ? 'always' : 'sometimes';
@@ -86,12 +70,14 @@ export function provesI32Minimum(arg: ts.Expression, reads: MinimumReads): boole
   const pending: (Call | undefined)[] = [undefined];
   for (let i = 0; i < pending.length; i++) {
     const call = pending[i];
+    let callees = values.freeIn(arg, call);
     if (minimumIn(arg, call, values)) {
       const r = reached(arg, call, values);
       if (r === 'always' || (r === 'sometimes' && call === undefined && isDirect(arg))) return true;
-      continue;
+      const outermost = enclosingFunction(outermostSite(call) ?? arg);
+      callees = new Set(r === 'sometimes' && outermost !== undefined ? [outermost] : []);
     }
-    for (const fn of values.freeIn(arg, call)) {
+    for (const fn of callees) {
       for (const site of callsOf(fn)) {
         const from = enclosingFunction(site);
         if (pending.length >= CONTEXTS || from === fn || inChain(call, from)) continue;

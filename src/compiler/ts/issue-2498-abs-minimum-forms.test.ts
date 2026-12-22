@@ -127,7 +127,7 @@ const REFUSED: readonly Refused[] = [
   ['a bit operator', 'return f32(abs((k | 0) ^ 0));', '(k | 0) ^ 0'],
   [
     'a sum after a loop that a run-time value breaks',
-    'let s = 0;\n  for (let i = 0; i < 3; i++) {\n    if (i > ii) {\n      break;\n    }\n    s += 1;\n  }\n  return f32(abs(k + 0)) + f32(s);',
+    'let s = 0;\n  for (let i = 0; i < 3; i++) {\n    if (ii > 3) {\n      break;\n    }\n    s += 1;\n  }\n  return f32(abs(k + 0)) + f32(s);',
     'k + 0',
   ],
   [
@@ -306,6 +306,72 @@ const TAKEN: readonly Taken[] = [
     'return f32(abs(i32(ii > 0 ? -2147483647 : -2147483647) - 1));',
     Math.fround(2147483647),
   ],
+  [
+    'a parameter behind a constant condition that is false',
+    'return f32(g(k));',
+    5,
+    'const LEVEL = 1;\nfunction g(p: i32): i32 {\n  if (LEVEL > 2) {\n    return abs(p);\n  }\n  return 5;\n}',
+  ],
+  [
+    'a parameter behind an f32 constant condition that is false',
+    'return f32(g(k));',
+    5,
+    'const S: f32 = 0.5;\nfunction g(p: i32): i32 {\n  if (S > 1.) {\n    return abs(p);\n  }\n  return 5;\n}',
+  ],
+  [
+    'a parameter in a switch clause that a constant never takes',
+    'return f32(g(k));',
+    5,
+    'const MODE: i32 = 1;\nfunction g(p: i32): i32 {\n  switch (MODE) {\n    case 0: {\n      return abs(p);\n    }\n    default: {\n      return 5;\n    }\n  }\n}',
+  ],
+  [
+    'a parameter behind a literal argument that turns the abs off',
+    'return f32(g(k, 0.5));',
+    5,
+    'function g(p: i32, q: f32): i32 {\n  if (q > 1.) {\n    return abs(p);\n  }\n  return 5;\n}',
+  ],
+  [
+    'a parameter in a loop that has no turn',
+    'return f32(g(k));',
+    0,
+    'function g(p: i32): i32 {\n  let s = 0;\n  for (let i = 0; i < 0; i++) {\n    s += abs(p);\n  }\n  return s;\n}',
+  ],
+  [
+    'a parameter behind a counter that the loop never reaches',
+    'return f32(g(k));',
+    0,
+    'function g(p: i32): i32 {\n  for (let i = 0; i < 2; i++) {\n    if (i == 5) {\n      return abs(p);\n    }\n  }\n  return 0;\n}',
+  ],
+  [
+    'a parameter behind a flag that a function stores in an array',
+    'return f32(g(k));',
+    0,
+    `${LOW}\nfunction mark(o: array<i32, 2>, p: i32): void {\n  if (low(p)) {\n    o[0] = 1;\n  }\n}\nfunction g(p: i32): i32 {\n  const o: array<i32, 2> = [0, 0];\n  mark(o, p);\n  if (o[0] > 0) {\n    return 0;\n  }\n  return abs(p);\n}`,
+  ],
+  [
+    'a parameter behind a counter that a guard moves',
+    'return f32(g(k));',
+    0,
+    `${LOW}\nfunction g(p: i32): i32 {\n  for (let i: i32 = 0; i < 4; i++) {\n    if (low(p)) {\n      i = 9;\n    }\n    if (i < 5) {\n      return abs(p);\n    }\n  }\n  return 0;\n}`,
+  ],
+  [
+    'a parameter that a nested function reads behind its own parameter',
+    'return f32(g(k));',
+    0,
+    `${LOW}\nfunction g(p: i32): i32 {\n  const q = (z: bool): i32 => (z ? 0 : abs(p));\n  return q(low(p));\n}`,
+  ],
+  [
+    'a written minimum behind a guard that a function reads',
+    'return f32(g(-2147483648));',
+    0,
+    `${LOW}\nfunction g(p: i32): i32 {\n  if (low(p)) {\n    return 0;\n  }\n  return abs(p - 0);\n}`,
+  ],
+  [
+    'a parameter in a callback after a guard',
+    'return f32(g(k));',
+    0,
+    'function g(p: i32): i32 {\n  const a: array<i32, 2> = [1, 2];\n  const q = (x: i32): i32 => abs(p) + x;\n  if (p == -2147483648) {\n    return 0;\n  }\n  return a.map(q)[0];\n}',
+  ],
 ];
 
 describe('abs of a proven i32 minimum is refused where one reading of the value proves it (issue 2498)', () => {
@@ -329,6 +395,15 @@ describe('abs of a proven i32 minimum is refused where one reading of the value 
     for (const [body, helpers] of cases) {
       expect(valuesAt(program(body, helpers), [-9, 7, 1.5])).toEqual(LEVELS.map(() => -MOST));
     }
+  });
+
+  it('refuses the direct abs after a chain of names too long to read', () => {
+    const chain = Array.from({ length: 202 }, (_, i) => `let k${i + 1} = k${i};`).join('\n  ');
+    bothRefuse(
+      program(`${K}let k0 = k;\n  ${chain}\n  let z: i32 = abs(k202);\n  return f32(abs(k8));`),
+      'TS8003',
+      NO_EDIT('k8'),
+    );
   });
 
   it('reads a chain of 300 stores with one walk of the function', () => {

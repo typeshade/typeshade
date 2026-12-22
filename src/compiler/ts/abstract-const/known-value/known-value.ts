@@ -1,6 +1,7 @@
 import ts from 'typescript';
 import { calleeAt } from '../callee-at.js';
 import type { Reading } from '../reading.js';
+import { walkDeclarationOf } from '../walk-declaration.js';
 import {
   COMPOUND_BASE,
   constantTree,
@@ -10,6 +11,7 @@ import {
   writtenResultText,
 } from '../written-syntax.js';
 import { arrivals, enclosingFunction } from './arrival.js';
+import { givenTo, type Call } from './calls.js';
 import { usesOf, type Held, type Store, type Uses } from './stores.js';
 import {
   binaryValue,
@@ -34,12 +36,6 @@ export interface ValueReads {
   readonly writtenTypeText: (d: Held, sf: ts.SourceFile) => string | undefined;
 }
 
-export interface Call {
-  readonly fn: ts.SignatureDeclaration;
-  readonly site: ts.CallExpression;
-  readonly from: Call | undefined;
-}
-
 const STEPS = 20000;
 const DEPTH = 200;
 const undecided = (): 'free' => 'free';
@@ -56,11 +52,6 @@ const holdsBits = (x: Reading, n: ts.Expression): boolean =>
   x.u32 >= I32_MINIMUM &&
   x.u32 <= (x.tree || writtenNumber(n) !== undefined ? 4294967295 : 2147483647);
 
-export interface Given {
-  readonly e?: ts.Expression | undefined;
-  readonly call: Call | undefined;
-}
-
 interface Read {
   readonly value: Value;
   readonly free: Set<ts.SignatureDeclaration>;
@@ -73,12 +64,14 @@ export class KnownValues {
   private readonly uses = new Map<Held, Uses>();
   private readonly noCall = {};
   private steps = 0;
+  private cut = false;
   private depth = 0;
 
   constructor(private readonly reads: ValueReads) {}
 
   begin(): void {
     this.steps = 0;
+    this.cut = false;
   }
 
   freeIn(e: ts.Expression, call: Call | undefined): ReadonlySet<ts.SignatureDeclaration> {
@@ -95,7 +88,10 @@ export class KnownValues {
       known.free.forEach((f) => this.free.add(f));
       return known.value;
     }
-    if (++this.steps > STEPS || this.depth > DEPTH) return undefined;
+    if (++this.steps > STEPS || this.depth > DEPTH) {
+      this.cut = true;
+      return undefined;
+    }
     const outer = this.free;
     const free = (this.free = new Set());
     byNode.set(n, { value: undefined, free });
@@ -104,7 +100,8 @@ export class KnownValues {
     this.depth--;
     const rounds = isScalar(v) && v.kind === 'number' && Math.fround(v.bits) !== v.bits;
     const value = rounds && !this.written(n) ? undefined : v;
-    byNode.set(n, { value, free });
+    if (this.cut) byNode.delete(n);
+    else byNode.set(n, { value, free });
     free.forEach((f) => outer.add(f));
     this.free = outer;
     return value;
@@ -275,27 +272,31 @@ export class KnownValues {
       : heldAs(writtenKind(f.type!), v);
   }
 
-  given(p: ts.ParameterDeclaration, call: Call | undefined): Given | undefined {
-    let frame = call;
-    while (frame !== undefined && frame.fn !== p.parent) frame = frame.from;
-    if (frame === undefined) return undefined;
-    const args = frame.site.arguments;
-    if (p.dotDotDotToken !== undefined || args.some(ts.isSpreadElement))
-      return { call: frame.from };
-    const e = args[frame.fn.parameters.indexOf(p)];
-    return e === undefined ? { e: p.initializer, call } : { e, call: frame.from };
+  declared(id: ts.Identifier): boolean {
+    return this.reads.declarationOf(id.text, id) !== undefined;
   }
+
+  heldBy(id: ts.Identifier): Held | undefined {
+    const d = this.resolve(id.text, id);
+    return d !== undefined &&
+      (ts.isVariableDeclaration(d) || ts.isParameter(d)) &&
+      ts.isIdentifier(d.name)
+      ? (d as Held)
+      : undefined;
+  }
+
+  private readonly resolve = (name: string, at: ts.Node): ts.Node | undefined =>
+    this.reads.declarationOf(name, at) ?? walkDeclarationOf(name, at);
 
   usesOf(d: Held): Uses {
     let known = this.uses.get(d);
-    if (known === undefined) this.uses.set(d, (known = usesOf(d, this.reads.declarationOf)));
+    if (known === undefined) this.uses.set(d, (known = usesOf(d, this.resolve)));
     return known;
   }
 
   private named(id: ts.Identifier, call: Call | undefined): Value {
-    const d = this.reads.declarationOf(id.text, id);
-    if (d === undefined || !(ts.isVariableDeclaration(d) || ts.isParameter(d))) return undefined;
-    if (!ts.isIdentifier(d.name)) return undefined;
+    const d = this.heldBy(id);
+    if (d === undefined) return undefined;
     const { stores, shared } = this.usesOf(d);
     const v = stores.length === 0 ? this.initial(d, call) : this.afterStores(d, stores, id, call);
     return shared && isTuple(v) && v.of === 'array' ? undefined : v;
@@ -377,7 +378,7 @@ export class KnownValues {
     if (!ts.isParameter(d)) {
       return d.initializer === undefined ? undefined : this.asHeld(d, this.at(d.initializer, call));
     }
-    const given = this.given(d, call);
+    const given = givenTo(d, call);
     if (given === undefined) this.free.add(d.parent);
     return given?.e === undefined ? undefined : this.asHeld(d, this.at(given.e, given.call));
   }

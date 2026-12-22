@@ -116,7 +116,8 @@ export function binaryValue(k: ts.SyntaxKind, a: Value, b: Value): Value {
 export function compared(k: ts.SyntaxKind, a: Value, b: Value): boolean | undefined {
   if (!isScalar(a) || !isScalar(b)) return undefined;
   const kind = commonKind(a.kind, b.kind);
-  if (kind === undefined || kind === 'bool' || kind === 'number') return undefined;
+  if (kind === undefined || kind === 'bool') return undefined;
+  if (kind === 'number' && (a.bits < 0 || b.bits < 0)) return undefined;
   const [x, y] = kind === 'u32' ? [a.bits >>> 0, b.bits >>> 0] : [a.bits, b.bits];
   switch (k) {
     case ts.SyntaxKind.EqualsEqualsToken:
