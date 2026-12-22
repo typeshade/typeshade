@@ -1,81 +1,18 @@
 // Verifies: Rule 8.17
-import ts from 'typescript';
 import { describe, expect, it } from 'bun:test';
 import { bothHalves, bothTake } from '../../testing/both-halves.js';
-import { emitGlslModule } from '../../core/backends/glsl.js';
-import { emitModule, emitModuleAt, lowerWgsl } from '../../core/backends/wgsl.js';
-import type { ModuleDecl } from '../../core/ir/index.js';
-import { compileModule, type CpuValue } from '../../core/oracle.js';
-import { lowerKernelGl } from '../../core/passes/kernel-lower.js';
-import { lowerKernelPruned } from '../../core/passes/kernel-prune.js';
-import { proveKernels } from '../../core/passes/parallel-loop.js';
-import { copy, runKernelPlan } from '../../core/testing/kernel-plan.js';
-
-const LEVELS = ['O0', 'O1', 'O2'] as const;
-
-type Arrays = readonly CpuValue[];
-
-const program = (body: string): string => `"use typeshade";\n${body}\n`;
-const zeros = (n: number): CpuValue => new Array<number>(n).fill(0) as unknown as CpuValue;
-const ramp = (n: number, by: number): CpuValue =>
-  Array.from({ length: n }, (_, i) => ((i * 7) % 11) * by - 2) as unknown as CpuValue;
-
-function typescriptArrays(source: string, args: Arrays): Arrays {
-  const js = ts.transpileModule(source, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-  }).outputText;
-  const exports: Record<string, (...a: unknown[]) => unknown> = {};
-  new Function('exports', 'f32', 'u32', 'i32', js)(
-    exports,
-    Math.fround,
-    (v: number) => v >>> 0,
-    (v: number) => v | 0,
-  );
-  const values = args.map(copy);
-  exports['f']!(...values);
-  return values;
-}
-
-function cpuArrays(m: ModuleDecl, args: Arrays): Arrays {
-  const values = args.map(copy);
-  compileModule(m, { precision: 'f32' }).fns['f']!(...values);
-  return values;
-}
-
-function kernelPlan(m: ModuleDecl) {
-  const f = m.funcs.find((x) => x.name === 'f')!;
-  const proof = proveKernels(m).find((p) => p.fn === 'f')!;
-  const plan = lowerKernelPruned(f, m, proof);
-  if ('noGpu' in plan) throw new Error(plan.noGpu);
-  return { f, proof, plan };
-}
-
-const takesRuntimeArray = (m: ModuleDecl): string[] =>
-  m.funcs
-    .filter((f) => f.params.some((p) => p.type.kind === 'array' && p.type.size === undefined))
-    .map((f) => f.name);
-
-function agrees(body: string, args: Arrays): ModuleDecl {
-  const source = program(body);
-  const m = bothTake(source).result.module;
-  const want = typescriptArrays(source, args);
-  expect(cpuArrays(m, args)).toEqual(want);
-  const { plan } = kernelPlan(m);
-  for (const level of LEVELS) {
-    const module = lowerWgsl(plan.module, level);
-    expect(takesRuntimeArray(module), level).toEqual([]);
-    expect(runKernelPlan(m, 'f', { ...plan, module }, args).arrays, level).toEqual(want);
-    expect(emitModuleAt(plan.module, level), level).not.toMatch(/fn [^{]*: array<[^,>]*>[,)]/);
-  }
-  return m;
-}
-
-function glslOf(m: ModuleDecl): string {
-  const { f, proof } = kernelPlan(m);
-  const gl = lowerKernelGl(f, m, proof);
-  if ('noWebgl2' in gl) throw new Error(gl.noWebgl2);
-  return emitGlslModule(gl.loops[0]!.module, 'fragment');
-}
+import {
+  agrees,
+  cpuArrays,
+  glslOf,
+  kernelPlan,
+  program,
+  ramp,
+  typescriptArrays,
+  zeros,
+} from '../../testing/kernel-agreement.js';
+import { emitModule, emitModuleAt } from '../../core/backends/wgsl.js';
+import type { CpuValue } from '../../core/oracle.js';
 
 describe('a closure of a kernel function reads an array parameter (issue #1244)', () => {
   it('gives the value of TypeScript for a closure with a loop, at every level', () => {

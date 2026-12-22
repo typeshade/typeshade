@@ -19,7 +19,7 @@ import {
   exportedConstantNames,
   markExportedConstants,
 } from './abstract-const.js';
-import { withoutKernelLoops } from './lower/kernel-methods.js';
+import { lowerFunctionsWithKernelLoops } from './lower/kernel-closures.js';
 import ts from 'typescript';
 import type {
   BindingDecl,
@@ -39,7 +39,6 @@ import { settleLargeZeros } from './large-zero/settle.js';
 import { kernelLoopDiagnostics } from './kernel-loops.js';
 import { arrayLimitDiagnostics } from './array-limits/module-check.js';
 import { findUseTypeshadeDirective, hasUseTypeshadeDirective, USE_TYPESHADE } from './directive.js';
-import { lowerSourceFunctions } from './lower/function.js';
 import { settleAll, settleLoweredStorageAccess } from './tagged/settle.js';
 import { withCapNotes } from './source-file/cap-notes.js';
 import { applyCells } from './function-values/cells/apply.js';
@@ -312,17 +311,15 @@ function compileOnePass(options: ProgramOptions, sourceFile: ts.SourceFile): Pro
   );
   reportCrossDeclarationCollisions(sourceFile, diagnostics, consts, bindings, overrides, vars);
   vars = separateModuleVars(sourceFile, vars, [...consts, ...bindings, ...overrides]);
-  const funcs = withoutKernelLoops(
-    lowerSourceFunctions(
-      sourceFile,
-      diagnostics,
-      consts,
-      bindings,
-      structs,
-      symbols,
-      overrides,
-      vars,
-    ),
+  const funcs = lowerFunctionsWithKernelLoops(
+    sourceFile,
+    diagnostics,
+    consts,
+    bindings,
+    structs,
+    symbols,
+    overrides,
+    vars,
   );
   vars = [...vars, ...applyCells(sourceFile, funcs, diagnostics)];
   giveEntryLocations(sourceFile, diagnostics, structs, funcs);

@@ -1,6 +1,7 @@
 // Implements: Rule 8.22 (docs/language-design.md; traced in reqs/).
 
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
+import type { SourceSpan } from '../../../core/ir/span.js';
 import { mapChildren, mapStmtExpr } from '../../../core/ir/visit.js';
 import { KERNEL_LOOPS } from './array-methods/loop-limits.js';
 
@@ -20,6 +21,7 @@ export function withoutKernelLoops(funcs: readonly FuncDecl[]): FuncDecl[] {
 export interface KernelInlineGap {
   readonly fn: string;
   readonly why: 'return' | 'header';
+  readonly at?: SourceSpan | undefined;
 }
 
 export function inlineKernelMethods(
@@ -175,7 +177,7 @@ function written(
   const lead = last?.s === 'return' ? fn.body.slice(0, -1) : fn.body;
   const fresh = c.fresh;
   if (lead.some(returns)) {
-    c.gaps.push({ fn: fn.name, why: 'return' });
+    c.gaps.push({ fn: fn.name, why: 'return', at: call.span });
     return undefined;
   }
   const assigned = assignedNames(fn.body);

@@ -1,0 +1,105 @@
+// Verifies: Rule 8.17
+import { describe, expect, it } from 'bun:test';
+import { bothHalves, bothRefuse } from '../../testing/both-halves.js';
+import {
+  agrees,
+  cpuArrays,
+  glslOf,
+  program,
+  ramp,
+  typescriptArrays,
+  zeros,
+} from '../../testing/kernel-agreement.js';
+
+const kernel = (body: string, params = 'out: array<f32>, xs: array<f32>'): string =>
+  `export function f(${params}) {
+  for (let i: u32 = 0; i < out.length; i++) {
+    ${body}
+  }
+}`;
+const args = [zeros(5), ramp(9, 0.5)];
+
+describe('an array method on a captured array in a closure of a kernel function (issue #2664)', () => {
+  const forms: readonly (readonly [string, string])[] = [
+    ['reduce', 'const g = (): f32 => xs.reduce((a, x) => a + x, 0.);'],
+    ['some', 'const g = (): f32 => (xs.some((x) => x > 2.) ? 1. : 0.);'],
+    ['every', 'const g = (): f32 => (xs.every((x) => x > -9.) ? 1. : 0.);'],
+    ['includes', 'const g = (): f32 => (xs.includes(1.5) ? 1. : 0.);'],
+    ['indexOf', 'const g = (): f32 => f32(xs.indexOf(1.5));'],
+    ['lastIndexOf', 'const g = (): f32 => f32(xs.lastIndexOf(1.5));'],
+    ['findIndex', 'const g = (): f32 => f32(xs.findIndex((x) => x > 1.));'],
+    ['findLastIndex', 'const g = (): f32 => f32(xs.findLastIndex((x) => x > 1.));'],
+    ['forEach', 'const g = (): f32 => { let s = 0.; xs.forEach((x) => { s += x; }); return s; };'],
+  ];
+  it.each(forms)('gives the value of TypeScript for %s, on every tier', (_name, closure) => {
+    const m = agrees(kernel(`${closure} out[i] = g() + f32(i);`), args);
+    expect(glslOf(m)).toContain('_length0');
+  });
+
+  it('keeps the methods of nested closures over two arrays apart', () => {
+    agrees(
+      kernel(
+        `const total = (k: f32): f32 => {
+      const inner = (): f32 => ys.reduce((a, x) => a + x, k);
+      return xs.reduce((a, x) => a + x, 0.) * inner();
+    };
+    out[i] = total(f32(i)) + ys.reduce((a, x) => a + x, 0.);`,
+        'out: array<f32>, xs: array<f32>, ys: array<f32>',
+      ),
+      [...args, ramp(4, 0.25)],
+    );
+  });
+
+  it('writes a captured local through the function that the method is handed', () => {
+    const source = program(
+      kernel(`let sum = 0.;
+    const add = () => { xs.forEach((x) => { sum += x; }); };
+    add();
+    add();
+    out[i] = sum;`),
+    );
+    const { result, compiler, editor } = bothHalves(source);
+    expect([...compiler, ...editor]).toEqual([]);
+    expect(cpuArrays(result.module, args)).toEqual(typescriptArrays(source, args));
+  });
+
+  it('sees a fill of the captured array as a write, and runs the loop on the CPU tier', () => {
+    const source = program(kernel('const g = () => { xs.fill(2.); }; g(); out[i] = 1.;'));
+    const { result, editor } = bothHalves(source);
+    const said =
+      'This loop runs on the CPU because line 4 writes "xs", an element two iterations can ' +
+      'share. Write at an index made from "i".';
+    expect(result.diagnostics.map((d) => `${d.code} ${d.message}`)).toEqual([`TS8070 ${said}`]);
+    expect(editor).toEqual([`typeshade TS8070: ${said}`]);
+    expect(cpuArrays(result.module, args)).toEqual(typescriptArrays(source, args));
+  });
+
+  it('refuses a function that returns from inside its body, in both halves', () => {
+    bothRefuse(
+      program(
+        kernel(
+          'const g = (): f32 => xs.reduce((a, x) => { if (x > 1.) { return a; } return a + x; }, 0.); out[i] = g();',
+        ),
+      ),
+      'TS8099',
+      'A method on an array that a local function captures hands its elements to a function that ' +
+        'returns from inside its body, which is not supported yet: end it with one return.',
+    );
+  });
+
+  it("refuses a method in a loop's header, in both halves", () => {
+    bothRefuse(
+      program(
+        kernel(`const g = (): f32 => {
+      let s = 0.;
+      for (let j: i32 = 0; j < xs.indexOf(1.5); j++) { s += 1.; }
+      return s;
+    };
+    out[i] = g();`),
+      ),
+      'TS8099',
+      "A method on an array that a local function captures is called in a loop's header, where it " +
+        'would run on every iteration. Read it into a const before the loop.',
+    );
+  });
+});
