@@ -111,6 +111,19 @@ const FORMS: readonly (readonly [string, string, (m: Memory) => void])[] = [
     'vs[i] += vec2(1., 2.);',
     (m) => put(m, ['vs', 1], [4, 6]),
   ],
+  [
+    'a matrix product into a vector element',
+    'vs[i] *= mat2x2(1., 2., 3., 4.);',
+    (m) => put(m, ['vs', 1], [11, 25]),
+  ],
+  [
+    'matrix products into fields',
+    'items[i].v *= mat2x2(1., 2., 3., 4.); items[i].m *= mat2x2(1., 2., 3., 4.);',
+    (m) => {
+      put(m, ['items', 1, 'v'], [65, 151]);
+      put(m, ['items', 1, 'm'], [20, 40, 60, 80]);
+    },
+  ],
   ['a component through an element', 'vs[i].x = 5.;', (m) => put(m, ['vs', 1, 0], 5)],
   [
     'a compound assignment through an element',

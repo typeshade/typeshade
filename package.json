@@ -117,6 +117,7 @@
     "docs:refs": "bun scripts/doc-refs.ts",
     "docs:impact": "bun scripts/doc-impact.ts",
     "precommit": "bun scripts/precommit.ts",
+    "pr:checks": "bun scripts/pr-checks.ts",
     "hooks:install": "bun scripts/install-hooks.ts",
     "changes:check": "bun scripts/changes.ts",
     "move:check": "node --experimental-transform-types --disable-warning=ExperimentalWarning --import ./scripts/node/register.mjs scripts/move-purity.ts",

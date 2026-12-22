@@ -2,20 +2,17 @@ import { checkOrThrow, isCheckCall } from '../check-message.js';
 import { consoleArgs, consoleTableRows, type ConsoleMethod } from '../console.js';
 import type { Expr, FuncDecl, ModuleDecl, ShaderType, Stmt } from '../ir/index.js';
 import type { SourceSpan } from '../ir/span.js';
+import { compoundValue } from '../ir/compound-value.js';
 import { parameterLocalsOf } from '../ir/parameter-locals.js';
 import {
   type CpuValue,
   fieldIndex,
   isArr,
-  applyBin,
   BUILTINS,
   GPU_STUBS,
   zeroOf,
-  matVecShaped,
   matTransposeShaped,
   matColumn,
-  matMulShaped,
-  vecMatShaped,
   f32ToU32Sat,
   f32ToI32Sat,
   numKindOf,
@@ -43,6 +40,7 @@ import type { StepFrame, StepCtx, Step, Signal } from './interp/types.js';
 import { rootName, whole, markStub } from './interp/stub-marks.js';
 import { setSlot, setColumn, isMemoryRoot } from './interp/memory-writes.js';
 import { elementStep, locateStep } from './interp/located-step.js';
+import { binaryValue } from '../cpu-runtime/binary-value.js';
 import { fieldOf, placeAt } from '../cpu-runtime/located.js';
 import { declaredTypes } from './interp/declared-types.js';
 import {
@@ -97,26 +95,7 @@ export function* evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: StepCtx): St
     case 'binop': {
       const av = yield* evalExpr(e.a, env, ctx);
       const bv = yield* evalExpr(e.b, env, ctx);
-      if (
-        e.bop === '*' &&
-        e.a.type.kind === 'mat' &&
-        (e.b.type.kind === 'vec' || e.b.type.kind === 'vec64')
-      ) {
-        return matVecShaped(av as number[], bv as number[], e.a.type.cols, e.a.type.rows);
-      }
-      if (e.bop === '*' && e.a.type.kind === 'mat' && e.b.type.kind === 'mat') {
-        return matMulShaped(
-          av as number[],
-          bv as number[],
-          e.a.type.cols,
-          e.a.type.rows,
-          e.b.type.cols,
-        );
-      }
-      if (e.bop === '*' && e.a.type.kind === 'vec' && e.b.type.kind === 'mat') {
-        return vecMatShaped(av as number[], bv as number[], e.b.type.cols, e.b.type.rows);
-      }
-      return applyBin(e.bop, av, bv, numKindOf(e.type));
+      return binaryValue(e, av, bv);
     }
     case 'unop': {
       const a = yield* evalExpr(e.a, env, ctx);
@@ -466,9 +445,8 @@ export function* execBody(
         const before = ctx.stubHits;
         const place = yield* refOf(s.target, env, ctx);
         const cur = whole(s.target) ? yield* evalExpr(s.target, env, ctx) : place.get();
-        const kind = numKindOf(s.target.type);
         const rhs = yield* evalExpr(s.expr, env, ctx);
-        place.set(applyBin(s.bop, cur, rhs, kind));
+        place.set(binaryValue(compoundValue(s), cur, rhs));
         markStub(frame, rootName(s.target), ctx.stubHits > before, whole(s.target));
         break;
       }
