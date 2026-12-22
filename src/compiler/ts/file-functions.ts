@@ -89,6 +89,7 @@ export function noteCaptures(
 }
 
 export function copyCaptures(file: FileFunctions, from: string, to: string): void {
+  nestView(file, to, from);
   const keys = file.captures.get(from);
   if (keys === undefined) return;
   file.captures.set(to, keys);

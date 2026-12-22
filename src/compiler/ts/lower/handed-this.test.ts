@@ -82,6 +82,15 @@ describe('a method takes a function that reads the this of its caller (Rules 8.1
         ),
       ],
       [
+        'and a local function of two inferred result types calls it',
+        9,
+        inMethod(
+          '    return this.k(() => this.x);',
+          '  k(g: () => f32): f32 {\n    const z = () => g() > 3. ? 1 : 2;\n' +
+            '    const a: f32 = z();\n    const b: i32 = z();\n    return a + f32(b) + this.x;\n  }\n',
+        ),
+      ],
+      [
         'and hands it to a function of the file beside a write',
         42,
         'function ap(h: () => void): void { h(); h(); }\n' +
