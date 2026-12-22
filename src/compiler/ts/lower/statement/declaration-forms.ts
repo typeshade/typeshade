@@ -11,6 +11,7 @@ import { withSpan } from '../../span.js';
 import { TS_CODES } from '../../codes.js';
 import { pushDiag } from '../push-diag.js';
 import { defineLocal } from './define-local.js';
+import { emittedCallee } from '../../emitted-callee.js';
 
 export function buildsFreshValue(init: ts.Expression, lowered: Expr): boolean {
   return lowered.op === 'construct' || isNewObject(init, init.getSourceFile(), lowered.type);
@@ -46,7 +47,7 @@ export function lowerSuperCall(
     );
     return undefined;
   }
-  const decl = scope.resolveCallee(sup.fn);
+  const decl = emittedCallee(scope, sup.fn);
   if (!decl) {
     if (scope.declarationRefused(sup.fn)) return undefined;
     pushDiag(
