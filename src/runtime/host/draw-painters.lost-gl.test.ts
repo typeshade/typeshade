@@ -98,6 +98,25 @@ describe('a call-layer draw on a WebGL2 context that is lost and restored (#2718
     await expect((async () => painter.paint(ENTRY, CPU, FRAME))()).rejects.toThrow(LOST);
   });
 
+  it('refuses the draw in the same words when the canvas is multisampled (#2717)', async () => {
+    let lost = false;
+    const alive = (): true | null => (lost ? null : true);
+    const fake = fakeGl({
+      parameters: { SAMPLES: 4 },
+      returns: {
+        getShaderParameter: alive,
+        getProgramParameter: alive,
+        drawArraysInstanced: () => {
+          lost = true;
+          fake.lose();
+        },
+      },
+    });
+    const painter = webgl2Painter(fake.gl);
+    await painter.prepare(ENTRY, CPU);
+    await expect((async () => painter.paint(ENTRY, CPU, FRAME))()).rejects.toThrow(LOST);
+  });
+
   it('gives the error of its pass to the caller, and the state back to the host, with no copy to the canvas (#2743)', async () => {
     const fake = fakeGl({
       returns: {

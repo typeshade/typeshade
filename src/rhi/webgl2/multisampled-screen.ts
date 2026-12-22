@@ -24,6 +24,7 @@ const OFF = [
 
 export function drawToMultisampledScreen(s: GlState): void {
   const gl = s.gl;
+  if (gl.isContextLost()) return;
   const { tex, w, h } = s.screen();
   const on = OFF.filter((name) => gl.isEnabled(gl[name]));
   const viewport = gl.getParameter(gl.VIEWPORT) as Int32Array;
