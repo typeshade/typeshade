@@ -1327,7 +1327,7 @@ export class ProgramImpl implements Program {
     if (p === undefined) {
       this.#checkPipelineLimits([e]);
       const shape = this.shapeOf([e]);
-      p = this.device
+      const gpu = this.device
         .createComputePipeline({
           layouts: shape.layouts,
           module: this.shaderModule(),
@@ -1336,14 +1336,12 @@ export class ProgramImpl implements Program {
             ? { constants: wgslConstants(this.manifest, constants.values) }
             : {}),
         })
-        .then(
-          (gpu) => withResolve(this, e, shape, gpu, workgroupShape),
-          (err: unknown) => {
-            throw new Error(
-              `The compute pipeline of "${e.name}"${at(e)} could not be created: ${messageOf(err)}`,
-            );
-          },
-        );
+        .catch((err: unknown) => {
+          throw new Error(
+            `The compute pipeline of "${e.name}"${at(e)} could not be created: ${messageOf(err)}`,
+          );
+        });
+      p = computePipelineOf(this, e, shape, gpu, workgroupShape);
       p = cacheUnlessRejected(this.#pipelines, key, p);
     }
     return p as Promise<ComputePipeline>;
@@ -1365,14 +1363,13 @@ export class ProgramImpl implements Program {
     let p = this.#pipelines.get(key) as Promise<ComputePipelineImpl> | undefined;
     if (p === undefined) {
       const shape = this.shapeOf([e]);
-      p = this.device
-        .createComputePipeline({
-          layouts: shape.layouts,
-          module: this.shaderModule(),
-          entryPoint: e.emitted,
-          ...(constants !== undefined ? { constants } : {}),
-        })
-        .then((gpu) => withResolve(this, e, shape, gpu, e.workgroupSize ?? [1, 1, 1]));
+      const gpu = this.device.createComputePipeline({
+        layouts: shape.layouts,
+        module: this.shaderModule(),
+        entryPoint: e.emitted,
+        ...(constants !== undefined ? { constants } : {}),
+      });
+      p = computePipelineOf(this, e, shape, gpu, e.workgroupSize ?? [1, 1, 1]);
       p = cacheUnlessRejected(this.#pipelines, key, p);
     }
     return p;
@@ -1622,9 +1619,10 @@ export class ProgramImpl implements Program {
 const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
 import { CallBuffer, CallWords } from './program/call-values.js';
-import { ComputePipelineImpl, withResolve } from './program/compute-pipeline.js';
+import type { ComputePipelineImpl } from './program/compute-pipeline.js';
+import { computePipelineOf } from './program/compute-load.js';
 
-export { ComputePipelineImpl };
+export type { ComputePipelineImpl };
 
 export { CallBuffer, CallWords };
 
