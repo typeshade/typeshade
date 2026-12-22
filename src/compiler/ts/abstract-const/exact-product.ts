@@ -139,7 +139,11 @@ export const incongruentBesideTyped = (
   );
 
 export const congruentPair = (k: ts.SyntaxKind, a: Reading, b: Reading): Reading =>
-  k === ts.SyntaxKind.AsteriskToken && !productStaysExact(a, b) ? INCONGRUENT : CONGRUENT;
+  k === ts.SyntaxKind.AsteriskToken && !productStaysExact(a, b)
+    ? INCONGRUENT
+    : a.alone === true || b.alone === true
+      ? UNPROVEN
+      : CONGRUENT;
 
 export function withoutUnverifiedEdit<T extends { readonly readings: object }>(
   info: T,

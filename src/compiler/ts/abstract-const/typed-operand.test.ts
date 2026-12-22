@@ -57,6 +57,8 @@ const unproven = (subject: string, operator: string, remedy = ''): string =>
 
 const convert = (subject: string): string => ` Write "i32(${subject})" for the i32 value.`;
 
+const ROUNDED = 'for (let i = 0; i < 23; i++) { b = b + b + 1; }\n  ';
+
 const refused: readonly (readonly [string, string, string])[] = [
   ['a + j', `${PAST}let b = a + j;\n  return f32(b % 3);`, unproven('b', '%', convert('b'))],
   ['a * j', `${PAST}return f32(a * j);`, unproven('a * j', 'f32()', convert('a * j'))],
@@ -65,6 +67,21 @@ const refused: readonly (readonly [string, string, string])[] = [
     'a sum over the result',
     `${PAST}let b = a | j;\n  b = b + b;\n  return f32(b % 3);`,
     unproven('b', '%', convert('b')),
+  ],
+  [
+    'a sum over a shifted tree that TypeScript rounds, then |',
+    `let a = 1 << 30;\n  let b = a << j;\n  ${ROUNDED}return f32(b | j);`,
+    unproven('b | j', 'f32()', convert('b | j')),
+  ],
+  [
+    'a sum over the result that TypeScript rounds, then |',
+    `${PAST}let b = a | j;\n  ${ROUNDED}return f32((b | j) % 3);`,
+    unproven('b | j', '%', convert('b | j')),
+  ],
+  [
+    'a shift by a sum over the result that TypeScript rounds',
+    `${PAST}let b = a | j;\n  ${ROUNDED}return f32(-j << b);`,
+    unproven('-j << b', 'f32()', convert('-j << b')),
   ],
   [
     'a product that TypeScript rounds, then |',

@@ -12,6 +12,7 @@ export interface Reading {
   readonly signed?: boolean;
   readonly agreeing?: boolean;
   readonly bound?: number;
+  readonly alone?: boolean;
   readonly reassigned?: boolean;
   readonly picks: readonly (readonly [ts.Node, string])[];
 }
@@ -21,6 +22,7 @@ export const UNPROVEN: Reading = { u32: NaN, ts: NaN, tree: true, unproven: true
 export const CONGRUENT: Reading = { ...UNPROVEN, congruent: true };
 export const INCONGRUENT: Reading = { ...UNPROVEN, incongruent: true };
 export const AGREEING: Reading = { u32: NaN, ts: NaN, tree: true, agreeing: true, picks: [] };
+export const AGREEING_ALONE: Reading = { ...AGREEING, alone: true };
 
 export const exactSigned = (x: Reading): boolean => x.signed === true && x.u32 === x.ts;
 
@@ -44,7 +46,7 @@ export const READING_STEP_LIMIT = 100000;
 
 export function readingValue(x: Reading): string {
   if (x.congruent === true) return 'c';
-  if (x.agreeing === true) return `a${String(x.bound ?? '')}`;
+  if (x.agreeing === true) return `a${String(x.bound ?? '')}${x.alone === true ? 'o' : ''}`;
   const kind = x.signed === true ? 's' : x.tree ? 1 : 0;
   return x.unknown
     ? '?'
