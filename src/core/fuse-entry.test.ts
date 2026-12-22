@@ -763,14 +763,14 @@ describe('a fused group computes what its calls compute, bit for bit', () => {
     }
   });
 
-  it('emits no function that takes an array for a closure fused over two arrays (#1244)', () => {
+  it('hands a closure fused over two arrays a pointer to each (#1244)', () => {
     const ch = FUSED.find((x) => x.title.startsWith('a closure that reads its array'))!;
     const { module } = together(ch.steps, ch.init).fused;
     for (const level of ['O0', 'O1', 'O2'] as const) {
       const wgsl = emitModuleAt(module, level);
-      expect(wgsl, level).toMatch(/fn windowed_near_\(k: u32\)/);
-      expect(wgsl, level).toMatch(/fn windowed_near_\d\(k: u32\)/);
-      expect(wgsl, level).not.toMatch(/fn [^{]*array</);
+      expect(wgsl, level).toMatch(/fn windowed_near_\(x: ptr<storage, array<f32>, read>, k: u32\)/);
+      const reads = new Set([...wgsl.matchAll(/windowed_near_\(&(\w+),/g)].map((m) => m[1]));
+      expect(reads.size, level).toBe(2);
     }
   });
 

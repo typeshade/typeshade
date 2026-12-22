@@ -103,6 +103,12 @@
 // programs of `ENTRY_WRAPPER_SOURCES` are judged as examples are, on both compilers, and the
 // leg's instrument is the old spelling `main__impl`, which ANGLE must refuse.
 //
+// THE MOVED-LOCAL LEG (change 0199, Rule 8.28). On GLSL ES 3.00 a struct or array local that a
+// call takes as a place is a module-scope variable under a compiler name, and the callees read it
+// by that name. The programs of `MOVED_LOCAL_SOURCES` are the proposal's representative program
+// and three whose moved name would have met a varying, a writer's global or a callee's copy; they
+// are judged as examples are, on both compilers.
+//
 // THE SHADOWED-CALL LEG (#1010, Rule 3.2). The module emits `Voice.shift(3)` as the call
 // `Voice_shift(3u)`, and a parameter or a local may have that name. Both writers print a call by
 // the bare name of its function, so Tint said `cannot use parameter 'Voice_shift' as call target`
@@ -1123,6 +1129,72 @@ const ENTRY_WRAPPER_SOURCES: readonly { readonly id: string; readonly source: st
     source: discardEndedSource(body),
   })),
 ];
+
+const MOVED_LOCAL_ACC = `class Acc {
+  v: array<f32, 16>;
+  add(i: u32, x: f32) { this.v[i] = this.v[i] + x; }
+  sum(): f32 { let s = 0.; for (let i: u32 = 0; i < 16; i++) s += this.v[i]; return s; }
+}`;
+
+const MOVED_LOCAL_SOURCES: readonly { readonly id: string; readonly source: string }[] = [
+  {
+    id: 'moved-local/the program of change 0199',
+    source: `"use typeshade";
+${MOVED_LOCAL_ACC}
+interface VsOut { pos: builtin<"position">; uv: location<0, vec2>; }
+@vertex export function vs(vi: builtin<"vertex_index">): VsOut {
+  return { pos: vec4(0., 0., 0., 1.), uv: vec2(0., 0.) };
+}
+@fragment export function fs(p: builtin<"position">): location<0, vec4> {
+  const acc = new Acc();
+  for (let i: u32 = 0; i < 32; i++) acc.add(i % 16, f32(i) * p.x);
+  return vec4(acc.sum(), 0., 0., 1.);
+}`,
+  },
+  {
+    id: 'moved-local/a varying of the moved name',
+    source: `"use typeshade";
+${MOVED_LOCAL_ACC}
+function run(x: f32): f32 { const a = new Acc(); a.add(1, x); a.add(2, x); return a.sum(); }
+interface VsOut { pos: builtin<"position">; run_a: location<0, f32>; }
+@vertex export function vs(vi: builtin<"vertex_index">): VsOut {
+  return { pos: vec4(0., 0., 0., 1.), run_a: run(f32(vi)) };
+}
+@fragment export function fs(v: VsOut): location<0, vec4> { return vec4(run(v.run_a), 0., 0., 1.); }`,
+  },
+  {
+    id: 'moved-local/a writer global of the moved name',
+    source: `"use typeshade";
+${MOVED_LOCAL_ACC}
+function typeshade(x: f32): f32 { const first_instance = new Acc(); first_instance.add(1, x); return first_instance.sum(); }
+interface VsOut { pos: builtin<"position">; w: location<0, f32>; }
+@vertex export function vs(ii: builtin<"instance_index">): VsOut {
+  return { pos: vec4(0., 0., 0., 1.), w: typeshade(f32(ii)) };
+}
+@fragment export function fs(v: VsOut): location<0, vec4> { return vec4(v.w, 0., 0., 1.); }`,
+  },
+  {
+    id: 'moved-local/a copy of the moved name',
+    source: `"use typeshade";
+${MOVED_LOCAL_ACC}
+function foo_bar(q: Acc, n: u32): f32 { let s = 0.; for (let k: u32 = 0; k < n; k++) s += q.v[k % 16] * f32(k); return s; }
+function foo(x: f32): f32 { const bar_run_a = new Acc(); bar_run_a.add(0, x); bar_run_a.add(1, x); return foo_bar(bar_run_a, u32(x * 8.)); }
+function run(x: f32): f32 { const a = new Acc(); a.add(0, x); a.add(2, x); return foo_bar(a, u32(x * 8.)) + foo(x); }
+interface VsOut { pos: builtin<"position">; uv: location<0, vec2>; }
+@vertex export function vs(vi: builtin<"vertex_index">): VsOut {
+  return { pos: vec4(0., 0., 0., 1.), uv: vec2(0., 0.) };
+}
+@fragment export function fs(v: VsOut): location<0, vec4> { return vec4(run(v.uv.x), 0., 0., 1.); }`,
+  },
+];
+
+/** The moved-local programs, judged as examples are. */
+const MOVED_LOCAL_EXAMPLES = MOVED_LOCAL_SOURCES.map(({ id, source }) => {
+  const c = compile(source);
+  const errors = c.diagnostics.filter((d) => d.category === 'error');
+  if (errors.length > 0) throw new Error(`${id} does not compile: ${errors[0]!.message}`);
+  return { id, module: c.module, renderable: true };
+});
 
 /** The entry-wrapper programs, judged as examples are. */
 const ENTRY_WRAPPER_EXAMPLES = ENTRY_WRAPPER_SOURCES.map(({ id, source }) => {
@@ -2368,6 +2440,7 @@ function readableJobs(): Job[] {
     ...CONSOLE_EXAMPLES,
     ...DECLARED_NAMES_EXAMPLES,
     ...ENTRY_WRAPPER_EXAMPLES,
+    ...MOVED_LOCAL_EXAMPLES,
     ...ENDLESS_LOOP_EXAMPLES,
     ...SHADOWED_CALL_EXAMPLES,
     ...TEMPORARY_NAME_EXAMPLES,

@@ -33,6 +33,17 @@ export function closureStructs(xs: array<Cell>, out: array<f32>) {
     out[i] = weight(i) + weight(i / 2);
   }
 }
+export function closureHidden(xs: array<f32>, ys: array<f32>, out: array<f32>) {
+  for (let i: u32 = 0; i < out.length; i++) {
+    const at = (k: u32): f32 => (xs[k] > ys[k] ? xs[k] : 0.5);
+    const mixed = (xs: u32): f32 => {
+      let s = at(xs) + ys[xs];
+      { const ys = 3.; for (let d: u32 = 1; d < 4; d++) { s += at(xs / d) * ys; } }
+      return s + ys[xs / 2];
+    };
+    out[i] = mixed(i);
+  }
+}
 export function closureMethods(xs: array<f32>, ys: array<f32>, out: array<f32>) {
   for (let i: u32 = 0; i < out.length; i++) {
     const above = (k: u32): f32 => (ys.some((y) => y > xs[k]) ? 1. : 0.);
@@ -46,6 +57,7 @@ export const KERNEL_CLOSURES = [
   'closureNested',
   'closurePassed',
   'closureStructs',
+  'closureHidden',
   'closureMethods',
 ] as const;
 

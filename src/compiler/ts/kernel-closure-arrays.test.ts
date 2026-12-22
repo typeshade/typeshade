@@ -29,8 +29,10 @@ describe('a closure of a kernel function reads an array parameter (issue #1244)'
 }`,
       [zeros(9), ramp(16, 0.5)],
     );
-    expect(emitModuleAt(kernelPlan(m).plan.module, 'O0')).toContain('fn f_sum(k: u32) -> f32');
-    expect(glslOf(m)).toContain('float f_sum(uint k)');
+    expect(emitModuleAt(kernelPlan(m).plan.module, 'O0')).toContain(
+      'fn f_sum(xs: ptr<storage, array<f32>, read>, k: u32) -> f32',
+    );
+    expect(glslOf(m)).toContain('float f_sum_xs(uint k)');
   });
 
   it('keeps nested closures over two arrays apart', () => {
