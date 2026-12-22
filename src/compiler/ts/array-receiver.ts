@@ -36,8 +36,7 @@ import {
   isVariableDeclaration,
 } from 'typescript/ast/is';
 import { isArrayConstructorExpression } from './lower/array-constructor/form.js';
-import { fileFunction } from './object-reference/functions.js';
-import { bare } from './object-reference/places.js';
+import { bare, fileFunction } from './object-reference/places.js';
 import { Reader } from './source-types.js';
 import { elementType } from './source-types/element-type.js';
 import { membersNamed } from './source-types/members.js';

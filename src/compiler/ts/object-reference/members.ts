@@ -6,6 +6,7 @@ import type {
   ConstructorDeclaration,
   Expression,
   GetAccessorDeclaration,
+  Identifier,
   InterfaceDeclaration,
   MethodDeclaration,
   Node,
@@ -68,11 +69,11 @@ function ownerNamed(name: string, sourceFile: SourceFile): Owner | undefined {
   return another === undefined ? owner : undefined;
 }
 
-export function baseNameOf(owner: ClassLikeDeclaration): string | undefined {
+export function baseNameOf(owner: ClassLikeDeclaration): Identifier | undefined {
   const [above] =
     owner.heritageClauses?.find((h) => h.token === SyntaxKind.ExtendsKeyword)?.types ?? [];
   const base = above === undefined ? undefined : heritageTarget(above);
-  return base !== undefined && isIdentifier(base) ? base.text : undefined;
+  return base !== undefined && isIdentifier(base) ? base : undefined;
 }
 
 function presentType(type: TypeNode): TypeNode {
@@ -91,7 +92,7 @@ export function ownerOfType(
   type: SourceType | undefined,
   sourceFile: SourceFile,
 ): Owner | undefined {
-  if (type?.kind === 'named') return ownerNamed(type.name, sourceFile);
+  if (type?.kind === 'named') return ownerNamed(type.name.text, sourceFile);
   const at = type === undefined ? undefined : presentType(type);
   return at !== undefined && isTypeReferenceNode(at) && isIdentifier(at.typeName)
     ? ownerNamed(at.typeName.text, sourceFile)
@@ -120,7 +121,7 @@ export function memberOf(
   ].filter(named);
   if (held.length > 0) return held;
   const base = isClassDeclaration(owner) ? baseNameOf(owner) : undefined;
-  const above = base === undefined ? undefined : ownerNamed(base, sourceFile);
+  const above = base === undefined ? undefined : ownerNamed(base.text, sourceFile);
   return above === undefined || seen.includes(above)
     ? []
     : memberOf(above, name, sourceFile, [...seen, owner]);
@@ -136,7 +137,7 @@ export function memberType(x: Expression, reader: Reader): SourceType | undefine
   if (x.kind === SyntaxKind.ThisKeyword || x.kind === SyntaxKind.SuperKeyword) {
     const owner = findAncestor(x, isClassLikeDeclaration);
     const own = x.kind === SyntaxKind.ThisKeyword;
-    const name = owner === undefined || own ? owner?.name?.text : baseNameOf(owner);
+    const name = owner === undefined || own ? owner?.name : baseNameOf(owner);
     return name === undefined ? undefined : { kind: 'named', name };
   }
   if (isPropertyAccessExpression(x)) {
@@ -166,7 +167,7 @@ export function constructorsOf(made: Expression): readonly ConstructorDeclaratio
   const sf = made.getSourceFile();
   const name =
     made.kind === SyntaxKind.SuperKeyword
-      ? baseNameOf(findAncestor(made, isClassLikeDeclaration)!)
+      ? baseNameOf(findAncestor(made, isClassLikeDeclaration)!)?.text
       : isIdentifier(made)
         ? made.text
         : undefined;
@@ -176,7 +177,7 @@ export function constructorsOf(made: Expression): readonly ConstructorDeclaratio
     const written = owner.members.filter(isConstructorDeclaration).filter((c) => c.body);
     if (written.length > 0) return written;
     const base = isClassDeclaration(owner) ? baseNameOf(owner) : undefined;
-    owner = base === undefined ? undefined : ownerNamed(base, sf);
+    owner = base === undefined ? undefined : ownerNamed(base.text, sf);
   }
   return [];
 }
@@ -187,7 +188,7 @@ function extending(owner: Owner, sourceFile: SourceFile): readonly Owner[] {
     size = found.size;
     for (const c of ownersIn(sourceFile)) {
       const base = isClassDeclaration(c) ? baseNameOf(c) : undefined;
-      if (base !== undefined && [...found].some((f) => f.name?.text === base)) found.add(c);
+      if (base !== undefined && [...found].some((f) => f.name?.text === base.text)) found.add(c);
     }
   }
   return [...found].slice(1);

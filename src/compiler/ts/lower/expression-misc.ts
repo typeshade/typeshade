@@ -301,15 +301,28 @@ export function mathResultType(fn: string, args: readonly Expr[]): ShaderType {
   return first;
 }
 
-export function lowerGenericCall(
+export function lowerNamedGenericCall(
   node: CallExpression,
   name: string,
+  sourceFile: SourceFile,
+  scope: LoweringScope,
+  diagnostics: TsCompilerDiagnostic[],
+): Expr | undefined {
+  const emitted = scope.genericName(name);
+  return emitted === undefined
+    ? undefined
+    : lowerGenericCall(node, emitted, name, sourceFile, scope, diagnostics);
+}
+
+export function lowerGenericCall(
+  node: CallExpression,
+  emitted: string,
   shown: string,
   sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
-  const functionParams = scope.functionParamsOf(name);
+  const functionParams = scope.functionParamsOf(emitted);
   const takesFunction = withoutValueArguments(functionParams, node, sourceFile, scope);
   const lowered: (Expr | undefined)[] = [];
   const written: Expression[] = [];
@@ -344,7 +357,7 @@ export function lowerGenericCall(
     written.push(arg);
     argTypes.push(one?.type);
   }
-  const decl = scope.instantiateGeneric(name, node, argTypes, sourceFile, diagnostics);
+  const decl = scope.instantiateGeneric(emitted, node, argTypes, sourceFile, diagnostics);
   if (!decl) return undefined;
   const leading = captureArguments(decl, shown, node, sourceFile, scope, diagnostics);
   if (leading === undefined) return undefined;

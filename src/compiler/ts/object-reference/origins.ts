@@ -26,9 +26,8 @@ import { returnsThis } from '../class-names/method-shape.js';
 import { returnsItsParameter } from '../new-object.js';
 import { Reader } from '../source-types.js';
 import { presenceOf } from './absent.js';
-import { fileFunction } from './functions.js';
 import { membersRead } from './members.js';
-import { bare } from './places.js';
+import { bare, fileFunction } from './places.js';
 
 export type OriginRoot = Identifier | ThisExpression | SuperExpression;
 

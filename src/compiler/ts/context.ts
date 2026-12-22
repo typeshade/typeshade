@@ -21,6 +21,7 @@ import type { FunctionArgument } from './function-values/made-function.js';
 import type { LoweringDispatch } from './lowering-dispatch.js';
 import type { FunctionShape } from './lower/function-types.js';
 import type { ClassFunction } from './lower/class-methods/model.js';
+import { declaredNameAt } from './declared-name.js';
 import { blockNamesAt } from './lower/local-functions/block-names.js';
 
 export {
@@ -128,7 +129,7 @@ export class LoweringScope {
   private classStructs: readonly CollectedStruct[] = [];
   private readonly enums = new Set<string>();
   private readonly namespaces = new Set<string>();
-  private namespacePrefix: string | undefined;
+  private site: Node | undefined;
   private staticOwner: string | undefined;
   private constantF32Conversions = false;
   private privates: PrivateFieldTable = new Map();
@@ -168,23 +169,22 @@ export class LoweringScope {
   }
 
   isFileGenericFunction(name: string): boolean {
-    if (this.fns.generics.has(name)) return true;
-    for (const qualified of this.qualifiedNames(name)) {
-      if (this.fns.generics.has(qualified)) return true;
-    }
-    return false;
+    return this.isGenericDeclaration(this.declaredName(name));
+  }
+
+  isGenericDeclaration(emitted: string | undefined): boolean {
+    return emitted !== undefined && this.fns.generics.has(emitted);
   }
 
   instantiateGeneric(
-    name: string,
+    emitted: string,
     node: Expression,
     argTypes: readonly (ShaderType | undefined)[],
     sourceFile: SourceFile,
     diagnostics: TsCompilerDiagnostic[],
   ): FuncDecl | undefined {
-    const written = this.genericName(name);
-    if (written === undefined) return undefined;
-    return this.fns.instantiate?.(written, node, argTypes, sourceFile, diagnostics, this);
+    if (!this.isGenericDeclaration(emitted)) return undefined;
+    return this.fns.instantiate?.(emitted, node, argTypes, sourceFile, diagnostics, this);
   }
 
   instantiateMember(
@@ -198,9 +198,8 @@ export class LoweringScope {
     return this.fns.instantiateMember?.(cf, node, on, argTypes, sourceFile, diagnostics, this);
   }
 
-  functionParamsOf(name: string): ReadonlySet<number> | undefined {
-    const written = this.genericName(name);
-    return written === undefined ? undefined : this.fns.fnParams.get(written);
+  functionParamsOf(emitted: string): ReadonlySet<number> | undefined {
+    return this.isGenericDeclaration(emitted) ? this.fns.fnParams.get(emitted) : undefined;
   }
 
   liftArgument(
@@ -232,13 +231,11 @@ export class LoweringScope {
     return this.fns.ensure?.(decl, at, sourceFile, diagnostics) ?? true;
   }
 
-  private genericName(name: string): string | undefined {
+  genericName(name: string): string | undefined {
     const local = this.localFunctions()?.get(name);
-    if (local !== undefined && this.fns.generics.has(local)) return local;
-    for (const qualified of this.qualifiedNames(name)) {
-      if (this.fns.generics.has(qualified)) return qualified;
-    }
-    return this.fns.generics.has(name) ? name : undefined;
+    if (this.isGenericDeclaration(local)) return local;
+    const declared = this.declaredName(name);
+    return this.isGenericDeclaration(declared) ? declared : undefined;
   }
 
   declarationRefused(name: string): boolean {
@@ -247,10 +244,8 @@ export class LoweringScope {
     if (local !== undefined && this.refusedDecls.has(local)) return true;
     const owner = this.ownerDecl?.name;
     if (owner !== undefined && this.refusedDecls.has(`${owner}_${name}`)) return true;
-    for (const qualified of this.qualifiedNames(name)) {
-      if (this.refusedDecls.has(qualified)) return true;
-    }
-    return false;
+    const declared = this.declaredName(name);
+    return declared !== undefined && this.refusedDecls.has(declared);
   }
 
   recordDeclaration(
@@ -728,54 +723,31 @@ export class LoweringScope {
   }
 
   resolveFileCallee(name: string): FuncDecl | undefined {
-    for (const qualified of this.qualifiedNames(name)) {
-      const hit = this.callees.get(qualified);
-      if (hit !== undefined) return hit;
-    }
-    return this.callees.get(name);
+    const declared = this.declaredName(name);
+    return declared === undefined ? undefined : this.callees.get(declared);
   }
 
   resolveCallee(name: string): FuncDecl | undefined {
     const local = this.localFunctions()?.get(name);
-    if (local !== undefined) return this.callees.get(local);
-    for (const qualified of this.qualifiedNames(name)) {
-      const hit = this.callees.get(qualified);
-      if (hit !== undefined) return hit;
+    return local !== undefined ? this.callees.get(local) : this.resolveFileCallee(name);
+  }
+
+  setSite(site: Node | undefined): void {
+    this.site = site;
+  }
+
+  withSite<T>(site: Node, lower: () => T): T {
+    const previous = this.site;
+    this.site = site;
+    try {
+      return lower();
+    } finally {
+      this.site = previous;
     }
-    return this.callees.get(name);
   }
 
-  private *qualifiedNames(name: string): Generator<string> {
-    let prefix = this.namespacePrefix;
-    while (prefix !== undefined && prefix !== '') {
-      yield `${prefix}_${name}`;
-      const cut = prefix.lastIndexOf('_');
-      prefix = cut < 0 ? '' : prefix.slice(0, cut);
-    }
-  }
-
-  setNamespacePrefix(prefix: string | undefined): void {
-    this.namespacePrefix = prefix;
-  }
-
-  namespaceOf(): string | undefined {
-    return this.namespacePrefix;
-  }
-
-  qualifiedStruct(name: string): string | undefined {
-    if (this.structByName(name) !== undefined) return name;
-    for (const qualified of this.qualifiedNames(name)) {
-      if (this.structByName(qualified) !== undefined) return qualified;
-    }
-    return undefined;
-  }
-
-  qualifiedNamespace(name: string): string | undefined {
-    if (this.namespaces.has(name)) return name;
-    for (const qualified of this.qualifiedNames(name)) {
-      if (this.namespaces.has(qualified)) return qualified;
-    }
-    return undefined;
+  declaredName(name: string): string | undefined {
+    return this.site === undefined ? name : declaredNameAt(this.site, name);
   }
 
   calleeTable(): Map<string, FuncDecl> {
@@ -847,28 +819,16 @@ export class LoweringScope {
   }
 
   resolve(name: string): Binding | undefined {
-    for (let i = this.frames.length - 1; i >= 0; i--) {
+    for (let i = this.frames.length - 1; i > 0; i--) {
       const hit = this.frames[i]!.get(name);
       if (hit) return hit;
     }
-    for (const qualified of this.qualifiedNames(name)) {
-      for (let i = this.frames.length - 1; i >= 0; i--) {
-        const hit = this.frames[i]!.get(qualified);
-        if (hit) return hit;
-      }
-    }
-    return undefined;
+    const declared = this.declaredName(name);
+    return declared === undefined ? undefined : this.resolveModuleValue(declared);
   }
 
-  resolveModuleValue(name: string): Binding | undefined {
-    const module = this.frames[0]!;
-    const direct = module.get(name);
-    if (direct) return direct;
-    for (const qualified of this.qualifiedNames(name)) {
-      const hit = module.get(qualified);
-      if (hit) return hit;
-    }
-    return undefined;
+  resolveModuleValue(emitted: string): Binding | undefined {
+    return this.frames[0]!.get(emitted);
   }
 
   resolveIr(name: string): Binding | undefined {

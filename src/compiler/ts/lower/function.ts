@@ -190,9 +190,15 @@ export function lowerSourceFunctions(
   const callees = new Map<string, FuncDecl>();
   const fns = fileFunctionsOf(callees);
   const refused = fns.refused;
-  const generics = new Map<string, { node: DeclaredFunction; prefix: string }>();
+  const generics = new Map<string, { node: DeclaredFunction }>();
   const hostCopies = new Map<string, FuncDecl>();
   const ready: { node: DeclaredFunction; stub: FuncDecl; prefix: string }[] = [];
+  const refuseDuplicate = (name: string, stmt: DeclaredFunction): boolean => {
+    if (!callees.has(name) && !generics.has(name)) return false;
+    const message = `Duplicate function "${name}".`;
+    pushDiag(diagnostics, sourceFile, stmt, message, TS_CODES.DUPLICATE_SYMBOL);
+    return true;
+  };
   for (const { node: stmt, irName, prefix } of decls) {
     const written = declaredFunctionName(stmt);
     if (
@@ -251,7 +257,8 @@ export function lowerSourceFunctions(
         refused.add(base);
         continue;
       }
-      generics.set(base, { node: stmt, prefix });
+      if (refuseDuplicate(base, stmt)) continue;
+      generics.set(base, { node: stmt });
       fns.generics.add(base);
       if (fnAt.size > 0) fns.fnParams.set(base, fnAt);
       continue;
@@ -271,19 +278,10 @@ export function lowerSourceFunctions(
       if (written !== undefined) refused.add(written.text);
       continue;
     }
-    if (callees.has(stub.name)) {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        stmt,
-        `Duplicate function "${stub.name}".`,
-        TS_CODES.DUPLICATE_SYMBOL,
-      );
-      continue;
-    }
+    if (refuseDuplicate(stub.name, stmt)) continue;
     callees.set(stub.name, stub);
     if (hasCallerCopies(stmt, stub)) {
-      generics.set(stub.name, { node: stmt, prefix });
+      generics.set(stub.name, { node: stmt });
       fns.generics.add(stub.name);
       hostCopies.set(stub.name, stub);
     }
@@ -526,7 +524,6 @@ export function lowerSourceFunctions(
         vars,
         undefined,
         writtenFunctionOf(r.stub),
-        r.prefix === '' ? undefined : r.prefix,
         aliasesOf.get(r.stub.name),
         undefined,
         undefined,
@@ -692,7 +689,6 @@ export function lowerSourceFunctions(
         vars,
         cf.receiver,
         cf.shown,
-        undefined,
         aliasesOf.get(cf.stub.name),
         cf.staticOwner,
         cf.staticSuper,
@@ -807,7 +803,6 @@ export function lowerSourceFunctions(
         vars,
         bound.receiver,
         writtenFunctionOf(fn.stub),
-        undefined,
         aliasesOf.get(fn.stub.name),
         l.self?.bindsThis === true ? l.self.staticOwner : undefined,
         l.self?.bindsThis === true ? l.self.staticSuper : undefined,
@@ -859,13 +854,10 @@ export function lowerSourceFunctions(
     }
   };
   holdLifted(lifted, sourceFile, diagnostics);
-  const defaulted = [
-    ...ready,
-    ...[...classFns, ...lifted.map((l) => l.fn)].map(({ stub }) => ({ stub, prefix: '' })),
-  ];
+  const defaulted = [...ready, ...classFns, ...lifted.map((l) => l.fn)].map(({ stub }) => stub);
   const lowerAll = (into: TsCompilerDiagnostic[], final: boolean): boolean => {
     let progressed = false;
-    for (const { stub, prefix } of defaulted) {
+    for (const stub of defaulted) {
       const moved = lowerParamDefaults(
         stub,
         sourceFile,
@@ -877,7 +869,6 @@ export function lowerSourceFunctions(
         final ? symbols : undefined,
         overrides,
         vars,
-        prefix === '' ? undefined : prefix,
         final,
       );
       progressed ||= moved;
@@ -979,7 +970,7 @@ export function lowerSourceFunctions(
         if (keys.length > 0) file.captures.set(emitted, keys);
         instances.set(key, stub);
         callees.set(emitted, stub);
-        defaulted.push({ stub, prefix: generic.prefix });
+        defaulted.push(stub);
         lowerAll(diagnostics, true);
         writtenAs.set(emitted, name);
         making.push(name);
@@ -1023,7 +1014,6 @@ export function lowerSourceFunctions(
                 vars,
                 undefined,
                 name,
-                generic.prefix === '' ? undefined : generic.prefix,
                 aliases ?? aliasesOf.get(emitted) ?? handed,
                 undefined,
                 undefined,
@@ -1180,7 +1170,7 @@ export function lowerSourceFunctions(
       fn.node.parameters.filter((_, i) => !fnAt.has(i)),
       hidden.length,
     );
-    defaulted.push({ stub, prefix: '' });
+    defaulted.push(stub);
     lowerAll(diagnostics, true);
     writtenAs.set(emitted, fn.localName);
     const declared = writtenFunctionOf(fn.stub);
@@ -1223,7 +1213,6 @@ export function lowerSourceFunctions(
           vars,
           receiver,
           undefined,
-          scope.namespaceOf(),
           aliasesOf.get(emitted) ?? outer,
           arrow ? scope.staticClass() : undefined,
           arrow && receiver === undefined ? scope.superMethods() : undefined,
@@ -1367,7 +1356,7 @@ export function lowerSourceFunctions(
       ownParameters(cf.node!).filter((_, i) => !fnAt.has(i)),
       stub.params.length - ownParams.length,
     );
-    defaulted.push({ stub, prefix: '' });
+    defaulted.push(stub);
     lowerAll(diagnostics, true);
     writtenAs.set(emitted, cf.shown);
     registerClassCopy(stub, cf, writes);
@@ -1431,7 +1420,6 @@ export function lowerSourceFunctions(
           vars,
           receiver,
           cf.shown,
-          undefined,
           aliasesOf.get(emitted) ?? handed,
           cf.staticOwner,
           cf.staticSuper,
@@ -1505,7 +1493,7 @@ export function lowerSourceFunctions(
       overrides,
       vars,
       sf,
-      scope.namespaceOf(),
+      made.site,
     );
     track(stub, shape.ret === undefined, diags, made.site, () =>
       fillMadeBody(made, stub, inner, held, scope, shape.ret === undefined, sf, diags),
@@ -1575,7 +1563,6 @@ export function lowerSourceFunctions(
         vars,
         receiver,
         undefined,
-        scope.namespaceOf(),
         aliasesOf.get(name) ?? outer,
         arrow ? scope.staticClass() : undefined,
         arrow && receiver === undefined ? scope.superMethods() : undefined,
@@ -1707,7 +1694,6 @@ function fillFunctionBodyNow(
   vars: readonly ModuleVarDecl[] = [],
   receiver?: Receiver,
   shown?: string,
-  nsPrefix?: string,
   localFunctions?: ReadonlyMap<string, string>,
   staticOwner?: string,
   staticSuper?: ReadonlyMap<string, string>,
@@ -1727,7 +1713,7 @@ function fillFunctionBodyNow(
     overrides,
     vars,
     sourceFile,
-    nsPrefix,
+    node,
   );
   scope.setOwner(stub);
   scope.setOwnerNode(node);

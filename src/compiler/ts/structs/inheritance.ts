@@ -14,9 +14,9 @@ import {
   isClassDeclaration,
   isClassLikeDeclaration,
   isDecorator,
+  isExpressionWithTypeArguments,
   isFunctionDeclaration,
   isFunctionLike,
-  isExpressionWithTypeArguments,
   isIdentifier,
   isInterfaceDeclaration,
   isModuleBlock,
@@ -186,7 +186,7 @@ export function basesOf(
       out.push(instance);
       continue;
     }
-    if (isExpressionWithTypeArguments(type) && isMixinHeritage(type.expression, sourceFile)) {
+    if (isExpressionWithTypeArguments(type) && isMixinHeritage(type.expression)) {
       const applied = applyMixins(shown, type.expression, sourceFile, diagnostics);
       if (applied === undefined) return undefined;
       out.push(...applied.bases);

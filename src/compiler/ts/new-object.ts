@@ -3,7 +3,6 @@
 import { ModifierFlags, SyntaxKind } from 'typescript/ast';
 import type {
   CallExpression,
-  ClassDeclaration,
   Declaration,
   Expression,
   FunctionDeclaration,
@@ -37,13 +36,19 @@ import {
 import { getCombinedModifierFlags } from 'typescript/ast/utils';
 import type { ShaderType } from '../../core/ir/types.js';
 import { optionalInner } from './optional.js';
+import { declarationOf } from './lower/closures.js';
 import { isArrayConstructorExpression } from './lower/array-constructor/form.js';
 import { callsArrayMethod } from './array-receiver.js';
 import { Reader, eachOwn, isPropertyName } from './source-types.js';
 import { membersNamed } from './source-types/members.js';
 import { elementType } from './source-types/element-type.js';
-import { fileFunction } from './object-reference/functions.js';
-import { bare, rootOf, writeTargets, writesAnObject } from './object-reference/places.js';
+import {
+  bare,
+  fileFunction,
+  rootOf,
+  writeTargets,
+  writesAnObject,
+} from './object-reference/places.js';
 import { nodeRunTable } from './source-file/run-state.js';
 
 export function isNewObject(e: Expression, sourceFile: SourceFile, lowered?: ShaderType): boolean {
@@ -135,11 +140,10 @@ function staticFactory(
   const owner = bare(x.expression);
   if (!isIdentifier(owner)) return false;
   const members = membersNamed(x.name.text, sf);
-  const classes = sf.statements.filter(
-    (st): st is ClassDeclaration => isClassDeclaration(st) && st.name?.text === owner.text,
-  );
+  const cls = declarationOf(owner);
   return (
-    classes.length > 0 &&
+    cls !== undefined &&
+    isClassDeclaration(cls) &&
     members.length > 0 &&
     members.every(
       (m) =>

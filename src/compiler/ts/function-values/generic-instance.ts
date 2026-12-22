@@ -12,8 +12,7 @@ export function genericInstanceFor(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): FuncDecl | undefined {
-  if (!scope.isGenericFunction(name.text) || scope.functionParamsOf(name.text)?.size) {
-    return undefined;
-  }
-  return scope.instantiateGeneric(name.text, name, params, sourceFile, diagnostics);
+  const generic = scope.genericName(name.text);
+  if (generic === undefined || scope.functionParamsOf(generic)?.size) return undefined;
+  return scope.instantiateGeneric(generic, name, params, sourceFile, diagnostics);
 }

@@ -1,4 +1,4 @@
-import { matrixSlot } from './column-element.js';
+import { columnInside, matrixSlot } from './column-element.js';
 export function matDeterminant(m: number[]): number {
   const n = Math.round(Math.sqrt(m.length));
   if (n === 1) return m[0]!;
@@ -59,7 +59,8 @@ export function matMul(a: number[], b: number[]): number[] {
 }
 
 export function matColumn(m: number[], j: number, rows: number): number[] {
-  return m.slice(j * rows, j * rows + rows);
+  const column = columnInside(m, j, rows);
+  return m.slice(column * rows, column * rows + rows);
 }
 
 export function setMatColumn(m: number[], j: number, rows: number, v: readonly number[]): void {

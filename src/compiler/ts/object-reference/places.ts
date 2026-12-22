@@ -1,5 +1,13 @@
 import { SyntaxKind } from 'typescript/ast';
-import type { Expression, Identifier, Node, SourceFile, TypeNode } from 'typescript/ast';
+import type {
+  CallExpression,
+  Expression,
+  FunctionDeclaration,
+  Identifier,
+  Node,
+  SourceFile,
+  TypeNode,
+} from 'typescript/ast';
 import {
   isArrayLiteralExpression,
   isArrayTypeNode,
@@ -26,6 +34,8 @@ import {
   isTypeReferenceNode,
   isUnionTypeNode,
 } from 'typescript/ast/is';
+import { fileFunctionNamed } from '../file-function.js';
+import { namespaceClassAt } from '../namespaces.js';
 import { isReadonlyArrayOperator } from '../type-map/readonly-array.js';
 import { presenceOf } from './absent.js';
 
@@ -51,21 +61,23 @@ export function writesAnObject(
   }
   if (isArrayTypeNode(at) || isTypeLiteralNode(at) || isTupleTypeNode(at)) return true;
   if (!isTypeReferenceNode(at) || !isIdentifier(at.typeName)) return false;
-  return namedTypeWritesAnObject(at.typeName.text, at.typeArguments?.[0], sourceFile, seen);
+  return namedTypeWritesAnObject(at.typeName, at.typeArguments?.[0], sourceFile, seen);
 }
 
 export function namedTypeWritesAnObject(
-  name: string,
+  named: Identifier,
   firstArgument: TypeNode | undefined,
   sourceFile: SourceFile,
   seen = new Set<string>(),
 ): boolean {
+  const name = named.text;
   if (name === 'array' || name === 'Array' || name === 'ReadonlyArray') return true;
   if (name === 'uniform' || name === 'storage' || name === 'override' || name === 'workgroup') {
     return writesAnObject(firstArgument, sourceFile, seen);
   }
   if (VALUE_TYPE.test(name) || seen.has(name)) return false;
   seen.add(name);
+  if (namespaceClassAt(named, name) !== undefined) return true;
   let alias: TypeNode | undefined;
   let declared = false;
   for (const st of sourceFile.statements) {
@@ -115,6 +127,9 @@ export function rootOf(place: Expression): { name: Identifier; whole: boolean } 
 }
 
 export const ARRAY_MUTATORS = new Set(['push', 'fill']);
+
+export const fileFunction = (call: CallExpression): FunctionDeclaration | undefined =>
+  fileFunctionNamed(call.expression);
 
 export function writeTargets(node: Node): readonly Expression[] {
   if (isBinaryExpression(node)) {

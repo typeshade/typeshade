@@ -46,7 +46,7 @@ import {
   isVariableDeclaration,
 } from 'typescript/ast/is';
 import { Reader, eachOwn } from '../source-types.js';
-import { functionAt } from './functions.js';
+import { fileFunctionNamed } from '../file-function.js';
 import { functionsRunBy } from './held-functions.js';
 import { constructorsOf, mayRun } from './members.js';
 import { CALLBACK_METHODS } from './callback-methods.js';
@@ -72,7 +72,7 @@ export function calleesOf(call: Call): readonly Callee[] {
 }
 
 function membersCalled(callee: PropertyAccessExpression): readonly Callee[] {
-  const file = functionAt(callee);
+  const file = fileFunctionNamed(callee);
   if (file !== undefined) return [file];
   const reader = new Reader(callee.getSourceFile());
   const methods = mayRun(callee.expression, callee.name.text, 'method', reader).filter(
@@ -95,7 +95,7 @@ export function functionsGivenBy(value: Expression): readonly Callee[] {
   if (nested !== undefined) return [nested];
   const declared = new Reader(e.getSourceFile()).declOf(e.text, e);
   if (declared === undefined) {
-    const file = functionAt(e);
+    const file = fileFunctionNamed(e);
     return file === undefined ? [] : [file];
   }
   if (isParameterDeclaration(declared)) return handedTo(declared);

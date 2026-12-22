@@ -85,7 +85,7 @@ proposal (BF), or needs a decision first.
 | CMP-012 | B    | Float constant arithmetic is written in five folders                                                                 | measured waste                                                               | L      | IC                   | Proposed                                           |
 | CMP-013 | B    | The `pushDiag` wrapper is declared again in 16 places                                                                | safe under the frozen test suite                                             | S      | IC                   | Proposed                                           |
 | CMP-014 | B    | A parenthesis stripper is defined 24 times and written inline 39 times                                               | measured waste                                                               | M      | IC                   | Proposed                                           |
-| CMP-015 | A    | `lower/references.ts` holds an exact copy of `fileFunction`                                                          | safe under the frozen test suite                                             | S      | IC                   | Fixed in #2817                                     |
+| CMP-015 | A    | `lower/references.ts` had an exact copy of `fileFunction`                                                            | safe under the frozen test suite                                             | S      | IC                   | Proposed                                           |
 | CMP-016 | A    | `writtenTarget` is copied verbatim                                                                                   | safe under the frozen test suite                                             | S      | IC                   | Proposed                                           |
 | CMP-017 | A    | `lower/function.ts` holds near-copies of two helpers of `lower/function/`                                            | measured waste                                                               | M      | IC                   | Proposed                                           |
 | CMP-018 | A    | `lower/array-methods.ts` and `array-methods/value-methods.ts` share three blocks                                     | measured waste                                                               | S      | IC                   | Proposed                                           |
@@ -257,8 +257,8 @@ declared type, ...`. The inner `a` has the declared type `i32`. With the loop va
   copies gives this refusal was not isolated.
 - The file has six resolvers for "the declaration of this identifier": `declarationOf`,
   `walkDeclarationOf` (`1868-1919`, memo `declarationAt` at `2464-2471`), `nameAt` (`1994-2056`),
-  `calleeAt` (`3516-3537`), `functionNamed` (`1347-1355`) and `untypedConstant` (`1834`). Their
-  answers can differ for one program. Lead, not run: `functionNamed` finds only a top-level
+  `calleeAt` (`3516-3537`), a lookup of a function by name (`1347-1355`) and `untypedConstant` (`1834`). Their
+  answers can differ for one program. Lead, not run: that lookup finds only a top-level
   function, so a nested function resolves at `3160` and not at `3478`.
 - Behaviour that must survive: the refusal of an untyped integer by a bit operator in a division.
 - Pins: `abstract-const.test.ts`, `use-inference.test.ts`, `remedy-lines.test.ts`;
@@ -450,14 +450,16 @@ K i32 and f32`.
   `lower/` can import it.
 - Pins: no test of a helper. Five copies are exported and have importers.
 
-#### CMP-015. `lower/references.ts` holds an exact copy of `fileFunction`
+#### CMP-015. `lower/references.ts` had an exact copy of `fileFunction`
 
+- Closed on 2026-12-22 (issue #2493): the copy is gone, and `fileFunction` resolves a name by its
+  declaration (`src/compiler/ts/file-function.ts`). The items below record the state of the audit.
 - Question: A. Classification: safe under the frozen test suite. Effort: S.
 - Sites: `lower/references.ts:31-59` and `object-reference/places.ts:72-100`.
 - Evidence:
   `diff <(sed -n 73,99p src/compiler/ts/object-reference/places.ts) <(sed -n 32,58p src/compiler/ts/lower/references.ts) | wc -l`
   gives 0.
-- Both are live. `fileFunction` has 16 call sites in 9 files. The copy has one, at
+- Both were live. `fileFunction` had 16 call sites in 9 files. The copy had one, at
   `lower/references.ts:66`.
 - Canonical owner: `object-reference/places.ts:72`. `lower/references.ts` imports
   `object-reference/written.ts` already.
@@ -596,7 +598,7 @@ K i32 and f32`.
 #### CMP-026. Helpers and operator sets of `abstract-const.ts` exist again in its directory
 
 - Question: A. Classification: measured waste. Effort: S.
-- Sites: `abstract-const.ts:1324-1356` (`declarationOf`, `functionNamed`) and `1370-1382`
+- Sites: `abstract-const.ts:1324-1356` (`declarationOf` and a lookup of a function by name) and `1370-1382`
   (`ARITHMETIC`, `SHIFTS`) against `abstract-const/bit-origin.ts:15-54`.
 - Difference that a reader cannot see: the two sets named `ARITHMETIC` differ (`/` is in the
   facade only), and the two sets named `SHIFTS` differ (`>>>` is in the facade only).

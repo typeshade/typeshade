@@ -24,7 +24,7 @@ import {
 import { fileRunTable } from '../source-file/run-state.js';
 import { Reader } from '../source-types.js';
 import { functionsGivenBy, type Callee } from './callees.js';
-import { functionAt } from './functions.js';
+import { fileFunctionNamed } from '../file-function.js';
 import { mayRun } from './members.js';
 import { bare } from './places.js';
 
@@ -68,7 +68,7 @@ const isWrittenFunction = (e: Expression): boolean => isArrowFunction(e) || isFu
 
 const namesAMethod = (e: Expression): boolean =>
   isPropertyAccessExpression(e) &&
-  (functionAt(e) !== undefined ||
+  (fileFunctionNamed(e) !== undefined ||
     mayRun(e.expression, e.name.text, 'method', new Reader(e.getSourceFile())).length > 0);
 
 function writtenTypeOf(value: Expression): Signature | undefined {
@@ -118,7 +118,7 @@ function functionValues(sourceFile: SourceFile): readonly Callee[] {
 }
 
 const functionsNamedBy = (e: Expression): readonly Callee[] => {
-  const file = isIdentifier(e) ? functionAt(e) : undefined;
+  const file = isIdentifier(e) ? fileFunctionNamed(e) : undefined;
   return isIdentifier(e) ? (file === undefined ? [] : [file]) : functionsGivenBy(e);
 };
 
