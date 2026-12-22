@@ -109,12 +109,11 @@ export function builtFor(
 export function keysBeside(
   scope: LoweringScope,
   fn: string,
-  mine: readonly CaptureKey[],
   ownThis: ts.Node | undefined,
 ): readonly CaptureKey[] {
   const keys = scope.capturesOf(fn);
   const caller = callersThis(scope);
-  return ownThis === undefined || caller === undefined || !mine.includes(ownThis)
+  return caller === undefined || caller === ownThis
     ? keys
     : keys.map((k) => (k === 'this' ? caller : k));
 }
@@ -123,7 +122,10 @@ export const callersThis = (scope: LoweringScope): ts.Node | undefined =>
   thisOwnerOf(scope.ownerNode());
 
 export function thisKeyIn(scope: LoweringScope, owner: ts.Node | undefined): CaptureKey {
-  return owner !== undefined && scope.bindingOfDeclaration(owner) !== undefined ? owner : 'this';
+  if (owner === undefined || owner === callersThis(scope)) return 'this';
+  return scope.bindingOfDeclaration(owner) !== undefined || callersThis(scope) !== undefined
+    ? owner
+    : 'this';
 }
 
 export function capturesIn(

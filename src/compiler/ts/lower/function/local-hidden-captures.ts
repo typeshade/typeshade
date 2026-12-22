@@ -4,11 +4,11 @@ import { TS_CODES } from '../../codes.js';
 import { THIS_CAPTURE, capturedFactsOf, writeRules, type LoweringScope } from '../../context.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { callersThis, type CaptureKey } from '../../file-functions.js';
-import { readsByName, thisOwnerOf } from '../closures.js';
+import { isThisOwner, readsByName, thisOwnerOf } from '../closures.js';
 import type { LocalFunction } from '../local-functions/model.js';
 import { variableRefused } from '../../refused-names.js';
 import type { Receiver } from '../class-methods/model.js';
-import { capturedName, type CaptureBinding } from '../local-functions/captures.js';
+import { capturedName, unheldThis, type CaptureBinding } from '../local-functions/captures.js';
 import { pushDiag } from '../push-diag.js';
 
 export interface HiddenCaptureRequest {
@@ -56,9 +56,11 @@ export function bindHiddenCaptures(request: HiddenCaptureRequest):
         diagnostics,
         sourceFile,
         node,
-        `"${fn.localName}" reads "${keyName(k)}", which is not declared yet where ` +
-          `"${fn.localName}" is called: a let or a const is not there before its declaration, ` +
-          `and TypeScript throws. Call "${fn.localName}" after "${keyName(k)}" is declared.`,
+        k !== THIS_CAPTURE && isThisOwner(k)
+          ? unheldThis(fn.localName)
+          : `"${fn.localName}" reads "${keyName(k)}", which is not declared yet where ` +
+              `"${fn.localName}" is called: a let or a const is not there before its declaration, ` +
+              `and TypeScript throws. Call "${fn.localName}" after "${keyName(k)}" is declared.`,
         TS_CODES.UNKNOWN_NAME,
       );
       return undefined;

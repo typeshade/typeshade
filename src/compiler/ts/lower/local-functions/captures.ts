@@ -15,7 +15,7 @@ import {
   type LoweringScope,
 } from '../../context.js';
 import type { Receiver } from '../class-methods/model.js';
-import { noteThisOwner, thisOwnerOfCaptures } from '../../file-functions.js';
+import { callersThis, noteThisOwner, thisOwnerOfCaptures } from '../../file-functions.js';
 import {
   closureUse,
   functionAround,
@@ -250,6 +250,22 @@ export function captureBindings(
   return { captures, receiver };
 }
 
+export function capturesReached(
+  scope: LoweringScope,
+  called: string | undefined,
+  decl: ts.Node,
+  from: ts.Node,
+): readonly CaptureKey[] {
+  if (called !== undefined && !scope.isGenericFunction(called)) return scope.capturesOf(called);
+  return reachedCaptures(decl)
+    .filter((k) => k.pos < from.pos || k.end > from.end)
+    .map((k) => (k === callersThis(scope) ? THIS_CAPTURE : k));
+}
+
+export const unheldThis = (shown: string): string =>
+  `"${shown}" reads the "this" of the method around it, and the function that calls it here ` +
+  `does not hold that object. That is not supported yet (change 0166, deviation D-11).`;
+
 export function captureArguments(
   callee: FuncDecl,
   written: string,
@@ -271,9 +287,11 @@ export function captureArguments(
         diagnostics,
         sourceFile,
         node,
-        `"${written}" reads "${name}", which is not declared yet where "${written}" is called: ` +
-          `a let or a const is not there before its declaration, and TypeScript throws. Call ` +
-          `"${written}" after "${name}" is declared.`,
+        k !== THIS_CAPTURE && isThisOwner(k)
+          ? unheldThis(written)
+          : `"${written}" reads "${name}", which is not declared yet where "${written}" is called: ` +
+              `a let or a const is not there before its declaration, and TypeScript throws. Call ` +
+              `"${written}" after "${name}" is declared.`,
         TS_CODES.UNKNOWN_NAME,
       );
       return undefined;

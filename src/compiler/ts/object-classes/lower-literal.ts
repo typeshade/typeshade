@@ -108,7 +108,8 @@ function refuseLaterDeclaration(
 }
 
 const HELD_THIS_PROBLEM = {
-  written: 'The literal holds a copy of that object, and the method around the literal writes it.',
+  written:
+    'The literal holds a copy of that object, and the method around the literal can write it.',
   outside:
     'The literal holds a copy of that object, and the literal is used in another way than ' +
     'through its members in the function that builds it.',

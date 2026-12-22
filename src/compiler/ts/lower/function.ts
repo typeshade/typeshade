@@ -119,6 +119,7 @@ import { enterLocalFunctionScope } from './local-functions/enter-scope.js';
 import {
   captureBindings,
   capturedName,
+  capturesReached,
   liftCaptures,
   propagateCaptureRefs,
   type CaptureBinding,
@@ -1154,7 +1155,7 @@ export function lowerSourceFunctions(
       if (k === THIS_CAPTURE || k === ownThis) list.unshift(k);
       else list.push(k);
     };
-    if (use.usesThis && ts.isArrowFunction(fn.node) && scope.resolve('this') !== undefined) {
+    if (use.usesThis && ownThis !== undefined && scope.resolve('this') !== undefined) {
       add(mine, thisKeyIn(scope, ownThis));
     }
     const names = aliasAt(aliasesOf.get(fn.ownerName) ?? new Map<string, string>(), fn.decl);
@@ -1162,11 +1163,10 @@ export function lowerSourceFunctions(
       if ((fn.node.parameters as readonly ts.Node[]).includes(d)) continue;
       const n = (d as { name?: ts.Node }).name;
       const called = n !== undefined && ts.isIdentifier(n) ? names.get(n.text) : undefined;
-      for (const k of called === undefined ? [] : scope.capturesOf(called)) add(mine, k);
+      for (const k of capturesReached(scope, called, d, fn.node)) add(mine, k);
     }
     const keys = [...mine];
-    for (const x of targets)
-      for (const k of keysBeside(scope, x.fn.name, mine, ownThis)) add(keys, k);
+    for (const x of targets) for (const k of keysBeside(scope, x.fn.name, ownThis)) add(keys, k);
     const emitted = freshName(
       [name, widths?.suffix ?? '', ...targets.map((x) => x.fn.name)]
         .filter((part) => part !== '')

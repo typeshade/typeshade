@@ -143,6 +143,28 @@ describe('a method of an object literal calls a function that reads the this aro
         28,
       ],
       [
+        'a local copy of the method calls the function that takes a function',
+        '    const h = (g: () => f32): f32 => this.x + g();\n    const o = { x: 100., m(): f32 {\n' +
+          '      const k = (g: () => f32): f32 => h(g) * this.x;\n      return k(() => 2.);\n    } };\n' +
+          '    return o.m();',
+        900,
+      ],
+      [
+        'a callback of the method calls the generic function',
+        '    const h = <T>(v: T): f32 => this.x;\n' +
+          '    const o = { x: 100., m(): f32 { return take((v) => h(v) * this.x); } };\n' +
+          '    return o.m();',
+        700,
+        'function take(g: (v: f32) => f32): f32 { return g(2.); }\n',
+      ],
+      [
+        'a callback of map hands on a function that reads the this of the literal',
+        '    const h = (g: () => f32): f32 => this.x + g();\n' +
+          '    const a: array<f32, 2> = [1., 2.];\n    const o = { x: 100., m(): f32 {\n' +
+          '      return a.map((v) => h(() => v * this.x))[1];\n    } };\n    return o.m();',
+        207,
+      ],
+      [
         'the names of the capture are taken',
         `${h}    const o = { captured_this: 3., m(this_: f32): f32 {\n` +
           '      return h() + this_ + this.captured_this;\n    } };\n    return o.m(1.);',
@@ -193,7 +215,7 @@ describe('a literal that could hold an old object is refused (issue #2441, Rules
     `A method of an object literal calls a function that reads this "this". ${problem} That is ` +
     'not supported yet (change 0166, deviation D-11).';
   const written =
-    'The literal holds a copy of that object, and the method around the literal writes it.';
+    'The literal holds a copy of that object, and the method around the literal can write it.';
   const outside =
     'The literal holds a copy of that object, and the literal is used in another way than ' +
     'through its members in the function that builds it.';
@@ -230,6 +252,32 @@ describe('a literal that could hold an old object is refused (issue #2441, Rules
   ] as const)('%s', (_, problem, before) => {
     const body = problem === inherited ? 'const c = new D();\nreturn c.r();' : run;
     bothRefuse(fragmentProgram(body, before), 'TS8099', says(problem));
+  });
+
+  it('a function value of the method would hold the object', () => {
+    const before =
+      `class C {\n  x: f32 = 7.;\n  r(): () => f32 {\n${h}` +
+      '    const o = { m(): () => f32 { return h; } };\n    return o.m();\n  }\n}\n';
+    const body = 'const c = new C();\nconst k = c.r();\nc.x = 9.;\nreturn k();';
+    bothRefuse(
+      fragmentProgram(body, before),
+      'TS8099',
+      '"h" is a function value, and it reads "this", an object that a function value would hold ' +
+        'by reference: that is not supported yet (change 0162, deviation D5: the cell of a ' +
+        'by-reference capture). Pass "this" as an argument, or call "h" where its value is needed.',
+    );
+  });
+
+  it('a generic function of a static method reads the class from a literal', () => {
+    const before =
+      'class C {\n  static k: f32 = 7.;\n  static r(): f32 {\n' +
+      '    const h = <T>(v: T): f32 => this.k;\n' +
+      '    const o = { k: 100., m(): f32 { return h(1.); } };\n    return o.m();\n  }\n}\n';
+    bothRefuse(
+      fragmentProgram('return C.r();', before),
+      'TS8035',
+      `"this" names a method's object; a static function and a top-level function have none.`,
+    );
   });
 
   it('a method returns the literal, and the caller writes the object after', () => {

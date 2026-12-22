@@ -17,7 +17,7 @@ import { makeDiagnostic } from '../diagnostic.js';
 import { TS_CODES, type TsCode } from '../codes.js';
 import { closureUse } from './closures.js';
 import { namesLocalFunction } from './local-functions.js';
-import { captureArguments } from './local-functions/captures.js';
+import { captureArguments, capturesReached } from './local-functions/captures.js';
 import { declaresFunction } from './local-functions/model.js';
 import { constructorCallbackMessage, isValueConstructor } from './constructors.js';
 import { misfit } from './function-types.js';
@@ -65,7 +65,7 @@ export function capturesOfArgument(
   }
   for (const d of use.calls) {
     const called = functionOfDeclaration(d, scope);
-    for (const k of called === undefined ? [] : scope.capturesOf(called.name)) add(k);
+    for (const k of capturesReached(scope, called?.name, d, node)) add(k);
   }
   return keys;
 }
