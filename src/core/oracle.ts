@@ -358,11 +358,10 @@ function evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: Ctx): CpuValue {
       return c ? evalExpr(e.ifTrue, env, ctx) : evalExpr(e.ifFalse, env, ctx);
     }
     case 'index': {
-      const base = reach(e.base, env, ctx).value as CpuValue[];
-      const i = evalExpr(e.idx, env, ctx) as number;
       // `m[j]` is COLUMN j, which is `rows` components of a flat list — not `base[j]`.
-      if (e.base.type.kind === 'mat') return matColumn(base as number[], i, e.base.type.rows);
-      return base[i] as CpuValue;
+      if (e.base.type.kind !== 'mat') return reach(e, env, ctx).value;
+      const base = evalExpr(e.base, env, ctx) as number[];
+      return matColumn(base, evalExpr(e.idx, env, ctx) as number, e.base.type.rows);
     }
     case 'matchExpr': {
       // CPU semantics mirror the WGSL pre-emit lowering: evaluate the

@@ -84,6 +84,8 @@ export class LoopRange {
         fixed >= 0 &&
         fixed < extent
       );
+    const below = remainderBound(idx);
+    if (below !== undefined && extent !== undefined && !hostSized && below <= extent) return true;
     const bound = isName(idx) ? this.counters.get(idx.name) : undefined;
     if (bound === undefined) return false;
     if ('count' in bound) return extent !== undefined && !hostSized && bound.count <= extent;
@@ -120,6 +122,14 @@ export class LoopRange {
     const bound = this.boundOf(cond.b);
     return bound === undefined ? undefined : { name: init.name, bound };
   }
+}
+
+function remainderBound(idx: Expr): number | undefined {
+  if (idx.op !== 'binop') return undefined;
+  const n = literal(idx.b);
+  if (n === undefined || !Number.isInteger(n) || n < 0) return undefined;
+  if (idx.bop === '&') return n + 1;
+  return idx.bop === '%' && isU32(idx) && n > 0 ? n : undefined;
 }
 
 function steps(update: Stmt, name: string): boolean {

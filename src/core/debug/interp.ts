@@ -267,10 +267,9 @@ export function* evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: StepCtx): St
       return c ? yield* evalExpr(e.ifTrue, env, ctx) : yield* evalExpr(e.ifFalse, env, ctx);
     }
     case 'index': {
-      const base = (yield* locateStep(e.base, env, ctx, evalExpr)).value as CpuValue[];
-      const idx = (yield* evalExpr(e.idx, env, ctx)) as number;
-      if (e.base.type.kind === 'mat') return matColumn(base as number[], idx, e.base.type.rows);
-      return base[idx] as CpuValue;
+      if (e.base.type.kind !== 'mat') return (yield* locateStep(e, env, ctx, evalExpr)).value;
+      const base = (yield* evalExpr(e.base, env, ctx)) as number[];
+      return matColumn(base, (yield* evalExpr(e.idx, env, ctx)) as number, e.base.type.rows);
     }
     case 'matchExpr': {
       const sv = (yield* evalExpr(e.scrutinee, env, ctx)) as number;

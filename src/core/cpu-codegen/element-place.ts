@@ -40,8 +40,11 @@ function typeTests(i: string, e: IndexExpr): string[] {
   ];
 }
 
+const isWholeConstant = (list: Expr): boolean =>
+  list.op === 'constref' && typeExtent(list.type) !== undefined;
+
 const insideTest = (list: string, i: string, e: IndexExpr): string =>
-  [...typeTests(i, e), `${i} < ${list}.length`].join(' && ');
+  [...typeTests(i, e), ...(isWholeConstant(e.base) ? [] : [`${i} < ${list}.length`])].join(' && ');
 
 export function mayBeOutside(e: Expr, w: PlaceSpeller): boolean {
   for (let x = e; x.op === 'member' || x.op === 'index'; x = x.base)
@@ -97,13 +100,9 @@ function reached(e: Expr, w: PlaceSpeller): string {
   return `(${typeTests(i, e).join(' && ')} ? ${step} : undefined)`;
 }
 
-function clampedExpr(e: Expr, w: PlaceSpeller): string {
-  return e.op === 'index' && !isMatrix(e.base) && !w.proves(e) ? clampedElement(e, w) : w.expr(e);
-}
-
 function scratchBase(base: Expr, w: PlaceSpeller): string {
   if (!mayBeOutside(base, w)) return w.expr(base);
-  return `(${reached(base, w)} ?? ${w.helper('clone')}(${clampedExpr(base, w)}))`;
+  return `(${reached(base, w)} ?? ${w.helper('clone')}(${w.expr(base)}))`;
 }
 
 export function assignElement(

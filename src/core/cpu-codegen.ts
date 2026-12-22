@@ -30,8 +30,7 @@
 //     once at the top of the factory rather than looked up per call. So does an
 //     operation on an operand that may be MISSING, a value the IR types as a vector
 //     that the module makes into something else (a call of a function that reaches
-//     a `discard` returns nothing, an element read past an array's end is
-//     `undefined`): the helper takes it as a scalar, as the interpreter does, where a
+//     a `discard` returns nothing): the helper takes it as a scalar, as the interpreter does, where a
 //     component read would throw. `analyseAbsence` decides which operands those are,
 //     once per module, from the IR alone.
 
@@ -188,12 +187,7 @@ interface FnCtx {
    *  component of a vector), by name. The precision pass's rounding of a read of one
    *  (`__fround(p)`) reads these instead of rounding the parameter again. */
   rounded: Map<string, readonly string[]>;
-  range?: LoopRange;
-  clamped: WeakSet<Expr>;
-}
-
-function clampPathTo(e: Expr, S: FnCtx): void {
-  if (e.op === 'member' || e.op === 'index') S.clamped.add(e.base);
+  range: LoopRange;
 }
 
 function placeSpeller(S: FnCtx): PlaceSpeller {
@@ -206,7 +200,7 @@ function placeSpeller(S: FnCtx): PlaceSpeller {
     },
     helper: (name) => helper(S, name),
     zero: (t) => zeroLit(t, S.mod.structs),
-    proves: (e) => S.range?.proves(e) ?? false,
+    proves: (e) => S.range.proves(e),
   };
 }
 
@@ -528,14 +522,10 @@ function isStable(e: Expr, S: FnCtx): boolean {
 // `applyBin` of `undefined` and 2 is NaN, `-undefined` is NaN, and `dot` of it throws. The
 // per-component code above reads `t[i]` of every operand the IR types as a vector, which throws
 // for `undefined` and reads a component that is not there from a list that is too short. A
-// module makes such a value from valid source, in three ways:
+// module makes such a value from valid source, in one way:
 //   • a function that reaches a `discard` returns nothing (the interpreter's discard signal
 //     leaves it as `undefined`, and the caller carries on with that), and so does one with a
-//     `return` that has no value, or a path that ends with no `return`;
-//   • an element read past the end of an array is `undefined`, which a compute entry with no
-//     bounds check reads when the dispatch has more invocations than the array has elements
-//     (a GPU's robust access gives some value there; the CPU tier gives none);
-//   • a column read past a matrix's last is an empty list.
+//     `return` that has no value, or a path that ends with no `return`.
 // A vector operation on such an operand is left to the runtime helper, which does what the
 // interpreter does. Which operands may be missing is decided once for the module, from the IR
 // alone, by following each such value to where it is kept: a local, a parameter, a module
@@ -616,10 +606,8 @@ function analyseAbsence(m: ModuleDecl, scope: AbsenceScope): Absence {
       case 'unop':
         return sub(e.a);
       case 'member':
-        return sub(e.base);
-      // A vector or a matrix column read from a list, past its end.
       case 'index':
-        return widthOf(e.type) !== undefined || sub(e.base);
+        return sub(e.base);
       case 'construct':
         return e.args.some(sub);
       // (Its condition picks an arm, which is a vector where the arms are.)
@@ -887,7 +875,6 @@ function swizzleLanes(e: Extract<Expr, { op: 'member' }>, n: number, S: FnCtx): 
     if (i >= w) return undefined;
     idx.push(i);
   }
-  clampPathTo(e, S);
   const { pre, parts } = operands([e.base], S);
   const src = parts[0]!;
   const picked = (i: number): number => idx.filter((k) => k === i).length;
@@ -988,7 +975,6 @@ function emitExpr(e: Expr, S: FnCtx): string {
 }
 
 function emit(e: Expr, S: FnCtx): Js {
-  clampPathTo(e, S);
   const n = widthOf(e.type);
   if (n !== undefined) {
     const own = ownLanes(e, n, S);
@@ -1094,7 +1080,7 @@ function emit(e: Expr, S: FnCtx): Js {
       if (n !== undefined && typeof i === 'number' && Number.isInteger(i) && i >= 0 && i < n)
         return component(e.base, i, S);
       const w = placeSpeller(S);
-      if (S.clamped.has(e) && !w.proves(e)) return { js: clampedElement(e, w) };
+      if (!w.proves(e)) return { js: clampedElement(e, w) };
       const base = emit(e.base, S);
       const idx = emit(e.idx, S);
       return { js: keyed(base.js, idx.js), atom: base.atom === true && idx.atom === true };
@@ -1475,7 +1461,7 @@ function emitStmt(s: Stmt, S: FnCtx): string {
       const update = emitForUpdate(s.update, S);
       const tree = S.mod.trees.get(s);
       const body = (): string => emitBody(s.body, S);
-      const inner = S.range === undefined ? body() : S.range.within(s, body);
+      const inner = S.range.within(s, body);
       if (tree !== undefined) return emitTreeFor(inner, tree, init, cond, update, S);
       return `for (${init}; ${cond}; ${update}) {\n${inner}\n}`;
     }
@@ -1740,7 +1726,7 @@ export function generateModuleJs(
     hoisted: [],
     n: 0,
     rounded: new Map(),
-    clamped: new WeakSet(),
+    range: new LoopRange({ body: [] }, mod.bindingNames, mod.params),
   };
   mv.consts.forEach((c, i) => {
     const id = `$C_${i}`;
@@ -1770,7 +1756,7 @@ export function generateModuleJs(
       hoisted: [],
       n: 0,
       rounded: new Map(),
-      clamped: new WeakSet(),
+      range: new LoopRange({ body: [] }, mod.bindingNames, mod.params),
     };
     const lines = privates.map(
       (v) =>
@@ -1791,7 +1777,6 @@ export function generateModuleJs(
         n: 0,
         rounded: new Map(),
         range: new LoopRange(f, mod.bindingNames, mod.params),
-        clamped: new WeakSet(),
       };
       const params = f.params.map((p, i) => {
         const id = `$a${i}`;
@@ -1880,7 +1865,7 @@ export function generateModuleJs(
  *
  *  Bit identity holds by construction: every operation calls the exact runtime helper the
  *  interpreter calls, or, for a vector operand the IR types say it can and that nothing the
- *  module does can leave missing (a helper's `discard`, an element read past an array's end),
+ *  module does can leave missing (a helper's `discard`),
  *  the scalar operation that helper applies to each component, so the two cannot drift apart.
  *  What differs is when the work happens. Instead of walking the IR node by node on every
  *  invocation, this walks each function body once, emits a JavaScript source string and builds
