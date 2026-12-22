@@ -158,6 +158,41 @@ describe('a namespace merged with another declaration has the same guards (issue
   }
 });
 
+describe('a class and its namespace in two blocks of one namespace have the same guards (issue #2580)', () => {
+  const outer = 'namespace R { export class A { y: f32 = 1.; } }';
+
+  for (const [form, inner] of [
+    ['a block', 'namespace R { export namespace A { export function g() { return 5 & 3; } } }'],
+    ['a dotted name', 'namespace R.A { export function g() { return 5 & 3; } }'],
+  ] as const) {
+    it(`refuses the division of a function in ${form}`, () => {
+      refuses(
+        `${outer}\n${inner}\n${h('return f32(R.A.g() / 2);')}`,
+        '"R.A.g()" is an integer by its bit operator',
+      );
+    });
+  }
+
+  it('refuses an arrow function of two readings', () => {
+    refuses(
+      `${outer}\nnamespace R.A { export const g = () => 3000000000 | 0; }\n${h('return f32(R.A.g());')}`,
+      '"R.A.g()" is 3000000000 on its u32 bits and -1294967296 in TypeScript',
+    );
+  });
+});
+
+describe('a function with an overload signature keeps the readings of its body (issue #2580)', () => {
+  const g = 'function g(): number;\nfunction g() { return 3000000000 | 0; }';
+
+  for (const use of ['return f32(g());', 'return g() > 0 ? 1. : 2.;', 'return f32(g() >> 1);']) {
+    it(`refuses ${use}`, () => {
+      const { compiler, editor } = bothHalves(program(`${g}\n${h(use)}`));
+      expect(compiler[0]).toContain('TS8003');
+      expect(editor).toEqual([...compiler]);
+    });
+  }
+});
+
 describe('a member is read by its declaration and not by its spelling (issue #2580, Rule 3.2)', () => {
   const abs = 'return f32(Math.abs(A.g()));';
 
@@ -193,6 +228,23 @@ describe('an element of an array of a namespace has the readings of its elements
       7,
     );
     gives(`${member('const xs = [5 & 3, 7 & 7];')}\n${h('return f32(A.xs[1] + 1);')}`, 8);
+  });
+
+  it('takes an element through a local constant', () => {
+    gives(
+      `${member('const xs = [5 & 3, 7 & 7];')}\n${h('const ys = A.xs; return f32(ys[1]);')}`,
+      7,
+    );
+  });
+
+  it('refuses an element of two readings through a local constant', () => {
+    const { compiler, editor } = bothHalves(
+      program(
+        `${member('const xs = [3000000000 | 0, 3000000001 | 0];')}\n${h('const ys = A.xs; return f32(ys[1]);')}`,
+      ),
+    );
+    expect(compiler[0]).toContain('TS8003');
+    expect(editor).toEqual([...compiler]);
   });
 
   it('refuses an element of two readings', () => {

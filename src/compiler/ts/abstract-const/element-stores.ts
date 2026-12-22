@@ -86,6 +86,9 @@ function sharedNames(e: ts.Expression, declarationOf: DeclarationOf, out: Set<ts
   if (ts.isIdentifier(n)) {
     const found = declarationOf(n);
     if (found !== undefined) out.add(found);
+  } else if (ts.isPropertyAccessExpression(n)) {
+    const found = namespaceMemberOf(n);
+    if (found !== undefined) out.add(found);
   } else if (ts.isConditionalExpression(n)) {
     sharedNames(n.whenTrue, declarationOf, out);
     sharedNames(n.whenFalse, declarationOf, out);
@@ -131,6 +134,11 @@ export interface ElementSources {
   readonly opaque: boolean;
 }
 
+function namedArray(e: ts.Expression, declarationOf: DeclarationOf): ts.Node | undefined {
+  if (ts.isIdentifier(e)) return declarationOf(e);
+  return ts.isPropertyAccessExpression(e) ? namespaceMemberOf(e) : undefined;
+}
+
 export function elementSources(
   array: ts.Expression,
   reads: ElementReads,
@@ -138,11 +146,7 @@ export function elementSources(
   storedOf: (d: ts.VariableDeclaration) => readonly (ts.Expression | undefined)[],
 ): ElementSources | undefined {
   const root = bare(array);
-  const d = ts.isIdentifier(root)
-    ? declarationOf(root)
-    : ts.isPropertyAccessExpression(root)
-      ? namespaceMemberOf(root)
-      : undefined;
+  const d = namedArray(root, declarationOf);
   if (d === undefined || !ts.isVariableDeclaration(d) || typedAggregate(d)) return undefined;
   const sharers = reads.sharers(d);
   const values: ts.Expression[] = [];
@@ -162,7 +166,7 @@ export function elementSources(
       if (e !== undefined && ts.isArrayLiteralExpression(e)) {
         if (e.elements.some(ts.isSpreadElement)) opaque = true;
         values.push(...e.elements);
-      } else if (e === undefined || !ts.isIdentifier(e) || !sharers.has(declarationOf(e)!)) {
+      } else if (e === undefined || !sharers.has(namedArray(e, declarationOf)!)) {
         opaque = true;
       }
     }

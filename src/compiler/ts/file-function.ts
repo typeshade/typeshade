@@ -1,25 +1,16 @@
 // Implements: Rule 3.2 (docs/language-design.md; traced in reqs/).
 
 import ts from 'typescript';
-import { emittedNameOf, valueDeclaredIn } from './declared-name.js';
+import { emittedNameOf, namespaceBeside, valueDeclaredIn } from './declared-name.js';
 import { declarationOf } from './lower/closures.js';
 
 type Callable = ts.FunctionDeclaration | ts.ArrowFunction | ts.FunctionExpression;
 
 function namespaceMergedWith(decl: ts.Node): ts.ModuleDeclaration | undefined {
   if (ts.isModuleDeclaration(decl)) return decl;
-  if (
-    !ts.isClassDeclaration(decl) &&
-    !ts.isFunctionDeclaration(decl) &&
-    !ts.isEnumDeclaration(decl)
-  )
-    return undefined;
-  const around = decl.parent;
-  if (!ts.isSourceFile(around) && !ts.isModuleBlock(around)) return undefined;
-  return around.statements.find(
-    (st): st is ts.ModuleDeclaration =>
-      ts.isModuleDeclaration(st) && st.name.text === decl.name?.text,
-  );
+  return ts.isClassDeclaration(decl) || ts.isFunctionDeclaration(decl) || ts.isEnumDeclaration(decl)
+    ? namespaceBeside(decl)
+    : undefined;
 }
 
 function fileValueNamed(path: ts.Expression): ts.Node | undefined {

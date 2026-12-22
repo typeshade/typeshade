@@ -111,6 +111,27 @@ export function mergedNamespaces(ns: ts.ModuleDeclaration): readonly ts.ModuleDe
   return out;
 }
 
+export function namespaceBeside(
+  decl: ts.ClassDeclaration | ts.FunctionDeclaration | ts.EnumDeclaration,
+): ts.ModuleDeclaration | undefined {
+  const home = decl.parent;
+  if (!ts.isSourceFile(home) && !ts.isModuleBlock(home)) return undefined;
+  const others =
+    ts.isModuleBlock(home) && hasExport(decl)
+      ? mergedNamespaces(home.parent).flatMap((o) => blockOf(o) ?? [])
+      : [];
+  for (const block of [home, ...others]) {
+    const found = statementsOf(block).find(
+      (st): st is ts.ModuleDeclaration =>
+        ts.isModuleDeclaration(st) &&
+        st.name.text === decl.name?.text &&
+        (block === home || ts.isModuleDeclaration(block) || hasExport(st)),
+    );
+    if (found !== undefined) return found;
+  }
+  return undefined;
+}
+
 function exportedValue(ns: ts.ModuleDeclaration, name: string): ts.Node | undefined {
   for (const one of mergedNamespaces(ns)) {
     const block = blockOf(one);
