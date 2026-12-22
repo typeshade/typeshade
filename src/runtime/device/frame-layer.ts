@@ -1,6 +1,7 @@
 import type { Pack, PackBindings } from '../../core/manifest-types.js';
 import type { Frame, LoadOptions, ProgramRuntime } from '../runtime.js';
 import { deviceOwners } from '../device-owners.js';
+import { refuseUnknownLoadKey } from '../option-keys.js';
 import type { CallOwner } from '../../core/owner.js';
 import type { Program } from '../program.js';
 import type { Sampler, SamplerOptions, Texture, TextureOptions } from '../resources.js';
@@ -39,7 +40,9 @@ export class FrameLayer {
   }
 
   load<E extends PackBindings>(program: Pack<E>, options?: LoadOptions): Program<E> {
-    const loaded = this.#usable('load()').load(program, options);
+    const runtime = this.#usable('load()');
+    if (options !== undefined) refuseUnknownLoadKey(options);
+    const loaded = runtime.load(program, options);
     this.#guard(loaded, ['compute', 'render'], 'a Program', (made) =>
       this.#guard(made, ['dispatch', 'draw'], 'a pipeline'),
     );

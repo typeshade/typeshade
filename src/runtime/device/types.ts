@@ -171,7 +171,8 @@ export interface Device {
   sampler(options?: SamplerSource): Sampler;
   /** Load a program from its manifest, as a program runtime does (change 0174). A manifest with
    *  no CPU program is refused on the CPU tier.
-   *  @throws `TypeError` after `dispose()`. */
+   *  @throws `TypeError` after `dispose()`, and for a key that `LoadOptions` does not take, also
+   *    one that holds `undefined` (OD-13), on every tier. */
   load<E extends PackBindings>(program: Pack<E>, options?: LoadOptions): Program<E>;
   /** A frame of this device: the dispatches and passes it records are submitted together
    *  (change 0174). The frame layer is transitional (0174, decision 6).
@@ -206,7 +207,8 @@ export interface Device {
    *  does and stops the clock. It learns the rate of `key` (`chunkRates`), and the report carries
    *  the `chunk` row. The promise resolves after the fence. A plan with no `chunk` runs as before
    *  and does not wait for the fence.
-   *  @throws `TypeError`, as a rejection, for a `chunk` whose `key` is not a non-empty string or
+   *  @throws `TypeError`, as a rejection, for a key that the second argument or `chunk` does not
+   *    take, also one that holds `undefined` (OD-13); for a `chunk` whose `key` is not a non-empty string or
    *    whose `units` is not a whole number of 1 or more; and for a chunked plan inside the body
    *    of another `fuse()`, since it runs alone. */
   fuse(

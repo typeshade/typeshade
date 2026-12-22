@@ -3,6 +3,11 @@
 import { describe, expect, it } from 'bun:test';
 import { recordingRhi } from '../rhi/recording-rhi.js';
 import { fakeGl } from '../rhi/webgl2-fake-gl.js';
+import { packModule } from '../compiler/ts/pack.js';
+import { bothTake } from '../testing/both-halves.js';
+import { cpuProgramOf } from '../testing/cpu-program.js';
+import { CPU_PROGRAM } from '../rhi/cpu-program.js';
+import { poolDevice } from './program/testing/pool-device.js';
 import { GlDrawing } from './gl-draw/drawing.js';
 import { GlSamplerImpl } from './gl-draw/sampler.js';
 import { GlTextureImpl } from './gl-draw/texture.js';
@@ -35,6 +40,16 @@ const typeProbes = (device: Device): void => {
   void [levels, full, misspelled, storage];
 };
 void typeProbes;
+
+const callProbes = (device: Device, pack: Parameters<Device['load']>[0]): void => {
+  // @ts-expect-error the key is console
+  device.load(pack, { consle: true });
+  // @ts-expect-error the key is chunk
+  void device.fuse(() => {}, { chunck: { key: 'k', units: 1 } });
+  // @ts-expect-error the key is units
+  void device.fuse(() => {}, { chunk: { key: 'k', units: 1, unit: 1 } });
+};
+void callProbes;
 
 const SAMPLER_SENTENCE =
   'device.sampler() sets addressMode, which SamplerOptions does not take; SamplerOptions takes the keys filter, address, compare, mipmapFilter, lodMinClamp and lodMaxClamp.';
@@ -132,4 +147,94 @@ describe('each key of the options is taken on each tier', () => {
       ),
     );
   });
+});
+
+const SOURCE = `"use typeshade";
+declare const xs: storage<array<f32>, "read_write">;
+@compute([1]) export function main(gid: builtin<"global_invocation_id">) {
+  xs[gid.x] = 1.0;
+}
+`;
+
+const manifest = () => {
+  const pack = packModule(bothTake(SOURCE, { fileName: 'keys.shade.ts' }).result.module!);
+  Object.defineProperty(pack, CPU_PROGRAM, { value: cpuProgramOf(SOURCE) });
+  return pack;
+};
+
+const TIERS: readonly (readonly [string, () => Promise<Device>])[] = [
+  ['WebGPU', () => createDevice({ device: poolDevice().device })],
+  ['WebGL2', () => createDevice({ device: fakeGl().gl })],
+  ['CPU', () => createDevice({ prefer: ['cpu'] })],
+];
+
+const loadSentence = (key: string): string =>
+  `device.load() sets ${key}, which LoadOptions does not take; LoadOptions takes the key console.`;
+
+describe.each(TIERS)('device.load() and device.fuse() on the %s tier (OD-13)', (_tier, open) => {
+  const withDevice = async (run: (device: Device) => unknown): Promise<void> => {
+    const device = await open();
+    try {
+      await run(device);
+    } finally {
+      await device.dispose();
+    }
+  };
+
+  it.each(['consle', 'emit', 'consoleBytes'])('load() refuses %s', (key) =>
+    withDevice((device) => {
+      expect(() => device.load(manifest(), { [key]: true } as object)).toThrow(
+        new TypeError(loadSentence(key)),
+      );
+    }),
+  );
+
+  it('load() refuses a key that holds undefined', () =>
+    withDevice((device) => {
+      expect(() => device.load(manifest(), { consle: undefined } as object)).toThrow(
+        new TypeError(loadSentence('consle')),
+      );
+    }));
+
+  it('load() takes console', () =>
+    withDevice((device) => {
+      expect(() => device.load(manifest(), { console: false })).not.toThrow();
+      expect(() => device.load(manifest(), { console: undefined })).not.toThrow();
+    }));
+
+  it('fuse() rejects a key of the second argument, and does not run the body', () =>
+    withDevice(async (device) => {
+      let ran = 0;
+      for (const [options, key] of [
+        [{ chunck: { key: 'k', units: 1 } }, 'chunck'],
+        [{ chunk: { key: 'k', units: 1 }, label: undefined }, 'label'],
+      ] as const)
+        await expect(device.fuse(() => void ran++, options as object)).rejects.toThrow(
+          new TypeError(
+            `${(device as unknown as { label: string }).label}.fuse() sets ${key}, which the options object does not take; the options object takes the key chunk.`,
+          ),
+        );
+      expect(ran).toBe(0);
+    }));
+
+  it('fuse() rejects a key of chunk, and does not run the body', () =>
+    withDevice(async (device) => {
+      let ran = 0;
+      for (const [chunk, key] of [
+        [{ key: 'k', unit: 1 }, 'unit'],
+        [{ key: 'k', units: 1, size: undefined }, 'size'],
+      ] as const)
+        await expect(device.fuse(() => void ran++, { chunk } as object)).rejects.toThrow(
+          new TypeError(
+            `${(device as unknown as { label: string }).label}.fuse() sets chunk.${key}, which chunk does not take; chunk takes the keys key and units.`,
+          ),
+        );
+      expect(ran).toBe(0);
+    }));
+
+  it('fuse() takes chunk, key and units', () =>
+    withDevice(async (device) => {
+      await device.fuse(() => {}, { chunk: { key: 'k', units: 1 } });
+      await device.fuse(() => {}, {});
+    }));
 });

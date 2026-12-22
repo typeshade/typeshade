@@ -1,6 +1,18 @@
-type ConfigureOptions = Readonly<
-  Partial<Record<'prefer' | 'runtime' | 'limits' | 'features' | 'fp64Flavor', unknown>>
->;
+import { refuseUnknownKey } from '../option-keys.js';
+import type { configure } from '../resident.js';
+
+type ConfigureOptions = Parameters<typeof configure>[0];
+
+const CONFIGURE_KEYS: Record<keyof ConfigureOptions, true> = {
+  prefer: true,
+  runtime: true,
+  limits: true,
+  features: true,
+  fp64Flavor: true,
+};
+
+export const refuseUnknownConfigureKey = (options: object): void =>
+  refuseUnknownKey('configure()', 'the options object', options, CONFIGURE_KEYS);
 
 export function restoresDefaults(options: ConfigureOptions): boolean {
   return (

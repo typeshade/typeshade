@@ -57,7 +57,12 @@ import { fuseSlot } from './fuse-scope.js';
 import { kernelQueue, throwFailure } from './submission.js';
 import { readFence } from './gl-fence.js';
 import { warnDeprecated } from './deprecation.js';
-import { firstChanged, restoresDefaults, sameNames } from './resident/configure-options.js';
+import {
+  firstChanged,
+  refuseUnknownConfigureKey,
+  restoresDefaults,
+  sameNames,
+} from './resident/configure-options.js';
 import { BUILT_TIERS, TIERS, inBuild, tierNames, type Tier } from './tiers.js';
 import type { Fp64Flavor } from './passes/fp64-lower.js';
 import { states, residentState } from './resident/registry.js';
@@ -1145,7 +1150,8 @@ export function checkFp64Flavor(at: string, v: unknown): 'auto' | Fp64Flavor {
  *   `fp64Flavor`, `'auto'`, `'float'` or `'integer'`. `configure({})` restores the default order
  *   and automatic flavor selection. Missing GPU signals retain the selector's float fallback;
  *   they do not establish hardware precision.
- * @throws `TypeError` for an empty list, a repeated entry or an unknown tier, for a runtime
+ * @throws `TypeError` for a key that is not listed above, also one that holds `undefined`
+ *   (OD-13), for an empty list, a repeated entry or an unknown tier, for a runtime
  *   with no device or on WebGL2, for a wrong limit value, for a word that is not a flavor, and
  *   for a change after the device exists or with a runtime configured.
  */
@@ -1158,6 +1164,7 @@ export function configure(options: {
 }): void {
   warnDeprecated('configure()', 'Open a device with createDevice() and pass its options there.');
   // Every check comes before the first change, so a refused call changes nothing.
+  refuseUnknownConfigureKey(options);
   if (options.fp64Flavor !== undefined)
     checkFp64Flavor('configure({ fp64Flavor })', options.fp64Flavor);
   if (options.runtime !== undefined) {

@@ -39,7 +39,7 @@
   "src/core/passes/kernel-lower.ts": 758,
   "src/core/passes/memory-words.ts": 580,
   "src/core/passes/phase-split.ts": 926,
-  "src/core/resident.ts": 1242,
+  "src/core/resident.ts": 1249,
   "src/core/semantic-diff.ts": 570,
   "src/core/sot.ts": 1139,
   "src/core/testing/draw-harness.ts": 409,
