@@ -3,7 +3,6 @@ import { typeKey } from '../ir/types.js';
 import { eachBodyExpr } from './opt/sroa/blocks.js';
 import { targetRoot } from './opt/expr-utils/roots.js';
 import { fnWrites, SYNC_WRITE } from './effects.js';
-import { isLeaf } from './inline-small-plan.js';
 
 export function onlyReadsReferences(m: ModuleDecl, f: FuncDecl): boolean {
   if (!f.params.some((p) => p.mode === 'inout')) return true;
@@ -30,7 +29,7 @@ export function placeWithSteadyIndices(place: Expr, prefix: string, lifted: Stmt
     return { ...place, base: placeWithSteadyIndices(place.base, prefix, lifted) };
   if (place.op !== 'index') return place;
   const base = placeWithSteadyIndices(place.base, prefix, lifted);
-  if (isLeaf(place.idx)) return { ...place, base };
+  if (place.idx.op === 'lit') return { ...place, base };
   const name = `${prefix}x${lifted.length}`;
   lifted.push({ s: 'let', name, expr: place.idx });
   return { ...place, base, idx: { op: 'varref', type: place.idx.type, name } };

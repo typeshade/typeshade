@@ -17,7 +17,7 @@ function typescriptValues(source: string): number[] {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
   const exports: Record<string, (x: number, y: number) => number> = {};
-  new Function('exports', js)(exports);
+  new Function('exports', 'f32', js)(exports, Math.fround);
   return ARGS.map((a) => Math.fround(exports['t']!(...a)));
 }
 
@@ -108,6 +108,14 @@ export function t(x: f32, y: f32): f32 { const xs: array<f32, 4> = [x, y, 3, 4];
 function f(xs: array<f32, 4>, v: f32): f32 { let k = 0.0; for (let i = 0; i < 4; i++) { if (xs[i] > v) { k = k + xs[i]; } } return k; }
 export function t(x: f32, y: f32): f32 { const xs: array<f32, 4> = [x, y, 3, 4]; return f(xs, y) + f(xs, x) * 10; }`,
   ],
+  [
+    'an element whose index the helper writes by name',
+    `"use typeshade";
+class P { a: f32 = 1; b: f32 = 2; }
+let J: i32 = 0;
+function f(p: P, v: f32): f32 { J = J + 1; let k = p.a * v; k = k + f32(J); return k; }
+export function t(x: f32, y: f32): f32 { let ps: array<P, 3> = [new P(), new P(), new P()]; ps[0].a = 5; ps[1].a = 100; ps[2].a = x; J = 0; return f(ps[J], y) + f(ps[J], 2) * 10; }`,
+  ],
 ];
 
 describe('inline() lifts a helper that only reads its object parameter on WGSL (issue 2382)', () => {
@@ -184,6 +192,15 @@ export function t(x: u32): u32 { return g(5, 0) + g(x, 2); }
 `);
     expect(code).not.toContain('fn g');
     expect(code).not.toContain('/ 0u');
+  });
+
+  it('gives a smoothstep with equal constant edges its step', () => {
+    const code = wgslOf(`"use typeshade";
+function g(a: f32, b: f32, v: f32): f32 { let k = smoothstep(a, b, v); k = k + 1; return k; }
+export function t(x: f32, y: f32): f32 { return g(1, 1, x) + g(x, y, 2); }
+`);
+    expect(code).not.toContain('smoothstep(1.0, 1.0');
+    expect(code).not.toContain('fn g');
   });
 
   it('binds a constant index past the end of an array to a let', () => {
