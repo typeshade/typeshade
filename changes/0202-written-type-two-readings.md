@@ -95,6 +95,23 @@ between the tree and its reader.
      (`v.x = 3000000000 | 0` with `v: vec2u`, `v.y = h + h` with `v: vec2i`). The edit wraps the
      stored value: `v.x = u32(3000000000 | 0)`. Amendment 2 (2026-12-22, before acceptance) adds
      it: the implementation found the store silent.
+   - a type assertion to a written integer type (`(3000000000 | 0) as u32`). TypeScript's `as`
+     converts nothing, as an annotation does not. The edit wraps the asserted value:
+     `u32(3000000000 | 0) as u32`, or `u32(3000000000 | 0)`.
+   - an argument of a builtin whose parameter is a written integer type in the ambient library
+     and that stores or returns the value as it is: `atomicStore`, `atomicAdd` and the other
+     atomic builtins over `atomic<u32>` or `atomic<i32>`. The edit wraps the argument:
+     `atomicStore(at[0], u32(3000000000 | 0))`. A builtin that D2 already reads (`max`, `min`,
+     `clamp`, `abs`, `sign`, `f32()`) keeps the refusal of D2.
+
+   Amendment 3 (2026-12-22) adds the type assertion and the atomic builtins. It also states three
+   cases that item 1 already covers, which the independent reviews of the implementing pull
+   request found silent: an element of a tuple type (`[u32, u32]`), a resource declared with a
+   type (`let tile: workgroup<array<u32, 2>>;`, `declare const out: storage<array<u32>, "read_write">;`),
+   and a struct reached through an object spread, a method on a call or a `new` receiver, a
+   generic class instantiated with an integer type argument (`new B<u32>(…)`), or a variable
+   whose struct type the compiler gave an unannotated object literal. A tuple pattern with a
+   written type (`const [a]: [u32] = [3000000000 | 0]`) is an annotation of a `const`.
 
    Amendment 1 (2026-12-21, before acceptance) adds the constructor. Issue #1380 lists
    `vec2i(ii, h + h)` among its forms, and the owner asked for the fix at the root ("근본적으로
@@ -345,7 +362,7 @@ The implementing pull request replaces these sentences of Rule 5.1 at `e81da5e`:
   reaches (an annotation, a written result type, a typed parameter, a field or an array element
   whose type is written, reached by a store, an object-literal property, an array-literal element
   or an array argument, an argument of an integer vector constructor, a vector component reached
-  by a store, and the stored result of an assignment or a compound assignment to a
+  by a store, a type assertion `as`, an argument of an atomic builtin, and the stored result of an assignment or a compound assignment to a
   variable of a written type) holds the bits read
   as that type; where that differs from TypeScript's value, or the compiler cannot prove that it
   agrees, the position must be refused with the verified edit `u32(…)` at a `u32` and `i32(…)` at
