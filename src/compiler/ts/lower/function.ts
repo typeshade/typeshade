@@ -46,7 +46,6 @@ import { keyId, keyName, placeKey, rootKey } from './function/capture-places.js'
 import type { WidthCopy } from './function/implicit-copies.js';
 import { localCopyFor } from './local-functions/generic-copies.js';
 import { memberCopyFor, type MemberCopy } from './class-methods/typed-copies.js';
-import { isGenericSignature } from './function/typed-copies.js';
 import { takesTypeArguments, typeParameterOrder } from './inferred-widths.js';
 import { hostExportedDeclarations } from '../host-exports.js';
 import { moduleIndexConst, moduleScalarValue } from '../index-bound.js';
@@ -1187,7 +1186,7 @@ export function lowerSourceFunctions(
     writtenAs.set(emitted, fn.localName);
     const declared = writtenFunctionOf(fn.stub);
     if (declared !== undefined) recordLocalFunction(stub, declared);
-    copies.enter(name, stub, isGenericSignature(fn.node) && targets.length === 0 ? own : undefined);
+    copies.enter(name, stub, targets.length === 0 ? own : undefined);
     try {
       const handed = new Map<string, string>();
       for (const x of targets) {

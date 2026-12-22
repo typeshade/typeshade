@@ -3,9 +3,11 @@ import type { FuncDecl } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { TS_CODES } from '../../codes.js';
 import { makeDiagnostic, type TsCompilerDiagnostic } from '../../diagnostic.js';
+import { optionalInner } from '../../optional.js';
 import { currentTypeArguments } from '../../generics.js';
+import { unionMembers } from '../../union/registry.js';
 
-export const MOST_TIMES_GROWN = 5;
+const MOST_TIMES_GROWN = 5;
 
 export interface AskedCopy {
   readonly name: string;
@@ -21,8 +23,13 @@ interface RunningCopy {
   readonly stub: FuncDecl;
 }
 
-const levelsOf = (type: ShaderType): number =>
-  type.kind === 'array' ? 1 + levelsOf(type.elem) : 0;
+const levelsOf = (type: ShaderType): number => {
+  const inner = optionalInner(type);
+  if (inner !== undefined) return levelsOf(inner);
+  const members = unionMembers(type);
+  if (members !== undefined) return 1 + Math.max(...members.map(levelsOf));
+  return type.kind === 'array' ? 1 + levelsOf(type.elem) : 0;
+};
 
 const levelsNow = (): number =>
   Math.max(0, ...[...(currentTypeArguments()?.values() ?? [])].map(levelsOf));

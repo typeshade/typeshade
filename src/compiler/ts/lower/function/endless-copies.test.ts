@@ -91,6 +91,20 @@ describe('a generic function that calls itself at an ever larger type (issue 258
   });
 
   it.each([
+    ['an optional element', 'array<T | undefined, 1>'],
+    ['a union', 'T | f32'],
+  ])('is refused where the type grows through %s', (_, type) => {
+    bothRefuse(
+      program(
+        `function a<T>(n: i32): f32 { if (n <= 0) { return 1.; } return a<${type}>(n - 1); }`,
+        'a<u32>(1)',
+      ),
+      'TS8031',
+      ENDLESS('a'),
+    );
+  });
+
+  it.each([
     [
       'with 36 sets of type arguments',
       'function a<A, B>(x: A, y: B, n: i32): f32 { if (n <= 0) { return 1.; } return a<B, f32>(y, 1., n - 1) + a<B, u32>(y, u32(1), n - 1) + a<B, i32>(y, i32(1), n - 1) + a<B, bool>(y, true, n - 1) + a<B, vec2>(y, vec2(1., 1.), n - 1) + a<B, vec3>(y, vec3(1., 1., 1.), n - 1); }',
@@ -102,6 +116,12 @@ describe('a generic function that calls itself at an ever larger type (issue 258
       'function z(): f32 { let k = 3.; function s<T extends f32 | u32, U extends f32 | u32>(x: T, y: U, n: i32): f32 { if (n <= 0) { return f32(x) * 10. + f32(y) + k; } return s<U, T>(y, x, n - 1); } k = 4.; return s(1.5, u32(2), 3) + s(u32(3), 1., 2) * 100.; }',
       'z()',
       3525.5,
+    ],
+    [
+      'that is local and takes a number',
+      'function z(p: f32): f32 { const h = p * 2.; function a(x: number, n: i32): f32 { if (n <= 0) { return x + h; } return b(x, n - 1) + 1.; } const b = (x: number, n: i32): f32 => { if (n <= 0) { return x; } return b(x, n - 1) + 10.; }; return a(1.5, 3) + a(2., 0); }',
+      'z(4.)',
+      32.5,
     ],
     [
       'that is local and calls another local one that calls it',
