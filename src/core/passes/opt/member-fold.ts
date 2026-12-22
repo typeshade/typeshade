@@ -80,6 +80,7 @@ import type { Expr, ModuleDecl, StructDecl } from '../../ir/index.js';
 import { typeKey } from '../../ir/types.js';
 import { mapModuleExprsPerFunc } from './ir-transform.js';
 import { collectLets, collectMutatedRoots, eachExpr, refsLocal } from './expr-utils.js';
+import { fnWrites } from '../effects.js';
 
 /** Component index of a single-character vector field, or -1. Both spellings the
  *  targets accept — WGSL and GLSL ES 3.00 each allow `xyzw` and `rgba`. */
@@ -136,7 +137,7 @@ export function memberFold(m: ModuleDecl): ModuleDecl {
   const structs = new Map(m.structs.map((s) => [s.name, s]));
   return mapModuleExprsPerFunc(m, (f) => {
     const mutated = new Set<string>();
-    collectMutatedRoots(f.body, mutated);
+    collectMutatedRoots(f.body, mutated, fnWrites(m));
     // Admit a `let name = <construct>` only when it is safe to resolve a later
     // `.field` read through: neither the binding name NOR any name its arguments
     // read may ever be an assignment target. Both halves are load-bearing — the

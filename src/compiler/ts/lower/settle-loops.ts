@@ -1,0 +1,14 @@
+import type ts from 'typescript';
+import type { FuncDecl } from '../../../core/ir/nodes.js';
+import type { TsCompilerDiagnostic } from '../diagnostic.js';
+import { openLoopsWhoseBoundACallWrites } from '../loop-bound/settle-counted.js';
+import { settleMadeArray } from './made-array/settle.js';
+
+export function settleLoops(
+  funcs: readonly FuncDecl[],
+  sourceFile: ts.SourceFile,
+  diagnostics: TsCompilerDiagnostic[],
+): void {
+  openLoopsWhoseBoundACallWrites(funcs);
+  for (const f of funcs) settleMadeArray(f, sourceFile, diagnostics);
+}

@@ -63,8 +63,11 @@ export function proveLoop(
   walk(loop.body, (st) => {
     if (st.s === 'for' && st.counted !== undefined) {
       local.add(st.counted.name);
-      if (st.counted.op === 'add' && st.counted.step === 1 && st.counted.start === 0)
-        inner.set(st.counted.name, boundOf(st));
+      const steadyRange =
+        st.counted.op === 'add' && st.counted.step === 1 && st.counted.start === 0;
+      const { name } = st.counted;
+      if (steadyRange && !writesIn(st.body, c).some((w) => w.root === name))
+        inner.set(name, boundOf(st));
     }
   });
 
