@@ -1,75 +1,65 @@
 import {
+  construct,
   fn,
   Let,
-  vec2,
   member,
-  construct,
   structT,
-  f32T,
-  type ReadonlyNode,
-  type StructDecl,
   type FuncDecl,
+  type ReadonlyNode,
   type ShaderType,
+  type StructDecl,
 } from '../../ir/index.js';
-import { df64_add, df64_mul } from './arithmetic.js';
-import { VEC_F32_T } from './vector-types.js';
+import { one } from './arithmetic.js';
+import type { Pair } from './pair.js';
+import { planesUnlessPastRange } from './past-range.js';
+import { vectorHelpers } from './vector.js';
+import { lanesOf, laneWord, pairVecT, planeOf, VEC_F32_T, type Width } from './vector-types.js';
 
-export const DF64_MAT_STRUCTS: ReadonlyMap<2 | 3 | 4, StructDecl> = new Map(
-  ([2, 3, 4] as const).map((n) => [
-    n,
-    {
-      name: `DF64Mat${n}`,
-      fields: Array.from({ length: n }, (_, j) => ({
-        name: `c${j}`,
-        type: structT(`DF64Vec${n}`),
-      })),
-    },
-  ]),
-);
+export interface Shape {
+  readonly cols: Width;
+  readonly rows: Width;
+}
 
-export function defMatHelpers(n: 2 | 3 | 4): FuncDecl[] {
-  const mT = structT(`DF64Mat${n}`);
-  const vT = structT(`DF64Vec${n}`);
-  const vecFT: ShaderType = VEC_F32_T[n];
-  const LANES = 'xyzw'.slice(0, n).split('');
-  type P = ReadonlyNode<'vec2<f32>'>;
-  const col = (m: ReadonlyNode, j: number) => member(m, `c${j}`, vT);
-  const laneOf = (v: ReadonlyNode, c: string): P =>
-    vec2(member(member(v, 'hi', vecFT), c, f32T), member(member(v, 'lo', vecFT), c, f32T)) as P;
-  const gatherVec = (ls: readonly ReadonlyNode[]) =>
-    construct(vT, [
-      construct(
-        vecFT,
-        ls.map((l) => member(l, 'x', f32T)),
-      ),
-      construct(
-        vecFT,
-        ls.map((l) => member(l, 'y', f32T)),
-      ),
-    ]);
+export const shapeName = ({ cols, rows }: Shape): string =>
+  cols === rows ? `${cols}` : `${cols}x${rows}`;
+export const pairMatT = (shape: Shape): ShaderType => structT(`DF64Mat${shapeName(shape)}`);
 
-  const matVec = fn(`df64_m${n}_matvec`, { m: mT, v: vT }, (p) => {
-    const cols = LANES.map((_, j) => Let(col(p.m, j)));
-    const vl = LANES.map((c) => Let(laneOf(p.v, c)));
-    const out = LANES.map((ci) => {
-      let acc: P = df64_mul({ a: laneOf(cols[0]!, ci), b: vl[0]! });
-      for (let j = 1; j < n; j++)
-        acc = df64_add({ a: acc, b: df64_mul({ a: laneOf(cols[j]!, ci), b: vl[j]! }) });
-      return Let(acc);
+export const pairMatStruct = (shape: Shape): StructDecl => ({
+  name: `DF64Mat${shapeName(shape)}`,
+  fields: Array.from({ length: shape.cols }, (_, j) => ({
+    name: `c${j}`,
+    type: pairVecT(shape.rows),
+  })),
+});
+
+export function timesVector(shape: Shape): FuncDecl {
+  const { cols, rows } = shape;
+  const { twoProd, twoSum } = vectorHelpers(rows);
+  const [hi, lo] = (['hi', 'lo'] as const).map(
+    (plane) =>
+      (v: ReadonlyNode): Pair =>
+        planeOf(rows, v, plane),
+  ) as [(v: ReadonlyNode) => Pair, (v: ReadonlyNode) => Pair];
+  return fn(`df64_m${shapeName(shape)}_matvec`, { m: pairMatT(shape), v: pairVecT(cols) }, (p) => {
+    let sum: Pair | undefined;
+    let low: Pair | undefined;
+    lanesOf(cols).forEach((c, j) => {
+      const column = Let(member(p.m, `c${j}`, pairVecT(rows)));
+      const high = Let(laneWord(planeOf(cols, p.v, 'hi'), c));
+      const product = Let(twoProd({ a: hi(column), b: construct(VEC_F32_T[rows], [high]) }));
+      const cross = hi(column)
+        .mul(laneWord(planeOf(cols, p.v, 'lo'), c))
+        .add(lo(column).mul(high));
+      const rest = lo(product).add(cross.mul(one)).mul(one);
+      if (sum === undefined || low === undefined) {
+        sum = hi(product);
+        low = Let(rest);
+        return;
+      }
+      const next = Let(twoSum({ a: sum, b: hi(product) }));
+      sum = hi(next);
+      low = Let(low.add(lo(next).add(rest)));
     });
-    return gatherVec(out);
-  });
-  const matMul = fn(`df64_m${n}_matmul`, { a: mT, b: mT }, (p) =>
-    construct(
-      mT,
-      LANES.map((_, k) => Let(matVec({ m: p.a, v: col(p.b, k) }))),
-    ),
-  );
-  const transpose = fn(`df64_m${n}_transpose`, { m: mT }, (p) =>
-    construct(
-      mT,
-      LANES.map((_, i) => gatherVec(LANES.map((_, j) => Let(laneOf(col(p.m, j), LANES[i]!))))),
-    ),
-  );
-  return [matVec.decl, matMul.decl, transpose.decl];
+    return planesUnlessPastRange(rows, sum!, twoSum({ a: sum!, b: low! }), sum!);
+  }).decl;
 }

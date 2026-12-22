@@ -50,7 +50,7 @@ export const COMPONENTWISE = {
   mod: { lane: (a: number, b: number): number => a - b * Math.floor(a / b), vector: 0 },
   pow: { lane: (x: number, y: number): number => LIBM.powF64(x, y), vector: 0 },
   ldexp: { lane: (x: number, e: number): number => LIBM.ldexpF64(x, e), vector: 0 },
-  fma: { lane: (x: number, y: number, z: number): number => Math.fround(x * y + z), vector: 0 },
+  fma: { lane: (x: number, y: number, z: number): number => x * y + z, vector: 0 },
   min: { lane: minNum, vector: 'any' },
   max: { lane: maxNum, vector: 'any' },
   clamp: { lane: EXACT_BUILTINS.clamp, vector: 0 },

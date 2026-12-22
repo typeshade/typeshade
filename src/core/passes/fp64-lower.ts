@@ -1,4 +1,4 @@
-import { mapType, mat64Dim } from './fp64-lower/mapping.js';
+import { mapType } from './fp64-lower/mapping.js';
 import type {
   FuncDecl,
   ModuleDecl,
@@ -9,13 +9,12 @@ import type {
 } from '../ir/nodes.js';
 import { stageOf } from '../ir/nodes.js';
 import { mapStmtExpr } from '../ir/visit.js';
-import { type ShaderType, isVec64, isMat64, typeKey } from '../ir/types.js';
+import { isVec64, typeKey } from '../ir/types.js';
 import { dslError } from '../diagnostics/error.js';
-import { DF64_FNS, DF64_ORDER } from '../fp64/df64-lib.js';
-import { DF64_VEC_STRUCTS } from '../fp64/df64-lib/vector-types.js';
-import { DF64_MAT_STRUCTS } from '../fp64/df64-lib/matrix.js';
-import { DF64_FNS_INT, DF64_ORDER_INT } from '../fp64/df64-int.js';
+import { DF64_VEC_STRUCTS, WIDTHS } from '../fp64/df64-lib/vector-types.js';
+import { pairMatStruct } from '../fp64/df64-lib/matrix.js';
 import { fnWrites } from './effects.js';
+import { freshTemp, namesVisibleIn, tempCounter } from './fresh-names.js';
 
 /** Which arithmetic primitives back the emulated-double (`df64`) helper functions that
  *  {@link fp64Lower} injects. Both flavours compute the same values; they differ in what a
@@ -47,13 +46,16 @@ export interface Fp64LowerOptions {
    *  `'float'`; see {@link Fp64Flavor} for when `'integer'` is the right choice. */
   readonly flavor?: Fp64Flavor | undefined;
 }
-import { containsF64, moduleUsesF64, helperClosure } from './fp64-lower/usage.js';
-import { guardFetch, passGuard, bodyHas, guardPlan, injectGuard } from './fp64-lower/guard.js';
-import type { LowerCtx } from './fp64-lower/context.js';
+import { containsF64, moduleUsesF64 } from './fp64-lower/usage.js';
+import { guardFetch, passGuard, bodyHas, injectGuard } from './fp64-lower/guard.js';
+import { FLOAT_HELPERS, INTEGER_HELPERS } from './fp64-lower/helpers.js';
+import { recordShapes, type LowerCtx } from './fp64-lower/context.js';
 import { pairLit } from './fp64-lower/pair.js';
 import { lowerExpr } from './fp64-lower/expr.js';
 import { lowerStmt } from './fp64-lower/stmt.js';
 export { foldGuardChain, hoistGuardFetch } from './fp64-lower/guard.js';
+
+const WORDS = '_f64w';
 
 /** Rewrite every f64 value in a module into its two-f32 emulation, so that no backend has to
  *  spell the type. An f64 scalar becomes a `vec2<f32>` holding a (hi, lo) pair, `vecN<f64>`
@@ -111,8 +113,7 @@ export { foldGuardChain, hoistGuardFetch } from './fp64-lower/guard.js';
 export function fp64Lower(m: ModuleDecl, opts?: Fp64LowerOptions): ModuleDecl {
   if (!moduleUsesF64(m)) return m;
   const integer = opts?.flavor === 'integer';
-  const REG_FNS = integer ? DF64_FNS_INT : DF64_FNS;
-  const REG_ORDER = integer ? DF64_ORDER_INT : DF64_ORDER;
+  const library = integer ? INTEGER_HELPERS : FLOAT_HELPERS;
 
   for (const f of m.funcs) {
     if (f.name.startsWith('df64_')) throw dslError('SD0043', `fn '${f.name}'`);
@@ -125,29 +126,29 @@ export function fp64Lower(m: ModuleDecl, opts?: Fp64LowerOptions): ModuleDecl {
   const ctx: LowerCtx = {
     used: new Set(),
     vecWidths: new Set(),
-    matWidths: new Set(),
+    matShapes: new Map(),
     writes: fnWrites(m),
     runtimeNames: new Map(
       [...m.bindings, ...(m.vars ?? [])].map((d) => [d.name, typeKey(mapType(d.type))]),
     ),
     constTypes: new Set(m.consts.map((c) => typeKey(mapType(c.type)))),
     fnNames: new Set(m.funcs.map((f) => f.name)),
+    settlesLoads: !integer,
+    fresh: () => {
+      throw new Error('a module-scope expression writes no lane');
+    },
   };
-  const recordWidths = (t: ShaderType): void => {
-    if (isVec64(t)) ctx.vecWidths.add(t.n);
-    // A mat width forces its vec width — DF64MatN nests DF64VecN columns.
-    else if (isMat64(t)) {
-      const n = mat64Dim(t);
-      ctx.matWidths.add(n);
-      ctx.vecWidths.add(n);
-    } else if (t.kind === 'array') recordWidths(t.elem);
-  };
-
   const consts: ConstDecl[] = m.consts.map((c) => {
     if (!containsF64(c.type)) return c;
-    recordWidths(c.type);
+    recordShapes(c.type, ctx);
     const valueExpr = c.valueExpr !== undefined ? lowerExpr(c.valueExpr, ctx) : pairLit(c.cpuValue);
-    return { name: c.name, type: mapType(c.type), wgslValue: 0, cpuValue: 0, valueExpr };
+    return {
+      name: c.name,
+      type: mapType(c.type),
+      wgslValue: 0,
+      cpuValue: 0,
+      valueExpr,
+    };
   });
 
   const structs: StructDecl[] = m.structs.map((s) => {
@@ -157,7 +158,7 @@ export function fp64Lower(m: ModuleDecl, opts?: Fp64LowerOptions): ModuleDecl {
       fields: s.fields.map((f) => {
         if (!containsF64(f.type)) return f;
         if (f.location !== undefined) throw dslError('SD0044', `${s.name}.${f.name}`);
-        recordWidths(f.type);
+        recordShapes(f.type, ctx);
         return { ...f, type: mapType(f.type) };
       }),
     };
@@ -165,13 +166,13 @@ export function fp64Lower(m: ModuleDecl, opts?: Fp64LowerOptions): ModuleDecl {
 
   const bindings: BindingDecl[] = m.bindings.map((b) => {
     if (!containsF64(b.type)) return b;
-    recordWidths(b.type);
+    recordShapes(b.type, ctx);
     return { ...b, type: mapType(b.type) };
   });
 
   const vars: ModuleVarDecl[] | undefined = m.vars?.map((v) => {
     if (!containsF64(v.type)) return v;
-    recordWidths(v.type);
+    recordShapes(v.type, ctx);
     return {
       ...v,
       type: mapType(v.type),
@@ -190,46 +191,46 @@ export function fp64Lower(m: ModuleDecl, opts?: Fp64LowerOptions): ModuleDecl {
           'SD0041',
           `vec64 vertex attribute '${p.name}' — pass hi/lo as two vecN<f32> @locations and rebuild lanes with f64FromParts`,
         );
-      recordWidths(p.type);
+      recordShapes(p.type, ctx);
       return { ...p, type: mapType(p.type) };
     });
     let ret = f.ret;
     if (containsF64(f.ret)) {
       if (stage !== undefined) throw dslError('SD0044', `${stage} entry '${f.name}' return`);
-      recordWidths(f.ret);
+      recordShapes(f.ret, ctx);
       ret = mapType(f.ret);
     }
-    const body = f.body.map((s) => lowerStmt(s, ctx));
+    const names = namesVisibleIn(m, f);
+    const temps = tempCounter([WORDS], names, names);
+    const inFunction = { ...ctx, fresh: () => freshTemp(WORDS, temps) };
+    const body = f.body.flatMap((s) => lowerStmt(s, inFunction));
     return { ...f, params, ret, body };
   });
 
-  for (const n of [2, 3, 4] as const) {
-    if (ctx.vecWidths.has(n)) structs.push(DF64_VEC_STRUCTS.get(n)!);
-  }
-  for (const n of [2, 3, 4] as const) {
-    if (ctx.matWidths.has(n)) structs.push(DF64_MAT_STRUCTS.get(n)!);
-  }
+  for (const n of WIDTHS) if (ctx.vecWidths.has(n)) structs.push(DF64_VEC_STRUCTS.get(n)!);
+  for (const [, shape] of [...ctx.matShapes].sort()) structs.push(pairMatStruct(shape));
 
-  const plan = guardPlan(REG_ORDER);
-  const helpers = helperClosure(ctx.used, REG_FNS, REG_ORDER).map((d) => ({
-    ...plan.helpers.get(d.name)!,
-    opaque: true,
-  }));
+  const helpers = library.closure(ctx.used);
   // Why: Tint and Dawn drop a binding the shader never reads from a `layout: 'auto'` bind-group layout,
   // and the bind group then no longer matches (a draw that does nothing on D3D12 with NVIDIA).
-  if (helpers.some((d) => plan.users.has(d.name))) injectGuard(bindings);
+  if (helpers.some((d) => library.guarded(d.name))) injectGuard(bindings);
   const threaded = funcs.map((f) =>
-    bodyHas(f, (x) => x.op === 'call' && plan.users.has(x.fn))
+    bodyHas(f, (x) => x.op === 'call' && library.guarded(x.fn))
       ? {
           ...f,
-          body: f.body.map((s) => mapStmtExpr(s, (e) => passGuard(e, plan.users, guardFetch()))),
+          body: f.body.map((s) =>
+            mapStmtExpr(s, (e) => passGuard(e, library.guarded, guardFetch())),
+          ),
         }
       : f,
   );
   const guardedConsts = consts.map((c) =>
     c.valueExpr === undefined
       ? c
-      : { ...c, valueExpr: passGuard(c.valueExpr, plan.users, guardFetch()) },
+      : {
+          ...c,
+          valueExpr: passGuard(c.valueExpr, library.guarded, guardFetch()),
+        },
   );
 
   return {

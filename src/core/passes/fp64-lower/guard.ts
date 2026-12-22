@@ -3,13 +3,17 @@ import { eachExpr, eachStmtExpr, mapChildren, mapStmtExpr } from '../../ir/visit
 import { f32T, typeKey } from '../../ir/types.js';
 import { dslError } from '../../diagnostics/error.js';
 import { FP64_GUARD_NAME, FP64_GUARD_TYPE } from '../../fp64/df64-lib.js';
-import { helperCallees } from './usage.js';
 
 const GUARD_VALUE = '_fp64_g';
 
 const isGuardFetch = (x: Expr): boolean => x.op === 'call' && x.fn === 'f64Guard';
 
-export const guardFetch = (): Expr => ({ op: 'call', type: f32T, fn: 'f64Guard', args: [] });
+export const guardFetch = (): Expr => ({
+  op: 'call',
+  type: f32T,
+  fn: 'f64Guard',
+  args: [],
+});
 
 const isGuarded = (x: Expr): boolean =>
   isGuardFetch(x) ||
@@ -24,48 +28,40 @@ export function foldGuardChain(e: Expr): Expr {
     : r;
 }
 
-function guardUsers(decls: readonly FuncDecl[]): Set<string> {
-  const users = new Set<string>();
-  const callees = new Map<string, string[]>();
-  for (const d of decls) {
-    let reads = false;
-    for (const s of d.body)
-      eachStmtExpr(s, (e) =>
-        eachExpr(e, (x) => {
-          if (isGuardFetch(x)) reads = true;
-        }),
-      );
-    if (reads) users.add(d.name);
-    callees.set(d.name, helperCallees(d));
+const withoutFactor = (e: Expr): Expr => {
+  if (isGuardFetch(e)) return { op: 'lit', type: f32T, value: 1 };
+  if (e.op === 'binop' && e.bop === '*') {
+    if (isGuardFetch(e.b)) return withoutFactor(e.a);
+    if (isGuardFetch(e.a)) return withoutFactor(e.b);
   }
-  for (let grew = true; grew;) {
-    grew = false;
-    for (const [name, cs] of callees)
-      if (!users.has(name) && cs.some((c) => users.has(c))) {
-        users.add(name);
-        grew = true;
-      }
-  }
-  return users;
-}
+  return mapChildren(e, withoutFactor);
+};
 
-export function passGuard(e: Expr, users: ReadonlySet<string>, g: Expr): Expr {
+export const withoutGuard = (d: FuncDecl): FuncDecl => ({
+  ...d,
+  body: d.body.map((s) => mapStmtExpr(s, withoutFactor)),
+});
+
+export type ReadsGuard = (helper: string) => boolean;
+
+export function passGuard(e: Expr, reads: ReadsGuard, g: Expr): Expr {
   if (isGuardFetch(e)) return g;
-  const r = mapChildren(e, (c) => passGuard(c, users, g));
-  if (r.op !== 'call' || !users.has(r.fn)) return r;
+  const r = mapChildren(e, (c) => passGuard(c, reads, g));
+  if (r.op !== 'call' || !reads(r.fn)) return r;
   const { declRef: _stale, ...call } = r;
   return { ...call, args: [...r.args, g] };
 }
 
+export const fetchesGuard = (f: FuncDecl): boolean => bodyHas(f, isGuardFetch);
+
 // Why: WGSL's uniformity analysis reads `var<private>` as non-uniform, and Tint then refuses an f64
 // comparison that decides a branch around `textureSample`; a parameter is as uniform as its arguments.
-function threadHelper(d: FuncDecl, users: ReadonlySet<string>): FuncDecl {
-  if (!users.has(d.name)) return d;
+export function withGuardParam(d: FuncDecl, reads: ReadsGuard): FuncDecl {
   const g: Expr = { op: 'param', type: f32T, name: GUARD_VALUE };
   return {
     ...d,
     params: [...d.params, { name: GUARD_VALUE, type: f32T }],
-    body: d.body.map((s) => mapStmtExpr(s, (e) => passGuard(foldGuardChain(e), users, g))),
+    body: d.body.map((s) => mapStmtExpr(s, (e) => passGuard(foldGuardChain(e), reads, g))),
   };
 }
 
@@ -132,21 +128,6 @@ export function hoistGuardFetch(m: ModuleDecl): ModuleDecl {
     };
   });
   return { ...m, funcs };
-}
-
-interface GuardPlan {
-  readonly users: ReadonlySet<string>;
-  readonly helpers: ReadonlyMap<string, FuncDecl>;
-}
-const GUARD_PLANS = new WeakMap<readonly FuncDecl[], GuardPlan>();
-export function guardPlan(order: readonly FuncDecl[]): GuardPlan {
-  let plan = GUARD_PLANS.get(order);
-  if (plan === undefined) {
-    const users = guardUsers(order);
-    plan = { users, helpers: new Map(order.map((d) => [d.name, threadHelper(d, users)])) };
-    GUARD_PLANS.set(order, plan);
-  }
-  return plan;
 }
 
 export function injectGuard(bindings: BindingDecl[]): void {

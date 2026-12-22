@@ -85,33 +85,13 @@ export function moduleUsesF64(m: ModuleDecl): boolean {
   );
 }
 
-export function helperCallees(d: FuncDecl): string[] {
-  const out = new Set<string>();
+export function helperCallees(d: FuncDecl): ReadonlyMap<string, FuncDecl | undefined> {
+  const out = new Map<string, FuncDecl | undefined>();
   for (const s of d.body)
     eachStmtExpr(s, (e) =>
       eachExpr(e, (x) => {
-        if (x.op === 'call' && x.fn.startsWith('df64_')) out.add(x.fn);
+        if (x.op === 'call' && x.fn.startsWith('df64_')) out.set(x.fn, x.declRef as FuncDecl);
       }),
     );
-  return [...out];
-}
-
-export function helperClosure(
-  used: ReadonlySet<string>,
-  fns: ReadonlyMap<string, FuncDecl>,
-  order: readonly FuncDecl[],
-): FuncDecl[] {
-  const need = new Set(used);
-  const queue = [...used];
-  while (queue.length) {
-    const d = fns.get(queue.pop()!);
-    if (!d) continue;
-    for (const callee of helperCallees(d)) {
-      if (!need.has(callee)) {
-        need.add(callee);
-        queue.push(callee);
-      }
-    }
-  }
-  return order.filter((d) => need.has(d.name));
+  return out;
 }

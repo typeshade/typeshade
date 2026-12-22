@@ -33,6 +33,9 @@ export const df64_rootScale = fn('df64_rootScale', { a: f32T }, (p) =>
 export const rootUnscale = (scale: F): F =>
   unscaleOf(scale, Math.sqrt(DF64_RANGE.root.down), Math.sqrt(DF64_RANGE.root.up));
 
+export const rootScaleRoot = (scale: F): F =>
+  unscaleOf(scale, 1 / Math.sqrt(DF64_RANGE.root.down), 1 / Math.sqrt(DF64_RANGE.root.up));
+
 export const df64_lengthScale = fn('df64_lengthScale', { largest: f32T }, (p) =>
   scaleOf(p.largest, DF64_RANGE.length),
 );

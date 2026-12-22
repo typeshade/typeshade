@@ -14,26 +14,16 @@
 // Integer ops are exact — there is nothing to contract, reassociate, or factor.
 //
 // Same names, same signatures, same (hi, lo) vec2<f32> contract as df64-lib's
-// primitives, so every COMPOSITION (df64_add/sub/mul/sqr/floor/fract/mix/cmp/…) is
-// shared byte-for-byte and binds to these bodies when fp64Lower's integer
-// registry is selected. Only the leaves swap:
-//   df64_twoSum / df64_quickTwoSum — exact s+e == a+b via aligned integer add
-//   df64_twoProd / df64_twoSqr    — exact p+e == a·b via the 24×24→48 product
-//   df64_div / df64_sqrt          — the float bodies minus the `one` guard
-//                                   (their seeds are lone approximations whose
-//                                   error the now-exact int sub/mul corrects)
-//   df64_v{2,3,4}_ twoSum/quickTwoSum/twoProd/div — per-lane scalar calls
-// The guard disappears entirely: no integer body references f64Guard, so
-// fp64Lower injects no `_fp64` binding — integer-flavor modules need NO guard
-// texture bound by the host.
+// primitives, so every composition is shared and calls these bodies when fp64Lower's
+// integer flavor is selected. DF64_INTEGER_LEAVES lists the bodies that swap; the pass
+// takes the guard factor out of every other one, so an integer-flavor module binds no
+// guard texture.
 //
 // Numeric contract (the float flavor's operating envelope, made bit-precise):
 //   • round-to-nearest-even wherever a rounding occurs (bit-exact with the f32
 //     RNE that the property suite's fround oracle applies);
 //   • signed zeros and gradual underflow (denormal results) handled;
-//   • ±inf / NaN are OUT OF SCOPE (as for the float flavor — the geographic
-//     operating range never produces them; such inputs yield an unspecified
-//     finite pattern rather than a guarantee).
+//   • an operand that is ±inf or NaN gives the f32 result and a zero low word.
 //
 // Implementation note on select(): the IR select evaluates BOTH arms, so shift
 // amounts that would exceed 31 in a DISCARDED arm still execute — u32 shifts
@@ -45,29 +35,23 @@ import {
   fn,
   Let,
   vec2,
+  max,
   min,
   u32,
-  f32,
   bitcastU32,
   bitcastF32,
-  member,
-  construct,
-  structT,
   f32T,
   u32T,
   vec2fT,
-  vec3fT,
-  vec4fT,
   type ReadonlyNode,
   type FuncDecl,
-  type ShaderType,
 } from '../ir/index.js';
-import { DF64_FNS, DF64_ORDER } from './df64-lib.js';
-import { quotientOf, rootOf } from './df64-lib/arithmetic.js';
+import { widened } from './df64-lib/pair.js';
+import { unlessPastRange } from './df64-lib/past-range.js';
 
 type UN = ReadonlyNode<'u32'>;
-type FN = ReadonlyNode<'f32'>;
 const M24 = 0xffffff;
+const NOT_FINITE = 0xff;
 
 // ── Integer building blocks (inlined into the fn bodies below) ──
 
@@ -101,7 +85,10 @@ const unpackBits = (u: UN): { m: UN; E: UN } => {
   const e = Let(u.shr(23).bitAnd(0xff));
   const frac = Let(u.bitAnd(0x7fffff));
   const den = Let(e.eq(u32(0)));
-  return { m: Let(den.select(frac, frac.bitOr(0x800000))), E: Let(den.select(u32(1), e)) };
+  return {
+    m: Let(den.select(frac, frac.bitOr(0x800000))),
+    E: Let(den.select(u32(1), e)),
+  };
 };
 
 // ── df64_ipack: sign / 24-bit mantissa / exponent(+400) → f32 ──
@@ -193,7 +180,13 @@ const df64_iround = fn(
     const mS = Let(big.select(mBig, mSm));
     const kS = Let(big.select(kk, k));
     const EsP = Let(p.Gp.add(kS).sub(23));
-    const s = df64_ipack({ sgn: p.sgn, m24: mS, EsP, isZero: Vz, zsgn: p.zsgn });
+    const s = df64_ipack({
+      sgn: p.sgn,
+      m24: mS,
+      EsP,
+      isZero: Vz,
+      zsgn: p.zsgn,
+    });
     // ---- pack e (zero on the exact path or a zero residual) ----
     const eZ = Let(big.select(errU.eq(u32(0)).select(u32(1), u32(0)), u32(1)));
     const ke = Let(msb32(Let(errU.bitOr(1))));
@@ -252,7 +245,8 @@ const df64_i_twoSum = fn('df64_twoSum', { a: f32T, b: f32T }, (p) => {
   const se = Let(df64_iround({ H, L, Gp: Let(Y.E.add(400)), sgn: sX, zsgn: u32(0) }));
   // far path (d ≥ 26): |Y| < ulp(X)/4 → RNE(a+b) = X and the residual is
   // exactly Y — (X, Y) is already the canonical pair.
-  return vec2(Let(far.select(bitcastF32(uX), se.x)), Let(far.select(bitcastF32(uY), se.y)));
+  const exact = vec2(Let(far.select(bitcastF32(uX), se.x)), Let(far.select(bitcastF32(uY), se.y)));
+  return X.E.eq(u32(NOT_FINITE)).select(widened(p.a.add(p.b)), exact);
 });
 
 /** Same exact body as twoSum — the |a| ≥ |b| precondition of the float
@@ -280,100 +274,40 @@ const df64_i_twoProd = fn('df64_twoProd', { a: f32T, b: f32T }, (p) => {
   const H = Let(c2.add(c1.shr(12)).add(ploRaw.shr(24))); // product < 2^48 ⇒ fits
   const L = Let(ploRaw.bitAnd(M24));
   // value = mA·mB · 2^(EA−150+EB−150) = V · 2^((EA+EB−150)−150) → Gp = EA+EB+250
-  return df64_iround({ H, L, Gp: Let(A.E.add(B.E).add(250)), sgn: sP, zsgn: sP });
+  const exact = df64_iround({
+    H,
+    L,
+    Gp: Let(A.E.add(B.E).add(250)),
+    sgn: sP,
+    zsgn: sP,
+  });
+  return max(A.E, B.E)
+    .eq(u32(NOT_FINITE))
+    .select(widened(p.a.mul(p.b)), exact);
 });
 
 /** p + e == a², via the exact product. */
 const df64_i_twoSqr = fn('df64_twoSqr', { a: f32T }, (p) => df64_i_twoProd({ a: p.a, b: p.a }));
 
-// ── div / sqrt: the float bodies minus the `one` guard ──
-//
-// Their seeds are single approximate float ops (one rcp / one rsqrt) whose
-// error the caller corrects through df64_sub / df64_mul — which now bottom out
-// in the EXACT integer primitives, so no guard is needed anywhere. The by-name
-// composition calls (df64_sub / df64_mul / df64_add / df64_twoProd / df64_twoSqr)
-// resolve inside the integer registry.
-
-const df64_i_div = fn('df64_div', { a: vec2fT, b: vec2fT }, (p) =>
-  quotientOf(p.a, p.b, f32(1.0), df64_i_twoProd),
+const df64_i_lessPair = fn(
+  'df64_lessPair',
+  { a: f32T, b: vec2fT },
+  ({ a, b }) => df64_i_twoSum({ a: a.sub(b.x), b: b.y.neg() }).x,
 );
 
-const df64_i_sqrt = fn(
-  'df64_sqrt',
-  { a: vec2fT },
-  (p) => rootOf(p.a, f32(1.0), df64_i_twoProd, (a) => df64_i_twoSqr({ a })),
-  { lintDisable: ['no-float-eq'] }, // exact ==0 zero-guard, same as the float body
+const df64_i_mul = fn('df64_mul', { a: vec2fT, b: vec2fT }, ({ a, b }) => {
+  const product = Let(df64_i_twoProd({ a: a.x, b: b.x }));
+  const low = product.y.add(a.x.mul(b.y).add(a.y.mul(b.x)));
+  return unlessPastRange(product.x, df64_i_quickTwoSum({ a: product.x, b: low }), product.x);
+});
+
+export const DF64_INTEGER_LEAVES: ReadonlyMap<string, FuncDecl> = new Map(
+  [
+    df64_i_twoSum,
+    df64_i_quickTwoSum,
+    df64_i_twoProd,
+    df64_i_twoSqr,
+    df64_i_lessPair,
+    df64_i_mul,
+  ].map(({ decl }) => [decl.name, decl]),
 );
-
-// ── Vector twins: per-lane scalar calls (integer ops are scalar; the float
-// whole-plane EFT elegance does not translate, so each lane routes through the
-// verified scalar primitive and the planes gather the components — the same
-// pattern df64-lib's vAbs/vMin/… already use). The vec COMPOSITIONS
-// (df64_vN_add/sub/mul) are shared and bind to these by name. ──
-
-const VEC_F32_T = { 2: vec2fT, 3: vec3fT, 4: vec4fT } as const;
-
-function defVecIntHelpers(n: 2 | 3 | 4): FuncDecl[] {
-  const vT: ShaderType = VEC_F32_T[n];
-  const sT = structT(`DF64Vec${n}`);
-  const LANES = 'xyzw'.slice(0, n).split('');
-  type P = ReadonlyNode<'vec2<f32>'>;
-  const scalarLane = (x: ReadonlyNode, c: string): FN => member(x, c, f32T) as FN;
-  const pairLane = (x: ReadonlyNode, c: string): P =>
-    vec2(member(member(x, 'hi', vT), c, f32T), member(member(x, 'lo', vT), c, f32T)) as P;
-  const gather = (ls: readonly ReadonlyNode[]): ReturnType<typeof construct> =>
-    construct(sT, [
-      construct(
-        vT,
-        ls.map((l) => member(l, 'x', f32T)),
-      ),
-      construct(
-        vT,
-        ls.map((l) => member(l, 'y', f32T)),
-      ),
-    ]);
-
-  const twoSum = fn(`df64_v${n}_twoSum`, { a: vT, b: vT }, (p) =>
-    gather(LANES.map((c) => Let(df64_i_twoSum({ a: scalarLane(p.a, c), b: scalarLane(p.b, c) })))),
-  );
-  const quickTwoSum = fn(`df64_v${n}_quickTwoSum`, { a: vT, b: vT }, (p) =>
-    gather(LANES.map((c) => Let(df64_i_twoSum({ a: scalarLane(p.a, c), b: scalarLane(p.b, c) })))),
-  );
-  const twoProd = fn(`df64_v${n}_twoProd`, { a: vT, b: vT }, (p) =>
-    gather(LANES.map((c) => Let(df64_i_twoProd({ a: scalarLane(p.a, c), b: scalarLane(p.b, c) })))),
-  );
-  const div = fn(`df64_v${n}_div`, { a: sT, b: sT }, (p) =>
-    gather(LANES.map((c) => Let(df64_i_div({ a: pairLane(p.a, c), b: pairLane(p.b, c) })))),
-  );
-  return [twoSum.decl, quickTwoSum.decl, twoProd.decl, div.decl];
-}
-
-// ── Registry: the float registry with the primitive leaves swapped ──
-
-const OVERRIDES: readonly FuncDecl[] = [
-  df64_i_twoSum.decl,
-  df64_i_quickTwoSum.decl,
-  df64_i_twoProd.decl,
-  df64_i_twoSqr.decl,
-  df64_i_div.decl,
-  df64_i_sqrt.decl,
-  ...defVecIntHelpers(2),
-  ...defVecIntHelpers(3),
-  ...defVecIntHelpers(4),
-];
-
-const INT_MAP = new Map<string, FuncDecl>(DF64_FNS);
-for (const d of OVERRIDES) INT_MAP.set(d.name, d);
-INT_MAP.set(df64_ipack.decl.name, df64_ipack.decl);
-INT_MAP.set(df64_iround.decl.name, df64_iround.decl);
-
-export const DF64_FNS_INT: ReadonlyMap<string, FuncDecl> = INT_MAP;
-
-/** Injection order: the two integer-only helpers FIRST (every primitive calls
- *  them — GLSL needs define-before-use), then the float order with the swapped
- *  decls in place. Byte-stable, dependency-first, same as the float registry. */
-export const DF64_ORDER_INT: readonly FuncDecl[] = [
-  df64_ipack.decl,
-  df64_iround.decl,
-  ...DF64_ORDER.map((d) => INT_MAP.get(d.name) ?? d),
-];

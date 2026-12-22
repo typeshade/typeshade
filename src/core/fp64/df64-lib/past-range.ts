@@ -6,20 +6,19 @@ import {
   f32,
   member,
   structT,
-  vec2,
   type ReadonlyNode,
   type ShaderType,
 } from '../../ir/index.js';
+import { widened, type Pair, type Word } from './pair.js';
 import { VEC_BOOL_T, VEC_F32_T } from './vector-types.js';
 
-type P = ReadonlyNode<'vec2<f32>'>;
-type F = ReadonlyNode<'f32'>;
-
-const F32_LARGEST = 2 ** 128 - 2 ** 104;
+export const F32_LARGEST = 2 ** 128 - 2 ** 104;
 
 // Why: past the largest f32 an error term is `inf - inf`, a NaN, where TypeScript has an infinity.
-export const unlessPastRange = (check: F, corrected: P, first: F): P =>
-  abs(check).le(F32_LARGEST).select(corrected, vec2(first, 0.0));
+export const unlessPastRange = (check: Word, corrected: Pair, first: Word): Pair => {
+  const value = Let(corrected);
+  return abs(check).le(F32_LARGEST).select(value, widened(first));
+};
 
 export function planesUnlessPastRange<N extends 2 | 3 | 4>(
   n: N,
@@ -35,7 +34,7 @@ export function planesUnlessPastRange<N extends 2 | 3 | 4>(
       op: 'compare',
       type: VEC_BOOL_T[n],
       cop: '<=',
-      a: abs(check as P).expr,
+      a: abs(check as Pair).expr,
       b: filled(F32_LARGEST).expr,
     }),
   );
