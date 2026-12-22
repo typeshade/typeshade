@@ -6,21 +6,31 @@
 import type { Expr, ModuleDecl, Stmt } from '../ir/nodes.js';
 import { stageOf } from '../ir/index.js';
 import { eachExpr, mapStmtExpr } from '../ir/visit.js';
+import { startAssignments, startInFunctions } from './const-lift/start-function.js';
 import { mapExpr } from './opt/ir-transform.js';
 import { checkedOperand } from './const-bind.js';
 import { collectLocals } from './opt/expr-utils/statements.js';
 import { declaredNames } from './kernel-lower-ir/names.js';
 import type { Env } from './const-value.js';
 
-export function liftRunTimeConstants(m: ModuleDecl, floating: readonly Env[]): ModuleDecl {
+export type EntryOwner = 'module' | 'host';
+
+export function liftRunTimeConstants(
+  m: ModuleDecl,
+  floating: readonly Env[],
+  entries: EntryOwner,
+): ModuleDecl {
   const taken = declaredNames(m);
   m.externs?.forEach((x) => taken.add(x.name));
   const spelled = new Map<string, string>();
-  const spell = (name: string): void => {
+  const fresh = (name: string): string => {
     let spelling = `_k_${name.replace(/\W/g, '_')}`;
     while (taken.has(spelling)) spelling += '_';
     taken.add(spelling);
-    spelled.set(name, spelling);
+    return spelling;
+  };
+  const spell = (name: string): void => {
+    spelled.set(name, fresh(name));
   };
   const taints = (e: Expr | undefined): boolean => {
     let hit = false;
@@ -37,13 +47,15 @@ export function liftRunTimeConstants(m: ModuleDecl, floating: readonly Env[]): M
   for (const v of lateVars)
     if (m.funcs.some((f) => stageOf(f) && f.params.some((p) => p.name === v.name))) spell(v.name);
   const to = (name: string): string => spelled.get(name) ?? name;
+  const atEntry = entries === 'module' && m.funcs.some((f) => stageOf(f));
+  const started = atEntry || lateVars.length === 0 ? m : startInFunctions(m, lateVars, fresh);
   return {
     ...m,
     consts: m.consts.filter((c) => !spelled.has(c.name)),
-    vars: m.vars?.map((v) =>
+    vars: started.vars?.map((v) =>
       lateVars.includes(v) ? { ...v, name: to(v.name), init: undefined } : v,
     ),
-    funcs: m.funcs.map((fn) => {
+    funcs: started.funcs.map((fn) => {
       const used = new Set<string>();
       const own = new Set(fn.params.map((p) => p.name));
       collectLocals(fn.body, own);
@@ -55,13 +67,7 @@ export function liftRunTimeConstants(m: ModuleDecl, floating: readonly Env[]): M
           return { op: 'varref', type: x.type, name: to(x.name) };
         });
       const body = [
-        ...(stageOf(fn)
-          ? lateVars.map((v): Stmt => ({
-              s: 'assign',
-              target: { op: 'varref', type: v.type, name: to(v.name) },
-              expr: v.init!,
-            }))
-          : []),
+        ...(atEntry && stageOf(fn) ? startAssignments(lateVars, to) : []),
         ...fn.body,
       ].map((s) => mapStmtExpr(s, read));
       const lets = m.consts.reduceRight<Stmt[]>(

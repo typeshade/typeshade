@@ -1,0 +1,117 @@
+// Verifies: Rule 6.5 (docs/language-design.md; traced in reqs/).
+// Verifies: Rule 11.27 (docs/language-design.md; traced in reqs/).
+
+import { describe, expect, it } from 'bun:test';
+import { emitGlslFragment } from '../../core/backends/glsl.js';
+import { emitFragment } from '../../core/backends/wgsl.js';
+import { compileModule } from '../../core/oracle.js';
+import { settleConstExprs } from '../../core/passes/const-expr.js';
+import type { EntryOwner } from '../../core/passes/const-lift.js';
+import { bothTake } from '../../testing/both-halves.js';
+
+const DECLARED = `"use typeshade";
+const C = 1. / 0.;
+let K: f32 = C;
+`;
+const LIBRARY = `${DECLARED}export function h(): f32 { return K; }
+`;
+const ENTRY = `@fragment export function fs(uv: location<0, vec2>): vec4 { return vec4(K, uv.x, 0., 1.); }
+`;
+
+const START_WGSL = `fn _k_start_K() {
+  let _c2 = 1.0;
+  let _k_C = (_c2 / 0.0);
+  if ((_k_started_K == false)) {
+    _k_started_K = true;
+    K = _k_C;
+  }
+}
+
+fn h() -> f32 {
+  _k_start_K();
+  return K;
+}`;
+const START_GLSL = `void _k_start_K() {
+  float _c2 = 1.0;
+  float _k_C = (_c2 / 0.0);
+  if ((_k_started_K == false)) {
+    _k_started_K = true;
+    K = _k_C;
+  }
+}
+
+float h() {
+  _k_start_K();
+  return K;
+}`;
+
+const loweredValue = (source: string, name: string, entries: EntryOwner): unknown => {
+  const { result } = bothTake(source);
+  const lowered = settleConstExprs(result.module, entries);
+  return compileModule(lowered, { gpuStubs: true }).fns[name]!();
+};
+
+describe('a module variable that starts from a moved constant, in a text with no entry (#2788)', () => {
+  it('starts in the function that names it, on both targets', () => {
+    const { result, hover } = bothTake(LIBRARY);
+    expect(result.eval('h')).toBe(Infinity);
+    expect(hover('K: f32')).toContain('K: f32');
+    expect(result.wgsl).toContain('var<private> _k_started_K: bool = false;');
+    expect(result.wgsl).toContain(START_WGSL);
+    expect(result.glsl!.library).toContain('bool _k_started_K = false;');
+    expect(result.glsl!.library).toContain(START_GLSL);
+  });
+
+  it('starts in the function when the fragment leaves the entry to the host', () => {
+    const { module } = bothTake(LIBRARY + ENTRY).result;
+    const wgsl = emitFragment(module);
+    const glsl = emitGlslFragment(module);
+    expect(wgsl.source).toContain(START_WGSL);
+    expect(glsl.source).toContain(START_GLSL);
+    expect(wgsl.declares.functions).toEqual(['_k_start_K', 'h']);
+    expect(glsl.declares.functions).toEqual(['_k_start_K', 'h']);
+  });
+
+  it('starts at the entry when the module has one', () => {
+    const { result } = bothTake(LIBRARY + ENTRY);
+    expect(result.wgsl).toContain('  K = _k_C;\n  return vec4<f32>(K, uv.x, 0.0, 1.0);');
+    expect(result.wgsl).not.toContain('_k_start');
+    expect(result.glsl!.fragment).not.toContain('_k_start');
+  });
+
+  it('starts once, so a write in one function reaches the next', () => {
+    const source = `"use typeshade";
+const C = 1. / 0.;
+let K: f32 = 1. / C;
+let J: f32 = 5. + 1. / C;
+function inc(): void { K += 1.; }
+export function h(): f32 { inc(); inc(); return K + J; }
+`;
+    expect(bothTake(source).result.eval('h')).toBe(7);
+    expect(loweredValue(source, 'h', 'module')).toBe(7);
+    expect(loweredValue(source + ENTRY, 'h', 'host')).toBe(7);
+  });
+
+  it('leaves a function that does not name the variable as it is', () => {
+    const source = `${LIBRARY}export function other(K: f32): f32 { return K * 2.; }
+`;
+    const { wgsl } = bothTake(source).result;
+    expect(wgsl).toContain('fn other(K: f32) -> f32 {\n  return (K * 2.0);\n}');
+  });
+
+  it('keeps the initializer of a variable that needs no run time', () => {
+    const { wgsl, glsl } = bothTake(`"use typeshade";
+let K: f32 = 1.5;
+export function h(): f32 { return K; }
+`).result;
+    expect(wgsl).toContain('var<private> K: f32 = 1.5;');
+    expect(glsl!.library).toBe('float K = 1.5;\nfloat h() {\n  return K;\n}\n');
+  });
+
+  it('gives the generated names no name of the module', () => {
+    const { wgsl } = bothTake(`${DECLARED}export function _k_start_K(): f32 { return K; }
+`).result;
+    expect(wgsl).toContain('fn _k_start_K_() {');
+    expect(wgsl).toContain('fn _k_start_K() -> f32 {\n  _k_start_K_();');
+  });
+});

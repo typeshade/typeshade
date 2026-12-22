@@ -23,7 +23,7 @@ import { intElemOf, wrapInt } from './opt/expr-utils.js';
 import { constValue, I32_MIN, zip, type Components, type Env } from './const-value.js';
 import { checkedOperand } from './const-bind.js';
 import { mapChildren } from '../ir/visit.js';
-import { liftRunTimeConstants } from './const-lift.js';
+import { liftRunTimeConstants, type EntryOwner } from './const-lift.js';
 import { declaredNames } from './kernel-lower-ir/names.js';
 
 function spell(values: Components, t: ShaderType): Expr {
@@ -212,9 +212,9 @@ const floatingEnvs = (m: ModuleDecl): Env[] =>
   }));
 
 export const liftConstants = (m: ModuleDecl): ModuleDecl =>
-  liftRunTimeConstants(m, floatingEnvs(m));
+  liftRunTimeConstants(m, floatingEnvs(m), 'module');
 
-export function settleConstExprs(m: ModuleDecl): ModuleDecl {
+export function settleConstExprs(m: ModuleDecl, entries: EntryOwner = 'module'): ModuleDecl {
   const consts = new Map<string, Components>();
   let table: FnWrites | undefined;
   const writes = (): FnWrites => (table ??= fnWrites(m));
@@ -231,7 +231,7 @@ export function settleConstExprs(m: ModuleDecl): ModuleDecl {
   const env: Env = { consts, memo: new WeakMap() };
   const settled = { ...m, consts: settledConsts };
   const floating = floatingEnvs(settled);
-  const lifted = liftRunTimeConstants(settled, floating);
+  const lifted = liftRunTimeConstants(settled, floating, entries);
   const declared = declaredNames(lifted);
   const f = (e: Expr): Expr => settleNode(e, env, writes);
   return {

@@ -19,6 +19,7 @@ import { lowerModule } from './passes/match-lower.js';
 import { selectComposite } from './passes/select-composite.js';
 import { lowerEmptyStructs } from './passes/empty-struct.js';
 import { settleConstExprs } from './passes/const-expr.js';
+import type { EntryOwner } from './passes/const-lift.js';
 import { fp64Lower, hoistGuardFetch, type Fp64Flavor } from './passes/fp64-lower.js';
 import { autoVars, optimizeAt, type OptLevel } from './passes/opt/index.js';
 import { specializeAndInline } from './passes/specialize-and-inline.js';
@@ -29,6 +30,7 @@ import { renameFunctions, renameTargetOf } from './passes/rename-predeclared.js'
 import { spellModule } from './passes/spell-names.js';
 import { assertHostOwnedSpellable, inheritSpellings, spellingsOf } from './spelling-plan.js';
 import { CPU_ONLY_IDS } from './cpu-only-ids.js';
+import { stageTimer, type StageSink } from './stage-clock.js';
 
 const pad = (depth: number): string => '  '.repeat(depth);
 
@@ -411,6 +413,17 @@ export function lowerForBackend(
   fp64Flavor?: Fp64Flavor,
   onStage?: StageSink,
 ): ModuleDecl {
+  return lowerWithEntries(m, be, 'module', level, fp64Flavor, onStage);
+}
+
+export function lowerWithEntries(
+  m: ModuleDecl,
+  be: Backend,
+  entries: EntryOwner,
+  level?: OptLevel,
+  fp64Flavor?: Fp64Flavor,
+  onStage?: StageSink,
+): ModuleDecl {
   // A kernel function runs on the host's side of the call (Rule 8.22): no target emits it. The
   // spelling plan (Proposal 0070) is the plan of this kernel-free module, and every module the
   // lowering derives from it inherits that plan, so the writers and the records read one answer.
@@ -419,14 +432,13 @@ export function lowerForBackend(
   // target cannot spell is refused here, with a clear error (Rule 3.2, Proposal 0070, Q3).
   const target = renameTargetOf(be.id);
   if (target !== undefined) assertHostOwnedSpellable(authored, target);
-  return inheritSpellings(lowerFrom(authored, be, level, fp64Flavor, onStage), authored);
+  return inheritSpellings(lowerFrom(authored, be, entries, level, fp64Flavor, onStage), authored);
 }
 
-/** `lowerForBackend`'s body for a module with no kernel function: `authored` is the module the
- *  spelling plan belongs to. */
 function lowerFrom(
   authored: ModuleDecl,
   be: Backend,
+  entries: EntryOwner,
   level: OptLevel | undefined,
   fp64Flavor: Fp64Flavor | undefined,
   onStage: StageSink | undefined,
@@ -485,22 +497,15 @@ function lowerFrom(
   // included: a constant expression the target would refuse to evaluate is given its value
   // at run time, whether the author's constants made it or the optimizer's (#368).
   const optimized = hoistGuardFetch(
-    settleConstExprs(level === undefined ? be.optimize(lowered) : optimizeAt(lowered, level)),
+    settleConstExprs(
+      level === undefined ? be.optimize(lowered) : optimizeAt(lowered, level),
+      entries,
+    ),
   );
   // After every tier, so a target whose spelling needs a shape the IR does not carry gets it
   // whichever optimizer ran. Identity for a backend that declares none.
   return be.postLower === undefined ? optimized : be.postLower(optimized);
 }
-
-/** Called once per pre-emit stage when profiling (X-GIS #2449). */
-export type StageSink = (stage: string, ms: number) => void;
-
-/** `performance.now()` where it exists, else a coarser fallback — the package declares no
- *  ambient lib types, so this reads through globalThis. */
-const nowMs = (): number => {
-  const perf = (globalThis as { performance?: { now(): number } }).performance;
-  return perf ? perf.now() : Date.now();
-};
 
 /** `lowerForBackend`'s body with a stopwatch around each stage. It must stay step-for-step
  *  identical to the branch above — `profileEmit` asserts the two produce `irEqual` modules,
@@ -514,12 +519,7 @@ function lowerTimed(
   fp64Flavor: Fp64Flavor | undefined,
   onStage: StageSink,
 ): ModuleDecl {
-  const step = <T>(name: string, run: () => T): T => {
-    const t0 = nowMs();
-    const out = run();
-    onStage(name, nowMs() - t0);
-    return out;
-  };
+  const step = stageTimer(onStage);
   step('validate', () => validate(m));
   step('assertCaps', () => assertCaps(be, m));
   step('assertBuiltins', () => assertBuiltins(be, m));
@@ -851,7 +851,7 @@ export function emitModuleFragment(
   be: Backend,
   opts?: EmitOptions & { entryPoints?: boolean },
 ): EmitFragment {
-  const authoredLowered = lowerForBackend(m, be, undefined, opts?.fp64Flavor);
+  const authoredLowered = lowerWithEntries(m, be, 'host', undefined, opts?.fp64Flavor);
   // `declares` names what the text declares, so it reads the spelled module (Proposal 0070, C3).
   const lowered = spelledFor(
     inheritSpellings(applyIRPlugins(authoredLowered, opts), authoredLowered),
