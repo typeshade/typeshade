@@ -1,4 +1,11 @@
-import ts from 'typescript';
+import type { Expression, Node, SignatureDeclaration, SourceFile } from 'typescript/ast';
+import {
+  isDecorator,
+  isFunctionDeclaration,
+  isIdentifier,
+  isModuleBlock,
+  isSourceFile,
+} from 'typescript/ast/is';
 import { heldRefusal } from '../pending-shares.js';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
@@ -18,10 +25,11 @@ import { unknownNameAlreadyReported } from '../../refused-names.js';
 import { isComposite, constCopyWrite } from './composite.js';
 import { pushDiag } from '../push-diag.js';
 import { rootLValueName, staticRootOf, unwrapParens } from './roots.js';
+import { isCodeSignature } from '../../syntax/code-signature.js';
 
 export function checkRootWritable(
-  node: ts.Expression,
-  sourceFile: ts.SourceFile,
+  node: Expression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
   into = false,
@@ -33,8 +41,8 @@ export function checkRootWritable(
 }
 
 export function checkRootNamed(
-  node: ts.Expression,
-  sourceFile: ts.SourceFile,
+  node: Expression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
   into = false,
@@ -50,7 +58,7 @@ export function checkRootNamed(
     );
     return false;
   }
-  const rootName = ts.isIdentifier(root) ? root.text : 'this';
+  const rootName = isIdentifier(root) ? root.text : 'this';
   const statik = staticRootOf(node, scope, sourceFile, into);
   if (statik !== undefined && 'said' in statik) return false;
   if (statik !== undefined && 'refused' in statik) {
@@ -83,8 +91,8 @@ export function checkRootNamed(
     pushDiag(
       diagnostics,
       sourceFile,
-      ts.isIdentifier(root) ? root : node,
-      ts.isIdentifier(root)
+      isIdentifier(root) ? root : node,
+      isIdentifier(root)
         ? unknownIdentifierSentence(root, `Cannot assign to unknown name "${rootName}".`)
         : '"this" names a method\'s object; a static function and a top-level function have none.',
       TS_CODES.UNKNOWN_NAME,
@@ -129,24 +137,24 @@ export function checkRootNamed(
   return true;
 }
 
-function mayTakeReference(node: ts.Node, name: string): boolean {
-  for (let at: ts.Node = node; ; at = at.parent) {
-    if (ts.isSourceFile(at)) return false;
-    if (!ts.isFunctionLike(at)) continue;
-    const fn: ts.SignatureDeclaration = at;
-    if (!fn.parameters.some((p) => ts.isIdentifier(p.name) && p.name.text === name)) continue;
+function mayTakeReference(node: Node, name: string): boolean {
+  for (let at: Node = node; ; at = at.parent) {
+    if (isSourceFile(at)) return false;
+    if (!isCodeSignature(at)) continue;
+    const fn: SignatureDeclaration = at;
+    if (!fn.parameters.some((p) => isIdentifier(p.name) && p.name.text === name)) continue;
     return (
-      ts.isFunctionDeclaration(fn) &&
-      (ts.isSourceFile(fn.parent) || ts.isModuleBlock(fn.parent)) &&
+      isFunctionDeclaration(fn) &&
+      (isSourceFile(fn.parent) || isModuleBlock(fn.parent)) &&
       (fn.typeParameters?.length ?? 0) === 0 &&
-      !(fn.modifiers ?? []).some(ts.isDecorator)
+      !(fn.modifiers ?? []).some(isDecorator)
     );
   }
 }
 
 export function checkRootMutable(
-  node: ts.Expression,
-  sourceFile: ts.SourceFile,
+  node: Expression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
   into = false,
@@ -155,12 +163,12 @@ export function checkRootMutable(
   if (!root) return true;
   if (staticRootOf(node, scope, sourceFile, into) !== undefined) return true;
   if (
-    ts.isIdentifier(root) &&
+    isIdentifier(root) &&
     scope.chainAlias(root) !== undefined &&
-    (into || !ts.isIdentifier(unwrapParens(node)))
+    (into || !isIdentifier(unwrapParens(node)))
   )
     return checkPlaceWritable(scope.chainAlias(root)!(), node, sourceFile, scope, diagnostics);
-  const rootName = ts.isIdentifier(root) ? root.text : 'this';
+  const rootName = isIdentifier(root) ? root.text : 'this';
   const binding = scope.resolve(rootName);
   if (!binding) return true;
   const rules = writeRules(binding);
@@ -169,7 +177,7 @@ export function checkRootMutable(
     pushDiag(diagnostics, sourceFile, node, promised, TS_CODES.CONST_ASSIGN);
     return false;
   }
-  const through = into || !ts.isIdentifier(unwrapParens(node));
+  const through = into || !isIdentifier(unwrapParens(node));
   if (refusesWrite(rules, through)) {
     if (through && rules.toVar !== undefined) {
       rules.toVar();
@@ -201,8 +209,8 @@ export function checkRootMutable(
 
 export function checkPlaceWritable(
   place: Expr,
-  node: ts.Node,
-  sourceFile: ts.SourceFile,
+  node: Node,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
@@ -233,9 +241,9 @@ export function checkPlaceWritable(
 }
 
 export function refuseParamWrite(
-  node: ts.Node,
+  node: Node,
   name: string,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): void {
   pushDiag(

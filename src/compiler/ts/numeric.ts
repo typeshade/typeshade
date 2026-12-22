@@ -1,7 +1,7 @@
 // Implements: Rule 5.2, Rule 5.3 (docs/language-design.md; traced in reqs/).
 
 import { logicalTypeKey as typeKey } from './optional.js';
-import ts from 'typescript';
+import type { Expression } from 'typescript/ast';
 import type { BinOp, Expr } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import {
@@ -41,13 +41,13 @@ export function literalPeerType(peer: ShaderType): ShaderType {
   return peer;
 }
 
-export function retargetLit(expr: Expr, node: ts.Expression, peer: ShaderType): Expr {
+export function retargetLit(expr: Expr, node: Expression, peer: ShaderType): Expr {
   noteDemand(expr, peer);
   if (holdsDoubles(peer)) return retargetF64DeclaredLit(expr, node);
   return retargetIntLit(expr, node, literalPeerType(peer));
 }
 
-export function retargetChoiceArm(expr: Expr, node: ts.Expression, peer: ShaderType): Expr {
+export function retargetChoiceArm(expr: Expr, node: Expression, peer: ShaderType): Expr {
   return isF64(peer) ? retargetLit(expr, node, peer) : retargetIntLit(expr, node, peer);
 }
 
@@ -170,7 +170,7 @@ export function lowerScalarCast(
   name: string,
   arg: Expr,
   constOf?: (e: Expr) => number | undefined,
-  argNode?: ts.Expression,
+  argNode?: Expression,
   preserveF32Conversion = false,
 ): Expr | string {
   const type = SCALAR_CAST[name];

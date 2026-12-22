@@ -1,4 +1,11 @@
-import ts from 'typescript';
+import type { Expression } from 'typescript/ast';
+import {
+  isBinaryExpression,
+  isCallExpression,
+  isIdentifier,
+  isParenthesizedExpression,
+  isPrefixUnaryExpression,
+} from 'typescript/ast/is';
 import type { Expr } from '../../core/ir/nodes.js';
 import { f64T, isF64 } from '../../core/ir/types.js';
 import { F64_SCALAR_FORMS } from '../../core/fp64/twins.js';
@@ -9,25 +16,25 @@ import { expandMath, expansionOf } from './math-expand.js';
 import { logicalTypeKey as typeKey } from './optional.js';
 import { selectArmNodes, stripParens } from './select-arms.js';
 
-export function statesType(n: ts.Expression): boolean {
-  if (ts.isParenthesizedExpression(n)) return statesType(n.expression);
-  if (ts.isCallExpression(n)) {
-    return ts.isIdentifier(n.expression) && ['i32', 'u32', 'f32'].includes(n.expression.text);
+export function statesType(n: Expression): boolean {
+  if (isParenthesizedExpression(n)) return statesType(n.expression);
+  if (isCallExpression(n)) {
+    return isIdentifier(n.expression) && ['i32', 'u32', 'f32'].includes(n.expression.text);
   }
-  if (ts.isPrefixUnaryExpression(n)) return statesType(n.operand);
-  if (ts.isBinaryExpression(n)) return statesType(n.left) || statesType(n.right);
+  if (isPrefixUnaryExpression(n)) return statesType(n.operand);
+  if (isBinaryExpression(n)) return statesType(n.left) || statesType(n.right);
   return false;
 }
 
-export function retargetF64DeclaredLit(expr: Expr, node: ts.Expression): Expr {
-  const literals: ts.Expression[] = [];
+export function retargetF64DeclaredLit(expr: Expr, node: Expression): Expr {
+  const literals: Expression[] = [];
   const written = asDouble(expr, node, literals);
   if (written === undefined) return expr;
   for (const literal of literals) noteF64Read(literal, f64T);
   return written;
 }
 
-function asDouble(expr: Expr, node: ts.Expression, literals: ts.Expression[]): Expr | undefined {
+function asDouble(expr: Expr, node: Expression, literals: Expression[]): Expr | undefined {
   if (isF64(expr.type)) return expr;
   const inner = stripParens(node);
   const arms = selectArmNodes(expr, inner);
@@ -36,18 +43,18 @@ function asDouble(expr: Expr, node: ts.Expression, literals: ts.Expression[]): E
     const sides = allDoubles([expr.ifTrue, expr.ifFalse], [whenTrue, whenFalse], literals);
     return sides && { ...expr, type: f64T, ifTrue: sides[0]!, ifFalse: sides[1]! };
   }
-  if (ts.isCallExpression(inner)) return callOfDoubles(expr, inner.arguments, literals);
+  if (isCallExpression(inner)) return callOfDoubles(expr, inner.arguments, literals);
   const folded = foldNumericLit(abstractLiteralOf(expr) ?? expr);
   if (folded.op === 'lit' && typeof folded.value === 'number') {
     if (typeKey(folded.type) !== 'f32' || statesType(inner)) return undefined;
     literals.push(node);
     return { op: 'lit', type: f64T, value: folded.value };
   }
-  if (ts.isPrefixUnaryExpression(inner) && expr.op === 'unop') {
+  if (isPrefixUnaryExpression(inner) && expr.op === 'unop') {
     const a = asDouble(expr.a, inner.operand, literals);
     return a && { ...expr, type: f64T, a };
   }
-  if (!ts.isBinaryExpression(inner)) return undefined;
+  if (!isBinaryExpression(inner)) return undefined;
   const sides = [inner.left, inner.right];
   if (expr.op !== 'binop') return callOfDoubles(expr, sides, literals);
   const operands =
@@ -57,8 +64,8 @@ function asDouble(expr: Expr, node: ts.Expression, literals: ts.Expression[]): E
 
 function callOfDoubles(
   expr: Expr,
-  nodes: readonly ts.Expression[],
-  literals: ts.Expression[],
+  nodes: readonly Expression[],
+  literals: Expression[],
 ): Expr | undefined {
   if (typeKey(expr.type) !== 'f32') return undefined;
   const expansion = expansionOf(expr);
@@ -74,8 +81,8 @@ function callOfDoubles(
 
 function allDoubles(
   exprs: readonly Expr[],
-  nodes: readonly ts.Expression[],
-  literals: ts.Expression[],
+  nodes: readonly Expression[],
+  literals: Expression[],
   keeps: Readonly<Record<number, unknown>> = {},
 ): readonly Expr[] | undefined {
   if (exprs.length !== nodes.length) return undefined;

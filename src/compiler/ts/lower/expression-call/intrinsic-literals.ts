@@ -1,4 +1,10 @@
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type { CallExpression, Expression } from 'typescript/ast';
+import {
+  isNumericLiteral,
+  isParenthesizedExpression,
+  isPrefixUnaryExpression,
+} from 'typescript/ast/is';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import { i32T, type ShaderType } from '../../../../core/ir/types.js';
 import { isAbstractRead } from '../../abstract-const.js';
@@ -15,17 +21,17 @@ import { argumentsBesideDouble } from '../../widen-to-double.js';
 import { mathTakesElem } from '../math-args.js';
 import { retargetPositionArms } from './args.js';
 
-function isBareNumericLiteral(node: ts.Expression): boolean {
-  if (ts.isParenthesizedExpression(node)) return isBareNumericLiteral(node.expression);
-  if (ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.MinusToken) {
+function isBareNumericLiteral(node: Expression): boolean {
+  if (isParenthesizedExpression(node)) return isBareNumericLiteral(node.expression);
+  if (isPrefixUnaryExpression(node) && node.operator === SyntaxKind.MinusToken) {
     return isBareNumericLiteral(node.operand);
   }
-  return ts.isNumericLiteral(node) || isAbstractRead(node) || isUndecidedRead(node);
+  return isNumericLiteral(node) || isAbstractRead(node) || isUndecidedRead(node);
 }
 
 export function retargetIntrinsicLiterals(
   args: Expr[],
-  node: ts.CallExpression,
+  node: CallExpression,
   intrinsicId: string,
 ): void {
   const fixed = FIXED_LITERAL_KINDS[intrinsicId] ?? {};
@@ -53,7 +59,7 @@ export function retargetIntrinsicLiterals(
   );
   const peerIndex =
     typedIndex >= 0 ? typedIndex : node.arguments.findIndex((a) => !isBareNumericLiteral(a));
-  const toPeer = (e: Expr, n: ts.Expression, t: ShaderType): Expr =>
+  const toPeer = (e: Expr, n: Expression, t: ShaderType): Expr =>
     isKindlessBitwise(e) ? retargetIntLit(e, n, t) : retargetIntLitCtx(e, n, t);
   const peer = peerIndex >= 0 ? args[peerIndex]?.type : undefined;
   if (!peer && !mathTakesElem(intrinsicId, 'f32') && mathTakesElem(intrinsicId, 'i32')) {

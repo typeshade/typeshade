@@ -4,7 +4,7 @@
 // runs (A7, decision b). Admission is that check and the incoming-content check of a plan.
 // Healthy controls prove each tier executes; disabling admission must expose every dependency.
 // The CPU unit suite separately covers compiler/editor parity and argument precedence.
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -14,6 +14,8 @@ import { hostFace } from '../src/compiler/ts/host-face.js';
 import { createTypeshadeLanguageService } from '../src/language-service/service.js';
 import type { Device } from '../src/runtime/device.js';
 import type { ResidentArrayState } from '../src/core/resident.js';
+import { bunBuild } from './bun-build/client.js';
+import type { Rewrite } from './bun-build/types.js';
 
 const SOURCE = `"use typeshade";
 export function fill(out: array<f32>, n: u32, value: f32) {
@@ -42,27 +44,35 @@ declare const dst: storage<array<f32>, "read_write">;
 @fragment export function color(): vec4 { return vec4(xs[0], 0., 0., 1.); }
 `;
 
-interface Bundler {
-  build(options: {
-    entrypoints: string[];
-    target: 'browser';
-    format: 'esm';
-    plugins: {
-      name: string;
-      setup(build: {
-        onLoad(
-          filter: { filter: RegExp },
-          callback: (args: { path: string }) => { contents: string; loader: 'ts' },
-        ): void;
-      }): void;
-    }[];
-  }): Promise<{ success: boolean; logs: unknown; outputs: { text(): Promise<string> }[] }>;
-}
 interface Result {
   name: string;
   dependency: boolean;
   ok: boolean;
 }
+
+const ADMISSION_FAULTS: readonly Rewrite[] = [
+  {
+    filter: '[/\\\\]host-failure\\.ts$',
+    statement:
+      'for (const s of states) if (!supplied?.has(s) && s.error !== undefined) throw s.error;',
+    replacement: 'void states; void supplied;',
+  },
+  {
+    filter: '[/\\\\]core[/\\\\]host-record\\.ts$',
+    statement: 'if (failed !== undefined) throw failed;',
+    replacement: 'void failed;',
+  },
+  {
+    filter: '[/\\\\]host-kernel\\.ts$',
+    statement: 'if (lengthError !== undefined) throw lengthError;',
+    replacement: 'void lengthError;',
+  },
+  {
+    filter: '[/\\\\]host-compute\\.ts$',
+    statement: 'if (countsError !== undefined) throw countsError;',
+    replacement: 'void countsError;',
+  },
+];
 
 async function bundle(disabled: boolean): Promise<string> {
   const root = resolve(import.meta.dirname, '..');
@@ -91,57 +101,19 @@ import { createDevice } from ${JSON.stringify(join(root, 'src/runtime/device.ts'
 import { residentState } from ${JSON.stringify(join(root, 'src/core/resident.ts'))};
 export { m, createDevice, residentState };`,
     );
-    const bun = (globalThis as unknown as { Bun: Bundler }).Bun;
-    let mutations = 0;
-    const built = await bun.build({
+    const built = await bunBuild({
       entrypoints: [entry],
       target: 'browser',
       format: 'esm',
-      plugins: disabled
-        ? [
-            {
-              name: 'disable-only-incoming-admission',
-              setup(build) {
-                // The incoming-content check of a call and a plan (0129), and the check at the
-                // call of a Buffer a failed call wrote: an argument, a held length's word and an indirect
-                // count (change 0138, A7, decision b).
-                const targets: [RegExp, string, string][] = [
-                  [
-                    /[/\\]host-failure\.ts$/,
-                    'for (const s of states) if (!supplied?.has(s) && s.error !== undefined) throw s.error;',
-                    'void states; void supplied;',
-                  ],
-                  [
-                    /[/\\]core[/\\]host-record\.ts$/,
-                    'if (failed !== undefined) throw failed;',
-                    'void failed;',
-                  ],
-                  [
-                    /[/\\]host-kernel\.ts$/,
-                    'if (lengthError !== undefined) throw lengthError;',
-                    'void lengthError;',
-                  ],
-                  [
-                    /[/\\]host-compute\.ts$/,
-                    'if (countsError !== undefined) throw countsError;',
-                    'void countsError;',
-                  ],
-                ];
-                for (const [filter, statement, replacement] of targets)
-                  build.onLoad({ filter }, ({ path }) => {
-                    const text = readFileSync(path, 'utf8');
-                    if (!text.includes(statement)) throw new Error('admission fault target moved');
-                    mutations++;
-                    return { contents: text.replace(statement, replacement), loader: 'ts' };
-                  });
-              },
-            },
-          ]
-        : [],
+      rewrites: disabled ? ADMISSION_FAULTS : [],
     });
-    if (!built.success || built.outputs.length !== 1 || mutations !== (disabled ? 4 : 0))
+    if (
+      !built.success ||
+      built.outputs.length !== 1 ||
+      built.rewrites !== (disabled ? ADMISSION_FAULTS.length : 0)
+    )
       throw new Error(`failure arm bundle/instrument failed: ${JSON.stringify(built.logs)}`);
-    return await built.outputs[0]!.text();
+    return built.outputs[0]!.text;
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

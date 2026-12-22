@@ -1,5 +1,14 @@
-import ts from 'typescript';
-import { ERASING_OPERATORS, ERASING_UNARY_OPERATORS } from '../projection.js';
+import type { Expression, Identifier, Node } from 'typescript/ast';
+import {
+  isBinaryExpression,
+  isIdentifier,
+  isPostfixUnaryExpression,
+  isPrefixUnaryExpression,
+  isVariableDeclaration,
+} from 'typescript/ast/is';
+import { isUnionType, TypeFlags } from 'typescript/sync';
+import type { Checker, Type } from 'typescript/sync';
+import { ERASING_OPERATORS, ERASING_UNARY_OPERATORS } from '../projection/erasing-operators.js';
 import { GPU_BRAND_TAG_NAMES } from './gpu-tables.js';
 import type { DiagnosticFilterContext } from './types.js';
 import { unparenthesized } from './unparenthesized.js';
@@ -8,47 +17,47 @@ import { unparenthesized } from './unparenthesized.js';
 export const UNIQUE_SYMBOL_PROPERTY = /^__@(.+)@\d+$/;
 
 interface ErasedName {
-  readonly operation: ts.Expression;
-  readonly expanding: ReadonlySet<ts.Node>;
+  readonly operation: Expression;
+  readonly expanding: ReadonlySet<Node>;
 }
 
 export function erasedNameOf(
   context: DiagnosticFilterContext,
-  name: ts.Identifier,
-  expanding: ReadonlySet<ts.Node>,
+  name: Identifier,
+  expanding: ReadonlySet<Node>,
 ): ErasedName | undefined {
-  const declaration = context.checker?.getSymbolAtLocation(name)?.valueDeclaration;
+  const declaration = context.checker?.getSymbolAtLocation(name)?.valueDeclaration?.resolve();
   if (
     declaration === undefined ||
-    !ts.isVariableDeclaration(declaration) ||
+    !isVariableDeclaration(declaration) ||
     declaration.type !== undefined ||
     declaration.initializer === undefined ||
-    declaration.getSourceFile() !== context.sourceFile ||
+    declaration.getSourceFile().fileName !== context.sourceFile.fileName ||
     expanding.has(declaration)
   ) {
     return undefined;
   }
   const operation = unparenthesized(declaration.initializer);
   const erasing =
-    (ts.isBinaryExpression(operation) && ERASING_OPERATORS.has(operation.operatorToken.kind)) ||
-    ((ts.isPrefixUnaryExpression(operation) || ts.isPostfixUnaryExpression(operation)) &&
+    (isBinaryExpression(operation) && ERASING_OPERATORS.has(operation.operatorToken.kind)) ||
+    ((isPrefixUnaryExpression(operation) || isPostfixUnaryExpression(operation)) &&
       ERASING_UNARY_OPERATORS.has(operation.operator));
   return erasing ? { operation, expanding: new Set([...expanding, declaration]) } : undefined;
 }
 
 export function gpuShapeKeysOfType(
-  checker: ts.TypeChecker,
-  type: ts.Type,
-  location: ts.Node,
+  checker: Checker,
+  type: Type,
+  location: Node,
 ): ReadonlySet<string> {
   const keys = new Set<string>();
-  const collect = (candidate: ts.Type): void => {
-    if (candidate.isUnion()) {
-      for (const constituent of candidate.types) collect(constituent);
+  const collect = (candidate: Type): void => {
+    if (isUnionType(candidate)) {
+      for (const constituent of candidate.getTypes()) collect(constituent);
       return;
     }
     const bound =
-      (candidate.flags & ts.TypeFlags.Conditional) !== 0
+      (candidate.flags & TypeFlags.Conditional) !== 0
         ? checker.getBaseConstraintOfType(candidate)
         : undefined;
     if (bound !== undefined) {
@@ -56,7 +65,7 @@ export function gpuShapeKeysOfType(
       return;
     }
     for (const property of candidate.getProperties()) {
-      const tag = UNIQUE_SYMBOL_PROPERTY.exec(property.getName())?.[1];
+      const tag = UNIQUE_SYMBOL_PROPERTY.exec(property.name)?.[1];
       if (tag === undefined || !GPU_BRAND_TAG_NAMES.has(tag)) continue;
       const brand = checker.getTypeOfSymbolAtLocation(property, location);
       keys.add(`${tag}:${checker.typeToString(brand)}`);
@@ -68,7 +77,7 @@ export function gpuShapeKeysOfType(
 
 function gpuShapeOfExpression(
   context: DiagnosticFilterContext,
-  expression: ts.Expression,
+  expression: Expression,
 ): string | undefined {
   const checker = context.checker;
   if (checker === undefined) return undefined;
@@ -96,16 +105,16 @@ function comparisonShape(shape: string): string | undefined {
 
 export function gpuArithmeticShape(
   context: DiagnosticFilterContext,
-  node: ts.Node,
-  expanding: ReadonlySet<ts.Node> = new Set(),
+  node: Node,
+  expanding: ReadonlySet<Node> = new Set(),
 ): string | undefined {
-  if (ts.isIdentifier(node)) {
+  if (isIdentifier(node)) {
     const erased = erasedNameOf(context, node, expanding);
     return erased === undefined
       ? undefined
       : gpuValueShape(context, erased.operation, erased.expanding);
   }
-  if (ts.isBinaryExpression(node)) {
+  if (isBinaryExpression(node)) {
     const result = ERASING_OPERATORS.get(node.operatorToken.kind);
     if (result !== undefined) {
       const shape = gpuOperationShape(
@@ -116,18 +125,18 @@ export function gpuArithmeticShape(
     }
   }
   if (
-    (ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) &&
+    (isPrefixUnaryExpression(node) || isPostfixUnaryExpression(node)) &&
     ERASING_UNARY_OPERATORS.has(node.operator)
   ) {
     return gpuValueShape(context, node.operand, expanding);
   }
-  return ts.forEachChild(node, (child) => gpuArithmeticShape(context, child, expanding));
+  return node.forEachChild((child) => gpuArithmeticShape(context, child, expanding));
 }
 
 export function gpuValueShape(
   context: DiagnosticFilterContext,
-  expression: ts.Expression,
-  expanding: ReadonlySet<ts.Node> = new Set(),
+  expression: Expression,
+  expanding: ReadonlySet<Node> = new Set(),
 ): string | undefined {
   return (
     gpuShapeOfExpression(context, expression) ?? gpuArithmeticShape(context, expression, expanding)
@@ -136,8 +145,8 @@ export function gpuValueShape(
 
 export function hasOneGpuShape(
   context: DiagnosticFilterContext,
-  left: ts.Expression,
-  right: ts.Expression,
+  left: Expression,
+  right: Expression,
 ): boolean {
   const shape = gpuValueShape(context, left);
   return shape !== undefined && shape === gpuValueShape(context, right);

@@ -1,5 +1,12 @@
 import { writeFileSync } from 'node:fs';
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type { Node } from 'typescript/ast';
+import {
+  isBinaryExpression,
+  isParenthesizedExpression,
+  isPrefixUnaryExpression,
+} from 'typescript/ast/is';
+import { parseSourceFile } from './program/source-file.js';
 import { describe, expect, it } from 'bun:test';
 import { compile } from './compile.js';
 import { checkDocumentsIn } from '../../language-service/check.js';
@@ -937,22 +944,22 @@ function divisionOperands(
   text: string,
   d: Line,
 ): { start: number; end: number; text: string }[] | undefined {
-  const file = ts.createSourceFile('x.ts', text, ts.ScriptTarget.Latest, true);
-  let found: ts.Node | undefined;
-  const visit = (n: ts.Node): void => {
+  const file = parseSourceFile('x.ts', text);
+  let found: Node | undefined;
+  const visit = (n: Node): void => {
     if (n.getStart(file) === d.start && n.getEnd() === d.start + d.length) found ??= n;
-    else if (n.getStart(file) <= d.start && d.start < n.getEnd()) ts.forEachChild(n, visit);
+    else if (n.getStart(file) <= d.start && d.start < n.getEnd()) n.forEachChild(visit);
   };
-  ts.forEachChild(file, visit);
+  file.forEachChild(visit);
   let n = found;
   while (
     n !== undefined &&
-    (ts.isParenthesizedExpression(n) ||
-      (ts.isPrefixUnaryExpression(n) && n.operator === ts.SyntaxKind.MinusToken))
+    (isParenthesizedExpression(n) ||
+      (isPrefixUnaryExpression(n) && n.operator === SyntaxKind.MinusToken))
   ) {
-    n = ts.isParenthesizedExpression(n) ? n.expression : n.operand;
+    n = isParenthesizedExpression(n) ? n.expression : n.operand;
   }
-  if (n === undefined || !ts.isBinaryExpression(n)) return undefined;
+  if (n === undefined || !isBinaryExpression(n)) return undefined;
   return [n.left, n.right].map((x) => ({
     start: x.getStart(file),
     end: x.getEnd(),

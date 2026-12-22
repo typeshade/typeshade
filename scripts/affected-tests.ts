@@ -1,6 +1,6 @@
 // Select code-PR tests from the current static import graph, or audited document readers.
 // Opaque inputs and uncertain changes retain the applicable suite.
-// Usage: bun scripts/affected-tests.ts [--base REF] [--typescript | --documents] [--run [--shard I/N]]
+// Usage: bun scripts/affected-tests.ts [--base REF] [--documents] [--run [--shard I/N]]
 // Without --run, print a JSON plan. Without --base, keep the full applicable suite.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
@@ -11,7 +11,6 @@ import { classify as documentTests } from './doc-tests.js';
 import { staticRelated } from './static-related.js';
 import { parseShard, type Shard } from './run-tests.js';
 import { testFiles } from './test-inventory.js';
-import { classify as typescriptTests } from './typescript-tests.js';
 
 export interface Selection {
   mode: 'full' | 'affected';
@@ -25,7 +24,6 @@ export interface Selection {
 export interface SelectionOptions {
   root: string;
   base?: string;
-  typescript?: boolean;
   documents?: boolean;
 }
 
@@ -35,8 +33,6 @@ const message = (error: unknown): string =>
 
 /** Compute a plan without executing tests. Uncertain inputs broaden the plan, never empty it. */
 export async function selectTests(options: SelectionOptions): Promise<Selection> {
-  if (options.typescript && options.documents)
-    throw new Error('--typescript and --documents cannot be combined.');
   const root = resolve(options.root);
   const all = unique(testFiles(root));
   if (!all.length) throw new Error('No test files found; refusing to infer a passing empty suite.');
@@ -51,18 +47,6 @@ export async function selectTests(options: SelectionOptions): Promise<Selection>
     changed,
     base,
   });
-  if (options.typescript) {
-    try {
-      const classified = typescriptTests(root);
-      const listed = classified
-        .filter((test) => test.reason !== undefined)
-        .map((test) => test.file);
-      if (!listed.length) return full('No TypeScript candidates identified; keep every test.');
-      candidates = unique(listed);
-    } catch (error) {
-      return full(`TypeScript classification failed: ${message(error)}`);
-    }
-  }
   if (options.documents && !options.base) {
     try {
       const listed = documentTests(root)
@@ -196,7 +180,6 @@ if (import.meta.main) {
     for (let i = 0; i < args.length; i++) {
       const arg = args[i];
       if (arg === '--run') run = true;
-      else if (arg === '--typescript') options.typescript = true;
       else if (arg === '--documents') options.documents = true;
       else if (
         ['--root', '--base', '--shard'].includes(arg!) &&
@@ -225,7 +208,7 @@ if (import.meta.main) {
         );
       // An empty explicit set is a no-op; run-tests.ts with no file names runs everything.
       if (selection.files.length) {
-        const unfiltered = selection.mode === 'full' && !options.typescript && !options.documents;
+        const unfiltered = selection.mode === 'full' && !options.documents;
         const tests = unfiltered ? [] : selection.files;
         let execute = true;
         let effectiveShard: string | undefined;

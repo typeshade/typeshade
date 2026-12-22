@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import type { Expression, SourceFile } from 'typescript/ast';
 import type { FuncDecl } from '../../../../core/ir/nodes.js';
 import { TS_CODES } from '../../codes.js';
 import { THIS_CAPTURE, writeRules, type LoweringScope } from '../../context.js';
@@ -15,8 +15,8 @@ export interface HiddenCaptureRequest {
   readonly stub: FuncDecl;
   readonly localName: string;
   readonly owner: FuncDecl;
-  readonly node: ts.CallExpression;
-  readonly sourceFile: ts.SourceFile;
+  readonly node: Expression;
+  readonly sourceFile: SourceFile;
   readonly scope: LoweringScope;
   readonly refusals: readonly TsCompilerDiagnostic[];
   readonly diagnostics: TsCompilerDiagnostic[];

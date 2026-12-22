@@ -1,4 +1,10 @@
-import ts from 'typescript';
+import type { Node } from 'typescript/ast';
+import {
+  isFunctionDeclaration,
+  isParameterDeclaration,
+  isTypeParameterDeclaration,
+} from 'typescript/ast/is';
+import { parseSourceFile } from '../../../compiler/ts/program/source-file.js';
 import { describe, expect, it } from 'bun:test';
 import { COREDEF } from '../../../core/builtins/coredef.js';
 import { claimOf, OVERLAID_COREDEF } from '../../../core/builtins/overlay.js';
@@ -25,10 +31,10 @@ const collapse = (text: string): string => text.replace(/\s+/g, ' ').replace(/^\
 const flat = (text: string): string => flatSignature(parseFunctionSignature(text));
 
 function declarationsOf(text: string): Declaration[] {
-  const file = ts.createSourceFile('a.d.ts', text, ts.ScriptTarget.Latest, true);
+  const file = parseSourceFile('a.d.ts', text);
   const out: Declaration[] = [];
   file.forEachChild((node) => {
-    if (!ts.isFunctionDeclaration(node) || node.name === undefined) return;
+    if (!isFunctionDeclaration(node) || node.name === undefined) return;
     out.push({
       name: node.name.text,
       text: flat(node.getText()),
@@ -77,15 +83,15 @@ describe('the table of parameter names', () => {
   });
 
   it('leaves no placeholder name a0 or P0 in a parameter or a type parameter of SHADE_DTS', () => {
-    const file = ts.createSourceFile('a.d.ts', SHADE_DTS, ts.ScriptTarget.Latest, true);
+    const file = parseSourceFile('a.d.ts', SHADE_DTS);
     const found: string[] = [];
-    const visit = (node: ts.Node): void => {
+    const visit = (node: Node): void => {
       if (
-        (ts.isParameter(node) && /^[ap]\d+$/i.test(node.name.getText())) ||
-        (ts.isTypeParameterDeclaration(node) && /^[ap]\d+$/i.test(node.name.text))
+        (isParameterDeclaration(node) && /^[ap]\d+$/i.test(node.name.getText())) ||
+        (isTypeParameterDeclaration(node) && /^[ap]\d+$/i.test(node.name.text))
       )
         found.push(collapse(node.parent.getText()).slice(0, 80));
-      ts.forEachChild(node, visit);
+      node.forEachChild(visit);
     };
     visit(file);
     expect(found).toEqual([]);

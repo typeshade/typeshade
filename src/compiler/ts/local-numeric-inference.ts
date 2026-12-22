@@ -1,5 +1,49 @@
 // Implements: Rule 5.1 (docs/language-design.md; traced in reqs/).
-import ts from 'typescript';
+import { NodeFlags, SyntaxKind } from 'typescript/ast';
+import type {
+  CallExpression,
+  ClassElement,
+  ClassLikeDeclaration,
+  EntityName,
+  Expression,
+  FunctionDeclaration,
+  Identifier,
+  MethodDeclaration,
+  NewExpression,
+  Node,
+  ParameterDeclaration,
+  PropertyAccessExpression,
+  SourceFile,
+  TypeNode,
+  VariableDeclaration,
+} from 'typescript/ast';
+import {
+  isArrowFunction,
+  isAsExpression,
+  isBinaryExpression,
+  isCallExpression,
+  isClassLikeDeclaration,
+  isConstructorDeclaration,
+  isFunctionDeclaration,
+  isFunctionLike,
+  isGetAccessorDeclaration,
+  isIdentifier,
+  isMethodDeclaration,
+  isModuleDeclaration,
+  isNewExpression,
+  isParameterDeclaration,
+  isParameterPropertyDeclaration,
+  isParenthesizedExpression,
+  isPropertyAccessExpression,
+  isPropertyDeclaration,
+  isQualifiedName,
+  isSetAccessorDeclaration,
+  isTypeAssertion,
+  isTypeReferenceNode,
+  isVariableDeclaration,
+  isVariableDeclarationList,
+  isVariableStatement,
+} from 'typescript/ast/is';
 import type { ShaderType } from '../../core/ir/types.js';
 import { i32T, u32T } from '../../core/ir/types.js';
 import { isIntegerLiteralNode, isIntegerSelection } from './integer-literal-tree.js';
@@ -10,24 +54,24 @@ import { namespaceMember } from './namespaces.js';
 import { isStaticMember } from './class-names/member-modifiers.js';
 import { writtenMemberName } from './class-names/member-names.js';
 import { hasNoWrittenResult } from './abstract-const.js';
+import { heritageTarget } from './syntax/heritage-target.js';
+import { declaredNameOf } from './syntax/declared-name.js';
+import { fileRunTable } from './source-file/run-state.js';
 
 export interface LocalNumericInference {
   readonly type?: ShaderType;
   readonly conflict?: string;
 }
-const tables = new WeakMap<
-  ts.SourceFile,
-  ReadonlyMap<ts.VariableDeclaration, LocalNumericInference>
->();
+const tables = fileRunTable<ReadonlyMap<VariableDeclaration, LocalNumericInference>>();
 
-function stripParens(node: ts.Expression): ts.Expression {
-  return ts.isParenthesizedExpression(node) ? stripParens(node.expression) : node;
+function stripParens(node: Expression): Expression {
+  return isParenthesizedExpression(node) ? stripParens(node.expression) : node;
 }
-function candidate(decl: ts.VariableDeclaration): boolean {
+function candidate(decl: VariableDeclaration): boolean {
   if (
-    (decl.type !== undefined && decl.type.kind !== ts.SyntaxKind.NumberKeyword) ||
+    (decl.type !== undefined && decl.type.kind !== SyntaxKind.NumberKeyword) ||
     decl.initializer === undefined ||
-    !ts.isIdentifier(decl.name)
+    !isIdentifier(decl.name)
   )
     return false;
   if (
@@ -37,29 +81,29 @@ function candidate(decl: ts.VariableDeclaration): boolean {
     return false;
   const list = decl.parent;
   return (
-    ts.isVariableDeclarationList(list) &&
-    ts.isVariableStatement(list.parent) &&
-    (list.flags & (ts.NodeFlags.Let | ts.NodeFlags.Const)) !== 0
+    isVariableDeclarationList(list) &&
+    isVariableStatement(list.parent) &&
+    (list.flags & (NodeFlags.Let | NodeFlags.Const)) !== 0
   );
 }
-function declaredParameter(call: ts.CallExpression, index: number): string | undefined {
+function declaredParameter(call: CallExpression, index: number): string | undefined {
   const callee = stripParens(call.expression);
-  if (!ts.isIdentifier(callee)) return undefined;
+  if (!isIdentifier(callee)) return undefined;
   const decl = declarationOf(callee);
   if (
     decl === undefined ||
-    !ts.isFunctionDeclaration(decl) ||
+    !isFunctionDeclaration(decl) ||
     decl.body === undefined ||
     (decl.typeParameters?.length ?? 0) !== 0
   )
     return undefined;
   return scalarAnnotation(decl.parameters[index]?.type);
 }
-function scalarAnnotation(type: ts.TypeNode | undefined): string | undefined {
+function scalarAnnotation(type: TypeNode | undefined): string | undefined {
   if (
     type === undefined ||
-    !ts.isTypeReferenceNode(type) ||
-    !ts.isIdentifier(type.typeName) ||
+    !isTypeReferenceNode(type) ||
+    !isIdentifier(type.typeName) ||
     (type.typeArguments?.length ?? 0) !== 0
   )
     return undefined;
@@ -68,73 +112,74 @@ function scalarAnnotation(type: ts.TypeNode | undefined): string | undefined {
 }
 
 class DeclaredContexts {
-  constructor(private readonly sourceFile: ts.SourceFile) {}
+  constructor(private readonly sourceFile: SourceFile) {}
 
-  private named(node: ts.Expression | ts.EntityName): ts.Node | undefined {
-    if (ts.isIdentifier(node)) return scopedDeclaration(node);
-    if (ts.isParenthesizedExpression(node)) return this.named(node.expression);
-    if (ts.isPropertyAccessExpression(node) || ts.isQualifiedName(node)) {
-      const parent = this.named(ts.isQualifiedName(node) ? node.left : node.expression);
-      const name = ts.isQualifiedName(node) ? node.right : node.name;
-      return parent !== undefined && ts.isModuleDeclaration(parent)
+  private named(node: Expression | EntityName): Node | undefined {
+    if (isIdentifier(node)) return scopedDeclaration(node);
+    if (isParenthesizedExpression(node)) return this.named(node.expression);
+    if (isPropertyAccessExpression(node) || isQualifiedName(node)) {
+      const parent = this.named(isQualifiedName(node) ? node.left : node.expression);
+      const name = isQualifiedName(node) ? node.right : node.name;
+      return parent !== undefined && isModuleDeclaration(parent)
         ? namespaceMember(parent, name.text)
         : undefined;
     }
     return undefined;
   }
 
-  private fromType(type: ts.TypeNode | undefined): ts.ClassLikeDeclaration | undefined {
-    if (type === undefined || !ts.isTypeReferenceNode(type)) return undefined;
+  private fromType(type: TypeNode | undefined): ClassLikeDeclaration | undefined {
+    if (type === undefined || !isTypeReferenceNode(type)) return undefined;
     const decl = this.named(type.typeName);
-    return decl !== undefined && ts.isClassLike(decl) ? decl : undefined;
+    return decl !== undefined && isClassLikeDeclaration(decl) ? decl : undefined;
   }
 
-  private enclosing(node: ts.Node): { cls: ts.ClassLikeDeclaration; static: boolean } | undefined {
+  private enclosing(node: Node): { cls: ClassLikeDeclaration; static: boolean } | undefined {
     for (let at = node.parent; at !== undefined; at = at.parent) {
-      if (ts.isArrowFunction(at)) continue;
-      if (ts.isFunctionLike(at)) {
-        return ts.isClassLike(at.parent)
+      if (isArrowFunction(at)) continue;
+      if (isFunctionLike(at)) {
+        return isClassLikeDeclaration(at.parent)
           ? { cls: at.parent, static: isStaticMember(at) }
           : undefined;
       }
-      if (ts.isPropertyDeclaration(at) && ts.isClassLike(at.parent)) {
+      if (isPropertyDeclaration(at) && isClassLikeDeclaration(at.parent)) {
         return { cls: at.parent, static: isStaticMember(at) };
       }
     }
     return undefined;
   }
 
-  private base(cls: ts.ClassLikeDeclaration): ts.ClassLikeDeclaration | undefined {
-    const expression = cls.heritageClauses?.find(
-      (clause) => clause.token === ts.SyntaxKind.ExtendsKeyword,
-    )?.types[0]?.expression;
-    const decl = expression === undefined ? undefined : this.named(expression);
-    return decl !== undefined && ts.isClassLike(decl) ? decl : undefined;
+  private base(cls: ClassLikeDeclaration): ClassLikeDeclaration | undefined {
+    const first = cls.heritageClauses?.find((clause) => clause.token === SyntaxKind.ExtendsKeyword)
+      ?.types[0];
+    const decl = first === undefined ? undefined : this.named(heritageTarget(first));
+    return decl !== undefined && isClassLikeDeclaration(decl) ? decl : undefined;
   }
 
   private member(
-    cls: ts.ClassLikeDeclaration,
+    cls: ClassLikeDeclaration,
     name: string,
     isStatic: boolean,
-  ): ts.ClassElement | ts.ParameterDeclaration | undefined {
-    const seen = new Set<ts.ClassLikeDeclaration>();
-    for (let at: ts.ClassLikeDeclaration | undefined = cls; at !== undefined; at = this.base(at)) {
+  ): ClassElement | ParameterDeclaration | undefined {
+    const seen = new Set<ClassLikeDeclaration>();
+    for (let at: ClassLikeDeclaration | undefined = cls; at !== undefined; at = this.base(at)) {
       if (seen.has(at)) return undefined;
       seen.add(at);
-      const own = at.members.find(
-        (member) =>
-          member.name !== undefined &&
-          writtenMemberName(member.name) === name &&
-          isStaticMember(member) === isStatic,
-      );
+      const own = at.members.find((member) => {
+        const written = declaredNameOf(member);
+        return (
+          written !== undefined &&
+          writtenMemberName(written) === name &&
+          isStaticMember(member) === isStatic
+        );
+      });
       if (own !== undefined) return own;
       if (!isStatic) {
-        const ctor = at.members.find(ts.isConstructorDeclaration);
+        const ctor = at.members.find(isConstructorDeclaration);
         const field = ctor?.parameters.find(
           (parameter) =>
-            ts.isIdentifier(parameter.name) &&
+            isIdentifier(parameter.name) &&
             parameter.name.text === name &&
-            ts.isParameterPropertyDeclaration(parameter, ctor!),
+            isParameterPropertyDeclaration(parameter, ctor!),
         );
         if (field !== undefined) return field;
       }
@@ -143,29 +188,29 @@ class DeclaredContexts {
   }
 
   private receiver(
-    expression: ts.Expression,
-    seen: Set<ts.Node>,
-  ): { cls: ts.ClassLikeDeclaration; static: boolean } | undefined {
+    expression: Expression,
+    seen: Set<Node>,
+  ): { cls: ClassLikeDeclaration; static: boolean } | undefined {
     const node = stripParens(expression);
-    if (node.kind === ts.SyntaxKind.ThisKeyword || node.kind === ts.SyntaxKind.SuperKeyword) {
+    if (node.kind === SyntaxKind.ThisKeyword || node.kind === SyntaxKind.SuperKeyword) {
       const owner = this.enclosing(node);
       if (owner === undefined) return undefined;
-      const cls = node.kind === ts.SyntaxKind.SuperKeyword ? this.base(owner.cls) : owner.cls;
+      const cls = node.kind === SyntaxKind.SuperKeyword ? this.base(owner.cls) : owner.cls;
       return cls === undefined ? undefined : { cls, static: owner.static };
     }
     const named = this.named(node);
-    if (named !== undefined && ts.isClassLike(named)) return { cls: named, static: true };
-    if (ts.isNewExpression(node)) {
+    if (named !== undefined && isClassLikeDeclaration(named)) return { cls: named, static: true };
+    if (isNewExpression(node)) {
       const target = newTargetOf(node, this.sourceFile);
       return target.kind === 'class' ? { cls: target.decl, static: false } : undefined;
     }
     const cls = this.fromType(this.expressionType(node, seen));
     if (cls !== undefined) return { cls, static: false };
-    if (ts.isIdentifier(node)) {
+    if (isIdentifier(node)) {
       const decl = declarationOf(node);
       if (
         decl !== undefined &&
-        ts.isVariableDeclaration(decl) &&
+        isVariableDeclaration(decl) &&
         decl.type === undefined &&
         decl.initializer !== undefined &&
         !seen.has(decl)
@@ -180,25 +225,25 @@ class DeclaredContexts {
   }
 
   private accessed(
-    node: ts.PropertyAccessExpression,
-    seen: Set<ts.Node>,
-  ): ts.ClassElement | ts.ParameterDeclaration | undefined {
+    node: PropertyAccessExpression,
+    seen: Set<Node>,
+  ): ClassElement | ParameterDeclaration | undefined {
     const owner = this.receiver(node.expression, seen);
     return owner === undefined ? undefined : this.member(owner.cls, node.name.text, owner.static);
   }
 
-  private expressionType(expression: ts.Expression, seen: Set<ts.Node>): ts.TypeNode | undefined {
+  private expressionType(expression: Expression, seen: Set<Node>): TypeNode | undefined {
     const node = stripParens(expression);
     if (seen.has(node)) return undefined;
     seen.add(node);
-    let type: ts.TypeNode | undefined;
-    if (ts.isIdentifier(node)) {
+    let type: TypeNode | undefined;
+    if (isIdentifier(node)) {
       const decl = declarationOf(node);
-      if (decl !== undefined && (ts.isVariableDeclaration(decl) || ts.isParameter(decl))) {
+      if (decl !== undefined && (isVariableDeclaration(decl) || isParameterDeclaration(decl))) {
         type = decl.type;
         if (
           type === undefined &&
-          ts.isVariableDeclaration(decl) &&
+          isVariableDeclaration(decl) &&
           decl.initializer !== undefined &&
           !seen.has(decl)
         ) {
@@ -207,26 +252,28 @@ class DeclaredContexts {
           seen.delete(decl);
         }
       }
-    } else if (ts.isPropertyAccessExpression(node)) {
+    } else if (isPropertyAccessExpression(node)) {
       const member = this.accessed(node, seen);
       if (
         member !== undefined &&
-        (ts.isPropertyDeclaration(member) || ts.isGetAccessor(member) || ts.isParameter(member))
+        (isPropertyDeclaration(member) ||
+          isGetAccessorDeclaration(member) ||
+          isParameterDeclaration(member))
       ) {
         type =
-          ts.isGetAccessor(member) && hasNoWrittenResult(member, this.sourceFile)
+          isGetAccessorDeclaration(member) && hasNoWrittenResult(member, this.sourceFile)
             ? undefined
             : member.type;
-      } else if (member !== undefined && ts.isSetAccessor(member)) {
+      } else if (member !== undefined && isSetAccessorDeclaration(member)) {
         type = member.parameters[0]?.type;
       }
-    } else if (ts.isCallExpression(node)) {
+    } else if (isCallExpression(node)) {
       const callable = this.callable(node, seen);
       type =
         callable === undefined || hasNoWrittenResult(callable, this.sourceFile)
           ? undefined
           : callable.type;
-    } else if (ts.isAsExpression(node) || ts.isTypeAssertionExpression(node)) {
+    } else if (isAsExpression(node) || isTypeAssertion(node)) {
       type = node.type;
     }
     seen.delete(node);
@@ -234,85 +281,80 @@ class DeclaredContexts {
   }
 
   private callable(
-    node: ts.CallExpression,
-    seen: Set<ts.Node>,
-  ): ts.FunctionDeclaration | ts.MethodDeclaration | undefined {
+    node: CallExpression,
+    seen: Set<Node>,
+  ): FunctionDeclaration | MethodDeclaration | undefined {
     const callee = stripParens(node.expression);
-    const decl = ts.isIdentifier(callee)
+    const decl = isIdentifier(callee)
       ? declarationOf(callee)
-      : ts.isPropertyAccessExpression(callee)
+      : isPropertyAccessExpression(callee)
         ? this.accessed(callee, seen)
         : undefined;
     return decl !== undefined &&
-      (ts.isFunctionDeclaration(decl) || ts.isMethodDeclaration(decl)) &&
+      (isFunctionDeclaration(decl) || isMethodDeclaration(decl)) &&
       decl.body !== undefined
       ? decl
       : undefined;
   }
 
-  parameter(node: ts.CallExpression | ts.NewExpression, index: number): string | undefined {
-    if (ts.isCallExpression(node)) {
-      if (ts.isIdentifier(stripParens(node.expression))) return declaredParameter(node, index);
+  parameter(node: CallExpression | NewExpression, index: number): string | undefined {
+    if (isCallExpression(node)) {
+      if (isIdentifier(stripParens(node.expression))) return declaredParameter(node, index);
       return scalarAnnotation(this.callable(node, new Set())?.parameters[index]?.type);
     }
     const target = newTargetOf(node, this.sourceFile);
     if (target.kind !== 'class') return undefined;
-    const seen = new Set<ts.ClassLikeDeclaration>();
+    const seen = new Set<ClassLikeDeclaration>();
     for (
-      let at: ts.ClassLikeDeclaration | undefined = target.decl;
+      let at: ClassLikeDeclaration | undefined = target.decl;
       at !== undefined;
       at = this.base(at)
     ) {
       if (seen.has(at)) return undefined;
       seen.add(at);
-      const ctor = at.members.find(ts.isConstructorDeclaration);
+      const ctor = at.members.find(isConstructorDeclaration);
       if (ctor !== undefined)
         return ctor.body === undefined ? undefined : scalarAnnotation(ctor.parameters[index]?.type);
     }
     return undefined;
   }
 
-  scalar(expression: ts.Expression): string | undefined {
+  scalar(expression: Expression): string | undefined {
     return scalarAnnotation(this.expressionType(expression, new Set()));
   }
 }
-function analyze(
-  sourceFile: ts.SourceFile,
-): ReadonlyMap<ts.VariableDeclaration, LocalNumericInference> {
-  const demands = new Map<ts.VariableDeclaration, Set<string>>();
+function analyze(sourceFile: SourceFile): ReadonlyMap<VariableDeclaration, LocalNumericInference> {
+  const demands = new Map<VariableDeclaration, Set<string>>();
   const contexts = new DeclaredContexts(sourceFile);
-  const demand = (expression: ts.Expression, type: string | undefined): void => {
+  const demand = (expression: Expression, type: string | undefined): void => {
     if (type === undefined) return;
     const argument = stripParens(expression);
-    if (!ts.isIdentifier(argument)) return;
+    if (!isIdentifier(argument)) return;
     const decl = declarationOf(argument);
-    if (decl === undefined || !ts.isVariableDeclaration(decl) || !candidate(decl)) return;
+    if (decl === undefined || !isVariableDeclaration(decl) || !candidate(decl)) return;
     let types = demands.get(decl);
     if (types === undefined) demands.set(decl, (types = new Set()));
     types.add(type);
   };
-  const visit = (node: ts.Node): void => {
-    if (ts.isCallExpression(node) || ts.isNewExpression(node)) {
+  const visit = (node: Node): void => {
+    if (isCallExpression(node) || isNewExpression(node)) {
       for (const [index, arg] of (node.arguments ?? []).entries()) {
         demand(arg, contexts.parameter(node, index));
       }
-    } else if (ts.isVariableDeclaration(node) && node.initializer !== undefined) {
+    } else if (isVariableDeclaration(node) && node.initializer !== undefined) {
       demand(node.initializer, scalarAnnotation(node.type));
-    } else if (
-      ts.isBinaryExpression(node) &&
-      node.operatorToken.kind === ts.SyntaxKind.EqualsToken
-    ) {
+    } else if (isBinaryExpression(node) && node.operatorToken.kind === SyntaxKind.EqualsToken) {
       demand(node.right, contexts.scalar(node.left));
       demand(node.left, contexts.scalar(node.right));
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(sourceFile);
-  const result = new Map<ts.VariableDeclaration, LocalNumericInference>();
+  const result = new Map<VariableDeclaration, LocalNumericInference>();
   for (const [decl, types] of demands) {
     const kinds = [...types].sort();
     if (types.size > 1) {
-      const name = (decl.name as ts.Identifier).text;
+      const name = (decl.name as Identifier).text;
       result.set(decl, {
         conflict: `Cannot infer "${name}": its declared uses require ${kinds.join(' and ')}. Write an explicit type annotation on "${name}" and cast the arguments that need another type.`,
       });
@@ -322,8 +364,8 @@ function analyze(
   return result;
 }
 export function localNumericInference(
-  decl: ts.VariableDeclaration,
-  sourceFile: ts.SourceFile,
+  decl: VariableDeclaration,
+  sourceFile: SourceFile,
 ): LocalNumericInference | undefined {
   if (!candidate(decl)) return undefined;
   let table = tables.get(sourceFile);

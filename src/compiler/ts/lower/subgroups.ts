@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import type { CallExpression, Node, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../core/ir/nodes.js';
 import { u32T } from '../../../core/ir/types.js';
 import { builtinResultType, supportedRows } from '../../../core/builtins/resolve.js';
@@ -14,8 +14,8 @@ import { withSpan } from '../span.js';
 
 function pushDiag(
   diagnostics: TsCompilerDiagnostic[],
-  sourceFile: ts.SourceFile,
-  node: ts.Node,
+  sourceFile: SourceFile,
+  node: Node,
   message: string,
   code: TsCode,
 ): void {
@@ -53,8 +53,8 @@ function takesSentence(name: string): string {
 export function lowerSubgroupCall(
   name: string,
   args: Expr[],
-  node: ts.CallExpression,
-  sourceFile: ts.SourceFile,
+  node: CallExpression,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   const rows = supportedRows(name);

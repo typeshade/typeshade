@@ -1,6 +1,6 @@
 // Implements: Rule 9.2 (docs/language-design.md; traced in reqs/).
 
-import ts from 'typescript';
+import type { CallExpression, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
@@ -203,8 +203,8 @@ export function checkMathArgs(
   fn: string,
   display: string,
   args: readonly Expr[],
-  node: ts.CallExpression,
-  sourceFile: ts.SourceFile,
+  node: CallExpression,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
   const refuse = (index: number, message: string): false => {

@@ -1,4 +1,10 @@
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type { Expression, SourceFile } from 'typescript/ast';
+import {
+  isNumericLiteral,
+  isParenthesizedExpression,
+  isPrefixUnaryExpression,
+} from 'typescript/ast/is';
 import { zeroArrayOf } from '../../large-zero/marker.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import type { Expr } from '../../../../core/ir/nodes.js';
@@ -19,12 +25,12 @@ import { pushDiag } from '../push-diag.js';
 import { vectorCtorType } from '../expression-call/vector-ctor.js';
 
 export function typeArrayElement(
-  node: ts.Expression,
+  node: Expression,
   lowered: Expr,
   elem: ShaderType,
   size: number | undefined,
   i: number,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   let out = retargetDeclaredIntLit(retargetIntegerSelection(lowered, node, elem), node, elem);
@@ -56,12 +62,12 @@ export function typeArrayElement(
   return out;
 }
 
-function isBareNumericLiteral(node: ts.Expression): boolean {
-  if (ts.isParenthesizedExpression(node)) return isBareNumericLiteral(node.expression);
-  if (ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.MinusToken) {
+function isBareNumericLiteral(node: Expression): boolean {
+  if (isParenthesizedExpression(node)) return isBareNumericLiteral(node.expression);
+  if (isPrefixUnaryExpression(node) && node.operator === SyntaxKind.MinusToken) {
     return isBareNumericLiteral(node.operand);
   }
-  return ts.isNumericLiteral(node);
+  return isNumericLiteral(node);
 }
 
 export function zeroOfArrayElement(type: ShaderType, scope: LoweringScope): Expr | undefined {

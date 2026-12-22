@@ -6,6 +6,7 @@ import { compileTsSource } from './source-file.js';
 import { compileModule } from '../../core/oracle.js';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
 import { emitModule, emitGlslModule } from '../../index.js';
+import { bothTake } from '../../testing/both-halves.js';
 
 const errorsOf = (src: string): string[] =>
   compileTsSource(src)
@@ -20,7 +21,6 @@ const ALL: readonly (readonly [2 | 3 | 4, 2 | 3 | 4])[] = SHAPES.flatMap((c) =>
 const nameOf = (cols: number, rows: number): string => `mat${cols}x${rows}`;
 const comps = (n: number): string => Array.from({ length: n }, (_, i) => `${i + 1}.`).join(', ');
 
-import { bothTake } from '../../testing/both-halves.js';
 describe('the nine shapes', () => {
   it.each(ALL)(
     'mat%ix%i declares, constructs, multiplies and transposes on both targets',

@@ -1,5 +1,17 @@
 // Implements: Rule 8.18 (docs/language-design.md; traced in reqs/).
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type { Expression, Node, SourceFile } from 'typescript/ast';
+import {
+  isAwaitExpression,
+  isBinaryExpression,
+  isCallExpression,
+  isDeleteExpression,
+  isIdentifier,
+  isNewExpression,
+  isNumericLiteral,
+  isPostfixUnaryExpression,
+  isPrefixUnaryExpression,
+} from 'typescript/ast/is';
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { TS_CODES } from '../codes.js';
@@ -18,49 +30,46 @@ export interface ElasticShape {
 export const isElastic = (shape: ElasticShape | undefined): boolean =>
   shape !== undefined && (shape.rest !== undefined || shape.omittable?.some(Boolean) === true);
 
-function hasEffect(x: ts.Node): boolean {
+function hasEffect(x: Node): boolean {
   let found = false;
-  const visit = (n: ts.Node): void => {
+  const visit = (n: Node): void => {
     if (
-      ts.isCallExpression(n) ||
-      ts.isNewExpression(n) ||
-      ts.isAwaitExpression(n) ||
-      ts.isDeleteExpression(n) ||
-      (ts.isBinaryExpression(n) &&
-        n.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
-        n.operatorToken.kind <= ts.SyntaxKind.LastAssignment) ||
-      ((ts.isPrefixUnaryExpression(n) || ts.isPostfixUnaryExpression(n)) &&
-        (n.operator === ts.SyntaxKind.PlusPlusToken ||
-          n.operator === ts.SyntaxKind.MinusMinusToken))
+      isCallExpression(n) ||
+      isNewExpression(n) ||
+      isAwaitExpression(n) ||
+      isDeleteExpression(n) ||
+      (isBinaryExpression(n) &&
+        n.operatorToken.kind >= SyntaxKind.FirstAssignment &&
+        n.operatorToken.kind <= SyntaxKind.LastAssignment) ||
+      ((isPrefixUnaryExpression(n) || isPostfixUnaryExpression(n)) &&
+        (n.operator === SyntaxKind.PlusPlusToken || n.operator === SyntaxKind.MinusMinusToken))
     ) {
       found = true;
       return;
     }
-    ts.forEachChild(n, visit);
+    n.forEachChild(visit);
   };
   visit(x);
   return found;
 }
 
 export function takenArguments(
-  written: readonly ts.Expression[],
+  written: readonly Expression[],
   takes: number,
   shape: ElasticShape | undefined,
-): readonly ts.Expression[] {
+): readonly Expression[] {
   return isElastic(shape) && written.length > takes ? written.slice(0, takes) : written;
 }
 
-const isLiteral = (x: ts.Expression): boolean =>
-  ts.isNumericLiteral(x) ||
-  x.kind === ts.SyntaxKind.TrueKeyword ||
-  x.kind === ts.SyntaxKind.FalseKeyword;
+const isLiteral = (x: Expression): boolean =>
+  isNumericLiteral(x) || x.kind === SyntaxKind.TrueKeyword || x.kind === SyntaxKind.FalseKeyword;
 
 export function hoistedArguments(
-  args: readonly ts.Expression[],
+  args: readonly Expression[],
   takesLeast: number,
   want: (i: number) => ShaderType | undefined,
   shown: string,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): readonly Expr[] | undefined | null {
@@ -88,7 +97,7 @@ export function hoistedArguments(
 }
 
 export function optionalForDefault(
-  arg: ts.Expression,
+  arg: Expression,
   decl: FuncDecl,
   index: number,
   scope: LoweringScope,
@@ -97,7 +106,7 @@ export function optionalForDefault(
   if (want === undefined || isOptional(want) || !declaresParamDefault(decl, index)) {
     return undefined;
   }
-  if (!ts.isIdentifier(arg)) return undefined;
+  if (!isIdentifier(arg)) return undefined;
   const held = scope.resolve(arg.text)?.type;
   const inner = optionalInner(held);
   return inner !== undefined && typeKey(inner) === typeKey(want) ? held : undefined;
@@ -122,13 +131,13 @@ export function valueOrDefault(
 }
 
 export function refuseShortRestCall(
-  node: ts.CallExpression,
+  node: Node,
+  passed: number,
   decl: FuncDecl,
   leading: number,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
-  const passed = node.arguments.length;
   const required = requiredParamCount(decl, leading);
   if (passed >= required) return false;
   pushDiag(

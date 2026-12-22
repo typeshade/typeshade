@@ -1,19 +1,19 @@
 // Implements: Rule 7.10 (docs/language-design.md; traced in reqs/).
-import type ts from 'typescript';
+import type { Expression, Node, ParameterDeclaration } from 'typescript/ast';
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { absentOf, optionalInner, type StructLookup } from '../optional.js';
 
 type Slot =
-  | { readonly node: ts.Expression; expr?: Expr }
+  | { readonly node: Expression; expr?: Expr }
   | { readonly absent: ShaderType }
-  | { readonly unsupported: ts.Expression };
+  | { readonly unsupported: Expression };
 
 const DEFAULTS = new WeakMap<FuncDecl, (Slot | undefined)[]>();
 
 export function recordParamDefaults(
   stub: FuncDecl,
-  parameters: readonly ts.ParameterDeclaration[],
+  parameters: readonly ParameterDeclaration[],
   offset = 0,
   absentOnly = false,
 ): void {
@@ -40,10 +40,10 @@ export function hasParamDefaults(stub: FuncDecl): boolean {
   return DEFAULTS.has(stub);
 }
 
-export function paramDefaultNodes(stub: FuncDecl): readonly (readonly [number, ts.Expression])[] {
+export function paramDefaultNodes(stub: FuncDecl): readonly (readonly [number, Expression])[] {
   const slots = DEFAULTS.get(stub);
   if (!slots) return [];
-  const out: (readonly [number, ts.Expression])[] = [];
+  const out: (readonly [number, Expression])[] = [];
   for (const [i, slot] of slots.entries())
     if (slot && 'node' in slot && slot.expr === undefined) out.push([i, slot.node]);
   return out;
@@ -70,9 +70,9 @@ export function isOptionalParam(stub: FuncDecl, i: number): boolean {
   return slot !== undefined && 'absent' in slot;
 }
 
-const FILLED = new WeakMap<FuncDecl, { readonly to: string; readonly node: ts.Node }[]>();
+const FILLED = new WeakMap<FuncDecl, { readonly to: string; readonly node: Node }[]>();
 
-export function noteFilledCall(owner: FuncDecl, to: string, node: ts.Node): void {
+export function noteFilledCall(owner: FuncDecl, to: string, node: Node): void {
   const prior = FILLED.get(owner);
   if (prior) prior.push({ to, node });
   else FILLED.set(owner, [{ to, node }]);
@@ -80,7 +80,7 @@ export function noteFilledCall(owner: FuncDecl, to: string, node: ts.Node): void
 
 export function filledCallsOf(
   owner: FuncDecl,
-): readonly { readonly to: string; readonly node: ts.Node }[] {
+): readonly { readonly to: string; readonly node: Node }[] {
   return FILLED.get(owner) ?? [];
 }
 
@@ -109,7 +109,7 @@ export function deferUnsupportedDefault(stub: FuncDecl, i: number): void {
   if (slot && 'node' in slot) DEFAULTS.get(stub)![i] = { unsupported: slot.node };
 }
 
-export function unsupportedDefaultOf(stub: FuncDecl, i: number): ts.Expression | undefined {
+export function unsupportedDefaultOf(stub: FuncDecl, i: number): Expression | undefined {
   const slot = DEFAULTS.get(stub)?.[i];
   return slot && 'unsupported' in slot ? slot.unsupported : undefined;
 }

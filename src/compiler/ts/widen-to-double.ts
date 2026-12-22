@@ -1,6 +1,6 @@
-import type ts from 'typescript';
+import type { Expression, NodeArray } from 'typescript/ast';
 import type { Expr } from '../../core/ir/nodes.js';
-import { f64T, type ShaderType } from '../../core/ir/types.js';
+import { f64T, isF64, type ShaderType } from '../../core/ir/types.js';
 import { retargetIntLitCtx } from './lit-coerce.js';
 import { logicalTypeKey as typeKey } from './optional.js';
 
@@ -25,9 +25,15 @@ export function widenBesideDouble(operands: readonly Expr[]): Expr[] {
   return operands.some((e) => holdsDoubles(e.type)) ? operands.map(widenToDouble) : [...operands];
 }
 
+export function widenBesideScalarDouble(left: Expr, right: Expr): readonly [Expr, Expr] {
+  return isF64(left.type) || isF64(right.type)
+    ? [widenToDouble(left), widenToDouble(right)]
+    : [left, right];
+}
+
 export function argumentsBesideDouble(
   args: readonly Expr[],
-  nodes: ts.NodeArray<ts.Expression>,
+  nodes: NodeArray<Expression>,
   keepsItsType: (index: number) => boolean = () => false,
 ): Expr[] | undefined {
   if (!args.some((a) => holdsDoubles(a.type))) return undefined;

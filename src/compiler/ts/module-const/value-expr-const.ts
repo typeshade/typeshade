@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { PropertyDeclaration, SourceFile, VariableDeclaration } from 'typescript/ast';
 import type { ConstDecl, Expr } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
@@ -17,14 +17,14 @@ import { logicalTypeKey as typeKey } from '../optional.js';
 import { constantShown } from './constant-shown.js';
 import { isValueExprType } from './value-expr-type.js';
 
-type ConstSite = ts.VariableDeclaration | ts.PropertyDeclaration;
+type ConstSite = VariableDeclaration | PropertyDeclaration;
 
 export function valueExprConst(
   name: string,
   decl: ConstSite,
   init: Expr,
   annotated: ShaderType | undefined,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
   valueExprs: ReadonlyMap<string, Expr>,

@@ -8,6 +8,7 @@ import { compileModule } from '../../core/oracle.js';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 import type { TypeshadeDiagnostic } from '../../language-service/types.js';
+import { bothTake } from '../../testing/both-halves.js';
 
 function compiled(source: string) {
   const c = compile(`"use typeshade"\n${source}`);
@@ -35,7 +36,6 @@ function cpu(c: ReturnType<typeof compiled>, fn: string, args: readonly number[]
   ];
 }
 
-import { bothTake } from '../../testing/both-halves.js';
 describe('a shift amount is a u32 on both paths', () => {
   it('wraps an i32 shift count in u32 on WGSL and masks it on GLSL', () => {
     const c = compiled(`export function f(x: i32, n: i32): i32 { return x << n }

@@ -1,4 +1,5 @@
-import ts from 'typescript';
+import type { Node, SourceFile, TypeNode } from 'typescript/ast';
+import { isIdentifier, isTypeReferenceNode } from 'typescript/ast/is';
 import { matT, type ShaderType } from '../../../core/ir/types.js';
 import { TS_CODES, type TsCode } from '../codes.js';
 import { makeDiagnostic, type TsCompilerDiagnostic } from '../diagnostic.js';
@@ -6,9 +7,9 @@ import { makeDiagnostic, type TsCompilerDiagnostic } from '../diagnostic.js';
 export function matrixTypeOf(
   name: string,
   [cols, rows]: readonly [2 | 3 | 4, 2 | 3 | 4],
-  elemArg: ts.TypeNode | undefined,
-  node: ts.Node,
-  sourceFile: ts.SourceFile,
+  elemArg: TypeNode | undefined,
+  node: Node,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[] | undefined,
 ): Extract<ShaderType, { kind: 'mat' }> | undefined {
   const refuse = (message: string, code: TsCode = TS_CODES.UNKNOWN_TYPE): undefined => {
@@ -16,7 +17,7 @@ export function matrixTypeOf(
     return undefined;
   };
   const elem =
-    elemArg && ts.isTypeReferenceNode(elemArg) && ts.isIdentifier(elemArg.typeName)
+    elemArg && isTypeReferenceNode(elemArg) && isIdentifier(elemArg.typeName)
       ? elemArg.typeName.text
       : undefined;
   if (elem === 'u32' || elem === 'i32' || elem === 'bool') {

@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { CallExpression, SourceFile } from 'typescript/ast';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
@@ -30,8 +30,8 @@ export function broadcastComponentwiseScalar(fn: string, args: readonly Expr[]):
 
 export function lowerMatrixCtor(
   shape: { cols: 2 | 3 | 4; rows: 2 | 3 | 4 },
-  node: ts.CallExpression,
-  sourceFile: ts.SourceFile,
+  node: CallExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
@@ -127,8 +127,8 @@ export function lowerMatrixCtor(
 
 function writtenMatrixType(
   shape: { cols: 2 | 3 | 4; rows: 2 | 3 | 4 },
-  node: ts.CallExpression,
-  sourceFile: ts.SourceFile,
+  node: CallExpression,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): Extract<ShaderType, { kind: 'mat' }> | undefined {
   const name = node.expression.getText(sourceFile);
