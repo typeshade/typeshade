@@ -45,9 +45,9 @@ export function refuseHiddenReference(
   const value = paramDefault(decl, i, (n) => scope.structByName(n));
   if (param.mode !== 'inout' || value === undefined || !isHidden(value, scope)) return false;
   const message =
-    `"${shown}" writes the object that "${param.name}" takes by default, and a parameter of this ` +
-    'function has the name of that object: not supported yet (change 0142). Rename the parameter ' +
-    `of this function, or pass "${param.name}" in the call.`;
+    `"${shown}" writes the object that "${param.name}" takes by default, and that default reads a ` +
+    'name that a parameter of this function hides: not supported yet (change 0142). Rename the ' +
+    'parameter of this function.';
   pushDiag(diagnostics, sourceFile, node, message, TS_CODES.UNSUPPORTED);
   return true;
 }
