@@ -23,6 +23,8 @@ import { publicFieldNames } from '../expression-prop.js';
 import { pushDiag } from '../push-diag.js';
 import { unwrapParens } from './roots.js';
 import { defineLocal } from './define-local.js';
+import { buildsFreshValueOfPattern, writtenElement } from './pattern-element-source.js';
+import { becomesVarOnWrite } from './var-on-write.js';
 
 export function lowerBindingPattern(
   pattern: ts.BindingPattern,
@@ -93,6 +95,7 @@ export function lowerBindingPattern(
     diagnostics,
     spanNode,
     out,
+    init,
   )
     ? out
     : undefined;
@@ -108,6 +111,7 @@ function lowerPatternInto(
   diagnostics: TsCompilerDiagnostic[],
   spanNode: ts.Node,
   out: Stmt[],
+  list: ts.Expression | undefined,
 ): boolean {
   const array = ts.isArrayBindingPattern(pattern);
   if (
@@ -163,6 +167,7 @@ function lowerPatternInto(
       );
       return false;
     }
+    const source = array ? writtenElement(list, index) : undefined;
     let read: Expr | undefined;
     if (array && base.type.kind === 'array') {
       read = {
@@ -205,6 +210,7 @@ function lowerPatternInto(
           diagnostics,
           spanNode,
           out,
+          source,
         )
       ) {
         return false;
@@ -264,15 +270,16 @@ function lowerPatternInto(
     );
     if (!bound) return false;
     const ir = irNameOf(bound);
-    out.push(
-      withSpan(
-        isConst
-          ? ({ s: 'let', name: ir, expr: read } as Stmt)
-          : ({ s: 'var', name: ir, type: read.type, init: read } as Stmt),
-        sourceFile,
-        spanNode,
-      ),
+    const stmt = withSpan(
+      isConst
+        ? ({ s: 'let', name: ir, expr: read } as Stmt)
+        : ({ s: 'var', name: ir, type: read.type, init: read } as Stmt),
+      sourceFile,
+      spanNode,
     );
+    if (isConst && buildsFreshValueOfPattern(source, read.type))
+      becomesVarOnWrite(bound, stmt, read.type);
+    out.push(stmt);
   }
   return true;
 }

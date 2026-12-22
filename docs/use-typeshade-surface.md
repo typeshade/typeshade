@@ -1833,6 +1833,9 @@ as `array(...)` does: elements must agree, and bare integer literals default to 
 Nested object and array patterns reuse ordinary field access, including getters and access
 control. Each bound name keeps its own type, source location, scope and `const` or `let`
 mutability. A `let` binding copies its value; changing it does not write the source array.
+A component of a `const` binding can be written when its element is written in the pattern's own
+list as a call of a vector or matrix type, `const [a, b] = [vec2(1., 2.), v]`: `a.x = 5.` is
+taken, as it is on `const a = vec2(1., 2.)` (Rule 6.10), and `b.x = 5.` is `TS8005`.
 
 The source is evaluated once, including with `const [] = makeValues()`. A nested getter used
 as another pattern's receiver is also evaluated once, in binding order. No missing value is
