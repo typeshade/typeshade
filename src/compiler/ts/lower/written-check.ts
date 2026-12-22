@@ -24,6 +24,7 @@ export interface WrittenSite {
   readonly refused: Set<ts.Node>;
   readonly asserted: Set<ts.Node>;
   readonly unsettled: Set<ts.Node>;
+  readonly judged: Set<ts.Node>;
   readonly seen: Set<string>;
 }
 
@@ -54,7 +55,7 @@ export const readerRefusalsOf = (site: WrittenSite) =>
     (r) => r.written === undefined && !r.target,
   );
 
-function saidAlready(node: ts.Node, site: WrittenSite): boolean {
+export function saidAlready(node: ts.Node, site: WrittenSite): boolean {
   const readers = new Set(isAsserted(node) ? readerRefusalsOf(site).map((r) => r.diagnostic) : []);
   const start = node.getStart(site.sourceFile);
   const end = node.getEnd();
@@ -108,7 +109,7 @@ export function refuseAt(
   node: ts.Expression,
   type: WrittenInteger,
   readings: TwoReadings,
-  place: string,
+  place: string | { readonly consumer: string },
   site: WrittenSite,
 ): void {
   if (holdsRefused(node, site) || saidAlready(node, site)) return;
@@ -120,11 +121,11 @@ export function refuseAt(
   refuseTwoReadings(site.sourceFile, site.diagnostics, {
     node,
     operation: node.parent,
-    operator: type,
+    operator: typeof place === 'string' ? type : place.consumer,
     readings: noEdit ? { ...readings, noEdit: true } : readings,
     peer: type,
     target: false,
-    written: place,
+    ...(typeof place === 'string' ? { written: place } : {}),
   });
 }
 
@@ -182,6 +183,7 @@ export function checkWritten(
   if (site.seen.has(key)) return;
   site.seen.add(key);
   const n = skipParenNodes(node);
+  site.judged.add(node).add(n);
   if (ts.isAsExpression(n) || ts.isSatisfiesExpression(n) || ts.isNonNullExpression(n)) {
     checkWritten(n.expression, shape, place, site);
     return;

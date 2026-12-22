@@ -1,0 +1,129 @@
+// Verifies: Rule 5.1
+import { describe, expect, it } from 'bun:test';
+import ts from 'typescript';
+import { bothRefuse, bothTake } from '../../../testing/both-halves.js';
+import { verdictOf } from './two-reading-consumer.js';
+
+const T = '(3000000000 | 0)';
+const TEXT = '3000000000 | 0';
+
+const program = (decls: string, result: string, body: string): string =>
+  `"use typeshade";\n${decls}\nexport function t(ii: i32, vi: u32): ${result} {\n  ${body}\n}\n`;
+
+const refusal = (reader: string, edit = true): string =>
+  `"${TEXT}" is 3000000000 on its u32 bits and -1294967296 in TypeScript, so the "${reader}" ` +
+  `does not say which value it means.${edit ? ` Write "u32(${TEXT})" for the u32 value.` : ''}`;
+
+describe('a consumer that no rule names is refused (change 0202, Amendment 4)', () => {
+  const cases: readonly (readonly [string, string, string])[] = [
+    ['a switch', `switch (${T}) { case 1: return vi; } return vi;`, 'switch'],
+    ['a unary plus', `let a = +${T}; return vi;`, '+'],
+    ['a shift amount of a compound store', `let r: u32 = vi; r >>= ${T}; return r;`, '>>='],
+  ];
+  for (const [name, body, reader] of cases) {
+    it(`refuses ${name} and takes the conversion`, () => {
+      const source = program('', 'u32', body);
+      bothRefuse(source, 'TS8003', refusal(reader));
+      bothTake(program('', 'u32', body.replace(T, `u32(${TEXT})`)));
+    });
+  }
+
+  it('is total: a consumer kind that does not exist is refused', () => {
+    const consumer = { kind: 9999 as ts.SyntaxKind };
+    const node = { kind: ts.SyntaxKind.Identifier, parent: consumer } as unknown as ts.Node;
+    expect(verdictOf(node)).toEqual({ kind: 'refuse', at: consumer as unknown as ts.Node });
+  });
+
+  it('refuses every consumer kind outside the list', () => {
+    const listed = new Set([
+      ts.SyntaxKind.NonNullExpression,
+      ts.SyntaxKind.ParenthesizedExpression,
+      ts.SyntaxKind.SatisfiesExpression,
+      ts.SyntaxKind.ExpressionStatement,
+      ts.SyntaxKind.VoidExpression,
+      ts.SyntaxKind.ArrayLiteralExpression,
+    ]);
+    const read = new Set([
+      ts.SyntaxKind.BinaryExpression,
+      ts.SyntaxKind.PrefixUnaryExpression,
+      ts.SyntaxKind.PostfixUnaryExpression,
+      ts.SyntaxKind.ConditionalExpression,
+      ts.SyntaxKind.ForStatement,
+      ts.SyntaxKind.ForOfStatement,
+      ts.SyntaxKind.CallExpression,
+      ts.SyntaxKind.NewExpression,
+      ts.SyntaxKind.PropertyAccessExpression,
+      ts.SyntaxKind.ElementAccessExpression,
+      ts.SyntaxKind.VariableDeclaration,
+      ts.SyntaxKind.PropertyDeclaration,
+      ts.SyntaxKind.BindingElement,
+      ts.SyntaxKind.Parameter,
+      ts.SyntaxKind.ReturnStatement,
+      ts.SyntaxKind.ArrowFunction,
+      ts.SyntaxKind.PropertyAssignment,
+      ts.SyntaxKind.ShorthandPropertyAssignment,
+      ts.SyntaxKind.SpreadAssignment,
+      ts.SyntaxKind.SpreadElement,
+    ]);
+    const count = ts.SyntaxKind.Count;
+    for (let kind = 0; kind < count; kind++) {
+      if (listed.has(kind) || read.has(kind)) continue;
+      const consumer = { kind: kind as ts.SyntaxKind };
+      const node = { kind: ts.SyntaxKind.Identifier, parent: consumer } as unknown as ts.Node;
+      expect([ts.SyntaxKind[kind], verdictOf(node).kind]).toEqual([ts.SyntaxKind[kind], 'refuse']);
+    }
+  });
+});
+
+describe('a carrier, a conversion and a discard are taken (change 0202)', () => {
+  const taken: readonly (readonly [string, string, string])[] = [
+    ['a conversion to u32', '', `return u32(${T});`],
+    ['a conversion to i32', '', `let h = 1 << 30; return u32(i32(h + h));`],
+    ['a mask the walk proves', '', `const k: u32 = ${T} & 0xFF; return k;`],
+    ['the update of a for', '', `let i = ${T}; for (let k = 0; k < 3; i++, k++) {} return vi;`],
+    ['an untyped let', '', `let a = ${T}; return u32(a);`],
+    ['the arms of a conditional', '', `return u32(vi > 1 ? ${T} : ${T});`],
+    ['a non-null assertion', '', `let a = ${T}; return u32(a!);`],
+    ['unary minus and tilde', '', `let a = -${T}; let b = ~${T}; return u32(a) + u32(b);`],
+    ['a sum beside a typed u32', '', `let a = ${T} + vi; return u32(a);`],
+    ['an element of a list', '', `let a = [${T}]; return u32(a[0]);`],
+    ['an assignment to an untyped let', '', `let a = 0; a = ${T}; return u32(a);`],
+    ['a compound store to an untyped let', '', `let a = ${T}; a += 1; return u32(a);`],
+    ['an increment of an untyped let', '', `let a = ${T}; a++; return u32(a);`],
+    ['an untyped parameter', 'function g(x) { return u32(x); }', `return g(${T});`],
+    ['a result with no written type', `function mk() { return ${TEXT}; }`, `return u32(mk());`],
+    [
+      'a generic argument',
+      'function g<T>(x: T): T { return x; }',
+      `const q = g(${T}); return u32(q);`,
+    ],
+    [
+      'the start of a reduce',
+      '',
+      `const xs = [u32(1)]; return u32(xs.reduce((a, b) => a + b, ${T}));`,
+    ],
+  ];
+  for (const [name, decls, body] of taken) {
+    it(`takes ${name}`, () => {
+      bothTake(program(decls, 'u32', body));
+    });
+  }
+});
+
+describe('a position the written-type list cannot resolve is refused, not passed (change 0202)', () => {
+  it('says one diagnostic for an unknown function', () => {
+    bothRefuse(
+      program('', 'u32', `nope(${T}); return vi;`),
+      'TS8004',
+      'Unknown function "nope". Declare it in this file, or import it from another shader module.',
+    );
+  });
+
+  it('says one diagnostic for a method on a refused declaration', () => {
+    bothRefuse(
+      program('', 'u32', `const m = new Map<i32, u32>(); m.set(1, ${T}); return vi;`),
+      'TS8035',
+      '"Map" is a type, not a value: the library declares it for TypeScript\'s own use.',
+    );
+  });
+});

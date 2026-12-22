@@ -20,6 +20,7 @@ import {
   checkLoweredCall,
 } from './written-forms.js';
 import { vectorStored } from './written-lowered.js';
+import { refuseTwoReadingUses } from './two-reading-uses.js';
 import {
   checkWritten,
   quoted,
@@ -227,6 +228,7 @@ function checkCompound(
   } catch (e) {
     xs = unprovenOnBound(e);
   }
+  site.judged.add(node.right);
   const readings = readingsAtType(xs, type);
   if (readings !== undefined) {
     refuseAt(node.right, type, readings, place, site);
@@ -320,6 +322,7 @@ function refuseWrittenPositions(
     refused: new Set(),
     asserted: new Set(),
     unsettled: new Set(),
+    judged: new Set(),
     seen: new Set(),
   };
   for (const r of readingsRefusalsOf.get(sourceFile) ?? []) {
@@ -332,6 +335,7 @@ function refuseWrittenPositions(
     carryUnsettled(node, site);
   };
   visit(sourceFile);
+  refuseTwoReadingUses(site);
   dropFollowOns(site);
 }
 

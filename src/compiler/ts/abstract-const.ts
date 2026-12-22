@@ -2026,7 +2026,7 @@ function ownerOfMember(
     : undefined;
 }
 
-function memberOfAccess(
+export function memberOfAccess(
   n: ts.PropertyAccessExpression,
   sourceFile: ts.SourceFile,
 ): MemberDecl | 'value' | undefined {
@@ -2082,7 +2082,7 @@ function memberOfBinding(be: ts.BindingElement, sourceFile: ts.SourceFile): Memb
   return m;
 }
 
-function memberTyped(m: MemberDecl, sourceFile: ts.SourceFile): boolean {
+export function memberTyped(m: MemberDecl, sourceFile: ts.SourceFile): boolean {
   return ts.isGetAccessorDeclaration(m) || ts.isMethodDeclaration(m) || ts.isMethodSignature(m)
     ? writtenResultText(m, sourceFile) !== undefined
     : ts.isSetAccessorDeclaration(m)
