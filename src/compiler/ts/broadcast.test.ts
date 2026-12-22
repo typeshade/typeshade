@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import { compileTsSource } from './source-file.js';
 import { compile } from './compile.js';
 import { TS_CODES } from './codes.js';
+import { bothTake } from '../../testing/both-halves.js';
 import { typeKey } from '../../core/ir/types.js';
 import type { Expr, Stmt } from '../../core/ir/nodes.js';
 
@@ -136,7 +137,9 @@ describe('vector against scalar broadcast', () => {
 
   it('keeps an explicit f32() cast against a vec64 as f32', () => {
     const e = lowerReturn('v * f32(0.1)', 'v: vec3f64', 'vec3f64');
-    expectBinop(e, '*', 'vec3<f64>', param('v', 'vec3<f64>'), lit(0.1, 'f32'));
+    expectBinop(e, '*', 'vec3<f64>', param('v', 'vec3<f64>'), (b) =>
+      expect(b).toMatchObject({ op: 'call', fn: 'f64', args: [lit(0.1, 'f32')] }),
+    );
   });
 
   it('emits the low half of a double literal against a vec64', () => {
@@ -266,7 +269,13 @@ describe('compound assignment with a vec64 target', () => {
     expect(s.s).toBe('assign');
     if (s.s !== 'assign') return;
     expect(typeKey(s.target.type)).toBe('vec3<f64>');
-    expectBinop(s.expr, '*', 'vec3<f64>', (a) => expect(a).toEqual(s.target), param('s', 'f32'));
+    expectBinop(
+      s.expr,
+      '*',
+      'vec3<f64>',
+      (a) => expect(a).toEqual(s.target),
+      (b) => expect(b).toMatchObject({ op: 'call', fn: 'f64', args: [param('s', 'f32')] }),
+    );
   });
 
   it('w += 1. types the literal as f64', () => {
@@ -290,16 +299,14 @@ describe('compound assignment with a vec64 target', () => {
     expect(c.eval('f', [[1, 2, 3], 2])).toEqual([3, 5, 7]);
   });
 
-  it('still rejects %= on a vec64 target and says % has no f64 emulation', () => {
-    const r = compileTsSource(`
+  it('takes %= on a vec64 target with an f32 scalar', () => {
+    const { result } = bothTake(`
       "use typeshade";
       export function f(v: vec3f64, s: f32): vec3f64 {
         let w = v; w %= s; return w;
       }
     `);
-    expect(r.diagnostics.length).toBe(1);
-    expect(r.diagnostics[0]!.message).toMatch(/cannot %= vec3f64 and f32/);
-    expect(r.diagnostics[0]!.message).toMatch(/% has no f64 emulation/);
+    expect(result.eval('f', [[1.5, 2.5, 3.5], 1])).toEqual([0.5, 0.5, 0.5]);
   });
 });
 
@@ -342,11 +349,10 @@ describe('mismatch diagnostics for vectors', () => {
     expect(r.diagnostics).toEqual([]);
   });
 
-  it('says % has no f64 emulation for vec3<f64> % f32', () => {
-    const m = diagnose('v % s', 'v: vec3d, s: f32', 'vec3d');
-    expect(m).toMatch(/cannot % vec3f64 and f32/);
-    expect(m).toMatch(/% has no f64 emulation/);
-    expect(m).not.toMatch(/Types must match\./);
+  it('takes vec3<f64> % f32', () => {
+    bothTake(
+      '"use typeshade";\nexport function f(v: vec3f64, s: f32): vec3f64 { return v % s; }\n',
+    );
   });
 
   it('keeps the scalar messages as they were', () => {

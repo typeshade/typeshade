@@ -332,7 +332,7 @@ describe('the bool and f64 casts', () => {
     expect(stmt.expr.args[0]!.op).toBe('param');
   });
 
-  it('rejects bool() of a vector and f64() of an integer', () => {
+  it('rejects bool() of a vector, and takes f64() of an integer', () => {
     expect(
       diagnose(`
         export function f(v: vec3): f32 {
@@ -340,13 +340,7 @@ describe('the bool and f64 casts', () => {
         }
       `),
     ).toBe('bool() takes a numeric scalar, got vec3.');
-    expect(
-      diagnose(`
-        export function f(i: i32): f64 {
-          return f64(i);
-        }
-      `),
-    ).toBe('f64() widens an f32, got i32. Cast to f32 first, e.g. f64(f32(x)).');
+    bothTake('"use typeshade";\nexport function f(i: i32): f64 { return f64(i); }\n');
   });
 });
 

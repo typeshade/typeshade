@@ -12,6 +12,7 @@ import {
   type Absence,
   presentOf,
 } from '../optional.js';
+import { retargetChoiceArm } from '../numeric.js';
 import ts from 'typescript';
 import type { Expr, Stmt } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
@@ -248,8 +249,8 @@ export function lowerSelect(
     );
     return undefined;
   }
-  ifTrue = retargetIntLit(ifTrue, node.whenTrue, ifFalse.type);
-  ifFalse = retargetIntLit(ifFalse, node.whenFalse, ifTrue.type);
+  ifTrue = retargetChoiceArm(ifTrue, node.whenTrue, ifFalse.type);
+  ifFalse = retargetChoiceArm(ifFalse, node.whenFalse, ifTrue.type);
   if (typeKey(ifTrue.type) !== typeKey(ifFalse.type)) {
     if (
       refuseLiteralPastPeer(ifTrue, node.whenTrue, ifFalse, node.whenFalse, sourceFile, diagnostics)

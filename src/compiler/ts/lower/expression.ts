@@ -27,7 +27,8 @@ import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
 import { refusedBySemantics } from '../semantic.js';
 import { foldConstNumber } from '../loop-bound/fold-const.js';
-import { broadcastResultType, f64WidenResultType } from '../numeric.js';
+import { broadcastResultType } from '../numeric.js';
+import { widenBesideDouble } from '../widen-to-double.js';
 import { refuseKindlessPastTypedPeer, refuseNumericMismatch } from './refuse-numeric-mismatch.js';
 import {
   foldNumericLit,
@@ -348,6 +349,11 @@ function lowerBinary(
     [left, right] = pair(left, right, node.left, node.right);
   }
   const arith = arithOperator(node.operatorToken.kind);
+  const pairsScalars =
+    opKind === ts.SyntaxKind.AsteriskAsteriskToken || compareOperator(opKind) !== undefined;
+  if (arith !== undefined || (pairsScalars && (isF64(left.type) || isF64(right.type)))) {
+    [left, right] = widenBesideDouble([left, right]) as [Expr, Expr];
+  }
   if (arith !== undefined) {
     const zero = moduleZeroDivision(arith, left, right, node, {
       sourceFile,
@@ -439,8 +445,6 @@ function lowerBinary(
         if (refuseOperatorKind(arith, broadcast, node, sourceFile, diagnostics)) return undefined;
         return { op: 'binop', type: broadcast, bop: arith, a: left, b: right };
       }
-      const widened = f64WidenResultType(left.type, right.type, arith);
-      if (widened) return { op: 'binop', type: widened, bop: arith, a: left, b: right };
       refuseNumericMismatch(
         node.operatorToken.getText(sourceFile),
         left,
@@ -481,18 +485,6 @@ function lowerBinary(
           `matrix product is matKxR * matCxK -> matCxR: the left operand's ` +
           `${String(left.type.cols)} columns must meet the right operand's ` +
           `${String(right.type.rows)} rows.${meets}`,
-        TS_CODES.TYPE_MISMATCH,
-      );
-      return undefined;
-    }
-    if (arith === '%' && (isF64(left.type) || isVec64(left.type))) {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        node,
-        `Cannot % ${authorTypeText(left.type)}: the emulated double has no remainder — the fp64 ` +
-          `pass has a df64 body for + - * / and the comparisons only. Narrow first, e.g. ` +
-          `${isF64(left.type) ? 'f32(x) % f32(y)' : `vec${(left.type as { n: number }).n}(v) % vec${(left.type as { n: number }).n}(w)`}.`,
         TS_CODES.TYPE_MISMATCH,
       );
       return undefined;
@@ -616,9 +608,6 @@ function lowerBinary(
         refuseHeldComparison(e);
         if (isIntegerQuotient(e)) noteWrittenDivisionRead(skipParens(n), sourceFile, 'read');
       }
-    }
-    if (f64WidenResultType(left.type, right.type, '-') !== undefined) {
-      return { op: 'compare', type: boolT, cop: cmp, a: left, b: right };
     }
     if (typeKey(left.type) !== typeKey(right.type)) {
       refuseNumericMismatch('compare', left, right, node, sourceFile, diagnostics);

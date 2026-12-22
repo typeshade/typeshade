@@ -1,6 +1,6 @@
 import ts from 'typescript';
 import type { Expr } from '../../../../core/ir/nodes.js';
-import { f32T, i32T, isF64, u32T, type ShaderType } from '../../../../core/ir/types.js';
+import { i32T, u32T, type ShaderType } from '../../../../core/ir/types.js';
 import { isAbstractRead } from '../../abstract-const.js';
 import {
   isIntegerLiteralTree,
@@ -10,6 +10,7 @@ import {
 } from '../../lit-coerce.js';
 import { literalPeerType } from '../../numeric.js';
 import { isUndecidedRead } from '../../use-inference.js';
+import { argumentsBesideDouble } from '../../widen-to-double.js';
 import { mathTakesElem } from '../math-args.js';
 import { retargetPositionArms } from './args.js';
 
@@ -32,13 +33,18 @@ export function retargetIntrinsicLiterals(
   node: ts.CallExpression,
   intrinsicId: string,
 ): void {
-  if (intrinsicId === 'length' || intrinsicId === 'distance' || intrinsicId === 'dot') return;
   const fixed = FIXED_LITERAL_KINDS[intrinsicId] ?? {};
   for (const [index, kind] of Object.entries(fixed)) {
     const i = Number(index);
     const argNode = node.arguments[i];
     if (argNode && args[i]) args[i] = retargetIntLitCtx(args[i]!, argNode, kind);
   }
+  const doubles = argumentsBesideDouble(args, node.arguments, (i) => fixed[i] !== undefined);
+  if (doubles !== undefined) {
+    args.splice(0, args.length, ...doubles);
+    return;
+  }
+  if (intrinsicId === 'length' || intrinsicId === 'distance' || intrinsicId === 'dot') return;
   if (!mathTakesElem(intrinsicId, 'f32') && mathTakesElem(intrinsicId, 'i32')) {
     for (let i = 0; i < args.length; i++) {
       const argNode = node.arguments[i];
@@ -76,10 +82,6 @@ export function retargetIntrinsicLiterals(
     if (fixed[i] !== undefined) continue;
     const argNode = node.arguments[i];
     if (!argNode) continue;
-    if (intrinsicId === 'mix' && i === 2 && isF64(target)) {
-      args[i] = retargetIntLitCtx(args[i]!, argNode, f32T);
-      continue;
-    }
     args[i] = toPeer(args[i]!, argNode, target);
   }
 }

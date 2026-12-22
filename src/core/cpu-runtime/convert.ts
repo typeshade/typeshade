@@ -32,6 +32,7 @@ const f64ToIntSat = (v: number, least: number, largest: number): number =>
 
 export const convertComponent = (v: number, from: ElemKind, to: ElemKind): number => {
   if (from === to) return v;
+  if (to === 'bool') return (v !== 0) as unknown as number;
   if (from === 'f64' && to === 'u32') return f64ToIntSat(v, 0, 4294967295);
   if (from === 'f64' && to === 'i32') return f64ToIntSat(v, -2147483648, 2147483647);
   if (to === 'u32') return from === 'f32' ? f32ToU32Sat(v) : v >>> 0;

@@ -7,7 +7,7 @@ import { boolT } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../../context.js';
 import { REMOVED_FOLDS } from '../../removed-names.js';
-import { retargetIntLit } from '../../lit-coerce.js';
+import { retargetChoiceArm } from '../../numeric.js';
 import { TS_CODES } from '../../codes.js';
 import { markOrderedSelect } from '../../sequence/ordered-select.js';
 import { pushDiag } from '../push-diag.js';
@@ -113,8 +113,8 @@ export function lowerSelectCall(
     );
     return undefined;
   }
-  ifFalse = retargetIntLit(ifFalse, node.arguments[0]!, ifTrue.type);
-  ifTrue = retargetIntLit(ifTrue, node.arguments[1]!, ifFalse.type);
+  ifFalse = retargetChoiceArm(ifFalse, node.arguments[0]!, ifTrue.type);
+  ifTrue = retargetChoiceArm(ifTrue, node.arguments[1]!, ifFalse.type);
   if (typeKey(ifTrue.type) !== typeKey(ifFalse.type)) {
     pushDiag(
       diagnostics,
@@ -130,32 +130,20 @@ export function lowerSelectCall(
     pushDiag(diagnostics, sourceFile, node, refusal, TS_CODES.TYPE_MISMATCH);
     return undefined;
   }
-  if (perComponent && cond.type.kind === 'vec') {
-    if (ifTrue.type.kind === 'vec64' && ifTrue.type.n === cond.type.n) {
-      const n = cond.type.n;
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        node,
-        `select with a ${authorTypeText(cond.type)} condition has no emulated-double form; got ` +
-          `${authorTypeText(ifTrue.type)} arms. The fp64 pass picks a vector of doubles whole, by one ` +
-          `bool — narrow the arms, select(vec${n}(a), vec${n}(b), m), or keep the doubles with ` +
-          `min(a, b) or max(a, b) where the pick is a componentwise minimum or maximum.`,
-        TS_CODES.TYPE_MISMATCH,
-      );
-      return undefined;
-    }
-    if (ifTrue.type.kind !== 'vec' || ifTrue.type.n !== cond.type.n) {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        node,
-        `select with a ${authorTypeText(cond.type)} condition picks per component and needs ` +
-          `${cond.type.n}-component arms; got ${authorTypeText(ifTrue.type)}.`,
-        TS_CODES.TYPE_MISMATCH,
-      );
-      return undefined;
-    }
+  if (
+    perComponent &&
+    cond.type.kind === 'vec' &&
+    ((ifTrue.type.kind !== 'vec' && ifTrue.type.kind !== 'vec64') || ifTrue.type.n !== cond.type.n)
+  ) {
+    pushDiag(
+      diagnostics,
+      sourceFile,
+      node,
+      `select with a ${authorTypeText(cond.type)} condition picks per component and needs ` +
+        `${cond.type.n}-component arms; got ${authorTypeText(ifTrue.type)}.`,
+      TS_CODES.TYPE_MISMATCH,
+    );
+    return undefined;
   }
   return markOrderedSelect({ op: 'select', type: ifTrue.type, cond, ifTrue, ifFalse });
 }

@@ -24,12 +24,8 @@ import { finishAccessorWrite, lowerAccessorTarget, refuseReadonlyWrite } from '.
 import type { AccessorTarget } from '../class-access/accessor-target.js';
 import { isOptional } from '../../optional.js';
 import { refuseOptionalUse } from '../optional-values.js';
-import {
-  broadcastResultType,
-  f64WidenResultType,
-  numericMismatch,
-  retargetLit,
-} from '../../numeric.js';
+import { broadcastResultType, numericMismatch, retargetLit } from '../../numeric.js';
+import { holdsDoubles, widenToDouble } from '../../widen-to-double.js';
 import {
   fitsTarget,
   isIntScalar,
@@ -237,11 +233,10 @@ function lowerAssignOpTo(
   } else if (isVec(target.type) || isVec64(target.type) || isF64(target.type)) {
     value = retargetLit(value, right, target.type);
   }
+  if (holdsDoubles(target.type)) value = widenToDouble(value);
   noteStoredType(undecidedTarget(left, scope, target), value, value.type);
   if (typeKey(target.type) !== typeKey(value.type)) {
-    const broadcast =
-      broadcastResultType(target.type, value.type, bop) ??
-      f64WidenResultType(target.type, value.type, bop);
+    const broadcast = broadcastResultType(target.type, value.type, bop);
     if (!broadcast || typeKey(broadcast) !== typeKey(target.type)) {
       const message =
         broadcast !== undefined
@@ -285,17 +280,6 @@ function lowerAssignOpTo(
       right,
       `Cannot ${bop}= ${authorTypeText(target.type)}: a matrix has + - and * on both targets and no ` +
         `${bop}. Divide the columns, or multiply by the inverse you computed.`,
-      TS_CODES.TYPE_MISMATCH,
-    );
-    return undefined;
-  }
-  if (bop === '%' && (isF64(target.type) || isVec64(target.type))) {
-    pushDiag(
-      diagnostics,
-      sourceFile,
-      right,
-      `Cannot %= ${authorTypeText(target.type)}: the emulated double has no remainder — the fp64 ` +
-        `pass has a df64 body for + - * / and the comparisons only.`,
       TS_CODES.TYPE_MISMATCH,
     );
     return undefined;

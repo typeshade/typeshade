@@ -16,9 +16,9 @@ import {
   isVec64,
 } from '../../core/ir/types.js';
 import { fitsTarget, foldNumericLit, retargetIntLit } from './lit-coerce.js';
+import { retargetF64DeclaredLit } from './written-literal.js';
 import { authorTypeText } from './context.js';
 import { wrapInt } from '../../core/passes/opt/expr-utils.js';
-import { abstractLiteralOf, noteF64Read } from './abstract-const.js';
 import { noteDemand } from './use-inference.js';
 
 export const SCALAR_CAST: Readonly<Record<string, ShaderType>> = {
@@ -45,37 +45,15 @@ function stripParens(node: ts.Expression): ts.Expression {
 
 export function retargetLit(expr: Expr, node: ts.Expression, peer: ShaderType): Expr {
   noteDemand(expr, peer);
-  if (isF64(peer) || isVec64(peer)) return retargetF64Lit(expr, node);
+  if (isF64(peer) || isVec64(peer)) return retargetF64DeclaredLit(expr, node);
   return retargetIntLit(expr, node, literalPeerType(peer));
 }
 
-function retargetF64Lit(expr: Expr, node: ts.Expression): Expr {
-  const abstract = abstractLiteralOf(expr);
-  if (abstract !== undefined) {
-    const lifted = retargetF64Lit(abstract, node);
-    if (lifted.op !== 'lit' || !isF64(lifted.type)) return expr;
-    noteF64Read(node, lifted.type);
-    return lifted;
-  }
-  const folded = foldNumericLit(expr);
-  if (folded.op !== 'lit' || typeof folded.value !== 'number') return folded;
-  if (typeKey(folded.type) !== 'f32') return folded;
-  if (ts.isCallExpression(stripParens(node))) return folded;
-  return { op: 'lit', type: f64T, value: folded.value };
+export function retargetChoiceArm(expr: Expr, node: ts.Expression, peer: ShaderType): Expr {
+  return isF64(peer) ? retargetLit(expr, node, peer) : retargetIntLit(expr, node, peer);
 }
 
 const BROADCAST_OPS: ReadonlySet<BinOp> = new Set<BinOp>(['+', '-', '*', '/', '%']);
-
-export function f64WidenResultType(
-  left: ShaderType,
-  right: ShaderType,
-  bop: BinOp,
-): ShaderType | undefined {
-  if (!BROADCAST_OPS.has(bop) || bop === '%') return undefined;
-  if (!isF64(left) && !isF64(right)) return undefined;
-  const other = isF64(left) ? right : left;
-  return isScalar(other) && other.scalar === 'f32' ? f64T : undefined;
-}
 
 export function broadcastResultType(
   left: ShaderType,
@@ -86,7 +64,6 @@ export function broadcastResultType(
   const [vec, other] = isVec(left) || isVec64(left) ? [left, right] : [right, left];
   if (isVec(vec)) return isScalar(other) && other.scalar === vec.elem ? vec : undefined;
   if (isVec64(vec)) {
-    if (bop === '%') return undefined;
     return isF64(other) || (isScalar(other) && other.scalar === 'f32') ? vec : undefined;
   }
   return undefined;
@@ -137,10 +114,11 @@ export function numericMismatch(op: string, left: ShaderType, right: ShaderType)
         : `Cast one side per component, e.g. a ${example} ${rebuilt}.`)
     );
   }
-  if ((op === '%' || op === '%=') && (isVec64(left) || isVec64(right))) {
+  const [doubles, singles] = isVec64(left) ? [left, right] : [right, left];
+  if (isVec64(doubles) && isVec(singles) && singles.elem === 'f32' && singles.n === doubles.n) {
     return (
-      `Type mismatch: cannot ${op} ${pair}. % has no f64 emulation; ` +
-      `a vec64 takes a scalar only through + - * /.`
+      `Type mismatch: cannot ${op} ${pair}. A vector of f32 is not widened to a vector of ` +
+      `doubles; convert it with vec${doubles.n}f64(x).`
     );
   }
   const splatted = (t: ShaderType): boolean => isF64(t) || (isScalar(t) && t.scalar === 'f32');
@@ -153,7 +131,7 @@ export function numericMismatch(op: string, left: ShaderType, right: ShaderType)
   if (vec64 !== undefined) {
     return (
       `Type mismatch: cannot ${op} ${pair}. ` +
-      `A vector of doubles combines with a scalar only through + - * /; ` +
+      `A vector of doubles combines with a scalar only through + - * / %; ` +
       `splat the scalar with vec${vec64.n}f64(f64(x)) to get a vector.`
     );
   }
@@ -194,7 +172,7 @@ export function lowerScalarCast(
   if (!type) return `Unknown scalar cast "${name}".`;
   if (name === 'bool') {
     if (typeKey(arg.type) === 'bool') return arg;
-    if (!isNumericScalarType(arg.type)) {
+    if (!isNumericScalarType(arg.type) && !isF64(arg.type)) {
       return `bool() takes a numeric scalar, got ${authorTypeText(arg.type)}.`;
     }
     if (arg.op === 'lit' && typeof arg.value === 'number') {
@@ -208,8 +186,19 @@ export function lowerScalarCast(
       b: { op: 'lit', type: arg.type, value: 0 },
     };
   }
+  if (name === 'f64' && isF64(arg.type)) return arg;
+  if (arg.type.kind !== 'scalar' && arg.type.kind !== 'f64') {
+    const width = arg.type.kind === 'vec' || arg.type.kind === 'vec64' ? arg.type.n : undefined;
+    const suffix = name === 'f64' ? 'f64' : (VEC_CTOR_SUFFIX[name] ?? '');
+    return (
+      `${name}() takes a scalar; got ${authorTypeText(arg.type)}.` +
+      (width === undefined
+        ? ''
+        : ` A vector is converted component-wise by its own constructor, ` +
+          `e.g. vec${width}${suffix}(v).`)
+    );
+  }
   if (name === 'f64') {
-    if (isF64(arg.type)) return arg;
     const lit = typeKey(arg.type) === 'f32' ? foldNumericLit(arg) : arg;
     if (lit.op === 'lit' && typeof lit.value === 'number') {
       const narrowed =
@@ -218,26 +207,7 @@ export function lowerScalarCast(
         ts.isCallExpression(stripParens(argNode));
       return { op: 'lit', type: f64T, value: narrowed ? Math.fround(lit.value) : lit.value };
     }
-    if (typeKey(arg.type) !== 'f32') {
-      return `f64() widens an f32, got ${authorTypeText(arg.type)}. Cast to f32 first, e.g. f64(f32(x)).`;
-    }
     return { op: 'call', type: f64T, fn: 'f64', args: [arg] };
-  }
-  if ((name === 'i32' || name === 'u32') && (isF64(arg.type) || isVec64(arg.type))) {
-    return (
-      `${name}() has no emulated-double form, got ${authorTypeText(arg.type)}. A double narrows to ` +
-      `f32 first, so write ${name}(f32(x)).`
-    );
-  }
-  if (arg.type.kind !== 'scalar' && arg.type.kind !== 'f64') {
-    const width = arg.type.kind === 'vec' || arg.type.kind === 'vec64' ? arg.type.n : undefined;
-    return (
-      `${name}() takes a scalar; got ${authorTypeText(arg.type)}.` +
-      (width === undefined
-        ? ''
-        : ` A vector is converted component-wise by its own constructor, ` +
-          `e.g. vec${width}${VEC_CTOR_SUFFIX[name] ?? ''}(v).`)
-    );
   }
   const lit = preserveF32Conversion ? arg : foldNumericLit(arg);
   const litValue = lit.op === 'lit' && typeof lit.value === 'number' ? lit.value : undefined;

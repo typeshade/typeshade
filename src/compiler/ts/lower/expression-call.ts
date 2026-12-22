@@ -11,7 +11,7 @@ import ts from 'typescript';
 import { statesType } from '../written-literal.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import type { Expr } from '../../../core/ir/nodes.js';
-import { f32T, f64T, u32T, voidT } from '../../../core/ir/types.js';
+import { u32T, voidT } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
 import {
@@ -88,7 +88,6 @@ import {
   isConvertibleVector,
   isVectorCtorScalar,
   isVectorCtorArg,
-  flattenF64VectorArgs,
   vectorComponentCount,
 } from './expression-call/vector-ctor.js';
 import { vectorMethodMessage } from './expression-call/vector-method-message.js';
@@ -649,16 +648,6 @@ export function lowerCall(
     const spelled = written === undefined ? ctorName : `${ctorName}<${written}>`;
     if (node.arguments.length === 0) {
       const zero = ctorZero(vc.elem);
-      if (!zero) {
-        pushDiag(
-          diagnostics,
-          sourceFile,
-          node,
-          `${spelled}() has no zero-value form; write vec${vc.n}f64(f64(0.)).`,
-          TS_CODES.ARITY_MISMATCH,
-        );
-        return undefined;
-      }
       return {
         op: 'construct',
         type: vectorCtorType(vc.n, vc.elem),
@@ -666,13 +655,10 @@ export function lowerCall(
       };
     }
     const elem = ctorElemType(vc.elem);
-    if (elem) {
-      for (let i = 0; i < args.length; i++) {
-        args[i] = retargetIntLitCtx(args[i]!, node.arguments[i]!, elem);
-        args[i] =
-          reportIntLitRange(args[i]!, node.arguments[i]!, elem, sourceFile, diagnostics) ??
-          args[i]!;
-      }
+    for (let i = 0; i < args.length; i++) {
+      args[i] = retargetIntLitCtx(args[i]!, node.arguments[i]!, elem);
+      args[i] =
+        reportIntLitRange(args[i]!, node.arguments[i]!, elem, sourceFile, diagnostics) ?? args[i]!;
     }
     if (args.length === 1 && isVectorCtorScalar(args[0]!.type, vc.elem)) {
       return { op: 'construct', type: vectorCtorType(vc.n, vc.elem), args: [args[0]!] };
@@ -690,38 +676,7 @@ export function lowerCall(
     if (args.length === 1 && isConvertibleVector(args[0]!.type, vc)) {
       return { op: 'construct', type: vectorCtorType(vc.n, vc.elem), args };
     }
-    const from = args[0];
-    if (args.length === 1 && from !== undefined && from.type.kind === 'vec64') {
-      if (ctor.elem === 'f32' && from.type.n === ctor.n) {
-        return {
-          op: 'construct',
-          type: vectorCtorType(ctor.n, 'f32'),
-          args: Array.from({ length: ctor.n }, (_, i): Expr => ({
-            op: 'call',
-            type: f32T,
-            fn: 'f32',
-            args: [{ op: 'member', type: f64T, base: from, field: 'xyzw'[i]! }],
-          })),
-        };
-      }
-      if (ctor.elem !== 'f64') {
-        const written = node.expression.getText(sourceFile);
-        pushDiag(
-          diagnostics,
-          sourceFile,
-          node,
-          `${written}(${authorTypeText(from.type)}) — an emulated-double vector narrows to f32 lane ` +
-            `by lane and to nothing else; write vec${from.type.n}(v)` +
-            (ctor.elem === 'f32'
-              ? ' of its own width.'
-              : ` and cast that, e.g. ${written}(vec${from.type.n}(v)).`),
-          TS_CODES.TYPE_MISMATCH,
-        );
-        return undefined;
-      }
-    }
-    const ctorArgs = vc.elem === 'f64' ? flattenF64VectorArgs(args) : args;
-    if (vectorComponentCount(ctorArgs) !== vc.n) {
+    if (vectorComponentCount(args) !== vc.n) {
       pushDiag(
         diagnostics,
         sourceFile,
@@ -731,11 +686,11 @@ export function lowerCall(
       );
       return undefined;
     }
-    const badArg = ctorArgs.find((arg) => !isVectorCtorArg(arg.type, vc.elem));
+    const badArg = args.find((arg) => !isVectorCtorArg(arg.type, vc.elem));
     if (badArg) {
       const widens =
         vc.elem === 'f64' &&
-        ctorArgs.every(
+        args.every(
           (arg) => isVectorCtorArg(arg.type, 'f64') || isVectorCtorScalar(arg.type, 'f32'),
         );
       const widened = 'xyzw'
@@ -755,7 +710,7 @@ export function lowerCall(
       );
       return undefined;
     }
-    return { op: 'construct', type: vectorCtorType(vc.n, vc.elem), args: ctorArgs };
+    return { op: 'construct', type: vectorCtorType(vc.n, vc.elem), args };
   }
 
   if (intrinsicId !== undefined && TEXTURE_CALLS.has(intrinsicId)) {

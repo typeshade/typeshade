@@ -1,11 +1,12 @@
 import type ts from 'typescript';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import type { Expr } from '../../../../core/ir/nodes.js';
-import { boolT, f32T, i32T, u32T } from '../../../../core/ir/types.js';
+import { boolT, f32T, f64T, i32T, u32T } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../../context.js';
 import { resolveMathExpand } from '../../math-alias.js';
 import { expandMath } from '../../math-expand.js';
+import { argumentsBesideDouble } from '../../widen-to-double.js';
 import { lowerRandomHash } from '../../random-hash.js';
 import { lowerScalarCast } from '../../numeric.js';
 import {
@@ -32,6 +33,7 @@ const SCALAR_ZERO: Readonly<Record<string, Expr | undefined>> = {
   i32: { op: 'lit', type: i32T, value: 0 },
   u32: { op: 'lit', type: u32T, value: 0 },
   bool: { op: 'lit', type: boolT, value: false },
+  f64: { op: 'lit', type: f64T, value: 0 },
 };
 
 export function lowerScalarCastCall(
@@ -138,6 +140,8 @@ export function lowerExpandCall(
     args.push(lowered);
   }
   if (refuse(args)) return undefined;
+  const doubles = argumentsBesideDouble(args, node.arguments);
+  if (doubles !== undefined) args.splice(0, args.length, ...doubles);
   if (id === 'cbrt' && args.length === 1 && typeKey(args[0]!.type) === 'f32') {
     const x = args[0]!;
     if (mayHaveEffect(x)) {

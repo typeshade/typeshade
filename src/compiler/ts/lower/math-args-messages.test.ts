@@ -36,22 +36,22 @@ describe('the fix a refusal of math arguments offers', () => {
   });
 });
 
-describe('the emulated-double arm of the math argument checks', () => {
+describe('the math argument checks on a vector of doubles', () => {
   it.each([
     [
-      'a reduction takes a vector of doubles of the same width, not an f32 vector',
+      'a reduction takes two vectors of one element type',
       fn('a: vec3d, b: vec3', 'f64', 'dot(a, b)'),
-      'dot reduces two vectors of emulated doubles of one width; the first is vec3f64, this one vec3.',
+      'dot takes arguments of one type; the first is vec3f64, this one vec3. Cast one side: vec3f64(x) or vec3(x).',
     ],
     [
-      'a reduction takes a vector of doubles, not a scalar double',
+      'a reduction takes two vectors, not a scalar',
       fn('a: vec3d, b: f64', 'f64', 'dot(a, b)'),
-      'dot reduces two vectors of emulated doubles of one width; the first is vec3f64, this one f64.',
+      "dot takes arguments of one type; the first is vec3f64, this one f64. Splat the scalar to the vector's size: vec3f64(x).",
     ],
     [
-      'a componentwise twin refuses a vector of f32 and says how to build the vector of doubles',
+      'a vector of f32 is not widened, and the sentence names the vector of doubles',
       fn('a: vec3d, b: vec3', 'vec3d', 'max(a, b)'),
-      'max takes arguments of one type; the first is vec3f64, this one vec3. A vector of f32 is not widened to a vector of doubles — build it with vec3f64(...), or narrow the first argument with vec3(v).',
+      'max takes arguments of one type; the first is vec3f64, this one vec3. Cast one side: vec3f64(x) or vec3(x).',
     ],
   ])('%s', (_name, source, sentence) => {
     bothRefuse(source, CODE, sentence);

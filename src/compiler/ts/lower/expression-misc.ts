@@ -24,6 +24,7 @@ import {
 import { refuseUnsupportedDefault } from './local-default-reads.js';
 import { eachExpr } from '../../../core/ir/visit.js';
 import { absentLiteral, absentOf, isOptional, optionalInner, presentOf } from '../optional.js';
+import { holdsDoubles } from '../widen-to-double.js';
 import { convertOptional, lowerOptionalInitializer, refuseOptionalUse } from './optional-values.js';
 import { functionTypeOf, shapeOf } from './function-types.js';
 import type { FunctionShape } from './function-types.js';
@@ -256,8 +257,9 @@ export function mathResultType(fn: string, args: readonly Expr[]): ShaderType {
   );
   if (fromTable !== undefined) return fromTable;
   const first = args[0]!.type;
-  if ((fn === 'length' || fn === 'distance' || fn === 'dot') && first.kind === 'vec64') return f64T;
-  if (fn === 'length' || fn === 'distance' || fn === 'dot' || fn === 'determinant') return f32T;
+  if (fn === 'length' || fn === 'distance' || fn === 'dot' || fn === 'determinant') {
+    return holdsDoubles(first) ? f64T : f32T;
+  }
   if (fn === 'transpose' && first.kind === 'mat') {
     return { kind: 'mat', cols: first.rows, rows: first.cols, elem: first.elem };
   }
