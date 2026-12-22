@@ -112,6 +112,17 @@ describe('the name the compiler gives a local function is one that nothing else 
     });
   }
 
+  it('still refuses two declarations of the file that share a name the author wrote', () => {
+    bothRefuse(
+      program(
+        'return N.f(x) + N_f(x);',
+        `namespace N { export const f = (y: f32): f32 => y; }\n${plus1000('N_f')}`,
+      ),
+      'TS8023',
+      '"N_f" is both a function of this module and the emitted name of the local "f"; rename one of them.',
+    );
+  });
+
   it('gives no author the generated name to call', () => {
     bothRefuse(
       program(`${G}return g(x) + h_g(x);`),
