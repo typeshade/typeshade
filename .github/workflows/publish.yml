@@ -18,20 +18,18 @@ name: publish
 # pack/publish lifecycle scripts, since `prepack` also runs inside `npm pack` and would let a
 # read-only operation mutate a working tree. The checkout this runs in is thrown away.
 #
-# AUTHENTICATION — the NPM_ACCESS_TOKEN secret, which the repository ALREADY HAS and which is,
-# today, the only credential that works. The step below writes it to .npmrc. npm (>= 11.5.1)
+# AUTHENTICATION — trusted publishing (OIDC) for both packages, and the NPM_ACCESS_TOKEN secret,
+# which is scoped to `typeshade` only, as its fallback until a release confirms trusted
+# publishing. `@typeshade/cli` has no fallback. The step below writes it to .npmrc. npm (>= 11.5.1)
 # tries its OIDC exchange FIRST on every publish, whether or not a token is configured, and
 # falls back to the token without a word; the exchange's outcome appears only at
 # `--loglevel verbose` (npm/cli#9923). So this log cannot say which credential published: the
 # registry can (`_npmUser` and `trustedPublisher` on the version, RELEASING.md §0), and the dry
 # run below copies npm's `oidc` lines into the job summary.
 #
-# Trusted publishing is the better end state — nothing to leak, nothing to rotate — but npm
-# refuses the exchange for repositories GitHub created after 2026-07-15 (an immutable OIDC
-# subject npm does not match yet, npm/cli#9969), and this one was created on 2026-09-07. Until
-# that is fixed, deleting the secret leaves this workflow with no credential, and the release
-# fails after the tag is pushed with nothing on the registry. RELEASING.md §0 has the steps and
-# the January 2027 deadline for the token.
+# The exchange succeeded for `typeshade` in the dry run of 2026-12-06, and no release has used it
+# yet, so the secret stays until the registry record of a release shows `trustedPublisher`.
+# RELEASING.md §0 has the steps and the January 2027 deadline for the token.
 #
 # RENAMING THIS FILE BREAKS TRUSTED PUBLISHING. The registered publisher names the workflow
 # filename. Rename it and the OIDC exchange is refused until the publisher is re-registered.
@@ -253,9 +251,7 @@ jobs:
           publish @typeshade/cli "$CLI_TARBALL"
 
       # Verbose, so the log says what the OIDC exchange did: npm reports it at no other level
-      # (npm/cli#9923). Until npm/cli#9969 is fixed the exchange is refused and the token is
-      # what would publish; the day the summary shows it succeeding, RELEASING.md §0 says what
-      # to do next.
+      # (npm/cli#9923). RELEASING.md §0 says what to do when it is refused.
       - name: Dry run — not published
         if: env.DRY_RUN == 'true'
         env:

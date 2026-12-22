@@ -132,35 +132,32 @@ describe('the compiler the command runs (change 0204, D4)', () => {
     );
   });
 
-  it('names the missing package, and no version, where the versions are equal', () => {
+  it('names the missing package and asks for a new install where the versions are equal', () => {
     const project = temp();
     stub(project, V, "import 'typescript-that-is-absent';\n");
     const result = run(launcher(temp()), project);
     expect(result.status).toBe(2);
     expect(result.stderr).toContain("Cannot find package 'typescript-that-is-absent'");
-    expect(result.stderr).toContain(
-      'Install the missing package: npm install -D typescript-that-is-absent\n',
-    );
+    expect(result.stderr).toContain('Install the packages of the project again.\n');
     expect(result.stderr).not.toContain('@typeshade/cli@');
   });
 
-  it('names Bun for a source install under Node', () => {
-    const project = temp();
-    stub(
-      project,
-      V,
-      "throw Object.assign(new Error('no types'), { code: 'ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING' });\n",
-    );
-    const result = run(launcher(temp()), project);
-    expect(result.status).toBe(2);
-    expect(result.stderr).toBe(
-      notLoaded(
-        V,
-        'no types',
-        'It is a source install, which Node does not run. Run it with Bun: bun node_modules/typeshade/src/cli/bin.ts',
-      ),
-    );
-  });
+  it.each(['ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING', 'ERR_UNKNOWN_FILE_EXTENSION'])(
+    'names Bun for a source install under Node (%s)',
+    (code) => {
+      const project = temp();
+      stub(project, V, `throw Object.assign(new Error('no types'), { code: '${code}' });\n`);
+      const result = run(launcher(temp()), project);
+      expect(result.status).toBe(2);
+      expect(result.stderr).toBe(
+        notLoaded(
+          V,
+          'no types',
+          'It is a source install, which Node does not run. Run it with Bun: bun node_modules/typeshade/src/cli/bin.ts',
+        ),
+      );
+    },
+  );
 
   it('stops with a message where the package.json of typeshade is broken', () => {
     const project = temp();

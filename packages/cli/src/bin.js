@@ -42,6 +42,11 @@ function manifestAbove(path) {
   }
 }
 
+const SOURCE_UNDER_NODE = [
+  'ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING',
+  'ERR_UNKNOWN_FILE_EXTENSION',
+];
+
 async function load(path) {
   try {
     const module = await import(pathToFileURL(path).href);
@@ -51,12 +56,11 @@ async function load(path) {
     return {
       reason: error instanceof Error ? error.message : String(error),
       code: error?.code,
-      missing: /^Cannot find package '([^']+)'/.exec(error?.message)?.[1],
     };
   }
 }
 
-function remedy({ code, missing }, version) {
+function remedy({ code }, version) {
   if (version !== own)
     return (
       `Install one version of both: ${install(own)}` +
@@ -64,9 +68,8 @@ function remedy({ code, missing }, version) {
         ? ''
         : `\nOr run the command of the project's version: npx @typeshade/cli@${version}`)
     );
-  if (code === 'ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING')
+  if (SOURCE_UNDER_NODE.includes(code))
     return 'It is a source install, which Node does not run. Run it with Bun: bun node_modules/typeshade/src/cli/bin.ts';
-  if (missing !== undefined) return `Install the missing package: npm install -D ${missing}`;
   return 'Install the packages of the project again.';
 }
 
