@@ -47,6 +47,7 @@ import { lowerCollectionSize } from './collections.js';
 import { storageRooted } from './expression-prop/rooted.js';
 import { JS_ARRAY_METHODS } from './expression-prop/js-array-methods.js';
 import { carriedOf } from '../inferred-origin.js';
+import { emittedCallee } from '../emitted-callee.js';
 
 export function arrayLengthOf(
   base: Expr,
@@ -185,7 +186,7 @@ function lowerPropertyAccessOf(
       ) {
         return undefined;
       }
-      const fn = scope.resolveCallee(methodFnName(owner, emittedMemberName(prop)));
+      const fn = emittedCallee(scope, methodFnName(owner, emittedMemberName(prop)));
       const asFunction = fn !== undefined && classFunctionOf(fn)?.member === prop;
       pushDiag(
         diagnostics,

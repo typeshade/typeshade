@@ -1,6 +1,6 @@
 // Implements: Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
 
-import type { PropertyAccessExpression, SourceFile } from 'typescript/ast';
+import type { ParameterDeclaration, PropertyAccessExpression, SourceFile } from 'typescript/ast';
 import { isIdentifier } from 'typescript/ast/is';
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
@@ -23,8 +23,11 @@ import { mutatingReceiver } from '../lower/class-methods/mutating.js';
 import { markValueRefusals } from './value-refusals.js';
 import { containsCall } from '../expression-calls.js';
 import { functionValueEligible, lowerFunctionValue } from './value.js';
+import { isOptional, mayBeOptional, optionalT } from '../optional.js';
+import { isElastic } from '../lower/omitted-arguments.js';
 import { functionValueSignature, functionValueT } from './registry.js';
 import { ownParameters } from '../structs/field-function.js';
+import { emittedCallee } from '../emitted-callee.js';
 
 export function lowerWrittenFunctionValue(
   node: FunctionArgument,
@@ -39,7 +42,30 @@ export function lowerWrittenFunctionValue(
   const lifted = liftWritten(node, shape, 'value', scope, sourceFile, diagnostics);
   if (lifted === undefined || !functionValueEligible(lifted)) return undefined;
   const site = isMadeFunction(node) ? node.site : node;
-  return lowerFunctionValue(lifted, site, sourceFile, scope, diagnostics);
+  return lowerFunctionValue(
+    lifted,
+    site,
+    sourceFile,
+    scope,
+    diagnostics,
+    isElastic(signature) ? contextual : undefined,
+  );
+}
+
+function omittedParameters(
+  written: readonly ParameterDeclaration[],
+  types: readonly ShaderType[],
+): { readonly params: ShaderType[]; readonly omittable?: boolean[] } | null {
+  const omittable = written.map(
+    (p) => p.questionToken !== undefined || p.initializer !== undefined,
+  );
+  const params: ShaderType[] = [];
+  for (const [i, t] of types.entries()) {
+    if (!omittable[i] || isOptional(t)) params.push(t);
+    else if (mayBeOptional(t)) params.push(optionalT(t));
+    else return null;
+  }
+  return omittable.some(Boolean) ? { params, omittable } : { params };
 }
 
 const wrappers = new WeakMap<PropertyAccessExpression, Map<string, MadeFunction | null>>();
@@ -76,7 +102,7 @@ function staticMethodOf(
   if (scope.resolve(on.text) !== undefined || scope.structByName(on.text) === undefined) {
     return undefined;
   }
-  const decl = scope.resolveCallee(methodFnName(on.text, emittedMemberName(node.name.text)));
+  const decl = emittedCallee(scope, methodFnName(on.text, emittedMemberName(node.name.text)));
   const cf = decl === undefined ? undefined : classFunctionOf(decl);
   return decl !== undefined && cf?.kind === 'static' && cf.member === node.name.text
     ? { decl, cf, receivers: 0 }
@@ -135,24 +161,6 @@ export function lowerMethod(
   }
   const written = ownParameters(method.cf.node);
   const signature = functionValueSignature(contextual);
-  if (
-    signature === undefined &&
-    written.some(
-      (p) => p.questionToken !== undefined || p.initializer !== undefined || p.dotDotDotToken,
-    )
-  ) {
-    diagnostics.push(
-      makeDiagnostic(
-        sourceFile,
-        node,
-        `"${node.getText(sourceFile)}" has an optional, default or rest parameter, so its function ` +
-          `type has one, and that type is not supported yet (change 0162): hand it where a function ` +
-          `type that names the parameters it is called with is written, such as "(a: f32) => f32".`,
-        TS_CODES.UNSUPPORTED,
-      ),
-    );
-    return undefined;
-  }
   if (method.cf.infers === true && !scope.calleeReady(method.decl, node, sourceFile, diagnostics)) {
     return undefined;
   }
@@ -162,8 +170,21 @@ export function lowerMethod(
   const passes = written.some((p) => p.dotDotDotToken !== undefined)
     ? count
     : Math.min(count, types.length);
+  const own = signature === undefined ? omittedParameters(written, types) : undefined;
+  if (own === null) {
+    diagnostics.push(
+      makeDiagnostic(
+        sourceFile,
+        node,
+        `"${node.getText(sourceFile)}" has a default parameter whose type cannot be optional, ` +
+          `so its function type cannot name it: hand it where a function type that omits it is written.`,
+        TS_CODES.UNSUPPORTED,
+      ),
+    );
+    return undefined;
+  }
   const type =
-    signature !== undefined ? contextual : functionValueT({ params: types, ret: method.decl.ret });
+    signature !== undefined ? contextual : functionValueT({ ...own!, ret: method.decl.ret });
   const receiver = method.receiver;
   const writesItsObject = method.decl.params[0]?.mode === 'inout';
   if (receiver !== undefined && containsCall(receiver.value)) {

@@ -19,6 +19,7 @@ import { classFunctionOf, methodFnName } from '../class-methods/model.js';
 import type { ClassFunction } from '../class-methods/model.js';
 import { memberSiteOf } from '../../structs/field-function.js';
 import { declaringClassOf } from '../class-methods/model.js';
+import { emittedCallee } from '../../emitted-callee.js';
 
 export function pushDiag(
   diagnostics: TsCompilerDiagnostic[],
@@ -185,7 +186,7 @@ export function memberFunctionOf(
     role === 'method'
       ? methodFnName(struct, emittedMemberName(written))
       : accessorFnName(struct, role, written);
-  const decl = scope.resolveCallee(fn);
+  const decl = emittedCallee(scope, fn);
   const cf = decl === undefined ? undefined : classFunctionOf(decl);
   if (decl === undefined || cf === undefined) return undefined;
   if (cf.member !== written || (cf.accessor ?? 'method') !== role) return undefined;

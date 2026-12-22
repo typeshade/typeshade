@@ -15,6 +15,7 @@ import type { LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { resultCopyOf } from '../use-inference.js';
 import { lowerUserCall } from '../lower/expression-misc.js';
+import { hoistedArguments, isElastic, refuseShortRestCall } from '../lower/omitted-arguments.js';
 import { functionValueSignature, functionValueT, type FunctionSignature } from './registry.js';
 import { zeroOfInner } from '../optional/values.js';
 import { heldCaptureValues, type HeldCaptures } from './captured.js';
@@ -79,6 +80,10 @@ function forwardDeclaration(
   };
 }
 
+function emittedCallee(scope: LoweringScope, name: string): FuncDecl | undefined {
+  return scope.calleeTable().get(name);
+}
+
 export function heldMemberCalls(
   node: Expression,
   held: Expr,
@@ -93,9 +98,31 @@ export function heldMemberCalls(
   const names = functionValueMembers(sourceFile, structName);
   const decls = names.map(
     (name) =>
-      scope.resolveCallee(name) ??
+      emittedCallee(scope, name) ??
       forwardDeclaration(name, functionValueCaptures(sourceFile, structName, name), signature),
   );
+  const written = lowered === undefined && isCallExpression(node) ? node : undefined;
+  if (signature.rest !== undefined && written !== undefined) {
+    for (const [i, decl] of decls.entries()) {
+      const captured = (layout.of.get(names[i]!) ?? []).length;
+      if (refuseShortRestCall(written, decl, captured, sourceFile, diagnostics)) return undefined;
+    }
+  }
+  const takes = decls.map((d, i) => d.params.length - (layout.of.get(names[i]!) ?? []).length);
+  const least = Math.min(...takes);
+  const hoisted =
+    written !== undefined && isElastic(signature) && written.arguments.length > least
+      ? hoistedArguments(
+          written.arguments,
+          least,
+          (i) => signature.params[i] ?? signature.rest,
+          written.expression.getText(sourceFile),
+          sourceFile,
+          scope,
+          diagnostics,
+        )
+      : null;
+  if (hoisted === undefined) return undefined;
   const calls: Expr[] = [];
   for (const [i, decl] of decls.entries()) {
     if (decl === undefined) return undefined;
@@ -119,8 +146,16 @@ export function heldMemberCalls(
       i === 0 ? diagnostics : [],
       {
         shown: decl.name,
+        shape: signature,
         ...(leading.length > 0 ? { leading } : {}),
-        ...(lowered === undefined ? {} : { lowered, written: lowered.map(() => node) }),
+        ...(lowered !== undefined
+          ? { lowered, written: lowered.map(() => node) }
+          : hoisted === null
+            ? {}
+            : {
+                lowered: hoisted.slice(0, takes[i]),
+                written: written!.arguments.slice(0, takes[i]),
+              }),
       },
     );
     if (call === undefined) return undefined;

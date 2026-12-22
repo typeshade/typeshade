@@ -22,7 +22,7 @@ import {
 } from 'typescript/ast/is';
 import { closureUse, declarationOf, functionAround } from '../lower/closures.js';
 import { declaresFunction, localFunctionOf } from '../lower/local-functions/model.js';
-import { literalMethodsOf } from './literal-struct.js';
+import { literalAccessorsOf, literalMethodsOf } from './literal-struct.js';
 
 export interface CapturedLocal {
   readonly decl: Node;
@@ -69,8 +69,8 @@ export function capturesOfLiteral(node: ObjectLiteralExpression): LiteralCapture
       if (callee !== undefined) take(callee, callee as unknown as FunctionDeclaration);
     }
   };
-  for (const method of literalMethodsOf(node))
-    take(method, method as unknown as FunctionDeclaration);
+  for (const member of [...literalMethodsOf(node), ...literalAccessorsOf(node)])
+    take(member, member as unknown as FunctionDeclaration);
   return { locals };
 }
 

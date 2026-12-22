@@ -1,8 +1,9 @@
-// Verifies: Rule 8.8
+// Verifies: Rule 8.8, Rule 12.7 (docs/language-design.md; traced in reqs/).
+
 import { ScriptTarget } from 'typescript/ast';
 import { ModuleKind } from 'typescript/sync';
 import { describe, expect, it } from 'bun:test';
-import { bothTake } from '../../testing/both-halves.js';
+import { bothRefuse, bothTake } from '../../testing/both-halves.js';
 import { withSharedApi } from './program/session.js';
 
 function typescriptValue(source: string): number {
@@ -135,5 +136,162 @@ describe('xs.slice() of numbers is a copy (issue #2459, Rule 8.8)', () => {
       ),
     );
     expect(module.result.eval('f')).toBe(1 + 50);
+  });
+});
+
+describe('xs.slice() and xs.map() go by the receiver, not by a member name (issue #2482, Rule 8.8)', () => {
+  const OTHERS: readonly (readonly [string, string])[] = [
+    ['an interface with a member slice', 'interface I { slice(): f32 }'],
+    ['a class with a method slice', 'class C { slice(): f32 { return 0.0; } }'],
+    ['a class with a field slice', 'class C { slice: f32 = 0.0; }'],
+  ];
+  const BODIES: readonly (readonly [string, string])[] = [
+    [
+      'a write to the module array after its copy',
+      'const ys = g.slice(); g[1] = u32(9); return f32(ys[1]);',
+    ],
+    [
+      'a write to the copy of a module array',
+      'const ys = g.slice(); ys[0] = u32(7); return f32(g[0]) + f32(ys[0]) * 10.0;',
+    ],
+    [
+      'a copy of a local array',
+      'const a = [u32(1), u32(2)]; const ys = a.slice(); a[1] = u32(5); return f32(ys[1]) + f32(a[1]) * 10.0;',
+    ],
+    [
+      'a copy of a copy',
+      'const ys = g.slice(); const zs = ys.slice(); ys[0] = u32(6); return f32(zs[0]) + f32(ys[0]) * 10.0;',
+    ],
+    [
+      'a copy of an annotated array',
+      'const a: array<f32, 2> = [1.0, 2.0]; const ys = a.slice(); a[0] = 5.0; return ys[0] + a[0] * 10.0;',
+    ],
+  ];
+  for (const [other, declaration] of OTHERS) {
+    for (const [what, body] of BODIES) {
+      it(`gives what TypeScript gives with ${other}: ${what}`, () => {
+        const source = program(`${declaration}\n${MODULE}`, body);
+        expect(bothTake(source).result.eval('f')).toBe(typescriptValue(source));
+      });
+    }
+  }
+
+  it('emits the module copy as its own var in WGSL and GLSL beside an interface with slice', () => {
+    const { result } = bothTake(program(`interface I { slice(): f32 }\n${MODULE}`, BODIES[0]![1]));
+    expect(result.wgsl).toContain('var ys: array<u32, 2> = g;');
+    expect(result.wgsl).toContain('g[1] = 9u;');
+    expect(result.glsl?.fragment ?? '').toMatch(/uint\[2\] ys = g;/);
+  });
+
+  const CLASS_RETURNS_FIELD = (method: string, args: string): string =>
+    program(
+      `class C { xs: array<u32, 2> = [u32(1), u32(2)]; ${method}(${args}): array<u32, 2> { return this.xs; } }`,
+      `const c = new C(); const ys = c.${method}(${args === '' ? '' : 'u32(1)'}); c.xs[1] = u32(9); return f32(ys[1]);`,
+    );
+  const SECOND_NAME =
+    'would name an object that "c.%" gives back, which may already have a name, and the function ' +
+    'writes an object after that. One object under two names is not supported yet (change 0142, ' +
+    'stage 2). Read what you need from the call first, or write through the name that holds the ' +
+    'object.';
+
+  it('keeps refusing a second name of what a class method slice gives back', () => {
+    const source = CLASS_RETURNS_FIELD('slice', '');
+    expect(typescriptValue(source)).toBe(9);
+    bothRefuse(source, 'TS8099', `"ys" ${SECOND_NAME.replace('%', 'slice()')}`);
+  });
+
+  it('refuses a second name of what a class method map gives back', () => {
+    const source = CLASS_RETURNS_FIELD('map', 'k: u32');
+    expect(typescriptValue(source)).toBe(9);
+    bothRefuse(source, 'TS8099', `"ys" ${SECOND_NAME.replace('%', 'map(u32(1))')}`);
+  });
+
+  it('still copies xs.map() of numbers beside a class with a method map', () => {
+    const source = program(
+      `class C { map(): f32 { return 0.0; } }\n${MODULE}`,
+      'const ys = g.map((v) => v + u32(1)); g[0] = u32(7); return f32(ys[0]) + f32(g[0]) * 10.0;',
+    );
+    expect(bothTake(source).result.eval('f')).toBe(typescriptValue(source));
+  });
+});
+
+const CALLED =
+  '"ys" would name an object that "get()" gives back, which may already have a name, and the ' +
+  'function writes an object after that. One object under two names is not supported yet ' +
+  '(change 0142, stage 2). Read what you need from the call first, or write through the name ' +
+  'that holds the object.';
+
+function sameValue(body: string, expected: number): void {
+  const source = `"use typeshade";\n${body}\n`;
+  const halves = bothTake(source);
+  expect(typescriptValue(source)).toBe(expected);
+  expect(halves.result.eval?.('f', [])).toBe(expected);
+  expect(halves.result.wgsl).toBeTruthy();
+  expect(halves.result.glsl).toBeTruthy();
+}
+
+describe('a function that returns a module variable gives an object that has a name', () => {
+  for (const kind of ['let', 'const'])
+    it(`a write through the result of get() of a module ${kind} is refused in both halves`, () => {
+      bothRefuse(
+        `"use typeshade";\n${kind} g = [u32(1), u32(2)];\nfunction get() { return g; }\n` +
+          'export function f(): f32 { const ys = get(); ys[0] = u32(7); return f32(g[0]); }\n',
+        'TS8099',
+        CALLED,
+      );
+    });
+
+  it('a write through the result of get() of a typed module array is refused', () => {
+    bothRefuse(
+      '"use typeshade";\nlet g: array<u32, 2> = [u32(1), u32(2)];\n' +
+        'function get(): array<u32, 2> { return g; }\n' +
+        'export function f(): f32 { const ys = get(); ys[0] = u32(7); return f32(g[0]); }\n',
+      'TS8099',
+      CALLED,
+    );
+  });
+
+  it('a read of the result of get() takes the value TypeScript gives', () => {
+    sameValue(
+      'let g = [u32(1), u32(2)];\nfunction get() { return g; }\n' +
+        'export function f(): f32 { const ys = get(); return f32(ys[0] + g[1]); }',
+      3,
+    );
+  });
+
+  it('a write through a second name of the module variable writes it', () => {
+    sameValue(
+      'let g = [u32(1), u32(2)];\n' +
+        'export function f(): f32 { const ys = g; ys[0] = u32(7); return f32(g[0]); }',
+      7,
+    );
+  });
+
+  it('a function that returns a local it built still gives a new object', () => {
+    sameValue(
+      'let g = [u32(1), u32(2)];\n' +
+        'function mk() { const a = [u32(4), u32(5)]; return a; }\n' +
+        'export function f(): f32 { const ys = mk(); ys[0] = u32(7); return f32(ys[0] + g[0]); }',
+      8,
+    );
+  });
+
+  it('a local built in a block of the function still gives a new object', () => {
+    sameValue(
+      'let g = [u32(1), u32(2)];\n' +
+        'function mk(k: bool) { if (k) { const a = [u32(4), u32(5)]; return a; } ' +
+        'const b = [u32(6), u32(5)]; return b; }\n' +
+        'export function f(): f32 { const ys = mk(true); ys[0] = u32(7); return f32(ys[0] + g[0]); }',
+      8,
+    );
+  });
+
+  it('a local function that returns a local of its outer function gives a named object', () => {
+    bothRefuse(
+      '"use typeshade";\nexport function f(): f32 { const a = [u32(1), u32(2)]; ' +
+        'function inner() { return a; } const ys = inner(); ys[0] = u32(7); return f32(a[0]); }\n',
+      'TS8099',
+      CALLED.replace('"get()"', '"inner()"'),
+    );
   });
 });

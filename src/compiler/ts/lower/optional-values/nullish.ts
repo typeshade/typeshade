@@ -10,7 +10,7 @@ import type { BinaryExpression, Identifier, SourceFile } from 'typescript/ast';
 import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
-import { authorTypeText, type LoweringScope } from '../../context.js';
+import { authorTypeText, refusesWrite, writeRules, type LoweringScope } from '../../context.js';
 import { TS_CODES } from '../../codes.js';
 import {
   absentLiteral,
@@ -131,7 +131,7 @@ export function lowerNullishAssign(
       ],
     };
   }
-  if (!b.mutable) {
+  if (refusesWrite(writeRules(b), false)) {
     pushDiag(
       diagnostics,
       sourceFile,

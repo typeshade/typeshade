@@ -10,6 +10,7 @@ import { flattenedOwner } from './call.js';
 import { classFunctionOf, methodFnName, unparen } from './model.js';
 import { lowerCopyCall, mutatingReceiver } from './mutating.js';
 import { reachesInstanceMember, reachesStaticMember } from './member-access.js';
+import { emittedCallee } from '../../emitted-callee.js';
 
 export function lowerMethodCallOf(
   site: Expression,
@@ -35,7 +36,7 @@ export function lowerMethodCallOf(
     (staticThis !== undefined || scope.resolve(owner) === undefined) &&
     scope.structByName(owner) !== undefined
   ) {
-    const decl = scope.resolveCallee(methodFnName(owner, emittedMemberName(member)));
+    const decl = emittedCallee(scope, methodFnName(owner, emittedMemberName(member)));
     if (decl === undefined) return undefined;
     const cf = classFunctionOf(decl);
     if (cf !== undefined && !reachesStaticMember(cf, owner, access, sourceFile, scope, diagnostics))

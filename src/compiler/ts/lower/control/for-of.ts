@@ -1,5 +1,6 @@
 import { NodeFlags } from 'typescript/ast';
 import type {
+  Expression,
   ForOfStatement,
   Identifier,
   Node,
@@ -8,6 +9,7 @@ import type {
   VariableDeclarationList,
 } from 'typescript/ast';
 import {
+  isCallExpression,
   isIdentifier,
   isPropertyAccessExpression,
   isPropertyAssignment,
@@ -30,6 +32,9 @@ import { arrayLengthOf } from '../expression-prop.js';
 import { holdIndexesOnce } from '../second-name.js';
 import { defineLoopElement } from '../for-of-element.js';
 import { isCodeSignature } from '../../syntax/code-signature.js';
+import { isNewObject } from '../../new-object.js';
+import { bare, rootOf } from '../../object-reference/places.js';
+import { writeRules } from '../../binding-model.js';
 
 export function lowerForOf(
   node: ForOfStatement,
@@ -101,15 +106,42 @@ export function lowerForOf(
     );
     return undefined;
   }
+  const iterated = copiesItsArray(node.expression, fixed, sourceFile, scope)
+    ? scope.hoistTemp('_copy', fixed)
+    : fixed;
   return lowerForOfOver(
     node,
     list,
     decl as VariableDeclaration & { readonly name: Identifier },
-    fixed as Expr & { readonly type: { readonly kind: 'array' } & ShaderType },
+    iterated as Expr & { readonly type: { readonly kind: 'array' } & ShaderType },
     sourceFile,
     scope,
     diagnostics,
   );
+}
+
+function copiesItsArray(
+  source: Expression,
+  array: Expr,
+  sourceFile: SourceFile,
+  scope: LoweringScope,
+): boolean {
+  return (
+    array.type.kind === 'array' &&
+    array.type.size !== undefined &&
+    !copiesReadOnlyResource(source, scope) &&
+    isNewObject(source, sourceFile, array.type)
+  );
+}
+
+function copiesReadOnlyResource(source: Expression, scope: LoweringScope): boolean {
+  let at = bare(source);
+  while (isCallExpression(at) && isPropertyAccessExpression(at.expression))
+    at = bare(at.expression.expression);
+  const root = rootOf(at);
+  const found = root === undefined ? undefined : scope.resolve(root.name.text);
+  const rules = found === undefined ? undefined : writeRules(found);
+  return rules !== undefined && rules.kind === 'binding' && !rules.mutable;
 }
 
 function lowerForOfOver(

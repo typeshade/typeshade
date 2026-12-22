@@ -145,8 +145,9 @@ jobs:
           base: ${{ github.base_ref }}
           title: ${{ github.event.pull_request.title }}
 
-  # Keep source checks parallel with unit shards. Builds stay in each unit worker because
-  # tests inspect emitted files as well as source (scripts/publish-manifest.test.ts).
+  # Keep source checks parallel with unit shards. Each unit worker emits `dist/` because tests
+  # inspect emitted files as well as source (scripts/publish-manifest.test.ts). The pinned
+  # build's checks run here once, not in every shard.
   quality:
     name: source and policy checks
     needs: scope
@@ -166,6 +167,8 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run lint
       - run: bun run format:check
+      - name: build, test type check and consumer gate (pinned TypeScript)
+        run: bun run build
       - name: type check with bun check
         run: bun check -p tsconfig.tests.json
       - name: runtime bundle boundary

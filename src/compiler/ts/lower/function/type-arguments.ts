@@ -1,6 +1,18 @@
 import { SyntaxKind } from 'typescript/ast';
-import type { Expression, Node, SourceFile, TypeParameterDeclaration } from 'typescript/ast';
-import { isCallExpression, isIdentifier, isTypeReferenceNode } from 'typescript/ast/is';
+import type {
+  Expression,
+  Identifier,
+  Node,
+  SignatureDeclaration,
+  SourceFile,
+  TypeParameterDeclaration,
+} from 'typescript/ast';
+import {
+  isCallExpression,
+  isFunctionDeclaration,
+  isIdentifier,
+  isTypeReferenceNode,
+} from 'typescript/ast/is';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { TS_CODES } from '../../codes.js';
 import { inferFrom, typeSuffix } from '../../generics.js';
@@ -9,8 +21,10 @@ import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { mapTsTypeToShaderType } from '../../type-map.js';
 import { functionTypeOf } from '../function-types.js';
 import { pushDiag } from '../push-diag.js';
+import { getNameOfDeclaration } from 'typescript/ast/utils';
 import { argumentSitesOf } from '../../syntax/written-arguments.js';
 import { declaredFunctionName, type DeclaredFunction } from '../declared-function.js';
+import { stageCallOfFunction } from '../../stage-call.js';
 
 export function arrayLengthParameters(decl: DeclaredFunction): TypeParameterDeclaration[] {
   const used = new Set<string>();
@@ -31,8 +45,19 @@ export function arrayLengthParameters(decl: DeclaredFunction): TypeParameterDecl
   return decl.typeParameters?.filter((parameter) => used.has(parameter.name.text)) ?? [];
 }
 
+const namedBy = (name: Node | undefined): Identifier | undefined =>
+  name !== undefined && isIdentifier(name) ? name : undefined;
+
+function shownName(decl: SignatureDeclaration): string {
+  const held =
+    isFunctionDeclaration(decl) || stageCallOfFunction(decl) !== undefined
+      ? declaredFunctionName(decl as DeclaredFunction)
+      : namedBy(getNameOfDeclaration(decl));
+  return held?.text ?? 'this function';
+}
+
 export function typeArgumentsFor(
-  decl: DeclaredFunction,
+  decl: SignatureDeclaration,
   order: readonly string[],
   node: Expression,
   argTypes: readonly (ShaderType | undefined)[],
@@ -42,9 +67,9 @@ export function typeArgumentsFor(
     number,
     { readonly params: readonly ShaderType[]; readonly ret: ShaderType }
   > = new Map(),
+  shown: string = shownName(decl),
 ): Map<string, ShaderType> | undefined {
   if (order.length === 0) return new Map();
-  const shown = declaredFunctionName(decl)?.text ?? 'this function';
   const out = new Map<string, ShaderType>();
   const written = isCallExpression(node) ? (node.typeArguments ?? []) : [];
   if (written.length > 0) {

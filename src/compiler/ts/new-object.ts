@@ -38,6 +38,7 @@ import { getCombinedModifierFlags } from 'typescript/ast/utils';
 import type { ShaderType } from '../../core/ir/types.js';
 import { optionalInner } from './optional.js';
 import { isArrayConstructorExpression } from './lower/array-constructor/form.js';
+import { callsArrayMethod } from './array-receiver.js';
 import { Reader, eachOwn, isPropertyName } from './source-types.js';
 import { membersNamed } from './source-types/members.js';
 import { elementType } from './source-types/element-type.js';
@@ -95,14 +96,14 @@ export function newObject(e: Expression, reader: Reader): boolean {
   if (
     callee.name.text === 'slice' &&
     x.arguments.length === 0 &&
-    membersNamed('slice', sf).length === 0
+    callsArrayMethod(callee, reader)
   ) {
     const t = reader.lowered?.(x);
     if (t?.kind === 'array') return !isObjectType(t.elem);
     const elem = elementType(reader.typeOf(callee.expression));
     return elem !== undefined && !writesAnObject(elem, sf);
   }
-  if (callee.name.text === 'map') {
+  if (callee.name.text === 'map' && callsArrayMethod(callee, reader)) {
     const t = reader.lowered?.(x);
     if (t?.kind === 'array') return !isObjectType(t.elem);
     const f = x.arguments[0] === undefined ? undefined : bare(x.arguments[0]);
@@ -189,6 +190,7 @@ function builtLocal(id: Identifier, fn: FunctionLikeDeclaration, reader: Reader)
   if (
     d === undefined ||
     !isVariableDeclaration(d) ||
+    !declaredIn(d, fn.body!) ||
     d.initializer === undefined ||
     !newObject(d.initializer, reader)
   )
@@ -208,6 +210,11 @@ function builtLocal(id: Identifier, fn: FunctionLikeDeclaration, reader: Reader)
   };
   walk(fn.body!);
   return kept;
+}
+
+function declaredIn(d: Node, body: Node): boolean {
+  for (let at = d.parent; at !== undefined; at = at.parent) if (at === body) return true;
+  return false;
 }
 
 export function returnsItsParameter(callee: FunctionDeclaration): number | undefined {

@@ -44,7 +44,7 @@ import {
   loopsAround,
   within,
 } from './source-types.js';
-import { isPlainPlace, membersNamed } from './source-types/members.js';
+import { isPlainPlace } from './source-types/members.js';
 import {
   type Fn,
   type Step,
@@ -57,6 +57,7 @@ import {
 } from './object-share/uses.js';
 import { ARRAY_MUTATORS, bare, fileFunction, rootOf } from './object-reference/places.js';
 import { isShorthandProperty } from './syntax/shorthand-property.js';
+import { callsArrayMethod } from './array-receiver.js';
 
 export interface SharedObject {
   readonly node: Node;
@@ -182,7 +183,7 @@ export function sharedObjects(
       } else if (
         isPropertyAccessExpression(n.expression) &&
         ARRAY_MUTATORS.has(n.expression.name.text) &&
-        membersNamed(n.expression.name.text, sourceFile).length === 0
+        callsArrayMethod(n.expression, reader)
       ) {
         for (const a of n.arguments) store(a);
         if (n.expression.name.text === 'fill' && n.arguments[0] !== undefined) {

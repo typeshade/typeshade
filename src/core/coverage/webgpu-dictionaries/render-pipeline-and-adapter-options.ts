@@ -68,9 +68,9 @@ export const RENDER_PIPELINE_AND_ADAPTER_OPTIONS_ROWS: readonly Row[] = [
     name: '`GPURequestAdapterOptions.featureLevel`',
     covers: ['GPURequestAdapterOptions.featureLevel'],
     evidence:
-      'src/runtime/runtime/request-own-device.ts#requestOwnDevice~"requestAdapter()"; src/runtime/runtime.ts#RuntimeOptions',
+      'src/core/host-entry/request-device.ts#requestCallDevice~"requestAdapter()"; src/runtime/device/types.ts#DeviceOptions',
     webgpu: andGap(
-      raw('createRuntime({ device })', 'the host requests its own adapter and passes the device'),
+      raw('createDevice({ device })', 'the host requests its own adapter and passes the device'),
       8,
       'requestAdapter() takes no options; featureLevel has no typed spelling',
       639,
@@ -83,15 +83,15 @@ export const RENDER_PIPELINE_AND_ADAPTER_OPTIONS_ROWS: readonly Row[] = [
     name: '`GPURequestAdapterOptions.powerPreference`',
     covers: ['GPURequestAdapterOptions.powerPreference'],
     evidence:
-      'src/runtime/runtime/request-own-device.ts#requestOwnDevice~"requestAdapter()"; node_modules/@typescript/typescript-<platform>/lib/lib.dom.d.ts:3216',
+      'src/core/host-entry/request-device.ts#requestCallDevice~"requestAdapter()"; node_modules/@typescript/typescript-<platform>/lib/lib.dom.d.ts:3216',
     webgpu: andGap(
-      raw('createRuntime({ device })', 'the host requests its own adapter and passes the device'),
+      raw('createDevice({ device })', 'the host requests its own adapter and passes the device'),
       8,
       'requestAdapter() takes no options (src/runtime/runtime.ts:644); powerPreference has no typed spelling',
       639,
     ),
     webgl2: andGap(
-      raw('createRuntime({ device })', 'the host sets powerPreference on its own context'),
+      raw('createDevice({ device })', 'the host sets powerPreference on its own context'),
       8,
       'the power preference is a context attribute the host sets (table D)',
       639,
@@ -103,9 +103,9 @@ export const RENDER_PIPELINE_AND_ADAPTER_OPTIONS_ROWS: readonly Row[] = [
     name: '`GPURequestAdapterOptions.forceFallbackAdapter`',
     covers: ['GPURequestAdapterOptions.forceFallbackAdapter'],
     evidence:
-      'src/runtime/runtime/request-own-device.ts#requestOwnDevice~"requestAdapter()"; src/runtime/runtime.ts#RuntimeOptions',
+      'src/core/host-entry/request-device.ts#requestCallDevice~"requestAdapter()"; src/runtime/device/types.ts#DeviceOptions',
     webgpu: andGap(
-      raw('createRuntime({ device })', 'the host requests its own adapter and passes the device'),
+      raw('createDevice({ device })', 'the host requests its own adapter and passes the device'),
       8,
       'requestAdapter() takes no options; forceFallbackAdapter has no typed spelling',
       639,
@@ -118,16 +118,16 @@ export const RENDER_PIPELINE_AND_ADAPTER_OPTIONS_ROWS: readonly Row[] = [
     name: '`GPURequestAdapterOptions.xrCompatible`',
     covers: ['GPURequestAdapterOptions.xrCompatible'],
     evidence:
-      'src/runtime/runtime/request-own-device.ts#requestOwnDevice~"requestAdapter()"; node_modules/@typescript/typescript-<platform>/lib/lib.dom.d.ts:3210-3221',
+      'src/core/host-entry/request-device.ts#requestCallDevice~"requestAdapter()"; node_modules/@typescript/typescript-<platform>/lib/lib.dom.d.ts:3210-3221',
     webgpu: andGap(
-      raw('createRuntime({ device })', 'the host requests its own adapter and passes the device'),
+      raw('createDevice({ device })', 'the host requests its own adapter and passes the device'),
       8,
       'requestAdapter() takes no options; xrCompatible has no typed spelling',
       639,
     ),
     webgl2: andGap(
       raw(
-        'createRuntime({ device })',
+        'createDevice({ device })',
         'the host sets xrCompatible on its own context and passes it in',
       ),
       8,

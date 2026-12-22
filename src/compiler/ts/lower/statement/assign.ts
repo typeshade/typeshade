@@ -1,6 +1,7 @@
 import { noteStoredType } from '../../use-inference.js';
 import { noteAssignedTag } from '../../union/assigned.js';
-import { assignedReadings, declaredWithoutType } from '../../abstract-const.js';
+import { declaredWithoutType } from '../../abstract-const.js';
+import { assignedReadings } from '../../abstract-const/assigned-readings.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import type { ArrayLiteralExpression, Expression, SourceFile } from 'typescript/ast';
 import {

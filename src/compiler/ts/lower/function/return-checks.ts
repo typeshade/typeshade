@@ -10,10 +10,16 @@ import {
   isVariableDeclaration,
 } from 'typescript/ast/is';
 import type { Expr, FuncDecl, Stmt } from '../../../../core/ir/nodes.js';
+import type { ShaderType } from '../../../../core/ir/types.js';
 import type { SourceSpan } from '../../../../core/ir/span.js';
 import { authorTypeText } from '../../context.js';
 import type { FunctionNode } from '../function-signature/workgroup.js';
 import type { CaptureBinding } from '../local-functions/captures.js';
+
+export const twoResultTypesText = (shown: string, first: ShaderType, other: ShaderType): string =>
+  `Function "${shown}" returns ${authorTypeText(first)} at its first "return" and ` +
+  `${authorTypeText(other)} at another; a function returns one type ` +
+  `(Rule 8.19): make them agree, or write the return type.`;
 
 export function decidedResultMismatch(
   node: FunctionNode,

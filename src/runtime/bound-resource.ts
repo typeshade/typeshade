@@ -13,7 +13,7 @@ export function boundResource(
 ): RhiBindResource | undefined {
   const storage = binding.resource.storageFormat !== undefined;
   if (v instanceof TextureImpl) {
-    refuseTextureOfOtherDevice(where, v, device?.native, true);
+    refuseTextureOfOtherDevice(where, v, device?.native);
     return oneMip(where, storage ? v : undefined, { view: v.rhiView() });
   }
   if (v instanceof TextureViewImpl) {

@@ -140,7 +140,6 @@ const DECLARED_HATCHES: readonly {
 }[] = [
   { hatch: 'Frame.encoder', file: 'src/runtime/runtime.ts', anchor: 'readonly encoder: object;' },
   { hatch: 'RenderPass.raw', file: 'src/runtime/runtime.ts', anchor: 'readonly raw: object;' },
-  { hatch: 'Runtime.device', file: 'src/runtime/runtime.ts', anchor: 'readonly device: D;' },
   {
     hatch: 'Device.native',
     file: 'src/runtime/device/types.ts',
@@ -152,14 +151,9 @@ const DECLARED_HATCHES: readonly {
     anchor: "submit(...encoders: readonly object[]): ReturnType<Frame['submit']>;",
   },
   {
-    hatch: 'createRuntime({ device })',
-    file: 'src/runtime/runtime.ts',
-    anchor: 'readonly device?: D | undefined;',
-  },
-  {
-    hatch: 'Runtime.submit(…encoders)',
-    file: 'src/runtime/runtime.ts',
-    anchor: "submit(...encoders: readonly object[]): ReturnType<Frame['submit']>;",
+    hatch: 'createDevice({ device })',
+    file: 'src/runtime/device/types.ts',
+    anchor: 'readonly device: object;',
   },
   {
     hatch: 'Texture.texture',
@@ -612,7 +606,7 @@ describe('each check sees a failure', () => {
   it('hatch-list reports a rule text that lists one hatch fewer (Rule 11.17)', () => {
     const doctored: Context = {
       ...ctx,
-      rule1117: without(ctx.rule1117, '`Runtime.device`, '),
+      rule1117: without(ctx.rule1117, '`Device.native`, '),
     };
     says(checkHatchList(doctored), 'differs from the names Rule 11.17 lists');
   });
@@ -1080,13 +1074,18 @@ describe('each check sees a failure', () => {
   it('hatchSites names the owner and the member of each dotted hatch (Rule 11.17)', () => {
     const sites = hatchSites(readFileSync(join(REPO, 'src/runtime/runtime.ts'), 'utf8'));
     const pairs = sites.map((site) => `${site.owner}.${site.member}`);
-    for (const pair of ['Frame.encoder', 'RenderPass.raw', 'Runtime.device', 'Runtime.submit']) {
+    for (const pair of ['Frame.encoder', 'RenderPass.raw']) {
       expect(pairs, `no hatch site names ${pair}`).toContain(pair);
     }
+    const device = hatchSites(readFileSync(join(REPO, 'src/runtime/device/types.ts'), 'utf8'));
     expect(
-      sites.some((site) => site.member === 'device' && site.ownerDoc.includes('createRuntime')),
-      'no hatch site documents createRuntime({ device })',
+      device.some((site) => site.member === 'device' && site.ownerDoc.includes('createDevice')),
+      'no hatch site documents createDevice({ device })',
     ).toBe(true);
+    expect(
+      device.map((site) => `${site.owner}.${site.member}`),
+      'no hatch site names Device.native',
+    ).toContain('Device.native');
   });
 
   it('sub-gaps reports a sub-gap with no note', () => {
@@ -1501,7 +1500,7 @@ describe('each check sees a failure', () => {
     ];
     const doctoredCtx: Context = {
       ...ctx,
-      rule1117: without(ctx.rule1117, '`Runtime.device`, '),
+      rule1117: without(ctx.rule1117, '`Device.native`, '),
       hatchDocs: new Map([...ctx.hatchDocs].filter(([hatch]) => hatch !== 'Frame.encoder')),
     };
 

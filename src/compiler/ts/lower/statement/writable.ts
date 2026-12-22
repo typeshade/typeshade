@@ -15,6 +15,7 @@ import {
   LoweringScope,
   authorTypeText,
   readOnlyPhrase,
+  refusesWrite,
   writableRemedy,
   writeRules,
 } from '../../context.js';
@@ -179,8 +180,8 @@ export function checkRootMutable(
     pushDiag(diagnostics, sourceFile, node, promised, TS_CODES.CONST_ASSIGN);
     return false;
   }
-  if (!rules.mutable) {
-    const through = into || !isIdentifier(unwrapParens(node));
+  const through = into || !isIdentifier(unwrapParens(node));
+  if (refusesWrite(rules, through)) {
     if (through && rules.toVar !== undefined) {
       rules.toVar();
       binding.capture?.byRef();

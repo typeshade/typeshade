@@ -20,7 +20,8 @@ import {
 import { TS_CODES, type TsCode } from '../../codes.js';
 import { declarationOf } from '../closures.js';
 import { makeDiagnostic } from '../../diagnostic.js';
-import { membersNamed } from '../../source-types/members.js';
+import { Reader } from '../../source-types.js';
+import { callsArrayMethod } from '../../array-receiver.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { isShorthandProperty } from '../../syntax/shorthand-property.js';
 
@@ -152,7 +153,7 @@ export function fillValueUsed(
 ): boolean {
   const callee = call.expression;
   if (!isPropertyAccessExpression(callee) || callee.name.text !== 'fill') return false;
-  if (membersNamed('fill', sourceFile).length > 0) return false;
+  if (!callsArrayMethod(callee, new Reader(sourceFile))) return false;
   let at: Node = call;
   while (isParenthesizedExpression(at.parent)) at = at.parent;
   if (isExpressionStatement(at.parent) || isArrowFunction(at.parent)) return false;

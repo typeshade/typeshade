@@ -51,9 +51,9 @@ function view(): string {
 }
 
 const PRELUDE = `import mesh from './mesh.shade.ts';
-import type { BindingsOf, Frame, Pack, RenderPass, Runtime, Texture, Sampler } from ${JSON.stringify(RUNTIME)};
+import type { BindingsOf, Device, Frame, Pack, RenderPass, Texture, Sampler } from ${JSON.stringify(RUNTIME)};
 import { array } from ${JSON.stringify(RUNTIME)};
-declare const rt: Runtime;
+declare const device: Device;
 declare const pass: RenderPass;
 declare const frame: Frame;
 declare const tex: Texture;
@@ -61,16 +61,16 @@ declare const smp: Sampler;
 const viewProj = new Float32Array(16);
 `;
 
-const RENDER = `  const draw = await rt.load(mesh).render({ vertex: 'vs', fragment: 'fs' });`;
+const RENDER = `  const draw = await device.load(mesh).render({ vertex: 'vs', fragment: 'fs' });`;
 const BINDINGS = `{ view: { viewProj, time: 1 }, tint: [1, 1, 1, 1], cells: new Float32Array(6), albedo: tex, samp: smp }`;
 const BODIES = {
   accepted: `${RENDER}
   pass.draw(draw, ${BINDINGS}, { count: 3 });
   pass.draw(draw, { view: { viewProj, time: 1 }, tint: new Float32Array(4), cells: array(new Float32Array(6)), albedo: tex, samp: smp }, { count: 3 });
-  const grow = await rt.load(mesh).compute('grow');
+  const grow = await device.load(mesh).compute('grow');
   frame.dispatch(grow, { heights: new Float32Array(64) }, 1);
   grow.dispatch(frame.encoder, { heights: array(new Float32Array(64)) }, 1);
-  const depth = await rt.load(mesh).render({ vertex: 'vs', fragment: null });
+  const depth = await device.load(mesh).render({ vertex: 'vs', fragment: null });
   pass.draw(depth, { view: { viewProj, time: 1 }, cells: new Float32Array(6) }, { count: 3 });
   const named: BindingsOf<typeof mesh, 'grow'> = { heights: new Float32Array(1) };
   void named;`,
@@ -84,13 +84,13 @@ const BODIES = {
   pass.draw(draw, { view: { viewProj }, tint: [1, 1, 1, 1], cells: new Float32Array(6), albedo: tex, samp: smp }, { count: 3 });`,
   shortVector: `${RENDER}
   pass.draw(draw, { view: { viewProj, time: 1 }, tint: [1, 1, 1], cells: new Float32Array(6), albedo: tex, samp: smp }, { count: 3 });`,
-  unknownEntry: `  const p = rt.load(mesh);
+  unknownEntry: `  const p = device.load(mesh);
   await p.compute('grwo');
   await p.render({ vertex: 'vs', fragment: 'frag' });`,
   untyped: `  const untyped = mesh as Pack;
-  const draw = await rt.load(untyped).render();
+  const draw = await device.load(untyped).render();
   pass.draw(draw, { anything: 1 }, { count: 3 });
-  frame.dispatch(await rt.load(untyped).compute(), { at: 'all' }, 1);`,
+  frame.dispatch(await device.load(untyped).compute(), { at: 'all' }, 1);`,
 };
 type Case = keyof typeof BODIES;
 const checked = new Map<Case, string[]>();

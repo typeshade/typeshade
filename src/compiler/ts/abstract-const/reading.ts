@@ -8,6 +8,8 @@ export interface Reading {
   readonly unknown?: boolean;
   readonly unproven?: boolean;
   readonly congruent?: boolean;
+  readonly incongruent?: boolean;
+  readonly bits?: number;
   readonly signed?: boolean;
   readonly agreeing?: boolean;
   readonly bound?: number;
@@ -18,6 +20,7 @@ export interface Reading {
 export const UNKNOWN: Reading = { u32: NaN, ts: NaN, tree: false, unknown: true, picks: [] };
 export const UNPROVEN: Reading = { u32: NaN, ts: NaN, tree: true, unproven: true, picks: [] };
 export const CONGRUENT: Reading = { ...UNPROVEN, congruent: true };
+export const INCONGRUENT: Reading = { ...UNPROVEN, incongruent: true };
 export const AGREEING: Reading = { u32: NaN, ts: NaN, tree: true, agreeing: true, picks: [] };
 
 export const exactSigned = (x: Reading): boolean => x.signed === true && x.u32 === x.ts;
@@ -44,11 +47,36 @@ export function readingValue(x: Reading): string {
   if (x.congruent === true) return 'c';
   if (x.agreeing === true) return `a${String(x.bound ?? '')}`;
   const kind = x.signed === true ? 's' : x.tree ? 1 : 0;
-  return x.unknown ? '?' : x.unproven ? '!' : `${String(x.u32)}:${String(x.ts)}:${kind}`;
+  return x.unknown
+    ? '?'
+    : x.unproven
+      ? `!${x.incongruent === true ? 'x' : ''}${String(x.bits ?? '')}`
+      : `${String(x.u32)}:${String(x.ts)}:${kind}`;
 }
 
 export function readingKey(x: Reading): string {
   return `${readingValue(x)}|${x.picks.map(([d, v]) => `${String(d.pos)}.${String(d.end)}=${v}`).join(',')}`;
+}
+
+export const widthOf = (x: Reading): number | undefined =>
+  x.incongruent === true || x.unknown === true || x.congruent === true
+    ? undefined
+    : x.unproven === true
+      ? x.bits
+      : x.agreeing === true
+        ? x.bound === undefined
+          ? undefined
+          : Math.ceil(Math.log2(x.bound + 1))
+        : Number.isFinite(x.ts)
+          ? Math.ceil(Math.log2(Math.abs(x.ts) + 1))
+          : undefined;
+
+function widestUnproven(xs: readonly Reading[]): Reading {
+  if (xs.some((x) => x.incongruent === true)) return INCONGRUENT;
+  const widths = xs.map(widthOf);
+  return widths.every((w) => w !== undefined)
+    ? { ...UNPROVEN, bits: Math.max(...widths) }
+    : UNPROVEN;
 }
 
 export function boundedReadings(xs: readonly Reading[]): Reading[] {
@@ -66,7 +94,7 @@ export function boundedReadings(xs: readonly Reading[]): Reading[] {
     }
     out.push(x);
   }
-  if (over) out.push(xs.some((x) => x.tree) ? UNPROVEN : UNKNOWN);
+  if (over) out.push(xs.some((x) => x.tree) ? widestUnproven(xs) : UNKNOWN);
   return out;
 }
 

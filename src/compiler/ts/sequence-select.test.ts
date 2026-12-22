@@ -86,7 +86,7 @@ describe('an explicit select evaluates f, t, c in the order written', () => {
   it('B: both arms run, two calls in each target', () => {
     const r = bothTake(B).result;
     expect(r.wgsl!.match(/Rng_next\(&rng\)/g)).toHaveLength(2);
-    expect(r.glsl!.fragment.match(/Rng_next\(rng\)/g)).toHaveLength(2);
+    expect(r.glsl!.fragment.match(/Rng_next_fs_rng\(\)(?! \{)/g)).toHaveLength(2);
     near(agree(B, [[0.5, 0.25]]), [a!, 0, 0, 1]);
     near(agree(B, [[0.5, 0.75]]), [b!, 0, 0, 1]);
   });
@@ -146,7 +146,7 @@ describe('what stays as it is', () => {
     const r = bothTake(src).result;
     expect(r.wgsl).toContain('  if ((v.present == false)) {\n    let _seq0 = Rng_next(&rng);');
     expect(r.glsl!.fragment).toContain(
-      '  if ((v.present == false)) {\n    float _seq0 = Rng_next(rng);',
+      '  if ((v.present == false)) {\n    float _seq0 = Rng_next_fs_rng();',
     );
     near(agree(src, [[0.5, 0.75]]), [0.75, 0, 0, 1]);
     near(agree(src, [[0.5, 0.25]]), [a!, 0, 0, 1]);

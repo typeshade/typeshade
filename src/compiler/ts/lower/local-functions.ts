@@ -27,6 +27,7 @@ import { parseReturnType } from './function-signature.js';
 import { parseParams } from './function-signature/parameters.js';
 import { declarationOf, functionAround } from './closures.js';
 import { functionParams } from './function-types.js';
+import { isGenericLocal } from './local-functions/generic-copies.js';
 import { markLocalDefaults, recordParamDefaults } from './param-defaults.js';
 import {
   declaresFunction,
@@ -147,7 +148,9 @@ export function collectLocalFunctions(
       ownerName,
       decl,
       infers,
-      ...(fnAt.size > 0 || takesWidthCopies(node) ? { takesFunctions: fnAt } : {}),
+      ...(fnAt.size > 0 || takesWidthCopies(node) || isGenericLocal(node)
+        ? { takesFunctions: fnAt }
+        : {}),
     });
   }
   return out;

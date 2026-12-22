@@ -6,6 +6,7 @@ import {
   isExpressionWithTypeArguments,
   isHeritageClause,
   isInterfaceDeclaration,
+  isPartOfTypeNode,
   isPropertyAccessExpression,
   isQualifiedName,
   isTypeAliasDeclaration,
@@ -43,7 +44,7 @@ export const TOKEN_TYPE_OF_KIND: Readonly<Record<SymbolTokenKind, TypeshadeSeman
   enumMember: 'variable',
   property: 'property',
   function: 'function',
-  method: 'property',
+  method: 'function',
 };
 
 const KIND_OF_DECLARATION: Readonly<Partial<Record<SyntaxKind, SymbolTokenKind>>> = {
@@ -98,10 +99,20 @@ function inTypePosition(identifier: Node): boolean {
   );
 }
 
+function isValueName(identifier: Node): boolean {
+  return (
+    !isTypeAliasDeclaration(identifier.parent) &&
+    !isExportSpecifier(identifier.parent) &&
+    !isPartOfTypeNode(identifier)
+  );
+}
+
 function kindOfFlags(flags: SymbolFlags, identifier: Node): SymbolTokenKind | undefined {
   if (flags & SymbolFlags.Class) return 'class';
   if (flags & SymbolFlags.Enum) return 'enum';
-  if (flags & SymbolFlags.TypeAlias) return 'type';
+  if (flags & SymbolFlags.TypeAlias) {
+    return flags & SymbolFlags.Function && isValueName(identifier) ? 'function' : 'type';
+  }
   if (flags & SymbolFlags.Interface) return inTypePosition(identifier) ? 'interface' : undefined;
   if (flags & SymbolFlags.TypeParameter) return 'typeParameter';
   return undefined;

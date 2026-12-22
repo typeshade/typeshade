@@ -1,10 +1,12 @@
 import { getJSDocTags, getTextOfJSDocComment } from 'typescript/ast';
 import type {
   FunctionDeclaration,
+  Identifier,
   JSDoc,
   JSDocComment,
   JSDocLink,
   JSDocTag,
+  MethodSignatureDeclaration,
   Node,
   SourceFile,
 } from 'typescript/ast';
@@ -24,9 +26,11 @@ export interface DeclaredLink {
   readonly text: string;
 }
 
+export type DeclaredNode = FunctionDeclaration | MethodSignatureDeclaration;
+
 export interface DeclaredDoc {
   readonly name: string;
-  readonly node: FunctionDeclaration;
+  readonly node: DeclaredNode;
   readonly summary: string;
   readonly typeParams: readonly { readonly name: string; readonly text: string }[];
   readonly params: readonly { readonly name: string; readonly text: string }[];
@@ -53,7 +57,7 @@ export function seeLinksOf(node: Node): DeclaredLink[] {
   return getJSDocTags(node).filter(isJSDocSeeTag).flatMap(seeLinks);
 }
 
-export function docOfDeclaration(node: FunctionDeclaration): DeclaredDoc {
+export function docOfDeclaration(node: DeclaredNode): DeclaredDoc {
   const tags = getJSDocTags(node);
   const named = (tag: JSDocTag): { name: string; text: string } => {
     const [name = '', ...rest] = readText(tag.comment).split(/\s+/);
@@ -63,7 +67,7 @@ export function docOfDeclaration(node: FunctionDeclaration): DeclaredDoc {
   const single = (tagName: string): JSDocTag | undefined =>
     tags.find((t) => t.tagName.text === tagName);
   return {
-    name: node.name!.text,
+    name: (node.name as Identifier).text,
     node,
     summary: readText(summaryOf),
     typeParams: tags.filter((t) => t.tagName.text === 'typeParam').map(named),

@@ -18,11 +18,11 @@ export const CONTEXT_AND_EXTENSION_DISCOVERY_ROWS: readonly Row[] = [
       'webgl:WebGLRenderingContextBase.getContextAttributes',
     ],
     evidence:
-      'src/runtime/runtime.ts#RuntimeOptions; src/core/gl-context.ts#makeGlContext; src/runtime/host/draw.ts#painterFor~"const gl = canvas.getContext("|painterFor~"antialias: false"',
-    note: "the runtime makes a plain context, or takes the host's context through createRuntime({ device }); the call layer makes an opaque, non-antialiased one",
+      'src/runtime/device/types.ts#DeviceOptions; src/core/gl-context.ts#makeGlContext; src/runtime/host/draw.ts#painterFor~"const gl = canvas.getContext("|painterFor~"antialias: false"',
+    note: "a Device uses the call layer's shared context, made with the browser defaults, or the host's context through createDevice({ device }); a draw of the call layer on a canvas makes an opaque, non-antialiased one",
     webgpu: andGap(
       raw(
-        'createRuntime({ device })',
+        'createDevice({ device })',
         'GPUCanvasConfiguration: the host configures its canvas context with its own device; also: typed (opaque, Rule 8.24)',
       ),
       8,
@@ -30,9 +30,9 @@ export const CONTEXT_AND_EXTENSION_DISCOVERY_ROWS: readonly Row[] = [
       639,
     ),
     webgl2: andGap(
-      raw('createRuntime({ device })', 'the host makes its own context and passes it in'),
+      raw('createDevice({ device })', 'the host makes its own context and passes it in'),
       8,
-      'the context attributes have no typed form; the runtime makes its own context with the browser defaults (src/core/gl-context.ts:18)',
+      'the context attributes have no typed form; the call layer makes its shared context with the browser defaults (src/core/gl-context.ts:26)',
       639,
     ),
   },
@@ -47,7 +47,7 @@ export const CONTEXT_AND_EXTENSION_DISCOVERY_ROWS: readonly Row[] = [
     webgpu: na('no WebGPU form: the canvas texture is new each frame'),
     webgl2: andGap(
       raw(
-        'createRuntime({ device })',
+        'createDevice({ device })',
         "the host's own context is the raw route; also: typed in effect (load: 'load' starts from what the screen shows, surface §69)",
       ),
       11,
@@ -65,16 +65,16 @@ export const CONTEXT_AND_EXTENSION_DISCOVERY_ROWS: readonly Row[] = [
       'webgl:WEBGL_lose_context.loseContext',
       'webgl:WEBGL_lose_context.restoreContext',
     ],
-    evidence: 'src/rhi/webgl2.ts#GlDevice.destroy (destroy loses the context the runtime made)',
-    note: 'rt.destroy() loses the context it made; no typed loss handling on either tier',
+    evidence: 'src/runtime/gl.ts#GlRuntimeImpl.destroy; src/core/gl-context.ts#glContext',
+    note: "device.dispose() loses no WebGL2 context: a Device uses the call layer's shared one or the host's; no typed loss handling on either tier",
     webgpu: andGap(
-      raw('Runtime.device', 'GPUDevice.lost, reached through the device'),
+      raw('Device.native', 'GPUDevice.lost, reached through the device'),
       8,
       'typed loss handling: no typed form for a lost device',
       639,
     ),
     webgl2: andGap(
-      raw('Runtime.device', 'the host loses or restores its context through rt.device'),
+      raw('Device.native', 'the host loses or restores its context through device.native'),
       8,
       'typed loss handling: no typed form for a lost or restored context',
       639,
@@ -96,7 +96,7 @@ export const CONTEXT_AND_EXTENSION_DISCOVERY_ROWS: readonly Row[] = [
       'reflect().requiredFeatures, Rule 10.2',
     ),
     webgl2: andGap(
-      raw('Runtime.device', 'also: typed for EXT_color_buffer_float'),
+      raw('Device.native', 'also: typed for EXT_color_buffer_float'),
       8,
       'every extension except EXT_color_buffer_float has no typed spelling; each has its own row of this table',
       639,

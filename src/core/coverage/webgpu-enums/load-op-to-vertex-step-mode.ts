@@ -53,19 +53,16 @@ export const LOAD_OP_TO_VERTEX_STEP_MODE_ROWS: readonly Row[] = [
     name: '`GPUPowerPreference`',
     covers: ['GPUPowerPreference'],
     evidence:
-      'src/runtime/runtime/request-own-device.ts#requestOwnDevice~"requestAdapter"; node_modules/@typescript/typescript-<platform>/lib/lib.dom.d.ts:3216',
+      'src/core/host-entry/request-device.ts#requestCallDevice~"requestAdapter"; node_modules/@typescript/typescript-<platform>/lib/lib.dom.d.ts:3216',
     note: '2 members. requestAdapter() takes no options; WebGL2 context attribute powerPreference',
     webgpu: andGap(
-      raw(
-        'createRuntime({ device })',
-        'the host requests its own adapter and passes the device in',
-      ),
+      raw('createDevice({ device })', 'the host requests its own adapter and passes the device in'),
       8,
       'requestAdapter() takes no options (src/runtime/runtime.ts:644); powerPreference has no typed spelling',
       639,
     ),
     webgl2: andGap(
-      raw('createRuntime({ device })', 'the host sets powerPreference on its own context'),
+      raw('createDevice({ device })', 'the host sets powerPreference on its own context'),
       8,
       'the power preference is a context attribute the host sets (table D)',
       639,
@@ -92,11 +89,11 @@ export const LOAD_OP_TO_VERTEX_STEP_MODE_ROWS: readonly Row[] = [
     name: '`GPUQueryType`',
     covers: ['GPUQueryType'],
     evidence:
-      'node_modules/@webgpu/types/dist/index.d.ts:361; src/runtime/runtime.ts#SubmitResult|Runtime.info; src/runtime/gl.ts#GlFrameImpl.record|GlFrameImpl.submit',
+      'node_modules/@webgpu/types/dist/index.d.ts:361; src/runtime/runtime.ts#SubmitResult; src/runtime/device/types.ts#Device.info; src/runtime/gl.ts#GlFrameImpl.record|GlFrameImpl.submit',
     note: '2 members.',
     webgpu: andGap(
       raw(
-        'Runtime.device',
+        'Device.native',
         'the host makes a query set of either type on the runtime device, and its own pass uses it',
       ),
       4,

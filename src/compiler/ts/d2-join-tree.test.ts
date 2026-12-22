@@ -205,9 +205,9 @@ describe('issue 1371: a refusal the pull replaces, and a nested shift that pulls
     editedAndChecked(source, `f32((${SHIFT}) / 2)`, `f32(i32(${SHIFT}) / 2)`);
   });
 
-  it('a quotient by a typed u32 is refused at / with the u32 edit', () => {
+  it('a quotient by a typed u32 under f32() is refused at / with no truncating edit (#1446)', () => {
     const source = program(`${TREE}t = c; return f32((${SHIFT}) / vi);`);
-    bothRefuse(source, 'TS8003', refused(SHIFT, '/', 'u32'));
+    bothRefuse(source, 'TS8003', refused(SHIFT, '/', 'u32').replace(/ Write .*$/, ''));
   });
 
   it('a product of the shifted number names the bits and the TypeScript value', () => {
