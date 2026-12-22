@@ -194,13 +194,46 @@ describe('a Map or a Set read outside the body of a loop (issues #2702 and #2735
   });
 
   it.each([
-    ['its bound', 'for (let i: u32 = 0; i < s.size; i++) { out[i] = 1.; }'],
-    ['a statement before it', `const n = s.size; ${fill}`],
-  ])('runs a loop on the CPU tier whose Set an earlier loop adds to, read in %s', (_name, last) => {
-    expect(planOf(`  for (let i: u32 = 0; i < 3; i++) { s.add(i); }\n  ${last}`)).toEqual({
-      noGpu:
-        'the range of a loop after loop 1 reads the Set "s", which that loop adds to, and the ' +
+    [
+      'its bound',
+      'for (let i: u32 = 0; i < s.size; i++) { out[i] = 1.; }',
+      'the range of a loop after loop 1 reads the Set "s", which that loop adds to, and the ' +
         'call computes a range before it dispatches',
+    ],
+    [
+      'a statement before it',
+      `const n = s.size; ${fill}`,
+      'a statement after loop 1 reads the Set "s", which that loop adds to, and the call uploads ' +
+        'a collection for the loops alone',
+    ],
+  ])(
+    'runs a loop on the CPU tier whose Set an earlier loop adds to, read in %s',
+    (_name, last, noGpu) => {
+      expect(planOf(`  for (let i: u32 = 0; i < 3; i++) { s.add(i); }\n  ${last}`)).toEqual({
+        noGpu,
+      });
+    },
+  );
+
+  it.each([
+    ['directly', 's.size'],
+    ['through a closure', 'size()'],
+  ])('runs a loop on the CPU tier that adds to the Set its condition reads %s', (_name, bound) => {
+    expect(
+      planOf(
+        `  const size = (): u32 => s.size;
+  for (let i: u32 = 0; i < ${bound}; i++) { s.add((i * 3 + 1) % 7); }`,
+      ),
+    ).toEqual({
+      noGpu:
+        'the condition of loop 1 reads the Set "s", which the loop adds to, and the call ' +
+        'computes a range before it dispatches',
     });
+  });
+
+  it('keeps a loop on the GPU that adds to the Set its start reads once', () => {
+    expect(
+      planOf('  for (let i: u32 = s.size; i < 6; i++) { s.add((i * 3 + 1) % 7); }'),
+    ).not.toHaveProperty('noGpu');
   });
 });

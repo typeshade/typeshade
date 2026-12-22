@@ -34,14 +34,20 @@ export function collectionReadGap(f: FuncDecl): string | undefined {
     const read = held.filter((c) => readsCollection(outside, c.name));
     const stale = read.find((c) => addedBy.has(c.name));
     if (stale !== undefined)
-      return `the range of a loop after loop ${addedBy.get(stale.name)!} reads ${stale.what}, which that loop adds to, and the call computes a range before it dispatches`;
+      return st.s === 'for'
+        ? `the range of a loop after loop ${addedBy.get(stale.name)!} reads ${stale.what}, which that loop adds to, and the call computes a range before it dispatches`
+        : `a statement after loop ${addedBy.get(stale.name)!} reads ${stale.what}, which that loop adds to, and the call uploads a collection for the loops alone`;
     if (st.s !== 'for') {
       if (read.length > 0)
         return `a statement before loop ${j + 1} reads ${read[0]!.what}, and the call uploads a collection for the loops alone`;
       continue;
     }
     j++;
-    for (const c of held) if (addsPerRun(st.body, c.name) !== 0) addedBy.set(c.name, j);
+    for (const c of held.filter((h) => addsPerRun(st.body, h.name) !== 0)) {
+      if (readsCollection([{ s: 'call', expr: st.cond }], c.name))
+        return `the condition of loop ${j} reads ${c.what}, which the loop adds to, and the call computes a range before it dispatches`;
+      addedBy.set(c.name, j);
+    }
   }
   return undefined;
 }
