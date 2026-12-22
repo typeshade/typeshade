@@ -7163,8 +7163,8 @@ checker cannot see is the compiler's to say too: an argument that may be a secon
 object (`TS8073`), two names of one object in one call (`TS8074`) and a local read before it is
 assigned (`TS8075`). The service shows these diagnostics with its own. A hover is the
 compiler's. On a parameter that the function writes it shows `(parameter) c: Cell`, then
-"The caller's object: this function writes it", that assigning to a field or an element changes
-the object the caller passed, and how WGSL and GLSL ES 3.00 take it. Signature help shows the
+"The caller's object: this function writes it", and that assigning to a field or an element changes
+the object the caller passed. Signature help shows the
 plain signature. The ambient library does not declare `inout<T>` and `out<T>`: a written type
 form is `TS8028` with the removal sentence, in the editor as in the compiler. The call site
 carries no mark. `src/compiler/ts/reference-parameters.test.ts` and
