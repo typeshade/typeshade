@@ -1,10 +1,16 @@
 import ts from 'typescript';
 import { declarationAt, type Scopes } from './scopes.js';
-import { testedNames } from './narrowing.js';
+import { testedNames, THIS } from './narrowing.js';
+
+interface Name {
+  readonly name: string;
+  readonly within: ts.Node;
+}
 
 export interface Typed {
   readonly type: ts.TypeNode;
-  readonly names: readonly { readonly name: string; readonly within: ts.Node }[];
+  readonly names: readonly Name[];
+  readonly from?: Typed | undefined;
 }
 
 export interface MemberRead {
@@ -68,8 +74,10 @@ export function memberReadsIn(sourceFile: ts.SourceFile, scopes: Scopes): readon
 
   const elementIn = (list: Typed | undefined): Typed | undefined => {
     const type = list && elementOf(list.type);
-    return type && { type, names: list.names };
+    return type && { type, names: [], from: list };
   };
+
+  const initial = new Map<ts.VariableDeclaration, Typed | undefined>();
 
   const variable = (d: ts.VariableDeclaration, at: ts.Node): Typed | undefined => {
     if (!ts.isIdentifier(d.name)) return undefined;
@@ -77,9 +85,10 @@ export function memberReadsIn(sourceFile: ts.SourceFile, scopes: Scopes): readon
     const holder = d.parent.parent;
     if (ts.isForOfStatement(holder) && holder.awaitModifier === undefined)
       return at.pos >= holder.statement.pos ? elementIn(typed(holder.expression)) : undefined;
-    return ts.isVariableStatement(holder) && d.initializer !== undefined && at.pos > d.end
-      ? typed(d.initializer)
-      : undefined;
+    if (!ts.isVariableStatement(holder) || d.initializer === undefined || at.pos <= d.end)
+      return undefined;
+    if (!initial.has(d)) initial.set(d, typed(d.initializer));
+    return initial.get(d);
   };
 
   const typed = (e: ts.Expression): Typed | undefined => {
@@ -94,15 +103,17 @@ export function memberReadsIn(sourceFile: ts.SourceFile, scopes: Scopes): readon
       if (e.expression.kind !== ts.SyntaxKind.ThisKeyword) return undefined;
       const owner = classOfThis(e);
       const type = owner && fieldOf(owner, e.name.text);
-      return type && { type, names: [{ name: e.name.text, within: outermostAround(owner) }] };
+      if (type === undefined || owner === undefined) return undefined;
+      const within = outermostAround(owner);
+      return { type, names: [e.name.text, THIS].map((name) => ({ name, within })) };
     }
     if (!ts.isIdentifier(e)) return undefined;
     const found = declarationAt(scopes, e.text, e, 'value');
     if (found === undefined || found === 'unclear') return undefined;
     const own = { name: e.text, within: outermostAround(found) };
     if (ts.isVariableDeclaration(found)) {
-      const of = variable(found, e);
-      return of && { type: of.type, names: [own, ...of.names] };
+      const from = variable(found, e);
+      return from && { type: from.type, names: [own], from };
     }
     const plain =
       ts.isParameter(found) &&
@@ -126,17 +137,33 @@ export function memberReadsIn(sourceFile: ts.SourceFile, scopes: Scopes): readon
       }
     }
     ts.forEachChild(at, visit);
+    if (ts.isVariableDeclaration(at) && at.initializer && ts.isVariableStatement(at.parent.parent))
+      initial.set(at, typed(at.initializer));
   };
   visit(sourceFile);
   return out;
 }
 
-export function narrowedIn(): (of: Typed) => boolean {
+export function narrowedIn(scopes: Scopes): (of: Typed) => boolean {
   const tested = new Map<ts.Node, ReadonlySet<string>>();
-  return ({ names }) =>
-    names.some(({ name, within }) => {
-      const known = tested.get(within) ?? testedNames(within);
-      tested.set(within, known);
-      return known.has(name);
-    });
+  const isAmbient = (callee: ts.Expression): boolean =>
+    ts.isIdentifier(callee) && declarationAt(scopes, callee.text, callee, 'value') === undefined;
+  const isTested = ({ name, within }: Name): boolean => {
+    const known = tested.get(within) ?? testedNames(within, isAmbient);
+    tested.set(within, known);
+    return known.has(name);
+  };
+  const answers = new Map<Typed, boolean>();
+  return (of) => {
+    const path: Typed[] = [];
+    let answer = false;
+    for (let at: Typed | undefined = of; at !== undefined && !answer; at = at.from) {
+      const known = answers.get(at);
+      if (known === false) break;
+      path.push(at);
+      answer = known ?? at.names.some(isTested);
+    }
+    for (const at of path) if (!answer || at === of) answers.set(at, answer);
+    return answer;
+  };
 }

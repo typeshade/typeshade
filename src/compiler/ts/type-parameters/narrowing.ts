@@ -9,51 +9,61 @@ const COMPARES: ReadonlySet<ts.SyntaxKind> = new Set([
   ts.SyntaxKind.InKeyword,
 ]);
 
-const COMBINES: ReadonlySet<ts.SyntaxKind> = new Set([
-  ts.SyntaxKind.AmpersandAmpersandToken,
-  ts.SyntaxKind.BarBarToken,
-  ts.SyntaxKind.QuestionQuestionToken,
-  ts.SyntaxKind.CommaToken,
-]);
+export const THIS = 'this';
 
-const isMemberOfAName = (n: ts.Node): boolean => {
-  if (!ts.isPropertyAccessExpression(n)) return false;
-  let of: ts.Expression = n.expression;
-  while (ts.isParenthesizedExpression(of) || ts.isNonNullExpression(of)) of = of.expression;
-  return ts.isIdentifier(of);
-};
+const unwrapped = (e: ts.Expression): ts.Expression =>
+  ts.isParenthesizedExpression(e) || ts.isNonNullExpression(e) ? unwrapped(e.expression) : e;
 
 function addNamesIn(n: ts.Node, out: Set<string>): void {
-  if (ts.isCallExpression(n) || ts.isNewExpression(n) || isMemberOfAName(n)) return;
+  if (ts.isCallExpression(n) || ts.isNewExpression(n)) return;
+  if (ts.isPropertyAccessExpression(n) || ts.isElementAccessExpression(n)) {
+    const of = unwrapped(n.expression);
+    if (of.kind === ts.SyntaxKind.ThisKeyword) {
+      const field = ts.isPropertyAccessExpression(n) ? n.name : n.argumentExpression;
+      const isName = ts.isIdentifier(field) || ts.isPrivateIdentifier(field);
+      out.add(
+        (isName && ts.isPropertyAccessExpression(n)) || ts.isStringLiteralLike(field)
+          ? field.text
+          : THIS,
+      );
+      return;
+    }
+    if (ts.isPropertyAccessExpression(n) && ts.isIdentifier(of)) return;
+  }
+  if (n.kind === ts.SyntaxKind.ThisKeyword) out.add(THIS);
   if (ts.isIdentifier(n)) out.add(n.text);
   ts.forEachChild(n, (child) => addNamesIn(child, out));
 }
 
-function canBeATest(call: ts.CallExpression): boolean {
+const ARITHMETIC: ReadonlySet<ts.SyntaxKind> = new Set([
+  ts.SyntaxKind.PlusToken,
+  ts.SyntaxKind.MinusToken,
+  ts.SyntaxKind.AsteriskToken,
+  ts.SyntaxKind.SlashToken,
+  ts.SyntaxKind.PercentToken,
+]);
+
+function canBeATest(
+  call: ts.CallExpression,
+  isAmbient: (callee: ts.Expression) => boolean,
+): boolean {
   let at: ts.Node = call;
-  for (;;) {
-    const { parent } = at;
-    const passes =
-      ts.isParenthesizedExpression(parent) ||
-      ts.isPrefixUnaryExpression(parent) ||
-      ts.isAsExpression(parent) ||
-      ts.isSatisfiesExpression(parent) ||
-      ts.isNonNullExpression(parent) ||
-      (ts.isBinaryExpression(parent) && COMPARES.has(parent.operatorToken.kind));
-    if (!passes) break;
-    at = parent;
-  }
+  while (ts.isParenthesizedExpression(at.parent) || ts.isNonNullExpression(at.parent))
+    at = at.parent;
   const { parent } = at;
-  if (ts.isBinaryExpression(parent)) {
-    const by = parent.operatorToken.kind;
-    return COMBINES.has(by) || by === ts.SyntaxKind.EqualsToken;
-  }
-  if (ts.isConditionalExpression(parent)) return true;
-  if (ts.isReturnStatement(parent) || ts.isCallExpression(parent)) return false;
-  return !ts.isPropertyAccessExpression(parent) && !ts.isElementAccessExpression(parent);
+  if (ts.isBinaryExpression(parent)) return !ARITHMETIC.has(parent.operatorToken.kind);
+  if (ts.isCallExpression(parent) && parent.expression !== at) return !isAmbient(parent.expression);
+  return !(
+    ts.isReturnStatement(parent) ||
+    ts.isPropertyAccessExpression(parent) ||
+    ts.isElementAccessExpression(parent)
+  );
 }
 
-export function testedNames(within: ts.Node): ReadonlySet<string> {
+export function testedNames(
+  within: ts.Node,
+  isAmbient: (callee: ts.Expression) => boolean,
+): ReadonlySet<string> {
   const out = new Set<string>();
   const visit = (n: ts.Node): void => {
     if (ts.isBinaryExpression(n) && COMPARES.has(n.operatorToken.kind)) {
@@ -61,8 +71,12 @@ export function testedNames(within: ts.Node): ReadonlySet<string> {
       addNamesIn(n.right, out);
     }
     if (ts.isTypeOfExpression(n) || ts.isSwitchStatement(n)) addNamesIn(n.expression, out);
-    if (ts.isCallExpression(n) && canBeATest(n)) {
-      addNamesIn(n.expression, out);
+    if (ts.isCallExpression(n) && !isAmbient(n.expression) && canBeATest(n, isAmbient)) {
+      const { expression } = n;
+      if (ts.isPropertyAccessExpression(expression)) {
+        const of = unwrapped(expression.expression);
+        addNamesIn(of, out);
+      }
       for (const argument of n.arguments) addNamesIn(argument, out);
     }
     ts.forEachChild(n, visit);

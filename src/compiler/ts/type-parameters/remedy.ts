@@ -13,29 +13,38 @@ const isShown = (n: ts.Declaration): boolean => (ts.getCombinedModifierFlags(n) 
 const isAlways = (n: ts.Node): boolean =>
   (n as { readonly questionToken?: ts.Node }).questionToken === undefined;
 
-function membersOf(struct: Struct): ReadonlySet<string> {
-  const out = new Set<string>();
-  for (const m of struct.members) {
-    if (m.name !== undefined && isShown(m) && isAlways(m)) out.add(m.name.getText());
-    if (!ts.isConstructorDeclaration(m)) continue;
-    for (const p of m.parameters)
-      if (ts.isParameterPropertyDeclaration(p, m) && isShown(p) && isAlways(p))
-        out.add(p.name.getText());
-  }
-  return out;
+interface Read {
+  readonly name: string;
+  readonly isCalled: boolean;
+}
+
+function has(struct: Struct, { name, isCalled }: Read): boolean {
+  return struct.members.some((m) => {
+    if (ts.isConstructorDeclaration(m))
+      return (
+        !isCalled &&
+        m.parameters.some(
+          (p) =>
+            ts.isParameterPropertyDeclaration(p, m) &&
+            p.name.getText() === name &&
+            isShown(p) &&
+            isAlways(p),
+        )
+      );
+    const isMethod = ts.isMethodDeclaration(m) || ts.isMethodSignature(m);
+    return m.name?.getText() === name && isMethod === isCalled && isShown(m) && isAlways(m);
+  });
 }
 
 function structWith(
-  members: ReadonlySet<string>,
+  reads: readonly Read[],
   parameter: Parameter,
   scopes: Scopes,
 ): string | undefined {
   const found = parameter.getSourceFile().statements.filter((st): st is Struct => {
     if (!ts.isClassDeclaration(st) && !ts.isInterfaceDeclaration(st)) return false;
     if (st.typeParameters !== undefined || st.name === undefined) return false;
-    if (!sameFile(st.name, parameter)) return false;
-    const own = membersOf(st);
-    return [...members].every((m) => own.has(m));
+    return sameFile(st.name, parameter) && reads.every((read) => has(st, read));
   });
   const [only, second] = found;
   if (only?.name === undefined || second !== undefined) return undefined;
@@ -46,18 +55,32 @@ function structWith(
 
 const COMPONENTS = /^(?:[xyzw]{1,4}|[rgba]{1,4})$/;
 
+const isObjectOf = (user: ts.Node, e: ts.Node): boolean =>
+  (ts.isPropertyAccessExpression(user) ||
+    ts.isElementAccessExpression(user) ||
+    ts.isCallExpression(user)) &&
+  user.expression === e;
+
+function resultUsed(e: ts.Node): boolean {
+  let at = e;
+  while (ts.isParenthesizedExpression(at.parent) || ts.isNonNullExpression(at.parent))
+    at = at.parent;
+  return isObjectOf(at.parent, at);
+}
+
+const isCalled = (member: ts.Identifier): boolean =>
+  ts.isPropertyAccessExpression(member.parent) &&
+  ts.isCallExpression(member.parent.parent) &&
+  member.parent.parent.expression === member.parent;
+
 function exampleField(member: ts.Identifier): string | undefined {
   const { parent } = member;
-  const read = ts.isPropertyAccessExpression(parent) ? parent : undefined;
-  const user = read?.parent;
-  const goesOn =
-    read !== undefined &&
-    user !== undefined &&
-    (ts.isPropertyAccessExpression(user) || ts.isElementAccessExpression(user)) &&
-    user.expression === read;
-  if (goesOn) return undefined;
-  if (user !== undefined && ts.isCallExpression(user) && user.expression === read)
-    return user.arguments.length === 0 ? `${member.text}(): f32` : undefined;
+  if (isCalled(member)) {
+    const call = parent.parent as ts.CallExpression;
+    return call.arguments.length === 0 && !resultUsed(call) ? `${member.text}(): f32` : undefined;
+  }
+  if (ts.isPropertyAccessExpression(parent) && resultUsed(parent)) return undefined;
+  if (ts.isBindingElement(parent) && !ts.isIdentifier(parent.name)) return undefined;
   const width = COMPONENTS.test(member.text) ? member.text.length : 1;
   return `${member.text}: ${width === 1 ? 'f32' : `vec${String(width)}`}`;
 }
@@ -74,10 +97,12 @@ export function constraintToWrite(
   reads: readonly ts.Identifier[],
   scopes: Scopes,
 ): string {
-  const struct = structWith(new Set(reads.map((m) => m.text)), parameter, scopes);
+  const read = reads.map((m) => ({ name: m.text, isCalled: isCalled(m) }));
+  const struct = structWith(read, parameter, scopes);
   if (struct !== undefined) return `Write ${written(parameter, struct)}.`;
   const fields = new Set(reads.map(exampleField));
-  if (fields.has(undefined))
+  const names = new Set(reads.map((m) => m.text));
+  if (fields.has(undefined) || fields.size > names.size)
     return `Declare a class or an interface that has it, and write that as the constraint.`;
   const shape = `{ ${[...fields].join('; ')} }`;
   return `Write a constraint that has it, for example ${written(parameter, shape)}.`;

@@ -33,7 +33,7 @@ function readsIn(
   { parameterNamed, givesNoMembers }: Constraints,
 ): ReadonlyMap<Parameter, readonly ts.Identifier[]> {
   const out = new Map<Parameter, ts.Identifier[]>();
-  const isNarrowed = narrowedIn();
+  const isNarrowed = narrowedIn(scopes);
   for (const { of, member } of memberReadsIn(sourceFile, scopes)) {
     const parameter = parameterNamed(of.type);
     if (parameter === undefined || !givesNoMembers(parameter) || isNarrowed(of)) continue;
@@ -111,20 +111,29 @@ function chainOf(member: ts.Node): ts.Node {
   }
 }
 
+const SAID_OF_A_MEMBER: ReadonlySet<string | undefined> = new Set([
+  TS_CODES.UNKNOWN_NAME,
+  TS_CODES.UNKNOWN_FN,
+  TS_CODES.CLASS_MEMBER,
+  TS_CODES.TYPE_MISMATCH,
+]);
+
 function isOfTheRead(d: TsCompilerDiagnostic, member: ts.Node, sourceFile: ts.SourceFile): boolean {
+  if (d.category !== 'error' || !SAID_OF_A_MEMBER.has(d.code)) return false;
+  const read = member.parent;
+  if (!ts.isPropertyAccessExpression(read)) return d.start === member.getStart(sourceFile);
   const chain = chainOf(member);
   const end = d.start + d.length;
-  if (d.category !== 'error' || d.start < chain.getStart(sourceFile) || end > chain.getEnd())
-    return false;
+  if (d.start < chain.getStart(sourceFile) || end > chain.getEnd()) return false;
+  if (end <= read.expression.getEnd()) return false;
   let inner = false;
-  for (let at = chain; at !== member.parent;) {
+  for (let at = chain; at !== read; at = (at as ts.CallExpression).expression) {
     const parts = ts.isCallExpression(at)
       ? at.arguments
       : ts.isElementAccessExpression(at)
         ? [at.argumentExpression]
         : [];
     inner ||= parts.some((p) => d.start >= p.getStart(sourceFile) && end <= p.getEnd());
-    at = (at as ts.CallExpression).expression;
   }
   return !inner;
 }

@@ -1,5 +1,5 @@
 import ts from 'typescript';
-import { SUPPORTED_TYPE_NAMES } from '../type-map.js';
+import { HANDLE_TYPE_NAMES, SUPPORTED_TYPE_NAMES } from '../type-map.js';
 import { declarationAt, type Scopes } from './scopes.js';
 
 type Parameter = ts.TypeParameterDeclaration;
@@ -14,7 +14,9 @@ const VALUE_KEYWORDS: ReadonlySet<ts.SyntaxKind> = new Set([
   ts.SyntaxKind.NeverKeyword,
 ]);
 
-const SHADER_TYPES: ReadonlySet<string> = new Set([...SUPPORTED_TYPE_NAMES, 'array']);
+const SHADER_TYPES: ReadonlySet<string> = new Set(
+  SUPPORTED_TYPE_NAMES.filter((name) => !HANDLE_TYPE_NAMES.has(name)),
+);
 
 const isStruct = (n: ts.Node): boolean => ts.isClassDeclaration(n) || ts.isInterfaceDeclaration(n);
 
@@ -64,7 +66,10 @@ export function constraintsIn(scopes: Scopes, trustsImports: boolean): Constrain
     if (VALUE_KEYWORDS.has(t.kind) || ts.isArrayTypeNode(t) || isObject(t)) return true;
     if (!ts.isTypeReferenceNode(t) || !ts.isIdentifier(t.typeName)) return false;
     const found = declarationOf(t);
-    if (found === undefined) return SHADER_TYPES.has(t.typeName.text);
+    if (found === undefined)
+      return t.typeName.text === 'array'
+        ? t.typeArguments !== undefined
+        : SHADER_TYPES.has(t.typeName.text);
     if (found === 'unclear' || through.includes(found)) return false;
     if (ts.isTypeAliasDeclaration(found))
       return found.typeParameters === undefined && isValue(found.type, [...through, found]);

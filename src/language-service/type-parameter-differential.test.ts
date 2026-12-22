@@ -15,6 +15,9 @@ type UnknownAl = unknown;
 function isA<T>(x: T) { return x instanceof A; }
 function saysA<T>(x: T): x is T & A { return x instanceof A; }
 function same<T>(x: T): T { return x; }
+function holds(x: boolean): asserts x {}
+class Other { constructor(public t: A) {} }
+function isO<X>(x: X) { return x instanceof Other; }
 `;
 
 const NO_CONSTRAINT = [
@@ -148,6 +151,20 @@ const READS = [
     'function q(): f32 { return 1.; } return q();',
   ],
   ...['try { return 0.; } catch (q) { return q.v; }', 'const { q } = { q: a }; return q.v;'],
+  ...[
+    'let ok = true; if ((ok &&= isA(q))) { return q.v; } return 0.;',
+    'let no = false; if ((no ||= !isA(q))) { return 0.; } return q.v;',
+  ],
+  ...[
+    'holds(isA(q)); return q.v;',
+    'holds(q instanceof A); return q.v;',
+    'const x = f32(q.v) + 1.; return x;',
+    'let r = same(q); return r.v;',
+  ],
+  ...[
+    'const r = q; if (isA(r)) { return r.v; } return 0.;',
+    'const r = q; if (isA(q)) { return r.v; } return 0.;',
+  ],
   ...['return un.v;', 'type Q = A; const r: Q = a; return r.v;', 'return array<Q, 1>(q)[0].v;'],
 ];
 
@@ -172,6 +189,15 @@ const CLASSES = [
   'class C13<T> { constructor(public t: T) {} m(this: { t: A }): f32 { return this.t.v; } }',
   'class C14<T> { constructor(public t: T) {} m(): f32 { if (isA(this.t)) { return this.t.v; } return 0.; } }',
   'class C15<T> { constructor(public t: T) {} get w(): f32 { return this.t.v; } }',
+  'class C16<T> { #t: T; constructor(t: T) { this.#t = t; } m(): f32 { if (this.#t instanceof A) { return this.#t.v; } return 0.; } }',
+  'class C17<T> { #t: T; constructor(t: T) { this.#t = t; } m(): f32 { return isA(this.#t) ? this.#t.v : 0.; } }',
+  'class C18<T> { #t: T; constructor(t: T) { this.#t = t; } m(): f32 { return this.#t.v; } }',
+  'class C19<T> { constructor(public t: T) {} m(): f32 { if (this instanceof Other) { return this.t.v; } return 0.; } }',
+  'class C20<T> { constructor(public t: T) {} m(): f32 { return isO(this) ? this.t.v : 0.; } }',
+  'class C21<T> { constructor(public t: T) {} is(): this is Box<A> { return true; } m(): f32 { return this.is() ? this.t.v : 0.; } }',
+  "class C22<T> { constructor(public t: T) {} m(): f32 { if (this['t'] instanceof A) { return this.t.v; } return 0.; } }",
+  "class C23<T> { constructor(public ts: array<T, 2>) {} m(): f32 { return isA(this['ts'][0]) ? this.ts[0].v : 0.; } }",
+  "class C24<T> { constructor(public t: T) {} m(k: 't'): f32 { return isA(this[k]) ? this.t.v : 0.; } }",
 ];
 
 const CODES: ReadonlySet<unknown> = new Set([2339, 2313]);
@@ -222,6 +248,7 @@ describe("compile() refuses a type parameter only where TypeScript's checker doe
     expect(missed.map((k) => k.slice(0, 'member class C10'.length))).toEqual([
       'member class C9<',
       'member class C10',
+      'member class C24',
     ]);
   });
 });

@@ -96,8 +96,18 @@ export function h(x: f32): f32 { return new Box<A>(new A(x)).get(); }
 export function h(x: f32): f32 { return g(${argument}); }
 `;
     bothRefuse(called('q.v', 'x'), 'TS8022', NAMED);
-    bothRefuse(called('q.v()', 'new A(x)'), 'TS8022', NAMED);
+    bothRefuse(called('q.v()', 'new A(x)'), 'TS8022', OPEN.replace('v: f32', 'v(): f32'));
     bothRefuse(called('q.v.z', 'new A(x)'), 'TS8022', NAMED);
+  });
+
+  it('keeps an error of what the read is taken from, and of a write', () => {
+    const { compiler, editor } =
+      bothHalves(`${USE}${A}function g<Q>(xs: array<Q, 2>, x: f32): f32 { return xs[5].v; }
+export function h(x: f32): f32 { const a: array<A, 2> = [new A(x), new A(x)]; return g(a, x); }
+`);
+    expect(compiler).toContain(`typeshade TS8022: ${NAMED}`);
+    expect(compiler.some((line) => line.startsWith('typeshade TS8016'))).toBe(true);
+    expect(editor).toEqual(compiler);
   });
 
   it('writes no field whose type it cannot tell, and no default that does not fit', () => {
