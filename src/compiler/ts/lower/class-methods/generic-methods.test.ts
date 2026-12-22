@@ -411,3 +411,52 @@ describe('a method of a generic class reads the type arguments of its class (Rul
     expect(valuesAt(source)).toEqual([4, 4, 4]);
   });
 });
+
+describe('a member reads the type parameters of the class that declares it (Rule 8.9)', () => {
+  const ALIAS = 'type T = f32;\nclass B<T> { v: T; constructor(v: T) { this.v = v; } }';
+  const below = (members: string): string => `${ALIAS}\nclass C extends B<u32> { ${members} }`;
+  const SUPER = 'constructor() { super(u32(3)); }';
+
+  it.each([
+    [
+      'a method of a subclass reads the type of the file',
+      below(`${SUPER} own(): f32 { const t: T = 7; return f32(t / 2); }`),
+      'new C().own()',
+      3.5,
+    ],
+    [
+      'a copied method of a subclass reads the type of the file',
+      below(`${SUPER} own(x): f32 { const t: T = 7; return f32(t / 2) + f32(x); }`),
+      'new C().own(u32(1))',
+      4.5,
+    ],
+    [
+      'a static method of a subclass reads the type of the file',
+      below(`${SUPER} static own(): f32 { const t: T = 7; return f32(t / 2); }`),
+      'C.own()',
+      3.5,
+    ],
+    [
+      'a constructor of a subclass reads the type of the file',
+      below('w: f32; constructor() { super(u32(3)); const t: T = 7; this.w = f32(t / 2); }'),
+      'new C().w',
+      3.5,
+    ],
+    [
+      'an inherited method reads the type argument of its class',
+      'class B<T> { v: T; constructor(v: T) { this.v = v; } g(): T { const z: T = this.v; return z; } }\nclass C<T> extends B<u32> { w: T; constructor(w: T) { super(u32(3)); this.w = w; } }',
+      'f32(new C<f32>(1.5).g()) + new C<f32>(1.5).w',
+      4.5,
+    ],
+    [
+      'an inner function that declares the same name does not make the method generic',
+      'class C { m<T>(x: f32): f32 { const g = <T>(y: T): T => y; return g(x); } }',
+      'new C().m(1.)',
+      1,
+    ],
+  ])('%s', (_, classes, call, want) => {
+    const source = program(classes, call);
+    expect(typeScriptValue(source)).toBe(want);
+    expect(valuesAt(source)).toEqual([want, want, want]);
+  });
+});

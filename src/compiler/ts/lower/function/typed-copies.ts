@@ -3,7 +3,7 @@ import type { FuncDecl } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { CollectedStruct } from '../../struct-model.js';
-import { typeSuffix, withTypeArguments } from '../../generics.js';
+import { typeParameterNames, typeSuffix, withTypeArguments } from '../../generics.js';
 import { takesWidthCopies } from '../../implicit-parameters.js';
 import { inCopy } from '../../use-inference-copies.js';
 import { functionParams } from '../function-types.js';
@@ -45,11 +45,16 @@ export function writesOwnTypeParameter(
   type: ts.Node | undefined,
   node: ts.SignatureDeclaration,
 ): boolean {
-  const own = new Set((node.typeParameters ?? []).map((p) => p.name.text));
-  const writes = (n: ts.Node): boolean =>
-    (ts.isTypeReferenceNode(n) && ts.isIdentifier(n.typeName) && own.has(n.typeName.text)) ||
-    (ts.forEachChild(n, writes) ?? false);
-  return type !== undefined && writes(type);
+  const writes = (n: ts.Node, own: ReadonlySet<string>): boolean => {
+    if (ts.isTypeReferenceNode(n) && ts.isIdentifier(n.typeName) && own.has(n.typeName.text))
+      return true;
+    const hidden = typeParameterNames(
+      (n as { typeParameters?: ts.NodeArray<ts.TypeParameterDeclaration> }).typeParameters,
+    );
+    const seen = new Set([...own].filter((name) => !hidden.has(name)));
+    return ts.forEachChild(n, (child) => writes(child, seen)) ?? false;
+  };
+  return type !== undefined && writes(type, typeParameterNames(node.typeParameters));
 }
 
 export const usesOwnTypeParameter = (node: ts.SignatureDeclaration): boolean =>

@@ -11,7 +11,7 @@ import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import type { CollectedStruct, FieldInit } from '../struct-model.js';
 import { authorTypeText } from '../context.js';
 import { qualifiedParts } from '../namespaces.js';
-import { currentTypeArguments, pushTypeArguments } from '../generics.js';
+import { pushTypeArguments } from '../generics.js';
 import { isGenericClass, writtenInstanceArgs } from '../generic-structs.js';
 import { spanOf } from '../span.js';
 import { parseReturnType } from './function-signature.js';
@@ -129,7 +129,6 @@ export function collectClassFunctions(
   );
   for (const struct of structs) {
     const unbind = pushTypeArguments(struct.binding ?? inheritedBinding(struct, byName));
-    const classTypes = currentTypeArguments();
     try {
       const name = struct.decl.name;
       const selfT = structT(name);
@@ -283,7 +282,7 @@ export function collectClassFunctions(
             ? { valueFromGetter: true as const }
             : {}),
           ...(fnAt.size > 0 || copied ? { takesFunctions: fnAt } : {}),
-          ...(classTypes !== undefined ? { typeArguments: classTypes } : {}),
+          typeArguments: byName.get(body.declaredIn)?.binding,
         };
         registry.set(stub, cf);
         if (
@@ -381,7 +380,7 @@ export function collectClassFunctions(
         },
         mutates: false,
         ...(ctorFnAt.size > 0 ? { takesFunctions: ctorFnAt } : {}),
-        ...(classTypes !== undefined ? { typeArguments: classTypes } : {}),
+        typeArguments: found?.owner === struct ? struct.binding : undefined,
       };
       registry.set(stub, cf);
       out.push(cf);
