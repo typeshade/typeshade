@@ -10,7 +10,6 @@ const F32: ShaderType = { kind: 'scalar', scalar: 'f32' };
 const BOOL: ShaderType = { kind: 'scalar', scalar: 'bool' };
 const LIST: ShaderType = { kind: 'array', elem: F32 };
 const FOUR: ShaderType = { kind: 'array', elem: F32, size: 4 };
-const VEC2: ShaderType = { kind: 'vec', n: 2, elem: 'f32' };
 
 const lit = (value: number, type = F32): Expr => ({ op: 'lit', type, value });
 const name = (n: string, type: ShaderType): Expr => ({ op: 'varref', type, name: n });
@@ -105,24 +104,48 @@ describe('the generated code tests an index that only looks in range', () => {
     expect(onBoth(moduleOf([f]), () => [1]).value).toEqual([9, 9, 9, 9]);
   });
 
-  it('writes the vector as it was before its index changed it', () => {
-    const v = name('v', VEC2);
-    const bump: FuncDecl = {
-      name: 'bump',
-      params: [{ name: 'q', type: VEC2, mode: 'inout' }],
-      ret: I32,
-      body: [set(name('q', VEC2), built(VEC2, [50, 60])), { s: 'return', expr: lit(1, I32) }],
+  it('keeps a short list that a callee puts in the place of a built one', () => {
+    const a = name('a', FOUR);
+    const swap: FuncDecl = {
+      name: 'swap',
+      params: [
+        { name: 'q', type: FOUR, mode: 'inout' },
+        { name: 'p', type: FOUR },
+      ],
+      ret: F32,
+      body: [set(name('q', FOUR), name('p', FOUR)), { s: 'return', expr: lit(1) }],
     };
     const f: FuncDecl = {
       name: 'f',
-      params: [{ name: 'k', type: I32 }],
-      ret: VEC2,
+      params: [{ name: 'p', type: FOUR }],
+      ret: FOUR,
       body: [
-        { s: 'var', name: 'v', type: VEC2, init: built(VEC2, [1, 2]) },
-        set(at(v, call('bump', [v], I32)), lit(7)),
-        { s: 'return', expr: v },
+        { s: 'var', name: 'a', type: FOUR, init: built(FOUR, [1, 2, 3, 4]) },
+        { s: 'call', expr: call('swap', [a, name('p', FOUR)], F32) },
+        loopTo(lit(4, U32), [set(at(a, J), lit(9))]),
+        { s: 'return', expr: a },
       ],
     };
-    expect(onBoth(moduleOf([bump, f]), () => [1]).value).toEqual([50, 60]);
+    expect(onBoth(moduleOf([swap, f]), () => [[5, 6]]).value).toEqual([9, 9]);
+  });
+
+  it.each([
+    ['declared', [{ s: 'var', name: 'a', type: FOUR, init: name('p', FOUR) }]],
+    [
+      'assigned',
+      [
+        { s: 'var', name: 'a', type: FOUR, init: built(FOUR, [1, 2, 3, 4]) },
+        set(name('a', FOUR), name('p', FOUR)),
+      ],
+    ],
+  ] satisfies [string, Stmt[]][])('keeps a short list that a local is %s with', (_, setup) => {
+    const a = name('a', FOUR);
+    const f: FuncDecl = {
+      name: 'f',
+      params: [{ name: 'p', type: FOUR }],
+      ret: FOUR,
+      body: [...setup, loopTo(lit(4, U32), [set(at(a, J), lit(9))]), { s: 'return', expr: a }],
+    };
+    expect(onBoth(moduleOf([f]), () => [[5, 6]]).value).toEqual([9, 9]);
   });
 });

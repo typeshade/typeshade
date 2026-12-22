@@ -27,15 +27,9 @@ function writeCounts(body: readonly Stmt[], params: Params): Map<string, number>
   walk(body, (s) => {
     if (s.s === 'let' || s.s === 'var') wrote(s.name);
     if ((s.s === 'assign' || s.s === 'assignOp') && isName(s.target)) wrote(s.target.name);
-    exprsOf(s, (e) =>
-      eachExpr(e, (x) => {
-        if (x.op !== 'call') return;
-        x.args.forEach((a, i) => {
-          const passed = isName(a) && a.type.kind !== 'array' ? a.name : undefined;
-          if (params.get(x.fn)?.[i]?.mode === 'inout') wrote(passed);
-        });
-      }),
-    );
+    eachWrittenArgument(s, params, (a) => {
+      if (isName(a) && a.type.kind !== 'array') wrote(a.name);
+    });
   });
   return counts;
 }
@@ -45,17 +39,36 @@ const isBuilt = (e: Expr | undefined): boolean => {
   return e.op === 'construct' && e.args.every(isBuilt);
 };
 
-function builtNames(body: readonly Stmt[], inherited: ReadonlySet<string>): Set<string> {
+function eachWrittenArgument(s: Stmt, params: Params, wrote: (arg: Expr) => void): void {
+  exprsOf(s, (e) =>
+    eachExpr(e, (x) => {
+      if (x.op !== 'call') return;
+      const callee = params.get(x.fn);
+      x.args.forEach((a, i) => {
+        if (callee?.[i]?.mode === 'inout') wrote(a);
+      });
+    }),
+  );
+}
+
+function builtNames(
+  body: readonly Stmt[],
+  inherited: ReadonlySet<string>,
+  params: Params,
+): Set<string> {
   const declared = new Set<string>();
   const copied = new Set(inherited);
+  const copy = (into: string | undefined): void => {
+    if (into !== undefined) copied.add(into);
+  };
   walk(body, (s) => {
+    eachWrittenArgument(s, params, (a) => copy(rootName(a)));
     if (s.s === 'let' || s.s === 'var') {
       declared.add(s.name);
       if (!isBuilt(s.s === 'let' ? s.expr : s.init)) copied.add(s.name);
     }
     if (s.s !== 'assign' || isBuilt(s.expr)) return;
-    const into = rootName(s.target);
-    if (into !== undefined) copied.add(into);
+    copy(rootName(s.target));
   });
   return new Set([...declared].filter((name) => !copied.has(name)));
 }
@@ -73,7 +86,7 @@ export class LoopRange {
   ) {
     const inherited = new Set([...moduleNames, ...f.params.map((p) => p.name)]);
     this.writes = writeCounts(f.body, params);
-    this.built = builtNames(f.body, inherited);
+    this.built = builtNames(f.body, inherited, params);
     walk(f.body, (s) => {
       if (s.s !== 'let' || this.writes.get(s.name) !== 1 || inherited.has(s.name)) return;
       const list = this.lengthRead(s.expr);
