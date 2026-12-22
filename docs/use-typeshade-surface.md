@@ -6163,9 +6163,9 @@ about 2⁻¹⁰² keeps at most its high word, because its low word is then belo
 **The range.** `+ - * /`, `sqrt`, `mix`, `length`, `distance` and `normalize` give their result where
 the exact result fits an `f32`, however large the operands are (#2678). A product splits each factor
 by a bit mask, which cannot overflow. The others scale a large operand by a power of two and scale
-the result back; the bounds are in `src/core/fp64/df64-lib/range.ts`. Four limits stay. A result
-within a few `f32` steps of the largest `f32` may overflow, since the first word is rounded before
-the second one corrects it. Each product and each partial sum inside `dot` and inside a matrix
+the result back; the bounds are in `src/core/fp64/df64-lib/range.ts`. Four limits stay. A sum
+or a product within one `f32` step of the largest `f32` may be an infinity, since the first word is
+rounded before the second one corrects it. A quotient has no such limit. Each product and each partial sum inside `dot` and inside a matrix
 multiply is a result of its own, so it has to fit. On a device that flushes subnormals, a product
 below about 2⁻¹⁰² can lose bits of its high word too, and one next to the smallest normal `f32` can
 be 0. `sin` and `cos` lose accuracy as the argument grows, through the range reduction. From about

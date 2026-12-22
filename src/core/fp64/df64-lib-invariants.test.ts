@@ -16,7 +16,8 @@ import { callFn } from '../ir/call-fn.js';
 import { compileModule, type CpuValue } from '../oracle.js';
 import { fp64Lower } from '../passes/fp64-lower.js';
 import { eachExpr, eachStmtExpr } from '../ir/visit.js';
-import { DF64_FNS, DF64_ORDER, DF64_TRIG_CONSTANTS, splitF64 } from './df64-lib.js';
+import { DF64_FNS, DF64_ORDER, splitF64 } from './df64-lib.js';
+import { DF64_TRIG_CONSTANTS } from './df64-lib/trig-table.js';
 
 const decl = (name: string): FuncDecl => DF64_FNS.get(name)!;
 

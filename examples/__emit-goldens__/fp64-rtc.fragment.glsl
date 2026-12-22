@@ -43,13 +43,8 @@ vec2 df64_add(vec2 a, vec2 b, float _fp64_g) {
   _v0.y = (_v0.y + _v2.x);
   _v0 = df64_quickTwoSum(_v0.x, _v0.y, _fp64_g);
   _v0.y = (_v0.y + _v2.y);
-  vec2 _sel0;
-  if ((abs(_v1) <= 3.4028234663852886e+38)) {
-    _sel0 = df64_quickTwoSum(_v0.x, _v0.y, _fp64_g);
-  } else {
-    _sel0 = vec2(_v1, 0.0);
-  }
-  return _sel0;
+  vec2 _v3 = df64_quickTwoSum(_v0.x, _v0.y, _fp64_g);
+  return mix(vec2((_v1 * 2.0), 0.0), _v3, bvec2((max((floatBitsToUint(_v1) & 2147483647u), (floatBitsToUint(_v3.x) & 2147483647u)) < 2139095040u)));
 }
 
 vec2 df64_sub(vec2 a, vec2 b, float _fp64_g) {

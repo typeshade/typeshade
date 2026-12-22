@@ -18,7 +18,8 @@ import { fn, module, f64T, vec3f64T, sin, cos } from '../ir/index.js';
 import type { ModuleDecl } from '../ir/index.js';
 import { compileModule, type CpuValue } from '../oracle.js';
 import { fp64Lower } from '../passes/fp64-lower.js';
-import { splitF64, DF64_TRIG_CONSTANTS } from './df64-lib.js';
+import { splitF64 } from './df64-lib.js';
+import { DF64_TRIG_CONSTANTS } from './df64-lib/trig-table.js';
 
 // ── The f32-rounding oracle (identical mechanism to df64-known-answer.test.ts) ──
 

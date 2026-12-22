@@ -2683,7 +2683,7 @@ and lets a subnormal flush to zero, and WGSL fixes no rounding mode. The figure 
 hardware practice; §39 of `docs/use-typeshade-surface.md` has the detail.
 
 An operation keeps the f32 range too: a result that fits an f32 is right however large the
-operands are, but for a result within a few f32 steps of the largest f32, which may overflow. A
+operands are, but for a sum or a product within one f32 step of the largest f32, which may overflow. A
 product and a partial sum inside `dot` or a matrix multiply are results of their own, so each has
 to fit as well.
 

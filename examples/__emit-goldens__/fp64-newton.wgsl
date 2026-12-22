@@ -96,10 +96,12 @@ fn fs_newton(vo: VsOut) -> @location(0) vec4<f32> {
   return vec4<f32>((_v35 * mix(0.25, 1.0, _v36)), 1.0);
 }
 
-fn df64_quotientScale(a: f32, b: f32) -> f32 {
-  let _cse0 = max(abs(a), abs(b));
-  let _sel0 = select(select(1.0, 18446744073709552000.0, (_cse0 < 2.3283064365386963e-10)), 2.3283064365386963e-10, (_cse0 > 7.922816251426434e+28));
-  return _sel0;
+fn df64_quotientScale(a: f32, b: f32) -> vec3<f32> {
+  let _v0 = abs(a);
+  let _v1 = abs(b);
+  let _v2 = select(select(1.0, 18446744073709552000.0, (max(_v0, _v1) < 2.3283064365386963e-10)), 2.3283064365386963e-10, (max(_v0, _v1) > 7.922816251426434e+28));
+  let _v3 = (_v0 < _v1);
+  return vec3<f32>(select((_v2 * 0.5), _v2, _v3), _v2, select(2.0, 1.0, _v3));
 }
 
 fn df64_splitRounding(product: f32) -> u32 {
@@ -148,13 +150,18 @@ fn df64_add(a: vec2<f32>, b: vec2<f32>, _fp64_g: f32) -> vec2<f32> {
   _v0.y = (_v0.y + _v2.x);
   _v0 = df64_quickTwoSum(_v0.x, _v0.y, _fp64_g);
   _v0.y = (_v0.y + _v2.y);
-  var _sel1: vec2<f32>;
-  if ((abs(_v1) <= 3.4028234663852886e+38)) {
-    _sel1 = df64_quickTwoSum(_v0.x, _v0.y, _fp64_g);
-  } else {
-    _sel1 = vec2<f32>(_v1, 0.0);
-  }
-  return _sel1;
+  let _v3 = df64_quickTwoSum(_v0.x, _v0.y, _fp64_g);
+  return select(vec2<f32>((_v1 * 2.0), 0.0), _v3, (max((bitcast<u32>(_v1) & 2147483647u), (bitcast<u32>(_v3.x) & 2147483647u)) < 2139095040u));
+}
+
+fn df64_addInRange(a: vec2<f32>, b: vec2<f32>, _fp64_g: f32) -> vec2<f32> {
+  var _v0: vec2<f32> = df64_twoSum(a.x, b.x, _fp64_g);
+  let _v2 = df64_twoSum(a.y, b.y, _fp64_g);
+  _v0.y = (_v0.y + _v2.x);
+  _v0 = df64_quickTwoSum(_v0.x, _v0.y, _fp64_g);
+  _v0.y = (_v0.y + _v2.y);
+  let _v3 = df64_quickTwoSum(_v0.x, _v0.y, _fp64_g);
+  return _v3;
 }
 
 fn df64_sub(a: vec2<f32>, b: vec2<f32>, _fp64_g: f32) -> vec2<f32> {
@@ -167,43 +174,37 @@ fn df64_mul(a: vec2<f32>, b: vec2<f32>, _fp64_g: f32) -> vec2<f32> {
   _v0.y = (_v0.y + (a.x * b.y));
   _v0 = df64_quickTwoSum(_v0.x, _v0.y, _fp64_g);
   _v0.y = (_v0.y + (a.y * b.x));
-  var _sel2: vec2<f32>;
-  if ((abs(_v1) <= 3.4028234663852886e+38)) {
-    _sel2 = df64_quickTwoSum(_v0.x, _v0.y, _fp64_g);
-  } else {
-    _sel2 = vec2<f32>(_v1, 0.0);
-  }
-  return _sel2;
+  let _v2 = df64_quickTwoSum(_v0.x, _v0.y, _fp64_g);
+  return select(vec2<f32>((_v1 * 2.0), 0.0), _v2, (max((bitcast<u32>(_v1) & 2147483647u), (bitcast<u32>(_v2.x) & 2147483647u)) < 2139095040u));
+}
+
+fn df64_mulInRange(a: vec2<f32>, b: vec2<f32>, _fp64_g: f32) -> vec2<f32> {
+  var _v0: vec2<f32> = df64_twoProd(a.x, b.x, _fp64_g);
+  _v0.y = (_v0.y + (a.x * b.y));
+  _v0 = df64_quickTwoSum(_v0.x, _v0.y, _fp64_g);
+  _v0.y = (_v0.y + (a.y * b.x));
+  let _v2 = df64_quickTwoSum(_v0.x, _v0.y, _fp64_g);
+  return _v2;
 }
 
 fn df64_sqr(a: vec2<f32>, _fp64_g: f32) -> vec2<f32> {
   var _v0: vec2<f32> = df64_twoSqr(a.x, _fp64_g);
   let _v1 = _v0.x;
   _v0.y = (_v0.y + ((a.x * a.y) * 2.0));
-  var _sel3: vec2<f32>;
-  if ((abs(_v1) <= 3.4028234663852886e+38)) {
-    _sel3 = df64_quickTwoSum(_v0.x, _v0.y, _fp64_g);
-  } else {
-    _sel3 = vec2<f32>(_v1, 0.0);
-  }
-  return _sel3;
+  let _v2 = df64_quickTwoSum(_v0.x, _v0.y, _fp64_g);
+  return select(vec2<f32>((_v1 * 2.0), 0.0), _v2, (max((bitcast<u32>(_v1) & 2147483647u), (bitcast<u32>(_v2.x) & 2147483647u)) < 2139095040u));
 }
 
 fn df64_div(a: vec2<f32>, b: vec2<f32>, _fp64_g: f32) -> vec2<f32> {
   let _v0 = df64_quotientScale(a.x, b.x);
-  let _v1 = (a * _v0);
-  let _v2 = (b * _v0);
+  let _v1 = (a * _v0.x);
+  let _v2 = (b * _v0.y);
   let _v3 = (_fp64_g / _v2.x);
   let _v4 = (_v1 * _v3);
-  let _v5 = df64_sub(_v1, df64_mul(_v2, _v4, _fp64_g), _fp64_g).x;
+  let _v5 = df64_addInRange(_v1, (-df64_mulInRange(_v2, _v4, _fp64_g)), _fp64_g).x;
   let _v6 = df64_twoProd(_v3, _v5, _fp64_g);
-  var _sel4: vec2<f32>;
-  if ((abs(_v5) <= 3.4028234663852886e+38)) {
-    _sel4 = df64_add(_v4, _v6, _fp64_g);
-  } else {
-    _sel4 = vec2<f32>(_v4.x, 0.0);
-  }
-  return _sel4;
+  let _v7 = df64_addInRange(_v4, _v6, _fp64_g);
+  return (select(vec2<f32>(_v4.x, 0.0), _v7, (max((bitcast<u32>(_v5) & 2147483647u), (bitcast<u32>(_v4.x) & 2147483647u)) < 2139095040u)) * _v0.z);
 }
 
 fn df64_narrow(a: vec2<f32>) -> f32 {

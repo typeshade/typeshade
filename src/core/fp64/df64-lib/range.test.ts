@@ -14,6 +14,7 @@ import {
   sqrt,
   vec2f64,
   vec3f64,
+  vec3fT,
   vec4fT,
   type ReadonlyNode,
 } from '../../ir/index.js';
@@ -141,7 +142,7 @@ describe('the bounds of the library', () => {
   const pairOf = { a: f32T, b: f32T };
   const probes = module({
     funcs: [
-      fn('quotient', pairOf, (p) => callFn('df64_quotientScale', f32T, p.a, p.b)),
+      fn('quotient', pairOf, (p) => callFn('df64_quotientScale', vec3fT, p.a, p.b)),
       fn('span', pairOf, (p) => callFn('df64_mixScale', f32T, p.a, p.b)),
       fn('rounding', { a: f32T }, (p) => callFn('df64_splitRounding', u32T, p.a)),
     ],
@@ -152,15 +153,18 @@ describe('the bounds of the library', () => {
   ).fns;
 
   it('a divisor has a normal reciprocal after its scale, whatever the dividend is', () => {
+    const scalesOf = (a: number, b: number) => scales['quotient']!(a, b) as unknown as number[];
     for (const dividend of [0, 2 ** -126, 1, 2 ** 90, F32_MAX])
       for (const divisor of [2 ** 96, -(2 ** 97), 2 ** 127, F32_MAX]) {
-        const scale = scales['quotient']!(dividend, divisor) as number;
-        expect(1 / Math.abs(divisor * scale)).toBeGreaterThanOrEqual(SMALLEST_NORMAL);
-        expect(Number.isInteger(Math.log2(scale))).toBe(true);
+        const [above, below, back] = scalesOf(dividend, divisor);
+        expect(1 / Math.abs(divisor * below!)).toBeGreaterThanOrEqual(SMALLEST_NORMAL);
+        expect(Number.isInteger(Math.log2(below!))).toBe(true);
+        expect((above! / below!) * back!).toBe(1);
       }
-    expect(scales['quotient']!(F32_MAX, 2)).toBe(DF64_RANGE.quotient.down);
-    expect(scales['quotient']!(2 ** -120, -(2 ** -90))).toBe(DF64_RANGE.quotient.up);
-    expect(scales['quotient']!(2 ** -120, 1)).toBe(1);
+    const { down, up } = DF64_RANGE.quotient;
+    expect(scalesOf(F32_MAX, 2)).toEqual([down / 2, down, 2]);
+    expect(scalesOf(2 ** -120, -(2 ** -90))).toEqual([up, up, 1]);
+    expect(scalesOf(2 ** -120, 1)).toEqual([1, 1, 1]);
   });
 
   it('both flavours scale the operands of a quotient and of a root', () => {

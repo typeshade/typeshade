@@ -11,9 +11,6 @@ import {
   structT,
   f32T,
   vec2fT,
-  vec2uT,
-  vec3uT,
-  vec4uT,
   texture2dfT,
   Node,
   type ReadonlyNode,
@@ -30,8 +27,10 @@ import {
   df64_twoProd,
   df64_twoSqr,
   df64_add,
+  df64_addInRange,
   df64_sub,
   df64_mul,
+  df64_mulInRange,
   df64_sqr,
   df64_div,
   df64_sqrt,
@@ -49,7 +48,8 @@ import {
   df64_max,
 } from './df64-lib/compare.js';
 import { defMatHelpers } from './df64-lib/matrix.js';
-import { VEC_BOOL_T, VEC_F32_T } from './df64-lib/vector-types.js';
+import { VEC_BOOL_T, VEC_F32_T, VEC_U32_T } from './df64-lib/vector-types.js';
+import { DF64_TRIG_CONSTANTS, pickByAbsK } from './df64-lib/trig-table.js';
 import { planesUnlessPastRange } from './df64-lib/past-range.js';
 import {
   df64_lengthScale,
@@ -227,18 +227,6 @@ const df64_round = fn(
 
 const df64_narrow = fn('df64_narrow', { a: vec2fT }, (p) => p.a.x.add(p.a.y));
 
-export const DF64_TRIG_CONSTANTS = {
-  TWO_PI: 2 * Math.PI,
-  PI_2: Math.PI / 2,
-  PI_16: Math.PI / 16,
-  INV_FACT_3: 1 / 6,
-  INV_FACT_4: 1 / 24,
-  INV_FACT_5: 1 / 120,
-  INV_FACT_6: 1 / 720,
-  COS_TABLE: [1, 2, 3, 4].map((k) => Math.cos((k * Math.PI) / 16)),
-  SIN_TABLE: [1, 2, 3, 4].map((k) => Math.sin((k * Math.PI) / 16)),
-} as const;
-
 const dfLit = (x: number): ReadonlyNode<'vec2<f32>'> =>
   vec2(...splitF64(x)) as ReadonlyNode<'vec2<f32>'>;
 
@@ -284,20 +272,6 @@ const df64_cos_taylor = fn('df64_cos_taylor', { a: vec2fT }, (p) => {
   const r2 = Let(df64_mul({ a: r1, b: x }));
   return df64_add({ a: s1, b: df64_mul({ a: r2, b: INV_FACT_6 }) });
 });
-
-const pickByAbsK = (
-  kk: ReadonlyNode<'f32'>,
-  table: readonly ReadonlyNode<'vec2<f32>'>[],
-  zero: ReadonlyNode<'vec2<f32>'>,
-): ReadonlyNode<'vec2<f32>'> =>
-  kk
-    .eq(1.0)
-    .select(
-      table[0]!,
-      kk
-        .eq(2.0)
-        .select(table[1]!, kk.eq(3.0).select(table[2]!, kk.eq(4.0).select(table[3]!, zero))),
-    );
 
 const reduceSinCos = (
   a: ReadonlyNode<'vec2<f32>'>,
@@ -346,8 +320,6 @@ const df64_cos = fn(
   },
   { lintDisable: ['no-float-eq'] },
 );
-
-const VEC_U32_T = { 2: vec2uT, 3: vec3uT, 4: vec4uT } as const;
 
 function defVecHelpers(n: 2 | 3 | 4): FuncDecl[] {
   const vT: ShaderType = VEC_F32_T[n];
@@ -400,35 +372,53 @@ function defVecHelpers(n: 2 | 3 | 4): FuncDecl[] {
     );
     return pair(prod, e);
   });
-  const add = fn(`df64_v${n}_add`, { a: sT, b: sT }, (p) => {
-    const s1 = Let(twoSum({ a: hi(p.a), b: hi(p.b) }));
-    const t = Let(twoSum({ a: lo(p.a), b: lo(p.b) }));
+  const sumOf = (a: ReadonlyNode, b: ReadonlyNode) => {
+    const s1 = Let(twoSum({ a: hi(a), b: hi(b) }));
+    const t = Let(twoSum({ a: lo(a), b: lo(b) }));
     const s2 = Let(lo(s1).add(hi(t)));
     const r1 = Let(quickTwoSum({ a: hi(s1), b: s2 }));
     const s3 = Let(lo(r1).add(lo(t)));
-    return planesUnlessPastRange(n, hi(s1), quickTwoSum({ a: hi(r1), b: s3 }), hi(s1));
-  });
-  const sub = fn(`df64_v${n}_sub`, { a: sT, b: sT }, (p) =>
+    return { first: hi(s1), pair: Let(quickTwoSum({ a: hi(r1), b: s3 })) };
+  };
+  const productOf = (a: ReadonlyNode, b: ReadonlyNode) => {
+    const p0 = Let(twoProd({ a: hi(a), b: hi(b) }));
+    const r1 = Let(quickTwoSum({ a: hi(p0), b: lo(p0).add(hi(a).mul(lo(b))) }));
+    const second = lo(r1).add(lo(a).mul(hi(b)));
+    return { first: hi(p0), pair: Let(quickTwoSum({ a: hi(r1), b: second })) };
+  };
+  const checked = ({ first, pair: r }: { first: V; pair: ReadonlyNode }) =>
+    planesUnlessPastRange(n, first, hi(r), r, first.mul(2.0));
+  const operands = { a: sT, b: sT };
+  const add = fn(`df64_v${n}_add`, operands, (p) => checked(sumOf(p.a, p.b)));
+  const sub = fn(`df64_v${n}_sub`, operands, (p) =>
     add({ a: p.a, b: pair(hi(p.b).neg(), lo(p.b).neg()) }),
   );
-  const mul = fn(`df64_v${n}_mul`, { a: sT, b: sT }, (p) => {
-    const p0 = Let(twoProd({ a: hi(p.a), b: hi(p.b) }));
-    const r1 = Let(quickTwoSum({ a: hi(p0), b: lo(p0).add(hi(p.a).mul(lo(p.b))) }));
-    const corrected = quickTwoSum({ a: hi(r1), b: lo(r1).add(lo(p.a).mul(hi(p.b))) });
-    return planesUnlessPastRange(n, hi(p0), corrected, hi(p0));
-  });
-  const div = fn(`df64_v${n}_div`, { a: sT, b: sT }, (p) => {
-    const lanes = LANES.map((c) =>
-      df64_quotientScale({ a: member(hi(p.a), c, f32T), b: member(hi(p.b), c, f32T) }),
+  const mul = fn(`df64_v${n}_mul`, operands, (p) => checked(productOf(p.a, p.b)));
+  const addInRange = fn(`df64_v${n}_addInRange`, operands, (p) => sumOf(p.a, p.b).pair);
+  const mulInRange = fn(`df64_v${n}_mulInRange`, operands, (p) => productOf(p.a, p.b).pair);
+  const div = fn(`df64_v${n}_div`, operands, (p) => {
+    const scales = LANES.map((c) =>
+      Let(df64_quotientScale({ a: member(hi(p.a), c, f32T), b: member(hi(p.b), c, f32T) })),
     );
-    const scale = Let(asV(construct(vT, lanes)));
-    const a = Let(pair(hi(p.a).mul(scale), lo(p.a).mul(scale)));
-    const b = Let(pair(hi(p.b).mul(scale), lo(p.b).mul(scale)));
+    const scaled = (x: ReadonlyNode, which: 'x' | 'y' | 'z') => {
+      const by = Let(
+        asV(
+          construct(
+            vT,
+            scales.map((scale) => scale[which]),
+          ),
+        ),
+      );
+      return Let(pair(hi(x).mul(by), lo(x).mul(by)));
+    };
+    const a = scaled(p.a, 'x');
+    const b = scaled(p.b, 'y');
     const xn = Let(one.div(hi(b)));
     const yn = Let(pair(hi(a).mul(xn), lo(a).mul(xn)));
-    const diff = Let(hi(sub({ a, b: mul({ a: b, b: yn }) })));
-    const prod = Let(twoProd({ a: xn, b: diff }));
-    return planesUnlessPastRange(n, diff, add({ a: yn, b: prod }), hi(yn));
+    const back = Let(mulInRange({ a: b, b: yn }));
+    const diff = Let(hi(addInRange({ a, b: pair(hi(back).neg(), lo(back).neg()) })));
+    const corrected = Let(addInRange({ a: yn, b: twoProd({ a: xn, b: diff }) }));
+    return scaled(planesUnlessPastRange(n, diff, hi(yn), corrected, hi(yn)), 'z');
   });
 
   type P = ReadonlyNode<'vec2<f32>'>;
@@ -511,8 +501,10 @@ function defVecHelpers(n: 2 | 3 | 4): FuncDecl[] {
     split.decl,
     twoProd.decl,
     add.decl,
+    addInRange.decl,
     sub.decl,
     mul.decl,
+    mulInRange.decl,
     div.decl,
     vAbs.decl,
     vMin.decl,
@@ -546,8 +538,10 @@ export const DF64_ORDER: readonly FuncDecl[] = [
   df64_twoProd.decl,
   df64_twoSqr.decl,
   df64_add.decl,
+  df64_addInRange.decl,
   df64_sub.decl,
   df64_mul.decl,
+  df64_mulInRange.decl,
   df64_sqr.decl,
   df64_div.decl,
   df64_sqrt.decl,

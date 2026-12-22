@@ -1,4 +1,4 @@
-import { fn, abs, max, f32T, u32, type ReadonlyNode } from '../../ir/index.js';
+import { fn, Let, vec3, abs, max, f32T, u32, type ReadonlyNode } from '../../ir/index.js';
 
 export const DF64_RANGE = {
   quotient: { above: 2 ** 96, down: 2 ** -32, below: 2 ** -32, up: 2 ** 64 },
@@ -22,9 +22,15 @@ const scaleOf = (largest: F, { above, down, below, up }: Bounds): F =>
 const unscaleOf = (scale: F, down: number, up: number): F =>
   scale.lt(1.0).select<'f32'>(1 / down, scale.gt(1.0).select(1 / up, 1.0));
 
-export const df64_quotientScale = fn('df64_quotientScale', { a: f32T, b: f32T }, (p) =>
-  scaleOf(max(abs(p.a), abs(p.b)), DF64_RANGE.quotient),
-);
+// Why: the rounded first word of a quotient can pass the largest f32 where the quotient does not, so a
+// quotient that is not small is computed as its half. The scales are (dividend, divisor, result).
+export const df64_quotientScale = fn('df64_quotientScale', { a: f32T, b: f32T }, (p) => {
+  const dividend = Let(abs(p.a));
+  const divisor = Let(abs(p.b));
+  const scale = Let(scaleOf(max(dividend, divisor), DF64_RANGE.quotient));
+  const small = Let(dividend.lt(divisor));
+  return vec3(small.select(scale, scale.mul(0.5)), scale, small.select(1.0, 2.0));
+});
 
 export const df64_rootScale = fn('df64_rootScale', { a: f32T }, (p) =>
   scaleOf(p.a, DF64_RANGE.root),

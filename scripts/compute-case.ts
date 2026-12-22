@@ -28,7 +28,9 @@
 // WebGL2 tier declares them itself; each takes a fresh GLSL spelling there (#2141, Rule 3.2).
 //
 // `largeDoubles` runs each `f64` operation on operands of 2^103 to 2^127, whose result fits an `f32`,
-// a small dividend over such a divisor, and a quotient of two operands near the least normal (#2678). Each value it writes is a ratio from 0.01 to 40, so a NaN, a 0 or a wrong word shows. The CPU tier
+// a small dividend over such a divisor, and a quotient of two operands near the least normal (#2678). Two results past the largest `f32`
+// add 1 each where they are infinite. A driver that reassociates the test for them turns the finite
+// sum of slot 9 into an infinity, which no run on the CPU shows. Each value it writes is a ratio from 0.01 to 40, so a NaN, a 0 or a wrong word shows. The CPU tier
 // computes in binary64, so it is the reference that the GPU tiers cannot agree past.
 //
 // `doubleStorage` writes scalar and vec2/3/4 doubles with nonzero low words, then reads
@@ -65,8 +67,9 @@ declare const out: storage<array<f32>, "read_write">;
   out[li * 10 + 6] = f32(normalize(v).x);
   const small = bitcast<f32>((li + 190) << 23);
   const least = bitcast<f32>((li + 1) << 23);
-  out[li * 10 + 8] = f32(f64(small) / x) * (big / small);
-  out[li * 10 + 9] = f32(f64(least * 1.75) / f64(least * 1.25));
+  const past = select(0., 1., f32(x + x) > 3.3e38) + select(0., 1., f32(x / w * x) > 3.3e38);
+  out[li * 10 + 8] = f32(f64(small) / x) * (big / small) + past;
+  out[li * 10 + 9] = f32(f64(least * 1.75) / f64(least * 1.25)) + f32(x + x * f64(0.0078125)) / big;
   out[li * 10 + 7] = f32((v / v.yx).y * (v * w).x / v.x);
 }
 `,
