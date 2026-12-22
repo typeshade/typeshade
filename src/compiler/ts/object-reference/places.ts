@@ -1,4 +1,6 @@
 import ts from 'typescript';
+import { fileFunctionNamed } from '../file-function.js';
+import { namespaceClassAt } from '../namespaces.js';
 import { isReadonlyArrayOperator } from '../type-map/readonly-array.js';
 
 const VALUE_TYPE =
@@ -29,6 +31,7 @@ export function writesAnObject(type: ts.TypeNode | undefined, sourceFile: ts.Sou
     if (VALUE_TYPE.test(name)) return false;
     if (seen.has(name)) return false;
     seen.add(name);
+    if (namespaceClassAt(at.typeName, name) !== undefined) return true;
     let alias: ts.TypeNode | undefined;
     let declared = false;
     for (const st of sourceFile.statements) {
@@ -69,35 +72,8 @@ export function rootOf(place: ts.Expression): { name: ts.Identifier; whole: bool
 
 export const ARRAY_MUTATORS = new Set(['push', 'fill']);
 
-export function fileFunction(
-  call: ts.CallExpression,
-  sourceFile: ts.SourceFile,
-): ts.FunctionDeclaration | undefined {
-  const path: string[] = [];
-  let at: ts.Expression = call.expression;
-  while (ts.isPropertyAccessExpression(at)) {
-    path.unshift(at.name.text);
-    at = at.expression;
-  }
-  if (!ts.isIdentifier(at)) return undefined;
-  path.unshift(at.text);
-  let statements: readonly ts.Statement[] = sourceFile.statements;
-  for (const [i, name] of path.entries()) {
-    const last = i === path.length - 1;
-    let next: readonly ts.Statement[] | undefined;
-    for (const st of statements) {
-      if (last && ts.isFunctionDeclaration(st) && st.name?.text === name && st.body) return st;
-      if (!last && ts.isModuleDeclaration(st) && st.name.text === name) {
-        let b = st.body;
-        while (b !== undefined && ts.isModuleDeclaration(b)) b = b.body;
-        if (b !== undefined && ts.isModuleBlock(b)) next = b.statements;
-      }
-    }
-    if (next === undefined) return undefined;
-    statements = next;
-  }
-  return undefined;
-}
+export const fileFunction = (call: ts.CallExpression): ts.FunctionDeclaration | undefined =>
+  fileFunctionNamed(call.expression);
 
 export function writeTargets(node: ts.Node): readonly ts.Expression[] {
   if (ts.isBinaryExpression(node)) {

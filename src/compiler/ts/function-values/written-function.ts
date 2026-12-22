@@ -98,6 +98,7 @@ function staticMethodOf(
   if (scope.resolve(on.text) !== undefined || scope.structByName(on.text) === undefined) {
     return undefined;
   }
+  if (scope.declaredName(on.text) !== on.text) return undefined;
   const decl = emittedCallee(scope, methodFnName(on.text, emittedMemberName(node.name.text)));
   const cf = decl === undefined ? undefined : classFunctionOf(decl);
   return decl !== undefined && cf?.kind === 'static' && cf.member === node.name.text

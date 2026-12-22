@@ -2,7 +2,7 @@
 // (issue 1300). A bit operator makes it in `let a = (-7 | 0)`. Inference makes it in
 // `let a = ii` and `let n = xs.length`, which have no bit operator to name.
 import ts from 'typescript';
-import { functionNamed } from './callee-at.js';
+import { fileFunctionNamed } from '../file-function.js';
 import { declarationOf } from './declaration-of.js';
 import { returnsOf, skipParenNodes, writtenBitTree, writtenNumber } from './written-syntax.js';
 
@@ -61,7 +61,7 @@ function integerByBitOperator(
     );
   }
   if (ts.isCallExpression(n) && ts.isIdentifier(n.expression)) {
-    const fn = functionNamed(n.getSourceFile(), n.expression.text);
+    const fn = fileFunctionNamed(n.expression);
     return (
       fn?.body !== undefined &&
       noWrittenResult(fn, n.getSourceFile()) &&

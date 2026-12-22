@@ -69,7 +69,7 @@ export function objectWrittenAround(decl: ts.Node, sourceFile: ts.SourceFile): b
           const method = n.expression.name.text;
           if (ARRAY_MUTATORS.has(method) || methodWritesThis(method, sourceFile)) found = true;
         }
-        const callee = fileFunction(n, sourceFile);
+        const callee = fileFunction(n);
         n.arguments.forEach((a, i) => {
           const q = callee?.parameters[i];
           if (q !== undefined && takesThePlace(q, sourceFile) && reader.isObject(a)) found = true;

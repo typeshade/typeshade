@@ -12,6 +12,7 @@ import {
   resolveMathExpand,
   resolveMathFn,
 } from '../math-alias.js';
+import { isMathIdentifier } from '../math-binding.js';
 import { emittedMemberName, isPrivateName } from '../class-names/member-names.js';
 import { classFunctionOf, methodFnName } from './class-methods/model.js';
 import { lowerAccessorRead } from './class-access.js';
@@ -95,7 +96,7 @@ function lowerPropertyAccessOf(
 ): Expr | undefined {
   const obj = node.expression;
   const prop = node.name.text;
-  if (ts.isIdentifier(obj) && obj.text === 'Math') {
+  if (isMathIdentifier(obj)) {
     const value = resolveMathConst(prop);
     if (value !== undefined) return { op: 'lit', type: f32T, value };
     if (resolveMathFn(prop) || resolveMathExpand(prop)) {

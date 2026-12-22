@@ -5,6 +5,7 @@ import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { typeKey, u32T, type ShaderType } from '../../../core/ir/types.js';
 import type { LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
+import { emittedCallee } from '../emitted-callee.js';
 import { resultCopyOf } from '../use-inference.js';
 import { lowerUserCall } from '../lower/expression-misc.js';
 import { hoistedArguments, isElastic, refuseShortRestCall } from '../lower/omitted-arguments.js';
@@ -70,10 +71,6 @@ function forwardDeclaration(
     ret: signature.ret,
     body: [],
   };
-}
-
-function emittedCallee(scope: LoweringScope, name: string): FuncDecl | undefined {
-  return scope.calleeTable().get(name);
 }
 
 export function heldMemberCalls(

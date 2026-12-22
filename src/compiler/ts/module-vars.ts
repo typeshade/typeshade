@@ -36,12 +36,11 @@ import { lowerModuleLetList } from './module-vars/untyped-list.js';
 import { listValueOf, valueExprBinding } from './lower/expression-array/list-values.js';
 import { declaredCallIn, isFoldableConstExpr, writtenModuleName } from './module-names.js';
 import { staticConstName } from './static-const-name.js';
-import { eachNamespaceStatement } from './namespaces.js';
 import { writtenStaticFields } from './class-names.js';
 import { emittedMemberName, writtenMemberName } from './class-names/member-names.js';
 import { holdsFunction } from './class-names/method-shape.js';
 import { isStaticMember } from './class-names/member-modifiers.js';
-import { shadowedStaticFields } from './class-names/static-fields.js';
+import { namedClassesOf, shadowedStaticFields } from './class-names/static-fields.js';
 import type { ScopedConst } from './lower/function-signature/workgroup.js';
 import { refuseOptionalAt, type StructLookup } from './optional.js';
 import type { VarSite } from './module-vars/var-site.js';
@@ -120,7 +119,7 @@ export function collectModuleVars(
 ): ModuleVarDecl[] {
   const out: ModuleVarDecl[] = [];
   const seen = new Set<string>();
-  const scope = createLoweringScope(undefined, undefined, 'variable');
+  const scope = createLoweringScope(undefined, undefined, 'variable', sourceFile);
   const sizeOverrides = new Map(
     overrides.map((override) => [
       override.name,
@@ -147,12 +146,8 @@ export function collectModuleVars(
     });
   }
   const writtenStatics = writtenStaticFields(sourceFile);
-  const classes: ts.ClassDeclaration[] = [];
-  eachNamespaceStatement(sourceFile.statements, sourceFile, [], (stmt) => {
-    if (ts.isClassDeclaration(stmt) && stmt.name !== undefined) classes.push(stmt);
-  });
-  for (const cls of classes) {
-    const owner = cls.name!.text;
+  for (const { cls, name: owner } of namedClassesOf(sourceFile)) {
+    scope.setSite(cls);
     const shadowed = shadowedStaticFields(cls);
     for (const member of cls.members) {
       if (!ts.isPropertyDeclaration(member) || !isStaticMember(member)) continue;

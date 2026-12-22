@@ -115,7 +115,9 @@ function initAssigns(
   const out: Stmt[] = [];
   for (const f of inits) {
     if (type.kind === 'struct' && scope.isWithheld(type.name, f.name)) continue;
-    const lowered = scope.lower.expression(f.init, sourceFile, scope, diagnostics, f.type);
+    const lowered = scope.withSite(f.init, () =>
+      scope.lower.expression(f.init, sourceFile, scope, diagnostics, f.type),
+    );
     if (!lowered) continue;
     const retargeted = retargetIntLitCtx(lowered, f.init, f.type);
     const init =
@@ -228,9 +230,9 @@ export function lowerNew(
       return undefined;
     }
   }
-  const name = instance ?? scope.qualifiedStruct(flat);
-  const struct = name === undefined ? undefined : scope.structByName(name);
-  if (name === undefined || struct === undefined) return undefined;
+  const name = instance ?? flat;
+  const struct = scope.structByName(name);
+  if (struct === undefined) return undefined;
   const decl = emittedCallee(scope, ctorFnName(name));
   const cf = decl === undefined ? undefined : classFunctionOf(decl);
   if (decl === undefined || cf?.kind !== 'ctor') {

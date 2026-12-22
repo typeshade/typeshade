@@ -18,6 +18,19 @@ export function isTopLevelDeclaration(decl: ts.Node): boolean {
   return decl.parent !== undefined && ts.isSourceFile(decl.parent);
 }
 
+export function declaresLocalName(id: ts.Identifier, respelled: ReadonlySet<string>): boolean {
+  const { parent } = id;
+  if ((parent as ts.NamedDeclaration).name !== id) return false;
+  if (ts.isClassDeclaration(parent) || ts.isModuleDeclaration(parent))
+    return respelled.has(id.text);
+  return (
+    ts.isVariableDeclaration(parent) ||
+    ts.isParameter(parent) ||
+    ts.isBindingElement(parent) ||
+    ts.isFunctionDeclaration(parent)
+  );
+}
+
 export function declaredNames(stmt: ts.Statement): ts.Identifier[] {
   if (
     (ts.isFunctionDeclaration(stmt) ||

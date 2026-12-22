@@ -1,5 +1,7 @@
 import ts from 'typescript';
 import type { ShaderType } from '../../core/ir/types.js';
+import { declaredNameAt, valueDeclaredIn } from './declared-name.js';
+import { namespaceClassAt, typeReferenceAt } from './namespaces.js';
 import { isReadonlyArrayOperator } from './type-map/readonly-array.js';
 import { bare, fileFunction, writesAnObject } from './object-reference/places.js';
 
@@ -126,8 +128,12 @@ export class Reader {
     };
     for (let scope = at.parent; scope !== undefined; scope = scope.parent) {
       let hit: Decl | undefined;
-      if (ts.isBlock(scope) || ts.isSourceFile(scope) || ts.isModuleBlock(scope))
-        hit = inStatements(scope.statements);
+      if (ts.isModuleBlock(scope) || ts.isModuleDeclaration(scope)) {
+        const value = valueDeclaredIn(scope, name);
+        if (value === undefined) continue;
+        return ts.isVariableDeclaration(value) || ts.isBindingElement(value) ? value : undefined;
+      }
+      if (ts.isBlock(scope) || ts.isSourceFile(scope)) hit = inStatements(scope.statements);
       else if (ts.isCaseClause(scope) || ts.isDefaultClause(scope))
         hit = inStatements(scope.statements);
       else if (ts.isForStatement(scope) || ts.isForOfStatement(scope) || ts.isForInStatement(scope))
@@ -173,18 +179,12 @@ export class Reader {
 
   declaresName(name: string, at: ts.Node): boolean {
     if (this.declOf(name, at) !== undefined) return true;
+    if (declaredNameAt(at, name) !== undefined) return true;
     return this.sourceFile.statements.some(
       (st) =>
-        ((ts.isFunctionDeclaration(st) ||
-          ts.isClassDeclaration(st) ||
-          ts.isModuleDeclaration(st) ||
-          ts.isEnumDeclaration(st)) &&
-          st.name?.getText(this.sourceFile) === name) ||
-        (ts.isVariableStatement(st) &&
-          st.declarationList.declarations.some((d) => d.name.getText(this.sourceFile) === name)) ||
-        (ts.isImportDeclaration(st) &&
-          (st.importClause?.getText(this.sourceFile) ?? '').match(new RegExp(`\\b${name}\\b`)) !==
-            null),
+        ts.isImportDeclaration(st) &&
+        (st.importClause?.getText(this.sourceFile) ?? '').match(new RegExp(`\\b${name}\\b`)) !==
+          null,
     );
   }
 
@@ -227,9 +227,9 @@ export class Reader {
       return types.length === 1 ? types[0] : undefined;
     }
     if (ts.isElementAccessExpression(x)) return elementType(this.typeOf(x.expression));
-    if (ts.isCallExpression(x)) return fileFunction(x, this.sourceFile)?.type;
+    if (ts.isCallExpression(x)) return fileFunction(x)?.type;
     if (ts.isNewExpression(x) && ts.isIdentifier(x.expression))
-      return ts.factory.createTypeReferenceNode(x.expression.text);
+      return typeReferenceAt(x.expression);
     return undefined;
   }
 
@@ -283,7 +283,7 @@ export class Reader {
       return this.isObject(x.expression);
     }
     if (ts.isCallExpression(x)) {
-      const callee = fileFunction(x, this.sourceFile);
+      const callee = fileFunction(x);
       if (callee !== undefined)
         return callee.type === undefined || writesAnObject(callee.type, this.sourceFile);
       const local = this.localFunction(x);
@@ -344,7 +344,8 @@ export class Reader {
     if (ts.isTypeLiteralNode(t)) members = t.members;
     else if (ts.isTypeReferenceNode(t) && ts.isIdentifier(t.typeName)) {
       const name = t.typeName.text;
-      for (const st of this.sourceFile.statements) {
+      members = namespaceClassAt(t.typeName, name)?.members;
+      for (const st of members === undefined ? this.sourceFile.statements : []) {
         if ((ts.isInterfaceDeclaration(st) || ts.isClassDeclaration(st)) && st.name?.text === name)
           members = st.members;
         if (ts.isTypeAliasDeclaration(st) && st.name.text === name && ts.isTypeLiteralNode(st.type))

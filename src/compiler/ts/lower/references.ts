@@ -25,45 +25,16 @@ import {
 } from '../context.js';
 import { diagnosticAtSpan, makeDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
+import { fileFunction } from '../object-reference/places.js';
 import { referenceOf } from '../object-reference/written.js';
 import { checkPlaceWritable } from './statement/writable.js';
-
-export function fileFunctionCalled(
-  call: ts.CallExpression,
-  sourceFile: ts.SourceFile,
-): ts.FunctionDeclaration | undefined {
-  const path: string[] = [];
-  let at: ts.Expression = call.expression;
-  while (ts.isPropertyAccessExpression(at)) {
-    path.unshift(at.name.text);
-    at = at.expression;
-  }
-  if (!ts.isIdentifier(at)) return undefined;
-  path.unshift(at.text);
-  let statements: readonly ts.Statement[] = sourceFile.statements;
-  for (const [i, name] of path.entries()) {
-    const last = i === path.length - 1;
-    let next: readonly ts.Statement[] | undefined;
-    for (const st of statements) {
-      if (last && ts.isFunctionDeclaration(st) && st.name?.text === name && st.body) return st;
-      if (!last && ts.isModuleDeclaration(st) && st.name.text === name) {
-        let b = st.body;
-        while (b !== undefined && ts.isModuleDeclaration(b)) b = b.body;
-        if (b !== undefined && ts.isModuleBlock(b)) next = b.statements;
-      }
-    }
-    if (next === undefined) return undefined;
-    statements = next;
-  }
-  return undefined;
-}
 
 export function writesThroughArgument(
   call: ts.CallExpression,
   index: number,
   sourceFile: ts.SourceFile,
 ): boolean {
-  const p = fileFunctionCalled(call, sourceFile)?.parameters[index];
+  const p = fileFunction(call)?.parameters[index];
   return p !== undefined && referenceOf(p, sourceFile) !== undefined;
 }
 

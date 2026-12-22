@@ -173,7 +173,7 @@ export function sharedObjects(
 
   const absent = (t: ts.TypeNode | undefined): boolean => t !== undefined && ts.isUnionTypeNode(t);
   eachOwn(body, (n) => {
-    const callee = ts.isCallExpression(n) ? fileFunction(n, sourceFile) : undefined;
+    const callee = ts.isCallExpression(n) ? fileFunction(n) : undefined;
     if (!ts.isCallExpression(n) || callee === undefined) return;
     n.arguments.forEach((a, i) => {
       const q = callee.parameters[i];
@@ -230,7 +230,7 @@ export function sharedObjects(
         ? (list.parent as ts.ForOfStatement).expression
         : d.initializer === undefined
           ? undefined
-          : (aliasedCall(d, sourceFile)?.argument ?? bare(d.initializer));
+          : (aliasedCall(d)?.argument ?? bare(d.initializer));
       if (from !== undefined && (forOf || (isPlainPlace(from, sourceFile) && objectLike(from)))) {
         const base = placeOf(from, depth + 1);
         if (base !== undefined)
@@ -262,7 +262,7 @@ export function sharedObjects(
       return;
     const list = n.parent;
     if (ts.isVariableDeclarationList(list) && ts.isForOfStatement(list.parent)) return;
-    const from = aliasedCall(n, sourceFile)?.argument ?? bare(n.initializer);
+    const from = aliasedCall(n)?.argument ?? bare(n.initializer);
     if (!isPlainPlace(from, sourceFile) || !objectLike(from)) return;
     const place = placeOf(from);
     let region: ts.Node = list.parent;
@@ -304,7 +304,7 @@ export function sharedObjects(
           )
             put(at);
         }
-        const callee = fileFunction(t, sourceFile);
+        const callee = fileFunction(t);
         t.arguments.forEach((a, i) => {
           const q = callee?.parameters[i];
           if (q !== undefined && takesThePlace(q, sourceFile) && holds(a, place, false)) put(at);

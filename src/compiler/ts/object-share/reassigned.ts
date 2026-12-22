@@ -65,7 +65,7 @@ export function reassignedObjects(fn: Fn, sourceFile: ts.SourceFile): Reassigned
         }
       }
       if (ts.isCallExpression(m)) {
-        const callee = fileFunction(m, sourceFile);
+        const callee = fileFunction(m);
         m.arguments.forEach((a, i) => {
           const q = callee?.parameters[i];
           if (q !== undefined && takesThePlace(q, sourceFile) && rootNameOf(a) === array)

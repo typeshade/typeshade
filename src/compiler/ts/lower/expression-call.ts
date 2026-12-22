@@ -22,7 +22,7 @@ import {
   resolveMathExpand,
   resolveMathFn,
 } from '../math-alias.js';
-import { mathBindingOf } from '../math-binding.js';
+import { isMathIdentifier, mathBindingOf } from '../math-binding.js';
 import { SCALAR_CAST } from '../numeric.js';
 import { removedCallSentence, removedFoldSentence } from '../removed-names.js';
 import {
@@ -53,7 +53,7 @@ import {
 import { divergentIntegerId } from '../../../core/ir/divergent-int.js';
 import { lowerArrayCtor } from './expression-array.js';
 import { lowerArrayFold, lowerFill } from './expression-array/fold.js';
-import { lowerGenericCall, lowerUserCall, mathResultType } from './expression-misc.js';
+import { lowerNamedGenericCall, lowerUserCall, mathResultType } from './expression-misc.js';
 import {
   lowerExpandCall,
   lowerRandomCall,
@@ -286,7 +286,7 @@ export function lowerCall(
         return undefined;
       }
     }
-    if (ts.isIdentifier(obj) && obj.text === 'Math') {
+    if (isMathIdentifier(obj)) {
       viaMath = true;
       const taken = takeMathMember(callee.name.text, callee.name);
       if (taken !== 'intrinsic') return taken.result;
@@ -412,7 +412,7 @@ export function lowerCall(
       scope.localFunctions()?.has(name) === true &&
       scope.isGenericFunction(name)
     ) {
-      return lowerGenericCall(node, name, name, sourceFile, scope, diagnostics);
+      return lowerNamedGenericCall(node, name, sourceFile, scope, diagnostics);
     }
     if (local !== undefined) {
       const leading = captureArguments(local, name, node, sourceFile, scope, diagnostics);
@@ -428,7 +428,7 @@ export function lowerCall(
         return lowerUserCall(node, decl, sourceFile, scope, diagnostics, { leading, shown: name });
       }
       if (scope.isFileGenericFunction(name)) {
-        return lowerGenericCall(node, name, name, sourceFile, scope, diagnostics);
+        return lowerNamedGenericCall(node, name, sourceFile, scope, diagnostics);
       }
     }
     const removed = removedCallSentence(name);
@@ -520,7 +520,7 @@ export function lowerCall(
           });
         }
         if (scope.isGenericFunction(name)) {
-          return lowerGenericCall(node, name, name, sourceFile, scope, diagnostics);
+          return lowerNamedGenericCall(node, name, sourceFile, scope, diagnostics);
         }
       }
     }
