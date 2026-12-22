@@ -180,6 +180,13 @@ describe('an object changed after an object literal captured it (issue #2554, Ru
       `${P}class Q { p: P = new P(); }\n`,
     ],
     [
+      'where a new object holds another new one',
+      5,
+      'const n = new P();\nn.x = 4.;\nreturn mkw(new W(new P())).m() + n.x;',
+      `${P}${holder}interface S { m(): f32 }\n` +
+        'function mkw(w: W): S { return { m(): f32 { return w.p.x; } }; }\n',
+    ],
+    [
       'by a new object in its place',
       1,
       'const ps = [new P(), new P()];\nconst s = mk(ps[0]);\nps[0] = new P();\nps[0].x = 3.;\n' +
