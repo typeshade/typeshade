@@ -34,6 +34,7 @@ import {
   isLostBrandMember,
   isNullableImplicitReturn,
   isUnannotatedParameter,
+  isNameOfClassDeclaration,
 } from './filter-predicates.js';
 
 const TS_DIAGNOSTIC_FILTERS: readonly DiagnosticFilterRule[] = [
@@ -300,6 +301,16 @@ const TS_DIAGNOSTIC_FILTERS: readonly DiagnosticFilterRule[] = [
       "TypeScript 5.7 and later report every read. So TypeScript's TS2454 is dropped, and the " +
       "compiler's TS8075 is the one report.",
     when: () => true,
+  },
+  {
+    code: 1210,
+    reason:
+      'A class named `eval` or `arguments` is the file’s, as an enum, a namespace or a type of ' +
+      'the name is, and the compiler takes it. TypeScript 5.6 bound the name without a report; ' +
+      '7.1 reports TS1210 on the name, with no option that turns it off (change 0198), so the ' +
+      'report on a class declaration’s own name is dropped. A parameter or a local of the name ' +
+      'in a class keeps TS1210, under the compiler’s TS8068.',
+    when: isNameOfClassDeclaration,
   },
 ];
 

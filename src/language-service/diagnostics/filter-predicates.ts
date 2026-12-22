@@ -10,6 +10,7 @@ import {
   isArrowFunction,
   isBinaryExpression,
   isCallExpression,
+  isClassDeclaration,
   isDecorator,
   isExpressionStatement,
   isForStatement,
@@ -273,5 +274,19 @@ export function isUnannotatedParameter(
     node.parent.name === node &&
     node.parent.type === undefined &&
     isImplicitParameter(node.parent)
+  );
+}
+
+export function isNameOfClassDeclaration(
+  context: DiagnosticFilterContext,
+  diagnostic: Diagnostic,
+): boolean {
+  const node = nodeAtPosition(context.sourceFile, diagnostic.pos);
+  const declaration = node?.parent;
+  return (
+    node !== undefined &&
+    declaration !== undefined &&
+    isClassDeclaration(declaration) &&
+    declaration.name === node
   );
 }

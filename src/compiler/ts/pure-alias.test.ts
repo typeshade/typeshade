@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'bun:test';
 import { compile } from './compile.js';
 import { linkProgram } from './link.js';
-import { bothRefuse } from '../../testing/both-halves.js';
+import { bothHalves } from '../../testing/both-halves.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 
 const D = '"use typeshade";\n';
@@ -109,27 +109,19 @@ describe('the retention boundary', () => {
       );
       expect(result.diagnostics.map((d) => d.code)).toEqual(['TS8014']);
       service.closeDocument(file);
-    } else if (_name === 'attributes') {
-      const service = createTypeshadeLanguageService({ readDocument: (name) => files[name] });
-      service.openDocument(file, files[file]!);
-      expect(result.diagnostics).toEqual([]);
-      const expected: [number, string][] = [[2318, "Cannot find global type 'ImportAttributes'."]];
-      expect(service.getDiagnostics(file).map((d) => [d.code, d.message])).toEqual(expected);
-      service.closeDocument(file);
     } else checked(files, file);
   });
 
   it('refuses an import assertion, which TypeScript 7.1 no longer parses', () => {
     const body = D + 'export * from "./new/k.shade.ts" assert { type: "json" };';
-    bothRefuse(
-      body,
-      'TS8030',
-      "Import assertions have been replaced by import attributes. Use 'with' instead of 'assert'.",
-      {
-        fileName: '/project/control.shade.ts',
-        compile: { readDocument: (name) => aliases(SIMPLE)[name] },
-      },
-    );
+    const sentence =
+      "Import assertions have been replaced by import attributes. Use 'with' instead of 'assert'.";
+    const halves = bothHalves(body, {
+      fileName: '/project/control.shade.ts',
+      compile: { readDocument: (name) => aliases(SIMPLE)[name] },
+    });
+    expect(halves.compiler).toEqual([`typeshade TS8030: ${sentence}`]);
+    expect(halves.editor).toEqual([`typescript 2880: ${sentence}`]);
   });
 
   it('ignores comments and optional terminators, but keeps a mixed terminal whole', () => {
