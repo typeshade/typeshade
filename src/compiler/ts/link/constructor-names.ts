@@ -1,0 +1,30 @@
+import ts from 'typescript';
+import { isValueConstructor } from '../lower/constructors.js';
+import type { Unit } from './types.js';
+
+export interface NamedUse {
+  readonly id: ts.Identifier;
+  readonly span?: ts.Node;
+  readonly unit: Unit;
+  readonly name: string;
+}
+
+export const spelledAsDeclared = (use: NamedUse): boolean =>
+  use.span === undefined && use.id.text === use.name;
+
+const isFunctionValue = (e: ts.Expression | undefined): boolean =>
+  e !== undefined &&
+  (ts.isParenthesizedExpression(e)
+    ? isFunctionValue(e.expression)
+    : ts.isArrowFunction(e) || ts.isFunctionExpression(e));
+
+const declaresCallable = (unit: Unit, name: string): boolean =>
+  unit.fixedName === undefined &&
+  (ts.isFunctionDeclaration(unit.stmt) ||
+    unit.names.some(
+      ({ text, parent }) =>
+        text === name && ts.isVariableDeclaration(parent) && isFunctionValue(parent.initializer),
+    ));
+
+export const callsUnderAnotherName = (use: NamedUse): boolean =>
+  !spelledAsDeclared(use) && isValueConstructor(use.name) && declaresCallable(use.unit, use.name);

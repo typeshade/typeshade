@@ -28,6 +28,11 @@ import type {
   Piece,
 } from './link/types.js';
 import { stemOf, shownPath } from './link/generated-names.js';
+import {
+  callsUnderAnotherName,
+  spelledAsDeclared,
+  type NamedUse,
+} from './link/constructor-names.js';
 import { clashSite } from './link/clash-site.js';
 import { spanMap } from './link/span-map.js';
 import { suggestedFile } from './link/suggested-file.js';
@@ -590,16 +595,10 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
 
   const written = new Set<string>();
   const globalsOf = new Map<ts.Statement, Map<string, ts.Identifier[]>>();
-  interface Use {
-    readonly id: ts.Identifier;
-    readonly span?: ts.Node;
-    readonly unit: Unit;
-    readonly name: string;
-  }
-  const usesOf = new Map<ProgramFile, Use[]>();
+  const usesOf = new Map<ProgramFile, NamedUse[]>();
   const unresolvedSizes: { readonly file: ProgramFile; readonly id: ts.Identifier }[] = [];
   for (const f of order) {
-    const uses: Use[] = [];
+    const uses: NamedUse[] = [];
     usesOf.set(f, uses);
     for (const stmt of f.sf.statements) {
       if (
@@ -755,6 +754,12 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
   const emitted = new Map<string, string>();
   const key = (f: ProgramFile, name: string): string => `${f.name}\0${name}`;
   const taken = new Set<string>();
+  const movedAside = new Set(
+    [...usesOf.values()]
+      .flat()
+      .filter(callsUnderAnotherName)
+      .map((use) => key(use.unit.file, use.name)),
+  );
   const fresh = (stem: string, name: string): string => {
     const base = `${stem}_${name}`;
     let candidate = base;
@@ -785,7 +790,8 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
           if (emitted.has(k)) continue;
           const clash = taken.has(id.text);
           const hides = called.has(id.text);
-          if (!clash && !hides) {
+          if (clash || hides) movedAside.delete(k);
+          else if (!movedAside.has(k)) {
             emitted.set(k, id.text);
             taken.add(id.text);
             owner.set(id.text, f);
@@ -989,6 +995,7 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
       const name = emittedName(use.unit, use.name);
       const node = use.span ?? use.id;
       if (use.span === undefined && name === use.id.text) continue;
+      if (spelledAsDeclared(use) && movedAside.has(key(use.unit.file, use.name))) continue;
       const p = use.id.parent;
       const text =
         ts.isShorthandPropertyAssignment(p) && use.span === undefined
