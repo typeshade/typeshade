@@ -1,5 +1,5 @@
 import ts from 'typescript';
-import { constantValue, skipParenNodes } from './written-syntax.js';
+import { constantValue, scalarOfTypeText, skipParenNodes } from './written-syntax.js';
 import { untypedConstant } from './typed-node.js';
 
 interface QuotientRefusal {
@@ -39,6 +39,29 @@ function readAsI32Bits(division: ts.BinaryExpression): boolean {
   return BIT_READERS.has(kind) || (SHIFT_READERS.has(kind) && p.left === use);
 }
 
+const integerText = (type: ts.TypeNode | undefined): boolean => {
+  const scalar = type === undefined ? undefined : scalarOfTypeText(type.getText());
+  return scalar === 'i32' || scalar === 'u32';
+};
+
+function convertedToInteger(division: ts.BinaryExpression): boolean {
+  const use = outward(division);
+  const p = use.parent;
+  if (ts.isVariableDeclaration(p)) return p.initializer === use && integerText(p.type);
+  if (ts.isCallExpression(p)) {
+    const callee = p.expression;
+    return (
+      ts.isIdentifier(callee) &&
+      (callee.text === 'i32' || callee.text === 'u32') &&
+      p.arguments.length === 1 &&
+      p.arguments[0] === use
+    );
+  }
+  if (!ts.isReturnStatement(p)) return false;
+  const fn = ts.findAncestor(p, ts.isFunctionLike);
+  return fn !== undefined && integerText(fn.type);
+}
+
 function editedValue(
   r: QuotientRefusal,
   type: 'u32' | 'i32',
@@ -49,8 +72,17 @@ function editedValue(
   return declared && value !== r.readings.ts ? undefined : value;
 }
 
-const constantOf = (node: ts.Expression): number | undefined =>
-  constantValue(node, (id) => untypedConstant(id)?.initializer);
+function constantOf(node: ts.Expression): number | undefined {
+  const n = skipParenNodes(node);
+  if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.arguments.length === 1) {
+    const inner = constantOf(n.arguments[0]!);
+    if (inner === undefined || !Number.isInteger(inner)) return undefined;
+    if (n.expression.text === 'i32') return inner | 0;
+    if (n.expression.text === 'u32') return inner >>> 0;
+    return undefined;
+  }
+  return constantValue(n, (id) => untypedConstant(id)?.initializer);
+}
 
 const treeIsDividend = (division: ts.BinaryExpression, r: QuotientRefusal): boolean =>
   skipParenNodes(division.left) === skipParenNodes(r.node);
@@ -70,10 +102,9 @@ function exactQuotient(
   return Number.isInteger(q) && q >= low && q <= high;
 }
 
-function divisorKnownNonZero(division: ts.BinaryExpression, r: QuotientRefusal): boolean {
-  if (!treeIsDividend(division, r)) return false;
-  const divisor = constantOf(division.right);
-  return divisor !== undefined && divisor !== 0;
+function divisorKnownZero(division: ts.BinaryExpression, r: QuotientRefusal): boolean {
+  const divisor = treeIsDividend(division, r) ? constantOf(division.right) : r.readings.ts;
+  return divisor === 0;
 }
 
 export function editKeepsQuotient(
@@ -83,11 +114,6 @@ export function editKeepsQuotient(
 ): boolean {
   if (!DIVISIONS.has(r.operator) || !ts.isBinaryExpression(r.operation)) return true;
   if (exactQuotient(r.operation, r, type, declared)) return true;
-  return (
-    type === 'i32' &&
-    !declared &&
-    r.operator === '/' &&
-    divisorKnownNonZero(r.operation, r) &&
-    readAsI32Bits(r.operation)
-  );
+  if (declared || r.operator !== '/' || divisorKnownZero(r.operation, r)) return false;
+  return convertedToInteger(r.operation) || (type === 'i32' && readAsI32Bits(r.operation));
 }

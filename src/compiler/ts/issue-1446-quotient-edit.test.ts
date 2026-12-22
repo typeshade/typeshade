@@ -80,10 +80,13 @@ describe('a refused tree quotient names no edit that truncates where TypeScript 
     expect(valuesAt(program(`${A}return i32(b) / 7 | 0;`))).toEqual(at(value));
   });
 
-  it('names no edit where a bit operator reads a quotient by a divisor that can be 0', () => {
-    expect(((TS_B | 0) / 0) | 0).toBe(0);
-    bothRefuse(program(`${A}return (b / ii) | 0;`), 'TS8003', unproven('b'));
-    expect(valuesAt(program(`${A}return i32(b) / ii | 0;`), [0, 7, 1.5])).toEqual(at(-2147483648));
+  it('names the edit where a bit operator or an i32 result converts a quotient by a typed i32', () => {
+    const value = ((TS_B | 0) / -9) | 0;
+    expect(value).toBe(238609294);
+    bothRefuse(program(`${A}return (b / ii) | 0;`), 'TS8003', unproven('b', 'i32(b)'));
+    expect(valuesAt(program(`${A}return i32(b) / ii | 0;`))).toEqual(at(value));
+    bothRefuse(program(`${A}return b / ii;`), 'TS8003', unproven('b', 'i32(b)'));
+    expect(valuesAt(program(`${A}return i32(b) / ii;`))).toEqual(at(value));
   });
 
   it("keeps Rule 1.3 for typed i32 operands: the quotient truncates where TypeScript's does not", () => {
@@ -121,14 +124,22 @@ describe('a refused tree quotient names no edit that truncates where TypeScript 
     bothRefuse(program(`${C}d /= 7;\n  return 0;`), 'TS8003', sentence('/='));
   });
 
-  it('names no generic wrap where two refusals of the module cannot be verified', () => {
+  it('names the u32 edit where u32 annotations convert the quotient, as TypeScript does', () => {
+    const value = Math.trunc((TS_D >>> 0) / 7) >>> 0;
     bothRefuse(program(`${C}let y: u32 = d / 7;\n  let z: u32 = d / 7;\n  return 0;`), 'TS8003', [
-      numbers('d'),
-      numbers('d'),
+      `${numbers('d')} Write "u32(d)" for the u32 value.`,
+      `${numbers('d')} Write "u32(d)" for the u32 value.`,
     ]);
-    bothRefuse(program(`${C}let y: u32 = d / 7;\n  return d / d > 0 ? 1 : 0;`), 'TS8003', [
-      numbers('d'),
-      numbers('d'),
-    ]);
+    expect(valuesAt(program(`${C}let y: u32 = u32(d) / 7;\n  return i32(y);`))).toEqual(
+      at(value | 0),
+    );
+  });
+
+  it('names no edit, and no generic wrap, where two comparisons of the module read quotients', () => {
+    bothRefuse(
+      program(`${C}let p = d / 3 < -431655765;\n  let q = 7 / d < 0;\n  return p && q ? 1 : 0;`),
+      'TS8003',
+      [numbers('d'), numbers('d')],
+    );
   });
 });

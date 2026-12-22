@@ -21,6 +21,7 @@ export interface BatchItem {
   /** States the refusal with no remedy: what is true of it, where no wrap verifies in a module
    *  with this one refusal (the fourteenth review of #1272, F4). Absent: `generic` is said. */
   readonly bare?: () => void;
+  readonly namesNone?: () => void;
 }
 
 /** One edit a refusal can name: the text to write, the division it makes, and how it changes

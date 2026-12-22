@@ -1189,6 +1189,7 @@ export function reportAbstractDivisions(
         const declared = r.target || constant !== undefined;
         const keeps = (t: 'u32' | 'i32'): boolean => editKeepsQuotient(r, t, declared);
         if (!keeps(first) && keeps(second)) first = second;
+        const both = keeps('u32') && keeps('i32');
         const elsewhere =
           constant !== undefined && programFileOf(constant) !== programFileOf(r.node);
         const wgslAbs = absOfI32Minimum(r, readingsFrom(r.node), READS);
@@ -1218,17 +1219,14 @@ export function reportAbstractDivisions(
           diagnostic: () => r.diagnostic,
           sets: [change(first), change(second)],
           conflict: false,
+          ...(keeps(first) ? {} : { namesNone: () => say('none') }),
           name: (set) => {
             const t = set === 0 ? first : second;
             if (t !== 'u32' || declared) say(t);
           },
           generic: () =>
             say(
-              r.readings.noEdit === true ||
-                (first === 'i32' && wgslAbs) ||
-                !(keeps('u32') && keeps('i32'))
-                ? 'none'
-                : null,
+              r.readings.noEdit === true || !both || (first === 'i32' && wgslAbs) ? 'none' : null,
             ),
           bare: () => say('none'),
         };

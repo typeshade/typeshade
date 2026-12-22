@@ -32,11 +32,13 @@ let checkingEdit = false;
 export function checkModuleEdits(
   sourceFile: ts.SourceFile,
   diagnostics: TsCompilerDiagnostic[],
-  items: readonly BatchItem[],
+  all: readonly BatchItem[],
   regions: readonly (readonly [number, number])[],
   projections: readonly ProjectionSpan[],
   check: DivisionEditCheck,
 ): void {
+  for (const it of all) it.namesNone?.();
+  const items = all.filter((it) => it.namesNone === undefined);
   if (items.length === 0) return;
   // A module with one refusal whose positions ask one type names no wrap it has not verified:
   // the text names no edit only where refusals conflict (D4 of 2026-11-12).
