@@ -234,8 +234,9 @@ Test each such path with `bothTake` and `bothRefuse` on the forms of `main`, as
 - On Node, `typescript/sync` starts a native child process. On Bun and in a browser, the front end
   uses the wasm reactor of `@typescript/typescript-wasip1-wasm`.
 - On Bun, and on a Node host with no native binary, the wasm transport starts by itself.
-- A browser host calls `await initCompiler()` from `typeshade/wasm` once. After that, `compile()` is
-  synchronous. Before it, `compile()` reports `TS8081`.
+- A site compiles at build time (OD-21). A page that compiles at run time, such as a playground,
+  calls `await initCompiler()` from `typeshade/wasm` once. After that, `compile()` is synchronous.
+  Before it, `compile()` reports `TS8081`.
 - A lost native process throws `TypeScriptProcessLost`. `openOnSharedApi` retries an opening request
   once. Do not add a probe, an exit hook or a public close.
 - A file name that reaches the API must be rooted. Inside the compiler, `programNameOf(hostName)`

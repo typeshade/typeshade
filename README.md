@@ -108,9 +108,9 @@ The `.` entry (`typeshade`) also exports `createDevice`, so a program that type-
 
 ### Compiling in a browser
 
-Compile at build time with `typeshade/vite`. The page then ships WGSL, GLSL and the small runtime, and no compiler. A site or a game needs nothing from this section.
+Compile at build time with `typeshade/vite`. The page then ships the generated modules and the runtime, and no compiler. A site or a game calls nothing from this section. A build on Bun, or on Node without the platform package of `typescript`, needs only the package that is installed below.
 
-The exception is a page that compiles what its visitor types, such as a playground. It runs the compiler on the TypeScript wasm build (change 0198). Install it at the version of `typescript`:
+The exception is a page that compiles source it receives while it runs, such as a playground. It runs the compiler on the TypeScript wasm build (change 0198). Install it at the version of `typescript`:
 
 ```sh
 npm install @typescript/typescript-wasip1-wasm@7.1.2
