@@ -18,7 +18,8 @@
 //              the new one, still used in a downstream file on a line the downstream branch did
 //              not touch. A use is code: a line of a source file, a fenced block or a code span in
 //              Markdown. A name that is an English word (`resident`) counts only as code, not in
-//              prose, a comment or a data file (#1349); a compiler file deleted or moved that a downstream file still names
+//              prose, a comment or a data file (#1349), and a lowercase one (`runtime`) only where the
+//              line uses it (`nameUse`); a compiler file deleted or moved that a downstream file still names
 //   must fix   a compiler `LINT.IfChange` block the range changed whose `ThenChange` names a file
 //              in THIS repository (`//typeshade.github.io/src/pages/index.astro`), when the
 //              downstream branch did not change that target: the cross-repository half of
@@ -82,6 +83,28 @@ const tryRun = (cwd: string, ...args: string[]): string => {
 
 /** An English word: one lowercase run, with or without a first capital. */
 const PLAIN_WORD = /^[A-Z]?[a-z]+$/;
+
+const LOWERCASE_WORD = /^[a-z]+$/;
+
+/**
+ * Finds a use of the export `name` in code. A lowercase English word is also a path segment
+ * (`typeshade/runtime`), a member (`report.runtime`) and an object key (`configure({ runtime })`),
+ * and none of these is the export. So such a word counts where the line imports or exports it,
+ * calls it, or takes its value, and on a line of its own, as a multi-line import writes it.
+ */
+export function nameUse(name: string): RegExp {
+  const escaped = name.replace(/[$]/g, '\\$&');
+  if (!LOWERCASE_WORD.test(name)) return new RegExp(`(?<![\\w$])${escaped}(?![\\w$])`);
+  const word = `(?<![\\w$/.@-])${escaped}(?![\\w$/-])`;
+  return new RegExp(
+    [
+      `^\\s*(?:import|export)\\b[^'"]*${word}`,
+      `^\\s*(?:type\\s+)?${word}(?:\\s+as\\s+\\w+)?\\s*,?\\s*$`,
+      `${word}\\s*[(<]`,
+      `[=:(,]\\s*${word}(?!\\s*[:}])`,
+    ].join('|'),
+  );
+}
 
 const SOURCE = /\.(ts|mts|mjs|js|cjs|astro)$/;
 const MARKDOWN = /\.mdx?$/;
@@ -235,7 +258,7 @@ export function downstreamImpact(o: Options): { mustFix: Finding[]; waived: stri
   );
   const split = new Map([...text].map(([f, lines]) => [f, classify(f, lines)]));
   for (const name of removed) {
-    const re = new RegExp(`(?<![\\w$])${name.replace(/[$]/g, '\\$&')}(?![\\w$])`);
+    const re = nameUse(name);
     const inProse = !PLAIN_WORD.test(name);
     for (const [f, lines] of text) {
       const parts = split.get(f)!;
