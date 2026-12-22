@@ -36,19 +36,19 @@ const broadcast = Object.fromEntries(
 export const INTERPOLATION_FORM_TEXTS: FormTexts = merged(
   {
     'fn mix<N: num, T: f32_f16>(vec<N, T>, vec<N, T>, T) -> vec<N, T>': shaped(
-      { kind: 'vec', domain: 'f32_f16', names: NAMES, fixed: [2] },
-      mixTexts('The blend factor, an `f32`. The one factor applies to every component.'),
+      { kind: 'vec', domain: 'f32_f16', names: NAMES, fixed: [2], f64: true },
+      mixTexts('The blend factor, a scalar. The one factor applies to every component.'),
     ),
     'fn mix<N: num, T: f32_f16>(vec<N, T>, vec<N, T>, vec<N, T>) -> vec<N, T>': shaped(
-      { kind: 'vec', domain: 'f32_f16', names: NAMES },
+      { kind: 'vec', domain: 'f32_f16', names: NAMES, f64: true },
       mixTexts('The blend factors, one for each component.'),
     ),
     'fn mix<T: f32_f16>(T, T, T) -> T': shaped(
-      { kind: 'scalar', domain: 'f32_f16', names: NAMES },
+      { kind: 'scalar', domain: 'f32_f16', names: NAMES, f64: true },
       mixTexts('The blend factor.'),
     ),
     'mix(T, T, T)': shaped(
-      { kind: 'generic', domain: 'f32_f16', names: NAMES },
+      { kind: 'generic', domain: 'f32_f16', names: NAMES, f64: true },
       mixTexts('The blend factor.'),
     ),
   },

@@ -26,7 +26,7 @@ type StorageBufferAccess = ${storageBufferAccessUnion}
  * optional property stays optional (\`[arrayTag]?\`, so \`const xs: array<f32, 3> = [1., 2., 3.]\`
  * still compiles). \`K extends string | number\` is what RECURSES: a named field, a numeric lane
  * and an index signature each go through \`ReadView\` again, while the SYMBOL-keyed brand
- * (\`[arrayTag]\`, \`[vecTag]\`, \`[vec64Tag]\`, \`[matTag]\`, \`[atomicTag]\`, the texture tags)
+ * (\`[arrayTag]\`, \`[vecTag]\`, \`[matTag]\`, \`[atomicTag]\`, the texture tags)
  * passes through as \`T[K]\`. Mapping a brand rewrites the tuple inside it and the view stops
  * being a view of its own type: measured, \`readonly [f32, 4]\` came back as an object with
  * \`0\`/\`1\`/\`length\` keys, \`array<f32, 4>\` stopped being assignable to \`array<f32, 4>\` and

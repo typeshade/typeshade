@@ -31,26 +31,17 @@ function extremum(name: 'min' | 'max', pick: string): FormTexts {
     ),
   );
   const wide = Object.fromEntries(
-    SIZES.flatMap((size) => {
+    SIZES.map((size) => {
       const vec = `vec${size}f64`;
       return [
-        [
-          `${name}(${vec}, ${vec})`,
-          {
-            params: [`The first \`${vec}\` to compare.`, `The second \`${vec}\` to compare.`],
-            returns: `A \`${vec}\`. Each component is ${pick.toLowerCase()} of the same components of \`a\` and \`b\`.`,
-          },
-        ],
-        [
-          `${name}(${vec}, number)`,
-          {
-            params: [
-              `The \`${vec}\` to compare.`,
-              'The scalar that every component of `a` is compared with.',
-            ],
-            returns: `A \`${vec}\`. Each component is ${pick.toLowerCase()} of that component of \`a\` and \`b\`.`,
-          },
-        ],
+        `${name}(${vec}, number)`,
+        {
+          params: [
+            `The \`${vec}\` to compare.`,
+            'The scalar that every component of `a` is compared with.',
+          ],
+          returns: `A \`${vec}\`. Each component is ${pick.toLowerCase()} of that component of \`a\` and \`b\`.`,
+        },
       ];
     }),
   );
@@ -125,7 +116,7 @@ export const COMPARISON_FORM_TEXTS: FormTexts = merged(
   ),
   {
     'atan(T, T)': shaped(
-      { kind: 'generic', domain: 'f32_f16', names: ['y', 'x'] },
+      { kind: 'generic', domain: 'f32_f16', names: ['y', 'x'], f64: true },
       {
         params: [
           'The numerator of the ratio `y/x`: the y coordinate of the point.',

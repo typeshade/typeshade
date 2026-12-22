@@ -96,15 +96,16 @@ describe('the table of parameter names', () => {
     expect(PARAMETER_NAMES['vec3(number, vec2)']).toEqual(['x', 'yz']);
     expect(PARAMETER_NAMES['vec4(number, vec3)']).toEqual(['x', 'yzw']);
     expect(PARAMETER_NAMES['vec4(vec2, vec2)']).toEqual(['xy', 'zw']);
-    expect(PARAMETER_NAMES['vec3f64(vec3)']).toBeUndefined();
+    expect(PARAMETER_NAMES['vec3f64(vec3)']).toEqual(['value']);
     expect(PARAMETER_NAMES['vec3(vec3f64)']).toEqual(['value']);
-    expect(PARAMETER_NAMES['mat2x2(vec2, vec2)']).toEqual(['column0', 'column1']);
+    expect(PARAMETER_NAMES['mat2x2(VecFor2<T>, VecFor2<T>)']).toEqual(['column0', 'column1']);
     expect(PARAMETER_NAMES['mat2x2(number, number, number, number)']).toEqual([
       'c0r0',
       'c0r1',
       'c1r0',
       'c1r1',
     ]);
+    expect(PARAMETER_NAMES['f64(number | bool)']).toEqual(['value']);
     expect(PARAMETER_NAMES['f32(number | bool)']).toEqual(['value']);
   });
 

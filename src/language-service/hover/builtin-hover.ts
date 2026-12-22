@@ -72,6 +72,15 @@ function builtinNameAt(
   return { signature, facts: [], ...docs };
 }
 
+function methodBoundTo(checker: ts.TypeChecker, symbol: ts.Symbol): ts.Symbol | undefined {
+  const declaration = symbol.valueDeclaration;
+  if (declaration === undefined || !ts.isBindingElement(declaration)) return undefined;
+  const name = declaration.propertyName ?? declaration.name;
+  if (!ts.isIdentifier(name)) return undefined;
+  const member = checker.getTypeAtLocation(declaration.parent).getProperty(name.text);
+  return member !== undefined && (member.flags & ts.SymbolFlags.Method) !== 0 ? member : undefined;
+}
+
 export function builtinNameAtNode(
   languageService: ts.LanguageService,
   sourceFile: ts.SourceFile,
@@ -82,5 +91,8 @@ export function builtinNameAtNode(
   const symbol = checker?.getSymbolAtLocation(node);
   return checker === undefined || symbol === undefined
     ? undefined
-    : builtinName({ checker, sourceFile }, symbol, { node, analysis });
+    : builtinName({ checker, sourceFile }, methodBoundTo(checker, symbol) ?? symbol, {
+        node,
+        analysis,
+      });
 }

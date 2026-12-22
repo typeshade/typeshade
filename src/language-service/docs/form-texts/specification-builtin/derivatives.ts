@@ -6,7 +6,7 @@ const PARAM = 'The value whose change between neighbouring fragments to measure.
 
 const derivative = (name: string, returns: string): FormTexts => {
   const entry = (kind: Kind) =>
-    shaped({ kind, domain: 'f32_f16', names: ['x'] }, { params: [PARAM], returns });
+    shaped({ kind, domain: 'f32_f16', names: ['x'], f64: true }, { params: [PARAM], returns });
   return {
     [`fn ${name}(f32) -> f32`]: entry('plain'),
     [`fn ${name}<N: num>(vec<N, f32>) -> vec<N, f32>`]: entry('vec'),

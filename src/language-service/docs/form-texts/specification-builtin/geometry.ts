@@ -1,4 +1,5 @@
 import type { FormTexts } from '../types.js';
+import { takesDouble } from '../../../builtin-signatures.js';
 import { merged, shaped } from './shapes.js';
 import type { Kind } from './shapes.js';
 
@@ -9,7 +10,6 @@ const vector = (
   name: string,
   names: string[],
   texts: { params: string[]; returns: string; fixed?: number[] },
-  f64 = false,
 ): FormTexts => {
   const first = names[0]!;
   const returns = `${texts.returns} Its type is that of \`${first}\`.`;
@@ -21,7 +21,7 @@ const vector = (
         names,
         ...(texts.fixed === undefined ? {} : { fixed: texts.fixed }),
         ...(kind === 'generic' ? { vectorOnly: true } : {}),
-        ...(kind === 'generic' && f64 ? { f64 } : {}),
+        f64: takesDouble(name),
       },
       { params: texts.params, returns: { [kind]: returns } },
     );
@@ -42,7 +42,10 @@ const lengthLike = (
   genericReturns: string,
 ): FormTexts => {
   const entry = (kind: Kind, returns: string) =>
-    shaped({ kind, domain: 'f32_f16', names, f64: true }, { params, returns: { [kind]: returns } });
+    shaped(
+      { kind, domain: 'f32_f16', names, f64: takesDouble(name) },
+      { params, returns: { [kind]: returns } },
+    );
   const same = (type: string): string => names.map(() => type).join(', ');
   return {
     [`fn ${name}<N: num, T: f32_f16>(${same('vec<N, T>')}) -> T`]: entry('vec', vecReturns),
@@ -77,7 +80,14 @@ const matrices = (): FormTexts => {
       returns: 'The determinant of `m`, an `f32`.',
     },
   ]);
-  return Object.fromEntries([...transposes, ...wide, ...determinants]);
+  const wideDeterminants = COLUMNS.map((n) => [
+    `determinant(mat${n}x${n}<f64>)`,
+    {
+      params: [`The square matrix whose determinant to take, a \`mat${n}x${n}<f64>\`.`],
+      returns: 'The determinant of `m`, an `f64`.',
+    },
+  ]);
+  return Object.fromEntries([...transposes, ...wide, ...determinants, ...wideDeterminants]);
 };
 
 export const GEOMETRY_FORM_TEXTS: FormTexts = merged(
@@ -99,11 +109,11 @@ export const GEOMETRY_FORM_TEXTS: FormTexts = merged(
   ),
   {
     'fn dot<N: num, T: fiu32_f16>(vec<N, T>, vec<N, T>) -> T': shaped(
-      { kind: 'vec', domain: 'fiu32_f16', names: ['a', 'b'] },
+      { kind: 'vec', domain: 'fiu32_f16', names: ['a', 'b'], f64: true },
       {
         params: ['The first vector.', 'The second vector.'],
         returns: {
-          vec: 'The dot product of `a` and `b`: the sum of the products of their components. It has the component type of `a`: `f32`, `i32` or `u32`.',
+          vec: 'The dot product of `a` and `b`: the sum of the products of their components. It has the component type of `a`: `f32`, `i32`, `u32` or `f64`.',
         },
       },
     ),
@@ -118,20 +128,15 @@ export const GEOMETRY_FORM_TEXTS: FormTexts = merged(
       },
     ),
   },
-  vector(
-    'normalize',
-    ['v'],
-    {
-      params: ['The vector to normalize. It is not the zero vector.'],
-      returns: 'The unit vector in the direction of `v`.',
-    },
-    true,
-  ),
+  vector('normalize', ['v'], {
+    params: ['The vector to normalize. It is not the zero vector.'],
+    returns: 'The unit vector in the direction of `v`.',
+  }),
   {
     'fn cross<T: f32_f16>(vec3<T>, vec3<T>) -> vec3<T>': {
-      typeParams: { V: 'The vector type of `a` and `b`: `vec3`. They have one type.' },
+      typeParams: { V: 'The vector type of `a` and `b`: `vec3` or `vec3f64`. They have one type.' },
       params: [
-        'The first vector. Its type is `vec3`.',
+        'The first vector. Its type is `vec3` or `vec3f64`.',
         'The second vector. It has the type of `a`.',
       ],
       returns:
@@ -152,12 +157,12 @@ export const GEOMETRY_FORM_TEXTS: FormTexts = merged(
 export const REFRACTION_FORM_TEXTS: FormTexts = merged(
   {
     'fn refract<N: num, T: f32_f16>(vec<N, T>, vec<N, T>, T) -> vec<N, T>': shaped(
-      { kind: 'vec', domain: 'f32_f16', names: ['i', 'n', 'eta'], fixed: [2] },
+      { kind: 'vec', domain: 'f32_f16', names: ['i', 'n', 'eta'], fixed: [2], f64: true },
       {
         params: [
           'The incident vector.',
           'The surface normal. It should be normalized.',
-          'The ratio of the indices of refraction, an `f32`.',
+          'The ratio of the indices of refraction. A scalar.',
         ],
         returns: {
           vec: 'The refracted vector. At total internal reflection it is the zero vector. Its type is that of `i`.',
@@ -171,12 +176,13 @@ export const REFRACTION_FORM_TEXTS: FormTexts = merged(
         names: ['i', 'n', 'eta'],
         fixed: [2],
         vectorOnly: true,
+        f64: true,
       },
       {
         params: [
           'The incident vector.',
           'The surface normal. It should be normalized.',
-          'The ratio of the indices of refraction, an `f32`.',
+          'The ratio of the indices of refraction. A scalar.',
         ],
         returns: {
           generic:

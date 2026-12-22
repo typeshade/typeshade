@@ -97,21 +97,21 @@ export const BIT_FORM_TEXTS: FormTexts = merged(
       insert,
     ),
     'fn ldexp<N: num, T: f32_f16, U: i32>(vec<N, T>, vec<N, U>) -> vec<N, T>': shaped(
-      { kind: 'vec', domain: 'f32_f16', names: ['x', 'e'], fixed: [1] },
+      { kind: 'vec', domain: 'f32_f16', names: ['x', 'e'], fixed: [1], f64: true },
       { params: [SCALE, exponent.vec], returns: SCALED },
     ),
     'fn ldexp<T: f32_f16, U: i32>(T, U) -> T': {
       ...shaped(
-        { kind: 'scalar', domain: 'f32_f16', names: ['x', 'e'], fixed: [1] },
+        { kind: 'scalar', domain: 'f32_f16', names: ['x', 'e'], fixed: [1], f64: true },
         { params: [SCALE, exponent.scalar], returns: SCALED },
       ),
       typeParams: {
-        X: 'The scalar type of `x`: `f32`.',
+        X: 'The scalar type of `x`: `f32` or `f64`.',
         E: 'The scalar type of `e`: `i32`.',
       },
     },
     'ldexp(T, Numeric)': shaped(
-      { kind: 'generic', domain: 'f32_f16', names: ['x', 'e'], fixed: [1] },
+      { kind: 'generic', domain: 'f32_f16', names: ['x', 'e'], fixed: [1], f64: true },
       { params: [SCALE, exponent.generic], returns: SCALED },
     ),
   },

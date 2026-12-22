@@ -47,6 +47,14 @@ export function gpuShapeKeysOfType(
       for (const constituent of candidate.types) collect(constituent);
       return;
     }
+    const bound =
+      (candidate.flags & ts.TypeFlags.Conditional) !== 0
+        ? checker.getBaseConstraintOfType(candidate)
+        : undefined;
+    if (bound !== undefined) {
+      collect(bound);
+      return;
+    }
     for (const property of candidate.getProperties()) {
       const tag = UNIQUE_SYMBOL_PROPERTY.exec(property.getName())?.[1];
       if (tag === undefined || !GPU_BRAND_TAG_NAMES.has(tag)) continue;
@@ -79,11 +87,10 @@ function gpuOperationShape(
   return left;
 }
 
-const VECTOR_SHAPE = /^(?:vecTag:readonly \["\w+", (\d)\]|vec64Tag:(\d))$/;
+const VECTOR_SHAPE = /^vecTag:readonly \["\w+", (\d)\]$/;
 
 function comparisonShape(shape: string): string | undefined {
-  const match = VECTOR_SHAPE.exec(shape);
-  const n = match?.[1] ?? match?.[2];
+  const n = VECTOR_SHAPE.exec(shape)?.[1];
   return n === undefined ? undefined : `vecTag:readonly ["bool", ${n}]`;
 }
 

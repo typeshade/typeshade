@@ -45,22 +45,19 @@ function swizzleMembers(n: 2 | 3 | 4, lane: string, elem: VecElem): string[] {
 }
 
 const vecInterfaces = (elem: VecElem): string =>
-  VEC_ARITIES.map((n) => {
-    const head =
-      elem === 'f64'
-        ? [`  readonly [vec64Tag]: ${n}`, ...Array.from({ length: n }, (_, i) => `  ${i}: f64`)]
-        : [`  readonly [vecTag]: readonly ['${elem}', ${n}]`, `  [index: number]: ${elem}`];
-    return [
+  VEC_ARITIES.map((n) =>
+    [
       `interface ${vecTypeName(elem, n)} {`,
-      ...head,
+      `  readonly [vecTag]: readonly ['${elem}', ${n}]`,
+      `  [index: number]: ${elem}`,
       ...swizzleMembers(n, elem, elem),
       '}',
-    ].join('\n');
-  }).join('\n');
+    ].join('\n'),
+  ).join('\n');
 
-export const F32_VEC_TYPE_NAMES: readonly string[] = VEC_ARITIES.map((n) => vecTypeName('f32', n));
-
-export const VEC64_TYPE_NAMES: readonly string[] = VEC_ARITIES.map((n) => vecTypeName('f64', n));
+export const FLOAT_VEC_TYPE_NAMES: readonly string[] = (['f32', 'f64'] as const).flatMap((elem) =>
+  VEC_ARITIES.map((n) => vecTypeName(elem, n)),
+);
 
 const scalarBrands = ['f32', 'i32', 'u32', 'f64']
   .map(
@@ -101,12 +98,6 @@ type Record<K extends keyof any, T> = { [P in K]: T }
 type AnyClass = new (...args: any[]) => object
 
 declare const vecTag: unique symbol
-// The lanes an emulated-double vector may be indexed by, as NUMERIC LITERAL keys rather than
-// an index signature. That is the compiler's rule exactly (§39): \`v[1]\` is a swizzle of the
-// hi and lo planes and lowers, \`v[i]\` with a variable \`i\` would have to swizzle by a value
-// and is refused, and \`v[2]\` on a \`vec2f64\` is out of range. An index signature would admit
-// all three; leaving them out would admit none.
-type LaneKeys<N extends 2 | 3 | 4> = N extends 2 ? 0 | 1 : N extends 3 ? 0 | 1 | 2 : 0 | 1 | 2 | 3
 ${vecInterfaces('f32')}
 ${vecInterfaces('i32')}
 ${vecInterfaces('u32')}
@@ -115,12 +106,8 @@ ${vecInterfaces('u32')}
 ${vecInterfaces('bool')}
 type BoolVec = vec2b | vec3b | vec4b
 
-declare const vec64Tag: unique symbol
-/** An \`f64\` vector swizzles like any other (§39): the fp64 pass rebuilds the picked lanes
- * out of the hi and lo planes it lowers the vector into, so \`v.x\` is an \`f64\` and \`v.xy\` a
- * \`vec2f64\`. A one-component pick and a multi-component one are the two shapes WGSL gives,
- * and the colour aliases name the same lanes. \`v[i]\` is the same pick by a CONSTANT index;
- * the index signature is not declared, because a dynamic one has no lowering. */
+/** An \`f64\` vector swizzles and indexes like any other (§39): the fp64 pass rebuilds the
+ * picked lanes out of the hi and lo planes it lowers the vector into. */
 ${vecInterfaces('f64')}
 /** The emulated-double vectors as one union — what the cross-lane reductions widen to (§39).
  * Kept apart from \`Numeric\`, which is the set every componentwise builtin takes. */

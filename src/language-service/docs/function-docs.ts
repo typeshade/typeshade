@@ -57,7 +57,7 @@ export const FUNCTION_DOCS: Readonly<Record<string, string>> = {
   transpose: 'Returns the transpose of the matrix `m`.',
   determinant: 'Returns the determinant of the matrix `m` as an `f32`.',
   ldexp:
-    'Returns `x * 2^e`: an `f32` or float vector `x` with an `i32` or integer vector exponent `e` of the same shape. A bare literal exponent is an `i32`. Spelled through `intBitsToFloat` on GLSL ES 3.00, which has no `ldexp`.',
+    'Returns `x * 2^e`: a float scalar or vector `x` with an `i32` or integer vector exponent `e` of the same shape. A bare literal exponent is an `i32`. Spelled through `intBitsToFloat` on GLSL ES 3.00, which has no `ldexp`.',
   quantizeToF16:
     'Rounds `e` to what an IEEE-754 binary16 can hold and returns it as an `f32`, so a shader can see the precision an f16 pipeline would give it without the `shader-f16` extension. Takes an `f32` or a float vector. GLSL ES 3.00 has no such builtin, so it is spelled as a `packHalf2x16`/`unpackHalf2x16` round trip, whose rounding of an exact half that spec does not pin.',
   pack4x8unorm:
@@ -143,7 +143,7 @@ export const FUNCTION_DOCS: Readonly<Record<string, string>> = {
   structuredClone:
     'A deep copy of `value`, as in JavaScript: `const b = structuredClone(a)` gives a struct or an array whose fields and elements are its own, so a write to `b` does not change `a`. An instance of a class is not copied this way yet; build one with `new`.',
   bool: 'Converts the numeric scalar `value` to `bool`: true where `value` is not zero, spelled as the compare `value != 0`. A `bool` argument is returned as it is.',
-  f64: 'Widens the `f32` `value` to the emulated double `f64`. A value that is already `f64` is returned as it is; cast an integer to `f32` first.',
+  f64: 'Casts `value` to the emulated double `f64`: an `f32`, an `i32`, a `u32` or a `bool`, each without rounding. A value that is already `f64` is returned as it is.',
   textureSample:
     'Samples a float texture through the sampler `sampler` with the implicit level of detail, in the fragment stage only: at `coords` on a `texture_2d`, by a `vec3` direction on a `texture_cube`, by a `vec3` coordinate on a `texture_3d`, by one `f32` on a `texture_1d`, and on an array texture the argument `array_index` after `coords` picks the layer. Compiles to `textureSample` on WGSL and `texture` on GLSL, where the layer is folded into a `vec3` coordinate; the GLSL lowering of a `texture_1d` or a `texture_cube_array` is not supported yet (Rule 10.5), so a module using one emits WGSL alone and is not supported yet on the WebGL2 tier.',
   textureGather:
@@ -198,9 +198,9 @@ export const FUNCTION_DOCS: Readonly<Record<string, string>> = {
     'Waits until every invocation of the workgroup has reached this line, and makes every write to workgroup memory before it visible to every invocation after it. A statement, in a compute entry or a helper and never inside an `if` or `switch`. On WebGL2 it cuts a phase of the pass program, when the entry reaches no texture (Rule 8.24); the CPU oracle runs the workgroup in lockstep through `dispatch`.',
   storageBarrier:
     'Waits until every invocation of the workgroup has reached this line, and makes every write to storage before it visible to every invocation after it. A statement, in a compute entry or a helper and never inside an `if` or `switch`. On WebGL2 it cuts a phase of the pass program, when the entry reaches no texture (Rule 8.24); the CPU oracle runs the workgroup in lockstep through `dispatch`.',
-  sin: 'Returns the sine of `x` (in radians), componentwise over vectors. Also accepts `f64` operands.',
-  cos: 'Returns the cosine of `x` (in radians), componentwise over vectors. Also accepts `f64` operands.',
-  tan: 'Returns the tangent of `x` (in radians), componentwise over vectors. Accepts `f32` and integer scalar/vector operands only.',
+  sin: 'Returns the sine of `x` (in radians), componentwise over vectors.',
+  cos: 'Returns the cosine of `x` (in radians), componentwise over vectors.',
+  tan: 'Returns the tangent of `x` (in radians), componentwise over vectors.',
   asin: 'Returns the arcsine of `x` (in radians), componentwise over vectors. The domain is `[-1, 1]`. Outside it the GPU result is undefined, and the CPU oracle returns NaN.',
   acos: 'Returns the arccosine of `x` (in radians), componentwise over vectors. The domain is `[-1, 1]`. Outside it the GPU result is undefined, and the CPU oracle returns NaN.',
   atan: 'Returns the arctangent of `x` (in radians), componentwise over vectors.',
@@ -217,25 +217,24 @@ export const FUNCTION_DOCS: Readonly<Record<string, string>> = {
   exp: 'Returns the exponential function (e raised to the power of `x`), componentwise over vectors.',
   log: 'Returns the natural logarithm of `x`, componentwise over vectors.',
   log2: 'Returns the base-2 logarithm of `x`, componentwise over vectors.',
-  sqrt: 'Returns the square root of `x`, componentwise over vectors. Also accepts `f64` operands.',
+  sqrt: 'Returns the square root of `x`, componentwise over vectors.',
   inverseSqrt:
     'Returns the reciprocal of the square root of `x` (1/sqrt(x)), componentwise over vectors. WGSL spells this `inverseSqrt`, GLSL spells it `inversesqrt`.',
-  abs: 'Returns the absolute value of `x`, componentwise over vectors. Also accepts `f64` operands.',
+  abs: 'Returns the absolute value of `x`, componentwise over vectors.',
   sign: 'Returns -1 if `x` is negative, 1 if positive, and 0 if zero, componentwise over vectors.',
-  floor:
-    'Returns the largest integer not greater than `x`, componentwise over vectors. Also accepts `f64` operands.',
+  floor: 'Returns the largest integer not greater than `x`, componentwise over vectors.',
   ceil: 'Returns the smallest integer not less than `x`, componentwise over vectors.',
   round:
     'Rounds `x` to the nearest integer, with halfway cases rounding to the nearest even integer, componentwise over vectors.',
   trunc: 'Returns `x` truncated toward zero, componentwise over vectors.',
   fract:
-    'Returns the fractional part of `x` as `x` minus `floor(x)`, in the range [0, 1), componentwise over vectors. Also accepts `f64` operands.',
+    'Returns the fractional part of `x` as `x` minus `floor(x)`, in the range [0, 1), componentwise over vectors.',
   mod: 'Returns the floor-modulo remainder of `a` divided by `b`, with the sign of `b`, componentwise over vectors. `mod(-7, 3)` returns 2, not -1 like the `%` operator, which uses truncating modulo.',
-  min: 'Returns the lesser of `a` and `b`, componentwise over vectors. With a NaN argument the GPU result is undefined, and the CPU oracle returns the other argument. Also accepts `f64` operands.',
-  max: 'Returns the greater of `a` and `b`, componentwise over vectors. With a NaN argument the GPU result is undefined, and the CPU oracle returns the other argument. Also accepts `f64` operands.',
+  min: 'Returns the lesser of `a` and `b`, componentwise over vectors. With a NaN argument the GPU result is undefined, and the CPU oracle returns the other argument.',
+  max: 'Returns the greater of `a` and `b`, componentwise over vectors. With a NaN argument the GPU result is undefined, and the CPU oracle returns the other argument.',
   clamp:
     'Clamps `x` to the range [low, high], computed as `min(max(x, low), high)`, componentwise over vectors.',
-  mix: 'Returns `a * (1 - t) + b * t`. `t` is a scalar or the same shape as `a` and `b`. `f64` vectors accept an `f32` blend factor.',
+  mix: 'Returns `a * (1 - t) + b * t`. `t` is a scalar or the same shape as `a` and `b`.',
   step: 'Returns 0 when `x` is less than `edge`, and 1 otherwise. `edge` comes first, followed by `x`. Componentwise over vectors.',
   smoothstep:
     'Applies Hermite interpolation between `edge0` and `edge1`, clamped to `[0, 1]`. Returns 0 when `x` is less than or equal to `edge0`, 1 when greater than or equal to `edge1`, and interpolates smoothly between. Componentwise over vectors.',
@@ -244,9 +243,9 @@ export const FUNCTION_DOCS: Readonly<Record<string, string>> = {
   distance: 'Returns the Euclidean distance between `a` and `b`, computed as `length(a - b)`.',
   dot: 'Returns the dot product of the vectors `a` and `b`: the sum of products of corresponding components. Reduces a vector to a scalar.',
   cross:
-    'Computes the cross product of the `vec3` values `a` and `b`, returning a `vec3`. Undefined for other vector shapes.',
+    'Computes the cross product of the three-component vectors `a` and `b`. Undefined for other vector shapes.',
   normalize:
-    "Returns a unit vector in the same direction as `v`, computed by dividing each component by the vector's length. For the zero vector the GPU result is undefined, and the CPU oracle returns NaN in each component. Also accepts `f64` operands.",
+    "Returns a unit vector in the same direction as `v`, computed by dividing each component by the vector's length. For the zero vector the GPU result is undefined, and the CPU oracle returns NaN in each component.",
   degrees: 'Converts `x` from radians to degrees, multiplying by 180/π.',
   radians: 'Converts `x` from degrees to radians, multiplying by π/180.',
   f32: 'Casts `value` to `f32` single-precision floating-point by inlining a literal value rounded to 32-bit precision. This is equivalent to `Math.fround(value)`.',
@@ -319,11 +318,11 @@ export const FUNCTION_DOCS: Readonly<Record<string, string>> = {
   vec4b:
     'Builds a `vec4b` from four `bool` scalars `x`, `y`, `z` and `w`, a `vec3b` `xyz` and a scalar `w`, a `vec2b` `xy` and two scalars `z` and `w`, broadcasts the `bool` `value`, or converts `value`, a `vec4` of a different element kind. A comparison of two `vec4` values yields one.',
   vec2f64:
-    'Builds a `vec2f64` from two `f64` scalars `x` and `y` or broadcasts the `f64` scalar `value` to both components; emulated in software on both GPU targets.',
+    'Builds a `vec2f64` from two `f64` scalars `x` and `y`, broadcasts the `f64` scalar `value`, or converts `value`, a `vec2` of a different element kind; emulated in software on both GPU targets.',
   vec3f64:
-    'Builds a `vec3f64` from three `f64` scalars `x`, `y` and `z`, a `vec2f64` `xy` and a scalar `z`, or broadcasts the `f64` scalar `value`; emulated in software on both GPU targets.',
+    'Builds a `vec3f64` from three `f64` scalars `x`, `y` and `z`, a `vec2f64` `xy` and a scalar `z`, broadcasts the `f64` scalar `value`, or converts `value`, a `vec3` of a different element kind; emulated in software on both GPU targets.',
   vec4f64:
-    'Builds a `vec4f64` from four `f64` scalars `x`, `y`, `z` and `w`, a `vec3f64` `xyz` and a scalar `w`, a `vec2f64` `xy` and two scalars `z` and `w`, or broadcasts the `f64` scalar `value`; emulated in software on both GPU targets.',
+    'Builds a `vec4f64` from four `f64` scalars `x`, `y`, `z` and `w`, a `vec3f64` `xyz` and a scalar `w`, a `vec2f64` `xy` and two scalars `z` and `w`, broadcasts the `f64` scalar `value`, or converts `value`, a `vec4` of a different element kind; emulated in software on both GPU targets.',
   array:
     'Builds an `array<T, N>` from exactly N `values` of type T. Without type arguments, `array(v1, v2, ..., vN)` reads T and N off the values, as WGSL does; `array<T, N>(v1, ..., vN)` names them, and `array<T, N>()` is the zero value, every element the zero of its type. An array has the methods `map`, `forEach`, `some`, `every` and `reduce`, each a counted loop over its elements that calls the function it is handed with the element, its `i32` index and the array.',
   fill: 'Creates an `array<T, N>` where every element is `value`; requires type arguments `fill<T, N>(value)`.',

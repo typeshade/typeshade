@@ -897,7 +897,7 @@ and the matrices with a required unique-symbol property, and that brand is exact
 arithmetic check demands. Un-branding the vector types would take every real vector check with
 them, so the service filters these diagnostics instead, deciding from the type checker rather
 than from the syntax: each rule resolves the operand's TypeScript type and drops the diagnostic
-only when that type carries one of `GPU_BRAND_TAGS` (`vecTag`, `vec64Tag`, `matTag`), matched
+only when that type carries one of `GPU_BRAND_TAGS` (`vecTag`, `matTag`), matched
 structurally as the `__@<tag>@<id>` property the checker reports, never by type name, or when
 the operand is itself an operation on such a type, which TypeScript has typed as a `number` or a
 `boolean` and whose shape the rules restore from its own operands. Arithmetic is not the only
@@ -997,12 +997,13 @@ not show. Since 0017, a math name's overloads are generated from Tint's overload
 with, and a row over a scalar gives each argument its own type parameter, which is what stops a
 literal argument settling a type parameter to its own literal type (the job the all-scalar
 `(x: number, ...): number` overload did before, and still does for a name the table does not
-generate). The scalar row returns `ScalarOf<X, …>`, with one type parameter named for each argument (`X`, `Low`, `High`), the scalar of its first branded argument
+generate). The scalar row returns `ScalarOf<X, …>`, with one type parameter named for each argument (`X`, `Low`, `High`), the scalar of its first branded argument, or `f64` where any argument is one
 (change 0063). `mix`'s rows give it `mix(vecN, vecN, vecN)`, `mix(vecN, vecN, f32)` and the scalar form.
-What follows the generated overloads by hand is what the table has no row for: `mix(vecNf64,
-vecNf64, f32)` for N = 2, 3, 4, the one vec64 form the fp64 pass lowers (`core/passes/fp64-lower.ts`
-refuses every other one itself, with "mix() on vec64 needs a scalar f32 interpolant"), the other
-emulated-double forms, and the generic same-shape overload each name had before, last.
+`core.def` has no row for an emulated double. A row over an `f32` or over a vector of them takes the
+double form too, where the fp64 pass lowers the name (`takesDouble`, which reads the lists of
+`core/fp64/twins.ts`). What follows the generated overloads by hand is what the table has no row
+for: `mix(vecN, vecN, number)` for the vectors of `f32` and of `f64`, `min`, `max` and `mod` of a
+vector and a scalar, and the generic same-shape overload each name had before, last.
 
 The vector-beside-scalar shapes deliberately NOT declared are the ones a GPU compiler refuses, and
 they stay undeclared so that TypeScript is the thing reporting them: `clamp(vecN, s, s)` (Tint: `no
@@ -1020,9 +1021,8 @@ to `f32` too. `mix(vec3, vec3, i32)` (Tint: `no matching call to 'mix(vec3<f32>,
 i32)'`), the `u32` form, and the `f64` form therefore all passed TypeScript; so did a blend
 factor whose vector brand the arithmetic already erased, `mix(a, b, c * 2.)` with a `vec2` `c`,
 which types as `number`, matches the declared overload outright, and never reaches the TS2769
-rule to be judged. The `i32`, `u32` and erased-vector forms are the compiler's `TS8036` now, which
-the service reports like any compiler diagnostic; the `f64` form belongs to the fp64 pass and is
-still caught only at emit, as `SD0041`. `ambient-vector-math.test.ts` pins each.
+rule to be judged. All four are the compiler's `TS8036` now, which the service reports like any
+compiler diagnostic. `ambient-vector-math.test.ts` pins each.
 
 Two more gaps the ambient lib cannot close by itself, because both are about names the lib was
 never going to declare: a misspelled attribute (`@vertx`) has no ambient declaration to resolve

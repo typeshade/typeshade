@@ -109,7 +109,7 @@ describe("the Math object the ambient library declares is the compiler's table (
   });
 
   it('sees a name one side lacks, in either direction, in a doctored copy of the library', () => {
-    const withoutCall = SHADE_DTS.replace(/^ {2}sin\(.*\n/m, '');
+    const withoutCall = SHADE_DTS.replace(/^ {2}sin[<(].*\n/m, '');
     expect(withoutCall).not.toBe(SHADE_DTS);
     expect(mathNameDrift(withoutCall)).toEqual([
       'Math.sin is a call the compiler resolves and the library does not declare',

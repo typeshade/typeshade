@@ -10,7 +10,7 @@ import type { VecElem } from './vector-types.js';
 // `vec2`/`vec3`/`vec4` with the `f`/`i`/`u`/`f64` suffixes but never the bare `d` suffix.
 const VEC_CTOR_NAMES = [...VEC_TYPE_ELEM.keys()].filter((name) => !/d$/.test(name));
 
-const NATIVE_VEC_ELEMS: readonly VecElem[] = ['f32', 'i32', 'u32', 'bool'];
+const VEC_ELEMS: readonly VecElem[] = ['f32', 'i32', 'u32', 'bool', 'f64'];
 
 const vecCtorOverloads = (name: string, elem: VecElem): string => {
   const n = Number(name.match(/\d/)![0]) as 2 | 3 | 4;
@@ -23,7 +23,7 @@ const vecCtorOverloads = (name: string, elem: VecElem): string => {
   const declare = (types: readonly string[], result = type, prefix = head): void => {
     lines.push(`${prefix}(${parameterList(name, types)}): ${result}`);
   };
-  if (elem !== 'f64') lines.push(`${head}(): ${type}`);
+  lines.push(`${head}(): ${type}`);
   if (n === 2) {
     declare([c, c]);
   } else if (n === 3) {
@@ -45,14 +45,8 @@ const vecCtorOverloads = (name: string, elem: VecElem): string => {
     declare(Array<string>(n).fill('bool'), `VecFor${n}<T>`, `declare function ${name}<T>`);
     declare(['bool'], `VecFor${n}<T>`, `declare function ${name}<T>`);
   }
-  if (elem !== 'f64') {
-    for (const other of NATIVE_VEC_ELEMS) {
-      if (other === elem) continue;
-      declare([vecTypeName(other, n)]);
-    }
-  }
-  if (elem === 'f32') {
-    declare([vecTypeName('f64', n)], vecTypeName('f32', n), `declare function ${name}`);
+  for (const other of VEC_ELEMS) {
+    if (other !== elem) declare([vecTypeName(other, n)]);
   }
   return lines.join('\n');
 };
@@ -74,19 +68,26 @@ const vecCtors = VEC_CTOR_NAMES.map((name) => {
 const matCtorOverloads = MAT_ARITIES.flatMap((cols) =>
   MAT_ARITIES.flatMap((rows) => {
     const name = `mat${cols}x${rows}`;
-    const names = cols === rows ? [name, `${name}f`, `mat${cols}`] : [name, `${name}f`];
+    const square = cols === rows;
+    const names = square ? [name, `${name}f`, `mat${cols}`] : [name, `${name}f`];
     return names.flatMap((n) => {
       const doc = FUNCTION_DOCS[n];
+      const generic = square && n !== `${name}f`;
+      const head = generic ? `${n}<T extends f32 | f64 = f32>` : n;
+      const result = generic ? `${name}<T>` : name;
+      const column = generic ? `VecFor${rows}<T>` : `vec${rows}`;
       const declare = (types: readonly string[]): string =>
-        `declare function ${n}(${parameterList(n, types)}): ${name}`;
+        `declare function ${head}(${parameterList(n, types)}): ${result}`;
       const bigger = MAT_ARITIES.flatMap((c2) =>
-        MAT_ARITIES.flatMap((r2) =>
-          c2 >= cols && r2 >= rows ? [declare([`mat${c2}x${r2}`])] : [],
-        ),
+        MAT_ARITIES.flatMap((r2) => {
+          if (c2 < cols || r2 < rows) return [];
+          const source = `mat${c2}x${r2}`;
+          return [declare([square && c2 === r2 ? `${source} | ${source}<f64>` : source])];
+        }),
       );
       const forms = [
-        `declare function ${n}(): ${name}`,
-        declare(Array<string>(cols).fill(`vec${rows}`)),
+        `declare function ${head}(): ${result}`,
+        declare(Array<string>(cols).fill(column)),
         declare(Array<string>(cols * rows).fill('number')),
         ...bigger,
       ];
@@ -98,11 +99,10 @@ const matCtorOverloads = MAT_ARITIES.flatMap((cols) =>
 const SCALAR_CAST_NAMES = Object.keys(SCALAR_CAST);
 
 const scalarCasts = SCALAR_CAST_NAMES.map((name) => {
-  const zero = name === 'f64' ? '' : `declare function ${name}(): ${name}\n`;
-  // Why: WGSL takes a bool in a scalar cast (wgsl.txt:20207). `f64` is the exception, since the
-  // compiler widens an f32 only.
-  const arg = name === 'f64' ? 'number' : 'number | bool';
-  const line = `${zero}declare function ${name}(${parameterList(name, [arg])}): ${name}`;
+  // Why: WGSL takes a bool in a scalar cast (wgsl.txt:20207).
+  const line =
+    `declare function ${name}(): ${name}\n` +
+    `declare function ${name}(${parameterList(name, ['number | bool'])}): ${name}`;
   const doc = FUNCTION_DOCS[name];
   if (!doc) return line;
   return line

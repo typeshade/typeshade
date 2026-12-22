@@ -28,8 +28,9 @@ export const SCALAR_FORM_TEXTS: FormTexts = {
     ],
     returns: '`true` when `value` is `true` or not zero, else `false`.',
   },
-  'f64(number)': {
-    params: ['The `f32` to widen. A value that is already `f64` is returned as it is.'],
-    returns: '`value` as an `f64`.',
+  'f64()': { params: [], returns: 'The `f64` value 0.' },
+  'f64(number | bool)': {
+    params: [castFrom('f64', '')],
+    returns: '`value` as an `f64`. A value that is already `f64` is returned as it is.',
   },
 };

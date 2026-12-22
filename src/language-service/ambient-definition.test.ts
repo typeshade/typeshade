@@ -83,7 +83,7 @@ describe('F12 in a shipped editor lands in the ambient file, on one declaration'
   it('Math.sin lands on the member sin', () => {
     const defs = definitionsAt(service, MAIN, PROGRAM, 'sin(k');
     expect(defs).toHaveLength(1);
-    expect(declarationText(service, defs[0]!)).toMatch(/\bsin\(/);
+    expect(declarationText(service, defs[0]!)).toMatch(/\bsin[<(]/);
   });
 
   it('the location at a call is the declaration that getResolvedSignature gives', () => {

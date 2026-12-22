@@ -1,3 +1,4 @@
+import { takesDouble } from '../../../builtin-signatures.js';
 import type { FormText, FormTexts } from '../types.js';
 
 export type Kind = 'vec' | 'scalar' | 'generic' | 'plain';
@@ -10,11 +11,11 @@ const VECTORS: Readonly<Record<Domain, string>> = {
   iu32: '`vec2i`, `vec3i`, `vec4i`, `vec2u`, `vec3u` or `vec4u`',
 };
 
-const SCALARS: Readonly<Record<Domain, string>> = {
-  f32_f16: '`f32`',
-  fiu32_f16: '`f32`, `i32` or `u32`',
-  fi32_f16: '`f32` or `i32`',
-  iu32: '`i32` or `u32`',
+const SCALARS: Readonly<Record<Domain, readonly string[]>> = {
+  f32_f16: ['f32'],
+  fiu32_f16: ['f32', 'i32', 'u32'],
+  fi32_f16: ['f32', 'i32'],
+  iu32: ['i32', 'u32'],
 };
 
 export const quoted = (names: readonly string[]): string => {
@@ -22,6 +23,15 @@ export const quoted = (names: readonly string[]): string => {
   if (marked.length < 2) return marked.join('');
   return `${marked.slice(0, -1).join(', ')} and ${marked.at(-1)!}`;
 };
+
+const scalarsOf = (s: Shaping): string => {
+  const marked = [...SCALARS[s.domain], ...(s.f64 === true ? ['f64'] : [])].map((n) => `\`${n}\``);
+  if (marked.length < 2) return marked.join('');
+  return `${marked.slice(0, -1).join(', ')} or ${marked.at(-1)!}`;
+};
+
+const vectorsOf = (s: Shaping): string =>
+  s.f64 === true ? `${VECTORS[s.domain]}, or a vector of \`f64\`` : VECTORS[s.domain];
 
 const capitalized = (name: string): string => name.charAt(0).toUpperCase() + name.slice(1);
 
@@ -41,42 +51,41 @@ export interface Shaping {
 }
 
 function argumentSuffix(s: Shaping, rank: number, first: string): string {
-  if (s.kind === 'plain') return ' Its type is `f32`.';
-  if (s.kind === 'scalar') return ` Its type is ${SCALARS[s.domain]}.`;
+  if (s.kind === 'plain') return ` Its type is ${scalarsOf(s)}.`;
+  if (s.kind === 'scalar') return ` Its type is ${scalarsOf(s)}.`;
   if (rank > 0) return ` Its type is that of \`${first}\`.`;
-  if (s.kind === 'vec') return ` Its type is ${VECTORS[s.domain]}.`;
-  const extra = s.f64 === true ? ', an `f64` vector included' : '';
-  if (s.vectorOnly === true) return ` Its type is ${VECTORS[s.domain]}${extra}.`;
-  return ` Its type is ${SCALARS[s.domain]} or ${VECTORS[s.domain]}${extra}.`;
+  if (s.kind === 'vec' || s.vectorOnly === true) return ` Its type is ${vectorsOf(s)}.`;
+  return ` Its type is ${scalarsOf(s)}, or ${vectorsOf(s)}.`;
 }
 
 function resultSuffix(s: Shaping, first: string): string {
-  if (s.kind === 'plain') return ' It is an `f32`.';
-  if (s.kind === 'scalar')
-    return s.domain === 'f32_f16'
-      ? ' It is an `f32`.'
-      : ` Its type is the scalar type of \`${first}\`.`;
+  if (s.kind === 'plain' || (s.kind === 'scalar' && s.domain === 'f32_f16'))
+    return s.f64 === true ? ` It has the type of \`${first}\`.` : ' It is an `f32`.';
+  if (s.kind === 'scalar') return ` Its type is the scalar type of \`${first}\`.`;
   if (s.kind === 'vec')
     return ` Its type is that of \`${first}\`. The call works on each component.`;
   return ` Its type is that of \`${first}\`. A vector gives one result for each component.`;
 }
 
 function typeParamTexts(s: Shaping, live: readonly string[]): Record<string, string> | undefined {
-  if (s.kind === 'plain') return undefined;
+  if (s.kind === 'plain')
+    return s.f64 === true
+      ? Object.fromEntries(
+          live.map((n) => [capitalized(n), `The scalar type of \`${n}\`: ${scalarsOf(s)}.`]),
+        )
+      : undefined;
   if (s.kind === 'vec')
     return {
-      V: `The vector type of ${quoted(live)}: ${VECTORS[s.domain]}. ${live.length > 1 ? 'They have one type.' : ''}`.trim(),
+      V: `The vector type of ${quoted(live)}: ${vectorsOf(s)}. ${live.length > 1 ? 'They have one type.' : ''}`.trim(),
     };
   if (s.kind === 'generic') {
-    const f64 = s.f64 === true ? ' It may be an `f64` vector.' : '';
-    if (s.vectorOnly === true)
-      return { T: `The vector type of ${quoted(live)}: ${VECTORS[s.domain]}.${f64}` };
+    if (s.vectorOnly === true) return { T: `The vector type of ${quoted(live)}: ${vectorsOf(s)}.` };
     return {
-      T: `The scalar or vector type of ${quoted(live)}: ${SCALARS[s.domain]} or ${VECTORS[s.domain]}.${f64}`,
+      T: `The scalar or vector type of ${quoted(live)}: ${scalarsOf(s)}, or ${vectorsOf(s)}.`,
     };
   }
   return Object.fromEntries(
-    live.map((n) => [capitalized(n), `The scalar type of \`${n}\`: ${SCALARS[s.domain]}.`]),
+    live.map((n) => [capitalized(n), `The scalar type of \`${n}\`: ${scalarsOf(s)}.`]),
   );
 }
 
@@ -101,7 +110,6 @@ export function shaped(s: Shaping, texts: OpTexts): FormText {
 }
 
 export interface TripleOptions {
-  readonly f64?: boolean;
   readonly tFirst?: boolean;
   readonly fixed?: Partial<Record<Kind, readonly number[]>>;
 }
@@ -136,7 +144,7 @@ export function triple(
         domain,
         names,
         ...(options.fixed?.[kind] === undefined ? {} : { fixed: options.fixed[kind] }),
-        ...(options.f64 === undefined ? {} : { f64: options.f64 }),
+        f64: takesDouble(name),
       },
       texts,
     );

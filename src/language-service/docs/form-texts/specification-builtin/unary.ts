@@ -16,7 +16,6 @@ export const UNARY_FORM_TEXTS: FormTexts = merged(
     'fiu32_f16',
     'The value whose absolute value to take.',
     'The absolute value of `x`. For an unsigned `x` it is `x` itself.',
-    { f64: true },
   ),
   unary(
     'acos',
@@ -60,7 +59,7 @@ export const UNARY_FORM_TEXTS: FormTexts = merged(
     'The value to round up.',
     'The smallest integer that is not less than `x`, held as a float.',
   ),
-  unary('cos', 'f32_f16', 'The angle in radians.', 'The cosine of `x`, in [-1, 1].', { f64: true }),
+  unary('cos', 'f32_f16', 'The angle in radians.', 'The cosine of `x`, in [-1, 1].'),
   unary(
     'cosh',
     'f32_f16',
@@ -74,14 +73,12 @@ export const UNARY_FORM_TEXTS: FormTexts = merged(
     'f32_f16',
     'The value to round down.',
     'The largest integer that is not greater than `x`, held as a float.',
-    { f64: true },
   ),
   unary(
     'fract',
     'f32_f16',
     'The value whose fractional part to take.',
     '`x` minus `floor(x)`, in [0, 1].',
-    { f64: true },
   ),
   unary(
     'log',
@@ -100,7 +97,6 @@ export const UNARY_FORM_TEXTS: FormTexts = merged(
     'f32_f16',
     'The value to round.',
     '`x` rounded to the nearest integer. A half rounds to the nearest even integer.',
-    { f64: true },
   ),
   unary(
     'sign',
@@ -108,7 +104,7 @@ export const UNARY_FORM_TEXTS: FormTexts = merged(
     'The value whose sign to take.',
     'The sign of `x`: -1 when `x` is negative, 1 when it is positive, and 0 when it is zero.',
   ),
-  unary('sin', 'f32_f16', 'The angle in radians.', 'The sine of `x`, in [-1, 1].', { f64: true }),
+  unary('sin', 'f32_f16', 'The angle in radians.', 'The sine of `x`, in [-1, 1].'),
   unary('sinh', 'f32_f16', 'The hyperbolic angle.', 'The hyperbolic sine of `x`.'),
   unary(
     'sqrt',

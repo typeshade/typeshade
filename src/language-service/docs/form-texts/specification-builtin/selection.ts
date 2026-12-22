@@ -66,7 +66,7 @@ export const SELECTION_FORM_TEXTS: FormTexts = merged(
     },
     'select(T, T, bool | BoolVec)': {
       typeParams: {
-        T: 'The scalar or vector type of `falseValue` and `trueValue`: `f32`, `i32`, `u32`, `bool`, `f64`, or a vector of one of them. An `f64` vector takes a `bool` condition only.',
+        T: 'The scalar or vector type of `falseValue` and `trueValue`: `f32`, `i32`, `u32`, `bool`, `f64`, or a vector of one of them.',
       },
       params: [
         `${FALSE_VALUE} It is a scalar or a vector.`,

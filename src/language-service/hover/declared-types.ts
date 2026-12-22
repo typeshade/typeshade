@@ -128,7 +128,7 @@ export function firstAdmittedText(
   const declaration = parameter.symbol?.declarations?.find(ts.isTypeParameterDeclaration);
   if (declaration?.default !== undefined) return firstOfTypeNode(checker, declaration.default);
   if (declaration?.constraint === undefined) return undefined;
-  if (declaration.constraint.kind === ts.SyntaxKind.NumberKeyword) return undefined;
+  if (declaration.constraint.kind === ts.SyntaxKind.NumberKeyword) return 'f32';
   return firstOfTypeNode(checker, declaration.constraint);
 }
 

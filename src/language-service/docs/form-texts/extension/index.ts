@@ -31,9 +31,14 @@ export const EXTENSION_FORM_TEXTS: FormTexts = {
     returns:
       "The storage buffer, of type `T`, that a program can write when `A` is `'read_write'`. Otherwise a read-only view of `T`.",
   },
-  'mod(number, number)': {
+  'mod(A, B)': {
+    typeParams: {
+      A: 'The scalar type of `a`: `f32` or `f64`.',
+      B: 'The scalar type of `b`: `f32` or `f64`.',
+    },
     params: ['The dividend.', MOD_SCALAR_DIVISOR],
-    returns: 'The remainder of `a` divided by `b`, with the sign of `b`.',
+    returns:
+      'The remainder of `a` divided by `b`, with the sign of `b`: an `f64` when an argument is one.',
   },
   'mod(vec2, number)': {
     params: ['The dividend, one value for each component.', MOD_VECTOR_DIVISOR],
@@ -47,8 +52,17 @@ export const EXTENSION_FORM_TEXTS: FormTexts = {
     params: ['The dividend, one value for each component.', MOD_VECTOR_DIVISOR],
     returns: 'A `vec4` that holds the remainder of each component of `a` divided by `b`.',
   },
+  ...Object.fromEntries(
+    [2, 3, 4].map((size) => [
+      `mod(vec${String(size)}f64, number)`,
+      {
+        params: ['The dividend, one value for each component.', MOD_VECTOR_DIVISOR],
+        returns: `A \`vec${String(size)}f64\` that holds the remainder of each component of \`a\` divided by \`b\`.`,
+      },
+    ]),
+  ),
   'mod(T, T)': {
-    typeParams: { T: 'The type of `a` and `b`: `f32`, `vec2`, `vec3` or `vec4`.' },
+    typeParams: { T: 'The type of `a` and `b`: `f32`, `f64`, or a vector of one of them.' },
     params: [
       'The dividend. For a vector, the remainder is taken for each component.',
       'The divisor, of the same type as `a`. The result takes its sign.',

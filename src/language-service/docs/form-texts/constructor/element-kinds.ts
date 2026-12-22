@@ -20,7 +20,13 @@ const ELEMENT_SUFFIX: Readonly<Record<Element, string>> = {
 export const vectorTypeName = (element: Element, lanes: number): string =>
   `vec${String(lanes)}${ELEMENT_SUFFIX[element]}`;
 
+export const genericVectorTypeName = (lanes: number): string => `VecFor${String(lanes)}<T>`;
+
+export const shownType = (type: string): string => type.replace(/^VecFor(\d)<T>$/, 'vec$1<T>');
+
 export function parseVectorType(type: string): { element: Element; lanes: number } | undefined {
+  const generic = /^VecFor([234])<T>$/.exec(type);
+  if (generic !== null) return { element: 'f32', lanes: Number(generic[1]) };
   const match = /^vec([234])(f64|f|i|u|b)?$/.exec(type);
   if (match === null) return undefined;
   return { element: SUFFIX_ELEMENT[match[2] ?? '']!, lanes: Number(match[1]) };
@@ -28,7 +34,8 @@ export function parseVectorType(type: string): { element: Element; lanes: number
 
 const AN = new Set(['f32', 'i32', 'f64']);
 
-export const withArticle = (type: string): string => `${AN.has(type) ? 'an' : 'a'} \`${type}\``;
+export const withArticle = (type: string): string =>
+  `${AN.has(type) ? 'an' : 'a'} \`${shownType(type)}\``;
 
 const quoted = (names: readonly string[]): string => {
   const marked = names.map((name) => `\`${name}\``);
@@ -56,12 +63,14 @@ export function conversionSentence(from: Element, to: Element): string {
   if (to === 'bool')
     return 'Each component of the result is `true` where the component is not zero.';
   if (from === 'bool') return '`true` gives 1 and `false` gives 0 in each component of the result.';
-  if (from === 'f32' && (to === 'i32' || to === 'u32'))
-    return 'Each component is truncated toward zero.';
-  if (from === 'i32' || from === 'u32') {
-    if (to === 'f32') return 'Each component is converted to `f32`.';
-    return 'Each component keeps its 32-bit pattern.';
-  }
-  if (from === 'f64') return 'Each component is narrowed to `f32`.';
-  return 'Each component is converted.';
+  const wasInteger = from === 'i32' || from === 'u32';
+  const isInteger = to === 'i32' || to === 'u32';
+  if (isInteger)
+    return wasInteger
+      ? 'Each component keeps its 32-bit pattern.'
+      : 'Each component is truncated toward zero.';
+  if (wasInteger) return `Each component is converted to \`${to}\`.`;
+  return from === 'f64'
+    ? 'Each component is narrowed to `f32`.'
+    : 'Each component is widened to `f64`.';
 }
