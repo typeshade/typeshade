@@ -2,7 +2,6 @@
 import ts from 'typescript';
 import { memberTyped, readingsFrom } from '../abstract-const.js';
 import { calleeAt } from '../abstract-const/callee-at.js';
-import { incongruentReading } from '../abstract-const/exact-product.js';
 import { declarationOf } from '../abstract-const/declaration-of.js';
 import { identifiersNamed } from '../abstract-const/syntax-lookup.js';
 import { walkDeclarationOf } from '../abstract-const/walk-declaration.js';
@@ -11,6 +10,7 @@ import { writtenResultText, writtenTypeText } from '../abstract-const/written-sy
 import { loweredTypeOf } from '../symbols/lowered-expressions.js';
 import { calleeOf } from './written-callee.js';
 import { declaredNamed } from './written-members.js';
+import { congruentValue } from './structural-congruence.js';
 
 import {
   AGREE,
@@ -82,16 +82,13 @@ function laterArrow(callee: ts.Expression): ts.SignatureDeclaration | undefined 
   return ts.isArrowFunction(f) || ts.isFunctionExpression(f) ? f : undefined;
 }
 
-const isCongruent = (value: ts.Expression): boolean =>
-  !readingsFrom(value).some(incongruentReading);
-
 function argument(node: ts.CallExpression | ts.NewExpression, value: ts.Node): Verdict {
   const callee = node.expression;
   if (value === callee) return CARRY;
   const i = node.arguments?.indexOf(value as ts.Expression) ?? -1;
   if (ts.isIdentifier(callee) && builtin(callee)) {
     if (/^(u32|i32)$/.test(callee.text)) {
-      return isCongruent(value as ts.Expression) ? AGREE : refuse(node);
+      return congruentValue(value as ts.Expression) ? AGREE : refuse(node);
     }
     if (
       i >= 0 &&

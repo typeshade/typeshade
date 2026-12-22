@@ -2212,7 +2212,7 @@ function pulledType(v: ts.Node, sourceFile: ts.SourceFile): 'u32' | 'i32' | fals
   return !taint.pulled.has(v) ? false : taint.pulledU32.has(v) ? 'u32' : 'i32';
 }
 
-function storesOf(
+export function storesOf(
   d: ts.VariableDeclaration | ts.ParameterDeclaration,
   sourceFile: ts.SourceFile,
 ): Store[] {
@@ -2288,7 +2288,7 @@ function accessTainted(
     : taint.memberNames.has(p.name.text);
 }
 
-function fileTaint(sourceFile: ts.SourceFile): FileTaint {
+export function fileTaint(sourceFile: ts.SourceFile): FileTaint {
   const memo = readingMemo(sourceFile);
   if (memo.taint !== undefined) return memo.taint;
   const taint: FileTaint = {

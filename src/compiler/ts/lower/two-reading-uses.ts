@@ -165,6 +165,17 @@ const calleeRefused = (at: ts.Node, site: WrittenSite): boolean =>
 const isLogical = (node: ts.Expression): boolean =>
   ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.ExclamationToken;
 
+const rewrapsItself = (at: ts.Node, type: string): boolean =>
+  ts.isCallExpression(at) && ts.isIdentifier(at.expression) && at.expression.text === type;
+
+function returnsRefusedBody(node: ts.Node, site: WrittenSite): boolean {
+  const f = ts.isCallExpression(node) ? calleeAt(node.expression.getText(), node) : undefined;
+  if (f === undefined) return false;
+  return (readingsRefusalsOf.get(site.sourceFile) ?? []).some(
+    (r) => r.node.pos >= f.pos && r.node.end <= f.end,
+  );
+}
+
 function refuseUse(node: ts.Expression, site: WrittenSite): void {
   if (outermost(node) !== node || isName(node) || isLogical(node)) return;
   if (site.judged.has(node) || site.judged.has(skipParenNodes(node)) || covered(node, site)) return;
@@ -173,10 +184,14 @@ function refuseUse(node: ts.Expression, site: WrittenSite): void {
   const verdict = verdictOf(node);
   if (verdict.kind !== 'refuse') return;
   if (refusedUse(verdict.at, site) || calleeRefused(verdict.at, site)) return;
+  if (returnsRefusedBody(skipParenNodes(node), site)) return;
   if (isParameterAfterRefusal(node, site) || readsAlreadyRefused(node, site)) return;
   const before = site.refused.size;
   const place = verdict.written ?? { consumer: consumerName(verdict.at) };
-  refuseAt(node, found.type, found.readings, place, site);
+  const readings = rewrapsItself(verdict.at, found.type)
+    ? { ...found.readings, noEdit: true }
+    : found.readings;
+  refuseAt(node, found.type, readings, place, site);
   if (site.refused.size === before) return;
   const target = ts.isBinaryExpression(verdict.at) ? verdict.at.left : undefined;
   if (target !== undefined) leaveUnsettled(target, site);

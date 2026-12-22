@@ -1515,7 +1515,13 @@ verified edit `f32(K)` (E3). Every edit a refusal names, a `>>`'s and a value fo
 division, and says "Declare the type of the division's operands to choose it." (the owner's
 decision of 2026-11-13).
 A written integer type that such a tree or a value that carries its two readings reaches (an annotation, a written result type, a typed parameter, a component of an integer vector constructor, a component of an integer vector reached by a store or a compound assignment, a field or an array element whose type is written, reached by a store, an object-literal property, an array-literal element or an array argument, a type assertion `as`, an argument of an atomic builtin, and the stored result of an assignment or a compound assignment to a variable of a written type) holds the bits read as that type; where that differs from TypeScript's value, or the compiler cannot prove that it agrees, the position must be refused with the verified edit `u32(…)` at a `u32` and `i32(…)` at an `i32`, and where the two agree the written type ends the origin (change 0202, OD-13). Each such position gets its own refusal. A refusal over a `Math` call whose argument differs between the two readings names no edit, since the edited program does not give TypeScript's value. A call through a function value or a method is such a position too. A consumer of a value with two readings that differ, or that the compiler cannot prove agree, is refused unless it carries the value to a node the walk follows, makes the two readings one (`u32(…)`, `i32(…)`, a proven `| 0` or mask, or a typed peer or element type at which the two agree) or discards it; a consumer that no rule names is refused
-(change 0202, Amendment 4). A conversion makes two readings one only where they are congruent modulo 2^32: the result of `firstLeadingBit` or `extractBits` over arguments that do not agree at their types is not, so `u32()` and `i32()` refuse it. A compound assignment's
+(change 0202, Amendment 4). A conversion makes two readings one only where they are congruent modulo 2^32, proven or
+by structure (Rule 5.1): a `+`, `-`, `<<` or bit operator, a `*` within 2^53, `?:`, `select`, a
+function of the 32 bits, a stored value that is itself congruent and a value from a store the
+compiler cannot read keep it, and `/`, `%`, a
+comparison, a float and every other builtin do not, so `u32()` and `i32()` refuse a value
+built from them over operands that are not equal integers, as they refuse `firstLeadingBit` or `extractBits` over arguments that do not
+agree at their types. A compound assignment's
 right side is an operand: `g *= (5 | 0) / 2` is refused as `g = g * ((5 | 0) / 2)` is.
 
 A conversion written on an operand, also inside
