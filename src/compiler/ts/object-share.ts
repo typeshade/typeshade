@@ -24,7 +24,8 @@ import {
   ASSIGNS,
   ownerOf,
 } from './object-share/uses.js';
-import { ARRAY_MUTATORS, bare, fileFunction, rootOf } from './object-reference/places.js';
+import { ARRAY_MUTATORS, bare, rootOf } from './object-reference/places.js';
+import { fileFunction } from './object-reference/file-function.js';
 import { callsArrayMethod } from './array-receiver.js';
 
 export interface SharedObject {

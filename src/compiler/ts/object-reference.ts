@@ -3,13 +3,8 @@
 import ts from 'typescript';
 import { aliasedCall } from './new-object.js';
 import { Reader } from './source-types.js';
-import {
-  ARRAY_MUTATORS,
-  bare,
-  fileFunction,
-  rootOf,
-  writeTargets,
-} from './object-reference/places.js';
+import { ARRAY_MUTATORS, bare, rootOf, writeTargets } from './object-reference/places.js';
+import { fileFunction } from './object-reference/file-function.js';
 import { takesThePlace, accessorMayWrite } from './object-reference/written.js';
 
 export function ownParts(

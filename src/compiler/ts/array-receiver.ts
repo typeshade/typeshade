@@ -1,6 +1,7 @@
 import ts from 'typescript';
 import { isArrayConstructorExpression } from './lower/array-constructor/form.js';
-import { bare, fileFunction } from './object-reference/places.js';
+import { bare } from './object-reference/places.js';
+import { fileFunction } from './object-reference/file-function.js';
 import { Reader, elementType, membersNamed } from './source-types.js';
 
 type Verdict = boolean | undefined;

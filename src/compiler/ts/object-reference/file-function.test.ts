@@ -1,0 +1,172 @@
+// Verifies: Rule 6.10, Rule 8.8
+import ts from 'typescript';
+import { describe, expect, it } from 'bun:test';
+import { compileModule } from '../../../core/oracle.js';
+import { optimizeAt, type OptLevel } from '../../../core/passes/opt/optimize.js';
+import { bothRefuse, bothTake } from '../../../testing/both-halves.js';
+
+const LEVELS: readonly OptLevel[] = ['O0', 'O1', 'O2'];
+
+const program = (body: string): string => `"use typeshade";\n${body}\n`;
+
+function typescriptValue(source: string): number {
+  const js = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const exports: Record<string, () => number> = {};
+  const vec2 = (x: number, y: number): { x: number; y: number } => ({ x, y });
+  new Function('exports', 'f32', 'vec2', js)(exports, Math.fround, vec2);
+  return exports['f']!();
+}
+
+const VECTOR = 'let v = vec2(1., 2.); const a = mk(v); a.x = 5.; return a.x + v.x;';
+const SAME = 'function mk(p: vec2): vec2 { return p; }';
+const NEW = 'function mk(p: vec2): vec2 { return vec2(p.x, 9.); }';
+const inside = (space: string, call = 'N.f()'): string =>
+  `${space}\nexport function f(): f32 { return ${call}; }`;
+const P = 'class P { x: f32 = 1.; }';
+const OBJECT = 'const v = new P(); const a = mk(v); a.x = 5.; return a.x + v.x;';
+
+const COMPONENT =
+  '"a" is a const, and a write to a component of it changes it. Declare it with let to write it.';
+
+const calledObject = (call: string): string =>
+  `"a" would name an object that "${call}" gives back, which may already have a name, and the ` +
+  `function writes an object after that. One object under two names is not supported yet ` +
+  `(change 0142, stage 2). Read what you need from the call first, or write through the name ` +
+  `that holds the object.`;
+
+const refused: readonly (readonly [string, string, string, string])[] = [
+  [
+    'a function that gives back a module variable',
+    'let m: vec2 = vec2(1., 2.);\nfunction cap(): vec2 { return m; }\n' +
+      'export function f(): f32 { const a = cap(); a.x = 5.; return a.x + m.x; }',
+    'TS8005',
+    COMPONENT,
+  ],
+  [
+    'a function of the namespace around the call',
+    inside(`namespace N { ${SAME} export function f(): f32 { ${VECTOR} } }`),
+    'TS8005',
+    COMPONENT,
+  ],
+  [
+    'a function of an outer namespace',
+    inside(
+      `namespace N { ${SAME} export namespace M { export function f(): f32 { ${VECTOR} } } }`,
+      'N.M.f()',
+    ),
+    'TS8005',
+    COMPONENT,
+  ],
+  [
+    'a function of a namespace with a dotted name',
+    inside(`namespace N.M { ${SAME} export function f(): f32 { ${VECTOR} } }`, 'N.M.f()'),
+    'TS8005',
+    COMPONENT,
+  ],
+  [
+    'a function of another block of the namespace',
+    inside(
+      `namespace N { export ${SAME} }\nnamespace N { export function f(): f32 { ${VECTOR} } }`,
+    ),
+    'TS8005',
+    COMPONENT,
+  ],
+  [
+    'a function of a namespace that hides one of the file',
+    inside(`${NEW}\nnamespace N { ${SAME} export function f(): f32 { ${VECTOR} } }`),
+    'TS8005',
+    COMPONENT,
+  ],
+  [
+    'a function of a namespace under the name of a builtin',
+    inside(
+      'namespace N { function normalize(p: vec2): vec2 { return p; } export function f(): f32 { ' +
+        'let v = vec2(1., 2.); const a = normalize(v); a.x = 5.; return a.x + v.x; } }',
+    ),
+    'TS8005',
+    COMPONENT,
+  ],
+  [
+    'a local function that hides one of the file',
+    `${NEW}\nexport function f(): f32 { ${SAME} ${VECTOR} }`,
+    'TS8005',
+    COMPONENT,
+  ],
+  [
+    'a parameter that hides a function of the file',
+    `${NEW}\nfunction g(mk: (p: vec2) => vec2): f32 { ${VECTOR} }\n` +
+      'export function f(): f32 { return g((p) => p); }',
+    'TS8005',
+    COMPONENT,
+  ],
+  [
+    'an object from a local arrow that hides a function of the file',
+    `${P}\nfunction mk(p: P): P { return new P(); }\n` +
+      `export function f(): f32 { const mk = (p: P): P => p; ${OBJECT} }`,
+    'TS8099',
+    calledObject('mk(v)'),
+  ],
+  [
+    'an object that a function of the namespace picks',
+    inside(
+      `${P}\nnamespace N { function pick(p: P, q: P): P { return p.x > 0. ? p : q; } ` +
+        'export function f(): f32 { const v = new P(); const w = new P(); ' +
+        'const a = pick(v, w); a.x = 5.; return a.x + v.x; } }',
+    ),
+    'TS8099',
+    calledObject('pick(v, w)'),
+  ],
+];
+
+const taken: readonly (readonly [string, string])[] = [
+  [
+    'a function of the namespace that makes its value',
+    inside(`namespace N { ${NEW} export function f(): f32 { ${VECTOR} } }`),
+  ],
+  [
+    'a function of the namespace that hides one of the file and makes its value',
+    inside(`${SAME}\nnamespace N { ${NEW} export function f(): f32 { ${VECTOR} } }`),
+  ],
+  [
+    'a function of the file, called in a namespace',
+    inside(`${NEW}\nnamespace N { export function f(): f32 { ${VECTOR} } }`),
+  ],
+  [
+    'an object that a function of the namespace gives back, as a second name of it',
+    inside(
+      `${P}\nnamespace N { function mk(p: P): P { return p; } export function f(): f32 { ${OBJECT} } }`,
+    ),
+  ],
+  [
+    'an object that a function of the namespace makes',
+    inside(
+      `${P}\nnamespace N { function mk(p: P): P { return new P(); } ` +
+        `export function f(): f32 { ${OBJECT} } }`,
+    ),
+  ],
+  [
+    'an object that a function of the namespace writes',
+    inside(
+      `${P}\nnamespace N { function w(p: P): void { p.x = 5.; } ` +
+        'export function f(): f32 { const v = new P(); w(v); return v.x; } }',
+    ),
+  ],
+];
+
+describe('the function that a call names, by the scope of the call (issue #2524)', () => {
+  it.each(refused)('refuses a write through %s', (_, body, code, text) => {
+    bothRefuse(program(body), code, text);
+  });
+
+  it.each(taken)('takes %s, with the value of TypeScript at each level', (_, body) => {
+    const source = program(body);
+    const { result } = bothTake(source);
+    const want = typescriptValue(source);
+    const got = LEVELS.map((level) =>
+      compileModule(optimizeAt(result.module, level), { precision: 'f32' }).fns['f']!(),
+    );
+    expect(got).toEqual([want, want, want]);
+  });
+});

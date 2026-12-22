@@ -3,7 +3,8 @@ import { methodWritesThis } from '../object-reference.js';
 import { objectWrites, takesThePlace } from '../object-reference/written.js';
 import { Reader, eachOwn, loopsAround, within } from '../source-types.js';
 import { type Fn, stepsOf, accessorReceiver, eachRunBy } from './uses.js';
-import { bare, fileFunction, writeTargets, writesAnObject } from '../object-reference/places.js';
+import { bare, writeTargets, writesAnObject } from '../object-reference/places.js';
+import { fileFunction } from '../object-reference/file-function.js';
 
 export interface ReassignedObject {
   readonly node: ts.Node;
