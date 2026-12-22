@@ -24,6 +24,15 @@ export function counterShown(node: ts.ForStatement): string {
   return decl && ts.isIdentifier(decl.name) ? decl.name.text : '';
 }
 
+export function counterNamed(
+  node: ts.ForStatement,
+  name: string,
+): ts.VariableDeclaration | undefined {
+  const list = node.initializer;
+  if (list === undefined || !ts.isVariableDeclarationList(list)) return undefined;
+  return list.declarations.find((d) => ts.isIdentifier(d.name) && d.name.text === name);
+}
+
 export function headerText(node: ts.ForStatement, sourceFile: ts.SourceFile): string {
   const parts = [node.initializer, node.condition, node.incrementor].map(
     (n) => n?.getText(sourceFile) ?? '',
@@ -156,8 +165,12 @@ function isComparison(kind: ts.SyntaxKind): boolean {
   }
 }
 
-const statesAType = (e: ts.Expression): e is ts.AsExpression | ts.SatisfiesExpression =>
-  ts.isAsExpression(e) || ts.isSatisfiesExpression(e);
+const COUNTER_TYPES: readonly string[] = ['i32', 'u32', 'f32'];
+
+const statesAType = (
+  e: ts.Expression,
+): e is ts.AsExpression | ts.SatisfiesExpression | ts.TypeAssertion =>
+  ts.isAsExpression(e) || ts.isSatisfiesExpression(e) || ts.isTypeAssertionExpression(e);
 
 function unwrapStart(start: ts.Expression): ts.Expression {
   if (
@@ -178,12 +191,12 @@ function statesItsType(
 ): boolean {
   if (statesAType(start)) {
     const type = mapTsTypeToShaderType(start.type, sourceFile, []);
-    return type !== undefined && typeKey(type) === 'f32';
+    return type !== undefined && COUNTER_TYPES.includes(typeKey(type));
   }
   return (
     ts.isCallExpression(start) &&
     ts.isIdentifier(start.expression) &&
-    ['i32', 'u32', 'f32'].includes(start.expression.text) &&
+    COUNTER_TYPES.includes(start.expression.text) &&
     builtin(start.expression.text)
   );
 }

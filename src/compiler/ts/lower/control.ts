@@ -1,4 +1,5 @@
 import {
+  counterNamed,
   counterShown,
   headerText,
   lowerHeaderClause,
@@ -18,7 +19,7 @@ import { authorTypeText, type LoweringScope } from '../context.js';
 import { analyzeCountedFor, type CountedLoop, boundWrittenIn } from '../loop-bound/counted-for.js';
 import { endlessF32Header } from '../loop-bound/f32-header.js';
 import { openLoopError } from '../loop-bound/open-loop.js';
-import { storesName } from '../loop-bound/stores-name.js';
+import { storesCounter } from './control/stores-counter.js';
 import { isIntegerLiteralTree } from '../lit-coerce.js';
 import { withSpan } from '../span.js';
 import { TS_CODES } from '../codes.js';
@@ -214,14 +215,12 @@ function lowerForLoop(
     }
     if (counted === undefined) {
       const hasExit = bodyHasExit(node.statement);
-      const walksAlone =
-        pre.length === 1 &&
-        update.length === 1 &&
-        !hasExit &&
-        !storesName(node.statement, counterShown(node));
+      const writtenInBody = (name: string): boolean =>
+        counterNamed(node, name) === undefined ||
+        storesCounter(node.statement, counterNamed(node, name)!);
       const err =
         openLoopError(cond, scope, hasExit, `for (${headerText(node, sourceFile)})`) ??
-        (walksAlone ? endlessF32Header(pre[0]!, cond, update[0]!, scope) : undefined);
+        (hasExit ? undefined : endlessF32Header(pre, cond, update, scope, writtenInBody));
       if (err) {
         pushDiag(diagnostics, sourceFile, node, err.message, err.code);
         return undefined;

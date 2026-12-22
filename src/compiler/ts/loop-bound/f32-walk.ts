@@ -2,15 +2,20 @@ import type { CmpOp } from '../../../core/ir/nodes.js';
 import { cmpHolds } from './counted-for.js';
 import type { Step } from './step.js';
 
-const MAX_TURNS = 4096;
+const MAX_TURNS = 131072;
 const SMALLEST_NORMAL = 2 ** -126;
 
-export function f32StuckAt(
+export interface F32Stall {
+  readonly at: number;
+  readonly back?: number;
+}
+
+export function f32Stall(
   start: number,
   cop: CmpOp,
   bound: number,
   step: Step,
-): number | undefined {
+): F32Stall | undefined {
   const by = Math.fround(step.by);
   const end = Math.fround(bound);
   let value = Math.fround(start);
@@ -18,9 +23,11 @@ export function f32StuckAt(
     if (!cmpHolds(cop, value, end)) return undefined;
     const next = advance(value, step.op, by);
     if (next === value) {
-      const mayFlushToZero = value !== 0 && Math.abs(value) < SMALLEST_NORMAL;
-      return mayFlushToZero ? undefined : value;
+      const mayFlushToZero = Math.abs(value) < SMALLEST_NORMAL;
+      return mayFlushToZero && !cmpHolds(cop, 0, end) ? undefined : { at: value };
     }
+    const returns = step.op !== 'add' && advance(next, step.op, by) === value;
+    if (returns && cmpHolds(cop, next, end)) return { at: value, back: next };
     value = step.op === 'add' ? leapInBinade(value, next, by, end) : next;
   }
   return undefined;

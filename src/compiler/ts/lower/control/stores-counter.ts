@@ -1,8 +1,9 @@
 import ts from 'typescript';
+import { declarationOf } from '../closures.js';
 
-export function storesName(body: ts.Node, name: string): boolean {
+export function storesCounter(body: ts.Node, counter: ts.VariableDeclaration): boolean {
   const visit = (n: ts.Node): boolean =>
-    targetsOf(n).some((t) => reaches(t, name)) ||
+    targetsOf(n).some((t) => reaches(t, counter)) ||
     ts.forEachChild(n, (c) => visit(c) || undefined) === true;
   return visit(body);
 }
@@ -18,11 +19,14 @@ function targetsOf(n: ts.Node): ts.Node[] {
       n.operator === ts.SyntaxKind.PlusPlusToken || n.operator === ts.SyntaxKind.MinusMinusToken;
     return steps ? [n.operand] : [];
   }
+  if (ts.isForOfStatement(n) || ts.isForInStatement(n)) {
+    return ts.isVariableDeclarationList(n.initializer) ? [] : [n.initializer];
+  }
   return [];
 }
 
-function reaches(target: ts.Node, name: string): boolean {
-  if (ts.isIdentifier(target)) return target.text === name;
+function reaches(target: ts.Node, counter: ts.VariableDeclaration): boolean {
+  if (ts.isIdentifier(target)) return declarationOf(target) === counter;
   if (ts.isElementAccessExpression(target) || ts.isPropertyAccessExpression(target)) return false;
-  return ts.forEachChild(target, (c) => reaches(c, name) || undefined) === true;
+  return ts.forEachChild(target, (c) => reaches(c, counter) || undefined) === true;
 }

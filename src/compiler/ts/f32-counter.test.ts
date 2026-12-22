@@ -55,7 +55,10 @@ describe('a for counter started by an f32 conversion is an f32 (Rule 7.5)', () =
     'f32(3) as number',
     'f32(3) satisfies f32',
     'f32(3)!',
+    'f32(3) as unknown as f32',
     '3 as f32',
+    '<f32>3',
+    '3 satisfies f32',
     '3.0',
     '3.0 as number',
   ])('let j = %s counts in f32 and gives the value of TypeScript', (start) => {
@@ -87,6 +90,8 @@ describe('a for counter started by an f32 conversion is an f32 (Rule 7.5)', () =
     ['+i32(3)', 'i32', 25],
     ['u32(3)', 'u32', 25],
     ['+u32(3)', 'u32', 25],
+    ['u32(3) as u32', 'u32', 25],
+    ['u32(3) satisfies u32', 'u32', 25],
     ['3 as number', 'i32', 25],
   ])('keeps the type of the neighbour let j = %s, an %s', (start, type, value) => {
     const loop = `for (let j = ${start}; j < 8; j++) { a += f32(j); }`;
@@ -130,7 +135,7 @@ export function twice(src: array<f32>, out: array<f32>) {
 
 describe('an f32 step that rounds away never ends the loop (TS8007, Rule 7.5)', () => {
   const AT_START =
-    'for (j = 16777216; j < 16777220; j += 1) does not exit: at 16777216, "j += 1" rounds back to 16777216 in f32.';
+    'for (j = 16777216; j < 16777220; j += 1) does not exit: "j += 1" leaves "j" at 16777216 in f32.';
 
   it.each([
     ['let j = f32(16777216); j < 16777220; j++', AT_START],
@@ -140,47 +145,105 @@ describe('an f32 step that rounds away never ends the loop (TS8007, Rule 7.5)', 
     ['let j: f32 = BIG; 16777220. > j; j = 1. + j', AT_START],
     [
       'let j = f32(0); j < 100000000; j++',
-      'for (j = 0; j < 100000000; j += 1) does not exit: at 16777216, "j += 1" rounds back to 16777216 in f32.',
+      'for (j = 0; j < 100000000; j += 1) does not exit: "j += 1" leaves "j" at 16777216 in f32.',
     ],
     [
       'let j = f32(3); j <= 16777217; j++',
-      'for (j = 3; j <= 16777217; j += 1) does not exit: at 16777216, "j += 1" rounds back to 16777216 in f32.',
+      'for (j = 3; j <= 16777217; j += 1) does not exit: "j += 1" leaves "j" at 16777216 in f32.',
     ],
     [
       'let j = f32(16777220); j > 16777210; j--',
-      'for (j = 16777220; j > 16777210; j -= 1) does not exit: at 16777220, "j -= 1" rounds back to 16777220 in f32.',
+      'for (j = 16777220; j > 16777210; j -= 1) does not exit: "j -= 1" leaves "j" at 16777220 in f32.',
     ],
     [
       'let j = f32(0); j !== 1; j += TENTH',
-      'for (j = 0; j != 1; j += 0.1) does not exit: at 2097152, "j += 0.1" rounds back to 2097152 in f32.',
+      'for (j = 0; j != 1; j += 0.1) does not exit: "j += 0.1" leaves "j" at 2097152 in f32.',
     ],
     [
       'let j = f32(3); j < 8; j--',
-      'for (j = 3; j < 8; j -= 1) does not exit: at -16777216, "j -= 1" rounds back to -16777216 in f32.',
+      'for (j = 3; j < 8; j -= 1) does not exit: "j -= 1" leaves "j" at -16777216 in f32.',
     ],
     [
       'let j = f32(3); j < 8; j += 0',
-      'for (j = 3; j < 8; j += 0) does not exit: at 3, "j += 0" rounds back to 3 in f32.',
+      'for (j = 3; j < 8; j += 0) does not exit: "j += 0" leaves "j" at 3 in f32.',
     ],
     [
       'let j = 1.; j < 8.; j *= 1.',
-      'for (j = 1; j < 8; j *= 1) does not exit: at 1, "j *= 1" rounds back to 1 in f32.',
+      'for (j = 1; j < 8; j *= 1) does not exit: "j *= 1" leaves "j" at 1 in f32.',
     ],
+    [
+      'let j = f32(3); j < 8; j *= -1',
+      'for (j = 3; j < 8; j *= -1) does not exit: "j *= -1" moves "j" between 3 and -3.',
+    ],
+    [
+      'let j = f32(3); j < 8; j /= -1',
+      'for (j = 3; j < 8; j /= -1) does not exit: "j /= -1" moves "j" between 3 and -3.',
+    ],
+    ['let j = f32(BIG), k = 0; j < 16777220; j++, k++', AT_START],
+    ['let k = 0, j = f32(BIG); j < 16777220; k++, j++', AT_START],
+    ['let j = f32(BIG), k = 0; j < 16777220; j++', AT_START],
   ])('refuses for (%s)', (header, sentence) => {
     refuses(`for (${header}) { a += 1.; }`, sentence);
   });
 
+  it('refuses a factor that shrinks an f32 counter away from its bound', () => {
+    const factor = program('for (let j = f32(1); j < 8; j *= 0.75) { a += 1.; }');
+    const { compiler, editor } = bothHalves(factor);
+    expect(compiler).toEqual([
+      expect.stringMatching(/^typeshade TS8007: for \(j = 1; j < 8; j \*= 0\.75\) does not exit: /),
+    ]);
+    expect(editor).toEqual(compiler);
+  });
+
   it.each([
-    'for (let j = f32(3); j < 8.; j += 1.) { a += 1.; }',
-    'for (let j = 0.; j < 1.; j += 0.25) { a += 1.; }',
-    'for (let j = f32(16777215); j < BIG; j++) { a += 1.; }',
-    'for (let j = f32(BIG); j < BIG; j++) { a += 1.; }',
-    'for (let j = f32(BIG); j < 16777220; j++) { a += 1.; if (a > 3.) { break; } }',
-    'for (let j = f32(BIG); j < 16777220; j++) { a += 1.; j += 2.; }',
-    'for (let j = f32(BIG); j < 16777220; j++) { a += 1.; [j, a] = [j + 2., a]; }',
-    'for (let j = f32(BIG); j < 16777220; j++) { a += 1.; const skip = (): void => { j += 2.; }; skip(); }',
-  ])('takes the loop that ends: %s', (loop) => {
-    for (const value of valuesOf(program(loop))) expect(value).toBeGreaterThanOrEqual(0);
+    ['for (let j = f32(3); j < 8.; j += 1.) { a += 1.; }', 5],
+    ['for (let j = 0.; j < 1.; j += 0.25) { a += 1.; }', 4],
+    ['for (let j = f32(16777215); j < BIG; j++) { a += 1.; }', 1],
+    ['for (let j = f32(BIG); j < BIG; j++) { a += 1.; }', 0],
+    ['for (let j = f32(BIG); j < 16777220; j++) { a += 1.; if (a >= 3.) { break; } }', 3],
+    ['for (let j = f32(BIG); j < 16777224; j += 2) { a += 1.; j += 2.; }', 2],
+    ['for (let j = f32(3); j < 8; j -= 1) { a += 1.; [j, a] = [j + 2., a]; }', 5],
+    [
+      'for (let j = f32(3); j < 8; j -= 1) { a += 1.; const up = (): void => { j += 2.; }; up(); }',
+      5,
+    ],
+    ['for (let j = f32(3); j > -8; j *= -3) { a += 1.; }', 1],
+  ])('takes the loop that ends, with the value of TypeScript: %s', (loop, value) => {
+    takesTypeScriptValue(loop, value);
+  });
+
+  it.each([
+    [
+      'a step',
+      'for (let j: f32 = 16777216.; j < 16777220; j += (BIG + 3) - (BIG + 2)) { a += 1.; }',
+      2,
+    ],
+    [
+      'a local const',
+      'const s = BIG + 1 + 1; for (let j: f32 = 16777208.; j < s; j++) { a += 1.; }',
+      8,
+    ],
+    [
+      'an annotated local const',
+      'const s: f32 = BIG + 1. + 1.; for (let j = f32(16777208); j < s; j++) { a += 1.; }',
+      8,
+    ],
+  ])('takes a loop that ends in f32 through %s that f32 rounds', (_, loop, trips) => {
+    expect(valuesOf(program(loop))).toEqual([trips, trips, trips]);
+  });
+
+  it('reads a local const written as a number, and a module one', () => {
+    refuses(
+      'const end = 16777220.; for (let j = f32(16777216); j < end; j++) { a += 1.; }',
+      AT_START,
+    );
+  });
+
+  it.each([
+    '{ let j = 0.; j += 1.; a += j; }',
+    'const f = (j: f32): f32 => { let q = j; q += 1.; return q; }; a += f(1.);',
+  ])('refuses a stuck loop whose body writes another name: %s', (body) => {
+    refuses(`for (let j = f32(16777216); j < 16777220; j++) { ${body} }`, AT_START);
   });
 
   it('refuses a stuck loop whose body reads the counter only as an index', () => {
