@@ -5,9 +5,24 @@ import { classFunctionOf, type ClassFunction } from '../class-methods/model.js';
 import type { DeclaredRun } from './declared-run.js';
 import type { InheritedSaid } from './say-inherited.js';
 
+function classFunctionAround(
+  f: FuncDecl,
+  seen: Set<FuncDecl> = new Set(),
+): ClassFunction | undefined {
+  if (seen.has(f)) return undefined;
+  seen.add(f);
+  const cf = classFunctionOf(f);
+  if (cf !== undefined) return cf;
+  for (const asker of askersOf(f)) {
+    const around = classFunctionAround(asker, seen);
+    if (around !== undefined) return around;
+  }
+  return undefined;
+}
+
 function writtenInItsClass(filling: readonly FuncDecl[]): boolean {
   for (const f of [...filling].reverse()) {
-    const cf = [f, ...askersOf(f)].map(classFunctionOf).find((one) => one !== undefined);
+    const cf = classFunctionAround(f);
     if (cf !== undefined) return cf.inherited !== true;
   }
   return false;
