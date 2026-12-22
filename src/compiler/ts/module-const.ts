@@ -1,14 +1,10 @@
 // Implements: Rule 6.3, Rule 7.4 (docs/language-design.md; traced in reqs/).
 
 import { exportedConstant } from './abstract-const.js';
-import {
-  abstractConstFor,
-  hasNoWrittenType,
-  noteIntegerRead,
-  recordModuleAbstractConst,
-} from './abstract-const.js';
+import { abstractConstFor, hasNoWrittenType, noteIntegerRead } from './abstract-const.js';
 import { logicalTypeKey as typeKey } from './optional.js';
 import ts from 'typescript';
+import { collectEnum } from './module-const/collect-enum.js';
 import { isValueExprType } from './module-const/value-expr-type.js';
 import { isStageCall } from './stage-call.js';
 import type { ConstDecl, Expr, StructDecl } from '../../core/ir/nodes.js';
@@ -64,7 +60,8 @@ import {
   isTopLevelConst,
 } from './module-names.js';
 import { staticConstName } from './static-const-name.js';
-import { collectEnum } from './module-const/collect-enum.js';
+import { recordModuleConstant } from './abstract-const/module-constants.js';
+import { untypedIntegerConst } from './untyped-integer.js';
 
 const constantShown = (
   decl: ts.VariableDeclaration | ts.PropertyDeclaration,
@@ -561,14 +558,19 @@ function lowerOne(
           ts.isPropertyDeclaration(decl) ? 'static' : 'const',
         )
       : undefined;
-  if (abstract !== undefined) recordModuleAbstractConst(sourceFile, name, abstract);
+  const constant = recordModuleConstant(sourceFile, name, {
+    ...(abstract !== undefined ? { abstract } : {}),
+    ...(hasNoWrittenType(decl, sourceFile)
+      ? untypedIntegerConst(type, init, decl.initializer)
+      : {}),
+  });
   scope.define({
     kind: 'module',
     name,
     type,
     mutable: false,
     constValue: typeof folded === 'boolean' ? folded : value,
-    ...(abstract !== undefined ? { abstract } : {}),
+    ...constant,
   });
   scope.recordDeclaration(sourceFile, decl.name, { name, kind: 'const', type });
   return called

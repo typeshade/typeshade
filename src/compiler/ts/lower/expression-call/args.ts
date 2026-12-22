@@ -1,3 +1,4 @@
+import { readsUntypedInteger } from '../../untyped-integer.js';
 import {
   abstractLiteralOf,
   besideI32Readings,
@@ -172,7 +173,7 @@ function takePositionArms(
   const inner = armsOf(arg, node);
   if (inner === undefined) return arg;
   if (reportIntLitRange(arg, inner, want, sourceFile, diagnostics)) return undefined;
-  const retargeted = retargetIntLit(arg, inner, want);
+  const retargeted = readsUntypedInteger(arg) ? arg : retargetIntLit(arg, inner, want);
   const key = typeKey(retargeted.type);
   if (key !== 'i32' && key !== 'u32') return arg;
   const negative = negativeLiteralArm(retargeted);

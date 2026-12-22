@@ -1,7 +1,7 @@
 // Implements: Rule 5.1 (docs/language-design.md; traced in reqs/).
 
 import { logicalTypeKey as typeKey } from './optional.js';
-import type ts from 'typescript';
+import ts from 'typescript';
 import type { Expr } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import { isF64 } from '../../core/ir/types.js';
@@ -18,12 +18,14 @@ import {
   noteIntegerRead,
   noteQuotientRead,
 } from './abstract-const.js';
+import type { NamedRead, QuotientAt } from './named-read.js';
 import { foldNumericLit } from './fold-numeric-lit.js';
 import { selectArmNodes, stripParens } from './select-arms.js';
 import { outOfRangeInArithmetic } from './out-of-range-arithmetic.js';
 import { fitsTarget, intLiteralRangeMessage, isIntScalar } from './int-range.js';
 import { retargetF64DeclaredLit } from './written-literal.js';
 import { retargetWrittenIntLit } from './retarget-written-int-lit.js';
+import { untypedIntegerAt, untypedIntegerOf } from './untyped-integer.js';
 export {
   fitsTarget,
   foldNumericLit,
@@ -451,15 +453,9 @@ export function kindlessOrigin(
   return bits || each.includes('kindless') ? 'kindless' : 'written';
 }
 
-const integerQuotients = new WeakMap<
-  Expr,
-  (target: ShaderType, declared: boolean) => Expr | undefined
->();
+const integerQuotients = new WeakMap<Expr, QuotientAt>();
 
-export function markIntegerQuotient(
-  float: Expr,
-  at: (target: ShaderType, declared: boolean) => Expr | undefined,
-): Expr {
+export function markIntegerQuotient(float: Expr, at: QuotientAt): Expr {
   integerQuotients.set(float, at);
   return float;
 }
@@ -491,9 +487,10 @@ export function integerQuotientAt(
   expr: Expr,
   target: ShaderType,
   declared: boolean,
+  named = declared,
 ): Expr | undefined {
   const at = integerQuotients.get(expr);
-  return at === undefined || !isIntScalar(target) ? undefined : at(target, declared);
+  return at === undefined || !isIntScalar(target) ? undefined : at(target, declared, named);
 }
 
 function armTakesPeer(arm: Expr, node: ts.Expression): boolean {
@@ -501,6 +498,7 @@ function armTakesPeer(arm: Expr, node: ts.Expression): boolean {
     arm.op === 'select' ||
     isKindlessBitwise(arm) ||
     abstractLiteralOf(arm) !== undefined ||
+    untypedIntegerOf(arm, node) !== undefined ||
     isIntegerLiteralTree(stripParens(node), true)
   );
 }
@@ -544,7 +542,8 @@ export function retargetIntLit(expr: Expr, node: ts.Expression, peer: ShaderType
     noteIntegerRead(node, kind);
     return { op: 'lit', type: peer, value: abstract.value };
   }
-  return retargetWrittenIntLit(expr, node, peer);
+  const read = untypedIntegerAt(expr, node, peer);
+  return read === expr ? retargetWrittenIntLit(expr, node, peer) : read;
 }
 
 export function retargetIntLitCtx(
@@ -552,6 +551,7 @@ export function retargetIntLitCtx(
   node: ts.Expression,
   target: ShaderType,
   declared = true,
+  named: NamedRead = 'everywhere',
 ): Expr {
   noteDemand(expr, target);
   if (isIntScalar(target)) noteIntegerContext(node, typeKey(target) === 'u32' ? 'u32' : 'i32');
@@ -559,14 +559,16 @@ export function retargetIntLitCtx(
   if (!isIntScalar(target)) return expr;
   const kindless = retypeKindless(expr, target, declared);
   if (kindless !== undefined) return kindless;
-  const quotient = integerQuotientAt(expr, target, declared);
+  const quotient = integerQuotientAt(expr, target, declared, named === 'everywhere');
   if (quotient !== undefined) return quotient;
   const inner = stripParens(node);
   const arms = selectArmNodes(expr, inner);
-  if (arms === undefined && !isIntegerLiteralTree(inner, true)) return expr;
+  if (arms === undefined && !isIntegerLiteralTree(inner, true)) {
+    return named === 'none' ? expr : untypedIntegerAt(expr, node, target);
+  }
   if (expr.op === 'select' && arms !== undefined) {
-    const ifTrue = retargetIntLitCtx(expr.ifTrue, arms.whenTrue, target);
-    const ifFalse = retargetIntLitCtx(expr.ifFalse, arms.whenFalse, target);
+    const ifTrue = retargetIntLitCtx(expr.ifTrue, arms.whenTrue, target, true, named);
+    const ifFalse = retargetIntLitCtx(expr.ifFalse, arms.whenFalse, target, true, named);
     if (ifTrue === expr.ifTrue && ifFalse === expr.ifFalse) return expr;
     if (typeKey(ifTrue.type) !== typeKey(ifFalse.type)) return expr;
     return { ...expr, type: ifTrue.type, ifTrue, ifFalse };

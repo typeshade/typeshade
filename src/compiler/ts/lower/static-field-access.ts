@@ -7,6 +7,7 @@ import {
 } from '../class-names/member-names.js';
 import { isReadonlyMember, isStaticMember } from '../class-names/member-modifiers.js';
 import { privateStaticFields } from '../class-names/static-fields.js';
+import { memberFunctionOf } from './class-access/checks.js';
 import { staticConstName } from '../static-const-name.js';
 
 export const unparen = (e: ts.Expression): ts.Expression =>
@@ -57,7 +58,9 @@ export function staticFieldRead(
   for (const base of scope.ancestorsOf(owner)) {
     const holder = scope.staticHolderOf(base);
     const b = staticFieldBinding(holder, written, scope, sourceFile);
-    if (b !== undefined) return { binding: b, declaredOn: holder };
+    if (b === undefined) continue;
+    const getter = memberFunctionOf(owner, written, 'get', scope)?.cf.kind === 'static';
+    return { binding: getter ? { ...b, untypedInteger: undefined } : b, declaredOn: holder };
   }
   return undefined;
 }

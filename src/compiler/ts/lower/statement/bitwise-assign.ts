@@ -32,6 +32,7 @@ import { foldNumericLit } from '../../lit-coerce.js';
 import { constShiftAmountOutOfRange } from '../../loop-bound/const-proofs.js';
 import { foldShiftAmount } from '../../loop-bound/shift-amount-fold.js';
 import { TS_CODES } from '../../codes.js';
+import { untypedIntegerAt } from '../../untyped-integer.js';
 import { pushDiag } from '../push-diag.js';
 import { lowerLValue } from './lvalue.js';
 import { undecidedTarget } from './undecided-target.js';
@@ -137,6 +138,7 @@ function lowerBitwiseAssignOpTo(
     if (!isShift && reportIntLitRange(value, right, want, sourceFile, diagnostics))
       return undefined;
   }
+  value = untypedIntegerAt(value, right, want);
   const folded = foldNumericLit(
     abstractTreeOf(right)?.integerWritten === true ? (abstractLiteralOf(value) ?? value) : value,
   );

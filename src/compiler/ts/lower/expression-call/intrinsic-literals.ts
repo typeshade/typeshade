@@ -8,7 +8,9 @@ import {
   retargetIntLit,
   retargetIntLitCtx,
 } from '../../lit-coerce.js';
+import { logicalTypeKey as typeKey } from '../../optional.js';
 import { literalPeerType } from '../../numeric.js';
+import { untypedIntegerOf } from '../../untyped-integer.js';
 import { isUndecidedRead } from '../../use-inference.js';
 import { mathTakesElem } from '../math-args.js';
 import { retargetPositionArms } from './args.js';
@@ -26,6 +28,27 @@ const FIXED_LITERAL_KINDS: Readonly<Record<string, Readonly<Record<number, Shade
   extractBits: { 1: u32T, 2: u32T },
   insertBits: { 2: u32T, 3: u32T },
 };
+
+function typedPeerIndex(
+  args: readonly Expr[],
+  node: ts.CallExpression,
+  statesKind: (a: ts.Expression, i: number) => boolean,
+  fixed: Readonly<Record<number, ShaderType>>,
+): number {
+  const first = node.arguments.findIndex(statesKind);
+  if (first < 0 || untypedIntegerOf(args[first], node.arguments[first]!) === undefined) {
+    return first;
+  }
+  const unsigned = node.arguments.findIndex(
+    (a, i) =>
+      statesKind(a, i) &&
+      fixed[i] === undefined &&
+      args[i] !== undefined &&
+      typeKey(literalPeerType(args[i]!.type)) === 'u32' &&
+      untypedIntegerOf(args[i], a) === undefined,
+  );
+  return unsigned < 0 ? first : unsigned;
+}
 
 export function retargetIntrinsicLiterals(
   args: Expr[],
@@ -47,13 +70,15 @@ export function retargetIntrinsicLiterals(
       }
     }
   }
-  const typedIndex = node.arguments.findIndex(
-    (a, i) => !isBareNumericLiteral(a) && !(args[i] !== undefined && isKindlessBitwise(args[i]!)),
-  );
+  const statesKind = (a: ts.Expression, i: number): boolean =>
+    !isBareNumericLiteral(a) && !(args[i] !== undefined && isKindlessBitwise(args[i]!));
+  const typedIndex = typedPeerIndex(args, node, statesKind, fixed);
   const peerIndex =
     typedIndex >= 0 ? typedIndex : node.arguments.findIndex((a) => !isBareNumericLiteral(a));
   const toPeer = (e: Expr, n: ts.Expression, t: ShaderType): Expr =>
-    isKindlessBitwise(e) ? retargetIntLit(e, n, t) : retargetIntLitCtx(e, n, t);
+    isKindlessBitwise(e)
+      ? retargetIntLit(e, n, t)
+      : retargetIntLitCtx(e, n, t, true, 'outside a quotient');
   const peer = peerIndex >= 0 ? args[peerIndex]?.type : undefined;
   if (!peer && !mathTakesElem(intrinsicId, 'f32') && mathTakesElem(intrinsicId, 'i32')) {
     for (let i = 0; i < args.length; i++) {

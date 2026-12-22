@@ -1,5 +1,6 @@
 // Implements: Rule 2.3, Rule 8.3, Rule 8.8, Rule 8.23 (docs/language-design.md; traced in reqs/).
 
+import { moduleConstant } from '../abstract-const/module-constants.js';
 import ts from 'typescript';
 import type {
   BindingDecl,
@@ -12,12 +13,7 @@ import type {
 import type { SourceSpan } from '../../../core/ir/span.js';
 import { f32T, voidT, type ShaderType } from '../../../core/ir/types.js';
 import { guardKernelBody } from '../../../core/passes/kernel-stores.js';
-import {
-  hasNoWrittenResult,
-  moduleAbstractConst,
-  noteCarriedReturn,
-  unpeekedReads,
-} from '../abstract-const.js';
+import { hasNoWrittenResult, noteCarriedReturn, unpeekedReads } from '../abstract-const.js';
 import { TS_CODES } from '../codes.js';
 import { closeFallThrough } from './fall-through.js';
 import {
@@ -1789,9 +1785,7 @@ export function functionScope(
       mutable: false,
       constValue: moduleScalarValue(c),
       indexConstValue: moduleIndexConst(c, scope),
-      ...(moduleAbstractConst(sourceFile, c.name) !== undefined
-        ? { abstract: moduleAbstractConst(sourceFile, c.name) }
-        : {}),
+      ...moduleConstant(sourceFile, c.name),
       ...valueExprBinding(c),
     });
   }

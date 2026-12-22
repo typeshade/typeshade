@@ -1,4 +1,5 @@
-import { markAbstractRead, markCarriedRead } from '../abstract-const.js';
+import { markCarriedRead } from '../abstract-const.js';
+import { readConstant } from './module-read.js';
 import { markInferredRead } from '../use-inference.js';
 import { inferredFieldOf } from '../structs/field-shapes.js';
 import ts from 'typescript';
@@ -143,11 +144,7 @@ function lowerPropertyAccessOf(
               node,
               binding.inferred,
             )
-          : markAbstractRead(
-              { op: 'constref', type: binding.type, name: binding.name },
-              node,
-              binding.abstract,
-            );
+          : readConstant(binding, node);
       kernelStaticReadNames.set(ref, writtenText(node).replace(/\s+/g, ' ').trim());
       return ref;
     }

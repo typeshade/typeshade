@@ -1,5 +1,6 @@
 // Why: WGSL's own name for the space, `private`, is a reserved word in strict mode, so no spelling.
 
+import { moduleConstant } from './abstract-const/module-constants.js';
 import { logicalTypeKey as typeKey } from './optional.js';
 import { moduleIndexConst, moduleScalarValue } from './index-bound.js';
 import ts from 'typescript';
@@ -26,7 +27,7 @@ import {
 import { recordDeclaration, type DeclaredSymbolSink } from './symbols.js';
 import { foldConstComponents } from './loop-bound/const-components.js';
 import { isIntegerLiteralTree, reportIntLitRange, retargetDeclaredIntLit } from './lit-coerce.js';
-import { hasNoWrittenType, moduleAbstractConst } from './abstract-const.js';
+import { hasNoWrittenType } from './abstract-const.js';
 import { useInferenceActive, type InferredValue } from './use-inference.js';
 import { createLoweringScope } from './lower/dispatch.js';
 import { lowerArrayLiteral, refuseListSpread } from './lower/expression-array.js';
@@ -140,9 +141,7 @@ export function collectModuleVars(
       mutable: false,
       constValue: moduleScalarValue(c),
       indexConstValue: moduleIndexConst(c, scope),
-      ...(moduleAbstractConst(sourceFile, c.name) !== undefined
-        ? { abstract: moduleAbstractConst(sourceFile, c.name) }
-        : {}),
+      ...moduleConstant(sourceFile, c.name),
       ...valueExprBinding(c),
     });
   }

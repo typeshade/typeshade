@@ -24,6 +24,7 @@ import { removedConstantSentence } from '../../removed-names.js';
 import { refuseBareAtomic } from '../atomics.js';
 import { declarationOf } from '../closures.js';
 import { readModuleConst } from '../module-read.js';
+import { markUntypedIntegerRead } from '../../untyped-integer.js';
 import { workgroupStageMessage } from '../../stage-restrictions.js';
 import { unknownNameAlreadyReported } from '../../refused-names.js';
 import { unknownValueSentence } from '../../unknown-sentences.js';
@@ -116,7 +117,10 @@ export function lowerIdentifier(
       return markInferredRead(
         markCarriedRead(
           markAbstractRead(
-            { op: 'param', type: binding.type, name: irNameOf(binding) },
+            markUntypedIntegerRead(
+              { op: 'param', type: binding.type, name: irNameOf(binding) },
+              binding,
+            ),
             node,
             binding.abstract,
           ),
@@ -170,7 +174,10 @@ export function lowerIdentifier(
         markCarriedRead(
           markAbstractRead(
             markQuotientRead(
-              { op: 'varref', type: binding.type, name: irNameOf(binding) },
+              markUntypedIntegerRead(
+                { op: 'varref', type: binding.type, name: irNameOf(binding) },
+                binding,
+              ),
               binding,
               node,
             ),

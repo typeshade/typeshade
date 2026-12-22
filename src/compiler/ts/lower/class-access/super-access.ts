@@ -1,4 +1,4 @@
-import { markAbstractRead } from '../../abstract-const.js';
+import { readConstant } from '../module-read.js';
 import type ts from 'typescript';
 import type { Expr, FuncDecl, Stmt } from '../../../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
@@ -99,7 +99,7 @@ export function lowerSuperAccessorRead(
     }
     return b.kind === 'modvar'
       ? { op: 'varref', type: b.type, name: irNameOf(b) }
-      : markAbstractRead({ op: 'constref', type: b.type, name: b.name }, node, b.abstract);
+      : readConstant(b, node);
   }
   const statik = inStaticMember(scope);
   const recv = statik ? undefined : superReceiver(node, sourceFile, scope, diagnostics);

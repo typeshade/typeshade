@@ -419,13 +419,8 @@ function lowerBinary(
           [node.left, node.right].some((n) => twoReadingsOf(n) !== undefined),
         );
         const [l, r] = [left, right];
-        const integerAt = (target: ShaderType, declared = true): Expr | undefined =>
-          integerQuotientIn(
-            (t) => [retargetIntLitCtx(l, node.left, t), retargetIntLitCtx(r, node.right, t)],
-            target,
-            declared,
-            site,
-          );
+        const integerAt = (target: ShaderType, declared = true, named = true): Expr | undefined =>
+          integerQuotientIn([l, r], target, declared, named, site);
         refusedQuotient =
           contextual !== undefined && intElem(contextual) !== undefined
             ? integerAt(contextual)

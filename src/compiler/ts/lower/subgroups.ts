@@ -1,6 +1,6 @@
 import ts from 'typescript';
 import type { Expr } from '../../../core/ir/nodes.js';
-import { u32T } from '../../../core/ir/types.js';
+import { i32T, u32T } from '../../../core/ir/types.js';
 import { builtinResultType, supportedRows } from '../../../core/builtins/resolve.js';
 import { scalarDomain, valueRowTypes } from '../../../core/builtins/row-types.js';
 import { COREDEF } from '../../../core/builtins/coredef.js';
@@ -83,7 +83,9 @@ export function lowerSubgroupCall(
       );
       return undefined;
     }
-    args[1] = retargetIntLitCtx(args[1]!, laneNode, u32T);
+    const takesI32Lane = builtinResultType(name, [args[0]!.type, i32T]) !== undefined;
+    const named = takesI32Lane ? 'none' : 'everywhere';
+    args[1] = retargetIntLitCtx(args[1]!, laneNode, u32T, true, named);
   }
   const type = builtinResultType(
     name,

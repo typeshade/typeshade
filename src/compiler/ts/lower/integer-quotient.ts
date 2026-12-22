@@ -23,8 +23,10 @@ import {
   isKindlessBitwise,
   markIntegerQuotient,
   readKindlessExactly,
+  retargetIntLitCtx,
   retypeKindlessDeclared,
 } from '../lit-coerce.js';
+import type { QuotientAt } from '../named-read.js';
 import { wrapChosenF32 } from './wrapped-float-conversion.js';
 
 function guardZero(div: Expr & { op: 'binop' }): Expr {
@@ -75,12 +77,7 @@ export function holdReadings(
 
 const heldSites = new WeakMap<Expr, QuotientSite>();
 
-export function floatQuotient(
-  l: Expr,
-  r: Expr,
-  integerAt: (target: ShaderType, declared: boolean) => Expr | undefined,
-  site: QuotientSite,
-): Expr {
+export function floatQuotient(l: Expr, r: Expr, integerAt: QuotientAt, site: QuotientSite): Expr {
   const asF32 = (e: Expr): Expr =>
     intElemOf(e.type) === undefined ? e : { op: 'call', type: f32T, fn: 'f32', args: [e] };
   const float = markIntegerQuotient(
@@ -128,12 +125,15 @@ export function pastI32Readings(
 }
 
 export function integerQuotientIn(
-  at: (t: ShaderType) => readonly [Expr, Expr],
+  [left, right]: readonly [Expr, Expr],
   target: ShaderType,
   declared: boolean,
+  named: boolean,
   site: QuotientSite,
 ): Expr | undefined {
-  const [a, b] = at(target);
+  const names = named ? 'everywhere' : 'none';
+  const a = retargetIntLitCtx(left, site.node.left, target, true, names);
+  const b = retargetIntLitCtx(right, site.node.right, target, true, names);
   if (typeKey(a.type) !== typeKey(target) || typeKey(b.type) !== typeKey(target)) return undefined;
   const u32 = typeKey(target) === 'u32';
   if (declared && (u32 || site.heldPastI32 === true) && site.held !== undefined) {
