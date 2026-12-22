@@ -65,6 +65,11 @@ const taken: readonly (readonly [string, string])[] = [
       f('return g(3., (p) => p * 2.);'),
   ],
   [
+    'a function in place of a default function',
+    'function g(h: (p: f32) => f32 = (p) => p, k: f32 = 2.): f32 { return h(1.) + k; }\n' +
+      f(`${C}return g((p) => p + c);`),
+  ],
+  [
     'a function of a namespace',
     `namespace N { export ${G.trim()} }\n${f('return N.g((p) => p);')}`,
   ],
@@ -80,6 +85,28 @@ describe('a default beside a parameter that takes a function (issue #2606, Rule 
     );
     expect(got).toEqual([want, want, want]);
   });
+
+  const H = 'function h(x: f32): f32 { return x + 1000.; }\n';
+  const TAKES = '(h: (p: f32) => f32, k: f32 = h(100.)): f32 { return k; }';
+  it.each([
+    ['a function', `${H}function g${TAKES}\n${f('return g((p) => p * 2.);')}`],
+    [
+      'a function of two captures',
+      `${H}function g${TAKES}\n${f(`${CD}return g((p) => p * c * d);`)}`,
+    ],
+    ['a method', `${H}class K { g${TAKES} }\n${f('return new K().g((p) => p * 2.);')}`],
+    ['a static method', `${H}class K { static g${TAKES} }\n${f('return K.g((p) => p * 2.);')}`],
+    ['a local function', `${H}${f(`function g${TAKES} return g((p) => p * 2.);`)}`],
+  ])(
+    'refuses a default of %s that calls its parameter, beside a function of that name',
+    (_, body) => {
+      bothRefuse(
+        program(body),
+        'TS8020',
+        'A default cannot read the parameter "h": the default is filled in where the function is called, and "h" is an expression there, which would then run a second time. Give "k" a default that stands on its own and compute from "h" in the body.',
+      );
+    },
+  );
 
   it('refuses a call that hands over no function', () => {
     bothRefuse(

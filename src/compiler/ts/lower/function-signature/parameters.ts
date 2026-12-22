@@ -127,7 +127,8 @@ export function parseParams(
         );
         return undefined;
       }
-      if (refuseDefaultReadingAParameter(p, parameters, sourceFile, diagnostics)) return undefined;
+      if (refuseDefaultReadingAParameter(p, p.parent.parameters, sourceFile, diagnostics))
+        return undefined;
     }
     if (opts.forbidSelf && p.name.text === 'self_') {
       pushDiag(
