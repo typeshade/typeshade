@@ -1,4 +1,4 @@
-export type DeviceOrigin = 'host' | 'runtime' | 'device';
+export type DeviceOrigin = 'host' | 'device';
 
 export function limitRemedy(
   origin: DeviceOrigin,

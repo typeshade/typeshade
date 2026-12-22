@@ -6,16 +6,15 @@ import {
 } from '../../rhi/compressed/formats.js';
 import { heldFamilies, holdsFormat } from '../../rhi/compressed/held.js';
 import type { RhiDevice } from '../../rhi/rhi.js';
-import { madeByDevice } from '../compressed-texture.js';
 import type { TextureOptions } from '../resources.js';
-import type { Runtime } from '../runtime.js';
+import type { ProgramRuntime } from '../runtime.js';
 
 export interface CompressionReport {
   readonly rhi: RhiDevice;
   readonly families: readonly CompressionFamily[];
 }
 
-export function compressionOf(runtime: Runtime): CompressionReport {
+export function compressionOf(runtime: ProgramRuntime): CompressionReport {
   const { rhi } = runtime as unknown as { readonly rhi: RhiDevice };
   return { rhi, families: heldFamilies(rhi) };
 }
@@ -58,13 +57,4 @@ export function checkCompressedTexture(options: TextureOptions, rhiOf: () => Rhi
           : undefined;
   if (key !== undefined)
     throw new TypeError(`texture(): ${a} texture is sampled only. It takes no ${key}.`);
-}
-
-export function madeOnDevice<T>(options: object, make: () => T): T {
-  madeByDevice.add(options);
-  try {
-    return make();
-  } finally {
-    madeByDevice.delete(options);
-  }
 }
