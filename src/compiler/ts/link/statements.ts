@@ -12,6 +12,7 @@ import {
   isInterfaceDeclaration,
   isModuleDeclaration,
   isOmittedExpression,
+  isParameterDeclaration,
   isSourceFile,
   isTypeAliasDeclaration,
   isTypeOperatorNode,
@@ -36,6 +37,19 @@ export function isTopLevelDeclaration(decl: Node): boolean {
     return stmt !== undefined && isVariableStatement(stmt);
   }
   return decl.parent !== undefined && isSourceFile(decl.parent);
+}
+
+export function declaresLocalName(id: Identifier, respelled: ReadonlySet<string>): boolean {
+  const { parent } = id;
+  if (isClassDeclaration(parent) || isModuleDeclaration(parent))
+    return parent.name === id && respelled.has(id.text);
+  return (
+    (isVariableDeclaration(parent) ||
+      isParameterDeclaration(parent) ||
+      isBindingElement(parent) ||
+      isFunctionDeclaration(parent)) &&
+    parent.name === id
+  );
 }
 
 export function declaredNames(stmt: Statement): Identifier[] {

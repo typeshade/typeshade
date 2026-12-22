@@ -1,8 +1,11 @@
 // Implements: Rule 5.1, Rule 5.2 (docs/language-design.md; traced in reqs/).
 
+import { resetModuleConstants } from './abstract-const/module-constants.js';
+import { constantStaticInitializer } from './abstract-const/constant-static.js';
 import { hasNoWrittenResult, hasNoWrittenType } from './written-annotation.js';
 import { bitRootValue, operatorValue } from './abstract-const/operator-value.js';
 import * as products from './abstract-const/exact-product.js';
+import * as typedOperand from './abstract-const/typed-operand.js';
 import { NodeFlags, SyntaxKind } from 'typescript/ast';
 import type {
   ArrowFunction,
@@ -124,7 +127,8 @@ import {
   skipParenUp,
 } from './abstract-const/syntax-lookup.js';
 import { carriedParts } from './abstract-const/carried-parts.js';
-import { calleeAt, functionNamed, heldCalleeAt } from './abstract-const/callee-at.js';
+import { calleeAt, heldCalleeAt } from './abstract-const/callee-at.js';
+import { fileFunctionNamed } from './file-function.js';
 import { TYPED_BUILTIN, writtenConversion } from './abstract-const/written-conversion.js';
 import { exportedConstant, exportedFunction } from './abstract-const/exported.js';
 export {
@@ -268,7 +272,6 @@ const readByNode = {
   has: (node: Node): boolean => marksOf(node).read.has(node),
   set: (node: Node, info: AbstractConst): void => void marksOf(node).read.set(node, info),
 };
-const byDeclName = new WeakMap<SourceFile, Map<string, AbstractConst>>();
 const divisionsOf = new WeakMap<SourceFile, Map<Node, Division>>();
 const divisionByNode = nodeRunTable<Node, Division>();
 
@@ -348,18 +351,8 @@ export {
 } from './abstract-const/projected.js';
 export { hasNoWrittenType, hasNoWrittenResult };
 
-export function recordModuleAbstractConst(
-  sourceFile: SourceFile,
-  irName: string,
-  info: AbstractConst,
-): void {
-  let table = byDeclName.get(sourceFile);
-  if (table === undefined) byDeclName.set(sourceFile, (table = new Map()));
-  table.set(irName, info);
-}
-
 export function resetAbstractConsts(sourceFile: SourceFile): void {
-  byDeclName.delete(sourceFile);
+  resetModuleConstants(sourceFile);
   divisionsOf.delete(sourceFile);
   writtenDivisionsOf.delete(sourceFile);
   readingsRefusalsOf.delete(sourceFile);
@@ -367,13 +360,6 @@ export function resetAbstractConsts(sourceFile: SourceFile): void {
   checkedRefusalsOf.delete(sourceFile);
   nodeMarks.delete(sourceFile);
   carriedByFunction.delete(sourceFile);
-}
-
-export function moduleAbstractConst(
-  sourceFile: SourceFile | undefined,
-  irName: string,
-): AbstractConst | undefined {
-  return sourceFile === undefined ? undefined : byDeclName.get(sourceFile)?.get(irName);
 }
 
 const readTypes = new Map<AbstractConst, ShaderType>();
@@ -1494,10 +1480,9 @@ function peerScalar(e: Expression, cx: FlowContext, depth = 0): Scalar | undefin
     return undefined;
   }
   if (isCallExpression(e) && isIdentifier(e.expression)) {
-    const callee = e.expression.text;
-    const own = scalarOfTypeText(callee);
+    const own = scalarOfTypeText(e.expression.text);
     if (own !== undefined) return own;
-    const f = functionNamed(cx.sourceFile, callee);
+    const f = fileFunctionNamed(e.expression);
     const result = f === undefined ? undefined : writtenResultText(f, cx.sourceFile);
     return result === undefined ? undefined : scalarOfTypeText(result);
   }
@@ -1581,7 +1566,7 @@ function flowScalars(
     if (callee === 'f32' || callee === 'i32' || callee === 'u32') return;
     const vector = scalarOfTypeText(callee);
     if (vector !== undefined) return add(vector);
-    const f = functionNamed(cx.sourceFile, callee);
+    const f = fileFunctionNamed(p.expression);
     if (f !== undefined) {
       const param = f.parameters[index];
       const declared = param === undefined ? undefined : writtenTypeText(param, cx.sourceFile);
@@ -2849,7 +2834,7 @@ function readingsAt(n: Expression, sourceFile: SourceFile, w: ReadingWalk): Read
           : [];
     }
     return of(n.operand).map((p) => {
-      if (p.unknown || p.unproven) return p;
+      if (p.unknown || p.unproven) return typedOperand.withoutOneValue(p);
       if (p.agreeing === true) return { ...CONGRUENT, picks: p.picks };
       const t = tilde ? ~p.ts : -p.ts;
       if (!p.tree) return tilde ? signedReading(t, p.picks) : { ...p, u32: t, ts: t };
@@ -2943,7 +2928,8 @@ function readingsAt(n: Expression, sourceFile: SourceFile, w: ReadingWalk): Read
       if (isGetAccessorDeclaration(m) || isMethodDeclaration(m)) {
         return m.body === undefined ? unproven() : unpicked(arms(returnsOf(m.body)));
       }
-      return [UNPROVEN];
+      const constant = constantStaticInitializer(m, n, provenTyped);
+      return constant === undefined ? [UNPROVEN] : of(constant);
     }
     const returns: Expression[] = [];
     let typedResult = false;
@@ -3026,9 +3012,7 @@ function binaryReadingsOf(
     return [products.unprovenBesideTyped(k, [...as, ...bs])];
   }
   if (shiftByTypedAmount && as.some((x) => x.tree && !(x.u32 === 0 && x.ts === 0))) {
-    const exact = as.every((x) => !x.tree || exactSigned(x));
-    if (as.some(products.incongruentReading)) return [INCONGRUENT];
-    return [exact ? AGREEING : keepsCongruence ? CONGRUENT : UNPROVEN];
+    return [typedOperand.treeShiftedByTyped(as, keepsCongruence)];
   }
   const typedSide =
     as.length === 0 ? left : bs.length === 0 && !isLiteralOne(right) ? right : undefined;
@@ -3043,7 +3027,8 @@ function binaryReadingsOf(
     });
     const differing = besideTyped.some((x) => x.congruent === true || provenDiffering(x));
     if (products.incongruentBesideTyped(k, besideTyped, differing, peer)) return [INCONGRUENT];
-    if (peer === 'i32' && besideTyped.some(pastInt32)) return [UNPROVEN];
+    if (peer === 'i32' && besideTyped.some(pastInt32))
+      return [typedOperand.pastTreeBesideI32(besideTyped, bit)];
     const typedMask =
       k === SyntaxKind.AmpersandToken ? maskValue(typedSide, constantOf) : undefined;
     if (typedMask !== undefined && !besideTyped.some((x) => x.unknown || plainUnproven(x))) {

@@ -12,7 +12,7 @@ import { initCompiler } from './wasm.js';
 const ROOT = new URL('..', import.meta.url).pathname;
 const PACKAGE = '@typescript/typescript-wasip1-wasm';
 const NOT_INITIALIZED =
-  "The compiler is not initialized in this host. Call 'await initCompiler()' from 'typeshade/wasm' once before compile().";
+  "The compiler is not initialized in this host. Compile at build time with 'typeshade/vite'. A page that compiles at run time, such as a playground, calls 'await initCompiler()' from 'typeshade/wasm' once before compile().";
 const SHADER = `"use typeshade";
 export function fs(): vec4 { return vec4(1, 0, 0, 1); }
 `;

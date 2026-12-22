@@ -1,9 +1,10 @@
-import { markAbstractRead, markCarriedRead } from '../abstract-const.js';
+import { abstractTreeOf, markCarriedRead } from '../abstract-const.js';
+import { markOverriddenStatic } from '../abstract-const/overridden-static.js';
+import { readConstant } from './module-read.js';
 import { markInferredRead } from '../use-inference.js';
 import { inferredFieldOf } from '../structs/field-shapes.js';
 import { SyntaxKind } from 'typescript/ast';
 import type { Node, PropertyAccessExpression, SourceFile } from 'typescript/ast';
-import { isIdentifier } from 'typescript/ast/is';
 import type { Expr } from '../../../core/ir/nodes.js';
 import { f32T, i32T, type ShaderType } from '../../../core/ir/types.js';
 import { authorTypeText, irNameOf, writtenText, type LoweringScope } from '../context.js';
@@ -14,6 +15,7 @@ import {
   resolveMathExpand,
   resolveMathFn,
 } from '../math-alias.js';
+import { isMathIdentifier } from '../math-binding.js';
 import { emittedMemberName, isPrivateName } from '../class-names/member-names.js';
 import { classFunctionOf, methodFnName } from './class-methods/model.js';
 import { lowerAccessorRead } from './class-access.js';
@@ -97,7 +99,7 @@ function lowerPropertyAccessOf(
 ): Expr | undefined {
   const obj = node.expression;
   const prop = node.name.text;
-  if (isIdentifier(obj) && obj.text === 'Math') {
+  if (isMathIdentifier(obj)) {
     const value = resolveMathConst(prop);
     if (value !== undefined) return { op: 'lit', type: f32T, value };
     if (resolveMathFn(prop) || resolveMathExpand(prop)) {
@@ -130,6 +132,8 @@ function lowerPropertyAccessOf(
       if (!checkPrivateStatic(owner, prop, node.name, sourceFile, diagnostics, scope)) {
         return undefined;
       }
+      const staleRead = binding.abstract === undefined && abstractTreeOf(node) !== undefined;
+      if (read.overridden || staleRead) markOverriddenStatic(node);
       const at = node.name;
       if (!checkStaticFieldAccess(read.declaredOn, prop, at, sourceFile, scope, diagnostics)) {
         return undefined;
@@ -145,11 +149,7 @@ function lowerPropertyAccessOf(
               node,
               binding.inferred,
             )
-          : markAbstractRead(
-              { op: 'constref', type: binding.type, name: binding.name },
-              node,
-              binding.abstract,
-            );
+          : readConstant(binding, node);
       kernelStaticReadNames.set(ref, writtenText(node).replace(/\s+/g, ' ').trim());
       return ref;
     }

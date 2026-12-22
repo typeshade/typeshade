@@ -18,6 +18,7 @@ import { isIntScalar } from '../../lit-coerce.js';
 import { TS_CODES } from '../../codes.js';
 import { optionalConditionSentence } from '../optional-values.js';
 import { pushDiag } from '../push-diag.js';
+import { lowerLoopTest, testedInBody } from '../loop-test.js';
 import { lowerBody } from './body.js';
 
 export function lowerWhile(
@@ -31,10 +32,11 @@ export function lowerWhile(
     pushDiag(diagnostics, sourceFile, node.expression, optional, TS_CODES.TYPE_MISMATCH);
     return undefined;
   }
-  const cond = scope.withHoisting(false, () =>
+  const test = lowerLoopTest(scope, () =>
     scope.lower.expression(node.expression, sourceFile, scope, diagnostics),
   );
-  if (!cond) return undefined;
+  if (!test) return undefined;
+  const { cond } = test;
   const written = node.expression.getText(sourceFile);
   if (typeKey(cond.type) !== 'bool') {
     pushDiag(
@@ -54,18 +56,23 @@ export function lowerWhile(
   scope.enterLoop();
   try {
     const name = scope.defineTemp('_w', i32T, true);
-    const body = lowerBody(node.statement, sourceFile, scope, diagnostics);
+    const tested = testedInBody(
+      test,
+      lowerBody(node.statement, sourceFile, scope, diagnostics),
+      node.expression,
+      sourceFile,
+    );
     const w = { op: 'varref' as const, type: i32T, name };
     return {
       s: 'for',
       init: { s: 'var', name, type: i32T, init: { op: 'lit', type: i32T, value: 0 } },
-      cond,
+      cond: tested.cond,
       update: {
         s: 'assign',
         target: w,
         expr: { op: 'binop', type: i32T, bop: '+', a: w, b: { op: 'lit', type: i32T, value: 1 } },
       },
-      body,
+      body: tested.body,
     };
   } finally {
     scope.exitLoop();

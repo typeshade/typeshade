@@ -116,7 +116,7 @@ export function methodWritesThis(name: string, sourceFile: SourceFile): boolean 
               writes = true;
           }
           if (isCallExpression(b)) {
-            const callee = fileFunction(b, sourceFile);
+            const callee = fileFunction(b);
             if (callee !== undefined) {
               b.arguments.forEach((a, i) => {
                 const q = callee.parameters[i];
@@ -152,7 +152,7 @@ export function namesOfOneObject(name: string, body: Node, sourceFile: SourceFil
     const find = (n: Node): void => {
       if (isVariableDeclaration(n) && isIdentifier(n.name) && n.initializer !== undefined) {
         const init = bare(n.initializer);
-        const from = aliasedCall(n, sourceFile)?.argument ?? init;
+        const from = aliasedCall(n)?.argument ?? init;
         const root = rootOf(from);
         if (root !== undefined && (root.whole || reader.isObject(from)))
           join(root.name.text, n.name.text);

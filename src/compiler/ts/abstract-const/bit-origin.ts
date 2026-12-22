@@ -15,7 +15,7 @@ import {
   isPrefixUnaryExpression,
   isVariableDeclaration,
 } from 'typescript/ast/is';
-import { functionNamed } from './callee-at.js';
+import { fileFunctionNamed } from '../file-function.js';
 import { declarationOf } from './declaration-of.js';
 import { returnsOf, skipParenNodes, writtenBitTree, writtenNumber } from './written-syntax.js';
 
@@ -74,7 +74,7 @@ function integerByBitOperator(
     );
   }
   if (isCallExpression(n) && isIdentifier(n.expression)) {
-    const fn = functionNamed(n.getSourceFile(), n.expression.text);
+    const fn = fileFunctionNamed(n.expression);
     return (
       fn?.body !== undefined &&
       noWrittenResult(fn, n.getSourceFile()) &&

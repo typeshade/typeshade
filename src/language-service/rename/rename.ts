@@ -3,6 +3,7 @@ import { symbolNodeAt } from '../references/adjusted-location.js';
 import { locationOfNode, isInAmbientLibrary } from '../references/node-location.js';
 import { symbolReferencesAt } from '../references/symbol-references.js';
 import type { ProgramView } from '../session/program-view.js';
+import { pickPartsAt } from '../swizzle/swizzle-picks.js';
 import type { TypeshadeRange, TypeshadeTextEdit } from '../types.js';
 import {
   isRenameableName,
@@ -21,6 +22,7 @@ export function prepareRename(
   if (token === undefined || !isIdentifier(token)) return undefined;
   const symbol = view.checker.getSymbolAtLocation(token);
   if (symbol === undefined || isRenameRefusedForSymbol(view, symbol)) return undefined;
+  if (pickPartsAt(view, token).length > 0) return undefined;
   const location = locationOfNode(view, token);
   return location === undefined ? undefined : { range: location.range, placeholder: token.text };
 }
