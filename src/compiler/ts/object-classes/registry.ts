@@ -96,9 +96,9 @@ export function literalClassByName(
   return undefined;
 }
 
-export function capturedFieldsOf(
+export function capturesByField(
   sourceFile: ts.SourceFile,
-): ReadonlyMap<string, ReadonlySet<string>> {
+): ReadonlyMap<string, ReadonlyMap<string, ts.Node>> {
   const literals = [known, wanted].flatMap((t) => [...entriesOf(t, sourceFile).values()]);
-  return new Map(literals.map((l) => [l.name, new Set(l.captures.map((c) => c.field))]));
+  return new Map(literals.map((l) => [l.name, new Map(l.captures.map((c) => [c.field, c.decl]))]));
 }

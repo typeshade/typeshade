@@ -1,7 +1,7 @@
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 import type { WritesOfCalls } from './call-writes.js';
 import type { CanHold } from './holders.js';
-import type { Lowered } from './sole-name.js';
+import type { Lowered } from './known-uses.js';
 import type { Place, Step } from './written-while-held.js';
 
 export interface CapturedObject {
@@ -22,8 +22,6 @@ export interface FlowQuestion {
   readonly handsTo?: ReadonlySet<string>;
   readonly held?: readonly string[];
   readonly isOtherWrite: (place: Place) => boolean;
-  readonly isNewHere: (f: FuncDecl, name: string) => boolean;
-  readonly mayMeet: (place: Place) => boolean;
   readonly isOtherRead: (place: Place, type: string) => boolean;
   readonly readsOtherwise: (callee: string) => boolean;
   readonly canHold: CanHold;

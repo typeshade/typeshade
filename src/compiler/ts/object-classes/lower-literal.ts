@@ -14,7 +14,7 @@ import {
 import { functionAround } from '../lower/closures.js';
 import { safeCopyOfThis, bindingRef } from './captured-this.js';
 import { noteCopiedCapture, writtenAfterwards } from './copied-captures.js';
-import { isStructOrArray } from './sole-name.js';
+import { isStructOrArray } from './known-uses.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import { pushDiag } from '../lower/push-diag.js';

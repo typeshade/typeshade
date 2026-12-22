@@ -3,7 +3,8 @@ import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { typeKey } from '../../../core/ir/types.js';
 import { eachExpr, eachStmtExpr } from '../../../core/ir/visit.js';
 import { celledIn } from '../function-values/cells/registry.js';
-import { isBuiltHere, type Lowered } from './sole-name.js';
+import type { Lowered } from './known-uses.js';
+import { isBuiltHere } from './sole-name.js';
 import { paramsOf, placeOf, type Place } from './written-while-held.js';
 
 export interface CallWrites {

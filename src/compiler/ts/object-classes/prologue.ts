@@ -5,7 +5,7 @@ import { classFunctionOf } from '../lower/class-methods/model.js';
 import { selfRef } from '../lower/class-methods/member-lookup.js';
 import { noteCelled } from '../function-values/cells/registry.js';
 import { noteCaptureInMethod } from './copied-captures.js';
-import { isStructOrArray } from './sole-name.js';
+import { isStructOrArray } from './known-uses.js';
 import { literalClassByName } from './registry.js';
 import { readsByName } from '../lower/closures.js';
 import { withOuterNames } from '../lower/local-functions/block-names.js';
@@ -41,7 +41,7 @@ export function literalCapturePrologue(
       };
     }
     scope.bindDeclaration(c.decl, stored);
-    if (c.cell === undefined && isStructOrArray(type))
+    if (isStructOrArray(c.cell ?? type))
       noteCaptureInMethod(sourceFile, {
         method: stub.name,
         irName: irNameOf(stored),
