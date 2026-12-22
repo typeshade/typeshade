@@ -209,8 +209,7 @@ describe('the value of a named edit is followed to every place that reads it (#2
         'const c = (3000000000|0) + 0;\nconst d = c;\nconst q = d / 3;\n',
       ),
       'TS8003',
-      `"d" is an i32 where another line reads it, and no operand of "d / 3" has a declared type, ` +
-        `so the "/" does not say which division it is. ${NO_EDIT}`,
+      division('d / 3'),
     );
   });
 

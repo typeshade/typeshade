@@ -152,4 +152,16 @@ describe('a refused tree quotient names no edit that truncates where TypeScript 
     expect(TS_D % 7 === 0).toBe(true);
     expect(valuesAt(program(`${C}return i32(d) % 7;`))).toEqual(at(0));
   });
+
+  it.each([
+    'return acc / 7;',
+    'return (acc / 7) | 0;',
+    'return acc / 7 > 5 ? 1 : 0;',
+    'return i32(acc / 7);',
+    'let j: i32 = acc / 7;\n  return j;',
+  ])('names no edit for a quotient of a product that #2496 marks incongruent: %s', (read) => {
+    const L = 'let acc = (1|0);\n  for (let k = 0; k < 40; k++) {\n    acc = acc * 3;\n  }\n  ';
+    expect(3 ** 40 > 2 ** 53).toBe(true);
+    bothRefuse(program(`${L}${read}`), 'TS8003', unproven('acc'));
+  });
 });

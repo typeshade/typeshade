@@ -7,6 +7,7 @@ rules:
   - '8.25'
   - '8.28'
 surface:
+  - 14
   - 26
   - 70
 exports: []
@@ -22,7 +23,7 @@ downstream: []
 | Field                         | Record                                                                                                                                                                                                                                                                                                                                             |
 | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Identity and status           | Proposal 0199, `status: draft`. The front matter is the identity and lifecycle authority.                                                                                                                                                                                                                                                          |
-| Date and attribution          | Authored 2026-12-21, UTC, by a Claude Code agent (a child session of the orchestrating session). The date is the authorship date, not an approval date.                                                                                                                                                                                            |
+| Date and attribution          | Authored 2026-12-21, UTC, by a Claude Code agent (a child session of the orchestrating session). Amendment 1, the same day, added surface §14, which the implementation found. The date is the authorship date, not an approval date.                                                                                                              |
 | Request source                | Issue [#2358](https://github.com/typeshade/typeshade/issues/2358), item 2, filed by the owner on 2026-12-21: an array field in a class makes the first ANGLE D3D11 link 5 to 8 times slower than a local array (13.5 to 15.9 s against 1.8 to 2.0 s). The issue is the motivation. It is not the claim of this proposal (What changes, The claim). |
 | Applicability / effectivity   | `docs/language-design.md` (Rule 8.28), `reqs/` (its item), `docs/use-typeshade-surface.md` §26 and §70, the GLSL ES 3.00 lowering (`src/core/backends/glsl/`), and the GLSL golden snapshots. WGSL, the CPU tiers, the exports, the diagnostic codes and the examples do not change. No release version is assigned.                               |
 | Review baseline               | `main` at `c97c081d98ccdba947351097fc3d6b114de91dd8` (2026-12-21).                                                                                                                                                                                                                                                                                 |
@@ -300,6 +301,9 @@ text of Rule 8.28, which describes an emit, and the compiler does all of the wor
   (out of scope), the spelling "`inout Particle self_`" and the signature
   `float Rng_next(inout Rng self_)` (the spelling of a function whose argument is no moved local,
   such as a storage element), and the GLSL listing of `Particle_step`.
+- Surface §14. It changes the sentence that a variable a local function writes "is passed by
+  reference, a pointer in WGSL and an `inout` parameter in GLSL ES 3.00": it adds the struct or
+  array local, which takes the route of the moved local (amendment 1).
 - Surface §70. It changes the sentence "GLSL ES 3.00 takes an `inout` parameter" (a call of a
   function that writes its parameter) and the sentence "GLSL ES 3.00 the `inout` parameter" of
   the local function that captures an object: each adds the moved local. The sentence that GLSL
@@ -428,6 +432,14 @@ GLSL.
 6. A local captured by a local function that writes it (Rule 8.17).
 7. The portable fragment path (`emulateCompute`) and the pass program of Rule 11.8, which are
    compiled through `lowerForGlsl` as well.
+
+### Amendments
+
+**Amendment 1.** 2026-12-21. The implementation found that surface §14 states the GLSL ES 3.00
+spelling of a variable that a local function writes as an `inout` parameter only. A struct or
+array local that a local function writes is a moved local under this proposal (Acceptance
+criteria, equivalence case 6), so the sentence names the moved-local route too. The amendment adds
+§14 to `surface:` and to What it touches. No rule, export, name, code or example changes.
 
 ### Approval and plan record
 

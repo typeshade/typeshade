@@ -1479,6 +1479,13 @@ once. It names the edits only when that adds no error. Where they do not compile
 names the operands to wrap instead, with the types its positions take:
 `Write i32(…), u32(…) or f32(…) around "k" to choose the division.`
 A `/=` names the variable to declare with a type.
+An integer edit of a `/` is named only where the divisor is proven not to be 0: a written integer,
+a `|` with one that is not 0, or a binding of either that nothing stores again. So with
+`let a = 1 << 30; let b = a + a;`, `(b / 7) | 0` names `i32(b)`, and `(b / ii) | 0` names no edit,
+since WGSL's `x / 0` is `x` and TypeScript's is not. An `i32` edit of the lowest `i32` by -1 is
+named only where a conversion or a bit operator reads it, and an `f32` edit only where its rounding
+changes no value that a comparison or an integer conversion reads. Elsewhere the refusal names no
+edit, and the refusal of a `/=` names no declaration (#2503, #2504).
 
 A quotient of written integers that is no integer (`(5 | 0) / 2`) is read truncated toward zero
 where a position states an integer type (`let j: i32 = (5 | 0) / 2` is 2), and exactly by a
@@ -1997,7 +2004,9 @@ the two is seen. A write through a capture follows the variable's own declaratio
 written, a `const` only through the object it built (Rule 6.10), and a whole-rebound value
 parameter through its shared mutable local copy (Rule 8.8). A function named as a fold's callback (`xs.some(near)`, `zip(xs, ys, f)`)
 passes what it captures to every call the fold makes. A local function inside a generic function
-is made once per instance, `pick_f32_swap`.
+is made once per instance, `pick_f32_swap`. A generic local function (`function id<T>(x: T): T`) is made
+once per set of type arguments its calls use, as a generic function of the file is (Rule 8.9):
+`id(a)` and `id(u32(a))` in `f` make `f_id_f32` and `f_id_u32`.
 
 Refused, each with the reason: a call at a point where a variable the function reads is not
 declared yet, since TypeScript throws there (`"f" reads "y", which is not declared yet where
@@ -2079,7 +2088,8 @@ a local function that writes `total` and is handed an arrow function that writes
 one `total`, by reference.
 
 Refused, each with the reason: a function that does not fit the parameter's type (`"add" takes 2
-argument(s), and "(x: f32) => f32" passes 1`); a builtin or a generic function by its name, for which an arrow function
+argument(s), and "(x: f32) => f32" passes 1`); a builtin by its name, or a generic function by its name handed to an
+array's method (`xs.map(id)`), where nothing says which instance to take, for both of which an arrow function
 that calls it is the fix; a parameter of function type on a setter, whose value an assignment
 gives it, or on an entry point, whose parameters the pipeline supplies; and a function that hands itself a function it builds anew
 on every call, whose copies would never end.
