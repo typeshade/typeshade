@@ -16,6 +16,9 @@ const CLASSES = `class Base { static OFFSET: u32 = 1; }
 class Derived extends Base {}
 class Sibling extends Base {}`;
 
+const LOST_OFFSET = (reader: string): string =>
+  `warning TS8082 Base.OFFSET is written in bump, which no entry calls, and an entry reads it: a static field is per invocation, so the write never reaches ${reader} or a later call. Pass the value from the host instead: declare const OFFSET: uniform<u32>, and give it at the call.`;
+
 function check(body: string, expected: string[] = [], files: Record<string, string> = {}) {
   const source = D + body;
   const options = { fileName: FILE, readDocument: (name: string) => files[name] };
@@ -49,6 +52,7 @@ describe('inherited static reads keep their written receiver (#987)', () => {
       CLASSES + (kind === 'mutable' ? '\nfunction bump(): void { Base.OFFSET += 1; }' : '');
     const r = check(
       reading(declaration, 'a[i + Base.OFFSET] + b[i + Derived.OFFSET] + c[i + Sibling.OFFSET]'),
+      kind === 'mutable' ? [LOST_OFFSET('read')] : [],
     );
     expect(reads(r)).toEqual([
       'a[i + Base.OFFSET]',
@@ -74,6 +78,7 @@ export function read(a: array<f32>) {
 }`;
       const line = body.split('\n').findIndex((l) => l.includes('a[i] =')) + 2;
       check(body, [
+        ...(kind === 'mutable' ? [LOST_OFFSET('read')] : []),
         `warning TS8070 This loop runs on the CPU because line ${line} reads "a[i + Base.OFFSET + Derived.OFFSET]", which another iteration writes. Read from an array the loop does not write.`,
       ]);
     },
