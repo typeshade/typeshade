@@ -143,9 +143,35 @@ describe('a loop keeps the element in the bank where a local is no gain or no eq
   });
 
   it('a kernel loop that pushes, whose counting step would read the element back', () => {
-    const push = 'if (lanes.length > v + 1) { kept.push(f32(v)); }';
+    const push = 'if (v > 0) { kept.push(f32(v)); }';
     const writes = `${FRAMES} { lanes[v].phase = f32(n); lanes[v].gain = 2.; lanes[v].t = n; }`;
     expect(holdsALocal(kernel(`${writes} ${push}`, ', kept: array<f32>'))).toBe(false);
+  });
+
+  it('an element that the loop also reaches through another name of the index', () => {
+    const body = `const j = v; ${FRAMES} { lanes[v].phase += 1.; lanes[v].t += 1; out[v * block + n] = lanes[j].phase; }`;
+    expect(holdsALocal(kernel(body))).toBe(false);
+    holdsTypeScriptsValue(kernel(body), 3);
+  });
+
+  it('a kernel loop that counts one past the length', () => {
+    const source = kernel(TICKS).replace('v < lanes.length', 'v <= lanes.length');
+    expect(holdsALocal(source)).toBe(false);
+  });
+
+  it('an element of more than 256 words', () => {
+    const names = Array.from({ length: 64 }, (_, i) => `f${i}`);
+    const wide = (more: string): string => `class Wide {
+  ${names.map((f) => `${f}: vec4 = vec4(0.);`).join('\n  ')}
+  ${more}
+}
+export function k(out: array<f32>, lanes: array<Wide>, block: u32): void {
+  for (let v: u32 = 0; v < lanes.length; v++) {
+    ${FRAMES} { ${names.map((f) => `lanes[v].${f} += vec4(1.);`).join(' ')} out[v * block + n] = lanes[v].f0.x; }
+  }
+}`;
+    expect(holdsALocal(wide(''))).toBe(true);
+    expect(holdsALocal(wide('one: f32 = 0.;'))).toBe(false);
   });
 
   it('a second bank of the same class', () => {
