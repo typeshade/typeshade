@@ -20,6 +20,7 @@ import type {
 } from './types.js';
 import { join, UNKNOWN, rank, joinKnown, degrade, sameEnv, mergeEnv } from './lattice.js';
 import { classify } from './classify.js';
+import { afterCalls } from './call-writes.js';
 import { targetIndices, rootVarref, bind } from './places.js';
 import { joinExit, afterLoop, writesIn, pickedBySelect } from './flow.js';
 
@@ -46,7 +47,12 @@ export function walkFunction(
     into.set(key, prior === undefined ? at : join(prior, at));
   };
   const entry: Flow = {
-    env: new Map(),
+    env: new Map(
+      f.params.flatMap((p) => {
+        const at = paramAt.get(p.name);
+        return p.mode === 'inout' && at !== undefined ? [[p.name, at] as const] : [];
+      }),
+    ),
     at: start?.at ?? 'unknown',
     why: start?.why ?? 'the control flow this function is called under',
     ...(start?.via === undefined ? {} : { via: start.via }),
@@ -150,14 +156,22 @@ export function walkFunction(
         (e) => checkExpr(e, cur),
         () => undefined,
       );
+      const before = cur;
+      if (s.s !== 'for') {
+        eachStmtExpr(
+          s,
+          (e) => (cur = afterCalls(cx, e, cur)),
+          () => undefined,
+        );
+      }
       switch (s.s) {
         case 'let':
-          cur = { ...cur, env: bind(cur, s.name, classify(cx, cur.env, s.expr)) };
+          cur = { ...cur, env: bind(cur, s.name, classify(cx, before.env, s.expr)) };
           break;
         case 'var':
           cur = {
             ...cur,
-            env: bind(cur, s.name, s.init ? classify(cx, cur.env, s.init) : UNKNOWN),
+            env: bind(cur, s.name, s.init ? classify(cx, before.env, s.init) : UNKNOWN),
           };
           break;
         case 'assign':
@@ -239,7 +253,7 @@ export function walkFunction(
             };
             checkExpr(s.cond, { ...iteration, at: enter.at, why: enter.why, via: enter.via });
             loopBase = iteration.at;
-            const body = walk(s.body, iteration);
+            const body = walk(s.body, afterCalls(cx, s.cond, iteration));
             const afterUpdate = walk([s.update], {
               ...body,
               env: body.continued ? mergeEnv(body.env, body.continued.env) : body.env,

@@ -2,7 +2,7 @@ import type { Expr, FuncDecl, ModuleDecl } from '../../ir/nodes.js';
 import { stageOf } from '../../ir/nodes.js';
 import { DERIVATIVE_INTRINSICS, isKnownIntrinsic } from '../../intrinsics.js';
 import { argAccess } from '../access.js';
-import type { Known, Env, Cx } from './types.js';
+import type { Known, Env, Cx, NonUniformSource } from './types.js';
 import { join, UNKNOWN, joinKnown } from './lattice.js';
 
 const isUniformBuiltin = (name: string): boolean =>
@@ -62,6 +62,11 @@ function fieldUniformity(
   return undefined;
 }
 
+export const NON_UNIFORM_BECAUSE: Readonly<Record<NonUniformSource, string>> = {
+  memory: 'which reads memory the invocations share',
+  derivative: 'which differences neighbouring invocations',
+};
+
 export function classify(cx: Cx, env: Env, e: Expr): Known {
   switch (e.op) {
     case 'lit':
@@ -73,7 +78,7 @@ export function classify(cx: Cx, env: Env, e: Expr): Known {
       const p = cx.f.params.find((x) => x.name === e.name);
       const own = p && paramUniformity(cx.m, cx.f, p);
       if (own) return own;
-      return cx.paramAt.get(e.name) ?? { at: 'unknown', why: `"${e.name}"` };
+      return env.get(e.name) ?? cx.paramAt.get(e.name) ?? { at: 'unknown', why: `"${e.name}"` };
     }
     case 'varref': {
       // Why: Tint classifies a read by address space and ignores what was written (measured on Chromium
@@ -138,9 +143,8 @@ export function classify(cx: Cx, env: Env, e: Expr): Known {
         summary === undefined ? e.args : e.args.filter((_a, i) => summary.params.has(i));
       const callee = `${cx.source.calleeText?.(e) ?? e.fn}(…)`;
       const fromArgs = joinAll(cx, env, reaching, callee);
-      if (summary?.nonUniform === true) {
-        return { at: 'non-uniform', why: `${callee}, which reads memory the invocations share` };
-      }
+      if (summary?.nonUniform !== undefined)
+        return { at: 'non-uniform', why: `${callee}, ${NON_UNIFORM_BECAUSE[summary.nonUniform]}` };
       // Why: Tint refuses `edge(v.uv.x)` for `edge(x) { return x > 0.5 }` and accepts `edge(k)` on a
       // uniform (measured, Chromium 141), so a user call is at least `unknown` and at most as uniform
       // as the arguments its result depends on.
@@ -173,7 +177,7 @@ export function classify(cx: Cx, env: Env, e: Expr): Known {
   }
 }
 
-function joinAll(cx: Cx, env: Env, es: readonly Expr[], fallback: string): Known {
+export function joinAll(cx: Cx, env: Env, es: readonly Expr[], fallback: string): Known {
   let out: Known = { at: 'uniform', why: fallback };
   for (const e of es) out = joinKnown(out, classify(cx, env, e));
   return out;

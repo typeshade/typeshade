@@ -47,7 +47,15 @@ export interface Summary {
   readonly params: ReadonlySet<number>;
   // Why: Tint refuses a helper that returns a `private`, `workgroup` or `read_write` storage value
   // and accepts one that returns a `uniform` (measured), so one bit carries the address space out.
-  readonly nonUniform: boolean;
+  readonly nonUniform: NonUniformSource | undefined;
+  readonly writes: ReadonlyMap<number, ParamWrite>;
+}
+
+export type NonUniformSource = 'memory' | 'derivative';
+
+export interface ParamWrite {
+  readonly params: ReadonlySet<number>;
+  readonly nonUniform: NonUniformSource | undefined;
 }
 
 export type ReturnDeps = ReadonlyMap<string, Summary>;
