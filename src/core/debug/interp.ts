@@ -41,7 +41,9 @@ import { fnWrites } from '../passes/effects.js';
 import { treeCombine, type LoopReduction, type TreeLoop } from '../passes/parallel-loop.js';
 import type { StepFrame, StepCtx, Step, Signal } from './interp/types.js';
 import { rootName, whole, markStub } from './interp/stub-marks.js';
-import { setSlot, setElementSlot, setColumn, isMemoryRoot } from './interp/memory-writes.js';
+import { setSlot, setColumn, isMemoryRoot } from './interp/memory-writes.js';
+import { elementStep, locateStep } from './interp/located-step.js';
+import { fieldOf, placeAt } from '../cpu-runtime/located.js';
 import { declaredTypes } from './interp/declared-types.js';
 import {
   isColumnElement,
@@ -216,12 +218,11 @@ export function* evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: StepCtx): St
       throw new Error(`typeshade/debug: unknown fn ${e.fn}`);
     }
     case 'member': {
-      const base = yield* evalExpr(e.base, env, ctx);
-      if (isArr(base)) {
-        if (e.field.length > 1) return [...e.field].map((c) => base[fieldIndex(c)] as number);
-        return base[fieldIndex(e.field)] as CpuValue;
-      }
-      return (base as Record<string, CpuValue>)[e.field] as CpuValue;
+      const base = yield* locateStep(e.base, env, ctx, evalExpr);
+      const { value } = base;
+      if (isArr(value) && e.field.length > 1)
+        return [...e.field].map((c) => value[fieldIndex(c)] as number);
+      return fieldOf(base, e.field).value;
     }
     case 'construct': {
       if (e.type.kind === 'array') {
@@ -266,7 +267,7 @@ export function* evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: StepCtx): St
       return c ? yield* evalExpr(e.ifTrue, env, ctx) : yield* evalExpr(e.ifFalse, env, ctx);
     }
     case 'index': {
-      const base = (yield* evalExpr(e.base, env, ctx)) as CpuValue[];
+      const base = (yield* locateStep(e.base, env, ctx, evalExpr)).value as CpuValue[];
       const idx = (yield* evalExpr(e.idx, env, ctx)) as number;
       if (e.base.type.kind === 'mat') return matColumn(base as number[], idx, e.base.type.rows);
       return base[idx] as CpuValue;
@@ -342,47 +343,44 @@ function* refOf(target: Expr, env: Map<string, CpuValue>, ctx: StepCtx): Step<Pl
     if (ctx.bindingNames.has(name)) throw noValueFor(name);
     throw new Error(`typeshade/debug: unbound ${name}`);
   }
+  const logged = isMemoryRoot(rootName(target), env, ctx);
   if (isColumnElement(target)) {
-    const m = (yield* evalExpr(target.base.base, env, ctx)) as number[];
+    const base = yield* locateStep(target.base.base, env, ctx, evalExpr);
+    const m = base.value as number[];
     const column = (yield* evalExpr(target.base.idx, env, ctx)) as number;
     const row =
       target.op === 'member' ? fieldIndex(target.field) : yield* evalExpr(target.idx, env, ctx);
-    const element = matrixElement(m, column, target.base.base.type.rows, row as number);
-    const at = matrixSlot(m, column, target.base.base.type.rows, row as number);
-    const logged = isMemoryRoot(rootName(target), env, ctx);
-    return {
-      get: element.get,
-      set: (v) => {
-        if (at !== undefined) setSlot(m as unknown as Record<number, CpuValue>, at, v, ctx, logged);
-      },
-    };
+    const { rows } = target.base.base.type;
+    const at = matrixSlot(m, column, rows, row as number);
+    return placeAt(base.inside && at !== undefined, {
+      get: matrixElement(m, column, rows, row as number).get,
+      set: (v) => setSlot(m as unknown as Record<number, CpuValue>, at!, v, ctx, logged),
+    });
   }
-  if (target.op === 'member') {
-    const base = yield* evalExpr(target.base, env, ctx);
-    const key: string | number = isArr(base) ? fieldIndex(target.field) : target.field;
-    const obj = base as unknown as Record<string | number, CpuValue>;
-    const logged = isMemoryRoot(rootName(target), env, ctx);
-    return {
-      get: () => obj[key] as CpuValue,
-      set: (v) => setSlot(obj, key, v, ctx, logged),
-    };
-  }
-  if (target.op === 'index') {
-    const base = (yield* evalExpr(target.base, env, ctx)) as CpuValue[];
-    const i = (yield* evalExpr(target.idx, env, ctx)) as number;
-    const logged = isMemoryRoot(rootName(target), env, ctx);
-    if (target.base.type.kind === 'mat') {
-      const rows = target.base.type.rows;
-      return {
-        get: () => matColumn(base as number[], i, rows),
-        set: (v) => setColumn(base as number[], i, rows, v as number[], ctx, logged),
-      };
+  if (target.op === 'member' || target.op === 'index') {
+    const base = yield* locateStep(target.base, env, ctx, evalExpr);
+    const slots = base.value as unknown as Record<string | number, CpuValue>;
+    if (target.op === 'member') {
+      const key = isArr(base.value) ? fieldIndex(target.field) : target.field;
+      return placeAt(base.inside, {
+        get: () => slots[key] as CpuValue,
+        set: (v) => setSlot(slots, key, v, ctx, logged),
+      });
     }
-    const slots = base as unknown as Record<number, CpuValue>;
-    return {
-      get: () => base[i] as CpuValue,
-      set: (v) => setElementSlot(target, slots, i, v, ctx, logged),
-    };
+    const i = (yield* evalExpr(target.idx, env, ctx)) as number;
+    if (target.base.type.kind === 'mat') {
+      const { rows } = target.base.type;
+      const m = base.value as number[];
+      return placeAt(base.inside, {
+        get: () => matColumn(m, i, rows),
+        set: (v) => setColumn(m, i, rows, v as number[], ctx, logged),
+      });
+    }
+    const element = elementStep(base, target, i, ctx);
+    return placeAt(element.inside, {
+      get: () => (element.inside ? slots[i]! : element.value),
+      set: (v) => setSlot(slots, i, v, ctx, logged),
+    });
   }
   throw new Error(`typeshade/debug: bad atomic location ${target.op}`);
 }
@@ -471,10 +469,11 @@ export function* execBody(
       }
       case 'assignOp': {
         const before = ctx.stubHits;
-        const cur = yield* evalExpr(s.target, env, ctx);
+        const place = yield* refOf(s.target, env, ctx);
+        const cur = whole(s.target) ? yield* evalExpr(s.target, env, ctx) : place.get();
         const kind = numKindOf(s.target.type);
         const rhs = yield* evalExpr(s.expr, env, ctx);
-        yield* setLValue(s.target, applyBin(s.bop, cur, rhs, kind), env, ctx);
+        place.set(applyBin(s.bop, cur, rhs, kind));
         markStub(frame, rootName(s.target), ctx.stubHits > before, whole(s.target));
         break;
       }

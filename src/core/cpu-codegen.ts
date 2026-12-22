@@ -79,11 +79,7 @@ import { eachExpr, eachStmtExpr } from './ir/visit.js';
 import { validate } from './passes/validate.js';
 import { autoVars } from './passes/opt/index.js';
 import { froundF32 } from './passes/precision.js';
-import {
-  treeCombine,
-  treeLoops,
-  type TreeLoop,
-} from './passes/parallel-loop.js';
+import { treeCombine, treeLoops, type TreeLoop } from './passes/parallel-loop.js';
 import { rootName } from './passes/parallel-loop/statement-walk.js';
 import type { CpuPrecision } from './oracle.js';
 import { consoleTableRows, type ConsoleSink } from './console.js';
@@ -113,7 +109,20 @@ import { alwaysReturns, returnsNothing } from './cpu-codegen/returns.js';
 import type { Helper } from './cpu-codegen/helper.js';
 import { CodegenUnsupported, identityJs, jsNum } from './cpu-codegen/js-literal.js';
 import { isColumnElement } from './cpu-runtime/column-element.js';
-import { writesInRange } from './cpu-runtime/element-write.js';
+import { typeExtent } from './cpu-runtime/element-write.js';
+import {
+  assignElement,
+  assignMember,
+  atomicBase,
+  clampedElement,
+  heldPlace,
+  matrixOf,
+  mayBeOutside,
+  sequence,
+  settled,
+  type PlaceSpeller,
+} from './cpu-codegen/element-place.js';
+import { LoopRange } from './cpu-codegen/loop-range.js';
 
 const q = (s: string): string => JSON.stringify(s);
 
@@ -179,6 +188,26 @@ interface FnCtx {
    *  component of a vector), by name. The precision pass's rounding of a read of one
    *  (`__fround(p)`) reads these instead of rounding the parameter again. */
   rounded: Map<string, readonly string[]>;
+  range?: LoopRange;
+  clamped: WeakSet<Expr>;
+}
+
+function clampPathTo(e: Expr, S: FnCtx): void {
+  if (e.op === 'member' || e.op === 'index') S.clamped.add(e.base);
+}
+
+function placeSpeller(S: FnCtx): PlaceSpeller {
+  return {
+    expr: (e) => emitExpr(e, S),
+    temp: () => {
+      const id = tempVar(S);
+      S.varId.set(id, id);
+      return id;
+    },
+    helper: (name) => helper(S, name),
+    zero: (t) => zeroLit(t, S.mod.structs),
+    proves: (e) => S.range?.proves(e) ?? false,
+  };
 }
 
 /** A fresh JS temporary for the function, declared with the others at its top. */
@@ -205,7 +234,7 @@ function storeBackJs(
     const arg = call.args[i];
     if (p.mode !== 'inout' || arg === undefined) return;
     if (arg.op === 'varref' || arg.op === 'param') {
-      stores.push(emitAssignExpr(arg, `$.inout.values[${i}]`, S));
+      stores.push(emitAssignExpr(arg, `$.inout.values[${i}]`, true, S));
     } else if (places[i] !== undefined) {
       stores.push(places[i]!.replace('%VALUE%', `$.inout.values[${i}]`));
     }
@@ -858,6 +887,7 @@ function swizzleLanes(e: Extract<Expr, { op: 'member' }>, n: number, S: FnCtx): 
     if (i >= w) return undefined;
     idx.push(i);
   }
+  clampPathTo(e, S);
   const { pre, parts } = operands([e.base], S);
   const src = parts[0]!;
   const picked = (i: number): number => idx.filter((k) => k === i).length;
@@ -958,6 +988,7 @@ function emitExpr(e: Expr, S: FnCtx): string {
 }
 
 function emit(e: Expr, S: FnCtx): Js {
+  clampPathTo(e, S);
   const n = widthOf(e.type);
   if (n !== undefined) {
     const own = ownLanes(e, n, S);
@@ -1062,6 +1093,8 @@ function emit(e: Expr, S: FnCtx): Js {
       const n = widthOf(e.base.type);
       if (n !== undefined && typeof i === 'number' && Number.isInteger(i) && i >= 0 && i < n)
         return component(e.base, i, S);
+      const w = placeSpeller(S);
+      if (S.clamped.has(e) && !w.proves(e)) return { js: clampedElement(e, w) };
       const base = emit(e.base, S);
       const idx = emit(e.idx, S);
       return { js: keyed(base.js, idx.js), atom: base.atom === true && idx.atom === true };
@@ -1100,25 +1133,9 @@ function emitCall(e: Call, S: FnCtx): Js {
     if (params?.[i]?.mode !== 'inout' || (a.op !== 'member' && a.op !== 'index')) {
       return emitExpr(a, S);
     }
-    const base = tempVar(S);
-    const key = tempVar(S);
-    const keyJs =
-      a.op === 'index'
-        ? emitExpr(a.idx, S)
-        : isArrayValued(a.base.type)
-          ? String(FIELD_IDX[a.field])
-          : q(a.field);
-    // A matrix's column is a slice of the flat list, read and written through its helpers.
-    if (a.op === 'index' && a.base.type.kind === 'mat') {
-      const rows = a.base.type.rows;
-      places[i] = `${helper(S, 'setMatColumn')}(${base}, ${key}, ${rows}, %VALUE%)`;
-      return `(${base} = ${emitExpr(a.base, S)}, ${key} = ${keyJs}, ${helper(S, 'matColumn')}(${base}, ${key}, ${rows}))`;
-    }
-    places[i] =
-      a.op === 'index' && writesInRange(a)
-        ? `${helper(S, 'setElement')}(${base}, ${key}, %VALUE%)`
-        : `${base}[${key}] = %VALUE%`;
-    return `(${base} = ${emitExpr(a.base, S)}, ${key} = ${keyJs}, ${base}[${key}])`;
+    const held = heldPlace(a, placeSpeller(S));
+    places[i] = held.write;
+    return held.read;
   });
   switch (kind) {
     case 'console': {
@@ -1338,12 +1355,11 @@ function emitAtomic(e: Extract<Expr, { op: 'call' }>, S: FnCtx): string {
   // `atomicCompareExchangeWeak`'s third argument is the value to store (#152); the other ten
   // builtins have none, and the runtime helpers take `undefined` for them.
   const store = e.args[2] === undefined ? 'undefined' : emitExpr(e.args[2], S);
-  if (loc.op === 'index') {
-    return `$.atomicAt(${fn}, ${emitExpr(loc.base, S)}, ${emitExpr(loc.idx, S)}, ${arg}, ${kind}, ${store})`;
-  }
-  if (loc.op === 'member') {
-    const key = isArrayValued(loc.base.type) ? String(FIELD_IDX[loc.field] ?? -1) : q(loc.field);
-    return `$.atomicAt(${fn}, ${emitExpr(loc.base, S)}, ${key}, ${arg}, ${kind}, ${store})`;
+  if (loc.op === 'index' || loc.op === 'member') {
+    const { base, key } = atomicBase(loc, placeSpeller(S));
+    const extent = loc.op === 'index' ? typeExtent(loc.base.type) : undefined;
+    const size = extent === undefined ? '' : `, ${extent}`;
+    return `$.atomicAt(${fn}, ${base}, ${key}, ${arg}, ${kind}, ${store}${size})`;
   }
   if (loc.op === 'varref' || loc.op === 'param') {
     const id = S.varId.get(loc.name);
@@ -1356,7 +1372,8 @@ function emitAtomic(e: Extract<Expr, { op: 'call' }>, S: FnCtx): string {
   throw new CodegenUnsupported(`atomic location ${loc.op}`);
 }
 
-function emitAssignExpr(target: Expr, valueStr: string, S: FnCtx): string {
+function emitAssignExpr(target: Expr, valueStr: string, pure: boolean, S: FnCtx): string {
+  const w = placeSpeller(S);
   if (target.op === 'varref' || target.op === 'param') {
     // A module-level name no local shadows is written in the module's table, mirroring the
     // interpreter's `setLValue`; a local, or an unknown name, is a JS local.
@@ -1375,9 +1392,10 @@ function emitAssignExpr(target: Expr, valueStr: string, S: FnCtx): string {
     if (target.op === 'member' && field === undefined)
       throw new CodegenUnsupported(`assign .${target.field}`);
     const row = target.op === 'member' ? String(field) : emitExpr(target.idx, S);
-    return `${helper(S, 'setMatElement')}(${emitExpr(column.base, S)}, ${emitExpr(column.idx, S)}, ${rows}, ${row}, ${valueStr})`;
+    return `${helper(S, 'setMatElement')}(${matrixOf(column.base, w)}, ${emitExpr(column.idx, S)}, ${rows}, ${row}, ${valueStr})`;
   }
   if (target.op === 'member') {
+    if (mayBeOutside(target.base, w)) return assignMember(target, valueStr, w);
     const base = emitExpr(target.base, S);
     if (isArrayValued(target.base.type)) {
       const i = FIELD_IDX[target.field];
@@ -1389,10 +1407,9 @@ function emitAssignExpr(target: Expr, valueStr: string, S: FnCtx): string {
   if (target.op === 'index') {
     // `m[j] = v` writes COLUMN j into the flat list — see setMatColumn.
     if (target.base.type.kind === 'mat') {
-      return `${helper(S, 'setMatColumn')}(${emitExpr(target.base, S)}, ${emitExpr(target.idx, S)}, ${target.base.type.rows}, ${valueStr})`;
+      return `${helper(S, 'setMatColumn')}(${matrixOf(target.base, w)}, ${emitExpr(target.idx, S)}, ${target.base.type.rows}, ${valueStr})`;
     }
-    if (writesInRange(target))
-      return `${helper(S, 'setElement')}(${emitExpr(target.base, S)}, ${emitExpr(target.idx, S)}, ${valueStr})`;
+    if (mayBeOutside(target, w)) return assignElement(target, valueStr, pure, w);
     return `(${emitExpr(target.base, S)})[${emitExpr(target.idx, S)}] = ${valueStr}`;
   }
   throw new CodegenUnsupported(`assignment target ${target.op}`);
@@ -1423,11 +1440,8 @@ function emitStmt(s: Stmt, S: FnCtx): string {
       return `${id} = ${s.init ? bindJs(emit(s.init, S), s.type, S) : zeroLit(s.type, S.mod.structs)};`;
     }
     case 'assign':
-      return `${emitAssignExpr(s.target, bindJs(emit(s.expr, S), s.expr.type, S), S)};`;
-    case 'assignOp': {
-      const val = applyBinJs(s.bop, s.target, s.expr, numKindOf(s.target.type), S);
-      return `${emitAssignExpr(s.target, val, S)};`;
-    }
+    case 'assignOp':
+      return `${emitHeaderAssign(s, S)};`;
     case 'return':
       if (S.inoutPublish !== undefined) {
         if (!s.expr) return `return void (${S.inoutPublish});`;
@@ -1460,8 +1474,10 @@ function emitStmt(s: Stmt, S: FnCtx): string {
       const cond = emitExpr(s.cond, S);
       const update = emitForUpdate(s.update, S);
       const tree = S.mod.trees.get(s);
-      if (tree !== undefined) return emitTreeFor(s, tree, init, cond, update, S);
-      return `for (${init}; ${cond}; ${update}) {\n${emitBody(s.body, S)}\n}`;
+      const body = (): string => emitBody(s.body, S);
+      const inner = S.range === undefined ? body() : S.range.within(s, body);
+      if (tree !== undefined) return emitTreeFor(inner, tree, init, cond, update, S);
+      return `for (${init}; ${cond}; ${update}) {\n${inner}\n}`;
     }
     case 'switch': {
       // Native switch: strict-=== case match + no fall-through (explicit break),
@@ -1493,7 +1509,7 @@ function emitStmt(s: Stmt, S: FnCtx): string {
  *  collected, and after the loop the variable is combined with the collection folded in the
  *  tree order (`core/kernel-tree.ts`). A `continue` reaches the `finally`. */
 function emitTreeFor(
-  s: Stmt & { s: 'for' },
+  body: string,
   tree: TreeLoop,
   init: string,
   cond: string,
@@ -1532,7 +1548,7 @@ function emitTreeFor(
   });
   const r = scat.length === 0 ? '' : tempVar(S);
   const endIter = scat.length === 0 ? '' : `${r}.end();`;
-  const loop = `for (${init}; ${cond}; ${update}) {\n${start}\ntry {\n${emitBody(s.body, S)}\n} finally { ${collect} ${endIter} }\n}\n${after}`;
+  const loop = `for (${init}; ${cond}; ${update}) {\n${start}\ntry {\n${body}\n} finally { ${collect} ${endIter} }\n}\n${after}`;
   if (scat.length === 0) return `${before}\n${loop}`;
   // The run closes whatever leaves the loop, a `discard` too, and each target goes back to the
   // real array, so the function reads what the loop left.
@@ -1545,12 +1561,13 @@ function emitTreeFor(
  *  the shared walk's `forHeader` (`core/emit.ts`) writes there on WGSL and GLSL ES 3.00 beside
  *  a declaration. `undefined` for any other statement. */
 function emitHeaderAssign(s: Stmt, S: FnCtx): string | undefined {
-  if (s.s === 'assign') return emitAssignExpr(s.target, bindJs(emit(s.expr, S), s.expr.type, S), S);
-  if (s.s === 'assignOp') {
-    const val = applyBinJs(s.bop, s.target, s.expr, numKindOf(s.target.type), S);
-    return emitAssignExpr(s.target, val, S);
-  }
-  return undefined;
+  if (s.s !== 'assign' && s.s !== 'assignOp') return undefined;
+  const pure = isPure(s.expr, S);
+  if (s.s === 'assign')
+    return emitAssignExpr(s.target, bindJs(emit(s.expr, S), s.expr.type, S), pure, S);
+  const { pre, place } = settled(s.target, placeSpeller(S), !pure);
+  const val = applyBinJs(s.bop, place, s.expr, numKindOf(place.type), S);
+  return sequence([...pre, emitAssignExpr(place, val, pure, S)]);
 }
 
 /** The first statement of a `for`: a declaration, an assignment or a compound assignment, which
@@ -1723,6 +1740,7 @@ export function generateModuleJs(
     hoisted: [],
     n: 0,
     rounded: new Map(),
+    clamped: new WeakSet(),
   };
   mv.consts.forEach((c, i) => {
     const id = `$C_${i}`;
@@ -1752,6 +1770,7 @@ export function generateModuleJs(
       hoisted: [],
       n: 0,
       rounded: new Map(),
+      clamped: new WeakSet(),
     };
     const lines = privates.map(
       (v) =>
@@ -1771,6 +1790,8 @@ export function generateModuleJs(
         hoisted: [],
         n: 0,
         rounded: new Map(),
+        range: new LoopRange(f, mod.bindingNames, mod.params),
+        clamped: new WeakSet(),
       };
       const params = f.params.map((p, i) => {
         const id = `$a${i}`;
