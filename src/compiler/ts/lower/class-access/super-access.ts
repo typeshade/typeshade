@@ -9,6 +9,7 @@ import { staticFieldBinding } from '../static-field-access.js';
 import { checkFunctionAccess, checkStaticFieldAccess, pushDiag, visibleField } from './checks.js';
 import { callOf } from './accessor-call.js';
 import type { AccessorTarget } from './accessor-target.js';
+import { emittedCallee } from '../../emitted-callee.js';
 
 function superReceiver(
   node: ts.Node,
@@ -38,7 +39,7 @@ function superHalf(
   scope: LoweringScope,
 ): FuncDecl | undefined {
   const fn = scope.superMethods()?.get(`${half} ${written}`);
-  return fn === undefined || fn === MISSING_HALF ? undefined : scope.resolveCallee(fn);
+  return fn === undefined || fn === MISSING_HALF ? undefined : emittedCallee(scope, fn);
 }
 
 function superMiss(

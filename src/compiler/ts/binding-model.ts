@@ -67,3 +67,6 @@ export const capturedFactsOf = (of: Binding): ValueFacts & Pick<Binding, 'mutabl
 });
 
 export const irNameOf = (b: Binding): string => b.irName ?? b.name;
+
+export const refusesWrite = (rules: Binding, through: boolean): boolean =>
+  !rules.mutable || (!through && rules.toVar !== undefined);
