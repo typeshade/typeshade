@@ -32,7 +32,7 @@ export function arrayLengthParameters(decl: ts.FunctionDeclaration): ts.TypePara
 }
 
 export function typeArgumentsFor(
-  decl: ts.FunctionDeclaration,
+  decl: ts.SignatureDeclaration,
   order: readonly string[],
   node: ts.CallExpression,
   argTypes: readonly (ShaderType | undefined)[],
@@ -42,9 +42,11 @@ export function typeArgumentsFor(
     number,
     { readonly params: readonly ShaderType[]; readonly ret: ShaderType }
   > = new Map(),
+  shown: string = decl.name !== undefined && ts.isIdentifier(decl.name)
+    ? decl.name.text
+    : 'this function',
 ): Map<string, ShaderType> | undefined {
   if (order.length === 0) return new Map();
-  const shown = decl.name?.text ?? 'this function';
   const out = new Map<string, ShaderType>();
   const written = node.typeArguments ?? [];
   if (written.length > 0) {
