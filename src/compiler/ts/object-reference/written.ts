@@ -1,8 +1,14 @@
 // Implements: Rule 7.10, Rule 8.8, Rule 8.25 (docs/language-design.md; traced in reqs/).
 import ts from 'typescript';
 import { methodWritesThis, namesOfOneObject } from '../object-reference.js';
-import { writesAnObject, rootOf, ARRAY_MUTATORS, writeTargets, declaresAgain } from './places.js';
-import { fileFunction } from './file-function.js';
+import {
+  writesAnObject,
+  rootOf,
+  ARRAY_MUTATORS,
+  fileFunction,
+  writeTargets,
+  declaresAgain,
+} from './places.js';
 
 export function objectWrites(
   name: string,
@@ -62,7 +68,7 @@ export function objectWrites(
         )
           memberAt.push(n);
       }
-      const callee = fileFunction(n, sourceFile);
+      const callee = fileFunction(n);
       if (callee !== undefined) {
         n.arguments.forEach((a, i) => {
           const root = rootOf(a);
@@ -139,7 +145,7 @@ export function accessorMayWrite(name: string, sourceFile: ts.SourceFile): boole
     if (writeTargets(n).length > 0) writes = true;
     if (
       ts.isCallExpression(n) &&
-      (ts.isPropertyAccessExpression(n.expression) || fileFunction(n, sourceFile) !== undefined)
+      (ts.isPropertyAccessExpression(n.expression) || fileFunction(n) !== undefined)
     )
       writes = true;
     ts.forEachChild(n, scan);

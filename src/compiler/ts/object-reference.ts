@@ -3,8 +3,13 @@
 import ts from 'typescript';
 import { aliasedCall } from './new-object.js';
 import { Reader } from './source-types.js';
-import { ARRAY_MUTATORS, bare, rootOf, writeTargets } from './object-reference/places.js';
-import { fileFunction } from './object-reference/file-function.js';
+import {
+  ARRAY_MUTATORS,
+  bare,
+  fileFunction,
+  rootOf,
+  writeTargets,
+} from './object-reference/places.js';
 import { takesThePlace, accessorMayWrite } from './object-reference/written.js';
 
 export function ownParts(
@@ -96,7 +101,7 @@ export function methodWritesThis(name: string, sourceFile: ts.SourceFile): boole
               writes = true;
           }
           if (ts.isCallExpression(b)) {
-            const callee = fileFunction(b, sourceFile);
+            const callee = fileFunction(b);
             if (callee !== undefined) {
               b.arguments.forEach((a, i) => {
                 const q = callee.parameters[i];
@@ -136,7 +141,7 @@ export function namesOfOneObject(
     const find = (n: ts.Node): void => {
       if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.initializer !== undefined) {
         const init = bare(n.initializer);
-        const from = aliasedCall(n, sourceFile)?.argument ?? init;
+        const from = aliasedCall(n)?.argument ?? init;
         const root = rootOf(from);
         if (root !== undefined && (root.whole || reader.isObject(from)))
           join(root.name.text, n.name.text);

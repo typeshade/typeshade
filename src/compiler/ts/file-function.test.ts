@@ -1,9 +1,9 @@
 // Verifies: Rule 6.10, Rule 8.8
 import ts from 'typescript';
 import { describe, expect, it } from 'bun:test';
-import { compileModule } from '../../../core/oracle.js';
-import { optimizeAt, type OptLevel } from '../../../core/passes/opt/optimize.js';
-import { bothRefuse, bothTake } from '../../../testing/both-halves.js';
+import { compileModule } from '../../core/oracle.js';
+import { optimizeAt, type OptLevel } from '../../core/passes/opt/optimize.js';
+import { bothRefuse, bothTake } from '../../testing/both-halves.js';
 
 const LEVELS: readonly OptLevel[] = ['O0', 'O1', 'O2'];
 

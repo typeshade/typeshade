@@ -216,9 +216,8 @@ export function collectModuleConsts(
   symbols?: DeclaredSymbolSink,
   structs: readonly StructDecl[] = [],
 ): ConstDecl[] {
-  const scope = createLoweringScope(undefined, symbols);
+  const scope = createLoweringScope(undefined, symbols, 'constant');
   scope.setStructs(structs);
-  scope.markModuleScope('constant');
   const out: ConstDecl[] = [];
   const valueExprs = new Map<string, Expr>();
   const sites: { stmt: ts.Statement; prefix: string }[] = [];
@@ -226,6 +225,7 @@ export function collectModuleConsts(
     sites.push({ stmt, prefix });
   });
   for (const { stmt, prefix } of sites) {
+    scope.setSite(stmt);
     if (ts.isClassDeclaration(stmt) && stmt.name) {
       const written = writtenStaticFields(sourceFile);
       const shadowed = shadowedStaticFields(stmt);
@@ -304,7 +304,7 @@ export function collectModuleConsts(
       if (moduleVarSpace(decl.type) !== undefined) continue;
       if (localFunctionOf(decl) !== undefined) continue;
       if (decl.initializer !== undefined && isStageCall(decl.initializer)) continue;
-      if (isMixinApplication(decl, sourceFile)) continue;
+      if (isMixinApplication(decl)) continue;
       const c = lowerOne(
         decl,
         sourceFile,

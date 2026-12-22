@@ -3,8 +3,7 @@ import { methodWritesThis } from '../object-reference.js';
 import { objectWrites, takesThePlace } from '../object-reference/written.js';
 import { Reader, eachOwn, loopsAround, within } from '../source-types.js';
 import { type Fn, stepsOf, accessorReceiver, eachRunBy } from './uses.js';
-import { bare, writeTargets, writesAnObject } from '../object-reference/places.js';
-import { fileFunction } from '../object-reference/file-function.js';
+import { bare, fileFunction, writeTargets, writesAnObject } from '../object-reference/places.js';
 
 export interface ReassignedObject {
   readonly node: ts.Node;
@@ -66,7 +65,7 @@ export function reassignedObjects(fn: Fn, sourceFile: ts.SourceFile): Reassigned
         }
       }
       if (ts.isCallExpression(m)) {
-        const callee = fileFunction(m, sourceFile);
+        const callee = fileFunction(m);
         m.arguments.forEach((a, i) => {
           const q = callee?.parameters[i];
           if (q !== undefined && takesThePlace(q, sourceFile) && rootNameOf(a) === array)

@@ -3,11 +3,17 @@
 import ts from 'typescript';
 import type { ShaderType } from '../../core/ir/types.js';
 import { optionalInner } from './optional.js';
+import { declarationOf } from './lower/closures.js';
 import { isArrayConstructorExpression } from './lower/array-constructor/form.js';
 import { callsArrayMethod } from './array-receiver.js';
 import { Reader, eachOwn, elementType, isPropertyName, membersNamed } from './source-types.js';
-import { bare, rootOf, writeTargets, writesAnObject } from './object-reference/places.js';
-import { fileFunction, authorDeclares } from './object-reference/file-function.js';
+import {
+  bare,
+  fileFunction,
+  rootOf,
+  writeTargets,
+  writesAnObject,
+} from './object-reference/places.js';
 
 export function isNewObject(
   e: ts.Expression,
@@ -47,13 +53,12 @@ export function newObject(e: ts.Expression, reader: Reader): boolean {
   if (!ts.isCallExpression(x)) return false;
   const callee = x.expression;
   if (ts.isIdentifier(callee)) {
-    const f = fileFunction(x, sf);
+    const f = fileFunction(x);
     if (f !== undefined) return returnsNew(f, sf);
     return (
       callee.text !== 'select' &&
       reader.localFunction(x) === undefined &&
-      !reader.declaresName(callee.text, callee) &&
-      !authorDeclares(callee, sf)
+      !reader.declaresName(callee.text, callee)
     );
   }
   if (!ts.isPropertyAccessExpression(callee)) return false;
@@ -103,11 +108,10 @@ function staticFactory(
   const owner = bare(x.expression);
   if (!ts.isIdentifier(owner)) return false;
   const members = membersNamed(x.name.text, sf);
-  const classes = sf.statements.filter(
-    (st): st is ts.ClassDeclaration => ts.isClassDeclaration(st) && st.name?.text === owner.text,
-  );
+  const cls = declarationOf(owner);
   return (
-    classes.length > 0 &&
+    cls !== undefined &&
+    ts.isClassDeclaration(cls) &&
     members.length > 0 &&
     members.every(
       (m) =>
@@ -207,12 +211,11 @@ export function returnsItsParameter(callee: ts.FunctionDeclaration): number | un
 
 export function aliasedCall(
   decl: ts.VariableDeclaration,
-  sourceFile: ts.SourceFile,
 ): { readonly argument: ts.Identifier; readonly call: ts.CallExpression } | undefined {
   if (decl.initializer === undefined) return undefined;
   const call = bare(decl.initializer);
   if (!ts.isCallExpression(call)) return undefined;
-  const callee = fileFunction(call, sourceFile);
+  const callee = fileFunction(call);
   const exact = callee === undefined ? undefined : returnsItsParameter(callee);
   const a = exact === undefined ? undefined : call.arguments[exact];
   if (a === undefined) return undefined;

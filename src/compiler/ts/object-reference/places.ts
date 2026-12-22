@@ -1,4 +1,6 @@
 import ts from 'typescript';
+import { fileFunctionNamed } from '../file-function.js';
+import { namespaceClassAt } from '../namespaces.js';
 import { isReadonlyArrayOperator } from '../type-map/readonly-array.js';
 
 const VALUE_TYPE =
@@ -29,6 +31,7 @@ export function writesAnObject(type: ts.TypeNode | undefined, sourceFile: ts.Sou
     if (VALUE_TYPE.test(name)) return false;
     if (seen.has(name)) return false;
     seen.add(name);
+    if (namespaceClassAt(at.typeName, name) !== undefined) return true;
     let alias: ts.TypeNode | undefined;
     let declared = false;
     for (const st of sourceFile.statements) {
@@ -68,6 +71,9 @@ export function rootOf(place: ts.Expression): { name: ts.Identifier; whole: bool
 }
 
 export const ARRAY_MUTATORS = new Set(['push', 'fill']);
+
+export const fileFunction = (call: ts.CallExpression): ts.FunctionDeclaration | undefined =>
+  fileFunctionNamed(call.expression);
 
 export function writeTargets(node: ts.Node): readonly ts.Expression[] {
   if (ts.isBinaryExpression(node)) {

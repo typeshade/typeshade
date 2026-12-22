@@ -1,4 +1,5 @@
 import ts from 'typescript';
+import { valueDeclaredIn } from '../declared-name.js';
 import { declaredAt } from './declaration-of.js';
 
 export function calleeAt(
@@ -11,6 +12,10 @@ export function calleeAt(
       for (const st of scope.statements) {
         if (ts.isFunctionDeclaration(st) && st.name?.text === name) return st;
       }
+    }
+    if (ts.isModuleBlock(scope) || ts.isModuleDeclaration(scope)) {
+      const value = valueDeclaredIn(scope, name);
+      if (value !== undefined && ts.isFunctionDeclaration(value)) return value;
     }
     const d = declaredAt(scope, name, before);
     if (d !== undefined) {
@@ -57,14 +62,4 @@ export function heldCalleeAt(name: string, at: ts.Node, depth = 0): Callee | und
 
 export function declaredLocally(name: string, at: ts.Node): boolean {
   return scopedDeclaration(name, at) !== undefined;
-}
-
-export function functionNamed(
-  sourceFile: ts.SourceFile,
-  name: string,
-): ts.FunctionDeclaration | undefined {
-  for (const st of sourceFile.statements) {
-    if (ts.isFunctionDeclaration(st) && st.name?.text === name) return st;
-  }
-  return undefined;
 }

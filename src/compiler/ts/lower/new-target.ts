@@ -235,7 +235,7 @@ function classify(
   if (ts.isModuleDeclaration(decl)) return refused(`"${shown}" is a namespace, not a class.`);
   if (ts.isTypeAliasDeclaration(decl)) return aliasTarget(decl, shown, node, sourceFile);
   if (ts.isInterfaceDeclaration(decl)) return typeTarget(shown);
-  if (ts.isVariableDeclaration(decl) && isMixinApplication(decl, sourceFile)) {
+  if (ts.isVariableDeclaration(decl) && isMixinApplication(decl)) {
     return refused(
       `"${shown}" is a mixin applied to a class, and is built through a class that extends ` +
         `it: class C extends ${shown} {}, then new C().`,

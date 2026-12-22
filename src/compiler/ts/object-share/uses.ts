@@ -2,8 +2,7 @@ import ts from 'typescript';
 import { methodWritesThis } from '../object-reference.js';
 import { accessorMayWrite, takesThePlace } from '../object-reference/written.js';
 import { Reader, isPropertyName, within } from '../source-types.js';
-import { ARRAY_MUTATORS, bare, writeTargets } from '../object-reference/places.js';
-import { fileFunction } from '../object-reference/file-function.js';
+import { ARRAY_MUTATORS, bare, fileFunction, writeTargets } from '../object-reference/places.js';
 
 export type Fn = ts.FunctionLikeDeclaration;
 
@@ -70,7 +69,7 @@ export function objectWrittenAround(decl: ts.Node, sourceFile: ts.SourceFile): b
           const method = n.expression.name.text;
           if (ARRAY_MUTATORS.has(method) || methodWritesThis(method, sourceFile)) found = true;
         }
-        const callee = fileFunction(n, sourceFile);
+        const callee = fileFunction(n);
         n.arguments.forEach((a, i) => {
           const q = callee?.parameters[i];
           if (q !== undefined && takesThePlace(q, sourceFile) && reader.isObject(a)) found = true;
