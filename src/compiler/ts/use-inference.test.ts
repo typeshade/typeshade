@@ -153,7 +153,7 @@ describe('each place a number reaches (item 1)', () => {
   });
 
   it('takes u32 where a written operand does not fit an i32: f | 3000000000', () => {
-    const result = typed(fn('let f = 0; f = f | 3000000000; return f;'), 'f', 'u32');
+    const result = typed(fn('let f = 0; f = f | 3000000000; return u32(f);'), 'f', 'u32');
     expect(result.eval('t', ARGS)).toBe(3000000000);
   });
 });
@@ -655,7 +655,7 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
     [
       'let a: i32 = (1 | 0) + 2147483647;',
       '2147483648 is outside i32, which holds -2147483648 to 2147483647 (§13). Write the i32 ' +
-        'with the same bits, -2147483648, or declare a u32.',
+        'with the same bits, -2147483648.',
     ],
     ['let a: u32 = (1 << 30) * 4;', '4294967296 is outside u32, which holds 0 to 4294967295'],
     ['let a: u32 = ~1 * 2000000000;', '-4000000000 is outside u32, which holds 0 to 4294967295'],
@@ -762,7 +762,12 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
   });
 
   it('a constant reads as its written value: K | 1 with K = 3000000000 is a u32', () => {
-    const source = mod('const K = 3000000000;\n', 'let a = K | 1;\n  return a;', 'u32', 'vi: u32');
+    const source = mod(
+      'const K = 3000000000;\n',
+      'let a = K | 1;\n  return u32(a);',
+      'u32',
+      'vi: u32',
+    );
     const result = compile(source);
     expect(result.diagnostics).toEqual([]);
     expect(editor(source)).toEqual([]);
@@ -784,7 +789,7 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
       ]);
       expect(editor(source)).toEqual([`TS8003: ${message}`]);
     }
-    const fixed = mod('', 'let a = 3000000000 | 4294967295;\n  return a;', 'u32', 'vi: u32');
+    const fixed = mod('', 'let a = 3000000000 | 4294967295;\n  return u32(a);', 'u32', 'vi: u32');
     expect(compile(fixed).diagnostics).toEqual([]);
     expect(editor(fixed)).toEqual([]);
     expect(compile(fixed).eval('t', [0])).toBe(4294967295);
@@ -870,7 +875,7 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
       const message =
         'The value has to fit: 2147483648 is outside i32, which holds -2147483648 to 2147483647 ' +
         '(§13).' +
-        (named ? ' Write the i32 with the same bits, -2147483648, or declare a u32.' : '');
+        (named ? ' Write the i32 with the same bits, -2147483648.' : '');
       const source = mod('', body);
       expect(compile(source).diagnostics.map((d) => `${d.code}: ${d.message}`)).toEqual([
         `TS8003: ${message}`,
@@ -924,7 +929,7 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
     (init, value) => {
       const source =
         exact(init) < 0
-          ? mod('', `let a = ${init};\n  return a;`, 'u32')
+          ? mod('', `let a = ${init};\n  return u32(a);`, 'u32')
           : mod('', `let a = ${init};\n  return f32(a);`, 'f32');
       const result = compile(source);
       expect(result.diagnostics).toEqual([]);
@@ -1837,7 +1842,7 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
       'let a = (3000000000|0);\n  a >>= vi;\n  return a;',
       'a',
       '>>=',
-      'let a: u32 = (3000000000|0)',
+      'let a: u32 = u32(3000000000|0)',
     ],
     [
       'through a binding',
@@ -1851,14 +1856,14 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
       'let a = (3000000000|0);\n  a %= vi;\n  return a;',
       'a',
       '%=',
-      'let a: u32 = (3000000000|0)',
+      'let a: u32 = u32(3000000000|0)',
     ],
     [
       '/= vi',
       'let a = (3000000000|0);\n  a /= vi;\n  return a;',
       'a',
       '/=',
-      'let a: u32 = (3000000000|0)',
+      'let a: u32 = u32(3000000000|0)',
     ],
     ['f32()', 'return u32(f32((0xF0000000|0)));', '0xF0000000|0', 'f32()', 'u32(0xF0000000|0)'],
   ])(
@@ -1872,7 +1877,7 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
       const type = edit.startsWith('i32') || edit.includes(': i32') ? 'i32' : 'u32';
       expect(got[0]).toContain(`Write "${edit}" for the ${type} value.`);
       const fixed = edit.startsWith('let ')
-        ? source.replace('let a = ', 'let a: u32 = ')
+        ? source.replace('let a = (3000000000|0)', edit)
         : source.replace(
             subject.includes('|') ? `(${subject})` : `${subject} ${op}`,
             subject.includes('|') ? edit : `${edit} ${op}`,
@@ -1899,8 +1904,8 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
     else expect(got[0]).toContain(`Write "${edit}" for the i32 value.`);
   });
 
-  it('C3: an annotation ends the origin', () => {
-    const source = T12('let x: u32 = (3000000000|0);\n  return x / vi;', 'u32');
+  it('C3: a conversion ends the origin', () => {
+    const source = T12('let x: u32 = u32(3000000000|0);\n  return x / vi;', 'u32');
     expect(both(source)).toEqual([]);
     expect(compile(source).eval('t', [-3, 7, 2.5])).toBe(Math.floor(3000000000 / 7));
   });
@@ -1932,10 +1937,10 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
   });
 
   it.each([
-    ['+', 'return (3000000000|0) + vi;', (3000000000 + 7) >>> 0],
-    ['*', 'return (3000000000|0) * vi;', Math.imul(3000000000 | 0, 7) >>> 0],
-    ['&', 'return (3000000000|0) & vi;', (3000000000 & 7) >>> 0],
-    ['<<', 'return (3000000000|0) << vi;', ((3000000000 | 0) << 7) >>> 0],
+    ['+', 'return u32((3000000000|0) + vi);', (3000000000 + 7) >>> 0],
+    ['*', 'return u32((3000000000|0) * vi);', Math.imul(3000000000 | 0, 7) >>> 0],
+    ['&', 'return u32((3000000000|0) & vi);', (3000000000 & 7) >>> 0],
+    ['<<', 'return u32((3000000000|0) << vi);', ((3000000000 | 0) << 7) >>> 0],
   ])(
     'F3 (D2): an operation the two readings agree on modulo 2^32 compiles: %s',
     (_, body, value) => {
@@ -2102,15 +2107,15 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
   );
 
   it.each([
-    ['a + a in a u32 result', 'return a + a;', 'u32', 3758096384],
-    ['a + b in a u32 result', 'let b = 3;\n  return a + b;', 'u32', 4026531843],
+    ['a + a in a u32 result', 'return u32(a + a);', 'u32', 3758096384],
+    ['a + b in a u32 result', 'let b = 3;\n  return u32(a + b);', 'u32', 4026531843],
     ['f32(a - a)', 'return f32(a - a);', 'f32', 0],
     ['f32(a ^ a)', 'return f32(a ^ a);', 'f32', 0],
-    ['a * a in a u32 result', 'return a * a;', 'u32', 0],
+    ['a * a in a u32 result', 'return u32(a * a);', 'u32', 0],
     ['f32(a + b), let b = 268435456', 'let b = 268435456;\n  return f32(a + b);', 'f32', 0],
     ['f32(i32(a) + b)', 'let b = 3;\n  return f32(i32(a) + b);', 'f32', -268435453],
     ['f32(u32(a) + b)', 'let b = 3;\n  return f32(u32(a) + b);', 'f32', 4026531843],
-    ['a + a + vi', 'return a + a + vi;', 'u32', 3758096391],
+    ['a + a + vi', 'return u32(a + a + vi);', 'u32', 3758096391],
     ['f32(a - a), a reassigned', 'if (vi > 3) {\n    a = 3;\n  }\n  return f32(a - a);', 'f32', 0],
   ] as const)(
     'issue 1299 (D2): %s, where the two readings agree, compiles in both halves',
@@ -2599,8 +2604,8 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
     },
   );
 
-  it('issue #1319 (D2): a field with a written type stays typed when a tree is stored in it', () => {
-    const source = `"use typeshade";\nclass S { v: u32 = 0; }\n${FN2}  let s: S = new S(); s.v = (0xF0000000|0); return f32(s.v + s.v);\n}\n`;
+  it('issue #1319 (D2): a field with a written type stays typed when a converted tree is stored in it', () => {
+    const source = `"use typeshade";\nclass S { v: u32 = 0; }\n${FN2}  let s: S = new S(); s.v = u32(0xF0000000|0); return f32(s.v + s.v);\n}\n`;
     expect(both(source)).toEqual([]);
     expect(compile(source).eval('t', [-3, 7, 2.5])).toBe(3758096384);
   });

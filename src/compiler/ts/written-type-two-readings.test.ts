@@ -1,0 +1,485 @@
+// Verifies: Rule 5.1
+import { describe, expect, it } from "bun:test";
+import { bothRefuse, bothTake } from "../../testing/both-halves.js";
+import { compileModule } from "../../core/oracle.js";
+import { optimizeAt, type OptLevel } from "../../core/passes/opt/optimize.js";
+
+const LEVELS: readonly OptLevel[] = ["O0", "O1", "O2"];
+
+const program = (decls: string, result: string, body: string): string =>
+  `"use typeshade";\n${decls}\nexport function t(ii: i32, vi: u32): ${result} {\n  ${body}\n}\n`;
+
+const valuesAt = (source: string): unknown[] => {
+  const { result } = bothTake(source);
+  return LEVELS.map((level) => {
+    const cpu = compileModule(optimizeAt(result.module, level), {
+      precision: "f32",
+    });
+    return (cpu.fns["t"] as (...a: readonly unknown[]) => unknown)(0, 7);
+  });
+};
+
+const at = (value: unknown): unknown[] => LEVELS.map(() => value);
+
+const u32 = (x: number): number => x >>> 0;
+const i32 = (x: number): number => x | 0;
+
+const numbers = (
+  name: string,
+  type: string,
+  reader: string,
+  edit = `${type}(${name})`,
+): string =>
+  `"${name}" is 3000000000 on its u32 bits and -1294967296 in TypeScript, so the "${type}" ` +
+  `written for ${reader} does not say which value it means. Write "${edit}" for the ${type} value.`;
+
+const unproven = (
+  name: string,
+  type: string,
+  reader: string,
+  edit = `${type}(${name})`,
+): string =>
+  `The compiler cannot prove that the u32 bits and the TypeScript value of "${name}" agree, so ` +
+  `the "${type}" written for ${reader} does not say which value it means. Write "${edit}" for ` +
+  `the ${type} value.`;
+
+interface Position {
+  readonly name: string;
+  readonly decls?: string;
+  readonly result?: string;
+  readonly body: (value: string) => string;
+  readonly reader: string;
+}
+
+const TREE = "3000000000 | 0";
+const CONVERTED = `u32(${TREE})`;
+
+const POSITIONS: readonly Position[] = [
+  {
+    name: "an annotation",
+    body: (v) => `const k: u32 = ${v}; return k;`,
+    reader: '"k"',
+  },
+  {
+    name: "a let annotation",
+    body: (v) => `let k: u32 = ${v}; return k;`,
+    reader: '"k"',
+  },
+  {
+    name: "a written result",
+    decls: "function mk(): u32 { return __V__; }",
+    body: () => "return mk();",
+    reader: 'the result of "mk"',
+  },
+  {
+    name: "a typed parameter",
+    decls: "function g(x: u32): u32 { return x; }",
+    body: (v) => `return g(${v});`,
+    reader: '"x" of "g"',
+  },
+  {
+    name: "a method parameter",
+    decls: "class M { m(x: u32): u32 { return x; } }",
+    body: (v) => `const s = new M(); return s.m(${v});`,
+    reader: '"x" of "m"',
+  },
+  {
+    name: "a constructor parameter property",
+    decls: "class S { constructor(public v: u32) {} }",
+    body: (v) => `const s = new S(${v}); return s.v;`,
+    reader: '"v" of "S"',
+  },
+  {
+    name: "an element store into written elements",
+    body: (v) => `const xs = [u32(0), u32(0)]; xs[0] = ${v}; return xs[0];`,
+    reader: 'the elements of "xs"',
+  },
+  {
+    name: "an element store into a declared array",
+    body: (v) => `let xs: array<u32, 2> = [0, 0]; xs[1] = ${v}; return xs[1];`,
+    reader: 'the elements of "xs"',
+  },
+  {
+    name: "an element of an array literal",
+    decls: "function g(a: array<u32, 2>): u32 { return a[0]; }",
+    body: (v) => `return g([${v}, u32(0)]);`,
+    reader: 'the elements of "a" of "g"',
+  },
+  {
+    name: "a field store",
+    decls: "class S { v: u32 = u32(0); }",
+    body: (v) => `const s = new S(); s.v = ${v}; return s.v;`,
+    reader: '"v" of "S"',
+  },
+  {
+    name: "a field typed by a conversion",
+    decls: "class S { v = u32(0); }",
+    body: (v) => `const s = new S(); s.v = ${v}; return s.v;`,
+    reader: '"v" of "S"',
+  },
+  {
+    name: "an object literal property",
+    decls: "interface S { v: u32 }",
+    body: (v) => `const s: S = { v: ${v} }; return s.v;`,
+    reader: '"v" of "S"',
+  },
+  {
+    name: "an assignment to a variable of a written type",
+    body: (v) => `let r: u32 = u32(1); r = ${v}; return r;`,
+    reader: '"r"',
+  },
+  {
+    name: "an assignment to a variable a conversion types",
+    body: (v) => `let r = u32(1); r = ${v}; return r;`,
+    reader: '"r"',
+  },
+];
+
+const written = (p: Position, value: string): string =>
+  program(
+    (p.decls ?? "").replace("__V__", value),
+    p.result ?? "u32",
+    p.body(value),
+  );
+
+describe("a u32 tree of two readings at a written u32 is refused (change 0202, #2471, #2472)", () => {
+  for (const p of POSITIONS) {
+    it(`refuses ${p.name}, takes the conversion and an agreeing value`, () => {
+      bothRefuse(written(p, TREE), "TS8003", numbers(TREE, "u32", p.reader));
+      expect(valuesAt(written(p, CONVERTED))).toEqual(at(u32(3000000000 | 0)));
+      expect(valuesAt(written(p, "5 | 0"))).toEqual(at(5));
+    });
+  }
+
+  it("refuses the value of a binding that carries the two readings", () => {
+    const body = (e: string) =>
+      `const c = (3000000000|0); const d: u32 = ${e}; return d / 7;`;
+    bothRefuse(
+      program("", "u32", body("c")),
+      "TS8003",
+      numbers("c", "u32", '"d"'),
+    );
+    expect(valuesAt(program("", "u32", body("u32(c)")))).toEqual(
+      at(Math.trunc(3000000000 / 7)),
+    );
+  });
+
+  it("refuses the tree a function with no written result returns into an element", () => {
+    const mk = "function mk() { return 3000000000 | 0; }\n";
+    const g =
+      "function g(a: array<u32, 2>): bool { return a[0] === u32(3000000000); }\n";
+    const body = (e: string) =>
+      `let xs = [u32(0), u32(0)]; xs[0] = ${e}; return g(xs);`;
+    bothRefuse(
+      program(mk + g, "bool", body("mk()")),
+      "TS8003",
+      numbers("mk()", "u32", 'the elements of "xs"'),
+    );
+    expect(valuesAt(program(mk + g, "bool", body("u32(mk())")))).toEqual(
+      at(u32(3000000000 | 0) === u32(3000000000)),
+    );
+  });
+
+  it("refuses a tree beside a typed u32 as unproven, at the store", () => {
+    const tree = "vi + (3000000000 | 0)";
+    const body = (e: string) => `let r: u32 = ${e}; return r;`;
+    bothRefuse(
+      program("", "u32", body(tree)),
+      "TS8003",
+      unproven(tree, "u32", '"r"'),
+    );
+    expect(valuesAt(program("", "u32", body(`u32(${tree})`)))).toEqual(
+      at(u32(7 + (3000000000 | 0))),
+    );
+  });
+
+  it("refuses the stored result of a compound assignment", () => {
+    const body = (e: string) => `let r: u32 = vi; r += ${e}; return r;`;
+    bothRefuse(
+      program("", "u32", body("(3000000000 | 0)")),
+      "TS8003",
+      unproven(TREE, "u32", '"r"'),
+    );
+    expect(valuesAt(program("", "u32", body(`u32(${TREE})`)))).toEqual(
+      at(u32(7 + u32(3000000000 | 0))),
+    );
+  });
+
+  it("takes a mask that makes the two readings agree", () => {
+    expect(
+      valuesAt(
+        program("", "u32", `const k: u32 = (${TREE}) & 0xFF; return k;`),
+      ),
+    ).toEqual(at((3000000000 | 0) & 0xff));
+  });
+
+  it("keeps the refusals that stood before", () => {
+    bothRefuse(
+      program("", "i32", `let k: i32 = ${TREE}; return k;`),
+      "TS8003",
+      "The value has to fit: 3000000000 is outside i32, which holds -2147483648 to 2147483647 (§13). " +
+        "Write the i32 with the same bits, -1294967296.",
+    );
+    bothRefuse(
+      program("", "u32", "let a = 1 << 30; let b: u32 = a + a; return b;"),
+      "TS8003",
+      "Type mismatch: cannot let/const b u32 and i32 — WGSL has no implicit integer conversion. " +
+        "Cast one side: u32(…) or i32(…), e.g. a + u32(b).",
+    );
+  });
+
+  it("refuses a component of an integer vector constructor", () => {
+    for (const [type, name] of [
+      ["vec2u", "vec2u"],
+      ["vec2<u32>", "vec2<u32>"],
+    ] as const) {
+      const body = (e: string) => `return ${type}(${e}, 1).x;`;
+      bothRefuse(
+        program("", "u32", body(TREE)),
+        "TS8003",
+        numbers(TREE, "u32", `a component of "${name}"`),
+      );
+      expect(valuesAt(program("", "u32", body(CONVERTED)))).toEqual(
+        at(u32(3000000000 | 0)),
+      );
+    }
+    expect(valuesAt(program("", "u32", "return vec2u(5 | 0, 1).x;"))).toEqual(
+      at(5),
+    );
+  });
+});
+
+const H = "let h = 1 << 30; ";
+
+describe("a signed i32 tree of two readings at a written i32 is refused (change 0202, #1380)", () => {
+  const cases: readonly (readonly [
+    string,
+    string,
+    string,
+    string,
+    string,
+    number,
+  ])[] = [
+    [
+      "an annotation",
+      "",
+      `${H}const b: i32 = __V__; return b;`,
+      "h + h",
+      '"b"',
+      i32(2 ** 31),
+    ],
+    [
+      "a sum with a typed operand",
+      "",
+      `${H}let r: i32 = __V__; return r;`,
+      "h + h + ii",
+      '"r"',
+      i32(2 ** 31),
+    ],
+    [
+      "a typed parameter",
+      "function g(x: i32): i32 { return x; }",
+      `${H}return g(__V__);`,
+      "h + h",
+      '"x" of "g"',
+      i32(2 ** 31),
+    ],
+    [
+      "a written result",
+      "",
+      `${H}return __V__;`,
+      "h + h",
+      'the result of "t"',
+      i32(2 ** 31),
+    ],
+    [
+      "a vector component",
+      "",
+      `${H}return vec2i(ii, __V__).y;`,
+      "h + h",
+      'a component of "vec2i"',
+      i32(2 ** 31),
+    ],
+    [
+      "an argument of a typed function after a binding",
+      "function div(a: i32, b: i32): i32 { return a / b; }",
+      `${H}const b = h + h; return div(__V__, 3);`,
+      "b",
+      '"a" of "div"',
+      Math.trunc(i32(2 ** 31) / 3),
+    ],
+  ];
+  for (const [name, decls, body, tree, reader, value] of cases) {
+    it(`refuses ${name}, and takes i32(…)`, () => {
+      const source = (v: string) =>
+        program(decls, "i32", body.replace("__V__", v));
+      bothRefuse(source(tree), "TS8003", unproven(tree, "i32", reader));
+      expect(valuesAt(source(`i32(${tree})`))).toEqual(at(value));
+    });
+  }
+
+  it("names the conversion for the declaration a '/=' divides", () => {
+    const source = (decl: string) =>
+      program("", "i32", `${H}${decl} b /= 7; return b;`);
+    bothRefuse(
+      source("let b = h + h;"),
+      "TS8003",
+      'The compiler cannot prove that the u32 bits and the TypeScript value of "b" agree, so the ' +
+        '"/=" does not say which value it means. Write "let b: i32 = i32(h + h)" for the i32 value.',
+    );
+    expect(valuesAt(source("let b: i32 = i32(h + h);"))).toEqual(
+      at(Math.trunc(i32(2 ** 31) / 7)),
+    );
+  });
+
+  const M = "const M = 1 << 31;";
+  const K = "const K1 = 1 << 30; const K2 = K1 * 2;";
+  const constants: readonly (readonly [string, string, number])[] = [
+    [M, "-M", -2147483648],
+    [M, "M * 2", 0],
+    [K, "K2", i32(2 ** 31)],
+  ];
+  for (const [decls, tree, value] of constants) {
+    it(`refuses the constant form "${tree}" at a written result (#1275)`, () => {
+      const source = (v: string) => program(decls, "i32", `return ${v};`);
+      bothRefuse(
+        source(tree),
+        "TS8003",
+        unproven(tree, "i32", 'the result of "t"'),
+      );
+      expect(valuesAt(source(`i32(${tree})`))).toEqual(at(value));
+    });
+  }
+
+  it("says one diagnostic for a shift past i32", () => {
+    bothRefuse(
+      program("", "i32", "return ii + ((1<<30)*4);"),
+      "TS8003",
+      "The value has to fit: 4294967296 is outside i32, which holds -2147483648 to 2147483647 (§13).",
+    );
+  });
+});
+
+describe("a store into a component of an integer vector is a written position (change 0202)", () => {
+  const U = "const v = vec2u(u32(0), u32(0)); ";
+  const stores: readonly (readonly [
+    string,
+    (value: string) => string,
+    string,
+  ])[] = [
+    ["a field", (v) => `${U}v.x = ${v}; return v.x;`, "v"],
+    ["an index", (v) => `${U}v[0] = ${v}; return v.x;`, "v"],
+    ["an rgba name", (v) => `${U}v.r = ${v}; return v.x;`, "v"],
+    [
+      "a destructured target",
+      (v) => `${U}[v.x, v.y] = [${v}, u32(1)]; return v.x;`,
+      "v",
+    ],
+    [
+      "a component of a vector element",
+      (v) => `const xs = [vec2u(u32(0))]; xs[0].x = ${v}; return u32(xs[0].x);`,
+      'the elements of "xs"',
+    ],
+  ];
+  for (const [name, body, vector] of stores) {
+    it(`refuses ${name}, takes the conversion and an agreeing value`, () => {
+      const source = (v: string) => program("", "u32", body(v));
+      const place =
+        vector === "v" ? 'a component of "v"' : `a component of ${vector}`;
+      bothRefuse(source(TREE), "TS8003", numbers(TREE, "u32", place));
+      expect(valuesAt(source(CONVERTED))).toEqual(at(u32(3000000000 | 0)));
+      expect(valuesAt(source("5 | 0"))).toEqual(at(5));
+    });
+  }
+
+  const compounds: readonly (readonly [string, (value: string) => string])[] = [
+    ["a field", (v) => `${U}v.x += ${v}; return v.x;`],
+    ["an index", (v) => `${U}v[0] += ${v}; return v.x;`],
+    ["a swizzle", (v) => `const v = vec3u(u32(0)); v.xy += ${v}; return v.x;`],
+  ];
+  for (const [name, body] of compounds) {
+    it(`refuses a compound assignment to ${name}`, () => {
+      const source = (v: string) => program("", "u32", body(v));
+      bothRefuse(
+        source(TREE),
+        "TS8003",
+        unproven(TREE, "u32", 'a component of "v"'),
+      );
+      expect(valuesAt(source(CONVERTED))).toEqual(at(u32(3000000000 | 0)));
+      expect(valuesAt(source("u32(5)"))).toEqual(at(5));
+    });
+  }
+
+  it("refuses a scalar compounded into every component of a vector", () => {
+    const source = (v: string) =>
+      program(
+        "",
+        "u32",
+        `let v = vec2u(u32(0), u32(0)); v += ${v}; return v.y;`,
+      );
+    bothRefuse(
+      source(TREE),
+      "TS8003",
+      numbers(TREE, "u32", 'a component of "v"'),
+    );
+    expect(valuesAt(source(CONVERTED))).toEqual(at(u32(3000000000 | 0)));
+    expect(valuesAt(source("1"))).toEqual(at(1));
+  });
+
+  for (const op of ["=", "+="] as const) {
+    it(`refuses a signed i32 tree stored by "${op}" into a vec2i component`, () => {
+      const source = (v: string) =>
+        program(
+          "",
+          "i32",
+          `${H}const v = vec2i(0, 0); v.y ${op} ${v}; return v.y;`,
+        );
+      bothRefuse(
+        source("h + h"),
+        "TS8003",
+        unproven("h + h", "i32", 'a component of "v"'),
+      );
+      expect(valuesAt(source("i32(h + h)"))).toEqual(at(i32(2 ** 31)));
+      expect(valuesAt(source("5 | 0"))).toEqual(at(5));
+    });
+  }
+
+  it("takes agreeing and typed values stored into a component", () => {
+    const body = `${U}v.x += 1; v.y += vi; v.x *= u32(2); v[1] |= 4; return v.x + v.y;`;
+    expect(valuesAt(program("", "u32", body))).toEqual(at(9));
+  });
+});
+
+describe("a product past 2^53 at a written type names no edit (issue 2501)", () => {
+  const D = "let c = (3000000001|0);\n  let d = c * 3000000001;\n  ";
+  const inexact = (reader: string): string =>
+    `"d" is 1210366977 on its u32 bits and -3884901886294967300 in TypeScript, so the "u32" ` +
+    `written for ${reader} does not say which value it means.`;
+
+  it("refuses an annotation in both halves, with no edit", () => {
+    bothRefuse(
+      program("", "u32", `${D}let e: u32 = d;\n  return e;`),
+      "TS8003",
+      inexact('"e"'),
+    );
+  });
+
+  it("refuses a typed parameter in both halves, with no edit", () => {
+    bothRefuse(
+      program(
+        "function g(x: u32): u32 {\n  return x;\n}",
+        "u32",
+        `${D}return g(d);`,
+      ),
+      "TS8003",
+      inexact('"x" of "g"'),
+    );
+  });
+
+  it("names no edit because u32(d) differs between the halves", () => {
+    expect(
+      valuesAt(program("", "u32", `${D}let e: u32 = u32(d);\n  return e;`)),
+    ).toEqual(at(1210366977));
+    expect(((3000000001 | 0) * 3000000001) >>> 0).toBe(1210366976);
+  });
+});

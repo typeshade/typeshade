@@ -167,10 +167,6 @@ describe('issue 2358 item 4: a reduce result of u32 operands', () => {
 
   it.each([
     [
-      'a reassigned element parameter',
-      `const acc = words.list.reduce((a, w) => { w = vec4u(${W}); return a | w.x; }, u32(0));`,
-    ],
-    [
       'a reassigned accumulator parameter',
       `const acc = words.list.reduce((a, w) => { a = ${W}; return a; }, u32(0));`,
     ],
@@ -185,10 +181,6 @@ describe('issue 2358 item 4: a reduce result of u32 operands', () => {
     [
       'a return through a local function with no written result',
       `const acc = words.list.reduce((a, w) => { const f = (x) => x; return f(${W}); }, u32(0));`,
-    ],
-    [
-      'a named callback that reassigns its accumulator',
-      `const cb = (a: u32, w: vec4u) => { a = ${W}; return a; }; const acc = words.list.reduce(cb, u32(0));`,
     ],
     [
       'an accumulator reassigned in a closure',
@@ -240,30 +232,10 @@ describe('issue 2358 item 4: a reduce result of u32 operands', () => {
       'const acc = words.list.reduce((a, w) => a | words.list.reduce((b, c) => b | c.y, u32(0)), u32(0));',
     ],
     [
-      'an alias written before the reduce',
-      `const xs = [u32(1), u32(2)]; const r = xs; r[1] = ${W}; const acc = xs.reduce((a, x) => a | x, u32(0));`,
-    ],
-    [
-      'an element written before the reduce',
-      `const xs = [u32(1), u32(2)]; xs[1] = ${W}; const acc = xs.reduce((a, x) => a | x, u32(0));`,
-    ],
-    [
-      'a captured array written in the callback',
-      `const xs = [u32(1)]; const acc = words.list.reduce((a, w) => { xs[0] = ${W}; return a | xs[0]; }, u32(0));`,
-    ],
-    [
       'a local array of the accumulator written in the callback',
       `const acc = words.list.reduce((a, w) => { const v = [a]; v[0] = ${W}; return v[0]; }, u32(0));`,
     ],
-    [
-      'a typed local reassigned in the callback',
-      `const acc = words.list.reduce((a, w) => { let r: u32 = a; r = ${W}; return r; }, u32(0));`,
-    ],
     ['a captured name', `const t = ${W}; const acc = words.list.reduce((a, w) => a | t, u32(0));`],
-    [
-      'a call without arguments that writes a captured name',
-      `let t: u32 = u32(0); function poke(): u32 { t = ${W}; return u32(0); } const acc = words.list.reduce((a, w) => a | poke() | t, u32(0));`,
-    ],
     [
       'a call of a declared function named as a builtin',
       `function min(x, y) { return ${W}; } const acc = words.list.reduce((a, w) => min(a, w.x), u32(0));`,
@@ -276,6 +248,51 @@ describe('issue 2358 item 4: a reduce result of u32 operands', () => {
     const h = bothHalves(program(decl));
     expect(stemsOf(h.compiler)).toEqual([UNPROVEN('acc', 'f32()')]);
     expect(stemsOf(h.editor)).toEqual([UNPROVEN('acc', 'f32()')]);
+  });
+
+  const STORED = (reader: string): string =>
+    `typeshade TS8003: "3000000000 | 0" is 3000000000 on its u32 bits and -1294967296 in TypeScript, so the "u32" written for ${reader} does not say which value it means.`;
+
+  it.each([
+    [
+      'a reassigned element parameter',
+      `const acc = words.list.reduce((a, w) => { w = vec4u(${W}); return a | w.x; }, u32(0));`,
+      'a component of "vec4u"',
+    ],
+    [
+      'a named callback that reassigns its accumulator',
+      `const cb = (a: u32, w: vec4u) => { a = ${W}; return a; }; const acc = words.list.reduce(cb, u32(0));`,
+      '"a"',
+    ],
+    [
+      'an alias written before the reduce',
+      `const xs = [u32(1), u32(2)]; const r = xs; r[1] = ${W}; const acc = xs.reduce((a, x) => a | x, u32(0));`,
+      'the elements of "r"',
+    ],
+    [
+      'an element written before the reduce',
+      `const xs = [u32(1), u32(2)]; xs[1] = ${W}; const acc = xs.reduce((a, x) => a | x, u32(0));`,
+      'the elements of "xs"',
+    ],
+    [
+      'a captured array written in the callback',
+      `const xs = [u32(1)]; const acc = words.list.reduce((a, w) => { xs[0] = ${W}; return a | xs[0]; }, u32(0));`,
+      'the elements of "xs"',
+    ],
+    [
+      'a typed local reassigned in the callback',
+      `const acc = words.list.reduce((a, w) => { let r: u32 = a; r = ${W}; return r; }, u32(0));`,
+      '"r"',
+    ],
+    [
+      'a call without arguments that writes a captured name',
+      `let t: u32 = u32(0); function poke(): u32 { t = ${W}; return u32(0); } const acc = words.list.reduce((a, w) => a | poke() | t, u32(0));`,
+      '"t"',
+    ],
+  ])('refuses %s at the store in both halves', (_name, decl, reader) => {
+    const h = bothHalves(program(decl));
+    expect(stemsOf(h.compiler)).toEqual([STORED(reader)]);
+    expect(stemsOf(h.editor)).toEqual([STORED(reader)]);
   });
 
   it('refuses an increment of the accumulator in both halves', () => {

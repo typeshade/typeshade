@@ -60,7 +60,7 @@ describe('a search of an array compares its elements and its argument as "===" d
       program('const xs = [u32(7), u32(1)]; const k = 3000000000 | 0;', 'xs.includes(k)'),
       'TS8003',
       '"k" is 3000000000 on its u32 bits and -1294967296 in TypeScript, so the "xs.includes" ' +
-        'does not say which value it means. Write "const k: u32 = 3000000000 | 0" for the u32 ' +
+        'does not say which value it means. Write "const k = u32(3000000000 | 0)" for the u32 ' +
         'value.',
     );
   });

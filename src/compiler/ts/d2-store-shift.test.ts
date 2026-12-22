@@ -59,7 +59,6 @@ describe('issue 1331: a u32 tree variable keeps two readings through a store and
       'f32',
       1,
     ],
-    ['a store and a typed peer of +', `${TREE}c = 9;\n  return c + vi;`, 'u32', 16],
     [
       'a conversion before the shift',
       `${TREE}c = 9;\n  return f32(i32(c) << 31);`,
@@ -272,5 +271,17 @@ describe('issue 1331: a u32 tree variable keeps two readings through a store and
     const said =
       'The compiler cannot prove that the u32 bits and the TypeScript value of "c" agree, so the "<" does not say which value it means.';
     bothRefuse(program(body, 'f32'), 'TS8003', said);
+  });
+
+  it('change 0202: a store and a typed peer of + is refused at the u32 result', () => {
+    bothRefuse(
+      program(`${TREE}c = 9;\n  return c + vi;`, 'u32'),
+      'TS8003',
+      unproven('c + vi', 'u32', 'u32(c + vi)').replace(
+        '"u32" does',
+        '"u32" written for the result of "t" does',
+      ),
+    );
+    expect(run(program(`${TREE}c = 9;\n  return u32(c + vi);`, 'u32'))).toBe(16);
   });
 });

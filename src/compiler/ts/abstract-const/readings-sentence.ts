@@ -2,25 +2,29 @@ import ts from 'typescript';
 import { provenI32Minimum, type Reading } from './reading.js';
 import { reachesAbsOfI32, type MinimumReads } from './i32-minimum.js';
 import { skipParenNodes } from './written-syntax.js';
+import { authoredText } from './authored-text.js';
 
 export function readingsSentenceOf(
   r: {
     readonly node: ts.Expression;
     readonly operator: string;
+    readonly written?: string;
     readonly readings: { readonly u32: number; readonly ts: number; readonly unproven?: boolean };
   },
   remedy: string,
 ): string {
-  const text = skipParenNodes(r.node).getText().replace(/\s+/g, ' ');
+  const text = authoredText(skipParenNodes(r.node));
+  const reader =
+    r.written === undefined ? `"${r.operator}"` : `"${r.operator}" written for ${r.written}`;
   if (r.readings.unproven === true) {
     return (
       `The compiler cannot prove that the u32 bits and the TypeScript value of "${text}" ` +
-      `agree, so the "${r.operator}" does not say which value it means. ${remedy}`
+      `agree, so the ${reader} does not say which value it means. ${remedy}`
     );
   }
   return (
     `"${text}" is ${String(r.readings.u32)} on its u32 bits and ${String(r.readings.ts)} in ` +
-    `TypeScript, so the "${r.operator}" does not say which value it means. ${remedy}`
+    `TypeScript, so the ${reader} does not say which value it means. ${remedy}`
   );
 }
 

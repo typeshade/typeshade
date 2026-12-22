@@ -13,7 +13,6 @@ import {
   markProjectedAnnotations,
   projectedAnnotationStarts,
   projectedReaderOf,
-  reportAbstractDivisions,
   resetAbstractConsts,
   abstractConstFacts,
   exportedConstantNames,
@@ -45,6 +44,7 @@ import { withCapNotes } from './source-file/cap-notes.js';
 import { applyCells } from './function-values/cells/apply.js';
 import { sequenceEffects } from './sequence.js';
 import { analyzeSemantics, carryRefusals, reportUndeclaredValues } from './semantic.js';
+import { reportWrittenReadings } from './lower/written-positions.js';
 import { collectModuleConsts } from './module-const.js';
 import { collectBindings } from './bindings.js';
 import { collectOverrides } from './overrides.js';
@@ -404,7 +404,7 @@ function compileOnePass(options: ProgramOptions, sourceFile: ts.SourceFile): Pro
   }
   reportUndeclaredValues(sourceFile, diagnostics);
   const exported = exportedConstantNames(sourceFile);
-  reportAbstractDivisions(sourceFile, diagnostics, (text, starts) => {
+  reportWrittenReadings(sourceFile, diagnostics, (text, starts) => {
     const edited = ts.createSourceFile(
       sourceFile.fileName,
       text,

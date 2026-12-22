@@ -95,9 +95,13 @@ import { declarationOf } from './abstract-const/declaration-of.js';
 import { reduceReads } from './abstract-const/reduce-reads.js';
 import { nameAt } from './abstract-const/name-at.js';
 import { kindlessSource } from './abstract-const/kindless-source.js';
+import { FLOAT_MISMATCH, SHIFT_EDIT, VALUE_EDIT } from './abstract-const/edit-patterns.js';
 import {
+  compoundTarget,
+  conversionAt,
   declarationChange,
   readingsRefusalsOf,
+  saysNoEdit,
   readingsRemedy,
   type TwoReadings,
 } from './abstract-const/readings-refusals.js';
@@ -295,7 +299,7 @@ export function projectedAnnotationStarts(
   return projectedAnnotations.get(sourceFile);
 }
 
-const projectedSpans = new WeakMap<
+export const projectedSpans = new WeakMap<
   ts.SourceFile,
   readonly { readonly at: number; readonly length: number }[]
 >();
@@ -976,7 +980,7 @@ export function reportAbstractDivisions(
           const change =
             variable === undefined
               ? undefined
-              : declarationChange(variable.name, node.left, variable.type);
+              : declarationChange(variable.name, node.left, variable.type, true);
           const decl = variable === undefined ? undefined : declarationOf(variable.name, node.left);
           const use =
             decl !== undefined && ts.isVariableDeclaration(decl) && decl.initializer !== undefined
@@ -1092,12 +1096,13 @@ export function reportAbstractDivisions(
           }
           const use = typesFromUse(decl.initializer, undefined, cx);
           const asked = (t: Scalar): Scalar => (t === 'f32' ? declared : t);
-          const editIn = (t: Scalar) => w.edit.replace(/: (i32|u32) =/, `: ${t} =`);
+          const editIn = (t: Scalar) =>
+            w.edit.replace(/: (i32|u32) =( \1\()?/, (_, __, c) => `: ${t} =${c ? ` ${t}(` : ''}`);
           return {
             diagnostic: () => current,
             sets: [
-              declarationChange(name, node.left, asked(use.first)),
-              declarationChange(name, node.left, asked(use.second)),
+              declarationChange(name, node.left, asked(use.first), true),
+              declarationChange(name, node.left, asked(use.second), true),
             ],
             conflict: use.conflict,
             name: (set) => {
@@ -1189,9 +1194,9 @@ export function reportAbstractDivisions(
         }
         const text = skipParenNodes(r.node).getText(sourceFile);
         const constant = untypedConstant(r.node);
-        const declared = r.target || constant !== undefined;
+        const declared = r.written === undefined && (r.target || constant !== undefined);
         const elsewhere =
-          constant !== undefined && programFileOf(constant) !== programFileOf(r.node);
+          declared && constant !== undefined && programFileOf(constant) !== programFileOf(r.node);
         const wgslAbs = absOfI32Minimum(r, readingsFrom(r.node), READS);
         const change = (t: 'u32' | 'i32'): SourceChange | undefined =>
           elsewhere ||
@@ -1199,8 +1204,8 @@ export function reportAbstractDivisions(
           (wgslAbs && (t === 'i32' || r.operator === 'f32()'))
             ? undefined
             : declared
-              ? declarationChange(text, r.node, t)
-              : { start: r.node.getStart(sourceFile), end: r.node.getEnd(), text: `${t}(${text})` };
+              ? declarationChange(text, r.node, t, compoundTarget(r))
+              : conversionAt(r.node, t);
         const say = (type: 'u32' | 'i32' | null | 'none') => {
           const next = makeDiagnostic(
             sourceFile,
@@ -1220,10 +1225,9 @@ export function reportAbstractDivisions(
           conflict: false,
           name: (set) => {
             const t = set === 0 ? first : second;
-            if (t !== 'u32' || declared) say(t);
+            if (t !== (r.peer ?? 'u32') || declared) say(t);
           },
-          generic: () =>
-            say(r.readings.noEdit === true || (first === 'i32' && wgslAbs) ? 'none' : null),
+          generic: () => say(saysNoEdit(r) || (first === 'i32' && wgslAbs) ? 'none' : null),
           bare: () => say('none'),
         };
       },
@@ -1318,13 +1322,6 @@ export function reportAbstractDivisions(
 }
 
 type Scalar = 'f32' | 'i32' | 'u32';
-
-const SHIFT_EDIT = / Write "(?<edit>u32\([^"]*\) >> [^"]*)" for the u32 shift\.$/;
-const VALUE_EDIT =
-  / Write the (?:u32|i32) with the same bits, (?<edit>0x[0-9a-f]+|-?\d+)(?:, or declare a u32)?\.$/;
-
-const FLOAT_MISMATCH =
-  /(?:cannot \S+ (?:i32|u32) and f32|cannot \S+ f32 and (?:i32|u32)|cannot let\/const \S+ f32 and (?:i32|u32)|return type mismatch: declared f32, got (?:i32|u32)|Vector constructor element type mismatch: expected f32|takes an f32[^;]*; got (?:i32|u32)|the first is (?:i32|u32), this one f32|the first is f32, this one (?:i32|u32)|Argument \d+ of "[^"]+" type mismatch|(?:Ternary|select) arm type mismatch: (?:(?:i32|u32) vs f32|f32 vs (?:i32|u32)))/;
 
 function isTreeOperand(e: ts.Expression): boolean {
   const n = skipParenNodes(e);
@@ -2824,7 +2821,7 @@ function sourceReadings(sources: readonly Source[], sourceFile: ts.SourceFile, w
   return all.some((a) => a.length > 0) ? all.flatMap((a) => (a.length > 0 ? a : [UNKNOWN])) : [];
 }
 
-function elementReadings(
+export function elementReadings(
   array: ts.Expression,
   sourceFile: ts.SourceFile,
   w: ReadingWalk,
@@ -3060,7 +3057,7 @@ function readingsAt(n: ts.Expression, sourceFile: ts.SourceFile, w: ReadingWalk)
   return unproven();
 }
 
-function binaryReadingsOf(
+export function binaryReadingsOf(
   node: ts.Node,
   k: ts.SyntaxKind,
   left: ts.Expression,
