@@ -1,5 +1,6 @@
-import ts from 'typescript';
-import { describe, expect, it } from 'vitest';
+import type { CallExpression, ExpressionStatement } from 'typescript/ast';
+import { parseSourceFile } from '../program/source-file.js';
+import { describe, expect, it } from 'bun:test';
 import { bothHalves, bothRefuse } from '../../../testing/both-halves.js';
 import type { TsCompilerDiagnostic } from '../source-file.js';
 import { checkMathArgs, mathTakesElem } from './math-args.js';
@@ -88,9 +89,8 @@ describe('the table of math argument rules', () => {
   });
 
   it('accepts a call with no argument and says nothing', () => {
-    const sourceFile = ts.createSourceFile('a.ts', 'dot()', ts.ScriptTarget.ESNext, true);
-    const call = (sourceFile.statements[0] as ts.ExpressionStatement)
-      .expression as ts.CallExpression;
+    const sourceFile = parseSourceFile('a.ts', 'dot()');
+    const call = (sourceFile.statements[0] as ExpressionStatement).expression as CallExpression;
     const diagnostics: TsCompilerDiagnostic[] = [];
     expect(checkMathArgs('dot', 'dot', [], call, sourceFile, diagnostics)).toBe(true);
     expect(diagnostics).toEqual([]);

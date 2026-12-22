@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { CallExpression, SourceFile } from 'typescript/ast';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
@@ -51,8 +51,8 @@ const BITCAST_ID: Readonly<
 export function lowerBitBuiltinCall(
   id: string,
   args: readonly Expr[],
-  node: ts.CallExpression,
-  sourceFile: ts.SourceFile,
+  node: CallExpression,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   const dotResult = PACKED_DOTS[id];
@@ -148,8 +148,8 @@ function arityPlain(
   id: string,
   args: readonly Expr[],
   want: number,
-  node: ts.CallExpression,
-  sourceFile: ts.SourceFile,
+  node: CallExpression,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
   if (args.length === want) return true;

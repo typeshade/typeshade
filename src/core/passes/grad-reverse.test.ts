@@ -7,7 +7,7 @@
 //     mode equals (Jᵀ w) · v from reverse mode, to rounding. This holds the two modes to each
 //     other where a finite difference is ill-conditioned.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from '../../compiler/ts/compile.js';
 import { compileModule } from '../oracle.js';
 import { compileModuleJs, generateModuleJs } from '../cpu-codegen.js';
@@ -687,8 +687,8 @@ export function f(x: f32, k: f32): f32 {
   return sin(g(k) * x) + smoothstep(0., 1., k) * length(vec2(x, k));
 }`);
     const d = grad(m, 'f', ['x', 'k'], { mode: 'reverse' });
-    expect(d.module.funcs.slice(0, m.funcs.length)).toEqual(m.funcs);
-    expect(d.module.structs.slice(0, m.structs.length)).toEqual(m.structs);
+    expect<unknown>(d.module.funcs.slice(0, m.funcs.length)).toEqual(m.funcs);
+    expect<unknown>(d.module.structs.slice(0, m.structs.length)).toEqual(m.structs);
     const withEntry = withFragmentCalling(d.module, d.name, 'f_vjp_adjoints');
     const wgsl = keepHelpers(emitModule)(withEntry);
     // Change 0105: WGSL builds each adjoints struct through a pointer to the caller's place.

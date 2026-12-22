@@ -1,5 +1,6 @@
-import ts from 'typescript';
-import { describe, expect, it } from 'vitest';
+import type { SourceFile } from 'typescript/ast';
+import { parseSourceFile } from './program/source-file.js';
+import { describe, expect, it } from 'bun:test';
 import { bothHalves, bothRefuse } from '../../testing/both-halves.js';
 import { arrayT, f32T } from '../../core/ir/types.js';
 import {
@@ -25,8 +26,7 @@ ${body}
 }
 `;
 
-const sourceFileOf = (): ts.SourceFile =>
-  ts.createSourceFile('a.shade.ts', '', ts.ScriptTarget.Latest, true);
+const sourceFileOf = (): SourceFile => parseSourceFile('a.shade.ts', '');
 
 const storageArray = (name: string): Binding => ({
   kind: 'binding',

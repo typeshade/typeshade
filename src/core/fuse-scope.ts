@@ -5,6 +5,7 @@
 // plan loads core/fuse-plan.ts after reserving its place (change 0085). This slot imports none
 // of the recorder or executor, so ordinary call modules need neither to check an active scope.
 
+import type { Executor } from './fuse-executors.js';
 import type { IncomingReads } from './host-failure.js';
 
 /** What the call layer asks of the scope that is open. */
@@ -49,9 +50,9 @@ export interface FuseRecorder {
   refuse(call: string, what: string): never;
 }
 
-/** The active synchronous recorder. `open` retains the legacy registration hook used by
- * `typeshade/fuse`; current devices call the built-in recorder without consulting that hook. */
+/** The active recorder, and the planner that `import 'typeshade/fuse'` installs for the page
+ * (change 0196). With no planner, every scope runs in order. */
 export const fuseSlot: {
   active: FuseRecorder | undefined;
-  open: ((body: unknown, owner: unknown) => Promise<unknown>) | undefined;
-} = { active: undefined, open: undefined };
+  planner: (() => Promise<Executor>) | undefined;
+} = { active: undefined, planner: undefined };

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compileTsSources } from './module.js';
 
 describe('compileTsSources symbols are offsets into the entry file, whatever spelling the caller gives it', () => {

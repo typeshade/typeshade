@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { createComputeRunner } from '../../compute.js';
 import { glStub, runnerOn, attempt, kernelOf } from './runner-webgl2-contract-fixtures.js';
 

@@ -1,7 +1,14 @@
 // Verifies: Rule 12.7, Rule 2.1, Rule 7.10 (docs/language-design.md; traced in reqs/).
 
-import ts from 'typescript';
-import { describe, it, expect } from 'vitest';
+import {
+  isIdentifier,
+  isInterfaceDeclaration,
+  isMethodSignatureDeclaration,
+} from 'typescript/ast/is';
+import type { Declaration } from 'typescript/ast';
+import { getNameOfDeclaration } from 'typescript/ast/utils';
+import { parseSourceFile } from '../compiler/ts/program/source-file.js';
+import { describe, it, expect } from 'bun:test';
 import {
   createTypeshadeLanguageServiceWith,
   analyzeSourceFile,
@@ -15,14 +22,15 @@ import { MATH_CONST_ALIAS, MATH_MEMBER_NAMES } from '../compiler/ts/math-alias.j
 import { compilerRefusal } from './ambient-parity-fixtures.js';
 
 function mathObjectMembers(dts: string): { readonly calls: string[]; readonly values: string[] } {
-  const sf = ts.createSourceFile('shade.d.ts', dts, ts.ScriptTarget.Latest, true);
+  const sf = parseSourceFile('shade.d.ts', dts);
   const calls = new Set<string>();
   const values = new Set<string>();
   for (const st of sf.statements) {
-    if (!ts.isInterfaceDeclaration(st) || st.name.text !== 'MathObject') continue;
+    if (!isInterfaceDeclaration(st) || st.name.text !== 'MathObject') continue;
     for (const m of st.members) {
-      if (m.name === undefined || !ts.isIdentifier(m.name)) continue;
-      (ts.isMethodSignature(m) ? calls : values).add(m.name.text);
+      const name = getNameOfDeclaration(m as Declaration);
+      if (name === undefined || !isIdentifier(name)) continue;
+      (isMethodSignatureDeclaration(m) ? calls : values).add(name.text);
     }
   }
   return { calls: [...calls].sort(), values: [...values].sort() };
@@ -182,7 +190,7 @@ export function read(): f64 { return Math.${name}; }
       expect(
         service.getHover('constant.shade.ts', service.positionAt('constant.shade.ts', offset + 5))
           ?.contents,
-      ).toContain(`MathObject.${name}: f32`);
+      ).toContain(`(property) Math.${name}: f32`);
       for (const alias of ['pattern', 'member']) {
         const at = source.lastIndexOf(alias);
         expect(
@@ -212,35 +220,15 @@ describe('a Math member the compiler expands, and atan(y, x), is written one way
       .map((d) => `${d.code} ${d.message}`);
 
   const EXPRESSIONS: readonly (readonly [string, string, string, string])[] = [
-    ['Math.log10(x)', 'log10', 'log10(x: number): number', 'base-10 logarithm'],
-    ['Math.log1p(x)', 'log1p', 'log1p(x: number): number', 'natural logarithm of (1 plus'],
-    ['Math.expm1(x)', 'expm1', 'expm1(x: number): number', 'minus 1'],
-    ['Math.cbrt(x)', 'cbrt', 'cbrt(x: number): number', 'cube root'],
-    [
-      'Math.hypot(x, y)',
-      'hypot',
-      'hypot(a: number, b: number, c?: number): number',
-      'Euclidean length',
-    ],
-    [
-      'Math.hypot(x, y, z)',
-      'hypot',
-      'hypot(a: number, b: number, c?: number): number',
-      'Euclidean length',
-    ],
-    [
-      'Math.hypot(3, 4)',
-      'hypot',
-      'hypot(a: number, b: number, c?: number): number',
-      'Euclidean length',
-    ],
-    [
-      'Math.atan(y, x)',
-      'atan',
-      'atan(y: number, x: number): number (+1 overload)',
-      'using the signs of both arguments',
-    ],
-    ['Math.atan(x)', 'atan', 'atan(x: number): number (+1 overload)', 'arctangent of `x`'],
+    ['Math.log10(x)', 'log10', 'log10(x: f32): f32', 'base-10 logarithm'],
+    ['Math.log1p(x)', 'log1p', 'log1p(x: f32): f32', 'natural logarithm of (1 plus'],
+    ['Math.expm1(x)', 'expm1', 'expm1(x: f32): f32', 'minus 1'],
+    ['Math.cbrt(x)', 'cbrt', 'cbrt(x: f32): f32', 'cube root'],
+    ['Math.hypot(x, y)', 'hypot', 'hypot(a: f32, b: f32, c?: f32): f32', 'Euclidean length'],
+    ['Math.hypot(x, y, z)', 'hypot', 'hypot(a: f32, b: f32, c: f32): f32', 'Euclidean length'],
+    ['Math.hypot(3, 4)', 'hypot', 'hypot(a: f32, b: f32, c?: f32): f32', 'Euclidean length'],
+    ['Math.atan(y, x)', 'atan', 'atan(y: f32, x: f32): f32', 'using the signs of both arguments'],
+    ['Math.atan(x)', 'atan', 'atan(x: f32): f32', 'arctangent of `x`'],
   ];
 
   for (const [expression, member, signature, phrase] of EXPRESSIONS) {
@@ -260,7 +248,7 @@ describe('a Math member the compiler expands, and atan(y, x), is written one way
       ).toEqual([]);
       const at = editor.positionAt(uri, source.indexOf(`Math.${member}`) + 'Math.'.length + 1);
       const hover = editor.getHover(uri, at)?.contents ?? '';
-      expect(hover.split('\n')[1]).toBe(`(method) MathObject.${signature}`);
+      expect(hover.split('\n')[1]).toBe(`(method) Math.${signature}`);
       expect(hover).toContain(phrase);
     });
   }
@@ -300,7 +288,7 @@ describe("a builtin's scalar overload returns ScalarOf, and the type it gives is
 
   const CALLS: readonly (readonly [string, string, string, string])[] = [
     ['atan2(a, b)', 'f32', 'f32', 'u32'],
-    ['atan2(2., 3.)', 'f32', 'number', ''],
+    ['atan2(2., 3.)', 'f32', 'f32', ''],
     ['atan2(2., a)', 'f32', 'f32', 'i32'],
     ['clamp(i, 0, 10)', 'i32', 'i32', 'f32'],
     ['clamp(0.5, 0., a)', 'f32', 'f32', 'u32'],
@@ -328,7 +316,9 @@ describe("a builtin's scalar overload returns ScalarOf, and the type it gives is
       const hover =
         editor.getHover(uri, editor.positionAt(uri, source.indexOf(`return ${name}`) + 8))
           ?.contents ?? '';
-      expect(new RegExp(`function ${name}<[^\\n]*\\): (\\w+)`).exec(hover)?.[1]).toBe(hovered);
+      expect(new RegExp(`^function ${name}\\([^\\n]*\\): (\\w+)$`, 'm').exec(hover)?.[1]).toBe(
+        hovered,
+      );
       expect(hover).not.toContain('ScalarOf');
     });
   }

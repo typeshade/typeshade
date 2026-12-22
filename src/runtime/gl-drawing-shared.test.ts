@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'bun:test';
 import { compile } from '../compiler/ts/compile.js';
 import { packModule } from '../compiler/ts/pack.js';
 import { residentState } from '../core/resident.js';
@@ -18,7 +18,7 @@ declare const ids: storage<array<u32>>;
 const setup = async () => {
   const r = compile(SOURCE);
   expect(r.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
-  const rt = new GlRuntimeImpl(fakeGl().gl, false);
+  const rt = new GlRuntimeImpl(fakeGl().gl);
   const pipeline = (await rt
     .load(packModule(r.module, { console: false }))
     .render({ vertex: 'vs', fragment: 'fs' })) as RenderPipeline;

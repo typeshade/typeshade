@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'bun:test';
 import type { RhiDevice } from './rhi.js';
 import { CONFORMANCE, differences, runConformance } from './rhi-conformance.js';
 

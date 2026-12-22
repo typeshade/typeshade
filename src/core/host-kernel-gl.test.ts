@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'bun:test';
 import { recordingGl } from '../runtime/testing/gl-names-fixtures.js';
 import type { GlSource } from './gl-source.js';
 import { compileLoops, onWebgl2, programOf, type KernelGlLoop } from './host-kernel-gl.js';

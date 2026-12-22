@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { Switch, Var, externVar, f32, f32T, fn, module, typeKey, type Node } from './index.js';
 
 describe('Switch', () => {

@@ -28,8 +28,8 @@ export { calleesOf, closureOf };
 import { wgslBackend } from './backends/wgsl.js';
 import { glslNamesOf, glslSourcesOf, type GlslSources } from './manifest/glsl-entries.js';
 import { emitModuleLowered, loweredWithPlugins, type EmitOptions, type ParenMode } from './emit.js';
-import { hostFeaturesFor } from './backend.js';
-import { reflect, type BindEntry, type BindGroup } from './reflect.js';
+import { featuresOf } from './manifest/features.js';
+import { reflect, type BindGroup } from './reflect.js';
 import { reflectModule } from './reflect/module.js';
 import {
   PACK_SCHEMA,
@@ -42,7 +42,10 @@ import {
   type PackGlVertex,
 } from './manifest-types.js';
 import { consoleBuffer, hasConsoleCall } from './passes/console-buffer.js';
-import { buildGlCompute } from './passes/gl-compute.js';
+import { glComputeOf } from './manifest/gl-compute.js';
+import { toDrawBinding } from './manifest/draw-binding.js';
+import { typeOfInjected } from './manifest/injected-type.js';
+import { atomicFallbackOf } from './manifest/atomic-fallback.js';
 import type { Fp64Flavor } from './passes/fp64-lower.js';
 import type { OptLevel } from './passes/opt/index.js';
 import { toPortable } from './ir/portable.js';
@@ -224,13 +227,6 @@ function packBindings(m: ModuleDecl, bindGroups: readonly BindGroup[]): PackBind
   return out;
 }
 
-/** The type of a binding the emit adds, which the module does not declare. */
-function typeOfInjected(e: BindEntry): string {
-  if (e.resourceKind === 'texture') return `texture_2d<${e.textureElem ?? 'f32'}>`;
-  if (e.resourceKind === 'storage-buffer') return e.structName ?? 'storage';
-  return e.resourceKind;
-}
-
 // ─── the emit options (change 0028) ──────────────────────────────────────────────────────────
 
 /** Each word an emit option takes, from the type the writers take it as: the record is
@@ -345,7 +341,7 @@ const emittedWgsl = (
  * program again under them. A plugin is a function, which a manifest cannot record, so `ir` with
  * `plugins` is a `TypeError`.
  */
-// Implements: Rule 11.10
+// Implements: Rule 11.10, Rule 11.11
 // explicit emit configuration always runs its own pipeline, including validation/plugins.
 export function buildManifest(
   m: ModuleDecl,
@@ -515,7 +511,8 @@ export function buildManifest(
       type: o.type,
       default: o.default,
     })),
-    features: [...hostFeaturesFor(wgslBackend, r.requiredFeatures)],
+    ...featuresOf(r),
+    ...atomicFallbackOf(m, (f) => buildManifest(f, { ...options, ir: false, console: 'never' })),
     ...recorded,
     ...(Object.keys(draws).length > 0 ||
     Object.keys(vertices).length > 0 ||
@@ -530,34 +527,5 @@ export function buildManifest(
       : {}),
     // The IR last, as `repack` adds it after the manifest it emits again.
     ...(options.ir === true ? { ir: toPortable(m, VERSION) } : {}),
-  };
-}
-
-// Implements: Rule 11.11
-function glComputeOf(m: ModuleDecl, f: FuncDecl): PackGlCompute | { none: string } {
-  try {
-    return buildGlCompute(m, f.name);
-  } catch (e) {
-    return { none: e instanceof Error ? e.message : String(e) };
-  }
-}
-
-/** A manifest binding as the WebGL2 draw reads it. */
-function toDrawBinding(b: PackBinding): DrawBinding {
-  const at = {
-    name: b.name,
-    group: b.group,
-    binding: b.binding,
-    s: b.type,
-  };
-  if (b.injected) return { ...at, space: 'texture', guard: true } as DrawBinding;
-  if (b.resource.resourceKind === 'texture') return { ...at, space: 'texture' };
-  if (b.resource.resourceKind === 'sampler') return { ...at, space: 'sampler' };
-  if (b.resource.resourceKind === 'storage-texture') return { ...at, space: 'texture' };
-  return {
-    ...at,
-    space: b.space === 'storage' ? 'storage' : 'uniform',
-    writes: false,
-    layout: { k: 's', t: 'u32' },
   };
 }

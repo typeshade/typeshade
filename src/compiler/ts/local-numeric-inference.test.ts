@@ -1,7 +1,9 @@
 // Verifies: Rule 5.1, Rule 5.3, Rule 5.4 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
-import ts from 'typescript';
+import { describe, expect, it } from 'bun:test';
+import type { Node } from 'typescript/ast';
+import { isVariableDeclaration } from 'typescript/ast/is';
+import { parseSourceFile } from './program/source-file.js';
 import { compileTsSource } from './source-file.js';
 import { compile } from './compile.js';
 import { typeKey } from '../../core/ir/types.js';
@@ -96,16 +98,14 @@ describe('integer locals constrained by declared contexts', () => {
     expect(localType(source, 'n')).toBe('i32');
   });
   it('does not infer from an unresolved imported callee', () => {
-    const source = ts.createSourceFile(
+    const source = parseSourceFile(
       'import.shade.ts',
       `import {g} from "./missing.shade"; function run():void {let n=1; g(n);}`,
-      ts.ScriptTarget.Latest,
-      true,
     );
     let inferred: ReturnType<typeof localNumericInference>;
-    const visit = (node: ts.Node): void => {
-      if (ts.isVariableDeclaration(node)) inferred = localNumericInference(node, source);
-      ts.forEachChild(node, visit);
+    const visit = (node: Node): void => {
+      if (isVariableDeclaration(node)) inferred = localNumericInference(node, source);
+      node.forEachChild(visit);
     };
     visit(source);
     expect(inferred).toBeUndefined();

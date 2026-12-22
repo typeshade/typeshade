@@ -1,6 +1,7 @@
 // Verifies: Rule 7.6, Rule 8.25, Rule 12.7 (docs/language-design.md; traced in reqs/).
-import { describe, expect, it } from 'vitest';
-import ts from 'typescript';
+import { describe, expect, it } from 'bun:test';
+import { parseSourceFile } from './program/source-file.js';
+import { withInMemoryProject } from './program/in-memory-program.js';
 import { compile } from './compile.js';
 import { emitGlslModule } from '../../core/backends/glsl.js';
 import { stageOf } from '../../core/ir/index.js';
@@ -17,7 +18,7 @@ interface Color { color: location<0, vec4>; }
 
 function compilerReads(body: string): string[] {
   const source = `"use typeshade";\n${body}`;
-  const sf = ts.createSourceFile('a.ts', source, ts.ScriptTarget.Latest, true);
+  const sf = parseSourceFile('a.ts', source);
   return compile(source)
     .diagnostics.filter((d) => d.code === 'TS8075')
     .map((d) => {
@@ -28,21 +29,17 @@ function compilerReads(body: string): string[] {
 
 function typescriptReads(body: string): string[] {
   const source = `"use typeshade";\n${body}\ntype f32 = number; type bool = boolean; type i32 = number;`;
-  const host = ts.createCompilerHost({ strict: true, noEmit: true });
-  const original = host.getSourceFile.bind(host);
-  host.getSourceFile = (name, target, ...rest) =>
-    name === 'a.ts'
-      ? ts.createSourceFile(name, source, target, true)
-      : original(name, target, ...rest);
-  const program = ts.createProgram(['a.ts'], { strict: true, noEmit: true }, host);
-  const sf = program.getSourceFile('a.ts')!;
-  return program
-    .getSemanticDiagnostics(sf)
-    .filter((d) => d.code === 2454)
-    .map((d) => {
-      const at = sf.getLineAndCharacterOfPosition(d.start ?? 0);
-      return `${String(at.line)}:${String(at.character)}`;
-    });
+  return withInMemoryProject(
+    [{ fileName: '/a.ts', text: source }],
+    { strict: true, noEmit: true },
+    ({ program }) =>
+      program
+        .getSemanticDiagnostics('/a.ts')
+        .filter((d) => d.code === 2454)
+        .map(
+          (d) => `${String(d.startPosition?.line ?? 0)}:${String(d.startPosition?.character ?? 0)}`,
+        ),
+  );
 }
 
 describe('a read before an assignment is refused as TypeScript refuses it (Rule 7.6)', () => {

@@ -1,7 +1,7 @@
 // The spelling plan of Proposal 0070 (C1): which names each target cannot spell, the fresh
 // spelling of each, the collision and determinism rules, and the host-owned names.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import type { ConstDecl, FuncDecl, ModuleDecl, StructDecl } from './ir/index.js';
 import { f32T } from './ir/index.js';
 import { fromPortable, toPortable } from './ir/portable.js';

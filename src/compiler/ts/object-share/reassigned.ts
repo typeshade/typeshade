@@ -1,4 +1,14 @@
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type { Expression, Node, SourceFile } from 'typescript/ast';
+import {
+  isBinaryExpression,
+  isCallExpression,
+  isElementAccessExpression,
+  isForOfStatement,
+  isIdentifier,
+  isPropertyAccessExpression,
+  isVariableDeclarationList,
+} from 'typescript/ast/is';
 import { methodWritesThis } from '../object-reference.js';
 import { objectWrites, takesThePlace } from '../object-reference/written.js';
 import { Reader, eachOwn, loopsAround, within } from '../source-types.js';
@@ -6,12 +16,12 @@ import { type Fn, stepsOf, accessorReceiver, eachRunBy } from './uses.js';
 import { bare, fileFunction, writeTargets, writesAnObject } from '../object-reference/places.js';
 
 export interface ReassignedObject {
-  readonly node: ts.Node;
+  readonly node: Node;
   readonly name: string;
   readonly array?: string;
 }
 
-export function reassignedObjects(fn: Fn, sourceFile: ts.SourceFile): ReassignedObject[] {
+export function reassignedObjects(fn: Fn, sourceFile: SourceFile): ReassignedObject[] {
   const cached = REASSIGNED.get(fn);
   if (cached !== undefined) return cached;
   const out: ReassignedObject[] = [];
@@ -19,39 +29,39 @@ export function reassignedObjects(fn: Fn, sourceFile: ts.SourceFile): Reassigned
   const body = fn.body;
   if (body === undefined) return out;
   const reader = new Reader(sourceFile);
-  const candidates: { name: string; scope: ts.Node }[] = [];
+  const candidates: { name: string; scope: Node }[] = [];
   for (const p of fn.parameters) {
-    if (ts.isIdentifier(p.name) && writesAnObject(p.type, sourceFile))
+    if (isIdentifier(p.name) && writesAnObject(p.type, sourceFile))
       candidates.push({ name: p.name.text, scope: body });
   }
   eachOwn(body, (n) => {
-    if (ts.isForOfStatement(n) && ts.isVariableDeclarationList(n.initializer)) {
+    if (isForOfStatement(n) && isVariableDeclarationList(n.initializer)) {
       const d = n.initializer.declarations[0];
-      if (d !== undefined && ts.isIdentifier(d.name) && reader.isObject(d.name))
+      if (d !== undefined && isIdentifier(d.name) && reader.isObject(d.name))
         candidates.push({ name: d.name.text, scope: n.statement });
     }
   });
-  const rootNameOf = (e: ts.Expression): string | undefined => {
+  const rootNameOf = (e: Expression): string | undefined => {
     let at = bare(e);
-    while (ts.isPropertyAccessExpression(at) || ts.isElementAccessExpression(at))
+    while (isPropertyAccessExpression(at) || isElementAccessExpression(at))
       at = bare(at.expression);
-    if (at.kind === ts.SyntaxKind.ThisKeyword) return 'this';
-    return ts.isIdentifier(at) ? at.text : undefined;
+    if (at.kind === SyntaxKind.ThisKeyword) return 'this';
+    return isIdentifier(at) ? at.text : undefined;
   };
   eachOwn(body, (n) => {
-    if (!ts.isForOfStatement(n) || !ts.isVariableDeclarationList(n.initializer)) return;
+    if (!isForOfStatement(n) || !isVariableDeclarationList(n.initializer)) return;
     const d = n.initializer.declarations[0];
     const array = rootNameOf(n.expression);
-    if (d === undefined || !ts.isIdentifier(d.name) || array === undefined) return;
+    if (d === undefined || !isIdentifier(d.name) || array === undefined) return;
     const objects = reader.isObject(d.name);
     const path = stepsOf(n.expression);
-    let replaced: ts.Node | undefined;
-    const scan = (m: ts.Node, at: ts.Node = m): void => {
+    let replaced: Node | undefined;
+    const scan = (m: Node, at: Node = m): void => {
       if (replaced !== undefined) return;
       const receiver = accessorReceiver(m, sourceFile);
       if (receiver !== undefined && rootNameOf(receiver) === array) replaced = at;
       if (at === m) eachRunBy(m, reader, (u) => scan(u, m));
-      if (ts.isBinaryExpression(m) && m.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
+      if (isBinaryExpression(m) && m.operatorToken.kind === SyntaxKind.EqualsToken) {
         for (const target of writeTargets(m)) {
           if (rootNameOf(target) !== array) continue;
           const steps = stepsOf(target);
@@ -64,7 +74,7 @@ export function reassignedObjects(fn: Fn, sourceFile: ts.SourceFile): Reassigned
           if (holder || element) replaced = at;
         }
       }
-      if (ts.isCallExpression(m)) {
+      if (isCallExpression(m)) {
         const callee = fileFunction(m, sourceFile);
         m.arguments.forEach((a, i) => {
           const q = callee?.parameters[i];
@@ -72,14 +82,14 @@ export function reassignedObjects(fn: Fn, sourceFile: ts.SourceFile): Reassigned
             replaced = at;
         });
         if (
-          ts.isPropertyAccessExpression(m.expression) &&
+          isPropertyAccessExpression(m.expression) &&
           rootNameOf(m.expression.expression) === array &&
           methodWritesThis(m.expression.name.text, sourceFile) &&
           (objects || path.length > 0)
         )
           replaced = at;
       }
-      if (at === m) ts.forEachChild(m, (c) => scan(c));
+      if (at === m) m.forEachChild((c) => scan(c));
     };
     scan(n.statement);
     if (replaced !== undefined)

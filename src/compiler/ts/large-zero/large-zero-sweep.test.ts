@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bothTake } from '../../../testing/both-halves.js';
 
 const SHAPES: ReadonlyArray<readonly [string, string, number, number | null]> = [
@@ -18,7 +18,7 @@ const SHAPES: ReadonlyArray<readonly [string, string, number, number | null]> = 
     'classmethod/1/straight/nest/vf',
     '"use typeshade";\ndeclare const n: uniform<i32>;\nclass C { a: array<array<f32, 300>, 300>; constructor() {} get(k: f32): f32 { return this.a[1][2] + k; } }\n\n@fragment export function fs(): vec4<f32> { let s = 0.; const v1 = new C(); s += v1.get(1.);  const t = s; return vec4(t, 0., 0., 1.); }\n@vertex export function vs(): vec4<f32> { let s = 0.; const v1 = new C(); s += v1.get(1.);  const t = s; return vec4(t, 0., 0., 1.); }\n',
     4269,
-    7963,
+    7981,
   ],
   [
     'classmethod/2/straight/nest/frag',
@@ -30,7 +30,7 @@ const SHAPES: ReadonlyArray<readonly [string, string, number, number | null]> = 
     'classmethod/2/straight/nest/vf',
     '"use typeshade";\ndeclare const n: uniform<i32>;\nclass C { a: array<array<f32, 300>, 300>; constructor() {} get(k: f32): f32 { return this.a[1][2] + k; } }\n\n@fragment export function fs(): vec4<f32> { let s = 0.; const v1 = new C(); const v2 = new C(); s += v1.get(1.); s += v2.get(2.);  const t = s; return vec4(t, 0., 0., 1.); }\n@vertex export function vs(): vec4<f32> { let s = 0.; const v1 = new C(); const v2 = new C(); s += v1.get(1.); s += v2.get(2.);  const t = s; return vec4(t, 0., 0., 1.); }\n',
     4341,
-    8027,
+    8055,
   ],
   [
     'classmethod/2/straight/nest/compute',
@@ -48,7 +48,7 @@ const SHAPES: ReadonlyArray<readonly [string, string, number, number | null]> = 
     'classmethod/2/if/nest/vf',
     '"use typeshade";\ndeclare const n: uniform<i32>;\nclass C { a: array<array<f32, 300>, 300>; constructor() {} get(k: f32): f32 { return this.a[1][2] + k; } }\n\n@fragment export function fs(): vec4<f32> { let s = 0.; if (n > 1) { const v1 = new C(); s += v1.get(1.); } else { const v2 = new C(); s += v2.get(2.); }  const t = s; return vec4(t, 0., 0., 1.); }\n@vertex export function vs(): vec4<f32> { let s = 0.; if (n > 1) { const v1 = new C(); s += v1.get(1.); } else { const v2 = new C(); s += v2.get(2.); }  const t = s; return vec4(t, 0., 0., 1.); }\n',
     4413,
-    8223,
+    8251,
   ],
   [
     'classmethod/2/helper/nest/frag',
@@ -72,7 +72,7 @@ const SHAPES: ReadonlyArray<readonly [string, string, number, number | null]> = 
     'classmethod/3/straight/nest/vf',
     '"use typeshade";\ndeclare const n: uniform<i32>;\nclass C { a: array<array<f32, 300>, 300>; constructor() {} get(k: f32): f32 { return this.a[1][2] + k; } }\n\n@fragment export function fs(): vec4<f32> { let s = 0.; const v1 = new C(); const v2 = new C(); const v3 = new C(); s += v1.get(1.); s += v2.get(2.); s += v3.get(3.);  const t = s; return vec4(t, 0., 0., 1.); }\n@vertex export function vs(): vec4<f32> { let s = 0.; const v1 = new C(); const v2 = new C(); const v3 = new C(); s += v1.get(1.); s += v2.get(2.); s += v3.get(3.);  const t = s; return vec4(t, 0., 0., 1.); }\n',
     4395,
-    8079,
+    8109,
   ],
   [
     'classmethod/3/straight/nest/compute',
@@ -90,7 +90,7 @@ const SHAPES: ReadonlyArray<readonly [string, string, number, number | null]> = 
     'classmethod/3/if/nest/vf',
     '"use typeshade";\ndeclare const n: uniform<i32>;\nclass C { a: array<array<f32, 300>, 300>; constructor() {} get(k: f32): f32 { return this.a[1][2] + k; } }\n\n@fragment export function fs(): vec4<f32> { let s = 0.; if (n > 1) { const v1 = new C(); const v2 = new C(); s += v1.get(1.); s += v2.get(2.); } else { const v3 = new C(); s += v3.get(3.); }  const t = s; return vec4(t, 0., 0., 1.); }\n@vertex export function vs(): vec4<f32> { let s = 0.; if (n > 1) { const v1 = new C(); const v2 = new C(); s += v1.get(1.); s += v2.get(2.); } else { const v3 = new C(); s += v3.get(3.); }  const t = s; return vec4(t, 0., 0., 1.); }\n',
     4471,
-    8279,
+    8309,
   ],
   [
     'classmethod/3/helper/nest/frag',

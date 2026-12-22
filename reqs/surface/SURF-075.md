@@ -4,7 +4,7 @@ derived: false
 level: 75
 links:
 - RULE-0401: nBREyZ8OMiZOapVAwVoV3KZvTGWXeAjHPhZPgZ0B9H8=
-- RULE-0821: Hriz2djWrN2JglT8T2dVLof7kG9hpf5sLeEAlmteIMY=
+- RULE-0821: bSPM1IRuY-OhbmeJgkZ3k-pDic_WGCHw2T9vvHxEaoA=
 normative: true
 ref: ''
 reviewed: LSGaG6nWaoEney_88LOePuJ4yywFr8wzO8IHcIOC-u8=

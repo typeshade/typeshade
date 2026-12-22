@@ -1,6 +1,6 @@
 // Verifies: Rule 8.22 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from './compile.js';
 import { hostFace } from './host-face.js';
 import { compileModule } from '../../core/oracle.js';
@@ -568,7 +568,7 @@ describe('the kernel proof gives each loop of the corpus its answer (#350)', () 
     const cpu = compileModule(r.module, { precision: 'f32' });
     const { args, want, result } = entry.run();
     const got = cpu.fns[entry.fn]!(...(args as never[]));
-    expect(args).toEqual(want);
+    expect<unknown>(args).toEqual(want);
     if (result !== undefined) expect(got).toBe(result);
   });
 });

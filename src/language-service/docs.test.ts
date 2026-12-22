@@ -1,5 +1,8 @@
-import ts from 'typescript';
-import { describe, it, expect } from 'vitest';
+import { isIdentifier, isInterfaceDeclaration } from 'typescript/ast/is';
+import type { Declaration } from 'typescript/ast';
+import { getNameOfDeclaration } from 'typescript/ast/utils';
+import { parseSourceFile } from '../compiler/ts/program/source-file.js';
+import { describe, it, expect } from 'bun:test';
 import { SHADE_DTS } from './ambient.js';
 import {
   FUNCTION_DOCS,
@@ -73,13 +76,13 @@ describe('ambient lib JSDoc', () => {
   });
 
   it('MATH_MEMBER_DOCS has a row for every member of MathObject, and for no name it lacks', () => {
-    const source = ts.createSourceFile('shade.d.ts', SHADE_DTS, ts.ScriptTarget.Latest, true);
+    const source = parseSourceFile('shade.d.ts', SHADE_DTS);
     const members = new Set<string>();
     for (const statement of source.statements) {
-      if (!ts.isInterfaceDeclaration(statement) || statement.name.text !== 'MathObject') continue;
+      if (!isInterfaceDeclaration(statement) || statement.name.text !== 'MathObject') continue;
       for (const member of statement.members) {
-        if (member.name !== undefined && ts.isIdentifier(member.name))
-          members.add(member.name.text);
+        const name = getNameOfDeclaration(member as Declaration);
+        if (name !== undefined && isIdentifier(name)) members.add(name.text);
       }
     }
     expect(members.size).toBeGreaterThan(30);

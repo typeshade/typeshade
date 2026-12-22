@@ -1,6 +1,6 @@
 // Verifies: Rule 10.2 (docs/language-design.md; traced in reqs/).
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -132,6 +132,7 @@ describe('X-GIS #1670 — WebGL2 extension profile surface (fail-before)', () =>
       storageTexture: {},
       bgra8unormStorage: { hostFeature: 'bgra8unorm-storage' },
       packed4x8Dot: {},
+      atomicVec2uMinMax: { directive: 'atomic_vec2u_min_max', hostFeature: 'atomic-vec2u-min-max' },
       texture1d: {},
       textureCubeArray: {},
       textureGather: {},

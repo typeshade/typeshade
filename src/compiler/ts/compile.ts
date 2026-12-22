@@ -6,7 +6,8 @@ import { stageOf } from '../../core/ir/nodes.js';
 import { buildGlCompute } from '../../core/passes/gl-compute.js';
 import { isPortableComputeEntry } from '../../core/passes/portable-kernel.js';
 import { determinismReport, type DeterminismEntry } from '../../core/passes/determinism.js';
-import { compileTsSource } from './source-file.js';
+import { compileTsProgram } from './source-file.js';
+import { giveHostNamesToDiagnostics } from './source-file/give-host-names.js';
 import { backendDiagnostic } from './diagnostic.js';
 import { evalEntry } from './eval-entry.js';
 import type { ConsoleLog, ConsoleSink } from '../../core/console.js';
@@ -19,6 +20,11 @@ import { glslLibrary } from './glsl-library.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import type { ResourceDeclaration } from '../../core/sampler-declaration.js';
 import { applyResources } from './resources/check.js';
+import { atomicFallbackNotSupported } from './atomic-fallback.js';
+import { atomicFallback } from '../../core/passes/atomic-fallback.js';
+import { usesAtomicVec2u } from '../../core/passes/required-caps.js';
+import { notInitializedCompile } from './not-initialized-results.js';
+import { unlessNotInitialized } from './program/not-initialized.js';
 
 /**
  * What `compile()` returns. The one rule behind every optional field: shader text and a
@@ -192,6 +198,18 @@ export interface CompileOptions {
    * `BindEntry.samplerState`. The emitted WGSL and GLSL do not change.
    */
   readonly resources?: Readonly<Record<string, ResourceDeclaration>> | undefined;
+  /**
+   * Ask for the form of an `atomic<vec2u>` program that runs on a WebGPU device without the
+   * `atomic-vec2u-min-max` feature (change 0194). Without it, `wgsl` is the native form: it
+   * begins `enable atomic_vec2u_min_max;`, and `reflect()` lists the feature in
+   * `optionalFeatures`. With the option on, `wgsl` is the fallback form: it has no `enable`, holds
+   * each `atomic<vec2u>` as a `vec2<u32>`, appends each `atomicStoreMax` and `atomicStoreMin` to a
+   * request log, and has one resolve entry for each compute entry that stores (`packModule` carries
+   * both forms, and `load` picks one). A module whose fallback is not supported yet (a fragment
+   * entry that stores, an unbounded loop that stores) is one `TS8099` error. A module without the
+   * type compiles as it does without the option.
+   */
+  readonly atomicFallback?: boolean | undefined;
 }
 
 /**
@@ -216,7 +234,18 @@ export interface CompileOptions {
  * default placeholder is not good enough.
  */
 export function compile(source: string, options: CompileOptions = {}): CompileResult {
-  const r = compileTsSource(source, {
+  return unlessNotInitialized(
+    () => compileReady(source, options),
+    (error) => notInitializedCompile(error, options.fileName),
+  );
+}
+
+function compileReady(source: string, options: CompileOptions): CompileResult {
+  const {
+    result: r,
+    hostName,
+    sourceFile,
+  } = compileTsProgram(source, {
     fileName: options.fileName,
     ...(options.deprecations === true ? { deprecations: true } : {}),
     ...(options.readDocument ? { readDocument: options.readDocument } : {}),
@@ -233,9 +262,18 @@ export function compile(source: string, options: CompileOptions = {}): CompileRe
   };
   const diagnostics = [...r.diagnostics];
   if (options.resources !== undefined && !diagnostics.some((d) => d.category === 'error')) {
-    const applied = applyResources(r.sourceFile, module, options.resources);
+    const applied = applyResources(sourceFile, module, options.resources);
     module = applied.module;
     diagnostics.push(...applied.diagnostics);
+  }
+  let fallback: ModuleDecl | undefined;
+  if (options.atomicFallback === true && usesAtomicVec2u(module)) {
+    const made = atomicFallback(module);
+    if ('none' in made) diagnostics.push(atomicFallbackNotSupported(sourceFile, made.none));
+    else {
+      inheritSpellings(made.module, module);
+      fallback = made.module;
+    }
   }
   const firstError = (): TsCompilerDiagnostic | undefined =>
     diagnostics.find((d) => d.category === 'error');
@@ -246,17 +284,17 @@ export function compile(source: string, options: CompileOptions = {}): CompileRe
   if (!firstError()) {
     try {
       if (options.console === 'gpu') {
-        const recorded = consoleBuffer(module);
+        const recorded = consoleBuffer(fallback ?? module);
         inheritSpellings(recorded.module, module);
         consoleLog = recorded.log;
         for (const n of recorded.notRecorded)
-          diagnostics.push(notRecordedDiagnostic(n, r.sourceFile.fileName));
+          diagnostics.push(notRecordedDiagnostic(n, sourceFile.fileName));
         wgsl = emitModule(recorded.module);
       } else {
-        wgsl = r.wgsl ?? emitModule(module);
+        wgsl = fallback !== undefined ? emitModule(fallback) : (r.wgsl ?? emitModule(module));
       }
     } catch (e) {
-      diagnostics.push(backendDiagnostic(r.sourceFile, e));
+      diagnostics.push(backendDiagnostic(sourceFile, e));
     }
   }
   if (wgsl !== undefined) {
@@ -264,15 +302,15 @@ export function compile(source: string, options: CompileOptions = {}): CompileRe
     try {
       glsl = emitGlslStages(hasRenderEntry ? renderPart(module) : module);
     } catch (e) {
-      if (hasRenderEntry) diagnostics.push(backendDiagnostic(r.sourceFile, e, 'warning'));
+      if (hasRenderEntry) diagnostics.push(backendDiagnostic(sourceFile, e, 'warning'));
     }
     if (glsl !== undefined && !module.funcs.some((f) => stageOf(f) !== undefined)) {
       try {
         const lib = glslLibrary(module);
         if ('library' in lib) glsl = { ...glsl, library: lib.library };
-        else diagnostics.push(backendDiagnostic(r.sourceFile, new Error(lib.refusal), 'warning'));
+        else diagnostics.push(backendDiagnostic(sourceFile, new Error(lib.refusal), 'warning'));
       } catch (e) {
-        diagnostics.push(backendDiagnostic(r.sourceFile, e, 'warning'));
+        diagnostics.push(backendDiagnostic(sourceFile, e, 'warning'));
       }
     }
     if (hasRenderEntry) {
@@ -284,7 +322,7 @@ export function compile(source: string, options: CompileOptions = {}): CompileRe
           const why = e instanceof Error ? e.message : String(e);
           diagnostics.push(
             backendDiagnostic(
-              r.sourceFile,
+              sourceFile,
               new Error(`compute entry '${f.name}' has no WebGL2 pass program: ${why}`),
               'warning',
             ),
@@ -294,6 +332,7 @@ export function compile(source: string, options: CompileOptions = {}): CompileRe
     }
   }
 
+  giveHostNamesToDiagnostics(diagnostics, sourceFile.fileName, hostName);
   return {
     diagnostics,
     module,

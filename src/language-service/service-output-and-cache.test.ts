@@ -1,6 +1,6 @@
 // Verifies: Rule 6.7, Rule 7.1
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import {
   createTypeshadeLanguageService,
   createTypeshadeLanguageServiceWith,
@@ -45,7 +45,7 @@ describe('getCompiledOutput', () => {
     const direct = compileTsSource(HELLO, { fileName: 'hello.ts' });
     expect(output).toBeDefined();
     expect(output!.diagnostics).toEqual([]);
-    expect(output!.text).toBe(direct.wgsl);
+    expect<unknown>(output!.text).toBe(direct.wgsl);
     expect(output!.text.length).toBeGreaterThan(0);
   });
 
@@ -84,8 +84,8 @@ describe('getCompiledOutput', () => {
   });
 
   it('emits nothing for an error the front end places in a file the program does not hold', () => {
-    const service = createTypeshadeLanguageServiceWith({}, (sourceFile, imports) => {
-      const analysis = analyzeSourceFile(sourceFile, imports);
+    const service = createTypeshadeLanguageServiceWith({}, (...seam) => {
+      const analysis = analyzeSourceFile(...seam);
       const elsewhere = {
         message: 'A mistake in a file the program does not hold.',
         fileName: '/not-in-the-program.ts',
@@ -98,7 +98,10 @@ describe('getCompiledOutput', () => {
         start: 0,
         length: 1,
       };
-      return { ...analysis, diagnostics: [...analysis.diagnostics, elsewhere] };
+      return {
+        ...analysis,
+        result: { ...analysis.result, diagnostics: [...analysis.result.diagnostics, elsewhere] },
+      };
     });
     service.openDocument('hello.ts', HELLO);
     expect(service.getDiagnostics('hello.ts')).toEqual([]);
@@ -118,8 +121,8 @@ describe('getCompiledOutput', () => {
     const start = lib.indexOf('pick');
     const service = createTypeshadeLanguageServiceWith(
       { readDocument: (uri) => (uri === '/lib.ts' ? lib : undefined) },
-      (sourceFile, imports) => {
-        const analysis = analyzeSourceFile(sourceFile, imports);
+      (...seam) => {
+        const analysis = analyzeSourceFile(...seam);
         const warning = {
           message: 'A warning in the imported file.',
           fileName: '/lib.ts',
@@ -132,7 +135,10 @@ describe('getCompiledOutput', () => {
           start,
           length: 4,
         };
-        return { ...analysis, diagnostics: [...analysis.diagnostics, warning] };
+        return {
+          ...analysis,
+          result: { ...analysis.result, diagnostics: [...analysis.result.diagnostics, warning] },
+        };
       },
     );
     service.openDocument('/main.ts', main);

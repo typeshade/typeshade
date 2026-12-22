@@ -17,17 +17,21 @@
 //
 // THE INSTRUMENT IS PROVEN FIRST (AGENTS.md#gate-discipline): the both-halves check is run on a
 // declaration that says `number` where the compiler says `u32`, and must name it.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SHADE_DTS } from '../../language-service/ambient.js';
 import { ATOMIC_INTRINSICS, BARRIER_INTRINSICS } from '../intrinsics.js';
 import { rowTypes } from '../builtins/row-types.js';
-import { NOT_WGSL, claimOf as claimOfRow, familyOf, type Claim } from '../builtins/overlay.js';
-import { COREDEF } from '../builtins/coredef.js';
+import {
+  NOT_WGSL,
+  OVERLAID_COREDEF,
+  claimOf as claimOfRow,
+  familyOf,
+  type Claim,
+} from '../builtins/overlay.js';
 import type { CoreDefRow } from '../builtins/coredef-types.js';
-import ts from 'typescript';
 import {
   compilerReadings,
   disagreement,
@@ -39,7 +43,7 @@ import {
 } from '../../testing/coredef-witness.js';
 
 const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), 'fixtures');
-const fixture = COREDEF;
+const fixture = OVERLAID_COREDEF;
 const textures = JSON.parse(readFileSync(join(FIXTURES, 'coredef-textures.json'), 'utf8')) as {
   sha256: string;
   rows: { fn: string; params: { type: string }[]; ret: string }[];
@@ -156,7 +160,7 @@ describe('the IR tables of the atomics and barriers are the rows of core.def (00
           return [r.name, { arity: r.params.length, returns }];
         }),
     );
-    expect({ ...ATOMIC_INTRINSICS }).toEqual(fromRows);
+    expect<unknown>({ ...ATOMIC_INTRINSICS }).toEqual(fromRows);
   });
 
   it('lists every row that takes nothing and returns nothing as a barrier', () => {
@@ -243,10 +247,9 @@ describe('the value constructors and conversions are read by both halves as core
   it('holds every instance over scalars and vectors to both halves', () => {
     // A floor: 33 rows and 92 instances when this was written.
     expect(instances.length).toBeGreaterThanOrEqual(90);
-    const registry = ts.createDocumentRegistry();
     const parted = instances.flatMap((inst) => {
       const { text, call } = witness(inst);
-      const { compiler, editor } = readCall(text, call, SHADE_DTS, registry);
+      const { compiler, editor } = readCall(text, call, SHADE_DTS);
       const at = `${inst.row.kind} ${spelled(inst.ret)}(${inst.params.map(spellWitnessable).join(', ')})`;
       const expected = spellWitnessable(inst.ret);
       if (!compiler.accepts) return [`${at}: the compiler reports ${compiler.errors[0] ?? '?'}`];

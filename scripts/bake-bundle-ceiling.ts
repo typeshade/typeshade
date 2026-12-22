@@ -80,7 +80,13 @@ const main = (): number => {
   }
   const budgets = JSON.parse(readFileSync(BUDGET_PATH, 'utf8')) as Record<string, unknown>;
   const measured = parseGateOutput(
-    run('bun', ['scripts/bundle-boundary.ts']),
+    run('node', [
+      '--experimental-transform-types',
+      '--disable-warning=ExperimentalWarning',
+      '--import',
+      './scripts/node/register.mjs',
+      'scripts/bundle-boundary.ts',
+    ]),
     Object.keys(budgets),
   );
   const before = (
@@ -95,7 +101,7 @@ const main = (): number => {
     ceilings,
   };
   writeFileSync(CEILING_PATH, `${JSON.stringify(next, null, 2)}\n`);
-  run('bunx', ['prettier', '--write', CEILING_PATH]);
+  run('bun', ['fmt', '--no-script', CEILING_PATH]);
   for (const name of Object.keys(ceilings)) {
     const old = flat(before[name]);
     flat(ceilings[name]).forEach(([key, value], i) =>

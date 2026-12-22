@@ -4,7 +4,7 @@
 // Verifies: Rule 3.2, Rule 9.5 (docs/language-design.md; traced in reqs/).
 
 import { keepHelpers } from '../testing/keep-helpers.js';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from '../../compiler/ts/compile.js';
 import { isValueConstructor } from '../../compiler/ts/lower/constructors.js';
 import type { Expr, ModuleDecl, Stmt } from '../ir/index.js';

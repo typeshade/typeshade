@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { evalEntry } from './eval-entry.js';
 import { vec4fT, u32T, f32T, structT } from '../../core/ir/types.js';
 import type { Expr, ModuleDecl } from '../../core/ir/nodes.js';

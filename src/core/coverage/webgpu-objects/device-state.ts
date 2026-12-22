@@ -6,9 +6,9 @@ export const DEVICE_STATE_ROWS: readonly Row[] = [
     kind: 'WebGPU interface member',
     name: '`GPUDevice.addEventListener()`',
     covers: ['GPUDevice.addEventListener'],
-    evidence: 'src/runtime/runtime.ts#SubmitResult|Runtime.info',
+    evidence: 'src/runtime/runtime.ts#SubmitResult; src/runtime/device/types.ts#Device.info',
     webgpu: andGap(
-      raw('Runtime.device', 'rt.device'),
+      raw('Device.native', 'device.native'),
       8,
       'no typed surface reports a device event',
       639,
@@ -20,9 +20,9 @@ export const DEVICE_STATE_ROWS: readonly Row[] = [
     kind: 'WebGPU interface member',
     name: '`GPUDevice.removeEventListener()`',
     covers: ['GPUDevice.removeEventListener'],
-    evidence: 'src/runtime/runtime.ts#SubmitResult|Runtime.info',
+    evidence: 'src/runtime/runtime.ts#SubmitResult; src/runtime/device/types.ts#Device.info',
     webgpu: andGap(
-      raw('Runtime.device', 'rt.device'),
+      raw('Device.native', 'device.native'),
       8,
       'no typed surface reports a device event',
       639,
@@ -34,7 +34,7 @@ export const DEVICE_STATE_ROWS: readonly Row[] = [
     kind: 'WebGPU interface member',
     name: '`GPUDevice.features`',
     covers: ['GPUDevice.features'],
-    evidence: 'src/runtime/runtime/request-own-device.ts#requestOwnDevice~"requiredFeatures"',
+    evidence: 'src/core/host-entry/request-device.ts#requestCallDevice~"requiredFeatures"',
     webgpu: andGap(
       typed(
         'src/runtime/runtime.test.ts',
@@ -64,8 +64,8 @@ export const DEVICE_STATE_ROWS: readonly Row[] = [
     kind: 'WebGPU interface member',
     name: '`GPUDevice.adapterInfo`',
     covers: ['GPUDevice.adapterInfo'],
-    evidence: 'src/runtime/runtime.ts#SubmitResult|Runtime.info',
-    webgpu: andGap(raw('Runtime.device'), 8, 'no typed surface reports adapter info', 639),
+    evidence: 'src/runtime/runtime.ts#SubmitResult; src/runtime/device/types.ts#Device.info',
+    webgpu: andGap(raw('Device.native'), 8, 'no typed surface reports adapter info', 639),
     webgl2: na('the GPUDevice object; WebGL2 has no GPUDevice'),
   },
   {
@@ -83,15 +83,15 @@ export const DEVICE_STATE_ROWS: readonly Row[] = [
     kind: 'WebGPU interface member',
     name: '`GPUDevice.destroy()`',
     covers: ['GPUDevice.destroy'],
-    evidence: 'src/runtime/runtime.ts#Runtime; src/rhi/webgl2.ts#GlDevice.destroy',
+    evidence: 'src/runtime/device.ts#Device; src/rhi/webgl2.ts#GlDevice.destroy',
     webgpu: gap(
       15,
-      "typed in code; no test reads it on this target (Rule 11.18): no test observes the device destroyed or a host device left alone; rt.destroy() releases what the runtime made and never the host's device",
+      "typed in code; no test reads it on this target (Rule 11.18): no test observes the device destroyed or a host device left alone; device.dispose() releases what the runtime made and never the host's device",
       645,
     ),
     webgl2: gap(
       15,
-      "typed in code; no test reads it on this target (Rule 11.18): no test calls isContextLost after rt.destroy(); rt.destroy() releases what the runtime made and never the host's device",
+      "typed in code; no test reads it on this target (Rule 11.18): no test calls isContextLost after device.dispose(); device.dispose() releases what the runtime made and never the host's device",
       645,
     ),
   },

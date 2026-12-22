@@ -2,14 +2,15 @@
 // Verifies: Rule 8.21 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 11.7 (docs/language-design.md; traced in reqs/).
 
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import ts from 'typescript';
+import { ScriptTarget } from 'typescript/ast';
+import { ModuleKind, ModuleResolutionKind } from 'typescript/sync';
 import { hostFace, type HostExport } from './host-face.js';
-import { tscDiagnostics } from '../../core/testing/tsc-diagnostics.js';
+import { tscDiagnostics } from '../../testing/tsc-diagnostics.js';
 import { compile } from './compile.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 import { array } from '../../runtime.js';
@@ -177,18 +178,18 @@ function pick(t: texture_2d<f32>, s: sampler, uv: vec2): vec4 { return textureSa
   });
 });
 
-async function hostErrors(source: string, app: string): Promise<string[]> {
+function hostErrors(source: string, app: string): string[] {
   const dir = tempDir();
   const f = face(source);
   writeFileSync(join(dir, 'm.shade.ts'), source);
   writeFileSync(join(dir, 'm.shade.typeshade.ts'), f.view);
   writeFileSync(join(dir, 'app.ts'), app);
-  const diagnostics = await tscDiagnostics([join(dir, 'app.ts')], {
+  const diagnostics = tscDiagnostics([join(dir, 'app.ts')], {
     strict: true,
     noEmit: true,
-    target: ts.ScriptTarget.ES2022,
-    module: ts.ModuleKind.ESNext,
-    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    target: ScriptTarget.ES2022,
+    module: ModuleKind.ESNext,
+    moduleResolution: ModuleResolutionKind.Bundler,
     allowImportingTsExtensions: true,
     moduleSuffixes: ['.typeshade', ''],
     lib: ['lib.es2022.d.ts', 'lib.dom.d.ts'],
@@ -204,15 +205,15 @@ describe('the host view of a draw', () => {
     );
   });
 
-  it('type-checks a draw with plain tsc, and a misspelled binding at the host line', async () => {
+  it('type-checks a draw with plain tsc, and a misspelled binding at the host line', () => {
     const draw = (bindings: string): string =>
       `import { fs } from './m.shade.ts';\nconst c = document.createElement('canvas');\nexport const p: Promise<void> = fs(c, ${bindings});\n`;
-    expect(await hostErrors(PLASMA, draw('{ frame: { time: 1, scale: 0.02 } }'))).toEqual([]);
-    expect(await hostErrors(PLASMA, draw('{ frame: { time: 1, scael: 0.02 } }'))).toEqual([
+    expect(hostErrors(PLASMA, draw('{ frame: { time: 1, scale: 0.02 } }'))).toEqual([]);
+    expect(hostErrors(PLASMA, draw('{ frame: { time: 1, scael: 0.02 } }'))).toEqual([
       'app.ts TS2561',
     ]);
     expect(
-      await hostErrors(
+      hostErrors(
         PLASMA,
         `import { fs } from './m.shade.ts';\nfs({}, { frame: { time: 1, scale: 1 } });\n`,
       ),

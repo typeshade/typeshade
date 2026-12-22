@@ -1,22 +1,25 @@
-import type ts from 'typescript';
+import type { SourceFile } from 'typescript/ast';
 import type { FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { irNameOf, type LoweringScope } from '../context.js';
 import { classFunctionOf } from '../lower/class-methods/model.js';
 import { selfRef } from '../lower/class-methods/member-lookup.js';
 import { noteCelled } from '../function-values/cells/registry.js';
 import { literalClassByName } from './registry.js';
+import { withOuterNames } from '../lower/local-functions/block-names.js';
 
 export function literalCapturePrologue(
   stub: FuncDecl,
   scope: LoweringScope,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
 ): Stmt[] {
   const cf = classFunctionOf(stub);
   if (cf?.receiver === undefined || cf.kind !== 'method') return [];
   const literal = literalClassByName(sourceFile, cf.struct.decl.name);
   if (literal === undefined) return [];
   const out: Stmt[] = [];
-  if (literal.localFunctions !== undefined) scope.setLocalFunctions(literal.localFunctions);
+  if (literal.localFunctions !== undefined) {
+    scope.setLocalFunctions(withOuterNames(scope.localFunctions(), literal.localFunctions));
+  }
   for (const c of literal.captures) {
     const type = literal.fields.find((f) => f.name === c.field)!.type;
     if (scope.hasInCurrent(c.name)) continue;
@@ -24,8 +27,13 @@ export function literalCapturePrologue(
       kind: 'local',
       name: c.name,
       type: c.cell ?? type,
-      mutable: c.cell !== undefined,
+      mutable: c.cell !== undefined && c.cellOfConst === undefined,
     });
+    if (c.cellOfConst?.writableThrough === true) {
+      (stored as { toVar?: () => void }).toVar = (): void => {
+        (stored as { mutable: boolean }).mutable = true;
+      };
+    }
     scope.bindDeclaration(c.decl, stored);
     if (c.cell !== undefined) {
       noteCelled(stub.name, {

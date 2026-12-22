@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { lint, applyFixes } from '../engine.js';
 import { module, fn, f32T, f32 } from '../../../ir/index.js';
 import { noSelfAssign } from './no-self-assign.js';

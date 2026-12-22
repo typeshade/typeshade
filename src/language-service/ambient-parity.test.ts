@@ -1,7 +1,19 @@
 // Verifies: Rule 12.7, Rule 2.1, Rule 7.10 (docs/language-design.md; traced in reqs/).
 
-import ts from 'typescript';
-import { describe, it, expect } from 'vitest';
+import { SyntaxKind } from 'typescript/ast';
+import type { Node } from 'typescript/ast';
+import {
+  isClassDeclaration,
+  isEnumDeclaration,
+  isFunctionDeclaration,
+  isIdentifier,
+  isInterfaceDeclaration,
+  isTypeAliasDeclaration,
+  isTypeOperatorNode,
+  isVariableStatement,
+} from 'typescript/ast/is';
+import { parseSourceFile } from '../compiler/ts/program/source-file.js';
+import { describe, it, expect } from 'bun:test';
 import { createTypeshadeLanguageService } from './service.js';
 import { ROWS_FIRST } from './ambient-parity-rows-first.js';
 import { ROWS_SECOND } from './ambient-parity-rows-second.js';
@@ -68,19 +80,19 @@ describe('the ambient library declares what the compiler lowers, no wider and no
 
 describe('every type the library declares is a name the compiler knows is declared', () => {
   const declared = (): string[] => {
-    const sf = ts.createSourceFile('shade.d.ts', SHADE_DTS, ts.ScriptTarget.Latest, true);
+    const sf = parseSourceFile('shade.d.ts', SHADE_DTS);
     const out: string[] = [];
-    const walk = (n: ts.Node): void => {
+    const walk = (n: Node): void => {
       if (
-        (ts.isInterfaceDeclaration(n) ||
-          ts.isTypeAliasDeclaration(n) ||
-          ts.isClassDeclaration(n) ||
-          ts.isEnumDeclaration(n)) &&
+        (isInterfaceDeclaration(n) ||
+          isTypeAliasDeclaration(n) ||
+          isClassDeclaration(n) ||
+          isEnumDeclaration(n)) &&
         n.name !== undefined
       ) {
         out.push(n.name.text);
       }
-      ts.forEachChild(n, walk);
+      n.forEachChild(walk);
     };
     walk(sf);
     return [...new Set(out)].sort();
@@ -95,17 +107,17 @@ describe('every type the library declares is a name the compiler knows is declar
 
 describe('every value the library declares is a name the compiler knows is declared', () => {
   const declared = (): string[] => {
-    const sf = ts.createSourceFile('shade.d.ts', SHADE_DTS, ts.ScriptTarget.Latest, true);
+    const sf = parseSourceFile('shade.d.ts', SHADE_DTS);
     const out: string[] = [];
     for (const st of sf.statements) {
-      if (ts.isFunctionDeclaration(st) && st.name !== undefined) out.push(st.name.text);
-      if (!ts.isVariableStatement(st)) continue;
+      if (isFunctionDeclaration(st) && st.name !== undefined) out.push(st.name.text);
+      if (!isVariableStatement(st)) continue;
       for (const d of st.declarationList.declarations) {
         const brand =
           d.type !== undefined &&
-          ts.isTypeOperatorNode(d.type) &&
-          d.type.operator === ts.SyntaxKind.UniqueKeyword;
-        if (ts.isIdentifier(d.name) && !brand) out.push(d.name.text);
+          isTypeOperatorNode(d.type) &&
+          d.type.operator === SyntaxKind.UniqueKeyword;
+        if (isIdentifier(d.name) && !brand) out.push(d.name.text);
       }
     }
     return [...new Set(out)].sort();

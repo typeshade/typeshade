@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from './compile.js';
 import { compileTsSource, type CompileTsSourceOptions } from './source-file.js';
 
@@ -12,7 +12,6 @@ const OPTIONS_READ_AS_ABSENT: CompileTsSourceOptions = {
   fileName: undefined,
   requireDirective: undefined,
   emit: undefined,
-  sourceFile: undefined,
   deprecations: undefined,
   checkReservedNames: undefined,
   readDocument: undefined,

@@ -3,11 +3,11 @@ active: true
 derived: false
 level: 71
 links:
-- RULE-0702: 6Uyi-hi9WG1tu7ax9gh2n6Q-f8q302HzylDMEN84kKI=
+- RULE-0702: U_DQCOkMqfC4hVMeydNae8lOsMhNvfL4MCeStWSVOUs=
 - RULE-0829: z1TM0by1m8PryDB3Fh2NiwSvFRAmZXBInF74a9s1LoM=
-- RULE-1107: dZkOFY1PqHcWcIz8CRW1x7rz-JSnk6CJ7cOUTXegpx4=
-- RULE-1108: 0Ozh7IMDhSeRyRJ-vK4l1PNPB7n2YIbdtbJVn0ipQf4=
-- RULE-1113: 2WEaTRRqbajs3J1GMXfDTPonm2At20cmg51byWh57Ng=
+- RULE-1107: F_LQQueS1RRIYetkEVqLIIRvBO2bvue4VnTUAydQ9_Q=
+- RULE-1108: jX04TXB5uYjyhSHtFnf54cRxCPhUipI8WaQDJsXyPOA=
+- RULE-1113: -ksl3jLLr17OpZXa212Oec8npU9t8-rcRnNBPs5f3Tw=
 normative: true
 ref: ''
 reviewed: WsDz6gXbA24cA4cESUO9jC65eVXSedc2UVlMZnLiyVc=

@@ -1,8 +1,8 @@
 // Verifies: Rule 3.9 (docs/language-design.md; traced in reqs/).
-import { describe, expect, it } from 'vitest';
-import ts from 'typescript';
+import { describe, expect, it } from 'bun:test';
 import { compile } from './compile.js';
 import { linkProgram } from './link.js';
+import { bothHalves } from '../../testing/both-halves.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 
 const D = '"use typeshade";\n';
@@ -83,7 +83,6 @@ describe('the retention boundary', () => {
     ['empty-statement', '; export * from "./new/k.shade.ts";'],
     ['extra-directive', '"use strict"; export * from "./new/k.shade.ts";'],
     ['attributes', 'export * from "./new/k.shade.ts" with { type: "json" };'],
-    ['assertions', 'export * from "./new/k.shade.ts" assert { type: "json" };'],
     [
       'selected-import',
       'import { answer } from "./k.shade.ts"; export function get(): f32 { return answer(); }',
@@ -105,24 +104,24 @@ describe('the retention boundary', () => {
     if (_name === 'empty-statement') {
       const service = createTypeshadeLanguageService({ readDocument: (name) => files[name] });
       service.openDocument(file, files[file]!);
-      expect(result.diagnostics.map((d) => [d.code, d.message])).toEqual(
+      expect<unknown>(result.diagnostics.map((d) => [d.code, d.message])).toEqual(
         service.getDiagnostics(file).map((d) => [d.code, d.message]),
       );
       expect(result.diagnostics.map((d) => d.code)).toEqual(['TS8014']);
       service.closeDocument(file);
-    } else if (_name === 'attributes' || _name === 'assertions') {
-      const service = createTypeshadeLanguageService({ readDocument: (name) => files[name] });
-      service.openDocument(file, files[file]!);
-      expect(result.diagnostics).toEqual([]);
-      const expected: [number, string][] = [[2318, "Cannot find global type 'ImportAttributes'."]];
-      if (_name === 'assertions' && ts.versionMajorMinor.startsWith('6.'))
-        expected.push([
-          2880,
-          "Import assertions have been replaced by import attributes. Use 'with' instead of 'assert'.",
-        ]);
-      expect(service.getDiagnostics(file).map((d) => [d.code, d.message])).toEqual(expected);
-      service.closeDocument(file);
     } else checked(files, file);
+  });
+
+  it('refuses an import assertion, which TypeScript 7.1 no longer parses', () => {
+    const body = D + 'export * from "./new/k.shade.ts" assert { type: "json" };';
+    const sentence =
+      "Import assertions have been replaced by import attributes. Use 'with' instead of 'assert'.";
+    const halves = bothHalves(body, {
+      fileName: '/project/control.shade.ts',
+      compile: { readDocument: (name) => aliases(SIMPLE)[name] },
+    });
+    expect(halves.compiler).toEqual([`typeshade TS8030: ${sentence}`]);
+    expect(halves.editor).toEqual([`typescript 2880: ${sentence}`]);
   });
 
   it('ignores comments and optional terminators, but keeps a mixed terminal whole', () => {
@@ -261,7 +260,7 @@ export function fromDependency(): f32 { return helper(); }
     expect(direct.module.bindings.map((b) => [b.name, b.group, b.binding])).toEqual([
       ['unused', 0, 0],
       ['explicit', 1, 4],
-      ['live', 0, 5],
+      ['live', 0, 1],
     ]);
     expect(direct.module.funcs.map((f) => f.name)).toEqual(
       expect.arrayContaining(['helper', 'dep_helper', 'hidden', 'fs']),
@@ -340,7 +339,7 @@ export function answer(x: f32): f32 { return min(x) + helper(x); }`,
         ).toEqual(['ok']);
       }
       const editor = service.getDiagnostics(TARGET);
-      expect(editor.map((d) => [d.code, d.message])).toEqual(
+      expect<unknown>(editor.map((d) => [d.code, d.message])).toEqual(
         direct.diagnostics.map((d) => [d.code, d.message]),
       );
       expect(editor[0]!.range.start).toEqual({

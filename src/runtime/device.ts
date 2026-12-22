@@ -27,10 +27,10 @@ import {
   type ZeroedElement,
 } from '../core/resident.js';
 import { ownerInUse, textureOwners } from '../core/owner.js';
-import { TIERS, tierNames, type Tier } from '../core/tiers.js';
-import type { Sampler, SamplerOptions, Texture, TextureOptions } from './resources.js';
+import { BUILT_TIERS, TIERS, inBuild, tierNames, tiersLeftOut, type Tier } from '../core/tiers.js';
+import type { Sampler, SamplerSource, Texture, TextureOptions } from './resources.js';
 import type { Pack, PackBindings } from '../core/manifest-types.js';
-import type { Frame, LoadOptions, Runtime } from './runtime.js';
+import type { Frame, LoadOptions, ProgramRuntime } from './runtime.js';
 import type { Program } from './program.js';
 import { checkKey, chunkOf } from './device/chunk-option.js';
 import { chunkedPlan } from './device/chunk-plan.js';
@@ -44,7 +44,6 @@ import { checkTextureOptions, kernelOnlyTexture } from './device/texture-options
 import {
   checkCompressedTexture,
   compressionOf,
-  madeOnDevice,
   type CompressionReport,
 } from './device/texture-compression.js';
 import {
@@ -59,6 +58,7 @@ import { fitChunk, type ChunkRate } from './chunk.js';
 import { FreePool } from './free-pool.js';
 import { defaultDevice, endUse, pushUse } from './default-device.js';
 import { isWebGl2 } from './runtime/is-webgl2.js';
+import { ownerGpus } from './device-owners.js';
 
 export type { ChunkRate } from './chunk.js';
 
@@ -109,7 +109,7 @@ class DeviceImpl implements Device {
     poolBytes: number,
     fp64Flavor: 'auto' | Fp64Flavor,
     timeBudgetMs: number,
-    makeRuntime: () => Runtime,
+    makeRuntime: () => ProgramRuntime,
     subgroups: SubgroupObservation | null = null,
     host: WebGL2RenderingContext | null = null,
   ) {
@@ -144,6 +144,7 @@ class DeviceImpl implements Device {
       releaseScratch: (state: ZeroedState) => this.#releaseScratch(state),
       result: (state: ResidentArrayState) => this.#result(state),
     });
+    if (gpu !== null) ownerGpus.set(this.owner, gpu);
   }
 
   get statistics(): DeviceStatistics {
@@ -229,12 +230,12 @@ class DeviceImpl implements Device {
       textureOwners.set(memory, this.owner);
       return memory as unknown as Texture;
     }
-    const texture = madeOnDevice(options, () => this.#frames.texture(options));
+    const texture = this.#frames.texture(options);
     textureOwners.set(texture, this.owner);
     return texture;
   }
 
-  sampler(options?: SamplerOptions | object): Sampler {
+  sampler(options?: SamplerSource): Sampler {
     this.#usable('sampler()');
     return this.#frames.sampler(options);
   }
@@ -468,14 +469,14 @@ ownerInUse.of = () => {
 
 /**
  * Open the owner of a host's kernel calls (change 0071): on the first tier of `prefer` that opens,
- * on a `GPUDevice` the host already has, or on the device of a program runtime. The device's
+ * on a `GPUDevice` or WebGL2 context the host already has. The device's
  * `array()` makes the `Buffer`s its calls take, `fuse()` runs a body's calls as one plan
  * on it, and `dispose()` frees what it made. Two devices in one context are independent, and the
  * process-global `configure()`, `array()` and `fuse()` describe the default owner as before.
  *
  * Exported from `typeshade` and `typeshade/runtime`.
  *
- * @param options - `prefer`, `device` or `runtime`, one of them; instance-local WebGPU `limits`
+ * @param options - `prefer` or `device`, one of them; instance-local WebGPU `limits`
  *   and `features`; `poolBytes`, `fp64Flavor` and
  *   `timeBudgetMs`, the time one chunk of a long kernel may take (change 0074). Omitted
  *   `fp64Flavor` means `'auto'`, resolved from this device without requesting an unrelated adapter.
@@ -486,23 +487,15 @@ ownerInUse.of = () => {
  */
 export async function createDevice(options: DeviceOptions = {}): Promise<Device> {
   const { frames, request, poolBytes, timeBudgetMs, fp64Flavor } = readSettings(options);
-  if (
-    options.subgroups !== undefined &&
-    options.subgroups !== 'auto' &&
-    options.subgroups !== 'off'
-  )
-    throw new TypeError(
-      `createDevice({ subgroups }): ${JSON.stringify(options.subgroups)} is not a setting; the choices are 'auto' and 'off'.`,
-    );
   const onHost = (
     gpu: GpuDevice | null,
-    run: () => Runtime,
+    run: () => ProgramRuntime,
     observed: SubgroupObservation | null,
     host: WebGL2RenderingContext | null = null,
   ): Device =>
     new DeviceImpl(
       gpu === null ? 'webgl2' : 'webgpu',
-      gpu === null ? HOST_GL_TIERS : TIERS,
+      gpu === null ? HOST_GL_TIERS : BUILT_TIERS,
       [],
       gpu,
       false,
@@ -527,28 +520,6 @@ export async function createDevice(options: DeviceOptions = {}): Promise<Device>
       await probe(options.device as GpuDevice),
     );
   }
-  if (options.runtime !== undefined) {
-    const rt = options.runtime;
-    if (
-      typeof rt !== 'object' ||
-      rt === null ||
-      typeof rt.device !== 'object' ||
-      rt.device === null
-    )
-      throw new TypeError(
-        'createDevice({ runtime }): runtime takes a runtime from createRuntime().',
-      );
-    if (rt.tier === 'webgl2' || isWebGl2(rt.device))
-      throw new TypeError(
-        'createDevice({ runtime }): runtime takes a WebGPU runtime; on WebGL2 the calls use a context of their own.',
-      );
-    checkCapabilities(rt.device as GpuDevice, request);
-    return onHost(
-      rt.device as GpuDevice,
-      webgpuRuntime(rt.device, frames),
-      await probe(rt.device as GpuDevice),
-    );
-  }
   const prefer = options.prefer ?? TIERS;
   if (!Array.isArray(prefer) || prefer.length === 0)
     throw new TypeError('createDevice(): prefer takes a non-empty list of tiers.');
@@ -559,9 +530,9 @@ export async function createDevice(options: DeviceOptions = {}): Promise<Device>
       );
   if (new Set(prefer).size !== prefer.length)
     throw new TypeError('createDevice(): prefer names a tier twice.');
-  const skipped: SkippedTier[] = [];
-  for (const [i, tier] of prefer.entries()) {
-    const tiers = prefer.slice(i);
+  const skipped: SkippedTier[] = tiersLeftOut(prefer);
+  for (const [i, tier] of inBuild(prefer).entries()) {
+    const tiers = inBuild(prefer).slice(i);
     if (tier === 'webgpu') {
       let d: GpuDevice | null;
       try {
@@ -609,7 +580,7 @@ export async function createDevice(options: DeviceOptions = {}): Promise<Device>
         poolBytes,
         fp64Flavor,
         timeBudgetMs,
-        cpuRuntime(frames),
+        await cpuRuntime(frames),
       );
   }
   throw new Error(

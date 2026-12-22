@@ -1,6 +1,6 @@
 // Verifies: Rule 6.6, Rule 6.7, Rule 8.1, Rule 8.7, Rule 8.22 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -36,6 +36,11 @@ function editor(source: string): (string | number)[][] {
   ]);
 }
 
+const GROUP_SLOT =
+  "is WGSL's attribute, and is not applied: write the group as a type, " +
+  '"declare const obj: group<1, uniform<Obj>>". reflect() reports the group and slot each ' +
+  'binding gets.';
+
 const SLOT =
   "is WGSL's attribute, and is not applied: reflect() reports the group and slot each binding " +
   'gets. Remove it, and read the slot from reflect() on the host.';
@@ -70,14 +75,15 @@ describe('builtin name allow-list (BUILTIN_NAME)', () => {
   });
 
   it('gives the BUILTIN_NAME diagnostic a span over the string literal argument', () => {
-    const r = diag(`
+    const source = `
       "use typeshade";
       @vertex export function vs(@builtin("vertex_idx") i: u32): vec4 {
         return vec4(0., 0., 0., 1.);
       }
-    `);
+    `;
+    const r = diag(source);
     const d = r.diagnostics.find((d) => d.code === TS_CODES.BUILTIN_NAME)!;
-    expect(r.sourceFile.text.slice(d.start, d.start + d.length)).toBe('"vertex_idx"');
+    expect(source.slice(d.start, d.start + d.length)).toBe('"vertex_idx"');
   });
 });
 
@@ -499,7 +505,7 @@ function f(): f32 { return 1. }
     [
       '@group on a parameter',
       `@fragment export function fs(@group(0) @location(0) c: f32): vec4 { return vec4(c) }`,
-      `"@group" ${SLOT}`,
+      `"@group" ${GROUP_SLOT}`,
     ],
     [
       '@binding on a field',
@@ -577,13 +583,13 @@ describe('a decorator on a declaration (Rule 6.7)', () => {
       `class U { a: f32 }
 @group(2) @binding(5) declare const u: uniform<U>
 @fragment export function fs(): vec4 { return vec4(u.a) }`,
-      [`"@group" ${SLOT}`, `"@binding" ${SLOT}`],
+      [`"@group" ${GROUP_SLOT}`, `"@binding" ${SLOT}`],
     ],
     [
       '@group and @binding on a read_write storage binding',
       `@group(1) @binding(3) declare const dst: storage<array<f32>, "read_write">
 @compute([64]) export function k(@builtin("global_invocation_id") g: vec3u): void { dst[g.x] = 1. }`,
-      [`"@group" ${SLOT}`, `"@binding" ${SLOT}`],
+      [`"@group" ${GROUP_SLOT}`, `"@binding" ${SLOT}`],
     ],
     [
       '@binding on a texture',
@@ -669,13 +675,13 @@ declare const u: uniform<S>
       '@group and @binding on a call-form binding',
       `@group(1) @binding(2) const a = uniform<f32>(1, 2)
 @fragment export function fs(): vec4 { return vec4(a) }`,
-      [`"@group" ${SLOT}`, `"@binding" ${SLOT}`],
+      [`"@group" ${GROUP_SLOT}`, `"@binding" ${SLOT}`],
     ],
     [
       '@group on a namespace constant',
       `namespace N { @group(1) export const K: f32 = 1.; }
 @fragment export function fs(): vec4 { return vec4(N.K) }`,
-      [`"@group" ${SLOT}`],
+      [`"@group" ${GROUP_SLOT}`],
     ],
     [
       'an unknown name on a local constant',
@@ -778,7 +784,7 @@ declare const u: uniform<T>
       invariant: "an entry's input or output",
       blend_src: "a field of a fragment entry's output",
     };
-    expect(Object.keys(marks)).toEqual(ATTRIBUTE_NAMES);
+    expect<unknown>(Object.keys(marks)).toEqual(ATTRIBUTE_NAMES);
     for (const name of ATTRIBUTE_NAMES) {
       const r = diag(`"use typeshade"
 @${name} const K: f32 = 1.
@@ -939,7 +945,7 @@ class C extends B { f(): f32 { return this.x } }
       "a binding's slot on a method's overload signature",
       `class M { x: f32 = 1.; @group(1) f(a: f32): f32; f(a: f32): f32 { return a * this.x } }
 @fragment export function fs(): vec4 { return vec4(new M().f(2.)) }`,
-      [[TS_CODES.ATTRIBUTE_NAME, `"@group" ${SLOT}`]],
+      [[TS_CODES.ATTRIBUTE_NAME, `"@group" ${GROUP_SLOT}`]],
     ],
     [
       'an unknown name on a mixin',

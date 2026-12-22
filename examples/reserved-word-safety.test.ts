@@ -22,7 +22,7 @@
 //
 // Verifies: Rule 3.5 (docs/language-design.md; traced in reqs/).
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { examples } from './index.js';
 import { emitModule, emitGlslModule } from '../src/index.js';
 import { inline, obfuscate } from '../src/emit-prod.js';

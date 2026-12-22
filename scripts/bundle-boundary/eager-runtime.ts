@@ -3,7 +3,7 @@
 // The runtime is a small part of the library, and a bundler keeps one copy of each module. A
 // module that both the runtime and the compiler import lands in the chunk the runtime loads at
 // once, with every part of it that the compiler uses. This check builds the way the website does
-// (Vite, Rollup, `createRuntime` of `src/runtime.ts` in the entry, the compiler behind dynamic
+// (Vite, Rollup, `createDevice` of `src/runtime.ts` in the entry, the compiler behind dynamic
 // imports) and builds the runtime alone. It compares the two eager chunks:
 //
 // 1. A module of more than `EXTRA_MODULE_BYTES` bytes in the eager chunk with the compiler, which
@@ -39,8 +39,21 @@ import { gzipSync } from 'node:zlib';
  *  Raised to 6464 on 2026-12-15 (change 0185, I2), the measured number: the indirect form of a draw
  *  and its new modules change the module boundaries.
  *  Set to 6452 on 2026-12-15 (change 0177, M4), the measured number after generateMipmaps and the merge of 0185 I3.
+ *  Raised to 6505 on 2026-12-15 (#1259), the measured number: the CPU tier is a lazy chunk, so its
+ *  entry moves behind a dynamic import.
+ *  Raised to 6685 on 2026-12-15 (change 0194, milestone b), the measured number: the request-log
+ *  names that the runtime and the fallback pass share.
+ *  Raised to 6703 on 2026-12-15 (#1267), the measured number: the refusals of a Buffer or a texture
+ *  of another GPU device add a module, two registries and a module for gpuHandle.
+ *  Raised to 6830 on 2026-12-16 (change 0196), the measured number: the planner slot, the loader of the
+ *  executor and the in-order flag of a merged report.
+ *  Raised to 8334 on 2026-12-16 (change 0174, milestone 4), the measured number: `createRuntime` left
+ *  the entry, so the standalone runtime is the chunk of `createDevice`, which holds the call layer,
+ *  and what the compiler shares with it counts as extra (scripts/bundle-boundary.ts, D38 of the record).
+ *  Raised to 8338 on 2026-12-22 (#2543), the measured number: the 121 modules of the eager chunk and
+ *  their rendered lengths equal those of main, and the 4 bytes are longer minified names.
  *  The bytes were not measured for each module. Lower it when a change brings the number down. */
-export const EAGER_SLACK_BYTES = 6452;
+export const EAGER_SLACK_BYTES = 8338;
 
 /** The most bytes of a module that only the eager chunk with the compiler holds. A module a
  *  runtime helper imports and the compiler uses more of brings a few hundred bytes. */
@@ -218,7 +231,7 @@ export async function measureEagerRuntime(root: string): Promise<EagerMeasure> {
   const dir = join(root, 'dist', '.bundle-boundary-eager');
   mkdirSync(dir, { recursive: true });
   try {
-    const runtime = `import { createRuntime } from ${JSON.stringify(resolve(root, RUNTIME_ENTRY))};\nconsole.log(createRuntime);\n`;
+    const runtime = `import { createDevice } from ${JSON.stringify(resolve(root, RUNTIME_ENTRY))};\nconsole.log(createDevice);\n`;
     const lazy = LAZY_COMPILER_ENTRIES.map(
       (file, i) =>
         `(globalThis as Record<string, unknown>).lazy${i} = () => import(${JSON.stringify(resolve(root, file))});\n`,

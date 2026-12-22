@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { checkCommentRemoval } from '../scripts/move-purity/check-comments.js';
 import type { DiffEntry } from '../scripts/move-purity/outside-move.js';
 import { tree } from './core/testing/move-purity-fixtures.js';
@@ -160,7 +160,7 @@ describe('rule 3: a comment may be removed and never added, edited or moved', ()
     expect(kinds(report)).toEqual(['comment added, edited or moved']);
   });
 
-  it('accepts a kept comment that Prettier indents differently', () => {
+  it('accepts a kept comment that the formatter indents differently', () => {
     const wide = { 'src/a.ts': 'export const a = [\n  /*\n     one\n  */\n  1,\n];\n' };
     const narrow = { 'src/a.ts': 'export const a = [\n  /*\n  one\n  */\n  1,\n];\n' };
     expect(check(wide, narrow).pure).toBe(true);

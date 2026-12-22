@@ -15,7 +15,7 @@
 //     refusals that run `readWebGlInterfaces` assert no floor either.
 // The extension rule is held to the fixture through `parseWebGlExtensions`.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -25,6 +25,7 @@ import {
   FLOORS,
   PINNED,
   assertUniqueKeys,
+  domFilePath,
   parseGlsl,
   parseWebGl2Host,
   parseWebGlExtensions,
@@ -43,7 +44,8 @@ import {
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const WEBGPU_FILE = 'node_modules/@webgpu/types/dist/index.d.ts';
-const DOM_FILE = 'node_modules/typescript/lib/lib.dom.d.ts';
+const DOM_FILE = 'node_modules/@typescript/typescript-<platform>/lib/lib.dom.d.ts';
+const DOM_READ = domFilePath();
 const WEBGL_FILE = 'src/core/spec-conformance/fixtures/webgl-extensions.json';
 const WGSL_FILE = 'src/core/spec-conformance/fixtures/wgsl-names.json';
 const GLSL_FILE = 'src/core/spec-conformance/fixtures/glsl-es300-names.json';
@@ -192,10 +194,10 @@ const webGpuKeys = (): SourceMember[] => webGpuMembers(parseWebGpuHost(read(WEBG
 const wgslKeys = (): SourceMember[] => parseWgsl(read(WGSL_FILE));
 const glslKeys = (): SourceMember[] => parseGlsl(read(GLSL_FILE));
 /** Table D's four core interfaces. */
-const webGlCoreKeys = (): SourceMember[] => parseWebGl2Host(read(DOM_FILE), []);
+const webGlCoreKeys = (): SourceMember[] => parseWebGl2Host(read(DOM_READ), []);
 /** Table D: the four core interfaces, then the extensions the fixture selects. */
 const webGlTableKeys = (): SourceMember[] =>
-  parseWebGl2Host(read(DOM_FILE), parseWebGlExtensions(read(WEBGL_FILE)));
+  parseWebGl2Host(read(DOM_READ), parseWebGlExtensions(read(WEBGL_FILE)));
 
 describe('the readers hold their floors', () => {
   it('the floors are the pinned numbers, so a change of one is a reviewed diff of this test', () => {
@@ -228,7 +230,7 @@ describe('the readers hold their floors', () => {
   });
 
   it('table D holds a member key in each of the four interfaces, and reads at least its floor of extensions', () => {
-    const declared = parseWebGlInterfaces(read(DOM_FILE), new Set(CORE_INTERFACES));
+    const declared = parseWebGlInterfaces(read(DOM_READ), new Set(CORE_INTERFACES));
     const keyless = CORE_INTERFACES.filter(
       (name) => !(declared.get(name)?.members ?? []).some((member) => member.kind !== 'const'),
     );
@@ -362,7 +364,7 @@ describe('each table holds its sentinels', () => {
 
 describe('the capability constants are keys, and no other constant is', () => {
   it('the listed set is pinned, so a change to it is a reviewed diff of this test', () => {
-    expect([...CAPABILITY_CONSTANTS].sort()).toEqual(
+    expect<unknown>([...CAPABILITY_CONSTANTS].sort()).toEqual(
       [
         'LINE_LOOP',
         'TRIANGLE_FAN',
@@ -402,7 +404,7 @@ describe('the capability constants are keys, and no other constant is', () => {
     const keys = new Set(webGlCoreKeys().map((member) => member.key));
     // The parser reads every constant as `kind: 'const'`, FLOAT_MAT3x2 included, so no name pattern
     // is needed to find them. COLOR_BUFFER_BIT and TRIANGLES are two constants the list does not name.
-    const declared = parseWebGlInterfaces(read(DOM_FILE), new Set(CORE_INTERFACES));
+    const declared = parseWebGlInterfaces(read(DOM_READ), new Set(CORE_INTERFACES));
     const constants = CORE_INTERFACES.flatMap((name) =>
       (declared.get(name)?.members ?? [])
         .filter((member) => member.kind === 'const')
@@ -461,7 +463,7 @@ describe('the keys are unique and every location holds its key', () => {
   });
 
   it('every table D core location names a line of lib.dom.d.ts that declares its key, in its owner', () => {
-    const text = read(DOM_FILE);
+    const text = read(DOM_READ);
     const lines = text.split('\n');
     const ranges = interfaceRanges(text);
     const bad: string[] = [];
@@ -645,7 +647,7 @@ describe('no member line of the pinned declarations is left unread', () => {
   });
 
   it('table D reads every depth-one member line of the four interfaces', () => {
-    const text = read(DOM_FILE);
+    const text = read(DOM_READ);
     const seen = depthOneNames(text);
     const declared = parseWebGlInterfaces(text, new Set(CORE_INTERFACES));
     const missed: string[] = [];
@@ -661,7 +663,7 @@ describe('no member line of the pinned declarations is left unread', () => {
 
 describe('the table D extensions', () => {
   it('every extension location names a line of lib.dom.d.ts that declares its key, in its owner, or its fixture entry', () => {
-    const text = read(DOM_FILE);
+    const text = read(DOM_READ);
     const lines = text.split('\n');
     const ranges = interfaceRanges(text);
     const bad: string[] = [];
@@ -696,7 +698,7 @@ describe('the table D extensions', () => {
   });
 
   it('every depth-one member line of each extension interface is read', () => {
-    const text = read(DOM_FILE);
+    const text = read(DOM_READ);
     const seen = depthOneNames(text);
     const names = parseWebGlExtensions(read(WEBGL_FILE)).map((extension) => extension.name);
     const declared = parseWebGlInterfaces(text, new Set(names));
@@ -851,13 +853,13 @@ describe('the refusals hold on doctored text, and the instruments see it', () =>
   });
 
   it('a lib.dom.d.ts without one of the four WebGL interfaces makes readWebGlInterfaces throw', () => {
-    const text = read(DOM_FILE);
+    const text = read(DOM_READ);
     const renamed = text.replace(
       'interface WebGLContextAttributes {',
       'interface WebGLContextAttributesRenamed {',
     );
     expect(renamed).not.toBe(text);
-    withRoot({ [DOM_FILE]: renamed }, (root) => {
+    withRoot({ [DOM_READ]: renamed }, (root) => {
       expect(() => readWebGlInterfaces(root)).toThrow(
         'interface WebGLContextAttributes is not declared',
       );
@@ -867,13 +869,13 @@ describe('the refusals hold on doctored text, and the instruments see it', () =>
   it('a lib.dom.d.ts whose WebGLContextAttributes holds no member makes readWebGlInterfaces throw', () => {
     // The header and the closing brace stay; the members between them go. The interface's keys would
     // fall back to its own name, which is the defect the check names.
-    const lines = read(DOM_FILE).split('\n');
+    const lines = read(DOM_READ).split('\n');
     const start = lines.indexOf('interface WebGLContextAttributes {');
     const end = lines.indexOf('}', start);
     expect(start).toBeGreaterThan(-1);
     expect(end).toBeGreaterThan(start + 1);
     const emptied = [...lines.slice(0, start + 1), ...lines.slice(end)].join('\n');
-    withRoot({ [DOM_FILE]: emptied }, (root) => {
+    withRoot({ [DOM_READ]: emptied }, (root) => {
       expect(() => readWebGlInterfaces(root)).toThrow(
         `interface WebGLContextAttributes in ${DOM_FILE} holds no member key`,
       );
@@ -881,12 +883,12 @@ describe('the refusals hold on doctored text, and the instruments see it', () =>
   });
 
   it('a lib.dom.d.ts without LINE_LOOP makes readWebGlInterfaces throw, and the pinned text does not', () => {
-    const text = read(DOM_FILE);
+    const text = read(DOM_READ);
     const kept = text.split('\n').filter((line) => !/^\s*readonly LINE_LOOP:/.test(line));
     // Three lines declare LINE_LOOP: one in WebGLRenderingContextBase and two in `declare var` objects.
     expect(text.split('\n').length - kept.length).toBe(3);
     expect(() => readWebGlInterfaces()).not.toThrow();
-    withRoot({ [DOM_FILE]: kept.join('\n') }, (root) => {
+    withRoot({ [DOM_READ]: kept.join('\n') }, (root) => {
       expect(() => readWebGlInterfaces(root)).toThrow(
         'constant LINE_LOOP is declared by 0 of the four core WebGL interfaces',
       );
@@ -894,7 +896,7 @@ describe('the refusals hold on doctored text, and the instruments see it', () =>
   });
 
   it('a constant that two core interfaces declare makes parseWebGl2Host throw', () => {
-    const text = read(DOM_FILE);
+    const text = read(DOM_READ);
     const doubled = text.replace(
       'interface WebGL2RenderingContextBase {',
       'interface WebGL2RenderingContextBase {\n    readonly LINE_LOOP: 0x0002;',
@@ -945,9 +947,12 @@ describe('the refusals hold on doctored text, and the instruments see it', () =>
 });
 
 describe('the configuration is pinned, and a missing fixture is refused by name', () => {
-  it('pins typescript and @webgpu/types to their exact devDependencies, and the fixtures to a commit', () => {
-    const pkg = JSON.parse(read('package.json')) as { devDependencies: Record<string, string> };
-    expect(PINNED.typescript.version).toBe(pkg.devDependencies['typescript']);
+  it('pins typescript (a dependency) and @webgpu/types (a devDependency) exactly, and the fixtures to a commit', () => {
+    const pkg = JSON.parse(read('package.json')) as {
+      dependencies: Record<string, string>;
+      devDependencies: Record<string, string>;
+    };
+    expect(PINNED.typescript.version).toBe(pkg.dependencies['typescript']);
     expect(PINNED.webgpuTypes.version).toBe(pkg.devDependencies['@webgpu/types']);
     expect(PINNED.wgsl.specCommit).toMatch(/^[0-9a-f]{40}$/);
     expect(PINNED.glsl.specCommit).toMatch(/^[0-9a-f]{40}$/);

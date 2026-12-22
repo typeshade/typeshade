@@ -1,5 +1,5 @@
 // Verifies: Rule 8.18
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bothRefuse, bothTake } from '../../testing/both-halves.js';
 import { compileModule } from '../../core/oracle.js';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
@@ -51,7 +51,7 @@ describe('new Array(N).fill(v) is an array<T, N> of N copies of v', () => {
 
   it('takes a vector, a module constant and a local constant as the length', () => {
     const vectors = bothTake(inFunction('new Array(4).fill(vec2(1.))', 'w[i]', 'vec2'));
-    expect(hoverOf(vectors, 'w = ')).toBe('const w: array<vec2<f32>, 4>');
+    expect(hoverOf(vectors, 'w = ')).toBe('const w: array<vec2, 4>');
     const moduleN = bothTake(
       `"use typeshade";\nconst N = 8;\n${inFunction('new Array(N).fill(1.)').slice(16)}`,
     );

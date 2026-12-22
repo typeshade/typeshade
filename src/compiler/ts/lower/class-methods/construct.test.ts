@@ -1,5 +1,5 @@
 // Verifies: Rule 12.6 (docs/language-design.md; traced in reqs/).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { emitModuleAt } from '../../../../core/backends/wgsl.js';
 import { bothTake } from '../../../../testing/both-halves.js';
 

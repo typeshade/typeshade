@@ -5,7 +5,7 @@
 // (every f32 op frounded), so the vectorized EFT bodies are exercised as a
 // correctly-rounding f32 machine would run them.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import {
   fn,
   module,

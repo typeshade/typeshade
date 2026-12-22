@@ -1,15 +1,15 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { createRuntime, type Runtime, type RuntimeImpl } from './runtime.js';
+import { afterEach, describe, expect, it } from 'bun:test';
+import { RuntimeImpl } from './runtime.js';
+import { webgpuDevice } from '../rhi/webgpu.js';
 import { createDevice, type Device } from './device.js';
 import { TextureImpl } from './resources.js';
-import type { RhiTextureView } from '../rhi/rhi.js';
 import { kernelQueue } from '../core/resident.js';
 import { poolDevice } from './program/testing/pool-device.js';
 
 const OPTIONS = { size: [2, 2], format: 'rgba8unorm' };
 
 let live: Device | undefined;
-let liveRuntime: Runtime | undefined;
+let liveRuntime: RuntimeImpl | undefined;
 
 afterEach(async () => {
   await live?.dispose();
@@ -27,7 +27,7 @@ const made = async () => {
 
 const madeRuntime = async () => {
   const fake = poolDevice();
-  const rt = await createRuntime({ device: fake.device });
+  const rt = new RuntimeImpl(webgpuDevice(fake.device), {}, false);
   liveRuntime = rt;
   return { fake, rt };
 };
@@ -72,7 +72,7 @@ describe('device.dispose() on a runtime over the device of the host', () => {
   it('does not track a texture that wraps one of the host, and tracks each one it owns', async () => {
     const { fake, rt } = await madeRuntime();
     const calls: boolean[] = [];
-    const rhi = (rt as unknown as RuntimeImpl).rhi;
+    const rhi = rt.rhi;
     const host = fake.device.createTexture({ size: [2, 2], format: 'rgba8unorm' });
     new TextureImpl(rhi, host, (_t, live) => calls.push(live));
     expect(calls).toEqual([]);
@@ -110,7 +110,7 @@ describe('device.dispose() on a runtime over the device of the host', () => {
 
   it('destroys the guard texture of the _fp64 binding', async () => {
     const { fake, rt } = await madeRuntime();
-    (rt as unknown as { guardView(): RhiTextureView }).guardView();
+    rt.guardView();
     rt.destroy();
     expect(fake.textures.map((t) => t.destroyed)).toEqual([1]);
   });

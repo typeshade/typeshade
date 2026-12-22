@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { f32T } from '../ir/index.js';
 import { call, entryModule, lit, param, ref } from '../testing/ir-shorthand.js';
 import { startDebugSession } from '../../debug/session.js';

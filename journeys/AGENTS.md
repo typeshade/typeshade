@@ -10,7 +10,7 @@ User journeys: programs written the way a TypeScript developer writes them, chec
 ## Structure
 
 - A folder with no `_` prefix is one journey. It holds `journey.mjs`, which default-exports a descriptor, and its `.shade.ts` sources.
-- A folder with a `_` prefix is a harness, not a journey: `journeys/_host-import`, `journeys/_project-init`, `journeys/_console-variants`, `journeys/_shade-package`.
+- A folder with a `_` prefix is a harness, not a journey: `journeys/_host-import`, `journeys/_project-init`, `journeys/_console-variants`, `journeys/_shade-package`, `journeys/_browser-compile`.
 - `journeys/_harness.mjs` runs every journey. It imports nothing but `typeshade`.
 - `journeys/_bench.mjs` is a benchmark helper with a `journeys/_bench.d.mts` sidecar. Several `scripts/bench-*` files import it.
 - `journeys/engine-boundary.mjs` holds `WEBGPU_CALL` and `engineOffence`.
@@ -28,8 +28,8 @@ User journeys: programs written the way a TypeScript developer writes them, chec
 
 ## Conventions
 
-- Host code is `.mjs`. Shader sources are `.shade.ts`. ESLint skips `journeys/**/*.shade.ts`.
-- Journeys are not vitest files. `bun run gate:journeys` runs them. `journeys/mnist` tests use `node:test`.
+- Host code is `.mjs`. Shader sources are `.shade.ts`. `bun lint` skips `journeys/**/*.shade.ts`.
+- Journeys are not `bun test` files. `bun run gate:journeys` runs them. `journeys/mnist` tests use `node:test`.
 - Each run is held to an independent plain-JavaScript reference. It runs on WebGPU, on WebGL2 and on the CPU oracle.
 - `journeys/mnist` imports `.mjs` siblings with an explicit `.mjs` suffix. Some of its files import `dist/`, so they need `bun run build` first.
 

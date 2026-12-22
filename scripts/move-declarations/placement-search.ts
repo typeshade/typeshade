@@ -1,6 +1,6 @@
-import { checkMove, type MoveReport, type OrderEvidence } from '../move-purity/check-move.js';
+import { checkMove, type MoveReport } from '../move-purity/check-move.js';
 import { composeSource, type SourceEdit } from './compose-source.js';
-import { formatKeepingUnits } from './format-text.js';
+import { formatKeepingUnits } from './format-keeping-units.js';
 import { createOrderProbe, type OrderProbe } from './order-probe.js';
 import { candidateGaps } from './placement.js';
 import type { SourceAnalysis } from './references.js';
@@ -47,7 +47,6 @@ export async function choosePlacement(
   limits: SearchLimits = DEFAULT_SEARCH,
 ): Promise<Placement> {
   const { workspace, analysis, segmented, edit, source, target } = input;
-  let evidence: OrderEvidence | undefined;
   let probe: OrderProbe | undefined;
   let chosen: Placement | undefined;
   let checks = 0;
@@ -63,7 +62,7 @@ export async function choosePlacement(
       );
     }
     checks += 1;
-    const sourceText = await formatKeepingUnits(workspace, source, raw);
+    const sourceText = formatKeepingUnits(workspace, source, raw);
     const head = new Map(workspace.base);
     head.set(source, sourceText.text);
     head.set(target, input.targetText);
@@ -71,11 +70,9 @@ export async function choosePlacement(
       paths: [source, target],
       root: workspace.root,
       observe: (found) => {
-        if (position === 0) evidence = found;
+        if (position === 0 && limits.probe) probe = createOrderProbe(found, source, raw);
       },
     });
-    if (evidence !== undefined && limits.probe) probe = createOrderProbe(evidence, source, raw);
-    evidence = undefined;
     const attempt = { ...sourceText, report, label: gap.label };
     if (chosen === undefined || report.pure) chosen = attempt;
     if (report.pure || !onlyOrderFindings(report)) break;

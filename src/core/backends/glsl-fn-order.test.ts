@@ -24,7 +24,7 @@
 // entry wrongly merged is a compile error.
 
 import { keepHelpers } from '../testing/keep-helpers.js';
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { emitGlslModule } from 'typeshade';
 import { f32T, vec2fT, vec4fT } from 'typeshade/core/ir';
 import type { FuncDecl, ModuleDecl } from 'typeshade';

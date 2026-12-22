@@ -1,9 +1,13 @@
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { describe, expect, it } from 'bun:test';
 import { BETA, tree } from './core/testing/move-purity-fixtures.js';
 import { checkMove, type MoveReport } from '../scripts/move-purity.js';
-import { RUNNABLE_TEST_ROOTS } from '../scripts/move-purity/runnable-tests.js';
+import { isRunnableTest, RUNNABLE_TEST_ROOTS } from '../scripts/move-purity/runnable-tests.js';
+import { TEST_TREES } from '../scripts/test-inventory.js';
+import { testFiles } from '../scripts/test-inventory.js';
 
 const kinds = (report: MoveReport): string[] =>
   [...new Set(report.findings.map((f) => f.kind))].sort();
@@ -142,19 +146,29 @@ describe('the preamble and the file class (P6)', () => {
     }
   });
 
-  it('counts the titles of a test file that vitest runs and not the others', () => {
+  it('counts the titles of a test file that bun test runs and not the others', () => {
     const text = `describe('a', () => {\n  it('works', () => {});\n});\n`;
     const report = checkMove(tree({ 'src/a.test.ts': text }), tree({ 'docs/a.test.ts': text }));
     expect(report.titles.vanished.map((t) => t.title).sort()).toEqual(['a', 'works']);
   });
 
-  it('keeps the runnable test roots equal to the include globs of vitest.config.ts', () => {
-    const config = readFileSync(
-      fileURLToPath(new URL('../vitest.config.ts', import.meta.url)),
-      'utf8',
-    );
-    const globs = RUNNABLE_TEST_ROOTS.map((root) => `'${root}**/*.test.ts'`).join(', ');
-    expect(config).toContain(`include: [${globs}]`);
-    expect(config).toContain("'**/node_modules/**'");
+  it('keeps the runnable test roots equal to the trees that scripts/run-tests.ts runs', () => {
+    expect(RUNNABLE_TEST_ROOTS.map((root) => root.replace(/\/$/, ''))).toEqual([...TEST_TREES]);
+  });
+
+  it('does not run a test file under node_modules, in the helper and in the inventory', () => {
+    expect(isRunnableTest('src/a.test.ts')).toBe(true);
+    expect(isRunnableTest('src/node_modules/x.test.ts')).toBe(false);
+    const root = mkdtempSync(join(tmpdir(), 'typeshade-inventory-'));
+    try {
+      for (const file of ['src/a.test.ts', 'src/node_modules/x.test.ts', 'docs/b.test.ts']) {
+        mkdirSync(dirname(join(root, file)), { recursive: true });
+        writeFileSync(join(root, file), '');
+      }
+      execFileSync('git', ['-C', root, 'init', '-q']);
+      expect(testFiles(root)).toEqual(['src/a.test.ts']);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

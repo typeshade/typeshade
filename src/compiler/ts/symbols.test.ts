@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compileTsSource } from './source-file.js';
 import { typeKey } from '../../core/ir/types.js';
 import { TS_CODES } from './codes.js';
@@ -56,7 +56,7 @@ describe('DeclaredSymbol table', () => {
   it('spans the declared name identifier exactly', () => {
     expect(result.symbols.length).toBeGreaterThan(0);
     for (const s of result.symbols) {
-      expect(result.sourceFile.text.slice(s.start, s.start + s.length)).toBe(s.name);
+      expect(FIXTURE.slice(s.start, s.start + s.length)).toBe(s.name);
     }
   });
 

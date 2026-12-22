@@ -25,7 +25,7 @@
  *  A root is kept whole (a leading `/`, a UNC `//`, a drive letter, or a URI's
  *  `scheme://authority/`) and
  *  so is a leading `..`, which has nothing before it to cancel. A trailing separator is
- *  kept. The name is not resolved against any directory and nothing
+ *  dropped, as TypeScript 7.1 drops it. The name is not resolved against any directory and nothing
  *  on disk is consulted: two names that normalize alike are treated as one file, and that is
  *  the whole of the claim.
  *
@@ -48,11 +48,7 @@ export function normalizeFileName(name: string): string {
     if (part === '..' && out.length > 0 && out[out.length - 1] !== '..') out.pop();
     else out.push(part);
   }
-  // A trailing separator survives, because TypeScript's does and the point of this function
-  // is to land on the same string it does.
-  const trailing =
-    out.length > 0 && slashed.length > root.length && slashed.endsWith('/') ? '/' : '';
-  return root + out.join('/') + trailing;
+  return root + out.join('/');
 }
 
 /** Whether two file names name one file, after {@link normalizeFileName}.

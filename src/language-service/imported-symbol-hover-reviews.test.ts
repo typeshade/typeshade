@@ -1,6 +1,6 @@
 // Verifies: Rule 12.7 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from '../compiler/ts/compile.js';
 import { keepHelpers } from '../core/testing/keep-helpers.js';
 import { createTypeshadeLanguageService, type TypeshadeLanguageService } from './service.js';
@@ -161,7 +161,7 @@ export function fs(): vec4 {
     const service = opened(files);
     const at = (needle: string, skip = 0) => hoverAt(service, files, MAIN, needle, skip, 'fs()');
     expect(at('f(o)')).toBe(bare('function f(o: Stage_VsOut): f32'));
-    expect(at('o.uv', 2)).toBe(bare('(property) Stage_VsOut.uv: vec2<f32>'));
+    expect(at('o.uv', 2)).toBe(bare('(property) Stage_VsOut.uv: vec2'));
     expect(at('o = new')).toBe(bare('const o: Stage_VsOut'));
   });
 
@@ -246,7 +246,7 @@ export function vs(i: builtin<"vertex_index">): VsOut {
     };
     expect(errorsOf(files, ONE)).toEqual([]);
     const service = opened(files);
-    expect(hoverAt(service, files, ONE, 'pos, uv }')).toBe(bare('const pos: vec4<f32>'));
+    expect(hoverAt(service, files, ONE, 'pos, uv }')).toBe(bare('const pos: vec4'));
   });
 });
 

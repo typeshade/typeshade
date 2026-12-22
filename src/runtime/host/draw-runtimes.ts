@@ -2,7 +2,6 @@ import type { Sampling } from '../../core/host-entry.js';
 import type { RhiDevice, RhiTexture } from '../../rhi/rhi.js';
 import { GL_IMAGE, type GlImage } from '../../core/gl-image.js';
 import { webgpuDevice } from '../../rhi/webgpu.js';
-import { cpuDevice } from '../../rhi/cpu.js';
 import { RuntimeImpl } from '../runtime.js';
 import type { Sampler } from '../resources.js';
 import type { GlRuntimeImpl } from '../gl.js';
@@ -82,13 +81,14 @@ export function glRuntimeOf(gl: object): Promise<GlRuntimeImpl> {
   let rt = runtimes.get(gl) as Promise<GlRuntimeImpl> | undefined;
   if (rt === undefined) {
     rt = import('../gl.js').then(
-      ({ GlRuntimeImpl }) => new GlRuntimeImpl(gl as WebGL2RenderingContext, false),
+      ({ GlRuntimeImpl }) => new GlRuntimeImpl(gl as WebGL2RenderingContext),
     );
     runtimes.set(gl, rt);
   }
   return rt;
 }
 
-export function cpuRuntimeOf(): RuntimeImpl {
+export async function cpuRuntimeOf(): Promise<RuntimeImpl> {
+  const { cpuDevice } = await import('../../rhi/cpu.js');
   return (cpuTier.runtime ??= new RuntimeImpl(cpuDevice(), {}, true));
 }

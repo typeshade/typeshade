@@ -1,5 +1,5 @@
 // Verifies: Rule 8.28, Rule 8.10, Rule 8.11, Rule 8.25, Rule 12.7
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from './compile.js';
 import { emitModuleAt } from '../../core/backends/wgsl.js';
 import { compileModule } from '../../core/oracle.js';
@@ -72,7 +72,11 @@ function run(): f32 {
       expect(wgsl).toContain('fn Big_twice(self_: ptr<function, Big>, i: i32) -> f32');
       expect(wgsl).toContain('Big_pick(self_, i)');
       expect(wgsl).toContain('Big_twice(&b, 2)');
-      expect(glsl).toContain('float Big_twice(Big self_, int i)');
+      expect(glsl).toContain('Big run_b;');
+      expect(glsl).toContain('float Big_twice_run_b(int i)');
+      expect(glsl).toContain('Big_pick_run_b(i)');
+      expect(glsl).toContain('return Big_twice_run_b(2);');
+      expect(glsl).not.toContain('Big self_');
     }),
   );
 

@@ -1,6 +1,6 @@
 // A commit that is not a merge is read as before, except where the diff parser misread a content
 // line: an added line `++ x` shows as `+++ x` in a diff, and a removed line `-- x` as `--- x`.
-import { afterAll, expect, it } from 'vitest';
+import { afterAll, expect, it } from 'bun:test';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -82,7 +82,7 @@ it('charges a rule that gains an ordinary line', () => {
   expect(chargedRules([], ['- a bullet'])).toEqual(['2.1']);
 });
 
-function mentionedFiles(files: Record<string, string>, path: string): string[] {
+function mentionedFiles(files: Record<string, string>, path: string, bareName = true): string[] {
   const dir = mkdtempSync(join(tmpdir(), 'typeshade file mentions '));
   dirs.push(dir);
   const root = join(dir, 'repository');
@@ -97,7 +97,7 @@ function mentionedFiles(files: Record<string, string>, path: string): string[] {
   writeFileSync(
     probe,
     `import { fileMentions } from ${JSON.stringify(here)};
-console.log(JSON.stringify(fileMentions(${JSON.stringify(path)}).map((m) => m.file + ':' + m.line)));
+console.log(JSON.stringify(fileMentions(${JSON.stringify(path)}, ${bareName}).map((m) => m.file + ':' + m.line)));
 `,
   );
   const out = execFileSync('bun', [probe], {
@@ -124,6 +124,10 @@ it('names the documents of src/cli/run.ts for a change to that file', () => {
 
 it('names no document of src/cli/run.ts for a change to scratch/ocean/run.ts', () => {
   expect(mentionedFiles(RUN_DOCS, 'scratch/ocean/run.ts')).toEqual([]);
+});
+
+it('names no document for a bare base name when that name does not single out the file', () => {
+  expect(mentionedFiles(RUN_DOCS, 'src/cli/run.ts', false)).toEqual(['AGENTS.md:1']);
 });
 
 it('names a document that writes the path of a file under scratch/', () => {

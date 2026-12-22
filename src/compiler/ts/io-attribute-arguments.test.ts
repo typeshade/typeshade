@@ -1,5 +1,5 @@
 // Verifies: Rule 6.6, Rule 6.7, Rule 8.2, Rule 12.4, Rule 12.6, Rule 12.7.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from './compile.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 

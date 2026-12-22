@@ -1,6 +1,7 @@
 // Verifies: Rule 8.23 (docs/language-design.md; traced in reqs/).
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'bun:test';
+import { mock } from 'bun:test';
 import type { CpuValue } from './cpu-runtime.js';
 import type { GeneratedCpu } from './host-entry.js';
 import type { KernelFace } from './host-kernel.js';
@@ -10,7 +11,7 @@ import { nextPushCount, withSaturatingPushes } from './push-count.js';
 const calls: { k: KernelFace; array: unknown; n: unknown }[] = [];
 let totals: number[] = [];
 
-vi.mock('./host-kernel.js', () => ({
+mock.module('./host-kernel.js', () => ({
   callKernel: (_cpu: unknown, k: KernelFace, _argc: number, args: unknown[]) => {
     calls.push({ k, array: args[0], n: args[1] });
     return Promise.resolve(totals.shift());

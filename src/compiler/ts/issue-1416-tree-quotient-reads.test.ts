@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bothRefuse, bothTake } from '../../testing/both-halves.js';
 import { compileModule } from '../../core/oracle.js';
 import { optimizeAt, type OptLevel } from '../../core/passes/opt/optimize.js';
@@ -60,7 +60,7 @@ describe('a D-b quotient of a tree whose two readings differ (issue 1416, D2)', 
     bothRefuse(
       program('i32', `${C}d = d + 1;\n  return d / 7 > 5 ? 1 : 0;`),
       'TS8003',
-      unproven('d'),
+      unproven('d', false),
     );
     expect(valuesAt(program('i32', `${C}d = d + 1;\n  return i32(d) / 7 > 5 ? 1 : 0;`))).toEqual(
       at(0),
@@ -69,7 +69,7 @@ describe('a D-b quotient of a tree whose two readings differ (issue 1416, D2)', 
 
   it("refuses a comparison of a signed tree's quotient past i32 beside no typed peer", () => {
     expect(TS_B / 7 > 5).toBe(true);
-    bothRefuse(program('i32', `${A}return b / 7 > 5 ? 1 : 0;`), 'TS8003', unproven('b'));
+    bothRefuse(program('i32', `${A}return b / 7 > 5 ? 1 : 0;`), 'TS8003', unproven('b', false));
     expect(toInt32(TS_B) / 7 > 5).toBe(false);
     expect(valuesAt(program('i32', `${A}return i32(b) / 7 > 5 ? 1 : 0;`))).toEqual(at(0));
     bothRefuse(program('i32', `${A}return b / 7 > f ? 1 : 0;`), 'TS8003', unproven('b', false));

@@ -1,6 +1,6 @@
 // Verifies: Rule 6.5, Rule 12.4, Rule 12.6, Rule 12.7 (docs/language-design.md; traced in reqs/).
-import { describe, expect, it } from 'vitest';
-import ts from 'typescript';
+import { describe, expect, it } from 'bun:test';
+import { parseSourceFile } from './program/source-file.js';
 import { compile } from './compile.js';
 import { collectModuleVars } from './module-vars.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
@@ -177,12 +177,7 @@ describe('atomic-containing module variables', () => {
   }
 
   it('terminates a cyclic struct lookup and still finds an atomic after the back edge', () => {
-    const source = ts.createSourceFile(
-      FILE,
-      '"use typeshade"; class S {} let s: S;',
-      ts.ScriptTarget.Latest,
-      true,
-    );
+    const source = parseSourceFile(FILE, '"use typeshade"; class S {} let s: S;');
     const diagnostics: TsCompilerDiagnostic[] = [];
     const structs: StructDecl[] = [
       {
@@ -200,12 +195,7 @@ describe('atomic-containing module variables', () => {
   });
 
   it('terminates an atomic-free cycle without inventing an atomic refusal', () => {
-    const source = ts.createSourceFile(
-      FILE,
-      '"use typeshade"; class S {} let s: S;',
-      ts.ScriptTarget.Latest,
-      true,
-    );
+    const source = parseSourceFile(FILE, '"use typeshade"; class S {} let s: S;');
     const diagnostics: TsCompilerDiagnostic[] = [];
     const structs: StructDecl[] = [
       { name: 'S', fields: [{ name: 'next', type: { kind: 'struct', name: 'S' } }] },

@@ -35,12 +35,21 @@ import {
 } from './compiler/ts/host-face.js';
 import type { HostFace } from './compiler/ts/host-face/contracts.js';
 import { GL_QUERY, resolveGlModule } from './vite-gl-module.js';
+import { CPU_QUERY, resolveCpuModule } from './vite-cpu-module.js';
+import { cpuStubText, resolveCpuStub } from './vite-cpu-stubs.js';
+import { cpuOnlyCallsOf, cpuOnlyRefusal, type RenderedModules } from './vite-cpu-refusal.js';
+import {
+  checkedTiers,
+  cpuOnlyExports,
+  holdsCpuTier,
+  type TypeshadeTiers,
+} from './compiler/ts/host-face/tiers.js';
 import {
   dropFusePlanner,
   isOwnModule,
   mentionsFuse,
   packageDirectory,
-  withInOrderExecutor,
+  withPlannerExecutor,
   type BundleEntry,
 } from './vite-planner.js';
 
@@ -50,6 +59,7 @@ interface Compiled {
   readonly face: HostFace;
 }
 import { hostConsole } from './core/host-globals.js';
+import { WASM_PACKAGE } from './compiler/ts/program/wasm-version.js';
 
 interface NodeFs {
   readFileSync(path: string, encoding: 'utf8'): string;
@@ -61,6 +71,8 @@ const nodeFs = (): Promise<NodeFs> => {
   const specifier: string = 'node:fs';
   return (fsPromise ??= import(specifier) as Promise<NodeFs>);
 };
+
+export type { TypeshadeTiers };
 
 /** The options of {@link typeshade}. */
 export interface TypeshadeViteOptions {
@@ -93,6 +105,15 @@ export interface TypeshadeViteOptions {
    * Eligible ordinary calls can use private input projection with these facts present.
    */
   readonly fuse?: boolean | undefined;
+  /**
+   * The tiers this `vite build` keeps. Omitted, every tier is kept. A list without `'cpu'`, such
+   * as `['webgpu', 'webgl2']`, leaves out the CPU tier: the generated modules hold no CPU-tier
+   * form of an entry or a kernel, and the CPU runtime stays out of the bundle (change 0195). The
+   * list always starts with `'webgpu'` and `'webgl2'`: no option leaves out a GPU tier. A call
+   * only the CPU tier can run fails the build, and `createDevice({ prefer })` skips a tier the
+   * build left out with the reason "not in this build". `vite dev` keeps every tier.
+   */
+  readonly tiers?: TypeshadeTiers | undefined;
 }
 
 /** The plugin {@link typeshade} returns: a Vite and Rollup plugin object, typed structurally so
@@ -104,8 +125,10 @@ export interface TypeshadeVitePlugin {
   readonly enforce: 'pre';
   /** Asks Vite to pre-bundle `typeshade/runtime`, `typeshade/runtime/internal` and
    *  `typeshade/fuse` together when `vite dev` starts. Generated modules and a late host import
-   *  can otherwise reveal a shared dependency after optimization and reload the page. */
-  config(): { optimizeDeps: { include: string[] } };
+   *  can otherwise reveal a shared dependency after optimization and reload the page. Keeps
+   *  `@typescript/typescript-wasip1-wasm` out of that step, so that `initCompiler()` of
+   *  `typeshade/wasm` finds `tsc.wasm` beside the package's module. */
+  config(): { optimizeDeps: { include: string[]; exclude: string[] } };
   /** Reads whether this is `vite dev` (`command: 'serve'`) and the project root. The root is
    *  required only with `originNamespace`; the command controls GPU console recording. */
   configResolved(config: { readonly command: string; readonly root?: string }): void;
@@ -163,8 +186,11 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
     throw new TypeError(
       `typeshade(): console takes 'dev', 'always' or 'never', not ${JSON.stringify(when)}.`,
     );
+  const tiers = options.tiers === undefined ? undefined : checkedTiers(options.tiers);
   let dev = false;
   let root: string | undefined;
+  const cpuOnly = new Map<string, ReadonlyMap<string, string>>();
+  let flagStubbed = false;
   const compiled = new Map<string, Compiled>();
   const packageSources = packageDirectory((import.meta as unknown as { readonly url: string }).url);
   let scoped = false;
@@ -181,6 +207,7 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
       return {
         optimizeDeps: {
           include: ['typeshade/runtime', 'typeshade/runtime/internal', 'typeshade/fuse'],
+          exclude: [WASM_PACKAGE],
         },
       };
     },
@@ -191,7 +218,15 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
     configureVitest(context) {
       context.defineCacheKeyGenerator(
         shaderCacheKeyGenerator(
-          JSON.stringify([records(), options.ir === true, options.fuse, namespace, root, !dev]),
+          JSON.stringify([
+            records(),
+            options.ir === true,
+            options.fuse,
+            namespace,
+            root,
+            !dev,
+            tiers,
+          ]),
         ),
       );
     },
@@ -202,24 +237,39 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
         );
     },
     resolveId(source, importer) {
-      return resolveGlModule(source, importer);
+      if (!dev && !holdsCpuTier(tiers)) {
+        const stub = resolveCpuStub(packageSources, source, importer);
+        if (stub !== undefined) return stub;
+      }
+      return resolveGlModule(source, importer) ?? resolveCpuModule(source, importer);
     },
     async load(id) {
-      if (!GL_QUERY.test(id)) return null;
+      const stub = cpuStubText(id);
+      if (stub !== undefined) {
+        if (id.endsWith('core/cpu-in-build')) flagStubbed = true;
+        return stub;
+      }
+      if (!GL_QUERY.test(id) && !CPU_QUERY.test(id)) return null;
       return (await nodeFs()).readFileSync(id.split('?')[0]!, 'utf8');
     },
     generateBundle(_options, bundle) {
+      if (!dev && !holdsCpuTier(tiers) && cpuOnly.size > 0 && !flagStubbed)
+        throw new Error(
+          "typeshade(): tiers has no 'cpu', but no import of the package's CPU modules was replaced, so the runtime would still list the CPU tier while the modules hold no CPU form. A plugin that resolves imports before this one, or a linked package, can cause it.",
+        );
+      const calls = cpuOnlyCallsOf(cpuOnly, bundle as Record<string, RenderedModules>);
+      if (calls.length > 0) throw new Error(cpuOnlyRefusal(calls, tiers ?? []));
       if (!scoped) dropFusePlanner(bundle);
     },
     async transform(code, id) {
       const path = id.split('?')[0]!.replace(/\\/g, '/');
       if (!isShaderModulePath(path)) {
         if (!dev) {
-          const dual = withInOrderExecutor(path, code);
+          const dual = withPlannerExecutor(path, code);
           if (dual !== undefined) return { code: dual, map: null };
         }
         if (!scoped && !isOwnModule(packageSources, path) && mentionsFuse(code)) scoped = true;
-        if (isProjectTs(path) && code.includes('use typeshade') && isTypeshadeSource(code, path)) {
+        if (isProjectTs(path) && code.includes('use typeshade') && isTypeshadeSource(code)) {
           const renamed = path.replace(/(\.[cm]?tsx?)$/, '.shade.ts');
           throw new Error(
             `${path} begins with "use typeshade", so it is a shader module, and a host imports a ` +
@@ -240,10 +290,11 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
         }
       };
       const wantsGl = GL_QUERY.test(id);
+      const wantsCpu = CPU_QUERY.test(id);
       const known = compiled.get(path);
       let face: HostFace;
       if (
-        wantsGl &&
+        (wantsGl || wantsCpu) &&
         known !== undefined &&
         known.source === code &&
         [...known.reads].every(([file, text]) => readDocument(file) === text)
@@ -260,6 +311,7 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
             return text;
           },
           glModule: `./${path.split('/').pop()!}?typeshade-gl`,
+          ...(dev ? {} : { cpuModule: `./${path.split('/').pop()!}?typeshade-cpu` }),
           ...(records()
             ? { console: 'gpu' as const }
             : when === 'never'
@@ -268,6 +320,7 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
           ...(options.ir === true ? { ir: true } : {}),
           ...(dev ? {} : { compact: true }),
           ...(options.fuse !== undefined ? { fuse: options.fuse } : {}),
+          ...(!dev && tiers !== undefined ? { tiers } : {}),
         });
         compiled.set(path, { source: code, reads, face });
       }
@@ -279,6 +332,8 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
         throw new Error(`${path} does not compile:\n${formatBuildErrors(face.diagnostics)}`);
       }
       if (wantsGl) return { code: face.gl ?? 'export {};\n', map: null };
+      if (wantsCpu) return { code: face.cpu ?? 'export default () => ({});\n', map: null };
+      if (!dev && !holdsCpuTier(tiers)) cpuOnly.set(path, cpuOnlyExports(face.exports ?? []));
       const viewPath = hostViewPath(path);
       let current: string | undefined;
       try {
@@ -287,7 +342,7 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
         current = undefined;
       }
       if (current !== face.view) fs.writeFileSync(viewPath, face.view);
-      return { code: face.code, map: null };
+      return { code: dev ? `import 'typeshade/fuse';\n${face.code}` : face.code, map: null };
     },
   };
   return plugin;

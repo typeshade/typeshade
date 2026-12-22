@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from '../compiler/ts/compile.js';
 import { wgslBackend } from './backends/wgsl.js';
 import { emitModule, type EmitPlugin } from './emit.js';

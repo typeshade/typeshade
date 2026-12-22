@@ -8,7 +8,7 @@
 // are the writers' `literal()` refusing what the target cannot spell. Both writers are
 // asserted because the spelling helpers are shared and the failure mode is silent.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { emitExpr } from '../emit.js';
 import { wgslBackend, emitModule as emitWgslModule } from './wgsl.js';
 import { glslEs300Backend, emitGlslModule } from './glsl.js';

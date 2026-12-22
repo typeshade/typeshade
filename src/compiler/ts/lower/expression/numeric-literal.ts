@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import type { NumericLiteral, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import { f32T } from '../../../../core/ir/types.js';
 import { F32_MAX } from '../../../../core/f32-max.js';
@@ -7,8 +7,8 @@ import { TS_CODES } from '../../codes.js';
 import { pushDiag } from '../push-diag.js';
 
 export function lowerNumericLiteral(
-  node: ts.NumericLiteral,
-  sourceFile: ts.SourceFile,
+  node: NumericLiteral,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   const v = Number(node.text);

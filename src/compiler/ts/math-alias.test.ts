@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest';
-import ts from 'typescript';
+import { describe, expect, it } from 'bun:test';
+import { ScriptKind } from 'typescript/ast';
+import type { Expression, SourceFile, VariableStatement } from 'typescript/ast';
+import { parseSourceFile } from './program/source-file.js';
 import { lowerExpression } from './lower/expression.js';
 import { createLoweringScope } from './lower/dispatch.js';
 import type { TsCompilerDiagnostic } from './source-file.js';
@@ -10,16 +12,10 @@ import { MATH_CONST_ALIAS, resolveMathFn } from './math-alias.js';
 import { stripSpans } from '../../core/testing/strip-spans.js';
 import { bothRefuse } from '../../testing/both-halves.js';
 
-function parseExpr(source: string): { expr: ts.Expression; sourceFile: ts.SourceFile } {
+function parseExpr(source: string): { expr: Expression; sourceFile: SourceFile } {
   const text = `const __e = ${source}`;
-  const sourceFile = ts.createSourceFile(
-    'math-test.ts',
-    text,
-    ts.ScriptTarget.Latest,
-    true,
-    ts.ScriptKind.TS,
-  );
-  const stmt = sourceFile.statements[0] as ts.VariableStatement;
+  const sourceFile = parseSourceFile('math-test.ts', text, ScriptKind.TS);
+  const stmt = sourceFile.statements[0] as VariableStatement;
   const init = stmt.declarationList.declarations[0]!.initializer;
   if (!init) throw new Error(`no initializer for: ${source}`);
   return { expr: init, sourceFile };

@@ -16,7 +16,7 @@
 //     scanned for it below, with the integer flavor of the f64 emulation, whose helpers
 //     are made of such expressions.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { examples } from '../../examples/index.js';
 import { shadeExamples } from '../../examples/_shade.js';
 import { emitExpr } from './emit.js';

@@ -8,15 +8,15 @@ import { DEVICE_VIEW } from '../core/host-entry.js';
 import { kernelQueue } from '../core/resident.js';
 import { planWrite, textureTarget, type TextureShape } from '../core/texture-write.js';
 import { refuseUnknownTextureKey } from './option-keys.js';
+import { textureGpus } from '../core/device-mismatch.js';
 import { layoutOf, type Layout } from './texture-layout.js';
 import { checkResize, mipLevelCountOf } from './texture-mips.js';
 import { shapeOf } from './texture-shape.js';
 import { generateMipmapsNow } from './texture-mipmaps.js';
 import { textureView } from './texture-view.js';
-import { refuseOnProgramRuntime } from './compressed-texture.js';
 import { compressedFormatOf } from '../rhi/compressed/formats.js';
 
-/** What `rt.texture()` makes. `format` is any `GPUTextureFormat` the device can render to or
+/** What `device.texture()` makes. `format` is any `GPUTextureFormat` the device can render to or
  *  sample: `rgba8unorm`, `rgba16float`, `depth24plus`, `r32float`. */
 export interface TextureOptions {
   /** `[width, height]`, or `[width, height, layers]` for an array or a 3D texture. */
@@ -113,7 +113,7 @@ export interface Texture {
    * A read reads what was submitted before the call. Its copy is recorded and submitted before
    * `read()` awaits anything, so the queue runs it after every submit made before the call and
    * before every one made after: a frame submitted while the read is pending draws after the
-   * copy, and the bytes are the texture as it was. `frame.submit()` and `rt.submit()` hand the
+   * copy, and the bytes are the texture as it was. `frame.submit()` and `device.submit()` hand the
    * queue their commands before their own first `await`, so a frame counts as submitted from that
    * call and not from the moment its promise resolves; a frame recorded and not yet submitted is
    * not read.
@@ -158,7 +158,7 @@ export interface Texture {
   destroy(): void;
 }
 
-/** What `rt.sampler()` makes. */
+/** What `device.sampler()` makes. */
 export interface SamplerOptions {
   /** How it magnifies and minifies, and by default picks between mip levels: `'linear'` when
    *  omitted. */
@@ -208,6 +208,7 @@ export class TextureImpl implements Texture {
     source: TextureOptions | object,
     private readonly track?: (texture: TextureImpl, live: boolean) => void,
   ) {
+    if (device.native !== null) textureGpus.set(this, device.native);
     const host = device.fromNative('texture', source);
     if (host !== undefined) {
       this.#gpu = host;
@@ -215,7 +216,6 @@ export class TextureImpl implements Texture {
       this.#options = undefined;
       this.#levels = 1;
     } else {
-      refuseOnProgramRuntime(source as TextureOptions);
       refuseUnknownTextureKey(source);
       this.#options = source as TextureOptions;
       this.#levels = mipLevelCountOf(this.#options);

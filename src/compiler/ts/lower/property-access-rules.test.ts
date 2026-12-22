@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from '../compile.js';
 import { bothHalves, bothRefuse, bothTake } from '../../../testing/both-halves.js';
 
@@ -45,16 +45,16 @@ export function f(): f32 { return K.A; }
     );
   });
 
-  it('of a method names the call to write', () => {
+  it('of a method is a function value', () => {
     bothRefuse(
       `"use typeshade";
 class K {
   static m(x: f32): f32 { return x; }
 }
-export function f(): f32 { const g = K.m; return 1.; }
+export function f(): f32 { return 1. + K.m; }
 `,
-      'TS8022',
-      '"K.m" is a function; call it: K.m(...).',
+      'TS8003',
+      'Type mismatch: cannot + f32 and (p1: f32) => f32. Types must match.',
     );
   });
 });

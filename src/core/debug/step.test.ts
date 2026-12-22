@@ -4,7 +4,7 @@
 // `.shade.ts` file, choose an invocation, and step statement by statement through the source
 // with the locals, parameters and bindings visible. Every assertion here is one clause of it.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compileTsSource } from '../../compiler/ts/source-file.js';
 import { f32, f32T, fn, Var, type ModuleDecl } from '../ir/index.js';
 import type { SourceSpan } from '../ir/span.js';

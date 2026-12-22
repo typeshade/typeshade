@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compileTsSources } from './module.js';
 import { TS_CODES } from './codes.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
@@ -14,8 +14,8 @@ const editorReading = (files: readonly { fileName: string; source: string }[]) =
   );
 };
 
-describe('where the editor disagrees with compileTsSources over several files', () => {
-  it('the editor sees a sibling file as missing where compileTsSources resolves it (disagreement)', () => {
+describe('the editor and compileTsSources over several files', () => {
+  it('the editor resolves a sibling file as compileTsSources resolves it', () => {
     const files = [
       {
         fileName: 'math.ts',
@@ -27,9 +27,7 @@ describe('where the editor disagrees with compileTsSources over several files', 
       },
     ];
     expect(compileTsSources(files).diagnostics).toEqual([]);
-    expect(editorReading(files)['app.ts']).toEqual([
-      "typescript 2307: Cannot find module './math' or its corresponding type declarations.",
-    ]);
+    expect(editorReading(files)['app.ts']).toEqual([]);
   });
 
   it('the editor reads a syntax error as TypeScript diagnostics, compileTsSources as SYNTAX', () => {

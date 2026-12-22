@@ -1,6 +1,6 @@
 // Verifies: Rule 6.6 (docs/language-design.md; traced in reqs/).
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { reflect } from '../core/reflect.js';
 import {
   compiled,
@@ -31,10 +31,10 @@ export function vs(v: VsIn, w: f32): vec4 {
       expect.objectContaining({ name: 'w', location: 2 }),
     ]);
     expect(hover(source, 'position:')).toBe(
-      withLine('(property) VsIn.position: vec3<f32>', 'vertex attribute at @location(1)'),
+      withLine('(property) VsIn.position: vec3', 'vertex attribute at @location(1)'),
     );
     expect(hover(source, 'uv:')).toBe(
-      withLine('(property) VsIn.uv: vec2<f32>', 'vertex attribute at @location(0)'),
+      withLine('(property) VsIn.uv: vec2', 'vertex attribute at @location(0)'),
     );
     expect(hover(source, 'w:')).toBe(
       withLine('(parameter) w: f32', 'vertex attribute at @location(2)'),
@@ -42,7 +42,7 @@ export function vs(v: VsIn, w: f32): vec4 {
     expect(hover(source, 'w +')).toBe(
       withLine('(parameter) w: f32', 'vertex attribute at @location(2)'),
     );
-    expect(hover(source, 'vs(')).toBe(bare('function vs(v: VsIn, w: f32): vec4<f32>'));
+    expect(hover(source, 'vs(')).toBe(bare('function vs(v: VsIn, w: f32): vec4'));
   });
   it('a fragment input takes the location of its name: a bare parameter and a field', () => {
     const source = `"use typeshade";
@@ -68,10 +68,10 @@ export function fs(v: FsIn, n: vec3): vec4 {
     expect(reflected(source, 'fs', 'inputs', 'uv')).toBe(1);
     expect(reflected(source, 'fs', 'inputs', 'n')).toBe(0);
     expect(hover(source, 'uv: vec2;\n}\n@')).toBe(
-      withLine('(property) FsIn.uv: vec2<f32>', 'value between stages at @location(1)'),
+      withLine('(property) FsIn.uv: vec2', 'value between stages at @location(1)'),
     );
     expect(hover(source, 'n: vec3)')).toBe(
-      withLine('(parameter) n: vec3<f32>', 'value between stages at @location(0)'),
+      withLine('(parameter) n: vec3', 'value between stages at @location(0)'),
     );
   });
   it('a struct that no entry uses: nothing about a location, unless the field writes one', () => {
@@ -92,14 +92,14 @@ export function fs(): vec4 {
     expect(codesOf(source)).toEqual([]);
     for (const e of reflect(compiled(source).module).entries)
       expect([...e.io.inputs, ...e.io.outputs].map((f) => f.name)).toEqual(['_ret']);
-    expect(hover(source, 'a:')).toBe(bare('(property) Pair.a: vec2<f32>'));
-    expect(hover(source, 'p.a', 2)).toBe(bare('(property) Pair.a: vec2<f32>'));
+    expect(hover(source, 'a:')).toBe(bare('(property) Pair.a: vec2'));
+    expect(hover(source, 'p.a', 2)).toBe(bare('(property) Pair.a: vec2'));
     expect(compiled(source).wgsl).toContain('  @location(3) b: vec2<f32>,');
     expect(hover(source, 'b:')).toBe(
-      withLine('(property) Pair.b: vec2<f32>', 'user-defined input or output at @location(3)'),
+      withLine('(property) Pair.b: vec2', 'user-defined input or output at @location(3)'),
     );
     expect(hover(source, 'p.b', 2)).toBe(
-      withLine('(property) Pair.b: vec2<f32>', 'user-defined input or output at @location(3)'),
+      withLine('(property) Pair.b: vec2', 'user-defined input or output at @location(3)'),
     );
     expect(hover(source, 'k:')).toBe(bare('(parameter) k: f32'));
   });
@@ -128,12 +128,12 @@ export function fs(v: FsIn, q: f32): vec4 {
     ]);
     expect(reflected(source, 'fs', 'inputs', 'n')).toBeUndefined();
     expect(reflected(source, 'fs', 'inputs', 'q')).toBeUndefined();
-    expect(hover(source, 'n:')).toBe(bare('(property) FsIn.n: vec3<f32>'));
-    expect(hover(source, 'v.n', 2)).toBe(bare('(property) FsIn.n: vec3<f32>'));
+    expect(hover(source, 'n:')).toBe(bare('(property) FsIn.n: vec3'));
+    expect(hover(source, 'v.n', 2)).toBe(bare('(property) FsIn.n: vec3'));
     expect(hover(source, 'q:')).toBe(bare('(parameter) q: f32'));
     expect(reflected(source, 'fs', 'inputs', 'uv')).toBe(0);
     expect(hover(source, 'uv: vec2;\n}\n@')).toBe(
-      withLine('(property) FsIn.uv: vec2<f32>', 'value between stages at @location(0)'),
+      withLine('(property) FsIn.uv: vec2', 'value between stages at @location(0)'),
     );
   });
   it('a field two places number differently (TS8010): the hover invents no number', () => {
@@ -155,8 +155,8 @@ export function v2(s: S): vec4 {
     ]);
     expect(reflected(source, 'v1', 'inputs', 'a')).toBeUndefined();
     expect(reflected(source, 'v2', 'inputs', 'a')).toBeUndefined();
-    expect(hover(source, 'a:')).toBe(bare('(property) S.a: vec2<f32>'));
-    expect(hover(source, 's.a', 2)).toBe(bare('(property) S.a: vec2<f32>'));
+    expect(hover(source, 'a:')).toBe(bare('(property) S.a: vec2'));
+    expect(hover(source, 's.a', 2)).toBe(bare('(property) S.a: vec2'));
     expect(reflected(source, 'v1', 'inputs', 'p')).toBe(0);
     expect(hover(source, 'p:')).toBe(
       withLine('(parameter) p: f32', 'vertex attribute at @location(0)'),
@@ -181,10 +181,7 @@ export function vs(i: builtin<"vertex_index">): vec4 {
     ]);
     expect(reflected(source, 'fs', 'outputs', 'p')).toBe(0);
     expect(hover(source, 'p:')).toBe(
-      withLine(
-        '(property) V.p: vec4<f32>',
-        'value between stages and render target at @location(0)',
-      ),
+      withLine('(property) V.p: vec4', 'value between stages and render target at @location(0)'),
     );
 
     const shared = `"use typeshade";
@@ -208,10 +205,7 @@ export function fs(v: V): vec4 {
     expect(reflected(shared, 'vs', 'inputs', 'p')).toBe(0);
     expect(reflected(shared, 'fs', 'inputs', 'p')).toBe(0);
     expect(hover(shared, 'p:')).toBe(
-      withLine(
-        '(property) V.p: vec4<f32>',
-        'vertex attribute and value between stages at @location(0)',
-      ),
+      withLine('(property) V.p: vec4', 'vertex attribute and value between stages at @location(0)'),
     );
   });
 });

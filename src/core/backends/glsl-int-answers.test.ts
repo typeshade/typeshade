@@ -11,7 +11,7 @@
 //
 // Verifies: Rule 11.12
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from '../../compiler/ts/compile.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 import { i32T, u32T } from '../ir/types.js';

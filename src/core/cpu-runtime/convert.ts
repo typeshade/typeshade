@@ -5,7 +5,7 @@ import { type NumKind, wrapInt } from '../scalar-arith.js';
 export const numKindOf = (t: ShaderType): NumKind => {
   if (t.kind === 'scalar') return t.scalar === 'i32' || t.scalar === 'u32' ? t.scalar : 'f32';
   if (t.kind === 'vec') return t.elem === 'i32' || t.elem === 'u32' ? t.elem : 'f32';
-  if (t.kind === 'atomic') return t.elem;
+  if (t.kind === 'atomic') return t.elem === 'vec2u' ? 'u32' : t.elem;
   return 'f32';
 };
 

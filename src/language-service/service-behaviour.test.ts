@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from '../compiler/ts/compile.js';
 import {
   analyzeSourceFile,
@@ -29,15 +29,16 @@ describe('the order of rows that share a start', () => {
     '"use typeshade";\nexport function f(): f32 {\n  const k = 1.\n  k = 2.\n  return k\n}\n';
 
   const ARITY =
-    '"use typeshade";\nexport function f(): vec4 {\n  let v: vec4 = vec4(1., 2.)\n  return v\n}\n';
+    '"use typeshade";\nfunction g(a: f32, b: f32): f32 {\n  return a\n}\nexport function f(): f32 {\n  return g(1.)\n}\n';
 
   it('puts the enclosed row before the enclosing one', () => {
     const service = createTypeshadeLanguageServiceWith({}, analyzeSourceFile, { merge: false });
     service.openDocument('a.ts', ARITY);
-    const rows = service.getDiagnostics('a.ts').filter((d) => d.span.start === 61);
+    const at = ARITY.indexOf('g(1.)');
+    const rows = service.getDiagnostics('a.ts').filter((d) => d.span.start === at);
     expect(rows.map((d) => [d.source, d.span.length])).toEqual([
-      ['typescript', 4],
-      ['typeshade', 12],
+      ['typescript', 1],
+      ['typeshade', 5],
     ]);
   });
 
@@ -173,9 +174,9 @@ describe('the hover of an import that no code uses', () => {
     const analysed: string[] = [];
     const service = createTypeshadeLanguageServiceWith(
       { readDocument: (uri) => (uri.endsWith('lib.shade.ts') ? LIBRARY : undefined) },
-      (sourceFile, imports) => {
-        analysed.push(sourceFile.fileName);
-        return analyzeSourceFile(sourceFile, imports);
+      (text, fileName, projection, imports) => {
+        analysed.push(fileName);
+        return analyzeSourceFile(text, fileName, projection, imports);
       },
     );
     service.openDocument(MAIN, IMPORTER);

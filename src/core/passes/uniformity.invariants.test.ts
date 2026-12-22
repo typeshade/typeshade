@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bothHalves } from '../../testing/both-halves.js';
 import { TS_CODES } from '../../compiler/ts/codes.js';
 import { uniformityViolations, type Uniformity } from './uniformity.js';

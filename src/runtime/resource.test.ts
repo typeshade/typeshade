@@ -4,16 +4,17 @@
 // ranges of one region with a typed view for each field. Both readers of a host program are read:
 // the generated module is imported and run, and `tsc` reads a host program over the view.
 
-import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'bun:test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import ts from 'typescript';
+import { ScriptTarget } from 'typescript/ast';
+import { ModuleKind, ModuleResolutionKind } from 'typescript/sync';
 import { hostFace } from '../compiler/ts/host-face.js';
 import { compile } from '../compiler/ts/compile.js';
 import { createTypeshadeLanguageService } from '../language-service/service.js';
-import { tscDiagnostics } from '../core/testing/tsc-diagnostics.js';
+import { tscDiagnostics } from '../testing/tsc-diagnostics.js';
 import { Region } from './region.js';
 import {
   array,
@@ -420,7 +421,7 @@ describe('texture() (Amendment A1; not exported until the proposal declares Devi
 });
 
 describe('a host program over the view types the resources', () => {
-  it('infers Buffer<Particle> and Uniform<Camera> and checks each set', async () => {
+  it('infers Buffer<Particle> and Uniform<Camera> and checks each set', () => {
     const f = face();
     const dir = mkdtempSync(join(tmpdir(), 'typeshade-resource-view-'));
     dirs.push(dir);
@@ -445,12 +446,12 @@ describe('a host program over the view types the resources', () => {
     ];
     const app = join(dir, 'app.ts');
     writeFileSync(app, `${head}${lines.join('\n')}\nexport { v, n, w, all, given };\n`);
-    const found = await tscDiagnostics([app], {
+    const found = tscDiagnostics([app], {
       strict: true,
       noEmit: true,
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.ESNext,
-      moduleResolution: ts.ModuleResolutionKind.Bundler,
+      target: ScriptTarget.ES2022,
+      module: ModuleKind.ESNext,
+      moduleResolution: ModuleResolutionKind.Bundler,
       allowImportingTsExtensions: true,
       moduleSuffixes: ['.typeshade', ''],
       lib: ['lib.es2022.d.ts', 'lib.dom.d.ts'],

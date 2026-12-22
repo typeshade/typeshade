@@ -115,12 +115,14 @@ export const ATOMIC_FUNCTIONS_ROWS: readonly Row[] = [
     covers: ['wgsl:builtinFunctions:atomicStoreMax'],
     evidence:
       'src/core/intrinsics.ts#ATOMIC_INTRINSICS; src/core/builtins/overlay.ts#ATOMICS_BARRIERS',
-    note: 'a WGSL name of the `atomic_vec2u_min_max` language extension (spec section atomic-store-max, over `atomic<vec2<u32>>`); `core.def` also carries a `u64` overload of the name, which the overlay refuses as an absent type',
-    webgpu: gap(9, 'atomic_vec2u_min_max; roadmap After 1.0; no proposal names it', 640),
-    webgl2: gap(
-      9,
-      'atomic_vec2u_min_max; no pass-program form for a vector atomic yet (Rule 11.8); roadmap After 1.0; no proposal names it',
-      640,
+    note: 'a WGSL name of the `atomic_vec2u_min_max` language extension (spec section atomic-store-max, over `atomic<vec2<u32>>`); the overlay rewrites the `u64` overload of `core.def` to `atomic<vec2<u32>>` and `vec2<u32>`, and an `atomic<vec2u>` takes these two functions only',
+    webgpu: typed(
+      'src/runtime/atomic-vec2u-fallback.test.ts',
+      'native form where the device has the feature, a request log and a resolve pass where it has not (change 0194); not supported yet with the fallback: a fragment entry (#2338), a loop with no compile-time bound (#2339), an indirect dispatch (#2345), a log past the buffer limit (#2346)',
+    ),
+    webgl2: typed(
+      'src/core/gl-compute-atomic-vec2u.test.ts',
+      'compute entry only: a request is a cut of the pass program, resolved per element by the order of the 64-bit value (change 0194, Rule 11.8); a request in a loop is one pass for each iteration; the fragment stage is not supported yet (#2338), as for every atomic in a fragment entry (Rule 10.3)',
     ),
   },
   {
@@ -130,12 +132,14 @@ export const ATOMIC_FUNCTIONS_ROWS: readonly Row[] = [
     covers: ['wgsl:builtinFunctions:atomicStoreMin'],
     evidence:
       'src/core/intrinsics.ts#ATOMIC_INTRINSICS; src/core/builtins/overlay.ts#ATOMICS_BARRIERS',
-    note: 'a WGSL name of the `atomic_vec2u_min_max` language extension (spec section atomic-store-min, over `atomic<vec2<u32>>`); `core.def` also carries a `u64` overload of the name, which the overlay refuses as an absent type',
-    webgpu: gap(9, 'atomic_vec2u_min_max; roadmap After 1.0; no proposal names it', 640),
-    webgl2: gap(
-      9,
-      'atomic_vec2u_min_max; no pass-program form for a vector atomic yet (Rule 11.8); roadmap After 1.0; no proposal names it',
-      640,
+    note: 'a WGSL name of the `atomic_vec2u_min_max` language extension (spec section atomic-store-min, over `atomic<vec2<u32>>`); the overlay rewrites the `u64` overload of `core.def` to `atomic<vec2<u32>>` and `vec2<u32>`, and an `atomic<vec2u>` takes these two functions only',
+    webgpu: typed(
+      'src/runtime/atomic-vec2u-fallback.test.ts',
+      'native form where the device has the feature, a request log and a resolve pass where it has not (change 0194); not supported yet with the fallback: a fragment entry (#2338), a loop with no compile-time bound (#2339), an indirect dispatch (#2345), a log past the buffer limit (#2346)',
+    ),
+    webgl2: typed(
+      'src/core/gl-compute-atomic-vec2u.test.ts',
+      'compute entry only: a request is a cut of the pass program, resolved per element by the order of the 64-bit value (change 0194, Rule 11.8); a request in a loop is one pass for each iteration; the fragment stage is not supported yet (#2338), as for every atomic in a fragment entry (Rule 10.3)',
     ),
   },
   {

@@ -1,5 +1,5 @@
 // Verifies: Rule 12.7
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bothHalves, bothTake } from '../../testing/both-halves.js';
 import { vectorTypeArgumentsAsShortNames } from './vector-type-arguments.js';
 
@@ -25,7 +25,7 @@ describe('a vector written with an element type argument (change 0155)', () => {
       });
       it(`${written} reads as ${short} in the editor`, () => {
         const source = program(`function f(a: ${written}): ${short} { return a; }`);
-        expect(bothTake(source).hover('a: ')).toContain(`(parameter) a: ${written}`);
+        expect(bothTake(source).hover('a: ')).toContain(`(parameter) a: ${short}`);
       });
     }
   }

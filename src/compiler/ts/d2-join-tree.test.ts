@@ -1,7 +1,8 @@
-import ts from 'typescript';
-import { describe, expect, it } from 'vitest';
+import { ScriptTarget } from 'typescript/ast';
+import { describe, expect, it } from 'bun:test';
 import { bothHalves, bothRefuse, bothTake } from '../../testing/both-halves.js';
 import { compileModule } from '../../core/oracle.js';
+import { withSharedApi } from './program/session.js';
 import { optimizeAt, type OptLevel } from '../../core/passes/opt/optimize.js';
 
 const LEVELS: readonly OptLevel[] = ['O0', 'O1', 'O2'];
@@ -11,9 +12,11 @@ const program = (body: string, ret = 'f32'): string =>
   `"use typeshade";\nexport function t(ii: i32, vi: u32, f: f32): ${ret} {\n  ${body}\n}\n`;
 
 const typeScriptValue = (source: string): number => {
-  const js = ts.transpileModule(source.replace('export ', ''), {
-    compilerOptions: { target: ts.ScriptTarget.ES2022 },
-  }).outputText;
+  const { outputText: js } = withSharedApi((api) =>
+    api.transpileModule(source.replace('export ', ''), {
+      compilerOptions: { target: ScriptTarget.ES2022 },
+    }),
+  );
   const helpers =
     'const f32 = Math.fround, i32 = (x) => x | 0, u32 = (x) => x >>> 0, select = (a, b, c) => (c ? b : a);\n';
   return new Function(`${helpers}${js}\nreturn t(${ARGS.join(', ')});`)() as number;
@@ -202,9 +205,9 @@ describe('issue 1371: a refusal the pull replaces, and a nested shift that pulls
     editedAndChecked(source, `f32((${SHIFT}) / 2)`, `f32(i32(${SHIFT}) / 2)`);
   });
 
-  it('a quotient by a typed u32 is refused at / with the u32 edit', () => {
+  it('a quotient by a typed u32 under f32() is refused at / with no truncating edit (#1446)', () => {
     const source = program(`${TREE}t = c; return f32((${SHIFT}) / vi);`);
-    bothRefuse(source, 'TS8003', refused(SHIFT, '/', 'u32'));
+    bothRefuse(source, 'TS8003', refused(SHIFT, '/', 'u32').replace(/ Write .*$/, ''));
   });
 
   it('a product of the shifted number names the bits and the TypeScript value', () => {

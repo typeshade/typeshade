@@ -93,10 +93,12 @@ declare const atomicTag: unique symbol
  * the value is reached only through \`atomicLoad\`, \`atomicStore\` and the read-modify-write
  * builtins, which is what the compiler enforces. It is declared inside a storage binding
  * (\`declare const bins: storage<array<atomic<u32>>, "read_write">\`), never as a local or a
- * parameter. An atomic is written through a call, so a read binding's atomic is refused by the
+ * parameter. An \`atomic<vec2u>\` holds a 64-bit unsigned value (\`x\` is the low word, \`y\` the
+ * high word) in a read_write storage binding only, and takes \`atomicStoreMax\` and
+ * \`atomicStoreMin\` alone. An atomic is written through a call, so a read binding's atomic is refused by the
  * compiler and not by \`ReadView\`: the brand is a single symbol key, and the view of it is the
  * type itself. */
-type atomic<T extends u32 | i32 = u32> = { readonly [atomicTag]: T }
+type atomic<T extends u32 | i32 | vec2u = u32> = { readonly [atomicTag]: T }
 
 /** Workgroup memory (roadmap 0.2 item 5, #82). \`let tile: workgroup<array<f32, 64>>\` is one
  * workgroup's shared memory, zero at the start of each workgroup and shared by its invocations.
@@ -107,5 +109,10 @@ type atomic<T extends u32 | i32 = u32> = { readonly [atomicTag]: T }
  * module-variable space, a value each invocation owns, is a plain top-level \`let\`
  * (\`let seed: u32 = 7\`) and has no wrapper (§24). */
 type workgroup<T> = T
+
+/** Puts a \`declare\` binding in bind group \`G\`, as WGSL's \`@group(G)\`. TRANSPARENT: it has the
+ * type \`T\`. \`G\` is a whole-number literal, and its slot is the next free slot of that group.
+ * A binding with no \`group<…>\` is in group 0: \`declare const obj: group<1, uniform<Obj>>\`. */
+type group<G extends number, T> = T
 
 `;

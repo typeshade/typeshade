@@ -1,12 +1,12 @@
 // Verifies: Rule 13.8, Rule 12.7 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { compileTsSource, type TsCompilerDiagnostic } from './source-file.js';
 import { compile } from './compile.js';
-import { USE_TYPESHADE } from './directive.js';
+import { USE_TYPESHADE } from './directive-statement.js';
 import { checkDocuments } from '../../language-service/check.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');

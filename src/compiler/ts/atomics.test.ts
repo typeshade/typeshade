@@ -1,6 +1,6 @@
 // Verifies: Rule 8.3 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from './compile.js';
 import { compileTsSource } from './source-file.js';
 import { TS_CODES } from './codes.js';
@@ -302,7 +302,7 @@ declare const u: uniform<array<atomic<u32>>>;
 declare const b: storage<array<atomic<f32>>, "read_write">;
 @fragment export function fs(): vec4 { return vec4(1.); }
 `);
-    expect(errors[0]).toContain('atomic<T> T must be u32 or i32.');
+    expect(errors[0]).toContain('atomic<T> T must be u32, i32 or vec2u.');
   });
 
   it('refuses atomicAdd in a vertex entry', () => {
@@ -441,8 +441,6 @@ declare const o: storage<array<u32>, "read_write">;
         .map((d) => d.message)[0],
     ).toContain('needs read_write access to "lock"');
   });
-
-  it.todo('#152 row L08: atomicStoreMin/atomicStoreMax on an atomic<vec2<u32>>, after WGSL 1.0');
 });
 
 describe('a lockstep dispatch performs atomic operations in the phased order (change 0054)', () => {

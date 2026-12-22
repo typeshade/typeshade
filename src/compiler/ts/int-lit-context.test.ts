@@ -1,6 +1,6 @@
 // Verifies: Rule 5.1, Rule 5.2, Rule 5.4, Rule 5.5 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compileTsSource } from './source-file.js';
 import { compile } from './compile.js';
 import { typeKey } from '../../core/ir/types.js';

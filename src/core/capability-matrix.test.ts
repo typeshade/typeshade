@@ -6,7 +6,7 @@
 // make "derived" mean something: the matrix must agree with the profiles row for row, and
 // it must not silently shrink when the vocabulary grows.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { capabilityMatrix } from './backend.js';
 import { ALL_CAPABILITIES, type Capability, type DeclarableCapability } from './ir/index.js';
 import { wgslBackend } from './backends/wgsl.js';
@@ -64,6 +64,7 @@ describe('capabilityMatrix — one row per capability, one column per backend', 
       'textureGather',
       'bgra8unormStorage',
       'packed4x8Dot',
+      'atomicVec2uMinMax',
     ] as const satisfies readonly Exclude<Capability, DeclarableCapability>[];
     expect(matrix.filter((r) => !r.declarable).map((r) => r.capability)).toEqual([...derived]);
     expect(rowFor('bgra8unormStorage').declarable).toBe(false);

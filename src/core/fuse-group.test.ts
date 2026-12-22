@@ -8,7 +8,7 @@
 //
 // Verifies: Rule 11.13 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import {
   assignSlots,
   DEFAULT_STORAGE_BUFFERS,

@@ -2,7 +2,7 @@
 // carries its CPU program (O2 (a)), its dispatches and passes run on the CPU backend of the render
 // hardware interface, and the refusal of a manifest that carries none.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from '../compiler/ts/compile.js';
 import { packModule } from '../compiler/ts/pack.js';
 import type { Pack } from '../core/manifest-types.js';
@@ -51,7 +51,7 @@ declare const tint: uniform<Tint>;
 describe("the program runtime's CPU tier", () => {
   it('is the tier of a runtime on the CPU backend', () => {
     const rt = cpuRuntime();
-    expect(rt.tier).toBe('cpu');
+    expect<unknown>(rt.tier).toBe('cpu');
     expect(rt.info.tier).toBe('cpu');
     rt.destroy();
   });

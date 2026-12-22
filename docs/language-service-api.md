@@ -70,8 +70,7 @@ export class TypeshadeLanguageService {
 }
 ```
 
-Every conversion goes through the parsed `ts.SourceFile` (`getLineStarts`,
-`getPositionOfLineAndCharacter`, `getLineAndCharacterOfPosition`) with clamping, so CRLF sources
+Every conversion goes through the line starts of the document text (`src/language-service/positions.ts`: a line ends at `\n`, `\r\n`, `\r`, U+2028 or U+2029) with clamping, so CRLF sources
 and positions past the end of the file are handled. Completion and hover are still table-driven
 (no TypeScript program yet); that is what §4 and §5 change.
 
@@ -107,16 +106,16 @@ Rules that follow from the picture:
 
 ## 2. Conventions
 
-| Topic              | Convention                                                                    | Why                                                                                          |
-| ------------------ | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| Positions          | `{ line, character }`, both zero-based, `character` in UTF-16 code units      | LSP default (`positionEncoding: utf-16`); Monaco adds 1 on its side                          |
-| Ranges             | `{ start, end }`, half-open, `end` exclusive                                  | LSP                                                                                          |
-| Offsets            | UTF-16 code unit index into the document text                                 | matches `ts.SourceFile` positions, so no conversion layer between TypeScript and the service |
-| Documents          | identified by a `uri` string; the service holds the text                      | needed for multi-file (`import`) and for incremental reuse                                   |
-| Versions           | optional integer per document, monotonic                                      | lets adapters drop stale results                                                             |
-| Diagnostics source | every diagnostic carries `source: 'typeshade'` or `'typescript'` and a `code` | adapters can separate the two, and the Playground can hide TypeScript false positives        |
-| Line endings       | derived from the parsed `ts.SourceFile` line map, never by splitting on `\n`  | CRLF sources were off by one per line in the first version                                   |
-| Markdown           | hover and completion documentation are Markdown strings                       | LSP `MarkupContent`, Monaco `IMarkdownString`                                                |
+| Topic              | Convention                                                                                                | Why                                                                                                                |
+| ------------------ | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Positions          | `{ line, character }`, both zero-based, `character` in UTF-16 code units                                  | LSP default (`positionEncoding: utf-16`); Monaco adds 1 on its side                                                |
+| Ranges             | `{ start, end }`, half-open, `end` exclusive                                                              | LSP                                                                                                                |
+| Offsets            | UTF-16 code unit index into the document text                                                             | matches the positions of the TypeScript 7.1 syntax tree, so no conversion layer between TypeScript and the service |
+| Documents          | identified by a `uri` string; the service holds the text                                                  | needed for multi-file (`import`) and for incremental reuse                                                         |
+| Versions           | optional integer per document, monotonic                                                                  | lets adapters drop stale results                                                                                   |
+| Diagnostics source | every diagnostic carries `source: 'typeshade'` or `'typescript'` and a `code`                             | adapters can separate the two, and the Playground can hide TypeScript false positives                              |
+| Line endings       | derived from the line starts of the text (`\n`, `\r\n`, `\r`, U+2028, U+2029), never by splitting on `\n` | CRLF sources were off by one per line in the first version                                                         |
+| Markdown           | hover and completion documentation are Markdown strings                                                   | LSP `MarkupContent`, Monaco `IMarkdownString`                                                                      |
 
 ## 3. Types
 
@@ -248,7 +247,7 @@ export interface TypeshadeCompiledOutput {
 
 ```ts
 export interface TypeshadeLanguageServiceHost {
-  /** Ambient declarations for the TypeShade globals (`f32`, `vec4`, `uniform<T>`, `@vertex`, ...). Defaults to the bundled `SHADE_DTS` string (§9: not yet a shipped `shade.d.ts` file). */
+  /** Ambient declarations for the TypeShade globals (`f32`, `vec4`, `uniform<T>`, `@vertex`, ...). Defaults to the bundled `SHADE_DTS` string. A host that writes the file passes `AMBIENT_LIB_FILE_TEXT` (§7). */
   readonly ambientLib?: string
   /** The uri of a file the adapter wrote the ambient declarations to, byte for byte the text the
    * service holds, conventionally `lib.typeshade.d.ts` (change 0143). Ambient definitions, and the
@@ -492,14 +491,15 @@ names the compiler's refusals translate (#218), is exported beside it.
 A test whose subject is TypeScript's own view (the ambient lib, the filters of §6) reads the two
 halves unmerged, through `createTypeshadeLanguageServiceWith(host, analyze, { merge: false })`.
 
-| Method                                                                               | TypeScript Language Service (over the ambient lib)                                                                                            | TypeShade layer                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `getDiagnostics`                                                                     | syntax and semantic diagnostics, filtered (§6)                                                                                                | `compileTsSource`-style analysis of the front-end only (no emit), with `range` from `node.getStart()`/`node.getEnd()`; stage-3 checks: builtin name allow-list (`WgslBuiltinName`), builtin-to-stage compatibility, `@compute` workgroup shape, missing return annotation as an error                                                                                                                                                                                                                                                                                                                                                                      |
-| `getCompletions`                                                                     | user symbols in scope (functions, struct fields, resources, locals), keywords                                                                 | context items: after `@` the attribute list, inside `builtin<"` and the decorated `@builtin("` the `WgslBuiltinName` list filtered by the enclosing stage, in a type position `SUPPORTED_TYPE_NAMES`, snippets for `vec2/3/4(...)`, entry function templates                                                                                                                                                                                                                                                                                                                                                                                               |
-| `getHover`                                                                           | quick info for a symbol the document's program does not declare (a host-side one), for a member, and the documentation section of every hover | the COMPILER's type for every name the front end declared in this document, read off `CompileTsSourceResult.symbols`, and for a field, a function, a module constant, a module variable, an override and a binding that another file of the document's program declares; for a constant of no fixed type, its declaration in TypeShade's words and each read at the type the compiler gave that read (change 0134 item 4); documentation table for GPU types, attributes and builtins, shared with the site's reference pages; a resource binding's address space and `@group`/`@binding` slot; the location of a user-defined input or output of an entry |
-| `getDefinition`, `getReferences`, `rename`, `getDocumentSymbols`, `getSignatureHelp` | TypeScript; signature help adds each `@inout` and `@out` qualifier, also for an imported function                                             | symbol kinds re-labelled (`entry`, `resource`, `struct`) using the front-end's collected declarations                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `getSemanticTokens`                                                                  | TypeScript classifications                                                                                                                    | GPU types as `type`+`gpu`, entries as `function`+`entry`, resources, builtin strings inside `builtin<"...">` and the decorated `@builtin(...)`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `getCompiledOutput`                                                                  | none                                                                                                                                          | `compileTsSource` / GLSL emit, on demand                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| Method                                                              | TypeScript Language Service (over the ambient lib)                                                                                                                                                                                                   | TypeShade layer                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `getDiagnostics`                                                    | syntax and semantic diagnostics, filtered (§6)                                                                                                                                                                                                       | `compileTsSource`-style analysis of the front-end only (no emit), with `range` from `node.getStart()`/`node.getEnd()`; stage-3 checks: builtin name allow-list (`WgslBuiltinName`), builtin-to-stage compatibility, `@compute` workgroup shape, missing return annotation as an error                                                                                                                                                                                                                                                                                                                                                                      |
+| `getCompletions`                                                    | user symbols in scope (functions, struct fields, resources, locals), keywords                                                                                                                                                                        | context items: after `@` the attribute list, inside `builtin<"` and the decorated `@builtin("` the `WgslBuiltinName` list filtered by the enclosing stage, in a type position `SUPPORTED_TYPE_NAMES`, snippets for `vec2/3/4(...)`, entry function templates                                                                                                                                                                                                                                                                                                                                                                                               |
+| `getHover`                                                          | quick info for a symbol the document's program does not declare (a host-side one), for a member, and the documentation section of every hover                                                                                                        | the COMPILER's type for every name the front end declared in this document, read off `CompileTsSourceResult.symbols`, and for a field, a function, a module constant, a module variable, an override and a binding that another file of the document's program declares; for a constant of no fixed type, its declaration in TypeShade's words and each read at the type the compiler gave that read (change 0134 item 4); documentation table for GPU types, attributes and builtins, shared with the site's reference pages; a resource binding's address space and `@group`/`@binding` slot; the location of a user-defined input or output of an entry |
+| `getDefinition`                                                     | TypeScript, then a filter by position: at a type position only the declarations of a type (an interface or a type alias), at a value position the others, and at a call the one declaration that TypeScript resolved for it (`getResolvedSignature`) | a bare decorator (`@fragment`, `@vertex`, `@compute`, `@invariant`) resolves by scope through the checker (TypeScript 5.6.3 throws at it), takes the declaration whose first parameter is the decorated target, and a string literal of `builtin<"position">` gives the declaration of the type `builtin` (change 0201)                                                                                                                                                                                                                                                                                                                                    |
+| `getReferences`, `rename`, `getDocumentSymbols`, `getSignatureHelp` | TypeScript; signature help adds each `@inout` and `@out` qualifier, also for an imported function                                                                                                                                                    | symbol kinds re-labelled (`entry`, `resource`, `struct`) using the front-end's collected declarations                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `getSemanticTokens`                                                 | TypeScript classifications                                                                                                                                                                                                                           | GPU types as `type`+`gpu`, entries as `function`+`entry`, resources, builtin strings inside `builtin<"...">` and the decorated `@builtin(...)`; a method, and a field that holds a function, as `function`; a name that is a type alias and a function (`f32`, `array`) as `function` at a value position and `type` at a type position                                                                                                                                                                                                                                                                                                                    |
+| `getCompiledOutput`                                                 | none                                                                                                                                                                                                                                                 | `compileTsSource` / GLSL emit, on demand                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 
 The type in a hover's first line is the front end's, not TypeScript's. The ambient GPU scalars
 brand `number` optionally (`number & { readonly [f32Tag]?: true }`), so a bare literal is
@@ -522,25 +522,49 @@ position that lands in no identifier looks at the one ending exactly there. The 
 where an editor leaves the caret after typing it, so it is the position a reader is most often
 at. `nodeAtPosition` itself is unchanged, for the callers written against its half-open rule.
 
-The documentation under a builtin's signature comes from the ambient lib itself. `ambient.ts`
-writes a JSDoc block above every declaration it generates, from three tables in `docs.ts`:
-`FUNCTION_DOCS` for the free math functions, the scalar casts, the vector
-constructors, `array`, `fill`, `uniform`, `storage` and `random`; `CONSTANT_DOCS` for `TAU`
-and `discard`; `MATH_MEMBER_DOCS` for every member of `Math`. TypeScript's
-quick info carries that block, so a hover on `mix`, `vec3`, `TAU` or `Math.sin` shows one to three
-sentences of semantics under the signature, and a completion item's detail carries the same text.
-`docs.test.ts` asserts that every `declare function`, every declared constant and every `Math`
-member in `SHADE_DTS` has a block, and that the key set of `FUNCTION_DOCS` equals the set of
-declared function names, so a new builtin cannot land undocumented. The GPU types, the attributes
-and the built-in value ids keep their lookup tables (`TYPE_DOCS`, `ATTRIBUTE_DOCS`, `BUILTIN_DOCS`),
-since those names are not declarations TypeScript would carry a JSDoc for.
+One text for one name (change 0201, Rule 12.7). A hover, a signature in signature help and a
+completion item's `detail` and `documentation` read one model of the name, `HoverName`
+(`src/language-service/hover/name-model.ts`), and one renderer (`render-name.ts`). A hover has
+four sections, in this order, with an empty line between two of them, and a section with no
+content is left out:
+
+1. the signature, a `ts` code block with one line;
+2. the compiler's facts (the resource line of a binding, the paragraph of an object parameter that
+   its function writes, the location lines of an entry's input or output);
+3. the summary of the TSDoc of the name's declaration;
+4. the tags of that TSDoc, one paragraph each, in the order they are written: ``*@param* `name` — text``,
+   `*@returns* — text`, `*@see* — [text](the link)` and `*@tag* — text` for every other tag. A
+   builtin's `@remarks`, which holds the specification's text, is not shown: it is for go to
+   definition and the site.
+
+The signature line of a builtin is written in the compiler's types, not TypeScript's. At a call
+the compiler lowered, it is the form of the builtin that the argument types the compiler gave
+select (`resolveBuiltinRow` of `src/core/builtins/resolve.ts`), with the parameter names of the
+declaration: `function normalize(v: vec3): vec3`, `function mix(a: vec3, b: vec3, t: f32): vec3`,
+`(method) Math.sin(x: f32): f32`. Away from a call it is the first form with the first admitted
+type of each type parameter, then `(+N overloads)`. Signature help lists one signature for each
+form, and the active one is the selected form. A type is spelled by the name the ambient library
+declares for it (`vec3`, `vec3i`, `mat4x4`, `vec3f64`). A GPU type, an attribute and a built-in
+value's id hover in the same four sections: `type vec2`, `@fragment`,
+`(builtin value) "position": vec4`.
+
+The documentation, the parameters and the links are the TSDoc of the declaration in the ambient
+library. `ambient.ts` writes that block above every declaration it generates, from the tables in
+`docs.ts` (`FUNCTION_DOCS`, `CONSTANT_DOCS`, `MATH_MEMBER_DOCS`, `TYPE_DOCS`, `ATTRIBUTE_DOCS`,
+`BUILTIN_DOCS`) and the parameter names of `docs/parameter-names/`, so go to definition opens the
+text that the hover shows. `docs.test.ts` asserts that every `declare function`, every declared
+constant and every `Math` member in `SHADE_DTS` has a block, and that the key set of
+`FUNCTION_DOCS` equals the set of declared function names, so a new builtin cannot land
+undocumented. A host-side TypeScript symbol keeps TypeScript's own signature line. The completion
+item's `detail` is the hover's signature line away from a call, and its `documentation` is
+sections 3 and 4 of the hover. Per-form texts for each parameter are a later step of the change.
 
 A name that another `"use typeshade"` file declares reads the type it has in that file. A program is
 a document and the shader files it imports (Rule 3.9), and the cached analysis of a document is
 the analysis of its program. This document's table holds this document's spans only, so the
 hover joins by the declaration: TypeScript resolves the hovered name to a file and an offset,
 and the linker's map (`LinkedProgram.map`) gives the symbol the front end declared there
-(`importedSymbolAt`, `src/language-service/hover.ts`).
+(`importedSymbolOf`, `src/language-service/hover/imported-symbol.ts`).
 
 - It serves an imported field, function, module constant, module variable, override and
   binding, read by name, through a re-export or through `import * as`. `HALF` of
@@ -590,7 +614,7 @@ Function signatures and entry IO are read by `src/compiler/ts/lower/function-sig
 existing signature helpers for compatibility. Class and local-function readers use the signature
 module directly. Inferred entry results are checked by the same module after their bodies settle.
 
-The service owns analysis in `DocumentCacheEntry` (`src/language-service/service.ts`), keyed by
+The service owns analysis in `DocumentAnalyses` (`src/language-service/service/document-analyses.ts`), keyed by
 the document and its import dependencies. Diagnostics, symbols, tokens, hover and output share
 that result. `src/language-service/analysis-cache.test.ts` checks reuse and dependency invalidation;
 this refactor does not add another cache or change diagnostic filtering.
@@ -628,7 +652,7 @@ arguments where it writes them.
      its declared part as the author wrote it, the namespaces around it and its identifier
      (`Stage_VsOut`, where the module emits `lib_Stage_VsOut`).
   2. Where the hovered document imports that declaration under exactly one name, the struct
-     reads by that name, wherever it stands: `(property) L.dir: vec3<f32>`, `let far: L` and
+     reads by that name, wherever it stands: `(property) L.dir: vec3`, `let far: L` and
      `function lum(l: L): f32` for `import { Light as L, lum }`, and `Lamp` for
      `import { Lamp }` where another file has `export { Light as Lamp }`. Otherwise it reads by
      its declared name: a struct the document does not import by name (one it reaches through
@@ -692,7 +716,7 @@ use keeps TypeScript's quick info, which names the instance of that use
 (`twice<vec3>(x: vec3): vec3`), in one file and across an import. A field that the instances
 type alike (a field of a mixin, a field of a generic class whose type is no type parameter)
 keeps the compiler's type, and TypeScript's name for its owner, since no one struct owns it:
-`(property) Box<f32>.n: vec2<f32>`. The name of an imported
+`(property) Box<f32>.n: vec2`. The name of an imported
 struct, class, namespace or enum keeps TypeScript's `(alias)` and `import` lines. One
 the front end could not lower is never recorded
 either, so `for (let j = 0; ...)`, which the loop-induction check rejects, still hovers as
@@ -733,7 +757,7 @@ analysis of its program. The number is the one that program has, which `compile(
 - The join is the declaration, not the name. TypeScript resolves the hovered name to a file and
   an offset. The linker kept, for every span of the linked source, the file and the offsets
   the author wrote (`LinkedProgram.map`, `src/compiler/ts/link.ts`). `linkedFieldAt`
-  (`src/language-service/hover.ts`) finds the field the front end declared there, through
+  (`src/language-service/hover/linked-field.ts`) finds the field the front end declared there, through
   `linkedCompileOf` (`src/compiler/ts/source-file.ts`). A renamed import
   (`import { VsOut as V }`), a re-export, a namespace and a second struct of the same name in
   the importing file each reach the right field.
@@ -780,10 +804,14 @@ it once did. Inside the language service, `getDiagnostics` drops the compiler's 
 the same errors already reach the editor from TypeScript's own syntactic diagnostics, under their
 real `TS1005`-style codes, so a broken paren is never underlined twice.
 
-The TypeScript program is built by a `ts.LanguageServiceHost` whose script snapshots are the
-service's documents plus the ambient lib. `getScriptVersion` follows the document version, so
-TypeScript reuses unchanged files. The TypeShade analysis runs on `program.getSourceFile(uri)`,
-never on a second parse.
+The TypeScript program is one snapshot of the TypeScript 7.1 API (`session/program-snapshot.ts`).
+Its root files are the ambient lib and the service's documents, served as a file layer over a base
+snapshot that holds the ambient lib once. An edit reaches the program through `Snapshot.update`,
+which keeps the syntax tree of every unchanged file. The service disposes its snapshot when its
+last document closes, and a service that its host drops with documents still open disposes it
+after the service is garbage collected, never during a request. A request reads one `ProgramView`
+(`session/program-view.ts`) of that snapshot. The TypeShade analysis takes the document text, its
+file name and its projection marks, and it does not read the program's tree.
 
 ## 6. TypeScript diagnostics that the ambient lib cannot silence
 
@@ -828,7 +856,7 @@ hand-written declarations (see the Playground audit): TS2304 (`builtin` not foun
   generated by a mapped type over template-literal keys made a check about twice as slow. A
   native vector also takes an index, a constant or a value (`v[i]`), as WGSL does. A completion
   lists the components and the prefix swizzles only, since the whole set is 680 names on a
-  `vec4` (`completions.ts`).
+  `vec4` (`completions/entry-filter.ts`).
 - An object literal typed as a class that declares methods (`let rng: Rng = { state: 1 }`) is a
   class's value, which is its fields (Rule 6.9); TypeScript's TS2741 "Property 'next' is
   missing" (TS2739 and TS2740 for more than one) is dropped when every member it finds missing
@@ -847,11 +875,9 @@ hand-written declarations (see the Playground audit): TS2304 (`builtin` not foun
   per-invocation `let calls: u32`, and workgroup memory, `let tile: workgroup<array<f32, 64>>`,
   which takes no initializer, since WGSL gives a `var<workgroup>` none. A kernel writes such a
   variable through an element or a field (`tile[i] = x`), which TypeScript does not count as an
-  assignment to `tile`, and `calls += 1` reads before it writes. TypeScript 5.7 and later report
-  a `let` that no statement assigns as used before being assigned (TS2454) in every function
-  that reads it; 5.6, the version this repository installs, reports nothing. The Playground
-  bundles TypeScript 5.9, and four compute examples would not compile there. The service drops
-  every TS2454. A local read before its first assignment is the compiler's `TS8075` (Rule 7.6,
+  assignment to `tile`, and `calls += 1` reads before it writes. TypeScript 5.7 and later, 7.1
+  included, report a `let` that no statement assigns as used before being assigned (TS2454) in
+  every function that reads it. The service drops every TS2454. A local read before its first assignment is the compiler's `TS8075` (Rule 7.6,
   proposal 0043), which reads TypeScript's rule and also counts an argument an `@out` parameter
   takes as an assignment; the editor shows that sentence in TypeScript's place.
 - WGSL's phony assignment `_ = f(x)` (surface §19, §52) names `_`, which no source of the
@@ -971,8 +997,8 @@ not show. Since 0017, a math name's overloads are generated from Tint's overload
 `core.def` row (`builtin-signatures.ts`): a row over a vector is generic in the vector it is called
 with, and a row over a scalar gives each argument its own type parameter, which is what stops a
 literal argument settling a type parameter to its own literal type (the job the all-scalar
-`(a0: number, ...): number` overload did before, and still does for a name the table does not
-generate). The scalar row returns `ScalarOf<P0, …>`, the scalar of its first branded argument
+`(x: number, ...): number` overload did before, and still does for a name the table does not
+generate). The scalar row returns `ScalarOf<X, …>`, with one type parameter named for each argument (`X`, `Low`, `High`), the scalar of its first branded argument
 (change 0063). `mix`'s rows give it `mix(vecN, vecN, vecN)`, `mix(vecN, vecN, f32)` and the scalar form.
 What follows the generated overloads by hand is what the table has no row for: `mix(vecNf64,
 vecNf64, f32)` for N = 2, 3, 4, the one vec64 form the fp64 pass lowers (`core/passes/fp64-lower.ts`
@@ -1052,6 +1078,7 @@ each meaning copied from that file's own comment):
 | `TS8069` | `MISPLACED_DIRECTIVE`       | A `"use typeshade"` directive after another top-level statement (Rule 3.1, #200): TypeScript reads a late one as an ordinary string, since a directive is only a leading string-literal statement. Reported on the directive; the rest of the file is still checked. Distinct from `TS8001`, which means no directive at all.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `TS8077` | `KERNEL_WORKGROUP_REDUCES`  | An error on a kernel function with `@workgroup_size([n])` that has a loop which reduces: a reduction always runs in workgroups of 256, so the attribute cannot be honored. The remedy is to remove the attribute, or to put the reduction in a function of its own.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `TS8079` | `HOST_RESERVED_FIELD`       | An error on the declaration of a field, named like a member of its host accessor, of the class of an exported binding that is a host resource (an exported class, not abstract, with the layout): `set` on the class of an exported `uniform<T>` or of an exported storage array's element and on every struct it holds, `needsUpdate` or `dispose` on the class of an exported `uniform<T>` (Rule 6.1, change 0138, Amendment A5, D3). The host reaches each field as a property of the accessor, so such a field has none; the remedy is to rename the field.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `TS8081` | `COMPILER_NOT_INITIALIZED`  | An error at the start of the file when the host has no compiler yet: a browser page, a Worker or another host with no native TypeScript binary, before `initCompiler()` of `typeshade/wasm` resolved (change 0198, Decision 4). Other sentences report a source that nests too deeply for the wasm build, a wasm build that stopped after an internal failure (it starts again by itself), and a missing or wrong wasm build on a host with no native binary. `compile()` and `getDiagnostics` report it with the same text; the other requests of the language service give no answer. The remedy is `await initCompiler()`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `TS8099` | `UNSUPPORTED`               | Catch-all for a diagnostic whose site does not yet deserve its own code; parked past the sequential range instead of at its head. (Codes from TS8038 on are drawn from per-branch blocks, so the sequence has gaps there — `codes.ts` says why.)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 
 ### A local built by vector arithmetic (#162)
@@ -1121,7 +1148,7 @@ An insertion never spans a line break, so the two texts have the same lines. Onl
 document is projected; a file pulled in through `readDocument` is read as written. An open
 document that another document imports is linked into that document's program as TypeScript
 holds it, projected. The service records each file's insertion offsets beside its reader
-(`markProjectedReader` in `src/compiler/ts/abstract-const.ts`), and the linked program reads none of the inserted
+(`markProjectedReader` in `src/compiler/ts/abstract-const/projected.ts`), and the linked program reads none of the inserted
 annotations as written, in an import and in the importing entry, so `compile()` and the editor
 give the same answer with the import open or closed (#1299). A named edit is checked without
 those annotations, as `compile()` reads the files, so the editor names the same edit with the
@@ -1162,20 +1189,34 @@ LSP (VS Code):
 
 The ambient file, for either adapter (change 0143):
 
-- To let go-to-definition open an ambient name, write the text the service holds (`ambientLib`,
-  else `SHADE_DTS`) to a file and pass its uri as `ambientLibUri`. Write it from the same build
-  as the service, so the ranges the service reports read the same text; the service does not
-  check the file. Write it beside the adapter, not into a workspace a project's `tsconfig` could
-  include.
+- To let go-to-definition open an ambient name, write `AMBIENT_LIB_FILE_TEXT` to a file, pass the
+  same text as `ambientLib` and the file's uri as `ambientLibUri` (change 0201). Write it from the
+  same build as the service, so the ranges the service reports read the same text; the service
+  does not check the file. Write it beside the adapter, not into a workspace a project's
+  `tsconfig` could include.
+- `AMBIENT_LIB_FILE_TEXT` is the line `/// <reference no-default-lib="true"/>`, a newline and
+  `SHADE_DTS`. Reason for the line: an editor opens the file outside every project, and
+  TypeScript's server then checks it with its default library, which declares `Pick`, `Record`,
+  `Math` and `console` again; with the line the file shows no diagnostic. `SHADE_DTS` and
+  `dist/shade.d.ts` do not hold the line, because it turns off the default library for every
+  program that includes the file.
+- TypeScript 6.0.3 no longer reads that line. So the host also writes a `tsconfig.json` beside
+  the file, with `{"compilerOptions":{"noLib":true,"types":[]},"files":["lib.typeshade.d.ts"]}`
+  (the file's own name). With `noLib` and no type packages the file shows no diagnostic on
+  TypeScript 5.6 and 6.0 (amendment 8 of change 0201).
+- A host that reads the file from disk compares its text with `AMBIENT_LIB_FILE_TEXT` at start.
+  When they are equal, it passes both options. When they differ, it passes neither and logs the
+  mismatch, because a location in a file of another text lands on the wrong line.
 - Convert those ranges with the service's own `positionAt`/`offsetAt`, which accept that uri.
 
 Document versions, for either adapter:
 
 - `openDocument` and `updateDocument` take the adapter's version, and the service does not
-  rely on it: the script version TypeScript compares (`TypeshadeHost.getScriptVersion`) is
-  that version plus a store-wide revision that changes whenever the stored text changes, so a
-  text change under a repeated version, or under no version at all, is seen as a change by
-  TypeScript and by the caches of §8 alike. An unchanged text under a new version keeps its
+  rely on it: the version key of a document (`DocumentStore.versionKeyOf`,
+  `src/language-service/session/document-store.ts`) is that version plus a store-wide revision
+  that changes whenever the stored text changes, so a text change under a repeated version, or
+  under no version at all, reaches the TypeScript program as a changed file and the caches of
+  §8 alike. An unchanged text under a new version keeps its
   revision.
 - A file pulled in through `readDocument` gets a version of its own, `imported.<revision>`,
   which cannot collide with an adapter's version; opening that uri in the editor replaces the
@@ -1183,10 +1224,11 @@ Document versions, for either adapter:
 
 ## 8. Incrementality and performance
 
-- One `ts.LanguageService` per service instance; documents are snapshots with versions.
-- What is cached: one entry per document a request has asked about (`service.ts`'s `cache`),
-  holding the front-end analysis of that document (`compileTsSource` over the program's own
-  `ts.SourceFile`, with `emit: false` and `requireDirective: true`) and, once `getDiagnostics`
+- One TypeScript 7.1 program snapshot per service instance; an edit updates it and a request reads
+  one `ProgramView` of it (§5).
+- What is cached: one entry per document a request has asked about (`service/document-analyses.ts`),
+  holding the front-end analysis of that document (`compileTsProgram` over the document text, with
+  `emit: false` and `requireDirective: true`) and, once `getDiagnostics`
   has asked for them, the merged TypeScript and TypeShade diagnostics. `getDiagnostics`,
   `getDocumentSymbols`, `getSemanticTokens`, `getHover` and `getCompiledOutput` all read that
   one analysis, so an editor refresh that asks for all of them lowers the document once, not
@@ -1197,10 +1239,16 @@ Document versions, for either adapter:
   `analysis-cache.test.ts` counts the runs through `createTypeshadeLanguageServiceWith`, a
   variant of the factory that takes the analysis function as a parameter; it is not exported
   from the subpath.
+- One tree, many runs: TypeScript 7.1 hands one `SourceFile` to every snapshot that holds the
+  same text under the same name, so the editor's analysis and a `compile()` of that text read
+  the same tree. Each run starts from no state of an earlier run on it
+  (`src/compiler/ts/source-file/run-state.ts`, emptied by `beginSourceRun`), and an entry whose
+  tree another run used after its own is analysed again (`lastRunOf`), because the hover reads
+  side tables keyed by the tree.
 - How it invalidates: the entry is keyed by `dependencyKey(uri)`, the document's own script
   version followed by the version of every document it imports, transitively, each specifier
-  resolved through the host's own import rule (`TypeshadeHost.resolveImportUri`, the method
-  `resolveModuleNameLiterals` also uses) over every module reference in the file: the static
+  resolved through the host's own import rule (`Workspace.resolveImportUri`, the method that
+  also builds the program's module resolutions) over every module reference in the file: the static
   `import`/`export ... from` declarations, an `import("...")` type, a dynamic `import("...")`
   call and an `import x = require("...")`, the same references the TypeScript program
   resolves. A request whose key differs from the stored one recomputes; `openDocument`,
@@ -1208,7 +1256,7 @@ Document versions, for either adapter:
   or closing an imported document refreshes the importing document's diagnostics on its next
   request without that document being touched: an edited import carries a new revision (§7);
   a closed one is re-read through `readDocument` when the host has one, under a new revision
-  again, and otherwise drops to `getScriptVersion`'s `'0'`; each changes the key. An
+  again, and otherwise drops to the version key `'0'`; each changes the key. An
   unresolvable specifier contributes nothing to the key; TypeScript reports it from the
   importing file, whose version the key already carries. A package's `package.json` is read once
   until the store next changes, so a package installed while a document is open is found at the
@@ -1263,19 +1311,19 @@ Document versions, for either adapter:
   `dist/src/language-service/index.js` + `.d.ts`, and the manifest inside the npm tarball —
   derived from this same `exports` map by `scripts/publish-manifest.ts` — points the subpath
   there. In the repository and for a submodule consumer the subpath still resolves to source.
-- `typescript` is a `peerDependencies` entry, and as of the packaging work it is `>=5.0.0 <6`
-  (`<7` since CI runs TypeScript 6.0.3 too, #259) and NO LONGER optional. The `peerDependenciesMeta` optional flag was written on the premise
-  that "a consumer that never touches `./language-service` installs nothing extra", and that
-  premise is false: `src/compiler/ts/source-file.ts` imports `typescript` at module scope and
-  `src/index.ts` re-exports `compile` from it, so a bare `import { emitModule } from 'typeshade'`
-  loads the parser too. Measured on an installed tarball with no `typescript` present:
-  `ERR_MODULE_NOT_FOUND: Cannot find package 'typescript' imported from
-dist/src/compiler/ts/source-file.js`. npm installs a required peer automatically, so
-  `npm install typeshade` now yields a working package. The upper bound is measured as well —
-  npm resolved `>=5.0.0` to TypeScript 7.0.2, whose default export carries no `SyntaxKind`, and
-  the package threw `Cannot read properties of undefined (reading 'PlusToken')` at module load.
-  `AGENTS.md` no longer claims "no runtime dependencies"; the IR and the backends still have
-  none, and the `"use typeshade"` front end is the exception.
+- `typescript` is a `dependencies` entry at `7.1.2` (change 0198). It was a required peer
+  (`>=5.0.0 <6`, then `>=5.6.3 <7`) and, before the packaging work, an optional one. The optional flag
+  rested on the premise that "a consumer that never touches `./language-service` installs nothing
+  extra", and that premise is false: `src/compiler/ts/source-file.ts` loads the front end at module
+  scope and `src/index.ts` re-exports `compile` from it, so a bare
+  `import { emitModule } from 'typeshade'` loads it too. Measured on an installed tarball with no
+  `typescript` present: `ERR_MODULE_NOT_FOUND: Cannot find package 'typescript' imported from
+dist/src/compiler/ts/source-file.js`. A direct dependency installs the front end with the
+  package and pins its version, so the package never reads the `typescript` of the consumer's
+  project. The consumer's own TypeScript, 5.9, 6.0 or 7.1, changes only how that project's `tsc`
+  type-checks `shade.d.ts` and the declarations; the CI job `consumer-types` checks that on 5.9.3,
+  6.0.3 and 7.1.2. `AGENTS.md` no longer claims "no runtime dependencies"; the IR and the backends
+  still have none, and the `"use typeshade"` front end is the exception.
 - Landed since: the ambient declarations ship as a file too. `scripts/emit-shade-dts.ts` writes
   `dist/shade.d.ts` out of the `SHADE_DTS` string (`ambient.ts`, still the only authority) at
   build time, and the types-only subpath `typeshade/shade` resolves to it, so a `tsc` user
@@ -1304,7 +1352,7 @@ dist/src/compiler/ts/source-file.js`. npm installs a required peer automatically
    `@builtin`/`@location` (`STRUCT_FIELD_MISSING_ATTR`, which change 0135 keeps for a compute
    entry alone); all surfaced as coded diagnostics (§6).
 6. **Partly done: packaging.** The `./language-service` exports subpath, the `typescript`
-   peer dependency, the built `dist/` and the shipped `dist/shade.d.ts` behind the
+   dependency, the built `dist/` and the shipped `dist/shade.d.ts` behind the
    `typeshade/shade` subpath have landed (§9). Still missing: an npm publish.
 7. **Not started: Monaco adapter** in the site, replacing the Playground's inline logic; the
    Playground pins the published package or the public subpath, never a deep path.

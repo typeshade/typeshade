@@ -24,7 +24,7 @@
 // `textureNumLayers`) are staged for SOME overloads only — the writable-storage ones — and no
 // id-level set can express that. They are recorded below and left to
 // `coredef-texture-overloads.test.ts`, which claims each overload separately.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -124,8 +124,6 @@ const NOT_IN_CATALOGUE: Readonly<Record<string, string>> = {
   // `textureBarrier` and `atomicCompareExchangeWeak` were here until #164 gave each an id, and
   // the arm below is what said so: a name that gains an id has to leave this list in the same
   // commit, or the list would go on excusing a name the catalogue already carries.
-  atomicStoreMax: 'audit G13: `atomic<vec2<u32>>` min/max, proposed After 1.0 in #144 §8',
-  atomicStoreMin: 'audit G13: proposed After 1.0 in #144 §8',
 };
 
 /** An id this package does NOT refuse from a vertex entry although `core.def` stages its name
@@ -164,6 +162,14 @@ const ATOMIC_VERTEX_WITNESS: Readonly<Record<string, string>> = {
   atomicStore: atomicVertex('atomicStore(hist[0], 1)', false),
   atomicSub: atomicVertex('atomicSub(hist[0], 1)', true),
   atomicXor: atomicVertex('atomicXor(hist[0], 1)', true),
+  atomicStoreMax: atomicVertex('atomicStoreMax(wide[0], vec2u(1, 2))', false).replace(
+    'declare const hist',
+    'declare const wide: storage<array<atomic<vec2u>>, "read_write">\ndeclare const hist',
+  ),
+  atomicStoreMin: atomicVertex('atomicStoreMin(wide[0], vec2u(1, 2))', false).replace(
+    'declare const hist',
+    'declare const wide: storage<array<atomic<vec2u>>, "read_write">\ndeclare const hist',
+  ),
 };
 
 const errorsOf = (src: string): string[] =>

@@ -1,4 +1,5 @@
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type { Node } from 'typescript/ast';
 
 export interface Reading {
   readonly u32: number;
@@ -7,16 +8,19 @@ export interface Reading {
   readonly unknown?: boolean;
   readonly unproven?: boolean;
   readonly congruent?: boolean;
+  readonly incongruent?: boolean;
+  readonly bits?: number;
   readonly signed?: boolean;
   readonly agreeing?: boolean;
   readonly bound?: number;
   readonly reassigned?: boolean;
-  readonly picks: readonly (readonly [ts.Node, string])[];
+  readonly picks: readonly (readonly [Node, string])[];
 }
 
 export const UNKNOWN: Reading = { u32: NaN, ts: NaN, tree: false, unknown: true, picks: [] };
 export const UNPROVEN: Reading = { u32: NaN, ts: NaN, tree: true, unproven: true, picks: [] };
 export const CONGRUENT: Reading = { ...UNPROVEN, congruent: true };
+export const INCONGRUENT: Reading = { ...UNPROVEN, incongruent: true };
 export const AGREEING: Reading = { u32: NaN, ts: NaN, tree: true, agreeing: true, picks: [] };
 
 export const exactSigned = (x: Reading): boolean => x.signed === true && x.u32 === x.ts;
@@ -43,11 +47,36 @@ export function readingValue(x: Reading): string {
   if (x.congruent === true) return 'c';
   if (x.agreeing === true) return `a${String(x.bound ?? '')}`;
   const kind = x.signed === true ? 's' : x.tree ? 1 : 0;
-  return x.unknown ? '?' : x.unproven ? '!' : `${String(x.u32)}:${String(x.ts)}:${kind}`;
+  return x.unknown
+    ? '?'
+    : x.unproven
+      ? `!${x.incongruent === true ? 'x' : ''}${String(x.bits ?? '')}`
+      : `${String(x.u32)}:${String(x.ts)}:${kind}`;
 }
 
 export function readingKey(x: Reading): string {
   return `${readingValue(x)}|${x.picks.map(([d, v]) => `${String(d.pos)}.${String(d.end)}=${v}`).join(',')}`;
+}
+
+export const widthOf = (x: Reading): number | undefined =>
+  x.incongruent === true || x.unknown === true || x.congruent === true
+    ? undefined
+    : x.unproven === true
+      ? x.bits
+      : x.agreeing === true
+        ? x.bound === undefined
+          ? undefined
+          : Math.ceil(Math.log2(x.bound + 1))
+        : Number.isFinite(x.ts)
+          ? Math.ceil(Math.log2(Math.abs(x.ts) + 1))
+          : undefined;
+
+function widestUnproven(xs: readonly Reading[]): Reading {
+  if (xs.some((x) => x.incongruent === true)) return INCONGRUENT;
+  const widths = xs.map(widthOf);
+  return widths.every((w) => w !== undefined)
+    ? { ...UNPROVEN, bits: Math.max(...widths) }
+    : UNPROVEN;
 }
 
 export function boundedReadings(xs: readonly Reading[]): Reading[] {
@@ -65,7 +94,7 @@ export function boundedReadings(xs: readonly Reading[]): Reading[] {
     }
     out.push(x);
   }
-  if (over) out.push(xs.some((x) => x.tree) ? UNPROVEN : UNKNOWN);
+  if (over) out.push(xs.some((x) => x.tree) ? widestUnproven(xs) : UNKNOWN);
   return out;
 }
 
@@ -76,9 +105,9 @@ export function sameReadings(a: readonly Reading[], b: readonly Reading[]): bool
 }
 
 export function mergedPicks(
-  a: readonly (readonly [ts.Node, string])[],
-  b: readonly (readonly [ts.Node, string])[],
-): (readonly [ts.Node, string])[] | undefined {
+  a: readonly (readonly [Node, string])[],
+  b: readonly (readonly [Node, string])[],
+): (readonly [Node, string])[] | undefined {
   const out = [...a];
   for (const [d, v] of b) {
     const at = out.find(([e]) => e === d);
@@ -119,25 +148,25 @@ const boundOf = (x: Reading): number | undefined =>
       : undefined;
 const bitsBelow = (n: number): number => (n === 0 ? 0 : 2 ** Math.ceil(Math.log2(n + 1)) - 1);
 
-export function agreeingBound(k: ts.SyntaxKind, a: Reading, b: Reading): Reading | undefined {
+export function agreeingBound(k: SyntaxKind, a: Reading, b: Reading): Reading | undefined {
   const [x, y] = [boundOf(a), boundOf(b)];
-  if (k === ts.SyntaxKind.AmpersandToken && (a.congruent === true || b.congruent === true)) {
+  if (k === SyntaxKind.AmpersandToken && (a.congruent === true || b.congruent === true)) {
     const mask = a.congruent === true ? (b.tree ? undefined : y) : a.tree ? undefined : x;
     return mask === undefined ? undefined : { ...AGREEING, bound: mask };
   }
   if (x === undefined || y === undefined || a.unproven || b.unproven) return undefined;
   const bound =
-    k === ts.SyntaxKind.PlusToken
+    k === SyntaxKind.PlusToken
       ? x + y
-      : k === ts.SyntaxKind.AsteriskToken
+      : k === SyntaxKind.AsteriskToken
         ? x * y
-        : k === ts.SyntaxKind.AmpersandToken
+        : k === SyntaxKind.AmpersandToken
           ? Math.min(x, y)
-          : k === ts.SyntaxKind.BarToken || k === ts.SyntaxKind.CaretToken
+          : k === SyntaxKind.BarToken || k === SyntaxKind.CaretToken
             ? bitsBelow(Math.max(x, y))
-            : k === ts.SyntaxKind.LessThanLessThanToken && b.agreeing !== true && y < 31
+            : k === SyntaxKind.LessThanLessThanToken && b.agreeing !== true && y < 31
               ? x * 2 ** y
-              : k === ts.SyntaxKind.GreaterThanGreaterThanToken && b.agreeing !== true
+              : k === SyntaxKind.GreaterThanGreaterThanToken && b.agreeing !== true
                 ? x
                 : undefined;
   return bound !== undefined && bound <= MOST ? { ...AGREEING, bound } : undefined;

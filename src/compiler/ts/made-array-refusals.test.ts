@@ -1,7 +1,7 @@
 // Verifies: Rule 8.22 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 8.23 (docs/language-design.md; traced in reqs/).
 
-import { describe, it } from 'vitest';
+import { describe, it } from 'bun:test';
 import { bothRefuse } from '../../testing/both-halves.js';
 
 const H = `"use typeshade";\n`;

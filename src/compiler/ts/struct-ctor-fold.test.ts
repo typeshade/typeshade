@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bothTake } from '../../testing/both-halves.js';
 import { compileModule } from '../../core/oracle.js';
 import { fixpoint } from '../../core/passes/opt/optimize.js';
@@ -73,7 +73,7 @@ describe('a class built by its constructor is one constructor in the emit', () =
 
   it('builds each object with one constructor and no field write in GLSL', () => {
     const { glsl } = emit();
-    expect(glsl).toMatch(/Scene scene = Scene\(Ball\(Material\(.*\), [\w.]+\), [\d.]+\);/);
+    expect(glsl).toMatch(/fs_scene = Scene\(Ball\(Material\(.*\), [\w.]+\), [\d.]+\);/);
     expect(glsl).not.toContain('_new');
     expect(glsl).not.toMatch(/\b\w+\.(ball|gain|material|radius|albedo|rough) = /);
   });

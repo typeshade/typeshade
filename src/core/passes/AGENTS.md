@@ -9,17 +9,17 @@ Every IR-to-IR rewrite, analysis and rule check. Score 20: about 143 top-level f
 
 ## Structure
 
-| Path                                                                    | Concern                                                                                                           |
-| ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `opt/`                                                                  | `optimize` fixpoint (`opt/optimize.ts`), one pass per file, helper directories under `opt/` named like their pass |
-| `lint/`                                                                 | `lint/engine.ts`, `lint/presets.ts`, `lint/rules/` (one rule per file)                                            |
-| `kernel-lower*.ts`, `kernel-lower/`, `kernel-lower-ir/`, `kernel-push/` | kernel function lowering to `@compute` entries                                                                    |
-| `parallel-loop.ts`, `parallel-loop/`                                    | independence proof of kernel loops                                                                                |
-| `phase-split.ts`, `memory-words.ts`, `gl-compute.ts`, `gl-compute/`     | WebGL2 pass program (change 0054)                                                                                 |
-| `fp64-lower.ts`, `fp64-lower/`                                          | `f64` lowering to df64                                                                                            |
-| `derivative-rewrite/`, `uniformity/`                                    | derivative and uniformity analysis                                                                                |
-| `grad*.ts`, `grad/`                                                     | reverse-mode gradient                                                                                             |
-| `error-record/`, `recursion/`, `determinism/`, `console-buffer/`        | feature-specific passes                                                                                           |
+| Path                                                                                 | Concern                                                                                                           |
+| ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| `opt/`                                                                               | `optimize` fixpoint (`opt/optimize.ts`), one pass per file, helper directories under `opt/` named like their pass |
+| `lint/`                                                                              | `lint/engine.ts`, `lint/presets.ts`, `lint/rules/` (one rule per file)                                            |
+| `kernel-lower*.ts`, `kernel-lower/`, `kernel-lower-ir/`, `kernel-push/`              | kernel function lowering to `@compute` entries                                                                    |
+| `parallel-loop.ts`, `parallel-loop/`                                                 | independence proof of kernel loops                                                                                |
+| `phase-split.ts`, `memory-words.ts`, `gl-compute.ts`, `gl-compute/`                  | WebGL2 pass program (change 0054)                                                                                 |
+| `fp64-lower.ts`, `fp64-lower/`                                                       | `f64` lowering to df64                                                                                            |
+| `derivative-rewrite/`, `uniformity/`                                                 | derivative and uniformity analysis                                                                                |
+| `grad*.ts`, `grad/`                                                                  | reverse-mode gradient                                                                                             |
+| `error-record/`, `recursion/`, `determinism/`, `console-buffer/`, `atomic-fallback/` | feature-specific passes                                                                                           |
 
 ## Where to look
 

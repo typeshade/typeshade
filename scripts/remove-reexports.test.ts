@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'bun:test';
 import { runCli } from './remove-reexports.js';
 
 let root = '';
@@ -22,7 +22,7 @@ beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'remove-reexports-'));
   output = [];
   vi.spyOn(console, 'log').mockImplementation((line: string) => void output.push(line));
-  write('.prettierrc', JSON.stringify({ singleQuote: true }));
+  write('bunfig.toml', '[fmt]\nsingleQuote = true\n');
   write('package.json', JSON.stringify({ type: 'module', exports: { '.': './src/a/entry.ts' } }));
   write('tsconfig.json', JSON.stringify({ compilerOptions: { module: 'nodenext', strict: true } }));
   write('src/a/target.ts', 'export const x = 1;\nexport type T = number;\n');

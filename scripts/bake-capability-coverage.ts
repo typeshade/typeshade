@@ -33,7 +33,7 @@
 // TO REGENERATE (from the package root):
 //
 //   bun run bake:capability-coverage                  writes docs/capability-coverage.md and Appendix C
-//   bun scripts/bake-capability-coverage.ts --check   writes nothing; exits 1 and names each file that would change
+//   bun run bake:capability-coverage --check   writes nothing; exits 1 and names each file that would change
 //
 // The script writes even when `validate()` finds defects: the coverage test is the gate, and it fails
 // on the same defects. The script prints the number of defects for each check.
@@ -44,7 +44,7 @@
 
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
-import { format as prettierFormat, resolveConfig } from 'prettier';
+import { formatAs } from './format-text.js';
 import {
   COVERAGE_ROWS,
   ESCAPE_HATCHES,
@@ -60,7 +60,7 @@ import {
 import { ALL_CAPABILITIES } from '../src/core/ir/nodes.js';
 import { ANCHOR_MARK, parseAnchors } from './symbol-anchors/grammar.js';
 import { AnchorResolver } from './symbol-anchors/resolve.js';
-import { PINNED, readSources, type SourceMember } from './capability-sources.js';
+import { onThisPlatform, PINNED, readSources, type SourceMember } from './capability-sources.js';
 import { ROOT, definedRules } from './doc-refs.js';
 
 /** The generated document, repository-relative. */
@@ -256,7 +256,7 @@ export function hatchSites(text: string): HatchSite[] {
 }
 
 /** Whether one hatch of ESCAPE_HATCHES is documented: `Owner.member` by a member of that owner,
- *  `createRuntime({ device })` by the option `device` of an interface the createRuntime docs name,
+ *  `createDevice({ device })` by the option `device` of a type the createDevice docs name,
  *  and a host object (`GPUBuffer`) by any such sentence that names it. */
 export function hatchDocumented(hatch: string, sites: readonly HatchSite[]): boolean {
   const dotted = /^(\w+)\.(\w+)/.exec(hatch);
@@ -598,8 +598,8 @@ export function checkSubGaps(rows: readonly Row[]): string[] {
 const ISSUE_TOKEN = /(?:^|[\s(;,])#\d+\b|\bissue\s+#\d+/i;
 /** The separator of two segments of an evidence string (the evidence grammar, below). */
 const SEGMENT_SEPARATOR = '; ';
-/** The path that opens a segment: word characters, `@`, `.`, `-` and `/`. */
-const SEGMENT_PATH = /^[\w@./-]+/;
+/** The path that opens a segment: word characters, `@`, `.`, `-`, `/` and the `<platform>` placeholder of the native TypeScript package. */
+const SEGMENT_PATH = /^[\w@./<>-]+/;
 /** The line list after a path: `:12`, `:4-9, 15`. */
 const LINE_LIST = /^:(\d+(?:-\d+)?(?:, \d+(?:-\d+)?)*)/;
 /** One parenthetical comment, after the path or after its line list. */
@@ -657,7 +657,7 @@ function checkSegment(
       ];
     return [`${label} does not follow the evidence grammar: "${segment}"`];
   }
-  const full = join(ctx.root, path);
+  const full = join(ctx.root, onThisPlatform(path));
   if (!existsSync(full)) return [`${label} names ${path}, which does not exist`];
   if (statSync(full).isDirectory())
     return [`${label} names ${path}, which is a directory; cite a file`];
@@ -670,7 +670,7 @@ function checkSegment(
     });
   }
   if (!listed) return [];
-  const count = linesOf(ctx.root, path, counts);
+  const count = linesOf(ctx.root, onThisPlatform(path), counts);
   const out: string[] = [];
   for (const part of listed[1]!.split(', ')) {
     const [from, to = from] = part.split('-').map(Number) as [number, number?];
@@ -890,7 +890,7 @@ function configurationTable(pinned: Pinned): string {
         'WebGL2 host API',
         'D',
         `TypeScript ${pinned.typescript.version}; \`${pinned.webgl.registryRepository}\` commit \`${pinned.webgl.registryCommit}\` (${pinned.webgl.registryCommitDate}), read ${pinned.webgl.read}`,
-        '`node_modules/typescript/lib/lib.dom.d.ts`; `src/core/spec-conformance/fixtures/webgl-extensions.json`',
+        '`node_modules/@typescript/typescript-<platform>/lib/lib.dom.d.ts`; `src/core/spec-conformance/fixtures/webgl-extensions.json`',
       ],
     ].map((row) => row.map(esc)),
   );
@@ -999,8 +999,8 @@ function gapRegister(rows: readonly Row[]): string[] {
   return out;
 }
 
-/** The generated document. It is not run through Prettier: docs/capability-coverage.md is in
- *  .prettierignore, its tables have one line per row with no padding, and the coverage test compares
+/** The generated document. It is not run through `bun fmt`: docs/capability-coverage.md is in
+ *  the `ignorePatterns` of bunfig.toml, its tables have one line per row with no padding, and the coverage test compares
  *  this text byte for byte. */
 export function render(
   rows: readonly Row[],
@@ -1055,12 +1055,11 @@ export function renderAppendix(rows: readonly Row[]): string {
   ].join('\n');
 }
 
-/** Prettier with the repository's configuration for the file the text is written to. It formats the
- *  Appendix C block of the design document, which is not in .prettierignore; the generated table is
+/** `bun fmt` with the repository's configuration for the file the text is written to. It formats the
+ *  Appendix C block of the design document, which is not in the `ignorePatterns` of bunfig.toml; the generated table is
  *  not formatted (see `render`). */
-export async function format(text: string, file: string = DESIGN): Promise<string> {
-  const config = (await resolveConfig(join(ROOT, file))) ?? {};
-  return prettierFormat(text, { ...config, parser: 'markdown' });
+export function formatAppendix(text: string, file: string = DESIGN): string {
+  return formatAs(file, text, ROOT);
 }
 
 /** The design document with the lines between its two markers replaced. The markers stay byte for byte. */
@@ -1089,12 +1088,15 @@ export function spliceAppendix(design: string, block: string): string {
 
 async function main(args: readonly string[]): Promise<number> {
   const check = args.includes('--check');
-  const pkg = JSON.parse(read(ROOT, PACKAGE)) as { devDependencies?: Record<string, string> };
+  const pkg = JSON.parse(read(ROOT, PACKAGE)) as {
+    dependencies?: Record<string, string>;
+    devDependencies?: Record<string, string>;
+  };
   const mismatches = pinMismatches(
     { webgpuTypes: PINNED.webgpuTypes.version, typescript: PINNED.typescript.version },
     {
       webgpuTypes: pkg.devDependencies?.['@webgpu/types'] ?? 'no pin',
-      typescript: pkg.devDependencies?.typescript ?? 'no pin',
+      typescript: pkg.dependencies?.typescript ?? 'no pin',
     },
   );
   if (mismatches.length > 0) {
@@ -1107,7 +1109,7 @@ async function main(args: readonly string[]): Promise<number> {
   const sources = readSources(ROOT);
   const ctx = loadContext(ROOT);
   const doc = render(COVERAGE_ROWS, sources, PINNED);
-  const block = await format(renderAppendix(COVERAGE_ROWS), DESIGN);
+  const block = formatAppendix(renderAppendix(COVERAGE_ROWS), DESIGN);
   const design = spliceAppendix(read(ROOT, DESIGN), block);
 
   console.log(`capability coverage: ${COVERAGE_ROWS.length} rows, ${sources.length} source keys`);

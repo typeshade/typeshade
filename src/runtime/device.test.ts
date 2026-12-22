@@ -11,7 +11,7 @@
 //
 // Verifies: Rule 8.23, Rule 11.8, Rule 11.11, Rule 11.13 (docs/language-design.md; traced in reqs/).
 
-import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'bun:test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -394,9 +394,7 @@ describe('the flavor of the emulated double (change 0073)', () => {
     const gpu = Object.assign(fakeGpu().device, { adapterInfo: { vendor: 'apple' } });
     const auto = await createDevice({ device: gpu });
     const override = await createDevice({ device: gpu, fp64Flavor: 'float' });
-    const runtime = await createDevice({ runtime: { device: gpu }, fp64Flavor: 'auto' });
     expect(auto.fp64Flavor).toBe('integer');
-    expect(runtime.fp64Flavor).toBe('integer');
     expect(override.fp64Flavor).toBe('float');
     vi.stubGlobal('navigator', {
       gpu: {
@@ -408,7 +406,7 @@ describe('the flavor of the emulated double (change 0073)', () => {
     });
     const owned = await createDevice({ prefer: ['webgpu'] });
     expect(owned.fp64Flavor).toBe('integer');
-    for (const owner of [cpu, auto, override, runtime, owned]) await owner.dispose();
+    for (const owner of [cpu, auto, override, owned]) await owner.dispose();
   });
 
   it('uses the GPU actually requested by a bare call without a configured runtime', async () => {
@@ -537,15 +535,6 @@ describe('opening', () => {
     await expect(createDevice({ prefer: ['cpu'], device: {} } as never)).rejects.toThrow(
       'exclusive',
     );
-    await expect(createDevice({ device: {}, runtime: { device: {} } } as never)).rejects.toThrow(
-      'exclusive',
-    );
-    await expect(
-      createDevice({ prefer: ['cpu'], runtime: { device: {} } } as never),
-    ).rejects.toThrow('exclusive');
-    await expect(createDevice({ runtime: { device: {}, tier: 'webgl2' } })).rejects.toThrow(
-      'WebGPU runtime',
-    );
   });
 
   it('takes a GPUDevice the host has, and reports its limits', async () => {
@@ -555,20 +544,6 @@ describe('opening', () => {
     expect(dev.skipped).toEqual([]);
     expect(dev.limits).toEqual({ maxStorageBufferBindingSize: 1 << 28 });
     expect(Object.isFrozen(dev.limits)).toBe(true);
-    await dev.dispose();
-    expect(gpu.raw.destroyed).toBe(false);
-  });
-
-  it('takes a program runtime, and uses its device', async () => {
-    const gpu = fakeGpu();
-    const dev = await createDevice({ runtime: { device: gpu.device, tier: 'webgpu' } });
-    const m = await load();
-    const a = dev.array(floats(1, 2));
-    const out = dev.array(2, 'f32');
-    await dev.fuse(() => {
-      void m.relu(out, a);
-    });
-    expect(gpu.dispatches).toBe(1);
     await dev.dispose();
     expect(gpu.raw.destroyed).toBe(false);
   });
@@ -1060,13 +1035,13 @@ describe('plans', () => {
     await dev.dispose();
   });
 
-  it('records synchronously and runs in order without legacy registration (0085)', async () => {
+  it('records synchronously and runs in order with no planner installed (0085, 0196)', async () => {
     const m = await load();
     const dev = await createDevice({ prefer: ['cpu'] });
     const a = dev.array(floats(-1, 2));
     const out = dev.array(2, 'f32');
-    const open = fuseSlot.open;
-    fuseSlot.open = undefined;
+    const planner = fuseSlot.planner;
+    fuseSlot.planner = undefined;
     try {
       let calls = 0;
       const plan = dev.fuse(() => {
@@ -1076,10 +1051,12 @@ describe('plans', () => {
       expect(calls).toBe(1);
       // This read is queued immediately, before the asynchronous executor load finishes.
       expect([...(await out.read())]).toEqual([0, 2]);
-      expect((await plan).tier).toBe('cpu');
+      const report = await plan;
+      expect(report.tier).toBe('cpu');
+      expect(report.inOrder).toBe(true);
       expect(calls).toBe(1);
     } finally {
-      fuseSlot.open = open;
+      fuseSlot.planner = planner;
     }
     await dev.dispose();
   });

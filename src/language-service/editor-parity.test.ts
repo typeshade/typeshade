@@ -1,7 +1,7 @@
 // Verifies: Rule 12.7 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 12.1 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { checkDocuments } from './check.js';
 import { createTypeshadeLanguageService, createTypeshadeLanguageServiceWith } from './service.js';
 import { analyzeSourceFile } from './service.js';

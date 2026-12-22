@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { keepBranches } from '../testing/keep-branches.js';
 import { keepHelpers } from '../testing/keep-helpers.js';
 import { keepVars } from '../testing/keep-vars.js';

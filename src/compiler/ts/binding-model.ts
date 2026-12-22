@@ -1,0 +1,58 @@
+import type { AbstractConst, Carried } from './abstract-const/types.js';
+import type { InferredValue } from './use-inference.js';
+import type { ShaderType } from '../../core/ir/types.js';
+import type { AddressSpace, Expr, StructField } from '../../core/ir/nodes.js';
+
+export type BindingKind = 'param' | 'local' | 'module' | 'binding' | 'override' | 'modvar';
+
+export function readOnlyPhrase(kind: BindingKind): string {
+  switch (kind) {
+    case 'binding':
+      return 'a read-only resource';
+    case 'module':
+      return 'a module const';
+    case 'override':
+      return 'an override constant, set by the pipeline';
+    case 'modvar':
+      return 'a module variable';
+    case 'param':
+    case 'local':
+      return 'declared with const';
+    default: {
+      const never: never = kind;
+      throw new Error(`unhandled binding kind ${String(never)}`);
+    }
+  }
+}
+
+export interface SuperCtor {
+  readonly fn: string;
+  readonly type: ShaderType;
+  readonly fields: readonly StructField[];
+}
+
+export interface Binding {
+  readonly kind: BindingKind;
+  readonly name: string;
+  readonly type: ShaderType;
+  readonly mutable: boolean;
+  readonly constValue?: number | boolean | undefined;
+  readonly abstract?: AbstractConst | undefined;
+  readonly inferred?: InferredValue;
+  readonly carries?: Carried;
+  readonly indexConstValue?: number | undefined;
+  readonly space?: AddressSpace | 'workgroup' | 'private';
+  readonly aliasOf?: string;
+  readonly toVar?: () => void;
+  readonly valueExpr?: Expr;
+  readonly irName?: string;
+  readonly capture?: { readonly of: Binding; readonly byRef: () => void };
+  readonly reference?: boolean;
+}
+
+export const writeRules = (b: Binding): Binding => b.capture?.of ?? b;
+
+export const irNameOf = (b: Binding): string => b.irName ?? b.name;
+
+export const refusesWrite = (rules: Binding, through: boolean): boolean =>
+  !rules.mutable || (!through && rules.toVar !== undefined);

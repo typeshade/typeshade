@@ -52,7 +52,7 @@ Install it from npm:
 npm install typeshade
 ```
 
-The tarball ships compiled ESM with type declarations, so `import { compile } from 'typeshade'` needs no TypeScript toolchain. Alongside them it ships the `.ts` sources the declaration maps point at, so "go to definition" lands on real source. The public subpaths are `typeshade`, `typeshade/compiler` (`compile()` and `reflect()` for a Node build script, with no DOM lib), `typeshade/dev`, `typeshade/debug`, `typeshade/compute`, `typeshade/emit-prod`, `typeshade/vite`, `typeshade/runtime` (the program runtime), `typeshade/emit` (its load-time emitter), `typeshade/fuse` (the scope that runs a chain of kernel calls as one plan), `typeshade/core/ir`, `typeshade/examples` and `typeshade/language-service`; `typeshade/runtime/internal` is what a module the Vite plugin generates imports, and is not API. `typescript` is a peer dependency (`>=5.6.3 <7`) and npm installs it for you: `compile()` is a TypeScript front end, so the main entry needs the parser at run time. TypeScript 7 is excluded deliberately, because its `ts.SyntaxKind` is not the one this compiler reads and the package throws on import against it.
+The tarball ships compiled ESM with type declarations, so `import { compile } from 'typeshade'` needs no TypeScript toolchain. Alongside them it ships the `.ts` sources the declaration maps point at, so "go to definition" lands on real source. The public subpaths are `typeshade`, `typeshade/compiler` (`compile()` and `reflect()` for a Node build script, with no DOM lib), `typeshade/dev`, `typeshade/debug`, `typeshade/compute`, `typeshade/emit-prod`, `typeshade/vite`, `typeshade/wasm` (`initCompiler()`, which starts the compiler in a browser), `typeshade/runtime` (the program runtime), `typeshade/emit` (its load-time emitter), `typeshade/fuse` (the scope that runs a chain of kernel calls as one plan), `typeshade/core/ir`, `typeshade/examples` and `typeshade/language-service`; `typeshade/runtime/internal` is what a module the Vite plugin generates imports, and is not API. `typescript` is a dependency of the package, pinned at `7.1.2` (change 0198), and npm installs it for you: `compile()` is a TypeScript front end, so the main entry needs it at run time. On Node it starts the native `tsc` process that the platform package `@typescript/typescript-<platform>` ships. The package does not read the `typescript` that your project installs, so your own TypeScript version, 5.9, 6.0 or 7.1, changes nothing `compile()` reads; it changes only how your `tsc` type-checks `shade.d.ts` and the declarations. The native transport fails under Bun 1.4.4 and 1.5.0. Under Bun, and on Node without the platform package, `compile()` starts the TypeScript wasm build by itself at its first call, when `@typescript/typescript-wasip1-wasm` is installed at the version of `typescript` (next sections).
 
 A GitHub source archive has different contents: its CLI and exports point at TypeScript sources,
 and it has no generated `dist/shade.d.ts`. Node refuses to strip types inside `node_modules`,
@@ -73,6 +73,20 @@ bun node_modules/typeshade/src/cli/bin.ts init
 ambient declaration. Its generated scripts and the Vite plugin still need a compatible runtime.
 Use `tshc check` through Bun to validate shaders from this source installation.
 
+A source copy, whether an archive or a submodule, has no `dist/shade.d.ts` until a build writes
+it, and an editor that reads a `tsconfig` for `.shade.ts` files then reports errors such as
+`'location' refers to a value, but is being used as a type here`. `scripts/emit-shade-dts.ts`
+writes the file from `SHADE_DTS` in `src/language-service/ambient.ts`. It needs Bun and
+no other build step:
+
+1. Run `bun vendor/typeshade/scripts/emit-shade-dts.ts`. Use the path of your copy.
+2. Find the output at `dist/shade.d.ts` inside your copy. Name it in the `include` of the `tsconfig` for the
+   shader sources, with the settings of the section "Type-checking `.shade.ts` with tsc" below.
+3. Put step 1 in the `prepare` script of the host project, so a fresh checkout has the file.
+
+`dist/` is ignored by Git, so the file is regenerated, never committed. Run step 1 again after
+each update of the copy.
+
 For repository development, or to pin a commit rather than a version, add TypeShade as a git submodule and compile it in place:
 
 ```bash
@@ -91,6 +105,40 @@ import { compile, reflect } from 'typeshade/compiler'; // from a submodule: './v
 ```
 
 The `.` entry (`typeshade`) also exports `createDevice`, so a program that type-checks it needs the DOM lib. A consumer that type-checks the TypeScript source needs the compiler options of this repository (`tsconfig.base.json`). The source type-checks under `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noPropertyAccessFromIndexSignature`, `verbatimModuleSyntax` and `isolatedModules` (change 0182), so a consumer with these options needs no built declarations.
+
+### Compiling in a browser
+
+A page that compiles at run time, such as a playground, runs the compiler on the TypeScript wasm build (change 0198). Install it at the version of `typescript`:
+
+```sh
+npm install @typescript/typescript-wasip1-wasm@7.1.2
+```
+
+The package is an optional peer dependency of `typeshade`. Wait once for `initCompiler()` from `typeshade/wasm`. After that, `compile()` is synchronous, on the main thread and in a Worker:
+
+```ts
+import { compile } from 'typeshade';
+import { initCompiler } from 'typeshade/wasm';
+
+await initCompiler();
+const result = compile(source);
+```
+
+- A `compile()` before the init gives one error, `TS8081`: "The compiler is not initialized in this host. Call 'await initCompiler()' from 'typeshade/wasm' once before compile()."
+- On Node with the native binary, `initCompiler()` with no argument resolves at once, starts nothing and keeps the native API. One host file serves Node and the browser.
+- On Node with the native binary, a later `initCompiler(wasm)` with an argument still closes the native API and moves the compiler to the wasm build, which uses about 600 to 800 MB more memory.
+- A call while an earlier start runs returns the promise of that start and ignores its own argument. Once the wasm build runs, a later `initCompiler()` call resolves at once and ignores its argument.
+- `initCompiler(wasm)` also takes the build as a URL, a path, a `Response` or a compiled `WebAssembly.Module`. The version check runs only when it loads the package itself.
+- `typeshade/vite` keeps the package out of Vite's dependency optimizer, so `vite dev` serves `tsc.wasm`. Without the plugin, add `optimizeDeps: { exclude: ['@typescript/typescript-wasip1-wasm'] }`.
+- A page that never imports `typeshade/wasm` gets no `tsc.wasm` in its build. Compiling at build time with `typeshade/vite` stays the production default.
+- `tsc.wasm` is 53.7 MB, 13.5 MB with gzip. A page with a Content Security Policy needs `'wasm-unsafe-eval'` in `script-src`.
+- The wasm build costs memory. Measured in Node 22 on 2026-12-21: the process grew by about 200 MB at the start and to about 1 GB after 20 gallery compiles. The reactor's own memory stayed at 35 MB; the rest is the machine code that V8 compiles from the 53.7 MB module. Run `compile()` and the language service in one Worker, or compile the `WebAssembly.Module` once and post it to each Worker for `initCompiler(module)`.
+- A synchronous request cannot be interrupted. To stop a long compile, call `worker.terminate()`.
+- A playground awaits `initCompiler()` before the first request of the language service. Before it, `getDiagnostics` reports `TS8081`, and the other requests give no answer.
+- After an internal failure of the wasm build, only the failing `compile()` reports `TS8081`, and the compiler starts again by itself from the kept module. In a Worker, on Node and on Bun the next `compile()` runs. On a browser main thread the start runs in the background: until `await initCompiler()` resolves, `compile()` reports `TS8081` "The compiler stopped after an internal failure, and it starts again."
+- A source that nests too deeply overflows the stack of the wasm build: in Node, about 1000 `else if` branches or 500 nested parentheses. It gets `TS8081` "The source nests too deeply for the wasm build of the compiler. Shorten the nesting." The next source compiles.
+- On Bun, or on Node without the platform package, a missing or wrong wasm build gives `TS8081` "This host has no native TypeScript binary, and the TypeScript wasm build could not start." with the reason.
+- `isTypeshadeSource`, `hasUseTypeshadeDirective` and `findUseTypeshadeDirective` read the directive with the TypeScript scanner, so they answer before the init. `hostFace` and `checkDocuments` report `TS8081` in their diagnostics.
 
 ## Language example
 
@@ -232,6 +280,12 @@ The editor experience TypeShade supports is the language service (`typeshade/lan
 
 `lib: []` is required, not a preference. `typeshade/shade` declares its own `Array`, `Function`, `Object`, `Math` and `Pick` stand-ins because a `"use typeshade"` file is not a JavaScript program and must not see the JavaScript standard library. Loading both puts the two sets of declarations in the same program: measured on `hello.shade.ts` with the default lib, that is 19 errors, most of them reported _inside_ `lib.es5.d.ts` and `lib.dom.d.ts` (`Duplicate identifier 'Pick'`, `Cannot redeclare block-scoped variable 'Math'`, `Duplicate index signature for type 'number'`). Keep the shader sources in their own project and they do not meet.
 
+The same errors in an opened `lib.typeshade.d.ts` have the same cause: the editor read the file with the default library. The declarations are correct. Put this `tsconfig.json` beside the file, then restart the TS server:
+
+```json
+{ "compilerOptions": { "noLib": true, "types": [] }, "files": ["lib.typeshade.d.ts"] }
+```
+
 ### What it covers, and what it does not
 
 Configured as above, the 114 `.shade.ts` files under `examples/` type-check with the following TypeScript limitations. The first is on every entry point:
@@ -250,6 +304,39 @@ TS1206 fires on `@vertex` / `@fragment` / `@compute`, on `@workgroup_size` and o
 - **The authority is still the compiler.** `compile()` reports what TypeShade actually accepts, and the compile gate gives the emitted WGSL and GLSL to real drivers. `typeshade/shade` is an editor and CI convenience layered on top, never a second definition of the language.
 
 The file is generated from `SHADE_DTS` in `src/language-service/ambient.ts` at build time, so the declarations the service loads and the ones `tsc` reads are the same bytes.
+
+## Linting with oxlint
+
+A `.shade.ts` file is shader source, not a TypeScript module. Its stage attributes (`@fragment`, `@vertex`, `@compute`) sit before a function declaration, and TypeScript syntax does not allow that. Measured with oxlint 1.98.0 on 2026-12-21, oxlint stops on such a file and exits with code 1. The message depends on the form of the file:
+
+```
+a.shade.ts:3:1: error: Unexpected token
+b.shade.ts:1:1: error: Decorators are not valid here.
+```
+
+The second form is the one for `@fragment` before `export function`. The cause is the parser: oxlint parses every file as TypeScript. `oxlint --help` lists no option that replaces the parser, so no oxlint plugin can fix this. A shader file stays outside oxlint.
+
+`tshc check` validates the shader instead. It reports the language errors of the file (see "Checking shaders from the command line"). A formatter plugin for `.shade.ts` is planned in change 0197.
+
+To keep oxlint off shader files, do these steps:
+
+1. Open `.oxlintrc.json`, or create it in the project root.
+2. Add `"ignorePatterns": ["**/*.shade.ts"]` to the top-level object.
+3. Run `npx oxlint .` and check that the exit code is 0.
+4. Add `tshc check` to your CI for the shader files.
+
+```jsonc
+// .oxlintrc.json
+{
+  "ignorePatterns": ["**/*.shade.ts"],
+}
+```
+
+To ignore the files for one run only, use the flag: `npx oxlint --ignore-pattern '**/*.shade.ts' .`.
+
+Verified on 2026-12-21 with oxlint 1.98.0: a directory with a `.shade.ts` file that has `@fragment` before a function declaration exits with code 1. The same directory exits with code 0 with the `ignorePatterns` entry above, and with the `--ignore-pattern` flag.
+
+A `"use typeshade"` file that is not named `.shade.ts` needs its own pattern in `ignorePatterns`, for example `"src/shaders/**/*.ts"`. oxlint chooses files by path, not by the `"use typeshade"` directive.
 
 ## Documentation
 
@@ -275,7 +362,7 @@ The site is [typeshade/typeshade.github.io](https://github.com/typeshade/typesha
 
 [`examples/`](./examples) holds runnable shaders and compiler output tests. The `*.shade.ts` files are `"use typeshade"` programs. The registry examples build their IR with the builder of `typeshade/core/ir` ([`docs/ir-builder.md`](./docs/ir-builder.md)), as IR-equality and golden-test machinery, and a twin holds each such example to its `"use typeshade"` file where one exists.
 
-[`examples/hosts/`](./examples/hosts) holds the host examples: each is a `"use typeshade"` module and the `host.ts` that runs it, written as an application writes it. The host imports the module through the Vite plugin and runs it through `typeshade/runtime`: `host-draw` draws a fragment entry into a canvas, `host-compute` dispatches a compute entry, `host-kernel` calls a kernel function, `host-resident` chains kernel calls over `array()` Buffers, `host-helper` calls a helper on the CPU and draws with it on the GPU, `host-program` loads the manifest with `runtime()` and `rt.load()`, `loop-fuse` runs a chain of kernel calls as one dispatch with `fuse()` from `typeshade/fuse`, and `host-set-unique` collects into the host's own `Set` and `Map` from kernel functions (change 0080). Each `run()` resolves to what the host read back. The unit suite holds it to a plain JavaScript reference on the CPU tier, and `bun run gate:journeys` holds it to the same reference on WebGPU and on WebGL2. `typeshade/examples` lists them, with the text of both files, as `hostExamples`, and each one's `tiers`: the tiers its `run()` passed on.
+[`examples/hosts/`](./examples/hosts) holds the host examples: each is a `"use typeshade"` module and the `host.ts` that runs it, written as an application writes it. The host imports the module through the Vite plugin and runs it through `typeshade/runtime`: `host-draw` draws a fragment entry into a canvas, `host-compute` dispatches a compute entry, `host-kernel` calls a kernel function, `host-resident` chains kernel calls over `array()` Buffers, `host-helper` calls a helper on the CPU and draws with it on the GPU, `host-program` loads the manifest with `createDevice()` and `device.load()`, `loop-fuse` runs a chain of kernel calls as one dispatch with `fuse()` from `typeshade/fuse`, and `host-set-unique` collects into the host's own `Set` and `Map` from kernel functions (change 0080). Each `run()` resolves to what the host read back. The unit suite holds it to a plain JavaScript reference on the CPU tier, and `bun run gate:journeys` holds it to the same reference on WebGPU and on WebGL2. `typeshade/examples` lists them, with the text of both files, as `hostExamples`, and each one's `tiers`: the tiers its `run()` passed on.
 
 `createDevice()` from `typeshade/runtime` includes the recorder for `device.fuse()` (change 0085).
 No `import 'typeshade/fuse'` is required for that method. The body runs synchronously;
@@ -334,7 +421,7 @@ Agents must also read [AGENTS.md](./AGENTS.md) and [CLAUDE.md](./CLAUDE.md).
 
 Releases are cut by creating a GitHub release; [`RELEASING.md`](./RELEASING.md) is the checklist and [`.github/workflows/publish.yml`](./.github/workflows/publish.yml) does the work.
 
-The compile gate hands emitted shader code to the real target compilers and browser contexts used by the project. [`.github/workflows/ci.yml`](./.github/workflows/ci.yml) runs the build, tests and compile gate on pushes to `main` and on pull requests that are ready for review (a draft pull request runs no gate); a pull request that changes only documents runs the build, the tests and the traceability check; a pull request whose range declares `Move: comments` or `Move: pure` and passes `scripts/move-purity.ts` skips the TypeScript 5 and 6 unit suites and the render and perf gates, and a `Move: comments` range also skips the compile gate and the user journeys (`AGENTS.md`, Tests).
+The compile gate hands emitted shader code to the real target compilers and browser contexts used by the project. [`.github/workflows/ci.yml`](./.github/workflows/ci.yml) runs the build, tests and compile gate on pushes to `main` and on pull requests that are ready for review (a draft pull request runs no gate); a pull request that changes only documents runs the build, the tests and the traceability check; a pull request whose range declares `Move: comments` or `Move: pure` and passes `scripts/move-purity.ts` skips the `consumer-types` job and the render and perf gates, and a `Move: comments` range also skips the compile gate and the user journeys (`AGENTS.md`, Tests).
 
 ## Contributing
 

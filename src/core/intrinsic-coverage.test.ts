@@ -1,6 +1,6 @@
 // Verifies: Rule 9.1 (docs/language-design.md; traced in reqs/).
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import {
   INTRINSICS,
   PORTABLE_INTRINSICS,
@@ -161,6 +161,8 @@ describe('intrinsic registry coverage (the spelling agreement surface)', () => {
         "atomicMin",
         "atomicOr",
         "atomicStore",
+        "atomicStoreMax",
+        "atomicStoreMin",
         "atomicSub",
         "atomicXor",
         "bitcastF32",

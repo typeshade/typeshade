@@ -4,9 +4,8 @@
 // state is the host's, written in `RenderState`.
 
 export type { Geometry } from './geometry.js';
-import { checkDispatchSize } from './program/dispatch-size.js';
 import { shown } from './program/pass-calls.js';
-import { checkDrawnPair, targetsOf, workgroupsOf } from './program/entry-checks.js';
+import { checkDrawnPair, targetsOf } from './program/entry-checks.js';
 import {
   at,
   constantsOf,
@@ -30,6 +29,8 @@ import { decide, layoutKind, residentState, tentatively } from '../core/resident
 import { hostSite } from '../core/submission.js';
 import { checkGeometry, drawGeometry, type Geometry } from './geometry.js';
 import { layoutEntry } from './program/layout-entry.js';
+import { checkBindingSizes } from './program/binding-sizes.js';
+import { refuseBufferOfOtherDevice } from './device-mismatch.js';
 import { residentGeometryBuffer, uploadedGeometryBuffer } from './program/geometry-buffers.js';
 import { VERSION } from '../core/version.js';
 import {
@@ -45,8 +46,6 @@ import type {
   RhiBindGroupLayout,
   RhiBindResource,
   RhiBuffer,
-  RhiComputePass,
-  RhiComputePipeline,
   RhiDepthStencilAttachment,
   RhiDevice,
   RhiRenderPass,
@@ -407,7 +406,7 @@ export interface ComputePipeline<B = Bindings> {
    *  Escape hatch (Rule 11.17): the host's `GPUCommandEncoder` or `GPUComputePassEncoder`, which
    *  the dispatch records into; WebGL2 takes a frame only. A compute pass needs `{ encoder }`,
    *  the `GPUCommandEncoder` that began it (change 0173); the runtime cannot check it. Submit it
-   *  with `rt.submit`: after `device.queue.submit`, its buffers stay until `rt.destroy()`. */
+   *  with `device.submit`: after `device.queue.submit`, its buffers stay until `device.dispose()`. */
   dispatch(
     target: object,
     bindings: B,
@@ -424,8 +423,8 @@ export interface RenderPipeline<B = Bindings> {
   /** Record a draw into the host's render pass, or a frame's.
    *  Escape hatch (Rule 11.17): the host's `GPURenderPassEncoder`, which the draw records into;
    *  WebGL2 takes a frame's pass only. A render pass needs `{ encoder }`, the `GPUCommandEncoder`
-   *  that began it (change 0173); the runtime cannot check it. Submit it with `rt.submit(encoder)`:
-   *  after `device.queue.submit` its buffers stay until `rt.destroy()`. */
+   *  that began it (change 0173); the runtime cannot check it. Submit it with `device.submit(encoder)`:
+   *  after `device.queue.submit` its buffers stay until `device.dispose()`. */
   draw(pass: object, bindings: B, geometry: Geometry, host?: { readonly encoder: object }): void;
 }
 
@@ -1171,12 +1170,12 @@ const idOf = (o: object): number => {
   return id;
 };
 
-interface Slot {
+export interface Slot {
   readonly binding: PackBinding;
   readonly layout?: Layout;
 }
 
-interface PipelineShape {
+export interface PipelineShape {
   /** Per group index, its layout and its slots in binding order. */
   readonly groups: readonly {
     readonly index: number;
@@ -1236,7 +1235,7 @@ export class ProgramImpl implements Program {
   }
 
   /** Refuse a pipeline whose entries need more of a limit than the device has (change 0051, R4).
-   *  Each entry's need comes from the bindings `#shape` lays out, so the check and the layout
+   *  Each entry's need comes from the bindings `shapeOf` lays out, so the check and the layout
    *  agree. The workgroup limits are `checkWorkgroupShape`'s. Rejects with a `TypeError`. */
   #checkPipelineLimits(entries: readonly PackEntry[]): void {
     const records = this.#log !== undefined;
@@ -1265,7 +1264,7 @@ export class ProgramImpl implements Program {
 
   /** The layout a pipeline of `entries` binds: each binding they reach, visible to the stages
    *  that reach it, the console buffer too when the program records. */
-  #shape(entries: readonly PackEntry[]): PipelineShape {
+  shapeOf(entries: readonly PackEntry[]): PipelineShape {
     // The selection is `selectBindings` (change 0051), which the limits derivation also calls.
     const { visibility, recorder } = selectBindings(
       entries,
@@ -1327,7 +1326,7 @@ export class ProgramImpl implements Program {
     let p = this.#pipelines.get(key);
     if (p === undefined) {
       this.#checkPipelineLimits([e]);
-      const shape = this.#shape([e]);
+      const shape = this.shapeOf([e]);
       p = this.device
         .createComputePipeline({
           layouts: shape.layouts,
@@ -1338,7 +1337,7 @@ export class ProgramImpl implements Program {
             : {}),
         })
         .then(
-          (gpu) => new ComputePipelineImpl(this, e, shape, gpu, workgroupShape),
+          (gpu) => withResolve(this, e, shape, gpu, workgroupShape),
           (err: unknown) => {
             throw new Error(
               `The compute pipeline of "${e.name}"${at(e)} could not be created: ${messageOf(err)}`,
@@ -1365,7 +1364,7 @@ export class ProgramImpl implements Program {
     const key = `call:${e.name}:${constants === undefined ? '' : JSON.stringify(constants)}`;
     let p = this.#pipelines.get(key) as Promise<ComputePipelineImpl> | undefined;
     if (p === undefined) {
-      const shape = this.#shape([e]);
+      const shape = this.shapeOf([e]);
       p = this.device
         .createComputePipeline({
           layouts: shape.layouts,
@@ -1373,7 +1372,7 @@ export class ProgramImpl implements Program {
           entryPoint: e.emitted,
           ...(constants !== undefined ? { constants } : {}),
         })
-        .then((gpu) => new ComputePipelineImpl(this, e, shape, gpu, e.workgroupSize ?? [1, 1, 1]));
+        .then((gpu) => withResolve(this, e, shape, gpu, e.workgroupSize ?? [1, 1, 1]));
       p = cacheUnlessRejected(this.#pipelines, key, p);
     }
     return p;
@@ -1429,7 +1428,7 @@ export class ProgramImpl implements Program {
     plan: RenderPlan,
   ): Promise<{ readonly gpu: RhiRenderPipeline; readonly shape: PipelineShape }> {
     this.#checkPipelineLimits(fs === undefined ? [vs] : [vs, fs]);
-    const shape = this.#shape(fs === undefined ? [vs] : [vs, fs]);
+    const shape = this.shapeOf(fs === undefined ? [vs] : [vs, fs]);
     const vertex = vs.vertex;
     return this.device
       .createRenderPipeline({
@@ -1469,67 +1468,6 @@ export class ProgramImpl implements Program {
           );
         },
       );
-  }
-
-  /** Refuse a binding whose buffer the device cannot bind or cannot make (change 0051, R5). The
-   *  sizes are those `#resource` binds, read without making a buffer, so a refused call takes no
-   *  console buffer. A value whose size cannot be read is left to `#resource`, which refuses it as
-   *  before. Throws a `RangeError`. */
-  checkBindingSizes(shape: PipelineShape, entry: PackEntry, values: Bindings): void {
-    if (typeof values !== 'object' || values === null) return;
-    const limits = this.rt.limits;
-    for (const g of shape.groups)
-      for (const s of g.slots) {
-        const b = s.binding;
-        if (
-          b.name === '_console' ||
-          b.name === '_fp64' ||
-          !RESOURCE_KINDS.has(b.resource.resourceKind)
-        )
-          continue;
-        const v = values[b.name];
-        if (v === undefined) continue;
-        const sizes = this.#sizesOf(s, v);
-        if (sizes === undefined) continue;
-        const uniform = b.resource.resourceKind === 'uniform-buffer';
-        const bind = uniform ? 'maxUniformBufferBindingSize' : 'maxStorageBufferBindingSize';
-        const where = `"${entry.name}"${at(entry)}, binding "${b.name}" (${b.type})`;
-        const bound = limits[bind];
-        if (bound !== undefined && sizes.bound > bound)
-          throw new RangeError(
-            `${where} is ${sizes.bound} bytes; this device binds at most ${bound} bytes in one ${uniform ? 'uniform' : 'storage'} binding (${bind}).`,
-          );
-        const max = limits['maxBufferSize'];
-        if (sizes.made !== undefined && max !== undefined && sizes.made > max)
-          throw new RangeError(
-            `${where} is ${sizes.made} bytes; this device makes at most ${max} bytes in one buffer (maxBufferSize).`,
-          );
-      }
-  }
-
-  /** The size a binding names and the size of the buffer the runtime makes for it, as `#resource`
-   *  binds `v`: a host buffer has no buffer of the runtime's, a `Resident` has its host bytes, and a
-   *  plain value has its packed bytes (a uniform binding the whole pooled buffer, rounded to 16). */
-  #sizesOf(s: Slot, v: unknown): { bound: number; made?: number } | undefined {
-    const b = s.binding;
-    const uniform = b.resource.resourceKind === 'uniform-buffer';
-    try {
-      const host =
-        typeof v === 'object' && v !== null ? this.device.fromNative('buffer', v) : undefined;
-      if (host !== undefined) return { bound: host.size };
-      const state = residentState(v);
-      if (state !== undefined) {
-        if (s.layout === undefined) return undefined;
-        const size = byteSize(s.layout, state.host, b.name);
-        return { bound: size, made: size };
-      }
-      if (s.layout === undefined) return undefined;
-      const size = byteSize(s.layout, v, b.name);
-      const pooled = Math.max(16, Math.ceil(size / 16) * 16);
-      return { bound: uniform ? pooled : size, made: pooled };
-    } catch {
-      return undefined;
-    }
   }
 
   /** The bind groups for `values` under `shape`, the console buffer bound where it records. */
@@ -1598,6 +1536,7 @@ export class ProgramImpl implements Program {
           `${where} is a Buffer, which the CPU tier of a program runtime does not support yet; pass its host value (Rule 11.7).`,
         );
       if (state !== undefined) {
+        refuseBufferOfOtherDevice(where, state, this.device.native);
         // The binding fixes an open element as its scalar (Amendment A12, D-l).
         decide(state, s.layout === undefined ? undefined : layoutKind(s.layout), where, hostSite);
         // One buffer of both layers (change 0025): the Resident's, uploaded on its first use.
@@ -1682,84 +1621,10 @@ export class ProgramImpl implements Program {
 
 const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
-/** A compute pass the dispatch records into: the host's, or one it begins in the host's
- *  encoder, a frame's, or the encoder a frame hands it. */
-function computePass(rhi: RhiDevice, target: object): { pass: RhiComputePass; end: boolean } {
-  const pass = rhi.fromNative('compute-pass', target);
-  if (pass !== undefined) return { pass, end: false };
-  const encoder =
-    'encoder' in target && 'pass' in target
-      ? rhi.fromNative('encoder', (target as { encoder: object }).encoder)
-      : 'beginComputePass' in target
-        ? rhi.fromNative('encoder', target)
-        : undefined;
-  if (encoder !== undefined) return { pass: encoder.beginComputePass(), end: true };
-  throw new TypeError(
-    `dispatch() records into a GPUCommandEncoder, a GPUComputePassEncoder or a Frame; got ${describe(target)}.`,
-  );
-}
-
-export class ComputePipelineImpl implements ComputePipeline {
-  constructor(
-    private readonly program: ProgramImpl,
-    private readonly e: PackEntry,
-    private readonly shape: PipelineShape,
-    private readonly gpu: RhiComputePipeline,
-    readonly workgroupShape: readonly [number, number, number],
-  ) {}
-
-  get entry(): string {
-    return this.e.name;
-  }
-
-  dispatch(
-    target: object,
-    bindings: Bindings,
-    workgroups: number | readonly number[],
-    host?: { readonly encoder: object },
-  ): void {
-    // A dispatch the checks refuse fixes no open element (change 0138, Amendment A12, D2).
-    const rt = this.program.rt;
-    const call = { verb: 'dispatch', host } as const;
-    tentatively(() =>
-      rt.recordingInto(target, () => this.#dispatch(target, bindings, workgroups), call),
-    );
-  }
-
-  #dispatch(target: object, bindings: Bindings, workgroups: number | readonly number[]): void {
-    const wg = workgroupsOf(this.e, workgroups);
-    const rt = this.program.rt;
-    this.program.checkBindingSizes(this.shape, this.e, bindings);
-    checkDispatchSize(rt.limits, this.e, wg);
-    const groups = this.program.bindGroups(this.shape, this.e, bindings);
-    const { pass, end } = computePass(rt.rhi, target);
-    pass.setPipeline(this.gpu);
-    groups.forEach((g, i) => pass.setBindGroup(i, g));
-    pass.dispatchWorkgroups(...wg);
-    if (end) pass.end();
-  }
-
-  /**
-   * Record one dispatch of the call layer's entry call into `pass` (change 0120, M4): the counts,
-   * or the buffer that holds them and the byte offset they start at. The call layer has checked
-   * the call and its counts with its own refusals (Rules 8.24 and 11.8), so this checks no size;
-   * the console buffer is taken where the program records.
-   */
-  record(
-    pass: RhiComputePass,
-    bindings: Bindings,
-    grid:
-      readonly [number, number, number] | { readonly buffer: RhiBuffer; readonly offset: number },
-  ): void {
-    const groups = this.program.bindGroups(this.shape, this.e, bindings);
-    pass.setPipeline(this.gpu);
-    groups.forEach((g, i) => pass.setBindGroup(i, g));
-    if ('buffer' in grid) pass.dispatchWorkgroupsIndirect(grid.buffer, grid.offset);
-    else pass.dispatchWorkgroups(grid[0], grid[1], grid[2]);
-  }
-}
-
 import { CallBuffer, CallWords } from './program/call-values.js';
+import { ComputePipelineImpl, withResolve } from './program/compute-pipeline.js';
+
+export { ComputePipelineImpl };
 
 export { CallBuffer, CallWords };
 
@@ -1822,7 +1687,7 @@ export class RenderPipelineImpl implements RenderPipeline {
     checkGeometry(entry, geometry, this.vs.vertex?.arrayStride, { rhi, bindings });
     // The pass must fit the pipeline's stencil (F6(a)). A host's own encoder has no pass state: no check.
     if (state !== undefined) checkPassFit(entry.name, this.depth, this.writes, state);
-    this.program.checkBindingSizes(this.shape, entry, bindings);
+    checkBindingSizes(this.program, this.shape, entry, bindings);
     const groups = this.program.bindGroups(this.shape, entry, bindings);
     pass.setPipeline(this.gpu);
     groups.forEach((g, i) => pass.setBindGroup(i, g));

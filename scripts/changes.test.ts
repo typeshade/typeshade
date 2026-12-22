@@ -9,7 +9,7 @@
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'bun:test';
 import * as impact from './doc-impact.js';
 import { SHADE_FILES } from '../examples/_example-file.js';
 import { hostExamples } from '../examples/hosts/index.js';

@@ -1,8 +1,16 @@
-import ts from 'typescript';
+import type {
+  AccessorDeclaration,
+  ClassLikeDeclaration,
+  ConstructorDeclaration,
+  Expression,
+} from 'typescript/ast';
+import { isClassLikeDeclaration, isParenthesizedExpression } from 'typescript/ast/is';
 import type { FuncDecl } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import type { CollectedStruct, FieldInit } from '../../struct-model.js';
 import type { SuperCtor } from '../../context.js';
+import type { ClassMethod } from '../../struct-model.js';
+import { memberSiteOf } from '../../structs/field-function.js';
 
 export interface Receiver {
   readonly type: ShaderType;
@@ -20,14 +28,14 @@ export interface Receiver {
   readonly ownInits?: readonly FieldInit[];
 }
 
-export type MemberFunction = ts.MethodDeclaration | ts.AccessorDeclaration;
+export type MemberFunction = ClassMethod | AccessorDeclaration;
 
 export interface ClassFunction {
   readonly stub: FuncDecl;
   readonly kind: 'method' | 'static' | 'ctor';
   readonly struct: CollectedStruct;
   readonly shown: string;
-  readonly node: MemberFunction | ts.ConstructorDeclaration | undefined;
+  readonly node: MemberFunction | ConstructorDeclaration | undefined;
   readonly receiver: Receiver | undefined;
   readonly mutates: boolean;
   readonly member?: string;
@@ -56,7 +64,26 @@ export const isCollidedFunction = (decl: FuncDecl): boolean => collided.has(decl
 
 export const classFunctionOf = (decl: FuncDecl): ClassFunction | undefined => registry.get(decl);
 
+export interface MemberCopyOrigin {
+  readonly source: FuncDecl;
+  readonly askers: Set<FuncDecl | undefined>;
+}
+
+const copiedFrom = new WeakMap<FuncDecl, MemberCopyOrigin>();
+
+export const memberCopyOrigin = (decl: FuncDecl): MemberCopyOrigin | undefined =>
+  copiedFrom.get(decl);
+
+export function askedBy<T extends { readonly decl: FuncDecl } | undefined>(
+  made: T,
+  scope: { owner(): FuncDecl | undefined },
+): T {
+  if (made !== undefined) copiedFrom.get(made.decl)?.askers.add(scope.owner());
+  return made;
+}
+
 export function registerClassCopy(copy: FuncDecl, cf: ClassFunction, writes: boolean): void {
+  copiedFrom.set(copy, { source: cf.stub, askers: new Set() });
   const receiver: Receiver | undefined =
     cf.receiver === undefined || cf.receiver.mode === 'ctor'
       ? cf.receiver
@@ -66,8 +93,8 @@ export function registerClassCopy(copy: FuncDecl, cf: ClassFunction, writes: boo
   registry.set(copy, made);
 }
 
-export function unparen(e: ts.Expression): ts.Expression {
-  return ts.isParenthesizedExpression(e) ? unparen(e.expression) : e;
+export function unparen(e: Expression): Expression {
+  return isParenthesizedExpression(e) ? unparen(e.expression) : e;
 }
 
 export const MISSING_HALF = '';
@@ -77,5 +104,7 @@ export const superFieldKey = (member: string): string => `field ${member}`;
 export const NO_SUPER =
   '"super" names the class above the one whose body it is written in; a top-level function has none.';
 
-export const declaringClassOf = (cf: ClassFunction): ts.ClassLikeDeclaration | undefined =>
-  cf.node !== undefined && ts.isClassLike(cf.node.parent) ? cf.node.parent : undefined;
+export function declaringClassOf(cf: ClassFunction): ClassLikeDeclaration | undefined {
+  const owner = cf.node === undefined ? undefined : memberSiteOf(cf.node).parent;
+  return owner !== undefined && isClassLikeDeclaration(owner) ? owner : undefined;
+}

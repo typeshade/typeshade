@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from './compile.js';
 import { TS_CODES } from './codes.js';
 import { compileModule } from '../../core/oracle.js';
@@ -28,14 +28,14 @@ function run(src: string, arg = 2): unknown {
   const r = compile(src);
   expect(r.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
   const oracle = r.eval('run', [arg]);
-  expect(compileModuleJs(r.module).fns['run']!(arg)).toEqual(oracle);
-  expect(compileModule(r.module, { precision: 'f32' }).fns['run']!(arg)).toEqual(oracle);
-  expect(compileModuleJs(r.module, { precision: 'f32' }).fns['run']!(arg)).toEqual(oracle);
-  expect(compileModule(optimize(autoVars(r.module))).fns['run']!(arg)).toEqual(oracle);
+  expect<unknown>(compileModuleJs(r.module).fns['run']!(arg)).toEqual(oracle);
+  expect<unknown>(compileModule(r.module, { precision: 'f32' }).fns['run']!(arg)).toEqual(oracle);
+  expect<unknown>(compileModuleJs(r.module, { precision: 'f32' }).fns['run']!(arg)).toEqual(oracle);
+  expect<unknown>(compileModule(optimize(autoVars(r.module))).fns['run']!(arg)).toEqual(oracle);
   const s = startDebugSession(r.module, 'run', [arg]);
   s.continue();
   expect(s.done).toBe(true);
-  expect(s.result).toEqual(oracle);
+  expect<unknown>(s.result).toEqual(oracle);
   return oracle;
 }
 
@@ -333,7 +333,7 @@ export function run(k: f32): f32 {
       'fn A_m(self_: ptr<function, A>, x: f32) -> f32 {\n  A_m_f(self_, x);',
     );
     expect(r.wgsl).toContain('fn A_m_f(self_: ptr<function, A>, y: f32) {\n  (*self_).g += y;\n}');
-    expect(r.glsl!.fragment).toContain('void A_m_f(inout A self_, float y) {');
+    expect(r.glsl!.fragment).toContain('void A_m_f_run_a(float y) {\n  run_a.g += y;\n}');
   });
 
   it('beside a variable of the method, and in a body a class inherits', () => {

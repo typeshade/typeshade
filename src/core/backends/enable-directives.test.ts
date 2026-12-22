@@ -6,7 +6,7 @@
 // caps — fails closed at assertCaps (never a silent invalid-GLSL emit). Default
 // emission (no `enables`) is byte-identical: no directive, body unchanged.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import type { DeclarableCapability } from '../ir/index.js';
 import { module, fn, f32T } from '../ir/index.js';
 import { emitModule, wgslBackend } from './wgsl.js';

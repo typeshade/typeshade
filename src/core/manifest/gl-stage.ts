@@ -2,6 +2,8 @@ import { spellingsOf } from '../spelling-plan.js';
 import { isModuleOwnedStructUniform } from '../spelling-uniform-blocks.js';
 import type { FuncDecl, ModuleDecl } from '../ir/nodes.js';
 import { texturePairs } from '../passes/texture-pairs.js';
+import { holdsAtomicVec2u } from '../passes/required-caps.js';
+import { FRAGMENT_ISSUE } from '../passes/atomic-fallback/names.js';
 import type { EmitOptions } from '../emit.js';
 import type { DrawBinding } from '../host-entry.js';
 import { GL_FIRST_INSTANCE } from '../gl-host-uniforms.js';
@@ -30,6 +32,11 @@ export function glStageOf(
   const storage = bindings.find(
     (b) => b.space === 'storage' && !(dataTextures?.has(b.name) ?? false),
   );
+  const decl = m.bindings.find((b) => b.name === storage?.name);
+  if (decl !== undefined && stage === 'fragment' && holdsAtomicVec2u(m, decl.type))
+    return {
+      none: `an atomic<vec2u> store in the fragment entry "${f.name}" is not supported yet on the WebGL2 tier: the fragment stage has no request log (issue #${FRAGMENT_ISSUE})`,
+    };
   if (storage !== undefined)
     return {
       none: `it reaches the storage binding "${storage.name}", and the WebGL2 tier does not support a storage binding in a draw yet`,

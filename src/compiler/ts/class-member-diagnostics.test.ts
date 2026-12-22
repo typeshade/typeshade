@@ -1,6 +1,8 @@
 // Verifies: Rule 12.4, Rule 12.5, Rule 12.7 (docs/language-design.md; traced in reqs/).
-import { describe, expect, it } from 'vitest';
-import ts from 'typescript';
+import { describe, expect, it } from 'bun:test';
+import type { ClassDeclaration, ConstructorDeclaration } from 'typescript/ast';
+import { isDecorator } from 'typescript/ast/is';
+import { parseSourceFile } from './program/source-file.js';
 import { compile } from './compile.js';
 import { TS_CODES } from './codes.js';
 import { makeDiagnostic } from './diagnostic.js';
@@ -24,7 +26,7 @@ function paired(source: string, files: Readonly<Record<string, string>> = {}) {
   for (const [file, text] of Object.entries(documents)) service.openDocument(file, text);
   try {
     for (const file of Object.keys(documents)) {
-      expect(
+      expect<unknown>(
         service.getDiagnostics(file).map(({ code, message, span }) => ({ code, message, ...span })),
       ).toEqual(
         result.diagnostics
@@ -156,16 +158,14 @@ export function f(a: A): f32 { return a.y; }`);
 
 describe('a signature skips only the property decorator already refused', () => {
   function signature() {
-    const source = ts.createSourceFile(
+    const source = parseSourceFile(
       FILE,
       shader('class A { constructor(@location(0) public x: f32) {} }'),
-      ts.ScriptTarget.Latest,
-      true,
     );
-    const cls = source.statements[1] as ts.ClassDeclaration;
-    const ctor = cls.members[0] as ts.ConstructorDeclaration;
+    const cls = source.statements[1] as ClassDeclaration;
+    const ctor = cls.members[0] as ConstructorDeclaration;
     const param = ctor.parameters[0]!;
-    const decorator = ts.getDecorators(param)![0]!;
+    const decorator = (param.modifiers?.filter(isDecorator) ?? [])[0]!;
     return { source, param, decorator };
   }
 

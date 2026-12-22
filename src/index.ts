@@ -21,8 +21,8 @@ export {
   type CompileTsSourceOptions,
   type CompileTsSourceResult,
 } from './compiler/ts/source-file.js';
+export { USE_TYPESHADE } from './compiler/ts/directive-statement.js';
 export {
-  USE_TYPESHADE,
   hasUseTypeshadeDirective,
   isUseTypeshadeDirective,
   findUseTypeshadeDirective,

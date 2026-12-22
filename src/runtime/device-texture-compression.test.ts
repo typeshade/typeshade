@@ -1,9 +1,8 @@
-import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
+import { afterEach, describe, expect, expectTypeOf, it, vi } from 'bun:test';
 import { kernelQueue } from '../core/resident.js';
 import { COMPRESSION_EXTENSIONS } from '../rhi/compressed/gl-internal-formats.js';
 import { fakeGl } from '../rhi/webgl2-fake-gl.js';
 import { createDevice, type Device } from './device.js';
-import { createRuntime } from './runtime.js';
 import { fakeDevice } from './testing/fake-device.js';
 
 const BC = 'texture-compression-bc';
@@ -52,7 +51,7 @@ describe('device.textureCompression', () => {
     [['texture-compression-bc-sliced-3d'], []],
   ])('on a host GPUDevice made with %j, it is %j', async (features, held) => {
     const device = await gpuDevice(features).open();
-    expect(device.textureCompression).toEqual(held);
+    expect<unknown>(device.textureCompression).toEqual(held);
     expect(Object.isFrozen(device.textureCompression)).toBe(true);
     await device.dispose();
   });
@@ -67,7 +66,7 @@ describe('device.textureCompression', () => {
     [COMPRESSION_EXTENSIONS, ['bc', 'etc2', 'astc']],
   ])('on a WebGL2 context with the extensions %j, it is %j', async (names, held) => {
     const device = await glDevice(names).open();
-    expect(device.textureCompression).toEqual(held);
+    expect<unknown>(device.textureCompression).toEqual(held);
     await device.dispose();
   });
 
@@ -119,18 +118,8 @@ describe('the device the runtime requests asks for the compression features of i
       f.startsWith('texture-compression'),
     );
     expect([...features].sort()).toEqual([...asked].sort());
-    expect(device.textureCompression).toEqual(held);
+    expect<unknown>(device.textureCompression).toEqual(held);
     await device.dispose();
-  });
-
-  it('createRuntime() asks for the features its adapter has, beside those of its programs', async () => {
-    const requested: { requiredFeatures?: string[] }[] = [];
-    vi.stubGlobal('navigator', {
-      gpu: { requestAdapter: async () => adapterOf([BC, ASTC, 'subgroups'], requested) },
-    });
-    const rt = await createRuntime({ prefer: ['webgpu'] });
-    expect(requested[0]?.requiredFeatures).toEqual([BC, ASTC]);
-    rt.destroy();
   });
 
   it('createDevice({ features }) still refuses an adapter that lacks a named feature', async () => {
@@ -295,30 +284,6 @@ describe('device.texture() of a compressed format on a device that lacks the fam
     expect(() => gl.texture({ size: [8, 8], format: 'astc-4x4-unorm' })).toThrow(
       'It holds etc2 and part of bc (bc1-rgba-unorm, bc2-rgba-unorm, bc3-rgba-unorm).',
     );
-  });
-});
-
-describe('a program runtime does not make a compressed texture', () => {
-  const text = (format: string, article = 'a') =>
-    `texture(): ${article} ${format} texture is not supported yet on a program runtime (Rule 11.11). device.texture() makes it.`;
-
-  it('refuses it on a WebGPU runtime and takes an uncompressed texture', async () => {
-    const rt = await createRuntime({ device: fakeDevice(ALL_FEATURES).device });
-    expect(() => rt.texture({ size: [8, 8], format: 'bc1-rgba-unorm' })).toThrow(
-      new TypeError(text('bc1-rgba-unorm')),
-    );
-    expect(() => rt.texture({ size: [8, 8], format: 'astc-4x4-unorm' })).toThrow(
-      new TypeError(text('astc-4x4-unorm', 'an')),
-    );
-    expect(() => rt.texture({ size: [8, 8], format: 'rgba8unorm' })).not.toThrow();
-  });
-
-  it('refuses it on a WebGL2 runtime and takes an uncompressed texture', async () => {
-    const rt = await createRuntime({ device: glDevice().fake.gl });
-    expect(() => rt.texture({ size: [8, 8], format: 'etc2-rgb8unorm' })).toThrow(
-      new TypeError(text('etc2-rgb8unorm', 'an')),
-    );
-    expect(() => rt.texture({ size: [8, 8], format: 'rgba8unorm' })).not.toThrow();
   });
 });
 

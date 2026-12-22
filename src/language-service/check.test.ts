@@ -1,10 +1,12 @@
 // Verifies: Rule 10.3 (docs/language-design.md; traced in reqs/).
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import ts from 'typescript';
+import { ScriptTarget } from 'typescript/ast';
+import type { Diagnostic } from 'typescript/sync';
+import { withInMemoryProject } from '../compiler/ts/program/in-memory-program.js';
 import { CORPUS_FILES } from '../../examples/_example-file.js';
 import { SHADE_DTS } from './ambient.js';
 import { checkDocuments, checkOpenDocument, type CheckDocument } from './check.js';
@@ -22,28 +24,20 @@ export function shade(n: vec3, l: vec3, albedo: vec3): vec3 {
 }
 `;
 
-function plainTsc(text: string): readonly ts.Diagnostic[] {
-  const files: Record<string, string> = { 'shade.d.ts': SHADE_DTS, 'a.shade.ts': text };
-  const host: ts.CompilerHost = {
-    getSourceFile: (f) =>
-      files[f] === undefined
-        ? undefined
-        : ts.createSourceFile(f, files[f]!, ts.ScriptTarget.Latest, true),
-    getDefaultLibFileName: () => 'shade.d.ts',
-    writeFile: () => {},
-    getCurrentDirectory: () => '',
-    getCanonicalFileName: (f) => f,
-    useCaseSensitiveFileNames: () => true,
-    getNewLine: () => '\n',
-    fileExists: (f) => files[f] !== undefined,
-    readFile: (f) => files[f],
+function plainTsc(text: string): readonly Diagnostic[] {
+  const files = [
+    { fileName: '/shade.d.ts', text: SHADE_DTS },
+    { fileName: '/a.shade.ts', text },
+  ];
+  const options = {
+    noLib: true,
+    strict: true,
+    experimentalDecorators: true,
+    target: ScriptTarget.ES2022,
   };
-  const program = ts.createProgram(
-    ['shade.d.ts', 'a.shade.ts'],
-    { noLib: true, strict: true, experimentalDecorators: true, target: ts.ScriptTarget.ES2022 },
-    host,
+  return withInMemoryProject(files, options, (project) =>
+    project.program.getSemanticDiagnostics('/a.shade.ts'),
   );
-  return program.getSemanticDiagnostics(program.getSourceFile('a.shade.ts'));
 }
 
 describe('tshc check', () => {
@@ -111,10 +105,10 @@ export function f(a: f32, b: f32): f32 {
 
   it("carries the backends' verdict, which the language service never computes (Rule 12.3)", () => {
     const render = `"use typeshade";
-declare const scale: uniform<array<vec4, 2>>;
+declare const scale: uniform<array<array<vec4, 2>, 2>>;
 
 @fragment export function fs(): vec4 {
-  return scale[0];
+  return scale[0][0];
 }
 `;
     const report = checkDocuments([doc('render.shade.ts', render)]);
@@ -229,7 +223,7 @@ export function g(x: f32): f32 {
     service.openDocument('/p/a.shade.ts', text);
     service.openDocument('/p/b.shade.ts', other);
     const kept = checkOpenDocument(service, doc('a.shade.ts', text));
-    expect(kept).toEqual(checkDocuments([doc('a.shade.ts', text)]).diagnostics);
+    expect<unknown>(kept).toEqual(checkDocuments([doc('a.shade.ts', text)]).diagnostics);
     expect(kept.map((d) => `${d.severity} ${d.code}`)).toEqual(['error TS8005', 'error TS8022']);
     expect(kept.every((d) => d.file === 'a.shade.ts')).toBe(true);
   });

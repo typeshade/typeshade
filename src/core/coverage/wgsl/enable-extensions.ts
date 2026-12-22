@@ -6,9 +6,15 @@ export const ENABLE_EXTENSIONS_ROWS: readonly Row[] = [
     kind: 'WGSL enable extension',
     name: '`atomic_vec2u_min_max`',
     covers: ['wgsl:enableExtensions:atomic_vec2u_min_max'],
-    evidence: 'docs/roadmap.md:304',
-    webgpu: gap(9, 'roadmap After 1.0, docs/roadmap.md:304; no proposal names it', 640),
-    webgl2: gap(9, 'not supported yet on any tier; the WebGPU row is the open work', 640),
+    evidence: 'src/core/backends/wgsl.ts#WGSL_CAP_PROFILE.atomicVec2uMinMax',
+    webgpu: typed(
+      'src/runtime/atomic-vec2u-fallback.test.ts',
+      'derived from atomic<vec2u>; surface §50; change 0194; a device without the feature runs the fallback form, with #2338, #2339, #2345 and #2346 not supported yet',
+    ),
+    webgl2: typed(
+      'src/core/gl-compute-atomic-vec2u.test.ts',
+      'derived from atomic<vec2u>; surface §50; change 0194; the pass program runs it in a compute entry, and the fragment stage is not supported yet (#2338)',
+    ),
   },
   {
     table: 'B',

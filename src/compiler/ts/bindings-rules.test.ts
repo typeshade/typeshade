@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bothHalves, bothTake } from '../../testing/both-halves.js';
-import ts from 'typescript';
+import { ScriptKind } from 'typescript/ast';
+import { parseSourceFile } from './program/source-file.js';
 import { collectBindings } from './bindings.js';
 import { compileTsSource } from './source-file.js';
 
@@ -226,7 +227,7 @@ declare const c: storage<array<f32>, "read">;`);
 
 describe('the number of a binding', () => {
   const collect = (source: string, first: number): [string, number][] => {
-    const sf = ts.createSourceFile('t.ts', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+    const sf = parseSourceFile('t.ts', source, ScriptKind.TS);
     return collectBindings(sf, [] as never, undefined, first).map((b) => [b.name, b.binding]);
   };
 

@@ -20,7 +20,7 @@
 // regression one — the same declaration must NOT drain a difference the pipeline does
 // not account for.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { fn, module, sin, vec2, vec4, f32T, vec2fT, vec4fT } from './ir/index.js';
 import { builtin, ioStruct, location, uniformStruct } from './sot.js';
 import { mangleModule } from './passes/mangle.js';
@@ -44,7 +44,7 @@ const VsOut = ioStruct('SdVsOut', {
 // parameter can take the CONCRETE handle type: `ReturnType<typeof fn>` erases the
 // param spec to `FnHandle<FnParamSpec, string>`, which the specific
 // `FnHandle<{ x: f32 }, 'f32'>` is not assignable to (the call signature's args are
-// contravariant). vitest does not typecheck, so only `bun run build` sees that.
+// contravariant). `bun test` does not typecheck, so only `bun run build` sees that.
 //
 // `mul` then `add`, both by 0.5.
 const shadeBase = fn('shade', { x: f32T }, (p) => sin(p.x).mul(0.5).add(0.5));

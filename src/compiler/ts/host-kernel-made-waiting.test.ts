@@ -1,15 +1,16 @@
 // Verifies: Rule 8.21 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 8.23 (docs/language-design.md; traced in reqs/).
 
-import { afterAll, describe, expect, it } from 'vitest';
-import ts from 'typescript';
+import { afterAll, describe, expect, it } from 'bun:test';
+import { ScriptTarget } from 'typescript/ast';
+import { ModuleKind, ModuleResolutionKind } from 'typescript/sync';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { hostFace } from './host-face.js';
 import { bothTake } from '../../testing/both-halves.js';
-import { tscDiagnostics } from '../../core/testing/tsc-diagnostics.js';
+import { tscDiagnostics } from '../../testing/tsc-diagnostics.js';
 import { array } from '../../runtime.js';
 
 const RUNTIME = resolve(__dirname, '../../runtime/host/runtime.ts');
@@ -38,17 +39,17 @@ async function load(source: string): Promise<Record<string, Call>> {
   return (await import(/* @vite-ignore */ pathToFileURL(file).href)) as Record<string, Call>;
 }
 
-async function consumerErrors(source: string, consumer: string): Promise<string[]> {
+function consumerErrors(source: string, consumer: string): string[] {
   const dir = scratch();
   writeFileSync(join(dir, 'm.shade.ts'), source);
   writeFileSync(join(dir, 'm.shade.typeshade.ts'), face(source).view);
   writeFileSync(join(dir, 'app.ts'), consumer);
-  const diagnostics = await tscDiagnostics([join(dir, 'app.ts')], {
+  const diagnostics = tscDiagnostics([join(dir, 'app.ts')], {
     strict: true,
     noEmit: true,
-    target: ts.ScriptTarget.ES2022,
-    module: ts.ModuleKind.ESNext,
-    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    target: ScriptTarget.ES2022,
+    module: ModuleKind.ESNext,
+    moduleResolution: ModuleResolutionKind.Bundler,
     allowImportingTsExtensions: true,
     moduleSuffixes: ['.typeshade', ''],
     lib: ['lib.es2022.d.ts', 'lib.dom.d.ts'],
@@ -106,20 +107,17 @@ describe('a waiting call of a kernel function that makes its result (change 0114
     );
   });
 
-  it('gives the editor the type P[] for the awaited call, and refuses another type', async () => {
+  it('gives the editor the type P[] for the awaited call, and refuses another type', () => {
     const host = (line: string): string =>
       `import { pointsBoth, P } from './m.shade.ts';\nconst xs = new Float32Array(2);\nconst ys = new Float32Array(2);\n${line}\nexport {};\n`;
     expect(
-      await consumerErrors(
+      consumerErrors(
         PLAIN_STRUCT,
         host('const ps: P[] = await pointsBoth(xs, ys);\nconst a: number = ps[0]!.a;\nvoid a;'),
       ),
     ).toEqual([]);
     expect(
-      await consumerErrors(
-        PLAIN_STRUCT,
-        host('const n: number[] = await pointsBoth(xs, ys);\nvoid n;'),
-      ),
+      consumerErrors(PLAIN_STRUCT, host('const n: number[] = await pointsBoth(xs, ys);\nvoid n;')),
     ).toEqual(['app.ts TS2322']);
   });
 

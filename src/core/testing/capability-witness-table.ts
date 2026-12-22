@@ -172,6 +172,26 @@ export const WITNESSES: Readonly<Record<Capability, Witness>> = {
     }),
   },
 
+  atomicVec2uMinMax: {
+    kind: 'moduleShape',
+    what: 'a storage binding of atomic<vec2u>',
+    build: () => ({
+      consts: [],
+      structs: [],
+      bindings: [
+        {
+          group: 0,
+          binding: 0,
+          name: 'keys',
+          space: 'storage',
+          access: 'read_write',
+          type: arrayT({ kind: 'atomic', elem: 'vec2u' }),
+        },
+      ],
+      funcs: [],
+    }),
+  },
+
   packed4x8Dot: {
     kind: 'moduleShape',
     what: 'a call to dot4U8Packed in a function body',

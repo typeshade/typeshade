@@ -199,6 +199,14 @@ This detects a missing startup pre-bundle even when Vite's late dependency reloa
 
 The `vite dev` server of check 5 is a child of the gate, and the gate stops it. The gate starts `node` on the `vite` entry of the import project (the `bin` field of its `vite` package), so the child is the server. It does not start `npx vite`: `kill()` ended `npx` and left the `vite` that `npx` had started running, with its port (#923). The gate sends SIGTERM, waits until the server has exited, sends SIGKILL after ten seconds, and fails if its port still accepts a connection. Every child that the gate starts goes through `scripts/gate-children.ts`. The gate ends with a check that no such child is alive: it stops a child that is alive and fails.
 
+The tiers build (change 0195, Rules 11.7 and 11.11) runs `journeys/_host-import/tiers-build.mjs` in the
+import project, against the installed tarball. It builds `src/tiers.ts`, a page of `createDevice`, a
+kernel function, a helper and a `@fragment` entry (`src/tiers.shade.ts`), four times: in a splitting
+build and in a single-chunk build (`inlineDynamicImports`), each with `typeshade({ tiers: ['webgpu', 'webgl2'] })`
+and with no `tiers`. The build with `tiers` must hold no module of `rhi/cpu`, `core/libm`,
+`core/cpu-runtime/builtin-tables` or `core/cpu-codegen-full-runtime`, and fewer modules than the build with no
+`tiers`. The build with no `tiers` must hold each of them, so that the first check is not vacuous.
+
 The automatic-fuse build imports no registration subpath. Fresh browser and module-worker realms
 run owned-array scopes under a strict CSP, including nested recording and a call queued before
 loading completes. A missing local executor must reject. The scope's outputs match an independent
@@ -284,6 +292,16 @@ against `[4, -8, 12]`, and requires an unavailable feature to produce the owner'
 fallback through `??`, a callback that returns `f32 | undefined`, an inferred `T | undefined`,
 `?.` on an optional struct and a local narrowed by an assignment, each against a
 plain-JavaScript reference on WebGPU and the CPU oracle.
+
+The browser compile journey `journeys/_browser-compile/` (change 0198) is step 6 of the gate.
+`scripts/browser-compile-journey.ts` installs the tarball, Vite and `@typescript/typescript-wasip1-wasm`.
+Its page awaits `initCompiler()` of `typeshade/wasm` and compiles journey shaders on the main thread and in a module Worker.
+Each WGSL must equal what Node's native build gives, from `vite build`, under a Content Security Policy and from `vite dev`.
+A page that never imports `typeshade/wasm` gets `TS8081` from `compile()`, and its build holds no `.wasm` file.
+
+The older TypeScript journey (change 0198) is step 7 of the gate.
+`scripts/older-typescript-journey.ts` installs the tarball beside `typescript@6.0.3` and Vite, in a project with no other TypeScript.
+It checks that npm keeps the compiler's own TypeScript beside the root's, and that `typeshade/vite` builds `src/plain.ts` of `journeys/_host-import/` there.
 
 The packed initializer journey `journeys/_project-init/` (change 0085) starts with no shader or manual setup.
 `scripts/project-init-journey.ts` installs the tarball, runs `tshc init` twice and checks byte-identical configuration on repetition.

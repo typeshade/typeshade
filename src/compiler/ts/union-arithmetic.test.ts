@@ -1,6 +1,6 @@
 // Verifies: Rule 7.10, Rule 12.7 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bothRefuse, bothTake } from '../../testing/both-halves.js';
 import { compileModule } from '../../core/oracle.js';
 
@@ -29,7 +29,8 @@ describe('arithmetic and builtins on a union dispatch on the tag (change 0160, p
 function twice(n: N): N { return n + n; }
 export function f(x: f32): f32 { const a: N = x; const b: N = i32(3); const c = twice(a); const d = twice(b); return f32(c) + f32(d); }`);
     expect(r.wgsl).toContain('switch (*n).tag');
-    expect(r.glsl).toContain('switch (n.tag)');
+    expect(r.glsl).toContain('switch (fs_cse0.tag)');
+    expect(r.glsl).toContain('switch (fs_cse1.tag)');
     expect(r.f(2)).toBe(4 + 6);
   });
 

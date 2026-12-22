@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bothRefuse, bothTake } from '../../testing/both-halves.js';
 
 const program = (body: string, ret: string, pre = ''): string =>
@@ -148,14 +148,18 @@ describe('issue 1309: a tree-origin integer keeps its two readings (D2)', () => 
     },
   );
 
-  it('review of #1358: a while loop is refused for its counter and its sum, and both edits compile', () => {
+  it('review of #1358 and issue 1377: a while loop is refused for its counter and its sum, and its product names no edit', () => {
     const source = program(
       'let h = 7 | 0;\n  let k = 0;\n  while (k < 3) {\n    k = k + 1;\n    h = h + k * 1000000000;\n  }\n  return f32(h);',
       'f32',
     );
-    bothRefuse(source, 'TS8003', [unproven('k', '<', 'i32(k)'), unproven('h', 'f32()', 'i32(h)')]);
-    const edited = source.replace('(k < 3)', '(i32(k) < 3)').replace('f32(h)', 'f32(i32(h))');
-    expect(run(edited)).toBe(1705032711);
+    const blind = (subject: string, at: string, remedy: string): string =>
+      `The compiler cannot prove that the u32 bits and the TypeScript value of "${subject}" agree, ` +
+      `so the "${at}" does not say which value it means.${remedy}`;
+    bothRefuse(source, 'TS8003', [
+      blind('k', '<', ' Write u32(…) or i32(…) around "k" to choose its value.'),
+      blind('h', 'f32()', ''),
+    ]);
   });
 
   it('review of #1358: a comparison of -(1 << 30) * 3 is refused, and its edit compiles', () => {

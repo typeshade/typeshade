@@ -2,7 +2,7 @@
   // Editor / typed-lint project for examples/. The PACKAGE tsconfig.json includes
   // only src/ (examples never reach dist/), so without this file the TS project
   // service — which discovers projects by walking tsconfig.json files — cannot
-  // resolve any examples file, and typed ESLint (pre-commit lint-staged) fails to
+  // resolve any examples file, and a type-aware linter cannot
   // parse them. The canonical type GATE for examples stays the package build's
   // `tsc -p tsconfig.tests.json` noEmit pass; this project mirrors its options.
   "extends": "../tsconfig.base.json",
@@ -28,8 +28,8 @@
   // where `vec4` / `u32` / `uniform<T>` are the shader language's names and the class
   // decorators are attribute syntax — 51 TS2304/TS1206 errors that say nothing about the
   // corpus. Without this the editor project and the canonical gate disagree about what
-  // resolves, which is the drift this file's header exists to prevent, and typed ESLint
-  // (pre-commit lint-staged) fails to parse five files the type check never claimed.
+  // resolves, which is the drift this file's header exists to prevent, and a type-aware linter
+  // cannot parse five files the type check never claimed.
   // What DOES gate these files is `examples/shade-examples.test.ts`, which compiles every
   // one of them and pins its emits.
   // The host files and their driver are the project of `hosts/tsconfig.json`, which resolves

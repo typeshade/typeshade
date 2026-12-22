@@ -40,6 +40,7 @@
 
 import { sameKeys, valueKind } from './host-kernel/value-kind.js';
 import { arityError, heldArgument } from './host-arity.js';
+import { takesResource } from './host-kernel/site-wanted.js';
 import type { CpuValue } from './cpu-runtime.js';
 import type { KernelErrors } from './check-sites.js';
 import { pushedLength, startPushesAt } from './push-count.js';
@@ -79,17 +80,15 @@ import {
   type ElementKind,
 } from './resident.js';
 import {
-  callSite,
   argumentOwner,
   commitArguments,
   isRegionResource,
-  isResource,
   joinRecorded,
   recordArgument,
   resources,
   type RecordedArgument,
 } from './host-record.js';
-import { throwFailure, usedGl } from './submission.js';
+import { siteOf, throwFailure, usedGl } from './submission.js';
 import {
   fromShader,
   toShader,
@@ -97,7 +96,7 @@ import {
   type HostNumber,
   type HostType,
 } from './host-values.js';
-import type { Tier } from './tiers.js';
+import { tierWhy, type Tier } from './tiers.js';
 import {
   bulkOf,
   byteSize,
@@ -471,6 +470,7 @@ export function callKernel(
   argc: number,
   args: readonly unknown[],
   reads?: IncomingReads,
+  at?: Error,
 ): Promise<unknown> {
   const destroyed = destroyedTexture(k.name, k.params, args);
   if (destroyed !== undefined) return Promise.reject(destroyed);
@@ -483,17 +483,13 @@ export function callKernel(
       throw new TypeError(
         `${k.name}(): parameter "${k.params[r]?.name ?? r}" is a Buffer of structs or a Uniform, which the body of today's fuse() does not record; call the function outside it, or pass a Buffer of scalars made with array(xs).`,
       );
-    return scope.kernel(cpu, k, argc, args, reads, callSite(callKernel));
+    return scope.kernel(cpu, k, argc, args, reads, siteOf(at, callKernel));
   }
   // A call on a resource does not block (change 0138, R2). A held length's length is a
   // `Buffer<u32>` (Amendment A10, confirmation item 3), so a call that takes one is one too.
-  const onResource = args.some((a, i) => {
-    if (isResource(a)) return true;
-    const held = k.params[i]?.k === 'array' ? heldArgument(a) : undefined;
-    return held !== undefined && (isResource(held.array) || isResource(held.length));
-  });
+  const onResource = takesResource(k.params, args);
   // A use the check refuses fixes no open element (Amendment A12, D2).
-  if (onResource) return tentatively(() => recordKernel(cpu, k, argc, args, reads)) as never;
+  if (onResource) return tentatively(() => recordKernel(cpu, k, argc, args, reads, at)) as never;
   // A recorded call that failed is thrown at the next call (Amendment A5, default 7).
   try {
     throwFailure();
@@ -582,8 +578,9 @@ function recordKernel(
   argc: number,
   args: readonly unknown[],
   reads: IncomingReads,
+  at?: Error,
 ): unknown {
-  const site = callSite(callKernel);
+  const site = siteOf(at, callKernel);
   throwFailure();
   const bad = arityError(k, argc);
   if (bad !== undefined) throw bad;
@@ -1475,7 +1472,7 @@ export async function runChecked(
     // Each texture as the CPU tier's memory: its own, or an ImageData's copy (change 0077).
     // `tierFit` has checked that the CPU tier reads each one.
     const { memory, stored } = await cpuMemories(k.params, hosts);
-    await run?.flush();
+    await Promise.all([run?.flush(), cpu.load?.()]);
     // The words of the held lengths too: the CPU tier reads the length and writes the new one.
     await syncAll([...states, ...words], run);
     run?.tiers.add(tier);
@@ -1483,7 +1480,7 @@ export async function runChecked(
     for (const flush of stored) await flush();
     return result(async () => out);
   }
-  throw new Error(`${k.name}(): no tier it may use can run it (${why.join('; ')}).`);
+  throw new Error(`${k.name}(): no tier it may use can run it (${tierWhy(why)}).`);
 }
 
 const projectedFaces = new WeakMap<KernelFace, KernelFace>();

@@ -1,7 +1,8 @@
 // Verifies: Rule 1.8, Rule 6.7, Rule 8.1, Rule 12.4 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from './compile.js';
+import { bothHalves } from '../../testing/both-halves.js';
 import { hostFace } from './host-face.js';
 import { reflect } from '../../core/reflect.js';
 import { migrateSource } from '../../cli/migrate.js';
@@ -569,5 +570,86 @@ function vertex(x: f32): f32 { return x; }
         'vec4(vertex(',
       ),
     ).toEqual(['vertex(x: f32): f32']);
+  });
+});
+
+describe('a refused stage call keeps the checks and the name of the entry it stood for (Rule 12.4)', () => {
+  const H = '"use typeshade";\n';
+  const stageText = (name: string, call: string): string =>
+    `a stage is an attribute on the function declaration: write "@${call} export function ${name}(…)", or run "tshc migrate" (change 0130)`;
+  const said = (source: string) => {
+    const halves = bothHalves(source);
+    return {
+      compiler: halves.compiler,
+      editor: halves.editor.filter((line) => line.startsWith('typeshade')),
+      spans: halves.result.diagnostics.map((d) => source.slice(d.start!, d.start! + d.length!)),
+      halves,
+    };
+  };
+  it('a fragment-only builtin and discard in a vertex or compute entry', () => {
+    const cases = [
+      [
+        `${H}export const vs = vertex((i: builtin<"vertex_index">): builtin<"position"> => { discard; return vec4(0., 0., 0., 1.); });`,
+        '"discard" is only valid in a fragment shader; "vs" is a vertex entry.',
+        'vs',
+        'vertex',
+      ],
+      [
+        `${H}export const vs = vertex(function vs(i: builtin<"vertex_index">): builtin<"position"> { return vec4(dpdx(f32(i)), 0., 0., 1.); });`,
+        '"dpdx" is only valid in a fragment shader; "vs" is a vertex entry.',
+        'vs',
+        'vertex',
+      ],
+      [
+        `${H}export const main = compute([8], (gid: builtin<"global_invocation_id">): void => { const a = dpdx(f32(gid.x)); });`,
+        '"dpdx" is only valid in a fragment shader; "main" is a compute entry.',
+        'main',
+        'compute([8])',
+      ],
+      [
+        `${H}declare const xs: storage<f32[], "read_write">;\nexport const vs = vertex((i: builtin<"vertex_index">): builtin<"position"> => { xs[i] = 1.; return vec4(0., 0., 0., 1.); });`,
+        'WebGPU allows no writable storage buffer in the vertex stage, and the vertex entry "vs" writes "xs": write it from a compute or fragment entry, or give the vertex stage a separate binding.',
+        'vs',
+        'vertex',
+      ],
+    ] as const;
+    for (const [source, sentence, name, call] of cases) {
+      const got = said(source);
+      const want = [`typeshade TS8099: ${sentence}`, `typeshade TS8028: ${stageText(name, call)}`];
+      expect(got.compiler, source).toEqual(want);
+      expect([...got.editor].sort(), source).toEqual([...want].sort());
+      expect(got.spans[0], source).toBe(name);
+    }
+  });
+  it('an assignment written as the value of a concise body is no expression', () => {
+    const got = said(
+      `${H}declare const xs: storage<f32[], "read_write">;\nexport const main = compute([8], (gid: builtin<"global_invocation_id">) => xs[gid.x] = 2.);`,
+    );
+    const want = [
+      `typeshade TS8028: ${stageText('main', 'compute([8])')}`,
+      'typeshade TS8099: Unsupported binary operator.',
+    ];
+    expect(got.compiler).toEqual(want);
+    expect([...got.editor].sort()).toEqual([...want].sort());
+  });
+  it('a path without a return is said at the name of the constant', () => {
+    const got = said(
+      `${H}export const fs = fragment((v: location<0, f32>): location<0, vec4> => { if (v > 1.) { return vec4(1.); } });`,
+    );
+    expect(got.compiler).toEqual([
+      `typeshade TS8028: ${stageText('fs', 'fragment')}`,
+      'typeshade TS8021: Function "fs" returns vec4 but a path reaches the end of its body without a "return". Return a value on every path.',
+    ]);
+    expect(got.spans[1]).toBe('location<0, vec4>');
+  });
+  it('the editor shows the name of a stage call as the entry function it stands for', () => {
+    const arrow = bothHalves(
+      `${H}export const fs = fragment((): location<0, vec4> => vec4(1., 0., 0., 1.));\n`,
+    );
+    expect(arrow.hover('fs')).toBe('```ts\nfunction fs(): vec4\n```');
+    const kernel = bothHalves(
+      `${H}declare const xs: storage<f32[], "read_write">;\nexport const main = compute([8], (gid: builtin<"global_invocation_id">) => { xs[gid.x] = 1.; });\n`,
+    );
+    expect(kernel.hover('main')).toBe('```ts\nfunction main(gid: vec3u): void\n```');
   });
 });

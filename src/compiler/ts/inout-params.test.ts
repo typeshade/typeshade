@@ -1,6 +1,6 @@
 // Verifies: Rule 8.10 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from './compile.js';
 import { compileModule } from '../../core/oracle.js';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
@@ -65,17 +65,18 @@ class P {
   });
 });
 
-describe('GLSL ES 3.00 spells it inout, with no pointer and one function', () => {
+describe('GLSL ES 3.00 reads a local object by name, with no pointer and one function', () => {
   it(
     'the parameter, the body and the argument',
     keepHelpers(() => {
       const r = compile(LOCAL);
       expect(r.diagnostics).toEqual([]);
       const g = r.glsl!.fragment;
-      expect(g).toContain('void P_bump(inout P self_, float d) {');
-      expect(g).toContain('  self_.v = (self_.v + d);');
-      expect(g).toContain('  P_bump(p, 0.25);');
-      expect(g).toContain('float P_doubled(P self_) {');
+      expect(g).toContain('void P_bump_fs_p(float d) {');
+      expect(g).toContain('  fs_p.v = (fs_p.v + d);');
+      expect(g).toContain('  P_bump_fs_p(0.25);');
+      expect(g).toContain('float P_doubled_fs_p() {');
+      expect(g.match(/void P_bump\w*\(/g)).toHaveLength(1);
       expect(g).not.toContain('&');
     }),
   );
@@ -201,6 +202,6 @@ class P {
     expect(r.diagnostics).toEqual([]);
     const bindings = { ps: [{ v: 1 }, { v: 2 }, { v: 3 }, { v: 4 }] as unknown as CpuValue };
     dispatchCompute(r.module, 'k', 1, bindings);
-    expect(bindings.ps).toEqual([{ v: 1.5 }, { v: 2.5 }, { v: 3.5 }, { v: 4.5 }]);
+    expect<unknown>(bindings.ps).toEqual([{ v: 1.5 }, { v: 2.5 }, { v: 3.5 }, { v: 4.5 }]);
   });
 });

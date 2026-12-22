@@ -1,24 +1,12 @@
-import { docOf } from '../docs/doc-of.js';
-import {
-  WGSL_BUILTIN_NAMES as SOT_WGSL_BUILTIN_NAMES,
-  WGSL_BUILTIN_TYPES as SOT_WGSL_BUILTIN_TYPES,
-} from '../../core/sot.js';
-import { authorTypeText } from '../../compiler/ts/context.js';
+import { WGSL_BUILTIN_NAMES as SOT_WGSL_BUILTIN_NAMES } from '../../core/sot.js';
 import { ATTRIBUTE_NAMES as COMPILER_ATTRIBUTE_NAMES } from '../../compiler/ts/builtin-check.js';
-import { ATTRIBUTE_DOCS, ATTRIBUTE_TYPE_DOCS } from '../docs.js';
-import { renderJSDoc } from './type-docs.js';
+import { INPUT_DECORATORS_DTS, STAGE_DECORATORS_DTS } from './attribute-decorators.js';
+import { builtinTypeDts, LOCATION_TYPE_DTS } from './attribute-types.js';
 
 /** WGSL builtin ids `@builtin(...)` accepts — `core/sot.ts`'s own runtime array (the compiler
  * front end's `@builtin(...)` allow-list check reads the same one), re-exported here as a
  * completion/hover data source too — see `completions.ts`. */
 export const WGSL_BUILTIN_NAMES: readonly string[] = SOT_WGSL_BUILTIN_NAMES;
-
-const BUILTIN_VALUE_TYPE: string =
-  '(' +
-  Object.entries(SOT_WGSL_BUILTIN_TYPES)
-    .map(([name, type]) => `N extends '${name}' ? ${authorTypeText(type)} : `)
-    .join('') +
-  'never)';
 
 /**
  * The attribute names the compiler parses as decorators, per `lower/function.ts`'s
@@ -36,29 +24,9 @@ const BUILTIN_VALUE_TYPE: string =
  */
 export const ATTRIBUTE_NAMES: readonly string[] = COMPILER_ATTRIBUTE_NAMES;
 
-export const ATTRIBUTES_DTS = `${renderJSDoc(docOf(ATTRIBUTE_DOCS, 'builtin'))}
-declare function builtin(name: string): (target: unknown, context?: unknown) => void
-${renderJSDoc(docOf(ATTRIBUTE_DOCS, 'location'))}
-declare function location(n: number): (target: unknown, context?: unknown) => void
-${renderJSDoc(docOf(ATTRIBUTE_DOCS, 'interpolate'))}
-declare function interpolate(type: string, sampling?: string): (target: unknown, context?: unknown) => void
-${renderJSDoc(docOf(ATTRIBUTE_DOCS, 'invariant'))}
-declare function invariant(target: unknown, context?: unknown): void
-${renderJSDoc(docOf(ATTRIBUTE_DOCS, 'blend_src'))}
-declare function blend_src(n: number): (target: unknown, context?: unknown) => void
-${renderJSDoc(docOf(ATTRIBUTE_TYPE_DOCS, 'builtin'))}
-type builtin<N extends ${WGSL_BUILTIN_NAMES.map((n) => `'${n}'`).join(' | ')}, T = ${BUILTIN_VALUE_TYPE}, O extends { readonly invariant?: boolean; readonly interpolate?: unknown; readonly blend_src?: unknown } = {}> = T extends boolean ? T : T extends { readonly invariant?: boolean; readonly interpolate?: unknown; readonly blend_src?: unknown } ? ${BUILTIN_VALUE_TYPE} : [keyof T & (typeof vecTag | typeof vec64Tag | typeof arrayTag | typeof matTag | typeof textureTag | typeof storageTextureTag | typeof depthTextureTag | typeof samplerTag | typeof samplerComparisonTag | typeof atomicTag)] extends [never] ? (T extends (...args: never[]) => unknown ? T : T extends number ? T : T extends object ? ${BUILTIN_VALUE_TYPE} : T) : T
-${renderJSDoc(docOf(ATTRIBUTE_TYPE_DOCS, 'location'))}
-type location<I extends number, T, O extends { readonly invariant?: boolean; readonly interpolate?: 'perspective' | 'linear' | 'flat' | readonly [type: 'perspective' | 'linear' | 'flat', sampling: 'center' | 'centroid' | 'sample' | 'first' | 'either']; readonly blend_src?: 0 | 1 } = {}> = T
-${renderJSDoc(docOf(ATTRIBUTE_DOCS, 'vertex'))}
-declare function vertex(target: Function, context?: unknown): void
-${renderJSDoc(docOf(ATTRIBUTE_DOCS, 'fragment'))}
-declare function fragment(target: Function, context?: unknown): void
-${renderJSDoc(docOf(ATTRIBUTE_DOCS, 'compute'))}
-declare function compute(workgroupSize: readonly number[]): (target: Function, context?: unknown) => void
-${renderJSDoc(docOf(ATTRIBUTE_DOCS, 'compute'))}
-declare function compute(target: Function, context?: unknown): void
-${renderJSDoc(docOf(ATTRIBUTE_DOCS, 'workgroup_size'))}
-declare function workgroup_size(size: readonly [x: number]): (target: Function, context?: unknown) => void
+export const ATTRIBUTES_DTS = `${INPUT_DECORATORS_DTS}
+${builtinTypeDts(WGSL_BUILTIN_NAMES)}
+${LOCATION_TYPE_DTS}
+${STAGE_DECORATORS_DTS}
 
 `;

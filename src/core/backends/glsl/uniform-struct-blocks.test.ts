@@ -1,5 +1,5 @@
 // Verifies: Rule 3.4, Rule 11.10, Rule 12.7 (docs/language-design.md; traced in reqs/).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { emitGlslStages } from '../glsl.js';
 import { buildGlCompute } from '../../passes/gl-compute.js';
 import { reflect } from '../../reflect.js';
@@ -147,7 +147,9 @@ declare const out: storage<array<f32>, "read_write">;
 `);
     const pass = buildGlCompute(result.module, 'cs');
     const planned = reflect(result.module).bindGroups[0]!.entries.find((e) => e.name === 'cfg')!;
-    expect(pass.uniforms.map((u) => [u.name, u.block])).toEqual([['cfg', planned.glslBlock]]);
+    expect<unknown>(pass.uniforms.map((u) => [u.name, u.block])).toEqual([
+      ['cfg', planned.glslBlock],
+    ]);
     expect(pass.vertex).toContain(`uniform ${planned.glslBlock} {`);
   });
 
@@ -175,7 +177,9 @@ interface VsOut {
 }
 `);
     const fragment = uninlined(() => emitGlslStages(result.module).fragment);
-    expect(fragment).toMatch(/float f\(P \w+\) \{/u);
+    expect(fragment).toContain('\nP fs_c;\n');
+    expect(fragment).toContain('_sel0 = a;');
+    expect(fragment).toContain('float f_fs_c() {\n  return fs_c.k.y;');
     expect(fragment).not.toContain('P_value');
   });
 

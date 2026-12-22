@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import type { CallExpression, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { f32T, u32T, vec2uT } from '../../../../core/ir/types.js';
@@ -12,8 +12,8 @@ export function lowerMultisampledCall(
   id: string,
   tex: Extract<ShaderType, { kind: 'texture' | 'depth-texture' }>,
   args: readonly Expr[],
-  node: ts.CallExpression,
-  sourceFile: ts.SourceFile,
+  node: CallExpression,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   const shown = authorTypeText(tex);

@@ -2,17 +2,19 @@
 // Verifies: Rule 8.21 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 11.8 (docs/language-design.md; traced in reqs/).
 
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'bun:test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import ts from 'typescript';
+import { ScriptTarget } from 'typescript/ast';
+import { ModuleKind, ModuleResolutionKind } from 'typescript/sync';
 import { hostFace, type HostExport } from './host-face.js';
 import { compile } from './compile.js';
 import { compileModule } from '../../core/oracle.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
-import { tscDiagnostics } from '../../core/testing/tsc-diagnostics.js';
+import { tscDiagnostics } from '../../testing/tsc-diagnostics.js';
+import { withSharedApi } from './program/session.js';
 import type { KernelFace } from '../../core/host-kernel.js';
 import { array } from '../../runtime.js';
 
@@ -36,7 +38,7 @@ async function load(source: string): Promise<Record<string, unknown>> {
   return (await import(/* @vite-ignore */ pathToFileURL(file).href)) as Record<string, unknown>;
 }
 
-async function hostCodes(source: string, head: string, lines: readonly string[]) {
+function hostCodes(source: string, head: string, lines: readonly string[]) {
   const f = face(source, 'filters');
   const dir = mkdtempSync(join(tmpdir(), 'typeshade-class-view-'));
   dirs.push(dir);
@@ -45,12 +47,12 @@ async function hostCodes(source: string, head: string, lines: readonly string[])
   const app = join(dir, 'app.ts');
   writeFileSync(app, `${head}${lines.join('\n')}\nexport {};\n`);
   const first = head.split('\n').length;
-  const found = await tscDiagnostics([app], {
+  const found = tscDiagnostics([app], {
     strict: true,
     noEmit: true,
-    target: ts.ScriptTarget.ES2022,
-    module: ts.ModuleKind.ESNext,
-    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    target: ScriptTarget.ES2022,
+    module: ModuleKind.ESNext,
+    moduleResolution: ModuleResolutionKind.Bundler,
     allowImportingTsExtensions: true,
     moduleSuffixes: ['.typeshade', ''],
     lib: ['lib.es2022.d.ts', 'lib.dom.d.ts'],
@@ -192,7 +194,7 @@ describe('new, on the CPU tier (Rule 8.21)', () => {
     expect({ ...p }).toEqual({ z: 0, k: f(0.1) });
     expect(JSON.stringify(p)).toBe(JSON.stringify({ z: 0, k: f(0.1) }));
     const oracle = compileModule(compile(FILTERS).module, { precision: 'f32' });
-    expect({ ...p }).toEqual(oracle.fns.OnePole_new!(f(0.1) as never));
+    expect<unknown>({ ...p }).toEqual(oracle.fns.OnePole_new!(f(0.1) as never));
   });
 
   it('builds a class with no constructor from its initializers, and a field with neither at its zero', async () => {
@@ -240,7 +242,7 @@ describe('members, on the CPU tier (Rule 8.21)', () => {
     expect(p.tick(1)).toBe(tick(want, 1));
     expect(p.z).toBe(want.z);
     expect(p.tick(0.25)).toBe(tick(want, 0.25));
-    expect({ ...p }).toEqual(want);
+    expect<unknown>({ ...p }).toEqual(want);
     (p as { k: unknown }).k = 'bad';
     expect(() => p.tick(1)).toThrow(
       new TypeError('OnePole.tick(): parameter "this" (OnePole): at .k, got the string "bad".'),
@@ -283,7 +285,7 @@ describe('members, on the CPU tier (Rule 8.21)', () => {
     const OnePole = m.OnePole as (new (k: number) => Filter) & { unit(): Filter };
     const u = OnePole.unit();
     expect(u).toBeInstanceOf(OnePole);
-    expect({ ...u }).toEqual({ z: 0, k: 1 });
+    expect<unknown>({ ...u }).toEqual({ z: 0, k: 1 });
     expect(u.tick(2)).toBe(2);
   });
 
@@ -489,7 +491,7 @@ describe("an instance is the struct's host value (Rule 8.21)", () => {
     filters.forEach((p, i) => {
       expect(p).toBe(kept[i]);
       expect(p).toBeInstanceOf(OnePole);
-      expect({ ...p }).toEqual(states[i]);
+      expect<unknown>({ ...p }).toEqual(states[i]);
     });
     const plain = [{ z: 0, k: 0.1 }];
     const out2 = new Float32Array(block);
@@ -507,7 +509,7 @@ describe("an instance is the struct's host value (Rule 8.21)", () => {
     const outs = new Float32Array(2);
     await tickAll({ cfg: new OnePole(1), bank, outs }, 1);
     expect([...outs]).toEqual([0.5, 0.25]);
-    expect(bank.map((p) => ({ ...p }))).toEqual([
+    expect<unknown>(bank.map((p) => ({ ...p }))).toEqual([
       { z: 0.5, k: 0.5 },
       { z: 0.25, k: 0.25 },
     ]);
@@ -623,7 +625,7 @@ describe('extends and instanceof (D2)', () => {
     expect(c).toBeInstanceOf(Circle);
     expect(c).toBeInstanceOf(Base);
     expect(Object.getPrototypeOf(Circle)).toBe(Base);
-    expect({ ...c }).toEqual({ x: 1, r: 2 });
+    expect<unknown>({ ...c }).toEqual({ x: 1, r: 2 });
     expect(c.perim()).toBe(4);
     expect(new Base().perim()).toBe(2);
     expect(Circle.unit()).toBe(1);
@@ -644,7 +646,7 @@ describe('extends and instanceof (D2)', () => {
 });
 
 describe('a host program type-checked against the view (Rule 8.20)', () => {
-  it('takes what the class offers, and refuses what it does not at the host line', async () => {
+  it('takes what the class offers, and refuses what it does not at the host line', () => {
     const source = `${FILTERS}${SHAPES.replace('"use typeshade";\n', '')}${PROBE.replace('"use typeshade";\n', '').replace('@fragment export function fs(', '@fragment export function fs2(')}`;
     const head = [
       "import { OnePole, run, pair, level, Base, Circle, Shape, Ball, Probe, Lit } from './filters.shade.ts';",
@@ -653,7 +655,7 @@ describe('a host program type-checked against the view (Rule 8.20)', () => {
       'const out = new Float32Array(8);',
       '',
     ].join('\n');
-    const { elsewhere, byLine } = await hostCodes(source, head, [
+    const { elsewhere, byLine } = hostCodes(source, head, [
       'const y: number = p.tick(1) + p.peek(2) + p.gain + p.onHit(3);',
       'p.gain = 0.5;',
       'const same: OnePole = p.setK(0.2);',
@@ -687,7 +689,7 @@ describe('a host program type-checked against the view (Rule 8.20)', () => {
       'await run(out, xs, bank, 2);: ',
       'await run(out, xs, [new OnePole(0.1)], 2);: ',
       'const z: number = pair(1)[0]!.tick(1) + level(p) + level(new OnePole(1));: ',
-      'level({ z: 0, k: 1 });: TS2345',
+      'level({ z: 0, k: 1 });: TS2739',
       'await run(out, xs, [{ z: 0, k: 0.1 }], 2);: TS2769',
       'const b: Base = new Circle();: ',
       'const s: Shape = new Ball();: ',
@@ -773,9 +775,11 @@ async function runHost(source: string, program: string): Promise<Record<string, 
   const dir = mkdtempSync(join(tmpdir(), 'typeshade-class-run-'));
   dirs.push(dir);
   writeFileSync(join(dir, 'filters.shade.mjs'), face(source, 'filters').code);
-  const js = ts.transpileModule(program.replace("'./filters.shade.ts'", "'./filters.shade.mjs'"), {
-    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
-  }).outputText;
+  const { outputText: js } = withSharedApi((api) =>
+    api.transpileModule(program.replace("'./filters.shade.ts'", "'./filters.shade.mjs'"), {
+      compilerOptions: { target: ScriptTarget.ES2022, module: ModuleKind.ESNext },
+    }),
+  );
   const file = join(dir, 'app.mjs');
   writeFileSync(file, js);
   return (await import(/* @vite-ignore */ pathToFileURL(file).href)) as Record<string, unknown>;
@@ -798,14 +802,16 @@ describe('a Buffer of a class reads back as instances (Rule 11.8, Amendment 1, D
     expect(back).toHaveLength(steps.length);
     back.forEach((v, i) => {
       expect(v).toBeInstanceOf(Voice);
-      expect({ ...v }).toEqual(want[i]);
+      expect<unknown>({ ...v }).toEqual(want[i]);
       expect(v).not.toBe(given[i]);
     });
-    expect(given.map((v) => ({ ...v }))).toEqual(steps.map((step) => ({ phase: 0, step })));
+    expect<unknown>(given.map((v) => ({ ...v }))).toEqual(
+      steps.map((step) => ({ phase: 0, step })),
+    );
     const next = { ...want[1]! };
     expect(back[1]!.tick()).toBe(tickVoice(next));
-    expect({ ...back[1]! }).toEqual(next);
-    expect({ ...(await bank.read())[1]! }).toEqual(want[1]);
+    expect<unknown>({ ...back[1]! }).toEqual(next);
+    expect<unknown>({ ...(await bank.read())[1]! }).toEqual(want[1]);
   });
 
   it('keeps the class of each instance set() gives it, before a call and after one', async () => {
@@ -818,7 +824,7 @@ describe('a Buffer of a class reads back as instances (Rule 11.8, Amendment 1, D
       expect(v).toBeInstanceOf(Voice);
       expect(v).not.toBe(given[i]);
     });
-    expect(written.map((v) => ({ ...v }))).toEqual([
+    expect<unknown>(written.map((v) => ({ ...v }))).toEqual([
       { phase: 0, step: 0.5 },
       { phase: 0, step: 0.125 },
     ]);
@@ -827,7 +833,7 @@ describe('a Buffer of a class reads back as instances (Rule 11.8, Amendment 1, D
     for (const v of want) for (let n = 0; n < 2; n++) tickVoice(v);
     const back = await bank.read();
     for (const v of back) expect(v).toBeInstanceOf(Voice);
-    expect(back.map((v) => ({ ...v }))).toEqual(want);
+    expect<unknown>(back.map((v) => ({ ...v }))).toEqual(want);
     expect(back[0]!.tick()).toBe(tickVoice({ ...want[0]! }));
   });
 
@@ -841,7 +847,7 @@ describe('a Buffer of a class reads back as instances (Rule 11.8, Amendment 1, D
       await render(new Float32Array(2), bank, 1);
       const back = await bank.read();
       for (const v of back) expect(v).toBeInstanceOf(Voice);
-      expect(back.map((v) => ({ ...v }))).toEqual([
+      expect<unknown>(back.map((v) => ({ ...v }))).toEqual([
         { phase: 0.25, step: 0.25 },
         { phase: 0.375, step: 0.375 },
       ]);
@@ -882,7 +888,7 @@ describe('a Buffer of a class reads back as instances (Rule 11.8, Amendment 1, D
       'export const kept: boolean = voices.every((v) => v instanceof Voice);',
       'export const ticked: number[] = voices.map((v) => v.tick());',
     ];
-    const { elsewhere, byLine } = await hostCodes(VOICES, head, lines);
+    const { elsewhere, byLine } = hostCodes(VOICES, head, lines);
     expect(elsewhere).toEqual([]);
     expect(byLine).toEqual(lines.map((l) => `${l}: `));
     const app = await runHost(VOICES, `${head}${lines.join('\n')}\n`);

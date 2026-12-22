@@ -7,8 +7,8 @@ import { buildReport, formatReport } from './convert-evidence/report.js';
 import { verifyWithCheckEvidence, type Verify } from './convert-evidence/verify.js';
 
 const USAGE =
-  'Usage: bun scripts/convert-evidence.ts [--report] [--json] [--queue <file.json>] [--file <coverage file>] [--cited <source path>] [--repo <path>]\n' +
-  '       bun scripts/convert-evidence.ts --write --only exact [--file <coverage file>] [--cited <source path>] [--queue <file.json>] [--repo <path>]';
+  'Usage: bun run evidence:convert [--report] [--json] [--queue <file.json>] [--file <coverage file>] [--cited <source path>] [--repo <path>]\n' +
+  '       bun run evidence:convert --write --only exact [--file <coverage file>] [--cited <source path>] [--queue <file.json>] [--repo <path>]';
 
 export async function runCli(
   args: string[],

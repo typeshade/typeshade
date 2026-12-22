@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compareCommentFiles } from '../scripts/move-purity/comment-removal.js';
 import { firstSyntaxDifference, syntaxStream } from '../scripts/move-purity/syntax-stream.js';
 
@@ -70,7 +70,7 @@ describe('the syntax comparison of a comment removal ignores comments and nothin
       'const a = 1;\nconst b = 2;\n',
       new Set(),
     );
-    expect(report.findings[0]?.detail).toContain('base line 2 EndOfFileToken');
+    expect(report.findings[0]?.detail).toBe('base line 2 EndOfFile head line 2 VariableStatement');
   });
 
   it('holds a shebang and a byte order mark as preamble, not as a comment', () => {
