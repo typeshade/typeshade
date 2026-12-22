@@ -28,7 +28,12 @@ declare const out: storage<array<f32>, "read_write">;
 @compute([${size}]) export function main(id: builtin<"global_invocation_id">): void { ${body} }`;
 
 const cue = (): CpuValue =>
-  ({ p: 1, v: [0, 0], env: { a: 1, b: 2 }, tail: [0, 0, 0] }) as unknown as CpuValue;
+  ({
+    p: 1,
+    v: [0, 0],
+    env: { a: 1, b: 2 },
+    tail: [0, 0, 0],
+  }) as unknown as CpuValue;
 
 const ORDERS = ['phased', 'lockstep'] as const;
 
@@ -179,7 +184,59 @@ describe('dispatch follows a call that replaces what a field holds (issue 2579)'
   it('keeps the write of the last invocation, also when it is the value from before', () => {
     for (const order of ORDERS) {
       const { b } = small('b[0].put(1. - f32(id.x));', order, 2);
-      expect((b as unknown as unknown[])[0]).toEqual({ v: [1, 1], env: { a: 0 } });
+      expect((b as unknown as unknown[])[0]).toEqual({
+        v: [1, 1],
+        env: { a: 0 },
+      });
     }
   });
+});
+
+const SHARED = `"use typeshade";
+class In {
+  a: f32 = 0.; b: f32 = 0.;
+  maybe(x: f32): void { if (x > 0.) { this.a = x; } }
+  inc(): void { this.a = this.a + 1.; }
+}
+class S {
+  env: In = new In(); t: array<f32, 2> = [0., 0.];
+  put(x: f32): void { this.env = new In(); this.env.a = x; }
+  touch(x: f32): void { this.env.maybe(x); }
+  bump(): void { this.env.inc(); }
+  fill(): void { this.t = [5., 6.]; }
+}
+function some(t: array<f32, 2>, x: f32): void { if (x > 0.) { t[0] = x; } }
+declare const g: storage<array<S>, "read_write">;
+`;
+
+function shared(body: string, order: (typeof ORDERS)[number], size: number): unknown {
+  const source = `${SHARED}@compute([${size}]) export function main(id: builtin<"global_invocation_id">): void { ${body} }`;
+  const g = [{ env: { a: 1, b: 2 }, t: [1, 2] }];
+  const memory = { g: g as unknown as CpuValue };
+  dispatchCompute(bothTake(source).result.module, 'main', 1, memory, {
+    precision: 'f32',
+    order,
+  });
+  return (memory.g as unknown as unknown[])[0];
+}
+
+describe('dispatch keeps a write beside a call that writes nothing (issue 2579)', () => {
+  for (const order of ORDERS) {
+    it.each([
+      ['a method of the element', 'g[0].put(4.);', 'g[0].touch(-1.);', { a: 4, b: 0 }, [1, 2]],
+      ['a method of the field', 'g[0].put(4.);', 'g[0].env.maybe(-1.);', { a: 4, b: 0 }, [1, 2]],
+      ['a function of an array', 'g[0].fill();', 'some(g[0].t, -1.);', { a: 1, b: 2 }, [5, 6]],
+    ])(`${order}: %s`, (_label, writes, touches, env, t) => {
+      const body = `if (id.x == 0) { ${writes} } else { ${touches} }`;
+      expect(shared(body, order, 2)).toEqual({ env, t });
+    });
+
+    it(`${order}: a method that hands its field on to a method`, () => {
+      const env = { a: 10, b: 2 };
+      expect(shared('g[0].env.a = 9.; g[0].bump();', order, 1)).toEqual({
+        env,
+        t: [1, 2],
+      });
+    });
+  }
 });

@@ -153,7 +153,7 @@ export function* evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: StepCtx): St
       // Why: an `inout` argument that is a field or an element is resolved once, read there and
       // written back there, as the oracle's `storeBack` does (Rule 8.25).
       const inoutOf = ctx.decls.get(e.fn)?.params;
-      const places: ({ readonly set: (v: CpuValue) => void } | undefined)[] = [];
+      const places: ({ get: () => CpuValue; set: (v: CpuValue) => void } | undefined)[] = [];
       for (const [i, a] of e.args.entries()) {
         const before = ctx.stubHits;
         if (inoutOf?.[i]?.mode === 'inout' && (a.op === 'member' || a.op === 'index')) {
@@ -205,12 +205,12 @@ export function* evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: StepCtx): St
         }
         const returned = returnedObjects(e.args, env, ctx);
         const value = yield* callFunction(decl, args, e.span, ctx, argStubbed, returned);
-        for (const [i, p] of decl.params.entries()) {
+        for (const [i, v] of returned.values.entries()) {
           const arg = e.args[i];
-          if (p.mode !== 'inout' || arg === undefined) continue;
+          if (decl.params[i]?.mode !== 'inout' || arg === undefined) continue;
           if (arg.op === 'varref' || arg.op === 'param') {
-            yield* setLValue(arg, returned.values[i] as CpuValue, env, ctx);
-          } else places[i]?.set(returned.values[i] as CpuValue);
+            if (!Object.is(yield* evalExpr(arg, env, ctx), v)) yield* setLValue(arg, v, env, ctx);
+          } else if (!Object.is(places[i]?.get(), v)) places[i]?.set(v);
         }
         return value;
       }
