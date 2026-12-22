@@ -4,6 +4,7 @@ import ts from 'typescript';
 import type { ShaderType } from '../../core/ir/types.js';
 import { optionalInner } from './optional.js';
 import { isArrayConstructorExpression } from './lower/array-constructor/form.js';
+import { callsArrayMethod } from './array-receiver.js';
 import { Reader, eachOwn, elementType, isPropertyName, membersNamed } from './source-types.js';
 import {
   bare,
@@ -63,14 +64,14 @@ export function newObject(e: ts.Expression, reader: Reader): boolean {
   if (
     callee.name.text === 'slice' &&
     x.arguments.length === 0 &&
-    membersNamed('slice', sf).length === 0
+    callsArrayMethod(callee, reader)
   ) {
     const t = reader.lowered?.(x);
     if (t?.kind === 'array') return !isObjectType(t.elem);
     const elem = elementType(reader.typeOf(callee.expression));
     return elem !== undefined && !writesAnObject(elem, sf);
   }
-  if (callee.name.text === 'map') {
+  if (callee.name.text === 'map' && callsArrayMethod(callee, reader)) {
     const t = reader.lowered?.(x);
     if (t?.kind === 'array') return !isObjectType(t.elem);
     const f = x.arguments[0] === undefined ? undefined : bare(x.arguments[0]);
