@@ -209,7 +209,7 @@ import { h } from "./quoted-lib.shade.ts";
 function f(): void { h(); const K = 6; const a = new Float32Array(K).fill(1.).fill(1.); }
 `,
     );
-    const { diagnostics } = service.getCompiledOutput(open, 'wgsl');
+    const diagnostics = service.getCompiledOutput(open, 'wgsl')?.diagnostics ?? [];
     const messages = diagnostics.map((d) => d.message);
     expect(messages.some((m) => m.includes('"new Float32Array(K).fill(1.).fill(1.)"'))).toBe(true);
     expect(messages.some((m) => m.includes('"new Float32Array(L).fill(1.).fill(1.)"'))).toBe(true);
@@ -234,6 +234,27 @@ export function f(): f32 { return g<u32>(1); }
       true,
     );
     expect(messages.filter((m) => m.includes('(A * 2)) as') || m.includes('as 8'))).toEqual([]);
+  });
+
+  it('reads an imported file again when its open document closes', () => {
+    const lib = 'file:///closed-lib.shade.ts';
+    const open = 'file:///reader.shade.ts';
+    const service = createTypeshadeLanguageService({
+      readDocument: (name) => (name === lib ? '"use typeshade";\nexport let K = 4;\n' : undefined),
+    });
+    service.openDocument(
+      open,
+      `"use typeshade";
+import { K } from "./closed-lib.shade.ts";
+export function f(): f32 { const x = new Float32Array(K); return x[0]; }
+`,
+    );
+    service.openDocument(lib, '"use typeshade";\nexport const K = 4;\n');
+    expect(service.getDiagnostics(open)).toEqual([]);
+    service.closeDocument(lib);
+    const messages = service.getDiagnostics(open).map((d) => d.message);
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toContain('"new Float32Array(K)" takes its length from "K"');
   });
 
   it('gives the shorthand its own range among the references to the property', () => {
