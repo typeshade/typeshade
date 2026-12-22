@@ -6,7 +6,7 @@ import {
   writtenMemberName,
 } from '../class-names/member-names.js';
 import { isReadonlyMember, isStaticMember } from '../class-names/member-modifiers.js';
-import { privateStaticFields } from '../class-names/static-fields.js';
+import { privateStaticFields, staticFieldHolder } from '../class-names/static-fields.js';
 import { staticConstName } from '../static-const-name.js';
 
 export const unparen = (e: ts.Expression): ts.Expression =>
@@ -18,7 +18,9 @@ export function staticOwnerOf(obj: ts.Expression, scope: LoweringScope): string 
     return scope.resolve('this') === undefined ? scope.staticClass() : undefined;
   }
   if (ts.isIdentifier(e) && scope.resolve(e.text) === undefined) {
-    return scope.declaredName(e.text) ?? e.text;
+    const declared = scope.declaredName(e.text) ?? e.text;
+    const isHiddenClass = scope.structByName(e.text) !== undefined;
+    return scope.structByName(declared) === undefined || isHiddenClass ? declared : e.text;
   }
   return undefined;
 }
@@ -40,10 +42,12 @@ export function staticFieldBinding(
   sourceFile: ts.SourceFile,
 ): Binding | undefined {
   const emitted = emittedMemberName(written);
-  const b = scope.resolveModuleValue(staticConstName(owner, emitted));
+  const holder = staticFieldHolder(owner, emitted, sourceFile);
+  if (holder === undefined) return undefined;
+  const b = scope.resolveModuleValue(staticConstName(holder, emitted));
   if (b === undefined || (b.kind !== 'module' && b.kind !== 'modvar')) return undefined;
   if (hiddenByParameter(b, scope)) return undefined;
-  const isPrivate = privateStaticFields(sourceFile).has(`${owner}.${emitted}`);
+  const isPrivate = privateStaticFields(sourceFile).has(`${holder}.${emitted}`);
   return isPrivate === isPrivateName(written) ? b : undefined;
 }
 

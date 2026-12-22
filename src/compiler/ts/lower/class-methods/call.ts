@@ -95,7 +95,7 @@ function flattenedOwner(expr: ts.Expression, scope: LoweringScope): string | und
   const [root, ...members] = parts as [string, ...string[]];
   if (scope.resolve(root) !== undefined) return undefined;
   const emitted = [scope.declaredName(root) ?? root, ...members].join('_');
-  return members.length === 0 || scope.isNamespace(emitted) ? emitted : undefined;
+  return emitted === root || scope.isNamespace(emitted) ? emitted : undefined;
 }
 
 function lowerSuperMethodCall(

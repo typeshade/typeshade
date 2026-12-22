@@ -37,7 +37,7 @@ import {
   declaredNames,
   hasModifier,
   fixedNameOf,
-  declaresNestedValue,
+  declaresLocalName,
 } from './link/statements.js';
 import { isUse, identifiersIn } from './link/identifiers.js';
 import { beginsWithDirective, pureAliasSpecifier } from './link/module-syntax.js';
@@ -884,27 +884,33 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
     return unit === undefined || (kept.has(unit) && !dropped.has(unit));
   };
 
-  const editsOf = (f: ProgramFile): Edit[] => {
-    const edits: Edit[] = [];
-    const localNames = new Map<ts.Symbol, string>();
+  const localNames = new Map<ts.Symbol, string>();
+  for (const f of order) {
     const ownNames = new Set(
       units.filter((u) => u.file === f).flatMap((u) => u.names.map((n) => n.text)),
     );
+    const respelled = new Set<string>();
+    for (const use of usesOf.get(f) ?? []) {
+      const name = emittedName(use.unit, use.name);
+      if (use.span !== undefined || name !== use.id.text) respelled.add(name);
+    }
     for (const stmt of f.sf.statements) {
       if (!carries(f, stmt)) continue;
       for (const id of identifiersIn(stmt)) {
-        const parent = id.parent;
-        if (!declaresNestedValue(parent) || (parent as ts.NamedDeclaration).name !== id) continue;
+        if (!declaresLocalName(id, respelled) || ownNames.has(id.text)) continue;
+        if ((owner.get(id.text) ?? f) === f) continue;
         const symbol = checker.getSymbolAtLocation(id);
         if (symbol === undefined || topNameOf(symbol) !== undefined || localNames.has(symbol))
-          continue;
-        if (ownNames.has(id.text) || owner.get(id.text) === undefined || owner.get(id.text) === f)
           continue;
         const name = fresh(stemOf(f), id.text);
         taken.add(name);
         localNames.set(symbol, name);
       }
     }
+  }
+
+  const editsOf = (f: ProgramFile): Edit[] => {
+    const edits: Edit[] = [];
     for (const stmt of f.sf.statements) {
       if (!carries(f, stmt)) continue;
       for (const id of identifiersIn(stmt)) {

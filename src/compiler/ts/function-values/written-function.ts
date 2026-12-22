@@ -70,10 +70,11 @@ function staticMethodOf(
 ): MethodValue | undefined {
   const on = node.expression;
   if (!ts.isIdentifier(on) || node.questionDotToken !== undefined) return undefined;
-  const owner = scope.declaredName(on.text);
-  if (owner === undefined || scope.resolve(on.text) !== undefined) return undefined;
-  if (scope.structByName(owner) === undefined) return undefined;
-  const decl = emittedCallee(scope, methodFnName(owner, emittedMemberName(node.name.text)));
+  if (scope.resolve(on.text) !== undefined || scope.structByName(on.text) === undefined) {
+    return undefined;
+  }
+  if (scope.declaredName(on.text) !== on.text) return undefined;
+  const decl = emittedCallee(scope, methodFnName(on.text, emittedMemberName(node.name.text)));
   const cf = decl === undefined ? undefined : classFunctionOf(decl);
   return decl !== undefined && cf?.kind === 'static' && cf.member === node.name.text
     ? { decl, cf, receivers: 0 }

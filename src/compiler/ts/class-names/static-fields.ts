@@ -1,6 +1,7 @@
 import ts from 'typescript';
 import { writtenMemberName, emittedMemberName } from './member-names.js';
 import { isStaticMember } from './member-modifiers.js';
+import { eachNamespaceStatement, qualifiedParts } from '../namespaces.js';
 
 const PRIVATE_STATICS = new WeakMap<ts.SourceFile, ReadonlySet<string>>();
 
@@ -58,4 +59,39 @@ export function staticFieldDeclarations(
   walk(sourceFile);
   STATIC_DECLS.set(sourceFile, out);
   return out;
+}
+
+export interface NamedClass {
+  readonly emitted: string;
+  readonly name: string;
+  readonly cls: ts.ClassDeclaration;
+}
+
+const NAMED_CLASSES = new WeakMap<ts.SourceFile, readonly NamedClass[]>();
+
+export function namedClassesOf(sourceFile: ts.SourceFile): readonly NamedClass[] {
+  const cached = NAMED_CLASSES.get(sourceFile);
+  if (cached !== undefined) return cached;
+  const out: NamedClass[] = [];
+  eachNamespaceStatement(sourceFile.statements, sourceFile, [], (stmt) => {
+    if (!ts.isClassDeclaration(stmt) || stmt.name === undefined) return;
+    out.push({ emitted: qualifiedParts(stmt).join('_'), name: stmt.name.text, cls: stmt });
+  });
+  NAMED_CLASSES.set(sourceFile, out);
+  return out;
+}
+
+export function staticFieldHolder(
+  owner: string,
+  emittedMember: string,
+  sourceFile: ts.SourceFile,
+): string | undefined {
+  const named = namedClassesOf(sourceFile).find((c) => c.emitted === owner);
+  if (named === undefined || named.name === owner) return owner;
+  const declares = named.cls.members.some((m) => {
+    if (!ts.isPropertyDeclaration(m) || !isStaticMember(m)) return false;
+    const written = writtenMemberName(m.name);
+    return written !== undefined && emittedMemberName(written) === emittedMember;
+  });
+  return declares ? named.name : undefined;
 }

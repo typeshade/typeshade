@@ -1,7 +1,7 @@
 // Verifies: Rule 3.2
 import ts from 'typescript';
 import { describe, expect, it } from 'bun:test';
-import { NO_LIBRARY_WARNING, bothHalves, bothTake } from '../../testing/both-halves.js';
+import { NO_LIBRARY_WARNING, bothHalves, bothRefuse, bothTake } from '../../testing/both-halves.js';
 import { LEVELS } from '../../testing/direct-form.js';
 import { compileModule } from '../../core/oracle.js';
 import { optimizeAt } from '../../core/passes/opt/index.js';
@@ -280,6 +280,36 @@ describe('a class reads the names of the place that declares it (issue #2493, Ru
   });
 });
 
+describe('a static member of a class of a namespace (issue #2493, Rule 3.2)', () => {
+  cases({
+    'is read by the short name of the class': [
+      `namespace A { export class C { static t: f32 = 2.; m(): f32 { return C.t; } } ${f('return x * C.t + new C().m();')} }\n${callsF}`,
+      12,
+    ],
+    'is read by the short name when it is private': [
+      `namespace A { export class C { static #t: f32 = 2.; m(): f32 { return C.#t; } } ${f('return x * new C().m();')} }\n${callsF}`,
+      10,
+    ],
+    'starts from the constant of the namespace': [
+      `const K: f32 = 1.;\nnamespace A { const K: f32 = 100.; export class C { static t: f32 = K; } ${f('return C.t;')} }\n${callsF}`,
+      100,
+    ],
+    'starts from the constant of the namespace when a function writes it': [
+      `const K: f32 = 1.;\nnamespace A { const K: f32 = 100.; export class C { static t: f32 = K; } ${f('C.t = C.t + 1.; return C.t;')} }\n${callsF}`,
+      101,
+    ],
+  });
+
+  it('is never the static function of the class of the file', () => {
+    bothRefuse(
+      `"use typeshade"\nclass C { static m(y: f32): f32 { return y + 1.; } }\nnamespace A { export class C { static m(y: f32): f32 { return y * 100.; } } ${f('return C.m(x);')} }\n${callsF}\n`,
+      'TS8022',
+      '"C" is a class inside a namespace, and a shader does not read the static members of one ' +
+        '("C.m"). Declare "C" at the top level of the file and use "C.m".',
+    );
+  });
+});
+
 describe('a function named as a value is the nearest declaration (issue #2493, Rule 3.2)', () => {
   cases({
     'held in a variable': [
@@ -334,6 +364,21 @@ describe('a name of an imported file is its own declaration (issue #2493, Rule 3
       `export namespace N { export ${fn('k', 'y + 1.')} }`,
       `import { N as M } from './b.shade';\nnamespace A { export namespace N { export ${fn('k', 'y * 100.')} } ${f('return M.k(x) + N.k(x);')} }\n${callsF}`,
       506,
+    ],
+    'an exported function of an imported namespace has the name of a function of the entry': [
+      `export namespace A { export ${fn('k', 'y * 100.')} ${f('return k(x);')} }`,
+      `import { A } from './b.shade';\n${fn('k', 'y')}\nexport function h(x: f32): f32 { return A.f(x) + A.k(x) + k(x); }`,
+      1005,
+    ],
+    'an exported namespace of an imported namespace has the name of a function of the entry': [
+      `export namespace A { export namespace N { export ${fn('k', 'y * 100.')} } ${f('return N.k(x);')} }`,
+      `import { A } from './b.shade';\n${fn('N', 'y')}\nexport function h(x: f32): f32 { return A.f(x) + A.N.k(x) + N(x); }`,
+      1005,
+    ],
+    'an exported class of an imported namespace has the name of a class of the entry': [
+      `export namespace A { export class C { v: f32 = 100.; } ${f('return new C().v * x;')} }`,
+      `import { A } from './b.shade';\nclass C { v: f32 = 1.; }\nexport function h(x: f32): f32 { const c: A.C = new A.C(); return A.f(x) + c.v + new C().v; }`,
+      601,
     ],
     'an imported namespace keeps its own names next to those of the entry': [
       `export ${fn('k', 'y + 7.')}\nexport namespace A { ${fn('k', 'y * 100.')} ${f('return k(x);')} }`,
