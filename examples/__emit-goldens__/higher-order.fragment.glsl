@@ -6,6 +6,8 @@ struct Ring {
   int n;
   float radius;
 };
+Ring fs_i0_self_;
+float[3] fs_bands;
 layout(std140) uniform size_block_ {
   vec2 _value_;
 } size;
@@ -38,22 +40,22 @@ void fs_dot(inout float dots, vec2 p, vec2 c) {
   dots = max(dots, (1.0 - smoothstep(0.03, 0.04, length((p - c)))));
 }
 
-void Ring_each_fs_dot(inout float dots, vec2 p, Ring self_) {
-  for (int i = 0; (i < self_.n); i = (i + 1)) {
-    float a = ((float(i) * 6.2831855) / float(self_.n));
-    fs_dot(dots, p, (vec2(cos(a), sin(a)) * self_.radius));
+void Ring_each_fs_dot_fs_i0_self_(inout float dots, vec2 p) {
+  for (int i = 0; (i < fs_i0_self_.n); i = (i + 1)) {
+    float a = ((float(i) * 6.2831855) / float(fs_i0_self_.n));
+    fs_dot(dots, p, (vec2(cos(a), sin(a)) * fs_i0_self_.radius));
   }
 }
 
-bool array_some_fs_p(vec2 p, float[3] bands) {
+bool array_some_fs_p_fs_bands(vec2 p) {
   float _cse0 = length(p);
-  if ((abs((_cse0 - bands[0])) < 0.012)) {
+  if ((abs((_cse0 - fs_bands[0])) < 0.012)) {
     return true;
   }
-  if ((abs((_cse0 - bands[1])) < 0.012)) {
+  if ((abs((_cse0 - fs_bands[1])) < 0.012)) {
     return true;
   }
-  if ((abs((_cse0 - bands[2])) < 0.012)) {
+  if ((abs((_cse0 - fs_bands[2])) < 0.012)) {
     return true;
   }
   return false;
@@ -69,12 +71,12 @@ void main() {
   float glow = 0.0;
   times3_fs_body(glow, p);
   col += vec3((glow * 0.3), (glow * 0.2), (glow * 0.6));
-  Ring _i0_self_ = Ring(6, 0.7);
+  fs_i0_self_ = Ring(6, 0.7);
   float dots = 0.0;
-  Ring_each_fs_dot(dots, p, _i0_self_);
+  Ring_each_fs_dot_fs_i0_self_(dots, p);
   col = mix(col, vec3(0.9, 0.3, 0.5), dots);
-  float[3] bands = float[3](0.8, 0.88, 0.96);
-  bool _ifc0 = array_some_fs_p(p, bands);
+  fs_bands = float[3](0.8, 0.88, 0.96);
+  bool _ifc0 = array_some_fs_p_fs_bands(p);
   col = mix(col, vec3(1.0), bvec3(_ifc0));
   _ret = vec4(col, 1.0);
 }
