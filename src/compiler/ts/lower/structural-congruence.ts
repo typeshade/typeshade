@@ -170,7 +170,10 @@ export function congruentValue(value: ts.Expression): boolean {
   return preserves(value, { open: new Set(), depth: 0 });
 }
 
+const provenToTruncate = (x: Reading): boolean =>
+  x.stepped === true || (x.unproven !== true && congruentReading(x));
+
 export function agreesByTruncation(value: ts.Expression, type: string): boolean {
   const operand = type === 'i32' ? truncated(value) : undefined;
-  return operand !== undefined && congruentValue(operand);
+  return operand !== undefined && readingsFrom(operand).every(provenToTruncate);
 }

@@ -8,6 +8,7 @@ export interface Reading {
   readonly unproven?: boolean;
   readonly congruent?: boolean;
   readonly incongruent?: boolean;
+  readonly stepped?: boolean;
   readonly bits?: number;
   readonly signed?: boolean;
   readonly agreeing?: boolean;
@@ -55,7 +56,7 @@ export function readingValue(x: Reading): string {
   return x.unknown
     ? '?'
     : x.unproven
-      ? `!${x.incongruent === true ? 'x' : ''}${String(x.bits ?? '')}`
+      ? `!${x.incongruent === true ? 'x' : ''}${x.stepped === true ? 's' : ''}${String(x.bits ?? '')}`
       : `${String(x.u32)}:${String(x.ts)}:${kind}`;
 }
 

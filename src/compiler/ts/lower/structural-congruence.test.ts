@@ -147,3 +147,64 @@ describe('a linear accumulator past 2^53 under a conversion (change 0202)', () =
     );
   });
 });
+
+describe('a "g | 0" is taken only where the readings of g are proven (change 0202)', () => {
+  const loop = (step: string) =>
+    `let g = 1 << 30; for (let k = 0; k < ii; k++) { g = g + ${step}; } `;
+  const QUADRATIC = loop('k * 1073741825');
+
+  it('would give two values for the quadratic accumulator', () => {
+    let typed = G;
+    let bits = G;
+    for (let k = 0; k < 10000; k++) {
+      typed += k * 1073741825;
+      bits = (bits + Math.imul(k, 1073741825)) | 0;
+    }
+    expect([typed | 0, bits]).toEqual([1123733872, 1123736824]);
+  });
+
+  it.each([
+    ['g | 0', 'return g | 0;', 'g | 0', 'the result of "t"'],
+    ['0 | g', 'return 0 | g;', '0 | g', 'the result of "t"'],
+    ['a const', 'const r: i32 = g | 0; return r;', 'g | 0', '"r"'],
+  ])('refuses %s over a quadratic accumulator', (_name, tail, value, place) => {
+    bothRefuse(
+      program('', 'i32', `${QUADRATIC}${tail}`),
+      'TS8003',
+      `The compiler cannot prove that the u32 bits and the TypeScript value of "${value}" ` +
+        `agree, so the "i32" written for ${place} does not say which value it means.`,
+    );
+  });
+
+  it.each(['return g | 0;', 'const r: i32 = g | 0; return r;'])(
+    'takes a small step with "%s"',
+    (tail) => {
+      expect(valuesAt(program('', 'i32', `${loop('1')}${tail}`))).toEqual(at(G));
+    },
+  );
+});
+
+describe('a constant trip count is bounded exactly by 2^53 (change 0202)', () => {
+  const source = (rounds: number) =>
+    program(
+      '',
+      'u32',
+      `let g = 1 << 30; for (let k = 0; k < ${rounds}; k++) { g = g + 1073741825; } return u32(g);`,
+    );
+  const typedAt = (rounds: number): number => (G + rounds * 1073741825) >>> 0;
+  const bitsAt = (rounds: number): number => {
+    let bits = G;
+    for (let k = 0; k < rounds; k++) bits = (bits + 1073741825) | 0;
+    return bits >>> 0;
+  };
+
+  it('takes a total below 2^53', () => {
+    expect([typedAt(4194304), bitsAt(4194304)]).toEqual([1077936128, 1077936128]);
+    expect(valuesAt(source(4194304))).toEqual(at(1077936128));
+  }, 90000);
+
+  it('refuses a total past 2^53', () => {
+    expect(BigInt(G) + 8388608n * 1073741825n > 2n ** 53n).toBe(true);
+    bothRefuse(source(8388608), 'TS8003', unproven('g', 'u32()'));
+  });
+});

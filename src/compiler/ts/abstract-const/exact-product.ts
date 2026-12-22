@@ -122,6 +122,7 @@ const GEOMETRIC_BITS_PER_ROUND = 1 / 3;
 const SLOPE_ROUNDS = 12;
 
 const TRIP_BITS = 31;
+const STEPPED: Reading = { ...UNPROVEN, stepped: true };
 
 export interface Span {
   readonly width: number;
@@ -145,10 +146,10 @@ function accumulated(spans: readonly Span[], back: number, executions: number): 
   const steps = recent.slice(1).map((s, i) => s.magnitude - recent[i]!.magnitude);
   const step = steps[0]!;
   if (step <= 0 || steps.some((s) => s !== step)) return UNPROVEN;
-  const trips = Number.isFinite(executions)
-    ? Math.min(TRIP_BITS, bitLength(executions))
-    : TRIP_BITS;
-  return bitLength(step) + trips > EXACT_BITS ? INCONGRUENT : UNPROVEN;
+  const inexact = Number.isFinite(executions)
+    ? spans[0]!.magnitude + (executions - 1) * step >= 2 ** EXACT_BITS
+    : bitLength(step) + TRIP_BITS > EXACT_BITS;
+  return inexact ? INCONGRUENT : STEPPED;
 }
 
 export function unsettled(spans: readonly Span[], executions: number): Reading {
