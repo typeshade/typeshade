@@ -4,7 +4,6 @@ import type { ModuleDecl } from '../../ir/index.js';
 import { isPortableComputeEntry } from '../../passes/portable-kernel.js';
 import { lowerForBackend, applyIRPlugins } from '../../emit.js';
 import { autoVars } from '../../passes/opt/index.js';
-import { bindArrayParams } from '../../passes/bind-array-params.js';
 import { lowerSubgroupsToOneLane } from '../../passes/subgroups-one-lane.js';
 import { sanitizeReservedIdents } from '../glsl-sanitize.js';
 import { renamePredeclaredFunctions } from '../../passes/rename-predeclared.js';
@@ -18,6 +17,7 @@ import { lowerGlobalPlaceArguments } from '../glsl-global-places.js';
 import { readLocalsInPlace } from '../../passes/local-places.js';
 import { lowerHostLooseBlocks } from './host-loose-blocks.js';
 import { lowerComputeToFragment } from './compute-lowering.js';
+import { moveLocalPlaces } from './moved-locals.js';
 import { lowerStorageToDataTexture } from './storage-emulation.js';
 import { glslEs300Backend } from './backend.js';
 import type { GlslEmitOptions } from './options.js';
@@ -32,7 +32,7 @@ export function glslBindingNames(m: ModuleDecl): ReadonlyMap<string, string> {
 
 export function lowerForGlsl(authored: ModuleDecl, opts?: GlslEmitOptions): ModuleDecl {
   const plan = spellingsOf(authored);
-  let m = lowerSubgroupsToOneLane(bindArrayParams(authored));
+  let m = lowerSubgroupsToOneLane(authored);
   m = renamePredeclaredFunctions(m, 'glsl');
   const hasStorage = m.bindings.some((b) => b.space === 'storage');
   const hasComputeEntry = m.funcs.some(
@@ -68,7 +68,7 @@ export function lowerForGlsl(authored: ModuleDecl, opts?: GlslEmitOptions): Modu
   const blocks = opts?.emulateCompute ? plugged : lowerBareUniforms(plugged, plan.glsl);
   const legalized = hoistDiscardingCtorArgs(lowerUniformBlockValues(blocks));
   return inheritSpellings(
-    lowerSwitchContinues(smoothstepEqualEdges(selectAsMix(legalized))),
+    moveLocalPlaces(lowerSwitchContinues(smoothstepEqualEdges(selectAsMix(legalized)))),
     authored,
   );
 }

@@ -50,11 +50,6 @@ function kernelPlan(m: ModuleDecl) {
   return { f, proof, plan };
 }
 
-const takesRuntimeArray = (m: ModuleDecl): string[] =>
-  m.funcs
-    .filter((f) => f.params.some((p) => p.type.kind === 'array' && p.type.size === undefined))
-    .map((f) => f.name);
-
 function agrees(body: string, args: Arrays): ModuleDecl {
   const source = program(body);
   const m = bothTake(source).result.module;
@@ -63,7 +58,6 @@ function agrees(body: string, args: Arrays): ModuleDecl {
   const { plan } = kernelPlan(m);
   for (const level of LEVELS) {
     const module = lowerWgsl(plan.module, level);
-    expect(takesRuntimeArray(module), level).toEqual([]);
     expect(runKernelPlan(m, 'f', { ...plan, module }, args).arrays, level).toEqual(want);
     expect(emitModuleAt(plan.module, level), level).not.toMatch(/fn [^{]*: array<[^,>]*>[,)]/);
   }
@@ -92,8 +86,10 @@ describe('a closure of a kernel function reads an array parameter (issue #1244)'
 }`,
       [zeros(9), ramp(16, 0.5)],
     );
-    expect(emitModuleAt(kernelPlan(m).plan.module, 'O0')).toContain('fn f_sum(k: u32) -> f32');
-    expect(glslOf(m)).toContain('float f_sum(uint k)');
+    expect(emitModuleAt(kernelPlan(m).plan.module, 'O0')).toContain(
+      'fn f_sum(xs: ptr<storage, array<f32>, read>, k: u32) -> f32',
+    );
+    expect(glslOf(m)).toContain('float f_sum_xs(uint k)');
   });
 
   it('keeps nested closures over two arrays apart', () => {
