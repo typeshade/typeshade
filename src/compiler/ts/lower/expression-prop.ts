@@ -22,6 +22,7 @@ import { lowerSuperAccessorRead } from './class-access/super-access.js';
 import {
   inheritedPrivateStaticField,
   staticFieldRead,
+  namespaceOwnerOf,
   staticOwnerOf,
 } from './static-field-access.js';
 import { refuseUnionUse } from '../union/read.js';
@@ -121,7 +122,7 @@ function lowerPropertyAccessOf(
   if (obj.kind === ts.SyntaxKind.SuperKeyword) {
     return lowerSuperAccessorRead(node, sourceFile, scope, diagnostics);
   }
-  const owner = staticOwnerOf(obj, scope);
+  const owner = staticOwnerOf(obj, scope) ?? namespaceOwnerOf(node, scope);
   if (owner !== undefined) {
     const read = staticFieldRead(owner, prop, scope, sourceFile);
     const binding = read?.binding;

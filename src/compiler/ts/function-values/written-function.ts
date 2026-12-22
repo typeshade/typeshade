@@ -22,6 +22,8 @@ import { markValueRefusals } from './value-refusals.js';
 import { containsCall } from '../expression-calls.js';
 import { functionValueEligible, lowerFunctionValue } from './value.js';
 import { functionValueSignature, functionValueT } from './registry.js';
+import { namespaceMemberCallee, namespaceMemberName } from '../file-function.js';
+import { functionAsValueSentence, lowerNamedFunctionValue } from './named.js';
 import { emittedCallee } from '../emitted-callee.js';
 
 export function lowerWrittenFunctionValue(
@@ -127,6 +129,15 @@ export function lowerMethod(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
+  if (namespaceMemberCallee(node) !== undefined) {
+    const reported = diagnostics.length;
+    const held = lowerNamedFunctionValue(node, contextual, sourceFile, scope, diagnostics);
+    if (held !== undefined || diagnostics.length > reported) return held;
+    if (scope.declarationRefused(namespaceMemberName(node)!)) return undefined;
+    const message = functionAsValueSentence(node.getText(sourceFile));
+    diagnostics.push(makeDiagnostic(sourceFile, node, message, TS_CODES.UNSUPPORTED));
+    return undefined;
+  }
   const method = staticMethodOf(node, scope) ?? instanceMethodOf(node, sourceFile, scope);
   if (method === undefined || method.cf.node === undefined) {
     return lowerPropertyAccess(node, sourceFile, scope, diagnostics);

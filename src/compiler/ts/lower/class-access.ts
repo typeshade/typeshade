@@ -15,6 +15,8 @@ import {
   staticConstantWrite,
   staticFieldBinding,
   staticFieldRead,
+  namespaceConstantWrite,
+  namespaceOwnerOf,
   staticOwnerOf,
   unparen,
 } from './static-field-access.js';
@@ -36,6 +38,7 @@ import { checkPrivateStatic, checkInheritedPrivateStatic } from './class-access/
 import { callOf } from './class-access/accessor-call.js';
 import type { AccessorTarget } from './class-access/accessor-target.js';
 import { superAccessorTarget } from './class-access/super-access.js';
+import { namespaceMemberName } from '../file-function.js';
 import { emittedCallee } from '../emitted-callee.js';
 
 export function lowerAccessorRead(
@@ -303,7 +306,7 @@ export function lowerStaticFieldTarget(
   diagnostics: TsCompilerDiagnostic[],
   into = false,
 ): Expr | 'refused' | undefined {
-  const staticOwner = staticOwnerOf(node.expression, scope);
+  const staticOwner = staticOwnerOf(node.expression, scope) ?? namespaceOwnerOf(node, scope);
   if (staticOwner === undefined) return undefined;
   const written = node.name.text;
   const read = into ? staticFieldRead(staticOwner, written, scope, sourceFile) : undefined;
@@ -332,7 +335,9 @@ export function lowerStaticFieldTarget(
       diagnostics,
       sourceFile,
       node,
-      staticConstantWrite(owner, written, sourceFile),
+      ts.isPropertyAccessExpression(node.expression) && namespaceMemberName(node) !== undefined
+        ? namespaceConstantWrite(node, sourceFile)
+        : staticConstantWrite(owner, written, sourceFile),
       TS_CODES.CONST_ASSIGN,
     );
     return 'refused';
