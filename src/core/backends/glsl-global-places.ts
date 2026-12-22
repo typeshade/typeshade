@@ -16,8 +16,8 @@
 // copy is the same one Tint makes of a function that takes a pointer when it writes HLSL or MSL
 // (its DirectVariableAccess transform).
 //
-// A local stays an `in` copy: GLSL ES 3.00 has no reference that only reads, and the place
-// cannot be named from another function.
+// A struct or array local a call takes as a place is moved to module scope first (change 0199,
+// glsl/moved-locals.ts), and this pass then reaches it by its name like a module variable.
 //
 // A read-only argument stays a copy where the place can change while the callee runs, as WGSL's
 // pointer does (wgsl-ptr.ts, change 0103 section 4): the callee writes it by name, or another
@@ -44,18 +44,17 @@ const isLoweredNumber = (name: string): boolean =>
   name.startsWith('DF64Vec') || name.startsWith('DF64Mat');
 
 /** Whether `p` of `f` is a parameter a module-scope place may reach by name: one the callee
- *  writes through, or a struct or a fixed-size array it takes by value, of a function that is
+ *  writes through, or a struct or an array it takes by value, of a function that is
  *  not an entry point. */
-const keyedParam = (f: FuncDecl, p: Param): boolean =>
+export const keyedParam = (f: FuncDecl, p: Param): boolean =>
   stageOf(f) === undefined &&
   (p.mode === 'inout' ||
     (p.builtin === undefined &&
       p.location === undefined &&
-      ((p.type.kind === 'struct' && !isLoweredNumber(p.type.name)) ||
-        (p.type.kind === 'array' && p.type.size !== undefined))));
+      ((p.type.kind === 'struct' && !isLoweredNumber(p.type.name)) || p.type.kind === 'array')));
 
 /** The root of an l-value, `R` for `R[i].a`, when the path to it is members and indices. */
-function rootOf(e: Expr): (Expr & { op: 'varref' }) | undefined {
+export function placeRoot(e: Expr): (Expr & { op: 'varref' }) | undefined {
   let at = e;
   for (;;) {
     if (at.op === 'varref') return at;
@@ -78,7 +77,7 @@ interface Place {
 }
 
 function placeOf(arg: Expr, prefix: string): Place | undefined {
-  const root = rootOf(arg);
+  const root = placeRoot(arg);
   if (root === undefined) return undefined;
   const indices: Expr[] = [];
   const parts: string[] = [];
@@ -109,27 +108,39 @@ function placeOf(arg: Expr, prefix: string): Place | undefined {
   return { root: root.name, template, indices, key: parts.join('_') };
 }
 
+const sizeOf = (e: Expr): number | undefined | null =>
+  e.type.kind === 'array' ? e.type.size : null;
+
 /** Replace every read of the parameter `name` in `e` with `place`. */
 function substitute(e: Expr, name: string, place: Expr): Expr {
-  if ((e.op === 'param' || e.op === 'varref') && e.name === name) return place;
+  if ((e.op === 'param' || e.op === 'varref') && e.name === name && sizeOf(e) === sizeOf(place))
+    return place;
   return mapChildren(e, (c) => substitute(c, name, place));
 }
 
 /** Copy each function a call hands a module-scope place, reading the place by name. See the
  *  module header. Identity for a module whose calls hand no module-scope place to a struct, an
  *  array or a written parameter. */
-export function lowerGlobalPlaceArguments(m: ModuleDecl): ModuleDecl {
-  const globals = new Set<string>([
-    // A `read_write` storage binding is left out: on this target it is the output of an
-    // emulated compute pass, whose lowering reads its own writes' shapes (gl-compute.ts).
-    ...m.bindings
-      .filter((b) => b.space === 'uniform' || (b.space === 'storage' && b.access !== 'read_write'))
-      .map((b) => b.name),
-    ...(m.vars ?? []).filter((v) => v.space === 'private').map((v) => v.name),
-  ]);
+export function lowerGlobalPlaceArguments(
+  m: ModuleDecl,
+  roots?: ReadonlySet<string>,
+  reserved: ReadonlySet<string> = new Set(),
+): ModuleDecl {
+  const globals =
+    roots ??
+    new Set<string>([
+      // A `read_write` storage binding is left out: on this target it is the output of an
+      // emulated compute pass, whose lowering reads its own writes' shapes (gl-compute.ts).
+      ...m.bindings
+        .filter(
+          (b) => b.space === 'uniform' || (b.space === 'storage' && b.access !== 'read_write'),
+        )
+        .map((b) => b.name),
+      ...(m.vars ?? []).filter((v) => v.space === 'private').map((v) => v.name),
+    ]);
   if (globals.size === 0) return m;
   const writes = fnWrites(m);
-  const taken = new Set<string>(m.funcs.map((f) => f.name));
+  const taken = new Set<string>([...reserved, ...m.funcs.map((f) => f.name)]);
   const byName = new Map(m.funcs.map((f) => [f.name, f]));
   /** Copy name by `callee|param index|place key`. */
   const made = new Map<string, FuncDecl>();
@@ -159,14 +170,14 @@ export function lowerGlobalPlaceArguments(m: ModuleDecl): ModuleDecl {
     if (arg === undefined) return undefined;
     const place = placeOf(arg, 'at');
     if (place === undefined || !globals.has(place.root)) return undefined;
-    if (p.mode === 'inout') return place;
+    if (p.mode === 'inout' || (p.type.kind === 'array' && p.type.size === undefined)) return place;
     // A read-only argument whose place may change while the callee runs stays a copy.
     const origin = originOf.get(callee.name) ?? callee.name;
     if ((writes.get(origin) ?? new Set()).has(place.root)) return undefined;
     for (const [j, q] of callee.params.entries()) {
       if (j === at || q.mode !== 'inout') continue;
       const other = call.args[j];
-      if (other !== undefined && rootOf(other)?.name === place.root) return undefined;
+      if (other !== undefined && placeRoot(other)?.name === place.root) return undefined;
     }
     return place;
   };

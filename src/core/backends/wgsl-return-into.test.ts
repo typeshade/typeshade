@@ -87,7 +87,7 @@ function probe(x: f32): Hit { if (x > 1.) { return { a: _dst(x), b: 0.5 }; } ret
   it('a nested return-into reads a module constant `_dst` in both copies', () => {
     const source = `${PRELUDE}const _dst: Hit = { a: 0.25, b: 0.5 };
 function inner(x: f32): Hit { let s: f32 = 0.; for (let k = 0; k < 3; k++) { s = s + x; } if (s > 3.) { return _dst; } return { a: s * 0., b: 0 }; }
-function outer(x: f32): Hit { let s: f32 = 0.; for (let k = 0; k < 3; k++) { s = s + x; } let t: Hit = inner(x); if (s > 100.) { t.a = 9.; } return t; }
+function outer(x: f32): Hit { let s: f32 = 0.; for (let k = 0; k < 3; k++) { s = s + x; } let t: Hit = inner(x); if (s > 100.) { t = { a: 9., b: t.b }; } return t; }
 @fragment export function f(x: location<0, f32>): vec4 {
   let h: Hit = outer(x);
   let g: Hit = outer(x + 1.);

@@ -95,7 +95,7 @@ describe('class members: what each one lowers to', () => {
       'Ray Ray_new(vec3 origin, vec3 dir) {\n  return Ray(origin, normalize(dir), 0u);\n}',
     );
     expect(g).toContain('P P_new() {\n  return P(0.0, vec2(0.0, 0.0));\n}');
-    expect(r.glsl!.fragment).toContain('Ray r = Ray_new(vec3(uv, 0.0), vec3(0.0, 0.0, 2.0));');
+    expect(r.glsl!.fragment).toContain('fs_r = Ray_new(vec3(uv, 0.0), vec3(0.0, 0.0, 2.0));');
   });
 
   it('the oracle, the codegen and the debugger agree on the ray', () => {
@@ -536,9 +536,10 @@ class Particle {
     const r = compile(RENDER_PARTICLES);
     expect(r.diagnostics).toEqual([]);
     const g = r.glsl!.fragment;
-    expect(g).toContain('void Particle_step(inout Particle self_, float dt) {');
-    expect(g).toContain('  self_.pos = (self_.pos + (self_.vel * dt));');
-    expect(g).toContain('  Particle_step(p, 1.0);');
+    expect(g).toContain('void Particle_step_fs_p(float dt) {');
+    expect(g).toContain('  fs_p.pos = (fs_p.pos + (fs_p.vel * dt));');
+    expect(g).toContain('  Particle_step_fs_p(1.0);');
+    expect(g.match(/void Particle_step\w*\(/g)).toHaveLength(1);
     expect(g).not.toContain('&');
   });
 
@@ -665,8 +666,8 @@ class Random {
     );
     expect(r.wgsl).toContain('  let a = Random_gen(&rng);\n  let b = Random_gen(&rng);');
     const g = r.glsl!.fragment;
-    expect(g).toContain('float Random_gen(inout Random self_) {');
-    expect(g).toContain('  float a = Random_gen(rng);\n  float b = Random_gen(rng);');
+    expect(g).toContain('float Random_gen_fs_rng() {');
+    expect(g).toContain('  float a = Random_gen_fs_rng();\n  float b = Random_gen_fs_rng();');
     const first = step(500);
     const draw = (s: number): number => (s >>> 8) / 16777216;
     const expected = [draw(first), draw(step(first)), 0, 1];

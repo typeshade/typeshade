@@ -49,11 +49,6 @@ export function kernelPlan(m: ModuleDecl) {
   return { f, proof, plan };
 }
 
-const takesRuntimeArray = (m: ModuleDecl): string[] =>
-  m.funcs
-    .filter((f) => f.params.some((p) => p.type.kind === 'array' && p.type.size === undefined))
-    .map((f) => f.name);
-
 export function agrees(body: string, args: Arrays): ModuleDecl {
   const source = program(body);
   const m = bothTake(source).result.module;
@@ -62,7 +57,6 @@ export function agrees(body: string, args: Arrays): ModuleDecl {
   const { plan } = kernelPlan(m);
   for (const level of LEVELS) {
     const module = lowerWgsl(plan.module, level);
-    expect(takesRuntimeArray(module), level).toEqual([]);
     expect(runKernelPlan(m, 'f', { ...plan, module }, args).arrays, level).toEqual(want);
     expect(emitModuleAt(plan.module, level), level).not.toMatch(/fn [^{]*: array<[^,>]*>[,)]/);
   }
