@@ -164,4 +164,26 @@ describe('a comparison of a quotient beside a typed integer names an edit that k
     expect(compiler.join()).not.toContain('Write "');
     expect(editor).toEqual(compiler);
   });
+
+  it('names no declaration of a static field whose truncated quotient a comparison reads', () => {
+    const before = 'class C { static K = 5; }\nexport function';
+    const source = program('let z: i32 = C.K;\n  return C.K / 2 > ii ? 1 : 0;');
+    bothRefuse(
+      source.replace('export function', before),
+      'TS8003',
+      '"C.K" is an i32 where another line reads it, and no operand of "C.K / 2" has a declared ' +
+        `type, so the "/" does not say which division it is. ${NO_EDIT}`,
+    );
+  });
+
+  it('names no declaration for a /= whose variable a comparison reads', () => {
+    const said =
+      '"k" is an i32 where another line reads it, and no operand of "k /= 2" has a declared ' +
+      'type, so the "/=" does not say which division it is.';
+    const body = (result: string): string =>
+      `let k = 5;\n  let z: i32 = k;\n  k /= 2;\n  return ${result};`;
+    bothRefuse(program(body('k > ii ? 1 : 0')), 'TS8003', said);
+    const edit = 'Write "let k: i32 = 5" for the integer division.';
+    bothRefuse(program(body('i32(k)')), 'TS8003', `${said} ${edit}`);
+  });
 });

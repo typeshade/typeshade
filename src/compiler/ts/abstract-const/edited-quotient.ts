@@ -181,6 +181,7 @@ export function editedQuotient(
       : floatDivision(a, b, n.left, nonZero);
   }
   const value = integerOf(n, at);
-  const type = ts.isIdentifier(n) ? declared : undefined;
+  const named = ts.isIdentifier(n) || ts.isPropertyAccessExpression(n);
+  const type = named ? declared : undefined;
   return value === undefined ? runtime(type) : constant(value, type);
 }

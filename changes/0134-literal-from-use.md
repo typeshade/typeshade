@@ -1741,8 +1741,10 @@ which names no edit that changes the value, and N12 of #2485?"). The owner answe
   integers. Then the `f32` quotient lies between the same two, and the rounding of `ii` keeps the
   order of integers.
 - Cost: the refusal names no edit in some programs that have one. Examples are a quotient that ends
-  in .5 above about 2^19, a quotient that a binding holds, and a module where another refusal names
-  no edit.
+  in .5 above about 2^19, a quotient that a binding holds, a `let` that is stored again, a static
+  field, and a module where another refusal names no edit.
+- Open: a named declaration (`const K: u32 = 5`) also types the other reads of the name. The check
+  follows the quotient only, so `K - 9 < 0` beside it can change its answer.
 - The other operand keeps its typed value (Rule 1.3). For an `ii` of 5, `(5 | 0) / 2 > ii / 2`
   gives false in TypeScript, and `f32(5 | 0) / 2 > f32(ii / 2)` gives true, since `ii / 2` is 2.
 - An integer division stays named where its truncation changes no answer: `(5 | 0) / 2 < ii` names
