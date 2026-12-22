@@ -52,4 +52,18 @@ export interface Binding {
 
 export const writeRules = (b: Binding): Binding => b.capture?.of ?? b;
 
+export type ValueFacts = Pick<Binding, 'constValue' | 'abstract' | 'inferred' | 'carries'>;
+
+export const valueFactsOf = (b: ValueFacts): ValueFacts => ({
+  ...(b.constValue !== undefined ? { constValue: b.constValue } : {}),
+  ...(b.abstract !== undefined ? { abstract: b.abstract } : {}),
+  ...(b.inferred !== undefined ? { inferred: b.inferred } : {}),
+  ...(b.carries !== undefined ? { carries: b.carries } : {}),
+});
+
+export const capturedFactsOf = (of: Binding): ValueFacts & Pick<Binding, 'mutable'> => ({
+  mutable: of.mutable,
+  ...valueFactsOf(of),
+});
+
 export const irNameOf = (b: Binding): string => b.irName ?? b.name;

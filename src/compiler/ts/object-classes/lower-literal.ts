@@ -2,6 +2,7 @@ import ts from 'typescript';
 import type { Expr, StructField } from '../../../core/ir/nodes.js';
 import { structT, u32T } from '../../../core/ir/types.js';
 import { irNameOf, type LoweringScope } from '../context.js';
+import { valueFactsOf } from '../binding-model.js';
 import { cellOwnBinding } from '../function-values/captured.js';
 import {
   cellIndexName,
@@ -119,6 +120,7 @@ export function lowerLiteralClass(
         field,
         name: c.name,
         decl: c.decl,
+        facts: valueFactsOf(own),
         cell: own.type,
         ...(declaredConst(c.decl)
           ? { cellOfConst: { writableThrough: own.toVar !== undefined } }
@@ -144,7 +146,13 @@ export function lowerLiteralClass(
     const field = `captured_${c.name}`;
     fields.push({ name: field, type: expr.type });
     args.push(expr);
-    captures.push({ field, name: c.name, decl: c.decl });
+    const held = scope.bindingOfDeclaration(c.decl);
+    captures.push({
+      field,
+      name: c.name,
+      decl: c.decl,
+      facts: held === undefined ? {} : valueFactsOf(held),
+    });
   }
   const name = literalClassName(node);
   wantLiteralClass(sourceFile, node, {

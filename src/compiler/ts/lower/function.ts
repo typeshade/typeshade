@@ -28,6 +28,7 @@ import {
   recoveredUsesDroppedSoFar,
   refusedDeclarationsOf,
   refusedModuleNames,
+  capturedFactsOf,
   writeRules,
   type CaptureKey,
 } from '../context.js';
@@ -1578,8 +1579,7 @@ export function lowerSourceFunctions(
           kind: 'param',
           name: base,
           type: held.type,
-          mutable: of.mutable,
-          ...(of.constValue !== undefined ? { constValue: of.constValue } : {}),
+          ...capturedFactsOf(of),
           irName: pname,
           capture: {
             of,
