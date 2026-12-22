@@ -41,7 +41,7 @@ import { fnWrites } from '../passes/effects.js';
 import { treeCombine, type LoopReduction, type TreeLoop } from '../passes/parallel-loop.js';
 import type { StepFrame, StepCtx, Step, Signal } from './interp/types.js';
 import { rootName, whole, markStub } from './interp/stub-marks.js';
-import { setSlot, setColumn, isMemoryRoot } from './interp/memory-writes.js';
+import { setSlot, setElementSlot, setColumn, isMemoryRoot } from './interp/memory-writes.js';
 import { declaredTypes } from './interp/declared-types.js';
 import {
   isColumnElement,
@@ -381,7 +381,7 @@ function* refOf(target: Expr, env: Map<string, CpuValue>, ctx: StepCtx): Step<Pl
     const slots = base as unknown as Record<number, CpuValue>;
     return {
       get: () => base[i] as CpuValue,
-      set: (v) => setSlot(slots, i, v, ctx, logged),
+      set: (v) => setElementSlot(target, slots, i, v, ctx, logged),
     };
   }
   throw new Error(`typeshade/debug: bad atomic location ${target.op}`);
