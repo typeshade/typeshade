@@ -71,15 +71,20 @@ function f32Constant(expr: Expr, scope: LoweringScope): number | undefined {
 function isWrittenOnce(expr: Expr, scope: LoweringScope): boolean {
   if (expr.op === 'unop') return isWrittenOnce(expr.a, scope);
   if (expr.op === 'call' && expr.fn === 'f32') return isWrittenOnce(expr.args[0]!, scope);
-  if (expr.op === 'varref') return scope.resolveIr(expr.name)?.writtenNumber === true;
-  return expr.op === 'lit' || expr.op === 'constref';
+  return expr.op === 'lit' || namesOneNumber(expr, scope);
+}
+
+function namesOneNumber(expr: Expr, scope: LoweringScope): boolean {
+  if (expr.op !== 'varref' && expr.op !== 'constref') return false;
+  return scope.resolveIr(expr.name)?.isOneNumber === true;
 }
 
 function foldsExactly(expr: Expr, scope: LoweringScope): boolean {
   let exact = true;
   eachExpr(expr, (e) => {
     const value = foldConstNumber(e, scope);
-    if ((e.op === 'varref' || e.op === 'param') && !isWrittenOnce(e, scope)) exact = false;
+    const named = e.op === 'varref' || e.op === 'param' || e.op === 'constref';
+    if (named && !namesOneNumber(e, scope)) exact = false;
     if (value === undefined || Math.fround(value) !== value) exact = false;
   });
   return exact;

@@ -11,6 +11,9 @@ const program = (loop: string): string => `"use typeshade";
 const EIGHT = 8;
 const BIG = 16777216;
 const TENTH = 0.1;
+const CAST: f32 = f32(BIG) + 1 + 1;
+const LARGER = Math.max(BIG + 1, 0) + 1;
+const FOLDED = BIG + 2 + 2;
 declare const xs: storage<array<f32>>;
 function hi(a: i32): i32 { return a; }
 export function t(vi: u32, ii: i32, x: f32): f32 {
@@ -140,6 +143,7 @@ describe('an f32 step that rounds away never ends the loop (TS8007, Rule 7.5)', 
   it.each([
     ['let j = f32(16777216); j < 16777220; j++', AT_START],
     ['let j = f32(BIG); j < 16777220; j++', AT_START],
+    ['let j = f32(BIG); j < FOLDED; j++', AT_START],
     ['let j = 16777216.0; j < 16777220; j++', AT_START],
     ['let j: f32 = 16777216.; j < 16777220.; j += 1.', AT_START],
     ['let j: f32 = BIG; 16777220. > j; j = 1. + j', AT_START],
@@ -226,6 +230,16 @@ describe('an f32 step that rounds away never ends the loop (TS8007, Rule 7.5)', 
     [
       'an annotated local const',
       'const s: f32 = BIG + 1. + 1.; for (let j = f32(16777208); j < s; j++) { a += 1.; }',
+      8,
+    ],
+    [
+      'a module const emitted as arithmetic',
+      'for (let j: f32 = 16777208.; j < CAST; j += 1.) { a += 1.; }',
+      8,
+    ],
+    [
+      'a module const emitted as a call',
+      'for (let j = f32(16777208); j < LARGER + 0.; j++) { a += 1.; }',
       8,
     ],
   ])('takes a loop that ends in f32 through %s that f32 rounds', (_, loop, trips) => {

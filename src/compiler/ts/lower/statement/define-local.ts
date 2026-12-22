@@ -39,7 +39,7 @@ export function defineLocal(
       mutable,
       constValue,
       indexConstValue,
-      writtenNumber: isWrittenNumber(decl, nameNode),
+      isOneNumber: isWrittenNumber(decl, nameNode),
       ...(aliasOf !== undefined ? { aliasOf } : {}),
       ...(abstract !== undefined ? { abstract } : {}),
       ...(carries !== undefined ? { carries } : {}),

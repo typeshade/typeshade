@@ -23,7 +23,9 @@ export function valueExprBinding(c: {
 }): {
   readonly valueExpr?: Expr;
   readonly inferred?: InferredValue;
+  readonly isOneNumber?: boolean;
 } {
-  if (c.type.kind === 'scalar' || c.valueExpr === undefined) return {};
+  if (c.type.kind === 'scalar') return { isOneNumber: c.valueExpr === undefined };
+  if (c.valueExpr === undefined) return {};
   return { valueExpr: c.valueExpr, ...listBinding(c.valueExpr) };
 }

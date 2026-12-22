@@ -22,12 +22,13 @@ export function f32Stall(
   for (let turn = 0; turn < MAX_TURNS; turn++) {
     if (!cmpHolds(cop, value, end)) return undefined;
     const next = advance(value, step.op, by);
-    if (next === value) {
-      const mayFlushToZero = Math.abs(value) < SMALLEST_NORMAL;
-      return mayFlushToZero && !cmpHolds(cop, 0, end) ? undefined : { at: value };
-    }
+    const mayFlushToZero = Math.abs(value) < SMALLEST_NORMAL;
+    const decided = !mayFlushToZero || cmpHolds(cop, 0, end);
+    if (next === value) return decided ? { at: value } : undefined;
     const returns = step.op !== 'add' && advance(next, step.op, by) === value;
-    if (returns && cmpHolds(cop, next, end)) return { at: value, back: next };
+    if (returns && cmpHolds(cop, next, end)) {
+      return decided ? { at: value, back: next } : undefined;
+    }
     value = step.op === 'add' ? leapInBinade(value, next, by, end) : next;
   }
   return undefined;

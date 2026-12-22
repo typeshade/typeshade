@@ -68,6 +68,7 @@ describe('f32Stall finds where an f32 counter stops', () => {
   it('leaves a factor that shrinks into the subnormals undecided, and finds one that reaches 0', () => {
     expect(f32Stall(1, '>', 0, { op: 'mul', by: 0.75 })).toBeUndefined();
     expect(f32Stall(1, '>', 0, { op: 'div', by: 2 })).toBeUndefined();
+    expect(f32Stall(1e-40, '!=', 0, { op: 'mul', by: -1 })).toBeUndefined();
     expect(f32Stall(1, '>=', 0, { op: 'mul', by: 0.5 })).toEqual({ at: 0 });
   });
 
