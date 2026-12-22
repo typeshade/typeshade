@@ -82,11 +82,9 @@ import { froundF32 } from './passes/precision.js';
 import {
   treeCombine,
   treeLoops,
-  type LoopReduction,
   type TreeLoop,
 } from './passes/parallel-loop.js';
 import { rootName } from './passes/parallel-loop/statement-walk.js';
-import { treeIdentity } from './kernel-tree.js';
 import type { CpuPrecision } from './oracle.js';
 import { consoleTableRows, type ConsoleSink } from './console.js';
 import {
@@ -113,28 +111,11 @@ import { createCodegenRuntime, type CodegenRuntime } from './cpu-codegen-full-ru
 import { unboundBindings, zeroLit } from './cpu-codegen/zero-literal.js';
 import { alwaysReturns, returnsNothing } from './cpu-codegen/returns.js';
 import type { Helper } from './cpu-codegen/helper.js';
+import { CodegenUnsupported, identityJs, jsNum } from './cpu-codegen/js-literal.js';
 import { isColumnElement } from './cpu-runtime/column-element.js';
 import { writesInRange } from './cpu-runtime/element-write.js';
 
-/** Sentinel: a per-fn body used an IR construct the codegen can't emit
- *  bit-identically. Caught by compileModuleJs → that fn falls back to the
- *  interpreter (hybrid module). Never escapes this module. */
-class CodegenUnsupported extends Error {}
-
 const q = (s: string): string => JSON.stringify(s);
-
-/** Emit a JS numeric/boolean literal that reads back to the EXACT same value.
- *  ECMAScript Number→string (radix 10) is the shortest round-trip form, so
- *  String(finite) parses back identically; -0 / NaN / ±Infinity are handled
- *  explicitly (String(-0) === "0" would lose the sign). */
-function jsNum(v: number | boolean): string {
-  if (typeof v === 'boolean') return v ? 'true' : 'false';
-  if (Number.isNaN(v)) return 'NaN';
-  if (v === Infinity) return 'Infinity';
-  if (v === -Infinity) return '-Infinity';
-  if (Object.is(v, -0)) return '-0';
-  return String(v);
-}
 
 /** A value whose runtime shape is number[] (interpreter `isArr(v)` true):
  *  vec / vec64 / mat / array. Scalars, f64 (a native JS number here), bool are not. */
@@ -1558,24 +1539,6 @@ function emitTreeFor(
   const views = scat.map((id, j) => `${id} = ${r}.view(${j});`).join(' ');
   const real = scat.map((id, j) => `${id} = ${r}.real(${j});`).join(' ');
   return `${before}\n${r} = $.scatter([${scat.join(', ')}], ${S.mod.f32}); ${views}\ntry {\n${loop}\n} finally { ${r}.finish(); ${real} }`;
-}
-
-/** A fresh identity of `r`'s operator in its type, as JavaScript. */
-function identityJs(r: LoopReduction): string {
-  const t = r.type;
-  const scalar =
-    t.kind === 'scalar'
-      ? t.scalar
-      : t.kind === 'vec'
-        ? t.elem
-        : t.kind === 'f64' || t.kind === 'vec64'
-          ? 'f64'
-          : undefined;
-  if (scalar === undefined) throw new CodegenUnsupported(`a ${t.kind} reduction`);
-  const one = jsNum(treeIdentity(r.op, scalar));
-  return t.kind === 'vec' || t.kind === 'vec64'
-    ? `[${new Array<string>(t.n).fill(one).join(', ')}]`
-    : one;
 }
 
 /** An assignment or a compound assignment of a `for` header, as an expression: the two forms
