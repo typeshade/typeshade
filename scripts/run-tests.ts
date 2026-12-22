@@ -23,6 +23,13 @@
 //
 // Workers: each `bun test` gets `--parallel=N` (`parallelism` below). `TYPESHADE_TEST_PARALLEL=N`
 // sets N; else N is one worker for each 4 GiB of the memory the process may use, at most the CPUs.
+//
+// Batches: one `bun test` takes at most `FILES_PER_WORKER` files for each of its workers. A group
+// with more files runs as several `bun test` processes, one after another: file k of the group goes
+// to batch k mod B. A worker keeps the modules of every file it ran, and its memory does not
+// shrink, so the batch bounds it (2026-12-22, Bun 1.5.0, one worker without isolation: 50 compiler
+// test files 0.8 GB, 149 files 2.5 GB, 220 files 4.0 GB, 634 files 5.9 GB). Each batch writes its
+// own junit report, and each report is read as above.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
@@ -32,6 +39,7 @@ import { type Runner, type TestGroup, testGroups } from './test-groups.js';
 import { testFiles } from './test-inventory.js';
 
 const TIMEOUT_MS = 90_000;
+export const FILES_PER_WORKER = 100;
 
 const GIB = 2 ** 30;
 export const WORKER_MEMORY = 4 * GIB;
@@ -237,10 +245,29 @@ interface GroupRun {
   readonly fail: (code: number | null) => void;
 }
 
-function runBunGroup({ group, files, scratch, args, workers, spawn, log, fail }: GroupRun): void {
-  const list = join(scratch, `${group.name}.txt`);
+/** The `bun test` batches of a group: at most `FILES_PER_WORKER` files for each worker, file k in batch k mod B. */
+export function batches(files: readonly string[], workers: number): string[][] {
+  const count = Math.max(1, Math.ceil(files.length / (workers * FILES_PER_WORKER)));
+  const cut: string[][] = Array.from({ length: count }, () => []);
+  files.forEach((file, at) => cut[at % count]!.push(file));
+  return cut;
+}
+
+function runBunGroup(run: GroupRun): void {
+  const cut = batches(run.files, run.workers);
+  cut.forEach((files, at) =>
+    runBunBatch(run, files, cut.length === 1 ? run.group.name : `${run.group.name}-${at + 1}`),
+  );
+}
+
+function runBunBatch(
+  { group, scratch, args, workers, spawn, log, fail }: GroupRun,
+  files: readonly string[],
+  name: string,
+): void {
+  const list = join(scratch, `${name}.txt`);
   writeFileSync(list, `${files.join('\n')}\n`);
-  const report = join(scratch, `${group.name}.xml`);
+  const report = join(scratch, `${name}.xml`);
   const flags = [
     'test',
     '--reporter=junit',
@@ -253,11 +280,11 @@ function runBunGroup({ group, files, scratch, args, workers, spawn, log, fail }:
     ...(args.updateTimings ? ['--update-timings'] : []),
     `--files-from=${list}`,
   ];
-  log(`run-tests: group ${group.name}, ${files.length} files, ${workers} workers`);
+  log(`run-tests: group ${name}, ${files.length} files, ${workers} workers`);
   const code = spawn(flags, 'bun');
   if (code !== 0) fail(code);
   if (!existsSync(report)) {
-    log(`run-tests: group ${group.name} wrote no report, so its files are not counted`);
+    log(`run-tests: group ${name} wrote no report, so its files are not counted`);
     fail(1);
     return;
   }

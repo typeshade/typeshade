@@ -3,8 +3,10 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { bun } from '../src/testing/bun-runtime.js';
 import {
+  batches,
   chooseFiles,
   constrainedMemory,
+  FILES_PER_WORKER,
   filesWithoutTests,
   parallelism,
   NODE_FLAGS,
@@ -259,6 +261,32 @@ describe('constrainedMemory', () => {
   });
 });
 
+describe('batches', () => {
+  const files = (count: number): string[] =>
+    Array.from({ length: count }, (_, at) => `src/f${String(at).padStart(4, '0')}.test.ts`);
+
+  it('keeps a group whole while each worker gets at most FILES_PER_WORKER files', () => {
+    const whole = files(2 * FILES_PER_WORKER);
+    expect(batches(whole, 2)).toEqual([whole]);
+    expect(batches([], 2)).toEqual([[]]);
+  });
+
+  it('cuts a larger group into batches of at most FILES_PER_WORKER files for each worker', () => {
+    const all = files(5 * FILES_PER_WORKER + 1);
+    for (const workers of [1, 2, 3]) {
+      const cut = batches(all, workers);
+      expect(cut.length).toBe(Math.ceil(all.length / (workers * FILES_PER_WORKER)));
+      for (const batch of cut) expect(batch.length).toBeLessThanOrEqual(workers * FILES_PER_WORKER);
+      expect(cut.flat().sort()).toEqual(all);
+    }
+  });
+
+  it('deals the files round robin, so that neighbouring files go to different batches', () => {
+    const cut = batches(files(3 * FILES_PER_WORKER), 1);
+    expect(cut.map((batch) => batch[0])).toEqual(files(3));
+  });
+});
+
 describe('runTests', () => {
   const inventory = ['src/a.test.ts', 'src/b.test.ts', 'src/c.test.ts', 'src/m.test.ts'];
   const groups = (all: readonly string[]): TestGroup[] => [
@@ -330,6 +358,41 @@ describe('runTests', () => {
       expect(flags.some((flag) => flag.startsWith('--shard'))).toBe(false);
       expect(flags).toContain('--parallel=3');
     }
+  });
+
+  it('runs a group with more than FILES_PER_WORKER files for each worker as several bun test processes', () => {
+    const many = Array.from(
+      { length: 3 * 3 * FILES_PER_WORKER + 1 },
+      (_, at) => `src/n${String(at).padStart(4, '0')}.test.ts`,
+    );
+    const listed: string[][] = [];
+    const reports = new Set<string>();
+    const log: string[] = [];
+    const status = runTests([], {
+      root: '/repo',
+      inventory: many,
+      groups: (all) => [
+        { name: 'shared', files: [...all], isolate: false, preload: [], runner: 'bun' },
+      ],
+      machine: { cpus: 3, memory: 64 * WORKER_MEMORY, setting: undefined },
+      log: (message) => log.push(message),
+      spawn: (flags) => {
+        const from = flags.find((flag) => flag.startsWith('--files-from='))!.slice(13);
+        const files = readFileSync(from, 'utf8').trim().split('\n');
+        listed.push(files);
+        const out = flags.find((flag) => flag.startsWith('--reporter-outfile='))!.slice(19);
+        reports.add(out);
+        writeFileSync(out, files.map((file) => suite(file)).join(''));
+        expect(flags).toContain('--no-isolate');
+        return 0;
+      },
+    });
+    expect(status).toBe(0);
+    expect(listed.length).toBe(4);
+    expect(reports.size).toBe(4);
+    for (const files of listed) expect(files.length).toBeLessThanOrEqual(3 * FILES_PER_WORKER);
+    expect(listed.flat().sort()).toEqual(many);
+    expect(log[0]).toBe(`run-tests: group shared-1, ${listed[0]!.length} files, 3 workers`);
   });
 
   it('cuts the whole list once, so each file runs in exactly one shard', () => {
