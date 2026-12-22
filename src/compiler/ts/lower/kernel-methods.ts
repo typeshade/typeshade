@@ -113,8 +113,9 @@ function statement(st: Stmt, callbacks: ReadonlySet<FuncDecl>, c: Ctx): Stmt[] {
   if ((s.s === 'let' || s.s === 'var') && (s.s === 'let' ? s.expr : s.init) !== undefined) {
     const value = s.s === 'let' ? s.expr : s.init!;
     const fn = inlined(value, callbacks);
-    if (fn !== undefined) {
-      const w = written(value as Expr & { op: 'call' }, fn, callbacks, c);
+    const alone = value.op === 'call' && !value.args.some((a) => hasCall(a, callbacks));
+    if (fn !== undefined && alone) {
+      const w = written(value, fn, callbacks, c);
       if (w === undefined) return [s];
       const result = w.result;
       const own = result?.op === 'varref' ? w.declared.get(result.name) : undefined;

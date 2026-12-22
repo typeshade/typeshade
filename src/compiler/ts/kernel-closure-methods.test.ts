@@ -99,6 +99,76 @@ describe('an array method on a captured array in a closure of a kernel function 
     );
   });
 
+  const three = 'out: array<f32>, xs: array<f32>, ys: array<f32>';
+  const threeArrays = [...args, ramp(4, 0.25)];
+
+  it.each([
+    [
+      'a variable of the module',
+      'let c = 1.;',
+      'out[i] = c + xs.reduce((a, x) => { c += 1.; return a + x; }, 0.);',
+    ],
+    [
+      'a function that writes a variable of the module',
+      'let c = 1.; function twice(): f32 { c *= 2.; return 0.; }',
+      'out[i] = twice() + xs.reduce((a, x) => a + x * c, 0.);',
+    ],
+    [
+      'a function that fills the array of the method',
+      '',
+      'const p = (): f32 => { ys.fill(2.); return 1.; }; out[i] = p() + ys.reduce((a, y) => a + y, 0.);',
+    ],
+    [
+      'an element that may be the written one',
+      '',
+      'let c: array<f32, 2> = [0., 3.]; out[i] = c[i % 2] + xs.reduce((a, x) => { c[0] += 1.; return a + x; }, 0.);',
+    ],
+    [
+      'the start value of the method around it',
+      '',
+      'let c = 1.; const r = xs.reduce((a, x) => a + x, c + ys.reduce((a, y) => { c += 1.; return a + y; }, 0.)); out[i] = r + c;',
+    ],
+  ])('refuses a method that would move past %s', (_name, module, body) => {
+    bothRefuse(program(`${module}\n${kernel(body, three)}`), 'TS8099', order('an array of "f"'));
+  });
+
+  it.each([
+    [
+      'two methods that share a local',
+      'let c = 0.; out[i] = xs.reduce((a, x) => { c += 1.; return a + x; }, 0.) + ys.reduce((a, y) => a + y * c, 0.);',
+    ],
+    [
+      'another element than the written one',
+      'let c: array<f32, 2> = [0., 3.]; out[i] = c[1] + xs.reduce((a, x) => { c[0] += 1.; return a + x; }, 0.);',
+    ],
+    [
+      'a method as the start value of another',
+      'const r = xs.reduce((a, x) => a + x, ys.reduce((a, y) => a + y, 0.)); out[i] = r;',
+    ],
+  ])('gives the value of TypeScript for %s', (_name, body) => {
+    agrees(kernel(body, three), threeArrays);
+  });
+
+  it('gives the value of TypeScript where the callback writes another field', () => {
+    agrees(
+      `class S { sum: f32 = 0.; n: f32 = 2.; }\n${kernel(
+        'const o = new S(); const m = o.n * xs.reduce((a, x) => { o.sum += x; return a + x; }, 0.); out[i] = m + o.sum;',
+      )}`,
+      args,
+    );
+  });
+
+  it('writes the array itself where a callback fills a captured array', () => {
+    const source = program(
+      'export function f(xs: array<f32>, ys: array<f32>) { xs.forEach((x) => { ys.fill(x); }); }',
+    );
+    const { result, editor } = bothHalves(source);
+    expect(result.diagnostics.map((d) => d.code)).toEqual(['TS8070']);
+    expect(editor).toEqual(result.diagnostics.map((d) => `typeshade ${d.code}: ${d.message}`));
+    const arrays = [ramp(4, 0.5), zeros(5)];
+    expect(cpuArrays(result.module, arrays)).toEqual(typescriptArrays(source, arrays));
+  });
+
   it('keeps a callback that writes a local where nothing before it in the statement reads it', () => {
     agrees(
       kernel(`const g = (): f32 => {
