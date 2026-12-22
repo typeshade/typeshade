@@ -3192,7 +3192,7 @@ const or a module variable.
 
 The zero test is a generated helper, `_opt_div0_i32_i32_` or `_opt_div0_u32_u32_`. It evaluates
 each operand once and in order, so a divisor that is a call runs once. A constant 0 as the divisor
-gives 0 too, and a constant over a constant 0 is written as 0, with no helper. A quotient of an inferred
+gives 0 too, and a written integer over a written 0 is the literal 0, with no helper. A quotient of an inferred
 `i32` and an inferred `u32` operand is refused where `u32()` or `i32()` reads it, and the edit
 named for a read through a binding or arithmetic is an open deviation (#1467).
 
