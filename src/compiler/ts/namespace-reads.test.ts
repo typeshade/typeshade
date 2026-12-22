@@ -105,13 +105,27 @@ describe('a constant of a nested namespace is read by its path (issue #2578, Rul
     expect(editor).toEqual([...compiler]);
   });
 
-  it('cannot be assigned', () => {
-    const { compiler, editor } = bothHalves(program(`${nested}\n${h('A.N.K = 3.; return x;')}`));
-    expect(compiler).toEqual([
-      'typeshade TS8005: Cannot assign to "A.N.K": it is a constant of a namespace. Declare a ' +
-        'variable at the top level of the file, "let K = ...", and assign that.',
-    ]);
-    expect(editor).toContain(compiler[0]!);
+  it('cannot be assigned, whole or in part', () => {
+    const inside = `export const K: f32 = 1.; export const L: array<f32, 2> = [1., 7.]; export const V: vec2 = vec2(1., 2.);`;
+    const at = `namespace A { export namespace N { ${inside} } }\nnamespace N { ${inside} }`;
+    for (const [write, named, last] of [
+      ['A.N.K = 3.;', 'A.N.K', 'K'],
+      ['A.N.K += 3.;', 'A.N.K', 'K'],
+      ['(A.N).K = 3.;', '(A.N).K', 'K'],
+      ['A.N.L[1] = 3.;', 'A.N.L', 'L'],
+      ['A.N.L[i32(x)] += 3.;', 'A.N.L', 'L'],
+      ['A.N.V.x = 3.;', 'A.N.V', 'V'],
+      ['N.K = 3.;', 'N.K', 'K'],
+      ['N.L[1] = 3.;', 'N.L', 'L'],
+    ] as const) {
+      const { compiler, editor } = bothHalves(program(`${at}\n${h(`${write} return x;`)}`));
+      expect([write, ...compiler]).toEqual([
+        write,
+        `typeshade TS8005: Cannot assign to "${named}": it is a constant of a namespace. ` +
+          `Declare a variable at the top level of the file, "let ${last} = ...", and assign that.`,
+      ]);
+      expect(editor).toContain(compiler[0]!);
+    }
   });
 });
 
@@ -158,6 +172,19 @@ describe('a function of a namespace is held as a value (issue #2578, Rule 8.18)'
       `class C { static k(y: f32): f32 { return y * 100.; } }\nnamespace A { export namespace C { ${fn('k', 'y + 1.')} } export ${h(`const g: ${type} = C.k; return g(x);`).slice(7)} }\n${h('return A.h(x);')}`,
       6,
     ],
+  });
+
+  it('has one diagnostic when its body is refused', () => {
+    for (const [declared, held] of [
+      ['namespace N { export function k(y: f32) { return zz; } }', 'N.k'],
+      ['function k(y: f32) { return zz; }', 'k'],
+    ] as const) {
+      const { compiler, editor } = bothHalves(
+        program(`${declared}\n${h(`const g: ${type} = ${held}; return g(x);`)}`),
+      );
+      expect(compiler).toEqual(['typeshade TS8022: Unknown identifier "zz".']);
+      expect(editor).toContain(compiler[0]!);
+    }
   });
 
   it('is refused with the reason where nothing says which instance of a generic one', () => {

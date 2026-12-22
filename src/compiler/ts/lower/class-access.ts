@@ -12,10 +12,9 @@ import { mutatingReceiver } from './class-methods/mutating.js';
 import {
   inheritedPrivateStaticField,
   inheritedStaticWrite,
-  staticConstantWrite,
+  constantWrite,
   staticFieldBinding,
   staticFieldRead,
-  namespaceConstantWrite,
   namespaceOwnerOf,
   staticOwnerOf,
   unparen,
@@ -38,7 +37,6 @@ import { checkPrivateStatic, checkInheritedPrivateStatic } from './class-access/
 import { callOf } from './class-access/accessor-call.js';
 import type { AccessorTarget } from './class-access/accessor-target.js';
 import { superAccessorTarget } from './class-access/super-access.js';
-import { namespaceMemberName } from '../file-function.js';
 import { emittedCallee } from '../emitted-callee.js';
 
 export function lowerAccessorRead(
@@ -335,9 +333,7 @@ export function lowerStaticFieldTarget(
       diagnostics,
       sourceFile,
       node,
-      ts.isPropertyAccessExpression(node.expression) && namespaceMemberName(node) !== undefined
-        ? namespaceConstantWrite(node, sourceFile)
-        : staticConstantWrite(owner, written, sourceFile),
+      constantWrite(node, owner, sourceFile),
       TS_CODES.CONST_ASSIGN,
     );
     return 'refused';

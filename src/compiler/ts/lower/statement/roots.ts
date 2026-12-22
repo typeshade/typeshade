@@ -3,6 +3,7 @@ import { LoweringScope, type Binding } from '../../context.js';
 import { emittedMemberName } from '../../class-names/member-names.js';
 import {
   inheritedPrivateStaticField,
+  namespaceOwnerOf,
   staticFieldRead,
   staticOwnerOf,
 } from '../static-field-access.js';
@@ -23,7 +24,7 @@ export function staticRootOf(
   sourceFile: ts.SourceFile,
   into = false,
 ):
-  | { binding: Binding; owner: string; written: string; whole: boolean }
+  | { binding: Binding; owner: string; at: ts.PropertyAccessExpression; whole: boolean }
   | { refused: string }
   | { said: true }
   | undefined {
@@ -31,11 +32,11 @@ export function staticRootOf(
   let at = target;
   for (;;) {
     if (ts.isPropertyAccessExpression(at)) {
-      const owner = staticOwnerOf(at.expression, scope);
+      const owner = staticOwnerOf(at.expression, scope) ?? namespaceOwnerOf(at, scope);
       if (owner !== undefined) {
         const binding = staticFieldRead(owner, at.name.text, scope, sourceFile)?.binding;
         if (binding !== undefined) {
-          return { binding, owner, written: at.name.text, whole: at === target && !into };
+          return { binding, owner, at, whole: at === target && !into };
         }
         if (scope.declarationRefused(`${owner}_${emittedMemberName(at.name.text)}`)) {
           return { said: true };

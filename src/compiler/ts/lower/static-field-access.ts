@@ -94,18 +94,19 @@ export function inheritedStaticWrite(
   );
 }
 
-export const namespaceConstantWrite = (
+export function constantWrite(
   node: ts.PropertyAccessExpression,
-  sourceFile: ts.SourceFile,
-): string =>
-  `Cannot assign to "${node.getText(sourceFile)}": it is a constant of a namespace. Declare a ` +
-  `variable at the top level of the file, "let ${node.name.text} = ...", and assign that.`;
-
-export function staticConstantWrite(
   owner: string,
-  written: string,
   sourceFile: ts.SourceFile,
 ): string {
+  const written = node.name.text;
+  return namespaceMemberName(node) === undefined
+    ? staticConstantWrite(owner, written, sourceFile)
+    : `Cannot assign to "${node.getText(sourceFile)}": it is a constant of a namespace. Declare ` +
+        `a variable at the top level of the file, "let ${written} = ...", and assign that.`;
+}
+
+function staticConstantWrite(owner: string, written: string, sourceFile: ts.SourceFile): string {
   let readonly = false;
   const walk = (n: ts.Node): void => {
     if (readonly) return;

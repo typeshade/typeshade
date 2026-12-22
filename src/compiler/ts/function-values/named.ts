@@ -32,6 +32,15 @@ function calleeNamed(
   return emitted === undefined ? undefined : emittedCallee(scope, emitted);
 }
 
+export function saidWhyNoResult(
+  node: ts.Identifier | ts.PropertyAccessExpression,
+  sourceFile: ts.SourceFile,
+  scope: LoweringScope,
+): boolean {
+  const decl = calleeNamed(node, scope);
+  return decl !== undefined && !scope.calleeReady(decl, node, sourceFile, []);
+}
+
 export function lowerNamedFunctionValue(
   node: ts.Identifier | ts.PropertyAccessExpression,
   contextual: ShaderType | undefined,

@@ -23,7 +23,7 @@ import { containsCall } from '../expression-calls.js';
 import { functionValueEligible, lowerFunctionValue } from './value.js';
 import { functionValueSignature, functionValueT } from './registry.js';
 import { namespaceMemberCallee, namespaceMemberName } from '../file-function.js';
-import { functionAsValueSentence, lowerNamedFunctionValue } from './named.js';
+import { functionAsValueSentence, lowerNamedFunctionValue, saidWhyNoResult } from './named.js';
 import { emittedCallee } from '../emitted-callee.js';
 
 export function lowerWrittenFunctionValue(
@@ -133,7 +133,12 @@ export function lowerMethod(
     const reported = diagnostics.length;
     const held = lowerNamedFunctionValue(node, contextual, sourceFile, scope, diagnostics);
     if (held !== undefined || diagnostics.length > reported) return held;
-    if (scope.declarationRefused(namespaceMemberName(node)!)) return undefined;
+    if (
+      scope.declarationRefused(namespaceMemberName(node)!) ||
+      saidWhyNoResult(node, sourceFile, scope)
+    ) {
+      return undefined;
+    }
     const message = functionAsValueSentence(node.getText(sourceFile));
     diagnostics.push(makeDiagnostic(sourceFile, node, message, TS_CODES.UNSUPPORTED));
     return undefined;
