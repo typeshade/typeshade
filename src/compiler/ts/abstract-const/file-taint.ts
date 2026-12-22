@@ -19,5 +19,5 @@ export interface FileTaint {
 export function functionTainted(e: ts.Identifier, taint: FileTaint): boolean {
   if (!taint.names.has(e.text)) return false;
   const f = calleeAt(e.text, e, Infinity);
-  return f === undefined || taint.functions.has(f);
+  return f === undefined || f.body === undefined || taint.functions.has(f);
 }
