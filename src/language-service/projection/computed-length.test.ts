@@ -409,3 +409,11 @@ export function f(i: i32): f32 {
     }
   });
 });
+
+it('a refusal quotes the type arguments of a vector as they are written', () => {
+  const { compiler, editor } = bothHalves(
+    inFunction('const y = new Array<vec2<f32>>(3);\n  return 1.;'),
+  );
+  expect(compiler).toEqual([expect.stringContaining('"new Array<vec2<f32>>(3)" makes')]);
+  expect(editor.filter((line) => line.startsWith('typeshade'))).toEqual([...compiler]);
+});
