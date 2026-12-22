@@ -1,6 +1,6 @@
 import { mapToOriginal, type ProjectionLookup } from '../projection.js';
 import { isInsertedLiteral, withWrittenSentences } from '../projection/inserted-text.js';
-import type { TypeshadePosition } from '../types.js';
+import type { TypeshadeDiagnostic, TypeshadePosition } from '../types.js';
 import type { TypeshadeLanguageService } from './types.js';
 
 export function projected(
@@ -10,17 +10,21 @@ export function projected(
   const into = (uri: string, position: TypeshadePosition): TypeshadePosition =>
     lookup(uri)?.toProjectedPosition(position) ?? position;
   const back = <T>(uri: string, value: T): T => mapToOriginal(value, uri, lookup);
+  const written = (found: readonly TypeshadeDiagnostic[]): readonly TypeshadeDiagnostic[] => {
+    const uris = [...new Set(found.map((d) => d.uri))];
+    const lists = new Map(
+      uris.map((uri) => {
+        const own = found.filter((d) => d.uri === uri);
+        return [uri, withWrittenSentences(own, lookup(uri)?.insertions ?? []).values()];
+      }),
+    );
+    return found.map((d) => lists.get(d.uri)?.next().value ?? d);
+  };
   return {
     openDocument: (uri, text, version) => inner.openDocument(uri, text, version),
     updateDocument: (uri, text, version) => inner.updateDocument(uri, text, version),
     closeDocument: (uri) => inner.closeDocument(uri),
-    getDiagnostics: (uri) => {
-      const projection = lookup(uri);
-      const found = back(uri, inner.getDiagnostics(uri));
-      return projection === undefined || projection.isIdentity
-        ? found
-        : withWrittenSentences(found, projection.insertions);
-    },
+    getDiagnostics: (uri) => written(back(uri, inner.getDiagnostics(uri))),
     getCompletions: (uri, position) => {
       const projection = lookup(uri);
       const offered = back(uri, inner.getCompletions(uri, into(uri, position)));
@@ -49,7 +53,10 @@ export function projected(
       const written = projection ? tokens.filter((t) => !projection.isInserted(t)) : tokens;
       return back(uri, written);
     },
-    getCompiledOutput: (uri, target) => back(uri, inner.getCompiledOutput(uri, target)),
+    getCompiledOutput: (uri, target) => {
+      const output = back(uri, inner.getCompiledOutput(uri, target));
+      return output && { ...output, diagnostics: written(output.diagnostics) };
+    },
     positionAt: (uri, offset) =>
       lookup(uri)?.originalPositionAt(offset) ?? inner.positionAt(uri, offset),
     offsetAt: (uri, position) =>

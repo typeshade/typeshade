@@ -7,7 +7,27 @@ export interface LoweredExpression {
   readonly type: ShaderType;
 }
 
-const loweredExpressions = new WeakMap<ts.SourceFile, Map<string, ShaderType | null>>();
+interface Recorded {
+  readonly type: ShaderType | null;
+  readonly size: number | null;
+}
+
+const loweredExpressions = new WeakMap<ts.SourceFile, Map<string, Recorded>>();
+const loweredArraySizes = new WeakMap<ts.SourceFile, ReadonlyMap<string, number>>();
+
+function agreed(seen: Recorded | undefined, next: Recorded): Recorded {
+  if (seen === undefined) return next;
+  const isSameType = seen.type !== null && JSON.stringify(seen.type) === JSON.stringify(next.type);
+  return {
+    type: isSameType ? next.type : null,
+    size: seen.size === next.size ? next.size : null,
+  };
+}
+
+function keyOf(sourceFile: ts.SourceFile, node: ts.Node): string {
+  const start = node.getStart(sourceFile);
+  return `${start}:${node.getEnd() - start}`;
+}
 
 export function captureExpressionRecords<T>(
   sourceFile: ts.SourceFile,
@@ -15,7 +35,7 @@ export function captureExpressionRecords<T>(
 ): { value: T; commit: () => void } {
   const previous = loweredExpressions.get(sourceFile);
   if (previous === undefined) return { value: lower(), commit: () => {} };
-  const trial = new Map<string, ShaderType | null>();
+  const trial = new Map<string, Recorded>();
   loweredExpressions.set(sourceFile, trial);
   let value: T;
   try {
@@ -26,13 +46,7 @@ export function captureExpressionRecords<T>(
   return {
     value,
     commit: () => {
-      for (const [key, type] of trial) {
-        const seen = previous.get(key);
-        previous.set(
-          key,
-          seen === undefined || JSON.stringify(seen) === JSON.stringify(type) ? type : null,
-        );
-      }
+      for (const [key, next] of trial) previous.set(key, agreed(previous.get(key), next));
     },
   };
 }
@@ -48,18 +62,17 @@ export function recordLoweredExpression(
 ): void {
   const table = loweredExpressions.get(sourceFile);
   if (table === undefined || (node.flags & ts.NodeFlags.Synthesized) !== 0) return;
-  const start = node.getStart(sourceFile);
-  const key = `${start}:${node.getEnd() - start}`;
-  const seen = table.get(key);
-  if (seen === undefined) table.set(key, type);
-  else if (seen !== null && JSON.stringify(seen) !== JSON.stringify(type)) table.set(key, null);
+  const key = keyOf(sourceFile, node);
+  const size = type.kind === 'array' ? (type.size ?? null) : null;
+  table.set(key, agreed(table.get(key), { type, size }));
 }
 
 export function loweredTypeOf(sourceFile: ts.SourceFile, node: ts.Node): ShaderType | undefined {
-  const table = loweredExpressions.get(sourceFile);
-  if (table === undefined) return undefined;
-  const start = node.getStart(sourceFile);
-  return table.get(`${start}:${node.getEnd() - start}`) ?? undefined;
+  return loweredExpressions.get(sourceFile)?.get(keyOf(sourceFile, node))?.type ?? undefined;
+}
+
+export function loweredArraySize(sourceFile: ts.SourceFile, node: ts.Node): number | undefined {
+  return loweredArraySizes.get(sourceFile)?.get(keyOf(sourceFile, node));
 }
 
 export function closeExpressionTable(sourceFile: ts.SourceFile): LoweredExpression[] {
@@ -67,7 +80,10 @@ export function closeExpressionTable(sourceFile: ts.SourceFile): LoweredExpressi
   loweredExpressions.delete(sourceFile);
   if (table === undefined) return [];
   const out: LoweredExpression[] = [];
-  for (const [key, type] of table) {
+  const sizes = new Map<string, number>();
+  loweredArraySizes.set(sourceFile, sizes);
+  for (const [key, { type, size }] of table) {
+    if (size !== null) sizes.set(key, size);
     if (type === null) continue;
     const [start, length] = key.split(':').map(Number) as [number, number];
     out.push({ start, length, type });

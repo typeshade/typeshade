@@ -23,6 +23,7 @@ export interface Insertion {
   readonly at: number;
   readonly text: string;
   readonly leads?: boolean;
+  readonly repeats?: number;
   readonly literal?: LiteralInsertion;
 }
 
@@ -317,7 +318,9 @@ export class Projection {
     for (const insertion of this.insertions) {
       const start = insertion.at + shift;
       if (offset <= start) break;
-      if (offset < start + insertion.text.length) return insertion.at;
+      const inside = offset - start;
+      if (inside < insertion.text.length)
+        return insertion.at + (inside <= (insertion.repeats ?? 0) ? inside : 0);
       shift += insertion.text.length;
     }
     return offset - shift;

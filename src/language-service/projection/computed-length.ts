@@ -5,6 +5,7 @@ import {
   isArrayConstructorExpression,
   unparenthesized,
 } from '../../compiler/ts/lower/array-constructor/form.js';
+import { loweredArraySize } from '../../compiler/ts/symbols.js';
 import type { TsCompilerDiagnostic } from '../../compiler/ts/diagnostic.js';
 import type { Insertion } from '../projection.js';
 import type { LiteralInsertion } from './inserted-text.js';
@@ -48,9 +49,10 @@ export function computedLengthForms(sourceFile: ts.SourceFile): ts.Expression[] 
 
 function insertionsAround(length: ts.Expression, literal: LiteralInsertion): Insertion[] {
   const isShorthand = ts.isShorthandPropertyAssignment(length.parent);
-  const text = isShorthand ? `${length.getText()}: (` : '(';
+  const name = isShorthand ? length.getText() : '';
+  const text = isShorthand ? `${name}: (` : '(';
   return [
-    { at: length.getStart(), text, leads: true, literal },
+    { at: length.getStart(), text, leads: true, repeats: name.length, literal },
     { at: length.getEnd(), text: `) as ${literal.label}` },
   ];
 }
@@ -64,7 +66,8 @@ export function lengthInsertions(
   return computedLengthForms(sourceFile).flatMap((form) => {
     const name = untypedDeclarationName(form);
     const size =
-      sizeOf(loweredType(form)) ?? (name === undefined ? undefined : sizeOf(declaredType(name)));
+      loweredArraySize(sourceFile, form) ??
+      (name === undefined ? undefined : sizeOf(declaredType(name)));
     const length = constructedLength(form);
     if (size === undefined || length === undefined || isBool(loweredType(length))) return [];
     const range = { from: form.getStart(), upTo: form.getEnd() };

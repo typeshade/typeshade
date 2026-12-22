@@ -47,6 +47,17 @@ describe('the editor takes a constant length whose type is no literal', () => {
     }
   }
 
+  it('a generic body that is lowered for two element types', () => {
+    const call = 'return g<f32>(1.)[i] + f32(g<u32>(1)[i]);';
+    for (const body of [
+      'return new Array(A * B).fill(a);',
+      'return Array.from({ length: A * B }, () => a);',
+      'const ys: array<T, 12> = new Array(A * B).fill(a); return ys;',
+    ]) {
+      bothTake(inFunction(call, `function g<T>(a: T): array<T, 12> { ${body} }`));
+    }
+  });
+
   it('the shorthand { length }', () => {
     bothTake(inFunction('const xs = Array.from({ length }, (_, j) => f32(j));\n  return xs[i];'));
   });
@@ -152,6 +163,47 @@ function f(): void { h(); const K = 6;
     const messages = service.getDiagnostics(open).map((d) => d.message);
     expect(messages).toHaveLength(1);
     expect(messages[0]).toContain('"new Float32Array(K).fill(1.).fill(1.)"');
+  });
+
+  it('quotes the written text in the diagnostics of a compiled output, the imported ones too', () => {
+    const service = createTypeshadeLanguageService();
+    const lib = 'file:///quoted-lib.shade.ts';
+    const open = 'file:///quoted.shade.ts';
+    service.openDocument(
+      lib,
+      `"use typeshade";
+export function h(): void { const L = 4; const x = new Float32Array(L).fill(1.).fill(1.); }
+`,
+    );
+    service.openDocument(
+      open,
+      `"use typeshade";
+import { h } from "./quoted-lib.shade.ts";
+function f(): void { h(); const K = 6; const a = new Float32Array(K).fill(1.).fill(1.); }
+`,
+    );
+    const { diagnostics } = service.getCompiledOutput(open, 'wgsl');
+    const messages = diagnostics.map((d) => d.message);
+    expect(messages.some((m) => m.includes('"new Float32Array(K).fill(1.).fill(1.)"'))).toBe(true);
+    expect(messages.some((m) => m.includes('"new Float32Array(L).fill(1.).fill(1.)"'))).toBe(true);
+    expect(messages.filter((m) => m.includes(' as '))).toEqual([]);
+  });
+
+  it('gives the shorthand its own range among the references to the property', () => {
+    const source = inFunction(
+      `const a = Array.from({ length }, (_, j) => f32(j));
+  const b = Array.from({ length: N }, (_, j) => f32(j));
+  return a[i] + b[i];`,
+    );
+    const uri = 'a.shade.ts';
+    const service = createTypeshadeLanguageService();
+    service.openDocument(uri, source);
+    const from = service.positionAt(uri, source.indexOf('length: N'));
+    const found = service.getReferences(uri, from).filter((r) => r.uri === uri);
+    const texts = found.map(({ range }) =>
+      source.slice(service.offsetAt(uri, range.start), service.offsetAt(uri, range.end)),
+    );
+    expect(texts).toEqual(['length', 'length']);
   });
 
   it('keeps the TypeScript error of a length that is no number', () => {
