@@ -72,7 +72,20 @@ describe('a comparison of written numbers has one value at every level (#2599)',
     expect(result.wgsl).toContain('return 1;');
   });
 
-  it.each(['1. < 2.', '(5|0) / 2 > 2'])(
+  it.each([
+    ['(3000000000|0) / 3 == -431655776', 1],
+    ['(3000000000|0) / 3 != -431655776', 2],
+    ['(3000000000|0) / 3 < -431655765', 2],
+    ['(16777217|0) / 2 > 8388608', 2],
+  ] as const)('reads the exact quotient in the condition of a loop: %s', (condition, value) => {
+    for (const head of [`while (${condition})`, `for (; ${condition}; )`]) {
+      const body = `${head} {\n    return 2;\n  }\n  return 1;`;
+      bothTake(program(body));
+      expect(valuesAt(body)).toEqual(at(value));
+    }
+  });
+
+  it.each(['1. < 2.', '(5|0) / 2 > 2', '(1. < 2.) as boolean', '(1. < 2.)!'])(
     'keeps the refusal of a function that only a loop over %s leaves, in both halves',
     (condition) => {
       const { compiler, editor } = bothHalves(

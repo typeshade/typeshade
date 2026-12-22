@@ -37,15 +37,9 @@ export function isWrittenNumber(e: ts.Expression, depth = 0): boolean {
   return held !== undefined && next(held);
 }
 
-export function isLoopCondition(comparison: ts.Node): boolean {
-  let n = comparison;
-  while (
-    ts.isParenthesizedExpression(n.parent) ||
-    ts.isPrefixUnaryExpression(n.parent) ||
-    ts.isBinaryExpression(n.parent)
-  ) {
-    n = n.parent;
-  }
+export function isInLoopCondition(comparison: ts.Expression): boolean {
+  let n: ts.Node = comparison;
+  while (ts.isExpression(n.parent)) n = n.parent;
   const p = n.parent;
   if (ts.isForStatement(p)) return p.condition === n;
   return (ts.isWhileStatement(p) || ts.isDoStatement(p)) && p.expression === n;
