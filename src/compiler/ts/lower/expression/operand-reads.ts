@@ -18,12 +18,14 @@ import { foldF64ModuleConst } from '../../module-const-f64.js';
 import { skipParens } from './parentheses.js';
 import { intElem } from './operand-shapes.js';
 
-export function pair(
-  left: Expr,
-  right: Expr,
-  lNode: ts.Expression,
-  rNode: ts.Expression,
-): [Expr, Expr] {
+const SHIFTS: ReadonlySet<ts.SyntaxKind> = new Set([
+  ts.SyntaxKind.LessThanLessThanToken,
+  ts.SyntaxKind.GreaterThanGreaterThanToken,
+]);
+
+export function pair(left: Expr, right: Expr, node: ts.BinaryExpression): [Expr, Expr] {
+  if (SHIFTS.has(node.operatorToken.kind)) return [left, right];
+  const { left: lNode, right: rNode } = node;
   return [
     lendsNoType(rNode)
       ? quietDemands(() => retargetLit(left, lNode, right.type))

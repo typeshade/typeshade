@@ -1720,6 +1720,29 @@ status. It changes no rule.
   open items in all goes from nine to eight.
 - Status: `status: accepted` does not change.
 
+### Amendment A14. The owner's decision on form 1 of issue #1497 (2026-12-22)
+
+The owner decided form 1 of issue #1497 on 2026-12-22, in the orchestrating session. The session
+showed a list of decisions with this item, and the owner answered: "네" (English: "yes"). The
+numbers A12 and A13 belong to pull requests #2505 and #2642.
+
+- [decision, owner, 2026-12-22] A use as a shift amount does not make a written number a `u32`. The
+  shift converts the amount to the `u32` that WGSL needs. No program of form 1 is refused.
+  - Example, result `f32`: `let c = 9; let x = vi << c; return f32(c << 31);` with `vi: u32`.
+    - Before (`main` at `6cc14c4e`): 2147483648. TypeScript gives -2147483648.
+    - After: -2147483648.
+- [fact] Rule 5.1 says so already: a shift asks for an integer of no kind, which is `i32` unless
+  another use says `u32`. The compiler paired the two operands of `<<` and `>>` as it pairs the
+  operands of `+`, so a `u32` on the left typed the amount.
+- [reading, 2026-12-22] The rule holds in both directions. A `u32` amount does not type a written
+  number on the left: `let c = 9; let x = c << vi; return f32(c << 31);` gives -2147483648. The
+  issue lists such a program in form 1 (`(c + 1) << t`).
+- [reading, 2026-12-22] The amount of `<<=` and `>>=` asks for an integer in the same way.
+  `let c = 9; v <<= c;` with no other use of `c` was refused (`got f32`), and it compiles now.
+- [open] Forms 2 and 3 of the issue wait for pull request #2505.
+- Affects: no rule text and no surface text.
+- Status: `status: accepted` does not change.
+
 ### Configuration and validation record
 
 The change is delivered in parts. `status: accepted` stays until every part is delivered and

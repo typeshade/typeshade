@@ -345,7 +345,7 @@ function lowerBinary(
     typeKey(left.type) !== 'f32' ||
     typeKey(right.type) !== 'f32'
   ) {
-    [left, right] = pair(left, right, node.left, node.right);
+    [left, right] = pair(left, right, node);
   }
   const arith = arithOperator(node.operatorToken.kind);
   if (arith !== undefined) {
@@ -508,7 +508,7 @@ function lowerBinary(
       const [l0, r0] = [left, right];
       left = integerOperand(left, node.left);
       right = integerOperand(right, node.right);
-      if (left !== l0 || right !== r0) [left, right] = pair(left, right, node.left, node.right);
+      if (left !== l0 || right !== r0) [left, right] = pair(left, right, node);
     }
     if (bit === '<<' || bit === '>>')
       return lowerShift(bit, left, right, node, sourceFile, scope, diagnostics);
