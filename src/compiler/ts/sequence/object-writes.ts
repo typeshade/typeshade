@@ -18,16 +18,32 @@ interface Summary {
 
 export type ObjectFate = 'kept' | 'changed' | 'replaced' | 'changed and replaced';
 
+export const REPLACED_LATER =
+  'A later argument of this call may change an object that an earlier argument names, and may ' +
+  'also put a new object in its place. TypeScript passes the first object with its changes, and ' +
+  'that is not supported yet (change 0142, stage 3). Write the later argument as a statement ' +
+  'of its own, in the order that you mean.';
+
 const ANY = '[*]';
+const MODULE = '%';
 const EMPTY: Summary = { writes: new Map(), replaces: new Map() };
 
-export function placeOf(e: Expr): Place | undefined {
+const isUnknown = (s: Step): boolean => s.startsWith('[*');
+
+function stepOfIndex(idx: Expr, steady: ReadonlySet<string>): Step {
+  if (idx.op === 'lit') return `[${String(idx.value)}]`;
+  return (idx.op === 'varref' || idx.op === 'param') && steady.has(idx.name)
+    ? `[*${idx.name}]`
+    : ANY;
+}
+
+export function placeOf(e: Expr, steady: ReadonlySet<string> = new Set()): Place | undefined {
   const path: Step[] = [];
   let at = e;
   for (;;) {
     if (at.op === 'varref' || at.op === 'param') return { root: at.name, path: path.reverse() };
     if (at.op === 'member') path.push(`.${at.field}`);
-    else if (at.op === 'index') path.push(at.idx.op === 'lit' ? `[${String(at.idx.value)}]` : ANY);
+    else if (at.op === 'index') path.push(stepOfIndex(at.idx, steady));
     else return undefined;
     at = at.base;
   }
@@ -36,47 +52,114 @@ export function placeOf(e: Expr): Place | undefined {
 const keyOf = (p: Place): string => p.root + p.path.join('');
 
 const mayMeet = (a: readonly Step[], b: readonly Step[]): boolean =>
-  a.slice(0, b.length).every((s, i) => s === b[i] || s === ANY || b[i] === ANY);
+  a.slice(0, b.length).every((s, i) => s === b[i] || isUnknown(s) || isUnknown(b[i]!));
 
 const surelyWithin = (inner: Place, outer: Place): boolean =>
   inner.root === outer.root &&
   inner.path.length > outer.path.length &&
   outer.path.every((s, i) => s !== ANY && s === inner.path[i]);
 
+const known = (p: Place): Place => ({
+  root: p.root,
+  path: p.path.map((s) => (isUnknown(s) ? ANY : s)),
+});
+
+function eachStmtIn(body: readonly Stmt[], visit: (s: Stmt) => void): void {
+  for (const s of body) {
+    visit(s);
+    eachStmtExpr(
+      s,
+      () => {},
+      (b) => eachStmtIn([b], visit),
+    );
+  }
+}
+
+type For = Extract<Stmt, { s: 'for' }>;
+
+const COMPARES: Readonly<Record<string, (a: number, b: number) => boolean>> = {
+  '<': (a, b) => a < b,
+  '<=': (a, b) => a <= b,
+  '>': (a, b) => a > b,
+  '>=': (a, b) => a >= b,
+};
+
+function runsWhole(s: For): boolean {
+  const start = s.init.s === 'var' ? s.init.init : undefined;
+  if (s.init.s !== 'var' || start?.op !== 'lit' || s.cond.op !== 'compare') return false;
+  const { a, b, cop } = s.cond;
+  if (a.op !== 'varref' || a.name !== s.init.name || b.op !== 'lit') return false;
+  if (COMPARES[cop]?.(Number(start.value), Number(b.value)) !== true) return false;
+  let whole = true;
+  eachStmtIn(s.body, (x) => {
+    if (x.s === 'break' || x.s === 'continue' || x.s === 'return' || x.s === 'discard')
+      whole = false;
+  });
+  return whole;
+}
+
+class Scope {
+  readonly own: ReadonlySet<string>;
+  readonly steady: ReadonlySet<string>;
+
+  constructor(f: FuncDecl) {
+    const own = new Set(f.params.map((p) => p.name));
+    collectLocals(f.body, own);
+    this.own = own;
+    const steady = new Set(own);
+    eachStmtIn(f.body, (s) => {
+      if (s.s !== 'assign' && s.s !== 'assignOp') return;
+      const root = placeOf(s.target)?.root;
+      if (root !== undefined) steady.delete(root);
+    });
+    this.steady = steady;
+  }
+
+  placeOf(e: Expr): Place | undefined {
+    const p = placeOf(e, this.steady);
+    if (p === undefined || this.own.has(p.root)) return p;
+    return { root: MODULE + p.root, path: p.path };
+  }
+}
+
+type Replaced = Map<string, Place>;
+
+function addCommon(into: Replaced, ends: readonly Replaced[]): void {
+  const [first, ...rest] = ends;
+  if (first === undefined) return;
+  for (const [k, p] of first) if (rest.every((e) => e.has(k))) into.set(k, p);
+}
+
 class Walk {
   readonly writes = new Map<string, Place>();
-  readonly always = new Map<string, Place>();
+  readonly always: Replaced = new Map();
   private mayHaveLeft = false;
 
   constructor(
     private readonly summaries: ReadonlyMap<string, Summary>,
     private readonly byName: ReadonlyMap<string, FuncDecl>,
+    private readonly scope: Scope,
   ) {}
 
-  private write(p: Place, replaced: Map<string, Place>): void {
+  private write(p: Place, replaced: Replaced): void {
     if (![...replaced.values()].some((r) => surelyWithin(p, r))) this.writes.set(keyOf(p), p);
   }
 
-  private replace(p: Place, replaced: Map<string, Place>, sure: boolean): void {
-    replaced.set(keyOf(p), p);
-    if (sure && !this.mayHaveLeft) this.always.set(keyOf(p), p);
-  }
-
-  private call(x: Call, replaced: Map<string, Place>, sure: boolean): void {
+  private call(x: Call, replaced: Replaced): void {
     const callee = x.declRef === undefined ? undefined : this.byName.get(x.fn);
     if (callee === undefined) {
       if (atomicWriteRoot(x) === undefined) return;
-      const target = placeOf(x.args[0]!);
+      const target = this.scope.placeOf(x.args[0]!);
       if (target !== undefined)
         this.write({ root: target.root, path: [...target.path, ANY] }, replaced);
       return;
     }
     const summary = this.summaries.get(x.fn) ?? EMPTY;
     const here = (p: Place): Place | undefined => {
-      const at = callee.params.findIndex((q) => q.name === p.root);
-      if (at < 0) return p;
-      const arg = callee.params[at]!.mode === 'inout' ? x.args[at] : undefined;
-      const base = arg === undefined ? undefined : placeOf(arg);
+      if (p.root.startsWith(MODULE)) return p;
+      const at = callee.params.findIndex((q) => q.name === p.root && q.mode === 'inout');
+      const arg = x.args[at];
+      const base = arg === undefined ? undefined : this.scope.placeOf(arg);
       return base === undefined ? undefined : { root: base.root, path: [...base.path, ...p.path] };
     };
     for (const p of summary.writes.values()) {
@@ -85,59 +168,93 @@ class Walk {
     }
     for (const p of summary.replaces.values()) {
       const q = here(p);
-      if (q !== undefined) this.replace(q, replaced, sure);
+      if (q !== undefined) replaced.set(keyOf(q), q);
     }
   }
 
-  expr(e: Expr, replaced: Map<string, Place>, sure: boolean): void {
+  expr(e: Expr, replaced: Replaced): void {
     if (e.op === 'select' || e.op === 'logical' || e.op === 'matchExpr') {
       const first = e.op === 'select' ? e.cond : e.op === 'logical' ? e.a : e.scrutinee;
-      this.expr(first, replaced, false);
+      this.expr(first, replaced);
+      const ends: Replaced[] = [];
       mapChildren(e, (c) => {
-        if (c !== first) this.expr(c, new Map(replaced), false);
+        if (c === first) return c;
+        const end = new Map(replaced);
+        this.expr(c, end);
+        ends.push(end);
         return c;
       });
+      if (e.op === 'select') addCommon(replaced, ends);
       return;
     }
     mapChildren(e, (c) => {
-      this.expr(c, replaced, sure);
+      this.expr(c, replaced);
       return c;
     });
-    if (e.op === 'call') this.call(e, replaced, sure);
+    if (e.op === 'call') this.call(e, replaced);
   }
 
-  body(stmts: readonly Stmt[], replaced: Map<string, Place>, sure: boolean): void {
-    for (const s of stmts) {
-      const nested: Stmt[] = [];
-      const branches = s.s === 'if' || s.s === 'for' || s.s === 'switch';
-      eachStmtExpr(
-        s,
-        (e) => this.expr(e, branches ? new Map(replaced) : replaced, sure && !branches),
-        (b) => nested.push(b),
-      );
-      if (s.s === 'if') {
-        for (const a of s.arms) this.body(a.body, new Map(replaced), false);
-        this.body(s.elseBody ?? [], new Map(replaced), false);
-      } else if (s.s === 'switch') {
-        for (const c of s.cases) this.body(c.body, new Map(replaced), false);
-        this.body(s.defaultBody ?? [], new Map(replaced), false);
-      } else if (nested.length > 0) this.body(nested, new Map(replaced), false);
-      if (s.s === 'return') this.mayHaveLeft = true;
-      if (s.s !== 'assign' && s.s !== 'assignOp') continue;
-      const target = placeOf(s.target);
-      if (target === undefined) continue;
-      this.write(target, replaced);
-      if (s.s === 'assign') this.replace(target, replaced, sure);
+  private branches(s: Stmt, replaced: Replaced): void {
+    const ends: Replaced[] = [];
+    const run = (body: readonly Stmt[]): void => {
+      const end = new Map(replaced);
+      if (!this.body(body, end)) ends.push(end);
+    };
+    if (s.s === 'if') {
+      for (const [k, a] of s.arms.entries()) {
+        this.expr(a.cond, k === 0 ? replaced : new Map(replaced));
+        run(a.body);
+      }
+      run(s.elseBody ?? []);
+      addCommon(replaced, ends);
+    } else if (s.s === 'switch') {
+      this.expr(s.scrut, replaced);
+      for (const c of s.cases) run(c.body);
+      run(s.defaultBody ?? []);
     }
+  }
+
+  body(stmts: readonly Stmt[], replaced: Replaced, outermost = false): boolean {
+    for (const s of stmts) {
+      if (s.s === 'if' || s.s === 'switch') this.branches(s, replaced);
+      else if (s.s === 'for') {
+        const once = new Map(replaced);
+        this.body([s.init], once);
+        this.expr(s.cond, new Map(once));
+        const first = new Map(once);
+        this.body(s.body, first);
+        this.body([s.update], new Map(first));
+        if (runsWhole(s)) for (const [k, p] of first) replaced.set(k, p);
+      } else eachStmtExpr(s, (e) => this.expr(e, replaced));
+      if (s.s === 'assign' || s.s === 'assignOp') {
+        const target = this.scope.placeOf(s.target);
+        if (target !== undefined) {
+          this.write(target, replaced);
+          if (s.s === 'assign') replaced.set(keyOf(target), target);
+        }
+      }
+      if (outermost && !this.mayHaveLeft) for (const [k, p] of replaced) this.always.set(k, p);
+      if (s.s === 'return' || s.s === 'discard') this.mayHaveLeft = true;
+      if (s.s === 'return' || s.s === 'discard' || s.s === 'break' || s.s === 'continue')
+        return true;
+    }
+    return false;
   }
 }
 
 export class ObjectWrites {
   private readonly byName: ReadonlyMap<string, FuncDecl>;
+  private readonly scopes = new Map<FuncDecl, Scope>();
   private summaries: Map<string, Summary> | undefined;
 
   constructor(private readonly funcs: readonly FuncDecl[]) {
     this.byName = new Map(funcs.map((f) => [f.name, f]));
+  }
+
+  private scopeOf(f: FuncDecl): Scope {
+    let scope = this.scopes.get(f);
+    if (scope === undefined) this.scopes.set(f, (scope = new Scope(f)));
+    return scope;
   }
 
   private settled(): ReadonlyMap<string, Summary> {
@@ -149,13 +266,21 @@ export class ObjectWrites {
     for (let round = 0, grew = true; grew && round < this.funcs.length + 2; round++) {
       grew = false;
       for (const f of this.funcs) {
-        const own = new Set(f.params.filter((p) => p.mode !== 'inout').map((p) => p.name));
-        collectLocals(f.body, own);
-        const walk = new Walk(summaries, this.byName);
+        const shared = new Set(f.params.filter((p) => p.mode === 'inout').map((p) => p.name));
+        const walk = new Walk(summaries, this.byName, this.scopeOf(f));
         walk.body(f.body, new Map(), true);
-        const outside = (m: ReadonlyMap<string, Place>): Map<string, Place> =>
-          new Map([...m].filter(([, p]) => !own.has(p.root)));
-        const next = { writes: outside(walk.writes), replaces: outside(walk.always) };
+        const outside = [...walk.writes.values()].filter(
+          (p) => p.root.startsWith(MODULE) || shared.has(p.root),
+        );
+        const next: Summary = {
+          writes: new Map(outside.map(known).map((p) => [keyOf(p), p])),
+          replaces: new Map(
+            [...walk.always].filter(
+              ([, p]) =>
+                (p.root.startsWith(MODULE) || shared.has(p.root)) && !p.path.some(isUnknown),
+            ),
+          ),
+        };
         if (keys(next) !== keys(summaries.get(f.name) ?? EMPTY)) grew = true;
         summaries.set(f.name, next);
       }
@@ -163,12 +288,13 @@ export class ObjectWrites {
     return summaries;
   }
 
-  fateOf(object: Expr, later: readonly Expr[]): ObjectFate {
-    const place = placeOf(object);
+  fateOf(object: Expr, later: readonly Expr[], caller: FuncDecl): ObjectFate {
+    const scope = this.scopeOf(caller);
+    const place = scope.placeOf(object);
     if (place === undefined) return 'kept';
-    const walk = new Walk(this.settled(), this.byName);
-    const replacedHere = new Map<string, Place>();
-    for (const e of later) walk.expr(e, replacedHere, true);
+    const walk = new Walk(this.settled(), this.byName, scope);
+    const replacedHere: Replaced = new Map();
+    for (const e of later) walk.expr(e, replacedHere);
     let changed = false;
     let replaced = false;
     for (const w of walk.writes.values()) {

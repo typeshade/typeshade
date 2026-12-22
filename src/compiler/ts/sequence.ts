@@ -11,7 +11,7 @@ import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { diagnosticAtSpan } from './diagnostic.js';
 import { TS_CODES } from './codes.js';
 import { noteNames } from './sequence/names.js';
-import { ObjectWrites } from './sequence/object-writes.js';
+import { ObjectWrites, REPLACED_LATER } from './sequence/object-writes.js';
 import { referenceIn } from './sequence/references.js';
 import { isOrderedSelect, stripOrdered } from './sequence/ordered-select.js';
 
@@ -23,6 +23,7 @@ interface Child {
 }
 
 interface Fn {
+  readonly self: FuncDecl;
   readonly writes: FnWrites;
   readonly byName: ReadonlyMap<string, FuncDecl>;
   readonly locals: ReadonlySet<string>;
@@ -39,12 +40,6 @@ interface Fn {
 
 const NONE: ReadonlySet<string> = new Set();
 
-const REPLACED_LATER =
-  'A later argument of this call may change an object that an earlier argument names, and may ' +
-  'also put a new object in its place. TypeScript passes the first object with its changes, and ' +
-  'that is not supported yet (change 0142, stage 3). Write the later argument as a statement ' +
-  'of its own, in the order that you mean.';
-
 export function sequenceEffects(
   m: ModuleDecl,
   sourceFile: ts.SourceFile,
@@ -58,6 +53,7 @@ export function sequenceEffects(
     const locals = new Set<string>(f.params.filter((p) => p.mode !== 'inout').map((p) => p.name));
     collectLocals(f.body, locals);
     const fn: Fn = {
+      self: f,
       writes,
       byName,
       locals,
@@ -192,7 +188,7 @@ function readInPlace(x: Call, i: number, fn: Fn): boolean {
   const object = referenceIn(x.args[i]!);
   const later = x.args.slice(i + 1);
   if (object === undefined || !later.some((a) => hasWrite(a, fn))) return false;
-  const fate = fn.objects.fateOf(object, later);
+  const fate = fn.objects.fateOf(object, later, fn.self);
   if (fate === 'changed and replaced')
     fn.diagnostics.push(
       diagnosticAtSpan(fn.sourceFile, x.span, undefined, REPLACED_LATER, TS_CODES.UNSUPPORTED),

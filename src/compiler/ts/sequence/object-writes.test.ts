@@ -23,8 +23,11 @@ function typescriptValues(source: string): number[] {
 
 const oracleValues = (m: ModuleDecl): unknown[] => {
   const cpu = compileModule(m, { precision: 'f32' });
-  return ARGS.map((a) => cpu.fns['t']!(...a));
+  return ARGS.map((a) => (cpu.fns['fs']!([...a]) as number[])[0]);
 };
+
+const ENTRY =
+  '@fragment export function fs(uv: location<0, vec2>): vec4 { return vec4(t(uv.x, uv.y), 0., 0., 1.); }';
 
 const CASES: readonly (readonly [string, string])[] = [
   [
@@ -359,6 +362,95 @@ function g(p: P, v: f32 = w()): f32 { return p.a * 10 + v; }
 export function t(x: f32, y: f32): f32 { A = new P(); A.a = x; return g(A); }
 `,
   ],
+  [
+    'a parameter that hides the replaced module object',
+    `"use typeshade";
+class P { a: f32 = 1; b: f32 = 2; }
+function bump(p: P): f32 { p.a = p.a + 1; return p.a; }
+function f(p: P, v: f32): f32 { return p.a * v + p.b; }
+let A: P;
+function w(): f32 { A.a = 7; A = new P(); return 5; }
+function g(A: P, v: f32): f32 { return f(A, w()) + v; }
+export function t(x: f32, y: f32): f32 { A = new P(); const q = new P(); q.a = x; return g(q, y); }
+`,
+  ],
+  [
+    'a parameter that hides the written module object',
+    `"use typeshade";
+class P { a: f32 = 1; b: f32 = 2; }
+function bump(p: P): f32 { p.a = p.a + 1; return p.a; }
+function f(p: P, v: f32): f32 { return p.a * v + p.b; }
+let A: P;
+function w(): f32 { A.a = 7; return 5; }
+function g(A: P, v: f32): f32 { return f(A, w()) + v; }
+export function t(x: f32, y: f32): f32 { A = new P(); const q = new P(); q.a = x; return g(q, y) + A.a * 100; }
+`,
+  ],
+  [
+    'a new object from both branches, which is then written',
+    `"use typeshade";
+class P { a: f32 = 1; b: f32 = 2; }
+function bump(p: P): f32 { p.a = p.a + 1; return p.a; }
+function f(p: P, v: f32): f32 { return p.a * v + p.b; }
+let A: P;
+function w(v: f32): f32 { if (v > 0) { A = new P(); } else { A = new P(); A.a = 4; } A.b = 9; return 5; }
+export function t(x: f32, y: f32): f32 { A = new P(); A.a = x; return f(A, w(y)) + A.b * 100; }
+`,
+  ],
+  [
+    'a new object after a branch that returns',
+    `"use typeshade";
+class P { a: f32 = 1; b: f32 = 2; }
+function bump(p: P): f32 { p.a = p.a + 1; return p.a; }
+function f(p: P, v: f32): f32 { return p.a * v + p.b; }
+let A: P;
+function w(v: f32): f32 { if (v > 0) { return 3; } else { A = new P(); } A.b = 9; return 5; }
+export function t(x: f32, y: f32): f32 { A = new P(); A.a = x; return f(A, w(y)) + A.b * 100; }
+`,
+  ],
+  [
+    'a loop that replaces the object, which is then written',
+    `"use typeshade";
+class P { a: f32 = 1; b: f32 = 2; }
+function bump(p: P): f32 { p.a = p.a + 1; return p.a; }
+function f(p: P, v: f32): f32 { return p.a * v + p.b; }
+let A: P;
+function w(): f32 { for (let i = 0; i < 3; i++) { A = new P(); } A.b = 9; return 5; }
+export function t(x: f32, y: f32): f32 { A = new P(); A.a = x; return f(A, w()) + A.b * 100; }
+`,
+  ],
+  [
+    'an element that gets a new object, which is then written',
+    `"use typeshade";
+class P { a: f32 = 1; b: f32 = 2; }
+function bump(p: P): f32 { p.a = p.a + 1; return p.a; }
+function f(p: P, v: f32): f32 { return p.a * v + p.b; }
+function w(ps: array<P, 2>, i: i32): f32 { ps[i] = new P(); ps[i].a = 9; return 5; }
+export function t(x: f32, y: f32): f32 { let ps: array<P, 2> = [new P(), new P()]; ps[0].a = x; return f(ps[0], w(ps, 0)) + ps[0].a * 100; }
+`,
+  ],
+  [
+    'an object made of the reference, read after a later write',
+    `"use typeshade";
+class P { a: f32 = 1; b: f32 = 2; }
+function bump(p: P): f32 { p.a = p.a + 1; return p.a; }
+function f(p: P, v: f32): f32 { return p.a * v + p.b; }
+function touch(p: P): f32 { p.b = p.b + 1; return 5; }
+function mk(p: P, v: f32): P { const r = new P(); r.a = p.a * 10 + v; return r; }
+export function t(x: f32, y: f32): f32 { const q = new P(); q.a = x; const r = mk(q, touch(q)); const z = bump(q); return r.a + z * 100; }
+`,
+  ],
+  [
+    'an object made of the reference as an argument',
+    `"use typeshade";
+class P { a: f32 = 1; b: f32 = 2; }
+function bump(p: P): f32 { p.a = p.a + 1; return p.a; }
+function f(p: P, v: f32): f32 { return p.a * v + p.b; }
+function touch(p: P): f32 { p.b = p.b + 1; return 5; }
+function mk(p: P, v: f32): P { const r = new P(); r.a = p.a * 10 + v; return r; }
+export function t(x: f32, y: f32): f32 { const q = new P(); q.a = x; return f(mk(q, touch(q)), bump(q)); }
+`,
+  ],
 ];
 
 const REFUSED: readonly (readonly [string, string])[] = [
@@ -396,12 +488,45 @@ function w(v: f32): f32 { const r = reset(v); A.a = 9; return r; }
 export function t(x: f32, y: f32): f32 { A = new P(); A.a = x; return f(A, w(x)); }
 `,
   ],
+  [
+    'a break may keep the object',
+    `"use typeshade";
+class P { a: f32 = 1; b: f32 = 2; }
+function bump(p: P): f32 { p.a = p.a + 1; return p.a; }
+function f(p: P, v: f32): f32 { return p.a * v + p.b; }
+let A: P;
+function w(k: i32, v: f32): f32 { switch (k) { case 0: { if (v < 0) { break; } A = new P(); break; } default: { A = new P(); break; } } A.a = 9; return 5; }
+export function t(x: f32, y: f32): f32 { A = new P(); A.a = x; return f(A, w(0, y)); }
+`,
+  ],
+  [
+    'one branch changes the object and the other replaces it',
+    `"use typeshade";
+class P { a: f32 = 1; b: f32 = 2; }
+function bump(p: P): f32 { p.a = p.a + 1; return p.a; }
+function f(p: P, v: f32): f32 { return p.a * v + p.b; }
+let A: P;
+function w(v: f32): f32 { if (v > 0) { A.a = 7; } else { A = new P(); } return 5; }
+export function t(x: f32, y: f32): f32 { A = new P(); A.a = x; return f(A, w(y)) + A.a * 100; }
+`,
+  ],
+  [
+    'a loop may end before it replaces the object',
+    `"use typeshade";
+class P { a: f32 = 1; b: f32 = 2; }
+function bump(p: P): f32 { p.a = p.a + 1; return p.a; }
+function f(p: P, v: f32): f32 { return p.a * v + p.b; }
+let A: P;
+function w(v: f32): f32 { for (let i = 0; i < 3; i++) { if (v < 0) { break; } A = new P(); } A.a = 9; return 5; }
+export function t(x: f32, y: f32): f32 { A = new P(); A.a = x; return f(A, w(y)); }
+`,
+  ],
 ];
 
 describe('an object argument is a reference that a later argument may write (issue 2544)', () => {
   for (const [label, source] of CASES)
     it(`gives the TypeScript value on the oracle and at every level: ${label}`, () => {
-      const { result } = bothTake(source);
+      const { result } = bothTake(`${source}${ENTRY}\n`);
       const expected = typescriptValues(source);
       expect(oracleValues(result.module)).toEqual(expected);
       for (const level of ['O0', 'O1', 'O2'] as const)
