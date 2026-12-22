@@ -735,6 +735,39 @@ A built-in value's id (`"position"` in `builtin<"position">`) is a string, not a
 10. **The opened file.** The file is not a `"use typeshade"` file, so the plugin passes its requests to TypeScript. The `tsconfig.json` beside it gives it 0 diagnostics there on TypeScript 5 and 6, and its first line does so on TypeScript 5 without the `tsconfig.json` (item 1). The result depends on the environment. Measured: from this repository's root, `tsc` on the file gives 29 errors, because `@types/node` brings the `lib.es*` files in through `/// <reference lib>`; with `"types": []` it gives 0. The extension owes a test that measures the real inferred project, with the file at its installed path, and asserts 0 diagnostics. The risk is recorded: a TypeScript server that adds type packages to an inferred project can show errors in the file.
 11. **The Playground.** It registers `AMBIENT_LIB_FILE_TEXT` as a read-only model at a fixed uri and passes that uri as `ambientLibUri`. Monaco's TypeScript worker takes every model of the language `typescript` into its program. So the model is registered under another language id with TypeScript's highlighting, or the Playground turns off the built-in TypeScript worker, or the ambient declarations would be declared twice.
 
+**The text of the opened file (amendment 11).**
+
+12. **No diagnostic in the opened file (amendment 11).** The first line of `AMBIENT_LIB_FILE_TEXT` is `// @ts-nocheck`, and the `no-default-lib` line follows it. Reason: the `tsconfig.json` of item 1 protects the file only where it lies beside the file. The owner opened the file without it on 2026-12-22 and saw `Pick`, `Record` and `length` as duplicate identifiers, `length` against `lib.dom.d.ts`.
+    - Measured on 2026-12-22 with TypeScript 6.0.3, as an editor reads one open file with the default library: 16 diagnostics in the file without the line, 0 with it. The line does not turn off the checks of an author's file: a program that reads the library still refuses a component out of range, a mix of the two letter families, and a vector of another element or width.
+    - `SHADE_DTS` and `dist/shade.d.ts` do not get the line. The `tsconfig.json` of item 1 stays, because it also stops the default library's declarations from merging with the file's.
+    - A test opens the file alone with the default library and expects 0 diagnostics.
+13. **The swizzles are one type (amendment 11).** Today each of the 15 vector interfaces lists each pick of one to four letters, 4,900 lines in all. One helper type states the rule:
+
+    ```ts
+    type Swizzle<L extends string, V2, V3, V4> = { [K in `${L}${L}`]: V2 } & {
+      [K in `${L}${L}${L}`]: V3
+    } & { [K in `${L}${L}${L}${L}`]: V4 }
+
+    interface vec3
+      extends Swizzle<'x' | 'y' | 'z', vec2, vec3, vec4>, Swizzle<'r' | 'g' | 'b', vec2, vec3, vec4> {
+      readonly [vecTag]: readonly ['f32', 3]
+      [index: number]: f32
+      x: f32
+      y: f32
+      z: f32
+      r: f32
+      g: f32
+      b: f32
+    }
+    ```
+
+    - The single letters stay written out, so F12 and the hover of `v.x` do not change.
+    - The set of names and their types does not change. Measured with a prototype on 2026-12-22, on TypeScript 5.6.3 and 6.0.3: the same programs pass and fail, and completion after `a.` on a `vec3` gives 240 entries before and after.
+    - The file goes from 20,517 lines (869,194 bytes) to 15,725 lines (804,166 bytes), and from 78,337 to 66,818 bytes after gzip -9. About 13,500 of the lines left are comments: the TSDoc and the specification's text that OD-20 asks for.
+    - The hover of `v.xy` changes from `(property) vec3.xy: vec2` to `(property) xy: vec2` in TypeScript's own text. The renderer of D2 can keep the name of the vector, and the implementation reports the text it gives.
+    - TypeScript gives no declaration for a member of a mapped type, so F12 on `v.xy` would open nothing. `getDefinition` returns the declaration of the vector interface there. A test holds it for each element kind.
+    - `Swizzle` is a helper of the library, as `VecElemOf` is. It is not a name that an author is offered: completion leaves it out.
+
 **Why this design.** It uses the host option of change 0143 that every host already has, it adds one constant and no host option, and the file that F12 opens is the library the service checks with. These were considered and not chosen:
 
 - **Default `ambientLibUri` to `AMBIENT_LIB_URI` (`typeshade:shade.d.ts`) in the service.** Not chosen. Visual Studio Code cannot open a `typeshade:` uri without a provider, and the desktop TypeScript server opens files by path.
@@ -1205,6 +1238,8 @@ Amendments 3 and 4 had no independent review before review 3.
 **Amendment 9.** 2026-12-21. vscode-typeshade measured the two candidates of Go to definition item 9 in VS Code for the Web (vscode-typeshade#72, head `5fe4c38`). Candidate (a) failed, and candidate (b) worked. The orchestrating session chose (b), as item 9 said it would once the measurement was done. It changed item 9, the open item of the Configuration and validation record and the work owed by vscode-typeshade. No export, name or rule changes.
 
 **Amendment 10.** 2026-12-21. It recorded the delivery of batches 1 (#2391) and 2 (#2406) in the Configuration and validation record, and their deviations in Deviations, with a disposition for each. It took no new design decision. Deviation 16 records the cost of the first completion as a cost of D6.
+
+**Amendment 11.** 2026-12-22. The owner opened the file and reported two defects: "Pick, Record 같은게 오류나있고, 특히 원소들 xx, xy 이런거 너무 길게 모든 타입마다 쭉 나열되어있어서 엄청나게 기네" (English: "things like `Pick` and `Record` show errors, and the components such as `xx` and `xy` are listed at length for every type, so it is enormously long"). The orchestrating session measured both, and showed the owner the two fixes, the changed hover of `v.xy` and the length that stays. The owner approved the fixes and their order after #2367 on the same day: "네 추천대로 진행해주세요" (English: "Yes, please go ahead as recommended"). It added items 12 and 13 to Go to definition. No rule, export or author-facing name changes.
 
 ### Approval and plan record
 
