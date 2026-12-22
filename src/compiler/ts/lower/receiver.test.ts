@@ -139,8 +139,51 @@ export function f(x: f32): f32 {
     );
   });
 
+  it('keep the refusal of a function that the receiver is the first to call', () => {
+    bothRefuse(
+      `"use typeshade";
+interface G { g: (a: f32) => f32 }
+function scaled(k: f32): G { return { g: (a: f32) => a * k }; }
+export function f(x: f32): f32 { return scaled(late(x)).g(2.); }
+function late(a: f32) { if (a) { return 1.; } return a; }`,
+      'TS8003',
+      'if condition must be bool, got f32.',
+    );
+  });
+
+  it('name the edit of a quotient in the receiver that its uses allow', () => {
+    const refusal = (edits: string): string =>
+      '"1 | 2" is an integer by its bit operator, and no operand of "(1 | 2) / 2" has a declared ' +
+      `type, so the "/" does not say which division it is. Write ${edits} around "1 | 2" to ` +
+      'choose the division.';
+    bothRefuse(
+      `"use typeshade";
+export function f(): f32 {
+  const k = (1 | 2) / 2;
+  const a: i32 = k;
+  const c: f32 = k;
+  return vec3((1 | 2) / 2).x;
+}`,
+      'TS8003',
+      [refusal('i32(…) or f32(…)'), refusal('f32(…)')],
+    );
+  });
+
   it('are none for a chain that both halves take', () => {
     const { result } = bothTake(CHAINS['method calls']!(12));
     expect(result.wgsl?.match(/P_add\(/g)?.length).toBeGreaterThanOrEqual(12);
+  });
+});
+
+describe('the effect of a receiver', () => {
+  it('happens once when the receiver gives a value for an absent one', () => {
+    const { result } = bothTake(
+      `"use typeshade";
+let count: f32 = 0.;
+function tick(): vec3 | undefined { count += 1.; return count > 1. ? vec3(count) : undefined; }
+export function f(v: vec3): f32 { return (tick() ?? v).x + count; }`,
+    );
+    expect(result.wgsl?.match(/= tick\(\)|^\s*tick\(\)/gm)).toHaveLength(1);
+    expect(result.eval?.('f', [[5, 6, 7]])).toBe(6);
   });
 });
