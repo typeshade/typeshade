@@ -59,7 +59,7 @@ export function t(x: f32, y: f32): f32 { const q = new P(); q.a = x; const r: P 
 `,
   ],
   [
-    'a module object that a function writes by its name',
+    'a neighbour that was right: a module object that a function writes by its name',
     `"use typeshade";
 class P { a: f32 = 1; b: f32 = 2; }
 function bump(p: P): f32 { p.a = p.a + 1; return p.a; }
