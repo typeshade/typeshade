@@ -6,10 +6,10 @@ import { eachExpr } from '../../core/ir/visit.js';
 import { isAtomicIntrinsic } from '../../core/intrinsics.js';
 import { callWrites, fnWrites, type FnWrites } from '../../core/passes/effects.js';
 import { namesVisibleIn } from '../../core/passes/fresh-names.js';
-import { collectLocals } from '../../core/passes/opt/expr-utils.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { diagnosticAtSpan } from './diagnostic.js';
 import { TS_CODES } from './codes.js';
+import { namesOfItsOwn } from './sequence/own-names.js';
 import { isOrderedSelect, stripOrdered } from './sequence/ordered-select.js';
 
 type Call = Extract<Expr, { op: 'call' }>;
@@ -44,8 +44,7 @@ export function sequenceEffects(
   const writes = fnWrites(m);
   const byName = new Map(m.funcs.map((f) => [f.name, f]));
   for (const f of m.funcs) {
-    const locals = new Set<string>(f.params.filter((p) => p.mode !== 'inout').map((p) => p.name));
-    collectLocals(f.body, locals);
+    const locals = namesOfItsOwn(f, m);
     const fn: Fn = {
       writes,
       byName,

@@ -31,8 +31,14 @@ export function optionalHelper(
   return { op: 'call', type: decl.ret, fn: name, args: [...inputs], declRef: decl };
 }
 
-export function helpersCalledBy(funcs: readonly FuncDecl[]): FuncDecl[] {
+type Named = { readonly name: string } | { readonly decl: { readonly name: string } };
+
+export function helpersCalledBy(
+  funcs: readonly FuncDecl[],
+  declared: readonly (readonly Named[])[],
+): FuncDecl[] {
   const taken = new Set(funcs.map((f) => f.name));
+  for (const d of declared.flat()) taken.add('decl' in d ? d.decl.name : d.name);
   const used = new Map<FuncDecl, FuncDecl>();
   const emitted = (helper: FuncDecl): FuncDecl => {
     let decl = used.get(helper);

@@ -1,6 +1,6 @@
 import ts from 'typescript';
 import { describe, expect, it } from 'bun:test';
-import { bothTake } from '../../../testing/both-halves.js';
+import { bothRefuse, bothTake } from '../../../testing/both-halves.js';
 import { glslEs300Backend } from '../../../core/backends/glsl.js';
 import { emitModule, wgslBackend } from '../../../core/backends/wgsl.js';
 import { emitModuleLowered } from '../../../core/emit.js';
@@ -138,6 +138,51 @@ function d(i: f32, v: f32 = B): f32 { return v + i; }
 function g(B?: f32): f32 { return d(1, B); }
 export function t(x: f32, y: f32): f32 { B = 5; return g() + g(x) * 10; }`,
   ],
+  [
+    'a default read before a call that writes the variable',
+    `"use typeshade";
+let B: f32 = 5;
+function w(): f32 { B = B + 1; return 2; }
+function d(v: f32 = B): f32 { return v; }
+function g(B: f32): f32 { return d() + w() * 100 + d() * 1000 + B; }
+export function t(x: f32, y: f32): f32 { B = 5; return g(x); }`,
+  ],
+  [
+    'defaults around an argument that writes the variable',
+    `"use typeshade";
+let B: f32 = 5;
+function w(): f32 { B = B + 1; return 2; }
+function d(u: f32, v: f32 = B): f32 { return u + v; }
+function g(B: f32): f32 { return d(1) * 1000 + d(w()) + d(1) * 10 + B; }
+export function t(x: f32, y: f32): f32 { B = 5; return g(x); }`,
+  ],
+  [
+    'a module variable that has the name of the reader',
+    `"use typeshade";
+let B: f32 = 5;
+let d_default_v: f32 = 4;
+function d(i: f32, v: f32 = B): f32 { return v + i; }
+function g(B: f32): f32 { return d(1) + B * 10 + d_default_v; }
+export function t(x: f32, y: f32): f32 { B = 5; d_default_v = 4; return g(x); }`,
+  ],
+  [
+    'a module constant that has the name of the reader',
+    `"use typeshade";
+let B: f32 = 5;
+const d_default_v: f32 = 4;
+function d(i: f32, v: f32 = B): f32 { return v + i; }
+function g(B: f32): f32 { return d(1) + B * 10 + d_default_v; }
+export function t(x: f32, y: f32): f32 { B = 5; return g(x); }`,
+  ],
+  [
+    'a class that has the name of the reader',
+    `"use typeshade";
+let B: f32 = 5;
+class d_default_v { s: f32 = 4; }
+function d(i: f32, v: f32 = B): f32 { return v + i; }
+function g(B: f32): f32 { const c = new d_default_v(); return d(1) + B * 10 + c.s; }
+export function t(x: f32, y: f32): f32 { B = 5; return g(x); }`,
+  ],
 ];
 
 describe('a default value reads the module variable that a parameter of the caller hides (issue 2586)', () => {
@@ -164,6 +209,23 @@ export function t(x: f32, y: f32): f32 { return g([x, y, 3, 4]); }
     const cpu = compileModule(result.module, { precision: 'f32' });
     cpu.setBinding('B', [1.5, -2, 3, 8]);
     expect(cpu.fns['t']!(3, -1.5)).toBe(-16);
+  });
+
+  it('refuses a hidden object that the function writes', () => {
+    bothRefuse(
+      `"use typeshade";
+let A: array<f32, 2> = [1, 2];
+function d(v: array<f32, 2> = A): f32 { v[0] += 1; return v[0]; }
+function g(A: f32): f32 { return d() + d() * 10 + A * 100; }
+export function t(x: f32, y: f32): f32 { A = [5, 2]; return g(x) + A[0] * 1000; }`,
+      'TS8099',
+      [1, 2].map(
+        () =>
+          '"d" writes the object that "v" takes by default, and a parameter of this function has ' +
+          'the name of that object: not supported yet (change 0142). Rename the parameter of this ' +
+          'function, or pass "v" in the call.',
+      ),
+    );
   });
 
   it('writes the default in place where nothing hides the name', () => {
