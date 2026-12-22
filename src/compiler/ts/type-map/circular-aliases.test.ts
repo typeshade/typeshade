@@ -51,6 +51,14 @@ describe('a type alias that is defined in terms of itself is one refusal, at its
     bothRefuse(`${USE}type P = P | f32;\n${code}`, 'TS8002', circle('P', 'P'));
   });
 
+  it('leaves an argument of an alias that takes none to TypeScript', () => {
+    const { compiler, editor } = bothHalves(
+      `${USE}type A = f32;\ntype P = A<P> | f32;${reads('f32')}`,
+    );
+    expect(compiler).toEqual([]);
+    expect(editor).toEqual([`typescript 2315: Type 'A' is not generic.`]);
+  });
+
   it('says each circle once', () => {
     bothRefuse(`${USE}type P = P | f32;\ntype Q = Q | i32;${reads('P | Q')}`, 'TS8002', [
       circle('P', 'P'),
@@ -86,6 +94,21 @@ describe('a recursion that is not circular keeps its reading', () => {
     'type P = { a: f32; f: (p: P) => f32 };',
   ])('takes %s', (aliases) => {
     bothTake(`${USE}${aliases}${reads('P')}`);
+  });
+
+  it.each(['type P = C<P> | f32;', 'type P = C<P>;', 'type P = C<P[]>;'])(
+    'takes %s through the argument of a generic class, where nothing has the type',
+    (alias) => {
+      bothTake(`${USE}class C<T> { c: T; }\n${alias}${reads('f32')}`);
+    },
+  );
+
+  it('refuses a value of an alias that is a class of itself', () => {
+    bothRefuse(
+      `${USE}class C<T> { c: T; }\ntype P = C<P>;${reads('P')}`,
+      'TS8002',
+      circle('P', 'P'),
+    );
   });
 
   it('takes a union that names one alias twice', () => {
@@ -125,6 +148,9 @@ const FORMS = [
   'Id<Q[]>',
   'C<P>',
   'C<Q> | P',
+  'F<P> | f32',
+  'F<Q>',
+  'Q<f32> | f32',
 ];
 
 describe("the circles are TypeScript's own", () => {
@@ -150,7 +176,7 @@ describe("the circles are TypeScript's own", () => {
           .join('\n'),
     );
     const common =
-      'export {};\ninterface O { o: f32 }\ninterface C<T> { c: T }\ntype Id<T> = T;\ntype Box<T> = { b: T };\n';
+      'export {};\ninterface O { o: f32 }\ninterface C<T> { c: T }\ntype Id<T> = T;\ntype Box<T> = { b: T };\ntype F = f32;\n';
     for (const [i, p] of FORMS.entries())
       for (const [j, q] of FORMS.entries())
         add(`/${i}-${j}.ts`, `${common}type P = ${p};\ntype Q = ${q};`);

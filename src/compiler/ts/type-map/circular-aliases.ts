@@ -25,7 +25,7 @@ function aliasDeclarationsOf(
 
 function aliasNeedsFirst(
   declaration: ts.TypeAliasDeclaration,
-  isAlias: (name: string) => boolean,
+  aliases: ReadonlyMap<string, ts.TypeAliasDeclaration>,
 ): Needs {
   const parameters = new Set((declaration.typeParameters ?? []).map((p) => p.name.text));
   const out = new Map<string, ts.TypeReferenceNode>();
@@ -36,9 +36,11 @@ function aliasNeedsFirst(
       pending.push(...[...at.types].reverse());
     else if (ts.isTypeReferenceNode(at) && ts.isIdentifier(at.typeName)) {
       const name = at.typeName.text;
-      if (parameters.has(name) || !isAlias(name)) continue;
+      const named = parameters.has(name) ? undefined : aliases.get(name);
+      if (named === undefined) continue;
       if (!out.has(name)) out.set(name, at);
-      pending.push(...[...(at.typeArguments ?? [])].reverse());
+      if (named.typeParameters !== undefined)
+        pending.push(...[...(at.typeArguments ?? [])].reverse());
     }
   }
   return out;
@@ -97,7 +99,7 @@ export function aliasCirclesOf(sourceFile: ts.SourceFile): readonly AliasCircle[
   const aliases = new Map(
     [...declarations].map(([name, declaration]) => [
       name,
-      aliasNeedsFirst(declaration, (n) => declarations.has(n)),
+      aliasNeedsFirst(declaration, declarations),
     ]),
   );
   const neededBy = neededByOf(aliases);

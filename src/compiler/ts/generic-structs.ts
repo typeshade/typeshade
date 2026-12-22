@@ -240,6 +240,8 @@ export function genericStructName(
   name: string | undefined,
   typeArguments: readonly ts.TypeNode[] | undefined,
   sourceFile: ts.SourceFile,
+  mapArgument: (node: ts.TypeNode) => ShaderType | undefined = (node) =>
+    mapTsTypeToShaderType(node, sourceFile, undefined),
 ): string | undefined {
   if (name === undefined) return undefined;
   const generics = classesOf(sourceFile);
@@ -249,7 +251,7 @@ export function genericStructName(
   if (read === undefined) return undefined;
   const bound: ShaderType[] = [];
   for (const node of read) {
-    const mapped = mapTsTypeToShaderType(node, sourceFile, undefined);
+    const mapped = mapArgument(node);
     if (!mapped) return undefined;
     bound.push(mapped);
   }
