@@ -128,6 +128,32 @@ function g(): void { const n = 12; ${refilled('n')} }
     }
   });
 
+  it('keeps the sentence of an imported file out of the open one', () => {
+    const service = createTypeshadeLanguageService();
+    service.openDocument(
+      'file:///lib.shade.ts',
+      `"use typeshade";
+export function h(): void {
+  const L = 4;
+  const x = new Float32Array(L).fill(1.).fill(1.);
+}
+`,
+    );
+    const open = 'file:///open.shade.ts';
+    service.openDocument(
+      open,
+      `"use typeshade";
+import { h } from "./lib.shade.ts";
+function f(): void { h(); const K = 6;
+  const a = new Float32Array(K).fill(1.).fill(1.);
+}
+`,
+    );
+    const messages = service.getDiagnostics(open).map((d) => d.message);
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toContain('"new Float32Array(K).fill(1.).fill(1.)"');
+  });
+
   it('keeps the TypeScript error of a length that is no number', () => {
     const { editor } = bothHalves(
       inFunction('const xs = new Float32Array(yes);\n  return xs[i];', 'const yes = true;'),

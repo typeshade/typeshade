@@ -159,7 +159,8 @@ export function planInsertions(text: string, fileName: string, imports?: ImportH
     lowered.get(`${node.getStart(sf)}:${node.getWidth(sf)}`) ?? undefined;
   const declaredType = (name: ts.Node): ShaderType | undefined =>
     byNameStart.get(name.getStart(sf)) ?? fieldTypes.get(name.getStart(sf));
-  out.push(...lengthInsertions(sf, analysis.diagnostics, typeOf, declaredType));
+  const sentences = analysis.diagnostics.filter((d) => d.fileName === sf.fileName);
+  out.push(...lengthInsertions(sf, sentences, typeOf, declaredType));
   for (const call of reduceCandidates(sf)) {
     const type = typeOf(call);
     const spelled = type === undefined ? undefined : memberSpelling(type);
