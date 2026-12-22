@@ -19,7 +19,6 @@ import { unknownNameSentence } from './unknown-names.js';
 import type {
   ImportHooks,
   LinkedFile,
-  MappedSpan,
   LinkedProgram,
   SilencedUse,
   LinkRoot,
@@ -30,6 +29,7 @@ import type {
 } from './link/types.js';
 import { stemOf, shownPath } from './link/generated-names.js';
 import { clashSite } from './link/clash-site.js';
+import { spanMap } from './link/span-map.js';
 import { suggestedFile } from './link/suggested-file.js';
 import {
   topStatementOf,
@@ -1069,40 +1069,10 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
     write(`${item.text}\n`, entry, { start: item.at.getStart(entry.sf), end: item.at.getEnd() });
   }
 
-  const pieceAt = (offset: number): Piece | undefined => {
-    let lo = 0;
-    let hi = pieces.length - 1;
-    while (lo <= hi) {
-      const mid = (lo + hi) >> 1;
-      const p = pieces[mid]!;
-      if (offset < p.at) hi = mid - 1;
-      else if (offset >= p.at + p.length) lo = mid + 1;
-      else return p;
-    }
-    return undefined;
-  };
   const linkedOf = new Map<ProgramFile, LinkedFile>();
   const all = linkedFiles(keptFiles);
   for (const [i, f] of order.entries()) linkedOf.set(f, all[i]!);
-  const map = (start: number, end: number): MappedSpan | undefined => {
-    const first = pieceAt(start) ?? pieceAt(start - 1);
-    if (first === undefined || first.file === undefined) return undefined;
-    const from =
-      first.anchor !== undefined
-        ? first.anchor.start
-        : first.from + Math.min(start - first.at, first.length);
-    const endOf = (p: Piece, offset: number): number =>
-      p.anchor !== undefined ? p.anchor.end : p.from + Math.min(offset - p.at, p.length);
-    let to = from;
-    if (end > start) {
-      const last = pieceAt(end - 1);
-      to =
-        last !== undefined && last.file === first.file
-          ? endOf(last, end)
-          : endOf(first, first.at + first.length);
-    }
-    return { file: linkedOf.get(first.file)!, start: from, end: Math.max(from, to) };
-  };
+  const map = spanMap(pieces, linkedOf);
 
   diagnostics.sort((a, b) => +(b.code === TS_CODES.IMPORT) - +(a.code === TS_CODES.IMPORT));
 
