@@ -239,6 +239,7 @@ import {
   type BoundForm,
 } from '../src/testing/const-bind-sources.js';
 import { compactJobs } from './compile-gate-compact.js';
+import { MODULE_OBJECT_NAME_SOURCES } from './compile-gate-module-object-names.js';
 import { rhiConformanceBundle, rhiConformanceVerdicts } from './rhi-conformance-arm.js';
 import type { RhiConformanceReport } from './rhi-conformance-page.js';
 
@@ -1409,6 +1410,14 @@ const HELPER_NAME_EXAMPLES = HELPER_NAME_SOURCES.map(({ id, source }) => {
   return { id, module: c.module, renderable: true };
 });
 
+/** The programs where a parameter has the name of a module object (#2628), judged as examples are. */
+const MODULE_OBJECT_NAME_EXAMPLES = MODULE_OBJECT_NAME_SOURCES.map(({ id, source }) => {
+  const c = compile(source);
+  const errors = c.diagnostics.filter((d) => d.category === 'error');
+  if (errors.length > 0) throw new Error(`${id} does not compile: ${errors[0]!.message}`);
+  return { id, module: c.module, renderable: true };
+});
+
 /** The shadowed-call programs, judged as examples are. */
 const SHADOWED_CALL_EXAMPLES = SHADOWED_CALL_SOURCES.map(({ id, source }) => {
   const c = compile(source);
@@ -2436,6 +2445,7 @@ function readableJobs(): Job[] {
     ...ENTRY_WRAPPER_EXAMPLES,
     ...MOVED_LOCAL_EXAMPLES,
     ...ENDLESS_LOOP_EXAMPLES,
+    ...MODULE_OBJECT_NAME_EXAMPLES,
     ...SHADOWED_CALL_EXAMPLES,
     ...TEMPORARY_NAME_EXAMPLES,
     ...HELPER_NAME_EXAMPLES,

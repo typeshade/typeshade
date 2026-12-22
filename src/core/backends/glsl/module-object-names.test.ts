@@ -1,5 +1,6 @@
 import ts from 'typescript';
 import { describe, expect, it } from 'bun:test';
+import { MODULE_OBJECT_NAME_SOURCES } from '../../../../scripts/compile-gate-module-object-names.js';
 import { bothTake } from '../../../testing/both-halves.js';
 import type { EmitPlugin } from '../../emit.js';
 import type { ModuleDecl } from '../../ir/index.js';
@@ -204,6 +205,13 @@ describe('a parameter or a local that has the name of a module object on GLSL ES
       emitGlslModule(result.module, 'fragment', { plugins: [capture] });
       expect(oracleValues(glsl!)).toEqual(expected);
     });
+
+  it('frees the name of an override, which GLSL writes as a macro', () => {
+    const { result } = bothTake(MODULE_OBJECT_NAME_SOURCES[0]!.source);
+    const code = emitGlslModule(result.module, 'fragment');
+    expect(code).toContain('#define K 7.0');
+    expect(code).toContain('float h(float K_, int n)');
+  });
 
   it('leaves the names of a module whose parameters hide nothing', () => {
     const { result } = bothTake(`"use typeshade";

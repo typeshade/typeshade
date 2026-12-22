@@ -16,7 +16,7 @@ function read(e: Expr, scope: Scope): Expr {
 
 function renameIn(f: FuncDecl, fresh: (name: string) => string | undefined): FuncDecl {
   const declare = (name: string, scope: Scope): string => {
-    const free = fresh(name) ?? name;
+    const free = scope.get(name) === name ? name : (fresh(name) ?? name);
     scope.set(name, free);
     return free;
   };
@@ -74,7 +74,7 @@ function renameIn(f: FuncDecl, fresh: (name: string) => string | undefined): Fun
 export function freeModuleObjectNames(authored: ModuleDecl, plan: SpellingPlan): ModuleDecl {
   const m = autoVars(authored);
   const objects = new Set([
-    ...[...m.bindings, ...(m.vars ?? [])].map((o) => o.name),
+    ...[...m.bindings, ...(m.vars ?? []), ...(m.overrides ?? [])].map((o) => o.name),
     ...looseFieldNames(m),
   ]);
   const taken = new Set([...namesInModule(m), ...plannedNames(plan.glsl)]);

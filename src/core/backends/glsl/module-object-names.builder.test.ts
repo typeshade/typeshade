@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import type { EmitPlugin } from '../../emit.js';
 import {
+  builtin,
   f32,
   f32T,
   fn,
@@ -12,6 +13,7 @@ import {
   Return,
   Var,
   vec4,
+  vec4fT,
 } from '../../ir/index.js';
 import { compileModule } from '../../oracle.js';
 import { hostBlock, hostUniform } from '../../sot.js';
@@ -151,6 +153,21 @@ describe('a builder module on GLSL ES 3.00 (issue 2628)', () => {
       return own;
     });
     const m = module({ uses: [gain], funcs: [h, entry(() => h(f32(3)))] });
+    expect(() => emitGlslModule(m, 'fragment')).toThrow('SD0112');
+  });
+
+  it('still refuses a local that has the name of an entry parameter', () => {
+    const main = fn(
+      'fs_main',
+      { gain: builtin('position', vec4fT) },
+      (p) => {
+        const own = Var('gain', p.gain.x);
+        own.assign(own.add(1));
+        return vec4(own, 0, 0, 1);
+      },
+      { stage: 'fragment', retAttr: '@location(0)' },
+    );
+    const m = module({ uses: [gain], funcs: [main] });
     expect(() => emitGlslModule(m, 'fragment')).toThrow('SD0112');
   });
 
