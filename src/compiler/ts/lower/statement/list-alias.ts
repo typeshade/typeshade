@@ -4,7 +4,7 @@ import { typeKey } from '../../../../core/ir/types.js';
 import { TS_CODES } from '../../codes.js';
 import { irNameOf, type LoweringScope } from '../../context.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
-import { callGivesNewObject, isObjectType } from '../../new-object.js';
+import { callGivesNewObject, isAbsent, isObjectType } from '../../new-object.js';
 import { bare, rootOf } from '../../object-reference/places.js';
 import { membersNamed } from '../../source-types.js';
 import { pushDiag } from '../push-diag.js';
@@ -24,9 +24,6 @@ function leavesOf(list: ts.Expression, copied?: ts.Expression): readonly Leaf[] 
     return [...leavesOf(x.left, copied ?? x), ...leavesOf(x.right, copied ?? x)];
   return [{ at: x, copied: copied ?? x }];
 }
-
-const isAbsent = (e: ts.Expression): boolean =>
-  e.kind === ts.SyntaxKind.NullKeyword || (ts.isIdentifier(e) && e.text === 'undefined');
 
 function isStoredPlace(e: ts.Expression, sourceFile: ts.SourceFile): boolean {
   if (ts.isIdentifier(e)) return true;

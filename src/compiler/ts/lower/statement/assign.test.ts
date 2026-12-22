@@ -96,7 +96,7 @@ const HOLDS_LIST =
   'const maybe = (): f32 | undefined => 7.; const held = new Held(); ' +
   'const opt = (): array<f32, 2> | undefined => [3., 4.]; ' +
   'const named = (): array<f32, 2> | undefined => ga; ' +
-  'const none = (): array<f32, 2> | undefined => undefined; ';
+  'const none = (): array<f32, 2> | undefined => { if (n > 9.) { return [5., 6.]; } return undefined; }; ';
 
 const listProgram = (body: string): string =>
   `"use typeshade"\n${COUNTING}\nlet gz: array<f32, 2> = [1., 2.];\nclass Held { k: f32 = 0.; get now(): array<f32, 2> { return ga; } }\nclass Two { a: array<f32, 2> = [3., 4.]; b: array<f32, 2> = [5., 6.]; }\n@fragment export function fs(): vec4 { ` +

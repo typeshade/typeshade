@@ -52,8 +52,11 @@ export function callGivesNewObject(
 
 function makesNewObject(fn: ts.FunctionLikeDeclaration, sourceFile: ts.SourceFile): boolean {
   if (fn.body === undefined || ts.isBlock(fn.body)) return returnsNew(fn, sourceFile);
-  return newObject(fn.body, new Reader(sourceFile));
+  return isAbsent(bare(fn.body)) || newObject(fn.body, new Reader(sourceFile));
 }
+
+export const isAbsent = (e: ts.Expression): boolean =>
+  e.kind === ts.SyntaxKind.NullKeyword || (ts.isIdentifier(e) && e.text === 'undefined');
 
 export function isObjectType(t: ShaderType): boolean {
   const inner = optionalInner(t);
@@ -70,11 +73,7 @@ export function newObject(e: ts.Expression, reader: Reader): boolean {
   if (ts.isConditionalExpression(x)) {
     const arm = (a: ts.Expression): boolean => {
       const v = bare(a);
-      return (
-        v.kind === ts.SyntaxKind.NullKeyword ||
-        (ts.isIdentifier(v) && v.text === 'undefined') ||
-        newObject(v, reader)
-      );
+      return isAbsent(v) || newObject(v, reader);
     };
     return arm(x.whenTrue) && arm(x.whenFalse);
   }
@@ -177,7 +176,8 @@ function returnsNew(fn: ts.FunctionLikeDeclaration, sourceFile: ts.SourceFile): 
     if (!ts.isReturnStatement(n) || n.expression === undefined) return;
     returns++;
     const v = bare(n.expression);
-    every &&= newObject(v, reader) || (ts.isIdentifier(v) && builtLocal(v, fn, reader));
+    every &&=
+      isAbsent(v) || newObject(v, reader) || (ts.isIdentifier(v) && builtLocal(v, fn, reader));
   });
   NEW.set(fn, every && returns > 0);
   return every && returns > 0;
