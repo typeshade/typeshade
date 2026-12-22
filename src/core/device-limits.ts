@@ -29,13 +29,10 @@ export function isMinimumLimit(name: string): boolean {
   return name.startsWith('min');
 }
 
-/** Refuse a value `createRuntime({ limits })` names that WebGPU cannot take (change 0051, R1).
+/** Refuse a value `createDevice({ limits })` names that WebGPU cannot take (change 0051, R1).
  *  Throws a `TypeError` that names the limit and the value. `who` is the call that names the
  *  limits: `configure({ limits })` for the call layer (change 0051, C1). */
-export function checkLimitValues(
-  limits: Readonly<Record<string, number>>,
-  who = 'createRuntime({ limits })',
-): void {
+export function checkLimitValues(limits: Readonly<Record<string, number>>, who: string): void {
   for (const name of Object.keys(limits)) {
     const value = limits[name]!;
     if (!Number.isInteger(value) || value < 0)
