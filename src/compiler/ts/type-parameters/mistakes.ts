@@ -1,50 +1,133 @@
 import ts from 'typescript';
 import { TS_CODES, type TsCode } from '../codes.js';
 import { makeDiagnostic, type TsCompilerDiagnostic } from '../diagnostic.js';
-import {
-  givesNoMembers,
-  isCircular,
-  leadsTo,
-  parameterText,
-  withoutParameters,
-} from './constraints.js';
 import { writtenText } from '../written-context.js';
-import { memberReadsOf } from './member-reads.js';
-import { structWith } from './struct-with.js';
+import { constraintsIn, type Constraints } from './constraints.js';
+import { memberReadsIn, narrowedIn } from './member-reads.js';
+import { constraintToWrite, withoutTheCircle } from './remedy.js';
+import { scopesOf, type Scopes } from './scopes.js';
+
+type Parameter = ts.TypeParameterDeclaration;
 
 export interface TypeParameterMistake {
   readonly at: ts.Node;
   readonly also: readonly ts.Node[];
   readonly code: TsCode;
-  readonly message: string;
+  readonly message: () => string;
 }
 
-const typeParametersOf = (sourceFile: ts.SourceFile): ts.TypeParameterDeclaration[] => {
-  const out: ts.TypeParameterDeclaration[] = [];
+function typeParametersIn(sourceFile: ts.SourceFile): readonly Parameter[] {
+  const out: Parameter[] = [];
   const visit = (at: ts.Node): void => {
-    if (
-      ts.isTypeParameterDeclaration(at) &&
-      (ts.isFunctionLike(at.parent) || ts.isClassLike(at.parent))
-    )
-      out.push(at);
+    const holds = ts.isFunctionLike(at.parent) || ts.isClassLike(at.parent);
+    if (ts.isTypeParameterDeclaration(at) && holds) out.push(at);
     ts.forEachChild(at, visit);
   };
-  visit(sourceFile);
+  ts.forEachChild(sourceFile, visit);
   return out;
-};
-
-const MISTAKES = new WeakMap<ts.SourceFile, readonly TypeParameterMistake[]>();
-
-export function typeParameterMistakes(sourceFile: ts.SourceFile): readonly TypeParameterMistake[] {
-  const known = MISTAKES.get(sourceFile) ?? mistakesIn(sourceFile);
-  MISTAKES.set(sourceFile, known);
-  return known;
 }
 
-const SAID_OF_A_READ: ReadonlySet<string | undefined> = new Set([
-  TS_CODES.UNKNOWN_NAME,
-  TS_CODES.CLASS_MEMBER,
-]);
+function readsIn(
+  sourceFile: ts.SourceFile,
+  scopes: Scopes,
+  { parameterNamed, givesNoMembers }: Constraints,
+): ReadonlyMap<Parameter, readonly ts.Identifier[]> {
+  const out = new Map<Parameter, ts.Identifier[]>();
+  const isNarrowed = narrowedIn();
+  for (const { of, member } of memberReadsIn(sourceFile, scopes)) {
+    const parameter = parameterNamed(of.type);
+    if (parameter === undefined || !givesNoMembers(parameter) || isNarrowed(of)) continue;
+    const reads = out.get(parameter) ?? [];
+    out.set(parameter, reads);
+    reads.push(member);
+  }
+  return out;
+}
+
+export function typeParameterMistakes(
+  sourceFile: ts.SourceFile,
+  trustsImports = false,
+): readonly TypeParameterMistake[] {
+  const parameters = typeParametersIn(sourceFile);
+  if (parameters.length === 0) return [];
+  const scopes = scopesOf(sourceFile);
+  const constraints = constraintsIn(scopes, trustsImports);
+  const { leadsTo, isCircular } = constraints;
+  const reads = readsIn(sourceFile, scopes, constraints);
+
+  const out: TypeParameterMistake[] = [];
+  const told = new Set<Parameter>();
+  for (const parameter of parameters) {
+    if (told.has(parameter) || !isCircular(parameter)) continue;
+    const around = new Set([parameter]);
+    for (const of of around) for (const p of parameters) if (leadsTo(p).includes(of)) around.add(p);
+    around.forEach((p) => told.add(p));
+    out.push({
+      at: parameter.constraint!,
+      also: [...around].flatMap((p) => [
+        ...(p !== parameter && isCircular(p) ? [p.constraint!] : []),
+        ...(reads.get(p) ?? []),
+      ]),
+      code: TS_CODES.UNKNOWN_TYPE,
+      message: () =>
+        `Type parameter "${parameter.name.text}" extends itself: its constraint, ` +
+        `${writtenText(parameter.constraint!)}, leads back to "${parameter.name.text}". ` +
+        `Write ${withoutTheCircle(parameter, constraints)}.`,
+    });
+  }
+  for (const [parameter, members] of reads) {
+    if (told.has(parameter)) continue;
+    const [first, ...rest] = members;
+    const why =
+      parameter.constraint === undefined
+        ? `"${parameter.name.text}" has no constraint`
+        : `The constraint of "${parameter.name.text}", ` +
+          `${writtenText(parameter.constraint)}, gives no members`;
+    out.push({
+      at: first!,
+      also: rest,
+      code: TS_CODES.UNKNOWN_NAME,
+      message: () =>
+        `${why}, so a value of it has no "${first!.text}". ` +
+        constraintToWrite(parameter, members, scopes),
+    });
+  }
+  return out;
+}
+
+function chainOf(member: ts.Node): ts.Node {
+  let at = member.parent;
+  for (;;) {
+    const { parent } = at;
+    const goesOn =
+      (ts.isPropertyAccessExpression(parent) ||
+        ts.isElementAccessExpression(parent) ||
+        ts.isCallExpression(parent) ||
+        ts.isNonNullExpression(parent) ||
+        ts.isParenthesizedExpression(parent)) &&
+      parent.expression === at;
+    if (!goesOn) return at;
+    at = parent;
+  }
+}
+
+function isOfTheRead(d: TsCompilerDiagnostic, member: ts.Node, sourceFile: ts.SourceFile): boolean {
+  const chain = chainOf(member);
+  const end = d.start + d.length;
+  if (d.category !== 'error' || d.start < chain.getStart(sourceFile) || end > chain.getEnd())
+    return false;
+  let inner = false;
+  for (let at = chain; at !== member.parent;) {
+    const parts = ts.isCallExpression(at)
+      ? at.arguments
+      : ts.isElementAccessExpression(at)
+        ? [at.argumentExpression]
+        : [];
+    inner ||= parts.some((p) => d.start >= p.getStart(sourceFile) && end <= p.getEnd());
+    at = (at as ts.CallExpression).expression;
+  }
+  return !inner;
+}
 
 export function refuseTypeParameterMistakes(
   sourceFile: ts.SourceFile,
@@ -52,70 +135,9 @@ export function refuseTypeParameterMistakes(
 ): void {
   const mistakes = typeParameterMistakes(sourceFile);
   if (mistakes.length === 0) return;
-  const covered = new Set(
-    mistakes.flatMap((m) => [m.at, ...m.also]).map((n) => n.getStart(sourceFile)),
-  );
-  const kept = diagnostics.filter((d) => !SAID_OF_A_READ.has(d.code) || !covered.has(d.start));
+  const reads = mistakes.flatMap((m) => [m.at, ...m.also]).filter(ts.isIdentifier);
+  const kept = diagnostics.filter((d) => !reads.some((r) => isOfTheRead(d, r, sourceFile)));
   diagnostics.splice(0, diagnostics.length, ...kept);
   for (const { at, message, code } of mistakes)
-    diagnostics.push(makeDiagnostic(sourceFile, at, message, code));
-}
-
-function mistakesIn(sourceFile: ts.SourceFile): readonly TypeParameterMistake[] {
-  const parameters = typeParametersOf(sourceFile);
-  if (parameters.length === 0) return [];
-  const reads = new Map<ts.TypeParameterDeclaration, ts.Identifier[]>();
-  for (const { parameter, member } of memberReadsOf(sourceFile))
-    if (givesNoMembers(parameter)) reads.set(parameter, [...(reads.get(parameter) ?? []), member]);
-
-  const out: TypeParameterMistake[] = [];
-  const told = new Set<ts.TypeParameterDeclaration>();
-  const dependents = (of: ts.TypeParameterDeclaration): ts.TypeParameterDeclaration[] => {
-    const held = new Set([of]);
-    for (let grew = true; grew;) {
-      grew = false;
-      for (const p of parameters)
-        if (!held.has(p) && leadsTo(p).some((q) => held.has(q))) grew = !!held.add(p);
-    }
-    return [...held];
-  };
-  for (const parameter of parameters) {
-    if (told.has(parameter) || !isCircular(parameter)) continue;
-    const name = parameter.name.text;
-    const around = dependents(parameter);
-    around.forEach((p) => told.add(p));
-    out.push({
-      at: parameter.constraint!,
-      also: around.flatMap((p) => [
-        ...(p !== parameter && isCircular(p) ? [p.constraint!] : []),
-        ...(reads.get(p) ?? []),
-      ]),
-      code: TS_CODES.UNKNOWN_TYPE,
-      message:
-        `Type parameter "${name}" extends itself: its constraint, ` +
-        `${writtenText(parameter.constraint!)}, leads back to "${name}". ` +
-        `Write ${withoutParameters(parameter)}.`,
-    });
-  }
-  for (const [parameter, members] of reads) {
-    if (told.has(parameter)) continue;
-    const name = parameter.name.text;
-    const [first, ...rest] = members;
-    const struct = structWith(new Set(members.map((m) => m.text)), parameter);
-    const why =
-      parameter.constraint === undefined
-        ? `"${name}" has no constraint`
-        : `The constraint of "${name}", ${writtenText(parameter.constraint)}, gives no members`;
-    out.push({
-      at: first!,
-      also: rest,
-      code: TS_CODES.UNKNOWN_NAME,
-      message:
-        `${why}, so a value of it has no "${first!.text}". ` +
-        (struct === undefined
-          ? `Write a constraint that has it, as in ${parameterText(parameter, `{ ${first!.text}: f32 }`)}.`
-          : `Write ${parameterText(parameter, struct)}.`),
-    });
-  }
-  return out;
+    diagnostics.push(makeDiagnostic(sourceFile, at, message(), code));
 }

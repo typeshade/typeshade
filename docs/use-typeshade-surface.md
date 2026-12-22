@@ -5249,12 +5249,13 @@ already generic over `Numeric`.
 **A member read is TypeScript's limit too.** A value of a type parameter with no constraint has no
 members, so `q.v` in `function g<Q>(q: Q) { return q.v; }` is refused in both halves:
 `"Q" has no constraint, so a value of it has no "v". Write <Q extends A>.` (`TS8022`). The sentence
-names the one class or interface of the file that has the members, and else the form,
-`<Q extends { v: f32 }>`. A constraint of `unknown`, or of another such type parameter, gives no
-members either. The compiler follows a parameter, a local, a field of `this` and an element of an
-array; a read through a call (`id(q).v`) is the editor's to refuse. A type parameter whose
-constraint leads back to it is refused once: `Type parameter "Q" extends itself: its constraint,
-A | Q, leads back to "Q". Write <Q extends A>.` (`TS8002`).
+names the one class or interface of the file that has the members, and else an example of the
+form, `<Q extends { v: f32 }>`. A constraint of `unknown`, or of another such type parameter,
+gives no members either. The compiler follows a parameter, a local, a field of `this` and an
+element of an array. It leaves to the editor a read through a call (`id(q).v`), and a read in a
+function that tests the value (`q instanceof A`, `isA(q)`), which may narrow it. A type parameter of
+a function or a class whose constraint leads back to it is refused once: `Type parameter "Q" extends
+itself: its constraint, A | Q, leads back to "Q". Write <Q extends A>.` (`TS8002`).
 
 **Refused, each in one sentence.** A call nothing in which says what the type parameter is; the
 wrong number of type arguments; a type argument that names no type. An argument whose type is

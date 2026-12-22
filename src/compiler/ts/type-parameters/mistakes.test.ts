@@ -12,11 +12,11 @@ const generic = (parameters: string, body: string): string =>
 
 const NONE = '"Q" has no constraint, so a value of it has no "v".';
 const NAMED = `${NONE} Write <Q extends A>.`;
-const OPEN = `${NONE} Write a constraint that has it, as in <Q extends { v: f32 }>.`;
+const OPEN = `${NONE} Write a constraint that has it, for example <Q extends { v: f32 }>.`;
 const circular = (constraint: string, edit: string): string =>
   `Type parameter "Q" extends itself: its constraint, ${constraint}, leads back to "Q". Write ${edit}.`;
 
-const EDIT = /(?:Write|as in) (<.*>)\.$/;
+const EDIT = /(?:Write|for example) (<.*>)\.$/;
 
 function refusesWithAnEditThatCompiles(source: string, code: string, sentence: string): void {
   const { result } = bothRefuse(source, code, sentence);
@@ -88,6 +88,40 @@ export function h(x: f32): f32 { return new Box<A>(new A(x)).get(); }
       'TS8022',
       OPEN.replace('"v"', '"w"').replace('v: f32', 'w: f32'),
     );
+  });
+
+  it('is the one diagnostic of its read, whatever the calls hand over', () => {
+    const called = (read: string, argument: string): string =>
+      `${USE}${A}function g<Q>(q: Q): f32 { return ${read}; }
+export function h(x: f32): f32 { return g(${argument}); }
+`;
+    bothRefuse(called('q.v', 'x'), 'TS8022', NAMED);
+    bothRefuse(called('q.v()', 'new A(x)'), 'TS8022', NAMED);
+    bothRefuse(called('q.v.z', 'new A(x)'), 'TS8022', NAMED);
+  });
+
+  it('writes no field whose type it cannot tell, and no default that does not fit', () => {
+    const read = (parameter: string, body: string): string =>
+      `${USE}${A}export function g<${parameter}>(q: Q): f32 { return ${body}; }\n`;
+    bothRefuse(
+      read('Q', 'q.p.x'),
+      'TS8022',
+      '"Q" has no constraint, so a value of it has no "p". ' +
+        'Declare a class or an interface that has it, and write that as the constraint.',
+    );
+    refusesWithAnEditThatCompiles(read('Q = f32', 'q.v'), 'TS8022', NAMED);
+    refusesWithAnEditThatCompiles(
+      read('Q', 'q.v + q.w + q.xy.x').replace(' + q.xy.x', ''),
+      'TS8022',
+      OPEN.replace('{ v: f32 }', '{ v: f32; w: f32 }'),
+    );
+  });
+
+  it('judges no read after a test that may narrow it, a guard TypeScript infers among them', () => {
+    const { compiler } = bothHalves(`${USE}${A}function isA<T>(x: T) { return x instanceof A; }
+export function g<Q>(q: Q): f32 { if (isA(q)) { return q.v; } return 0.; }
+`);
+    expect(compiler.filter((line) => line.includes('has no constraint'))).toEqual([]);
   });
 
   it('a generic function that nothing calls is refused too', () => {
@@ -177,6 +211,21 @@ describe('a mistake of a type parameter in an imported file', () => {
     says({ [LIB]: lib, [MAIN]: `${USE}import { g } from "./lib.shade.ts";\n${A}${CALL}` });
     const circle = `${USE}export ${A}export function g<Q extends A | Q>(q: Q): f32 { return q.v; }\n`;
     says({ [LIB]: circle, [MAIN]: `${USE}import { g, A } from "./lib.shade.ts";\n${CALL}` });
+  });
+
+  it('a constraint that names an imported struct: one diagnostic in both halves', () => {
+    for (const [clause, name] of [
+      ['import type { A }', 'A'],
+      ['import * as L', 'L.A'],
+    ] as const) {
+      const main = `${USE}${clause} from "./lib.shade.ts";
+export function g<Q extends ${name} | Q>(q: Q): f32 { return 1.; }
+`;
+      bothRefuse(main, 'TS8002', circular(`${name} | Q`, `<Q extends ${name}>`), {
+        fileName: MAIN,
+        compile: { readDocument: (file) => (file === LIB ? `${USE}export ${A}` : undefined) },
+      });
+    }
   });
 
   it('names no struct that another file declares under the same name', () => {

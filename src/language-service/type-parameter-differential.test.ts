@@ -12,6 +12,9 @@ type Al = A;
 type Un = A | f32;
 type AnyAl = any;
 type UnknownAl = unknown;
+function isA<T>(x: T) { return x instanceof A; }
+function saysA<T>(x: T): x is T & A { return x instanceof A; }
+function same<T>(x: T): T { return x; }
 `;
 
 const NO_CONSTRAINT = [
@@ -60,9 +63,24 @@ const PARAMETERS = [
 ];
 
 const FOLLOWED = new Set([
+  ...[
+    'if (q.v == 1.) { return 1.; } return 0.;',
+    'const b = q.v != 0.; return 0.;',
+    'return (q as Q).v;',
+  ],
+  ...[
+    'switch (i32(q.v)) { default: return 0.; }',
+    'for (const e of xs) { return e.v; } return 0.;',
+  ],
   ...['return q.v;', 'return (q).v;', 'return q.m();', 'return q.length;', 'return xs[0].v;'],
   ...['return xs[i].v;', 'return fs[0].v;', 'return ls[1].v;', 'const r = q; return r.v;'],
-  ...['const r: Q = q; return r.v;', 'const { v } = q; return v;', 'q.v = 1.; return 0.;'],
+  ...[
+    'const r: Q = q; return r.v;',
+    'const { v } = q; return v;',
+    'q.v = 1.; return 0.;',
+    'return f32(q.v);',
+    'return q!.v;',
+  ],
 ]);
 
 const READS = [
@@ -100,6 +118,36 @@ const READS = [
     'return p?.v ?? 0.;',
     'q.v = 1.; return 0.;',
   ],
+  ...['if (isA(q)) { return q.v; } return 0.;', 'const ok = isA(q); return ok ? q.v : 0.;'],
+  ...['return isA(q) && i > 0 ? q.v : 0.;', 'if (!isA(xs[0])) { return 0.; } return xs[0].v;'],
+  ...[
+    'if (saysA(q)) { return q.v; } return 0.;',
+    'switch (true) { case isA(q): return q.v; } return 0.;',
+  ],
+  ...[
+    'const r = same(q); return q.v;',
+    'if (q.v == 1.) { return 1.; } return 0.;',
+    'switch (i32(q.v)) { default: return 0.; }',
+  ],
+  ...[
+    'const b = q.v != 0.; return 0.;',
+    'return f32(q.v);',
+    'return q!.v;',
+    'return (q as Q).v;',
+    'return (q satisfies Q).v;',
+  ],
+  ...[
+    'for (const e of xs) { return e.v; } return 0.;',
+    'for (const e of xs) { if (isA(e)) { return e.v; } } return 0.;',
+  ],
+  ...['switch (i) { case 0: let q = a; return q.v; default: q = a; return q.v; }'],
+  ...['switch (i) { case 0: type Q = A; return 1.; default: const r: Q = a; return r.v; }'],
+  ...['const f = (): f32 => { for (var q = a; i > 0;) { break; } return q.v; }; return f();'],
+  ...[
+    'const f = function q(): f32 { return q.v; }; return 0.;',
+    'function q(): f32 { return 1.; } return q();',
+  ],
+  ...['try { return 0.; } catch (q) { return q.v; }', 'const { q } = { q: a }; return q.v;'],
   ...['return un.v;', 'type Q = A; const r: Q = a; return r.v;', 'return array<Q, 1>(q)[0].v;'],
 ];
 
@@ -121,6 +169,9 @@ const CLASSES = [
   'class C10<T> { t?: T; m(): f32 { return this.t.v; } }',
   'class C11<T> { constructor(public t: T) {} m(): f32 { const o = { t: new A(1.), g(): f32 { return this.t.v; } }; return o.g(); } }',
   'class C12<T> { constructor(private xs: array<T, 2>) {} m(): f32 { return this.xs[0].v; } }',
+  'class C13<T> { constructor(public t: T) {} m(this: { t: A }): f32 { return this.t.v; } }',
+  'class C14<T> { constructor(public t: T) {} m(): f32 { if (isA(this.t)) { return this.t.v; } return 0.; } }',
+  'class C15<T> { constructor(public t: T) {} get w(): f32 { return this.t.v; } }',
 ];
 
 const CODES: ReadonlySet<unknown> = new Set([2339, 2313]);
@@ -167,5 +218,10 @@ describe("compile() refuses a type parameter only where TypeScript's checker doe
   it('over the members of a class', () => {
     const found = verdicts(CLASSES);
     expect(extra(found)).toEqual([]);
+    const missed = [...found.typescript].filter((k) => !found.compiler.has(k));
+    expect(missed.map((k) => k.slice(0, 'member class C10'.length))).toEqual([
+      'member class C9<',
+      'member class C10',
+    ]);
   });
 });
