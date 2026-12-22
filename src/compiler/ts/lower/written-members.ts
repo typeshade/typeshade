@@ -5,6 +5,7 @@ import type {
   InterfaceDeclaration,
   Node,
   NodeArray,
+  PropertyDeclaration,
   TypeAliasDeclaration,
   TypeElement,
   TypeLiteralNode,
@@ -56,6 +57,21 @@ type Holder = ClassLikeDeclaration | InterfaceDeclaration | TypeLiteralNode;
 const named = (n: Node & { readonly name?: Node }, name: string): boolean =>
   n.name !== undefined && (isIdentifier(n.name) || isStringLiteral(n.name)) && n.name.text === name;
 
+const fieldsRead = new Map<PropertyDeclaration, WrittenShape | undefined>();
+
+function shapeOfField(field: PropertyDeclaration): WrittenShape | undefined {
+  if (fieldsRead.has(field)) return fieldsRead.get(field);
+  const outermost = fieldsRead.size === 0;
+  fieldsRead.set(field, undefined);
+  try {
+    const shape = shapeOfValue(field.initializer);
+    fieldsRead.set(field, shape);
+    return shape;
+  } finally {
+    if (outermost) fieldsRead.clear();
+  }
+}
+
 function memberNamed(
   holder: Holder,
   name: string,
@@ -73,10 +89,7 @@ function memberNamed(
     if (isPropertySignatureDeclaration(m)) return { shape: shapeOfType(writtenTypeNode(m), args) };
     if (isPropertyDeclaration(m)) {
       return {
-        shape:
-          writtenTypeNode(m) === undefined
-            ? shapeOfValue(m.initializer)
-            : shapeOfType(m.type, args),
+        shape: writtenTypeNode(m) === undefined ? shapeOfField(m) : shapeOfType(m.type, args),
       };
     }
     if (isSetAccessorDeclaration(m)) {
