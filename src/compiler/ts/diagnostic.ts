@@ -279,3 +279,18 @@ export function noteCycleMembers(
 
 export const cycleMembersOf = (diagnostic: TsCompilerDiagnostic): readonly CycleMemberSpan[] =>
   cycleMembers.get(diagnostic) ?? [];
+
+export function renamedDiagnostic(
+  diagnostic: TsCompilerDiagnostic,
+  rename: (fileName: string) => string,
+): TsCompilerDiagnostic {
+  const copy: TsCompilerDiagnostic = { ...diagnostic, fileName: rename(diagnostic.fileName) };
+  keepUses(copy, diagnostic);
+  setRelatedSites(
+    copy,
+    relatedSitesOf(diagnostic).map((site) => ({ ...site, fileName: rename(site.fileName) })),
+  );
+  const members = cycleMembers.get(diagnostic);
+  if (members !== undefined) cycleMembers.set(copy, members);
+  return copy;
+}

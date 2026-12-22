@@ -2,7 +2,16 @@ import { describe, expect, it } from 'bun:test';
 import { compile } from '../compile.js';
 import { TS_CODES } from '../codes.js';
 import { hostFace } from '../host-face.js';
+import {
+  relatedSitesOf,
+  setRelatedSites,
+  noteCycleMembers,
+  cycleMembersOf,
+  usesOf,
+  type TsCompilerDiagnostic,
+} from '../diagnostic.js';
 import { compileTsSource } from '../source-file.js';
+import { giveHostNamesToDiagnostics } from './give-host-names.js';
 
 const BROKEN = '"use typeshade";\nexport function f( { return 1 }';
 const NO_DIRECTIVE = 'let x = 1;';
@@ -53,5 +62,44 @@ describe('the file name of a compile result', () => {
     expect(hostFace(SHADER, { fileName: 'untitled:Untitled-1' }).files).toEqual([
       'untitled:Untitled-1',
     ]);
+  });
+});
+
+describe('giveHostNamesToDiagnostics', () => {
+  const at = (fileName: string, start: number): TsCompilerDiagnostic => ({
+    message: 'm',
+    fileName,
+    line: 1,
+    character: start + 1,
+    category: 'error',
+    start,
+    length: 1,
+    endLine: 1,
+    endCharacter: start + 2,
+  });
+
+  it('keeps the related sites, the uses and the cycle members of a renamed diagnostic', () => {
+    const own = at('/host/b.shade.ts', 3);
+    setRelatedSites(own, [at('/host/io.shade.ts', 5), at('/host/b.shade.ts', 7)]);
+    noteCycleMembers(own, []);
+    const diagnostics = [own];
+    giveHostNamesToDiagnostics(diagnostics, '/host/b.shade.ts', 'b.shade.ts');
+    const [renamed] = diagnostics;
+    expect(renamed!.fileName).toBe('b.shade.ts');
+    expect(relatedSitesOf(renamed!).map((s) => [s.fileName, s.start])).toEqual([
+      ['/host/io.shade.ts', 5],
+      ['b.shade.ts', 7],
+    ]);
+    expect(cycleMembersOf(renamed!)).toEqual([]);
+    expect(usesOf(renamed!)).toEqual(usesOf(own));
+  });
+
+  it('renames a related site of the program on a diagnostic of another file', () => {
+    const other = at('/host/io.shade.ts', 2);
+    setRelatedSites(other, [at('/host/b.shade.ts', 9)]);
+    const diagnostics = [other];
+    giveHostNamesToDiagnostics(diagnostics, '/host/b.shade.ts', 'b.shade.ts');
+    expect(diagnostics[0]!.fileName).toBe('/host/io.shade.ts');
+    expect(relatedSitesOf(diagnostics[0]!).map((s) => s.fileName)).toEqual(['b.shade.ts']);
   });
 });

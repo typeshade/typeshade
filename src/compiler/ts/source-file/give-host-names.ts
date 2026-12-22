@@ -1,5 +1,5 @@
 import type { ParsedSource } from '../program/compile-unit.js';
-import type { TsCompilerDiagnostic } from '../diagnostic.js';
+import { relatedSitesOf, renamedDiagnostic, type TsCompilerDiagnostic } from '../diagnostic.js';
 import type { ProgramCompile } from './program-types.js';
 import { rewriteSpans } from './rewrite-spans.js';
 
@@ -8,8 +8,11 @@ export function giveHostNamesToDiagnostics(
   programName: string,
   hostName: string,
 ): void {
+  const named = (fileName: string): string => (fileName === programName ? hostName : fileName);
   diagnostics.forEach((d, at) => {
-    if (d.fileName === programName) diagnostics[at] = { ...d, fileName: hostName };
+    const mentions =
+      d.fileName === programName || relatedSitesOf(d).some((s) => s.fileName === programName);
+    if (mentions) diagnostics[at] = renamedDiagnostic(d, named);
   });
 }
 
