@@ -138,7 +138,8 @@ const result = compile(source);
 - A synchronous request cannot be interrupted. To stop a long compile, call `worker.terminate()`.
 - A playground awaits `initCompiler()` before the first request of the language service. Before it, `getDiagnostics` reports `TS8081`, and the other requests give no answer.
 - After an internal failure of the wasm build, only the failing `compile()` reports `TS8081`, and the compiler starts again by itself from the kept module. In a Worker, on Node and on Bun the next `compile()` runs. On a browser main thread the start runs in the background: until `await initCompiler()` resolves, `compile()` reports `TS8081` "The compiler stopped after an internal failure, and it starts again."
-- A source that nests too deeply overflows the stack of the wasm build: in Node, about 1000 `else if` branches or 500 nested parentheses. It gets `TS8081` "The source nests too deeply for the wasm build of the compiler. Shorten the nesting." The next source compiles.
+- A source that nests too deeply overflows the stack of the wasm build. It gets `TS8081` "The source nests too deeply for the wasm build of the compiler. Shorten the nesting." The next source compiles.
+- The nesting limit depends on the stack of the host. Measured on the wasm build in Node 22 on 2026-12-22: the first `compile()` of a process stops near 263 nested parentheses or 735 chained `else if` branches. After many compiles, the same host passes both depths. Near 2150 levels, `compile()` can then throw a raw `RangeError`, and no diagnostic reports it.
 - On Bun, or on Node without the platform package, a missing or wrong wasm build gives `TS8081` "This host has no native TypeScript binary, and the TypeScript wasm build could not start." with the reason.
 - `isTypeshadeSource`, `hasUseTypeshadeDirective` and `findUseTypeshadeDirective` read the directive with the TypeScript scanner, so they answer before the init. `hostFace` and `checkDocuments` report `TS8081` in their diagnostics.
 
@@ -282,7 +283,7 @@ The editor experience TypeShade supports is the language service (`typeshade/lan
 
 `lib: []` is required, not a preference. `typeshade/shade` declares its own `Array`, `Function`, `Object`, `Math` and `Pick` stand-ins because a `"use typeshade"` file is not a JavaScript program and must not see the JavaScript standard library. Loading both puts the two sets of declarations in the same program: measured on `hello.shade.ts` with the default lib, that is 19 errors, most of them reported _inside_ `lib.es5.d.ts` and `lib.dom.d.ts` (`Duplicate identifier 'Pick'`, `Cannot redeclare block-scoped variable 'Math'`, `Duplicate index signature for type 'number'`). Keep the shader sources in their own project and they do not meet.
 
-The same errors in an opened `lib.typeshade.d.ts` have the same cause: the editor read the file with the default library. The declarations are correct. Put this `tsconfig.json` beside the file, then restart the TS server:
+`lib.typeshade.d.ts`, the file that an editor writes and opens at go to definition, is not yours to edit. It starts with `// @ts-nocheck`, so the editor shows no diagnostic in it. Without a `tsconfig.json` beside it, TypeScript 6 also loads its default library beside this file. To load the file alone, put this `tsconfig.json` beside it, then restart the TS server:
 
 ```json
 { "compilerOptions": { "noLib": true, "types": [] }, "files": ["lib.typeshade.d.ts"] }

@@ -88,11 +88,17 @@ function gpuOperationShape(
   return left;
 }
 
-const VECTOR_SHAPE = /^(?:vecTag:readonly \["\w+", (\d)\]|vec64Tag:(\d))$/;
+const VECTOR_SHAPE = /^(?:vecTag:readonly \["(\w+)", (\d)\]|vec64Tag:(\d))$/;
+
+export function vectorOfShape(shape: string): { elem: string; width: number } | undefined {
+  const match = VECTOR_SHAPE.exec(shape);
+  return match === null
+    ? undefined
+    : { elem: match[1] ?? 'f64', width: Number(match[2] ?? match[3]) };
+}
 
 function comparisonShape(shape: string): string | undefined {
-  const match = VECTOR_SHAPE.exec(shape);
-  const n = match?.[1] ?? match?.[2];
+  const n = vectorOfShape(shape)?.width;
   return n === undefined ? undefined : `vecTag:readonly ["bool", ${n}]`;
 }
 
