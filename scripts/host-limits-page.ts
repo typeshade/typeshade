@@ -186,6 +186,16 @@ async function lostInPass(): Promise<string> {
   return result;
 }
 
+async function lostFrame(): Promise<string> {
+  const { canvas, gl } = contextOf();
+  const loss = lossOf(canvas, gl);
+  const frame = (await createDevice({ device: gl })).frame();
+  frame.pass({ color: [{ target: gl, clear: [1, 1, 1, 1] }] }, () => undefined);
+  await loss.lose();
+  await loss.restore();
+  return frame.submit().then(() => `resolved, ${pixel(gl)}`, text);
+}
+
 async function refusedInPass(
   tail: RenderPipeline<{ xs: unknown; last: number }>,
   device: Device,
@@ -239,6 +249,7 @@ async function devices(shade: HostLimitsModule, results: Record<string, string>)
   results['device: a refused storage buffer'] = await refusedInPass(tail as never, device, gl);
   results['device: after a loss whose event the host stopped'] = await stoppedDevice();
   results['device: the context is lost inside a pass'] = await lostInPass();
+  results['device: a frame recorded before a loss, after the restore'] = await lostFrame();
   let refused = 'not refused';
   try {
     device.texture({ size: [most + 1, 1], format: 'rgba8unorm' });

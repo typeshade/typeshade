@@ -12,6 +12,7 @@
 
 import { packed, type EntryBinding, type Layout } from './host-entry.js';
 import { GL_DISPATCH, GL_START } from './gl-host-uniforms.js';
+import { LOST } from './gl-lost-context.js';
 import { kernelState } from './gl-default-state.js';
 import { dataTextureSize, type DataTextureSize } from './gl-texture-size.js';
 import { glslOf, loadGlsl, type GlText } from './gl-source.js';
@@ -84,7 +85,7 @@ export async function compileLoops(
   gl: WebGL2RenderingContext,
   loops: readonly KernelGlLoop[],
 ): Promise<void> {
-  if (gl.isContextLost?.() === true) throw new TypeError('its WebGL2 context was lost');
+  if (gl.isContextLost?.() === true) throw new TypeError(LOST);
   await Promise.all(loops.map((l) => loadGlsl(l.glsl)));
   for (const loop of loops) programOf(gl, loop);
 }

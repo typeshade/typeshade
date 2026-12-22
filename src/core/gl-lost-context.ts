@@ -1,5 +1,7 @@
 import type { WebGL2RenderingContext } from './gl-types.js';
 
+export const LOST = 'its WebGL2 context was lost';
+
 export function refuseLostContext(
   gl: Pick<WebGL2RenderingContext, 'isContextLost'>,
   who: string,

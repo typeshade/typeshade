@@ -27,6 +27,9 @@ export interface HostLimitsReport {
 const LOST = (who: string): string =>
   `TypeError: ${who}: the WebGL2 context is lost. Call preventDefault() in a "webglcontextlost" listener of its canvas, and call again after "webglcontextrestored".`;
 
+const LOST_FRAME =
+  'TypeError: The WebGL2 context of this frame was lost, and what the frame recorded and drew is lost with it. After "webglcontextrestored", record the frame again on a new Device.';
+
 export const WANTED: Readonly<Record<string, string>> = {
   'draw: before the loss': '40 0 0 255, GL error 0',
   'draw: while the context is lost': LOST('plain()'),
@@ -48,7 +51,8 @@ export const WANTED: Readonly<Record<string, string>> = {
   'device: a refused storage buffer':
     'refused by the size and the limit, GL error 0, the framebuffer of the host, the canvas 9 8 7 255',
   'device: after a loss whose event the host stopped': 'refused as lost, and device.lost settles',
-  'device: the context is lost inside a pass': LOST('frame.pass()'),
+  'device: the context is lost inside a pass': LOST_FRAME,
+  'device: a frame recorded before a loss, after the restore': LOST_FRAME,
   'device: a texture past MAX_TEXTURE_SIZE': 'refused by the size and the limit, GL error 0',
   'webgpu runner: the most workgroups': 'right',
   'webgpu runner: one workgroup more': 'refused by the size and the limit',

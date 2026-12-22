@@ -1,4 +1,3 @@
-import { refuseLostContext } from '../../core/gl-lost-context.js';
 import { kernelQueue, type ResidentArrayState } from '../../core/resident.js';
 import type { ComputePipeline } from '../program.js';
 import type { Frame, PassTargets, RenderPass } from '../runtime.js';
@@ -19,7 +18,10 @@ export class GlFrameImpl implements Frame {
   readonly #releases: (() => void)[] = [];
   #submitted = false;
 
-  constructor(private readonly drawing: GlDrawing) {
+  constructor(
+    private readonly drawing: GlDrawing,
+    private readonly kept: () => boolean = () => true,
+  ) {
     abandoned.register(this, this.#releases, this);
   }
 
@@ -54,11 +56,7 @@ export class GlFrameImpl implements Frame {
   }
 
   pass(targets: PassTargets, record: (pass: RenderPass) => void): void {
-    const run = recordPass(this.drawing, targets, record);
-    this.record(async () => {
-      await run();
-      refuseLostContext(this.drawing.rhi.native as WebGL2RenderingContext, 'frame.pass()');
-    }, []);
+    this.record(recordPass(this.drawing, targets, record), []);
   }
 
   generateMipmaps(texture: Texture): void {
@@ -77,11 +75,25 @@ export class GlFrameImpl implements Frame {
     }, []);
   }
 
+  async #runAll(): Promise<void> {
+    const check = (): void => {
+      if (!this.kept())
+        throw new TypeError(
+          'The WebGL2 context of this frame was lost, and what the frame recorded and drew is lost with it. After "webglcontextrestored", record the frame again on a new Device.',
+        );
+    };
+    for (const run of this.#runs) {
+      check();
+      await run();
+      check();
+    }
+  }
+
   async runNow(): Promise<void> {
     this.#submitted = true;
     abandoned.unregister(this);
     try {
-      for (const run of this.#runs) await run();
+      await this.#runAll();
     } finally {
       for (const release of this.#releases) release();
     }
@@ -94,14 +106,13 @@ export class GlFrameImpl implements Frame {
       );
     this.#submitted = true;
     abandoned.unregister(this);
-    const runs = this.#runs;
     const releases = this.#releases;
     const written = [...this.#written];
     let done: ReturnType<typeof kernelQueue.run<{ console: never[] }>>;
     try {
       done = kernelQueue.run(async () => {
         try {
-          for (const run of runs) await run();
+          await this.#runAll();
         } finally {
           for (const release of releases) release();
         }
