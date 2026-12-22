@@ -3,8 +3,9 @@ import { voidT } from '../../../../core/ir/types.js';
 import { THIS_CAPTURE, type LoweringScope } from '../../context.js';
 import type { CaptureKey } from '../../file-functions.js';
 import { capturedName, type CaptureBinding } from '../local-functions/captures.js';
+import { shiftParamDefaults } from '../param-defaults.js';
 
-export function hiddenCaptures(
+export function takeHiddenCaptures(
   targets: readonly { readonly fn: FuncDecl }[],
   stub: FuncDecl,
   known: ReadonlyMap<string, readonly CaptureKey[]>,
@@ -12,7 +13,6 @@ export function hiddenCaptures(
 ): {
   readonly keys: CaptureKey[];
   readonly captures: CaptureBinding[];
-  readonly hidden: FuncDecl['params'][number][];
 } {
   const keys: CaptureKey[] = [];
   for (const t of targets) {
@@ -43,5 +43,7 @@ export function hiddenCaptures(
     });
     return { name: pname, type };
   });
-  return { keys, captures, hidden };
+  (stub as { params: FuncDecl['params'] }).params = [...hidden, ...stub.params];
+  shiftParamDefaults(stub, hidden.length);
+  return { keys, captures };
 }

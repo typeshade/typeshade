@@ -1,0 +1,99 @@
+// Verifies: Rule 8.18
+import ts from 'typescript';
+import { describe, expect, it } from 'bun:test';
+import { compileModule } from '../../../../core/oracle.js';
+import { optimizeAt, type OptLevel } from '../../../../core/passes/opt/optimize.js';
+import { bothRefuse, bothTake } from '../../../../testing/both-halves.js';
+
+const LEVELS: readonly OptLevel[] = ['O0', 'O1', 'O2'];
+
+const program = (body: string): string => `"use typeshade";\n${body}\n`;
+
+function typescriptValue(source: string): number {
+  const js = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const exports: Record<string, () => number> = {};
+  new Function('exports', 'f32', js)(exports, Math.fround);
+  return exports['f']!();
+}
+
+const G = 'function g(h: (p: f32) => f32, k: f32 = 2.): f32 { return h(1.) + k; }\n';
+const THREE =
+  'function g(h: (p: f32) => f32, k: f32 = 2., m: f32 = 3000.): f32 { return h(1.) + k + m; }\n';
+const OPTIONAL = 'function g(h: (p: f32) => f32, k?: f32): f32 { return h(1.) + (k ?? 9.); }\n';
+const C = 'let c = 40.; c += 1.; ';
+const CD = 'let c = 40.; let d = 7.; c += 1.; d += 1.; ';
+const f = (body: string): string => `export function f(): f32 { ${body} }`;
+
+const taken: readonly (readonly [string, string])[] = [
+  ['the program of the issue', G + f('return g((p) => p);')],
+  ['the default beside a written argument', G + f('return g((p) => p, 7.);')],
+  [
+    'a parameter between the function and the default',
+    'function g(h: (p: f32) => f32, q: f32, k: f32 = 2.): f32 { return h(q) + k; }\n' +
+      f('return g((p) => p, 5.);'),
+  ],
+  [
+    'a function after another parameter',
+    'function g(q: f32, h: (p: f32) => f32, k: f32 = 2.): f32 { return h(q) + k; }\n' +
+      f('return g(1., (p) => p);'),
+  ],
+  [
+    'two functions',
+    'function g(h: (p: f32) => f32, i: (p: f32) => f32, k: f32 = 2.): f32 { return h(1.) + i(10.) + k; }\n' +
+      f('return g((p) => p, (p) => p * 2.);'),
+  ],
+  [
+    'a named function',
+    `function sq(p: f32): f32 { return p * p; }\n${G}${f('return g(sq) + g(sq, 30.);')}`,
+  ],
+  ['two defaults', THREE + f('return g((p) => p) + g((p) => p, 100.);')],
+  ['a function that captures one variable', G + f(`${C}return g((p) => p + c);`)],
+  ['a function that captures two variables', G + f(`${CD}return g((p) => p + c * d);`)],
+  ['two captures and two defaults', THREE + f(`${CD}return g((p) => p + c * d, 5.);`)],
+  ['an optional parameter', OPTIONAL + f('return g((p) => p) + g((p) => p, 100.);')],
+  ['an optional parameter and two captures', OPTIONAL + f(`${CD}return g((p) => p + c * d);`)],
+  [
+    'a function that hands its own function on',
+    `${G}function b(h: (p: f32) => f32, m: f32 = 10.): f32 { return g((p) => h(p) * m); }\n` +
+      f(`${C}return b((p) => p + c);`),
+  ],
+  [
+    'a generic function',
+    'function g<T>(v: T, h: (p: T) => f32, k: f32 = 2.): f32 { return h(v) + k; }\n' +
+      f('return g(3., (p) => p * 2.);'),
+  ],
+  [
+    'a function of a namespace',
+    `namespace N { export ${G.trim()} }\n${f('return N.g((p) => p);')}`,
+  ],
+];
+
+describe('a default beside a parameter that takes a function (issue #2606, Rule 8.18)', () => {
+  it.each(taken)('takes %s, with the value of TypeScript at each level', (_, body) => {
+    const source = program(body);
+    const { result } = bothTake(source);
+    const want = typescriptValue(source);
+    const got = LEVELS.map((level) =>
+      compileModule(optimizeAt(result.module, level), { precision: 'f32' }).fns['f']!(),
+    );
+    expect(got).toEqual([want, want, want]);
+  });
+
+  it('refuses a call that hands over no function', () => {
+    bothRefuse(
+      program(G + f('return g();')),
+      'TS8019',
+      '"g" takes a function for "h", "(p: f32) => f32": hand one over by its name, or write it here as an arrow function.',
+    );
+  });
+
+  it('refuses a call with one argument too many', () => {
+    bothRefuse(
+      program(G + f('return g((p) => p, 1., 2.);')),
+      'TS8019',
+      '"g" takes 0 to 1 argument(s), got 2.',
+    );
+  });
+});
