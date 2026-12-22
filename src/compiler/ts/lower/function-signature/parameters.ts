@@ -25,7 +25,6 @@ import { mapTsTypeToShaderType, withCollections } from '../../type-map.js';
 import { attributesOf } from '../../attribute-types.js';
 import { refuseF64EntryIo, checkStructBuiltinFields } from './entry-refusals.js';
 import { refuseAtomicDeclaration } from '../atomics.js';
-import { functionTypeOf } from '../function-types.js';
 import { referenceOf } from '../../object-reference/written.js';
 import { refuseRuntimeArraySignature } from '../runtime-array.js';
 import { pushDiag } from '../push-diag.js';
