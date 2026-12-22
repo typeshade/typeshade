@@ -14,6 +14,7 @@ export const KNOWN_PATH_LISTS: readonly string[] = [
   'NO_INLINING',
   'NO_INLINING_MOCKS',
   'NODE',
+  'NODE_PRELOAD',
 ];
 
 export function pathLists(text: string | undefined): Map<string, string[]> {
