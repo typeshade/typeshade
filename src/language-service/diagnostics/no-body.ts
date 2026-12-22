@@ -1,8 +1,8 @@
-import ts from 'typescript';
-import { nodeAtPosition } from '../positions.js';
-import type { TypeshadeDiagnostic, TypeshadeTextSpan } from '../types.js';
-import { spanOfNode } from './spans.js';
-import type { DiagnosticFilterContext } from './types.js';
+import ts from "typescript";
+import { nodeAtPosition } from "../positions.js";
+import type { TypeshadeDiagnostic, TypeshadeTextSpan } from "../types.js";
+import { spanOfNode } from "./spans.js";
+import type { DiagnosticFilterContext } from "./types.js";
 
 function signatureAt(
   sourceFile: ts.SourceFile,
@@ -13,8 +13,26 @@ function signatureAt(
     (n): n is ts.FunctionDeclaration => ts.isFunctionDeclaration(n),
   );
   const container = found?.parent;
-  if (found === undefined || found.body !== undefined || container === undefined) return undefined;
-  return ts.isSourceFile(container) || ts.isModuleBlock(container) ? found : undefined;
+  if (
+    found === undefined ||
+    found.body !== undefined ||
+    container === undefined
+  )
+    return undefined;
+  return ts.isSourceFile(container) || ts.isModuleBlock(container)
+    ? found
+    : undefined;
+}
+
+function hasBody(signature: ts.FunctionDeclaration): boolean {
+  const { parent } = signature;
+  if (!ts.isSourceFile(parent) && !ts.isModuleBlock(parent)) return false;
+  return parent.statements.some(
+    (s) =>
+      ts.isFunctionDeclaration(s) &&
+      s.body !== undefined &&
+      s.name?.text === signature.name?.text,
+  );
 }
 
 export function sameFunctionWithNoBody(
@@ -31,6 +49,7 @@ export function sameFunctionWithNoBody(
     whole.start === error.span.start &&
     whole.length === error.span.length &&
     signature.parent === refused.parent &&
-    signature.name?.text === refused.name?.text
+    signature.name?.text === refused.name?.text &&
+    !hasBody(refused)
   );
 }
