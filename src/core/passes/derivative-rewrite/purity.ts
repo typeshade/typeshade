@@ -62,13 +62,11 @@ function checkPureCall(facts: ModuleFacts, name: string): void {
     walkExprs(f!.body, (e) => {
       if (e.op !== 'call') return;
       if (isUserCall(facts, e)) checkPureCall(facts, e.fn);
-      else {
-        checkIntrinsic(e.fn);
-        if (TEXTURE_MEASURES.has(e.fn)) return;
-        for (const a of e.args) {
-          const root = isStorageTexture(a) ? rootName(a) : undefined;
-          if (root !== undefined) checkMemory(facts, root);
-        }
+      else checkIntrinsic(e.fn);
+      if (TEXTURE_MEASURES.has(e.fn)) return;
+      for (const a of e.args) {
+        const root = isStorageTexture(a) ? rootName(a) : undefined;
+        if (root !== undefined) checkMemory(facts, root);
       }
     });
   } catch (e) {
