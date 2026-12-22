@@ -202,3 +202,91 @@ describe('a method that nothing calls and that reaches a copy its declaring clas
     expect(valuesAt(source)).toEqual([1, 1, 1]);
   });
 });
+
+const TWICE = 'function twice(x): f32 { let r = 1.; r += x * 2.; return r; }';
+const PRODUCT =
+  'Type mismatch: cannot * u32 and f32 — no implicit int/float conversion. Cast explicitly: f32(intVal) or i32(floatVal) / u32(floatVal).';
+const sharing = (body: string): string =>
+  `${APPLY}\n${TWICE}\nclass B { h(): f32 { return 1.; } m(x): f32 { return f32(x) + twice(this.h()); } n(): f32 { ${body} } }\n${NARROWED}`;
+
+describe('a function copy that a dropped body and a live one share', () => {
+  it.each([
+    ['a direct call', 'return this.m(u32(1));', 4],
+    ['a handed arrow function', 'return apply((a: f32) => a + this.m(u32(1)));', 5],
+    ['a called arrow function', 'return ((a: f32): f32 => a + this.m(u32(1)))(1.);', 5],
+  ])('keeps its refusal for the live one, first asked through %s', (_, body, want) => {
+    bothRefuse(program(sharing(body), 'twice(u32(3))'), 'TS8003', PRODUCT);
+    const source = program(sharing(body), 'new B().n()');
+    expect(typeScriptValue(source)).toBe(want);
+    expect(valuesAt(source)).toEqual([want, want, want]);
+  });
+
+  it.each([
+    ['nothing else', '1.'],
+    ['a live call on the declaring class', 'new B().m(u32(3))'],
+  ])('is refused for a method that nothing calls in a subclass, beside %s', (_, call) => {
+    bothRefuse(
+      program(
+        `${TWICE}\nclass B { m(x): f32 { return twice(x); } }\nclass C extends B { k(): f32 { return this.m(u32(1)); } }`,
+        call,
+      ),
+      'TS8003',
+      PRODUCT,
+    );
+  });
+});
+
+describe('a copy that the declaring class would refuse for another reason, or never asks for', () => {
+  it.each([
+    [
+      'an argument whose type only the subclass gives, in an inherited caller',
+      'class B { h(): f32 { return 1.; } m(x): f32 { return x + 1.5; } k(): f32 { return this.m(this.h()); } }\nclass C extends B { h(): u32 { return u32(1); } }',
+      'new B().m(1.)',
+      2.5,
+    ],
+    [
+      'the same caller, reached from a method of the subclass',
+      'class B { h(): f32 { return 1.; } m(x): f32 { return x + 1.5; } q(): f32 { return this.m(this.h()); } }\nclass C extends B { h(): u32 { return u32(1); } k(): f32 { return this.q(); } }',
+      'new B().m(1.)',
+      2.5,
+    ],
+    [
+      'a member that the subclass types otherwise',
+      'class B { h(x: f32): f32 { return x; } m(x): f32 { return this.h(x); } }\nclass C extends B { h(x: u32): u32 { return x; } k(): f32 { return this.m(u32(1)); } }',
+      'new B().m(1.)',
+      1,
+    ],
+    [
+      'a static member that the subclass types otherwise',
+      'class B { static h(): f32 { return 1.; } static m(x): f32 { return x + this.h(); } }\nclass C extends B { static h(): u32 { return u32(1); } static k(): f32 { return this.m(this.h()); } }',
+      'B.m(1.)',
+      2,
+    ],
+  ])('%s compiles', (_, classes, call, want) => {
+    const source = program(classes, call);
+    expect(typeScriptValue(source)).toBe(want);
+    expect(valuesAt(source)).toEqual([want, want, want]);
+  });
+
+  it('is refused once, with the sentence of the declaring class, when both copies say the same', () => {
+    bothRefuse(
+      program(
+        'class B { m(x): f32 { return x; } }\nclass C extends B { k(): f32 { return this.m(u32(1)); } }',
+        '1.',
+      ),
+      'TS8003',
+      'Function "B.m" return type mismatch: declared f32, got u32.',
+    );
+  });
+
+  it('is said once, with the sentence of the subclass, when the subclass is live', () => {
+    bothRefuse(
+      program(
+        'class B { m(x): f32 { return x; } }\nclass C extends B { k(): f32 { return this.m(u32(1)); } }',
+        'new C().k()',
+      ),
+      'TS8003',
+      'Function "C.m" return type mismatch: declared f32, got u32.',
+    );
+  });
+});

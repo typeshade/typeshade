@@ -7,22 +7,26 @@ import { authorTypeText } from '../../context.js';
 import { keepUses, type TsCompilerDiagnostic } from '../../diagnostic.js';
 import { calleeNamesOf } from '../../function-call-graph.js';
 import { askersWithin } from '../../function-askers.js';
+import { DeclaredRun, sharedRefusals, type DeclaredRefusal } from './declared-run.js';
 import { memberCopySource, type ClassFunction } from '../class-methods/model.js';
 
-interface InheritedSaid {
+export interface InheritedSaid {
   readonly cf: ClassFunction;
   readonly said: TsCompilerDiagnostic[];
 }
 
-export type SaidFor = (cf: ClassFunction) => TsCompilerDiagnostic[];
+type SaidFor = (cf: ClassFunction) => TsCompilerDiagnostic[];
 
 export function inheritedSayings(diagnostics: TsCompilerDiagnostic[]): {
   readonly inheritedSaid: readonly InheritedSaid[];
   readonly saidFor: SaidFor;
+  readonly declared: DeclaredRun;
 } {
   const inheritedSaid: InheritedSaid[] = [];
   const saidOf = new Map<ClassFunction, TsCompilerDiagnostic[]>();
+  const declared = new DeclaredRun();
   const saidFor = (cf: ClassFunction): TsCompilerDiagnostic[] => {
+    if (declared.running !== undefined) return declared.running;
     if (cf.inherited !== true) return diagnostics;
     let said = saidOf.get(cf);
     if (said === undefined) {
@@ -32,11 +36,12 @@ export function inheritedSayings(diagnostics: TsCompilerDiagnostic[]): {
     }
     return said;
   };
-  return { inheritedSaid, saidFor };
+  return { inheritedSaid, saidFor, declared };
 }
 
 export function sayInherited(
   inherited: readonly InheritedSaid[],
+  declaredRefusals: readonly DeclaredRefusal[],
   funcs: FuncDecl[],
   classStubs: ReadonlySet<FuncDecl>,
   diagnostics: TsCompilerDiagnostic[],
@@ -134,5 +139,9 @@ export function sayInherited(
       }
       diagnostics.push(d);
     }
+  }
+  for (const d of sharedRefusals(declaredRefusals, inherited)) {
+    if (!said.has(key(d.here)) && !said.has(key(d.above))) diagnostics.push(d.above);
+    said.add(key(d.above));
   }
 }

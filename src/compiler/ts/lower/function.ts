@@ -141,7 +141,7 @@ import {
   unsupportedDefaultOf,
 } from './param-defaults.js';
 import { inheritedSayings, sayInherited } from './function/say-inherited.js';
-import { sayAsDeclared } from './function/say-as-declared.js';
+import { lowerAsDeclared } from './function/as-declared.js';
 import { isNamespaceConst, namespaceNamesOf } from './function/namespace-names.js';
 import { errorsOf } from './function/errors-of.js';
 import { lowerLocalDefault } from './local-default-reads.js';
@@ -160,6 +160,8 @@ import {
 } from './function/return-checks.js';
 import { arrayLengthParameters, typeArgumentsFor } from './function/type-arguments.js';
 import { settleMadeArray } from './made-array/settle.js';
+import { resourceStructsOf } from './function/resource-structs.js';
+import { InstanceSaid } from './function/instance-said.js';
 import { pushDiag } from './push-diag.js';
 import { registerClassCopy, type ClassFunction, type Receiver } from './class-methods/model.js';
 export { pushDiag };
@@ -411,7 +413,7 @@ export function lowerSourceFunctions(
       );
     }
   }
-  const { inheritedSaid, saidFor } = inheritedSayings(diagnostics);
+  const { inheritedSaid, saidFor, declared } = inheritedSayings(diagnostics);
   for (const cf of classFns) {
     if (cf.node?.body && cf.takesFunctions === undefined) {
       const self = classSelf(cf);
@@ -917,6 +919,7 @@ export function lowerSourceFunctions(
     );
   };
   const instances = new Map<string, FuncDecl>();
+  const instanceSaid = new InstanceSaid();
   const making: string[] = [];
   const freshName = (base: string): string => {
     let name = base;
@@ -961,7 +964,7 @@ export function lowerSourceFunctions(
         );
         const key = [typed, [...fnAt].join(), ...targets.map((t) => t.fn.name)].join('|');
         const had = instances.get(key);
-        if (had !== undefined) return had;
+        if (had !== undefined) return instanceSaid.deliver(had, diags);
         if (fnAt.size > 0 && making.includes(name)) {
           pushDiag(
             diags,
@@ -978,10 +981,12 @@ export function lowerSourceFunctions(
           targets.length === 0
             ? typed
             : freshName([typed, ...targets.map((t) => t.fn.name)].join('_'));
+        const signatureFrom = diags.length;
         const stub = parseSignature(generic.node, sf, diags, structs, emitted, fnAt);
+        const signatureSaid = diags.slice(signatureFrom);
         if (!stub) {
           refused.add(name);
-          return undefined;
+          return instanceSaid.give(signatureSaid, diagnostics);
         }
         recordTemplateInstance(stub, generic.node);
         const { keys, captures, hidden } = hiddenCaptures(targets, stub, file.captures, scope);
@@ -1080,6 +1085,7 @@ export function lowerSourceFunctions(
         } finally {
           making.pop();
           for (const d of diags.slice(saidBefore)) noteUse(d, node, sf);
+          instanceSaid.keep(stub, [...signatureSaid, ...diags.slice(saidBefore)]);
         }
         return stub;
       }),
@@ -1126,7 +1132,7 @@ export function lowerSourceFunctions(
     );
     const key = `${owner.name}|${own}`;
     const had = localCopies.get(key) ?? (ownKeys.get(owner) === own ? owner : undefined);
-    if (had !== undefined) return had;
+    if (had !== undefined) return instanceSaid.deliver(had, diags);
     if (making.includes(name)) {
       pushDiag(
         diags,
@@ -1200,6 +1206,7 @@ export function lowerSourceFunctions(
     const declared = writtenFunctionOf(fn.stub);
     if (declared !== undefined) recordLocalFunction(stub, declared);
     making.push(name);
+    const bodyFrom = diags.length;
     try {
       const handed = new Map<string, string>();
       for (const x of targets) {
@@ -1250,6 +1257,7 @@ export function lowerSourceFunctions(
       fillLifted(lifts, sf, diags);
     } finally {
       making.pop();
+      instanceSaid.keep(stub, diags.slice(bodyFrom));
     }
     return stub;
   };
@@ -1326,6 +1334,7 @@ export function lowerSourceFunctions(
       ...targets.map((t) => t.fn.name),
       writes ? 'w' : 'r',
       shared ? keyId(share) : '-',
+      declared.suffix(),
     ].join('|');
     const had = memberCopies.get(key);
     if (had !== undefined) return had;
@@ -1342,7 +1351,7 @@ export function lowerSourceFunctions(
       return undefined;
     }
     const emitted = freshName(
-      [cf.stub.name, widths?.suffix ?? '', ...targets.map((t) => t.fn.name)]
+      [cf.stub.name, widths?.suffix ?? '', ...targets.map((t) => t.fn.name), declared.suffix()]
         .filter((part) => part !== '')
         .join('_'),
     );
@@ -1630,7 +1639,7 @@ export function lowerSourceFunctions(
     fillLifted(mine, sf, diags);
     return stub;
   };
-  sayAsDeclared(fns, classFns, saidFor);
+  lowerAsDeclared(fns, classFns, inheritedSaid, declared, filling);
   recordAskers(fns, () => filling.at(-1));
   for (const cf of classFns) {
     if (cf.takesFunctions !== undefined) continue;
@@ -1687,7 +1696,13 @@ export function lowerSourceFunctions(
     callees,
     file,
   );
-  sayInherited(inheritedSaid, funcs, new Set(classFns.map((cf) => cf.stub)), diagnostics);
+  sayInherited(
+    inheritedSaid,
+    declared.refusals,
+    funcs,
+    new Set(classFns.map((cf) => cf.stub)),
+    diagnostics,
+  );
   checkEntryStageUses(funcs, vars, bindings, nodeByName, sourceFile, diagnostics);
   checkDefiniteAssignment(sourceFile, diagnostics);
   const shownAs = new Map([
@@ -2145,18 +2160,4 @@ function fillFunctionBodyNow(
       );
     }
   }
-}
-
-function resourceStructsOf(
-  bindings: readonly BindingDecl[],
-  vars: readonly ModuleVarDecl[],
-): Set<string> {
-  const out = new Set<string>();
-  const see = (t: ShaderType): void => {
-    if (t.kind === 'struct') out.add(t.name);
-    else if (t.kind === 'array') see(t.elem);
-  };
-  for (const b of bindings) see(b.type);
-  for (const v of vars) see(v.type);
-  return out;
 }

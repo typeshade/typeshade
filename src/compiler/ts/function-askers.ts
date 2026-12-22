@@ -11,6 +11,9 @@ export function askedBy<T extends FuncDecl | undefined>(made: T, asker: FuncDecl
   return made;
 }
 
+export const askersOf = (made: FuncDecl): readonly FuncDecl[] =>
+  [...(askers.get(made) ?? [])].filter((asker) => asker !== undefined);
+
 export function askedByNone(made: FuncDecl): void {
   if (!askers.has(made)) askers.set(made, new Set());
 }
