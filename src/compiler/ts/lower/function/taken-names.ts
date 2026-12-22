@@ -19,3 +19,7 @@ export function freeName(base: string, isTaken: (name: string) => boolean): stri
   for (let n = 1; isTaken(name); n++) name = `${base}_${String(n)}`;
   return name;
 }
+
+export const sharedNameSentence = (emitted: string, local: string): string =>
+  `"${emitted}" is both a function of this module and the emitted name of the local "${local}"; ` +
+  `rename one of them.`;

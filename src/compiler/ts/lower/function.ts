@@ -163,7 +163,7 @@ import {
   newlineReturnRemedy,
   collectReturns,
 } from './function/return-checks.js';
-import { freeName, takenNames } from './function/taken-names.js';
+import { freeName, sharedNameSentence, takenNames } from './function/taken-names.js';
 import { arrayLengthParameters, typeArgumentsFor } from './function/type-arguments.js';
 import { settleMadeArray } from './made-array/settle.js';
 import { resourceStructsOf } from './function/resource-structs.js';
@@ -361,6 +361,14 @@ export function lowerSourceFunctions(
     const alias = new Map(outer);
     const kept: LocalFunction[] = [];
     for (const fn of found) {
+      if ([callees, generics, localTemplates].some((t) => t.has(fn.stub.name))) {
+        const text = sharedNameSentence(fn.stub.name, fn.localName);
+        pushDiag(said, sourceFile, fn.decl, text, TS_CODES.DUPLICATE_SYMBOL);
+        if ([fn.takesFunctions, fns.fnParams.get(fn.stub.name)].every((at) => !at?.size)) continue;
+        for (const table of [callees, fns.generics]) table.delete(fn.stub.name);
+        refused.add(fn.stub.name);
+        continue;
+      }
       if (fn.takesFunctions !== undefined) {
         bindLocal(alias, fn);
         fns.generics.add(fn.stub.name);
@@ -371,17 +379,6 @@ export function lowerSourceFunctions(
             : { ...self, bindsThis: self.bindsThis && ts.isArrowFunction(fn.node) };
         const handed = handedParameters(around);
         localTemplates.set(fn.stub.name, { fn, self: selfHere, handed, declared: currentPlace() });
-        continue;
-      }
-      if (callees.has(fn.stub.name)) {
-        pushDiag(
-          said,
-          sourceFile,
-          fn.decl,
-          `"${fn.stub.name}" is both a function of this module and the emitted name of the ` +
-            `local "${fn.localName}"; rename one of them.`,
-          TS_CODES.DUPLICATE_SYMBOL,
-        );
         continue;
       }
       callees.set(fn.stub.name, fn.stub);

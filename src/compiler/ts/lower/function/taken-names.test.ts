@@ -76,6 +76,12 @@ const FORMS: readonly Form[] = [
     `${G}return ap(g) + h_g(x);`,
     `function ap(f: (v: f32) => f32): f32 { return f(1.); }\n${plus1000('h_g')}`,
   ],
+  [
+    'a module function that takes a number named like such a local (issue 2792)',
+    201.25,
+    'const g = (y: number): f32 => f32(y) * 100.;\nreturn g(2.) + h_g(1.);',
+    'function h_g(y: number): f32 { return f32(y) + 0.25; }',
+  ],
   ['a local read as a value', 5, `${G}const q = x > 1. ? g : h_g;\nreturn q(x);`, plus1000('h_g')],
 ];
 
@@ -116,6 +122,47 @@ describe('the name the compiler gives a local function is one that nothing else 
     bothRefuse(
       program(
         'return N.f(x) + N_f(x);',
+        `namespace N { export const f = (y: f32): f32 => y; }\n${plus1000('N_f')}`,
+      ),
+      'TS8023',
+      '"N_f" is both a function of this module and the emitted name of the local "f"; rename one of them.',
+    );
+  });
+
+  const HELD = {
+    'of written types': '(y: f32): f32 => y',
+    'that takes a number': '(y: number): f32 => f32(y)',
+    generic: '<T>(y: T): f32 => 1.',
+    'that takes a function': '(k: (y: f32) => f32): f32 => k(1.)',
+  };
+  const DECLARED_BESIDE = {
+    'a function': plus1000('N_f'),
+    'a function that takes a number': 'function N_f(y: number): f32 { return f32(y) + 1000.; }',
+    'a generic function': 'function N_f<T>(y: T): f32 { return 1000.; }',
+    'a held function that takes a number': 'const N_f = (y: number): f32 => f32(y) + 1000.;',
+  };
+  for (const [kind, held] of Object.entries(HELD)) {
+    for (const [other, declared] of Object.entries(DECLARED_BESIDE)) {
+      it(`refuses a held function of a namespace ${kind}, beside ${other} (issue 2731)`, () => {
+        const argument = kind === 'that takes a function' ? '(y) => y' : '1.';
+        const local = declared.startsWith('const') ? 'N_f' : 'f';
+        bothRefuse(
+          program(
+            `return N.f(${argument}) + N_f(1.);`,
+            `namespace N { export const f = ${held}; }\n${declared}`,
+          ),
+          'TS8023',
+          `"N_f" is both a function of this module and the emitted name of the local "${local}"; ` +
+            'rename one of them.',
+        );
+      });
+    }
+  }
+
+  it('says nothing more of a name that reads the function that has the name', () => {
+    bothRefuse(
+      program(
+        'const q = N_f(1.);\nreturn q + N.f(1.);',
         `namespace N { export const f = (y: f32): f32 => y; }\n${plus1000('N_f')}`,
       ),
       'TS8023',

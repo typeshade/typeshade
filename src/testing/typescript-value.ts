@@ -20,7 +20,11 @@ export const fragmentProgram = (body: string, before = ''): string =>
   '@fragment export function fs(uv: location<0, vec2>): location<0, vec4> {\n' +
   '  return vec4(f(), 0., 0., 1.);\n}\n';
 
-export function typescriptValue(source: string, fn: string, args: readonly number[]): number {
+export function typescriptValue(
+  source: string,
+  fn = 'f',
+  args: readonly number[] = [],
+): number {
   const js = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
@@ -53,5 +57,5 @@ export function takesAsTypeScript(
 
 export function agreesWithTypeScript(body: string, before = ''): BothHalves {
   const source = fragmentProgram(body, before);
-  return takesAsTypeScript(source, 'f', [], typescriptValue(source, 'f', []));
+  return takesAsTypeScript(source, 'f', [], typescriptValue(source));
 }
