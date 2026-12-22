@@ -7,7 +7,7 @@
   "src/compiler/ts/host-view.ts": 779,
   "src/compiler/ts/link.ts": 1123,
   "src/compiler/ts/lit-coerce.ts": 660,
-  "src/compiler/ts/lower/expression-call.ts": 842,
+  "src/compiler/ts/lower/expression-call.ts": 835,
   "src/compiler/ts/lower/expression.ts": 671,
   "src/compiler/ts/lower/function.ts": 2142,
   "src/compiler/ts/module-const.ts": 691,

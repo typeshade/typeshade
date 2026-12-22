@@ -42,7 +42,15 @@ import { lowerCollectionCall } from './collections.js';
 import { lowerWorkgroupUniformLoad } from './barriers.js';
 import { lowerSubgroupCall } from './subgroups.js';
 import { lowerClassCall } from './class-methods/call.js';
-import { MAT_CTOR, VEC_CTOR, isValueConstructor, type VecCtorElem } from './constructors.js';
+import {
+  MAT_CTOR,
+  SHORT_SUFFIX,
+  TYPE_ARG_ELEM,
+  VEC_CTOR,
+  isValueConstructor,
+  type VecCtorElem,
+} from './constructors.js';
+import { calleeReceiver } from './receiver.js';
 import { isArrayMethod, lowerArrayMethod, otherArrayMethod } from './array-methods.js';
 import { refusesReadonlyMutatorCall } from './readonly-promise.js';
 import {
@@ -95,22 +103,6 @@ import { vectorMethodMessage } from './expression-call/vector-method-message.js'
 import { lowerUnionCall } from '../union/call.js';
 import { retargetIntrinsicLiterals } from './expression-call/intrinsic-literals.js';
 
-const TYPE_ARG_ELEM: Readonly<Record<string, VecCtorElem>> = {
-  f32: 'f32',
-  i32: 'i32',
-  u32: 'u32',
-  f64: 'f64',
-  bool: 'bool',
-};
-
-const SHORT_SUFFIX: Readonly<Record<string, string>> = {
-  f32: 'f',
-  i32: 'i',
-  u32: 'u',
-  f64: 'f64',
-  bool: 'b',
-};
-
 const READINGS_SENSITIVE: ReadonlySet<string> = new Set(['min', 'max', 'clamp', 'abs', 'sign']);
 
 export function lowerCall(
@@ -130,7 +122,8 @@ export function lowerCall(
   let ctor: { n: 2 | 3 | 4; elem: VecCtorElem } | undefined;
   let ctorName = '';
 
-  const heldCall = lowerHeldCallOf(node, sourceFile, scope, diagnostics);
+  const receiver = calleeReceiver(callee, sourceFile, scope, diagnostics);
+  const heldCall = lowerHeldCallOf(node, sourceFile, scope, diagnostics, receiver);
   if (heldCall !== undefined) return heldCall.expr;
   const mathBinding = ts.isIdentifier(callee) ? mathBindingOf(callee) : undefined;
   const refuseVectorArgs = (args: readonly Expr[], member: string, fixId = member): boolean => {
@@ -292,7 +285,7 @@ export function lowerCall(
       if (taken !== 'intrinsic') return taken.result;
     } else {
       const seen: { recv?: Expr } = {};
-      const viaClass = lowerClassCall(node, callee, sourceFile, scope, diagnostics, seen);
+      const viaClass = lowerClassCall(node, callee, sourceFile, scope, diagnostics, seen, receiver);
       if (viaClass !== 'not-a-class-call') return viaClass;
       if (refusesReadonlyMutatorCall(node, callee, sourceFile, scope, diagnostics))
         return undefined;

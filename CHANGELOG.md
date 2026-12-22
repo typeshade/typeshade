@@ -599,6 +599,22 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
   constructor with one argument did the same. The walk now renders each operand once. The emitted text
   does not change, and no bundle budget rises. A chain of float `%` on GLSL ES 3.00 (#2552) and a
   chain of property reads or methods (#2551) still grow.
+- **A chain of property reads or method calls no longer takes exponential time to compile** (#2551).
+  To ask whether `a.b` names a method or holds a function value, the front end lowered `a`, and then
+  lowered it again to read `a.b`, so each step of a chain doubled the work, in `compile()` and in the
+  editor: eight nested `new P(…).add(1.)` asked for 327,696 lowerings and now ask for 77. The read now
+  takes the first lowering of `a`. A method taken as a value (`ap(new P(x).add)`), nested, still grows
+  (#2622).
+- **The effect of a receiver that hoists a value happens once** (#2551, OD-13). With
+  `function tick(): vec3 | undefined { count += 1.; … }`, `(tick() ?? v).x` called `tick` twice, since
+  each lowering of the receiver wrote its own temporary: `f` gave 4 where TypeScript gives 6.
+- **A refusal inside a function written in the receiver of a chain is no longer lost** (#2551, OD-13).
+  `f32(ps.map((e) => { e.v = 2.; return e.v; }).length)` compiled and left the write out with no word,
+  since only the first lowering of `ps.map(…)` reads the function, and its diagnostics were thrown
+  away. It is now refused with TS8018, as the same code is when a `const` holds the list. This holds
+  for each refusal of such a function, a type error and a second name of an object (Rule 8.8) among
+  them, so a program that compiled can now be refused. The loss remains for `new P(…)` at the head of a
+  chain (#2611) and for a method taken as a value (#2622).
 - **The editor's semantic tokens give each called name one type** (`getSemanticTokens`, `docs/language-service-api.md` §4). A method was `property`, so an editor gave `at` in `r.at(1)` and in its declaration the colour of a variable. It is now `function`, and so is a field that holds a function. A name that is a type alias and a function (`f32`, `u32`, `vec2f`, `mat4x4`, `array`) was `type` also where the program calls it, while `vec2(1, 2)` was `function`. Each is now `function` at a value position and stays `type` at a type position. No token type is added, and no bundle budget changes
 - **A write at an index out of range keeps a vector, a matrix or a fixed-size array whole on the CPU** (#2468; Rule 1.3). On the CPU oracle (`compile().eval`, `compileModule`), the generated CPU code (`compileModuleJs`) and the debugger, a write at a run-time index out of range lengthened the value: `a[j] = vec2(x, x)` with `j = 3` on a `mat2x2` gave a list of 8, `v[i] = x` with `i = 3` on a `vec2` a list of 4, and an index of `-1` added a property `"-1"`. The three engines now drop such a write, as #2467 did for an element of a matrix column, which is one of the results WGSL permits; an atomic update out of range is dropped too. The WGSL and the GLSL do not change. An array with no size (a storage array of run-time size) keeps the plain write (#2484).
 - **Two declarations of different kinds no longer share one emitted name** (#2577, Rule 3.2). `namespace A { const K: f32 = 2.; … }` beside `function A_K(…)` passed both halves, and the WGSL held `const A_K` and `fn A_K`, which Tint refuses (`redeclaration of 'A_K'`). ANGLE refused the GLSL too. One of the two takes a fresh spelling now (`A_K_`): a function beside a constant, a variable, an override or a struct; a struct beside a value; and a value beside an entry point or a struct the host names. In a program, an entry point, an override and a struct of a binding keep their names. A helper function can be the one that takes the fresh spelling, exported or not, as an exported `fract` already became `fract_`.
