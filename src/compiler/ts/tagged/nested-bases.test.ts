@@ -337,6 +337,34 @@ describe('a value that only has its fields read is followed through (Rule 8.9)',
     );
   });
 
+  it.each([
+    [
+      'the result of an overloaded function',
+      'function up(c: C): B;\nfunction up(c: C, n: f32): B;\nfunction up(c: C, n: f32 = 0.): B { return c; }\nfunction j(c: C): f32 { return up(c).q() + c.q(); }',
+    ],
+    [
+      'the result of a function of another block of the namespace',
+      'namespace N { export function up(c: C): B { return c; } }\nnamespace N { export function g(c: C): f32 { return up(c).q(); } }\nfunction j(c: C): f32 { return N.g(c) + c.q(); }',
+    ],
+    [
+      'an array method with the name of a method of the file',
+      'class S { z: f32 = 0.; fill(b: B): f32 { return b.v; } }\nfunction j(c: C): f32 { const xs: array<B, 2> = [new B(), new B()]; xs.fill(c); return xs[0].q() + c.q(); }',
+    ],
+    [
+      'a function of a nested namespace with the name of a method',
+      'class U { z: f32 = 0.; k(b: B): f32 { return b.v; } }\nnamespace N { export namespace M { export function k(b: B): f32 { return b.q(); } } }\nfunction j(c: C): f32 { return N.M.k(c) + c.q(); }',
+    ],
+  ])('%s keeps the class', (_, functions) => {
+    const source = program(
+      `class B { v: f32 = 1.; q(): f32 { return this.v; } }
+class C extends B { c: f32 = 5.; }
+class D extends C { q(): f32 { return 9.; } }
+${functions}`,
+      twice,
+    );
+    expect(valuesAt(source)).toEqual([218, 218, 218]);
+  });
+
   it('a new object has its own class, whatever a value of its type can hold', () => {
     const source = program(
       `declare const s: storage<array<B>, "read">;
