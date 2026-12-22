@@ -55,6 +55,14 @@ describe('the refusal of a call cycle that writes names what the author wrote (i
       ),
     ],
     [
+      'a parameter that the author names self_',
+      says('"f"', '"self_", its parameter'),
+      program(
+        'const p = new P(x);\nreturn f(p, 2);',
+        `${CLASS_P}function f(self_: P, n: i32): f32 { self_.a = self_.a + 1.; if (n <= 0) { return self_.a; } return f(self_, n - 1); }`,
+      ),
+    ],
+    [
       'a function of a namespace',
       says('"N.f"', '"p", its parameter'),
       program(

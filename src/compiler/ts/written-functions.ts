@@ -21,9 +21,10 @@ const byFile = new WeakMap<ts.SourceFile, ReadonlyMap<string, WrittenFunction>>(
 const OBJECT: WrittenParameter = { name: 'this', from: 'object' };
 
 function parametersOf(f: FuncDecl, captured: readonly CaptureKey[]): WrittenParameter[] {
+  const hasObject = classFunctionOf(f)?.receiver !== undefined;
   return f.params.map((p, i) => {
     const key = captured[i];
-    if (key === THIS_CAPTURE || p.name === 'self_') return OBJECT;
+    if (key === THIS_CAPTURE || (hasObject && p.name === 'self_')) return OBJECT;
     return key === undefined
       ? { name: p.name, from: 'parameter' }
       : { name: capturedName(key), from: 'around' };
