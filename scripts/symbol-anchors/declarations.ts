@@ -1,35 +1,69 @@
-import ts from 'typescript';
+import { NodeFlags } from 'typescript/ast';
+import type {
+  Declaration,
+  Expression,
+  Node,
+  ObjectLiteralExpression,
+  SourceFile,
+} from 'typescript/ast';
+import {
+  isAsExpression,
+  isCallExpression,
+  isClassDeclaration,
+  isConstructorDeclaration,
+  isEnumDeclaration,
+  isFunctionDeclaration,
+  isGetAccessorDeclaration,
+  isIdentifier,
+  isInterfaceDeclaration,
+  isMethodDeclaration,
+  isMethodSignatureDeclaration,
+  isModuleDeclaration,
+  isNumericLiteral,
+  isObjectLiteralExpression,
+  isParenthesizedExpression,
+  isPropertyAccessExpression,
+  isSatisfiesExpression,
+  isSetAccessorDeclaration,
+  isStringLiteral,
+  isStringLiteralLikeNode,
+  isTypeAliasDeclaration,
+  isTypeAssertion,
+  isTypeLiteralNode,
+  isVariableStatement,
+} from 'typescript/ast/is';
+import { getNameOfDeclaration } from 'typescript/ast/utils';
 
-export type Declarations = ReadonlyMap<string, readonly ts.Node[]>;
+export type Declarations = ReadonlyMap<string, readonly Node[]>;
 
-function add(map: Map<string, ts.Node[]>, name: string, node: ts.Node): void {
+function add(map: Map<string, Node[]>, name: string, node: Node): void {
   const known = map.get(name);
   if (known) known.push(node);
   else map.set(name, [node]);
 }
 
-function nameText(name: ts.Node | undefined): string | undefined {
+function nameText(name: Node | undefined): string | undefined {
   if (name === undefined) return undefined;
-  if (ts.isIdentifier(name) || ts.isStringLiteral(name) || ts.isNumericLiteral(name)) {
+  if (isIdentifier(name) || isStringLiteral(name) || isNumericLiteral(name)) {
     return name.text;
   }
   return undefined;
 }
 
-export function topLevel(source: ts.SourceFile): Declarations {
-  const map = new Map<string, ts.Node[]>();
+export function topLevel(source: SourceFile): Declarations {
+  const map = new Map<string, Node[]>();
   for (const statement of source.statements) {
-    if (ts.isVariableStatement(statement)) {
+    if (isVariableStatement(statement)) {
       for (const declaration of statement.declarationList.declarations) {
-        if (ts.isIdentifier(declaration.name)) add(map, declaration.name.text, statement);
+        if (isIdentifier(declaration.name)) add(map, declaration.name.text, statement);
       }
     } else if (
-      ts.isFunctionDeclaration(statement) ||
-      ts.isClassDeclaration(statement) ||
-      ts.isInterfaceDeclaration(statement) ||
-      ts.isTypeAliasDeclaration(statement) ||
-      ts.isEnumDeclaration(statement) ||
-      ts.isModuleDeclaration(statement)
+      isFunctionDeclaration(statement) ||
+      isClassDeclaration(statement) ||
+      isInterfaceDeclaration(statement) ||
+      isTypeAliasDeclaration(statement) ||
+      isEnumDeclaration(statement) ||
+      isModuleDeclaration(statement)
     ) {
       const name = nameText(statement.name);
       if (name !== undefined) add(map, name, statement);
@@ -38,30 +72,30 @@ export function topLevel(source: ts.SourceFile): Declarations {
   return map;
 }
 
-function objectLiteralOf(node: ts.Expression | undefined): ts.ObjectLiteralExpression | undefined {
+function objectLiteralOf(node: Expression | undefined): ObjectLiteralExpression | undefined {
   let current = node;
   while (
     current !== undefined &&
-    (ts.isParenthesizedExpression(current) ||
-      ts.isAsExpression(current) ||
-      ts.isSatisfiesExpression(current) ||
-      ts.isTypeAssertionExpression(current))
+    (isParenthesizedExpression(current) ||
+      isAsExpression(current) ||
+      isSatisfiesExpression(current) ||
+      isTypeAssertion(current))
   ) {
     current = current.expression;
   }
-  return current !== undefined && ts.isObjectLiteralExpression(current) ? current : undefined;
+  return current !== undefined && isObjectLiteralExpression(current) ? current : undefined;
 }
 
-function membersOfDeclaration(declaration: ts.Node): readonly ts.Node[] {
-  if (ts.isClassDeclaration(declaration) || ts.isInterfaceDeclaration(declaration)) {
+function membersOfDeclaration(declaration: Node): readonly Node[] {
+  if (isClassDeclaration(declaration) || isInterfaceDeclaration(declaration)) {
     return declaration.members;
   }
-  if (ts.isEnumDeclaration(declaration)) return declaration.members;
-  if (ts.isTypeAliasDeclaration(declaration) && ts.isTypeLiteralNode(declaration.type)) {
+  if (isEnumDeclaration(declaration)) return declaration.members;
+  if (isTypeAliasDeclaration(declaration) && isTypeLiteralNode(declaration.type)) {
     return declaration.type.members;
   }
-  if (ts.isVariableStatement(declaration)) {
-    const isConst = (declaration.declarationList.flags & ts.NodeFlags.Const) !== 0;
+  if (isVariableStatement(declaration)) {
+    const isConst = (declaration.declarationList.flags & NodeFlags.Const) !== 0;
     const literal = isConst
       ? objectLiteralOf(declaration.declarationList.declarations[0]?.initializer)
       : undefined;
@@ -70,50 +104,50 @@ function membersOfDeclaration(declaration: ts.Node): readonly ts.Node[] {
   return [];
 }
 
-export function membersOf(declarations: readonly ts.Node[]): Declarations {
-  const map = new Map<string, ts.Node[]>();
+export function membersOf(declarations: readonly Node[]): Declarations {
+  const map = new Map<string, Node[]>();
   for (const declaration of declarations) {
     for (const member of membersOfDeclaration(declaration)) {
-      const name = ts.isConstructorDeclaration(member)
+      const name = isConstructorDeclaration(member)
         ? 'constructor'
-        : nameText((member as ts.NamedDeclaration).name);
+        : nameText(getNameOfDeclaration(member as Declaration));
       if (name !== undefined) add(map, name, member);
     }
   }
   return map;
 }
 
-const isOverloadable = (node: ts.Node): boolean =>
-  ts.isFunctionDeclaration(node) ||
-  ts.isMethodDeclaration(node) ||
-  ts.isMethodSignature(node) ||
-  ts.isConstructorDeclaration(node) ||
-  ts.isGetAccessorDeclaration(node) ||
-  ts.isSetAccessorDeclaration(node);
+const isOverloadable = (node: Node): boolean =>
+  isFunctionDeclaration(node) ||
+  isMethodDeclaration(node) ||
+  isMethodSignatureDeclaration(node) ||
+  isConstructorDeclaration(node) ||
+  isGetAccessorDeclaration(node) ||
+  isSetAccessorDeclaration(node);
 
-export const isMergeable = (nodes: readonly ts.Node[]): boolean =>
+export const isMergeable = (nodes: readonly Node[]): boolean =>
   nodes.length > 1 && nodes.every(isOverloadable);
 
-export function testCalls(source: ts.SourceFile): { title: string; node: ts.Node }[] {
-  const found: { title: string; node: ts.Node }[] = [];
-  const rootName = (expression: ts.Expression): string | undefined => {
-    if (ts.isIdentifier(expression)) return expression.text;
-    if (ts.isPropertyAccessExpression(expression)) return rootName(expression.expression);
+export function testCalls(source: SourceFile): { title: string; node: Node }[] {
+  const found: { title: string; node: Node }[] = [];
+  const rootName = (expression: Expression): string | undefined => {
+    if (isIdentifier(expression)) return expression.text;
+    if (isPropertyAccessExpression(expression)) return rootName(expression.expression);
     return undefined;
   };
-  const visit = (node: ts.Node): void => {
-    if (ts.isCallExpression(node)) {
+  const visit = (node: Node): void => {
+    if (isCallExpression(node)) {
       const root = rootName(node.expression);
       const first = node.arguments[0];
       if (
         (root === 'describe' || root === 'it' || root === 'test') &&
         first !== undefined &&
-        ts.isStringLiteralLike(first)
+        isStringLiteralLikeNode(first)
       ) {
         found.push({ title: first.text, node });
       }
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(source);
   return found;

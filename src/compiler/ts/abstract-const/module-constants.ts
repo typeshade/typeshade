@@ -1,13 +1,14 @@
-import type ts from 'typescript';
+import type { SourceFile } from 'typescript/ast';
 import type { Binding } from '../binding-model.js';
+import { fileRunTable } from '../source-file/run-state.js';
 import { resetOverriddenStatics } from './overridden-static.js';
 
 type ModuleConstant = Pick<Binding, 'abstract' | 'untypedInteger'>;
 
-const constantsOf = new WeakMap<ts.SourceFile, Map<string, ModuleConstant>>();
+const constantsOf = fileRunTable<Map<string, ModuleConstant>>();
 
 export function recordModuleConstant(
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   irName: string,
   constant: ModuleConstant,
 ): ModuleConstant {
@@ -17,14 +18,11 @@ export function recordModuleConstant(
   return constant;
 }
 
-export function moduleConstant(
-  sourceFile: ts.SourceFile | undefined,
-  irName: string,
-): ModuleConstant {
+export function moduleConstant(sourceFile: SourceFile | undefined, irName: string): ModuleConstant {
   return (sourceFile && constantsOf.get(sourceFile)?.get(irName)) ?? {};
 }
 
-export function resetModuleConstants(sourceFile: ts.SourceFile): void {
+export function resetModuleConstants(sourceFile: SourceFile): void {
   constantsOf.delete(sourceFile);
   resetOverriddenStatics(sourceFile);
 }

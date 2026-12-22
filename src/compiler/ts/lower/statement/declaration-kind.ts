@@ -5,22 +5,24 @@ import {
   useInferenceActive,
   type InferredValue,
 } from '../../use-inference.js';
-import {
-  abstractConstFor,
-  abstractTreeOf,
-  carriedBy,
-  kindlessSource,
-} from '../../abstract-const.js';
+import { abstractConstFor, abstractTreeOf, carriedBy } from '../../abstract-const.js';
+import { kindlessSource } from '../../abstract-const/kindless-source.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import { writtenIntegerSelection, writtenIntegerTree, writtenTypeOf } from '../written-type.js';
-import ts from 'typescript';
+import { NodeFlags } from 'typescript/ast';
+import type { Node, SourceFile, VariableDeclaration } from 'typescript/ast';
+import {
+  isArrayBindingPattern,
+  isArrayLiteralExpression,
+  isIdentifier,
+  isObjectBindingPattern,
+  isVariableDeclarationList,
+} from 'typescript/ast/is';
 import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { LoweringScope, authorTypeText, irNameOf, writtenText } from '../../context.js';
-import { absentUnion } from '../../union/coerce.js';
 import { noteAssignedTag } from '../../union/assigned.js';
-import { absentOf, optionalAbsence, optionalInner } from '../../optional.js';
 import { lowerOptionalInitializer } from '../optional-values.js';
 import {
   isIntegerQuotient,
@@ -57,23 +59,24 @@ import { lowerBindingPattern } from './binding-pattern.js';
 import { bindRuntimeArrayAlias } from './runtime-array-alias.js';
 import { untypedIntegerConst } from '../../untyped-integer.js';
 import { builtThisType, redeclaresVar } from './declaration-checks.js';
+import { lowerUninitialized } from './uninitialized.js';
 
 export function lowerDeclarationKind(
-  decl: ts.VariableDeclaration,
+  decl: VariableDeclaration,
   isConst: boolean,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
-  spanNode: ts.Node,
+  spanNode: Node,
 ): Stmt | Stmt[] | undefined {
   const overMath = mathDeclarationOf(decl, sourceFile);
   if (overMath !== undefined) {
     return lowerMathDeclaration(overMath, decl, sourceFile, scope, diagnostics, spanNode);
   }
-  if (ts.isObjectBindingPattern(decl.name) || ts.isArrayBindingPattern(decl.name)) {
+  if (isObjectBindingPattern(decl.name) || isArrayBindingPattern(decl.name)) {
     return lowerBindingPattern(decl.name, decl, isConst, sourceFile, scope, diagnostics, spanNode);
   }
-  if (!ts.isIdentifier(decl.name)) {
+  if (!isIdentifier(decl.name)) {
     pushDiag(
       diagnostics,
       sourceFile,
@@ -86,8 +89,8 @@ export function lowerDeclarationKind(
   const name = decl.name.text;
   const writtenType = writtenTypeOf(decl, sourceFile);
   const isVar =
-    ts.isVariableDeclarationList(decl.parent) &&
-    (decl.parent.flags & (ts.NodeFlags.Let | ts.NodeFlags.Const)) === 0;
+    isVariableDeclarationList(decl.parent) &&
+    (decl.parent.flags & (NodeFlags.Let | NodeFlags.Const)) === 0;
   const written = isConst ? 'const' : isVar ? 'var' : 'let';
   if (scope.hasInCurrent(name)) {
     if (isVar && redeclaresVar(decl, name)) return undefined;
@@ -157,67 +160,20 @@ export function lowerDeclarationKind(
     annotated = builtThisType(annotated, decl, scope);
   }
   if (!decl.initializer) {
-    if (isConst) {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        decl,
-        `"const ${name}" requires an initializer.`,
-        TS_CODES.UNSUPPORTED,
-      );
-      return undefined;
-    }
-    if (!annotated) {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        decl,
-        `"${written} ${name}" without an initializer needs a type annotation, e.g. let ` +
-          `${name}: f32;`,
-        TS_CODES.UNSUPPORTED,
-      );
-      return undefined;
-    }
-    const bound = defineLocal(
-      name,
-      annotated,
-      true,
-      undefined,
+    return lowerUninitialized(
       decl,
+      name,
+      written,
+      annotated,
+      isConst,
       sourceFile,
       scope,
       diagnostics,
-    );
-    if (!bound) return undefined;
-    const absentUnionInit = absentUnion(annotated, 'undefined', (n) => scope.structByName(n));
-    if (absentUnionInit !== undefined) {
-      return withSpan(
-        { s: 'var', name: irNameOf(bound), type: annotated, init: absentUnionInit } as Stmt,
-        sourceFile,
-        spanNode,
-      );
-    }
-    const absentInner = optionalInner(annotated);
-    if (absentInner !== undefined && (optionalAbsence(annotated)! & 1) !== 0) {
-      return withSpan(
-        {
-          s: 'var',
-          name: irNameOf(bound),
-          type: annotated,
-          init: absentOf(annotated, absentInner, (n) => scope.structByName(n)),
-        } as Stmt,
-        sourceFile,
-        spanNode,
-      );
-    }
-    return withSpan(
-      { s: 'var', name: irNameOf(bound), type: annotated } as Stmt,
-      sourceFile,
       spanNode,
     );
   }
   let init: Expr | undefined;
-  if (ts.isArrayLiteralExpression(decl.initializer)) {
+  if (isArrayLiteralExpression(decl.initializer)) {
     if (refuseListSpread(decl.initializer, sourceFile, scope, diagnostics)) return undefined;
     const head = `${isConst ? 'const' : 'let'} ${name}`;
     init = annotated

@@ -17,8 +17,8 @@
 // separately exercise strict CSP, missing chunks and complete offline artifact maps.
 // The runtime can defer its fuse executor and WebGL2 tier, or inline them in a single file.
 //
-// bun scripts/bundle-boundary.ts            check and print sizes
-// bun scripts/bundle-boundary.ts --update   write scripts/bundle-budget.json: for a single file,
+// bun run gate:boundary            check and print sizes
+// bun run gate:boundary --update   write scripts/bundle-budget.json: for a single file,
 //                                           bytes = measured gzip size plus 10 percent (up to 100),
 //                                           floor = half of it; for a split, initial and total =
 //                                           measured, floor = half of initial
@@ -27,8 +27,23 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node
 import { dirname, join, posix, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
-import ts from 'typescript';
+import { ScriptKind, SyntaxKind } from 'typescript/ast';
+import type { Expression, Node } from 'typescript/ast';
+import {
+  isBinaryExpression,
+  isCallExpression,
+  isElementAccessExpression,
+  isExportDeclaration,
+  isIdentifier,
+  isImportDeclaration,
+  isNewExpression,
+  isParenthesizedExpression,
+  isPropertyAccessExpression,
+  isStringLiteralLikeNode,
+} from 'typescript/ast/is';
 import { EAGER_SLACK_BYTES, measureEagerRuntime } from './bundle-boundary/eager-runtime.js';
+import type { BunBundler } from './bun-build/types.js';
+import { closeParser, parseText } from './bundle-boundary/parse.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 /** The package manifest: its name and its `exports`, for the subpaths the package names itself. */
@@ -108,15 +123,23 @@ function ownSubpath(spec: string): string | undefined {
   return file.replace(/^\.\//, '');
 }
 
+/** The specifiers that the file's imports, re-exports and `import()` calls name, as the parser
+ *  collects them: a specifier that a comment shows as an example is no import. */
+export async function importSpecifiersOf(file: string): Promise<string[]> {
+  return (await parseText(file, readFileSync(file, 'utf8'))).imports
+    .filter(isStringLiteralLikeNode)
+    .map((specifier) => specifier.text);
+}
+
 /** Directory-prefix checks use canonical source paths on every host. */
 const sourcePath = (file: string): string => relative(ROOT, file).replace(/\\/g, '/');
 
 /** Every module `entry` reaches, relative to the root with `/` separators, and every bare
  *  specifier it names. Keep native filesystem paths inside the walk. */
-export function closureOf(entry: string): {
+export async function closureOf(entry: string): Promise<{
   files: string[];
   bare: { from: string; spec: string }[];
-} {
+}> {
   const seen = new Set<string>();
   const bare: { from: string; spec: string }[] = [];
   const todo = [resolve(ROOT, entry)];
@@ -124,10 +147,7 @@ export function closureOf(entry: string): {
     const file = todo.pop()!;
     if (seen.has(file)) continue;
     seen.add(file);
-    const text = readFileSync(file, 'utf8');
-    // TypeScript's own scan: the imports and re-exports the file makes, and not the ones a
-    // comment shows as an example.
-    for (const { fileName: spec } of ts.preProcessFile(text, true, true).importedFiles) {
+    for (const spec of await importSpecifiersOf(file)) {
       if (!spec.startsWith('.')) {
         // The package's own subpath, named as a consumer's generated module names it (the baked
         // host face of a common module imports `typeshade/runtime/internal`, change 0072): the
@@ -149,28 +169,12 @@ export function closureOf(entry: string): {
   return { files: [...seen].map(sourcePath).sort(), bare };
 }
 
-/** The part of Bun's bundler this uses; the repository's type check has no Bun types. */
-interface Bundler {
-  build(o: {
-    entrypoints: string[];
-    target: 'browser';
-    format: 'esm';
-    minify: boolean;
-    splitting: boolean;
-    outdir: string;
-  }): Promise<{
-    success: boolean;
-    logs: unknown[];
-    outputs: { readonly path: string; readonly kind: string; text(): Promise<string> }[];
-  }>;
-}
-
 /** The entry bundled for the browser, minified, with every export kept: its text. */
 async function bundleOf(
   entry: string,
   splitting = false,
 ): Promise<{ readonly entry: string; readonly chunks: ReadonlyMap<string, string> }> {
-  const bun = (globalThis as { Bun?: Bundler }).Bun;
+  const bun = (globalThis as { Bun?: BunBundler }).Bun;
   if (bun === undefined) throw new Error('the size check needs Bun: run it with bun');
   // A random wrapper path changes Bun's generated names and moves gzip by a few bytes.
   // Keep the fixture's repository-relative path fixed; builds run sequentially and remove it.
@@ -226,73 +230,60 @@ export interface CodeBuilder {
  * dynamic `import(`. TypeScript parses the text, so only code counts. A name that ends in
  * `Function`, a string and a comment are no hit.
  */
-export function codeBuilders(text: string): CodeBuilder[] {
-  const file = ts.createSourceFile(
-    'bundle.js',
-    text,
-    ts.ScriptTarget.Latest,
-    false,
-    ts.ScriptKind.JS,
-  );
+export async function codeBuilders(text: string): Promise<CodeBuilder[]> {
+  const file = await parseText('bundle.js', text, ScriptKind.JS);
   const found: CodeBuilder[] = [];
   // What is called, past the parentheses and the comma: `(0,eval)(x)` is how a bundler writes an
   // indirect call of `eval`.
-  const callee = (e: ts.Expression): ts.Expression => {
+  const callee = (e: Expression): Expression => {
     while (true) {
-      if (ts.isParenthesizedExpression(e)) e = e.expression;
-      else if (ts.isBinaryExpression(e) && e.operatorToken.kind === ts.SyntaxKind.CommaToken)
-        e = e.right;
+      if (isParenthesizedExpression(e)) e = e.expression;
+      else if (isBinaryExpression(e) && e.operatorToken.kind === SyntaxKind.CommaToken) e = e.right;
       else return e;
     }
   };
-  const names = (called: ts.Expression, name: string): boolean => {
+  const names = (called: Expression, name: string): boolean => {
     const e = callee(called);
     return (
-      (ts.isIdentifier(e) && e.text === name) ||
-      (ts.isPropertyAccessExpression(e) && e.name.text === name) ||
-      (ts.isElementAccessExpression(e) &&
-        ts.isStringLiteralLike(e.argumentExpression) &&
+      (isIdentifier(e) && e.text === name) ||
+      (isPropertyAccessExpression(e) && e.name.text === name) ||
+      (isElementAccessExpression(e) &&
+        isStringLiteralLikeNode(e.argumentExpression) &&
         e.argumentExpression.text === name)
     );
   };
-  const visit = (node: ts.Node): void => {
+  const visit = (node: Node): void => {
     let what: Builder | undefined;
-    if (ts.isNewExpression(node)) {
+    if (isNewExpression(node)) {
       if (names(node.expression, 'Function')) what = 'new Function';
-    } else if (ts.isCallExpression(node)) {
-      if (node.expression.kind === ts.SyntaxKind.ImportKeyword) what = 'import(';
+    } else if (isCallExpression(node)) {
+      if (node.expression.kind === SyntaxKind.ImportKeyword) what = 'import(';
       else if (names(node.expression, 'Function')) what = 'Function(';
       else if (names(node.expression, 'eval')) what = 'eval(';
     }
     if (what !== undefined) {
-      const argument = ts.isCallExpression(node) ? node.arguments[0] : undefined;
+      const argument = isCallExpression(node) ? node.arguments[0] : undefined;
       found.push({
         what,
         at: node.getStart(file),
-        ...(what === 'import(' && argument !== undefined && ts.isStringLiteralLike(argument)
+        ...(what === 'import(' && argument !== undefined && isStringLiteralLikeNode(argument)
           ? { specifier: argument.text }
           : {}),
       });
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(file);
   return found;
 }
 
 /** Static module edges of an emitted chunk. Dynamic edges are read by the CSP scan. */
-function staticImports(text: string): string[] {
-  const file = ts.createSourceFile(
-    'chunk.js',
-    text,
-    ts.ScriptTarget.Latest,
-    false,
-    ts.ScriptKind.JS,
-  );
+async function staticImports(text: string): Promise<string[]> {
+  const file = await parseText('chunk.js', text, ScriptKind.JS);
   return file.statements.flatMap((s) =>
-    (ts.isImportDeclaration(s) || ts.isExportDeclaration(s)) &&
+    (isImportDeclaration(s) || isExportDeclaration(s)) &&
     s.moduleSpecifier !== undefined &&
-    ts.isStringLiteralLike(s.moduleSpecifier)
+    isStringLiteralLikeNode(s.moduleSpecifier)
       ? [s.moduleSpecifier.text]
       : [],
   );
@@ -311,15 +302,15 @@ function localAsset(
 }
 
 /** Check every emitted chunk, including deferred assets. Only literal imports of included local assets may load code. */
-export function splitProblems(chunks: ReadonlyMap<string, string>): string[] {
+export async function splitProblems(chunks: ReadonlyMap<string, string>): Promise<string[]> {
   const problems: string[] = [];
   for (const [from, text] of chunks) {
-    for (const specifier of staticImports(text))
+    for (const specifier of await staticImports(text))
       if (localAsset(from, specifier, chunks) === undefined)
         problems.push(
           `${from}: static import ${JSON.stringify(specifier)} is not an included local asset`,
         );
-    for (const found of codeBuilders(text)) {
+    for (const found of await codeBuilders(text)) {
       if (found.what === 'import(' && localAsset(from, found.specifier, chunks) !== undefined)
         continue;
       problems.push(`${from}: ${found.what} at ${found.at} is not permitted`);
@@ -329,17 +320,20 @@ export function splitProblems(chunks: ReadonlyMap<string, string>): string[] {
 }
 
 /** The bytes downloaded before any dynamic import: the entry and its static shared chunks. */
-function initialChunks(entry: string, chunks: ReadonlyMap<string, string>): Set<string> {
+async function initialChunks(
+  entry: string,
+  chunks: ReadonlyMap<string, string>,
+): Promise<Set<string>> {
   const initial = new Set<string>();
-  const visit = (file: string): void => {
+  const visit = async (file: string): Promise<void> => {
     if (initial.has(file)) return;
     initial.add(file);
-    for (const specifier of staticImports(chunks.get(file)!)) {
+    for (const specifier of await staticImports(chunks.get(file)!)) {
       const target = localAsset(file, specifier, chunks);
-      if (target !== undefined) visit(target);
+      if (target !== undefined) await visit(target);
     }
   };
-  visit(entry);
+  await visit(entry);
   return initial;
 }
 
@@ -384,10 +378,10 @@ async function main(): Promise<number> {
   const update = process.argv.includes('--update');
   const budgets = JSON.parse(readFileSync(BUDGET, 'utf8')) as Record<string, Budget>;
   // The instrument, first: a walk that cannot see the compiler from the root passes anything.
-  const root = closureOf('src/index.ts');
+  const root = await closureOf('src/index.ts');
   if (
     !root.files.some((f) => f.startsWith('src/compiler/')) ||
-    !root.bare.some((b) => b.spec === 'typescript')
+    !root.bare.some((b) => /^typescript(?:\/|$)/.test(b.spec))
   ) {
     console.log(
       'FAIL  the walk finds no src/compiler/ or typescript from src/index.ts: it is blind',
@@ -397,14 +391,14 @@ async function main(): Promise<number> {
   console.log('instrument: the walk finds src/compiler/ and typescript from src/index.ts');
   // The scan's instrument: a scan that reports nothing in a string with all four planted in it
   // passes a bundle that builds code, and one that reports the look-alikes fails a clean one.
-  const planted = waysFrom(codeBuilders(PLANTED_TEXT), 0);
+  const planted = waysFrom(await codeBuilders(PLANTED_TEXT), 0);
   if (planted.join() !== PLANTED_WAYS.join()) {
     console.log(
       `FAIL  the scan reports [${planted.join(', ')}] of [${PLANTED_WAYS.join(', ')}] planted in a string: it is blind`,
     );
     return 1;
   }
-  const alike = codeBuilders(LOOK_ALIKES);
+  const alike = await codeBuilders(LOOK_ALIKES);
   if (alike.length > 0) {
     console.log(
       `FAIL  the scan reports [${alike.map((a) => a.what).join(', ')}] in code that only looks like one: it fails a clean bundle`,
@@ -416,7 +410,7 @@ async function main(): Promise<number> {
   );
   let failures = 0;
   for (const s of SUBPATHS) {
-    const { files, bare } = closureOf(s.entry);
+    const { files, bare } = await closureOf(s.entry);
     const outside = files.filter(
       (f) => !s.allowed.some((a) => (a.endsWith('/') ? f.startsWith(a) : f === a)),
     );
@@ -463,7 +457,7 @@ async function main(): Promise<number> {
     }
     // The scan reads the bundle with the four planted after it. All four must come back, or the
     // scan did not read the bundle to its end.
-    const scanned = codeBuilders(`${text}\n${PLANTED_TEXT}`);
+    const scanned = await codeBuilders(`${text}\n${PLANTED_TEXT}`);
     const seen = waysFrom(scanned, text.length);
     const readAll = seen.join() === PLANTED_WAYS.join();
     if (!readAll) {
@@ -489,15 +483,17 @@ async function main(): Promise<number> {
       `${s.name}: ${files.length} modules, none of the compiler; ${size} bytes minified and gzipped (floor ${b?.floor ?? '?'}, budget ${b?.bytes ?? '?'}); scan: ${Buffer.byteLength(text)} bytes read, ${verdict}`,
     );
     const split = await bundleOf(s.entry, true);
-    const initial = initialChunks(split.entry, split.chunks);
+    const initial = await initialChunks(split.entry, split.chunks);
     let initialSize = 0,
       totalSize = 0;
-    const violations = splitProblems(split.chunks);
+    const violations = await splitProblems(split.chunks);
     for (const problem of violations) {
       console.log(`FAIL  ${s.name}: ${problem}`);
       failures++;
     }
-    for (const [name, code] of split.chunks) {
+    const splitNames = [...split.chunks.keys()];
+    for (const name of splitNames) {
+      const code = split.chunks.get(name)!;
       const bytes = gzipSync(code, { level: 9 }).length;
       totalSize += bytes;
       if (initial.has(name)) initialSize += bytes;
@@ -506,7 +502,7 @@ async function main(): Promise<number> {
       );
       // Each individual asset must be read to its end, including a deferred executor.
       if (
-        waysFrom(codeBuilders(`${code}\n${PLANTED_TEXT}`), code.length).join() !==
+        waysFrom(await codeBuilders(`${code}\n${PLANTED_TEXT}`), code.length).join() !==
         PLANTED_WAYS.join()
       ) {
         console.log(`FAIL  ${s.name}: the scan did not read ${name} to its end`);
@@ -558,11 +554,19 @@ async function main(): Promise<number> {
   return failures;
 }
 
+/** The exit code of a run of the gate: its failure count, and 1 for a run that throws. */
+export async function exitCodeOf(run: () => Promise<number>): Promise<number> {
+  try {
+    return (await run()) === 0 ? 0 : 1;
+  } catch (error) {
+    console.error(error);
+    return 1;
+  }
+}
+
 if (import.meta.main === true || process.argv[1] === fileURLToPath(import.meta.url))
-  main().then(
-    (n) => process.exit(n === 0 ? 0 : 1),
-    (err: unknown) => {
-      console.error(err);
-      process.exit(1);
-    },
-  );
+  try {
+    process.exitCode = await exitCodeOf(main);
+  } finally {
+    await closeParser();
+  }

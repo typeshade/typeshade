@@ -5,7 +5,14 @@ import {
   noteForcedRead,
   readTypeFor,
 } from '../../abstract-const.js';
-import ts from 'typescript';
+import type { Identifier, Node, SourceFile } from 'typescript/ast';
+import {
+  isFunctionDeclaration,
+  isInterfaceDeclaration,
+  isModuleBlock,
+  isModuleDeclaration,
+  isTypeAliasDeclaration,
+} from 'typescript/ast/is';
 import { lowerNamedFunctionValue } from '../../function-values/named.js';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
@@ -30,24 +37,24 @@ import { unknownNameAlreadyReported } from '../../refused-names.js';
 import { unknownValueSentence } from '../../unknown-sentences.js';
 import { carriedOf } from '../../inferred-origin.js';
 
-function declaresValue(decl: ts.Node | undefined): boolean {
+function declaresValue(decl: Node | undefined): boolean {
   if (decl === undefined) return false;
-  if (!ts.isModuleDeclaration(decl)) return true;
+  if (!isModuleDeclaration(decl)) return true;
   const body = decl.body;
   if (body === undefined) return false;
-  if (ts.isModuleDeclaration(body)) return declaresValue(body);
-  if (!ts.isModuleBlock(body)) return false;
+  if (isModuleDeclaration(body)) return declaresValue(body);
+  if (!isModuleBlock(body)) return false;
   return body.statements.some(
     (st) =>
-      !ts.isInterfaceDeclaration(st) &&
-      !ts.isTypeAliasDeclaration(st) &&
-      (!ts.isModuleDeclaration(st) || declaresValue(st)),
+      !isInterfaceDeclaration(st) &&
+      !isTypeAliasDeclaration(st) &&
+      (!isModuleDeclaration(st) || declaresValue(st)),
   );
 }
 
 export function lowerIdentifier(
-  node: ts.Identifier,
-  sourceFile: ts.SourceFile,
+  node: Identifier,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
   contextual?: ShaderType,
@@ -86,7 +93,7 @@ export function lowerIdentifier(
       scope.resolveCallee(node.text) !== undefined ||
       scope.isGenericFunction(node.text) ||
       (declared !== undefined &&
-        ts.isFunctionDeclaration(declared) &&
+        isFunctionDeclaration(declared) &&
         !scope.declarationRefused(node.text))
     ) {
       pushDiag(

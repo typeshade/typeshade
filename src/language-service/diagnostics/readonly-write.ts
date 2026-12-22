@@ -1,4 +1,11 @@
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type { Expression, Node, SourceFile } from 'typescript/ast';
+import {
+  isBinaryExpression,
+  isElementAccessExpression,
+  isNonNullExpression,
+  isPropertyAccessExpression,
+} from 'typescript/ast/is';
 import { TS_CODES } from '../../compiler/ts/codes.js';
 import type { TypeshadeDiagnostic } from '../types.js';
 import { spanEnd, within } from './spans.js';
@@ -13,78 +20,74 @@ function isReadonlyWriteReport(diagnostic: TypeshadeDiagnostic): boolean {
   return diagnostic.code === 2339 && MUTATING_MEMBER_OF_READONLY.test(diagnostic.message);
 }
 
-function innermostAt(sourceFile: ts.SourceFile, position: number): ts.Node {
-  let found: ts.Node = sourceFile;
-  const visit = (node: ts.Node): void => {
+function innermostAt(sourceFile: SourceFile, position: number): Node {
+  let found: Node = sourceFile;
+  const visit = (node: Node): void => {
     if (position < node.getStart(sourceFile) || position >= node.getEnd()) return;
     found = node;
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
-  ts.forEachChild(sourceFile, visit);
+  sourceFile.forEachChild(visit);
   return found;
 }
 
-function targetRootStart(sourceFile: ts.SourceFile, position: number): number | undefined {
-  let node: ts.Node | undefined = innermostAt(sourceFile, position);
+function targetRootStart(sourceFile: SourceFile, position: number): number | undefined {
+  let node: Node | undefined = innermostAt(sourceFile, position);
   while (
     node !== undefined &&
-    !ts.isPropertyAccessExpression(node) &&
-    !ts.isElementAccessExpression(node)
+    !isPropertyAccessExpression(node) &&
+    !isElementAccessExpression(node)
   ) {
     node = node.parent;
   }
   if (node === undefined) return undefined;
-  let top: ts.Node = node;
+  let top: Node = node;
   while (
-    (ts.isPropertyAccessExpression(top.parent) || ts.isElementAccessExpression(top.parent)) &&
+    (isPropertyAccessExpression(top.parent) || isElementAccessExpression(top.parent)) &&
     top.parent.expression === top
   ) {
     top = top.parent;
   }
-  let root: ts.Expression = top as ts.Expression;
-  while (ts.isPropertyAccessExpression(root) || ts.isElementAccessExpression(root)) {
+  let root: Expression = top as Expression;
+  while (isPropertyAccessExpression(root) || isElementAccessExpression(root)) {
     root = root.expression;
   }
   return root.getStart(sourceFile);
 }
 
-const LOGICAL_ASSIGNMENTS: ReadonlySet<ts.SyntaxKind> = new Set([
-  ts.SyntaxKind.BarBarEqualsToken,
-  ts.SyntaxKind.AmpersandAmpersandEqualsToken,
-  ts.SyntaxKind.QuestionQuestionEqualsToken,
+const LOGICAL_ASSIGNMENTS: ReadonlySet<SyntaxKind> = new Set([
+  SyntaxKind.BarBarEqualsToken,
+  SyntaxKind.AmpersandAmpersandEqualsToken,
+  SyntaxKind.QuestionQuestionEqualsToken,
 ]);
 
-function isRefusedWriteForm(sourceFile: ts.SourceFile, position: number): boolean {
-  let top: ts.Node | undefined = innermostAt(sourceFile, position);
-  while (
-    top !== undefined &&
-    !ts.isPropertyAccessExpression(top) &&
-    !ts.isElementAccessExpression(top)
-  ) {
+function isRefusedWriteForm(sourceFile: SourceFile, position: number): boolean {
+  let top: Node | undefined = innermostAt(sourceFile, position);
+  while (top !== undefined && !isPropertyAccessExpression(top) && !isElementAccessExpression(top)) {
     top = top.parent;
   }
   if (top === undefined) return false;
   while (
-    (ts.isPropertyAccessExpression(top.parent) || ts.isElementAccessExpression(top.parent)) &&
+    (isPropertyAccessExpression(top.parent) || isElementAccessExpression(top.parent)) &&
     top.parent.expression === top
   ) {
     top = top.parent;
   }
   const assignment = top.parent;
   if (
-    ts.isBinaryExpression(assignment) &&
+    isBinaryExpression(assignment) &&
     assignment.left === top &&
     LOGICAL_ASSIGNMENTS.has(assignment.operatorToken.kind)
   ) {
     return true;
   }
-  let inner: ts.Expression = top as ts.Expression;
+  let inner: Expression = top as Expression;
   while (
-    ts.isPropertyAccessExpression(inner) ||
-    ts.isElementAccessExpression(inner) ||
-    ts.isNonNullExpression(inner)
+    isPropertyAccessExpression(inner) ||
+    isElementAccessExpression(inner) ||
+    isNonNullExpression(inner)
   ) {
-    if (ts.isNonNullExpression(inner)) return true;
+    if (isNonNullExpression(inner)) return true;
     inner = inner.expression;
   }
   return false;

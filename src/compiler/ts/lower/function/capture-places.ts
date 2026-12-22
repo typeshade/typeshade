@@ -1,23 +1,30 @@
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type { Expression } from 'typescript/ast';
+import {
+  isElementAccessExpression,
+  isIdentifier,
+  isParenthesizedExpression,
+  isPropertyAccessExpression,
+} from 'typescript/ast/is';
 import { THIS_CAPTURE, type LoweringScope } from '../../context.js';
 import type { CaptureKey } from '../../file-functions.js';
 import { capturedName } from '../local-functions/captures.js';
 import { declarationOf } from '../closures.js';
 
-export function placeKey(e: ts.Expression, scope: LoweringScope): CaptureKey | undefined {
+export function placeKey(e: Expression, scope: LoweringScope): CaptureKey | undefined {
   let x = e;
-  while (ts.isParenthesizedExpression(x)) x = x.expression;
-  if (x.kind === ts.SyntaxKind.ThisKeyword || x.kind === ts.SyntaxKind.SuperKeyword) {
+  while (isParenthesizedExpression(x)) x = x.expression;
+  if (x.kind === SyntaxKind.ThisKeyword || x.kind === SyntaxKind.SuperKeyword) {
     return scope.resolve('this') !== undefined ? THIS_CAPTURE : undefined;
   }
-  return ts.isIdentifier(x) ? declarationOf(x) : undefined;
+  return isIdentifier(x) ? declarationOf(x) : undefined;
 }
 
-export function rootKey(e: ts.Expression, scope: LoweringScope): CaptureKey | undefined {
+export function rootKey(e: Expression, scope: LoweringScope): CaptureKey | undefined {
   let x = e;
   for (;;) {
-    while (ts.isParenthesizedExpression(x)) x = x.expression;
-    if (ts.isPropertyAccessExpression(x) || ts.isElementAccessExpression(x)) x = x.expression;
+    while (isParenthesizedExpression(x)) x = x.expression;
+    if (isPropertyAccessExpression(x) || isElementAccessExpression(x)) x = x.expression;
     else break;
   }
   return x === e ? undefined : placeKey(x, scope);

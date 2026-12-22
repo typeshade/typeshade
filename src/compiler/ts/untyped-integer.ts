@@ -1,6 +1,15 @@
 // Implements: Rule 5.1 (docs/language-design.md; traced in reqs/).
 
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type { BinaryExpression, Expression, PrefixUnaryExpression } from 'typescript/ast';
+import {
+  isBinaryExpression,
+  isCallExpression,
+  isConditionalExpression,
+  isIdentifier,
+  isParenthesizedExpression,
+  isPrefixUnaryExpression,
+} from 'typescript/ast/is';
 import type { Expr } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import { abstractLiteralOf, abstractTreeOf } from './abstract-const.js';
@@ -26,7 +35,7 @@ export function markUntypedIntegerRead<E extends Expr>(expr: E, binding: Binding
 export function untypedIntegerConst(
   type: ShaderType,
   init: Expr,
-  initializer: ts.Expression,
+  initializer: Expression,
 ): Pick<Binding, 'untypedInteger'> {
   const value = typeKey(type) === 'i32' ? untypedIntegerOf(init, initializer) : undefined;
   return value === undefined ? {} : { untypedInteger: value };
@@ -41,29 +50,29 @@ export function readsUntypedInteger(expr: Expr): boolean {
   return expr.op === 'unop' ? readsUntypedInteger(expr.a) : false;
 }
 
-const SHIFTS: ReadonlySet<ts.SyntaxKind> = new Set([
-  ts.SyntaxKind.LessThanLessThanToken,
-  ts.SyntaxKind.GreaterThanGreaterThanToken,
-  ts.SyntaxKind.LessThanLessThanEqualsToken,
-  ts.SyntaxKind.GreaterThanGreaterThanEqualsToken,
+const SHIFTS: ReadonlySet<SyntaxKind> = new Set([
+  SyntaxKind.LessThanLessThanToken,
+  SyntaxKind.GreaterThanGreaterThanToken,
+  SyntaxKind.LessThanLessThanEqualsToken,
+  SyntaxKind.GreaterThanGreaterThanEqualsToken,
 ]);
 
-const OPERATORS: ReadonlySet<ts.SyntaxKind> = new Set([
-  ts.SyntaxKind.PlusToken,
-  ts.SyntaxKind.MinusToken,
-  ts.SyntaxKind.AsteriskToken,
-  ts.SyntaxKind.AmpersandToken,
-  ts.SyntaxKind.BarToken,
-  ts.SyntaxKind.CaretToken,
-  ts.SyntaxKind.LessThanLessThanToken,
-  ts.SyntaxKind.GreaterThanGreaterThanToken,
+const OPERATORS: ReadonlySet<SyntaxKind> = new Set([
+  SyntaxKind.PlusToken,
+  SyntaxKind.MinusToken,
+  SyntaxKind.AsteriskToken,
+  SyntaxKind.AmpersandToken,
+  SyntaxKind.BarToken,
+  SyntaxKind.CaretToken,
+  SyntaxKind.LessThanLessThanToken,
+  SyntaxKind.GreaterThanGreaterThanToken,
 ]);
 
 type Folded = Expr | undefined;
 
 const isFolded = (expr: Folded): boolean => expr === undefined || expr.op === 'lit';
 
-function prefixValue(expr: Folded, node: ts.PrefixUnaryExpression): number | undefined {
+function prefixValue(expr: Folded, node: PrefixUnaryExpression): number | undefined {
   const operand =
     expr?.op === 'unop'
       ? expr.a
@@ -73,11 +82,11 @@ function prefixValue(expr: Folded, node: ts.PrefixUnaryExpression): number | und
   if (operand === undefined && !isFolded(expr)) return undefined;
   const a = untypedIntegerOf(operand, node.operand);
   if (a === undefined) return undefined;
-  if (node.operator === ts.SyntaxKind.MinusToken) return 0 - a;
-  return node.operator === ts.SyntaxKind.TildeToken ? ~a : undefined;
+  if (node.operator === SyntaxKind.MinusToken) return 0 - a;
+  return node.operator === SyntaxKind.TildeToken ? ~a : undefined;
 }
 
-function binaryValue(expr: Folded, node: ts.BinaryExpression): number | undefined {
+function binaryValue(expr: Folded, node: BinaryExpression): number | undefined {
   const kind = node.operatorToken.kind;
   const operands = expr?.op === 'binop' ? expr : undefined;
   if (!OPERATORS.has(kind) || (operands === undefined && !isFolded(expr))) return undefined;
@@ -88,7 +97,7 @@ function binaryValue(expr: Folded, node: ts.BinaryExpression): number | undefine
   return a === undefined || b === undefined ? undefined : operatorValue(kind, a, b, false);
 }
 
-export function untypedIntegerOf(expr: Folded, node: ts.Expression): number | undefined {
+export function untypedIntegerOf(expr: Folded, node: Expression): number | undefined {
   const read = expr === undefined ? undefined : reads.get(expr);
   if (read !== undefined) return read;
   const inner = stripParens(node);
@@ -99,9 +108,9 @@ export function untypedIntegerOf(expr: Folded, node: ts.Expression): number | un
       ? written.integerWritten
         ? written.value
         : undefined
-      : ts.isPrefixUnaryExpression(inner)
+      : isPrefixUnaryExpression(inner)
         ? prefixValue(expr, inner)
-        : ts.isBinaryExpression(inner)
+        : isBinaryExpression(inner)
           ? binaryValue(expr, inner)
           : undefined;
   if (value === undefined || !Number.isSafeInteger(value)) return undefined;
@@ -110,20 +119,20 @@ export function untypedIntegerOf(expr: Folded, node: ts.Expression): number | un
   return lowered?.op === 'lit' && lowered.value === value ? value : undefined;
 }
 
-function isShiftOperand(node: ts.Expression): boolean {
+function isShiftOperand(node: Expression): boolean {
   const parent = node.parent;
   if (parent === undefined) return false;
-  if (ts.isBinaryExpression(parent)) return SHIFTS.has(parent.operatorToken.kind);
+  if (isBinaryExpression(parent)) return SHIFTS.has(parent.operatorToken.kind);
   const passesOn =
-    ts.isParenthesizedExpression(parent) ||
-    (ts.isConditionalExpression(parent) && parent.condition !== node) ||
-    (ts.isCallExpression(parent) &&
-      ts.isIdentifier(parent.expression) &&
+    isParenthesizedExpression(parent) ||
+    (isConditionalExpression(parent) && parent.condition !== node) ||
+    (isCallExpression(parent) &&
+      isIdentifier(parent.expression) &&
       parent.expression.text === 'select');
   return passesOn && isShiftOperand(parent);
 }
 
-export function untypedIntegerAt(expr: Expr, node: ts.Expression, peer: ShaderType): Expr {
+export function untypedIntegerAt(expr: Expr, node: Expression, peer: ShaderType): Expr {
   if (
     namedReadsHeld() ||
     typeKey(expr.type) !== 'i32' ||
@@ -141,5 +150,5 @@ export function untypedIntegerAt(expr: Expr, node: ts.Expression, peer: ShaderTy
     : expr;
 }
 
-export const isUntypedArm = (arm: Expr, node: ts.Expression): boolean =>
+export const isUntypedArm = (arm: Expr, node: Expression): boolean =>
   !namedReadsHeld() && untypedIntegerOf(arm, node) !== undefined;

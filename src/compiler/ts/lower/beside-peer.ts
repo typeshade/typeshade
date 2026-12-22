@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { Expression } from 'typescript/ast';
 import type { Expr } from '../../../core/ir/nodes.js';
 import { isKindlessBitwise, retargetIntLit } from '../lit-coerce.js';
 import { holdingNamedReads } from '../named-read.js';
@@ -17,10 +17,10 @@ export function besidePeer<T>(peer: Expr, retarget: () => T): T {
 export function retargetArmsTogether(
   ifTrue: Expr,
   ifFalse: Expr,
-  nodes: { readonly whenTrue: ts.Expression; readonly whenFalse: ts.Expression },
+  nodes: { readonly whenTrue: Expression; readonly whenFalse: Expression },
   first: 'whenTrue' | 'whenFalse',
 ): readonly [Expr, Expr] {
-  const arm = (e: Expr, node: ts.Expression, peer: Expr): Expr =>
+  const arm = (e: Expr, node: Expression, peer: Expr): Expr =>
     besidePeer(peer, () => retargetIntLit(e, node, peer.type));
   if (first === 'whenTrue') {
     const t = arm(ifTrue, nodes.whenTrue, ifFalse);

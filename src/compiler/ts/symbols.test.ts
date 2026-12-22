@@ -56,7 +56,7 @@ describe('DeclaredSymbol table', () => {
   it('spans the declared name identifier exactly', () => {
     expect(result.symbols.length).toBeGreaterThan(0);
     for (const s of result.symbols) {
-      expect(result.sourceFile.text.slice(s.start, s.start + s.length)).toBe(s.name);
+      expect(FIXTURE.slice(s.start, s.start + s.length)).toBe(s.name);
     }
   });
 

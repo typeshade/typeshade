@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { QuestionToken, SourceFile } from 'typescript/ast';
 import type { ShaderType } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText } from '../context.js';
@@ -6,10 +6,10 @@ import { optionalDeclaredType } from '../optional.js';
 
 export function optionalFieldType(
   mapped: ShaderType | undefined,
-  questionToken: ts.QuestionToken | undefined,
+  questionToken: QuestionToken | undefined,
   field: string,
   owner: string,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): ShaderType | undefined {
   return optionalDeclaredType(
