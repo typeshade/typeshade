@@ -6,9 +6,9 @@ import type { LoweringScope } from '../context.js';
 import { spanOf } from '../span.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { lowerFromTagged } from './convert.js';
-import { isUnprovedDowncast, readsField } from './narrow.js';
+import { isUnprovedDowncast } from './narrow.js';
 import { hierarchyOf, TAG_FIELD } from './hierarchy.js';
-import { classAsked, classTested, stepToUntagged } from './lost-classes.js';
+import { castDownFrom, classTested, stepToUntagged } from './lost-classes.js';
 
 const lit = (value: number): Expr => ({ op: 'lit', type: u32T, value });
 
@@ -32,7 +32,7 @@ export function lowerCheckedCast(
   scope: LoweringScope,
 ): Expr | undefined {
   classTested(cls, sourceFile, scope);
-  if (!readsField(node, cls, scope)) stepToUntagged(undefined, cls, node, sourceFile, scope);
+  stepToUntagged({ from: base, to: cls, down: true, node }, sourceFile, scope);
   const names = hierarchyOf(base, scope.classOrigins());
   const accepted = names
     .map((n, i) => (n === cls || scope.extendsStruct(n, cls) ? i : -1))
@@ -88,7 +88,7 @@ export function lowerClaimedDowncast(
   if (keyword !== 'as' || claimed.kind !== 'struct' || lowered.type.kind !== 'struct')
     return undefined;
   if (scope.extendsStruct(claimed.name, lowered.type.name))
-    classAsked(lowered.type.name, sourceFile, scope);
+    castDownFrom(lowered.type.name, sourceFile, scope);
   if (!isUnprovedDowncast(lowered, claimed.name, sourceFile, scope)) return undefined;
   return lowerCheckedCast(lowered, lowered.type.name, claimed.name, node, sourceFile, scope);
 }

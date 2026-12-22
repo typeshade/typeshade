@@ -7,15 +7,11 @@
 // `scripts/bundle-boundary.ts` holds that, and the bundle's size, in CI.
 
 export {
-  createRuntime,
-  runtime,
   type DepthAttachment,
   type Frame,
   type LoadOptions,
   type PassTargets,
   type RenderPass,
-  type Runtime,
-  type RuntimeOptions,
 } from './runtime/runtime.js';
 export type {
   Bindings,

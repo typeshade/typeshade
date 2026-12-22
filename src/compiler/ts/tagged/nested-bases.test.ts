@@ -194,7 +194,7 @@ function n(b: B): f32 { return b instanceof C ? (b as C).c : 0.; }
     expect(result.wgsl).toContain('struct C {\n  v: f32,\n  c: f32,\n}');
   });
 
-  it('a class that nothing makes does not count as a class a value can have', () => {
+  it('a class that no value is upcast from does not count as a class a value can have', () => {
     const source = program(
       `${PLAIN}
 class D extends C { w: f32 = 3.; }
@@ -219,10 +219,64 @@ function n(x: I): f32 { return x instanceof C ? ${read} : 0.; }`;
     bothRefuse(
       program(classes('(x as C).q()'), 'n(new C()) + n(new D()) * 100.'),
       'TS8099',
-      'A value typed "C" can hold a "D" here, and its class is asked for at run time. "C" or a class below it has a setter, a method that returns "this" or a method that takes a function, so the value cannot keep its class yet. Use the value as it was typed before this step (Rule 8.9).',
+      'A value typed "C" can hold a "D" here, and its class is asked for at run time. "C" or a class below it has a setter, a method that returns "this" or a method that takes a function, so the value cannot keep its class yet. Keep the value typed "I" where its class is asked for (Rule 8.9).',
     );
     const kept = program(classes('x.v + x.q() * 10.'), 'n(new C()) + n(new D()) * 100.');
     expect(typeScriptValue(kept)).toBe(7111);
     expect(valuesAt(kept)).toEqual([7111, 7111, 7111]);
+  });
+});
+
+const HELD = `class B { v: f32 = 1.; q(): f32 { return 1.; } }
+class C extends B { c: f32 = 5.; q(): f32 { return 2.; } }
+class D extends C { q(): f32 { return 3.; } }
+declare const u: uniform<C>;
+`;
+const narrowed = (body: string): string =>
+  `function n(b: B): f32 { if (b instanceof C) { ${body} } return 0.; }`;
+const ASKS = 'function g(c: C): f32 { return c.q(); }\n';
+
+describe('a class that a binding holds stays plain while no lost class is asked for (Rule 8.9)', () => {
+  it.each([
+    ['a local that only has its fields read', `${ASKS}${narrowed('const c = b; return c.c;')}`, 7],
+    [
+      'a parameter that only has its fields read',
+      `${ASKS}function h(c: C): f32 { return c.c * 2.; }\nfunction i(c: C): f32 { const d = c; return h(d) + d.v; }\n${narrowed('return i(b);')}`,
+      13,
+    ],
+    ['a call that keeps the type of the base', `${ASKS}${narrowed('return b.q() + 2.;')}`, 7],
+    [
+      'the edit that the refusal names',
+      `${ASKS.replace('c: C', 'c: B')}${narrowed('return g(b);')}`,
+      5,
+    ],
+  ])('%s', (_, functions, want) => {
+    const source = program(HELD + functions, 'n(new D()) + g(new C())');
+    expect(typeScriptValue(source.replace(/^declare.*$/m, ''))).toBe(want);
+    expect(valuesAt(source)).toEqual([want, want, want]);
+  });
+
+  it('a class below that never becomes the base type', () => {
+    const source = program(`${HELD}${ASKS}${narrowed('return g(b);')}`, 'n(new C()) + new D().q()');
+    expect(typeScriptValue(source.replace(/^declare.*$/m, ''))).toBe(5);
+    expect(valuesAt(source)).toEqual([5, 5, 5]);
+  });
+
+  it.each([
+    ['passed to a function that asks for its class', `${ASKS}${narrowed('return g(b);')}`],
+    [
+      'read again in an arrow function',
+      `function ap(f: () => f32): f32 { return f(); }\n${narrowed('const c = b; return ap(() => c.q()) + c.c;')}`,
+    ],
+    [
+      'given back by a function',
+      `function id(c: C): C { return c; }\n${narrowed('return id(b).q();')}`,
+    ],
+  ])('a value %s is refused, with the edit that compiles', (_, functions) => {
+    bothRefuse(
+      program(HELD + functions, 'n(new D())'),
+      'TS8002',
+      '"C" is held by the binding "u", and a value of a class with subclasses carries a tag and the fields of each subclass, which have no host layout. "C" has a tag here because a value typed "B" becomes a "C", and a call or a test then asks for its class. Keep that value typed "B", also in the parameter it is passed to.',
+    );
   });
 });

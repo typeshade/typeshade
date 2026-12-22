@@ -7,7 +7,7 @@ import type { ShaderType } from '../../core/ir/types.js';
 import { structT } from '../../core/ir/types.js';
 import type { LoweringScope } from './context.js';
 import { mapTsTypeToShaderType } from './type-map.js';
-import { liftedToTagged, stepToUntagged } from './tagged/lost-classes.js';
+import { classUpcast, liftedToTagged, stepToUntagged } from './tagged/lost-classes.js';
 import { isTaggedBase, wantTag } from './tagged/state.js';
 import { liftToTagged } from './tagged/convert.js';
 import { isFreshObject, mayTag, tagEligible } from './tagged/eligible.js';
@@ -207,6 +207,7 @@ export function readonlyClassUpcast(
   const derived = expr.type.name;
   const base = want.name;
   if (!scope.extendsStruct(derived, base)) return expr;
+  classUpcast(derived, sourceFile, scope);
   if (isTaggedBase(sourceFile, base)) {
     if (!isFreshObject(expr)) liftedToTagged(derived, sourceFile, scope);
     return (
@@ -227,7 +228,7 @@ export function readonlyClassUpcast(
   )
     return expr;
   if (projectedWrites(base, new Set(fields.map((f) => f.name)), scope, sourceFile)) return expr;
-  stepToUntagged(derived, base, node, sourceFile, scope);
+  stepToUntagged({ from: derived, to: base, down: false, node }, sourceFile, scope);
   const from = expr.type;
   const helper = scope.buildFunction(
     `class-upcast:${derived}:${base}`,

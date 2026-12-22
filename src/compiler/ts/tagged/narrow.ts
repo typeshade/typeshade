@@ -77,16 +77,6 @@ export function narrowedTo(node: ts.Identifier): string | undefined {
   return undefined;
 }
 
-export function readsField(node: ts.Expression, cls: string, scope: LoweringScope): boolean {
-  let at: ts.Node = node;
-  while (!ts.isPropertyAccessExpression(at.parent)) {
-    if (!ts.isParenthesizedExpression(at.parent) && !ts.isAssertionExpression(at.parent))
-      return false;
-    at = at.parent;
-  }
-  return at.parent.expression === at && scope.fieldType(cls, at.parent.name.text) !== undefined;
-}
-
 export function narrowIdentifier(
   node: ts.Identifier,
   value: Expr | undefined,
@@ -99,7 +89,7 @@ export function narrowIdentifier(
   if (cls === undefined || cls === base || isWriteRoot(node)) return value;
   if (!familyOf(base, scope.classOrigins()).includes(cls)) return value;
   if (dispatchedThroughBase(node, base, cls, scope)) return value;
-  if (!readsField(node, cls, scope)) stepToUntagged(undefined, cls, node, sourceFile, scope);
+  stepToUntagged({ from: base, to: cls, down: true, node }, sourceFile, scope);
   return lowerFromTagged(value, base, cls, scope) ?? value;
 }
 
@@ -124,6 +114,8 @@ export function narrowedIdentifier(
   contextual?: ShaderType,
 ): Expr | undefined {
   const value = lowerIdentifier(node, sourceFile, scope, diagnostics, contextual);
+  if (contextual?.kind === 'struct' && value?.type.kind === 'struct')
+    if (contextual.name === value.type.name) return value;
   return narrowIdentifier(node, value, sourceFile, scope);
 }
 
