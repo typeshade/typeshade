@@ -10,7 +10,7 @@ which is what the changelog, filing one entry per commit SUBJECT, cannot show (X
 This is not a version. A mirror consumer pins a SHA (X-GIS #1681), and `git diff` over two SHAs
 of this file is the exact list of what changed for them.
 
-## `.` — 285 exports
+## `.` — 284 exports
 
 ```
 accuracyOf
@@ -171,7 +171,6 @@ isMat64
 isScalar
 isSemanticallyEqual
 isTypeshadeSource
-isUseTypeshadeDirective
 isVec
 isVec64
 KeyOf
@@ -976,7 +975,7 @@ uniform
 xorshift32
 ```
 
-## Shapes — 751 definitions
+## Shapes — 750 definitions
 
 ```
 src/algorithms/index.ts#abs  const  { (out: Float32Array, x: Float32Array): Promise<void>; (out: Buffer<f32>, x: Buffer<f32> | Float32Array): void; (out: Buffer<f32> | Float32Array, x: Buffer<f32> | Float32Array): Promise<void>; }
@@ -1027,7 +1026,6 @@ src/compiler/ts/diagnostic.ts#TsCompilerDiagnostic  interface  { category: "erro
 src/compiler/ts/directive-statement.ts#USE_TYPESHADE  const  "use typeshade"
 src/compiler/ts/directive.ts#findUseTypeshadeDirective  function  (text: string) => TextSpan
 src/compiler/ts/directive.ts#hasUseTypeshadeDirective  function  (text: string) => boolean
-src/compiler/ts/directive.ts#isUseTypeshadeDirective  function  (text: string, span: TextSpan) => boolean
 src/compiler/ts/foreign-names.ts#FOREIGN_NAMES  const  Readonly<Record<string, ForeignName>>
 src/compiler/ts/foreign-names.ts#ForeignName  interface  { from: "GLSL and HLSL" | "GLSL" | "HLSL"; io?: "either" | "input" | "output"; kind: "address space" | "attribute" | "builtin" | "function" | "operator" | "statement" | "type"; name?: string; note?: string }
 src/compiler/ts/foreign-names.ts#foreignNameRemedy  function  (name: string) => string
