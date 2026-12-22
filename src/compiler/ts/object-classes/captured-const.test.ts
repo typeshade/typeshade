@@ -121,6 +121,47 @@ describe('a const captured by a function handed to a call keeps its constant (is
   ]);
 });
 
+describe('a let written before the literal exists has no constant (issue #2437, Rule 8.17)', () => {
+  const steps = '{\n  let s = 0.;\n  for (let i = 0; i < 8; i += n) { s += 1.; }\n  return s;\n}';
+  check([
+    [
+      'the step of a loop in a method',
+      `let n: i32 = 2;\nn = 4;\nconst o = { m(): f32 ${steps} };\nreturn o.m();`,
+      2,
+    ],
+    [
+      'the step of a loop in a local function of the method',
+      'let n: i32 = 2;\nn = 4;\n' +
+        `const o = { m(): f32 { const k = (): f32 => ${steps}; return k(); } };\nreturn o.m();`,
+      2,
+    ],
+    [
+      'the step of a loop in an arrow function handed to a call',
+      `let n: i32 = 2;\nn = 4;\nreturn ap((): f32 => ${steps});`,
+      2,
+      'function ap(g: () => f32): f32 { return g(); }\n',
+    ],
+    [
+      'the counter of the loop around the literal',
+      `let t = 0.;\nfor (let n = 1; n < 4; n++) {\n  const o = { m(): f32 ${steps} };\n` +
+        '  t += o.m();\n}\nreturn t;',
+      15,
+    ],
+    [
+      'a shift amount',
+      'let n: u32 = 40;\nn = 3;\nconst o = { m(x: i32): i32 { return x << n; } };\n' +
+        'return f32(o.m(1));',
+      8,
+    ],
+    [
+      'the condition of a while',
+      'let b = true;\nb = false;\n' +
+        'const o = { m(): f32 { let s = 1.; while (b) { s += 1.; } return s; } };\nreturn o.m();',
+      1,
+    ],
+  ]);
+});
+
 describe('a captured const that is no integer everywhere stays refused (Rules 5.1 and 12.5)', () => {
   const mismatch = (member: string): string =>
     `Function "${member}" return type mismatch: declared i32, got f32.`;
@@ -149,6 +190,11 @@ describe('a captured const that is no integer everywhere stays refused (Rules 5.
       'a sibling method divides',
       'const n = 1;\nconst o = { m(): f32 { return n / 2; }, k(): i32 { return n; } };\n' +
         'return o.m() + f32(o.k());',
+    ],
+    [
+      'a local function of the method reads it',
+      'const n = 1;\nconst o = { m(): i32 { const p = (): i32 => n; return p(); } };\n' +
+        'return f32(o.m()) + n / 2;',
     ],
     [
       'the function divides the source of the captured const',
