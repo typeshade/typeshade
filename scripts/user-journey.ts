@@ -120,6 +120,13 @@ async function main(): Promise<number> {
       .trim()
       .split('\n')
       .pop()!;
+    const cliTarball = join(
+      work,
+      sh('npm', ['pack', '--silent', '--pack-destination', work], join(REPO, 'packages', 'cli'))
+        .trim()
+        .split('\n')
+        .pop()!,
+    );
     // The shader package a module of the import path imports (change 0024), packed from a copy
     // the way npm publishes it.
     const shadeStage = join(work, 'shade-package');
@@ -217,10 +224,12 @@ async function main(): Promise<number> {
       repo: REPO,
       work,
       tarball: join(work, tarball),
+      cliTarball,
       dependencies: HOST_DEPS,
       browserSettings,
     });
-    return setup + (await hostImport(work, join(work, tarball), shadePackage, browserSettings));
+    const packages = { tarball: join(work, tarball), cliTarball, shadePackage };
+    return setup + (await hostImport(work, packages, browserSettings));
   } finally {
     if (process.env['TYPESHADE_JOURNEY_KEEP'] === '1') console.log(`kept ${work}`);
     else rmSync(work, { recursive: true, force: true });
@@ -241,10 +250,14 @@ const HOST_DEPS = ['vite@^7.3.6', TYPESCRIPT_DEP];
 /** Step 4: a Vite project that imports a `.shade.ts` and calls it, set up as surface §64 says. */
 async function hostImport(
   work: string,
-  tarball: string,
-  shadePackage: string,
+  packages: {
+    readonly tarball: string;
+    readonly cliTarball: string;
+    readonly shadePackage: string;
+  },
   browserSettings: GateBrowserSettings,
 ): Promise<number> {
+  const { tarball, cliTarball, shadePackage } = packages;
   const app = join(work, 'host-import');
   cpSync(join(REPO, 'journeys', '_host-import'), app, { recursive: true });
   // Journey shaders that `src/gpu.ts` runs through the import on WebGPU.
@@ -270,7 +283,16 @@ async function hostImport(
   );
   sh(
     'npm',
-    ['install', '--silent', '--no-audit', '--no-fund', tarball, shadePackage, ...HOST_DEPS],
+    [
+      'install',
+      '--silent',
+      '--no-audit',
+      '--no-fund',
+      tarball,
+      cliTarball,
+      shadePackage,
+      ...HOST_DEPS,
+    ],
     app,
   );
   // A plain `npm install`, as a clone of the project runs it, runs `prepare`, so the views exist

@@ -1,6 +1,6 @@
 name: publish
 
-# Publishing `typeshade` to npm. One trigger: a GitHub release. Creating the release IS the
+# Publishing `typeshade` and `@typeshade/cli` to npm, in that order. One trigger: a GitHub release. Creating the release IS the
 # publish — there is no manual `npm publish` step for a human to get wrong, and no long-lived
 # credential on anybody's laptop.
 #
@@ -10,7 +10,8 @@ name: publish
 # CALLS ci.yml rather than restating it (`workflow_call`), so "the same checks as CI" is
 # literally the same file and cannot drift into a weaker copy.
 #
-# WHAT IT PUBLISHES. Not the manifest in the tree: `scripts/publish-manifest.ts --write`
+# WHAT IT PUBLISHES. `packages/cli/` as it is in the tree, which has no build (change 0204), and
+# the compiler package. Not the manifest in the tree for the second: `scripts/publish-manifest.ts --write`
 # rewrites `exports` onto dist/ first, because the repository's map resolves to ./src/*.ts and
 # a consumer installing from npm has no TypeScript toolchain promised to them. That script is
 # invoked HERE, deliberately, and not as a `prepack` hook — `self-contained.test.ts` S4 forbids
@@ -90,6 +91,19 @@ jobs:
           npm install -g npm@11.9.0
           npm --version
 
+      # Before anything is published: a release that uploads `typeshade` and then fails on the
+      # second package is half a release. A trusted publisher is registered on the page of a
+      # package that exists, so the owner publishes a placeholder once (RELEASING.md §0).
+      - name: '@typeshade/cli must exist on npm'
+        if: env.DRY_RUN != 'true'
+        run: |
+          if ! npm view @typeshade/cli name; then
+            echo "::error::npm did not return the package @typeshade/cli. Nothing was published." \
+                 "If it does not exist, the owner publishes its placeholder once and registers" \
+                 "the trusted publisher (RELEASING.md, section 0). Then run the release again."
+            exit 1
+          fi
+
       - run: bun install --frozen-lockfile
 
       - name: The tag must equal package.json's version
@@ -99,7 +113,13 @@ jobs:
         run: |
           set -euo pipefail
           VERSION=$(node -p "JSON.parse(require('node:fs').readFileSync('package.json','utf8')).version")
-          echo "tag=$TAG  package.json=$VERSION"
+          CLI=$(node -p "JSON.parse(require('node:fs').readFileSync('packages/cli/package.json','utf8')).version")
+          echo "tag=$TAG  package.json=$VERSION  packages/cli=$CLI"
+          if [ "$CLI" != "$VERSION" ]; then
+            echo "::error::packages/cli/package.json is '$CLI' and package.json is '$VERSION'." \
+                 "The two have one version. Nothing was published."
+            exit 1
+          fi
           if [ "$TAG" != "v$VERSION" ]; then
             echo "::error::release tag '$TAG' does not match package.json version '$VERSION'." \
                  "Expected the tag 'v$VERSION'. Nothing was published; fix the version or the" \
@@ -112,25 +132,31 @@ jobs:
       - name: Rewrite the manifest onto dist/
         run: bun scripts/publish-manifest.ts --write
 
-      - name: Pack, and record what is in the tarball
+      - name: Pack, and record what is in each tarball
         id: pack
         run: |
           set -euo pipefail
           npm pack --json --pack-destination "$RUNNER_TEMP" > "$RUNNER_TEMP/pack.json"
+          npm pack ./packages/cli --json --pack-destination "$RUNNER_TEMP" > "$RUNNER_TEMP/pack-cli.json"
           node --input-type=module <<'NODE'
           import { readFileSync, writeFileSync, appendFileSync } from 'node:fs';
           import { createHash } from 'node:crypto';
           import { join, basename } from 'node:path';
-          const packed = JSON.parse(readFileSync(join(process.env.RUNNER_TEMP, 'pack.json'), 'utf8'));
-          if (packed.length !== 1) throw new Error('Expected exactly one package');
-          const p = packed[0];
-          if (p.name !== 'typeshade' || basename(p.filename) !== p.filename) throw new Error('Unexpected package');
-          const tarball = join(process.env.RUNNER_TEMP, p.filename);
-          const sha256 = createHash('sha256').update(readFileSync(tarball)).digest('hex');
-          writeFileSync(`${tarball}.sha256`, `${sha256}  ${p.filename}\n`);
-          appendFileSync(process.env.GITHUB_OUTPUT, `tarball=${tarball}\nsha256=${sha256}\n`);
-          appendFileSync(process.env.GITHUB_STEP_SUMMARY,
-            `### Tarball\n\n${p.name}@${p.version}: ${p.size} bytes packed, ${p.unpackedSize} unpacked, ${p.entryCount} files.\n\nSHA-256: \`${sha256}\`\n`);
+          for (const [report, name, prefix] of [
+            ['pack.json', 'typeshade', ''],
+            ['pack-cli.json', '@typeshade/cli', 'cli_'],
+          ]) {
+            const packed = JSON.parse(readFileSync(join(process.env.RUNNER_TEMP, report), 'utf8'));
+            if (packed.length !== 1) throw new Error('Expected exactly one package');
+            const p = packed[0];
+            if (p.name !== name || basename(p.filename) !== p.filename) throw new Error('Unexpected package');
+            const tarball = join(process.env.RUNNER_TEMP, p.filename);
+            const sha256 = createHash('sha256').update(readFileSync(tarball)).digest('hex');
+            writeFileSync(`${tarball}.sha256`, `${sha256}  ${p.filename}\n`);
+            appendFileSync(process.env.GITHUB_OUTPUT, `${prefix}tarball=${tarball}\n${prefix}sha256=${sha256}\n`);
+            appendFileSync(process.env.GITHUB_STEP_SUMMARY,
+              `### Tarball\n\n${p.name}@${p.version}: ${p.size} bytes packed, ${p.unpackedSize} unpacked, ${p.entryCount} files.\n\nSHA-256: \`${sha256}\`\n\n`);
+          }
           NODE
 
       - name: Retain the candidate and its checksum
@@ -140,7 +166,10 @@ jobs:
           path: |
             ${{ steps.pack.outputs.tarball }}
             ${{ steps.pack.outputs.tarball }}.sha256
+            ${{ steps.pack.outputs.cli_tarball }}
+            ${{ steps.pack.outputs.cli_tarball }}.sha256
             ${{ runner.temp }}/pack.json
+            ${{ runner.temp }}/pack-cli.json
           if-no-files-found: error
 
       # The last chance to catch a tarball that cannot be imported. npm has no un-publish, so
@@ -154,14 +183,17 @@ jobs:
       # landed. Reading the map back means a new subpath is covered by the release that
       # introduces it. Types-only entries (`./shade`) carry no `import` condition and are
       # skipped; the floor below is there so a misread map cannot pass vacuously.
-      - name: The packed tarball must install and import
+      - name: The packed tarballs must install, import and run
         env:
           TARBALL: ${{ steps.pack.outputs.tarball }}
+          CLI_TARBALL: ${{ steps.pack.outputs.cli_tarball }}
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/verify" && cd "$RUNNER_TEMP/verify"
           echo '{"name":"verify","version":"1.0.0","private":true,"type":"module"}' > package.json
-          npm install --silent "$TARBALL"
+          npm install --silent "$TARBALL" "$CLI_TARBALL"
+          printf '"use typeshade";\nexport function f(x: f32): f32 { return x * x; }\n' > f.shade.ts
+          npx --no-install typeshade check f.shade.ts
           node --input-type=module -e "
             const { readFile } = await import('node:fs/promises')
             const pkg = JSON.parse(await readFile('node_modules/typeshade/package.json', 'utf8'))
@@ -197,10 +229,13 @@ jobs:
         env:
           TARBALL: ${{ steps.pack.outputs.tarball }}
           SHA256: ${{ steps.pack.outputs.sha256 }}
+          CLI_TARBALL: ${{ steps.pack.outputs.cli_tarball }}
+          CLI_SHA256: ${{ steps.pack.outputs.cli_sha256 }}
         run: |
           set -euo pipefail
-          printf '%s  %s\n' "$SHA256" "$TARBALL" | sha256sum --check -
+          printf '%s  %s\n' "$SHA256" "$TARBALL" "$CLI_SHA256" "$CLI_TARBALL" | sha256sum --check -
           npm publish "$TARBALL" --provenance --access public
+          npm publish "$CLI_TARBALL" --provenance --access public
 
       # Verbose, so the log says what the OIDC exchange did: npm reports it at no other level
       # (npm/cli#9923). Until npm/cli#9969 is fixed the exchange is refused and the token is
@@ -211,10 +246,13 @@ jobs:
         env:
           TARBALL: ${{ steps.pack.outputs.tarball }}
           SHA256: ${{ steps.pack.outputs.sha256 }}
+          CLI_TARBALL: ${{ steps.pack.outputs.cli_tarball }}
+          CLI_SHA256: ${{ steps.pack.outputs.cli_sha256 }}
         run: |
           set -euo pipefail
-          printf '%s  %s\n' "$SHA256" "$TARBALL" | sha256sum --check -
+          printf '%s  %s\n' "$SHA256" "$TARBALL" "$CLI_SHA256" "$CLI_TARBALL" | sha256sum --check -
           npm publish "$TARBALL" --provenance --access public --dry-run --loglevel verbose 2>&1 | tee /tmp/publish.log
+          npm publish "$CLI_TARBALL" --provenance --access public --dry-run --loglevel verbose 2>&1 | tee -a /tmp/publish.log
           {
             echo '### Trusted publishing (OIDC exchange)'
             echo
