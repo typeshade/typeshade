@@ -60,6 +60,7 @@ function countsEachIndexOf(loop: ForStmt, name: string): boolean {
 
 function banksOf(f: FuncDecl, loop: ForStmt, verdict: KernelProof['loops'][number]): Bank[] {
   if (!verdict.ok || loop.counted === undefined) return [];
+  if (verdict.writes.some((w) => w.kind === 'append')) return [];
   const counter = loop.counted.name;
   return f.params.flatMap((p): Bank[] => {
     if (!isRuntimeArray(p.type) || p.type.kind !== 'array') return [];

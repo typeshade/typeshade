@@ -142,6 +142,12 @@ describe('a loop keeps the element in the bank where a local is no gain or no eq
     holdsTypeScriptsValue(source, 2, [2]);
   });
 
+  it('a kernel loop that pushes, whose counting step would read the element back', () => {
+    const push = 'if (lanes.length > v + 1) { kept.push(f32(v)); }';
+    const writes = `${FRAMES} { lanes[v].phase = f32(n); lanes[v].gain = 2.; lanes[v].t = n; }`;
+    expect(holdsALocal(kernel(`${writes} ${push}`, ', kept: array<f32>'))).toBe(false);
+  });
+
   it('a second bank of the same class', () => {
     const body = `${FRAMES} { out[v * block + n] = lanes[v].tick(others[v].gain); }`;
     expect(holdsALocal(kernel(body, ', others: array<Cue>'))).toBe(false);
