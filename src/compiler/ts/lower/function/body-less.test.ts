@@ -79,6 +79,30 @@ namespace A { export namespace B { ${k} { return x; } } }
     expect(refusedLines(USE + neither, [needsBody('k'), needsBody('k')])).toEqual([2, 3]);
   });
 
+  it('two blocks of one namespace hold two functions, as TypeScript reads them', () => {
+    const k = 'export function k(x: f32): f32';
+    const block = `namespace N { ${k}; }\n`;
+    expect(refusedLines(USE + block + block, [needsBody('k'), needsBody('k')])).toEqual([2, 3]);
+    const apart = `${block}namespace N { ${k} { return x; } }\n`;
+    expect(refusedLines(USE + apart, needsBody('k'))).toEqual([2]);
+  });
+
+  it('an imported namespace of two blocks shows its mistake in its file', () => {
+    const block = 'export namespace N { export function k(x: f32): f32; }\n';
+    const main = `${USE}import { N } from "./lib.shade.ts";
+export function f(x: f32): f32 { return N.k(x); }
+`;
+    const readDocument = (name: string) => (name === LIB ? USE + block + block : undefined);
+    expect(
+      compile(main, { fileName: MAIN, readDocument }).diagnostics.map((d) => [d.fileName, d.line]),
+    ).toEqual([[LIB, 2]]);
+    const service = createTypeshadeLanguageService({ readDocument });
+    service.openDocument(LIB, USE + block + block);
+    service.openDocument(MAIN, main);
+    expect(service.getDiagnostics(MAIN)).toEqual([]);
+    expect(service.getDiagnostics(LIB).map((d) => d.code)).toEqual(['TS8020', 'TS8020']);
+  });
+
   it('keeps the report of TypeScript about another function', () => {
     const { editor } = bothHalves(`${USE}export function hue(c: f32): f32;
 ${SIGNATURE}export function hue(c: f32): f32 { return c; }
@@ -88,11 +112,6 @@ ${SIGNATURE}export function hue(c: f32): f32 { return c; }
       'typeshade TS8020',
       'typescript 2389',
     ]);
-  });
-
-  it('two blocks of one namespace hold one function', () => {
-    const block = 'namespace N { export function k(x: f32): f32; }\n';
-    expect(refusedLines(USE + block + block, needsBody('k'))).toEqual([3]);
   });
 
   it('signatures with a body compile', () => {

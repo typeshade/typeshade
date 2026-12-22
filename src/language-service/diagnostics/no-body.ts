@@ -1,5 +1,4 @@
 import ts from 'typescript';
-import { qualifiedParts } from '../../compiler/ts/namespaces.js';
 import { nodeAtPosition } from '../positions.js';
 import type { TypeshadeDiagnostic, TypeshadeTextSpan } from '../types.js';
 import { spanOfNode } from './spans.js';
@@ -31,6 +30,7 @@ export function sameFunctionWithNoBody(
   return (
     whole.start === error.span.start &&
     whole.length === error.span.length &&
-    qualifiedParts(signature).join('.') === qualifiedParts(refused).join('.')
+    signature.parent === refused.parent &&
+    signature.name?.text === refused.name?.text
   );
 }
