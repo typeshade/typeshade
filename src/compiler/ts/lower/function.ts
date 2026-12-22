@@ -366,8 +366,8 @@ export function lowerSourceFunctions(
       if ([callees, generics, localTemplates].some((t) => t.has(fn.stub.name))) {
         const text = sharedNameSentence(fn.stub.name, fn.localName);
         pushDiag(said, sourceFile, fn.decl, text, TS_CODES.DUPLICATE_SYMBOL);
-        const tables = [callees, generics, localTemplates, fns.generics, fns.fnParams];
-        for (const table of tables) table.delete(fn.stub.name);
+        if ([fn.takesFunctions, fns.fnParams.get(fn.stub.name)].every((at) => !at?.size)) continue;
+        for (const table of [callees, fns.generics]) table.delete(fn.stub.name);
         refused.add(fn.stub.name);
         continue;
       }
