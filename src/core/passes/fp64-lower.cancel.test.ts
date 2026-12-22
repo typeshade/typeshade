@@ -84,8 +84,8 @@ describe('a raw operand is renormed before a cancelling op, and only before one'
     }
   });
 
-  it('scalar fract, round, sin and cos renorm their operand; sqrt, abs and floor do not', () => {
-    const cancelling = { fract, round, sin, cos } as const;
+  it('scalar fract and round renorm their operand; sqrt, abs and floor do not', () => {
+    const cancelling = { fract, round } as const;
     for (const [name, f] of Object.entries(cancelling)) {
       const e = scalar((a) => apply(f, a));
       expect(isRenorm(argsOf(e)[0]!), name).toBe(true);
@@ -94,6 +94,13 @@ describe('a raw operand is renormed before a cancelling op, and only before one'
     for (const [name, f] of Object.entries(plain)) {
       const e = scalar((a) => apply(f, a));
       expect(isRenorm(argsOf(e)[0]!), name).toBe(false);
+    }
+  });
+
+  it('sin and cos renorm the operand of the reduction', () => {
+    for (const [name, f] of Object.entries({ sin, cos })) {
+      const [angle] = argsOf(scalar((a) => apply(f, a)));
+      expect(argsOf(angle!).map(isRenorm), name).toEqual([true]);
     }
   });
 
@@ -110,7 +117,7 @@ describe('a raw operand is renormed before a cancelling op, and only before one'
     }
   });
 
-  it('mix renorms both pair operands and leaves the f32 interpolant alone', () => {
+  it('mix renorms both ends', () => {
     const k = (a: unknown, b: unknown): Expr =>
       returned(
         module({
@@ -125,7 +132,7 @@ describe('a raw operand is renormed before a cancelling op, and only before one'
       );
     for (const T of [f64T, vec3f64T]) {
       const args = argsOf(k(T, T));
-      expect(args.map(isRenorm), T.kind).toEqual([true, true, false]);
+      expect(args.slice(0, 2).map(isRenorm), T.kind).toEqual([true, true]);
     }
   });
 

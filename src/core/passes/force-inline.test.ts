@@ -54,16 +54,7 @@ const guarded = module({
   funcs: [fn('g', { a: f64T, b: f64T }, f32T, (p, bb) => bb.ret(toF32(p.a.div(p.b))))],
 });
 
-/** The pinned arithmetic-op count of the force-inlined `guarded` kernel. Measured, and it
- *  is the number a guard-deleting fold moves: a member-of-construct fold takes it to 400.
- *
- *  408 -> 376 was a deliberate drop, and every op it removed is accounted for: the kernel
- *  flattens sixteen twoSums, and each one's error term was `(a - (s - v) * G) * G * G * G`.
- *  The last two multiplies re-guard a value that already rides the guard; `guard(guard(x))`
- *  is `guard(x)` (fp64-lower's `foldGuardChain`), so the term is now `(…) * G` and the kernel
- *  carries 16 × 2 = 32 fewer multiplies. Diffing the flattened WGSL with the guard's name
- *  normalised shows those lines and no other op moving. 376 -> 387 is the range of #2678. */
-const FLATTENED_OPS = 387;
+const FLATTENED_OPS = 329;
 
 const BASE = fixpoint(fp64Lower(kernel));
 const SIZE_WIN = forceInline(BASE, 'single-call');
@@ -209,6 +200,7 @@ describe('forceInline(all) over the example corpus', () => {
     // WGSL `||`/`&&` short-circuit, so a call lifted out of a short-circuited
     // operand would run a discard the original skipped.
     discard_outside_circle: 'contains discard',
+    df64_reduce: 'returns from inside a branch (nested-return)',
     // The module IS this function — no entry point calls it, so there is no call
     // site to inline into and deadFnElim must not strip the module to nothing.
     shade: 'uncalled (the module is the helper)',

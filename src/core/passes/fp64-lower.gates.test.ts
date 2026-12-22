@@ -13,6 +13,9 @@ import {
   type ShaderType,
   type Stmt,
 } from '../ir/index.js';
+import { compileModule } from '../oracle.js';
+import type { Value } from '../testing/f64-forms/form.js';
+import { emulatedRun } from '../testing/f64-forms/parity.js';
 import { fp64Lower } from './fp64-lower.js';
 
 const param = (name: string, type: ShaderType): Expr => ({ op: 'param', type, name });
@@ -39,67 +42,10 @@ const refuses = (m: ModuleDecl, text: RegExp): void => {
 describe('SD0041 refusals of an expression', () => {
   const M = mat2f64T;
 
-  it('refuses a matrix operator other than the product', () => {
-    refuses(
-      returning(
-        [
-          ['a', M],
-          ['b', M],
-        ],
-        { op: 'binop', type: M, bop: '+', a: param('a', M), b: param('b', M) },
-      ),
-      /binary op '\+' on mat2x2<f64>/,
-    );
-  });
-
-  it('refuses a matrix product with a scalar', () => {
-    refuses(
-      returning(
-        [
-          ['a', M],
-          ['s', f64T],
-        ],
-        { op: 'binop', type: M, bop: '*', a: param('a', M), b: param('s', f64T) },
-      ),
-      /matNxN<f64> '\*' with a f64 operand/,
-    );
-  });
-
-  it('refuses any builtin over a matrix other than transpose', () => {
+  it('refuses any builtin over a matrix other than transpose and determinant', () => {
     refuses(
       returning([['a', M]], { op: 'call', type: M, fn: 'abs', args: [param('a', M)] }),
-      /abs\(\) on mat64 operands/,
-    );
-  });
-
-  it('refuses a matrix whose columns and rows differ', () => {
-    const wide: ShaderType = { kind: 'mat', cols: 3, rows: 2, elem: 'f64' };
-    refuses(returning([['a', wide]], param('a', wide)), /the df64 matrices are square/);
-  });
-
-  it('refuses a vec64 operator that has no emulation', () => {
-    refuses(
-      returning(
-        [
-          ['a', vec3f64T],
-          ['b', vec3f64T],
-        ],
-        { op: 'binop', type: vec3f64T, bop: '%', a: param('a', vec3f64T), b: param('b', vec3f64T) },
-      ),
-      /binary op '%' on vec3<f64>/,
-    );
-  });
-
-  it('refuses an f64 operator that has no emulation', () => {
-    refuses(
-      returning(
-        [
-          ['a', f64T],
-          ['b', f64T],
-        ],
-        { op: 'binop', type: f64T, bop: '%', a: param('a', f64T), b: param('b', f64T) },
-      ),
-      /binary op '%' on f64/,
+      /f64 op with a mat2x2<f64> operand/,
     );
   });
 
@@ -116,47 +62,6 @@ describe('SD0041 refusals of an expression', () => {
     );
   });
 
-  it('refuses an f64 interpolant of mix', () => {
-    refuses(
-      returning([['a', f64T]], {
-        op: 'call',
-        type: f64T,
-        fn: 'mix',
-        args: [param('a', f64T), param('a', f64T), param('a', f64T)],
-      }),
-      /interpolant t must be f32/,
-    );
-  });
-
-  it('refuses a vec64 mix whose interpolant is not a scalar f32', () => {
-    refuses(
-      returning(
-        [
-          ['a', vec3f64T],
-          ['t', vec3fT],
-        ],
-        {
-          op: 'call',
-          type: vec3f64T,
-          fn: 'mix',
-          args: [param('a', vec3f64T), param('a', vec3f64T), param('t', vec3fT)],
-        },
-      ),
-      /mix\(\) on vec64 needs a scalar f32 interpolant, got vec3<f32>/,
-    );
-  });
-
-  it('refuses a scalar conversion of an f64 other than f32()', () => {
-    for (const [fn, type] of [
-      ['i32', i32T],
-      ['u32', u32T],
-    ] as const)
-      refuses(
-        returning([['a', f64T]], { op: 'call', type, fn, args: [param('a', f64T)] }),
-        new RegExp(`${fn}\\(\\) on f64 operands`),
-      );
-  });
-
   it('refuses a scalar conversion of a vec64', () => {
     for (const [fn, type] of [
       ['i32', i32T],
@@ -165,7 +70,7 @@ describe('SD0041 refusals of an expression', () => {
     ] as const)
       refuses(
         returning([['a', vec3f64T]], { op: 'call', type, fn, args: [param('a', vec3f64T)] }),
-        new RegExp(`${fn}\\(\\) on vec64 operands`),
+        new RegExp(`${fn}\\(\\) on vec3<f64> operands`),
       );
   });
 
@@ -212,38 +117,75 @@ describe('SD0041 refusals of a statement', () => {
   it('refuses to assign a value that is neither f64 nor f32 to an f64', () => {
     refuses(
       declared(f64T, [{ s: 'assign', target: varref('v', f64T), expr: lit(i32T, 1) }]),
-      /assign of i32 to an f64 target/,
-    );
-  });
-
-  it('refuses a compound assignment that has no emulation', () => {
-    refuses(
-      declared(vec3f64T, [
-        { s: 'assignOp', target: varref('v', vec3f64T), bop: '%', expr: varref('v', vec3f64T) },
-      ]),
-      /compound assign '%=' on vec3<f64>/,
-    );
-    refuses(
-      declared(f64T, [
-        { s: 'assignOp', target: varref('v', f64T), bop: '%', expr: param('p', f64T) },
-      ]),
-      /compound assign '%=' on f64/,
-    );
-  });
-
-  it('refuses a compound assignment of a scalar to a vec64', () => {
-    refuses(
-      declared(vec3f64T, [
-        { s: 'assignOp', target: varref('v', vec3f64T), bop: '+', expr: param('p', f64T) },
-      ]),
-      /'\+=' of f64 on vec64/,
+      /assign of i32 to an? f64 target/,
     );
   });
 
   it('refuses a compound assignment of an integer to an f64', () => {
     refuses(
       declared(f64T, [{ s: 'assignOp', target: varref('v', f64T), bop: '+', expr: lit(i32T, 1) }]),
-      /'\+=' of i32 on f64/,
+      /f64 op with a i32 operand/,
     );
   });
 });
+
+describe('a vector interpolant of f32 beside a vec64 mix', () => {
+  it('does not compile', () => {
+    const m = returning(
+      [
+        ['a', vec3f64T],
+        ['t', vec3fT],
+      ],
+      {
+        op: 'call',
+        type: vec3f64T,
+        fn: 'mix',
+        args: [param('a', vec3f64T), param('a', vec3f64T), param('t', vec3fT)],
+      },
+    );
+    expect(() => compileModule(fp64Lower(m))).toThrow(/SD00(20|41)/);
+  });
+});
+
+const written = (name: string, type: ShaderType, second: ShaderType, bop: '%' | '+'): ModuleDecl =>
+  module({
+    funcs: [
+      {
+        name,
+        params: [
+          { name: 'a', type },
+          { name: 'b', type: second },
+        ],
+        ret: type,
+        body: [
+          { s: 'var', name: 'v', type, init: param('a', type) },
+          { s: 'assignOp', target: varref('v', type), bop, expr: param('b', second) },
+          { s: 'return', expr: varref('v', type) },
+        ],
+      },
+    ],
+  });
+
+describe.each(['float', 'integer'] as const)(
+  'a compound assignment the %s flavour takes',
+  (flavor) => {
+    const run = (m: ModuleDecl, a: Value, b: Value): readonly number[] =>
+      emulatedRun(m, flavor)(m.funcs[0]!.name, a, b);
+
+    it('gives the remainder of each lane, and of a scalar, for %=', () => {
+      expect(run(written('k', vec3f64T, vec3f64T, '%'), [17, -23, 1e10 + 3], [5, 7, 11])).toEqual([
+        2,
+        -2,
+        (1e10 + 3) % 11,
+      ]);
+      expect(run(written('k', f64T, f64T, '%'), 1e10 + 3, 11)).toEqual([(1e10 + 3) % 11]);
+    });
+
+    it('adds a scalar to each lane of a vector for +=', () => {
+      const m = written('k', vec3f64T, f64T, '+');
+      expect(run(m, [1, 2, 1e8], 0.5 + 2 ** -30)).toEqual(
+        [1, 2, 1e8].map((x) => x + (0.5 + 2 ** -30)),
+      );
+    });
+  },
+);

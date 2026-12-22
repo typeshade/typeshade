@@ -1,24 +1,17 @@
-import { describe, it, expect } from 'bun:test';
-import {
-  fn,
-  module,
-  f32T,
-  vec2fT,
-  f64T,
-  sqrt,
-  sin,
-  cos,
-  type Expr,
-  type FuncDecl,
-} from '../ir/index.js';
+import { describe, expect, it } from 'bun:test';
+import { fn, module, f32T, f64T, vec2fT, type Expr, type FuncDecl } from '../ir/index.js';
 import { callFn } from '../ir/call-fn.js';
+import { eachExpr, eachStmtExpr } from '../ir/visit.js';
 import { compileModule, type CpuValue } from '../oracle.js';
 import { fp64Lower } from '../passes/fp64-lower.js';
-import { eachExpr, eachStmtExpr } from '../ir/visit.js';
-import { DF64_FNS, DF64_ORDER, splitF64 } from './df64-lib.js';
-import { DF64_TRIG_CONSTANTS } from './df64-lib/trig-table.js';
+import { callsIn, helpersOf, loweredForms, writtenHelpers } from '../testing/f64-forms/library.js';
+import { splitF64 } from './df64-lib.js';
+import { vectorHelpers } from './df64-lib/vector.js';
 
-const decl = (name: string): FuncDecl => DF64_FNS.get(name)!;
+const FLAVORS = ['float', 'integer'] as const;
+const WRITTEN = writtenHelpers();
+
+const written = (name: string): FuncDecl => WRITTEN.find((d) => d.name === name)!;
 
 const exprsOf = (d: FuncDecl): Expr[] => {
   const out: Expr[] = [];
@@ -26,15 +19,10 @@ const exprsOf = (d: FuncDecl): Expr[] => {
   return out;
 };
 
-const callsOf = (name: string, prefix = ''): string[] =>
-  exprsOf(decl(name))
-    .filter((x) => x.op === 'call' && x.fn.startsWith(prefix))
-    .map((x) => (x as Extract<Expr, { op: 'call' }>).fn);
-
 const isGuard = (e: Expr): boolean => e.op === 'call' && e.fn === 'f64Guard';
-const guardCount = (name: string): number => exprsOf(decl(name)).filter(isGuard).length;
+const guardCount = (d: FuncDecl): number => exprsOf(d).filter(isGuard).length;
 
-const helperKernels = module({
+const kernels = module({
   funcs: [
     fn('k_twoSum', { a: f32T, b: f32T }, (p) => callFn('df64_twoSum', vec2fT, p.a, p.b)),
     fn('k_quickTwoSum', { a: f32T, b: f32T }, (p) => callFn('df64_quickTwoSum', vec2fT, p.a, p.b)),
@@ -44,33 +32,18 @@ const helperKernels = module({
     fn('k_add', { a: vec2fT, b: vec2fT }, (p) => callFn('df64_add', vec2fT, p.a, p.b)),
     fn('k_sub', { a: vec2fT, b: vec2fT }, (p) => callFn('df64_sub', vec2fT, p.a, p.b)),
     fn('k_sqrt', { a: vec2fT }, (p) => callFn('df64_sqrt', vec2fT, p.a)),
-    fn('k_nint', { a: vec2fT }, (p) => callFn('df64_nint', vec2fT, p.a)),
-    fn('k_mix', { a: vec2fT, b: vec2fT, t: f32T }, (p) =>
+    fn('k_round', { a: vec2fT }, (p) => callFn('df64_round', vec2fT, p.a)),
+    fn('k_mix', { a: vec2fT, b: vec2fT, t: vec2fT }, (p) =>
       callFn('df64_mix', vec2fT, p.a, p.b, p.t),
     ),
   ],
 });
 const helpers = compileModule(
-  { ...helperKernels, funcs: [...DF64_ORDER, ...helperKernels.funcs] },
+  { ...kernels, funcs: [...WRITTEN, ...kernels.funcs] },
   { precision: 'f32' },
 ).fns;
 const run = (name: string, ...args: CpuValue[]): number[] => helpers[name]!(...args) as number[];
 const sum = (r: number[]): number => r[0]! + r[1]!;
-
-const authored = module({
-  funcs: [
-    fn('a_add', { a: f64T, b: f64T }, (p) => p.a.add(p.b)),
-    fn('a_mul', { a: f64T, b: f64T }, (p) => p.a.mul(p.b)),
-    fn('a_sqr', { a: f64T }, (p) => p.a.mul(p.a)),
-    fn('a_div', { a: f64T, b: f64T }, (p) => p.a.div(p.b)),
-    fn('a_sqrt', { a: f64T }, (p) => sqrt(p.a)),
-    fn('a_sin', { a: f64T }, (p) => sin(p.a)),
-    fn('a_cos', { a: f64T }, (p) => cos(p.a)),
-  ],
-});
-const lowered = compileModule(fp64Lower(authored), { precision: 'f32' }).fns;
-const call64 = (name: string, ...xs: number[]): number[] =>
-  lowered[name]!(...xs.map(splitF64)) as number[];
 
 const bitsOf = (x: number): number => {
   if (x === 0) return 0;
@@ -129,10 +102,11 @@ describe('error-free transformations stay exact', () => {
   });
 
   it('split masks the bits of a and guards the low part, so neither cancels', () => {
-    for (const name of ['df64_split', 'df64_v2_split', 'df64_v3_split', 'df64_v4_split']) {
-      const masks = exprsOf(decl(name)).filter((x) => x.op === 'binop' && x.bop === '&');
-      expect(masks, name).toHaveLength(1);
-      expect(guardCount(name), name).toBe(1);
+    const vectorSplits = ([2, 3, 4] as const).map((n) => vectorHelpers(n).split.decl);
+    for (const split of [written('df64_split'), ...vectorSplits]) {
+      const masks = exprsOf(split).filter((x) => x.op === 'binop' && x.bop === '&');
+      expect(masks, split.name).toHaveLength(1);
+      expect(guardCount(split), split.name).toBe(1);
     }
   });
 
@@ -154,23 +128,16 @@ describe('error-free transformations stay exact', () => {
       expect(sum(run('k_twoSqr', a)), `${a}^2`).toBe(a * a);
     }
   });
-
-  it('no helper uses fma', () => {
-    for (const d of DF64_ORDER) {
-      const fmas = exprsOf(d).filter((x) => x.op === 'call' && x.fn === 'fma');
-      expect(fmas, d.name).toEqual([]);
-    }
-  });
 });
 
 describe('guard placement', () => {
   it('twoSum carries four guard multiplies and quickTwoSum two', () => {
-    expect(guardCount('df64_twoSum')).toBe(4);
-    expect(guardCount('df64_quickTwoSum')).toBe(2);
+    expect(guardCount(written('df64_twoSum'))).toBe(4);
+    expect(guardCount(written('df64_quickTwoSum'))).toBe(2);
   });
 
   it('a constant df64 literal pair is never multiplied by the guard', () => {
-    for (const d of DF64_ORDER) {
+    for (const d of WRITTEN) {
       const guardedLiterals = exprsOf(d).filter(
         (x) =>
           x.op === 'binop' &&
@@ -183,9 +150,17 @@ describe('guard placement', () => {
   });
 
   it('comparators read no guard', () => {
-    for (const d of DF64_ORDER)
-      if (/^df64_(v\d_)?(lt|gt|le|ge|eq|ne)$/.test(d.name))
-        expect(exprsOf(d).filter(isGuard), d.name).toEqual([]);
+    const comparators = helpersOf(loweredForms('float'))
+      .concat(WRITTEN)
+      .filter((d) => /^df64_(v\d_)?(lt|gt|le|ge|eq|ne)$/.test(d.name));
+    expect(comparators.length).toBeGreaterThan(6);
+    for (const d of comparators) {
+      expect(guardCount(d), d.name).toBe(0);
+      expect(
+        d.params.map((p) => p.name),
+        d.name,
+      ).not.toContain('_fp64_g');
+    }
   });
 });
 
@@ -199,137 +174,76 @@ describe('composition of the arithmetic', () => {
     }
   });
 
-  it('mul renormalizes after each cross term and sqr once, from one split', () => {
-    expect(callsOf('df64_mul', 'df64_').sort()).toEqual([
-      'df64_quickTwoSum',
-      'df64_quickTwoSum',
-      'df64_twoProd',
-    ]);
-    expect(callsOf('df64_sqr', 'df64_').sort()).toEqual(['df64_quickTwoSum', 'df64_twoSqr']);
-    expect(callsOf('df64_twoSqr', 'df64_')).toEqual(['df64_split']);
-    expect(callsOf('df64_twoProd', 'df64_')).toEqual(['df64_split', 'df64_split']);
-  });
-
-  it('add is two twoSums and two renormalizations', () => {
-    expect(callsOf('df64_add', 'df64_').sort()).toEqual([
-      'df64_quickTwoSum',
-      'df64_quickTwoSum',
-      'df64_twoSum',
-      'df64_twoSum',
-    ]);
-  });
-
-  it('the vector mul renormalizes after each cross term, add and the lanes stay whole-plane', () => {
-    for (const n of [2, 3, 4]) {
-      expect(callsOf(`df64_v${n}_mul`, 'df64_').sort()).toEqual([
-        `df64_v${n}_quickTwoSum`,
-        `df64_v${n}_quickTwoSum`,
-        `df64_v${n}_twoProd`,
-      ]);
-      expect(callsOf(`df64_v${n}_add`, 'df64_').sort()).toEqual([
-        `df64_v${n}_quickTwoSum`,
-        `df64_v${n}_quickTwoSum`,
-        `df64_v${n}_twoSum`,
-        `df64_v${n}_twoSum`,
-      ]);
-    }
-  });
-
-  it('the per-lane builtins call the scalar helper once per lane', () => {
-    for (const n of [2, 3, 4])
-      for (const name of ['abs', 'min', 'max', 'mix', 'floor', 'fract', 'round', 'sin', 'cos'])
-        expect(callsOf(`df64_v${n}_${name}`, 'df64_'), `${n} ${name}`).toEqual(
-          Array(n).fill(`df64_${name}`),
-        );
-  });
-
-  it('sin and cos each carry their own reduction inline, with no shared reduction fn', () => {
-    expect(callsOf('df64_sin', 'df64_').filter((c) => c === 'df64_nint')).toHaveLength(1);
-    expect(callsOf('df64_cos', 'df64_').filter((c) => c === 'df64_nint')).toHaveLength(1);
-    expect(DF64_ORDER.map((d) => d.name).filter((n) => /reduc/.test(n))).toEqual([]);
+  it('a square splits its operand once', () => {
+    expect(callsIn(written('df64_twoSqrInRange')).filter((c) => c === 'df64_split')).toHaveLength(
+      1,
+    );
   });
 });
 
-describe('results stay normalized', () => {
-  it('lo stays within half an ulp of hi after add, mul, sqr, div and sqrt', () => {
+describe.each(FLAVORS)('results stay normalized, %s flavour', (flavor) => {
+  const authored = module({
+    funcs: [
+      fn('a_add', { a: f64T, b: f64T }, (p) => p.a.add(p.b)),
+      fn('a_mul', { a: f64T, b: f64T }, (p) => p.a.mul(p.b)),
+      fn('a_sqr', { a: f64T, b: f64T }, (p) => p.a.mul(p.a)),
+      fn('a_div', { a: f64T, b: f64T }, (p) => p.a.div(p.b)),
+    ],
+  });
+  const lowered = compileModule(fp64Lower(authored, { flavor }), { precision: 'f32' }).fns;
+
+  it('lo stays within half an ulp of hi after add, mul, sqr and div', () => {
     const xs = [1e8 + 0.5, 3.14159265358979, -2.718281828459045, 1 / 3, 123456.789, 2 ** -20 / 7];
-    for (const a of xs)
-      for (const b of xs) {
-        const results = [
-          call64('a_add', a, b),
-          call64('a_mul', a, b),
-          call64('a_div', a, b),
-          call64('a_sqr', a),
-          call64('a_sqrt', Math.abs(a)),
-        ];
-        for (const [hi, lo] of results.map((r) => r as [number, number]))
-          if (hi !== 0) expect(Math.abs(lo), `${a} ${b}`).toBeLessThanOrEqual(ulp(hi) / 2);
-      }
+    for (const name of ['a_add', 'a_mul', 'a_sqr', 'a_div'])
+      for (const a of xs)
+        for (const b of xs) {
+          const [hi, lo] = lowered[name]!(splitF64(a), splitF64(b)) as [number, number];
+          if (hi !== 0) expect(Math.abs(lo), `${name} ${a} ${b}`).toBeLessThanOrEqual(ulp(hi) / 2);
+        }
   });
 });
 
-describe('sqrt, nint, mix', () => {
+describe('sqrt, round, mix', () => {
   it('sqrt of a negative is NaN, not a number', () => {
     expect(run('k_sqrt', [-4, 0])[0]).toBeNaN();
   });
 
-  it('nint breaks ties toward +infinity, with the lo word correcting a hi tie', () => {
+  it('round lets the lo word decide a tie of the hi word', () => {
     const tiny = 2 ** -30;
     const cases: [number[], number][] = [
-      [[0.5, 0], 1],
-      [[-0.5, 0], 0],
-      [[-1.5, 0], -1],
-      [[2.5, 0], 3],
       [[0.5, -tiny], 0],
       [[0.5, tiny], 1],
+      [[2.5, -tiny], 2],
+      [[2.5, tiny], 3],
       [[-0.5, -tiny], -1],
       [[-0.5, tiny], 0],
       [[2 ** 24, 1], 2 ** 24 + 1],
       [[2 ** 24, -1], 2 ** 24 - 1],
-      [[2 ** 24, 0.5], 2 ** 24 + 1],
     ];
-    for (const [x, want] of cases) expect(sum(run('k_nint', x)), JSON.stringify(x)).toBe(want);
+    for (const [x, want] of cases) expect(sum(run('k_round', x)) + 0, JSON.stringify(x)).toBe(want);
   });
 
-  it('mix widens the f32 interpolant exactly', () => {
+  it('mix widens an f32 interpolant exactly', () => {
     for (const t of [Math.fround(1 / 3), Math.fround(0.1), Math.fround(0.7777777)])
-      expect(sum(run('k_mix', [0, 0], [1, 0], t))).toBe(t);
+      expect(sum(run('k_mix', [0, 0], [1, 0], [t, 0]))).toBe(t);
   });
 });
 
-describe('sin and cos constants and accuracy', () => {
-  it('the constants carry their mathematical values', () => {
-    const c = DF64_TRIG_CONSTANTS;
-    expect([c.TWO_PI, c.PI_2, c.PI_16]).toEqual([2 * Math.PI, Math.PI / 2, Math.PI / 16]);
-    expect([c.INV_FACT_3, c.INV_FACT_4, c.INV_FACT_5, c.INV_FACT_6]).toEqual([
-      1 / 6,
-      1 / 24,
-      1 / 120,
-      1 / 720,
-    ]);
-    expect(c.COS_TABLE).toEqual([1, 2, 3, 4].map((k) => Math.cos((k * Math.PI) / 16)));
-    expect(c.SIN_TABLE).toEqual([1, 2, 3, 4].map((k) => Math.sin((k * Math.PI) / 16)));
-  });
+describe.each(FLAVORS)('the helpers of every form, %s flavour', (flavor) => {
+  const emitted = helpersOf(loweredForms(flavor));
 
-  it('sin and cos hold 2^-34 across the reduced and the full range', () => {
-    for (let i = -40; i <= 40; i++) {
-      const x = i * 0.37 + 0.011;
-      expect(Math.abs(sum(call64('a_sin', x)) - Math.sin(x)), `sin ${x}`).toBeLessThan(2 ** -34);
-      expect(Math.abs(sum(call64('a_cos', x)) - Math.cos(x)), `cos ${x}`).toBeLessThan(2 ** -34);
-    }
-  });
-});
-
-describe('the registry', () => {
-  it('lists each helper once, after every helper it calls', () => {
-    const names = DF64_ORDER.map((d) => d.name);
+  it('are declared once each, after every helper they call', () => {
+    const names = emitted.map((d) => d.name);
     expect(new Set(names).size).toBe(names.length);
-    expect([...DF64_FNS.keys()]).toEqual(names);
-    DF64_ORDER.forEach((d, i) => {
-      for (const callee of exprsOf(d).flatMap((x) =>
-        x.op === 'call' && x.fn.startsWith('df64_') ? [x.fn] : [],
-      ))
+    emitted.forEach((d, i) => {
+      for (const callee of callsIn(d).filter((c) => c.startsWith('df64_'))) {
+        expect(names.indexOf(callee), `${d.name} calls ${callee}`).toBeGreaterThanOrEqual(0);
         expect(names.indexOf(callee), `${d.name} calls ${callee}`).toBeLessThan(i);
+      }
     });
+  });
+
+  it('use no fma', () => {
+    for (const d of emitted) expect(callsIn(d), d.name).not.toContain('fma');
   });
 });

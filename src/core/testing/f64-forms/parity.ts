@@ -19,6 +19,19 @@ export function moduleOf(forms: readonly F64Form[]): ModuleDecl {
   return { consts: [], structs: [], bindings: [], funcs };
 }
 
+export function emulatedRun(
+  m: ModuleDecl,
+  flavor: Fp64Flavor,
+  device: (lowered: ModuleDecl) => ModuleDecl = (lowered) => lowered,
+) {
+  const emulated = compiled(device(fp64Lower(m, { flavor })));
+  return (name: string, ...args: readonly Value[]): readonly number[] => {
+    const { params, ret } = m.funcs.find((f) => f.name === name)!;
+    const words = args.map((arg, i) => toWords(params[i]!.type, arg));
+    return fromWords(ret, emulated[name]!(...words));
+  };
+}
+
 export interface Miss {
   readonly form: string;
   readonly args: readonly Value[];
@@ -41,15 +54,14 @@ export function misses(
 ): readonly Miss[] {
   const source = moduleOf(forms);
   const reference = compiled(source);
-  const emulated = compiled(device(fp64Lower(source, { flavor })));
+  const emulated = emulatedRun(source, flavor, device);
   return forms.flatMap((form) => {
     const random = mulberry32(form.name.length * 7919 + samples);
     const found: Miss[] = [];
     for (let k = 0; k < samples && found.length === 0; k++) {
       const args = form.sample(random);
       const expected = [reference[form.name]!(...args)].flat().map(Number);
-      const words = args.map((arg, i) => toWords(form.params[i]!, arg));
-      const got = fromWords(form.ret, emulated[form.name]!(...words));
+      const got = emulated(form.name, ...args);
       expected.forEach((x, i) => {
         if (!agrees(form, got[i]!, x))
           found.push({ form: form.name, args, got: got[i]!, expected: x });

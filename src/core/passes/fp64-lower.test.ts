@@ -22,7 +22,6 @@ import {
   sqrt,
   sin,
   cos,
-  exp,
   abs,
   min,
   max,
@@ -44,7 +43,8 @@ import {
   type ShaderType,
 } from '../ir/index.js';
 import { eachExpr, eachStmtExpr } from '../ir/visit.js';
-import { fp64Guard, FP64_GUARD_NAME, DF64_ORDER } from '../fp64/df64-lib.js';
+import { fp64Guard, FP64_GUARD_NAME } from '../fp64/df64-lib.js';
+import { writtenHelpers } from '../testing/f64-forms/library.js';
 import { ioStruct, location, builtin, uniformStruct, resource } from '../sot.js';
 import { fp64Lower, foldGuardChain, hoistGuardFetch } from './fp64-lower.js';
 import { emitModule, emitModuleAt } from '../backends/wgsl.js';
@@ -158,31 +158,18 @@ describe('rewrite shapes', () => {
     );
   });
 
-  it('sin / cos on f64 lower to df64_sin / df64_cos with the transcendental helpers injected', () => {
+  it('sin / cos on f64 share one df64_reduce of the renormed operand', () => {
     const k = fn('k', { a: f64T }, (p) => toF32(sin(p.a).add(cos(p.a))));
     const lowered = fp64Lower(module({ funcs: [k] }));
     const names = lowered.funcs.map((f) => f.name);
-    // The reduction helpers and their Taylor + nint deps are injected, in
-    // dependency-first order (define-before-use holds for GLSL).
-    for (const n of ['df64_sin', 'df64_cos', 'df64_sin_taylor', 'df64_cos_taylor', 'df64_nint'])
-      expect(names).toContain(n);
-    expect(names.indexOf('df64_sin_taylor')).toBeLessThan(names.indexOf('df64_sin'));
-    expect(names.indexOf('df64_nint')).toBeLessThan(names.indexOf('df64_sin'));
-    // A raw loaded operand feeding sin/cos is renormed first (the reduction's
-    // df64_div/df64_sub cancel on it — the X-GIS #915 loaded-lo defense, as for fract):
-    // `a` is laundered through df64_add(a, 0) before it reaches sin/cos (the CSE
-    // shares the one renorm between the two calls).
-    //
-    // The zero is spelled through the optBarrier bitcast round-trip, not as a bare
-    // `0.0` — a literal there is foldable, and `opt/member-fold.ts` resolving it back
-    // out of the vec2 is what deletes the twoSum this renorm exists to run. Both
-    // components CSE to one binding.
+    for (const n of ['df64_reduce', 'df64_sinReduced']) expect(names).toContain(n);
     const wgsl = emitModule(module({ funcs: [k] }));
     expect(wgsl).toMatch(/let (\w+) = bitcast<f32>\(bitcast<u32>\(0\.0\)\);/);
     const zero = /let (\w+) = bitcast<f32>\(bitcast<u32>\(0\.0\)\);/.exec(wgsl)![1]!;
     expect(wgsl).toContain(`df64_add(a, vec2<f32>(${zero}, ${zero}), _fp64_g)`);
-    expect(wgsl).toMatch(/\bdf64_sin\(/);
-    expect(wgsl).toMatch(/\bdf64_cos\(/);
+    const body = wgsl.slice(wgsl.indexOf('fn k('), wgsl.indexOf('\n}\n', wgsl.indexOf('fn k(')));
+    expect(body.match(/df64_reduce\(/g)).toHaveLength(1);
+    expect(body.match(/df64_sinReduced\(/g)).toHaveLength(2);
   });
 
   it('sin / cos on vec64 lower to the per-lane df64_vN_sin / df64_vN_cos twins', () => {
@@ -349,23 +336,19 @@ function half(x: f64): f64 {
     expect(wgsl).not.toMatch(/\bdf64_(mul|div)\(/);
   });
 
-  it('dot(v, v) squares each lane with df64_sqr; length and distance call one helper', () => {
-    /** `k(u, w: vec3<f64>) -> f32`, the narrow of `body`, emitted. */
+  it('dot, length and distance call one vector helper each', () => {
     const emitV = (body: (p: { u: V64; w: V64 }) => F64): string =>
       kText(
         module({
           funcs: [fn('k', { u: vec3f64T, w: vec3f64T }, f32T, (p, bb) => bb.ret(toF32(body(p))))],
         }),
       );
-    const square = emitV((p) => dot(p.u, p.u));
-    expect(square.match(/df64_sqr\(/g)).toHaveLength(3);
-    expect(square).not.toMatch(/df64_mul\(/);
+    for (const square of [emitV((p) => dot(p.u, p.u)), emitV((p) => dot(p.u, p.w))])
+      expect(square.match(/df64_v3_dot\(/g)).toHaveLength(1);
     expect(emitV((p) => length(p.u)).match(/df64_v3_length\(/g)).toHaveLength(1);
     const span = emitV((p) => distance(p.u, p.w));
     expect(span.match(/df64_v3_length\(/g)).toHaveLength(1);
     expect(span.match(/df64_v3_sub\(/g)).toHaveLength(1);
-    // dot of two different vectors is still a sum of products.
-    expect(emitV((p) => dot(p.u, p.w))).toMatch(/df64_mul\(/);
   });
 
   it('a vec64 times a power-of-two literal scales both planes; any other factor keeps df64_vN_mul', () => {
@@ -518,29 +501,19 @@ function purev(x: f32): vec3<f64> {
     }
   });
 
-  it('dot(v, v) squares only a v whose evaluation has no effect', () => {
+  it('dot of two calls of a writing function makes both calls', () => {
     const { module: m, diagnostics } = compile(`"use typeshade";
 declare const dst: storage<array<f32>, "read_write">;
 function nextv(i: u32): vec3<f64> {
   dst[i] = dst[i] + 1.;
   return vec3<f64>(f64(dst[i]), f64(1.0), f64(2.0));
 }
-function purev(x: f32): vec3<f64> {
-  return vec3<f64>(f64(x), f64(x * 2.), f64(3.));
-}
 @compute([64, 1, 1]) export function main_k(gid: builtin<"global_invocation_id">): void {
   dst[0] = f32(dot(nextv(gid.x), nextv(gid.x)));
-  dst[1] = f32(dot(purev(dst[2]), purev(dst[2])));
 }
 `);
     expect(diagnostics.filter((d) => d.category === 'error')).toEqual([]);
-    const shape = storeShapes(m, 'main_k');
-    // Two writing calls are two values: a sum of products, as written.
-    expect(shape.get(0)!.calls.filter((c) => c === 'df64_mul')).toHaveLength(3);
-    expect(shape.get(0)!.calls).not.toContain('df64_sqr');
-    // Two pure calls are one value: a sum of squares.
-    expect(shape.get(1)!.calls.filter((c) => c === 'df64_sqr')).toHaveLength(3);
-    expect(shape.get(1)!.calls).not.toContain('df64_mul');
+    expect(emitModule(m).match(/= nextv\(gid\.x\);/g)).toHaveLength(2);
   });
 
   it('a scaled helper output is still a helper output; a scaled LOADED pair is renormed', () => {
@@ -675,13 +648,20 @@ describe('fail-loud gates', () => {
     expect(() => fp64Lower(module({ funcs: [k], uses: [squatter] }))).toThrow(/SD0042/);
   });
 
-  it('SD0041 — a non-whitelisted builtin on f64 operands', () => {
-    // exp is NOT emulated (sin/cos ARE — see the transcendentals block below).
-    // The key-domain bound now rejects this at tsc too; the runtime SD0041 stays
-    // the backstop for raw-IR authoring that bypasses the typed surface.
-    // @ts-expect-error — exp's key domain is FloatKey (no f64)
-    const k = fn('k', { a: f64T }, (p) => exp(p.a));
-    expect(() => fp64Lower(module({ funcs: [k] }))).toThrow(/SD0041/);
+  it('SD0041 — a builtin whose meaning is that of f32, on an f64 operand', () => {
+    const packed: Expr = {
+      op: 'call',
+      type: f32T,
+      fn: 'quantizeToF16',
+      args: [{ op: 'param', type: f64T, name: 'a' }],
+    };
+    const k: FuncDecl = {
+      name: 'k',
+      params: [{ name: 'a', type: f64T }],
+      ret: f32T,
+      body: [{ s: 'return', expr: packed }],
+    };
+    expect(() => fp64Lower(module({ funcs: [k] }))).toThrow(/SD0041.*quantizeToF16/);
   });
 
   it('SD0041 — a vec64 comparison typed as one bool, or over two widths', () => {
@@ -737,22 +717,15 @@ describe('optimizer invariants (the guard survives O2)', () => {
     expect(wgsl).toContain('let _fp64_g = textureLoad(_fp64, vec2<i32>(0, 0), 0).x;');
   });
 
-  it('df64_sin / df64_cos stay opaque (not inlined / algebraically folded) after O2', () => {
+  it('df64_reduce and df64_sinReduced stay calls after O2, and keep the guard', () => {
     const k = fn('k', { a: f64T }, (p) => toF32(sin(p.a).add(cos(p.a))));
     const wgsl = emitModule(module({ funcs: [k] }));
-    // The transcendental helpers survive as CALLS — the optimizer must never
-    // inline an EFT-bearing body (algebraic/const-fold could then cancel the
-    // error terms) nor const-fold a df64_sin over a constant argument.
-    expect(wgsl).toMatch(/fn df64_sin\(/);
-    expect(wgsl).toMatch(/fn df64_cos\(/);
-    expect(wgsl).toMatch(/\bdf64_sin\(/);
-    expect(wgsl).toMatch(/\bdf64_cos\(/);
-    // The reduction's own guard threads survive: the Taylor bodies multiply
-    // through df64_mul, whose split/twoProd still fetch the opaque one.
-    for (const name of ['df64_sin_taylor', 'df64_cos_taylor']) {
-      const body = wgsl.split(`fn ${name}(`)[1]!.split('\nfn ')[0]!;
-      expect(body).toMatch(/df64_mul\(/);
+    for (const name of ['df64_reduce', 'df64_sinReduced']) {
+      expect(wgsl).toMatch(new RegExp(`fn ${name}\\(`));
+      expect(wgsl).toMatch(new RegExp(`= ${name}\\(|\\(${name}\\(`));
     }
+    const body = wgsl.split('fn df64_sinReduced(')[1]!.split('\nfn ')[0]!;
+    expect(body).toMatch(/df64_mulInRange\([^;]*_fp64_g\)/);
   });
 });
 
@@ -819,7 +792,9 @@ describe('the guard: folded, threaded, read once per function', () => {
 
   it('no helper multiplies by the guard twice in a row — in the registry or in a lowered module', () => {
     // The registry as written: the chain luma.gl's twoSum and twoSqr carried is gone at the source…
-    expect(doubledGuards(DF64_ORDER, (e) => e.op === 'call' && e.fn === 'f64Guard')).toEqual([]);
+    expect(doubledGuards(writtenHelpers(), (e) => e.op === 'call' && e.fn === 'f64Guard')).toEqual(
+      [],
+    );
     // …and the lowered helpers, where the guard is the `_fp64_g` parameter.
     const helpers = fp64Lower(wide()).funcs.filter((f) => f.name.startsWith('df64_'));
     expect(helpers.length).toBeGreaterThan(30);
