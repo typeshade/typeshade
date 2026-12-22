@@ -132,6 +132,7 @@ const vec3 TRUNK = vec3(0.86, 0.88, 0.78);
 const vec3 LIG = normalize(vec3((-0.59), 0.36, 0.73));
 const vec2[4] CROSS = vec2[4](vec2((-1.0), 0.0), vec2(1.0, 0.0), vec2(0.0, (-1.0)), vec2(0.0, 1.0));
 const vec3[4] TET = vec3[4](vec3(1.0, (-1.0), (-1.0)), vec3((-1.0), (-1.0), 1.0), vec3((-1.0), 1.0, (-1.0)), vec3(1.0));
+NamekScene main_scene;
 layout(std140) uniform u_block_ {
   Uniforms u;
 };
@@ -237,7 +238,7 @@ vec2 _flow3_shared(vec2 _flow0_input, vec2 _flow1_input, vec2 _flow2_input) {
   return ((_flow0_input - _flow1_input) + (_flow2_input * clamp((dot((_flow1_input - _flow0_input), _flow2_input) / dot(_flow2_input, _flow2_input)), 0.0, 1.0)));
 }
 
-float Ship_flapOutline(Ship self_, vec3 s) {
+float Ship_flapOutline_main_scene_ship(vec3 s) {
   float angle = (asin(FLAP_Y) - atan(s.y, length(s.xz)));
   float _cse0 = (0.5 * FLAP_LEN);
   float _gv0 = (angle - _cse0);
@@ -254,7 +255,7 @@ float Ship_flapOutline(Ship self_, vec3 s) {
   return (_i3ret - 0.06);
 }
 
-vec3 Ship_flapHome(Ship self_, vec3 l) {
+vec3 Ship_flapHome_main_scene_ship(vec3 l) {
   vec2 hinge = vec2(sqrt((1.0 - (FLAP_Y * FLAP_Y))), FLAP_Y);
   vec2 q = (hinge + SDF_rotate((l.zy - hinge), (-FLAP_OPEN)));
   return vec3(l.x, q.y, q.x);
@@ -269,7 +270,7 @@ _spec1_result _spec0_SDF_polarY(float angle, float radius, float y, float count,
   return _spec1_result(_spec2_returned.point);
 }
 
-vec2 Ship_map(Ship self_, vec3 p) {
+vec2 Ship_map_main_scene_ship(vec3 p) {
   float bound = (length((p - vec3(0.0, -0.3, 0.0))) - 1.6);
   if ((bound > 0.25)) {
     return vec2(bound, 0.0);
@@ -277,9 +278,9 @@ vec2 Ship_map(Ship self_, vec3 p) {
   float radius = length(p);
   float longitude = atan(p.x, p.z);
   float horizontalRadius = length(p.xz);
-  _spec1_result legFrame = _spec0_SDF_polarY(longitude, horizontalRadius, p.y, self_.legCount, LEG_LON);
+  _spec1_result legFrame = _spec0_SDF_polarY(longitude, horizontalRadius, p.y, main_scene.ship.legCount, LEG_LON);
   vec3 l = legFrame.point;
-  float bay = max(Ship_flapOutline(self_, l), (0.94 - radius));
+  float bay = max(Ship_flapOutline_main_scene_ship(l), (0.94 - radius));
   vec2 result = mix(vec2((-bay), 11.0), vec2((radius - 1.0), 0.0), bvec2(((radius - 1.0) > (-bay))));
   float _cse0 = (BELLY_Y - p.y);
   result = mix(result, vec2(_cse0, 12.0), bvec2((_cse0 > result.x)));
@@ -348,9 +349,9 @@ vec2 Ship_map(Ship self_, vec3 p) {
     float _i8_sign = mix(1.0, -1.0, ((_i8_cb.x < 0.0) && (_i8_ca.y < 0.0)));
     float _i8_ret_1 = (_i8_sign * sqrt(min(dot(_i8_ca, _i8_ca), dot(_i8_cb, _i8_cb))));
     _i8_result = SDF_union(_i8_result, vec2((_i8_ret_1 - 0.006), 6.0));
-    vec3 _i8_home = Ship_flapHome(self_, l);
+    vec3 _i8_home = Ship_flapHome_main_scene_ship(l);
     float _cse1 = (0.5 * FLAP_T);
-    float _i8_ret_2 = max((abs(((length(_i8_home) - 1.0) + _cse1)) - _cse1), Ship_flapOutline(self_, _i8_home));
+    float _i8_ret_2 = max((abs(((length(_i8_home) - 1.0) + _cse1)) - _cse1), Ship_flapOutline_main_scene_ship(_i8_home));
     _i8_result = SDF_union(_i8_result, vec2(_i8_ret_2, 10.0));
     _i8ret = _i8_result;
   }
@@ -367,38 +368,63 @@ vec2 Ship_map(Ship self_, vec3 p) {
   return result;
 }
 
-vec2 NamekTree_map(NamekTree self_, vec3 p) {
-  vec3 q = (p - vec3(self_.position.x, GROUND, self_.position.y));
-  float _cse0 = (0.5 * self_.height);
-  float bound = (((length((q - vec3(0.0, _cse0, 0.0))) - _cse0) - self_.radius) - 0.1);
+vec2 NamekTree_map_main_scene_trees_second(vec3 p) {
+  vec3 q = (p - vec3(main_scene.trees.second.position.x, GROUND, main_scene.trees.second.position.y));
+  float _cse0 = (0.5 * main_scene.trees.second.height);
+  float bound = (((length((q - vec3(0.0, _cse0, 0.0))) - _cse0) - main_scene.trees.second.radius) - 0.1);
   if ((bound > 0.2)) {
     return vec2(bound, 8.0);
   }
-  float taper = mix(0.018, 0.012, clamp((q.y / self_.height), 0.0, 1.0));
-  float trunk = (length(vec2(length(q.xz), (q.y - clamp(q.y, -0.2, self_.height)))) - taper);
-  vec3 canopyCenter = (q - vec3(0.0, self_.height, 0.0));
+  float taper = mix(0.018, 0.012, clamp((q.y / main_scene.trees.second.height), 0.0, 1.0));
+  float trunk = (length(vec2(length(q.xz), (q.y - clamp(q.y, -0.2, main_scene.trees.second.height)))) - taper);
+  vec3 canopyCenter = (q - vec3(0.0, main_scene.trees.second.height, 0.0));
   float _gv0 = length(canopyCenter);
   vec3 normal = (canopyCenter / (_gv0 + 0.0001));
   float bump = ((sin(((9.0 * normal.x) + 1.0)) * sin(((9.0 * normal.y) + 2.0))) * sin(((9.0 * normal.z) + 3.0)));
-  float leaves = ((_gv0 - (self_.radius * (1.0 + (0.07 * bump)))) * 0.8);
+  float leaves = ((_gv0 - (main_scene.trees.second.radius * (1.0 + (0.07 * bump)))) * 0.8);
   return SDF_union(vec2(trunk, 8.0), vec2(leaves, 9.0));
 }
 
-float NamekTree_shadowRadius(NamekTree self_) {
-  return (((0.5 * self_.height) + self_.radius) + 0.1);
+vec2 NamekTree_map_main_scene_trees_first(vec3 p) {
+  vec3 q = (p - vec3(main_scene.trees.first.position.x, GROUND, main_scene.trees.first.position.y));
+  float _cse0 = (0.5 * main_scene.trees.first.height);
+  float bound = (((length((q - vec3(0.0, _cse0, 0.0))) - _cse0) - main_scene.trees.first.radius) - 0.1);
+  if ((bound > 0.2)) {
+    return vec2(bound, 8.0);
+  }
+  float taper = mix(0.018, 0.012, clamp((q.y / main_scene.trees.first.height), 0.0, 1.0));
+  float trunk = (length(vec2(length(q.xz), (q.y - clamp(q.y, -0.2, main_scene.trees.first.height)))) - taper);
+  vec3 canopyCenter = (q - vec3(0.0, main_scene.trees.first.height, 0.0));
+  float _gv0 = length(canopyCenter);
+  vec3 normal = (canopyCenter / (_gv0 + 0.0001));
+  float bump = ((sin(((9.0 * normal.x) + 1.0)) * sin(((9.0 * normal.y) + 2.0))) * sin(((9.0 * normal.z) + 3.0)));
+  float leaves = ((_gv0 - (main_scene.trees.first.radius * (1.0 + (0.07 * bump)))) * 0.8);
+  return SDF_union(vec2(trunk, 8.0), vec2(leaves, 9.0));
 }
 
-vec3 NamekTree_shadowCenter(NamekTree self_) {
-  return vec3(self_.position.x, (GROUND + (0.5 * self_.height)), self_.position.y);
+float NamekTree_shadowRadius_main_scene_trees_second() {
+  return (((0.5 * main_scene.trees.second.height) + main_scene.trees.second.radius) + 0.1);
 }
 
-vec2 NamekTrees_map(NamekTrees self_, vec3 p) {
-  vec2 result = NamekTree_map(self_.first, p);
-  result = SDF_union(result, NamekTree_map(self_.second, p));
+float NamekTree_shadowRadius_main_scene_trees_first() {
+  return (((0.5 * main_scene.trees.first.height) + main_scene.trees.first.radius) + 0.1);
+}
+
+vec3 NamekTree_shadowCenter_main_scene_trees_second() {
+  return vec3(main_scene.trees.second.position.x, (GROUND + (0.5 * main_scene.trees.second.height)), main_scene.trees.second.position.y);
+}
+
+vec3 NamekTree_shadowCenter_main_scene_trees_first() {
+  return vec3(main_scene.trees.first.position.x, (GROUND + (0.5 * main_scene.trees.first.height)), main_scene.trees.first.position.y);
+}
+
+vec2 NamekTrees_map_main_scene_trees(vec3 p) {
+  vec2 result = NamekTree_map_main_scene_trees_first(p);
+  result = SDF_union(result, NamekTree_map_main_scene_trees_second(p));
   return result;
 }
 
-float NamekTrees_sphereExit(NamekTrees self_, vec3 ro, vec3 rd, vec3 center, float radius) {
+float NamekTrees_sphereExit_main_scene_trees(vec3 ro, vec3 rd, vec3 center, float radius) {
   vec3 oc = (ro - center);
   float b = dot(oc, rd);
   float h = (((b * b) - dot(oc, oc)) + (radius * radius));
@@ -410,7 +436,7 @@ vec2 _flow9_shared(vec2 _flow4_input, float _flow5_input, float _flow6_input, fl
   return mix(_flow4_input, (_flow5_input * vec2(sin(_cse0), (_flow7_input * (1.0 - cos(_cse0))))), _flow8_input);
 }
 
-float ShipDetails_tickRow(ShipDetails self_, vec2 q, vec2 seed, int n, float gap, float len, float bend, float curl, float spread, float lw) {
+float ShipDetails_tickRow_main_scene_details(vec2 q, vec2 seed, int n, float gap, float len, float bend, float curl, float spread, float lw) {
   float _licm0 = max((-bend), 0.0);
   float _licm1 = (0.4 * gap);
   float _licm2 = (0.35 * len);
@@ -436,7 +462,7 @@ float ShipDetails_tickRow(ShipDetails self_, vec2 q, vec2 seed, int n, float gap
   return distance_;
 }
 
-float ShipDetails_scuffInk(ShipDetails self_, vec3 p, float t, float lineA, float aa) {
+float ShipDetails_scuffInk_main_scene_details(vec3 p, float t, float lineA, float aa) {
   float cellA = max(sqrt(0.06), 0.12);
   float fill = ((SCUFFS * cellA) * cellA);
   vec3 normal = normalize(p);
@@ -478,13 +504,13 @@ float ShipDetails_scuffInk(ShipDetails self_, vec3 p, float t, float lineA, floa
       float len = (0.001 + ((0.044 * h.y) * h.y));
       float bend = ((((0.6 * gap) * 0.5) * float((count - 1))) * ((2.0 * h.z) - 1.0));
       float curl = step(0.85, h.w);
-      distance_ = min(distance_, ShipDetails_tickRow(self_, local, (cell + 101.0), count, gap, len, bend, curl, 0.7, lw));
+      distance_ = min(distance_, ShipDetails_tickRow_main_scene_details(local, (cell + 101.0), count, gap, len, bend, curl, 0.7, lw));
     }
   }
   return (1.0 - _smoothstep_f32((-aa), aa, distance_));
 }
 
-float Lettering_rect(Lettering self_, vec2 p, float x0, float y0, float x1, float y1) {
+float Lettering_rect_main_scene_lettering(vec2 p, float x0, float y0, float x1, float y1) {
   vec2 _i2a0 = (p - (0.5 * vec2((x0 + x1), (y0 + y1))));
   vec2 _i2a1 = (0.5 * vec2((x1 - x0), (y1 - y0)));
   vec2 _i2_q = (abs(_i2a0) - _i2a1);
@@ -492,57 +518,57 @@ float Lettering_rect(Lettering self_, vec2 p, float x0, float y0, float x1, floa
   return _i2ret;
 }
 
-float Lettering_arc(Lettering self_, vec2 p, vec2 center, float radius, float start, float end) {
+float Lettering_arc_main_scene_lettering(vec2 p, vec2 center, float radius, float start, float end) {
   vec2 q = (p - center);
   if ((mod((atan(q.y, q.x) - start), TAU) < (end - start))) {
-    return (abs((length(q) - radius)) - self_.strokeWidth);
+    return (abs((length(q) - radius)) - main_scene.lettering.strokeWidth);
   }
-  return (min(length((q - (radius * vec2(cos(start), sin(start))))), length((q - (radius * vec2(cos(end), sin(end)))))) - self_.strokeWidth);
+  return (min(length((q - (radius * vec2(cos(start), sin(start))))), length((q - (radius * vec2(cos(end), sin(end)))))) - main_scene.lettering.strokeWidth);
 }
 
-float Lettering_glyph(Lettering self_, vec2 p, int glyphId) {
+float Lettering_glyph_main_scene_lettering(vec2 p, int glyphId) {
   float d = 0.0;
   bool _cse0 = (glyphId == 8);
   if ((glyphId == 0)) {
-    d = min(Lettering_arc(self_, p, vec2(0.0, 0.2), 0.215, 0.5, PI), Lettering_arc(self_, p, vec2(0.0, -0.2), 0.215, PI, (TAU - 0.5)));
-    d = min(d, Lettering_rect(self_, p, -0.3, -0.2, -0.13, 0.2));
+    d = min(Lettering_arc_main_scene_lettering(p, vec2(0.0, 0.2), 0.215, 0.5, PI), Lettering_arc_main_scene_lettering(p, vec2(0.0, -0.2), 0.215, PI, (TAU - 0.5)));
+    d = min(d, Lettering_rect_main_scene_lettering(p, -0.3, -0.2, -0.13, 0.2));
   } else if ((glyphId == 1)) {
-    d = min((SDF_segment(p, vec2(-0.245, -0.6), vec2(-0.01, 0.6)) - self_.strokeWidth), (SDF_segment(p, vec2(0.245, -0.6), vec2(0.01, 0.6)) - self_.strokeWidth));
-    d = min(d, Lettering_rect(self_, p, -0.16, -0.22, 0.16, -0.06));
+    d = min((SDF_segment(p, vec2(-0.245, -0.6), vec2(-0.01, 0.6)) - main_scene.lettering.strokeWidth), (SDF_segment(p, vec2(0.245, -0.6), vec2(0.01, 0.6)) - main_scene.lettering.strokeWidth));
+    d = min(d, Lettering_rect_main_scene_lettering(p, -0.16, -0.22, 0.16, -0.06));
   } else if (((glyphId == 2) || _cse0)) {
-    d = min(Lettering_rect(self_, p, -0.28, -0.5, -0.11, 0.5), Lettering_rect(self_, p, -0.28, 0.33, 0.0, 0.5));
-    d = min(d, Lettering_rect(self_, p, -0.28, -0.08, 0.0, 0.09));
-    d = min(d, Lettering_arc(self_, p, vec2(0.0, 0.205), 0.21, (-0.5 * PI), (0.5 * PI)));
+    d = min(Lettering_rect_main_scene_lettering(p, -0.28, -0.5, -0.11, 0.5), Lettering_rect_main_scene_lettering(p, -0.28, 0.33, 0.0, 0.5));
+    d = min(d, Lettering_rect_main_scene_lettering(p, -0.28, -0.08, 0.0, 0.09));
+    d = min(d, Lettering_arc_main_scene_lettering(p, vec2(0.0, 0.205), 0.21, (-0.5 * PI), (0.5 * PI)));
     if (_cse0) {
-      d = min(d, (SDF_segment(p, vec2(0.0, 0.0), vec2(0.24, -0.6)) - self_.strokeWidth));
+      d = min(d, (SDF_segment(p, vec2(0.0, 0.0), vec2(0.24, -0.6)) - main_scene.lettering.strokeWidth));
     }
   } else if ((glyphId == 3)) {
-    d = min(Lettering_arc(self_, p, vec2(0.0, 0.2075), 0.2075, 0.4, (1.5 * PI)), Lettering_arc(self_, p, vec2(0.0, -0.2075), 0.2075, 3.54159265, 7.853981625));
+    d = min(Lettering_arc_main_scene_lettering(p, vec2(0.0, 0.2075), 0.2075, 0.4, (1.5 * PI)), Lettering_arc_main_scene_lettering(p, vec2(0.0, -0.2075), 0.2075, 3.54159265, 7.853981625));
   } else if ((glyphId == 4)) {
-    d = min(Lettering_rect(self_, p, -0.3, -0.2, -0.13, 0.5), Lettering_rect(self_, p, 0.13, -0.2, 0.3, 0.5));
-    d = min(d, Lettering_arc(self_, p, vec2(0.0, -0.2), 0.215, PI, TAU));
+    d = min(Lettering_rect_main_scene_lettering(p, -0.3, -0.2, -0.13, 0.5), Lettering_rect_main_scene_lettering(p, 0.13, -0.2, 0.3, 0.5));
+    d = min(d, Lettering_arc_main_scene_lettering(p, vec2(0.0, -0.2), 0.215, PI, TAU));
   } else if ((glyphId == 5)) {
-    d = min(Lettering_rect(self_, p, -0.27, -0.5, -0.1, 0.5), Lettering_rect(self_, p, -0.27, -0.5, 0.26, -0.33));
+    d = min(Lettering_rect_main_scene_lettering(p, -0.27, -0.5, -0.1, 0.5), Lettering_rect_main_scene_lettering(p, -0.27, -0.5, 0.26, -0.33));
   } else if ((glyphId == 6)) {
-    d = min(Lettering_rect(self_, p, -0.27, -0.5, -0.1, 0.5), Lettering_rect(self_, p, -0.27, 0.33, 0.26, 0.5));
-    d = min(d, min(Lettering_rect(self_, p, -0.27, -0.085, 0.2, 0.085), Lettering_rect(self_, p, -0.27, -0.5, 0.26, -0.33)));
+    d = min(Lettering_rect_main_scene_lettering(p, -0.27, -0.5, -0.1, 0.5), Lettering_rect_main_scene_lettering(p, -0.27, 0.33, 0.26, 0.5));
+    d = min(d, min(Lettering_rect_main_scene_lettering(p, -0.27, -0.085, 0.2, 0.085), Lettering_rect_main_scene_lettering(p, -0.27, -0.5, 0.26, -0.33)));
   } else if ((glyphId == 7)) {
-    d = (abs((length(vec2(p.x, (p.y - clamp(p.y, -0.2, 0.2)))) - 0.215)) - self_.strokeWidth);
+    d = (abs((length(vec2(p.x, (p.y - clamp(p.y, -0.2, 0.2)))) - 0.215)) - main_scene.lettering.strokeWidth);
   } else {
     d = (length((p - vec2(-0.26, -0.4))) - 0.1);
   }
   return max(d, (abs(p.y) - 0.5));
 }
 
-float ShipMaterial_celShadow(vec3 ro, vec3 rd, Ship ship, NamekTrees trees) {
+float ShipMaterial_celShadow_main_scene_ship_main_scene_trees(vec3 ro, vec3 rd) {
   vec3 _i17a2 = vec3(0.0, -0.3, 0.0);
   vec3 _i17_oc = (ro - _i17a2);
   float _i17_b = dot(_i17_oc, rd);
   float _i17_h = (((_i17_b * _i17_b) - dot(_i17_oc, _i17_oc)) + 4.0);
   float _i17ret = mix(0.0, ((-_i17_b) + sqrt(_i17_h)), (_i17_h > 0.0));
   float tmax = _i17ret;
-  float _i10_firstExit = NamekTrees_sphereExit(trees, ro, rd, NamekTree_shadowCenter(trees.first), NamekTree_shadowRadius(trees.first));
-  float _i10_secondExit = NamekTrees_sphereExit(trees, ro, rd, NamekTree_shadowCenter(trees.second), NamekTree_shadowRadius(trees.second));
+  float _i10_firstExit = NamekTrees_sphereExit_main_scene_trees(ro, rd, NamekTree_shadowCenter_main_scene_trees_first(), NamekTree_shadowRadius_main_scene_trees_first());
+  float _i10_secondExit = NamekTrees_sphereExit_main_scene_trees(ro, rd, NamekTree_shadowCenter_main_scene_trees_second(), NamekTree_shadowRadius_main_scene_trees_second());
   float _i10ret = max(tmax, max(_i10_firstExit, _i10_secondExit));
   tmax = _i10ret;
   tmax = min(tmax, 9.0);
@@ -553,8 +579,8 @@ float ShipMaterial_celShadow(vec3 ro, vec3 rd, Ship ship, NamekTrees trees) {
   float t = 0.02;
   for (int i = 0; (i < 64); i = (i + 1)) {
     vec3 _i18a0 = (ro + (rd * t));
-    vec2 _i18_result = Ship_map(ship, _i18a0);
-    _i18_result = SDF_union(_i18_result, NamekTrees_map(trees, _i18a0));
+    vec2 _i18_result = Ship_map_main_scene_ship(_i18a0);
+    _i18_result = SDF_union(_i18_result, NamekTrees_map_main_scene_trees(_i18a0));
     float h = _i18_result.x;
     result = min(result, ((10.0 * h) / t));
     t += clamp(h, 0.01, 0.3);
@@ -807,29 +833,29 @@ float Terrain_dirtInk(vec2 x, vec2 eye, float t, mat2 jacobian, float lw) {
   return ((1.0 - smoothstep(-0.5, 0.5, distance_)) * (1.0 - smoothstep(10.0, 14.0, t)));
 }
 
-vec2 NamekScene_mapCel(NamekScene self_, vec3 p) {
-  vec2 result = Ship_map(self_.ship, p);
-  result = SDF_union(result, NamekTrees_map(self_.trees, p));
+vec2 NamekScene_mapCel_main_scene(vec3 p) {
+  vec2 result = Ship_map_main_scene_ship(p);
+  result = SDF_union(result, NamekTrees_map_main_scene_trees(p));
   return result;
 }
 
-vec3 NamekScene_calcNormal(NamekScene self_, vec3 p) {
+vec3 NamekScene_calcNormal_main_scene(vec3 p) {
   vec3 normal = vec3(0.0);
-  vec3 normal_1 = (normal + (TET[0] * NamekScene_mapCel(self_, (p + (0.0007 * TET[0]))).x));
-  vec3 normal_2 = (normal_1 + (TET[1] * NamekScene_mapCel(self_, (p + (0.0007 * TET[1]))).x));
-  vec3 normal_3 = (normal_2 + (TET[2] * NamekScene_mapCel(self_, (p + (0.0007 * TET[2]))).x));
-  vec3 normal_4 = (normal_3 + (TET[3] * NamekScene_mapCel(self_, (p + (0.0007 * TET[3]))).x));
+  vec3 normal_1 = (normal + (TET[0] * NamekScene_mapCel_main_scene((p + (0.0007 * TET[0]))).x));
+  vec3 normal_2 = (normal_1 + (TET[1] * NamekScene_mapCel_main_scene((p + (0.0007 * TET[1]))).x));
+  vec3 normal_3 = (normal_2 + (TET[2] * NamekScene_mapCel_main_scene((p + (0.0007 * TET[2]))).x));
+  vec3 normal_4 = (normal_3 + (TET[3] * NamekScene_mapCel_main_scene((p + (0.0007 * TET[3]))).x));
   return normalize(normal_4);
 }
 
-MarchResult NamekScene_marchCel(NamekScene self_, vec3 ro, vec3 rd, float lineA, float pixA) {
+MarchResult NamekScene_marchCel_main_scene(vec3 ro, vec3 rd, float lineA, float pixA) {
   float edge = 0.0;
   float windowEdge = 0.0;
   float edgeT = 10000000000.0;
   float t = 0.5;
   vec2 previous = vec2(10000000000.0, -1.0);
   for (int i = 0; (i < 180); i = (i + 1)) {
-    vec2 hit = NamekScene_mapCel(self_, (ro + (rd * t)));
+    vec2 hit = NamekScene_mapCel_main_scene((ro + (rd * t)));
     if ((hit.x < (0.0003 * t))) {
       return MarchResult(vec2(t, hit.y), edge, windowEdge, edgeT);
     }
@@ -868,8 +894,8 @@ float _flow21_shared(float _flow18_input, float _flow19_input, float _flow20_inp
   return max(_flow18_input, _smoothstep_f32((0.61 - _cse0), (0.615 - _cse0), _flow20_input));
 }
 
-vec3 NamekScene_render(NamekScene self_, vec3 ro, vec3 rd, float pixA, float lineA) {
-  MarchResult march = NamekScene_marchCel(self_, ro, rd, lineA, pixA);
+vec3 NamekScene_render_main_scene(vec3 ro, vec3 rd, float pixA, float lineA) {
+  MarchResult march = NamekScene_marchCel_main_scene(ro, rd, lineA, pixA);
   float edge = march.edge;
   edge = mix(edge, max(edge, march.winEdge), (abs((march.hit.y - 2.5)) > 1.0));
   bool shipHit = (march.hit.y >= 0.0);
@@ -890,14 +916,14 @@ vec3 NamekScene_render(NamekScene self_, vec3 ro, vec3 rd, float pixA, float lin
   vec2 hoist_d_h9 = dFdy(x_h1);
   if ((shipHit && (terrainT < 0.0))) {
     vec3 p = (ro + (rd * march.hit.x));
-    vec3 _i16a1 = NamekScene_calcNormal(self_, p);
+    vec3 _i16a1 = NamekScene_calcNormal_main_scene(p);
     float _i16a3 = march.hit.y;
     float _i16a4 = march.hit.x;
     float _i16_aa = (((0.7 * pixA) * _i16a4) / max(dot(_i16a1, (-rd)), 0.3));
     float _i16_lw = ((0.5 * lineA) * _i16a4);
     float _i16_lightAmount = smoothstep(-0.02, 0.02, dot(_i16a1, LIG));
     if ((_i16_lightAmount > 0.0)) {
-      _i16_lightAmount *= ShipMaterial_celShadow((p + (_i16a1 * 0.004)), LIG, self_.ship, self_.trees);
+      _i16_lightAmount *= ShipMaterial_celShadow_main_scene_ship_main_scene_trees((p + (_i16a1 * 0.004)), LIG);
     }
     vec3 _cse1 = vec3(1.0);
     vec3 _i16_lit = mix(SHADE, _cse1, _i16_lightAmount);
@@ -952,15 +978,15 @@ vec3 NamekScene_render(NamekScene self_, vec3 ro, vec3 rd, float pixA, float lin
       vec2 _i16_caps = (vec2(((_i16_longitude - CAPS_LON) * cos(CAPS_LAT)), (_i16_latitude - CAPS_LAT)) / CAPS_H);
       float _i16_index = floor(((_i16_caps.x / ADV) + 3.5));
       if ((((abs(_i16_caps.y) < 0.6) && (_i16_index >= 0.0)) && (_i16_index < 7.0))) {
-        _i16_ink = (1.0 - _smoothstep_f32(_gv1, _i16_aa, (CAPS_H * Lettering_glyph(self_.lettering, vec2((_i16_caps.x - ((_i16_index - 3.0) * ADV)), _i16_caps.y), _f2i(_i16_index)))));
+        _i16_ink = (1.0 - _smoothstep_f32(_gv1, _i16_aa, (CAPS_H * Lettering_glyph_main_scene_lettering(vec2((_i16_caps.x - ((_i16_index - 3.0) * ADV)), _i16_caps.y), _f2i(_i16_index)))));
       }
       vec2 _i16_corp = (vec2(((_i16_longitude - CORP_LON) * cos(CORP_LAT)), (_i16_latitude - CORP_LAT)) / CORP_H);
       _i16_index = floor(((_i16_corp.x / ADV) + 2.5));
       if ((((abs(_i16_corp.y) < 0.6) && (_i16_index >= 0.0)) && (_i16_index < 5.0))) {
         int _i16_glyphId = ((_i16_index < 0.5) ? 0 : ((_i16_index < 1.5) ? 7 : ((_i16_index < 2.5) ? 8 : ((_i16_index < 3.5) ? 2 : 9))));
-        _i16_ink = max(_i16_ink, (1.0 - _smoothstep_f32(_gv1, _i16_aa, (CORP_H * Lettering_glyph(self_.lettering, vec2((_i16_corp.x - ((_i16_index - 2.0) * ADV)), _i16_corp.y), _i16_glyphId)))));
+        _i16_ink = max(_i16_ink, (1.0 - _smoothstep_f32(_gv1, _i16_aa, (CORP_H * Lettering_glyph_main_scene_lettering(vec2((_i16_corp.x - ((_i16_index - 2.0) * ADV)), _i16_corp.y), _i16_glyphId)))));
       }
-      _i16_col = mix(_i16_col, INK, max(_i16_ink, ((1.0 - _i16_dark) * ShipDetails_scuffInk(self_.details, p, _i16a4, lineA, _i16_aa))));
+      _i16_col = mix(_i16_col, INK, max(_i16_ink, ((1.0 - _i16_dark) * ShipDetails_scuffInk_main_scene_details(p, _i16a4, lineA, _i16_aa))));
     } else if ((_i16a3 < 1.5)) {
       float _i16_dy = abs((p.y - RING_Y));
       _i16_col = (HULL * _i16_lit);
@@ -995,24 +1021,24 @@ vec3 NamekScene_render(NamekScene self_, vec3 ro, vec3 rd, float pixA, float lin
     } else if ((_i16a3 < 8.5)) {
       _i16_col = (TRUNK * _i16_lit);
     } else if ((_i16a3 < 9.5)) {
-      float _i22_firstDistance = length((p.xz - self_.trees.first.position));
-      float _i22_secondDistance = length((p.xz - self_.trees.second.position));
+      float _i22_firstDistance = length((p.xz - main_scene.trees.first.position));
+      float _i22_secondDistance = length((p.xz - main_scene.trees.second.position));
       NamekTree _sel1;
       if ((_i22_firstDistance < _i22_secondDistance)) {
-        _sel1 = self_.trees.first;
+        _sel1 = main_scene.trees.first;
       } else {
-        _sel1 = self_.trees.second;
+        _sel1 = main_scene.trees.second;
       }
       NamekTree _i22_spec5_returned = _sel1;
       vec3 _i16_normal = normalize((p - vec3(_i22_spec5_returned.position.x, (GROUND + _i22_spec5_returned.height), _i22_spec5_returned.position.y)));
       float _i16_k = (dot(normalize((_i16_normal + (0.5 * _i16a1))), LIG) + (0.15 * (Noise_value(((_i16_normal.xy * 9.0) + (_i16_normal.z * 5.0))) - 0.5)));
-      _i16_col = mix((LEAF * vec3(0.72, 0.78, 0.9)), LEAF, (smoothstep(0.0, 0.04, _i16_k) * ShipMaterial_celShadow((p + (_i16a1 * 0.01)), LIG, self_.ship, self_.trees)));
+      _i16_col = mix((LEAF * vec3(0.72, 0.78, 0.9)), LEAF, (smoothstep(0.0, 0.04, _i16_k) * ShipMaterial_celShadow_main_scene_ship_main_scene_trees((p + (_i16a1 * 0.01)), LIG)));
       _i16_col = mix(_i16_col, LEAF_HI, smoothstep(0.55, 0.59, _i16_k));
     } else if ((_i16a3 < 10.5)) {
       PolarResult _i16_legFrame = SDF_polarY(atan(p.x, p.z), length(p.xz), p.y, 4.0, LEG_LON);
-      vec3 _i16_local = Ship_flapHome(self_.ship, _i16_legFrame.point);
+      vec3 _i16_local = Ship_flapHome_main_scene_ship(_i16_legFrame.point);
       vec2 _i16_rotated = SDF_rotate(_i16_local.xz, ((-LEG_LON) - ((0.5 * PI) * _i16_legFrame.index)));
-      _i16_col = mix((HULL * _i16_lit), INK, ShipDetails_scuffInk(self_.details, vec3(_i16_rotated.x, _i16_local.y, _i16_rotated.y), _i16a4, lineA, _i16_aa));
+      _i16_col = mix((HULL * _i16_lit), INK, ShipDetails_scuffInk_main_scene_details(vec3(_i16_rotated.x, _i16_local.y, _i16_rotated.y), _i16a4, lineA, _i16_aa));
     } else if ((_i16a3 < 11.5)) {
       _i16_col = mix(_cse0, (HULL * _i16_lit), _smoothstep_f32((-_i16_aa), _i16_aa, ((length(p) - 1.0) + FLAP_T)));
     } else {
@@ -1076,7 +1102,7 @@ vec3 NamekScene_render(NamekScene self_, vec3 ro, vec3 rd, float pixA, float lin
     _i19_col = mix(_i19_col, _i19_strata, smoothstep(0.35, 0.55, (1.0 - _i19_normal.y)));
     float _i19_lightAmount = smoothstep(-0.05, 0.2, dot(_i19_normal, LIG));
     if ((_i19_radius < 12.0)) {
-      _i19_lightAmount *= ShipMaterial_celShadow((_gv0 + (_i19_normal * 0.02)), LIG, self_.ship, self_.trees);
+      _i19_lightAmount *= ShipMaterial_celShadow_main_scene_ship_main_scene_trees((_gv0 + (_i19_normal * 0.02)), LIG);
     }
     _i19_col *= mix((SHADE * 0.95), vec3(1.0), _i19_lightAmount);
     vec3 _i19ret = mix(_i19_col, HAZE, (1.0 - exp((-0.012 * terrainT))));
@@ -1096,7 +1122,7 @@ vec3 NamekScene_render(NamekScene self_, vec3 ro, vec3 rd, float pixA, float lin
   return col;
 }
 
-vec4 NamekScene_colorAt(NamekScene self_, vec2 uv) {
+vec4 NamekScene_colorAt_main_scene(vec2 uv) {
   vec2 resolution = u.resolution;
   vec2 fragCoord = (uv * resolution);
   vec2 pointer = (u.mouse - vec2(0.5));
@@ -1114,7 +1140,7 @@ vec4 NamekScene_colorAt(NamekScene self_, vec2 uv) {
   vec2 _u1_u0_offset = (((vec2(0.0, 0.0) + 0.5) / float(AA)) - 0.5);
   vec2 _u1_u0_screenUV = (((2.0 * (fragCoord + _u1_u0_offset)) - resolution) / resolution.y);
   vec3 _u1_u0_rd = normalize((((_u1_u0_screenUV.x * cameraRight) + (_u1_u0_screenUV.y * cameraUp)) + (3.4 * cameraForward)));
-  vec3 col_1 = (_cse0 + NamekScene_render(self_, rayOrigin, _u1_u0_rd, pixA, lineA));
+  vec3 col_1 = (_cse0 + NamekScene_render_main_scene(rayOrigin, _u1_u0_rd, pixA, lineA));
   vec3 col_2 = (col_1 / float((AA * AA)));
   vec2 q = (fragCoord / resolution);
   vec3 col_3 = ((col_2 * vec3(0.94, 1.0, 0.96)) + vec3(0.025, 0.035, 0.03));
@@ -1134,6 +1160,6 @@ void main() {
   _i21_self_.details = _i21_self_3;
   Lettering _i21_self_4 = Lettering(SW);
   _i21_self_.lettering = _i21_self_4;
-  NamekScene scene = _i21_self_;
-  _ret = NamekScene_colorAt(scene, uv);
+  main_scene = _i21_self_;
+  _ret = NamekScene_colorAt_main_scene(uv);
 }

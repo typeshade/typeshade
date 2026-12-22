@@ -7,7 +7,6 @@ interface Constant {
   readonly value: number;
   readonly exact: number;
   readonly typed: boolean;
-  readonly named?: boolean;
 }
 
 export interface ConstantProgram {
@@ -48,7 +47,6 @@ function combine(op: string, a: Constant, b: Constant): Constant {
     value,
     exact,
     typed,
-    named: a.named === true || b.named === true,
   };
 }
 
@@ -93,7 +91,6 @@ function generated(seed: number): ConstantProgram | undefined {
       value: annotated ? F(init.value) : init.value,
       exact: init.exact,
       typed: annotated || init.typed,
-      named: true,
     });
   }
   const leaf = (): Constant => {
@@ -111,7 +108,7 @@ function generated(seed: number): ConstantProgram | undefined {
   }
   const g = tree(1, leaf);
   const op = pick(Object.keys(COMPARE));
-  const held = [e, g].some((c) => c.typed || c.named === true) ? F : Number;
+  const held = e.typed || g.typed ? F : Number;
   const value = COMPARE[op]!(held(e.value), held(g.value)) ? 1 : 0;
   return { body: end(`return ${e.text} ${op} ${g.text} ? 1 : 0;`), result: 'i32', value };
 }
