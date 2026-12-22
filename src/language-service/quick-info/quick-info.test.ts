@@ -98,11 +98,11 @@ describe('the documentation of a declaration of the program', () => {
     const source = `"use typeshade";
 /** A light. See {@link Light2} and {@link https://example.com/x | the site}. */
 class Light {
-  pos: f32 = 1.
+  pos: f32 = 1.;
 }
 /** Other. */
 class Light2 {
-  c: f32 = 2.
+  c: f32 = 2.;
 }
 export function f(): f32 {
   const light = new Light();

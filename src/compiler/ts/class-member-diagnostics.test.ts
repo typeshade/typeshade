@@ -165,7 +165,7 @@ describe('a signature skips only the property decorator already refused', () => 
     const cls = source.statements[1] as ClassDeclaration;
     const ctor = cls.members[0] as ConstructorDeclaration;
     const param = ctor.parameters[0]!;
-    const decorator = param.modifiers?.filter(isDecorator)![0]!;
+    const decorator = (param.modifiers?.filter(isDecorator) ?? [])[0]!;
     return { source, param, decorator };
   }
 

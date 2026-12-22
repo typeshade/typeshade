@@ -18,7 +18,7 @@ function completionsAt(source: string, needle: string, shift: number) {
 
 describe('the detail of a completion entry', () => {
   it('gives a local or a parameter named like a builtin no detail of the builtin', () => {
-    const source = `"use typeshade"
+    const source = `"use typeshade";
 export function f(distance: f32, step: f32): f32 {
   const ceil = distance * step;
   return ceil;
@@ -36,12 +36,12 @@ export function f(distance: f32, step: f32): f32 {
   });
 
   it('gives the class name of a heritage clause the type documentation only', () => {
-    const source = `"use typeshade"
+    const source = `"use typeshade";
 class SdfShape {
-  r: f32 = 1.
+  r: f32 = 1.;
 }
 export class SdfBox extends SdfShape {
-  s: f32 = 2.
+  s: f32 = 2.;
 }
 `;
     bothTake(source);
