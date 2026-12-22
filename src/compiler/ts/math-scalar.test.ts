@@ -1,7 +1,7 @@
 // Verifies: Rule 9.4 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'bun:test';
-import { bothHalves, bothRefuse, bothTake } from '../../testing/both-halves.js';
+import { bothRefuse, bothTake } from '../../testing/both-halves.js';
 import { compileModule } from '../../core/oracle.js';
 
 const bothResult = (source: string) => bothTake(source).result;
@@ -110,10 +110,13 @@ describe('Math.fround(x) is f32(x), in both halves', () => {
     expect(halves.result.wgsl).toBe(bothTake(source(param, 'f32(x)', 'f32')).result.wgsl);
   });
 
-  it.each(['0.1', '3'])('gives an f32 from the literal %s', (literal) => {
+  it.each([
+    ['0.1', 'f32(0.1)'],
+    ['3', 'f32(3.0)'],
+  ])('gives an f32 from the literal %s', (literal, emitted) => {
     const halves = bothTake(source('f32', `Math.fround(${literal})`, 'f32'));
     expect(halves.hover('y =')).toContain('const y: f32');
-    expect(halves.result.wgsl).toBe(bothTake(source('f32', `f32(${literal})`, 'f32')).result.wgsl);
+    expect(halves.result.wgsl).toContain(`let y = ${emitted};`);
   });
 
   it('narrows an f64 where the CPU tier runs it (Rule 11.7)', () => {
@@ -141,17 +144,27 @@ describe('Math.fround(x) is f32(x), in both halves', () => {
     );
   });
 
-  it.each(['i < 4', 'i < x'])('starts a for counter as f32() does, with %s', (bound) => {
-    const read = (start: string) =>
-      bothHalves(
-        `"use typeshade";\nexport function f(x: f32): f32 {\n  let s = 0.;\n  for (let i = ${start}(0); ${bound}; i++) {\n    s += f32(i);\n  }\n  return s;\n}\n`,
+  const loop = (start: string, bound: string, step: string, add: string): string =>
+    `"use typeshade";\nexport function f(x: f32): f32 {\n  let s = 0.;\n  for (let i = ${start}; ${bound}; ${step}) {\n    s += ${add};\n  }\n  return s;\n}\n`;
+
+  it.each(['Math.fround(0)', 'fround(0)', '+Math.fround(0)', 'Math.fround(0) + 0'])(
+    'keeps a for counter that starts at %s an f32 (Rule 7.5)',
+    (start) => {
+      const halves = bothTake(
+        loop(start, 'i < x', 'i += 0.5', 'i').replace(
+          'export function',
+          'const { fround } = Math;\nexport function',
+        ),
       );
-    const fround = read('Math.fround');
-    const cast = read('f32');
-    expect(fround.compiler).toEqual(cast.compiler);
-    expect(fround.editor).toEqual(cast.editor);
-    expect(fround.result.wgsl).toBe(cast.result.wgsl);
-    expect(fround.hover('i = ')).toContain('let i: i32');
+      expect(halves.hover('i = ')).toContain('let i: f32');
+      expect(halves.result.eval('f', [1])).toBe(0.5);
+    },
+  );
+
+  it('divides an f32 counter started by Math.fround as TypeScript does', () => {
+    const halves = bothTake(loop('Math.fround(0)', 'i < 4', 'i++', 'i / 2'));
+    expect(halves.result.wgsl).toContain('var i: f32 = f32(0.0)');
+    expect(halves.result.eval('f', [0])).toBe(3);
   });
 
   it('refuses a call with no argument', () => {

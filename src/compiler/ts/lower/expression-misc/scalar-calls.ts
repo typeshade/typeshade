@@ -184,7 +184,7 @@ function lowerFroundCall(
     );
     return undefined;
   }
-  return lowerScalarCastCall(
+  const cast = lowerScalarCastCall(
     'f32',
     node,
     sourceFile,
@@ -204,6 +204,7 @@ function lowerFroundCall(
     },
     'Math.fround()',
   );
+  return cast?.op === 'lit' ? { op: 'call', type: f32T, fn: 'f32', args: [cast] } : cast;
 }
 
 export function lowerRandomCall(
