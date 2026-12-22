@@ -40,6 +40,11 @@ const MAPPED =
   'const ps: array<P, 2> = [new P(), new P()]; const a = m(ps); a[0].x = 5.; return a[0].x + ps[0].x;';
 const MAPS = 'function m(ps: array<P, 2>): array<P, 2>';
 
+const M = 'namespace M { export class P { x: f32 = 1.; } }';
+const mapped = (type: string, g: string): string =>
+  `${g}\nfunction m(ps: array<${type}, 2>): array<${type}, 2> { return ps.map(g); }\n` +
+  `export function f(): f32 { ${MAPPED.replaceAll('P', type)} }`;
+
 const refused: readonly (readonly [string, string, string, string])[] = [
   [
     'a function that gives back a module variable',
@@ -129,6 +134,18 @@ const refused: readonly (readonly [string, string, string, string])[] = [
     calledObject('m(ps)'),
   ],
   [
+    'the elements that map takes, of a class of a namespace',
+    `${M}\n${mapped('M.P', 'function g(p: M.P): M.P { return p; }')}`,
+    'TS8099',
+    calledObject('m(ps)'),
+  ],
+  [
+    'the elements that map takes, of a class whose name begins as a texture does',
+    `class textureP { x: f32 = 1.; }\n${mapped('textureP', 'function g(p: textureP): textureP { return p; }')}`,
+    'TS8099',
+    calledObject('m(ps)'),
+  ],
+  [
     'a number that a function of a switch clause gives in two readings',
     'export function f(): f32 { switch (i32(1.)) { default: ' +
       'function mk() { return 3000000000 | 0; } const a = mk(); return f32(a % 7); } }',
@@ -184,6 +201,11 @@ const taken: readonly (readonly [string, string])[] = [
         'export function f(): f32 { const ps: array<P, 2> = [new P(), new P()]; ' +
         'const a = m(ps); a[0] = 5.; return a[0] + ps[0].x; } }',
     ),
+  ],
+  [
+    'a function that writes an object of a class of a namespace',
+    `${M}\nfunction w(p: M.P): void { p.x = 5.; }\n` +
+      'export function f(): f32 { const v = new M.P(); w(v); return v.x; }',
   ],
   [
     'a function of the file, called in a namespace',

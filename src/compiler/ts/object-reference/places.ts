@@ -21,14 +21,14 @@ export function writesAnObject(type: ts.TypeNode | undefined, sourceFile: ts.Sou
       );
     }
     if (ts.isArrayTypeNode(at) || ts.isTypeLiteralNode(at) || ts.isTupleTypeNode(at)) return true;
-    if (!ts.isTypeReferenceNode(at) || !ts.isIdentifier(at.typeName)) return false;
+    if (!ts.isTypeReferenceNode(at)) return false;
+    if (!ts.isIdentifier(at.typeName)) return true;
     const name = at.typeName.text;
     if (name === 'array' || name === 'Array' || name === 'ReadonlyArray') return true;
     if (name === 'uniform' || name === 'storage' || name === 'override' || name === 'workgroup') {
       at = at.typeArguments?.[0];
       continue;
     }
-    if (VALUE_TYPE.test(name)) return false;
     if (seen.has(name)) return false;
     seen.add(name);
     if (namespaceClassAt(at.typeName, name) !== undefined) return true;
@@ -40,7 +40,7 @@ export function writesAnObject(type: ts.TypeNode | undefined, sourceFile: ts.Sou
         declared = true;
     }
     if (declared) return true;
-    if (alias === undefined) return true;
+    if (alias === undefined) return !VALUE_TYPE.test(name);
     at = alias;
   }
   return false;
