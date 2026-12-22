@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'bun:test';
 import type { BindingDecl, Expr, FuncDecl, ModuleDecl, Stmt } from '../ir/nodes.js';
 import { f32T, u32T, type ShaderType } from '../ir/types.js';
-import { emitModule } from '../backends/wgsl.js';
+import { emitModule, emitModuleAt } from '../backends/wgsl.js';
 import { bindArrayParams } from './bind-array-params.js';
 
 const arrayT: ShaderType = { kind: 'array', elem: f32T };
 const param = (name: string, type: ShaderType): Expr => ({ op: 'param', name, type });
 const ref = (name: string, type: ShaderType): Expr => ({ op: 'varref', name, type });
 const lit = (value: number): Expr => ({ op: 'lit', type: u32T, value });
+const litF = (value: number): Expr => ({ op: 'lit', type: f32T, value });
 const at = (base: Expr, idx: Expr): Expr => ({ op: 'index', type: f32T, base, idx });
 const call = (declRef: FuncDecl, ...args: Expr[]): Expr => ({
   op: 'call',
@@ -122,6 +123,44 @@ describe('bindArrayParams', () => {
     };
     const m = module(writes, entry(call(writes, ref('out', arrayT))));
     expect(bindArrayParams(m)).toBe(m);
+  });
+
+  const pointer = { name: 'p', type: arrayT, mode: 'inout' as const };
+  const byReference = (name: string, body: Stmt[]): FuncDecl => ({
+    name,
+    params: [pointer],
+    ret: f32T,
+    body,
+  });
+
+  it('binds a function that takes its array by reference and hands it on by value', () => {
+    const hands = byReference('hands', [{ s: 'return', expr: call(read, param('p', arrayT)) }]);
+    const m = module(read, hands, entry(call(hands, ref('out', arrayT)), call(read, xs)));
+    const bound = bindArrayParams(m);
+    expect(bound.funcs.every((f) => f.params.length === 0)).toBe(true);
+    expect(emitModuleAt(m, 'O0')).not.toContain('p: ');
+  });
+
+  it('drops a function that takes its array by reference and that nothing calls', () => {
+    const m = module(byReference('unused', [...read.body]), entry(at(xs, lit(0))));
+    expect(bindArrayParams(m).funcs.map((f) => f.name)).toEqual(['main']);
+  });
+
+  it('leaves a builtin call that has the name of a bound function', () => {
+    const max = helper('max', [...read.body], { name: 'k', type: f32T });
+    const builtin: Expr = { op: 'call', type: f32T, fn: 'max', args: [at(ys, lit(0)), litF(2)] };
+    const wgsl = emitModuleAt(module(max, entry(call(max, xs, litF(1)), builtin)), 'O0');
+    expect(wgsl).toMatch(/fn max_\(k: f32\)/);
+    expect(wgsl).toContain('max(ys[0u], 2.0)');
+  });
+
+  it('keeps a copy off the name of an extern', () => {
+    const named = helper('at$', [...read.body]);
+    const m: ModuleDecl = {
+      ...module(named, entry(call(named, xs), call(named, ys))),
+      externs: [{ name: 'at_1', type: f32T }],
+    };
+    expect(bindArrayParams(m).funcs.map((f) => f.name)).toEqual(['at$', 'at_2', 'main']);
   });
 
   it('leaves the module as it is when a call hands on a place that is no binding', () => {

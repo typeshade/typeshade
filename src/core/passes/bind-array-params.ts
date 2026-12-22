@@ -1,5 +1,7 @@
 import type { Expr, FuncDecl, ModuleDecl } from '../ir/nodes.js';
 import { stageOf } from '../ir/nodes.js';
+import { collectFnRefs } from '../ir/collect-refs.js';
+import { moduleDeclaredNames } from '../ir/declared-names.js';
 import { withoutKernels } from '../ir/kernels.js';
 import { plannedNames, spellingsOf } from '../spelling-plan.js';
 import { isRuntimeArray } from './kernel-lower-ir/walk.js';
@@ -18,6 +20,17 @@ const takesArray = (f: FuncDecl): boolean =>
 const takesArrayByValue = (f: FuncDecl): boolean =>
   isHelper(f) && f.params.some((p) => isRuntimeArray(p.type) && p.mode === undefined);
 
+function boundTakers(m: ModuleDecl): Map<string, FuncDecl> {
+  const bound = new Map(m.funcs.filter(takesArrayByValue).map((f) => [f.name, f]));
+  for (let size = -1; size !== bound.size;) {
+    size = bound.size;
+    for (const f of m.funcs)
+      if (takesArray(f) && [...collectFnRefs(f).calls].some((name) => bound.has(name)))
+        bound.set(f.name, f);
+  }
+  return bound;
+}
+
 function withoutUncalledTakers(m: ModuleDecl): ModuleDecl {
   const reached = reachFrom(
     m,
@@ -33,11 +46,12 @@ export function bindArrayParams(authored: ModuleDecl): ModuleDecl {
   if (!emitted.funcs.some(takesArray) || emitted.funcs.some((f) => bodyHasRaw(f.body)))
     return emitted;
   const m = withoutUncalledTakers(emitted);
-  const holders = new Map(m.funcs.filter(takesArrayByValue).map((f) => [f.name, f]));
+  const holders = boundTakers(m);
   if (holders.size === 0) return m;
   const plan = spellingsOf(authored);
   const taken = new Set([
     ...declaredNames(m),
+    ...moduleDeclaredNames(m),
     ...plannedNames(plan.wgsl),
     ...plannedNames(plan.glsl),
   ]);
@@ -80,6 +94,8 @@ export function bindArrayParams(authored: ModuleDecl): ModuleDecl {
     if (e.op !== 'call') return e;
     const callee = holders.get(e.fn);
     if (callee === undefined || callee.params.length !== e.args.length) return e;
+    if (callee.params.some((p, i) => isRuntimeArray(p.type) !== isRuntimeArray(e.args[i]!.type)))
+      return e;
     const arrays = new Map<string, Expr>();
     for (const [i, p] of callee.params.entries()) {
       if (!isRuntimeArray(p.type)) continue;
