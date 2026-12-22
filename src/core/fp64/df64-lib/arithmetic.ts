@@ -29,11 +29,16 @@ import {
   bitcastF32,
   f32T,
   vec2fT,
-  u32T,
   f64GuardOne,
   type ReadonlyNode,
 } from '../../ir/index.js';
-import { df64_quotientScale, df64_rootScale, df64_splitRounding, rootUnscale } from './range.js';
+import {
+  df64_quotientScale,
+  df64_rootScale,
+  DF64_RANGE,
+  isTinyFactor,
+  rootUnscale,
+} from './range.js';
 
 export const one = f64GuardOne() as ReadonlyNode<'f32'>;
 
@@ -52,29 +57,36 @@ export const df64_quickTwoSum = fn('df64_quickTwoSum', { a: f32T, b: f32T }, (p)
 
 // Why: the split keeps the top 12 bits of the significand by a mask, since Dekker's 4097 * a
 // overflows from 2^116. Cut toward zero, no partial product exceeds the product, so none overflows.
-// A small product rounds instead: its partial products then lose less where a device flushes.
 export const SPLIT_MASK = 0xfffff000;
 
-export const df64_split = fn('df64_split', { a: f32T, rounding: u32T }, (p) => {
-  const hi = Let(bitcastF32(bitcastU32(p.a).add(p.rounding).bitAnd(SPLIT_MASK)));
+export const df64_split = fn('df64_split', { a: f32T }, (p) => {
+  const hi = Let(bitcastF32(bitcastU32(p.a).bitAnd(SPLIT_MASK)));
   const lo = Let(p.a.mul(one).sub(hi));
   return vec2(hi, lo);
 });
 
+const { up: UP } = DF64_RANGE.factor;
+
 export const df64_twoProd = fn('df64_twoProd', { a: f32T, b: f32T }, (p) => {
-  const prod = Let(p.a.mul(p.b));
-  const rounding = Let(df64_splitRounding({ product: prod }));
-  const aS = Let(df64_split({ a: p.a, rounding }));
-  const bS = Let(df64_split({ a: p.b, rounding }));
+  const tinyA = Let(isTinyFactor(p.a));
+  const tinyB = Let(isTinyFactor(p.b));
+  const a = Let(p.a.mul(tinyA.select(UP, 1.0)));
+  const b = Let(p.b.mul(tinyB.select(UP, 1.0)));
+  const prod = Let(a.mul(b));
+  const aS = Let(df64_split({ a }));
+  const bS = Let(df64_split({ a: b }));
   const e = Let(
     aS.x.mul(bS.x).sub(prod).add(aS.x.mul(bS.y)).add(aS.y.mul(bS.x)).add(aS.y.mul(bS.y)),
   );
-  return vec2(prod, e);
+  const back = Let(tinyA.select(1 / UP, 1.0).mul(tinyB.select(1 / UP, 1.0)));
+  return vec2(prod, e).mul(back);
 });
 
 export const df64_twoSqr = fn('df64_twoSqr', { a: f32T }, (p) => {
-  const prod = Let(p.a.mul(p.a));
-  const aS = Let(df64_split({ a: p.a, rounding: df64_splitRounding({ product: prod }) }));
+  const tiny = Let(isTinyFactor(p.a));
+  const a = Let(p.a.mul(tiny.select(UP, 1.0)));
+  const prod = Let(a.mul(a));
+  const aS = Let(df64_split({ a }));
   const e = Let(
     aS.x
       .mul(aS.x)
@@ -83,7 +95,7 @@ export const df64_twoSqr = fn('df64_twoSqr', { a: f32T }, (p) => {
       .add(aS.x.mul(aS.y).mul(2.0).mul(one))
       .add(aS.y.mul(aS.y).mul(one)),
   );
-  return vec2(prod, e);
+  return vec2(prod, e).mul(tiny.select(1 / UP ** 2, 1.0));
 });
 
 export const df64_add = fn('df64_add', { a: vec2fT, b: vec2fT }, (p) => {

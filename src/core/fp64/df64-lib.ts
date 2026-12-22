@@ -14,9 +14,6 @@ import {
   vec2uT,
   vec3uT,
   vec4uT,
-  vec2bT,
-  vec3bT,
-  vec4bT,
   texture2dfT,
   Node,
   type ReadonlyNode,
@@ -52,13 +49,14 @@ import {
   df64_max,
 } from './df64-lib/compare.js';
 import { defMatHelpers } from './df64-lib/matrix.js';
-import { VEC_F32_T } from './df64-lib/vector-types.js';
+import { VEC_BOOL_T, VEC_F32_T } from './df64-lib/vector-types.js';
+import { scaleLanes, tinyLanes } from './df64-lib/tiny-lanes.js';
 import {
   df64_lengthScale,
   df64_mixScale,
   df64_quotientScale,
   df64_rootScale,
-  df64_splitRounding,
+  DF64_RANGE,
   lengthUnscale,
   mixUnscale,
 } from './df64-lib/range.js';
@@ -350,7 +348,6 @@ const df64_cos = fn(
 );
 
 const VEC_U32_T = { 2: vec2uT, 3: vec3uT, 4: vec4uT } as const;
-const VEC_BOOL_T = { 2: vec2bT, 3: vec3bT, 4: vec4bT } as const;
 
 function defVecHelpers(n: 2 | 3 | 4): FuncDecl[] {
   const vT: ShaderType = VEC_F32_T[n];
@@ -376,23 +373,23 @@ function defVecHelpers(n: 2 | 3 | 4): FuncDecl[] {
     return pair(s, e);
   });
   const uT = VEC_U32_T[n];
-  const bits = (bop: '+' | '&', a: ReadonlyNode, b: ReadonlyNode): Node =>
-    new Node({ op: 'binop', type: uT, bop, a: a.expr, b: b.expr });
-  const split = fn(`df64_v${n}_split`, { a: vT, rounding: uT }, (raw) => {
+  const split = fn(`df64_v${n}_split`, { a: vT }, (raw) => {
     const a = asV(raw.a);
-    const mask = construct(uT, [u32(SPLIT_MASK)]);
-    const kept = bits('&', bits('+', callFn(`bitcastVec${n}U32`, uT, a), raw.rounding), mask);
+    const words = callFn(`bitcastVec${n}U32`, uT, a).expr;
+    const mask = construct(uT, [u32(SPLIT_MASK)]).expr;
+    const kept = new Node({ op: 'binop', type: uT, bop: '&', a: words, b: mask });
     const h = Let(asV(callFn(`bitcastVec${n}F32`, vT, kept)));
     const l = Let(a.mul(one).sub(h));
     return pair(h, l);
   });
   const twoProd = fn(`df64_v${n}_twoProd`, { a: vT, b: vT }, (raw) => {
-    const [a, b] = [asV(raw.a), asV(raw.b)];
+    const [tinyA, tinyB] = [Let(tinyLanes(n, raw.a)), Let(tinyLanes(n, raw.b))];
+    const { up } = DF64_RANGE.factor;
+    const a = Let(asV(raw.a).mul(asV(scaleLanes(n, tinyA, up))));
+    const b = Let(asV(raw.b).mul(asV(scaleLanes(n, tinyB, up))));
     const prod = Let(a.mul(b));
-    const roundings = LANES.map((c) => df64_splitRounding({ product: member(prod, c, f32T) }));
-    const rounding = Let(construct(uT, roundings));
-    const aS = Let(split({ a, rounding }));
-    const bS = Let(split({ a: b, rounding }));
+    const aS = Let(split({ a }));
+    const bS = Let(split({ a: b }));
     const e = Let(
       hi(aS)
         .mul(hi(bS))
@@ -401,7 +398,8 @@ function defVecHelpers(n: 2 | 3 | 4): FuncDecl[] {
         .add(lo(aS).mul(hi(bS)))
         .add(lo(aS).mul(lo(bS))),
     );
-    return pair(prod, e);
+    const back = Let(asV(scaleLanes(n, tinyA, 1 / up)).mul(asV(scaleLanes(n, tinyB, 1 / up))));
+    return pair(prod.mul(back), e.mul(back));
   });
   const add = fn(`df64_v${n}_add`, { a: sT, b: sT }, (p) => {
     const s1 = Let(twoSum({ a: hi(p.a), b: hi(p.b) }));
@@ -541,7 +539,6 @@ export const DF64_ORDER: readonly FuncDecl[] = [
   df64_rootScale.decl,
   df64_lengthScale.decl,
   df64_mixScale.decl,
-  df64_splitRounding.decl,
   df64_twoSum.decl,
   df64_quickTwoSum.decl,
   df64_split.decl,

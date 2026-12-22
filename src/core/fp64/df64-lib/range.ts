@@ -1,11 +1,11 @@
-import { fn, abs, max, f32T, u32, type ReadonlyNode } from '../../ir/index.js';
+import { fn, abs, max, f32T, type ReadonlyNode } from '../../ir/index.js';
 
 export const DF64_RANGE = {
   quotient: { above: 2 ** 96, down: 2 ** -32, below: 2 ** -32, up: 2 ** 64 },
   root: { above: 2 ** 96, down: 2 ** -32, below: 2 ** -32, up: 2 ** 64 },
   length: { above: 2 ** 62, down: 2 ** -66, below: 2 ** -40, up: 2 ** 86 },
   mix: { above: 2 ** 100, down: 2 ** -1 },
-  splitRounds: { below: 2 ** -60 },
+  factor: { below: 2 ** -33, up: 2 ** 32 },
 } as const;
 
 type F = ReadonlyNode<'f32'>;
@@ -46,6 +46,6 @@ export const df64_mixScale = fn('df64_mixScale', { a: f32T, b: f32T }, (p) =>
 
 export const mixUnscale = (scale: F): F => scale.lt(1.0).select(1 / DF64_RANGE.mix.down, 1.0);
 
-export const df64_splitRounding = fn('df64_splitRounding', { product: f32T }, (p) =>
-  abs(p.product).lt(DF64_RANGE.splitRounds.below).select(u32(0x800), u32(0)),
-);
+// Why: the low part of a tiny factor is subnormal, and a device that flushes loses it. The bound times
+// the scale is a half, so the scaled product of a tiny factor and any other does not overflow.
+export const isTinyFactor = (a: F): ReadonlyNode<'bool'> => abs(a).lt(DF64_RANGE.factor.below);

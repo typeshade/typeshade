@@ -66,7 +66,7 @@ declare const out: storage<array<f32>, "read_write">;
   const small = bitcast<f32>((li + 190) << 23);
   const least = bitcast<f32>((li + 1) << 23);
   out[li * 10 + 8] = f32(f64(small) / x) * (big / small);
-  out[li * 10 + 9] = f32(f64(least * 1.75) / f64(least * 1.25));
+  out[li * 10 + 9] = f32(f64(least * 1.75) / f64(least * 1.25)) + f32(f64(1.5 / least) * f64(least));
   out[li * 10 + 7] = f32((v / v.yx).y * (v * w).x / v.x);
 }
 `,
