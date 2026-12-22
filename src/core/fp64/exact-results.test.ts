@@ -1,0 +1,84 @@
+import { describe, expect, it } from 'bun:test';
+import { compileModuleJs } from '../cpu-codegen.js';
+import { f64T, floor, fn, module, sqrt } from '../ir/index.js';
+import { fp64Lower } from '../passes/fp64-lower.js';
+import { mulberry32 } from '../testing/random-ir.js';
+import { splitF64 } from './df64-lib.js';
+
+type Pair = readonly [number, number];
+
+const source = module({
+  funcs: [
+    fn('sum', { a: f64T, b: f64T }, ({ a, b }) => a.add(b)),
+    fn('difference', { a: f64T, b: f64T }, ({ a, b }) => a.sub(b)),
+    fn('product', { a: f64T, b: f64T }, ({ a, b }) => a.mul(b)),
+    fn('quotient', { a: f64T, b: f64T }, ({ a, b }) => a.div(b)),
+    fn('whole_quotient', { a: f64T, b: f64T }, ({ a, b }) => floor(a.div(b))),
+    fn('root', { a: f64T }, ({ a }) => sqrt(a)),
+    fn('whole_root', { a: f64T }, ({ a }) => floor(sqrt(a))),
+  ],
+});
+
+const random = mulberry32(49);
+const whole = (bits: number): number => Math.floor((1 + random()) * 2 ** (bits - 1));
+const signed = (x: number): number => (random() < 0.5 ? -x : x);
+const LARGEST_BITS = 46;
+const upTo = (bits: number): number => 1 + Math.floor(random() * bits);
+
+describe.each(['float', 'integer'] as const)('an exact result, %s flavour', (flavor) => {
+  const { fns } = compileModuleJs(fp64Lower(source, { flavor }), { precision: 'f32' });
+  const run = (name: string, ...args: readonly Pair[]): Pair =>
+    fns[name]!(...(args as unknown as never[])) as unknown as Pair;
+  const inexact = (count: number, cases: () => readonly (readonly [string, Pair[], Pair])[]) =>
+    Array.from({ length: count }, cases)
+      .flat()
+      .map(([name, args, expected]) => ({ name, args, expected, got: run(name, ...args) }))
+      .filter(({ expected, got }) => expected[0] !== got[0] || expected[1] !== got[1]);
+
+  it('is what whole numbers of up to 46 bits give, for floor too', () => {
+    const misses = inexact(400, () => {
+      const [a, b] = [signed(whole(LARGEST_BITS - 1)), signed(whole(upTo(LARGEST_BITS - 1)))];
+      const divisor = whole(upTo(24));
+      const quotient = signed(whole(upTo(LARGEST_BITS - Math.ceil(Math.log2(divisor + 1)))));
+      const root = whole(upTo(23));
+      const of = (x: number): Pair => splitF64(x);
+      return [
+        ['sum', [of(a), of(b)], of(a + b)],
+        ['difference', [of(a), of(b)], of(a - b)],
+        ['product', [of(quotient), of(divisor)], of(quotient * divisor)],
+        ['quotient', [of(quotient * divisor), of(divisor)], of(quotient)],
+        ['whole_quotient', [of(quotient * divisor), of(divisor)], of(quotient)],
+        ['root', [of(root * root)], of(root)],
+        ['whole_root', [of(root * root)], of(root)],
+      ];
+    });
+    expect(misses).toEqual([]);
+  });
+
+  it('is what 0, 1 and a power of two give, however far apart the two words are', () => {
+    const misses = inexact(400, () => {
+      const high = Math.fround(signed((1 + random()) * 2 ** (upTo(100) - 50)));
+      const low = Math.fround(high * (random() - 0.5) * 2 ** -(24 + upTo(24)));
+      const x: Pair = [high, low];
+      const [zero, one]: Pair[] = [
+        [0, 0],
+        [1, 0],
+      ];
+      const scale = 2 ** (upTo(40) - 20);
+      const scaled: Pair = [high * scale, low * scale];
+      return [
+        ['sum', [x, zero!], x],
+        ['sum', [zero!, x], x],
+        ['difference', [x, zero!], x],
+        ['difference', [x, x], zero!],
+        ['product', [x, one!], x],
+        ['product', [one!, x], x],
+        ['product', [x, [scale, 0]], scaled],
+        ['quotient', [x, one!], x],
+        ['quotient', [scaled, [scale, 0]], x],
+        ['quotient', [x, x], one!],
+      ];
+    });
+    expect(misses).toEqual([]);
+  });
+});

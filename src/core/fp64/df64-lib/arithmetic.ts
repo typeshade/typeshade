@@ -139,34 +139,32 @@ export const df64_lessPair = fn('df64_lessPair', { a: f32T, b: vec2fT }, (p) =>
   p.a.sub(p.b.x).mul(one).sub(p.b.y),
 );
 
-const threeWords = (first: Word, second: Word, third: Word): Pair => {
-  const sum = Let(df64_quickTwoSum({ a: first, b: second }));
-  return df64_quickTwoSum({ a: sum.x, b: sum.y.add(third) });
-};
-
-const lessProduct = (a: Word, product: Pair, rest: Word): Pair => {
-  const high = Let(df64_twoSum({ a: a.sub(product.x).mul(one), b: product.y.neg() }));
-  const low = Let(df64_twoSum({ a: high.x, b: rest }));
-  return vec2(low.x, high.y.add(low.y));
-};
-
 // Why: WGSL lets 1 / b and sqrt(a) be a few ULP off (§15.7.4), and one correction leaves the square
-// of that error in the last bits. A second one takes it out, so an exact quotient stays exact.
+// of that error in the last bits. The second correction joins the first before the sum, so what is
+// left of the error is rounded off, and 49 / 7 is 7 for floor too.
 export const df64_div = fn('df64_div', { a: vec2fT, b: vec2fT }, (p) => {
   const scale = quotientScale(p.a.x, p.b.x);
   const a = Let(p.a.mul(scale.dividend));
   const b = Let(p.b.mul(scale.divisor));
   const inverse = Let(one.div(b.x));
-  const first = Let(a.x.mul(inverse));
-  const product = Let(df64_twoProdInRange({ a: first, b: b.x }));
-  const rest = Let(lessProduct(a.x, product, a.y.sub(first.mul(b.y))));
-  const second = Let(rest.x.mul(inverse));
-  const last = df64_lessPair({ a: rest.x, b: df64_twoProdInRange({ a: second, b: b.x }) })
-    .add(rest.y)
+  const start = Let(a.x.mul(inverse));
+  const product = Let(df64_twoProdInRange({ a: start, b: b.x }));
+  const rest = Let(df64_twoSum({ a: a.x.sub(product.x).mul(one), b: product.y.neg() }));
+
+  const below = rest.x.add(a.y.sub(start.mul(b.y)));
+  const first = Let(start.add(below.mul(inverse)).mul(one));
+  const step = Let(first.sub(start).mul(one));
+  const left = Let(
+    df64_twoSum({ a: rest.x.sub(step.mul(b.x)).mul(one), b: a.y.sub(first.mul(b.y)) }),
+  );
+  const under = Let(rest.y.add(left.y));
+  const second = Let(left.x.add(under).mul(inverse));
+  const last = df64_lessPair({ a: left.x, b: df64_twoProdInRange({ a: second, b: b.x }) })
+    .add(under)
     .sub(second.mul(b.y));
-  const quotient = threeWords(first, second, last.mul(inverse));
+  const quotient = df64_quickTwoSum({ a: first, b: second.add(last.mul(inverse)) });
   const [once, again] = scale.back;
-  return unlessPastRange(quotient.mul(once).mul(again), first.mul(2.0).mul(once).mul(again));
+  return unlessPastRange(quotient.mul(once).mul(again), start.mul(2.0).mul(once).mul(again));
 });
 
 export const df64_sqrt = fn(
@@ -178,15 +176,18 @@ export const df64_sqrt = fn(
     const inverse = Let(one.div(sqrt(a.x)));
     const half = Let(inverse.mul(0.5));
     const first = Let(a.x.mul(inverse));
-    const rest = Let(lessProduct(a.x, Let(df64_twoSqrInRange({ a: first })), a.y));
-    const second = Let(rest.x.mul(half));
+    const square = Let(df64_twoSqrInRange({ a: first }));
+    const rest = Let(df64_twoSum({ a: a.x.sub(square.x).mul(one), b: square.y.neg() }));
+    const left = Let(df64_twoSum({ a: rest.x, b: a.y }));
+    const under = Let(rest.y.add(left.y));
+    const second = Let(left.x.add(under).mul(half));
     const last = df64_lessPair({
-      a: rest.x,
+      a: left.x,
       b: df64_twoProdInRange({ a: first.mul(2.0), b: second }),
     })
-      .add(rest.y)
+      .add(under)
       .sub(second.mul(second));
-    const root = threeWords(first, second, last.mul(half)).mul(scale.root);
+    const root = df64_quickTwoSum({ a: first, b: second.add(last.mul(half)) }).mul(scale.root);
     const infinite = p.a.x.gt(0.0).select(p.a.x, first);
     return p.a.x.eq(0.0).select(p.a, unlessPastRange(root, infinite));
   },

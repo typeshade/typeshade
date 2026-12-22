@@ -48,13 +48,13 @@ const kernel = module({
   ],
 });
 
-// An f64 divide on two PARAMS: neither operand is a helper output, so fp64Lower inserts
-// renormForCancel before the cancelling op — the exact shape whose guard must survive.
+// An f64 divide on two PARAMS: neither operand was computed, so fp64Lower renormalizes both
+// before the cancelling op — the exact shape whose guard must survive.
 const guarded = module({
   funcs: [fn('g', { a: f64T, b: f64T }, f32T, (p, bb) => bb.ret(toF32(p.a.div(p.b))))],
 });
 
-const FLATTENED_OPS = 329;
+const FLATTENED_OPS = 343;
 
 const BASE = fixpoint(fp64Lower(kernel));
 const SIZE_WIN = forceInline(BASE, 'single-call');
@@ -113,7 +113,7 @@ describe('forceInline — the fast-math guard survives the flattening', () => {
   });
 
   // The `_fp64` check above is NOT sufficient, and that was measured rather than assumed:
-  // a member-of-construct fold deletes `renormForCancel`'s twoSum (408 arithmetic ops ->
+  // a member-of-construct fold deletes the renormalization's twoSum (408 arithmetic ops ->
   // 400, `let _v0 = _a0 + _a1` collapsing to `_a0`) while the texel read stays at 1, so the
   // presence check passes through the exact regression it looks like it guards.
   //
