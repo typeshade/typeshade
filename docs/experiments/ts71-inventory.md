@@ -13,7 +13,7 @@ judgement of the agent that measured it.
 | Class     | Members | Uses   | Meaning                                                          |
 | --------- | ------- | ------ | ---------------------------------------------------------------- |
 | same      | 239     | 5,981  | The same name and the same use in 7.1.                           |
-| renamed   | 27      | 465    | A new name or a method in 7.1. The adapter keeps most old names. |
+| renamed   | 27      | 465    | A new name or a method in 7.1.                                   |
 | missing   | 22      | 72     | No 7.1 counterpart. Most are the classic language service.       |
 | different | 27      | 3,602  | The same name, with a different shape, value or lifetime.        |
 | Total     | 315     | 10,120 |                                                                  |
