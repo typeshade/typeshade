@@ -1,0 +1,89 @@
+// Verifies: Rule 8.17, Rule 12.5
+import { describe, expect, it } from 'bun:test';
+import { bothRefuse } from '../../../testing/both-halves.js';
+import {
+  agreesWithTypeScript,
+  fragmentProgram,
+  typescriptValue,
+} from '../../../testing/typescript-value.js';
+
+describe('each copy of a function has its own class for an object literal (issue #2555, Rule 8.17)', () => {
+  const cases: readonly (readonly [form: string, value: number, body: string, before: string])[] = [
+    [
+      'instances of a generic function that read a captured let of the type parameter',
+      6.5,
+      'return g(1.5) + g(i32(5));',
+      'function g<T extends number>(x: T): f32 {\n  let a = x;\n' +
+        '  const o = { m(): f32 { return f32(a); } };\n  a = x;\n  return o.m();\n}\n',
+    ],
+    [
+      'instances that write a captured let of the type parameter',
+      9.5,
+      'return g(1.5, 2.5) + g(i32(5), i32(7));',
+      'function g<T extends number>(x: T, y: T): f32 {\n  let a = x;\n' +
+        '  const o = { m(): void { a = y; } };\n  o.m();\n  return f32(a);\n}\n',
+    ],
+    [
+      'instances with a literal in a literal',
+      6.5,
+      'return g(1.5) + g(i32(5));',
+      'function g<T extends number>(x: T): f32 {\n  const o = { m(): f32 {\n' +
+        '    const p = { n(): f32 { return f32(x); } };\n    return p.n();\n  } };\n' +
+        '  return o.m();\n}\n',
+    ],
+    [
+      'a static method that a subclass inherits',
+      709,
+      'return C.r() * 100. + D.r();',
+      'class C {\n  static k: f32 = 7.;\n  static r(): f32 {\n    const h = (): f32 => this.k;\n' +
+        '    const o = { m(): f32 { return h(); } };\n    return o.m();\n  }\n}\n' +
+        'class D extends C { static k: f32 = 9.; }\n',
+    ],
+    [
+      'a method that a subclass inherits, whose object the literal holds',
+      32,
+      'const d = new D();\nconst b = new B();\nreturn d.r() * 10. + b.r();',
+      'class B {\n  x: f32 = 7.;\n  v(): f32 { return 1.; }\n  r(): f32 {\n' +
+        '    const h = (): f32 => this.v();\n    const o = { m(): f32 { return h() + 1.; } };\n' +
+        '    return o.m();\n  }\n}\n' +
+        'class D extends B {\n  y: f32 = 3.;\n  v(): f32 { return 2.; }\n}\n',
+    ],
+  ];
+  for (const [form, value, body, before] of cases) {
+    it(form, () => {
+      expect(typescriptValue(fragmentProgram(body, before))).toBe(value);
+      agreesWithTypeScript(body, before);
+    });
+  }
+
+  it.each([
+    [
+      'two instances of a generic function',
+      'return g(1.5) + g(i32(5));',
+      'function g<T>(x: T): f32 {\n  const y = 1.5;\n  const o = { m(): i32 { return y; } };\n' +
+        '  return f32(o.m());\n}\n',
+    ],
+    [
+      'a method that an unused subclass inherits',
+      'const c = new C();\nreturn c.r();',
+      'class C {\n  x: f32 = 1.;\n  r(): f32 {\n    const y = this.x;\n' +
+        '    const o = { m(): i32 { return y; } };\n    return f32(o.m());\n  }\n}\n' +
+        'class D extends C { z: f32 = 2.; }\n',
+    ],
+  ] as const)('reports an error of the literal once: %s', (_, body, before) => {
+    const source = fragmentProgram(body, before);
+    const at = String(source.indexOf(' { m()'));
+    bothRefuse(
+      source,
+      'TS8003',
+      `Function "ObjectLiteral_${at}.m" return type mismatch: declared i32, got f32.`,
+    );
+  });
+
+  it('gives the literal of a function with one copy its plain name', () => {
+    const { result } = agreesWithTypeScript(
+      'const a = 2.;\nconst o = { m(): f32 { return a; } };\nreturn o.m();',
+    );
+    expect(result.wgsl).toMatch(/struct ObjectLiteral_\d+ \{/);
+  });
+});

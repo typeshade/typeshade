@@ -14,39 +14,39 @@ export interface LiteralCapture {
 }
 
 export interface LiteralClass {
+  readonly node: ts.ObjectLiteralExpression;
   readonly name: string;
   readonly fields: readonly StructField[];
   readonly captures: readonly LiteralCapture[];
   readonly localFunctions: ReadonlyMap<string, string> | undefined;
 }
 
-type Table = WeakMap<ts.SourceFile, Map<ts.ObjectLiteralExpression, LiteralClass>>;
+type Table = WeakMap<ts.SourceFile, Map<string, LiteralClass>>;
 
 const known: Table = new WeakMap();
 const wanted: Table = new WeakMap();
 
-function entriesOf(
-  table: Table,
-  sourceFile: ts.SourceFile,
-): Map<ts.ObjectLiteralExpression, LiteralClass> {
-  const found = table.get(sourceFile) ?? new Map<ts.ObjectLiteralExpression, LiteralClass>();
+function entriesOf(table: Table, sourceFile: ts.SourceFile): Map<string, LiteralClass> {
+  const found = table.get(sourceFile) ?? new Map<string, LiteralClass>();
   table.set(sourceFile, found);
   return found;
 }
 
-export const literalClassName = (node: ts.ObjectLiteralExpression): string =>
-  `ObjectLiteral_${String(node.pos)}`;
+const namesByOwner = new WeakMap<ts.ObjectLiteralExpression, Map<string, string>>();
 
-export const knownLiteralClasses = (
-  sourceFile: ts.SourceFile,
-): ReadonlyMap<ts.ObjectLiteralExpression, LiteralClass> => entriesOf(known, sourceFile);
+const plainName = (node: ts.ObjectLiteralExpression): string => `ObjectLiteral_${String(node.pos)}`;
 
-export function knownLiteralClass(
-  sourceFile: ts.SourceFile,
-  node: ts.ObjectLiteralExpression,
-): LiteralClass | undefined {
-  return entriesOf(known, sourceFile).get(node);
+export function literalClassName(node: ts.ObjectLiteralExpression, owner: string): string {
+  const names = namesByOwner.get(node) ?? new Map<string, string>();
+  namesByOwner.set(node, names);
+  const first = plainName(node);
+  const name = names.get(owner) ?? (names.size === 0 ? first : `${first}_${owner}`);
+  names.set(owner, name);
+  return name;
 }
+
+export const knownLiteralClasses = (sourceFile: ts.SourceFile): Iterable<LiteralClass> =>
+  entriesOf(known, sourceFile).values();
 
 const inferredCells = (literal: LiteralClass): string =>
   literal.captures
@@ -61,37 +61,34 @@ const sameShape = (a: LiteralClass, b: LiteralClass): boolean =>
     (f, i) => f.name === b.fields[i]!.name && typeKey(f.type) === typeKey(b.fields[i]!.type),
   );
 
-export function wantLiteralClass(
-  sourceFile: ts.SourceFile,
-  node: ts.ObjectLiteralExpression,
-  wish: LiteralClass,
-): void {
-  const have = entriesOf(known, sourceFile).get(node);
+export function wantLiteralClass(sourceFile: ts.SourceFile, wish: LiteralClass): void {
+  const have = entriesOf(known, sourceFile).get(wish.name);
   if (have !== undefined && sameShape(have, wish)) {
     for (const c of wish.captures) {
       const before = have.captures.find((h) => h.decl === c.decl);
       shareIntegerReads(c.facts.abstract, before?.facts.abstract);
     }
-    entriesOf(known, sourceFile).set(node, wish);
+    entriesOf(known, sourceFile).set(wish.name, wish);
     return;
   }
-  entriesOf(wanted, sourceFile).set(node, wish);
+  entriesOf(wanted, sourceFile).set(wish.name, wish);
 }
 
 export function settleLiteralClasses(sourceFile: ts.SourceFile): boolean {
   const asked = entriesOf(wanted, sourceFile);
   if (asked.size === 0) return false;
   const have = entriesOf(known, sourceFile);
-  for (const [node, wish] of asked) have.set(node, wish);
+  for (const [name, wish] of asked) have.set(name, wish);
   asked.clear();
   return true;
 }
 
-export function literalClassByName(
+export const literalClassShown = (sourceFile: ts.SourceFile, name: string): string => {
+  const literal = entriesOf(known, sourceFile).get(name);
+  return literal === undefined ? name : plainName(literal.node);
+};
+
+export const literalClassByName = (
   sourceFile: ts.SourceFile,
   name: string,
-): LiteralClass | undefined {
-  for (const literal of entriesOf(known, sourceFile).values())
-    if (literal.name === name) return literal;
-  return undefined;
-}
+): LiteralClass | undefined => entriesOf(known, sourceFile).get(name);

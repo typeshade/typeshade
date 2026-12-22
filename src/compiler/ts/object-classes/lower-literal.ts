@@ -169,6 +169,7 @@ export function lowerLiteralClass(
   const taken = new Set(
     node.properties.flatMap((p) => (p.name ? [p.name.getText(sourceFile)] : [])),
   );
+  const name = literalClassName(node, scope.owner()?.name ?? '');
   const captures: LiteralCapture[] = [];
   for (const c of captured.locals) {
     if (c.owns === 'this') {
@@ -233,7 +234,7 @@ export function lowerLiteralClass(
       noteCopiedCapture(sourceFile, {
         owner: scope.owner()!.name,
         irName: irNameOf(held),
-        literal: literalClassName(node),
+        literal: name,
         name: c.name,
         decl: c.decl,
         use: c.use,
@@ -249,8 +250,8 @@ export function lowerLiteralClass(
       facts: held === undefined ? {} : valueFactsOf(held),
     });
   }
-  const name = literalClassName(node);
-  wantLiteralClass(sourceFile, node, {
+  wantLiteralClass(sourceFile, {
+    node,
     name,
     fields,
     captures,

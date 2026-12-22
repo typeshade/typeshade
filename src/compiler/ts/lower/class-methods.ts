@@ -32,6 +32,7 @@ import {
   inheritedBinding,
 } from './class-methods/effective-members.js';
 import { callerClassRefusal, accessorSignature } from './class-methods/accessor-signatures.js';
+import { literalClassShown } from '../object-classes/registry.js';
 import { takesWidthCopies } from '../implicit-parameters.js';
 import {
   namesConstructed,
@@ -150,7 +151,9 @@ export function collectClassFunctions(
         const member = body.member;
         const half = body.accessor;
         const isSuperBody = body.isSuper;
-        const shown = isSuperBody ? `super.${member}` : `${name}.${member}`;
+        const shown = isSuperBody
+          ? `super.${member}`
+          : `${literalClassShown(sourceFile, name)}.${member}`;
         const isStatic = body.isStatic;
         const written = method.name.parent;
         const decorated = ts.canHaveDecorators(written) ? (ts.getDecorators(written) ?? []) : [];
@@ -265,7 +268,9 @@ export function collectClassFunctions(
           member,
           ...(half !== undefined ? { accessor: half } : {}),
           ...(isStatic ? { staticOwner: name, staticSuper: body.superMethods } : {}),
-          ...(body.declaredIn !== name ? { inherited: true as const } : {}),
+          ...(body.declaredIn !== name || literalClassShown(sourceFile, name) !== name
+            ? { inherited: true as const }
+            : {}),
           ...(half === undefined &&
           !isStatic &&
           returnsThis(method.body) &&

@@ -219,7 +219,6 @@ describe('a literal that could hold an old object is refused (issue #2441, Rules
   const outside =
     'The literal holds a copy of that object, and the literal is used in another way than ' +
     'through its members in the function that builds it.';
-  const inherited = 'The method around the literal is compiled for more than one class.';
   const o = '    const o = { m(): f32 { return h(); } };\n';
   it.each([
     ['the method writes a field', written, inMethod(`${h}${o}    this.x = 9.;\n    return o.m();`)],
@@ -242,16 +241,8 @@ describe('a literal that could hold an old object is refused (issue #2441, Rules
       outside,
       inMethod(`${h}${o}    const p = o;\n    return p.m();`),
     ],
-    [
-      'the subclass has the method too',
-      inherited,
-      `class C {\n  x: f32 = 7.;\n  v(): f32 { return 1.; }\n  r(): f32 {\n` +
-        '    const h = (): f32 => this.v();\n' +
-        `${o}    return o.m();\n  }\n}\nclass D extends C {\n  v(): f32 { return 2.; }\n}\n`,
-    ],
   ] as const)('%s', (_, problem, before) => {
-    const body = problem === inherited ? 'const c = new D();\nreturn c.r();' : run;
-    bothRefuse(fragmentProgram(body, before), 'TS8099', says(problem));
+    bothRefuse(fragmentProgram(run, before), 'TS8099', says(problem));
   });
 
   const elsewhere =
