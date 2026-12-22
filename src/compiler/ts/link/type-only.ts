@@ -61,12 +61,18 @@ export function typeOnlyImports(checker: ts.TypeChecker): {
   };
 }
 
+const isAmbient = (node: ts.Node): boolean =>
+  ts.canHaveModifiers(node) &&
+  (ts.getModifiers(node) ?? []).some((m) => m.kind === ts.SyntaxKind.DeclareKeyword);
+
 export function readsValue(id: ts.Identifier): boolean {
   let read: ts.Node = id;
   while (ts.isPropertyAccessExpression(read.parent) && read.parent.expression === read) {
     read = read.parent;
   }
   const at = read.parent;
+  if (ts.isComputedPropertyName(at) && ts.isTypeElement(at.parent)) return false;
+  if (ts.findAncestor(at, isAmbient) !== undefined) return false;
   if (ts.isExpressionWithTypeArguments(at) && ts.isHeritageClause(at.parent)) {
     return at.parent.token === ts.SyntaxKind.ExtendsKeyword && ts.isClassLike(at.parent.parent);
   }
@@ -101,8 +107,8 @@ export function typeOnlyRefusal(
     sourceFile,
     id,
     imported === undefined
-      ? `"${id.text}" is a type here, not a value: an "export type" on its way to this file ` +
-          `drops the value. Export it there without "type".`
+      ? `"${id.text}" is a type here, not a value: a "type" import or export on its way to this ` +
+          `file drops the value. Write that one without "type".`
       : `"${id.text}" is a type here, not a value: this file imports it with "type". Write ` +
           `${valueImport(imported)}.`,
     TS_CODES.UNKNOWN_NAME,

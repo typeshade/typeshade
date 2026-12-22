@@ -559,7 +559,12 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
     readonly name: string;
   }
   const usesOf = new Map<ProgramFile, Use[]>();
-  const typeOnlyReads: { readonly at: Unit | undefined; refusal: TsCompilerDiagnostic }[] = [];
+  const typeOnlyReads: {
+    readonly file: ProgramFile;
+    readonly id: ts.Identifier;
+    readonly at: Unit | undefined;
+    readonly refusal: TsCompilerDiagnostic;
+  }[] = [];
   const unresolvedSizes: { readonly file: ProgramFile; readonly id: ts.Identifier }[] = [];
   for (const f of order) {
     const uses: Use[] = [];
@@ -612,12 +617,18 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
             silence(f, id);
             continue;
           }
-          if (
-            readsValue(id) &&
-            importsTypeOnly(symbol) &&
-            !attributeRefusesAlone(id, topNameOf(target)?.unit)
-          ) {
-            typeOnlyReads.push({ at: from, refusal: typeOnlyRefusal(f.sf, id, symbol) });
+          if (readsValue(id) && importsTypeOnly(symbol)) {
+            const named = ts.isPropertyAccessExpression(p) && isModuleSymbol(target) ? p.name : id;
+            const read = named === id ? target : checker.getSymbolAtLocation(named);
+            const top = read && topNameOf(resolveAlias(read) ?? read);
+            if (!attributeRefusesAlone(id, top?.unit)) {
+              typeOnlyReads.push({
+                file: f,
+                id,
+                at: from,
+                refusal: typeOnlyRefusal(f.sf, id, symbol),
+              });
+            }
           }
           symbol = target;
         }
@@ -707,8 +718,10 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
   for (const u of units) if (whole.has(u.file)) keep(u);
   for (const e of entryExports) keep(e.unit);
   while (work.length > 0) for (const r of work.pop()!.refs) keep(r);
-  for (const { at, refusal } of typeOnlyReads) {
-    if (at === undefined || kept.has(at)) diagnostics.push(refusal);
+  for (const { file, id, at, refusal } of typeOnlyReads) {
+    if (at !== undefined && !kept.has(at)) continue;
+    diagnostics.push(refusal);
+    silence(file, id);
   }
   const keptFiles = new Set<ProgramFile>();
   for (const u of kept) keptFiles.add(u.file);

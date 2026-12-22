@@ -31,7 +31,7 @@ const options: BothHalvesOptions = { fileName: MAIN, compile: { readDocument } }
 const byImport = (name: string, write: string, from = './lib.shade.ts'): string =>
   `"${name}" is a type here, not a value: this file imports it with "type". Write import ${write} from "${from}".`;
 const byExport = (name: string): string =>
-  `"${name}" is a type here, not a value: an "export type" on its way to this file drops the value. Export it there without "type".`;
+  `"${name}" is a type here, not a value: a "type" import or export on its way to this file drops the value. Write that one without "type".`;
 
 const spans = (source: string, sentences: string | readonly string[]): string[] => {
   const { result } = bothRefuse(source, 'TS8022', sentences, options);
@@ -129,6 +129,38 @@ export function f(x: f32): f32 { const p: P = { a: x }; return p.a + new K().a; 
 `,
       options,
     );
+  });
+
+  it('takes one in an ambient class and in the key of a type member', () => {
+    bothTake(
+      `${USE}import type { C, E } from "./lib.shade.ts";
+declare class K extends C { b: f32; }
+interface Keyed { [E.A]: f32; }
+declare const k: uniform<K>;
+export function f(x: f32): f32 { return x * (k.b + k.a); }
+`,
+      options,
+    );
+  });
+
+  it('refuses an override read through a type-only module namespace in @compute', () => {
+    const entry = '@compute([lib.SIZE])\nexport function cs(): void {}\n';
+    expect(
+      spans(
+        `${USE}import type * as lib from "./lib.shade.ts";\n${entry}`,
+        byImport('lib', '* as lib'),
+      ),
+    ).toEqual(['lib']);
+    bothTake(`${USE}import * as lib from "./lib.shade.ts";\n${entry}`, options);
+  });
+
+  it('says nothing more about the name', () => {
+    expect(
+      spans(
+        `${USE}import type { g } from "./lib.shade.ts";\n${fn('const h = g; return x;')}`,
+        byImport('g', '{ g }'),
+      ),
+    ).toEqual(['g']);
   });
 
   it('takes a local or a parameter of the name', () => {

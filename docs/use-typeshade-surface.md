@@ -11077,7 +11077,7 @@ TypeScript's report of the same mistake (`TS2307`, `TS2305`, `TS2724`, `TS2459`,
 static field, a base class, an override in `@compute([N])`) is `TS8022`, on the name, at each read,
 in place of TypeScript's TS1361 and TS1362:
 `"N" is a type here, not a value: this file imports it with "type". Write import { N } from "./noise.shade.ts".`,
-or `"N" is a type here, not a value: an "export type" on its way to this file drops the value. Export it there without "type".`
+or `"N" is a type here, not a value: a "type" import or export on its way to this file drops the value. Write that one without "type".`
 As the size of an array it is the `TS8002` of any name that is no override (§24).
 
 **Not yet.** A host file that imports a package's `.shade.ts` itself, through the Vite plugin: the
