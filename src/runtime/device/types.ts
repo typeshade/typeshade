@@ -18,9 +18,9 @@ import type {
 import type { ZeroedElement } from '../../core/resident.js';
 import type { ChunkRate } from '../chunk.js';
 
-/** How `createDevice()` opens a device. `prefer` and `device` are exclusive in
- * TypeScript and at runtime (change 0085). Compose extra options with an intersection,
- * `DeviceOptions & { label?: string }`; an interface cannot extend this union. */
+/** How `createDevice()` opens a device. It refuses a key that is not listed here, and `prefer`
+ * with `device` (change 0085). A host's own type adds keys as `DeviceOptions & { label?: string }`
+ * (an interface cannot extend this union) and takes them off before the call. */
 export type DeviceOptions = {
   /** WebGPU limits required by this owner, independent of configure(). Requested devices
    * negotiate them with their adapter; supplied devices must already enable them.

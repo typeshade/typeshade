@@ -7180,8 +7180,8 @@ checker cannot see is the compiler's to say too: an argument that may be a secon
 object (`TS8073`), two names of one object in one call (`TS8074`) and a local read before it is
 assigned (`TS8075`). The service shows these diagnostics with its own. A hover is the
 compiler's. On a parameter that the function writes it shows `(parameter) c: Cell`, then
-"The caller's object: this function writes it", that assigning to a field or an element changes
-the object the caller passed, and how WGSL and GLSL ES 3.00 take it. Signature help shows the
+"The caller's object: this function writes it", and that assigning to a field or an element changes
+the object the caller passed. Signature help shows the
 plain signature. The ambient library does not declare `inout<T>` and `out<T>`: a written type
 form is `TS8028` with the removal sentence, in the editor as in the compiler. The call site
 carries no mark. `src/compiler/ts/reference-parameters.test.ts` and
@@ -10419,6 +10419,9 @@ The exported `recommendFp64Flavor(signals)` helper remains available for those p
 `DeviceOptions` rejects combinations of `prefer` and `device` in TypeScript and at runtime.
 It is now a union: compose custom host options with `DeviceOptions & { label?: string }`.
 An interface that extended the previous `DeviceOptions` interface must migrate to that intersection.
+`createDevice()` refuses a key that `DeviceOptions` does not take, one that holds `undefined` among
+them, so take the host's own keys off before the call. A misspelled key is a `TypeError`:
+`createDevice() sets preffer, which DeviceOptions does not take; DeviceOptions takes the keys limits, features, poolBytes, fp64Flavor, subgroups, timeBudgetMs, programs, console, consoleBytes, emit, prefer and device.`
 
 **A long kernel in chunks.** A GPU watchdog resets a device whose one submission runs too long:
 Windows after about two seconds, iOS Safari with no reason. A kernel that iterates inside one
