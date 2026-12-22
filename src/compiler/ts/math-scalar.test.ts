@@ -2,6 +2,7 @@
 
 import { describe, expect, it } from 'bun:test';
 import { bothRefuse, bothTake } from '../../testing/both-halves.js';
+import { compileModule } from '../../core/oracle.js';
 
 const bothResult = (source: string) => bothTake(source).result;
 
@@ -96,5 +97,47 @@ describe('a name bound to a Math member is scalar too, min and max included (cha
       `"use typeshade";\nconst { max, min } = Math;\nexport function f(x: f32): f32 { return max(min(x, 1.), 0.); }\n`,
     );
     expect(r.eval('f', [2])).toBe(1);
+  });
+});
+
+describe('Math.fround(x) is f32(x), in both halves', () => {
+  const source = (param: string, expr: string, ret: string): string =>
+    `"use typeshade";\nexport function f(x: ${param}): ${ret} {\n  const y = ${expr};\n  return y;\n}\n`;
+
+  it.each(['f32', 'f64', 'i32', 'u32'])('gives an f32 from a %s', (param) => {
+    const halves = bothTake(source(param, 'Math.fround(x)', 'f32'));
+    expect(halves.hover('y =')).toContain('const y: f32');
+    expect(halves.result.wgsl).toBe(bothTake(source(param, 'f32(x)', 'f32')).result.wgsl);
+  });
+
+  it.each(['0.1', '3'])('gives an f32 from the literal %s', (literal) => {
+    const halves = bothTake(source('f32', `Math.fround(${literal})`, 'f32'));
+    expect(halves.hover('y =')).toContain('const y: f32');
+    expect(halves.result.wgsl).toBe(bothTake(source('f32', `f32(${literal})`, 'f32')).result.wgsl);
+  });
+
+  it('narrows an f64 where the CPU tier runs it (Rule 11.7)', () => {
+    const halves = bothTake(source('f64', 'x - f64(Math.fround(x))', 'f64'));
+    const cpu = compileModule(halves.result.module, { precision: 'f32', gpuStubs: true });
+    expect(cpu.fns.f!(0.1 as never)).toBe(0.1 - Math.fround(0.1));
+  });
+
+  it('narrows an f64 through a name bound to the member', () => {
+    const halves = bothTake(
+      `"use typeshade";\nconst { fround } = Math;\nexport function f(x: f64): f32 {\n  return fround(x);\n}\n`,
+    );
+    expect(halves.result.wgsl).toContain('return df64_narrow(x);');
+  });
+
+  it.each(['bool', 'vec3'])('refuses a %s', (param) => {
+    bothRefuse(source(param, 'Math.fround(x)', 'f32'), 'TS8003', 'Math.fround takes a number.');
+  });
+
+  it('refuses a call with no argument', () => {
+    bothRefuse(
+      source('f32', 'Math.fround()', 'f32'),
+      'TS8019',
+      'Math.fround expects 1 argument(s), got 0.',
+    );
   });
 });
