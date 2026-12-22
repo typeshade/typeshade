@@ -5,6 +5,7 @@ import {
   isTypeAliasDeclaration,
 } from 'typescript/ast/is';
 import {
+  SymbolFlags,
   SymbolFormatFlags,
   TypeFormatFlags,
   type Signature,
@@ -50,7 +51,7 @@ export function signatureText(
 }
 
 export function nameText(view: ProgramView, symbol: Symbol, at: Node): string {
-  return view.checker.symbolToString(symbol, at.getSourceFile(), undefined, NAME_SHOWN);
+  return view.checker.symbolToString(symbol, at.getSourceFile(), SymbolFlags.None, NAME_SHOWN);
 }
 
 export function writtenText(view: ProgramView, node: Node): string {
