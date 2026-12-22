@@ -470,4 +470,25 @@ describe('a refused tree quotient names no edit where the divisor can be 0 (#250
     );
     expect(performance.now() - started).toBeLessThan(20000);
   });
+
+  it.each([
+    ['let d = (5|0);\n  let q = d / 7;\n  q--;\n  return q > vi ? 1 : 0;', 'd / 7'],
+    [
+      'let d = (1073741824|0);\n  let n = 0;\n  let q = d / 1;\n  for (; q > 0; q = q + 256) {\n' +
+        '    n++;\n    if (n > 5000000) {\n      break;\n    }\n  }\n  return (q / 2) | 0;',
+      'd / 1',
+    ],
+    [
+      'let d = (2147483000|0);\n  let q = d / 1;\n  for (let i = 0; i < 1000; i++) {\n' +
+        '    const y = q + 1;\n    q = y;\n  }\n  return (q / 2) | 0;',
+      'd / 1',
+    ],
+    [
+      'let d = (3000000000|0);\n  const w = 1.00000001;\n  let q = d / -1294967296;\n' +
+        '  return q < w ? 1 : 0;',
+      'd / -1294967296',
+    ],
+  ])('names no edit where a step can wrap, or f32 rounds the other side: %s', (body, quotient) => {
+    bothRefuse(program(body), 'TS8003', division(quotient));
+  });
 });

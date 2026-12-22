@@ -67,6 +67,8 @@ export const storedAgain = (d: Held): boolean => usesOf(d).some(stores);
 
 export type Stores = 'none' | 'replaced' | 'stepped' | 'other';
 
+const DEPTH = 8;
+
 const STEP_LIMIT = 256;
 
 const BOUND_LIMIT = 32768;
@@ -85,7 +87,14 @@ function rises(id: ts.Identifier): boolean {
     : ts.isPrefixUnaryExpression(p) || ts.isPostfixUnaryExpression(p)
       ? p.operator
       : undefined;
-  return kind === ts.SyntaxKind.PlusPlusToken || kind === ts.SyntaxKind.PlusEqualsToken;
+  const value = replacedBy(id);
+  return (
+    kind === ts.SyntaxKind.PlusPlusToken ||
+    kind === ts.SyntaxKind.PlusEqualsToken ||
+    (value !== undefined &&
+      ts.isBinaryExpression(value) &&
+      value.operatorToken.kind === ts.SyntaxKind.PlusToken)
+  );
 }
 
 const isBound = (e: ts.Expression): boolean =>
@@ -134,11 +143,23 @@ const stepsItself = (value: ts.Expression, name: string): boolean =>
   value.left.text === name &&
   isStep(value.right);
 
+function comesFrom(value: ts.Node, uses: readonly ts.Identifier[], depth = 0): boolean {
+  if (depth > DEPTH || uses.some((use) => inside(use, value))) return true;
+  const readsOne = (n: ts.Node): boolean => {
+    const held = ts.isIdentifier(n) ? declarationOf(n.text, n) : undefined;
+    if (held !== undefined && ts.isVariableDeclaration(held) && held.initializer !== undefined) {
+      if (!inside(n, held) && comesFrom(held.initializer, uses, depth + 1)) return true;
+    }
+    return ts.forEachChild(n, (c) => readsOne(c) || undefined) === true;
+  };
+  return readsOne(value);
+}
+
 function storeKind(id: ts.Identifier, uses: readonly ts.Identifier[]): Stores {
   if (!stores(id)) return 'none';
   const value = replacedBy(id);
   if (value !== undefined) {
-    if (!uses.some((use) => inside(use, value))) return 'replaced';
+    if (!comesFrom(value, uses)) return 'replaced';
     return stepsItself(value, id.text) ? 'stepped' : 'other';
   }
   const p = skipParenUp(id).parent;

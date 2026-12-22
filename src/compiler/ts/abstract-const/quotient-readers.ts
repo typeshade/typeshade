@@ -10,6 +10,7 @@ import {
 } from './edited-quotient.js';
 import { exportedFunction } from './exported.js';
 import { integerOf, provenNonZero } from './number-of.js';
+import { constNumber } from './tree-operand.js';
 import { heldIn, storesOf, usesOf, type Stores } from './uses-of.js';
 import { identifiersNamed, skipParenUp } from './syntax-lookup.js';
 import {
@@ -59,7 +60,7 @@ const numberIn = (e: ts.Expression): number | undefined => {
     const x = numberIn(n.operand);
     return x === undefined ? undefined : -x;
   }
-  return integerOf(n);
+  return integerOf(n) ?? constNumber(n);
 };
 
 const agrees = (q: Quotient): boolean =>
@@ -140,6 +141,7 @@ function unreadOf({ known, integerOver: _, exactLater: __, ...q }: Quotient): Qu
 }
 
 const NEAR_ENOUGH = 1073741824;
+const FARTHEST_STEPS = 8388608;
 const ROOM = 4194304;
 const SMALLEST_STEP = 256;
 
@@ -153,7 +155,9 @@ function heldLater(q: Quotient, stores: Stores): Quotient {
   if (stores === 'none' || stores === 'replaced') return q;
   if (stores === 'stepped' && q.exactLater === true) return q;
   if (q.type !== 'f32' && q.known !== undefined) {
-    const near = stores === 'stepped' && Math.abs(q.known.gpu) <= NEAR_ENOUGH;
+    const { gpu } = q.known;
+    const wrapsBelow = q.type === 'u32' && gpu < FARTHEST_STEPS;
+    const near = stores === 'stepped' && Math.abs(gpu) <= NEAR_ENOUGH && !wrapsBelow;
     return { ...unreadOf(q), wraps: q.wraps || !near };
   }
   const exact = q.type === 'f32' && settled(q) && q.known !== undefined;
