@@ -1,4 +1,5 @@
 import type { Expr } from '../../core/ir/nodes.js';
+import { mapChildren } from '../../core/ir/visit.js';
 import { foldIntLit, intElemOf, wrapInt } from '../../core/passes/opt/expr-utils.js';
 import { foldFloatLit } from './lit-fold-float.js';
 import { isTypedFloatLit, typedFloatLit } from './typed-float-lit.js';
@@ -44,4 +45,10 @@ export function foldNumericLit(expr: Expr): Expr {
     }
   }
   return expr;
+}
+
+export function foldedTree(e: Expr, leaf: (e: Expr) => Expr = (x) => x): Expr {
+  return e.op === 'binop' || e.op === 'unop'
+    ? foldNumericLit(mapChildren(e, (c) => foldedTree(c, leaf)))
+    : leaf(e);
 }

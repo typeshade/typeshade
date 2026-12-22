@@ -1,21 +1,15 @@
 import type { ConstDecl, Expr, FuncDecl, ModuleVarDecl, Stmt } from '../../core/ir/nodes.js';
 import { mapChildren, mapStmtExpr } from '../../core/ir/visit.js';
 import { abstractLiteralOf } from './abstract-const.js';
-import { foldNumericLit } from './fold-numeric-lit.js';
+import { foldedTree } from './fold-numeric-lit.js';
 import { settleLargeZeros } from './large-zero/settle.js';
 import { logicalTypeKey as typeKey } from './optional.js';
 import { typedFloatLit } from './typed-float-lit.js';
 
-function foldedTree(e: Expr, leaf: (e: Expr) => Expr): Expr {
-  return e.op === 'binop' || e.op === 'unop'
-    ? foldNumericLit(mapChildren(e, (c) => foldedTree(c, leaf)))
-    : leaf(e);
-}
-
 const heldValue = (e: Expr): number | undefined => {
   if (e.op !== 'lit' || typeof e.value !== 'number') return undefined;
   const held = Math.fround(e.value);
-  return Number.isFinite(held) && !Object.is(held, -0) ? held : undefined;
+  return Number.isFinite(held) ? held : undefined;
 };
 
 function constantRead(e: Expr): Expr {
@@ -40,7 +34,9 @@ const roundedOnce = leafAs((lit) => lit);
 function everyTargetAgrees(e: Expr, held: number): boolean {
   return (
     !holdsRemainder(e) &&
-    [roundedAtEachStep, roundedOnce].every((leaf) => heldValue(foldedTree(e, leaf)) === held)
+    [roundedAtEachStep, roundedOnce].every((leaf) =>
+      Object.is(heldValue(foldedTree(e, leaf)), held),
+    )
   );
 }
 

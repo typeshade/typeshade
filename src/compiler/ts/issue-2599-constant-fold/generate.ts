@@ -7,6 +7,7 @@ interface Constant {
   readonly value: number;
   readonly exact: number;
   readonly typed: boolean;
+  readonly named?: boolean;
 }
 
 export interface ConstantProgram {
@@ -18,6 +19,7 @@ export interface ConstantProgram {
 const WRITTEN = [
   ...['0.1', '0.7', '2.2', '1.', '3.', '0.35', '0.08', '5.', '0.02', '7.', '10.'],
   ...['16777217.', '16777216.', '33554433.', '1e-3', '0.3333333', '1234567.8'],
+  ...['0.', '1e-50'],
 ] as const;
 
 const APPLY: Readonly<Record<string, (a: number, b: number) => number>> = {
@@ -41,7 +43,13 @@ function combine(op: string, a: Constant, b: Constant): Constant {
   const value = held(APPLY[op]!(held(a.value), held(b.value)));
   if (!Number.isFinite(F(value))) throw new NoCompileTimeValue();
   const exact = APPLY[op]!(a.exact, b.exact);
-  return { text: `(${a.text} ${op} ${b.text})`, value, exact, typed };
+  return {
+    text: `(${a.text} ${op} ${b.text})`,
+    value,
+    exact,
+    typed,
+    named: a.named === true || b.named === true,
+  };
 }
 
 export function constantProgram(seed: number): ConstantProgram | undefined {
@@ -85,6 +93,7 @@ function generated(seed: number): ConstantProgram | undefined {
       value: annotated ? F(init.value) : init.value,
       exact: init.exact,
       typed: annotated || init.typed,
+      named: true,
     });
   }
   const leaf = (): Constant => {
@@ -102,7 +111,7 @@ function generated(seed: number): ConstantProgram | undefined {
   }
   const g = tree(1, leaf);
   const op = pick(Object.keys(COMPARE));
-  const held = e.typed || g.typed ? F : Number;
+  const held = [e, g].some((c) => c.typed || c.named === true) ? F : Number;
   const value = COMPARE[op]!(held(e.value), held(g.value)) ? 1 : 0;
   return { body: end(`return ${e.text} ${op} ${g.text} ? 1 : 0;`), result: 'i32', value };
 }

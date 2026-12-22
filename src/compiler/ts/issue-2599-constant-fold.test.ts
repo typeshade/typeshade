@@ -54,6 +54,11 @@ describe('an f32 value folds rounded at each step (#2599)', () => {
     const body = 'const o = f32(16777217);\n  return i32(o - 16777216.);';
     expect(valuesAt(program(body, 'i32'))).toEqual(at(0));
   });
+
+  it('converts written numbers under a unary minus exactly, as without it', () => {
+    expect(valuesAt(program('return i32(16777217. * 1.);', 'i32'))).toEqual(at(16777217));
+    expect(valuesAt(program('return i32(-(16777217. * 1.));', 'i32'))).toEqual(at(-16777217));
+  });
 });
 
 describe('written numbers have the ECMAScript value, rounded once (#2599)', () => {
@@ -113,7 +118,15 @@ describe('written numbers have the ECMAScript value, rounded once (#2599)', () =
   it('keeps the sign of a negative zero', () => {
     const { result } = bothTake(program('const Z = 1e-50;\n  return 1. / -(Z * Z);'));
     expect(run(result.module)).toEqual(at(-Infinity));
-    expect(result.wgsl).toContain('(-0.0)');
+    expect(result.wgsl).toContain('/ -0.0)');
+    expect(valuesAt(program('const z: f32 = 0.;\n  return 1. / (-z + 0.);'))).toEqual(at(Infinity));
+  });
+
+  it.each([
+    ['const N = -1e-50;\n  return N * 1e30 * 1e20;', -1],
+    ['const N = 0. * -1.;\n  const J = 16777217.;\n  return (N + J) - 16777216.;', 1],
+  ])('reads a constant whose f32 value is a negative zero: %s', (body, value) => {
+    expect(valuesAt(program(body))).toEqual(at(value));
   });
 });
 
@@ -121,7 +134,7 @@ describe('generated constant expressions (#2599)', () => {
   it('gives one value at every level, the value of its two kinds of constant', () => {
     const differences: string[] = [];
     let compared = 0;
-    for (let seed = 1; seed <= 400; seed++) {
+    for (let seed = 1; seed <= 500; seed++) {
       const p = constantProgram(seed);
       if (p === undefined) continue;
       const { module, diagnostics } = compile(program(p.body, p.result));
@@ -133,6 +146,6 @@ describe('generated constant expressions (#2599)', () => {
       }
     }
     expect(differences).toEqual([]);
-    expect(compared).toBeGreaterThan(350);
+    expect(compared).toBeGreaterThan(380);
   });
 });

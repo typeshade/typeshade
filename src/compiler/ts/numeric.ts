@@ -16,6 +16,7 @@ import {
   isVec64,
 } from '../../core/ir/types.js';
 import { fitsTarget, foldNumericLit, retargetIntLit } from './lit-coerce.js';
+import { foldedTree } from './fold-numeric-lit.js';
 import { authorTypeText } from './context.js';
 import { wrapInt } from '../../core/passes/opt/expr-utils.js';
 import { abstractLiteralOf, noteF64Read } from './abstract-const.js';
@@ -241,7 +242,8 @@ export function lowerScalarCast(
           `e.g. vec${width}${VEC_CTOR_SUFFIX[name] ?? ''}(v).`)
     );
   }
-  const lit = preserveF32Conversion ? arg : foldNumericLit(arg);
+  const fold = typeKey(arg.type) === 'f32' ? foldedTree : foldNumericLit;
+  const lit = preserveF32Conversion ? arg : fold(arg);
   const litValue = lit.op === 'lit' && typeof lit.value === 'number' ? lit.value : undefined;
   const v = litValue ?? constOf?.(arg);
   if (v !== undefined) {
