@@ -39,7 +39,7 @@ export interface Known {
 
 export type Env = Map<string, Known>;
 
-export type NonUniformSource = 'memory' | 'module variable' | 'derivative';
+export type NonUniformSource = 'memory' | 'module variable' | 'derivative' | 'recursion';
 
 export interface Taint {
   readonly params: ReadonlySet<number>;
@@ -52,6 +52,7 @@ export interface Taint {
 export interface Effects {
   readonly result: Taint;
   readonly objects: ReadonlyMap<number, Taint>;
+  readonly inPlace: ReadonlySet<number>;
 }
 
 export type ReturnDeps = ReadonlyMap<string, Effects>;

@@ -95,6 +95,7 @@ const TAKEN: readonly (readonly [string, string])[] = [
   ['a closure that writes a uniform', 'const g = () => { a.n = cfg; }; g();'],
   ['a loop whose condition calls and writes', 'while (a.take(1) < 4) { st[0] = 1; }'],
   ['a loop whose body calls', 'while (a.total() < 5) { a.add(1); }'],
+  ['a closure that writes the result of a call', 'const g = () => { a.n = reads(b, cfg); }; g();'],
   ['a function that only reads the object', 'const q = reads(a, id.x);'],
   ['an earlier trip of a loop', `for (let i: u32 = 0; i < 4; i++) { ${BARRIER} a.add(1); }`],
 ];
@@ -106,6 +107,13 @@ describe('a barrier under an object that a call writes (issue 2584)', () => {
     for (const d of said) expect(d).toContain(cause);
   });
 
+  it('takes a barrier in a function that no entry calls, after a write of a constant', () => {
+    const uncalled = `function idle(a: S): void { a.n = 1; if (a.n > 2) { return; } workgroupBarrier(); }`;
+    const { compiler, editor } = bothHalves(`${entry('a.n = 1;')}\n${uncalled}`);
+    expect(compiler).toEqual([]);
+    expect(editor).toEqual([]);
+  });
+
   it.each(TAKEN)('takes %s', (_label, body) => {
     expect(barrierSays(`${body} ${BARRIER}`)).toEqual([]);
   });
@@ -114,6 +122,11 @@ describe('a barrier under an object that a call writes (issue 2584)', () => {
 const LOOK = `class Look {
   height: f32;
   foam: f32;
+  sum(): f32 {
+    let t: f32 = 0.;
+    for (let i: f32 = 0.; i < 4.; i += 1.) { if (t > this.foam) { return t; } t += this.height * i; }
+    return t;
+  }
   constructor(h: f32, f: f32) { this.height = h; this.foam = f; }
 }
 function slope(p: Look): f32 {
@@ -123,6 +136,10 @@ function slope(p: Look): f32 {
 }
 function lift(p: Look, x: f32): void { p.height = x; }
 function change(x: f32): f32 { return dpdx(x); }
+let seen: f32 = 0.;
+function readsUnder(p: Look): f32 { if (seen > 0.6) { seen = p.sum(); } return p.height; }
+function even(k: f32): f32 { if (k > 1.) { return odd(k - 1.); } return seen; }
+function odd(k: f32): f32 { if (k > 1.) { return even(k - 1.); } return 1.; }
 function across(p: VsOut): f32 { return p.uv.x; }
 `;
 
@@ -156,6 +173,12 @@ const DERIVATIVES: readonly (readonly [string, string, string])[] = [
     `if (across(v) > 0.6) { return vec4(0.); } ${LATER}`,
     'fn fs(',
   ],
+  [
+    'a branch on a helper that reads its object by pointer under a non-uniform branch',
+    `const l = new Look(0.5, 1.); l.foam = 2.; if (readsUnder(l) > 0.6) { return vec4(0.); } ${LATER}`,
+    'fn fs(',
+  ],
+  ['a branch on a recursive helper', `if (odd(1.) > 1.5) { return vec4(0.); } ${LATER}`, 'fn fs('],
 ];
 
 const LEVELS: readonly OptLevel[] = ['O0', 'O1', 'O2'];

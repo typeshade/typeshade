@@ -21,7 +21,7 @@ import type {
 import { join, UNKNOWN, rank, joinKnown, degrade, sameEnv, mergeEnv } from './lattice.js';
 import { classify } from './classify.js';
 import { afterCalls } from './call-writes.js';
-import { targetIndices, rootVarref, bind } from './places.js';
+import { targetIndices, rootVarref, isCaptured, bind } from './places.js';
 import { joinExit, afterLoop, writesIn, pickedBySelect } from './flow.js';
 
 // Why: `workgroupUniformLoad` has a barrier on each side (wgsl.txt:26057), and Tint applies the
@@ -50,7 +50,9 @@ export function walkFunction(
     env: new Map(
       f.params.flatMap((p) => {
         const at = paramAt.get(p.name);
-        return p.mode === 'inout' && at !== undefined ? [[p.name, at] as const] : [];
+        return p.mode === 'inout' && at !== undefined && at.at !== 'unknown'
+          ? [[p.name, at] as const]
+          : [];
       }),
     ),
     at: start?.at ?? 'unknown',
@@ -186,7 +188,9 @@ export function walkFunction(
             );
             const old =
               s.s === 'assign' && s.target.op === 'varref' ? undefined : cur.env.get(root);
-            cur = { ...cur, env: bind(cur, root, old ? joinKnown(old, whole) : whole) };
+            const next = old ? joinKnown(old, whole) : whole;
+            if (next.at !== 'unknown' || !isCaptured(s.target))
+              cur = { ...cur, env: bind(cur, root, next) };
           }
           break;
         }

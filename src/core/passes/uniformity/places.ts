@@ -28,6 +28,11 @@ export function rootVarref(target: Expr): string | undefined {
   }
 }
 
+// Why: the object that a lifted closure writes is a `param` of it, where a function writes its own
+// parameter as a `varref`.
+export const isCaptured = (target: Expr): boolean =>
+  target.op === 'member' || target.op === 'index' ? isCaptured(target.base) : target.op === 'param';
+
 export function bind(flow: Flow, name: string, value: Known): Env {
   const next = new Map(flow.env);
   next.set(name, value);

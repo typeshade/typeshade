@@ -69,6 +69,7 @@ export const NON_UNIFORM_BECAUSE: Readonly<Record<NonUniformSource, string>> = {
   memory: 'which reads memory the invocations share',
   'module variable': 'which reads a module variable, which each invocation owns',
   derivative: 'which differences neighbouring invocations',
+  recursion: 'which is recursive and hands its result back in a module variable',
 };
 
 export function classify(cx: Cx, env: Env, e: Expr): Known {

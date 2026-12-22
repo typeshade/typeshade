@@ -1,6 +1,7 @@
 import type { Expr, FuncDecl, Stmt } from '../../ir/nodes.js';
 import { DERIVATIVE_INTRINSICS } from '../../intrinsics.js';
 import { eachOperand } from '../access.js';
+import { readsInPlace } from '../reads-in-place.js';
 import { pickedBySelect } from './flow.js';
 import { rootVarref, targetIndices } from './places.js';
 import { NONE, covers, union } from './taint.js';
@@ -53,6 +54,10 @@ export function effectsOf(
 ): Effects {
   let result = NONE;
   const objects = new Map<number, Taint>();
+  const inPlace = new Set(f.params.flatMap((p, i) => (readsInPlace(f, p) ? [i] : [])));
+  const addressable = new Set(
+    f.params.filter((p) => p.mode === 'inout' || readsInPlace(f, p)).map((p) => p.name),
+  );
 
   const evaluate = (e: Expr, at: Reached): Taint => {
     if (e.op === 'param' || e.op === 'varref') {
@@ -95,6 +100,13 @@ export function effectsOf(
       const root = e.args[i] && rootVarref(e.args[i]);
       if (root === undefined) continue;
       at.values.set(root, union(at.values.get(root) ?? NONE, reaching(t), at.control));
+    }
+    // Why: Tint taints an object whose pointer a call takes under non-uniform control, also when the
+    // call only reads it (measured).
+    for (const i of summary.inPlace) {
+      const root = e.args[i] && rootVarref(e.args[i]);
+      if (root === undefined || !addressable.has(root)) continue;
+      at.values.set(root, union(at.values.get(root) ?? NONE, at.control));
     }
     return reaching(summary.result);
   };
@@ -173,6 +185,7 @@ export function effectsOf(
           break;
         case 'var':
           at.values.set(s.name, s.init ? evaluate(s.init, at) : NONE);
+          addressable.add(s.name);
           break;
         case 'assign':
         case 'assignOp':
@@ -229,5 +242,5 @@ export function effectsOf(
   );
   const end = run(f.body, { values, control: NONE }, { breaks: [], continues: [] });
   if (end !== undefined) leave(end.values);
-  return { result, objects };
+  return { result, objects, inPlace };
 }
