@@ -92,6 +92,47 @@ export function h(): f32 { inc(); inc(); return K + J; }
     expect(loweredValue(source + ENTRY, 'h', 'host')).toBe(7);
   });
 
+  it('starts in the function when the fragment keeps its entries, since a host can add its own', () => {
+    const { module } = bothTake(LIBRARY + ENTRY).result;
+    const calls = (text: string): number => text.match(/_k_start_K\(\);/g)!.length;
+    expect(calls(emitFragment(module, { entryPoints: true }).source)).toBe(2);
+    expect(calls(emitGlslFragment(module, undefined, { entryPoints: true }).source)).toBe(2);
+  });
+
+  it('starts each variable alone, so no call writes behind a pointer argument', () => {
+    const source = `"use typeshade";
+const C = 1. / 0.;
+let K: array<f32, 2> = [4. + 1. / C, 2.];
+let J: f32 = 5. + 1. / C;
+function w(a: array<f32, 2>): void { a[1] += J; }
+export function h(): f32 { w(K); return K[1]; }
+`;
+    const { result } = bothTake(source);
+    expect(result.eval('h')).toBe(7);
+    expect(loweredValue(source, 'h', 'module')).toBe(7);
+    const w = result.wgsl!.slice(result.wgsl!.indexOf('fn w('));
+    expect(w.slice(0, w.indexOf('}'))).toContain('_k_start_J();');
+    expect(w.slice(0, w.indexOf('}'))).not.toContain('_k_start_K();');
+  });
+
+  it('writes the start function of a variable that no function names', () => {
+    const { wgsl, glsl } = bothTake(`${DECLARED}export function h(): f32 { return 1.; }
+`).result;
+    expect(wgsl).toContain('fn _k_start_K() {');
+    expect(glsl!.library).toContain('void _k_start_K() {');
+  });
+
+  it('writes no name with two underscores in a row, which GLSL reserves', () => {
+    const { glsl } = bothTake(`"use typeshade";
+const C = 1. / 0.;
+let _K: f32 = C;
+export function _k_start_K(): f32 { return _K; }
+export function _k_start_K_(): f32 { return _K; }
+`).result;
+    expect(glsl!.library).toContain('void _k_start_K_1() {');
+    expect(glsl!.library).not.toContain('__');
+  });
+
   it('leaves a function that does not name the variable as it is', () => {
     const source = `${LIBRARY}export function other(K: f32): f32 { return K * 2.; }
 `;

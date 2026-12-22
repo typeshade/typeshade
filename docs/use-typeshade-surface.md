@@ -3175,10 +3175,10 @@ const or a module variable.
 - A float form at module scope compiles. A module constant with `1. / 0.` is computed in each
   function that reads it, as `let _k_K1 = (_c1 / 0.0);` after `let _c1 = 1.0;`, and a module
   variable with it is set at the start of each entry (Rule 11.27, change 0169). A text with no
-  entry of its own (`glsl.library`, the WGSL of such a module, `emitFragment` and
-  `emitGlslFragment`) has a function `_k_start_K` for a variable `K`, and each function that names
-  `K` calls it first; it sets `K` once. A host whose own code reads `K` calls one of those
-  functions, or `_k_start_K`, before it. The same holds for
+  entry of its own (`glsl.library`, the WGSL of such a module, and `emitFragment` and
+  `emitGlslFragment`, whose text a host completes) has a function `_k_start_K` for a variable `K`, and each function that names
+  `K` calls it first; it sets `K` once. A host whose own code reads or
+  writes `K` calls `_k_start_K` before it. The same holds for
   `1. % 0.` and the operations past the range of f32 (`exp(100.)`, `10. ** 40.`, `3e38 * 10.`,
   `3e38 + 3e38`). The value on the device may differ from the oracle's (Rule 6.3). A scalar `f64`
   constant divided by a proven zero is not supported yet: `"f64(1.) / f64(0.)" is evaluated when the

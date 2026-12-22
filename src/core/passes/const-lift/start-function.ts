@@ -16,32 +16,39 @@ export const startAssignments = (
     expr: v.init!,
   }));
 
-function names(fn: FuncDecl, vars: ReadonlySet<string>): boolean {
+function names(fn: FuncDecl, name: string): boolean {
   const own = new Set(fn.params.map((p) => p.name));
   collectLocals(fn.body, own);
+  if (own.has(name)) return false;
   let hit = false;
   for (const s of fn.body)
     eachStmtExpr(s, (e) => {
       eachExpr(e, (x) => {
-        hit ||= x.op === 'varref' && vars.has(x.name) && !own.has(x.name);
+        hit ||= x.op === 'varref' && x.name === name;
       });
     });
   return hit;
 }
 
-export function startInFunctions(
-  m: ModuleDecl,
-  late: readonly ModuleVarDecl[],
-  fresh: (name: string) => string,
-): ModuleDecl {
-  const lateNames = new Set(late.map((v) => v.name));
-  if (!m.funcs.some((fn) => names(fn, lateNames))) return m;
-  const start = fresh(`start_${late[0]!.name}`);
-  const started = fresh(`started_${late[0]!.name}`);
-  const flag: Expr = { op: 'varref', type: boolT, name: started };
-  const lit = (value: boolean): Expr => ({ op: 'lit', type: boolT, value });
-  const startFn: FuncDecl = {
-    name: start,
+interface Start {
+  readonly fn: FuncDecl;
+  readonly flag: ModuleVarDecl;
+  readonly call: Stmt;
+}
+
+const literal = (value: boolean): Expr => ({ op: 'lit', type: boolT, value });
+
+function startOf(v: ModuleVarDecl, fresh: (name: string) => string): Start {
+  const name = fresh(`start_${v.name}`);
+  const flag: ModuleVarDecl = {
+    name: fresh(`started_${v.name}`),
+    space: 'private',
+    type: boolT,
+    init: literal(false),
+  };
+  const started: Expr = { op: 'varref', type: boolT, name: flag.name };
+  const fn: FuncDecl = {
+    name,
     params: [],
     ret: voidT,
     body: [
@@ -49,26 +56,39 @@ export function startInFunctions(
         s: 'if',
         arms: [
           {
-            cond: { op: 'compare', type: boolT, cop: '==', a: flag, b: lit(false) },
+            cond: { op: 'compare', type: boolT, cop: '==', a: started, b: literal(false) },
             body: [
-              { s: 'assign', target: flag, expr: lit(true) },
-              ...startAssignments(late, (name) => name),
+              { s: 'assign', target: started, expr: literal(true) },
+              ...startAssignments([v], (own) => own),
             ],
           },
         ],
       },
     ],
   };
-  const call: Stmt = {
-    s: 'call',
-    expr: { op: 'call', type: startFn.ret, fn: start, args: [], declRef: startFn },
+  return {
+    fn,
+    flag,
+    call: { s: 'call', expr: { op: 'call', type: voidT, fn: name, args: [], declRef: fn } },
   };
+}
+
+export function startInFunctions(
+  m: ModuleDecl,
+  late: readonly ModuleVarDecl[],
+  fresh: (name: string) => string,
+): ModuleDecl {
+  const starts = new Map(late.map((v) => [v.name, startOf(v, fresh)]));
+  const all = [...starts.values()];
   return {
     ...m,
-    vars: [...m.vars!, { name: started, space: 'private', type: boolT, init: lit(false) }],
+    vars: [...m.vars!, ...all.map((s) => s.flag)],
     funcs: [
-      startFn,
-      ...m.funcs.map((fn) => (names(fn, lateNames) ? { ...fn, body: [call, ...fn.body] } : fn)),
+      ...all.map((s) => s.fn),
+      ...m.funcs.map((fn) => {
+        const calls = [...starts].filter(([name]) => names(fn, name)).map(([, s]) => s.call);
+        return calls.length === 0 ? fn : { ...fn, body: [...calls, ...fn.body] };
+      }),
     ],
   };
 }
