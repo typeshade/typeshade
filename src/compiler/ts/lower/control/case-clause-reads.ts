@@ -1,12 +1,35 @@
 // Implements: Rule 8.17, Rule 12.6 (docs/language-design.md; traced in reqs/).
 
-import ts from 'typescript';
+import { NodeFlags } from 'typescript/ast';
+import type {
+  CaseOrDefaultClause,
+  Identifier,
+  Node,
+  SourceFile,
+  SwitchStatement,
+} from 'typescript/ast';
+import {
+  isArrayBindingPattern,
+  isBindingElement,
+  isBreakOrContinueStatement,
+  isCaseClause,
+  isFunctionDeclaration,
+  isIdentifier,
+  isLabeledStatement,
+  isObjectBindingPattern,
+  isPropertyAccessExpression,
+  isShorthandPropertyAssignment,
+  isTypeNode,
+  isVariableDeclaration,
+  isVariableDeclarationList,
+  isVariableStatement,
+} from 'typescript/ast/is';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { TS_CODES } from '../../codes.js';
 import { declarationOf } from '../closures.js';
 import { pushDiag } from '../push-diag.js';
 
-type Clause = ts.CaseOrDefaultClause;
+type Clause = CaseOrDefaultClause;
 
 interface ClauseBinding {
   readonly name: string;
@@ -15,32 +38,32 @@ interface ClauseBinding {
 }
 
 export function refuseReadsAcrossClauses(
-  node: ts.SwitchStatement,
-  sourceFile: ts.SourceFile,
+  node: SwitchStatement,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): void {
   const clauses = node.caseBlock.clauses;
   const reads = readsOfHoistedFunctions(clauses);
   for (const clause of clauses) {
-    const visit = (at: ts.Node): void => {
-      if (ts.isTypeNode(at) || isHoistedToTheCaseBlock(at, clauses)) return;
-      if (ts.isIdentifier(at) && isRead(at)) {
+    const visit = (at: Node): void => {
+      if (isTypeNode(at) || isHoistedToTheCaseBlock(at, clauses)) return;
+      if (isIdentifier(at) && isRead(at)) {
         const message = refusalOf(at, clause, clauses, reads);
         if (message !== undefined)
           pushDiag(diagnostics, sourceFile, at, message, TS_CODES.UNKNOWN_NAME);
       }
-      ts.forEachChild(at, visit);
+      at.forEachChild(visit);
     };
-    if (ts.isCaseClause(clause)) visit(clause.expression);
+    if (isCaseClause(clause)) visit(clause.expression);
     for (const statement of clause.statements) visit(statement);
   }
 }
 
 function refusalOf(
-  id: ts.Identifier,
+  id: Identifier,
   clause: Clause,
   clauses: readonly Clause[],
-  reads: ReadonlyMap<ts.Node, readonly ClauseBinding[]>,
+  reads: ReadonlyMap<Node, readonly ClauseBinding[]>,
 ): string | undefined {
   const declared = declarationOf(id);
   const binding = clauseBindingOf(id, declared, clauses);
@@ -69,26 +92,26 @@ function callSentence(fn: string, name: string): string {
   );
 }
 
-function readsOfHoistedFunctions(clauses: readonly Clause[]): Map<ts.Node, ClauseBinding[]> {
-  const hoisted: ts.Node[] = clauses.flatMap((c) =>
+function readsOfHoistedFunctions(clauses: readonly Clause[]): Map<Node, ClauseBinding[]> {
+  const hoisted: Node[] = clauses.flatMap((c) =>
     c.statements.filter((st) => isHoistedToTheCaseBlock(st, clauses)),
   );
-  const reads = new Map<ts.Node, ClauseBinding[]>();
-  const calls = new Map<ts.Node, ts.Node[]>();
+  const reads = new Map<Node, ClauseBinding[]>();
+  const calls = new Map<Node, Node[]>();
   for (const fn of hoisted) {
     const own: ClauseBinding[] = [];
-    const called: ts.Node[] = [];
-    const visit = (at: ts.Node): void => {
-      if (ts.isTypeNode(at)) return;
-      if (ts.isIdentifier(at) && isRead(at)) {
+    const called: Node[] = [];
+    const visit = (at: Node): void => {
+      if (isTypeNode(at)) return;
+      if (isIdentifier(at) && isRead(at)) {
         const declared = declarationOf(at);
         const binding = clauseBindingOf(at, declared, clauses);
         if (binding !== undefined) own.push(binding);
         else if (declared !== undefined && hoisted.includes(declared)) called.push(declared);
       }
-      ts.forEachChild(at, visit);
+      at.forEachChild(visit);
     };
-    ts.forEachChild(fn, visit);
+    fn.forEachChild(visit);
     reads.set(fn, own);
     calls.set(fn, called);
   }
@@ -107,36 +130,36 @@ function readsOfHoistedFunctions(clauses: readonly Clause[]): Map<ts.Node, Claus
 }
 
 function clauseBindingOf(
-  id: ts.Identifier,
-  declared: ts.Node | undefined,
+  id: Identifier,
+  declared: Node | undefined,
   clauses: readonly Clause[],
 ): ClauseBinding | undefined {
   let at = declared;
   while (
     at !== undefined &&
-    (ts.isBindingElement(at) || ts.isObjectBindingPattern(at) || ts.isArrayBindingPattern(at))
+    (isBindingElement(at) || isObjectBindingPattern(at) || isArrayBindingPattern(at))
   )
     at = at.parent;
-  if (at === undefined || !ts.isVariableDeclaration(at)) return undefined;
+  if (at === undefined || !isVariableDeclaration(at)) return undefined;
   const list = at.parent;
-  if (!ts.isVariableDeclarationList(list) || (list.flags & ts.NodeFlags.BlockScoped) === 0)
+  if (!isVariableDeclarationList(list) || (list.flags & NodeFlags.BlockScoped) === 0)
     return undefined;
   const statement = list.parent;
-  if (!ts.isVariableStatement(statement)) return undefined;
+  if (!isVariableStatement(statement)) return undefined;
   const clause = clauses.find((c) => c === statement.parent);
   return clause === undefined ? undefined : { name: id.text, clause, end: at.getEnd() };
 }
 
-function isHoistedToTheCaseBlock(at: ts.Node, clauses: readonly Clause[]): boolean {
-  return ts.isFunctionDeclaration(at) && (clauses as readonly ts.Node[]).includes(at.parent);
+function isHoistedToTheCaseBlock(at: Node, clauses: readonly Clause[]): boolean {
+  return isFunctionDeclaration(at) && (clauses as readonly Node[]).includes(at.parent);
 }
 
-function isRead(id: ts.Identifier): boolean {
+function isRead(id: Identifier): boolean {
   const p = id.parent;
-  if (ts.isShorthandPropertyAssignment(p)) return true;
-  if (ts.isPropertyAccessExpression(p)) return p.expression === id;
-  if (ts.isBindingElement(p)) return p.initializer === id;
-  if (ts.isBreakOrContinueStatement(p) || ts.isLabeledStatement(p)) return false;
+  if (isShorthandPropertyAssignment(p)) return true;
+  if (isPropertyAccessExpression(p)) return p.expression === id;
+  if (isBindingElement(p)) return p.initializer === id;
+  if (isBreakOrContinueStatement(p) || isLabeledStatement(p)) return false;
   if ('name' in p && p.name === id) return false;
   return true;
 }

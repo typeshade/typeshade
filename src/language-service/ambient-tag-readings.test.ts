@@ -1,10 +1,11 @@
 // Verifies: Rule 12.7 (docs/language-design.md; traced in reqs/).
 
-import ts from 'typescript';
+import type { CallExpression, FunctionDeclaration, Node } from 'typescript/ast';
+import { isCallExpression } from 'typescript/ast/is';
+import type { JSDocTagInfo } from 'typescript/sync';
 import { describe, expect, it } from 'bun:test';
-import { SHADE_DTS } from './ambient.js';
-import { docOfDeclaration } from '../testing/ambient-function-docs.js';
-import { TypeshadeHost } from './host.js';
+import { seeLinksOf } from '../testing/ambient-function-docs.js';
+import { inAmbientProgram } from '../testing/ambient-program.js';
 
 const FILE = '/readings.shade.ts';
 const CALLS = ['mix', 'normalize', 'clamp', 'dot', 'abs', 'vec3', 'select', 'atomicAdd'] as const;
@@ -25,72 +26,79 @@ const SOURCE = [
   '',
 ].join('\n');
 
-const host = new TypeshadeHost({ ambientLib: SHADE_DTS });
-host.openDocument(FILE, SOURCE);
-const languageService = ts.createLanguageService(host, ts.createDocumentRegistry());
-const projection = host.projectionOf(FILE)!;
-const checker = languageService.getProgram()!.getTypeChecker();
-const projected = (needle: string, plus: number): number =>
-  projection.toProjected(SOURCE.indexOf(needle) + plus);
+interface Reading {
+  readonly seeOfDeclarations: readonly { url: string; text: string }[];
+  readonly tagsOf: Record<string, readonly JSDocTagInfo[]>;
+}
 
-const callOf = (name: string): ts.CallExpression => {
-  const file = languageService.getProgram()!.getSourceFile(FILE)!;
-  const found: ts.CallExpression[] = [];
-  const visit = (node: ts.Node): void => {
-    if (ts.isCallExpression(node) && node.expression.getText(file) === name) found.push(node);
-    ts.forEachChild(node, visit);
+const readings = inAmbientProgram(SOURCE, FILE, (view) => {
+  const file = view.sourceFile(FILE)!;
+  const found: CallExpression[] = [];
+  const visit = (node: Node): void => {
+    if (isCallExpression(node)) found.push(node);
+    node.forEachChild(visit);
   };
   visit(file);
-  return found[0]!;
-};
+  return new Map(
+    CALLS.map((name): [string, Reading] => {
+      const call = found.find((c) => c.expression.getText(file) === name)!;
+      const declaration = view.checker
+        .getResolvedSignature(call)!
+        .declaration!.resolve(view.project) as FunctionDeclaration;
+      const symbol = view.checker.getSymbolOfDeclaration(declaration);
+      const seeOfDeclarations = symbol.declarations
+        .flatMap((handle) => handle.resolve(view.project) ?? [])
+        .flatMap(seeLinksOf);
+      return [
+        name,
+        {
+          seeOfDeclarations,
+          tagsOf: {
+            getJsDocTagsOfSymbol: view.checker.getJsDocTagsOfSymbol(symbol),
+            'Symbol.getJsDocTags': symbol.getJsDocTags(view.checker),
+          },
+        },
+      ];
+    }),
+  );
+});
 
-const textOf = (parts: readonly ts.SymbolDisplayPart[] | undefined): string =>
-  (parts ?? []).map((p) => p.text).join('');
+const afterName = (tag: JSDocTagInfo): string => (tag.text ?? '').replace(/^\S+\s*/, '').trim();
 
-const afterName = (tag: ts.JSDocTagInfo): string => {
-  const parts = tag.text ?? [];
-  const at = parts.findIndex((p) => p.kind === 'parameterName');
-  return textOf(at < 0 ? parts : parts.slice(at + 1)).trim();
-};
+const LINK = /^\{@link\s+(\S+)\s*\|?\s*([^}]*)\}$/;
 
-const linksOf = (tags: readonly ts.JSDocTagInfo[]): { url: string; text: string }[] =>
+const linksOf = (tags: readonly JSDocTagInfo[]): { url: string; text: string }[] =>
   tags
     .filter((t) => t.name === 'see')
     .map((t) => {
-      const linkText = (t.text ?? []).find((p) => p.kind === 'linkText')!.text;
-      const [url = '', ...text] = linkText.split(/\s+/);
-      return { url, text: text.join(' ') };
+      const [, url = '', text = ''] = LINK.exec(t.text ?? '') ?? [];
+      return { url, text: text.trim() };
     });
 
 describe("TypeScript's readings of the tags of a function declaration", () => {
   for (const name of CALLS) {
     describe(name, () => {
-      const call = callOf(name);
-      const signature = checker.getResolvedSignature(call)!;
-      const declared = docOfDeclaration(signature.declaration as ts.FunctionDeclaration);
-      const quick = languageService.getQuickInfoAtPosition(FILE, projected(`${name}(`, 1))!;
-      const help = languageService.getSignatureHelpItems(
-        FILE,
-        projected(`${name}(`, name.length + 1),
-        undefined,
-      )!;
-      const readings: [string, readonly ts.JSDocTagInfo[]][] = [
-        ['getQuickInfoAtPosition', quick.tags ?? []],
-        ['getSignatureHelpItems', help.items[help.selectedItemIndex]!.tags],
-        ['getJsDocTags', signature.getJsDocTags()],
-      ];
+      const reading = readings.get(name)!;
 
-      it.each(readings)('%s reads no text that starts with a dash', (_, tags) => {
-        expect(tags.length).toBeGreaterThan(0);
-        for (const tag of tags) {
-          expect(tag.name === 'param' ? afterName(tag) : textOf(tag.text).trim()).not.toMatch(/^-/);
-        }
-      });
+      it.each(Object.entries(reading.tagsOf))(
+        '%s reads no text that starts with a dash',
+        (_, tags) => {
+          expect(tags.length).toBeGreaterThan(0);
+          for (const tag of tags) {
+            expect(tag.name === 'param' ? afterName(tag) : (tag.text ?? '').trim()).not.toMatch(
+              /^-/,
+            );
+          }
+        },
+      );
 
-      it.each(readings)('%s gives each @see the url and the text of its link node', (_, tags) => {
-        expect(declared.see.length).toBeGreaterThan(0);
-        expect<unknown>(linksOf(tags)).toEqual(declared.see);
-      });
+      it.each(Object.entries(reading.tagsOf))(
+        '%s gives the @see of every declaration the url and the text of its link node, in order',
+        (_, tags) => {
+          expect(reading.seeOfDeclarations.length).toBeGreaterThan(0);
+          expect<unknown>(linksOf(tags)).toEqual(reading.seeOfDeclarations);
+        },
+      );
     });
   }
 });

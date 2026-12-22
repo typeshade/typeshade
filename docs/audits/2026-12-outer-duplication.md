@@ -1197,7 +1197,7 @@ BoolVec | Vec64Any | f64`); the select lowering of the compiler builds an `if`.
      of `src/compiler/ts/lower/array-methods/value-methods.ts:123`;
      `same-mistake-spans.ts:188` matches the text of `generic-structs.ts:208`. A change of the
      sentence breaks the filter with no type error. Only a test holds the two together.
-  6. `typeshadeCompilerOptions` of `src/language-service/host.ts:52-65` and `shaderOptions` of
+  6. `TYPESHADE_COMPILER_OPTIONS` of `src/language-service/session/compiler-options.ts` and `shaderOptions` of
      `src/cli/init.ts:189-198` are two copies of the author's `tsconfig` options.
   7. `src/language-service/check.ts:95` and `:113` state `severityOfTypeshade` of
      `diagnostics/severity.ts:17-19` again.
@@ -1265,8 +1265,8 @@ BoolVec | Vec64Any | f64`); the select lowering of the compiler builds an `if`.
      builds its union from the table of the compiler.
   4. The stage of a function from the text of its decorator: `stageOf` of
      `src/language-service/navigation.ts:50-60` and `enclosingStage` of `completions.ts:158-173`
-     are the same loop; `decoratorsOf` of `navigation.ts:40-44` and `completions.ts:152-156` are
-     equal; `isEntryFunction` of `projection.ts:209-224`. The owner is `attributeDecoratorsOf` of
+     are the same loop; the readers of the decorators of a node in `navigation.ts:40-44` and
+     `completions.ts:152-156` are equal; `isEntryFunction` of `projection.ts:209-224`. The owner is `attributesOf` of
      `src/compiler/ts/attribute-types.ts:195`.
 - Pins: the hash of `SHADE_DTS` (the text must stay equal byte for byte), `projection.test.ts`,
   `completions.test.ts`.

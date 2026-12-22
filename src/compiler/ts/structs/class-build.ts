@@ -1,4 +1,10 @@
-import type ts from 'typescript';
+import type {
+  AccessorDeclaration,
+  ClassElement,
+  ClassLikeDeclaration,
+  ConstructorDeclaration,
+  Node,
+} from 'typescript/ast';
 import type { StructField } from '../../../core/ir/nodes.js';
 import { emittedMemberName } from '../class-names/member-names.js';
 import { isStaticMember } from '../class-names/member-modifiers.js';
@@ -7,22 +13,23 @@ import { abstractRefusal } from './abstract-checks.js';
 import { a, writtenOwner } from './class-wording.js';
 import type { CollectionState } from './collection-state.js';
 import { classDiag, diag } from './diagnostics.js';
+import type { ClassMethod } from '../struct-model.js';
 
 type MemberKind = 'field' | 'method' | 'accessor';
 
 export class ClassBuild {
   readonly fields: StructField[] = [];
-  readonly methods: ts.MethodDeclaration[] = [];
-  readonly accessors: ts.AccessorDeclaration[] = [];
+  readonly methods: ClassMethod[] = [];
+  readonly accessors: AccessorDeclaration[] = [];
   readonly fieldInits: FieldInit[] = [];
   readonly paramProps: string[] = [];
   readonly privateFields = new Map<string, PrivateField>();
   readonly withheld = new Set<string>();
-  readonly readonlyFields = new Map<string, ts.ClassLikeDeclaration>();
+  readonly readonlyFields = new Map<string, ClassLikeDeclaration>();
   readonly restrictedFields = new Map<string, RestrictedField>();
   readonly withheldFunctions = new Set<string>();
   readonly refused = new Set<string>();
-  ctor: ts.ConstructorDeclaration | undefined;
+  ctor: ConstructorDeclaration | undefined;
   staticFunctions = 0;
   staticFields = 0;
   sentences = 0;
@@ -37,7 +44,7 @@ export class ClassBuild {
     readonly shownName: string,
   ) {}
 
-  sayOnce(at: ts.Node, message: string): void {
+  sayOnce(at: Node, message: string): void {
     const { said, diagnostics, sourceFile } = this.state;
     if (said.has(at)) return;
     said.add(at);
@@ -45,16 +52,16 @@ export class ClassBuild {
     diagnostics.push(classDiag(sourceFile, at, message));
   }
 
-  ownerOf(member: ts.ClassElement): string {
-    return writtenOwner(member.parent as ts.ClassLikeDeclaration);
+  ownerOf(member: ClassElement): string {
+    return writtenOwner(member.parent as ClassLikeDeclaration);
   }
 
-  shownMember(member: ts.ClassElement, name: string, half?: 'get' | 'set'): string {
+  shownMember(member: ClassElement, name: string, half?: 'get' | 'set'): string {
     const kind = `${isStaticMember(member) ? 'static ' : ''}${half ? `${half}ter ` : ''}`;
     return `${kind === '' ? '' : `the ${kind}`}"${this.ownerOf(member)}.${name}"`;
   }
 
-  claimFunction(suffix: string, shownAs: string, at: ts.Node, twice: string): boolean {
+  claimFunction(suffix: string, shownAs: string, at: Node, twice: string): boolean {
     const prior = this.functionNames.get(suffix);
     if (prior === undefined) {
       this.functionNames.set(suffix, shownAs);
@@ -72,13 +79,13 @@ export class ClassBuild {
     return false;
   }
 
-  withholdAbstract(member: ts.ClassElement, name: string): void {
+  withholdAbstract(member: ClassElement, name: string): void {
     if (abstractRefusal(member, name)?.withhold === true) {
       this.refused.add(emittedMemberName(name));
     }
   }
 
-  claimField(written: string, at: ts.Node): boolean {
+  claimField(written: string, at: Node): boolean {
     const emitted = emittedMemberName(written);
     const prior = this.fieldNames.get(emitted);
     if (prior === undefined) {
@@ -102,7 +109,7 @@ export class ClassBuild {
     return false;
   }
 
-  claimKind(key: string, kind: MemberKind, at: ts.Node, written: string): boolean {
+  claimKind(key: string, kind: MemberKind, at: Node, written: string): boolean {
     const prior = this.kinds.get(key);
     if (prior === undefined || prior === kind) {
       this.kinds.set(key, kind);

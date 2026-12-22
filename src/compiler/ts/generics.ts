@@ -1,6 +1,18 @@
 import { logicalTypeKey as typeKey, optionalAbsence, optionalInner } from './optional.js';
 
-import ts from 'typescript';
+import type {
+  Node,
+  NodeArray,
+  SourceFile,
+  TypeNode,
+  TypeParameterDeclaration,
+} from 'typescript/ast';
+import {
+  isIdentifier,
+  isNamedTupleMember,
+  isTupleTypeNode,
+  isTypeReferenceNode,
+} from 'typescript/ast/is';
 import { type ShaderType, typeKey as physicalTypeKey } from '../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { makeDiagnostic } from './diagnostic.js';
@@ -69,12 +81,12 @@ export function typeSuffix(t: ShaderType): string {
 }
 
 export function inferFrom(
-  node: ts.TypeNode,
+  node: TypeNode,
   actual: ShaderType,
   parameters: ReadonlySet<string>,
   out: Map<string, ShaderType>,
 ): void {
-  if (ts.isTypeReferenceNode(node) && ts.isIdentifier(node.typeName)) {
+  if (isTypeReferenceNode(node) && isIdentifier(node.typeName)) {
     const name = node.typeName.text;
     if (parameters.has(name)) {
       if (!out.has(name)) out.set(name, actual);
@@ -86,24 +98,19 @@ export function inferFrom(
     }
     return;
   }
-  if (ts.isTupleTypeNode(node) && actual.kind === 'array') {
+  if (isTupleTypeNode(node) && actual.kind === 'array') {
     for (const element of node.elements) {
-      inferFrom(
-        ts.isNamedTupleMember(element) ? element.type : element,
-        actual.elem,
-        parameters,
-        out,
-      );
+      inferFrom(isNamedTupleMember(element) ? element.type : element, actual.elem, parameters, out);
     }
   }
 }
 
 export const typeParameterNames = (
-  parameters: ts.NodeArray<ts.TypeParameterDeclaration> | undefined,
+  parameters: NodeArray<TypeParameterDeclaration> | undefined,
 ): Set<string> => new Set((parameters ?? []).map((p) => p.name.text));
 
 export const genericDiag = (
-  sourceFile: ts.SourceFile,
-  node: ts.Node,
+  sourceFile: SourceFile,
+  node: Node,
   message: string,
 ): TsCompilerDiagnostic => makeDiagnostic(sourceFile, node, message, TS_CODES.UNKNOWN_TYPE);

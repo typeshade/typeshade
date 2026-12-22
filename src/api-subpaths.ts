@@ -33,6 +33,7 @@ export const API_SUBPATHS = [
   './fuse',
   './emit-prod',
   './vite',
+  './wasm',
   './runtime',
   './compiler',
   './core/ir',

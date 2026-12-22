@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { isExternalModuleReference, isImportEqualsDeclaration } from 'typescript/ast/is';
 import { describeNode } from './evaluation-state.js';
 import { unitsOfPath } from './compare-units.js';
 import { contextOf } from './evaluation-context.js';
@@ -31,8 +31,8 @@ export function activeUnitsOf(side: Side, path: string): ActiveUnit[] {
   const source = side.sourceOf(path);
   for (const statement of source?.statements ?? []) {
     if (
-      ts.isImportEqualsDeclaration(statement) &&
-      ts.isExternalModuleReference(statement.moduleReference)
+      isImportEqualsDeclaration(statement) &&
+      isExternalModuleReference(statement.moduleReference)
     ) {
       const line = source!.getLineAndCharacterOfPosition(statement.getStart(source)).line + 1;
       found.push({ line, reason: describeNode(statement) });

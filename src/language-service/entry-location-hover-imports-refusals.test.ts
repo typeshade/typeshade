@@ -1,12 +1,12 @@
 // Verifies: Rule 6.6 (docs/language-design.md; traced in reqs/).
 
 import { expect, describe, it } from 'bun:test';
-import type ts from 'typescript';
 import { relatedSitesOf } from '../compiler/ts/diagnostic.js';
 import { reflect } from '../core/reflect.js';
 import {
   analyzeSourceFile,
   createTypeshadeLanguageServiceWith,
+  type AnalyzeSourceFile,
   type TypeshadeLanguageService,
 } from './service.js';
 import {
@@ -282,9 +282,9 @@ export function fs(): vec4 {
   });
   it('a hover runs no analysis that the service does not keep', () => {
     let runs: string[] = [];
-    const analyze = (sf: ts.SourceFile, imports?: Parameters<typeof analyzeSourceFile>[1]) => {
-      runs.push(sf.fileName);
-      return analyzeSourceFile(sf, imports);
+    const analyze: AnalyzeSourceFile = (text, fileName, projection, imports) => {
+      runs.push(fileName);
+      return analyzeSourceFile(text, fileName, projection, imports);
     };
     const fresh = () => {
       runs = [];

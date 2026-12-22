@@ -3,7 +3,7 @@ import { areaOf } from '../scripts/code-shape/areas.js';
 import { SKIP_RULES, createContextFromSources } from '../scripts/code-shape/context.js';
 import { importEdges } from '../scripts/code-shape/imports.js';
 import { parseLayerOrder, parseLayerPolicy } from '../scripts/code-shape/layer-policy.js';
-import ts from 'typescript';
+import { parseSourceFile } from './compiler/ts/program/source-file.js';
 
 describe('areaOf', () => {
   it('splits core and compiler/ts by their directory', () => {
@@ -142,8 +142,7 @@ describe('importEdges', () => {
 
 describe('parseLayerPolicy', () => {
   const ORDER = { core: [], 'language-service': ['core'] };
-  const parse = (text: string) =>
-    parseLayerPolicy(ts.createSourceFile('p.ts', text, ts.ScriptTarget.Latest, true), ORDER);
+  const parse = (text: string) => parseLayerPolicy(parseSourceFile('p.ts', text), ORDER);
 
   it('reads KNOWN from the source text and takes the order as given', () => {
     const policy = parse(`const KNOWN: readonly string[] = ['a/x.ts -> b/y.ts'];\n`);
