@@ -1,7 +1,9 @@
 import { serverFS } from 'typescript/fs';
 import type { FileSystemCallbacks } from 'typescript/fs';
 import { describe, expect, it } from 'bun:test';
+import { withSourceUnit } from './compile-unit.js';
 import { withFileSystemApi } from './file-system-api.js';
+import { withSharedApi } from './session.js';
 
 const FILES = new Map([
   ['/app/tsconfig.json', '{ "extends": "./base.json", "compilerOptions": { "strict": true } }'],
@@ -47,5 +49,14 @@ describe('withFileSystemApi', () => {
       }),
     ).toThrow('the reader failed');
     expect(() => inside!.createSourceFile('/closed.ts', '')).toThrow();
+  });
+
+  it('leaves the shared API open and answering after it closes its own', () => {
+    const before = withSharedApi((api) => api);
+    withFileSystemApi('/app', FROM_MEMORY, () => undefined);
+    expect(withSharedApi((api) => api)).toBe(before);
+    expect(
+      withSourceUnit('after.ts', 'export const a = 1;\n', (unit) => unit.syntaxErrors),
+    ).toEqual([]);
   });
 });
