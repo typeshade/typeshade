@@ -90,7 +90,8 @@ const LOWERCASE_WORD = /^[a-z]+$/;
  * Finds a use of the export `name` in code. A lowercase English word is also a path segment
  * (`typeshade/runtime`), a member (`report.runtime`) and an object key (`configure({ runtime })`),
  * and none of these is the export. So such a word counts where the line imports or exports it,
- * calls it, or takes its value, and on a line of its own, as a multi-line import writes it.
+ * calls it, or takes its value, and on a line of its own, as a multi-line import writes it. Each
+ * code span of a Markdown line is a line here, so a span that holds only the word names the export.
  */
 export function nameUse(name: string): RegExp {
   const escaped = name.replace(/[$]/g, '\\$&');
@@ -98,11 +99,12 @@ export function nameUse(name: string): RegExp {
   const word = `(?<![\\w$/.@-])${escaped}(?![\\w$/-])`;
   return new RegExp(
     [
-      `^\\s*(?:import|export)\\b[^'"]*${word}`,
-      `^\\s*(?:type\\s+)?${word}(?:\\s+as\\s+\\w+)?\\s*,?\\s*$`,
-      `${word}\\s*[(<]`,
-      `[=:(,]\\s*${word}(?!\\s*[:}])`,
+      `^[ \\t]*(?:import|export)\\b[^'"\\n]*${word}`,
+      `^[ \\t]*(?:type[ \\t]+)?${word}(?:[ \\t]+as[ \\t]+\\w+)?[ \\t]*,?[ \\t]*$`,
+      `${word}[ \\t]*[(<]`,
+      `[=:(,][ \\t]*${word}(?![ \\t]*[:}])`,
     ].join('|'),
+    'm',
   );
 }
 
@@ -114,7 +116,7 @@ const spans = (line: string): { code: string; prose: string } => {
     code.push(c);
     return ' ';
   });
-  return { code: code.join(' '), prose };
+  return { code: code.join('\n'), prose };
 };
 
 /**

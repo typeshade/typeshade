@@ -25,6 +25,7 @@ import {
   removedExports,
   touchedLines,
   nameUse,
+  classify,
 } from './downstream-impact.js';
 
 const bake = (...names: string[]): string =>
@@ -86,6 +87,16 @@ describe('nameUse', () => {
       'JSON.stringify({ ...report, runtime: `node` })',
     ])
       expect([line, reads('runtime', line)]).toEqual([line, false]);
+  });
+
+  it('reads each code span of a Markdown line by itself', () => {
+    const inMarkdown = (line: string): boolean =>
+      nameUse('runtime').test(classify('README.md', [line])[0]!.code);
+    expect(inMarkdown('Both `Runtime` and `runtime` are code here.')).toBe(true);
+    expect(inMarkdown('Call `runtime()` or `x`.')).toBe(true);
+    expect(inMarkdown('The `import` of `typeshade/runtime` and `report.runtime`.')).toBe(false);
+    expect(inMarkdown('Pass `a:` to `configure({ runtime })`.')).toBe(false);
+    expect(inMarkdown('The runtime runs.')).toBe(false);
   });
 
   it('counts every whole occurrence of a name that is no lowercase word', () => {
