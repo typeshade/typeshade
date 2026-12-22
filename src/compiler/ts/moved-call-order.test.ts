@@ -114,6 +114,14 @@ describe('a call that the front end moves into a temporary keeps its place (Rule
     );
   });
 
+  it('a call in a later place of a pattern writes over the store of an earlier place', () => {
+    gives(
+      'const poke = (): f32 | undefined => { ga[0] = 9.; return 7.; }; ' +
+        '[ga[0], gz[i32(poke() ?? 1.) - 7]] = [5., 7.]; out[0] = ga[0]; out[1] = ga[1]; out[2] = gz[0];',
+      [9, 2, 7],
+    );
+  });
+
   it('a call in the right operand of a second ?? runs after the reads of the first', () => {
     gives('out[0] = ga[0] + (maybe() ?? 3.) + ga[0] + (maybe() ?? 3.);', [1 + 7 + 31 + 7]);
   });
