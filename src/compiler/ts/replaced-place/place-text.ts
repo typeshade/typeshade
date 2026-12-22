@@ -1,10 +1,10 @@
 import {
-  SyntaxKind,
   type ElementAccessExpression,
   type Expression,
   type Node,
   type PropertyAccessExpression,
   type SourceFile,
+  SyntaxKind,
 } from 'typescript/ast';
 import {
   isBinaryExpression,
@@ -13,6 +13,7 @@ import {
   isElementAccessExpression,
   isExpression,
   isForStatement,
+  isFunctionLike,
   isNewExpression,
   isParenthesizedExpression,
   isPostfixUnaryExpression,
@@ -20,9 +21,8 @@ import {
   isPropertyAccessExpression,
 } from 'typescript/ast/is';
 import type { SourceSpan } from '../../../core/ir/span.js';
-import { withSharedApi } from '../program/session.js';
-import { withAuthoredNumbers } from './authored-numbers.js';
-import { isCodeSignature } from '../syntax/code-signature.js';
+
+const COMMENT = /\/\*[\s\S]*?\*\/|\/\/[^\n]*/g;
 
 const isAssignment = (kind: SyntaxKind): boolean =>
   kind >= SyntaxKind.FirstAssignment && kind <= SyntaxKind.LastAssignment;
@@ -65,7 +65,7 @@ function indexMayRunCode(place: Expression): boolean {
 }
 
 function writesIn(node: Node, found: Written[]): void {
-  if (isBlock(node) || isCodeSignature(node)) return;
+  if (isBlock(node) || isFunctionLike(node)) return;
   const write = writeOf(node);
   if (write !== undefined && isPart(write.place)) found.push(write);
   node.forEachChild((child) => writesIn(child, found));
@@ -81,9 +81,13 @@ function nodeAt(sourceFile: SourceFile, span: SourceSpan): Node | undefined {
   return sourceFile.forEachChild(visit);
 }
 
-function textOf(place: Expression): string {
-  const printed = withSharedApi((api) => api.printer.printNode(place));
-  return withAuthoredNumbers(printed, place).replace(/\s*\n\s*/g, ' ');
+function textOf(place: Expression, sourceFile: SourceFile): string {
+  const e = bare(place);
+  if (isPropertyAccessExpression(e))
+    return `${textOf(e.expression, sourceFile)}.${e.name.getText(sourceFile)}`;
+  if (isElementAccessExpression(e))
+    return `${textOf(e.expression, sourceFile)}[${textOf(e.argumentExpression, sourceFile)}]`;
+  return e.getText(sourceFile).replace(COMMENT, ' ').replace(/\s+/g, ' ');
 }
 
 export function writtenPlaceText(
@@ -93,7 +97,8 @@ export function writtenPlaceText(
   const node = span === undefined ? undefined : nodeAt(sourceFile, span);
   if (node === undefined) return undefined;
   const placeOfPattern = isExpression(node) ? bare(node) : undefined;
-  if (placeOfPattern !== undefined && isPart(placeOfPattern)) return textOf(placeOfPattern);
+  if (placeOfPattern !== undefined && isPart(placeOfPattern))
+    return textOf(placeOfPattern, sourceFile);
   const found: Written[] = [];
   if (isForStatement(node))
     for (const part of [node.initializer, node.incrementor]) {
@@ -101,5 +106,5 @@ export function writtenPlaceText(
     }
   else writesIn(node, found);
   const running = found.filter((w) => mayRunCode(w.value) || indexMayRunCode(w.place));
-  return running.length === 1 ? textOf(running[0]!.place) : undefined;
+  return running.length === 1 ? textOf(running[0]!.place, sourceFile) : undefined;
 }
