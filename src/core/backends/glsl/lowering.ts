@@ -7,8 +7,9 @@ import { autoVars } from '../../passes/opt/index.js';
 import { lowerSubgroupsToOneLane } from '../../passes/subgroups-one-lane.js';
 import { sanitizeReservedIdents } from '../glsl-sanitize.js';
 import { renamePredeclaredFunctions } from '../../passes/rename-predeclared.js';
+import { sanitizeVariableNames } from '../../passes/variable-names.js';
 import { spellModule } from '../../passes/spell-names.js';
-import { inheritSpellings, spellingsOf } from '../../spelling-plan.js';
+import { inheritSpellings, plannedNames, spellingsOf } from '../../spelling-plan.js';
 import { hoistDiscardingCtorArgs } from '../glsl-legalize.js';
 import { lowerSwitchContinues } from '../glsl-switch-continue.js';
 import { lowerUniformBlockValues } from '../glsl-block-values.js';
@@ -34,7 +35,10 @@ export function lowerForGlsl(authored: ModuleDecl, opts?: GlslEmitOptions): Modu
   const plan = spellingsOf(authored);
   let m = lowerSubgroupsToOneLane(authored);
   m = renamePredeclaredFunctions(m, 'glsl');
-  const hasStorage = m.bindings.some((b) => b.space === 'storage');
+  const storage = new Set(m.bindings.filter((b) => b.space === 'storage').map((b) => b.name));
+  const hasStorage = storage.size > 0;
+  if (hasStorage)
+    m = sanitizeVariableNames(m, (name) => storage.has(name), plannedNames(plan.glsl));
   const hasComputeEntry = m.funcs.some(
     (f) => f.stage === 'compute' || f.attrs?.some((a) => a.startsWith('@compute')),
   );

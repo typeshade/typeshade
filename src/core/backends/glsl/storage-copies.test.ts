@@ -88,6 +88,25 @@ export function run(x: f32): f32 { let c = B.slice(); c[7] = x; let s = 0.0; for
     'f32',
     Array.from({ length: 300 }, (_, k) => k - 7),
   ],
+  [
+    'a parameter named like the binding, copied and then assigned',
+    'B',
+    `declare const B: storage<array<f32, 4>, "read">;
+function g(B: array<f32, 4>): f32 { let c = B.slice(); c[0] = 1; B = [5, 5, 5, 5]; return c[1] + B[2]; }
+export function run(x: f32): f32 { return g([x, x + 1, 3, 4]) + B[1] * 1000.0; }`,
+    'f32',
+    FOUR,
+  ],
+  [
+    'a parameter named like the binding, written in place',
+    'B',
+    `declare const B: storage<array<f32, 4>, "read">;
+function put(b: array<f32, 4>): f32 { b[1] = b[1] + 2.0; return b[1]; }
+function g(B: array<f32, 4>): f32 { return put(B) + put(B) * 10.0 + B[1]; }
+export function run(x: f32): f32 { let q: array<f32, 4> = [x, x + 1, 3, 4]; return g(q) + B[1] * 1000.0; }`,
+    'f32',
+    FOUR,
+  ],
 ];
 
 const X = 2.5;
@@ -128,7 +147,7 @@ describe('a whole read of a read-only storage array on GLSL ES 3.00 (issue 2483)
 
     it(`reads the sampler through the fetch helper alone: ${label}`, () => {
       const glsl = emitGlslModule(bothTake(source).result.module, 'fragment');
-      if (binding === 'B') expect(usesOutsideTheHelper(glsl)).toBe(0);
+      if (binding === 'B' && !program.includes('(B: ')) expect(usesOutsideTheHelper(glsl)).toBe(0);
       expect(glsl).not.toMatch(new RegExp(`\\b${binding}\\[|= ${binding};|return ${binding};`));
     });
   }

@@ -68,7 +68,7 @@ export function copyStorageByElement(m: ModuleDecl): ModuleDecl {
   };
   const value = (e: Expr): Expr => {
     if (e.op === 'index' || e.op === 'member') return place(e);
-    const b = e.op === 'varref' ? copyable.get(e.name) : undefined;
+    const b = e.op === 'varref' && e.type.kind === 'array' ? copyable.get(e.name) : undefined;
     if (b === undefined) return mapChildren(e, value);
     const fn = copyOf(b);
     return { op: 'call', type: b.type, fn: fn.name, args: [], declRef: fn };
