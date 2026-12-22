@@ -308,7 +308,7 @@
   "src/core/passes/lint/rules/param-count.ts": 1,
   "src/core/passes/lint/rules/portable-kernel.ts": 18,
   "src/core/passes/lint/rules/prefer-let-over-var.test.ts": 3,
-  "src/core/passes/lint/rules/prefer-let-over-var.ts": 9,
+  "src/core/passes/lint/rules/prefer-let-over-var.ts": 4,
   "src/core/passes/lint/rules/single-exit.ts": 16,
   "src/core/passes/lint/rules/smoothstep-edge-order.ts": 6,
   "src/core/passes/lint/rules/uses-declared.test.ts": 10,
