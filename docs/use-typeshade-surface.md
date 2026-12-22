@@ -6169,8 +6169,9 @@ others scale their operands by a power of two and scale the result back; the bou
 - A sum or a product within one `f32` step of the largest `f32` may be an infinity, since the first
   word is rounded before the second one corrects it. A quotient there is right to the precision of
   the pair.
-- On the `'float'` flavour a sum with an operand whose high word is the largest `f32` itself can be
-  an infinity where the result fits, since the two-sum rounds that operand again.
+- On the `'float'` flavour a sum or a difference can be NaN or an infinity where the result fits, when
+  the high word of an operand is exactly the largest `f32`: the two-sum rounds that operand again
+  (#2810). One step below it the result is right.
 - Each product and each partial sum inside `dot` and inside a matrix multiply is a result of its own,
   so it has to fit. One within one `f32` step of the largest `f32` gives an infinity or only the bits
   of an `f32`.
