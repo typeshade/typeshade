@@ -4,14 +4,19 @@ import type { LoweringScope } from '../../context.js';
 
 export type StoreEach = (list: Expr) => readonly Stmt[];
 
-function rootOf(e: Expr): string | undefined {
-  if (e.op === 'member' || e.op === 'index') return rootOf(e.base);
+const COPY = /^_list(_\d+)?$/;
+
+export const isListCopy = (s: Extract<Stmt, { s: 'let' }>): boolean =>
+  COPY.test(s.name) && rootsOf(s.expr).length > 0;
+
+export function rootName(e: Expr): string | undefined {
+  if (e.op === 'member' || e.op === 'index') return rootName(e.base);
   return e.op === 'varref' || e.op === 'param' ? e.name : undefined;
 }
 
-function rootsOf(list: Expr): readonly string[] {
+export function rootsOf(list: Expr): readonly string[] {
   if (list.op === 'select') return [...rootsOf(list.ifTrue), ...rootsOf(list.ifFalse)];
-  const root = rootOf(list);
+  const root = rootName(list);
   return root === undefined ? [] : [root];
 }
 
@@ -26,7 +31,7 @@ function calls(e: Expr): boolean {
 function readsWhatItStores(places: readonly Expr[], list: Expr): boolean {
   if (places.some(calls)) return false;
   const roots = rootsOf(list);
-  return places.some((p) => roots.includes(rootOf(p) ?? ''));
+  return places.some((p) => roots.includes(rootName(p) ?? ''));
 }
 
 function hold(value: Expr, scope: LoweringScope, out: Stmt[]): Expr {

@@ -25,6 +25,29 @@ export function isNewObject(
   );
 }
 
+export function callGivesNewObject(
+  e: ts.Expression,
+  sourceFile: ts.SourceFile,
+  lowered: ShaderType,
+): boolean {
+  if (isNewObject(e, sourceFile, lowered)) return true;
+  const x = bare(e);
+  if (!ts.isCallExpression(x)) return false;
+  const local = new Reader(sourceFile).localFunction(x);
+  if (local !== undefined) return makesNewObject(local, sourceFile);
+  if (!ts.isPropertyAccessExpression(x.expression)) return false;
+  const members = membersNamed(x.expression.name.text, sourceFile);
+  return (
+    members.length > 0 &&
+    members.every((m) => ts.isMethodDeclaration(m) && makesNewObject(m, sourceFile))
+  );
+}
+
+function makesNewObject(fn: ts.FunctionLikeDeclaration, sourceFile: ts.SourceFile): boolean {
+  if (fn.body === undefined || ts.isBlock(fn.body)) return returnsNew(fn, sourceFile);
+  return newObject(fn.body, new Reader(sourceFile));
+}
+
 export function isObjectType(t: ShaderType): boolean {
   const inner = optionalInner(t);
   if (inner !== undefined) return isObjectType(inner);

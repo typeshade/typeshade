@@ -90,6 +90,75 @@ describe('a list assignment that is the body of an arrow function (Rule 7.9, #27
     });
 });
 
+const HOLDS_LIST =
+  'const whole = (): array<f32, 2> => ga; const poke = (): i32 => { ga[1] = 9.; return 0; }; ' +
+  'const at = (): i32 => 1; const made = (): array<f32, 2> => { return [3., 4.]; }; ' +
+  'const maybe = (): f32 | undefined => 7.; ';
+
+const listProgram = (body: string): string =>
+  `"use typeshade"\n${COUNTING}\nlet gz: array<f32, 2> = [1., 2.];\n@fragment export function fs(): vec4 { ` +
+  `${HOLDS_LIST}${body} return vec4(ga[0], ga[1], gz[1], n); }\n`;
+
+const changed = (place: string): string =>
+  `This list assignment may change its list while it stores the elements, and "${place}" runs a ` +
+  'call. TypeScript reads each element of the list just before it stores it, which is not ' +
+  'supported yet with such a call. Take the index in a const on a line of its own first, and ' +
+  'write the place with it.';
+
+const givenBack = (list: string): string =>
+  `"${list}" may give back an array that already has a name, and this list assignment writes ` +
+  'elements of such an array. TypeScript reads each element of the list just before it stores ' +
+  'it, which is not supported yet for a list that a call gives back. Copy the list first: ' +
+  `${list}.slice().`;
+
+const CHOSEN =
+  'This list assignment writes elements of "ga", which it may also take as its list. TypeScript ' +
+  'reads each element of the list just before it stores it, which is not supported yet for this ' +
+  'choice of lists. Write the choice as an if, with one list assignment in each branch.';
+
+const LOST_LISTS: readonly (readonly [string, string])[] = [
+  ['[gz[poke()], n] = ga', changed('gz[poke()]')],
+  ['[n, gz[poke()]] = ga', changed('gz[poke()]')],
+  ['[ga[at()], ga[0]] = ga', changed('ga[at()]')],
+  ['[ga[1], ga[0]] = whole()', givenBack('whole()')],
+  ['[ga[1], ga[0]] = n < 1. ? ga : whole()', givenBack('whole()')],
+];
+
+const EDITED: readonly (readonly [string, readonly [number, number, number, number]])[] = [
+  ['const k = poke(); [gz[k], n] = ga;', [1, 9, 2, 9]],
+  ['[ga[1], ga[0]] = whole().slice();', [2, 1, 2, 0]],
+  [
+    'if (n < 1.) { [ga[1], ga[0]] = ga; } else { [ga[1], ga[0]] = [maybe() ?? 1., 2.]; }',
+    [1, 1, 2, 0],
+  ],
+  ['[gz[at()], n] = ga;', [1, 2, 1, 2]],
+  ['[gz[1], n] = made();', [1, 2, 3, 4]],
+  ['[gz[poke()], n] = [5., 6.];', [1, 9, 2, 6]],
+];
+
+describe('a list assignment whose list changes while it is stored (Rule 7.9, OD-13, #2781)', () => {
+  for (const [assignment, sentence] of LOST_LISTS)
+    for (const body of [`${assignment};`, `const h = () => ${assignment}; h();`])
+      it(`is refused: \`${body}\``, () => {
+        bothRefuse(listProgram(body), 'TS8099', sentence);
+      });
+
+  it('is refused for a choice that holds a moved call', () => {
+    bothRefuse(
+      listProgram('[ga[1], ga[0]] = n < 1. ? ga : [maybe() ?? 1., 2.];'),
+      'TS8099',
+      CHOSEN,
+    );
+  });
+
+  for (const [body, want] of EDITED)
+    it(`is taken with the edit of the sentence, or where nothing changes the list: \`${body}\``, () => {
+      const { module } = bothTake(listProgram(body)).result;
+      for (const make of [compileModule, compileModuleJs])
+        expect(make(module).fns.fs!(), make.name).toEqual([...want]);
+    });
+});
+
 const LIVE_LISTS: readonly (readonly [string, string, readonly [number, number]])[] = [
   ['the array itself', '[ga[1], ga[0]] = ga', [1, 1]],
   ['the array or a new list', '[ga[1], ga[0]] = n < 1. ? ga : [8., 9.]', [1, 1]],

@@ -25,6 +25,7 @@ import { withSpan } from '../../span.js';
 import { TS_CODES } from '../../codes.js';
 import { pushDiag } from '../push-diag.js';
 import { truncate } from './truncate.js';
+import { refuseAliasedList } from './list-alias.js';
 import { storeFromList } from './list-source.js';
 import { lowerLValue } from './lvalue.js';
 import { repeatedAssign } from './repeated-assign.js';
@@ -164,6 +165,7 @@ export function lowerListAssign(
       return undefined;
     }
   }
+  if (refuseAliasedList(places, value, right, sourceFile, scope, diagnostics)) return undefined;
   return storeFromList(places, value, scope, (list) =>
     left.elements.map((target, i) => {
       const idx: Expr = { op: 'lit', type: u32T, value: i };
