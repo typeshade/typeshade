@@ -1,4 +1,11 @@
-import { factsOf, localWrites, addReads } from './purity.js';
+import {
+  factsOf,
+  localWrites,
+  addReads,
+  addTextureRead,
+  assignedWithoutDeclaration,
+  isStorageTexture,
+} from './purity.js';
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../../ir/nodes.js';
 import type { ShaderType } from '../../ir/types.js';
 import { rebuild, deepCopy } from './rebuild.js';
@@ -101,9 +108,11 @@ export function applyRewrite(
 
   const slices: { kept: Map<number, Stmt>; needs: Needs; region: Region }[] = [];
   let paramSeed: Set<string> = new Set();
+  let loadedSeed: Set<string> = new Set();
   for (let i = k; i >= 0; i--) {
     const level = chain[i]!;
     const region = i === k ? longest : regionOf(level);
+    const loaded = loadedSeed;
     const seeds =
       i === k
         ? taps.map((t) => ({
@@ -120,7 +129,9 @@ export function applyRewrite(
                 callee.params.forEach((p, pos) => {
                   if (!paramSeed.has(p.name)) return;
                   if (p.mode === 'inout') refuse({ kind: 'other' });
-                  addReads(facts, level.call.args[pos]!, needs);
+                  const arg = level.call.args[pos]!;
+                  if (isStorageTexture(arg)) addTextureRead(facts, arg, loaded.has(p.name), needs);
+                  else addReads(facts, arg, needs);
                 });
               },
             },
@@ -129,6 +140,7 @@ export function applyRewrite(
     if (i > 0 && s.needs.locals.size > 0) refuse({ kind: 'other' });
     slices[i] = { ...s, region };
     paramSeed = s.needs.params;
+    loadedSeed = s.needs.loadedTextures;
   }
 
   const f0 = chain[0]!.fn;
@@ -162,6 +174,12 @@ export function applyRewrite(
         }
       });
       renamer = new Renamer(new Map(), params);
+    }
+    for (const [n, type] of assignedWithoutDeclaration([...kept.values()])) {
+      if (renamer.locals.has(n)) continue;
+      const name = names.fresh(n);
+      hoisted.push({ s: 'var', name, type });
+      renamer.locals.set(n, varref(name, type));
     }
     for (let p = 0; p <= region.items.length; p++) {
       if (i === k) {

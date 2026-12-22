@@ -33,6 +33,11 @@ import {
   hostViewPath,
   isShaderModulePath,
 } from './compiler/ts/host-face.js';
+import {
+  isSymbolicLink,
+  linkedViewRefusal,
+  type LinkFs,
+} from './compiler/ts/host-face/view-link.js';
 import type { HostFace } from './compiler/ts/host-face/contracts.js';
 import { GL_QUERY, resolveGlModule } from './vite-gl-module.js';
 import { CPU_QUERY, resolveCpuModule } from './vite-cpu-module.js';
@@ -59,10 +64,12 @@ interface Compiled {
   readonly face: HostFace;
 }
 import { hostConsole } from './core/host-globals.js';
+import { WASM_PACKAGE } from './compiler/ts/program/wasm-version.js';
 
-interface NodeFs {
+interface NodeFs extends LinkFs {
   readFileSync(path: string, encoding: 'utf8'): string;
   writeFileSync(path: string, text: string): void;
+  statSync(path: string): { isFile(): boolean };
 }
 
 let fsPromise: Promise<NodeFs> | undefined;
@@ -124,8 +131,10 @@ export interface TypeshadeVitePlugin {
   readonly enforce: 'pre';
   /** Asks Vite to pre-bundle `typeshade/runtime`, `typeshade/runtime/internal` and
    *  `typeshade/fuse` together when `vite dev` starts. Generated modules and a late host import
-   *  can otherwise reveal a shared dependency after optimization and reload the page. */
-  config(): { optimizeDeps: { include: string[] } };
+   *  can otherwise reveal a shared dependency after optimization and reload the page. Keeps
+   *  `@typescript/typescript-wasip1-wasm` out of that step, so that `initCompiler()` of
+   *  `typeshade/wasm` finds `tsc.wasm` beside the package's module. */
+  config(): { optimizeDeps: { include: string[]; exclude: string[] } };
   /** Reads whether this is `vite dev` (`command: 'serve'`) and the project root. The root is
    *  required only with `originNamespace`; the command controls GPU console recording. */
   configResolved(config: { readonly command: string; readonly root?: string }): void;
@@ -204,6 +213,7 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
       return {
         optimizeDeps: {
           include: ['typeshade/runtime', 'typeshade/runtime/internal', 'typeshade/fuse'],
+          exclude: [WASM_PACKAGE],
         },
       };
     },
@@ -265,7 +275,7 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
           if (dual !== undefined) return { code: dual, map: null };
         }
         if (!scoped && !isOwnModule(packageSources, path) && mentionsFuse(code)) scoped = true;
-        if (isProjectTs(path) && code.includes('use typeshade') && isTypeshadeSource(code, path)) {
+        if (isProjectTs(path) && code.includes('use typeshade') && isTypeshadeSource(code)) {
           const renamed = path.replace(/(\.[cm]?tsx?)$/, '.shade.ts');
           throw new Error(
             `${path} begins with "use typeshade", so it is a shader module, and a host imports a ` +
@@ -333,11 +343,14 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
       const viewPath = hostViewPath(path);
       let current: string | undefined;
       try {
-        current = fs.readFileSync(viewPath, 'utf8');
+        if (fs.statSync(viewPath).isFile()) current = fs.readFileSync(viewPath, 'utf8');
       } catch {
         current = undefined;
       }
-      if (current !== face.view) fs.writeFileSync(viewPath, face.view);
+      if (current !== face.view) {
+        if (isSymbolicLink(fs, viewPath)) throw new Error(linkedViewRefusal(viewPath));
+        fs.writeFileSync(viewPath, face.view);
+      }
       return { code: dev ? `import 'typeshade/fuse';\n${face.code}` : face.code, map: null };
     },
   };

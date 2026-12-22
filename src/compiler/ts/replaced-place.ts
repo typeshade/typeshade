@@ -1,4 +1,4 @@
-import ts from 'typescript'; // Implements: Rule 7.9 (docs/language-design.md; traced in reqs/).
+import type { SourceFile } from 'typescript/ast'; // Implements: Rule 7.9 (docs/language-design.md; traced in reqs/).
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../../core/ir/nodes.js';
 import type { SourceSpan } from '../../core/ir/span.js';
 import type { ShaderType } from '../../core/ir/types.js';
@@ -169,7 +169,7 @@ function sentence(place: string | undefined, holder: ShaderType): string {
 
 export function refuseReplacedPlaces(
   m: ModuleDecl,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): void {
   const replacements = new Replacements(m);

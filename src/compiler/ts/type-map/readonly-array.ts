@@ -1,19 +1,26 @@
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type { ArrayTypeNode, TypeNode, TypeOperatorNode, TypeReferenceNode } from 'typescript/ast';
+import {
+  isArrayTypeNode,
+  isIdentifier,
+  isTypeOperatorNode,
+  isTypeReferenceNode,
+} from 'typescript/ast/is';
 
-export type ReadonlyArrayOperator = ts.TypeOperatorNode & { readonly type: ts.ArrayTypeNode };
+export type ReadonlyArrayOperator = TypeOperatorNode & { readonly type: ArrayTypeNode };
 
-export function isReadonlyArrayOperator(node: ts.TypeNode): node is ReadonlyArrayOperator {
+export function isReadonlyArrayOperator(node: TypeNode): node is ReadonlyArrayOperator {
   return (
-    ts.isTypeOperatorNode(node) &&
-    node.operator === ts.SyntaxKind.ReadonlyKeyword &&
-    ts.isArrayTypeNode(node.type)
+    isTypeOperatorNode(node) &&
+    node.operator === SyntaxKind.ReadonlyKeyword &&
+    isArrayTypeNode(node.type)
   );
 }
 
-export function isReadonlyArrayReference(node: ts.TypeNode): node is ts.TypeReferenceNode {
+export function isReadonlyArrayReference(node: TypeNode): node is TypeReferenceNode {
   return (
-    ts.isTypeReferenceNode(node) &&
-    ts.isIdentifier(node.typeName) &&
+    isTypeReferenceNode(node) &&
+    isIdentifier(node.typeName) &&
     node.typeName.text === 'ReadonlyArray' &&
     node.typeArguments?.length === 1
   );

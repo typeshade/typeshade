@@ -1,7 +1,20 @@
 // Implements: Rule 6.10, Rule 8.8, Rule 8.28 (docs/language-design.md; traced in reqs/).
 
 import { copiedObjectsActive } from '../../../core/copied-objects.js';
-import ts from 'typescript';
+import { NodeFlags } from 'typescript/ast';
+import type {
+  Node,
+  SourceFile,
+  VariableDeclaration,
+  VariableDeclarationList,
+} from 'typescript/ast';
+import {
+  isClassLikeDeclaration,
+  isFunctionLike,
+  isIdentifier,
+  isTypeNode,
+  isVariableStatement,
+} from 'typescript/ast/is';
 import { logicalTypeKey as typeKey, optionalInner } from '../optional.js';
 import type { Expr } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
@@ -16,8 +29,8 @@ import { bare } from '../object-reference/places.js';
 
 function pushDiag(
   diagnostics: TsCompilerDiagnostic[],
-  sourceFile: ts.SourceFile,
-  node: ts.Node,
+  sourceFile: SourceFile,
+  node: Node,
   message: string,
   code: TsCode,
 ): void {
@@ -47,10 +60,10 @@ function isPlaceChain(e: Expr): boolean {
 }
 
 export function copyOfObject(
-  decl: ts.VariableDeclaration,
-  name: ts.Node,
+  decl: VariableDeclaration,
+  name: Node,
   isConst: boolean,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   type: ShaderType,
 ): boolean {
@@ -72,25 +85,25 @@ export function copyOfObject(
 }
 
 export function secondNameOf(
-  decl: ts.VariableDeclaration,
+  decl: VariableDeclaration,
   init: Expr,
   annotated: ShaderType | undefined,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): 'bound' | 'refused' | 'none' {
   const type = annotated ?? init.type;
   if (!isObjectType(type) && !isObjectType(init.type)) return 'none';
-  if (copiedObjectsActive() || !ts.isIdentifier(decl.name) || decl.initializer === undefined)
+  if (copiedObjectsActive() || !isIdentifier(decl.name) || decl.initializer === undefined)
     return 'none';
   if (isNewObject(decl.initializer, sourceFile, init.type)) return 'none';
   const name = decl.name.text;
-  const list = decl.parent as ts.VariableDeclarationList;
-  const isConst = (list.flags & ts.NodeFlags.Const) !== 0;
+  const list = decl.parent as VariableDeclarationList;
+  const isConst = (list.flags & NodeFlags.Const) !== 0;
   const direct = bare(decl.initializer);
-  const from = ts.isIdentifier(direct) ? direct : aliasedCall(decl, sourceFile)?.argument;
+  const from = isIdentifier(direct) ? direct : aliasedCall(decl)?.argument;
   const target = from === undefined ? undefined : scope.resolve(from.text);
-  const refuse = (node: ts.Node, message: string): 'refused' => {
+  const refuse = (node: Node, message: string): 'refused' => {
     pushDiag(diagnostics, sourceFile, node, message, TS_CODES.UNSUPPORTED);
     return 'refused';
   };
@@ -113,8 +126,8 @@ export function secondNameOf(
     copyOfObject(decl, decl.name, isConst, sourceFile, diagnostics, init.type);
     return 'none';
   }
-  let region: ts.Node = list.parent;
-  if (ts.isVariableStatement(region)) region = region.parent;
+  let region: Node = list.parent;
+  if (isVariableStatement(region)) region = region.parent;
   const uses = usesOfDeclared(decl, region, sourceFile);
   if (uses.some((u) => functionBetween(u, region))) {
     return refuse(decl.name, capturedSecondName(name));
@@ -172,23 +185,23 @@ export function secondNameOf(
 function capturedSecondName(name: string): string {
   return (
     `"${name}" is a second name of an object that already has a name, and a function inside ` +
-    `this one uses "${name}". A second name that a local function captures is not ` +
-    `supported yet (change 0142, stage 2). Use the first name in that function.`
+    `this one uses it, which is not supported yet (change 0142, stage 2). Use the first name ` +
+    `in that function.`
   );
 }
 
 export function refuseCapturedRuntimeArray(
-  decl: ts.VariableDeclaration,
-  sourceFile: ts.SourceFile,
+  decl: VariableDeclaration,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
-  if (!ts.isIdentifier(decl.name)) return false;
-  let region: ts.Node = decl.parent.parent;
-  if (ts.isVariableStatement(region)) region = region.parent;
+  if (!isIdentifier(decl.name)) return false;
+  let region: Node = decl.parent.parent;
+  if (isVariableStatement(region)) region = region.parent;
   const uses = usesOfDeclared(decl, region, sourceFile);
   if (!uses.some((u) => localFunctionUses(u, region))) return false;
   const name = decl.name.text;
-  const named = decl.initializer !== undefined && ts.isIdentifier(bare(decl.initializer));
+  const named = decl.initializer !== undefined && isIdentifier(bare(decl.initializer));
   const message = named
     ? capturedSecondName(name)
     : `"${name}" is an array that this function makes, and a function inside this one ` +
@@ -197,17 +210,17 @@ export function refuseCapturedRuntimeArray(
   return true;
 }
 
-function localFunctionUses(n: ts.Node, region: ts.Node): boolean {
+function localFunctionUses(n: Node, region: Node): boolean {
   let inFunction = false;
   for (let at = n.parent; at !== undefined && at !== region; at = at.parent) {
-    if (ts.isTypeNode(at) || ts.isClassLike(at)) return false;
-    if (ts.isFunctionLike(at)) inFunction = true;
+    if (isTypeNode(at) || isClassLikeDeclaration(at)) return false;
+    if (isFunctionLike(at)) inFunction = true;
   }
   return inFunction;
 }
 
-function functionBetween(n: ts.Node, region: ts.Node): boolean {
+function functionBetween(n: Node, region: Node): boolean {
   for (let at = n.parent; at !== undefined && at !== region; at = at.parent)
-    if (ts.isFunctionLike(at)) return true;
+    if (isFunctionLike(at)) return true;
   return false;
 }

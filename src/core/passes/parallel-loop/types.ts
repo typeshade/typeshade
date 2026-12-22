@@ -15,6 +15,18 @@ export type LoopRefusal =
       readonly name: string;
       readonly at?: SourceSpan | undefined;
     }
+  | {
+      readonly rule: 'R3';
+      readonly why: 'matrix-scale';
+      readonly name: string;
+      readonly at?: SourceSpan | undefined;
+    }
+  | {
+      readonly rule: 'R3';
+      readonly why: 'matrix-product';
+      readonly name: string;
+      readonly at?: SourceSpan | undefined;
+    }
   /** `target` is an element two iterations can share. */
   | {
       readonly rule: 'R3';
@@ -177,6 +189,7 @@ export interface Write {
   readonly target: Expr;
   readonly root: string;
   readonly combine?: { readonly op: LoopReduction['op']; readonly with: Expr };
+  readonly ordered?: 'matrix-product' | 'matrix-scale';
   readonly atomic?: string;
   readonly texel?: Expr | undefined;
   readonly push?: true;

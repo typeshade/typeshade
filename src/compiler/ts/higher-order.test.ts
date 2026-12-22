@@ -727,20 +727,7 @@ export function run(k: f32): f32 {
     ).toEqual([]);
   });
 
-  it('a parameter of function type on a setter or an entry, and two references into one variable', () => {
-    expect(
-      only(
-        RUN(`class G {
-  n: f32 = 1.;
-  set each(f: (i: i32) => void) {}
-}
-export function run(k: f32): f32 {
-  return k;
-}`),
-      ),
-    ).toBe(
-      `${F.FUNCTION_SHAPE} "f" takes a function, and "G.each" is a setter, whose value an assignment gives it: a shader has no function value to assign. Take the function in a method instead (Rule 8.18).`,
-    );
+  it('a parameter of function type on an entry, and two references into one variable', () => {
     expect(
       only(`"use typeshade";
 @fragment

@@ -1,4 +1,6 @@
-import type ts from 'typescript';
+import type { SourceFile } from 'typescript/ast';
+import type { Checker, Program } from 'typescript/sync';
+import type { OpenProject } from '../../src/compiler/ts/program/open-project.js';
 
 export type SignalName = 'layer' | 'breadth' | 'home' | 'cohesion' | 'ownership';
 
@@ -22,14 +24,15 @@ export interface Finding {
 
 export interface ShapeContext {
   root: string;
-  program: ts.Program;
-  checker: ts.TypeChecker;
-  analysed: readonly ts.SourceFile[];
-  all: readonly ts.SourceFile[];
-  product: readonly ts.SourceFile[];
+  open: OpenProject;
+  program: Program;
+  checker: Checker;
+  analysed: readonly SourceFile[];
+  all: readonly SourceFile[];
+  product: readonly SourceFile[];
   wanted: ReadonlySet<string> | undefined;
   unmatched: readonly string[];
-  rel(sf: ts.SourceFile): string;
+  rel(sf: SourceFile): string;
   skipped: Readonly<Record<string, number>>;
 }
 

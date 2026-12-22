@@ -13,7 +13,7 @@
 // interleaved repetitions and prints the spread, so the number it gives is one that survives
 // being looked at twice.
 //
-//   bun scripts/bench-stepping.ts
+//   bun run bench:stepping
 //
 // Interleaved, not one backend after the other: a machine under changing load otherwise
 // attributes its own drift to whichever backend ran during the slow patch.

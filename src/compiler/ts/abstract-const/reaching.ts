@@ -1,93 +1,123 @@
-import ts from 'typescript';
+import { NodeFlags, SyntaxKind } from 'typescript/ast';
+import type {
+  Expression,
+  FunctionLikeDeclaration,
+  Identifier,
+  Node,
+  ParameterDeclaration,
+  VariableDeclaration,
+} from 'typescript/ast';
+import {
+  isBinaryExpression,
+  isBlock,
+  isCallExpression,
+  isClassDeclaration,
+  isDoStatement,
+  isEmptyStatement,
+  isExpressionStatement,
+  isFunctionDeclaration,
+  isFunctionLike,
+  isIdentifier,
+  isIfStatement,
+  isInterfaceDeclaration,
+  isIterationStatement,
+  isParenthesizedExpression,
+  isPostfixUnaryExpression,
+  isPrefixUnaryExpression,
+  isReturnStatement,
+  isTypeAliasDeclaration,
+  isVariableDeclaration,
+  isVariableStatement,
+} from 'typescript/ast/is';
 import type { Reading } from './reading.js';
+import { nodeRunTable } from '../source-file/run-state.js';
 
 export interface FlowSources {
-  storeSites(d: ts.VariableDeclaration): readonly ts.Node[];
-  declarationOf(id: ts.Identifier): ts.Node | undefined;
-  keySites(d: ts.VariableDeclaration, key: string): ReadonlySet<ts.Node> | undefined;
+  storeSites(d: VariableDeclaration): readonly Node[];
+  declarationOf(id: Identifier): Node | undefined;
+  keySites(d: VariableDeclaration, key: string): ReadonlySet<Node> | undefined;
 }
 
-export type JointStores = readonly (readonly (ts.Node | undefined)[])[];
+export type JointStores = readonly (readonly (Node | undefined)[])[];
 
 class Unsupported extends Error {}
 
-const isStatementNode = (n: ts.Node): boolean =>
-  ts.isBlock(n) ||
-  (n.kind >= ts.SyntaxKind.FirstStatement && n.kind <= ts.SyntaxKind.LastStatement);
+const isStatementNode = (n: Node): boolean =>
+  isBlock(n) || (n.kind >= SyntaxKind.FirstStatement && n.kind <= SyntaxKind.LastStatement);
 
-const isAssignment = (k: ts.SyntaxKind): boolean =>
-  k >= ts.SyntaxKind.FirstAssignment && k <= ts.SyntaxKind.LastAssignment;
+const isAssignment = (k: SyntaxKind): boolean =>
+  k >= SyntaxKind.FirstAssignment && k <= SyntaxKind.LastAssignment;
 
-export function statementOf(node: ts.Node): ts.Node | undefined {
-  for (let n: ts.Node | undefined = node; n !== undefined; n = n.parent) {
-    if (isStatementNode(n) && !ts.isBlock(n)) return n;
+export function statementOf(node: Node): Node | undefined {
+  for (let n: Node | undefined = node; n !== undefined; n = n.parent) {
+    if (isStatementNode(n) && !isBlock(n)) return n;
   }
   return undefined;
 }
 
-function storeOf(s: ts.Node): { site: ts.Node; id: ts.Identifier }[] {
-  if (ts.isVariableStatement(s)) {
+function storeOf(s: Node): { site: Node; id: Identifier }[] {
+  if (isVariableStatement(s)) {
     return s.declarationList.declarations.flatMap((d) =>
-      ts.isIdentifier(d.name) && d.initializer !== undefined ? [{ site: d, id: d.name }] : [],
+      isIdentifier(d.name) && d.initializer !== undefined ? [{ site: d, id: d.name }] : [],
     );
   }
-  if (!ts.isExpressionStatement(s)) return [];
+  if (!isExpressionStatement(s)) return [];
   let e = s.expression;
-  while (ts.isParenthesizedExpression(e)) e = e.expression;
-  let target: ts.Expression | undefined;
-  if (ts.isBinaryExpression(e) && isAssignment(e.operatorToken.kind)) target = e.left;
+  while (isParenthesizedExpression(e)) e = e.expression;
+  let target: Expression | undefined;
+  if (isBinaryExpression(e) && isAssignment(e.operatorToken.kind)) target = e.left;
   else if (
-    (ts.isPrefixUnaryExpression(e) || ts.isPostfixUnaryExpression(e)) &&
-    (e.operator === ts.SyntaxKind.PlusPlusToken || e.operator === ts.SyntaxKind.MinusMinusToken)
+    (isPrefixUnaryExpression(e) || isPostfixUnaryExpression(e)) &&
+    (e.operator === SyntaxKind.PlusPlusToken || e.operator === SyntaxKind.MinusMinusToken)
   ) {
     target = e.operand;
   }
-  while (target !== undefined && ts.isParenthesizedExpression(target)) target = target.expression;
-  return target !== undefined && ts.isIdentifier(target) ? [{ site: e, id: target }] : [];
+  while (target !== undefined && isParenthesizedExpression(target)) target = target.expression;
+  return target !== undefined && isIdentifier(target) ? [{ site: e, id: target }] : [];
 }
 
-function functionOf(n: ts.Node): ts.Node | undefined {
-  for (let p: ts.Node | undefined = n.parent; p !== undefined; p = p.parent) {
-    if (ts.isFunctionLike(p)) return p;
+function functionOf(n: Node): Node | undefined {
+  for (let p: Node | undefined = n.parent; p !== undefined; p = p.parent) {
+    if (isFunctionLike(p)) return p;
   }
   return undefined;
 }
 
-const cache = new WeakMap<ts.Node, Map<string, JointStores | undefined>>();
-const pairSites = new WeakMap<ts.Node, boolean>();
+const cache = nodeRunTable<Node, Map<string, JointStores | undefined>>();
+const pairSites = nodeRunTable<Node, boolean>();
 
-const isTrackedLet = (d: ts.Node): d is ts.VariableDeclaration =>
-  ts.isVariableDeclaration(d) &&
-  (d.parent.flags & ts.NodeFlags.Let) !== 0 &&
-  ts.isVariableStatement(d.parent.parent);
+const isTrackedLet = (d: Node): d is VariableDeclaration =>
+  isVariableDeclaration(d) &&
+  (d.parent.flags & NodeFlags.Let) !== 0 &&
+  isVariableStatement(d.parent.parent);
 
-function hasPairSite(fn: ts.Node, src: FlowSources): boolean {
+function hasPairSite(fn: Node, src: FlowSources): boolean {
   const known = pairSites.get(fn);
   if (known !== undefined) return known;
-  const declarationsIn = (e: ts.Node): ts.Node[] => {
-    const out = new Set<ts.Node>();
-    const visit = (n: ts.Node): void => {
-      const d = ts.isIdentifier(n) ? src.declarationOf(n) : undefined;
+  const declarationsIn = (e: Node): Node[] => {
+    const out = new Set<Node>();
+    const visit = (n: Node): void => {
+      const d = isIdentifier(n) ? src.declarationOf(n) : undefined;
       if (d !== undefined && isTrackedLet(d)) out.add(d);
-      ts.forEachChild(n, visit);
+      n.forEachChild(visit);
     };
     visit(e);
     return [...out];
   };
   let found = false;
-  const visit = (n: ts.Node): void => {
+  const visit = (n: Node): void => {
     if (found) return;
     const operands =
-      ts.isBinaryExpression(n) && !isAssignment(n.operatorToken.kind)
+      isBinaryExpression(n) && !isAssignment(n.operatorToken.kind)
         ? [n.left, n.right]
-        : ts.isCallExpression(n)
+        : isCallExpression(n)
           ? [...n.arguments]
           : [];
     const sets = operands.map(declarationsIn);
     found = sets.some((a, i) =>
       sets.slice(i + 1).some((b) => a.some((x) => b.some((y) => x !== y))),
     );
-    if (!found) ts.forEachChild(n, visit);
+    if (!found) n.forEachChild(visit);
   };
   visit(fn);
   pairSites.set(fn, found);
@@ -95,8 +125,8 @@ function hasPairSite(fn: ts.Node, src: FlowSources): boolean {
 }
 
 export function jointStoresAt(
-  decls: readonly ts.VariableDeclaration[],
-  at: ts.Node,
+  decls: readonly VariableDeclaration[],
+  at: Node,
   src: FlowSources,
 ): JointStores | undefined {
   const first = decls[0];
@@ -108,8 +138,8 @@ export function jointStoresAt(
     !decls.every(
       (d) =>
         functionOf(d) === fn &&
-        (d.parent.flags & ts.NodeFlags.Let) !== 0 &&
-        ts.isVariableStatement(d.parent.parent),
+        (d.parent.flags & NodeFlags.Let) !== 0 &&
+        isVariableStatement(d.parent.parent),
     )
   ) {
     return undefined;
@@ -123,17 +153,17 @@ export function jointStoresAt(
   return result;
 }
 
-type Entry = readonly (ts.Node | undefined)[];
+type Entry = readonly (Node | undefined)[];
 
 function walk(
-  decls: readonly ts.VariableDeclaration[],
-  fn: ts.Node,
-  target: ts.Node,
+  decls: readonly VariableDeclaration[],
+  fn: Node,
+  target: Node,
   src: FlowSources,
 ): JointStores | undefined {
-  const body = (fn as ts.FunctionLikeDeclaration).body;
-  if (body === undefined || !ts.isBlock(body)) return undefined;
-  const visited = new Set<ts.Node>();
+  const body = (fn as FunctionLikeDeclaration).body;
+  if (body === undefined || !isBlock(body)) return undefined;
+  const visited = new Set<Node>();
   let recorded: Map<string, Entry> | undefined;
   const keyOf = (e: Entry): string => e.map((n) => (n === undefined ? '-' : n.pos)).join(',');
   const union = (...sets: readonly Map<string, Entry>[]): Map<string, Entry> => {
@@ -155,10 +185,10 @@ function walk(
       head = next;
     }
   };
-  const exec = (s: ts.Node, ins: Map<string, Entry>): Map<string, Entry> => {
+  const exec = (s: Node, ins: Map<string, Entry>): Map<string, Entry> => {
     if (s === target) record(ins);
-    if (ts.isBlock(s)) return s.statements.reduce((cur, c) => exec(c, cur), ins);
-    if (ts.isVariableStatement(s) || ts.isExpressionStatement(s)) {
+    if (isBlock(s)) return s.statements.reduce((cur, c) => exec(c, cur), ins);
+    if (isVariableStatement(s) || isExpressionStatement(s)) {
       let cur = ins;
       for (const { site, id } of storeOf(s)) {
         const i = decls.findIndex((d) => src.declarationOf(id) === d);
@@ -174,29 +204,29 @@ function walk(
       }
       return cur;
     }
-    if (ts.isIfStatement(s)) {
+    if (isIfStatement(s)) {
       const out = [exec(s.thenStatement, ins)];
       out.push(s.elseStatement === undefined ? ins : exec(s.elseStatement, ins));
       return union(...out);
     }
-    if (ts.isIterationStatement(s, false) && !ts.isDoStatement(s)) {
+    if (isIterationStatement(s, false) && !isDoStatement(s)) {
       const head = loop(ins, (h) => exec(s.statement, h));
       if (s === target) record(head);
       return head;
     }
-    if (ts.isDoStatement(s)) {
+    if (isDoStatement(s)) {
       const out = loop(ins, (h) => exec(s.statement, h));
       const last = exec(s.statement, out);
       if (s === target) record(out);
       return last;
     }
-    if (ts.isReturnStatement(s)) return new Map();
+    if (isReturnStatement(s)) return new Map();
     if (
-      ts.isEmptyStatement(s) ||
-      ts.isFunctionDeclaration(s) ||
-      ts.isClassDeclaration(s) ||
-      ts.isTypeAliasDeclaration(s) ||
-      ts.isInterfaceDeclaration(s)
+      isEmptyStatement(s) ||
+      isFunctionDeclaration(s) ||
+      isClassDeclaration(s) ||
+      isTypeAliasDeclaration(s) ||
+      isInterfaceDeclaration(s)
     ) {
       return ins;
     }
@@ -216,10 +246,10 @@ function walk(
   return [...(recorded as Map<string, Entry>).values()];
 }
 
-export function coexist(a: Reading, b: Reading, at: ts.Node, src: FlowSources): boolean {
+export function coexist(a: Reading, b: Reading, at: Node, src: FlowSources): boolean {
   for (const [da, ka] of a.picks) {
     for (const [db, kb] of b.picks) {
-      if (da === db || !ts.isVariableDeclaration(da) || !ts.isVariableDeclaration(db)) continue;
+      if (da === db || !isVariableDeclaration(da) || !isVariableDeclaration(db)) continue;
       const [sa, sb] = [src.keySites(da, ka), src.keySites(db, kb)];
       if (sa === undefined || sb === undefined) continue;
       const joint = jointStoresAt([da, db], at, src);
@@ -234,30 +264,28 @@ export function coexist(a: Reading, b: Reading, at: ts.Node, src: FlowSources): 
   return true;
 }
 
-function feedOf(at: ts.Node, statement: ts.Node): 'copy' | 'self' | undefined {
-  let n: ts.Node = at;
-  while (ts.isParenthesizedExpression(n.parent)) n = n.parent;
+function feedOf(at: Node, statement: Node): 'copy' | 'self' | undefined {
+  let n: Node = at;
+  while (isParenthesizedExpression(n.parent)) n = n.parent;
   const p = n.parent;
   if (storeOf(statement).length === 0) return undefined;
   if (
-    (ts.isVariableDeclaration(p) && p.initializer === n) ||
-    (ts.isBinaryExpression(p) &&
-      p.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
-      p.right === n)
+    (isVariableDeclaration(p) && p.initializer === n) ||
+    (isBinaryExpression(p) && p.operatorToken.kind === SyntaxKind.EqualsToken && p.right === n)
   ) {
     return 'copy';
   }
   const self =
-    (ts.isBinaryExpression(p) && isAssignment(p.operatorToken.kind) && p.left === n) ||
-    ((ts.isPrefixUnaryExpression(p) || ts.isPostfixUnaryExpression(p)) &&
-      (p.operator === ts.SyntaxKind.PlusPlusToken || p.operator === ts.SyntaxKind.MinusMinusToken));
+    (isBinaryExpression(p) && isAssignment(p.operatorToken.kind) && p.left === n) ||
+    ((isPrefixUnaryExpression(p) || isPostfixUnaryExpression(p)) &&
+      (p.operator === SyntaxKind.PlusPlusToken || p.operator === SyntaxKind.MinusMinusToken));
   return self ? 'self' : undefined;
 }
 
 export function reachingReadings(
   xs: Reading[],
-  d: ts.VariableDeclaration,
-  at: ts.Node,
+  d: VariableDeclaration,
+  at: Node,
   src: FlowSources,
 ): Reading[] {
   const statement = statementOf(at);
@@ -277,22 +305,22 @@ export function reachingReadings(
 }
 
 export function pickedAt(
-  sites: Map<ts.Node, Map<string, Set<ts.Node>>>,
-  d: ts.VariableDeclaration | ts.ParameterDeclaration,
-  at: ts.Node,
+  sites: Map<Node, Map<string, Set<Node>>>,
+  d: VariableDeclaration | ParameterDeclaration,
+  at: Node,
   x: Reading,
   key: string,
 ): Reading {
-  const byKey = sites.get(d) ?? new Map<string, Set<ts.Node>>();
+  const byKey = sites.get(d) ?? new Map<string, Set<Node>>();
   sites.set(d, byKey);
   byKey.set(key, (byKey.get(key) ?? new Set()).add(at));
   return { ...x, picks: [[d, key]] };
 }
 
 export const flowSourcesOf = (
-  stores: (d: ts.VariableDeclaration) => readonly { readonly at: ts.Node }[],
-  declarationOf: (id: ts.Identifier) => ts.Node | undefined,
-  sites: ReadonlyMap<ts.Node, ReadonlyMap<string, ReadonlySet<ts.Node>>>,
+  stores: (d: VariableDeclaration) => readonly { readonly at: Node }[],
+  declarationOf: (id: Identifier) => Node | undefined,
+  sites: ReadonlyMap<Node, ReadonlyMap<string, ReadonlySet<Node>>>,
 ): FlowSources => ({
   storeSites: (d) => stores(d).map((s) => s.at),
   declarationOf,

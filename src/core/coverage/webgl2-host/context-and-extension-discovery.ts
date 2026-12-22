@@ -4,7 +4,7 @@ export const CONTEXT_AND_EXTENSION_DISCOVERY_ROWS: readonly Row[] = [
   {
     table: 'D',
     kind: 'WebGL2 capability',
-    name: 'Context creation and attributes: alpha, depth, stencil, antialias, premultipliedAlpha, powerPreference, failIfMajorPerformanceCaveat, desynchronized, getContextAttributes',
+    name: 'Context creation and attributes: alpha, depth, stencil, antialias, premultipliedAlpha, powerPreference, failIfMajorPerformanceCaveat, desynchronized, xrCompatible, getContextAttributes',
     covers: [
       'webgl:WebGLContextAttributes.alpha',
       'webgl:WebGLContextAttributes.antialias',
@@ -14,6 +14,7 @@ export const CONTEXT_AND_EXTENSION_DISCOVERY_ROWS: readonly Row[] = [
       'webgl:WebGLContextAttributes.powerPreference',
       'webgl:WebGLContextAttributes.premultipliedAlpha',
       'webgl:WebGLContextAttributes.stencil',
+      'webgl:WebGLContextAttributes.xrCompatible',
       'webgl:WebGLRenderingContextBase.getContextAttributes',
     ],
     evidence:
