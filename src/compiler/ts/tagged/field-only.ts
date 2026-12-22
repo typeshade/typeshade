@@ -8,7 +8,8 @@ const names = (id: ts.Identifier): boolean => {
   const parent = id.parent;
   if (ts.isPropertyAccessExpression(parent)) return parent.expression === id;
   if (ts.isPropertyAssignment(parent)) return parent.initializer === id;
-  return !(ts.isTypeReferenceNode(parent) || ts.isPropertyDeclaration(parent));
+  if (ts.isPropertyDeclaration(parent)) return parent.name !== id;
+  return !ts.isTypeReferenceNode(parent);
 };
 
 const functionOf = (decl: ts.Node | undefined): ts.FunctionLikeDeclaration | undefined => {
@@ -76,15 +77,21 @@ const namesClass = (type: ts.TypeNode | undefined): boolean => {
     .statements.some((st) => ts.isInterfaceDeclaration(st) && st.name.text === typeName.text);
 };
 
+function makesClass(value: ts.Expression): boolean {
+  if (!ts.isNewExpression(value) || !ts.isIdentifier(value.expression)) return false;
+  const found = declarationOf(value.expression);
+  return found !== undefined && ts.isClassDeclaration(found);
+}
+
 function isObject(receiver: ts.Expression): boolean {
   if (ts.isParenthesizedExpression(receiver)) return isObject(receiver.expression);
-  if (receiver.kind === ts.SyntaxKind.ThisKeyword || ts.isNewExpression(receiver)) return true;
+  if (receiver.kind === ts.SyntaxKind.ThisKeyword || makesClass(receiver)) return true;
   if (!ts.isIdentifier(receiver)) return false;
   const found = declarationOf(receiver);
   if (found === undefined || !(ts.isVariableDeclaration(found) || ts.isParameter(found)))
     return false;
   if (found.type !== undefined) return namesClass(found.type);
-  return found.initializer !== undefined && ts.isNewExpression(found.initializer);
+  return found.initializer !== undefined && makesClass(found.initializer);
 }
 
 function calleesOf(called: ts.Expression): readonly ts.FunctionLikeDeclaration[] {

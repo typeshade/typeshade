@@ -276,7 +276,7 @@ describe('a class that a binding holds stays plain while no lost class is asked 
     bothRefuse(
       program(HELD + functions, 'n(new D())'),
       'TS8002',
-      '"C" is held by the binding "u", and a value of a class with subclasses carries a tag and the fields of each subclass, which have no host layout. "C" has a tag here because a value typed "B" becomes a "C", and a call or a test then asks for its class. Keep that value typed "B", also in the parameter it is passed to.',
+      '"C" is held by the binding "u", and a value of a class with subclasses carries a tag and the fields of each subclass, which have no host layout. "C" has a tag here because a value typed "B" becomes a "C", and a call or a test then asks for its class. Keep that value typed "B" in the parameter, the field or the list that takes it, or pass or store the field that you read in its place.',
     );
   });
 });
@@ -333,7 +333,7 @@ describe('a value that only has its fields read is followed through (Rule 8.9)',
     bothRefuse(
       program(STORED + functions, twice),
       'TS8002',
-      '"B" is held by the binding "s", and a value of a class with subclasses carries a tag and the fields of each subclass, which have no host layout. "B" has a tag here because a value typed "C" becomes a "B", and a call or a test then asks for its class. Keep that value typed "C", also in the parameter it is passed to.',
+      '"B" is held by the binding "s", and a value of a class with subclasses carries a tag and the fields of each subclass, which have no host layout. "B" has a tag here because a value typed "C" becomes a "B", and a call or a test then asks for its class. Keep that value typed "C" in the parameter, the field or the list that takes it, or pass or store the field that you read in its place.',
     );
   });
 
@@ -364,6 +364,35 @@ ${functions}`,
     );
     expect(valuesAt(source)).toEqual([218, 218, 218]);
   });
+
+  it.each([
+    [
+      'a struct field',
+      'interface H { b: B }\nfunction j(c: C): f32 { const h: H = { b: c }; return h.b.v + c.q(); }',
+      'interface H { b: C }\nfunction j(c: C): f32 { const h: H = { b: c }; return h.b.v + c.q(); }',
+      'interface H { b: f32 }\nfunction j(c: C): f32 { const h: H = { b: c.v }; return h.b + c.q(); }',
+    ],
+    [
+      'a list',
+      'function j(c: C): f32 { const xs: array<B, 1> = [c]; return xs[0].v + c.q(); }',
+      'function j(c: C): f32 { const xs: array<C, 1> = [c]; return xs[0].v + c.q(); }',
+      'function j(c: C): f32 { const xs: array<f32, 2> = [c.v, new B().v]; return xs[0] + c.q(); }',
+    ],
+  ])(
+    '%s that holds the value is refused, and both edits compile (issue 2764)',
+    (_, held, ...edits) => {
+      bothRefuse(
+        program(STORED + held, twice),
+        'TS8002',
+        '"B" is held by the binding "s", and a value of a class with subclasses carries a tag and the fields of each subclass, which have no host layout. "B" has a tag here because a value typed "C" becomes a "B", and a call or a test then asks for its class. Keep that value typed "C" in the parameter, the field or the list that takes it, or pass or store the field that you read in its place.',
+      );
+      for (const edit of edits) {
+        const source = program(STORED + edit, twice);
+        expect(typeScriptValue(withoutBinding(source))).toBe(210);
+        expect(valuesAt(source)).toEqual([210, 210, 210]);
+      }
+    },
+  );
 
   it('a new object has its own class, whatever a value of its type can hold', () => {
     const source = program(

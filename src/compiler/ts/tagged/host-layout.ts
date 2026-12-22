@@ -55,7 +55,8 @@ export function refuseTaggedHostLayouts(
         ? `Use one concrete class, or a struct with a kind field.`
         : `"${base}" has a tag here because a value typed "${classOfStruct(before).written}" ` +
           `becomes a "${base}", and a call or a test then asks for its class. Keep that value ` +
-          `typed "${classOfStruct(before).written}", also in the parameter it is passed to.`;
+          `typed "${classOfStruct(before).written}" in the parameter, the field or the list that ` +
+          `takes it, or pass or store the field that you read in its place.`;
     (result.diagnostics as TsCompilerDiagnostic[]).push(
       makeDiagnostic(
         sourceFile,
