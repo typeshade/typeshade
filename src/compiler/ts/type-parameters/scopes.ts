@@ -22,20 +22,22 @@ const isFunctionScope = (n: ts.Node): boolean =>
 const above = (n: ts.Node, holds: (n: ts.Node) => boolean): ts.Node =>
   ts.findAncestor(n.parent, holds) ?? n.getSourceFile();
 
+const bodyOf = (scope: ts.Node): ts.Node => {
+  const { body } = scope as { readonly body?: ts.Node };
+  return body !== undefined && ts.isFunctionLike(scope) ? body : scope;
+};
+
 function scopeOfVariable(d: ts.VariableDeclaration): ts.Node {
   if (ts.isCatchClause(d.parent)) return d.parent;
   if ((ts.getCombinedNodeFlags(d) & ts.NodeFlags.BlockScoped) === 0)
-    return above(d, isFunctionScope);
+    return bodyOf(above(d, isFunctionScope));
   const holder = d.parent.parent;
   return ts.isVariableStatement(holder) ? above(holder, isBlockScope) : holder;
 }
 
-const withParameters = (scope: ts.Node): ts.Node =>
-  ts.isBlock(scope) && ts.isFunctionLike(scope.parent) ? scope.parent : scope;
-
 function scopeOfBinding(name: ts.Node): ts.Node {
   const holder = ts.findAncestor(name, (n) => ts.isParameter(n) || ts.isVariableDeclaration(n))!;
-  return ts.isVariableDeclaration(holder) ? withParameters(scopeOfVariable(holder)) : holder.parent;
+  return ts.isVariableDeclaration(holder) ? scopeOfVariable(holder) : holder.parent;
 }
 
 function declaredBy(n: ts.Node): (Declared & { readonly name: ts.Node }) | undefined {
@@ -48,14 +50,7 @@ function declaredBy(n: ts.Node): (Declared & { readonly name: ts.Node }) | undef
   if (ts.isInterfaceDeclaration(n) || ts.isTypeAliasDeclaration(n))
     return { node: n, name: n.name, scope: above(n, isBlockScope), spaces: ['type'] };
   if (ts.isFunctionDeclaration(n))
-    return (
-      n.name && {
-        node: n,
-        name: n.name,
-        scope: withParameters(above(n, isBlockScope)),
-        spaces: ['value'],
-      }
-    );
+    return n.name && { node: n, name: n.name, scope: above(n, isBlockScope), spaces: ['value'] };
   const both =
     ts.isClassDeclaration(n) ||
     ts.isEnumDeclaration(n) ||
@@ -92,8 +87,15 @@ export function declarationAt(
 ): ts.Node | 'unclear' | undefined {
   const declared = (scopes.get(name) ?? []).filter((d) => d.spaces.includes(space));
   if (declared.length === 0) return undefined;
+  let isOutside = false;
   for (let n: ts.Node | undefined = at.parent; n !== undefined; n = n.parent) {
-    const here = declared.filter((d) => d.scope === n);
+    if (ts.isDecorator(n) || ts.isComputedPropertyName(n)) isOutside = true;
+    if (isOutside) {
+      if (ts.isFunctionLike(n) || ts.isClassElement(n)) isOutside = false;
+      continue;
+    }
+    const isBody = space === 'value' && ts.isBlock(n) && ts.isFunctionLike(n.parent);
+    const here = declared.filter((d) => d.scope === n || (isBody && d.scope === n!.parent));
     if (here.length === 1) return here[0]!.node;
     if (here.length > 1 || ts.isModuleBlock(n)) return 'unclear';
   }

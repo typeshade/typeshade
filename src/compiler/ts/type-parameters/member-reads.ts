@@ -1,5 +1,7 @@
 import ts from 'typescript';
 import { declarationAt, type Scopes } from './scopes.js';
+import { SUPPORTED_TYPE_NAMES } from '../type-map.js';
+import { isKnownIntrinsic } from '../../../core/intrinsics.js';
 import { testedNames, THIS } from './narrowing.js';
 
 interface Name {
@@ -47,7 +49,11 @@ function classOfThis(at: ts.Node): ts.ClassLikeDeclaration | undefined {
 }
 
 function fieldOf(owner: ts.ClassLikeDeclaration, name: string): ts.TypeNode | undefined {
-  const fields = owner.members.filter((m) => m.name !== undefined && m.name.getText() === name);
+  const fields = owner.members.filter(
+    (m) =>
+      m.name?.getText() === name &&
+      (ts.getCombinedModifierFlags(m) & ts.ModifierFlags.Static) === 0,
+  );
   const parameters = owner.members
     .filter(ts.isConstructorDeclaration)
     .flatMap((c) => c.parameters.filter((p) => ts.isParameterPropertyDeclaration(p, c)))
@@ -144,10 +150,14 @@ export function memberReadsIn(sourceFile: ts.SourceFile, scopes: Scopes): readon
   return out;
 }
 
+const CONVERSIONS: ReadonlySet<string> = new Set(SUPPORTED_TYPE_NAMES);
+
 export function narrowedIn(scopes: Scopes): (of: Typed) => boolean {
   const tested = new Map<ts.Node, ReadonlySet<string>>();
   const isAmbient = (callee: ts.Expression): boolean =>
-    ts.isIdentifier(callee) && declarationAt(scopes, callee.text, callee, 'value') === undefined;
+    ts.isIdentifier(callee) &&
+    !scopes.has(callee.text) &&
+    (isKnownIntrinsic(callee.text) || CONVERSIONS.has(callee.text));
   const isTested = ({ name, within }: Name): boolean => {
     const known = tested.get(within) ?? testedNames(within, isAmbient);
     tested.set(within, known);

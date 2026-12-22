@@ -51,6 +51,7 @@ export function typeParameterMistakes(
   const parameters = typeParametersIn(sourceFile);
   if (parameters.length === 0) return [];
   const scopes = scopesOf(sourceFile);
+  if (scopes.has('Object')) return [];
   const constraints = constraintsIn(scopes, trustsImports);
   const { leadsTo, isCircular } = constraints;
   const reads = readsIn(sourceFile, scopes, constraints);

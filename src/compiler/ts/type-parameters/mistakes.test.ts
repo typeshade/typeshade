@@ -110,6 +110,15 @@ export function h(x: f32): f32 { const a: array<A, 2> = [new A(x), new A(x)]; re
     expect(editor).toEqual(compiler);
   });
 
+  it('judges no read after a guard that another file of the program may declare', () => {
+    const { compiler } = bothHalves(`${USE}${A}export {};
+declare global { function isB(x: unknown): x is A; }
+export function f<Q>(q: Q): f32 { if (isB(q)) { return q.v; } return 0.; }
+export function g<Q>(q: Q): f32 { if (isElsewhere(q)) { return q.v; } return 0.; }
+`);
+    expect(compiler.filter((line) => line.includes('has no constraint'))).toEqual([]);
+  });
+
   it('writes no field whose type it cannot tell, and no default that does not fit', () => {
     const read = (parameter: string, body: string): string =>
       `${USE}${A}export function g<${parameter}>(q: Q): f32 { return ${body}; }\n`;
