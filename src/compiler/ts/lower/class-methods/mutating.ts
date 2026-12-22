@@ -15,6 +15,7 @@ import {
   memberFunctionOf,
 } from '../class-access/checks.js';
 import { pushDiag } from './push-diag.js';
+import { checkPlaceWritable } from '../statement/writable.js';
 import { copiesByWidth, lowerWidthArguments } from './width-arguments.js';
 import type { ClassFunction } from './model.js';
 import { unparen, declaringClassOf } from './model.js';
@@ -91,7 +92,10 @@ export function mutatingReceiver(
 ): Expr | undefined {
   const bare = unparen(obj);
   const alias = scope.chainAlias(bare);
-  if (alias !== undefined) return alias();
+  if (alias !== undefined) {
+    const place = alias();
+    return checkPlaceWritable(place, node, sourceFile, scope, diagnostics) ? place : undefined;
+  }
   if (ts.isIdentifier(bare)) {
     const found = scope.resolve(bare.text);
     const b = found === undefined ? undefined : writeRules(found);

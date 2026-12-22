@@ -1,0 +1,84 @@
+// Implements: Rule 8.8, Rule 8.25 (docs/language-design.md; traced in reqs/).
+import ts from 'typescript';
+import type { Expr, FuncDecl } from '../../../../core/ir/nodes.js';
+import type { TsCompilerDiagnostic } from '../../diagnostic.js';
+import type { LoweringScope } from '../../context.js';
+import { TS_CODES } from '../../codes.js';
+import { isNewObject, returnsItsParameter } from '../../new-object.js';
+import { functionNamed } from '../../object-reference/callback-writes.js';
+import { originsOf } from '../../object-reference/origins.js';
+import type { Method } from './loop-function.js';
+import { push } from './push.js';
+
+const EVERY_ELEMENT = new Set<Method>(['forEach', 'reduce', 'map']);
+
+export interface CallbackSite {
+  readonly receiver: ts.Expression;
+  readonly callback: ts.Expression;
+  readonly init: ts.Expression | undefined;
+  readonly shown: string;
+  readonly method: Method;
+  readonly kernelArray: boolean;
+}
+
+export function writtenReceiver(
+  captured: FuncDecl['params'],
+  own: FuncDecl['params'],
+  recv: Expr,
+  site: CallbackSite,
+  sourceFile: ts.SourceFile,
+  scope: LoweringScope,
+  diagnostics: TsCompilerDiagnostic[],
+): { readonly place: Expr | undefined } | undefined {
+  const through = captured.find((p) => p.mode === 'inout');
+  if (site.kernelArray && through !== undefined && !EVERY_ELEMENT.has(site.method))
+    return push(
+      diagnostics,
+      sourceFile,
+      site.callback,
+      `The function "${site.shown}" is handed writes "${through.name}", and on a kernel ` +
+        `function's array it runs for every element, where ECMAScript stops at the first that ` +
+        `decides. Write "${through.name}" in a forEach or a for loop instead.`,
+      TS_CODES.UNSUPPORTED,
+    );
+  const first = site.method === 'reduce' ? 1 : 0;
+  const text = site.receiver.getText(sourceFile);
+  const written = own.find((p) => p.mode === 'inout');
+  if (written === undefined) return { place: undefined };
+  const refuse = (why: string): undefined =>
+    push(
+      diagnostics,
+      sourceFile,
+      site.callback,
+      `"${site.callback.getText(sourceFile)}" writes its parameter "${written.name}", and ${why}, ` +
+        `which "${site.shown}" does not support yet (change 0142, stage 2). Write a for loop ` +
+        `that calls "${site.callback.getText(sourceFile)}".`,
+      TS_CODES.UNSUPPORTED,
+    );
+  if (first === 1 && own[0]?.mode === 'inout' && !ownAccumulator(site, sourceFile))
+    return refuse('the object it starts from may already have a name');
+  if (!own.slice(first).some((p) => p.mode === 'inout')) return { place: undefined };
+  if (site.kernelArray) return refuse(`"${text}" is an array of the host with no size`);
+  if (isNewObject(site.receiver, sourceFile, recv.type)) {
+    if (!scope.canHoist()) return refuse(`"${text}" is an array that no name holds`);
+    return { place: scope.hoistVar('_arg', recv) };
+  }
+  if (!isPlace(site.receiver) || originsOf(site.receiver, sourceFile).length === 0)
+    return refuse(`"${text}" may be an array that already has a name`);
+  const place = scope.lower.lvalue(site.receiver, sourceFile, scope, diagnostics, true);
+  return place === undefined ? undefined : { place };
+}
+
+function isPlace(e: ts.Expression): boolean {
+  if (ts.isParenthesizedExpression(e)) return isPlace(e.expression);
+  if (ts.isPropertyAccessExpression(e) || ts.isElementAccessExpression(e))
+    return isPlace(e.expression);
+  return ts.isIdentifier(e) || e.kind === ts.SyntaxKind.ThisKeyword;
+}
+
+function ownAccumulator(site: CallbackSite, sourceFile: ts.SourceFile): boolean {
+  const callback = site.callback;
+  if (site.init === undefined || !isNewObject(site.init, sourceFile)) return false;
+  const written = ts.isIdentifier(callback) ? functionNamed(callback) : undefined;
+  return written !== undefined && returnsItsParameter(written) === 0;
+}

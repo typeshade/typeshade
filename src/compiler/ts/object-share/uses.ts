@@ -1,8 +1,7 @@
 import ts from 'typescript';
-import { methodWritesThis } from '../object-reference.js';
-import { accessorMayWrite, takesThePlace } from '../object-reference/written.js';
+import { accessorMayWrite, objectsWrittenBy } from '../object-reference/written.js';
 import { Reader, isPropertyName, within } from '../source-types.js';
-import { ARRAY_MUTATORS, bare, fileFunction, writeTargets } from '../object-reference/places.js';
+import { bare, writeTargets } from '../object-reference/places.js';
 
 export type Fn = ts.FunctionLikeDeclaration;
 
@@ -64,17 +63,7 @@ export function objectWrittenAround(decl: ts.Node, sourceFile: ts.SourceFile): b
     if (within1 || n.getStart(sourceFile) >= decl.end || loops.some((l) => within(n, l))) {
       if (writeTargets(n).some(intoObject)) found = true;
       if (accessorReceiver(n, sourceFile) !== undefined) found = true;
-      if (ts.isCallExpression(n)) {
-        if (ts.isPropertyAccessExpression(n.expression)) {
-          const method = n.expression.name.text;
-          if (ARRAY_MUTATORS.has(method) || methodWritesThis(method, sourceFile)) found = true;
-        }
-        const callee = fileFunction(n, sourceFile);
-        n.arguments.forEach((a, i) => {
-          const q = callee?.parameters[i];
-          if (q !== undefined && takesThePlace(q, sourceFile) && reader.isObject(a)) found = true;
-        });
-      }
+      if (objectsWrittenBy(n, sourceFile).length > 0) found = true;
     }
     ts.forEachChild(n, (c) => visit(c, within1));
   };

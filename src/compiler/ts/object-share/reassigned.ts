@@ -1,5 +1,7 @@
 import ts from 'typescript';
 import { methodWritesThis } from '../object-reference.js';
+import { assignedBefore } from '../object-reference/assigned-before.js';
+import type { Declared } from '../object-reference/origins.js';
 import { objectWrites, takesThePlace } from '../object-reference/written.js';
 import { Reader, eachOwn, loopsAround, within } from '../source-types.js';
 import { type Fn, stepsOf, accessorReceiver, eachRunBy } from './uses.js';
@@ -9,6 +11,7 @@ export interface ReassignedObject {
   readonly node: ts.Node;
   readonly name: string;
   readonly array?: string;
+  readonly maybe?: true;
 }
 
 export function reassignedObjects(fn: Fn, sourceFile: ts.SourceFile): ReassignedObject[] {
@@ -19,16 +22,16 @@ export function reassignedObjects(fn: Fn, sourceFile: ts.SourceFile): Reassigned
   const body = fn.body;
   if (body === undefined) return out;
   const reader = new Reader(sourceFile);
-  const candidates: { name: string; scope: ts.Node }[] = [];
+  const candidates: { name: string; declared: Declared; scope: ts.Node }[] = [];
   for (const p of fn.parameters) {
     if (ts.isIdentifier(p.name) && writesAnObject(p.type, sourceFile))
-      candidates.push({ name: p.name.text, scope: body });
+      candidates.push({ name: p.name.text, declared: p, scope: body });
   }
   eachOwn(body, (n) => {
     if (ts.isForOfStatement(n) && ts.isVariableDeclarationList(n.initializer)) {
       const d = n.initializer.declarations[0];
       if (d !== undefined && ts.isIdentifier(d.name) && reader.isObject(d.name))
-        candidates.push({ name: d.name.text, scope: n.statement });
+        candidates.push({ name: d.name.text, declared: d, scope: n.statement });
     }
   });
   const rootNameOf = (e: ts.Expression): string | undefined => {
@@ -85,15 +88,19 @@ export function reassignedObjects(fn: Fn, sourceFile: ts.SourceFile): Reassigned
     if (replaced !== undefined)
       out.push({ node: replaced, name: d.name.text, array: n.expression.getText(sourceFile) });
   });
-  for (const { name, scope } of candidates) {
-    const w = objectWrites(name, scope, sourceFile);
+  for (const { name, declared, scope } of candidates) {
+    const w = objectWrites(name, declared, scope, sourceFile);
+    const reachesFirst = w.members.some((m) =>
+      m.reads.some((read) => !assignedBefore(read, w.wholeTargets, scope)),
+    );
     for (const whole of w.wholeAt) {
-      const before = w.memberAt.some(
-        (m) =>
-          m.getStart() < whole.getStart() ||
-          loopsAround(whole, scope).some((loop) => within(m, loop)),
+      const before = w.members.some(
+        ({ at }) =>
+          at.getStart() < whole.getStart() ||
+          loopsAround(whole, scope).some((loop) => within(at, loop)),
       );
       if (before) out.push({ node: whole, name });
+      else if (reachesFirst) out.push({ node: whole, name, maybe: true });
     }
   }
   return out;

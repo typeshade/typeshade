@@ -117,19 +117,3 @@ export function writeTargets(node: ts.Node): readonly ts.Expression[] {
   }
   return [];
 }
-
-export function declaresAgain(scope: ts.Node, name: string): boolean {
-  const named = (list: ts.VariableDeclarationList): boolean =>
-    list.declarations.some((d) => ts.isIdentifier(d.name) && d.name.text === name);
-  if (ts.isBlock(scope) || ts.isCaseClause(scope) || ts.isDefaultClause(scope)) {
-    return scope.statements.some((st) => ts.isVariableStatement(st) && named(st.declarationList));
-  }
-  if (ts.isForStatement(scope) || ts.isForOfStatement(scope) || ts.isForInStatement(scope)) {
-    const init = scope.initializer;
-    return init !== undefined && ts.isVariableDeclarationList(init) && named(init);
-  }
-  if (ts.isFunctionLike(scope)) {
-    return scope.parameters.some((q) => ts.isIdentifier(q.name) && q.name.text === name);
-  }
-  return false;
-}

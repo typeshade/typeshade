@@ -17,6 +17,7 @@ import { defineLoopElement } from '../for-of-element.js';
 import { isNewObject } from '../../new-object.js';
 import { bare, rootOf } from '../../object-reference/places.js';
 import { writeRules } from '../../binding-model.js';
+import { Reader } from '../../source-types.js';
 
 export function lowerForOf(
   node: ts.ForOfStatement,
@@ -166,11 +167,11 @@ function lowerForOfOver(
       mutable,
     });
     const read: Expr = { op: 'index', type: elemType, base: array, idx: i };
-    const through = objectWrites(decl.name.text, node.statement, sourceFile, node);
+    const through = objectWrites(decl.name.text, decl, node.statement, sourceFile);
     const inner = optionalInner(elemType);
     const held = inner ?? elemType;
     const object = held.kind === 'struct' || held.kind === 'array';
-    const names = object && inner === undefined && isPlace(array) && !through.whole;
+    const names = object && inner === undefined && isPlace(array) && through.wholeAt.length === 0;
     const arrayRoot = ((): string | undefined => {
       let at = array as Expr;
       while (at.op === 'member' || at.op === 'index') at = at.base;
@@ -179,9 +180,14 @@ function lowerForOfOver(
     if (
       object &&
       inner !== undefined &&
-      (through.member ||
+      (through.members.length > 0 ||
         (arrayRoot !== undefined &&
-          objectWrites(arrayRoot, node.statement, sourceFile, node).member))
+          objectWrites(
+            arrayRoot,
+            new Reader(sourceFile).declOf(arrayRoot, node),
+            node.statement,
+            sourceFile,
+          ).members.length > 0))
     ) {
       pushDiag(
         diagnostics,

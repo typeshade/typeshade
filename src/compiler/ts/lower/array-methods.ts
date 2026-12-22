@@ -20,6 +20,7 @@ import { bare, rootKey, pathRoot, rebase, pathKey } from './array-methods/captur
 import { KERNEL_LOOPS } from './array-methods/loop-limits.js';
 import { lowerValueMethod } from './array-methods/value-methods.js';
 import { loopFunction, type Method } from './array-methods/loop-function.js';
+import { writtenReceiver } from './array-methods/written-receiver.js';
 
 const METHODS: ReadonlyMap<string, string> = new Map([
   ['map', 'f'],
@@ -286,19 +287,16 @@ export function lowerArrayMethod(
     );
   }
 
-  if (kernelArray && method !== 'forEach' && method !== 'reduce' && method !== 'map') {
-    const through = f.params.slice(0, keys.length).find((p) => p.mode === 'inout');
-    if (through !== undefined)
-      return push(
-        diagnostics,
-        sourceFile,
-        args[0]!,
-        `The function "${shown}" is handed writes "${through.name}", and on a kernel function's ` +
-          `array it runs for every element, where ECMAScript stops at the first that decides. ` +
-          `Write "${through.name}" in a forEach or a for loop instead.`,
-        TS_CODES.UNSUPPORTED,
-      );
-  }
+  const receiver = writtenReceiver(
+    f.params.slice(0, keys.length),
+    f.params.slice(keys.length, keys.length + own),
+    recv,
+    { receiver: callee.expression, callback: fnNode, init, shown, method, kernelArray },
+    sourceFile,
+    scope,
+    diagnostics,
+  );
+  if (receiver === undefined) return undefined;
   const capParams = f.params.slice(0, keys.length).map((p) => ({ ...p }));
   const taken = new Set(capParams.map((p) => p.name));
   const fresh = (base: string): string => {
@@ -321,7 +319,7 @@ export function lowerArrayMethod(
   } else {
     const x = bare(callee.expression);
     const name = fresh(ts.isIdentifier(x) ? x.text : 'xs');
-    byValue = { name, arg: recv };
+    byValue = { name, arg: receiver.place ?? recv };
     arrayIn = { op: 'param', type: arrayType, name };
     reading = 'value';
   }
@@ -359,6 +357,7 @@ export function lowerArrayMethod(
     (name) =>
       loopFunction(name, method, f!, own, capParams, arrayIn, arrayType, {
         byValue: byValue?.name,
+        inout: receiver.place !== undefined,
         hoisted,
         initName,
         acc,

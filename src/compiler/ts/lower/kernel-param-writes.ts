@@ -18,8 +18,11 @@ export function refuseKernelParamWrites(
     if (node === undefined || !ts.isFunctionDeclaration(node) || node.body === undefined) continue;
     for (const p of f.params) {
       const hostArray = p.type.kind === 'array' && p.type.size === undefined;
-      if (p.mode !== 'inout' || hostArray || writes.get(f.name)?.has(p.name) !== true) continue;
-      for (const at of new Set(objectWrites(p.name, node.body, sourceFile).memberAt)) {
+      if (hostArray || writes.get(f.name)?.has(p.name) !== true) continue;
+      const declared = node.parameters.find(
+        (q) => ts.isIdentifier(q.name) && q.name.text === p.name,
+      );
+      for (const { at } of objectWrites(p.name, declared, node.body, sourceFile).members) {
         diagnostics.push(
           makeDiagnostic(
             sourceFile,

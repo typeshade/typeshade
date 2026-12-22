@@ -6,7 +6,9 @@ import { load } from '../../../testing/growing-load.js';
 const HEAD =
   '"use typeshade";\n' +
   'class In { w: f32 = 0.; }\n' +
-  'class Cell { v: f32 = 0.; inner: In = new In(); tick(): void { this.v += 1.; } }\n' +
+  'class Cell { v: f32 = 0.; inner: In = new In(); tick(): void { this.v += 1.; } ' +
+  'self(): Cell { return this; } }\n' +
+  'class Meter { v: f32 = 0.; tick(): f32 { return this.v; } }\n' +
   'function set(c: Cell): void { c.v = 3.; }\n' +
   'function setIn(c: In): void { c.w = 3.; }\n' +
   'function mid(c: Cell): void { set(c); }\n';
@@ -20,6 +22,9 @@ const refusal = (name: string): string =>
   `Cannot write through parameter "${name}" of a kernel function: the host's object is not ` +
   `written back after the call yet (change 0142, stage 2). Write into an array<T> parameter, ` +
   `or return a new value.`;
+
+const textAt = (source: string, d: { readonly start?: number; readonly length?: number }): string =>
+  source.slice(d.start ?? 0, (d.start ?? 0) + (d.length ?? 0)).replace(/;$/, '');
 
 const onCpu = { allowedWarnings: ['This loop runs on the CPU', 'This function runs on the CPU'] };
 
@@ -36,6 +41,10 @@ describe('a kernel function that writes an object of the host (#2814)', () => {
     ['a helper of that helper', `${LOOP} mid(c);`],
     ['a helper that writes a part', `${LOOP} setIn(c.inner);`],
     ['a method that writes this', `${LOOP} c.tick();`],
+    ['a method on a returned this', `${LOOP} c.self().tick();`],
+    ['a second name from a choice', `${LOOP} const d = c ?? c; d.v = 1.;`],
+    ['a part from a choice', `${LOOP} const d = c.inner ?? c.inner; d.w = 1.;`],
+    ['a list assignment of one object', `${LOOP} [c.v, c.inner.w] = [1., 2.];`],
     ['a local function', `const s = (): void => { c.v = 4.; }; ${LOOP} s();`],
   ];
   it.each(struct)('refuses %s', (_, body) => {
@@ -48,6 +57,8 @@ describe('a kernel function that writes an object of the host (#2814)', () => {
     ['an element of a tuple', 'q: [f32, f32]', `${LOOP} q[0] = 2.;`],
     ['a fixed array of structs', 'q: array<Cell, 2>', `${LOOP} q[1].v = 2.;`],
     ['a loop name over a fixed array', 'q: array<Cell, 2>', `${LOOP} for (const e of q) e.v = 2.;`],
+    ['a function handed to forEach', 'q: array<Cell, 2>', `${LOOP} q.forEach(set);`],
+    ['a loop over a choice', 'q: array<Cell, 2>', `${LOOP} for (const e of q ?? q) e.v = 2.;`],
   ];
   it.each(array)('refuses a write of %s', (_, params, body) => {
     bothRefuse(kernel(params, body), 'TS8018', refusal('q'));
@@ -60,7 +71,7 @@ describe('a kernel function that writes an object of the host (#2814)', () => {
     );
     const halves = bothHalves(source);
     expect(halves.compiler).toEqual([`typeshade TS8018: ${refusal('c')}`]);
-    expect(halves.editor).toContain(`typeshade TS8018: ${refusal('c')}`);
+    expect(halves.editor).toEqual(halves.compiler);
   });
 
   it('refuses each write of each parameter', () => {
@@ -69,6 +80,41 @@ describe('a kernel function that writes an object of the host (#2814)', () => {
       'TS8018',
       [refusal('c'), refusal('q'), refusal('c'), refusal('q')],
     );
+  });
+
+  const places: readonly (readonly [string, string, readonly string[]])[] = [
+    [
+      'a name of another scope',
+      'c.v = 1.; { const c = new Cell(); c.v = 2.; p[0] = c.v; }',
+      ['c.v = 1.'],
+    ],
+    ['a later name', 'const d = c; d.v = 1.; { const d = new Cell(); d.v = 2.; }', ['d.v = 1.']],
+    ['a read of the object', 'p[0] = c.v; c.inner.w = c.v; p[1] = c.inner.w;', ['c.inner.w = c.v']],
+    [
+      'a method that only reads, of a class with a namesake that writes',
+      'p[0] = m.tick(); m.v = 1.; c.tick();',
+      ['m.v = 1.', 'c.tick()'],
+    ],
+    ['the index', 'let i: u32 = 0; i++; c.v++; p[i] = 1.;', ['c.v++']],
+  ];
+  it.each(places)('reports the writes and no more beside %s', (_, body, writes) => {
+    const source = kernel('c: Cell, m: Meter', body);
+    const { result } = bothHalves(source);
+    expect(result.diagnostics.map((d) => [d.code, textAt(source, d)])).toEqual(
+      writes.map((w) => ['TS8018', w]),
+    );
+  });
+
+  const some =
+    `"c" is assigned another object here, and a later write may still reach the object it ` +
+    `named until now. A name that names one object on one path and another object on another is ` +
+    `not supported yet (change 0142, stage 2). Declare a local for the other object.`;
+  it.each([
+    ['an if', 'if (p[0] > 5.) { c = new Cell(); } c.v = 5.;'],
+    ['an early return', 'if (p[0] > 5.) { c = new Cell(); return; } c.v = 5.;'],
+    ['a loop', 'for (let i: u32 = 0; i < p.length; i++) { c = new Cell(); } c.v = 5.;'],
+  ])('refuses the assignment in %s before a write', (_, body) => {
+    bothRefuse(kernel('c: Cell', body), 'TS8099', some);
   });
 
   it('refuses a write in a kernel function that returns the array it makes', () => {
@@ -84,17 +130,36 @@ describe('a kernel function that writes an object of the host (#2814)', () => {
 });
 
 describe('what a kernel function still does with an object of the host (#2814)', () => {
-  const accepted: readonly (readonly [string, string])[] = [
-    ['reads it', 'for (let i: u32 = 0; i < p.length; i++) { p[i] = c.v + c.inner.w + q[i % 4]; }'],
-    ['writes a copy', `let s = q.slice(); s[0] = c.v; ${LOOP}`],
-    ['assigns the name, then writes', `c = new Cell(); c.v = 1.; ${LOOP}`],
+  const accepted: readonly (readonly [string, string, readonly number[]])[] = [
+    [
+      'reads it',
+      'for (let i: u32 = 0; i < p.length; i++) { p[i] = c.v + c.inner.w + q[i % 4]; }',
+      [13, 14],
+    ],
+    ['writes a copy', `let s = q.slice(); s[0] = c.v; ${LOOP} p[1] = s[0] + s[1];`, [1, 12]],
+    ['assigns the name, then writes', `c = new Cell(); c.v = 9.; ${LOOP} p[1] = c.v;`, [1, 9]],
     [
       'writes a second name of another object',
-      `{ const d = c; p[0] = d.v; } { const d = new Cell(); d.v = 1.; }`,
+      '{ const d = c; p[0] = d.v; } { const d = new Cell(); d.v = 1.; p[1] = d.v; }',
+      [4, 1],
     ],
+    ['holds a value in a local', `const s = c.v * 2.; p[0] = s; p[1] = s;`, [8, 8]],
   ];
-  it.each(accepted)('%s', (_, body) => {
-    bothTake(kernel('c: Cell, q: array<f32, 4>', body), onCpu);
+  it.each(accepted)('%s', async (_, body, values) => {
+    const source = kernel('c: Cell, q: array<f32, 4>', body);
+    bothTake(source, onCpu);
+    const m = await load(source);
+    try {
+      const p = new Float32Array(2);
+      const c = { v: 4, inner: { w: 2 } };
+      const q = new Float32Array([7, 8, 9, 10]);
+      await m.call.k!(p, c, q);
+      expect(Array.from(p)).toEqual([...values]);
+      expect(c).toEqual({ v: 4, inner: { w: 2 } });
+      expect(Array.from(q)).toEqual([7, 8, 9, 10]);
+    } finally {
+      m.dispose();
+    }
   });
 
   it('runs, and writes the arrays with no size', async () => {

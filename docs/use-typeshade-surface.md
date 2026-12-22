@@ -733,8 +733,10 @@ Do not start Execution Graph or class methods before 2–4 are green. (Class met
 | `new` on anything but a class the file declares | `TS8035`, once for the file, naming what the target is and what to write: a WGSL constructor or a function is called without `new`, a WGSL type with no constructor (`sampler`, a texture) and a type the library declares for TypeScript (`Array`) are types, `Symbol` is the library's own, an enum's values are its members, a mixin applied to a class is built through a class that extends it, and an interface, a type alias, a namespace, a type parameter, a value and an `abstract` class are no class to build. A target nothing declares, and a member the object before it does not have, is `TS8022` (§26) |
 | A local read before it is assigned on every path | `TS8075`, by TypeScript's TS2454 rule, which the editor shows in TypeScript's place: `"s" is read here before it is assigned on every path. Assign it before this read, or declare it with a value (Rule 7.6).` No parameter qualifier assigns a variable now (change 0142, §70) |
 | A statement that puts an object that has a name into another holder (`q = a`, `xs[0] = a`, `[a, a]`, `new B(a)`, `xs.push(a)`) where `a` is no local of the function, or is used after the statement; a `const` that names the result of a call that may give an object that has a name, where the function writes an object after it; a statement that puts another object where a second name still names | `TS8099`, one sentence for each of rules 2, 4 and 5 of §70. Rule 2: `"a" is stored in a second place here, and it is used after that. One object under two names is not supported yet (change 0142, stage 3). Store it where it is last used, or build a new object for the second place.` Where the value is no local, `"xs[1]" already has a name, and this statement gives it a second place.`. Rule 4: `"c" would name an object that "pick(a, b)" gives back, which may already have a name, and the function writes an object after that. One object under two names is not supported yet (change 0142, stage 2).` Rule 5: `"q" names "ps[0]", and this statement puts another object there while "q" is still used. That is not supported yet (change 0142, stage 2).` Rule 6 of §70 lifts the first two where the program never writes an object of that type |
+| An object parameter assigned whole (`c = new Cell()`) where the function writes the caller's object through it before, or where a path reaches a write without the assignment | `TS8099`, at the assignment (§70): `"c" is assigned another object here, after a write to the object it named until now.` or `"c" is assigned another object here, and a later write may still reach the object it named until now.`, each with the edit |
+| An array method that is handed the name of a function that writes its element, on an array that the compiler cannot write in place: a kernel function's array with no size, or an array that a call gives back | `TS8099`, at the function's name (§70): `"set" writes its parameter "c", and "q" is an array of the host with no size, which "q.forEach" does not support yet (change 0142, stage 2). Write a for loop that calls "set".` |
 | A parameter qualifier, `@inout` or `@out`, on any parameter | `TS8073`, naming the edit (§70): `"@inout" was removed (change 0142): an object parameter is the caller's object with no mark. Delete "@inout".` On a number, a `bool`, a vector or a matrix: `"@inout" was removed (change 0142): a number, a bool, a vector and a matrix are values. Return the value, and write [a, b] = f(a, b) for more than one.` The editor shows it alone, with no TS1206 beside it. `TS8073` also refuses an argument that may be a second name of an object, handed on from an expression to a written parameter (stage 2) |
-| A kernel function that writes its struct, class instance or fixed-size array parameter: a field or an element, `push` or `fill`, a method that writes its object, a write through a second name, or a call that hands the parameter to a function that writes it | `TS8018`, at each write, in the compiler and in the editor (change 0142, stage 2; §70): `Cannot write through parameter "c" of a kernel function: the host's object is not written back after the call yet (change 0142, stage 2). Write into an array<T> parameter, or return a new value.` |
+| A kernel function that writes its struct, class instance or fixed-size array parameter: a field or an element, `fill` on the array parameter, a method that writes its object, a write through a second name, or a call or an array method that hands the parameter to a function that writes it | `TS8018`, once at each statement or call that writes, in the compiler and in the editor (change 0142, stage 2; §70): `Cannot write through parameter "c" of a kernel function: the host's object is not written back after the call yet (change 0142, stage 2). Write into an array<T> parameter, or return a new value.` |
 | A module const, a module `let`, a static field or an enum member whose initializer calls a function or builds a class of the module | The declaration's own sentence, once, naming it as written (`S.K`): `TS8003` for a constant, which is folded before any function exists, so the value is built inside the function that reads it; `TS8033` for a module variable. A read or a write of it, and a module `let` built from it, add nothing (§12, §24, §26) |
 | An optional value (`T \| undefined`, §76) read where a `T` is needed and nothing narrowed it: an operand, an argument, a `return` of a non-optional function, an index, a member read | `TS8003`, in TypeScript's TS18048, TS2532 and TS2538 place, which the editor shows alone: `"v" is "f32 \| undefined" here, and "*" takes an f32. Test it first, "if (v !== undefined)", or give the absent case a value, "v ?? 0.".` An optional as a condition, `v!`, `undefined` where nothing expects an optional, and `x === undefined` on a value that is always there are `TS8003` too, each naming the edit; `o?.m()`, `typeof v` and a call read twice in a loop condition are `TS8099` (Rule 7.10) |
 | `T \| null`, `T \| undefined` or `T \| null \| undefined` where no optional may stand: an enum member, a `Map` or `Record` value, or a struct or an array that holds one in a binding, a module variable or constant, an override, an entry point's parameter or result, or a kernel function's parameter or result | `TS8002`. `"f32 \| undefined" holds a value and a flag saying whether it is there, which a local, a parameter, a function's result, a struct field or an array element may hold; a binding may not. Carry a u32 flag beside the value, "f32".`, and through a struct or an array `"U" holds "w: f32 \| undefined", a value and a flag saying whether it is there, which a local, a parameter, a function's result, a struct field or an array element may hold; a binding may not. Carry a u32 flag beside the value, "f32".` A kernel function's result names its own two forms: `…; a kernel function's result may not. Carry a u32 flag beside the value, "f32", in an array the function writes, or return a struct with a "found: u32" field beside it.` (#792) (change 0093; §28, §76) |
@@ -1661,7 +1663,8 @@ An object parameter that a function of the file or of a namespace writes takes n
 the caller's object, and the call passes the object itself (§70, change 0142). The author
 writes no mark. A method, a constructor, an accessor, an entry, a local function and a generic
 function still take values at stage 1, and a write through an object parameter of one is
-`TS8018`. A local function captures a written object parameter as it captures any variable, and
+`TS8018`. So is a write of a kernel function's struct, class instance or fixed-size array
+parameter (§70). A local function captures a written object parameter as it captures any variable, and
 writes the caller's object through it (§70).
 
 Four ordinary TypeScript shapes that the grammar admits and the language now lowers (one of
@@ -7601,8 +7604,8 @@ writes `a_1`. Its signature retains `a`, and the caller's argument is unchanged.
 `var a = a;` would be a redeclaration in WGSL, so the scope allocator chooses a distinct
 local name, avoiding collisions with another input or a shadowing local. This holds for a number,
 a `bool`, a vector and a matrix. An object parameter that its function writes is the caller's
-object. A whole write makes the name a local; after a write to the caller's object it is `TS8099`,
-not supported yet (change 0142, §70).
+object. A whole write makes the name a local. After a write to the caller's object, or where a
+path reaches a later write without it, it is `TS8099`, not supported yet (change 0142, §70).
 
 Plain and compound assignments and integer prefix/postfix updates use the same copy.
 The permitted loop-update forms remain those section 17 describes. A local function that
@@ -7616,7 +7619,7 @@ A write through a number, a `bool`, a vector or a matrix parameter (`v.x = …` 
 `TS8018`, and its message names the remedy: return the value, and write `[a, b] = f(a, b)` for
 more than one (§70). An object parameter of a function of the file or of a namespace takes no
 copy: `p.x = v` writes the caller's object, and `p = v` makes `p` a local (change 0142). After a
-write to the caller's object, `p = v` is `TS8099`, not supported yet (§70). A write through an object parameter of a method, a constructor, a local function or a
+write to the caller's object, or where a path reaches a later write without it, `p = v` is `TS8099`, not supported yet (§70). A kernel function's struct, class instance or fixed-size array is not written back to the host yet, so `p.x = v` is `TS8018` there (§70). A write through an object parameter of a method, a constructor, a local function or a
 generic function is `TS8018`, not supported yet: `Cannot write through parameter "p": this kind
 of function does not take the caller's object yet (change 0142, stage 2). A function of the file
 or of a namespace does: move the write there, or return the new value.`
@@ -8464,7 +8467,9 @@ the loop reaches it is read with the write:
 - a variable the function captures is read through the parameter the loop takes for it, which
   is the one the function writes through when it writes it (Rule 8.18): a running sum
   `xs.forEach((x, i) => { xs[i + 1] += x; })` adds each element into the next, as in TypeScript;
-- any other array is passed by value, since nothing can write it while the loop runs.
+- any other array is passed by value, since nothing can write it while the loop runs;
+- an array whose elements a function handed over by its name writes, `q.forEach(set)`, is the
+  array itself, and the function writes its elements (§70).
 
 An index on the way to the array, `cells[k].xs.some(…)`, is read once before the loop, as
 TypeScript reads the receiver once.
@@ -8488,6 +8493,8 @@ TypeScript, and an array of objects follows rules 3 and 4 of §70.
   TypeScript throws a `TypeError` and a shader cannot throw;
 - a function that takes the array itself from a runtime-sized one, which no function can take:
   it reads the binding by its name instead;
+- a function handed over by its name that writes its element, on a kernel function's array with no
+  size or on an array that a call gives back, which is not supported yet (`TS8099`, §70);
 - a second argument to `map`, `forEach`, `some` or `every` (`thisArg`), since an arrow function
   reads the `this` around it already;
 - every refusal Rule 8.18 makes of a function handed over: one that does not fit, a builtin or a
@@ -12149,7 +12156,9 @@ they stay.
 **A function that writes its object parameter changes the caller's object.** A function of the
 file or of a namespace writes a field or an element of its parameter, calls `push` or `fill` on
 it, calls a method that writes its object, or hands it to a parameter that another function
-writes. The compiler reads that from the function (`isWrittenObjectParameter`) and passes the caller's place.
+writes. `q.forEach(set)` hands `set` each element of `q`, so it writes `q` where `set` writes its
+parameter, and so does each array method that takes a function (§63). A kernel function's struct,
+class instance or fixed-size array parameter is refused instead (The host, below). The compiler reads that from the function (`isWrittenObjectParameter`) and passes the caller's place.
 WGSL takes a pointer, `advance(&rays[id.x], 2.0)`. GLSL ES 3.00 takes an `inout` parameter, or, for a module
 variable or a moved local (§26), a copy of the function that writes it by its name. The
 author writes neither mark, and no `*` or `&`. A field is reached as `r.origin`, the way a
@@ -12228,6 +12237,20 @@ change. After a write to the caller's object through `p`, the assignment is `TS8
 assigned another object here, after a write to the object it named until now. A name that stops
 naming the caller's object part of the way through is not supported yet (change 0142, stage 2).
 Declare a local for the other object.` A loop name, `for (let p of ps)`, follows the same rule.
+A write after `p = new P()` is a write to the local only where the assignment always runs first.
+Where a path reaches a write through `p` without it (an assignment in one arm of an `if`, before an
+early `return`, in a loop or in a local function) the assignment is `TS8099`: `"p" is assigned
+another object here, and a later write may still reach the object it named until now. A name that
+names one object on one path and another object on another is not supported yet (change 0142,
+stage 2). Declare a local for the other object.`
+
+**A function handed to an array method by its name.** In `q.forEach(set)`, where `set` writes its
+parameter, each call writes the element of `q`. Where the compiler cannot write that array in
+place, the call is `TS8099`, not supported yet (change 0142, stage 2). The array is a kernel
+function's array with no size, or one that a call gives back. A `reduce` whose function writes the
+object it starts from is refused in the same way, unless that object is new and the function
+returns it. The sentence says to write a `for` loop that calls the function. An arrow function
+written there takes values, so a write to its parameter is `TS8018`.
 
 **A loop that changes its array.** `for (const e of xs)` reads `xs` once, as JavaScript does,
 and names each element as the loop finds it. An index in the array's place that is no literal,
@@ -12542,18 +12565,20 @@ the check above.
 namespace, a method's object (`this`, Rule 8.10) and a kernel function's array parameter, of an
 array with no size. Every
 other parameter is a value that the function may not write, and a write through it is `TS8018`:
-a parameter of a method, a constructor, a local function or a generic function. Stage 2 gives them the caller's object (Table 2 of change 0142).
+a parameter of a method, a constructor, a local function or a generic function. A write through a
+second name of such a parameter, `const k = c.inner; k.w = 1.`, is refused in the same way. Stage 2 gives them the caller's object (Table 2 of change 0142).
 A kernel function's other object parameter is the next paragraph's case.
 
 **The host.** A host call of a kernel function writes the host's array in place (§65, §67), and
 `return xs` gives the same array or the same `Buffer`. A kernel function's other object
 parameter, a struct, an instance of a class or an array with a size, is not written back yet, so a
-body that writes it is `TS8018`, at each write: a field or an element, `push` or `fill`, a method
-that writes its object, a write through a second name, or a call that hands the parameter to a
-function that writes it.
+body that writes it is `TS8018`, once at each statement or call that writes: a field or an
+element, `fill` on the array parameter, a method that writes its object, a write through a second
+name, or a call or an array method that hands the parameter to a function that writes it.
 `Cannot write through parameter "c" of a kernel function: the host's object is not written back after the call yet (change 0142, stage 2). Write into an array<T> parameter, or return a new value.`
-Reading it is accepted, and so is a write after the name is assigned another object
-(`c = new Cell()`, above). A host call of a function whose struct
+A function that uses the parameter as scratch space is refused too, because the host would see
+that write. Reading the parameter is accepted, and so is a write after `c = new Cell()` where that
+assignment always runs first (above). A host call of a function whose struct
 parameter the function writes is not supported yet (change 0142, stage 2): the host view
 declares the export `never`, with the reason `parameter "c" is the caller's object, which the
 function writes, and a host call of it is not supported yet (change 0142, stage 2); call it from

@@ -1,99 +1,78 @@
 // Implements: Rule 7.10, Rule 8.8, Rule 8.25 (docs/language-design.md; traced in reqs/).
 import ts from 'typescript';
-import { methodWritesThis, namesOfOneObject } from '../object-reference.js';
-import {
-  writesAnObject,
-  rootOf,
-  ARRAY_MUTATORS,
-  fileFunction,
-  writeTargets,
-  declaresAgain,
-} from './places.js';
+import { methodWritesThis } from '../object-reference.js';
+import { isPropertyName, Reader } from '../source-types.js';
+import { callbackWritesArray } from './callback-writes.js';
+import { originsOf, readsOf, type Declared } from './origins.js';
+import { ARRAY_MUTATORS, bare, fileFunction, writeTargets, writesAnObject } from './places.js';
+
+export interface MemberWrite {
+  readonly at: ts.Node;
+  readonly reads: readonly ts.Identifier[];
+}
+
+export interface ObjectWrites {
+  readonly members: readonly MemberWrite[];
+  readonly wholeAt: readonly ts.Node[];
+  readonly wholeTargets: ReadonlySet<ts.Node>;
+  readonly captured: boolean;
+}
 
 export function objectWrites(
   name: string,
+  declared: Declared,
   body: ts.Node,
   sourceFile: ts.SourceFile,
-  at?: ts.Node,
-): {
-  readonly member: boolean;
-  readonly whole: boolean;
-  readonly shadowed: boolean;
-  readonly memberAt: readonly ts.Node[];
-  readonly wholeAt: readonly ts.Node[];
-  readonly captured: boolean;
-} {
-  const names = namesOfOneObject(name, body, sourceFile);
-  const memberAt: ts.Node[] = [];
+): ObjectWrites {
+  const reader = new Reader(sourceFile);
+  const members: MemberWrite[] = [];
   const wholeAt: ts.Node[] = [];
+  const wholeTargets = new Set<ts.Node>();
   let captured = false;
-  let home: ts.Node | undefined;
-  for (let scope: ts.Node | undefined = at; scope !== undefined; scope = scope.parent) {
-    if (declaresAgain(scope, name)) {
-      home = scope;
-      break;
-    }
-  }
-  if (home === undefined && ts.isFunctionLike(body) && declaresAgain(body, name)) home = body;
-  const findHome = (n: ts.Node): void => {
-    if (home !== undefined) return;
-    if (declaresAgain(n, name)) {
-      home = n;
-      return;
-    }
-    ts.forEachChild(n, findHome);
-  };
-  findHome(body);
-  const inBody = (n: ts.Node): boolean => n.getStart() >= body.getStart() && n.end <= body.end;
-  const root = home !== undefined && home !== body && inBody(home) ? home : body;
+  const names = (id: ts.Identifier): boolean =>
+    id.text === name && reader.declOf(name, id) === declared;
   const scan = (n: ts.Node, inner: boolean): void => {
-    if (n !== root && n !== home && declaresAgain(n, name)) return;
-    const within = inner || (n !== root && ts.isFunctionLike(n));
-    if (within && ts.isIdentifier(n) && n.text === name) captured = true;
+    const within = inner || (n !== body && ts.isFunctionLike(n));
+    if (within && ts.isIdentifier(n) && !isPropertyName(n) && names(n)) captured = true;
+    const reads: ts.Identifier[] = [];
     for (const target of writeTargets(n)) {
-      const root = rootOf(target);
-      if (root !== undefined && names.has(root.name.text)) {
-        if (!root.whole) memberAt.push(n);
-        else if (root.name.text === name) wholeAt.push(n);
-      }
+      const place = bare(target);
+      if (ts.isIdentifier(place)) {
+        if (!names(place)) continue;
+        wholeAt.push(n);
+        wholeTargets.add(place);
+      } else reads.push(...readsBehind(place));
     }
-    if (ts.isCallExpression(n)) {
-      if (ts.isPropertyAccessExpression(n.expression)) {
-        const root = rootOf(n.expression.expression);
-        const method = n.expression.name.text;
-        if (
-          root !== undefined &&
-          names.has(root.name.text) &&
-          (ARRAY_MUTATORS.has(method) || methodWritesThis(method, sourceFile))
-        )
-          memberAt.push(n);
-      }
-      const callee = fileFunction(n, sourceFile);
-      if (callee !== undefined) {
-        n.arguments.forEach((a, i) => {
-          const root = rootOf(a);
-          const q = callee.parameters[i];
-          if (
-            root !== undefined &&
-            names.has(root.name.text) &&
-            q !== undefined &&
-            takesThePlace(q, sourceFile)
-          )
-            memberAt.push(n);
-        });
-      }
-    }
+    for (const object of objectsWrittenBy(n, sourceFile)) reads.push(...readsBehind(object));
+    if (reads.length > 0) members.push({ at: n, reads });
     ts.forEachChild(n, (c) => scan(c, within));
   };
-  scan(root, false);
-  return {
-    member: memberAt.length > 0,
-    whole: wholeAt.length > 0,
-    shadowed: false,
-    memberAt,
-    wholeAt,
-    captured,
-  };
+  const readsBehind = (place: ts.Expression): readonly ts.Identifier[] =>
+    originsOf(place, sourceFile).flatMap(({ root }) =>
+      ts.isIdentifier(root) ? readsOf(root, name, declared, reader) : [],
+    );
+  scan(body, false);
+  return { members, wholeAt, wholeTargets, captured };
+}
+
+export function objectsWrittenBy(n: ts.Node, sourceFile: ts.SourceFile): readonly ts.Expression[] {
+  if (!ts.isCallExpression(n)) return [];
+  const out: ts.Expression[] = [];
+  if (ts.isPropertyAccessExpression(n.expression)) {
+    const method = n.expression.name.text;
+    if (
+      ARRAY_MUTATORS.has(method) ||
+      methodWritesThis(method, sourceFile, n.expression.expression) ||
+      callbackWritesArray(n, sourceFile)
+    )
+      out.push(n.expression.expression);
+  }
+  const callee = fileFunction(n, sourceFile);
+  n.arguments.forEach((a, i) => {
+    const q = callee?.parameters[i];
+    if (q !== undefined && takesThePlace(q, sourceFile)) out.push(a);
+  });
+  return out;
 }
 
 export function takesThePlace(q: ts.ParameterDeclaration, sourceFile: ts.SourceFile): boolean {
@@ -126,9 +105,9 @@ export function isWrittenObjectParameter(
   )
     return false;
   READING.add(p);
-  const w = objectWrites(p.name.text, fn.body, sourceFile);
+  const w = objectWrites(p.name.text, p, fn.body, sourceFile);
   READING.delete(p);
-  const written = w.member && !w.whole && !w.shadowed;
+  const written = w.members.length > 0 && w.wholeAt.length === 0;
   WRITTEN.set(p, written);
   return written;
 }

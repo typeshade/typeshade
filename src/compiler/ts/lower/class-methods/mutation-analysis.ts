@@ -5,22 +5,13 @@ import type { CollectedStruct } from '../../struct-model.js';
 import { emittedMemberName, writtenMemberName } from '../../class-names/member-names.js';
 import { returnsThis } from '../../class-names/method-shape.js';
 import { writesThroughArgument } from '../references.js';
-import { ownParts } from '../../object-reference.js';
+import { isOwnPart, ownParts } from '../../object-reference.js';
+import { callbackWritesArray } from '../../object-reference/callback-writes.js';
 import type { MemberFunction } from './model.js';
 import { unparen } from './model.js';
 import { accessorHalf } from './member-lookup.js';
 import { superKey, eachSuperRef } from './super-refs.js';
 import type { ClassBody } from './collected-types.js';
-
-function rootedInThis(e: ts.Expression, parts: ReadonlyMap<string, unknown> = NO_PARTS): boolean {
-  const n = unparen(e);
-  if (n.kind === ts.SyntaxKind.ThisKeyword) return true;
-  if (ts.isPropertyAccessExpression(n) || ts.isElementAccessExpression(n)) {
-    return rootedInThis(n.expression, parts);
-  }
-  return ts.isIdentifier(n) && parts.has(n.text);
-}
-const NO_PARTS: ReadonlyMap<string, unknown> = new Map();
 
 const memberKeyOf = (node: MemberFunction): string | undefined => {
   const written = writtenMemberName(node.name);
@@ -35,7 +26,9 @@ function writesThis(
   table: MutationTable,
   byName: ReadonlyMap<string, CollectedStruct>,
 ): boolean {
-  const parts = ownParts(body, body.getSourceFile());
+  const sourceFile = body.getSourceFile();
+  const parts = ownParts(body, sourceFile);
+  const rootedInThis = (e: ts.Expression): boolean => isOwnPart(e, parts, sourceFile);
   const placeType = (e: ts.Expression): ShaderType | undefined => {
     const x = unparen(e);
     if (x.kind === ts.SyntaxKind.ThisKeyword) return structT(self);
@@ -74,7 +67,7 @@ function writesThis(
       ts.isBinaryExpression(n) &&
       n.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
       n.operatorToken.kind <= ts.SyntaxKind.LastAssignment &&
-      rootedInThis(n.left, parts)
+      rootedInThis(n.left)
     ) {
       found = true;
       return;
@@ -83,7 +76,7 @@ function writesThis(
       (ts.isPrefixUnaryExpression(n) || ts.isPostfixUnaryExpression(n)) &&
       (n.operator === ts.SyntaxKind.PlusPlusToken ||
         n.operator === ts.SyntaxKind.MinusMinusToken) &&
-      rootedInThis(n.operand, parts)
+      rootedInThis(n.operand)
     ) {
       found = true;
       return;
@@ -91,7 +84,8 @@ function writesThis(
     if (
       ts.isCallExpression(n) &&
       ts.isPropertyAccessExpression(n.expression) &&
-      changes(n.expression.expression, n.expression.name.text)
+      (changes(n.expression.expression, n.expression.name.text) ||
+        (callbackWritesArray(n, sourceFile) && rootedInThis(n.expression.expression)))
     ) {
       found = true;
       return;
@@ -102,9 +96,7 @@ function writesThis(
     }
     if (
       ts.isCallExpression(n) &&
-      n.arguments.some(
-        (a, i) => rootedInThis(a, parts) && writesThroughArgument(n, i, body.getSourceFile()),
-      )
+      n.arguments.some((a, i) => rootedInThis(a) && writesThroughArgument(n, i, sourceFile))
     ) {
       found = true;
       return;
