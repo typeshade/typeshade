@@ -18,8 +18,8 @@ import { TS_CODES } from './codes.js';
 import { diagnosticAtSpan } from './diagnostic.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { moduleVarSourceName } from './module-var-names.js';
-import { authorNameOf, calledBy, innermostAt } from './lost-writes/author-name.js';
-import { namesOfUnlowered } from './lost-writes/unlowered.js';
+import { authorNameOf, innermostAt } from './lost-writes/author-name.js';
+import { declarationKey, referencesOfUnlowered } from './lost-writes/unlowered.js';
 import { staticConstName } from './static-const-name.js';
 import { authorTypeText, programFileOf } from './written-context.js';
 import type { ShaderType } from '../../core/ir/types.js';
@@ -29,10 +29,12 @@ interface Write {
   readonly span: SourceSpan | undefined;
   readonly in: FuncDecl;
   readonly step: Step;
+  readonly argument: Expr | undefined;
 }
 
 interface Step {
   readonly reads: Set<string>;
+  readonly readAt: Set<Expr>;
   readonly calls: Set<FuncDecl>;
 }
 
@@ -134,14 +136,19 @@ function usesOf(
     collectLocals(fn.body, owned);
     const uses: Uses = { writes: [], steps: [] };
     const walk = (stmt: Stmt): void => {
-      const step: Step = { reads: new Set(), calls: new Set() };
+      const step: Step = { reads: new Set(), readAt: new Set(), calls: new Set() };
       uses.steps.push(step);
       let overwritten = stmt.s === 'assign' ? rootOf(stmt.target) : undefined;
-      const write = (target: Expr | undefined, span: SourceSpan | undefined): void => {
+      const write = (
+        target: Expr | undefined,
+        span: SourceSpan | undefined,
+        throughArgument = false,
+      ): void => {
         if (target === undefined) return;
         const root = rootOf(target);
         if (root.op !== 'varref' || !vars.has(root.name) || owned.has(root.name)) return;
-        uses.writes.push({ variable: root.name, span, in: fn, step });
+        const argument = throughArgument ? root : undefined;
+        uses.writes.push({ variable: root.name, span, in: fn, step, argument });
       };
       if (stmt.s === 'assign' || stmt.s === 'assignOp') write(stmt.target, stmt.span);
       eachStmtExpr(
@@ -149,19 +156,21 @@ function usesOf(
         (expr) =>
           eachExpr(expr, (e) => {
             if (e === overwritten) overwritten = undefined;
-            else if (e.op === 'varref' && vars.has(e.name) && !owned.has(e.name))
+            else if (e.op === 'varref' && vars.has(e.name) && !owned.has(e.name)) {
               step.reads.add(e.name);
+              step.readAt.add(e);
+            }
             if (e.op !== 'call') return;
             const callee = e.declRef ?? byName.get(e.fn);
             if (callee === undefined) {
               const root = atomicWriteRoot(e);
-              if (root !== undefined) write(e.args[0], e.span ?? stmt.span);
+              if (root !== undefined) write(e.args[0], e.span ?? stmt.span, true);
               return;
             }
             step.calls.add(callee);
             callee.params.forEach((p, i) => {
               if (p.mode === 'inout' && paramWrites.get(callee.name)?.has(p.name) === true)
-                write(e.args[i], e.span ?? stmt.span);
+                write(e.args[i], e.span ?? stmt.span, true);
             });
           }),
         walk,
@@ -198,18 +207,21 @@ const readsReached = (
 const isOwn = (node: ts.Node | undefined): boolean =>
   node === undefined || programFileOf(node) === 0;
 
-function ownVariableNames(
+function ownVariables(
   sourceFile: ts.SourceFile,
   statics: ReadonlyMap<string, string>,
-): ReadonlySet<string> {
-  const names = new Set<string>();
+): ReadonlyMap<string, ts.Declaration> {
+  const names = new Map<string, ts.Declaration>();
   for (const stmt of sourceFile.statements) {
     if (!ts.isVariableStatement(stmt) || !isOwn(stmt)) continue;
     for (const d of stmt.declarationList.declarations)
-      if (ts.isIdentifier(d.name)) names.add(d.name.text);
+      if (ts.isIdentifier(d.name)) names.set(d.name.text, d);
   }
   const fields = staticFieldDeclarations(sourceFile);
-  for (const [name, field] of statics) if (isOwn(fields.get(field))) names.add(name);
+  for (const [name, field] of statics) {
+    const declaration = fields.get(field);
+    if (declaration !== undefined && isOwn(declaration)) names.set(name, declaration);
+  }
   return names;
 }
 
@@ -243,7 +255,7 @@ export function warnLostWrites(
       return [staticConstName(field.slice(0, dot), emittedMemberName(field.slice(dot + 1))), field];
     }),
   );
-  const declaredHere = ownVariableNames(sourceFile, statics);
+  const declaredHere = ownVariables(sourceFile, statics);
   const perInvocation = new Map(
     vars
       .filter((v) => v.space === 'private' && declaredHere.has(moduleVarSourceName(v)))
@@ -265,18 +277,26 @@ export function warnLostWrites(
       [...r.funcs].flatMap((f) => (uses.get(f)?.writes ?? []).map((w) => w.variable)),
     ),
   );
-  const pending = namesOfUnlowered(
+  const pending = referencesOfUnlowered(
+    sourceFile,
     sourceFile.statements.filter(isOwn),
-    new Set(funcs.map((f) => nodes.get(f.name))),
+    new Set(funcs.map((f) => declarationKey(nodes.get(f.name)))),
   );
-  const isReadBack = (w: Write, written: string): boolean => {
+  const isReadBack = (w: Write, declaration: ts.Declaration): boolean => {
+    const readsBeside = [...w.step.readAt].some(
+      (e) => e !== w.argument && e.op === 'varref' && e.name === w.variable,
+    );
+    if (w.argument !== undefined && readsBeside) return true;
     const reachesWrite = (f: FuncDecl): boolean => reachedFrom(f, uses).has(w.in);
     const reachesRead = (f: FuncDecl): boolean =>
       readsReached(reachedFrom(f, uses, w.step), uses, w.variable, w.step);
     if (ownFuncs.some((f) => reachesWrite(f) && reachesRead(f))) return true;
-    return pending.some((names) => {
-      const used = ownFuncs.filter((f) => names.has(calledBy(nodes.get(f.name)) ?? f.name));
-      return used.some(reachesWrite) && (names.has(written) || used.some(reachesRead));
+    return pending.some((references) => {
+      const used = ownFuncs.filter((f) => {
+        const node = declarationKey(nodes.get(f.name));
+        return node !== undefined && references.has(node);
+      });
+      return used.some(reachesWrite) && (references.has(declaration) || used.some(reachesRead));
     });
   };
   const seen = new Set<string>();
@@ -288,7 +308,7 @@ export function warnLostWrites(
       const decl = perInvocation.get(w.variable)!;
       const field = statics.get(decl.name);
       const written = field ?? moduleVarSourceName(decl);
-      if (isReadBack(w, written.slice(written.lastIndexOf('.') + 1))) continue;
+      if (isReadBack(w, declaredHere.get(moduleVarSourceName(decl))!)) continue;
       const diagnostic = diagnosticAtSpan(
         sourceFile,
         withoutSemicolon(sourceFile, w.span),

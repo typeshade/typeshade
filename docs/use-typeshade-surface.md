@@ -3416,9 +3416,11 @@ A write does not warn when a function that no entry reaches, the writer or one o
 reaches both the write and a read of the variable: that host call observes the value. So
 `waveAt(v)` with `t = v; return wave();`, where `wave` reads `t`, is silent. A read inside the write
 statement itself (`time += v`, `t = t * 2.`, or in a function the statement calls, as in
-`t = v + wave()`) does not count, so a write whose only read is there still warns. A function that
-the module does not hold, such as a generic function that nothing instantiates, counts in the same
-way: the check reads its source, and takes each name in it as a use.
+`t = v + wave()`) does not count, so a write whose only read is there still warns. A write through a
+call argument is the exception: another read of the variable in the statement counts, so
+`return fill(a) + a[0];` is silent. A function that the module does not hold, such as a generic
+function that nothing instantiates, counts in the same way: the check reads its source, and counts a
+name only when it resolves to the variable or to a function of the file.
 
 The check reads one file. It warns for a variable that the checked file declares, and it counts
 only that file's entries and kernels, so `compile()` of a file and the editor on it give the same
@@ -3430,7 +3432,12 @@ warnings. It is silent in these cases:
 - the same entry writes the variable, even after its read;
 - an entry writes `a[0]` and the host writes `a[1]`, since the check does not tell elements apart;
 - a host function reads the variable before it writes it, since the check reads no order;
+- a caller reads it in a statement before the write, as in `setTime(time + v)`;
+- one arm of an `if` or `switch` writes and another reads, or the `if` condition reads it;
 - the variable is declared in another file.
+
+An error that only TypeScript reports, such as `TS2578`, does not remove `TS8082`. A write inside a
+closure names the closure as the writer, such as `w`.
 
 A lib file with its own entry warns for that entry although an importer's entry calls the writer:
 the write does not reach the lib's entry.

@@ -563,6 +563,77 @@ export function h(): f32 { let x: array<f32, 1> = [1.]; take(x, x); return x[0];
   });
 });
 
+describe('TS8082 counts a name of an unlowered function only by what it resolves to', () => {
+  const base = `let time: f32 = 0;
+export function setTime(v: f32) { time = v; }
+export function getTime(): f32 { return time; }
+${readsTime}`;
+  const warning = message('time', 'setTime', 'uniform<f32>');
+
+  it.each([
+    [
+      'a property of a constrained type parameter',
+      'export function fromEvent<T extends { time: f32 }>(e: T) { setTime(e.time); }',
+    ],
+    [
+      'a property of a parameter type',
+      'export function apply<T>(s: { time: f32 }, x: T) { setTime(s.time); }',
+    ],
+    ['a local', 'export function g<T>(x: T) { const time: f32 = 1.; setTime(time); }'],
+    ['a property of a literal', 'export function g<T>(x: T) { setTime({ time: 1. }.time); }'],
+    [
+      'a field of a generic class',
+      'export class K<T> { time: f32 = 0.; poke() { setTime(this.time); } }',
+    ],
+    [
+      'a property that shares the name of a method that reads',
+      `export function g<T>(p: { x: f32 }, q: T) { setTime(p.x); }
+export class Q<T> { x(): f32 { return time; } }`,
+    ],
+  ])('warns beside %s', (_, held) => {
+    warnsBoth(program(`${base}\n${held}`), [warning], ['time = v']);
+  });
+
+  it.each([
+    ['a shorthand property', 'export function g<T>(x: T) { setTime(1.); return { time }; }'],
+    [
+      'a method on this in a generic class',
+      `export class K<T> { read(): f32 { return time; }
+  poke(): f32 { setTime(1.); return this.read(); } }`,
+    ],
+    [
+      'a function value',
+      `function apply(f: (v: f32) => void) { f(1.); }
+export function g<T>(x: T): f32 { apply(setTime); return time; }`,
+    ],
+  ])('stays silent beside a read through %s', (_, held) => {
+    bothTake(program(`${base}\n${held}`));
+  });
+});
+
+describe('TS8082 counts a read beside a write through a call argument', () => {
+  const header = `let a: array<f32, 4> = [0., 0., 0., 0.];
+function fill(x: array<f32, 4>): f32 { x[0] = 1.; return 0.; }`;
+
+  it('stays silent when the same statement reads the variable again', () => {
+    bothTake(
+      program(`${header}
+export function f(): f32 { return fill(a) + a[0]; }
+${entryReads('a[0]')}`),
+    );
+  });
+
+  it('warns when the statement holds the argument only', () => {
+    warnsBoth(
+      program(`${header}
+export function f(): f32 { return fill(a); }
+${entryReads('a[0]')}`),
+      [message('a', 'f', 'storage<array<f32, 4>>')],
+      ['fill(a)'],
+    );
+  });
+});
+
 const MAIN = '/p/main.shade.ts';
 const LIB = '/p/lib.shade.ts';
 
