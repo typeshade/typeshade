@@ -17,7 +17,7 @@ import {
   reduceCandidates,
 } from './projection/candidates.js';
 import type { LiteralInsertion } from './projection/inserted-text.js';
-import { computedLengthForms, lengthInsertions } from './projection/array-length.js';
+import { computedLengthForms, lengthInsertions } from './projection/computed-length.js';
 
 export interface Insertion {
   readonly at: number;
