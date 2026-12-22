@@ -7,7 +7,7 @@ import { removeFileComments, type FileResult } from './remove-comments/remove-fi
 import { formatCandidates, formatResult, jsonOf } from './remove-comments/report.js';
 
 const USAGE =
-  'Usage: bun scripts/remove-comments.ts <path>... [--dry-run] [--json] [--keep-invariants] [--repo <path>]';
+  'Usage: bun run comments:remove <path>... [--dry-run] [--json] [--keep-invariants] [--repo <path>]';
 
 const SURFACE_PATH = 'src/__api__/surface.md';
 
@@ -38,7 +38,7 @@ export async function runCli(args: string[], cwd: string): Promise<number> {
       failed = true;
       continue;
     }
-    const result = await removeFileComments(root, path, text, keys, {
+    const result = removeFileComments(root, path, text, keys, {
       keepInvariants: parsed.keepInvariants,
     });
     results.push(result);

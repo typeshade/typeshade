@@ -22,7 +22,7 @@ export const SIGNALS: readonly RegisteredSignal[] = [
   { name: 'ownership', run: ownership, summarise: summariseOwnership },
 ];
 
-const USAGE = 'Usage: bun scripts/code-shape.ts [--json] [--file <path>...] [--repo <path>]';
+const USAGE = 'Usage: bun run shape [--json] [--file <path>...] [--repo <path>]';
 
 interface Options {
   json: boolean;
@@ -69,19 +69,25 @@ export function runCli(args: string[], cwd: string): number {
       ? undefined
       : options.files.map((path) => relativeToRoot(root, path));
   const ctx = createContext({ root, files });
-  const signals: SignalReport[] = SIGNALS.map((signal) => {
-    const findings = signal.run(ctx);
-    return { name: signal.name, summary: signal.summarise(ctx, findings), findings };
-  });
-  const report = {
-    allFiles: ctx.all.length,
-    analysedFiles: ctx.analysed.length,
-    skipped: ctx.skipped,
-    unmatchedFiles: [...ctx.unmatched],
-    signals,
-  };
-  console.log(options.json ? formatJson(report) : formatMarkdown(report));
-  return 0;
+  try {
+    const signals = ctx.open.use((): SignalReport[] =>
+      SIGNALS.map((signal) => {
+        const findings = signal.run(ctx);
+        return { name: signal.name, summary: signal.summarise(ctx, findings), findings };
+      }),
+    );
+    const report = {
+      allFiles: ctx.all.length,
+      analysedFiles: ctx.analysed.length,
+      skipped: ctx.skipped,
+      unmatchedFiles: [...ctx.unmatched],
+      signals,
+    };
+    console.log(options.json ? formatJson(report) : formatMarkdown(report));
+    return 0;
+  } finally {
+    ctx.open.close();
+  }
 }
 
 if (import.meta.main) process.exit(runCli(process.argv.slice(2), process.cwd()));

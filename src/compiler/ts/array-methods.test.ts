@@ -1,6 +1,6 @@
 // Verifies: Rule 8.18 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from './compile.js';
 import { TS_CODES } from './codes.js';
 import { compileModule } from '../../core/oracle.js';
@@ -51,14 +51,14 @@ function run(src: string, arg = 2): unknown {
   expect(r.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
   expect(editor(src)).toEqual([]);
   const oracle = r.eval('run', [arg]);
-  expect(compileModuleJs(r.module).fns['run']!(arg)).toEqual(oracle);
-  expect(compileModule(r.module, { precision: 'f32' }).fns['run']!(arg)).toEqual(oracle);
-  expect(compileModuleJs(r.module, { precision: 'f32' }).fns['run']!(arg)).toEqual(oracle);
-  expect(compileModule(optimize(autoVars(r.module))).fns['run']!(arg)).toEqual(oracle);
+  expect<unknown>(compileModuleJs(r.module).fns['run']!(arg)).toEqual(oracle);
+  expect<unknown>(compileModule(r.module, { precision: 'f32' }).fns['run']!(arg)).toEqual(oracle);
+  expect<unknown>(compileModuleJs(r.module, { precision: 'f32' }).fns['run']!(arg)).toEqual(oracle);
+  expect<unknown>(compileModule(optimize(autoVars(r.module))).fns['run']!(arg)).toEqual(oracle);
   const s = startDebugSession(r.module, 'run', [arg]);
   s.continue();
   expect(s.done).toBe(true);
-  expect(s.result).toEqual(oracle);
+  expect<unknown>(s.result).toEqual(oracle);
   return oracle;
 }
 
@@ -134,9 +134,10 @@ describe("each of an array's five methods is a loop the call runs (Rule 8.18, su
   var acc: f32 = (*xs)[0];
   for (var i: i32 = 1; (i < 4); i = (i + 1)) {`);
     expect(wgsl).toContain('var scaled: array<f32, 4> = array_map_run_f(&xs);');
-    expect(r.glsl!.fragment).toContain('float[4] array_map_run_f(float[4] xs) {');
+    expect(r.glsl!.fragment).toContain('float[4] array_map_run_f_run_xs() {');
+    expect(r.glsl!.fragment).toContain('run_scaled = array_map_run_f_run_xs();');
     expect(r.glsl!.fragment).toContain(
-      'void array_forEach_run_f_1(inout float glow, float k, float[4] xs) {',
+      'void array_forEach_run_f_1_run_xs(inout float glow, float k) {',
     );
   });
 
@@ -224,7 +225,7 @@ describe('what the function handed over captures (Rules 8.17, 8.18)', () => {
       'fn array_forEach_run_f(xs: ptr<function, array<f32, 4>>, total: ptr<function, f32>, k: f32) {',
     );
     expect(r.glsl!.fragment).toContain(
-      'void array_forEach_run_f(float[4] xs, inout float total, float k) {',
+      'void array_forEach_run_f_run_xs(inout float total, float k) {',
     );
   });
 
@@ -283,7 +284,10 @@ export function run(k: f32): f32 {
   }
 }`);
     expect(wgsl).toContain('Bag_bump_f(self_, (*self_).items[i], i);');
-    expect(r.glsl!.fragment).toContain('void array_forEach_run_f(inout float[4] xs) {');
+    expect(r.glsl!.fragment).toContain('void array_forEach_run_f_run_xs() {');
+    expect(r.glsl!.fragment).toContain('run_xs[(i + 1)] += x;');
+    expect(r.glsl!.fragment).toContain('run_f_run_xs(run_xs[1], 1);');
+    expect(r.glsl!.fragment).not.toContain('float[4] xs');
   });
 
   it('a module constant is read in place', () => {
@@ -541,7 +545,7 @@ function id<T>(x: T): T {
       `${F.TYPE_MISMATCH} "k" is a value, and "xs.map" takes a function: hand one over by its name, or write it here as an arrow function.`,
     );
     expect(only(XS('return xs.map((k, sq))[0];', decls))).toBe(
-      `${F.UNSUPPORTED} "f" of "xs.map" takes a function, which a call hands over by its name or as an arrow function written there; "(k, sq)" would choose one at run time, and a shader has no function value to choose with.`,
+      `${F.UNSUPPORTED} "f" of "xs.map" takes a function, and "(k, sq)" is no form it reads one from: hand over a name, an arrow function written there, a function value that a variable, a field, an element or a call holds, or a choice among those.`,
     );
     expect(only(XS('let n = 0.;\n  return xs.map((x) => { n += x; })[0];'))).toBe(
       `${F.TYPE_MISMATCH} The function "xs.map" is handed returns nothing, so there is no element to build: return one from it, or call "xs.forEach(…)" to run it for each element.`,

@@ -1,6 +1,6 @@
 // Verifies: Rule 4.5, Rule 4.6, Rule 7.8, Rule 12.1, Rule 12.4, Rule 12.5, Rule 12.6 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from './compile.js';
 import { compileTsSource } from './source-file.js';
 import { uninlined } from '../../core/testing/keep-helpers.js';

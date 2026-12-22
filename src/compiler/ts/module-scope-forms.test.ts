@@ -1,7 +1,7 @@
 // Verifies: Rule 7.4 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 5.4 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { TS_CODES } from './codes.js';
 import { bothHalves, bothRefuse } from '../../testing/both-halves.js';
 import { LEVELS, expectValue, formEntry, takeForm, wgslAt } from '../../testing/direct-form.js';

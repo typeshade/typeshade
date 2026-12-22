@@ -1,8 +1,11 @@
 // Verifies: Rule 12.7 (docs/language-design.md; traced in reqs/).
 
-import { describe, it, expect } from 'vitest';
-import type ts from 'typescript';
-import { analyzeSourceFile, createTypeshadeLanguageServiceWith } from './service.js';
+import { describe, it, expect } from 'bun:test';
+import {
+  analyzeSourceFile,
+  createTypeshadeLanguageServiceWith,
+  type AnalyzeSourceFile,
+} from './service.js';
 import {
   Files,
   compiled,
@@ -92,9 +95,9 @@ export function fs(): vec4 {
 
   it('an import the program does not keep analyses the declaring document alone', () => {
     let runs: string[] = [];
-    const analyze = (sf: ts.SourceFile, imports?: Parameters<typeof analyzeSourceFile>[1]) => {
-      runs.push(sf.fileName);
-      return analyzeSourceFile(sf, imports);
+    const analyze: AnalyzeSourceFile = (text, fileName, projection, imports) => {
+      runs.push(fileName);
+      return analyzeSourceFile(text, fileName, projection, imports);
     };
     const service = opened(files, createTypeshadeLanguageServiceWith({}, analyze));
     runs = [];
@@ -140,7 +143,7 @@ export function fs(): vec4 {
       bare('(property) Slot<T extends f32 | vec3>.v: T extends f32 | vec3'),
     );
     expect(hoverAt(service, slot, LIB, 'n: vec2')).toBe(
-      bare('(property) Slot<T extends f32 | vec3>.n: vec2<f32>'),
+      bare('(property) Slot<T extends f32 | vec3>.n: vec2'),
     );
     service.closeDocument(B);
     expect(hoverAt(service, slot, LIB, 'v: T')).toBe(bare('(property) Slot_f32.v: f32'));

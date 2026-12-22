@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { Capabilities, UnsupportedFeatureError, type CapProfile } from './backend.js';
 import { wgslBackend } from './backends/wgsl.js';
 import { glslEs300Backend } from './backends/glsl.js';

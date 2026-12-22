@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { Node, VariableDeclaration } from 'typescript/ast';
 import type { Expr, FuncDecl, Stmt } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 
@@ -24,7 +24,7 @@ export interface GrownTerm extends GrownLoop {
 
 export interface UnreadLoop {
   readonly what: string;
-  readonly node: ts.Node;
+  readonly node: Node;
 }
 
 export interface MadeArray {
@@ -49,38 +49,38 @@ export interface MadeArray {
 }
 
 export interface MadeLowering {
-  readonly decl: ts.VariableDeclaration;
+  readonly decl: VariableDeclaration;
   readonly param: string;
   readonly element: ShaderType;
   readonly length: Expr;
   readonly fill?: Expr;
-  readonly lengthNode: ts.Node;
-  readonly fillNode?: ts.Node;
+  readonly lengthNode: Node;
+  readonly fillNode?: Node;
   readonly grown?: true;
   readonly pushedOne?: true;
   readonly form: string;
   readonly lengthText: string;
 }
 
-const saidOnce = new WeakMap<FuncDecl, ts.Node[]>();
+const saidOnce = new WeakMap<FuncDecl, Node[]>();
 
-export function sayOnceAt(fn: FuncDecl, node: ts.Node): void {
+export function sayOnceAt(fn: FuncDecl, node: Node): void {
   saidOnce.set(fn, [...(saidOnce.get(fn) ?? []), node]);
 }
 
-export function nodesSaidOnce(fn: FuncDecl): readonly ts.Node[] {
+export function nodesSaidOnce(fn: FuncDecl): readonly Node[] {
   return saidOnce.get(fn) ?? [];
 }
 
-const candidates = new WeakMap<FuncDecl, ts.VariableDeclaration>();
+const candidates = new WeakMap<FuncDecl, VariableDeclaration>();
 const lowerings = new WeakMap<FuncDecl, MadeLowering>();
 const settled = new WeakMap<FuncDecl, MadeArray>();
 
-export function setMadeCandidate(fn: FuncDecl, decl: ts.VariableDeclaration): void {
+export function setMadeCandidate(fn: FuncDecl, decl: VariableDeclaration): void {
   candidates.set(fn, decl);
 }
 
-export function madeCandidateOf(fn: FuncDecl | undefined): ts.VariableDeclaration | undefined {
+export function madeCandidateOf(fn: FuncDecl | undefined): VariableDeclaration | undefined {
   return fn === undefined ? undefined : candidates.get(fn);
 }
 

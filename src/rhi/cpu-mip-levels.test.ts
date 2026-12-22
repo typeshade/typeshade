@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { CPU_MEMORY } from '../core/cpu-texture.js';
 import { CpuMemoryTexture } from '../runtime/runtime/cpu-memory-texture.js';
 import { cpuDevice } from './cpu.js';

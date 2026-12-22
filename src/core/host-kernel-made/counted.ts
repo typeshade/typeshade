@@ -9,7 +9,7 @@ import { countedTotal } from './capacity.js';
 import { filled } from './making.js';
 
 export function saturating(cpu: GeneratedCpu, k: KernelFace): GeneratedCpu {
-  const run = cpu.F[k.fn]!;
+  const run = (...a: Parameters<GeneratedCpu['F'][string]>) => cpu.F[k.fn]!(...a);
   return {
     ...cpu,
     F: { ...cpu.F, [k.fn]: (...a) => withSaturatingPushes(() => run(...a)) },
@@ -34,8 +34,9 @@ export async function countedCapacity(
   made: KernelMade,
   args: readonly unknown[],
   reads?: IncomingReads,
+  at?: Error,
 ): Promise<number> {
   const all = boundArguments(k, made, args, filled(k, made, 1, undefined));
-  const pushed = await callKernel(saturating(cpu, k), counting(k), all.length, all, reads);
+  const pushed = await callKernel(saturating(cpu, k), counting(k), all.length, all, reads, at);
   return countedTotal(k, made, Number(pushed));
 }

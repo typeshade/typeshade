@@ -593,3 +593,49 @@ and every person reads this file before any other document of this repository.
 - Cost recorded: until the recogniser reads every form of scope, a scope that it cannot read
   runs in order with a build note, and loses its fusion. The entry binds the design before that
   recogniser exists.
+
+### OD-20. The editor's declarations read as clean TSDoc, and go-to-definition opens them
+
+- Date: 2026-12-21. The owner asked why a hover in a `"use typeshade"` file is not as clean as a
+  hover on a well-known DOM API. Proposal 0201 (pull request #2373) measured the causes: generated
+  parameter names `a0` and `a1`, TypeScript's generic instances in the signature, one summary
+  sentence repeated on each overload, and no link to the specification. Go-to-definition on a
+  builtin opened nothing in the shipped editor, because the extension does not give the language
+  service a file for the ambient declarations.
+- The owner's words: "저는 진짜 제대로 하고싶은데"; then, to the questions of the proposal on the
+  spelling of types and the source of parameter names, "그래서 tsdoc 형태로 깔끔하게 작성되어있는지,
+  f12 누르면 실제 명세 내부를 볼 수 있는지가 더 중요해요".
+- What it means:
+  - Each declaration of the ambient library carries TSDoc as `lib.dom.d.ts` does: a summary, a
+    `@param` for each parameter, a `@returns`, and a link to its specification.
+  - Go-to-definition (F12) on a builtin name, a type or a member of `Math` opens its declaration
+    and its TSDoc, in every editor that the project ships.
+  - The hover's documentation, parameters and links are that TSDoc. Its signature line is
+    written in the compiler's types, since TypeScript's own line shows the internal emulation.
+  - Proposal 0201 carries the design.
+- Cost recorded: the declaration file grows with the TSDoc of each overload. Proposal 0201 records
+  the measured size.
+- Correction, 2026-12-21: the first text said that the hover is TypeScript's rendering of the
+  TSDoc. The second independent review of proposal 0201 found that this does not match the design,
+  which writes the signature line in the compiler's types. The agent showed the owner the sentence
+  before and after, and the owner answered: "추천안대로". The owner's words above do not change.
+
+### OD-21. The browser does the least work; the cost goes to the build
+
+- Date: 2026-12-22. The owner asked whether real sites would compile TypeShade at run time, as a
+  playground does with the TypeScript wasm build of change 0198. The agent explained that a
+  deployed page runs `typeshade/runtime`, which holds no compiler, over the output of the build.
+- The owner's words: "플레이그라운드야 설치없이 웹페이지에서 해볼 수 있게 하기 위해서 필요하지만, 그
+  외 실제 현실에서도 그렇게 쓸가봐"; then "브라우저는 덜 일하는게 맞아요. 최소한, 게임이 하고자하는
+  방향과도 맞고요 비용을 컴파일 앞단에 두는거예요."
+- What it means:
+  - Work that the build can do is done at the build. The browser runs the result. OD-19 is this
+    principle for the fusion plan.
+  - A site that ships compiles its shaders at build time. Documents, examples and diagnostics show
+    that way first.
+  - A page that must compile source it receives while it runs, such as a playground, may compile in
+    the browser. This is the exception, and the text that describes it says so.
+  - Work whose input exists only when the program runs stays at run time, for example the limits of
+    the device and the storage of OD-10 that compile time cannot decide.
+- Cost recorded: a build takes longer and its output can grow, since the build makes each variant
+  that the browser would otherwise make.

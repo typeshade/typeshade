@@ -34,11 +34,10 @@
 // this repository. They are kept verbatim so a row here can be matched against the issue
 // that filed it; `core.def:N` is Tint's intrinsic table, of which
 // `src/core/spec-conformance/fixtures/` holds the checked-in texture and stage slices.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import ts from 'typescript';
 import { compile } from '../../compiler/ts/compile.js';
 import { SHADE_DTS } from '../../language-service/ambient.js';
 import { readCall } from '../../testing/coredef-witness.js';
@@ -509,15 +508,10 @@ function callIn(src: string, row: CoreDefRow): string {
 }
 
 /** Where the two halves part from core.def on `row` with `T` bound to `elem`, if they do. */
-function partOf(
-  row: CoreDefRow,
-  elem: Elem,
-  ambientLib: string,
-  registry: ts.DocumentRegistry,
-): string | undefined {
+function partOf(row: CoreDefRow, elem: Elem, ambientLib: string): string | undefined {
   const src = witnessFor(row, homeStage(row), elem);
   if (src === null) return undefined;
-  const { compiler, editor } = readCall(src, callIn(src, row), ambientLib, registry);
+  const { compiler, editor } = readCall(src, callIn(src, row), ambientLib);
   const at = `${row.signature} [T = ${elem}]`;
   if (!compiler.accepts) return `${at}: the compiler reports ${compiler.errors[0] ?? '?'}`;
   if (!editor.accepts) return `${at}: the editor reports ${editor.errors[0] ?? '?'}`;
@@ -541,8 +535,7 @@ describe('every SUPPORTED texture row is typed by both halves as core.def types 
     // A floor, so a suite that stopped finding rows cannot pass on nothing: 101 rows, 151
     // instances when this was written.
     expect(INSTANCES.length).toBeGreaterThanOrEqual(150);
-    const registry = ts.createDocumentRegistry();
-    const parted = INSTANCES.map(([row, elem]) => partOf(row, elem, SHADE_DTS, registry)).filter(
+    const parted = INSTANCES.map(([row, elem]) => partOf(row, elem, SHADE_DTS)).filter(
       (d) => d !== undefined,
     );
     expect(parted).toEqual([]);
@@ -551,15 +544,15 @@ describe('every SUPPORTED texture row is typed by both halves as core.def types 
   it('sees a disagreement when one is there: a textureLoad declared to return an f32 vector', () => {
     // The shape of the drift this guards against: a declaration that forgot the element. An
     // integer texture's load must then be named, and the float one beside it must not.
-    const decl = 'tex: texture_2d<E>,\n  coord: TexelCoord2,\n  level: number,\n): Vec4OfElem<E>';
+    const decl =
+      'texture: texture_2d<E>,\n  coords: TexelCoord2,\n  level: number,\n): Vec4OfElem<E>';
     expect(SHADE_DTS).toContain(decl);
     const doctored = SHADE_DTS.replace(decl, decl.replace('Vec4OfElem<E>', 'vec4'));
     const row = ROWS.find(
       (r) => r.signature === 'textureLoad(texture_2d<T>, vec2<C>, L) -> vec4<T>',
     );
     expect(row).toBeDefined();
-    const registry = ts.createDocumentRegistry();
-    const parted = ELEMS.map((e) => partOf(row!, e, doctored, registry));
+    const parted = ELEMS.map((e) => partOf(row!, e, doctored));
     expect(parted).toEqual([
       undefined,
       'textureLoad(texture_2d<T>, vec2<C>, L) -> vec4<T> [T = i32]: core.def says vec4<i32>, the editor vec4<f32>',

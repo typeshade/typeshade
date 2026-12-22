@@ -1,18 +1,20 @@
 // Verifies: Rule 8.21 (docs/language-design.md; traced in reqs/).
 
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'bun:test';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import ts from 'typescript';
+import { ScriptTarget } from 'typescript/ast';
+import { ModuleKind, ModuleResolutionKind } from 'typescript/sync';
 import { hostFace } from './host-face.js';
 import { compile } from './compile.js';
 import { buildManifest } from '../../core/manifest.js';
 import { layoutFromPack } from '../../core/manifest-types.js';
 import { Misfit, pack as packBytes } from '../../core/host-entry.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
-import { tscDiagnostics } from '../../core/testing/tsc-diagnostics.js';
+import { tscDiagnostics } from '../../testing/tsc-diagnostics.js';
+import { withHostEditor } from '../../testing/host-editor.js';
 
 const RUNTIME = resolve(__dirname, '../../runtime/host/runtime.ts');
 
@@ -38,19 +40,19 @@ async function load(source: string): Promise<Record<string, unknown>> {
   return (await import(/* @vite-ignore */ pathToFileURL(file).href)) as Record<string, unknown>;
 }
 
-async function hostErrors(source: string, host: string): Promise<string[]> {
+function hostErrors(source: string, host: string): string[] {
   const f = face(source, 'terrain');
   const dir = mkdtempSync(join(tmpdir(), 'typeshade-view-'));
   dirs.push(dir);
   writeFileSync(join(dir, 'terrain.shade.ts'), source);
   writeFileSync(join(dir, 'terrain.shade.typeshade.ts'), f.view);
   writeFileSync(join(dir, 'app.ts'), host);
-  const diagnostics = await tscDiagnostics([join(dir, 'app.ts')], {
+  const diagnostics = tscDiagnostics([join(dir, 'app.ts')], {
     strict: true,
     noEmit: true,
-    target: ts.ScriptTarget.ES2022,
-    module: ts.ModuleKind.ESNext,
-    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    target: ScriptTarget.ES2022,
+    module: ModuleKind.ESNext,
+    moduleResolution: ModuleResolutionKind.Bundler,
     allowImportingTsExtensions: true,
     moduleSuffixes: ['.typeshade', ''],
     lib: ['lib.es2022.d.ts', 'lib.dom.d.ts'],
@@ -74,43 +76,32 @@ function hover(
     ],
     ['/app/app.ts', host],
   ]);
-  const options: ts.CompilerOptions = {
-    strict: true,
-    noEmit: true,
-    target: ts.ScriptTarget.ES2022,
-    module: ts.ModuleKind.ESNext,
-    moduleResolution: ts.ModuleResolutionKind.Bundler,
-    allowImportingTsExtensions: true,
-    moduleSuffixes: ['.typeshade', ''],
-    lib: ['lib.es2022.d.ts'],
-    types: [],
-  };
-  const service = ts.createLanguageService({
-    getScriptFileNames: () => ['/app/app.ts'],
-    getScriptVersion: () => '1',
-    getScriptSnapshot: (name) => {
-      const text = files.get(name) ?? ts.sys.readFile(name);
-      return text === undefined ? undefined : ts.ScriptSnapshot.fromString(text);
-    },
-    getCurrentDirectory: () => '/app',
-    getCompilationSettings: () => options,
-    getDefaultLibFileName: (o) => ts.getDefaultLibFilePath(o),
-    fileExists: (name) => files.has(name) || ts.sys.fileExists(name),
-    readFile: (name) => files.get(name) ?? ts.sys.readFile(name),
-    directoryExists: (name) => name === '/app' || ts.sys.directoryExists(name),
-  });
-  const errors = ['/app/app.ts', '/app/m.shade.typeshade.ts'].flatMap((name) => [
-    ...service.getSyntacticDiagnostics(name),
-    ...service.getSemanticDiagnostics(name),
-  ]);
   const position = host.indexOf(at);
   expect(position, `the host program has ${at}`).toBeGreaterThan(-1);
-  const info = service.getQuickInfoAtPosition('/app/app.ts', position);
-  service.dispose();
-  return {
-    documentation: ts.displayPartsToString(info?.documentation ?? []),
-    errors: errors.map((d) => ts.flattenDiagnosticMessageText(d.messageText, ' ')),
-  };
+  return withHostEditor(
+    {
+      files: [...files].map(([fileName, text]) => ({ fileName, text })),
+      rootFiles: ['/app/app.ts'],
+      compilerOptions: {
+        strict: true,
+        noEmit: true,
+        target: ScriptTarget.ES2022,
+        module: ModuleKind.ESNext,
+        moduleResolution: ModuleResolutionKind.Bundler,
+        allowImportingTsExtensions: true,
+        moduleSuffixes: ['.typeshade', ''],
+        lib: ['lib.es2022.d.ts'],
+        types: [],
+      },
+      disk: 'read',
+    },
+    (editor) => ({
+      documentation: editor.quickInfoAt('/app/app.ts', position)?.documentation ?? '',
+      errors: ['/app/app.ts', '/app/m.shade.typeshade.ts'].flatMap((name) =>
+        editor.diagnosticsOf(name).map((d) => d.message),
+      ),
+    }),
+  );
 }
 
 describe('a private name beside a public member of its name (change 0109, Amendment 2, #971)', () => {
@@ -216,9 +207,9 @@ export function make(): Hidden {
 `);
   });
 
-  it('is type-checked by tsc: a host reads the accessor and cannot name the field', async () => {
+  it('is type-checked by tsc: a host reads the accessor and cannot name the field', () => {
     expect(
-      await hostErrors(
+      hostErrors(
         COUNTER,
         `import { Counter, level } from './terrain.shade.ts';
 const c = new Counter();
@@ -229,12 +220,12 @@ export const a = c.#n;
 export const b = level({ n: 1 });
 `,
       ),
-    ).toEqual(['app.ts TS18013', 'app.ts TS2345']);
+    ).toEqual(['app.ts TS18013', 'app.ts TS2739']);
   });
 
-  it('is type-checked by tsc beside a method of the name of a private field', async () => {
+  it('is type-checked by tsc beside a method of the name of a private field', () => {
     expect(
-      await hostErrors(
+      hostErrors(
         GAUGE,
         `import { Gauge } from './terrain.shade.ts';\nconst g = new Gauge();\nexport const v: number = g.level() + g.scale;\ng.set(2);\n`,
       ),
@@ -278,7 +269,7 @@ export const v = c.n;
     );
     expect(f.view).toContain('export declare function make(): { "#x": f32; y: f32 };');
     expect(
-      await hostErrors(
+      hostErrors(
         HIDDEN,
         `import { make, peek } from './terrain.shade.ts';
 export const a: number = peek(make());
@@ -286,7 +277,7 @@ const plain = { x: 0, y: 1 };
 export const b = peek(plain);
 `,
       ),
-    ).toEqual(['app.ts TS2345']);
+    ).toEqual(['app.ts TS2741']);
     const m = await load(HIDDEN);
     const made = (m.make as () => object)();
     expect(Object.keys(made)).toEqual(['#x', 'y']);

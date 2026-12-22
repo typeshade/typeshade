@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile as compileTs } from '../compiler/ts/compile.js';
 import { packModule } from '../compiler/ts/pack.js';
 import { fakeGl } from '../rhi/webgl2-fake-gl.js';
@@ -83,7 +83,7 @@ describe('the WebGL2 runtime refuses a state the backend has no name for before 
   });
 });
 
-describe('the WebGL2 runtime destroys the device of its context only for a context it made', () => {
+describe('the WebGL2 runtime never loses its context', () => {
   const lose = () => {
     const lost: string[] = [];
     const fake = fakeGl({
@@ -94,13 +94,7 @@ describe('the WebGL2 runtime destroys the device of its context only for a conte
 
   it('does not lose a context the host gave', () => {
     const { gl, lost } = lose();
-    new GlRuntimeImpl(gl, false).destroy();
+    new GlRuntimeImpl(gl).destroy();
     expect(lost).toEqual([]);
-  });
-
-  it('loses a context the runtime made', () => {
-    const { gl, lost } = lose();
-    new GlRuntimeImpl(gl, true).destroy();
-    expect(lost).toEqual(['lost']);
   });
 });

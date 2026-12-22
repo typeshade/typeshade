@@ -1,11 +1,13 @@
-import { cpuDevice } from '../../rhi/cpu.js';
 import { adapterLimitsOf } from '../../core/host-entry/request-device.js';
 import { webgpuDevice } from '../../rhi/webgpu.js';
 import { deriveLimits } from '../limits.js';
-import { RuntimeImpl, type Runtime, type RuntimeOptions } from '../runtime.js';
+import { RuntimeImpl, type ProgramRuntime, type ProgramRuntimeOptions } from '../runtime.js';
+import type { Pack } from '../../core/manifest-types.js';
 import type { DeviceOptions } from './types.js';
 
-export type FrameOptions = Pick<RuntimeOptions, 'programs' | 'console' | 'consoleBytes' | 'emit'>;
+export type FrameOptions = ProgramRuntimeOptions & {
+  readonly programs?: readonly Pack[] | undefined;
+};
 
 export function frameOptionsOf(options: DeviceOptions): FrameOptions {
   const { programs, console, consoleBytes, emit } = options;
@@ -31,21 +33,23 @@ export function derivedLimits(options: FrameOptions): Record<string, number> {
 
 export const webgpuRuntime =
   (gpu: object, options: FrameOptions, openedByDevice = false) =>
-  (): Runtime =>
+  (): ProgramRuntime =>
     new RuntimeImpl(webgpuDevice(gpu), options, false, adapterLimitsOf(gpu), openedByDevice);
 
-export const cpuRuntime = (options: FrameOptions) => (): Runtime =>
-  new RuntimeImpl(cpuDevice(), options, true);
+export async function cpuRuntime(options: FrameOptions): Promise<() => ProgramRuntime> {
+  const { cpuDevice } = await import('../../rhi/cpu.js');
+  return () => new RuntimeImpl(cpuDevice(), options, true);
+}
 
 export async function webgl2Runtime(
   gl: WebGL2RenderingContext,
   options: FrameOptions,
-): Promise<() => Runtime> {
+): Promise<() => ProgramRuntime> {
   for (const name of ['console', 'consoleBytes', 'emit'] as const)
     if (options[name] !== undefined)
       throw new TypeError(
         `createDevice({ ${name} }): recording console calls is not supported yet on the WebGL2 tier of a Device (Rule 11.9); omit ${name}, or prefer a tier that records.`,
       );
   const { GlRuntimeImpl } = await import('../gl.js');
-  return () => new GlRuntimeImpl(gl, false);
+  return () => new GlRuntimeImpl(gl);
 }

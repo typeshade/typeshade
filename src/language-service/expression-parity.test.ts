@@ -1,17 +1,30 @@
 // Verifies: Rule 12.7 (docs/language-design.md; traced in reqs/).
 
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'bun:test';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import ts from 'typescript';
+import type { Expression, Node, SourceFile } from 'typescript/ast';
+import {
+  isCallExpression,
+  isElementAccessExpression,
+  isExpression,
+  isIdentifier,
+  isNumericLiteral,
+  isParenthesizedExpression,
+  isPrefixUnaryExpression,
+  isPropertyAccessExpression,
+} from 'typescript/ast/is';
+import { isNumberLiteralType, isStringLiteralType, isUnionType, TypeFlags } from 'typescript/sync';
+import type { Checker, Type, TypeReference } from 'typescript/sync';
 import { SHADE_FILES } from '../../examples/_example-file.js';
-import { compileTsSource } from '../compiler/ts/source-file.js';
+import { compileTsProgram } from '../compiler/ts/source-file.js';
 import type { ShaderType } from '../core/ir/types.js';
 import { SHADE_DTS } from './ambient.js';
 import { optionalInner, optionalAbsence } from '../compiler/ts/optional.js';
-import { TypeshadeHost } from './host.js';
 import { createTypeshadeLanguageService } from './service.js';
+import { LanguageSession } from './session/language-session.js';
+import { request } from './session/request.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -75,30 +88,30 @@ function spell(t: ShaderType): string {
 }
 
 function spellTs(
-  checker: ts.TypeChecker,
-  t: ts.Type,
+  checker: Checker,
+  t: Type,
   structs: ReadonlyMap<string, string> = new Map(),
 ): string {
-  const again = (u: ts.Type): string => spellTs(checker, u, structs);
-  if (t.flags & ts.TypeFlags.Any) return 'any';
-  if (t.flags & ts.TypeFlags.BooleanLike) return 'bool';
-  if (t.isUnion()) {
-    const parts = [...new Set(t.types.map((u) => again(u)))].sort();
+  const again = (u: Type): string => spellTs(checker, u, structs);
+  if (t.flags & TypeFlags.Any) return 'any';
+  if (t.flags & TypeFlags.BooleanLike) return 'bool';
+  if (isUnionType(t)) {
+    const parts = [...new Set(t.getTypes().map((u) => again(u)))].sort();
     return parts.length === 1 ? parts[0]! : parts.join(' | ');
   }
-  if (t.aliasSymbol?.name === 'ReadView' && t.aliasTypeArguments?.[0] !== undefined) {
-    return again(t.aliasTypeArguments[0]);
+  if (t.getAliasSymbol()?.name === 'ReadView' && t.getAliasTypeArguments()[0] !== undefined) {
+    return again(t.getAliasTypeArguments()[0]!);
   }
   if (checker.isTupleType(t)) {
-    const elems = checker.getTypeArguments(t as ts.TypeReference);
+    const elems = checker.getTypeArguments(t as TypeReference);
     const spelled = [...new Set(elems.map((e) => again(e)))];
     return spelled.length === 1 ? `array<${spelled[0]}, ${elems.length}>` : 'tuple';
   }
-  const literal = (x: ts.Type): string =>
-    x.isStringLiteral() || x.isNumberLiteral() ? String(x.value) : checker.typeToString(x);
-  const tuple = (x: ts.Type): readonly ts.Type[] => {
+  const literal = (x: Type): string =>
+    isStringLiteralType(x) || isNumberLiteralType(x) ? String(x.value) : checker.typeToString(x);
+  const tuple = (x: Type): readonly Type[] => {
     const nn = checker.getNonNullableType(x);
-    return checker.isTupleType(nn) ? checker.getTypeArguments(nn as ts.TypeReference) : [];
+    return checker.isTupleType(nn) ? checker.getTypeArguments(nn as TypeReference) : [];
   };
   for (const p of checker.getPropertiesOfType(t)) {
     const tag = /^__@(\w+)Tag@/.exec(p.escapedName as string)?.[1];
@@ -128,8 +141,8 @@ function spellTs(
         return `#${tag}`;
     }
   }
-  if (t.flags & ts.TypeFlags.NumberLike) return 'number';
-  const name = t.aliasSymbol?.name ?? t.getSymbol()?.name;
+  if (t.flags & TypeFlags.NumberLike) return 'number';
+  const name = t.getAliasSymbol()?.name ?? t.getSymbol()?.name;
   if (name !== undefined && name !== '__type' && name !== '__object') {
     const namespacedStruct = [...structs.values()].find((structName) =>
       structName.endsWith(`_${name}`),
@@ -157,56 +170,56 @@ interface Divergence {
 }
 
 function expressionsBySpan(
-  sf: ts.SourceFile,
+  sf: SourceFile,
   mapStart: (offset: number) => number,
   mapEnd: (offset: number) => number,
-): Map<string, ts.Expression> {
-  const out = new Map<string, ts.Expression>();
-  const visit = (node: ts.Node): void => {
-    if (ts.isExpression(node)) {
+): Map<string, Expression> {
+  const out = new Map<string, Expression>();
+  const visit = (node: Node): void => {
+    if (isExpression(node)) {
       const key = `${mapStart(node.getStart(sf))}:${mapEnd(node.getEnd())}`;
       if (!out.has(key)) out.set(key, node);
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(sf);
   return out;
 }
 
-const isNumericLiteral = (node: ts.Expression): boolean =>
-  ts.isNumericLiteral(node) ||
-  (ts.isPrefixUnaryExpression(node) && ts.isNumericLiteral(node.operand)) ||
-  (ts.isParenthesizedExpression(node) && isNumericLiteral(node.expression));
+const isNumericConstant = (node: Expression): boolean =>
+  isNumericLiteral(node) ||
+  (isPrefixUnaryExpression(node) && isNumericLiteral(node.operand)) ||
+  (isParenthesizedExpression(node) && isNumericConstant(node.expression));
 
 function isAbstractCall(
-  node: ts.Expression,
+  node: Expression,
   editor: string,
-  compilerOf: ReadonlyMap<ts.Expression, string>,
+  compilerOf: ReadonlyMap<Expression, string>,
 ): boolean {
-  if (!ts.isCallExpression(node) || !/^(number|array<number, \d+>)$/.test(editor)) return false;
+  if (!isCallExpression(node) || !/^(number|array<number, \d+>)$/.test(editor)) return false;
   const numeric = node.arguments.filter(
     (a) => !/^(bool|vec[234]<bool>)$/.test(compilerOf.get(a) ?? ''),
   );
-  return numeric.length > 0 && numeric.every(isNumericLiteral);
+  return numeric.length > 0 && numeric.every(isNumericConstant);
 }
 
-function readsOf(node: ts.Expression): string | undefined {
-  if (ts.isPropertyAccessExpression(node)) return `.${node.name.text}`;
-  if (ts.isElementAccessExpression(node)) return '[]';
-  if (ts.isCallExpression(node)) {
+function readsOf(node: Expression): string | undefined {
+  if (isPropertyAccessExpression(node)) return `.${node.name.text}`;
+  if (isElementAccessExpression(node)) return '[]';
+  if (isCallExpression(node)) {
     const callee = node.expression;
-    if (ts.isPropertyAccessExpression(callee)) return `.${callee.name.text}()`;
-    if (ts.isIdentifier(callee)) return `${callee.text}()`;
+    if (isPropertyAccessExpression(callee)) return `.${callee.name.text}()`;
+    if (isIdentifier(callee)) return `${callee.text}()`;
     return '()';
   }
   return undefined;
 }
 
-function inputsOf(node: ts.Expression): readonly ts.Expression[] {
-  if (ts.isPropertyAccessExpression(node)) return [node.expression];
-  if (ts.isElementAccessExpression(node)) return [node.expression, node.argumentExpression];
-  if (ts.isCallExpression(node)) {
-    const receiver = ts.isPropertyAccessExpression(node.expression)
+function inputsOf(node: Expression): readonly Expression[] {
+  if (isPropertyAccessExpression(node)) return [node.expression];
+  if (isElementAccessExpression(node)) return [node.expression, node.argumentExpression];
+  if (isCallExpression(node)) {
+    const receiver = isPropertyAccessExpression(node.expression)
       ? [node.expression.expression]
       : [];
     return [...node.arguments, ...receiver];
@@ -218,57 +231,60 @@ function firstDivergences(
   programs: readonly { readonly uri: string; readonly text: string }[],
   ambientLib: string = SHADE_DTS,
 ): { readonly divergences: Divergence[]; readonly compared: number } {
-  const registry = ts.createDocumentRegistry();
   const divergences: Divergence[] = [];
   let compared = 0;
   for (const { uri, text } of programs) {
-    const result = compileTsSource(text, { fileName: uri, readDocument: readRoot });
-    const written = result.sourceFile;
-    const host = new TypeshadeHost({ ambientLib, readDocument: readRoot });
-    host.openDocument(uri, text);
-    const program = ts.createLanguageService(host, registry).getProgram()!;
-    const checker = program.getTypeChecker();
-    const projection = host.projectionOf(uri)!;
-    const structs = new Map(
-      result.structs.map((c) => [
-        c.decl.fields
-          .map((f) => f.name)
-          .sort()
-          .join(','),
-        c.decl.name,
-      ]),
-    );
-    const identity = (offset: number): number => offset;
-    const inWritten = expressionsBySpan(written, identity, identity);
-    const inProjected = expressionsBySpan(
-      program.getSourceFile(uri)!,
-      (o) => projection.toOriginal(o),
-      (o) => projection.toOriginal(o),
-    );
+    const { result, sourceFile: written } = compileTsProgram(text, {
+      fileName: uri,
+      readDocument: readRoot,
+    });
+    const session = new LanguageSession({ ambientLib, readDocument: readRoot });
+    session.openDocument(uri, text, undefined);
+    request(session, (view) => {
+      const checker = view.checker;
+      const projection = view.plan.projectionOf(uri)!;
+      const structs = new Map(
+        result.structs.map((c) => [
+          c.decl.fields
+            .map((f) => f.name)
+            .sort()
+            .join(','),
+          c.decl.name,
+        ]),
+      );
+      const identity = (offset: number): number => offset;
+      const inWritten = expressionsBySpan(written, identity, identity);
+      const inProjected = expressionsBySpan(
+        view.sourceFile(uri)!,
+        (o) => projection.toOriginal(o),
+        (o) => projection.toOriginal(o),
+      );
 
-    const agrees = new Map<ts.Expression, boolean>();
-    const typed: { node: ts.Expression; compiler: string; editor: string }[] = [];
-    for (const e of result.expressions) {
-      const key = `${e.start}:${e.start + e.length}`;
-      const node = inWritten.get(key);
-      const seen = inProjected.get(key);
-      if (node === undefined || seen === undefined) continue;
-      const compiler = spell(e.type);
-      const editor = spellTs(checker, checker.getTypeAtLocation(seen), structs);
-      agrees.set(node, compiler === editor);
-      typed.push({ node, compiler, editor });
-      compared++;
-    }
-    const compilerOf = new Map(typed.map((t) => [t.node, t.compiler]));
-    for (const { node, compiler, editor } of typed) {
-      if (compiler === editor) continue;
-      const reads = readsOf(node);
-      if (reads === undefined) continue;
-      if (isAbstractCall(node, editor, compilerOf)) continue;
-      const clean = inputsOf(node).every((i) => isNumericLiteral(i) || agrees.get(i) !== false);
-      if (!clean) continue;
-      divergences.push({ uri, text: node.getText(written), reads, compiler, editor });
-    }
+      const agrees = new Map<Expression, boolean>();
+      const typed: { node: Expression; compiler: string; editor: string }[] = [];
+      for (const e of result.expressions) {
+        const key = `${e.start}:${e.start + e.length}`;
+        const node = inWritten.get(key);
+        const seen = inProjected.get(key);
+        if (node === undefined || seen === undefined) continue;
+        const compiler = spell(e.type);
+        const editor = spellTs(checker, checker.getTypeAtLocation(seen), structs);
+        agrees.set(node, compiler === editor);
+        typed.push({ node, compiler, editor });
+        compared++;
+      }
+      const compilerOf = new Map(typed.map((t) => [t.node, t.compiler]));
+      for (const { node, compiler, editor } of typed) {
+        if (compiler === editor) continue;
+        const reads = readsOf(node);
+        if (reads === undefined) continue;
+        if (isAbstractCall(node, editor, compilerOf)) continue;
+        const clean = inputsOf(node).every((i) => isNumericConstant(i) || agrees.get(i) !== false);
+        if (!clean) continue;
+        divergences.push({ uri, text: node.getText(written), reads, compiler, editor });
+      }
+    });
+    session.closeDocument(uri);
   }
   return { divergences, compared };
 }

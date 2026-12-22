@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { lintModule } from '../../validate.js';
 import { validate } from '../../validate.js';
 import {

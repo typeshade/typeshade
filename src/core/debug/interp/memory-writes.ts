@@ -1,5 +1,8 @@
 import { type CpuValue, matColumn, setMatColumn } from '../../cpu-runtime.js';
 import type { StepCtx } from './types.js';
+import { matrixSlot } from '../../cpu-runtime/column-element.js';
+import { hasSlot, writesInRange } from '../../cpu-runtime/element-write.js';
+import type { Expr } from '../../ir/index.js';
 
 export function setSlot(
   container: Record<string | number, CpuValue>,
@@ -23,6 +26,17 @@ export function setSlot(
   container[key] = value;
 }
 
+export function setElementSlot(
+  target: Extract<Expr, { op: 'index' }>,
+  list: Record<number, CpuValue>,
+  i: number,
+  value: CpuValue,
+  ctx: StepCtx,
+  logged: boolean,
+): void {
+  if (!writesInRange(target) || hasSlot(list, i)) setSlot(list, i, value, ctx, logged);
+}
+
 export function setColumn(
   m: number[],
   j: number,
@@ -31,6 +45,7 @@ export function setColumn(
   ctx: StepCtx,
   logged: boolean,
 ): void {
+  if (matrixSlot(m, j, rows, rows - 1) === undefined) return;
   if (ctx.journal !== undefined && logged) {
     const before = matColumn(m, j, rows);
     const after = [...v];

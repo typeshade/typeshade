@@ -1,5 +1,5 @@
 // Verifies: Rule 6.6
-import { expect, describe, it } from 'vitest';
+import { expect, describe, it } from 'bun:test';
 import { bothHalves, bothRefuse } from '../../../../testing/both-halves.js';
 import {
   USE,

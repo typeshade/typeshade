@@ -1,14 +1,14 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import {
   compileTsSource,
   isTypeshadeSource,
   USE_TYPESHADE,
   hasUseTypeshadeDirective,
   findUseTypeshadeDirective,
-  isUseTypeshadeDirective,
 } from './index.js';
 import { TS_CODES } from './codes.js';
-import ts from 'typescript';
+import { withSharedApi } from './program/session.js';
+import { countRequests, requestTotal } from '../../testing/typescript-api-handles.js';
 
 describe('Phase 1 — "use typeshade" directive', () => {
   it('detects a top-level double-quoted directive', () => {
@@ -59,8 +59,7 @@ describe('Phase 1 — "use typeshade" directive', () => {
       "use typeshade";
       function f(): void {}
     `;
-    const sf = ts.createSourceFile('m.ts', source, ts.ScriptTarget.Latest, true);
-    expect(findUseTypeshadeDirective(sf)).toBeDefined();
+    expect(findUseTypeshadeDirective(source)).toBeDefined();
     expect(compileTsSource(source).hasDirective).toBe(true);
   });
 
@@ -154,39 +153,48 @@ describe('Phase 1 — "use typeshade" directive', () => {
     expect(isTypeshadeSource('"use typeshade!";')).toBe(false);
   });
 
-  it('findUseTypeshadeDirective returns the statement node', () => {
-    const source = `"use typeshade";\nconst x = 1;`;
-    const sf = ts.createSourceFile('t.ts', source, ts.ScriptTarget.Latest, true);
-    const dir = findUseTypeshadeDirective(sf);
-    expect(dir).toBeDefined();
-    expect(ts.isExpressionStatement(dir!)).toBe(true);
-    expect(hasUseTypeshadeDirective(sf)).toBe(true);
-    expect(isUseTypeshadeDirective(dir!)).toBe(true);
+  it('findUseTypeshadeDirective returns the span of the statement', () => {
+    const source = `\n"use typeshade";\nconst x = 1;`;
+    const span = findUseTypeshadeDirective(source);
+    expect(span).toEqual({ start: 1, length: '"use typeshade";'.length });
+    expect(hasUseTypeshadeDirective(source)).toBe(true);
+  });
+
+  it('findUseTypeshadeDirective counts a leading byte order mark in the span', () => {
+    const source = '\uFEFF"use typeshade";\nconst x = 1;';
+    expect(findUseTypeshadeDirective(source)).toEqual({
+      start: 1,
+      length: '"use typeshade";'.length,
+    });
   });
 
   it('findUseTypeshadeDirective returns undefined when absent', () => {
-    const sf = ts.createSourceFile('t.ts', 'const x = 1;', ts.ScriptTarget.Latest, true);
-    expect(findUseTypeshadeDirective(sf)).toBeUndefined();
+    expect(findUseTypeshadeDirective('const x = 1;')).toBeUndefined();
+    expect(hasUseTypeshadeDirective('const x = 1;')).toBe(false);
   });
 
-  it('isUseTypeshadeDirective returns false for non-expression statements', () => {
-    const sf = ts.createSourceFile(
-      't.ts',
-      'function f() {}\nconst x = 1;',
-      ts.ScriptTarget.Latest,
-      true,
-    );
-    for (const stmt of sf.statements) expect(isUseTypeshadeDirective(stmt)).toBe(false);
+  it('findUseTypeshadeDirective ignores a directive inside a nested scope', () => {
+    const source = 'function f() {\n  "use typeshade";\n}';
+    expect(findUseTypeshadeDirective(source)).toBeUndefined();
   });
 
-  it('preserves the SourceFile for later phases', () => {
-    const source = `"use typeshade";\nexport function transform(a: f32, b: f32): f32 {\n  return a + b;\n}`;
-    const result = compileTsSource(source, { fileName: 'transform.ts' });
-    expect(result.sourceFile.fileName).toBe('transform.ts');
+  it('answers a text that never says use typeshade without a request', () => {
+    isTypeshadeSource('const x = 1;');
+    withSharedApi((api) => {
+      const { value, requests } = countRequests(api, () => isTypeshadeSource('const x = 1;'));
+      expect(value).toBe(false);
+      expect(requestTotal(requests)).toBe(0);
+    });
+  });
+
+  it('names a diagnostic with the fileName that the caller gave', () => {
+    const named = compileTsSource('let x = 1;', { fileName: 'transform.ts' });
+    expect(named.diagnostics.map((d) => d.fileName)).toEqual(['transform.ts']);
   });
 
   it('uses the default fileName when none is provided', () => {
-    expect(compileTsSource('"use typeshade";').sourceFile.fileName).toBe('typeshade-input.ts');
+    const unnamed = compileTsSource('let x = 1;');
+    expect(unnamed.diagnostics.map((d) => d.fileName)).toEqual(['typeshade-input.ts']);
   });
 
   it('lowers transform() once the frontend is connected', () => {

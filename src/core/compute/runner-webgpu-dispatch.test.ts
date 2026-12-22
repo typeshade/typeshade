@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import type { ModuleDecl } from '../ir/index.js';
 import {
   fn,
@@ -21,17 +21,23 @@ interface KernelOptions {
   readonly workgroupSize?: number;
   readonly stripWorkgroup?: boolean;
   readonly bindings?: readonly [number, number, number];
+  readonly groups?: readonly [number, number, number];
 }
 
 function kernelOf(opts: KernelOptions = {}): ModuleDecl {
   const [inBinding, outBinding, countBinding] = opts.bindings ?? [0, 1, 2];
-  const input = storageBuffer('feat_data', f32T, { group: 0, binding: inBinding, access: 'read' });
+  const [inGroup, outGroup, countGroup] = opts.groups ?? [0, 0, 0];
+  const input = storageBuffer('feat_data', f32T, {
+    group: inGroup,
+    binding: inBinding,
+    access: 'read',
+  });
   const out = storageBuffer('out_value', u32T, {
-    group: 0,
+    group: outGroup,
     binding: outBinding,
     access: 'read_write',
   });
-  const dispatch = resource('u_dispatch', vec4uT, { group: 0, binding: countBinding });
+  const dispatch = resource('u_dispatch', vec4uT, { group: countGroup, binding: countBinding });
   const kernel = fn(
     'scale_features',
     { gid: builtin('global_invocation_id', vec3uT) },
@@ -83,6 +89,7 @@ function deviceStub(opts: DeviceOptions = {}) {
   const groups: { index: number; group: unknown }[] = [];
   const bindGroups: { layout: unknown; entries: { binding: number; resource: unknown }[] }[] = [];
   const layout = { kind: 'layout' };
+  const groupLayouts = new Map<number, unknown>([[0, layout]]);
   const counts = { shaderModules: 0, pipelines: 0 };
   const device = {
     createShaderModule: () => {
@@ -91,7 +98,12 @@ function deviceStub(opts: DeviceOptions = {}) {
     },
     createComputePipeline: () => {
       counts.pipelines += 1;
-      return { getBindGroupLayout: (i: number) => (i === 0 ? layout : null) };
+      return {
+        getBindGroupLayout: (i: number) => {
+          if (!groupLayouts.has(i)) groupLayouts.set(i, { kind: 'layout', group: i });
+          return groupLayouts.get(i);
+        },
+      };
     },
     createBuffer: (d: { size: number; usage: number }) => {
       const b: FakeBuffer = {
@@ -149,6 +161,7 @@ function deviceStub(opts: DeviceOptions = {}) {
     groups,
     bindGroups,
     layout,
+    groupLayouts,
     counts,
   };
 }
@@ -256,6 +269,19 @@ describe('createComputeRunner webgpu tier: upload and bind', () => {
     await r.run(new Float32Array([1]));
     expect(s.bindGroups[0]!.layout).toBe(s.layout);
     expect(s.groups.map((g) => g.index)).toEqual([0]);
+  });
+
+  it("builds one bind group for each group from that group's layout and sets each at its index (change 0190)", async () => {
+    const s = deviceStub();
+    const r = await runnerOn(s, kernelOf({ groups: [0, 1, 1], bindings: [0, 0, 1] }));
+    await r.run(new Float32Array([1]));
+    expect(s.bindGroups.map((b) => b.layout)).toEqual([s.layout, s.groupLayouts.get(1)]);
+    expect(s.bindGroups[0]!.entries).toEqual([{ binding: 0, resource: { buffer: s.buffers[0] } }]);
+    expect(s.bindGroups[1]!.entries).toEqual([
+      { binding: 0, resource: { buffer: s.buffers[1] } },
+      { binding: 1, resource: { buffer: s.buffers[2] } },
+    ]);
+    expect(s.groups.map((g) => g.index)).toEqual([0, 1]);
   });
 });
 

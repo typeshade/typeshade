@@ -1,22 +1,33 @@
-import { dirname } from 'node:path/posix';
-import ts from 'typescript';
+import { existsSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { ScriptTarget } from 'typescript/ast';
+import type { SourceFile } from 'typescript/ast';
+import { ModuleKind, ModuleResolutionKind } from 'typescript/sync';
+import type { Checker, Program, RawCompilerOptions } from 'typescript/sync';
+import {
+  openProject,
+  type OpenProject,
+  type ProjectRequest,
+} from '../../src/compiler/ts/program/open-project.js';
 import { packageEntries } from './package-entries.js';
+import { withoutByteOrderMark } from './units.js';
 
 export interface Side {
   readonly root: string;
   readonly texts: ReadonlyMap<string, string>;
-  readonly program: ts.Program;
-  readonly checker: ts.TypeChecker;
-  readonly options: ts.CompilerOptions;
-  readonly host: ts.CompilerHost;
-  sourceOf(path: string): ts.SourceFile | undefined;
+  readonly open: OpenProject;
+  readonly program: Program;
+  readonly checker: Checker;
+  sourceOf(path: string): SourceFile | undefined;
   pathOf(fileName: string): string | undefined;
+  resolveModule(specifier: string, from: SourceFile): string | undefined;
+  close(): void;
 }
 
-const PROGRAM_OPTIONS: ts.CompilerOptions = {
-  target: ts.ScriptTarget.ES2022,
-  module: ts.ModuleKind.ESNext,
-  moduleResolution: ts.ModuleResolutionKind.Bundler,
+const PROGRAM_OPTIONS: RawCompilerOptions = {
+  target: ScriptTarget.ES2022,
+  module: ModuleKind.ESNext,
+  moduleResolution: ModuleResolutionKind.Bundler,
   noEmit: true,
   noLib: true,
   types: [],
@@ -25,69 +36,67 @@ const PROGRAM_OPTIONS: ts.CompilerOptions = {
   allowImportingTsExtensions: true,
 };
 
-const onDisk = (name: string): boolean => name.includes('/node_modules/');
-
-function directoriesOf(files: Iterable<string>, root: string): Set<string> {
-  const directories = new Set<string>();
-  for (const file of files) {
-    let directory = dirname(file);
-    while (!directories.has(directory) && directory.length >= root.length) {
-      directories.add(directory);
-      directory = dirname(directory);
-    }
-  }
-  return directories;
+function diskOf(root: string): ProjectRequest['disk'] {
+  if (!existsSync(root)) return 'unread';
+  const hidden = readdirSync(root).filter((name) => name !== 'node_modules');
+  return { readExcept: hidden.map((name) => join(root, name)) };
 }
 
 export function createSide(
   root: string,
   texts: ReadonlyMap<string, string>,
-  baseOptions: ts.CompilerOptions = PROGRAM_OPTIONS,
+  baseOptions: RawCompilerOptions = PROGRAM_OPTIONS,
 ): Side {
-  const entries = packageEntries(texts);
-  const options: ts.CompilerOptions = {
-    ...baseOptions,
-    baseUrl: root,
-    paths: Object.fromEntries([...entries].map(([specifier, file]) => [specifier, [file]])),
-  };
-  const files = new Map<string, string>();
-  for (const [path, text] of texts) if (path.endsWith('.ts')) files.set(`${root}/${path}`, text);
-  const directories = directoriesOf(files.keys(), root);
-  const read = (name: string): string | undefined =>
-    files.get(name) ?? (onDisk(name) ? ts.sys.readFile(name) : undefined);
-  const host: ts.CompilerHost = {
-    fileExists: (name) => files.has(name) || (onDisk(name) && ts.sys.fileExists(name)),
-    readFile: read,
-    directoryExists: (name) =>
-      directories.has(name) || (onDisk(`${name}/`) && ts.sys.directoryExists(name)),
-    getDirectories: () => [],
-    realpath: (name) => (onDisk(name) ? (ts.sys.realpath?.(name) ?? name) : name),
-    getSourceFile: (name, languageVersion) => {
-      const text = read(name);
-      return text === undefined
-        ? undefined
-        : ts.createSourceFile(name, text, languageVersion, true);
-    },
-    getDefaultLibFileName: (compilerOptions) => ts.getDefaultLibFilePath(compilerOptions),
-    writeFile: () => undefined,
-    getCurrentDirectory: () => root,
-    getCanonicalFileName: (name) => name,
-    useCaseSensitiveFileNames: () => true,
-    getNewLine: () => '\n',
-  };
-  const program = ts.createProgram({ rootNames: [...files.keys()], options, host });
   const prefix = `${root}/`;
+  const entries = packageEntries(texts);
+  const compilerOptions: RawCompilerOptions = {
+    ...baseOptions,
+    paths: Object.fromEntries(
+      [...entries].map(([specifier, file]) => [specifier, [`${prefix}${file}`]]),
+    ),
+  };
+  const files = [...texts]
+    .filter(([path]) => path.endsWith('.ts'))
+    .map(([path, text]) => ({ fileName: `${prefix}${path}`, text: withoutByteOrderMark(text) }));
+  const names = new Set(files.map((file) => file.fileName));
+  const open = openProject({ files, compilerOptions, disk: diskOf(root) });
+  const { program, checker } = open.use((project) => project);
+  const pathOf = (fileName: string): string | undefined =>
+    fileName.startsWith(prefix) && names.has(fileName) ? fileName.slice(prefix.length) : undefined;
   return {
     root,
     texts,
+    open,
     program,
-    checker: program.getTypeChecker(),
-    options,
-    host,
+    checker,
     sourceOf: (path) => program.getSourceFile(`${prefix}${path}`),
-    pathOf: (fileName) =>
-      fileName.startsWith(prefix) && files.has(fileName)
-        ? fileName.slice(prefix.length)
-        : undefined,
+    pathOf,
+    resolveModule: (specifier, from) =>
+      program.getResolvedModule(from.fileName, specifier, ModuleKind.ESNext)?.resolvedFileName,
+    close: () => open.close(),
   };
+}
+
+export function withSide<T>(
+  root: string,
+  texts: ReadonlyMap<string, string>,
+  use: (side: Side) => T,
+): T {
+  const side = createSide(root, texts);
+  try {
+    return side.open.use(() => use(side));
+  } finally {
+    side.close();
+  }
+}
+
+export function withSides<T>(
+  root: string,
+  base: ReadonlyMap<string, string>,
+  head: ReadonlyMap<string, string>,
+  use: (baseSide: Side, headSide: Side) => T,
+): T {
+  return withSide(root, base, (baseSide) =>
+    withSide(root, head, (headSide) => use(baseSide, headSide)),
+  );
 }

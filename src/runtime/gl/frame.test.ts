@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'bun:test';
 import { kernelQueue, residentState } from '../../core/resident.js';
 import { fakeGl } from '../../rhi/webgl2-fake-gl.js';
 import { array } from '../../runtime.js';
@@ -6,7 +6,7 @@ import { GlRuntimeImpl } from '../gl.js';
 import { GlFrameImpl } from './frame.js';
 
 const setup = () => {
-  const rt = new GlRuntimeImpl(fakeGl().gl, false);
+  const rt = new GlRuntimeImpl(fakeGl().gl);
   return { rt, state: residentState(array(new Uint32Array(4)))! };
 };
 

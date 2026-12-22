@@ -1,4 +1,15 @@
-import ts from 'typescript';
+import type { Decorator, Expression, Node, SourceFile } from 'typescript/ast';
+import {
+  isArrayLiteralExpression,
+  isAsExpression,
+  isCallExpression,
+  isDecorator,
+  isIdentifier,
+  isNumericLiteral,
+  isParenthesizedExpression,
+  isSatisfiesExpression,
+  isSourceFile,
+} from 'typescript/ast/is';
 import type { FuncDecl, OverrideDecl, WorkgroupShape } from '../../../../core/ir/nodes.js';
 import { toWorkgroupShape } from '../../../../core/ir/workgroup.js';
 import { overDefaultWorkgroupLimit, workgroupRangeNote } from '../workgroup-limits.js';
@@ -6,14 +17,19 @@ import { checkAttributeName } from '../../builtin-check.js';
 import { TS_CODES } from '../../codes.js';
 import { makeDiagnostic } from '../../diagnostic.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
-import { stageCallOfDeclaration } from '../../stage-call.js';
-import { decoratorsOf } from './entry-refusals.js';
+import { stageCallOfFunction } from '../../stage-call.js';
+import { writtenDecoratorsOf } from '../../attribute-types.js';
 import { pushDiag } from '../push-diag.js';
 import { kernelWorkgroupOf, type ScopedConst, type KernelWorkgroupAttr } from './workgroup.js';
+import {
+  declarationSiteOf,
+  declaredFunctionName,
+  type DeclaredFunction,
+} from '../declared-function.js';
 
 export function parseStage(
-  node: ts.FunctionDeclaration,
-  sourceFile: ts.SourceFile,
+  node: DeclaredFunction,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   consts: readonly ScopedConst[] = [],
   overrides: readonly OverrideDecl[] = [],
@@ -27,7 +43,7 @@ export function parseStage(
   kernelWorkgroup?: KernelWorkgroupAttr | undefined;
   stageRefused?: true;
 } {
-  const decos = decoratorsOf(node);
+  const decos = writtenDecoratorsOf(node);
   const isEntry = decos.some((d) => /^@(vertex|fragment|compute)\b/.test(d.getText(sourceFile)));
   let stage: FuncDecl['stage'] | undefined;
   let workgroupShape: WorkgroupShape | undefined;
@@ -36,37 +52,33 @@ export function parseStage(
     [string | undefined, string | undefined, string | undefined] | undefined;
   let workgroupSizeExpressions:
     [string | undefined, string | undefined, string | undefined] | undefined;
-  const readCompute = (args: readonly ts.Expression[], anchor: ts.Node): void => {
+  const readCompute = (args: readonly Expression[], anchor: Node): void => {
     stage = 'compute';
     workgroupShape = [64, 1, 1];
     if (args.length > 0) {
       const written = args.map((a) => a.getText(sourceFile)).join(', ');
-      let arg: ts.Expression = args[0]!;
-      while (
-        ts.isParenthesizedExpression(arg) ||
-        ts.isAsExpression(arg) ||
-        ts.isSatisfiesExpression(arg)
-      )
+      let arg: Expression = args[0]!;
+      while (isParenthesizedExpression(arg) || isAsExpression(arg) || isSatisfiesExpression(arg))
         arg = arg.expression;
-      const shape = args.length === 1 && ts.isArrayLiteralExpression(arg) ? arg : undefined;
+      const shape = args.length === 1 && isArrayLiteralExpression(arg) ? arg : undefined;
       const values: number[] = [];
       const overrideNames: (string | undefined)[] = [];
       const expressions: (string | undefined)[] = [];
       for (const element of shape?.elements ?? []) {
         let valueExpr = element;
         while (
-          ts.isParenthesizedExpression(valueExpr) ||
-          ts.isAsExpression(valueExpr) ||
-          ts.isSatisfiesExpression(valueExpr)
+          isParenthesizedExpression(valueExpr) ||
+          isAsExpression(valueExpr) ||
+          isSatisfiesExpression(valueExpr)
         )
           valueExpr = valueExpr.expression;
-        if (ts.isNumericLiteral(valueExpr)) {
+        if (isNumericLiteral(valueExpr)) {
           values.push(Number(valueExpr.text));
           overrideNames.push(undefined);
           expressions.push(undefined);
           continue;
         }
-        if (ts.isIdentifier(valueExpr)) {
+        if (isIdentifier(valueExpr)) {
           const name = valueExpr.text;
           const override = overrides.find((candidate) => candidate.name === name);
           const constant = consts.find((candidate) => candidate.name === name);
@@ -127,7 +139,7 @@ export function parseStage(
       }
     }
   };
-  const sc = stageCallOfDeclaration(node);
+  const sc = stageCallOfFunction(node);
   if (sc !== undefined) {
     if (sc.callee === 'workgroup_size') kernelWorkgroup = kernelWorkgroupOf(sc.call, consts);
     else if (sc.callee === 'compute') readCompute(sc.size === undefined ? [] : [sc.size], sc.call);
@@ -143,7 +155,7 @@ export function parseStage(
       continue;
     }
     const message =
-      `"@${name}" is a second stage attribute on "${node.name?.text ?? 'this function'}", ` +
+      `"@${name}" is a second stage attribute on "${declaredFunctionName(node)?.text ?? 'this function'}", ` +
       `after "@${firstStage}": an entry has exactly one stage, "@vertex", "@fragment" or ` +
       `"@compute([…])" (Rule 8.1).`;
     stageRefused = true;
@@ -151,14 +163,13 @@ export function parseStage(
     if (!diagnostics.some((x) => x.start === start && x.message === message))
       diagnostics.push(makeDiagnostic(sourceFile, d, message, TS_CODES.ATTRIBUTE_NAME));
   }
-  const refuseAttribute = (d: ts.Decorator, message: string): void => {
+  const refuseAttribute = (d: Decorator, message: string): void => {
     const start = d.getStart(sourceFile);
     if (!diagnostics.some((x) => x.start === start && x.message === message))
       diagnostics.push(makeDiagnostic(sourceFile, d, message, TS_CODES.ATTRIBUTE_NAME));
   };
-  const refuseTypeArguments = (d: ts.Decorator): boolean => {
-    if (!ts.isCallExpression(d.expression) || d.expression.typeArguments === undefined)
-      return false;
+  const refuseTypeArguments = (d: Decorator): boolean => {
+    if (!isCallExpression(d.expression) || d.expression.typeArguments === undefined) return false;
     refuseAttribute(
       d,
       `"${d.getText(sourceFile)}" is not applied: an attribute is written "@name" or ` +
@@ -166,8 +177,8 @@ export function parseStage(
     );
     return true;
   };
-  const refuseArguments = (d: ts.Decorator, name: 'vertex' | 'fragment'): void => {
-    if (!ts.isCallExpression(d.expression)) return;
+  const refuseArguments = (d: Decorator, name: 'vertex' | 'fragment'): void => {
+    if (!isCallExpression(d.expression)) return;
     const args = d.expression.arguments;
     const written =
       args.length === 0
@@ -178,7 +189,7 @@ export function parseStage(
       `"@${name}" takes no argument: write "@${name}" and delete "(${written})" (Rule 8.1).`,
     );
   };
-  const furtherWorkgroups: ts.Decorator[] = [];
+  const furtherWorkgroups: Decorator[] = [];
   for (const d of decos) {
     const stageName = /^@(vertex|fragment|compute)\b/.exec(d.getText(sourceFile))?.[1];
     if (stageName !== undefined && stageName !== firstStage) continue;
@@ -186,14 +197,14 @@ export function parseStage(
     if (!isEntry && /^@workgroup_size\b/.test(d.getText(sourceFile))) {
       const typed = refuseTypeArguments(d);
       if (kernelWorkgroup === undefined) kernelWorkgroup = kernelWorkgroupOf(d, consts);
-      else if (!typed && ts.isDecorator(kernelWorkgroup.anchor)) furtherWorkgroups.push(d);
+      else if (!typed && isDecorator(kernelWorkgroup.anchor)) furtherWorkgroups.push(d);
       continue;
     }
     checkAttributeName(
       diagnostics,
       sourceFile,
       d,
-      ts.isSourceFile(node.parent) ? 'a function' : "a namespace's function",
+      isSourceFile(declarationSiteOf(node).parent) ? 'a function' : "a namespace's function",
     );
     const text = d.getText(sourceFile);
     if (/^@vertex\b/.test(text)) {
@@ -204,7 +215,7 @@ export function parseStage(
       if (!refuseTypeArguments(d)) refuseArguments(d, 'fragment');
     } else if (/^@compute\b/.test(text)) {
       refuseTypeArguments(d);
-      readCompute(ts.isCallExpression(d.expression) ? d.expression.arguments : [], d);
+      readCompute(isCallExpression(d.expression) ? d.expression.arguments : [], d);
     }
   }
   return {

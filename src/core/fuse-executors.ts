@@ -1,5 +1,14 @@
-export type Executor = Pick<typeof import('./fuse-plan.js'), 'runPlan'>;
+import { fuseSlot } from './fuse-scope.js';
 
-let loaded: Promise<Executor> | undefined;
+export type Executor = Pick<typeof import('./fuse-inorder.js'), 'runPlan'>;
 
-export const loadExecutor = (): Promise<Executor> => (loaded ??= import('./fuse-plan.js'));
+const inOrder = (): Promise<Executor> => import('./fuse-inorder.js');
+
+let loaded:
+  { readonly load: () => Promise<Executor>; readonly executor: Promise<Executor> } | undefined;
+
+export const loadExecutor = (): Promise<Executor> => {
+  const load = fuseSlot.planner ?? inOrder;
+  if (loaded?.load !== load) loaded = { load, executor: load() };
+  return loaded.executor;
+};

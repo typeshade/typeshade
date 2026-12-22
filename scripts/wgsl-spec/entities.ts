@@ -1,0 +1,66 @@
+export const ENTITIES: Readonly<Record<string, string>> = {
+  lt: '<',
+  gt: '>',
+  amp: '&',
+  quot: '"',
+  apos: "'",
+  nbsp: '\u00a0',
+  le: '≤',
+  ge: '≥',
+  ne: '≠',
+  equals: '=',
+  plus: '+',
+  minus: '−',
+  times: '×',
+  div: '÷',
+  divide: '÷',
+  lfloor: '⌊',
+  rfloor: '⌋',
+  infin: '∞',
+  lowast: '∗',
+  ast: '*',
+  lpar: '(',
+  rpar: ')',
+  lsqb: '[',
+  rsqb: ']',
+  lbrace: '{',
+  rbrace: '}',
+  vert: '|',
+  sol: '/',
+  comma: ',',
+  period: '.',
+  colon: ':',
+  semi: ';',
+  excl: '!',
+  quest: '?',
+  hyphen: '-',
+  ndash: '–',
+  mdash: '—',
+  rarr: '→',
+  larr: '←',
+  rArr: '⇒',
+  hArr: '⇔',
+  sum: '∑',
+  radic: '√',
+  pi: 'π',
+  sigma: 'σ',
+  middot: '·',
+  deg: '°',
+  isin: '∈',
+  notin: '∉',
+  sub: '⊂',
+  and: '∧',
+  or: '∨',
+  not: '¬',
+  fnof: 'ƒ',
+};
+
+export function decodeEntities(text: string, where: string): string {
+  return text.replace(/&(#x[0-9a-fA-F]+|#\d+|[A-Za-z][A-Za-z0-9]*);/g, (whole, body: string) => {
+    if (body.startsWith('#x')) return String.fromCodePoint(Number.parseInt(body.slice(2), 16));
+    if (body.startsWith('#')) return String.fromCodePoint(Number.parseInt(body.slice(1), 10));
+    const decoded = ENTITIES[body];
+    if (decoded === undefined) throw new Error(`unknown entity ${whole} in ${where}`);
+    return decoded;
+  });
+}

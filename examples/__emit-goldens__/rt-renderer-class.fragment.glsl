@@ -72,52 +72,53 @@ const float MAX_DISTANCE = 40.0;
 const int MAX_STEPS = 96;
 const int MAX_BOUNCES = 3;
 const int SAMPLES_PER_PIXEL = 2;
+Ray Renderer_trace_ray;
+Ray Renderer_trace_i18_shadowRay;
+Renderer fs_i20_self_;
+Ray fs_i24_ret;
 layout(std140) uniform u_block_ {
   Frame u;
 };
-float SDF_SdfSphere_distanceTo(SDF_SdfSphere self_, vec3 point) {
-  return (length((point - self_.center)) - self_.radius);
+float SDF_SdfSphere_distanceTo_fs_i20_self_scene_redSphere(vec3 point) {
+  return (length((point - fs_i20_self_.scene.redSphere.center)) - fs_i20_self_.scene.redSphere.radius);
 }
 
-float SDF_SdfBox_distanceTo(SDF_SdfBox self_, vec3 point) {
-  vec3 local = (abs((point - self_.center)) - self_.halfSize);
+float SDF_SdfBox_distanceTo_fs_i20_self_scene_blueBox(vec3 point) {
+  vec3 local = (abs((point - fs_i20_self_.scene.blueBox.center)) - fs_i20_self_.scene.blueBox.halfSize);
   vec3 outside = max(local, vec3(0.0));
   float inside = min(max(local.x, max(local.y, local.z)), 0.0);
   return (length(outside) + inside);
 }
 
-float SDF_SdfTorus_distanceTo(SDF_SdfTorus self_, vec3 point) {
-  vec3 local = (point - self_.center);
-  float ring = (length(vec2(local.x, local.z)) - self_.majorRadius);
-  return (length(vec2(ring, local.y)) - self_.minorRadius);
+float SDF_SdfTorus_distanceTo_fs_i20_self_scene_goldTorus(vec3 point) {
+  vec3 local = (point - fs_i20_self_.scene.goldTorus.center);
+  float ring = (length(vec2(local.x, local.z)) - fs_i20_self_.scene.goldTorus.majorRadius);
+  return (length(vec2(ring, local.y)) - fs_i20_self_.scene.goldTorus.minorRadius);
 }
 
-Hit Scene_raymarch(Scene self_, Ray ray, float maxDistance) {
-  vec3 _licm0 = ray.origin;
-  vec3 _licm1 = ray.direction;
-  SDF_SdfSphere _licm2 = self_.redSphere;
-  SDF_SdfBox _licm3 = self_.blueBox;
-  SDF_SdfTorus _licm4 = self_.goldTorus;
-  float _licm5 = self_.ground.height;
+Hit Scene_raymarch_fs_i20_self_scene_Renderer_trace_i18_shadowRay(float maxDistance) {
+  vec3 _licm0 = Renderer_trace_i18_shadowRay.origin;
+  vec3 _licm1 = Renderer_trace_i18_shadowRay.direction;
+  float _licm2 = fs_i20_self_.scene.ground.height;
   float distance_ = 0.0;
   int objectIndex = -1;
   for (int step_ = 0; (step_ < MAX_STEPS); step_ = (step_ + 1)) {
     vec3 point = (_licm0 + (_licm1 * distance_));
     float _i13_closestDistance = MAX_DISTANCE;
     int _i13_closestObjectIndex = -1;
-    float _i13_sphereDistance = SDF_SdfSphere_distanceTo(_licm2, point);
+    float _i13_sphereDistance = SDF_SdfSphere_distanceTo_fs_i20_self_scene_redSphere(point);
     bool _ifc0 = (_i13_sphereDistance < _i13_closestDistance);
     _i13_closestDistance = mix(_i13_closestDistance, _i13_sphereDistance, _ifc0);
     _i13_closestObjectIndex = (_ifc0 ? 0 : _i13_closestObjectIndex);
-    float _i13_boxDistance = SDF_SdfBox_distanceTo(_licm3, point);
+    float _i13_boxDistance = SDF_SdfBox_distanceTo_fs_i20_self_scene_blueBox(point);
     bool _ifc1 = (_i13_boxDistance < _i13_closestDistance);
     _i13_closestDistance = mix(_i13_closestDistance, _i13_boxDistance, _ifc1);
     _i13_closestObjectIndex = (_ifc1 ? 1 : _i13_closestObjectIndex);
-    float _i13_torusDistance = SDF_SdfTorus_distanceTo(_licm4, point);
+    float _i13_torusDistance = SDF_SdfTorus_distanceTo_fs_i20_self_scene_goldTorus(point);
     bool _ifc2 = (_i13_torusDistance < _i13_closestDistance);
     _i13_closestDistance = mix(_i13_closestDistance, _i13_torusDistance, _ifc2);
     _i13_closestObjectIndex = (_ifc2 ? 2 : _i13_closestObjectIndex);
-    float _i13_groundDistance = (point.y - _licm5);
+    float _i13_groundDistance = (point.y - _licm2);
     bool _ifc3 = (_i13_groundDistance < _i13_closestDistance);
     _i13_closestDistance = mix(_i13_closestDistance, _i13_groundDistance, _ifc3);
     _i13_closestObjectIndex = (_ifc3 ? 3 : _i13_closestObjectIndex);
@@ -134,16 +135,56 @@ Hit Scene_raymarch(Scene self_, Ray ray, float maxDistance) {
   return Hit(-1.0, objectIndex);
 }
 
-vec3 Renderer_trace(Renderer self_, Ray primaryRay, float seed0) {
-  Scene _licm0 = self_.scene;
-  vec3 _licm1 = vec3(0.12, 0.17, 0.28);
-  vec3 _licm2 = vec3(0.55, 0.72, 0.95);
-  vec3 _licm3 = self_.scene.light.position;
+Hit Scene_raymarch_fs_i20_self_scene_Renderer_trace_ray(float maxDistance) {
+  vec3 _licm0 = Renderer_trace_ray.origin;
+  vec3 _licm1 = Renderer_trace_ray.direction;
+  float _licm2 = fs_i20_self_.scene.ground.height;
+  float distance_ = 0.0;
+  int objectIndex = -1;
+  for (int step_ = 0; (step_ < MAX_STEPS); step_ = (step_ + 1)) {
+    vec3 point = (_licm0 + (_licm1 * distance_));
+    float _i13_closestDistance = MAX_DISTANCE;
+    int _i13_closestObjectIndex = -1;
+    float _i13_sphereDistance = SDF_SdfSphere_distanceTo_fs_i20_self_scene_redSphere(point);
+    bool _ifc0 = (_i13_sphereDistance < _i13_closestDistance);
+    _i13_closestDistance = mix(_i13_closestDistance, _i13_sphereDistance, _ifc0);
+    _i13_closestObjectIndex = (_ifc0 ? 0 : _i13_closestObjectIndex);
+    float _i13_boxDistance = SDF_SdfBox_distanceTo_fs_i20_self_scene_blueBox(point);
+    bool _ifc1 = (_i13_boxDistance < _i13_closestDistance);
+    _i13_closestDistance = mix(_i13_closestDistance, _i13_boxDistance, _ifc1);
+    _i13_closestObjectIndex = (_ifc1 ? 1 : _i13_closestObjectIndex);
+    float _i13_torusDistance = SDF_SdfTorus_distanceTo_fs_i20_self_scene_goldTorus(point);
+    bool _ifc2 = (_i13_torusDistance < _i13_closestDistance);
+    _i13_closestDistance = mix(_i13_closestDistance, _i13_torusDistance, _ifc2);
+    _i13_closestObjectIndex = (_ifc2 ? 2 : _i13_closestObjectIndex);
+    float _i13_groundDistance = (point.y - _licm2);
+    bool _ifc3 = (_i13_groundDistance < _i13_closestDistance);
+    _i13_closestDistance = mix(_i13_closestDistance, _i13_groundDistance, _ifc3);
+    _i13_closestObjectIndex = (_ifc3 ? 3 : _i13_closestObjectIndex);
+    Hit _i13ret = Hit(_i13_closestDistance, _i13_closestObjectIndex);
+    if ((_i13ret.distance < SURFACE_EPSILON)) {
+      objectIndex = _i13ret.objectIndex;
+      return Hit(distance_, objectIndex);
+    }
+    distance_ = (distance_ + _i13ret.distance);
+    if ((distance_ > maxDistance)) {
+      break;
+    }
+  }
+  return Hit(-1.0, objectIndex);
+}
+
+vec3 Renderer_trace_fs_i20_self_fs_i24_ret(float seed0) {
+  vec3 _licm0 = vec3(0.12, 0.17, 0.28);
+  vec3 _licm1 = vec3(0.55, 0.72, 0.95);
+  float _licm2 = fs_i20_self_.scene.ground.height;
+  vec3 _licm3 = fs_i20_self_.scene.light.position;
   vec3 _licm4 = vec3(0.04);
-  PointLight _licm5 = self_.scene.light;
-  vec3 _licm6 = vec3(0.0, 1.0, 0.0);
-  vec3 _licm7 = vec3(1.0, 0.0, 0.0);
-  Ray ray = primaryRay;
+  vec3 _licm5 = fs_i20_self_.scene.light.color;
+  float _licm6 = fs_i20_self_.scene.light.intensity;
+  vec3 _licm7 = vec3(0.0, 1.0, 0.0);
+  vec3 _licm8 = vec3(1.0, 0.0, 0.0);
+  Renderer_trace_ray = fs_i24_ret;
   vec3 _cse0 = vec3(1.0);
   vec3 throughput = _cse0;
   vec3 radiance = vec3(0.0);
@@ -152,44 +193,40 @@ vec3 Renderer_trace(Renderer self_, Ray primaryRay, float seed0) {
   vec3 _cse2 = vec3(0.0, 0.0015, 0.0);
   vec3 _cse3 = vec3(0.0, 0.0, 0.0015);
   for (int bounce = 0; (bounce < MAX_BOUNCES); bounce = (bounce + 1)) {
-    Hit hit = Scene_raymarch(_licm0, ray, MAX_DISTANCE);
+    Hit hit = Scene_raymarch_fs_i20_self_scene_Renderer_trace_ray(MAX_DISTANCE);
     if (((hit.objectIndex >= 0) == false)) {
-      float _i19_skyFactor = max(ray.direction.y, 0.0);
-      vec3 _i19ret = mix(_licm1, _licm2, _i19_skyFactor);
+      float _i19_skyFactor = max(Renderer_trace_ray.direction.y, 0.0);
+      vec3 _i19ret = mix(_licm0, _licm1, _i19_skyFactor);
       radiance += (throughput * _i19ret);
       break;
     }
-    vec3 point = (ray.origin + (ray.direction * hit.distance));
+    vec3 point = (Renderer_trace_ray.origin + (Renderer_trace_ray.direction * hit.distance));
     int _i14a1 = hit.objectIndex;
     vec3 _i14ret = vec3(0.0);
     if ((_i14a1 == 0)) {
-      SDF_SdfSphere _i14_a0 = _licm0.redSphere;
-      float _i14_dx = (SDF_SdfSphere_distanceTo(_i14_a0, (point + _cse1)) - SDF_SdfSphere_distanceTo(_i14_a0, (point - _cse1)));
-      float _i14_dy = (SDF_SdfSphere_distanceTo(_i14_a0, (point + _cse2)) - SDF_SdfSphere_distanceTo(_i14_a0, (point - _cse2)));
-      float _i14_dz = (SDF_SdfSphere_distanceTo(_i14_a0, (point + _cse3)) - SDF_SdfSphere_distanceTo(_i14_a0, (point - _cse3)));
+      float _i14_dx = (SDF_SdfSphere_distanceTo_fs_i20_self_scene_redSphere((point + _cse1)) - SDF_SdfSphere_distanceTo_fs_i20_self_scene_redSphere((point - _cse1)));
+      float _i14_dy = (SDF_SdfSphere_distanceTo_fs_i20_self_scene_redSphere((point + _cse2)) - SDF_SdfSphere_distanceTo_fs_i20_self_scene_redSphere((point - _cse2)));
+      float _i14_dz = (SDF_SdfSphere_distanceTo_fs_i20_self_scene_redSphere((point + _cse3)) - SDF_SdfSphere_distanceTo_fs_i20_self_scene_redSphere((point - _cse3)));
       vec3 _i14_ret = normalize(vec3(_i14_dx, _i14_dy, _i14_dz));
       _i14ret = _i14_ret;
     } else {
       if ((_i14a1 == 1)) {
-        SDF_SdfBox _i14_a0_ = _licm0.blueBox;
-        float _i14_dx_ = (SDF_SdfBox_distanceTo(_i14_a0_, (point + _cse1)) - SDF_SdfBox_distanceTo(_i14_a0_, (point - _cse1)));
-        float _i14_dy_ = (SDF_SdfBox_distanceTo(_i14_a0_, (point + _cse2)) - SDF_SdfBox_distanceTo(_i14_a0_, (point - _cse2)));
-        float _i14_dz_ = (SDF_SdfBox_distanceTo(_i14_a0_, (point + _cse3)) - SDF_SdfBox_distanceTo(_i14_a0_, (point - _cse3)));
+        float _i14_dx_ = (SDF_SdfBox_distanceTo_fs_i20_self_scene_blueBox((point + _cse1)) - SDF_SdfBox_distanceTo_fs_i20_self_scene_blueBox((point - _cse1)));
+        float _i14_dy_ = (SDF_SdfBox_distanceTo_fs_i20_self_scene_blueBox((point + _cse2)) - SDF_SdfBox_distanceTo_fs_i20_self_scene_blueBox((point - _cse2)));
+        float _i14_dz_ = (SDF_SdfBox_distanceTo_fs_i20_self_scene_blueBox((point + _cse3)) - SDF_SdfBox_distanceTo_fs_i20_self_scene_blueBox((point - _cse3)));
         vec3 _i14_ret_ = normalize(vec3(_i14_dx_, _i14_dy_, _i14_dz_));
         _i14ret = _i14_ret_;
       } else {
         if ((_i14a1 == 2)) {
-          SDF_SdfTorus _i14_a0_1 = _licm0.goldTorus;
-          float _i14_dx_1 = (SDF_SdfTorus_distanceTo(_i14_a0_1, (point + _cse1)) - SDF_SdfTorus_distanceTo(_i14_a0_1, (point - _cse1)));
-          float _i14_dy_1 = (SDF_SdfTorus_distanceTo(_i14_a0_1, (point + _cse2)) - SDF_SdfTorus_distanceTo(_i14_a0_1, (point - _cse2)));
-          float _i14_dz_1 = (SDF_SdfTorus_distanceTo(_i14_a0_1, (point + _cse3)) - SDF_SdfTorus_distanceTo(_i14_a0_1, (point - _cse3)));
+          float _i14_dx_1 = (SDF_SdfTorus_distanceTo_fs_i20_self_scene_goldTorus((point + _cse1)) - SDF_SdfTorus_distanceTo_fs_i20_self_scene_goldTorus((point - _cse1)));
+          float _i14_dy_1 = (SDF_SdfTorus_distanceTo_fs_i20_self_scene_goldTorus((point + _cse2)) - SDF_SdfTorus_distanceTo_fs_i20_self_scene_goldTorus((point - _cse2)));
+          float _i14_dz_1 = (SDF_SdfTorus_distanceTo_fs_i20_self_scene_goldTorus((point + _cse3)) - SDF_SdfTorus_distanceTo_fs_i20_self_scene_goldTorus((point - _cse3)));
           vec3 _i14_ret_1 = normalize(vec3(_i14_dx_1, _i14_dy_1, _i14_dz_1));
           _i14ret = _i14_ret_1;
         } else {
-          SDF_SdfPlane _i14_a0_2 = _licm0.ground;
-          float _i14_dx_2 = (((point + _cse1).y - _i14_a0_2.height) - ((point - _cse1).y - _i14_a0_2.height));
-          float _i14_dy_2 = (((point + _cse2).y - _i14_a0_2.height) - ((point - _cse2).y - _i14_a0_2.height));
-          float _i14_dz_2 = (((point + _cse3).y - _i14_a0_2.height) - ((point - _cse3).y - _i14_a0_2.height));
+          float _i14_dx_2 = (((point + _cse1).y - _licm2) - ((point - _cse1).y - _licm2));
+          float _i14_dy_2 = (((point + _cse2).y - _licm2) - ((point - _cse2).y - _licm2));
+          float _i14_dz_2 = (((point + _cse3).y - _licm2) - ((point - _cse3).y - _licm2));
           vec3 _i14_ret_2 = normalize(vec3(_i14_dx_2, _i14_dy_2, _i14_dz_2));
           _i14ret = _i14_ret_2;
         }
@@ -199,42 +236,40 @@ vec3 Renderer_trace(Renderer self_, Ray primaryRay, float seed0) {
     int _i16a1 = hit.objectIndex;
     Material _i16ret = Material(vec3(0.0), 0.0, 0.0, vec3(0.0));
     if ((_i16a1 == 0)) {
-      _i16ret = _licm0.redSphere.material;
+      _i16ret = fs_i20_self_.scene.redSphere.material;
     } else {
       if ((_i16a1 == 1)) {
-        _i16ret = _licm0.blueBox.material;
+        _i16ret = fs_i20_self_.scene.blueBox.material;
       } else {
         if ((_i16a1 == 2)) {
-          _i16ret = _licm0.goldTorus.material;
+          _i16ret = fs_i20_self_.scene.goldTorus.material;
         } else {
-          _i16ret = _licm0.ground.material;
+          _i16ret = fs_i20_self_.scene.ground.material;
         }
       }
     }
     Material material = _i16ret;
-    vec3 _i18_viewDirection = (-ray.direction);
-    vec3 _i18_lightDirection = normalize((_licm3 - point));
+    vec3 _i18_viewDirection = (-Renderer_trace_ray.direction);
+    vec3 _gv0 = (_licm3 - point);
+    vec3 _gv3 = normalize(_gv0);
     float _i18_visibility = 0.0;
-    vec3 _i18_toLight = (_licm0.light.position - point);
-    float _i18_distanceToLight = length(_i18_toLight);
-    vec3 _i18_lightDirection_ = normalize(_i18_toLight);
-    vec3 _gv0 = (point + (normal * RAY_EPSILON));
-    Ray _i18_shadowRay = Ray(_gv0, _i18_lightDirection_);
-    Hit _i18_shadowHit = Scene_raymarch(_licm0, _i18_shadowRay, _i18_distanceToLight);
+    float _i18_distanceToLight = length(_gv0);
+    vec3 _gv1 = (point + (normal * RAY_EPSILON));
+    Renderer_trace_i18_shadowRay = Ray(_gv1, _gv3);
+    Hit _i18_shadowHit = Scene_raymarch_fs_i20_self_scene_Renderer_trace_i18_shadowRay(_i18_distanceToLight);
     bool _i18_ret = ((_i18_shadowHit.objectIndex >= 0) == false);
     _i18_visibility = mix(_i18_visibility, 1.0, _i18_ret);
-    float _i18_ndl = max(dot(normal, _i18_lightDirection), 0.0);
+    float _i18_ndl = max(dot(normal, _gv3), 0.0);
     vec3 _i18_diffuse = ((material.albedo * (1.0 - material.metallic)) * _i18_ndl);
-    vec3 _i18_halfDirection = normalize((_i18_lightDirection + _i18_viewDirection));
-    float _gv1 = (1.0 - material.roughness);
-    float _i18_shininess = mix(16.0, 128.0, _gv1);
+    vec3 _i18_halfDirection = normalize((_gv3 + _i18_viewDirection));
+    float _gv2 = (1.0 - material.roughness);
+    float _i18_shininess = mix(16.0, 128.0, _gv2);
     float _i18_specular = pow(max(dot(normal, _i18_halfDirection), 0.0), _i18_shininess);
     vec3 _i18_baseReflectance = mix(_licm4, material.albedo, material.metallic);
     vec3 _i18_fresnel = (_i18_baseReflectance + ((_cse0 - _i18_baseReflectance) * pow((1.0 - max(dot(normal, _i18_viewDirection), 0.0)), 5.0)));
     vec3 _i18_ret_ = (_i18_diffuse + (_i18_fresnel * _i18_specular));
-    vec3 _i18_offset = (_licm5.position - point);
-    float _i18_distanceSquared = max(dot(_i18_offset, _i18_offset), 1.0);
-    vec3 _i18_ret_1 = (_licm5.color * (_licm5.intensity / _i18_distanceSquared));
+    float _i18_distanceSquared = max(dot(_gv0, _gv0), 1.0);
+    vec3 _i18_ret_1 = (_licm5 * (_licm6 / _i18_distanceSquared));
     vec3 _i18ret = (material.emission + ((_i18_visibility * _i18_ret_1) * _i18_ret_));
     radiance += (throughput * _i18ret);
     seed = (seed + 7.13);
@@ -242,15 +277,15 @@ vec3 Renderer_trace(Renderer self_, Ray primaryRay, float seed0) {
     float _i21_r2 = fract((sin((seed + 17.13)) * 43758.5453123));
     float _i21_phi = (6.2831853 * _i21_r1);
     float _i21_radius = sqrt(_i21_r2);
-    vec3 _i21_tangent = normalize(cross(mix(_licm7, _licm6, bvec3((abs(normal.x) > 0.9))), normal));
+    vec3 _i21_tangent = normalize(cross(mix(_licm8, _licm7, bvec3((abs(normal.x) > 0.9))), normal));
     vec3 _i21_bitangent = cross(normal, _i21_tangent);
     vec3 _i21ret = normalize((((_i21_tangent * (cos(_i21_phi) * _i21_radius)) + (_i21_bitangent * (sin(_i21_phi) * _i21_radius))) + (normal * sqrt((1.0 - _i21_r2)))));
-    vec3 _i22a0 = ray.direction;
+    vec3 _i22a0 = Renderer_trace_ray.direction;
     vec3 reflectedDirection = (_i22a0 - (normal * (2.0 * dot(_i22a0, normal))));
-    float bounceAmount = (material.metallic + (_gv1 * 0.25));
+    float bounceAmount = (material.metallic + (_gv2 * 0.25));
     vec3 nextDirection = normalize(mix(_i21ret, reflectedDirection, bounceAmount));
     throughput = (throughput * (mix(material.albedo, _cse0, material.metallic) * 0.65));
-    ray = Ray(_gv0, nextDirection);
+    Renderer_trace_ray = Ray(_gv1, nextDirection);
   }
   return radiance;
 }
@@ -287,7 +322,7 @@ void main() {
   vec3 _i17_a1_1 = vec3(1.0, 0.88, 0.72);
   PointLight _i17_self_5 = PointLight(_i17_a0_2, _i17_a1_1, 70.0);
   Scene _i17_self_ = Scene(_i17_self_1, _i17_self_2, _i17_self_3, _i17_self_4, _i17_self_5);
-  Renderer _i20_self_ = Renderer(_i17_self_);
+  fs_i20_self_ = Renderer(_i17_self_);
   vec3 color = _cse0;
   vec3 _licm8 = normalize((_i23_a1 - _i23_a0));
   float _licm9 = tan(0.5);
@@ -306,9 +341,9 @@ void main() {
     vec2 _i24_sampleNdc = (_licm0 + vec2(((_i24_jitter.x * 2.0) / _licm1.x), ((_i24_jitter.y * 2.0) / _licm1.y)));
     float _gv1 = ((_i24_sampleNdc.x * _licm1.x) / _licm1.y);
     vec3 _i24_direction = normalize(((_licm8 + ((_licm13 * _gv1) * _licm9)) + ((_licm17 * _i24_sampleNdc.y) * _licm9)));
-    Ray _i24_ret = Ray(_i23_a0, _i24_direction);
+    fs_i24_ret = Ray(_i23_a0, _i24_direction);
     float _i24_seed = (_licm18 + (_gv0 * 3.7));
-    vec3 _i24ret = Renderer_trace(_i20_self_, _i24_ret, _i24_seed);
+    vec3 _i24ret = Renderer_trace_fs_i20_self_fs_i24_ret(_i24_seed);
     color += _i24ret;
   }
   vec3 _i25a0 = (color / float(SAMPLES_PER_PIXEL));

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { inheritDeclaredNames, moduleDeclaredNames } from './declared-names.js';
 import type { ModuleDecl } from './nodes.js';
 import { f32T } from './types.js';

@@ -1,6 +1,6 @@
 // Verifies: Rule 12.3, Rule 12.5, Rule 12.7 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from '../compiler/ts/compile.js';
 import { emitGlslStages } from '../core/backends/glsl.js';
 import {
@@ -17,7 +17,7 @@ const RENDER = `@fragment export function fs(): location<0, vec4> {
   return vec4(0., 0., 0., 1.);
 }`;
 const COMPUTE = '@compute([1]) export function cs(): void {}';
-const ARRAY = 'declare const U: uniform<array<vec4, 2>>;';
+const ARRAY = 'declare const U: uniform<array<array<vec4, 2>, 2>>;';
 const source = (body: string) => `"use typeshade";\n${body}`;
 const paneDiagnostic = (d: TypeshadeDiagnostic) => ({
   code: d.code,
@@ -37,11 +37,11 @@ const compilerDiagnostics = (result: ReturnType<typeof compile>) =>
 
 describe('compiled output backend diagnostics', () => {
   it.each([
-    ['fragment', `${ARRAY}\n${RENDER.replace('vec4(0., 0., 0., 1.)', 'U[0]')}`],
-    ['vertex', `${ARRAY}\n@vertex export function vs(): builtin<"position"> { return U[0]; }`],
+    ['fragment', `${ARRAY}\n${RENDER.replace('vec4(0., 0., 0., 1.)', 'U[0][0]')}`],
+    ['vertex', `${ARRAY}\n@vertex export function vs(): builtin<"position"> { return U[0][0]; }`],
     [
       'render and compute',
-      `${ARRAY}\n${RENDER.replace('vec4(0., 0., 0., 1.)', 'U[0]')}\n${COMPUTE}`,
+      `${ARRAY}\n${RENDER.replace('vec4(0., 0., 0., 1.)', 'U[0][0]')}\n${COMPUTE}`,
     ],
   ])('reports the compiler warning for a %s GLSL shortfall', (_name, body) => {
     const text = source(body);
@@ -60,19 +60,21 @@ describe('compiled output backend diagnostics', () => {
     expect(compiled.glsl).toBeUndefined();
     const service = createTypeshadeLanguageService();
     service.openDocument(FILE, text);
-    expect(service.getCompiledOutput(FILE, 'wgsl')!.text).toBe(compiled.wgsl);
+    expect<unknown>(service.getCompiledOutput(FILE, 'wgsl')!.text).toBe(compiled.wgsl);
     expect(service.getCompiledOutput(FILE, 'wgsl')!.diagnostics).toEqual([]);
     for (const target of GLSL) {
       const output = service.getCompiledOutput(FILE, target)!;
       expect(output.text).toBe('');
-      expect(output.diagnostics.map(paneDiagnostic)).toEqual(compilerDiagnostics(compiled));
+      expect<unknown>(output.diagnostics.map(paneDiagnostic)).toEqual(
+        compilerDiagnostics(compiled),
+      );
     }
     expect(service.getDiagnostics(FILE)).toEqual([]);
   });
 
   it.each([
     ['compute only', COMPUTE],
-    ['no render entry', `${ARRAY}\nexport function read(): vec4 { return U[0]; }`],
+    ['no render entry', `${ARRAY}\nexport function read(): vec4 { return U[0][0]; }`],
   ])('keeps a GLSL shortfall quiet with %s', (_name, body) => {
     const text = source(body);
     const compiled = compile(text, { fileName: FILE });
@@ -87,7 +89,7 @@ describe('compiled output backend diagnostics', () => {
         text: '',
         diagnostics: [],
       });
-    expect(service.getCompiledOutput(FILE, 'wgsl')!.text).toBe(compiled.wgsl);
+    expect<unknown>(service.getCompiledOutput(FILE, 'wgsl')!.text).toBe(compiled.wgsl);
     expect(service.getDiagnostics(FILE)).toEqual([]);
   });
 
@@ -116,7 +118,7 @@ declare const acc: storage<array<atomic<u32>, 1>, "read_write">;
     for (const target of TARGETS) {
       const output = service.getCompiledOutput(FILE, target)!;
       expect(output.diagnostics).toEqual([]);
-      expect(output.text).toBe(
+      expect<unknown>(output.text).toBe(
         target === 'wgsl'
           ? compiled.wgsl
           : compiled.glsl![target === 'glsl-vertex' ? 'vertex' : 'fragment'],
@@ -137,19 +139,21 @@ declare const acc: storage<array<atomic<u32>, 1>, "read_write">;
     for (const target of TARGETS) {
       const output = service.getCompiledOutput(FILE, target)!;
       expect(output.text).toBe('');
-      expect(output.diagnostics.map(paneDiagnostic)).toEqual(compilerDiagnostics(compiled));
+      expect<unknown>(output.diagnostics.map(paneDiagnostic)).toEqual(
+        compilerDiagnostics(compiled),
+      );
     }
   });
 
   it('keeps repeated output requests out of cached document diagnostics and analysis', () => {
     let analyses = 0;
-    const service = createTypeshadeLanguageServiceWith({}, (sf, imports) => {
+    const service = createTypeshadeLanguageServiceWith({}, (...seam) => {
       analyses++;
-      return analyzeSourceFile(sf, imports);
+      return analyzeSourceFile(...seam);
     });
     service.openDocument(
       FILE,
-      source(`${ARRAY}\n${RENDER.replace('vec4(0., 0., 0., 1.)', 'U[0]')}`),
+      source(`${ARRAY}\n${RENDER.replace('vec4(0., 0., 0., 1.)', 'U[0][0]')}`),
       1,
     );
     const before = service.getDiagnostics(FILE);
@@ -179,9 +183,15 @@ declare const result: storage<array<u32>, "read_write">;
       ...compiled.module,
       funcs: compiled.module.funcs.map((f) => ({ ...f, portable: true })),
     });
-    const service = createTypeshadeLanguageServiceWith({}, (sf, imports) => {
-      const analysis = analyzeSourceFile(sf, imports);
-      return { ...analysis, funcs: analysis.funcs.map((f) => ({ ...f, portable: true })) };
+    const service = createTypeshadeLanguageServiceWith({}, (...seam) => {
+      const analysis = analyzeSourceFile(...seam);
+      return {
+        ...analysis,
+        result: {
+          ...analysis.result,
+          funcs: analysis.result.funcs.map((f) => ({ ...f, portable: true })),
+        },
+      };
     });
     service.openDocument(FILE, text);
     for (const target of GLSL) {

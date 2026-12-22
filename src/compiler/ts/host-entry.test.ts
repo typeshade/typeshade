@@ -2,14 +2,17 @@
 // Verifies: Rule 8.21 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 11.7 (docs/language-design.md; traced in reqs/).
 
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'bun:test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import ts from 'typescript';
+import { ScriptTarget } from 'typescript/ast';
+import { ModuleKind, ModuleResolutionKind } from 'typescript/sync';
+import type { CompilerOptions } from 'typescript/sync';
 import { hostFace, type HostExport } from './host-face.js';
-import { tscDiagnostics } from '../../core/testing/tsc-diagnostics.js';
+import { tscDiagnostics } from '../../testing/tsc-diagnostics.js';
+import { withHostEditor, type HostEditor } from '../../testing/host-editor.js';
 import { compile } from './compile.js';
 import { compileModule } from '../../core/oracle.js';
 import { wgslLayout } from '../../core/reflect.js';
@@ -186,7 +189,7 @@ describe('the host view of an entry', () => {
     );
   });
 
-  it('type-checks a host call with plain tsc, one on Buffers, and catches a misspelled binding at the host line', async () => {
+  it('type-checks a host call with plain tsc, one on Buffers, and catches a misspelled binding at the host line', () => {
     const f = face(SCALE);
     const dir = tempDir();
     writeFileSync(join(dir, 'm.shade.ts'), SCALE);
@@ -214,12 +217,12 @@ describe('the host view of an entry', () => {
       writeFileSync(file, source);
       return file;
     });
-    const diagnostics = await tscDiagnostics(files, {
+    const diagnostics = tscDiagnostics(files, {
       strict: true,
       noEmit: true,
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.ESNext,
-      moduleResolution: ts.ModuleResolutionKind.Bundler,
+      target: ScriptTarget.ES2022,
+      module: ModuleKind.ESNext,
+      moduleResolution: ModuleResolutionKind.Bundler,
       allowImportingTsExtensions: true,
       moduleSuffixes: ['.typeshade', ''],
       lib: ['lib.es2022.d.ts', 'lib.dom.d.ts'],
@@ -235,7 +238,7 @@ describe('the host view of an entry', () => {
       bucket!.push(`TS${d.code}`);
     }
     cases.forEach(([name, , want], i) => {
-      expect(errors.get(files[i]!), name).toEqual(want);
+      expect<unknown>(errors.get(files[i]!), name).toEqual(want);
     });
   });
 });
@@ -653,7 +656,7 @@ declare const shape: storage<array<u32>, "read_write">;
     expect(await seen.read()).toEqual(Uint32Array.of(1, 2, 3, 4, 5, 6, 0, 0));
   });
 
-  it('types the indirect form in the host view: tsc and the editor read the same program', async () => {
+  it('types the indirect form in the host view: tsc and the editor read the same program', () => {
     const f = face(INDIRECT);
     const workgroups =
       'workgroups: number | readonly [number, number?, number?] | { readonly indirect: Buffer<u32>; readonly offset?: number }';
@@ -664,12 +667,12 @@ declare const shape: storage<array<u32>, "read_write">;
     const dir = tempDir();
     writeFileSync(join(dir, 'm.shade.ts'), INDIRECT);
     writeFileSync(join(dir, 'm.shade.typeshade.ts'), f.view);
-    const options: ts.CompilerOptions = {
+    const options: CompilerOptions = {
       strict: true,
       noEmit: true,
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.ESNext,
-      moduleResolution: ts.ModuleResolutionKind.Bundler,
+      target: ScriptTarget.ES2022,
+      module: ModuleKind.ESNext,
+      moduleResolution: ModuleResolutionKind.Bundler,
       allowImportingTsExtensions: true,
       moduleSuffixes: ['.typeshade', ''],
       lib: ['lib.es2022.d.ts', 'lib.dom.d.ts'],
@@ -678,28 +681,18 @@ declare const shape: storage<array<u32>, "read_write">;
     const host = (count: string) =>
       `import { mark } from './m.shade.ts';\nimport { array } from ${JSON.stringify(resolve(__dirname, '../../runtime.ts'))};\nconst seen = array(new Uint32Array(8));\nconst shape = array(new Uint32Array(3));\nconst counts = array(new Uint32Array(6));\nmark({ seen, shape }, ${count});\nexport {};\n`;
     const app = join(dir, 'app.ts');
-    let text = '';
-    const editor = ts.createLanguageService({
-      getScriptFileNames: () => [app],
-      getScriptVersion: () => text,
-      getScriptSnapshot: (file) => {
-        const body = file === app ? text : ts.sys.readFile(file);
-        return body === undefined ? undefined : ts.ScriptSnapshot.fromString(body);
-      },
-      getCurrentDirectory: () => dir,
-      getCompilationSettings: () => options,
-      getDefaultLibFileName: (o) => ts.getDefaultLibFilePath(o),
-      fileExists: (file) => file === app || ts.sys.fileExists(file),
-      readFile: (file) => (file === app ? text : ts.sys.readFile(file)),
-      directoryExists: ts.sys.directoryExists,
-      getDirectories: ts.sys.getDirectories,
-    });
-    const edited = (source: string): string[] => {
-      text = source;
-      return [...editor.getSyntacticDiagnostics(app), ...editor.getSemanticDiagnostics(app)].map(
-        (d) => `TS${d.code}`,
+    const editorOn = <T>(source: string, use: (editor: HostEditor) => T): T =>
+      withHostEditor(
+        {
+          files: [{ fileName: app, text: source }],
+          rootFiles: [app],
+          compilerOptions: options,
+          disk: 'read',
+        },
+        use,
       );
-    };
+    const edited = (source: string): string[] =>
+      editorOn(source, (editor) => editor.diagnosticsOf(app).map((d) => `TS${d.code}`));
     const cases = [
       ['{ indirect: counts }', []],
       ['{ indirect: counts, offset: 3 }', []],
@@ -712,7 +705,7 @@ declare const shape: storage<array<u32>, "read_write">;
       writeFileSync(file, host(count));
       return file;
     });
-    const diagnostics = await tscDiagnostics(files, options);
+    const diagnostics = tscDiagnostics(files, options);
     const errors = new Map<string, string[]>(files.map((file) => [file, []]));
     for (const d of diagnostics) {
       const bucket = d.fileName === undefined ? undefined : errors.get(resolve(d.fileName));
@@ -723,12 +716,12 @@ declare const shape: storage<array<u32>, "read_write">;
       bucket!.push(`TS${d.code}`);
     }
     cases.forEach(([count, want], i) => {
-      expect(errors.get(files[i]!), count).toEqual(want);
-      expect(edited(host(count)), count).toEqual(want);
+      expect<unknown>(errors.get(files[i]!), count).toEqual(want);
+      expect<unknown>(edited(host(count)), count).toEqual(want);
     });
-    text = host('{ indirect: counts, offset: 3 }');
-    const info = editor.getQuickInfoAtPosition(app, text.indexOf('mark({') + 1);
-    expect(ts.displayPartsToString(info?.displayParts).replace(/\s+/g, ' ')).toContain(
+    const text = host('{ indirect: counts, offset: 3 }');
+    const info = editorOn(text, (editor) => editor.quickInfoAt(app, text.indexOf('mark({') + 1));
+    expect(info?.display.replace(/\s+/g, ' ')).toContain(
       '| { readonly indirect: Buffer<u32>; readonly offset?: number; }, options?: { readonly constants?: Readonly<Record<string, number | boolean>>; }): void (+2 overloads)',
     );
     const service = createTypeshadeLanguageService();
@@ -736,9 +729,7 @@ declare const shape: storage<array<u32>, "read_write">;
     expect(service.getDiagnostics('/app/m.shade.ts')).toEqual([]);
     expect(compile(INDIRECT).diagnostics.filter((d) => d.category === 'error')).toEqual([]);
     const at = service.positionAt('/app/m.shade.ts', INDIRECT.indexOf('nw: builtin'));
-    expect(service.getHover('/app/m.shade.ts', at)?.contents).toContain(
-      '(parameter) nw: vec3<u32>',
-    );
+    expect(service.getHover('/app/m.shade.ts', at)?.contents).toContain('(parameter) nw: vec3u');
   });
 });
 

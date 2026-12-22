@@ -10,7 +10,7 @@
 import type { Capability } from './nodes.js';
 
 /** The capabilities `requiredCaps` derives from a module's SHAPE, which a module therefore
- *  never names in `enables`. Nine ids, in `ALL_CAPABILITIES` order:
+ *  never names in `enables`. Ten ids, in `ALL_CAPABILITIES` order:
  *
  *  - from a binding's KIND or an entry's stage: `storageBuffer` (a storage binding),
  *    `compute` (a `@compute` entry), `msaaTextureLoad` (a multisampled texture load),
@@ -19,9 +19,9 @@ import type { Capability } from './nodes.js';
  *  - from the CALLS: `textureGather` (a gather call, roadmap 0.4 item 12) and `packed4x8Dot`
  *    (one of the eight packed 4x8 builtins, #152), since a module that does not use one would
  *    be asserting a feature it never reaches;
- *  - from a binding's FORMAT: `bgra8unormStorage` (#147), since a storage texture declared
- *    `bgra8unorm` needs the `bgra8unorm-storage` device feature and nothing else does, so
- *    declaring it would restate the declaration.
+ *  - from a binding's FORMAT or TYPE: `bgra8unormStorage` (#147; a `bgra8unorm` storage texture
+ *    needs a device feature nothing else does) and `atomicVec2uMinMax` (an `atomic<vec2u>`),
+ *    since declaring either would restate the declaration.
  *
  *  The caps derived from a `@builtin(...)` id (`clipDistances`, `primitiveIndex`,
  *  `subgroups`, §50) are deliberately NOT here: each stays declarable, because a module may
@@ -37,6 +37,7 @@ export const DERIVED_CAPABILITIES = [
   'textureGather',
   'bgra8unormStorage',
   'packed4x8Dot',
+  'atomicVec2uMinMax',
 ] as const satisfies readonly Capability[];
 
 /** One of the {@link DERIVED_CAPABILITIES}. */

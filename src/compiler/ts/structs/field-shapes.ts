@@ -1,5 +1,24 @@
-import ts from 'typescript';
-import { typeDecoratorsOf } from '../attribute-types.js';
+import { SyntaxKind } from 'typescript/ast';
+import type {
+  Node,
+  ParameterDeclaration,
+  PropertyDeclaration,
+  SourceFile,
+  TypeElement,
+} from 'typescript/ast';
+import {
+  canHaveDecorators,
+  isCallSignatureDeclaration,
+  isConstructSignatureDeclaration,
+  isDecorator,
+  isIdentifier,
+  isIndexSignatureDeclaration,
+  isMethodSignatureDeclaration,
+  isNewExpression,
+  isPropertySignatureDeclaration,
+  isTypeReferenceNode,
+} from 'typescript/ast/is';
+import { typeAttributesOf } from '../attribute-types.js';
 import type { StructField } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { f32T, structT } from '../../../core/ir/types.js';
@@ -13,6 +32,7 @@ import { isIntegerLiteralTree } from '../lit-coerce.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { isUntypedBuiltin } from '../builtin-type-form.js';
 import { mapTsTypeToShaderType, writesRefusedType } from '../type-map.js';
+import { isGroupType } from '../bindings/group-type.js';
 import { staticThisClass } from '../class-names/static-this.js';
 import { recordDeclaration, type DeclaredSymbolSink } from '../symbols.js';
 import { TS_CODES } from '../codes.js';
@@ -29,27 +49,29 @@ import { setEntryAttributes } from './entry-io.js';
 import { contractMemberOf } from './contract-signature.js';
 import { memberNameDiag } from './member-name-diag.js';
 import type { ContractMethod, ReadonlyOwner } from '../struct-model.js';
+import { optionalMarkOf } from './optional-mark.js';
+import { fileRunTable } from '../source-file/run-state.js';
 
 export function promoteClassValues(
   structs: readonly CollectedStruct[],
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
 ): CollectedStruct[] {
   const used = new Set<string>();
-  const walk = (node: ts.Node): void => {
-    if (ts.isTypeReferenceNode(node)) {
+  const walk = (node: Node): void => {
+    if (isTypeReferenceNode(node)) {
       const type = mapTsTypeToShaderType(node, sourceFile, undefined);
       if (type?.kind === 'struct') used.add(type.name);
     }
-    if (ts.isNewExpression(node)) {
+    if (isNewExpression(node)) {
       const target = newTargetOf(node, sourceFile);
       if (target.kind === 'class') {
         used.add(newInstanceName(node, target.flat, sourceFile) ?? target.flat);
-      } else if (node.expression.kind === ts.SyntaxKind.ThisKeyword) {
+      } else if (node.expression.kind === SyntaxKind.ThisKeyword) {
         const cls = staticThisClass(node.expression);
         for (const s of structs) if (s.classNode === cls && !s.staticHolder) used.add(s.decl.name);
       }
     }
-    ts.forEachChild(node, walk);
+    node.forEachChild(walk);
   };
   walk(sourceFile);
   let changed = true;
@@ -69,13 +91,13 @@ export function promoteClassValues(
   });
 }
 
-const inferredFields = new WeakMap<ts.SourceFile, Map<string, InferredValue>>();
+const inferredFields = fileRunTable<Map<string, InferredValue>>();
 
 export function inferredFieldType(
-  member: ts.PropertyDeclaration,
+  member: PropertyDeclaration,
   structName: string,
   field: string,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): ShaderType | undefined {
   if (!useInferenceActive(sourceFile) || member.initializer === undefined) return undefined;
@@ -99,7 +121,7 @@ export function inferredFieldType(
 }
 
 export function inferredFieldOf(
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   structName: string,
   field: string,
 ): InferredValue | undefined {
@@ -107,14 +129,14 @@ export function inferredFieldOf(
 }
 
 export function parameterPropertyField(
-  p: ts.ParameterDeclaration,
+  p: ParameterDeclaration,
   owner: string,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): StructField | undefined {
-  if (!ts.isIdentifier(p.name)) return undefined;
+  if (!isIdentifier(p.name)) return undefined;
   const name = p.name.text;
-  const decorated = ts.canHaveDecorators(p) ? (ts.getDecorators(p) ?? []) : [];
+  const decorated = canHaveDecorators(p) ? (p.modifiers?.filter(isDecorator) ?? []) : [];
   if (decorated.length > 0) {
     diagnostics.push(
       classDiag(
@@ -134,77 +156,10 @@ export function parameterPropertyField(
   return { name, type };
 }
 
-function runsAsStatement(body: ts.Expression): boolean {
-  let e = body;
-  while (ts.isParenthesizedExpression(e)) e = e.expression;
-  if (ts.isPostfixUnaryExpression(e)) return true;
-  if (ts.isPrefixUnaryExpression(e)) {
-    return (
-      e.operator === ts.SyntaxKind.PlusPlusToken || e.operator === ts.SyntaxKind.MinusMinusToken
-    );
-  }
-  return (
-    ts.isBinaryExpression(e) &&
-    e.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
-    e.operatorToken.kind <= ts.SyntaxKind.LastAssignment
-  );
-}
-
-export function methodOfField(
-  member: ts.PropertyDeclaration,
-  fn: ts.ArrowFunction | ts.FunctionExpression,
-): ts.MethodDeclaration {
-  const setParent = (node: ts.Node, parent: ts.Node): void => {
-    (node as { parent: ts.Node }).parent = parent;
-  };
-  let body: ts.Block;
-  if (ts.isBlock(fn.body)) body = fn.body;
-  else {
-    const stmt =
-      (fn.type === undefined || fn.type.kind === ts.SyntaxKind.VoidKeyword) &&
-      runsAsStatement(fn.body)
-        ? ts.factory.createExpressionStatement(fn.body)
-        : ts.factory.createReturnStatement(fn.body);
-    ts.setTextRange(stmt, fn.body);
-    body = ts.setTextRange(ts.factory.createBlock([stmt], true), fn.body);
-    setParent(stmt, body);
-  }
-  const modifiers = [
-    ...(ts.getModifiers(member) ?? []).filter(
-      (m) =>
-        m.kind === ts.SyntaxKind.PublicKeyword ||
-        m.kind === ts.SyntaxKind.PrivateKeyword ||
-        m.kind === ts.SyntaxKind.ProtectedKeyword ||
-        m.kind === ts.SyntaxKind.OverrideKeyword,
-    ),
-    ...(ts.getModifiers(fn) ?? []).filter((m) => m.kind === ts.SyntaxKind.AsyncKeyword),
-  ];
-  const method = ts.setTextRange(
-    ts.factory.createMethodDeclaration(
-      modifiers,
-      ts.isFunctionExpression(fn) ? fn.asteriskToken : undefined,
-      member.name,
-      undefined,
-      undefined,
-      ts.factory.createNodeArray(
-        fn.parameters.filter(
-          (p, i) => !(i === 0 && ts.isIdentifier(p.name) && p.name.text === 'this'),
-        ),
-      ),
-      fn.type,
-      body,
-    ),
-    member,
-  );
-  setParent(method, member.parent);
-  if (body !== fn.body) setParent(body, method);
-  return method;
-}
-
 export function signatureFields(
-  members: readonly ts.TypeElement[],
+  members: readonly TypeElement[],
   owner: string,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   symbols?: DeclaredSymbolSink,
   withheld?: Set<string>,
@@ -218,8 +173,8 @@ export function signatureFields(
       contract!.push(declared);
       continue;
     }
-    if (ts.isMethodSignature(member)) {
-      const optional = member.questionToken !== undefined;
+    if (isMethodSignatureDeclaration(member)) {
+      const optional = optionalMarkOf(member) !== undefined;
       diagnostics.push(
         diag(
           sourceFile,
@@ -234,7 +189,7 @@ export function signatureFields(
       );
       continue;
     }
-    if (ts.isCallSignatureDeclaration(member) || ts.isConstructSignatureDeclaration(member)) {
+    if (isCallSignatureDeclaration(member) || isConstructSignatureDeclaration(member)) {
       diagnostics.push(
         diag(
           sourceFile,
@@ -245,7 +200,7 @@ export function signatureFields(
       );
       continue;
     }
-    if (ts.isIndexSignatureDeclaration(member)) {
+    if (isIndexSignatureDeclaration(member)) {
       diagnostics.push(
         diag(
           sourceFile,
@@ -255,20 +210,22 @@ export function signatureFields(
       );
       continue;
     }
-    if (!ts.isPropertySignature(member)) continue;
-    if (!ts.isIdentifier(member.name)) {
+    if (!isPropertySignatureDeclaration(member)) continue;
+    if (!isIdentifier(member.name)) {
       diagnostics.push(memberNameDiag(sourceFile, member, owner));
       continue;
     }
     const mapped = member.type
       ? (mapTsTypeToShaderType(member.type, sourceFile, diagnostics) ??
-        (writesRefusedType(member.type, sourceFile) || isUntypedBuiltin(member.type, sourceFile)
+        (writesRefusedType(member.type, sourceFile) ||
+        isGroupType(member.type) ||
+        isUntypedBuiltin(member.type, sourceFile)
           ? undefined
           : structT(writtenText(member.type))))
       : undefined;
     const type = optionalFieldType(
       mapped,
-      member.questionToken,
+      optionalMarkOf(member),
       member.name.text,
       owner,
       sourceFile,
@@ -278,12 +235,13 @@ export function signatureFields(
       if (member.type !== undefined) withheld?.add(member.name.text);
       continue;
     }
-    if (member.questionToken !== undefined) markOmittableField(sourceFile, owner, member.name.text);
+    if (optionalMarkOf(member) !== undefined)
+      markOmittableField(sourceFile, owner, member.name.text);
     const field: StructField = { name: member.name.text, type };
-    if (member.modifiers?.some((m) => m.kind === ts.SyntaxKind.ReadonlyKeyword))
+    if (member.modifiers?.some((m) => m.kind === SyntaxKind.ReadonlyKeyword))
       readonlyFields?.set(member.name.text, member.parent as ReadonlyOwner);
     let unknownAttribute = false;
-    for (const d of typeDecoratorsOf(member))
+    for (const d of typeAttributesOf(member))
       if (checkAttributeName(diagnostics, sourceFile, d, 'a struct field')) unknownAttribute = true;
     setEntryAttributes(field, member, type, sourceFile, diagnostics, unknownAttribute);
     fields.push(field);

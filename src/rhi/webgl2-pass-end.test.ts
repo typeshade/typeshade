@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import type { RhiColorAttachment } from './rhi.js';
 import { FULL, at, colour, depth, recorded, setup } from './webgl2-pass-fixtures.js';
 

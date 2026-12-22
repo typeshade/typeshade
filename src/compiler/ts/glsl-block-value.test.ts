@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from './compile.js';
 import { emitGlslFragment } from '../../core/backends/glsl.js';
 import { lowerUniformBlockValues } from '../../core/backends/glsl-block-values.js';
@@ -58,7 +58,7 @@ function f(x: U): f32 {
 }`,
       `${COPY}\n  return vec4(f(c), v.uv.x, 0., 1.);`,
     ),
-    ['float f(U x) {', '  U c = _sel0;', '  _ret = vec4(f(c), uv.x, 0.0, 1.0);'],
+    ['U fs_c;', 'float f_fs_c() {', '  fs_c = _sel0;', '  _ret = vec4(f_fs_c(), uv.x, 0.0, 1.0);'],
   ],
   [
     'a local that takes the uniform where a condition says',
@@ -79,7 +79,12 @@ function f(x: U): f32 {
 declare const u: uniform<U>;`,
       `${COPY}\n  return vec4(c.sum(), v.uv.x, 0., 1.);`,
     ),
-    ['float U_sum(U self_) {', '  U c = _sel0;', '  _ret = vec4(U_sum(c), uv.x, 0.0, 1.0);'],
+    [
+      'U fs_c;',
+      'float U_sum_fs_c() {',
+      '  fs_c = _sel0;',
+      '  _ret = vec4(U_sum_fs_c(), uv.x, 0.0, 1.0);',
+    ],
   ],
   [
     'a field of another block',
@@ -208,9 +213,11 @@ declare const u: uniform<U>;`,
     );
     expect(r.diagnostics).toEqual([]);
     const glsl = r.glsl!.fragment.split('\n');
-    expect(glsl).toContain('float U_value(U self_) {');
-    expect(glsl).toContain('  U c = _sel0;');
-    expect(glsl).toContain('  _ret = vec4(U_value(c), uv.x, 0.0, 1.0);');
+    expect(glsl).toContain('struct U {');
+    expect(glsl).toContain('U fs_c;');
+    expect(glsl).toContain('float U_value_fs_c() {');
+    expect(glsl).toContain('  fs_c = _sel0;');
+    expect(glsl).toContain('  _ret = vec4(U_value_fs_c(), uv.x, 0.0, 1.0);');
   });
 
   it('never carries a double underscore, which ANGLE refuses in any name', () => {
@@ -251,8 +258,9 @@ ${VS.replace('return {', 'const z: U = { a: 0., b: vec2(0.) };\n  const c: U = x
     const r = uninlined(() => compile(src));
     expect(r.diagnostics).toEqual([]);
     expect(r.glsl!.vertex).toContain(TWIN);
-    expect(r.glsl!.vertex).toContain('  U c = _sel0;');
-    expect(r.glsl!.vertex).toContain('  uv = vec2(x, (y * f(c)));');
+    expect(r.glsl!.vertex).toContain('U vs_c;');
+    expect(r.glsl!.vertex).toContain('  vs_c = _sel0;');
+    expect(r.glsl!.vertex).toContain('  uv = vec2(x, (y * f_vs_c()));');
     expect(r.glsl!.fragment).not.toContain('U_value');
   });
 

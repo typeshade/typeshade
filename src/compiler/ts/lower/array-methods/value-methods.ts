@@ -1,5 +1,5 @@
 import { logicalTypeKey as typeKey } from '../../optional.js';
-import type ts from 'typescript';
+import type { CallExpression, PropertyAccessExpression, SourceFile } from 'typescript/ast';
 import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { boolT, i32T, u32T, voidT } from '../../../../core/ir/types.js';
@@ -11,16 +11,17 @@ import { retargetDeclaredIntLit } from '../../lit-coerce.js';
 import { spanOf } from '../../span.js';
 import { searchElementRefusal, sharedFillRefusal } from './value-refusals.js';
 import { push } from './push.js';
+import { refuseSearchReadings } from './search-readings.js';
 import { pathRoot, rebase, pathKey } from './capture-path.js';
 import { I32_MAX, KERNEL_LOOPS } from './loop-limits.js';
 
 type ValueMethod = 'fill' | 'indexOf' | 'lastIndexOf' | 'includes';
 
 export function lowerValueMethod(
-  node: ts.CallExpression,
-  callee: ts.PropertyAccessExpression,
+  node: CallExpression,
+  callee: PropertyAccessExpression,
   recv: Expr,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
@@ -81,6 +82,10 @@ export function lowerValueMethod(
         `${authorTypeText(value.type)}.`,
       TS_CODES.TYPE_MISMATCH,
     );
+  }
+  const site = { call: node, receiver: callee.expression, arg, value, shown, recvText };
+  if (search && (scalar === 'i32' || scalar === 'u32')) {
+    if (refuseSearchReadings(site, sourceFile, scope, diagnostics)) return undefined;
   }
 
   const root = pathRoot(recv);

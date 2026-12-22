@@ -1,14 +1,17 @@
 // Verifies: Rule 8.24 (docs/language-design.md; traced in reqs/).
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'bun:test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import ts from 'typescript';
+import { ScriptTarget } from 'typescript/ast';
+import { ModuleKind, ModuleResolutionKind } from 'typescript/sync';
+import type { CompilerOptions } from 'typescript/sync';
 import { hostFace } from './host-face.js';
 import { compile } from './compile.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
-import { tscDiagnostics } from '../../core/testing/tsc-diagnostics.js';
+import { tscDiagnostics } from '../../testing/tsc-diagnostics.js';
+import { withHostEditor } from '../../testing/host-editor.js';
 import { isGuard } from '../../core/host-entry.js';
 
 const RUNTIME = resolve(__dirname, '../../runtime/host/runtime.ts');
@@ -123,7 +126,7 @@ async function draw(c: Case): Promise<(...args: unknown[]) => Promise<void>> {
 }
 
 describe('optional empty fragment bindings (change 0125)', () => {
-  it('agrees in shader compilation, shader editing, host tsc and host editing', async () => {
+  it('agrees in shader compilation, shader editing, host tsc and host editing', () => {
     const files = cases.map((c, i) => {
       const f = checked(c);
       writeFileSync(join(dir, `view${i}.ts`), f.view);
@@ -140,51 +143,34 @@ ${c.binding ? `fs(canvas, { ${c.binding}: 1 });` : ''}
       );
       return app;
     });
-    const options: ts.CompilerOptions = {
+    const options: CompilerOptions = {
       strict: true,
       noEmit: true,
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.ESNext,
-      moduleResolution: ts.ModuleResolutionKind.Bundler,
+      target: ScriptTarget.ES2022,
+      module: ModuleKind.ESNext,
+      moduleResolution: ModuleResolutionKind.Bundler,
       allowImportingTsExtensions: true,
       types: [],
     };
     const errors = new Map(files.map((file) => [file, [] as number[]]));
-    for (const d of await tscDiagnostics(files, options)) {
+    for (const d of tscDiagnostics(files, options)) {
       const bucket = d.fileName === undefined ? undefined : errors.get(d.fileName);
       expect(bucket, d.message).toBeDefined();
       bucket!.push(d.code);
     }
-    const editor = ts.createLanguageService({
-      getScriptFileNames: () => files,
-      getScriptVersion: () => '0',
-      getScriptSnapshot: (file) => {
-        const text = ts.sys.readFile(file);
-        return text === undefined ? undefined : ts.ScriptSnapshot.fromString(text);
+    withHostEditor(
+      { files: [], rootFiles: files, compilerOptions: options, disk: 'read' },
+      (editor) => {
+        cases.forEach((c, i) => {
+          const expected = c.binding ? [2554, 2345, 2741] : [];
+          expect(errors.get(files[i]!), c.name).toEqual(expected);
+          expect(
+            editor.diagnosticsOf(files[i]!).map((d) => d.code),
+            c.name,
+          ).toEqual(expected);
+        });
       },
-      getCurrentDirectory: () => dir,
-      getCompilationSettings: () => options,
-      getDefaultLibFileName: ts.getDefaultLibFilePath,
-      fileExists: ts.sys.fileExists,
-      readFile: ts.sys.readFile,
-      directoryExists: ts.sys.directoryExists,
-      getDirectories: ts.sys.getDirectories,
-    });
-    try {
-      cases.forEach((c, i) => {
-        const expected = c.binding ? [2554, 2345, 2345] : [];
-        expect(errors.get(files[i]!), c.name).toEqual(expected);
-        expect(
-          [
-            ...editor.getSyntacticDiagnostics(files[i]!),
-            ...editor.getSemanticDiagnostics(files[i]!),
-          ].map((d) => d.code),
-          c.name,
-        ).toEqual(expected);
-      });
-    } finally {
-      editor.dispose();
-    }
+    );
   });
 
   it.each(cases.filter((c) => !c.binding))(

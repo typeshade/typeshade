@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { i32T, u32T } from '../ir/index.js';
 import { glStub, runnerOn, kernelOf } from './runner-webgl2-contract-fixtures.js';
 

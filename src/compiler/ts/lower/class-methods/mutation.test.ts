@@ -1,16 +1,15 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bothRefuse, bothTake } from '../../../../testing/both-halves.js';
 import { uninlined } from '../../../../core/testing/keep-helpers.js';
 
-const objectModes = (source: string): Record<string, 'inout' | 'in'> => {
-  const glsl = uninlined(() => bothTake(source)).result.glsl?.fragment ?? '';
-  return Object.fromEntries(
-    [...glsl.matchAll(/^\w+ (\w+)\((inout )?\w+ self_/gm)].map((m) => [
-      m[1]!,
-      m[2] === undefined ? 'in' : 'inout',
-    ]),
+const objectModes = (source: string): Record<string, 'inout' | 'in'> =>
+  Object.fromEntries(
+    uninlined(() => bothTake(source)).result.module.funcs.flatMap((f) =>
+      f.params
+        .filter((p) => p.name === 'self_')
+        .map((p) => [f.name, p.mode === 'inout' ? 'inout' : 'in'] as const),
+    ),
   );
-};
 
 describe('a body that changes its object', () => {
   const modes = objectModes(`"use typeshade";

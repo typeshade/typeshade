@@ -38,7 +38,6 @@ import {
   webgpuRuntimeOf,
 } from './draw-runtimes.js';
 import { slotOf } from '../../core/host-pack-binding.js';
-import { holdValue } from '../../rhi/cpu.js';
 import type { RhiBuffer, RhiShaderModule, RhiTexture } from '../../rhi/rhi.js';
 import {
   CallBuffer,
@@ -62,9 +61,10 @@ export function callCompute(
   workgroups: unknown,
   options?: unknown,
   reads?: IncomingReads,
+  at?: Error,
 ): Promise<void> {
   entryPrograms.run ??= PROGRAMS;
-  return queuedCall(cpu, e, argc, bindings, workgroups, options, reads);
+  return queuedCall(cpu, e, argc, bindings, workgroups, options, reads, at);
 }
 
 const programs = new WeakMap<object, WeakMap<Pack, ProgramImpl | Program>>();
@@ -313,7 +313,8 @@ async function onCpuProgram(
   values: Record<string, unknown>,
   wg: readonly [number, number, number],
 ): Promise<void> {
-  const rt = cpuRuntimeOf();
+  const rt = await cpuRuntimeOf();
+  const { holdValue } = await import('../../rhi/cpu.js');
   const pipeline = await pipelineOn(rt, e, () =>
     programOn(rt, callManifestOf(e, 'cpu', cpu)).callPipeline(e.name),
   );

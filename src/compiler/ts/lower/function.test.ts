@@ -1,21 +1,18 @@
-import { describe, expect, it } from 'vitest';
-import ts from 'typescript';
+import { describe, expect, it } from 'bun:test';
+import { ScriptKind } from 'typescript/ast';
+import type { FunctionDeclaration, SourceFile } from 'typescript/ast';
+import { isFunctionDeclaration } from 'typescript/ast/is';
+import { parseSourceFile } from '../program/source-file.js';
 import { lowerFunctionDeclaration, lowerSourceFunctions } from './function.js';
 import type { TsCompilerDiagnostic } from '../source-file.js';
 import { typeKey } from '../../../core/ir/types.js';
 
 function parseFn(source: string): {
-  node: ts.FunctionDeclaration;
-  sourceFile: ts.SourceFile;
+  node: FunctionDeclaration;
+  sourceFile: SourceFile;
 } {
-  const sourceFile = ts.createSourceFile(
-    'fn-test.ts',
-    source,
-    ts.ScriptTarget.Latest,
-    true,
-    ts.ScriptKind.TS,
-  );
-  const node = sourceFile.statements.find(ts.isFunctionDeclaration);
+  const sourceFile = parseSourceFile('fn-test.ts', source, ScriptKind.TS);
+  const node = sourceFile.statements.find(isFunctionDeclaration);
   if (!node) throw new Error('no function');
   return { node, sourceFile };
 }
@@ -80,15 +77,13 @@ describe('Phase 5 - function lowering', () => {
   });
 
   it('lowerSourceFunctions collects all top-level functions (export optional)', () => {
-    const sourceFile = ts.createSourceFile(
+    const sourceFile = parseSourceFile(
       'multi.ts',
       `"use typeshade";
       function helper(x: f32): f32 { return x; }
       export function main(x: f32): f32 { return helper(x); }
       `,
-      ts.ScriptTarget.Latest,
-      true,
-      ts.ScriptKind.TS,
+      ScriptKind.TS,
     );
     const diagnostics: TsCompilerDiagnostic[] = [];
     const funcs = lowerSourceFunctions(sourceFile, diagnostics);

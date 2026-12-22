@@ -14,10 +14,10 @@
 // functions): `atomicLoad` reads, `atomicStore` writes, and the rest read and write in one step.
 // Every overload TypeShade does not refuse is held to the table.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import type { CoreDefRow } from '../builtins/coredef-types.js';
 import { COREDEF } from '../builtins/coredef.js';
-import { claimOf } from '../builtins/overlay.js';
+import { OVERLAID_COREDEF, claimOf } from '../builtins/overlay.js';
 import {
   ARGUMENT_ACCESS,
   argAccess,
@@ -46,7 +46,7 @@ function expected(name: string, type: string, k: number): Access {
  *  takes them over (0017). A row refused, or deferred to an extension TypeShade does not spell,
  *  is no program's. `workgroupUniformLoad` is not among them: Tint keeps it in `wgsl.def`, which
  *  the bake does not read, and its pointer is read like any argument the table does not list. */
-const ROWS = COREDEF.rows.filter((r) => {
+const ROWS = OVERLAID_COREDEF.rows.filter((r) => {
   const claim = r.kind === 'fn' ? claimOf(r, COREDEF.matchers) : undefined;
   return (
     claim?.status === 'SUPPORTED' || (claim?.status === 'DEFERRED' && claim.to !== 'an extension')

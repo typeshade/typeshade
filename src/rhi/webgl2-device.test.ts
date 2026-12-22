@@ -1,5 +1,5 @@
 import { COMPRESSION_EXTENSIONS } from './compressed/gl-internal-formats.js';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import type { RhiCompareFunction } from './rhi.js';
 import { webgl2Device } from './webgl2.js';
 import type { GlSampler } from './webgl2/handles.js';

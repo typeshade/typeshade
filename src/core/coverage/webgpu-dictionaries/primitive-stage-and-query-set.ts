@@ -74,8 +74,8 @@ export const PRIMITIVE_STAGE_AND_QUERY_SET_ROWS: readonly Row[] = [
     webgpu: gap(1, 'feature depth-clip-control; WebGL2 EXT_depth_clamp', 632),
     webgl2: andGap(
       raw(
-        'Runtime.device',
-        'the host enables the clamp on rt.device; the runtime sets and resets none',
+        'Device.native',
+        'the host enables the clamp on device.native; the runtime sets and resets none',
       ),
       1,
       'unclippedDepth has no typed form',
@@ -133,11 +133,11 @@ export const PRIMITIVE_STAGE_AND_QUERY_SET_ROWS: readonly Row[] = [
     name: '`GPUQuerySetDescriptor.type`',
     covers: ['GPUQuerySetDescriptor.type'],
     evidence:
-      'src/runtime/runtime/request-own-device.ts#requestOwnDevice~"options.programs"; src/runtime/runtime.ts#Runtime.device',
+      'src/core/host-entry/request-device.ts#requestCallDevice~"want.features"; src/runtime/device/types.ts#Device.native',
     webgpu: andGap(
       raw(
-        'Runtime.device',
-        'the host makes its query set on rt.device; a timestamp query set needs a device that has timestamp-query, passed with createRuntime({ device })',
+        'Device.native',
+        'the host makes its query set on device.native; a timestamp query set needs a device that has timestamp-query, passed with createDevice({ device })',
       ),
       4,
       'no typed spelling makes a query set; src/runtime makes none; issue 542 tracks timestamps only',
@@ -155,11 +155,11 @@ export const PRIMITIVE_STAGE_AND_QUERY_SET_ROWS: readonly Row[] = [
     name: '`GPUQuerySetDescriptor.count`',
     covers: ['GPUQuerySetDescriptor.count'],
     evidence:
-      'src/runtime/runtime/request-own-device.ts#requestOwnDevice~"options.programs"; src/runtime/runtime.ts#Runtime.device',
+      'src/core/host-entry/request-device.ts#requestCallDevice~"want.features"; src/runtime/device/types.ts#Device.native',
     webgpu: andGap(
       raw(
-        'Runtime.device',
-        'the host makes its query set on rt.device; a timestamp query set needs a device that has timestamp-query, passed with createRuntime({ device })',
+        'Device.native',
+        'the host makes its query set on device.native; a timestamp query set needs a device that has timestamp-query, passed with createDevice({ device })',
       ),
       4,
       'no typed query set; issue 542 tracks timestamps only',

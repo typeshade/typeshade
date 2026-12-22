@@ -2,17 +2,19 @@
 // Verifies: Rule 8.25 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 7.6 (docs/language-design.md; traced in reqs/).
 
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'bun:test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import ts from 'typescript';
+import { ScriptTarget } from 'typescript/ast';
+import { ModuleKind, ModuleResolutionKind } from 'typescript/sync';
+import type { CompilerOptions } from 'typescript/sync';
 import { hostFace } from './host-face.js';
 import { compile } from './compile.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 import type { KernelFace } from '../../core/host-kernel.js';
-import { tscDiagnostics } from '../../core/testing/tsc-diagnostics.js';
+import { tscDiagnostics } from '../../testing/tsc-diagnostics.js';
 import { array } from '../../runtime.js';
 
 const RUNTIME = resolve(__dirname, '../../runtime/host/runtime.ts');
@@ -239,7 +241,7 @@ describe('a held length on an array no loop pushes onto (change 0094, change 014
 });
 
 describe('the host view of an array no loop pushes onto, under tsc (change 0142)', () => {
-  it('takes the array and a Buffer, and no { array, length, offset? }', async () => {
+  it('takes the array and a Buffer, and no { array, length, offset? }', () => {
     const f = face(SOURCE);
     expect(f.view).toContain(
       'export declare function grow(xs: Float32Array, list: Uint32Array): Promise<void>;',
@@ -249,12 +251,12 @@ describe('the host view of an array no loop pushes onto, under tsc (change 0142)
     dirs.push(dir);
     writeFileSync(join(dir, 'm.shade.ts'), SOURCE);
     writeFileSync(join(dir, 'm.shade.typeshade.ts'), f.view);
-    const options: ts.CompilerOptions = {
+    const options: CompilerOptions = {
       strict: true,
       noEmit: true,
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.ESNext,
-      moduleResolution: ts.ModuleResolutionKind.Bundler,
+      target: ScriptTarget.ES2022,
+      module: ModuleKind.ESNext,
+      moduleResolution: ModuleResolutionKind.Bundler,
       allowImportingTsExtensions: true,
       moduleSuffixes: ['.typeshade', ''],
       lib: ['lib.es2022.d.ts', 'lib.dom.d.ts'],
@@ -270,7 +272,7 @@ describe('the host view of an array no loop pushes onto, under tsc (change 0142)
     const first = head.split('\n').length;
     const app = join(dir, 'app.ts');
     writeFileSync(app, text);
-    const tsc = await tscDiagnostics([app], options);
+    const tsc = tscDiagnostics([app], options);
     expect(tsc.filter((d) => d.fileName !== app)).toEqual([]);
     const byLine = calls.map(
       ([call], i) =>

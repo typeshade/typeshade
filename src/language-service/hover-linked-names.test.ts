@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bothTake } from '../testing/both-halves.js';
 import { createTypeshadeLanguageService } from './service.js';
 
@@ -54,7 +54,9 @@ describe('the hover of a stage attribute and of a getter the callers decide', ()
 @vertex
 export function vs(i: builtin<"vertex_index">): vec4 { return vec4(f32(i), 0., 0., 1.); }
 `);
-    expect(halves.hover('vertex')).toMatch(/^`@vertex` — Marks the pipeline's vertex-stage/);
+    expect(halves.hover('vertex')).toMatch(
+      /^```ts\n@vertex\n```\n\nMarks the pipeline's vertex-stage/,
+    );
   });
 
   it('documents an attribute written as a call', () => {
@@ -62,7 +64,7 @@ export function vs(i: builtin<"vertex_index">): vec4 { return vec4(f32(i), 0., 0
 @compute([64, 1, 1])
 export function cs(gid: builtin<"global_invocation_id">): void {}
 `);
-    expect(halves.hover('compute')).toMatch(/^`@compute` — /);
+    expect(halves.hover('compute')).toMatch(/^```ts\n@compute\n```\n\n/);
   });
 
   it('labels a getter, at its declaration and at a use', () => {

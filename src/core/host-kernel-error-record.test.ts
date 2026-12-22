@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'bun:test';
 import { configure } from './resident.js';
 import { fakeGpu, loadEntries } from './testing/entry-program-harness.js';
 import { hostFace } from '../compiler/ts/host-face.js';

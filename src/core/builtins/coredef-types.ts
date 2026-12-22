@@ -15,6 +15,7 @@ export interface CoreDefRow {
   readonly ret: string;
   /** The key a claim names: kind, name, constraints, parameter types and result. */
   readonly signature: string;
+  readonly capability?: string;
 }
 
 export interface CoreDefTable {

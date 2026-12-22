@@ -1,6 +1,6 @@
 // Verifies: Rule 6.6 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from './compile.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 import { WGSL_BUILTIN_NAMES, WGSL_BUILTIN_TYPES } from '../../core/sot.js';
@@ -47,8 +47,8 @@ const hover = (source: string, needle: string): string => {
   return h?.contents ?? '';
 };
 const bothSay = (source: string, expected: readonly Said[]): void => {
-  expect(compilerSays(source)).toEqual(expected);
-  expect(editorSays(source)).toEqual(expected);
+  expect<unknown>(compilerSays(source)).toEqual(expected);
+  expect<unknown>(editorSays(source)).toEqual(expected);
 };
 
 const SHORT = `"use typeshade";
@@ -90,7 +90,7 @@ describe('builtin<N> is the value WGSL defines for N, of the type WGSL gives it 
   it('the hover shows the WGSL type the author did not write', () => {
     expect(hover(SHORT, 'vi:')).toContain('vi: u32');
     expect(hover(SHORT, 'ff:')).toContain('ff: bool');
-    expect(hover(SHORT, 'pos:')).toContain('VsOut.pos: vec4<f32>');
+    expect(hover(SHORT, 'pos:')).toContain('VsOut.pos: vec4');
   });
 
   it("the emit is the migration form's, byte for byte", () => {
@@ -111,8 +111,7 @@ describe('builtin<N> is the value WGSL defines for N, of the type WGSL gives it 
           : `"use typeshade";\ninterface Out { v: builtin<"${name}">; }\n@${rule.stage}\nexport function main(): Out { const x: ${type} = ${type === 'f32' ? '0.5' : type === 'u32' ? '1' : 'vec4(0.)'}; return { v: x }; }\n`;
     it(`builtin<"${name}"> is a ${type} to the compiler and to the editor`, () => {
       bothSay(source, []);
-      const shown = type === 'vec4' ? 'vec4<f32>' : type === 'vec3u' ? 'vec3<u32>' : type;
-      expect(hover(source, 'v:')).toContain(`v: ${shown}\n`);
+      expect(hover(source, 'v:')).toContain(`v: ${type}\n`);
     });
   }
 });

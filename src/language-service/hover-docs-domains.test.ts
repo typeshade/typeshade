@@ -1,9 +1,9 @@
 // Verifies: Rule 12.7
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { createTypeshadeLanguageService } from './service.js';
 import { compile } from '../compiler/ts/compile.js';
-import { spellShaderType } from './hover.js';
+import { spellShaderType } from './hover/spell-type.js';
 import { MATH_MEMBER_DOCS, FUNCTION_DOCS } from './docs.js';
 import { compileModuleJs } from '../core/cpu-codegen.js';
 import {
@@ -33,16 +33,16 @@ describe('spellShaderType', () => {
     [u32T, 'u32'],
     [boolT, 'bool'],
     [f64T, 'f64'],
-    [vec3fT, 'vec3<f32>'],
-    [vec3uT, 'vec3<u32>'],
-    [vec3f64T, 'vec3<f64>'],
-    [mat4x4fT, 'mat4x4<f32>'],
+    [vec3fT, 'vec3'],
+    [vec3uT, 'vec3u'],
+    [vec3f64T, 'vec3f64'],
+    [mat4x4fT, 'mat4x4'],
     [{ kind: 'mat', cols: 4, rows: 4, elem: 'f64' }, 'mat4x4<f64>'],
-    [{ kind: 'mat', cols: 2, rows: 3, elem: 'f32' }, 'mat2x3<f32>'],
+    [{ kind: 'mat', cols: 2, rows: 3, elem: 'f32' }, 'mat2x3'],
     [structT('Camera'), 'Camera'],
     [arrayT(f32T, 4), 'array<f32, 4>'],
     [arrayT(f32T), 'array<f32>'],
-    [arrayT(vec3f64T, 2), 'array<vec3<f64>, 2>'],
+    [arrayT(vec3f64T, 2), 'array<vec3f64, 2>'],
     [texture2dfT, 'texture_2d<f32>'],
     [texture2dArrayfT, 'texture_2d_array<f32>'],
     [texture2dMsfT, 'texture_multisampled_2d<f32>'],
@@ -149,11 +149,11 @@ export function mp(x: f32, y: f32): f32 {
       service.getHover('/pow.ts', service.positionAt('/pow.ts', source.indexOf(needle) + plus))
         ?.contents;
     for (const [needle, plus] of [['Math.pow', 5]] as const) {
-      const contents = hoverAt(needle, plus);
+      const contents = hoverAt(needle, plus)?.replace(/\s+/g, ' ');
       expect(contents, needle).toContain(MATH_MEMBER_DOCS.pow);
       expect(contents, needle).toContain('GPU result is undefined');
-      expect(contents, needle).toContain('when `x` is 1 and `y` is infinite');
-      expect(contents, needle).toContain('when `x` is infinite and `y` is 0');
+      expect(contents, needle).toContain('when `base` is 1 and `exponent` is infinite');
+      expect(contents, needle).toContain('when `base` is infinite and `exponent` is 0');
       expect(contents, needle).not.toContain('produces NaN');
     }
   });
@@ -185,7 +185,7 @@ export function mc(x: f32): f32 {
       service.getHover('/cbrt.ts', service.positionAt('/cbrt.ts', source.indexOf(needle) + plus))
         ?.contents;
     for (const [needle, plus] of [['Math.cbrt', 5]] as const) {
-      const contents = hoverAt(needle, plus);
+      const contents = hoverAt(needle, plus)?.replace(/\s+/g, ' ');
       expect(contents, needle).toContain(MATH_MEMBER_DOCS.cbrt);
       expect(contents, needle).toContain('sign(x) * pow(abs(x), 1/3)');
       expect(contents, needle).not.toContain('For a negative `x`');
@@ -255,11 +255,13 @@ export function fmax(a: f32, b: f32): f32 {
     expect(service.getDiagnostics('/domain.ts')).toEqual([]);
     for (const name of ['asin', 'acos', 'acosh', 'atanh', 'normalize', 'min', 'max'] as const) {
       const needle = `return ${name}(`;
-      const contents = service.getHover(
-        '/domain.ts',
-        service.positionAt('/domain.ts', source.indexOf(needle) + 'return '.length),
-      )?.contents;
-      expect(contents, name).toContain(FUNCTION_DOCS[name]);
+      const contents = service
+        .getHover(
+          '/domain.ts',
+          service.positionAt('/domain.ts', source.indexOf(needle) + 'return '.length),
+        )
+        ?.contents.replace(/\s+/g, ' ');
+      expect(contents, name).toContain(FUNCTION_DOCS[name].replace(/\s+/g, ' '));
       expect(contents, name).toContain('the GPU result is undefined');
       expect(contents, name).not.toMatch(/Returns `NaN`|produces NaN|the other is returned/);
     }

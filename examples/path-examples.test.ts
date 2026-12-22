@@ -8,17 +8,18 @@
 //      text of each file as it is on disk: `path/index.ts` is `_registry.ts`'s output;
 //   2. each module is read by both halves, `compile()` and the language service, on the same
 //      source (Rule 12.7);
-//   3. each host's `run()`, imported through the Vite plugin in Vitest's pipeline, gives on the
+//   3. each host's `run()`, imported through the TypeShade plugin of `bun test`, gives on the
 //      CPU tier what the plain-JavaScript reference computes (`path/_reference.ts`), and the host
 //      is the form of change 0145: `run`, and `animate` only where the step moves;
 //   4. each host file type-checks as an application's does: `tshc sync` writes the host views, and
 //      `tsc` reads `path/tsconfig.json` with 0 errors.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import ts from 'typescript';
+import { withConfiguredProject } from '../src/compiler/ts/program/configured-project.js';
+import { diagnosticLines, preEmitDiagnostics } from '../src/testing/diagnostic-lines.js';
 import { runCli, type CliHost } from '../src/cli/run.js';
 import { compile, compileModule } from '../src/index.js';
 import { bothTake } from '../src/testing/both-halves.js';
@@ -62,7 +63,7 @@ describe('pathExamples: the directories, in order, with their text', () => {
   });
 
   it('is the file _registry.ts writes (run `bun examples/path/_registry.ts` after an edit)', async () => {
-    expect(readFileSync(REGISTRY, 'utf8')).toBe(await renderPathRegistry());
+    expect(readFileSync(REGISTRY, 'utf8')).toBe(renderPathRegistry());
   });
 });
 
@@ -141,7 +142,7 @@ describe('both halves read each module the same way (Rule 12.7)', () => {
     const oracle = compileModule(halves.result.module, { precision: 'f64' });
     const numbers = Array.from({ length: INPUTS.double.count }, (_, i) => i);
     (oracle.fns['doubled'] as unknown as (xs: number[]) => void)(numbers);
-    expect(numbers).toEqual(reference()['double-array']);
+    expect<unknown>(numbers).toEqual(reference()['double-array']);
   });
 
   it('image-blur: both halves take the kernel function, and the oracle blur is the 3 by 3 average', () => {
@@ -221,36 +222,22 @@ describe('each host file type-checks as an application does (surface §64)', () 
     };
     expect(runCli(['sync', 'path'], host, { version: 'test' }), out.join('')).toBe(0);
 
-    const config = ts.getParsedCommandLineOfConfigFile(join(PATH, 'tsconfig.json'), undefined, {
-      ...ts.sys,
-      onUnRecoverableConfigFileDiagnostic: (d) => {
-        throw new Error(ts.flattenDiagnosticMessageText(d.messageText, '\n'));
-      },
-    })!;
-    expect(config.fileNames.filter((f) => f.endsWith('/host.ts')).length).toBe(ids.length);
-    const errors = (program: ts.Program): string[] =>
-      ts.getPreEmitDiagnostics(program).map((d) => {
-        const at = d.file
-          ? `${d.file.fileName.slice(HERE.length + 1)}(${d.file.getLineAndCharacterOfPosition(d.start ?? 0).line + 1}): `
-          : '';
-        return `${at}TS${d.code} ${ts.flattenDiagnosticMessageText(d.messageText, ' ')}`;
-      });
-    const program = ts.createProgram(config.fileNames, config.options);
-    expect(errors(program)).toEqual([]);
+    const tsconfig = join(PATH, 'tsconfig.json');
+    const roots = withConfiguredProject(tsconfig, ({ program }) => program.getRootFileNames());
+    expect(roots.filter((f) => f.endsWith('/host.ts')).length).toBe(ids.length);
+    expect(
+      withConfiguredProject(tsconfig, (project) =>
+        diagnosticLines(preEmitDiagnostics(project), HERE),
+      ),
+    ).toEqual([]);
 
     const wrong = join(PATH, 'uv-gradient', 'wrong.ts').replace(/\\/g, '/');
-    const base = ts.createCompilerHost(config.options);
     const text =
       "import { fs } from './uv-gradient.shade.ts';\nexport const f = fs({} as OffscreenCanvas, { size: [1] });\n";
-    const virtual: ts.CompilerHost = {
-      ...base,
-      fileExists: (f) => f === wrong || base.fileExists(f),
-      readFile: (f) => (f === wrong ? text : base.readFile(f)),
-      getSourceFile: (f, v, ...rest) =>
-        f === wrong ? ts.createSourceFile(f, text, v, true) : base.getSourceFile(f, v, ...rest),
-    };
-    const found = errors(
-      ts.createProgram([...config.fileNames, wrong], config.options, virtual, program),
+    const found = withConfiguredProject(
+      tsconfig,
+      (project) => diagnosticLines(preEmitDiagnostics(project), HERE),
+      { files: [{ fileName: wrong, text }] },
     );
     expect(found.length).toBeGreaterThan(0);
     expect(found[0]).toMatch(/^path\/uv-gradient\/wrong\.ts\(2\): TS2/);

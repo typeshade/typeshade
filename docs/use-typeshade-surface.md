@@ -126,8 +126,8 @@ class-typed read binding all behave exactly as before. §49 has the row for row.
 
 A decorator on a declaration is refused, `TS8028`, because nothing reads one there:
 `@group(2) @binding(5) declare const u: uniform<U>` does not move the slot, which is the source
-order above and which `reflect()` hands the host, and the sentence says so:
-`"@group" is WGSL's attribute, and is not applied: reflect() reports the group and slot each binding gets. Remove it, and read the slot from reflect() on the host.`
+order above (the group is written `group<G, T>`, §1) and which `reflect()` hands the host, and the sentence says so:
+`"@group" is WGSL's attribute, and is not applied: write the group as a type, "declare const obj: group<1, uniform<Obj>>". reflect() reports the group and slot each binding gets.` (`@binding` keeps the sentence "Remove it, and read the slot from reflect() on the host.")
 `@id(7)` on an override is refused the same way, since the host sets an override by its name.
 
 Two bindings on one group and slot are an error that names both; only the call form below can
@@ -154,7 +154,7 @@ The editor refuses the option too, `TS2353 Object literal may only specify known
 `TS2554 Expected 0 arguments, but got 1` in the editor on a program the compiler accepts, the
 line this very refusal quotes included.
 
-Product code should use `declare`. Mixing `declare` and call form in one file shares one slot counter; collisions still error.
+Product code should use `declare`. A `declare` binding is in group 0 unless its type says otherwise: `declare const obj: group<1, uniform<Obj>>` puts it in group 1 (change 0190). The compiler keeps one slot counter for each group, and a binding takes the next free slot of its group. `group<G, T>` takes a whole-number literal `G` from 0 and a binding type `T`, and it has the type `T` in every other respect. A bad `G` is `TS8028`, `"group<G, T> takes a whole number from 0 and a binding type. Write \"declare const obj: group<1, uniform<Obj>>\"."`. Mixing `declare` and call form in one file shares the counter of each group; collisions still error.
 
 Only the `const` half of the sketch form still compiles. Since a top-level `let` became a module
 variable (§24), `let xs = storage<f32>()` is read as one as well and draws `TS8004 Unknown
@@ -1934,13 +1934,17 @@ function may declare one of its own (`fs_outer_inner`), and one written at the m
 is a module function already, under its own name; inside a `namespace` it takes the flattened
 one, `N_twice`.
 
+Two blocks of one body may each declare an `f` too. A call reads the `f` of its innermost block,
+as TypeScript reads it (Rule 8.17), and after the block the name is the outer `f` again. The
+second `f` of the body takes the name `fs_f_1`, as a second local variable `i` takes `i_1`.
+
 **A local function reads and writes the variables around it**, as a TypeScript closure does
 (Rule 8.17). Neither target has an environment to carry them in, and none is needed: a function
 is no value here, so every call of a local function is written where the variables it reads are
 in scope. Each variable it reads from a function around it is a parameter the emitted function
 takes ahead of its own, and every call passes it. One it writes, or that a local function it
 calls writes, is passed by reference, a pointer in WGSL and an `inout` parameter in GLSL ES
-3.00, so the write lands in the variable itself and the next call sees it:
+3.00 (for a struct or array local, a copy of the function that writes it by its name, §26), so the write lands in the variable itself and the next call sees it:
 
 ```ts
 "use typeshade";
@@ -1993,7 +1997,9 @@ the two is seen. A write through a capture follows the variable's own declaratio
 written, a `const` only through the object it built (Rule 6.10), and a whole-rebound value
 parameter through its shared mutable local copy (Rule 8.8). A function named as a fold's callback (`xs.some(near)`, `zip(xs, ys, f)`)
 passes what it captures to every call the fold makes. A local function inside a generic function
-is made once per instance, `pick_f32_swap`.
+is made once per instance, `pick_f32_swap`. A generic local function (`function id<T>(x: T): T`) is made
+once per set of type arguments its calls use, as a generic function of the file is (Rule 8.9):
+`id(a)` and `id(u32(a))` in `f` make `f_id_f32` and `f_id_u32`.
 
 Refused, each with the reason: a call at a point where a variable the function reads is not
 declared yet, since TypeScript throws there (`"f" reads "y", which is not declared yet where
@@ -2075,7 +2081,8 @@ a local function that writes `total` and is handed an arrow function that writes
 one `total`, by reference.
 
 Refused, each with the reason: a function that does not fit the parameter's type (`"add" takes 2
-argument(s), and "(x: f32) => f32" passes 1`); a builtin or a generic function by its name, for which an arrow function
+argument(s), and "(x: f32) => f32" passes 1`); a builtin by its name, or a generic function by its name handed to an
+array's method (`xs.map(id)`), where nothing says which instance to take, for both of which an arrow function
 that calls it is the fix; a parameter of function type on a setter, whose value an assignment
 gives it, or on an entry point, whose parameters the pipeline supplies; and a function that hands itself a function it builds anew
 on every call, whose copies would never end.
@@ -3288,6 +3295,38 @@ GLSL ES 3.00 writer has no form of an atomic, so a module carrying one emits WGS
 Tint. A `@compute` entry that carries one and reaches no texture runs on the WebGL2 tier as its
 pass program, in the phased order above (change 0054, Rule 11.8).
 
+**`atomic<vec2u>` and the 64-bit maximum (change 0194).** An `atomic<vec2u>` holds a 64-bit
+unsigned value: `x` is the low word and `y` the high word. It lives in a `storage<...>` binding
+with access `"read_write"`, as an array element, a struct field or a bare binding, and nowhere
+else: in `workgroup` memory, as a local, as a parameter, as a return type and inside a
+`uniform<...>` it is TS8099. `atomicStoreMax(x, v)` stores the larger of the element and the
+`vec2u` operand `v`, comparing `(y << 32) | x` as an unsigned 64-bit number, and
+`atomicStoreMin(x, v)` stores the smaller. Both return nothing, and a vertex entry that calls one
+is TS8099. They are the only atomic builtins that take an `atomic<vec2u>`: `atomicAdd(x, v)`,
+`atomicLoad(x)` and the rest are TS8003 saying so, as `atomicStoreMax` on an `atomic<u32>` is
+TS8003 and a wrong operand type is TS8003. The writer begins the module with
+`enable atomic_vec2u_min_max;` where the type appears, and nowhere else (§50). A host reads and
+writes an element as a `vec2u` tuple `[x, y]` (8 bytes, `x` first). The CPU oracle, the CPU
+codegen and the debug stepper compare the two words, `y` first, then `x`; the result does not
+depend on the order of the invocations. A WebGPU device that lacks the `atomic-vec2u-min-max`
+feature runs the program as a request log and a resolve pass with the same result (§69). On WebGL2 a
+`@compute` entry that carries one runs as its pass program: each `atomicStoreMax` and `atomicStoreMin`
+is a cut of the phased order, its request is the element's word and the two words of the operand, and
+the resolve folds the requests of one phase element by element, by the same order of the 64-bit value,
+so the result is the same on every tier; a request in a loop is one pass for each iteration. In a
+`@fragment` entry it is not supported yet on WebGL2, as every atomic is not (Rule 10.3, #2338).
+
+```ts
+"use typeshade";
+declare const vis: storage<array<atomic<vec2u>>, "read_write">;
+
+@compute([64])
+export function main(g: builtin<"global_invocation_id">): void {
+  const id = g.x;
+  atomicStoreMax(vis[id % 64], vec2u(id, id * 7));
+}
+```
+
 A function you declare with an atomic builtin's name keeps winning the call, the way the names
 §10 added do, so no program that compiled before this section compiles differently.
 
@@ -3595,8 +3634,10 @@ one, each copy takes its space as a suffix, `Ray_at_uniform` and `Ray_at_storage
 function that reads the place by its name, with each index passed as a parameter that the call
 evaluates once: `cam.at(1.)` is `Ray_at_cam(1.0)`, which reads `cam.origin`, and
 `rays[i].at(1.)` is `Ray_at_rays_at(i, 1.0)`. The uniform block is no longer rebuilt whole at
-the call, and a method on an element of an emulated storage binding compiles. A local stays an
-`in` copy on GLSL ES 3.00, which has no reference that only reads.
+the call, and a method on an element of an emulated storage binding compiles. GLSL ES 3.00 declares a struct
+or fixed-size array local that a call takes as a place at module scope, under a name of the
+compiler's own, and calls the copy that reads it by that name (change 0199): `acc.sum()` on a
+local `acc` of `fs` is `Acc_sum_fs_acc()`, which reads `fs_acc.v[i]`.
 
 A copy also remains where the place can change while the method runs: when the method, or a
 function it calls, writes the place by its name; when another argument of the call is a
@@ -3701,7 +3742,8 @@ through `ps`.
 shape: `next()` advances the state and returns the draw. The reference is what carries the object
 back, so the return is free, and the emitted function is WGSL's own idiom for a generator,
 `fn Rng_next(self_: ptr<function, Rng>) -> f32`, and GLSL ES 3.00's, `float Rng_next(inout Rng
-self_)`. On its own line the value is dropped and the write kept; anywhere a value goes, it is
+self_)`, when its object is no local. For the local `rng` below, GLSL ES 3.00 calls
+`Rng_next_fs_rng()`, which writes `fs_rng` by its name (change 0199). On its own line the value is dropped and the write kept; anywhere a value goes, it is
 one.
 
 ```ts
@@ -4279,8 +4321,8 @@ instance member on a fieldless class uses the same receiver convention as any ot
 `const K_N: i32 = 4;`, and `K.N` reads it. It follows the rules §12 already states, so it may
 name a constant declared earlier and may bound a `for` loop, and it takes the same types a
 top-level const does. A static field with no initializer is refused: it is a constant, and a
-constant has a value. Reading a name the class does not declare says so, and naming a static
-function without calling it says to call it.
+constant has a value. Reading a name the class does not declare says so, and a static function
+named without a call is a function value, as a method read as a value is (change 0162).
 
 **A static field the program writes is a module variable** (Rule 8.13). `Stats.hits += 1`
 anywhere in the program, in a file it imports too (§68), or `this.hits += 1` in a static member,
@@ -7081,11 +7123,15 @@ writes bare (`atomicAdd(bins[i], 1)`); the `arrayLength` row stays in the table 
 to read, and no declaration is generated for it (change 0112). `dot(a, b)` on two
 `vec3u` is a `u32` in the editor as it is in the compiler, and `max(n, u32(3))` a `u32`, where
 both said `number`. A row over a scalar gives each argument its own type parameter and returns
-`ScalarOf<P0, …>`, which the ambient library declares once (proposal 0063, §9.3 of the language
+`ScalarOf<…>` over those type parameters, which the ambient library declares once (proposal 0063, §9.3 of the language
 design rules): the scalar of the first argument that carries a brand, `bool` for a boolean, and
-`number` when none does. `atan2(a, b)` on two `f32` values hovers as `atan2<f32, f32>(a0: f32, a1:
-f32): f32`, and the declaration reads `atan2<P0 extends number, P1 extends number>(a0: P0, a1: P1):
-ScalarOf<P0, P1>`. The compiler reads the same rows for the call's result and its argument
+`number` when none does. The hover does not show that emulation (change 0201, Rule 12.7). At a
+call the compiler lowered, it shows the form that the compiler's argument types select, in the
+compiler's types and with the declaration's parameter names: `atan2(a, b)` on two `f32` values
+hovers as `function atan2(y: f32, x: f32): f32`, under it the TSDoc of the declaration, and the
+declaration that go to definition opens reads `atan2<Y extends number, X extends number>(y: Y, x: X):
+ScalarOf<Y, X>`. A vector is spelled by the name the ambient library declares: `vec3`, `vec3i`,
+`mat4x4`, `vec3f64`. The compiler reads the same rows for the call's result and its argument
 check; `ATOMIC_INTRINSICS` and `BARRIER_INTRINSICS`, which the CPU runtime carries, are held to
 them by the same suite. `src/core/spec-conformance/coredef-overloads.test.ts` holds each supported row to both
 halves on a witness per instance. The texture builtins keep the declarations the ambient library
@@ -7214,6 +7260,16 @@ profile, so it is exactly the list the writer can emit a directive for: `clip_di
 naming them, and enables nothing — a typo does not also fail the module closed on a capability
 it never asked for. A file with no directive emits the same bytes it always did.
 
+**A type derives an extension too (change 0194).** An `atomic<vec2u>` in a storage binding (§23)
+derives the capability `atomicVec2uMinMax`, and the WGSL writer begins the module with
+`enable atomic_vec2u_min_max;`. The capability is derived only: `capabilityMatrix` reports it
+`declarable: false`, and the string directive `"enable atomic_vec2u_min_max"` is TS8050, naming
+the type, since the type already says what the directive would. The device feature the extension
+needs, `atomic-vec2u-min-max`, is an optional feature of the program: `reflect().optionalFeatures`
+lists it apart from `requiredFeatures`, the manifest carries it as `optionalFeatures`, and the
+runtime asks the adapter for it where the adapter has it (§69). A module without the type has
+neither the directive nor the feature.
+
 **The `requires` axis.** A WGSL *language* extension changes what the text may say and is
 checked by the host against `navigator.gpu.wgslLanguageFeatures`, not requested at
 `requestDevice`. `reflect().requiredLanguageFeatures` reports it and the WGSL writer emits the
@@ -7244,15 +7300,8 @@ Tint of the Chromium the compile gate runs (2026-09-21):
   implementation lacks is itself a shader-creation error, so emitting it could only NARROW
   where a module runs. §51 pads the uniform array instead, which needs nothing of the device.
 
-And four by design, with no measurement to take:
+And three by design, with no measurement to take:
 
-- One more WGSL name still has no capability of its own: `atomic_vec2u_min_max` waits on
-  `atomic<vec2<u32>>`, an After-1.0 row, an extension whose whole surface is a feature this
-  compiler cannot spell yet, so a capability for it would gate nothing.
-  (`dual_source_blending` was another; §53 gives it one, derived from the `blend_src` option. And
-  `packed_4x8_integer_dot_product` was listed here as a third until §47 measured it to be a
-  language feature rather than an extension — Tint refuses `enable` on it — and gave its eight
-  builtins the derived `packed4x8Dot` capability.)
 - `var<immediate>`, `const_assert` and `@must_use` on a user function have no spelling here.
   The first two have no TypeScript shape to hang on; `@must_use` is an emit decision the
   writer makes, not an author one.
@@ -7262,7 +7311,7 @@ And four by design, with no measurement to take:
   IR builder (`typeshade/core/ir`) can still carry `diagnostics` on its `ModuleDecl`.
 - Four declarable capabilities — `floatRenderTarget`, `float32Blend`, `float32Filterable` and
   `multiview` — are still unspellable from a `"use typeshade"` source. (`capabilityMatrix`
-  reports nine of its eighteen rows `declarable`; the other five are the extensions above.) `"enable ..."` takes the
+  reports nine of its nineteen rows `declarable`; the other five are the extensions above.) `"enable ..."` takes the
   WGSL extension names, and none of those four is one: three are activated by the host at
   `requestDevice` or `gl.getExtension` and cost the shader no token at all, and the fourth is a
   GLSL `#extension`. A module that needs one is assembled with `module({ enables: [...] })`.
@@ -7403,6 +7452,8 @@ bytes `reflect()` reports for it:
 
 A list of `vec4` is exempt from all three — its stride is already 16 — which is what keeps them
 from reading as a blanket ban on lists.
+
+A bare list that is not refused (a sized list of vectors, matrices or structs whose stride is already 16) also draws on WebGL2: the GLSL writer gives it a private one-member std140 block, as it does a bare scalar, vector or matrix (change 0127, OD-11). The authored module and the host layout keep the bare list, and `reflect().uniforms` describes nothing for it, as for a bare scalar. A list of lists stays a backend shortfall, `TS8015`, since GLSL ES 3.00 has no arrays of arrays.
 
 **`@size` and `@align` are still not author attributes.** `@align` on a field is `TS8010`, and
 `@size` is `TS8028`, whose sentence names it as WGSL's attribute and says it is not applied: a
@@ -8783,6 +8834,25 @@ Fusion facts for eligible kernels (§65, §71) are included by default in both `
 `fuse: false` omits those facts to reduce generated size; `fuse: true` keeps the default.
 This option is independent of manifest `ir` and ordinary-call private input projection.
 
+**`tiers`** (change 0195). A page that opens only GPU tiers leaves out the CPU tier of its
+build: `typeshade({ tiers: ['webgpu', 'webgl2'] })`. The default keeps every tier. The list
+starts with `'webgpu'` and `'webgl2'`, and may add `'cpu'` and then `'wasm'` after them; no
+option leaves a GPU tier out (OD-11, OD-15). The plugin throws at the start of the build for any
+other list, and names the missing tier. A list without `'cpu'` has these effects in `vite build`:
+
+- The generated module holds the host form of each function, which every tier needs: a helper,
+  a constant, a class member, a parameter default and the range, tail and stores of a kernel.
+  It holds no CPU-tier form: the body of each kernel and each entry is left out.
+- The CPU tier's code (`rhi/cpu`, the libm and the builtin tables) stays out of the bundle, in a
+  bundler that splits and in one that does not.
+- `createDevice({ prefer })` skips `'cpu'` with the reason "not in this build"
+  (`SkippedTier`), and a call with no device and no GPU throws the same refusal.
+- A call that only the CPU tier can run fails the build, and the message names the call. A
+  kernel is only a CPU kernel when it has neither a WebGPU nor a WebGL2 form (§65).
+- `vite dev` keeps every tier: Vite pre-bundles the runtime there, so no stub applies.
+
+`prefer` stays a run-time list, so a host that lists tiers keeps `tiers` and `prefer` in step.
+
 A module that emulates `f64` (§39) carries its WGSL twice in the generated module, once under
 each flavor of the emulated double, and each kernel function that lowers (§65) carries its own
 twice. The owner of a call picks the flavor at run time (§65). A module that emulates none
@@ -9182,7 +9252,7 @@ uniform) is refused with the reason, and so is a field named like the accessor's
 host's editor reports TypeScript's `TS2345` on the call, `uniform(Loose)` (`TS2769` on
 `array(Loose, data)`), whose text names `TS8079` and the field, from the types of `uniform`,
 `zeros` and `array` (Amendment A5, D3; Amendment A6). `texture({ size, format })` returns a `Texture`, the type
-`typeshade/runtime` exports for a program runtime's texture (D5). A texture lives on its device
+`typeshade/runtime` exports for a device's texture (D5). A texture lives on its device
 only and takes no range of the region.
 
 **A call on a resource** (change 0138, R2; Rules 8.21 and 11.8). A kernel function that returns
@@ -9460,6 +9530,15 @@ module of the same file, which the module imports when the WebGL2 tier first run
 module as the same file with the query `typeshade-gl`, and a call keeps its contract, since the
 WebGL2 tier already loads its own code before it runs. The default export, the program's manifest,
 holds its GLSL as it did.
+
+The body of each kernel function and each entry, the CPU-tier form, is not in that module either
+in a build. It is in another module of the same file, with the query `typeshade-cpu`, which the
+module imports when the CPU tier first runs a call of the module, and the CPU tier awaits it
+before that call (change 0195). The functions that every tier needs stay in the module and stay
+synchronous: a helper, a constant, a class member, a parameter default and the range of a kernel
+(Rules 8.20, 8.21). A page on WebGPU or WebGL2 never loads the CPU-tier form, and a call on those
+tiers never waits for it. In a bundler that splits, the CPU runtime, the libm and the CPU device
+load with it, not with the page. `vite dev` keeps the whole form in the module.
 
 **Without Vite** (change 0062). A tool that runs host code without Vite, such as a playground in a
 browser, computes the face with `hostFace` from `typeshade/language-service`:
@@ -10156,7 +10235,7 @@ before it. From a call that writes a `Buffer` until `read()` brings its values b
 await `read()` first. The `Buffer` is a buffer of the program runtime too, for a geometry's
 vertices and indices (§69) and for a buffer binding. This version binds it to any buffer binding,
 a uniform and a sized storage binding among them, where change 0138, Amendment A11, Q3 takes the
-plain value: deviation D-l, recorded on #1257 and open. And `configure({ runtime })` puts the calls on that runtime's
+plain value: deviation D-l, recorded on #1257 and open. And `configure({ runtime: { device: device.native } })` puts the calls on that
 device, so one `Buffer` serves both:
 
 ```ts
@@ -10320,7 +10399,7 @@ dev.fp64Flavor; // 'integer' on an Apple GPU, 'float' elsewhere
 
 Low-level `emitModule()` and fixed shader text still need an explicit flavor when appropriate.
 The exported `recommendFp64Flavor(signals)` helper remains available for those paths and controlled overrides.
-`DeviceOptions` rejects combinations of `prefer`, `device` and `runtime` in TypeScript and at runtime.
+`DeviceOptions` rejects combinations of `prefer` and `device` in TypeScript and at runtime.
 It is now a union: compose custom host options with `DeviceOptions & { label?: string }`.
 An interface that extended the previous `DeviceOptions` interface must migrate to that intersection.
 
@@ -10524,7 +10603,7 @@ the binding's host value (Rule 8.21):
 | `storage<array<S>>` of a struct                 | an array of objects, or for an exported class a `Buffer<S>` (§64)                            |
 | an atomic, `storage<array<atomic<u32>>>`        | its integer's value, or `Uint32Array` / `Int32Array` for an array                            |
 | a written `storage<T>` whose `T` is one scalar  | a typed array of length one, which the call writes back                                     |
-| `texture_2d<f32>`                               | an image source: `ImageBitmap`, `ImageData`, `HTMLImageElement`, `HTMLCanvasElement`, `HTMLVideoElement` or `OffscreenCanvas`, uploaded at each call, or a program runtime's `Texture` (§69), bound as it is |
+| `texture_2d<f32>`                               | an image source: `ImageBitmap`, `ImageData`, `HTMLImageElement`, `HTMLCanvasElement`, `HTMLVideoElement` or `OffscreenCanvas`, uploaded at each call, or a device's `Texture` (§69), bound as it is |
 | `sampler`                                       | `{ filter?: 'nearest' \| 'linear', address?: 'clamp' \| 'repeat' \| 'mirror' }`, or nothing for linear and clamp |
 
 The call packs each value by the layout the WGSL gives it, padding a `vec3` element to its
@@ -10647,10 +10726,10 @@ anything runs, with a `TypeError` that names `workgroups.indirect` or `workgroup
 An object with another key, or with no `indirect`, is refused as a wrong count is. The program
 runtime's `dispatch` (§69) takes no indirect count yet (#540).
 
-**Where it runs.** On WebGPU where there is a device: the device of the runtime
-`configure({ runtime })` names (§69), or else one the call requests on first use, with the limits
+**Where it runs.** On WebGPU where there is a device: the device
+`configure({ runtime: { device } })` names (§69), or else one the call requests on first use, with the limits
 and features `configure({ limits, features })` names; `callDevice()` reports that device's limits
-and features (change 0051). Every later call and the default program runtime share it. Where there is none but there is a WebGL2
+and features (change 0051). Every later call shares it. Where there is none but there is a WebGL2
 context, it runs on WebGL2 (change 0054): the entry runs as a pass
 program, its storage and workgroup memory as textures of 32-bit words, a pass at a time, with its
 barriers and atomic operations giving the results WGSL defines (§23, §25). Its storage bindings
@@ -10661,7 +10740,7 @@ the workgroup memory zeroed per workgroup, as the interpreter's own dispatch run
 An entry that reaches a barrier needs a GPU tier, WebGPU or WebGL2; without one the call is
 refused, naming the barrier and its line. One that reads a texture needs a GPU tier: the CPU tier
 cannot read it. On WebGL2 the pass program reads it as a `sampler2D`, the image uploaded at each
-call as `RGBA8` with the filter and address of the sampler its calls pass it; a program runtime's
+call as `RGBA8` with the filter and address of the sampler its calls pass it; a WebGPU device's
 `Texture` is WebGPU's, and the WebGL2 tier refuses it with a `TypeError` that says so. A storage
 texture has no host value yet (#204). `configure({ prefer })` (§65) orders and
 restricts the three tiers as it does a kernel call's, and a list that leaves no tier that can run
@@ -10722,7 +10801,7 @@ requestAnimationFrame(frame);
   yet (OD-11), so an entry that reads a storage buffer draws on WebGPU or the CPU. A scalar,
   vector or supported matrix uniform uses a private WebGL2 block;
   the host still supplies the same number or tuple. Two-row uniform matrices remain refused,
-  and bare arrays or other GLSL backend shortfalls leave the WebGL2 tier out. A texture has no CPU tier.
+  and a list of lists, an f64 list or another GLSL backend shortfall leaves the WebGL2 tier out. A texture has no CPU tier.
   When the canvas's tier cannot draw the entry,
   the draw is refused with a `TypeError` that names why.
 
@@ -11052,8 +11131,33 @@ layout has a `shape` (`FieldLayout.shape` of `reflect()`), which says the elemen
 and the stride of an array and the column stride of a matrix, and has none for a field of an
 emulated-double type.
 
+**An optional feature** is one the program uses where the device has it. The runtime asks the
+adapter for each entry of `optionalFeatures` that the adapter has, and a device that lacks one is
+not refused at `createDevice()`, as it is for a `features` entry. `createDevice({ features })` that
+names an optional feature itself keeps its refusal, since the host asked for it by name. The native
+WGSL of an `atomic<vec2u>` program begins `enable atomic_vec2u_min_max;`, which a device without
+the feature refuses at shader creation, so the manifest carries a second module, `atomicFallback`,
+and `load()` on a device without the feature runs that one: it has no `enable`, holds each
+`atomic<vec2u>` as a `vec2<u32>` of the same layout, and each `atomicStoreMax` and `atomicStoreMin`
+appends a request to a log that the runtime owns, which a resolve pass folds into the elements
+after the entry, in the one submission of the call. The result is the same as the native form's.
+The CPU tier runs the program as it runs any other, and the WebGL2 tier runs a `@compute` entry
+through its pass program, with no second module (§23, change 0194). A host that drives WebGPU itself reads
+`reflect().optionalFeatures` and `packModule().optionalFeatures`, and `compile()` takes the option
+`atomicFallback: true` for the second module's WGSL (the resolve entries are named
+`<entry>__resolve`, and the host binds the log, `_atomicLog`, before it dispatches both). A form
+the second module does not cover is not supported yet, with its issue: a request in a fragment
+entry (#2338), a request in a loop with no compile-time bound (#2339), a dispatch with indirect
+counts (#2345) and a request log past the device's buffer limit (#2346); `compile()` gives one
+TS8099 for the first two with the option on, and `load()` throws a `TypeError` with the same
+sentence, which names the case and never the feature. The log holds one request for each store of
+each invocation, so its size is the invocations times the stores of one invocation, and the resolve
+pass reads the whole log for each element: its cost grows with the elements times the requests (not
+measured).
+
 **The rest.** `overrides` with their types and defaults; `features`, the `GPUFeatureName`s a device
-needs; `console`, on request, the recorded variant's WGSL, its log table and its bindings, where
+needs; `optionalFeatures`, present when the program has one, the features the program uses where
+a device has them (`atomic-vec2u-min-max`, for an `atomic<vec2u>`, §23, change 0194); `console`, on request, the recorded variant's WGSL, its log table and its bindings, where
 `_console` is added and recording is enabled by default; `variants.console`, the same shape but
 disabled until requested, retained by normal builds only for reachable, recordable calls;
 `ir`, on request, the program as portable IR, which the load-time emitter
@@ -11135,8 +11239,7 @@ await frame.submit(); // console lines print here
   requests with the features and limits `programs` need and the limits `createDevice({ limits })` names
   (change 0051); `device.native` is it either way (`null` on the CPU tier), and `device.limits`
   reports its limits. `device.textureCompression` lists the families of compressed texture formats
-  that it holds (below). `createRuntime()` and `runtime()` are deprecated (change 0174): open a
-  device with `createDevice()` and keep the object.
+  that it holds (below).
 - **The tier** is `device.tier`, `'webgpu'`, `'webgl2'` or `'cpu'` (change 0054). Given a device, the Device
   runs on the tier it belongs to: a `GPUDevice` or a `WebGL2RenderingContext`. Given none, it
   tries the tiers of `createDevice({ prefer })` in order, `['webgpu', 'webgl2', 'cpu']` by default;
@@ -11162,7 +11265,7 @@ await frame.submit(); // console lines print here
   (Rule 11.11), since the runtime has no way to learn its size, and so is a `texture_storage_2d_array`, since a runtime texture is 2D. The
   WebGL2 tier does not support recording a console yet (Rule 11.11):
   `load(m, { console: true })` is refused, and
-  `configure({ runtime })` takes no WebGL2 runtime.
+  `configure({ runtime })` takes no WebGL2 context.
 
   A draw on WebGL2 links the vertex and fragment programs the manifest carries (`gl.vertices`,
   `gl.draws`), and keeps WebGPU's conventions: a texture's row 0 is the top row a pass draws, a
@@ -11664,8 +11767,6 @@ await frame.submit(); // console lines print here
     or says `It holds no compressed format.`, which is all the CPU tier says. A WebGL2 context that has S3TC
     and not the other BC extensions makes BC1 to BC3 and says `It holds part of bc (bc1-rgba-unorm, bc2-rgba-unorm, bc3-rgba-unorm).`;
   - a size that is not in multiples of the block, `storage`, `sampleCount` and `dimension: '3d'`;
-  - `Runtime.texture()` of a compressed format, as "not supported yet" on a program runtime, since only
-    `device.texture()` makes one;
   - a `write()` whose region cuts a block, or whose data has another length than the region takes.
 
   A decode to `rgba8unorm` on a device that lacks the family is later work (OD-11). A host
@@ -11797,8 +11898,8 @@ await frame.submit(); // console lines print here
   - an `indirect` that is not a `Buffer<u32>`:
     `geometry.indirect takes a Buffer<u32>. Got ${value}.` or `Got a Buffer of ${element}.`
   - a `Buffer` of another owner: `geometry.indirect belongs to ${a}, and a draw of ${b} takes the
-    Buffers of ${b}.` A `Device` takes the `Buffer`s of `device.array()`, and a draw of
-    `createRuntime()` takes those of `array()`.
+    Buffers of ${b}.` A `Device` takes the `Buffer`s of `device.array()`, and the default
+    owner takes those of `array()`.
   - a disposed `Buffer`: `geometry.indirect: this Buffer was disposed; make a new one with array().`
   - an `offset` that is not a whole number of 0 or more:
     `geometry.offset takes a whole number of elements. Got ${value}.`
@@ -11885,10 +11986,9 @@ await frame.submit(); // console lines print here
 **One device for both layers.** `configure({ runtime: { device: device.native } })` puts the calls
 of §64, §65 and §67 on that device. A `Device` runs its frames and its kernel calls on one device,
 so a `Buffer` or a `Texture` made on either layer is used on the other; a call that takes an image
-takes a device's `Texture` as it is, and a draw that falls to WebGL2 refuses one. `runtime()`, the
-deprecated default runtime, is on the device the calls use.
+takes a device's `Texture` as it is, and a draw that falls to WebGL2 refuses one.
 
-**Runtime information.** `device.info` uses the same frozen `DeviceInfo` snapshot as a device
+**Device information.** `device.info` uses the same frozen `DeviceInfo` snapshot as a device
 owner (§65; change 0083, Rules 11.11 and 11.17). It describes `device.native`, including a supplied
 WebGPU device or WebGL2 context. Identity remains unavailable when that object cannot report it.
 It remains readable after `await device.dispose()` or device loss as historical information. Native
@@ -11903,13 +12003,11 @@ await device.dispose(); // information still describes the device that opened
 ```
 
 **A device owner.** `createDevice(options)` opens the owner of your kernel calls and entry calls
-(Rule 11.8, change 0071), beside the program runtime. `createDevice({ prefer: ['webgpu',
+(Rule 11.8, change 0071). `createDevice({ prefer: ['webgpu',
 'webgl2', 'cpu'] })` tries the tiers in order and opens on the first that does, reporting it as
 `dev.tier` and each earlier tier's reason in `dev.skipped`, and the tiers after it stay the
 fallback of a call it cannot run. `createDevice({ device })` takes a `GPUDevice` or a WebGL2 context you have, and never destroys it.
-`createDevice({ runtime: rt })` is deprecated with `createRuntime()` (change 0174): it takes a
-runtime of `createRuntime()`, whose device the owner uses. Pass `{ device }` or nothing instead.
-The three are exclusive. `dev.limits` is the device's limits, as `device.limits` is, and empty on a tier with none.
+The two are exclusive. `dev.limits` is the device's limits, as `device.limits` is, and empty on a tier with none.
 `dev.lost` resolves with `{ reason, message }` when the browser invalidates the WebGPU device.
 `dev.wait()` resolves when the device has completed every plan submitted so far
 (`queue.onSubmittedWorkDone()` on WebGPU). `createDevice({ timeBudgetMs })` sets the time one
@@ -11918,7 +12016,7 @@ chunk of a long kernel may take, 250 ms by default, which `dev.timeBudgetMs` rep
 what the device measured of each key, as `ChunkRate` rows (§65). `dev.dispose()` waits for the
 plans in flight. It lands what a call of the device wrote into each exported storage array, and
 drops the device's copy of it (§64). Then it destroys every array the device holds, each once, and
-the WebGPU device it requested; a `GPUDevice` or a runtime you handed in is left as it is, and a
+the WebGPU device it requested; a `GPUDevice` or a WebGL2 context you handed in is left as it is, and a
 use after `dispose()` is a `TypeError`. Two devices in one context are independent: each has its tier, its arrays, its pool
 and its plans, so two libraries built on the call layer share a page. `configure()` and `fuse()`
 describe the default owner. An ordinary kernel, compute-entry or draw call selects the unique
@@ -11942,7 +12040,7 @@ const dev = await createDevice({
 Requirements are copied before any adapter request. They neither inherit nor change `configure()`'s settings.
 An unavailable requirement refuses a preference that lists WebGPU alone. With later tiers allowed, the owner
 records the reason in `dev.skipped` and tries them; CPU and WebGL2 have no WebGPU capabilities.
-When passing `device` (or the deprecated `runtime`), the supplied device must already enable the requested features
+When passing `device`, the supplied device must already enable the requested features
 and limits. Missing capabilities throw `TypeError` without requesting another adapter or destroying the host's device.
 `dev.info.webgpu` reports enabled features and limits, rather than everything its adapter supports.
 Use `configure()` for the default owner; its existing late-change refusals remain.
@@ -11998,7 +12096,7 @@ const program = device.load(brick, { console: true }); // recorded, though the b
 members of a program runtime: `device.load(manifest)`, `device.texture(options)`,
 `device.sampler(options)`, `device.frame()` and `device.submit(...encoders)`, and `device.native`,
 the `GPUDevice`, the `WebGL2RenderingContext` or `null` on the CPU tier. `createDevice` takes
-`programs`, `console`, `consoleBytes` and `emit` with the meaning they had in `createRuntime`, which `createDevice` replaces. A
+`programs`, `console`, `consoleBytes` and `emit` for the frames and the `submit` of the Device. A
 frame, a pass and a draw are as the program runtime has them. They are a transitional layer.
 
 ```ts
@@ -12051,7 +12149,8 @@ they stay.
 file or of a namespace writes a field or an element of its parameter, calls `push` or `fill` on
 it, calls a method that writes its object, or hands it to a parameter that another function
 writes. The compiler reads that from the function (`isWrittenObjectParameter`) and passes the caller's place.
-WGSL takes a pointer, `advance(&rays[id.x], 2.0)`. GLSL ES 3.00 takes an `inout` parameter. The
+WGSL takes a pointer, `advance(&rays[id.x], 2.0)`. GLSL ES 3.00 takes an `inout` parameter, or, for a module
+variable or a moved local (§26), a copy of the function that writes it by its name. The
 author writes neither mark, and no `*` or `&`. A field is reached as `r.origin`, the way a
 method reaches `this.origin` (§26).
 
@@ -12435,7 +12534,7 @@ of the function around it as it does any variable it captures (§14): it takes t
 value while it only reads it, and by reference once it writes it. Inside it, the parameter is
 the caller's object, handed on as itself. `scaleBoth` above is the form. WGSL hands the pointer
 on, `scaleBoth_scale(xs, k)` with `xs: ptr<function, array<f32, 2>>`, and GLSL ES 3.00 the
-`inout` parameter. The call of the local function counts the captured objects as arguments in
+`inout` parameter, or a copy of the function that writes a moved local (§26) by its name. The call of the local function counts the captured objects as arguments in
 the check above.
 
 **Which functions take the caller's object.** At stage 1, a function of the file or of a
@@ -12456,7 +12555,7 @@ follows, since no GPU target has it.
 
 ## 71. A chain of kernel calls in one dispatch: `fuse`
 
-A host that calls several kernel functions (§65) one after another pays a submission for each call and a dispatch for each loop. `fuse` from `typeshade/fuse` (Rule 11.13, change 0058) records the calls its body makes and runs them together when the body returns. On WebGPU the calls reach the queue in one submission, and calls that follow each other become one dispatch when the compiler's facts allow it. Every array the calls write, and every result, holds the bits the calls give one after another, up to the room a single call leaves to the driver (§38).
+A host that calls several kernel functions (§65) one after another pays a submission for each call and a dispatch for each loop. `fuse` from `typeshade/fuse` (Rule 11.13, change 0058) records the calls its body makes and runs them together when the body returns. On WebGPU the calls reach the queue in one submission, and calls that follow each other become one dispatch when the compiler's facts allow it. The page runs the planner only after `import 'typeshade/fuse'` (change 0196). A page with no such import runs every scope in order, and `device.fuse()` and `device.chunk()` with it. Every array the calls write, and every result, holds the bits the calls give one after another, up to the room a single call leaves to the driver (§38).
 
 The kernel functions are written as before. These three, in `ops.shade.ts`, are the ones the samples below call:
 
@@ -12482,7 +12581,7 @@ export function relu(out: array<f32>, x: array<f32>): void {
 }
 ```
 
-Use `device.fuse()` for a device owner (§69), with no registration import. The named `fuse` API remains available for default-owner arrays:
+Use `device.fuse()` for a device owner (§69). It needs no registration import, and it runs in order until the page runs `import 'typeshade/fuse'`, which installs the planner (change 0196). The named `fuse` API remains available for default-owner arrays:
 
 ```ts
 import { array } from 'typeshade/runtime';
@@ -12628,9 +12727,12 @@ interface FuseReport {
     readonly gpuTime?: number;
     readonly indirect?: true;
   }[];
+  readonly inOrder?: true;
   readonly chunk?: { readonly key: string; readonly units: number; readonly elapsedMs: number };
 }
 ```
+
+`inOrder` is `true` when the plan ran in order for want of an installed planner (change 0196), and absent when the planner ran. A merged report has it when every report merged has it.
 
 `tier` is the best tier that any call of the plan ran on, which is the best `tier` of its groups: WebGPU, then WebGL2, then the CPU tier. `dispatches` counts the dispatches the plan made on WebGPU, or the draws on WebGL2, including each reduction fold after a fused loop. `submissions` counts the `queue.submit` calls of the plan and the reads of a `Buffer` from the device that a call on the host needed. The copy of what a reduction folded to is in a submission that is counted already, and adds none. Both are counted where the calls to the device are made. `groups` lists the groups in order, each with the names of its kernel functions, whether it is `fused`, the `tier` its calls ran on (change 0118), and its `why`. Every group has `tier`: a fused group ran on WebGPU, and any other group is one call, on the tier that call ran on. `workgroupShapes` lists, in dispatch order, the triple `[x, y, z]` of each dispatch the group made on WebGPU. A compute-entry group has one triple, the resolved shape of its call (§67), which may have more than one non-unit dimension. Kernel-loop dispatches have the form `[n, 1, 1]`. The entry that stores after a function's loops (§65, change 0094) adds no triple, so a function with no loop has none. A fused group or a single-loop call has one entry: the size its calls declare (F7), 64 when none does, or 256 for a group that reduces. A lone call of a function with more than one loop has one entry for each loop, so a map loop then a reducing loop gives `[[64,1,1],[256,1,1]]`. The fold levels of a reduction are not entries; they run at the size of their reducing loop. The field is absent exactly when the group does not run on WebGPU. `indirect` is `true` for the group of an entry call with an indirect count (change 0075), and absent otherwise. On WebGPU `dispatches` counts its dispatch once, whatever the counts hold, since the plan does not read them. On the CPU tier and WebGL2 the call reads the counts from the host copy when it runs, and a read of the device that this needs is a submission. The host example reports these three scopes on WebGPU for 1,000 elements:
 
@@ -12704,7 +12806,7 @@ allocations. This is an illustrative count, not a memory-usage or performance me
 
 - On WebGPU a group of several calls is one compute entry. The runtime builds it from the IR in the faces of the calls, emits it with the WGSL writer that `typeshade/emit` uses, and keeps it for the shape of the group: the faces, the slot each array parameter takes, and the slots that are locals, with no length and no value. A second scope of the same shape builds nothing. The entry is text that the GPU compiles, and the runtime builds no code with `new Function`.
 - On WebGL2 each loop is a draw, as it is outside a scope (§65). `dispatches` counts the draws for each group and the plan, `submissions` is 0, and every group but the first says `WebGL2 runs the calls apart`. A loop that writes an `array<vec4f>` has no WebGL2 program, so that call goes to the next tier in `configure({ prefer })` that runs it, and to the CPU tier when no GPU tier does. A reduction has no WebGL2 program, so with `configure({ prefer: ['webgl2'] })` alone a call to `total` throws, and with the CPU tier after it the call runs there: its group's `tier` is `'cpu'`, and its `why` gives the reason of WebGL2, as above.
-- A production build whose modules outside the package mention no `fuse` ships no planner (change 0183): `vite build` leaves out the chunk of the planner and the chunks only it reached, and the scope that does run there runs every call apart, as it runs outside a scope, with the same arrays and results on every tier. Each of its groups holds one call and has `fused: false`, and each group after the first says `this build carries no fuse planner, so its calls run in order` unless it has another reason. A build that mentions `fuse` keeps the planner.
+- A page that has not imported `typeshade/fuse` has no planner installed (change 0196), and a production build whose modules outside the package mention no `fuse` ships none (change 0183). `vite build` of the second leaves out the chunk of the planner and the chunks only it reached. The scope that runs there runs every call apart, as it runs outside a scope, with the same arrays and results on every tier. Each of its groups holds one call and has `fused: false`, and each group after the first says `this build carries no fuse planner, so its calls run in order` unless it has another reason. The report of such a scope has `inOrder: true`. The import of `typeshade/fuse` installs the planner for the whole page. A plugin build that mentions `fuse` keeps the planner reachable.
 - The CPU tier runs the calls one after another. each group's `dispatches`, the plan's `dispatches` and `submissions` are 0, and the report says nothing of why, unless another call of the plan ran on a better tier: then a group on the CPU tier with no other reason says why it ran there, as above. It is the oracle of a fused group (Rule 11.7).
 - `configure({ prefer })` orders the tiers of each call as it does outside a scope (§65).
 - Each group names the tier its calls ran on (change 0118). The plan settles the tier of each call before any call runs, with the checks the call makes outside a scope, a WebGL2 program that the driver refuses among them, so the group's `tier` is the tier the call ran on.

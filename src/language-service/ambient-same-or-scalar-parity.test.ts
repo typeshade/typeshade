@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { MATH_ARG_SPECS } from '../compiler/ts/lower/math-args.js';
 import { VEC_CTOR } from '../compiler/ts/lower/constructors.js';
 import { compile } from '../compiler/ts/compile.js';

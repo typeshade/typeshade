@@ -1,4 +1,4 @@
-import { expect } from 'vitest';
+import { expect } from 'bun:test';
 import { compile } from './compile.js';
 
 export function compiled(source: string) {

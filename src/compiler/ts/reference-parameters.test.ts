@@ -1,5 +1,5 @@
 // Verifies: Rule 8.25, Rule 8.8, Rule 8.10, Rule 8.17, Rule 6.10, Rule 7.9, Rule 2.1, Rule 12.7
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from './compile.js';
 import { compileModule } from '../../core/oracle.js';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
@@ -194,7 +194,10 @@ export function run(): f32 { let x = new Cell(); x.v = 1.; let y = new Cell(); y
       36,
     );
     expect(r.wgsl).toContain('scaleBoth_scale(a, k, b);');
-    expect(r.glsl!.fragment).toContain('scaleBoth_scale(a, k, b);');
+    expect(r.glsl!.fragment).toContain('void scaleBoth_scale_run_x_run_y(float k)');
+    expect(r.glsl!.fragment).toContain('scaleBoth_scale_run_x_run_y(k);');
+    expect(r.glsl!.fragment).toContain('run_x.v = (run_x.v * k);');
+    expect(r.glsl!.fragment).toContain('run_y.v = (run_y.v * k);');
   });
 
   it('takes it by value while it only reads it', () => {

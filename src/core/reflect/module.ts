@@ -17,7 +17,11 @@ import { entryIo, type IoField } from '../ir/entry-io.js';
 import { vertexLayouts } from '../vertex-attributes.js';
 import { glslNamesOf, glslSourcesOf, type GlslOfModule } from '../manifest/glsl-entries.js';
 import { interpolationOf } from './interpolation.js';
-import { requiredCaps, requiredLanguageFeatures } from '../passes/required-caps.js';
+import {
+  OPTIONAL_CAPABILITIES,
+  requiredCaps,
+  requiredLanguageFeatures,
+} from '../passes/required-caps.js';
 import { bindingStages } from '../passes/stage-bindings.js';
 import { sampledTextures } from '../passes/texture-pairs.js';
 import { samplerPairsOf } from './sampler-pairs.js';
@@ -264,7 +268,9 @@ export function reflectModule(
     },
   );
 
-  const requiredFeatures = requiredCaps(m).sort();
+  const caps = requiredCaps(m).sort();
+  const requiredFeatures = caps.filter((c) => !OPTIONAL_CAPABILITIES.has(c));
+  const optionalFeatures = caps.filter((c) => OPTIONAL_CAPABILITIES.has(c));
   const firstLayout = [...vertexLayouts(m, glslNames)][0]?.[1];
   const vertex: VertexLayout | undefined =
     firstLayout === undefined
@@ -292,6 +298,7 @@ export function reflectModule(
     samplerPairs,
     ...(pairsUnknown ? { pairsUnknown: true as const } : {}),
     requiredFeatures,
+    optionalFeatures,
     requiredLanguageFeatures: requiredLanguageFeatures(m),
     requires: (m.externs ?? []).map((e) => ({
       name: e.name,

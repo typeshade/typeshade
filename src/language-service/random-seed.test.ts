@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import {
   analyzeSourceFile,
   createTypeshadeLanguageService,
@@ -74,7 +74,7 @@ describe('a seed the compiler refuses', () => {
     ]);
     expect(verdict.typescript.map((d) => d.split(' ')[0])).toEqual(['TS2345']);
     expect(verdict.typescript[0]).toContain(
-      "is not assignable to parameter of type 'f32 | vec2 | vec3'",
+      "is not assignable to parameter of type 'vec2 | vec3 | f32'",
     );
     expect(verdict.editor).toEqual([
       'typeshade TS8003 random(seed) seed must be f32, vec2, or vec3; got vec4.',

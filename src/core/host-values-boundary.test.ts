@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import {
   arity,
   callMember,
@@ -90,7 +90,7 @@ describe('the host-value boundary, each part on its own', () => {
       { x: 4, v: [5, 6] },
     ]);
     const c = constantOf(points, held) as { x: number; v: number[] }[];
-    expect(c).toEqual(held);
+    expect<unknown>(c).toEqual(held);
     expect(c).not.toBe(held);
     expect(Object.isFrozen(c)).toBe(true);
     expect(Object.isFrozen(c[0])).toBe(true);

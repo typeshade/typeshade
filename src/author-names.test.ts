@@ -35,11 +35,29 @@
 //   bun run bake:author-names
 // — and commit the diff. An added name also needs its accepted proposal (`names:`).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import ts from 'typescript';
+import type { InterfaceDeclaration, Node, TypeLiteralNode, TypeNode } from 'typescript/ast';
+import { getNameOfDeclaration } from 'typescript/ast/utils';
+import {
+  isClassDeclaration,
+  isEnumDeclaration,
+  isFunctionDeclaration,
+  isIdentifier,
+  isInterfaceDeclaration,
+  isLiteralTypeNode,
+  isModuleBlock,
+  isModuleDeclaration,
+  isStringLiteral,
+  isTypeAliasDeclaration,
+  isTypeLiteralNode,
+  isTypeReferenceNode,
+  isUnionTypeNode,
+  isVariableStatement,
+} from 'typescript/ast/is';
+import { parseSourceFile } from './compiler/ts/program/source-file.js';
 import { SHADE_DTS } from './language-service/ambient.js';
 import { authorNames } from '../scripts/changes.js';
 
@@ -58,34 +76,34 @@ interface Names {
 
 /** Every author-facing name `dts` declares, by the three items in the header. */
 function readNames(dts: string): Names {
-  const source = ts.createSourceFile('shade.d.ts', dts, ts.ScriptTarget.Latest, true);
+  const source = parseSourceFile('shade.d.ts', dts);
   const declared = new Set<string>();
-  const interfaces = new Map<string, ts.InterfaceDeclaration>();
+  const interfaces = new Map<string, InterfaceDeclaration>();
   const objectTypes = new Map<string, string>();
-  const objectShapes = new Map<string, ts.TypeLiteralNode>();
-  let arrayOps: ts.TypeNode | undefined;
-  const walk = (parent: ts.Node): void => {
-    ts.forEachChild(parent, (node) => {
-      if (ts.isFunctionDeclaration(node) && node.name) declared.add(node.name.text);
-      else if (ts.isInterfaceDeclaration(node)) {
+  const objectShapes = new Map<string, TypeLiteralNode>();
+  let arrayOps: TypeNode | undefined;
+  const walk = (parent: Node): void => {
+    parent.forEachChild((node) => {
+      if (isFunctionDeclaration(node) && node.name) declared.add(node.name.text);
+      else if (isInterfaceDeclaration(node)) {
         declared.add(node.name.text);
         interfaces.set(node.name.text, node);
-      } else if (ts.isTypeAliasDeclaration(node)) {
+      } else if (isTypeAliasDeclaration(node)) {
         declared.add(node.name.text);
         if (node.name.text === 'ArrayOps') arrayOps = node.type;
-      } else if (ts.isClassDeclaration(node) && node.name) declared.add(node.name.text);
-      else if (ts.isEnumDeclaration(node)) declared.add(node.name.text);
-      else if (ts.isVariableStatement(node)) {
+      } else if (isClassDeclaration(node) && node.name) declared.add(node.name.text);
+      else if (isEnumDeclaration(node)) declared.add(node.name.text);
+      else if (isVariableStatement(node)) {
         for (const d of node.declarationList.declarations) {
-          if (!ts.isIdentifier(d.name)) continue;
+          if (!isIdentifier(d.name)) continue;
           declared.add(d.name.text);
-          if (d.type && ts.isTypeReferenceNode(d.type) && ts.isIdentifier(d.type.typeName))
+          if (d.type && isTypeReferenceNode(d.type) && isIdentifier(d.type.typeName))
             objectTypes.set(d.name.text, d.type.typeName.text);
-          if (d.type && ts.isTypeLiteralNode(d.type)) objectShapes.set(d.name.text, d.type);
+          if (d.type && isTypeLiteralNode(d.type)) objectShapes.set(d.name.text, d.type);
         }
-      } else if (ts.isModuleDeclaration(node)) {
+      } else if (isModuleDeclaration(node)) {
         declared.add(node.name.getText(source));
-        if (node.body && ts.isModuleBlock(node.body)) walk(node.body);
+        if (node.body && isModuleBlock(node.body)) walk(node.body);
       }
     });
   };
@@ -95,12 +113,13 @@ function readNames(dts: string): Names {
   for (const object of STANDARD_OBJECTS) {
     const shape = interfaces.get(objectTypes.get(object) ?? '') ?? objectShapes.get(object);
     for (const member of shape?.members ?? []) {
-      if (member.name && ts.isIdentifier(member.name)) members.add(`${object}.${member.name.text}`);
+      const name = getNameOfDeclaration(member);
+      if (name !== undefined && isIdentifier(name)) members.add(`${object}.${name.text}`);
     }
   }
-  const literals = arrayOps && ts.isUnionTypeNode(arrayOps) ? arrayOps.types : [arrayOps];
+  const literals = arrayOps && isUnionTypeNode(arrayOps) ? arrayOps.types : [arrayOps];
   for (const t of literals) {
-    if (t && ts.isLiteralTypeNode(t) && ts.isStringLiteral(t.literal))
+    if (t && isLiteralTypeNode(t) && isStringLiteral(t.literal))
       members.add(`Array.prototype.${t.literal.text}`);
   }
   return { declared: [...declared].sort(), members: [...members].sort() };

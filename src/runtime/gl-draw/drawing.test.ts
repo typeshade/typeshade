@@ -1,11 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { residentState } from '../../core/resident.js';
 import { fakeGl } from '../../rhi/webgl2-fake-gl.js';
 import { array } from '../../runtime.js';
 import { GlRuntimeImpl } from '../gl.js';
 
 const setup = () => {
-  const rt = new GlRuntimeImpl(fakeGl().gl, false);
+  const rt = new GlRuntimeImpl(fakeGl().gl);
   const ids = array(new Uint32Array(4));
   const state = residentState(ids)!;
   let packs = 0;
@@ -32,7 +32,7 @@ describe('the upload of a Buffer that a WebGL2 draw binds', () => {
 
 describe('the host copy of a Buffer that a WebGL2 draw can take when draw() records (OD-15)', () => {
   const state = () => residentState(array(new Uint32Array(4)))!;
-  const drawing = () => new GlRuntimeImpl(fakeGl().gl, false).drawing;
+  const drawing = () => new GlRuntimeImpl(fakeGl().gl).drawing;
 
   it('is the newest while no call that writes the Buffer waits', () => {
     expect(drawing().settled(state())).toBe(true);

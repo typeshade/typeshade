@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { analyzeSourceFile, createTypeshadeLanguageServiceWith } from './service.js';
 import { SHADE_DTS } from './ambient.js';
 import { bothHalves, bothTake } from '../testing/both-halves.js';
@@ -122,10 +122,16 @@ describe('the element aliases of a vector', () => {
   });
 
   it('keeps one element kind apart from another', () => {
+    const codeOf: Readonly<Record<string, number>> = {
+      vec3i: 2345,
+      vec3b: 2345,
+      vec3d: 2739,
+      vec3u: 2345,
+    };
     for (const alias of ['vec3i', 'vec3b', 'vec3d', 'vec3u']) {
       refuses(
         `function g(v: ${alias}): f32 { return 1. }\n const w = vec3(1., 2., 3.)\n const a = g(w)`,
-        2345,
+        codeOf[alias],
         'TS8003',
       );
     }

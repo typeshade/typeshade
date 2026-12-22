@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import * as docs from './docs.js';
 
 describe('language service documentation text', () => {
@@ -8,6 +8,6 @@ describe('language service documentation text', () => {
       .update(JSON.stringify(Object.entries(docs).sort(([a], [b]) => (a < b ? -1 : 1))))
       .digest('hex');
     expect(Object.keys(docs)).toHaveLength(15);
-    expect(sha256).toBe('e5df86e0b8d6cb635d76799d3376c2afd321a873aeb44512f60032915f35a826');
+    expect(sha256).toBe('c5313e459068abcc43c6d642c37d7d666151a4d875be7e147d8de31ab98b48fb');
   });
 });

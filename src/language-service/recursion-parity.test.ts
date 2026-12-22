@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bothHalves, bothTake, NO_LIBRARY_WARNING } from '../testing/both-halves.js';
 
 const refusal = (name: string): string =>

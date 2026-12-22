@@ -1,6 +1,6 @@
 // Verifies: Rule 4.2, Rule 6.9 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compileTsSource } from './source-file.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 import type { StructDecl } from '../../core/ir/nodes.js';

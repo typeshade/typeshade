@@ -1,11 +1,13 @@
 import { logicalTypeKey as typeKey } from '../optional.js';
-import ts from 'typescript';
+import type { CallExpression, PropertyAccessExpression, SourceFile } from 'typescript/ast';
+import { isArrowFunction, isFunctionExpression, isIdentifier } from 'typescript/ast/is';
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { boolT, i32T, voidT } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
 import { TS_CODES } from '../codes.js';
+import { refusedAsValue } from './class-methods/refused-as-value.js';
 import { retargetDeclaredIntLit } from '../lit-coerce.js';
 import { mapTsTypeToShaderType } from '../type-map.js';
 import { spanOf } from '../span.js';
@@ -14,6 +16,7 @@ import { type FunctionShape } from './function-types.js';
 import { liftWritten } from './function-args.js';
 import { namedFunction } from './array-methods/named-function.js';
 import { heldCallback } from '../function-values/held-callback.js';
+import { movePendingShares } from './pending-shares.js';
 import { push } from './array-methods/push.js';
 import { bare, rootKey, pathRoot, rebase, pathKey } from './array-methods/capture-path.js';
 import { KERNEL_LOOPS } from './array-methods/loop-limits.js';
@@ -42,10 +45,10 @@ export const otherArrayMethod = (name: string): string =>
   `"for (const x of xs) { … }".`;
 
 export function lowerArrayMethod(
-  node: ts.CallExpression,
-  callee: ts.PropertyAccessExpression,
+  node: CallExpression,
+  callee: PropertyAccessExpression,
   recv: Expr,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
@@ -140,16 +143,22 @@ export function lowerArrayMethod(
   let acc: ShaderType | undefined;
   let initExpr: Expr | undefined;
   const fnNode = bare(args[0]!);
-  const arrow =
-    ts.isArrowFunction(fnNode) || ts.isFunctionExpression(fnNode)
-      ? fnNode
-      : heldCallback(fnNode, 3, sourceFile, scope);
+  const writtenArrow = isArrowFunction(fnNode) || isFunctionExpression(fnNode) ? fnNode : undefined;
+  const most = method === 'reduce' ? 4 : 3;
+  const label = `"${hint}" of "${shown}"`;
+  const plan = writtenArrow ? undefined : heldCallback(fnNode, most, label, sourceFile, scope);
+  if (plan !== undefined && 'refused' in plan) {
+    diagnostics.push(...plan.refused);
+    return undefined;
+  }
+  const argument = writtenArrow ?? plan?.made;
+  const bound = plan?.bound ?? [];
   if (method === 'reduce') {
-    const firstParam = arrow?.parameters[0];
+    const firstParam = writtenArrow?.parameters[0];
     if (firstParam?.type !== undefined) {
       acc = mapTsTypeToShaderType(firstParam.type, sourceFile, diagnostics);
       if (acc === undefined) return undefined;
-    } else if (arrow === undefined && ts.isIdentifier(fnNode)) {
+    } else if (argument === undefined && isIdentifier(fnNode)) {
       const named = scope.resolveCallee(fnNode.text);
       const captured = named === undefined ? 0 : scope.capturesOf(named.name).length;
       acc = named?.params[captured]?.type;
@@ -194,21 +203,27 @@ export function lowerArrayMethod(
   });
 
   let f: FuncDecl | undefined;
-  if (arrow !== undefined) {
-    const n = arrow.parameters.length;
+  if (argument !== undefined) {
+    const n = plan?.parameterCount ?? writtenArrow?.parameters.length ?? 0;
     if (!fixed && n > full.length) {
       return push(
         diagnostics,
         sourceFile,
-        arrow.parameters[full.length]!,
+        writtenArrow?.parameters[full.length] ?? fnNode,
         `"${recvText}" has no size before the host binds it, and a function cannot take an ` +
           `array with none: read "${recvText}" by its name inside the function instead.`,
         TS_CODES.UNSUPPORTED,
       );
     }
-    f = liftWritten(arrow, shapeOf(Math.min(n, full.length)), hint, scope, sourceFile, diagnostics);
-    if (f === undefined || !scope.calleeReady(f, arrow, sourceFile, diagnostics)) return undefined;
-  } else if (ts.isIdentifier(fnNode)) {
+    const shape = shapeOf(Math.min(n, full.length));
+    diagnostics.push(...(plan?.diagnostics ?? []));
+    movePendingShares(plan?.diagnostics ?? [], diagnostics);
+    const params = [...shape.params, ...bound.map((b) => b.type)];
+    f = liftWritten(argument, { ...shape, params }, hint, scope, sourceFile, diagnostics);
+    if (f === undefined || !scope.calleeReady(f, writtenArrow ?? fnNode, sourceFile, diagnostics)) {
+      return undefined;
+    }
+  } else if (isIdentifier(fnNode)) {
     f = namedFunction(
       fnNode,
       full.length,
@@ -227,15 +242,16 @@ export function lowerArrayMethod(
       diagnostics,
       sourceFile,
       args[0]!,
-      `"${hint}" of "${shown}" takes a function, which a call hands over by its name or as an ` +
-        `arrow function written there; "${args[0]!.getText(sourceFile)}" would choose one at run ` +
-        `time, and a shader has no function value to choose with.`,
+      `"${hint}" of "${shown}" takes a function, and "${args[0]!.getText(sourceFile)}" is no form ` +
+        `it reads one from: hand over a name, an arrow function written there, a function value ` +
+        `that a variable, a field, an element or a call holds, or a choice among those.`,
       TS_CODES.UNSUPPORTED,
     );
   }
   const keys = scope.capturesOf(f.name);
-  const own = f.params.length - keys.length;
+  const own = f.params.length - keys.length - bound.length;
   if (method === 'map' && f.ret.kind === 'void') {
+    if (refusedAsValue(args[0]!, sourceFile, diagnostics)) return undefined;
     return push(
       diagnostics,
       sourceFile,
@@ -308,11 +324,16 @@ export function lowerArrayMethod(
     reading = `shared:${String(sharedAt)}:${pathKey(arrayIn)}`;
   } else {
     const x = bare(callee.expression);
-    const name = fresh(ts.isIdentifier(x) ? x.text : 'xs');
+    const name = fresh(isIdentifier(x) ? x.text : 'xs');
     byValue = { name, arg: recv };
     arrayIn = { op: 'param', type: arrayType, name };
     reading = 'value';
   }
+  const through = bound.map((arg) => {
+    const name = fresh('callback');
+    hoisted.push({ name, type: arg.type, arg });
+    return { name, type: arg.type };
+  });
   const initName = initExpr === undefined ? undefined : fresh('init');
   const counter = fresh('i');
   const outName = method === 'map' ? fresh('out') : undefined;
@@ -349,6 +370,7 @@ export function lowerArrayMethod(
         outName,
         accName,
         kernel: kernelArray,
+        through,
       }),
   );
   if (built === undefined) return undefined;

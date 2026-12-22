@@ -1,6 +1,6 @@
 // Verifies: Rule 5.1, Rule 12.5 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bothHalves, bothRefuse, bothTake } from '../../testing/both-halves.js';
 
 const program = (expression: string, type = 'u32'): string =>

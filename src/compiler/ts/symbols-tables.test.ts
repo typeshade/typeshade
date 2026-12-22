@@ -1,5 +1,16 @@
-import ts from 'typescript';
-import { describe, expect, it } from 'vitest';
+import type {
+  CallExpression,
+  Expression,
+  ExpressionStatement,
+  FunctionDeclaration,
+  Node,
+  SourceFile,
+  VariableDeclaration,
+  VariableStatement,
+} from 'typescript/ast';
+import { isExpression } from 'typescript/ast/is';
+import { parseSourceFile } from './program/source-file.js';
+import { describe, expect, it } from 'bun:test';
 import { f32T, u32T, vec3fT } from '../../core/ir/types.js';
 import {
   captureExpressionRecords,
@@ -23,15 +34,15 @@ import {
 } from './symbols.js';
 import type { DeclaredSymbol } from './symbols.js';
 
-function parse(text: string): ts.SourceFile {
-  return ts.createSourceFile('a.ts', text, ts.ScriptTarget.Latest, true);
+function parse(text: string): SourceFile {
+  return parseSourceFile('a.ts', text);
 }
 
-function expressionOf(sf: ts.SourceFile, text: string): ts.Expression {
-  let found: ts.Expression | undefined;
-  const visit = (node: ts.Node): void => {
-    if (found === undefined && ts.isExpression(node) && node.getText(sf) === text) found = node;
-    ts.forEachChild(node, visit);
+function expressionOf(sf: SourceFile, text: string): Expression {
+  let found: Expression | undefined;
+  const visit = (node: Node): void => {
+    if (found === undefined && isExpression(node) && node.getText(sf) === text) found = node;
+    node.forEachChild(visit);
   };
   visit(sf);
   return found!;
@@ -164,8 +175,8 @@ describe('captureExpressionRecords', () => {
 
 describe('result copies table', () => {
   const sf = parse('function g() {} g(); g();');
-  const name = (sf.statements[0] as ts.FunctionDeclaration).name!;
-  const call = (sf.statements[1] as ts.ExpressionStatement).expression as ts.CallExpression;
+  const name = (sf.statements[0] as FunctionDeclaration).name!;
+  const call = (sf.statements[1] as ExpressionStatement).expression as CallExpression;
   const callee = call.expression;
 
   it('answers the copies of a function at the offset of its name', () => {
@@ -182,7 +193,7 @@ describe('result copies table', () => {
 
   it('answers undefined for a call that took two copies, and keeps it so', () => {
     const other = parse('function g() {} g();');
-    const at = ((other.statements[1] as ts.ExpressionStatement).expression as ts.CallExpression)
+    const at = ((other.statements[1] as ExpressionStatement).expression as CallExpression)
       .expression;
     recordCopyCall(other, at, f32T);
     recordCopyCall(other, at, f32T);
@@ -202,9 +213,9 @@ describe('result copies table', () => {
     const entry = parse('g();');
     const calls = linked.statements.slice(1);
     const [first, second] = calls.map(
-      (s) => ((s as ts.ExpressionStatement).expression as ts.CallExpression).expression,
-    ) as unknown as [ts.Node, ts.Node];
-    const declName = (linked.statements[0] as ts.FunctionDeclaration).name!;
+      (s) => ((s as ExpressionStatement).expression as CallExpression).expression,
+    ) as unknown as [Node, Node];
+    const declName = (linked.statements[0] as FunctionDeclaration).name!;
     recordResultCopies(linked, declName, 'g', [f32T]);
     recordCopyCall(linked, first, f32T, [u32T]);
     recordCopyCall(linked, second, u32T);
@@ -248,8 +259,7 @@ describe('result copies table', () => {
 describe('declaration sink', () => {
   const sf = parse('let value = 1;');
   const name = (
-    (sf.statements[0] as ts.VariableStatement).declarationList
-      .declarations[0] as ts.VariableDeclaration
+    (sf.statements[0] as VariableStatement).declarationList.declarations[0] as VariableDeclaration
   ).name;
 
   it('appends the symbol with the span of the name node, not of the declaration', () => {

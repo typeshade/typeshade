@@ -4,16 +4,9 @@
 
 import type { ConsoleLog, ConsoleSink } from '../core/console.js';
 import { LiveSet } from './runtime/live-set.js';
-import { onGl } from './runtime/gl-tier.js';
-import { isWebGl2 } from './runtime/is-webgl2.js';
-import { requestOwnDevice } from './runtime/request-own-device.js';
-import { defaultRuntime } from './runtime/default-runtime.js';
-import { warnCreateRuntime, warnRuntime } from './runtime/deprecated-forms.js';
-import { checkPrefer } from './runtime/check-prefer.js';
 import { NO_CPU_PROGRAM } from './runtime/no-cpu-program.js';
 import { consoleReader } from './runtime/console-reader.js';
 import type { Pack, PackBindings } from '../core/manifest-types.js';
-import { makeGlContext } from '../core/gl-context.js';
 import { deviceInfo, type DeviceInfo } from '../core/device-info.js';
 import type {
   RhiBindEntry,
@@ -25,12 +18,10 @@ import type {
   RhiTexture,
   RhiTextureView,
 } from '../rhi/rhi.js';
-import { webgpuDevice } from '../rhi/webgpu.js';
 import { whiteTexture } from '../rhi/white-texture.js';
 import { cpuProgramOf } from './cpu-program.js';
 import { FrameImpl } from './runtime/frame.js';
 import { textureOf } from './runtime/cpu-memory-texture.js';
-import { checkDeviceLimits } from './runtime/device-limits.js';
 import { BufferPool } from './program/buffer-pool.js';
 import {
   frameScopes,
@@ -56,53 +47,19 @@ import {
   type TextureOptions,
   type TextureView,
 } from './resources.js';
-import { checkLimitValues } from './limits.js';
 import { limitRemedy, type DeviceOrigin } from './runtime/limit-remedy.js';
+import { checkDeviceFeatures } from './runtime/device-features.js';
 
-/** How `createRuntime()` makes a runtime. */
-export interface RuntimeOptions<D extends object = object> {
-  /** The host's `GPUDevice` or `WebGL2RenderingContext`, which the runtime uses and never
-   *  destroys; the runtime's tier is the one it belongs to (change 0054). Omitted: the runtime
-   *  tries the tiers of `prefer` in order, requesting a device with the features `programs`
-   *  need, or making a WebGL2 context of its own.
-   *  Escape hatch (Rule 11.17): the host's own device or context, which it keeps and calls
-   *  beside the runtime. */
-  readonly device?: D | undefined;
-  /** The tiers `createRuntime` tries when it is given no device, in order: `['webgpu',
-   *  'webgl2']` by default. A list of one tier makes it required. On WebGL2 the runtime runs
-   *  compute entries and draws from the GLSL programs the manifest carries (change 0054). */
-  readonly prefer?: readonly RuntimeTier[] | undefined;
-  /** The programs the requested device must be able to run. */
-  readonly programs?: readonly Pack[] | undefined;
-  /** WebGPU limits the device must have, by their names in `GPUSupportedLimits` (change 0051):
-   *  `{ maxStorageBufferBindingSize: 1 << 30 }`. Without `device`, the runtime requests each, with
-   *  the limits `programs` need, and the larger of the two where both name one. A binding size
-   *  named here raises `maxBufferSize` with it, up to the adapter's. With `device`, the runtime
-   *  checks the device against each. A WebGL2 `device` has no WebGPU limits, so it refuses this
-   *  option. Omitted: none. */
-  readonly limits?: Readonly<Record<string, number>> | undefined;
-  /** Where the events of an entry's `console.*` calls go: printed to the host's console, with a
-   *  warning for the calls that did not fit the buffer (`'print'`, the default), or handed to a
-   *  sink, which takes the lines and the count and prints nothing. The count of each buffer's
-   *  lines and dropped calls is what `submit()` resolves to, either way. */
+/** What a `Device` hands the program runtime it holds. */
+export interface ProgramRuntimeOptions {
   readonly console?: 'print' | ConsoleSink | undefined;
-  /** The console buffer's size for each dispatch and draw that records, in bytes. 1 MiB. A call
-   *  the buffer has no room for is dropped whole, and counted in the `dropped` of `submit()`'s
-   *  row for that dispatch or draw. */
   readonly consoleBytes?: number | undefined;
-  /** The load-time emitter, `repack` from `typeshade/emit`, which emits a manifest again from
-   *  the portable IR it carries when a load asks for a variant the build did not write
-   *  (`load(m, { console: true })`), under the options the manifest was packed under
-   *  (`packModule(m, { emit })`). The runtime never imports it itself, so a host that does
-   *  not pass it ships no emitter. Normal builds need none for console variants. */
   readonly emit?: ((manifest: Pack, options: { readonly console?: boolean }) => Pack) | undefined;
 }
 
-/** The tier a program runtime runs on (change 0054): its own list, not `TIERS` (`../core/tiers.ts`),
- *  so a tier that the call layer gains does not join it (change 0042). */
 type RuntimeTier = 'webgpu' | 'webgl2';
 
-/** How `rt.load()` loads a program. */
+/** How `device.load()` loads a program. */
 export interface LoadOptions {
   /** Record the entries' `console.*` calls. Defaults to the legacy enabled `console` variant
    *  (`vite dev`); an optional `variants.console` stays disabled until requested. Either needs
@@ -186,7 +143,7 @@ export interface RenderPass {
   readonly raw: object;
   /** Record a draw: `bindings` are the ones the pipeline's entries reach (change 0030). */
   draw<B>(pipeline: RenderPipeline<B>, bindings: NoInfer<B>, geometry: Geometry): void;
-  /** WebGPU setViewport. x and y are whole numbers within the viewport bounds. width and height are whole numbers from 0 to the viewport limit. 0 <= minDepth <= maxDepth <= 1. An omitted `minDepth` is 0, and an omitted `maxDepth` is 1. Default: the whole attachment. A depth range other than 0 to 1 for a fragment that writes `frag_depth` is not supported yet on the WebGL2 tier (Rule 11.11). To learn that on WebGPU, run the host a second time with `createRuntime({ prefer: ['webgl2'] })`. */
+  /** WebGPU setViewport. x and y are whole numbers within the viewport bounds. width and height are whole numbers from 0 to the viewport limit. 0 <= minDepth <= maxDepth <= 1. An omitted `minDepth` is 0, and an omitted `maxDepth` is 1. Default: the whole attachment. A depth range other than 0 to 1 for a fragment that writes `frag_depth` is not supported yet on the WebGL2 tier (Rule 11.11). To learn that on WebGPU, run the host a second time with `createDevice({ prefer: ['webgl2'] })`. */
   setViewport(
     x: number,
     y: number,
@@ -237,43 +194,25 @@ export interface Frame {
   }>;
 }
 
-/** What `Frame.submit()` resolves to, which `Runtime.submit()` does too. */
+/** What `Frame.submit()` resolves to, which `Device.submit()` does too. */
 type SubmitResult = Awaited<ReturnType<Frame['submit']>>;
 
-/** The program runtime: a device, and everything a program needs on it. */
-export interface Runtime<D extends object = object> {
-  /** Frozen historical metadata of this runtime's actual device or context (change 0083).
-   * Readable after destruction or device loss; it makes no claim of current availability. */
+/** The program runtime a `Device` holds: a device, and everything a program needs on it. */
+export interface ProgramRuntime<D extends object = object> {
   readonly info: DeviceInfo;
-  /** The `GPUDevice` or the `WebGL2RenderingContext`: the host's, or the one the runtime
-   *  requested or made.
-   *  Escape hatch (Rule 11.17): the device itself, for the host's own calls on it. */
   readonly device: D;
-  /** The tier the runtime runs on: `'webgpu'`, or `'webgl2'`, where a dispatch runs as the pass
-   *  program the manifest carries (`Pack.gl.computes`, change 0054). */
   readonly tier: RuntimeTier;
-  /** The device's WebGPU limits, by their names in `GPUSupportedLimits`, copied when the runtime
-   *  was made (change 0051). Frozen. Empty on the WebGL2 tier, which has no WebGPU limits. */
   readonly limits: Readonly<Record<string, number>>;
-  /** Load a program from its manifest. A typed manifest, a module's default export, types the
-   *  program's draws and dispatches with the bindings each entry reaches (change 0030). */
   load<E extends PackBindings>(program: Pack<E>, options?: LoadOptions): Program<E>;
   texture(options: TextureOptions | object): Texture;
   sampler(options?: SamplerSource): Sampler;
   frame(): Frame;
-  /** Submit the host's own encoders, after copying back the console buffers of the dispatches
-   *  and draws recorded since the last submit; resolves once the lines are delivered, to what
-   *  those buffers held, as `Frame.submit()` does: the queue is given the encoders before the
-   *  promise is returned.
-   *  Escape hatch (Rule 11.17): the host's own `GPUCommandEncoder`s, which this submits; a WebGL2
-   *  runtime rejects. */
   submit(...encoders: readonly object[]): ReturnType<Frame['submit']>;
-  /** Release what the runtime made. The host's device is left as it is. */
   destroy(): void;
 }
 
 const CONSOLE_BYTES = 1 << 20;
-export class RuntimeImpl implements Runtime {
+export class RuntimeImpl implements ProgramRuntime {
   readonly info: DeviceInfo;
   readonly limits: Readonly<Record<string, number>>;
   readonly pool: BufferPool;
@@ -286,7 +225,7 @@ export class RuntimeImpl implements Runtime {
   readonly #textures = new LiveSet<TextureImpl>();
   readonly #owned: boolean;
   readonly #origin: DeviceOrigin;
-  readonly #emit: RuntimeOptions['emit'];
+  readonly #emit: ProgramRuntimeOptions['emit'];
   /** The adapter's limits when the runtime requested the device: R4 names them (change 0051). */
   readonly #adapter: Readonly<Record<string, number>>;
 
@@ -294,7 +233,7 @@ export class RuntimeImpl implements Runtime {
     /** The device the runtime records through; the runtime calls no WebGPU function itself
      *  (change 0120). */
     readonly rhi: RhiDevice,
-    options: RuntimeOptions,
+    options: ProgramRuntimeOptions,
     owned: boolean,
     adapter: Readonly<Record<string, number>> = {},
     openedByDevice = false,
@@ -305,7 +244,7 @@ export class RuntimeImpl implements Runtime {
     this.#sink = typeof options.console === 'function' ? options.console : undefined;
     this.#consoleBytes = options.consoleBytes ?? CONSOLE_BYTES;
     this.#owned = owned;
-    this.#origin = owned ? 'runtime' : openedByDevice ? 'device' : 'host';
+    this.#origin = owned || openedByDevice ? 'device' : 'host';
     this.#emit = options.emit;
     this.#adapter = adapter;
   }
@@ -333,11 +272,7 @@ export class RuntimeImpl implements Runtime {
       if (cpuProgramOf(program) === undefined) throw new TypeError(NO_CPU_PROGRAM);
       return new ProgramImpl(this, program, false) as unknown as Program<E>;
     }
-    for (const f of program.features)
-      if (!this.rhi.caps.hasFeature(f))
-        throw new TypeError(
-          `The program needs the "${f}" feature, which this device lacks; request it, or pass the program in createDevice({ programs }).`,
-        );
+    program = checkDeviceFeatures(program, this.rhi);
     const record = options.console ?? program.console !== undefined;
     if (record && program.console === undefined && program.variants?.console === undefined) {
       if (this.#emit === undefined || program.ir === undefined)
@@ -480,51 +415,4 @@ export class RuntimeImpl implements Runtime {
     this.#groups.clear();
     if (this.#owned) this.rhi.destroy();
   }
-}
-
-/** Make a runtime: on the host's device or WebGL2 context, or on the first tier of `prefer` the
- *  environment has, a WebGPU device with the features and limits the programs and `limits` need,
- *  or a WebGL2 context of its own. Rejects where it has none of them, naming why for each tier. */
-export async function createRuntime<D extends object = object>(
-  options: RuntimeOptions<D> = {},
-): Promise<Runtime<D>> {
-  warnCreateRuntime();
-  const limits = options.limits;
-  if (limits !== undefined) checkLimitValues(limits);
-  if (options.device !== undefined) {
-    if (isWebGl2(options.device)) {
-      if (limits !== undefined)
-        throw new TypeError(
-          'createRuntime({ limits }): the device is a WebGL2 context, which has no WebGPU limits. Omit limits, or pass a GPUDevice.',
-        );
-      return (await onGl(options.device, false)) as unknown as Runtime<D>;
-    }
-    const device = webgpuDevice(options.device);
-    if (limits !== undefined) checkDeviceLimits(limits, device.caps.limits);
-    return new RuntimeImpl(device, options, false) as unknown as Runtime<D>;
-  }
-  const prefer = options.prefer ?? (['webgpu', 'webgl2'] as const);
-  checkPrefer(prefer);
-  const why: string[] = [];
-  for (const tier of prefer) {
-    if (tier === 'webgl2') {
-      const gl = makeGlContext();
-      if (gl !== null) return (await onGl(gl, true)) as unknown as Runtime<D>;
-      why.push('webgl2: the environment makes no WebGL2 context');
-      continue;
-    }
-    const own = await requestOwnDevice(options, why);
-    if (own === undefined) continue;
-    return new RuntimeImpl(own.device, options, true, own.supported) as unknown as Runtime<D>;
-  }
-  throw new Error(`createRuntime(): no tier it may use is here (${why.join('; ')}).`);
-}
-
-/** The default runtime: the one `configure({ runtime })` named, or one on the device the call
- *  layer uses (change 0025), so a resource made on either layer is used on the other. Where
- *  there is no WebGPU, one on the call layer's WebGL2 context (change 0054); rejects where
- *  there is neither. */
-export function runtime(): Promise<Runtime> {
-  warnRuntime();
-  return defaultRuntime();
 }

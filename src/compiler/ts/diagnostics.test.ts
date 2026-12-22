@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compileTsSource } from './source-file.js';
 import { compile } from './compile.js';
 import { TS_CODES } from './codes.js';
+import { positionAt } from '../../language-service/positions.js';
 
 function diag(source: string) {
   const r = compileTsSource(source);
@@ -44,16 +45,18 @@ describe('diagnostics (use typeshade)', () => {
   });
 
   it('gives a type-mismatch diagnostic a span over the offending expression', () => {
-    const r = diag(`"use typeshade";\nexport function f(a: f32, b: i32): f32 { return a + b; }`);
+    const source = `"use typeshade";\nexport function f(a: f32, b: i32): f32 { return a + b; }`;
+    const r = diag(source);
     const d = r.diagnostics.find((d) => d.code === TS_CODES.TYPE_MISMATCH);
     expect(d).toBeDefined();
-    expect(r.sourceFile.text.slice(d!.start, d!.start + d!.length)).toBe('a + b');
+    expect(source.slice(d!.start, d!.start + d!.length)).toBe('a + b');
   });
 
   it("keeps a diagnostic's endLine/endCharacter consistent with start + length", () => {
-    const r = diag(`"use typeshade";\nexport function f(a: f32, b: i32): f32 { return a + b; }`);
+    const source = `"use typeshade";\nexport function f(a: f32, b: i32): f32 { return a + b; }`;
+    const r = diag(source);
     const d = r.diagnostics.find((d) => d.code === TS_CODES.TYPE_MISMATCH)!;
-    const end = r.sourceFile.getLineAndCharacterOfPosition(d.start + d.length);
+    const end = positionAt(source, d.start + d.length);
     expect(d.endLine).toBe(end.line + 1);
     expect(d.endCharacter).toBe(end.character + 1);
     expect(d.line).toBeLessThanOrEqual(d.endLine);
@@ -102,9 +105,9 @@ describe('syntax errors', () => {
     const r = diag(unclosedCall);
     const d = r.diagnostics[0]!;
     expect(d.start).toBeGreaterThan(0);
-    expect(d.start + d.length).toBeLessThanOrEqual(r.sourceFile.text.length);
-    expect(r.sourceFile.text.slice(d.start, d.start + d.length)).toBe(';');
-    const end = r.sourceFile.getLineAndCharacterOfPosition(d.start + d.length);
+    expect(d.start + d.length).toBeLessThanOrEqual(unclosedCall.length);
+    expect(unclosedCall.slice(d.start, d.start + d.length)).toBe(';');
+    const end = positionAt(unclosedCall, d.start + d.length);
     expect(d.endLine).toBe(end.line + 1);
     expect(d.endCharacter).toBe(end.character + 1);
   });

@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { validate, ValidationError } from './validate.js';
 import { module, fn, f32T, i32T, f32 } from '../ir/index.js';
 import { structDecl, uniformStruct } from '../sot.js';

@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import type { Capability } from '../ir/index.js';
 import { reflect } from '../reflect.js';
 import { compile } from '../../compiler/ts/compile.js';
@@ -18,7 +18,7 @@ describe('every capability has a "use typeshade" source witness (S3)', () => {
     expect(both).toEqual([]);
   });
 
-  it('compiles every source witness clean, and reflect().requiredFeatures names the capability', () => {
+  it('compiles every source witness clean, and reflect() names the capability, as required or as optional (change 0194)', () => {
     const wrong: string[] = [];
     for (const [cap, src] of Object.entries(SOURCE_WITNESSES)) {
       const result = compile(src);
@@ -31,7 +31,8 @@ describe('every capability has a "use typeshade" source witness (S3)', () => {
         wrong.push(`${cap}: compiled with no module`);
         continue;
       }
-      const features = reflect(result.module).requiredFeatures;
+      const reflected = reflect(result.module);
+      const features = [...reflected.requiredFeatures, ...reflected.optionalFeatures];
       if (!features.includes(cap as Capability)) {
         wrong.push(`${cap}: requiredFeatures is ${JSON.stringify(features)}`);
       }

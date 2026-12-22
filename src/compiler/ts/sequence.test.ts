@@ -1,6 +1,6 @@
 // Verifies: Rule 7.9 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from './compile.js';
 import { TS_CODES } from './codes.js';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
@@ -40,10 +40,10 @@ function agree(src: string, args: readonly unknown[]): unknown {
   const r = compile(src);
   expect(r.diagnostics).toEqual([]);
   const oracle = r.eval('fs', args);
-  expect(compileModuleJs(r.module).fns['fs']!(...(args as never[]))).toEqual(oracle);
+  expect<unknown>(compileModuleJs(r.module).fns['fs']!(...(args as never[]))).toEqual(oracle);
   const s = startDebugSession(r.module, 'fs', args as never[]);
   s.continue();
-  expect(s.result).toEqual(oracle);
+  expect<unknown>(s.result).toEqual(oracle);
   return oracle;
 }
 
@@ -58,7 +58,7 @@ describe('a call that writes, inside a larger expression, in source order', () =
       '  let _seq0 = Rng_next(&rng);\n  let _seq1 = Rng_next(&rng);\n  return vec4<f32>(_seq0, _seq1, 0.0, 1.0);',
     );
     expect(r.glsl!.fragment).toContain(
-      '  float _seq0 = Rng_next(rng);\n  float _seq1 = Rng_next(rng);\n  _ret = vec4(_seq0, _seq1, 0.0, 1.0);',
+      '  float _seq0 = Rng_next_fs_rng();\n  float _seq1 = Rng_next_fs_rng();\n  _ret = vec4(_seq0, _seq1, 0.0, 1.0);',
     );
     const [a, b] = draws(500, 2);
     expect(agree(src, [[0.5, 0]])).toEqual([a, b, 0, 1]);
@@ -190,8 +190,8 @@ describe('what the passes after it would have done to such a call', () => {
     const g = compile(fragment('  const m = rng.next() % 0.25\n  return vec4(m, 0., 0., 1.)')).glsl!
       .fragment;
     const main = g.slice(g.indexOf('void main'));
-    expect(main.match(/Rng_next\(rng\)/g)).toHaveLength(1);
-    expect(main).toContain('  float _seq0 = Rng_next(rng);\n');
+    expect(main.match(/Rng_next_fs_rng\(\)/g)).toHaveLength(1);
+    expect(main).toContain('  float _seq0 = Rng_next_fs_rng();\n');
   });
 
   it('an unread draw still advances the generator', () => {
@@ -268,7 +268,7 @@ describe('a splat evaluates its argument once', () => {
     const src = fragment('  return vec4(rng.next())');
     const r = compile(src);
     expect(r.wgsl).toContain('  let _seq0 = Rng_next(&rng);\n  return vec4<f32>(_seq0);');
-    expect(r.glsl!.fragment).toContain('  float _seq0 = Rng_next(rng);\n  _ret = vec4(_seq0);');
+    expect(r.glsl!.fragment).toContain('  float _seq0 = Rng_next_fs_rng();\n  _ret = vec4(_seq0);');
     const [a] = draws(500, 1);
     expect(agree(src, [[0.5, 0]])).toEqual([a, a, a, a]);
     const service = createTypeshadeLanguageService();
@@ -281,7 +281,7 @@ describe('a splat evaluates its argument once', () => {
     const r = compile(src);
     expect(r.diagnostics).toEqual([]);
     expect(r.wgsl!.match(/Rng_next\(&rng\)/g)).toHaveLength(2);
-    expect(r.glsl!.fragment.match(/Rng_next\(rng\)/g)).toHaveLength(2);
+    expect(r.glsl!.fragment.match(/Rng_next_fs_rng\(\)(?! \{)/g)).toHaveLength(2);
     const [a, b] = draws(500, 2);
     expect(agree(src, [[0.5, 0]])).toEqual([a, a, b, 1]);
   });

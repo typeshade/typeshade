@@ -1,6 +1,6 @@
 // Verifies: Rule 7.7, Rule 9.5 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bothTake } from '../../testing/both-halves.js';
 import { compile, compileTsSource } from '../../testing/builtins-halves.js';
 import { typeKey } from '../../core/ir/types.js';
@@ -468,18 +468,19 @@ describe('discard', () => {
   });
 
   it('escapes a local named discard without turning it into a discard statement', () => {
-    const r = compileTsSource(`
+    const source = `
       "use typeshade";
       export function f(x: f32): f32 {
         let discard = x;
         discard = x + 1.;
         return discard;
       }
-    `);
+    `;
+    const r = compileTsSource(source);
     expect(r.diagnostics).toEqual([]);
     expect(r.wgsl).not.toMatch(/\bvar discard:/);
     expect(r.funcs[0]!.body.some((s) => s.s === 'discard')).toBe(false);
-    expect(compile(r.sourceFile.text).eval('f', [2])).toBe(3);
+    expect(compile(source).eval('f', [2])).toBe(3);
   });
 });
 

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bothRefuse, bothTake } from '../../testing/both-halves.js';
 import { compileModule } from '../../core/oracle.js';
 import { optimizeAt, type OptLevel } from '../../core/passes/opt/optimize.js';
@@ -89,11 +89,17 @@ describe('an index built with a bit operator reads the field type of the element
     );
   });
 
-  it('both halves still refuse an element read through a tainted base', () => {
-    bothRefuse(
+  it('both halves take an element read whose values the trip count proves, as a scalar read is', () => {
+    bothTake(
       `${header}export function f(p: P): f32 {\n  for (let j = 0; j < 8; ++j) {\n    const a = [j >> 1, j & 1];\n    return f32(a[j & 1]);\n  }\n  return 0.;\n}\n`,
+    );
+  });
+
+  it('both halves still refuse an element read of a list that holds a wrapping tree', () => {
+    bothRefuse(
+      `${header}export function f(p: P): f32 {\n  for (let j = 0; j < 8; ++j) {\n    const a = [3000000000 | 0, u32(j & 1)];\n    return f32(a[j & 1]);\n  }\n  return 0.;\n}\n`,
       'TS8003',
-      'The compiler cannot prove that the u32 bits and the TypeScript value of "a[j & 1]" agree, so the "f32()" does not say which value it means. Write "i32(a[j & 1])" for the i32 value.',
+      '"a[j & 1]" is 3000000000 on its u32 bits and -1294967296 in TypeScript, so the "f32()" does not say which value it means. Write "i32(a[j & 1])" for the i32 value.',
     );
   });
 

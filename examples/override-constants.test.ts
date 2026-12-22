@@ -8,7 +8,7 @@
 //
 // Verifies: Rule 6.4 (docs/language-design.md; traced in reqs/).
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { emitModule, emitModuleAt, emitGlslModule, reflect, TypeShadeError } from '../src/index.js';
 import {
   module,

@@ -20,7 +20,7 @@
 
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, expectTypeOf, it, vi } from 'vitest';
+import { describe, expect, expectTypeOf, it, vi } from 'bun:test';
 import { compile } from '../compiler/ts/compile.js';
 import { packModule } from '../compiler/ts/pack.js';
 import type { ConsoleEvent } from '../core/console.js';
@@ -30,7 +30,7 @@ import { array } from '../runtime.js';
 /** How a call on a resource names a value it copies (change 0138, R2). */
 const CALLER = 'f(): parameter "v"';
 import { DEVICE_VIEW, gpuDevice, imageOf } from '../core/host-entry.js';
-import { createRuntime, runtime, type Frame, type RenderPass } from './runtime.js';
+import type { Frame, RenderPass } from './runtime.js';
 import { createDevice, type Device } from './device.js';
 import { passOf, stencilReferenceOf, type PassHost } from './program.js';
 import type { Texture } from './resources.js';
@@ -205,7 +205,7 @@ describe('the program runtime (Rule 11.11)', () => {
     const device = await createDevice({ device: fake.device });
     await device.load(manifest(MSAA)).render();
     const { entries } = fake.layouts.at(-1) as { entries: { texture?: object }[] };
-    expect(entries.filter((e) => e.texture !== undefined)).toEqual([
+    expect<unknown>(entries.filter((e) => e.texture !== undefined)).toEqual([
       {
         binding: 0,
         visibility: 0x2,
@@ -1012,15 +1012,15 @@ describe("the console's counts (change 0028 item 3, Rule 11.11)", () => {
 });
 
 describe('one resource model with the call layer (change 0025 step 3, Rule 11.8)', () => {
-  it('configure({ runtime }) puts the call layer and the default runtime on its device', async () => {
+  it('configure({ runtime }) puts the call layer on the native device of a Device', async () => {
     const fake = fakeDevice();
-    const rt = await createRuntime({ device: fake.device });
-    configure({ runtime: rt });
+    const device = await createDevice({ device: fake.device });
+    configure({ runtime: { device: device.native! } });
     try {
-      expect(await gpuDevice()).toBe(fake.device);
-      expect(await runtime()).toBe(rt);
+      expect<unknown>(await gpuDevice()).toBe(fake.device);
     } finally {
       configure({ runtime: null });
+      await device.dispose();
     }
     expect(() => configure({ runtime: {} as never })).toThrow(
       'configure(): runtime takes { device: device.native }, or null.',
@@ -2161,7 +2161,7 @@ describe("a texture's bytes and numbers (change 0028 item 5, Rule 11.11)", () =>
       expect([...(await early)]).toEqual(before);
       await submitting;
       expect(fake.submitted).toHaveLength(3);
-      expect(fake.submitted[1]).toBe(frame.encoder);
+      expect<unknown>(fake.submitted[1]).toBe(frame.encoder);
       expect(fake.submitted[0]).not.toBe(frame.encoder);
       expect(fake.submitted[2]).not.toBe(frame.encoder);
       // Each read's copy was the whole of its submit.
@@ -2176,7 +2176,7 @@ describe("a texture's bytes and numbers (change 0028 item 5, Rule 11.11)", () =>
       expect([...(await early)]).toEqual(before.map((v) => Math.fround(v / 255)));
       expect([...(await late)]).toEqual(after.map((v) => Math.fround(v / 255)));
       await submitting;
-      expect(fake.submitted[1]).toBe(frame.encoder);
+      expect<unknown>(fake.submitted[1]).toBe(frame.encoder);
       expect(fake.submitted).toHaveLength(3);
     });
 
@@ -2244,25 +2244,6 @@ describe('the WebGL2 tier of the program runtime (change 0054 decision 2, Rule 1
     const device = await createDevice({ device: fakeGl() });
     expect(device.limits).toEqual({});
     expect(Object.isFrozen(device.limits)).toBe(true);
-  });
-
-  it('checks prefer, and names why each tier it tried is not here', async () => {
-    await expect(createRuntime({ prefer: [] })).rejects.toThrow(
-      'createRuntime(): prefer takes a non-empty list of tiers.',
-    );
-    await expect(createRuntime({ prefer: ['cpu' as never] })).rejects.toThrow(
-      'createRuntime(): "cpu" is not a tier of the program runtime; its tiers are webgpu and webgl2.',
-    );
-    await expect(createRuntime({ prefer: ['webgl2', 'webgl2'] })).rejects.toThrow(
-      'createRuntime(): prefer names a tier twice.',
-    );
-    // Node has neither.
-    await expect(createRuntime()).rejects.toThrow(
-      'createRuntime(): no tier it may use is here (webgpu: navigator.gpu is undefined; webgl2: the environment makes no WebGL2 context).',
-    );
-    await expect(createRuntime({ prefer: ['webgl2'] })).rejects.toThrow(
-      'createRuntime(): no tier it may use is here (webgl2: the environment makes no WebGL2 context).',
-    );
   });
 
   it('carries each compute entry’s pass program in the manifest, or why it has none', () => {
@@ -2345,7 +2326,7 @@ declare const img: texture_storage_2d<"rgba8snorm", "write">;
     expect(raw).toBe('A pass on WebGL2 has no GPURenderPassEncoder.');
     expect(() => f.encoder).toThrow('A frame on WebGL2 has no GPUCommandEncoder.');
     await expect(device.submit({})).rejects.toThrow(
-      'submit(...encoders): a WebGL2 runtime has no command encoders; submit a frame, rt.frame().submit().',
+      'submit(...encoders): a WebGL2 device has no command encoders; submit a frame, device.frame().submit().',
     );
     expect(() => device.load(manifest(SCALE), { console: true })).toThrow(
       'load({ console: true }): recording console calls is not supported yet on the WebGL2 tier of the program runtime (Rule 11.9).',
@@ -2430,11 +2411,11 @@ declare const img: texture_storage_2d<"r32float", "write">;
       '"main" (typeshade-input.ts:10), binding "out" (array<f32>) is the same Buffer as binding "xs".',
     );
     expect(() => pipeline.dispatch({}, { xs, out: xs }, 1)).toThrow(
-      'dispatch() on WebGL2 records into a frame of the runtime, rt.frame(); got an object.',
+      'dispatch() on WebGL2 records into a frame of the device, device.frame(); got an object.',
     );
     await f.submit();
     expect(() => f.dispatch(pipeline, { xs, out: xs }, 1)).toThrow(
-      'This frame was submitted already; make a new one with rt.frame().',
+      'This frame was submitted already; make a new one with device.frame().',
     );
   });
 
@@ -2492,7 +2473,7 @@ function wave(i: u32): f32 {
       '#define dim true',
     ]);
     // The same values give the same pipeline back; none gives the program as packed.
-    expect(
+    expect<unknown>(
       await program.compute('main', { constants: { dim: true, bins: 3, rounds: 7, gain: 2 } }),
     ).toBe(tuned);
     const plain = (await program.compute('main')) as unknown as { gl: { vertex: string } };
@@ -2525,11 +2506,12 @@ function wave(i: u32): f32 {
     expect(state.version).toBe(before + 2);
   });
 
-  it('is not a runtime the call layer takes', async () => {
-    const rt = await createRuntime({ device: fakeGl() });
-    expect(() => configure({ runtime: rt })).toThrow(
-      'configure(): runtime takes a WebGPU runtime; on WebGL2 the calls use a context of their own.',
+  it('is not a device the call layer takes from configure({ runtime })', async () => {
+    const device = await createDevice({ device: fakeGl() });
+    expect(() => configure({ runtime: { device: device.native! } })).toThrow(
+      'configure(): runtime takes { device: device.native } of a WebGPU device; on WebGL2 the calls use a context of their own.',
     );
+    await device.dispose();
   });
 });
 
@@ -3759,68 +3741,76 @@ describe('attachments and the read-only checks on WebGPU (proposal 0064, PR-3)',
       depth: aspect(false, 'clear', 'store', 1),
       stencil: aspect(false, 'clear', 'store', 0),
     };
-    expect(depthPlan(ds)).toEqual(dsPlan);
-    expect(depthPlan(d24)).toEqual({
+    expect<unknown>(depthPlan(ds)).toEqual(dsPlan);
+    expect<unknown>(depthPlan(d24)).toEqual({
       target: d24,
       format: 'depth24plus',
       depth: aspect(false, 'clear', 'store', 1),
     });
-    expect(depthPlan({ target: ds, store: 'discard' })).toEqual({
+    expect<unknown>(depthPlan({ target: ds, store: 'discard' })).toEqual({
       ...dsPlan,
       depth: aspect(false, 'clear', 'discard', 1),
       stencil: aspect(false, 'clear', 'discard', 0),
     });
-    expect(depthPlan({ target: ds, store: 'discard', stencil: { store: 'store' } })).toEqual({
+    expect<unknown>(
+      depthPlan({ target: ds, store: 'discard', stencil: { store: 'store' } }),
+    ).toEqual({
       ...dsPlan,
       depth: aspect(false, 'clear', 'discard', 1),
     });
-    expect(depthPlan({ target: ds, stencil: { store: 'discard' } })).toEqual({
+    expect<unknown>(depthPlan({ target: ds, stencil: { store: 'discard' } })).toEqual({
       ...dsPlan,
       stencil: aspect(false, 'clear', 'discard', 0),
     });
-    expect(depthPlan({ target: ds, readOnly: true })).toEqual({
+    expect<unknown>(depthPlan({ target: ds, readOnly: true })).toEqual({
       target: ds,
       format: 'depth24plus-stencil8',
       depth: readOnlyDepth,
       stencil: readOnlyStencil,
     });
-    expect(depthPlan({ target: d24, readOnly: true })).toEqual({
+    expect<unknown>(depthPlan({ target: d24, readOnly: true })).toEqual({
       target: d24,
       format: 'depth24plus',
       depth: readOnlyDepth,
     });
-    expect(
+    expect<unknown>(
       depthPlan({
         target: ds,
         readOnly: true,
         stencil: { readOnly: false, load: 'clear', clear: 7 },
       }),
     ).toEqual({ ...dsPlan, depth: readOnlyDepth, stencil: aspect(false, 'clear', 'store', 7) });
-    expect(depthPlan({ target: ds, readOnly: true, stencil: { readOnly: false } })).toEqual({
+    expect<unknown>(
+      depthPlan({ target: ds, readOnly: true, stencil: { readOnly: false } }),
+    ).toEqual({
       ...dsPlan,
       depth: readOnlyDepth,
       stencil: aspect(false, 'load', 'store', 0),
     });
-    expect(depthPlan({ target: ds, load: 'load', stencil: { load: 'clear', clear: 9 } })).toEqual({
+    expect<unknown>(
+      depthPlan({ target: ds, load: 'load', stencil: { load: 'clear', clear: 9 } }),
+    ).toEqual({
       ...dsPlan,
       depth: aspect(false, 'load', 'store', 1),
       stencil: aspect(false, 'clear', 'store', 9),
     });
-    expect(depthPlan({ target: ds, load: 'clear', stencil: { load: 'load' } })).toEqual({
+    expect<unknown>(depthPlan({ target: ds, load: 'clear', stencil: { load: 'load' } })).toEqual({
       ...dsPlan,
       stencil: aspect(false, 'load', 'store', 0),
     });
-    expect(depthPlan({ target: ds, stencil: { clear: 7 } })).toEqual({
+    expect<unknown>(depthPlan({ target: ds, stencil: { clear: 7 } })).toEqual({
       ...dsPlan,
       stencil: aspect(false, 'clear', 'store', 7),
     });
-    expect(depthPlan({ target: ds, stencil: {} })).toEqual(dsPlan);
-    expect(depthPlan({ target: ds, load: 'load', stencil: { load: 'load', clear: 7 } })).toEqual({
+    expect<unknown>(depthPlan({ target: ds, stencil: {} })).toEqual(dsPlan);
+    expect<unknown>(
+      depthPlan({ target: ds, load: 'load', stencil: { load: 'load', clear: 7 } }),
+    ).toEqual({
       ...dsPlan,
       depth: aspect(false, 'load', 'store', 1),
       stencil: aspect(false, 'load', 'store', 7),
     });
-    expect(depthPlan({ target: ds, stencil: { readOnly: true } })).toEqual({
+    expect<unknown>(depthPlan({ target: ds, stencil: { readOnly: true } })).toEqual({
       ...dsPlan,
       stencil: readOnlyStencil,
     });
@@ -4469,34 +4459,25 @@ describe('the device limits the runtime requests (change 0051)', () => {
     const device = fakeAdapter({ ...WIDE, maxBufferSize: 1 << 30 });
     await withAdapter(device.adapter, () => createDevice({ prefer: ['webgpu'], ...options }));
     expect(device.requestDevice.mock.calls[0]![0]).toMatchObject(wanted);
-    const legacy = fakeAdapter({ ...WIDE, maxBufferSize: 1 << 30 });
-    await withAdapter(legacy.adapter, () => createRuntime(options));
-    expect(legacy.requestDevice.mock.calls[0]![0]).toMatchObject(wanted);
   });
 
-  it('caps the raised maxBufferSize at the adapter value, for a Device and a Runtime', async () => {
+  it('caps the raised maxBufferSize at the adapter value', async () => {
     const options = { limits: { maxStorageBufferBindingSize: 1 << 29 } };
     const device = fakeAdapter({ ...WIDE, maxBufferSize: 1 << 28 });
     await withAdapter(device.adapter, () => createDevice({ prefer: ['webgpu'], ...options }));
-    const legacy = fakeAdapter({ ...WIDE, maxBufferSize: 1 << 28 });
-    await withAdapter(legacy.adapter, () => createRuntime(options));
-    for (const { requestDevice } of [device, legacy])
-      expect(requestDevice.mock.calls[0]![0]).toMatchObject({
-        requiredLimits: { maxBufferSize: 1 << 28 },
-      });
+    expect(device.requestDevice.mock.calls[0]![0]).toMatchObject({
+      requiredLimits: { maxBufferSize: 1 << 28 },
+    });
   });
 
-  it('raises maxBufferSize to a named maxUniformBufferBindingSize, for a Device and a Runtime', async () => {
+  it('raises maxBufferSize to a named maxUniformBufferBindingSize', async () => {
     const options = { limits: { maxUniformBufferBindingSize: 1 << 16 } };
     const adapterLimits = { ...WIDE, maxUniformBufferBindingSize: 1 << 17, maxBufferSize: 1 << 20 };
     const device = fakeAdapter(adapterLimits);
     await withAdapter(device.adapter, () => createDevice({ prefer: ['webgpu'], ...options }));
-    const legacy = fakeAdapter(adapterLimits);
-    await withAdapter(legacy.adapter, () => createRuntime(options));
-    for (const { requestDevice } of [device, legacy])
-      expect(requestDevice.mock.calls[0]![0]).toMatchObject({
-        requiredLimits: { maxUniformBufferBindingSize: 1 << 16, maxBufferSize: 1 << 16 },
-      });
+    expect(device.requestDevice.mock.calls[0]![0]).toMatchObject({
+      requiredLimits: { maxUniformBufferBindingSize: 1 << 16, maxBufferSize: 1 << 16 },
+    });
   });
 
   it('caps maxBufferSize raised for a named maxUniformBufferBindingSize at the adapter value', async () => {
@@ -4504,12 +4485,9 @@ describe('the device limits the runtime requests (change 0051)', () => {
     const adapterLimits = { ...WIDE, maxUniformBufferBindingSize: 1 << 18, maxBufferSize: 1 << 16 };
     const device = fakeAdapter(adapterLimits);
     await withAdapter(device.adapter, () => createDevice({ prefer: ['webgpu'], ...options }));
-    const legacy = fakeAdapter(adapterLimits);
-    await withAdapter(legacy.adapter, () => createRuntime(options));
-    for (const { requestDevice } of [device, legacy])
-      expect(requestDevice.mock.calls[0]![0]).toMatchObject({
-        requiredLimits: { maxUniformBufferBindingSize: 1 << 17, maxBufferSize: 1 << 16 },
-      });
+    expect(device.requestDevice.mock.calls[0]![0]).toMatchObject({
+      requiredLimits: { maxUniformBufferBindingSize: 1 << 17, maxBufferSize: 1 << 16 },
+    });
   });
 
   it('passes no requiredLimits for an adapter with no limits (step 8)', async () => {
@@ -4517,9 +4495,6 @@ describe('the device limits the runtime requests (change 0051)', () => {
     const device = fakeAdapter(undefined);
     await withAdapter(device.adapter, () => createDevice({ prefer: ['webgpu'], ...options }));
     expect(device.requestDevice).toHaveBeenCalledWith(undefined);
-    const legacy = fakeAdapter(undefined);
-    await withAdapter(legacy.adapter, () => createRuntime(options));
-    expect(legacy.requestDevice).toHaveBeenCalledWith({ requiredFeatures: [] });
   });
 
   it('refuses a value WebGPU cannot take (R1), before any tier is tried', async () => {
@@ -4584,14 +4559,11 @@ describe('the device limits the runtime requests (change 0051)', () => {
     );
     expect(e).toBeInstanceOf(TypeError);
     expect(e.message).toBe(
-      'The device has maxStorageBufferBindingSize 134217728; createDevice({ limits }) asks for 536870912. Enable the limit when requesting this device, or omit device and runtime.',
+      'The device has maxStorageBufferBindingSize 134217728; createDevice({ limits }) asks for 536870912. Enable the limit when requesting this device, or omit device.',
     );
     const bare = fakeDevice().device;
     const named = { limits: { maxStorageBufferBindingSize: 1 << 29 } };
     await expect(createDevice({ device: bare as never, ...named })).resolves.toBeDefined();
-    await expect(
-      createRuntime({ device: fakeDevice().device as never, ...named }),
-    ).resolves.toBeDefined();
   });
 
   /** A device-limits object whose attributes are accessors on its prototype, as WebIDL gives. */

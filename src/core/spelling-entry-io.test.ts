@@ -1,6 +1,6 @@
 // Verifies: Rule 3.2 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 6.6 (docs/language-design.md; traced in reqs/).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { bothHalves, bothTake } from '../testing/both-halves.js';
 import { packModule } from '../compiler/ts/pack.js';
 import { checkDrawnPair } from '../runtime/program/entry-checks.js';

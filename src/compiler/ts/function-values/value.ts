@@ -1,18 +1,28 @@
 // Implements: Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
 
-import ts from 'typescript';
+import type { CallExpression, Expression, Node, SourceFile } from 'typescript/ast';
+import {
+  isCallExpression,
+  isConditionalExpression,
+  isElementAccessExpression,
+  isIdentifier,
+  isParenthesizedExpression,
+  isPropertyAccessExpression,
+} from 'typescript/ast/is';
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { typeKey, u32T, type ShaderType } from '../../../core/ir/types.js';
 import type { LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { resultCopyOf } from '../use-inference.js';
 import { lowerUserCall } from '../lower/expression-misc.js';
-import { functionValueSignature, functionValueT } from './registry.js';
+import { hoistedArguments, isElastic, refuseShortRestCall } from '../lower/omitted-arguments.js';
+import { functionValueSignature, functionValueT, type FunctionSignature } from './registry.js';
 import { zeroOfInner } from '../optional/values.js';
-import { heldCaptureValues } from './captured.js';
+import { heldCaptureValues, type HeldCaptures } from './captured.js';
 import { lowerInvokedFunction } from './invoked.js';
 import { lowerPropertyAccess } from '../lower/expression-prop.js';
 import { cellRead } from './cells/registry.js';
+import { refuseCopiedPlaces } from './copied-places.js';
 import {
   functionValueCaptures,
   functionValueMembers,
@@ -27,17 +37,19 @@ export function functionValueEligible(decl: FuncDecl): boolean {
 
 export function lowerFunctionValue(
   decl: FuncDecl,
-  node: ts.Node,
-  sourceFile: ts.SourceFile,
+  node: Node,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
   contextual?: ShaderType,
   shown: string = decl.name,
+  given?: HeldCaptures,
 ): Expr | undefined {
   const own = decl.params.slice(scope.capturesOf(decl.name).length);
   const type = contextual ?? functionValueT({ params: own.map((p) => p.type), ret: decl.ret! });
   const structName = (type as { name: string }).name;
-  const held = heldCaptureValues(decl, shown, node, sourceFile, scope, diagnostics, structName);
+  const held =
+    given ?? heldCaptureValues(decl, shown, node, sourceFile, scope, diagnostics, structName);
   if (held === undefined) return undefined;
   const captured = held.values;
   wantFunctionValue(sourceFile, structName, decl.name, held.slots);
@@ -53,20 +65,76 @@ export function lowerFunctionValue(
   return { op: 'construct', type, args };
 }
 
+function forwardDeclaration(
+  name: string,
+  captures: readonly { readonly type: ShaderType }[],
+  signature: FunctionSignature,
+): FuncDecl {
+  return {
+    name,
+    params: [
+      ...captures.map((c, i) => ({ name: `captured_${String(i)}`, type: c.type })),
+      ...signature.params.map((type, i) => ({ name: `a${String(i)}`, type })),
+    ],
+    ret: signature.ret,
+    body: [],
+  };
+}
+
+function emittedCallee(scope: LoweringScope, name: string): FuncDecl | undefined {
+  return scope.calleeTable().get(name);
+}
+
 export function heldMemberCalls(
-  node: ts.CallExpression,
+  node: Expression,
   held: Expr,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
+  lowered?: readonly Expr[],
 ): Expr[] | undefined {
   const signature = functionValueSignature(held.type)!;
   const structName = (held.type as { name: string }).name;
-  const decls = functionValueMembers(sourceFile, structName).map((name) =>
-    scope.resolveCallee(name),
-  );
   const layout = slotLayoutOf(sourceFile, structName);
   const names = functionValueMembers(sourceFile, structName);
+  const decls = names.map(
+    (name) =>
+      emittedCallee(scope, name) ??
+      forwardDeclaration(name, functionValueCaptures(sourceFile, structName, name), signature),
+  );
+  const written = lowered === undefined && isCallExpression(node) ? node : undefined;
+  const passed = lowered?.length ?? written?.arguments.length;
+  if (signature.rest !== undefined && passed !== undefined) {
+    for (const [i, decl] of decls.entries()) {
+      const captured = (layout.of.get(names[i]!) ?? []).length;
+      if (refuseShortRestCall(node, passed, decl, captured, sourceFile, diagnostics)) {
+        return undefined;
+      }
+    }
+  }
+  if (lowered !== undefined) {
+    for (const [i, decl] of decls.entries()) {
+      const captured = (layout.of.get(names[i]!) ?? []).length;
+      if (refuseCopiedPlaces(decl, captured, lowered, node, decl.name, sourceFile, diagnostics)) {
+        return undefined;
+      }
+    }
+  }
+  const takes = decls.map((d, i) => d.params.length - (layout.of.get(names[i]!) ?? []).length);
+  const least = Math.min(...takes);
+  const hoisted =
+    written !== undefined && isElastic(signature) && written.arguments.length > least
+      ? hoistedArguments(
+          written.arguments,
+          least,
+          (i) => signature.params[i] ?? signature.rest,
+          written.expression.getText(sourceFile),
+          sourceFile,
+          scope,
+          diagnostics,
+        )
+      : null;
+  if (hoisted === undefined) return undefined;
   const calls: Expr[] = [];
   for (const [i, decl] of decls.entries()) {
     if (decl === undefined) return undefined;
@@ -82,29 +150,46 @@ export function heldMemberCalls(
       const cell = mine[j]?.cell;
       return cell === undefined ? read : cellRead(cell, read);
     });
+    const own: TsCompilerDiagnostic[] = [];
     const call = lowerUserCall(
       node,
       resultCopyOf(decl, signature.ret, sourceFile) ?? decl,
       sourceFile,
       scope,
-      i === 0 ? diagnostics : [],
-      { shown: decl.name, ...(leading.length > 0 ? { leading } : {}) },
+      i === 0 ? diagnostics : own,
+      {
+        shown: decl.name,
+        shape: signature,
+        ...(leading.length > 0 ? { leading } : {}),
+        ...(lowered !== undefined
+          ? { lowered: lowered.slice(0, takes[i]), written: lowered.map(() => node) }
+          : hoisted === null
+            ? {}
+            : {
+                lowered: hoisted.slice(0, takes[i]),
+                written: written!.arguments.slice(0, takes[i]),
+              }),
+      },
     );
-    if (call === undefined) return undefined;
+    if (call === undefined) {
+      diagnostics.push(...own);
+      return undefined;
+    }
     calls.push(call);
   }
   return calls;
 }
 
 export function lowerHeldCall(
-  node: ts.CallExpression,
+  node: Expression,
   held: Expr,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
+  lowered?: readonly Expr[],
 ): Expr | undefined {
   const signature = functionValueSignature(held.type)!;
-  const calls = heldMemberCalls(node, held, sourceFile, scope, diagnostics);
+  const calls = heldMemberCalls(node, held, sourceFile, scope, diagnostics, lowered);
   if (calls === undefined) return undefined;
   if (calls.length === 0) return { op: 'lit', type: signature.ret, value: 0 };
   if (calls.length === 1) return calls[0]!;
@@ -121,8 +206,8 @@ export function lowerHeldCall(
 }
 
 export function lowerHeldVoidCall(
-  node: ts.CallExpression,
-  sourceFile: ts.SourceFile,
+  node: CallExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): { readonly stmt: Stmt | undefined } | undefined {
@@ -145,35 +230,35 @@ export function lowerHeldVoidCall(
 }
 
 function heldCallee(
-  callee: ts.Expression,
-  sourceFile: ts.SourceFile,
+  callee: Expression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
-  if (ts.isParenthesizedExpression(callee))
+  if (isParenthesizedExpression(callee))
     return heldCallee(callee.expression, sourceFile, scope, diagnostics);
-  if (ts.isIdentifier(callee)) {
+  if (isIdentifier(callee)) {
     const held = scope.resolve(callee.text);
     if (held === undefined || functionValueSignature(held.type) === undefined) return undefined;
     return scope.lower.expression(callee, sourceFile, scope, diagnostics);
   }
   if (
-    !ts.isCallExpression(callee) &&
-    !ts.isConditionalExpression(callee) &&
-    !ts.isElementAccessExpression(callee) &&
-    !ts.isPropertyAccessExpression(callee)
+    !isCallExpression(callee) &&
+    !isConditionalExpression(callee) &&
+    !isElementAccessExpression(callee) &&
+    !isPropertyAccessExpression(callee)
   ) {
     return undefined;
   }
-  const value = ts.isPropertyAccessExpression(callee)
+  const value = isPropertyAccessExpression(callee)
     ? lowerPropertyAccess(callee, sourceFile, scope, [])
     : scope.lower.expression(callee, sourceFile, scope, []);
   return functionValueSignature(value?.type) === undefined ? undefined : value;
 }
 
 export function lowerHeldCallOf(
-  node: ts.CallExpression,
-  sourceFile: ts.SourceFile,
+  node: CallExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): { readonly expr: Expr | undefined } | undefined {

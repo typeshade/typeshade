@@ -20,10 +20,10 @@ export interface Settings {
 export function readSettings(options: DeviceOptions): Settings {
   if (typeof options !== 'object' || options === null)
     throw new TypeError('createDevice(): takes an options object.');
-  const given = (['prefer', 'device', 'runtime'] as const).filter((o) => options[o] !== undefined);
+  const given = (['prefer', 'device'] as const).filter((o) => options[o] !== undefined);
   if (given.length > 1)
     throw new TypeError(
-      `createDevice(): ${given.map((o) => `"${o}"`).join(' and ')} are exclusive; pass one of prefer, device and runtime.`,
+      `createDevice(): ${given.map((o) => `"${o}"`).join(' and ')} are exclusive; pass one of prefer and device.`,
     );
   const frames = frameOptionsOf(options);
   const request = instanceRequest(options);
@@ -44,5 +44,13 @@ export function readSettings(options: DeviceOptions): Settings {
     options.fp64Flavor === undefined
       ? 'auto'
       : checkFp64Flavor('createDevice({ fp64Flavor })', options.fp64Flavor);
+  if (
+    options.subgroups !== undefined &&
+    options.subgroups !== 'auto' &&
+    options.subgroups !== 'off'
+  )
+    throw new TypeError(
+      `createDevice({ subgroups }): ${JSON.stringify(options.subgroups)} is not a setting; the choices are 'auto' and 'off'.`,
+    );
   return { frames, request, poolBytes, timeBudgetMs, fp64Flavor };
 }

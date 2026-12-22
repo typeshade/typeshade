@@ -5,7 +5,7 @@
 //
 // Verifies: Rule 11.13 (docs/language-design.md; traced in reqs/).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { mergeReports, type FuseReport } from '../runtime.js';
 import * as root from '../index.js';
 import * as fuse from '../fuse.js';
@@ -185,5 +185,18 @@ describe('mergeReports (change 0071, Amendment 2)', () => {
     const r: FuseReport = gpu;
     const viaFuse: Awaited<ReturnType<typeof fuse.fuse>> = r;
     expect(viaFuse).toBe(gpu);
+  });
+});
+
+describe('mergeReports and the in-order mark (change 0196, Rule 11.13)', () => {
+  const ordered: FuseReport = { ...cpu, inOrder: true };
+
+  it('marks the merged report in order only when every report is', () => {
+    expect(mergeReports([ordered, ordered]).inOrder).toBe(true);
+    expect(mergeReports([ordered])).toHaveProperty('inOrder', true);
+    expect(mergeReports([ordered, cpu])).not.toHaveProperty('inOrder');
+    expect(mergeReports([cpu, ordered])).not.toHaveProperty('inOrder');
+    expect(mergeReports([cpu, cpu])).not.toHaveProperty('inOrder');
+    expect(mergeReports([])).not.toHaveProperty('inOrder');
   });
 });

@@ -40,7 +40,7 @@
 // them. The `_fp64` guard the lowering injects needs no binding: on the CPU it is the
 // `f64Guard` intrinsic, which answers exactly 1.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { SHADE_TWINS, shadeExamples } from './_shade.js';
 import { examples } from './index.js';
 import { compileModule } from '../src/core/oracle.js';

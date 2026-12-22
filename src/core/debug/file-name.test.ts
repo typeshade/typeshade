@@ -7,8 +7,10 @@
 // actually stops: a breakpoint set in the editor's spelling fires on a module compiled under
 // the same path, whatever separators either side used.
 
-import { describe, expect, it } from 'vitest';
-import ts from 'typescript';
+import { posix } from 'node:path';
+import { describe, expect, it } from 'bun:test';
+import { ScriptKind } from 'typescript/ast';
+import { parseSourceFile } from '../../compiler/ts/program/source-file.js';
 import { normalizeFileName, sameFileName } from './file-name.js';
 import { startDebugSession } from '../../debug/session.js';
 import { compile } from '../../compiler/ts/compile.js';
@@ -39,18 +41,33 @@ const SPELLINGS = [
   '..',
 ];
 
+const RELATIVE: Readonly<Record<string, string>> = {
+  'a.ts': 'a.ts',
+  './a.ts': 'a.ts',
+  '../a.ts': '../a.ts',
+  '../../a.ts': '../../a.ts',
+  'shaders/blur.shade.ts': 'shaders/blur.shade.ts',
+  './shaders/./blur.shade.ts': 'shaders/blur.shade.ts',
+  'shaders/../blur.shade.ts': 'blur.shade.ts',
+  'a//b.ts': 'a/b.ts',
+  'untitled:Untitled-1': 'untitled:Untitled-1',
+  'typeshade-input.ts': 'typeshade-input.ts',
+  '.': '',
+  '..': '..',
+};
+
 describe('normalizeFileName agrees with TypeScript', () => {
-  it.each(SPELLINGS)('%s', (name) => {
-    // `ts.createSourceFile` is the exact thing that produces a span's `file`, so this is the
-    // real other side of the comparison, not a model of it.
-    const tsName = ts.createSourceFile(
-      name,
-      '',
-      ts.ScriptTarget.Latest,
-      true,
-      ts.ScriptKind.TS,
-    ).fileName;
+  it.each(SPELLINGS.filter((name) => RELATIVE[name] === undefined))('%s', (name) => {
+    const tsName = parseSourceFile(name, '', ScriptKind.TS).fileName;
     expect(normalizeFileName(name)).toBe(tsName);
+  });
+
+  it.each(Object.entries(RELATIVE))('%s, a relative spelling', (name, expected) => {
+    // The 7.1 API resolves a relative name against the working directory, and a host name is
+    // kept as given on a span: the table is the normal form, and 7.1 resolves it to the same file.
+    expect(normalizeFileName(name)).toBe(expected);
+    const tsName = parseSourceFile(name, '', ScriptKind.TS).fileName;
+    expect<unknown>(tsName).toBe(posix.resolve(process.cwd(), expected));
   });
 
   it('is idempotent, so normalizing an already-normalized span name is safe', () => {

@@ -1,12 +1,15 @@
 // Verifies: Rule 3.9 (docs/language-design.md; traced in reqs/).
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'bun:test';
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import ts from 'typescript';
+import { ScriptTarget } from 'typescript/ast';
+import { ModuleKind, ModuleResolutionKind } from 'typescript/sync';
+import type { CompilerOptions } from 'typescript/sync';
 import { hostFace } from './host-face.js';
-import { tscDiagnostics } from '../../core/testing/tsc-diagnostics.js';
+import { tscDiagnostics } from '../../testing/tsc-diagnostics.js';
+import { withHostEditor } from '../../testing/host-editor.js';
 import { typeshade } from '../../vite.js';
 import { runCli, type CliHost } from '../../cli/run.js';
 
@@ -90,8 +93,8 @@ describe('pure aliases through the host paths', () => {
     const direct = face(target);
     for (const file of [alias, chain]) {
       const f = face(file);
-      expect(f.code.split('\n')[0]).toContain(file.split('/').pop());
-      expect(f.view.split('\n')[0]).toContain(file.split('/').pop());
+      expect<unknown>(f.code.split('\n')[0]).toContain(file.split('/').pop());
+      expect<unknown>(f.view.split('\n')[0]).toContain(file.split('/').pop());
       expect(f.code).not.toBe(direct.code);
       expect(origins(f.code)).toEqual([file]);
       expect(f.files).toEqual(file === alias ? [alias, target] : [chain, alias, target]);
@@ -102,7 +105,7 @@ describe('pure aliases through the host paths', () => {
     expect(origins(direct.code)).toEqual([target]);
   });
 
-  it('keeps required and empty entry typing in host tsc and the host language service', async () => {
+  it('keeps required and empty entry typing in host tsc and the host language service', () => {
     const emptyTarget = join(dir, 'empty-body.shade.ts');
     const emptyAlias = join(dir, 'empty-alias.shade.ts');
     files[emptyTarget] =
@@ -130,39 +133,20 @@ scale(new Float32Array(2));
 void manifest;
 `,
     );
-    const options: ts.CompilerOptions = {
+    const options: CompilerOptions = {
       strict: true,
       noEmit: true,
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.ESNext,
-      moduleResolution: ts.ModuleResolutionKind.Bundler,
+      target: ScriptTarget.ES2022,
+      module: ModuleKind.ESNext,
+      moduleResolution: ModuleResolutionKind.Bundler,
       types: [],
     };
-    const expected = [2614, 2614, 2614, 2554, 2345];
-    expect((await tscDiagnostics([app], options)).map((d) => d.code)).toEqual(expected);
-    const editor = ts.createLanguageService({
-      getScriptFileNames: () => [app],
-      getScriptVersion: () => '0',
-      getScriptSnapshot: (file) => {
-        const text = ts.sys.readFile(file);
-        return text === undefined ? undefined : ts.ScriptSnapshot.fromString(text);
-      },
-      getCurrentDirectory: () => dir,
-      getCompilationSettings: () => options,
-      getDefaultLibFileName: ts.getDefaultLibFilePath,
-      fileExists: ts.sys.fileExists,
-      readFile: ts.sys.readFile,
-      readDirectory: ts.sys.readDirectory,
-    });
-    try {
-      expect(
-        [...editor.getSyntacticDiagnostics(app), ...editor.getSemanticDiagnostics(app)].map(
-          (d) => d.code,
-        ),
-      ).toEqual(expected);
-    } finally {
-      editor.dispose();
-    }
+    const expected = [2614, 2614, 2614, 2554, 2741];
+    expect(tscDiagnostics([app], options).map((d) => d.code)).toEqual(expected);
+    withHostEditor(
+      { files: [], rootFiles: [app], compilerOptions: options, disk: 'read' },
+      (editor) => expect(editor.diagnosticsOf(app).map((d) => d.code)).toEqual(expected),
+    );
   });
 
   it('writes the alias view and watches the full chain with portable Vite identity', async () => {
@@ -179,7 +163,7 @@ void manifest;
       expect(origins(out!.code)).toEqual([
         originNamespace === undefined ? chain : JSON.stringify([originNamespace, 'chain.shade.ts']),
       ]);
-      expect(readFileSync(chain.replace(/\.ts$/, '.typeshade.ts'), 'utf8')).toBe(
+      expect<unknown>(readFileSync(chain.replace(/\.ts$/, '.typeshade.ts'), 'utf8')).toBe(
         hostFace(files[chain]!, { fileName: chain, readDocument }).view,
       );
       expect(out!.code).toContain('"binding":1');
@@ -214,7 +198,7 @@ void manifest;
     };
     expect(runCli(['check', chain], host, { version: 'test' })).toBe(0);
     expect(runCli(['sync', chain], host, { version: 'test' })).toBe(0);
-    expect(memory[chain.replace(/\.ts$/, '.typeshade.ts')]).toBe(
+    expect<unknown>(memory[chain.replace(/\.ts$/, '.typeshade.ts')]).toBe(
       hostFace(files[chain]!, { fileName: chain, readDocument }).view,
     );
     memory[target] = source.replace('return 9.;', 'return missing;');

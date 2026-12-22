@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import type { CpuValue } from '../cpu-runtime.js';
 import { moduleOf, steppedResult } from '../../testing/stepped-run.js';
 import { dispatchCompute } from './dispatch.js';
@@ -52,7 +52,7 @@ describe('a phased dispatch keeps what a pass undoes and redoes apart from what 
   });
 
   it('writes a matrix column of storage memory', () => {
-    expect(
+    expect<unknown>(
       phased('writesColumn', {
         mats: [
           [0, 0, 0, 0],

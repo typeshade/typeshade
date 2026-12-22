@@ -1,4 +1,4 @@
-import { describe, it } from 'vitest';
+import { describe, it } from 'bun:test';
 import { bothRefuse, bothTake } from '../../testing/both-halves.js';
 import { numericMismatch } from './numeric.js';
 import { f32T, i32T, u32T } from '../../core/ir/index.js';

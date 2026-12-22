@@ -49,7 +49,7 @@ export const INTROSPECTION_AND_EXTENSIONS_ROWS: readonly Row[] = [
       'docs/use-typeshade-surface.md:7961 (the pass draws into a texture of the drawing buffer\'s size); src/runtime/gl-draw/record-pass.ts#recordPass~"currentTexture"; src/rhi/webgl2.ts#GlState.screen~"drawingBufferWidth"',
     note: 'the host sets the canvas size and configures its canvas context',
     webgpu: raw(
-      'createRuntime({ device })',
+      'createDevice({ device })',
       'the canvas texture has the size of its canvas; the host configures the context',
     ),
     webgl2: typed(
@@ -60,21 +60,22 @@ export const INTROSPECTION_AND_EXTENSIONS_ROWS: readonly Row[] = [
   {
     table: 'D',
     kind: 'WebGL2 capability',
-    name: '`drawingBufferColorSpace`, `canvas`',
+    name: '`drawingBufferColorSpace`, `unpackColorSpace`, `canvas`',
     covers: [
       'webgl:WebGLRenderingContextBase.canvas',
       'webgl:WebGLRenderingContextBase.drawingBufferColorSpace',
+      'webgl:WebGLRenderingContextBase.unpackColorSpace',
     ],
     evidence:
       'src/rhi/webgl2.ts#GlDevice.fromNative~"gl.canvas" (the one read of gl.canvas); docs/use-typeshade-surface.md:7960 (a colour target is the runtime context for its canvas)',
     note: "colour space is the host's; the host makes its canvas and its context",
     webgpu: raw(
-      'createRuntime({ device })',
+      'createDevice({ device })',
       'GPUCanvasConfiguration.colorSpace: the host configures its canvas context',
     ),
     webgl2: andGap(
       raw(
-        'createRuntime({ device })',
+        'createDevice({ device })',
         'the host makes its canvas and context and passes the context in',
       ),
       8,

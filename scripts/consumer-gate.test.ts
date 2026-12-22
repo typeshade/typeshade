@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import path, { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { failuresOf } from './consumer-gate/compare.js';
 import {
   CLASS_CONFIG,
@@ -11,23 +11,18 @@ import {
   classOf,
   readEntries,
 } from './consumer-gate/entries.js';
-import {
-  SETTINGS,
-  countByFile,
-  diagnosticsOf,
-  fileKey,
-  optionsFor,
-  type Setting,
-} from './consumer-gate/run.js';
+import { SETTINGS, fileKey, type Setting } from './consumer-gate/run.js';
+import { errorsOf } from './consumer-gate/tsc-cli.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const TSC = join(ROOT, 'node_modules/typescript/bin/tsc');
 
 function plantedErrors(setting: Setting, source: string): number {
   const dir = mkdtempSync(join(tmpdir(), 'consumer-gate-'));
   try {
     writeFileSync(join(dir, 'planted.ts'), source);
-    const all = diagnosticsOf(dir, ['planted.ts'], optionsFor(ROOT, 'plain', setting));
-    return all.length;
+    const counts = errorsOf(dir, TSC, 'plain', setting, ['planted.ts'], ROOT);
+    return Object.values(counts).reduce((sum, n) => sum + n, 0);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -92,15 +87,14 @@ describe('consumer gate instrument', () => {
     );
   });
 
-  it('groups diagnostics by file', () => {
+  it('counts errors by file', () => {
     const dir = mkdtempSync(join(tmpdir(), 'consumer-gate-'));
     try {
       writeFileSync(
         join(dir, 'a.ts'),
         'export const a: number = "x";\nexport const b: number = "y";\n',
       );
-      const all = diagnosticsOf(dir, ['a.ts'], optionsFor(ROOT, 'plain', 'strict'));
-      expect(countByFile(dir, all)).toEqual({ 'a.ts': 2 });
+      expect(errorsOf(dir, TSC, 'plain', 'strict', ['a.ts'], ROOT)).toEqual({ 'a.ts': 2 });
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

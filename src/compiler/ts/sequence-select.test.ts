@@ -1,12 +1,12 @@
 // Verifies: Rule 7.9
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
 import { startDebugSession } from '../../debug/session.js';
 import { mapChildren } from '../../core/ir/visit.js';
 import type { Expr } from '../../core/ir/nodes.js';
 import { f32T, boolT } from '../../core/ir/types.js';
 import { bothRefuse, bothTake } from '../../testing/both-halves.js';
-import ts from 'typescript';
+import { parseSourceFile } from './program/source-file.js';
 import type { ModuleDecl, Stmt } from '../../core/ir/nodes.js';
 import { cloneIr } from './context.js';
 import { sequenceEffects } from './sequence.js';
@@ -44,10 +44,10 @@ const fragment = (body: string, extra = ''): string =>
 function agree(src: string, args: readonly unknown[]): unknown {
   const r = bothTake(src).result;
   const oracle = r.eval('fs', args);
-  expect(compileModuleJs(r.module).fns['fs']!(...(args as never[]))).toEqual(oracle);
+  expect<unknown>(compileModuleJs(r.module).fns['fs']!(...(args as never[]))).toEqual(oracle);
   const s = startDebugSession(r.module, 'fs', args as never[]);
   s.continue();
-  expect(s.result).toEqual(oracle);
+  expect<unknown>(s.result).toEqual(oracle);
   return oracle;
 }
 
@@ -86,7 +86,7 @@ describe('an explicit select evaluates f, t, c in the order written', () => {
   it('B: both arms run, two calls in each target', () => {
     const r = bothTake(B).result;
     expect(r.wgsl!.match(/Rng_next\(&rng\)/g)).toHaveLength(2);
-    expect(r.glsl!.fragment.match(/Rng_next\(rng\)/g)).toHaveLength(2);
+    expect(r.glsl!.fragment.match(/Rng_next_fs_rng\(\)(?! \{)/g)).toHaveLength(2);
     near(agree(B, [[0.5, 0.25]]), [a!, 0, 0, 1]);
     near(agree(B, [[0.5, 0.75]]), [b!, 0, 0, 1]);
   });
@@ -146,7 +146,7 @@ describe('what stays as it is', () => {
     const r = bothTake(src).result;
     expect(r.wgsl).toContain('  if ((v.present == false)) {\n    let _seq0 = Rng_next(&rng);');
     expect(r.glsl!.fragment).toContain(
-      '  if ((v.present == false)) {\n    float _seq0 = Rng_next(rng);',
+      '  if ((v.present == false)) {\n    float _seq0 = Rng_next_fs_rng();',
     );
     near(agree(src, [[0.5, 0.75]]), [0.75, 0, 0, 1]);
     near(agree(src, [[0.5, 0.25]]), [a!, 0, 0, 1]);
@@ -267,7 +267,7 @@ describe('a select with a vector condition and no marker', () => {
       bindings: [],
       structs: [],
     } as unknown as ModuleDecl;
-    sequenceEffects(m, ts.createSourceFile('a.ts', '', ts.ScriptTarget.Latest), []);
+    sequenceEffects(m, parseSourceFile('a.ts', ''), []);
     const body: readonly Stmt[] = m.funcs[0]!.body;
     expect(body.some((s) => s.s === 'if')).toBe(false);
     expect(body[0]!.s).toBe('let');
@@ -277,7 +277,7 @@ describe('a select with a vector condition and no marker', () => {
 
 describe('the editor says what select does', () => {
   it('the hover on select says all arguments are evaluated, in that order', () => {
-    const hover = bothTake(B).hover('select');
+    const hover = bothTake(B).hover('select')?.replace(/\s+/g, ' ');
     expect(hover).toContain('all evaluated, in that order');
     expect(hover).toContain('Write `cond ? trueValue : falseValue` to evaluate one arm.');
   });

@@ -1,14 +1,12 @@
-import { expect, it, vi } from 'vitest';
+import { afterAll, expect, it } from 'bun:test';
+import { fuseSlot } from './fuse-scope.js';
 import { createDevice } from '../runtime/device.js';
 import { callKernel, type KernelFace } from './host-kernel.js';
 import type { GeneratedCpu } from './host-entry.js';
 import { residentState } from './resident.js';
 import type { ScratchState } from './fuse-record.js';
 
-const failure = vi.hoisted(() => ({ error: new Error('local executor chunk missing') }));
-vi.mock('./fuse-plan.js', () => {
-  throw failure.error;
-});
+const failure = { error: new Error('local executor chunk missing'), loads: 0 };
 
 const copy: KernelFace = {
   name: 'copy',
@@ -21,6 +19,16 @@ const copy: KernelFace = {
     s: 'array<f32>',
     layout: { k: 'a', n: null, st: 4, e: { k: 's', t: 'f32' } },
   })),
+};
+
+const installedPlanner = fuseSlot.planner;
+afterAll(() => {
+  fuseSlot.planner = installedPlanner;
+});
+
+fuseSlot.planner = () => {
+  failure.loads++;
+  return Promise.reject(new Error('failed to load ./fuse-plan.js', { cause: failure.error }));
 };
 
 it('leaves the host free to read what a plan that failed to load would have written', async () => {
@@ -54,6 +62,7 @@ it('frees a scratch array of a plan that failed to load', async () => {
     expect(scratch.phase).toBe('open');
     await plan.catch(() => undefined);
     expect(scratch.phase).toBe('done');
+    expect(failure.loads).toBe(1);
   } finally {
     await owner.dispose();
   }

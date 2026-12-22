@@ -1,5 +1,5 @@
 // Implements: Rule 7.4 (docs/language-design.md; traced in reqs/).
-import ts from 'typescript';
+import type { BinaryExpression, SourceFile } from 'typescript/ast';
 import type { BinOp, Expr } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { i32T, u32T } from '../../../../core/ir/types.js';
@@ -27,8 +27,8 @@ export function lowerShift(
   bit: BinOp,
   left: Expr,
   right: Expr,
-  node: ts.BinaryExpression,
-  sourceFile: ts.SourceFile,
+  node: BinaryExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {

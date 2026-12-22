@@ -1,12 +1,6 @@
 // Verifies: Rule 11.8, Rule 11.11, Rule 11.17 (docs/language-design.md; traced in reqs/).
-import { afterEach, expect, it, vi } from 'vitest';
-import {
-  buildInfo,
-  createDevice,
-  createRuntime,
-  type DeviceInfo,
-  type TypeShadeBuildInfo,
-} from '../runtime.js';
+import { afterEach, expect, it, vi } from 'bun:test';
+import { buildInfo, createDevice, type DeviceInfo, type TypeShadeBuildInfo } from '../runtime.js';
 import { buildInfo as rootBuild } from '../index.js';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -35,23 +29,19 @@ it('does not request an adapter for external devices and preserves independent s
     }),
   };
   const b = gpu();
-  const rt = await createRuntime({ device: a });
-  const owner = await createDevice({ runtime: rt });
+  const owner = await createDevice({ device: a });
   const other = await createDevice({ device: b });
   const info: DeviceInfo = owner.info;
   const build: TypeShadeBuildInfo = info.build;
   expect(build).toBe(rootBuild);
   expect(build).toBe(buildInfo);
-  expect(rt.info).toEqual(info);
   expect(other.info.webgpu?.provenance).toBe('unavailable');
   expect(info.webgpu?.vendor).toBe('a');
   lose({ reason: 'destroyed', message: 'lost' });
   await owner.lost;
   await owner.dispose();
   await other.dispose();
-  rt.destroy();
   expect(owner.info).toBe(info);
-  expect(rt.info.webgpu?.vendor).toBe('a');
   expect(requestAdapter).not.toHaveBeenCalled();
   expect(a.destroy).not.toHaveBeenCalled();
   expect(b.destroy).not.toHaveBeenCalled();
@@ -71,7 +61,7 @@ it('retains each own-device creation adapter and reports enabled rather than sup
   });
   vi.stubGlobal('navigator', { gpu: { requestAdapter } });
   const owner = await createDevice({ prefer: ['webgpu'] });
-  const rt = await createRuntime({ prefer: ['webgpu'] });
+  const second = await createDevice({ prefer: ['webgpu'] });
   expect(owner.info.webgpu).toMatchObject({
     provenance: 'adapter',
     vendor: 'adapter-0',
@@ -79,13 +69,13 @@ it('retains each own-device creation adapter and reports enabled rather than sup
     limits: { maxBufferSize: 1024 },
     fallback: true,
   });
-  expect(rt.info.webgpu?.vendor).toBe('adapter-1');
-  const wrapped = await createDevice({ runtime: rt });
-  expect(wrapped.info).toEqual(rt.info);
+  expect(second.info.webgpu?.vendor).toBe('adapter-1');
+  const wrapped = await createDevice({ device: devices[1]! });
+  expect(wrapped.info).toEqual(second.info);
   expect(requestAdapter).toHaveBeenCalledTimes(2);
   await wrapped.dispose();
   await owner.dispose();
-  rt.destroy();
+  await second.dispose();
   expect(devices[0]!.destroy).toHaveBeenCalledOnce();
   expect(devices[1]!.destroy).toHaveBeenCalledOnce();
 });

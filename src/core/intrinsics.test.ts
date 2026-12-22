@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { INTRINSICS, spellIntrinsic } from './intrinsics.js';
 
 // #3a — the neutral registry is the spelling SoT; each backend maps the same
@@ -127,6 +127,8 @@ describe('every divergent spelling is asserted as text, not only as divergent', 
     atomicMin: { wgsl: 'atomicMin(&a, b)', glsl: null },
     atomicOr: { wgsl: 'atomicOr(&a, b)', glsl: null },
     atomicStore: { wgsl: 'atomicStore(&a, b)', glsl: null },
+    atomicStoreMax: { wgsl: 'atomicStoreMax(&a, b)', glsl: null },
+    atomicStoreMin: { wgsl: 'atomicStoreMin(&a, b)', glsl: null },
     atomicSub: { wgsl: 'atomicSub(&a, b)', glsl: null },
     atomicXor: { wgsl: 'atomicXor(&a, b)', glsl: null },
     bitcastF32: {

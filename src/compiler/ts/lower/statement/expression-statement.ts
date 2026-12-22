@@ -1,4 +1,19 @@
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type {
+  ArrayLiteralExpression,
+  Expression,
+  ExpressionStatement,
+  Node,
+  SourceFile,
+} from 'typescript/ast';
+import {
+  isArrayLiteralExpression,
+  isBinaryExpression,
+  isCallExpression,
+  isIdentifier,
+  isPostfixUnaryExpression,
+  isPrefixUnaryExpression,
+} from 'typescript/ast/is';
 import type { Stmt } from '../../../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { LoweringScope } from '../../context.js';
@@ -24,8 +39,8 @@ import { splitSwizzleWrite, lowerListAssign, lowerAssign } from './assign.js';
 import { isLogicalAssignment, refuseReadOnlyLogicalAssign } from './logical-assign.js';
 
 export function lowerExpressionStatement(
-  node: ts.ExpressionStatement,
-  sourceFile: ts.SourceFile,
+  node: ExpressionStatement,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt | Stmt[] | undefined {
@@ -33,25 +48,25 @@ export function lowerExpressionStatement(
 }
 
 export function lowerVoidArrowBody(
-  body: ts.Expression,
-  sourceFile: ts.SourceFile,
+  body: Expression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt[] {
-  const expr = unwrapParens(body) as ts.Expression;
+  const expr = unwrapParens(body) as Expression;
   const statement =
-    ts.isCallExpression(expr) ||
-    ts.isPrefixUnaryExpression(expr) ||
-    ts.isPostfixUnaryExpression(expr) ||
-    (ts.isBinaryExpression(expr) &&
-      expr.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
-      expr.operatorToken.kind <= ts.SyntaxKind.LastAssignment);
+    isCallExpression(expr) ||
+    isPrefixUnaryExpression(expr) ||
+    isPostfixUnaryExpression(expr) ||
+    (isBinaryExpression(expr) &&
+      expr.operatorToken.kind >= SyntaxKind.FirstAssignment &&
+      expr.operatorToken.kind <= SyntaxKind.LastAssignment);
   if (!statement) {
     lowerExpression(expr, sourceFile, scope, diagnostics);
     return [];
   }
   const out: Stmt[] = [];
-  if (ts.isCallExpression(expr) && expr.expression.kind !== ts.SyntaxKind.SuperKeyword) {
+  if (isCallExpression(expr) && expr.expression.kind !== SyntaxKind.SuperKeyword) {
     const prelude = lowerChainPrelude(expr, sourceFile, scope, diagnostics);
     if (prelude === undefined) return [];
     if (prelude !== 'not-a-chain') out.push(...prelude);
@@ -64,18 +79,18 @@ export function lowerVoidArrowBody(
 }
 
 export function lowerExpressionAsStatement(
-  expr: ts.Expression,
-  node: ts.Node,
-  sourceFile: ts.SourceFile,
+  expr: Expression,
+  node: Node,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt | Stmt[] | undefined {
-  if (ts.isIdentifier(expr) && expr.text === 'discard' && !scope.resolve('discard')) {
+  if (isIdentifier(expr) && expr.text === 'discard' && !scope.resolve('discard')) {
     return { s: 'discard' };
   }
-  if (ts.isCallExpression(expr)) {
+  if (isCallExpression(expr)) {
     if (
-      ts.isIdentifier(expr.expression) &&
+      isIdentifier(expr.expression) &&
       isBarrierIntrinsic(expr.expression.text) &&
       scope.resolveCallee(expr.expression.text) === undefined
     ) {
@@ -109,11 +124,11 @@ export function lowerExpressionAsStatement(
     }
     return { s: 'call', expr: call };
   }
-  if (ts.isPrefixUnaryExpression(expr) || ts.isPostfixUnaryExpression(expr)) {
+  if (isPrefixUnaryExpression(expr) || isPostfixUnaryExpression(expr)) {
     return lowerUpdate(expr, sourceFile, scope, diagnostics);
   }
-  if (ts.isBinaryExpression(expr) && expr.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
-    if (ts.isIdentifier(expr.left) && expr.left.text === '_' && scope.resolve('_') === undefined) {
+  if (isBinaryExpression(expr) && expr.operatorToken.kind === SyntaxKind.EqualsToken) {
+    if (isIdentifier(expr.left) && expr.left.text === '_' && scope.resolve('_') === undefined) {
       const dropped = lowerExpression(expr.right, sourceFile, scope, diagnostics);
       if (!dropped) return undefined;
       if (dropped.op !== 'call') {
@@ -129,9 +144,9 @@ export function lowerExpressionAsStatement(
       }
       return { s: 'call', expr: dropped };
     }
-    if (ts.isArrayLiteralExpression(unwrapParens(expr.left)))
+    if (isArrayLiteralExpression(unwrapParens(expr.left)))
       return lowerListAssign(
-        unwrapParens(expr.left) as ts.ArrayLiteralExpression,
+        unwrapParens(expr.left) as ArrayLiteralExpression,
         expr.right,
         sourceFile,
         scope,
@@ -142,8 +157,8 @@ export function lowerExpressionAsStatement(
       scope,
     );
   }
-  if (ts.isBinaryExpression(expr)) {
-    if (expr.operatorToken.kind === ts.SyntaxKind.QuestionQuestionEqualsToken) {
+  if (isBinaryExpression(expr)) {
+    if (expr.operatorToken.kind === SyntaxKind.QuestionQuestionEqualsToken) {
       return lowerNullishAssign(expr, sourceFile, scope, diagnostics);
     }
     const bop = assignOp(expr.operatorToken.kind);
@@ -164,7 +179,7 @@ export function lowerExpressionAsStatement(
     ) {
       return undefined;
     }
-    if (expr.operatorToken.kind === ts.SyntaxKind.GreaterThanGreaterThanGreaterThanEqualsToken) {
+    if (expr.operatorToken.kind === SyntaxKind.GreaterThanGreaterThanGreaterThanEqualsToken) {
       pushDiag(
         diagnostics,
         sourceFile,

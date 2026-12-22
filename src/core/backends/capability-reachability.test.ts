@@ -1,6 +1,6 @@
 // Verifies: Rule 4.7, Rule 9.3, Rule 10.4, Rule 10.5 (docs/language-design.md; traced in reqs/).
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { arrayT, f32T, type Capability } from '../ir/index.js';
 import { emitModule, wgslBackend } from './wgsl.js';
 import { emitGlslModule, glslEs300Backend } from './glsl.js';

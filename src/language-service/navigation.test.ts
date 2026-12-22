@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { createTypeshadeLanguageService } from './service.js';
-import { SHADE_DTS } from './ambient.js';
+import { AMBIENT_LIB_FILE_TEXT, SHADE_DTS } from './ambient.js';
 import { TYPE_DOCS } from './docs.js';
 
 const SOURCE =
@@ -170,34 +170,32 @@ describe('prepareRename / rename', () => {
     }
   });
 
-  it('does not throw, and returns an empty result, on every offset inside @vertex', () => {
-    const service = createTypeshadeLanguageService();
-    service.openDocument('a.ts', SOURCE);
-    const start = SOURCE.indexOf('@vertex');
-    const end = start + '@vertex'.length;
-    for (let offset = start; offset <= end; offset++) {
-      const position = service.positionAt('a.ts', offset);
-      expect(() => service.getDefinition('a.ts', position)).not.toThrow();
-      expect(service.getDefinition('a.ts', position)).toEqual([]);
-      expect(() => service.prepareRename('a.ts', position)).not.toThrow();
-      expect(service.prepareRename('a.ts', position)).toBeUndefined();
-      expect(() => service.rename('a.ts', position, 'nope')).not.toThrow();
-      expect(service.rename('a.ts', position, 'nope')).toEqual({});
-    }
-  });
-
-  it('does not throw, and returns an empty result, on every offset inside @fragment', () => {
-    const service = createTypeshadeLanguageService();
-    service.openDocument('a.ts', SOURCE);
-    const start = SOURCE.indexOf('@fragment');
-    const end = start + '@fragment'.length;
-    for (let offset = start; offset <= end; offset++) {
-      const position = service.positionAt('a.ts', offset);
-      expect(() => service.getDefinition('a.ts', position)).not.toThrow();
-      expect(() => service.prepareRename('a.ts', position)).not.toThrow();
-      expect(() => service.rename('a.ts', position, 'nope')).not.toThrow();
-    }
-  });
+  it.each(['vertex', 'fragment'])(
+    'does not throw on any offset inside @%s, and each one returns its declaration',
+    (stage) => {
+      const lib = 'file:///ext/lib.typeshade.d.ts';
+      const service = createTypeshadeLanguageService({
+        ambientLib: AMBIENT_LIB_FILE_TEXT,
+        ambientLibUri: lib,
+      });
+      service.openDocument('a.ts', SOURCE);
+      const start = SOURCE.indexOf(`@${stage}`);
+      const end = start + `@${stage}`.length;
+      for (let offset = start; offset <= end; offset++) {
+        const position = service.positionAt('a.ts', offset);
+        expect(() => service.getDefinition('a.ts', position)).not.toThrow();
+        const defs = service.getDefinition('a.ts', position);
+        expect(defs, `offset ${offset}`).toHaveLength(1);
+        expect(defs[0]!.uri).toBe(lib);
+        const at = service.offsetAt(lib, defs[0]!.range.start);
+        expect(AMBIENT_LIB_FILE_TEXT.slice(at, at + stage.length)).toBe(stage);
+        expect(() => service.prepareRename('a.ts', position)).not.toThrow();
+        expect(service.prepareRename('a.ts', position)).toBeUndefined();
+        expect(() => service.rename('a.ts', position, 'nope')).not.toThrow();
+        expect(service.rename('a.ts', position, 'nope')).toEqual({});
+      }
+    },
+  );
 
   it('still resolves @builtin/@location parameter decorators normally (not swept up by the guard)', () => {
     const service = createTypeshadeLanguageService();
@@ -285,6 +283,8 @@ describe('the ambient type declarations carry their TYPE_DOCS sentence (change 0
     const text = '"use typeshade";\nfunction g(a: u32): u32 {\n  return a\n}\n';
     service.openDocument('a.ts', text);
     const hover = service.getHover('a.ts', service.positionAt('a.ts', text.indexOf('u32')));
-    expect(hover?.contents).toBe(`\`u32\` — ${TYPE_DOCS.u32}`);
+    expect(hover?.contents?.startsWith(`\`\`\`ts\ntype u32\n\`\`\`\n\n${TYPE_DOCS.u32}`)).toBe(
+      true,
+    );
   });
 });

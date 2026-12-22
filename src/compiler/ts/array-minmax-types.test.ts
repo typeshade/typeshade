@@ -1,5 +1,5 @@
 // Verifies: Rule 9.2, Rule 12.1, Rule 12.4, Rule 12.6, Rule 12.7 (docs/language-design.md; traced in reqs/).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { compile } from './compile.js';
 import { compileModule, type CpuValue } from '../../core/oracle.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
@@ -12,7 +12,7 @@ function check(source: string) {
   service.openDocument(URI, source);
   const compiler = result.diagnostics.filter((d) => d.category === 'error');
   const editor = service.getDiagnostics(URI).filter((d) => d.severity === 'error');
-  expect(editor.map(({ code, message }) => ({ code, message }))).toEqual(
+  expect<unknown>(editor.map(({ code, message }) => ({ code, message }))).toEqual(
     compiler.map(({ code, message }) => ({ code, message })),
   );
   service.closeDocument(URI);
@@ -95,7 +95,7 @@ describe.each(['min', 'max'])('%s over a fixed array', (op) => {
       const { result, compiler } = check(sourceOf(op, elem, 2));
       expect(compiler).toEqual([]);
       expect(result.wgsl).toBeDefined();
-      expect(compileModule(result.module).fns.f!(values as unknown as CpuValue)).toEqual(
+      expect<unknown>(compileModule(result.module).fns.f!(values as unknown as CpuValue)).toEqual(
         op === 'min' ? min : max,
       );
     },

@@ -1,11 +1,15 @@
 import { checkLimitValues, isMinimumLimit } from '../../core/device-limits.js';
 import { reportOf, type CallRequest, type GpuDevice } from '../../core/host-entry.js';
+import type { OptionalFeatures } from '../../core/host-entry/request-device.js';
 import { derivedLimits, type FrameOptions } from './runtimes.js';
 import type { DeviceOptions } from './types.js';
 
 const BINDING_SIZE_LIMITS = ['maxStorageBufferBindingSize', 'maxUniformBufferBindingSize'];
 
-export function requestFor(request: CallRequest, frames: FrameOptions): CallRequest {
+export function requestFor(
+  request: CallRequest,
+  frames: FrameOptions,
+): CallRequest & OptionalFeatures {
   const wanted = (frames.programs ?? []).flatMap((p) => p.features);
   const derived = derivedLimits(frames);
   for (const name of BINDING_SIZE_LIMITS) {
@@ -16,6 +20,9 @@ export function requestFor(request: CallRequest, frames: FrameOptions): CallRequ
   return {
     ...request,
     features: Object.freeze([...new Set([...request.features, ...wanted])]),
+    optional: Object.freeze([
+      ...new Set((frames.programs ?? []).flatMap((p) => p.optionalFeatures ?? [])),
+    ]),
     derived: Object.freeze(derived),
   };
 }
@@ -52,12 +59,12 @@ export function checkCapabilities(device: GpuDevice, request: CallRequest): void
       );
     if (isMinimumLimit(name) ? asked < value : asked > value)
       throw new TypeError(
-        `The device has ${name} ${value}; createDevice({ limits }) asks for ${asked}. Enable the limit when requesting this device, or omit device and runtime.`,
+        `The device has ${name} ${value}; createDevice({ limits }) asks for ${asked}. Enable the limit when requesting this device, or omit device.`,
       );
   }
   for (const name of request.features)
     if (device.features?.has(name) !== true)
       throw new TypeError(
-        `createDevice({ features }): the supplied device has not enabled "${name}". Enable it when requesting this device, or omit device and runtime.`,
+        `createDevice({ features }): the supplied device has not enabled "${name}". Enable it when requesting this device, or omit device.`,
       );
 }

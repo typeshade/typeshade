@@ -49,7 +49,7 @@
 // Verifies: Rule 11.17
 // Verifies: Rule 11.18
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -92,7 +92,7 @@ import {
   checkTyped,
   checkWebGl2Only,
   evidenceLabel,
-  format,
+  formatAppendix,
   hatchDocumentsOf,
   hatchSites,
   loadContext,
@@ -140,7 +140,6 @@ const DECLARED_HATCHES: readonly {
 }[] = [
   { hatch: 'Frame.encoder', file: 'src/runtime/runtime.ts', anchor: 'readonly encoder: object;' },
   { hatch: 'RenderPass.raw', file: 'src/runtime/runtime.ts', anchor: 'readonly raw: object;' },
-  { hatch: 'Runtime.device', file: 'src/runtime/runtime.ts', anchor: 'readonly device: D;' },
   {
     hatch: 'Device.native',
     file: 'src/runtime/device/types.ts',
@@ -152,14 +151,9 @@ const DECLARED_HATCHES: readonly {
     anchor: "submit(...encoders: readonly object[]): ReturnType<Frame['submit']>;",
   },
   {
-    hatch: 'createRuntime({ device })',
-    file: 'src/runtime/runtime.ts',
-    anchor: 'readonly device?: D | undefined;',
-  },
-  {
-    hatch: 'Runtime.submit(…encoders)',
-    file: 'src/runtime/runtime.ts',
-    anchor: "submit(...encoders: readonly object[]): ReturnType<Frame['submit']>;",
+    hatch: 'createDevice({ device })',
+    file: 'src/runtime/device/types.ts',
+    anchor: 'readonly device: object;',
   },
   {
     hatch: 'Texture.texture',
@@ -198,7 +192,8 @@ const HOST_HATCHES = [
 // ── the pins and the installed versions ──
 
 const pkg = JSON.parse(readFileSync(join(REPO, 'package.json'), 'utf8')) as {
-  devDependencies: { typescript: string; '@webgpu/types': string };
+  dependencies: { typescript: string };
+  devDependencies: { '@webgpu/types': string };
 };
 
 /** The version of an installed package, or undefined when node_modules does not hold it. */
@@ -218,10 +213,10 @@ const installed = {
   webgpuTypes: installedVersion('@webgpu/types'),
 };
 const sourcesPinned =
-  installed.typescript === pkg.devDependencies.typescript &&
+  installed.typescript === pkg.dependencies.typescript &&
   installed.webgpuTypes === pkg.devDependencies['@webgpu/types'];
 const WHY_SKIPPED =
-  `installed TypeScript ${installed.typescript ?? 'missing'}, pinned ${pkg.devDependencies.typescript}; ` +
+  `installed TypeScript ${installed.typescript ?? 'missing'}, pinned ${pkg.dependencies.typescript}; ` +
   `installed @webgpu/types ${installed.webgpuTypes ?? 'missing'}, pinned ${pkg.devDependencies['@webgpu/types']}. ` +
   'The source-dependent suites read the pinned versions (proposal 0059, Unresolved decisions, item 3).';
 
@@ -256,7 +251,7 @@ describe('the pins', () => {
 
   it('package.json pins typescript exactly, the version the table reads', () => {
     expect(
-      pkg.devDependencies.typescript,
+      pkg.dependencies.typescript,
       'the table reads the lib.dom.d.ts of the pinned TypeScript, so its pin is exact',
     ).toMatch(/^\d+\.\d+\.\d+$/);
   });
@@ -392,8 +387,8 @@ describe.skipIf(!sourcesPinned)(
         ).toBe(baked);
       });
 
-      it(`the Appendix C block of ${DESIGN} is the bake of the rows`, async () => {
-        const baked = (await format(renderAppendix(COVERAGE_ROWS), DESIGN)).trim();
+      it(`the Appendix C block of ${DESIGN} is the bake of the rows`, () => {
+        const baked = formatAppendix(renderAppendix(COVERAGE_ROWS), DESIGN).trim();
         const committed = appendixBlock(
           readFileSync(join(REPO, DESIGN), 'utf8').replace(/\r\n/g, '\n'),
         );
@@ -611,7 +606,7 @@ describe('each check sees a failure', () => {
   it('hatch-list reports a rule text that lists one hatch fewer (Rule 11.17)', () => {
     const doctored: Context = {
       ...ctx,
-      rule1117: without(ctx.rule1117, '`Runtime.device`, '),
+      rule1117: without(ctx.rule1117, '`Device.native`, '),
     };
     says(checkHatchList(doctored), 'differs from the names Rule 11.17 lists');
   });
@@ -1037,7 +1032,7 @@ describe('each check sees a failure', () => {
       'the real declarations document Frame.encoder',
     ).toBe(true);
     for (const { hatch, file, anchor } of DECLARED_HATCHES) {
-      expect(ESCAPE_HATCHES, `${hatch} is not an escape hatch`).toContain(hatch);
+      expect<unknown>(ESCAPE_HATCHES, `${hatch} is not an escape hatch`).toContain(hatch);
       const doctored = HATCH_FILES.map((name, i) =>
         name === file ? withoutMarkerBefore(texts[i]!, anchor) : texts[i]!,
       );
@@ -1079,13 +1074,18 @@ describe('each check sees a failure', () => {
   it('hatchSites names the owner and the member of each dotted hatch (Rule 11.17)', () => {
     const sites = hatchSites(readFileSync(join(REPO, 'src/runtime/runtime.ts'), 'utf8'));
     const pairs = sites.map((site) => `${site.owner}.${site.member}`);
-    for (const pair of ['Frame.encoder', 'RenderPass.raw', 'Runtime.device', 'Runtime.submit']) {
+    for (const pair of ['Frame.encoder', 'RenderPass.raw']) {
       expect(pairs, `no hatch site names ${pair}`).toContain(pair);
     }
+    const device = hatchSites(readFileSync(join(REPO, 'src/runtime/device/types.ts'), 'utf8'));
     expect(
-      sites.some((site) => site.member === 'device' && site.ownerDoc.includes('createRuntime')),
-      'no hatch site documents createRuntime({ device })',
+      device.some((site) => site.member === 'device' && site.ownerDoc.includes('createDevice')),
+      'no hatch site documents createDevice({ device })',
     ).toBe(true);
+    expect(
+      device.map((site) => `${site.owner}.${site.member}`),
+      'no hatch site names Device.native',
+    ).toContain('Device.native');
   });
 
   it('sub-gaps reports a sub-gap with no note', () => {
@@ -1415,7 +1415,7 @@ describe('each check sees a failure', () => {
   it('the bake refuses a table read at versions other than the pins, and names both (proposal 0059, item 3)', () => {
     const pins = {
       webgpuTypes: pkg.devDependencies['@webgpu/types'],
-      typescript: pkg.devDependencies.typescript,
+      typescript: pkg.dependencies.typescript,
     };
     expect(pinMismatches({ ...pins }, pins), 'the pins match themselves').toEqual([]);
     const one = pinMismatches({ ...pins, typescript: '5.6.2' }, pins);
@@ -1500,7 +1500,7 @@ describe('each check sees a failure', () => {
     ];
     const doctoredCtx: Context = {
       ...ctx,
-      rule1117: without(ctx.rule1117, '`Runtime.device`, '),
+      rule1117: without(ctx.rule1117, '`Device.native`, '),
       hatchDocs: new Map([...ctx.hatchDocs].filter(([hatch]) => hatch !== 'Frame.encoder')),
     };
 

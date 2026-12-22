@@ -1,6 +1,7 @@
 import { unionAbsence, unionMembers } from './union/registry.js';
 import { functionValueSignature } from './function-values/registry.js';
-import ts from 'typescript';
+import type { ClassDeclaration, Identifier, Node, SourceFile } from 'typescript/ast';
+import { isIdentifier, isModuleDeclaration, isSourceFile } from 'typescript/ast/is';
 import type { ShaderType } from '../../core/ir/types.js';
 import { shownShape } from './type-map/shapes.js';
 import { CAS_RESULT_STRUCTS } from '../../core/ir/types.js';
@@ -26,7 +27,7 @@ export function withWrittenStructs<R>(f: () => R): R {
 }
 
 export interface LinkedOrigin {
-  readonly sourceFile: ts.SourceFile;
+  readonly sourceFile: SourceFile;
   readonly files: readonly string[];
   readonly written: (
     start: number,
@@ -46,34 +47,34 @@ export function withLinkedOrigin<R>(origin: LinkedOrigin, f: () => R): R {
   }
 }
 
-export function writtenName(id: ts.Identifier): string {
+export function writtenName(id: Identifier): string {
   const sf = id.getSourceFile();
   if (LINKED_ORIGIN?.sourceFile !== sf) return id.text;
   return LINKED_ORIGIN.written(id.getStart(sf), id.getEnd())?.text ?? id.text;
 }
 
-export function writtenText(node: ts.Node): string {
+export function writtenText(node: Node): string {
   const sf = node.getSourceFile();
   if (LINKED_ORIGIN?.sourceFile !== sf) return node.getText(sf);
   return LINKED_ORIGIN.written(node.getStart(sf), node.getEnd())?.text ?? node.getText(sf);
 }
 
-export function writtenRange(sf: ts.SourceFile, start: number, end: number): string {
+export function writtenRange(sf: SourceFile, start: number, end: number): string {
   if (LINKED_ORIGIN?.sourceFile !== sf) return sf.text.slice(start, end);
   return LINKED_ORIGIN.written(start, end)?.text ?? sf.text.slice(start, end);
 }
 
-export function sameFile(a: ts.Node, b: ts.Node): boolean {
+export function sameFile(a: Node, b: Node): boolean {
   const sf = a.getSourceFile();
   if (b.getSourceFile() !== sf) return false;
   const origin = LINKED_ORIGIN;
   if (origin?.sourceFile !== sf) return true;
-  const fileOf = (n: ts.Node): string | undefined =>
+  const fileOf = (n: Node): string | undefined =>
     origin.written(n.getStart(sf), n.getStart(sf))?.file;
   return fileOf(a) === fileOf(b);
 }
 
-export function programFileOf(node: ts.Node): number {
+export function programFileOf(node: Node): number {
   const sf = node.getSourceFile();
   const origin = LINKED_ORIGIN;
   if (origin?.sourceFile !== sf) return 0;
@@ -84,7 +85,7 @@ export function programFileOf(node: ts.Node): number {
 
 export interface StructOrigin {
   readonly decl: { readonly name: string };
-  readonly classNode?: ts.ClassDeclaration;
+  readonly classNode?: ClassDeclaration;
   readonly binding?: ReadonlyMap<string, ShaderType>;
 }
 
@@ -95,10 +96,10 @@ export function useWrittenStructs(structs: readonly StructOrigin[]): void {
     if (node?.name === undefined) continue;
     const path = [node.name.text];
     const shown = [writtenName(node.name)];
-    for (let at: ts.Node = node.parent; !ts.isSourceFile(at); at = at.parent) {
-      if (ts.isModuleDeclaration(at)) {
+    for (let at: Node = node.parent; !isSourceFile(at); at = at.parent) {
+      if (isModuleDeclaration(at)) {
         path.unshift(at.name.text);
-        shown.unshift(ts.isIdentifier(at.name) ? writtenName(at.name) : at.name.text);
+        shown.unshift(isIdentifier(at.name) ? writtenName(at.name) : at.name.text);
       }
     }
     const args = (node.typeParameters ?? []).flatMap((p) => s.binding?.get(p.name.text) ?? []);
@@ -137,7 +138,14 @@ export function authorTypeText(t: ShaderType): string {
         return `${authorTypeText(inner)}${optionalAbsence(t)! & 2 ? ' | null' : ''}${optionalAbsence(t)! & 1 ? ' | undefined' : ''}`;
       const signature = functionValueSignature(t);
       if (signature !== undefined) {
-        const params = signature.params.map((p, i) => `p${String(i + 1)}: ${authorTypeText(p)}`);
+        const params = [
+          ...signature.params.map((p, i) =>
+            signature.omittable?.[i] === true && optionalInner(p) !== undefined
+              ? `p${String(i + 1)}?: ${authorTypeText(optionalInner(p)!)}`
+              : `p${String(i + 1)}: ${authorTypeText(p)}`,
+          ),
+          ...(signature.rest === undefined ? [] : [`...rest: ${authorTypeText(signature.rest)}[]`]),
+        ];
         return `(${params.join(', ')}) => ${authorTypeText(signature.ret)}`;
       }
       const written = WRITTEN_STRUCTS?.get(t.name);
@@ -169,7 +177,7 @@ export function authorTypeText(t: ShaderType): string {
   }
 }
 
-export function writtenFile(node: ts.Node): string {
+export function writtenFile(node: Node): string {
   const sf = node.getSourceFile();
   if (LINKED_ORIGIN?.sourceFile !== sf) return sf.fileName;
   return LINKED_ORIGIN.written(node.getStart(sf), node.getEnd())?.file ?? sf.fileName;

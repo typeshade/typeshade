@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'bun:test';
 import { createDevice } from './device.js';
 import { configure, residentState } from '../core/resident.js';
 

@@ -2,15 +2,16 @@
 // Verifies: Rule 8.22 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 8.23 (docs/language-design.md; traced in reqs/).
 
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'bun:test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import ts from 'typescript';
+import { ScriptTarget } from 'typescript/ast';
+import { ModuleKind, ModuleResolutionKind } from 'typescript/sync';
 import { hostFace } from './host-face.js';
 import { bothTake } from '../../testing/both-halves.js';
-import { tscDiagnostics } from '../../core/testing/tsc-diagnostics.js';
+import { tscDiagnostics } from '../../testing/tsc-diagnostics.js';
 import type { KernelFace } from '../../core/host-kernel.js';
 import { array } from '../../runtime.js';
 import { fuse } from '../../fuse.js';
@@ -123,9 +124,7 @@ describe('a kernel function that makes the array it returns (change 0114, S5)', 
     expect(typeAfterName(made.hover('out = new'))).toBe(
       typeAfterName(parameter.hover('out: f32[]')),
     );
-    expect(made.hover('render(k')).toContain(
-      'function render(k: vec4<f32>, size: u32): array<f32>',
-    );
+    expect(made.hover('render(k')).toContain('function render(k: vec4, size: u32): array<f32>');
   });
 
   it('takes the other forms of slice 1 in both halves', () => {
@@ -272,7 +271,7 @@ export function counted(n: u32, xs: u32[]): f32[] {
 });
 
 describe('the host view of a kernel function that makes its result, under tsc', () => {
-  it('returns Promise<Float32Array>, or a Buffer<f32> on a resource, and takes no array for it', async () => {
+  it('returns Promise<Float32Array>, or a Buffer<f32> on a resource, and takes no array for it', () => {
     const f = face(MADE);
     expect(f.view).toContain(
       'export declare function render(k: vec4, size: u32): Promise<Float32Array>;',
@@ -289,12 +288,12 @@ describe('the host view of a kernel function that makes its result, under tsc', 
       app,
       `import { render } from './m.shade.ts';\nimport type { Buffer, f32, vec4 } from '${RUNTIME}';\nconst k = [1, 0.5, 2, 0.25] as const;\nconst img: Float32Array = await render(k, 512);\nawait render(k, 512, img);\ndeclare const kb: Buffer<vec4>;\nconst made: Buffer<f32> = render(kb, 512);\nexport { made };\n`,
     );
-    const tsc = await tscDiagnostics([app], {
+    const tsc = tscDiagnostics([app], {
       strict: true,
       noEmit: true,
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.ESNext,
-      moduleResolution: ts.ModuleResolutionKind.Bundler,
+      target: ScriptTarget.ES2022,
+      module: ModuleKind.ESNext,
+      moduleResolution: ModuleResolutionKind.Bundler,
       allowImportingTsExtensions: true,
       moduleSuffixes: ['.typeshade', ''],
       lib: ['lib.es2022.d.ts', 'lib.dom.d.ts'],
