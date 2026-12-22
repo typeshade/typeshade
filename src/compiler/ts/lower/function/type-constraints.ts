@@ -89,6 +89,21 @@ function fitsType(actual: ShaderType, bound: ShaderType, sourceFile: ts.SourceFi
   return 'unknown';
 }
 
+const declaresType = (st: ts.Statement): st is ts.DeclarationStatement =>
+  ts.isTypeAliasDeclaration(st) ||
+  ts.isInterfaceDeclaration(st) ||
+  ts.isClassDeclaration(st) ||
+  ts.isEnumDeclaration(st);
+
+const boundNameIsDeclaredType = (sourceFile: ts.SourceFile): boolean =>
+  sourceFile.statements.some(
+    (st) =>
+      declaresType(st) &&
+      st.name !== undefined &&
+      ts.isIdentifier(st.name) &&
+      boundTypeArgument(st.name.text) !== undefined,
+  );
+
 function fitsWritten(
   actual: ShaderType,
   bound: ts.TypeNode,
@@ -118,6 +133,7 @@ function fitsWritten(
       );
     }
   }
+  if (bound.typeArguments !== undefined && boundNameIsDeclaredType(sourceFile)) return 'unknown';
   const type = mapTsTypeToShaderType(bound, sourceFile, []);
   return type === undefined || holdsOneOf(type) ? 'unknown' : fitsType(actual, type, sourceFile);
 }

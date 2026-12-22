@@ -196,6 +196,15 @@ describe('a type argument fits the constraint of its type parameter (issue 2434,
       ),
     ],
   ];
+  it('takes an array of an alias whose target a type parameter of the function shadows', () => {
+    bothTake(
+      program(
+        'const a: array<vec2, 2> = [vec2(x, x), vec2(x, x)];\nreturn g(x, a);',
+        'type V = vec2;\ntype B = V;\nfunction g<V, T extends array<B, 2>>(v: V, u: T): f32 { return 1.; }',
+      ),
+    );
+  });
+
   it('names an object literal as one', () => {
     bothRefuse(
       program(
