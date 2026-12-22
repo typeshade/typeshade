@@ -164,6 +164,17 @@ function collisionSet(m: ModuleDecl, t: SpellTarget): Set<string> {
 
 /** The plan of one target. Each kind is allocated once per distinct authored name, in the order
  *  of section 2.3, so the numbering is deterministic. */
+const namesKeptBesideFunctions = (m: ModuleDecl): ReadonlySet<string> =>
+  new Set(
+    [
+      m.consts,
+      m.vars ?? [],
+      m.overrides ?? [],
+      m.structs,
+      m.bindings.filter((b) => b.owner === 'host'),
+    ].flatMap((declared) => declared.map((d) => d.name)),
+  );
+
 function planTarget(m: ModuleDecl, t: SpellTarget): TargetSpellings {
   const taken = collisionSet(m, t);
   const predeclared = predeclaredFunctionNames(t);
@@ -193,8 +204,13 @@ function planTarget(m: ModuleDecl, t: SpellTarget): TargetSpellings {
   const entries = m.funcs.filter((f) => stageOf(f) !== undefined).map((f) => f.name);
   const nonHostStructs = m.structs.filter((s) => !hostStructs.has(s.name));
 
-  // Helper functions: a name the target cannot spell or predeclares.
-  const funcs = allocate(helpers, hidesPredeclared, hidesPredeclared);
+  // Helper functions: a name the target cannot spell or predeclares, or a declaration that keeps it.
+  const keptNames = namesKeptBesideFunctions(m);
+  const funcs = allocate(
+    helpers,
+    (name) => hidesPredeclared(name) || keptNames.has(name),
+    hidesPredeclared,
+  );
   const predeclaredHere = t === 'wgsl' ? WGSL_PREDECLARED : GLSL_ES300_BUILTIN_FUNCTIONS;
   const shadowed = (name: string): boolean =>
     unspell(name) || writerOwned(name) || predeclaredHere.has(name);
