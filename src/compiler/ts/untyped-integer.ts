@@ -4,9 +4,14 @@ import ts from 'typescript';
 import type { Expr } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import { abstractLiteralOf, abstractTreeOf } from './abstract-const.js';
+import {
+  besideOverriddenStatic,
+  readsOverriddenStatic,
+} from './abstract-const/overridden-static.js';
 import { operatorValue } from './abstract-const/operator-value.js';
 import { writeRules, type Binding } from './binding-model.js';
 import { fitsTarget } from './int-range.js';
+import { namedReadsHeld } from './named-read.js';
 import { logicalTypeKey as typeKey } from './optional.js';
 import { stripParens } from './select-arms.js';
 
@@ -88,6 +93,7 @@ export function untypedIntegerOf(expr: Folded, node: ts.Expression): number | un
   if (read !== undefined) return read;
   const inner = stripParens(node);
   const written = abstractTreeOf(inner);
+  if (written !== undefined && readsOverriddenStatic(inner)) return undefined;
   const value =
     written !== undefined
       ? written.integerWritten
@@ -118,11 +124,22 @@ function isShiftOperand(node: ts.Expression): boolean {
 }
 
 export function untypedIntegerAt(expr: Expr, node: ts.Expression, peer: ShaderType): Expr {
-  if (typeKey(expr.type) !== 'i32' || typeKey(peer) !== 'u32' || isShiftOperand(node)) {
+  if (
+    namedReadsHeld() ||
+    typeKey(expr.type) !== 'i32' ||
+    typeKey(peer) !== 'u32' ||
+    isShiftOperand(node)
+  ) {
     return expr;
   }
   const value = untypedIntegerOf(expr, node);
-  return value !== undefined && fitsTarget(value, expr.type) && fitsTarget(value, peer)
+  return value !== undefined &&
+    fitsTarget(value, expr.type) &&
+    fitsTarget(value, peer) &&
+    !besideOverriddenStatic(node)
     ? { op: 'lit', type: peer, value }
     : expr;
 }
+
+export const isUntypedArm = (arm: Expr, node: ts.Expression): boolean =>
+  !namedReadsHeld() && untypedIntegerOf(arm, node) !== undefined;

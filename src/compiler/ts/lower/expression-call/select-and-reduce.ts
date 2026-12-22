@@ -7,7 +7,7 @@ import { boolT } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../../context.js';
 import { REMOVED_FOLDS } from '../../removed-names.js';
-import { retargetIntLit } from '../../lit-coerce.js';
+import { retargetArmsTogether } from '../beside-peer.js';
 import { TS_CODES } from '../../codes.js';
 import { markOrderedSelect } from '../../sequence/ordered-select.js';
 import { pushDiag } from '../push-diag.js';
@@ -113,8 +113,8 @@ export function lowerSelectCall(
     );
     return undefined;
   }
-  ifFalse = retargetIntLit(ifFalse, node.arguments[0]!, ifTrue.type);
-  ifTrue = retargetIntLit(ifTrue, node.arguments[1]!, ifFalse.type);
+  const nodes = { whenTrue: node.arguments[1]!, whenFalse: node.arguments[0]! };
+  [ifTrue, ifFalse] = retargetArmsTogether(ifTrue, ifFalse, nodes, 'whenFalse');
   if (typeKey(ifTrue.type) !== typeKey(ifFalse.type)) {
     pushDiag(
       diagnostics,

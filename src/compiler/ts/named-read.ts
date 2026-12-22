@@ -8,3 +8,17 @@ export type QuotientAt = (
   declared: boolean,
   named: boolean,
 ) => Expr | undefined;
+
+let held = false;
+
+export const namedReadsHeld = (): boolean => held;
+
+export function holdingNamedReads<T>(run: () => T): T {
+  const outer = held;
+  held = true;
+  try {
+    return run();
+  } finally {
+    held = outer;
+  }
+}

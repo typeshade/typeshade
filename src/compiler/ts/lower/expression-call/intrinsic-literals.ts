@@ -1,6 +1,7 @@
 import ts from 'typescript';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import { f32T, i32T, isF64, u32T, type ShaderType } from '../../../../core/ir/types.js';
+import { lacksDeclaredKind } from '../beside-peer.js';
 import { isAbstractRead } from '../../abstract-const.js';
 import {
   isIntegerLiteralTree,
@@ -45,6 +46,7 @@ function typedPeerIndex(
       fixed[i] === undefined &&
       args[i] !== undefined &&
       typeKey(literalPeerType(args[i]!.type)) === 'u32' &&
+      !lacksDeclaredKind(args[i]) &&
       untypedIntegerOf(args[i], a) === undefined,
   );
   return unsigned < 0 ? first : unsigned;

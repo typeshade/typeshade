@@ -51,7 +51,7 @@ export function staticFieldRead(
   written: string,
   scope: LoweringScope,
   sourceFile: ts.SourceFile,
-): { binding: Binding; declaredOn: string } | undefined {
+): { binding: Binding; declaredOn: string; overridden?: true } | undefined {
   const own = staticFieldBinding(owner, written, scope, sourceFile);
   if (own !== undefined) return { binding: own, declaredOn: owner };
   if (isPrivateName(written)) return undefined;
@@ -60,7 +60,9 @@ export function staticFieldRead(
     const b = staticFieldBinding(holder, written, scope, sourceFile);
     if (b === undefined) continue;
     const getter = memberFunctionOf(owner, written, 'get', scope)?.cf.kind === 'static';
-    return { binding: getter ? { ...b, untypedInteger: undefined } : b, declaredOn: holder };
+    return getter
+      ? { binding: { ...b, untypedInteger: undefined }, declaredOn: holder, overridden: true }
+      : { binding: b, declaredOn: holder };
   }
   return undefined;
 }

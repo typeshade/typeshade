@@ -25,7 +25,7 @@ import { outOfRangeInArithmetic } from './out-of-range-arithmetic.js';
 import { fitsTarget, intLiteralRangeMessage, isIntScalar } from './int-range.js';
 import { retargetF64DeclaredLit } from './written-literal.js';
 import { retargetWrittenIntLit } from './retarget-written-int-lit.js';
-import { untypedIntegerAt, untypedIntegerOf } from './untyped-integer.js';
+import { isUntypedArm, untypedIntegerAt } from './untyped-integer.js';
 export {
   fitsTarget,
   foldNumericLit,
@@ -498,7 +498,7 @@ function armTakesPeer(arm: Expr, node: ts.Expression): boolean {
     arm.op === 'select' ||
     isKindlessBitwise(arm) ||
     abstractLiteralOf(arm) !== undefined ||
-    untypedIntegerOf(arm, node) !== undefined ||
+    isUntypedArm(arm, node) ||
     isIntegerLiteralTree(stripParens(node), true)
   );
 }

@@ -346,6 +346,48 @@ describe('what stays refused', () => {
   });
 });
 
+describe('a quotient whose divisor is zero', () => {
+  const head = `enum F { A = 1, C = 7, Z = 0 } class G { static E = F.C; static Z = F.Z; }
+const S = 5 | 2; const Z0 = 1 & 2;`;
+
+  it.each([
+    ['u32(S / Z0)', 'select(u32(S), 0u, (Z0 == 0))', 0],
+    ['u32(S / F.Z)', 'select(u32(S), 0u, (F_Z == 0))', 0],
+    ['u32(G.E / G.Z)', 'select(u32(G_E), 0u, (G_Z == 0))', 0],
+    ['u32((5 | 2) / Z0)', 'select(7u, 0u, (Z0 == 0))', 0],
+    ['u32((S + 1) / Z0)', 'select(u32((S + 1)), 0u, (Z0 == 0))', 0],
+    ['u32((w > 3 ? S : 1) / Z0)', 'select(u32(select(1, S, (w > 3u))), 0u, (Z0 == 0))', 0],
+    ['u32(S / 0)', 'u32(S)', 7],
+    ['u32(G.E / 2)', 'u32((G_E / 2))', 3],
+    ['u32((w > 3 ? S : 1) / 2)', 'u32((select(1, S, (w > 3u)) / 2))', 3],
+  ] as const)('%s keeps its text and its value', (expression, wgsl, value) => {
+    const taken = bothTake(unit(head, `return ${expression};`));
+    expect(taken.result.wgsl).toContain(`return vec4<f32>(f32(${wgsl}));`);
+    expect(taken.result.eval('t', [9])).toBe(value);
+  });
+
+  it.each([
+    ['return S / Z0;', 'vec4<f32>(0.0)', 0],
+    ['return S / F.Z;', 'vec4<f32>(0.0)', 0],
+    ['return G.E / G.Z;', 'vec4<f32>(0.0)', 0],
+    ['const r: T = S / Z0; return r;', 'vec4<f32>(0.0)', 0],
+    ['const s = S; return s / Z0;', 'vec4<f32>(0.0)', 0],
+    ['return (w > 3 ? S : 1) / Z0;', 'vec4<f32>(0.0)', 0],
+    ['return S / (w > 3 ? Z0 : 1);', 'select((7u / _i1_a1), 0u, (_i1_a1 == 0u))', 0],
+    ['return S / 0;', 'vec4<f32>(f32(7u))', 7],
+    ['return w / Z0;', 'vec4<f32>(f32(w))', 9],
+    ['return w % Z0;', 'vec4<f32>(f32(0u))', 0],
+    ['return S / 2;', 'vec4<f32>(3.0)', 3],
+  ] as const)('%s in a u32 place has the value of its i32 twin', (body, wgsl, value) => {
+    const [u32, i32] = (['u32', 'i32'] as const).map((type) =>
+      bothTake(unit(head, body.replace('T', type), `w: ${type}`, type)),
+    );
+    expect(u32!.result.wgsl).toContain(`${wgsl};`);
+    expect(u32!.result.eval('t', [9])).toBe(value);
+    expect(i32!.result.eval('t', [9])).toBe(value);
+  });
+});
+
 describe('a body that is lowered once for each class', () => {
   const inherits = (member: string, more = ''): string =>
     `class G { static V = 1 << 3; static r(w: u32): u32 { return w & this.V; } }
@@ -368,6 +410,58 @@ class K extends G { ${member} ${more} }`;
       'TS8003',
       mismatch('bitwise', 'u32', 'i32'),
     );
+  });
+
+  const plain = (body: string, member: string): string =>
+    `${FLAGS} class G { static V = 1; static r(w: u32): u32 { ${body} } }
+class K extends G { ${member} }`;
+
+  it.each([
+    ['return w + (F.A | this.V);', '+'],
+    ['return w + (F.A | this.V * 2);', '+'],
+    ['return w + (this.V * 2 + F.A);', '+'],
+    ['const k = this.V; return w + (F.A | k);', '+'],
+    ['const k = this.V; const m = k + 1; return w + (F.A | m);', '+'],
+    ['const k: u32 = F.A | this.V; return w + k;', 'let/const k'],
+    ['return w + F.C / this.V;', '+'],
+  ])('refuses an integer literal of the class that a getter replaces: %s', (body, operator) => {
+    for (const getter of ['static get V(): i32 { return 6; }', 'static get V() { return 6; }']) {
+      bothRefuse(
+        unit(plain(body, getter), 'return K.r(w);'),
+        'TS8003',
+        mismatch(operator, 'u32', 'i32'),
+      );
+    }
+  });
+
+  it('refuses a local constant of a literal that a declared i32 replaces', () => {
+    bothRefuse(
+      unit(
+        plain('const k = this.V; return w + (F.A | k);', 'static V: i32 = 6;'),
+        'return K.r(w);',
+      ),
+      'TS8003',
+      mismatch('+', 'u32', 'i32'),
+    );
+  });
+
+  it('reads the literal that another literal replaces', () => {
+    for (const [body, value] of [
+      ['return w + (F.A | this.V);', 1007],
+      ['const k = this.V; return w + (F.A | k * 2);', 3013],
+    ] as const) {
+      const head = plain(body, 'static V = 6;');
+      const taken = bothTake(unit(head, 'return G.r(w) * 1000 + K.r(w);'));
+      expect(taken.result.eval('t', [0]), body).toBe(value);
+    }
+  });
+
+  it('keeps the i32 of an enum member beside a declared u32 that replaces a literal', () => {
+    const head = `${FLAGS} class G { static V = 1; static r(n: i32): i32 { return n + (F.A | this.V * 2); } }
+class K extends G { static V: u32 = 6; }`;
+    const taken = bothTake(unit(head, 'return K.r(n);', 'n: i32', 'i32'));
+    expect(taken.result.wgsl).toContain('(n + (F_A | 12))');
+    expect(taken.result.eval('t', [0])).toBe(13);
   });
 
   it('refuses a negative constant of the class', () => {
@@ -415,6 +509,24 @@ describe('what compiled before keeps its type and its text', () => {
     const taken = bothTake(unit(head, `return ${expression};`, 'n: i32', 'i32'));
     expect(taken.result.wgsl).toContain(wgsl);
     expect(taken.result.eval('t', [n])).toBe(value);
+  });
+
+  it.each([
+    ['S & (0xffffffff | 0)', '(S & -1)', 7],
+    ['(0xffffffff | 0) + F.C', '(-1 + F_C)', 6],
+    ['S % (0xffffffff | 0)', '(S % -1)', 0],
+    ['S / (0xffffffff | 0)', 'return -7;', -7],
+    ['i32(n > 1 ? S : 0xffffffff | 0)', 'select(-1, S, (n > 1))', 7],
+    ['i32(select(S, 0xffffffff | 0, n > 1))', 'select(S, -1, (n > 1))', -1],
+    ['min(F.C, n > 1 ? 0xffffffff | 0 : 1)', 'min(F_C, select(1, -1, (n > 1)))', -1],
+  ] as const)('%s beside a literal past an i32 is an i32', (expression, wgsl, value) => {
+    const source = `"use typeshade";
+${FLAGS} const S = 5 | 2;
+export function t(n: i32): i32 { return ${expression}; }
+`;
+    const taken = bothTake(source);
+    expect(taken.result.wgsl).toContain(wgsl);
+    expect(taken.result.eval('t', [9])).toBe(value);
   });
 
   it('a shift by a u32 keeps the i32 of its left operand', () => {

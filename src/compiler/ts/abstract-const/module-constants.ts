@@ -1,5 +1,6 @@
 import type ts from 'typescript';
 import type { Binding } from '../binding-model.js';
+import { resetOverriddenStatics } from './overridden-static.js';
 
 type ModuleConstant = Pick<Binding, 'abstract' | 'untypedInteger'>;
 
@@ -25,4 +26,5 @@ export function moduleConstant(
 
 export function resetModuleConstants(sourceFile: ts.SourceFile): void {
   constantsOf.delete(sourceFile);
+  resetOverriddenStatics(sourceFile);
 }

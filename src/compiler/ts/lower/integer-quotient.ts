@@ -29,8 +29,11 @@ import {
 import type { QuotientAt } from '../named-read.js';
 import { wrapChosenF32 } from './wrapped-float-conversion.js';
 
-function guardZero(div: Expr & { op: 'binop' }): Expr {
-  if (div.b.op === 'lit') return div;
+function guardZero(div: Expr & { op: 'binop' }, writtenDivisor: Expr): Expr {
+  if (writtenDivisor.op === 'lit') return div;
+  if (div.b.op === 'lit') {
+    return div.b.value === 0 ? { op: 'lit', type: div.type, value: 0 } : div;
+  }
   return optionalHelper('div0', [div.a, div.b], ([a, b]) => ({
     op: 'select',
     type: div.type,
@@ -142,12 +145,12 @@ export function integerQuotientIn(
   }
   noteWrittenDivisionRead(site.node, site.sourceFile, declared ? 'read' : u32 ? 'u32' : 'i32');
   const div = { op: 'binop', type: target, bop: '/', a, b } as const;
-  return declared ? guardZero(div) : div;
+  return declared ? guardZero(div, right) : div;
 }
 
 export function integerConversionArg(arg: Expr, target: ShaderType): Expr {
   if (isIntegerQuotient(arg)) {
-    const own = integerQuotientAt(arg, target, true);
+    const own = integerQuotientAt(arg, target, true, false);
     if (own !== undefined) return own;
     return integerQuotientAt(arg, typeKey(target) === 'u32' ? i32T : u32T, true) ?? arg;
   }
