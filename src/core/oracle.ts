@@ -3,6 +3,7 @@
 
 import { checkOrThrow, isCheckCall } from './check-message.js';
 import type { Expr, Stmt, ModuleDecl, StructDecl, ShaderType, FuncDecl } from './ir/index.js';
+import { compoundValue } from './ir/compound-value.js';
 import { validate } from './passes/validate.js';
 import { autoVars } from './passes/opt/index.js';
 import { froundF32 } from './passes/precision.js';
@@ -599,18 +600,9 @@ function execBody(body: readonly Stmt[], env: Map<string, CpuValue>, ctx: Ctx): 
         // rather than shared with the source.
         setLValue(s.target, bindValue(evalExpr(s.expr, env, ctx), s.expr.type), env, ctx);
         break;
-      case 'assignOp': {
-        const cur = evalExpr(s.target, env, ctx);
-        // X-GIS #763 O6 — thread the numeric kind exactly as the binop path does
-        // (oracle.ts binop case): `x >>= y` on an i32 target is an ARITHMETIC
-        // shift; the flag was once applied to one of the two eval sites only.
-        const kind = numKindOf(s.target.type);
-        // No bindValue here, in either backend: applyBin builds its result with `.map()`, so
-        // an aggregate one is always a fresh array and there is nothing to alias. A clone
-        // would be a copy per compound assignment in a hot loop, bought for nothing.
-        setLValue(s.target, applyBin(s.bop, cur, evalExpr(s.expr, env, ctx), kind), env, ctx);
+      case 'assignOp':
+        setLValue(s.target, evalExpr(compoundValue(s), env, ctx), env, ctx);
         break;
-      }
       case 'return':
         return { kind: 'return', value: s.expr ? evalExpr(s.expr, env, ctx) : undefined };
       case 'break':

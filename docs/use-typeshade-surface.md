@@ -6225,6 +6225,11 @@ neither target defines them, and so are the compound spellings `m /= n` and `m %
 carries the product rule above: the result has to land back in the target's own shape, which a
 square right operand does.
 
+On a vector `v`, `v *= m` is `v = v * m`, never `m * v`. It takes a square matrix with as many
+rows as `v` has components, on a name, a swizzle (`q.xz *= m`), a field or an element. Any other
+matrix of the same element type is refused with `TS8003`, `Type mismatch: cannot *= vec3 and
+mat2x3. The product vec3 * mat2x3 is vec2. *= on a vec3 takes a mat3x3.`
+
 **Builtins.** `transpose(m)` on a `matCxR` gives a `matRxC` — a different type unless the
 matrix is square. `determinant(m)` takes a square matrix only, since a non-square one has
 none; asking for it names that.

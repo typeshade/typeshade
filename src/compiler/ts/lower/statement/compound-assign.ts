@@ -43,6 +43,7 @@ import {
   reportIntLitRange,
 } from '../../lit-coerce.js';
 import { lowerExpression } from '../expression.js';
+import { matVecMul } from '../index-select.js';
 import { TS_CODES } from '../../codes.js';
 import { pushDiag } from '../push-diag.js';
 import { lowerLValue } from './lvalue.js';
@@ -238,7 +239,19 @@ function lowerAssignOpTo(
     value = retargetLit(value, right, target.type);
   }
   noteStoredType(undecidedTarget(left, scope, target), value, value.type);
-  if (typeKey(target.type) !== typeKey(value.type)) {
+  if (bop === '*' && isVecByMatrix(target.type, value.type)) {
+    const product = matVecMul(target, value);
+    if (product === undefined || typeKey(product.type) !== typeKey(target.type)) {
+      pushDiag(
+        diagnostics,
+        sourceFile,
+        right,
+        vecMatMismatch(target.type, value.type, product?.type),
+        TS_CODES.TYPE_MISMATCH,
+      );
+      return undefined;
+    }
+  } else if (typeKey(target.type) !== typeKey(value.type)) {
     const broadcast =
       broadcastResultType(target.type, value.type, bop) ??
       f64WidenResultType(target.type, value.type, bop);
@@ -301,6 +314,27 @@ function lowerAssignOpTo(
     return undefined;
   }
   return { s: 'assignOp', target, bop, expr: value };
+}
+
+type VecType = Extract<ShaderType, { kind: 'vec' }>;
+
+const isVecByMatrix = (target: ShaderType, value: ShaderType): target is VecType =>
+  target.kind === 'vec' && value.kind === 'mat' && target.elem === value.elem;
+
+function vecMatMismatch(target: VecType, value: ShaderType, product?: ShaderType): string {
+  const vec = authorTypeText(target);
+  const mat = authorTypeText(value);
+  const square = authorTypeText({
+    kind: 'mat',
+    cols: target.n,
+    rows: target.n,
+    elem: 'f32',
+  });
+  return (
+    `Type mismatch: cannot *= ${vec} and ${mat}. ` +
+    (product === undefined ? '' : `The product ${vec} * ${mat} is ${authorTypeText(product)}. `) +
+    `*= on a ${vec} takes a ${square}.`
+  );
 }
 
 function isNumericScalar(t: ShaderType): boolean {
