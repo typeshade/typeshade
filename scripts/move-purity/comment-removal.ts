@@ -1,6 +1,6 @@
-import { SyntaxKind } from 'typescript/ast';
 import { parseSourceFile } from '../../src/compiler/ts/program/source-file.js';
 import { classifyComments, isAllowedText } from '../comment-policy.js';
+import { kindName } from './accepted-kinds.js';
 import { fileComments } from './comments.js';
 import { finding, type Finding } from './finding.js';
 import { isProtectedComment } from './protected-comments.js';
@@ -39,7 +39,7 @@ const shown = (text: string): string => text.replace(/\s+/g, ' ').slice(0, FIRST
 const describeItem = (item: SyntaxItem | undefined): string =>
   item === undefined
     ? 'line end of file'
-    : `line ${item.line} ${shown(item.text || SyntaxKind[item.kind]!)}`;
+    : `line ${item.line} ${shown(item.text || kindName(item.kind))}`;
 
 function codeFindings(path: string, base: string, head: string): Finding[] {
   const difference = firstSyntaxDifference(syntaxStream(path, base), syntaxStream(path, head));
