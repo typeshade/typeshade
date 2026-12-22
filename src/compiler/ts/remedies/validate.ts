@@ -39,6 +39,9 @@ export function checkModuleEdits(
 ): void {
   for (const it of all) it.namesNone?.();
   const items = all.filter((it) => it.namesNone === undefined);
+  const unedited = new Set(
+    all.filter((it) => it.namesNone !== undefined).map((it) => it.diagnostic()?.start),
+  );
   if (items.length === 0) return;
   // A module with one refusal whose positions ask one type names no wrap it has not verified:
   // the text names no edit only where refusals conflict (D4 of 2026-11-12).
@@ -74,6 +77,7 @@ export function checkModuleEdits(
     }
     const left = new Map(original);
     return compileEditedAll(sourceFile, sorted, projections, check).every((e) => {
+      if (e.at !== undefined && unedited.has(e.at)) return true;
       const typed = e.code === TS_CODES.TYPE_MISMATCH || e.code === TS_CODES.MATH_ARGUMENT;
       if (typed && e.at !== undefined && regions.some(([a, b]) => e.at! >= a && e.at! < b)) {
         return false;
@@ -99,7 +103,7 @@ export function checkModuleEdits(
   }
   if (named === undefined) return;
   // The refusals as they now stand (naming an edit replaced some) stay.
-  for (const it of items) {
+  for (const it of all) {
     const d = it.diagnostic();
     if (d !== undefined) own.add(d);
   }
