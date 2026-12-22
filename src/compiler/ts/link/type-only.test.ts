@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'bun:test';
 import { checkDocuments } from '../../../language-service/check.js';
-import { bothRefuse, bothTake, type BothHalvesOptions } from '../../../testing/both-halves.js';
+import {
+  bothHalves,
+  bothRefuse,
+  bothTake,
+  type BothHalvesOptions,
+} from '../../../testing/both-halves.js';
 import { compile } from '../compile.js';
 
 const USE = '"use typeshade";\n';
@@ -161,6 +166,16 @@ export function f(x: f32): f32 { return x * (k.b + k.a); }
         byImport('g', '{ g }'),
       ),
     ).toEqual(['g']);
+  });
+
+  it('keeps another mistake that starts at the name', () => {
+    const source = `${USE}import type { N } from "./lib.shade.ts";\n${fn('return x * N.zzz;')}`;
+    const { diagnostics } = compile(source, { fileName: MAIN, readDocument });
+    expect(diagnostics.map((d) => source.slice(d.start, d.start + d.length))).toEqual([
+      'N',
+      'N.zzz',
+    ]);
+    expect(bothHalves(source, options).editor).toHaveLength(2);
   });
 
   it('takes a local or a parameter of the name', () => {

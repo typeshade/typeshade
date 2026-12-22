@@ -36,6 +36,7 @@ export interface LinkedProgram {
 }
 
 export interface SilencedUse {
+  readonly nameOnly?: true;
   readonly file: string;
   readonly start: number;
   readonly end: number;

@@ -76,6 +76,7 @@ import {
 } from './diagnostic.js';
 import { collectEnables } from './enables.js';
 import { hasModuleReference, linkProgram } from './link.js';
+import { isSilenced } from './link/silenced.js';
 import type { ImportHooks, LinkedProgram } from './link/types.js';
 import type { ProgramCompile, ProgramOptions } from './source-file/program-types.js';
 import { normalizeSourcePath, resolveSpecifierFile } from './specifier.js';
@@ -553,12 +554,7 @@ function compileLinked(
       m !== undefined &&
       d.code !== undefined &&
       UNKNOWN_NAME_CODES.has(d.code) &&
-      linked.silenced.some(
-        (u) =>
-          u.file === m.file.name &&
-          (u.start === start ||
-            (u.start >= start && u.end <= end && d.message.includes(`"${u.name}"`))),
-      )
+      isSilenced(linked.silenced, m, d.message)
     ) {
       return undefined;
     }

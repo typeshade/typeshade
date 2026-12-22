@@ -429,8 +429,9 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
   };
 
   const silenced: SilencedUse[] = [];
-  const silence = (f: ProgramFile, id: ts.Identifier): void => {
-    silenced.push({ file: f.name, start: id.getStart(f.sf), end: id.getEnd(), name: id.text });
+  const silence = (f: ProgramFile, id: ts.Identifier, only?: { nameOnly: true }): void => {
+    const start = id.getStart(f.sf);
+    silenced.push({ file: f.name, start, end: id.getEnd(), name: id.text, ...only });
   };
   const deadAliases = new Set<ts.Symbol>();
   for (const f of order) {
@@ -721,7 +722,7 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
   for (const { file, id, at, refusal } of typeOnlyReads) {
     if (at !== undefined && !kept.has(at)) continue;
     diagnostics.push(refusal);
-    silence(file, id);
+    silence(file, id, { nameOnly: true });
   }
   const keptFiles = new Set<ProgramFile>();
   for (const u of kept) keptFiles.add(u.file);
