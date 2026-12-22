@@ -336,21 +336,24 @@ export function f(): f32 {
   return acc + K + HALF + UP.x
 }`;
 
-  it('carries the call as its expression, on every kind of constant', () => {
+  it('carries the call as its expression where every target computes the same value', () => {
     const consts = constsOf(SRC);
     expect(consts.map((c) => c.name)).toEqual(['K', 'HALF', 'N', 'UP']);
-    for (const c of consts) expect(c.valueExpr).toBeDefined();
-    expect(consts[0]!.valueExpr).toMatchObject({ op: 'call', fn: 'sin' });
+    expect(consts.map((c) => c.valueExpr !== undefined)).toEqual([false, false, true, true]);
+    expect(consts[2]!.valueExpr).toMatchObject({ op: 'call', fn: 'max' });
+    expect(consts[0]).toMatchObject({ wgslValue: Math.sin(1), cpuValue: Math.sin(1) });
   });
 
-  it('emits the call on both targets, and the GPU computes it', () => {
+  it('emits the one value of a scalar on both targets, and the call of a vector', () => {
     const r = compile(`"use typeshade";\n${SRC}`);
     expect(r.diagnostics).toEqual([]);
-    expect(r.wgsl).toContain('const K: f32 = sin(1.0);');
-    expect(r.wgsl).toContain('const HALF: f32 = ((sin(1.0) * 0.5) + cos(0.0));');
+    expect(r.wgsl).toContain('const K: f32 = 0.8414709848078965;');
+    expect(r.wgsl).toContain('const HALF: f32 = 1.4207354924039484;');
     expect(r.wgsl).toContain('const N: i32 = max(4, 8);');
     expect(r.wgsl).toContain('const UP: vec3<f32> = normalize(vec3<f32>(1.0, 1.0, 0.0));');
-    expect(r.glsl?.fragment ?? r.glsl?.vertex ?? '').toContain('const float K = sin(1.0);');
+    expect(r.glsl?.fragment ?? r.glsl?.vertex ?? '').toContain(
+      'const float K = 0.8414709848078965;',
+    );
   });
 
   it('knows the value, so an integer one bounds a loop and the oracle agrees', () => {
@@ -371,11 +374,11 @@ export function f(): f32 {
     );
   });
 
-  it('does not fold a transcendental into a JavaScript value', () => {
+  it('folds a transcendental to the value that the front end reads (#2787, Rule 6.3)', () => {
     const r = compile(
       '"use typeshade";\nconst K: f32 = sin(1.)\nexport function f(): f32 { return K }',
     );
-    expect(r.wgsl).not.toContain('0.8414709848078965');
-    expect(r.wgsl).toContain('sin(1.0)');
+    expect(r.wgsl).toContain('const K: f32 = 0.8414709848078965;');
+    expect(r.wgsl).not.toContain('sin(1.0)');
   });
 });

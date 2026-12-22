@@ -1,8 +1,8 @@
 // Implements: Rule 6.3, Rule 7.4 (docs/language-design.md; traced in reqs/).
 
-import { exportedConstant } from './abstract-const.js';
 import {
   abstractConstFor,
+  exportedConstant,
   hasNoWrittenType,
   noteIntegerRead,
   recordModuleAbstractConst,
@@ -10,6 +10,7 @@ import {
 import { logicalTypeKey as typeKey } from './optional.js';
 import ts from 'typescript';
 import { isValueExprType } from './module-const/value-expr-type.js';
+import { sameOnEveryTarget } from './module-const/same-on-every-target.js';
 import { isStageCall } from './stage-call.js';
 import type { ConstDecl, Expr, StructDecl } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';
@@ -23,8 +24,7 @@ import {
   sameFile,
   writtenText,
 } from './context.js';
-import type { DeclaredSymbolSink } from './symbols.js';
-import { captureExpressionRecords } from './symbols.js';
+import { captureExpressionRecords, type DeclaredSymbolSink } from './symbols.js';
 import { captureValueTypes } from './lower/optional-values/value-types.js';
 import { mapTsTypeToShaderType } from './type-map.js';
 import { refuseOptionalAt } from './optional.js';
@@ -685,7 +685,7 @@ function lowerOne(
     ...(abstract !== undefined ? { abstract } : {}),
   });
   scope.recordDeclaration(sourceFile, decl.name, { name, kind: 'const', type });
-  return called
+  return called && sameOnEveryTarget(init, scope)
     ? { name, type, wgslValue: value, cpuValue: value, valueExpr: init }
     : { name, type, wgslValue: value, cpuValue: value };
 }
