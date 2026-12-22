@@ -3,6 +3,7 @@
 import ts from 'typescript';
 import type { ShaderType } from '../../core/ir/types.js';
 import { fileFunctionNamed } from './file-function.js';
+import { localFunctionNamed, resultTypeOfParameter } from './local-function.js';
 import { optionalInner } from './optional.js';
 import { declarationOf } from './lower/closures.js';
 import { isArrayConstructorExpression } from './lower/array-constructor/form.js';
@@ -76,13 +77,14 @@ export function newObject(e: ts.Expression, reader: Reader): boolean {
   if (callee.name.text === 'map' && callsArrayMethod(callee, reader)) {
     const t = reader.lowered?.(x);
     if (t?.kind === 'array') return !isObjectType(t.elem);
-    const f = x.arguments[0] === undefined ? undefined : bare(x.arguments[0]);
+    const given = x.arguments[0] === undefined ? undefined : bare(x.arguments[0]);
+    const f = (given && ts.isIdentifier(given) ? localFunctionNamed(given) : undefined) ?? given;
     if (f !== undefined && (ts.isArrowFunction(f) || ts.isFunctionExpression(f))) {
       if (f.type !== undefined) return !writesAnObject(f.type, sf);
       return !ts.isBlock(f.body) && !reader.isObject(f.body);
     }
-    const g = f === undefined ? undefined : fileFunctionNamed(f);
-    if (g?.type !== undefined) return !writesAnObject(g.type, sf);
+    const result = given === undefined ? undefined : resultTypeOf(f, given);
+    if (result !== undefined) return !writesAnObject(result, sf);
   }
   if (staticFactory(callee, 'method', reader)) return true;
   const methods = membersNamed(callee.name.text, sf).filter(ts.isMethodDeclaration);
@@ -91,6 +93,14 @@ export function newObject(e: ts.Expression, reader: Reader): boolean {
     methods.length === membersNamed(callee.name.text, sf).length &&
     methods.every((m) => m.body !== undefined && returnsThis(m.body)) &&
     newObject(callee.expression, reader)
+  );
+}
+
+function resultTypeOf(f: ts.Node | undefined, given: ts.Expression): ts.TypeNode | undefined {
+  if (f !== undefined && ts.isFunctionDeclaration(f)) return f.type;
+  return (
+    fileFunctionNamed(given)?.type ??
+    (ts.isIdentifier(given) ? resultTypeOfParameter(given) : undefined)
   );
 }
 

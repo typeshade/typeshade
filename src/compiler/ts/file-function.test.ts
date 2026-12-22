@@ -11,7 +11,10 @@ const program = (body: string): string => `"use typeshade";\n${body}\n`;
 
 function typescriptValue(source: string): number {
   const js = ts.transpileModule(source, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2022,
+    },
   }).outputText;
   const exports: Record<string, () => number> = {};
   const vec2 = (x: number, y: number): { x: number; y: number } => ({ x, y });
@@ -46,6 +49,27 @@ const mapped = (type: string, g: string): string =>
   `export function f(): f32 { ${MAPPED.replaceAll('P', type)} }`;
 
 const refused: readonly (readonly [string, string, string, string])[] = [
+  [
+    'the objects that map takes from a parameter that hides a function of the file',
+    `${P}\nfunction g(p: P): f32 { return p.x; }\n` +
+      'function m(ps: array<P, 2>, g: (p: P) => P): array<P, 2> { return ps.map(g); }\n' +
+      'export function f(): f32 { const h = (p: P): P => p; ' +
+      `${MAPPED.replace('m(ps)', 'm(ps, h)')} }`,
+    'TS8099',
+    calledObject('m(ps, h)'),
+  ],
+  [
+    'a function of a switch clause that makes its value, which is no function of the file',
+    `export function f(): f32 { switch (i32(1.)) { default: ${NEW} ${VECTOR} } }`,
+    'TS8005',
+    COMPONENT,
+  ],
+  [
+    'an object of a local function that makes it, which is no function of the file (rule 3)',
+    `${P}\nexport function f(): f32 { function mk(p: P): P { return new P(); } ${OBJECT} }`,
+    'TS8099',
+    calledObject('mk(v)'),
+  ],
   [
     'a function that gives back a module variable',
     'let m: vec2 = vec2(1., 2.);\nfunction cap(): vec2 { return m; }\n' +
@@ -167,6 +191,20 @@ const refused: readonly (readonly [string, string, string, string])[] = [
     calledObject('mk(v)'),
   ],
   [
+    'an object from a local function that gives back what another local function picks',
+    `${P}\nexport function f(): f32 { function mk(p: P): P { return p; } ` +
+      'const k = (p: P): P => mk(p); const v = new P(); const a = k(v); a.x = 5.; return a.x + v.x; }',
+    'TS8099',
+    calledObject('k(v)'),
+  ],
+  [
+    'an object from a parameter that hides a local function',
+    `${P}\nexport function f(): f32 { function mk(p: P): P { return new P(); } ` +
+      `const n = (mk: (p: P) => P): f32 => { ${OBJECT} }; return n((p) => p); }`,
+    'TS8099',
+    calledObject('mk(v)'),
+  ],
+  [
     'an object that a function of the namespace picks',
     inside(
       `${P}\nnamespace N { function pick(p: P, q: P): P { return p.x > 0. ? p : q; } ` +
@@ -178,7 +216,34 @@ const refused: readonly (readonly [string, string, string, string])[] = [
   ],
 ];
 
+const NUMBERS =
+  'const ps: array<P, 2> = [new P(), new P()]; const a = m(ps); a[0] = 5.; return a[0] + ps[0].x;';
+
 const taken: readonly (readonly [string, string])[] = [
+  [
+    'the vectors that map takes from a local function, which are values (OD-5)',
+    'function m(ps: array<vec2, 2>): array<vec2, 2> { const g = (p: vec2): vec2 => p; ' +
+      'return ps.map(g); }\nexport function f(): f32 { ' +
+      'const ps: array<vec2, 2> = [vec2(1., 2.), vec2(3., 4.)]; const a = m(ps); ' +
+      'a[0] = vec2(5., 6.); return a[0].x + ps[0].x; }',
+  ],
+  [
+    'the numbers that map takes from a local function that hides one of the file',
+    `${P}\nfunction g(p: P): P { return p; }\nfunction m(ps: array<P, 2>): array<f32, 2> { ` +
+      `const g = (p: P): f32 => p.x + 1.; return ps.map(g); }\nexport function f(): f32 { ${NUMBERS} }`,
+  ],
+  [
+    'the numbers that map takes from a parameter that hides a function of the file',
+    `${P}\nfunction g(p: P): P { return p; }\n` +
+      'function m(ps: array<P, 2>, g: (p: P) => f32): array<f32, 2> { return ps.map(g); }\n' +
+      `export function f(): f32 { ${NUMBERS.replace('m(ps)', 'm(ps, (p) => p.x + 1.)')} }`,
+  ],
+  [
+    'the numbers that map takes from a parameter with a named type that hides a function of the file',
+    `${P}\ntype G = (p: P) => f32;\nfunction g(p: P): P { return p; }\n` +
+      'function m(ps: array<P, 2>, g: G): array<f32, 2> { return ps.map(g); }\n' +
+      `export function f(): f32 { ${NUMBERS.replace('m(ps)', 'm(ps, (p) => p.x + 1.)')} }`,
+  ],
   [
     'a function of the namespace that makes its value',
     inside(`namespace N { ${NEW} export function f(): f32 { ${VECTOR} } }`),
