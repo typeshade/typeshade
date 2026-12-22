@@ -1,6 +1,6 @@
 // Implements: Rule 8.18 (docs/language-design.md; traced in reqs/).
 import { SyntaxKind } from 'typescript/ast';
-import type { CallExpression, Expression, Node, SourceFile } from 'typescript/ast';
+import type { Expression, Node, SourceFile } from 'typescript/ast';
 import {
   isAwaitExpression,
   isBinaryExpression,
@@ -131,13 +131,13 @@ export function valueOrDefault(
 }
 
 export function refuseShortRestCall(
-  node: CallExpression,
+  node: Node,
+  passed: number,
   decl: FuncDecl,
   leading: number,
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
-  const passed = node.arguments.length;
   const required = requiredParamCount(decl, leading);
   if (passed >= required) return false;
   pushDiag(

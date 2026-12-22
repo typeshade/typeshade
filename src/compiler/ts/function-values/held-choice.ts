@@ -26,6 +26,7 @@ import { lowerHeldCall } from './value.js';
 import { argumentNames, isWritten, unparenthesized, type MadeBody } from './made-function.js';
 import type { HeldCallback } from './held-callback.js';
 import { callWrittenFunction } from './written-call.js';
+import { refuseCopiedPlaces } from './copied-places.js';
 import { retargetIntLit } from '../lit-coerce.js';
 import { logicalTypeKey } from '../optional.js';
 import { refuseLiteralPastPeer } from '../lower/refuse-numeric-mismatch.js';
@@ -177,6 +178,9 @@ function leafValue(leaf: Leaf, names: readonly string[], body: MadeBody): Expr |
   if (decl === undefined) return undefined;
   const leading = captureArguments(decl, name, leaf.node, sourceFile, scope, diagnostics);
   if (leading === undefined) return undefined;
+  if (refuseCopiedPlaces(decl, leading.length, args, leaf.node, name, sourceFile, diagnostics)) {
+    return undefined;
+  }
   return lowerUserCall(leaf.node, decl, sourceFile, scope, diagnostics, {
     leading,
     shown: name,

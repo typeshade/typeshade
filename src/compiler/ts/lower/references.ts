@@ -99,6 +99,24 @@ function bare(e: Expression): Expression {
   return x;
 }
 
+function writesItsParameter(param: FuncDecl['params'][number], shown: string): string {
+  return (
+    `"${shown}" writes its parameter "${param.name}", the caller's object ` +
+    `(${param.name}: ${authorTypeText(param.type)})`
+  );
+}
+
+export function copiedPlaceRefusal(
+  param: FuncDecl['params'][number],
+  shown: string,
+  copy: string,
+): string {
+  return (
+    `${writesItsParameter(param, shown)}, and "${copy}" is a parameter that holds a copy of ` +
+    `its caller's value, which this function cannot hand on as a place. Copy it into a let.`
+  );
+}
+
 export function lowerReferenceArgument(
   arg: Expression,
   param: FuncDecl['params'][number],
@@ -111,9 +129,7 @@ export function lowerReferenceArgument(
     diagnostics.push(makeDiagnostic(sourceFile, node, message, TS_CODES.REFERENCE));
     return undefined;
   };
-  const takes =
-    `"${shown}" writes its parameter "${param.name}", the caller's object ` +
-    `(${param.name}: ${authorTypeText(param.type)})`;
+  const takes = writesItsParameter(param, shown);
   const place = bare(arg);
   if (isIdentifier(place)) {
     const held = scope.resolve(place.text);
@@ -134,11 +150,7 @@ export function lowerReferenceArgument(
     const found = scope.resolve(root.text);
     const b = found === undefined ? undefined : writeRules(found);
     if (b !== undefined && b.reference !== true && b.kind === 'param' && b.space !== 'storage') {
-      return push(
-        place,
-        `${takes}, and "${root.text}" is a parameter that holds a copy of its caller's value, ` +
-          `which this function cannot hand on as a place. Copy it into a let.`,
-      );
+      return push(place, copiedPlaceRefusal(param, shown, root.text));
     }
     if (b !== undefined && !b.mutable && b.toVar !== undefined) b.toVar();
     if (b !== undefined && !b.mutable) {

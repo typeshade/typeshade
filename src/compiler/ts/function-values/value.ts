@@ -22,6 +22,7 @@ import { heldCaptureValues, type HeldCaptures } from './captured.js';
 import { lowerInvokedFunction } from './invoked.js';
 import { lowerPropertyAccess } from '../lower/expression-prop.js';
 import { cellRead } from './cells/registry.js';
+import { refuseCopiedPlaces } from './copied-places.js';
 import {
   functionValueCaptures,
   functionValueMembers,
@@ -102,10 +103,21 @@ export function heldMemberCalls(
       forwardDeclaration(name, functionValueCaptures(sourceFile, structName, name), signature),
   );
   const written = lowered === undefined && isCallExpression(node) ? node : undefined;
-  if (signature.rest !== undefined && written !== undefined) {
+  const passed = lowered?.length ?? written?.arguments.length;
+  if (signature.rest !== undefined && passed !== undefined) {
     for (const [i, decl] of decls.entries()) {
       const captured = (layout.of.get(names[i]!) ?? []).length;
-      if (refuseShortRestCall(written, decl, captured, sourceFile, diagnostics)) return undefined;
+      if (refuseShortRestCall(node, passed, decl, captured, sourceFile, diagnostics)) {
+        return undefined;
+      }
+    }
+  }
+  if (lowered !== undefined) {
+    for (const [i, decl] of decls.entries()) {
+      const captured = (layout.of.get(names[i]!) ?? []).length;
+      if (refuseCopiedPlaces(decl, captured, lowered, node, decl.name, sourceFile, diagnostics)) {
+        return undefined;
+      }
     }
   }
   const takes = decls.map((d, i) => d.params.length - (layout.of.get(names[i]!) ?? []).length);
@@ -138,12 +150,13 @@ export function heldMemberCalls(
       const cell = mine[j]?.cell;
       return cell === undefined ? read : cellRead(cell, read);
     });
+    const own: TsCompilerDiagnostic[] = [];
     const call = lowerUserCall(
       node,
       resultCopyOf(decl, signature.ret, sourceFile) ?? decl,
       sourceFile,
       scope,
-      i === 0 ? diagnostics : [],
+      i === 0 ? diagnostics : own,
       {
         shown: decl.name,
         shape: signature,
@@ -158,7 +171,10 @@ export function heldMemberCalls(
               }),
       },
     );
-    if (call === undefined) return undefined;
+    if (call === undefined) {
+      diagnostics.push(...own);
+      return undefined;
+    }
     calls.push(call);
   }
   return calls;
