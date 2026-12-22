@@ -1,12 +1,12 @@
 import { fn, Let, vec2fT } from '../../ir/index.js';
-import { df64_quickTwoSum, df64_twoProd } from './arithmetic.js';
+import { df64_quickTwoSum, df64_twoProdInRange } from './arithmetic.js';
 import type { Pair, Word } from './pair.js';
 
 export const df64_plusSmallProduct = fn(
   'df64_plusSmallProduct',
   { c: vec2fT, a: vec2fT, b: vec2fT },
   ({ c, a, b }) => {
-    const product = Let(df64_twoProd({ a: a.x, b: b.x }));
+    const product = Let(df64_twoProdInRange({ a: a.x, b: b.x }));
     const low = Let(product.y.add(a.x.mul(b.y).add(a.y.mul(b.x))));
     const sum = Let(df64_quickTwoSum({ a: c.x, b: product.x }));
     return df64_quickTwoSum({ a: sum.x, b: sum.y.add(c.y.add(low)) });

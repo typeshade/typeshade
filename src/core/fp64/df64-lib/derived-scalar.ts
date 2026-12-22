@@ -93,7 +93,8 @@ const SCALAR: Readonly<Record<string, (...args: F64[]) => ReadonlyNode>> = {
   },
   acosh: (x) => {
     const above = Let(x!.sub(1));
-    const root = either(above.lt(PAST_ONE), sqrt(above.mul(above.add(2))), above);
+    const square = either(above.lt(0), above, above.mul(above.add(2)));
+    const root = either(above.lt(PAST_ONE), sqrt(square), above);
     return log1pOfDouble(above.mul(0.5).add(root.mul(0.5)));
   },
   atanh: (x) => {

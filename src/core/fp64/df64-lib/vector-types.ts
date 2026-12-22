@@ -6,10 +6,13 @@ import {
   vec2,
   vec2bT,
   vec2fT,
+  vec2uT,
   vec3bT,
   vec3fT,
+  vec3uT,
   vec4bT,
   vec4fT,
+  vec4uT,
   type Node,
   type ReadonlyNode,
   type ShaderType,
@@ -21,6 +24,7 @@ export type Width = 2 | 3 | 4;
 export const WIDTHS = [2, 3, 4] as const;
 
 export const VEC_F32_T = { 2: vec2fT, 3: vec3fT, 4: vec4fT } as const;
+export const VEC_U32_T = { 2: vec2uT, 3: vec3uT, 4: vec4uT } as const;
 export const VEC_BOOL_T = { 2: vec2bT, 3: vec3bT, 4: vec4bT } as const;
 
 export const pairVecT = (n: Width): ShaderType => structT(`DF64Vec${n}`);

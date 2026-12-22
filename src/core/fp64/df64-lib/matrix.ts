@@ -34,7 +34,7 @@ export const pairMatStruct = (shape: Shape): StructDecl => ({
 
 export function timesVector(shape: Shape): FuncDecl {
   const { cols, rows } = shape;
-  const { twoProd, twoSum } = vectorHelpers(rows);
+  const { twoProdInRange, twoSum } = vectorHelpers(rows);
   const [hi, lo] = (['hi', 'lo'] as const).map(
     (plane) =>
       (v: ReadonlyNode): Pair =>
@@ -46,7 +46,7 @@ export function timesVector(shape: Shape): FuncDecl {
     lanesOf(cols).forEach((c, j) => {
       const column = Let(member(p.m, `c${j}`, pairVecT(rows)));
       const high = Let(laneWord(planeOf(cols, p.v, 'hi'), c));
-      const product = Let(twoProd({ a: hi(column), b: construct(VEC_F32_T[rows], [high]) }));
+      const product = Let(twoProdInRange({ a: hi(column), b: construct(VEC_F32_T[rows], [high]) }));
       const cross = hi(column)
         .mul(laneWord(planeOf(cols, p.v, 'lo'), c))
         .add(lo(column).mul(high));
@@ -60,6 +60,6 @@ export function timesVector(shape: Shape): FuncDecl {
       sum = hi(next);
       low = Let(low.add(lo(next).add(rest)));
     });
-    return planesUnlessPastRange(rows, sum!, twoSum({ a: sum!, b: low! }), sum!);
+    return planesUnlessPastRange(rows, twoSum({ a: sum!, b: low! }), sum!.mul(2.0));
   }).decl;
 }

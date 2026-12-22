@@ -295,11 +295,23 @@ const df64_i_lessPair = fn(
   ({ a, b }) => df64_i_twoSum({ a: a.sub(b.x), b: b.y.neg() }).x,
 );
 
-const df64_i_mul = fn('df64_mul', { a: vec2fT, b: vec2fT }, ({ a, b }) => {
+const df64_i_twoProdInRange = fn('df64_twoProdInRange', { a: f32T, b: f32T }, (p) =>
+  df64_i_twoProd({ a: p.a, b: p.b }),
+);
+
+const df64_i_twoSqrInRange = fn('df64_twoSqrInRange', { a: f32T }, (p) =>
+  df64_i_twoProd({ a: p.a, b: p.a }),
+);
+
+const df64_i_mulInRange = fn('df64_mulInRange', { a: vec2fT, b: vec2fT }, ({ a, b }) => {
   const product = Let(df64_i_twoProd({ a: a.x, b: b.x }));
   const low = product.y.add(a.x.mul(b.y).add(a.y.mul(b.x)));
-  return unlessPastRange(product.x, df64_i_quickTwoSum({ a: product.x, b: low }), product.x);
+  return df64_i_quickTwoSum({ a: product.x, b: low });
 });
+
+const df64_i_mul = fn('df64_mul', { a: vec2fT, b: vec2fT }, ({ a, b }) =>
+  unlessPastRange(df64_i_mulInRange({ a, b }), a.x.mul(b.x).mul(2.0)),
+);
 
 export const DF64_INTEGER_LEAVES: ReadonlyMap<string, FuncDecl> = new Map(
   [
@@ -307,7 +319,10 @@ export const DF64_INTEGER_LEAVES: ReadonlyMap<string, FuncDecl> = new Map(
     df64_i_quickTwoSum,
     df64_i_twoProd,
     df64_i_twoSqr,
+    df64_i_twoProdInRange,
+    df64_i_twoSqrInRange,
     df64_i_lessPair,
+    df64_i_mulInRange,
     df64_i_mul,
   ].map(({ decl }) => [decl.name, decl]),
 );

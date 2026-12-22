@@ -22,7 +22,6 @@
 import {
   fn,
   Let,
-  Var,
   vec2,
   sqrt,
   bitcastU32,
@@ -30,18 +29,11 @@ import {
   f32,
   f32T,
   vec2fT,
-  u32T,
   f64GuardOne,
 } from '../../ir/index.js';
 import type { Pair, Word } from './pair.js';
 import { unlessPastRange } from './past-range.js';
-import {
-  df64_quotientScale,
-  df64_rootScale,
-  df64_splitRounding,
-  rootScaleRoot,
-  rootUnscale,
-} from './range.js';
+import { factorScales, quotientScale, rootScale } from './range.js';
 
 export const one = f64GuardOne() as Word;
 
@@ -60,29 +52,27 @@ export const df64_quickTwoSum = fn('df64_quickTwoSum', { a: f32T, b: f32T }, (p)
 
 // Why: the split keeps the top 12 bits of the significand by a mask, since Dekker's 4097 * a
 // overflows from 2^116. Cut toward zero, no partial product exceeds the product, so none overflows.
-// A small product rounds instead: its partial products then lose less where a device flushes.
 export const SPLIT_MASK = 0xfffff000;
 
-export const df64_split = fn('df64_split', { a: f32T, rounding: u32T }, (p) => {
-  const hi = Let(bitcastF32(bitcastU32(p.a).add(p.rounding).bitAnd(SPLIT_MASK)));
+export const df64_split = fn('df64_split', { a: f32T }, (p) => {
+  const hi = Let(bitcastF32(bitcastU32(p.a).bitAnd(SPLIT_MASK)));
   const lo = Let(p.a.mul(one).sub(hi));
   return vec2(hi, lo);
 });
 
-export const df64_twoProd = fn('df64_twoProd', { a: f32T, b: f32T }, (p) => {
+export const df64_twoProdInRange = fn('df64_twoProdInRange', { a: f32T, b: f32T }, (p) => {
   const prod = Let(p.a.mul(p.b));
-  const rounding = Let(df64_splitRounding({ product: prod }));
-  const aS = Let(df64_split({ a: p.a, rounding }));
-  const bS = Let(df64_split({ a: p.b, rounding }));
+  const aS = Let(df64_split({ a: p.a }));
+  const bS = Let(df64_split({ a: p.b }));
   const e = Let(
     aS.x.mul(bS.x).sub(prod).add(aS.x.mul(bS.y)).add(aS.y.mul(bS.x)).add(aS.y.mul(bS.y)),
   );
   return vec2(prod, e);
 });
 
-export const df64_twoSqr = fn('df64_twoSqr', { a: f32T }, (p) => {
+export const df64_twoSqrInRange = fn('df64_twoSqrInRange', { a: f32T }, (p) => {
   const prod = Let(p.a.mul(p.a));
-  const aS = Let(df64_split({ a: p.a, rounding: df64_splitRounding({ product: prod }) }));
+  const aS = Let(df64_split({ a: p.a }));
   const e = Let(
     aS.x
       .mul(aS.x)
@@ -94,34 +84,55 @@ export const df64_twoSqr = fn('df64_twoSqr', { a: f32T }, (p) => {
   return vec2(prod, e);
 });
 
-export const df64_add = fn('df64_add', { a: vec2fT, b: vec2fT }, (p) => {
-  const s = Var(df64_twoSum({ a: p.a.x, b: p.b.x }));
-  const first = Let(s.x);
-  const t = Let(df64_twoSum({ a: p.a.y, b: p.b.y }));
-  s.y.assign(s.y.add(t.x));
-  s.assign(df64_quickTwoSum({ a: s.x, b: s.y }));
-  s.y.assign(s.y.add(t.y));
-  return unlessPastRange(first, df64_quickTwoSum({ a: s.x, b: s.y }), first);
+export const df64_twoProd = fn('df64_twoProd', { a: f32T, b: f32T }, (p) => {
+  const scale = factorScales(p.a, p.b);
+  return scale.back(df64_twoProdInRange({ a: p.a.mul(scale.a), b: p.b.mul(scale.b) }));
 });
+
+export const df64_twoSqr = fn('df64_twoSqr', { a: f32T }, (p) => {
+  const scale = factorScales(p.a, p.a);
+  return scale.back(df64_twoSqrInRange({ a: p.a.mul(scale.a) }));
+});
+
+export const df64_addInRange = fn('df64_addInRange', { a: vec2fT, b: vec2fT }, ({ a, b }) => {
+  const sum = Let(df64_twoSum({ a: a.x, b: b.x }));
+  const low = Let(df64_twoSum({ a: a.y, b: b.y }));
+  const near = Let(df64_quickTwoSum({ a: sum.x, b: sum.y.add(low.x) }));
+  return df64_quickTwoSum({ a: near.x, b: near.y.add(low.y) });
+});
+
+export const df64_add = fn('df64_add', { a: vec2fT, b: vec2fT }, ({ a, b }) =>
+  unlessPastRange(df64_addInRange({ a, b }), a.x.add(b.x).mul(2.0)),
+);
 
 export const df64_sub = fn('df64_sub', { a: vec2fT, b: vec2fT }, (p) =>
   df64_add({ a: p.a, b: p.b.neg() }),
 );
 
-export const df64_mul = fn('df64_mul', { a: vec2fT, b: vec2fT }, (p) => {
-  const prod = Var(df64_twoProd({ a: p.a.x, b: p.b.x }));
-  const first = Let(prod.x);
-  prod.y.assign(prod.y.add(p.a.x.mul(p.b.y)));
-  prod.assign(df64_quickTwoSum({ a: prod.x, b: prod.y }));
-  prod.y.assign(prod.y.add(p.a.y.mul(p.b.x)));
-  return unlessPastRange(first, df64_quickTwoSum({ a: prod.x, b: prod.y }), first);
+const plusCross = (product: Pair, a: Pair, b: Pair): Pair => {
+  const near = Let(df64_quickTwoSum({ a: product.x, b: product.y.add(a.x.mul(b.y)) }));
+  return df64_quickTwoSum({ a: near.x, b: near.y.add(a.y.mul(b.x)) });
+};
+
+export const df64_mulInRange = fn('df64_mulInRange', { a: vec2fT, b: vec2fT }, ({ a, b }) =>
+  plusCross(Let(df64_twoProdInRange({ a: a.x, b: b.x })), a, b),
+);
+
+export const df64_mul = fn('df64_mul', { a: vec2fT, b: vec2fT }, ({ a, b }) => {
+  const product = Let(df64_twoProd({ a: a.x, b: b.x }));
+  return unlessPastRange(plusCross(product, a, b), product.x.mul(2.0));
 });
 
-export const df64_sqr = fn('df64_sqr', { a: vec2fT }, (p) => {
-  const prod = Var(df64_twoSqr({ a: p.a.x }));
-  const first = Let(prod.x);
-  prod.y.assign(prod.y.add(p.a.x.mul(p.a.y).mul(2.0)));
-  return unlessPastRange(first, df64_quickTwoSum({ a: prod.x, b: prod.y }), first);
+const plusTwice = (square: Pair, a: Pair): Pair =>
+  df64_quickTwoSum({ a: square.x, b: square.y.add(a.x.mul(a.y).mul(2.0)) });
+
+export const df64_sqrInRange = fn('df64_sqrInRange', { a: vec2fT }, ({ a }) =>
+  plusTwice(Let(df64_twoSqrInRange({ a: a.x })), a),
+);
+
+export const df64_sqr = fn('df64_sqr', { a: vec2fT }, ({ a }) => {
+  const square = Let(df64_twoSqr({ a: a.x }));
+  return unlessPastRange(plusTwice(square, a), square.x.mul(2.0));
 });
 
 export const df64_lessPair = fn('df64_lessPair', { a: f32T, b: vec2fT }, (p) =>
@@ -142,53 +153,57 @@ const lessProduct = (a: Word, product: Pair, rest: Word): Pair => {
 // Why: WGSL lets 1 / b and sqrt(a) be a few ULP off (§15.7.4), and one correction leaves the square
 // of that error in the last bits. A second one takes it out, so an exact quotient stays exact.
 export const df64_div = fn('df64_div', { a: vec2fT, b: vec2fT }, (p) => {
-  const scale = Let(df64_quotientScale({ a: p.a.x, b: p.b.x }));
-  const a = Let(p.a.mul(scale));
-  const b = Let(p.b.mul(scale));
+  const scale = quotientScale(p.a.x, p.b.x);
+  const a = Let(p.a.mul(scale.dividend));
+  const b = Let(p.b.mul(scale.divisor));
   const inverse = Let(one.div(b.x));
   const first = Let(a.x.mul(inverse));
-  const product = Let(df64_twoProd({ a: first, b: b.x }));
+  const product = Let(df64_twoProdInRange({ a: first, b: b.x }));
   const rest = Let(lessProduct(a.x, product, a.y.sub(first.mul(b.y))));
   const second = Let(rest.x.mul(inverse));
-  const last = Let(
-    df64_lessPair({ a: rest.x, b: df64_twoProd({ a: second, b: b.x }) })
-      .add(rest.y)
-      .sub(second.mul(b.y)),
-  );
-  return unlessPastRange(last, threeWords(first, second, last.mul(inverse)), first);
+  const last = df64_lessPair({ a: rest.x, b: df64_twoProdInRange({ a: second, b: b.x }) })
+    .add(rest.y)
+    .sub(second.mul(b.y));
+  const quotient = threeWords(first, second, last.mul(inverse));
+  const [once, again] = scale.back;
+  return unlessPastRange(quotient.mul(once).mul(again), first.mul(2.0).mul(once).mul(again));
 });
 
-export const df64_sqrt = fn('df64_sqrt', { a: vec2fT }, (p) => {
-  const scale = Let(df64_rootScale({ a: p.a.x }));
-  const a = Let(p.a.mul(scale));
-  const inverse = Let(one.div(sqrt(a.x)));
-  const half = Let(inverse.mul(0.5));
-  const first = Let(a.x.mul(inverse));
-  const rest = Let(lessProduct(a.x, Let(df64_twoSqr({ a: first })), a.y));
-  const second = Let(rest.x.mul(half));
-  const last = Let(
-    df64_lessPair({
+export const df64_sqrt = fn(
+  'df64_sqrt',
+  { a: vec2fT },
+  (p) => {
+    const scale = rootScale(p.a.x);
+    const a = Let(p.a.mul(scale.radicand));
+    const inverse = Let(one.div(sqrt(a.x)));
+    const half = Let(inverse.mul(0.5));
+    const first = Let(a.x.mul(inverse));
+    const rest = Let(lessProduct(a.x, Let(df64_twoSqrInRange({ a: first })), a.y));
+    const second = Let(rest.x.mul(half));
+    const last = df64_lessPair({
       a: rest.x,
-      b: df64_twoProd({ a: first.mul(2), b: second }),
+      b: df64_twoProdInRange({ a: first.mul(2.0), b: second }),
     })
       .add(rest.y)
-      .sub(second.mul(second)),
-  );
-  const root = threeWords(first, second, last.mul(half)).mul(rootUnscale(scale));
-  return unlessPastRange(first, root, p.a.x.ge(0).select(p.a.x, first));
-});
+      .sub(second.mul(second));
+    const root = threeWords(first, second, last.mul(half)).mul(scale.root);
+    const infinite = p.a.x.gt(0.0).select(p.a.x, first);
+    return p.a.x.eq(0.0).select(p.a, unlessPastRange(root, infinite));
+  },
+  { lintDisable: ['no-float-eq'] },
+);
 
 export const df64_inverseSqrt = fn('df64_inverseSqrt', { a: vec2fT }, (p) => {
-  const scale = Let(df64_rootScale({ a: p.a.x }));
-  const a = Let(p.a.mul(scale));
+  const scale = rootScale(p.a.x);
+  const a = Let(p.a.mul(scale.radicand));
   const first = Let(one.div(sqrt(a.x)));
-  const square = Let(df64_twoSqr({ a: first }));
+  const square = Let(df64_twoSqrInRange({ a: first }));
   const rest = Let(
-    df64_lessPair({ a: f32(1), b: df64_twoProd({ a: a.x, b: square.x }) }).sub(
+    df64_lessPair({ a: f32(1), b: df64_twoProdInRange({ a: a.x, b: square.x }) }).sub(
       a.x.mul(square.y).add(a.y.mul(square.x)),
     ),
   );
   const correction = first.mul(rest).mul(rest.mul(0.375).add(0.5));
-  const root = df64_quickTwoSum({ a: first, b: correction }).mul(rootScaleRoot(scale));
-  return unlessPastRange(rest, root, first);
+  const root = df64_quickTwoSum({ a: first, b: correction });
+  return unlessPastRange(root.mul(scale.inverseRoot), first);
 });

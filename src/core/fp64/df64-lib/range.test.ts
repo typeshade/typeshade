@@ -2,7 +2,6 @@ import { describe, it, expect } from 'bun:test';
 import {
   distance,
   f32T,
-  u32T,
   dot,
   f64FromParts,
   f64Parts,
@@ -12,18 +11,19 @@ import {
   module,
   normalize,
   sqrt,
+  vec2,
   vec2f64,
+  vec3,
   vec3f64,
+  vec4,
   vec4fT,
   type ReadonlyNode,
 } from '../../ir/index.js';
 import { compileModuleJs } from '../../cpu-codegen.js';
 import { fp64Lower } from '../../passes/fp64-lower.js';
-import { callFn } from '../../ir/call-fn.js';
-import { DF64_FNS_INT } from '../df64-int.js';
-import { DF64_FNS, DF64_ORDER, splitF64 } from '../df64-lib.js';
-import { helperCallees } from '../../passes/fp64-lower/usage.js';
-import { DF64_RANGE } from './range.js';
+import { splitF64 } from '../df64-lib.js';
+import { flushSubnormals } from '../../testing/flush-subnormals.js';
+import { DF64_RANGE, df64_mixScale, quotientScale, rootScale, unitScale } from './range.js';
 
 type F64 = ReadonlyNode<'f64'>;
 type Row = readonly [number, number, number, number];
@@ -135,66 +135,152 @@ describe.each(['float', 'integer'] as const)(
   },
 );
 
+describe.each(['float', 'integer'] as const)(
+  'the %s flavour on a device that flushes subnormals',
+  (flavor) => {
+    const flushing = flushSubnormals(fp64Lower(kernels, { flavor }));
+    const run = compileModuleJs(flushing, { precision: 'f32' }).fns;
+    const worst = (name: string, cases: readonly (readonly [number, number, number])[]) =>
+      Math.max(
+        ...cases.map(([a, b, want]) => {
+          const [hi, lo] = run[`k_${name}`]!([a, 0, b, 0]) as [number, number];
+          return Math.abs(hi + lo - want) / Math.abs(want);
+        }),
+      );
+    const TINY = Array.from({ length: 200 }, (_, i) =>
+      Math.fround(mantissa(i) * 2 ** (-126 + (i % 40))),
+    );
+
+    it.skipIf(flavor === 'integer')('a float difference that is subnormal is 0 here', () => {
+      const [hi, lo] = run['k_sub']!([2 ** -126 * 1.5, 0, 2 ** -126, 0]) as [number, number];
+      expect(hi + lo).toBe(0);
+    });
+
+    it('a product of a tiny factor and a large one keeps the bits of the pair', () => {
+      const cases = TINY.map((tiny, i): [number, number, number] => {
+        const other = Math.fround((mantissa(i + 7) / tiny) * 2 ** ((i % 9) - 1));
+        return Number.isFinite(other) ? [other, tiny, other * tiny] : [1, 1, 1];
+      });
+      expect(cases.filter(([a]) => a !== 1).length).toBeGreaterThan(150);
+      for (const name of ['mul', 'vector_mul'])
+        expect(worst(name, cases), name).toBeLessThan(2 ** -44);
+    });
+
+    it('a quotient over a tiny divisor keeps the bits of the pair', () => {
+      const cases = TINY.map((tiny, i): [number, number, number] => {
+        const dividend = Math.fround(mantissa(i + 3) * tiny * 2 ** (i % 125));
+        return [dividend, tiny, dividend / tiny];
+      });
+      for (const name of ['div', 'vector_div'])
+        expect(worst(name, cases), name).toBeLessThan(2 ** -42);
+    });
+
+    it('a small quotient over a divisor whose reciprocal is subnormal is not 0', () => {
+      const cases = Array.from({ length: 60 }, (_, i): [number, number, number] => {
+        const divisor = Math.fround(mantissa(i) * 2 ** 127);
+        const dividend = Math.fround(mantissa(i + 1) * 2 ** (60 + i));
+        return [dividend, divisor, dividend / divisor];
+      });
+      for (const name of ['div', 'vector_div'])
+        expect(worst(name, cases), name).toBeLessThan(2 ** -42);
+    });
+
+    it('the root of a tiny value keeps the bits of the pair', () => {
+      expect(
+        worst(
+          'sqrt',
+          TINY.map((tiny): [number, number, number] => [tiny, 0, Math.sqrt(tiny)]),
+        ),
+      ).toBeLessThan(2 ** -42);
+    });
+
+    it('a tiny product keeps its high word', () => {
+      const cases = TINY.map((_, i): [number, number, number] => {
+        const a = Math.fround(mantissa(i) * 2 ** (-60 - (i % 3)));
+        const b = Math.fround(mantissa(i + 5) * 2 ** (-64 + (i % 20)));
+        return [a, b, a * b];
+      });
+      expect(worst('mul', cases)).toBeLessThan(2 ** -22);
+    });
+  },
+);
+
 describe('the bounds of the library', () => {
   const SMALLEST_NORMAL = 2 ** -126;
+  const POWERS = Array.from({ length: 254 }, (_, i) => 2 ** (i - 126));
+  const VALUES = POWERS.flatMap((x) => [x, -x, Math.fround(x * 1.999999)]);
+  const isPower = (x: number): boolean => Number.isInteger(Math.log2(x)) && x >= SMALLEST_NORMAL;
 
-  const pairOf = { a: f32T, b: f32T };
   const probes = module({
     funcs: [
-      fn('quotient', pairOf, (p) => callFn('df64_quotientScale', f32T, p.a, p.b)),
-      fn('span', pairOf, (p) => callFn('df64_mixScale', f32T, p.a, p.b)),
-      fn('rounding', { a: f32T }, (p) => callFn('df64_splitRounding', u32T, p.a)),
+      fn('unit', { x: f32T }, ({ x }) => {
+        const { down, up } = unitScale(x);
+        return vec2(down, up);
+      }),
+      fn('quotient', { a: f32T, b: f32T }, ({ a, b }) => {
+        const { dividend, divisor, back } = quotientScale(a, b);
+        return vec4(dividend, divisor, back[0], back[1]);
+      }),
+      fn('root', { x: f32T }, ({ x }) => {
+        const { radicand, root, inverseRoot } = rootScale(x);
+        return vec3(radicand, root, inverseRoot);
+      }),
+      fn('span', { a: f32T, b: f32T }, (p) => df64_mixScale({ a: p.a, b: p.b })),
     ],
   });
-  const scales = compileModuleJs(
-    { ...probes, funcs: [...DF64_ORDER, ...probes.funcs] },
-    { precision: 'f32' },
-  ).fns;
+  const scales = compileModuleJs(probes, { precision: 'f32' }).fns as Record<
+    string,
+    (...x: number[]) => number[]
+  >;
 
-  it('a divisor has a normal reciprocal after its scale, whatever the dividend is', () => {
-    for (const dividend of [0, 2 ** -126, 1, 2 ** 90, F32_MAX])
-      for (const divisor of [2 ** 96, -(2 ** 97), 2 ** 127, F32_MAX]) {
-        const scale = scales['quotient']!(dividend, divisor) as number;
-        expect(1 / Math.abs(divisor * scale)).toBeGreaterThanOrEqual(SMALLEST_NORMAL);
-        expect(Number.isInteger(Math.log2(scale))).toBe(true);
-      }
-    expect(scales['quotient']!(F32_MAX, 2)).toBe(DF64_RANGE.quotient.down);
-    expect(scales['quotient']!(2 ** -120, -(2 ** -90))).toBe(DF64_RANGE.quotient.up);
-    expect(scales['quotient']!(2 ** -120, 1)).toBe(1);
+  it('a unit scale brings each f32 into [1, 4) and its inverse is exact', () => {
+    for (const x of VALUES) {
+      const [down, up] = scales['unit']!(x) as [number, number];
+      expect(Math.abs(x * down), `${x}`).toBeGreaterThanOrEqual(1);
+      expect(Math.abs(x * down), `${x}`).toBeLessThan(4);
+      expect([isPower(down), isPower(up), down * up]).toEqual([true, true, 1]);
+    }
   });
 
-  it('both flavours scale the operands of a quotient and of a root', () => {
-    for (const registry of [DF64_FNS, DF64_FNS_INT]) {
-      expect(helperCallees(registry.get('df64_div')!)).toContain('df64_quotientScale');
-      expect(helperCallees(registry.get('df64_sqrt')!)).toContain('df64_rootScale');
+  it('a quotient has both operands in [1, 4), and powers that no single step takes out of range', () => {
+    for (const [i, a] of VALUES.entries()) {
+      const b = VALUES[(i * 311) % VALUES.length]!;
+      const [above, below, once, again] = scales['quotient']!(a, b) as [
+        number,
+        number,
+        number,
+        number,
+      ];
+      for (const x of [a * above, b * below]) {
+        expect(Math.abs(x), `${a} / ${b}`).toBeGreaterThanOrEqual(1);
+        expect(Math.abs(x), `${a} / ${b}`).toBeLessThan(4);
+      }
+      expect([above, below, once, again].every(isPower), `${a} / ${b}`).toBe(true);
+      expect((above / below) * once * again, `${a} / ${b}`).toBe(1);
+      expect(Math.abs(Math.log2(once) - Math.log2(again))).toBeLessThanOrEqual(1);
     }
-    expect(helperCallees(DF64_FNS.get('df64_v3_div')!)).toContain('df64_quotientScale');
+  });
+
+  it('a root has a radicand in [1/2, 4), and the powers of its root are exact', () => {
+    for (const x of VALUES) {
+      const [radicand, root, inverseRoot] = scales['root']!(x) as [number, number, number];
+      expect(Math.abs(x * radicand), `${x}`).toBeGreaterThanOrEqual(0.5);
+      expect(Math.abs(x * radicand), `${x}`).toBeLessThan(4);
+      expect([radicand, root, inverseRoot].every(isPower), `${x}`).toBe(true);
+      expect([radicand * root * root, root * inverseRoot], `${x}`).toEqual([1, 1]);
+    }
   });
 
   it('mix halves large operands only, so a tiny one keeps its value', () => {
-    expect(scales['span']!(3e38, -3e38)).toBe(0.5);
-    expect(scales['span']!(2 ** -126, 2 ** 100)).toBe(1);
+    expect(scales['span']!(3e38, -3e38) as unknown).toBe(0.5);
+    expect(scales['span']!(2 ** -126, 2 ** 100) as unknown).toBe(1);
   });
 
-  it('the split rounds for a small product and cuts for any other', () => {
-    expect(scales['rounding']!(-(2 ** -61))).toBe(0x800);
-    for (const product of [2 ** -60, 1, F32_MAX, Infinity])
-      expect(scales['rounding']!(product)).toBe(0);
-    expect(DF64_RANGE.splitRounds.below / 2 ** 127).toBeLessThan(SMALLEST_NORMAL);
-  });
-
-  it('a scaled root leaves room above the square, and its inverse scale is exact', () => {
-    const { above, down } = DF64_RANGE.root;
-    expect(above).toBeLessThan(F32_MAX / 2);
-    expect(F32_MAX * down).toBeLessThan(F32_MAX / 2);
-    expect(Number.isInteger(Math.log2(down) / 2)).toBe(true);
-  });
-
-  it('four scaled lanes have a sum of squares that fits, and the longest lane no lost square', () => {
-    const { above, down, below, up } = DF64_RANGE.length;
-    for (const lane of [above, F32_MAX * down, below * up])
-      expect(4 * lane ** 2).toBeLessThan(F32_MAX);
-    for (const lane of [above * down, below, SMALLEST_NORMAL * up])
-      expect(lane ** 2).toBeGreaterThanOrEqual(2 ** -80);
+  it('a tiny factor has a normal low part after its scale, and no product of it overflows', () => {
+    const { below, up } = DF64_RANGE.factor;
+    const LAST_BIT = 2 ** -23;
+    expect(SMALLEST_NORMAL * up * LAST_BIT).toBeGreaterThanOrEqual(SMALLEST_NORMAL);
+    expect(below * LAST_BIT).toBeGreaterThanOrEqual(SMALLEST_NORMAL);
+    expect(below * up * 2 ** 128).toBeLessThanOrEqual(2 ** 127);
   });
 });

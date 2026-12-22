@@ -14,7 +14,7 @@ import {
 } from '../../ir/index.js';
 import { df64_quickTwoSum } from './arithmetic.js';
 import { widened, type Pair } from './pair.js';
-import { F32_LARGEST } from './past-range.js';
+import { isFinite } from './past-range.js';
 
 const HALF_WORD = 0x10000;
 
@@ -43,7 +43,7 @@ export const df64_floor = fn(
     const high = Let(floor(a.x));
     return high
       .eq(a.x)
-      .and(abs(high).le(F32_LARGEST))
+      .and(isFinite(high))
       .select(df64_quickTwoSum({ a: high, b: floor(a.y) }), widened(high));
   },
   { lintDisable: ['no-float-eq'] },
@@ -58,7 +58,7 @@ export const df64_fract = fn(
     const split = Let(whole.select(a.y, a.x));
     const below = Let(whole.select(floor(a.y), high));
     const rest = Let(df64_quickTwoSum({ a: below.neg(), b: split }));
-    return df64_quickTwoSum({ a: rest.x, b: rest.y.add(whole.select(0, a.y)) });
+    return df64_quickTwoSum({ a: rest.x, b: rest.y.add(whole.select(a.x.sub(high), a.y)) });
   },
   { lintDisable: ['no-float-eq'] },
 );
@@ -81,7 +81,7 @@ export const df64_round = fn(
     const whole = Let(round(a.x));
     return whole
       .eq(a.x)
-      .and(abs(whole).le(F32_LARGEST))
+      .and(isFinite(whole))
       .select(
         df64_quickTwoSum({ a: whole, b: round(a.y) }),
         widened(awayFromTie({ whole, x: a.x, below: a.y })),

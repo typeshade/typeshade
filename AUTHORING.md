@@ -2683,7 +2683,7 @@ and lets a subnormal flush to zero, and WGSL fixes no rounding mode. The figure 
 hardware practice; §39 of `docs/use-typeshade-surface.md` has the detail.
 
 An operation keeps the f32 range too: a result that fits an f32 is right however large the
-operands are, but for a result within a few f32 steps of the largest f32, which may overflow. A
+operands are, but for a sum or a product within one f32 step of the largest f32, which may overflow. A
 product and a partial sum inside `dot` or a matrix multiply are results of their own, so each has
 to fit as well.
 
@@ -2867,7 +2867,7 @@ export function shade(world: f64, camera: f64): f32 {
 ```
 
 Two f64 multiplies cost less, with nothing to write differently. `x * x` is a square, about
-about a quarter cheaper than a general multiply, as long as computing `x` has no side effect, such as a
+about 30% cheaper than a general multiply, as long as computing `x` has no side effect, such as a
 call that writes a storage binding. A multiply or a divide by a power-of-two literal, `2.0`,
 `0.5` or `-4.0`, scales the two f32 words and nothing else, which is exact barring overflow and
 underflow: two f32 operations, none for `1.0`, and a sign change for `-1.0`. A scale that can grow the value

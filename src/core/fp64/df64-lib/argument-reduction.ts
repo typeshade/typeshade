@@ -19,9 +19,9 @@ import {
   vec3,
   type ReadonlyNode,
 } from '../../ir/index.js';
-import { df64_add, df64_mul, df64_quickTwoSum, df64_twoSum } from './arithmetic.js';
+import { df64_addInRange, df64_mulInRange, df64_quickTwoSum, df64_twoSum } from './arithmetic.js';
 import { pair, word } from './pair.js';
-import { F32_LARGEST } from './past-range.js';
+import { isFinite } from './past-range.js';
 
 type Bits = ReadonlyNode<'u32'>;
 
@@ -87,15 +87,13 @@ const df64_reduceLarge = fn('df64_reduceLarge', { a: vec2fT }, ({ a }) => {
   );
   const last = toF32(low.bitAnd(0x3fffff)).mul(2 ** -62);
   const r = Let(
-    df64_mul({
+    df64_mulInRange({
       a: vec2(fraction.x, fraction.y.add(last)),
       b: pair(Math.PI / 2),
     }),
   );
   const reduced = vec3(r.x, r.y, toF32(quarters)).mul(a.x.lt(0).select(f32(-1), f32(1)));
-  return abs(a.x)
-    .le(F32_LARGEST)
-    .select(reduced, vec3(sin(a.x), 0, 0));
+  return isFinite(a.x).select(reduced, vec3(sin(a.x), 0, 0));
 });
 
 export const df64_reduce = fn('df64_reduce', { a: vec2fT }, ({ a }) => {
@@ -110,6 +108,6 @@ export const df64_reduce = fn('df64_reduce', { a: vec2fT }, ({ a }) => {
     a: low.x,
     b: low.y.add(quarters.mul(-fourth)),
   });
-  const r = Let(df64_add({ a: high, b: rest }));
+  const r = Let(df64_addInRange({ a: high, b: rest }));
   return vec3(r.x, r.y, quarters);
 });

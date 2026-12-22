@@ -13,11 +13,11 @@ import {
   type ReadonlyNode,
 } from '../../ir/index.js';
 import { df64_reduce } from './argument-reduction.js';
-import { df64_add, df64_div, df64_mul, df64_sqr, df64_sub } from './arithmetic.js';
+import { df64_addInRange, df64_div, df64_mulInRange, df64_sqrInRange } from './arithmetic.js';
 import { df64_abs, df64_gt, df64_min } from './compare.js';
 import { pair, widened, word, type Pair, type Word } from './pair.js';
 import { F32_LARGEST } from './past-range.js';
-import { df64_quotientScale } from './range.js';
+import { unitScale } from './range.js';
 import { df64_plusSmallProduct, inverseFactorial, powerSeries } from './series.js';
 
 const taylor = (n: number): number => (n % 4 < 2 ? 1 : -1) * inverseFactorial(n);
@@ -29,14 +29,14 @@ export const df64_sinReduced = fn(
     const turn = Let(toI32(angle.z).add(quarters));
     const even = Let(turn.bitAnd(1).eq(0));
     const r = Let(vec2(angle.x, angle.y));
-    const z = Let(df64_sqr({ a: r }));
+    const z = Let(df64_sqrInRange({ a: r }));
     const series = powerSeries(
       z,
       [3, 5, 7, 9].map((n) => Let(even.select(pair(taylor(n)), pair(taylor(n - 1))))),
       [11, 13, 15, 17].map((n) => Let(even.select(word(taylor(n)), word(taylor(n - 1))))),
     );
     const first = Let(even.select(r, pair(1)));
-    const a = df64_mul({ a: z, b: first });
+    const a = df64_mulInRange({ a: z, b: first });
     const value = Let(df64_plusSmallProduct({ c: first, a, b: series }));
     return turn.bitAnd(2).eq(0).select(value, value.neg());
   },
@@ -67,17 +67,17 @@ export const df64_atan2 = fn(
     const [across, up] = [Let(finiteAbs(x)), Let(finiteAbs(y))];
     const steep = Let(df64_gt({ a: up, b: across }));
     const [least, most] = [Let(steep.select(across, up)), Let(steep.select(up, across))];
-    const scale = Let(df64_quotientScale({ a: least.x, b: most.x }));
-    const [a, b] = [Let(least.mul(scale)), Let(most.mul(scale))];
+    const { down } = unitScale(most.x);
+    const [a, b] = [Let(least.mul(down)), Let(most.mul(down))];
     const fourths = Let(floor(a.x.div(b.x).mul(4).add(0.5)));
     const near = Let(widened(fourths.mul(0.25)));
     const t = Let(
       df64_div({
-        a: df64_sub({ a, b: df64_mul({ a: b, b: near }) }),
-        b: df64_add({ a: b, b: df64_mul({ a, b: near }) }),
+        a: df64_addInRange({ a, b: df64_mulInRange({ a: b, b: near }).neg() }),
+        b: df64_addInRange({ a: b, b: df64_mulInRange({ a, b: near }) }),
       }),
     );
-    const z = Let(df64_sqr({ a: t }));
+    const z = Let(df64_sqrInRange({ a: t }));
     const series = powerSeries(
       z,
       [3, 5, 7].map((n) => pair(arctangent(n))),
@@ -85,18 +85,18 @@ export const df64_atan2 = fn(
     );
     const fine = df64_plusSmallProduct({
       c: t,
-      a: df64_mul({ a: z, b: t }),
+      a: df64_mulInRange({ a: z, b: t }),
       b: series,
     });
     const coarse = [1, 2, 3, 4].reduce(
       (rest: Pair, k) => fourths.eq(k).select(pair(Math.atan(k / 4)), rest),
       pair(0),
     );
-    const angle = Let(b.x.eq(0).select(pair(0), df64_add({ a: coarse, b: fine })));
+    const angle = Let(b.x.eq(0).select(pair(0), df64_addInRange({ a: coarse, b: fine })));
     const back = Let(signBit(x.x));
     const base = steep.select(pair(Math.PI / 2), back.select(pair(Math.PI), pair(0)));
     const outward = steep.select(back, back.not());
-    const turned = Let(df64_add({ a: base, b: outward.select(angle, angle.neg()) }));
+    const turned = Let(df64_addInRange({ a: base, b: outward.select(angle, angle.neg()) }));
     return signBit(y.x).select(turned.neg(), turned);
   },
   { lintDisable: ['no-float-eq'] },

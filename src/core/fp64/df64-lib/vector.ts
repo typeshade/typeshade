@@ -6,9 +6,6 @@ import {
   max,
   Node,
   u32,
-  vec2uT,
-  vec3uT,
-  vec4uT,
   type FuncDecl,
   type ReadonlyNode,
 } from '../../ir/index.js';
@@ -16,7 +13,8 @@ import { callFn } from '../../ir/call-fn.js';
 import { df64_inverseSqrt, df64_sqrt, df64_twoSum, one, SPLIT_MASK } from './arithmetic.js';
 import type { Pair } from './pair.js';
 import { planesUnlessPastRange, unlessPastRange } from './past-range.js';
-import { df64_lengthScale, df64_splitRounding, lengthUnscale } from './range.js';
+import { DF64_RANGE, unitScale } from './range.js';
+import { scaleLanes, tinyLanes } from './tiny-lanes.js';
 import {
   fromPlanes,
   lanesOf,
@@ -24,10 +22,10 @@ import {
   pairVecT,
   planeOf,
   VEC_F32_T,
+  VEC_U32_T,
   type Width,
 } from './vector-types.js';
 
-const VEC_U32_T = { 2: vec2uT, 3: vec3uT, 4: vec4uT } as const;
 type Plane = Pair;
 const asPlane = (x: ReadonlyNode): Plane => x as unknown as Plane;
 
@@ -53,40 +51,48 @@ export function vectorHelpers(n: Width) {
     const e = Let(b.sub(s.sub(a).mul(one)));
     return pair(s, e);
   });
-  const bits = (bop: '+' | '&', a: ReadonlyNode, b: ReadonlyNode): Node =>
-    new Node({ op: 'binop', type: uT, bop, a: a.expr, b: b.expr });
-  const split = fn(`df64_v${n}_split`, { a: vT, rounding: uT }, (raw) => {
+  const split = fn(`df64_v${n}_split`, { a: vT }, (raw) => {
     const a = asPlane(raw.a);
-    const mask = construct(uT, [u32(SPLIT_MASK)]);
-    const kept = bits('&', bits('+', callFn(`bitcastVec${n}U32`, uT, a), raw.rounding), mask);
+    const kept = new Node({
+      op: 'binop',
+      type: uT,
+      bop: '&',
+      a: callFn(`bitcastVec${n}U32`, uT, a).expr,
+      b: construct(uT, [u32(SPLIT_MASK)]).expr,
+    });
     const h = Let(asPlane(callFn(`bitcastVec${n}F32`, vT, kept)));
     const l = Let(a.mul(one).sub(h));
     return pair(h, l);
   });
-  const twoProd = fn(`df64_v${n}_twoProd`, { a: vT, b: vT }, (raw) => {
+  // Why: a device that flushes gives 0 for the low part of a factor below 2^-102. The high part is
+  // read back from the low one, so it is then the whole factor.
+  const twoProdInRange = fn(`df64_v${n}_twoProdInRange`, { a: vT, b: vT }, (raw) => {
     const [a, b] = [asPlane(raw.a), asPlane(raw.b)];
     const prod = Let(a.mul(b));
-    const roundings = lanes.map((c) => df64_splitRounding({ product: laneWord(prod, c) }));
-    const rounding = Let(construct(uT, roundings));
-    const aS = Let(split({ a, rounding }));
-    const bS = Let(split({ a: b, rounding }));
+    const [aLow, bLow] = [Let(lo(split({ a }))), Let(lo(split({ a: b })))];
+    const [aHigh, bHigh] = [Let(a.sub(aLow)), Let(b.sub(bLow))];
     const e = Let(
-      hi(aS)
-        .mul(hi(bS))
-        .sub(prod)
-        .add(hi(aS).mul(lo(bS)))
-        .add(lo(aS).mul(hi(bS)))
-        .add(lo(aS).mul(lo(bS))),
+      aHigh.mul(bHigh).sub(prod).add(aHigh.mul(bLow)).add(aLow.mul(bHigh)).add(aLow.mul(bLow)),
     );
     return pair(prod, e);
+  });
+  const twoProd = fn(`df64_v${n}_twoProd`, { a: vT, b: vT }, (raw) => {
+    const [tinyA, tinyB] = [Let(tinyLanes(n, raw.a)), Let(tinyLanes(n, raw.b))];
+    const { up } = DF64_RANGE.factor;
+    const scaled = (x: ReadonlyNode, tiny: ReadonlyNode): Plane =>
+      asPlane(x).mul(asPlane(scaleLanes(n, tiny, up)));
+    const r = Let(twoProdInRange({ a: scaled(raw.a, tinyA), b: scaled(raw.b, tinyB) }));
+    const back = Let(
+      asPlane(scaleLanes(n, tinyA, 1 / up)).mul(asPlane(scaleLanes(n, tinyB, 1 / up))),
+    );
+    return pair(hi(r).mul(back), lo(r).mul(back));
   });
   const add = fn(`df64_v${n}_add`, { a: sT, b: sT }, (p) => {
     const s1 = Let(twoSum({ a: hi(p.a), b: hi(p.b) }));
     const t = Let(twoSum({ a: lo(p.a), b: lo(p.b) }));
-    const s2 = Let(lo(s1).add(hi(t)));
-    const r1 = Let(quickTwoSum({ a: hi(s1), b: s2 }));
-    const s3 = Let(lo(r1).add(lo(t)));
-    return planesUnlessPastRange(n, hi(s1), quickTwoSum({ a: hi(r1), b: s3 }), hi(s1));
+    const r1 = Let(quickTwoSum({ a: hi(s1), b: lo(s1).add(hi(t)) }));
+    const sum = quickTwoSum({ a: hi(r1), b: lo(r1).add(lo(t)) });
+    return planesUnlessPastRange(n, sum, hi(s1).mul(2.0));
   });
   const sub = fn(`df64_v${n}_sub`, { a: sT, b: sT }, (p) =>
     add({ a: p.a, b: pair(hi(p.b).neg(), lo(p.b).neg()) }),
@@ -94,15 +100,12 @@ export function vectorHelpers(n: Width) {
   const mul = fn(`df64_v${n}_mul`, { a: sT, b: sT }, (p) => {
     const p0 = Let(twoProd({ a: hi(p.a), b: hi(p.b) }));
     const r1 = Let(quickTwoSum({ a: hi(p0), b: lo(p0).add(hi(p.a).mul(lo(p.b))) }));
-    const corrected = quickTwoSum({
-      a: hi(r1),
-      b: lo(r1).add(lo(p.a).mul(hi(p.b))),
-    });
-    return planesUnlessPastRange(n, hi(p0), corrected, hi(p0));
+    const product = quickTwoSum({ a: hi(r1), b: lo(r1).add(lo(p.a).mul(hi(p.b))) });
+    return planesUnlessPastRange(n, product, hi(p0).mul(2.0));
   });
 
   const dot = fn(`df64_v${n}_dot`, { a: sT, b: sT }, ({ a, b }) => {
-    const products = Let(twoProd({ a: hi(a), b: hi(b) }));
+    const products = Let(twoProdInRange({ a: hi(a), b: hi(b) }));
     const cross = hi(a)
       .mul(lo(b))
       .add(lo(a).mul(hi(b)));
@@ -115,18 +118,18 @@ export function vectorHelpers(n: Width) {
       sum = next.x;
       low = Let(low.add(next.y.add(laneWord(lows, c))));
     }
-    return unlessPastRange(sum, df64_twoSum({ a: sum, b: low }), sum);
+    return unlessPastRange(df64_twoSum({ a: sum, b: low }), sum.mul(2.0));
   });
 
   const scaledToUnit = (v: ReadonlyNode) => {
-    const largest = lanes.map((c) => abs(laneWord(hi(v), c))).reduce((x, y) => max(x, y));
-    const scale = Let(df64_lengthScale({ largest }));
-    return { scale, scaled: Let(pair(hi(v).mul(scale), lo(v).mul(scale))) };
+    const { down, up } = unitScale(
+      lanes.map((c) => abs(laneWord(hi(v), c))).reduce((x, y) => max(x, y)),
+    );
+    return { up, scaled: Let(pair(hi(v).mul(down), lo(v).mul(down))) };
   };
   const length = fn(`df64_v${n}_length`, { a: sT }, ({ a }) => {
-    const { scale, scaled } = scaledToUnit(a);
-    const root = df64_sqrt({ a: dot({ a: scaled, b: scaled }) as Pair });
-    return Let(root).mul(lengthUnscale(scale));
+    const { up, scaled } = scaledToUnit(a);
+    return Let(df64_sqrt({ a: dot({ a: scaled, b: scaled }) as Pair })).mul(up);
   });
   const normalize = fn(`df64_v${n}_normalize`, { a: sT }, ({ a }) => {
     const { scaled } = scaledToUnit(a);
@@ -139,6 +142,7 @@ export function vectorHelpers(n: Width) {
     twoSum,
     quickTwoSum,
     split,
+    twoProdInRange,
     twoProd,
     add,
     sub,
