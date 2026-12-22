@@ -79,16 +79,7 @@ const main = (): number => {
     return 1;
   }
   const budgets = JSON.parse(readFileSync(BUDGET_PATH, 'utf8')) as Record<string, unknown>;
-  const measured = parseGateOutput(
-    run('node', [
-      '--experimental-transform-types',
-      '--disable-warning=ExperimentalWarning',
-      '--import',
-      './scripts/node/register.mjs',
-      'scripts/bundle-boundary.ts',
-    ]),
-    Object.keys(budgets),
-  );
+  const measured = parseGateOutput(run('bun', ['run', 'gate:boundary']), Object.keys(budgets));
   const before = (
     JSON.parse(readFileSync(CEILING_PATH, 'utf8')) as { ceilings: Record<string, Numbers> }
   ).ceilings;
