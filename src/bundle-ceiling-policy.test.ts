@@ -11,18 +11,12 @@ interface Numbers {
   readonly split: { readonly initial: number; readonly total: number };
 }
 
-interface Exception extends Numbers {
-  readonly approved: string;
-  readonly pull: number;
-}
-
 interface CeilingFile {
   readonly reference: string;
   readonly date: string;
   readonly factor: number;
   readonly measured: Record<string, Numbers>;
   readonly ceilings: Record<string, Numbers>;
-  readonly exceptions?: Record<string, Exception>;
 }
 
 const readJson = <T>(path: string): T => JSON.parse(readFileSync(`${ROOT}${path}`, 'utf8')) as T;
@@ -79,27 +73,10 @@ describe('the milestone ceiling of the bundle budgets (CLAUDE.md, Merging)', () 
     ).toEqual([]);
   });
 
-  it('an exception names a ceiling of the file, its pull request and the day the owner approved it, and is above the ceiling', () => {
-    const wrong = Object.entries(ceilingFile.exceptions ?? {}).filter(([name, held]) => {
-      const ceilings = flat(ceilingFile.ceilings[name]);
-      return (
-        !/^\d{4}-\d{2}-\d{2}$/.test(held.approved) ||
-        !Number.isInteger(held.pull) ||
-        Object.entries(flat(held)).some(
-          ([key, value]) => !((value ?? 0) > (ceilings[key] ?? Infinity)),
-        )
-      );
-    });
-    expect(
-      wrong,
-      `scripts/bundle-ceiling.json: an exception holds a rise that the owner approved for one pull request. It ends when the ceilings are set again ${WHERE}.`,
-    ).toEqual([]);
-  });
-
   it('each number of scripts/bundle-budget.json has a ceiling and stays at or under it', () => {
     const problems: string[] = [];
     for (const [name, entry] of Object.entries(budgets)) {
-      const ceilings = flat(ceilingFile.exceptions?.[name] ?? ceilingFile.ceilings[name]);
+      const ceilings = flat(ceilingFile.ceilings[name]);
       for (const [key, value] of Object.entries(flat(entry))) {
         const ceiling = ceilings[key];
         if (value === undefined) continue;

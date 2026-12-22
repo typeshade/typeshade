@@ -415,8 +415,7 @@ through the owner's account can too, so the rule is written here:
     - A floor never changes.
     - A pull request never edits `scripts/bundle-ceiling.json` to fit a budget. When a number
       would pass its ceiling, the agent stops and reports to the owner. The owner decides, or
-      the change waits for the reset of the ceilings. A rise that the owner approves stands under
-      `exceptions` of that file, with the date and the pull request, and the reset removes it.
+      the change waits for the reset of the ceilings.
     - The orchestrating agent sets the ceilings again when a milestone ends. It runs
       `bun run bake:bundle-ceiling` on the commit of `main` that ends the milestone. The pull
       request changes only `scripts/bundle-ceiling.json` and its record in `CHANGELOG.md`, with
