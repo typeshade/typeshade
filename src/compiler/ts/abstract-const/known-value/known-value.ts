@@ -10,7 +10,6 @@ import type {
   PrefixUnaryExpression,
   PropertyAccessExpression,
   SignatureDeclaration,
-  SourceFile,
 } from 'typescript/ast';
 import {
   isArrayLiteralExpression,
@@ -31,25 +30,23 @@ import {
 } from 'typescript/ast/is';
 import { getCombinedNodeFlags } from 'typescript/ast/utils';
 import { calleeAt } from '../callee-at.js';
-import type { Reading } from '../reading.js';
 import { walkDeclarationOf } from '../walk-declaration.js';
 import {
   COMPOUND_BASE,
   constantTree,
   returnsOf,
   skipParenNodes,
-  writtenNumber,
   writtenResultText,
 } from '../written-syntax.js';
 import { arrivals, enclosingFunction } from './arrival.js';
 import { givenTo, type Call } from './calls.js';
+import { leafValue, type ValueReads } from './leaf-value.js';
 import { usesOf, type Held, type Store, type Uses } from './stores.js';
 import {
   binaryValue,
   bool,
   compared,
   convertedTo,
-  I32_MINIMUM,
   isScalar,
   isTuple,
   merged,
@@ -60,13 +57,6 @@ import {
 } from './value.js';
 import { heldAs, vectorKind, writtenKind } from './written-kind.js';
 
-export interface ValueReads {
-  readonly readingsFrom: (e: Expression) => readonly Reading[];
-  readonly constNumber: (e: Expression) => number | undefined;
-  readonly declarationOf: (name: string, at: Node) => Node | undefined;
-  readonly writtenTypeText: (d: Held, sf: SourceFile) => string | undefined;
-}
-
 const STEPS = 5000;
 const DEPTH = 200;
 const NO_INPUT: ReadonlySet<Node> = new Set();
@@ -75,14 +65,6 @@ const undecided = (): ReadonlySet<Node> => NO_INPUT;
 const COMPONENTS = /^(?:[xyzw]{1,4}|[rgba]{1,4})$/;
 const componentIndex = (c: string): number =>
   'xyzw'.includes(c) ? 'xyzw'.indexOf(c) : 'rgba'.indexOf(c);
-
-const holdsBits = (x: Reading, n: Expression): boolean =>
-  !x.unknown &&
-  !x.unproven &&
-  !x.agreeing &&
-  Number.isInteger(x.u32) &&
-  x.u32 >= I32_MINIMUM &&
-  x.u32 <= (x.tree || writtenNumber(n) !== undefined ? 4294967295 : 2147483647);
 
 interface Read {
   readonly value: Value;
@@ -128,7 +110,7 @@ export class KnownValues {
     const free = (this.free = new Set());
     byNode.set(n, { value: undefined, free });
     this.depth++;
-    const v = this.structural(n, call) ?? this.leaf(n);
+    const v = this.structural(n, call) ?? leafValue(n, this.reads);
     this.depth--;
     const rounds = isScalar(v) && v.kind === 'number' && Math.fround(v.bits) !== v.bits;
     const value = rounds && !this.written(n) ? undefined : v;
@@ -151,18 +133,6 @@ export class KnownValues {
       d.initializer !== undefined &&
       this.written(d.initializer)
     );
-  }
-
-  private leaf(n: Expression): Value {
-    const xs = this.reads.readingsFrom(n);
-    if (xs.length > 0) {
-      const bits = xs[0]!.u32 | 0;
-      return xs.every((x) => holdsBits(x, n) && (x.u32 | 0) === bits)
-        ? scalar('number', bits)
-        : undefined;
-    }
-    const c = this.reads.constNumber(n);
-    return c !== undefined && c === (c | 0) ? scalar('number', c) : undefined;
   }
 
   private structural(n: Expression, call: Call | undefined): Value {

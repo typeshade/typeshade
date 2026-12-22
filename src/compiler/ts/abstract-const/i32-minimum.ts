@@ -7,7 +7,8 @@ import {
   isVariableDeclaration,
 } from 'typescript/ast/is';
 import { arrivals, enclosingFunction, overlap } from './known-value/arrival.js';
-import { KnownValues, type ValueReads } from './known-value/known-value.js';
+import { KnownValues } from './known-value/known-value.js';
+import type { ValueReads } from './known-value/leaf-value.js';
 import { callsOf, type Call } from './known-value/calls.js';
 import { decisionOf } from './known-value/run-time.js';
 import { usesOf } from './known-value/stores.js';
