@@ -603,10 +603,11 @@ describe('an object argument is a reference that a later argument may write (iss
       bothRefuse(
         source,
         'TS8099',
-        'A later argument of this call may change an object that an earlier argument names, and may ' +
-          'also put a new object in its place. TypeScript passes the first object with its changes, ' +
-          'and that is not supported yet (change 0142, stage 3). Write the later argument as a ' +
-          'statement of its own, in the order that you mean.',
+        `"${/f\((?:A|ps\[1\]), w\([^)]*\)\)/.exec(source)![0]}" passes an object, and a later argument may ` +
+          'write into it and also put another one in its place. The function then reads the object ' +
+          'from before, with what was written into it, which is not supported yet. To read the new ' +
+          'object, take the later argument in a const on a line of its own first. To read the object ' +
+          'as it was, pass a copy of it.',
       );
     });
 });

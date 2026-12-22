@@ -1,3 +1,4 @@
+import { asOneUnit } from '../../sequence/moved.js';
 import { counterDefaultI32, inferredReadAt, readsUndecided } from '../../use-inference.js';
 import { originOf, withReadTypes, peekingReads } from '../../abstract-const.js';
 import type { AbstractConst } from '../../abstract-const/types.js';
@@ -62,7 +63,7 @@ export function lowerHeaderClause(
   );
   const hoisted = scope.takeHoisted(mark);
   if (lowered === undefined) return undefined;
-  const list = [...hoisted, ...(Array.isArray(lowered) ? lowered : [lowered])];
+  const list = asOneUnit(hoisted, Array.isArray(lowered) ? lowered : [lowered]);
   if (stamp) for (const s of list) withSpan(s, sourceFile, clause);
   return list;
 }

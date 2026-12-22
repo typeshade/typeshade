@@ -9,6 +9,7 @@ import {
   isParenthesizedExpression,
   isPropertyAccessExpression,
 } from 'typescript/ast/is';
+import { runningFirst } from '../sequence/moved.js';
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { typeKey, u32T, type ShaderType } from '../../../core/ir/types.js';
 import type { LoweringScope } from '../context.js';
@@ -172,7 +173,7 @@ export function heldMemberCalls(
       diagnostics.push(...own);
       return undefined;
     }
-    calls.push(call);
+    calls.push(runningFirst(call, hoisted ?? []));
   }
   return calls;
 }

@@ -1,3 +1,4 @@
+import { asOneUnit } from '../sequence/moved.js';
 import {
   counterShown,
   headerText,
@@ -150,8 +151,8 @@ function lowerForLoop(
             return undefined;
           lowered = list === undefined ? [] : Array.isArray(list) ? list : [list];
         }
-        if (mark !== undefined) pre.push(...scope.takeHoisted(mark));
-        pre.push(...lowered);
+        const hoisted = mark === undefined ? [] : scope.takeHoisted(mark);
+        pre.push(...asOneUnit(hoisted, lowered));
       }
     } else if (init !== undefined) {
       const clauses = commaClauses(init);

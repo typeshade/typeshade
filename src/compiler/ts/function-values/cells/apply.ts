@@ -4,6 +4,7 @@ import type { Expr, FuncDecl, ModuleVarDecl, Stmt } from '../../../../core/ir/no
 import { u32T, type ShaderType } from '../../../../core/ir/types.js';
 import { eachExpr, mapChildren, mapStmtExpr } from '../../../../core/ir/visit.js';
 import { TS_CODES } from '../../codes.js';
+import { inTheUnitOf, isReadAtCall, readAtCall } from '../../sequence/moved.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { makeDiagnostic } from '../../diagnostic.js';
 import {
@@ -20,11 +21,9 @@ function rewriteExpr(by: ReadonlyMap<string, CelledName>, e: Expr): Expr {
   const inner = mapChildren(e, (c) => rewriteExpr(by, c));
   if ((inner.op === 'varref' || inner.op === 'param') && by.has(inner.name)) {
     const name = by.get(inner.name)!;
-    return cellRead(name.type, {
-      op: 'varref',
-      type: u32T,
-      name: cellIndexName(inner.name),
-    });
+    const at: Expr = { op: 'varref', type: u32T, name: cellIndexName(inner.name) };
+    const read = cellRead(name.type, at);
+    return isReadAtCall(e) ? readAtCall(read) : read;
   }
   return inner;
 }
@@ -35,13 +34,13 @@ function rewriteStmt(by: ReadonlyMap<string, CelledName>, s: Stmt): Stmt {
     const init = s.s === 'var' ? s.init : s.expr;
     const value: Expr =
       init === undefined ? { op: 'lit', type: name.type, value: 0 } : rewriteExpr(by, init);
-    return {
+    return inTheUnitOf(s, {
       s: 'var',
       name: cellIndexName(s.name),
       type: u32T,
       init: name.existing === true ? value : newCell(name.type, value, name.site),
       ...(s.span !== undefined ? { span: s.span } : {}),
-    };
+    });
   }
   return mapStmtExpr(
     s,

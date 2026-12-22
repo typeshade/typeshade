@@ -1,3 +1,4 @@
+import { asOneUnit } from '../../sequence/moved.js';
 import {
   skipParens,
   optionalBindingOf,
@@ -126,7 +127,7 @@ export function lowerNullishAssign(
       arms: [
         {
           cond: notOf(presentFlagOf(place)),
-          body: [...setup, { s: 'assign', target: place, expr: value }],
+          body: asOneUnit(setup, [{ s: 'assign', target: place, expr: value }]),
         },
       ],
     };
@@ -160,7 +161,7 @@ export function lowerNullishAssign(
     arms: [
       {
         cond: notOf(presentFlagOf(target)),
-        body: [...setup, { s: 'assign', target, expr: right }],
+        body: asOneUnit(setup, [{ s: 'assign', target, expr: right }]),
       },
     ],
   };
