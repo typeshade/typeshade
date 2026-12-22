@@ -247,6 +247,8 @@ describe("TypeScript's readings of the tags of a declaration (Verification plan,
   });
 
   it('reads each tag as the JSDoc nodes of the declaration write it', () => {
+    const joinedLines = (text: string) => text.replace(/\s*\n\s*/g, ' ');
+    expect(readings.raw.some((t) => t.comment.includes('\n'))).toBe(true);
     const params = readings.raw.filter((t) => t.name === 'param');
     expect(params.length).toBeGreaterThan(0);
     for (const tag of params) {
@@ -255,13 +257,13 @@ describe("TypeScript's readings of the tags of a declaration (Verification plan,
       expect(readings.tags).toContainEqual({
         name: 'param',
         parameter: tag.parameter,
-        text: tag.comment,
+        text: joinedLines(tag.comment),
       });
     }
     const typeParams = readings.raw.filter((t) => t.name === 'typeParam');
     expect(typeParams.length).toBeGreaterThan(0);
     for (const tag of typeParams) {
-      const [name, ...words] = tag.comment.split(' ');
+      const [name, ...words] = joinedLines(tag.comment).split(' ');
       expect(readings.tags).toContainEqual({
         name: 'typeParam',
         parameter: name,
