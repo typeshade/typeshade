@@ -7,7 +7,6 @@ import {
   type TextureShape,
 } from '../../core/texture-write.js';
 import { kernelQueue } from '../../core/resident.js';
-import { refuseOnProgramRuntime } from '../compressed-texture.js';
 import { refuseUnknownTextureKey } from '../option-keys.js';
 import type { Texture, TextureOptions, TextureView } from '../resources.js';
 import { layoutOf } from '../texture-layout.js';
@@ -47,7 +46,6 @@ export class GlTextureImpl implements Texture {
       throw new TypeError(
         `texture() on WebGL2 takes { size, format }; got ${describe(options)}. A host's own texture is bound as it is, not wrapped.`,
       );
-    refuseOnProgramRuntime(o);
     refuseUnknownTextureKey(o);
     if ((o.dimension ?? '2d') !== '2d' || (o.size[2] ?? 1) !== 1)
       throw new TypeError(
