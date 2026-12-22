@@ -133,12 +133,30 @@ describe('Math.fround(x) is f32(x), in both halves', () => {
     bothRefuse(source(param, 'Math.fround(x)', 'f32'), 'TS8003', 'Math.fround takes a number.');
   });
 
-  it('refuses an argument with two readings, as f32() does', () => {
+  it('refuses an argument with two readings, naming the call that is written', () => {
     bothRefuse(
       source('f32', 'Math.fround(3000000000 | 0)', 'f32'),
       'TS8003',
-      '"3000000000 | 0" is 3000000000 on its u32 bits and -1294967296 in TypeScript, so the "f32()" does not say which value it means. Write "i32(3000000000 | 0)" for the i32 value.',
+      '"3000000000 | 0" is 3000000000 on its u32 bits and -1294967296 in TypeScript, so the "Math.fround()" does not say which value it means. Write "i32(3000000000 | 0)" for the i32 value.',
     );
+  });
+
+  it.each(['Math.fround(0)', 'fround(0)', '(Math.fround(0))', 'f32(0)', 'f32(0.0)'])(
+    'keeps a for counter that starts at %s an f32',
+    (start) => {
+      const halves = bothTake(
+        `"use typeshade";\nconst { fround } = Math;\nexport function f(x: f32): f32 {\n  let s = 0.;\n  for (let i = ${start}; i < x; i += 0.5) {\n    s += i;\n  }\n  return s;\n}\n`,
+      );
+      expect(halves.hover('i = ')).toContain('let i: f32');
+      expect(halves.result.eval('f', [1])).toBe(0.5);
+    },
+  );
+
+  it('keeps a for counter that starts at f64(0) an f64', () => {
+    const halves = bothTake(
+      `"use typeshade";\nexport function f(x: f64): f64 {\n  let s: f64 = 0.;\n  for (let i = f64(0); i < x; i += 0.5) {\n    s += i;\n  }\n  return s;\n}\n`,
+    );
+    expect(halves.hover('i = ')).toContain('let i: f64');
   });
 
   it('refuses a call with no argument', () => {

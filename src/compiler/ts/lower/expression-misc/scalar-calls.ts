@@ -43,6 +43,7 @@ export function lowerScalarCastCall(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
   refuses: (arg: Expr) => boolean = () => false,
+  shown = `${name}()`,
 ): Expr | undefined {
   if (node.arguments.length === 0) {
     const zero = SCALAR_ZERO[name];
@@ -69,7 +70,7 @@ export function lowerScalarCastCall(
       refuseTwoReadings(sourceFile, diagnostics, {
         node: arg,
         operation: node,
-        operator: 'f32()',
+        operator: shown,
         readings,
         target: false,
       });
@@ -183,12 +184,26 @@ function lowerFroundCall(
     );
     return undefined;
   }
-  return lowerScalarCastCall('f32', node, sourceFile, scope, diagnostics, (arg) => {
-    if (refuse([arg])) return true;
-    if (NUMBER_KEYS.has(typeKey(arg.type))) return false;
-    pushDiag(diagnostics, sourceFile, node, 'Math.fround takes a number.', TS_CODES.TYPE_MISMATCH);
-    return true;
-  });
+  return lowerScalarCastCall(
+    'f32',
+    node,
+    sourceFile,
+    scope,
+    diagnostics,
+    (arg) => {
+      if (refuse([arg])) return true;
+      if (NUMBER_KEYS.has(typeKey(arg.type))) return false;
+      pushDiag(
+        diagnostics,
+        sourceFile,
+        node,
+        'Math.fround takes a number.',
+        TS_CODES.TYPE_MISMATCH,
+      );
+      return true;
+    },
+    'Math.fround()',
+  );
 }
 
 export function lowerRandomCall(
