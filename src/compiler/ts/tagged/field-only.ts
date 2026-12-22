@@ -77,10 +77,19 @@ const namesClass = (type: ts.TypeNode | undefined): boolean => {
     .statements.some((st) => ts.isInterfaceDeclaration(st) && st.name.text === typeName.text);
 };
 
+const nameOf = (made: ts.Identifier | ts.PropertyAccessExpression): string =>
+  ts.isIdentifier(made) ? made.text : made.name.text;
+
 function makesClass(value: ts.Expression): boolean {
-  if (!ts.isNewExpression(value) || !ts.isIdentifier(value.expression)) return false;
-  const found = declarationOf(value.expression);
-  return found !== undefined && ts.isClassDeclaration(found);
+  if (!ts.isNewExpression(value)) return false;
+  const made = value.expression;
+  const found = ts.isIdentifier(made) ? declarationOf(made) : undefined;
+  if (found !== undefined) return ts.isClassDeclaration(found);
+  const name = ts.isIdentifier(made) || ts.isPropertyAccessExpression(made) ? nameOf(made) : '';
+  return !everyNode(
+    value.getSourceFile(),
+    (node) => !ts.isClassDeclaration(node) || node.name?.text !== name,
+  );
 }
 
 function isObject(receiver: ts.Expression): boolean {

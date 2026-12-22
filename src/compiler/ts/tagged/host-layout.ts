@@ -26,6 +26,13 @@ function holdsTag(
   return undefined;
 }
 
+const remedyFor = (base: string, kept: string, down: boolean): string =>
+  `"${base}" has a tag here because a value typed "${kept}" becomes a "${base}", and a call or a ` +
+  `test then asks for its class. Keep that value typed "${kept}" in each place that takes it (a ` +
+  `local, a parameter, a result, a field, a list), or pass or store the field that you read in ` +
+  `its place.` +
+  (down ? '' : ` A function that also takes a "${base}" can be generic: "<T extends ${base}>".`);
+
 const hostFacing = (f: FuncDecl): boolean => f.stage !== undefined || f.kernel === true;
 
 export function refuseTaggedHostLayouts(
@@ -53,10 +60,7 @@ export function refuseTaggedHostLayouts(
     const remedy =
       before === undefined
         ? `Use one concrete class, or a struct with a kind field.`
-        : `"${base}" has a tag here because a value typed "${classOfStruct(before).written}" ` +
-          `becomes a "${base}", and a call or a test then asks for its class. Keep that value ` +
-          `typed "${classOfStruct(before).written}" in the parameter, the field or the list that ` +
-          `takes it, or pass or store the field that you read in its place.`;
+        : remedyFor(base, classOfStruct(before.from).written, before.down);
     (result.diagnostics as TsCompilerDiagnostic[]).push(
       makeDiagnostic(
         sourceFile,
