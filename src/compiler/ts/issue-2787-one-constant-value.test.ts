@@ -33,7 +33,13 @@ export function u(): i32 { return t(K); }`,
     ['const K = i32(F);', 'const K: i32 = 0;'],
     ['const K: f32 = abs(F) * 900.0;', 'const K: f32 = 117.0;'],
     ['const K: f32 = trunc(0.1 - F);', 'const K: f32 = -0.0;'],
-    ['const K: f32 = cos(2.);', 'const K: f32 = -0.4161468365471424;'],
+    ['const K = max(i32(2000000000), 1) * 2 / 4;', 'const K: i32 = -73741824;'],
+    ['const K: i32 = max(10, i32(7)) % 4;', 'const K: i32 = 2;'],
+    ['const K: i32 = countOneBits(i32(7));', 'const K: i32 = 3;'],
+    ['const K: u32 = max(u32(2654435761), 1);', 'const K: u32 = 2654435761u;'],
+    ['const K: f32 = abs(1e10) % 900.;', 'const K: f32 = 100.0;'],
+    ['const K: f32 = exp(88.72283907);', 'const K: f32 = 3.4028234663852886e+38;'],
+    ['const K: f32 = cos(2.);', 'const K: f32 = -0.416146844625473;'],
   ])('%s', (written, emitted) => {
     const { wgsl } = bothTake(
       module(`${F}${written}\n`, 'export function u(): f32 { return f32(K) + F; }'),
@@ -56,23 +62,11 @@ export function u(): i32 { return t(K); }`,
     expect(result.eval('u')).toBe(118);
   });
 
-  it('keeps an expression that every target computes to that value', () => {
+  it('keeps the expression of a vector', () => {
     const { wgsl } = bothTake(
-      module(
-        `const A: i32 = max(i32(4), 8);
-const B: f32 = floor(2.5);
-const D: f32 = sqrt(4.);
-const V = vec2(sin(1.), 0.);
-`,
-        'export function u(): f32 { return f32(A) + B + D + V.x; }',
-      ),
+      module('const V = vec2(sin(1.), 0.);\n', 'export function u(): f32 { return V.x; }'),
     ).result;
-    expect(constLines(wgsl!)).toEqual([
-      'const A: i32 = max(4, 8);',
-      'const B: f32 = floor(2.5);',
-      'const D: f32 = sqrt(4.0);',
-      'const V: vec2<f32> = vec2<f32>(sin(1.0), 0.0);',
-    ]);
+    expect(constLines(wgsl!)).toEqual(['const V: vec2<f32> = vec2<f32>(sin(1.0), 0.0);']);
   });
 
   it('leaves a constant with no value at compile time to the shader', () => {
