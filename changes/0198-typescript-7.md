@@ -6,6 +6,8 @@ rules:
   - '3.6'
   - '6.6'
   - '7.10'
+  - '13.4'
+  - '13.9'
 surface: []
 exports:
   - findUseTypeshadeDirective
@@ -276,10 +278,12 @@ const result = compileTsSource(source, { sourceFile });
 After:
 
 ```ts
-const directive = findUseTypeshadeDirective(text, fileName);
+const directive = findUseTypeshadeDirective(text);
 const offset = offsetAt(text, { line: 3, character: 4 });
 const result = compileTsSource(source, { fileName });
 ```
+
+Amendment of 2026-12-22. The example above reads `findUseTypeshadeDirective(text)`. The first text passed a file name too. Deviation 16 removed that argument from `findUseTypeshadeDirective`, `hasUseTypeshadeDirective` and `isTypeshadeSource`.
 
 - `CompileTsSourceOptions.sourceFile` and `CompileTsSourceResult.sourceFile` go.
 - `isUseTypeshadeDirective(node: Node)` goes. No caller in this repository uses it, and nothing is released (OD-6). Amendment of 2026-12-21: the front matter lists it under `exports-removed`. A downstream search for a caller is still owed.
@@ -296,12 +300,15 @@ const result = compile(source);
 After, on Node, the same call works with no init. After, in any browser host that compiles at run time, the host waits for the init once. The init is idempotent. A call of `compile()` before it gives a diagnostic that names the init.
 
 ```ts
-import { compile, initCompiler } from 'typeshade';
+import { compile } from 'typeshade';
+import { initCompiler } from 'typeshade/wasm';
 await initCompiler();
 const result = compile(source);
 ```
 
 Whether `compile()` is synchronous after the init in a browser depends on the wasm transport. This record does not know it. The implementation measures it. If only the async API works there, the browser path gets `compileAsync`, and the owner sees that example before the merge.
+
+Amendment of 2026-12-22. The example above imports `initCompiler` from `typeshade/wasm` (Decision 13). The first text imported it from `typeshade`. The implementation answered the open point of the paragraph above: `compile()` stays synchronous after the init in a browser, and no `compileAsync` is added (Decision 13).
 
 **Files and checks.**
 
@@ -466,11 +473,70 @@ This record does not yet apply. Delivery will require the evidence below. No res
 5. Bundles: `bun scripts/bundle-boundary.ts` and the budgets.
 6. Drift: the list of changed goldens with each cause.
 
+### Measured costs (amendment of 2026-12-22)
+
+The orchestrating session measured these costs on 2026-12-22. Configuration: Bun 1.5.0, Node 22, `typescript@7.1.2`. The base is `main` at `cf31201d2`. The branch is `claude/ts71-migration-impl`. A full garbage collection ran before each reading. This record did not repeat the measurements. `TBD` marks a number that is not known yet.
+
+**Host memory.**
+
+| Case                                                 | `main`          | Branch                                                           | Reading                          |
+| ---------------------------------------------------- | --------------- | ---------------------------------------------------------------- | -------------------------------- |
+| `compile()` of 500 different sources, Bun            | `TBD`           | heap 95 to 99 MB, wasm 32.3 to 32.8 MB                           | Flat.                            |
+| One language service, 500 edits of one document, Bun | `TBD`           | heap 159 to 161 MB, wasm 61.8 to 62.0 MB                         | Flat.                            |
+| The same, Node child process                         | `TBD`           | 44.4 to 46.5 MB                                                  | Flat.                            |
+| One language service, 3000 edits, Node child process | `TBD`           | 44.9 to 49.5 MB                                                  | Almost all by edit 100.          |
+| Vite transform                                       | the same growth | 91 to 97 MB                                                      | The plugin's own map, as `main`. |
+| Many services, one document each, never closed       | not measured    | Bun wasm 64.3 to 79.5 MB (3000 to 5000); Node 48.5 to 53.4 MB    | After the fix of Deviation 27.   |
+| The same, before the fix of Deviation 27             | not measured    | Bun wasm 61.6 to 100.5 MB (5000); Node child 49.7 to 71.8 (3000) | Grew.                            |
+| Fixed cost per Bun process, from the first compile   | 0 (no wasm)     | about 150 to 200 MB more RSS                                     | The wasm reactor.                |
+
+After 3000 edits on Node, one service grows by less than 0.5 MB for each 1000 edits.
+
+**Test worker memory (Deviation 33, open).** 149 compiler test files in one worker, Bun 1.5.0, `--no-isolate`:
+
+| Reading               | `main`           | Branch           |
+| --------------------- | ---------------- | ---------------- |
+| Peak RSS, two runs    | 1.28 GB, 1.10 GB | 2.32 GB, 2.83 GB |
+| After a full GC       | 489 MB           | 1080 MB          |
+| 634 files, one worker | `TBD`            | 5.93 GB          |
+| 634 files, batches    | not applicable   | 3.05 GB          |
+
+- The reactor's wasm memory reaches 468 MB after the checks of `host-class` and `host-draw-bindings` against `lib.dom.d.ts`. Eight repeats level off at 261 MB.
+- A 470 MB `WebAssembly.Memory` held on `main` raised the peak of `large-zero` from 918 MB to 2414 MB.
+- The inherent cost is about 590 MB for each worker, plus up to about 1 GB of garbage at the peak.
+
+**Browser (Decision 12).**
+
+- `tsc.wasm` is 53,672,775 bytes (13.46 MB gzip).
+- The init in Chromium takes 340 to 670 ms.
+- The first compile on the main thread takes 541 to 788 ms, against 34 to 70 ms on 5.6.3. In a Worker it takes 109 to 211 ms.
+- The warm compile is about two times slower than 5.6.3 in the page.
+- `compile()` stays synchronous after the asynchronous init.
+- A page's Content Security Policy must allow `'wasm-unsafe-eval'`.
+- A source that nests too deeply overflows the wasm stack, and the reactor restarts (Deviation 17).
+
+**Bundles (Decision 13, OD-18).**
+
+- The compiler entry grows by 2,047 bytes raw and 650 bytes gzip, for the disk callbacks (`src/compiler/ts/program/node-disk.ts`). That rise is not budgeted.
+- The browser build of `typeshade/wasm` is byte-identical to the base: 22,897 bytes raw, 7,728 bytes gzip.
+- The budgeted bundles do not change, except the eager runtime: 39,323 to 39,318 bytes gzip.
+
+**CI.**
+
+| Reading                                       | Before                  | After |
+| --------------------------------------------- | ----------------------- | ----- |
+| Wall time of one ready run                    | 22 min                  | `TBD` |
+| Runner minutes of the TypeScript 5 and 6 legs | about 55 (legs removed) | 0     |
+| Runner minutes of `consumer-types`            | not applicable          | `TBD` |
+| Runner minutes of the Node leg                | not applicable          | `TBD` |
+
+The "After" figures come from the first ready run of the implementation pull request.
+
 ### Deviations
 
 Each difference between this record and the delivered work is listed with its disposition. Later deviations go into one more amendment at the end of the implementation.
 
-1. Import assertions. Before (TypeScript 5.6.3): `export * from "./k.shade.ts" assert { type: "json" };` compiled. After (7.1.2): `compile()` reports `TS8030: Import assertions have been replaced by import attributes. Use 'with' instead of 'assert'.` and the program is fatal. `tsc` 7.1.2 reports TS2880. TypeScript 7.1 no longer parses the form, so this follows the TypeScript that reads the source and is not OD-12. The orchestrating session agreed on 2026-12-21 and shows it to the owner with the final report. The editor shows the parse error under TypeScript's own code, `typescript 2880` with the same sentence, as it shows every parse error (`src/language-service/check-invariants.test.ts`). A test in `src/compiler/ts/pure-alias.test.ts` pins both halves. Disposition: open, for the owner to see with the final report.
+1. Import assertions. Before (TypeScript 5.6.3): `export * from "./k.shade.ts" assert { type: "json" };` compiled. After (7.1.2): `compile()` reports `TS8030: Import assertions have been replaced by import attributes. Use 'with' instead of 'assert'.` and the program is fatal. `tsc` 7.1.2 reports TS2880. TypeScript 7.1 no longer parses the form, so this follows the TypeScript that reads the source and is not OD-12. The orchestrating session agreed on 2026-12-21 and shows it to the owner with the final report. The editor shows the parse error under TypeScript's own code, `typescript 2880` with the same sentence, as it shows every parse error (`src/language-service/check-invariants.test.ts`). A test in `src/compiler/ts/pure-alias.test.ts` pins both halves. Before (5.6.3) the editor gave `typescript 2318` and `compile()` gave nothing. Disposition: open, for the owner to see with the final report.
 2. `LinkedFile.sourceFile.fileName` is the program name `/link/<i>/file.ts`, because the tree of a program cannot be renamed. `LinkedFile.name` and every diagnostic carry the host name. Disposition: open.
 3. Each linked file is parsed twice: once in discovery and once in the link snapshot. Accepted for the timings measured (about 45 ms per linked compile, the same as on 5.6.3).
 4. `isUseTypeshadeDirective` is removed (`exports-removed`). Disposition: closed by this amendment.
@@ -489,7 +555,35 @@ Each difference between this record and the delivered work is listed with its di
 17. A source that nests too deeply (about 500 nested parentheses, or 1000 `else if` branches) overflows the stack of the wasm build and gives `TS8081` with its own sentence; the next compile restarts the reactor. On the native transport the same source gives a raw `RangeError` from the front end. Disposition: open as an issue; the native failure is not new.
 18. Import attributes. Before (TypeScript 5.6.3): for `export * from "./k.shade.ts" with { type: "json" };` the editor reported `typescript 2318: Cannot find global type 'ImportAttributes'.` and `compile()` reported nothing. After (7.1.2): both halves report nothing. 7.1 still reports TS2318, but as a global diagnostic with no file, and the editor reads only the syntactic and semantic diagnostics of the document. The halves now agree (Rule 12.7). Disposition: made part of the approved text by this amendment.
 19. A class named `eval`. Before (TypeScript 5.6.3): `class eval { x: f32 = 1.; }` gave nothing in either half. After (7.1.2): TypeScript reports TS1210 on the class name, and no compiler option turns it off (`alwaysStrict: false` is removed in 7.1). The editor drops TS1210 on a class declaration's own name (`isNameOfClassDeclaration`, `src/language-service/diagnostics/ts-filters.ts`), so both halves give nothing, as on main. ECMAScript forbids that name in class code, so the owner may prefer a refusal; that is a new refusal and the owner's decision. Disposition: open, for the owner.
-20. The tests run under `bun test` on the wasm transport since pull request #2388, where the first text of "Bun and the transport" said that they run under Node. The native transport, which every Node host uses, then had no test. Rules 4 to 10 of that section add a Node leg for the tests whose point is the native transport or its process. Disposition: made part of the approved text by this amendment (2026-12-22). The Node leg itself is open until its implementation merges.
+20. The tests run under `bun test` on the wasm transport since pull request #2388, where the first text of "Bun and the transport" said that they run under Node. The native transport, which every Node host uses, then had no test. Rules 4 to 10 of that section add a Node leg for the tests whose point is the native transport or its process. Disposition: made part of the approved text by this amendment (2026-12-22). The Node leg itself is open until its implementation merges. Amendment of 2026-12-22, final: the implementation branch has the Node leg. It is the group `node` with `runner: 'node'` in `scripts/test-groups.ts`. Disposition of the Node leg: closed when the implementation merges.
+
+The items below are the final amendment of 2026-12-22. The implementation branch is `claude/ts71-migration-impl` at `e16da6948`. Each item gives the text before (`main`, TypeScript 5.6.3) and after (the branch, TypeScript 7.1.2). An item that this record could not check against the branch says "unverified".
+
+21. Missing members of an object argument. Before: `level({ z: 0, k: 1 });` gave TS2345 (`src/compiler/ts/host-class.test.ts` on `main`). After: it gives TS2739. The 7.1 checker reports TS2739 for several missing members, TS2740 for "and N more" and TS2741 for one. The tests of the language service pin TS2739 and TS2740 too (`ambient-vector-constructor-forms.test.ts`, `ambient-matrix-math-forms.test.ts`). The program and the mistake are the same. Deviation 14 is one case of this item. Disposition: made part of the approved text by this amendment.
+22. Rename on `this`. After: `prepareRename` and `rename` on the `this` of `this.rise(t)` give nothing, and a rename of a class edits no `this` (`src/language-service/rename/rename.test.ts`). Before: unverified; `main` has no test of this case. Disposition: made part of the approved text by this amendment.
+23. Two editor pins follow the answer of 7.1. In `src/compiler/ts/mixins.test.ts` the TS2417 text says `Aged.(Anonymous class)`, where 5.6.3 said `Aged<any>.(Anonymous class)`. The rest of the chain is equal. In `src/compiler/ts/module-editor.test.ts` the editor said TS2307 "Cannot find module './math'" where `compileTsSources` resolves the sibling. On 7.1 the editor's files share one program, so both halves agree and the test holds the agreement. `compile()` is unchanged in both. Disposition: made part of the approved text by this amendment.
+24. Change 0201, Deviation 8 (a host-side TypeScript symbol kept the display parts of `getQuickInfoAtPosition`, and the signature help of an author's function kept TypeScript's signature). The 7.1 sync `LanguageService` has no quick info. The branch builds the host quick info and the author's signature help from the Checker, and no file of `src/language-service/` that is not a test calls `getQuickInfoAtPosition`. Disposition: closed by this amendment. Change 0201 records the closure in its own pull request.
+25. One `SourceFile` for equal text. On 7.1 the API client keeps one `SourceFile` for each path, name, script kind, parse options and content hash. Every compile of the same text under the same name, and the editor's next analysis, gets the same tree. About eighty module tables keyed by a tree or its nodes then kept the state of an earlier run. The branch resets the run state of a file when its next run begins (`beginSourceRun`, `src/compiler/ts/source-file/run-state.ts`). Before the fix: 20 differences in 103 projected programs, in a probe of 2,420 test sources and 128 examples. After: 0 differences (the orchestrating session's measurement; not repeated by this record). Disposition: made part of the approved text by this amendment.
+26. The directive scan (`src/compiler/ts/directive-scan.ts`) reads the directive from tokens, before `initCompiler()` (Deviation 16). A differential test generates 30,000 variants, keeps the 7,000 with no syntax error, and compares the scan with the parse. They agree on each. In a file with a syntax error the scan can still differ from the error recovery of the parse. `compile()` reports the syntax error either way. The share of such files that differ (about 8%) is unverified. Disposition: open.
+27. The language service keeps at most 4 live snapshots (`LIVE_SNAPSHOT_LIMIT` in `src/language-service/session/language-session.ts`): the ambient base and 3 sessions. The first implementation kept 16. A `FinalizationRegistry` retires the snapshot of a session that the host dropped. Cost: a host with more than 3 services in use rebuilds the snapshot of the least recently used one. The memory figures are in "Measured costs". Disposition: made part of the approved text by this amendment.
+28. `tshc init` and `withFileSystemApi` under Bun open a second instance of the reactor's module, with a transport of their own over the file system callbacks (rule 10 of "Bun and the transport"). With no reactor running, they start the shared reactor from disk to get the module. The cost of the second instance is not measured (`TBD`). Disposition: made part of the approved text by this amendment.
+29. Rule 13.4 and Rule 13.9 name the setup that this migration removes. Rule 13.4 says "TypeScript 5 or 6 unit shards". After the migration it says "unit shards", and the job `consumer types (TypeScript 5.9.3, 6.0.3)` (`consumer-types`, not required) replaces the legs. Rule 13.9 says "the `typescript` peer range narrows". The package has no such peer after Decision 5, so it says "the consumer-types version range narrows". The text of both rules changes on the implementation branch, in its own commit, with `doorstop review` of `RULE-1304` and `RULE-1309` and `doorstop clear` of `RULE-1309` after a reading. Disposition: made part of the approved text by this amendment. The edit of `docs/language-design.md` is open until it merges.
+30. The consumer job. "CI" said that one new job runs `scripts/consumer-gate.ts` on TypeScript 5.9.3, 6.0.3 and 7.1.2. The job `consumer-types` runs it on 5.9.3 and 6.0.3. `bun run build` runs it on 7.1.2 (`package.json`, the `build` script). Disposition: made part of the approved text by this amendment.
+31. The review program q16 of change 0162 (D11): `const h = id(o).m; o.k = 10.; h(1.)` is refused with `TS8099`. The notes of the orchestrating session list it for this record. Its relation to this migration is unverified: D11 records it on `main` already. Disposition: open, to check.
+32. The parity corpus of `src/language-service/parity-corpus/` holds the answers of the 5.6.3 service, captured from `main`. It is captured again from `main` after the last family of change 0201 batch 3. Branch `claude/ts71-gate2` does this work. Disposition: open.
+33. Memory of a test worker. A worker that runs many compiler test files holds more memory on 7.1. The figures are in "Measured costs". Cause: the wasm memory of the reactor never shrinks. It is the high-water mark of the Go heap, not a leak. Also, Bun's collector waits longer, because `heapStats` `extraMemorySize` counts the wasm memory twice. Mitigation done: `scripts/run-tests.ts` gives each worker at most 100 files (`FILES_PER_WORKER`). Disposition: open. Next action:
+    1. Restart the reactor between test files, or run the heaviest programs in a child process.
+    2. Measure the peak RSS of one worker again.
+    3. Record the result in this item.
+
+### Open issues found during the implementation
+
+These issues are not caused by this change. This record does not fix them. Each one goes to an issue of its own.
+
+1. `lowerVoidArrowBody` drops the side effects of a local `const v = (): void => a.b() * 2.`. The bug is on `main` too.
+2. Deep nesting (about 150 nested parentheses) takes minutes on both transports. 500 or more gives a raw `RangeError` on the native transport (Deviation 17).
+3. Go to definition on `main` gives no location on the name of an interface, a type alias or a type parameter. The branch keeps that on purpose.
+4. Some sentences of `README.md` may be stale: the `node10` fallback, the counts of TS2454 errors measured on 5.x, and the load of the tsserver plugin by `editor:plugin`. Unverified.
 
 ## What it owes downstream
 
