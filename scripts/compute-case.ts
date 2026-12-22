@@ -28,7 +28,7 @@
 // WebGL2 tier declares them itself; each takes a fresh GLSL spelling there (#2141, Rule 3.2).
 //
 // `largeDoubles` runs each `f64` operation on operands of 2^103 to 2^127, whose result fits an `f32`,
-// a small dividend over such a divisor, and a quotient of two operands near the least normal (#2678). Each value it writes is a ratio near 1, so a NaN, a 0 or a wrong word shows. The CPU tier
+// a small dividend over such a divisor, and a quotient of two operands near the least normal (#2678). Each value it writes is a ratio from 0.01 to 40, so a NaN, a 0 or a wrong word shows. The CPU tier
 // computes in binary64, so it is the reference that the GPU tiers cannot agree past.
 //
 // `doubleStorage` writes scalar and vec2/3/4 doubles with nonzero low words, then reads
@@ -189,6 +189,7 @@ function _phLoad(a: f32): f32 {
 /** The cases that must run on both WebGL2 tiers, the call layer's and the program runtime's: a
  *  case skipped there would pass the gate having shown nothing. */
 export const ON_WEBGL2: readonly (keyof typeof COMPUTE_CASES)[] = [
+  'largeDoubles',
   'textured',
   'twiddle',
   'butterfly',

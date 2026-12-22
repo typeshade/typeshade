@@ -639,10 +639,10 @@ ${FS('7')}`,
         'let _seq1 = Voice_shift(&v, Voice_shift_);',
       ],
       glsl: [
-        'uint Voice_shift(inout Voice self_, uint k) {',
+        'uint Voice_shift_g_v(uint k) {',
         'uint g(uint Voice_shift_) {',
-        'uint _seq0 = Voice_shift(v, 3u);',
-        'uint _seq1 = Voice_shift(v, Voice_shift_);',
+        'uint _seq0 = Voice_shift_g_v(3u);',
+        'uint _seq1 = Voice_shift_g_v(Voice_shift_);',
       ],
     },
     {

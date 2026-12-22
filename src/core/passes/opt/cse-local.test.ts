@@ -147,9 +147,10 @@ export function f(a: vec2f64, b: vec2f64): bool {
     expect(r.diagnostics).toEqual([]);
     const w = r.wgsl ?? '';
     const f = w.slice(w.indexOf('fn f('), w.indexOf('\n}\n', w.indexOf('fn f(')));
-    // Before #868 the lane-wise length spelled `df64_v2_sub(...)` four times in the return.
+    // Before #2678 the lane-wise length spelled the difference in each lane, and #868 hoisted it.
     expect((f.match(/df64_v2_sub\(/g) ?? []).length, f).toBe(1);
-    expect(f).toMatch(/var _sc\d+: bool = \(r\.ok != 0u\);/);
+    expect((f.match(/df64_v2_length\(/g) ?? []).length, f).toBe(1);
+    expect(f).toMatch(/return \(\(?r\.ok != 0u\)? && /);
   });
 
   it('emits GLSL too', () => {
@@ -333,7 +334,7 @@ function run(k: f32): vec4f {
       expect(r.diagnostics).toEqual([]);
       const run = (text: string, from: string): string => text.slice(text.indexOf(from));
       expect(run(r.wgsl!, 'fn run(').match(/Big_sum\(/g)).toHaveLength(1);
-      expect(run(r.glsl!.fragment, 'vec4 run(').match(/Big_sum\(/g)).toHaveLength(1);
+      expect(run(r.glsl!.fragment, 'vec4 run(').match(/Big_sum_run_b\(\)/g)).toHaveLength(1);
       expect(r.wgsl).toContain('return vec4<f32>(_lc0, _lc0, 0.0, 1.0);');
       // The statement that writes is left as it was.
       expect(r.wgsl).toContain('Big_bump(&b, k);');

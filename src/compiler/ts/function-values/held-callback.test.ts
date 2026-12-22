@@ -161,8 +161,9 @@ function go(): f32 {
       'fn array_map_go_f(xs: ptr<function, array<f32, 3>>, callback: ptr<function, _fn_f32_f32_>) -> array<f32, 3> {',
     );
     expect(result.glsl!.fragment).toContain(
-      '  _fn_f32_f32_ _seq0 = next();\n  float[3] ys = array_map_go_f(xs, _seq0);',
+      '  go_seq0 = next();\n  float[3] ys = array_map_go_f_go_xs_go_seq0();',
     );
+    expect(result.glsl!.fragment.match(/= next\(\);/g)).toHaveLength(1);
   });
 
   it('a choice whose arm takes more arguments than the method hands says so', () => {

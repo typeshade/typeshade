@@ -202,18 +202,13 @@ export function lowerExpr(e: Expr, ctx: LowerCtx): Expr {
         // Why: df64_sqr takes a lane once where df64_mul(li, li) took it twice, but every lane still spells
         // the lowered vector in its hi and its lo swizzle, so a call inside it runs 2n times unless CSE
         // merges the copies, which is wrong for a call that writes. That predates the square; not fixed here.
-        const sumSquares = (laneAt: (i: number) => Expr): Expr => {
-          let acc: Expr | undefined;
-          for (let i = 0; i < n; i++) {
-            const sq = callHelper(ctx, 'df64_sqr', vec2fT, [laneAt(i)]);
-            acc = acc === undefined ? sq : callHelper(ctx, 'df64_add', vec2fT, [acc, sq]);
-          }
-          return acc!;
-        };
         if (e.fn === 'dot') {
           if (oneValue(e.args[0]!, e.args[1]!, ctx)) {
             const v = walk(e.args[0]!);
-            return sumSquares((i) => lane(v, n, i));
+            const squares = Array.from({ length: n }, (_, i) =>
+              callHelper(ctx, 'df64_sqr', vec2fT, [lane(v, n, i)]),
+            );
+            return squares.reduce((x, y) => callHelper(ctx, 'df64_add', vec2fT, [x, y]));
           }
           const a = walk(e.args[0]!);
           const b = walk(e.args[1]!);
