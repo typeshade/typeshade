@@ -6,7 +6,7 @@ links:
 - RULE-0603: 4vQUjlQYA1RSE2J5aQgLbdfHxbI31wyhGS7_YbJybbA=
 - RULE-0704: 2eilDuUovtWWXFUG2MG5IF50WsCJyAW3h8zkvf4LsVU=
 - RULE-1112: 30yuoBdpwkfDlJLbGKIzbnlOXHnKqWPpqDe7V6UDujU=
-- RULE-1127: zYXB6H-AAjmlG7gdz7wzhy961rtb7LLQlHNEhN7JO0Y=
+- RULE-1127: MCP3QIoSXQrxnBqJVrolUOjALHtFk03chKC-H2FLaV4=
 normative: true
 ref: ''
 reviewed: IpaatqZ_uPzRW_HZE9PaHaNUCCRfGjQqCgAszXioYhQ=

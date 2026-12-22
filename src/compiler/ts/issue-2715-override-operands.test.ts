@@ -14,7 +14,7 @@ export function t(ii: i32, f: f32): ${result} { ${body} }
 
 const wgslBody = (body: string, result = 'i32'): string => {
   const wgsl = bothTake(program(body, result)).result.wgsl!;
-  return wgsl.slice(wgsl.indexOf('{\n') + 2, wgsl.lastIndexOf('\n}'));
+  return wgsl.slice(wgsl.indexOf('{\n', wgsl.indexOf('fn t(')) + 2, wgsl.lastIndexOf('\n}'));
 };
 
 const valueWith = (body: string, result: string, value: number): unknown => {
@@ -49,9 +49,15 @@ describe('an operation that WebGPU checks when it creates the pipeline reads its
       2,
     ],
     ['return min(sqrt(F), 7.);', '  let _c1 = F;\n  return min(sqrt(_c1), 7.0);', 100, 7],
-    ['return smoothstep(F, 1., f);', undefined, 1, 0],
+    [
+      'return smoothstep(F, 1., f);',
+      '  let _c1 = F;\n  return _smoothstep_f32(_c1, 1.0, f);',
+      0,
+      1,
+    ],
+    ['return vec2(1., 2.)[O];', '  let _c1 = O;\n  return vec2<f32>(1.0, 2.0)[_c1];', 1, 2],
   ])('%s', (body, wgsl, value, result) => {
-    if (wgsl !== undefined) expect(wgslBody(body, 'f32')).toBe(wgsl);
+    expect(wgslBody(body, 'f32')).toBe(wgsl);
     expect(valueWith(body, 'f32', value)).toBe(result);
   });
 
@@ -61,6 +67,18 @@ describe('an operation that WebGPU checks when it creates the pipeline reads its
     );
     expect(wgsl.match(/= O;/g)).toHaveLength(1);
     expect(wgsl).not.toMatch(/[/%]=? O\b/);
+  });
+
+  it('binds the distance of a subgroup shuffle', () => {
+    const { wgsl } = bothTake(`"use typeshade";
+declare const U: override<u32>;
+declare const out: storage<array<u32>, "read_write">;
+@compute([4]) export function main(gid: builtin<"global_invocation_id">): void {
+  out[gid.x] = subgroupShuffleUp(gid.x, U);
+}
+`).result;
+    expect(wgsl).toContain('= U;');
+    expect(wgsl).toMatch(/subgroupShuffleUp\(gid\.x, _c\d+\)/);
   });
 
   it('leaves an operand that reads the invocation', () => {
