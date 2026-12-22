@@ -128,7 +128,7 @@ function lowerForLoop(
           if (!one) return undefined;
           withSpan(one, sourceFile, single ? init : decl);
           lowered = [one];
-          if (single) counter = one;
+          if (single && typeKey(one.type) !== 'f64') counter = one;
         } else {
           const before = diagnostics.length;
           const list = scope.lower.declarationList(

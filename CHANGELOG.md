@@ -586,7 +586,9 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 ### Fixed
 
 - **A `for` counter started by `f64(…)` counts in `f64`** (#2561, Rule 7.5). `for (let j = f64(3); j < 8; j++) { a += f32(j / 2); }`
-  counted in `i32` with no word and gave 11; it gives 12.5 now, as `let j: f64 = 3` and TypeScript do. An `f64` counter used as an
+  counted in `i32` with no word and gave 11; it gives 12.5 now, as `let j: f64 = 3` and TypeScript do. The step
+  of an unannotated `f64` counter is an `f64` too: `for (let j = f64(0.1); j < 1; j += 0.1)` stepped by the `f32` value and ran 9
+  trips, and it runs 10. An `f64` counter used as an
   `i32` (`xs[j]`, `hi(j)`, `j < ii`) is refused with `TS8003`, where it compiled before: write `i32(f32(j))`, or start the counter with `3`.
   A kernel function's loop over such a counter runs on the CPU with `TS8070`. `TS8007` walks an `f64` header of constants as it walks an
   `f32` one, an annotated counter included: `for (let j: f64 = 3; j < 8; j--)` compiled and never ended, and it is refused with

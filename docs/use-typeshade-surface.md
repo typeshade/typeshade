@@ -2585,7 +2585,7 @@ A name the header declares with no type and a value written as an integer is sti
 or a `u32` against a `u32` bound, so `for (let i = 0; i < 10; i++)` counts in `i32` as it always
 did. A name declared with any other value takes that value's type, as a `let` does:
 `for (let x = 0.; …)` counts in `f32`. A start `i32(…)`, `u32(…)`, `f32(…)` or `f64(…)`, or an `as` that
-states one of these types, gives the counter that type: `for (let j = f32(3); j < 8; j++)` counts
+states its type, gives the counter that type: `for (let j = f32(3); j < 8; j++)` counts
 in `f32`, and `j / 2` is `1.5` on the first trip. An `f32` counter is no index (`xs[i32(j)]` converts it), it is compared with an `f32`, and a
 kernel function's loop over one is not counted, so it runs on the CPU with `TS8070` (§65). The IR `for` holds one initializer and one update, as
 WGSL's header does, so a header with two declarations or a comma update runs its declarations

@@ -55,6 +55,11 @@ describe('a for counter started by an f64 conversion is an f64 (Rule 7.5, #2561)
     ['a factor', 'for (let j = f64(3); j < 20; j *= 2) { a += f32(j / 2); }', 10.5],
     ['a second name', 'for (let j = f64(3), k = 0; j < 8; j++, k++) { a += f32(j / 2); }', 12.5],
     ['a bound past 2^24', 'for (let j = f64(BIG); j < 16777220; j++) { a += 1.; }', 4],
+    ['a step that f32 rounds', 'for (let j = f64(0); j < 1; j += 0.1) { a += 1.; }', 11],
+    ['a decrease that f32 rounds', 'for (let j = f64(1); j > 0; j -= 0.1) { a += 1.; }', 11],
+    ['an exact landing', 'for (let j = f64(0); j !== 0.5; j += 0.1) { a += 1.; }', 5],
+    ['a factor that f32 rounds', 'for (let j = f64(1); j !== 1.1; j *= 1.1) { a += 1.; }', 1],
+    ['a start that is no integer', 'for (let j = f64(0.1); j < 1; j += 0.1) { a += 1.; }', 10],
     ['a named step', 'for (let j = f64(0); j < 1; j += TENTH) { a += 1.; }', 11],
     ['an annotated counter', 'for (let j: f64 = 3; j < 8; j++) { a += f32(j / 2); }', 12.5],
     [
@@ -77,6 +82,14 @@ describe('what an f64 counter costs an author, each with a sentence (OD-13)', ()
     bothRefuse(program(`for (let j = f64(0); ${condition}; j++) { ${body} }`), 'TS8003', sentence);
   });
 
+  it.each(['ii', 'i32(1)'])('refuses the step %s with a sentence in both halves', (step) => {
+    const annotated = bothHalves(program(`for (let j: f64 = 0; j < 8; j += ${step}) { a += 1.; }`));
+    const started = bothHalves(program(`for (let j = f64(0); j < 8; j += ${step}) { a += 1.; }`));
+    expect(started.compiler).toEqual([expect.stringContaining('TS8003')]);
+    expect(started.compiler).toEqual(annotated.compiler);
+    expect(started.editor).toEqual(started.compiler);
+  });
+
   it('runs a kernel loop on the CPU with TS8070 in both halves', () => {
     const halves = bothHalves(`"use typeshade";
 export function twice(src: array<f32>, out: array<f32>) {
@@ -94,6 +107,10 @@ describe('an f64 header that never ends is TS8007 (Rule 7.5)', () => {
     [
       'let j = f64(3); j < 8; j--',
       'for (j = 3; j < 8; j -= 1) does not exit: "j -= 1" leaves "j" at -9007199254740992 in f64.',
+    ],
+    [
+      'let j = f64(3); j < 8; j += 1 / 3 - 1 / 3',
+      'for (j = 3; j < 8; j += 0) does not exit: "j += 0" leaves "j" at 3 in f64.',
     ],
     [
       'let j: f64 = 3; j < 8; j += 0',
