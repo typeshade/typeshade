@@ -48,6 +48,7 @@ import {
   isVariableDeclarationList,
   isVariableStatement,
 } from 'typescript/ast/is';
+import { valueDeclaredIn } from '../declared-name.js';
 import { isCodeSignature } from '../syntax/code-signature.js';
 
 export type LocalFunctionLike = ArrowFunction | FunctionExpression | FunctionDeclaration;
@@ -111,8 +112,8 @@ export function declarationOf(id: Identifier): Node | undefined {
       }
       if (isFunctionExpression(at) && at.name?.text === name) return at;
     }
-    if (isBlock(at) || isSourceFile(at) || isModuleBlock(at)) {
-      const hit = declaredIn(at.statements, name);
+    if (isBlock(at) || isSourceFile(at) || isModuleBlock(at) || isModuleDeclaration(at)) {
+      const hit = isBlock(at) ? declaredIn(at.statements, name) : valueDeclaredIn(at, name);
       if (hit !== undefined) return hit;
     }
     if (isCaseBlock(at)) {

@@ -52,6 +52,13 @@ const HAND_WRITTEN_DTS = [
 export const SHADE_DTS = `${noticeBlock()}\n${withDeclarationDocs(withGeneratedBuiltins(HAND_WRITTEN_DTS))}`;
 
 /** The text of the file an editor writes and opens for go to definition: the line that turns off
- * the default library, then `SHADE_DTS`. A host passes it as `ambientLib` and writes it at the uri
- * it passes as `ambientLibUri`. */
-export const AMBIENT_LIB_FILE_TEXT = `/// <reference no-default-lib="true"/>\n${SHADE_DTS}`;
+ * the checks of this file, the line that turns off the default library, a comment for its reader,
+ * then `SHADE_DTS`. A host passes it as `ambientLib` and writes it at the uri it passes as
+ * `ambientLibUri`. */
+export const AMBIENT_LIB_FILE_TEXT = `// @ts-nocheck
+/// <reference no-default-lib="true"/>
+// TypeShade's ambient library: what a "use typeshade" file sees. The editor writes this file to
+// open it at go to definition. Do not edit it: an edit is lost, and the compiler does not read
+// it. Without this tsconfig.json beside it, TypeScript 6 also loads its default library here:
+// {"compilerOptions":{"noLib":true,"types":[]},"files":["lib.typeshade.d.ts"]}
+${SHADE_DTS}`;

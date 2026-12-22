@@ -3,7 +3,6 @@
 import { ModifierFlags, SyntaxKind } from 'typescript/ast';
 import type {
   CallExpression,
-  ClassDeclaration,
   Declaration,
   Expression,
   FunctionDeclaration,
@@ -37,6 +36,7 @@ import {
 import { getCombinedModifierFlags } from 'typescript/ast/utils';
 import type { ShaderType } from '../../core/ir/types.js';
 import { optionalInner } from './optional.js';
+import { declarationOf } from './lower/closures.js';
 import { isArrayConstructorExpression } from './lower/array-constructor/form.js';
 import { callsArrayMethod } from './array-receiver.js';
 import { Reader, eachOwn, isPropertyName } from './source-types.js';
@@ -85,7 +85,7 @@ export function newObject(e: Expression, reader: Reader): boolean {
   if (!isCallExpression(x)) return false;
   const callee = x.expression;
   if (isIdentifier(callee)) {
-    const f = fileFunction(x, sf);
+    const f = fileFunction(x);
     if (f !== undefined) return returnsNew(f, sf);
     return (
       callee.text !== 'select' &&
@@ -140,11 +140,10 @@ function staticFactory(
   const owner = bare(x.expression);
   if (!isIdentifier(owner)) return false;
   const members = membersNamed(x.name.text, sf);
-  const classes = sf.statements.filter(
-    (st): st is ClassDeclaration => isClassDeclaration(st) && st.name?.text === owner.text,
-  );
+  const cls = declarationOf(owner);
   return (
-    classes.length > 0 &&
+    cls !== undefined &&
+    isClassDeclaration(cls) &&
     members.length > 0 &&
     members.every(
       (m) =>
@@ -244,12 +243,11 @@ export function returnsItsParameter(callee: FunctionDeclaration): number | undef
 
 export function aliasedCall(
   decl: VariableDeclaration,
-  sourceFile: SourceFile,
 ): { readonly argument: Identifier; readonly call: CallExpression } | undefined {
   if (decl.initializer === undefined) return undefined;
   const call = bare(decl.initializer);
   if (!isCallExpression(call)) return undefined;
-  const callee = fileFunction(call, sourceFile);
+  const callee = fileFunction(call);
   const exact = callee === undefined ? undefined : returnsItsParameter(callee);
   const a = exact === undefined ? undefined : call.arguments[exact];
   if (a === undefined) return undefined;
