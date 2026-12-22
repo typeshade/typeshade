@@ -18,6 +18,7 @@ import { stageOf } from './ir/index.js';
 import { collectLocals } from './passes/opt/expr-utils.js';
 import { constantsReadBy } from './spelling-const-reads.js';
 import { planUniformBlocks, type UniformBlockSpelling } from './spelling-uniform-blocks.js';
+import { clearOfEmulation, takesEmulationName } from './passes/gl-compute/emulation-prefix.js';
 import { predeclaredFunctionNames } from './passes/predeclared-names.js';
 import { freshSpelling } from './passes/variable-names.js';
 import {
@@ -178,11 +179,12 @@ function planTarget(m: ModuleDecl, t: SpellTarget): TargetSpellings {
     names: Iterable<string>,
     needsFresh: (name: string) => boolean,
     bad: (candidate: string) => boolean,
+    stem: (name: string) => string = (name) => name,
   ): Map<string, string> => {
     const out = new Map<string, string>();
     for (const name of new Set(names)) {
       if (!needsFresh(name)) continue;
-      const fresh = freshSpelling(name, (c) => taken.has(c), bad);
+      const fresh = freshSpelling(stem(name), (c) => taken.has(c), bad);
       taken.add(fresh);
       out.set(name, fresh);
     }
@@ -230,8 +232,9 @@ function planTarget(m: ModuleDecl, t: SpellTarget): TargetSpellings {
   );
   const overrides = allocate(
     (m.overrides ?? []).map((o) => o.name),
-    shadowed,
+    (name) => shadowed(name) || (t === 'glsl' && takesEmulationName(name)),
     unspell,
+    t === 'glsl' ? clearOfEmulation : undefined,
   );
   const structs = allocate(
     nonHostStructs.map((s) => s.name),

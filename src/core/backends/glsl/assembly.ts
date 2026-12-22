@@ -116,7 +116,7 @@ function assembleGlslParts(
     stage === undefined || !lowered.funcs.some(isEntry) ? [...helpers, ...entries] : entries;
   assertTextureSamplerPairs(lowered, pairRoots, writtenBindings);
 
-  const blockPlan = spellingsOf(lowered).glsl.uniformBlocks;
+  const { uniformBlocks: blockPlan, overrides: overridePlan } = spellingsOf(lowered).glsl;
   const moduleBlockOf = (b: BindingDecl): string | undefined => {
     const planned = blockPlan.get(writtenBindings.get(b.name) ?? b.name);
     return planned !== undefined && isModuleOwnedStructUniform(b) && planned.member === b.name
@@ -154,11 +154,12 @@ function assembleGlslParts(
   const parts: string[] = [];
 
   // Why: the GLSL preprocessor's `#if` evaluates integer constant expressions only, so an override is a `#define` that a runtime `if` reads and the compiler folds.
+  const writtenOverrides = new Map([...overridePlan].map(([name, spelled]) => [spelled, name]));
   if (lowered.overrides?.length)
     parts.push(
       lowered.overrides
         .map((o) => {
-          const pinned = opts?.overrideValues?.[o.name];
+          const pinned = opts?.overrideValues?.[writtenOverrides.get(o.name) ?? o.name];
           return pinned !== undefined
             ? `#define ${o.name} ${glslEs300Backend.literal(pinned, o.type)}`
             : `#ifndef ${o.name}\n#define ${o.name} ${glslEs300Backend.literal(o.default, o.type)}\n#endif`;
