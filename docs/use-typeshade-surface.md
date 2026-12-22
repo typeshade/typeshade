@@ -1490,8 +1490,12 @@ edit, and the refusal of a `/=` names no declaration (#2503, #2504).
 A quotient of written integers that is no integer (`(5 | 0) / 2`) is read truncated toward zero
 where a position states an integer type (`let j: i32 = (5 | 0) / 2` is 2), and exactly by a
 comparison beside a peer that states no type or an `f32` (`(5 | 0) / 2 > 2` is true). A
-comparison beside a typed `i32` or `u32` (`(5 | 0) / 2 > ii`) is refused with a verified edit,
-as is any other position. In an integer position the quotient over operands of one integer type is the integer division of that type, and `i32()` and `u32()` convert it as TypeScript does: `u32((-7|0) / 2)` is 4294967293. A quotient of an inferred `i32` and an inferred `u32` operand is refused where `u32()` or `i32()` reads it (Amendment A8 of change 0134). A read through a binding or arithmetic names an edit that gives a wrong value (an open deviation, #1467). Only those two convert it across integer types, so `let j: u32 = a / 2` over `i32` operands stays refused with its edit. A divisor that is zero at run time gives TypeScript's 0 there, not WGSL's `x / 0 = x` (the owner's decisions of 2026-11-17, Amendment A8). A tree over a written number only a `u32` holds is that
+comparison beside a typed `i32` or `u32` is refused, and the refusal names an edit only where the
+comparison keeps its value (the owner's decision of 2026-12-22, #2603). `(5 | 0) / 2 < ii` names
+`i32(5 | 0) / 2`, since 2 and 2.5 are below the same integers. `(5 | 0) / 2 > ii` names the
+comparison `f32(5 | 0) / 2 > f32(ii)`, since `i32(5 | 0) / 2` gives false for an `ii` of 2. Where
+the `f32` rounding can reach an integer, as in `(16777217 | 0) / 2 > ii`, it names no edit. Any
+other position is refused too. In an integer position the quotient over operands of one integer type is the integer division of that type, and `i32()` and `u32()` convert it as TypeScript does: `u32((-7|0) / 2)` is 4294967293. A quotient of an inferred `i32` and an inferred `u32` operand is refused where `u32()` or `i32()` reads it (Amendment A8 of change 0134). A read through a binding or arithmetic names an edit that gives a wrong value (an open deviation, #1467). Only those two convert it across integer types, so `let j: u32 = a / 2` over `i32` operands stays refused with its edit. A divisor that is zero at run time gives TypeScript's 0 there, not WGSL's `x / 0 = x` (the owner's decisions of 2026-11-17, Amendment A8). A tree over a written number only a `u32` holds is that
 `u32`'s bits (`3000000000 | 0` is 3000000000). Beside a typed `u32`, `+ - * & | ^ << ~` read the
 bits, which agree with TypeScript's -1294967296 modulo 2^32. Every operation where the two
 differ (`/`, `%`, a comparison, `max`, `min`, `clamp`, `abs`, `sign`, `f32()`, `>>` by a

@@ -8,6 +8,7 @@ import {
   runtime,
   type Quotient,
 } from './edited-quotient.js';
+import { comparisonAgrees, COMPARISONS, SMALLEST_STEP } from './compared-quotient.js';
 import { exportedFunction } from './exported.js';
 import { integerOf, provenNonZero } from './number-of.js';
 import { heldIn, storesOf, usesOf, type Stores } from './uses-of.js';
@@ -31,17 +32,6 @@ const ARITHMETIC = new Set([
   K.AsteriskToken,
   K.SlashToken,
   K.PercentToken,
-]);
-
-const COMPARISONS = new Map<ts.SyntaxKind, (a: number, b: number) => boolean>([
-  [K.LessThanToken, (a, b) => a < b],
-  [K.GreaterThanToken, (a, b) => a > b],
-  [K.LessThanEqualsToken, (a, b) => a <= b],
-  [K.GreaterThanEqualsToken, (a, b) => a >= b],
-  [K.EqualsEqualsToken, (a, b) => a === b],
-  [K.EqualsEqualsEqualsToken, (a, b) => a === b],
-  [K.ExclamationEqualsToken, (a, b) => a !== b],
-  [K.ExclamationEqualsEqualsToken, (a, b) => a !== b],
 ]);
 
 const WHOLE = new Map<string, (x: number) => number>([
@@ -84,15 +74,8 @@ const JUMPS = new Set(['round', 'fract', 'step', 'modf', 'frexp']);
 
 const settled = (q: Quotient): boolean =>
   agrees(q) &&
+  (!q.truncates || (q.known !== undefined && q.exact === undefined)) &&
   (q.type !== 'f32' || (q.known === undefined ? !q.unbounded : Math.abs(q.known.gpu) <= LARGEST));
-
-const F32_INTEGERS = 16777216;
-
-function roundingKeepsOrder(over: number, than: number): boolean {
-  let scale = 1;
-  while (!Number.isInteger(than * scale) && scale < F32_INTEGERS) scale *= 2;
-  return Number.isInteger(than * scale) && Math.abs(than * over) * scale < F32_INTEGERS;
-}
 
 function remainderAgrees(q: Quotient, other: number, first: boolean): boolean {
   if (q.known === undefined) return false;
@@ -100,11 +83,16 @@ function remainderAgrees(q: Quotient, other: number, first: boolean): boolean {
   return turns(q.known.ts) === turns(q.known.gpu);
 }
 
-const rounded = ({ known, ...q }: Quotient): Quotient => ({
+const mapped = (q: Quotient, to: (x: number) => number): Quotient => ({
   ...q,
+  ...(q.exact === undefined ? {} : { exact: to(q.exact) }),
+  ...(q.known && { known: { ts: to(q.known.ts), gpu: to(q.known.gpu) } }),
+});
+
+const rounded = (q: Quotient): Quotient => ({
+  ...mapped(q, Math.fround),
   type: 'f32',
   roundedByAuthor: true,
-  ...(known && { known: { ts: Math.fround(known.ts), gpu: Math.fround(known.gpu) } }),
 });
 
 const asInteger = (type: string, x: number): number => (type === 'u32' ? x >>> 0 : x | 0);
@@ -134,15 +122,13 @@ function builtinName(callee: ts.Expression): string | undefined {
     : undefined;
 }
 
-function unreadOf({ known, integerOver: _, exactLater: __, ...q }: Quotient): Quotient {
+function unreadOf({ known, exact: _, integerOver: __, exactLater: ___, ...q }: Quotient): Quotient {
   const differs = known !== undefined && q.type !== 'f32' && known.ts !== known.gpu;
   return { ...q, wraps: q.wraps || differs };
 }
 
 const NEAR_ENOUGH = 1073741824;
 const ROOM = 4194304;
-const SMALLEST_STEP = 256;
-
 function leavesRoom(value: number): boolean {
   let scale = 1;
   while (!Number.isInteger(value * scale) && scale < SMALLEST_STEP) scale *= 2;
@@ -160,11 +146,6 @@ function heldLater(q: Quotient, stores: Stores): Quotient {
   return stores === 'stepped' && exact && leavesRoom(q.known!.gpu)
     ? { ...unreadOf(q), exactLater: true }
     : unreadOf(q);
-}
-
-function orderedBesideSteps(other: number): boolean {
-  const held = Math.fround(other);
-  return held === other || !Number.isInteger(held * SMALLEST_STEP);
 }
 
 interface Walk {
@@ -207,18 +188,7 @@ export function readersAgree(
     if (BITWISE.has(op)) return true;
     const other = numberIn(first ? p.right : p.left);
     const compare = COMPARISONS.get(op);
-    if (compare !== undefined) {
-      if (q.exactLater === true) return other === undefined || orderedBesideSteps(other);
-      if (other !== undefined && q.integerOver !== undefined) {
-        return roundingKeepsOrder(q.integerOver, other);
-      }
-      if (other === undefined || q.known === undefined) return agrees(q);
-      const { ts: exact, gpu } = q.known;
-      const held = q.type === 'f32' ? Math.fround(other) : other;
-      return first
-        ? compare(exact, other) === compare(gpu, held)
-        : compare(other, exact) === compare(held, gpu);
-    }
+    if (compare !== undefined) return comparisonAgrees(q, compare, other, first, agrees(q));
     if (op === K.EqualsToken && first) return true;
     if (!ARITHMETIC.has(op) && !(op === K.EqualsToken && heldIn(n) !== undefined)) {
       return assignmentAgrees(p, q, first);
@@ -291,17 +261,20 @@ export function readersAgree(
     if (bound !== undefined && q.known !== undefined) {
       const others = p.arguments.filter((a) => a !== n).map(numberIn);
       if (others.every((x) => x !== undefined)) {
-        const { ts: exact, gpu } = q.known;
-        return on(p, { ...q, known: { ts: bound(exact, ...others), gpu: bound(gpu, ...others) } });
+        return on(
+          p,
+          mapped(q, (x) => bound(x, ...others)),
+        );
       }
     }
     const whole = WHOLE.get(callee);
     if (whole === undefined) return settled(q) || (!JUMPS.has(callee) && on(p, unread));
     if (q.known === undefined)
       return callee === 'abs' ? on(p, q.exactLater ? q : unread) : agrees(q);
-    const known = { ts: whole(q.known.ts), gpu: whole(q.known.gpu) };
-    if (callee !== 'abs' && Math.fround(known.ts) !== Math.fround(known.gpu)) return false;
-    return on(p, { ...q, known });
+    const value = mapped(q, whole);
+    const { ts: exact, gpu } = value.known!;
+    if (callee !== 'abs' && Math.fround(exact) !== Math.fround(gpu)) return false;
+    return on(p, value);
   }
   if (ts.isConditionalExpression(p) && p.condition !== n) return on(p, q);
   return agrees(q);

@@ -9,6 +9,7 @@ export interface Quotient {
   readonly known?: { readonly ts: number; readonly gpu: number };
   readonly wraps: boolean;
   readonly truncates: boolean;
+  readonly exact?: number;
   readonly unbounded: boolean;
   readonly roundedByAuthor?: true;
   readonly exactLater?: true;
@@ -49,13 +50,22 @@ export const constant = (value: number, type?: EditType): Quotient => ({
   known: { ts: value, gpu: value },
 });
 
+const exactOf = (q: Quotient): number | undefined => q.exact ?? q.known?.ts;
+
+const exactIn = (exact: number | undefined, whole: number): { exact?: number } =>
+  exact === undefined || exact === whole ? {} : { exact };
+
 const stored = (type: EditType | undefined, x: number): number =>
   type === 'f32' ? Math.fround(x) : type === 'i32' ? x | 0 : type === 'u32' ? x >>> 0 : x;
 
 export function negated(x: Quotient): Quotient {
   return x.known === undefined
     ? { ...x, ...(x.integerOver === undefined ? {} : { integerOver: -x.integerOver }) }
-    : { ...x, known: { ts: -x.known.ts, gpu: stored(x.type, -x.known.gpu) } };
+    : {
+        ...x,
+        ...(x.exact === undefined ? {} : { exact: -x.exact }),
+        known: { ts: -x.known.ts, gpu: stored(x.type, -x.known.gpu) },
+      };
 }
 
 export function combined(op: ts.SyntaxKind, a: Quotient, b: Quotient): Quotient {
@@ -66,7 +76,11 @@ export function combined(op: ts.SyntaxKind, a: Quotient, b: Quotient): Quotient 
   const held = applied(op, stored(type, a.known.gpu), stored(type, b.known.gpu));
   return exact === undefined || held === undefined
     ? flags
-    : { ...flags, known: { ts: exact, gpu: stored(type, held) } };
+    : {
+        ...flags,
+        ...exactIn(applied(op, exactOf(a)!, exactOf(b)!), exact),
+        known: { ts: exact, gpu: stored(type, held) },
+      };
 }
 
 export function integerDivision(
@@ -84,15 +98,24 @@ export function integerDivision(
   const flags = joined(a, b, type);
   const wraps = flags.wraps || (type === 'i32' && lowest && minusOne);
   if (of === undefined || by === undefined) return { ...flags, wraps, truncates: true };
-  const exact = of.ts / by.ts;
-  const whole = Math.trunc(exact);
+  const whole = Math.trunc(of.ts / by.ts);
+  const exact = exactOf(a)! / exactOf(b)!;
   return {
     ...flags,
     wraps,
     truncates: flags.truncates || whole !== exact,
+    ...exactIn(exact, whole),
     known: { ts: whole, gpu: stored(type, Math.trunc(of.gpu / by.gpu)) },
   };
 }
+
+export const parsedEdit = (text: string): ts.Expression | undefined => {
+  const file = ts.createSourceFile('edit.ts', `(${text});`, ts.ScriptTarget.Latest, true);
+  const statement = file.statements[0];
+  return statement !== undefined && ts.isExpressionStatement(statement)
+    ? statement.expression
+    : undefined;
+};
 
 function divisorIn(e: ts.Expression): ts.Expression {
   const n = skipParenNodes(e);

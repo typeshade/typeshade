@@ -1720,6 +1720,28 @@ status. It changes no rule.
   open items in all goes from nine to eight.
 - Status: `status: accepted` does not change.
 
+### Amendment A12. The owner's decision on issue #2603 (2026-12-22)
+
+The owner decided issue #2603 on 2026-12-22, in the orchestrating session, which passed the words
+below to the session that did the work. The question was "#2603(값이 달라지는 수정 방법은 알려 주지
+않기)과 #2485의 N12(…)를 모두 추천대로 진행할까요?" (English: "Shall both go as recommended: #2603,
+which names no edit that changes the value, and N12 of #2485?"). The owner answered "네" ("yes").
+
+- [decided] A comparison of a quotient beside a typed `i32` or `u32` stays refused. The refusal
+  names no edit whose program gives another value than TypeScript, and it names an edit that gives
+  the same value where one exists. This narrows the owner's decision of 2026-11-12 on a comparison
+  beside a typed integer ("names a verified edit"). The rest of that decision stays.
+- Example: `(5 | 0) / 2 > ii` named `i32(5 | 0) / 2`, and for an `ii` of 2 the edited program gave
+  false where TypeScript gives true. It now names `f32(5 | 0) / 2 > f32(ii)`.
+- [the agent's choice, OD-14, change 3] The words of the new sentence:
+  `Write "f32(5 | 0) / 2 > f32(ii)" for the float comparison.`
+- An `ii` past 2^24: `f32(ii)` can round, and the comparison keeps its answer. The quotient lies
+  between two integers, the edit is named only where the `f32` quotient lies between the same two,
+  and the rounding of `ii` keeps the order of integers.
+- An integer division stays named where its truncation changes no answer: `(5 | 0) / 2 < ii` names
+  `i32(5 | 0) / 2`.
+- Status: `status: accepted` does not change.
+
 ### Configuration and validation record
 
 The change is delivered in parts. `status: accepted` stays until every part is delivered and

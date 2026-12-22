@@ -1,7 +1,7 @@
 import ts from 'typescript';
 import type { DivisionEdit } from '../remedies/contracts.js';
 import { onlyConverted } from './converting-readers.js';
-import { editedQuotient, type EditType } from './edited-quotient.js';
+import { editedQuotient, parsedEdit, type EditType } from './edited-quotient.js';
 import { integerOf, provenNonZero } from './number-of.js';
 import { readersAgree } from './quotient-readers.js';
 
@@ -20,21 +20,13 @@ export interface KeptTypes {
   readonly exhausted: boolean;
 }
 
-const parsed = (text: string): ts.Expression | undefined => {
-  const file = ts.createSourceFile('edit.ts', `(${text});`, ts.ScriptTarget.Latest, true);
-  const statement = file.statements[0];
-  return statement !== undefined && ts.isExpressionStatement(statement)
-    ? statement.expression
-    : undefined;
-};
-
 export function editKeepsValue(
   node: ts.Expression,
   text: string,
   role: Role = 'asked',
   declared?: EditType,
 ): boolean {
-  const edited = parsed(text);
+  const edited = parsedEdit(text);
   const q = edited === undefined ? undefined : editedQuotient(edited, node, declared);
   if (q === undefined || !readersAgree(node, q)) return false;
   const type = q.type ?? 'f32';
