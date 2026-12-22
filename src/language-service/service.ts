@@ -107,10 +107,7 @@ export function createTypeshadeLanguageServiceWith(
       sourceFileOf(uri)?.text ?? tsHost.getDocumentText(uri) ?? tsHost.readOutsideProgram(uri),
     resolveImport: (fromUri, specifier) => tsHost.resolveImportUri(fromUri, specifier),
   };
-  markProjectedReader(imports.readDocument!, (uri) => {
-    const p = tsHost.projectionOf(uri);
-    return p && { starts: p.insertionStarts(), lengths: p.insertionLengths() };
-  });
+  markProjectedReader(imports.readDocument!, (uri) => tsHost.insertionsOf(uri));
 
   function dependencyKey(uri: string): string {
     return dependenciesOf(uri)

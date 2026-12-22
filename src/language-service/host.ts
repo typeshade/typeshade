@@ -1,4 +1,5 @@
 import ts from 'typescript';
+import type { ProjectedInsertions } from '../compiler/ts/abstract-const/projected-readers.js';
 import { SHADE_DTS } from './ambient.js';
 import { Projection, planInsertions } from './projection.js';
 import { vectorTypeArgumentsAsShortNames } from './projection/vector-type-arguments.js';
@@ -192,6 +193,11 @@ export class TypeshadeHost implements ts.LanguageServiceHost {
     if (uri === NO_LIB_URI) return ts.ScriptSnapshot.fromString('');
     const text = this.programText(uri);
     return text === undefined ? undefined : ts.ScriptSnapshot.fromString(text);
+  }
+
+  insertionsOf(uri: string): ReturnType<ProjectedInsertions> {
+    const p = this.projectionOf(uri);
+    return p && { starts: p.insertionStarts(), lengths: p.insertionLengths() };
   }
 
   projectionOf(uri: string): Projection | undefined {
