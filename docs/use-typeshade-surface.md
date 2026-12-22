@@ -5246,6 +5246,16 @@ this compiler sees it. A generic here composes calls, selects, indexes and field
 `<T extends number>` is the constraint that admits scalar arithmetic, and the math builtins are
 already generic over `Numeric`.
 
+**A member read is TypeScript's limit too.** A value of a type parameter with no constraint has no
+members, so `q.v` in `function g<Q>(q: Q) { return q.v; }` is refused in both halves:
+`"Q" has no constraint, so a value of it has no "v". Write <Q extends A>.` (`TS8022`). The sentence
+names the one class or interface of the file that has the members, and else the form,
+`<Q extends { v: f32 }>`. A constraint of `unknown`, or of another such type parameter, gives no
+members either. The compiler follows a parameter, a local, a field of `this` and an element of an
+array; a read through a call (`id(q).v`) is the editor's to refuse. A type parameter whose
+constraint leads back to it is refused once: `Type parameter "Q" extends itself: its constraint,
+A | Q, leads back to "Q". Write <Q extends A>.` (`TS8002`).
+
 **Refused, each in one sentence.** A call nothing in which says what the type parameter is; the
 wrong number of type arguments; a type argument that names no type. An argument whose type is
 not the parameter's is the ordinary mismatch, reported against the instance once it exists.
@@ -5393,7 +5403,8 @@ binding they were written for. Before this item that was refused, with "one decl
 argument set" as the reason — which is what a generic class now is.
 
 **Arithmetic on a type parameter is TypeScript's limit here too**, so a generic class holds,
-selects, indexes and returns, and the arithmetic happens on what it gives back.
+selects, indexes and returns, and the arithmetic happens on what it gives back. A member read of
+a value of a type parameter, and a type parameter that extends itself, are refused as in §30.
 
 **Refused, each in one sentence.** A type argument that is itself a type parameter, because it
 names no layout until the declaration around it is instantiated; the wrong number of type

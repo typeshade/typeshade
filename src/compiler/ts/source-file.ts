@@ -85,6 +85,7 @@ import { checkBuiltinTypeForms } from './builtin-type-form.js';
 import { giveEntryLocations } from './entry-locations.js';
 import { locateProgramErrors } from './program-refusals.js';
 import { entryDeclaration } from './source-file/entry-declaration.js';
+import { refuseTypeParameterMistakes } from './type-parameters/mistakes.js';
 import { interstageMismatches } from '../../core/passes/lint/rules/interstage-io.js';
 import {
   authorTypeText,
@@ -404,6 +405,7 @@ function compileOnePass(options: ProgramOptions, sourceFile: ts.SourceFile): Pro
     diagnostics.push(...kernelLoopDiagnostics(shape(), () => sourceFile));
   }
   reportUndeclaredValues(sourceFile, diagnostics);
+  refuseTypeParameterMistakes(sourceFile, diagnostics);
   const exported = exportedConstantNames(sourceFile);
   reportAbstractDivisions(sourceFile, diagnostics, (text, starts) => {
     const edited = ts.createSourceFile(
