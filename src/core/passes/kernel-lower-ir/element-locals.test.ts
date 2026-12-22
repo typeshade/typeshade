@@ -1,0 +1,165 @@
+import { describe, expect, it } from 'bun:test';
+import ts from 'typescript';
+import { bothTake } from '../../../testing/both-halves.js';
+import { emitModuleAt } from '../../emit.js';
+import { wgslBackend } from '../../backends/wgsl.js';
+import type { CpuValue } from '../../cpu-runtime.js';
+import type { ModuleDecl } from '../../ir/index.js';
+import { copy, runKernelPlan } from '../../testing/kernel-plan.js';
+import { lowerKernel, type KernelPlan } from '../kernel-lower.js';
+import { optimizeAt, type OptLevel } from '../opt/optimize.js';
+import { proveKernels } from '../parallel-loop.js';
+
+const CUE = `class Cue {
+  t: u32 = 0;
+  phase: f32 = 0.;
+  gain: f32 = 0.;
+  tick(x: f32): f32 {
+    const t = this.t;
+    this.t = t + 1;
+    this.phase = this.phase + this.gain;
+    if (t > 3) { return 0.; }
+    return x * this.phase;
+  }
+}
+`;
+
+const kernel = (body: string, params = '', extra = ''): string =>
+  `${CUE}${extra}export function k(out: array<f32>, lanes: array<Cue>, block: u32${params}): void {
+  for (let v: u32 = 0; v < lanes.length; v++) { ${body} }
+}`;
+
+const FRAMES = 'for (let n: u32 = 0; n < block; n++)';
+
+function lowered(source: string): { m: ModuleDecl; plan: KernelPlan } {
+  const m = bothTake(`"use typeshade";\n${source}`).result.module;
+  const plan = lowerKernel(
+    m.funcs.find((f) => f.name === 'k')!,
+    m,
+    proveKernels(m)[0]!,
+  );
+  if ('noGpu' in plan) throw new Error(plan.noGpu);
+  return { m, plan };
+}
+
+const holdsALocal = (source: string): boolean =>
+  /var lanes_e\d+: /.test(emitModuleAt(lowered(source).plan.module, wgslBackend, 'O2'));
+
+const LANES = (): CpuValue[] => [
+  { t: 0, phase: 0.5, gain: 0.25 },
+  { t: 2, phase: -1, gain: 2 },
+  { t: 7, phase: 8, gain: 0 },
+];
+
+function valueInTypeScript(source: string, args: readonly CpuValue[]): CpuValue[] {
+  const { outputText } = ts.transpileModule(source.replace('export function k', 'function k'), {
+    compilerOptions: { target: ts.ScriptTarget.ES2022 },
+  });
+  const run = new Function(
+    'args',
+    `const f32 = Math.fround;
+${outputText}
+const isLane = (x) => typeof x === 'object' && !Array.isArray(x);
+const values = args.map((a) => Array.isArray(a) ? a.map((x) => isLane(x) ? Object.assign(new Cue(), x) : x) : a);
+k(...values);
+return values.map((a) => Array.isArray(a) ? a.map((x) => isLane(x) ? { ...x } : x) : a);`,
+  ) as (a: readonly CpuValue[]) => CpuValue[];
+  return run(args.map(copy)).filter((x) => Array.isArray(x));
+}
+
+const LEVELS: readonly OptLevel[] = ['O0', 'O1', 'O2'];
+
+function holdsTypeScriptsValue(source: string, block: number, more: readonly CpuValue[] = []) {
+  const { m, plan } = lowered(source);
+  const out = new Array<number>(3 * Math.max(block, 1)).fill(-1);
+  const args = [out, LANES() as unknown as CpuValue, block, ...more];
+  const expected = valueInTypeScript(source, args);
+  for (const level of LEVELS) {
+    const at = { ...plan, module: optimizeAt(plan.module, level) };
+    expect(runKernelPlan(m, 'k', at, args).arrays).toEqual(expected);
+  }
+}
+
+const TICKS = `${FRAMES} { out[v * block + n] = lanes[v].tick(f32(n)); }`;
+
+describe('a loop over one element of a bank holds the element in a local (issue 1128)', () => {
+  it('loads the element once before the loop and stores it once after it', () => {
+    const wgsl = emitModuleAt(lowered(kernel(TICKS)).plan.module, wgslBackend, 'O2');
+    const entry = wgsl.slice(wgsl.indexOf('fn k_loop0('));
+    expect(entry.match(/\blanes\[v\]/g)).toHaveLength(2);
+    expect(entry).toMatch(
+      /var lanes_e0: Cue = lanes\[v\];\s+for \([^]*Cue_tick\(&lanes_e0, [^]*\}\s+lanes\[v\] = lanes_e0;/,
+    );
+  });
+
+  const HELD: readonly (readonly [string, string])[] = [
+    ['a method call', TICKS],
+    [
+      'a write of a field',
+      `${FRAMES} { lanes[v].phase += lanes[v].gain; lanes[v].t += 1; out[v * block + n] = lanes[v].phase; }`,
+    ],
+    [
+      'a break',
+      `${FRAMES} { out[v * block + n] = lanes[v].tick(2.); if (lanes[v].t > 5) { break; } }`,
+    ],
+    [
+      'a continue',
+      `${FRAMES} { const y = lanes[v].tick(2.); if (n == 1) { continue; } out[v * block + n] = y; }`,
+    ],
+    [
+      'an access before and after the loop',
+      `lanes[v].gain = lanes[v].gain + 1.; ${TICKS} lanes[v].phase = lanes[v].phase * 2.;`,
+    ],
+    [
+      'two loops one after the other',
+      `${TICKS} ${FRAMES} { lanes[v].phase += lanes[v].tick(1.); }`,
+    ],
+    [
+      'an inner loop',
+      `${FRAMES} { for (let q: u32 = 0; q < 2; q++) { out[v * block + n] = lanes[v].tick(f32(q)); } }`,
+    ],
+    ['a loop in a branch', `if (v != 1) { ${TICKS} }`],
+  ];
+
+  it.each(HELD)('%s: the value of TypeScript at O0, O1 and O2', (_label, body) => {
+    expect(holdsALocal(kernel(body))).toBe(true);
+    for (const block of [0, 1, 5]) holdsTypeScriptsValue(kernel(body), block);
+  });
+});
+
+describe('a loop keeps the element in the bank where a local is no gain or no equal (issue 1128)', () => {
+  it('a loop that only reads the element', () => {
+    expect(
+      holdsALocal(kernel(`${FRAMES} { out[v * block + n] = lanes[v].phase + lanes[v].gain; }`)),
+    ).toBe(false);
+  });
+
+  it('a bound that is not the length of the bank, so an index may be out of range', () => {
+    const source = `${CUE}export function k(out: array<f32>, lanes: array<Cue>, block: u32, count: u32): void {
+  for (let v: u32 = 0; v < count; v++) { ${TICKS} }
+}`;
+    expect(holdsALocal(source)).toBe(false);
+    holdsTypeScriptsValue(source, 2, [2]);
+  });
+
+  it('a second bank of the same class', () => {
+    const body = `${FRAMES} { out[v * block + n] = lanes[v].tick(others[v].gain); }`;
+    expect(holdsALocal(kernel(body, ', others: array<Cue>'))).toBe(false);
+  });
+
+  it('a loop that touches the element in a branch only', () => {
+    const body = `${FRAMES} { if (n == 100) { out[v * block + n] = lanes[v].tick(1.); } }`;
+    expect(holdsALocal(kernel(body))).toBe(false);
+  });
+
+  it('a loop of few trips that touches a small part of a large element', () => {
+    const extra = 'class Wide { head: f32 = 0.; tail: array<f32, 32> = fill<f32, 32>(0.); }\n';
+    const source = `${extra}export function k(out: array<f32>, lanes: array<Wide>): void {
+  for (let v: u32 = 0; v < lanes.length; v++) {
+    for (let n: u32 = 0; n < 4; n++) { lanes[v].head += 1.; }
+    out[v] = lanes[v].head;
+  }
+}`;
+    expect(holdsALocal(source)).toBe(false);
+  });
+});
