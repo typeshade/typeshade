@@ -141,7 +141,7 @@ function swizzleTokens(checker: ts.TypeChecker, overlay: Overlay, tokens: RawTok
     const index = taken.get(start);
     if (index === undefined) return [{ ...added, modifiers: ['defaultLibrary' as const] }];
     const token = tokens[index]!;
-    if (token.type === 'property' && !token.modifiers.includes('defaultLibrary'))
+    if (token.type === 'property')
       tokens[index] = { ...token, modifiers: [...token.modifiers, 'defaultLibrary'] };
     return [];
   });

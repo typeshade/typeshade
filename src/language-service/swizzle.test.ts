@@ -97,6 +97,32 @@ describe('F12 on a swizzle of two or more components opens the vector interface'
     const defs = own.getDefinition(MAIN, own.positionAt(MAIN, source.indexOf('s.xy') + 2));
     expect(defs.map((d) => d.uri)).toEqual([MAIN]);
   });
+
+  it('a field of a struct named like a swizzle stays the name of its author', () => {
+    const source = `"use typeshade";\nclass S { xy: f32 }\nfunction f(s: S) {\n  return s.xy;\n}\n`;
+    bothTake(source, { fileName: MAIN });
+    const found = reading(source, 's.xy', 2);
+    expect(found.token).toEqual([{ type: 'property', modifiers: [] }]);
+    expect(found.renameOffered).toBe(true);
+  });
+
+  it.each([
+    ['a component out of range', 'v.xyz', '.xyz out of range on vec2.'],
+    ['a mix of the families', 'v.xr', '.xr mixes xyzw and rgba sets (WGSL forbids, e.g. ".xg").'],
+  ])('%s names no vector', (_name, access, sentence) => {
+    const source = `"use typeshade";\nfunction f(v: vec2) {\n  const a = ${access};\n}\n`;
+    bothRefuse(source, 'TS8022', sentence);
+    const found = reading(source, access, 2);
+    expect(found.definitions).toEqual([]);
+    expect(found.references).not.toContain(LIB_URI);
+    expect(found.token).toEqual([]);
+  });
+
+  it('a swizzle of a type parameter of two vectors hovers without the name of one', () => {
+    const source = `"use typeshade";\nfunction f<T extends vec2 | vec3>(p: T) {\n  return p.yx;\n}\n`;
+    bothTake(source, { fileName: MAIN });
+    expect(reading(source, 'p.yx', 2).hover).toBe('(property) yx: vec2');
+  });
 });
 
 describe('hover, rename, references and tokens of a swizzle', () => {
@@ -246,7 +272,7 @@ describe('the VecSwizzles helper of the ambient library', () => {
   });
 });
 
-const DEFAULT_LIBRARY_PROPERTY = { type: 'property', modifiers: ['defaultLibrary'] };
+const DEFAULT_LIBRARY_PROPERTY = { type: 'property', modifiers: ['defaultLibrary'] } as const;
 
 function reading(source: string, needle: string, skip: number) {
   const own = open(source);
@@ -275,6 +301,7 @@ declare const u: uniform<U>;
 declare const c: uniform<vec4>;
 declare const a: uniform<array<vec4, 4>>;
 declare const s: storage<vec3, "read">;
+declare const t: storage<U, "read">;
 export function f(): vec2 {
   const whole = u.tint.zw;
   const { xy } = u.tint;
@@ -285,6 +312,7 @@ export function f(): vec2 {
   const integer = u.iv.yx;
   const double = u.d.xy;
   const stored = s.zx;
+  const field = t.tint.yw;
   return whole + xy;
 }
 `;
@@ -303,6 +331,7 @@ describe('a swizzle of a value of a uniform or a read-only storage buffer', () =
     ['u.iv.yx', 5, 'yx', 'vec2i'],
     ['u.d.xy', 4, 'xy', 'vec3f64'],
     ['s.zx', 2, 'zx', 'vec3'],
+    ['t.tint.yw', 7, 'yw', 'vec4'],
   ])('%s opens the interface and is no name of the author', (needle, skip, member, vector) => {
     const found = reading(UNIFORMS, needle, skip);
     expect(found.definitions).toEqual([`interface ${vector}`]);
@@ -316,6 +345,7 @@ describe('a swizzle of a value of a uniform or a read-only storage buffer', () =
   it('a destructured swizzle opens the interface and cannot be renamed', () => {
     const found = reading(UNIFORMS, '{ xy }', 2);
     expect(found.definitions).toEqual(['interface vec4']);
+    expect(found.token).toEqual([{ type: 'variable', modifiers: ['declaration', 'readonly'] }]);
     expect(found.references).toContain(LIB_URI);
     expect(found.renameOffered).toBe(false);
     expect(found.edits).toEqual({});
@@ -382,6 +412,14 @@ describe('a swizzle on a type that an author built from a vector', () => {
     expect(found.renameOffered).toBe(false);
   });
 
+  it('a swizzle that the author declares again keeps the owner that TypeScript names', () => {
+    const source = `"use typeshade";\ninterface MyVec extends vec3 {\n  xy: vec2;\n}\nfunction f(m: MyVec) {\n  const a = m.xy;\n}\n`;
+    expect(bothHalves(source).compiler).not.toEqual([]);
+    const found = reading(source, 'm.xy', 2);
+    expect(found.hover).toBe('(property) MyVec.xy: vec2');
+    expect(found.definitions).toEqual(['  xy: vec2;', 'interface vec3']);
+  });
+
   it('a union with a struct opens both declarations', () => {
     const source = `"use typeshade";\nclass S { xy: f32 }\nfunction f(v: vec2 | S) {\n  const a = v.xy;\n}\n`;
     bothRefuse(
@@ -391,6 +429,7 @@ describe('a swizzle on a type that an author built from a vector', () => {
     );
     const found = reading(source, 'v.xy', 2);
     expect(found.definitions).toEqual(['class S { xy: f32 }', 'interface vec2']);
+    expect(found.references).toEqual([MAIN, MAIN, LIB_URI]);
     expect(found.token).toEqual([DEFAULT_LIBRARY_PROPERTY]);
     expect(found.renameOffered).toBe(false);
   });

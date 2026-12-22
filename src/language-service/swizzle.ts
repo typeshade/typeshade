@@ -30,8 +30,8 @@ function libraryVectorOf(
   type: ts.Type,
   location: ts.Node,
 ): ts.Symbol | undefined {
-  const [shape, ...others] = gpuShapeKeysOfType(checker, type, location);
-  const vector = shape === undefined || others.length > 0 ? undefined : vectorOfShape(shape);
+  const [shape = ''] = gpuShapeKeysOfType(checker, type, location);
+  const vector = vectorOfShape(shape);
   if (vector === undefined) return undefined;
   const name = vecTypeName(vector.elem as VecElem, Number(vector.width) as 2 | 3 | 4);
   return checker.resolveName(name, undefined, ts.SymbolFlags.Interface, false);
@@ -45,7 +45,7 @@ interface SwizzledPart {
 
 function swizzledParts(checker: ts.TypeChecker, name: ts.Node): readonly SwizzledPart[] {
   if (!ts.isIdentifier(name) && !ts.isStringLiteralLike(name)) return [];
-  if (name.parent === undefined || !MULTI_SWIZZLE.test(name.text)) return [];
+  if (!MULTI_SWIZZLE.test(name.text)) return [];
   const receiver = receiverOf(checker, name);
   if (receiver === undefined) return [];
   const apparent = checker.getApparentType(receiver);
@@ -71,10 +71,8 @@ export function swizzleDeclarationsAt(
       (d) => ts.isInterfaceDeclaration(d) && inAmbientLib(d),
     ),
   );
-  const authored = parts.flatMap((part) =>
-    (part.property?.declarations ?? []).filter((d) => !inAmbientLib(d)),
-  );
-  return [...new Set([...interfaces, ...authored])];
+  const members = parts.flatMap((part) => part.property?.declarations ?? []);
+  return [...new Set([...interfaces, ...members])];
 }
 
 function isMapped(type: ts.Type): boolean {

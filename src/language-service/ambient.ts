@@ -57,8 +57,8 @@ export const SHADE_DTS = `${noticeBlock()}\n${withDeclarationDocs(withGeneratedB
  * `ambientLibUri`. */
 export const AMBIENT_LIB_FILE_TEXT = `// @ts-nocheck
 /// <reference no-default-lib="true"/>
-// TypeShade's ambient library: the declarations that a "use typeshade" file sees. The editor
-// writes this file to open it at go to definition. Do not edit it: an edit is lost, and the
-// compiler does not read the file. If it shows duplicate identifiers, put a tsconfig.json beside
-// it with {"compilerOptions":{"noLib":true,"types":[]},"files":["lib.typeshade.d.ts"]}.
+// TypeShade's ambient library: what a "use typeshade" file sees. The editor writes this file to
+// open it at go to definition. Do not edit it: an edit is lost, and the compiler does not read
+// it. Without this tsconfig.json beside it, TypeScript 6 also loads its default library here:
+// {"compilerOptions":{"noLib":true,"types":[]},"files":["lib.typeshade.d.ts"]}
 ${SHADE_DTS}`;
