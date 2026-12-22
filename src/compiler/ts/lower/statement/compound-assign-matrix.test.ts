@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test';
+import type { CpuValue } from '../../../../core/cpu-runtime.js';
 import { bothHalves, bothRefuse, bothTake } from '../../../../testing/both-halves.js';
 import { compileModuleJs } from '../../../../core/cpu-codegen.js';
 import { compileModule } from '../../../../core/oracle.js';
@@ -146,7 +147,7 @@ declare const o: storage<array<vec2f>, "read_write">;
 `);
     const cpu = compileModule(result.module!);
     const o = [[1, 2]];
-    cpu.setBinding('o', o);
+    cpu.setBinding('o', o as unknown as CpuValue);
     cpu.dispatch('k', 1);
     expect(o).toEqual([[17, 23]]);
     expect(result.wgsl).toContain('o[0] *= ');
