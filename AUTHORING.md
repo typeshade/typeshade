@@ -854,8 +854,8 @@ for (let i: u32 = 0; i < 64; i++) {
 ```
 
 The counter needs no annotation when its start is a non-negative literal and the bound is a
-`u32`; otherwise it is an `i32`. When the start, the bound and the step are
-constants, a step that moves the counter away from its bound is refused with `TS8007`, because
+`u32`. It is an `i32` for any other start written as an integer, and a start of another type
+(`1.0`, `f32(3)`, `u32(3)`) gives it that type. When the start, the bound and the step are constants, a step that moves the counter away from its bound is refused with `TS8007`, because
 the loop would not exit. `while (cond)` is the open loop, for a loop with no counter.
 
 ```ts

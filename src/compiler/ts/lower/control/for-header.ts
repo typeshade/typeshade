@@ -156,6 +156,38 @@ function isComparison(kind: ts.SyntaxKind): boolean {
   }
 }
 
+const statesAType = (e: ts.Expression): e is ts.AsExpression | ts.SatisfiesExpression =>
+  ts.isAsExpression(e) || ts.isSatisfiesExpression(e);
+
+function unwrapStart(start: ts.Expression): ts.Expression {
+  if (
+    ts.isParenthesizedExpression(start) ||
+    ts.isNonNullExpression(start) ||
+    (statesAType(start) && start.type.kind === ts.SyntaxKind.NumberKeyword)
+  ) {
+    return unwrapStart(start.expression);
+  }
+  const plus = ts.isPrefixUnaryExpression(start) && start.operator === ts.SyntaxKind.PlusToken;
+  return plus ? unwrapStart(start.operand) : start;
+}
+
+function statesItsType(
+  start: ts.Expression,
+  builtin: (callee: string) => boolean,
+  sourceFile: ts.SourceFile,
+): boolean {
+  if (statesAType(start)) {
+    const type = mapTsTypeToShaderType(start.type, sourceFile, []);
+    return type !== undefined && typeKey(type) === 'f32';
+  }
+  return (
+    ts.isCallExpression(start) &&
+    ts.isIdentifier(start.expression) &&
+    ['i32', 'u32', 'f32'].includes(start.expression.text) &&
+    builtin(start.expression.text)
+  );
+}
+
 export function lowerHeaderCounter(
   node: ts.ForStatement,
   decl: ts.VariableDeclaration,
@@ -178,15 +210,8 @@ export function lowerHeaderCounter(
       ? undefined
       : peekingReads(() => scope.lower.expression(bound, sourceFile, scope, []));
   const boundType = boundExpr?.type;
-  let startLiteral: ts.Expression = start;
-  while (
-    ts.isPrefixUnaryExpression(startLiteral) &&
-    startLiteral.operator === ts.SyntaxKind.PlusToken
-  ) {
-    startLiteral = startLiteral.operand;
-    while (ts.isParenthesizedExpression(startLiteral)) startLiteral = startLiteral.expression;
-  }
-  const floatWritten = ts.isNumericLiteral(startLiteral) && !isIntegerWritten(startLiteral);
+  const stated = unwrapStart(written);
+  const floatWritten = ts.isNumericLiteral(stated) && !isIntegerWritten(stated);
   const builtin = (callee: string): boolean =>
     scope.resolveCallee(callee) === undefined && scope.resolve(callee) === undefined;
   const origin = decl.type === undefined ? originOf(written, builtin) : undefined;
@@ -199,12 +224,7 @@ export function lowerHeaderCounter(
     );
     if (again !== undefined) init = again;
   }
-  const conversion =
-    decl.type === undefined &&
-    ts.isCallExpression(start) &&
-    ts.isIdentifier(start.expression) &&
-    ['i32', 'u32'].includes(start.expression.text) &&
-    scope.resolveCallee(start.expression.text) === undefined;
+  const conversion = decl.type === undefined && statesItsType(stated, builtin, sourceFile);
   if (!fromConstant && !conversion && (annotated !== undefined || !floatWritten)) {
     const hint =
       decl.type === undefined &&

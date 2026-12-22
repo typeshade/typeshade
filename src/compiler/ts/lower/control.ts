@@ -16,7 +16,9 @@ import { boolT } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
 import { analyzeCountedFor, type CountedLoop, boundWrittenIn } from '../loop-bound/counted-for.js';
+import { endlessF32Header } from '../loop-bound/f32-header.js';
 import { openLoopError } from '../loop-bound/open-loop.js';
+import { storesName } from '../loop-bound/stores-name.js';
 import { isIntegerLiteralTree } from '../lit-coerce.js';
 import { withSpan } from '../span.js';
 import { TS_CODES } from '../codes.js';
@@ -211,12 +213,15 @@ function lowerForLoop(
       }
     }
     if (counted === undefined) {
-      const err = openLoopError(
-        cond,
-        scope,
-        bodyHasExit(node.statement),
-        `for (${headerText(node, sourceFile)})`,
-      );
+      const hasExit = bodyHasExit(node.statement);
+      const walksAlone =
+        pre.length === 1 &&
+        update.length === 1 &&
+        !hasExit &&
+        !storesName(node.statement, counterShown(node));
+      const err =
+        openLoopError(cond, scope, hasExit, `for (${headerText(node, sourceFile)})`) ??
+        (walksAlone ? endlessF32Header(pre[0]!, cond, update[0]!, scope) : undefined);
       if (err) {
         pushDiag(diagnostics, sourceFile, node, err.message, err.code);
         return undefined;
