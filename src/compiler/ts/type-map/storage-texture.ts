@@ -1,4 +1,5 @@
-import ts from 'typescript';
+import type { SourceFile, TypeNode, TypeReferenceNode } from 'typescript/ast';
+import { isLiteralTypeNode, isStringLiteral } from 'typescript/ast/is';
 import {
   ALL_STORAGE_TEXTURE_FORMATS,
   READ_WRITE_STORAGE_FORMATS,
@@ -11,17 +12,17 @@ import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { makeDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 
-const literalText = (node: ts.TypeNode | undefined): string | undefined =>
-  node !== undefined && ts.isLiteralTypeNode(node) && ts.isStringLiteral(node.literal)
+const literalText = (node: TypeNode | undefined): string | undefined =>
+  node !== undefined && isLiteralTypeNode(node) && isStringLiteral(node.literal)
     ? node.literal.text
     : undefined;
 
 export function mapStorageTexture(
   name: string,
   dim: '2d' | '2d-array',
-  args: readonly ts.TypeNode[],
-  typeNode: ts.TypeReferenceNode,
-  sourceFile: ts.SourceFile,
+  args: readonly TypeNode[],
+  typeNode: TypeReferenceNode,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[] | undefined,
 ): ShaderType | undefined {
   const refuse = (message: string): void => {

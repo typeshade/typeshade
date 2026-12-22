@@ -1,6 +1,53 @@
 // Implements: Rule 12.1 (docs/language-design.md; traced in reqs/).
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type {
+  BindingName,
+  CanHaveModifiers,
+  ClassDeclaration,
+  ClassElement,
+  EnumDeclaration,
+  ImportDeclaration,
+  ModuleBlock,
+  Node,
+  ParameterDeclaration,
+  SignatureDeclaration,
+  SourceFile,
+  Statement,
+  VariableDeclaration,
+} from 'typescript/ast';
+import {
+  isArrowFunction,
+  isBlock,
+  isCaseBlock,
+  isCatchClause,
+  isClassDeclaration,
+  isClassLikeDeclaration,
+  isEnumDeclaration,
+  isForInStatement,
+  isForOfStatement,
+  isForStatement,
+  isFunctionDeclaration,
+  isFunctionExpression,
+  isFunctionTypeNode,
+  isIdentifier,
+  isImportDeclaration,
+  isInterfaceDeclaration,
+  isMethodDeclaration,
+  isModuleBlock,
+  isModuleDeclaration,
+  isNamespaceImport,
+  isParameterDeclaration,
+  isPrivateIdentifier,
+  isSourceFile,
+  isTypeAliasDeclaration,
+  isVariableDeclaration,
+  isVariableDeclarationList,
+  isVariableStatement,
+} from 'typescript/ast/is';
 import { foreignNameRemedy } from './foreign-names.js';
+import { isCodeSignature } from './syntax/code-signature.js';
+import { declaredNameOf } from './syntax/declared-name.js';
+import { fileRunTable } from './source-file/run-state.js';
 
 export type NameScopes = Iterable<Iterable<string>>;
 
@@ -84,102 +131,102 @@ export function unknownNameSentence(
 
 export type NameMeaning = 'value' | 'callee' | 'type' | 'class';
 
-function boundNames(pattern: ts.BindingName): string[] {
-  if (ts.isIdentifier(pattern)) return [pattern.text];
+function boundNames(pattern: BindingName): string[] {
+  if (isIdentifier(pattern)) return [pattern.text];
   const out: string[] = [];
   for (const element of pattern.elements) {
-    if (!ts.isOmittedExpression(element)) out.push(...boundNames(element.name));
+    if (element.name !== undefined) out.push(...boundNames(element.name));
   }
   return out;
 }
 
-const holdsFunction = (d: ts.VariableDeclaration): boolean =>
+const holdsFunction = (d: VariableDeclaration): boolean =>
   d.initializer !== undefined &&
-  (ts.isArrowFunction(d.initializer) || ts.isFunctionExpression(d.initializer));
+  (isArrowFunction(d.initializer) || isFunctionExpression(d.initializer));
 
-const takesFunction = (p: ts.ParameterDeclaration): boolean =>
-  p.type !== undefined && ts.isFunctionTypeNode(p.type);
+const takesFunction = (p: ParameterDeclaration): boolean =>
+  p.type !== undefined && isFunctionTypeNode(p.type);
 
-function importedNames(st: ts.ImportDeclaration): string[] {
+function importedNames(st: ImportDeclaration): string[] {
   const clause = st.importClause;
   if (clause === undefined) return [];
   const out: string[] = [];
   if (clause.name !== undefined) out.push(clause.name.text);
   const bindings = clause.namedBindings;
   if (bindings !== undefined) {
-    if (ts.isNamespaceImport(bindings)) out.push(bindings.name.text);
+    if (isNamespaceImport(bindings)) out.push(bindings.name.text);
     else for (const spec of bindings.elements) out.push(spec.name.text);
   }
   return out;
 }
 
-export function declaredValueNamesOf(sourceFile: ts.SourceFile): ReadonlySet<string> {
+export function declaredValueNamesOf(sourceFile: SourceFile): ReadonlySet<string> {
   const cached = DECLARED_VALUES.get(sourceFile);
   if (cached !== undefined) return cached;
   const out = new Set<string>();
-  const walk = (n: ts.Node): void => {
-    if (ts.isVariableDeclaration(n) || ts.isParameter(n)) {
+  const walk = (n: Node): void => {
+    if (isVariableDeclaration(n) || isParameterDeclaration(n)) {
       for (const name of boundNames(n.name)) out.add(name);
-    } else if (ts.isImportDeclaration(n)) {
+    } else if (isImportDeclaration(n)) {
       for (const name of importedNames(n)) out.add(name);
     } else if (
-      (ts.isFunctionDeclaration(n) ||
-        ts.isFunctionExpression(n) ||
-        ts.isClassLike(n) ||
-        ts.isEnumDeclaration(n) ||
-        ts.isModuleDeclaration(n)) &&
+      (isFunctionDeclaration(n) ||
+        isFunctionExpression(n) ||
+        isClassLikeDeclaration(n) ||
+        isEnumDeclaration(n) ||
+        isModuleDeclaration(n)) &&
       n.name !== undefined &&
-      ts.isIdentifier(n.name)
+      isIdentifier(n.name)
     ) {
       out.add(n.name.text);
     }
-    ts.forEachChild(n, walk);
+    n.forEachChild(walk);
   };
   walk(sourceFile);
   DECLARED_VALUES.set(sourceFile, out);
   return out;
 }
 
-const DECLARED_VALUES = new WeakMap<ts.SourceFile, ReadonlySet<string>>();
+const DECLARED_VALUES = fileRunTable<ReadonlySet<string>>();
 
-function declaredNames(statements: readonly ts.Statement[], meaning: NameMeaning): string[] {
+function declaredNames(statements: readonly Statement[], meaning: NameMeaning): string[] {
   const out: string[] = [];
   for (const st of statements) {
     if (meaning === 'class') {
       const builds =
-        (ts.isClassDeclaration(st) &&
-          !(st.modifiers?.some((m) => m.kind === ts.SyntaxKind.AbstractKeyword) ?? false)) ||
-        ts.isModuleDeclaration(st);
-      if (builds && st.name !== undefined && ts.isIdentifier(st.name)) out.push(st.name.text);
+        (isClassDeclaration(st) &&
+          !(st.modifiers?.some((m) => m.kind === SyntaxKind.AbstractKeyword) ?? false)) ||
+        isModuleDeclaration(st);
+      if (builds && st.name !== undefined && isIdentifier(st.name)) out.push(st.name.text);
       continue;
     }
-    if (ts.isImportDeclaration(st)) {
+    if (isImportDeclaration(st)) {
       out.push(...importedNames(st));
       continue;
     }
     if (meaning === 'type') {
       if (
-        (ts.isClassDeclaration(st) ||
-          ts.isInterfaceDeclaration(st) ||
-          ts.isTypeAliasDeclaration(st) ||
-          ts.isEnumDeclaration(st)) &&
+        (isClassDeclaration(st) ||
+          isInterfaceDeclaration(st) ||
+          isTypeAliasDeclaration(st) ||
+          isEnumDeclaration(st)) &&
         st.name !== undefined
       ) {
         out.push(st.name.text);
       }
       continue;
     }
-    if (ts.isVariableStatement(st)) {
+    if (isVariableStatement(st)) {
       for (const d of st.declarationList.declarations) {
         if (meaning === 'value' || holdsFunction(d)) out.push(...boundNames(d.name));
       }
-    } else if (ts.isFunctionDeclaration(st) && st.name !== undefined) {
+    } else if (isFunctionDeclaration(st) && st.name !== undefined) {
       out.push(st.name.text);
     } else if (
       meaning === 'value' &&
-      (ts.isClassDeclaration(st) || ts.isEnumDeclaration(st) || ts.isModuleDeclaration(st)) &&
+      (isClassDeclaration(st) || isEnumDeclaration(st) || isModuleDeclaration(st)) &&
       st.name !== undefined &&
-      ts.isIdentifier(st.name)
+      isIdentifier(st.name)
     ) {
       out.push(st.name.text);
     }
@@ -187,54 +234,50 @@ function declaredNames(statements: readonly ts.Statement[], meaning: NameMeaning
   return out;
 }
 
-function parameterNames(fn: ts.SignatureDeclaration, meaning: NameMeaning): string[] {
+function parameterNames(fn: SignatureDeclaration, meaning: NameMeaning): string[] {
   if (meaning === 'class') return [];
   if (meaning === 'type') return (fn.typeParameters ?? []).map((tp) => tp.name.text);
   const out: string[] = [];
   for (const p of fn.parameters) {
     if (meaning === 'value' || takesFunction(p)) out.push(...boundNames(p.name));
   }
-  if (meaning === 'value' && ts.isFunctionExpression(fn) && fn.name !== undefined) {
+  if (meaning === 'value' && isFunctionExpression(fn) && fn.name !== undefined) {
     out.push(fn.name.text);
   }
   return out;
 }
 
-export function namesInScope(node: ts.Node, meaning: NameMeaning): string[][] {
+export function namesInScope(node: Node, meaning: NameMeaning): string[][] {
   const scopes: string[][] = [];
-  let from: ts.Node = node;
-  for (let at: ts.Node | undefined = node.parent; at !== undefined; from = at, at = at.parent) {
+  let from: Node = node;
+  for (let at: Node | undefined = node.parent; at !== undefined; from = at, at = at.parent) {
     const names: string[] = [];
-    if (ts.isBlock(at) || ts.isSourceFile(at) || ts.isModuleBlock(at)) {
+    if (isBlock(at) || isSourceFile(at) || isModuleBlock(at)) {
       names.push(...declaredNames(at.statements, meaning));
-      if (ts.isBlock(at) && ts.isFunctionLike(at.parent) && meaning !== 'type') {
+      if (isBlock(at) && isCodeSignature(at.parent) && meaning !== 'type') {
         names.push(...parameterNames(at.parent, meaning));
       }
-    } else if (ts.isFunctionLike(at)) {
-      const body = (at as { readonly body?: ts.Node }).body;
-      if (meaning === 'type' || body === undefined || !ts.isBlock(body) || from !== body) {
+    } else if (isCodeSignature(at)) {
+      const body = (at as { readonly body?: Node }).body;
+      if (meaning === 'type' || body === undefined || !isBlock(body) || from !== body) {
         names.push(...parameterNames(at, meaning));
       }
-    } else if (ts.isCaseBlock(at)) {
+    } else if (isCaseBlock(at)) {
       for (const clause of at.clauses) names.push(...declaredNames(clause.statements, meaning));
     } else if (
       (meaning === 'value' || meaning === 'callee') &&
-      (ts.isForStatement(at) || ts.isForOfStatement(at) || ts.isForInStatement(at)) &&
+      (isForStatement(at) || isForOfStatement(at) || isForInStatement(at)) &&
       at.initializer !== undefined &&
-      ts.isVariableDeclarationList(at.initializer)
+      isVariableDeclarationList(at.initializer)
     ) {
       for (const d of at.initializer.declarations) {
         if (meaning === 'value' || holdsFunction(d)) names.push(...boundNames(d.name));
       }
-    } else if (
-      meaning === 'value' &&
-      ts.isCatchClause(at) &&
-      at.variableDeclaration !== undefined
-    ) {
+    } else if (meaning === 'value' && isCatchClause(at) && at.variableDeclaration !== undefined) {
       names.push(...boundNames(at.variableDeclaration.name));
     } else if (
       meaning === 'type' &&
-      (ts.isClassLike(at) || ts.isInterfaceDeclaration(at) || ts.isTypeAliasDeclaration(at))
+      (isClassLikeDeclaration(at) || isInterfaceDeclaration(at) || isTypeAliasDeclaration(at))
     ) {
       names.push(...(at.typeParameters ?? []).map((tp) => tp.name.text));
     }
@@ -244,29 +287,29 @@ export function namesInScope(node: ts.Node, meaning: NameMeaning): string[][] {
 }
 
 function declarationNamed(
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   flat: string,
-): ts.ClassDeclaration | ts.EnumDeclaration | ts.ModuleBlock | undefined {
+): ClassDeclaration | EnumDeclaration | ModuleBlock | undefined {
   const visit = (
-    statements: readonly ts.Statement[],
+    statements: readonly Statement[],
     prefix: string,
-  ): ts.ClassDeclaration | ts.EnumDeclaration | ts.ModuleBlock | undefined => {
+  ): ClassDeclaration | EnumDeclaration | ModuleBlock | undefined => {
     for (const st of statements) {
       if (
-        (ts.isClassDeclaration(st) || ts.isEnumDeclaration(st)) &&
+        (isClassDeclaration(st) || isEnumDeclaration(st)) &&
         st.name !== undefined &&
         `${prefix}${st.name.text}` === flat
       ) {
         return st;
       }
-      if (ts.isModuleDeclaration(st) && ts.isIdentifier(st.name)) {
+      if (isModuleDeclaration(st) && isIdentifier(st.name)) {
         let body = st.body;
         let inner = `${prefix}${st.name.text}`;
-        while (body !== undefined && ts.isModuleDeclaration(body)) {
+        while (body !== undefined && isModuleDeclaration(body)) {
           inner = `${inner}_${body.name.text}`;
           body = body.body;
         }
-        if (body === undefined || !ts.isModuleBlock(body)) continue;
+        if (body === undefined || !isModuleBlock(body)) continue;
         if (inner === flat) return body;
         const hit = visit(body.statements, `${inner}_`);
         if (hit !== undefined) return hit;
@@ -277,43 +320,44 @@ function declarationNamed(
   return visit(sourceFile.statements, '');
 }
 
-const isStatic = (m: ts.ClassElement): boolean =>
-  ts.getModifiers(m as ts.HasModifiers)?.some((k) => k.kind === ts.SyntaxKind.StaticKeyword) ??
-  false;
+const isStatic = (m: ClassElement): boolean =>
+  (m as CanHaveModifiers).getModifiers()?.some((k) => k.kind === SyntaxKind.StaticKeyword) ?? false;
 
-const writtenName = (m: ts.ClassElement): string | undefined =>
-  m.name !== undefined && (ts.isIdentifier(m.name) || ts.isPrivateIdentifier(m.name))
-    ? m.name.text
+const writtenName = (m: ClassElement): string | undefined => {
+  const name = declaredNameOf(m);
+  return name !== undefined && (isIdentifier(name) || isPrivateIdentifier(name))
+    ? name.text
     : undefined;
+};
 
-export function staticMemberNames(cls: string, sourceFile: ts.SourceFile): string[] {
+export function staticMemberNames(cls: string, sourceFile: SourceFile): string[] {
   const decl = declarationNamed(sourceFile, cls);
-  if (decl === undefined || !ts.isClassDeclaration(decl)) return [];
+  if (decl === undefined || !isClassDeclaration(decl)) return [];
   return decl.members.flatMap((m) => {
     const name = isStatic(m) ? writtenName(m) : undefined;
     return name === undefined ? [] : [name];
   });
 }
 
-export function methodNames(cls: string, sourceFile: ts.SourceFile): string[] {
+export function methodNames(cls: string, sourceFile: SourceFile): string[] {
   const decl = declarationNamed(sourceFile, cls);
-  if (decl === undefined || !ts.isClassDeclaration(decl)) return [];
+  if (decl === undefined || !isClassDeclaration(decl)) return [];
   return decl.members.flatMap((m) => {
-    const name = ts.isMethodDeclaration(m) && !isStatic(m) ? writtenName(m) : undefined;
+    const name = isMethodDeclaration(m) && !isStatic(m) ? writtenName(m) : undefined;
     return name === undefined ? [] : [name];
   });
 }
 
-export function enumMemberNames(enumName: string, sourceFile: ts.SourceFile): string[] {
+export function enumMemberNames(enumName: string, sourceFile: SourceFile): string[] {
   const decl = declarationNamed(sourceFile, enumName);
-  if (decl === undefined || !ts.isEnumDeclaration(decl)) return [];
-  return decl.members.flatMap((m) => (ts.isIdentifier(m.name) ? [m.name.text] : []));
+  if (decl === undefined || !isEnumDeclaration(decl)) return [];
+  return decl.members.flatMap((m) => (isIdentifier(m.name) ? [m.name.text] : []));
 }
 
-export function namespaceFunctionNames(ns: string, sourceFile: ts.SourceFile): string[] {
+export function namespaceFunctionNames(ns: string, sourceFile: SourceFile): string[] {
   const decl = declarationNamed(sourceFile, ns);
-  if (decl === undefined || !ts.isModuleBlock(decl)) return [];
+  if (decl === undefined || !isModuleBlock(decl)) return [];
   return decl.statements.flatMap((st) =>
-    ts.isFunctionDeclaration(st) && st.name !== undefined ? [st.name.text] : [],
+    isFunctionDeclaration(st) && st.name !== undefined ? [st.name.text] : [],
   );
 }

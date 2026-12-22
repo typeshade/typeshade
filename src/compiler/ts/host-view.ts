@@ -1,4 +1,7 @@
-import ts from 'typescript';
+import { ScriptKind } from 'typescript/ast';
+import type { Node } from 'typescript/ast';
+import { isIdentifier, isTypeReferenceNode } from 'typescript/ast/is';
+import { parseSourceFile } from './program/source-file.js';
 import {
   isGuard,
   type DrawBinding,
@@ -39,32 +42,14 @@ import { gapSentence, paramText } from './host-view/optional-params.js';
 import { hostTypeOf } from './host-types.js';
 import { keyTypeText } from './key-types.js';
 import { HANDLE_TYPE_NAMES, SUPPORTED_TYPE_NAMES } from './type-map.js';
-
-function argType(t: HostType, named: ReadonlyMap<string, string>): string {
-  switch (t.k) {
-    case 'num':
-      return t.t;
-    case 'bool':
-      return 'bool';
-    case 'key':
-      return t.s;
-    case 'void':
-      return 'void';
-    case 'vec':
-      return vecName(t.n, t.e);
-    case 'mat':
-      return matName(t.c, t.r, t.e);
-    case 'arr':
-      return `array<${argType(t.e, named)}, ${t.n}>`;
-    case 'rec':
-      return `{ ${t.m.map((m) => `readonly ${JSON.stringify(m)}: ${argType(t.e, named)}`).join('; ')} }`;
-    case 'struct':
-      return (
-        named.get(t.s) ??
-        `{ ${t.f.map(([n, ft]) => `readonly ${propName(n)}: ${argType(ft, named)}`).join('; ')} }`
-      );
-  }
-}
+import {
+  argType,
+  resultType,
+  structBody,
+  fieldsBody,
+  enumBody,
+  notCallable,
+} from './host-view/value-types.js';
 
 const NO_NAMES: ReadonlyMap<string, string> = new Map();
 
@@ -74,61 +59,6 @@ export function structNames(exports: readonly FaceExport[], results: boolean): M
     if (e.kind === 'struct' || (e.kind === 'class' && !(results && e.abstract)))
       out.set(e.type.s, e.name);
   return out;
-}
-
-function resultType(t: HostType, named: ReadonlyMap<string, string>): string {
-  switch (t.k) {
-    case 'num':
-    case 'bool':
-    case 'key':
-    case 'void':
-    case 'vec':
-    case 'mat':
-      return argType(t, named);
-    case 'arr':
-      return `array<${resultType(t.e, named)}, ${t.n}>`;
-    case 'rec':
-      return `{ ${t.m.map((m) => `${JSON.stringify(m)}: ${resultType(t.e, named)}`).join('; ')} }`;
-    case 'struct':
-      return named.get(t.s) ?? structBody(t, named);
-  }
-}
-
-function fieldsBody(
-  fields: readonly (readonly [string, string])[],
-  fieldDocs?: ReadonlyMap<string, readonly DocBlock[]>,
-): string {
-  if (fieldDocs === undefined || !fields.some(([n]) => fieldDocs.has(n)))
-    return `{ ${fields.map(([n, t]) => `${propName(n)}: ${t}`).join('; ')} }`;
-  const lines = fields.flatMap(([n, t]) => [
-    ...commentLines(fieldDocs.get(n) ?? [], undefined, '  '),
-    `  ${propName(n)}: ${t};`,
-  ]);
-  return `{\n${lines.join('\n')}\n}`;
-}
-
-function structBody(
-  t: HostType & { k: 'struct' },
-  named: ReadonlyMap<string, string>,
-  fieldDocs?: ReadonlyMap<string, readonly DocBlock[]>,
-): string {
-  return fieldsBody(
-    t.f.map(([n, ft]) => [n, resultType(ft, named)] as const),
-    fieldDocs,
-  );
-}
-
-function enumBody(
-  members: readonly (readonly [string, number])[],
-  memberDocs?: ReadonlyMap<string, readonly DocBlock[]>,
-): string {
-  if (memberDocs === undefined || !members.some(([n]) => memberDocs.has(n)))
-    return `{ ${members.map(([n, v]) => `readonly ${n}: ${v}`).join('; ')}; readonly [value: number]: string }`;
-  const lines = members.flatMap(([n, v]) => [
-    ...commentLines(memberDocs.get(n) ?? [], undefined, '  '),
-    `  readonly ${n}: ${v};`,
-  ]);
-  return `{\n${lines.join('\n')}\n  readonly [value: number]: string;\n}`;
 }
 
 const arrayElem = (s: string): string => (s.startsWith('readonly ') ? `(${s})` : s);
@@ -391,9 +321,6 @@ function programType(pack: Pack, types?: ViewTypes): string {
 const WORKGROUPS =
   'number | readonly [number, number?, number?] | { readonly indirect: Buffer<u32>; readonly offset?: number }';
 
-const notCallable = (reason: string): string =>
-  `Not callable from host code: ${hoverReason(reason)}.`;
-
 function resourceTypes(
   exports: readonly FaceExport[],
 ): (cls: string, kind: 'uniform' | 'buffer') => string | undefined {
@@ -635,11 +562,11 @@ const FAMILY_NAMES: readonly string[] = [
 ];
 
 function viewImports(body: string, runtime: string): string[] {
-  const sf = ts.createSourceFile('view.ts', body, ts.ScriptTarget.Latest, false, ts.ScriptKind.TS);
+  const sf = parseSourceFile('view.ts', body, ScriptKind.TS);
   const used = new Set<string>();
-  const visit = (n: ts.Node): void => {
-    if (ts.isTypeReferenceNode(n) && ts.isIdentifier(n.typeName)) used.add(n.typeName.text);
-    ts.forEachChild(n, visit);
+  const visit = (n: Node): void => {
+    if (isTypeReferenceNode(n) && isIdentifier(n.typeName)) used.add(n.typeName.text);
+    n.forEachChild(visit);
   };
   visit(sf);
   const from = JSON.stringify(runtime);

@@ -8,7 +8,7 @@
 //
 // In the npm tarball this runs as `dist/src/cli/bin.js` under Node (the `bin` entry the
 // publish manifest derives). In this repository and in a submodule checkout, where the
-// package resolves to source, run it with Bun: `bun src/cli/bin.ts check <paths>`.
+// package resolves to source, run it from the repository: `bun run tshc check <paths>`.
 
 import { runCli, type CliHost } from './run.js';
 

@@ -1,13 +1,17 @@
-import ts from 'typescript';
+import type { CallExpression, FunctionDeclaration, Node } from 'typescript/ast';
+import { isCallExpression, isFunctionDeclaration } from 'typescript/ast/is';
 import { COREDEF } from '../core/builtins/coredef.js';
 import type { CoreDefRow } from '../core/builtins/coredef-types.js';
 import { claimOf, OVERLAID_COREDEF } from '../core/builtins/overlay.js';
+import { inAmbientProgram } from './ambient-program.js';
 import { HEAD, instancesOf, witnessOf, type Instance } from './coredef-witness.js';
+import { parseSourceFile } from '../compiler/ts/program/source-file.js';
 import { SHADE_DTS } from '../language-service/ambient.js';
-import { TypeshadeHost } from '../language-service/host.js';
+import { AMBIENT_PROGRAM_PATH } from '../language-service/session/program-paths.js';
+import type { ProgramView } from '../language-service/session/program-view.js';
 
 export interface ServedForm {
-  readonly node: ts.FunctionDeclaration;
+  readonly node: FunctionDeclaration;
   readonly rows: Map<string, CoreDefRow>;
 }
 
@@ -63,34 +67,25 @@ export function witnessedInstances(): { functions: Instance[]; constructors: Ins
   };
 }
 
-export function callsOfProgram(
-  program: ts.Program,
-  uri: string,
-  isCall: (call: ts.CallExpression) => boolean,
-): ts.CallExpression[] {
-  const file = program.getSourceFile(uri)!;
-  const found: ts.CallExpression[] = [];
-  const visit = (node: ts.Node): void => {
-    if (ts.isCallExpression(node) && isCall(node)) found.push(node);
-    ts.forEachChild(node, visit);
+function callsOf(view: ProgramView, uri: string): CallExpression[] {
+  const file = view.sourceFile(uri)!;
+  const found: CallExpression[] = [];
+  const visit = (node: Node): void => {
+    if (isCallExpression(node)) found.push(node);
+    node.forEachChild(visit);
   };
   visit(file);
   return found;
 }
 
-export function resolvedDeclaration(
-  checker: ts.TypeChecker,
-  call: ts.CallExpression,
-): ts.FunctionDeclaration | undefined {
-  const declaration = checker.getResolvedSignature(call)?.declaration;
+function ambientDeclarationStart(view: ProgramView, call: CallExpression): number | undefined {
+  const declaration = view.checker.getResolvedSignature(call)?.declaration?.resolve(view.project);
   return declaration !== undefined &&
-    ts.isFunctionDeclaration(declaration) &&
-    declaration.getSourceFile().fileName === AMBIENT_FILE
-    ? declaration
+    isFunctionDeclaration(declaration) &&
+    declaration.getSourceFile().fileName === AMBIENT_PROGRAM_PATH
+    ? declaration.getStart()
     : undefined;
 }
-
-export const AMBIENT_FILE = 'typeshade:shade.d.ts';
 
 export function formsServed(): Map<number, ServedForm> {
   const { functions, constructors } = witnessedInstances();
@@ -100,42 +95,42 @@ export function formsServed(): Map<number, ServedForm> {
   ];
   const source = HEAD + witnesses.map((w) => w.text).join('');
   const uri = '/form-map.shade.ts';
-  const host = new TypeshadeHost({ ambientLib: SHADE_DTS });
-  host.openDocument(uri, source);
-  const program = ts.createLanguageService(host, ts.createDocumentRegistry()).getProgram()!;
-  const checker = program.getTypeChecker();
-  const projection = host.projectionOf(uri)!;
-  const file = program.getSourceFile(uri)!;
-  const calls = callsOfProgram(program, uri, () => true);
-  const served = new Map<number, ServedForm>();
-  let offset = HEAD.length;
-  for (const w of witnesses) {
-    const from = projection.toProjected(offset + w.text.indexOf(w.call));
-    const call = calls.find((c) => c.getStart(file) === from)!;
-    offset += w.text.length;
-    const declaration = resolvedDeclaration(checker, call);
-    if (declaration === undefined) continue;
-    const at = declaration.getStart();
-    const entry = served.get(at) ?? { node: declaration, rows: new Map() };
-    entry.rows.set(w.inst.row.signature, w.inst.row);
-    served.set(at, entry);
-  }
-  return served;
+  const ambient = new Map(
+    parseSourceFile('shade.d.ts', SHADE_DTS)
+      .statements.filter(isFunctionDeclaration)
+      .map((d) => [d.getStart(), d]),
+  );
+  return inAmbientProgram(source, uri, (view) => {
+    const projection = view.plan.projectionOf(uri)!;
+    const file = view.sourceFile(uri)!;
+    const calls = callsOf(view, uri);
+    const served = new Map<number, ServedForm>();
+    let offset = HEAD.length;
+    for (const w of witnesses) {
+      const from = projection.toProjected(offset + w.text.indexOf(w.call));
+      const call = calls.find((c) => c.getStart(file) === from)!;
+      offset += w.text.length;
+      const at = ambientDeclarationStart(view, call);
+      const node = at === undefined ? undefined : ambient.get(at);
+      if (at === undefined || node === undefined) continue;
+      const entry = served.get(at) ?? { node, rows: new Map() };
+      entry.rows.set(w.inst.row.signature, w.inst.row);
+      served.set(at, entry);
+    }
+    return served;
+  });
 }
 
 export function reachedByPrograms(sources: readonly string[]): Set<number> {
-  const registry = ts.createDocumentRegistry();
   const reached = new Set<number>();
   sources.forEach((source, i) => {
     const uri = `/parity-${String(i)}.shade.ts`;
-    const host = new TypeshadeHost({ ambientLib: SHADE_DTS });
-    host.openDocument(uri, source);
-    const program = ts.createLanguageService(host, registry).getProgram()!;
-    const checker = program.getTypeChecker();
-    for (const call of callsOfProgram(program, uri, () => true)) {
-      const declaration = resolvedDeclaration(checker, call);
-      if (declaration !== undefined) reached.add(declaration.getStart());
-    }
+    inAmbientProgram(source, uri, (view) => {
+      for (const call of callsOf(view, uri)) {
+        const at = ambientDeclarationStart(view, call);
+        if (at !== undefined) reached.add(at);
+      }
+    });
   });
   return reached;
 }

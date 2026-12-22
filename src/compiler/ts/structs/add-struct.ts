@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { ClassDeclaration, ClassLikeDeclaration, Node } from 'typescript/ast';
 import type { StructField } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { structT } from '../../../core/ir/types.js';
@@ -18,18 +18,18 @@ import type { CollectionState } from './collection-state.js';
 import { diag } from './diagnostics.js';
 
 export type ClassOrigin = {
-  node: ts.ClassDeclaration;
+  node: ClassDeclaration;
   privateFields: ReadonlyMap<string, PrivateField>;
   withheld: ReadonlySet<string>;
   withheldFunctions: ReadonlySet<string>;
-  readonlyFields: ReadonlyMap<string, ts.ClassLikeDeclaration>;
+  readonlyFields: ReadonlyMap<string, ClassLikeDeclaration>;
   restrictedFields: ReadonlyMap<string, RestrictedField>;
   staticHolder?: string;
 };
 
 export type StructToAdd = {
   name: string;
-  node: ts.Node;
+  node: Node;
   fields: StructField[];
   spelling: StructSpelling;
   before: number;

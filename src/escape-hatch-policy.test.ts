@@ -10,8 +10,10 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import ts from 'typescript';
+import type { Node } from 'typescript/ast';
+import { getLeadingCommentRanges, getTrailingCommentRanges } from 'typescript/ast/scanner';
 import { describe, expect, it } from 'bun:test';
+import { parseSourceFile } from './compiler/ts/program/source-file.js';
 
 const SRC = fileURLToPath(new URL('.', import.meta.url));
 
@@ -41,12 +43,12 @@ const KNOWN: Readonly<Record<string, number>> = {
 /** The text of the comments of a file. A marker inside a string literal is data, not a comment:
  *  `AMBIENT_LIB_FILE_TEXT` writes `// @ts-nocheck` into a file that it emits (change 0201). */
 function commentsOf(text: string): string {
-  const file = ts.createSourceFile('a.ts', text, ts.ScriptTarget.Latest, true);
+  const file = parseSourceFile('a.ts', text);
   const found = new Map<number, string>();
-  const visit = (node: ts.Node): void => {
+  const visit = (node: Node): void => {
     for (const range of [
-      ...(ts.getLeadingCommentRanges(text, node.pos) ?? []),
-      ...(ts.getTrailingCommentRanges(text, node.end) ?? []),
+      ...(getLeadingCommentRanges(text, node.pos) ?? []),
+      ...(getTrailingCommentRanges(text, node.end) ?? []),
     ]) {
       found.set(range.pos, text.slice(range.pos, range.end));
     }

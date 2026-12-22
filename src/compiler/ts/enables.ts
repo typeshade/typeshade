@@ -1,4 +1,5 @@
-import ts from 'typescript';
+import type { ExpressionStatement, Node, SourceFile, StringLiteral } from 'typescript/ast';
+import { isExpressionStatement, isStringLiteral } from 'typescript/ast/is';
 import { wgslBackend } from '../../core/backends/wgsl.js';
 import type { DeclarableCapability } from '../../core/ir/nodes.js';
 import { DERIVED_CAPABILITIES } from '../../core/ir/derived-capabilities.js';
@@ -31,21 +32,21 @@ export function enableExtensionNames(): readonly string[] {
   return [...extensionTable().keys()].sort();
 }
 
-export function isEnableDirective(node: ts.Node): boolean {
-  if (!ts.isExpressionStatement(node)) return false;
+export function isEnableDirective(node: Node): boolean {
+  if (!isExpressionStatement(node)) return false;
   const e = node.expression;
-  return ts.isStringLiteral(e) && e.text.startsWith(ENABLE_PREFIX);
+  return isStringLiteral(e) && e.text.startsWith(ENABLE_PREFIX);
 }
 
 export function collectEnables(
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): DeclarableCapability[] {
   const table = extensionTable();
   const out: DeclarableCapability[] = [];
   for (const stmt of sourceFile.statements) {
     if (!isEnableDirective(stmt)) continue;
-    const raw = ((stmt as ts.ExpressionStatement).expression as ts.StringLiteral).text;
+    const raw = ((stmt as ExpressionStatement).expression as StringLiteral).text;
     const name = raw.slice(ENABLE_PREFIX.length).trim();
     const cap = table.get(name);
     if (cap === undefined && derivedExtensionNamed(name) !== undefined) {

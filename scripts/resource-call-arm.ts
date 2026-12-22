@@ -15,6 +15,7 @@ import { join, resolve } from 'node:path';
 import type { Page } from 'playwright';
 import { hostFace } from '../src/compiler/ts/host-face.js';
 import { createTypeshadeLanguageService } from '../src/language-service/service.js';
+import { bunBuild } from './bun-build/client.js';
 
 const SOURCE = `"use typeshade";
 
@@ -65,14 +66,6 @@ export function step(id: builtin<"global_invocation_id">) {
 }
 `;
 
-interface Bundler {
-  build(options: { entrypoints: string[]; target: 'browser'; format: 'esm' }): Promise<{
-    success: boolean;
-    logs: unknown;
-    outputs: { text(): Promise<string> }[];
-  }>;
-}
-
 async function bundle(): Promise<string> {
   const root = resolve(import.meta.dirname, '..');
   const dir = mkdtempSync(join(tmpdir(), 'typeshade-resource-call-'));
@@ -98,11 +91,10 @@ import { array, configure, createDevice, uniform } from ${JSON.stringify(join(ro
 import { kernelQueue } from ${JSON.stringify(join(root, 'src/core/resident.ts'))};
 export { m, array, configure, createDevice, uniform, kernelQueue };`,
     );
-    const bun = (globalThis as unknown as { Bun: Bundler }).Bun;
-    const built = await bun.build({ entrypoints: [entry], target: 'browser', format: 'esm' });
+    const built = await bunBuild({ entrypoints: [entry], target: 'browser', format: 'esm' });
     if (!built.success || built.outputs.length !== 1)
       throw new Error(`resource call arm bundle failed: ${JSON.stringify(built.logs)}`);
-    return await built.outputs[0]!.text();
+    return built.outputs[0]!.text;
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

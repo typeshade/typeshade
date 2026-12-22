@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { Node, SourceFile } from 'typescript/ast';
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { structT, u32T } from '../../../core/ir/types.js';
 import type { LoweringScope } from '../context.js';
@@ -97,8 +97,8 @@ export function dispatchDecl(
   base: string,
   member: string,
   decl: FuncDecl,
-  node: ts.Node,
-  sourceFile: ts.SourceFile,
+  node: Node,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
   role: Role = 'method',
@@ -175,7 +175,7 @@ export function dispatchDecl(
 export function firstImplementation(
   base: string,
   member: string,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   role: Role = 'method',
 ): ReturnType<typeof memberFunctionOf> {
@@ -190,7 +190,7 @@ export function firstImplementation(
 export function methodOrFirst(
   base: string,
   member: string,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
 ): ReturnType<typeof memberFunctionOf> {
   return (
@@ -203,8 +203,8 @@ export function dispatchOr(
   base: string,
   member: string,
   decl: FuncDecl,
-  node: ts.Node,
-  sourceFile: ts.SourceFile,
+  node: Node,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): FuncDecl {
@@ -215,8 +215,8 @@ export function dispatchOr(
 export function getterOf(
   base: string,
   member: string,
-  node: ts.Node,
-  sourceFile: ts.SourceFile,
+  node: Node,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): ReturnType<typeof memberFunctionOf> {

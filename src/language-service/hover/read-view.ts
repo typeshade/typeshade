@@ -1,45 +1,31 @@
-import ts from 'typescript';
-import { AMBIENT_LIB_URI } from '../host.js';
-import { vecTypeName, type VecElem } from '../ambient/vector-types.js';
-import { gpuShapeKeysOfType, matrixOfShape, vectorOfShape } from '../diagnostics/gpu-shape.js';
-import { spellVectorOrMatrix } from './vector-spelling.js';
+import type { Node } from 'typescript/ast';
+import { isConditionalType, isIndexedAccessType, isUnionType, type Type } from 'typescript/sync';
+import { doubleQuoted } from '../quick-info/printed-text.js';
+import { AMBIENT_PROGRAM_PATH } from '../session/program-paths.js';
+import type { ProgramView } from '../session/program-view.js';
+import { tidyTypeText } from './declared-types.js';
 
-export function isMapped(type: ts.Type): boolean {
-  return ((type as ts.ObjectType).objectFlags & ts.ObjectFlags.Mapped) !== 0;
+const VECTOR_OR_MATRIX = /^(?:vec[234](?:[iub]|f64)?|mat[234]x[234](?:<f64>)?)$/;
+
+export function mappedSourceOf(type: Type): Type | undefined {
+  if (!type.isMappedType()) return undefined;
+  const template = type.getTemplateType();
+  const element = isConditionalType(template) ? template.getFalseType() : template;
+  const elements = isUnionType(element) ? element.getTypes() : [element];
+  return elements.find(isIndexedAccessType)?.getObjectType();
 }
 
-export function isReadView(type: ts.Type): boolean {
-  const node = type.symbol?.declarations?.[0];
-  if (!isMapped(type) || node === undefined) return false;
+export function isReadView(type: Type): boolean {
   return (
-    node.getSourceFile().fileName === AMBIENT_LIB_URI &&
-    ts.findAncestor(node, ts.isTypeAliasDeclaration)?.name.text === 'ReadView'
+    type.isMappedType() &&
+    type.getSymbol()?.declarations[0]?.path === AMBIENT_PROGRAM_PATH &&
+    isConditionalType(type.getTemplateType())
   );
 }
 
-export function viewWhereWrittenOut(text: string, colon: number, view: string | undefined): string {
-  const at = colon + ': '.length;
-  return view === undefined || colon < 0 || text[at] !== '{' ? text : `${text.slice(0, at)}${view}`;
-}
-
-export function readViewName(
-  checker: ts.TypeChecker,
-  type: ts.Type,
-  location: ts.Node,
-): string | undefined {
-  if (!isReadView(type)) return undefined;
-  const [shape = ''] = gpuShapeKeysOfType(checker, type, location);
-  const vector = vectorOfShape(shape);
-  if (vector !== undefined) {
-    const n = Number(vector.width) as 2 | 3 | 4;
-    return vecTypeName(vector.elem as VecElem, n);
-  }
-  const matrix = matrixOfShape(shape);
-  if (matrix === undefined) return undefined;
-  return spellVectorOrMatrix({
-    kind: 'mat',
-    cols: Number(matrix.cols) as 2 | 3 | 4,
-    rows: Number(matrix.rows) as 2 | 3 | 4,
-    elem: matrix.elem as 'f32' | 'f64',
-  });
+export function readViewName(view: ProgramView, type: Type, at: Node): string | undefined {
+  const source = isReadView(type) ? mappedSourceOf(type) : undefined;
+  if (source === undefined) return undefined;
+  const name = tidyTypeText(doubleQuoted(view.checker.typeToString(source, at)));
+  return VECTOR_OR_MATRIX.test(name) ? name : undefined;
 }

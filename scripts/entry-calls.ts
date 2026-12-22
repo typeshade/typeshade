@@ -28,6 +28,7 @@ import { isGuard } from '../src/core/host-entry.js';
 import { SAMPLER_CASES, SAMPLER_REFUSALS, type SamplerPairRun } from './sampler-pair-cases.js';
 import { KERNEL_LENGTH_SOURCE } from './kernel-length-cases.js';
 import { uniforms } from '../journeys/bare-uniforms/values.mjs';
+import { bunBuild } from './bun-build/client.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const RUNTIME = join(ROOT, 'src/runtime/host/runtime.ts');
@@ -144,16 +145,8 @@ function aliasFixtures(dir: string): { imports: string[]; fixtures: string[] } {
   return { imports, fixtures };
 }
 
-/** The part of Bun's bundler this uses. The gate runs under Bun (`bun scripts/compile-gate.ts`),
+/** The part of Bun's bundler this uses. The gate runs under Bun (`bun run gate:compile`),
  *  and the repository's type check has no Bun types, so it is named structurally. */
-interface Bundler {
-  build(options: { entrypoints: string[]; target: 'browser'; format: 'esm' }): Promise<{
-    success: boolean;
-    logs: unknown[];
-    outputs: { text(): Promise<string> }[];
-  }>;
-}
-
 /** The bundle, and how many entries of each kind it calls. */
 export interface EntryBundle {
   readonly js: string;
@@ -388,12 +381,10 @@ export async function entryBundle(): Promise<EntryBundle> {
         '',
       ].join('\n'),
     );
-    const bun = (globalThis as { Bun?: Bundler }).Bun;
-    if (bun === undefined) throw new Error('the entry bundle needs Bun: run the gate with bun');
-    const built = await bun.build({ entrypoints: [main], target: 'browser', format: 'esm' });
+    const built = await bunBuild({ entrypoints: [main], target: 'browser', format: 'esm' });
     if (!built.success)
       throw new Error(`the entry bundle did not build: ${built.logs.map(String).join('\n')}`);
-    return { js: await built.outputs[0]!.text(), compute, fragment };
+    return { js: built.outputs[0]!.text, compute, fragment };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -138,7 +138,7 @@ constructor, packing operations and measured bundle sizes.
 Codex reproduced the supported-version builds locally on 2026-10-22 UTC. Isolated worktrees
 installed TypeScript 5.9.3 and 6.0.3 with `bun add --no-save typescript@<version>`.
 `node -p 'require("typescript").version'` confirmed each version before `bun run build` passed.
-The main worktree's TypeScript 5.6.3 build also passed. The existing 115 affected tests passed
+The main worktree's TypeScript 5.6.3 build also passed. Change 0198 later removed these legs: the package depends on `typescript@7.1.2` and no job swaps the version. The existing 115 affected tests passed
 again, including logical packing, getter order and the unchanged public API snapshot.
 
 ## Document audit and traceability

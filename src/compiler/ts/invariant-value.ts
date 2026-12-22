@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import type { SourceFile, TypeNode } from 'typescript/ast';
 import { attributeArgumentsOf, attributeChainOf } from './attribute-types.js';
 import { TS_CODES } from './codes.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
@@ -8,11 +8,11 @@ import { optionMemberOf } from './options-object/read.js';
 import type { OptionMember } from './options-object/types.js';
 import { writtenText } from './written-context.js';
 
-export function invariantValueOf(options: ts.TypeNode | undefined): OptionMember | undefined {
+export function invariantValueOf(options: TypeNode | undefined): OptionMember | undefined {
   return optionMemberOf(options, 'invariant');
 }
 
-export function isInvariantTrue(options: ts.TypeNode | undefined): boolean {
+export function isInvariantTrue(options: TypeNode | undefined): boolean {
   const member = invariantValueOf(options);
   return member?.type !== undefined && optionValueOf(member.type, member.bindings) === 'true';
 }
@@ -20,7 +20,7 @@ export function isInvariantTrue(options: ts.TypeNode | undefined): boolean {
 const TAIL =
   'It reads the literal true or false, or an alias of one: write { invariant: true }, or write no option.';
 
-function refusalOf(value: ts.TypeNode, member: OptionMember): string | undefined {
+function refusalOf(value: TypeNode, member: OptionMember): string | undefined {
   const kind = optionValueOf(value, member.bindings);
   if (kind === 'true' || kind === 'false' || kind === 'namespaced') return undefined;
   const written = writtenText(value);
@@ -42,8 +42,8 @@ function refusalOf(value: ts.TypeNode, member: OptionMember): string | undefined
 }
 
 export function refuseInvariantValue(
-  type: ts.TypeNode | undefined,
-  sourceFile: ts.SourceFile,
+  type: TypeNode | undefined,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
   for (const at of attributeChainOf(type)) {
