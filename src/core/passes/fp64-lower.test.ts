@@ -528,9 +528,11 @@ function nextv(i: u32): vec3<f64> {
     // (a * b) * 2 - b: the scaled product's lo word was computed by df64_mul's quickTwoSum, so
     // the cancelling sub renorms only the raw param `b`, exactly as it did before the scaling.
     const k = kBody((p) => p.a.mul(p.b).mul(2.0).sub(p.b));
-    expect(k).toMatch(/df64_sub\(\(df64_mul\(a, b, _fp64_g\) \* 2\.0\), df64_add\(b, /);
+    expect(k).toContain(
+      'df64_sub((df64_mul(a, b, _fp64_g) * 2.0), df64_settle(b, _fp64_g), _fp64_g)',
+    );
     // a * 2 - b: `a` is a raw param, and so is the pair it scales.
-    expect(kBody((p) => p.a.mul(2.0).sub(p.b))).toMatch(/df64_sub\(df64_add\(\(a \* 2\.0\), /);
+    expect(kBody((p) => p.a.mul(2.0).sub(p.b))).toContain('df64_sub(df64_settle((a * 2.0), ');
   });
 
   it('the integer flavor squares with the same composition, and stays guard-free', () => {

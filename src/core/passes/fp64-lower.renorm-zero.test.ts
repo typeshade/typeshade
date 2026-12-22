@@ -1,5 +1,16 @@
 import { describe, it, expect } from 'bun:test';
-import { fn, module, f64T, f32T, u32T, type Expr } from '../ir/index.js';
+import {
+  fn,
+  mat2f64T,
+  module,
+  f64T,
+  f32T,
+  u32T,
+  vec3f64T,
+  type Expr,
+  type ShaderType,
+} from '../ir/index.js';
+import { eachExpr, eachStmtExpr } from '../ir/visit.js';
 import { fp64Lower } from './fp64-lower.js';
 
 type Method = Record<string, (x: unknown) => unknown>;
@@ -18,25 +29,39 @@ const opaqueZero = {
   ],
 };
 
-const renormOperand = (): Expr => {
-  const m = module({
-    funcs: [fn('k', { a: f64T, b: f64T }, (p) => (p.a as unknown as Method)['sub']!(p.b) as never)],
-  });
-  const k = fp64Lower(m).funcs.find((f) => f.name === 'k')!;
-  const last = k.body[k.body.length - 1]!;
-  if (last.s !== 'return' || last.expr?.op !== 'call') throw new Error('k does not return a call');
-  const renormed = last.expr.args.find(
-    (x): x is Extract<Expr, { op: 'call' }> =>
-      x.op === 'call' && x.fn === 'df64_add' && JSON.stringify(x.args[1]).includes('bitcastF32'),
-  );
-  if (renormed === undefined) throw new Error('no renorm');
-  return renormed.args[1]!;
+const differenceOf = (type: ShaderType) =>
+  fp64Lower(
+    module({
+      funcs: [
+        fn('k', { a: type, b: type }, (p) => (p.a as unknown as Method)['sub']!(p.b) as never),
+      ],
+    }),
+  ).funcs;
+
+const zerosAddedBy = (type: ShaderType, helper: string): readonly Expr[] => {
+  const settle = differenceOf(type).find((f) => f.name === helper);
+  if (settle === undefined) throw new Error(`no ${helper}`);
+  const zeros: Expr[] = [];
+  for (const s of settle.body)
+    eachStmtExpr(s, (e) =>
+      eachExpr(e, (x) => {
+        if (x.op === 'call' && x.fn.endsWith('add') && x.args[1]!.op === 'construct')
+          zeros.push(...x.args[1]!.args);
+      }),
+    );
+  return zeros;
 };
 
-describe('the renorm zero operand', () => {
+describe('the zero that a loaded pair is added to before an operation that cancels', () => {
   it('is a vec2<f32> of two opaque f32 zeros', () => {
-    const e = renormOperand();
-    expect(e.op).toBe('construct');
-    expect<unknown>(e.op === 'construct' ? e.args : []).toEqual([opaqueZero, opaqueZero]);
+    expect<unknown>(zerosAddedBy(f64T, 'df64_settle')).toEqual([opaqueZero, opaqueZero]);
+  });
+
+  it.each([
+    ['a vector', vec3f64T, 'df64_v3_settle', 3],
+    ['a column of a matrix', mat2f64T, 'df64_v2_settle', 2],
+  ] as const)('is two planes of opaque f32 zeros for %s', (_what, type, helper, n) => {
+    const plane = { op: 'construct', type: { kind: 'vec', n, elem: 'f32' }, args: [opaqueZero] };
+    expect<unknown>(zerosAddedBy(type, helper)).toEqual([plane, plane]);
   });
 });

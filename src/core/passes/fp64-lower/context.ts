@@ -1,6 +1,6 @@
 import type { Shape } from '../../fp64/df64-lib/matrix.js';
 import type { Width } from '../../fp64/df64-lib/vector-types.js';
-import type { Expr } from '../../ir/nodes.js';
+import type { Expr, Stmt } from '../../ir/nodes.js';
 import { isMat64, isVec64, type ShaderType } from '../../ir/types.js';
 import type { FnWrites } from '../effects.js';
 
@@ -14,6 +14,7 @@ export interface LowerCtx {
   readonly fnNames: ReadonlySet<string>;
   readonly settlesLoads: boolean;
   readonly computed: ReadonlySet<string>;
+  readonly settledWrites: ReadonlySet<Stmt>;
   readonly fresh: () => string;
 }
 

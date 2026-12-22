@@ -11,7 +11,14 @@ import {
   type ReadonlyNode,
 } from '../../ir/index.js';
 import { callFn } from '../../ir/call-fn.js';
-import { df64_inverseSqrt, df64_sqrt, df64_twoSum, one, SPLIT_MASK } from './arithmetic.js';
+import {
+  df64_inverseSqrt,
+  df64_sqrt,
+  df64_twoSum,
+  one,
+  opaqueZero,
+  SPLIT_MASK,
+} from './arithmetic.js';
 import type { Pair } from './pair.js';
 import { ONE_STEP_PAST, planesUnlessPastRange, scaledBack, unlessPastRange } from './past-range.js';
 import { DF64_RANGE, unitScale } from './range.js';
@@ -98,6 +105,10 @@ export function vectorHelpers(n: Width) {
   const sub = fn(`df64_v${n}_sub`, { a: sT, b: sT }, (p) =>
     add({ a: p.a, b: pair(hi(p.b).neg(), lo(p.b).neg()) }),
   );
+  const settle = fn(`df64_v${n}_settle`, { a: sT }, ({ a }) => {
+    const zeros = (): ReadonlyNode => construct(vT, [opaqueZero()]);
+    return add({ a, b: pair(zeros(), zeros()) });
+  });
   const scale = fn(`df64_v${n}_scale`, { a: sT, by: f32T }, ({ a, by }) => {
     const high = Let(hi(a).mul(by));
     return planesUnlessPastRange(n, pair(high, lo(a).mul(by)), high);
@@ -151,6 +162,7 @@ export function vectorHelpers(n: Width) {
     twoProd,
     add,
     sub,
+    settle,
     scale,
     mul,
     dot,

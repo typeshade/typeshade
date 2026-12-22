@@ -14,36 +14,11 @@ import { intElemOf } from '../opt/expr-utils.js';
 import type { LowerCtx, Walk } from './context.js';
 import { vecOperand } from './lanes.js';
 import { mapType } from './mapping.js';
-import { callHelper, pairOperand, settled, settledVec, widen } from './pair.js';
+import { callHelper, operandWalk, pairOperand, widen } from './pair.js';
 import { powerOfLiteral } from './power.js';
 import { holdsF64 } from './usage.js';
 
 type Call = Extract<Expr, { op: 'call' }>;
-
-const PASSES_WORDS_ON: ReadonlySet<string> = new Set([
-  ...F64_DERIVATIVES,
-  'abs',
-  'ceil',
-  'clamp',
-  'cross',
-  'degrees',
-  'dot',
-  'faceForward',
-  'floor',
-  'fma',
-  'ldexp',
-  'length',
-  'max',
-  'min',
-  'radians',
-  'reflect',
-  'refract',
-  'saturate',
-  'sign',
-  'sqrt',
-  'step',
-  'trunc',
-]);
 
 const FROM_SCALAR: Readonly<Record<string, string>> = {
   i32: 'df64_fromI32',
@@ -75,27 +50,25 @@ function widthOf(e: Call): Width | undefined {
 }
 
 function vectorCall(e: Call, n: Width, ctx: LowerCtx, walk: Walk): Expr {
+  const words = operandWalk(e, ctx, walk);
   if (e.fn === 'distance') {
-    const ends = e.args.map((a) => settledVec(ctx, a, vecOperand(a, n, ctx, walk), n));
+    const ends = e.args.map((a) => vecOperand(a, n, ctx, words));
     const span = callHelper(ctx, `df64_v${n}_sub`, mapType({ kind: 'vec64', n }), ends);
     return callHelper(ctx, `df64_v${n}_length`, vec2fT, [span]);
   }
   const lanes = LANEWISE.has(e.fn);
   const args = e.args.map((a) => {
     if (intElemOf(a.type) !== undefined) return walk(a);
-    if (!lanes && isF64(a.type)) return walk(a);
-    const arg = vecOperand(a, n, ctx, walk);
-    return PASSES_WORDS_ON.has(e.fn) ? arg : settledVec(ctx, a, arg, n);
+    return !lanes && isF64(a.type) ? words(a) : vecOperand(a, n, ctx, words);
   });
   return callHelper(ctx, `df64_v${n}_${e.fn}`, mapType(e.type), args);
 }
 
 function scalarCall(e: Call, ctx: LowerCtx, walk: Walk): Expr {
-  const args = e.args.map((a) => {
-    if (intElemOf(a.type) !== undefined) return walk(a);
-    const arg = pairOperand(a, walk);
-    return PASSES_WORDS_ON.has(e.fn) ? arg : settled(ctx, a, arg);
-  });
+  const words = operandWalk(e, ctx, walk);
+  const args = e.args.map((a) =>
+    intElemOf(a.type) === undefined ? pairOperand(a, words) : walk(a),
+  );
   if (e.fn === 'sin' || e.fn === 'cos') {
     const angle = callHelper(ctx, 'df64_reduce', vec3fT, args);
     const quarters = literalI32(e.fn === 'sin' ? 0 : 1);

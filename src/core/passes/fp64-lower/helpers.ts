@@ -24,6 +24,7 @@ const IN_HELPER: LowerCtx = {
   fnNames: new Set(),
   settlesLoads: false,
   computed: new Set(),
+  settledWrites: new Set(),
   fresh: () => {
     throw new Error('a df64 helper writes no lane');
   },

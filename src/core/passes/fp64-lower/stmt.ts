@@ -4,11 +4,14 @@ import { isF64, typeKey, type ShaderType } from '../../ir/types.js';
 import type { LowerCtx, Walk } from './context.js';
 import { lowerExpr } from './expr.js';
 import { mapType } from './mapping.js';
-import { pairOperand } from './pair.js';
+import { pairOperand, settled } from './pair.js';
 import { containsF64, holdsF64 } from './usage.js';
 import { lowerSplitWrite, pinnedPlace, splitsWrite } from './writes.js';
 
 type Assign = Extract<Stmt, { s: 'assign' }>;
+
+const written = (by: Stmt, value: Expr, ctx: LowerCtx, walk: Walk): Expr =>
+  ctx.settledWrites.has(by) ? settled(ctx, value, walk(value)) : walk(value);
 
 function stored(target: ShaderType, value: Expr, walk: Walk): Expr {
   if (typeKey(value.type) === typeKey(target)) return walk(value);
@@ -23,7 +26,8 @@ function lowerAssign(s: Assign, ctx: LowerCtx, walk: Walk): Stmt[] {
   if (splitsWrite(target))
     return lowerSplitWrite(target, expr, stored(target.type, expr, walk), ctx, walk);
   if (!holdsF64(target.type)) return [{ ...s, target: walk(target), expr: walk(expr) }];
-  return [{ ...s, target: walk(target), expr: stored(target.type, expr, walk) }];
+  const words = (x: Expr): Expr => written(s, x, ctx, walk);
+  return [{ ...s, target: walk(target), expr: stored(target.type, expr, words) }];
 }
 
 function lowerCompound(s: Extract<Stmt, { s: 'assignOp' }>, ctx: LowerCtx, walk: Walk): Stmt[] {
@@ -49,6 +53,7 @@ export function lowerStmt(s: Stmt, ctx: LowerCtx): Stmt[] {
   const block = (body: readonly Stmt[]): Stmt[] => body.flatMap((b) => lowerStmt(b, ctx));
   switch (s.s) {
     case 'let':
+      return [{ ...s, expr: written(s, s.expr, ctx, walk) }];
     case 'call':
       return [{ ...s, expr: walk(s.expr) }];
     case 'var':
@@ -56,7 +61,7 @@ export function lowerStmt(s: Stmt, ctx: LowerCtx): Stmt[] {
         {
           ...s,
           type: mapType(s.type),
-          ...(s.init !== undefined ? { init: walk(s.init) } : {}),
+          ...(s.init !== undefined ? { init: written(s, s.init, ctx, walk) } : {}),
         },
       ];
     case 'assign':

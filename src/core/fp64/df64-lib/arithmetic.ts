@@ -105,6 +105,15 @@ export const df64_add = fn('df64_add', { a: vec2fT, b: vec2fT }, ({ a, b }) =>
   unlessPastRange(df64_addInRange({ a, b }), a.x.add(b.x).mul(ONE_STEP_PAST)),
 );
 
+export const opaqueZero = (): Word => bitcastF32(bitcastU32(f32(0)));
+
+// Why: a driver's fast-math (Apple Metal, ANGLE over FXC) drops the loaded low word of a pair
+// before an operation that cancels. A sum with a zero that the driver does not know computes the
+// word again, and no test can run those drivers.
+export const df64_settle = fn('df64_settle', { a: vec2fT }, ({ a }) =>
+  df64_add({ a, b: vec2(opaqueZero(), opaqueZero()) }),
+);
+
 export const df64_scale = fn('df64_scale', { a: vec2fT, by: f32T }, ({ a, by }) =>
   scaledBack(a, by),
 );

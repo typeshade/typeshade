@@ -1,3 +1,4 @@
+import { LARGEST_WHOLE_POWER } from '../../fp64/df64-lib/derived-scalar.js';
 import type { Expr } from '../../ir/nodes.js';
 import { isF64 } from '../../ir/types.js';
 
@@ -31,4 +32,18 @@ export function exactScaleOf(e: Extract<Expr, { op: 'binop' }>): ExactScale | un
   if (by !== undefined) return { of: e.a, by };
   const left = e.bop === '*' ? powerOfTwo(literalValue(e.a)) : undefined;
   return left === undefined ? undefined : { of: e.b, by: left };
+}
+
+function sameLiteral(x: Expr): number | undefined {
+  if (x.op !== 'construct') return literalValue(x);
+  const [first, ...others] = x.args.map(literalValue);
+  return others.every((value) => value === first) ? first : undefined;
+}
+
+export function literalPowerOf(e: Extract<Expr, { op: 'call' }>): number | undefined {
+  if (e.fn !== 'pow') return undefined;
+  const power = sameLiteral(e.args[1]!);
+  const size = Math.abs(power ?? 0);
+  const isWhole = Number.isInteger(size) && size !== 0 && size <= LARGEST_WHOLE_POWER;
+  return isWhole || size === 0.5 ? power : undefined;
 }

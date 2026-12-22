@@ -89,8 +89,7 @@ function renormalisations(before: readonly Stmt[], operand: Expr): number {
   const [k] = fp64Lower(m).funcs;
   let count = 0;
   const visit = (e: Expr): void => {
-    const [, zero] = e.op === 'call' && e.fn === 'df64_add' ? e.args : [];
-    if (JSON.stringify(zero)?.includes('bitcastF32')) count++;
+    if (e.op === 'call' && e.fn === 'df64_settle') count++;
   };
   for (const s of k!.body) eachStmtExpr(s, (e) => eachExpr(e, visit));
   return count;

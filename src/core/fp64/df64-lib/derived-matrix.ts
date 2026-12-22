@@ -83,6 +83,15 @@ const MATRIX: Readonly<Record<string, (shape: Shape) => FuncDecl>> = {
     ).decl,
   add: columnwise('add', (a, b) => a.add(b)),
   sub: columnwise('sub', (a, b) => a.sub(b)),
+  settle: (shape) =>
+    fn(helperName(shape, 'settle'), { m: mat64Of(shape) }, ({ m }) => {
+      const column = vec64Of(shape.rows);
+      const settled = `df64_v${shape.rows}_settle`;
+      return construct(
+        mat64Of(shape),
+        columnsOf(m, shape).map((c) => callFn(settled, column, c)),
+      );
+    }).decl,
   scale: (shape) =>
     fn(helperName(shape, 'scale'), { m: mat64Of(shape), s: f64T }, ({ m, s }) =>
       construct(

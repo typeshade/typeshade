@@ -49,7 +49,7 @@ export interface Fp64LowerOptions {
 import { containsF64, exprHasF64, moduleUsesF64 } from './fp64-lower/usage.js';
 import { guardFetch, passGuard, bodyHas, injectGuard } from './fp64-lower/guard.js';
 import { FLOAT_HELPERS, INTEGER_HELPERS } from './fp64-lower/helpers.js';
-import { computedNames } from './fp64-lower/computed.js';
+import { settledNames } from './fp64-lower/settled-names.js';
 import { recordShapes, type LowerCtx } from './fp64-lower/context.js';
 import { pairLit } from './fp64-lower/pair.js';
 import { lowerExpr } from './fp64-lower/expr.js';
@@ -138,6 +138,7 @@ export function fp64Lower(m: ModuleDecl, opts?: Fp64LowerOptions): ModuleDecl {
     fnNames: new Set(declared.keys()),
     settlesLoads: !integer,
     computed: new Set(),
+    settledWrites: new Set(),
     fresh: () => {
       throw new Error('a module-scope expression writes no lane');
     },
@@ -184,6 +185,7 @@ export function fp64Lower(m: ModuleDecl, opts?: Fp64LowerOptions): ModuleDecl {
     };
   });
 
+  const moduleNames = new Set(ctx.runtimeNames.keys());
   const funcs: FuncDecl[] = m.funcs.map((f) => {
     const stage = stageOf(f);
     const params = f.params.map((p) => {
@@ -208,7 +210,7 @@ export function fp64Lower(m: ModuleDecl, opts?: Fp64LowerOptions): ModuleDecl {
     const temps = tempCounter([WORDS], names, names);
     const inFunction = {
       ...ctx,
-      computed: computedNames(f, declared, new Set(ctx.runtimeNames.keys())),
+      ...(ctx.settlesLoads ? settledNames(f, declared, moduleNames) : {}),
       fresh: () => freshTemp(WORDS, temps),
     };
     const body = f.body.flatMap((s) => lowerStmt(s, inFunction));
