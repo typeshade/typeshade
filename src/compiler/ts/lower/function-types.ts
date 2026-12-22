@@ -7,7 +7,7 @@ import { authorTypeText } from '../context.js';
 import { mapTsTypeToShaderType } from '../type-map.js';
 import { makeDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
-import { optionalDeclaredType, fitsOptional } from '../optional.js';
+import { optionalDeclaredType, fitsOptional, optionalInner } from '../optional.js';
 
 function typeAliasNamed(name: string, at: ts.Node): ts.TypeAliasDeclaration | undefined {
   for (let n: ts.Node | undefined = at.parent; n !== undefined; n = n.parent) {
@@ -58,6 +58,7 @@ export function functionParams(fn: ts.SignatureDeclarationBase): ReadonlySet<num
 export interface FunctionShape {
   readonly params: readonly ShaderType[];
   readonly omittable?: readonly boolean[];
+  readonly rest?: ShaderType;
   readonly ret: ShaderType | undefined;
   readonly text: string;
 }
@@ -70,7 +71,13 @@ export function shapeOf(
   const text = t.getText(sourceFile);
   const params: ShaderType[] = [];
   const omittable: boolean[] = [];
+  let rest: ShaderType | undefined;
   for (const p of t.parameters) {
+    if (p.dotDotDotToken !== undefined && p.type !== undefined && ts.isArrayTypeNode(p.type)) {
+      rest = mapTsTypeToShaderType(p.type.elementType, sourceFile, diagnostics);
+      if (rest === undefined) return undefined;
+      continue;
+    }
     if (p.type === undefined || functionTypeOf(p.type) !== undefined) {
       diagnostics.push(
         makeDiagnostic(
@@ -96,27 +103,46 @@ export function shapeOf(
     params.push(mapped);
     omittable.push(p.questionToken !== undefined);
   }
-  if (t.type.kind === ts.SyntaxKind.VoidKeyword) return { params, omittable, ret: voidT, text };
+  const withRest = rest === undefined ? {} : { rest };
+  if (t.type.kind === ts.SyntaxKind.VoidKeyword) {
+    return { params, omittable, ...withRest, ret: voidT, text };
+  }
   const ret = mapTsTypeToShaderType(t.type, sourceFile, diagnostics);
   if (ret === undefined) return undefined;
-  return { params, omittable, ret, text };
+  return { params, omittable, ...withRest, ret, text };
 }
 
 // Why: TypeScript lets a function take fewer parameters than the type passes; a named function
-// here may not, since each call of it passes them all, and an arrow written in the call is given the rest.
+// here may not, unless the type names an optional or a rest parameter, and then the call drops the rest.
+export function misfitParameters(
+  params: readonly ShaderType[],
+  shape: Pick<FunctionShape, 'params' | 'omittable' | 'rest' | 'text'>,
+  hasDefault: (i: number) => boolean = () => false,
+): string | undefined {
+  const elastic = shape.rest !== undefined || shape.omittable?.some(Boolean) === true;
+  const tooMany = shape.rest === undefined && params.length > shape.params.length;
+  if (elastic ? tooMany : params.length !== shape.params.length) {
+    return `takes ${String(params.length)} argument(s), and "${shape.text}" passes ${String(shape.params.length)}`;
+  }
+  for (const [i, t] of params.entries()) {
+    const passed = shape.params[i] ?? shape.rest!;
+    const inner = shape.omittable?.[i] === true ? optionalInner(passed) : undefined;
+    const takesDefault = inner !== undefined && hasDefault(i) && typeKey(t) === typeKey(inner);
+    if (typeKey(t) !== typeKey(passed) && !takesDefault) {
+      return `takes ${authorTypeText(t)} for argument ${String(i + 1)}, where "${shape.text}" passes ${authorTypeText(passed)}`;
+    }
+  }
+  return undefined;
+}
+
 export function misfit(
   params: readonly ShaderType[],
   ret: ShaderType,
   shape: FunctionShape,
+  hasDefault: (i: number) => boolean = () => false,
 ): string | undefined {
-  if (params.length !== shape.params.length) {
-    return `takes ${String(params.length)} argument(s), and "${shape.text}" passes ${String(shape.params.length)}`;
-  }
-  for (const [i, t] of params.entries()) {
-    if (typeKey(t) !== typeKey(shape.params[i]!)) {
-      return `takes ${authorTypeText(t)} for argument ${String(i + 1)}, where "${shape.text}" passes ${authorTypeText(shape.params[i]!)}`;
-    }
-  }
+  const parameters = misfitParameters(params, shape, hasDefault);
+  if (parameters !== undefined) return parameters;
   if (
     shape.ret !== undefined &&
     typeKey(shape.ret) !== 'void' &&
