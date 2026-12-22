@@ -2,6 +2,7 @@ import ts from 'typescript';
 import { referenceOf } from '../../compiler/ts/object-reference/written.js';
 import type { DeclaredSymbol } from '../../compiler/ts/symbols.js';
 import { wgslType } from '../../core/backends/wgsl.js';
+import { containsF64 } from '../../core/passes/fp64-lower/usage.js';
 import { nodeAt } from './node-at.js';
 import type { StructNames } from './types.js';
 import { spellShaderType } from './spell-type.js';
@@ -17,10 +18,13 @@ export function isReferenceParam(sourceFile: ts.SourceFile, param: DeclaredSymbo
 }
 
 export function referenceLine(param: DeclaredSymbol): string {
+  const pointer = containsF64(param.type)
+    ? 'a pointer'
+    : `a pointer, \`ptr<function, ${wgslType(param.type)}>\``;
   return (
     `The caller's object: this function writes it. Assigning to a field or an element of ` +
-    `\`${param.name}\` changes the object the caller passed. WGSL takes it as a pointer, ` +
-    `\`ptr<function, ${wgslType(param.type)}>\` for a local; GLSL ES 3.00 as an \`inout\` parameter.`
+    `\`${param.name}\` changes the object the caller passed. WGSL takes it as ` +
+    `${pointer} for a local; GLSL ES 3.00 as an \`inout\` parameter.`
   );
 }
 
