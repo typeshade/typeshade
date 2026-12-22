@@ -44,6 +44,7 @@ import { currentTypeArguments, instanceName, withTypeArguments } from '../generi
 import { copyTagOf, takesWidthCopies } from '../implicit-parameters.js';
 import { keyId, keyName, placeKey, rootKey } from './function/capture-places.js';
 import { widthCopyFor, type WidthCopy } from './function/implicit-copies.js';
+import { isGenericLocal, localCopyFor } from './local-functions/generic-copies.js';
 import { takesTypeArguments, typeParameterOrder } from './inferred-widths.js';
 import { hostExportedDeclarations } from '../host-exports.js';
 import { moduleIndexConst, moduleScalarValue } from '../index-bound.js';
@@ -144,6 +145,7 @@ import { checkReferenceAliases } from './references.js';
 import { resolvePendingShares } from './pending-shares.js';
 import { reportSharedObjects } from './function/shared-objects-report.js';
 import { literalCapturePrologue } from '../object-classes/prologue.js';
+import { retypesAsResult, returnedLiteralRefusal } from '../object-classes/returned-literal.js';
 import { lowerStatements } from './statement.js';
 import { lowerVoidArrowBody } from './statement/expression-statement.js';
 import {
@@ -153,6 +155,8 @@ import {
 } from './function/return-checks.js';
 import { arrayLengthParameters, typeArgumentsFor } from './function/type-arguments.js';
 import { settleMadeArray } from './made-array/settle.js';
+import { resourceStructsOf } from './function/resource-structs.js';
+import { InstanceSaid } from './function/instance-said.js';
 import { pushDiag } from './push-diag.js';
 import type { ClassFunction, Receiver } from './class-methods/model.js';
 import { askedBy, registerClassCopy } from './class-methods/model.js';
@@ -922,6 +926,7 @@ export function lowerSourceFunctions(
     );
   };
   const instances = new Map<string, FuncDecl>();
+  const instanceSaid = new InstanceSaid();
   const making: string[] = [];
   const freshName = (base: string): string => {
     let name = base;
@@ -965,7 +970,7 @@ export function lowerSourceFunctions(
         );
         const key = [typed, [...fnAt].join(), ...targets.map((t) => t.fn.name)].join('|');
         const had = instances.get(key);
-        if (had !== undefined) return had;
+        if (had !== undefined) return instanceSaid.deliver(had, diags);
         if (fnAt.size > 0 && making.includes(name)) {
           pushDiag(
             diags,
@@ -982,10 +987,12 @@ export function lowerSourceFunctions(
           targets.length === 0
             ? typed
             : freshName([typed, ...targets.map((t) => t.fn.name)].join('_'));
+        const signatureFrom = diags.length;
         const stub = parseSignature(generic.node, sf, diags, structs, emitted, fnAt);
+        const signatureSaid = diags.slice(signatureFrom);
         if (!stub) {
           refused.add(name);
-          return undefined;
+          return instanceSaid.give(signatureSaid, diagnostics);
         }
         recordTemplateInstance(stub, generic.node);
         const { keys, captures, hidden } = hiddenCaptures(targets, stub, file.captures, scope);
@@ -1084,12 +1091,14 @@ export function lowerSourceFunctions(
         } finally {
           making.pop();
           for (const d of diags.slice(saidBefore)) noteUse(d, node, sf);
+          instanceSaid.keep(stub, [...signatureSaid, ...diags.slice(saidBefore)]);
         }
         return stub;
       }),
     );
   };
   const localCopies = new Map<string, FuncDecl>();
+  const ownKeys = new WeakMap<FuncDecl, string>();
   const copyLocal = (
     name: string,
     t: { fn: LocalFunction; self: LiftedThis | undefined },
@@ -1099,12 +1108,8 @@ export function lowerSourceFunctions(
     diags: TsCompilerDiagnostic[],
     scope: LoweringScope,
   ): FuncDecl | undefined => {
-    const widths = takesWidthCopies(t.fn.node)
-      ? widthCopyFor(t.fn.node, node.arguments, argTypes)
-      : undefined;
-    return widths?.tag === undefined
-      ? makeLocal(name, t, node, widths, sf, diags, scope)
-      : inCopy(widths.tag, () => makeLocal(name, t, node, widths, sf, diags, scope));
+    const c = localCopyFor(t.fn, node, argTypes, structs, sf, diags);
+    return c?.enter(() => makeLocal(name, { ...t, fn: c.fn }, node, c.widths, sf, diags, scope));
   };
   const makeLocal = (
     name: string,
@@ -1128,15 +1133,12 @@ export function lowerSourceFunctions(
       if (handedFn === undefined) return undefined;
       targets.push({ param, fn: handedFn });
     }
-    const key = [
-      name,
-      owner.name,
-      widths?.suffix ?? '',
-      [...fnAt].join(),
-      ...targets.map((x) => x.fn.name),
-    ].join('|');
-    const had = localCopies.get(key);
-    if (had !== undefined) return had;
+    const own = [name, widths?.suffix, [...fnAt].join(), ...targets.map((x) => x.fn.name)].join(
+      '|',
+    );
+    const key = `${owner.name}|${own}`;
+    const had = localCopies.get(key) ?? (ownKeys.get(owner) === own ? owner : undefined);
+    if (had !== undefined) return instanceSaid.deliver(had, diags);
     if (making.includes(name)) {
       pushDiag(
         diags,
@@ -1197,6 +1199,7 @@ export function lowerSourceFunctions(
     (stub as { params: FuncDecl['params'] }).params = [...hidden, ...stub.params];
     if (keys.length > 0) file.captures.set(emitted, keys);
     localCopies.set(key, stub);
+    if (isGenericLocal(fn.node) && targets.length === 0) ownKeys.set(stub, own);
     callees.set(emitted, stub);
     recordParamDefaults(
       stub,
@@ -1209,6 +1212,7 @@ export function lowerSourceFunctions(
     const declared = writtenFunctionOf(fn.stub);
     if (declared !== undefined) recordLocalFunction(stub, declared);
     making.push(name);
+    const bodyFrom = diags.length;
     try {
       const handed = new Map<string, string>();
       for (const x of targets) {
@@ -1259,6 +1263,7 @@ export function lowerSourceFunctions(
       fillLifted(lifts, sf, diags);
     } finally {
       making.pop();
+      instanceSaid.keep(stub, diags.slice(bodyFrom));
     }
     return stub;
   };
@@ -2127,11 +2132,7 @@ function fillFunctionBodyNow(
       continue;
     }
     if (typeKey(r.expr.type) !== typeKey(stub.ret)) {
-      if (
-        r.expr.op === 'construct' &&
-        stub.ret.kind === 'struct' &&
-        r.expr.type.kind === 'struct'
-      ) {
+      if (retypesAsResult(r.expr, stub.ret, sourceFile)) {
         (r.expr as { type: ShaderType }).type = stub.ret;
         continue;
       }
@@ -2146,24 +2147,11 @@ function fillFunctionBodyNow(
                 `(Rule 8.19): make them agree, or write the return type.`
             : ts.isFunctionLike(node) && hasNoWrittenResult(node, sourceFile)
               ? decidedResultMismatch(node, shown, stub, r, captures, sourceFile)
-              : `Function "${shown ?? stub.name}" return type mismatch: declared ${authorTypeText(stub.ret)}, got ${authorTypeText(r.expr.type)}.`,
+              : (returnedLiteralRefusal(r.expr, stub.ret, shown ?? stub.name, sourceFile) ??
+                `Function "${shown ?? stub.name}" return type mismatch: declared ${authorTypeText(stub.ret)}, got ${authorTypeText(r.expr.type)}.`),
           TS_CODES.TYPE_MISMATCH,
         ),
       );
     }
   }
-}
-
-function resourceStructsOf(
-  bindings: readonly BindingDecl[],
-  vars: readonly ModuleVarDecl[],
-): Set<string> {
-  const out = new Set<string>();
-  const see = (t: ShaderType): void => {
-    if (t.kind === 'struct') out.add(t.name);
-    else if (t.kind === 'array') see(t.elem);
-  };
-  for (const b of bindings) see(b.type);
-  for (const v of vars) see(v.type);
-  return out;
 }

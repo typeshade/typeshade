@@ -117,7 +117,7 @@ export const CONFORMANCE: readonly ConformanceCase[] = [
 export const NOT_REACHED: Readonly<Record<string, string>> = {
   currentTexture:
     "a canvas is the host's: the compile gate draws the program runtime into a WebGPU and a WebGL2 canvas",
-  destroy: 'it ends the device the suite runs on; createRuntime() and rt.destroy() hold it',
+  destroy: 'it ends the device the suite runs on; createDevice() and device.dispose() hold it',
 };
 
 export async function runCase(device: RhiDevice, c: ConformanceCase): Promise<CaseResult> {

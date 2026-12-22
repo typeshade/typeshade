@@ -26,6 +26,7 @@ import {
   setMatColumn,
   setMatElement,
 } from './cpu-runtime/matrix.js';
+import { hasSlot, setElement } from './cpu-runtime/element-write.js';
 import { GPU_STUBS } from './cpu-runtime/gpu-stubs.js';
 import {
   convertComponent,
@@ -49,6 +50,7 @@ export interface CodegenRuntime {
   matTransposeShaped: typeof matTransposeShaped;
   setMatColumn: typeof setMatColumn;
   setMatElement: typeof setMatElement;
+  setElement: typeof setElement;
   matMulShaped: typeof matMulShaped;
   vecMatShaped: typeof vecMatShaped;
   B: Readonly<Record<string, Builtin>>;
@@ -165,6 +167,7 @@ export function createRuntimeOver(
     matTransposeShaped,
     setMatColumn,
     setMatElement,
+    setElement,
     B: tables.B,
     L: tables.L,
     bindings: {},
@@ -183,7 +186,8 @@ export function createRuntimeOver(
     atomicAt: (fn, base, key, arg, kind, store) => {
       const obj = base as unknown as Record<string | number, CpuValue>;
       const step = atomicStep(fn, obj[key] as number, arg, kind, store);
-      if (fn !== 'atomicLoad') obj[key] = step.next;
+      const outside = typeof key === 'number' && !hasSlot(base, key);
+      if (fn !== 'atomicLoad' && !outside) obj[key] = step.next;
       return step.result;
     },
     atomicRef: (fn, get, set, arg, kind, store) => {

@@ -36,6 +36,7 @@ import { checkPrivateStatic, checkInheritedPrivateStatic } from './class-access/
 import { callOf } from './class-access/accessor-call.js';
 import type { AccessorTarget } from './class-access/accessor-target.js';
 import { superAccessorTarget } from './class-access/super-access.js';
+import { emittedCallee } from '../emitted-callee.js';
 
 export function lowerAccessorRead(
   node: ts.PropertyAccessExpression,
@@ -59,7 +60,7 @@ export function lowerAccessorRead(
     f !== undefined && (f.cf.kind === 'static') === isStatic;
   const found = pick(getter) ? getter : pick(setter) ? setter : undefined;
   if (found === undefined) {
-    const taken = scope.resolveCallee(accessorFnName(struct, 'get', written));
+    const taken = emittedCallee(scope, accessorFnName(struct, 'get', written));
     return taken !== undefined && isCollidedFunction(taken) ? undefined : 'none';
   }
   const shown = `${struct}.${written}`;

@@ -2,6 +2,7 @@ import ts from 'typescript';
 import { provenI32Minimum, type Reading } from './reading.js';
 import { reachesAbsOfI32, type MinimumReads } from './i32-minimum.js';
 import { skipParenNodes } from './written-syntax.js';
+import { declarationOf } from './declaration-of.js';
 
 export function readingsSentenceOf(
   r: {
@@ -40,3 +41,30 @@ export const absOfI32Minimum = (
       reachesAbsOfI32(r.operation, reads) &&
       all.length > 0 &&
       all.every(provenI32Minimum);
+
+export function declaredWith(name: string, at: ts.Node, type: string): string | undefined {
+  const d = declarationOf(name, at);
+  if (d === undefined || !ts.isVariableDeclaration(d) || d.initializer === undefined)
+    return undefined;
+  const list = d.parent;
+  const keyword =
+    ts.isVariableDeclarationList(list) && list.flags & ts.NodeFlags.Const ? 'const' : 'let';
+  return `${keyword} ${name}: ${type} = ${d.initializer.getText().replace(/\s+/g, ' ')}`;
+}
+
+export function readingsRemedy(
+  r: { readonly node: ts.Expression; readonly target: boolean },
+  type: 'u32' | 'i32' | null,
+): string {
+  const text = skipParenNodes(r.node).getText().replace(/\s+/g, ' ');
+  if (r.target) {
+    if (type === null) return `Declare "${text}" with u32 or i32 to choose its value.`;
+    const line = declaredWith(text, r.node, type);
+    return line === undefined
+      ? `Declare "${text}" with ${type} to choose its value.`
+      : `Write "${line}" for the ${type} value.`;
+  }
+  return type === null
+    ? `Write u32(…) or i32(…) around "${text}" to choose its value.`
+    : `Write "${type}(${text})" for the ${type} value.`;
+}
