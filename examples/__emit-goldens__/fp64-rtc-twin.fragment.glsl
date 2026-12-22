@@ -38,12 +38,18 @@ vec2 df64_quickTwoSum(float a, float b, float _fp64_g) {
 
 vec2 df64_add(vec2 a, vec2 b, float _fp64_g) {
   vec2 _v0 = df64_twoSum(a.x, b.x, _fp64_g);
-  vec2 _v1 = df64_twoSum(a.y, b.y, _fp64_g);
-  _v0.y = (_v0.y + _v1.x);
+  float _v1 = _v0.x;
+  vec2 _v2 = df64_twoSum(a.y, b.y, _fp64_g);
+  _v0.y = (_v0.y + _v2.x);
   _v0 = df64_quickTwoSum(_v0.x, _v0.y, _fp64_g);
-  _v0.y = (_v0.y + _v1.y);
-  _v0 = df64_quickTwoSum(_v0.x, _v0.y, _fp64_g);
-  return _v0;
+  _v0.y = (_v0.y + _v2.y);
+  vec2 _sel0;
+  if ((abs(_v1) <= 3.4028234663852886e+38)) {
+    _sel0 = df64_quickTwoSum(_v0.x, _v0.y, _fp64_g);
+  } else {
+    _sel0 = vec2(_v1, 0.0);
+  }
+  return _sel0;
 }
 
 vec2 df64_sub(vec2 a, vec2 b, float _fp64_g) {

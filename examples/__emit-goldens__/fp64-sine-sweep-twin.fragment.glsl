@@ -56,12 +56,18 @@ vec2 df64_twoProd(float a, float b, float _fp64_g) {
 
 vec2 df64_add(vec2 a, vec2 b, float _fp64_g) {
   vec2 _v0 = df64_twoSum(a.x, b.x, _fp64_g);
-  vec2 _v1 = df64_twoSum(a.y, b.y, _fp64_g);
-  _v0.y = (_v0.y + _v1.x);
+  float _v1 = _v0.x;
+  vec2 _v2 = df64_twoSum(a.y, b.y, _fp64_g);
+  _v0.y = (_v0.y + _v2.x);
   _v0 = df64_quickTwoSum(_v0.x, _v0.y, _fp64_g);
-  _v0.y = (_v0.y + _v1.y);
-  _v0 = df64_quickTwoSum(_v0.x, _v0.y, _fp64_g);
-  return _v0;
+  _v0.y = (_v0.y + _v2.y);
+  vec2 _sel1;
+  if ((abs(_v1) <= 3.4028234663852886e+38)) {
+    _sel1 = df64_quickTwoSum(_v0.x, _v0.y, _fp64_g);
+  } else {
+    _sel1 = vec2(_v1, 0.0);
+  }
+  return _sel1;
 }
 
 vec2 df64_sub(vec2 a, vec2 b, float _fp64_g) {
@@ -70,10 +76,17 @@ vec2 df64_sub(vec2 a, vec2 b, float _fp64_g) {
 
 vec2 df64_mul(vec2 a, vec2 b, float _fp64_g) {
   vec2 _v0 = df64_twoProd(a.x, b.x, _fp64_g);
+  float _v1 = _v0.x;
   _v0.y = (_v0.y + (a.x * b.y));
   _v0 = df64_quickTwoSum(_v0.x, _v0.y, _fp64_g);
   _v0.y = (_v0.y + (a.y * b.x));
-  return df64_quickTwoSum(_v0.x, _v0.y, _fp64_g);
+  vec2 _sel2;
+  if ((abs(_v1) <= 3.4028234663852886e+38)) {
+    _sel2 = df64_quickTwoSum(_v0.x, _v0.y, _fp64_g);
+  } else {
+    _sel2 = vec2(_v1, 0.0);
+  }
+  return _sel2;
 }
 
 vec2 df64_div(vec2 a, vec2 b, float _fp64_g) {
@@ -84,7 +97,13 @@ vec2 df64_div(vec2 a, vec2 b, float _fp64_g) {
   vec2 _v4 = (_v1 * _v3);
   float _v5 = df64_sub(_v1, df64_mul(_v2, _v4, _fp64_g), _fp64_g).x;
   vec2 _v6 = df64_twoProd(_v3, _v5, _fp64_g);
-  return df64_add(_v4, _v6, _fp64_g);
+  vec2 _sel3;
+  if ((abs(_v5) <= 3.4028234663852886e+38)) {
+    _sel3 = df64_add(_v4, _v6, _fp64_g);
+  } else {
+    _sel3 = vec2(_v4.x, 0.0);
+  }
+  return _sel3;
 }
 
 float df64_narrow(vec2 a) {
@@ -94,13 +113,13 @@ float df64_narrow(vec2 a) {
 vec2 df64_nint(vec2 a, float _fp64_g) {
   float _v0 = floor((a.x + 0.5));
   float _v1 = mix(_v0, (_v0 - 1.0), ((abs((_v0 - a.x)) == 0.5) && (a.y < 0.0)));
-  vec2 _sel1;
+  vec2 _sel4;
   if ((_v0 == a.x)) {
-    _sel1 = df64_quickTwoSum(_v0, floor((a.y + 0.5)), _fp64_g);
+    _sel4 = df64_quickTwoSum(_v0, floor((a.y + 0.5)), _fp64_g);
   } else {
-    _sel1 = vec2(_v1, 0.0);
+    _sel4 = vec2(_v1, 0.0);
   }
-  return _sel1;
+  return _sel4;
 }
 
 vec2 df64_sin_taylor(vec2 a, float _fp64_g) {
@@ -131,22 +150,22 @@ vec2 df64_sin(vec2 a, float _fp64_g) {
   vec2 _v6 = df64_sin_taylor(_v5, _fp64_g);
   vec2 _v7 = df64_cos_taylor(_v5, _fp64_g);
   float _v8 = abs(_v4);
-  vec2 _sel2 = vec2(0.0);
+  vec2 _sel5 = vec2(0.0);
   vec2 _cse1 = vec2(0.7071067690849304, 1.2101617485882343e-8);
   bool _gv0 = (_v8 == 1.0);
   if (_gv0) {
-    _sel2 = vec2(0.9807852506637573, 2.9739473106360492e-8);
+    _sel5 = vec2(0.9807852506637573, 2.9739473106360492e-8);
   } else {
-    _sel2 = mix(mix(mix(vec2(1.0, 0.0), _cse1, bvec2((_v8 == 4.0))), vec2(0.8314695954322815, 1.687026340846387e-8), bvec2((_v8 == 3.0))), vec2(0.9238795042037964, 2.830748968563057e-8), bvec2((_v8 == 2.0)));
+    _sel5 = mix(mix(mix(vec2(1.0, 0.0), _cse1, bvec2((_v8 == 4.0))), vec2(0.8314695954322815, 1.687026340846387e-8), bvec2((_v8 == 3.0))), vec2(0.9238795042037964, 2.830748968563057e-8), bvec2((_v8 == 2.0)));
   }
-  vec2 _v9 = _sel2;
-  vec2 _sel3;
+  vec2 _v9 = _sel5;
+  vec2 _sel6;
   if (_gv0) {
-    _sel3 = vec2(0.19509032368659973, -1.6704715388726754e-9);
+    _sel6 = vec2(0.19509032368659973, -1.6704715388726754e-9);
   } else {
-    _sel3 = mix(mix(mix(vec2(0.0, 0.0), _cse1, bvec2((_v8 == 4.0))), vec2(0.5555702447891235, -1.1769521357507529e-8), bvec2((_v8 == 3.0))), vec2(0.3826834261417389, 6.2233507236442165e-9), bvec2((_v8 == 2.0)));
+    _sel6 = mix(mix(mix(vec2(0.0, 0.0), _cse1, bvec2((_v8 == 4.0))), vec2(0.5555702447891235, -1.1769521357507529e-8), bvec2((_v8 == 3.0))), vec2(0.3826834261417389, 6.2233507236442165e-9), bvec2((_v8 == 2.0)));
   }
-  vec2 _v10 = _sel3;
+  vec2 _v10 = _sel6;
   vec2 _v11 = mix((-_v10), _v10, bvec2((_v4 >= 0.0)));
   vec2 _v12 = df64_add(df64_mul(_v9, _v6, _fp64_g), df64_mul(_v11, _v7, _fp64_g), _fp64_g);
   vec2 _v13 = df64_sub(df64_mul(_v9, _v7, _fp64_g), df64_mul(_v11, _v6, _fp64_g), _fp64_g);

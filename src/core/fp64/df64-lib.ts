@@ -14,9 +14,6 @@ import {
   vec2uT,
   vec3uT,
   vec4uT,
-  vec2bT,
-  vec3bT,
-  vec4bT,
   texture2dfT,
   Node,
   type ReadonlyNode,
@@ -52,7 +49,8 @@ import {
   df64_max,
 } from './df64-lib/compare.js';
 import { defMatHelpers } from './df64-lib/matrix.js';
-import { VEC_F32_T } from './df64-lib/vector-types.js';
+import { VEC_BOOL_T, VEC_F32_T } from './df64-lib/vector-types.js';
+import { planesUnlessPastRange } from './df64-lib/past-range.js';
 import {
   df64_lengthScale,
   df64_mixScale,
@@ -350,7 +348,6 @@ const df64_cos = fn(
 );
 
 const VEC_U32_T = { 2: vec2uT, 3: vec3uT, 4: vec4uT } as const;
-const VEC_BOOL_T = { 2: vec2bT, 3: vec3bT, 4: vec4bT } as const;
 
 function defVecHelpers(n: 2 | 3 | 4): FuncDecl[] {
   const vT: ShaderType = VEC_F32_T[n];
@@ -409,7 +406,7 @@ function defVecHelpers(n: 2 | 3 | 4): FuncDecl[] {
     const s2 = Let(lo(s1).add(hi(t)));
     const r1 = Let(quickTwoSum({ a: hi(s1), b: s2 }));
     const s3 = Let(lo(r1).add(lo(t)));
-    return quickTwoSum({ a: hi(r1), b: s3 });
+    return planesUnlessPastRange(n, hi(s1), quickTwoSum({ a: hi(r1), b: s3 }), hi(s1));
   });
   const sub = fn(`df64_v${n}_sub`, { a: sT, b: sT }, (p) =>
     add({ a: p.a, b: pair(hi(p.b).neg(), lo(p.b).neg()) }),
@@ -417,7 +414,8 @@ function defVecHelpers(n: 2 | 3 | 4): FuncDecl[] {
   const mul = fn(`df64_v${n}_mul`, { a: sT, b: sT }, (p) => {
     const p0 = Let(twoProd({ a: hi(p.a), b: hi(p.b) }));
     const r1 = Let(quickTwoSum({ a: hi(p0), b: lo(p0).add(hi(p.a).mul(lo(p.b))) }));
-    return quickTwoSum({ a: hi(r1), b: lo(r1).add(lo(p.a).mul(hi(p.b))) });
+    const corrected = quickTwoSum({ a: hi(r1), b: lo(r1).add(lo(p.a).mul(hi(p.b))) });
+    return planesUnlessPastRange(n, hi(p0), corrected, hi(p0));
   });
   const div = fn(`df64_v${n}_div`, { a: sT, b: sT }, (p) => {
     const lanes = LANES.map((c) =>
@@ -430,7 +428,7 @@ function defVecHelpers(n: 2 | 3 | 4): FuncDecl[] {
     const yn = Let(pair(hi(a).mul(xn), lo(a).mul(xn)));
     const diff = Let(hi(sub({ a, b: mul({ a: b, b: yn }) })));
     const prod = Let(twoProd({ a: xn, b: diff }));
-    return add({ a: yn, b: prod });
+    return planesUnlessPastRange(n, diff, add({ a: yn, b: prod }), hi(yn));
   });
 
   type P = ReadonlyNode<'vec2<f32>'>;

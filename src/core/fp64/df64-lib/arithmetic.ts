@@ -33,6 +33,7 @@ import {
   f64GuardOne,
   type ReadonlyNode,
 } from '../../ir/index.js';
+import { unlessPastRange } from './past-range.js';
 import { df64_quotientScale, df64_rootScale, df64_splitRounding, rootUnscale } from './range.js';
 
 export const one = f64GuardOne() as ReadonlyNode<'f32'>;
@@ -86,14 +87,17 @@ export const df64_twoSqr = fn('df64_twoSqr', { a: f32T }, (p) => {
   return vec2(prod, e);
 });
 
+type P = ReadonlyNode<'vec2<f32>'>;
+type F = ReadonlyNode<'f32'>;
+
 export const df64_add = fn('df64_add', { a: vec2fT, b: vec2fT }, (p) => {
   const s = Var(df64_twoSum({ a: p.a.x, b: p.b.x }));
+  const first = Let(s.x);
   const t = Let(df64_twoSum({ a: p.a.y, b: p.b.y }));
   s.y.assign(s.y.add(t.x));
   s.assign(df64_quickTwoSum({ a: s.x, b: s.y }));
   s.y.assign(s.y.add(t.y));
-  s.assign(df64_quickTwoSum({ a: s.x, b: s.y }));
-  return s;
+  return unlessPastRange(first, df64_quickTwoSum({ a: s.x, b: s.y }), first);
 });
 
 export const df64_sub = fn('df64_sub', { a: vec2fT, b: vec2fT }, (p) =>
@@ -102,20 +106,20 @@ export const df64_sub = fn('df64_sub', { a: vec2fT, b: vec2fT }, (p) =>
 
 export const df64_mul = fn('df64_mul', { a: vec2fT, b: vec2fT }, (p) => {
   const prod = Var(df64_twoProd({ a: p.a.x, b: p.b.x }));
+  const first = Let(prod.x);
   prod.y.assign(prod.y.add(p.a.x.mul(p.b.y)));
   prod.assign(df64_quickTwoSum({ a: prod.x, b: prod.y }));
   prod.y.assign(prod.y.add(p.a.y.mul(p.b.x)));
-  return df64_quickTwoSum({ a: prod.x, b: prod.y });
+  return unlessPastRange(first, df64_quickTwoSum({ a: prod.x, b: prod.y }), first);
 });
 
 export const df64_sqr = fn('df64_sqr', { a: vec2fT }, (p) => {
   const prod = Var(df64_twoSqr({ a: p.a.x }));
+  const first = Let(prod.x);
   prod.y.assign(prod.y.add(p.a.x.mul(p.a.y).mul(2.0)));
-  return df64_quickTwoSum({ a: prod.x, b: prod.y });
+  return unlessPastRange(first, df64_quickTwoSum({ a: prod.x, b: prod.y }), first);
 });
 
-type P = ReadonlyNode<'vec2<f32>'>;
-type F = ReadonlyNode<'f32'>;
 type TwoProd = (args: { a: F; b: F }) => P;
 
 export const quotientOf = (dividend: P, divisor: P, unit: F, twoProd: TwoProd): P => {
@@ -126,7 +130,7 @@ export const quotientOf = (dividend: P, divisor: P, unit: F, twoProd: TwoProd): 
   const yn = Let(a.mul(xn));
   const diff = Let(df64_sub({ a, b: df64_mul({ a: b, b: yn }) }).x);
   const prod = Let(twoProd({ a: xn, b: diff }));
-  return df64_add({ a: yn, b: prod });
+  return unlessPastRange(diff, df64_add({ a: yn, b: prod }), yn.x);
 };
 
 export const rootOf = (radicand: P, unit: F, twoProd: TwoProd, squareOf: (a: F) => P): P => {
@@ -138,7 +142,7 @@ export const rootOf = (radicand: P, unit: F, twoProd: TwoProd, squareOf: (a: F) 
   const diff = Let(df64_sub({ a, b: ynSqr }).x);
   const prod = Let(twoProd({ a: x.mul(0.5), b: diff }));
   const res = Let(df64_add({ a: vec2(yn, 0.0), b: prod }).mul(rootUnscale(scale)));
-  return radicand.x.eq(0.0).select(vec2(0.0, 0.0), res);
+  return radicand.x.eq(0.0).select(vec2(0.0, 0.0), unlessPastRange(radicand.x, res, radicand.x));
 };
 
 export const df64_div = fn('df64_div', { a: vec2fT, b: vec2fT }, (p) =>

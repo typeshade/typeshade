@@ -2687,6 +2687,11 @@ operands are, but for a result within a few f32 steps of the largest f32, which 
 product and a partial sum inside `dot` or a matrix multiply are results of their own, so each has
 to fit as well.
 
+A result past the largest f32 is an infinity, as it is when TypeScript narrows the double with
+`Math.fround`. That too rests on hardware practice: WGSL lets an implementation give any value where
+a computation makes an infinity. The CPU oracle keeps the whole double, so an intermediate past the
+f32 range can come back into it there and not on the GPU.
+
 ### Declaring an f64 value
 
 Write `f64` where you would write `f32`: in a uniform field, in a parameter, in a local or in a

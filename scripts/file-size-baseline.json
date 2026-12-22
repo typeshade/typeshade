@@ -23,7 +23,7 @@
   "src/core/cpu-codegen.ts": 2034,
   "src/core/debug/interp.ts": 646,
   "src/core/emit.ts": 889,
-  "src/core/fp64/df64-lib.ts": 583,
+  "src/core/fp64/df64-lib.ts": 581,
   "src/core/fuse-entry.ts": 889,
   "src/core/fuse-group.ts": 498,
   "src/core/fuse-record.ts": 583,

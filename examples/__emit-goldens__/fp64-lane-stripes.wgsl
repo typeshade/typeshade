@@ -82,12 +82,18 @@ fn df64_twoProd(a: f32, b: f32, _fp64_g: f32) -> vec2<f32> {
 
 fn df64_add(a: vec2<f32>, b: vec2<f32>, _fp64_g: f32) -> vec2<f32> {
   var _v0: vec2<f32> = df64_twoSum(a.x, b.x, _fp64_g);
-  let _v1 = df64_twoSum(a.y, b.y, _fp64_g);
-  _v0.y = (_v0.y + _v1.x);
+  let _v1 = _v0.x;
+  let _v2 = df64_twoSum(a.y, b.y, _fp64_g);
+  _v0.y = (_v0.y + _v2.x);
   _v0 = df64_quickTwoSum(_v0.x, _v0.y, _fp64_g);
-  _v0.y = (_v0.y + _v1.y);
-  _v0 = df64_quickTwoSum(_v0.x, _v0.y, _fp64_g);
-  return _v0;
+  _v0.y = (_v0.y + _v2.y);
+  var _sel2: vec2<f32>;
+  if ((abs(_v1) <= 3.4028234663852886e+38)) {
+    _sel2 = df64_quickTwoSum(_v0.x, _v0.y, _fp64_g);
+  } else {
+    _sel2 = vec2<f32>(_v1, 0.0);
+  }
+  return _sel2;
 }
 
 fn df64_sub(a: vec2<f32>, b: vec2<f32>, _fp64_g: f32) -> vec2<f32> {
@@ -96,10 +102,17 @@ fn df64_sub(a: vec2<f32>, b: vec2<f32>, _fp64_g: f32) -> vec2<f32> {
 
 fn df64_mul(a: vec2<f32>, b: vec2<f32>, _fp64_g: f32) -> vec2<f32> {
   var _v0: vec2<f32> = df64_twoProd(a.x, b.x, _fp64_g);
+  let _v1 = _v0.x;
   _v0.y = (_v0.y + (a.x * b.y));
   _v0 = df64_quickTwoSum(_v0.x, _v0.y, _fp64_g);
   _v0.y = (_v0.y + (a.y * b.x));
-  return df64_quickTwoSum(_v0.x, _v0.y, _fp64_g);
+  var _sel3: vec2<f32>;
+  if ((abs(_v1) <= 3.4028234663852886e+38)) {
+    _sel3 = df64_quickTwoSum(_v0.x, _v0.y, _fp64_g);
+  } else {
+    _sel3 = vec2<f32>(_v1, 0.0);
+  }
+  return _sel3;
 }
 
 fn df64_div(a: vec2<f32>, b: vec2<f32>, _fp64_g: f32) -> vec2<f32> {
@@ -110,7 +123,13 @@ fn df64_div(a: vec2<f32>, b: vec2<f32>, _fp64_g: f32) -> vec2<f32> {
   let _v4 = (_v1 * _v3);
   let _v5 = df64_sub(_v1, df64_mul(_v2, _v4, _fp64_g), _fp64_g).x;
   let _v6 = df64_twoProd(_v3, _v5, _fp64_g);
-  return df64_add(_v4, _v6, _fp64_g);
+  var _sel4: vec2<f32>;
+  if ((abs(_v5) <= 3.4028234663852886e+38)) {
+    _sel4 = df64_add(_v4, _v6, _fp64_g);
+  } else {
+    _sel4 = vec2<f32>(_v4.x, 0.0);
+  }
+  return _sel4;
 }
 
 fn df64_gt(a: vec2<f32>, b: vec2<f32>) -> bool {
@@ -123,13 +142,13 @@ fn df64_eq(a: vec2<f32>, b: vec2<f32>) -> bool {
 
 fn df64_floor(a: vec2<f32>, _fp64_g: f32) -> vec2<f32> {
   let _v0 = floor(a.x);
-  var _sel2: vec2<f32>;
+  var _sel5: vec2<f32>;
   if ((_v0 == a.x)) {
-    _sel2 = df64_quickTwoSum(_v0, floor(a.y), _fp64_g);
+    _sel5 = df64_quickTwoSum(_v0, floor(a.y), _fp64_g);
   } else {
-    _sel2 = vec2<f32>(_v0, 0.0);
+    _sel5 = vec2<f32>(_v0, 0.0);
   }
-  return _sel2;
+  return _sel5;
 }
 
 fn df64_fract(a: vec2<f32>, _fp64_g: f32) -> vec2<f32> {
@@ -140,14 +159,14 @@ fn df64_round(a: vec2<f32>, _fp64_g: f32) -> vec2<f32> {
   let _v0 = df64_floor(a, _fp64_g);
   let _v1 = df64_sub(a, _v0, _fp64_g);
   let _v2 = (((_v0.x - (floor((_v0.x * 0.5)) * 2.0)) + (_v0.y - (floor((_v0.y * 0.5)) * 2.0))) == 1.0);
-  var _sel3: vec2<f32>;
+  var _sel6: vec2<f32>;
   let _cse0 = vec2<f32>(0.5, 0.0);
   if ((df64_gt(_v1, _cse0) || (df64_eq(_v1, _cse0) && _v2))) {
-    _sel3 = df64_add(_v0, vec2<f32>(1.0, 0.0), _fp64_g);
+    _sel6 = df64_add(_v0, vec2<f32>(1.0, 0.0), _fp64_g);
   } else {
-    _sel3 = _v0;
+    _sel6 = _v0;
   }
-  return _sel3;
+  return _sel6;
 }
 
 fn df64_narrow(a: vec2<f32>) -> f32 {

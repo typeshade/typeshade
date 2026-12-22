@@ -6168,6 +6168,12 @@ below about 2⁻¹⁰² can lose bits of its high word too, and one next to the 
 be 0. `sin` and `cos` lose accuracy as the argument grows, through the range reduction. From about
 2⁴⁶ no digit is correct, and from about 2⁹⁸ a result can lie outside [-1, 1] or be NaN (#2714).
 
+**Past the range.** A result past the largest `f32` is an infinity on both flavours, as `Math.fround`
+gives it for the double. On the `'float'` flavour a later operation reads the infinity as TypeScript
+does (`1 / Infinity` is 0, `Infinity - Infinity` is NaN). The `'integer'` flavour gives no such
+promise for an operand that is an infinity or a NaN. WGSL guarantees neither: it lets an
+implementation give any value where a computation makes an infinity (WGSL §15.7.2).
+
 ## 40. Matrices: every `matCxR`
 
 A matrix is `cols` columns of `rows` components, column-major, which is what both targets are.
