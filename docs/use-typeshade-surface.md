@@ -5978,6 +5978,23 @@ as written. The report does not list a chain: nearly every float expression in a
 and a list of them would stop naming the operation to look at. A result that must not depend on
 the grouping is computed in integers, or in values no step rounds.
 
+**An index out of range.** WGSL lets a GPU give one of several values for a read past the end of an
+array, a vector or a matrix, and lets it drop a write there or put it in another element. The CPU
+oracle and the CPU tier give one answer (change 0042):
+
+| Access at a run-time index `i` out of range | On the CPU                                                                      |
+| ------------------------------------------- | ------------------------------------------------------------------------------- |
+| a read of an array, a vector or a matrix    | the last element, or the last column: `xs[i]` is `xs[2]` for `i` 5 of 3 elements |
+| a read at a negative index, `i` of -1       | the last element, since the index counts as an unsigned number                  |
+| a read of an array with no element          | the zero value of the element type                                              |
+| a write, `xs[i] = v` or `ps[i].x = v`       | dropped                                                                         |
+
+The report has no row for such an access, since the compiler does not know a run-time index. A
+constant index is `TS8016` where it is negative, or where the length is known (a vector, a matrix,
+an `array<T, N>`) and the index is not below it. In a host call on the CPU tier, an array that a kernel
+function makes and grows throws a `RangeError` for a read at or past its length and for a write
+past it (§65).
+
 **The kinds.** `kind` says why an entry is there, and `accuracy` says how far it may go:
 
 | `kind`      | What it covers                                                                                                                             | Examples                                                                                                                                  |
@@ -8240,7 +8257,7 @@ of `texture` inside it, and the GLSL result becomes defined too.
 gives.** WGSL has no random built-in at all, and ECMAScript's `random` is a MEMBER of `Math`
 that takes no seed — a free `random` beside it is a different name under the language design
 rules' 2.1(b), and it carries its own §9.3 row in the extension table with `mod` and `fill`. It
-takes an `f32`, a `vec2` or a `vec3` and answers an `f32` in the range [0, 1).
+takes an `f32`, a `vec2` or a `vec3` and answers an `f32` in the range [0, 1].
 
 ```ts
 "use typeshade";
@@ -9081,7 +9098,9 @@ The plugin rewrites a view when its module changes, in `vite dev` and in `vite b
 checkout `tsc` often runs before Vite (create-vite's `build` script is `tsc && vite build`), so
 `tshc sync` writes every view first; `tshc sync --check` fails on one that is missing or
 stale. A change to a comment alone makes the view stale. The views are generated files, and
-git-ignored.
+git-ignored. When a view is missing or stale and a symbolic link stands at its path, no view is
+written. The plugin fails the build and `tshc sync` exits 1, each with an error that names the
+link. The file that the link names keeps its text.
 
 **The default export is the program.** A module's host import has one more export than the module
 writes: its default export is the compiled program's manifest (§69), which the view types as
