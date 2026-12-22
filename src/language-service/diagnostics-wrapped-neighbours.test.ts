@@ -134,7 +134,7 @@ describe('the filters that reach a wrapped operation stay narrow (Rule 12.7)', (
     const halves = bothHalves(MODULE(declarations, '  const r = g({ a: 1. });'));
     expect(halves.compiler).toEqual(['typeshade TS8010: Missing field "b" for struct C.']);
     expect(halves.editor.map((line) => line.split(':')[0])).toEqual([
-      'typescript 2345',
+      'typescript 2739',
       'typeshade TS8010',
     ]);
   });

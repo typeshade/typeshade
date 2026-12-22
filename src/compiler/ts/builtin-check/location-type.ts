@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { Node, SourceFile } from 'typescript/ast';
 import { type ShaderType } from '../../../core/ir/types.js';
 import { isIntegerVarying } from '../../../core/passes/varying-interpolate.js';
 import { authorTypeText } from '../context.js';
@@ -10,8 +10,8 @@ import { logicalTypeKey as typeKey } from '../optional.js';
 
 export function checkLocationType(
   diagnostics: TsCompilerDiagnostic[],
-  sourceFile: ts.SourceFile,
-  node: ts.Node,
+  sourceFile: SourceFile,
+  node: Node,
   name: string,
   type: ShaderType,
   interpolate?: string,

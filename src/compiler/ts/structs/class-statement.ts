@@ -1,4 +1,5 @@
-import ts from 'typescript';
+import type { ClassDeclaration, Identifier } from 'typescript/ast';
+import { isPropertyDeclaration } from 'typescript/ast/is';
 import { holdsFunction } from '../class-names/method-shape.js';
 import { isStaticMember } from '../class-names/member-modifiers.js';
 import type { StructInstance } from '../generic-structs.js';
@@ -10,7 +11,7 @@ import { checkUncollectedIo } from './entry-io.js';
 
 export function collectClassStatement(
   state: CollectionState,
-  stmt: ts.ClassDeclaration,
+  stmt: ClassDeclaration,
   prefix: string,
 ): void {
   const name = stmt.name;
@@ -24,7 +25,7 @@ export function collectClassStatement(
   if (cases.length === 0) {
     const parameters = new Set((stmt.typeParameters ?? []).map((p) => p.name.text));
     for (const member of stmt.members) {
-      if (ts.isPropertyDeclaration(member) && !isStaticMember(member) && !holdsFunction(member)) {
+      if (isPropertyDeclaration(member) && !isStaticMember(member) && !holdsFunction(member)) {
         checkUncollectedIo(member, sourceFile, diagnostics, parameters);
       }
     }
@@ -32,7 +33,7 @@ export function collectClassStatement(
   for (const instance of cases) {
     collectClassInstance(
       state,
-      stmt as ts.ClassDeclaration & { name: ts.Identifier },
+      stmt as ClassDeclaration & { name: Identifier },
       written,
       instance,
       instance === cases[0],

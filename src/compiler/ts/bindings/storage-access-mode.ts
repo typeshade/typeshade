@@ -1,4 +1,5 @@
-import ts from 'typescript';
+import type { SourceFile, TypeNode } from 'typescript/ast';
+import { isLiteralTypeNode, isStringLiteral } from 'typescript/ast/is';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { makeDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
@@ -10,14 +11,14 @@ export const STORAGE_BUFFER_ACCESS = ['read', 'read_write'] as const;
 export type StorageBufferAccess = (typeof STORAGE_BUFFER_ACCESS)[number];
 
 export function readStorageAccess(
-  accessArg: ts.TypeNode | undefined,
-  sourceFile: ts.SourceFile,
+  accessArg: TypeNode | undefined,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   name: string,
 ): StorageBufferAccess {
   if (accessArg === undefined) return inferredStorageAccess(sourceFile, name);
   const written =
-    ts.isLiteralTypeNode(accessArg) && ts.isStringLiteral(accessArg.literal)
+    isLiteralTypeNode(accessArg) && isStringLiteral(accessArg.literal)
       ? accessArg.literal.text
       : undefined;
   if (written !== undefined && isStorageBufferAccess(written)) return written;

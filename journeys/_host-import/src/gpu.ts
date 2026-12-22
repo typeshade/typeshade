@@ -698,7 +698,7 @@ export async function loops(): Promise<Record<string, number[] | string>> {
   const glImg = new Float32Array(64 * 64);
   const glSkip = Float32Array.from({ length: 512 }, () => -1);
   const glXs = Float32Array.from({ length: 512 }, (_, i) => Math.sin(i) * 10);
-  let glMade = new Float32Array(0);
+  let glMade: Float32Array = new Float32Array(0);
   try {
     configure({ prefer: ['webgl2'] });
     await render([1, 0.5, 2, 0.25], 64, glImg);
