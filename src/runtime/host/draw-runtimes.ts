@@ -1,6 +1,7 @@
 import type { Sampling } from '../../core/host-entry.js';
 import type { RhiDevice, RhiTexture } from '../../rhi/rhi.js';
 import { GL_IMAGE, type GlImage } from '../../core/gl-image.js';
+import { onceContextLost, refuseLostContext } from '../../core/gl-lost-context.js';
 import { webgpuDevice } from '../../rhi/webgpu.js';
 import { RuntimeImpl } from '../runtime.js';
 import type { Sampler } from '../resources.js';
@@ -77,13 +78,13 @@ export function webgpuRuntimeOf(device: object): RuntimeImpl {
   return rt;
 }
 
-export function glRuntimeOf(gl: object): Promise<GlRuntimeImpl> {
+export async function glRuntimeOf(gl: WebGL2RenderingContext, who: string): Promise<GlRuntimeImpl> {
+  refuseLostContext(gl, who);
   let rt = runtimes.get(gl) as Promise<GlRuntimeImpl> | undefined;
   if (rt === undefined) {
-    rt = import('../gl.js').then(
-      ({ GlRuntimeImpl }) => new GlRuntimeImpl(gl as WebGL2RenderingContext),
-    );
+    rt = import('../gl.js').then(({ GlRuntimeImpl }) => new GlRuntimeImpl(gl));
     runtimes.set(gl, rt);
+    onceContextLost(gl, () => runtimes.delete(gl));
   }
   return rt;
 }

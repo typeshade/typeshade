@@ -20,6 +20,7 @@ function fakeGl(refuses: string[] = []): { gl: unknown; programs: () => number }
     attachShader: () => undefined,
     linkProgram: () => undefined,
     getProgramParameter: () => true,
+    isProgram: () => true,
   };
   return { gl, programs: () => programs };
 }

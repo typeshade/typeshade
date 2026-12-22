@@ -240,6 +240,8 @@ import {
 } from '../src/testing/const-bind-sources.js';
 import { compactJobs } from './compile-gate-compact.js';
 import { rhiConformanceBundle, rhiConformanceVerdicts } from './rhi-conformance-arm.js';
+import { hostLimitsBundle, hostLimitsVerdicts } from './host-limits-arm.js';
+import type { HostLimitsReport } from './host-limits-cases.js';
 import type { RhiConformanceReport } from './rhi-conformance-page.js';
 
 interface Job {
@@ -2493,12 +2495,18 @@ function wantedFeatures(): string[] {
 }
 
 /** A page on loopback — a secure context, so `navigator.gpu` exists. Serves one empty document. */
-function serve(entries: string, rhi: string): Promise<Server> {
+function serve(entries: string, rhi: string, hostLimits: string): Promise<Server> {
+  const scripts = new Map([
+    ['/entries.js', entries],
+    ['/rhi.js', rhi],
+    ['/host-limits.js', hostLimits],
+  ]);
   return new Promise((resolveServer) => {
     const server = createServer((req, res) => {
-      if (req.url === '/entries.js' || req.url === '/rhi.js') {
+      const script = scripts.get(req.url ?? '');
+      if (script !== undefined) {
         res.setHeader('content-type', 'text/javascript; charset=utf-8');
-        res.end(req.url === '/rhi.js' ? rhi : entries);
+        res.end(script);
         return;
       }
       res.setHeader('content-type', 'text/html; charset=utf-8');
@@ -3914,7 +3922,7 @@ async function main(): Promise<number> {
   }
 
   const bundle = await entryBundle();
-  const server = await serve(bundle.js, await rhiConformanceBundle());
+  const server = await serve(bundle.js, await rhiConformanceBundle(), await hostLimitsBundle());
   const port = (server.address() as AddressInfo).port;
   const browser = await chromium.launch(browserSettings.launch).catch((error: unknown) => {
     server.close();
@@ -3923,6 +3931,7 @@ async function main(): Promise<number> {
   let report: PageReport;
   let entryReport: EntryReport;
   let rhiReport: RhiConformanceReport;
+  let hostLimitsReport: HostLimitsReport;
   let graphReport: GraphVerdict[];
   let gpuGraphReport: GpuGraphVerdict[];
   let valueReport: { id: string; out: number[]; errors: string[] }[];
@@ -3990,6 +3999,11 @@ struct Out { @builtin(position) pos: vec4<f32> }
       (
         globalThis as unknown as { __runRhiConformance(): Promise<RhiConformanceReport> }
       ).__runRhiConformance(),
+    );
+    await page.addScriptTag({ url: '/host-limits.js', type: 'module' });
+    await page.waitForFunction(() => '__runHostLimits' in globalThis);
+    hostLimitsReport = await page.evaluate(() =>
+      (globalThis as unknown as { __runHostLimits(): Promise<HostLimitsReport> }).__runHostLimits(),
     );
   } catch (error) {
     primaryFailed = true;
@@ -4097,6 +4111,7 @@ struct Out { @builtin(position) pos: vec4<f32> }
     `uniform struct blocks (std140 offsets): ${String(structBlockReport.rows.length)} blocks linked on WebGL2, offsets, strides and sizes against reflect() · failures: ${String(blockFailures.length)}`,
   );
   failures += rhiConformanceVerdicts(rhiReport);
+  failures += hostLimitsVerdicts(hostLimitsReport);
   const withGlsl = examplesOnly.filter((v) => v.glslErrors !== null).length;
   const withPipeline = examplesOnly.filter((v) => v.pipelineErrors !== null).length;
   console.log(

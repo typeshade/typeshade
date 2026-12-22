@@ -21,6 +21,7 @@ export function recordingGl(options: { minimum?: number; inactive?: string } = {
   const answers: Record<string, (...a: unknown[]) => unknown> = {
     getShaderParameter: () => true,
     getProgramParameter: () => true,
+    isProgram: () => true,
     getParameter: () => 8,
     getError: () => constant('NO_ERROR'),
     checkFramebufferStatus: () => constant('FRAMEBUFFER_COMPLETE'),
