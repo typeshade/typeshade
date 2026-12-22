@@ -2,7 +2,7 @@ import ts from 'typescript';
 import { describe, expect, it } from 'bun:test';
 import { compileModule } from '../../../../core/oracle.js';
 import { optimizeAt, type OptLevel } from '../../../../core/passes/opt/optimize.js';
-import { bothRefuse, bothTake } from '../../../../testing/both-halves.js';
+import { bothHalves, bothRefuse, bothTake } from '../../../../testing/both-halves.js';
 
 const LEVELS: readonly OptLevel[] = ['O0', 'O1', 'O2'];
 
@@ -287,6 +287,102 @@ describe('a copy that the declaring class would refuse for another reason, or ne
       ),
       'TS8003',
       'Function "C.m" return type mismatch: declared f32, got u32.',
+    );
+  });
+});
+
+describe('an arrow function in an inherited method that is copied for each result type', () => {
+  const RESULTS =
+    'class B { h(): f32 { return 1.; } r() { const g = (): f32 => 1. + this.h(); const z: f32 = g(); return 2; } a(): f32 { return this.r() * 1.5; } b(): u32 { return u32(1) + this.r(); } }';
+
+  it('is refused in both halves when the subclass is live', () => {
+    bothRefuse(program(`${RESULTS}\n${NARROWED}`, 'f32(new C().b())'), 'TS8003', ONLY_THERE);
+  });
+
+  it('compiles when nothing uses the subclass', () => {
+    const source = program(`${RESULTS}\n${NARROWED}`, 'f32(new B().b()) + new B().a()');
+    expect(typeScriptValue(source)).toBe(6);
+    expect(valuesAt(source)).toEqual([6, 6, 6]);
+  });
+});
+
+describe('the refusal that a subclass and its declaring class share', () => {
+  const NARROW =
+    'class C extends B { h(x: u32): u32 { return x; } k(): f32 { return this.m(u32(1)); } }';
+  const PLAIN = 'class D extends B { k(): f32 { return this.m(u32(1)); } }';
+
+  it.each([
+    ['after', `${NARROW}\n${PLAIN}`],
+    ['before', `${PLAIN}\n${NARROW}`],
+  ])('is said %s a subclass that refuses the copy for its own reason', (_, subclasses) => {
+    bothRefuse(
+      program(
+        `class B { h(x: f32): f32 { return x; } m(x): f32 { return this.h(x); } }\n${subclasses}`,
+        '1.',
+      ),
+      'TS8003',
+      'Argument 1 of "B.h" type mismatch.',
+    );
+  });
+
+  it.each([
+    ['of the class itself', '', 'k(): f32 { return this.m(u32(1)); }'],
+    ['of a subclass', '\nclass C extends B { k(): f32 { return this.m(u32(1)); } }', ''],
+  ])('is said when the sentence names the class, for a method %s', (_, below, own) => {
+    const halves = bothHalves(
+      program(`class B { m(x): f32 { const t: f32 = this; return f32(x); } ${own} }${below}`, '1.'),
+    );
+    const sentence =
+      'typeshade TS8003: Type mismatch: cannot let/const t f32 and B. Types must match.';
+    expect(halves.compiler).toEqual([sentence]);
+    expect(halves.editor).toContain(sentence);
+  });
+});
+
+describe('a function that is first lowered while a declaring copy is', () => {
+  const FIRST = (z: string): string =>
+    `class Q { v: f32 = 0.; ${z} }
+class B { h(x): f32 { return f32(x) + fr(); } m(x): f32 { return this.h(x); } }
+class C extends B { h(x): u32 { return u32(x); } k(): f32 { return this.m(u32(1)); } }
+function fr() { const q = new Q(); return q.z(u32(3)); }`;
+
+  it('keeps its refusal for the caller that is live', () => {
+    bothRefuse(
+      program(FIRST('z(x): f32 { let r = 1.; r += x * 2.; return r; }'), 'fr()'),
+      'TS8003',
+      PRODUCT,
+    );
+  });
+
+  it('is emitted once, under its own name', () => {
+    const source = program(
+      FIRST(
+        'z(x): f32 { let r = 1.; for (let i = 0; i < 3; i++) { r += f32(x) * 2.; } return r; }',
+      ),
+      'fr() + new Q().z(u32(3))',
+    );
+    expect(typeScriptValue(source)).toBe(38);
+    expect(valuesAt(source)).toEqual([38, 38, 38]);
+    const names = bothTake(source).result.module.funcs.map((f) => f.name);
+    expect(names.filter((name) => name.startsWith('Q_z'))).toEqual(['Q_z_u32']);
+  });
+
+  it.each([
+    [
+      'in an arrow function inside an arrow function',
+      'class B { m(x): f32 { return x; } }\nclass C extends B { k(): f32 { const g = (): f32 => { const q = (): f32 => this.m(u32(1)); return q(); }; return g(); } }',
+      'B',
+    ],
+    [
+      'of a generic declaring class',
+      'class B<T> { v: T; constructor(v: T) { this.v = v; } m(x): f32 { return x; } }\nclass C extends B<f32> { constructor() { super(1.); } k(): f32 { return this.m(u32(1)); } }',
+      'B_f32',
+    ],
+  ])('is refused for a dead call %s', (_, classes, name) => {
+    bothRefuse(
+      program(classes, '1.'),
+      'TS8003',
+      `Function "${name}.m" return type mismatch: declared f32, got u32.`,
     );
   });
 });

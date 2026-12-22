@@ -26,7 +26,6 @@ export function inheritedSayings(diagnostics: TsCompilerDiagnostic[]): {
   const saidOf = new Map<ClassFunction, TsCompilerDiagnostic[]>();
   const declared = new DeclaredRun();
   const saidFor = (cf: ClassFunction): TsCompilerDiagnostic[] => {
-    if (declared.running !== undefined) return declared.running;
     if (cf.inherited !== true) return diagnostics;
     let said = saidOf.get(cf);
     if (said === undefined) {
