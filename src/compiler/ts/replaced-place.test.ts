@@ -14,6 +14,8 @@ class S {
 enum E { A, B }
 declare const out: storage<array<f32>, "read_write">;
 let ga: array<f32, 2> = [1., 2.];
+let gm: mat2x2 = mat2x2(1., 0., 0., 1.);
+class Getter { k: f32 = 0.; get g(): f32 { ga = [31., 41.]; return 7.; } }
 let gv: vec2 = vec2(1., 2.);
 function newArray(): f32 { ga = [31., 41.]; return 7.; }
 function newIndex(): i32 { ga = [31., 41.]; return 1; }
@@ -27,6 +29,10 @@ function newMatrix(q: S): f32 { q.m = mat2x2(1., 1., 1., 1.); return 7.; }
 function passOn(q: S): f32 { return newField(q); }
 function shadowing(ga: array<f32, 2>): f32 { ga[0] = 9.; return newArray(); }
 function ownArray(ga: array<f32, 2>): void { ga[1] = newArray(); out[0] = ga[0]; out[1] = ga[1]; }
+function maybe(): f32 | undefined { ga = [31., 41.]; return 7.; }
+function maybeInner(): Inner | undefined { ga = [31., 41.]; return { a: [7., 8.] }; }
+function maybeVector(): f32 | undefined { gv = vec2(31., 41.); return 7.; }
+function newColumn(): vec2 { gm = mat2x2(1., 1., 1., 1.); return vec2(7., 8.); }
 function touchArray(): f32 { ga[0] = 31.; ga.fill(5.); return 7.; }
 function touchVector(): f32 { gv.x = 31.; return 7.; }
 function touchField(q: S): f32 { q.a[0] = 31.; q.v.x = 31.; return 7.; }
@@ -103,6 +109,27 @@ const REFUSED: readonly (readonly [string, string, string])[] = [
     `${LIST} let i = 0; let j = 1; const h = (): f32 => { ls[j] = { a: [8., 9.] }; return 7.; }; ls[i].a[1] = h();`,
     ofObject('ls[i].a[1]'),
   ],
+  ['an optional result with a default', 'ga[1] = maybe() ?? 3.;', ofObject('ga[1]')],
+  ['a field of an optional result', 'ga[1] = maybeInner()?.a[0] ?? 3.;', ofObject('ga[1]')],
+  [
+    'an optional result in the index',
+    'ga[i32(maybe() ?? 1.) - 6] = 9.;',
+    ofObject('ga[i32(maybe() ?? 1.) - 6]'),
+  ],
+  ['an optional result and a vector', 'gv.y = maybeVector() ?? 3.;', ofValue('gv.y')],
+  ['a decrement', 'ga[newIndex()]--;', ofObject('ga[newIndex()]')],
+  ['a column of a matrix', 'gm[1] = newColumn();', ofValue('gm[1]', 'matrix')],
+  ['a getter', 'let c = new Getter(); ga[1] = c.g;', ofObject('ga[1]')],
+  [
+    'the step of a loop',
+    'for (let i = 0; i < 1; ga[1] = newArray()) { i += 1; }',
+    ofObject('ga[1]'),
+  ],
+  [
+    'one of two writes in the header of a loop',
+    'let c = new Getter(); for (ga[1] = c.g; ga[0] < 0.; gv.x = abs(1.)) {}',
+    ofObject('ga[1]').replace('"ga[1]"', 'A place'),
+  ],
 ];
 
 const TAKEN: readonly (readonly [string, string, readonly [number, number]])[] = [
@@ -175,6 +202,11 @@ const TAKEN: readonly (readonly [string, string, readonly [number, number]])[] =
     'elements at two constants',
     `${LIST} const h = (): f32 => { ls[E.B] = { a: [8., 9.] }; return 7.; }; ls[E.A].a[1] = h(); ${TO_OUT}`,
     [1, 7],
+  ],
+  [
+    'an optional result in a statement of its own',
+    'const t = maybe(); ga[1] = t ?? 3.; out[0] = ga[0]; out[1] = ga[1];',
+    [31, 7],
   ],
 ];
 

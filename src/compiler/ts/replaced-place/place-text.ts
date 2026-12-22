@@ -8,28 +8,45 @@ function bare(e: ts.Expression): ts.Expression {
   return ts.isParenthesizedExpression(e) ? bare(e.expression) : e;
 }
 
-function targetOf(node: ts.Node): ts.Expression | undefined {
-  if (ts.isBinaryExpression(node) && isAssignment(node.operatorToken.kind)) return bare(node.left);
+interface Written {
+  readonly place: ts.Expression;
+  readonly value: ts.Expression | undefined;
+}
+
+function writeOf(node: ts.Node): Written | undefined {
+  if (ts.isBinaryExpression(node) && isAssignment(node.operatorToken.kind))
+    return { place: bare(node.left), value: node.right };
   const steps =
     ts.isPostfixUnaryExpression(node) ||
     (ts.isPrefixUnaryExpression(node) &&
       (node.operator === ts.SyntaxKind.PlusPlusToken ||
         node.operator === ts.SyntaxKind.MinusMinusToken));
-  return steps ? bare(node.operand) : undefined;
+  return steps ? { place: bare(node.operand), value: undefined } : undefined;
 }
 
-const isPart = (e: ts.Expression): boolean =>
+const isPart = (e: ts.Expression): e is ts.PropertyAccessExpression | ts.ElementAccessExpression =>
   ts.isPropertyAccessExpression(e) || ts.isElementAccessExpression(e);
 
-function holdsCall(node: ts.Node): boolean {
-  return ts.isCallExpression(node) || (ts.forEachChild(node, holdsCall) ?? false);
+function mayRunCode(node: ts.Node | undefined): boolean {
+  if (node === undefined) return false;
+  if (ts.isCallExpression(node) || ts.isNewExpression(node)) return true;
+  return ts.isPropertyAccessExpression(node) || (ts.forEachChild(node, mayRunCode) ?? false);
 }
 
-function targetsIn(node: ts.Node, found: ts.Expression[]): void {
+function indexMayRunCode(place: ts.Expression): boolean {
+  const e = bare(place);
+  if (!isPart(e)) return false;
+  return (
+    (ts.isElementAccessExpression(e) && mayRunCode(e.argumentExpression)) ||
+    indexMayRunCode(e.expression)
+  );
+}
+
+function writesIn(node: ts.Node, found: Written[]): void {
   if (ts.isBlock(node) || ts.isFunctionLike(node)) return;
-  const target = targetOf(node);
-  if (target !== undefined && isPart(target) && holdsCall(node)) found.push(target);
-  ts.forEachChild(node, (child) => targetsIn(child, found));
+  const write = writeOf(node);
+  if (write !== undefined && isPart(write.place)) found.push(write);
+  ts.forEachChild(node, (child) => writesIn(child, found));
 }
 
 function nodeAt(sourceFile: ts.SourceFile, span: SourceSpan): ts.Node | undefined {
@@ -42,19 +59,30 @@ function nodeAt(sourceFile: ts.SourceFile, span: SourceSpan): ts.Node | undefine
   return ts.forEachChild(sourceFile, visit);
 }
 
+export function isPlainWrite(sourceFile: ts.SourceFile, span: SourceSpan | undefined): boolean {
+  const node = span === undefined ? undefined : nodeAt(sourceFile, span);
+  if (node === undefined) return false;
+  const e = ts.isExpressionStatement(node) ? bare(node.expression) : node;
+  const write = writeOf(e);
+  return write !== undefined && isPart(write.place);
+}
+
 export function writtenPlaceText(
   sourceFile: ts.SourceFile,
   span: SourceSpan | undefined,
 ): string | undefined {
   const node = span === undefined ? undefined : nodeAt(sourceFile, span);
   if (node === undefined) return undefined;
-  const found: ts.Expression[] = [];
+  const found: Written[] = [];
   if (ts.isForStatement(node))
     for (const part of [node.initializer, node.incrementor]) {
-      if (part !== undefined) targetsIn(part, found);
+      if (part !== undefined) writesIn(part, found);
     }
-  else targetsIn(node, found);
-  if (found.length !== 1) return undefined;
+  else writesIn(node, found);
+  const running = found.filter((w) => mayRunCode(w.value) || indexMayRunCode(w.place));
+  if (running.length !== 1) return undefined;
   const printer = ts.createPrinter({ removeComments: true });
-  return printer.printNode(ts.EmitHint.Expression, found[0]!, sourceFile).replace(/\s*\n\s*/g, ' ');
+  return printer
+    .printNode(ts.EmitHint.Expression, running[0]!.place, sourceFile)
+    .replace(/\s*\n\s*/g, ' ');
 }
