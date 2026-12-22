@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { bothHalves, bothRefuse, bothTake } from '../../../../testing/both-halves.js';
+import { bothRefuse, bothTake } from '../../../../testing/both-halves.js';
 import { takesAsTypeScript } from '../../../../testing/typescript-value.js';
 
 const program = (body: string, top = ''): string =>
@@ -133,6 +133,7 @@ describe('the name the compiler gives a local function is one that nothing else 
     'of written types': '(y: f32): f32 => y',
     'that takes a number': '(y: number): f32 => f32(y)',
     generic: '<T>(y: T): f32 => 1.',
+    'that takes a function': '(k: (y: f32) => f32): f32 => k(1.)',
   };
   const DECLARED_BESIDE = {
     'a function': plus1000('N_f'),
@@ -143,17 +144,17 @@ describe('the name the compiler gives a local function is one that nothing else 
   for (const [kind, held] of Object.entries(HELD)) {
     for (const [other, declared] of Object.entries(DECLARED_BESIDE)) {
       it(`refuses a held function of a namespace ${kind}, beside ${other} (issue 2731)`, () => {
-        const { compiler, editor } = bothHalves(
+        const argument = kind === 'that takes a function' ? '(y) => y' : '1.';
+        const local = declared.startsWith('const') ? 'N_f' : 'f';
+        bothRefuse(
           program(
-            'return N.f(1.) + N_f(1.);',
+            `return N.f(${argument}) + N_f(1.);`,
             `namespace N { export const f = ${held}; }\n${declared}`,
           ),
+          'TS8023',
+          `"N_f" is both a function of this module and the emitted name of the local "${local}"; ` +
+            'rename one of them.',
         );
-        expect(compiler).toHaveLength(1);
-        expect(compiler[0]).toStartWith(
-          'typeshade TS8023: "N_f" is both a function of this module',
-        );
-        expect(editor).toEqual(compiler);
       });
     }
   }
