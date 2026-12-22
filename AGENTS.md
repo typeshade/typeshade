@@ -148,7 +148,7 @@ Each directory below has its own `AGENTS.md`. Read the nearest one before you ch
   `bun scripts/affected-tests.ts --base origin/main` prints the selection;
   `--run` executes it, and omitting `--base` selects the full suite.
 - CI runs the pinned unit suite and each newer TypeScript suite in three shards each.
-  `.github/workflows/ci-unit.yml` installs and builds in every worker before
+  `.github/workflows/ci-unit.yml` installs and emits or builds `dist/` in every worker before
   `scripts/affected-tests.ts --run --shard I/N` partitions the selected test files. It counts files:
   the effective shard count is the smaller of N and the file count, and a shard above it runs
   nothing. It runs `bun scripts/run-tests.ts --shard I/effective <files>`, which cuts the chosen files into
@@ -283,8 +283,10 @@ Each directory below has its own `AGENTS.md`. Read the nearest one before you ch
   The last one checks a range when a commit message has the line `Move: pure` or `Move: comments`,
   or when the title of the pull request starts with `Move:` (then exactly one of the two lines is
   required). A malformed `Move:` line fails the step.
+- `bun run build:emit` is the build without its checks. CI's pinned unit shards run it, and
+  `source and policy checks` runs the whole `bun run build` once.
 - CI's `typecheck + unit (TypeScript X)` checks aggregate the `unit-typescript5` and
-  `unit-typescript6` workers separately. Each worker runs `bun run build` and its partition of
+  `unit-typescript6` workers separately. Each of these workers runs `bun run build` and its partition of
   the tests that can load TypeScript, replaced by the newest 5.x (5.9.3) or 6.0 (6.0.3).
   Editors that load the language service ship those versions (#259).
   Each version is declared once in `.github/workflows/ci.yml`; aliases also supply its aggregate check name.
