@@ -13,6 +13,7 @@ import { TS_CODES } from '../../codes.js';
 import { fallsIntoABody } from '../../fallthrough.js';
 import { pushDiag } from '../push-diag.js';
 import { lowerUnionSwitch } from '../../union/switch.js';
+import { refuseReadsAcrossClauses } from './case-clause-reads.js';
 
 export function lowerSwitch(
   node: ts.SwitchStatement,
@@ -20,6 +21,7 @@ export function lowerSwitch(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt | undefined {
+  refuseReadsAcrossClauses(node, sourceFile, diagnostics);
   const unionSwitch = lowerUnionSwitch(node, sourceFile, scope, diagnostics);
   if (unionSwitch !== 'not-a-union-switch') return unionSwitch;
   const scrut = scope.lower.expression(node.expression, sourceFile, scope, diagnostics);
