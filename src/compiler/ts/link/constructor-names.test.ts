@@ -142,7 +142,9 @@ describe('a function named like a value constructor is called under another name
       [MAIN]: `${D}import { h } from "./lib.shade";\nexport function f32(x: f32): f32 { return x + 1.; }\nexport function g(x: f32): f32 { return h(x); }\n`,
       [LIB]: `${D}import { f32 as w } from "./main.shade";\nexport function h(x: f32): f32 { return w(x) * 2.; }\n`,
     };
-    expect(values(take(files), [4])).toEqual(Array(6).fill(10));
+    const halves = take(files);
+    expect(values(halves, [4])).toEqual(Array(6).fill(10));
+    expect(halves.result.eval('f32', [4])).toBe(5);
   });
 });
 
@@ -164,6 +166,92 @@ describe('a call that writes the constructor name keeps the constructor (Rule 9.
       [LIB]: `${lib('f32')}export function h(i: i32): f32 { return f32(i); }\n`,
     });
     expect(values(halves, [4])).toEqual(Array(6).fill(53));
+  });
+});
+
+describe('every use that is no aliased read keeps its meaning beside one (#2318)', () => {
+  const F32 = 'export function f32(x: f32): f32 { return x + 1.; }';
+  const CASES: readonly (readonly [string, Files, number])[] = [
+    [
+      'the function read as a value in its own file',
+      {
+        [MAIN]: `${D}import { f32 as w, h } from "./lib.shade";\nexport function g(x: f32): f32 { return w(x) * 10. + h(x); }\n`,
+        [LIB]: `${D}${F32}\nexport function h(x: f32): f32 { const k = f32; return k(x); }\n`,
+      },
+      55,
+    ],
+    [
+      'the function read as a value by its importer',
+      {
+        [MAIN]: `${D}import { f32, f32 as w } from "./lib.shade";\nexport function g(x: f32): f32 { const k = f32; return k(x) + w(x); }\n`,
+        [LIB]: `${D}${F32}\n`,
+      },
+      10,
+    ],
+    [
+      'the function handed to an array method',
+      {
+        [MAIN]: `${D}import { f32 as w, h } from "./lib.shade";\nexport function g(x: f32): f32 { return w(x) + h(x); }\n`,
+        [LIB]: `${D}${F32}\nexport function h(x: f32): f32 { const a: array<f32, 2> = [x, x]; return a.map(f32)[0]; }\n`,
+      },
+      10,
+    ],
+    [
+      'two files that declare the name, with an alias that nothing reaches',
+      {
+        [MAIN]: `${D}import { a } from "./mid.shade";\nimport { h } from "./lib.shade";\nexport function g(x: f32): f32 { return a(x) * 100. + h(x); }\n`,
+        [MID]: `${D}function f32(x: f32): f32 { return x; }\nexport function a(x: f32): f32 { const k = f32; return k(x) * 2.; }\nexport { f32 as z };\n`,
+        [LIB]: `${D}import { z } from "./mid.shade";\n${F32}\nexport function h(x: f32): f32 { return f32(x); }\nexport function u(x: f32): f32 { return z(x); }\n`,
+      },
+      805,
+    ],
+    [
+      'two files that declare the name, with an alias of the first',
+      {
+        [MAIN]: `${D}import { f32 as a } from "./mid.shade";\nimport { h } from "./lib.shade";\nexport function g(x: f32): f32 { return a(x) * 100. + h(x); }\n`,
+        [MID]: `${D}export function f32(x: f32): f32 { return x; }\n`,
+        [LIB]: `${D}${F32}\nexport function h(x: f32): f32 { return f32(x); }\n`,
+      },
+      405,
+    ],
+    [
+      'a type of the name, aliased with the function',
+      {
+        [MAIN]: `${D}import { vec3 as V } from "./lib.shade";\nexport function g(x: f32): f32 { const v: V = V(x); return v.x; }\n`,
+        [LIB]: `${D}export type vec3 = vec3f;\nexport function vec3(x: f32): vec3f { return vec3f(x + 1., x, x); }\n`,
+      },
+      5,
+    ],
+    [
+      'an interface of the name, read in its own file',
+      {
+        [MAIN]: `${D}import { h, vec3 as V } from "./lib.shade";\nexport function g(x: f32): f32 { return h(V(x)); }\n`,
+        [LIB]: `${D}export interface vec3 { x: f32; y: f32; z: f32 }\nexport function vec3(x: f32): vec3f { return vec3f(x + 1., x, x); }\nexport function h(v: vec3): f32 { return v.x; }\n`,
+      },
+      5,
+    ],
+  ];
+
+  it.each(CASES)('%s', (_name, files, want) => {
+    expect(values(take(files), [4])).toEqual(Array(6).fill(want));
+  });
+
+  it('a type alias alone moves nothing', () => {
+    const halves = take({
+      [MAIN]: `${D}import { vec3 as V } from "./lib.shade";\nexport function g(x: f32): f32 { const v: V = vec3f(x, x, x); return v.x; }\n`,
+      [LIB]: `${D}export type vec3 = vec3f;\nexport function vec3(x: f32): vec3f { return vec3f(x, x, x); }\n`,
+    });
+    expect(values(halves, [4])).toEqual(Array(6).fill(4));
+    expect(halves.result.wgsl).not.toContain('lib_vec3');
+  });
+
+  it('eval reads an export by its written name where the linker renamed it', () => {
+    const { result } = take({
+      [MAIN]: `${D}import { k } from "./lib.shade";\nexport function fract(x: f32): f32 { return x + 1.; }\nexport function g(x: f32): f32 { return k(x); }\n`,
+      [LIB]: `${D}export function k(x: f32): f32 { return fract(x); }\n`,
+    });
+    expect(result.eval('fract', [4])).toBe(5);
+    expect(result.eval('g', [4.5])).toBe(0.5);
   });
 });
 

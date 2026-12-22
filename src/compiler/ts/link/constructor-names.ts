@@ -9,7 +9,7 @@ export interface NamedUse {
   readonly name: string;
 }
 
-export const spelledAsDeclared = (use: NamedUse): boolean =>
+const spelledAsDeclared = (use: NamedUse): boolean =>
   use.span === undefined && use.id.text === use.name;
 
 const isFunctionValue = (e: ts.Expression | undefined): boolean =>
@@ -26,5 +26,16 @@ const declaresCallable = (unit: Unit, name: string): boolean =>
         text === name && ts.isVariableDeclaration(parent) && isFunctionValue(parent.initializer),
     ));
 
-export const callsUnderAnotherName = (use: NamedUse): boolean =>
-  !spelledAsDeclared(use) && isValueConstructor(use.name) && declaresCallable(use.unit, use.name);
+const namesType = (use: NamedUse): boolean => ts.isTypeReferenceNode((use.span ?? use.id).parent);
+
+const isCallee = ({ id }: NamedUse): boolean =>
+  ts.isCallExpression(id.parent) && id.parent.expression === id;
+
+export const readsUnderAnotherName = (use: NamedUse): boolean =>
+  !spelledAsDeclared(use) &&
+  !namesType(use) &&
+  isValueConstructor(use.name) &&
+  declaresCallable(use.unit, use.name);
+
+export const readsConstructor = (use: NamedUse): boolean =>
+  namesType(use) || (spelledAsDeclared(use) && isCallee(use));

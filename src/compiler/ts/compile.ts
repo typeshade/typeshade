@@ -6,7 +6,7 @@ import { stageOf } from '../../core/ir/nodes.js';
 import { buildGlCompute } from '../../core/passes/gl-compute.js';
 import { isPortableComputeEntry } from '../../core/passes/portable-kernel.js';
 import { determinismReport, type DeterminismEntry } from '../../core/passes/determinism.js';
-import { compileTsSource } from './source-file.js';
+import { compileTsSource, linkedCompileOf } from './source-file.js';
 import { backendDiagnostic } from './diagnostic.js';
 import { evalEntry } from './eval-entry.js';
 import type { ConsoleLog, ConsoleSink } from '../../core/console.js';
@@ -334,7 +334,8 @@ export function compile(source: string, options: CompileOptions = {}): CompileRe
             `${err.fileName}:${err.line}:${err.character}${code} ${err.message}`,
         );
       }
-      return evalEntry(module, name, args, options.consoleSink);
+      const exported = linkedCompileOf(r)?.linked.exports.find((e) => e.name === name);
+      return evalEntry(module, exported?.emitted ?? name, args, options.consoleSink);
     },
   };
 }

@@ -29,8 +29,8 @@ import type {
 } from './link/types.js';
 import { stemOf, shownPath } from './link/generated-names.js';
 import {
-  callsUnderAnotherName,
-  spelledAsDeclared,
+  readsConstructor,
+  readsUnderAnotherName,
   type NamedUse,
 } from './link/constructor-names.js';
 import { clashSite } from './link/clash-site.js';
@@ -754,10 +754,15 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
   const emitted = new Map<string, string>();
   const key = (f: ProgramFile, name: string): string => `${f.name}\0${name}`;
   const taken = new Set<string>();
+  const inKeptStatement = (id: ts.Identifier): boolean => {
+    const stmt = topStatementOf(id);
+    const unit = stmt && unitOfStatement.get(stmt);
+    return stmt !== undefined && (unit === undefined || kept.has(unit));
+  };
   const movedAside = new Set(
     [...usesOf.values()]
       .flat()
-      .filter(callsUnderAnotherName)
+      .filter((use) => readsUnderAnotherName(use) && inKeptStatement(use.id))
       .map((use) => key(use.unit.file, use.name)),
   );
   const fresh = (stem: string, name: string): string => {
@@ -834,8 +839,10 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
           }
           const name = fresh(stemOf(f), id.text);
           emitted.set(k, name);
-          taken.add(name);
-          owner.set(name, f);
+          for (const n of movedAside.has(k) ? [id.text, name] : [name]) {
+            taken.add(n);
+            owner.set(n, f);
+          }
         }
       }
     }
@@ -992,10 +999,10 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
     for (const use of usesOf.get(f) ?? []) {
       const stmt = topStatementOf(use.id);
       if (stmt === undefined || !carries(f, stmt) || ts.isExportDeclaration(stmt)) continue;
-      const name = emittedName(use.unit, use.name);
+      const keepsName = movedAside.has(key(use.unit.file, use.name)) && readsConstructor(use);
+      const name = keepsName ? use.name : emittedName(use.unit, use.name);
       const node = use.span ?? use.id;
       if (use.span === undefined && name === use.id.text) continue;
-      if (spelledAsDeclared(use) && movedAside.has(key(use.unit.file, use.name))) continue;
       const p = use.id.parent;
       const text =
         ts.isShorthandPropertyAssignment(p) && use.span === undefined

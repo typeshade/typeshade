@@ -10958,8 +10958,9 @@ checks.
   WGSL says where the function came from. A second rename of one name takes a number,
   `shade_noise_noise_hash_2`. The entry file's declarations are emitted first, so its names are
   its own. A function named like a value constructor (`f32`, `vec3`, `array`) takes that spelling too when a
-  file calls it under another name (`import { f32 as w }`, `ns.f32`, `export { f32 as w }`), so
-  the call reaches the function; a call written `f32(x)` stays the constructor (Rule 9.5).
+  file reads it under another name (`import { f32 as w }`, `ns.f32`, `export { f32 as w }`), so
+  the read reaches the function, in the entry file too. That alias does not change what a call
+  written `f32(x)` means (Rule 9.5).
   An entry point, a binding and an override keep the name written in the host contract. A target
   may spell one under a fresh emitted name, which the manifest records; two of one name in one module are `TS8023`, naming
   both files.
