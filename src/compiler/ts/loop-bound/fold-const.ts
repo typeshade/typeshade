@@ -1,6 +1,12 @@
 import type { Expr } from '../../../core/ir/nodes.js';
 import type { LoweringScope } from '../context.js';
-import { BUILTINS } from '../../../core/cpu-runtime.js';
+import {
+  BUILTINS,
+  TYPED_BIT_BUILTINS,
+  bitBuiltin,
+  f32ToI32Sat,
+  f32ToU32Sat,
+} from '../../../core/cpu-runtime.js';
 import { OUTSIDE_DOMAIN } from '../../../core/builtin-domain.js';
 import { isConstEvaluableMathFn } from '../math-alias.js';
 import { foldIntLit, intElemOf, wrapInt } from '../../../core/passes/opt/expr-utils.js';
@@ -78,7 +84,9 @@ export function foldConstNumber(expr: Expr, scope: LoweringScope): number | unde
   ) {
     const x = foldConstNumber(expr.args[0], scope);
     if (x === undefined) return undefined;
-    return expr.fn === 'f32' ? x : wrapInt(Math.trunc(x), expr.fn);
+    if (expr.fn === 'f32') return x;
+    if (intElemOf(expr.args[0].type) !== undefined) return wrapInt(x, expr.fn);
+    return expr.fn === 'u32' ? f32ToU32Sat(x) : f32ToI32Sat(x);
   }
   if (expr.op === 'call' && expr.declRef === undefined && isConstEvaluableMathFn(expr.fn)) {
     const f = BUILTINS[expr.fn];
@@ -91,8 +99,12 @@ export function foldConstNumber(expr: Expr, scope: LoweringScope): number | unde
     }
     const outside = (xs: number[]): boolean => OUTSIDE_DOMAIN[expr.fn]?.(xs[0]!, xs[1]!) === true;
     if (outside(args) && outside(args.map(Math.fround))) return undefined;
-    const v = f(...args);
-    return typeof v === 'number' && Number.isFinite(v) ? v : undefined;
+    const v = TYPED_BIT_BUILTINS.has(expr.fn)
+      ? bitBuiltin(expr.fn, args, intElemOf(expr.args[0]!.type) ?? 'u32')
+      : f(...args);
+    if (typeof v !== 'number' || !Number.isFinite(v)) return undefined;
+    const int = intElemOf(expr.type);
+    return int === undefined ? v : wrapInt(v, int);
   }
   return undefined;
 }

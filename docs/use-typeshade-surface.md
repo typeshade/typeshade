@@ -1141,15 +1141,16 @@ a constructor over those, arithmetic over those, or a **math
 builtin** over those (`const K: f32 = sin(1.)`, `const UP: vec3 = normalize(vec3(1., 1., 0.))`,
 `const N: i32 = max(i32(4), 8)`). An integer constant must still have a value at compile time: `const N: i32 = i32(sqrt(-1.))` is refused, since a conversion to an integer is no math builtin over constants. A typed integer divisor that is zero folds: `const K: i32 = i32(7) / 0` is 7. A float division or remainder by a constant zero compiles in a module constant: each function that reads it computes it when the shader runs (§22). A scalar `f64` constant is the exception (below). A scalar constant has one value in the program (Rule 6.3), the value that the front end computes in
 double precision. A `case`, a loop bound, another constant and every target read it, and the CPU
-oracle gives it too. The declaration is emitted as that value, an `f32` rounded once:
+oracle gives it too. The declaration is emitted as that value. An `f32` whose initializer calls a builtin or converts
+a value is written as the nearest `f32`:
 `const N: i32 = max(i32(4), 8)` emits `const N: i32 = 8;`, and `const K: f32 = sin(1.)` emits
 `const K: f32 = 0.8414709568023682;`. With `const F: f32 = 0.13`, `const K = i32(F * 900.0)` emits
 `const K: i32 = 117;`, TypeScript's value. The same expression over a run-time `f32` of 0.13 is an
-`f32` product, 116.99999, and gives 116 on a device. A vector, an array and a struct that calls a
+`f32` product, 116.99999, and gives 116 on a device. A vector, a matrix, an array or a struct that calls a
 builtin is emitted as the call, which is a constant expression in WGSL and in GLSL ES 3.00. A
 constant whose value the front end cannot compute, because Rule 11.27 binds its call in a function,
 is emitted as a `let` in each function that reads it. The annotation has to agree with the call's
-type: `const K: i32 = floor(2.7)` is refused, since the emitted line would carry both. It may
+type: `const K: i32 = floor(2.7)` is refused, since the annotation and the type of the call differ. It may
 not call a declared function or a derivative (`fwidth`, `dpdx`, `dpdy`), read a resource, or
 take a component, field or element — `vec3(UP.x, 0., 0.)` is refused even though both writers
 would fold it. `XS.length` is a constant too, so an array constant can bound a loop. An array
