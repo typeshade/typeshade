@@ -5,6 +5,7 @@ import type { Moved } from './pending.js';
 interface Path {
   readonly root: string;
   readonly steps: readonly string[];
+  readonly cut?: boolean;
 }
 
 const DEEPEST = 6;
@@ -30,6 +31,11 @@ const mayHold = (outer: Path, inner: Path): boolean =>
   outer.steps.length <= inner.steps.length &&
   outer.steps.every((step, i) => mayBeOneStep(step, inner.steps[i]!));
 
+const isInside = (p: Path, made: Path): boolean =>
+  p.root === made.root &&
+  p.steps.length > made.steps.length &&
+  made.steps.every((step, i) => step !== ANY_ELEMENT && step === p.steps[i]);
+
 export type StoresOf = ReadonlyMap<string, readonly Path[]>;
 
 function storesIn(
@@ -45,7 +51,9 @@ function storesIn(
       const at = params.findIndex((q) => q.name === p.root);
       const into = at < 0 ? { root: p.root, steps: [] } : pathOf(x.args[at]!);
       if (into === undefined) continue;
-      see({ root: into.root, steps: [...into.steps, ...p.steps].slice(0, DEEPEST) });
+      const steps = [...into.steps, ...p.steps];
+      const cut = p.cut === true || steps.length > DEEPEST;
+      see({ root: into.root, steps: steps.slice(0, DEEPEST), ...(cut ? { cut } : {}) });
     }
   });
 }
@@ -59,19 +67,31 @@ export function storesOfFunctions(
   let grew = true;
   const follow = (f: FuncDecl): void => {
     const locals = localsOf(f);
-    const add = (p: Path | undefined): void => {
-      if (p === undefined || locals.has(p.root)) return;
-      const key = [f.name, p.root, ...p.steps].join(' ');
+    const add = (p: Path | undefined, made: readonly Path[]): void => {
+      if (p === undefined || locals.has(p.root) || made.some((m) => isInside(p, m))) return;
+      const key = [f.name, p.root, ...p.steps, p.cut === true].join(' ');
       if (known.has(key)) return;
       known.add(key);
       by.get(f.name)!.push(p);
       grew = true;
     };
-    const step = (s: Stmt): void => {
-      if (s.s === 'assign' || s.s === 'assignOp') add(pathOf(s.target));
-      eachStmtExpr(s, (e) => storesIn(e, by, functions, add), step);
+    const follow = (body: readonly Stmt[], before: readonly Path[]): void => {
+      const made = [...before];
+      for (const s of body) {
+        const inner: Stmt[] = [];
+        eachStmtExpr(
+          s,
+          (e) => storesIn(e, by, functions, (p) => add(p, made)),
+          (b) => inner.push(b),
+        );
+        for (const b of inner) follow([b], made);
+        if (s.s !== 'assign' && s.s !== 'assignOp') continue;
+        const target = pathOf(s.target);
+        add(target, made);
+        if (target !== undefined && s.s === 'assign') made.push(target);
+      }
     };
-    f.body.forEach(step);
+    follow(f.body, []);
   };
   while (grew) {
     grew = false;
@@ -80,7 +100,10 @@ export function storesOfFunctions(
   return by;
 }
 
-export type Fate = 'kept' | 'replaced' | 'replaced and written';
+export interface Fate {
+  readonly replaced: boolean;
+  readonly written: boolean;
+}
 
 export function fateOf(
   object: Expr,
@@ -96,8 +119,10 @@ export function fateOf(
   const visit = (e: Expr): void => {
     storesIn(e, by, functions, (p) => {
       if (path === undefined) return;
-      if (mayHold(p, path)) replaced = true;
-      else if (mayHold(path, p)) written = true;
+      if (mayHold(p, path) && (p.cut !== true || path.steps.length > DEEPEST)) replaced = true;
+      if (mayHold(path, p) && (p.cut === true || p.steps.length > path.steps.length))
+        written = true;
+      if (p.cut === true && mayHold(p, path)) written = true;
     });
     eachExpr(e, (x) => {
       if (x.op === 'varref') runs(x.name);
@@ -110,6 +135,5 @@ export function fateOf(
     for (const s of moved.statements) eachStmtExpr(s, visit);
   };
   later.forEach(visit);
-  if (!replaced) return 'kept';
-  return written ? 'replaced and written' : 'replaced';
+  return { replaced, written };
 }

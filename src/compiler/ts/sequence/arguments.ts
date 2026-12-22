@@ -28,16 +28,24 @@ function isReference(t: ShaderType): boolean {
 const isConstant = (e: Expr): boolean =>
   e.op === 'lit' || (e.op === 'construct' && e.args.every(isConstant));
 
-function objectsIn(e: Expr, fn: Fn): readonly Expr[] | undefined {
-  if (isPlace(e)) return [e];
-  if (isConstant(e)) return [];
+interface Objects {
+  readonly places: readonly Expr[];
+  readonly settled: boolean;
+}
+
+function objectsIn(e: Expr, fn: Fn): Objects {
+  if (isPlace(e)) return { places: [e], settled: true };
+  if (isConstant(e)) return { places: [], settled: true };
   if (e.op === 'construct' && optionalInner(e.type) !== undefined) return objectsIn(e.args[0]!, fn);
-  if (e.op !== 'select' || isOrderedSelect(e) || e.cond.type.kind === 'vec') return undefined;
-  if ([e.ifTrue, e.ifFalse].some((arm) => hasWrite(arm, fn) || pendingIn(arm, fn).length > 0))
-    return undefined;
-  const yes = objectsIn(e.ifTrue, fn);
-  const no = objectsIn(e.ifFalse, fn);
-  return yes && no && [...yes, ...no];
+  if (e.op !== 'select' || isOrderedSelect(e) || e.cond.type.kind === 'vec')
+    return { places: [], settled: false };
+  const arms = [e.ifTrue, e.ifFalse];
+  const inside = arms.map((arm) => objectsIn(arm, fn));
+  const runs = arms.some((arm) => hasWrite(arm, fn) || pendingIn(arm, fn).length > 0);
+  return {
+    places: inside.flatMap((o) => o.places),
+    settled: !runs && inside.every((o) => o.settled),
+  };
 }
 
 function refuseLostObject(call: Call, fn: Fn): void {
@@ -45,10 +53,12 @@ function refuseLostObject(call: Call, fn: Fn): void {
   const text = span && fn.sourceFile.text.slice(span.start, span.start + span.length);
   const message =
     `${text === undefined ? 'A call' : `"${text}"`} passes an object, and a later argument may ` +
-    `write into that object and also put another one in its place. The function then reads the ` +
-    `object from before, with what was written into it, which is not supported yet. Take the ` +
-    `later argument in a const on a line of its own first, if the function may read the new object.`;
-  if (fn.diagnostics.some((d) => d.message === message)) return;
+    `write into it and also put another one in its place. The function then reads the object ` +
+    `from before, with what was written into it, which is not supported yet. To read the new ` +
+    `object, take the later argument in a const on a line of its own first. To read the object ` +
+    `as it was, pass a copy of it.`;
+  const known = fn.diagnostics.some((d) => d.message === message && d.start === span?.start);
+  if (known) return;
   fn.diagnostics.push(
     diagnosticAtSpan(fn.sourceFile, span, undefined, message, TS_CODES.UNSUPPORTED),
   );
@@ -60,10 +70,11 @@ export function argumentsOf(call: Call, fn: Fn): Child[] {
     if (isReadAtCall(expr)) return { expr, live: true, place: isPlace(expr) };
     if (!fn.byName.has(call.fn) || !isReference(expr.type)) return { expr };
     const later = call.args.slice(i + 1);
-    const fates = objectsIn(expr, fn)?.map((o) =>
-      fateOf(o, later, fn.pending, fn.stores(), fn.byName),
-    );
-    if (fates?.includes('replaced and written')) refuseLostObject(call, fn);
-    return { expr, place: fates?.every((fate) => fate === 'kept') === true };
+    const { places, settled } = objectsIn(expr, fn);
+    const fates = places.map((o) => fateOf(o, later, fn.pending, fn.stores(), fn.byName));
+    const written = fates.some((fate) => fate.written);
+    const replaced = fates.some((fate) => fate.replaced);
+    if (written && (replaced || !settled) && places.length > 0) refuseLostObject(call, fn);
+    return { expr, place: settled && !replaced };
   });
 }

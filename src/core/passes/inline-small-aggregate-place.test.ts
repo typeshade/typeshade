@@ -111,7 +111,7 @@ function run(o: Outer, n: i32): f32 { let s = 0.; for (let i = 0; i < n; i++) { 
     same(r.module, 'run', { inner: { x: 2, y: 3 }, k: 1 }, 4);
   });
 
-  it('keeps a copy when another argument may write the root', () => {
+  it('reads the place after another argument wrote it, as JavaScript does', () => {
     const r = compiled(`"use typeshade";
 interface Inner { x: f32; y: f32; }
 class Acc { inner: Inner; n: f32;
@@ -120,10 +120,10 @@ class Acc { inner: Inner; n: f32;
 function dot2(v: Inner, w: f32): f32 { return v.x * v.y + v.x * w + v.y; }
 function run(a: Acc, n: i32): f32 { let acc = a; let s = 0.; for (let i = 0; i < n; i++) { s += dot2(acc.inner, acc.grow()); } return s; }
 @fragment export function fs(p: builtin<"position">): location<0, vec4> { const a = new Acc(); a.inner = { x: p.x, y: p.y }; return vec4(run(a, i32(p.x))); }`);
-    expect(fnText(r.wgsl!, 'fn run(')).toMatch(/var _seq\d+: Inner = \(\*a\)\.inner;/);
-    expect(fnText(r.glsl!.fragment!, 'float run_fs_a(')).toMatch(/Inner _seq\d+ = fs_a\.inner;/);
+    expect(fnText(r.wgsl!, 'fn run(')).not.toMatch(/: Inner = /);
+    expect(fnText(r.glsl!.fragment!, 'float run_fs_a(')).not.toMatch(/Inner \w+ = /);
     same(r.module, 'run', { inner: { x: 2, y: 3 }, n: 0 }, 4);
-    expect(compileModule(r.module).fns.run!({ inner: { x: 2, y: 3 }, n: 0 }, 4)).toBe(122);
+    expect(compileModule(r.module).fns.run!({ inner: { x: 2, y: 3 }, n: 0 }, 4)).toBe(152);
   });
 
   it('keeps the copy when an index is not a plain name or literal', () => {

@@ -57,6 +57,12 @@ const UNIONS: readonly (readonly [string, string, number])[] = [
   ],
 ];
 
+const lost = (call: string): string =>
+  `"${call}" passes an object, and a later argument may write into it and also put another one ` +
+  'in its place. The function then reads the object from before, with what was written into it, ' +
+  'which is not supported yet. To read the new object, take the later argument in a const on a ' +
+  'line of its own first. To read the object as it was, pass a copy of it.';
+
 const program = (body: string, more = ''): string =>
   `${DECLARATIONS}${more}\n@compute([1, 1, 1]) export function k(): void {\n  const acc = new Acc(); ${body}\n}\n`;
 
@@ -94,14 +100,24 @@ describe('an argument that a function takes by reference (Rule 7.9, #2746)', () 
 
   it('an object that a later argument may write and replace is refused', () => {
     const swap = 'function swap(): f32 { ga[1] = 9.; if (n > 9.) { ga = [5., 6.]; } return 1.; }';
+    bothRefuse(program('out[0] = sum(ga, swap());', swap), 'TS8099', lost('sum(ga, swap())'));
+    const other =
+      'let gb: array<f32, 2> = [3., 4.]; ' +
+      'function both(): f32 { ga = [5., 6.]; gb[0] = 50.; return 1.; }';
     bothRefuse(
-      program('out[0] = sum(ga, swap());', swap),
+      program('out[0] = sum(n > 1. ? ga : gb, both());', other),
       'TS8099',
-      '"sum(ga, swap())" passes an object, and a later argument may write into that object and ' +
-        'also put another one in its place. The function then reads the object from before, with ' +
-        'what was written into it, which is not supported yet. Take the later argument in a ' +
-        'const on a line of its own first, if the function may read the new object.',
+      lost('sum(n > 1. ? ga : gb, both())'),
     );
+    bothRefuse(program('out[0] = sum(ga, swap());\n out[1] = sum(ga, swap());', swap), 'TS8099', [
+      lost('sum(ga, swap())'),
+      lost('sum(ga, swap())'),
+    ]);
+  });
+
+  it('a write after the replacement goes to the new object, so the old one is copied', () => {
+    const reset = 'function reset(): f32 { ga = [0., 0.]; ga[1] += 9.; return 1.; }';
+    gives('out[0] = sum(ga, reset());', 1 + 2 + 1, reset);
   });
 
   it('an array that a later argument replaces is the one from before the call', () => {
