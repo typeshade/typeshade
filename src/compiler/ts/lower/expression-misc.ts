@@ -107,7 +107,9 @@ export function lowerUserCall(
       : null;
   if (hoisted === undefined) return undefined;
   const written = takenArguments(all, takes, handed);
-  const preLowered = hoisted === null ? opts.lowered : hoisted.slice(0, takes);
+  const given = hoisted ?? opts.lowered;
+  const preLowered =
+    given !== undefined && (hoisted !== null || isElastic(handed)) ? given.slice(0, takes) : given;
   const args: Expr[] = [...leading];
   if (preLowered !== undefined) {
     for (const [i, value] of preLowered.entries()) {

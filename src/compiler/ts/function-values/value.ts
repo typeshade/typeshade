@@ -149,7 +149,7 @@ export function heldMemberCalls(
         shape: signature,
         ...(leading.length > 0 ? { leading } : {}),
         ...(lowered !== undefined
-          ? { lowered, written: lowered.map(() => node) }
+          ? { lowered: lowered.slice(0, takes[i]), written: lowered.map(() => node) }
           : hoisted === null
             ? {}
             : {

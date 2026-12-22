@@ -1,6 +1,6 @@
 // Verifies: Rule 7.9 (docs/language-design.md; traced in reqs/).
 import { describe, expect, it } from 'bun:test';
-import { bothHalves, bothTake } from '../../../testing/both-halves.js';
+import { bothHalves, bothRefuse, bothTake } from '../../../testing/both-halves.js';
 import { compileModuleJs } from '../../../core/cpu-codegen.js';
 import { compileTsSource } from '../source-file.js';
 
@@ -217,5 +217,48 @@ ${body}
   return vec4(r, 0., 0., 1.);`),
     );
     expect(result.eval('fs', [])).toEqual([9, 0, 0, 1]);
+  });
+});
+
+describe('a held member takes the first arguments its function value is handed (Rule 8.18)', () => {
+  const members = `"use typeshade";
+function g2(a: f32): f32 { return a + 1.; }
+function g0(): f32 { return 7.; }
+function one(a: f32, b?: i32): f32 { return a + f32(b ?? i32(0)); }
+function opt(a: f32, b: i32 = i32(2)): f32 { return a * f32(b); }
+function go(pick: boolean): vec4 {
+  const xs: array<f32, 3> = [1., 2., 3.];
+`;
+  const mapped = (body: string): string =>
+    `${members}${body}
+  return vec4(ys[0], ys[1], ys[2], 1.);
+}
+@fragment export function fs(uv: location<0, vec2>): vec4 { return go(uv.x > 0.5); }
+`;
+  const held = (init: string): string =>
+    mapped(`  const f: (a: f32, b?: i32) => f32 = ${init};
+  const ys = xs.map(f);`);
+
+  const cases: [string, string, number[]][] = [
+    ['a member that takes fewer arguments than the signature', 'g2', [2, 3, 4, 1]],
+    ['a member that takes no argument', 'g0', [7, 7, 7, 1]],
+    ['a member that takes exactly the signature length', 'one', [1, 3, 5, 1]],
+    ['a member whose default parameter the signature makes optional', 'opt', [0, 2, 6, 1]],
+    ['a choice of members of different lengths', 'pick ? g2 : one', [2, 3, 4, 1]],
+  ];
+  for (const [label, init, expected] of cases) {
+    it(`${label}: xs.map(f) with f = ${init}`, () => {
+      expect(bothTake(held(init)).result.eval('fs', UV)).toEqual(expected);
+    });
+  }
+
+  it('a written choice of functions of different lengths is no form map reads', () => {
+    bothRefuse(
+      mapped('  const ys = xs.map(pick ? one : g2);'),
+      'TS8099',
+      '"f" of "xs.map" takes a function, and "pick ? one : g2" is no form it reads one from: ' +
+        'hand over a name, an arrow function written there, a function value that a variable, ' +
+        'a field, an element or a call holds, or a choice among those.',
+    );
   });
 });
