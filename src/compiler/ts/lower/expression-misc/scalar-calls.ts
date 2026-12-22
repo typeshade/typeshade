@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { CallExpression, SourceFile } from 'typescript/ast';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import { boolT, f32T, i32T, u32T } from '../../../../core/ir/types.js';
@@ -36,8 +36,8 @@ const SCALAR_ZERO: Readonly<Record<string, Expr | undefined>> = {
 
 export function lowerScalarCastCall(
   name: string,
-  node: ts.CallExpression,
-  sourceFile: ts.SourceFile,
+  node: CallExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
@@ -123,8 +123,8 @@ function mayHaveEffect(e: Expr): boolean {
 
 export function lowerExpandCall(
   name: string,
-  node: ts.CallExpression,
-  sourceFile: ts.SourceFile,
+  node: CallExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
   refuse: (args: readonly Expr[]) => boolean = () => false,
@@ -163,8 +163,8 @@ export function lowerExpandCall(
 }
 
 export function lowerRandomCall(
-  node: ts.CallExpression,
-  sourceFile: ts.SourceFile,
+  node: CallExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {

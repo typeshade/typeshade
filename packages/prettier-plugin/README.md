@@ -10,7 +10,9 @@ needs a build to JavaScript first (`RELEASING.md`).
 
 ## Setup
 
-1. Install `prettier` 3 and `typescript` (`>=5.6.3 <6.1.0`) in the project.
+1. Install `prettier` 3 in the project. The plugin depends on `typescript` 7.1.2 itself, and
+   reads the decorators through its API; it runs under Node, since the native sync transport of
+   `typescript` 7.1 fails under Bun.
 2. Add the plugin to `.prettierrc`:
 
 ```json

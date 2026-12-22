@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { SourceFile, VariableDeclaration } from 'typescript/ast';
 import type { Binding, LoweringScope } from '../../context.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { TS_CODES } from '../../codes.js';
@@ -6,10 +6,10 @@ import { pushDiag } from '../push-diag.js';
 import { refuseCapturedRuntimeArray } from '../second-name.js';
 
 export function bindRuntimeArrayAlias(
-  decl: ts.VariableDeclaration,
+  decl: VariableDeclaration,
   name: string,
   target: Binding,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): void {

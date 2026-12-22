@@ -6,12 +6,12 @@ import type { KernelNames } from '../../kernel-loops.js';
 import { writtenConstNames } from '../../module-names.js';
 import { writtenFunctionOf } from '../../namespaces.js';
 import { staticConstName } from '../../static-const-name.js';
-import type ts from 'typescript';
+import type { SourceFile } from 'typescript/ast';
 import { classFunctionOf } from '../class-methods/model.js';
 
 export function writtenModuleNames(
   scope: LoweringScope,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
 ): Pick<KernelNames, 'values' | 'functions'> {
   const functions = new Map<string, string>();
   const values = new Map<string, string>();

@@ -1,4 +1,4 @@
-import type ts from 'typescript'; // Implements: Rule 7.9 (docs/language-design.md; traced in reqs/).
+import type { SourceFile } from 'typescript/ast'; // Implements: Rule 7.9 (docs/language-design.md; traced in reqs/).
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import { boolT } from '../../core/ir/types.js';
@@ -25,7 +25,7 @@ interface Fn {
   readonly locals: ReadonlySet<string>;
   readonly taken: Set<string>;
   next: number;
-  readonly sourceFile: ts.SourceFile;
+  readonly sourceFile: SourceFile;
   readonly diagnostics: TsCompilerDiagnostic[];
   readonly callCache: WeakMap<Call, ReadonlySet<string>>;
   readonly writeCache: WeakMap<Expr, boolean>;
@@ -37,7 +37,7 @@ const NONE: ReadonlySet<string> = new Set();
 
 export function sequenceEffects(
   m: ModuleDecl,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): ReadonlyMap<Stmt, 'short-circuit' | 'conditional'> {
   const built = new Map<Stmt, 'short-circuit' | 'conditional'>();

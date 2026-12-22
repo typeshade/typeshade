@@ -52,8 +52,10 @@ import { gzipSync } from 'node:zlib';
  *  and what the compiler shares with it counts as extra (scripts/bundle-boundary.ts, D38 of the record).
  *  Raised to 8338 on 2026-12-22 (#2543), the measured number: the 121 modules of the eager chunk and
  *  their rendered lengths equal those of main, and the 4 bytes are longer minified names.
- *  The bytes were not measured for each module. Lower it when a change brings the number down. */
-export const EAGER_SLACK_BYTES = 8338;
+ *  The bytes were not measured for each module.
+ *  Raised to 8340 on 2026-12-22 (#2782), the measured number, with the name tables of
+ *  `src/core/name-table.ts`. The 2 bytes were not measured for each module. Lower it when a change brings the number down. */
+export const EAGER_SLACK_BYTES = 8340;
 
 /** The most bytes of a module that only the eager chunk with the compiler holds. A module a
  *  runtime helper imports and the compiler uses more of brings a few hundred bytes. */

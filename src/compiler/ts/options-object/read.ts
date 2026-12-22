@@ -1,12 +1,13 @@
-import ts from 'typescript';
+import type { LiteralExpression, TypeNode } from 'typescript/ast';
 import { optionLiteralOf, optionValueOf, type OptionLiteral } from '../option-value.js';
 import type { OptionName } from '../option-member.js';
 import { gatherType } from './gather.js';
 import { NO_BINDINGS, type OptionMember, type OptionsRead, type OptionsRefusal } from './types.js';
+import { nodeRunTable } from '../source-file/run-state.js';
 
 const literalKey = (read: OptionLiteral): string | undefined =>
   read.kind === 'literal'
-    ? `${String(read.node.literal.kind)}:${(read.node.literal as ts.LiteralExpression).text}`
+    ? `${String(read.node.literal.kind)}:${(read.node.literal as LiteralExpression).text}`
     : undefined;
 
 function valueKeyOf(member: OptionMember): string | undefined {
@@ -49,9 +50,9 @@ function settle(all: readonly OptionMember[]): OptionsRead {
   return { kind: 'members', members: kept };
 }
 
-const reads = new WeakMap<ts.TypeNode, OptionsRead>();
+const reads = nodeRunTable<TypeNode, OptionsRead>();
 
-export function optionsOf(options: ts.TypeNode): OptionsRead {
+export function optionsOf(options: TypeNode): OptionsRead {
   const known = reads.get(options);
   if (known !== undefined) return known;
   const gathered = gatherType(options, NO_BINDINGS, []);
@@ -64,7 +65,7 @@ export function optionsOf(options: ts.TypeNode): OptionsRead {
 }
 
 export function optionMemberOf(
-  options: ts.TypeNode | undefined,
+  options: TypeNode | undefined,
   name: OptionName,
 ): OptionMember | undefined {
   if (options === undefined) return undefined;
