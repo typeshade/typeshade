@@ -12,6 +12,12 @@ import { collectLocals } from './opt/expr-utils/statements.js';
 import { declaredNames } from './kernel-lower-ir/names.js';
 import type { Env } from './const-value.js';
 
+const callsDoubleSingle = (e: Expr | undefined): boolean => {
+  let hit = false;
+  if (e) eachExpr(e, (x) => (hit ||= x.op === 'call' && x.fn.startsWith('df64_')));
+  return hit;
+};
+
 export function liftRunTimeConstants(m: ModuleDecl, floating: readonly Env[]): ModuleDecl {
   const taken = declaredNames(m);
   m.externs?.forEach((x) => taken.add(x.name));
@@ -31,7 +37,8 @@ export function liftRunTimeConstants(m: ModuleDecl, floating: readonly Env[]): M
     }
     return hit;
   };
-  for (const c of m.consts) if (taints(c.valueExpr)) spell(c.name);
+  for (const c of m.consts)
+    if (taints(c.valueExpr) || callsDoubleSingle(c.valueExpr)) spell(c.name);
   const lateVars = (m.vars ?? []).filter((v) => taints(v.init));
   if (spelled.size + lateVars.length === 0) return m;
   for (const v of lateVars)

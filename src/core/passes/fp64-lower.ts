@@ -45,7 +45,7 @@ export interface Fp64LowerOptions {
    *  `'float'`; see {@link Fp64Flavor} for when `'integer'` is the right choice. */
   readonly flavor?: Fp64Flavor | undefined;
 }
-import { containsF64, moduleUsesF64, helperClosure } from './fp64-lower/usage.js';
+import { containsF64, constUsesF64, moduleUsesF64, helperClosure } from './fp64-lower/usage.js';
 import { guardFetch, passGuard, bodyHas, guardPlan, injectGuard } from './fp64-lower/guard.js';
 import type { LowerCtx } from './fp64-lower/context.js';
 import { pairLit } from './fp64-lower/pair.js';
@@ -142,7 +142,8 @@ export function fp64Lower(m: ModuleDecl, opts?: Fp64LowerOptions): ModuleDecl {
   };
 
   const consts: ConstDecl[] = m.consts.map((c) => {
-    if (!containsF64(c.type)) return c;
+    if (!constUsesF64(c)) return c;
+    if (!containsF64(c.type)) return { ...c, valueExpr: lowerExpr(c.valueExpr!, ctx) };
     recordWidths(c.type);
     const valueExpr = c.valueExpr !== undefined ? lowerExpr(c.valueExpr, ctx) : pairLit(c.cpuValue);
     return { name: c.name, type: mapType(c.type), wgslValue: 0, cpuValue: 0, valueExpr };

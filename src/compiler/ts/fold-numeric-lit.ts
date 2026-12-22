@@ -33,7 +33,7 @@ export function foldNumericLit(expr: Expr): Expr {
         const v = foldIntLit(expr.bop, a.value, b.value, int);
         return v === undefined ? expr : { op: 'lit', type: expr.type, value: v };
       }
-      const v = foldFloatLit(expr.type, expr.bop, a.value, b.value);
+      const v = foldFloatLit(expr.bop, a.value, b.value);
       if (v !== undefined) return { op: 'lit', type: expr.type, value: v };
     }
   }

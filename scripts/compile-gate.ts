@@ -1686,6 +1686,27 @@ const MODULE_RUN_TIME_FORMS: readonly BoundForm[] = [
   }),
 );
 
+/** The `f64` constant operations past the `f32` range that the front end computes at run time
+ *  (#1187), and `f32` module constants that hold an `f64` operation. */
+const F64_PAST_RANGE_FORMS: readonly BoundForm[] = [
+  'f32(f64(1e38) * 4.)',
+  'f32(f64(3e38) + f64(3e38))',
+  'f32(f64(-3e38) - f64(3e38))',
+  'f32(f64(1e38) / 1e-10)',
+  'f32(f64(3.4028234663852886e38) * 1.00000001)',
+  'f32(f64(1e38) / 1e-300)',
+  'f32(f64(f32(f64(1e38) * 4.)))',
+  'f32(f64(1e38) * 4. > f64(uv.x))',
+  'f32(f64(uv.x) + f64(1e38) * 4.)',
+  'f32(f64(1e38) * f64(4.) - f64(uv.x))',
+  'f32(select(f64(1e38) * 4., f64(1.), uv.x > 0.5))',
+]
+  .map(neighbour)
+  .concat([
+    { ...neighbour('FK0'), helpers: 'const FK0: f32 = f32(f64(1e38) * 4.);' },
+    { ...neighbour('FK1'), helpers: 'const FK1: f32 = f32(sqrt(f64(2.)));' },
+  ]);
+
 /** `const-bind/helpers`, `const-bind/direct`, `const-bind/nested` and `const-bind/domain` (the
  *  class D forms of decision D8, each with a neighbour inside the domain), judged as an example
  *  is. */
@@ -1699,6 +1720,7 @@ const CONST_BIND_EXAMPLES = ((): { id: string; module: ModuleDecl; renderable: b
       ['const-bind/in-place', INPLACE_FORMS],
       ['const-bind/module-scope', MODULE_AND_COMPOUND_FORMS],
       ['const-bind/module-run-time', MODULE_RUN_TIME_FORMS],
+      ['const-bind/f64-past-range', F64_PAST_RANGE_FORMS],
     ] as const
   ).map(([id, forms]) => {
     const c = compile(constBindSource(forms));

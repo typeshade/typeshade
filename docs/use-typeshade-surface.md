@@ -1224,6 +1224,9 @@ The CPU preserves negative zero; the GPU zero sign is not guaranteed. A division
 zero gets the "not supported yet" refusal of §22. Declared-function calls, resources, field or
 element reads and nonconstant operands retain their refusals. Namespace constants and unwritten static fields (§26) use the same rules.
 
+An `f64` constant operation whose value is past the largest finite `f32` is computed at run time:
+in a function, and in each function that reads an `f32` module constant that holds it (Rule 11.27).
+
 ### A `Math` member bound to a name
 
 A top-level `const` whose value is `Math` with an object pattern, or a `Math` member, binds each
