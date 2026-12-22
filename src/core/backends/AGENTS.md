@@ -19,12 +19,12 @@ The WGSL and GLSL ES 3.00 writers. Score 16: about 86 files and a distinct domai
 
 ## Where to look
 
-| Task                            | Location                                            |
-| ------------------------------- | --------------------------------------------------- |
-| A GLSL driver bug               | `glsl-*.ts` workaround, never the shared walk       |
-| Storage buffers on GLSL ES 3.00 | `glsl/storage-emulation.ts`                         |
-| WebGL2 compute                  | `glsl/compute-lowering.ts`, with `../gl-compute.ts` |
-| Target spelling of a name       | `wgsl/spelling.ts`, `glsl/spelling.ts`              |
+| Task                            | Location                                              |
+| ------------------------------- | ----------------------------------------------------- |
+| A GLSL driver bug               | `glsl-*.ts` workaround, never the shared walk         |
+| Storage buffers on GLSL ES 3.00 | `glsl/storage-emulation.ts`, `glsl/storage-copies.ts` |
+| WebGL2 compute                  | `glsl/compute-lowering.ts`, with `../gl-compute.ts`   |
+| Target spelling of a name       | `wgsl/spelling.ts`, `glsl/spelling.ts`                |
 
 ## Conventions
 
