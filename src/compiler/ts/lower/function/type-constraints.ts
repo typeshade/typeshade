@@ -3,7 +3,8 @@ import type { ShaderType } from '../../../../core/ir/types.js';
 import { TS_CODES } from '../../codes.js';
 import { authorTypeText } from '../../context.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
-import { boundTypeArgument, currentTypeArguments, withTypeArguments } from '../../generics.js';
+import { boundTypeArgument, withTypeArguments } from '../../generics.js';
+import { literalClassByName } from '../../object-classes/registry.js';
 import { optionalInner } from '../../optional.js';
 import { mapTsTypeToShaderType } from '../../type-map.js';
 import { aliasTargetsOf } from '../../type-map/alias-targets.js';
@@ -35,7 +36,28 @@ const isAbsence = (t: ts.TypeNode): boolean =>
 
 const when = (holds: boolean): Fit => (holds ? 'fits' : 'differs');
 
-const VECTOR_MEMBER = /^(?:[xyzwrgba]{1,4}|length)$/;
+const SWIZZLE = /^[xyzwrgba]{1,4}$/;
+
+function hasMember(actual: ShaderType, name: string, sourceFile: ts.SourceFile): Fit {
+  if (name in Object.prototype) return 'unknown';
+  switch (actual.kind) {
+    case 'struct': {
+      const has = declaredMembers(actual.name, false, sourceFile);
+      return has === undefined || has.has(name) ? 'unknown' : 'differs';
+    }
+    case 'vec':
+      return SWIZZLE.test(name) || name === 'length' ? 'unknown' : 'differs';
+    case 'array':
+      return name in Array.prototype ? 'unknown' : 'differs';
+    case 'scalar':
+    case 'f64':
+      return name in Number.prototype ? 'unknown' : 'differs';
+    case 'mat':
+      return name === 'length' ? 'unknown' : 'differs';
+    default:
+      return 'unknown';
+  }
+}
 
 function fitsObject(
   actual: ShaderType,
@@ -43,15 +65,9 @@ function fitsObject(
   sourceFile: ts.SourceFile,
 ): Fit {
   const needs = [...(declaredMembers(bound, true, sourceFile) ?? [])];
-  if (needs.length === 0) return 'unknown';
-  if (actual.kind === 'struct') {
-    const has = declaredMembers(actual.name, false, sourceFile);
-    return has !== undefined && needs.some((n) => !has.has(n)) ? 'differs' : 'unknown';
-  }
-  if (actual.kind === 'vec') {
-    return needs.some((n) => !VECTOR_MEMBER.test(n)) ? 'differs' : 'unknown';
-  }
-  return VALUE_KINDS.has(actual.kind) ? 'differs' : 'unknown';
+  return needs.some((name) => hasMember(actual, name, sourceFile) === 'differs')
+    ? 'differs'
+    : 'unknown';
 }
 
 function fitsType(actual: ShaderType, bound: ShaderType, sourceFile: ts.SourceFile): Fit {
@@ -97,12 +113,34 @@ function fitsWritten(
     const target = aliasTargetsOf(sourceFile).get(name);
     if (target !== undefined) {
       if (aliases.has(name)) return 'unknown';
-      return fitsWritten(actual, target, sourceFile, new Set([...aliases, name]));
+      return withTypeArguments(undefined, () =>
+        fitsWritten(actual, target, sourceFile, new Set([...aliases, name])),
+      );
     }
   }
   const type = mapTsTypeToShaderType(bound, sourceFile, []);
   return type === undefined || holdsOneOf(type) ? 'unknown' : fitsType(actual, type, sourceFile);
 }
+
+function namesOuterTypeParameter(
+  constraint: ts.TypeNode,
+  own: readonly ts.TypeParameterDeclaration[],
+): boolean {
+  const outer = new Set<string>();
+  for (let at: ts.Node = constraint.parent.parent.parent; at !== undefined; at = at.parent) {
+    if (!ts.isFunctionLike(at) && !ts.isClassLike(at)) continue;
+    for (const p of at.typeParameters ?? []) outer.add(p.name.text);
+  }
+  for (const p of own) outer.delete(p.name.text);
+  const names = (at: ts.Node): boolean =>
+    (ts.isIdentifier(at) && outer.has(at.text)) || (ts.forEachChild(at, names) ?? false);
+  return names(constraint);
+}
+
+const shownType = (t: ShaderType, sourceFile: ts.SourceFile): string =>
+  t.kind === 'struct' && literalClassByName(sourceFile, t.name) !== undefined
+    ? 'an object literal'
+    : authorTypeText(t);
 
 export function keepsConstraints(
   shown: string,
@@ -112,11 +150,13 @@ export function keepsConstraints(
   sourceFile: ts.SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
-  const all = new Map([...(currentTypeArguments() ?? []), ...bound]);
   const broken = parameters.find(({ name, constraint }) => {
     const actual = bound.get(name.text);
     if (constraint === undefined || actual === undefined || holdsOneOf(actual)) return false;
-    return withTypeArguments(all, () => fitsWritten(actual, constraint, sourceFile)) === 'differs';
+    if (namesOuterTypeParameter(constraint, parameters)) return false;
+    return (
+      withTypeArguments(bound, () => fitsWritten(actual, constraint, sourceFile)) === 'differs'
+    );
   });
   if (broken === undefined) return true;
   const name = broken.name.text;
@@ -125,7 +165,7 @@ export function keepsConstraints(
     sourceFile,
     whereSettled(name),
     `"${name}" of "${shown}" extends ${broken.constraint!.getText()}, and this call makes it ` +
-      `${authorTypeText(bound.get(name)!)}, which does not fit.`,
+      `${shownType(bound.get(name)!, sourceFile)}, which does not fit.`,
     TS_CODES.TYPE_MISMATCH,
   );
   return false;

@@ -124,6 +124,41 @@ describe('a type argument fits the constraint of its type parameter (issue 2434,
 
   const TAKEN: readonly (readonly [string, number, string])[] = [
     [
+      'an interface with the name of a type parameter of the calling function',
+      2.5,
+      program(
+        'return g(x > 1., x);',
+        'interface K { a: f32; }\nclass P { constructor(public a: f32) {} }\n' +
+          'function f<T extends K>(v: T): f32 { return v.a; }\nfunction g<K>(u: K, y: f32): f32 { return f(new P(y)); }',
+      ),
+    ],
+    [
+      'an alias of an alias that a type parameter of the same function shadows',
+      1,
+      program(
+        'return g(x > 1., x);',
+        'type V = f32;\ntype B = V;\nfunction g<V, T extends B>(v: V, u: T): f32 { return 1.; }',
+      ),
+    ],
+    [
+      'a class that lacks only the optional members of the constraint',
+      2.5,
+      program(
+        'return f(new C(x));',
+        'class P { constructor(public a: f32, public b?: f32) {} }\nclass C { constructor(public a: f32) {} }\n' +
+          'function f<T extends P>(t: T): f32 { return t.a; }',
+      ),
+    ],
+    [
+      'an alias with the name of a type parameter of the calling function',
+      2.5,
+      program(
+        'return g(x > 1., x);',
+        'type V = f32;\nfunction f<T extends V>(v: T): f32 { return f32(v); }\n' +
+          'function g<V>(u: V, y: f32): f32 { return f(y); }',
+      ),
+    ],
+    [
       'another type parameter as the constraint',
       2.5,
       program('return pick(x, 2.);', 'function pick<A, B extends A>(a: A, b: B): A { return a; }'),
@@ -161,6 +196,40 @@ describe('a type argument fits the constraint of its type parameter (issue 2434,
       ),
     ],
   ];
+  it('names an object literal as one', () => {
+    bothRefuse(
+      program(
+        'const o = { a: x, m(): f32 { return 1.; } };\nreturn f(o);',
+        'function f<T extends vec2>(v: T): f32 { return 1.; }',
+      ),
+      'TS8003',
+      does('T', 'f', 'vec2', 'an object literal'),
+    );
+  });
+
+  it('takes a value with a `length`, and a base interface whose members a class has', () => {
+    bothTake(
+      program(
+        'const len = <T extends { length: number }>(v: T): f32 => 1.;\n' +
+          'return size(array<f32, 2>(x, x)) + len(array<f32, 2>(x, x)) + area(new S(x));',
+        'interface HasLength { readonly length: number; }\nfunction size<T extends HasLength>(v: T): f32 { return 1.; }\n' +
+          'interface HasX { x: f32; }\ninterface Shape extends HasX { area(): f32; }\n' +
+          'class S { constructor(public x: f32) {} area(): f32 { return this.x; } }\n' +
+          'function area<T extends Shape>(v: T): f32 { return v.area(); }',
+      ),
+    );
+    bothRefuse(
+      program(
+        'return area(new S(x));',
+        'interface HasY { y: f32; }\ninterface Shape extends HasY { area(): f32; }\n' +
+          'class S { constructor(public x: f32) {} area(): f32 { return this.x; } }\n' +
+          'function area<T extends Shape>(v: T): f32 { return v.area(); }',
+      ),
+      'TS8003',
+      does('T', 'area', 'Shape', 'S'),
+    );
+  });
+
   for (const [name, want, source] of TAKEN) {
     it(`takes ${name}, with the value TypeScript gives`, () => {
       takesAsTypeScript(source, 'h', [2.5], want);

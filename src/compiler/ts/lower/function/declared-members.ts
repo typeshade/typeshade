@@ -22,6 +22,7 @@ function ownMembers(declaration: MembersOf, required: boolean): string[] | undef
   for (const m of declaration.members) {
     if (ts.isConstructorDeclaration(m)) {
       for (const p of m.parameters) {
+        if (required && p.questionToken !== undefined) continue;
         if (ts.isParameterPropertyDeclaration(p, m) && ts.isIdentifier(p.name)) {
           out.push(p.name.text);
         }
