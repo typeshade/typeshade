@@ -69,3 +69,66 @@ describe('the snapshot pool', () => {
     expect(log).toEqual(['dispose a']);
   });
 });
+
+describe('the retirement of a pooled item', () => {
+  it('disposes a retired item at once when no request holds the pool', () => {
+    const log: string[] = [];
+    const pool = new SnapshotPool(4);
+    const a = pooled(log, 'a');
+    pool.touch(api(), a);
+    pool.retire(a);
+    expect(log).toEqual(['dispose a']);
+    expect(pool.size).toBe(0);
+  });
+
+  it('waits until every request has ended before it disposes a retired item', () => {
+    const log: string[] = [];
+    const pool = new SnapshotPool(4);
+    const live = api();
+    const [a, b] = ['a', 'b'].map((name) => pooled(log, name)) as [Pooled, Pooled];
+    pool.touch(live, a);
+    pool.touch(live, b);
+    pool.holding(b, () => {
+      pool.retire(a);
+      expect(log).toEqual([]);
+    });
+    expect(log).toEqual(['dispose a']);
+    expect(pool.size).toBe(1);
+  });
+
+  it('keeps an item that is touched again after it was retired', () => {
+    const log: string[] = [];
+    const pool = new SnapshotPool(4);
+    const live = api();
+    const [a, b] = ['a', 'b'].map((name) => pooled(log, name)) as [Pooled, Pooled];
+    pool.touch(live, a);
+    pool.touch(live, b);
+    pool.holding(b, () => {
+      pool.retire(a);
+      pool.touch(live, a);
+    });
+    expect(log).toEqual([]);
+    expect(pool.size).toBe(2);
+  });
+
+  it('drops a retired item whose disposal fails, and disposes the rest', () => {
+    const log: string[] = [];
+    const pool = new SnapshotPool(4);
+    const live = api();
+    const failing: Pooled = {
+      dispose: () => {
+        throw new Error('lost');
+      },
+      drop: () => log.push('drop failing'),
+    };
+    const b = pooled(log, 'b');
+    pool.touch(live, failing);
+    pool.touch(live, b);
+    pool.holding(b, () => {
+      pool.retire(failing);
+      pool.retire(b);
+    });
+    expect(log).toEqual(['drop failing', 'dispose b']);
+    expect(pool.size).toBe(0);
+  });
+});

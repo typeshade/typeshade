@@ -18,7 +18,7 @@ export interface SessionResources {
   readonly bases: AmbientBases;
 }
 
-const LIVE_SNAPSHOT_LIMIT = 16;
+const LIVE_SNAPSHOT_LIMIT = 4;
 
 export function createSessionResources(limit: number = LIVE_SNAPSHOT_LIMIT): SessionResources {
   const pool = new SnapshotPool(limit);
@@ -26,6 +26,10 @@ export function createSessionResources(limit: number = LIVE_SNAPSHOT_LIMIT): Ses
 }
 
 export const SHARED_SESSION_RESOURCES = createSessionResources();
+
+const abandonedSessions = new FinalizationRegistry<ProgramSnapshot>((snapshot) => {
+  snapshot.retire();
+});
 
 export class LanguageSession {
   readonly workspace: Workspace;
@@ -48,6 +52,7 @@ export class LanguageSession {
       paths: this.paths,
     };
     this.snapshot = new ProgramSnapshot(resources.pool, resources.bases, this.workspace.ambientLib);
+    abandonedSessions.register(this, this.snapshot);
   }
 
   openDocument(uri: string, text: string, version: number | undefined): void {
