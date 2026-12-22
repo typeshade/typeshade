@@ -564,7 +564,7 @@ After 3000 edits on Node, one service grows by less than 0.5 MB for each 1000 ed
 - The warm compile is about two times slower than 5.6.3 in the page.
 - `compile()` stays synchronous after the asynchronous init.
 - A page's Content Security Policy must allow `'wasm-unsafe-eval'`.
-- A source that nests too deeply overflows the wasm stack, and the reactor restarts (Deviation 17).
+- A source that nests too deeply overflows the wasm stack, and the reactor restarts. In a process that has compiled many sources, it can give a raw `RangeError` instead (Deviation 17).
 
 **Bundles (Decision 13, OD-18).**
 
@@ -605,7 +605,25 @@ Each difference between this record and the delivered work is listed with its di
 14. In `host-draw-bindings` and `pure-alias-host`, a required binding that is missing gives TS2741 where 5.6.3 gave TS2345 (the same mistake, another code). Disposition: made part of the approved text.
 15. Rule 3.6 names `src/language-service/host.ts` and `lib: []`; the rebuild replaces them with `src/language-service/session/compiler-options.ts` and `noLib: true`, so the rule changes its paths only. Disposition: made part of the approved text by this amendment.
 16. `findUseTypeshadeDirective`, `hasUseTypeshadeDirective` and `isTypeshadeSource` read the directive with the JavaScript scanner of `typescript/ast/scanner`. They work before `initCompiler()` and take no file name (the scan does not read it; nothing is released, OD-6). Disposition: made part of the approved text by this amendment (2026-12-21).
-17. A source that nests too deeply (about 500 nested parentheses, or 1000 `else if` branches) overflows the stack of the wasm build and gives `TS8081` with its own sentence; the next compile restarts the reactor. On the native transport the same source gives a raw `RangeError` from the front end. Disposition: open as an issue; the native failure is not new. Closing record of 2026-12-22: the issue is still to be filed.
+17. A source that nests too deeply gives `TS8081` with its own sentence, or a raw `RangeError`. The earlier text gave one limit for the wasm build: about 500 nested parentheses, or 1000 `else if` branches. The measurement of 2026-12-22 replaces it.
+    - Configuration: commit `b54d73fa9`, run from source, Linux x64 with 4 CPUs, a stack limit of 8192 KB, Node 22.23.5, Bun 1.5.0, `typescript` 7.1.2. Each case ran in a process of its own.
+    - "First compile" is the first `compile()` of the process. "Warm" is a `compile()` after 200 small compiles. A range "a to b" says that depth a compiled and depth b failed. The first-compile ranges hold for repeated runs. Each warm depth ran once.
+
+    | Host and transport                | Shape       | First compile | Failure      | Warm         | Failure      |
+    | --------------------------------- | ----------- | ------------- | ------------ | ------------ | ------------ |
+    | Node, native                      | parentheses | 1850 to 1880  | `RangeError` | 2150 to 2153 | `RangeError` |
+    | Node, native                      | `else if`   | 1800 to 1970  | `RangeError` | 2150 to 2153 | `RangeError` |
+    | Node, wasm (`initCompiler(wasm)`) | parentheses | 262 to 265    | `TS8081`     | 2150 to 2153 | `RangeError` |
+    | Node, wasm (`initCompiler(wasm)`) | `else if`   | 734 to 737    | `TS8081`     | 2150 to 2153 | `RangeError` |
+    | Bun, wasm                         | parentheses | 345 to 353    | `TS8081`     | 6634 to 6637 | `RangeError` |
+    | Bun, wasm                         | `else if`   | 1496 to 1500  | `TS8081`     | 6559 to 6562 | `RangeError` |
+    - After each failure, the next `compile()` of a small source in the same process succeeded. After `TS8081` the reactor had restarted.
+    - The `RangeError` reaches the caller of `compile()`. No diagnostic reports it. Most of the recorded stacks name a walk of the tree under `src/compiler/ts/`.
+    - The failure of a warm wasm host can change with the depth. On Node with wasm, 2200 parentheses gave the `RangeError`, and 2400 gave `TS8081`.
+    - The cause of the difference between the first and the warm compile is not analyzed. A browser page and a Worker are unverified.
+    - `README.md`, `src/wasm.ts` and `docs/typescript-7-port-guide.md` still give the earlier figures. This record does not change them.
+    - Disposition: open as issue #2856. The native failure is not new.
+
 18. Import attributes. Before (TypeScript 5.6.3): for `export * from "./k.shade.ts" with { type: "json" };` the editor reported `typescript 2318: Cannot find global type 'ImportAttributes'.` and `compile()` reported nothing. After (7.1.2): both halves report nothing. 7.1 still reports TS2318, but as a global diagnostic with no file, and the editor reads only the syntactic and semantic diagnostics of the document. The halves now agree (Rule 12.7). Disposition: made part of the approved text by this amendment.
 19. A class named `eval`. Before (TypeScript 5.6.3): `class eval { x: f32 = 1.; }` gave nothing in either half. After (7.1.2): TypeScript reports TS1210 on the class name, and no compiler option turns it off (`alwaysStrict: false` is removed in 7.1). The editor drops TS1210 on a class declaration's own name (`isNameOfClassDeclaration`, `src/language-service/diagnostics/ts-filters.ts`), so both halves give nothing, as on main. ECMAScript forbids that name in class code, so the owner may prefer a refusal; that is a new refusal and the owner's decision. Disposition: open, for the owner. Closing record of 2026-12-22: the owner's approval of 2026-12-22 does not cover this item. It stays open, as an issue to be filed.
 20. The tests run under `bun test` on the wasm transport since pull request #2388, where the first text of "Bun and the transport" said that they run under Node. The native transport, which every Node host uses, then had no test. Rules 4 to 10 of that section add a Node leg for the tests whose point is the native transport or its process. Disposition: made part of the approved text by this amendment (2026-12-22). The Node leg itself is open until its implementation merges. Amendment of 2026-12-22, final: the implementation branch has the Node leg. It is the group `node` with `runner: 'node'` in `scripts/test-groups.ts`. Disposition of the Node leg: closed when the implementation merges. Closing record of 2026-12-22: #2821 is merged. Disposition of the Node leg: closed.
@@ -739,7 +757,17 @@ Not read or not run:
 These issues are not caused by this change. This record does not fix them. Each one goes to an issue of its own.
 
 1. `lowerVoidArrowBody` drops the side effects of a local `const v = (): void => a.b() * 2.`. The bug is on `main` too.
-2. Deep nesting (about 150 nested parentheses) takes minutes on both transports. 500 or more gives a raw `RangeError` on the native transport (Deviation 17).
+2. Deep nesting has two separate defects (issue #2856, measured on 2026-12-22 at `b54d73fa9`, the configuration of Deviation 17).
+   - A source that is too deep can give a raw `RangeError` on both transports. Deviation 17 gives the limits. Nested parentheses are not slow: 150 of them compile in about 0.1 s on Node with the native transport.
+   - The time of a right-nested binary expression, such as `(a + (a + (a + 1.)))`, grows very fast with the depth. The table gives the time of one `compile()`, with a limit of 10 minutes for each run.
+
+   | Host and transport                | 20    | 24     | 50          | 100         | 150         |
+   | --------------------------------- | ----- | ------ | ----------- | ----------- | ----------- |
+   | Node, native                      | 1.2 s | 16.6 s | over 10 min | over 10 min | over 10 min |
+   | Node, wasm (`initCompiler(wasm)`) | 1.1 s | 16.8 s | over 10 min | over 10 min | over 10 min |
+   | Bun, wasm                         | 1.0 s | 7.6 s  | over 10 min | over 10 min | over 10 min |
+   - This growth is older than this change: `dd899d7ea` is as slow (measured by the orchestrating session). Its cause is `emitExpr` in `src/core/emit.ts`. The fix is a separate pull request of the orchestrating session.
+
 3. Go to definition on `main` gives no location on the name of an interface, a type alias or a type parameter. The branch keeps that on purpose.
 4. Some sentences of `README.md` may be stale: the `node10` fallback, the counts of TS2454 errors measured on 5.x, and the load of the tsserver plugin by `editor:plugin`. Unverified.
 
