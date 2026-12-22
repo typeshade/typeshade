@@ -139,6 +139,13 @@ textureStore(acc, vec2i(0, 0), vec4(v.uv.y, 0., 0., 1.));
       'const c = get();',
       'function get(): f32 { return textureLoad(acc, vec2i(0, 0)).x; }\n',
     ],
+    [
+      'in a helper that takes the texture from another helper',
+      'const c = get();',
+      `function load(q: texture_storage_2d<"r32float", "read_write">): f32 { return textureLoad(q, vec2i(0, 0)).x; }
+function get(): f32 { return load(acc); }
+`,
+    ],
   ])('a load %s of a storage texture that the module writes', (_label, line, extra) => {
     const said = refusals(`${STORE}${line}\nreturn vec4(dpdx(c), c, 0., 1.);`, `${ACC}${extra}`);
     expect(said).toHaveLength(1);
