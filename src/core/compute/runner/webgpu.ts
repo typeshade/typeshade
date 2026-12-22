@@ -1,6 +1,7 @@
 import type { KernelPlan } from './kernel-plan.js';
 import { workgroupSizeOf, type ModuleDecl } from '../../ir/index.js';
 import { emitModule as emitWgslModule } from '../../backends/wgsl.js';
+import { guardSlotOf, type GuardSlot } from '../../fp64/wgsl-guard.js';
 import { emittedName, spellingsOf } from '../../spelling-plan.js';
 import type { ComputeRunner } from './types.js';
 
@@ -34,6 +35,11 @@ interface GpuPipelineLike {
   getBindGroupLayout(index: number): unknown;
 }
 
+interface GpuTextureLike {
+  createView(): unknown;
+  destroy(): void;
+}
+
 export interface GpuDeviceApi {
   createShaderModule(d: { code: string }): unknown;
   createComputePipeline(d: {
@@ -41,13 +47,20 @@ export interface GpuDeviceApi {
     compute: { module: unknown; entryPoint: string };
   }): GpuPipelineLike;
   createBuffer(d: { size: number; usage: number }): GpuBufferLike;
+  createTexture(d: { size: readonly number[]; format: string; usage: number }): GpuTextureLike;
   createBindGroup(d: {
     layout: unknown;
-    entries: readonly { binding: number; resource: { buffer: GpuBufferLike } }[];
+    entries: readonly { binding: number; resource: unknown }[];
   }): unknown;
   createCommandEncoder(): GpuEncoderLike;
   readonly queue: {
     writeBuffer(buffer: GpuBufferLike, offset: number, data: ArrayBufferView): void;
+    writeTexture(
+      to: { texture: GpuTextureLike },
+      data: ArrayBufferView,
+      layout: { bytesPerRow: number },
+      size: readonly number[],
+    ): void;
     submit(buffers: readonly unknown[]): void;
   };
 }
@@ -63,13 +76,28 @@ const GPU_USAGE = {
   STORAGE: 0x0080,
 } as const;
 const GPU_MAP_READ = 0x0001;
+const GPU_TEXTURE_USAGE = { COPY_DST: 0x02, TEXTURE_BINDING: 0x04 } as const;
+
+function whiteTexel(device: GpuDeviceApi): GpuTextureLike {
+  const texture = device.createTexture({
+    size: [1, 1],
+    format: 'rgba8unorm',
+    usage: GPU_TEXTURE_USAGE.COPY_DST | GPU_TEXTURE_USAGE.TEXTURE_BINDING,
+  });
+  const white = new Uint8Array([255, 255, 255, 255]);
+  device.queue.writeTexture({ texture }, white, { bytesPerRow: 4 }, [1, 1]);
+  return texture;
+}
+
+const slotOf = ({ group, binding }: GuardSlot): GuardSlot => ({ group, binding });
 
 export function createWebGpuRunner(
   device: GpuDeviceApi,
   m: ModuleDecl,
   plan: KernelPlan,
 ): Omit<ComputeRunner, 'backend' | 'rejected'> {
-  const shader = device.createShaderModule({ code: emitWgslModule(m) });
+  const code = emitWgslModule(m);
+  const shader = device.createShaderModule({ code });
   const pipeline = device.createComputePipeline({
     layout: 'auto',
     compute: {
@@ -78,6 +106,8 @@ export function createWebGpuRunner(
     },
   });
   const wg = workgroupSizeOf(plan.entry) ?? 64;
+  const guardSlot = guardSlotOf(code);
+  const guard = guardSlot && { ...guardSlot, texture: whiteTexel(device) };
   let disposed = false;
 
   return {
@@ -107,13 +137,12 @@ export function createWebGpuRunner(
         device.queue.writeBuffer(countBuf, 0, new Uint32Array([n, 0, 0, 0]));
 
         const resources = [
-          ...plan.readBindings.map((b) => ({ group: b.group, binding: b.binding, buffer: inBuf })),
-          { group: plan.outBinding.group, binding: plan.outBinding.binding, buffer: outBuf },
-          {
-            group: plan.dispatchUniform.group,
-            binding: plan.dispatchUniform.binding,
-            buffer: countBuf,
-          },
+          ...plan.readBindings.map((b) => ({ ...slotOf(b), resource: { buffer: inBuf } })),
+          { ...slotOf(plan.outBinding), resource: { buffer: outBuf } },
+          { ...slotOf(plan.dispatchUniform), resource: { buffer: countBuf } },
+          ...(guard === undefined
+            ? []
+            : [{ ...slotOf(guard), resource: guard.texture.createView() }]),
         ];
         const groups = [...new Set(resources.map((r) => r.group))].sort((a, b) => a - b);
         const binds = groups.map((group) => ({
@@ -122,7 +151,7 @@ export function createWebGpuRunner(
             layout: pipeline.getBindGroupLayout(group),
             entries: resources
               .filter((r) => r.group === group)
-              .map((r) => ({ binding: r.binding, resource: { buffer: r.buffer } })),
+              .map(({ binding, resource }) => ({ binding, resource })),
           }),
         }));
 
@@ -147,6 +176,7 @@ export function createWebGpuRunner(
       }
     },
     dispose(): void {
+      if (!disposed) guard?.texture.destroy();
       disposed = true;
     },
   };

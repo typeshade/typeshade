@@ -417,11 +417,10 @@ function signatureMessage(name: string, params: readonly string[], why: string):
 /** Every signature of `f64` and of the three `vecNf64` constructors that is not one of WGSL's
  *  value-constructor forms (wgsl #value-constructor-builtin-function). `f64` takes nothing (the
  *  zero value) or one argument, as `f32` does. A `vecNf64` takes what `vecN<T>(...)` takes:
- *  nothing, a splat (one scalar), N scalar components, a narrower `f64` vector plus scalar
- *  components that add up to N, or one vector of N components to convert. A scalar component is
- *  spelled `number` (the untyped literal or an `f64`, which the library types as a branded
- *  number). No form takes an `f32` vector beside another argument, since the two could only be
- *  a hi and a lo plane. */
+ *  nothing, a splat (one scalar), N scalar components, a narrower `f64` vector plus scalars that
+ *  add up to N, or one vector of N components to convert. A scalar component is spelled `number`
+ *  (the untyped literal or an `f64`, which the library types as a branded number). No form takes
+ *  an `f32` vector beside another argument: the two could only be a hi and a lo plane. */
 function f64FamilySignatureStrays(dts: string): string[] {
   const out: string[] = [];
   for (const params of functionSignatures(dts, 'f64')) {

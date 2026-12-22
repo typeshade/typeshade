@@ -1,6 +1,7 @@
 import type { KernelPlan } from './kernel-plan.js';
 import type { ModuleDecl } from '../../ir/index.js';
 import { emitGlslModule } from '../../backends/glsl.js';
+import { bindGuard, declaresGuard } from '../../gl-compute/fp64-guard.js';
 import { glslDataTextureOf, type GlslDataTexture } from '../../glsl-data-texture.js';
 import { spellingsOf } from '../../spelling-plan.js';
 import type { ComputeRunner } from './types.js';
@@ -89,7 +90,9 @@ export function createWebGl2Runner(
   m: ModuleDecl,
   plan: KernelPlan,
 ): Omit<ComputeRunner, 'backend' | 'rejected'> {
-  const program = compileGlProgram(gl, FULLSCREEN_VS, emitGlslModule(m, 'fragment'));
+  const glsl = emitGlslModule(m, 'fragment');
+  const program = compileGlProgram(gl, FULLSCREEN_VS, glsl);
+  const guarded = declaresGuard(glsl, m.bindings);
   const dataTex = gl.createTexture();
   if (!dataTex) throw new Error('createComputeRunner: gl.createTexture failed');
 
@@ -113,12 +116,16 @@ export function createWebGl2Runner(
       const wasBlend = gl.isEnabled(gl.BLEND);
       const prevProgram = gl.getParameter(gl.CURRENT_PROGRAM) as WebGLProgram | null;
       const prevActiveTex = gl.getParameter(gl.ACTIVE_TEXTURE) as number;
-      gl.activeTexture(gl.TEXTURE0);
-      const prevTex0 = gl.getParameter(gl.TEXTURE_BINDING_2D) as WebGLTexture | null;
+      const prevTextures = (guarded ? [0, 1] : [0]).map((unit) => {
+        gl.activeTexture(gl.TEXTURE0 + unit);
+        return gl.getParameter(gl.TEXTURE_BINDING_2D) as WebGLTexture | null;
+      });
       gl.activeTexture(prevActiveTex);
       const restoreHostState = (): void => {
-        gl.activeTexture(gl.TEXTURE0);
-        gl.bindTexture(gl.TEXTURE_2D, prevTex0);
+        prevTextures.forEach((texture, unit) => {
+          gl.activeTexture(gl.TEXTURE0 + unit);
+          gl.bindTexture(gl.TEXTURE_2D, texture);
+        });
         gl.activeTexture(prevActiveTex);
         gl.useProgram(prevProgram);
         if (wasBlend) gl.enable(gl.BLEND);
@@ -153,7 +160,10 @@ export function createWebGl2Runner(
         throw new Error('createComputeRunner: gl.createFramebuffer failed');
       }
       const vp = gl.getParameter(gl.VIEWPORT) as Int32Array;
+      const guard = guarded ? gl.createTexture() : null;
       try {
+        if (guarded && !guard)
+          throw new Error('createComputeRunner: gl.createTexture (_fp64) failed');
         gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
         gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, outTex, 0);
         const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
@@ -171,6 +181,7 @@ export function createWebGl2Runner(
         gl.bindTexture(gl.TEXTURE_2D, dataTex);
         if (samplerLoc) gl.uniform1i(samplerLoc, 0);
         if (dispatchLoc) gl.uniform4uiv(dispatchLoc, new Uint32Array([n, wOut, 0, 0]));
+        if (guard) bindGuard(gl, program, 1, guard);
 
         gl.drawArrays(gl.TRIANGLES, 0, 3);
 
@@ -183,6 +194,7 @@ export function createWebGl2Runner(
         gl.viewport(vp[0]!, vp[1]!, vp[2]!, vp[3]!);
         gl.deleteFramebuffer(fbo);
         gl.deleteTexture(outTex);
+        if (guard) gl.deleteTexture(guard);
         restoreHostState();
       }
     },

@@ -1,5 +1,5 @@
 import type { Expr, FuncDecl, Stmt, StructDecl } from '../ir/nodes.js';
-import { f32T, f64T, u32T, type ShaderType } from '../ir/types.js';
+import { f32T, f64T, u32T, vec2fT, type ShaderType } from '../ir/types.js';
 import { mapChildren } from '../ir/visit.js';
 import { collectLocals } from './opt/expr-utils.js';
 import { typeLayout, wgslLayout } from '../reflect/layout.js';
@@ -218,21 +218,18 @@ class Words {
       args: [lit(root), w],
     });
     switch (t.kind) {
-      case 'f64': {
-        const widen = (w: Expr): Expr => ({
+      case 'f64':
+        return {
           op: 'call',
           type: f64T,
-          fn: 'f64',
-          args: [{ op: 'call', type: f32T, fn: 'bitcastF32', args: [lane(w)] }],
-        });
-        return {
-          op: 'binop',
-          type: f64T,
-          bop: '+',
-          a: widen(word),
-          b: widen(add(word, lit(loStep))),
+          fn: 'f64FromParts',
+          args: [word, add(word, lit(loStep))].map((w): Expr => ({
+            op: 'call',
+            type: f32T,
+            fn: 'bitcastF32',
+            args: [lane(w)],
+          })),
         };
-      }
       case 'vec64': {
         const plane = this.stride({ kind: 'vec', n: t.n, elem: 'f32' });
         return {
@@ -357,24 +354,10 @@ class Words {
     });
     switch (t.kind) {
       case 'f64': {
-        const hi: Expr = { op: 'call', type: f32T, fn: 'f32', args: [v] };
-        const hiBits = bits(hi, 'f32');
-        const roundedHi: Expr = { op: 'call', type: f32T, fn: 'bitcastF32', args: [hiBits] };
-        const lo: Expr = {
-          op: 'call',
-          type: f32T,
-          fn: 'f32',
-          args: [
-            {
-              op: 'binop',
-              type: f64T,
-              bop: '-',
-              a: v,
-              b: { op: 'call', type: f64T, fn: 'f64', args: [roundedHi] },
-            },
-          ],
-        };
-        return [store(word, hiBits), store(add(word, lit(loStep)), bits(lo, 'f32'))];
+        const pair: Expr = { op: 'call', type: vec2fT, fn: 'f64Parts', args: [v] };
+        const part = (field: string): Expr =>
+          bits({ op: 'member', type: f32T, base: pair, field }, 'f32');
+        return [store(word, part('x')), store(add(word, lit(loStep)), part('y'))];
       }
       case 'vec64': {
         const plane = this.stride({ kind: 'vec', n: t.n, elem: 'f32' });

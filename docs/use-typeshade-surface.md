@@ -8332,6 +8332,7 @@ A fragment entry has one location input of a name (`TS8010`), since a value betw
 A bare uniform of a WebGL2 pass program has a block type named `_PhU_` and its name. A name with a leading underscore gives a block name that GLSL can spell: `_x` gives `ts_PhU_x`.
 The host reads that name from the program.
 A module-owned `uniform<P>` binding `a` is spelled on GLSL as the struct `P`, declared once with the other structs of the stage, and one std140 block that has no instance name and holds the binding: `layout(std140) uniform a_block_ { P a; };`. The block is named `<binding>_block_`, or a fresh spelling when that name is taken, in the sorted order of the authored binding names, and one name serves both stages. Two bindings of one struct then declare two blocks, and the body of a function still reads `a.k`. `reflect()` and the manifest carry the block name as `glslBlock` (Proposal 0178). A host-owned `std140-block` binding keeps `layout(std140) uniform <Struct> { … } <name>;`, since the host names that block, and its `glslBlock` is the struct name.
+A uniform that is a vector or a matrix of doubles is held like a `uniform<P>`, because the lowering makes its type a struct (§39): `declare const eye: uniform<vec2f64>` is `layout(std140) uniform eye_block_ { DF64Vec2 eye; };`, so a function can take `eye` whole and a program can hold two such uniforms.
 
 ```ts
 "use typeshade";
@@ -10442,8 +10443,14 @@ like any other: each double is two `f32`s in the buffers (§39), the runtime spl
 and binds the module's `_fp64` guard, and an `f64` reduction folds by the same 256-wide tree with
 the emulation's own add, min and max. Its `min` and `max` start from the largest finite `f32`,
 the emulation's range. The CPU tier computes each double as JavaScript does, so the two tiers
-agree to the emulation's precision, about 2^-44, not bit for bit. The WebGL2 tier does not read
-or write 8-byte `f64` array elements. A read of `.length` alone uses the supplied element count.
+agree to the emulation's precision, about 2^-44, not bit for bit.
+
+The WebGL2 tier runs a loop that computes with doubles too (Rule 11.8). It reads an `array<f64>`,
+an array of double vectors and a struct that holds doubles from a data texture of their words. It
+takes a parameter that is an `f64`, or a vector of them, as its high and its low word, and it binds
+the guard on a texture unit of its own. A loop that writes an `array<f64>` is not supported yet on
+the WebGL2 tier, and the call goes on to the CPU tier. A read of `.length` alone uses the supplied
+element count.
 
 **The flavor of the emulated double.** The owner of a call picks which lowering of `f64` it runs
 (§39): `createDevice({ fp64Flavor })` for a device, which `dev.fp64Flavor` reports, and
@@ -10867,9 +10874,10 @@ requestAnimationFrame(frame);
   and rebuilds device-specific drawing resources.
 - **When a tier cannot draw it.** The WebGL2 tier does not support a storage binding in a draw
   yet (OD-11), so an entry that reads a storage buffer draws on WebGPU or the CPU. A scalar,
-  vector or supported matrix uniform uses a private WebGL2 block;
+  vector or supported matrix uniform, a double or a vector of them, and a sized list of vectors,
+  matrices or structs use a private WebGL2 block;
   the host still supplies the same number or tuple. Two-row uniform matrices remain refused,
-  and a list of lists, an f64 list or another GLSL backend shortfall leaves the WebGL2 tier out. A texture has no CPU tier.
+  and a list of lists or another GLSL backend shortfall leaves the WebGL2 tier out. A texture has no CPU tier.
   When the canvas's tier cannot draw the entry,
   the draw is refused with a `TypeError` that names why.
 

@@ -1,4 +1,5 @@
 import { type Builtin, type CpuValue, cloneValue, isArr, zeroLike } from './values.js';
+import { splitF64 } from '../fp64/df64-lib/split.js';
 import { PUSHED_BUILTINS, pushOnto } from '../pushed-index.js';
 import { maxNum, minNum } from '../scalar-arith.js';
 import { matDeterminant, matTranspose } from './matrix.js';
@@ -119,10 +120,7 @@ export const nonMathBuiltins: Record<string, Builtin> = {
   f64: (x) => Number(x),
   f64Guard: () => 1,
   f64FromParts: (hi, lo) => (hi as number) + (lo as number),
-  f64Parts: (x) => {
-    const hi = Math.fround(x as number);
-    return [hi, Math.fround((x as number) - hi)];
-  },
+  f64Parts: (x) => splitF64(x as number),
   i32: (x) => Math.trunc(x as number) | 0,
   u32: (x) => Math.trunc(x as number) >>> 0,
   bitcastVec2U32: map1(f32BitsAsU32),

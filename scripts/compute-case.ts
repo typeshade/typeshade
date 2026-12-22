@@ -37,6 +37,12 @@
 // them across a storage barrier. Its f32 check magnifies the low word, so losing it cannot
 // hide within a relative comparison tolerance. Both GL tiers must run it (#1021).
 //
+// `doubleState` keeps a matrix of doubles and an infinite double in locals across a storage
+// barrier, and moves a vector of doubles by a uniform of doubles read as a whole. The pass program
+// carries each lane as the high and the low word of its value, and an infinity has the low word 0:
+// a low word of -inf would turn it into a NaN, and the quotient it is read through into a NaN too.
+// Its last store leaves a finite value, since the page cannot compare two infinities.
+//
 // `PROGRAM_CASES` are entries the call layer cannot call at all: they reach a texture that has
 // no host value there (#204), so the page dispatches each through the program runtime alone, on
 // WebGPU and on its WebGL2 tier, from the manifest `packModule` writes, and holds WebGL2 to
@@ -92,6 +98,25 @@ declare const checks: storage<array<f32>, "read_write">;
   const v = triples[i].zyx;
   pairs[i] = vec2f64(v.x, v.z);
   checks[i * 2 + 1] = f32((scalar[i] - f64(1.)) * f64(134217728.));
+}
+`,
+  doubleState: `"use typeshade";
+declare const by: uniform<vec2f64>;
+declare const kept: storage<array<f64>, "read_write">;
+declare const out: storage<array<f32>, "read_write">;
+@compute([4]) export function main(li: builtin<"local_invocation_index">): void {
+  const x = f64(f32(li + 1)) + f64(f32(li + 3)) / 1073741824.;
+  const turn = mat2<f64>(x, x + 1., -x, x * 2.);
+  const past = x * 1e38 * 1e38;
+  const at = vec2f64(x, -x) + by;
+  kept[li] = past;
+  storageBarrier();
+  const seen = turn * vec2f64(2., 1.);
+  out[li * 4] = f32((seen.x - f64(f32(li + 1))) * 1073741824.);
+  out[li * 4 + 1] = f32((seen.y - f64(f32(li * 4 + 6))) * 1073741824.);
+  out[li * 4 + 2] = f32(1. / past) + f32(1. / kept[li]) + 1.;
+  out[li * 4 + 3] = f32((at - by).x) - f32((at - by).y);
+  kept[li] = x;
 }
 `,
   textured: `"use typeshade";
@@ -198,6 +223,7 @@ export const ON_WEBGL2: readonly (keyof typeof COMPUTE_CASES)[] = [
   'butterfly',
   'across',
   'doubleStorage',
+  'doubleState',
   'emulationNames',
 ];
 

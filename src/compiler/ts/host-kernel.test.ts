@@ -890,7 +890,7 @@ export function axpy(a: f32, xs: array<f32>, ys: array<f32>, out: array<f32>) {
     const glsl = emitGlslModule(loop!.module, 'fragment');
     expect(glsl).toContain('_ret = floatBitsToUint(');
     expect(glsl).toContain('discard;');
-    expect(glsl).toContain('uniform sampler2D xs;');
+    expect(glsl).toContain('uniform highp sampler2D xs;');
   });
 
   it.each([

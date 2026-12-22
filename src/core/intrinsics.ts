@@ -1085,7 +1085,7 @@ export const INTRINSIC_BINDING_REFS: Readonly<Record<string, readonly string[]>>
 export const INTRINSIC_HELPERS: Readonly<
   Record<string, { readonly fn: string; readonly def: string }>
 > = {
-  storageFetchF32: { fn: '_sfetch', def: storageFetchDef('float', 'sampler2D', '_sfetch') },
+  storageFetchF32: { fn: '_sfetch', def: storageFetchDef('float', 'highp sampler2D', '_sfetch') },
   storageFetchU32: { fn: '_sfetchU', def: storageFetchDef('uint', 'usampler2D', '_sfetchU') },
   storageFetchI32: { fn: '_sfetchI', def: storageFetchDef('int', 'isampler2D', '_sfetchI') },
 };

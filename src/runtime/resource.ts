@@ -1,5 +1,6 @@
 import type { ClassLayouts } from '../core/class-layouts.js';
 import type { Layout, LayoutNumber } from '../core/host-entry.js';
+import { putDouble } from '../core/fp64/host-words.js';
 import { describe, pack } from '../core/host-entry.js';
 import { handleOf, kernelQueue, makeResident, type ZeroedElement } from '../core/resident.js';
 import { resourceProbes } from '../core/resource-probe.js';
@@ -176,14 +177,9 @@ class Leaf {
 
   #put(view: Typed, i: number, x: number): boolean {
     if (this.#t === 'f64') {
-      const hi = Math.fround(x);
-      const lo = Math.fround(x - hi);
       const j = this.#l.k === 'v' ? i : 2 * i;
       const k = this.#l.k === 'v' ? ((this.#l as { lo?: number }).lo ?? 0) / 4 + i : j + 1;
-      if (Object.is(view[j], hi) && Object.is(view[k], lo)) return false;
-      view[j] = hi;
-      view[k] = lo;
-      return true;
+      return putDouble(view, j, k, x);
     }
     const j = this.#index(i);
     if (Object.is(view[j], x)) return false;

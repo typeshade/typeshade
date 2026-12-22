@@ -1,6 +1,7 @@
 /** Split a JavaScript double into the high and low f32 pair an {@link f64T} value carries on
  *  the GPU. `hi` is `Math.fround(x)` and `lo` is `Math.fround(x - hi)`, so `hi + lo`
- *  reconstructs `x` to about 48 significand bits.
+ *  reconstructs `x` to about 48 significand bits. An infinity, a NaN and a double past the f32
+ *  range have the low part 0: `splitF64(1e39)` is `[Infinity, 0]`.
  *
  *  This is the host side of the packing. An f64 uniform field or vertex attribute occupies one
  *  plain `vec2<f32>` slot, size 8 and align 8, and the host writes `splitF64(value)` into it.
@@ -26,6 +27,8 @@
  */
 export function splitF64(x: number): [hi: number, lo: number] {
   const hi = Math.fround(x);
-  const lo = Math.fround(x - hi);
-  return [hi, lo];
+  return [hi, lowWordOf(x, hi)];
 }
+
+export const lowWordOf = (x: number, hi: number): number =>
+  Number.isFinite(hi) ? Math.fround(x - hi) : 0;

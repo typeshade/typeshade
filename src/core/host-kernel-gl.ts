@@ -12,6 +12,8 @@
 
 import { packed, type EntryBinding, type Layout } from './host-entry.js';
 import { GL_DISPATCH, GL_START } from './gl-host-uniforms.js';
+import { splitF64 } from './fp64/df64-lib/split.js';
+import { bindGuard } from './gl-compute/fp64-guard.js';
 import { kernelState } from './gl-default-state.js';
 import { glslOf, loadGlsl, type GlText } from './gl-source.js';
 import type {
@@ -28,6 +30,7 @@ export interface KernelGlLoop {
   /** The array the loop writes at `i`, and its element's scalar. */
   readonly out: string;
   readonly outScalar: 'f32' | 'i32' | 'u32';
+  readonly guard?: true;
   /** Each array the loop reads: its parameter, the sampler the program names it, and its layout. */
   readonly reads: readonly {
     readonly param: string;
@@ -43,6 +46,7 @@ export interface KernelGlLoop {
     readonly n: number;
     /** An array parameter's checked element count, supplied under its authored name. */
     readonly lengthOf?: string;
+    readonly word?: 'high' | 'low';
   }[];
 }
 
@@ -148,6 +152,9 @@ function lanesOf(
   return new Float32Array(bytes);
 }
 
+const wordsOf = (xs: number[], word: 'high' | 'low' | undefined): number[] =>
+  word === undefined ? xs : Array.from(xs, (x) => splitF64(x)[word === 'high' ? 0 : 1]);
+
 /** Run one loop over `n` iterations from `start` on WebGL2, writing its array in place. */
 export function onWebgl2(
   gl: WebGL2RenderingContext,
@@ -159,7 +166,7 @@ export function onWebgl2(
   n: number,
 ): void {
   if (n === 0) return;
-  kernelState(gl, loop.reads.length + 1);
+  kernelState(gl, loop.reads.length + (loop.guard === true ? 2 : 1));
   gl.bindVertexArray(null);
   const program = programOf(gl, loop);
   gl.useProgram(program);
@@ -174,10 +181,15 @@ export function onWebgl2(
     const at = gl.getUniformLocation(program, u.glsl);
     if (at === null) continue;
     const v = u.name === GL_START ? start : uniforms.get(u.lengthOf ?? u.name);
-    const xs = (u.n === 1 ? [v] : (v as readonly number[])) as number[];
+    const xs = wordsOf((u.n === 1 ? [v] : v) as number[], u.word);
     if (u.scalar === 'f32') gl[`uniform${u.n}fv` as 'uniform1fv'](at, xs);
     else if (u.scalar === 'i32') gl[`uniform${u.n}iv` as 'uniform1iv'](at, xs);
     else gl[`uniform${u.n}uiv` as 'uniform1uiv'](at, xs);
+  }
+  if (loop.guard === true) {
+    const guard = gl.createTexture()!;
+    textures.push(guard);
+    bindGuard(gl, program, loop.reads.length + 1, guard);
   }
   // The target: one texel per iteration, holding what the array holds there.
   const w = Math.min(n, MAX_W);
