@@ -7,11 +7,11 @@ export const ERRORS_AND_PIPELINE_LAYOUT_ROWS: readonly Row[] = [
     name: '`GPUDeviceLostInfo.reason`',
     covers: ['GPUDeviceLostInfo.reason'],
     evidence:
-      'src/runtime/runtime.ts#SubmitResult|Runtime.info; src/core/host-entry.ts#GpuDevice.lost; src/runtime/runtime.ts#checkDeviceLimits',
+      'src/runtime/runtime.ts#SubmitResult; src/runtime/device/types.ts#Device.info; src/core/host-entry.ts#GpuDevice.lost; src/runtime/device/request.ts#checkCapabilities',
     webgpu: andGap(
       raw(
-        'Runtime.device',
-        'the host reads the loss record through rt.device.lost; the call layer ignores its value (src/core/host-entry.ts#GpuDevice.lost)',
+        'Device.native',
+        'the host reads the loss record through device.native.lost; the call layer ignores its value (src/core/host-entry.ts#GpuDevice.lost)',
       ),
       8,
       'no typed surface reports the loss reason to the host; the call layer requests a new device once one is lost (src/runtime/runtime.ts:769)',
@@ -27,11 +27,11 @@ export const ERRORS_AND_PIPELINE_LAYOUT_ROWS: readonly Row[] = [
     name: '`GPUDeviceLostInfo.message`',
     covers: ['GPUDeviceLostInfo.message'],
     evidence:
-      'src/runtime/runtime.ts#SubmitResult|Runtime.info; src/core/host-entry.ts#GpuDevice.lost',
+      'src/runtime/runtime.ts#SubmitResult; src/runtime/device/types.ts#Device.info; src/core/host-entry.ts#GpuDevice.lost',
     webgpu: andGap(
       raw(
-        'Runtime.device',
-        'the host reads the loss record through rt.device.lost; the call layer ignores its value (src/core/host-entry.ts#GpuDevice.lost)',
+        'Device.native',
+        'the host reads the loss record through device.native.lost; the call layer ignores its value (src/core/host-entry.ts#GpuDevice.lost)',
       ),
       8,
       'no typed surface reports the loss record to the host',
@@ -84,8 +84,8 @@ export const ERRORS_AND_PIPELINE_LAYOUT_ROWS: readonly Row[] = [
     evidence: 'src/runtime/runtime.ts#RuntimeImpl.submit',
     webgpu: andGap(
       raw(
-        'Runtime.device',
-        'the host reads this scope through rt.device.popErrorScope(); the runtime reads only the validation scope (src/runtime/runtime.ts:453)',
+        'Device.native',
+        'the host reads this scope through device.native.popErrorScope(); the runtime reads only the validation scope (src/runtime/runtime.ts:453)',
       ),
       8,
       'no typed surface reports this error to the host',
@@ -105,8 +105,8 @@ export const ERRORS_AND_PIPELINE_LAYOUT_ROWS: readonly Row[] = [
     evidence: 'src/runtime/runtime.ts#RuntimeImpl.submit',
     webgpu: andGap(
       raw(
-        'Runtime.device',
-        'the host reads this scope through rt.device.popErrorScope(); the runtime reads only the validation scope (src/runtime/runtime.ts:453)',
+        'Device.native',
+        'the host reads this scope through device.native.popErrorScope(); the runtime reads only the validation scope (src/runtime/runtime.ts:453)',
       ),
       8,
       'no typed surface reports this error to the host',
