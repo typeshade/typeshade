@@ -29,7 +29,7 @@ export function displayLine(view: ProgramView, subject: Subject): DisplayLine | 
     case 'variable':
     case 'property':
     case 'accessor':
-      return plain(valueLine(view, subject, word), word);
+      return { ...valueLine(view, subject, word), word };
     case 'function':
     case 'method':
     case 'constructor':
