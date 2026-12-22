@@ -3,6 +3,7 @@ import { stageOf } from '../../ir/index.js';
 import { mapChildren, mapStmtExpr } from '../../ir/visit.js';
 import { namesInModule } from '../../passes/fresh-names.js';
 import { bodyHasRaw } from '../../passes/opt/expr-utils.js';
+import { autoVars } from '../../passes/opt/index.js';
 import { freshSpelling } from '../../passes/variable-names.js';
 import { plannedNames, type SpellingPlan } from '../../spelling-plan.js';
 
@@ -87,7 +88,8 @@ function moduleObjectNames(m: ModuleDecl): Set<string> {
   );
 }
 
-export function freeModuleObjectNames(m: ModuleDecl, plan: SpellingPlan): ModuleDecl {
+export function freeModuleObjectNames(authored: ModuleDecl, plan: SpellingPlan): ModuleDecl {
+  const m = autoVars(authored);
   const objects = moduleObjectNames(m);
   const taken = new Set([...namesInModule(m), ...plannedNames(plan.glsl)]);
   let renamed = false;
@@ -106,5 +108,5 @@ export function freeModuleObjectNames(m: ModuleDecl, plan: SpellingPlan): Module
       return free;
     });
   });
-  return renamed ? { ...m, funcs } : m;
+  return renamed ? { ...m, funcs } : authored;
 }

@@ -114,6 +114,36 @@ describe('a builder module on GLSL ES 3.00 (issue 2628)', () => {
     expect(value[0]).toBe(26);
   });
 
+  it('keeps the assignments of a plain const in the function that renames and in another', () => {
+    const h = fn('h', { gain: f32T }, f32T, (p) => {
+      const s = p.gain.mul(1);
+      Loop(40, () => {
+        s.assign(s.mul(1.5).add(1));
+        If(s.gt(100), () => {
+          Return(s);
+        });
+      });
+      return s;
+    });
+    const other = entry(() => {
+      const c = vec4(1, 2, 3, 4);
+      c.x.assign(f32(5));
+      c.y.assign(c.x.add(1));
+      return h(f32(3)).add(c.x.mul(1000)).add(c.y.mul(10000));
+    });
+    const m = module({ uses: [gain], funcs: [h, other] });
+    let lowered: ModuleDecl | undefined;
+    const capture: EmitPlugin = {
+      name: 'capture',
+      transformIR: (x) => (lowered = x),
+    };
+    emitGlslModule(m, 'fragment', { plugins: [capture] });
+    const values = [m, lowered!].map(
+      (x) => (compileModule(x, { precision: 'f32' }).fns['fs_main']!() as number[])[0],
+    );
+    expect(values).toEqual([65126.14453125, 65126.14453125]);
+  });
+
   it('frees the name of a field of a loose host block', () => {
     const cam = hostBlock(
       'Cam',
