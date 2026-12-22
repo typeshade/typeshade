@@ -50,6 +50,8 @@ const memory = (i: number): Memory => ({
   picked: [0, 0, 0],
 });
 
+const BUILT = 'let s: Short = { a: [1., 2., 3., 4.], k: 0. };';
+
 const program = (body: string): string =>
   `${DECLARATIONS}@compute([1, 1, 1]) export function k(): void {\n  let i = at[0];\n  ${body}\n}\n`;
 
@@ -183,6 +185,35 @@ describe('a read at an index out of range is the last element (Rule 1.3, change 
     const body =
       'picked[0] = xs[i] + 1.; picked[1] = vs[i].y + items[i].v.z + 2.; picked[2] = f32(atomicLoad(counts[i])) + 3.;';
     for (const i of [0, 5, -1]) everyRun(body, i, [1, 2, 3], 0);
+  });
+
+  it.each([
+    ['a local copy of the list', 'let a = src[0].a;', 'a'],
+    ['a list assigned whole', 'let a: array<f32, 4> = [1., 2., 3., 4.]; a = src[0].a;', 'a'],
+    ['a struct built around the list', 'let s: Short = { a: src[0].a, k: 0. };', 's.a'],
+    ['a field that a call replaces', `${BUILT} refill(s);`, 's.a'],
+    ['a field that a method replaces', `${BUILT} s.reset();`, 's.a'],
+  ])('reads the last element of a short host list through %s', (_, setup, list) => {
+    const source = `"use typeshade";
+class Short { a: array<f32, 4>; k: f32; reset(): void { this.a = src[0].a; } }
+declare const src: storage<array<Short>>;
+declare const picked: storage<array<f32>, "read_write">;
+function refill(q: Short): void { q.a = src[0].a; }
+@compute([1, 1, 1]) export function k(): void {
+  ${setup}
+  for (let j = 0; j < 4; j++) { picked[j] = ${list}[j]; }
+  picked[4] = ${list}[3];
+}
+`;
+    for (const level of LEVELS)
+      for (const make of [compileModule, compileModuleJs]) {
+        const cpu = make(moduleOf(source, level));
+        const picked = [0, 0, 0, 0, 0];
+        cpu.setBinding('src', [{ a: [5, 6], k: 0 }] as never);
+        cpu.setBinding('picked', picked);
+        cpu.dispatch('k', 1);
+        expect(picked).toEqual([5, 6, 6, 6, 6]);
+      }
   });
 
   it('gives a vec2 of the example of #2485 its last component', () => {
