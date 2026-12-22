@@ -63,6 +63,22 @@ const cases = [
     '2',
   ],
   [
+    'instance method',
+    run('class C { value<T>(x: T): T { return x; } }', 'new C().value<f32, i32>(1.)'),
+    'new C().value<f32, i32>(1.)',
+    'C.value',
+    '1',
+    '2',
+  ],
+  [
+    'static method',
+    run('class C { static value<T>(x: T): T { return x; } }', 'C.value<f32, i32>(1.)'),
+    'C.value<f32, i32>(1.)',
+    'C.value',
+    '1',
+    '2',
+  ],
+  [
     'commented type list',
     run(id, 'id< /* first */ f32, /* second */ i32 >(1.)'),
     'id< /* first */ f32, /* second */ i32 >(1.)',
@@ -141,24 +157,6 @@ describe('generic type-argument arity is merged only with its compiler refusal',
       { code: 'TS8019', message: '"plain" expects 1 argument(s), got 0.' },
     ]);
     expect(editor.map((d) => d.code)).toEqual(['TS8019', 2558]);
-  });
-
-  it.each([
-    [
-      'instance method',
-      'class C { value<T>(x: T): T { return x; } }',
-      'new C().value<f32, i32>(1.)',
-    ],
-    [
-      'static method',
-      'class C { static value<T>(x: T): T { return x; } }',
-      'C.value<f32, i32>(1.)',
-    ],
-  ])('keeps TS2558 beside the distinct %s type mismatch', (_name, declaration, call) => {
-    const { compiler, editor } = both(run(declaration!, call!));
-    expect(compiler.diagnostics.map((d) => d.code)).toEqual(['TS8003']);
-    expect(editor.map((d) => d.code)).toEqual(['TS8003', 2558]);
-    expect(editor[0]?.message).toBe('Argument 1 of "C.value" type mismatch.');
   });
 
   it('keeps TS2558 beside an uninstantiated class refusal', () => {
