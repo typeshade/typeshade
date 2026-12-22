@@ -4,6 +4,7 @@ import { eachExpr, eachStmtExpr } from '../../../core/ir/visit.js';
 import { eachOperand } from '../../../core/passes/access.js';
 import {
   callWrites,
+  moduleNamesWrittenBy,
   fnReads,
   fnWrites,
   type FnReads,
@@ -36,15 +37,28 @@ function boundNames(loop: ForStmt, counter: string, reads: FnReads): BoundNames 
   return { spelled, readByFunctions };
 }
 
-function namesFunctionsWriteIn(body: readonly Stmt[], writes: FnWrites): ReadonlySet<string> {
-  const names = new Set<string>();
+interface WrittenNames {
+  readonly byFunctions: ReadonlySet<string>;
+  readonly ofTheModule: ReadonlySet<string>;
+}
+
+function namesWrittenIn(
+  body: readonly Stmt[],
+  writes: FnWrites,
+  params: ReadonlySet<string>,
+): WrittenNames {
+  const byFunctions = new Set<string>();
+  const byAnything = new Set<string>();
+  collectMutatedRoots(body, byAnything, writes);
+  const ofTheModule = new Set([...byAnything].filter((name) => !params.has(name)));
   const visit = (e: Expr): void =>
     eachExpr(e, (x) => {
-      if (x.op === 'call' && writes.has(x.fn))
-        for (const name of callWrites(x, writes)) names.add(name);
+      if (x.op !== 'call' || !writes.has(x.fn)) return;
+      for (const name of callWrites(x, writes)) byFunctions.add(name);
+      for (const name of moduleNamesWrittenBy(x.fn, writes)) ofTheModule.add(name);
     });
   for (const st of body) eachStmtExpr(st, visit);
-  return names;
+  return { byFunctions, ofTheModule };
 }
 
 const moduleOf = (funcs: readonly FuncDecl[]): ModuleDecl => ({
@@ -58,20 +72,20 @@ export function openLoopsWhoseBoundACallWrites(funcs: readonly FuncDecl[]): void
   const m = moduleOf(funcs);
   const writes = fnWrites(m);
   const reads = fnReads(m);
-  const settle = (st: Stmt): void => {
-    if (st.s === 'for' && st.counted !== undefined) {
-      const everyTrip: Stmt[] = [{ s: 'call', expr: st.cond }, ...st.body];
-      const { spelled, readByFunctions } = boundNames(st, st.counted.name, reads);
-      const byFunctions = namesFunctionsWriteIn(everyTrip, writes);
-      const byAnything = new Set<string>();
-      collectMutatedRoots(everyTrip, byAnything, writes);
-      if (
-        [...spelled].some((name) => byFunctions.has(name)) ||
-        [...readByFunctions].some((name) => byAnything.has(name))
-      )
-        delete (st as { counted?: ForStmt['counted'] }).counted;
-    }
-    eachStmtExpr(st, () => {}, settle);
-  };
-  for (const f of funcs) f.body.forEach(settle);
+  for (const f of funcs) {
+    const params = new Set(f.params.map((p) => p.name));
+    const settle = (st: Stmt): void => {
+      if (st.s === 'for' && st.counted !== undefined) {
+        const everyTrip: Stmt[] = [{ s: 'call', expr: st.cond }, ...st.body];
+        const { spelled, readByFunctions } = boundNames(st, st.counted.name, reads);
+        const { byFunctions, ofTheModule } = namesWrittenIn(everyTrip, writes, params);
+        const written =
+          [...spelled].some((name) => byFunctions.has(name)) ||
+          [...readByFunctions].some((name) => ofTheModule.has(name));
+        if (written) delete (st as { counted?: ForStmt['counted'] }).counted;
+      }
+      eachStmtExpr(st, () => {}, settle);
+    };
+    f.body.forEach(settle);
+  }
 }

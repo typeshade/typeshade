@@ -68,6 +68,15 @@ describe('a loop whose bound a call writes is not counted (Rule 7.5)', () => {
     expect(countersOf(bothTake(source).result.module)).toEqual([]);
   });
 
+  it('a write of an array parameter that hides the name a function in the bound reads is another name', () => {
+    const { result } = bothTake(`"use typeshade";
+const M: i32 = 4;
+function lim(): i32 { return M * 2; }
+export function k(M: f32[], v: f32): void { for (let i: i32 = 0; i < lim(); i++) { M[i] = v; } }
+`);
+    expect(countersOf(result.module)).toEqual(['i']);
+  });
+
   it('a call that writes another name leaves the loop counted', () => {
     const source = loop('let n = 4; let m = 0; const h = (): void => { m += 1; };', 'h();', 'n');
     expect(countersOf(bothTake(source).result.module)).toEqual(['j']);
@@ -152,7 +161,7 @@ export function rows(out: f32[], n: i32): void {
     'it is an open loop, a while or a for that is not counted, whose trip count is known only ' +
     'when it ends. A counted for loop runs on the GPU.';
   const HEADER =
-    'a call in its header, on line 4, writes "c". Make that call before the loop or in its body.';
+    'its header, on line 4, calls a function that writes "c". Make that call before the loop.';
 
   it.each([
     ['condition', 'let c = n; const lim = (): i32 => { c += 1; return n; };', '0', 'lim()', OPEN],
