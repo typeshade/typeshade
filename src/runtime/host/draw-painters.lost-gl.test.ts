@@ -77,7 +77,28 @@ describe('a call-layer draw on a WebGL2 context that is lost and restored (#2718
     await draw();
   });
 
-  it('gives the error of its pass to the caller', async () => {
+  it('draws with new objects when the loss and the restore fall between prepare and paint', async () => {
+    const { fake, draw } = setup();
+    const before = await draw();
+    const painter = webgl2Painter(fake.gl);
+    await painter.prepare(ENTRY, CPU);
+    fake.lose();
+    fake.restore();
+    const start = fake.calls.length;
+    await painter.paint(ENTRY, CPU, FRAME);
+    const used = fake.calls.slice(start).filter((c) => /^useProgram\(program/.test(c));
+    expect(new Set(used).size).toBe(1);
+    expect(used[0]).not.toBe(before);
+  });
+
+  it('refuses the draw when the context is lost inside the pass', async () => {
+    const fake = fakeGl({ returns: { drawArraysInstanced: () => fake.lose() } });
+    const painter = webgl2Painter(fake.gl);
+    await painter.prepare(ENTRY, CPU);
+    await expect((async () => painter.paint(ENTRY, CPU, FRAME))()).rejects.toThrow(LOST);
+  });
+
+  it('gives the error of its pass to the caller, and the state back to the host, with no copy to the canvas (#2743)', async () => {
     const fake = fakeGl({
       returns: {
         drawArraysInstanced: () => {
@@ -90,5 +111,13 @@ describe('a call-layer draw on a WebGL2 context that is lost and restored (#2718
     await expect((async () => painter.paint(ENTRY, CPU, FRAME))()).rejects.toThrow(
       'the pass failed',
     );
+    expect(fake.of('blitFramebuffer')).toEqual([]);
+    expect(fake.calls.slice(-4).map((c) => c.split('(')[0])).toEqual([
+      'viewport',
+      'depthRange',
+      'blendColor',
+      'bindFramebuffer',
+    ]);
+    expect(fake.calls.at(-1)).toBe('bindFramebuffer(FRAMEBUFFER,null)');
   });
 });

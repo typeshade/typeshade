@@ -16,6 +16,7 @@ import type { RuntimeImpl } from '../runtime.js';
 import type { GlRuntimeImpl } from '../gl.js';
 import { CallBuffer, type ProgramImpl, type RenderPipeline } from '../program.js';
 import { slotOf } from '../../core/host-pack-binding.js';
+import { refuseLostContext } from '../../core/gl-lost-context.js';
 import type { FragmentEntry } from '../../core/fragment-entry.js';
 import { loadGlsl } from '../../core/gl-source.js';
 import type { Texture } from '../resources.js';
@@ -268,17 +269,22 @@ function webgl2PainterOn(gl: WebGL2RenderingContext, rt: GlRuntimeImpl): Painter
 export function webgl2Painter(gl: WebGL2RenderingContext): Painter {
   let runtime: GlRuntimeImpl | undefined;
   let painter: Painter | undefined;
+  const prepare: Painter['prepare'] = async (e, cpu) => {
+    const rt = await glRuntimeOf(gl, `${e.name}()`);
+    if (rt !== runtime) {
+      runtime = rt;
+      painter = webgl2PainterOn(gl, rt);
+    }
+    await painter!.prepare(e, cpu);
+  };
   return {
     tier: 'webgl2',
-    async prepare(e, cpu) {
-      const rt = await glRuntimeOf(gl, `${e.name}()`);
-      if (rt !== runtime) {
-        runtime = rt;
-        painter = webgl2PainterOn(gl, rt);
-      }
-      await painter!.prepare(e, cpu);
+    prepare,
+    async paint(e, cpu, f) {
+      await prepare(e, cpu);
+      await painter!.paint(e, cpu, f);
+      refuseLostContext(gl, `${e.name}()`);
     },
-    paint: (e, cpu, f) => painter!.paint(e, cpu, f),
   };
 }
 

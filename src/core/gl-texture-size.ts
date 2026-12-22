@@ -1,6 +1,7 @@
+import { refuseLostContext } from './gl-lost-context.js';
 import type { WebGL2RenderingContext } from './gl-types.js';
 
-type SizedGl = Pick<WebGL2RenderingContext, 'getParameter' | 'MAX_TEXTURE_SIZE'>;
+type SizedGl = Pick<WebGL2RenderingContext, 'getParameter' | 'MAX_TEXTURE_SIZE' | 'isContextLost'>;
 
 // Why: 2048 is the least MAX_TEXTURE_SIZE that WebGL2 permits, so such a side fits every context.
 export const DATA_WIDTH = 2048;
@@ -15,6 +16,7 @@ export function dataTextureSize(gl: SizedGl, elements: number, what: string): Da
   const w = Math.min(count, DATA_WIDTH);
   const h = Math.ceil(count / w);
   if (h <= DATA_WIDTH) return { w, h };
+  refuseLostContext(gl, what);
   const most = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number;
   if (h <= most) return { w, h };
   if (count <= most * most) return { w: most, h: Math.ceil(count / most) };
@@ -25,6 +27,7 @@ export function dataTextureSize(gl: SizedGl, elements: number, what: string): Da
 
 export function checkTextureSize(gl: SizedGl, w: number, h: number, what: string): void {
   if (w <= DATA_WIDTH && h <= DATA_WIDTH) return;
+  refuseLostContext(gl, what);
   const most = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number;
   if (w > most || h > most)
     throw new TypeError(

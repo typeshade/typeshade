@@ -1,7 +1,7 @@
 import { createComputeRunner } from '../src/compute.js';
 import { kernelOf } from '../src/core/compute/runner-webgl2-contract-fixtures.js';
 import { configure } from '../src/runtime/host/runtime.js';
-import { createDevice, type Pack } from '../src/runtime.js';
+import { createDevice, type Device, type Pack, type RenderPipeline } from '../src/runtime.js';
 import type { HostLimitsReport } from './host-limits-cases.js';
 
 export interface HostLimitsModule {
@@ -38,6 +38,42 @@ function lossOf(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext) {
   };
 }
 
+function stoppedContext() {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 4;
+  let lost = (): void => undefined;
+  canvas.addEventListener('webglcontextlost', (event) => {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    lost();
+  });
+  const gl = canvas.getContext('webgl2', { antialias: false }) as WebGL2RenderingContext;
+  const loss = lossOf(canvas, gl);
+  const loseAndRestore = async (): Promise<void> => {
+    const event = new Promise<void>((resolve) => (lost = resolve));
+    void loss.lose();
+    await event;
+    await loss.restore();
+  };
+  return { canvas, gl, loseAndRestore };
+}
+
+function loseInside(
+  { canvas, gl }: { canvas: HTMLCanvasElement; gl: WebGL2RenderingContext },
+  method: 'drawArrays' | 'drawArraysInstanced',
+): Promise<unknown> {
+  const loss = lossOf(canvas, gl);
+  return new Promise((resolve) => {
+    Object.defineProperty(gl, method, {
+      configurable: true,
+      value: () => {
+        Reflect.deleteProperty(gl, method);
+        resolve(loss.lose());
+      },
+    });
+  });
+}
+
 function pixel(gl: WebGL2RenderingContext): string {
   const error = gl.getError();
   const bytes = new Uint8Array(4);
@@ -69,6 +105,17 @@ async function draws(shade: HostLimitsModule, results: Record<string, string>): 
   await event;
   await secondLoss.restore();
   results['draw: that canvas after the restore'] = await draw(200, second);
+
+  const stopped = stoppedContext();
+  await draw(210, stopped);
+  await stopped.loseAndRestore();
+  results['draw: after a loss whose event the host stopped'] = await draw(220, stopped);
+
+  const inside = contextOf();
+  await draw(230, inside);
+  const event3 = loseInside(inside, 'drawArraysInstanced');
+  results['draw: the context is lost inside the draw'] = await draw(240, inside);
+  await event3;
 }
 
 const sized = (e: unknown, limit: string): string =>
@@ -105,9 +152,56 @@ async function runners(results: Record<string, string>): Promise<void> {
   await event;
   await loss.restore();
   results['runner: after the restore'] = await run(5000);
+  const inside = loseInside({ canvas, gl }, 'drawArrays');
+  results['runner: the context is lost inside the run'] = await run(5000);
+  await inside;
+  await loss.restore();
   const most = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number;
   results['runner: 2048 columns of MAX_TEXTURE_SIZE rows'] = await run(2048 * most);
   results['runner: one element more'] = await run(2048 * most + 1);
+}
+
+async function stoppedDevice(): Promise<string> {
+  const { gl, loseAndRestore } = stoppedContext();
+  const device = await createDevice({ device: gl });
+  await loseAndRestore();
+  try {
+    device.frame();
+  } catch (e) {
+    return text(e).includes('a lost Device stays lost') ? 'refused as lost' : text(e);
+  }
+  return 'not refused';
+}
+
+async function refusedInPass(
+  tail: RenderPipeline<{ xs: unknown; last: number }>,
+  device: Device,
+  gl: WebGL2RenderingContext,
+): Promise<string> {
+  const xs = device.array(new Float32Array(2048 * 2048 + 1));
+  const frame = device.frame();
+  const getParameter = gl.getParameter.bind(gl);
+  gl.clearColor(1 / 255, 2 / 255, 3 / 255, 1);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  let refused = 'not refused';
+  gl.getParameter = (name: number) => (name === gl.MAX_TEXTURE_SIZE ? 2048 : getParameter(name));
+  try {
+    frame.pass({ color: [{ target: gl, clear: [0, 0, 0, 1] }] }, (pass) => {
+      pass.setScissorRect(0, 0, 1, 1);
+      pass.draw(tail, { xs, last: 0 }, { count: 3 });
+    });
+    await frame.submit();
+  } catch (e) {
+    refused = sized(e, '(MAX_TEXTURE_SIZE is 2048)');
+  } finally {
+    Reflect.deleteProperty(gl, 'getParameter');
+  }
+  const bound = gl.getParameter(gl.FRAMEBUFFER_BINDING) === null ? 'the host' : 'the runtime';
+  const error = gl.getError();
+  gl.clearColor(9 / 255, 8 / 255, 7 / 255, 1);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  return `${refused}, GL error ${String(error)}, the framebuffer of ${bound}, the canvas ${pixel(gl).split(',')[0]!}`;
 }
 
 async function devices(shade: HostLimitsModule, results: Record<string, string>): Promise<void> {
@@ -129,6 +223,8 @@ async function devices(shade: HostLimitsModule, results: Record<string, string>)
   results['device: a storage buffer past 2048 columns'] = await frame
     .submit()
     .then(() => pixel(gl), text);
+  results['device: a refused storage buffer'] = await refusedInPass(tail as never, device, gl);
+  results['device: after a loss whose event the host stopped'] = await stoppedDevice();
   let refused = 'not refused';
   try {
     device.texture({ size: [most + 1, 1], format: 'rgba8unorm' });

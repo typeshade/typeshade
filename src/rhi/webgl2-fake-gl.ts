@@ -84,6 +84,7 @@ export function fakeGl(options: FakeGlOptions = {}): FakeGl {
     },
     getShaderParameter: () => true,
     getProgramParameter: () => true,
+    isSync: (made) => host['isProgram']!(made),
     isProgram: (p) =>
       !lost && Number(/\d+$/.exec((p as { __name: string }).__name)![0]) >= firstValid,
     getUniformBlockIndex: () => 0,

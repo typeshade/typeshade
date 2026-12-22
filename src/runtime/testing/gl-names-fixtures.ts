@@ -13,16 +13,24 @@ import { allKindsModule } from '../../core/testing/all-kinds-module.js';
 const constant = (name: string): number =>
   name === 'INVALID_INDEX' ? 0xffffffff : 0x1000 + name.length;
 
-export function recordingGl(options: { minimum?: number; inactive?: string } = {}): {
+export function recordingGl(
+  options: {
+    minimum?: number;
+    inactive?: string;
+    isProgram?: () => boolean;
+    getParameter?: () => number;
+  } = {},
+): {
   gl: WebGL2RenderingContext;
   calls: [string, unknown[]][];
 } {
   const calls: [string, unknown[]][] = [];
   const answers: Record<string, (...a: unknown[]) => unknown> = {
     getShaderParameter: () => true,
+    isSync: () => true,
     getProgramParameter: () => true,
-    isProgram: () => true,
-    getParameter: () => 8,
+    isProgram: options.isProgram ?? (() => true),
+    getParameter: options.getParameter ?? (() => 8),
     getError: () => constant('NO_ERROR'),
     checkFramebufferStatus: () => constant('FRAMEBUFFER_COMPLETE'),
     getUniformBlockIndex: (_p, name) => (name === options.inactive ? 0xffffffff : 0),

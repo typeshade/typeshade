@@ -51,11 +51,12 @@ describe('createComputeRunner webgl2 tier: lifetime', () => {
     await r.run(new Float32Array([1]));
     s.lose();
     const draws = s.named('drawArrays').length;
-    const error = await attempt(async () => r.run(new Float32Array([1])));
-    expect(String(error)).toBe(
+    const error = await r.run(new Float32Array([1])).then(String, String);
+    expect(error).toBe(
       'TypeError: createComputeRunner: the WebGL2 context is lost. Call preventDefault() in a "webglcontextlost" listener of its canvas, and call again after "webglcontextrestored".',
     );
     expect(s.named('drawArrays')).toHaveLength(draws);
+    expect(String(await runnerOn(s).then(String, String))).toBe(error);
     s.restore();
     await r.run(new Float32Array([1]));
     await r.run(new Float32Array([1]));

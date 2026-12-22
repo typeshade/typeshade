@@ -7,8 +7,10 @@ afterEach(() => {
   vi.resetModules();
 });
 
-function fakeGl(refuses: string[] = []): { gl: unknown; programs: () => number } {
+function fakeGl(refuses: string[] = []): { gl: unknown; programs: () => number; lose: () => void } {
   let programs = 0;
+  let valid = 0;
+  let lost = false;
   const sources = new Map<unknown, string>();
   const gl = {
     createShader: () => ({}),
@@ -20,9 +22,14 @@ function fakeGl(refuses: string[] = []): { gl: unknown; programs: () => number }
     attachShader: () => undefined,
     linkProgram: () => undefined,
     getProgramParameter: () => true,
-    isProgram: () => true,
+    isProgram: (p: { id: number }) => p.id >= valid,
+    isContextLost: () => lost,
   };
-  return { gl, programs: () => programs };
+  const lose = (): void => {
+    valid = programs;
+    lost = true;
+  };
+  return { gl, programs: () => programs, lose };
 }
 
 async function tierFitOn(gl: unknown) {
@@ -31,7 +38,7 @@ async function tierFitOn(gl: unknown) {
     'OffscreenCanvas',
     class {
       getContext(): unknown {
-        return gl;
+        return typeof gl === 'function' ? (gl as () => unknown)() : gl;
       }
     },
   );
@@ -54,6 +61,19 @@ describe('the WebGL2 programs of a call', () => {
     expect(programs()).toBe(2);
     expect(await fit()).toMatchObject({ tier: 'webgl2' });
     expect(programs()).toBe(2);
+  });
+
+  it('are compiled again on another context when the browser took the first one (#2718)', async () => {
+    const first = fakeGl();
+    const second = fakeGl();
+    let current = first.gl;
+    const fit = await tierFitOn(() => current);
+    expect(await fit()).toMatchObject({ tier: 'webgl2', gl: first.gl });
+    first.lose();
+    current = second.gl;
+    expect(await fit()).toMatchObject({ tier: 'webgl2', gl: second.gl });
+    expect(await fit()).toMatchObject({ tier: 'webgl2', gl: second.gl });
+    expect([first.programs(), second.programs()]).toEqual([2, 2]);
   });
 
   it('refuse the tier with the message of WebGL2 when one of them is refused', async () => {

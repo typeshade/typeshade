@@ -13,7 +13,8 @@ import type {
   WebGLTexture,
 } from '../../gl-types.js';
 
-const INPUT = 'createComputeRunner: the input';
+const WHO = 'createComputeRunner';
+const INPUT = `${WHO}: the input`;
 
 const FULLSCREEN_VS = `#version 300 es
 void main() {
@@ -97,6 +98,7 @@ export function createWebGl2Runner(
   const dataFormat: GlslDataTexture =
     (read && glslDataTextureOf(read.type, new Map(m.structs.map((s) => [s.name, s])))) ?? 'r32f';
   const build = () => {
+    refuseLostContext(gl, WHO);
     const program = compileGlProgram(gl, FULLSCREEN_VS, fragment);
     const dataTex = gl.createTexture();
     if (!dataTex) throw new Error('createComputeRunner: gl.createTexture failed');
@@ -111,12 +113,12 @@ export function createWebGl2Runner(
   let disposed = false;
 
   return {
-    run(input: Float32Array, invocations?: number): Promise<Uint32Array> {
+    async run(input: Float32Array, invocations?: number): Promise<Uint32Array> {
       if (disposed) throw new Error('createComputeRunner: runner has been disposed');
       const n = invocations ?? input.length;
-      if (n === 0) return Promise.resolve(new Uint32Array(0));
-      refuseLostContext(gl, 'createComputeRunner');
-      const { w: wOut, h: hOut } = dataTextureSize(gl, n, 'createComputeRunner: the result');
+      if (n === 0) return new Uint32Array(0);
+      refuseLostContext(gl, WHO);
+      const { w: wOut, h: hOut } = dataTextureSize(gl, n, `${WHO}: the result`);
       dataTextureSize(gl, input.length, INPUT);
       if (!gl.isProgram(built.program)) built = build();
       const { program, dataTex, samplerLoc, dispatchLoc } = built;
@@ -164,6 +166,7 @@ export function createWebGl2Runner(
         throw new Error('createComputeRunner: gl.createFramebuffer failed');
       }
       const vp = gl.getParameter(gl.VIEWPORT) as Int32Array;
+      refuseLostContext(gl, WHO);
       try {
         gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
         gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, outTex, 0);
@@ -188,7 +191,8 @@ export function createWebGl2Runner(
         gl.readBuffer(gl.COLOR_ATTACHMENT0);
         const grid = new Uint32Array(wOut * hOut);
         gl.readPixels(0, 0, wOut, hOut, gl.RED_INTEGER, gl.UNSIGNED_INT, grid);
-        return Promise.resolve(grid.slice(0, n));
+        refuseLostContext(gl, WHO);
+        return grid.slice(0, n);
       } finally {
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
         gl.viewport(vp[0]!, vp[1]!, vp[2]!, vp[3]!);
@@ -200,6 +204,7 @@ export function createWebGl2Runner(
     dispose(): void {
       if (disposed) return;
       disposed = true;
+      if (!gl.isProgram(built.program)) return;
       gl.deleteProgram(built.program);
       gl.deleteTexture(built.dataTex);
     },

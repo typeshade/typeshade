@@ -1,3 +1,4 @@
+import { keptContext } from '../../core/gl-lost-context.js';
 import { hostContexts } from '../../core/gl-default-state.js';
 import type { CallRequest, GpuDevice } from '../../core/host-entry.js';
 import { inBuild, type Tier } from '../../core/tiers.js';
@@ -18,8 +19,9 @@ export function hostGl(gl: WebGL2RenderingContext): HostGl {
   hostContexts.add(gl);
   const target = (gl as { canvas?: unknown }).canvas as Partial<EventTarget> | null | undefined;
   let gone = false;
+  const kept = keptContext(gl);
   let stop = (): void => undefined;
-  const isLost = (): boolean => (gone ||= gl.isContextLost?.() === true);
+  const isLost = (): boolean => (gone ||= gl.isContextLost?.() === true || !kept());
   const lost: DeviceLost = new Promise((resolve) => {
     const onLost = (): void => {
       gone = true;
