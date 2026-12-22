@@ -1,6 +1,6 @@
 import type ts from 'typescript';
 import type { Expr } from '../../../../core/ir/nodes.js';
-import { refuseTwoReadings, twoReadingsOf } from '../../abstract-const.js';
+import { elementTwoReadingsOf, refuseTwoReadings, twoReadingsOf } from '../../abstract-const.js';
 import type { LoweringScope } from '../../context.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { TS_CODES } from '../../codes.js';
@@ -24,10 +24,10 @@ export function refuseSearchReadings(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
-  const elements = twoReadingsOf(site.receiver);
+  const elements = elementTwoReadingsOf(site.receiver);
   if (elements !== undefined) {
     const what =
-      elements.unproven === true
+      elements.unproven === true || typeKey(site.value.type) === 'i32'
         ? `The compiler cannot prove that the u32 bits and the TypeScript value of the elements ` +
           `of "${site.recvText}" agree`
         : `An element of "${site.recvText}" is ${String(elements.u32)} on its u32 bits and ` +
