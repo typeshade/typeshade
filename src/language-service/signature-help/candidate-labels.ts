@@ -94,9 +94,18 @@ function parameterOf(view: ProgramView, symbol: Symbol, enclosing: Node): Candid
   const optional =
     declaration?.questionToken !== undefined || declaration?.initializer !== undefined;
   const symbolType = checker.getTypeOfSymbol(symbol);
-  const shown = optional ? checker.getNonNullableType(symbolType) : symbolType;
+  const present = optional ? checker.getNonNullableType(symbolType) : symbolType;
+  const declaredType =
+    declaration?.type === undefined ? undefined : checker.getTypeFromTypeNode(declaration.type);
+  const declaredIsShown =
+    declaredType !== undefined &&
+    (declaredType.id === present.id ||
+      (optional && checker.getNonNullableType(declaredType).id === present.id));
+  const shown = declaredIsShown ? declaredType : present;
   const shownText =
-    declaration?.type !== undefined && checker.getTypeFromTypeNode(declaration.type).id === shown.id
+    declaredIsShown &&
+    declaration?.type !== undefined &&
+    declaration.getSourceFile().fileName === enclosing.getSourceFile().fileName
       ? writtenText(view, declaration.type)
       : typeText(view, shown, enclosing);
   return {

@@ -2703,18 +2703,6 @@
     "cause": "TypeScript 5.6 treated the keyword `this` as a name: prepareRename answered the keyword with the class name as placeholder, and rename replaced every `this` with the new name, which writes invalid code. The 7.1 service refuses a keyword (rename/rename.ts, prepareRename takes identifiers only)"
   },
   {
-    "source": "fixture/imported-symbol-hover/FILES",
-    "feature": "signatureHelp",
-    "at": "10:11 ca",
-    "cause": "5.6 printed the imported type qualified by its namespace import (`lib.Cell`); 7.1 typeToString prints `Cell`, and TypeFormatFlags.UseFullyQualifiedType does not restore it"
-  },
-  {
-    "source": "fixture/imported-symbol-hover/FILES",
-    "feature": "signatureHelp",
-    "at": "10:15 cb",
-    "cause": "5.6 printed the imported type qualified by its namespace import (`lib.Cell`); 7.1 typeToString prints `Cell`, and TypeFormatFlags.UseFullyQualifiedType does not restore it"
-  },
-  {
     "source": "fixture/program-refusal-location/ACCEPTS",
     "feature": "references",
     "at": "1:16 from",
