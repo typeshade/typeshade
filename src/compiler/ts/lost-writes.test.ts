@@ -1,16 +1,25 @@
 import { describe, expect, it } from 'bun:test';
+import ts from 'typescript';
+import type { FuncDecl } from '../../core/ir/nodes.js';
+import { voidT } from '../../core/ir/types.js';
+import type { TsCompilerDiagnostic } from './diagnostic.js';
+import { warnLostWrites } from './lost-writes.js';
 import { bothHalves, bothTake } from '../../testing/both-halves.js';
 
 const message = (
   written: string,
   writer: string,
-  binding: string,
+  binding: string | undefined,
   kind = 'a top-level let',
+  reader = 'fs',
 ): string =>
   `${written} is written in ${writer}, which no entry calls, and an entry reads it: ${kind} is ` +
-  `per invocation, so the write never reaches fs or a later call. Pass the value from the host ` +
-  `instead: declare const ${written.slice(written.lastIndexOf('.') + 1)}: ${binding}, and give ` +
-  `it at the call.`;
+  `per invocation, so the write never reaches ${reader} or a later call. Pass the value from the ` +
+  `host instead: ` +
+  (binding === undefined
+    ? 'declare it as a uniform or storage binding and give it at the call.'
+    : `declare const ${written.slice(written.lastIndexOf('.') + 1).replace('#', '')}: ` +
+      `${binding}, and give it at the call.`);
 
 const program = (body: string): string => `"use typeshade";\n${body}\n`;
 
@@ -105,13 +114,155 @@ export function set() { b.x = true; }
     );
   });
 
-  it('suggests a spelling that both halves take', () => {
-    bothTake(
-      program(`declare const time: uniform<f32>;
-declare const a: storage<array<f32, 4>>;
-declare const b: uniform<vec3u>;
-@fragment export function fs(): vec4 { return vec4(sin(time), a[0], f32(b.x), 1.); }`),
+  it('drops the # of a private static field in the suggestion', () => {
+    warnsBoth(
+      program(`class C {
+  static #n: f32 = 0;
+  static bump(): void { C.#n += 1; }
+  static read(): f32 { return C.#n; }
+}
+@fragment export function fs(): vec4 { return vec4(C.read()); }`),
+      [message('C.#n', 'C.bump', 'uniform<f32>', 'a static field')],
+      ['C.#n += 1'],
     );
+  });
+
+  it('suggests no declaration when the name is a reserved word', () => {
+    warnsBoth(
+      program(`class C {
+  static #default: f32 = 0;
+  static bump(): void { C.#default += 1; }
+  static read(): f32 { return C.#default; }
+}
+@fragment export function fs(): vec4 { return vec4(C.read()); }`),
+      [message('C.#default', 'C.bump', undefined, 'a static field')],
+      ['C.#default += 1'],
+    );
+  });
+});
+
+const decls = `interface S { a: f32; b: vec3 }
+interface Flag { ok: bool }
+interface List { a: array<f32, 4> }
+interface Held { list: List; n: f32 }
+interface Two { m: mat2x2<f32> }
+interface Lanes { a: f32; b: vec3 }
+interface U { u: vec2u }`;
+
+const s = '{ a: 0., b: vec3(0.) }';
+const two = '{ m: mat2x2f(0., 0., 0., 0.) }';
+const zeros = '[0., 0., 0., 0.]';
+
+const suggestions: readonly [string, string, string, string, string | undefined][] = [
+  ['a number', 'f32', '1.', 'f32(v)', 'uniform<f32>'],
+  ['a bool', 'bool', 'true', 'f32(v)', 'uniform<u32>'],
+  ['a bool vector', 'vec3b', 'vec3b(true)', 'f32(v.x)', 'uniform<vec3u>'],
+  [
+    'a square matrix',
+    'mat3x3<f32>',
+    'mat3x3f(0.,0.,0.,0.,0.,0.,0.,0.,0.)',
+    'v[0].x',
+    'uniform<mat3x3>',
+  ],
+  ['a two-row matrix', 'mat2x2<f32>', 'mat2x2f(0., 0., 0., 0.)', 'v[0].x', undefined],
+  ['an array', 'array<f32, 2>', '[0., 0.]', 'f32(v[0])', 'storage<array<f32, 2>>'],
+  ['an array of bool', 'array<bool, 2>', '[false, false]', 'f32(v[0])', undefined],
+  [
+    'an array of two-row matrices',
+    'array<mat2x2<f32>, 1>',
+    '[mat2x2f(0., 0., 0., 0.)]',
+    'v[0][0].x',
+    undefined,
+  ],
+  ['an array of f64', 'array<f64, 1>', '[1.]', 'f32(v[0])', undefined],
+  ['a struct', 'S', s, 'v.a', 'uniform<S>'],
+  ['a struct with a bool', 'Flag', '{ ok: false }', 'f32(v.ok)', undefined],
+  ['an array of them', 'array<Flag, 1>', '[{ ok: false }]', 'f32(v[0].ok)', undefined],
+  ['a struct with a two-row matrix', 'Two', two, 'v.m[0].x', undefined],
+  ['a struct with an array', 'List', `{ a: ${zeros} }`, 'v.a[0]', undefined],
+  ['a struct that nests an array', 'Held', `{ list: { a: ${zeros} }, n: 0. }`, 'v.n', undefined],
+  [
+    'an array of structs',
+    'array<Lanes, 1>',
+    '[{ a: 0., b: vec3(0.) }]',
+    'v[0].a',
+    'storage<array<Lanes, 1>>',
+  ],
+  [
+    'an array of structs with a u32 vector',
+    'array<U, 1>',
+    '[{ u: vec2u(0) }]',
+    'f32(v[0].u.x)',
+    undefined,
+  ],
+  ['an anonymous struct', '{ a: f32 }', '{ a: 0. }', 'v.a', undefined],
+];
+
+describe('TS8082 suggests only a declaration that both halves take', () => {
+  it.each(suggestions)('for %s', (_, type, init, read, binding) => {
+    const reads = `@fragment export function fs(): vec4 { return vec4(${read}); }`;
+    const warned = `${decls}
+let v: ${type} = ${init};
+export function set() { v = v; }
+${reads}`;
+    warnsBoth(program(warned), [message('v', 'set', binding)], ['v = v']);
+    if (binding !== undefined)
+      bothTake(program(`${decls}\ndeclare const v: ${binding};\n${reads}`));
+  });
+});
+
+const fill = `for (let i = 0; i < a.length; i++) { a[i] = scale; }`;
+const readsScale = `@fragment export function fs(): vec4 { return vec4(scale); }`;
+
+describe('TS8082 counts a kernel function as an entry', () => {
+  it('stays silent when a kernel writes the variable it reads and a fragment reads', () => {
+    bothTake(
+      program(`let scale: f32 = 1;
+export function k(a: array<f32>) { scale = 2.; ${fill} }
+${readsScale}`),
+    );
+  });
+
+  it('warns a host write of a variable that only a kernel reads, and names the kernel', () => {
+    const sentence = message('scale', 'setScale', 'uniform<f32>', 'a top-level let', 'k');
+    warnsBoth(
+      program(`let scale: f32 = 1;
+export function setScale(v: f32) { scale = v; }
+export function k(a: array<f32>) { ${fill} }`),
+      [sentence],
+      ['scale = v'],
+    );
+    warnsBoth(
+      program(`let scale: f32 = 1;
+export function setScale(v: f32) { scale = v; }
+export function k(a: array<f32>) { a.forEach((x, i) => { a[i] = x * scale; }); }`),
+      [sentence],
+      ['scale = v'],
+    );
+  });
+});
+
+describe('warnLostWrites', () => {
+  it('skips a callee that is not among the functions', () => {
+    const type = { kind: 'scalar', scalar: 'f32' } as const;
+    const missing: FuncDecl = { name: 'g', params: [], ret: voidT, body: [] };
+    const entry: FuncDecl = {
+      name: 'fs',
+      stage: 'fragment',
+      params: [],
+      ret: voidT,
+      body: [{ s: 'call', expr: { op: 'call', type: voidT, fn: 'g', declRef: missing, args: [] } }],
+    };
+    const diagnostics: TsCompilerDiagnostic[] = [];
+    warnLostWrites(
+      [entry],
+      [{ name: 't', type, space: 'private' }],
+      new Map(),
+      new Map(),
+      ts.createSourceFile('a.shade.ts', '', ts.ScriptTarget.Latest, true),
+      diagnostics,
+    );
+    expect(diagnostics).toEqual([]);
   });
 });
 

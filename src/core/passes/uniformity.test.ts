@@ -59,7 +59,11 @@ const editorSays = (source: string): string[] => {
   // The decorated form is this file's on purpose (`@diagnostic` beside a stage decorator), and
   // its TS8028 warnings are asserted once, below; every other row is compared whole.
   return withoutDecoratedForm(service.getDiagnostics('a.shade.ts'))
-    .filter((d) => d.code !== TS_CODES.MODULE_VAR_WRITE_LOST)
+    .filter(
+      (d) =>
+        d.code !== TS_CODES.MODULE_VAR_WRITE_LOST ||
+        !d.message.startsWith('held is written in hold,'),
+    )
     .map((d) => `${String(d.code)} ${d.message}`);
 };
 

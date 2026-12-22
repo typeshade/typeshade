@@ -1,6 +1,13 @@
 // Implements: Rule 8.3 (docs/language-design.md; traced in reqs/).
 import ts from 'typescript';
-import type { BindingDecl, Expr, FuncDecl, ModuleVarDecl, Stmt } from '../../core/ir/nodes.js';
+import type {
+  BindingDecl,
+  Expr,
+  FuncDecl,
+  ModuleVarDecl,
+  Stmt,
+  StructDecl,
+} from '../../core/ir/nodes.js';
 import { eachExpr, eachStmtExpr } from '../../core/ir/visit.js';
 import { collectLocals } from '../../core/passes/opt/expr-utils.js';
 import {
@@ -244,6 +251,7 @@ export function checkEntryStageUses(
   funcs: readonly FuncDecl[],
   vars: readonly ModuleVarDecl[],
   bindings: readonly BindingDecl[],
+  structs: readonly { readonly decl: StructDecl }[],
   nodes: ReadonlyMap<string, ts.NamedDeclaration>,
   sourceFile: ts.SourceFile,
   diagnostics: TsCompilerDiagnostic[],
@@ -251,5 +259,6 @@ export function checkEntryStageUses(
   checkFragmentOnlyOps(funcs, nodes, sourceFile, diagnostics);
   checkVertexReadsWritten(funcs, bindings, nodes, sourceFile, diagnostics);
   checkComputeOnlyUses(funcs, vars, nodes, sourceFile, diagnostics);
-  warnLostWrites(funcs, vars, nodes, sourceFile, diagnostics);
+  const byName = new Map(structs.map((s) => [s.decl.name, s.decl]));
+  warnLostWrites(funcs, vars, byName, nodes, sourceFile, diagnostics);
 }

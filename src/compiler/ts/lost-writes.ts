@@ -1,9 +1,17 @@
 import ts from 'typescript';
-import type { Expr, FuncDecl, ModuleVarDecl, Stmt } from '../../core/ir/nodes.js';
+import type {
+  BindingDecl,
+  Expr,
+  FuncDecl,
+  ModuleVarDecl,
+  Stmt,
+  StructDecl,
+} from '../../core/ir/nodes.js';
 import { eachExpr, eachStmtExpr } from '../../core/ir/visit.js';
 import { atomicWriteRoot, fnWrites } from '../../core/passes/effects.js';
 import { collectLocals } from '../../core/passes/opt/expr-utils.js';
 import type { SourceSpan } from '../../core/ir/span.js';
+import { checkHostShareable } from './bindings/host-shareable.js';
 import { emittedMemberName } from './class-names/member-names.js';
 import { staticFieldDeclarations } from './class-names/static-fields.js';
 import { TS_CODES } from './codes.js';
@@ -33,18 +41,70 @@ export const lostWriteMessage = (
   writer: string,
   entry: string,
   kind: 'let' | 'static',
-  binding: string,
+  binding: string | undefined,
 ): string =>
   `${written} is written in ${writer}, which no entry calls, and an entry reads it: ` +
   `${kind === 'let' ? 'a top-level let' : 'a static field'} is per invocation, so the write never ` +
   `reaches ${entry} or a later call. Pass the value from the host instead: ` +
-  `declare const ${written.slice(written.lastIndexOf('.') + 1)}: ${binding}, ` +
-  `and give it at the call.`;
+  (binding === undefined
+    ? 'declare it as a uniform or storage binding and give it at the call.'
+    : `declare const ${binding}, and give it at the call.`);
 
-function hostBinding(type: ShaderType): string {
-  const written = authorTypeText(type);
-  const host = written === 'bool' ? 'u32' : written.replace(/^vec([234])b$/, 'vec$1u');
-  return `${type.kind === 'array' ? 'storage' : 'uniform'}<${host}>`;
+type Structs = ReadonlyMap<string, StructDecl>;
+
+const isLane = (t: ShaderType): boolean =>
+  (t.kind === 'scalar' && ['f32', 'i32', 'u32'].includes(t.scalar)) ||
+  (t.kind === 'vec' && ['f32', 'i32', 'u32'].includes(t.elem));
+
+const isStorageElement = (t: ShaderType, structs: Structs): boolean =>
+  isLane(t) ||
+  (t.kind === 'struct' &&
+    structs
+      .get(t.name)
+      ?.fields.every(
+        (f) => isLane(f.type) && (f.type.kind === 'scalar' || f.type.elem === 'f32'),
+      ) === true);
+
+const isArrayFree = (t: ShaderType, structs: Structs): boolean =>
+  t.kind !== 'array' &&
+  (t.kind !== 'struct' ||
+    structs.get(t.name)?.fields.every((f) => isArrayFree(f.type, structs)) === true);
+
+function hostDeclaration(
+  written: string,
+  type: ShaderType,
+  structs: Structs,
+  sourceFile: ts.SourceFile,
+  node: ts.Node,
+): string | undefined {
+  const name = written.slice(written.lastIndexOf('.') + 1).replace(/^#/, '');
+  const author = authorTypeText(type);
+  const spelled = author.replace(/^bool$/, 'u32').replace(/^vec([234])b$/, 'vec$1u');
+  if (/[|{]|=>/.test(spelled) || isReservedWord(name)) return undefined;
+  if (type.kind === 'array') {
+    const taken = type.sizeOverride === undefined && isStorageElement(type.elem, structs);
+    return taken ? `${name}: storage<${spelled}>` : undefined;
+  }
+  if (!isArrayFree(type, structs)) return undefined;
+  const refused: TsCompilerDiagnostic[] = [];
+  if (spelled === author)
+    checkHostShareable(
+      { name, type, space: 'uniform' } as BindingDecl,
+      structs,
+      sourceFile,
+      node,
+      refused,
+    );
+  return refused.length === 0 ? `${name}: uniform<${spelled}>` : undefined;
+}
+
+function isReservedWord(name: string): boolean {
+  const kind = ts.identifierToKeywordKind(ts.factory.createIdentifier(name));
+  return (
+    kind !== undefined &&
+    kind >= ts.SyntaxKind.FirstReservedWord &&
+    kind <= ts.SyntaxKind.LastFutureReservedWord
+  );
 }
 
 function usesOf(
@@ -127,13 +187,14 @@ const withoutSemicolon = (sourceFile: ts.SourceFile, span: SourceSpan | undefine
 export function warnLostWrites(
   funcs: readonly FuncDecl[],
   vars: readonly ModuleVarDecl[],
+  structs: Structs,
   nodes: ReadonlyMap<string, ts.NamedDeclaration>,
   sourceFile: ts.SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): void {
   const perInvocation = new Map(vars.filter((v) => v.space === 'private').map((v) => [v.name, v]));
   const entries = funcs
-    .filter((f) => f.stage !== undefined)
+    .filter((f) => f.stage !== undefined || f.kernel === true)
     .sort((a, b) => (nodes.get(a.name)?.pos ?? 0) - (nodes.get(b.name)?.pos ?? 0));
   if (perInvocation.size === 0 || entries.length === 0) return;
   if (diagnostics.some((d) => d.category === 'error')) return;
@@ -143,7 +204,9 @@ export function warnLostWrites(
     funcs: reachedFrom(entry, uses),
   }));
   const reachedWrites = new Set(
-    reached.flatMap((r) => [...r.funcs].flatMap((f) => uses.get(f)!.writes.map((w) => w.variable))),
+    reached.flatMap((r) =>
+      [...r.funcs].flatMap((f) => (uses.get(f)?.writes ?? []).map((w) => w.variable)),
+    ),
   );
   const statics = new Map(
     [...staticFieldDeclarations(sourceFile).keys()].map((field) => {
@@ -153,10 +216,10 @@ export function warnLostWrites(
   );
   const seen = new Set<string>();
   for (const fn of funcs) {
-    for (const w of uses.get(fn)!.writes) {
+    for (const w of uses.get(fn)?.writes ?? []) {
       if (reachedWrites.has(w.variable)) continue;
       const reader = reached.find((r) =>
-        [...r.funcs].some((f) => uses.get(f)!.reads.has(w.variable)),
+        [...r.funcs].some((f) => uses.get(f)?.reads.has(w.variable) === true),
       );
       if (reader === undefined) continue;
       const decl = perInvocation.get(w.variable)!;
@@ -170,7 +233,13 @@ export function warnLostWrites(
           writerName(fn, nodes.get(fn.name)),
           reader.entry.name,
           field === undefined ? 'let' : 'static',
-          hostBinding(decl.type),
+          hostDeclaration(
+            field ?? moduleVarSourceName(decl),
+            decl.type,
+            structs,
+            sourceFile,
+            nodes.get(fn.name) ?? sourceFile,
+          ),
         ),
         TS_CODES.MODULE_VAR_WRITE_LOST,
         'warning',

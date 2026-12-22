@@ -1695,7 +1695,7 @@ export function lowerSourceFunctions(
     file,
   );
   sayInherited(inheritedSaid, funcs, new Set(classFns.map((cf) => cf.stub)), diagnostics);
-  checkEntryStageUses(funcs, vars, bindings, nodeByName, sourceFile, diagnostics);
+  checkEntryStageUses(funcs, vars, bindings, structs, nodeByName, sourceFile, diagnostics);
   checkDefiniteAssignment(sourceFile, diagnostics);
   const shownAs = new Map([
     ...writtenAs,

@@ -3405,7 +3405,8 @@ says `time is written in setTime, which no entry calls, and an entry reads it: a
 per invocation, so the write never reaches fs or a later call. Pass the value from the host
 instead: declare const time: uniform<f32>, and give it at the call.` A static field that code
 writes is such a variable too (§26). The warning does not apply to `workgroup<T>`, to a variable
-that no entry reads, or when an entry, or a function it calls, also writes the variable.
+that no entry reads, or when an entry, or a function it calls, also writes the variable. A kernel
+function (§65) counts as an entry here. A module with an error reports no `TS8082`.
 
 **What is refused.** A `let` with neither a type nor an initializer, a list without an array
 type, a resource type without `declare` (`let x: storage<array<f32>>` is a binding that lost
