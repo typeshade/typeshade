@@ -8,6 +8,7 @@ export interface SaidRefusal {
 
 const PLACE = {
   around: ', a variable of a function around it',
+  handed: ', a variable that a function handed to it uses',
   object: '',
   parameter: ', its parameter',
 } as const;

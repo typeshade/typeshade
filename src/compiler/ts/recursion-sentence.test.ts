@@ -63,6 +63,21 @@ describe('the refusal of a call cycle that writes names what the author wrote (i
       ),
     ],
     [
+      'a function of the module that is handed a function that writes',
+      says('"ap"', '"acc", a variable that a function handed to it uses'),
+      program(
+        'let acc = 0.;\nap((v) => { acc = acc + v; }, 2);\nreturn acc * x;',
+        'function ap(f: (v: f32) => void, n: i32): void { f(1.); if (n > 0) { ap(f, n - 1); } }',
+      ),
+    ],
+    [
+      'a method of an object literal',
+      says('"m"', '"this"'),
+      program(
+        'const o = { a: x, m(n: i32): f32 { this.a = this.a + 1.; if (n <= 0) { return this.a; } return this.m(n - 1); } };\nreturn o.m(2);',
+      ),
+    ],
+    [
       'a function of a namespace',
       says('"N.f"', '"p", its parameter'),
       program(

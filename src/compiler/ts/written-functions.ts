@@ -2,13 +2,14 @@ import type ts from 'typescript';
 import type { FuncDecl } from '../../core/ir/nodes.js';
 import { THIS_CAPTURE } from './context.js';
 import type { CaptureKey } from './file-functions.js';
+import { functionAround } from './lower/closures.js';
 import { capturedName } from './lower/local-functions/captures.js';
 import { classFunctionOf } from './lower/class-methods/model.js';
 import { writtenFunctionOf } from './namespaces.js';
 
 export interface WrittenParameter {
   readonly name: string;
-  readonly from: 'around' | 'object' | 'parameter';
+  readonly from: 'around' | 'handed' | 'object' | 'parameter';
 }
 
 export interface WrittenFunction {
@@ -20,6 +21,16 @@ const byFile = new WeakMap<ts.SourceFile, ReadonlyMap<string, WrittenFunction>>(
 
 const OBJECT: WrittenParameter = { name: 'this', from: 'object' };
 
+function isAround(variable: ts.Node, f: FuncDecl): boolean {
+  const owner = functionAround(variable);
+  return (
+    owner !== undefined &&
+    f.span !== undefined &&
+    owner.pos <= f.span.start &&
+    f.span.start + f.span.length <= owner.end
+  );
+}
+
 function parametersOf(f: FuncDecl, captured: readonly CaptureKey[]): WrittenParameter[] {
   const hasObject = classFunctionOf(f)?.receiver !== undefined;
   return f.params.map((p, i) => {
@@ -27,7 +38,7 @@ function parametersOf(f: FuncDecl, captured: readonly CaptureKey[]): WrittenPara
     if (key === THIS_CAPTURE || (hasObject && p.name === 'self_')) return OBJECT;
     return key === undefined
       ? { name: p.name, from: 'parameter' }
-      : { name: capturedName(key), from: 'around' };
+      : { name: capturedName(key), from: isAround(key, f) ? 'around' : 'handed' };
   });
 }
 
@@ -40,7 +51,7 @@ export function recordWrittenFunctions(
   for (const f of funcs) {
     if (f.span === undefined && f.nameSpan === undefined) continue;
     const name =
-      classFunctionOf(f)?.shown ??
+      classFunctionOf(f)?.shown.replace(/^ObjectLiteral_\d+\./, '') ??
       writtenFunctionOf(f) ??
       (f.nameSpan === undefined ? undefined : f.name);
     written.set(f.name, { name, params: parametersOf(f, captures.get(f.name) ?? []) });
