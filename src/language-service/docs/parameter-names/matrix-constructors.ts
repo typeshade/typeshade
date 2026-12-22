@@ -43,10 +43,10 @@ export const MATRIX_CONSTRUCTOR_NAMES: Readonly<Record<string, readonly string[]
   ],
   'mat2x3(mat2x3)': ['value'],
   'mat2x3(mat2x4)': ['value'],
-  'mat2x3(mat3x3)': ['value'],
+  'mat2x3(mat3x3 | mat3x3<f64>)': ['value'],
   'mat2x3(mat3x4)': ['value'],
   'mat2x3(mat4x3)': ['value'],
-  'mat2x3(mat4x4)': ['value'],
+  'mat2x3(mat4x4 | mat4x4<f64>)': ['value'],
   'mat2x3f(vec3, vec3)': ['column0', 'column1'],
   'mat2x3f(number, number, number, number, number, number)': [
     'c0r0',
@@ -58,10 +58,10 @@ export const MATRIX_CONSTRUCTOR_NAMES: Readonly<Record<string, readonly string[]
   ],
   'mat2x3f(mat2x3)': ['value'],
   'mat2x3f(mat2x4)': ['value'],
-  'mat2x3f(mat3x3)': ['value'],
+  'mat2x3f(mat3x3 | mat3x3<f64>)': ['value'],
   'mat2x3f(mat3x4)': ['value'],
   'mat2x3f(mat4x3)': ['value'],
-  'mat2x3f(mat4x4)': ['value'],
+  'mat2x3f(mat4x4 | mat4x4<f64>)': ['value'],
   'mat2x4(vec4, vec4)': ['column0', 'column1'],
   'mat2x4(number, number, number, number, number, number, number, number)': [
     'c0r0',
@@ -75,7 +75,7 @@ export const MATRIX_CONSTRUCTOR_NAMES: Readonly<Record<string, readonly string[]
   ],
   'mat2x4(mat2x4)': ['value'],
   'mat2x4(mat3x4)': ['value'],
-  'mat2x4(mat4x4)': ['value'],
+  'mat2x4(mat4x4 | mat4x4<f64>)': ['value'],
   'mat2x4f(vec4, vec4)': ['column0', 'column1'],
   'mat2x4f(number, number, number, number, number, number, number, number)': [
     'c0r0',
@@ -89,7 +89,7 @@ export const MATRIX_CONSTRUCTOR_NAMES: Readonly<Record<string, readonly string[]
   ],
   'mat2x4f(mat2x4)': ['value'],
   'mat2x4f(mat3x4)': ['value'],
-  'mat2x4f(mat4x4)': ['value'],
+  'mat2x4f(mat4x4 | mat4x4<f64>)': ['value'],
   'mat3x2(vec2, vec2, vec2)': ['column0', 'column1', 'column2'],
   'mat3x2(number, number, number, number, number, number)': [
     'c0r0',
@@ -100,11 +100,11 @@ export const MATRIX_CONSTRUCTOR_NAMES: Readonly<Record<string, readonly string[]
     'c2r1',
   ],
   'mat3x2(mat3x2)': ['value'],
-  'mat3x2(mat3x3)': ['value'],
+  'mat3x2(mat3x3 | mat3x3<f64>)': ['value'],
   'mat3x2(mat3x4)': ['value'],
   'mat3x2(mat4x2)': ['value'],
   'mat3x2(mat4x3)': ['value'],
-  'mat3x2(mat4x4)': ['value'],
+  'mat3x2(mat4x4 | mat4x4<f64>)': ['value'],
   'mat3x2f(vec2, vec2, vec2)': ['column0', 'column1', 'column2'],
   'mat3x2f(number, number, number, number, number, number)': [
     'c0r0',
@@ -115,11 +115,11 @@ export const MATRIX_CONSTRUCTOR_NAMES: Readonly<Record<string, readonly string[]
     'c2r1',
   ],
   'mat3x2f(mat3x2)': ['value'],
-  'mat3x2f(mat3x3)': ['value'],
+  'mat3x2f(mat3x3 | mat3x3<f64>)': ['value'],
   'mat3x2f(mat3x4)': ['value'],
   'mat3x2f(mat4x2)': ['value'],
   'mat3x2f(mat4x3)': ['value'],
-  'mat3x2f(mat4x4)': ['value'],
+  'mat3x2f(mat4x4 | mat4x4<f64>)': ['value'],
   'mat3x3(VecFor3<T>, VecFor3<T>, VecFor3<T>)': ['column0', 'column1', 'column2'],
   'mat3x3(number, number, number, number, number, number, number, number, number)': [
     'c0r0',
@@ -185,7 +185,7 @@ export const MATRIX_CONSTRUCTOR_NAMES: Readonly<Record<string, readonly string[]
       'c2r3',
     ],
   'mat3x4(mat3x4)': ['value'],
-  'mat3x4(mat4x4)': ['value'],
+  'mat3x4(mat4x4 | mat4x4<f64>)': ['value'],
   'mat3x4f(vec4, vec4, vec4)': ['column0', 'column1', 'column2'],
   'mat3x4f(number, number, number, number, number, number, number, number, number, number, number, number)':
     [
@@ -203,7 +203,7 @@ export const MATRIX_CONSTRUCTOR_NAMES: Readonly<Record<string, readonly string[]
       'c2r3',
     ],
   'mat3x4f(mat3x4)': ['value'],
-  'mat3x4f(mat4x4)': ['value'],
+  'mat3x4f(mat4x4 | mat4x4<f64>)': ['value'],
   'mat4x2(vec2, vec2, vec2, vec2)': ['column0', 'column1', 'column2', 'column3'],
   'mat4x2(number, number, number, number, number, number, number, number)': [
     'c0r0',
@@ -217,7 +217,7 @@ export const MATRIX_CONSTRUCTOR_NAMES: Readonly<Record<string, readonly string[]
   ],
   'mat4x2(mat4x2)': ['value'],
   'mat4x2(mat4x3)': ['value'],
-  'mat4x2(mat4x4)': ['value'],
+  'mat4x2(mat4x4 | mat4x4<f64>)': ['value'],
   'mat4x2f(vec2, vec2, vec2, vec2)': ['column0', 'column1', 'column2', 'column3'],
   'mat4x2f(number, number, number, number, number, number, number, number)': [
     'c0r0',
@@ -231,7 +231,7 @@ export const MATRIX_CONSTRUCTOR_NAMES: Readonly<Record<string, readonly string[]
   ],
   'mat4x2f(mat4x2)': ['value'],
   'mat4x2f(mat4x3)': ['value'],
-  'mat4x2f(mat4x4)': ['value'],
+  'mat4x2f(mat4x4 | mat4x4<f64>)': ['value'],
   'mat4x3(vec3, vec3, vec3, vec3)': ['column0', 'column1', 'column2', 'column3'],
   'mat4x3(number, number, number, number, number, number, number, number, number, number, number, number)':
     [
@@ -249,7 +249,7 @@ export const MATRIX_CONSTRUCTOR_NAMES: Readonly<Record<string, readonly string[]
       'c3r2',
     ],
   'mat4x3(mat4x3)': ['value'],
-  'mat4x3(mat4x4)': ['value'],
+  'mat4x3(mat4x4 | mat4x4<f64>)': ['value'],
   'mat4x3f(vec3, vec3, vec3, vec3)': ['column0', 'column1', 'column2', 'column3'],
   'mat4x3f(number, number, number, number, number, number, number, number, number, number, number, number)':
     [
@@ -267,7 +267,7 @@ export const MATRIX_CONSTRUCTOR_NAMES: Readonly<Record<string, readonly string[]
       'c3r2',
     ],
   'mat4x3f(mat4x3)': ['value'],
-  'mat4x3f(mat4x4)': ['value'],
+  'mat4x3f(mat4x4 | mat4x4<f64>)': ['value'],
   'mat4x4(VecFor4<T>, VecFor4<T>, VecFor4<T>, VecFor4<T>)': [
     'column0',
     'column1',

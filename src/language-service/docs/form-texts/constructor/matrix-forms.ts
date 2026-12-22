@@ -74,7 +74,7 @@ export function matrixForms(): MatrixForm[] {
         ARITIES.flatMap((r2) => {
           if (c2 < columns || r2 < rows) return [];
           const source = `mat${String(c2)}x${String(r2)}`;
-          return [square && c2 === r2 ? `${source} | ${source}<f64>` : source];
+          return [c2 === r2 ? `${source} | ${source}<f64>` : source];
         }),
       );
       return names.flatMap((name) => {

@@ -70,14 +70,49 @@ describe('the type of an operation on the f64 family, as the editor hovers it', 
   });
 });
 
+describe('a matrix of f32 built from a matrix of doubles', () => {
+  const sizes = [2, 3, 4];
+  const shapes = sizes.flatMap((c) => sizes.map((r) => [c, r] as const));
+  const forms = shapes.flatMap(([c, r]) =>
+    sizes
+      .filter((n) => n >= Math.max(c, r))
+      .flatMap((n) => ['', 'f'].map((f) => [`mat${c}x${r}${f}(mat${n}<f64>())`, `mat${c}x${r}`])),
+  );
+  it.each(forms)('%s is a %s', (expression, type) => {
+    const { hover } = bothTake(program(`const r = ${expression};`));
+    expect(hover('r =')).toBe(`\`\`\`ts\nconst r: ${type}\n\`\`\``);
+  });
+});
+
 describe('the forms that stay refused', () => {
   it.each([
-    ['a vector of doubles as a vector of f32', 'const r: vec3 = v;', 'typeshade TS8003:'],
-    ['a matrix of doubles as a matrix of f32', 'const r: mat2 = m;', 'typeshade TS8003:'],
-    ['a non-square matrix of doubles', 'let r: mat2x3<f64>;', 'typescript 2315:'],
-    ['a vector of another size', 'const r = vec3f64(vec2(x));', 'typeshade TS8019:'],
-  ])('%s', (_, body, refusal) => {
-    const { editor } = bothHalves(program(body));
-    expect(editor.join('\n')).toContain(refusal);
+    [
+      'a vector of doubles as a vector of f32',
+      'const r: vec3 = v;',
+      'TS8003: Type mismatch: cannot let/const r vec3 and vec3f64. A vector of doubles is not ' +
+        'narrowed to a vector of f32; convert the value with vec3(x).',
+    ],
+    [
+      'a matrix of doubles as a matrix of f32',
+      'const r: mat2 = m;',
+      'TS8003: Type mismatch: cannot let/const r mat2x2 and mat2x2<f64>. Types must match.',
+    ],
+    [
+      'a non-square matrix of doubles',
+      'let r: mat2x3<f64>;',
+      'TS8027: mat2x3<f64> has no emulated-double form: the fp64 pass carries a square matrix of ' +
+        'doubles only (mat2, mat3, mat4). Declare it mat2x3 and narrow, or use a square shape.',
+    ],
+    [
+      'a vector of another size',
+      'const r = vec3f64(vec2(x));',
+      'TS8019: Vector constructor component count mismatch.',
+    ],
+  ])('%s', (_, body, sentence) => {
+    const { compiler, editor } = bothHalves(program(body));
+    expect(compiler).toEqual([`typeshade ${sentence}`]);
+    expect(editor.filter((line) => line.startsWith('typeshade'))).toEqual([
+      `typeshade ${sentence}`,
+    ]);
   });
 });

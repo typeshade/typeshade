@@ -17,8 +17,12 @@ import {
   voidT,
   type ModuleDecl,
 } from '../ir/index.js';
+import { fp64Guard } from '../fp64/df64-lib.js';
 import { createComputeRunner, type GpuDeviceLike } from '../../compute.js';
 import { attempt, glStub, kernelOf, runnerOn } from './runner-webgl2-contract-fixtures.js';
+
+const PINNED = fp64Guard({ group: 0, binding: 5 }).binding;
+const pinning = (m: ModuleDecl): ModuleDecl => ({ ...m, bindings: [...m.bindings, PINNED] });
 
 function kernelWithDoubles(): ModuleDecl {
   const input = storageBuffer('feat_data', f32T, { group: 0, binding: 0, access: 'read' });
@@ -110,16 +114,36 @@ describe('createComputeRunner binds the guard of a kernel that computes with dou
     expect(s.textures[0]!.destroyed).toBe(1);
   });
 
-  it('as no texture on WebGPU for a kernel with no double', async () => {
+  it('at the slot that the module pins', async () => {
     const s = deviceStub();
-    const runner = await createComputeRunner(kernelOf(), { prefer: ['webgpu'], device: s.device });
+    const m = pinning(kernelWithDoubles());
+    const runner = await createComputeRunner(m, { prefer: ['webgpu'], device: s.device });
+    await runner.run(new Float32Array(4));
+    expect(s.entries.map((e) => e.binding)).toEqual([0, 1, 2, 5]);
+    expect(s.entries[3]!.resource).toEqual({ of: s.textures[0] });
+  });
+
+  const single = kernelOf();
+  it.each([
+    ['the module holds no double', single],
+    ['the module pins a guard that nothing reads', pinning(single)],
+    [
+      'another entry computes with doubles',
+      { ...single, funcs: [...single.funcs, ...kernelWithDoubles().funcs] },
+    ],
+  ])('as no texture on WebGPU where %s', async (_, m) => {
+    const s = deviceStub();
+    const runner = await createComputeRunner(m, { prefer: ['webgpu'], device: s.device });
     await runner.run(new Float32Array(4));
     runner.dispose();
     expect(s.textures).toEqual([]);
     expect(s.entries.map((e) => e.binding)).toEqual([0, 1, 2]);
   });
 
-  it('on texture unit 1 on WebGL2, and gives the unit back to the host', async () => {
+  it.each([
+    ['', kernelWithDoubles()],
+    [' where the module pins its slot too', pinning(kernelWithDoubles())],
+  ])('on texture unit 1 on WebGL2, and gives the unit back to the host%s', async (_, m) => {
     const s = glStub({ tex0: { kind: 'host-0' } });
     const [first, second] = [s.constant('TEXTURE0'), s.constant('TEXTURE0') + 1];
     s.gl.activeTexture(second);
@@ -132,7 +156,7 @@ describe('createComputeRunner binds the guard of a kernel that computes with dou
           ? () => drawn.push(s.bindingOn(first), s.bindingOn(second))
           : Reflect.get(target, name),
     });
-    const runner = await createComputeRunner(kernelWithDoubles(), { prefer: ['webgl2'], gl });
+    const runner = await createComputeRunner(m, { prefer: ['webgl2'], gl });
     await runner.run(new Float32Array(4));
     expect(drawn).toEqual([
       { kind: 'texture', id: 1 },

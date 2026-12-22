@@ -82,7 +82,7 @@ const matCtorOverloads = MAT_ARITIES.flatMap((cols) =>
         MAT_ARITIES.flatMap((r2) => {
           if (c2 < cols || r2 < rows) return [];
           const source = `mat${c2}x${r2}`;
-          return [declare([square && c2 === r2 ? `${source} | ${source}<f64>` : source])];
+          return [declare([c2 === r2 ? `${source} | ${source}<f64>` : source])];
         }),
       );
       const forms = [

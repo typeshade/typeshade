@@ -69,6 +69,28 @@ export function broadcastResultType(
 
 const VEC_CTOR_SUFFIX: Readonly<Record<string, string>> = { f32: '', i32: 'i', u32: 'u' };
 
+const takesEitherSide = (op: string): boolean => op === 'compare' || BROADCAST_OPS.has(op as BinOp);
+
+function vectorOfDoublesMismatch(
+  op: string,
+  left: ShaderType,
+  right: ShaderType,
+): string | undefined {
+  const [doubles, other] = isVec64(left) ? [left, right] : [right, left];
+  if (!isVec64(doubles) || !(isVec64(other) || isVec(other))) return undefined;
+  if (other.n !== doubles.n) return 'Vectors must have the same size.';
+  const narrows = doubles === right && !takesEitherSide(op);
+  const reason =
+    isVec64(other) || other.elem !== 'f32'
+      ? 'Vectors must have the same element type'
+      : narrows
+        ? 'A vector of doubles is not narrowed to a vector of f32'
+        : 'A vector of f32 is not widened to a vector of doubles';
+  return narrows
+    ? `${reason}; convert the value with ${authorTypeText(left)}(x).`
+    : `${reason}; convert it with ${authorTypeText(doubles)}(x).`;
+}
+
 export function numericMismatch(op: string, left: ShaderType, right: ShaderType): string {
   const lk = typeKey(left);
   const rk = typeKey(right);
@@ -110,22 +132,8 @@ export function numericMismatch(op: string, left: ShaderType, right: ShaderType)
         : `Cast one side per component, e.g. a ${example} ${rebuilt}.`)
     );
   }
-  const [doubles, other] = isVec64(left) ? [left, right] : [right, left];
-  if (isVec64(doubles) && (isVec64(other) || isVec(other))) {
-    if (other.n !== doubles.n) {
-      return `Type mismatch: cannot ${op} ${pair}. Vectors must have the same size.`;
-    }
-    const reason =
-      isVec(other) && other.elem === 'f32'
-        ? 'A vector of f32 is not widened to a vector of doubles'
-        : 'Vectors must have the same element type';
-    return (
-      `Type mismatch: cannot ${op} ${pair}. ${reason}; ` +
-      (assign && doubles === right
-        ? `convert the value with ${authorTypeText(left)}(x).`
-        : `convert it with ${authorTypeText(doubles)}(x).`)
-    );
-  }
+  const doubles = vectorOfDoublesMismatch(op, left, right);
+  if (doubles !== undefined) return `Type mismatch: cannot ${op} ${pair}. ${doubles}`;
   const splatted = (t: ShaderType): boolean => isF64(t) || (isScalar(t) && t.scalar === 'f32');
   const vec64 =
     isVec64(left) && splatted(right)

@@ -232,6 +232,30 @@ export function declared(a: vec3f64, b: f64): vec3b { const v: vec3f64 = vec3f64
     ]);
   });
 
+  const WIDE = 'A vector of f32 is not widened to a vector of doubles; convert it with vec3f64(x).';
+  const NARROW =
+    'A vector of doubles is not narrowed to a vector of f32; convert the value with vec3(x).';
+  it.each([
+    ['const r: vec3 = a;', 'let/const r vec3 and vec3f64', NARROW, 'const r: vec3 = vec3(a);'],
+    ['let r = b; r = a;', 'assign vec3f64 to vec3', NARROW, 'let r = b; r = vec3(a);'],
+    ['let r = b; r += a;', '+= vec3 and vec3f64', NARROW, 'let r = b; r += vec3(a);'],
+    ['const r: vec3f64 = b;', 'let/const r vec3f64 and vec3', WIDE, 'const r = vec3f64(b);'],
+    ['let r = a; r = b;', 'assign vec3 to vec3f64', WIDE, 'let r = a; r = vec3f64(b);'],
+    ['let r = a; r += b;', '+= vec3f64 and vec3', WIDE, 'let r = a; r += vec3f64(b);'],
+    ['const r = b + a;', '+ vec3 and vec3f64', WIDE, 'const r = vec3f64(b) + a;'],
+    [
+      'const r: vec3i = a;',
+      'let/const r vec3i and vec3f64',
+      'Vectors must have the same element type; convert the value with vec3i(x).',
+      'const r: vec3i = vec3i(a);',
+    ],
+  ])('names the conversion that `%s` needs', (written, types, why, fixed) => {
+    const program = (body: string): string =>
+      `"use typeshade";\nexport function f(a: vec3f64, b: vec3): void { ${body} }\n`;
+    bothRefuse(program(written), TS_CODES.TYPE_MISMATCH, `Type mismatch: cannot ${types}. ${why}`);
+    bothTake(program(fixed));
+  });
+
   it('takes a select of vec64 arms by a mask, and refuses a mask of another width', () => {
     const picked = bothTake(`"use typeshade";
 export function k(a: vec3f64, b: vec3f64): vec3f64 { return select(a, b, a < b); }

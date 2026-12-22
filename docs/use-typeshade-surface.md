@@ -6119,11 +6119,14 @@ A number that states its type keeps it. `f32(0.1)` says which precision it means
 `s * f32(0.1)` widens it beside an `f64`.
 
 **Widening.** An `f32` beside an `f64` widens, and the widening is exact. The `f32` may stand on
-either side of an operator (`%` and `**` included), in any argument of a builtin, and beside a
-vector or a matrix of doubles: `v * x`, `min(x, a)`, `m * x`. Two places keep the explicit cast.
-A vector of `f32` beside a vector of doubles is refused, and the refusal names `vec3f64(v)`. A
-typed `f32` where a double is declared, a component of a constructor among them, is refused too,
-and the refusal names `f64(x)`.
+either side of an operator (`%` and `**` included), in any argument of a math builtin, and beside a
+vector or a matrix of doubles: `v * x`, `min(x, a)`, `m * x`. Three places keep the explicit cast,
+and each is refused without it (Rule 5.3):
+
+- a vector of `f32` beside a vector of doubles: write `vec3f64(v)`;
+- a typed `f32` where a double is declared, such as a variable, a field, a parameter, a return or a
+  component of a constructor: write `f64(x)`;
+- a typed `f32` as one arm of `?:` or of `select` whose other arm is a double: write `f64(x)`.
 
 **Conversions.** `f64(x)` takes an `f32`, an `i32`, a `u32` or a `bool`, each without rounding,
 and `f64()` is zero. The way back is `f32(a)`, which rounds, `i32(a)` and `u32(a)`, which truncate
@@ -6165,6 +6168,7 @@ spelling, and gives an `f64`:
 | `f64` and `vecN<f64>` | `abs`, `acos`, `acosh`, `asin`, `asinh`, `atan`, `atan(y, x)`, `atanh`, `ceil`, `clamp`, `cos`, `cosh`, `degrees`, `exp`, `exp2`, `floor`, `fma`, `fract`, `inverseSqrt`, `ldexp`, `log`, `log2`, `max`, `min`, `mix`, `mod`, `radians`, `round`, `saturate`, `sign`, `sin`, `sinh`, `smoothstep`, `sqrt`, `step`, `tan`, `tanh`, `trunc` |
 | `f64` | each member of `Math` that an `f32` takes, `Math.cbrt`, `Math.expm1`, `Math.hypot`, `Math.log10` and `Math.log1p` among them; `Math.fround(a)` is `f32(a)` |
 | `vecN<f64>` | `dot`, `length`, `distance`, `normalize`, `reflect`, `refract`, `faceForward`, and `cross` on a `vec3f64` |
+| `array<f64, N>` | the methods of an array (§63), the three searches among them |
 | `matNxN<f64>` | `+`, `-`, the products with a matrix, a vector and a scalar, `+=` and `-=` by a matrix, `*=` by a matrix and by a scalar, `transpose`, `determinant`, and a column or an element read and written (§40) |
 | in a fragment entry | `dpdx`, `dpdy`, `fwidth` and their coarse and fine forms |
 | in a compute entry | `workgroupUniformLoad`, and an array of doubles in workgroup memory |
@@ -8576,7 +8580,9 @@ take fewer than the method passes: `scaled.map(sq)` hands `sq` the element alone
 writes no return type returns what its body does (Rule 8.19). What it captures, the call passes,
 by reference where it writes it: `glow` above. `reduce`'s running value has the type of the
 function's first parameter where that is written, and otherwise the type of the value to start
-from, where a `0` nothing declares an integer is an `f32` (Rule 5.1).
+from. A `0` nothing declares an integer is an `f32` there (Rule 5.1), and an `f64` where the
+function gives a double back: `ds.reduce((acc, d) => acc + d, 0)` over an `array<f64, 4>` is an
+`f64`.
 
 **What it lowers to.** Each call is a call of a function of the module, made once for each array
 type and function handed over: a counted loop over the indices that calls the function, which

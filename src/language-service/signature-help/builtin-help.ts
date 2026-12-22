@@ -56,16 +56,21 @@ function signatureOf(
   };
 }
 
+const everyArgumentWritten = (found: BuiltinCall): boolean =>
+  found.argumentCount === found.call.arguments.length;
+
+function unlistedForm(selected: SelectedForm | undefined, found: BuiltinCall): Form | undefined {
+  return selected?.index === -1 && selected.source === 'compiler' && everyArgumentWritten(found)
+    ? selected.form
+    : undefined;
+}
+
 function activeIndex(
   target: CallTarget,
   selected: SelectedForm | undefined,
   found: BuiltinCall,
 ): number {
-  if (
-    selected !== undefined &&
-    selected.index >= 0 &&
-    found.argumentCount === found.call.arguments.length
-  )
+  if (selected !== undefined && selected.index >= 0 && everyArgumentWritten(found))
     return selected.index;
   const candidates = target.rows
     ? ambientOverloads(target.library, target.name)
@@ -92,14 +97,16 @@ export function builtinSignatureHelp(
   const context: CallContext = { view, sourceFile, analysis };
   const selected = selectAtCall(context, target, found.call);
   const resolved = selected?.declaration ?? resolvedDeclaration(view, found.call)?.declaration;
-  const active = activeIndex(target, selected, found);
+  const unlisted = unlistedForm(selected, found);
+  const forms = unlisted === undefined ? target.forms : [...target.forms, unlisted];
+  const active =
+    unlisted === undefined ? activeIndex(target, selected, found) : target.forms.length;
+  const chosen = unlisted === undefined ? selected?.index : active;
   return {
-    signatures: target.forms.map((form, i) =>
-      signatureOf(
-        target,
-        selected !== undefined && i === active && i === selected.index ? selected.form : form,
-        i === active && i === selected?.index ? resolved : undefined,
-      ),
+    signatures: forms.map((form, i) =>
+      i === active && i === chosen && selected !== undefined
+        ? signatureOf(target, selected.form, resolved)
+        : signatureOf(target, form, undefined),
     ),
     activeSignature: active,
     activeParameter: found.argumentIndex,

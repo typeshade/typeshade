@@ -1,7 +1,10 @@
 import type { KernelPlan } from './kernel-plan.js';
 import { workgroupSizeOf, type ModuleDecl } from '../../ir/index.js';
-import { emitModule as emitWgslModule } from '../../backends/wgsl.js';
-import { guardSlotOf, type GuardSlot } from '../../fp64/wgsl-guard.js';
+import { wgslBackend } from '../../backends/wgsl.js';
+import { emitModuleLowered } from '../../emit.js';
+import { FP64_GUARD_NAME } from '../../fp64/df64-lib.js';
+import type { GuardSlot } from '../../fp64/wgsl-guard.js';
+import { reachFrom } from '../../passes/stage-bindings.js';
 import { emittedName, spellingsOf } from '../../spelling-plan.js';
 import type { ComputeRunner } from './types.js';
 
@@ -91,22 +94,29 @@ function whiteTexel(device: GpuDeviceApi): GpuTextureLike {
 
 const slotOf = ({ group, binding }: GuardSlot): GuardSlot => ({ group, binding });
 
+// Why: the bind group layout of a `layout: 'auto'` pipeline holds the bindings that the entry point reads, and no other.
+function guardReadBy(entryPoint: string, emitted: ModuleDecl): GuardSlot | undefined {
+  const { bindings } = reachFrom(
+    emitted,
+    emitted.funcs.filter((f) => f.name === entryPoint),
+  );
+  return emitted.bindings.find((b) => b.name === FP64_GUARD_NAME && bindings.has(b.name));
+}
+
 export function createWebGpuRunner(
   device: GpuDeviceApi,
   m: ModuleDecl,
   plan: KernelPlan,
 ): Omit<ComputeRunner, 'backend' | 'rejected'> {
-  const code = emitWgslModule(m);
+  const { code, lowered } = emitModuleLowered(m, wgslBackend);
+  const entryPoint = emittedName(spellingsOf(m).wgsl.entries, plan.entry.name);
   const shader = device.createShaderModule({ code });
   const pipeline = device.createComputePipeline({
     layout: 'auto',
-    compute: {
-      module: shader,
-      entryPoint: emittedName(spellingsOf(m).wgsl.entries, plan.entry.name),
-    },
+    compute: { module: shader, entryPoint },
   });
   const wg = workgroupSizeOf(plan.entry) ?? 64;
-  const guardSlot = guardSlotOf(code);
+  const guardSlot = guardReadBy(entryPoint, lowered);
   const guard = guardSlot && { ...guardSlot, texture: whiteTexel(device) };
   let disposed = false;
 

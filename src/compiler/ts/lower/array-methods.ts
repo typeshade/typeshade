@@ -3,7 +3,7 @@ import type { CallExpression, PropertyAccessExpression, SourceFile } from 'types
 import { isArrowFunction, isFunctionExpression, isIdentifier } from 'typescript/ast/is';
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
-import { boolT, i32T, isF64, voidT } from '../../../core/ir/types.js';
+import { boolT, i32T, voidT } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
 import { TS_CODES } from '../codes.js';
@@ -22,6 +22,8 @@ import { bare, rootKey, pathRoot, rebase, pathKey } from './array-methods/captur
 import { KERNEL_LOOPS } from './array-methods/loop-limits.js';
 import { lowerValueMethod } from './array-methods/value-methods.js';
 import { loopFunction, type Method } from './array-methods/loop-function.js';
+import { errorsOf } from './function/errors-of.js';
+import { noteMisfit, runningDouble } from '../use-inference/running-double.js';
 
 const METHODS: ReadonlyMap<string, string> = new Map([
   ['map', 'f'],
@@ -166,7 +168,7 @@ export function lowerArrayMethod(
     if (init !== undefined) {
       const lowered = scope.lower.expression(init, sourceFile, scope, diagnostics, acc);
       if (lowered === undefined) return undefined;
-      const stated = acc ?? (isF64(elem) ? elem : undefined);
+      const stated = acc ?? runningDouble(sourceFile, init, elem);
       initExpr = stated === undefined ? lowered : retargetDeclaredIntLit(lowered, init, stated);
       if (acc === undefined) acc = initExpr.type;
       if (typeKey(initExpr.type) !== typeKey(acc)) {
@@ -220,7 +222,10 @@ export function lowerArrayMethod(
     diagnostics.push(...(plan?.diagnostics ?? []));
     movePendingShares(plan?.diagnostics ?? [], diagnostics);
     const params = [...shape.params, ...bound.map((b) => b.type)];
+    const before = errorsOf(diagnostics);
     f = liftWritten(argument, { ...shape, params }, hint, scope, sourceFile, diagnostics);
+    if (init !== undefined && errorsOf(diagnostics) > before)
+      noteMisfit(sourceFile, init, initExpr!, elem);
     if (f === undefined || !scope.calleeReady(f, writtenArrow ?? fnNode, sourceFile, diagnostics)) {
       return undefined;
     }

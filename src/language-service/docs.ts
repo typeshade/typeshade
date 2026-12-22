@@ -96,21 +96,21 @@ export const MATH_MEMBER_DOCS: Readonly<Record<string, string>> = {
   atan: scalarDoc(docOf(FUNCTION_DOCS, 'atan')),
   atanh: scalarDoc(docOf(FUNCTION_DOCS, 'atanh')),
   atan2: docOf(FUNCTION_DOCS, 'atan2'),
-  cbrt: 'Returns the cube root of `x`, computed as `sign(x) * pow(abs(x), 1/3)`, for `f32` scalars only. As for ECMAScript `Math.cbrt`, a negative `x` gives a negative root: `Math.cbrt(-8.)` is -2.',
+  cbrt: 'Returns the cube root of `x`, for `f32` and `f64` scalars only. An `f32` is computed as `sign(x) * pow(abs(x), 1/3)`. As for ECMAScript `Math.cbrt`, a negative `x` gives a negative root: `Math.cbrt(-8.)` is -2.',
   ceil: scalarDoc(docOf(FUNCTION_DOCS, 'ceil')),
   cos: scalarDoc(docOf(FUNCTION_DOCS, 'cos')),
   cosh: scalarDoc(docOf(FUNCTION_DOCS, 'cosh')),
   exp: scalarDoc(docOf(FUNCTION_DOCS, 'exp')),
   expm1:
-    'Returns e raised to the power of `x` minus 1, computed as `exp(x) - 1`, for `f32` scalars only.',
+    'Returns e raised to the power of `x` minus 1, for `f32` and `f64` scalars only. An `f32` is computed as `exp(x) - 1`.',
   floor: scalarDoc(docOf(FUNCTION_DOCS, 'floor')),
   hypot:
-    'Returns the Euclidean length of the vector with the components `a`, `b` and, where given, `c`, computed via `length`, for `f32` scalars only.',
+    'Returns the Euclidean length of the vector with the components `a`, `b` and, where given, `c`, computed via `length`, for `f32` and `f64` scalars only.',
   log: scalarDoc(docOf(FUNCTION_DOCS, 'log')),
   log10:
-    'Returns the base-10 logarithm of `x` (log(x) times `Math.LOG10E`), for `f32` scalars only.',
+    'Returns the base-10 logarithm of `x` (log(x) times `Math.LOG10E`), for `f32` and `f64` scalars only.',
   log1p:
-    'Returns the natural logarithm of (1 plus `x`), computed as `log(x + 1)`, for `f32` scalars only.',
+    'Returns the natural logarithm of (1 plus `x`), for `f32` and `f64` scalars only. An `f32` is computed as `log(x + 1)`.',
   log2: scalarDoc(docOf(FUNCTION_DOCS, 'log2')),
   max: scalarDoc(docOf(FUNCTION_DOCS, 'max')),
   min: scalarDoc(docOf(FUNCTION_DOCS, 'min')),

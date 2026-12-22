@@ -81,13 +81,6 @@ const LITERALS: Rows = {
   zeroArray: ['', 'f64', 'array<f64, 2>()[1]', [], 0],
   arrayElement: ['a: f64, i: i32', 'f64', 'const x = [a, 0.1]; return x[i];', [A, 1], 0.1],
   arrayFirst: ['a: f64, i: i32', 'f64', 'const x = [0.1, a]; return x[i];', [A, 0], 0.1],
-  reduceStart: [
-    'a: f64',
-    'f64',
-    'const x: array<f64, 3> = [a, 0.1, 2]; return x.reduce((s, y) => s + y, 0);',
-    [A],
-    A + 0.1 + 2,
-  ],
   mixFactor: ['a: f64, b: f64', 'f64', 'mix(a, b, 0.1)', [A, B], A * (1 - 0.1) + B * 0.1],
   clampBounds: ['a: f64', 'f64', 'clamp(a, 0.1, 0.9)', [A], 0.9],
   smoothstepEdges: ['a: f64', 'f64', 'smoothstep(0, 4, a)', [2], 0.5],
@@ -492,6 +485,87 @@ let place: vec3f64 = vec3f64(0.1);
   },
 };
 
+const list = (body: string): string =>
+  `const xs: array<f64, 4> = [a, 0.1, 2, 0.1]; return ${body};`;
+const LISTS: Group = {
+  declared: `
+interface Body { mass: f64; weight: f32 }
+const ZERO = 0.;
+const SCALE: f64 = 0.1;
+`,
+  rows: {
+    includes: ['a: f64', 'bool', list('xs.includes(0.1)'), [A], true],
+    includesNothing: ['a: f64', 'bool', list('xs.includes(0.3)'), [A], false],
+    includesTheDouble: ['a: f64', 'bool', list('xs.includes(f64(f32(0.1)))'), [A], false],
+    includesSingle: ['a: f64, x: f32', 'bool', list('xs.includes(x)'), [A, 2], true],
+    includesNaN: [
+      'a: f64, z: f64',
+      'bool',
+      list('xs.includes(z / z)').replace('2,', 'z / z,'),
+      [A, 0],
+      true,
+    ],
+    indexOf: ['a: f64', 'i32', list('xs.indexOf(0.1)'), [A], 1],
+    indexOfNothing: ['a: f64', 'i32', list('xs.indexOf(0.3)'), [A], -1],
+    indexOfSingle: ['a: f64, x: f32', 'i32', list('xs.indexOf(x)'), [A, 2], 2],
+    indexOfNaN: [
+      'a: f64, z: f64',
+      'i32',
+      list('xs.indexOf(z / z)').replace('2,', 'z / z,'),
+      [A, 0],
+      -1,
+    ],
+    lastIndexOf: ['a: f64', 'i32', list('xs.lastIndexOf(0.1)'), [A], 3],
+    sum: ['a: f64', 'f64', list('xs.reduce((s, x) => s + x, 0)'), [A], A + 0.1 + 2 + 0.1],
+    sumOfFloat: ['a: f64', 'f64', list('xs.reduce((s, x) => s + x, 0.)'), [A], A + 0.1 + 2 + 0.1],
+    sumOfConstant: [
+      'a: f64',
+      'f64',
+      list('xs.reduce((s, x) => s + x, ZERO)'),
+      [A],
+      A + 0.1 + 2 + 0.1,
+    ],
+    largest: ['a: f64', 'f64', list('xs.reduce((m, x) => x > m ? x : m, 0.)'), [A], A],
+    sumOfLengths: [
+      'v: vec3f64',
+      'f64',
+      'const vs: array<vec3f64, 2> = [v, v * 2]; return vs.reduce((s, w) => s + length(w), 0.);',
+      [V],
+      3 * Math.hypot(...V),
+    ],
+    sumOfFields: [
+      'a: f64',
+      'f64',
+      `const bodies: array<Body, 2> = [{ mass: a, weight: 1. }, { mass: 0.1, weight: 2. }];
+       return bodies.reduce((s, b) => { s += b.mass; return s; }, 0.);`,
+      [A],
+      A + 0.1,
+    ],
+    sumOfSinglesByDouble: [
+      'a: f64',
+      'f64',
+      'const ys: array<f32, 2> = [0.5, 2.]; return ys.reduce((s, y) => s + y * a, 0.);',
+      [A],
+      2.5 * A,
+    ],
+    sumOfSinglesByConstant: [
+      '',
+      'f64',
+      'const ys: array<f32, 2> = [0.5, 2.]; return ys.reduce((s, y) => { s += y * SCALE; return s; }, 0.);',
+      [],
+      0.05 + 0.2,
+    ],
+    sumAsSingle: [
+      'a: f64',
+      'f32',
+      'const ys: array<f64, 3> = [a, 0.5, 2]; return ys.reduce((s, y) => s + f32(y), 0.);',
+      [0.75],
+      3.25,
+    ],
+    count: ['a: f64', 'f32', list('xs.reduce((n, x) => n + (x > 1. ? 1. : 0.), 0.)'), [A], 2],
+  },
+};
+
 const RECURSION: Group = {
   declared: `
 function power(x: f64, n: i32): f64 { return n < 1 ? 1. : x * power(x, n - 1); }
@@ -543,6 +617,7 @@ const GROUPS: Readonly<Record<string, Group>> = {
   'a builtin with arguments of several kinds': { rows: MIXED },
   'a lane': { rows: LANES },
   'a matrix': { rows: MATRICES },
+  'a list': LISTS,
   'a module value': CONSTANTS,
   'a function that calls itself': RECURSION,
   'a builtin function of f64': { rows: callsOf(FREE, 'f64', 1) },

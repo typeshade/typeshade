@@ -55,7 +55,8 @@ export const FUNCTION_DOCS: Readonly<Record<string, string>> = {
   faceForward:
     'Returns `n` if `dot(nref, i)` is negative, else `-n`: the normal that faces the incident vector. `faceforward` on GLSL.',
   transpose: 'Returns the transpose of the matrix `m`.',
-  determinant: 'Returns the determinant of the matrix `m` as an `f32`.',
+  determinant:
+    'Returns the determinant of the square matrix `m`: an `f64` for a matrix of `f64`, and an `f32` otherwise.',
   ldexp:
     'Returns `x * 2^e`: a float scalar or vector `x` with an `i32` or integer vector exponent `e` of the same shape. A bare literal exponent is an `i32`. Spelled through `intBitsToFloat` on GLSL ES 3.00, which has no `ldexp`.',
   quantizeToF16:

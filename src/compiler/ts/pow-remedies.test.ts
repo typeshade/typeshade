@@ -62,6 +62,32 @@ describe('the remedy of a builtin with no integer form names the float cast (#61
   });
 });
 
+describe('the remedy of a ** whose sides differ fits the sides', () => {
+  it.each([
+    ['x ** n', 'f32 and i32', 'cast both, e.g. f32(a) ** f32(b)', 'f32(x) ** f32(n)'],
+    ['a ** n', 'f64 and i32', 'cast both, e.g. f64(a) ** f64(b)', 'f64(a) ** f64(n)'],
+    ['n ** x', 'i32 and f32', 'cast both, e.g. f32(a) ** f32(b)', 'f32(n) ** f32(x)'],
+    ['v ** x', 'vec3 and f32', 'splat the exponent, e.g. v ** vec3(2.)', 'v ** vec3(x)'],
+    ['w ** a', 'vec3f64 and f64', 'splat the exponent, e.g. v ** vec3f64(2.)', 'w ** vec3f64(a)'],
+    ['x ** v', 'f32 and vec3', 'splat the base, e.g. vec3(2.) ** v', 'vec3(x) ** v'],
+    ['a ** w', 'f64 and vec3f64', 'splat the base, e.g. vec3f64(2.) ** v', 'vec3f64(a) ** w'],
+    [
+      'v ** w',
+      'vec3 and vec3f64',
+      'cast both, e.g. vec3f64(v) ** vec3f64(w)',
+      'vec3f64(v) ** vec3f64(w)',
+    ],
+  ])('%s, for %s', (written, types, remedy, fixed) => {
+    const program = (expression: string): string =>
+      '"use typeshade";\nexport function f(x: f32, n: i32, a: f64, v: vec3, w: vec3f64): void {\n' +
+      `  const r = ${expression};\n}\n`;
+    both(program(written), [
+      `${T} Type mismatch: cannot ** ${types}. ** is pow(a, b), which takes two values of one type; ${remedy}.`,
+    ]);
+    both(program(fixed), []);
+  });
+});
+
 describe('the ** refusal says what TypeShade takes, not what WGSL defines (#616)', () => {
   it('i32 ** i32 is refused without a claim about WGSL, and the remedy compiles', () => {
     const expected = [

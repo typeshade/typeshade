@@ -92,7 +92,7 @@ export function createWebGl2Runner(
 ): Omit<ComputeRunner, 'backend' | 'rejected'> {
   const glsl = emitGlslModule(m, 'fragment');
   const program = compileGlProgram(gl, FULLSCREEN_VS, glsl);
-  const guarded = declaresGuard(glsl, m.bindings);
+  const guarded = declaresGuard(glsl, plan.readBindings);
   const dataTex = gl.createTexture();
   if (!dataTex) throw new Error('createComputeRunner: gl.createTexture failed');
 

@@ -8,6 +8,7 @@ import { settleTags } from './state.js';
 import { settleFunctionValues } from '../function-values/state.js';
 import { settleCells } from '../function-values/cells/registry.js';
 import { settleLiteralClasses } from '../object-classes/registry.js';
+import { settleRunningDoubles } from '../use-inference/running-double.js';
 
 export function settleAll(
   sourceFile: SourceFile,
@@ -20,5 +21,6 @@ export function settleAll(
     settleLiteralClasses(sourceFile) ||
     cellsChanged;
   if (!tagsChanged) refuseTaggedHostLayouts(sourceFile, result as CompileTsSourceResult);
-  return settleInference(sourceFile, result) || tagsChanged;
+  const othersChanged = settleInference(sourceFile, result) || tagsChanged;
+  return settleRunningDoubles(sourceFile, othersChanged) || othersChanged;
 }
