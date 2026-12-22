@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'bun:test';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
 import { compileModule } from '../../core/oracle.js';
-import { bothRefuse, bothTake } from '../../testing/both-halves.js';
+import { bothHalves, bothRefuse, bothTake } from '../../testing/both-halves.js';
 
 const DECLARATIONS = `"use typeshade";
 class Inner { a: array<f32, 2>; }
@@ -15,6 +15,9 @@ enum E { A, B }
 declare const out: storage<array<f32>, "read_write">;
 let ga: array<f32, 2> = [1., 2.];
 let gm: mat2x2 = mat2x2(1., 0., 0., 1.);
+class Counted { k: f32 | undefined; }
+class Holder { i: Counted; }
+class Placed { v: vec2; }
 class Getter { k: f32 = 0.; get g(): f32 { ga = [31., 41.]; return 7.; } }
 let gv: vec2 = vec2(1., 2.);
 function newArray(): f32 { ga = [31., 41.]; return 7.; }
@@ -32,6 +35,9 @@ function ownArray(ga: array<f32, 2>): void { ga[1] = newArray(); out[0] = ga[0];
 function maybe(): f32 | undefined { ga = [31., 41.]; return 7.; }
 function maybeInner(): Inner | undefined { ga = [31., 41.]; return { a: [7., 8.] }; }
 function maybeVector(): f32 | undefined { gv = vec2(31., 41.); return 7.; }
+function madeList(): array<f32, 2> { ga = [31., 41.]; return [5., 7.]; }
+function none(): f32 | undefined { return undefined; }
+function isNew(): bool { ga = [31., 41.]; return true; }
 function newColumn(): vec2 { gm = mat2x2(1., 1., 1., 1.); return vec2(7., 8.); }
 function touchArray(): f32 { ga[0] = 31.; ga.fill(5.); return 7.; }
 function touchVector(): f32 { gv.x = 31.; return 7.; }
@@ -41,6 +47,8 @@ const LOCAL =
   'let s: S = { a: [1., 2.], v: vec2(1., 2.), m: mat2x2(1., 0., 0., 1.), inner: { a: [1., 2.] } };';
 
 const LIST = 'let ls: array<Inner, 2> = [{ a: [1., 2.] }, { a: [3., 4.] }];';
+const PLACED = 'let ps: array<Placed, 2> = [{ v: vec2(1., 2.) }, { v: vec2(3., 4.) }];';
+const HELD = 'let ho: Holder = { i: { k: undefined } };';
 const TO_OUT = 'out[0] = ls[0].a[0]; out[1] = ls[0].a[1];';
 
 const program = (body: string): string =>
@@ -130,6 +138,67 @@ const REFUSED: readonly (readonly [string, string, string])[] = [
     'let c = new Getter(); for (ga[1] = c.g; ga[0] < 0.; gv.x = abs(1.)) {}',
     ofObject('ga[1]').replace('"ga[1]"', 'A place'),
   ],
+  [
+    'an optional result in the only clause that a loop begins with',
+    'for (ga[1] = maybe() ?? 3.; ga[0] < 1.; ga[0] += 1.) {}',
+    ofObject('ga[1]'),
+  ],
+  [
+    'an optional index in the only clause that a loop begins with',
+    'for (ga[i32(maybe() ?? 1.) - 6] = 9.; ga[0] < 1.; ga[0] += 1.) {}',
+    ofObject('ga[i32(maybe() ?? 1.) - 6]'),
+  ],
+  [
+    'an optional result in one arm of a choice',
+    'ga[1] = ga[0] > 0. ? (maybe() ?? 3.) : 1.;',
+    ofObject('ga[1]'),
+  ],
+  [
+    'an optional result in an arm of a compound assignment',
+    'ga[1] += ga[0] > 0. ? (maybe() ?? 3.) : 1.;',
+    ofObject('ga[1]'),
+  ],
+  [
+    'an optional result behind a logical operator',
+    'ga[1] = f32(ga[0] > 0. && (maybe() ?? 3.) > 0.);',
+    ofObject('ga[1]'),
+  ],
+  ['a default that has a default', 'ga[1] = none() ?? (maybe() ?? 3.);', ofObject('ga[1]')],
+  [
+    'a call in the condition of a choice that needs an if',
+    'ga[1] = isNew() ? (none() ?? 3.) : 1.;',
+    ofObject('ga[1]'),
+  ],
+  [
+    'an optional result in an arm of a choice in the index',
+    'ga[ga[0] > 0. ? (i32(maybe() ?? 3.) - 6) : 0] = 9.;',
+    ofObject('ga[ga[0] > 0. ? (i32(maybe() ?? 3.) - 6) : 0]'),
+  ],
+  [
+    'two components and an optional result in one arm',
+    'gv.xy = gv.x > 0. ? vec2(maybeVector() ?? 3., 1.) : vec2(1., 1.);',
+    ofValue('gv.xy'),
+  ],
+  [
+    'an optional result in the index of an array pattern',
+    '[ga[i32(maybe() ?? 1.) - 6], ga[0]] = [7., 5.];',
+    ofObject('ga[i32(maybe() ?? 1.) - 6]').replace('"ga[i32(maybe() ?? 1.) - 6]"', 'A place'),
+  ],
+  [
+    'a field that is assigned when it is absent',
+    `${HELD} const h = (): f32 => { ho.i = { k: 5. }; return 7.; }; ho.i.k ??= h();`,
+    ofObject('ho.i.k'),
+  ],
+  [
+    'an optional result for a field that is assigned when it is absent',
+    `${HELD} const h = (): f32 | undefined => { ho.i = { k: 5. }; return 7.; }; ho.i.k ??= h() ?? 1.;`,
+    ofObject('ho.i.k'),
+  ],
+  [
+    'two components when the outer index replaces the list',
+    `${PLACED} const h = (): i32 => { ps = [{ v: vec2(5., 6.) }, { v: vec2(5., 6.) }]; return 0; }; ps[h()].v.xy = vec2(7., 8.);`,
+    ofValue('ps[h()].v.xy'),
+  ],
 ];
 
 const TAKEN: readonly (readonly [string, string, readonly [number, number]])[] = [
@@ -208,6 +277,31 @@ const TAKEN: readonly (readonly [string, string, readonly [number, number]])[] =
     'const t = maybe(); ga[1] = t ?? 3.; out[0] = ga[0]; out[1] = ga[1];',
     [31, 7],
   ],
+  [
+    'an optional outer index that replaces the element',
+    `${LIST} const h = (): i32 | undefined => { ls[0] = { a: [31., 41.] }; return 0; }; ls[h() ?? 0].a[1] = 7.; ${TO_OUT}`,
+    [31, 7],
+  ],
+  [
+    'two components when the outer index replaces the element',
+    `${PLACED} const h = (): i32 => { ps[0] = { v: vec2(31., 41.) }; return 0; }; ps[h()].v.xy = vec2(7., 8.); out[0] = ps[0].v.x; out[1] = ps[0].v.y;`,
+    [7, 8],
+  ],
+  [
+    'a write under a condition that replaces the object',
+    'if (isNew()) ga[1] = none() ?? 7.; out[0] = ga[0]; out[1] = ga[1];',
+    [31, 7],
+  ],
+  [
+    'an array pattern whose right-hand side has an optional result',
+    '[ga[0], ga[1]] = [maybe() ?? 3., 5.]; out[0] = ga[0]; out[1] = ga[1];',
+    [7, 5],
+  ],
+  [
+    'a write in a loop over a list that a call made',
+    'const xs = madeList(); for (const x of xs) ga[1] = x; out[0] = ga[0]; out[1] = ga[1];',
+    [31, 7],
+  ],
 ];
 
 function expectOut(source: string, want: readonly [number, number]): void {
@@ -226,6 +320,19 @@ describe('a write through an object that its own statement replaces (Rule 7.9, O
     it(`refuses ${name}`, () => {
       bothRefuse(program(body), 'TS8099', sentence);
     });
+
+  it('places the diagnostic of an assignment to an absent field at that assignment', () => {
+    const writes = ['ho.i.k ??= h();', 'hb.i.k ??= h();'];
+    const source = program(
+      `${HELD} let hb: Holder = { i: { k: undefined } }; ` +
+        'const h = (): f32 => { ho.i = { k: 5. }; hb.i = { k: 5. }; return 7.; }; ' +
+        writes.join(' '),
+    );
+    const { result, compiler, editor } = bothHalves(source);
+    expect(result.diagnostics.map((d) => d.start)).toEqual(writes.map((w) => source.indexOf(w)));
+    const sentences = ['ho.i.k', 'hb.i.k'].map((place) => `typeshade TS8099: ${ofObject(place)}`);
+    expect([compiler, editor]).toEqual([sentences, sentences]);
+  });
 
   it('takes an array pattern, whose right-hand side JavaScript evaluates first', () => {
     const body = '[ga[0], ga[1]] = [newArray(), 5.]; out[0] = ga[0]; out[1] = ga[1];';

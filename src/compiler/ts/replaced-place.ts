@@ -1,15 +1,16 @@
 import ts from 'typescript'; // Implements: Rule 7.9 (docs/language-design.md; traced in reqs/).
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../../core/ir/nodes.js';
+import type { SourceSpan } from '../../core/ir/span.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import { eachExpr, eachStmtExpr } from '../../core/ir/visit.js';
 import { collectLocals } from '../../core/passes/opt/expr-utils.js';
 import { TS_CODES } from './codes.js';
 import { diagnosticAtSpan, type TsCompilerDiagnostic } from './diagnostic.js';
-import { isPlainWrite, writtenPlaceText } from './replaced-place/place-text.js';
+import { writtenPlaceText } from './replaced-place/place-text.js';
+import { eachSpanned, sameSpan, Temporaries } from './replaced-place/temporaries.js';
 
 type Call = Extract<Expr, { op: 'call' }>;
 type Write = Extract<Stmt, { s: 'assign' | 'assignOp' }>;
-type Binding = Extract<Stmt, { s: 'let' | 'var' }>;
 type RootKind = 'module' | 'reference' | 'own';
 
 interface Path {
@@ -153,30 +154,6 @@ class Replacements {
   }
 }
 
-const sameSpan = (a: Stmt, b: Stmt): boolean =>
-  a.span !== undefined && a.span.start === b.span?.start && a.span.length === b.span.length;
-
-class Temporaries {
-  private made: Binding[] = [];
-
-  constructor(private readonly sourceFile: ts.SourceFile) {}
-
-  note(s: Stmt): void {
-    if (this.made.length > 0 && !sameSpan(this.made[0]!, s)) this.made = [];
-    if (s.s === 'let' || s.s === 'var') this.made.push(s);
-  }
-
-  of(s: Write): Expr[] {
-    if (this.made.length === 0 || !sameSpan(this.made[0]!, s)) return [];
-    const from = s.expr.op === 'member' && s.expr.base.op === 'varref' ? s.expr.base.name : '';
-    const isWhole = isPlainWrite(this.sourceFile, s.span);
-    return this.made.flatMap((b) => {
-      const value = b.s === 'let' ? b.expr : b.init;
-      return value !== undefined && (isWhole || b.name === from) ? [value] : [];
-    });
-  }
-}
-
 function sentence(place: string | undefined, holder: ShaderType): string {
   const start = `${place === undefined ? 'A place' : `"${place}"`} is written here, and a call in this statement may replace`;
   if (!isValueHolder(holder))
@@ -199,26 +176,28 @@ export function refuseReplacedPlaces(
   const replacements = new Replacements(m);
   for (const f of m.funcs) {
     const scope = replacements.scopeOf(f);
-    const temporaries = new Temporaries(sourceFile);
-    const replaces = (calls: Expr, holder: Expr): boolean => {
-      const path = scope.pathOf(holder);
-      return path !== undefined && replacements.madeIn(calls, scope).some((p) => holds(p, path));
-    };
-    const indexReplaces = (e: Expr): boolean =>
-      (e.op === 'index' && replaces(e.idx, e.base)) ||
-      ((e.op === 'index' || e.op === 'member') && indexReplaces(e.base));
-    let refused: Stmt | undefined;
-    eachStatement(f.body, (s) => {
-      temporaries.note(s);
+    const temporaries = new Temporaries(f.body);
+    const refused: SourceSpan[] = [];
+    eachSpanned(f.body, (s, span) => {
       if (!isWrite(s) || (s.target.op !== 'member' && s.target.op !== 'index')) return;
+      const statement = temporaries.statementOf(s.expr, span);
+      const replaces = (e: Expr, holder: Expr): boolean => {
+        const path = scope.pathOf(holder);
+        if (path === undefined) return false;
+        return temporaries
+          .behind(e, statement)
+          .some((value) => replacements.madeIn(value, scope).some((p) => holds(p, path)));
+      };
+      const indexReplaces = (e: Expr): boolean =>
+        (e.op === 'index' && replaces(e.idx, e.base)) ||
+        ((e.op === 'index' || e.op === 'member') && indexReplaces(e.base));
       const holder = s.target.base;
-      const fromRight = [s.expr, ...temporaries.of(s)].some((e) => replaces(e, holder));
-      if (!fromRight && !indexReplaces(s.target)) return;
-      if (refused !== undefined && sameSpan(refused, s)) return;
-      refused = s;
-      const message = sentence(writtenPlaceText(sourceFile, s.span), holder.type);
+      if (!replaces(s.expr, holder) && !indexReplaces(s.target)) return;
+      if (refused.some((earlier) => sameSpan(earlier, span))) return;
+      if (span !== undefined) refused.push(span);
+      const message = sentence(writtenPlaceText(sourceFile, span), holder.type);
       diagnostics.push(
-        diagnosticAtSpan(sourceFile, s.span, sourceFile, message, TS_CODES.UNSUPPORTED),
+        diagnosticAtSpan(sourceFile, span, sourceFile, message, TS_CODES.UNSUPPORTED),
       );
     });
   }

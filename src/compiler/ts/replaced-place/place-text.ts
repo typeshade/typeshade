@@ -59,14 +59,6 @@ function nodeAt(sourceFile: ts.SourceFile, span: SourceSpan): ts.Node | undefine
   return ts.forEachChild(sourceFile, visit);
 }
 
-export function isPlainWrite(sourceFile: ts.SourceFile, span: SourceSpan | undefined): boolean {
-  const node = span === undefined ? undefined : nodeAt(sourceFile, span);
-  if (node === undefined) return false;
-  const e = ts.isExpressionStatement(node) ? bare(node.expression) : node;
-  const write = writeOf(e);
-  return write !== undefined && isPart(write.place);
-}
-
 export function writtenPlaceText(
   sourceFile: ts.SourceFile,
   span: SourceSpan | undefined,
