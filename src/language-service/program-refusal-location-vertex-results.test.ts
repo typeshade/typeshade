@@ -151,6 +151,23 @@ describe('the vertex results that refuse an imported fragment entry (#1212)', ()
     }
   });
 
+  it('files that import each other: one error, in the file of the vertex entry, in either order', () => {
+    const files = {
+      [FRAG]: `${HALF}${GIVES_N.replace('vs(', 'vsx(')}`,
+      [B]: `${HEAD}import type { K } from "./c.shade.ts";\n${reExports('./frag.shade.ts')}${VS}`,
+      [C]: `${HEAD}${reExports('./frag.shade.ts')}${reExports('./b.shade.ts', 'vs')}export interface K {\n  k: f32;\n}\n`,
+    };
+    for (const order of [
+      [B, C],
+      [C, B],
+    ]) {
+      const service = opened(files);
+      for (const name of order)
+        expect(editorSays(service, files, name)).toEqual(name === B ? [atResult] : []);
+    }
+    bothSaySites(files, { [B]: [atResult], [C]: [atResult] }, 1);
+  });
+
   it('a file that only brings the two entries together: on the vertex entry it names', () => {
     const files = {
       [FRAG]: HALF,

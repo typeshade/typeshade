@@ -48,6 +48,20 @@ export function programEdges(
   };
 }
 
+export function filesReached(
+  targets: (from: string) => readonly Edge[],
+): (from: string) => ReadonlySet<string> {
+  const known = new Map<string, ReadonlySet<string>>();
+  return (from) => {
+    const had = known.get(from);
+    if (had !== undefined) return had;
+    const reached = new Set([from]);
+    for (const name of reached) for (const { to } of targets(name)) reached.add(to);
+    known.set(from, reached);
+    return reached;
+  };
+}
+
 export function importWays(
   entry: ts.SourceFile,
   linked: LinkedProgram,

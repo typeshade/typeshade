@@ -19,7 +19,12 @@ import {
   type Mistakes,
 } from './program-refusals/mistakes.js';
 import { fromExport } from './program-refusals/from-export.js';
-import { programEdges, importWays, type Place } from './program-refusals/import-ways.js';
+import {
+  filesReached,
+  programEdges,
+  importWays,
+  type Place,
+} from './program-refusals/import-ways.js';
 
 // Why: one compile of a file as its own program serves every program above it, and an editor's
 // next keystroke in the importing file asks for none, so the key holds hashes and not texts.
@@ -98,6 +103,7 @@ export function locateProgramErrors(input: {
   };
 
   const edges = programEdges(linked, input.resolve);
+  const reachedFrom = filesReached(edges);
   const ownKeys = new Map<string, string>();
   const textHashes = new Map<string, string>();
   const textHash = (name: string): string => {
@@ -222,16 +228,14 @@ export function locateProgramErrors(input: {
         out.push(kept);
         continue;
       }
-      const told = usesElsewhere
-        ? undefined
-        : linked.files.reduce<Mistake | undefined>(
-            (found, file) =>
-              found ??
-              (file === site || file.name === entry.fileName
-                ? undefined
-                : ownMistake(file, mapped, undefined, causes)),
-            undefined,
-          );
+      let told: Mistake | undefined;
+      for (const file of usesElsewhere ? [] : linked.files) {
+        const reached = reachedFrom(file.name);
+        const holdsBoth =
+          reached.has(site.name) && causes.some(({ fileName }) => reached.has(fileName));
+        if (file === site || reached.has(entry.fileName) || !holdsBoth) continue;
+        told ??= ownMistake(file, mapped, undefined, causes);
+      }
       let sentence = told?.sentence ?? mapped.message;
       const owner =
         placeIn(told?.place) ??

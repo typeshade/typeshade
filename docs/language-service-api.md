@@ -1298,8 +1298,8 @@ Document versions, for either adapter:
   A warning stays where it is written. A file that holds a fragment entry and no vertex entry
   reports that sentence on its own, because no vertex entry is there. A program that adds a vertex
   entry with no such field reports its own error (#1212), so two documents show the sentence,
-  each for its own program. When no other file writes a use, that error is located where an imported
-  file's own program reports it, whatever its place; else in the document, on the result type of
+  each for its own program. When no other file writes a use, that error is located where the own program
+  of an imported file that does not import the document reports it, whatever its place; else in the document, on the result type of
   its vertex entry, or on its import or re-export when it writes no vertex entry. The field is the
   `relatedInformation`.
 - Nothing in the service is asynchronous. Cancellation is the adapter's concern (drop results
