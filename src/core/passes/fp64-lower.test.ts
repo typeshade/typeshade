@@ -287,21 +287,28 @@ function half(x: f64): f64 {
   });
 
   it('a power-of-two literal scales the pair: 2*x, x*2, x*0.5, x/4, x*-2', () => {
-    expect(kBody((p) => p.a.mul(2.0))).toContain('return (a * 2.0);');
-    expect(kBody((p) => f64(2.0).mul(p.a))).toContain('return (a * 2.0);');
+    expect(kBody((p) => p.a.mul(2.0))).toContain('return df64_scale(a, 2.0);');
+    expect(kBody((p) => f64(2.0).mul(p.a))).toContain('return df64_scale(a, 2.0);');
     expect(kBody((p) => p.a.mul(0.5))).toContain('return (a * 0.5);');
     expect(kBody((p) => p.a.div(4.0))).toContain('return (a * 0.25);');
-    expect(kBody((p) => p.a.mul(-2.0))).toContain('return (a * -2.0);');
+    expect(kBody((p) => p.a.mul(-2.0))).toContain('return df64_scale(a, -2.0);');
     // The `f64(lit)` widen and an f32 literal a mixed operand widens are the same literal.
-    expect(kBody((p) => p.a.mul(f64(f32(2.0))))).toContain('return (a * 2.0);');
+    expect(kBody((p) => p.a.mul(f64(f32(2.0))))).toContain('return df64_scale(a, 2.0);');
     expect(kBody((p) => p.a.mul(f32(0.125)))).toContain('return (a * 0.125);');
     // ±1 are the identity and the negation; neither multiplies.
     expect(kBody((p) => p.a.mul(1.0))).toContain('return a;');
     expect(kBody((p) => p.a.mul(-1.0))).toContain('return (-a);');
-    // A scaling reads no helper, so a module that only scales declares no guard binding.
     const onlyScales = fp64Lower(module({ funcs: [fn('k', { a: f64T }, (p) => p.a.mul(2.0))] }));
-    expect(onlyScales.funcs.map((f) => f.name)).toEqual(['k']);
+    expect(onlyScales.funcs.map((f) => f.name)).toEqual(['k', 'df64_scale']);
     expect(onlyScales.bindings).toEqual([]);
+  });
+
+  it('an operand of + - * / that a literal scales is two f32 multiplies, whatever the literal', () => {
+    expect(kBody((p) => p.a.mul(2.0).add(p.b))).toContain('df64_add((a * 2.0), b, _fp64_g)');
+    expect(kBody((p) => p.a.mul(p.b.mul(4.0)))).toContain('df64_mul(a, (b * 4.0), _fp64_g)');
+    expect(kBody((p) => p.a.mul(2.0).mul(p.a.mul(2.0)))).toContain('df64_sqr((a * 2.0), _fp64_g)');
+    expect(kBody((p) => p.a.mul(2.0).mul(8.0))).toContain('return df64_scale((a * 2.0), 8.0);');
+    expect(kBody((p) => p.a.mul(2.0).mul(0.25))).toContain('return (df64_scale(a, 2.0) * 0.25);');
   });
 
   it('anything that is not an exact power of two keeps df64_mul / df64_div', () => {
@@ -331,7 +338,7 @@ function half(x: f64): f64 {
     });
     const wgsl = emitModule(module({ funcs: [k] }));
     expect(wgsl).toContain('x = df64_sqr(x, _fp64_g);');
-    expect(wgsl).toContain('x = (x * 2.0);');
+    expect(wgsl).toContain('x = df64_scale(x, 2.0);');
     expect(wgsl).toContain('x = (x * 0.25);');
     expect(wgsl).not.toMatch(/\bdf64_(mul|div)\(/);
   });
@@ -354,7 +361,10 @@ function half(x: f64): f64 {
   it('a vec64 times a power-of-two literal scales both planes; any other factor keeps df64_vN_mul', () => {
     const emitV = (body: (v: V64) => V64): string =>
       kText(module({ funcs: [fn('k', { v: vec3f64T }, (p) => body(p.v))] }));
-    expect(emitV((v) => v.mul(2.0))).toContain('return DF64Vec3((v.hi * 2.0), (v.lo * 2.0));');
+    expect(emitV((v) => v.mul(2.0))).toContain('return df64_v3_scale(v, 2.0);');
+    expect(emitV((v) => v.mul(2.0).add(v))).toContain(
+      'df64_v3_add(DF64Vec3((v.hi * 2.0), (v.lo * 2.0)), v, _fp64_g)',
+    );
     expect(emitV((v) => v.div(4.0))).toContain('return DF64Vec3((v.hi * 0.25), (v.lo * 0.25));');
     expect(emitV((v) => v.mul(3.0))).toMatch(/df64_v3_mul\(/);
   });
@@ -412,11 +422,11 @@ declare const dst: storage<array<f32>, "read_write">;
     const shape = storeShapes(m, 'main_k');
     const scaled = (i: number): boolean =>
       shape.get(i)!.scales === 1 && !shape.get(i)!.calls.includes('df64_mul');
-    const multiplied = (i: number): boolean =>
-      shape.get(i)!.scales === 0 && shape.get(i)!.calls.includes('df64_mul');
+    const called = (i: number): boolean =>
+      shape.get(i)!.scales === 0 && shape.get(i)!.calls.includes('df64_scale');
     // Not proven to be computed at run time: a local const-prop turns INTO the literal, a module
-    // const, an override, a lane of a constant vector. Each keeps df64_mul.
-    for (const i of [1, 2, 3, 4]) expect(multiplied(i), `dst[${i}]`).toBe(true);
+    // const, an override, a lane of a constant vector. Each goes through a call.
+    for (const i of [1, 2, 3, 4]) expect(called(i), `dst[${i}]`).toBe(true);
     // |s| ≤ 1 cannot grow a word, so a constant scales (`k / 2`). Run-time operands scale: a
     // binding, an f64 local, a helper output, a widened storage read.
     for (const i of [6, 7, 8, 9, 10]) expect(scaled(i), `dst[${i}]`).toBe(true);
@@ -426,11 +436,11 @@ declare const dst: storage<array<f32>, "read_write">;
     expect(wgsl).toContain('vec2<f32>(1e+38, 0.0)');
     expect(wgsl).not.toMatch(/vec2<f32>\(1e\+38, 0\.0\) \* 4\.0/);
     // A literal operand: the front end folds literal f64 arithmetic, so the IR builder spells it.
-    expect(kBody(() => f64(1e38).mul(4.0))).toMatch(/df64_mul\(vec2<f32>\(9\.99/);
+    expect(kBody(() => f64(1e38).mul(4.0))).toMatch(/df64_scale\(vec2<f32>\(9\.99/);
     expect(kBody(() => f64(3e38).mul(0.5))).toContain('(vec2<f32>(3.0000000054977558e+38, ');
   });
 
-  it('an f64 module const, and a local copy-prop turns into it, keep df64_mul under a growing scale', () => {
+  it('an f64 module const, and a local copy-prop turns into it, take a call for a growing scale', () => {
     // The front end refuses an f64 module const; the IR builder declares one. `let y = KD` is a
     // bare copy, which copy-prop replaces with `KD` after this pass, so `y * 4` would become the
     // const-expression `KD * 4.0` that Tint refuses for KD = 1e38.
@@ -446,13 +456,11 @@ declare const dst: storage<array<f32>, "read_write">;
       bb.ret(toF32(y.mul(4.0).add(p.a)));
     });
     for (const f of [direct, copied])
-      expect(emitK(f)).toContain('df64_mul(KD, vec2<f32>(4.0, 0.0), _fp64_g)');
+      expect(emitK(f)).toContain('df64_add(df64_scale(KD, 4.0), a, _fp64_g)');
     // A pair the const could have been copied into is not proven either: in this module a
-    // vec2<f32> parameter keeps df64_mul too. That is the whole cost, and only where an f64
-    // const exists; `* 0.5` cannot grow a word and still scales.
-    expect(emitK(fn('k', { a: f64T }, f32T, (p, bb) => bb.ret(toF32(p.a.mul(4.0)))))).toContain(
-      'df64_mul(a, ',
-    );
+    // vec2<f32> parameter takes the call too. `* 0.5` cannot grow a word and still scales.
+    const doubled = fn('k', { a: f64T }, f32T, (p, bb) => bb.ret(toF32(p.a.mul(4.0).add(p.a))));
+    expect(emitK(doubled)).toContain('df64_add(df64_scale(a, 4.0), a, _fp64_g)');
     expect(emitK(fn('k', { a: f64T }, f32T, (_p, bb) => bb.ret(toF32(kd.mul(0.5)))))).toContain(
       '(KD * 0.5)',
     );
@@ -480,7 +488,7 @@ function purev(x: f32): vec3<f64> {
   const a = normalize(u * w) * f64(2.0);
   const b = nextv(gid.x) * f64(2.0);
   const c = purev(dst[gid.x]) * f64(2.0);
-  const d = u * f64(2.0);
+  const d = u * f64(2.0) + w;
   const e = (u + w) * f64(0.5);
   dst[gid.x] = f32(a.x) + f32(b.y) + f32(c.z) + f32(d.x) + f32(e.y) + bump(gid.x);
 }
@@ -490,7 +498,7 @@ function purev(x: f32): vec3<f64> {
       const start = wgsl.indexOf('fn main_k(');
       const body = wgsl.slice(start, wgsl.indexOf('\n}\n', start));
       const count = (needle: string): number => body.split(needle).length - 1;
-      // A helper output, a writing call and a pure call are each computed once: df64_v3_mul.
+      // A helper output, a writing call and a pure call are each computed once: df64_v3_scale.
       expect(count('df64_v3_normalize('), 'normalize').toBe(1);
       expect(count('nextv(gid.x)'), 'nextv').toBe(1);
       expect(count('purev(') + count('* 2.0), 3.0)'), 'purev').toBe(1);

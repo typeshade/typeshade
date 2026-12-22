@@ -73,9 +73,11 @@ const WORDS = '_f64w';
  *  Two kinds of multiply take a cheaper form. `x * x`, when `x` has no side effect, is
  *  `df64_sqr(x)`, the multiply specialised to one operand. A multiply by a power-of-two
  *  literal, or a divide by such a literal, scales the two words of the pair by an f32 literal,
- *  which is exact barring overflow and underflow. A scale that can grow the value (|s| > 1)
- *  is taken only when `x` is computed at run time, so that WGSL never evaluates a constant
- *  that overflows while it creates the shader; a constant `x` keeps the general multiply.
+ *  which is exact barring overflow and underflow. A scale that can grow the value (|s| > 1) is
+ *  two f32 multiplies where it is an operand of `+ - * /` and `x` is computed at run time.
+ *  Elsewhere it is a call of `df64_scale`, which gives an infinity the low word 0, and which
+ *  WGSL never evaluates while it creates the shader, where a constant that overflows is an
+ *  error.
  *
  *  When an injected helper reads the runtime guard, the pass also declares the `_fp64` guard
  *  binding at group 0, first index past the module's own group-0 bindings. Declare

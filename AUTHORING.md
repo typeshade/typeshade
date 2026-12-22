@@ -2866,14 +2866,12 @@ export function shade(world: f64, camera: f64): f32 {
 }
 ```
 
-Two f64 multiplies cost less, with nothing to write differently. `x * x` is a square, about
-about 30% cheaper than a general multiply, as long as computing `x` has no side effect, such as a
+Two f64 multiplies cost less, with nothing to write differently. `x * x` is a square, about a
+quarter cheaper than a general multiply, as long as computing `x` has no side effect, such as a
 call that writes a storage binding. A multiply or a divide by a power-of-two literal, `2.0`,
-`0.5` or `-4.0`, scales the two f32 words and nothing else, which is exact barring overflow and
-underflow: two f32 operations, none for `1.0`, and a sign change for `-1.0`. A scale that can grow the value
-(by more than 1) applies to a value computed at run time; a constant keeps the general
-multiply, so that WGSL, which evaluates constants while it creates the shader and refuses one
-that overflows, never has to.
+`0.5` or `-4.0`, scales the two f32 words, which is exact barring overflow and underflow: two f32
+operations, none for `1.0`, and a sign change for `-1.0`. A scale by more than 1 whose result is
+stored, compared or returned takes four more, which test it for the end of the range.
 
 One example in the gallery, `examples/gallery/fp64-lane-stripes/fp64-lane-stripes.shade.ts`, runs one formula on both
 types side by side, and shows the f32 half collapsing to a flat field while the f64 half

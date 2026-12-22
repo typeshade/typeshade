@@ -9,7 +9,7 @@ import type { Expr, FuncDecl, Stmt } from '../../ir/nodes.js';
 import type { ShaderType } from '../../ir/types.js';
 import { eachExpr, eachStmtExpr } from '../../ir/visit.js';
 import { bodyHasRaw } from '../opt/expr-utils/statements.js';
-import { exactScale } from './literals.js';
+import { exactScaleOf } from './literals.js';
 import { holdsF64 } from './usage.js';
 
 const HANDS_WORDS_ON: ReadonlySet<string> = new Set([
@@ -41,9 +41,10 @@ export function isComputed(x: Expr, names: ReadonlySet<string>): boolean {
       return splitF64(x.value as number)[1] === 0;
     case 'varref':
       return names.has(x.name);
-    case 'binop':
-      if (exactScale(x.b, x.bop === '/') !== undefined) return computed(x.a);
-      return x.bop !== '*' || exactScale(x.a, false) === undefined || computed(x.b);
+    case 'binop': {
+      const scale = exactScaleOf(x);
+      return scale === undefined || computed(scale.of);
+    }
     case 'unop':
       return computed(x.a);
     case 'select':

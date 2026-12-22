@@ -1,6 +1,7 @@
 import {
   abs,
   construct,
+  f32T,
   fn,
   Let,
   max,
@@ -97,6 +98,10 @@ export function vectorHelpers(n: Width) {
   const sub = fn(`df64_v${n}_sub`, { a: sT, b: sT }, (p) =>
     add({ a: p.a, b: pair(hi(p.b).neg(), lo(p.b).neg()) }),
   );
+  const scale = fn(`df64_v${n}_scale`, { a: sT, by: f32T }, ({ a, by }) => {
+    const high = Let(hi(a).mul(by));
+    return planesUnlessPastRange(n, pair(high, lo(a).mul(by)), high);
+  });
   const mul = fn(`df64_v${n}_mul`, { a: sT, b: sT }, (p) => {
     const p0 = Let(twoProd({ a: hi(p.a), b: hi(p.b) }));
     const r1 = Let(quickTwoSum({ a: hi(p0), b: lo(p0).add(hi(p.a).mul(lo(p.b))) }));
@@ -146,6 +151,7 @@ export function vectorHelpers(n: Width) {
     twoProd,
     add,
     sub,
+    scale,
     mul,
     dot,
     length,

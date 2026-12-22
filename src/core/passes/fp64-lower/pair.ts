@@ -3,12 +3,11 @@ import type { Expr } from '../../ir/nodes.js';
 import { type ShaderType, f32T, u32T, vec2fT, isF64, typeKey } from '../../ir/types.js';
 import type { Width } from '../../fp64/df64-lib/vector-types.js';
 import { splitF64 } from '../../fp64/df64-lib/split.js';
-import { intElemOf, keyOf } from '../opt/expr-utils.js';
+import { keyOf } from '../opt/expr-utils.js';
 import { exprHasEffect } from '../effects.js';
 import { dslError } from '../../diagnostics/error.js';
 import { isComputed } from './computed.js';
 import type { LowerCtx, Walk } from './context.js';
-import { exactScale } from './literals.js';
 
 export const litF32 = (v: number): Expr => ({
   op: 'lit',
@@ -106,89 +105,3 @@ export const settledVec = (ctx: LowerCtx, source: Expr, vector: Expr, n: Width):
 
 export const oneValue = (a: Expr, b: Expr, ctx: LowerCtx): boolean =>
   typeKey(a.type) === typeKey(b.type) && keyOf(a) === keyOf(b) && !exprHasEffect(a, ctx.writes);
-
-function scalePair(pair: Expr, s: number): Expr {
-  if (s === 1) return pair;
-  if (s === -1) return { op: 'unop', type: vec2fT, a: pair };
-  return { op: 'binop', type: vec2fT, bop: '*', a: pair, b: litF32(s) };
-}
-
-function runtimeValue(x: Expr, ctx: LowerCtx): boolean {
-  const rt = (y: Expr): boolean => runtimeValue(y, ctx);
-  const namedNonScalar = (t: ShaderType): boolean =>
-    t.kind !== 'scalar' && !ctx.constTypes.has(typeKey(t));
-  switch (x.op) {
-    case 'varref':
-      return ctx.runtimeNames.get(x.name) === typeKey(x.type) || namedNonScalar(x.type);
-    case 'param':
-      return namedNonScalar(x.type);
-    case 'call':
-      return x.fn.startsWith('df64_') || ctx.fnNames.has(x.fn) || x.args.some(rt);
-    case 'member':
-    case 'index':
-      return rt(x.base);
-    case 'unop':
-      return rt(x.a);
-    case 'construct':
-      return x.args.some(rt);
-    case 'binop':
-      return intElemOf(x.type) === undefined && (rt(x.a) || rt(x.b));
-    case 'select':
-      return rt(x.ifTrue) && rt(x.ifFalse);
-    default:
-      return false;
-  }
-}
-
-// Why: WGSL evaluates a const-expression when it creates the shader module and an override-expression
-// when it creates the pipeline, and a result outside the f32 range is an error there, not an infinity.
-export const scaleIsSafe = (pair: Expr, s: number, ctx: LowerCtx): boolean =>
-  Math.abs(s) <= 1 || runtimeValue(pair, ctx);
-
-export function vecPlanes(v: Expr, n: Width): [hi: Expr, lo: Expr] | undefined {
-  if (v.op === 'construct' && v.args.length === 2) return [v.args[0]!, v.args[1]!];
-  const named = (x: Expr): boolean =>
-    x.op === 'varref' || x.op === 'param' || x.op === 'constref'
-      ? true
-      : x.op === 'member'
-        ? named(x.base)
-        : x.op === 'index'
-          ? named(x.base) && (x.idx.op === 'lit' || named(x.idx))
-          : false;
-  return named(v) ? [plane(v, n, 'hi'), plane(v, n, 'lo')] : undefined;
-}
-
-export function scaleVec(planes: [Expr, Expr], n: Width, s: number): Expr {
-  const scaled = (p: Expr): Expr =>
-    s === -1
-      ? { op: 'unop', type: vecFT(n), a: p }
-      : { op: 'binop', type: vecFT(n), bop: '*', a: p, b: litF32(s) };
-  return {
-    op: 'construct',
-    type: vec64StructT(n),
-    args: [scaled(planes[0]), scaled(planes[1])],
-  };
-}
-
-export function once(f: () => Expr): () => Expr {
-  let v: Expr | undefined;
-  return () => (v ??= f());
-}
-
-export function cheapMulDiv(
-  bop: '*' | '/',
-  a: Expr,
-  b: Expr,
-  ctx: LowerCtx,
-  la: () => Expr,
-  lb: () => Expr,
-): Expr | undefined {
-  const sb = exactScale(b, bop === '/');
-  if (sb !== undefined && scaleIsSafe(la(), sb, ctx)) return scalePair(la(), sb);
-  if (bop === '/') return undefined;
-  const sa = exactScale(a, false);
-  if (sa !== undefined && scaleIsSafe(lb(), sa, ctx)) return scalePair(lb(), sa);
-  return isF64(a.type) && oneValue(a, b, ctx)
-    ? callHelper(ctx, 'df64_sqr', vec2fT, [la()])
-    : undefined;
-}

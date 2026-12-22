@@ -13,11 +13,22 @@ export function literalValue(x: Expr): number | undefined {
     : undefined;
 }
 
-export function exactScale(x: Expr, divide: boolean): number | undefined {
-  const c = literalValue(x);
-  if (c === undefined) return undefined;
-  const s = divide ? 1 / c : c;
-  const m = Math.abs(s);
-  if (!(m >= 2 ** -126 && m <= 2 ** 127)) return undefined;
-  return 2 ** Math.round(Math.log2(m)) === m ? s : undefined;
+function powerOfTwo(value: number | undefined): number | undefined {
+  const size = Math.abs(value ?? 0);
+  const isNormal = size >= 2 ** -126 && size <= 2 ** 127;
+  return isNormal && 2 ** Math.round(Math.log2(size)) === size ? value : undefined;
+}
+
+export interface ExactScale {
+  readonly of: Expr;
+  readonly by: number;
+}
+
+export function exactScaleOf(e: Extract<Expr, { op: 'binop' }>): ExactScale | undefined {
+  if (e.bop !== '*' && e.bop !== '/') return undefined;
+  const right = literalValue(e.b);
+  const by = powerOfTwo(right && (e.bop === '/' ? 1 / right : right));
+  if (by !== undefined) return { of: e.a, by };
+  const left = e.bop === '*' ? powerOfTwo(literalValue(e.a)) : undefined;
+  return left === undefined ? undefined : { of: e.b, by: left };
 }

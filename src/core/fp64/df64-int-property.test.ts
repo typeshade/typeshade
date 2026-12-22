@@ -170,7 +170,8 @@ describe('integer-flavor df64 arithmetic tracks f64 across random inputs', () =>
       ['k_div4', 0.25],
       ['k_neg8', -8],
     ] as const;
-    for (const [name] of scales) expect(helpersOf(name), name).toEqual([]);
+    for (const [name, by] of scales)
+      expect(helpersOf(name), name).toEqual(Math.abs(by) > 1 ? ['df64_scale'] : []);
     await sweep(4000, () => {
       const a = asDf(r());
       for (const [name, s] of scales) {
