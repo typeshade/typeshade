@@ -23,18 +23,31 @@ function namespaceBodies(scopes: readonly Statements[], name: string): readonly 
   });
 }
 
-function namespacePath(at: ts.Node): readonly string[] {
-  const path: string[] = [];
+const isExported = (st: ts.Statement): boolean =>
+  (ts.isModuleDeclaration(st) && ts.isModuleDeclaration(st.parent)) ||
+  (ts.canHaveModifiers(st) &&
+    (ts.getModifiers(st) ?? []).some((m) => m.kind === ts.SyntaxKind.ExportKeyword));
+
+function namespacesAround(at: ts.Node): readonly ts.ModuleDeclaration[] {
+  const around: ts.ModuleDeclaration[] = [];
   for (let n: ts.Node | undefined = at; n !== undefined; n = n.parent)
-    if (ts.isModuleDeclaration(n)) path.unshift(n.name.text);
-  return path;
+    if (ts.isModuleDeclaration(n)) around.unshift(n);
+  return around;
 }
 
 function namespaceScopes(at: ts.Node, sourceFile: ts.SourceFile): readonly Statements[][] {
+  const around = namespacesAround(at);
+  const own = new Set<Statements>(
+    around.flatMap((d) =>
+      d.body !== undefined && ts.isModuleBlock(d.body) ? [d.body.statements] : [],
+    ),
+  );
   const inward: Statements[][] = [];
   let scopes: readonly Statements[] = [sourceFile.statements];
-  for (const name of namespacePath(at)) {
-    scopes = namespaceBodies(scopes, name);
+  for (const { name } of around) {
+    scopes = namespaceBodies(scopes, name.text).map((statements) =>
+      own.has(statements) ? statements : statements.filter(isExported),
+    );
     inward.unshift([...scopes]);
   }
   return inward;
@@ -71,7 +84,8 @@ export function fileFunction(
   ) ?? [sourceFile.statements];
   const names = [first, ...path];
   const last = names.pop()!;
-  for (const name of names) scopes = [...namespaceBodies(scopes, name)];
+  for (const name of names)
+    scopes = namespaceBodies(scopes, name).map((statements) => statements.filter(isExported));
   return scopes
     .flat()
     .find(

@@ -80,6 +80,14 @@ const refused: readonly (readonly [string, string, string, string])[] = [
     COMPONENT,
   ],
   [
+    'a function of the file, which another block of the namespace hides only for itself',
+    inside(
+      `${SAME}\nnamespace N { ${NEW} }\nnamespace N { export function f(): f32 { ${VECTOR} } }`,
+    ),
+    'TS8005',
+    COMPONENT,
+  ],
+  [
     'a function of a namespace under the name of a builtin',
     inside(
       'namespace N { function normalize(p: vec2): vec2 { return p; } export function f(): f32 { ' +
@@ -128,6 +136,12 @@ const taken: readonly (readonly [string, string])[] = [
   [
     'a function of the namespace that hides one of the file and makes its value',
     inside(`${SAME}\nnamespace N { ${NEW} export function f(): f32 { ${VECTOR} } }`),
+  ],
+  [
+    'a function of the file that makes its value, beside a hidden one of another block',
+    inside(
+      `${NEW}\nnamespace N { ${SAME} }\nnamespace N { export function f(): f32 { ${VECTOR} } }`,
+    ),
   ],
   [
     'a function of the file, called in a namespace',
