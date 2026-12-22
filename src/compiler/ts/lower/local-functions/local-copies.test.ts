@@ -110,6 +110,19 @@ describe('a call cycle of local functions compiled once per set of type argument
     }
   });
 
+  it('refuses functions inside each other whose copies never end, and does not run out of stack', () => {
+    bothRefuse(
+      program(
+        'function g<T>(v: T, n: i32): f32 {\nconst q = <U>(u: U, m: i32): f32 => {\n' +
+          'const r = <W>(w: W, m: i32): f32 => { if (m <= 0) { return 1.; } return r(array<W, 1>(w), m - 1) + q(w, m - 1); };\n' +
+          'if (m <= 0) { return 1.; }\nreturn r(u, m) + g(u, m - 1);\n};\nreturn q(v, n);\n}\nreturn g(x, 2);',
+      ),
+      'TS8031',
+      '"r" calls itself, with a type made anew for each call, so there is no last copy of it ' +
+        'to compile. This is not supported yet (change 0163).',
+    );
+  });
+
   it('refuses a cycle that writes no result type', () => {
     bothRefuse(
       program(
@@ -180,6 +193,21 @@ describe('a local function that calls one that captures passes what it captures 
       'const k = x * 3.;\nconst f = (v: f32): f32 => v + k;\n' +
         'function outer(g: (v: f32) => f32): f32 {\nfunction mid<T>(v: T): f32 { return g(1.); }\n' +
         'function tw<T>(v: T): f32 { return mid(v); }\nreturn tw(x);\n}\nreturn outer(f);',
+    ],
+    [
+      'a function handed to the function two levels out',
+      3.5,
+      'const ho = (g: (v: f32) => f32): f32 => {\n' +
+        'const t = <T>(v: T): f32 => { const w = (z: f32): f32 => g(z); return w(1.); };\nreturn t(2.);\n};\n' +
+        'const k = x;\nreturn ho((v) => v + k);',
+    ],
+    [
+      '`this`, through a function and an arrow function inside it',
+      2.5,
+      CALL_K,
+      inMethod(
+        `${THIS_ID}function f<T>(v: T): f32 { const z = (q: f32): f32 => id(q); return z(1.); }\nreturn f(1.);`,
+      ),
     ],
     [
       'an arrow function written as an argument',

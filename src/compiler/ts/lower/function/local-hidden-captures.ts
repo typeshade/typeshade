@@ -7,6 +7,7 @@ import type { CaptureKey } from '../../file-functions.js';
 import { variableRefused } from '../../refused-names.js';
 import type { Receiver } from '../class-methods/model.js';
 import { capturedName, type CaptureBinding } from '../local-functions/captures.js';
+import { hiddenNames } from '../local-functions/hidden-names.js';
 import { pushDiag } from '../push-diag.js';
 
 export interface HiddenCaptureRequest {
@@ -37,8 +38,7 @@ export function bindHiddenCaptures(request: HiddenCaptureRequest):
     request;
   const superMethods = request.superMethods ?? scope.superMethods();
   const keyName = (k: CaptureKey): string => (k === THIS_CAPTURE ? 'this' : capturedName(k));
-  const taken = new Set(stub.params.map((p) => p.name));
-  taken.add('self_');
+  const hiddenName = hiddenNames(stub.params, scope.calleeTable());
   const captures: CaptureBinding[] = [];
   let receiver: Receiver | undefined;
   const hidden: FuncDecl['params'][number][] = [];
@@ -79,9 +79,7 @@ export function bindHiddenCaptures(request: HiddenCaptureRequest):
       continue;
     }
     const base = capturedName(k);
-    let pname = base;
-    for (let n = 1; taken.has(pname); n++) pname = `${base}_${String(n)}`;
-    taken.add(pname);
+    const pname = hiddenName(base);
     const param: FuncDecl['params'][number] = { name: pname, type: held.type };
     hidden.push(param);
     if (!mine.includes(k)) {

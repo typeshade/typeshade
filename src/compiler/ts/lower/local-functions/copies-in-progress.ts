@@ -11,6 +11,7 @@ const endlessSentence = (shown: string, cause: string): string =>
 
 export interface CopyRequest {
   readonly name: string;
+  readonly written: ts.Node;
   readonly shown: string;
   readonly handsFunctions: boolean;
   readonly node: ts.Node;
@@ -19,29 +20,30 @@ export interface CopyRequest {
 }
 
 export class CopiesInProgress {
-  private readonly open: string[] = [];
-  private readonly endless = new Set<string>();
+  private readonly open: { readonly name: string; readonly written: ts.Node }[] = [];
+  private readonly endless = new Set<ts.Node>();
 
   constructor(private readonly said: TsCompilerDiagnostic[]) {}
 
-  refuses({ name, shown, handsFunctions, node, sourceFile, diagnostics }: CopyRequest): boolean {
-    if (this.endless.has(name)) return true;
-    const inside = this.open.filter((n) => n === name).length;
+  refuses(asked: CopyRequest): boolean {
+    const { name, written, shown, handsFunctions, node, sourceFile, diagnostics } = asked;
+    if (this.endless.has(written)) return true;
     if (handsFunctions) {
-      if (inside === 0) return false;
+      if (!this.open.some((o) => o.name === name)) return false;
       const text = endlessSentence(shown, 'through the functions it is handed, with a function');
       pushDiag(diagnostics, sourceFile, node, text, TS_CODES.RECURSION);
       return true;
     }
-    if (inside < MOST_COPIES_INSIDE_EACH_OTHER) return false;
-    this.endless.add(name);
+    if (this.open.filter((o) => o.written === written).length < MOST_COPIES_INSIDE_EACH_OTHER)
+      return false;
+    this.endless.add(written);
     const text = endlessSentence(shown, 'with a type');
     pushDiag(this.said, sourceFile, node, text, TS_CODES.RECURSION);
     return true;
   }
 
-  during(name: string, run: () => void): void {
-    this.open.push(name);
+  during(name: string, written: ts.Node, run: () => void): void {
+    this.open.push({ name, written });
     try {
       run();
     } finally {

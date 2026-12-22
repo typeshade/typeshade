@@ -11,7 +11,7 @@ import { widthCopyFor, type WidthCopy } from '../function/implicit-copies.js';
 import { typeArgumentsFor } from '../function/type-arguments.js';
 import { functionParams } from '../function-types.js';
 import { currentCopy, inCopy } from '../../use-inference-copies.js';
-import type { LiftedThis } from './captures.js';
+import type { Around, LiftedThis } from './captures.js';
 import type { LocalFunction } from './model.js';
 
 type Within = <T>(run: () => T) => T;
@@ -24,6 +24,7 @@ export interface CopyPlace {
 export interface LocalTemplate {
   readonly fn: LocalFunction;
   readonly self: LiftedThis | undefined;
+  readonly handed: Around;
   readonly declared: CopyPlace;
 }
 
