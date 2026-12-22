@@ -11949,9 +11949,9 @@ await frame.submit(); // console lines print here
     say so. This is a divergence between devices of WebGPU. The row `draw-indirect-first-instance` of
     `hostDeterminism` lists it (§38, change 0193). What a record whose
     counts pass the vertex buffer or the index buffer does on WebGPU is not measured yet.
-  - **The CPU tier** calls the same two members of its RHI. `draw()` writes the host copy into a
-    pooled buffer, so the CPU tier matches WebGPU: a host `set()` between `draw()` and `submit()` is
-    not seen. It draws the first vertex, first index, base vertex and first instance of the record.
+  - **The CPU tier** calls the same two members of its RHI. `draw()` writes the host copy into one
+    buffer of the `Buffer`, as WebGPU does, so the CPU tier matches WebGPU: a host `set()` between
+    `draw()` and `submit()` is not seen. It draws the first vertex, first index, base vertex and first instance of the record.
     It refuses the counts past the vertex buffer or the index buffer when the pass runs, with the
     text of the CPU tier for a direct draw, for example `The indexed draw reads 3 indices from 4,
     past the index buffer's 6.` The pool rounds up the size of its buffer, so a slice of an index
@@ -11978,10 +11978,13 @@ await frame.submit(); // console lines print here
   wrote), and a `set()` that waits behind queued calls. In the other cases that make WebGL2 read
   when the pass runs (a call wrote the `Buffer` and `read()` has not brought it back, or its newest
   contents are on the device) `set()` throws, so no host write reaches the draw. Draws that read
-  one `Buffer` share its device buffer on WebGPU and on WebGL2: when a `set()` comes between two
-  `draw()` calls, in one pass or in two frames, both draws show the later copy. The CPU tier takes a
-  pooled buffer of the record for each `draw()`, so each draw there shows its own copy of the
-  record. It takes no other resident `Buffer` yet: a vertex, index or binding `Buffer` of a draw on
+  one `Buffer` share one copy of it on the three tiers: when a `set()` comes between two `draw()`
+  calls, in one pass or in two frames, and the frame of the first call is not submitted before the
+  second call, both draws show the later copy. This holds for the record
+  too: WebGPU and the CPU tier share one device buffer of it, and WebGL2 shares one host copy of it.
+  When the later `set()` changes the length of the record, WebGL2 refuses an earlier draw that
+  reads past the new length when the pass runs, and the CPU tier gives that draw the old buffer.
+  The CPU tier takes no other resident `Buffer` yet: a vertex, index or binding `Buffer` of a draw on
   the CPU tier throws (V2 of the I2 record of change 0185). The escape hatch `RenderPipeline.draw` takes the same `Geometry`, with and
   without `host.encoder`. This form has no run of records in one call, and it takes no host
   `GPUBuffer` as `indirect`: `RenderPass.raw` (Rule 11.17) is the escape hatch.
