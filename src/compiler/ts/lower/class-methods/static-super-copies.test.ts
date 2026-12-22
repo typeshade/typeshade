@@ -52,6 +52,12 @@ describe('super.m of a static that is copied for each call (Rule 8.18, change 01
       0.25,
     ],
     [
+      'a written number',
+      `${BASE}\nclass C extends B { static k(): f32 { return super.m(3); } }`,
+      'C.k()',
+      1.5,
+    ],
+    [
       'an override passes its own untyped parameter on',
       `${BASE}\nclass C extends B { static m(x): f32 { return super.m(x) + 10.; } }`,
       'C.m(u32(3))',
