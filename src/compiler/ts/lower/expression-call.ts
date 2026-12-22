@@ -50,6 +50,7 @@ import {
   isValueConstructor,
   type VecCtorElem,
 } from './constructors.js';
+import { calleeReceiver } from './receiver.js';
 import { isArrayMethod, lowerArrayMethod, otherArrayMethod } from './array-methods.js';
 import { refusesReadonlyMutatorCall } from './readonly-promise.js';
 import {
@@ -121,7 +122,8 @@ export function lowerCall(
   let ctor: { n: 2 | 3 | 4; elem: VecCtorElem } | undefined;
   let ctorName = '';
 
-  const heldCall = lowerHeldCallOf(node, sourceFile, scope, diagnostics);
+  const receiver = calleeReceiver(callee, sourceFile, scope, diagnostics);
+  const heldCall = lowerHeldCallOf(node, sourceFile, scope, diagnostics, receiver);
   if (heldCall !== undefined) return heldCall.expr;
   const mathBinding = ts.isIdentifier(callee) ? mathBindingOf(callee) : undefined;
   const refuseVectorArgs = (args: readonly Expr[], member: string, fixId = member): boolean => {
@@ -283,7 +285,7 @@ export function lowerCall(
       if (taken !== 'intrinsic') return taken.result;
     } else {
       const seen: { recv?: Expr } = {};
-      const viaClass = lowerClassCall(node, callee, sourceFile, scope, diagnostics, seen);
+      const viaClass = lowerClassCall(node, callee, sourceFile, scope, diagnostics, seen, receiver);
       if (viaClass !== 'not-a-class-call') return viaClass;
       if (refusesReadonlyMutatorCall(node, callee, sourceFile, scope, diagnostics))
         return undefined;

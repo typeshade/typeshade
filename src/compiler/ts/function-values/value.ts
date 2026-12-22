@@ -13,6 +13,7 @@ import { zeroOfInner } from '../optional/values.js';
 import { heldCaptureValues, type HeldCaptures } from './captured.js';
 import { lowerInvokedFunction } from './invoked.js';
 import { lowerPropertyAccess } from '../lower/expression-prop.js';
+import type { Receiver } from '../lower/receiver.js';
 import { cellRead } from './cells/registry.js';
 import {
   functionValueCaptures,
@@ -201,6 +202,7 @@ function heldCallee(
   sourceFile: ts.SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
+  receiver?: Receiver,
 ): Expr | undefined {
   if (ts.isParenthesizedExpression(callee))
     return heldCallee(callee.expression, sourceFile, scope, diagnostics);
@@ -218,7 +220,7 @@ function heldCallee(
     return undefined;
   }
   const value = ts.isPropertyAccessExpression(callee)
-    ? lowerPropertyAccess(callee, sourceFile, scope, [])
+    ? lowerPropertyAccess(callee, sourceFile, scope, [], receiver)
     : scope.lower.expression(callee, sourceFile, scope, []);
   return functionValueSignature(value?.type) === undefined ? undefined : value;
 }
@@ -228,10 +230,11 @@ export function lowerHeldCallOf(
   sourceFile: ts.SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
+  receiver: Receiver | undefined,
 ): { readonly expr: Expr | undefined } | undefined {
   const invoked = lowerInvokedFunction(node, sourceFile, scope, diagnostics);
   if (invoked !== undefined) return invoked;
-  const value = heldCallee(node.expression, sourceFile, scope, diagnostics);
+  const value = heldCallee(node.expression, sourceFile, scope, diagnostics, receiver);
   if (value === undefined) return undefined;
   return { expr: lowerHeldCall(node, value, sourceFile, scope, diagnostics) };
 }
