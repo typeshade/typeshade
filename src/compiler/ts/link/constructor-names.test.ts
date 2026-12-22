@@ -6,7 +6,7 @@ import ts from 'typescript';
 import { compileModuleJs } from '../../../core/cpu-codegen.js';
 import { compileModule } from '../../../core/oracle.js';
 import { optimizeAt } from '../../../core/passes/opt/index.js';
-import { bothTake, type BothHalves } from '../../../testing/both-halves.js';
+import { bothRefuse, bothTake, type BothHalves } from '../../../testing/both-halves.js';
 
 type Files = Readonly<Record<string, string>>;
 
@@ -189,14 +189,6 @@ describe('every use that is no aliased read keeps its meaning beside one (#2318)
       10,
     ],
     [
-      'the function handed to an array method',
-      {
-        [MAIN]: `${D}import { f32 as w, h } from "./lib.shade";\nexport function g(x: f32): f32 { return w(x) + h(x); }\n`,
-        [LIB]: `${D}${F32}\nexport function h(x: f32): f32 { const a: array<f32, 2> = [x, x]; return a.map(f32)[0]; }\n`,
-      },
-      10,
-    ],
-    [
       'two files that declare the name, with an alias that nothing reaches',
       {
         [MAIN]: `${D}import { a } from "./mid.shade";\nimport { h } from "./lib.shade";\nexport function g(x: f32): f32 { return a(x) * 100. + h(x); }\n`,
@@ -234,6 +226,23 @@ describe('every use that is no aliased read keeps its meaning beside one (#2318)
 
   it.each(CASES)('%s', (_name, files, want) => {
     expect(values(take(files), [4])).toEqual(Array(6).fill(want));
+  });
+
+  it.each([
+    ['an array method', 'a.map(f32)[0]', '"a.map"'],
+    ['an array method, in parentheses', 'a.map((f32))[0]', '"a.map"'],
+    ['a function that takes one', 'ap(f32, x)', '"ap"'],
+  ])('the function handed by its name to %s stays refused (Rule 9.5)', (_name, call, taker) => {
+    bothRefuse(
+      `${D}import { f32, f32 as w } from "./lib.shade";\nfunction ap(f: (a: f32) => f32, x: f32): f32 { return f(x); }\nexport function h(x: f32): f32 { const a: array<f32, 2> = [x, x]; return w(a[0]) + ${call}; }\n`,
+      'TS8003',
+      `"f32" is a value constructor, and a declared function of that name does not take its call ` +
+        `(Rule 9.5); ${taker} takes a function declared in this file under another name.`,
+      {
+        fileName: MAIN,
+        compile: { readDocument: (file) => (file === LIB ? `${D}${F32}\n` : undefined) },
+      },
+    );
   });
 
   it('a type alias alone moves nothing', () => {

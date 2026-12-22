@@ -29,6 +29,7 @@ import type {
 } from './link/types.js';
 import { stemOf, shownPath } from './link/generated-names.js';
 import {
+  handsConstructorName,
   readsConstructor,
   readsUnderAnotherName,
   type NamedUse,
@@ -759,12 +760,11 @@ export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): Lin
     const unit = stmt && unitOfStatement.get(stmt);
     return stmt !== undefined && (unit === undefined || kept.has(unit));
   };
-  const movedAside = new Set(
-    [...usesOf.values()]
-      .flat()
-      .filter((use) => readsUnderAnotherName(use) && inKeptStatement(use.id))
-      .map((use) => key(use.unit.file, use.name)),
-  );
+  const reachedUses = [...usesOf.values()].flat().filter((use) => inKeptStatement(use.id));
+  const keysOf = (uses: readonly NamedUse[]): Set<string> =>
+    new Set(uses.map((use) => key(use.unit.file, use.name)));
+  const movedAside = keysOf(reachedUses.filter(readsUnderAnotherName));
+  for (const k of keysOf(reachedUses.filter(handsConstructorName))) movedAside.delete(k);
   const fresh = (stem: string, name: string): string => {
     const base = `${stem}_${name}`;
     let candidate = base;

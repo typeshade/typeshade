@@ -39,3 +39,14 @@ export const readsUnderAnotherName = (use: NamedUse): boolean =>
 
 export const readsConstructor = (use: NamedUse): boolean =>
   namesType(use) || (spelledAsDeclared(use) && isCallee(use));
+
+export function handsConstructorName(use: NamedUse): boolean {
+  let held: ts.Node = use.id;
+  while (ts.isParenthesizedExpression(held.parent)) held = held.parent;
+  const call = held.parent;
+  return (
+    spelledAsDeclared(use) &&
+    ts.isCallExpression(call) &&
+    call.arguments.some((argument) => argument === held)
+  );
+}
