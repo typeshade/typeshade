@@ -1,17 +1,29 @@
 // Implements: Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
 import ts from 'typescript';
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
-import { f32T, typeKey, type ShaderType } from '../../../core/ir/types.js';
+import { f32T, type ShaderType } from '../../../core/ir/types.js';
 import type { LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { askResultOf, isCallerDecidedResult } from '../use-inference.js';
 import { genericInstanceFor } from './generic-instance.js';
-import { functionValueSignature, functionValueT } from './registry.js';
+import { functionValueSignature, functionValueT, type FunctionSignature } from './registry.js';
+import { isElastic } from '../lower/omitted-arguments.js';
+import { misfitParameters } from '../lower/function-types.js';
+import { declaresParamDefault } from '../lower/param-defaults.js';
 import { functionValueEligible, lowerFunctionValue } from './value.js';
 
-function samePassed(own: FuncDecl['params'], params: readonly ShaderType[]): boolean {
+function fitsSignature(
+  own: FuncDecl['params'],
+  decl: FuncDecl,
+  captured: number,
+  signature: FunctionSignature,
+): boolean {
   return (
-    own.length === params.length && own.every((p, i) => typeKey(p.type) === typeKey(params[i]!))
+    misfitParameters(
+      own.map((p) => p.type),
+      { ...signature, text: '' },
+      (i) => declaresParamDefault(decl, captured + i),
+    ) === undefined
   );
 }
 
@@ -35,7 +47,7 @@ export function lowerNamedFunctionValue(
   const own = decl.params.slice(scope.capturesOf(decl.name).length);
   if (
     signature !== undefined &&
-    samePassed(own, signature.params) &&
+    fitsSignature(own, decl, scope.capturesOf(decl.name).length, signature) &&
     askResultOf(decl, node, sourceFile, signature.ret)
   ) {
     return lowerFunctionValue(decl, node, sourceFile, scope, diagnostics, contextual, node.text);
@@ -48,7 +60,11 @@ export function lowerNamedFunctionValue(
     diagnostics,
     isCallerDecidedResult(decl, sourceFile)
       ? functionValueT({ params: own.map((p) => p.type), ret: f32T })
-      : undefined,
+      : signature !== undefined &&
+          isElastic(signature) &&
+          fitsSignature(own, decl, scope.capturesOf(decl.name).length, signature)
+        ? contextual
+        : undefined,
     node.text,
   );
 }

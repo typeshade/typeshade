@@ -65,17 +65,18 @@ class P {
   });
 });
 
-describe('GLSL ES 3.00 spells it inout, with no pointer and one function', () => {
+describe('GLSL ES 3.00 reads a local object by name, with no pointer and one function', () => {
   it(
     'the parameter, the body and the argument',
     keepHelpers(() => {
       const r = compile(LOCAL);
       expect(r.diagnostics).toEqual([]);
       const g = r.glsl!.fragment;
-      expect(g).toContain('void P_bump(inout P self_, float d) {');
-      expect(g).toContain('  self_.v = (self_.v + d);');
-      expect(g).toContain('  P_bump(p, 0.25);');
-      expect(g).toContain('float P_doubled(P self_) {');
+      expect(g).toContain('void P_bump_fs_p(float d) {');
+      expect(g).toContain('  fs_p.v = (fs_p.v + d);');
+      expect(g).toContain('  P_bump_fs_p(0.25);');
+      expect(g).toContain('float P_doubled_fs_p() {');
+      expect(g.match(/void P_bump\w*\(/g)).toHaveLength(1);
       expect(g).not.toContain('&');
     }),
   );

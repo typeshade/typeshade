@@ -49,7 +49,7 @@ export const RENDER_PASS_DESCRIPTOR_AND_LAYOUT_ROWS: readonly Row[] = [
     webgpu: andGap(
       raw(
         'RenderPipeline.draw(pass, …)',
-        'the host records its own pass with timestamp writes; a timestamp query set needs a device that has timestamp-query, passed with createRuntime({ device })',
+        'the host records its own pass with timestamp writes; a timestamp query set needs a device that has timestamp-query, passed with createDevice({ device })',
       ),
       4,
       'no timestamp writes; GPU time has no typed spelling',
@@ -75,8 +75,8 @@ export const RENDER_PASS_DESCRIPTOR_AND_LAYOUT_ROWS: readonly Row[] = [
     kind: 'WebGPU dictionary member',
     name: '`GPURenderPassLayout.colorFormats`',
     covers: ['GPURenderPassLayout.colorFormats'],
-    evidence: 'src/runtime/runtime.ts#SubmitResult|Runtime.info',
-    webgpu: raw('Runtime.device', 'render bundles only'),
+    evidence: 'src/runtime/runtime.ts#SubmitResult; src/runtime/device/types.ts#Device.info',
+    webgpu: raw('Device.native', 'render bundles only'),
     webgl2: gap(
       1,
       'not supported yet on the WebGL2 tier: the runtime can record the draws of a bundle and replay them in each pass',
@@ -88,8 +88,8 @@ export const RENDER_PASS_DESCRIPTOR_AND_LAYOUT_ROWS: readonly Row[] = [
     kind: 'WebGPU dictionary member',
     name: '`GPURenderPassLayout.depthStencilFormat`',
     covers: ['GPURenderPassLayout.depthStencilFormat'],
-    evidence: 'src/runtime/runtime.ts#SubmitResult|Runtime.info',
-    webgpu: raw('Runtime.device', 'render bundles only'),
+    evidence: 'src/runtime/runtime.ts#SubmitResult; src/runtime/device/types.ts#Device.info',
+    webgpu: raw('Device.native', 'render bundles only'),
     webgl2: gap(
       1,
       'not supported yet on the WebGL2 tier: the runtime can record the draws of a bundle and replay them in each pass',
@@ -101,8 +101,8 @@ export const RENDER_PASS_DESCRIPTOR_AND_LAYOUT_ROWS: readonly Row[] = [
     kind: 'WebGPU dictionary member',
     name: '`GPURenderPassLayout.sampleCount`',
     covers: ['GPURenderPassLayout.sampleCount'],
-    evidence: 'src/runtime/runtime.ts#SubmitResult|Runtime.info',
-    webgpu: raw('Runtime.device', 'render bundles only'),
+    evidence: 'src/runtime/runtime.ts#SubmitResult; src/runtime/device/types.ts#Device.info',
+    webgpu: raw('Device.native', 'render bundles only'),
     webgl2: gap(
       1,
       'not supported yet on the WebGL2 tier: the runtime can record the draws of a bundle and replay them in each pass',
@@ -119,7 +119,7 @@ export const RENDER_PASS_DESCRIPTOR_AND_LAYOUT_ROWS: readonly Row[] = [
     webgpu: andGap(
       raw(
         'RenderPipeline.draw(pass, …)',
-        'the host records the pass with its own query set; a timestamp query set needs a device that has timestamp-query, passed with createRuntime({ device })',
+        'the host records the pass with its own query set; a timestamp query set needs a device that has timestamp-query, passed with createDevice({ device })',
       ),
       4,
       'timestamp writes have no typed spelling',
@@ -141,7 +141,7 @@ export const RENDER_PASS_DESCRIPTOR_AND_LAYOUT_ROWS: readonly Row[] = [
     webgpu: andGap(
       raw(
         'RenderPipeline.draw(pass, …)',
-        'the host records the pass with its own query set; a timestamp query set needs a device that has timestamp-query, passed with createRuntime({ device })',
+        'the host records the pass with its own query set; a timestamp query set needs a device that has timestamp-query, passed with createDevice({ device })',
       ),
       4,
       'timestamp writes have no typed spelling',
@@ -163,7 +163,7 @@ export const RENDER_PASS_DESCRIPTOR_AND_LAYOUT_ROWS: readonly Row[] = [
     webgpu: andGap(
       raw(
         'RenderPipeline.draw(pass, …)',
-        'the host records the pass with its own query set; a timestamp query set needs a device that has timestamp-query, passed with createRuntime({ device })',
+        'the host records the pass with its own query set; a timestamp query set needs a device that has timestamp-query, passed with createDevice({ device })',
       ),
       4,
       'timestamp writes have no typed spelling',

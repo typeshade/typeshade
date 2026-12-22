@@ -7,7 +7,7 @@ export const HOST_SOURCES_ROWS: readonly Row[] = [
     name: '`HTMLCanvasElement.getContext()`',
     covers: ['HTMLCanvasElement.getContext'],
     evidence:
-      'src/runtime/runtime.ts#RuntimeOptions; src/runtime/host/draw.ts#painterFor~"as GpuCanvasContext"|painterFor~"const gl = canvas.getContext("',
+      'src/runtime/device/types.ts#DeviceOptions; src/runtime/host/draw.ts#painterFor~"as GpuCanvasContext"|painterFor~"const gl = canvas.getContext("',
     webgpu: typed(
       'scripts/compile-gate.ts',
       'the call layer calls getContext("webgpu") on a canvas a host call passes (src/runtime/host/draw.ts#painterFor~"as GpuCanvasContext"; Rule 8.24)',
@@ -23,7 +23,7 @@ export const HOST_SOURCES_ROWS: readonly Row[] = [
     name: '`OffscreenCanvas.getContext()`',
     covers: ['OffscreenCanvas.getContext'],
     evidence:
-      'src/runtime/runtime.ts#RuntimeOptions; docs/language-design.md:905; src/runtime/host/draw-frame.ts#hostResidents; src/runtime/host/draw.ts#painterFor~"as GpuCanvasContext"|painterFor~"const gl = canvas.getContext("',
+      'src/runtime/device/types.ts#DeviceOptions; docs/language-design.md:905; src/runtime/host/draw-frame.ts#hostResidents; src/runtime/host/draw.ts#painterFor~"as GpuCanvasContext"|painterFor~"const gl = canvas.getContext("',
     webgpu: gap(
       15,
       'typed in code; no test reads it on this target (Rule 11.18): no test draws into an OffscreenCanvas on WebGPU; the call layer takes an OffscreenCanvas as a draw target and calls getContext("webgpu") on it (src/runtime/host/draw-painters.ts#Canvas.getContext; src/runtime/host/draw.ts#painterFor~"as GpuCanvasContext"; Rule 8.24)',
@@ -58,9 +58,9 @@ export const HOST_SOURCES_ROWS: readonly Row[] = [
     kind: 'WebGPU interface member',
     name: '`__GPUDeviceEventMap.uncapturederror`',
     covers: ['__GPUDeviceEventMap.uncapturederror'],
-    evidence: 'src/runtime/runtime.ts#SubmitResult|Runtime.info',
+    evidence: 'src/runtime/runtime.ts#SubmitResult; src/runtime/device/types.ts#Device.info',
     webgpu: andGap(
-      raw('Runtime.device', 'rt.device is the GPUDevice; the runtime listens to no event'),
+      raw('Device.native', 'device.native is the GPUDevice; the runtime listens to no event'),
       8,
       'no typed surface reports an uncaptured error',
       639,
