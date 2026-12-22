@@ -256,7 +256,7 @@ const TYPESHADE_EXTENSIONS: readonly { name: string; reason: string }[] = [
   // earlier row of this name, with another meaning, left the table with change 0007 (#210).
   {
     name: 'ScalarOf',
-    reason: "the scalar a builtin's scalar overload returns, read off its first brand",
+    reason: "the scalar a builtin's scalar overload returns, read off the brands of its arguments",
   },
   { name: 'Mat', reason: 'the matrix brand shape' },
   { name: 'MatColumn', reason: "a matrix column's vector type, per its element" },

@@ -1346,7 +1346,7 @@ A name a `const` binds to a `Math` member is a declaration of the file and wins 
 | storage textures | `StorageTexel`           | the vector type a format reads and writes                                             |
 | storage textures | `StorageAccess`          | a storage texture's access mode: read, write, read_write                              |
 | type machinery   | `Numeric`                | the scalar-and-vector union the arithmetic overloads use                              |
-| type machinery   | `ScalarOf`               | the scalar a builtin's scalar overload returns, read off its first brand              |
+| type machinery   | `ScalarOf`               | the scalar a builtin's scalar overload returns, read off the brands of its arguments  |
 | type machinery   | `Mat`                    | the matrix brand shape                                                                |
 | type machinery   | `MatColumn`              | a matrix column's vector type, per its element                                        |
 | type machinery   | `LaneKeys`               | which constant indices a vector or a matrix takes at each arity                       |
