@@ -3798,7 +3798,8 @@ the same for a helper that writes a storage binding or a module variable and for
 could write from inside an expression before any of this (§19, §23, §24). A value that the compiler
 itself holds in a temporary (the left operand of `??`, the receiver of `?.`, an argument that the
 called function does not take) keeps its place in the same order: in `ga[0] + (maybe() ?? 3.)` the
-read of `ga[0]` runs before `maybe()`, and in `[a, xs[f() ?? 0]] = [1., 2.]` the store of `a` does. A `while` condition
+read of `ga[0]` runs before `maybe()`, and in `[a, xs[f() ?? 0]] = [1., 2.]` the store of `a` does. An object argument is no such read, since
+JavaScript passes the object: in `p.mul(p.add(2.))` the method reads the field that `add` wrote. A `while` condition
 runs on every iteration, so nothing
 in it can move ahead of the loop: a call that writes may be one side of its comparison,
 `while (rng.next() < 0.9)`, and anything deeper is TS8006 with the remedy.

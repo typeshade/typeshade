@@ -1,4 +1,6 @@
 import type { Expr, Stmt } from '../../../core/ir/nodes.js';
+import { mapChildren } from '../../../core/ir/visit.js';
+import { isHeld, runsFirst } from './moved.js';
 import { bind } from './names.js';
 import { groupMoved, writesOfPending } from './pending.js';
 import { hasWrite, readsAny, stmtWrites, type Fn } from './writes.js';
@@ -20,6 +22,33 @@ export function runMoved(names: readonly (string | undefined)[], out: Stmt[], fn
   }
 }
 
+function withValues(e: Expr, values: ReadonlyMap<string, Expr>): Expr {
+  if (e.op === 'varref') return values.get(e.name) ?? e;
+  return mapChildren(e, (c) => withValues(c, values));
+}
+
+export function afterItsOperands(e: Expr, out: Stmt[], fn: Fn): Expr {
+  const names = runsFirst(e);
+  const inline = new Map<string, Expr>();
+  for (const [i, name] of names.entries()) {
+    const operand = fn.pending.get(name);
+    const [only] = operand?.statements ?? [];
+    if (only?.s !== 'let' || !isHeld(only)) {
+      runMoved([name], out, fn);
+      continue;
+    }
+    fn.pending.delete(name);
+    fn.runStatement(only, out);
+    const last = out.at(-1);
+    if (last?.s !== 'let' || last.name !== name) continue;
+    if (hasWrite(last.expr, fn)) continue;
+    if (readsAny(last.expr, writesOfPending(names.slice(i + 1), fn), fn)) continue;
+    out.pop();
+    inline.set(name, last.expr);
+  }
+  return inline.size === 0 ? e : withValues(e, inline);
+}
+
 export function heldAcross(a: Expr, conditional: readonly string[], out: Stmt[], fn: Fn): Expr {
   if (conditional.length === 0) return a;
   const held = hasWrite(a, fn) || readsAny(a, writesOfPending(conditional, fn), fn);
@@ -31,7 +60,8 @@ export function heldAcross(a: Expr, conditional: readonly string[], out: Stmt[],
 const isStore = (s: Stmt): boolean => s.s === 'assign' || s.s === 'assignOp';
 
 export function waitForMoved(run: readonly Stmt[], out: Stmt[], fn: Fn): readonly Stmt[] {
-  if (!run.slice(0, -1).some(isStore) && !run.some((s) => stmtWrites(s, fn))) return run;
+  if (!run.slice(0, -1).some(isStore) && !run.some((s) => stmtWrites(s, fn) || isHeld(s)))
+    return run;
   const { moved, owners } = groupMoved(run, fn);
   for (const m of moved) fn.pending.set(m.name, m);
   const firstUsed = moved.findIndex((m) => m.referenced);

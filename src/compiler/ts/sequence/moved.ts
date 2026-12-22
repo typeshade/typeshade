@@ -5,11 +5,15 @@ const INTO = '__movedInto';
 const UNIT = '__movedUnit';
 const FIRST = '__runsFirst';
 const LANES = '__lanesOf';
+const HELD = '__heldForOrder';
+const LIVE = '__readAtCall';
 
 interface Marks {
   [INTO]?: string;
   [UNIT]?: string;
   [LANES]?: string;
+  [HELD]?: true;
+  [LIVE]?: true;
   [FIRST]?: readonly string[];
 }
 
@@ -23,6 +27,8 @@ export function movedInto(temp: string, statement: Stmt): Stmt {
 export const movedTempOf = (s: Stmt): string | undefined => marks(s)[INTO];
 export const unitOf = (s: Stmt): string | undefined => marks(s)[UNIT];
 export const lanesOf = (s: Stmt): string | undefined => marks(s)[LANES];
+export const isHeld = (s: Stmt): boolean => marks(s)[HELD] === true;
+export const isReadAtCall = (e: Expr): boolean => marks(e)[LIVE] === true;
 export const runsFirst = (e: Expr): readonly string[] => marks(e)[FIRST] ?? [];
 
 export function asOneUnit(moved: readonly Stmt[], owners: readonly Stmt[]): Stmt[] {
@@ -30,6 +36,16 @@ export function asOneUnit(moved: readonly Stmt[], owners: readonly Stmt[]): Stmt
   const first = moved.map(movedTempOf).find((name) => name !== undefined);
   if (first !== undefined) for (const s of all) marks(s)[UNIT] ??= first;
   return all;
+}
+
+export function heldForOrder(statement: Stmt): Stmt {
+  marks(statement)[HELD] = true;
+  return statement;
+}
+
+export function readAtCall(e: Expr): Expr {
+  marks(e)[LIVE] = true;
+  return e;
 }
 
 export function inTheUnitOf(original: Stmt, statement: Stmt): Stmt {
@@ -72,7 +88,7 @@ export const runWithNext = (s: Stmt, next: Stmt): boolean =>
 
 export function stripMoved(funcs: readonly FuncDecl[]): void {
   const strip = (node: Stmt | Expr): void => {
-    for (const mark of [INTO, UNIT, LANES, FIRST] as const) delete marks(node)[mark];
+    for (const mark of [INTO, UNIT, LANES, FIRST, HELD, LIVE] as const) delete marks(node)[mark];
   };
   for (const f of funcs)
     for (const s of f.body) {

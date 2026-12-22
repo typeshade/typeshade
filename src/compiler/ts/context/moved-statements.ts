@@ -1,6 +1,8 @@
 import type { Expr, Stmt } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
-import { asOneUnit, movedInto } from '../sequence/moved.js';
+import { EFFECTFUL_INTRINSICS } from '../../../core/passes/effects.js';
+import { eachExpr } from '../../../core/ir/visit.js';
+import { asOneUnit, heldForOrder, movedInto, movedTempOf } from '../sequence/moved.js';
 
 export abstract class MovedStatements {
   private hoistable = false;
@@ -26,6 +28,26 @@ export abstract class MovedStatements {
     const name = this.defineTemp(prefix, init.type);
     this.hoisted.push(movedInto(name, { s: 'let', name, expr: init }));
     return { op: 'varref', type: init.type, name };
+  }
+
+  hoistOperand(prefix: string, operand: Expr): Expr {
+    const temp = this.hoistTemp(prefix, operand);
+    heldForOrder(this.hoisted.at(-1)!);
+    return temp;
+  }
+
+  runsCode(e: Expr): boolean {
+    let found = false;
+    eachExpr(e, (x) => {
+      if (x.op === 'call' && (x.declRef !== undefined || EFFECTFUL_INTRINSICS.has(x.fn)))
+        found = true;
+      if (x.op === 'varref' && this.isMoved(x.name)) found = true;
+    });
+    return found;
+  }
+
+  private isMoved(name: string): boolean {
+    return this.hoisted.some((s) => movedTempOf(s) === name);
   }
 
   hoistVar(prefix: string, init: Expr): Expr {

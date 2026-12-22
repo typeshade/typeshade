@@ -4,28 +4,24 @@ import { boolT } from '../../core/ir/types.js';
 import { fnWrites } from '../../core/passes/effects.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { isOrderedSelect, stripOrdered } from './sequence/ordered-select.js';
-import { movedTempOf, runsFirst, runWithNext, stripMoved, unitOf } from './sequence/moved.js';
-import { heldAcross, runMoved, waitForMoved } from './sequence/run-moved.js';
+import { movedTempOf, runWithNext, stripMoved, unitOf } from './sequence/moved.js';
+import { argumentsOf, type Child } from './sequence/arguments.js';
+import { replacedObjects, type ReplacedBy } from './sequence/replaced-objects.js';
+import { afterItsOperands, heldAcross, runMoved, waitForMoved } from './sequence/run-moved.js';
 import { lanesAfter, type Lane } from './sequence/lanes.js';
 import { acts, pendingIn, pendingInAll, writesAfterEach } from './sequence/pending.js';
-import { passStateOf } from './sequence/pass-state.js';
+import { localsOf, passStateOf } from './sequence/pass-state.js';
 import {
   NONE,
   writesOf,
   hasWrite,
   readsAny,
   isPlace,
-  placeArg,
   type Call,
   type Fn,
 } from './sequence/writes.js';
 import { fresh, bind, noteNames } from './sequence/names.js';
 import { checkLoopCondition } from './sequence/loop-condition.js';
-
-interface Child {
-  readonly expr: Expr;
-  readonly place?: boolean;
-}
 
 export function sequenceEffects(
   m: ModuleDecl,
@@ -33,9 +29,12 @@ export function sequenceEffects(
   diagnostics: TsCompilerDiagnostic[],
 ): ReadonlyMap<Stmt, 'short-circuit' | 'conditional'> {
   const built = new Map<Stmt, 'short-circuit' | 'conditional'>();
+  const byName = new Map(m.funcs.map((f) => [f.name, f]));
+  let replaced: ReplacedBy | undefined;
   const shared = {
     writes: fnWrites(m),
-    byName: new Map(m.funcs.map((f) => [f.name, f])),
+    byName,
+    replaced: () => (replaced ??= replacedObjects(byName, localsOf)),
     built,
     sourceFile,
     diagnostics,
@@ -66,7 +65,7 @@ function seqList(
   return children.map((c, i) => {
     if (c.place) return seqPlace(c.expr, out, fn, later[i]!);
     let r = seqExpr(c.expr, out, false, fn);
-    if (readsAny(r, later[i]!, fn)) r = bind(r, out, fn);
+    if (!c.live && readsAny(r, later[i]!, fn)) r = bind(r, out, fn);
     return r;
   });
 }
@@ -118,18 +117,14 @@ function seqExpr(e: Expr, out: Stmt[], whole: boolean, fn: Fn): Expr {
   return r;
 }
 
-function seqNode(e: Expr, out: Stmt[], whole: boolean, fn: Fn): Expr {
-  runMoved(runsFirst(e), out, fn);
+function seqNode(node: Expr, out: Stmt[], whole: boolean, fn: Fn): Expr {
+  const e = afterItsOperands(node, out, fn);
   switch (e.op) {
     case 'varref':
       runMoved([e.name], out, fn);
       return e;
     case 'call': {
-      const args = seqList(
-        e.args.map((expr, i) => ({ expr, place: placeArg(e, i, fn) })),
-        out,
-        fn,
-      );
+      const args = seqList(argumentsOf(e, fn), out, fn);
       const call: Call = same(args, e.args) ? e : { ...e, args };
       if (whole || writesOf(e, fn).size === 0) return call;
       return bind(call, out, fn);

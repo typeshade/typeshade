@@ -6,6 +6,7 @@ import { voidT } from '../../../../core/ir/types.js';
 import { writeRules } from '../../binding-model.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { TS_CODES } from '../../codes.js';
+import { readAtCall } from '../../sequence/moved.js';
 import {
   THIS_CAPTURE,
   irNameOf,
@@ -266,7 +267,8 @@ export function captureArguments(
     }
     const param = callee.params[i]!;
     if (param.type.kind === 'void') (param as { type: ShaderType }).type = b.type;
-    out.push({ op: b.kind === 'param' ? 'param' : 'varref', type: b.type, name: irNameOf(b) });
+    const op = b.kind === 'param' ? 'param' : 'varref';
+    out.push(readAtCall({ op, type: b.type, name: irNameOf(b) }));
   }
   return out;
 }

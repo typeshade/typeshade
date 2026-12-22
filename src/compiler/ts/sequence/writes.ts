@@ -6,6 +6,7 @@ import { isAtomicIntrinsic } from '../../../core/intrinsics.js';
 import { callWrites, type FnWrites } from '../../../core/passes/effects.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import type { Moved } from './pending.js';
+import type { ReplacedBy } from './replaced-objects.js';
 
 export type Call = Extract<Expr, { op: 'call' }>;
 
@@ -21,6 +22,7 @@ export interface Fn {
   readonly writeCache: WeakMap<Expr, boolean>;
   readonly built: Map<Stmt, 'short-circuit' | 'conditional'>;
   done: WeakMap<Stmt[], Map<Expr, Expr>>;
+  readonly replaced: () => ReplacedBy;
   readonly pending: Map<string, Moved>;
   readonly runStatement: (s: Stmt, out: Stmt[]) => void;
 }
