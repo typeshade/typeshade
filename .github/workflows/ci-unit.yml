@@ -74,8 +74,14 @@ jobs:
           echo "the worker names TypeScript $WANT; node resolves $node_ts; tsc says '$tsc_ts'"
           test "$node_ts" = "$WANT"
           test "$tsc_ts" = "Version $WANT"
-      # Emission must precede tests that inspect the packed or published file tree.
-      - run: bun run build
+      # Emission must precede tests that inspect the packed or published file tree. The pinned
+      # leg only emits: `source and policy checks` runs the whole build, with its checks, once.
+      - name: emit dist
+        if: inputs.typescript == 'pinned'
+        run: bun run build:emit
+      - name: build and check with the requested TypeScript
+        if: inputs.typescript != 'pinned'
+        run: bun run build
       - name: run the selected unit partition
         shell: bash
         env:
