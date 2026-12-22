@@ -8986,7 +8986,9 @@ The plugin rewrites a view when its module changes, in `vite dev` and in `vite b
 checkout `tsc` often runs before Vite (create-vite's `build` script is `tsc && vite build`), so
 `tshc sync` writes every view first; `tshc sync --check` fails on one that is missing or
 stale. A change to a comment alone makes the view stale. The views are generated files, and
-git-ignored.
+git-ignored. When a view is missing or stale and a symbolic link stands at its path, no view is
+written. The plugin fails the build and `tshc sync` exits 1, each with an error that names the
+link. The file that the link names keeps its text.
 
 **The default export is the program.** A module's host import has one more export than the module
 writes: its default export is the compiled program's manifest (§69), which the view types as

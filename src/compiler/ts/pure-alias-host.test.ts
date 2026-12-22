@@ -196,6 +196,7 @@ void manifest;
       writeFile: (file, text) => {
         memory[file] = text;
       },
+      isSymbolicLink: () => false,
       kind: (path) =>
         memory[path] === undefined
           ? Object.keys(memory).some((file) => file.startsWith(`${path}/`))
