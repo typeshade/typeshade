@@ -1,6 +1,6 @@
 import ts from 'typescript';
 import type { ShaderType } from '../../../../core/ir/types.js';
-import { isNewObject } from '../../new-object.js';
+import { bare } from '../../object-reference/places.js';
 import { declarationOf } from '../closures.js';
 import { unwrapParens } from './roots.js';
 
@@ -20,10 +20,15 @@ export function writtenElement(
   return upTo.some(ts.isSpreadElement) ? undefined : upTo[index];
 }
 
+const TYPE_CONSTRUCTOR = /^(?:vec[234]|mat[234]x[234])/;
+
 export function buildsFreshValueOfPattern(
   element: ts.Expression | undefined,
   type: ShaderType,
 ): boolean {
   if (element === undefined || (type.kind !== 'vec' && type.kind !== 'mat')) return false;
-  return isNewObject(element, element.getSourceFile(), type);
+  const made = bare(element);
+  if (!ts.isCallExpression(made) || !ts.isIdentifier(made.expression)) return false;
+  const callee = made.expression;
+  return TYPE_CONSTRUCTOR.test(callee.text) && declarationOf(callee) === undefined;
 }

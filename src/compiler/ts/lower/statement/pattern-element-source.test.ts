@@ -9,6 +9,7 @@ const LEVELS: readonly OptLevel[] = ['O0', 'O1', 'O2'];
 
 const program = (body: string): string =>
   '"use typeshade"\n' +
+  'let held: vec2 = vec2(1., 2.);\nfunction holds(): vec2 { return held; }\n' +
   'function made(): vec2 { return vec2(1., 2.); }\n' +
   'function same(v: vec2): vec2 { return v; }\n' +
   'function two(): array<vec2, 2> { return [vec2(1., 2.), vec2(3., 4.)]; }\n' +
@@ -46,7 +47,6 @@ const taken: readonly (readonly [string, string])[] = [
     'const [, b] = [vec2(1., 2.), vec2(3., 4.)];\nb.x = 5.;\nreturn b.x + b.y;',
   ],
   ['a parenthesized list', 'const [a] = ([(vec2(1., 2.))]);\na.x = 5.;\nreturn a.x + a.y;'],
-  ['a call that makes its value', 'const [a] = [made()];\na.x = 5.;\nreturn a.x + a.y;'],
   [
     'a call of array',
     'const [a, b] = array(vec2(1., 2.), vec2(3., 4.));\na.x = 5.;\nreturn a.x + b.y;',
@@ -97,6 +97,11 @@ const refused: readonly (readonly [string, string])[] = [
     'fill, which gives one value to every element',
     'const [a, b] = new Array(2).fill(vec2(1., 2.));\na.x = 5.;\nreturn b.x;',
   ],
+  ['a call that makes its value', 'const [a] = [made()];\na.x = 5.;\nreturn a.x + a.y;'],
+  [
+    'a call that gives back a module variable',
+    'const [a] = [holds()];\na.x = 5.;\nreturn a.x + held.x;',
+  ],
   ['a list a call gives back', 'const [a] = two();\na.x = 5.;\nreturn a.x;'],
 ];
 
@@ -113,6 +118,16 @@ describe('a component write to a const of an array pattern (issue #2486, Rule 6.
 
   it.each(refused)('keeps the refusal where the element is %s', (_, body) => {
     bothRefuse(program(body), 'TS8005', componentWrite('a'));
+  });
+
+  it('keeps the refusal where a function of the namespace gives back its parameter', () => {
+    bothRefuse(
+      '"use typeshade"\nnamespace N {\n  export function mk(p: vec2): vec2 { return p; }\n' +
+        '  export function f(): f32 {\n    let v = vec2(1., 2.);\n    const [a] = [mk(v)];\n' +
+        '    a.x = 5.;\n    return a.x + v.x;\n  }\n}\n',
+      'TS8005',
+      componentWrite('a'),
+    );
   });
 
   it('refuses a whole write after a component write', () => {
