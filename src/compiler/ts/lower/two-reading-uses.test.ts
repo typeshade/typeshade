@@ -6,6 +6,7 @@ import { verdictOf } from './two-reading-consumer.js';
 
 const T = '(3000000000 | 0)';
 const TEXT = '3000000000 | 0';
+const TREE = `(${TEXT})`;
 
 const program = (decls: string, result: string, body: string): string =>
   `"use typeshade";\n${decls}\nexport function t(ii: i32, vi: u32): ${result} {\n  ${body}\n}\n`;
@@ -124,6 +125,51 @@ describe('a position the written-type list cannot resolve is refused, not passed
       program('', 'u32', `const m = new Map<i32, u32>(); m.set(1, ${T}); return vi;`),
       'TS8035',
       '"Map" is a type, not a value: the library declares it for TypeScript\'s own use.',
+    );
+  });
+});
+
+const S = 'interface S { v: u32 }';
+const written = (place: string): string =>
+  `"${TEXT}" is 3000000000 on its u32 bits and -1294967296 in TypeScript, so the "u32" written ` +
+  `for ${place} does not say which value it means. Write "u32(${TEXT})" for the u32 value.`;
+
+describe('a place the written-type list returns from without a check is refused (change 0202)', () => {
+  it('refuses a written field filled in a literal that a function returns', () => {
+    const source = (v: string) =>
+      program(
+        `${S}\nfunction g(s: S): u32 { return s.v; }\nfunction mk() { return { v: ${v} }; }`,
+        'u32',
+        'return g(mk());',
+      );
+    bothRefuse(source(TREE), 'TS8003', written('"v" of "S"'));
+    bothTake(source(`u32(${TEXT})`));
+  });
+
+  it('refuses a written field filled in a literal that a list holds', () => {
+    const source = (v: string) =>
+      program(
+        `${S}\nfunction g(s: S): u32 { return s.v; }`,
+        'u32',
+        `const a = [{ v: ${v} }]; return g(a[0]);`,
+      );
+    bothRefuse(source(TREE), 'TS8003', written('"v" of "S"'));
+    bothTake(source(`u32(${TEXT})`));
+  });
+
+  it('refuses a value stored into a union parameter', () => {
+    const decls = 'function g(x: u32 | i32): u32 { return u32(x); }';
+    bothRefuse(program(decls, 'u32', `return g(${T});`), 'TS8003', refusal('g'));
+    bothTake(program(decls, 'u32', `return g(u32(${TEXT}));`));
+  });
+
+  it('takes a parameter whose type the function type it is passed to writes', () => {
+    bothTake(
+      program(
+        'type F = (x: u32) => u32;\nfunction g(f: F): u32 { return f(u32(1)); }',
+        'u32',
+        'return g((x) => x + u32(1 | 2));',
+      ),
     );
   });
 });

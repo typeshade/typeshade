@@ -7,7 +7,7 @@ import { freshWalk } from '../abstract-const/reading-walk.js';
 import { skipParenNodes } from '../abstract-const/written-syntax.js';
 import { loweredTypeOf } from '../symbols/lowered-expressions.js';
 import { outermost, verdictOf } from './two-reading-consumer.js';
-import { differingAt, type Differing } from './two-reading-value.js';
+import { differingAt, readsOnlyContextParameters, type Differing } from './two-reading-value.js';
 import {
   refuseAt,
   saidAlready as refusedUse,
@@ -38,6 +38,18 @@ const VALUES = new Set([
   ts.SyntaxKind.VoidExpression,
 ]);
 
+const COMPUTED = new Set([
+  ts.SyntaxKind.BinaryExpression,
+  ts.SyntaxKind.PrefixUnaryExpression,
+  ts.SyntaxKind.ParenthesizedExpression,
+]);
+
+const isParameterAfterRefusal = (node: ts.Expression, site: WrittenSite): boolean => {
+  if (site.refused.size === 0 || !ts.isIdentifier(node)) return false;
+  const d = declarationOf(node.text, node);
+  return d !== undefined && ts.isParameter(d);
+};
+
 const isName = (node: ts.Node): boolean => {
   const p = node.parent;
   if (ts.isShorthandPropertyAssignment(p)) return false;
@@ -64,7 +76,7 @@ const isFunctionName = (node: ts.Expression): boolean => {
 
 function differing(node: ts.Expression, site: WrittenSite): Differing | undefined {
   const kind = loweredTypeOf(site.sourceFile, node)?.kind;
-  if (kind === 'struct' || isFunctionName(node)) return undefined;
+  if ((kind === 'struct' && !COMPUTED.has(node.kind)) || isFunctionName(node)) return undefined;
   if (kind !== 'array') return differingAt(readingsFrom(node), node);
   let xs;
   try {
@@ -77,6 +89,7 @@ function differing(node: ts.Expression, site: WrittenSite): Differing | undefine
 
 export function consumerName(consumer: ts.Node): string {
   if (ts.isCallExpression(consumer)) return authoredText(consumer.expression);
+  if (ts.isArrowFunction(consumer)) return '=>';
   if (ts.isNewExpression(consumer)) return `new ${authoredText(consumer.expression)}`;
   if (ts.isBinaryExpression(consumer)) return consumer.operatorToken.getText();
   if (ts.isPrefixUnaryExpression(consumer) || ts.isPostfixUnaryExpression(consumer)) {
@@ -102,12 +115,13 @@ function refuseUse(node: ts.Expression, site: WrittenSite): void {
   if (outermost(node) !== node || isName(node)) return;
   if (site.judged.has(node) || site.judged.has(skipParenNodes(node)) || covered(node, site)) return;
   const found = differing(node, site);
-  if (found === undefined) return;
+  if (found === undefined || readsOnlyContextParameters(node)) return;
   const verdict = verdictOf(node);
   if (verdict.kind !== 'refuse') return;
   if (refusedUse(verdict.at, site) || calleeRefused(verdict.at, site)) return;
+  if (isParameterAfterRefusal(node, site)) return;
   const before = site.refused.size;
-  const place = { consumer: consumerName(verdict.at) };
+  const place = verdict.written ?? { consumer: consumerName(verdict.at) };
   refuseAt(node, found.type, found.readings, place, site);
   if (site.refused.size === before) return;
   const target = ts.isBinaryExpression(verdict.at) ? verdict.at.left : undefined;

@@ -3,6 +3,7 @@ import ts from 'typescript';
 import { binaryReadingsOf, memberOfAccess, memberTyped, readingsFrom } from '../abstract-const.js';
 import { calleeAt } from '../abstract-const/callee-at.js';
 import { declarationOf } from '../abstract-const/declaration-of.js';
+import { identifiersNamed } from '../abstract-const/syntax-lookup.js';
 import { walkDeclarationOf } from '../abstract-const/walk-declaration.js';
 import { parameterSources } from '../abstract-const/parameter-sources.js';
 import { freshWalk } from '../abstract-const/reading-walk.js';
@@ -18,12 +19,13 @@ export type Verdict =
   | { readonly kind: 'carry' }
   | { readonly kind: 'agree' }
   | { readonly kind: 'discard' }
-  | { readonly kind: 'refuse'; readonly at: ts.Node };
+  | { readonly kind: 'refuse'; readonly at: ts.Node; readonly written?: string | undefined };
 
 const CARRY: Verdict = { kind: 'carry' };
 const AGREE: Verdict = { kind: 'agree' };
 const DISCARD: Verdict = { kind: 'discard' };
-const refuse = (at: ts.Node): Verdict => ({ kind: 'refuse', at });
+const refuse = (at: ts.Node, written?: string): Verdict =>
+  written === undefined ? { kind: 'refuse', at } : { kind: 'refuse', at, written };
 
 const K = ts.SyntaxKind;
 
@@ -112,18 +114,21 @@ function agreesAt(value: ts.Expression, scalar: string): boolean {
   return readingsAtType(readingsFrom(value), scalar) === undefined;
 }
 
-export const isGenericTyped = (node: ts.Node): boolean => {
-  if (!ts.isIdentifier(node)) return false;
-  const d = walkDeclarationOf(node.text, node);
-  if (d === undefined || !ts.isParameter(d)) return false;
-  const name = writtenTypeText(d, d.getSourceFile());
-  for (let n: ts.Node | undefined = d.parent; n !== undefined; n = n.parent) {
+const isTypeParameter = (at: ts.Node, name: string | undefined): boolean => {
+  for (let n: ts.Node | undefined = at.parent; n !== undefined; n = n.parent) {
     const parameters = (
       n as { readonly typeParameters?: ts.NodeArray<ts.TypeParameterDeclaration> }
     ).typeParameters;
     if (parameters?.some((t) => t.name.text === name) === true) return true;
   }
   return false;
+};
+
+export const isGenericTyped = (node: ts.Node): boolean => {
+  if (!ts.isIdentifier(node)) return false;
+  const d = walkDeclarationOf(node.text, node);
+  if (d === undefined || !ts.isParameter(d)) return false;
+  return isTypeParameter(d, writtenTypeText(d, d.getSourceFile()));
 };
 
 function compound(node: ts.BinaryExpression, op: ts.SyntaxKind): Verdict {
@@ -175,7 +180,28 @@ function functionAround(node: ts.Node): ts.SignatureDeclaration | undefined {
 }
 
 const builtin = (callee: ts.Identifier): boolean =>
-  calleeAt(callee.text, callee) === undefined && declarationOf(callee.text, callee) === undefined;
+  calleeAt(callee.text, callee) === undefined &&
+  walkDeclarationOf(callee.text, callee) === undefined;
+
+function followedParameter(p: ts.ParameterDeclaration): boolean {
+  const sourceFile = p.getSourceFile();
+  const sources = parameterSources(p, sourceFile);
+  if (Array.isArray(sources)) return true;
+  if (sources !== 'escapes' || !ts.isIdentifier(p.name)) return false;
+  return identifiersNamed(sourceFile, p.name.text).some(
+    (id) => id !== p.name && declarationOf(id.text, id) === p && followed(id),
+  );
+}
+
+function laterArrow(callee: ts.Expression): ts.SignatureDeclaration | undefined {
+  if (!ts.isIdentifier(callee)) return undefined;
+  const d = walkDeclarationOf(callee.text, callee);
+  if (d === undefined || !ts.isVariableDeclaration(d) || d.initializer === undefined) {
+    return undefined;
+  }
+  const f = skip(d.initializer);
+  return ts.isArrowFunction(f) || ts.isFunctionExpression(f) ? f : undefined;
+}
 
 function argument(node: ts.CallExpression | ts.NewExpression, value: ts.Node): Verdict {
   const callee = node.expression;
@@ -198,7 +224,7 @@ function argument(node: ts.CallExpression | ts.NewExpression, value: ts.Node): V
       }
     }
   }
-  const target = calleeOf(node);
+  const target = calleeOf(node) ?? laterArrow(callee);
   const parameters = target?.parameters.filter(
     (p) => !(ts.isIdentifier(p.name) && p.name.text === 'this'),
   );
@@ -207,13 +233,10 @@ function argument(node: ts.CallExpression | ts.NewExpression, value: ts.Node): V
   const sourceFile = p.getSourceFile();
   const type = writtenTypeText(p, sourceFile);
   if (type === undefined) {
-    return Array.isArray(parameterSources(p, sourceFile)) ? CARRY : refuse(node);
+    return followedParameter(p) ? CARRY : refuse(node);
   }
-  const f = p.parent;
   const generic =
-    node.typeArguments === undefined &&
-    f.typeParameters?.some((t) => t.name.text === type) === true &&
-    writtenResultText(f, sourceFile) === type;
+    ts.isCallExpression(node) && node.typeArguments === undefined && isTypeParameter(p, type);
   return generic ? CARRY : refuse(node);
 }
 
@@ -229,29 +252,35 @@ function declared(
 }
 
 function property(p: ts.PropertyAssignment | ts.ShorthandPropertyAssignment): Verdict {
-  const verdict = verdictOf(p.parent);
-  if (verdict.kind !== 'refuse') return verdict;
-  const type = writtenTypeOfPosition(verdict.at);
-  if (type === undefined || !ts.isIdentifier(p.name)) return verdict;
-  const d = declaredNamed(type, verdict.at);
-  if (d === undefined || ts.isTypeAliasDeclaration(d)) return verdict;
-  const name = p.name.text;
-  const member = (d.members as ts.NodeArray<ts.ClassElement | ts.TypeElement>).find(
-    (m) => m.name !== undefined && ts.isIdentifier(m.name) && m.name.text === name,
-  );
-  return member !== undefined &&
-    ts.isPropertyDeclaration(member) &&
-    !memberTyped(member, member.getSourceFile())
-    ? CARRY
-    : verdict;
+  const literal = p.parent;
+  const type = loweredTypeOf(literal.getSourceFile(), literal);
+  const d = type?.kind === 'struct' ? declaredNamed(type.name, literal) : undefined;
+  const name = ts.isIdentifier(p.name) || ts.isStringLiteral(p.name) ? p.name.text : undefined;
+  if (d !== undefined && !ts.isTypeAliasDeclaration(d) && name !== undefined) {
+    const member = (d.members as ts.NodeArray<ts.ClassElement | ts.TypeElement>).find(
+      (m) => m.name !== undefined && ts.isIdentifier(m.name) && m.name.text === name,
+    );
+    if (
+      member !== undefined &&
+      (ts.isPropertyDeclaration(member) || ts.isPropertySignature(member))
+    ) {
+      if (!memberTyped(member, member.getSourceFile())) return CARRY;
+      if (!onlySpreadOrPassed(literal)) return refuse(literal, `"${name}" of "${d.name?.text}"`);
+    }
+  }
+  return verdictOf(literal);
 }
 
-function writtenTypeOfPosition(at: ts.Node): string | undefined {
-  if (ts.isVariableDeclaration(at)) return writtenTypeText(at, at.getSourceFile());
-  const f = ts.isReturnStatement(at) ? functionAround(at) : at;
-  return f !== undefined && ts.isFunctionLike(f)
-    ? writtenResultText(f, f.getSourceFile())
-    : undefined;
+function onlySpreadOrPassed(literal: ts.Node): boolean {
+  const d = outermost(literal).parent;
+  if (!ts.isVariableDeclaration(d) || !ts.isIdentifier(d.name) || !untyped(d)) return false;
+  return identifiersNamed(d.getSourceFile(), d.name.text).every(
+    (id) =>
+      id === d.name ||
+      declarationOf(id.text, id) !== d ||
+      ts.isSpreadAssignment(id.parent) ||
+      ts.isCallExpression(id.parent),
+  );
 }
 
 export function outermost(node: ts.Node): ts.Node {

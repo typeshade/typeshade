@@ -183,12 +183,13 @@ export function checkWritten(
   if (site.seen.has(key)) return;
   site.seen.add(key);
   const n = skipParenNodes(node);
-  site.judged.add(node).add(n);
   if (ts.isAsExpression(n) || ts.isSatisfiesExpression(n) || ts.isNonNullExpression(n)) {
     checkWritten(n.expression, shape, place, site);
+    if (site.judged.has(n.expression)) site.judged.add(node).add(n);
     return;
   }
   if (shape.kind === 'scalar') {
+    site.judged.add(node).add(n);
     const readings = readingsAtType(readingsFrom(node), shape.type);
     if (readings !== undefined) refuseAt(node, shape.type, readings, place.own, site);
     return;
@@ -225,6 +226,7 @@ export function checkWritten(
     for (const e of n.arguments) checkWritten(e, element, inner, site);
   } else if (element.kind === 'scalar') {
     if (ts.isIdentifier(n) && checkStored(n, element, place, site)) return;
+    site.judged.add(node).add(n);
     const readings = elementsDiffering(n, element.type, site);
     if (readings !== undefined) {
       refuseAt(node, element.type, { ...readings, noEdit: true }, place.elements, site);
