@@ -74,6 +74,28 @@ describe('an array method on a captured array in a closure of a kernel function 
     expect(cpuArrays(result.module, args)).toEqual(typescriptArrays(source, args));
   });
 
+  const branch = (array: string): string =>
+    `A method on ${array} is called where a condition decides whether it runs, and its function ` +
+    `writes a variable around it, which is not supported yet. Call it in an if statement of its own.`;
+
+  it.each([
+    ['a conditional', 'i > 1 ? xs.reduce((a, x) => { n += 1.; return a + x; }, 0.) : 0.'],
+    ['an &&', 'i > 1 && xs.reduce((a, x) => { n += 1.; return a + x; }, 0.) > 0. ? 1. : 0.'],
+  ])('refuses a callback that writes a local where %s decides, in both halves', (_name, value) => {
+    bothRefuse(
+      program(
+        kernel(`let n = 0.; const g = (): f32 => (${value}); const r = g(); out[i] = n + r;`),
+      ),
+      'TS8099',
+      branch('an array that a local function captures'),
+    );
+    bothRefuse(
+      program(kernel(`let n = 0.; const r = ${value}; out[i] = n + r;`)),
+      'TS8099',
+      branch('an array of "f"'),
+    );
+  });
+
   it('refuses a function that returns from inside its body, in both halves', () => {
     bothRefuse(
       program(
@@ -100,6 +122,45 @@ describe('an array method on a captured array in a closure of a kernel function 
       'TS8099',
       "A method on an array that a local function captures is called in a loop's header, where it " +
         'would run on every iteration. Read it into a const before the loop.',
+    );
+  });
+});
+
+describe('a named function handed to an array method of a kernel function (issue #2727)', () => {
+  const two = 'out: array<f32>, xs: array<f32>, ys: array<f32>';
+  const both = [...args, ramp(4, 0.25)];
+  it.each([
+    ['a const arrow', 'const add = (a: f32, x: f32): f32 => a + x; out[i] = xs.reduce(add, 0.);'],
+    [
+      'a function declaration',
+      'function add(a: f32, x: f32): f32 { return a + x; } out[i] = xs.reduce(add, 0.);',
+    ],
+    [
+      'one that captures an array',
+      'const big = (x: f32): bool => x > ys[0]; out[i] = xs.some(big) ? 1. : 0.;',
+    ],
+    [
+      'one that writes a local',
+      'let s = 0.; const add = (x: f32): void => { s += x; }; xs.forEach(add); out[i] = s;',
+    ],
+    [
+      'one that is also called',
+      'const big = (x: f32): bool => x > ys[0]; out[i] = (xs.some(big) ? 1. : 0.) + (big(9.) ? 2. : 0.);',
+    ],
+    [
+      'one that a closure hands over and the loop calls',
+      `const big = (x: f32): bool => x > ys[0];
+    const g = (): f32 => (xs.some(big) ? 1. : 0.);
+    out[i] = g() + (big(9.) ? 2. : 0.);`,
+    ],
+  ])('gives the value of TypeScript for %s', (_name, body) => {
+    agrees(kernel(body, two), both);
+  });
+
+  it('gives the value of TypeScript for a function of the module declared later', () => {
+    agrees(
+      `${kernel('out[i] = xs.some(big) ? 1. : 0.;')}\nfunction big(x: f32): bool { return x > 2.; }`,
+      args,
     );
   });
 });

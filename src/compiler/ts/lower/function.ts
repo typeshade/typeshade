@@ -11,7 +11,6 @@ import type {
 } from '../../../core/ir/nodes.js';
 import type { SourceSpan } from '../../../core/ir/span.js';
 import { f32T, voidT, type ShaderType } from '../../../core/ir/types.js';
-import { guardKernelBody } from '../../../core/passes/kernel-stores.js';
 import {
   hasNoWrittenResult,
   moduleAbstractConst,
@@ -38,7 +37,7 @@ import {
   withheldTableOf,
 } from '../context/field-tables.js';
 import { checkDefiniteAssignment } from '../definite.js';
-import { diagnosticAtSpan, makeDiagnostic, noteUse } from '../diagnostic.js';
+import { diagnosticAtSpan, noteUse } from '../diagnostic.js';
 import { instanceUsesOf } from '../generic-structs.js';
 import { currentTypeArguments, instanceName, withTypeArguments } from '../generics.js';
 import { copyTagOf, takesWidthCopies } from '../implicit-parameters.js';
@@ -110,8 +109,6 @@ import {
 } from './function-signature/workgroup.js';
 import { decoratorsOf } from './function-signature/entry-refusals.js';
 import { functionParams, functionTypeOf, shapeOf, type FunctionShape } from './function-types.js';
-import { inlineKernelMethods, type KernelInlineGap } from './kernel-methods.js';
-import { countPushedLengths, pushedParams } from './kernel-push.js';
 import { aliasAt, bindLocal, collectLocalFunctions, declarationsIn } from './local-functions.js';
 import { enterLocalFunctionScope } from './local-functions/enter-scope.js';
 import {
@@ -2057,35 +2054,11 @@ function fillFunctionBodyNow(
     body = [...prologue, ...body];
   }
   body = [...locals, ...body];
-  const kernelMethodNames = new Map<string, string>();
-  if (stub.kernel === true) {
-    const gaps: KernelInlineGap[] = [];
-    body = inlineKernelMethods(
-      body,
-      stub.params.map((p) => p.name),
-      gaps,
-      kernelMethodNames,
-    );
-    for (const g of gaps) {
-      diagnostics.push(
-        makeDiagnostic(
-          sourceFile,
-          node,
-          g.why === 'return'
-            ? `A method on an array of "${shown ?? stub.name}" hands its elements to a function that returns from inside its body. On a kernel function's array the function is written into the loop: end it with one return.`
-            : `A method on an array of "${shown ?? stub.name}" is called in a loop's header, where it would run on every iteration. Read it into a const before the loop.`,
-          TS_CODES.UNSUPPORTED,
-        ),
-      );
-    }
-    body = countPushedLengths(body, pushedParams(body));
-    body = guardKernelBody({ params: stub.params, body });
-  }
   (stub as { body: readonly Stmt[] }).body = body;
   // Implements: Rule 8.22
   if (stub.kernel === true)
     kernelSourceNames.set(stub, {
-      locals: new Map([...scope.sourceNames(), ...kernelMethodNames]),
+      locals: new Map(scope.sourceNames()),
       ...writtenModuleNames(scope, sourceFile),
     });
   if (node.type === undefined) recordInferredReturn(sourceFile, node, stub.ret);
