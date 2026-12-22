@@ -13,30 +13,34 @@ export function k(p: ${type}): void {
 }
 `;
 
-const pointer = (wgsl: string | undefined): string =>
-  `WGSL takes it as a pointer${wgsl === undefined ? '' : `, \`ptr<function, ${wgsl}>\``} for a local;`;
+const POINTER = 'WGSL takes it as a pointer; GLSL ES 3.00 as an `inout` parameter.';
+const BUFFER = 'WGSL takes it as a storage buffer.';
 
 describe('the reference line of a parameter that its function writes', () => {
   it.each([
-    ['array<f32>', 'array<f32>'],
-    ['array<f64>', undefined],
-    ['array<vec3>', 'array<vec3<f32>>'],
-    ['array<vec3f64>', undefined],
-    ['array<mat2x2>', 'array<mat2x2<f32>>'],
-    ['array<mat2x2<f64>>', undefined],
-  ])('names the WGSL type of a kernel parameter %s only where WGSL has it', (type, wgsl) => {
+    'array<f32>',
+    'array<f64>',
+    'array<vec3>',
+    'array<vec3f64>',
+    'array<mat2x2>',
+    'array<mat2x2<f64>>',
+  ])('says that a kernel parameter %s is a storage buffer', (type) => {
     const hover = bothTake(kernel(type)).hover('p[i] =');
     expect(hover).toContain(`(parameter) p: ${type}`);
-    expect(hover).toContain(pointer(wgsl));
+    expect(hover).toContain(BUFFER);
+    expect(hover).not.toContain('pointer');
   });
 
   it.each([
-    ['array<f32, 4>', 'array<f32, 4>'],
-    ['array<f64, 4>', undefined],
-    ['array<array<f64, 2>, 2>', undefined],
-    ['[f32, f32]', 'array<f32, 2>'],
-    ['[f64, f64]', undefined],
-  ])('names the WGSL type of a parameter %s only where WGSL has it', (type, wgsl) => {
-    expect(bothTake(written(type)).hover('p[0]')).toContain(pointer(wgsl));
+    'array<f32, 4>',
+    'array<f64, 4>',
+    'array<array<f64, 2>, 2>',
+    '[f32, f32]',
+    '[f64, f64]',
+    'array<f64 | undefined, 2>',
+  ])('says that a parameter %s is a pointer and an inout parameter', (type) => {
+    const hover = bothTake(written(type)).hover('p[0]');
+    expect(hover).toContain(POINTER);
+    expect(hover).not.toContain('storage buffer');
   });
 });

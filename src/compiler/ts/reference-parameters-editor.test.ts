@@ -15,7 +15,7 @@ export function run(): f32 { let x = new Cell(); bump(x); return x.v; }
     const hover = service.getHover('h.ts', at)?.contents ?? '';
     expect(hover).toContain('(parameter) c: Cell');
     expect(hover).toContain("The caller's object: this function writes it");
-    expect(hover).toContain('ptr<function, Cell>');
+    expect(hover).toContain('WGSL takes it as a pointer; GLSL ES 3.00 as an `inout` parameter.');
   });
 
   it('hovers a parameter that its function only reads as a plain parameter', () => {
