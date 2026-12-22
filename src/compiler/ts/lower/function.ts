@@ -100,7 +100,7 @@ import { collectClassFunctions } from './class-methods.js';
 import { ctorParts, ctorPrologue } from './class-methods/construct.js';
 import { selfRef } from './class-methods/member-lookup.js';
 import { closureUse, readsByName, thisOwnerOf } from './closures.js';
-import { copyCaptures, keysBeside, noteCaptures, thisKeyIn } from '../file-functions.js';
+import { callersKey, copyCaptures, keysBeside, noteCaptures, thisKey } from '../file-functions.js';
 import { valueExprBinding } from './expression-array/list-values.js';
 import { createLoweringScope } from './dispatch.js';
 import { argumentSignature, capturesOfArgument, functionArgument } from './function-args.js';
@@ -1156,7 +1156,7 @@ export function lowerSourceFunctions(
       else list.push(k);
     };
     if (use.usesThis && ownThis !== undefined && scope.resolve('this') !== undefined) {
-      add(mine, thisKeyIn(scope, ownThis));
+      add(mine, thisKey(scope, ownThis));
     }
     const names = aliasAt(aliasesOf.get(fn.ownerName) ?? new Map<string, string>(), fn.decl);
     for (const d of use.calls) {
@@ -1367,7 +1367,7 @@ export function lowerSourceFunctions(
       for (let n = 1; taken.has(pname); n++) pname = `${base}_${String(n)}`;
       taken.add(pname);
       captures.push({
-        key: k,
+        key: callersKey(scope, k),
         byName: false,
         binding: { kind: 'param', name: pname, type, mutable: true },
       });
@@ -1468,7 +1468,7 @@ export function lowerSourceFunctions(
           captures,
           member.parameters.filter((_, i) => !fnAt.has(i)),
           infers,
-          shared ? [share] : undefined,
+          shared ? [callersKey(scope, share)] : undefined,
         ),
       );
       funcs.push(stub);

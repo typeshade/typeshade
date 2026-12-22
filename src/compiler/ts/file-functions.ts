@@ -121,11 +121,14 @@ export function keysBeside(
 export const callersThis = (scope: LoweringScope): ts.Node | undefined =>
   thisOwnerOf(scope.ownerNode());
 
-export function thisKeyIn(scope: LoweringScope, owner: ts.Node | undefined): CaptureKey {
-  if (owner === undefined || owner === callersThis(scope)) return 'this';
-  return scope.bindingOfDeclaration(owner) !== undefined || callersThis(scope) !== undefined
-    ? owner
-    : 'this';
+export const callersKey = (scope: LoweringScope, key: CaptureKey): CaptureKey =>
+  key === 'this' ? (callersThis(scope) ?? key) : key;
+
+export function thisKey(scope: LoweringScope, owner: ts.Node | undefined): CaptureKey {
+  if (owner === undefined) return 'this';
+  if (scope.bindingOfDeclaration(owner) !== undefined) return owner;
+  const caller = callersThis(scope);
+  return caller === undefined || caller === owner ? 'this' : owner;
 }
 
 export function capturesIn(
@@ -135,7 +138,7 @@ export function capturesIn(
 ): readonly CaptureKey[] {
   const keys = file.captures.get(fn) ?? [];
   return keys.map((k) => {
-    if (k === 'this') return thisKeyIn(scope, thisOwnerOfCaptures(file, fn));
+    if (k === 'this') return thisKey(scope, thisOwnerOfCaptures(file, fn));
     return isThisOwner(k) && k === thisOwnerOf(scope.ownerNode()) ? 'this' : k;
   });
 }
