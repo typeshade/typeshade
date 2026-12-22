@@ -47,8 +47,17 @@ export function proveLoop(
   const early = earlyExit(loop.body);
   if (early !== undefined) return refuse(early);
 
-  const effect = callEffects(loop.body, c);
+  const header: ForStmt = { ...loop, body: [] };
+  const effect = callEffects([header, ...loop.body], c);
   if (effect !== undefined) return refuse(effect);
+  const writtenByHeader = writesIn([header], c).find((w) => w.root !== i);
+  if (writtenByHeader !== undefined)
+    return refuse({
+      rule: 'R3',
+      why: 'carried',
+      name: writtenByHeader.root,
+      at: writtenByHeader.at,
+    });
 
   const local = new Set<string>();
   const lets = new Map(outerLets);

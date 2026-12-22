@@ -1,5 +1,6 @@
 import type { Expr, Stmt } from '../../../ir/index.js';
 import { eachExpr } from '../../../ir/visit.js';
+import type { FnWrites } from '../../effects.js';
 import { keyOf } from '../expr-utils.js';
 import {
   boolT,
@@ -9,12 +10,13 @@ import {
   MAX_GUARD_TERMS,
   termCount,
 } from './guard-expr.js';
-import { addNamesOf, namesDeclaredOrWritten, namesIn } from './names.js';
+import { namesDeclaredOrWritten, namesIn, namesReadBy } from './names.js';
 import { producersBefore } from './producers.js';
 
 export interface ChainScope {
   readonly safe: (e: Expr) => boolean;
   readonly safeFns: ReadonlySet<string>;
+  readonly writes: FnWrites;
   readonly counter: { n: number };
 }
 
@@ -91,7 +93,7 @@ export function guardOneChain(
     const chain = body[c]!;
     if (chain.s !== 'if' || !chain.arms.every((a) => noCall(a.cond))) continue;
     const readByConditions = new Set<string>();
-    for (const a of chain.arms) addNamesOf(a.cond, readByConditions);
+    for (const a of chain.arms) namesReadBy(a.cond, readByConditions);
     const readAfterChain = new Set<string>();
     for (const s of body.slice(c + 1)) for (const n of namesIn(s)) readAfterChain.add(n);
 
@@ -116,7 +118,7 @@ export function guardOneChain(
     const guard = guardSkipping(chain, skipped);
     if (termCount(guard) > MAX_GUARD_TERMS) continue;
     if (alreadyGuardedBy(body, members, guard)) continue;
-    const writtenSinceGuard = namesDeclaredOrWritten(body, members[0]!, c);
+    const writtenSinceGuard = namesDeclaredOrWritten(body.slice(members[0], c), scope.writes);
     if ([...readByConditions].some((n) => writtenSinceGuard.has(n))) continue;
 
     return withProducersGuarded(

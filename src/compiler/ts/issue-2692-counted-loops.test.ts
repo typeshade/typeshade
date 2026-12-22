@@ -43,6 +43,23 @@ describe('a loop whose bound a call writes is not counted (Rule 7.5)', () => {
     ['a closure', loop('let n = 4; const h = (): void => { n -= 1; };', 'h();', 'n')],
     ['a function that writes a module variable', loop('', 'less();', 'n', DEC)],
     ['a function that calls that function', loop('', 'twice();', 'n', DEC)],
+    [
+      'a function whose object parameter has the name of the variable',
+      loop(
+        'const o = new P();',
+        'take(o);',
+        'n',
+        `${DEC}class P { a: f32 = 0.; }\nfunction take(n: P): void { n.a += 1.; less(); }\n`,
+      ),
+    ],
+    [
+      'a function, where the bound reads the variable through a call',
+      loop('', 'less();', 'limit()', `${DEC}function limit(): i32 { return n; }\n`),
+    ],
+    [
+      'the condition itself',
+      loop('let n = 9; const lim = (): i32 => { n -= 1; return n; };', '', 'lim()'),
+    ],
   ])('%s', (_label, source) => {
     expect(countersOf(bothTake(source).result.module)).toEqual([]);
   });
@@ -124,6 +141,24 @@ export function rows(out: f32[], n: i32): void {
       'element two iterations can share. Write at an index made from "i".';
     expect(result.diagnostics.map((d) => `typeshade ${d.code}: ${d.message}`)).toEqual([warning]);
     expect(editor).toEqual([warning]);
+    expect(proveKernels(result.module)[0]!.loops[0]!.ok).toBe(false);
+  });
+
+  it.each([
+    ['condition', 'let c = n; const lim = (): i32 => { c += 1; return n; };', '0', 'lim()'],
+    ['start', 'let c = 1; const st = (): i32 => { c = 5; return 0; };', 'st()', 'n'],
+  ])('runs on the CPU when a call in its %s writes a variable', (_label, before, start, bound) => {
+    const { result, compiler, editor } = bothHalves(`"use typeshade";
+export function k(out: f32[], n: i32): void {
+  ${before}
+  for (let i: i32 = ${start}; i < ${bound}; i++) { out[i] = f32(c); }
+}
+`);
+    expect(compiler).toEqual([]);
+    const said = result.diagnostics.map((d) => `typeshade ${d.code}: ${d.message}`);
+    expect(said).toHaveLength(1);
+    expect(said[0]).toStartWith('typeshade TS8070: This loop runs on the CPU because ');
+    expect(editor).toEqual(said);
     expect(proveKernels(result.module)[0]!.loops[0]!.ok).toBe(false);
   });
 

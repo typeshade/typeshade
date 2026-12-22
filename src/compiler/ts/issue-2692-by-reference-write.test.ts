@@ -124,3 +124,81 @@ describe('a field of a built vector is read as it was before a call wrote its so
       expect(valuesAt(bothTake(source).result.module, 0)).toEqual([want, want, want]);
     });
 });
+
+describe('a producer is skipped by a condition read where the condition stands (Rule 7.9)', () => {
+  const NOISE =
+    'function noise(x: f32): f32 { let s = x; for (let i = 0; i < 40; i++) { s = f32(s * 0.5) + 1.; } return s; }\n';
+  const CASES: readonly (readonly [string, string])[] = [
+    [
+      'a closure writes the name that the condition reads',
+      program(
+        'let k = x;\n  const h = (): void => { k += 1.; };\n  const a = noise(x);\n  h();\n  if (k > 0.5) { return a; }\n  return 2.;',
+        NOISE,
+      ),
+    ],
+    [
+      'a function writes the module variable that the condition reads',
+      program(
+        'g = x;\n  const a = noise(x);\n  bump();\n  if (g > 0.5) { return a; }\n  return 2.;',
+        `${NOISE}let g: f32 = 0.;\nfunction bump(): void { g += 1.; }\n`,
+      ),
+    ],
+    [
+      'the condition is in the closure that writes the captured name',
+      program(
+        'let k = x;\n  const h = (): f32 => { const a = noise(x); k += 1.; if (k > 0.5) { return a; } return 2.; };\n  return h();',
+        NOISE,
+      ),
+    ],
+  ];
+  for (const [label, source] of CASES)
+    it(label, () => {
+      const want = typeScriptValue(source, 0);
+      const values = valuesAt(bothTake(source).result.module, 0);
+      expect(values.map(Math.fround)).toEqual([want, want, want].map(Math.fround));
+    });
+});
+
+describe('a variable that a call takes by reference stays a var where the call also gives its value', () => {
+  const ENTRY = `@fragment export function fs(p: builtin<"position">): vec4 { return vec4(t(p.x)); }\n`;
+  it.each([
+    ['s = h()', 'let s = x; const h = (): f32 => { s += 1.; return s * 2.; };', 's = h();'],
+    ['s += h()', 'let s = x; const h = (): f32 => { s += 1.; return s * 2.; };', 's += h();'],
+  ])('%s', (_label, before, step) => {
+    const source = program(`${before}\n  for (let j = 0; j < 3; j++) { ${step} }\n  return s;`);
+    const { result } = bothTake(source + ENTRY);
+    const want = typeScriptValue(source, 0);
+    expect(valuesAt(result.module, 0)).toEqual([want, want, want]);
+    const wgsl = emitModule(result.module);
+    const taken = [...wgsl.matchAll(/&(\w+)/g)].map((m) => m[1]!);
+    expect(taken.length).toBeGreaterThan(0);
+    for (const name of taken) expect(wgsl).not.toMatch(new RegExp(`let ${name}\\b`));
+  });
+});
+
+describe('a call writes a module variable whose name a reference of the callee has', () => {
+  it.each([
+    [
+      'a parameter',
+      program(
+        'const c = vec2(g, x);\n  const o = new P(1.);\n  f(o);\n  return c.x;',
+        'let g: f32 = 1.;\nfunction bump(): void { g += 10.; }\n' +
+          'class P { a: f32; constructor(a: f32) { this.a = a; } }\n' +
+          'function f(g: P): void { g.a += 1.; bump(); }\n',
+      ),
+    ],
+    [
+      'a parameter two calls away',
+      program(
+        'const c = vec2(g, x);\n  const o = new P(1.);\n  e(o);\n  return c.x;',
+        'let g: f32 = 1.;\nfunction bump(): void { g += 10.; }\n' +
+          'class P { a: f32; constructor(a: f32) { this.a = a; } }\n' +
+          'function f(g: P): void { g.a += 1.; bump(); }\nfunction e(p: P): void { f(p); }\n',
+      ),
+    ],
+  ])('%s', (_label, source) => {
+    const want = typeScriptValue(source, 0);
+    expect(want).toBe(1);
+    expect(valuesAt(bothTake(source).result.module, 0)).toEqual([want, want, want]);
+  });
+});
