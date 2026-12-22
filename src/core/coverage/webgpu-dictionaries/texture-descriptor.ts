@@ -82,7 +82,7 @@ export const TEXTURE_DESCRIPTOR_ROWS: readonly Row[] = [
       'src/runtime/resources.ts#TextureOptions.sampleCount|TextureImpl~"sampleCount: samples"; src/runtime/gl-draw/texture.ts#GlTextureImpl.constructor',
     webgpu: gap(
       15,
-      'typed in code; no test reads it on this target (Rule 11.18): the only rt.texture call with a sampleCount is the WebGL2 refusal (src/runtime/runtime.test.ts:1884); roadmap 13 names the multisampled load (docs/roadmap.md:226); size, format, dimension (2d, 3d), sampleCount and storage usage',
+      'typed in code; no test reads it on this target (Rule 11.18): the only device.texture call with a sampleCount is the WebGL2 refusal (src/runtime/runtime.test.ts:1884); roadmap 13 names the multisampled load (docs/roadmap.md:226); size, format, dimension (2d, 3d), sampleCount and storage usage',
       645,
     ),
     webgl2: refused(
@@ -100,7 +100,7 @@ export const TEXTURE_DESCRIPTOR_ROWS: readonly Row[] = [
       'src/runtime/resources.ts#TextureOptions.dimension; src/runtime/gl-draw/texture.ts#GlTextureImpl.constructor',
     webgpu: gap(
       15,
-      'typed in code; no test reads it on this target (Rule 11.18): no rt.texture call on WebGPU gives a dimension (src/runtime/resources.ts:229); 2d and 3d; the runtime makes no 1d texture (src/runtime/resources.ts:23); texture_1d is shipped as a WGSL spelling (roadmap 12, docs/roadmap.md:225); roadmap 13c names storage 1d textures (docs/roadmap.md:229)',
+      'typed in code; no test reads it on this target (Rule 11.18): no device.texture call on WebGPU gives a dimension (src/runtime/resources.ts:229); 2d and 3d; the runtime makes no 1d texture (src/runtime/resources.ts:23); texture_1d is shipped as a WGSL spelling (roadmap 12, docs/roadmap.md:225); roadmap 13c names storage 1d textures (docs/roadmap.md:229)',
       645,
     ),
     webgl2: gap(
