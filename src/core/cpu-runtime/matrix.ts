@@ -63,6 +63,7 @@ export function matColumn(m: number[], j: number, rows: number): number[] {
 }
 
 export function setMatColumn(m: number[], j: number, rows: number, v: readonly number[]): void {
+  if (matrixSlot(m, j, rows, rows - 1) === undefined) return;
   for (let r = 0; r < rows; r++) m[j * rows + r] = v[r]!;
 }
 
