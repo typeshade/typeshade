@@ -259,6 +259,38 @@ export function usesOf(
 export function keepUses(copy: TsCompilerDiagnostic, diagnostic: TsCompilerDiagnostic): void {
   const uses = USES.get(diagnostic);
   if (uses !== undefined) USES.set(copy, [...uses]);
+  setCauses(copy, causesOf(diagnostic));
+}
+
+export interface CauseSite {
+  readonly fileName: string;
+  readonly start: number;
+  readonly length: number;
+}
+
+const CAUSES = new WeakMap<TsCompilerDiagnostic, readonly CauseSite[]>();
+
+export function noteCauses(
+  diagnostic: TsCompilerDiagnostic,
+  causes: readonly ts.Node[],
+  sourceFile: ts.SourceFile,
+): void {
+  setCauses(
+    diagnostic,
+    causes.map((cause) => ({
+      fileName: sourceFile.fileName,
+      start: cause.getStart(sourceFile),
+      length: cause.getWidth(sourceFile),
+    })),
+  );
+}
+
+export function setCauses(diagnostic: TsCompilerDiagnostic, causes: readonly CauseSite[]): void {
+  if (causes.length > 0) CAUSES.set(diagnostic, causes);
+}
+
+export function causesOf(diagnostic: TsCompilerDiagnostic): readonly CauseSite[] {
+  return CAUSES.get(diagnostic) ?? [];
 }
 
 export function withMessage(

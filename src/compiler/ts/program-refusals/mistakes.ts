@@ -1,7 +1,7 @@
 import ts from 'typescript';
-import type { TsCompilerDiagnostic } from '../diagnostic.js';
+import type { CauseSite, TsCompilerDiagnostic } from '../diagnostic.js';
 import { claimOf } from './claim.js';
-import { relatedSitesOf } from '../diagnostic.js';
+import { causesOf, relatedSitesOf } from '../diagnostic.js';
 
 export interface Span {
   readonly fileName: string;
@@ -37,7 +37,15 @@ interface Mistake {
   readonly site: Span;
   readonly place: Span;
   readonly sentence: string;
+  readonly causes: readonly CauseSite[];
 }
+
+const sameCause = (own: readonly CauseSite[], said: readonly CauseSite[]): boolean =>
+  own.length === 0
+    ? said.length === 0
+    : own.every((a) =>
+        said.some((b) => a.fileName === b.fileName && a.start === b.start && a.length === b.length),
+      );
 
 export type Mistakes = ReadonlyMap<string, readonly Mistake[]>;
 
@@ -50,20 +58,27 @@ export function mistakesOf(diagnostics: readonly TsCompilerDiagnostic[]): Mistak
     const list = out.get(key) ?? [];
     out.set(key, list);
     for (const site of related.length > 0 ? related : [d])
-      list.push({ site, place: d, sentence: d.message });
+      list.push({ site, place: d, sentence: d.message, causes: causesOf(d) });
   }
   return out;
 }
 
 export function reportedAs(
   mistakes: Mistakes,
-  said: { readonly code: string | undefined; readonly sentence: string },
+  said: {
+    readonly code: string | undefined;
+    readonly sentence: string;
+    readonly causes: readonly CauseSite[];
+  },
   site: Span,
   place: Span,
   textOf: (fileName: string) => string | undefined,
 ): string | undefined {
   const here = (mistakes.get(mistakeKey(said.code, said.sentence)) ?? []).filter(
-    (m) => samePlace(m.site, site, textOf) && samePlace(m.place, place, textOf),
+    (m) =>
+      sameCause(m.causes, said.causes) &&
+      samePlace(m.site, site, textOf) &&
+      samePlace(m.place, place, textOf),
   );
   return (here.find((m) => m.sentence === said.sentence) ?? here[0])?.sentence;
 }

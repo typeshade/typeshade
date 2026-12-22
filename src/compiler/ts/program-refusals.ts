@@ -2,7 +2,15 @@ import ts from 'typescript';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import type { ProjectedInsertions } from './abstract-const/projected-readers.js';
 import type { LinkedFile, LinkedProgram } from './link/types.js';
-import { relatedSitesOf, setRelatedSites, usesOf, type DiagnosticSite } from './diagnostic.js';
+import {
+  causesOf,
+  relatedSitesOf,
+  setCauses,
+  setRelatedSites,
+  usesOf,
+  type CauseSite,
+  type DiagnosticSite,
+} from './diagnostic.js';
 import { mistakesOf, reportedAs, type Span, type Mistakes } from './program-refusals/mistakes.js';
 import { fromExport } from './program-refusals/from-export.js';
 import { programEdges, importWays, type Place } from './program-refusals/import-ways.js';
@@ -121,6 +129,7 @@ export function locateProgramErrors(input: {
     file: LinkedFile,
     said: TsCompilerDiagnostic,
     place: Span,
+    causes: readonly CauseSite[],
   ): string | undefined => {
     const id = ownKey(file);
     let own = OWN_PROGRAMS.get(id);
@@ -142,7 +151,7 @@ export function locateProgramErrors(input: {
     }
     return reportedAs(
       own,
-      { code: said.code, sentence: said.message },
+      { code: said.code, sentence: said.message, causes },
       said,
       place,
       (name) => files.get(name)?.sourceFile.text,
@@ -156,9 +165,16 @@ export function locateProgramErrors(input: {
     for (const error of errors) {
       const { raised } = error;
       const site = files.get(error.mapped.fileName);
+      const causes = causesOf(raised).flatMap((c) => {
+        const m = linked.map(c.start, c.start + c.length);
+        return m === undefined
+          ? []
+          : [{ fileName: m.file.name, start: m.start, length: m.end - m.start }];
+      });
       const placed = site ? fromExport(error.mapped, site.sourceFile) : error.mapped;
       const said = written(placed.message);
-      const mapped = said === placed.message ? placed : { ...placed, message: said };
+      const mapped = { ...placed, message: said };
+      setCauses(mapped, causes);
       if (mapped.category !== 'error' || site === undefined || mapped.fileName === entry.fileName) {
         out.push(mapped);
         continue;
@@ -171,6 +187,11 @@ export function locateProgramErrors(input: {
         if (had === undefined) chain.push({ file: m.file, start: m.start, end: m.end, use: true });
         else Object.assign(had, { start: m.start, end: m.end });
       }
+      for (const cause of chain.length > 0 ? [] : causes) {
+        const file = files.get(cause.fileName);
+        if (file === undefined || file === site || chain.some((c) => c.file === file)) continue;
+        chain.push({ file, start: cause.start, end: cause.start + cause.length, use: true });
+      }
       const top = chain[chain.length - 1];
       ways ??= importWays(entry, linked, edges);
       for (const step of ways(top?.file.name ?? site.name, top?.start)) {
@@ -182,16 +203,18 @@ export function locateProgramErrors(input: {
         start: c.start,
         length: c.end - c.start,
       });
-      const own = ownSentence(site, mapped, mapped);
+      const own = ownSentence(site, mapped, mapped, causes);
       if (own !== undefined) {
-        out.push({ ...mapped, message: own });
+        const kept = { ...mapped, message: own };
+        setCauses(kept, causes);
+        out.push(kept);
         continue;
       }
       let sentence = mapped.message;
       const owner =
         chain.find((c) => {
           if (c.file.name === entry.fileName) return true;
-          const reported = ownSentence(c.file, mapped, placeOf(c));
+          const reported = ownSentence(c.file, mapped, placeOf(c), causes);
           sentence = reported ?? sentence;
           return reported !== undefined;
         }) ?? chain.find((c) => c.use && roots.has(c.file.name));
@@ -245,6 +268,7 @@ export function locateProgramErrors(input: {
         continue;
       }
       setRelatedSites(moved, [related]);
+      setCauses(moved, causes);
       if (owner.use) onUse.add(moved);
       out.push(moved);
     }

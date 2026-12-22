@@ -1277,7 +1277,10 @@ Document versions, for either adapter:
   below. The error is located in the first candidate whose own program reports the same error
   at that place, and at that place. "The same error" is the same code, the same sentence with
   each name as its file writes it, and the same span of what it is about; a sentence that
-  differs only in the remedy after its claim is the same, and the owner's own sentence is shown (#1314); "at that place" is the
+  differs only in the remedy after its claim is the same, and the owner's own sentence is shown (#1314). A
+  refusal that the vertex results make (`"n" has no location and the vertex results give "n" none`)
+  is the same only when the file's own program has a vertex entry too, and each of its vertex
+  entries is one of the program's (#1212); "at that place" is the
   same span as the place. Two spans are the same when they end together and start together or
   with only `export`, optionally `default`, and whitespace and comments between their starts,
   which the linked program can drop. A nested expression is another span. An error of a whole
@@ -1292,9 +1295,11 @@ Document versions, for either adapter:
   the document shows nothing of it until that file is fixed. The diagnostic carries what the
   error is about as `relatedInformation`, with that file's URI and range. Two refusals that land
   on one use with one sentence are one diagnostic with both places; on an import they stay two.
-  A warning stays where it is written. Not covered yet (#1212): a file that holds a struct and
-  the fragment entry that takes it, and no vertex entry, reports the same sentence on its own for
-  another reason, so the error is located in that file and not in the document.
+  A warning stays where it is written. A file that holds a fragment entry and no vertex entry
+  reports that sentence on its own, because no vertex entry is there. A program that adds a vertex
+  entry with no such field reports its own error, on the result type of the vertex entry when no
+  other file writes a use, with the field as `relatedInformation` (#1212). So two documents
+  show the sentence, each for its own program.
 - Nothing in the service is asynchronous. Cancellation is the adapter's concern (drop results
   whose version is stale).
 
