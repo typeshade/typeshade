@@ -137,17 +137,17 @@ examples: []
 names: []
 downstream:
   - repo: typeshade.github.io
-    what: Any host that compiles at run time (the Playground first) calls the init (Decision 4) and loads the wasm build. A production page compiles at build time. Not searched. A search for a `ts.SourceFile` passed to the public API is owed before the implementation merges.
+    what: Any host that compiles at run time (the Playground first) calls the init (Decision 4) and loads the wasm build. A production page compiles at build time. Read 2026-12-22, read-only: `typeshade/web` at `9ba9bace` passes no `ts.SourceFile` to the public API. Deviation 44 lists its uses. Its submodules `sources/typenn`, `sources/typecv` and `sources/typeaudio` are not read.
   - repo: vscode-typeshade
-    what: The extension bundles the compiler and the language service. It owes the pin, a check of each editor feature (Decision 3) and a search for a `ts.SourceFile` passed to the public API. Not searched.
+    what: The extension bundles the compiler and the language service. It owes the pin and a check of each editor feature (Decision 3). Read 2026-12-22, read-only: `typeshade/vscode-typeshade` at `2058a4cc` passes no `ts.SourceFile` to the public API. Deviation 44 lists its uses.
   - repo: radiance
-    what: Pins the compiler as a submodule. Owes the new dependency on `typescript@7.1.2`. Not searched.
+    what: Pins the compiler as a submodule. Owes the new dependency on `typescript@7.1.2`. Not read.
   - repo: typenn
-    what: Installs the compiler from a tarball. The tarball's dependencies change (Decision 5). Not searched.
+    what: Installs the compiler from a tarball. The tarball's dependencies change (Decision 5). Its source, `sources/typenn` of `typeshade/web`, is not read.
   - repo: typecv
-    what: Installs the compiler from a tarball. The tarball's dependencies change (Decision 5). Not searched.
+    what: Installs the compiler from a tarball. The tarball's dependencies change (Decision 5). Its source, `sources/typecv` of `typeshade/web`, is not read.
   - repo: typeaudio
-    what: No compiler pin yet. Owes nothing until it sets its first pin.
+    what: No compiler pin yet. Owes nothing until it sets its first pin. Amendment of 2026-12-22: `apps/typeaudio` of `typeshade/web` pins a tarball (Deviation 44). Its submodule `sources/typeaudio` is not read.
 ---
 
 <!-- doc-refs: skip-file — a proposal names files and modules that it will add -->
@@ -510,8 +510,8 @@ The checks of run 51054227038 on the same head show `skipped`: the pull request 
 
 **What stays open.**
 
-1. Deviations 1, 2, 17, 19, 26, 31, 33 and 44.
-2. Downstream: every pin and every obligation of "What it owes downstream". This status does not mean that they are complete.
+1. Deviations 1, 2, 17, 19, 26, 31 and 33.
+2. Downstream: every pin and every obligation of "What it owes downstream". This status does not mean that they are complete. The submodules `sources/typenn`, `sources/typecv` and `sources/typeaudio` of `typeshade/web` are not read (Deviation 44).
 3. Issues to be filed: the items of "Open issues found during the implementation", Deviations 17, 19 and 34, and the issue that Deviation 42 names.
 4. The `TBD` cells of "Measured costs" that no run has filled.
 
@@ -564,7 +564,7 @@ After 3000 edits on Node, one service grows by less than 0.5 MB for each 1000 ed
 - The warm compile is about two times slower than 5.6.3 in the page.
 - `compile()` stays synchronous after the asynchronous init.
 - A page's Content Security Policy must allow `'wasm-unsafe-eval'`.
-- A source that nests too deeply overflows the wasm stack, and the reactor restarts (Deviation 17).
+- A source that nests too deeply overflows the wasm stack, and the reactor restarts. In a process that has compiled many sources, it can give a raw `RangeError` instead (Deviation 17).
 
 **Bundles (Decision 13, OD-18).**
 
@@ -605,7 +605,25 @@ Each difference between this record and the delivered work is listed with its di
 14. In `host-draw-bindings` and `pure-alias-host`, a required binding that is missing gives TS2741 where 5.6.3 gave TS2345 (the same mistake, another code). Disposition: made part of the approved text.
 15. Rule 3.6 names `src/language-service/host.ts` and `lib: []`; the rebuild replaces them with `src/language-service/session/compiler-options.ts` and `noLib: true`, so the rule changes its paths only. Disposition: made part of the approved text by this amendment.
 16. `findUseTypeshadeDirective`, `hasUseTypeshadeDirective` and `isTypeshadeSource` read the directive with the JavaScript scanner of `typescript/ast/scanner`. They work before `initCompiler()` and take no file name (the scan does not read it; nothing is released, OD-6). Disposition: made part of the approved text by this amendment (2026-12-21).
-17. A source that nests too deeply (about 500 nested parentheses, or 1000 `else if` branches) overflows the stack of the wasm build and gives `TS8081` with its own sentence; the next compile restarts the reactor. On the native transport the same source gives a raw `RangeError` from the front end. Disposition: open as an issue; the native failure is not new. Closing record of 2026-12-22: the issue is still to be filed.
+17. A source that nests too deeply gives `TS8081` with its own sentence, or a raw `RangeError`. The earlier text gave one limit for the wasm build: about 500 nested parentheses, or 1000 `else if` branches. The measurement of 2026-12-22 replaces it.
+    - Configuration: commit `b54d73fa9`, run from source, Linux x64 with 4 CPUs, a stack limit of 8192 KB, Node 22.23.5, Bun 1.5.0, `typescript` 7.1.2. Each case ran in a process of its own.
+    - "First compile" is the first `compile()` of the process. "Warm" is a `compile()` after 200 small compiles. A range "a to b" says that depth a compiled and depth b failed. The first-compile ranges hold for repeated runs. Each warm depth ran once.
+
+    | Host and transport                | Shape       | First compile | Failure      | Warm         | Failure      |
+    | --------------------------------- | ----------- | ------------- | ------------ | ------------ | ------------ |
+    | Node, native                      | parentheses | 1850 to 1880  | `RangeError` | 2150 to 2153 | `RangeError` |
+    | Node, native                      | `else if`   | 1800 to 1970  | `RangeError` | 2150 to 2153 | `RangeError` |
+    | Node, wasm (`initCompiler(wasm)`) | parentheses | 262 to 265    | `TS8081`     | 2150 to 2153 | `RangeError` |
+    | Node, wasm (`initCompiler(wasm)`) | `else if`   | 734 to 737    | `TS8081`     | 2150 to 2153 | `RangeError` |
+    | Bun, wasm                         | parentheses | 345 to 353    | `TS8081`     | 6634 to 6637 | `RangeError` |
+    | Bun, wasm                         | `else if`   | 1496 to 1500  | `TS8081`     | 6559 to 6562 | `RangeError` |
+    - After each failure, the next `compile()` of a small source in the same process succeeded. After `TS8081` the reactor had restarted.
+    - The `RangeError` reaches the caller of `compile()`. No diagnostic reports it. Most of the recorded stacks name a walk of the tree under `src/compiler/ts/`.
+    - The failure of a warm wasm host can change with the depth. On Node with wasm, 2200 parentheses gave the `RangeError`, and 2400 gave `TS8081`.
+    - The cause of the difference between the first and the warm compile is not analyzed. A browser page and a Worker are unverified.
+    - Pull request #2869 corrects the earlier figures of `README.md`, `src/wasm.ts` and `docs/typescript-7-port-guide.md`.
+    - Disposition: open as issue #2856. The native failure is not new.
+
 18. Import attributes. Before (TypeScript 5.6.3): for `export * from "./k.shade.ts" with { type: "json" };` the editor reported `typescript 2318: Cannot find global type 'ImportAttributes'.` and `compile()` reported nothing. After (7.1.2): both halves report nothing. 7.1 still reports TS2318, but as a global diagnostic with no file, and the editor reads only the syntactic and semantic diagnostics of the document. The halves now agree (Rule 12.7). Disposition: made part of the approved text by this amendment.
 19. A class named `eval`. Before (TypeScript 5.6.3): `class eval { x: f32 = 1.; }` gave nothing in either half. After (7.1.2): TypeScript reports TS1210 on the class name, and no compiler option turns it off (`alwaysStrict: false` is removed in 7.1). The editor drops TS1210 on a class declaration's own name (`isNameOfClassDeclaration`, `src/language-service/diagnostics/ts-filters.ts`), so both halves give nothing, as on main. ECMAScript forbids that name in class code, so the owner may prefer a refusal; that is a new refusal and the owner's decision. Disposition: open, for the owner. Closing record of 2026-12-22: the owner's approval of 2026-12-22 does not cover this item. It stays open, as an issue to be filed.
 20. The tests run under `bun test` on the wasm transport since pull request #2388, where the first text of "Bun and the transport" said that they run under Node. The native transport, which every Node host uses, then had no test. Rules 4 to 10 of that section add a Node leg for the tests whose point is the native transport or its process. Disposition: made part of the approved text by this amendment (2026-12-22). The Node leg itself is open until its implementation merges. Amendment of 2026-12-22, final: the implementation branch has the Node leg. It is the group `node` with `runner: 'node'` in `scripts/test-groups.ts`. Disposition of the Node leg: closed when the implementation merges. Closing record of 2026-12-22: #2821 is merged. Disposition of the Node leg: closed.
@@ -669,23 +687,96 @@ The items below are the closing record of 2026-12-22. They describe the merged c
     - Callers of `isUseTypeshadeDirective`. The orchestrating session ran GitHub code search over `org:typeshade` at 21:58 KST. The only hit outside this repository is a generated API page, `apps/typeshade/content/api/ko/isusetypeshadedirective.json` of `typeshade/web`. No code calls the function. This part is closed.
     - A `ts.SourceFile` passed to the public API. The first search does not look for it. A later search by name, by the agent that wrote this item, finds files of `typeshade/web` under `apps/typeshade` that hold a changed name. `src/scripts/playground-host-service.ts` holds `positionAt`, `offsetAt` and `SourceFile`. `src/scripts/live-shader.ts` holds `offsetAt`. `scripts/compiler-authoring.test.ts` holds `positionAt`. `src/lib/concepts-emit.ts`, `src/lib/pipeline-samples.ts`, `src/lib/target-mapping.ts`, `src/lib/typescript-lowering.ts` and `scripts/check-page-samples.ts` hold `compileTsSource`. Nobody has read these files for this record, so whether one passes a `ts.SourceFile` is not known. No hit is in `vscode-typeshade`, but a search of that repository for the word `typeshade` gives no hit either. So the search does not reach it.
     - Limit of both: code search covers the default branches that the access of the session grants. A repository outside that access gives no hit and no error.
-    - Disposition: open for the second part only. Next action: read the listed files, and search `vscode-typeshade` from a session that has access to it, before each one moves its pin.
+    - Third reading, 2026-12-22, read-only: `typeshade/web` at `9ba9bacebb56a34d8591202a4b6c7415e28c6923` and `typeshade/vscode-typeshade` at `2058a4cc9c0aba88a557f77277c90296b69e739c`, against the compiler at `b54d73fa9`. It found no `ts.SourceFile` or `ts.Node` that goes to, or comes from, a typeshade function in the tracked text files of the two repositories. It found the uses in "Downstream uses at the next pin". So this reading supersedes "Nobody has read these files" above. Nothing changed in either repository.
+    - Disposition: closed. The 32 rows below are owed downstream at the next pin. This does not mean that they are done. Remaining item: the submodules `sources/typenn`, `sources/typecv` and `sources/typeaudio` of `typeshade/web` are not read, because they were not checked out and the access of the session did not cover them.
+
+#### Downstream uses at the next pin (Deviation 44)
+
+Each row gives the evidence, whether the use breaks at the next pin, the place, the use and the fix. **[ran]** means run in a scratch copy with `b54d73fa9`. **[read]** means read from both sources and not run. **[no mark]** means that the reading gave the row no mark, so do not treat it as run.
+
+Pins that the reading saw:
+
+- `typeshade/web`, `apps/typeshade`: submodule `vendor/shader-dsl` at `809cff689`, TypeScript 5.9.3.
+- `typeshade/web`, `apps/typeaudio`: tarball of `415b276a7`, TypeScript 5.6.3. It must equal the pin of `sources/typeaudio`.
+- `typeshade/web`, `apps/typenn` and `apps/typecv`: submodules `sources/typenn` at `7ffc9fcb8` and `sources/typecv` at `7fdd13d77`, TypeScript 5.9.3.
+- `typeshade/vscode-typeshade`: submodule `vendor/typeshade` at `7f4317a9f`. TypeScript 5.6.3 at the root, `>=5.0.0 <6` in `@typeshade/mcp`, peer `>=5.6.0` in the tsserver plugin.
+
+A daily `pin-compiler` workflow in each repository opens a pull request at compiler `main`.
+
+`typeshade/web` at `9ba9baceb`:
+
+- W1 [ran], breaks: yes. `apps/typeshade/package.json:77`: the vendored compiler resolves TypeScript 5.9.3 and fails on `typescript/ast/is`. Fix: give it `typescript@7.1.2`, keep 5.9.3 for the site.
+- W2 [ran], breaks: yes. `apps/typeshade/astro.config.mjs:203`: `resolve.dedupe: ['typescript']` forces 5.9.3 and the Vite build fails. Fix: remove the dedupe and its comment.
+- W3 [no mark], breaks: no while the site stays on 5.9.3, yes on 7.1.2. `apps/typeshade` `scripts/{astro-semicolons.ts:14, playground-host-types.mjs:14}`, `src/lib/{api.ts:13, builtin-table.ts:15, error-codes.ts:31, language-examples.ts:26, language-reference.ts:28, playground-examples.ts:18, typeplot-shaders.ts:14}`, `src/scripts/{playground-host-default.ts:25, playground-host-service.ts:16}`: classic API on the site's files. Fix: keep 5.9.3 for them.
+- W4 [no mark], breaks: unverified. `apps/typeshade/scripts/playground-host-types.mjs:72-90`: 5.9.3 emits declarations from the vendored source. Fix: run the build; the kept declarations import only relative files.
+- W5 [ran, simulated host with no `process`], breaks: yes. `apps/typeshade/src/scripts/playground-language-worker.ts:61,94`: TS8081 and no hover before init. Fix: `await initCompiler()` before the first query, and keep the message order.
+- W6 [read], breaks: yes. `apps/typeshade/src/scripts/live-shader-compile.ts:77`: `compile()` on the main thread for an edited live example. Fix: init in `loadCompiler()`, or compile in a Worker (Decision 12).
+- W7 [read, no deploy run], breaks: yes. `apps/typeshade/wrangler.jsonc:17`, `apps/typeaudio/wrangler.jsonc:14`: `tsc.wasm` (53,672,775 bytes) passes the Cloudflare static asset limit of 25 MiB. Fix: serve it from R2, or ship it gzipped and pass it to `initCompiler`.
+- W8 [read], breaks: no. `apps/typeshade/public/_headers:12`, `apps/typeaudio/website/public/_headers:8`: the CSP has no `script-src`. Fix: none; a later `script-src` needs `'wasm-unsafe-eval'`.
+- W9 [ran, Bun 1.4.4], breaks: yes. `apps/typeshade/package.json` scripts and tests under `bun`: `compile()` gives TS8081. Fix: add `@typescript/typescript-wasip1-wasm@7.1.2`; `astro build` on Node also needs the platform package.
+- W10 [read], breaks: yes for the new build. `apps/typeshade/scripts/benchmark-compiler.ts:28`: one `node_modules` serves old and new builds. Fix: choose the TypeScript for each revision.
+- W11 [read], breaks: yes. `apps/typeshade/src/lib/api.ts:218,48-73`: `USE_TYPESHADE` moved to a file with no category. Fix: add the category, and add `src/wasm.ts` as an entry point.
+- W12 [read], breaks: yes (`check:api-ko`). `apps/typeshade/content/api/ko/{compiletssourceoptions.json:8, compiletssourceresult.json, findusetypeshadedirective.json:5, hasusetypeshadedirective.json:5, istypeshadesource.json, isusetypeshadedirective.json}`: stale Korean text. Fix: translate, delete the last page after #2849, add `initcompiler.json`.
+- W13 [no mark], breaks: no, the text becomes false. `apps/typeshade/src/i18n/en.ts:2469`, `ko.ts:2389`, `src/lib/examples.ts:249`, `playground.ts:186`: peer dependency and worker size. Fix: say the direct 7.1.2 dependency and `initCompiler` in a browser.
+- W14 [no mark], breaks: no. `apps/typeshade` `check-page-samples.ts:95`, `concepts-emit.ts:10,51`, `pipeline-samples.ts:54`, `target-mapping.ts:73`, `typescript-lowering.ts:196`: `compileTsSource`, no caller passes `sourceFile`. Fix: none beyond W1 and W9.
+- W15 [no mark], breaks: no for the shape. `apps/typeshade/astro.config.mjs:21`, `apps/typeaudio` `website/vite.config.ts:2`, `vitest.config.ts:2`: the `typeshade()` plugin. Fix: none; W1 and W9 apply.
+- W16 [read; the Bun behaviour ran in W9], breaks: yes. `apps/typeaudio/package.json:12-15`, `website/audio-cpu-plugin.ts:5`: compile, plugin and `tshc` under Bun. Fix: add the wasm package 7.1.2 as a devDependency.
+- W17 [read], breaks: yes. `apps/typeaudio/website/editor/code/language/TypeShadeSession.ts:15`, `language.worker.ts:4`: language service in a Worker. Fix: `await initCompiler(...)` before `session.query`.
+- W18 [read for the classic use; `tsc` 5.6.3 unverified], breaks: no. `apps/typeaudio/package.json:31`, `scripts/prepare.mjs:25`, `website/audio-cpu-plugin.ts:6`, `scripts/editor-architecture.mjs:1`: classic TypeScript 5.6.3 beside typeshade. Fix: keep 5.6.3, move the pin with `sources/typeaudio`.
+- W19 [no mark], breaks: unverified. `apps/typenn`, `apps/typecv`: the site code imports no typeshade API, `prepare-source.mjs` builds `sources/*`. Fix: search `typenn` and `typecv`.
+
+`typeshade/vscode-typeshade` at `2058a4cc9`:
+
+- V1 [ran], breaks: yes. `package.json:40`, `scripts/build.mjs:52-57`: the submodule resolves TypeScript 5.6.3 and `npm run build` fails. Fix: install 7.1.2 for the submodule, keep 5.6.3 at the root.
+- V2 [ran], breaks: yes. `scripts/build.mjs:134-150`: `SHADE_DTS` is read through the root `require`. Fix: drop the external there, or start the `require` from the submodule.
+- V3 [ran on equivalent bundles], breaks: yes. `scripts/build.mjs:118,196`, `scripts/package-extension.mjs`: inlined TypeScript gives TS8081. Fix (design decision): ship `typescript` 7.1.2 and its platform package as external, or ship `tsc.wasm` and call `initCompiler`.
+- V4 [read; the no-`process` host ran in W5], breaks: yes. `packages/tsserver-plugin/src/web.ts:25`, `decorate.ts:130`, `build.mjs:177-190`: TS8081 until init in the web worker. Fix: init from the factory and refresh diagnostics; the wasm location and CSP are unverified.
+- V5 [ran], breaks: yes (type check only). `packages/vscode-typeshade/src/extension.ts:66`, `src/model.ts:103`: `isTypeshadeSource(text, uri)`. Fix: remove the second argument.
+- V6 [ran, `tsc`], breaks: no. `packages/vscode-typeshade/src/model.ts:257`: `compileTsSource`. Fix: none.
+- V7 [ran, `tsc`], breaks: no. `tsserver-plugin` `decorate.ts:130`, `vscode-typeshade` `model.ts:136`, `mcp-server` `documents.ts:56`: `createTypeshadeLanguageService` host options. Fix: none.
+- V8 [ran, `tsc`], breaks: no. `packages/tsserver-plugin/src/directive.ts:34,55,77`, `compiler.ts:16`: own directive check, imports `USE_TYPESHADE`. Fix: none in code; correct the stale comment and `docs/design.md:277`.
+- V9 [ran on an equivalent bundle], breaks: yes. `packages/mcp-server/package.json:41`, `build.mjs:270`, `src/documents.ts:17`, `tools.ts:13`, `vocabulary.ts:16`: one TypeScript serves the classic API and the compiler. Fix: depend on 7.1.2, alias 5.6.3 for the classic uses or drop them.
+- V10 [no mark], breaks: no. `packages/tsserver-plugin/package.json:24`: peer `>=5.6.0` admits 7.x, which has no tsserver. Fix: `>=5.6.0 <7`.
+- V11 [read], breaks: no. `packages/vscode-typeshade/src/html.ts:41,81`: the webview CSP has no `wasm-unsafe-eval`, and it runs only `typeshade/runtime`. Fix: none.
+- V12 [no mark], breaks: unverified. `package.json` `engines.vscode` `^1.90.0`: a host with no `process.getBuiltinModule` counts as a browser. Fix: check the minimum VS Code version, raise the engine if needed.
+- V13 [no mark], breaks: no, the text becomes false. `docs/design.md` (section 2, lines 245, 477, 798), `docs/agents.md:58`, header of `scripts/build.mjs`: prose on the inlined 5.6.3. Fix: update with the pin.
+
+Not change 0198, but it breaks at the same pin: `createRuntime`, `Runtime` and `RuntimeOptions` left `typeshade/runtime` (change 0174, commit `0d1e164f4`). Users: `typeshade/web` `src/lib/compute-runner.ts:12,59`, `src/lib/render-runtime.ts:2,21,44`, `scripts/regression-catalog.ts:140,142`; `vscode-typeshade` `src/webview/canvas.ts:20,22,285` ([ran]: TS2305).
+
+Not read or not run:
+
+- The submodules `sources/typenn`, `sources/typecv` and `sources/typeaudio`. The esbuild `external: ["typescript"]` of TypeNN is there, so it is unverified.
+- `radiance`, `@typeshade/prettier-plugin` and `typeplot` v0.2.1.
+- Most site pages, `apps/typeshade/.claude`, `public/benchmarks/artifacts`, `docs/measurements` of `vscode-typeshade` and the translations: searched by pattern, not read.
+- `pnpm install`, a full `astro build`, `check:api`, `check:api-ko`, the typeaudio build, and the `vscode-typeshade` tests, electron suite and web suite: not run at the new pin. No real browser was opened, and nothing was deployed.
+- Other compiler changes between the old pins and `b54d73fa9`: only import paths and imported names were compared, and for `apps/typeaudio` not even those against its own pin.
+- Compiler commits after `b54d73fa9`: their diffs were not read.
 
 ### Open issues found during the implementation
 
 These issues are not caused by this change. This record does not fix them. Each one goes to an issue of its own.
 
 1. `lowerVoidArrowBody` drops the side effects of a local `const v = (): void => a.b() * 2.`. The bug is on `main` too.
-2. Deep nesting (about 150 nested parentheses) takes minutes on both transports. 500 or more gives a raw `RangeError` on the native transport (Deviation 17).
+2. Deep nesting has two separate defects (issue #2856, measured on 2026-12-22 at `b54d73fa9`, the configuration of Deviation 17).
+   - A source that is too deep can give a raw `RangeError` on both transports. Deviation 17 gives the limits. Nested parentheses are not slow: 150 of them compile in about 0.1 s on Node with the native transport.
+   - The time of a right-nested binary expression, such as `(a + (a + (a + 1.)))`, grows very fast with the depth. The table gives the time of one `compile()`, with a limit of 10 minutes for each run.
+
+   | Host and transport                | 20    | 24     | 50          | 100         | 150         |
+   | --------------------------------- | ----- | ------ | ----------- | ----------- | ----------- |
+   | Node, native                      | 1.2 s | 16.6 s | over 10 min | over 10 min | over 10 min |
+   | Node, wasm (`initCompiler(wasm)`) | 1.1 s | 16.8 s | over 10 min | over 10 min | over 10 min |
+   | Bun, wasm                         | 1.0 s | 7.6 s  | over 10 min | over 10 min | over 10 min |
+   - This growth is older than this change: `dd899d7ea` is as slow (measured by the orchestrating session). Its cause is `emitExpr` in `src/core/emit.ts`. The fix is a separate pull request of the orchestrating session.
+
 3. Go to definition on `main` gives no location on the name of an interface, a type alias or a type parameter. The branch keeps that on purpose.
 4. Some sentences of `README.md` may be stale: the `node10` fallback, the counts of TS2454 errors measured on 5.x, and the load of the tsserver plugin by `editor:plugin`. Unverified.
 
 ## What it owes downstream
 
-- `typeshade.github.io`. The Playground calls the init and loads the wasm build. A production page compiles at build time. The search for a `ts.SourceFile` passed to the public API has candidate files that nobody has read (Deviation 44). The site regenerates its API pages at its next pin: the page `isusetypeshadedirective.json` goes. Expected work.
-- `vscode-typeshade`. The pin, a check of each editor feature, and the same search. Expected work. Not searched.
-- `radiance`. The dependency on `typescript@7.1.2`. Expected work. Not searched.
-- `typenn` and `typecv`. They install a tarball whose dependencies change. Expected work. Not searched.
-- `typeaudio`. Nothing until its first pin.
+- `typeshade.github.io`. The Playground calls the init and loads the wasm build. A production page compiles at build time. The uses at the next pin are rows W1 to W19 of "Downstream uses at the next pin" (Deviation 44). The site regenerates its API pages at its next pin: the page `isusetypeshadedirective.json` goes. Expected work.
+- `vscode-typeshade`. The pin and a check of each editor feature. Expected work. Rows V1 to V13 give the uses that the reading of 2026-12-22 found.
+- `radiance`. The dependency on `typescript@7.1.2`. Expected work. Not read.
+- `typenn` and `typecv`. They install a tarball whose dependencies change. Expected work. Their sources are not read (Deviation 44).
+- `typeaudio`. Nothing until its first pin. Amendment of 2026-12-22: `apps/typeaudio` of `typeshade/web` pins a tarball of `415b276a7` (rows W16 to W18). Its `sources/typeaudio` submodule is not read.
 
 Each repository records proposal `0198` in its `compiler-changes.md` when it pins a compiler that carries it (`scripts/downstream-impact.ts`). No downstream change is recorded. Each obligation stays pending after the merge of #2821.

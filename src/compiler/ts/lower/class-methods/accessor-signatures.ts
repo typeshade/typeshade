@@ -124,7 +124,6 @@ export function accessorSignature(
     const params = parseParams(node.parameters, sourceFile, diagnostics, structs, undefined, {
       owner: shown,
       forbidSelf: true,
-      setter: true,
     });
     return params === undefined ? undefined : { params, ret: voidT };
   }

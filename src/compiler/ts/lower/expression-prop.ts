@@ -1,4 +1,6 @@
-import { markAbstractRead, markCarriedRead } from '../abstract-const.js';
+import { abstractTreeOf, markCarriedRead } from '../abstract-const.js';
+import { markOverriddenStatic } from '../abstract-const/overridden-static.js';
+import { readConstant } from './module-read.js';
 import { markInferredRead } from '../use-inference.js';
 import { inferredFieldOf } from '../structs/field-shapes.js';
 import { SyntaxKind } from 'typescript/ast';
@@ -130,6 +132,8 @@ function lowerPropertyAccessOf(
       if (!checkPrivateStatic(owner, prop, node.name, sourceFile, diagnostics, scope)) {
         return undefined;
       }
+      const staleRead = binding.abstract === undefined && abstractTreeOf(node) !== undefined;
+      if (read.overridden || staleRead) markOverriddenStatic(node);
       const at = node.name;
       if (!checkStaticFieldAccess(read.declaredOn, prop, at, sourceFile, scope, diagnostics)) {
         return undefined;
@@ -145,11 +149,7 @@ function lowerPropertyAccessOf(
               node,
               binding.inferred,
             )
-          : markAbstractRead(
-              { op: 'constref', type: binding.type, name: binding.name },
-              node,
-              binding.abstract,
-            );
+          : readConstant(binding, node);
       kernelStaticReadNames.set(ref, writtenText(node).replace(/\s+/g, ' ').trim());
       return ref;
     }

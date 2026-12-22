@@ -6,7 +6,7 @@ import type {
   ModuleVarDecl,
   OverrideDecl,
 } from '../../../../core/ir/nodes.js';
-import { moduleAbstractConst } from '../../abstract-const.js';
+import { moduleConstant } from '../../abstract-const/module-constants.js';
 import { TS_CODES } from '../../codes.js';
 import {
   LoweringScope,
@@ -90,9 +90,7 @@ export function functionScope(
       mutable: false,
       constValue: moduleScalarValue(c),
       indexConstValue: moduleIndexConst(c, scope),
-      ...(moduleAbstractConst(sourceFile, c.name) !== undefined
-        ? { abstract: moduleAbstractConst(sourceFile, c.name) }
-        : {}),
+      ...moduleConstant(sourceFile, c.name),
       ...valueExprBinding(c),
     });
   }
