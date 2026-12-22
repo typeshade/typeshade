@@ -5,7 +5,9 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import ts from 'typescript';
+import { ScriptTarget } from 'typescript/ast';
+import { ModuleKind, ModuleResolutionKind } from 'typescript/sync';
+import type { CompilerOptions } from 'typescript/sync';
 import { hostFace } from './host-face.js';
 import { compile } from './compile.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
@@ -14,7 +16,8 @@ import type { CpuValue } from '../../core/cpu-runtime.js';
 import { proveKernels } from '../../core/passes/parallel-loop.js';
 import { lowerKernel } from '../../core/passes/kernel-lower.js';
 import { runKernelHeld, runKernelPlan, type HeldLengths } from '../../core/testing/kernel-plan.js';
-import { tscDiagnostics } from '../../core/testing/tsc-diagnostics.js';
+import { tscDiagnostics } from '../../testing/tsc-diagnostics.js';
+import { withHostEditor } from '../../testing/host-editor.js';
 import '../../fuse.js';
 import { array } from '../../runtime.js';
 import { uninlined } from '../../core/testing/keep-helpers.js';
@@ -327,7 +330,7 @@ describe('a push after a held length, read by both halves (change 0094)', () => 
     expect(service.getDiagnostics('m.shade.ts')).toEqual([]);
   });
 
-  it('types a pushed array with its held length, and no other array, under tsc and in the editor (decision D5)', async () => {
+  it('types a pushed array with its held length, and no other array, under tsc and in the editor (decision D5)', () => {
     const f = face(HELD);
     const held = (array: string): string =>
       `{ readonly array: ${array}; readonly length: Buffer<u32>; readonly offset?: number }`;
@@ -350,12 +353,12 @@ describe('a push after a held length, read by both halves (change 0094)', () => 
     dirs.push(dir);
     writeFileSync(join(dir, 'm.shade.ts'), HELD);
     writeFileSync(join(dir, 'm.shade.typeshade.ts'), f.view);
-    const options: ts.CompilerOptions = {
+    const options: CompilerOptions = {
       strict: true,
       noEmit: true,
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.ESNext,
-      moduleResolution: ts.ModuleResolutionKind.Bundler,
+      target: ScriptTarget.ES2022,
+      module: ModuleKind.ESNext,
+      moduleResolution: ModuleResolutionKind.Bundler,
       allowImportingTsExtensions: true,
       moduleSuffixes: ['.typeshade', ''],
       lib: ['lib.es2022.d.ts', 'lib.dom.d.ts'],
@@ -385,38 +388,18 @@ describe('a push after a held length, read by both halves (change 0094)', () => 
             .map((d) => `TS${d.code}`)
             .join(' ')}`,
       );
-    const tsc = await tscDiagnostics([app], options);
+    const tsc = tscDiagnostics([app], options);
     expect(tsc.filter((d) => d.fileName !== app)).toEqual([]);
     expect(byLine(tsc)).toEqual(want);
-    const editor = ts.createLanguageService({
-      getScriptFileNames: () => [app],
-      getScriptVersion: () => '1',
-      getScriptSnapshot: (file) => {
-        const body = file === app ? text : ts.sys.readFile(file);
-        return body === undefined ? undefined : ts.ScriptSnapshot.fromString(body);
+    withHostEditor(
+      { files: [], rootFiles: [app], compilerOptions: options, disk: 'read' },
+      (editor) => {
+        expect(byLine(editor.diagnosticsOf(app))).toEqual(want);
+        const info = editor.quickInfoAt(app, text.indexOf('keepAbove(xs') + 1);
+        expect(info?.display.replace(/\s+/g, ' ')).toContain(
+          'list: Buffer<u32> | { readonly array: Buffer<u32>; readonly length: Buffer<u32>; readonly offset?: number; }): void (+2 overloads)',
+        );
       },
-      getCurrentDirectory: () => dir,
-      getCompilationSettings: () => options,
-      getDefaultLibFileName: (o) => ts.getDefaultLibFilePath(o),
-      fileExists: (file) => file === app || ts.sys.fileExists(file),
-      readFile: (file) => (file === app ? text : ts.sys.readFile(file)),
-      directoryExists: ts.sys.directoryExists,
-      getDirectories: ts.sys.getDirectories,
-    });
-    const sf = editor.getProgram()!.getSourceFile(app)!;
-    const edited = [...editor.getSyntacticDiagnostics(app), ...editor.getSemanticDiagnostics(app)];
-    expect(
-      byLine(
-        edited.map((d) => ({
-          code: d.code,
-          line:
-            d.start === undefined ? undefined : sf.getLineAndCharacterOfPosition(d.start).line + 1,
-        })),
-      ),
-    ).toEqual(want);
-    const info = editor.getQuickInfoAtPosition(app, text.indexOf('keepAbove(xs') + 1);
-    expect(ts.displayPartsToString(info?.displayParts).replace(/\s+/g, ' ')).toContain(
-      'list: Buffer<u32> | { readonly array: Buffer<u32>; readonly length: Buffer<u32>; readonly offset?: number; }): void (+2 overloads)',
     );
   });
 });

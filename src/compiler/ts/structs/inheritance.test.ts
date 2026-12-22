@@ -1,12 +1,12 @@
 // Verifies: Rule 6.9
-import ts from 'typescript';
+import { parseSourceFile } from '../program/source-file.js';
 import { describe, expect, it } from 'bun:test';
 import { aliasTargetsOf } from '../type-map.js';
 import { collectCandidates } from './candidates.js';
 import { reachableCandidates } from './inheritance.js';
 
 function reached(source: string): ReadonlySet<string> {
-  const sourceFile = ts.createSourceFile('a.shade.ts', source, ts.ScriptTarget.ES2022, true);
+  const sourceFile = parseSourceFile('a.shade.ts', source);
   return reachableCandidates(sourceFile, collectCandidates(sourceFile), aliasTargetsOf(sourceFile));
 }
 

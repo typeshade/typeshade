@@ -1,7 +1,7 @@
 // Batch validation owns edited compilation, error comparison and the bounded cache.
 // Analysis supplies source regions and projection spans; re-entry uses only the callback.
 
-import type ts from 'typescript';
+import type { SourceFile } from 'typescript/ast';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import { NO_DIVISION } from './contracts.js';
@@ -30,7 +30,7 @@ let checkingEdit = false;
  * which operand. At most two edited programs are compiled a module.
  */
 export function checkModuleEdits(
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   items: readonly BatchItem[],
   regions: readonly (readonly [number, number])[],
@@ -137,7 +137,7 @@ export function checkedEditCompiles(): number {
  *  are taken out first, so the author's text is compiled, with the edits made, as `compile()`
  *  reads it; an insertion a change replaces goes with it. */
 function compileEditedAll(
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   changes: readonly { readonly start: number; readonly end: number; readonly text: string }[],
   projections: readonly ProjectionSpan[],
   check: DivisionEditCheck,

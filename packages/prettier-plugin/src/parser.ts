@@ -1,8 +1,9 @@
-import type ts from 'typescript';
+import type { Decorator } from 'typescript/ast';
 import type { Parser, ParserOptions } from 'prettier';
 import { blankDecorators, blankOut, takenDecorators } from './taken-decorators.js';
 import { DECORATORS_KEY, placedNodes, type EstreeNode, type EstreeProgram } from './estree.js';
 import { HostIndex, UnplacedDecoratorError } from './hosts.js';
+import { strayDecorator } from './stray-decorators.js';
 
 export const AST_FORMAT = 'typeshade-estree';
 export const STOCK_PARSER = 'typescript';
@@ -22,7 +23,7 @@ type BaseParser = Parser<EstreeNode>;
 function parseDecorator(
   base: BaseParser,
   text: string,
-  decorator: ts.Decorator,
+  decorator: Decorator,
   options: ParserOptions<EstreeNode>,
 ): { node: EstreeNode; comments: EstreeNode[] } {
   const at = decorator.getStart();
@@ -61,8 +62,17 @@ export function createParser(base: BaseParser): Parser<EstreeNode> {
       if (formatsRange(text, options)) throw new RangeFormatError();
       options.parser = STOCK_PARSER;
       const decorators = takenDecorators(text);
-      if (decorators.length === 0) return base.parse(text, options);
-      const program = base.parse(blankDecorators(text, decorators), options) as EstreeProgram;
+      const parsed = (source: string): EstreeProgram => {
+        try {
+          return base.parse(source, options) as EstreeProgram;
+        } catch (error) {
+          const stray = strayDecorator(text, decorators);
+          if (stray === undefined) throw error;
+          throw new UnplacedDecoratorError(stray, 'TypeScript parses no decorator there');
+        }
+      };
+      if (decorators.length === 0) return parsed(text);
+      const program = parsed(blankDecorators(text, decorators));
       const hosts = new HostIndex(placedNodes(program));
       const comments = [...(program.comments ?? [])];
       const placed = decorators.map((decorator) => {

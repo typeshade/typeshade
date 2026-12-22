@@ -765,7 +765,7 @@ closes deviation 5 of the table above.
 
 - Configuration: branch `claude/clever-ramanujan-yrfjsq-0135-hover`, based on `main` at
   `d238dc27`. Tools: Bun 1.4.4, Node 22.23.4, TypeScript 5.6.3, Vitest 5.0.5, Doorstop 3.2.
-- Delivered: `src/language-service/hover.ts` (`locationLine`). The hover adds one line under
+- Delivered: `src/language-service/hover.ts` <!-- doc-refs: skip — the file as delivered; change 0198 replaced it with `hover/` --> (`locationLine`). The hover adds one line under
   the type, where a resource binding has its `@group`/`@binding` line: what the value is, in
   the words of the table of item 2, and its location.
 
@@ -814,7 +814,7 @@ its result.
 
 - Configuration: branch `claude/clever-ramanujan-yrfjsq-0135-hover2`, based on `main` at
   `4a517ddb`. Tools: Bun 1.4.4, Node 22.23.4, TypeScript 5.6.3, Vitest 5.0.5, Doorstop 3.2.
-- Delivered: `src/language-service/hover.ts` (`entryLocationLine`, `linkedFieldAt`,
+- Delivered: `src/language-service/hover.ts` <!-- doc-refs: skip — the file as delivered; change 0198 replaced it with `hover/` --> (`entryLocationLine`, `linkedFieldAt`,
   `fieldLineAcross`), `src/language-service/service.ts` (`programsLinking`) and
   `src/compiler/ts/source-file.ts` (`linkedCompileOf`). The wording of the line is unchanged.
 
@@ -884,7 +884,7 @@ session. Pull request #1182 records the delivered commit and each check with its
 
 - Configuration: branch `claude/clever-ramanujan-yrfjsq-0135-hover3`, based on `main` at
   `34cea187`. Tools: Bun 1.4.4, Node 22.23.4, TypeScript 5.6.3, Vitest 5.0.5, Doorstop 3.2.
-- Delivered: `src/language-service/hover.ts` (`fieldLinesAcross`, `refusalCode`, `shownNames`,
+- Delivered: `src/language-service/hover.ts` <!-- doc-refs: skip — the file as delivered; change 0198 replaced it with `hover/` --> (`fieldLinesAcross`, `refusalCode`, `shownNames`,
   `entryLocationLines`, `HoverProgram`) and `src/language-service/service.ts`
   (`programsLinking`, which now gives each program with its document's uri). This table
   replaces the third row of the table of the delivery above. The other rows hold.

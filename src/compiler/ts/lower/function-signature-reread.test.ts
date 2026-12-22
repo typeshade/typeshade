@@ -1,12 +1,13 @@
-import ts from 'typescript';
+import { isFunctionDeclaration } from 'typescript/ast/is';
+import { parseSourceFile } from '../program/source-file.js';
 import { describe, expect, it } from 'bun:test';
 import { markProjectedAnnotations } from '../abstract-const.js';
 import type { TsCompilerDiagnostic } from '../source-file.js';
 import { parseSignature } from './function-signature.js';
 
 function sentencesAfterReading(body: string, times: number): number[] {
-  const sourceFile = ts.createSourceFile('a.shade.ts', body, ts.ScriptTarget.ESNext, true);
-  const node = sourceFile.statements.find(ts.isFunctionDeclaration)!;
+  const sourceFile = parseSourceFile('a.shade.ts', body);
+  const node = sourceFile.statements.find(isFunctionDeclaration)!;
   const diagnostics: TsCompilerDiagnostic[] = [];
   const counts: number[] = [];
   for (let i = 0; i < times; i++) {
@@ -46,9 +47,9 @@ describe('a signature that is read again says each refusal once', () => {
 describe('a result type that the editor projection wrote', () => {
   const text = 'function f(a: f32): f32 { return a }';
   const resultOf = (projected: boolean): string => {
-    const sourceFile = ts.createSourceFile('a.shade.ts', text, ts.ScriptTarget.ESNext, true);
+    const sourceFile = parseSourceFile('a.shade.ts', text);
     if (projected) markProjectedAnnotations(sourceFile, [text.indexOf(': f32 {')]);
-    const node = sourceFile.statements.find(ts.isFunctionDeclaration)!;
+    const node = sourceFile.statements.find(isFunctionDeclaration)!;
     return parseSignature(node, sourceFile, [])!.ret.kind;
   };
 

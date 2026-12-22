@@ -1,21 +1,33 @@
-import ts from 'typescript';
+import { NodeFlags, SyntaxKind } from 'typescript/ast';
+import type { Identifier, Node } from 'typescript/ast';
+import {
+  isArrayBindingPattern,
+  isBindingElement,
+  isFunctionDeclaration,
+  isFunctionExpression,
+  isIdentifier,
+  isModuleBlock,
+  isObjectBindingPattern,
+  isParameterDeclaration,
+  isSourceFile,
+  isVariableDeclaration,
+  isVariableStatement,
+} from 'typescript/ast/is';
 import { isResourceCall } from '../bindings.js';
 import { isOverrideType } from '../overrides.js';
 
 export const STRICT_MODE_NAMES: ReadonlySet<string> = new Set(['eval', 'arguments']);
 
-export function strictModeBinding(
-  node: ts.Node,
-): { name: ts.Identifier; message: string } | undefined {
+export function strictModeBinding(node: Node): { name: Identifier; message: string } | undefined {
   const name =
-    ts.isParameter(node) ||
-    ts.isVariableDeclaration(node) ||
-    ts.isBindingElement(node) ||
-    ts.isFunctionDeclaration(node) ||
-    ts.isFunctionExpression(node)
+    isParameterDeclaration(node) ||
+    isVariableDeclaration(node) ||
+    isBindingElement(node) ||
+    isFunctionDeclaration(node) ||
+    isFunctionExpression(node)
       ? node.name
       : undefined;
-  if (name === undefined || !ts.isIdentifier(name) || !STRICT_MODE_NAMES.has(name.text)) {
+  if (name === undefined || !isIdentifier(name) || !STRICT_MODE_NAMES.has(name.text)) {
     return undefined;
   }
   const noun = bindingNoun(node);
@@ -28,23 +40,23 @@ export function strictModeBinding(
   };
 }
 
-function bindingNoun(node: ts.Node): string {
-  if (ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node)) return 'function';
+function bindingNoun(node: Node): string {
+  if (isFunctionDeclaration(node) || isFunctionExpression(node)) return 'function';
   let at = node;
-  while (ts.isBindingElement(at) || ts.isObjectBindingPattern(at) || ts.isArrayBindingPattern(at)) {
+  while (isBindingElement(at) || isObjectBindingPattern(at) || isArrayBindingPattern(at)) {
     at = at.parent;
   }
-  if (ts.isParameter(at)) return 'parameter';
+  if (isParameterDeclaration(at)) return 'parameter';
   const statement = at.parent.parent;
   if (
-    !ts.isVariableDeclaration(at) ||
-    !ts.isVariableStatement(statement) ||
-    !(ts.isSourceFile(statement.parent) || ts.isModuleBlock(statement.parent))
+    !isVariableDeclaration(at) ||
+    !isVariableStatement(statement) ||
+    !(isSourceFile(statement.parent) || isModuleBlock(statement.parent))
   ) {
     return 'local';
   }
-  if ((at.parent.flags & ts.NodeFlags.Const) === 0) return 'module variable';
-  const declared = statement.modifiers?.some((m) => m.kind === ts.SyntaxKind.DeclareKeyword);
+  if ((at.parent.flags & NodeFlags.Const) === 0) return 'module variable';
+  const declared = statement.modifiers?.some((m) => m.kind === SyntaxKind.DeclareKeyword);
   if (declared === true || (at.initializer !== undefined && isResourceCall(at.initializer))) {
     return 'binding';
   }

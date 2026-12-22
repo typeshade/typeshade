@@ -1,19 +1,15 @@
 // Verifies: Rule 7.3 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'bun:test';
-import ts from 'typescript';
+import { ScriptKind } from 'typescript/ast';
+import type { TypeAliasDeclaration } from 'typescript/ast';
+import { parseSourceFile } from './program/source-file.js';
 import { compileTsSource } from './source-file.js';
 import { mapTsTypeToShaderType } from './type-map.js';
 
 function map(src: string) {
-  const sf = ts.createSourceFile(
-    't.ts',
-    `type X = ${src}`,
-    ts.ScriptTarget.Latest,
-    true,
-    ts.ScriptKind.TS,
-  );
-  const alias = sf.statements[0] as ts.TypeAliasDeclaration;
+  const sf = parseSourceFile('t.ts', `type X = ${src}`, ScriptKind.TS);
+  const alias = sf.statements[0] as TypeAliasDeclaration;
   const diagnostics: { message: string }[] = [];
   return { type: mapTsTypeToShaderType(alias.type, sf, diagnostics as never), diagnostics };
 }

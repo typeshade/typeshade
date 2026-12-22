@@ -1,6 +1,6 @@
 // Implements: Rule 8.8 (docs/language-design.md; traced in reqs/).
 
-import type ts from 'typescript';
+import type { Node, SourceFile } from 'typescript/ast';
 import type { FuncDecl, StructDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
@@ -10,8 +10,8 @@ import { typeKey } from '../../../core/ir/types.js';
 import { writtenTypes } from '../written-types.js';
 
 interface Pending {
-  readonly sourceFile: ts.SourceFile;
-  readonly node: ts.Node;
+  readonly sourceFile: SourceFile;
+  readonly node: Node;
   readonly message: string;
   readonly code: TsCode;
   readonly type: ShaderType | undefined;

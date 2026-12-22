@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { PropertyAccessExpression, SourceFile } from 'typescript/ast';
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 import { structT } from '../../../core/ir/types.js';
 import type { LoweringScope } from '../context.js';
@@ -9,10 +9,10 @@ import { dispatchDecl } from './dispatch.js';
 import { hierarchyOf } from './hierarchy.js';
 
 export function contractGetterRead(
-  node: ts.PropertyAccessExpression,
+  node: PropertyAccessExpression,
   struct: string,
   base: Expr,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined | 'none' {
