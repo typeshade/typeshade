@@ -8,10 +8,12 @@
 // it, and writes the rules and the surface that say so.
 
 import { cpuDevice } from '../rhi/cpu.js';
-import { RuntimeImpl, type Runtime, type RuntimeOptions } from './runtime.js';
+import { RuntimeImpl, type ProgramRuntime, type ProgramRuntimeOptions } from './runtime.js';
 
 /** A program runtime on a CPU device of its own. Its `tier` is `'cpu'`. A pass into a canvas takes
  *  the canvas's `2d` context as its target. */
-export function cpuRuntime(options: Pick<RuntimeOptions, 'consoleBytes'> = {}): Runtime {
-  return new RuntimeImpl(cpuDevice(), options, true) as Runtime;
+export function cpuRuntime(
+  options: Pick<ProgramRuntimeOptions, 'consoleBytes'> = {},
+): ProgramRuntime {
+  return new RuntimeImpl(cpuDevice(), options, true) as ProgramRuntime;
 }

@@ -51,7 +51,7 @@ export type LoadedPack = Parameters<GlRuntimeImpl['load']>[0];
 
 export async function setup(pack: LoadedPack) {
   const { gl, calls } = recordingGl();
-  const rt = new GlRuntimeImpl(gl, false);
+  const rt = new GlRuntimeImpl(gl);
   const pipeline = await rt.load(pack).compute('main');
   return { gl, calls, rt, pipeline };
 }
