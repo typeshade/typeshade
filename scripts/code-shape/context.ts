@@ -1,4 +1,4 @@
-import { readdirSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { posix, relative, sep } from 'node:path';
 import { ScriptTarget } from 'typescript/ast';
 import type { SourceFile } from 'typescript/ast';
@@ -131,14 +131,15 @@ const sourceFileNamesUnder = (directory: string): string[] =>
 
 export function createContext(options: ContextOptions): ShapeContext {
   const root = toPosix(options.root);
-  const open = openConfiguredProject(posix.join(root, 'tsconfig.json'), {
-    rootFiles: [
-      ...sourceFileNamesUnder(posix.join(root, 'src')),
-      posix.join(root, LAYER_POLICY_PATH),
-      posix.join(root, LAYER_ORDER_PATH),
-    ],
-    compilerOptions: REPO_OPTION_OVERRIDES,
-  });
+  const config = posix.join(root, 'tsconfig.json');
+  const rootFiles = [
+    ...sourceFileNamesUnder(posix.join(root, 'src')),
+    posix.join(root, LAYER_POLICY_PATH),
+    posix.join(root, LAYER_ORDER_PATH),
+  ];
+  const open = existsSync(config)
+    ? openConfiguredProject(config, { rootFiles, compilerOptions: REPO_OPTION_OVERRIDES })
+    : openProject({ files: [], rootFiles, compilerOptions: REPO_OPTION_OVERRIDES, disk: 'read' });
   return assemble(root, open, options.files);
 }
 
