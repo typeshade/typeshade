@@ -25,6 +25,7 @@ surface:
   - 79
 exports:
   - CompileOptions
+  - CompileTsSourceResult
   - DebugSessionOptions
   - Expr
   - ExternFn
@@ -465,6 +466,7 @@ declares. The two emit different text (F6), so the author states which one it is
   `Reflection.requires` holds the new union `ExternRequirement`. `Pack` gains `requires`. `ExternFn` gains `.decl`, and
   `ModuleParts` and `ModuleDecl` take that declaration beside `ExternVarDecl`.
   `ExternFnDecl` is the type of `.decl` (new). The call node of `Expr` gains the mark of D2.
+- `CompileTsSourceResult` gains `externs`, the declarations of the host symbols of the file (Amendment A1).
 - No new diagnostic code. `TS8020`, `TS8099`, `TS8002` and `TS8005` carry the texts.
 - `AUTHORING.md` (the GLSL table and the section on `glsl.library`) and `docs/ir-builder.md`.
 
@@ -549,6 +551,16 @@ No finding is open.
   second review came after the answer and change none of the three.
 - **Responsibility.** One agent session implements M1 to M5. The orchestrating session merges each pull request.
 - **Milestones.** M1 to M5 above, in that order. No date is set.
+
+### Amendment A1, 2026-12-23: `CompileTsSourceResult` carries the host symbols
+
+- **Finding.** The implementation of M2 found that `compileTsSource()` returns the declarations of a file one kind at a time
+  (`funcs`, `structs`, `bindings` and the others) and has no place for a host symbol. A host that builds a module from this result
+  gets a call of `hostProject` and no declaration of it. D5 does not hold for such a call: two equal calls become one, with no
+  diagnostic, and `reflect().requires` does not list it.
+- **Change.** `CompileTsSourceResult` gains `externs`, of the type of `ModuleDecl.externs`. The export joins the front matter.
+- **What does not change.** What an author writes, the three answers of the owner, each rule and each diagnostic.
+- **Milestone.** M2.
 
 ### Configuration and validation record
 
