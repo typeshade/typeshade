@@ -10,6 +10,11 @@ declare const tx: texture_storage_2d<"r32float", "read_write">;
 function overWorkgroup(): f32 { workgroupBarrier(); return 1.; }
 function overStorage(): f32 { storageBarrier(); return 1.; }
 function overTextures(): f32 { textureBarrier(); return 1.; }
+function loaded(): f32 { return workgroupUniformLoad(flag); }
+function put(): f32 { wg[2] = 5.; return 1.; }
+function store(): f32 { buf[2] = 5.; return 1.; }
+function two(a: f32, b: f32, c: f32): f32 { return a + b + c; }
+function maybe(x: f32): f32 | undefined { return x > 0. ? x : undefined; }
 function through(): f32 { return overWorkgroup(); }
 @compute([4, 1, 1]) export function k(lid: builtin<"local_invocation_id">): void {
   wg[lid.x] = 1.;
@@ -32,7 +37,7 @@ describe('a barrier counts as a write of the memory that it orders', () => {
       'textureLoad(tx, vec2<u32>(1u, 0u)).x',
       'overTextures()',
     ],
-    ['wg[1] * 100. + workgroupUniformLoad(flag)', '(wg[1] * 100.0)', 'workgroupUniformLoad(&flag)'],
+    ['wg[1] * 100. + loaded()', '(wg[1] * 100.0)', 'loaded()'],
   ];
   for (const [value, read, call] of CASES)
     it(`reads before it what stands left of it: ${value}`, () => {
@@ -45,5 +50,36 @@ describe('a barrier counts as a write of the memory that it orders', () => {
     const body = bodyOf('overWorkgroup() + wg[1]');
     expect(body).toContain('let _seq0 = overWorkgroup();');
     expect(body).toContain('(_seq0 + wg[1])');
+  });
+});
+
+describe('workgroupUniformLoad keeps its place beside a call that writes', () => {
+  const ORDERS: readonly (readonly [string, readonly string[]])[] = [
+    ['workgroupUniformLoad(flag) * 100. + put()', ['workgroupUniformLoad(&flag)', 'put()']],
+    [
+      'wg[1] * 100. + workgroupUniformLoad(flag) + store()',
+      ['wg[1]', 'workgroupUniformLoad(&flag)', 'store()'],
+    ],
+    [
+      'two(wg[1], workgroupUniformLoad(flag), store())',
+      ['wg[1]', 'workgroupUniformLoad(&flag)', 'store()'],
+    ],
+    [
+      'wg[1] * 100. + (maybe(workgroupUniformLoad(flag)) ?? 3.)',
+      ['wg[1]', 'workgroupUniformLoad(&flag)'],
+    ],
+  ];
+  for (const [value, order] of ORDERS)
+    it(value, () => {
+      const body = bodyOf(value);
+      const at = order.map((part) => body.indexOf(part));
+      expect(at).not.toContain(-1);
+      expect(at).toEqual([...at].sort((a, b) => a - b));
+    });
+
+  it('stays in its expression where nothing writes', () => {
+    expect(bodyOf('wg[1] * 100. + workgroupUniformLoad(flag)')).toContain(
+      '((wg[1] * 100.0) + workgroupUniformLoad(&flag))',
+    );
   });
 });

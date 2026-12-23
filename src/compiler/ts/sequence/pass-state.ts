@@ -1,16 +1,29 @@
 import type { FuncDecl, ModuleDecl } from '../../../core/ir/nodes.js';
+import { fnWrites } from '../../../core/passes/effects.js';
 import { namesVisibleIn } from '../../../core/passes/fresh-names.js';
-import { assertKnownEffects } from './known-effects.js';
+import { ObjectWrites } from './object-writes.js';
 import { namesOfItsOwn } from './own-names.js';
+import { functionsThatMayWriteAnything } from './unknown-effects.js';
 import type { Fn } from './writes.js';
+
+type Facts = Pick<Fn, 'writes' | 'unknown' | 'byName' | 'objects'>;
+
+export function factsOf(m: ModuleDecl): Facts {
+  const byName = new Map(m.funcs.map((f) => [f.name, f]));
+  return {
+    writes: fnWrites(m),
+    unknown: functionsThatMayWriteAnything(byName),
+    byName,
+    objects: new ObjectWrites(m.funcs),
+  };
+}
 
 export function passStateOf(
   m: ModuleDecl,
   f: FuncDecl,
-  shared: Pick<Fn, 'writes' | 'byName' | 'objects' | 'built' | 'sourceFile' | 'diagnostics'>,
+  shared: Facts & Pick<Fn, 'built' | 'sourceFile' | 'diagnostics'>,
   runStatement: Fn['runStatement'],
 ): Fn {
-  if (!shared.diagnostics.some((d) => d.category === 'error')) assertKnownEffects(f, shared.byName);
   return {
     ...shared,
     self: f,

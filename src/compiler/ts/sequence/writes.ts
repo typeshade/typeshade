@@ -5,6 +5,7 @@ import { eachExpr, eachStmtExpr } from '../../../core/ir/visit.js';
 import { isAtomicIntrinsic } from '../../../core/intrinsics.js';
 import { callWrites, sharedBySync, type FnWrites } from '../../../core/passes/effects.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
+import { mayWriteAnything } from './unknown-effects.js';
 import type { Moved } from './pending.js';
 import type { ObjectWrites } from './object-writes.js';
 
@@ -13,6 +14,7 @@ export type Call = Extract<Expr, { op: 'call' }>;
 export interface Fn {
   readonly self: FuncDecl;
   readonly writes: FnWrites;
+  readonly unknown: ReadonlySet<string>;
   readonly byName: ReadonlyMap<string, FuncDecl>;
   readonly locals: ReadonlySet<string>;
   readonly taken: Set<string>;
@@ -30,10 +32,17 @@ export interface Fn {
 
 export const NONE: ReadonlySet<string> = new Set();
 
+export const ANYTHING = '<anything>';
+
 export function writesOf(x: Call, fn: Fn): ReadonlySet<string> {
   let w = fn.callCache.get(x);
   if (w === undefined) {
-    w = new Set([...callWrites(x, fn.writes), ...sharedBySync(x, fn.writes)]);
+    const unknown = fn.unknown.has(x.fn) || mayWriteAnything(x, fn.byName);
+    w = new Set([
+      ...callWrites(x, fn.writes),
+      ...(fn.byName.has(x.fn) ? sharedBySync(x, fn.writes) : []),
+      ...(unknown ? [ANYTHING] : []),
+    ]);
     fn.callCache.set(x, w);
   }
   return w;
@@ -52,10 +61,11 @@ export function hasWrite(e: Expr, fn: Fn): boolean {
 }
 
 export function writesIn(e: Expr, fn: Fn): ReadonlySet<string> {
-  if (!hasWrite(e, fn)) return NONE;
   const out = new Set<string>();
   eachExpr(e, (x) => {
-    if (x.op === 'call') for (const n of writesOf(x, fn)) out.add(n);
+    if (x.op !== 'call') return;
+    for (const n of writesOf(x, fn)) out.add(n);
+    for (const n of sharedBySync(x, fn.writes)) out.add(n);
   });
   return out;
 }
@@ -104,18 +114,22 @@ export function stmtWrites(s: Stmt, fn: Fn): boolean {
   }
 }
 
+const ordersBeyondLocals = (x: Call, fn: Fn): boolean =>
+  fn.byName.has(x.fn) || sharedBySync(x, fn.writes).length > 0;
+
 export function readsAny(e: Expr, written: ReadonlySet<string>, fn: Fn): boolean {
   if (written.size === 0 || isHandle(e.type)) return false;
+  const anything = written.has(ANYTHING);
   const beyondLocals = [...written].some((n) => !fn.locals.has(n));
   let hit = false;
   eachExpr(e, (x) => {
     if (hit) return;
     if (
       (x.op === 'varref' || x.op === 'param' || x.op === 'constref' || x.op === 'externref') &&
-      written.has(x.name)
+      (anything || written.has(x.name))
     ) {
       hit = true;
-    } else if (beyondLocals && x.op === 'call' && fn.byName.has(x.fn)) {
+    } else if (beyondLocals && x.op === 'call' && ordersBeyondLocals(x, fn)) {
       hit = true;
     }
   });
