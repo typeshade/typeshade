@@ -10,8 +10,8 @@ credential on anyone's machine.
 One release publishes four packages: `typeshade` first, then `@typeshade/cli` (`packages/cli/`,
 change 0204), which installs the `typeshade` command, with the same version, then `@typeshade/mcp`
 (`packages/mcp/`, change 0212) and `@typeshade/prettier-plugin` (`packages/prettier-plugin/`,
-change 0197), each with a version of its own. Before the first release, the owner publishes a
-placeholder of `@typeshade/cli` and one of `@typeshade/prettier-plugin` once (§0).
+change 0197), each with a version of its own. Before the first release, the owner registers
+the trusted publisher of each of those three packages (§0).
 
 The manifest rewrite also stamps `buildInfo.revision` in `dist/src/core/build-info.js`
 (change 0083). It uses the exact revision only when Git establishes this repository's clean
@@ -103,21 +103,20 @@ below that version.
 
 The token above is scoped to `typeshade`, so it cannot publish `@typeshade/cli`, and npm stops
 accepting such tokens in January 2027. `@typeshade/cli` publishes through trusted publishing
-only. A publisher is registered on the page of a package that exists, and no package of that name
-existed on 2026-12-22 (`E404`). So the owner does this once, before the first release that
-publishes it:
+only. A publisher is registered on the page of a package that exists, so the owner published the
+placeholder `0.0.0` of `@typeshade/cli` on 2026-12-23 (`npm publish --access public` of a directory
+that held only a `package.json`). Do not publish it again. npm's staged publishing added a version
+`0.0.0-stage`, which holds npm's own notice. It is not `latest`, and it needs no action.
 
-1. Sign in with `npm login`, as the maintainer of the `@typeshade` scope (`su.noh`).
-2. Make an empty directory outside the repository, and go into it.
-3. Write a `package.json` with `"name": "@typeshade/cli"`, `"version": "0.0.0"` and
-   `"license": "Apache-2.0"`.
-4. Run `npm publish --access public`. The publish cannot be undone: `0.0.0` stays used.
-5. Open <https://www.npmjs.com/package/@typeshade/cli> → **Settings** → **Trusted publisher**.
-6. Register it with the fields of the steps above (`typeshade/typeshade`, `publish.yml`, no
+The publisher is not registered yet. A new one expires when no publish validates it within 2 days,
+so the owner registers it when the first release is ready to go out:
+
+1. Sign in to npmjs.com as the maintainer of the `@typeshade` scope (`su.noh`).
+2. Open <https://www.npmjs.com/package/@typeshade/cli> → **Settings** → **Trusted publisher**.
+3. Register it with the fields of the steps above (`typeshade/typeshade`, `publish.yml`, no
    environment, **Allow npm publish**).
-7. Read the page again. npm can show the publisher as **Pending validation** with a date for the
-   first publish, as it did for `typeshade`. Register it close to the release, and again if the
-   date passes.
+4. Read the page again. npm can show the publisher as **Pending validation** with a date for the
+   first publish, as it did for `typeshade`. Register it again if the date passes.
 
 The workflow stops before it publishes anything when npm does not return one of the packages that
 have no token. It
@@ -158,10 +157,10 @@ A dry run that shows a refused exchange means the registration steps again.
 
 ### The fourth package: `@typeshade/prettier-plugin`
 
-It has no token either, and it was not on npm on 2026-12-23. The owner does the steps of "The second
-package" for it, once, before the first release: publish a placeholder `0.0.0` with
-`"name": "@typeshade/prettier-plugin"`, then register the publisher `typeshade/typeshade`,
-`publish.yml`, with **Allow npm publish**.
+It has no token either. The owner published its placeholder `0.0.0` on 2026-12-23, and npm added
+`0.0.0-stage` to it too. The publisher is not registered yet. The owner registers it with the steps
+of "The second package", on <https://www.npmjs.com/package/@typeshade/prettier-plugin>, when the
+first release is ready to go out.
 
 ### Rotating or re-creating the token
 
@@ -177,15 +176,15 @@ Reserved by the owner on 2026-09-07 as a `0.0.0` placeholder: maintainer `su.noh
 `https://typeshade.dev`, MIT. The scope `@typeshade` is the same owner's and `@typeshade/core`
 is a second placeholder held for a possible future split, and **nothing is published to it**.
 
-`@typeshade/prettier-plugin` was not on npm on 2026-12-23 (`E404`). Only its
-placeholder (§0) is published before the first release.
+`@typeshade/cli` and `@typeshade/prettier-plugin` hold only their placeholders of 2026-12-23 (§0)
+until the first release.
 
 ---
 
 ## 1. Prepare the release commit
 
-**0.1.0 is the first real release.** Before it, publish the placeholders of `@typeshade/cli` and `@typeshade/prettier-plugin`, register their
-publishers and the one of `@typeshade/mcp` (§0), and
+**0.1.0 is the first real release.** Before it, register the publishers of `@typeshade/cli`,
+`@typeshade/mcp` and `@typeshade/prettier-plugin` (§0), and
 check that the token bypasses 2FA (§0).
 
 1. Choose the version by Rule 13.9 (§7): read `## [Unreleased]` in `CHANGELOG.md`. If any
