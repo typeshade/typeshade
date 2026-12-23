@@ -7,7 +7,6 @@ import type {
   FunctionDeclaration,
   FunctionExpression,
   GetAccessorDeclaration,
-  Identifier,
   MethodDeclaration,
   Node,
   PropertyAccessExpression,
@@ -19,7 +18,6 @@ import {
   isCallExpression,
   isClassLikeDeclaration,
   isDecorator,
-  isForStatement,
   isFunctionDeclaration,
   isFunctionExpression,
   isFunctionLike,
@@ -27,7 +25,6 @@ import {
   isIdentifier,
   isMethodDeclaration,
   isReturnStatement,
-  isVariableDeclaration,
 } from 'typescript/ast/is';
 import { parseSourceFile } from '../compiler/ts/program/source-file.js';
 import type { ShaderType } from '../core/ir/types.js';
@@ -41,12 +38,14 @@ import {
   fieldCandidates,
   listCandidates,
   logicalBitwiseOperations,
+  operatorCandidates,
   reduceCandidates,
 } from './projection/candidates.js';
 import { hasOperator } from './projection/erasing-operators.js';
 import { analyseWritten, type ownSentences } from './projection/written-analysis.js';
 import type { LiteralInsertion } from './projection/inserted-text.js';
 import { computedLengthForms, lengthInsertions } from './projection/computed-length.js';
+import { lengthNameInsertions, lengthNames } from './projection/length-names.js';
 
 export interface Insertion {
   readonly at: number;
@@ -64,13 +63,14 @@ export function planInsertions(
 ): Insertion[] {
   const syntax = parseSourceFile(fileName, text);
   if (
-    candidates(syntax).length === 0 &&
+    operatorCandidates(syntax).length === 0 &&
     functionCandidates(syntax).length === 0 &&
     fieldCandidates(syntax).length === 0 &&
     reduceCandidates(syntax).length === 0 &&
     logicalBitwiseOperations(syntax).length === 0 &&
     listCandidates(syntax).length === 0 &&
-    computedLengthForms(syntax).length === 0
+    computedLengthForms(syntax).length === 0 &&
+    lengthNames(syntax).length === 0
   ) {
     return [];
   }
@@ -96,7 +96,7 @@ export function planInsertions(
         : memberSpelling(type);
     if (spelled !== undefined) out.push({ at: name.getEnd(), text: `: ${spelled}` });
   }
-  for (const name of candidates(tree)) {
+  for (const name of operatorCandidates(tree)) {
     const type = byNameStart.get(name.getStart(tree));
     const spelled = type === undefined ? undefined : ambientSpelling(type);
     if (spelled !== undefined) out.push({ at: name.getEnd(), text: `: ${spelled}` });
@@ -131,7 +131,7 @@ export function planInsertions(
     lowered.get(`${node.getStart(sf)}:${node.getWidth(sf)}`) ?? undefined;
   const declaredType = (name: Node): ShaderType | undefined =>
     byNameStart.get(name.getStart(sf)) ?? fieldTypes.get(name.getStart(sf));
-  out.push(...lengthInsertions(sf, typeOf, declaredType));
+  out.push(...lengthInsertions(sf, typeOf, declaredType), ...lengthNameInsertions(sf));
   for (const call of reduceCandidates(sf)) {
     const type = typeOf(call);
     const spelled = type === undefined ? undefined : memberSpelling(type);
@@ -205,25 +205,6 @@ function functionCandidates(sourceFile: SourceFile): FunctionCandidate[] {
         (isEntryFunction(node) && returnedValues(node).length > 0))
     ) {
       out.push(node);
-    }
-    node.forEachChild(visit);
-  };
-  visit(sourceFile);
-  return out;
-}
-
-function candidates(sourceFile: SourceFile): Identifier[] {
-  const out: Identifier[] = [];
-  const visit = (node: Node): void => {
-    if (
-      isVariableDeclaration(node) &&
-      isIdentifier(node.name) &&
-      node.type === undefined &&
-      node.initializer !== undefined &&
-      !isForStatement(node.parent.parent) &&
-      hasOperator(node.initializer)
-    ) {
-      out.push(node.name);
     }
     node.forEachChild(visit);
   };

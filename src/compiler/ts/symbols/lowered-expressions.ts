@@ -114,6 +114,15 @@ export function recordLoweredExpression(sourceFile: SourceFile, node: Node, valu
   }
 }
 
+export function recordLengthName(name: Node, length: number | undefined): void {
+  const sourceFile = name.getSourceFile();
+  const table = loweredExpressions.get(sourceFile);
+  if (table !== undefined) mergeSize(table.sizes, keyOf(sourceFile, name), length ?? 0);
+}
+
+export const recordedLength = (sourceFile: SourceFile, name: Node): number | undefined =>
+  loweredArraySizes.get(sourceFile)?.get(keyOf(sourceFile, name));
+
 export function loweredTypeOf(sourceFile: SourceFile, node: Node): ShaderType | undefined {
   const table = loweredExpressions.get(sourceFile);
   if (table === undefined) return undefined;

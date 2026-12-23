@@ -21,6 +21,7 @@ export {
   loweredTypeOf,
   closeExpressionTable,
   loweredArraySize,
+  recordedLength,
   mapLoweredExpressions,
 } from './symbols/lowered-expressions.js';
 export type { LoweredExpression } from './symbols/lowered-expressions.js';
