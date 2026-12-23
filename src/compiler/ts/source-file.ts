@@ -143,7 +143,7 @@ export interface CompileTsSourceResult {
   /** The declarations of the host symbols of the file: each `declare function` that the host's
    *  shader text supplies (§79). Absent for a file that declares none. Carry it into a module
    *  built from this result, or no pass knows that the host's call has effects. */
-  readonly externs?: ModuleDecl['externs'];
+  readonly externs?: NonNullable<ModuleDecl['externs']>;
   /** Every name the front end declared while lowering `sourceFile`, with the `ShaderType` it
    *  gave it and the UTF-16 span of the declared name: the table an editor answers "what type
    *  is this symbol" from, since TypeScript infers plain `number` for a numeric literal that

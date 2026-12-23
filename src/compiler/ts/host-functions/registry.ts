@@ -22,7 +22,7 @@ export const renamedOf = (sf: SourceFile): ReadonlyMap<string, string> =>
   RENAMED.get(sf) ?? new Map();
 
 export interface ExternPart {
-  readonly externs?: ModuleDecl['externs'];
+  readonly externs?: NonNullable<ModuleDecl['externs']>;
 }
 
 export function externsOf(sf: SourceFile): ExternPart {

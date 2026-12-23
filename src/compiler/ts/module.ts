@@ -31,7 +31,7 @@ export interface CompileTsSourcesResult {
   readonly overrides: readonly OverrideDecl[];
   readonly enables: readonly DeclarableCapability[];
   readonly symbols: readonly DeclaredSymbol[];
-  readonly externs?: ModuleDecl['externs'];
+  readonly externs?: NonNullable<ModuleDecl['externs']>;
   readonly wgsl?: string;
 }
 
