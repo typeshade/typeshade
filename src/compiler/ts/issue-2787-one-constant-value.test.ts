@@ -90,6 +90,12 @@ describe('a module constant over f32() rounds where TypeScript does (Rule 6.3)',
     ['const B = f32(K); const A = Math.abs(B) - 16777216;', 0],
     ['const A = Math.fround(16777217) % 3;', 1],
     ['const A = Math.max(f32(16777217.), 1.) - 16777216.;', 0],
+    ['const A = i32(f32(16777216) + 1) - 16777212;', 5],
+    ['const A = u32(f32(16777216) + 1) - 16777212;', 5],
+    ['const A = i32(f32(10) - 0.3 / 16777217.0);', 9],
+    ['const A = f32(f32(1) + 16777217) - 16777216;', 2],
+    ['const A = f32(f32(100) - 4194307.3);', -4194207.25],
+    ['const A = -i32(f32(16777216) + 1) + 16777212;', -5],
     ['const A = K - 16777216;', 1],
     ['const A = 3 / (Math.max(f32(K), 1) - K);', -3],
     ['const A: f32 = f32(16777216) + 1 + 1 - 16777216;', 2],
@@ -102,5 +108,18 @@ export function t(): f32 { return f32(A); }`;
     const at = (level: OptLevel): unknown =>
       compileModule(optimizeAt(module, level), { precision: 'f32' }).fns['t']!();
     expect([at('O0'), at('O1'), at('O2')]).toEqual([value, value, value]);
+  });
+
+  it('gives a constant, an enum member, an array length and a label one number', () => {
+    const { result } = bothTake(`"use typeshade";
+const T = f32(0.7);
+const C = i32(T * 10);
+enum M { A = i32(T * 10) }
+const N = i32(f32(16777216) + 1) - 16777212;
+export function t(x: i32): i32 {
+  switch (x) { case C: return M.A; case N - 4: return new Array(N).fill(1.5).length; default: return 0; }
+}`);
+    expect(result.eval('t', [6])).toBe(6);
+    expect(result.eval('t', [1])).toBe(5);
   });
 });

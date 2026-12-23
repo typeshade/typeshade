@@ -248,15 +248,17 @@ export function lowerScalarCast(
   const lit = preserveF32Conversion ? arg : fold(arg);
   const litValue = lit.op === 'lit' && typeof lit.value === 'number' ? lit.value : undefined;
   const v = litValue ?? constOf?.(arg);
+  const written = litValue === undefined ? NaN : writtenValueOf(lit, litValue);
   if (v !== undefined) {
     if (name !== 'f32' && !Number.isFinite(v)) return `${name}() needs a finite number.`;
     if (name !== 'f32') {
       const truncated = Math.trunc(v) + 0;
       const fromInteger = typeKey(lit.type) === 'i32' || typeKey(lit.type) === 'u32';
       if (fromInteger) {
-        return litValue === undefined
-          ? { op: 'call', type, fn: name, args: [arg] }
-          : { op: 'lit', type, value: wrapInt(truncated, typeKey(type) === 'u32' ? 'u32' : 'i32') };
+        if (litValue === undefined) return { op: 'call', type, fn: name, args: [arg] };
+        const int = typeKey(type) === 'u32' ? 'u32' : 'i32';
+        const value = wrapInt(truncated, int);
+        return withWrittenValue({ op: 'lit', type, value }, wrapInt(Math.trunc(written), int));
       }
       const rounds = litValue !== undefined && fitsTarget(truncated, type);
       const read = rounds ? convertedValue(v, arg, argNode) : v;
@@ -273,9 +275,13 @@ export function lowerScalarCast(
           `${name}(clamp(x, ${bounds})).`
         );
       }
-      if (litValue !== undefined) return { op: 'lit', type, value: held };
+      if (litValue !== undefined) {
+        const whole = Math.trunc(written) + 0;
+        const known = fitsTarget(whole, type) ? whole : held;
+        return withWrittenValue({ op: 'lit', type, value: held }, known);
+      }
     } else if (litValue !== undefined && !preserveF32Conversion) {
-      return typedFloatLit({ op: 'lit', type: f32T, value: v });
+      return typedFloatLit({ op: 'lit', type: f32T, value: v }, Math.fround(written));
     }
   }
   return { op: 'call', type, fn: name, args: [arg] };

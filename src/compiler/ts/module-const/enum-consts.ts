@@ -6,7 +6,7 @@ import { i32T } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { LoweringScope, refuseModuleName } from '../context.js';
 import { recordModuleConstant } from '../abstract-const/module-constants.js';
-import { foldConstValue } from '../loop-bound/fold-const.js';
+import { foldModuleConst } from '../loop-bound/fold-module-const.js';
 import { TS_CODES } from '../codes.js';
 import { makeDiagnostic } from '../diagnostic.js';
 import { declaredCallIn } from '../module-names.js';
@@ -80,7 +80,7 @@ export function collectEnum(
         scope.define({ kind: 'module', name: bare, type: i32T, mutable: false, constValue: v });
       }
       const init = scope.lower.expression(member.initializer, sourceFile, scope, diagnostics);
-      const folded = init === undefined ? undefined : foldConstValue(init, scope);
+      const folded = init === undefined ? undefined : foldModuleConst(init, i32T, scope);
       scope.pop();
       if (!init) continue;
       if (typeof folded !== 'number' || !Number.isInteger(folded)) {
