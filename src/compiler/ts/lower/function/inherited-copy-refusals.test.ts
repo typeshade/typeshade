@@ -389,3 +389,64 @@ function fr() { const q = new Q(); return q.z(u32(3)); }`;
     );
   });
 });
+
+describe('an inherited body that writes no result type and is refused only in a subclass', () => {
+  const PLUS = 'Type mismatch: cannot + u32 and f32';
+  const A = (members: string): string =>
+    `${APPLY}\nclass A { h(): f32 { return 1.; } m() { return this.h() + 1.; } ${members} }\n` +
+    'class C extends A { h(): u32 { return u32(1); } }';
+  const refusedLate = (classes: string, use: string): string =>
+    program(`${classes}\nfunction z(): f32 { let r = 5.; r += ${use}; return r; }`, 'z()');
+
+  it.each([
+    ['a method', A(''), 'new C().m()'],
+    ['a getter', A('get g() { return this.h() + 2.; }'), 'new C().g'],
+    [
+      'a method beside one that is refused in an arrow',
+      A(`k(): f32 { return apply((y: f32): f32 => y + this.h()); }`),
+      'new C().m()',
+    ],
+    [
+      'a static method',
+      'class A { static h(): f32 { return 1.; } static m() { return this.h() + 1.; } }\nclass C extends A { static h(): u32 { return u32(1); } }',
+      'C.m()',
+    ],
+  ])('is refused where a program calls it: %s', (_, classes, use) => {
+    const { compiler, editor } = bothHalves(refusedLate(classes, use));
+    expect(compiler).toEqual([expect.stringContaining(PLUS)]);
+    expect(editor).toEqual(compiler);
+  });
+
+  it.each([
+    ['another method calls it', A('k(): f32 { return 1. + this.m(); }'), 'new A().k()', 3],
+    [
+      'a generic method is inferred',
+      `class A { h(): f32 { return 1.; } m<T extends f32 | u32>(x: T) { return this.h() + f32(x); } k(): f32 { return 1. + this.m(1.); } }\n${NARROWED.replace('extends B', 'extends A')}`,
+      'new A().k()',
+      3,
+    ],
+    ['a field initializer calls it', A('v: f32 = this.m();'), 'new A().v', 2],
+    [
+      'a field initializer hands an arrow function on',
+      A('v: f32 = apply((y: f32): f32 => y + this.h());'),
+      'new A().v',
+      2,
+    ],
+  ])('does not refuse a program that never uses the subclass: %s', (_, classes, call, want) => {
+    const source = program(classes, call);
+    expect(typeScriptValue(source)).toBe(want);
+    expect(valuesAt(source)).toEqual([want, want, want]);
+  });
+
+  it('refuses the initializer of a subclass that is used, and the own one of an unused subclass', () => {
+    const refusals = (source: string): string[] => {
+      const { compiler, editor } = bothHalves(source);
+      expect(editor).toEqual(compiler);
+      return compiler.map((text) => text.slice(0, 17));
+    };
+    const inherited = A('v: f32 = apply((y: f32): f32 => y + this.h());');
+    expect(refusals(program(inherited, 'new C().v'))).toEqual(['typeshade TS8003:']);
+    const own = 'class A { v: f32 = 1.; }\nclass C extends A { w: f32 = 1. + u32(1); }';
+    expect(refusals(program(own, 'new A().v'))).toEqual(['typeshade TS8003:']);
+  });
+});

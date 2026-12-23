@@ -44,7 +44,7 @@ import {
 } from '../context.js';
 import { checkDefiniteAssignment } from '../definite.js';
 import { diagnosticAtSpan, noteUse, type TsCompilerDiagnostic } from '../diagnostic.js';
-import { askedBy, recordAskers } from '../function-askers.js';
+import { askedBy, callRefused, recordAskers } from '../function-askers.js';
 import { instanceUsesOf } from '../generic-structs.js';
 import { currentTypeArguments, instanceName, withTypeArguments } from '../generics.js';
 import { copyTagOf } from '../implicit-parameters.js';
@@ -110,7 +110,7 @@ import { thisOwnerOf } from './this-owner.js';
 import { hasCallerCopies, isHostCopy } from './function/exported-copies.js';
 import { bindParameters } from './function/bind-parameters.js';
 import { collectClassFunctions } from './class-methods.js';
-import { ctorParts, ctorPrologue } from './class-methods/construct.js';
+import { ctorParts } from './class-methods/construct.js';
 import { selfRef } from './class-methods/member-lookup.js';
 import { closureUse, type LocalFunctionLike } from './closures.js';
 import {
@@ -120,6 +120,7 @@ import {
   functionArgument,
 } from './function-args.js';
 import { fillMadeBody } from './function/made-body.js';
+import { fillMadeConstructor } from './function/made-constructor.js';
 import { isMadeFunction, type MadeFunction } from '../function-values/made-function.js';
 import { argumentCaptures, refuseUnboundCapture } from './function/argument-captures.js';
 import { parseSignature } from './function-signature.js';
@@ -404,7 +405,7 @@ export function lowerSourceFunctions(
       );
     }
   }
-  const { inheritedSaid, saidFor, declared } = inheritedSayings(diagnostics);
+  const { inheritedSaid, saidFor, sayInitializers, declared } = inheritedSayings(diagnostics);
   for (const cf of classFns) {
     if (cf.node?.body && cf.takesFunctions === undefined) {
       const self = classSelf(cf);
@@ -427,6 +428,7 @@ export function lowerSourceFunctions(
   const pendingFill = new Map<FuncDecl, () => boolean>();
   const inferring = new Set<FuncDecl>();
   const filling: FuncDecl[] = [];
+  let building: FuncDecl | undefined;
   const unsaid = new Set<FuncDecl>();
   const cyclic = new Set<FuncDecl>();
   const cycleAt = new Set<Node>();
@@ -497,7 +499,10 @@ export function lowerSourceFunctions(
         return false;
       }
     }
-    if (unsaid.has(decl)) return false;
+    if (unsaid.has(decl)) {
+      callRefused(filling.at(-1) ?? building, decl);
+      return false;
+    }
     if (!inferring.has(decl)) return true;
     const path = [...filling.slice(filling.lastIndexOf(decl)), decl];
     for (const f of path) if (inferring.has(f)) cyclic.add(f);
@@ -1557,11 +1562,9 @@ export function lowerSourceFunctions(
         vars,
         sourceFile,
       );
-      scope.setOwner(cf.stub);
-      (cf.stub as { body: readonly Stmt[] }).body = [
-        ...ctorPrologue(cf.receiver, scope, sourceFile, diagnostics),
-        { s: 'return', expr: selfRef(cf.receiver.type, scope) },
-      ];
+      building = cf.stub;
+      fillMadeConstructor(cf, scope, sourceFile, diagnostics, sayInitializers);
+      building = undefined;
     }
     funcs.push(cf.stub);
   }
@@ -1585,13 +1588,8 @@ export function lowerSourceFunctions(
     file,
   );
   settleLoops(funcs, sourceFile, diagnostics);
-  sayInherited(
-    inheritedSaid,
-    declared.refusals,
-    funcs,
-    new Set(classFns.map((cf) => cf.stub)),
-    diagnostics,
-  );
+  const classStubs = new Set(classFns.map((cf) => cf.stub));
+  sayInherited(inheritedSaid, declared.refusals, funcs, classStubs, diagnostics);
   checkEntryStageUses(funcs, vars, bindings, nodeByName, sourceFile, diagnostics);
   checkDefiniteAssignment(sourceFile, diagnostics);
   const shownAs = new Map([

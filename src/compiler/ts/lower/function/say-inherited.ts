@@ -6,7 +6,7 @@ import { TS_CODES } from '../../codes.js';
 import { authorTypeText } from '../../context.js';
 import { keepUses, type TsCompilerDiagnostic } from '../../diagnostic.js';
 import { calleeNamesOf } from '../../function-call-graph.js';
-import { askersWithin } from '../../function-askers.js';
+import { askersWithin, refusedCallsOf } from '../../function-askers.js';
 import { DeclaredRun, sharedRefusals, type DeclaredRefusal } from './declared-run.js';
 import { declaringClassOf, memberCopySource, type ClassFunction } from '../class-methods/model.js';
 
@@ -17,16 +17,18 @@ export interface InheritedSaid {
 
 type SaidFor = (cf: ClassFunction) => TsCompilerDiagnostic[];
 
+export type InitializersSaid = (ctor: ClassFunction, said: readonly TsCompilerDiagnostic[]) => void;
+
 export function inheritedSayings(diagnostics: TsCompilerDiagnostic[]): {
   readonly inheritedSaid: readonly InheritedSaid[];
   readonly saidFor: SaidFor;
+  readonly sayInitializers: InitializersSaid;
   readonly declared: DeclaredRun;
 } {
   const inheritedSaid: InheritedSaid[] = [];
   const saidOf = new Map<ClassFunction, TsCompilerDiagnostic[]>();
   const declared = new DeclaredRun();
-  const saidFor = (cf: ClassFunction): TsCompilerDiagnostic[] => {
-    if (cf.inherited !== true) return diagnostics;
+  const saidOfInherited = (cf: ClassFunction): TsCompilerDiagnostic[] => {
     let said = saidOf.get(cf);
     if (said === undefined) {
       said = [];
@@ -35,7 +37,16 @@ export function inheritedSayings(diagnostics: TsCompilerDiagnostic[]): {
     }
     return said;
   };
-  return { inheritedSaid, saidFor, declared };
+  const saidFor = (cf: ClassFunction): TsCompilerDiagnostic[] =>
+    cf.inherited === true ? saidOfInherited(cf) : diagnostics;
+  const sayInitializers: InitializersSaid = (ctor, said) => {
+    const own = ctor.struct.classNode;
+    for (const d of said) {
+      const inOwnClass = own === undefined || (d.start >= own.pos && d.start < own.end);
+      (inOwnClass ? diagnostics : saidOfInherited(ctor)).push(d);
+    }
+  };
+  return { inheritedSaid, saidFor, sayInitializers, declared };
 }
 
 export function sayInherited(
@@ -66,7 +77,7 @@ export function sayInherited(
       const f = byName.get(name);
       if (f === undefined) continue;
       visit(calleeNamesOf(f.body));
-      visit((madeFor.get(f) ?? []).map((made) => made.name));
+      visit([...(madeFor.get(f) ?? []), ...refusedCallsOf(f)].map((other) => other.name));
     }
   };
   visit(roots.map((f) => f.name));
@@ -90,6 +101,7 @@ export function sayInherited(
   }
   const lost = (f: FuncDecl): boolean =>
     [...calleeNamesOf(f.body)].some((n) => dropped.has(n)) ||
+    refusedCallsOf(f).some((callee) => dropped.has(callee.name)) ||
     (!classStubs.has(f) && (askersWithin(f, within)?.every((a) => dropped.has(a.name)) ?? false));
   for (let grew = dropped.size > 0; grew;) {
     grew = false;
