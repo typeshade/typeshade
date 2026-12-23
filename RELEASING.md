@@ -292,7 +292,7 @@ The package page should show the **Provenance** panel with this repository and t
 Its absence means `--provenance` did not take effect. The release is still valid, but worth
 looking into before the next one.
 
-Last, re-pin the site: `typeshade/typeshade.github.io` vendors the compiler, and its guide links
+Last, re-pin the site: `apps/typeshade` of `typeshade/web` vendors the compiler, and its guide links
 to <https://www.npmjs.com/package/typeshade>.
 
 ---

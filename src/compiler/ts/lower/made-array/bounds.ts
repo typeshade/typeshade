@@ -4,6 +4,7 @@ import type { SourceSpan } from '../../../../core/ir/span.js';
 import { u32T } from '../../../../core/ir/types.js';
 import { eachExpr, eachStmtExpr, mapChildren } from '../../../../core/ir/visit.js';
 import { storeAfterLoops } from '../../../../core/passes/kernel-stores.js';
+import { localsWrittenIn } from '../../../../core/passes/opt/expr-utils.js';
 import { describeRead } from '../../kernel-loops.js';
 
 type ForStmt = Stmt & { s: 'for' };
@@ -34,17 +35,6 @@ interface Walk {
 
 const isGrown = (e: Expr, param: string): boolean => e.op === 'param' && e.name === param;
 
-function assigns(body: readonly Stmt[], name: string): boolean {
-  let found = false;
-  const walk = (s: Stmt): void => {
-    if ((s.s === 'assign' || s.s === 'assignOp') && s.target.op === 'varref')
-      found ||= s.target.name === name;
-    eachStmtExpr(s, () => undefined, walk);
-  };
-  body.forEach(walk);
-  return found;
-}
-
 function countsUpToLength(loop: ForStmt, name: string, param: string): boolean {
   const c = loop.counted;
   if (c?.name !== name || c.op !== 'add' || c.step !== 1) return false;
@@ -55,7 +45,9 @@ function countsUpToLength(loop: ForStmt, name: string, param: string): boolean {
   if (len.op !== 'call' || len.fn !== 'pushCount' || !isGrown(len.args[0]!, param)) return false;
   const init = loop.init;
   const unsigned = init.s === 'var' && init.type.kind === 'scalar' && init.type.scalar === 'u32';
-  return (unsigned || (c.start !== undefined && c.start >= 0)) && !assigns(loop.body, name);
+  return (
+    (unsigned || (c.start !== undefined && c.start >= 0)) && !localsWrittenIn(loop.body).has(name)
+  );
 }
 
 function proven(place: Expr & { op: 'index' }, w: Walk): boolean {
