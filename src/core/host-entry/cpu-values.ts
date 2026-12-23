@@ -1,3 +1,4 @@
+// Implements: Rule 8.21
 import type { CpuValue } from '../cpu-runtime.js';
 import { shaderField } from '../host-key.js';
 import { flatWidth, matrixFlat, writableList } from './layout.js';

@@ -1,3 +1,4 @@
+// Implements: Rule 8.21
 import type { DrawBinding, EntryBinding, GpuBuffer } from '../host-entry.js';
 import { ProjectedInputView, projectionOf } from '../host-input-projection.js';
 import { boxed, isBuffer, isGuard } from './binding-kinds.js';

@@ -1,3 +1,4 @@
+// Implements: Rule 8.24, Rule 11.8
 import type { Checked, ComputeEntry, DrawBinding, EntryBinding } from '../host-entry.js';
 import type { GpuBuffer, GpuDevice, GpuPipeline, GpuQuerySet } from './gpu-types.js';
 import { mapped } from '../gpu-readback.js';
