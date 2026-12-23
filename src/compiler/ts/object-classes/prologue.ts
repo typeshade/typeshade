@@ -8,6 +8,7 @@ import { noteCelled } from '../function-values/cells/registry.js';
 import { LITERAL_METHOD } from '../function-values/cells/requests.js';
 import { noteCaptureInMethod } from './copied-captures.js';
 import { isStructOrArray } from './known-uses.js';
+import { markChosenBinding } from '../chosen-f32/origin.js';
 import { literalClassByName } from './registry.js';
 import { readsByName } from '../lower/closures.js';
 import { withOuterNames } from '../lower/local-functions/block-names.js';
@@ -36,6 +37,7 @@ export function literalCapturePrologue(
       mutable: c.cell !== undefined && c.cellOfConst === undefined,
       ...c.facts,
     });
+    if (literal.chosenF32.has(c.field)) markChosenBinding(stored);
     if (c.cellOfConst?.writableThrough === true || c.copyOfShared === true) {
       (stored as { toVar?: () => void }).toVar = (): void => {
         (stored as { mutable: boolean }).mutable = true;

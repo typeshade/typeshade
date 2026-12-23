@@ -22,6 +22,7 @@ const celled = (node: Node, cell: ShaderType, facts: ValueFacts): LiteralClass =
   name: 'ObjectLiteral_9',
   fields: [{ name: 'captured_a', type: u32T }],
   captures: [{ field: 'captured_a', name: 'a', decl: node, facts, cell }],
+  chosenF32: new Set(),
   localFunctions: undefined,
 });
 
