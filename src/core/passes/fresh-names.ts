@@ -18,22 +18,21 @@ export function entryFieldNames(m: ModuleDecl, f: FuncDecl): string[] {
   return m.structs.filter((s) => reached.has(s.name)).flatMap((s) => s.fields.map((x) => x.name));
 }
 
+export function looseFieldNames(m: ModuleDecl): string[] {
+  const loose = new Set(
+    m.bindings.flatMap((b) =>
+      b.glsl === 'loose' && b.type.kind === 'struct' ? [b.type.name] : [],
+    ),
+  );
+  return m.structs.filter((s) => loose.has(s.name)).flatMap((s) => s.fields.map((x) => x.name));
+}
+
 const moduleScopes = new WeakMap<ModuleDecl, ReadonlySet<string>>();
 
 function moduleScopeNames(m: ModuleDecl): ReadonlySet<string> {
   let names = moduleScopes.get(m);
   if (names === undefined) {
-    const looseStructs = new Set(
-      m.bindings.flatMap((b) =>
-        b.glsl === 'loose' && b.type.kind === 'struct' ? [b.type.name] : [],
-      ),
-    );
-    names = new Set([
-      ...moduleDeclaredNames(m),
-      ...m.structs
-        .filter((s) => looseStructs.has(s.name))
-        .flatMap((s) => s.fields.map((x) => x.name)),
-    ]);
+    names = new Set([...moduleDeclaredNames(m), ...looseFieldNames(m)]);
     moduleScopes.set(m, names);
   }
   return names;

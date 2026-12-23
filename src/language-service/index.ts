@@ -39,6 +39,7 @@ export {
   CONSTANT_DOCS,
   MATH_MEMBER_DOCS,
 } from './docs.js';
+export { DocumentSync, type SyncHost } from './document-sync.js';
 export { positionAt, offsetAt, rangeForSpan, spanForRange } from './positions.js';
 export {
   checkDocuments,
