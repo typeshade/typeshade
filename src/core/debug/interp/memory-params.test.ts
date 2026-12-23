@@ -3,6 +3,7 @@ import { bothTake } from '../../../testing/both-halves.js';
 import type { CpuValue } from '../../cpu-runtime.js';
 import { compileModule } from '../../oracle.js';
 import { dispatchCompute } from '../dispatch.js';
+import { dispatchPhased } from '../phased.js';
 import { lowerKernel } from '../../passes/kernel-lower.js';
 import { proveKernels } from '../../passes/parallel-loop.js';
 import { runKernelPlan } from '../../testing/kernel-plan.js';
@@ -284,6 +285,137 @@ describe('dispatch applies the writes of two invocations in their order (issue 2
         order,
       });
       expect((memory.g as unknown as unknown[])[0]).toEqual({ v, t });
+    });
+});
+
+const DEEP = `"use typeshade";
+class In {
+  v: vec2 = vec2(0., 0.); b: f32 = 0.;
+  setx(x: f32): void { this.v.x = x; }
+}
+class Mid { q: In = new In(); c: f32 = 0.; }
+class S {
+  m: Mid = new Mid(); r: array<vec2, 2> = [vec2(0., 0.), vec2(0., 0.)];
+  vec(x: f32): void { this.m.q.v = vec2(x, x); }
+  inner(x: f32): void { this.m.q = { v: vec2(x, x), b: x }; }
+  outer(x: f32): void { this.m = { q: { v: vec2(x, x), b: x }, c: x }; }
+  rows(x: f32): void { this.r = [vec2(x, x), vec2(x, x)]; }
+}
+function renew(m: Mid, x: f32): void { m.q = { v: vec2(x, x), b: x }; }
+declare const g: storage<array<S>, "read_write">;
+`;
+
+describe('dispatch writes into what an earlier invocation put in place, at each level (issue 3059)', () => {
+  const start = () => ({
+    m: { q: { v: [1, 2], b: 3 }, c: 4 },
+    r: [
+      [5, 6],
+      [7, 8],
+    ],
+  });
+  type Element = ReturnType<typeof start>;
+  const put = (x: number, v: number[]) => ({ v, b: x });
+
+  const run = (
+    order: (typeof ORDERS)[number],
+    bodies: readonly string[],
+    host: Element[] = [start(), start()],
+  ): Element[] => {
+    const source = `${DEEP}@compute([${bodies.length}])
+export function main(id: builtin<"global_invocation_id">): void {
+  ${bodies.map((b, i) => `if (id.x == ${i}) { ${b} }`).join('\n  ')}
+}`;
+    const memory = { g: host as unknown as CpuValue };
+    const { module } = bothTake(source).result;
+    if (order === 'phased')
+      dispatchPhased(module, 'main', 1, memory, { precision: 'f32', logEntries: 64 });
+    else dispatchCompute(module, 'main', 1, memory, { precision: 'f32', order });
+    return memory.g as unknown as Element[];
+  };
+
+  const X = 'g[0].m.q.v.x = 8.;';
+  const ONE = { m: { q: put(9, [8, 9]), c: 4 } };
+  const TWO = { m: { q: put(9, [8, 9]), c: 9 } };
+  const LAST = { m: { q: { v: [8, 9], b: 7 }, c: 7 } };
+  const CASES: readonly (readonly [string, readonly string[], Partial<Element>])[] = [
+    ['two levels, a method', ['g[0].inner(9.);', X], ONE],
+    ['two levels, a function', ['renew(g[0].m, 9.);', X], ONE],
+    ['two levels, then a method', ['g[0].inner(9.);', 'g[0].m.q.setx(8.);'], ONE],
+    [
+      'two levels of an array',
+      ['g[0].rows(9.);', 'g[0].r[1].y = 8.;'],
+      {
+        r: [
+          [9, 9],
+          [9, 8],
+        ],
+      },
+    ],
+    ['three levels, a method', ['g[0].outer(9.);', X], TWO],
+    [
+      'three levels, then two',
+      ['g[0].outer(7.);', 'g[0].inner(9.);', X],
+      { m: { q: put(9, [8, 9]), c: 7 } },
+    ],
+    ['two levels, then three', ['g[0].inner(7.);', 'g[0].outer(9.);', X], TWO],
+    ['an inner replacement before the outer one', ['g[0].vec(7.); g[0].outer(9.);', X], TWO],
+    ['an inner replacement after the outer one', ['g[0].outer(7.); g[0].vec(9.);', X], LAST],
+    [
+      'a part and the whole, in each of two invocations',
+      ['g[0].vec(7.); g[0].inner(6.);', 'g[0].vec(5.); g[0].inner(9.);', X],
+      ONE,
+    ],
+    [
+      'a part and the whole, one invocation for each',
+      ['g[0].vec(7.);', 'g[0].inner(6.);', 'g[0].vec(5.);', 'g[0].inner(9.);', X],
+      ONE,
+    ],
+    [
+      'two levels and three, in each of two invocations',
+      ['g[0].inner(7.); g[0].outer(6.);', 'g[0].inner(5.); g[0].outer(9.);', X],
+      TWO,
+    ],
+  ];
+
+  for (const order of ORDERS)
+    it.each(CASES)(`${order}: %s`, (_label, bodies, expected) => {
+      expect(run(order, bodies)).toEqual([{ ...start(), ...expected }, start()]);
+    });
+
+  const sharedVector = (): Element[] => {
+    const [a, b] = [start(), start()];
+    b.m.q.v = a.m.q.v;
+    return [a, b];
+  };
+  const sharedStruct = (): Element[] => {
+    const [a, b] = [start(), start()];
+    b.m.q = a.m.q;
+    return [a, b];
+  };
+  const HOSTS: readonly (readonly [string, () => Element[]])[] = [
+    ['a vector', sharedVector],
+    ['a struct', sharedStruct],
+  ];
+  for (const order of ORDERS)
+    describe.each(HOSTS)(`${order}: host elements that share %s`, (_label, host) => {
+      it('a write into the other element stays there', () => {
+        const [a, b] = run(order, ['g[0].inner(9.);', 'g[1].m.q.v.x = 8.;'], host());
+        expect(a!.m).toEqual({ q: put(9, [9, 9]), c: 4 });
+        expect(b!.m).toEqual({ q: put(3, [8, 2]), c: 4 });
+      });
+
+      it('two invocations that each write their own element do not meet', () => {
+        const bodies = ['g[0].vec(7.); g[0].inner(9.);', 'g[1].m.q.v.x = 8.; g[1].inner(6.);'];
+        const [a, b] = run(order, bodies, host());
+        expect(a!.m).toEqual({ q: put(9, [9, 9]), c: 4 });
+        expect(b!.m).toEqual({ q: put(6, [6, 6]), c: 4 });
+      });
+
+      it('a write after two replacements reaches the last one', () => {
+        const [a, b] = run(order, ['g[0].inner(9.);', 'g[0].vec(7.);', X], host());
+        expect(a!.m).toEqual({ q: put(9, [8, 7]), c: 4 });
+        expect(b!.m).toEqual(start().m);
+      });
     });
 });
 

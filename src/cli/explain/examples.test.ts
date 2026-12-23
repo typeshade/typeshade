@@ -7,11 +7,14 @@ import { renderPart } from '../../compiler/ts/render-part.js';
 import { emitGlslEntries } from '../../core/backends/glsl.js';
 import { emitModule } from '../../core/backends/wgsl.js';
 import { explainModule } from '../../core/explain/explain.js';
+import { recordingInlinedCalls } from '../../core/explain/inlined.js';
 import { markOrigins } from '../../core/explain/origins.js';
+import { ownersIn } from '../../core/explain/owners.js';
 import type { ModuleDecl } from '../../core/ir/index.js';
-import { emittedLoops, wgslOfEntry, type EmittedLoop } from '../../testing/emitted-loops.js';
+import { functionsOf, wgslFunctionsOf } from '../../testing/emitted-functions.js';
+import { emittedLoops, type EmittedLoop } from '../../testing/emitted-loops.js';
 import { namesFrom } from './names.js';
-import { fileRecord, type LoopRow, type TargetRecord } from './report.js';
+import { fileRecord, type LoopRow, type TargetRecord, type TargetTable } from './report.js';
 import { explainText } from './text.js';
 
 const EXAMPLES = fileURLToPath(new URL('../../../examples/', import.meta.url));
@@ -53,46 +56,54 @@ const explainedFiles = shaderFiles(EXAMPLES).map((path) => {
   });
   const cost = explainModule(module, renderPart);
   const names = cost.entries.map((e) => ({ stage: e.stage, name: e.decl.name }));
-  const marked = markOrigins(module).module;
+  const program = markOrigins(module);
+  const { lowered: recorded } = recordingInlinedCalls(program, ownersIn(program), () => ({
+    wgsl: emitModule(program.module),
+    glsl: glslTexts(program.module, names),
+  }));
   return {
     file,
     module,
     names,
+    cost,
     record: fileRecord(file, cost, nameOf, (p) => relative(EXAMPLES, p)),
     wgsl: wgsl!,
     glsl: glslTexts(module, names),
-    marked: { wgsl: emitModule(marked), glsl: glslTexts(marked, names) },
+    recorded,
   };
 });
 
 interface Checked {
   readonly where: string;
+  readonly table: TargetTable;
   readonly rows: readonly LoopRow[];
+  readonly functions: readonly string[];
   readonly emitted: readonly EmittedLoop[];
 }
 
-const rowsOf = (t: TargetRecord): readonly LoopRow[] | undefined =>
-  'loops' in t ? t.loops : undefined;
+const tableOf = (t: TargetRecord): TargetTable | undefined => ('loops' in t ? t : undefined);
 
 const checked: readonly Checked[] = explainedFiles.flatMap(({ file, names, record, wgsl, glsl }) =>
   record.entries.flatMap((entry, i) => {
     const { name } = names[i]!;
     const glslText = glsl.get(name);
     const texts = [
-      ['WGSL', rowsOf(entry.wgsl), wgslOfEntry(wgsl, name), wgsl],
-      ['GLSL', rowsOf(entry.glsl), glslText, glslText],
+      ['WGSL', tableOf(entry.wgsl), wgsl, () => wgslFunctionsOf(wgsl, name)],
+      ['GLSL', tableOf(entry.glsl), glslText, () => functionsOf(String(glslText))],
     ] as const;
-    return texts.flatMap(([target, rows, text, program]) =>
-      rows === undefined || typeof text !== 'string'
-        ? []
-        : [
-            {
-              where: `${file} ${name} ${target}`,
-              rows,
-              emitted: emittedLoops(text, String(program)),
-            },
-          ],
-    );
+    return texts.flatMap(([target, table, program, textsOf]) => {
+      if (table === undefined || typeof program !== 'string') return [];
+      const functions = textsOf();
+      return [
+        {
+          where: `${file} ${name} ${target}`,
+          table,
+          rows: table.loops,
+          functions,
+          emitted: emittedLoops(functions.join('\n'), program),
+        },
+      ];
+    });
   }),
 );
 
@@ -106,11 +117,65 @@ function without(all: readonly number[], taken: readonly number[]): number[] {
 }
 
 describe('the report of each example', () => {
-  it('reads each example, and its marks change no emitted byte', () => {
+  it('reads each example, and its marks and its record of inlined calls change no emitted byte', () => {
     expect(explainedFiles.length).toBeGreaterThan(120);
-    for (const { file, wgsl, glsl, marked } of explainedFiles) {
-      expect(marked.wgsl === wgsl, `WGSL of ${file}`).toBe(true);
-      expect([...marked.glsl].map(String), file).toEqual([...glsl].map(String));
+    for (const { file, wgsl, glsl, recorded } of explainedFiles) {
+      expect(recorded.wgsl === wgsl, `WGSL of ${file}`).toBe(true);
+      expect([...recorded.glsl].map(String), file).toEqual([...glsl].map(String));
+    }
+  });
+
+  it('gives rows that add up to the length of the emitted text of the functions', () => {
+    const lengths = (texts: readonly string[]): number => texts.reduce((n, t) => n + t.length, 0);
+    for (const { where, table, functions } of checked) {
+      const inRows = table.functions.reduce((n, f) => n + f.characters, table.noSourceLine);
+      expect({ where, inRows, characters: table.characters }).toEqual({
+        where,
+        inRows: lengths(functions),
+        characters: lengths(functions),
+      });
+      expect(table.noSourceLine, where).toBeGreaterThanOrEqual(0);
+    }
+    expect(checked.length).toBeGreaterThan(270);
+  });
+
+  it('gives no negative number, and characters to each function that is in the text', () => {
+    for (const { where, table, functions } of checked) {
+      const { characters, noSourceLine } = table;
+      const inTheText = table.functions.filter((f) => f.emittedFunctions > 0);
+      const numbers = table.functions.flatMap((f) => [
+        f.characters,
+        f.emittedFunctions,
+        f.callSitesInlined,
+      ]);
+      expect(Math.min(characters, noSourceLine, ...numbers), where).toBeGreaterThanOrEqual(0);
+      expect(
+        inTheText.filter((f) => f.characters === 0),
+        where,
+      ).toEqual([]);
+      const emitted = inTheText.reduce((n, f) => n + f.emittedFunctions, 0);
+      expect(functions.length, where).toBeGreaterThanOrEqual(emitted);
+    }
+  });
+
+  it('leaves text with the function around it, because a mark changes the text, at four places', () => {
+    const left = explainedFiles.flatMap(({ file, cost }) =>
+      cost.entries.flatMap((e) =>
+        (['wgsl', 'glsl'] as const).flatMap((target) => {
+          const t = e[target];
+          return 'loops' in t && t.unmarked > 0 ? [[file, target, t.unmarked] as const] : [];
+        }),
+      ),
+    );
+    expect(left).toEqual([
+      ['gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts', 'wgsl', 4],
+    ]);
+  });
+
+  it('lists the functions by their characters, most first', () => {
+    for (const { where, table } of checked) {
+      const sizes = table.functions.map((f) => f.characters);
+      expect(sizes, where).toEqual([...sizes].sort((a, b) => b - a));
     }
   });
 
