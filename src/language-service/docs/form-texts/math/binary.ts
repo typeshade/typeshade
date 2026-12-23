@@ -1,42 +1,13 @@
+import { ENGLISH } from '../../text/en/index.js';
 import type { FormTexts } from '../types.js';
 
-const POINT_Y = 'The y coordinate of the point. An `f32` scalar.';
-const POINT_X = 'The x coordinate of the point. An `f32` scalar.';
-const ANGLE_OF_POINT =
-  'The angle in radians from the positive x-axis to the point (`x`, `y`), from -π to π. Its type is `f32`.';
-const FIRST = 'The first value. An `f32`, `f64`, `i32` or `u32` scalar.';
-const SECOND = 'The second value. Its type is the type of `a`.';
+const t = ENGLISH.forms.math;
 
 export const MATH_BINARY_FORM_TEXTS: FormTexts = {
-  'atan(number, number)': {
-    params: [POINT_Y, POINT_X],
-    returns: ANGLE_OF_POINT,
-  },
-  'atan2(number, number)': {
-    params: [POINT_Y, POINT_X],
-    returns: ANGLE_OF_POINT,
-  },
-  'pow(number, number)': {
-    params: [
-      'The base, 0 or more. An `f32` scalar. A negative base gives an indeterminate result.',
-      'The exponent. An `f32` scalar.',
-    ],
-    returns: '`base` raised to the power `exponent`. Its type is `f32`.',
-  },
-  'max(number, number)': {
-    params: [FIRST, SECOND],
-    returns: 'The greater of `a` and `b`. Its type is the type of `a`.',
-  },
-  'min(number, number)': {
-    params: [FIRST, SECOND],
-    returns: 'The lesser of `a` and `b`. Its type is the type of `a`.',
-  },
-  'hypot(number, number, number)': {
-    params: [
-      'The first component of the vector. An `f32` scalar.',
-      'The second component of the vector. An `f32` scalar.',
-      'The third component of the vector. An `f32` scalar. Leave it out for a vector of two.',
-    ],
-    returns: 'The length of the vector (`a`, `b`) or (`a`, `b`, `c`). Its type is `f32`.',
-  },
+  'atan(number, number)': t.atanOfPoint,
+  'atan2(number, number)': t.atanOfPoint,
+  'pow(number, number)': t.pow,
+  'max(number, number)': t.max,
+  'min(number, number)': t.min,
+  'hypot(number, number, number)': t.hypot,
 };
