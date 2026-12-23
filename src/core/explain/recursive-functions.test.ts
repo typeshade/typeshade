@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import { compile } from '../../compiler/ts/compile.js';
 import { cycleOf } from '../passes/recursion.js';
 import { emitModule } from '../backends/wgsl.js';
-import { costIn, explained, said } from '../../testing/explained.js';
+import { costIn, explained, mostRunFirst, said } from '../../testing/explained.js';
 import { emittedLoops } from '../../testing/emitted-loops.js';
 import { STEPS_OF_RECURSION, TOO_MANY_TURNS } from './loop-forms.js';
 import { LOST_RECURSION, markOrigins } from './origins.js';
@@ -54,7 +54,7 @@ const tablesOf = (source: string, others?: Record<string, string>) => {
         l.copies,
         l.why.join(),
       ]),
-      functions: functions.map((f) => [
+      functions: mostRunFirst(functions).map((f) => [
         f.decl.name,
         said(f.atMostInOneRun),
         f.calledAt.map((p) => p.line).join(),
@@ -141,7 +141,7 @@ export function fs(p: builtin<"position">): vec4 { return vec4(f32(go(i32(p.x)))
       ],
       [{ file, line: 10 }],
     ]);
-    expect(cost.functions.map((f) => f.calledAt)).toEqual([
+    expect(mostRunFirst(cost.functions).map((f) => f.calledAt)).toEqual([
       [{ file, line: 10 }],
       [
         { file: '/p/a.shade.ts', line: 4 },
