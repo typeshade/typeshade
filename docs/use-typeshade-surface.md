@@ -1078,6 +1078,13 @@ which clamp to the largest integers an `f32` holds in the target's range and tur
 every source but NaN converts the same way on every target, and nothing needs clamping first. An
 integer source is reinterpreted as it was.
 
+The writer leaves the helper out of a scalar conversion where the compiler proves that the source
+is a number in the target's range: `u32(f32(i) * 0.5)` with a counter `i` of a `for` loop is
+`uint((float(i) * 0.5))`. A value that a varying, a uniform or a texture gives can be NaN, and a
+`clamp` does not remove a NaN, so `u32(clamp(uv.x, 0., 9.))` keeps the helper. So do a vector
+conversion, a conversion under `floatPrecision: 'mediump'`, and each one of `emitGlslFragment`,
+whose host states the precision.
+
 A NaN source has no one answer: WGSL leaves its conversion indeterminate. The oracle and the GLSL
 writer give 0, and the WebGPU adapter the compile gate uses gave `i32(NaN)` the least `i32` and
 `u32(NaN)` 0.
@@ -1375,6 +1382,10 @@ A literal that is not an integer stays what it is and is diagnosed against the d
 where a `u32` is declared. There is no implicit conversion between types. Only a literal has no
 type of its own until something states one, and a named integer constant with no written type
 is read as its value beside a `u32` (below).
+
+One name converts itself: the counter of a `for` whose header writes no type. It is an integer, and
+it is read as `f32(i)` where a float is wanted, so `s += i * 0.5` and `vec2f(i, 0.)` compile (change
+0207). §17 gives the places and the forms that stay refused.
 
 Three edges of the rule, each of which the diagnostics still cover:
 
@@ -2047,7 +2058,11 @@ export function fs(): vec4 {
 A variable is read when the call runs, not when the function is declared, so a write between
 the two is seen. A write through a capture follows the variable's own declaration: a `let` may be
 written, a `const` only through the object it built (Rule 6.10), and a whole-rebound value
-parameter through its shared mutable local copy (Rule 8.8). A function named as a fold's callback (`xs.some(near)`, `zip(xs, ys, f)`)
+parameter through its shared mutable local copy (Rule 8.8). A function value keeps to this too:
+after `const g = mk(p)`, where `mk` returns `(a: f32) => a + p.k`, a write `p.k = 7.` is seen by
+`g(2.)`, and a variable that a counted loop declares is new on each trip (Rule 8.17). A form where
+the value and its caller cannot hold one object yet is `TS8099` with its reason (change 0162).
+A function named as a fold's callback (`xs.some(near)`, `zip(xs, ys, f)`)
 passes what it captures to every call the fold makes. A local function inside a generic function
 is made once per instance, `pick_f32_swap`. A generic local function (`function id<T>(x: T): T`) is made
 once per set of type arguments its calls use, as a generic function of the file is (Rule 8.9):
@@ -2690,6 +2705,60 @@ Otherwise it is an `i32`, as it always was: with an annotation, a negative or co
 an `i32` bound. Before this, the loop above was `TS8003 cannot compare i32 and u32`, about a type
 the author never wrote.
 
+**A counter with no written type is read as a float where a float is wanted** (Rule 7.5, change
+0207). The counter keeps its integer type, and its hover shows it. Where a float is wanted, the
+compiler reads `i` as `f32(i)`, so the author writes no cast:
+
+```ts
+"use typeshade";
+
+declare const weights: storage<array<f32>>;
+
+export function weighted(p: vec2f): f32 {
+  let s = 0.;
+  for (let i = 0; i < weights.length; i++) {
+    s += weights[i] * i; // weights[i] * f32(i)
+  }
+  for (let x = -1; x <= 1; x++) {
+    s = min(s, length(vec2f(x, 0.) - p)); // vec2f(f32(x), 0.)
+    s += (x - 2) * 0.5; // (f32(x) - 2.) * 0.5
+  }
+  return s;
+}
+```
+
+A float is wanted beside a float scalar, vector or matrix in an arithmetic operator, beside a
+float scalar in a comparison, in an argument of a float parameter or builtin, in an element of a
+float vector or matrix constructor, and in an assignment, a typed declaration, a field or a
+`return` whose place is a float. The loop need not be counted, and a header may declare several
+such names. A start that reads a typed name, or a builtin whose result has one type, has a stated
+type: the counters of `let i = n` with `n: i32` and of `let i = textureDimensions(t).x` take the
+written cast.
+
+`+`, `-`, `*` and unary `-` over counters and integers written with no type convert each counter,
+not the result: `(i - 2) * 0.5` starts at `-1` for a `u32` counter too, where `f32(i - 2)` wraps.
+Past 2^24 an `f32` no longer holds each integer, so write the cast of the whole expression where
+the integer result matters. An `f64` place (`const d: f64 = i`) and `f64(i)` hold the exact value
+of every counter.
+
+An integer place takes the integer: an index, a bit operator, `i / 2` where an integer is wanted,
+and a call whose parameter is `f32 | i32` or that has an overload on `i32`. These stay refused
+where a float is wanted:
+
+| Form                                                 | What to write                                           |
+| ---------------------------------------------------- | ------------------------------------------------------- |
+| `let i: i32 = 0` or `let i = i32(0)`, then `i * 0.5` | `f32(i) * 0.5`: the author stated the type              |
+| `s += i / 2`                                         | `f32(i) / 2` for the float division, which the text says |
+| `const k = i - 2; k * 0.5`                           | `f32(k) * 0.5`: `k` has a type of its own               |
+| `(i % 2) * 0.5`, `(i & 1) * 0.5`, `abs(i - 2) * 0.5` | `f32(i % 2) * 0.5`: the value is an integer result      |
+| `(c ? i : 0) * 0.5`, `select(0, i, c) * 0.5`         | `f32(c ? i : 0) * 0.5`                                  |
+| `i < p.x` in the header                              | `f32(i) < p.x`                                          |
+| `[i, 1.5]`, `array<f32, 2>(i, 1.)`                   | `[f32(i), 1.5]`, `array<f32, 2>(f32(i), 1.)`            |
+| `g(i)` with `g(x: f32 \| vec2f)` or such overloads   | `g(f32(i))`: only a parameter that is a float takes it  |
+| `o ?? i` with `o: f32 \| undefined`                  | `o ?? f32(i)`                                           |
+
+All but the first two rows have one meaning and are not supported yet.
+
 The start may be a runtime value too, which is how a kernel strides over data:
 `for (let i: u32 = lid; i < params.count; i += 64)`. Both targets accept the loop as written;
 #203 measured `for (…; i < data.length; …)` (the emitted `arrayLength(&data)`) and a uniform-bounded `for` and `while` on
@@ -3203,7 +3272,8 @@ amount included, so no form is refused (change 0168, Rule 7.4). `x << 40` is `x 
 vector amount. At module scope the amount folds the same way: `const K: i32 = 1 << 40` is 256,
 `const K: i32 = 1 << -1` is -2147483648 and `const K: u32 = u32(3) >> 32` is 3. A run-time amount
 passes, and the GLSL writer masks it the way WGSL does, `x << (n & 31u)`, so `x << n` with `n` at 32
-is `x` on every target (Rule 11.12).
+is `x` on every target (Rule 11.12). An amount that the compiler proves below 32 needs no mask:
+`x << (n & 15)` stays as written.
 
 **A division or remainder by a constant zero compiles.** WGSL makes a constant divisor of zero a
 shader-creation error, and gives a run-time divisor that is zero a value. The compiler gives the
@@ -3214,7 +3284,9 @@ const or a module variable.
 - An integer form. Where an operand has a declared integer type, such a divisor gives WGSL's
   answer on every target: `x / 0` is `x`, and `x % 0` is 0. The GLSL writer spells an integer `/`
   and `%` by a run-time divisor through `_idiv`, `_irem`, `_udiv` and `_urem`, which also give
-  WGSL's least `i32` over -1 and its truncating remainder of a negative operand (Rule 11.12). At
+  WGSL's least `i32` over -1 and its truncating remainder of a negative operand (Rule 11.12). It
+  keeps the bare operator where the compiler proves that no such operand reaches it: with
+  `const n = max(count, 1)` on a `u32`, `x / n` and `x % n` stay as written, in a loop too. At
   module scope the front end folds the integer form to that value: `const K: i32 = i32(7) / 0` is
   7, and `const K: u32 = u32(7) % 0` is 0.
 - A float form, written in a function. The compiler binds the numerator to a `let`, and the
@@ -5976,6 +6048,23 @@ as written. The report does not list a chain: nearly every float expression in a
 and a list of them would stop naming the operation to look at. A result that must not depend on
 the grouping is computed in integers, or in values no step rounds.
 
+**An index out of range.** WGSL lets a GPU give one of several values for a read past the end of an
+array, a vector or a matrix, and lets it drop a write there or put it in another element. The CPU
+oracle and the CPU tier give one answer (change 0042):
+
+| Access at a run-time index `i` out of range | On the CPU                                                                      |
+| ------------------------------------------- | ------------------------------------------------------------------------------- |
+| a read of an array, a vector or a matrix    | the last element, or the last column: `xs[i]` is `xs[2]` for `i` 5 of 3 elements |
+| a read at a negative index, `i` of -1       | the last element, since the index counts as an unsigned number                  |
+| a read of an array with no element          | the zero value of the element type                                              |
+| a write, `xs[i] = v` or `ps[i].x = v`       | dropped                                                                         |
+
+The report has no row for such an access, since the compiler does not know a run-time index. A
+constant index is `TS8016` where it is negative, or where the length is known (a vector, a matrix,
+an `array<T, N>`) and the index is not below it. In a host call on the CPU tier, an array that a kernel
+function makes and grows throws a `RangeError` for a read at or past its length and for a write
+past it (§65).
+
 **The kinds.** `kind` says why an entry is there, and `accuracy` says how far it may go:
 
 | `kind`      | What it covers                                                                                                                             | Examples                                                                                                                                  |
@@ -8238,7 +8327,7 @@ of `texture` inside it, and the GLSL result becomes defined too.
 gives.** WGSL has no random built-in at all, and ECMAScript's `random` is a MEMBER of `Math`
 that takes no seed — a free `random` beside it is a different name under the language design
 rules' 2.1(b), and it carries its own §9.3 row in the extension table with `mod` and `fill`. It
-takes an `f32`, a `vec2` or a `vec3` and answers an `f32` in the range [0, 1).
+takes an `f32`, a `vec2` or a `vec3` and answers an `f32` in the range [0, 1].
 
 ```ts
 "use typeshade";
@@ -9079,7 +9168,9 @@ The plugin rewrites a view when its module changes, in `vite dev` and in `vite b
 checkout `tsc` often runs before Vite (create-vite's `build` script is `tsc && vite build`), so
 `tshc sync` writes every view first; `tshc sync --check` fails on one that is missing or
 stale. A change to a comment alone makes the view stale. The views are generated files, and
-git-ignored.
+git-ignored. When a view is missing or stale and a symbolic link stands at its path, no view is
+written. The plugin fails the build and `tshc sync` exits 1, each with an error that names the
+link. The file that the link names keeps its text.
 
 **The default export is the program.** A module's host import has one more export than the module
 writes: its default export is the compiled program's manifest (§69), which the view types as
@@ -10503,6 +10594,17 @@ An interface that extended the previous `DeviceOptions` interface must migrate t
 `createDevice()` refuses a key that `DeviceOptions` does not take, one that holds `undefined` among
 them, so take the host's own keys off before the call. A misspelled key is a `TypeError`:
 `createDevice() sets preffer, which DeviceOptions does not take; DeviceOptions takes the keys limits, features, poolBytes, fp64Flavor, subgroups, timeBudgetMs, programs, console, consoleBytes, emit, prefer and device.`
+
+`configure()`, `device.load()` and `device.fuse()` refuse a key that they do not take in the same way,
+one that holds `undefined` among them (OD-13). A refused `configure()` changes nothing. `load()`
+refuses on every tier. `fuse()` checks its second argument and `chunk`, and rejects its promise
+before the body runs:
+
+- `configure() sets perfer, which the options object does not take; the options object takes the keys prefer, runtime, limits, features and fp64Flavor.`
+- `device.load() sets consle, which LoadOptions does not take; LoadOptions takes the key console.`
+- `device.load(): the second argument takes an object, { console }.`, for `null`, `true` and every other value that is neither an object nor `undefined`
+- `Device #1.fuse() sets chunck, which the options object does not take; the options object takes the key chunk.`
+- `Device #1.fuse() sets chunk.unit, which chunk does not take; chunk takes the keys key and units.`
 
 **A long kernel in chunks.** A GPU watchdog resets a device whose one submission runs too long:
 Windows after about two seconds, iOS Safari with no reason. A kernel that iterates inside one
@@ -12935,6 +13037,8 @@ chunk. These are the refusals, each a `TypeError` that rejects the promise:
 
 | Refused                                         | Wording                                                                                                                        |
 | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| a key that the second argument does not take   | `Device #1.fuse() sets chunck, which the options object does not take; the options object takes the key chunk.`               |
+| a key that `chunk` does not take                | `Device #1.fuse() sets chunk.unit, which chunk does not take; chunk takes the keys key and units.`                            |
 | a `key` that is not a non-empty string          | `Device #1.fuse(): chunk.key takes a non-empty string that names the kernel loop.`                                             |
 | `units` that is not a whole number of 1 or more | `Device #1.fuse(): chunk.units takes a whole number of 1 or more.`                                                             |
 | a chunked plan inside another `fuse()` body     | `the kernel queue: a call that joins it cannot run inside fuse(), which records kernel calls only. Call it outside fuse().`    |

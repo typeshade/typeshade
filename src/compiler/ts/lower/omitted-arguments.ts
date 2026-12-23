@@ -16,6 +16,7 @@ import {
 } from './hoist-order.js';
 import { requiredParamCount } from './param-defaults.js';
 import { pushDiag } from './push-diag.js';
+import { lowerIntoPlace } from './counter-reading.js';
 
 export interface ElasticShape {
   readonly omittable?: readonly boolean[];
@@ -65,7 +66,7 @@ export function hoistedArguments(
   }
   const out: Expr[] = [];
   for (const [i, arg] of args.entries()) {
-    const value = scope.lower.expression(arg, sourceFile, scope, diagnostics, want(i));
+    const value = lowerIntoPlace(arg, want(i), sourceFile, scope, diagnostics);
     if (value === undefined) return undefined;
     if (i > last || isLiteralNode(arg)) out.push(value);
     else if (!scope.canHoist() && isObject(value.type)) {

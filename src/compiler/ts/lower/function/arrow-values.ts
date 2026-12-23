@@ -21,6 +21,7 @@ import { noteCallerDecided, readsUndecided } from '../../use-inference.js';
 import { lowerVoidArrowBody } from '../statement/expression-statement.js';
 import { skipParens } from '../function/return-checks.js';
 import { callsVoidFunction } from '../calls-void-function.js';
+import { lowerIntoPlace } from '../counter-reading.js';
 
 export function inferredArrowValue(
   expr: Expression,
@@ -63,7 +64,7 @@ export function lowerArrowValue(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt[] {
-  const lowered = scope.lower.expression(expr, sourceFile, scope, diagnostics, stub.ret);
+  const lowered = lowerIntoPlace(expr, stub.ret, sourceFile, scope, diagnostics);
   if (!lowered) return [];
   const retargeted = retargetIntLitCtx(
     retargetIntegerSelection(lowered, expr, stub.ret),

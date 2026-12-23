@@ -8,7 +8,7 @@ describe('ambient library text', () => {
   it('keeps SHADE_DTS byte-identical', () => {
     expect(SHADE_DTS.length).toBe(804175);
     expect(sha256(SHADE_DTS)).toBe(
-      'dd7ffea581d78f83513dabbd914afa4368f9bc4e72c52813aeca385e16da1c18',
+      '359db6134fd96a507665c7dc120f0a78106c92975abd3c27bf2dcc574adf93e5',
     );
   });
 
