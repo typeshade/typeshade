@@ -307,3 +307,21 @@ export function k(out: array<f32>, lanes: array<Cue>): void {
     expect(arrays as unknown).toEqual([[9], [{ p: 9, env: { a: 9, b: 45 } }]]);
   });
 });
+
+describe('an object in memory with the name of a member of Object.prototype (issues 2579 and 2719)', () => {
+  for (const order of ORDERS)
+    it(`keeps what a method writes across a barrier: ${order}`, () => {
+      const { module } = bothTake(`"use typeshade";
+class Env { a: f32 = 0.; b: f32 = 0.; step(g: f32): void { this.a = this.a + g; this.b = this.b + this.a; } }
+declare const out: storage<array<f32>, "read_write">;
+let __proto__: workgroup<Env>;
+@compute([2]) export function main(id: builtin<"local_invocation_id">): void {
+  if (id.x === 0) { __proto__.a = 2.; __proto__.step(5.); }
+  workgroupBarrier();
+  out[id.x] = __proto__.a * 10. + __proto__.b;
+}`).result;
+      const memory = { out: [0, 0] };
+      dispatchCompute(module, 'main', 1, memory, { precision: 'f32', order });
+      expect(memory.out).toEqual([77, 77]);
+    });
+});

@@ -18,6 +18,7 @@
 import { zeroOf, type CpuValue } from '../cpu-runtime.js';
 import { stageOf, workgroupShapeOf, type ModuleDecl } from '../ir/index.js';
 import { resolveWorkgroupShape } from '../ir/workgroup.js';
+import { nameTable } from '../name-table.js';
 import { sourceSpanOf } from '../ir/span.js';
 import { validate } from '../passes/validate.js';
 import { autoVars } from '../passes/opt/index.js';
@@ -110,7 +111,7 @@ export function runPlan(
     for (let wy = 0; wy < nwg[1]; wy++) {
       for (let wx = 0; wx < nwg[0]; wx++) {
         const wid: Vec3 = [wx, wy, wz];
-        const shared: Record<string, CpuValue> = {};
+        const shared = nameTable<CpuValue>();
         for (const v of vars) {
           if (v.space === 'workgroup')
             shared[v.name] = zeroOf(v.type, base.structs, base.overrides);
