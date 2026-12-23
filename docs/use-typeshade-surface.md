@@ -8551,7 +8551,7 @@ says and what Tint enforces.
 
 A function that the host's shader text supplies (§79) keeps one rule of its own: its name is the
 contract with that text, so it takes no `half_1`. Where a target reserves or predeclares the name,
-it is the authored name with `_` after it, and another name of the module that meets it gives way.
+it is the authored name with `_` after it, and another name of the module that meets it gives way, except a name that the compiler cannot change, such as an entry's or a binding's, which is refused.
 
 ## 63. An array's methods
 
@@ -9200,7 +9200,9 @@ The view writes a sentence for these exports and no others (change 0184):
 The plugin rewrites a view when its module changes, in `vite dev` and in `vite build`. On a clean
 checkout `tsc` often runs before Vite (create-vite's `build` script is `tsc && vite build`), so
 `typeshade sync` writes every view first; `typeshade sync --check` fails on one that is missing or
-stale. A change to a comment alone makes the view stale. The views are generated files, and
+stale. A module that uses a function the host supplies (§79) has a view and no build for
+`typeshade/runtime`: `typeshade sync` writes the view, prints the error of the refused build and
+exits 1, with and without `--check`. A change to a comment alone makes the view stale. The views are generated files, and
 git-ignored. When a view is missing or stale and a symbolic link stands at its path, no view is
 written. The plugin fails the build and `typeshade sync` exits 1, each with an error that names the
 link. The file that the link names keeps its text.
@@ -14134,6 +14136,10 @@ target reserves or predeclares it (`ref` in WGSL, `smooth` in GLSL, `sin`), that
 with `_` after it, and the host defines that spelling. A name that WGSL cannot spell is refused. A
 name that only GLSL cannot spell (`a__b`) gives no GLSL, with a `TS8015` warning.
 
+Another name of the module that meets it gives way, one that the compiler makes among them: a generic
+copy `g_f32`, an enum member `E_A`, a static `C_s`, a member `N_f`, `C_m` or `C_new`. The exception is
+a name that the compiler cannot change, such as an entry's or a binding's: it is refused.
+
 **The types.** A parameter and a result are `f32`, `i32`, `u32`, `bool`, or a vector or matrix of
 them; a result may also be `void`. A struct, an array, a texture and a sampler are not supported
 yet: pass the fields or the elements. `f64` is refused: declare the parameter `f32` and pass
@@ -14142,7 +14148,7 @@ yet: pass the fields or the elements. `f64` is refused: declare the parameter `f
 A value constructor's name (`f32`, `vec2`, `array`) is refused, since a call of it builds a value
 and never reaches the host.
 
-**Where it stands.** At the top of a shader file. It may be exported and imported (§68). It is only
+**Where it stands.** A shader file declares it at its top. It may be exported and imported (§68). It is only
 called: passing it as a value is not supported yet. A module constant, a module variable's
 initializer and an `override` default cannot call it.
 
@@ -14156,6 +14162,13 @@ the body. A loop that holds a host call does not become a kernel (§65). The hos
 touch what the module declares. The
 compiler cannot see a derivative inside it, so a call under non-uniform control flow gets no
 diagnostic, and WebGPU refuses the joined text where the function takes one.
+
+**Refused at the declaration.** Each of these has its own sentence: an optional parameter, a
+default, a rest parameter, a type parameter, a second signature, a `declare` inside a `namespace`,
+a stage attribute, two names with one spelling (`ref` and `ref_`), a duplicate parameter name, and
+a name that the same file also declares or imports. The same holds when an imported file supplies a
+function and this file declares an entry, a binding or an `override` of that name. A union and a
+function type are not a parameter or a result type.
 
 **Not supported yet.** `eval` of a function that reaches a host function, `compile().glsl.library`
 for a module that uses one, and a build for `typeshade/runtime` (`packModule()`, the bundler
