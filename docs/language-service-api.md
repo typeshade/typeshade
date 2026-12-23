@@ -100,9 +100,10 @@ Rules that follow from the picture:
   the emit backends except through the one method that produces compiled output on demand.
 - Adapters do coordinate conversion, debouncing, marker ownership, JSON-RPC, and nothing
   semantic. If an adapter grows logic about TypeShade, that logic belongs in the service.
-- The Language Server and the VS Code extension live in a separate repository
-  (`typeshade/vscode-typeshade`, server and client together) and depend on the published
-  package. They are not started until the package installs from npm (see §9).
+- The MCP adapter is here: `src/mcp/` holds what each tool does, and `packages/mcp/` is
+  `@typeshade/mcp` (change 0212, `docs/agents.md`). It bundles the compiler of its own commit.
+- The tsserver plugin and the VS Code extension live in a separate repository
+  (`typeshade/vscode-typeshade`). No LSP server exists yet.
 
 ## 2. Conventions
 
@@ -483,8 +484,8 @@ by an eighth (the last item):
 cannot compute: the backends' `TS8015`, and the opt-in deprecation warnings of Rule 13.10 when a
 window is open (none is today). That check is exported from this
 subpath as `checkDocuments(docs, options)`, and as `checkOpenDocument(service, doc, options)` for
-a tool that keeps its own service and documents open across requests, such as the MCP server in
-typeshade/vscode-typeshade; calling it, rather than assembling the list again, is what keeps two
+a tool that keeps its own service and documents open across requests, such as the MCP server of
+this repository (`src/mcp/`); calling it, rather than assembling the list again, is what keeps two
 tools from giving two answers about one file (Rule 12.7). `FOREIGN_NAMES`, the GLSL and HLSL
 names the compiler's refusals translate (#218), is exported beside it.
 
@@ -1140,7 +1141,11 @@ the front end's own record already. An array's `reduce` from a value, `xs.reduce
 x, 0.)`, gets the front end's type of the call as its type argument, and the array's size after
 it: `xs.reduce<f32, 3>(…)`. TypeScript takes the running value's type from `0.`, a `number`,
 before it reads the function, so the call was a `number` where the front end has an `f32` (0015's
-class C); the type comes from the front end's table of lowered expressions. The return type comes from a
+class C); the type comes from the front end's table of lowered expressions. The length of an array
+constructor that is no number literal is read as the size the front end computed,
+`new Array((A * B) as 12)`, since TypeScript types `A * B` as `number` (#2617). Where the front end
+refuses such a constructor, the diagnostic keeps the sentence of the written text. An imported file
+that is not open gets no insertion of any kind, so its exports keep the types TypeScript infers. The return type comes from a
 side table the front end fills as it lowers each body (`recordInferredReturn` in
 `compiler/ts/symbols.ts`, keyed by the node's offset, and left empty for a node lowered to two
 types, as a generic function's instances or the copies of a function that takes a function are),
@@ -1229,6 +1234,37 @@ Document versions, for either adapter:
 - A file pulled in through `readDocument` gets a version of its own, `imported.<revision>`,
   which cannot collide with an adapter's version; opening that uri in the editor replaces the
   read copy, closing it drops the copy so the next request re-reads the file.
+
+### Keeping documents in step with a host: `DocumentSync`
+
+A host that holds its own documents (files on disk, or an editor's snapshots) keeps the service in
+step with `DocumentSync`. The two refer to each other, so the host builds them in this order: the
+service reads an imported file through `sync.readDocument`, and the service exists before the sync
+that needs it.
+
+```ts
+import {
+  createTypeshadeLanguageService,
+  DocumentSync,
+  type SyncHost,
+} from 'typeshade/language-service';
+
+declare const host: SyncHost;
+declare const isShader: (fileName: string, text: string) => boolean;
+
+const service = createTypeshadeLanguageService({
+  readDocument: (uri): string | undefined => sync.readDocument(uri),
+});
+const sync: DocumentSync = new DocumentSync(isShader, host, service);
+
+if (sync.sync('a.shade.ts', true)) service.getDiagnostics('a.shade.ts');
+```
+
+- `sync(fileName, isTypeshade)` is called with the file a request is about, before the request.
+- `getScriptFileNames` is read only when the host has `getProjectVersion`, to close a document that
+  left the project.
+- A file that loses its directive is closed. A file that imports it keeps its old answer until a
+  call names the file again.
 
 ## 8. Incrementality and performance
 
@@ -1338,6 +1374,8 @@ dist/src/compiler/ts/source-file.js`. A direct dependency installs the front end
   authoring `.shade.ts` files outside the service can put `"types": ["typeshade/shade"]` in a
   `lib: []` project. Before that the string, which the service loads itself as a virtual
   library file, was the only form.
+- `@typeshade/mcp` (`packages/mcp/`) is a package of its own, with its own version and a build
+  that bundles `src/`. It adds no `exports` subpath to `typeshade`.
 - Public exports are governed by `src/__api__/surface.md` and `api-doc-coverage.test.ts` like
   everything else.
 
@@ -1364,11 +1402,11 @@ dist/src/compiler/ts/source-file.js`. A direct dependency installs the front end
    `typeshade/shade` subpath have landed (§9). Still missing: an npm publish.
 7. **Not started: Monaco adapter** in the site, replacing the Playground's inline logic; the
    Playground pins the published package or the public subpath, never a deep path.
-8. **Not started: LSP adapter and the `vscode-typeshade`** repository, server (document sync,
-   JSON-RPC, token encoding) and extension (client, TextMate grammar reused from the site's
-   `typeshade-syntax.mjs`).
-9. **Not started: MCP adapter.** The same "adapters convert, the service decides" rule as §1
-   applies here too; nothing in this repository or a sibling one implements it yet.
+8. **Partly done, in `typeshade/vscode-typeshade`:** a tsserver plugin and a VS Code extension.
+   Not started: an LSP adapter (document sync, JSON-RPC, token encoding).
+9. **Done: MCP adapter** (`src/mcp/`, `packages/mcp/`, change 0212), written in
+   vscode-typeshade and moved here. The same "adapters convert, the service decides" rule as §1
+   applies to it.
 10. **Done: one cached front-end analysis per document** (§8), read by `getDiagnostics`,
     `getDocumentSymbols`, `getSemanticTokens`, `getHover` and `getCompiledOutput`, keyed by the
     document's version and the versions of everything it imports.
@@ -1383,8 +1421,7 @@ dist/src/compiler/ts/source-file.js`. A direct dependency installs the front end
     `vec4` snippets appear only where a value expression can start; `getCompiledOutput`
     reports an emit exception as a `BACKEND` diagnostic (§8); and `nodeAtPosition` is one
     exported helper in `positions.ts`.
-12. **Not started: the rest.** The LSP adapter and `vscode-typeshade` (item 8), the MCP
-    adapter (item 9), and the VS Code extension itself.
+12. **Not started: the rest.** The Monaco adapter (item 7) and the LSP adapter (item 8).
 
 ## 11. Open questions
 

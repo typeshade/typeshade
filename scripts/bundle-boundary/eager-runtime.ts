@@ -64,9 +64,11 @@ import { gzipSync } from 'node:zlib';
  *  compiler made is one more module that the compiler and the runtime share.
  *  Raised to 8145 on 2026-12-23 (the third batch of fixes), the measured number: longer minified
  *  names in the generated entry that loads the lazy chunks.
- *  Raised to 8151 on 2026-12-23 (host symbols in the IR, change 0209), the measured number. The
+ *  Raised to 8206 on 2026-12-23 (#1279), the measured number: the bit counts are a table that the
+ *  CPU builtins and the constant evaluator share.
+ *  Raised to 8212 on 2026-12-23 (host symbols in the IR, change 0209), the measured number. The
  *  bytes were not measured for each module. */
-export const EAGER_SLACK_BYTES = 8151;
+export const EAGER_SLACK_BYTES = 8212;
 
 /** The most bytes of a module that only the eager chunk with the compiler holds. A module a
  *  runtime helper imports and the compiler uses more of brings a few hundred bytes. */

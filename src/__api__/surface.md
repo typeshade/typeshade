@@ -869,7 +869,7 @@ workgroupSizeOf
 WRITE_ONLY_STORAGE_FORMATS
 ```
 
-## `./language-service` — 48 exports
+## `./language-service` — 50 exports
 
 ```
 AMBIENT_LIB_FILE_TEXT
@@ -885,6 +885,7 @@ CheckOptions
 CheckReport
 CONSTANT_DOCS
 createTypeshadeLanguageService
+DocumentSync
 FOREIGN_NAMES
 ForeignName
 foreignNameRemedy
@@ -899,6 +900,7 @@ positionAt
 rangeForSpan
 SHADE_DTS
 spanForRange
+SyncHost
 TYPE_DOCS
 TypeshadeCompiledOutput
 TypeshadeCompletionItem
@@ -979,7 +981,7 @@ uniform
 xorshift32
 ```
 
-## Shapes — 753 definitions
+## Shapes — 755 definitions
 
 ```
 src/algorithms/index.ts#abs  const  { (out: Float32Array, x: Float32Array): Promise<void>; (out: Buffer<f32>, x: Buffer<f32> | Float32Array): void; (out: Buffer<f32> | Float32Array, x: Buffer<f32> | Float32Array): Promise<void>; }
@@ -1621,6 +1623,8 @@ src/language-service/docs.ts#CONSTANT_DOCS  const  Readonly<Record<string, strin
 src/language-service/docs.ts#MATH_MEMBER_DOCS  const  Readonly<Record<string, string>>
 src/language-service/docs/function-docs.ts#FUNCTION_DOCS  const  Readonly<Record<string, string>>
 src/language-service/docs/type-docs.ts#TYPE_DOCS  const  Readonly<Record<string, string>>
+src/language-service/document-sync.ts#DocumentSync  class  { hasDirective: (fileName: string, text: string) => boolean; host: SyncHost; nextVersion: number; open: Map<string, string>; openFileNames: () => readonly string[]; projectVersion: string; pruneIfProjectChanged: () => void; readDocument: (uri: string) => string; refreshOthers: (except: string) => void; send: (fileName: string) => boolean; served: Set<string>; shade: TypeshadeLanguageService; sync: (fileName: string, isTypeshade: boolean) => boolean; textOf: (fileName: string) => string }
+src/language-service/document-sync.ts#SyncHost  interface  { getProjectVersion?: () => string; getScriptFileNames: () => string[]; getScriptSnapshot: (fileName: string) => { getText(start: number, end: number): string; getLength(): number; }; getScriptVersion: (fileName: string) => string; readFile?: (fileName: string) => string }
 src/language-service/positions.ts#offsetAt  function  (text: string, position: TypeshadePosition) => number
 src/language-service/positions.ts#positionAt  function  (text: string, offset: number) => TypeshadePosition
 src/language-service/positions.ts#rangeForSpan  function  (text: string, span: TypeshadeTextSpan) => TypeshadeRange

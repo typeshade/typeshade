@@ -23,6 +23,7 @@ import { moveLocalPlaces } from './moved-locals.js';
 import { lowerStorageToDataTexture } from './storage-emulation.js';
 import { settleIntegers } from './settled-integers.js';
 import { glslEs300Backend } from './backend.js';
+import { settleConstantInitializers } from './constant-initializers.js';
 import type { GlslEmitOptions } from './options.js';
 
 export function glslEntryName(m: ModuleDecl, name: string | undefined): string | undefined {
@@ -75,7 +76,7 @@ export function lowerForGlsl(
   const blocks = opts?.emulateCompute ? plugged : lowerBareUniforms(plugged, plan.glsl);
   const legalized = hoistDiscardingCtorArgs(lowerUniformBlockValues(blocks));
   const written = moveLocalPlaces(
-    lowerSwitchContinues(smoothstepEqualEdges(selectAsMix(legalized))),
+    lowerSwitchContinues(smoothstepEqualEdges(selectAsMix(settleConstantInitializers(legalized)))),
   );
   return inheritSpellings(
     ownsPrecision ? settleIntegers(written, opts?.floatPrecision !== 'mediump') : written,

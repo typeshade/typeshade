@@ -24,6 +24,7 @@ import { validateForCpu } from '../passes/host-lowering.js';
 import { autoVars } from '../passes/opt/index.js';
 import { froundF32 } from '../passes/precision.js';
 import { initialPrivates } from './privates.js';
+import { holdsOneObjectTwice, isObject } from './shared-objects.js';
 import { splitPhases, type PhaseCut, type PhasePlan } from '../passes/phase-split.js';
 import { evalExpr, makeCtx, runFunction, type JournalEntry, type StepCtx } from './interp.js';
 import { drain } from './interp/drain.js';
@@ -144,6 +145,9 @@ export function runPlan(
     stubbed: new Set<string>(),
     stubHits: 0,
   });
+  let keepsApart: boolean | undefined;
+  const hostKeepsApart = (): boolean =>
+    (keepsApart ??= !holdsOneObjectTwice(Object.values(base.bindings)));
   const { passes, barrierPhases } = schedulePasses(plan, invocations, size, {
     pass(runnable) {
       // Each invocation runs against memory as the pass found it, plus its own writes.
@@ -153,6 +157,8 @@ export function runPlan(
         for (let i = journal.length - 1; i >= 0; i--) journal[i]!.undo();
         inv.log = journal;
       }
+      const followsParts =
+        runnable.some((inv) => inv.log.some((entry) => entry.replacesParts)) && hostKeepsApart();
       const successor = new Map<object, object>();
       const holderNow = <T extends object>(holder: T): T => {
         const passed = new Set<object>();
@@ -161,11 +167,24 @@ export function runPlan(
           passed.add(at);
           at = successor.get(at)!;
         }
+        if (followsParts) for (const old of passed) successor.set(old, at);
         return at as T;
       };
+      const succeed = (before: object, after: object): void => {
+        successor.set(before, after);
+        const parts = new Map<string, unknown>(Object.entries(after));
+        for (const [key, part] of Object.entries(before)) {
+          const next = parts.get(key);
+          if (isObject(part) && isObject(next)) succeed(part, next);
+        }
+      };
       for (const inv of runnable) {
-        for (const entry of inv.log) entry.redo(holderNow);
-        for (const { replaced } of inv.log) if (replaced) successor.set(...replaced);
+        const replacements = inv.log.map((entry) => entry.redo(holderNow));
+        for (const r of replacements) {
+          if (r === undefined) continue;
+          successor.set(r.seen, r.after);
+          if (followsParts) succeed(r.taken, r.after);
+        }
         inv.log = [];
       }
     },
