@@ -620,7 +620,8 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 - **The optimizer keeps a write that a called function makes** (#2886; Rule 1.3). A `for` with a
   small constant bound was unrolled although an arrow function, a nested function or a callback of
   its body wrote the counter: `for (let i = 0; i < 5; i++) { const b = (): f32 => { i += 1; return 0.5; }; s += b(); }`
-  passed `&0` to the function, which no WebGPU driver accepts. A component read back out of a vector
+  passed `&0` to the function in WGSL and `0` to its `inout` parameter in GLSL, and neither compiles. An unrolled
+  `x = b()` whose `b` also writes `x` passed `&1.0` in the same way. A component read back out of a vector
   or a struct took the later value of a variable that a function or a method changed after the vector
   was built: `const v = vec2(c.x, 2.); c.next(); v.x` read the new `c.x`, with no error. The CPU
   gave the right value in both cases.

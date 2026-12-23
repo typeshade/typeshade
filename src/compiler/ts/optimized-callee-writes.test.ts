@@ -15,11 +15,7 @@ const COUNTER_WRITERS: readonly (readonly [string, string, number])[] = [
     'const b = (): void => { const c = (): void => { i += 1; }; c(); }; b(); s += 0.5;',
     1.5,
   ],
-  [
-    'an arrow function called after an element store',
-    'const a = [0., 0., 0., 0., 0.]; const b = (): void => { i += 1; }; a[i] = 3.; b(); s += a[i - 1];',
-    9,
-  ],
+  ['a callback of an array method', 'const a = [0.5]; a.forEach((x) => { i += 1; s += x; });', 1.5],
 ];
 
 const VECTOR_WRITERS: readonly (readonly [string, string, number])[] = [
@@ -52,6 +48,26 @@ describe('the optimizer keeps a write that a called function makes', () => {
     const source = inFunction(`for (let i = 0; i < 5; i++) { ${body} }`);
     expect(valuesOf(source)).toEqual([expected, expected, expected]);
     expect(bothTake(source).result.wgsl).not.toMatch(/&\d/);
+  });
+
+  it('to the loop counter, in the GLSL of a fragment entry', () => {
+    const { result } = bothTake(`"use typeshade";
+@fragment
+export function fs(): vec4f { let s = 0.; for (let i = 0; i < 5; i++) { ${COUNTER_WRITERS[0]![1]} } return vec4(s); }`);
+    expect(result.glsl!.fragment).toMatch(/\bfor \(/);
+    expect(result.glsl!.fragment).not.toMatch(/fs_b\(\d/);
+  });
+
+  it.each([
+    ['an assignment of its result', 'x = b();', 22],
+    ['a compound assignment of its result', 'x += b();', 53],
+  ])('to a variable that the unrolled loop also writes, by %s', (_by, write, expected) => {
+    const source = inFunction(
+      `let x = 1.; const b = (): f32 => { x += 1.; return x * 2.; }; for (let i = 0; i < 3; i++) { ${write} } s = x;`,
+    );
+    expect(valuesOf(source)).toEqual([expected, expected, expected]);
+    expect(bothTake(source).result.wgsl).toMatch(/_b\(&x\)/);
+    expect(bothTake(source).result.wgsl).not.toMatch(/_b\(&(\d|x_)/);
   });
 
   it('and still unrolls a loop whose called function only reads the counter', () => {
