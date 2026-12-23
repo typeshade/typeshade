@@ -116,9 +116,24 @@ function declaredIn(scope: Node, name: string): Node | undefined {
   return isClassExpression(scope) && scope.name?.text === name ? scope : undefined;
 }
 
+function inOtherBlocks(scope: Node, name: string): Node | undefined {
+  const space = scope.parent;
+  if (!isModuleBlock(scope) || !isModuleDeclaration(space)) return undefined;
+  for (const { name: other, body } of placesIn(scope.getSourceFile()).namespaces) {
+    const isSame =
+      isIdentifier(other) && isIdentifier(space.name) && other.text === space.name.text;
+    const found =
+      isSame && body !== undefined && isModuleBlock(body)
+        ? inStatements(body.statements, name)
+        : undefined;
+    if (found !== undefined) return found;
+  }
+  return undefined;
+}
+
 export function declarationNamed(name: string, at: Node): Node | undefined {
   for (let scope = at.parent as Node | undefined; scope !== undefined; scope = scope.parent) {
-    const found = declaredIn(scope, name);
+    const found = declaredIn(scope, name) ?? inOtherBlocks(scope, name);
     if (found !== undefined) return found;
   }
   return undefined;

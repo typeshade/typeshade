@@ -1632,3 +1632,64 @@ ${entryReads('a[1]')}`),
     bothTake(program(`${setter}\n${declared}\n${calls('d(undefined)')}\n${readsTime}`));
   });
 });
+
+describe('TS8082 stays silent where a called function gives back what reads the variable (#3100)', () => {
+  const setter = `let time: f32 = 0;
+export function setTime(v: f32) { time = v; }`;
+  const rd = 'function rd(): f32 { return time; }';
+  const g = (body: string): string =>
+    `export function g<U>(x: U, v: f32): f32 { setTime(v); ${body} }`;
+
+  it.each([
+    [
+      'a named function',
+      `${rd}\nfunction mk(): () => f32 { return rd; }\n${g('const f = mk(); return f();')}`,
+    ],
+    [
+      'an object that holds one',
+      `interface H { f: () => f32 }\n${rd}\nfunction mk(): H { return { f: rd }; }\n${g('return mk().f();')}`,
+    ],
+    ['a closure', `function mk(): () => f32 { return () => time; }\n${g('return mk()();')}`],
+    [
+      'a closure of a static method',
+      `class C { static mk(): () => f32 { return () => time; } }\n${g('return C.mk()();')}`,
+    ],
+    [
+      'an override of a class whose name begins as a vector type does',
+      `class vector { r(): f32 { return 0.; } }
+class velocity extends vector { r(): f32 { return time; } }
+function q(o: vector): f32 { return o.r(); }
+${g('return q(new velocity());')}`,
+    ],
+    [
+      'a function of another block of its namespace, beside one of the file',
+      `function r(): f32 { return 1.; }
+namespace N { export function r(): f32 { return time; } }
+namespace N { export function s<U>(x: U): f32 { return r(); } }
+${g('return N.s(x);')}`,
+    ],
+  ])('as %s', (_, declared) => {
+    bothTake(program(`${setter}\n${declared}\n${readsTime}`));
+  });
+
+  it('when a default value of the unlowered function itself writes', () => {
+    bothTake(
+      program(`let time: f32 = 0;
+function put(q: f32): f32 { time = q; return 0.; }
+export function g<U>(x: U, y: f32 = put(5.)): f32 { return time; }
+${readsTime}`),
+    );
+  });
+
+  it('when another block of the namespace names a function that reads the array', () => {
+    bothTake(
+      program(`let a: array<f32, 4>;
+export function put(v: f32): void { a[0] = v; }
+function n(x: array<f32, 4>): f32 { return 1.; }
+namespace N { export function n(x: array<f32, 4>): f32 { return x[0]; } }
+namespace N { export function s<U>(x: U): f32 { return n(a); } }
+export function g<U>(x: U, v: f32): f32 { put(v); return N.s(x); }
+${entryReads('a[0]')}`),
+    );
+  });
+});

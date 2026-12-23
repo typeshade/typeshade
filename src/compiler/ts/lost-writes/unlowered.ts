@@ -146,20 +146,24 @@ function writtenBy(node: Node): Expression | undefined {
     : undefined;
 }
 
-const VALUE_TYPE = /^(?:f16|f32|f64|i32|u32|bool|number|boolean|array|(?:vec|mat)\w*|\d+)$/;
+const VALUE_TYPE =
+  /^(?:f16|f32|f64|i32|u32|bool|number|boolean|void|array|(?:vec[234]|mat[234](?:x[234])?)(?:b|f|h|i|u|f64)?|\d+)$/;
+
+function isValueType(type: Node | undefined): boolean {
+  const text = type === undefined ? '' : writtenText(type);
+  return (
+    /^[\w<>,\s]+$/.test(text) &&
+    text.split(/\W+/).every((word) => word === '' || VALUE_TYPE.test(word))
+  );
+}
 
 function answersThroughItsIr(key: Node): boolean {
   if (isClassLikeDeclaration(key) || isClassLikeDeclaration(key.parent)) return false;
   return (
     isCodeSignature(key) &&
     key.typeParameters === undefined &&
-    key.parameters.every(
-      ({ type }) =>
-        type !== undefined &&
-        writtenText(type)
-          .split(/\W+/)
-          .every((word) => word === '' || VALUE_TYPE.test(word)),
-    )
+    isValueType(key.type) &&
+    key.parameters.every(({ type }) => isValueType(type))
   );
 }
 
@@ -247,6 +251,7 @@ function referencesIn(
     return key !== undefined && answersThroughItsIr(key) && ignores(key, index);
   };
   const visit = (node: Node): void => {
+    if (isArrowFunction(node) || isFunctionExpression(node)) references.add(node);
     const target = writtenBy(node);
     if (target !== undefined) {
       visitTarget(target);
@@ -256,7 +261,7 @@ function referencesIn(
     else if (isIdentifier(node)) {
       if (isName(node)) return;
       const named = declarationNamed(node.text, node);
-      add(named === undefined ? namespaceMembersNamed(sourceFile, node.text) : [named], node);
+      add(named === undefined ? [] : [named], node);
     } else if (isPropertyAccessExpression(node)) {
       access(node.expression, node.name.text, isCalled(node) ? 'called' : 'read', node);
       visitReceiver(node.expression);
@@ -321,7 +326,7 @@ export function referencesOfUnlowered(
   return [...new Set(statements.flatMap(functionsOf))]
     .filter((fn) => !lowered.has(fn))
     .map((fn) => {
-      const used = new Set([fn as Node]);
+      const used = new Set<Node>([fn, ...defaultsLeftOut(fn, fn)]);
       const read = new Set<Node>();
       for (const reference of used) {
         const next = referencesOf(reference);

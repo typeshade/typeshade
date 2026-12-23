@@ -3627,13 +3627,13 @@ fill(a);` warns twice. A function that the module does not hold, such as a gener
 nothing instantiates, counts in the same way: the check reads its source, and counts a name only
 when it resolves by scope to the variable or to a function of the file. A generic function inside
 another function counts only as part of that function. Where such a function gives an object to a
-function or calls a method, the check follows the source of the called one too. A use of a method
-whose receiver the source does not name, such as `o.bump()` or `q(o.bump)`, counts each method
-`bump` of the file's classes. So does a call through `this`, which an override can answer, and a
-member that a mixin can add. `new B()` counts the field values and the constructor of `B` and of its
-base classes, and a call counts the default value of each parameter that it can leave out. A read of
-a property of such a receiver, such as `k.n` or a destructured `n`, counts each static field and
-each getter `n` of those classes.
+function, gets one or a function from it, or calls a method, the check follows the source of the
+called one too. A use of a method whose receiver the source does not name, such as `o.bump()` or
+`q(o.bump)`, counts each method `bump` of the file's classes. So does a call through `this`, which
+an override can answer, and a member that a mixin can add. `new B()` counts the field values and the
+constructor of `B` and of its base classes, and a call counts the default value of each parameter
+that it can leave out. A read of a property of such a receiver, such as `k.n` or a destructured `n`,
+counts each static field and each getter `n` of those classes.
 
 The check reads one file. It warns for a variable that the checked file declares, and it counts
 only that file's entries and kernels, so `compile()` of a file and the editor on it give the same
