@@ -93,7 +93,7 @@ describe('a read of shared memory stays before the barrier that follows it', () 
 declare const xs: storage<f32[], "read_write">;
 let w: workgroup<f32>;
 class P { a: f32 = 1.; b: f32 = 2.; }
-@compute([4]) export function main(id: builtin<"global_invocation_id", vec3u>): void {
+@compute([4]) export function main(id: builtin<"global_invocation_id">): void {
   const p = new P(); p.a = w; p.b = xs[0];
   const copy = w;
   ${barrier}
