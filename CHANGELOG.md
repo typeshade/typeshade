@@ -670,6 +670,13 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **An override may be named `x`, `a` or like the parameter of an entry point on WebGL2** (#3192;
+  Rule 3.2). GLSL ES 3.00 takes an override as a `#define`, so an override named like a vector
+  component (`x`, `xy`), a parameter or a local of a helper of the compiler (`a`, `b`, `hi`), a
+  layout qualifier (`location`) or a parameter of the entry point rewrote that text, and the shader
+  did not compile, with no diagnostic. The GLSL now spells such an override `x_`. The host still
+  sets it by the name written, and WGSL does not change. Bundle (gzip): `typeshade/emit` 161,906 to
+  162,043, `typeshade/fuse` 154,543 to 154,700 and its split total 153,205 to 153,336.
 - **An emulated builtin of WebGL2 runs its argument once** (#3080; Rule 7.9). GLSL ES 3.00 has no
   `pack4x8unorm`, `pack4x8snorm`, `unpack4x8unorm`, `unpack4x8snorm` or `ldexp`, and the GLSL text
   wrote the argument of each one, and of `quantizeToF16` on a vector, several times. A call that

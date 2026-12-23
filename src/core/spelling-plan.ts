@@ -17,6 +17,7 @@ import type { ModuleDecl, ShaderType } from './ir/index.js';
 import { stageOf } from './ir/index.js';
 import { collectLocals } from './passes/opt/expr-utils.js';
 import { constantsReadBy } from './spelling-const-reads.js';
+import { rewritesGlslAsMacro } from './override-macro-names.js';
 import { sharedNames } from './spelling-shared-names.js';
 import { planUniformBlocks, type UniformBlockSpelling } from './spelling-uniform-blocks.js';
 import { clearOfEmulation, takesEmulationName } from './passes/gl-compute/emulation-prefix.js';
@@ -225,9 +226,16 @@ function planTarget(m: ModuleDecl, t: SpellTarget): TargetSpellings {
     (name) => shadowed(name) || otherModuleNames.has(name),
     unspell,
   );
+  const entryParams = new Set(
+    m.funcs.filter((f) => stageOf(f) !== undefined).flatMap((f) => f.params.map((p) => p.name)),
+  );
   const overrides = allocate(
     (m.overrides ?? []).map((o) => o.name),
-    (name) => shadowed(name) || besideValue.has(name) || (t === 'glsl' && takesEmulationName(name)),
+    (name) =>
+      shadowed(name) ||
+      besideValue.has(name) ||
+      (t === 'glsl' &&
+        (takesEmulationName(name) || rewritesGlslAsMacro(name) || entryParams.has(name))),
     unspell,
     t === 'glsl' ? clearOfEmulation : undefined,
   );
@@ -239,9 +247,6 @@ function planTarget(m: ModuleDecl, t: SpellTarget): TargetSpellings {
   // Members: fields of the structs the host does not name, and entry-point parameters. An entry
   // parameter that WGSL predeclares hides the name in its entry, so it takes a fresh spelling. A
   // field that shares its name with such a parameter is spelled the same (one table, Q3).
-  const entryParams = new Set(
-    m.funcs.filter((f) => stageOf(f) !== undefined).flatMap((f) => f.params.map((p) => p.name)),
-  );
   const memberNames = [
     ...nonHostStructs.flatMap((s) => s.fields.map((f) => f.name)),
     ...entryParams,

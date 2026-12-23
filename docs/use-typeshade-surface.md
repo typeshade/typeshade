@@ -2445,6 +2445,11 @@ included: an override called `uv` beside a `@location(0) uv` varying emitted `#d
 above `in vec2 uv;`, which ANGLE reads as `in vec2 0.85;`. The collision is refused at the
 declaration; the WGSL was always fine, which is exactly why nothing caught it.
 
+An override named like text that the compiler writes itself is accepted: a vector component (`x`,
+`xy`), a parameter of a helper of the GLSL (`a` beside an integer `/`), or a parameter of an entry
+point. The GLSL spells the override `x_`, and the host still sets it by the name written, `x`
+(Rule 3.2; `emittedGlsl` of the manifest's `overrides`).
+
 **A layer and a mip level are whole numbers of 0 or more.** A fractional or negative one is
 refused rather than emitted: WGSL rejects it and GLSL ES 3.00 silently rounds, so the two
 targets would disagree about the same source. That is the rule the EDSL raises `SD0015` for.
