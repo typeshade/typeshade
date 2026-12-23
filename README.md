@@ -370,7 +370,7 @@ The documentation is at [typeshade.dev](https://typeshade.dev/), in English and 
 - [Hardware notes](docs/hardware-notes.md), what the downstream labs observed on real GPUs, with the labs' record ids, for a later backend or runtime decision to cite
 - [The compiler owns performance](docs/compiler-owns-performance.md), a design note on reductions, compaction, device variants and `enable`, with the decisions it leaves open; not a rule
 
-The site is [typeshade/typeshade.github.io](https://github.com/typeshade/typeshade.github.io). It is the primary place to learn the language; this repository is the source of the compiler and authoring surface.
+The site is [typeshade.dev](https://typeshade.dev/), and its source is in [typeshade/web](https://github.com/typeshade/web). The site is the primary place to learn the language; this repository is the source of the compiler and authoring surface.
 
 ## Examples
 
