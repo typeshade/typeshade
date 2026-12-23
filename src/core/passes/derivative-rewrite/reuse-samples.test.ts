@@ -390,7 +390,7 @@ const VALUES: readonly (readonly [string, string, (p: Point) => number[]])[] = [
   [
     'the same name in two branches',
     SIBLINGS,
-    ([u, v, k]) => (k > 0.5 ? [0, v, 0, 1] : [0, 2 * v, 1, 1]),
+    ([, v, k]) => (k > 0.5 ? [0, v, 0, 1] : [0, 2 * v, 1, 1]),
   ],
   [
     'an input that is written before the sample',
