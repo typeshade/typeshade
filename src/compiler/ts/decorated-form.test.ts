@@ -26,7 +26,7 @@ const edited = (source: string): string[] => {
     .map((d) => `${d.severity} ${String(d.code)} ${d.message}`);
 };
 
-const MIGRATE = 'or run "tshc migrate" (change 0111).';
+const MIGRATE = 'or run "typeshade migrate" (change 0111).';
 const warns = (written: string, write: string): string =>
   `warning TS8028 "${written}" is the decorated form, which the next release refuses: ${write}, ${MIGRATE}`;
 
@@ -73,7 +73,7 @@ const WARNINGS = [
   warns('@builtin("vertex_index")', 'write "i: builtin<"vertex_index">"'),
   'error TS8028 "@diagnostic(…)" is not a decorator the compiler reads (Rule 6.7). Delete it: ' +
     'the compiler rewrites each implicit-LOD sample or derivative it can reach (Rule 8.5) and ' +
-    'reports each other one with TS8052 and the reason. "tshc migrate" deletes it.',
+    'reports each other one with TS8052 and the reason. "typeshade migrate" deletes it.',
   warns('@builtin("global_invocation_id")', 'write "gid: builtin<"global_invocation_id">"'),
 ];
 

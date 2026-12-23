@@ -244,7 +244,7 @@ written `!` is accepted and changes nothing (change 0130, D3).
 The decorated field (`@location(0) uv: vec2`, with `@interpolate`, `@invariant` or `@blend_src`
 beside it) needs a **class field**, since interfaces and type-literal members cannot carry
 TypeScript decorators. It stays accepted until the release after the migration release (change
-0111, D5); `tshc migrate` rewrites it to the type form. The other field decorators (`@align`,
+0111, D5); `typeshade migrate` rewrites it to the type form. The other field decorators (`@align`,
 `@size`, `@offset`, `@ignore`) are written on a class field and are refused, as below.
 
 ```ts
@@ -405,7 +405,7 @@ change 0130). The compiler and the editor refuse it with one `TS8028`, an error,
 called (Rule 6.7, change 0140):
 
 ```
-a stage is an attribute on the function declaration: write "@vertex export function vs(…)", or run "tshc migrate" (change 0130)
+a stage is an attribute on the function declaration: write "@vertex export function vs(…)", or run "typeshade migrate" (change 0130)
 ```
 
 - The text names the attribute that replaces the call. For `compute([8, 8], f)` it names
@@ -417,7 +417,7 @@ a stage is an attribute on the function declaration: write "@vertex export funct
   `The attribute takes no options: delete "diagnostic: [...]"` (changes 0131 and 0132).
 - A stage call that is no `const` at the top of the file or of a namespace gets the same code:
   a call in a function's body, in a `let`, in a list of constants, as a statement, or after
-  `export default`. Its text names the place of the declaration in place of `tshc migrate`.
+  `export default`. Its text names the place of the declaration in place of `typeshade migrate`.
 - `export default` on an entry is `TS8028` on `default` (Rule 8.1):
   `an entry takes its declaration's name; write "export function k"`.
 - Nothing else is said about a refused entry (Rule 12.4): the compiler still reads the call as
@@ -426,9 +426,9 @@ a stage is an attribute on the function declaration: write "@vertex export funct
   `fragment`, `compute` or `workgroup_size` is the file's (Rule 2.1). A call of it is not a
   stage call.
 
-`tshc migrate` rewrites each stage call to its attribute, and an `export default` entry to a
+`typeshade migrate` rewrites each stage call to its attribute, and an `export default` entry to a
 named one. A decorator on a parameter, `@builtin("vertex_index") i: u32`, is the decorated form
-of change 0111: it warns once (`TS8028`, §7), and `tshc migrate` rewrites it to the attribute
+of change 0111: it warns once (`TS8028`, §7), and `typeshade migrate` rewrites it to the attribute
 type.
 
 ### Entry inputs and outputs
@@ -448,8 +448,8 @@ of the type WGSL gives it: `vi: builtin<"vertex_index">` is a `u32`, and
 - A written type that WGSL fixes, `builtin<"vertex_index", u32>`, is the migration form. In the
   release that ships change 0135 it compiles, with a `TS8028` warning on the written type, in
   the compiler and in the editor:
-  `"vertex_index" has the type WGSL gives it, u32: write builtin<"vertex_index">, or run "tshc migrate".`
-  The release after it refuses the written type. `tshc migrate` deletes it, and moves an option
+  `"vertex_index" has the type WGSL gives it, u32: write builtin<"vertex_index">, or run "typeshade migrate".`
+  The release after it refuses the written type. `typeshade migrate` deletes it, and moves an option
   to the second argument.
 - A written type that is not WGSL's stays `TS8003`:
   `Builtin "vertex_index" is "u32"; this declares it "f32".`
@@ -709,15 +709,15 @@ Do not start Execution Graph or class methods before 2–4 are green. (Class met
 | an attribute where the place does not apply it: `@location`, `@builtin`, `@interpolate` or `@invariant` on a class, `@location` or `@builtin` on a function, a stage on a field or a parameter, `@blend_src` on a parameter | `TS8028`, naming what it marks: `"@location" does not apply to a class: it marks an entry's input or output. Remove it.` Each was dropped with no word |
 | `@builtin`, `@location`, `@interpolate`, `@invariant` or `@blend_src` on a parameter of a function that is not an entry: a helper, a local function, a method, a constructor | `TS8028`, `"@location" does not apply to a parameter of a function that is not an entry: it marks an entry's input or output. Remove it.` Tint refuses the WGSL it was (`'@location' is not valid for non-entry point function parameters`) |
 | builtin parameter on an incompatible stage | stage mismatch |
-| a written type that WGSL fixes on a built-in value: `builtin<"vertex_index", u32>`, `builtin<"position", vec4, { invariant: true }>` | a `TS8028` warning, once, on the written type, in the compiler and in the editor (Rule 6.6, change 0135, the migration release): `"vertex_index" has the type WGSL gives it, u32: write builtin<"vertex_index">, or run "tshc migrate".` The release after it refuses the written type. A written type that is not WGSL's keeps `TS8003` alone (§53) |
+| a written type that WGSL fixes on a built-in value: `builtin<"vertex_index", u32>`, `builtin<"position", vec4, { invariant: true }>` | a `TS8028` warning, once, on the written type, in the compiler and in the editor (Rule 6.6, change 0135, the migration release): `"vertex_index" has the type WGSL gives it, u32: write builtin<"vertex_index">, or run "typeshade migrate".` The release after it refuses the written type. A written type that is not WGSL's keeps `TS8003` alone (§53) |
 | `builtin<"clip_distances">`, with no type | `TS8003`, in the compiler and in the editor, which shows it alone: `Builtin "clip_distances" has no single type: write builtin<"clip_distances", array<f32, N>> with N from 1 to 8.` (§3) |
 | a fragment input that writes no location, a field or a bare parameter, whose name no vertex result has, or to which two give different locations | `TS8010`: `"FsIn.n" has no location and the vertex results give "n" none: write location<n, T> on it.`; `… give "n" 1 in "A" and 0 in "C": …` (§3) |
 | a fragment entry with two user-defined (location) inputs of one name at two locations | `TS8010`: `"x" names inputs of "fs" at locations 1 and 0: a value between stages is linked by its name, so a fragment entry has one location input of a name. Rename all but one of them.` (§3) |
 | a field with no location that two places of its struct would give two numbers | `TS8010`: `"S.a" has no location and its uses give it 1 as an input of "v1" and 0 as an input of "v2": write location<n, T> on it.` (§3) |
 | a user-defined input of a compute entry: a bare parameter, or a field of its struct, with a `location<…>` or with no attribute | `TS8029`: `"x" is a user-defined input of a compute entry, which has no user IO: a compute shader reads its work from resources and the builtin<…> invocation ids.`; with a location, `"x" is at a location<…> on a compute entry, …`. A bare parameter with no attribute compiled before, to WGSL that Tint refuses (§3) |
 | `@compute` method on a class | an entry is declared at the top level, not on a class (Rule 8.1) |
-| `@diagnostic(…)` anywhere: on a function, a field, a parameter or a declaration | `TS8028`, an error, in the compiler and in the editor: `"@diagnostic(…)" is not a decorator the compiler reads (Rule 6.7). Delete it: the compiler rewrites each implicit-LOD sample or derivative it can reach (Rule 8.5) and reports each other one with TS8052 and the reason. "tshc migrate" deletes it.` Change 0132 removed the filter, with no warning release (§54) |
-| a stage call of change 0111, `vertex(f)`, `fragment(f)`, `compute([…], f)` or `workgroup_size([…], f)`, and so an entry written as a `const`, an arrow function or a function expression through one, wherever it is written | `TS8028`, an error, once, on the name called, in the compiler and in the editor (Rule 6.7, changes 0130 and 0140): `a stage is an attribute on the function declaration: write "@vertex export function vs(…)", or run "tshc migrate" (change 0130)`. The text names the attribute with its size, and an option written after the function to delete. Nothing else is said about the refused entry. A declaration of the file under one of the four names is the file's, and a call of it is not refused (§3) |
+| `@diagnostic(…)` anywhere: on a function, a field, a parameter or a declaration | `TS8028`, an error, in the compiler and in the editor: `"@diagnostic(…)" is not a decorator the compiler reads (Rule 6.7). Delete it: the compiler rewrites each implicit-LOD sample or derivative it can reach (Rule 8.5) and reports each other one with TS8052 and the reason. "typeshade migrate" deletes it.` Change 0132 removed the filter, with no warning release (§54) |
+| a stage call of change 0111, `vertex(f)`, `fragment(f)`, `compute([…], f)` or `workgroup_size([…], f)`, and so an entry written as a `const`, an arrow function or a function expression through one, wherever it is written | `TS8028`, an error, once, on the name called, in the compiler and in the editor (Rule 6.7, changes 0130 and 0140): `a stage is an attribute on the function declaration: write "@vertex export function vs(…)", or run "typeshade migrate" (change 0130)`. The text names the attribute with its size, and an option written after the function to delete. Nothing else is said about the refused entry. A declaration of the file under one of the four names is the file's, and a call of it is not refused (§3) |
 | `export default` on an entry | `TS8028`, an error, on `default`, in the compiler and in the editor (Rule 8.1, change 0140): `an entry takes its declaration's name; write "export function k"` (§3) |
 | an argument or an empty argument list on `@vertex` or `@fragment`: `@vertex(1)`, `@fragment({ … })`, `@vertex()`, `@fragment()` | `TS8028`, an error, once, on the attribute, in the compiler and in the editor (Rule 8.1): `"@vertex" takes no argument: write "@vertex" and delete "(1)" (Rule 8.1).`, and for the empty list `… delete "()" (Rule 8.1).` (change 0130, amendment A1). The function is still read as the entry (§3). `@compute()` is accepted (Rule 8.7). A type argument, `@compute<f32>([8])`, is the row "a decorator that is not a name" above |
 | a second `@workgroup_size([n])` on one function | `TS8028`, an error, on the second attribute, and on each further one, in the compiler and in the editor (Rule 8.22; change 0130, amendment A1): `"@workgroup_size([16])" is a second "@workgroup_size" on "scale", after "@workgroup_size([8])": a function takes at most one "@workgroup_size([n])"; delete "@workgroup_size([16])" (Rule 8.22).` The first one sets the size (§3, §65) |
@@ -1547,8 +1547,8 @@ non-constant amount, the compound forms, and an exported function's result), als
 binding, `?:`, `select`, a function's result (a generic one's included), a module `let`,
 arithmetic, a compound assignment and a plain assignment (`a = 3000000000 | 0`), is refused
 with a verified edit: `u32(3000000000|0)`, `i32(…)` where the value flows to an `i32` or into
-`f32()`, or the declaration of an assignment's target or a constant with its type. Where no form
-compiles and the refusal is the module's only one, the sentence names none. This holds over the truncation above. With `let c = (3000000000|0); let d = c;`, `return d / 7;` in a `u32` result is refused with the edit `u32(d)`, and `u32(d / 7)` with the edit `i32(d)`. An `i32` result or annotation, `f32()` and an operand of another operator (`d / 7 + vi`) keep the refusal of a `/` over integers by inference (the owner's decision of 2026-11-17, Amendment A8). A comparison over such a quotient (`d / 7 > 5`) is refused with the edit `i32(d)`, also beside a peer that states no type or an `f32`. `7 / d < f` is refused with no edit. The edit for `d / 7 + vi` is `u32(i32(d) / 7)`. A refusal whose quotient reaches `u32()` or an index through arithmetic (`u32(d / 7 / 1)`, `xs[d / 1000000000]`) names no edit (Amendment A8). A position that states an integer type refuses a `/` over a signed `i32` tree whose two readings differ, with the edit `i32(…)`. With `let a = 1 << 30; let b = a + a;`, `return i32(b / 7);` in an `i32` result is refused with the edit `i32(b)` (Amendment A8). A division, a remainder, a comparison or an equality between `b` and a typed `i32` is refused too: `b / ii`, `b % ii` and `b < ii`. A comparison of such a quotient beside a typed `i32` is refused (`b / 7 > ii`). Beside a peer that states no type or an `f32`, the comparison is refused too. `b / 7 > 5` is refused with the edit `i32(b)`. `b / 7 > f` is refused with no edit (Amendment A8). A typed `i32` position that such a tree reaches (`let b: i32 = a + a`, an argument of a parameter `x: i32`) still reads its wrapped value, an open deviation, #1380. The edit that `b /= 7` names, `let b: i32 = a + a`, gives -306783378, where TypeScript gives 306783378. A call `div(b, ii)` of a function whose parameters are typed `i32` compiles to the wrapped quotient. The result of `+ - * & | ^ << ~` beside a typed `u32` keeps the two readings, so `f32(a + vi)` with `let a = (0xF0000000|0)` is refused; a mask of low bits makes them agree, and `f32((a + vi) & 0xFF)` is 7. An integer that comes out of a tree, a bit operator over operands with no written type, keeps its wrapped `i32` bits and TypeScript's value through bindings, accumulators, `+ - * <<` and unary minus: `let a = 1 << 31; f32(a + a)` is refused with the edit `i32(a + a)`, unless a constant fold or a constant trip count proves the range, where the variable's stores, its initializer included, run at most 24 times in all. Such a tree is refused beside a typed `i32` too (`f32(h + h + ii)` with `let h = 1 << 30`), while an integer typed only by its peer (`let s = 0; s += ii`) keeps its WGSL arithmetic (Rule 1.3) (the owner's decisions of 2026-11-16 to 2026-11-18, Amendments A7 and A8). A function with no
+`f32()`, or the conversion of the stored tree for an assignment's target or a constant (`a = u32(3000000000 | 0)`, change 0202). Where no form
+compiles and the refusal is the module's only one, the sentence names none. This holds over the truncation above. With `let c = (3000000000|0); let d = c;`, `return d / 7;` in a `u32` result is refused with the edit `u32(d)`, and `u32(d / 7)` with the edit `i32(d)`. An `i32` result or annotation, `f32()` and an operand of another operator (`d / 7 + vi`) keep the refusal of a `/` over integers by inference (the owner's decision of 2026-11-17, Amendment A8). A comparison over such a quotient (`d / 7 > 5`) is refused with the edit `i32(d)`, also beside a peer that states no type or an `f32`. `7 / d < f` is refused with no edit. The edit for `d / 7 + vi` is `u32(i32(d) / 7)`. A refusal whose quotient reaches `u32()` or an index through arithmetic (`u32(d / 7 / 1)`, `xs[d / 1000000000]`) names no edit (Amendment A8). A position that states an integer type refuses a `/` over a signed `i32` tree whose two readings differ, with the edit `i32(…)`. With `let a = 1 << 30; let b = a + a;`, `return i32(b / 7);` in an `i32` result is refused with the edit `i32(b)` (Amendment A8). A division, a remainder, a comparison or an equality between `b` and a typed `i32` is refused too: `b / ii`, `b % ii` and `b < ii`. A comparison of such a quotient beside a typed `i32` is refused (`b / 7 > ii`). Beside a peer that states no type or an `f32`, the comparison is refused too. `b / 7 > 5` and `b / 7 > f` are refused with no edit (Amendment A8, decision (c); #1446). A typed `i32` position that such a tree reaches (`let b: i32 = a + a`, an argument of a parameter `x: i32`) is refused with the edit `i32(…)`, as every written integer type above is (change 0202). The result of `+ - * & | ^ << ~` beside a typed `u32` keeps the two readings, so `f32(a + vi)` with `let a = (0xF0000000|0)` is refused; a mask of low bits makes them agree, and `f32((a + vi) & 0xFF)` is 7. An integer that comes out of a tree, a bit operator over operands with no written type, keeps its wrapped `i32` bits and TypeScript's value through bindings, accumulators, `+ - * <<` and unary minus: `let a = 1 << 31; f32(a + a)` is refused with the edit `i32(a + a)`, unless a constant fold or a constant trip count proves the range, where the variable's stores, its initializer included, run at most 24 times in all. A `&`, `|` or `^` beside a typed `i32` operand has TypeScript's value where the tree's bits are congruent to it modulo 2^32, and is accepted. Such a tree is refused beside a typed `i32` too (`f32(h + h + ii)` with `let h = 1 << 30`), while an integer typed only by its peer (`let s = 0; s += ii`) keeps its WGSL arithmetic (Rule 1.3) (the owner's decisions of 2026-11-16 to 2026-11-18, Amendments A7 and A8). A function with no
 written result that returns a bit tree gives a result that is an integer by its bit operator,
 and so does a module `const K = 1 | 2`. An exported constant whose own file refuses its quotient keeps the
 `f32` its importers read (Amendment A5); any other exported constant is read as it is. Only a type
@@ -1569,7 +1569,14 @@ The sentence states the two readings as numbers only where no variable it involv
 verified edit `f32(K)` (E3). Every edit a refusal names, a `>>`'s and a value form's too, is verified: it compiles with the module's other edits, and the edited program gives TypeScript's value (an edit under `abs` over a nested conversion still does not, an open deviation, #1388). So `f32(abs(h + h))` with `let h = 1 << 30` names no edit, and `abs` over an `i32` the compiler proves to be the `i32` minimum is refused with no edit; `abs` of a run-time `i32` keeps WGSL's rule (the owner's decisions of 2026-11-18). A refusal that names no edit offers no wrap that the structure shows would not choose the
 division, and says "Declare the type of the division's operands to choose it." (the owner's
 decision of 2026-11-13).
-An annotation ends the origin (the owner's decisions of 2026-11-12). A compound assignment's
+A written integer type that such a tree or a value that carries its two readings reaches (an annotation, a written result type, a typed parameter, a component of an integer vector constructor, a component of an integer vector reached by a store or a compound assignment, a field or an array element whose type is written, reached by a store, an object-literal property, an array-literal element or an array argument, a type assertion `as`, an argument of an atomic builtin, and the stored result of an assignment or a compound assignment to a variable of a written type) holds the bits read as that type; where that differs from TypeScript's value, or the compiler cannot prove that it agrees, the position must be refused with the verified edit `u32(…)` at a `u32` and `i32(…)` at an `i32`, and where the two agree the written type ends the origin (change 0202, OD-13). Each such position gets its own refusal. A refusal over a `Math` call whose argument differs between the two readings names no edit, since the edited program does not give TypeScript's value. A call through a function value or a method is such a position too. A consumer of a value with two readings that differ, or that the compiler cannot prove agree, is refused unless it carries the value to a node the walk follows, makes the two readings one (`u32(…)`, `i32(…)`, a proven `| 0` or mask, or a typed peer or element type at which the two agree) or discards it; a consumer that no rule names is refused
+(change 0202, Amendment 4). A conversion makes two readings one only where they are congruent modulo 2^32, proven or
+by structure (Rule 5.1): a `+`, `-`, `<<` or bit operator, a `*` within 2^53, `?:`, `select`, a
+function of the 32 bits, a stored value that is itself congruent and a value from a store the
+compiler cannot read keep it, and `/`, `%`, a
+comparison, a float and every other builtin do not, so `u32()` and `i32()` refuse a value
+built from them over operands that are not equal integers, as they refuse `firstLeadingBit` or `extractBits` over arguments that do not
+agree at their types. A compound assignment's
 right side is an operand: `g *= (5 | 0) / 2` is refused as `g = g * ((5 | 0) / 2)` is.
 
 A conversion written on an operand, also inside
@@ -8268,14 +8275,14 @@ version had it (§7):
 ```
 "@diagnostic(…)" is not a decorator the compiler reads (Rule 6.7). Delete it: the compiler
 rewrites each implicit-LOD sample or derivative it can reach (Rule 8.5) and reports each other
-one with TS8052 and the reason. "tshc migrate" deletes it.
+one with TS8052 and the reason. "typeshade migrate" deletes it.
 ```
 
 A `{ diagnostic: [...] }` option was written on a stage call, which is itself refused since
 change 0140 (§3). The refusal of the call names the option too:
 `The attribute takes no options: delete "diagnostic: [...]"`.
 
-`tshc migrate` deletes a `@diagnostic(…)` decorator and a stage call's `diagnostic` option. The
+`typeshade migrate` deletes a `@diagnostic(…)` decorator and a stage call's `diagnostic` option. The
 front end emits no `diagnostic(...)` directive, and `CompileTsSourceResult` has no
 `directives` member. `ModuleDecl.diagnostics` stays for a module the IR builder assembles
 (`typeshade/core/ir`), which no `"use typeshade"` form reaches.
@@ -8917,7 +8924,8 @@ const h = height([0.5, 0.5], k); // an f32: a number
 const n = normal([0.5, 0.5], k); // a vec3: a readonly tuple of three numbers
 ```
 
-**The setup.** With the published or built package installed, run `npx tshc init` in an existing Vite project (change 0085).
+**The setup.** With the published or built packages installed (`npm install -D typeshade @typeshade/cli`), run `npx typeshade init` in an existing Vite project (change 0085).
+It adds `typeshade` and `@typeshade/cli` to `devDependencies`, each where it is missing (change 0204).
 The command creates or merges the plugin configuration, host-view settings, shader project and synchronization scripts.
 It prints each changed file. Unrelated settings, script commands and JSONC comments are retained.
 A repeated successful invocation changes no file. Conflicts are refused before the first write.
@@ -8925,8 +8933,10 @@ A repeated successful invocation changes no file. Conflicts are refused before t
 A GitHub source archive instead points the CLI and exports at TypeScript inside `node_modules`.
 Node refuses that installation with `ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING`.
 Run its CLI with `bun node_modules/typeshade/src/cli/bin.ts init`, or replace `init` with `check src` or `sync src`.
+Bun starts the compiler on the TypeScript wasm build, so first install `@typescript/typescript-wasip1-wasm` at the version of `typescript` ([README](../README.md#getting-started)).
 The archive also lacks the generated `dist/shade.d.ts` that `typeshade/shade` names.
 Initialization supplies neither a compiler build nor that declaration, and its generated scripts do not change the runtime.
+Until `@typeshade/cli` is on npm, remove it from `devDependencies` after `init`, or the next install fails, and run each generated script through `bun node_modules/typeshade/src/cli/bin.ts`.
 Use a tarball with compiled JavaScript entry points and generated declarations for the Node/Vite setup below.
 Building `dist/` alone does not redirect the source package's manifest.
 For a source installation, check shaders through Bun's CLI; ordinary `tsc` cannot resolve its missing ambient declaration.
@@ -8938,10 +8948,10 @@ It selects the standard app project among Vite's project references. Use `--proj
 The selected host project must support `noEmit: true` and `allowImportingTsExtensions: true`.
 Conflicting explicit or inherited values must be resolved before initialization.
 
-Install scripts synchronize host views. Typecheck and build scripts synchronize them, then run `tshc check`, before their original commands.
+Install scripts synchronize host views. Typecheck and build scripts synchronize them, then run `typeshade check`, before their original commands.
 Generated hooks use `--allow-empty`, so a project works before its first shader exists.
-Without that explicit flag, `tshc check` and `tshc sync` still refuse a tree with no shader file.
-The shader project supplies ambient types. Validation uses the compiler and language service through `tshc check`;
+Without that explicit flag, `typeshade check` and `typeshade sync` still refuse a tree with no shader file.
+The shader project supplies ambient types. Validation uses the compiler and language service through `typeshade check`;
 it does not claim that ordinary `tsc` accepts a shader file whole: its entry forms are plain TypeScript (change 0111), but its vector arithmetic is an operator TypeScript does not overload.
 Importing the runtime or loading the Vite plugin does not initialize configuration files.
 
@@ -8974,7 +8984,7 @@ This makes fusion identities portable; source spans and other metadata can still
 
 ```jsonc
 // package.json
-"scripts": { "prepare": "tshc sync" }
+"scripts": { "prepare": "typeshade sync" }
 ```
 
 ```
@@ -9037,7 +9047,7 @@ and `vitest --typecheck` resolve `./terrain.shade.ts` to it. Vite ignores `modul
 bundle reads the source, through the plugin:
 
 ```ts
-// Generated by typeshade from terrain.shade.ts. Do not edit; `tshc sync` rewrites it.
+// Generated by typeshade from terrain.shade.ts. Do not edit; `typeshade sync` rewrites it.
 
 import type { f32, vec2, vec3, vec4 } from "typeshade/runtime/internal";
 export declare const EPS: f32;
@@ -9154,10 +9164,10 @@ The view writes a sentence for these exports and no others (change 0184):
 
 The plugin rewrites a view when its module changes, in `vite dev` and in `vite build`. On a clean
 checkout `tsc` often runs before Vite (create-vite's `build` script is `tsc && vite build`), so
-`tshc sync` writes every view first; `tshc sync --check` fails on one that is missing or
+`typeshade sync` writes every view first; `typeshade sync --check` fails on one that is missing or
 stale. A change to a comment alone makes the view stale. The views are generated files, and
 git-ignored. When a view is missing or stale and a symbolic link stands at its path, no view is
-written. The plugin fails the build and `tshc sync` exits 1, each with an error that names the
+written. The plugin fails the build and `typeshade sync` exits 1, each with an error that names the
 link. The file that the link names keeps its text.
 
 **The default export is the program.** A module's host import has one more export than the module
@@ -11310,8 +11320,8 @@ other call adds nothing until that file is fixed. A warning stays where it is wr
 is not covered yet (#1212): a file that holds a struct and the fragment entry that takes it, and
 no vertex entry, reports the same sentence on its own for another reason, so the error stands in
 that file and not in the file the compile starts from.
-The Vite plugin (§64) and `tshc sync` read from disk, and find a package from the module's own
-directory up. `tshc check` checks a shader module a checked file imports too, a package's
+The Vite plugin (§64) and `typeshade sync` read from disk, and find a package from the module's own
+directory up. `typeshade check` checks a shader module a checked file imports too, a package's
 included, once, under its own path. The language service reads an import as its TypeScript half
 does, from an open document or the host's `readDocument`, which it asks for `package.json` as
 well, and shows a mistake in an imported file on that file, as `tsc` does. A host that serves
@@ -12480,7 +12490,7 @@ caller's object with no mark. Delete "@inout".` For a number, a `bool`, a vector
 `"@inout" was removed (change 0142): a number, a bool, a vector and a matrix are values. Return
 the value, and write [a, b] = f(a, b) for more than one.` The type forms `inout<T>` and `out<T>`
 are `TS8028` with the removal sentence (§7). The compiler lowers a refused object parameter as
-one with no qualifier. `tshc migrate` deletes the qualifier from an object parameter and
+one with no qualifier. `typeshade migrate` deletes the qualifier from an object parameter and
 reports a value parameter, which the author writes again by hand.
 
 **The rules that went with them.** The value reading of an array parameter with no
