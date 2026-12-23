@@ -29,6 +29,7 @@ function unrollInnerLoopsFirst(body: readonly Stmt[], scope: FnScope): readonly 
         undefined,
         scope.consts,
         scope.taken,
+        scope.writes,
       );
       if (copies !== undefined) {
         out.push(...copies);

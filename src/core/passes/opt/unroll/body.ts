@@ -1,5 +1,6 @@
 import type { Stmt } from '../../../ir/index.js';
 import { eachStmtExpr } from '../../../ir/visit.js';
+import type { FnWrites } from '../../effects.js';
 import { collectLocals, collectMutatedRoots, eachExpr } from '../expr-utils.js';
 
 function hasBreakOrContinueOfThisLoop(body: readonly Stmt[]): boolean {
@@ -16,10 +17,14 @@ function hasBreakOrContinueOfThisLoop(body: readonly Stmt[]): boolean {
   return false;
 }
 
-export function copiesCanReplaceTheLoop(body: readonly Stmt[], counter: string): boolean {
+export function copiesCanReplaceTheLoop(
+  body: readonly Stmt[],
+  counter: string,
+  writes: FnWrites | undefined,
+): boolean {
   const redefined = new Set<string>();
   collectLocals(body, redefined);
-  collectMutatedRoots(body, redefined);
+  collectMutatedRoots(body, redefined, writes);
   if (redefined.has(counter)) return false;
   const alwaysLeavesInTheFirstIteration = body.some((s) => s.s === 'return' || s.s === 'discard');
   if (alwaysLeavesInTheFirstIteration) return false;

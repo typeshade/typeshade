@@ -112,7 +112,7 @@ function reuseInFunction(
     };
     for (const s of inner.body) mapStmtValue(s, gather);
     if (candidates.size === 0 || candidates.size * b.seq.length > 8) return undefined;
-    const expanded = tryUnroll(inner, counter, 192, undefined, undefined, taken);
+    const expanded = tryUnroll(inner, counter, 192, undefined, undefined, taken, writes);
     if (!expanded) return undefined;
     const cached = new Map<string, Expr>(),
       preheader: Stmt[] = [];

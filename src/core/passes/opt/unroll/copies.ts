@@ -1,4 +1,5 @@
 import type { Expr, Stmt } from '../../../ir/index.js';
+import type { FnWrites } from '../../effects.js';
 import { collectLocals } from '../expr-utils.js';
 import { mapExpr, mapStmt } from '../ir-transform.js';
 import { copiesCanReplaceTheLoop, exprNodeCount } from './body.js';
@@ -79,10 +80,11 @@ export function tryUnroll(
   maxTrip = MAX_TRIP,
   consts: IntConsts = NO_CONSTS,
   reserved: Set<string> = new Set(),
+  writes?: FnWrites,
 ): Stmt[] | undefined {
   const loop = analyzeLoop(s, maxTrip, consts);
   if (loop === undefined) return undefined;
-  if (!copiesCanReplaceTheLoop(s.body, loop.name)) return undefined;
+  if (!copiesCanReplaceTheLoop(s.body, loop.name, writes)) return undefined;
   const oneCopyGrowsNothing = loop.seq.length <= 1;
   if (!oneCopyGrowsNothing && loop.seq.length * exprNodeCount(s.body) > maxNodes) return undefined;
 

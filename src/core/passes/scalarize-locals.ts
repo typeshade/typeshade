@@ -92,7 +92,7 @@ export function scalarizeLocals(
     };
     for (const b of s.body) scan(b);
     if (!writesArray) return [s];
-    const expanded = tryUnroll(s, counter, 256, 16, undefined, taken);
+    const expanded = tryUnroll(s, counter, 256, 16, undefined, taken, fnWrites(m));
     if (!expanded) return [s];
     const locals = new Set<string>();
     collectLocals(expanded, locals);

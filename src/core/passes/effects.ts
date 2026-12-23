@@ -30,6 +30,8 @@ const memo = new WeakMap<ModuleDecl, FnWrites>();
 
 const paramsOf = new WeakMap<FnWrites, ReadonlyMap<string, FuncDecl['params']>>();
 
+const sharedOf = new WeakMap<FnWrites, readonly string[]>();
+
 const targetRoot = (e: Expr): Expr =>
   e.op === 'index' || e.op === 'member' ? targetRoot(e.base) : e;
 
@@ -245,6 +247,10 @@ export function fnWrites(m: ModuleDecl): FnWrites {
   }
   memo.set(m, writes);
   paramsOf.set(writes, new Map(m.funcs.map((f) => [f.name, f.params])));
+  sharedOf.set(writes, [
+    ...m.bindings.filter((b) => b.access === 'read_write').map((b) => b.name),
+    ...(m.vars ?? []).filter((v) => v.space === 'workgroup').map((v) => v.name),
+  ]);
   return writes;
 }
 
@@ -302,6 +308,10 @@ export function bodyHasEffectfulCall(body: readonly Stmt[], writes: FnWrites): b
   return found;
 }
 
+const synchronizes = (x: Expr & { op: 'call' }, writes: FnWrites): boolean =>
+  (x.declRef === undefined && SYNC_INTRINSICS.has(x.fn)) ||
+  writes.get(x.fn)?.has(SYNC_WRITE) === true;
+
 export function calleeWritesOf(s: Stmt, writes: FnWrites, out: Set<string>): void {
   eachStmtExpr(
     s,
@@ -309,6 +319,7 @@ export function calleeWritesOf(s: Stmt, writes: FnWrites, out: Set<string>): voi
       eachExpr(e, (x) => {
         if (x.op !== 'call') return;
         for (const name of callWrites(x, writes)) out.add(name);
+        if (synchronizes(x, writes)) for (const name of sharedOf.get(writes) ?? []) out.add(name);
       });
     },
     () => {},
