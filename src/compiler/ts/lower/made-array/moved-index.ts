@@ -19,12 +19,14 @@ export function indexMoves(funcs: readonly FuncDecl[]): (store: Store) => boolea
     if (writtenIn({ s: 'call', expr: idx }).size > 0) return true;
     const written = writtenIn(store);
     if (idx.op !== 'lit' && [...written].some(isCellArray)) return true;
+    const made = store.target.base;
+    const writesAnother = [...written].some((name) => !('name' in made) || made.name !== name);
+    const isMoved = (name: string): boolean =>
+      written.has(name) || (writesAnother && isCellArray(name));
     let moves = false;
     eachExpr(idx, (x) => {
-      if (x.op === 'varref' || x.op === 'param' || x.op === 'externref')
-        moves ||= written.has(x.name);
-      if (x.op === 'call')
-        for (const name of fnReads(m).get(x.fn) ?? []) moves ||= written.has(name);
+      if (x.op === 'varref' || x.op === 'param' || x.op === 'externref') moves ||= isMoved(x.name);
+      if (x.op === 'call') for (const name of fnReads(m).get(x.fn) ?? []) moves ||= isMoved(name);
     });
     return moves;
   };

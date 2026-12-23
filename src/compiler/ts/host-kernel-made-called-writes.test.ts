@@ -182,6 +182,22 @@ function wrap(h: () => u32): () => u32 { return () => h(); }
 ${wrapping('functionValueMovesLocal', 'k', 'k')}
 ${wrapping('functionValueMovesField', 'o.n', 'o.n')}
 ${wrapping('functionValueMovesReadLocal', 'read()', 'k')}
+export function functionValueReadsMovedLocal(n: u32): P[] {
+  const out = new Array(n).fill({ x: 1, y: 2 });
+  let k: u32 = 0;
+  const at = wrap(() => k);
+  const inc = (): u32 => { k += 1; return k; };
+  for (let i: u32 = 0; i < 2; i++) { out[at()] = { x: 5, y: inc() }; }
+  return out;
+}
+export function functionValueReadsMovedField(n: u32): P[] {
+  const out = new Array(n).fill({ x: 1, y: 2 });
+  const o: S = { n: 0 };
+  const at = wrap(() => o.n);
+  const inc = (): u32 => { o.n += 1; return o.n; };
+  for (let i: u32 = 0; i < 2; i++) { out[at()] = { x: 5, y: inc() }; }
+  return out;
+}
 export function methodMovesIndex(n: u32): P[] {
   const xs: array<u32, 3> = [1, 1, 1];
   const out = new Array(n).fill({ x: 1, y: 2 });
@@ -261,6 +277,8 @@ export function shared(n: u32): P[] {
     ['functionValueMovesLocal', [{ x: 5, y: 1 }, { x: 5, y: 2 }, same, same]],
     ['functionValueMovesField', [{ x: 5, y: 1 }, { x: 5, y: 2 }, same, same]],
     ['functionValueMovesReadLocal', [{ x: 5, y: 1 }, { x: 5, y: 2 }, same, same]],
+    ['functionValueReadsMovedLocal', [{ x: 5, y: 1 }, { x: 5, y: 2 }, same, same]],
+    ['functionValueReadsMovedField', [{ x: 5, y: 1 }, { x: 5, y: 2 }, same, same]],
     ['methodMovesIndex', [{ x: 3, y: 3 }, same, same, same]],
     ['valueMovesModuleVariable', [{ x: 5, y: 1 }, { x: 5, y: 2 }, same, same]],
   ] as const)('%s keeps each value, and shares the rest', async (name, want) => {
@@ -285,5 +303,27 @@ export function store(out: array<u32>, n: u32): void {
     await program.call['store']!(out, 0);
     program.dispose();
     expect([...out]).toEqual([1, 5, 1, 1]);
+  });
+});
+
+describe('a store whose index the only function value of the module reads', () => {
+  it('keeps its value where the stored value moves that index', async () => {
+    const source = `"use typeshade";
+export interface P { x: u32; y: u32 }
+function wrap(h: () => u32): () => u32 { return () => h(); }
+export function made(n: u32): P[] {
+  const out = new Array(n).fill({ x: 1, y: 2 });
+  let k: u32 = 0;
+  const at = wrap(() => k);
+  const inc = (): u32 => { k += 1; return k; };
+  out[at()] = { x: 5, y: inc() };
+  return out;
+}`;
+    takenByBoth(source);
+    const program = await load(source);
+    const made = await program.call['made']!(3);
+    program.dispose();
+    const same = { x: 1, y: 2 };
+    expect(made).toEqual([{ x: 5, y: 1 }, same, same]);
   });
 });
