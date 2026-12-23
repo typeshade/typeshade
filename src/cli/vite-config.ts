@@ -40,7 +40,7 @@ function nameOf(node: Expression): string | undefined {
 export function configureVite(file: string, text: string): string {
   const source = withSourceUnit(file, text, (unit) => {
     if (unit.syntaxErrors.length > 0)
-      throw new Error(`${file}: fix its syntax before running tshc init.`);
+      throw new Error(`${file}: fix its syntax before running typeshade init.`);
     return unit.sourceFile;
   });
   const names = new Set<string>();
@@ -70,7 +70,7 @@ export function configureVite(file: string, text: string): string {
   }
   const defaults = source.statements.filter(isExportAssignment);
   if (defaults.length !== 1 || defaults[0]!.isExportEquals)
-    throw new Error(`${file}: tshc init needs one static default Vite configuration.`);
+    throw new Error(`${file}: typeshade init needs one static default Vite configuration.`);
   let object = unwrapped(defaults[0]!.expression);
   if (
     isCallExpression(object) &&
@@ -80,13 +80,13 @@ export function configureVite(file: string, text: string): string {
     object = unwrapped(object.arguments[0]!);
   if (!isObjectLiteralExpression(object))
     throw new Error(
-      `${file}: use a static default object or defineConfig({ ... }) before running tshc init.`,
+      `${file}: use a static default object or defineConfig({ ... }) before running typeshade init.`,
     );
   const properties = new Map<string, PropertyAssignment>();
   for (const p of object.properties) {
     if (!isPropertyAssignment(p) || (!isIdentifier(p.name) && !isStringLiteral(p.name)))
       throw new Error(
-        `${file}: tshc init cannot verify spreads or computed configuration properties. Configure typeshade() manually.`,
+        `${file}: typeshade init cannot verify spreads or computed configuration properties. Configure typeshade() manually.`,
       );
     if (properties.has(p.name.text))
       throw new Error(`${file}: duplicate property ${JSON.stringify(p.name.text)}.`);
@@ -95,7 +95,7 @@ export function configureVite(file: string, text: string): string {
   const plugins = properties.get('plugins');
   const array = plugins ? unwrapped(plugins.initializer) : undefined;
   if (array && !isArrayLiteralExpression(array))
-    throw new Error(`${file}: plugins must be a literal array before running tshc init.`);
+    throw new Error(`${file}: plugins must be a literal array before running typeshade init.`);
   if (
     array &&
     isArrayLiteralExpression(array) &&
@@ -109,7 +109,7 @@ export function configureVite(file: string, text: string): string {
     return text;
   if (array && isArrayLiteralExpression(array) && array.elements.some(isSpreadElement))
     throw new Error(
-      `${file}: tshc init cannot verify a spread plugin list. Configure typeshade() manually.`,
+      `${file}: typeshade init cannot verify a spread plugin list. Configure typeshade() manually.`,
     );
   const needsImport = plugin === undefined;
   if (!plugin) {
