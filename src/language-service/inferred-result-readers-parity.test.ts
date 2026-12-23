@@ -207,10 +207,16 @@ export function t(vi: u32) { if (vi > 0) { return vi * 2; } return u32(300000000
     );
   });
 
-  it('the neighbour with a written `: u32` is read as written: both halves accept it', () => {
+  it('refuses a written `: u32` result over the tree, and takes the conversion', () => {
     agree(
       `"use typeshade";
 export function t(vi: u32): u32 { if (vi > 0) { return vi * 2; } return (3000000000|0); }
+`,
+      /so the "u32" written for the result of "t" does not say which value it means/,
+    );
+    agree(
+      `"use typeshade";
+export function t(vi: u32): u32 { if (vi > 0) { return vi * 2; } return u32(3000000000|0); }
 `,
       undefined,
     );

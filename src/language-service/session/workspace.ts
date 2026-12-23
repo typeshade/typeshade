@@ -1,4 +1,5 @@
 import type { ImportHooks } from '../../compiler/ts/link.js';
+import { writtenTarget } from '../../compiler/ts/link/plain/library.js';
 import { normalizeSourcePath, resolveSpecifierFile } from '../../compiler/ts/specifier.js';
 import { SHADE_DTS } from '../ambient.js';
 import type { TypeshadeLanguageServiceHost } from '../service/types.js';
@@ -56,7 +57,12 @@ export class Workspace {
     const key = `${fromUri}\0${specifier}`;
     if (!this.resolutions.has(key)) {
       const resolved = this.resolveImport(normalizeSourcePath(fromUri), specifier);
-      this.resolutions.set(key, resolved === undefined ? undefined : normalizeSourcePath(resolved));
+      this.resolutions.set(
+        key,
+        resolved === undefined
+          ? undefined
+          : writtenTarget(normalizeSourcePath(resolved), specifier, (uri) => this.textOf(uri)),
+      );
     }
     return this.resolutions.get(key);
   }

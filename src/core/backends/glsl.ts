@@ -221,7 +221,7 @@ export function emitGlslFragment(
   const o = withPortableLowering(m, opts);
   const a = assembleGlsl(
     glslEs300Backend.modulePreamble?.(m) ?? '',
-    lowerForGlsl(m, o),
+    lowerForGlsl(m, o, false),
     glslBindingNames(m),
     stage,
     o,

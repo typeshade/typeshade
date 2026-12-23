@@ -102,7 +102,7 @@ export function hostFace(source: string, options: HostFaceOptions): HostFace {
   const compiled = compiledForFace(source, options);
   if ('refused' in compiled) return compiled.refused;
   const { result: r, linked, hostName, sourceFile } = compiled;
-  const files = linked?.linked.files.map((f) => f.name) ?? [hostName];
+  const files = linked?.linked.readFiles ?? [hostName];
   if (r.diagnostics.some((d) => d.category === 'error')) {
     return { diagnostics: r.diagnostics, files };
   }

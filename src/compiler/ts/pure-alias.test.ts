@@ -210,7 +210,7 @@ describe('complete target inventory and validation', () => {
       const direct = compile(files[ALIAS]!, { ...options, fileName: ALIAS });
       const message =
         kind === 'non-shader'
-          ? '"./new/k.shade.ts" is not a shader module: it does not begin with "use typeshade". A shader module imports only another shader module.'
+          ? '"./new/k.shade.ts" is a plain TypeScript file, and re-exporting from one in a shader module is not supported yet. Import the names you use, and export constants of them.'
           : 'Cannot find the shader module "./new/k.shade.ts" (looked for "/project/new/k.shade.ts").';
       expect(
         direct.diagnostics.map((d) => [d.code, d.fileName, d.message, d.line, d.character]),

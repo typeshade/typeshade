@@ -109,6 +109,7 @@
     "bake:libm": "node --experimental-transform-types --disable-warning=ExperimentalWarning --import ./scripts/node/register.mjs scripts/bake-libm.ts",
     "bake:coredef": "bun scripts/bake-coredef-textures.ts",
     "bake:wgsl-names": "bun scripts/bake-wgsl-names.ts",
+    "check:wgsl-anchors": "bun scripts/check-wgsl-anchors.ts",
     "bake:webgl-extensions": "bun scripts/bake-webgl-extensions.ts",
     "bake:capability-coverage": "node --experimental-transform-types --disable-warning=ExperimentalWarning --import ./scripts/node/register.mjs scripts/bake-capability-coverage.ts",
     "manifest:publish": "bun scripts/publish-manifest.ts",

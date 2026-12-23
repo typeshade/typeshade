@@ -555,10 +555,7 @@ export const scale = workgroup_size([128], function scale(xs: array<f32>): void 
   it('the attribute keeps its signature, and a function of the file named vertex keeps its own', () => {
     expect(
       signatures(`"use typeshade";\n@compute([8]) export function main(): void {}\n`, '@compute('),
-    ).toEqual([
-      'compute(workgroupSize: readonly number[]): (target: Function, context?: unknown) => void',
-      'compute(target: Function, context?: unknown): void',
-    ]);
+    ).toEqual(['@compute(workgroupSize)']);
     expect(
       signatures(
         `"use typeshade";
