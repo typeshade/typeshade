@@ -1,7 +1,7 @@
 ---
 id: '0214'
 title: A constant at the top of a file and a static field hold a function as a constant inside a function does
-status: draft
+status: accepted
 rules:
   - '6.3'
   - '8.13'
@@ -27,13 +27,13 @@ downstream:
 
 **Document control**
 
-| Field                         | Record                                                                                                                                                                                                                                                              |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Change proposal `0214`, `status: draft`. The front matter is the identity and lifecycle authority.                                                                                                                                                                  |
-| Date and attribution          | Drafted 2026-12-23 UTC by a Claude agent. On that day the owner answered "네" to the question whether to write a proposal that allows `const g: F = (a) => a * 2.` at the top of a file. That answer asks for this text. It does not approve it.                    |
-| Applicability / Effectivity   | The front end: `src/compiler/ts/lower/local-functions.ts`, `src/compiler/ts/module-const.ts`, `src/compiler/ts/function-values/` and the editor, which reads the same front end. All targets: WGSL, GLSL ES 3.00 and the CPU tiers. No release version is assigned. |
-| Review baseline               | `main` at `30e068e60e03771ef2674a1a00caa182333e033d`. Each measurement below ran at that commit, on both halves (`src/testing/both-halves.ts`) and on both CPU tiers.                                                                                               |
-| Review and revision authority | The pull request that holds this file. Git records the revisions. The owner's answer and the merge record the decision.                                                                                                                                             |
+| Field                         | Record                                                                                                                                                                                                                                                                                                  |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Identity and status           | Change proposal `0214`, `status: accepted`. The front matter is the identity and lifecycle authority.                                                                                                                                                                                                   |
+| Date and attribution          | Drafted 2026-12-23 UTC by a Claude agent. On that day the owner answered "네" to the question whether to write a proposal that allows `const g: F = (a) => a * 2.` at the top of a file. That answer asked for this text. The owner's second answer of that day approved it (Approval and plan record). |
+| Applicability / Effectivity   | The front end: `src/compiler/ts/lower/local-functions.ts`, `src/compiler/ts/module-const.ts`, `src/compiler/ts/function-values/` and the editor, which reads the same front end. All targets: WGSL, GLSL ES 3.00 and the CPU tiers. No release version is assigned.                                     |
+| Review baseline               | `main` at `30e068e60e03771ef2674a1a00caa182333e033d`. Each measurement below ran at that commit, on both halves (`src/testing/both-halves.ts`) and on both CPU tiers.                                                                                                                                   |
+| Review and revision authority | The pull request that holds this file. Git records the revisions. The owner's answer and the merge record the decision.                                                                                                                                                                                 |
 
 ## What changes
 
@@ -197,8 +197,15 @@ at the top of a file, a false `TS8022` and a `TS8035`.
 
 ### Approval and plan record
 
-This record does not yet apply. Acceptance will require the owner's answer and an independent
-review.
+On 2026-12-23 the orchestrating session showed the owner the example before and after, the four
+parts, what stays the same, the open work and the risk. It asked whether to approve this scope and
+to start the implementation in a new session after the merge. The owner answered: "네".
+
+- Approved scope: P1 to P4, at the text of commit `f6b1dd27`. The commit that records this approval
+  changes the status and this record only.
+- Responsibility: one implementing session works, and the orchestrating session reviews and merges.
+- Milestone: none is assigned. The expected cost of the implementing session is 8 to 15 US dollars,
+  from the 9.3 dollars of change 0162, part 2g.
 
 ### Configuration and validation record
 
