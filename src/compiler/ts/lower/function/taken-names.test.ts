@@ -192,6 +192,18 @@ describe('the name the compiler gives a local function is one that nothing else 
     }
   });
 
+  it('says nothing more of a variable that holds a call of a static method, beside a held function', () => {
+    bothRefuse(
+      program(
+        'let s = P.m(x);\ns += 1.;\nreturn s;',
+        'class P { static m(y: f32): f32 { return y; } v: f32 = 0.; }\n' +
+          'const P_m = (f: (p: f32) => f32, y: f32): f32 => f(y);',
+      ),
+      'TS8023',
+      '"P_m" is both a function of this module and the emitted name of the local "P_m"; rename one of them.',
+    );
+  });
+
   it('gives no author the generated name to call', () => {
     bothRefuse(
       program(`${G}return g(x) + h_g(x);`),

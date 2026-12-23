@@ -1,3 +1,5 @@
+import type { Node } from 'typescript/ast';
+
 interface Names {
   has(name: string): boolean;
 }
@@ -23,3 +25,8 @@ export function freeName(base: string, isTaken: (name: string) => boolean): stri
 export const sharedNameSentence = (emitted: string, local: string): string =>
   `"${emitted}" is both a function of this module and the emitted name of the local "${local}"; ` +
   `rename one of them.`;
+
+export const nodeNamed = (
+  emitted: string,
+  declared: readonly { readonly stub: Named; readonly node?: Node | undefined }[],
+): Node | undefined => declared.find((d) => d.stub.name === emitted)?.node;

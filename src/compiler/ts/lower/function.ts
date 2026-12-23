@@ -175,7 +175,7 @@ import {
   collectReturns,
   twoResultTypesText,
 } from './function/return-checks.js';
-import { freeName, sharedNameSentence, takenNames } from './function/taken-names.js';
+import { freeName, nodeNamed, sharedNameSentence, takenNames } from './function/taken-names.js';
 import { arrayLengthParameters, typeArgumentsFor } from './function/type-arguments.js';
 import { settleMadeArray } from './made-array/settle.js';
 import { InstanceSaid } from './function/instance-said.js';
@@ -346,8 +346,8 @@ export function lowerSourceFunctions(
         const text = sharedNameSentence(fn.stub.name, fn.localName);
         pushDiag(said, sourceFile, fn.decl, text, TS_CODES.DUPLICATE_SYMBOL);
         if ([fn.takesFunctions, fns.fnParams.get(fn.stub.name)].every((at) => !at?.size)) continue;
-        const first = generics.get(fn.stub.name)?.node ?? localTemplates.get(fn.stub.name)?.fn.decl;
-        const other = first ?? ready.find((r) => r.stub.name === fn.stub.name)?.node;
+        const written = [...ready, ...classFns, ...[...localTemplates.values()].map((t) => t.fn)];
+        const other = generics.get(fn.stub.name)?.node ?? nodeNamed(fn.stub.name, written);
         if (other !== undefined) markRefused(sourceFile, other);
         for (const table of [callees, fns.generics]) table.delete(fn.stub.name);
         refused.add(fn.stub.name);

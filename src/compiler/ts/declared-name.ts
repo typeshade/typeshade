@@ -13,10 +13,12 @@ import type {
   Statement,
 } from 'typescript/ast';
 import {
+  isArrowFunction,
   isBindingElement,
   isClassDeclaration,
   isEnumDeclaration,
   isFunctionDeclaration,
+  isFunctionExpression,
   isIdentifier,
   isInterfaceDeclaration,
   isModuleBlock,
@@ -195,9 +197,16 @@ export function declaredNameAt(site: Node, name: string): string | undefined {
   return found === undefined ? undefined : emittedNameOf(found, name);
 }
 
+function holdsAValue(decl: Node): boolean {
+  if (!isVariableDeclaration(decl)) return isBindingElement(decl);
+  const { initializer } = decl;
+  return (
+    initializer === undefined ||
+    !(isArrowFunction(initializer) || isFunctionExpression(initializer))
+  );
+}
+
 export function declaredVariableAt(site: Node, name: string): string | undefined {
   const found = declarationAt(site, name);
-  return found !== undefined && (isVariableDeclaration(found) || isBindingElement(found))
-    ? emittedNameOf(found, name)
-    : undefined;
+  return found !== undefined && holdsAValue(found) ? emittedNameOf(found, name) : undefined;
 }

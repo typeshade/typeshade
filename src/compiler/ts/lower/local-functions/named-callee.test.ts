@@ -48,6 +48,23 @@ const FORMS: readonly Form[] = [
     `namespace N { export function g(y: f32): f32 { return 13.; } }\nconst N_g: f32 = 53.;\n${TAKES}`,
     'const N_g: (y: f32) => f32 = k; return ap(N_g, 41.) + N.g(1.) * 100.;',
   ],
+  [
+    'a function of its namespace by the name of a held function, beside a module value of its emitted name',
+    45,
+    `namespace N { export const g = (y: number): f32 => f32(y); export function f(): f32 { return ap(g) + g(1.); } }
+function ap(f: (p: f32) => f32): f32 { return f(41.); }
+let N_g: f32 = 2.;
+`,
+    'N_g = 3.; return N.f() + N_g;',
+  ],
+  [
+    'map by the name of a held function of the namespace, beside such a value',
+    6,
+    `namespace N { export const g = (y: f32): f32 => y; export function f(x: f32): f32 { const xs: array<f32, 2> = [x, 1.]; const q: (y: f32) => f32 = g; return xs.map(g)[0] * q(1.); } }
+const N_g: f32 = 1.;
+`,
+    'return N.f(x) + N_g;',
+  ],
 ];
 
 describe('a variable that holds a function, not the function of the file that it hides', () => {
