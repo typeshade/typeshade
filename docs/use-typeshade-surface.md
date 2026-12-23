@@ -889,7 +889,7 @@ carries. Beyond the set that was already there (`sin` … `clamp`, `mix`, `smoot
 | `a ** b` | WGSL's `pow(a, b)`, the one spelling of it (change 0112). Both operands must have one type; splat a scalar exponent |
 | `reflect(i, n)`, `refract(i, n, eta)`, `faceForward(n, i, nref)` | the geometry three; `faceforward` in GLSL. `eta` is a scalar |
 | `transpose(m)`, `determinant(m)` | on a `mat4`; `determinant` is an `f32` |
-| `ldexp(x, e)` | `x · 2ᵉ`; `e` is an `i32`, or an integer vector of `x`'s shape. A bare literal `e` is an `i32`. GLSL ES 3.00 has no `ldexp`, so it is `x * intBitsToFloat(((e >> 1) + 127) << 23) * intBitsToFloat(((e - (e >> 1)) + 127) << 23)` there, the scale built in two halves so that every legal exponent, -149 to 128, agrees with WGSL (§38) |
+| `ldexp(x, e)` | `x · 2ᵉ`; `e` is an `i32`, or an integer vector of `x`'s shape. A bare literal `e` is an `i32`. GLSL ES 3.00 has no `ldexp`, so a helper computes `x * intBitsToFloat(((e >> 1) + 127) << 23) * intBitsToFloat(((e - (e >> 1)) + 127) << 23)` there, the scale built in two halves so that every legal exponent, -149 to 128, agrees with WGSL (§38) |
 | `countOneBits(x)`, `reverseBits(x)` | on a `u32` or `i32` or a vector of them; the `_popcnt` / `_brev` helpers in GLSL (see below) |
 | `countLeadingZeros(x)`, `countTrailingZeros(x)` | 32 for zero; the `_clz` / `_ctz` helpers in GLSL |
 | `firstLeadingBit(x)`, `firstTrailingBit(x)` | the result keeps `x`'s type (all ones for "none": `0xffffffff` on a `u32`, `-1` on an `i32`); the `_msb` / `_lsb` helpers in GLSL |
@@ -6314,7 +6314,7 @@ correctly rounded operations, the same room WGSL leaves `fma`; `mod` is spelled
 `target` row is the case where the two can part on an input WGSL settles. The four packs are
 there for the same tie, reached two ways: `pack2x16unorm` and `pack2x16snorm` are native GLSL
 builtins defined with `round()`, whose exact half goes in an implementation-chosen direction,
-while `pack4x8unorm` and `pack4x8snorm` have no GLSL form at all and are hand-inlined as
+while `pack4x8unorm` and `pack4x8snorm` have no GLSL form at all, and a helper function computes
 `floor(0.5 + x)` — the rule WGSL itself states — against a driver measured to round that same
 half to even. `quantizeToF16` is a `packHalf2x16` round trip on GLSL and parts on a binary16
 half, on a magnitude past the largest finite binary16 and on one below the smallest normal.
@@ -6873,16 +6873,18 @@ beside them:
 
 | Written | WGSL | GLSL ES 3.00 |
 | --- | --- | --- |
-| `pack4x8unorm(v)`, `pack4x8snorm(v)` | the builtin | hand-inlined (ES 3.10 has the builtin, ES 3.00 does not) |
-| `unpack4x8unorm(u)`, `unpack4x8snorm(u)` | the builtin | hand-inlined |
+| `pack4x8unorm(v)`, `pack4x8snorm(v)` | the builtin | a helper function (ES 3.10 has the builtin, ES 3.00 does not) |
+| `unpack4x8unorm(u)`, `unpack4x8snorm(u)` | the builtin | a helper function |
 | `pack2x16float/unorm/snorm(v)` | the builtin | `packHalf2x16` / `packUnorm2x16` / `packSnorm2x16` |
 | `unpack2x16float/unorm/snorm(u)` | the builtin | `unpackHalf2x16` / `unpackUnorm2x16` / `unpackSnorm2x16` |
 | `bitcast<u32>(x)`, `bitcast<f32>(x)` | `bitcast<T>(x)` | `floatBitsToUint` / `uintBitsToFloat` |
 | `bitcast<vec2u/vec3u/vec4u>(v)`, `bitcast<vec2/vec3/vec4>(v)` | `bitcast<vecN<T>>(v)` | `floatBitsToUint` / `uintBitsToFloat` on the vector |
-| `quantizeToF16(x)` | the builtin | `unpackHalf2x16(packHalf2x16(...))`, two components at a time |
+| `quantizeToF16(x)` | the builtin | `unpackHalf2x16(packHalf2x16(...))`, one round trip for each component, in a helper function for a vector |
 
 A pack takes exactly the vector its name says and yields a `u32`; an unpack takes a `u32` and
-yields the vector. There is one overload each, and a wrong shape says so:
+yields the vector. A helper function takes the value, so the argument runs one time. The
+initializer of a module constant or variable calls no helper in GLSL, which allows none there.
+There is one overload each, and a wrong shape says so:
 `pack4x8unorm takes a vec4; got vec2. WGSL gives it one overload, and GLSL ES 3.00
 the same.` The bit pattern of an unpack may be written as
 a bare number — `unpack2x16unorm(65536)` — because an integer literal is retargeted in every
@@ -6927,7 +6929,7 @@ divergences rather than one: at an exact half the GLSL round trip rounds to near
 WGSL driver moved; above the largest finite binary16 WGSL gives an infinity and the GLSL round
 trip a NaN; below the smallest normal one the driver flushed to zero and the GLSL round trip
 kept the subnormal. Both 4×8 packs are `target` rows too — writing WGSL's own `floor(0.5 + x)`
-into the GLSL inline does not make the two agree, because the WGSL driver rounded the same tie
+into the GLSL helper does not make the two agree, because the WGSL driver rounded the same tie
 to even.
 
 ### The constructors
@@ -7297,8 +7299,8 @@ matching overload for 'operator + (u32, i32)'".
 
 ### Not supported yet on the WebGL2 tier, and not an extension
 
-The GLSL backend has no lowering for the eight packed-byte builtins yet (Rule 10.3). It inlines
-`pack4x8unorm` by hand (§44), and these eight have no such lowering. So a module that uses one
+The GLSL backend has no lowering for the eight packed-byte builtins yet (Rule 10.3). It writes
+a helper for `pack4x8unorm` (§44), and these eight have no such lowering. So a module that uses one
 derives the `packed4x8Dot` capability and fails closed on that target. The WGSL half still emits,
 and the GLSL half is absent with the capability named, the same shape the storage-texture rows
 use. `examples/gallery/packed-bytes/packed-bytes.shade.ts` is registered `renderable: false` until the lowering

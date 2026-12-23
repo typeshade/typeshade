@@ -24,7 +24,7 @@
   "src/core/fuse-record.ts": 583,
   "src/core/host-kernel.ts": 2350,
   "src/core/host-values.ts": 438,
-  "src/core/intrinsics.ts": 1275,
+  "src/core/intrinsics.ts": 1126,
   "src/core/ir/builder.ts": 1686,
   "src/core/ir/node.ts": 2490,
   "src/core/ir/nodes.ts": 550,

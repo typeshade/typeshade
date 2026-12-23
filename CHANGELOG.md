@@ -669,6 +669,15 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **An emulated builtin of WebGL2 runs its argument once** (#3080; Rule 7.9). GLSL ES 3.00 has no
+  `pack4x8unorm`, `pack4x8snorm`, `unpack4x8unorm`, `unpack4x8snorm` or `ldexp`, and the GLSL text
+  wrote the argument of each one, and of `quantizeToF16` on a vector, several times. A call that
+  stayed in the argument ran again each time, and a texture read was repeated, up to four times. Each one is now
+  a call of a helper function that takes the value. The values are the same, and WGSL does not
+  change. The initializer of a module constant or variable keeps the inline text, because GLSL ES
+  3.00 allows no function of the program there. Bundle (gzip): `typeshade/emit` 161,308 to
+  161,906, `typeshade/fuse` 154,129 to 154,543 and its split total 152,856 to 153,205;
+  `EAGER_SLACK_BYTES` 8289 to 8293.
 - **A kernel function that writes a struct or fixed-size array parameter is refused** (#2814; OD-5, change 0142, stage 2). The call copies such an object and does not write it back, so the write was lost with no diagnostic. It is now `TS8018` at each write, in the compiler and in the editor. Before: `export function k(p: array<f32>, c: Cell): void { …; c.v = 5.; }` compiled, and after `await k(p, { v: 0 })` the host's object still held 0. After: `Cannot write through parameter "c" of a kernel function: the host's object is not written back after the call yet (change 0142, stage 2). Write into an array<T> parameter, or return a new value.` A function that returned the written parameter, `c.v = 5.; return c;`, gave the written value in its result and is refused too: build a new object and return it. So is a function that used the parameter as scratch space: `c.v = 5.; for (let i: u32 = 0; i < p.length; i++) { p[i] = c.v; }` gave `[5, 5, 5]`, and a local holds that value now. Reads and writes to an `array<T>` parameter are unchanged, and so is a write after `c = new Cell()` where that assignment always runs first.
 - **A write to a caller's object is no longer lost with no diagnostic in more forms** (#2814; OD-5, Rules 8.8 and 8.25, change 0142, stage 2). They hold for a kernel function, for a function that an entry calls and for a host call.
   - An assignment of the whole parameter that does not always run before the write, `if (b) { c = new Cell(); } c.v = 5.;`, made every write of the function a write to a copy. It is now `TS8099`: `"c" is assigned another object here, and a later write may still reach the object it named until now. A name that names one object on one path and another object on another is not supported yet (change 0142, stage 2). Declare a local for the other object.` `c = new Cell()` before every write stays accepted, also in a loop that always runs, `while (true) { c = new Cell(); break; }`, and in a local function that is called before the write.
