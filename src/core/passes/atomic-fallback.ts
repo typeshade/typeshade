@@ -46,13 +46,13 @@ export function atomicFallback(m: ModuleDecl): AtomicFallbackResult {
     return { none: `the module declares "${taken}", a name the request log takes` };
   const rewritten = rewriteSites(m);
   if ('none' in rewritten) return rewritten;
-  const requests = requestsOf(rewritten.funcs);
-  const refused = refusalFor({ ...m, funcs: rewritten.funcs }, rewritten, requests);
+  const reachable = { ...m, funcs: rewritten.funcs };
+  const requests = requestsOf(reachable);
+  const refused = refusalFor(reachable, rewritten, requests);
   if (refused !== undefined) return { none: refused };
 
   const entries: Record<string, { resolve: string; perInvocation: number }> = {};
   const resolves = [];
-  const reachable = { ...m, funcs: rewritten.funcs };
   for (const f of rewritten.funcs) {
     if (stageOf(f) !== 'compute') continue;
     const reach = reachFrom(reachable, [f]);

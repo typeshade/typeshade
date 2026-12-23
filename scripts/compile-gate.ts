@@ -193,6 +193,11 @@ import { ON_WEBGL2, PROGRAM_CASES } from './compute-case.js';
 import type { EntryReport } from './entry-calls-page.js';
 import { colours, differences, expectedFrame, FRAMES, type FrameName } from './render-case.js';
 import { samplerPairFailures } from './sampler-pair-cases.js';
+import {
+  KERNEL_COLLECTION_CLOSURES,
+  kernelClosureModule,
+  kernelCollectionClosureModule,
+} from './kernel-closure-cases.js';
 import { kernelLengthFailures } from './kernel-length-cases.js';
 import { bareUniformFailures } from './bare-uniform-cases.js';
 import {
@@ -231,6 +236,7 @@ import { gateBrowserSettings, verifyGateGpu } from './gate-browser.js';
 import { RECURSION_SOURCE } from './compile-gate-recursion.js';
 import { TEMPORARY_NAME_SOURCES } from './compile-gate-temporary-names.js';
 import { HELPER_NAME_SOURCES } from './compile-gate-helper-names.js';
+import { WRITTEN_COUNTER_SOURCES } from './compile-gate-written-counter.js';
 import { mutantCorpus, mutantJobs, mutantVerdicts, type MutantInfo } from './mutant-arm.js';
 import {
   CLASS_D_FORMS,
@@ -242,6 +248,10 @@ import {
 } from '../src/testing/const-bind-sources.js';
 import { compactJobs } from './compile-gate-compact.js';
 import { rhiConformanceBundle, rhiConformanceVerdicts } from './rhi-conformance-arm.js';
+import { hostCanvasBundle, hostCanvasVerdicts } from './host-canvas-arm.js';
+import type { HostCanvasReport } from './host-canvas-cases.js';
+import { hostLimitsBundle, hostLimitsVerdicts } from './host-limits-arm.js';
+import type { HostLimitsReport } from './host-limits-cases.js';
 import type { RhiConformanceReport } from './rhi-conformance-page.js';
 import {
   sharedLayoutInPage,
@@ -582,7 +592,10 @@ export function pushLocalName(a: array<f32>, out: array<f32>): void {
   for (let i: u32 = 0; i < a.length; i++) { let _p = a[i] * 2.; if (_p > 4.) { out.push(_p); } }
 }
 `;
-const KERNEL_NAMES_WGSL_ONLY: ReadonlySet<string> = new Set(['pushLocalName']);
+const KERNEL_NAMES_WGSL_ONLY: ReadonlySet<string> = new Set([
+  'pushLocalName',
+  ...KERNEL_COLLECTION_CLOSURES,
+]);
 
 /** The WGSL of each function of {@link KERNEL_NAMES_SOURCE}, and the WebGL2 program of its loop
  *  for each function but those of `KERNEL_NAMES_WGSL_ONLY`. */
@@ -592,15 +605,20 @@ function kernelNamesJobs(): Job[] {
     throw new Error(
       `compile-gate: the kernel-names source does not compile: ${r.diagnostics[0]!.message}`,
     );
-  return proveKernels(r.module).map((proof): Job => {
-    const f = r.module.funcs.find((x) => x.name === proof.fn)!;
-    const plan = lowerKernel(f, r.module, proof);
-    const gl = lowerKernelGl(f, r.module, proof);
+  return kernelTextJobs('kernel-names', r.module);
+}
+
+/** The WGSL and the WebGL2 program of each kernel function of `m`, under `<group>/<function>`. */
+function kernelTextJobs(group: string, m: ModuleDecl): Job[] {
+  return proveKernels(m).map((proof): Job => {
+    const f = m.funcs.find((x) => x.name === proof.fn)!;
+    const plan = lowerKernel(f, m, proof);
+    const gl = lowerKernelGl(f, m, proof);
     const wgslOnly = KERNEL_NAMES_WGSL_ONLY.has(proof.fn);
     if ('noGpu' in plan || ('noWebgl2' in gl && !wgslOnly))
-      throw new Error(`compile-gate: kernel-names/${proof.fn} has no GPU or WebGL2 text`);
+      throw new Error(`compile-gate: ${group}/${proof.fn} has no GPU or WebGL2 text`);
     return {
-      id: `kernel-names/${proof.fn}`,
+      id: `${group}/${proof.fn}`,
       wgsl: emitModule(plan.module),
       glsl:
         'noWebgl2' in gl
@@ -1464,6 +1482,14 @@ const TEMPORARY_NAME_EXAMPLES = TEMPORARY_NAME_SOURCES.map(({ id, source }) => {
 /** The programs where an authored name has the spelling of a helper the compiler adds (#2141,
  *  Rule 3.2), judged as examples are. */
 const HELPER_NAME_EXAMPLES = HELPER_NAME_SOURCES.map(({ id, source }) => {
+  const c = compile(source);
+  const errors = c.diagnostics.filter((d) => d.category === 'error');
+  if (errors.length > 0) throw new Error(`${id} does not compile: ${errors[0]!.message}`);
+  return { id, module: c.module, renderable: true };
+});
+
+/** The programs whose loop counter a call takes by reference (#2692), judged as examples are. */
+const WRITTEN_COUNTER_EXAMPLES = WRITTEN_COUNTER_SOURCES.map(({ id, source }) => {
   const c = compile(source);
   const errors = c.diagnostics.filter((d) => d.category === 'error');
   if (errors.length > 0) throw new Error(`${id} does not compile: ${errors[0]!.message}`);
@@ -2500,6 +2526,7 @@ function readableJobs(): Job[] {
     ...SHADOWED_CALL_EXAMPLES,
     ...TEMPORARY_NAME_EXAMPLES,
     ...HELPER_NAME_EXAMPLES,
+    ...WRITTEN_COUNTER_EXAMPLES,
     ...CONST_CALL_EXAMPLES,
     ...CONST_BIND_EXAMPLES,
     ...ENTRY_IO_EXAMPLES,
@@ -2524,6 +2551,8 @@ function readableJobs(): Job[] {
       kernelJobs(),
       deviceRangeJobs(),
       kernelNamesJobs(),
+      kernelTextJobs('kernel-closures', kernelClosureModule()),
+      kernelTextJobs('kernel-closures', kernelCollectionClosureModule()),
       passProgramJobs(),
       glslLibraryJobs(),
       declaredNamesJobs(),
@@ -2554,12 +2583,24 @@ function wantedFeatures(): string[] {
 }
 
 /** A page on loopback — a secure context, so `navigator.gpu` exists. Serves one empty document. */
-function serve(entries: string, rhi: string): Promise<Server> {
+function serve(
+  entries: string,
+  rhi: string,
+  hostCanvas: string,
+  hostLimits: string,
+): Promise<Server> {
+  const scripts = new Map([
+    ['/entries.js', entries],
+    ['/rhi.js', rhi],
+    ['/host-canvas.js', hostCanvas],
+    ['/host-limits.js', hostLimits],
+  ]);
   return new Promise((resolveServer) => {
     const server = createServer((req, res) => {
-      if (req.url === '/entries.js' || req.url === '/rhi.js') {
+      const script = scripts.get(req.url ?? '');
+      if (script !== undefined) {
         res.setHeader('content-type', 'text/javascript; charset=utf-8');
-        res.end(req.url === '/rhi.js' ? rhi : entries);
+        res.end(script);
         return;
       }
       res.setHeader('content-type', 'text/html; charset=utf-8');
@@ -3975,7 +4016,12 @@ async function main(): Promise<number> {
   }
 
   const bundle = await entryBundle();
-  const server = await serve(bundle.js, await rhiConformanceBundle());
+  const server = await serve(
+    bundle.js,
+    await rhiConformanceBundle(),
+    await hostCanvasBundle(),
+    await hostLimitsBundle(),
+  );
   const port = (server.address() as AddressInfo).port;
   const browser = await chromium.launch(browserSettings.launch).catch((error: unknown) => {
     server.close();
@@ -3984,6 +4030,8 @@ async function main(): Promise<number> {
   let report: PageReport;
   let entryReport: EntryReport;
   let rhiReport: RhiConformanceReport;
+  let hostCanvasReport: HostCanvasReport;
+  let hostLimitsReport: HostLimitsReport;
   let graphReport: GraphVerdict[];
   let gpuGraphReport: GpuGraphVerdict[];
   let valueReport: { id: string; out: number[]; errors: string[] }[];
@@ -4055,6 +4103,16 @@ struct Out { @builtin(position) pos: vec4<f32> }
       (
         globalThis as unknown as { __runRhiConformance(): Promise<RhiConformanceReport> }
       ).__runRhiConformance(),
+    );
+    await page.addScriptTag({ url: '/host-canvas.js', type: 'module' });
+    await page.waitForFunction(() => '__runHostCanvas' in globalThis);
+    hostCanvasReport = await page.evaluate(() =>
+      (globalThis as unknown as { __runHostCanvas(): Promise<HostCanvasReport> }).__runHostCanvas(),
+    );
+    await page.addScriptTag({ url: '/host-limits.js', type: 'module' });
+    await page.waitForFunction(() => '__runHostLimits' in globalThis);
+    hostLimitsReport = await page.evaluate(() =>
+      (globalThis as unknown as { __runHostLimits(): Promise<HostLimitsReport> }).__runHostLimits(),
     );
   } catch (error) {
     primaryFailed = true;
@@ -4163,6 +4221,8 @@ struct Out { @builtin(position) pos: vec4<f32> }
   );
   failures += rhiConformanceVerdicts(rhiReport);
   failures += sharedLayoutVerdicts(sharedInput, sharedReport);
+  failures += hostCanvasVerdicts(hostCanvasReport);
+  failures += hostLimitsVerdicts(hostLimitsReport);
   const withGlsl = examplesOnly.filter((v) => v.glslErrors !== null).length;
   const withPipeline = examplesOnly.filter((v) => v.pipelineErrors !== null).length;
   console.log(

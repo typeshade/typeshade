@@ -13,8 +13,10 @@ import { checkRaised } from '../../core/check-message.js';
 import { ERROR_SLOT } from './error-slot.js';
 import type { PassTargets, RenderPass } from '../runtime.js';
 import type { RuntimeImpl } from '../runtime.js';
+import type { GlRuntimeImpl } from '../gl.js';
 import { CallBuffer, type ProgramImpl, type RenderPipeline } from '../program.js';
 import { slotOf } from '../../core/host-pack-binding.js';
+import { refuseLostContext } from '../../core/gl-lost-context.js';
 import type { FragmentEntry } from '../../core/fragment-entry.js';
 import { loadGlsl } from '../../core/gl-source.js';
 import type { Texture } from '../resources.js';
@@ -221,7 +223,7 @@ function programPainter(
           }
         })();
       }
-      if (d.tier === 'cpu') return done.then(() => undefined);
+      if (d.tier !== 'webgpu') return done.then(() => undefined);
       done.catch(() => undefined);
       return undefined;
     } finally {
@@ -249,19 +251,44 @@ export function webgpuPainter(device: object, ctx: GpuCanvasContext): Painter {
 const maxDrawBuffers = (gl: WebGL2RenderingContext): number =>
   gl.getParameter(gl.MAX_DRAW_BUFFERS) as number;
 
-export async function webgl2Painter(gl: object): Promise<Painter> {
+function webgl2PainterOn(gl: WebGL2RenderingContext, rt: GlRuntimeImpl): Painter {
   return programPainter(
-    { tier: 'webgl2', rt: await glRuntimeOf(gl) },
+    { tier: 'webgl2', rt },
     gl,
     'rgba8unorm',
     (e) =>
       e.gl === undefined
         ? (e.noGl ?? 'unknown')
-        : e.errors !== undefined && maxDrawBuffers(gl as WebGL2RenderingContext) < 2
+        : e.errors !== undefined && maxDrawBuffers(gl) < 2
           ? 'a run-time check needs a second draw buffer (change 0161)'
           : undefined,
     'WebGL2',
   );
+}
+
+export function webgl2Painter(gl: WebGL2RenderingContext): Painter {
+  let runtime: GlRuntimeImpl | undefined;
+  let painter: Painter | undefined;
+  const prepare: Painter['prepare'] = async (e, cpu) => {
+    const rt = await glRuntimeOf(gl, `${e.name}()`);
+    if (rt !== runtime) {
+      runtime = rt;
+      painter = webgl2PainterOn(gl, rt);
+    }
+    await painter!.prepare(e, cpu);
+  };
+  return {
+    tier: 'webgl2',
+    prepare,
+    async paint(e, cpu, f) {
+      try {
+        await prepare(e, cpu);
+        await painter!.paint(e, cpu, f);
+      } finally {
+        refuseLostContext(gl, `${e.name}()`);
+      }
+    },
+  };
 }
 
 export interface Ctx2d {

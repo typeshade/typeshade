@@ -2,6 +2,8 @@ import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../../ir/index.js';
 import { stageOf } from '../../ir/index.js';
 import { eachExpr, eachStmtExpr } from '../../ir/visit.js';
 import { u32T, voidT } from '../../ir/types.js';
+import { fnWrites } from '../effects.js';
+import { collectMutatedRoots } from '../opt/expr-utils.js';
 import { reachFrom } from '../stage-bindings.js';
 import {
   FALLBACK_NAMES,
@@ -158,7 +160,9 @@ export function rewriteSites(m: ModuleDecl): Rewritten | { readonly none: string
 
 const UNBOUNDED = -1;
 
-export function requestsOf(funcs: readonly FuncDecl[]): ReadonlyMap<string, number> {
+export function requestsOf(m: ModuleDecl): ReadonlyMap<string, number> {
+  const { funcs } = m;
+  const writes = fnWrites(m);
   const byName = new Map(funcs.map((f) => [f.name, f]));
   const memo = new Map<string, number>();
   const ofFn = (name: string): number => {
@@ -212,7 +216,10 @@ export function requestsOf(funcs: readonly FuncDecl[]): ReadonlyMap<string, numb
       case 'for': {
         const inner = sum(ofBody(s.body), sum(own(s), sum(ofStmt(s.init), ofStmt(s.update))));
         if (inner === 0) return 0;
-        const trips = s.counted?.trips;
+        const written = new Set<string>();
+        collectMutatedRoots(s.body, written, writes);
+        const trips =
+          s.counted === undefined || written.has(s.counted.name) ? undefined : s.counted.trips;
         return inner === UNBOUNDED || trips === undefined ? UNBOUNDED : inner * Math.max(0, trips);
       }
       default:
