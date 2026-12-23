@@ -7333,5 +7333,28 @@
     "feature": "hover",
     "at": "5:9 same",
     "cause": "a call of an author generic writes no `<…>` list when its type parameter is bound, here to the type parameter of the enclosing function (Rule 12.7)"
+  },
+  {
+    "source": "example/gallery/workgroup-override/workgroup-override.shade.ts",
+    "feature": "references",
+    "at": "2:6 WG_SIZE",
+    "cause": "the length `array<f32, WG_SIZE>` is a use of the override (change 0215), so it is found and renamed with it; 5.6.3 read a type name there and left it out"
+  },
+  {
+    "source": "example/gallery/workgroup-override/workgroup-override.shade.ts",
+    "feature": "referencesWithoutDeclaration",
+    "at": "2:6 WG_SIZE",
+    "cause": "the length `array<f32, WG_SIZE>` is a use of the override (change 0215), so it is found and renamed with it; 5.6.3 read a type name there and left it out"
+  },
+  {
+    "source": "example/gallery/workgroup-override/workgroup-override.shade.ts",
+    "feature": "rename",
+    "at": "2:6 WG_SIZE",
+    "cause": "the length `array<f32, WG_SIZE>` is a use of the override (change 0215), so it is found and renamed with it; 5.6.3 read a type name there and left it out"
+  },
+  {
+    "source": "example/gallery/workgroup-override/workgroup-override.shade.ts",
+    "feature": "semanticTokens",
+    "cause": "the length `array<f32, WG_SIZE>` names the override, a read-only variable (change 0215); 5.6.3 marked it as a type"
   }
 ]
