@@ -32,6 +32,8 @@ import { emitWgslKept } from './source-file/wgsl-lowered.js';
 import { reportMisplacedDirective } from './source-file/misplaced-directive.js';
 import { settleConstants } from './settle-constants.js';
 import { kernelLoopDiagnostics } from './kernel-loops.js';
+import { dropLostWritesOnError } from './lost-writes.js';
+import { entryDeclaration } from './source-file/entry-declaration.js';
 import { arrayLimitDiagnostics } from './array-limits/module-check.js';
 import { directiveStatementOf, USE_TYPESHADE } from './directive-statement.js';
 import { hasUseTypeshadeDirective } from './directive.js';
@@ -79,7 +81,7 @@ import { calleesAsWritten } from './source-file/callees-as-written.js';
 import type { CollectedStruct } from './struct-model.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { compileLinked } from './source-file/compile-linked.js';
-import { entryDeclaration, interstageDiagnostics } from './source-file/interstage.js';
+import { interstageDiagnostics } from './source-file/interstage.js';
 import { reportCrossDeclarationCollisions } from './source-file/collisions.js';
 export { reportCrossDeclarationCollisions } from './source-file/collisions.js';
 
@@ -192,6 +194,7 @@ function compileUnit(unit: SourceUnit, options: ProgramOptions): HostedCompile {
 function compileParsed(parsed: ParsedSource, options: ProgramOptions): HostedCompile {
   beginSourceRun(parsed.sourceFile, options);
   const compiled = withWrittenStructs(() => compileOneSource(parsed, options));
+  dropLostWritesOnError(compiled.result.diagnostics as TsCompilerDiagnostic[]);
   giveHostNames(compiled, parsed);
   endSourceRun(parsed.sourceFile, compiled.result);
   return { ...compiled, hostName: parsed.hostName, sourceFile: parsed.sourceFile };

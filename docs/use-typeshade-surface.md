@@ -1721,9 +1721,25 @@ with the edit that compiles, as above.
 `let`, read it as TypeScript's ToUint32 and ToInt32 do and wrap (change 0134 Amendment A9, issue
 #1353). With `let k = 5; k -= 8;`, `u32(k)` is 4294967293 and `i32(k)` is -3. The conversion
 truncates toward zero, then wraps modulo 2^32, on the `f32` value that the program computes.
-Arithmetic over such a value and written numbers (`u32(k * 2)`) is read the same way. An `f32`
-that the author typed or wrote as a float keeps the saturating conversion of the targets
-(`u32(f - 10.0)` with `f: f32` is 0).
+Arithmetic, a builtin or a conditional over such values and written numbers (`u32(k * 2)`) is read
+the same way. A written number may have a decimal point there: `u32(k + 0.5)` wraps.
+
+A name that takes its type from such a value is one too (change 0134 Amendment A13, issue #1510):
+
+- a copy, and a copy of a copy: `u32(j)` is 4294967293 after `let j = k`;
+- a destructured name: `let [a, b] = [5, 6]`, and a field pattern over such a field;
+- a list of such values, and its elements;
+- a name in a closure, and a field or a captured name of an object literal;
+- the result of a function with no written result, whose first `return` decides.
+
+The declaration decides this. A later store of an author's `f32` into `j` does not change it, as it
+does not for `k`. A local declared `number` states no GPU type, and `as`, `satisfies` and `!`
+convert nothing, so none of them changes the origin. Amendment A13 lists the forms that are not
+read this way yet, such as a parameter with no written type.
+
+An `f32` that the author typed, or declared with a written float, keeps the saturating conversion of
+the targets. An expression that takes its value from one keeps it too. `u32(f - 10.0)` with `f: f32` is 0, and
+`u32(j)` is 0 after `let j = k + f`, `let j: f32 = k` and `let j = 5.0; j -= 8`.
 `compile(source, { deprecations: true })` stays as the mechanism of Rule 13.10 and reports
 nothing until a window opens (`RELEASING.md` §7).
 
@@ -2156,12 +2172,14 @@ A call hands a function over by its name, a local one included, or as an arrow f
 function expression written in the call, or hands over any function value: one held in a
 variable, a field or an element, the result of a call, or a choice at run time (`c ? sq : cube`,
 change 0162). A function written and called where it is written, `(() => 1.)()`, and a method
-read as a value, `o.m`, are function values too. A function written in the call is a local function of the body
+read as a value, `o.m`, are function values too. A `const` inside a function that writes a function
+type, `const g: (x: f32) => f32 = (x) => x * 2.`, holds one, and its function takes its types from
+that type. A function written in the call is a local function of the body
 the call is in, so it reads and writes that body's variables as §14's local functions do, and the
 copy takes what it captures and passes it on: `total` above is written through a pointer from
 `shade_body`, by way of `times_shade_body`. It takes its parameters' types from the parameter's
 type, and its return type too, where it writes none; it may leave parameters off at the end, as
-TypeScript allows; and when the type returns `void`, an expression body runs as a statement, so
+TypeScript allows, and so may a function handed over by its name or held in a variable; and when the type returns `void`, an expression body runs as a statement, so
 `times(() => n += k)` adds. Inside the function that takes it, a parameter of function type is
 called, or handed on to another such parameter (`twice(f)` calling `apply(f, x)` makes
 `apply_…` for whatever `f` was).
@@ -3581,6 +3599,61 @@ value every call sees. In a shader each invocation has its own copy, and nothing
 writes to it reaches another. Memory the invocations of one workgroup share is `workgroup<T>`;
 memory every invocation shares is a `storage` binding.
 
+**A write that nothing keeps.** A variable that an entry reads, and that is written only in
+functions that no entry reaches, is a `TS8082` warning on each such write (Rule 12.3, OD-13): the
+host calls such a function by itself, so the value it writes is gone before an entry runs. The
+program still compiles, and the emit is the same. For `time` written in `setTime` and read in `fs`,
+it says `time is written in setTime, and no write of it reaches fs: a top-level let is per
+invocation, so a write in a host call or in another file's entry never reaches fs or a later call.
+Pass the value from the host instead: declare const time: uniform<f32>, and give it at the call.`
+A static field that code writes is such a variable too (§26). The warning does not apply to
+`workgroup<T>`, to a variable that no entry reads, or when an entry, or a function it calls, also
+writes the variable. A kernel function (§65) counts as an entry here. A module with an error
+reports no `TS8082`.
+
+A write does not warn when a function that no entry reaches, the writer or one of its callers,
+reaches both the write and a read of the variable: that host call observes the value. So
+`waveAt(v)` with `t = v; return wave();`, where `wave` reads `t`, is silent. A read inside the write
+statement itself (`time += v`, `t = t * 2.`, or in a function the statement calls, as in
+`t = v + wave()`) does not count, so a write whose only read is there still warns. A write through a
+call argument is the exception: another read of the variable in the statement counts, so
+`return fill(a) + a[0];` is silent. So does a read in a function that the statement calls, and a
+read that the called function makes through its parameter in another statement than the write, as
+in `x[0] = 5.; return x[0];`. A read of another element or field counts too, as in
+`this.x = 4.; return this.y;`. Giving the variable to a function that only writes it is no read, so
+`fill(a); fill(a);` warns twice. A function that the module does not hold, such as a generic
+function that nothing instantiates, counts in the same way: the check reads its source, and counts a
+name only when it resolves by scope to the variable or to a function of the file. A generic function
+inside another function counts only as part of that function. A method call whose
+receiver the source does not name, such as `o.bump()`, counts each method `bump` of the file's
+classes. A read of a property of
+such a receiver, such as `k.n` or a destructured `n`, counts each static field `n` of those classes.
+
+The check reads one file. It warns for a variable that the checked file declares, and it counts
+only that file's entries and kernels, so `compile()` of a file and the editor on it give the same
+warnings. It is silent in these cases:
+
+- the module has no entry, so a lib file is silent although an importer's entry reads its variable;
+- the only writer is a generic function or method that nothing instantiates;
+- only functions that are not entries read the variable;
+- the same entry writes the variable, even after its read;
+- an entry writes `a[0]` and the host writes `a[1]`, since the check does not tell elements apart;
+- a host function reads the variable before it writes it, since the check reads no order;
+- a caller reads it in a statement before the write, as in `setTime(time + v)`;
+- one arm of an `if` or `switch` writes and another reads, or the `if` condition reads it;
+- the variable is declared in another file.
+
+An error that only TypeScript reports, such as `TS2578`, does not remove `TS8082`. A write inside a
+closure names the closure as the writer, such as `w`.
+
+A lib file with its own entry warns for that entry although an importer's entry calls the writer:
+the write does not reach the lib's entry.
+
+To follow the remedy, also remove a host-called reader of the variable, such as `getTime`: a
+function that reaches a binding is not callable from the host (Rule 8.20). A uniform has no
+initializer, so the host supplies the initial value. A `bool` is given as `uniform<u32>`, so each
+read of `x` becomes `x != 0`.
+
 **What is refused.** A `let` with neither a type nor an initializer, a list without an array
 type, a resource type without `declare` (`let x: storage<array<f32>>` is a binding that lost
 its `declare`), a non-constant initializer, an initializer of another type, and a type the
@@ -4713,6 +4786,11 @@ A field that holds a function is also a function value (change 0162). Read as a 
 may be held in a variable, chosen with `?:`, stored, returned and handed to a parameter of function
 type, as §14 says of any function value. It holds its object, as a method value does (Rule 8.10).
 A call of a held value is a switch on its tag.
+
+The program may assign another function to such a field, `lens.curve = cube`, when the field
+writes its function type (`curve: (x: f32) => f32 = (x) => x * x`) and its function does not read
+`this` (change 0162). The field then stores a function value, and so does each field of that name
+in the classes above and below. Any other such assignment is refused (TS8018).
 
 ```ts
 "use typeshade";
@@ -8099,6 +8177,11 @@ recomputes, then derives:
    `textureSampleBias` multiplies both gradients by `exp2(clamp(bias, -16.0, 15.99))`. A
    `textureSampleCompare`, and a sample of a `texture_1d`, have no gradient form, so the whole
    call is recomputed at the hoist point and its value used inside.
+   A `const` or `let` on the way to the call, whose value the recomputation at the hoist point
+   holds as a statement of its own, reads that value instead when nothing assigns the variable or
+   an input of its value (#2334, #3009). This covers a value that is one sample, with or without a
+   swizzle. A value that joins a sample with something else samples again, and so does a
+   declaration inside an earlier `if` or loop that the recomputation repeats.
 5. A helper between the hoist point and the call is specialized: a copy takes the gradients as
    extra parameters, and the call site that needs them calls the copy. The original stays,
    for its other callers and for host code that calls an exported one.
@@ -8740,9 +8823,21 @@ TypeScript, and an array of objects follows rules 3 and 4 of §70.
 **An array built with a constant length (change 0114, S2).** Three of ECMAScript's
 constructors build an `array<T, N>` when the length `N` is a constant: an integer literal, a
 module constant or a constant of no fixed type (Rule 5.1). Arithmetic over those is a constant too:
-`new Array(A * B + 1).fill(0.)`, with `const A = 4` and `const B = 3`, is an `array<f32, 13>`. A
-class field with no written type takes an integer literal, or a module constant whose initializer
-is one.
+`new Array(A * B + 1).fill(0.)`, with `const A = 4` and `const B = 3`, is an `array<f32, 13>`.
+Each place takes these lengths:
+
+| Length                                                    | Local or `return` | Class field with no written type | `N` of a written `array<T, N>` |
+| --- | --- | --- | --- |
+| an integer literal, `4` | yes | yes | yes |
+| a constant, `A` or `const U: u32 = 12` | yes | yes | no |
+| a constant of a namespace, `LIMITS.a` | yes | yes | no |
+| arithmetic or bit operators over those, `U / 5` as a `u32` | yes | yes | no |
+| any other constant expression, `Math.max(A, B)` or `u32(4)` | yes | no: write the type | no |
+
+The class field column holds for `new Array(N).fill(v)` and `new Float32Array(N)`; a field takes no
+`Array.from` yet. It reads a constant whose own value is one of the first four rows. Each step of a
+field's length is a whole number that its type holds without wrapping, so `A / 8 * 2` needs a written
+type there. A length that is 0 or fractional is refused in each place.
 
 | Written                        | Its value       | What it holds                                                 |
 | ------------------------------ | --------------- | ------------------------------------------------------------- |

@@ -2,11 +2,22 @@ import type { ModuleDecl } from '../ir/index.js';
 import { inlineSmall } from './inline-small.js';
 import { specializeCalls } from './specialize-calls.js';
 
-let inlining = true;
+type Inliner = (m: ModuleDecl) => ModuleDecl;
+
+let inliner: Inliner = inlineSmall;
 
 export function setSmallInlining(on: boolean): void {
-  inlining = on;
+  inliner = on ? inlineSmall : (m) => m;
 }
 
-export const specializeAndInline = (m: ModuleDecl): ModuleDecl =>
-  inlining ? inlineSmall(specializeCalls(m)) : specializeCalls(m);
+export function withInliner<T>(other: Inliner, run: () => T): T {
+  const before = inliner;
+  inliner = other;
+  try {
+    return run();
+  } finally {
+    inliner = before;
+  }
+}
+
+export const specializeAndInline = (m: ModuleDecl): ModuleDecl => inliner(specializeCalls(m));

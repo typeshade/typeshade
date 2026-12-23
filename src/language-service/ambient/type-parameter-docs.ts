@@ -17,6 +17,11 @@ const STORAGE_TEXTURE: readonly TsDocNamed[] = [
 ];
 
 export const TYPE_PARAMETER_DOCS: Readonly<Record<string, readonly TsDocNamed[]>> = {
+  array: [
+    { name: 'T', text: 'The type of each element.' },
+    { name: 'N', text: 'The number of elements. A storage array can omit it.' },
+  ],
+  override: [{ name: 'T', text: 'The type of the constant that the pipeline sets.' }],
   mat2x2: MATRIX_COMPONENT,
   mat2: MATRIX_COMPONENT,
   mat3x3: MATRIX_COMPONENT,

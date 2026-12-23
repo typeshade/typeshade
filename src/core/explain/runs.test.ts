@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { costIn, explained, said } from '../../testing/explained.js';
+import { costIn, explained, mostRunFirst, said } from '../../testing/explained.js';
 import { TOO_LARGE } from './count.js';
 import { CALLS_ITSELF } from './runs.js';
 import { COUNTER_CHANGED, NOT_COUNTED, RECURSION } from './turns.js';
@@ -27,7 +27,7 @@ const loopsOf = (source: string, others?: Record<string, string>) =>
 
 const functionsOf = (source: string, others?: Record<string, string>) =>
   Object.fromEntries(
-    costIn(explained(source, others), 'wgsl').functions.map((f) => [
+    mostRunFirst(costIn(explained(source, others), 'wgsl').functions).map((f) => [
       f.decl.name,
       { most: said(f.atMostInOneRun), at: f.calledAt.map((p) => p.line) },
     ]),
@@ -134,7 +134,7 @@ function twice(f: (x: f32) => f32, x: f32): f32 { return f(x) + f(x + 1.); }`,
       ),
       'wgsl',
     );
-    const rows = cost.functions.map((f) => [
+    const rows = mostRunFirst(cost.functions).map((f) => [
       (f.decl.nameSpan ?? f.decl.span)!.line + 1,
       said(f.atMostInOneRun),
       f.calledAt.map((p) => p.line),
@@ -177,7 +177,10 @@ function twice(f: (x: f32) => f32, x: f32): f32 { return f(x) + f(x + 1.); }`,
       [[9], true, 12],
     ]);
     expect(
-      cost.functions.map((f) => [said(f.atMostInOneRun), f.calledAt.map((p) => p.line)]),
+      mostRunFirst(cost.functions).map((f) => [
+        said(f.atMostInOneRun),
+        f.calledAt.map((p) => p.line),
+      ]),
     ).toEqual([
       [12, [8]],
       [12, [9]],

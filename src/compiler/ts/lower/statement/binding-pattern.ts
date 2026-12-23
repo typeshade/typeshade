@@ -36,6 +36,10 @@ import { publicFieldNames } from '../expression-prop.js';
 import { pushDiag } from '../push-diag.js';
 import { unwrapParens } from './roots.js';
 import { defineLocal } from './define-local.js';
+import { markUntypedBinding } from '../../chosen-f32/declared.js';
+import { statesNoGpuType } from '../../chosen-f32/number-type.js';
+import { f32OriginOf, markChosenBinding } from '../../chosen-f32/origin.js';
+import { inferredFieldUp, untypedFieldRead } from '../../structs/untyped-field-read.js';
 import { buildsFreshValueOfPattern, writtenElement } from './pattern-element-source.js';
 import { becomesVarOnWrite } from './var-on-write.js';
 
@@ -97,6 +101,7 @@ export function lowerBindingPattern(
     const ir = scope.defineTemp('_d', value.type);
     out.push(withSpan({ s: 'let', name: ir, expr: value } as Stmt, sourceFile, spanNode));
     base = { op: 'varref', type: value.type, name: ir };
+    if (statesNoGpuType(decl.type)) markUntypedBinding(scope.resolveIr(ir), value, init, scope);
   }
   return lowerPatternInto(
     pattern,
@@ -282,6 +287,8 @@ function lowerPatternInto(
       carries,
     );
     if (!bound) return false;
+    if (statesNoGpuType(decl.type) && f32OriginOf(read, scope) === 'chosen')
+      markChosenBinding(bound);
     const ir = irNameOf(bound);
     const stmt = withSpan(
       isConst
@@ -333,7 +340,10 @@ function readField(
       );
       return undefined;
     }
-    return { op: 'member', type, base, field };
+    const read: Expr = { op: 'member', type, base, field };
+    const emitted = emittedMemberName(field);
+    const inferred = inferredFieldUp(base.type.name, emitted, sourceFile, scope);
+    return untypedFieldRead(read, base.type.name, emitted, at, inferred);
   }
   const sw = parseSwizzle(base.type, field);
   if (!sw.ok) {

@@ -70,19 +70,3 @@ export function emittedLoops(text: string, program = text): readonly EmittedLoop
     return { header, turns: runHeader(header, constants) };
   });
 }
-
-export function wgslOfEntry(wgsl: string, entry: string): string {
-  const starts = [...wgsl.matchAll(/\bfn (\w+)\(/g)];
-  const texts = new Map(
-    starts.map((m, i) => [m[1]!, wgsl.slice(m.index, starts[i + 1]?.index ?? wgsl.length)]),
-  );
-  const reached = new Set<string>();
-  const visit = (name: string): void => {
-    if (reached.has(name)) return;
-    reached.add(name);
-    for (const call of texts.get(name)!.matchAll(/\b(\w+)\(/g))
-      if (texts.has(call[1]!)) visit(call[1]!);
-  };
-  visit(entry);
-  return [...reached].map((name) => texts.get(name)!).join('\n');
-}

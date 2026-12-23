@@ -20,14 +20,15 @@ const DEPTH = 32;
 
 type IntegerType = 'i32' | 'u32';
 
-interface Integer {
+export interface Integer {
   readonly value: number;
   readonly type: IntegerType | undefined;
 }
 
-const isIntegerType = (text: string): text is IntegerType => text === 'i32' || text === 'u32';
+export const isIntegerType = (text: string): text is IntegerType =>
+  text === 'i32' || text === 'u32';
 
-const fits = (value: number, type: IntegerType | undefined): boolean =>
+export const fits = (value: number, type: IntegerType | undefined): boolean =>
   Number.isInteger(value) &&
   value >= (type === 'u32' ? 0 : -2147483648) &&
   value <= (type === 'i32' ? 2147483647 : 4294967295);

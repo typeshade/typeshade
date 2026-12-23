@@ -10,6 +10,8 @@ import {
   type CallTarget,
   type SelectedForm,
 } from '../hover/call-line.js';
+import { loweredTypeAt } from '../hover/call-types.js';
+import { spellShaderType } from '../hover/spell-type.js';
 import { docsOfForm } from '../hover/form-docs.js';
 import {
   admittedSentence,
@@ -30,6 +32,7 @@ export interface BuiltinCall {
   readonly symbol: Symbol;
   readonly argumentIndex: number;
   readonly argumentCount: number;
+  readonly refused: boolean;
   readonly selectedIndex: () => number;
 }
 
@@ -59,11 +62,28 @@ function signatureOf(
 const isInWrittenArgument = (found: BuiltinCall): boolean =>
   found.argumentIndex < found.call.arguments.length;
 
+function holdsTheWritten(context: CallContext, target: CallTarget, found: BuiltinCall): number {
+  const written = found.call.arguments.map((argument) => {
+    const type = loweredTypeAt(context.analysis, context.sourceFile, argument);
+    return type === undefined ? undefined : spellShaderType(type);
+  });
+  return target.forms.findIndex(
+    (form) =>
+      form.parameters.length >= found.argumentCount &&
+      written.every((type, i) => type === undefined || form.parameters[i]?.type === type),
+  );
+}
+
 function activeIndex(
+  context: CallContext,
   target: CallTarget,
   selected: SelectedForm | undefined,
   found: BuiltinCall,
 ): number {
+  if (found.refused) {
+    const holding = holdsTheWritten(context, target, found);
+    if (holding >= 0) return holding;
+  }
   if (
     selected !== undefined &&
     selected.index >= 0 &&
@@ -95,8 +115,9 @@ export function builtinSignatureHelp(
   const context: CallContext = { view, sourceFile, analysis };
   const selected = selectAtCall(context, target, found.call);
   const resolved = selected?.declaration ?? resolvedDeclaration(view, found.call)?.declaration;
-  const active = activeIndex(target, selected, found);
+  const active = activeIndex(context, target, selected, found);
   const isShown = (i: number): boolean =>
+    !found.refused &&
     i === active &&
     selected !== undefined &&
     (selected.index === i || (selected.index < 0 && isInWrittenArgument(found)));
