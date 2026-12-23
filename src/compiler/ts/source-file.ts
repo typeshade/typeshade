@@ -17,7 +17,7 @@ import { sourceOrNotInitialized } from './not-initialized-results.js';
 import { withTypeQueries } from './type-map/type-queries.js';
 import { giveHostNames } from './source-file/give-host-names.js';
 import { beginSourceRun, endSourceRun } from './source-file/begin-run.js';
-import { divisionEditCheck } from './source-file/division-edit-check.js';
+import { editCheckOf } from './source-file/division-edit-check.js';
 import type {
   BindingDecl,
   ConstDecl,
@@ -278,7 +278,7 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
     sourceFile,
     diagnostics,
     symbols,
-    0,
+    options.numbering,
     emittedStructDecls(structs),
   );
   const consts = collectModuleConsts(sourceFile, diagnostics, symbols, emittedStructDecls(structs));
@@ -309,7 +309,9 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
       vars,
     ),
   );
-  vars = [...vars, ...applyCells(sourceFile, funcs, structs, diagnostics)];
+  const declared = [...consts, ...bindings, ...overrides].map((d) => d.name);
+  const names = [...declared, ...vars.map((v) => v.name)];
+  vars = [...vars, ...applyCells(sourceFile, funcs, structs, names, diagnostics)];
   giveEntryLocations(sourceFile, diagnostics, structs, funcs);
   settleLoweredStorageAccess(sourceFile, { funcs, bindings, symbols }, diagnostics);
   funcs.unshift(...optionalHelpersOf(funcs));
@@ -388,17 +390,10 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
     diagnostics.push(...kernelLoopDiagnostics(shape(), () => sourceFile));
   }
   reportUndeclaredValues(sourceFile, diagnostics);
-  reportWrittenReadings(sourceFile, diagnostics, divisionEditCheck(sourceFile, compileTsProgram));
+  reportWrittenReadings(sourceFile, diagnostics, editCheckOf(parsed, options, compileTsProgram));
   warnMigrationForms(sourceFile, diagnostics);
   vars = [
-    ...lowerCallCycles(
-      sourceFile,
-      funcs,
-      vars,
-      emittedStructDecls(structs),
-      [...consts, ...bindings, ...overrides].map((d) => d.name),
-      diagnostics,
-    ),
+    ...lowerCallCycles(sourceFile, funcs, vars, emittedStructDecls(structs), declared, diagnostics),
   ];
   vars = settleLargeZeros(funcs, consts, vars);
   dropRepeatedDiagnostics(diagnostics);

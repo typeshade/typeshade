@@ -29,10 +29,10 @@ import {
 } from '../context.js';
 import { makeDiagnostic } from '../diagnostic.js';
 import { TS_CODES, type TsCode } from '../codes.js';
-import { closureUse, readsUse, type ClosureUse } from './closures.js';
 import { namesLocalFunction } from './local-functions.js';
+import { thisWhereCalled } from './function/local-hidden-captures.js';
 import { captureArguments } from './local-functions/captures.js';
-import { declaresFunction } from './local-functions/model.js';
+import { capturesReachedByReads, reachedCaptures } from './local-functions/reached-captures.js';
 import { constructorCallbackMessage, isValueConstructor } from './constructors.js';
 import { misfit } from './function-types.js';
 import { genericInstanceFor } from '../function-values/generic-instance.js';
@@ -44,6 +44,7 @@ import type { FunctionShape } from './function-types.js';
 import { isMadeFunction, type FunctionArgument } from '../function-values/made-function.js';
 import { writtenArgumentsOf } from '../syntax/written-arguments.js';
 import { declaresParamDefault } from './param-defaults.js';
+import { namedCallee } from './local-functions/named-callee.js';
 
 function push(
   diagnostics: TsCompilerDiagnostic[],
@@ -66,32 +67,30 @@ function functionOfDeclaration(decl: Node, scope: LoweringScope): FuncDecl | und
   return name !== undefined && isIdentifier(name) ? scope.resolveCallee(name.text) : undefined;
 }
 
+const capturesOfHanded =
+  (scope: LoweringScope) =>
+  (param: Node): readonly CaptureKey[] => {
+    const called = functionOfDeclaration(param, scope);
+    const { captures } = fileFunctionsOf(scope.calleeTable());
+    return called === undefined ? [] : (captures.get(called.name) ?? []);
+  };
+
+const boundAt =
+  (scope: LoweringScope) =>
+  (key: CaptureKey): boolean =>
+    key !== THIS_CAPTURE || thisWhereCalled(scope) !== undefined;
+
 export const capturesOfArgument = (
   node: ArrowFunction | FunctionExpression,
   scope: LoweringScope,
-): CaptureKey[] => captureKeysOf(closureUse(node, declaresFunction), isArrowFunction(node), scope);
+): CaptureKey[] => reachedCaptures(node, capturesOfHanded(scope)).filter(boundAt(scope));
 
 export const capturesOfReads = (
   site: Node,
   reads: readonly Node[],
   scope: LoweringScope,
-): CaptureKey[] => captureKeysOf(readsUse(site, reads, declaresFunction), true, scope);
-
-function captureKeysOf(use: ClosureUse, takesThis: boolean, scope: LoweringScope): CaptureKey[] {
-  const keys: CaptureKey[] = use.captures.map((c) => c.decl);
-  const add = (k: CaptureKey): void => {
-    if (keys.includes(k)) return;
-    if (k === THIS_CAPTURE) keys.unshift(k);
-    else keys.push(k);
-  };
-  if (use.usesThis && takesThis && scope.resolve('this') !== undefined) add(THIS_CAPTURE);
-  const file = fileFunctionsOf(scope.calleeTable());
-  for (const d of use.calls) {
-    const called = functionOfDeclaration(d, scope);
-    for (const k of called === undefined ? [] : (file.captures.get(called.name) ?? [])) add(k);
-  }
-  return keys;
-}
+): CaptureKey[] =>
+  capturesReachedByReads(site, reads, capturesOfHanded(scope)).filter(boundAt(scope));
 
 export function liftWritten(
   node: FunctionArgument,
@@ -149,8 +148,7 @@ export function functionArgument(
   }
   if (isIdentifier(x)) {
     const decl =
-      scope.resolveCallee(x.text) ??
-      genericInstanceFor(x, shape.params, sourceFile, scope, diagnostics);
+      namedCallee(x, scope) ?? genericInstanceFor(x, shape.params, sourceFile, scope, diagnostics);
     if (decl !== undefined) {
       if (isValueConstructor(x.text) && !namesLocalFunction(x)) {
         push(

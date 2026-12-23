@@ -31,6 +31,7 @@ import { checkHostShareable } from './bindings/host-shareable.js';
 import { readStorageAccess, type StorageBufferAccess } from './bindings/storage-access-mode.js';
 import { unwrapGroup } from './bindings/group-type.js';
 import { diag } from './bindings/diag.js';
+import { OWN_NUMBERING, slotCounter, type SlotNumbering } from './bindings/numbering.js';
 import { fromCall } from './bindings/from-call.js';
 import { refuseJaggedArray } from './bindings/jagged-array.js';
 import { refuseReservedFields } from './bindings/reserved-fields.js';
@@ -49,18 +50,19 @@ export function collectBindings(
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   symbols?: DeclaredSymbolSink,
-  firstBinding = 0,
+  numbering: SlotNumbering = OWN_NUMBERING,
   structs: readonly StructDecl[] = [],
 ): BindingDecl[] {
   const out: BindingDecl[] = [];
   const byName = new Map(structs.map((s) => [s.name, s]));
   structsHere = (n) => byName.get(n);
-  const next = new Map<number, number>();
-  const nextIn = (group: number): number => next.get(group) ?? firstBinding;
+  const counter = slotCounter(numbering);
+  const { nextIn } = counter;
   const listed = exportedByList(sourceFile);
   const exported = new Map<BindingDecl, string>();
   for (const stmt of sourceFile.statements) {
     if (!isVariableStatement(stmt)) continue;
+    counter.countReservedUpTo(stmt.getStart(sourceFile));
     const isConst = (stmt.declarationList.flags & NodeFlags.Const) !== 0;
     const isLet = (stmt.declarationList.flags & NodeFlags.Let) !== 0;
     if (!isConst && !isLet) continue;
@@ -89,7 +91,7 @@ export function collectBindings(
             type: b.type,
             mutable: b.access === 'read_write',
           });
-          next.set(b.group, Math.max(nextIn(b.group), b.binding + 1));
+          counter.take(decl, b.group, b.binding);
         }
         continue;
       }
@@ -135,7 +137,7 @@ export function collectBindings(
             type: b.type,
             mutable: b.access === 'read_write',
           });
-          next.set(b.group, Math.max(nextIn(b.group), b.binding + 1));
+          counter.take(decl, b.group, b.binding);
         }
       }
     }

@@ -39,21 +39,3 @@ export function namesWrittenOutside(s: Stmt): Set<string> {
   walk(s);
   return out;
 }
-
-export function namesDeclaredOrWritten(
-  body: readonly Stmt[],
-  from: number,
-  to: number,
-): Set<string> {
-  const out = new Set<string>();
-  const walk = (st: Stmt): void => {
-    if (st.s === 'let' || st.s === 'var') out.add(st.name);
-    if (st.s === 'assign' || st.s === 'assignOp') {
-      const root = rootOf(st.target);
-      if (root !== undefined) out.add(root);
-    }
-    eachStmtExpr(st, () => {}, walk);
-  };
-  for (let i = from; i < to; i++) walk(body[i]!);
-  return out;
-}
