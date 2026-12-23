@@ -1,6 +1,7 @@
 // Implements: Rule 7.10 (docs/language-design.md; traced in reqs/).
 
-import ts from 'typescript';
+import type { SourceFile, TypeNode, UnionTypeNode } from 'typescript/ast';
+import { isLiteralTypeNode, isStringLiteral } from 'typescript/ast/is';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { typeKey } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
@@ -10,15 +11,15 @@ import { authorTypeText } from '../context.js';
 import { mayBeUnionMember, unionT } from './registry.js';
 
 export function settleUnion(
-  typeNode: ts.UnionTypeNode,
+  typeNode: UnionTypeNode,
   mapped: readonly (ShaderType | undefined)[],
   absence: number,
   memberCount: number,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[] | undefined,
 ): ShaderType | undefined | 'refuse' {
-  const stringLiteral = (t: ts.TypeNode): boolean =>
-    ts.isLiteralTypeNode(t) && ts.isStringLiteral(t.literal);
+  const stringLiteral = (t: TypeNode): boolean =>
+    isLiteralTypeNode(t) && isStringLiteral(t.literal);
   if (typeNode.types.some(stringLiteral)) {
     diagnostics?.push(
       makeDiagnostic(

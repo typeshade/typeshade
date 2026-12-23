@@ -1,7 +1,8 @@
 // Implements: Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
-import type ts from 'typescript';
+import type { Node, SourceFile } from 'typescript/ast';
 import type { Expr, FuncDecl } from '../../../../core/ir/nodes.js';
 import { typeKey, u32T, type ShaderType } from '../../../../core/ir/types.js';
+import { fileRunTable } from '../../source-file/run-state.js';
 
 export interface CellKind {
   readonly type: ShaderType;
@@ -9,14 +10,14 @@ export interface CellKind {
   readonly arrayName: string;
   readonly topName: string;
   readonly makeName: string;
-  readonly sites: ts.Node[];
+  readonly sites: Node[];
   readonly helper: FuncDecl;
 }
 
 export interface CelledName {
   readonly irName: string;
   readonly type: ShaderType;
-  readonly site: ts.Node;
+  readonly site: Node;
   readonly existing?: boolean;
 }
 
@@ -26,25 +27,25 @@ const kinds = new Map<string, CellKind>();
 const celled = new Map<string, Map<string, CelledName>>();
 
 interface Wishes {
-  known: Set<ts.Node>;
-  wanted: Set<ts.Node>;
+  known: Set<Node>;
+  wanted: Set<Node>;
 }
-const wishes = new WeakMap<ts.SourceFile, Wishes>();
+const wishes = fileRunTable<Wishes>();
 
-function wishesOf(sourceFile: ts.SourceFile): Wishes {
+function wishesOf(sourceFile: SourceFile): Wishes {
   let w = wishes.get(sourceFile);
   if (w === undefined) wishes.set(sourceFile, (w = { known: new Set(), wanted: new Set() }));
   return w;
 }
 
-export const isCelled = (sourceFile: ts.SourceFile, key: ts.Node): boolean =>
+export const isCelled = (sourceFile: SourceFile, key: Node): boolean =>
   wishesOf(sourceFile).known.has(key);
 
-export function wantCell(sourceFile: ts.SourceFile, key: ts.Node): void {
+export function wantCell(sourceFile: SourceFile, key: Node): void {
   if (!isCelled(sourceFile, key)) wishesOf(sourceFile).wanted.add(key);
 }
 
-export function settleCells(sourceFile: ts.SourceFile): boolean {
+export function settleCells(sourceFile: SourceFile): boolean {
   const w = wishesOf(sourceFile);
   const changed = w.wanted.size > 0;
   for (const key of w.wanted) w.known.add(key);
@@ -112,7 +113,7 @@ export function cellRead(type: ShaderType, at: Expr): Expr {
   };
 }
 
-export function newCell(type: ShaderType, init: Expr, site: ts.Node): Expr {
+export function newCell(type: ShaderType, init: Expr, site: Node): Expr {
   const kind = cellKindOf(type);
   kind.sites.push(site);
   return { op: 'call', type: u32T, fn: kind.makeName, args: [init] };
@@ -123,6 +124,8 @@ export const cellIndexName = (irName: string): string => `${irName}_cell`;
 export function noteCelled(owner: string, name: CelledName): void {
   let mine = celled.get(owner);
   if (mine === undefined) celled.set(owner, (mine = new Map()));
+  const held = mine.get(name.irName);
+  if (held?.existing === true && held.site === name.site) return;
   mine.set(name.irName, name);
 }
 

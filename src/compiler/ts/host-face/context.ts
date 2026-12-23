@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { SourceFile } from 'typescript/ast';
 import type {
   BindingDecl,
   ConstDecl,
@@ -10,7 +10,7 @@ import type { BindingReach } from '../../../core/manifest/reach.js';
 import type { compileTsSource } from '../source-file.js';
 
 export interface FaceCtx {
-  readonly sf: ts.SourceFile;
+  readonly sf: SourceFile;
   readonly symbols: ReturnType<typeof compileTsSource>['symbols'];
   readonly byName: ReadonlyMap<string, FuncDecl>;
   readonly structs: ReadonlyMap<string, StructDecl>;

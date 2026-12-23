@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { Expression, ParameterDeclaration, SignatureDeclaration } from 'typescript/ast';
 import type { FuncDecl } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { typeSuffix } from '../../generics.js';
@@ -19,8 +19,8 @@ export interface WidthCopy {
 }
 
 export function widthCopyFor(
-  node: ts.SignatureDeclaration,
-  args: readonly ts.Expression[],
+  node: SignatureDeclaration,
+  args: readonly Expression[],
   argTypes: readonly (ShaderType | undefined)[],
 ): WidthCopy {
   const bound = new Map<string, ShaderType>();
@@ -36,7 +36,7 @@ export function widthCopyFor(
 
 export function withWidths(
   params: readonly FuncDecl['params'][number][],
-  declared: readonly ts.ParameterDeclaration[],
+  declared: readonly ParameterDeclaration[],
   bound: ReadonlyMap<string, ShaderType>,
 ): FuncDecl['params'] {
   return params.map((p, i) => {

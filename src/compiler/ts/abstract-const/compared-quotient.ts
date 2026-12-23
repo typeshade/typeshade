@@ -1,11 +1,11 @@
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
 import type { Quotient } from './edited-quotient.js';
 
-const K = ts.SyntaxKind;
+const K = SyntaxKind;
 
 export type Comparison = (a: number, b: number) => boolean;
 
-export const COMPARISONS = new Map<ts.SyntaxKind, Comparison>([
+export const COMPARISONS = new Map<SyntaxKind, Comparison>([
   [K.LessThanToken, (a, b) => a < b],
   [K.GreaterThanToken, (a, b) => a > b],
   [K.LessThanEqualsToken, (a, b) => a <= b],

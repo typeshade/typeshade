@@ -1,6 +1,19 @@
 import { carriedBy } from '../../abstract-const.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
-import ts from 'typescript';
+import type {
+  BindingPattern,
+  Expression,
+  Node,
+  SourceFile,
+  VariableDeclaration,
+} from 'typescript/ast';
+import {
+  isArrayBindingPattern,
+  isArrayLiteralExpression,
+  isIdentifier,
+  isObjectBindingPattern,
+  isSpreadElement,
+} from 'typescript/ast/is';
 import { copyOfObject } from '../second-name.js';
 import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
 import { u32T } from '../../../../core/ir/types.js';
@@ -23,15 +36,17 @@ import { publicFieldNames } from '../expression-prop.js';
 import { pushDiag } from '../push-diag.js';
 import { unwrapParens } from './roots.js';
 import { defineLocal } from './define-local.js';
+import { buildsFreshValueOfPattern, writtenElement } from './pattern-element-source.js';
+import { becomesVarOnWrite } from './var-on-write.js';
 
 export function lowerBindingPattern(
-  pattern: ts.BindingPattern,
-  decl: ts.VariableDeclaration,
+  pattern: BindingPattern,
+  decl: VariableDeclaration,
   isConst: boolean,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
-  spanNode: ts.Node,
+  spanNode: Node,
 ): Stmt[] | undefined {
   if (!decl.initializer) {
     pushDiag(
@@ -43,7 +58,7 @@ export function lowerBindingPattern(
     );
     return undefined;
   }
-  if (decl.type && ts.isObjectBindingPattern(pattern)) {
+  if (decl.type && isObjectBindingPattern(pattern)) {
     pushDiag(
       diagnostics,
       sourceFile,
@@ -58,9 +73,9 @@ export function lowerBindingPattern(
     ? mapTsTypeToShaderType(decl.type, sourceFile, diagnostics)
     : undefined;
   if (decl.type && !annotated) return undefined;
-  const init = unwrapParens(decl.initializer) as ts.Expression;
+  const init = unwrapParens(decl.initializer) as Expression;
   const value =
-    ts.isArrayLiteralExpression(init) && ts.isArrayBindingPattern(pattern)
+    isArrayLiteralExpression(init) && isArrayBindingPattern(pattern)
       ? annotated
         ? lowerArrayLiteral(init, annotated, sourceFile, scope, diagnostics)
         : lowerInferredBindingArray(init, sourceFile, scope, diagnostics)
@@ -93,23 +108,25 @@ export function lowerBindingPattern(
     diagnostics,
     spanNode,
     out,
+    init,
   )
     ? out
     : undefined;
 }
 
 function lowerPatternInto(
-  pattern: ts.BindingPattern,
+  pattern: BindingPattern,
   base: Expr,
   isConst: boolean,
-  decl: ts.VariableDeclaration,
-  sourceFile: ts.SourceFile,
+  decl: VariableDeclaration,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
-  spanNode: ts.Node,
+  spanNode: Node,
   out: Stmt[],
+  list: Expression | undefined,
 ): boolean {
-  const array = ts.isArrayBindingPattern(pattern);
+  const array = isArrayBindingPattern(pattern);
   if (
     array &&
     (base.type.kind !== 'array' ||
@@ -136,7 +153,7 @@ function lowerPatternInto(
     return false;
   }
   for (const [index, element] of pattern.elements.entries()) {
-    if (ts.isOmittedExpression(element)) continue;
+    if (element.name === undefined) continue;
     if (element.dotDotDotToken) {
       pushDiag(
         diagnostics,
@@ -163,6 +180,7 @@ function lowerPatternInto(
       );
       return false;
     }
+    const source = array ? writtenElement(list, index) : undefined;
     let read: Expr | undefined;
     if (array && base.type.kind === 'array') {
       read = {
@@ -173,7 +191,7 @@ function lowerPatternInto(
       };
     } else {
       const fieldNode = element.propertyName ?? element.name;
-      if (!ts.isIdentifier(fieldNode)) {
+      if (!isIdentifier(fieldNode)) {
         pushDiag(
           diagnostics,
           sourceFile,
@@ -187,7 +205,7 @@ function lowerPatternInto(
       read = readField(base, fieldNode.text, element, sourceFile, scope, diagnostics);
     }
     if (!read) return false;
-    if (ts.isObjectBindingPattern(element.name) || ts.isArrayBindingPattern(element.name)) {
+    if (isObjectBindingPattern(element.name) || isArrayBindingPattern(element.name)) {
       let receiver = read;
       if (read.op === 'call') {
         const ir = scope.defineTemp('_d', read.type);
@@ -205,6 +223,7 @@ function lowerPatternInto(
           diagnostics,
           spanNode,
           out,
+          source,
         )
       ) {
         return false;
@@ -231,13 +250,13 @@ function lowerPatternInto(
       )
     )
       return false;
-    const written = unwrapParens(decl.initializer!) as ts.Expression;
+    const written = unwrapParens(decl.initializer!) as Expression;
     const from =
-      array && ts.isArrayLiteralExpression(written) && pattern === decl.name
+      array && isArrayLiteralExpression(written) && pattern === decl.name
         ? written.elements[index]
         : written;
     const carries =
-      decl.type === undefined && from !== undefined && !ts.isSpreadElement(from)
+      decl.type === undefined && from !== undefined && !isSpreadElement(from)
         ? carriedBy(
             isConst ? 'const' : 'let',
             element.name.text,
@@ -264,15 +283,16 @@ function lowerPatternInto(
     );
     if (!bound) return false;
     const ir = irNameOf(bound);
-    out.push(
-      withSpan(
-        isConst
-          ? ({ s: 'let', name: ir, expr: read } as Stmt)
-          : ({ s: 'var', name: ir, type: read.type, init: read } as Stmt),
-        sourceFile,
-        spanNode,
-      ),
+    const stmt = withSpan(
+      isConst
+        ? ({ s: 'let', name: ir, expr: read } as Stmt)
+        : ({ s: 'var', name: ir, type: read.type, init: read } as Stmt),
+      sourceFile,
+      spanNode,
     );
+    if (isConst && buildsFreshValueOfPattern(source, read.type))
+      becomesVarOnWrite(bound, stmt, read.type);
+    out.push(stmt);
   }
   return true;
 }
@@ -280,8 +300,8 @@ function lowerPatternInto(
 function readField(
   base: Expr,
   field: string,
-  at: ts.Node,
-  sourceFile: ts.SourceFile,
+  at: Node,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {

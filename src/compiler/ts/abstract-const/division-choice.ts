@@ -1,4 +1,6 @@
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type { BinaryExpression, Expression } from 'typescript/ast';
+import { isIdentifier, isVariableDeclaration } from 'typescript/ast/is';
 import type { DivisionEdit } from '../remedies/contracts.js';
 import { onlyConverted } from './converting-readers.js';
 import { declarationOf } from './declaration-of.js';
@@ -24,7 +26,7 @@ export interface KeptTypes {
 }
 
 export function editKeepsValue(
-  node: ts.Expression,
+  node: Expression,
   text: string,
   role: Role = 'asked',
   declared?: EditType,
@@ -40,15 +42,15 @@ export function editKeepsValue(
   return onlyConverted(node, type);
 }
 
-function readersOfTargetAgree(target: ts.Expression, type: 'i32' | 'u32'): boolean {
+function readersOfTargetAgree(target: Expression, type: 'i32' | 'u32'): boolean {
   const name = skipParenNodes(target);
-  const held = ts.isIdentifier(name) ? declarationOf(name.text, name) : undefined;
-  if (held === undefined || !ts.isVariableDeclaration(held)) return true;
+  const held = isIdentifier(name) ? declarationOf(name.text, name) : undefined;
+  if (held === undefined || !isVariableDeclaration(held)) return true;
   const quotient = { ...runtime(type), truncates: true };
   return usesOf(held).every((id) => readersAgree(id, quotient));
 }
 
-export function declarationKeepsQuotient(node: ts.BinaryExpression, type: EditType): boolean {
+export function declarationKeepsQuotient(node: BinaryExpression, type: EditType): boolean {
   if (type === 'f32') return true;
   if (!provenNonZero(node.right) || !readersOfTargetAgree(node.left, type)) return false;
   const by = integerOf(node.right);
@@ -57,9 +59,9 @@ export function declarationKeepsQuotient(node: ts.BinaryExpression, type: EditTy
 
 const DECLARED = /^(?:(?:let|const|static) )?[^ :]+: (i32|u32|f32) = /;
 
-export function divisionEditKeeps(node: ts.BinaryExpression, edit: DivisionEdit): boolean {
+export function divisionEditKeeps(node: BinaryExpression, edit: DivisionEdit): boolean {
   const declared = DECLARED.exec(edit.text)?.[1] as EditType | undefined;
-  if (node.operatorToken.kind === ts.SyntaxKind.SlashEqualsToken) {
+  if (node.operatorToken.kind === SyntaxKind.SlashEqualsToken) {
     return declarationKeepsQuotient(node, declared ?? 'f32');
   }
   return declared === undefined

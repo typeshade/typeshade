@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { SourceFile } from 'typescript/ast';
 import type { FuncDecl } from '../../../../core/ir/nodes.js';
 import { TS_CODES } from '../../codes.js';
 import { authorTypeText, type LoweringScope } from '../../context.js';
@@ -12,7 +12,7 @@ import type { CaptureBinding } from './captures.js';
 function checkDefaultTypes(
   stub: FuncDecl,
   scope: LoweringScope,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): void {
   if (!isLocalDefaults(stub)) return;
@@ -41,7 +41,7 @@ export function enterLocalFunctionScope(
   captures: readonly CaptureBinding[],
   scope: LoweringScope,
   stub: FuncDecl,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): void {
   for (const c of captures) {

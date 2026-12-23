@@ -52,10 +52,13 @@ import { gzipSync } from 'node:zlib';
  *  and what the compiler shares with it counts as extra (scripts/bundle-boundary.ts, D38 of the record).
  *  Raised to 8338 on 2026-12-22 (#2543), the measured number: the 121 modules of the eager chunk and
  *  their rendered lengths equal those of main, and the 4 bytes are longer minified names.
- *  Raised to 8399 on 2026-12-22 (#1279), the measured number: the bit counts are a table that the
- *  CPU builtins and the constant evaluator share.
- *  The bytes were not measured for each module. Lower it when a change brings the number down. */
-export const EAGER_SLACK_BYTES = 8399;
+ *  The bytes were not measured for each module. Lower it when a change brings the number down.
+ *  Raised to 8340 on 2026-12-22 (createDevice() refuses an unknown option key, OD-13), the measured
+ *  number: the list of the keys and its refusal.
+ *  Raised to 8464 on 2026-12-23 (configure(), device.load() and device.fuse() refuse an unknown
+ *  option key, OD-13), the measured number: the lists of the keys and their refusals. The bytes
+ *  were not measured for each module. */
+export const EAGER_SLACK_BYTES = 8464;
 
 /** The most bytes of a module that only the eager chunk with the compiler holds. A module a
  *  runtime helper imports and the compiler uses more of brings a few hundred bytes. */

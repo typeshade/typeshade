@@ -1,6 +1,6 @@
 // Implements: Rule 7.10 (docs/language-design.md; traced in reqs/).
 
-import type ts from 'typescript';
+import type { Expression, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { typeKey, u32T } from '../../../core/ir/types.js';
@@ -15,12 +15,12 @@ import { unionOf } from './coerce.js';
 import { mayBeUnionMember, unionMembers, unionSlotName, unionT } from './registry.js';
 
 export interface TaggedOperand {
-  readonly node: ts.Expression;
+  readonly node: Expression;
   readonly value: Expr;
 }
 
 export interface CaseOperand {
-  readonly node: ts.Expression;
+  readonly node: Expression;
   readonly member: ShaderType | undefined;
   readonly value: Expr;
 }
@@ -71,11 +71,11 @@ export const canHoldUnion = (types: readonly ShaderType[]): boolean =>
   types.every(mayBeUnionMember);
 
 export function dispatchOnTags(
-  site: ts.Expression,
+  site: Expression,
   operands: readonly TaggedOperand[],
   how: CaseLowering,
   scope: LoweringScope,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   if (!scope.canHoist()) {

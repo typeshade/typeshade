@@ -1,4 +1,11 @@
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type { Expression, Node, SourceFile } from 'typescript/ast';
+import {
+  isClassDeclaration,
+  isIdentifier,
+  isParenthesizedExpression,
+  isPropertyDeclaration,
+} from 'typescript/ast/is';
 import { irNameOf, type Binding, type LoweringScope } from '../context.js';
 import {
   emittedMemberName,
@@ -6,18 +13,25 @@ import {
   writtenMemberName,
 } from '../class-names/member-names.js';
 import { isReadonlyMember, isStaticMember } from '../class-names/member-modifiers.js';
-import { privateStaticFields } from '../class-names/static-fields.js';
+import { privateStaticFields, staticFieldHolder } from '../class-names/static-fields.js';
+import { memberFunctionOf } from './class-access/checks.js';
 import { staticConstName } from '../static-const-name.js';
 
-export const unparen = (e: ts.Expression): ts.Expression =>
-  ts.isParenthesizedExpression(e) ? unparen(e.expression) : e;
+export const unparen = (e: Expression): Expression =>
+  isParenthesizedExpression(e) ? unparen(e.expression) : e;
 
-export function staticOwnerOf(obj: ts.Expression, scope: LoweringScope): string | undefined {
+export function staticOwnerOf(obj: Expression, scope: LoweringScope): string | undefined {
   const e = unparen(obj);
-  if (e.kind === ts.SyntaxKind.ThisKeyword) {
+  if (e.kind === SyntaxKind.ThisKeyword) {
     return scope.resolve('this') === undefined ? scope.staticClass() : undefined;
   }
-  if (ts.isIdentifier(e) && scope.resolve(e.text) === undefined) return e.text;
+  if (isIdentifier(e) && scope.resolve(e.text) === undefined) {
+    const declared = scope.declaredName(e.text) ?? e.text;
+    const isHiddenClass = scope.structByName(e.text) !== undefined;
+    const isNamespaceClass =
+      scope.structByName(declared) !== undefined && !scope.isNamespace(declared);
+    return isNamespaceClass && !isHiddenClass ? e.text : declared;
+  }
   return undefined;
 }
 
@@ -35,13 +49,14 @@ export function staticFieldBinding(
   owner: string,
   written: string,
   scope: LoweringScope,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
 ): Binding | undefined {
   const emitted = emittedMemberName(written);
-  const b = scope.resolveModuleValue(staticConstName(owner, emitted));
+  const holder = staticFieldHolder(owner, emitted, sourceFile);
+  const b = scope.resolveModuleValue(staticConstName(holder, emitted));
   if (b === undefined || (b.kind !== 'module' && b.kind !== 'modvar')) return undefined;
   if (hiddenByParameter(b, scope)) return undefined;
-  const isPrivate = privateStaticFields(sourceFile).has(`${owner}.${emitted}`);
+  const isPrivate = privateStaticFields(sourceFile).has(`${holder}.${emitted}`);
   return isPrivate === isPrivateName(written) ? b : undefined;
 }
 
@@ -49,15 +64,19 @@ export function staticFieldRead(
   owner: string,
   written: string,
   scope: LoweringScope,
-  sourceFile: ts.SourceFile,
-): { binding: Binding; declaredOn: string } | undefined {
+  sourceFile: SourceFile,
+): { binding: Binding; declaredOn: string; overridden?: true } | undefined {
   const own = staticFieldBinding(owner, written, scope, sourceFile);
   if (own !== undefined) return { binding: own, declaredOn: owner };
   if (isPrivateName(written)) return undefined;
   for (const base of scope.ancestorsOf(owner)) {
     const holder = scope.staticHolderOf(base);
     const b = staticFieldBinding(holder, written, scope, sourceFile);
-    if (b !== undefined) return { binding: b, declaredOn: holder };
+    if (b === undefined) continue;
+    const getter = memberFunctionOf(owner, written, 'get', scope)?.cf.kind === 'static';
+    return getter
+      ? { binding: { ...b, untypedInteger: undefined }, declaredOn: holder, overridden: true }
+      : { binding: b, declaredOn: holder };
   }
   return undefined;
 }
@@ -66,7 +85,7 @@ export function inheritedStaticWrite(
   owner: string,
   written: string,
   scope: LoweringScope,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
 ): string | undefined {
   const read = staticFieldRead(owner, written, scope, sourceFile);
   if (read === undefined || read.declaredOn === owner) return undefined;
@@ -80,22 +99,22 @@ export function inheritedStaticWrite(
 export function staticConstantWrite(
   owner: string,
   written: string,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
 ): string {
   let readonly = false;
-  const walk = (n: ts.Node): void => {
+  const walk = (n: Node): void => {
     if (readonly) return;
-    if (ts.isClassDeclaration(n) && n.name?.text === owner) {
+    if (isClassDeclaration(n) && n.name?.text === owner) {
       readonly = n.members.some(
         (m) =>
-          ts.isPropertyDeclaration(m) &&
+          isPropertyDeclaration(m) &&
           isStaticMember(m) &&
           isReadonlyMember(m) &&
           writtenMemberName(m.name) === written,
       );
       return;
     }
-    ts.forEachChild(n, walk);
+    n.forEachChild(walk);
   };
   walk(sourceFile);
   return readonly
@@ -117,7 +136,7 @@ export function inheritedPrivateStaticField(
   owner: string,
   written: string,
   scope: LoweringScope,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
 ): string | undefined {
   if (!isPrivateName(written)) return undefined;
   for (const base of scope.ancestorsOf(owner)) {

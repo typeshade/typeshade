@@ -1,7 +1,8 @@
 // Why: TypeScript's ToInt32 and ToUint32 read the ±Infinity or NaN of a division by zero as 0,
 // and WGSL's integer `x / 0` is `x` (issue 1320, Amendment A4 of change 0134). A call of the
 // helper evaluates each operand once, in order, where a select's arms would be sequenced lazily.
-import ts from 'typescript';
+import type { BinaryExpression, Expression, SourceFile } from 'typescript/ast';
+import { isParenthesizedExpression } from 'typescript/ast/is';
 import {
   noteWrittenDivisionRead,
   readingsFrom,
@@ -23,8 +24,10 @@ import {
   isKindlessBitwise,
   markIntegerQuotient,
   readKindlessExactly,
+  retargetIntLitCtx,
   retypeKindlessDeclared,
 } from '../lit-coerce.js';
+import type { QuotientAt } from '../named-read.js';
 import { wrapChosenF32 } from './wrapped-float-conversion.js';
 
 function guardZero(div: Expr & { op: 'binop' }): Expr {
@@ -48,8 +51,8 @@ function guardZero(div: Expr & { op: 'binop' }): Expr {
 type ReadingsRefusal = Parameters<typeof refuseTwoReadings>[2];
 
 export interface QuotientSite {
-  readonly node: ts.BinaryExpression;
-  readonly sourceFile: ts.SourceFile;
+  readonly node: BinaryExpression;
+  readonly sourceFile: SourceFile;
   readonly diagnostics: TsCompilerDiagnostic[];
   held?: ReadingsRefusal | undefined;
   heldPastI32?: boolean;
@@ -58,7 +61,7 @@ export interface QuotientSite {
 
 export function holdReadings(
   site: QuotientSite,
-  operand: ts.Expression,
+  operand: Expression,
   readings: ReadingsRefusal['readings'],
   u32: boolean,
 ): void {
@@ -76,12 +79,7 @@ export function holdReadings(
 
 const heldSites = new WeakMap<Expr, QuotientSite>();
 
-export function floatQuotient(
-  l: Expr,
-  r: Expr,
-  integerAt: (target: ShaderType, declared: boolean) => Expr | undefined,
-  site: QuotientSite,
-): Expr {
+export function floatQuotient(l: Expr, r: Expr, integerAt: QuotientAt, site: QuotientSite): Expr {
   const asF32 = (e: Expr): Expr =>
     intElemOf(e.type) === undefined ? e : { op: 'call', type: f32T, fn: 'f32', args: [e] };
   const float = markIntegerQuotient(
@@ -102,7 +100,7 @@ export function refuseHeldComparison(quotient: Expr): void {
 export function quotientPeerEdit(
   site: QuotientSite,
   origins: readonly string[],
-  text: (n: ts.Expression) => string,
+  text: (n: Expression) => string,
 ): (type: string) => string {
   const keepsValue = site.heldU32 === true && site.heldPastI32 !== true;
   const parts = [site.node.left, site.node.right].map((n, i) =>
@@ -117,24 +115,27 @@ export function quotientPeerEdit(
   return edit;
 }
 
-function mayPassI32(operand: ts.Expression): boolean {
+function mayPassI32(operand: Expression): boolean {
   return readingsFrom(operand).some((x) => pastInt32(x) || x.unproven === true);
 }
 
 export function pastI32Readings(
-  operand: ts.Expression,
+  operand: Expression,
   readings: ReadingsRefusal['readings'],
 ): ReadingsRefusal['readings'] | undefined {
   return mayPassI32(operand) ? (twoReadingsOf(operand, true) ?? readings) : undefined;
 }
 
 export function integerQuotientIn(
-  at: (t: ShaderType) => readonly [Expr, Expr],
+  [left, right]: readonly [Expr, Expr],
   target: ShaderType,
   declared: boolean,
+  named: boolean,
   site: QuotientSite,
 ): Expr | undefined {
-  const [a, b] = at(target);
+  const names = named ? 'everywhere' : 'none';
+  const a = retargetIntLitCtx(left, site.node.left, target, true, names);
+  const b = retargetIntLitCtx(right, site.node.right, target, true, names);
   if (typeKey(a.type) !== typeKey(target) || typeKey(b.type) !== typeKey(target)) return undefined;
   const u32 = typeKey(target) === 'u32';
   if (declared && (u32 || site.heldPastI32 === true) && site.held !== undefined) {
@@ -148,7 +149,7 @@ export function integerQuotientIn(
 
 export function integerConversionArg(arg: Expr, target: ShaderType): Expr {
   if (isIntegerQuotient(arg)) {
-    const own = integerQuotientAt(arg, target, true);
+    const own = integerQuotientAt(arg, target, true, false);
     if (own !== undefined) return own;
     return integerQuotientAt(arg, typeKey(target) === 'u32' ? i32T : u32T, true) ?? arg;
   }
@@ -160,14 +161,14 @@ export function integerConversionArg(arg: Expr, target: ShaderType): Expr {
 
 function readQuotientArg(
   arg: Expr,
-  node: ts.Expression,
-  sourceFile: ts.SourceFile,
+  node: Expression,
+  sourceFile: SourceFile,
   name: 'i32' | 'u32',
 ): Expr {
   const converted = integerConversionArg(arg, name === 'u32' ? u32T : i32T);
   if (!isIntegerQuotient(arg)) return converted;
   let inner = node;
-  while (ts.isParenthesizedExpression(inner)) inner = inner.expression;
+  while (isParenthesizedExpression(inner)) inner = inner.expression;
   if (!isIntegerQuotient(converted)) noteWrittenDivisionRead(inner, sourceFile, 'read');
   else if (name === 'u32') noteWrittenDivisionRead(inner, sourceFile, 'none');
   return converted;
@@ -175,8 +176,8 @@ function readQuotientArg(
 
 export function convertedQuotientArg(
   arg: Expr,
-  node: ts.Expression,
-  sourceFile: ts.SourceFile,
+  node: Expression,
+  sourceFile: SourceFile,
   name: 'i32' | 'u32',
 ): { readonly arg: Expr; readonly wrapped?: Expr } {
   const converted = readQuotientArg(arg, node, sourceFile, name);

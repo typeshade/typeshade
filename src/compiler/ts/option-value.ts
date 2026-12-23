@@ -1,4 +1,30 @@
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type {
+  EntityName,
+  Identifier,
+  LiteralExpression,
+  LiteralTypeNode,
+  TypeNode,
+} from 'typescript/ast';
+import {
+  isConditionalTypeNode,
+  isEnumDeclaration,
+  isIdentifier,
+  isIndexedAccessTypeNode,
+  isIntersectionTypeNode,
+  isLiteralTypeNode,
+  isNamedTupleMember,
+  isOptionalTypeNode,
+  isParenthesizedTypeNode,
+  isQualifiedName,
+  isRestTypeNode,
+  isTupleTypeNode,
+  isTypeAliasDeclaration,
+  isTypeOperatorNode,
+  isTypeQueryNode,
+  isTypeReferenceNode,
+  isUnionTypeNode,
+} from 'typescript/ast/is';
 import { NO_BINDINGS, type Bindings } from './options-object/types.js';
 import { declaresNamespacedType } from './namespaced-type.js';
 import { aliasTargetsOf } from './type-map/alias-targets.js';
@@ -7,14 +33,14 @@ export type OptionValue =
   'true' | 'false' | 'boolean' | 'unreadable' | 'unsupported' | 'foreign' | 'enum' | 'namespaced';
 
 export type OptionLiteral =
-  | { readonly kind: 'literal'; readonly node: ts.LiteralTypeNode }
-  | { readonly kind: 'tuple'; readonly elements: readonly ts.TypeNode[] }
+  | { readonly kind: 'literal'; readonly node: LiteralTypeNode }
+  | { readonly kind: 'tuple'; readonly elements: readonly TypeNode[] }
   | { readonly kind: 'union' | 'other' | 'unsupported' | 'foreign' | 'namespaced' };
 
 type Settled = 'true' | 'false' | 'boolean';
 
 type Leaf =
-  | { readonly kind: 'type'; readonly node: ts.TypeNode }
+  | { readonly kind: 'type'; readonly node: TypeNode }
   | {
       readonly kind:
         | 'unsupported'
@@ -37,59 +63,55 @@ function joinUnion(members: readonly OptionValue[]): OptionValue {
   return new Set(settled).size === 1 ? settled[0]! : 'boolean';
 }
 
-function qualifiedPathOf(name: ts.EntityName): readonly ts.Identifier[] | undefined {
-  if (ts.isIdentifier(name)) return [name];
+function qualifiedPathOf(name: EntityName): readonly Identifier[] | undefined {
+  if (isIdentifier(name)) return [name];
   const left = qualifiedPathOf(name.left);
-  return left === undefined ? undefined : [...left, name.right];
+  return left === undefined || !isIdentifier(name.right) ? undefined : [...left, name.right];
 }
 
-function isEnumName(name: ts.Identifier): boolean {
+function isEnumName(name: Identifier): boolean {
   return name
     .getSourceFile()
-    .statements.some((stmt) => ts.isEnumDeclaration(stmt) && stmt.name.text === name.text);
+    .statements.some((stmt) => isEnumDeclaration(stmt) && stmt.name.text === name.text);
 }
 
-function isGenericAliasName(name: ts.Identifier): boolean {
+function isGenericAliasName(name: Identifier): boolean {
   return name
     .getSourceFile()
     .statements.some(
       (stmt) =>
-        ts.isTypeAliasDeclaration(stmt) &&
+        isTypeAliasDeclaration(stmt) &&
         stmt.name.text === name.text &&
         (stmt.typeParameters?.length ?? 0) > 0,
     );
 }
 
 function leavesOf(
-  type: ts.TypeNode,
-  aliases: ReadonlyMap<string, ts.TypeNode>,
+  type: TypeNode,
+  aliases: ReadonlyMap<string, TypeNode>,
   followed: ReadonlySet<string>,
   bindings: Bindings,
 ): readonly Leaf[] {
-  if (ts.isParenthesizedTypeNode(type)) return leavesOf(type.type, aliases, followed, bindings);
-  if (ts.isUnionTypeNode(type)) {
+  if (isParenthesizedTypeNode(type)) return leavesOf(type.type, aliases, followed, bindings);
+  if (isUnionTypeNode(type)) {
     return type.types.flatMap((member) => leavesOf(member, aliases, followed, bindings));
   }
   if (
-    ts.isTypeOperatorNode(type) &&
-    type.operator === ts.SyntaxKind.ReadonlyKeyword &&
-    ts.isTupleTypeNode(type.type)
+    isTypeOperatorNode(type) &&
+    type.operator === SyntaxKind.ReadonlyKeyword &&
+    isTupleTypeNode(type.type)
   ) {
     return [{ kind: 'type', node: type.type }];
   }
-  if (
-    ts.isIndexedAccessTypeNode(type) ||
-    ts.isConditionalTypeNode(type) ||
-    ts.isTypeQueryNode(type)
-  ) {
+  if (isIndexedAccessTypeNode(type) || isConditionalTypeNode(type) || isTypeQueryNode(type)) {
     return [{ kind: 'unsupported' }];
   }
-  if (ts.isIntersectionTypeNode(type) || ts.isOptionalTypeNode(type) || ts.isRestTypeNode(type))
+  if (isIntersectionTypeNode(type) || isOptionalTypeNode(type) || isRestTypeNode(type))
     return [{ kind: 'notYet' }];
-  if (ts.isNamedTupleMember(type) && (type.questionToken ?? type.dotDotDotToken) !== undefined)
+  if (isNamedTupleMember(type) && (type.questionToken ?? type.dotDotDotToken) !== undefined)
     return [{ kind: 'notYet' }];
-  if (!ts.isTypeReferenceNode(type)) return [{ kind: 'type', node: type }];
-  if (ts.isQualifiedName(type.typeName)) {
+  if (!isTypeReferenceNode(type)) return [{ kind: 'type', node: type }];
+  if (isQualifiedName(type.typeName)) {
     const path = qualifiedPathOf(type.typeName);
     if (path === undefined) return [{ kind: 'foreign' }];
     const namespaced = declaresNamespacedType(path);
@@ -106,7 +128,7 @@ function leavesOf(
   return leavesOf(target, aliases, new Set([...followed, name]), bindings);
 }
 
-function leavesOfOption(type: ts.TypeNode, bindings: Bindings): readonly Leaf[] {
+function leavesOfOption(type: TypeNode, bindings: Bindings): readonly Leaf[] {
   return leavesOf(type, aliasTargetsOf(type.getSourceFile()), new Set(), bindings);
 }
 
@@ -115,53 +137,50 @@ function settledOf(leaf: Leaf): OptionValue {
   if (leaf.kind === 'enumNamespace') return 'namespaced';
   if (leaf.kind !== 'type') return leaf.kind;
   const { node } = leaf;
-  if (node.kind === ts.SyntaxKind.BooleanKeyword) return 'boolean';
-  if (!ts.isLiteralTypeNode(node)) return 'unreadable';
-  if (node.literal.kind === ts.SyntaxKind.TrueKeyword) return 'true';
-  return node.literal.kind === ts.SyntaxKind.FalseKeyword ? 'false' : 'unreadable';
+  if (node.kind === SyntaxKind.BooleanKeyword) return 'boolean';
+  if (!isLiteralTypeNode(node)) return 'unreadable';
+  if (node.literal.kind === SyntaxKind.TrueKeyword) return 'true';
+  return node.literal.kind === SyntaxKind.FalseKeyword ? 'false' : 'unreadable';
 }
 
-export function optionValueOf(type: ts.TypeNode, bindings: Bindings = NO_BINDINGS): OptionValue {
+export function optionValueOf(type: TypeNode, bindings: Bindings = NO_BINDINGS): OptionValue {
   const members = leavesOfOption(type, bindings).map(settledOf);
   return members.length === 1 ? members[0]! : joinUnion(members);
 }
 
-function literalNodeOf(leaf: Leaf): ts.LiteralTypeNode | undefined {
-  if (leaf.kind !== 'type' || !ts.isLiteralTypeNode(leaf.node)) return undefined;
+function literalNodeOf(leaf: Leaf): LiteralTypeNode | undefined {
+  if (leaf.kind !== 'type' || !isLiteralTypeNode(leaf.node)) return undefined;
   const kind = leaf.node.literal.kind;
   const written =
-    kind === ts.SyntaxKind.StringLiteral ||
-    kind === ts.SyntaxKind.NumericLiteral ||
-    kind === ts.SyntaxKind.NoSubstitutionTemplateLiteral;
+    kind === SyntaxKind.StringLiteral ||
+    kind === SyntaxKind.NumericLiteral ||
+    kind === SyntaxKind.NoSubstitutionTemplateLiteral;
   return written ? leaf.node : undefined;
 }
 
-const sameLiteral = (a: ts.LiteralTypeNode, b: ts.LiteralTypeNode): boolean =>
+const sameLiteral = (a: LiteralTypeNode, b: LiteralTypeNode): boolean =>
   a.literal.kind === b.literal.kind &&
-  (a.literal as ts.LiteralExpression).text === (b.literal as ts.LiteralExpression).text;
+  (a.literal as LiteralExpression).text === (b.literal as LiteralExpression).text;
 
-const tupleElementOf = (element: ts.TypeNode): ts.TypeNode =>
-  ts.isNamedTupleMember(element) &&
+const tupleElementOf = (element: TypeNode): TypeNode =>
+  isNamedTupleMember(element) &&
   element.questionToken === undefined &&
   element.dotDotDotToken === undefined
     ? element.type
     : element;
 
-export function optionLiteralOf(
-  type: ts.TypeNode,
-  bindings: Bindings = NO_BINDINGS,
-): OptionLiteral {
+export function optionLiteralOf(type: TypeNode, bindings: Bindings = NO_BINDINGS): OptionLiteral {
   const leaves = leavesOfOption(type, bindings);
   if (leaves.some((leaf) => ['unsupported', 'enum', 'enumNamespace', 'notYet'].includes(leaf.kind)))
     return { kind: 'unsupported' };
   if (leaves.some((leaf) => leaf.kind === 'namespaced')) return { kind: 'namespaced' };
   const only = leaves[0]!;
   if (leaves.length === 1 && only.kind === 'foreign') return { kind: 'foreign' };
-  if (leaves.length === 1 && only.kind === 'type' && ts.isTupleTypeNode(only.node)) {
+  if (leaves.length === 1 && only.kind === 'type' && isTupleTypeNode(only.node)) {
     return { kind: 'tuple', elements: only.node.elements.map(tupleElementOf) };
   }
   const literals = leaves.map(literalNodeOf);
-  const written = literals.filter((node): node is ts.LiteralTypeNode => node !== undefined);
+  const written = literals.filter((node): node is LiteralTypeNode => node !== undefined);
   if (written.length !== leaves.length) return { kind: 'other' };
   const first = written[0]!;
   return written.every((node) => sameLiteral(node, first))

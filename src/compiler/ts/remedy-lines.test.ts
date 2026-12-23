@@ -310,6 +310,18 @@ declare const obj: group<2147483648, uniform<Obj>>;
       names: 'declare const obj: group<1, uniform<Obj>>',
     },
     {
+      what: 'a call-form group that is no whole number, which names a free group',
+      site: 'bindings/call-slot.ts slotRefusal',
+      program: `"use typeshade";
+interface Obj { scale: f32 }
+const obj = uniform<Obj>({ group: -1 });
+@compute([64, 1, 1]) export function k(gid: builtin<"global_invocation_id">): void {
+  let n = obj.scale;
+}
+`,
+      names: 'const obj = uniform<Obj>({ group: 1 })',
+    },
+    {
       what: 'a resource type on a plain top-level let, which needs declare',
       site: 'module-vars.ts lowerPlain',
       program: `"use typeshade";
@@ -504,6 +516,12 @@ describe('every refusal that names a line is pinned above', () => {
       note: 'the sentence of a group that is no whole number, and the sentence of a group above the largest i32; each names the binding in group 1',
     },
     {
+      file: 'bindings/call-slot.ts',
+      sites: 1,
+      lines: 1,
+      note: 'the sentence of a call-form group or binding that is no slot number, which names the call with a slot that no earlier binding holds',
+    },
+    {
       file: 'bindings/call-options.ts',
       sites: 2,
       lines: 2,
@@ -511,12 +529,18 @@ describe('every refusal that names a line is pinned above', () => {
     },
     {
       file: 'bindings.ts',
-      sites: 4,
-      lines: 4,
-      note: 'the keyword arm of each form, the atomic arm and the handle arm',
+      sites: 3,
+      lines: 3,
+      note: 'the keyword arm of the declare form, the atomic arm and the handle arm',
     },
     {
-      file: 'context.ts',
+      file: 'bindings/from-call.ts',
+      sites: 1,
+      lines: 1,
+      note: 'the keyword arm of the call form, moved out of bindings.ts with fromCall',
+    },
+    {
+      file: 'binding-records.ts',
       sites: 1,
       lines: 1,
       note: 'writableRemedy names the one replacement declaration; unsafe class base views now say to keep the concrete type, rather than quote a line to write (class-upcasts.test.ts)',
@@ -547,6 +571,12 @@ describe('every refusal that names a line is pinned above', () => {
     },
     { file: 'structs/property-member.ts', sites: 3, lines: 0, note: 'quotes a member shape' },
     { file: 'structs/abstract-checks.ts', sites: 1, lines: 0, note: 'quotes a member shape' },
+    {
+      file: 'lower/counter-reading.ts',
+      sites: 1,
+      lines: 0,
+      note: 'names `f32(i) / 2` for the `/` over a loop counter in a float position: an expression, no declaration; `lower/counter-reading.test.ts` applies it and holds the result to compile clean in both halves (change 0207)',
+    },
     {
       file: 'lower/expression-prop/object-literal.ts',
       sites: 1,
@@ -610,15 +640,21 @@ describe('every refusal that names a line is pinned above', () => {
     },
     {
       file: 'abstract-const/message-edits.ts',
-      sites: 2,
+      sites: 1,
       lines: 0,
-      note: 'The first is no sentence: the pattern that reads back the edit of a refused `>>` over a written `u32`, `u32(0xF0000000) >> 28`, so that the module\'s check verifies it with the other edits (F6 of the fourteenth review of #1272); the differential test applies it. The second names `f32(…)` around a tree of written integers in a position that takes an `f32` (`Write "f32(K)" for the float value.`, E3 of 2026-11-13); the module\'s check verifies it, and `ts-syntax.test.ts` and `use-inference.test.ts` apply it in both halves',
+      note: 'names `f32(…)` around a tree of written integers in a position that takes an `f32` (`Write "f32(K)" for the float value.`, E3 of 2026-11-13); the module\'s check verifies it, and `ts-syntax.test.ts` and `use-inference.test.ts` apply it in both halves',
     },
     {
-      file: 'abstract-const/readings-sentence.ts',
+      file: 'abstract-const/edit-patterns.ts',
+      sites: 1,
+      lines: 0,
+      note: "no sentence: the pattern that reads back the edit of a refused `>>` over a written `u32`, `u32(0xF0000000) >> 28`, so that the module's check verifies it with the other edits (F6 of the fourteenth review of #1272); the differential test applies it",
+    },
+    {
+      file: 'abstract-const/readings-refusals.ts',
       sites: 2,
       lines: 0,
-      note: "name the edit of a value whose u32 bits and TypeScript value differ (the owner's decision of 2026-11-12, D2): `u32(x)` or `i32(x)`, an expression, or the declaration of an assignment's target with its type, `let a: u32 = (3000000000|0)`; the module's check verifies each with the other edits (Amendment A6), and `use-inference.test.ts` and the differential test apply each and hold the result to compile clean in both halves",
+      note: "names the edit of a value whose u32 bits and TypeScript value differ (the owner's decision of 2026-11-12, D2, and change 0202): `u32(x)` or `i32(x)`, an expression, or the declaration or store of the variable with that conversion, `let a = u32(3000000000|0)`; the module's check verifies each with the other edits (Amendment A6), and `use-inference.test.ts`, `written-type-two-readings.test.ts` and the differential test apply each and hold the result to compile clean in both halves",
     },
     {
       file: 'lower/readonly-promise.ts',
@@ -676,6 +712,6 @@ export function f(): u32 {
   });
 
   it('pastes back every sentence that quotes a whole declaration', () => {
-    expect(expected.reduce((n, row) => n + row.lines, 0)).toBe(11);
+    expect(expected.reduce((n, row) => n + row.lines, 0)).toBe(12);
   });
 });

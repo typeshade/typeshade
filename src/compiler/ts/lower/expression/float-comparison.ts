@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { BinaryExpression, Expression, SourceFile } from 'typescript/ast';
 import type { CmpOp, Expr } from '../../../../core/ir/nodes.js';
 import { boolT, i32T } from '../../../../core/ir/types.js';
 import { noteWrittenDivisionRead } from '../../abstract-const.js';
@@ -34,9 +34,9 @@ const comparisonThatGives = (verdict: boolean): Expr => ({
 
 export function compareExactly(
   cmp: CmpOp,
-  node: ts.BinaryExpression,
-  operands: readonly (readonly [Expr, ts.Expression])[],
-  sourceFile: ts.SourceFile,
+  node: BinaryExpression,
+  operands: readonly (readonly [Expr, Expression])[],
+  sourceFile: SourceFile,
   scope: LoweringScope,
 ): Expr | undefined {
   const orders = cmp !== '==' && cmp !== '!=';

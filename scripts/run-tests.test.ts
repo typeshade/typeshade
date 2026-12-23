@@ -1,15 +1,32 @@
 import { describe, expect, it } from 'bun:test';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { bun } from '../src/testing/bun-runtime.js';
 import {
+  batches,
   chooseFiles,
+  constrainedMemory,
+  FILES_PER_WORKER,
   filesWithoutTests,
+  parallelism,
+  NODE_FLAGS,
+  nodeReportTests,
   parseTestArgs,
   partition,
   runTests,
+  UNKNOWN_MEMORY_WORKERS,
   UsageError,
+  WORKER_MEMORY,
 } from './run-tests.js';
-import { FP64, MOCKS, NO_INLINING, testGroups, type TestGroup } from './test-groups.js';
+import {
+  FP64,
+  MOCKS,
+  NO_INLINING,
+  NODE,
+  NODE_PRELOAD,
+  testGroups,
+  type TestGroup,
+} from './test-groups.js';
 
 const suite = (name: string, tests: number): string =>
   `<testsuite name="${name}" file="${name}" tests="${tests}" assertions="0">\n</testsuite>\n`;
@@ -148,7 +165,7 @@ describe('partition', () => {
 });
 
 describe('testGroups', () => {
-  const all = ['src/a.test.ts', 'src/b.test.ts', MOCKS[0]!, FP64[0]!, NO_INLINING[0]!];
+  const all = ['src/a.test.ts', 'src/b.test.ts', MOCKS[0]!, FP64[0]!, NO_INLINING[0]!, NODE[0]!];
 
   it('keeps each listed file out of the shared group and in its own', () => {
     const groups = testGroups(all);
@@ -161,6 +178,23 @@ describe('testGroups', () => {
     expect(owners(FP64[0]!)).toEqual(['fp64']);
     expect(owners(NO_INLINING[0]!)).toEqual(['no-inlining']);
     expect(owners(MOCKS[0]!).length).toBeGreaterThan(0);
+    expect(owners(NODE[0]!)).toEqual(['node']);
+  });
+
+  it('runs only the node group under node, with the setup files of bunfig.toml but the plugin', () => {
+    const groups = testGroups(all);
+    expect(groups.filter((group) => group.runner === 'node').map((group) => group.name)).toEqual([
+      'node',
+    ]);
+    const bunfig = bun.TOML.parse(
+      readFileSync(new URL('../bunfig.toml', import.meta.url), 'utf8'),
+    ) as {
+      test: { preload: string[] };
+    };
+    expect(NODE_PRELOAD).toEqual(
+      bunfig.test.preload.filter((file) => file !== './src/testing/bun-typeshade-plugin.ts'),
+    );
+    expect(groups.find((group) => group.name === 'node')!.preload).toEqual(NODE_PRELOAD);
   });
 
   it('shares nothing but the shared files without isolation', () => {
@@ -168,6 +202,88 @@ describe('testGroups', () => {
       expect(group.isolate).toBe(
         group.name === 'shared' || group.name === 'no-inlining' ? false : true,
       );
+  });
+});
+
+describe('parallelism', () => {
+  const machine = { cpus: 4, memory: undefined, setting: undefined };
+
+  it('takes the count of TYPESHADE_TEST_PARALLEL first', () => {
+    expect(parallelism({ ...machine, memory: 64 * WORKER_MEMORY, setting: '1' })).toBe(1);
+    expect(parallelism({ ...machine, setting: '7' })).toBe(7);
+  });
+
+  it('refuses a setting that is not a positive integer', () => {
+    for (const setting of ['0', '-2', '1.5', 'two', ''])
+      expect(() => parallelism({ ...machine, setting })).toThrow(UsageError);
+  });
+
+  it('gives one worker for each 4 GiB of the memory, and no more than the CPUs', () => {
+    expect(parallelism({ ...machine, memory: 16 * 2 ** 30 - 1 })).toBe(3);
+    expect(parallelism({ ...machine, memory: 64 * 2 ** 30 })).toBe(4);
+    expect(parallelism({ ...machine, memory: 2 ** 30 })).toBe(1);
+    expect(parallelism({ ...machine, cpus: 0, memory: 64 * 2 ** 30 })).toBe(1);
+  });
+
+  it('gives 2 workers, or fewer CPUs, when no memory limit is known', () => {
+    expect(parallelism(machine)).toBe(UNKNOWN_MEMORY_WORKERS);
+    expect(parallelism({ ...machine, cpus: 1 })).toBe(1);
+  });
+});
+
+describe('constrainedMemory', () => {
+  const unread = (): string => {
+    throw new Error('no cgroup');
+  };
+
+  it('takes the limit that the process reports', () => {
+    expect(constrainedMemory(() => 8 * 2 ** 30, unread)).toBe(8 * 2 ** 30);
+  });
+
+  it('reads the cgroup memory.max when the process reports no limit', () => {
+    for (const reported of [undefined, 0, 2 ** 63])
+      expect(
+        constrainedMemory(
+          () => reported,
+          () => '4294967296\n',
+        ),
+      ).toBe(2 ** 32);
+  });
+
+  it('knows no limit for an unlimited cgroup or none at all', () => {
+    expect(
+      constrainedMemory(
+        () => undefined,
+        () => 'max\n',
+      ),
+    ).toBeUndefined();
+    expect(constrainedMemory(() => undefined, unread)).toBeUndefined();
+  });
+});
+
+describe('batches', () => {
+  const files = (count: number): string[] =>
+    Array.from({ length: count }, (_, at) => `src/f${String(at).padStart(4, '0')}.test.ts`);
+
+  it('keeps a group whole while each worker gets at most FILES_PER_WORKER files', () => {
+    const whole = files(2 * FILES_PER_WORKER);
+    expect(batches(whole, 2)).toEqual([whole]);
+    expect(batches([], 2)).toEqual([[]]);
+  });
+
+  it('cuts a larger group into batches of at most FILES_PER_WORKER files for each worker', () => {
+    const all = files(5 * FILES_PER_WORKER + 1);
+    for (const workers of [1, 2, 3]) {
+      const cut = batches(all, workers);
+      expect(cut.length).toBe(Math.ceil(all.length / (workers * FILES_PER_WORKER)));
+      for (const batch of cut) expect(batch.length).toBeLessThanOrEqual(workers * FILES_PER_WORKER);
+      expect(cut.flat().sort()).toEqual(all);
+    }
+  });
+
+  it('deals the files round robin, so that neighbouring files go to different batches', () => {
+    const cut = batches(files(3 * FILES_PER_WORKER), 1);
+    expect(cut.map((batch) => batch[0])).toEqual(files(3));
   });
 });
 
@@ -179,8 +295,9 @@ describe('runTests', () => {
       files: all.filter((file) => file !== 'src/m.test.ts'),
       isolate: false,
       preload: [],
+      runner: 'bun',
     },
-    { name: 'mocks', files: ['src/m.test.ts'], isolate: true, preload: ['p.ts'] },
+    { name: 'mocks', files: ['src/m.test.ts'], isolate: true, preload: ['p.ts'], runner: 'bun' },
   ];
   const suite = (file: string, tests = 1): string =>
     `<testsuite name="${file}" file="${file}" tests="${tests}" assertions="0">\n</testsuite>\n`;
@@ -207,8 +324,10 @@ describe('runTests', () => {
       root: '/repo',
       inventory,
       groups,
+      machine: { cpus: 3, memory: 64 * WORKER_MEMORY, setting: undefined },
       log: (message) => log.push(message),
-      spawn: (flags) => {
+      spawn: (flags, runner) => {
+        expect(runner).toBe('bun');
         const at = calls.length;
         calls.push(flags);
         const from = flags.find((flag) => flag.startsWith('--files-from='))!.slice(13);
@@ -237,8 +356,43 @@ describe('runTests', () => {
     expect(mocks).toContain('p.ts');
     for (const flags of result.calls) {
       expect(flags.some((flag) => flag.startsWith('--shard'))).toBe(false);
-      expect(flags).toContain('--parallel');
+      expect(flags).toContain('--parallel=3');
     }
+  });
+
+  it('runs a group with more than FILES_PER_WORKER files for each worker as several bun test processes', () => {
+    const many = Array.from(
+      { length: 3 * 3 * FILES_PER_WORKER + 1 },
+      (_, at) => `src/n${String(at).padStart(4, '0')}.test.ts`,
+    );
+    const listed: string[][] = [];
+    const reports = new Set<string>();
+    const log: string[] = [];
+    const status = runTests([], {
+      root: '/repo',
+      inventory: many,
+      groups: (all) => [
+        { name: 'shared', files: [...all], isolate: false, preload: [], runner: 'bun' },
+      ],
+      machine: { cpus: 3, memory: 64 * WORKER_MEMORY, setting: undefined },
+      log: (message) => log.push(message),
+      spawn: (flags) => {
+        const from = flags.find((flag) => flag.startsWith('--files-from='))!.slice(13);
+        const files = readFileSync(from, 'utf8').trim().split('\n');
+        listed.push(files);
+        const out = flags.find((flag) => flag.startsWith('--reporter-outfile='))!.slice(19);
+        reports.add(out);
+        writeFileSync(out, files.map((file) => suite(file)).join(''));
+        expect(flags).toContain('--no-isolate');
+        return 0;
+      },
+    });
+    expect(status).toBe(0);
+    expect(listed.length).toBe(4);
+    expect(reports.size).toBe(4);
+    for (const files of listed) expect(files.length).toBeLessThanOrEqual(3 * FILES_PER_WORKER);
+    expect(listed.flat().sort()).toEqual(many);
+    expect(log[0]).toBe(`run-tests: group shared-1, ${listed[0]!.length} files, 3 workers`);
   });
 
   it('cuts the whole list once, so each file runs in exactly one shard', () => {
@@ -308,5 +462,108 @@ describe('runTests', () => {
     ).toThrow('spawn failed');
     expect(scratch).not.toBe('');
     expect(existsSync(scratch)).toBe(false);
+  });
+});
+
+describe('nodeReportTests', () => {
+  it('reads the count of tests that Node states in its junit report', () => {
+    expect(nodeReportTests('<testsuites>\n\t<!-- tests 35 -->\n</testsuites>')).toBe(35);
+    expect(nodeReportTests('<testsuites>\n\t<!-- tests 0 -->\n</testsuites>')).toBe(0);
+    expect(nodeReportTests('<testsuites></testsuites>')).toBeUndefined();
+  });
+});
+
+describe('runTests on the node group', () => {
+  const inventory = ['src/a.test.ts', 'src/n.test.ts', 'src/o.test.ts'];
+  const groups = (all: readonly string[]): TestGroup[] => [
+    {
+      name: 'shared',
+      files: all.filter((file) => file === 'src/a.test.ts'),
+      isolate: false,
+      preload: [],
+      runner: 'bun',
+    },
+    {
+      name: 'node',
+      files: ['src/n.test.ts', 'src/o.test.ts'],
+      isolate: true,
+      preload: ['./setup.ts'],
+      runner: 'node',
+    },
+  ];
+  const nodeReport = (tests: number): string =>
+    `<testsuites>\n\t<!-- tests ${tests} -->\n</testsuites>\n`;
+
+  function run(
+    argv: string[],
+    tests: (file: string) => number | undefined = () => 1,
+    code: (file: string) => number = () => 0,
+  ) {
+    const calls: { flags: string[]; runner: string }[] = [];
+    const log: string[] = [];
+    const status = runTests(argv, {
+      root: '/repo',
+      inventory,
+      groups,
+      machine: { cpus: 2, memory: undefined, setting: undefined },
+      log: (message) => log.push(message),
+      spawn: (flags, runner) => {
+        calls.push({ flags, runner });
+        if (runner === 'bun') {
+          const out = flags.find((flag) => flag.startsWith('--reporter-outfile='))!.slice(19);
+          writeFileSync(out, suite('src/a.test.ts', 1));
+          return 0;
+        }
+        const file = flags.at(-1)!;
+        const out = flags.filter((flag) => flag.startsWith('--test-reporter-destination='))[1]!;
+        const count = tests(file);
+        if (count !== undefined) writeFileSync(out.slice(28), nodeReport(count));
+        return code(file);
+      },
+    });
+    return { status, calls, log };
+  }
+
+  it('runs each file of the node group in a node process of its own, with the setup files', () => {
+    const result = run([]);
+    expect(result.status).toBe(0);
+    const node = result.calls.filter((call) => call.runner === 'node');
+    expect(node.map((call) => call.flags.at(-1))).toEqual(['src/n.test.ts', 'src/o.test.ts']);
+    for (const { flags } of node) {
+      expect(flags.slice(0, NODE_FLAGS.length)).toEqual([...NODE_FLAGS]);
+      expect(flags).toContain('--experimental-test-module-mocks');
+      expect(flags.slice(NODE_FLAGS.length, NODE_FLAGS.length + 2)).toEqual([
+        '--import',
+        './setup.ts',
+      ]);
+      expect(flags).toContain('--test');
+      expect(flags).toContain('--test-reporter=junit');
+      expect(flags.some((flag) => flag.startsWith('--files-from'))).toBe(false);
+    }
+    expect(result.calls.filter((call) => call.runner === 'bun')).toHaveLength(1);
+  });
+
+  it('fails a node file whose report counts no test, and one that wrote no report', () => {
+    const empty = run([], (file) => (file === 'src/n.test.ts' ? 0 : 1));
+    expect(empty.status).toBe(1);
+    expect(empty.log.join('\n')).toContain('src/n.test.ts has no test');
+    const missing = run([], (file) => (file === 'src/o.test.ts' ? undefined : 1));
+    expect(missing.status).toBe(1);
+    expect(missing.log.join('\n')).toContain('src/o.test.ts wrote no report');
+  });
+
+  it('returns the status of a failing node file and still runs the next', () => {
+    const result = run([], undefined, (file) => (file === 'src/n.test.ts' ? 4 : 0));
+    expect(result.status).toBe(4);
+    expect(result.calls.filter((call) => call.runner === 'node')).toHaveLength(2);
+  });
+
+  it('runs only the node files of the shard', () => {
+    const ran = [1, 2].flatMap((index) =>
+      run(['--shard', `${index}/2`])
+        .calls.filter((call) => call.runner === 'node')
+        .map((call) => call.flags.at(-1)),
+    );
+    expect(ran.sort()).toEqual(['src/n.test.ts', 'src/o.test.ts']);
   });
 });

@@ -1,5 +1,11 @@
+import { existsSync, readdirSync } from 'node:fs';
 import { posix, relative, sep } from 'node:path';
-import ts from 'typescript';
+import { ScriptTarget } from 'typescript/ast';
+import type { SourceFile } from 'typescript/ast';
+import { ModuleKind, ModuleResolutionKind } from 'typescript/sync';
+import type { RawCompilerOptions } from 'typescript/sync';
+import { openConfiguredProject } from '../../src/compiler/ts/program/configured-project.js';
+import { openProject, type OpenProject } from '../../src/compiler/ts/program/open-project.js';
 import { LAYER_ORDER_PATH, LAYER_POLICY_PATH } from './layer-policy.js';
 import type { ShapeContext } from './types.js';
 
@@ -53,27 +59,20 @@ const VIRTUAL_ROOT = '/virtual';
 
 const toPosix = (path: string): string => path.split(sep).join('/');
 
-function repoCompilerOptions(root: string): ts.CompilerOptions {
-  const path = posix.join(root, 'tsconfig.json');
-  const read = ts.readConfigFile(path, ts.sys.readFile);
-  const parsed = ts.parseJsonConfigFileContent(read.config ?? {}, ts.sys, root);
-  return {
-    ...parsed.options,
-    noEmit: true,
-    resolveJsonModule: true,
-    composite: false,
-    incremental: false,
-    declaration: false,
-    declarationMap: false,
-    sourceMap: false,
-    tsBuildInfoFile: undefined,
-  };
-}
+const REPO_OPTION_OVERRIDES: RawCompilerOptions = {
+  noEmit: true,
+  resolveJsonModule: true,
+  composite: false,
+  incremental: false,
+  declaration: false,
+  declarationMap: false,
+  sourceMap: false,
+};
 
-const MEMORY_OPTIONS: ts.CompilerOptions = {
-  target: ts.ScriptTarget.ES2022,
-  module: ts.ModuleKind.NodeNext,
-  moduleResolution: ts.ModuleResolutionKind.NodeNext,
+const MEMORY_OPTIONS: RawCompilerOptions = {
+  target: ScriptTarget.ES2022,
+  module: ModuleKind.NodeNext,
+  moduleResolution: ModuleResolutionKind.NodeNext,
   strict: true,
   noEmit: true,
   resolveJsonModule: true,
@@ -81,37 +80,24 @@ const MEMORY_OPTIONS: ts.CompilerOptions = {
   types: [],
 };
 
-function memoryHost(sources: ReadonlyMap<string, string>): ts.CompilerHost {
-  const hasDirectory = (directory: string): boolean =>
-    [...sources.keys()].some((path) => path.startsWith(`${directory}/`));
-  return {
-    fileExists: (path) => sources.has(path),
-    readFile: (path) => sources.get(path),
-    getSourceFile: (path, language) => {
-      const text = sources.get(path);
-      return text === undefined ? undefined : ts.createSourceFile(path, text, language, true);
-    },
-    getDefaultLibFileName: () => `${VIRTUAL_ROOT}/lib.d.ts`,
-    writeFile: () => {},
-    getCurrentDirectory: () => VIRTUAL_ROOT,
-    getDirectories: () => [],
-    directoryExists: hasDirectory,
-    getCanonicalFileName: (path) => path,
-    useCaseSensitiveFileNames: () => true,
-    getNewLine: () => '\n',
-  };
-}
-
 function assemble(
   root: string,
-  program: ts.Program,
+  open: OpenProject,
   only: readonly string[] | undefined,
 ): ShapeContext {
-  const rel = (sf: ts.SourceFile): string =>
+  const { program, checker } = open.use((held) => ({
+    program: held.program,
+    checker: held.checker,
+  }));
+  const rel = (sf: SourceFile): string =>
     sf.fileName.startsWith(`${root}/`) ? sf.fileName.slice(root.length + 1) : sf.fileName;
-  const all = program
-    .getSourceFiles()
-    .filter((sf) => !sf.isDeclarationFile && rel(sf).startsWith('src/'));
+  const all = open.use(() =>
+    program
+      .getSourceFileNames()
+      .filter((name) => name.startsWith(`${root}/src/`))
+      .flatMap((name) => program.getSourceFile(name) ?? [])
+      .filter((sf) => !sf.isDeclarationFile),
+  );
   const skipped: Record<string, number> = Object.fromEntries(
     SKIP_RULES.map((rule) => [rule.name, 0]),
   );
@@ -125,8 +111,9 @@ function assemble(
   const keptNames = new Set(kept.map(rel));
   return {
     root,
+    open,
     program,
-    checker: program.getTypeChecker(),
+    checker,
     analysed: wanted === undefined ? kept : kept.filter((sf) => wanted.has(rel(sf))),
     all,
     product: kept,
@@ -137,31 +124,38 @@ function assemble(
   };
 }
 
+const sourceFileNamesUnder = (directory: string): string[] =>
+  readdirSync(directory, { recursive: true, encoding: 'utf8' })
+    .filter((name) => name.endsWith('.ts'))
+    .map((name) => posix.join(directory, toPosix(name)));
+
 export function createContext(options: ContextOptions): ShapeContext {
   const root = toPosix(options.root);
-  const names = ts.sys.readDirectory(posix.join(root, 'src'), ['.ts']);
-  const program = ts.createProgram({
-    rootNames: [...names, posix.join(root, LAYER_POLICY_PATH), posix.join(root, LAYER_ORDER_PATH)],
-    options: repoCompilerOptions(root),
-  });
-  return assemble(root, program, options.files);
+  const config = posix.join(root, 'tsconfig.json');
+  const rootFiles = [
+    ...sourceFileNamesUnder(posix.join(root, 'src')),
+    posix.join(root, LAYER_POLICY_PATH),
+    posix.join(root, LAYER_ORDER_PATH),
+  ];
+  const open = existsSync(config)
+    ? openConfiguredProject(config, { rootFiles, compilerOptions: REPO_OPTION_OVERRIDES })
+    : openProject({ files: [], rootFiles, compilerOptions: REPO_OPTION_OVERRIDES, disk: 'read' });
+  return assemble(root, open, options.files);
 }
 
 export function createContextFromSources(
   sources: Record<string, string>,
   files?: readonly string[],
 ): ShapeContext {
-  const entries = Object.entries(sources).map(
-    ([path, text]) => [posix.join(VIRTUAL_ROOT, path), text] as const,
-  );
-  const map = new Map(entries);
-  const host = memoryHost(map);
-  const program = ts.createProgram({
-    rootNames: [...map.keys()],
-    options: MEMORY_OPTIONS,
-    host,
+  const open = openProject({
+    files: Object.entries(sources).map(([path, text]) => ({
+      fileName: posix.join(VIRTUAL_ROOT, path),
+      text,
+    })),
+    compilerOptions: MEMORY_OPTIONS,
+    disk: 'unread',
   });
-  return assemble(VIRTUAL_ROOT, program, files);
+  return assemble(VIRTUAL_ROOT, open, files);
 }
 
 export const relativeToRoot = (root: string, path: string): string =>

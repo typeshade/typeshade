@@ -1720,7 +1720,26 @@ status. It changes no rule.
   open items in all goes from nine to eight.
 - Status: `status: accepted` does not change.
 
-### Amendment A12. The owner's decision on issue #2603 (2026-12-22)
+### Amendment A12. Status of #1380 (2026-12-21)
+
+A status record. No decision of this change is new or different.
+
+- The implementing pull request of change 0202 closes the written `i32` positions of issue #1380: an
+  annotation, a written result type, a typed parameter, field or element, a component of an integer
+  vector constructor and the stored result of a compound assignment. `let r: i32 = h + h + ii`,
+  `vec2i(ii, h + h)`, `div(b, ii)` and `return h + h` in an `i32` result are refused with the edit
+  `i32(…)`. `b /= 7` over such a `b` is refused
+  with no edit, because the edited program does not give TypeScript's value (Amendment A11).
+- Two forms that issue #1380 lists still compile with no diagnostic, because an operand, not a written
+  type, reads them: `let h = (0xFFFFFFFF & 0x40000000); f32(h + h + ii)` gives -2147483648 where
+  TypeScript gives 2147483648, and `f32(ii + (5|0) * -1e9)` gives -705032704 where TypeScript gives
+  -4999999997 before rounding to `f32`.
+- Open items. Amendment A8 keeps three: decision (e) (issue #1399), the numbers of a refusal sentence
+  (issue #1386) and the two forms of issue #1380 above. With the four items of Amendment A9 after
+  Amendment A11, seven items are open in all.
+- Status: `status: accepted` does not change.
+
+### Amendment A15. The owner's decision on issue #2603 (2026-12-22)
 
 The owner decided issue #2603 on 2026-12-22, in the orchestrating session, which passed the words
 below to the session that did the work. The question was "#2603(값이 달라지는 수정 방법은 알려 주지

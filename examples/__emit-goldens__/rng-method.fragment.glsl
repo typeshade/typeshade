@@ -15,13 +15,13 @@ uint _f2u(float x) {
 }
 float Rng_next_fs_rng() {
   fs_rng.state = ((fs_rng.state * 747796405u) + 2891336453u);
-  uint word = (((fs_rng.state >> (((fs_rng.state >> 28u) + 4u) & 31u)) ^ fs_rng.state) * 277803737u);
+  uint word = (((fs_rng.state >> ((fs_rng.state >> 28u) + 4u)) ^ fs_rng.state) * 277803737u);
   return (float((((word >> 22u) ^ word) >> 8u)) * 5.960464477539063e-8);
 }
 
 float Rng_next_Rng_new_self_() {
   Rng_new_self_.state = ((Rng_new_self_.state * 747796405u) + 2891336453u);
-  uint word = (((Rng_new_self_.state >> (((Rng_new_self_.state >> 28u) + 4u) & 31u)) ^ Rng_new_self_.state) * 277803737u);
+  uint word = (((Rng_new_self_.state >> ((Rng_new_self_.state >> 28u) + 4u)) ^ Rng_new_self_.state) * 277803737u);
   return (float((((word >> 22u) ^ word) >> 8u)) * 5.960464477539063e-8);
 }
 

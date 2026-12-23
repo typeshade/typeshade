@@ -7,11 +7,19 @@ import {
   twoReadingsOf,
   besideI32Readings,
 } from '../abstract-const.js';
-import ts from 'typescript';
+import type { CallExpression, Node, SourceFile } from 'typescript/ast';
+import {
+  isIdentifier,
+  isNoSubstitutionTemplateLiteral,
+  isPropertyAccessExpression,
+  isStringLiteral,
+  isStringLiteralLikeNode,
+  isTemplateExpression,
+} from 'typescript/ast/is';
 import { statesType } from '../written-literal.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import type { Expr } from '../../../core/ir/nodes.js';
-import { f32T, f64T, u32T, voidT } from '../../../core/ir/types.js';
+import { u32T, voidT } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
 import {
@@ -22,20 +30,18 @@ import {
   resolveMathExpand,
   resolveMathFn,
 } from '../math-alias.js';
-import { mathBindingOf } from '../math-binding.js';
+import { isMathIdentifier, mathBindingOf } from '../math-binding.js';
 import { SCALAR_CAST } from '../numeric.js';
 import { removedCallSentence, removedFoldSentence } from '../removed-names.js';
 import {
   isKindlessBitwise,
-  retargetIntLitCtx,
-  reportIntLitRange,
   retargetDeclaredIntLit,
   pendingKindlessRefusal,
   readingsOf,
 } from '../lit-coerce.js';
 import { spanOf } from '../span.js';
 import { internalOpOf, lowerInternalOp } from '../internal-ops.js';
-import { refuseOptionalCall, refuseOptionalUse } from './optional-values.js';
+import { refuseOptionalCall } from './optional-values.js';
 import { JS_ARRAY_METHODS } from './expression-prop/js-array-methods.js';
 import { lowerAtomicCall } from './atomics.js';
 import { lowerCollectionCall } from './collections.js';
@@ -53,7 +59,7 @@ import {
 import { divergentIntegerId } from '../../../core/ir/divergent-int.js';
 import { lowerArrayCtor } from './expression-array.js';
 import { lowerArrayFold, lowerFill } from './expression-array/fold.js';
-import { lowerGenericCall, lowerUserCall, mathResultType } from './expression-misc.js';
+import { lowerNamedGenericCall, lowerUserCall, mathResultType } from './expression-misc.js';
 import {
   lowerExpandCall,
   lowerRandomCall,
@@ -81,41 +87,24 @@ import {
   lowerBoolReduce,
 } from './expression-call/select-and-reduce.js';
 import { broadcastComponentwiseScalar, lowerMatrixCtor } from './expression-call/matrix-ctor.js';
-import {
-  ctorZero,
-  ctorElemType,
-  vectorCtorType,
-  isConvertibleVector,
-  isVectorCtorScalar,
-  isVectorCtorArg,
-  flattenF64VectorArgs,
-  vectorComponentCount,
-} from './expression-call/vector-ctor.js';
+import { lowerVectorCtor } from './expression-call/vector-call.js';
 import { vectorMethodMessage } from './expression-call/vector-method-message.js';
 import { lowerUnionCall } from '../union/call.js';
 import { retargetIntrinsicLiterals } from './expression-call/intrinsic-literals.js';
-
-const TYPE_ARG_ELEM: Readonly<Record<string, VecCtorElem>> = {
-  f32: 'f32',
-  i32: 'i32',
-  u32: 'u32',
-  f64: 'f64',
-  bool: 'bool',
-};
-
-const SHORT_SUFFIX: Readonly<Record<string, string>> = {
-  f32: 'f',
-  i32: 'i',
-  u32: 'u',
-  f64: 'f64',
-  bool: 'b',
-};
+import { isFunctionArgument } from './expression-call/call-spellings.js';
+import { lowerIntoPlace } from './counter-reading.js';
+import {
+  componentPlace,
+  lowerArguments,
+  mathPlace,
+  readsCounterAsFloat,
+} from './expression-call/counter-arguments.js';
 
 const READINGS_SENSITIVE: ReadonlySet<string> = new Set(['min', 'max', 'clamp', 'abs', 'sign']);
 
 export function lowerCall(
-  node: ts.CallExpression,
-  sourceFile: ts.SourceFile,
+  node: CallExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
@@ -132,14 +121,14 @@ export function lowerCall(
 
   const heldCall = lowerHeldCallOf(node, sourceFile, scope, diagnostics);
   if (heldCall !== undefined) return heldCall.expr;
-  const mathBinding = ts.isIdentifier(callee) ? mathBindingOf(callee) : undefined;
+  const mathBinding = isIdentifier(callee) ? mathBindingOf(callee) : undefined;
   const refuseVectorArgs = (args: readonly Expr[], member: string, fixId = member): boolean => {
     const vector = args.find(
       (a) => a.type.kind === 'vec' || a.type.kind === 'vec64' || a.type.kind === 'mat',
     );
     if (vector === undefined) return false;
     const builtin = fixId !== 'pow' && resolveMathFn(fixId) === fixId ? fixId : undefined;
-    if (mathBinding !== undefined && ts.isIdentifier(callee)) {
+    if (mathBinding !== undefined && isIdentifier(callee)) {
       const written = callee.text;
       const fix =
         builtin === undefined
@@ -175,7 +164,7 @@ export function lowerCall(
   };
   const takeMathMember = (
     jsName: string,
-    at: ts.Node,
+    at: Node,
   ): 'intrinsic' | { readonly result: Expr | undefined } => {
     if (resolveMathConst(jsName) !== undefined) {
       pushDiag(
@@ -189,7 +178,7 @@ export function lowerCall(
     }
     if (jsName === 'random')
       return { result: lowerRandomCall(node, sourceFile, scope, diagnostics) };
-    if (resolveMathExpand(jsName)) {
+    if (resolveMathExpand(jsName) || jsName === 'fround') {
       return {
         result: lowerExpandCall(jsName, node, sourceFile, scope, diagnostics, (args) =>
           refuseVectorArgs(args, jsName),
@@ -212,9 +201,9 @@ export function lowerCall(
     return 'intrinsic';
   };
 
-  if (ts.isPropertyAccessExpression(callee)) {
+  if (isPropertyAccessExpression(callee)) {
     const obj = callee.expression;
-    if (ts.isIdentifier(obj) && obj.text === 'console') {
+    if (isIdentifier(obj) && obj.text === 'console') {
       const method = callee.name.text;
       if (!isConsoleMethod(method)) {
         pushDiag(
@@ -239,11 +228,7 @@ export function lowerCall(
           );
           return undefined;
         }
-        if (
-          data === undefined ||
-          ts.isStringLiteral(data) ||
-          ts.isNoSubstitutionTemplateLiteral(data)
-        ) {
+        if (data === undefined || isStringLiteral(data) || isNoSubstitutionTemplateLiteral(data)) {
           pushDiag(
             diagnostics,
             sourceFile,
@@ -259,12 +244,12 @@ export function lowerCall(
       const labels: (string | number)[] = [];
       let labelled = false;
       for (const arg of node.arguments) {
-        if (ts.isStringLiteral(arg) || ts.isNoSubstitutionTemplateLiteral(arg)) {
+        if (isStringLiteral(arg) || isNoSubstitutionTemplateLiteral(arg)) {
           labels.push(arg.text);
           labelled = true;
           continue;
         }
-        if (ts.isTemplateExpression(arg)) return undefined;
+        if (isTemplateExpression(arg)) return undefined;
         const lowered = scope.lower.expression(arg, sourceFile, scope, diagnostics);
         if (!lowered) return undefined;
         labels.push(args.length);
@@ -279,14 +264,14 @@ export function lowerCall(
         span: spanOf(sourceFile, node),
       };
     }
-    if (ts.isIdentifier(obj) && obj.text === 'Number' && declarationOf(obj) === undefined) {
+    if (isIdentifier(obj) && obj.text === 'Number' && declarationOf(obj) === undefined) {
       const sentence = numberPredicateSentence(callee.name.text, `Number.${callee.name.text}`);
       if (sentence !== undefined) {
         pushDiag(diagnostics, sourceFile, obj, sentence, TS_CODES.UNKNOWN_NAME);
         return undefined;
       }
     }
-    if (ts.isIdentifier(obj) && obj.text === 'Math') {
+    if (isMathIdentifier(obj)) {
       viaMath = true;
       const taken = takeMathMember(callee.name.text, callee.name);
       if (taken !== 'intrinsic') return taken.result;
@@ -342,7 +327,7 @@ export function lowerCall(
       ) {
         const elem = seen.recv.type.elem;
         const arg = node.arguments[0]!;
-        const lowered = scope.lower.expression(arg, sourceFile, scope, diagnostics, elem);
+        const lowered = lowerIntoPlace(arg, elem, sourceFile, scope, diagnostics);
         if (lowered === undefined) return undefined;
         const value = retargetDeclaredIntLit(lowered, arg, elem);
         if (typeKey(value.type) !== typeKey(elem)) {
@@ -387,11 +372,11 @@ export function lowerCall(
       );
       return undefined;
     }
-  } else if (ts.isIdentifier(callee) && mathBinding !== undefined) {
+  } else if (isIdentifier(callee) && mathBinding !== undefined) {
     viaMath = true;
     const taken = takeMathMember(mathBinding.member, callee);
     if (taken !== 'intrinsic') return taken.result;
-  } else if (ts.isIdentifier(callee)) {
+  } else if (isIdentifier(callee)) {
     const name = callee.text;
     const declared = declarationOf(callee);
     const local =
@@ -412,7 +397,7 @@ export function lowerCall(
       scope.localFunctions()?.has(name) === true &&
       scope.isGenericFunction(name)
     ) {
-      return lowerGenericCall(node, name, name, sourceFile, scope, diagnostics);
+      return lowerNamedGenericCall(node, name, sourceFile, scope, diagnostics);
     }
     if (local !== undefined) {
       const leading = captureArguments(local, name, node, sourceFile, scope, diagnostics);
@@ -428,14 +413,14 @@ export function lowerCall(
         return lowerUserCall(node, decl, sourceFile, scope, diagnostics, { leading, shown: name });
       }
       if (scope.isFileGenericFunction(name)) {
-        return lowerGenericCall(node, name, name, sourceFile, scope, diagnostics);
+        return lowerNamedGenericCall(node, name, sourceFile, scope, diagnostics);
       }
     }
     const removed = removedCallSentence(name);
     if (removed !== undefined) {
       pushDiag(diagnostics, sourceFile, callee, removed, TS_CODES.UNKNOWN_FN);
       for (const arg of node.arguments) {
-        if (isFunctionArgument(arg, scope) || ts.isStringLiteralLike(arg)) continue;
+        if (isFunctionArgument(arg, scope) || isStringLiteralLikeNode(arg)) continue;
         scope.lower.expression(arg, sourceFile, scope, diagnostics);
       }
       return undefined;
@@ -520,13 +505,13 @@ export function lowerCall(
           });
         }
         if (scope.isGenericFunction(name)) {
-          return lowerGenericCall(node, name, name, sourceFile, scope, diagnostics);
+          return lowerNamedGenericCall(node, name, sourceFile, scope, diagnostics);
         }
       }
     }
   }
 
-  if (ts.isIdentifier(callee) && ctor === undefined && intrinsicId === undefined) {
+  if (isIdentifier(callee) && ctor === undefined && intrinsicId === undefined) {
     if (scope.declarationRefused(callee.text)) return undefined;
     const stageCall = stageCallRefusalAt(callee, sourceFile);
     if (stageCall !== undefined) {
@@ -542,23 +527,25 @@ export function lowerCall(
         TS_CODES.UNKNOWN_FN,
       );
     for (const arg of node.arguments) {
-      if (isFunctionArgument(arg, scope) || ts.isStringLiteralLike(arg)) continue;
+      if (isFunctionArgument(arg, scope) || isStringLiteralLikeNode(arg)) continue;
       scope.lower.expression(arg, sourceFile, scope, diagnostics);
     }
     return undefined;
   }
 
-  const args: Expr[] = [];
-  for (const arg of node.arguments) {
-    const lowered = scope.lower.expression(arg, sourceFile, scope, diagnostics);
-    if (!lowered) return undefined;
-    if (refuseOptionalUse(lowered, arg, sourceFile, diagnostics)) return undefined;
-    args.push(lowered);
-  }
+  const place =
+    ctor !== undefined
+      ? componentPlace(ctor, node, sourceFile)
+      : intrinsicId === undefined
+        ? undefined
+        : mathPlace(intrinsicId, node);
+  const args = lowerArguments(node, place, sourceFile, scope, diagnostics);
+  if (args === undefined) return undefined;
   if (
-    ts.isIdentifier(callee) &&
+    isIdentifier(callee) &&
     ctor === undefined &&
     READINGS_SENSITIVE.has(callee.text) &&
+    !readsCounterAsFloat(args, node, scope) &&
     scope.resolveCallee(callee.text) === undefined
   ) {
     const peers = args.map((a, i) =>
@@ -606,157 +593,8 @@ export function lowerCall(
     }
   }
 
-  if (ctor !== undefined) {
-    const written = node.typeArguments?.[0]?.getText(sourceFile);
-    if (written !== undefined) {
-      const named = TYPE_ARG_ELEM[written];
-      if (named === undefined) {
-        pushDiag(
-          diagnostics,
-          sourceFile,
-          node,
-          `vec${ctor.n}<${written}> is not a vector element type; write vec${ctor.n}<f32>, ` +
-            `<i32>, <u32> or <bool>, or the short form vec${ctor.n}${SHORT_SUFFIX[ctor.elem] ?? ''}.`,
-          TS_CODES.UNKNOWN_TYPE,
-        );
-        return undefined;
-      }
-      if (!/^vec[234]$/.test(ctorName) && named !== ctor.elem) {
-        pushDiag(
-          diagnostics,
-          sourceFile,
-          node,
-          `${ctorName}<${written}> names two element types; ${ctorName} is already ` +
-            `${ctor.elem}. Write vec${ctor.n}<${written}> or ${ctorName}.`,
-          TS_CODES.TYPE_MISMATCH,
-        );
-        return undefined;
-      }
-      if (args.some((a) => a.type.kind === 'vec' || a.type.kind === 'vec64')) {
-        pushDiag(
-          diagnostics,
-          sourceFile,
-          node,
-          `vec${ctor.n}<${written}> takes scalar components; to build one from a vector, ` +
-            `write the short name: vec${ctor.n}${SHORT_SUFFIX[named] ?? ''}(...).`,
-          TS_CODES.TYPE_MISMATCH,
-        );
-        return undefined;
-      }
-      ctor = { n: ctor.n, elem: named };
-    }
-    const vc: { readonly n: 2 | 3 | 4; readonly elem: VecCtorElem } = ctor;
-    const spelled = written === undefined ? ctorName : `${ctorName}<${written}>`;
-    if (node.arguments.length === 0) {
-      const zero = ctorZero(vc.elem);
-      if (!zero) {
-        pushDiag(
-          diagnostics,
-          sourceFile,
-          node,
-          `${spelled}() has no zero-value form; write vec${vc.n}f64(f64(0.)).`,
-          TS_CODES.ARITY_MISMATCH,
-        );
-        return undefined;
-      }
-      return {
-        op: 'construct',
-        type: vectorCtorType(vc.n, vc.elem),
-        args: Array.from({ length: vc.n }, () => zero),
-      };
-    }
-    const elem = ctorElemType(vc.elem);
-    if (elem) {
-      for (let i = 0; i < args.length; i++) {
-        args[i] = retargetIntLitCtx(args[i]!, node.arguments[i]!, elem);
-        args[i] =
-          reportIntLitRange(args[i]!, node.arguments[i]!, elem, sourceFile, diagnostics) ??
-          args[i]!;
-      }
-    }
-    if (args.length === 1 && isVectorCtorScalar(args[0]!.type, vc.elem)) {
-      return { op: 'construct', type: vectorCtorType(vc.n, vc.elem), args: [args[0]!] };
-    }
-    if (vc.elem === 'f64' && args.length === 1 && isVectorCtorScalar(args[0]!.type, 'f32')) {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        node,
-        `${spelled} splats an f64; got f32. Widen the scalar first: vec${vc.n}f64(f64(x)).`,
-        TS_CODES.ARITY_MISMATCH,
-      );
-      return undefined;
-    }
-    if (args.length === 1 && isConvertibleVector(args[0]!.type, vc)) {
-      return { op: 'construct', type: vectorCtorType(vc.n, vc.elem), args };
-    }
-    const from = args[0];
-    if (args.length === 1 && from !== undefined && from.type.kind === 'vec64') {
-      if (ctor.elem === 'f32' && from.type.n === ctor.n) {
-        return {
-          op: 'construct',
-          type: vectorCtorType(ctor.n, 'f32'),
-          args: Array.from({ length: ctor.n }, (_, i): Expr => ({
-            op: 'call',
-            type: f32T,
-            fn: 'f32',
-            args: [{ op: 'member', type: f64T, base: from, field: 'xyzw'[i]! }],
-          })),
-        };
-      }
-      if (ctor.elem !== 'f64') {
-        const written = node.expression.getText(sourceFile);
-        pushDiag(
-          diagnostics,
-          sourceFile,
-          node,
-          `${written}(${authorTypeText(from.type)}) — an emulated-double vector narrows to f32 lane ` +
-            `by lane and to nothing else; write vec${from.type.n}(v)` +
-            (ctor.elem === 'f32'
-              ? ' of its own width.'
-              : ` and cast that, e.g. ${written}(vec${from.type.n}(v)).`),
-          TS_CODES.TYPE_MISMATCH,
-        );
-        return undefined;
-      }
-    }
-    const ctorArgs = vc.elem === 'f64' ? flattenF64VectorArgs(args) : args;
-    if (vectorComponentCount(ctorArgs) !== vc.n) {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        node,
-        'Vector constructor component count mismatch.',
-        TS_CODES.ARITY_MISMATCH,
-      );
-      return undefined;
-    }
-    const badArg = ctorArgs.find((arg) => !isVectorCtorArg(arg.type, vc.elem));
-    if (badArg) {
-      const widens =
-        vc.elem === 'f64' &&
-        ctorArgs.every(
-          (arg) => isVectorCtorArg(arg.type, 'f64') || isVectorCtorScalar(arg.type, 'f32'),
-        );
-      const widened = 'xyzw'
-        .slice(0, vc.n)
-        .split('')
-        .map((c) => `f64(${c})`)
-        .join(', ');
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        node,
-        widens
-          ? `${spelled} takes f64 components; got f32. ` +
-              `Widen each f32 component first, e.g. vec${vc.n}f64(${widened}).`
-          : `Vector constructor element type mismatch: expected ${vc.elem}.`,
-        TS_CODES.TYPE_MISMATCH,
-      );
-      return undefined;
-    }
-    return { op: 'construct', type: vectorCtorType(vc.n, vc.elem), args: ctorArgs };
-  }
+  if (ctor !== undefined)
+    return lowerVectorCtor(ctorName, ctor, args, node, sourceFile, diagnostics);
 
   if (intrinsicId !== undefined && TEXTURE_CALLS.has(intrinsicId)) {
     return lowerTextureCall(intrinsicId, args, node, sourceFile, scope, diagnostics);
@@ -813,7 +651,7 @@ export function lowerCall(
   }
   const display = `${viaMath ? 'Math.' : ''}${intrinsicId === 'atan2' ? 'atan' : intrinsicId}`;
   if (viaMath) {
-    const member = ts.isPropertyAccessExpression(callee) ? callee.name.text : mathBinding!.member;
+    const member = isPropertyAccessExpression(callee) ? callee.name.text : mathBinding!.member;
     if (refuseVectorArgs(args, member, intrinsicId)) return undefined;
   }
   if (!checkMathArgs(intrinsicId, display, args, node, sourceFile, diagnostics)) return undefined;
@@ -830,13 +668,4 @@ export function lowerCall(
     args: loweredArgs,
   };
   return crossed ? crossedClampAsMinMax(call) : call;
-}
-
-function isFunctionArgument(arg: ts.Expression, scope: LoweringScope): boolean {
-  if (ts.isArrowFunction(arg) || ts.isFunctionExpression(arg)) return true;
-  return (
-    ts.isIdentifier(arg) &&
-    scope.resolve(arg.text) === undefined &&
-    (scope.resolveCallee(arg.text) !== undefined || scope.isGenericFunction(arg.text))
-  );
 }

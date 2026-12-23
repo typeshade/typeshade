@@ -1,4 +1,12 @@
-import ts from 'typescript';
+import type { Node, SourceFile, Statement, WhileStatement } from 'typescript/ast';
+import {
+  isBreakStatement,
+  isClassLikeDeclaration,
+  isFunctionLike,
+  isIterationStatement,
+  isReturnStatement,
+  isSwitchStatement,
+} from 'typescript/ast/is';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
 import { i32T, isVec } from '../../../../core/ir/types.js';
@@ -10,11 +18,12 @@ import { isIntScalar } from '../../lit-coerce.js';
 import { TS_CODES } from '../../codes.js';
 import { optionalConditionSentence } from '../optional-values.js';
 import { pushDiag } from '../push-diag.js';
+import { lowerLoopTest, testedInBody } from '../loop-test.js';
 import { lowerBody } from './body.js';
 
 export function lowerWhile(
-  node: ts.WhileStatement,
-  sourceFile: ts.SourceFile,
+  node: WhileStatement,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt | undefined {
@@ -23,10 +32,11 @@ export function lowerWhile(
     pushDiag(diagnostics, sourceFile, node.expression, optional, TS_CODES.TYPE_MISMATCH);
     return undefined;
   }
-  const cond = scope.withHoisting(false, () =>
+  const test = lowerLoopTest(scope, () =>
     scope.lower.expression(node.expression, sourceFile, scope, diagnostics),
   );
-  if (!cond) return undefined;
+  if (!test) return undefined;
+  const { cond } = test;
   const written = node.expression.getText(sourceFile);
   if (typeKey(cond.type) !== 'bool') {
     pushDiag(
@@ -46,18 +56,23 @@ export function lowerWhile(
   scope.enterLoop();
   try {
     const name = scope.defineTemp('_w', i32T, true);
-    const body = lowerBody(node.statement, sourceFile, scope, diagnostics);
+    const tested = testedInBody(
+      test,
+      lowerBody(node.statement, sourceFile, scope, diagnostics),
+      node.expression,
+      sourceFile,
+    );
     const w = { op: 'varref' as const, type: i32T, name };
     return {
       s: 'for',
       init: { s: 'var', name, type: i32T, init: { op: 'lit', type: i32T, value: 0 } },
-      cond,
+      cond: tested.cond,
       update: {
         s: 'assign',
         target: w,
         expr: { op: 'binop', type: i32T, bop: '+', a: w, b: { op: 'lit', type: i32T, value: 1 } },
       },
-      body,
+      body: tested.body,
     };
   } finally {
     scope.exitLoop();
@@ -78,13 +93,13 @@ function whileConditionSentence(cond: Expr, written: string, scope: LoweringScop
   return said;
 }
 
-export function bodyHasExit(body: ts.Statement): boolean {
-  const walk = (n: ts.Node, ownsBreak: boolean): boolean => {
-    if (ts.isReturnStatement(n)) return true;
-    if (ts.isBreakStatement(n)) return ownsBreak && n.label === undefined;
-    if (ts.isFunctionLike(n) || ts.isClassLike(n)) return false;
-    const nested = ts.isIterationStatement(n, false) || ts.isSwitchStatement(n) ? false : ownsBreak;
-    return ts.forEachChild(n, (c) => walk(c, nested) || undefined) === true;
+export function bodyHasExit(body: Statement): boolean {
+  const walk = (n: Node, ownsBreak: boolean): boolean => {
+    if (isReturnStatement(n)) return true;
+    if (isBreakStatement(n)) return ownsBreak && n.label === undefined;
+    if (isFunctionLike(n) || isClassLikeDeclaration(n)) return false;
+    const nested = isIterationStatement(n, false) || isSwitchStatement(n) ? false : ownsBreak;
+    return n.forEachChild((c) => walk(c, nested) || undefined) === true;
   };
   return walk(body, true);
 }

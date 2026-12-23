@@ -1,26 +1,20 @@
-import ts from 'typescript';
+import type { Node, SourceFile } from 'typescript/ast';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import type { BatchItem, SourceChange } from '../remedies/contracts.js';
 import { programFileOf, writtenText } from '../written-context.js';
+import { FLOAT_MISMATCH, SHIFT_EDIT, VALUE_EDIT } from './edit-patterns.js';
 import { floatPositionOperands, nodeAtOffset, nodeSpanning } from './syntax-lookup.js';
 import { isTreeOperand } from './tree-operand.js';
 import { skipParenNodes } from './written-syntax.js';
 
 interface MessageEdit {
-  readonly node: ts.Node;
+  readonly node: Node;
   readonly build: () => BatchItem;
 }
 
-const SHIFT_EDIT = / Write "(?<edit>u32\([^"]*\) >> [^"]*)" for the u32 shift\.$/;
-const VALUE_EDIT =
-  / Write the (?:u32|i32) with the same bits, (?<edit>0x[0-9a-f]+|-?\d+)(?:, or declare a u32)?\.$/;
-
-const FLOAT_MISMATCH =
-  /(?:cannot \S+ (?:i32|u32) and f32|cannot \S+ f32 and (?:i32|u32)|cannot let\/const \S+ f32 and (?:i32|u32)|return type mismatch: declared f32, got (?:i32|u32)|Vector constructor element type mismatch: expected f32|takes an f32[^;]*; got (?:i32|u32)|the first is (?:i32|u32), this one f32|the first is f32, this one (?:i32|u32)|Argument \d+ of "[^"]+" type mismatch|(?:Ternary|select) arm type mismatch: (?:(?:i32|u32) vs f32|f32 vs (?:i32|u32)))/;
-
 export function messageEdits(
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): MessageEdit[] {
   const batch: MessageEdit[] = [];

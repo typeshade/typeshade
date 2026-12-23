@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import type { CallExpression, NewExpression, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import type { LoweringScope } from '../../context.js';
@@ -6,6 +6,8 @@ import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { isImplicitParameter, takesWidthCopies } from '../../implicit-parameters.js';
 import { lowerReferenceArgument } from '../references.js';
 import type { ClassFunction } from './model.js';
+import { ownParameters } from '../../structs/field-function.js';
+import { lowerIntoPlace } from '../counter-reading.js';
 
 export interface WidthArguments {
   readonly argTypes: (ShaderType | undefined)[];
@@ -18,8 +20,8 @@ export function copiesByWidth(cf: ClassFunction): boolean {
 
 export function lowerWidthArguments(
   cf: ClassFunction,
-  node: ts.CallExpression | ts.NewExpression,
-  sourceFile: ts.SourceFile,
+  node: CallExpression | NewExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): WidthArguments | undefined {
@@ -35,18 +37,12 @@ export function lowerWidthArguments(
       continue;
     }
     const param = cf.stub.params[receiver + own++];
-    const declared = member.parameters[i];
+    const declared = ownParameters(member)[i];
     const implicit = declared !== undefined && isImplicitParameter(declared);
     const value =
       param?.mode === 'inout'
         ? lowerReferenceArgument(arg, param, cf.shown, sourceFile, scope, diagnostics)
-        : scope.lower.expression(
-            arg,
-            sourceFile,
-            scope,
-            diagnostics,
-            implicit ? undefined : param?.type,
-          );
+        : lowerIntoPlace(arg, implicit ? undefined : param?.type, sourceFile, scope, diagnostics);
     if (value === undefined) return undefined;
     values.push(value);
     argTypes.push(value.type);

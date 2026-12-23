@@ -29,7 +29,7 @@ const refusal = (subject: string, quotient: string, remedy: string): string =>
   `declared type, so the "/" does not say which division it is. ${remedy}`;
 
 const float = (edit: string): string => `Write "${edit}" for the float division.`;
-const integer = (edit: string): string => `Write "${edit}" for the integer division.`;
+const DECLARE = "Declare the type of the division's operands to choose it.";
 
 const TREE = 'let d = (-7|0);\n  ';
 
@@ -41,7 +41,7 @@ describe('a counter with no annotation reads a quotient as a let does (#2598)', 
     ['(7|0) / 2 + 1', '', refusal('7|0', '(7|0) / 2 + 1', float('f32(7|0) / 2 + 1'))],
     ['-((7|0) / 2)', '', refusal('7|0', '-((7|0) / 2)', float('-(f32(7|0) / 2)'))],
     ['ii > 0 ? (-7|0) / 2 : 0', '', refusal('-7|0', '(-7|0) / 2', float('f32(-7|0) / 2'))],
-    ['d / 0', TREE, refusal('d', 'd / 0', float('f32(d) / 0'))],
+    ['d / 0', TREE, refusal('d', 'd / 0', DECLARE)],
   ])('refuses the start %s', (start, before, sentence) => {
     bothRefuse(trips(start, before), 'TS8003', sentence);
   });
@@ -51,12 +51,11 @@ describe('a counter with no annotation reads a quotient as a let does (#2598)', 
     bothRefuse(program(body), 'TS8003', refusal('d', 'd / 2', float('f32(d) / 2')));
   });
 
-  it('names the division that the uses of the counter ask for', () => {
-    bothRefuse(
-      trips('(-7|0) / 2', '', 'q < ii'),
-      'TS8003',
-      refusal('-7|0', '(-7|0) / 2', integer('i32(-7|0) / 2')),
-    );
+  it('names no integer division where the counter is compared with an i32 (#2603)', () => {
+    bothRefuse(trips('(-7|0) / 2', '', 'q < ii'), 'TS8003', refusal('-7|0', '(-7|0) / 2', DECLARE));
+    let n = 0;
+    for (let q = -7 / 2; q < 1; q++) n += 1;
+    expect(valuesAt(trips('i32(-7|0) / 2', '', 'q < ii'))).not.toEqual(at(n));
   });
 
   it('refuses the quotient of a counter in a header of two names', () => {

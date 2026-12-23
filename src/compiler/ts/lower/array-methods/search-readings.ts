@@ -1,8 +1,9 @@
-import type ts from 'typescript';
+import type { CallExpression, Expression, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import { elementTwoReadingsOf, refuseTwoReadings, twoReadingsOf } from '../../abstract-const.js';
 import type { LoweringScope } from '../../context.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
+import { followOnsOf } from '../../abstract-const/readings-refusals.js';
 import { TS_CODES } from '../../codes.js';
 import { readingsOf, retractKindlessRefusal } from '../../lit-coerce.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
@@ -10,9 +11,9 @@ import { pastI32Readings } from '../integer-quotient.js';
 import { push } from './push.js';
 
 export interface SearchSite {
-  readonly call: ts.CallExpression;
-  readonly receiver: ts.Expression;
-  readonly arg: ts.Expression;
+  readonly call: CallExpression;
+  readonly receiver: Expression;
+  readonly arg: Expression;
   readonly value: Expr;
   readonly shown: string;
   readonly recvText: string;
@@ -20,7 +21,7 @@ export interface SearchSite {
 
 export function refuseSearchReadings(
   site: SearchSite,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
@@ -40,6 +41,9 @@ export function refuseSearchReadings(
         `i32(…) around the elements of "${site.recvText}" to choose their value.`,
       TS_CODES.TYPE_MISMATCH,
     );
+    let list = followOnsOf.get(sourceFile);
+    if (list === undefined) followOnsOf.set(sourceFile, (list = []));
+    list.push({ node: site.receiver, diagnostic: diagnostics[diagnostics.length - 1]! });
     return true;
   }
   const own = readingsOf(site.value, (n) => scope.resolveIr(n)) ?? twoReadingsOf(site.arg);

@@ -1,4 +1,14 @@
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type { Expression, SourceFile } from 'typescript/ast';
+import {
+  isBinaryExpression,
+  isIdentifier,
+  isPrefixUnaryExpression,
+  isPropertyDeclaration,
+  isPropertySignatureDeclaration,
+  isVariableDeclaration,
+} from 'typescript/ast/is';
+import { constantValue } from './constant-value.js';
 import { declarationOf } from './declaration-of.js';
 import { kindlessSource } from './kindless-source.js';
 import { reassignedAnywhere } from './reassigned-anywhere.js';
@@ -6,24 +16,23 @@ import { identifiersNamed } from './syntax-lookup.js';
 import { untypedConstant } from './typed-node.js';
 import {
   BITWISE,
-  constantValue,
   scalarOfTypeText,
   skipParenNodes,
   writtenBitTree,
   writtenTypeText,
 } from './written-syntax.js';
 
-export const constNumber = (node: ts.Expression): number | undefined =>
+export const constNumber = (node: Expression): number | undefined =>
   constantValue(node, (id) => untypedConstant(id)?.initializer);
 
-export function isTreeOperand(e: ts.Expression): boolean {
+export function isTreeOperand(e: Expression): boolean {
   const n = skipParenNodes(e);
   if (writtenBitTree(n) || kindlessSource(n)) return true;
-  if (!ts.isIdentifier(n)) return false;
+  if (!isIdentifier(n)) return false;
   const d = declarationOf(n.text, n);
   return (
     d !== undefined &&
-    ts.isVariableDeclaration(d) &&
+    isVariableDeclaration(d) &&
     writtenTypeText(d, n.getSourceFile()) === undefined &&
     d.initializer !== undefined &&
     !reassignedAnywhere(d) &&
@@ -31,24 +40,24 @@ export function isTreeOperand(e: ts.Expression): boolean {
   );
 }
 
-function constantBitRoot(e: ts.Expression): boolean {
+function constantBitRoot(e: Expression): boolean {
   const n = skipParenNodes(e);
-  if (ts.isPrefixUnaryExpression(n)) {
-    return n.operator === ts.SyntaxKind.TildeToken && constNumber(n.operand) !== undefined;
+  if (isPrefixUnaryExpression(n)) {
+    return n.operator === SyntaxKind.TildeToken && constNumber(n.operand) !== undefined;
   }
-  if (!ts.isBinaryExpression(n)) return false;
+  if (!isBinaryExpression(n)) return false;
   const k = n.operatorToken.kind;
   return BITWISE.has(k) && constNumber(n) !== undefined;
 }
 
 export function propertyScalar(
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   name: string,
 ): ReturnType<typeof scalarOfTypeText> {
   let found: ReturnType<typeof scalarOfTypeText>;
   for (const id of identifiersNamed(sourceFile, name)) {
     const d = id.parent;
-    if (!(ts.isPropertyDeclaration(d) || ts.isPropertySignature(d)) || d.name !== id) continue;
+    if (!(isPropertyDeclaration(d) || isPropertySignatureDeclaration(d)) || d.name !== id) continue;
     const written = writtenTypeText(d, sourceFile);
     const s = written === undefined ? undefined : scalarOfTypeText(written);
     if (s === undefined || (found !== undefined && found !== s)) return undefined;

@@ -5,18 +5,14 @@ import { createLoweringScope } from './dispatch.js';
 import type { TsCompilerDiagnostic } from '../source-file.js';
 import { f32T, i32T, boolT } from '../../../core/ir/types.js';
 import type { Expr } from '../../../core/ir/nodes.js';
-import ts from 'typescript';
+import { ScriptKind } from 'typescript/ast';
+import type { Expression, SourceFile, VariableStatement } from 'typescript/ast';
+import { parseSourceFile } from '../program/source-file.js';
 
-function parseExpr(source: string): { expr: ts.Expression; sourceFile: ts.SourceFile } {
+function parseExpr(source: string): { expr: Expression; sourceFile: SourceFile } {
   const text = `const __e = ${source}`;
-  const sourceFile = ts.createSourceFile(
-    'expr-test.ts',
-    text,
-    ts.ScriptTarget.Latest,
-    true,
-    ts.ScriptKind.TS,
-  );
-  const stmt = sourceFile.statements[0] as ts.VariableStatement;
+  const sourceFile = parseSourceFile('expr-test.ts', text, ScriptKind.TS);
+  const stmt = sourceFile.statements[0] as VariableStatement;
   const init = stmt.declarationList.declarations[0]!.initializer;
   if (!init) throw new Error(`no initializer for: ${source}`);
   return { expr: init, sourceFile };

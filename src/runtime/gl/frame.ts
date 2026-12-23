@@ -16,6 +16,7 @@ export class GlFrameImpl implements Frame {
   readonly #runs: (() => Promise<void> | void)[] = [];
   readonly #written = new Set<ResidentArrayState>();
   readonly #releases: (() => void)[] = [];
+  readonly #recorded = new Set<ResidentArrayState>();
   #submitted = false;
 
   constructor(private readonly drawing: GlDrawing) {
@@ -53,7 +54,11 @@ export class GlFrameImpl implements Frame {
   }
 
   pass(targets: PassTargets, record: (pass: RenderPass) => void): void {
-    this.record(recordPass(this.drawing, targets, record), []);
+    const { value, states } = this.drawing.collectingRecords(() =>
+      recordPass(this.drawing, targets, record),
+    );
+    for (const s of states) this.#recorded.add(s);
+    this.record(value, []);
   }
 
   generateMipmaps(texture: Texture): void {
@@ -74,6 +79,7 @@ export class GlFrameImpl implements Frame {
 
   async runNow(): Promise<void> {
     this.#submitted = true;
+    this.drawing.sealRecords(this.#recorded);
     abandoned.unregister(this);
     try {
       for (const run of this.#runs) await run();
@@ -88,6 +94,7 @@ export class GlFrameImpl implements Frame {
         new TypeError('This frame was submitted already; make a new one with device.frame().'),
       );
     this.#submitted = true;
+    this.drawing.sealRecords(this.#recorded);
     abandoned.unregister(this);
     const runs = this.#runs;
     const releases = this.#releases;
