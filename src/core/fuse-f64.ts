@@ -33,19 +33,21 @@ function holdsF64(k: KernelFace): boolean {
 export function f64CodeFor(
   calls: readonly RecordedCall[],
   owner: CallOwner,
-): F64Code | Promise<F64Code> | undefined {
+): F64Code | Promise<F64Code | undefined> | undefined {
   const faces = calls.flatMap((c) => (c.kind === 'kernel' ? [c.k] : []));
   if (faces.length < 2 || !owner.tiers().includes('webgpu') || !faces.some(holdsF64))
     return undefined;
   const { load } = fp64Source;
   if (loaded?.load === load) return { passes: loaded.passes };
-  return load().then(
-    (passes) => {
-      loaded = { load, passes };
-      return { passes };
-    },
-    (error: unknown) => ({ failed: error instanceof Error ? error.message : String(error) }),
-  );
+  const loading = (): Promise<F64Code> =>
+    load().then(
+      (passes) => {
+        loaded = { load, passes };
+        return { passes };
+      },
+      (error: unknown) => ({ failed: error instanceof Error ? error.message : String(error) }),
+    );
+  return owner.device().then((device) => (device === null ? undefined : loading()));
 }
 
 export function fusedWithF64(

@@ -133,7 +133,10 @@ describe('the split bundle of typeshade/fuse holds the f64 code in a chunk of it
   });
 });
 
-const onWebGpu = { tiers: () => ['webgpu', 'cpu'] } as unknown as CallOwner;
+const onWebGpu = {
+  tiers: () => ['webgpu', 'cpu'],
+  device: () => Promise.resolve({}),
+} as unknown as CallOwner;
 
 const callsOf = (members: readonly FusedMember[]): RecordedCall[] =>
   members.map((m) => ({ kind: 'kernel', k: m.k }) as unknown as RecordedCall);
@@ -181,6 +184,8 @@ describe('a fused group loads the f64 code only when it holds an f64', () => {
     expect(await f64CodeFor(callsOf(members.slice(0, 1)), onWebGpu)).toBeUndefined();
     const onCpu = { tiers: () => ['cpu'] } as unknown as CallOwner;
     expect(await f64CodeFor(callsOf(members), onCpu)).toBeUndefined();
+    const noDevice = { ...onWebGpu, device: () => Promise.resolve(null) } as CallOwner;
+    expect(await f64CodeFor(callsOf(members), noDevice)).toBeUndefined();
     expect(count()).toBe(0);
   });
 

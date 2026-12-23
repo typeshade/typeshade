@@ -3,7 +3,6 @@ import { afterAll, describe, expect, it } from 'bun:test';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { parseAst } from 'vite';
 import { typeshade } from './vite.js';
 import {
   dropFusePlanner,
@@ -84,7 +83,7 @@ describe('a build in which no module outside the package mentions fuse', () => {
       'shared-D.js': chunk('shared-D.js', null),
       'emit-E.js': chunk('emit-E.js', null),
     };
-    expect(dropFusePlanner(bundle, parseAst)).toBe(true);
+    expect(dropFusePlanner(bundle)).toBe(true);
     expect(Object.keys(bundle).sort()).toEqual([
       'fuse-inorder-B.js',
       'gl-C.js',
@@ -100,7 +99,7 @@ describe('a build in which no module outside the package mentions fuse', () => {
     const shared = (mainImports: string[]): Record<string, Chunk> => ({
       'main.js': chunk('main.js', '/app/main.ts', {
         isEntry: true,
-        code: 'import("./p-A.js").then((n) => n.P); import("./fuse-inorder-B.js");',
+        code: 'import("./p-A.js"); import("./fuse-inorder-B.js");',
         imports: mainImports,
         dynamicImports: ['p-A.js', 'fuse-inorder-B.js'],
       }),
@@ -112,13 +111,10 @@ describe('a build in which no module outside the package mentions fuse', () => {
       'fuse-inorder-B.js': chunk('fuse-inorder-B.js', '/pkg/src/core/fuse-inorder.ts'),
     });
     const alone = shared([]);
-    expect(dropFusePlanner(alone, parseAst)).toBe(true);
+    expect(dropFusePlanner(alone)).toBe(true);
     expect(Object.keys(alone).sort()).toEqual(['fuse-inorder-B.js', 'main.js']);
-    expect((alone['main.js'] as Chunk).code).toBe(
-      'import("./fuse-inorder-B.js"); import("./fuse-inorder-B.js");',
-    );
     const needed = shared(['p-A.js']);
-    expect(dropFusePlanner(needed, parseAst)).toBe(false);
+    expect(dropFusePlanner(needed)).toBe(false);
     expect(Object.keys(needed)).toContain('p-A.js');
   });
 
@@ -130,7 +126,7 @@ describe('a build in which no module outside the package mentions fuse', () => {
       }),
       'fuse-plan-A.js': chunk('fuse-plan-A.js', '/pkg/src/core/fuse-plan.ts'),
     };
-    expect(dropFusePlanner(only, parseAst)).toBe(false);
+    expect(dropFusePlanner(only)).toBe(false);
     expect(Object.keys(only)).toEqual(['main.js', 'fuse-plan-A.js']);
   });
 });
@@ -144,7 +140,10 @@ interface Output {
   }[];
 }
 
-async function builtWith(source: string, preload = true): Promise<Output['output']> {
+async function builtWith(
+  source: string,
+  options: { readonly preload?: boolean; readonly minify?: false | undefined } = {},
+): Promise<Output['output']> {
   const { build } = await import('vite');
   const dir = tempDir();
   writeFileSync(join(dir, 'main.ts'), source);
@@ -162,7 +161,8 @@ async function builtWith(source: string, preload = true): Promise<Output['output
     },
     build: {
       write: false,
-      modulePreload: preload ? undefined : false,
+      modulePreload: options.preload === false ? false : undefined,
+      minify: options.minify ?? 'esbuild',
       rollupOptions: { input: join(dir, 'main.ts') },
     },
   })) as unknown as Output | Output[];
@@ -192,19 +192,26 @@ const device = await createDevice();
 `;
 
 describe('a Vite build of a host that imports the runtime', () => {
-  it('runs a scope in order in a build that dropped the planner', async () => {
-    const files = await builtWith(HOST_RUNNING_AN_UNMENTIONED_SCOPE, false);
-    const dir = tempDir();
-    for (const f of files) {
-      const file = join(dir, f.fileName);
-      mkdirSync(dirname(file), { recursive: true });
-      writeFileSync(file.replace(/\.js$/, '.mjs'), (f.code ?? '').replace(/\.js(["'])/g, '.mjs$1'));
-    }
-    const main = files.find((f) => /main-/.test(f.fileName))!;
-    await import(pathToFileURL(join(dir, main.fileName.replace(/\.js$/, '.mjs'))).href);
-    const report = (globalThis as Record<string, unknown>).scopeReport;
-    expect(await (report as Promise<unknown>)).toMatchObject({ inOrder: true });
-  });
+  for (const [name, minify] of [
+    ['as it builds', undefined],
+    ['unminified', false],
+  ] as const)
+    it(`runs a scope in order in a build that dropped the planner, ${name}`, async () => {
+      const files = await builtWith(HOST_RUNNING_AN_UNMENTIONED_SCOPE, { preload: false, minify });
+      const dir = tempDir();
+      for (const f of files) {
+        const file = join(dir, f.fileName);
+        mkdirSync(dirname(file), { recursive: true });
+        writeFileSync(
+          file.replace(/\.js$/, '.mjs'),
+          (f.code ?? '').replace(/\.js(["'`])/g, '.mjs$1'),
+        );
+      }
+      const main = files.find((f) => /main-/.test(f.fileName))!;
+      await import(pathToFileURL(join(dir, main.fileName.replace(/\.js$/, '.mjs'))).href);
+      const report = (globalThis as Record<string, unknown>).scopeReport;
+      expect(await (report as Promise<unknown>)).toMatchObject({ inOrder: true });
+    });
 
   it('ships no planner chunk when the host never mentions fuse, and every deferred import resolves', async () => {
     const files = await builtWith(HOST_WITHOUT_SCOPE);

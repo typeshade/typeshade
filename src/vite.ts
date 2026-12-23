@@ -52,7 +52,6 @@ import {
 } from './compiler/ts/host-face/tiers.js';
 import {
   dropFusePlanner,
-  type Parse,
   isOwnModule,
   mentionsFuse,
   packageDirectory,
@@ -267,8 +266,7 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
         );
       const calls = cpuOnlyCallsOf(cpuOnly, bundle as Record<string, RenderedModules>);
       if (calls.length > 0) throw new Error(cpuOnlyRefusal(calls, tiers ?? []));
-      const bundler = this as unknown as { readonly parse: Parse };
-      if (!scoped) dropFusePlanner(bundle, (code) => bundler.parse(code));
+      if (!scoped) dropFusePlanner(bundle);
     },
     async transform(code, id) {
       const path = id.split('?')[0]!.replace(/\\/g, '/');
