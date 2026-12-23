@@ -1,4 +1,5 @@
 import type { Expr, Stmt } from '../../ir/nodes.js';
+import type { Stores } from '../grad/stored-places.js';
 import { rootOf } from '../grad/tangent-types.js';
 
 export type Node =
@@ -7,6 +8,8 @@ export type Node =
       readonly target: Expr;
       readonly expr: Expr;
       readonly first: boolean;
+      readonly stores?: Stores;
+      readonly inLoop?: boolean;
     }
   | {
       readonly k: 'if';
@@ -25,7 +28,7 @@ export type Node =
   | {
       readonly k: 'call';
       readonly expr: Expr;
-      readonly roots: readonly string[];
+      readonly stores: Stores;
       readonly inLoop: boolean;
     }
   | { readonly k: 'stmt'; readonly stmt: Stmt; readonly inLoop: boolean }
@@ -66,10 +69,11 @@ export function writtenRoots(nodes: readonly Node[], into: Set<string>): void {
       case 'assign': {
         const r = rootOf(n.target);
         if (r !== undefined) into.add(r);
+        for (const { ref } of n.stores?.places ?? []) into.add(ref.name);
         break;
       }
       case 'call':
-        for (const r of n.roots) into.add(r);
+        for (const { ref } of n.stores.places) into.add(ref.name);
         break;
       case 'if':
         for (const a of n.arms) writtenRoots(a.body, into);

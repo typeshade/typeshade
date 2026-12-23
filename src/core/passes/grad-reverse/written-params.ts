@@ -1,15 +1,27 @@
-import type { Expr, Stmt } from '../../ir/nodes.js';
+import type { Expr, FuncDecl, Stmt } from '../../ir/nodes.js';
+import { eachExpr, eachStmtExpr } from '../../ir/visit.js';
+import { targetRoot } from '../opt/expr-utils/roots.js';
+import { isUserCall } from './user-call.js';
 
 export function collectWrittenParams(
   body: readonly Stmt[],
   params: ReadonlySet<string>,
+  funcs: ReadonlyMap<string, FuncDecl>,
   into: Set<string>,
 ): void {
-  const shadowed = new Set<string>();
+  const passed = (e: Expr): void =>
+    eachExpr(e, (x) => {
+      const callee = x.op === 'call' ? isUserCall(funcs, x) : undefined;
+      if (x.op !== 'call' || callee === undefined) return;
+      callee.params.forEach((p, i) => {
+        const root = p.mode === 'inout' ? targetRoot(x.args[i]!) : undefined;
+        if (root !== undefined && params.has(root)) into.add(root);
+      });
+    });
+  for (const s of body) eachStmtExpr(s, passed);
   const walk = (b: readonly Stmt[]): void => {
     for (const s of b) {
-      if (s.s === 'let' || s.s === 'var') shadowed.add(s.name);
-      else if (s.s === 'assign' || s.s === 'assignOp') {
+      if (s.s === 'assign' || s.s === 'assignOp') {
         let t: Expr = s.target;
         while (t.op === 'member' || t.op === 'index') t = t.base;
         if (t.op === 'param' && params.has(t.name)) into.add(t.name);
@@ -25,5 +37,4 @@ export function collectWrittenParams(
     }
   };
   walk(body);
-  void shadowed;
 }

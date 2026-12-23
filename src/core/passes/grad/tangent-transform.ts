@@ -4,6 +4,7 @@ import type { ShaderType } from '../../ir/types.js';
 import { isKnownIntrinsic } from '../../intrinsics.js';
 import { add, bin, call, neg, sub, zero } from './expr-constructors.js';
 import { refuse, shown } from './refusal.js';
+import { StoredPlaces, setBack } from './stored-places.js';
 import { RULES, collectNames, isDiffType, retarget, rootOf } from './tangent-types.js';
 
 export class GradContext {
@@ -11,12 +12,14 @@ export class GradContext {
   private readonly funcs: Map<string, FuncDecl>;
   private readonly jvpNames = new Map<string, string>();
   private readonly inProgress = new Set<string>();
+  readonly stored: StoredPlaces;
 
   constructor(
     m: ModuleDecl,
     private readonly taken: Set<string>,
   ) {
     this.funcs = new Map(m.funcs.map((g) => [g.name, g]));
+    this.stored = new StoredPlaces(m);
   }
 
   transform(f: FuncDecl, env: Map<string, Expr | null>): Stmt[] {
@@ -75,6 +78,7 @@ export class GradContext {
     };
     this.generated.push(decl);
     this.jvpNames.set(g.name, name);
+    this.stored.derived(name, g.name);
     this.inProgress.delete(g.name);
     return name;
   }
@@ -104,27 +108,28 @@ class FnTransform {
   private stmt(s: Stmt, out: Stmt[]): void {
     switch (s.s) {
       case 'let': {
-        out.push(s);
         const t = this.d(s.expr);
         if (t === null) {
+          out.push(s);
           this.env.set(s.name, null);
           return;
         }
         const name = this.fresh(s.name);
-        out.push({ s: 'let', name, expr: t });
+        out.push(...this.both(s, { s: 'let', name, expr: t }, t));
         this.env.set(s.name, { op: 'varref', type: s.expr.type, name });
         return;
       }
       case 'var': {
-        out.push(s);
         if (!isDiffType(s.type)) {
+          out.push(s);
           if (s.init !== undefined) this.refuseCarrier(s.init, s.name, s.type);
           this.env.set(s.name, null);
           return;
         }
         const name = this.fresh(s.name);
         const init = s.init !== undefined ? this.d(s.init) : null;
-        out.push({ s: 'var', name, type: s.type, init: init ?? zero(s.type) });
+        const tangent: Stmt = { s: 'var', name, type: s.type, init: init ?? zero(s.type) };
+        out.push(...this.both(s, tangent, init));
         this.env.set(s.name, { op: 'varref', type: s.type, name });
         return;
       }
@@ -138,11 +143,9 @@ class FnTransform {
         const root = rootOf(s.target);
         const tangent = root !== undefined ? this.env.get(root) : undefined;
         if (tangent !== undefined && tangent !== null && tangent.op !== 'param') {
-          out.push({
-            s: 'assign',
-            target: retarget(s.target, tangent),
-            expr: t ?? zero(s.target.type),
-          });
+          const target = retarget(s.target, tangent);
+          const step: Stmt = { s: 'assign', target, expr: t ?? zero(s.target.type) };
+          out.push(...(this.setsBack(step, t) ?? [step]));
         } else if (t !== null) {
           throw refuse(
             `"${this.f.name}" writes a value that depends on the parameter to ${root !== undefined ? `"${root}"` : 'a location'}, which is ${this.describeCarrier(root)}; grad carries a derivative through f32, float-vector and float-matrix locals only`,
@@ -175,13 +178,16 @@ class FnTransform {
           ...(s.defaultBody !== undefined ? { defaultBody: this.stmts(s.defaultBody) } : {}),
         });
         return;
-      case 'return':
+      case 'return': {
         if (s.expr === undefined) {
           out.push(s);
           return;
         }
-        out.push({ s: 'return', expr: this.d(s.expr) ?? zero(s.expr.type) });
+        const t = this.d(s.expr);
+        if (t !== null) this.refuseTwoStores(this.ctx.stored.of(t, this.names).calls);
+        out.push({ s: 'return', expr: t ?? zero(s.expr.type) });
         return;
+      }
       case 'call': {
         const e = s.expr;
         if (
@@ -204,6 +210,36 @@ class FnTransform {
       case 'placeholder':
         throw refuse(`"${this.f.name}" contains a ${s.s} statement, which grad cannot read`);
     }
+  }
+
+  private both(primal: Stmt, tangent: Stmt, value: Expr | null): Stmt[] {
+    const first = this.setsBack(tangent, value);
+    return first === undefined ? [primal, tangent] : [...first, primal];
+  }
+
+  private setsBack(tangent: Stmt, value: Expr | null): Stmt[] | undefined {
+    if (value === null) return undefined;
+    const stores = this.ctx.stored.of(value, this.names);
+    if (stores.calls.length === 0) return undefined;
+    this.refuseTwoStores(stores.calls);
+    if (stores.beyond.length > 0)
+      throw refuse(
+        `"${this.f.name}" calls "${stores.calls[0]}", which writes "${stores.beyond[0]}", in a value that depends on the parameter; the derivative would make that write twice, so make it outside of that value`,
+      );
+    const declared: Stmt[] = [];
+    const { keep, restore } = setBack(stores, ({ ref }) => {
+      const name = this.fresh(`kept_${ref.name}`);
+      declared.push({ s: 'var', name, type: ref.type });
+      return name;
+    });
+    return [...declared, ...keep, tangent, ...restore];
+  }
+
+  private refuseTwoStores(calls: readonly string[]): void {
+    if (calls.length > 1)
+      throw refuse(
+        `"${this.f.name}" calls "${calls[0]}", which writes a variable, more than once in the derivative of one expression; store the result of the call in a variable first`,
+      );
   }
 
   private describeCarrier(root: string | undefined): string {

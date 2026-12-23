@@ -1798,7 +1798,21 @@ written over before the result reads it is taken, and so is `v.y` where `v.x` ho
 Four things stand for all their parts: an element at an index that is no constant, an element of an
 array of more than 64, the product of a matrix with a vector or a matrix, and a builtin that mixes
 components, such as `dot`.
-A branch counts as one that may run or not, and so does the body of a loop. The generated function
+A branch counts as one that may run or not, and so does the body of a loop.
+
+A derivative does not follow a value through a struct, an array, an optional value or a variable
+that another function writes. Both modes refuse such a function with `SD0118` when the result reads
+the value from there: `mk(x).a`, `mb(x) ?? 2.`, `rd({ a: x, b: 1. })`, or a local that a closure
+writes. The message says what to write instead, a function that takes the number and returns the
+number. A field that does not depend on the parameter is read as before.
+
+A helper can change a place that does not depend on the parameter, such as the counter of a random
+sequence. The derivative calls such a helper once for the value and once for the derivative, and it
+puts the place back between the two calls. It can do this for a local and for a module variable. A
+write to a storage buffer or to workgroup memory cannot be put back, so a call that makes one is
+refused where its value depends on the parameter.
+
+The generated function
 is checked against a central finite difference on the oracle, which is how to check one of your own.
 
 `grad(m, fn, wrt, { mode: 'reverse' })` differentiates with respect to every name of `wrt` at
@@ -1824,8 +1838,10 @@ from the header of a counted `for`, or from a count sweep that runs a `while` or
 (`opts.checkpoints`, 32 by default), and each segment is run again from its slot. Up to `C²`
 iterations the body runs about three times forward and once backward. Past `C²` the time grows
 as `N² / C`. `d.tapeBytes` reports the function memory the schedule takes per call. A call or a
-`discard` whose effect would repeat when an iteration runs again is refused with `SD0118`, and so
-is a write to a module variable or a binding.
+`discard` whose effect would repeat when an iteration runs again is refused with `SD0118`. So is a
+write to a module variable or a binding, in the function itself or in a helper that the parameter
+reaches. A helper that the parameter does not reach may write a module variable, and the sweep puts
+the variable back.
 
 `opts.custom` gives a function an author-written adjoint: `{ custom: { g: 'g_adjoint' } }` makes
 each call to `g` take its adjoints from `g_adjoint(g's arguments, dy)`, which returns a struct

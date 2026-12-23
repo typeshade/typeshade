@@ -3,7 +3,7 @@ import { plainParam } from './grad/plain-param.js';
 import { gradReverse } from './grad-reverse.js';
 import { hostWrites, reachesHost } from './effects.js';
 import { isolateHostSymbols } from './host-symbols.js';
-import { refuseDoubleFlow } from './grad/double-flow.js';
+import { derivedWithNoLoss } from './grad/double-flow.js';
 import { refuse, shown } from './grad/refusal.js';
 import { isDiffType } from './grad/tangent-types.js';
 import { GradContext } from './grad/tangent-transform.js';
@@ -120,13 +120,13 @@ export function grad(
         'reverse mode takes no direction: it returns the adjoint of every name of wrt for the seed dy',
       );
     const names = typeof wrt === 'string' ? [wrt] : wrt;
-    refuseDoubleFlow(
+    return derivedWithNoLoss(
       m,
       fn,
       new Map(names.map((name) => [name, 'kept'])),
       Object.keys(opts.custom ?? {}),
+      () => gradReverse(m, fn, names, opts.name, opts.checkpoints, opts.custom),
     );
-    return gradReverse(m, fn, names, opts.name, opts.checkpoints, opts.custom);
   }
   if (typeof wrt !== 'string') {
     if (wrt.length !== 1)
@@ -153,12 +153,11 @@ export function grad(
     throw refuse(`the module already has a function "${name}"; pass another name as opts.name`);
   taken.add(name);
   const along = opts?.direction?.map((d) => (d === 0 ? 'none' : 'kept')) ?? 'kept';
-  refuseDoubleFlow(m, fn, new Map([[param, along]]), []);
 
   const ctx = new GradContext(m, taken);
   const env = new Map<string, Expr | null>();
   for (const q of f.params) env.set(q.name, q.name === param ? seed : null);
-  const body = ctx.transform(f, env);
+  const body = derivedWithNoLoss(m, fn, new Map([[param, along]]), [], () => ctx.transform(f, env));
   const out: FuncDecl = {
     name,
     params: f.params.map(plainParam),
