@@ -1791,6 +1791,10 @@ supported yet on the WebGL2 tier`.
     The text of `SHADE_DTS` changes (327515 to 334463 characters). No bundle number rises: no module of the
     language service is in a budgeted bundle (`bun scripts/bundle-boundary.ts` passes with the budgets of `main`).
 
+### Security
+
+- **`@typeshade/mcp` depends on `@modelcontextprotocol/server` 2.3.0 and `zod` 4.6.6, both pinned exactly** (before: 2.0.0 and `^4.6.5`). `bun audit` reported advisories for the old versions and reports none for the new ones. The repository's test client, `@modelcontextprotocol/client`, moves to 2.3.0 too. The server's answers do not change. One behaviour of the SDK does: when its standard input closes, the server now stops at once, and a request that still waits (for the client's answer to `roots/list`) gets no answer.
+
 ## [0.1.0] - 2026-12-06
 
 The first official release. It also carries the entries recorded on 2026-09-29 under a test build
