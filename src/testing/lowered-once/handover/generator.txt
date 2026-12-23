@@ -1,0 +1,126 @@
+=== gen20.ts
+export function gen(seed: number): string {
+  let s = (Math.imul(seed, 2654435761) >>> 0) || 1; const rnd = () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; };
+  for (let i = 0; i < 4; i++) rnd();
+  type F = (d: number) => string;
+  const pick = <T,>(a: readonly T[]): T => a[Math.floor(rnd() * a.length)]!; const p = (x: number) => rnd() < x;
+  const DEEP = 1 + Math.floor(rnd() * 3); let k = 0; const K = () => `${(k = k % 8 + 1)}.`;
+  let inFn = false; const loc = p(0.3) ? 'let ok: f32 | undefined = 1.; let fk: (a: f32) => f32 = x > 2. ? dbl : tpl; const jo = (z: f32): f32 => { ok = z > 3. ? undefined : z; return g(z); }; const jf = (z: f32): f32 => { fk = z > 3. ? tpl : dbl; return g(z); }; ' : '';
+  const leaf = (): string => pick(['tr', 'x', K(), `g(${K()})`, `g(${K()})`, `g(${K()})`, `(e(${K()}) ?? ${K()})`, 'ga[1]', 'mv.v', `${pick(['jr', 'js', ...(loc && !inFn ? ['jo', 'jf'] : [])])}(${K()})`, ...(loc && !inFn ? ['(ok ?? 6.)', 'fk(2.)'] : []), ...(inFn ? ['a0'] : ['vs[1].v', 'l.b'])]);
+  const ix: F = (d) => p(0.3) ? pick(['0', '1', '2']) : `(i32(${num(d - 1)}) & 1)`;
+  const R: F = (d) => { const ks = p(0.75) ? ['a', 'b', 'c'].sort(() => rnd() - 0.5) : ['a', 'b', 'c']; const f = ks.map((n) => `${n}: ${num(d - 1)}`); if (p(0.07)) f.splice(Math.floor(rnd() * 3), 0, `${pick(ks)}: ${num(d - 1)}`); if (p(0.07)) f.splice(Math.floor(rnd() * 3), 0, `...${inFn ? 'mr' : 'l'}`); return `{ ${f.join(', ')} }`; };
+  const Rx: F = (d) => pick<() => string>([() => R(d), () => `rid(${R(d)})`, () => `(${R(d)} as R)`, () => `(${B(d - 1)} ? rid(${R(d)}) : (${R(d)} as R))`, () => 'mr'])();
+  const RV: F = (d) => pick<() => string>([() => `rid(${R(d)})`, () => `(${R(d)} as R)`, () => `(${B(d - 1)} ? rid(${R(d)}) : (${R(d)} as R))`])();
+  const B: F = (d) => d <= 0 ? pick([`x > 2.`, `tr > 3.`, `g(${K()}) > 3.`, `b(${K()})`, `(e(${K()}) ?? 2.) > 3.`]) : pick<() => string>([() => `${num(d - 1)} > ${num(0)}`, () => `(${B(d - 1)} && ${B(d - 1)})`, () => `(${B(d - 1)} || ${B(d - 1)})`, () => `!(${B(d - 1)})`, () => `(${B(d - 1)} ? ${B(0)} : ${B(d - 1)})`])();
+  const Vr: F = (d) => inFn ? `mvs[${ix(d)}]` : pick([`vs[${ix(d)}]`, `mvs[${ix(d)}]`, 'mv']);
+  const O: F = (d) => pick<() => string>([() => `e(${num(d - 1)})`, () => `opt(${num(d - 1)})?.v`, () => `opt(${num(d - 1)})?.w.q`, () => `opt(${num(d - 1)})?.xs[${ix(d)}]`, () => inFn ? 'e(x)' : `os[${ix(d)}]`])();
+  const num: F = (d) => d <= 0 ? leaf() : pick<() => string>([
+    () => leaf(), () => `(${num(d - 1)} ${pick(['+', '-', '*'])} ${num(d - 1)})`, () => `(${O(d)} ?? ${num(d - 1)})`, () => `(${O(d)} ?? ${num(d - 1)})`, () => `(${B(d - 1)} ? ${num(d - 1)} : ${num(d - 1)})`,
+    () => `${RV(d)}.${pick(['a', 'b', 'c'])}`, () => `${RV(d)}.${pick(['a', 'b', 'c'])}`, () => `${Vr(d)}.${pick(['v', 'w.q'])}`, () => `${Vr(d)}.xs[${ix(d)}]`, () => `${Vr(d)}.get(${num(d - 1)})`, () => `${Vr(d)}.bump(${num(d - 1)})`, () => `new Vk(${num(d - 1)}).${pick(['v', 'get(tr)', 'w.q'])}`,
+    () => `${Vr(d)}.acc`, () => `ga[${ix(d)}]`, () => `lst(${num(d - 1)}, ${num(d - 1)})[${ix(d)}]`, () => `lst(${num(d - 1)}, ${num(d - 1)}).reduce((q, z) => q + z, ${num(0)})`, () => `f2(${num(d - 1)}, ${num(d - 1)})`, () => `fr(${Rx(d)}, ${num(d - 1)})`, () => `df(${num(d - 1)})`, () => `gen1(${num(d - 1)})`,
+    ...(inFn ? [] : [() => `h1(${num(d - 1)})`, () => `h2(${num(d - 1)}, ${num(d - 1)})`, () => `ho(${num(d - 1)}, ${num(d - 1)})`, () => `ho(${num(d - 1)})`, () => `hr(${Rx(d)}, ${num(d - 1)})`, () => `mk(${num(d - 1)})(${num(d - 1)})`, () => `lf(${num(d - 1)})`, () => `hw(${pick(['mr', `mrs[${ix(d).replace(/^2$/, '1')}]`, 'l2', R(d)])}, ${num(d - 1)}, ${num(d - 1)})`, () => `hr(${pick(['mr', `mrs[${ix(d).replace(/^2$/, '1')}]`])}, ${num(d - 1)})`, () => `hi(${pick(['-3', '1 + 2', '2 * 3', '(x > 2. ? 1 : 2)', '4', ix(d)])}, ${num(d - 1)})`, () => `hk(${pick([loc ? 'ok' : 'os[1]', 'os[0]', 'os[1]', O(d)])}, ${num(d - 1)})`, () => `hl(${pick(['ga', `lst(${num(d - 1)}, ${num(d - 1)})`])}, ${num(d - 1)})`, () => `(${B(d - 1)} ? h1 : dbl)(${num(d - 1)})`]),
+    () => `vec2(${num(d - 1)}, ${num(d - 1)}).${pick(['x', 'y'])}`])();
+  const N = () => num(DEEP); let u = 0;
+  const st = (nest: number): string => pick<() => string>([
+    () => `s = s * 0.5 + ${N()};`, () => `s = s * 0.5 + ${N()};`, () => `s += ${N()};`, () => `const c${++u} = ${N()}; s += c${u};`, () => `const r${++u}: R = ${Rx(DEEP)}; s += r${u}.a + r${u}.b * 2. + r${u}.c * 3.;`,
+    () => `${Vr(DEEP)}.v = ${N()};`, () => `${Vr(DEEP)}.w.q ${pick(['=', '+=', '-='])} ${N()};`, () => `${Vr(DEEP)}.acc ${pick(['=', '+='])} ${N()};`, () => `ga[${ix(DEEP)}] ${pick(['=', '+=', '*='])} ${N()};`, () => `os[${ix(DEEP)}] ??= ${N()};`, () => `${Vr(DEEP)}.xs[${ix(DEEP)}] = ${N()};`,
+    () => `${Vr(DEEP)}.bump(${N()});`, () => `hv(${N()});`, () => `[ga[0], ga[${ix(1)}]] = [${num(DEEP - 1)}, ${num(DEEP - 1)}];`, () => `let o${++u}: f32 | undefined = ${O(DEEP)}; s += o${u} ?? ${num(1)};`, () => `const { a, b: b${++u} } = ${RV(DEEP)}; s += a - b${u};`.replace(/\ba\b(?=, b:)/, `a: a${u}`).replace('s += a -', `s += a${u} -`),
+    () => `mr = ${RV(DEEP)};`, () => `mrs[${ix(DEEP).replace(/^2$/, '1')}] = ${RV(DEEP)};`, () => `[ga[1], ga[${ix(1)}]] = ga;`, () => loc ? `ok = ${O(DEEP)};` : `s += ${N()};`, () => `{ const j: i32 = ${ix(DEEP)}; switch (j) { case 0: { s += ${num(1)}; break; } default: { s -= ${num(1)}; } } }`,
+    ...(nest > 0 ? [() => `if (${B(DEEP)}) { ${st(nest - 1)} } else if (${B(DEEP)}) { ${st(nest - 1)} } else { ${st(nest - 1)} }`, () => `if (${B(DEEP)}) { ${st(nest - 1)} }`, () => `for (let i${++u} = 0; i${u} < 2; i${u}++) { ${st(nest - 1)} }`, () => { const i = ++u; return `for (let i${i} = ${ix(1)}; i${i} < 3 && ${B(1)}; i${i} += 1) { ${st(nest - 1)} }`; }, () => { const i = ++u; return `{ let i${i} = 0; while (i${i} < 2) { i${i} += 1; if (${B(1)}) { continue; } ${st(nest - 1)} } }`; }] : [])])();
+  inFn = true; const body = num(Math.min(2, DEEP)); const lfb = num(1).replace(/\ba0\b/g, 'z'); inFn = false;
+  const stmts = Array.from({ length: p(0.75) ? 1 : 2 }, () => st(p(0.6) ? 1 : 0)).join('\n  ');
+  return `interface R { a: f32; b: f32; c: f32 }
+let tr: f32 = 0.; let ga: array<f32, 3> = [1., 2., 3.]; let mr: R = { a: 1., b: 2., c: 3. };
+function g(z: f32): f32 { tr = (tr * 7. + z) % 1021.; return z; }
+function b(z: f32): bool { g(z); return z > 4.; }
+function e(z: f32): f32 | undefined { g(z); return z > 4. ? undefined : z; }
+class W { q: f32 = 5.; }
+class Vk { v: f32 = 1.; w: W = new W(); xs: array<f32, 3> = [1., 2., 3.]; constructor(z: f32) { this.v = z; } bump(z: f32): f32 { this.v += z; g(2.); return this.v; } get(z: f32): f32 { return this.v * 2. + z; } get acc(): f32 { return this.v + 1.; } set acc(z: f32) { this.v = z + tr; } }
+let mv: Vk; let mvs: array<Vk, 3>;
+function opt(z: f32): Vk | undefined { g(3.); if (z > 5.) { return undefined; } return new Vk(z); }
+function rid(r: R): R { return r; }
+function f2(z: f32, y: f32): f32 { return z * 2. + y; }
+function fr(r: R, z: f32): f32 { return r.a + r.b * 2. - r.c + z; }
+function df(z: f32, y: f32 = tr): f32 { return z + y; }
+function gen1<T extends f32>(z: T): T { return z; }
+function lst(z: f32, y: f32): array<f32, 3> { return [z, y, 1.]; }
+function dbl(z: f32): f32 { return z * 2.; }
+function tpl(z: f32): f32 { g(5.); return z * 3.; }
+function add(z: f32, y: f32): f32 { return z + y * 3.; }
+function sub(z: f32, y: f32): f32 { return z - y + tr; }
+function oa(z: f32 = 4., y: f32 = 3.): f32 { return z + y * 2.; }
+function ob(z?: f32, y?: f32): f32 { return (z ?? 8.) - (y ?? 9.); }
+function ra(r: R, z: f32): f32 { return r.a + r.b * z - r.c; }
+function rb(r: R, z: f32): f32 { g(1.); return r.c * 2. + z; }
+function up(z: f32): void { tr += z; }
+function dn(z: f32): void { ga[0] = z; }
+let mrs: array<R, 2> = [{ a: 1., b: 2., c: 3. }, { a: 4., b: 5., c: 6. }];
+function jr(z: f32): f32 { mr = { a: z, b: z + 1., c: 2. }; return g(z); }
+function js(z: f32): f32 { mrs[1] = { a: z, b: 1., c: z }; return g(z); }
+function wa(r: R, z: f32, y: f32): f32 { r.a += z; return r.a + y; }
+function wb(r: R, z: f32, y: f32): f32 { return r.b * z - y; }
+function ia(i: i32, z: f32): f32 { return f32(i) * 2. + z; }
+function ib(i: i32, z: f32): f32 { return f32(i) - z; }
+function ka(o: f32 | undefined, z: f32): f32 { return (o ?? 5.) + z; }
+function kb(o: f32 | undefined, z: f32): f32 { return (o ?? 7.) * z; }
+function la(q: array<f32, 3>, z: f32): f32 { return q[0] + z; }
+function lb(q: array<f32, 3>, z: f32): f32 { return q[1] * z; }
+function mk(z: f32): (a: f32) => f32 { return tr > 5. ? (a: f32): f32 => a + z : (a: f32): f32 => a * z; }
+function user(a0: f32, x: f32): f32 { return ${body}; }
+export function t(x: f32, y: f32): f32 { tr = 0.; ga = [1., 2., 3.]; mr = { a: 1., b: 2., c: 3. }; mrs = [{ a: 1., b: 2., c: 3. }, { a: 4., b: 5., c: 6. }]; mv = new Vk(3.); mvs = [new Vk(1.), new Vk(2.), new Vk(3.)]; let s = 0.;
+  let vs: array<Vk, 3> = [new Vk(y), new Vk(x), new Vk(2.)]; const l: R = { a: x, b: y, c: 1. }; ${loc}const l2: R = { a: y, b: x, c: 2. }; const hw: (r: R, z: f32, y: f32) => f32 = x > 2. ? wa : wb; const hi: (i: i32, z: f32) => f32 = x > 2. ? ia : ib; const hk: (o: f32 | undefined, z: f32) => f32 = x > 2. ? ka : kb; const hl: (q: array<f32, 3>, z: f32) => f32 = x > 2. ? la : lb; let os: array<f32 | undefined, 3> = [undefined, 2., undefined];
+  const h1: (z: f32) => f32 = x > 2. ? dbl : tpl; const h2: (z: f32, y: f32) => f32 = x > 2. ? add : sub; const ho: (z?: f32, y?: f32) => f32 = x > 2. ? oa : ob; const hr: (r: R, z: f32) => f32 = x > 2. ? ra : rb; const hv: (z: f32) => void = x > 2. ? up : dn; const lf = (z: f32): f32 => ${lfb};
+  ${stmts}
+  s += user(x, y) * 0.25;
+  return s + tr * 0.5 + mrs[0].a * 3. + mrs[1].a * 2. + mrs[1].b + l2.a * 5. + ${loc ? '(ok ?? 3.) + fk(1.)' : '0.'} + ga[0] * 3. + ga[1] * 5. + ga[2] + mr.a * 2. + mr.b + mr.c * 7. + mv.v * 11. + mv.w.q + mvs[0].v + mvs[1].v * 3. + mvs[0].w.q * 5. + mvs[1].xs[1] + vs[0].v * 2. + vs[1].v * 7. + vs[1].w.q + vs[0].xs[0] + (os[0] ?? 13.) * 2. + (os[1] ?? 17.); }`;
+}
+=== h.ts
+export async function load(root: string) {
+const { compile } = await import(root + '/src/index.ts');
+const { compileModule } = await import(root + '/src/core/oracle.ts');
+const { emitModuleLowered } = await import(root + '/src/core/emit.ts');
+const { wgslBackend } = await import(root + '/src/core/backends/wgsl.ts');
+const { emitGlslModule } = await import(root + '/src/core/backends/glsl.ts');
+const { inline } = await import(root + '/src/emit-prod.ts');
+const { withSharedApi } = await import(root + '/src/compiler/ts/program/session.ts');
+const { mapStmtExpr, mapChildren } = await import(root + '/src/core/ir/visit.ts');
+const unfetch = (m: any): any => { const ty: any = {}; for (const b of m.bindings) ty[b.name] = b; const ex = (e: any): any => { const x = mapChildren(e, ex); if (x.op === 'call' && /^storageFetch/.test(x.fn)) return { op: 'index', type: { kind: 'scalar', scalar: 'f32' }, base: { ...x.args[0], op: 'varref' }, idx: x.args[1] }; return x; }; const st = (s: any): any => mapStmtExpr(s, ex, st); return { ...m, bindings: m.bindings.map((b: any) => ({ ...b })), funcs: m.funcs.map((f: any) => ({ ...f, body: f.body.map(st) })) }; };
+const ENTRY = '\n@fragment export function fs(uv: location<0, vec2>): vec4 { return vec4(t(uv.x, uv.y), 0., 0., 1.); }';
+const ARGS = [[3, -1.5], [1, 2]];
+const near = (a: any, b: any) => Array.isArray(a) && Array.isArray(b) && a.every((x, i) => Math.abs(x - b[i]) <= 1e-4 * Math.max(1, Math.abs(x)));
+return { check(prog: string): { k: string; want?: any; d?: any } {
+  const base = '"use typeshade";\n' + prog; const src = base + ENTRY;
+  let want: any;
+  try {
+    const js = withSharedApi((api: any) => api.transpileModule(base, { compilerOptions: { module: 1, target: 9 } })).outputText;
+    want = ARGS.map((a) => { const ex: any = {};
+    new Function('exports', 'f32', 'i32', 'u32', 'vec2', 'S', 'V', 'dpdx', 'fwidth', 'fill', js)(ex, Math.fround, (x: number) => x | 0, (x: number) => x >>> 0, (x: number, y: number) => ({ x, y }), [1.5, -2, 3, 8], [[1, 2], [3, 4], [5, 6]].map(([x, y]) => ({ x, y })), () => 0, () => 0, (v: number) => Array(4).fill(v)); return Math.fround(ex.t(...a)); });
+  } catch (e) { return { k: 'JSERR', d: String(e) }; }
+  let r: any;
+  try { r = compile(src); } catch (e) { return { k: 'THROW', want, d: String((e as any).stack) }; }
+  const errs = r.diagnostics.filter((d: any) => (d.severity ?? 'error') === 'error');
+  if (errs.length) return { k: 'REFUSED', want, d: errs.map((d: any) => d.code + ' ' + d.message) };
+  const run = (m: any) => { return ARGS.map((a) => { const cpu = compileModule(unfetch(m), { precision: 'f32', gpuStubs: true }); if (base.includes('declare const S')) cpu.setBinding('S', [1.5, -2, 3, 8]); if (base.includes('declare const V')) cpu.setBinding('V', [[1, 2], [3, 4], [5, 6]]); return cpu.fns.t ? cpu.fns.t(...a) : cpu.fns.fs([...a])[0]; }); };
+  const bad: string[] = [];
+  const ck = (l: string, f: () => any) => { let v; try { v = f(); } catch (e) { v = 'THROW ' + String(e).slice(0, 150); } if (!near(v, want)) bad.push(l + '=' + JSON.stringify(v)); };
+  ck('oracle', () => run(r.module));
+  for (const l of ['O0', 'O2'] as const) { ck('w' + l, () => run(emitModuleLowered(r.module, wgslBackend, undefined, l).lowered)); ck('w' + l + 'i', () => run(emitModuleLowered(r.module, wgslBackend, { plugins: [inline()] }, l).lowered)); }
+  for (const pre of [[], [inline()]]) ck('g' + pre.length, () => { let g: any; emitGlslModule(r.module, 'fragment', { plugins: [...pre, { name: 'c', transformIR: (m: any) => (g = m) }] }); return run(g); });
+  return bad.length ? { k: 'BAD', want, d: bad.join(' ; ') } : { k: 'ok', want };
+} }; }
+=== run3.ts
+// run3.ts <head root> <main root> <from> <to> <secs> [gen]
+const [,, root, main, a, b, secs = '55', gf = '../gen20.ts'] = process.argv;
+const { gen } = await import(gf); const H = await import('./h.ts');
+const N = await H.load(root!), M = await H.load(main!);
+const bad = (r: any): Map<string, string> => r.k === 'ok' ? new Map() : r.k !== 'BAD' ? new Map(['oracle', 'wO0', 'wO0i', 'wO2', 'wO2i', 'g0', 'g1'].map((t) => [t, r.k])) : new Map(String(r.d).split(' ; ').map((x) => { const i = x.indexOf('='); return [x.slice(0, i), x.slice(i + 1)]; }));
+const t0 = Date.now(); const c: any = {}; const hit = (k: string) => { c[k] = (c[k] ?? 0) + 1; }; let seed = +a!; const ref: any = {};
+for (; seed < +b! && Date.now() - t0 < +secs * 1000; seed++) {
+  const src = gen(seed); const r = N.check(src);
+  if (r.k === 'JSERR') { hit('JSERR'); if (c.JSERR < 3) console.log('JSERR', seed, r.d); continue; }
+  if (r.k === 'ok') { hit('ok'); continue; }
+  const mb = bad(M.check(src)); const nb = bad(r); const worse = [...nb.keys()].filter((x) => !mb.has(x));
+  hit((worse.length ? 'WORSE-' : 'same-') + r.k); if (r.k === 'REFUSED') for (const m of new Set(r.d as string[])) { const q = m.replace(/"[^"]*"/g, '"_"').slice(0, 90); ref[q] = (ref[q] ?? 0) + 1; }
+  if (worse.length) console.log('WORSE', seed, JSON.stringify(r.want), worse.join(','), r.k === 'REFUSED' ? r.d[0].slice(0, 200) : String(r.d).slice(0, 160));
+}
+console.log('to', seed, JSON.stringify(c)); if (process.env.REFS) for (const [m, n] of Object.entries(ref).sort((x: any, y: any) => y[1] - x[1])) console.log(n, m);
