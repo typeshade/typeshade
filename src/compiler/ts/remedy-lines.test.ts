@@ -125,6 +125,18 @@ describe('the type a remedy spells is the one an author writes', () => {
       names: 'declare const dv: storage<array<vec2f64>, "read_write">',
     },
     {
+      what: 'a lane of a vector of doubles',
+      decl: 'declare const dv: storage<array<vec2f64>, "read">',
+      body: 'dv[gid.x].x = 1.',
+      names: 'declare const dv: storage<array<vec2f64>, "read_write">',
+    },
+    {
+      what: 'a column of a matrix of doubles',
+      decl: 'declare const md: storage<mat3<f64>, "read">',
+      body: 'md[0] = vec3f64(1., 2., 3.)',
+      names: 'declare const md: storage<mat3x3<f64>, "read_write">',
+    },
+    {
       what: 'a struct',
       decl: 'declare const p: storage<Params, "read">',
       body: 'p.scale = 1.',
@@ -423,18 +435,11 @@ describe('a refusal names no line when it could not make the line good', () => {
     says: readonly string[];
   }[] = [
     {
-      what: 'an f64 matrix, which no access mode makes indexable',
-      read: 'declare const md: storage<mat3<f64>>',
-      writable: 'declare const md: storage<mat3<f64>, "read_write">',
-      body: 'md[0] = vec3f64(f64(1.), f64(2.), f64(3.))',
-      says: ['TS8003 Cannot index mat3x3<f64>.'],
-    },
-    {
       what: 'a matrix with no emulated-double form, recovered',
       read: 'declare const mnd: storage<mat2x3<f64>, "read">',
       writable: 'declare const mnd: storage<mat2x3<f64>, "read_write">',
       body: 'mnd[0] = vec3f64(f64(1.), f64(2.), f64(3.))',
-      says: ['TS8027 mat2x3<f64> has no emulated-double form'],
+      says: ['TS8027 mat2x3<f64> is not supported yet: a matrix of doubles is square'],
     },
     {
       what: 'an array of an unknown element type, recovered',
@@ -445,13 +450,6 @@ describe('a refusal names no line when it could not make the line good', () => {
         'TS8002 Unknown type "vec2h"',
         'TS8004 Unknown function "vec2h". Did you mean "vec2"?',
       ],
-    },
-    {
-      what: 'a lane of an emulated-double vector, which is a read on either mode',
-      read: 'declare const dv: storage<array<vec2f64>>',
-      writable: 'declare const dv: storage<array<vec2f64>, "read_write">',
-      body: 'dv[0].x = f64(1.)',
-      says: ['TS8018 Cannot assign to the lane ".x" of a vec2f64'],
     },
     {
       what: 'a swizzle that names a component twice',
@@ -477,7 +475,7 @@ describe('a refusal names no line when it could not make the line good', () => {
       what: 'a matrix with no emulated-double form',
       decl: 'declare const mnd: storage<mat2x3<f64>, "read">',
       body: 'mnd = mat2x3(vec3(1.), vec3(2.))',
-      first: 'TS8027 mat2x3<f64> has no emulated-double form',
+      first: 'TS8027 mat2x3<f64> is not supported yet: a matrix of doubles is square',
     },
     {
       what: 'a scalar this surface does not have',

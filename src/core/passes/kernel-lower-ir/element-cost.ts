@@ -5,15 +5,20 @@ import type { ForStmt } from './types.js';
 
 const MAX_LOCAL_WORDS = 256;
 const ASSUMED_TRIPS = 8;
+const WORDS_OF_A_DOUBLE = 2;
 
 function wordsOf(t: ShaderType, m: ModuleDecl): number | undefined {
   switch (t.kind) {
     case 'scalar':
       return 1;
+    case 'f64':
+      return WORDS_OF_A_DOUBLE;
     case 'vec':
       return t.n;
+    case 'vec64':
+      return t.n * WORDS_OF_A_DOUBLE;
     case 'mat':
-      return t.cols * t.rows;
+      return t.cols * t.rows * (t.elem === 'f64' ? WORDS_OF_A_DOUBLE : 1);
     case 'array': {
       const elem = wordsOf(t.elem, m);
       return elem === undefined || typeof t.size !== 'number' || t.sizeOverride !== undefined

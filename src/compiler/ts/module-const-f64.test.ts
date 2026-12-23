@@ -7,12 +7,13 @@ import { LIBM } from '../../core/cpu-runtime.js';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
 import { fp64Lower } from '../../core/passes/fp64-lower.js';
 import { splitF64 } from '../../core/fp64/df64-lib.js';
-import { F64_SCALAR_TWINS } from '../../core/fp64/twins.js';
+import { F64_BUILTINS } from '../../core/fp64/twins.js';
 import { emitModule } from '../../core/backends/wgsl.js';
 import { emitGlslModule } from '../../core/backends/glsl.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 import { hostFace } from './host-face.js';
 import { compileTsSource } from './source-file.js';
+import { bothTake } from '../../testing/both-halves.js';
 
 const OVERFLOW =
   'Module const "K" is f64, but its value cannot be represented by two finite f32 words. ' +
@@ -65,6 +66,9 @@ describe('f64 module constants', () => {
     ['2 * Math.PI', 2 * Math.PI],
     ['f64(1 / 3)', 1 / 3],
     ['-0.', -0],
+    ['sin(0.1)', LIBM.sinF64(0.1)],
+    ['f64(sin(0.1))', LIBM.sinF64(0.1)],
+    ['f64(true)', 1],
     ['1e-50', 1e-50],
     ['3.4028234663852886e38', 3.4028234663852886e38],
   ] as const)('keeps the double of %s and emits its literal pair', (expr, want) => {
@@ -76,7 +80,8 @@ describe('f64 module constants', () => {
     ['f64((-f32(0.1)))', -Math.fround(0.1)],
     ['f64(f32(0.1) + f32(0.2))', Math.fround(Math.fround(0.1) + Math.fround(0.2))],
     ['f64(f32(f64(1 / 3)))', Math.fround(1 / 3)],
-    ['f64(sin(0.1))', Math.fround(LIBM.sinF64(Math.fround(0.1)))],
+    ['f64(sin(f32(0.1)))', Math.fround(LIBM.sinF64(Math.fround(0.1)))],
+    ['f64(f32(0.1) * 2)', Math.fround(0.1) * 2],
     ['f64(ceil(0.1))', 1],
     ['f64(f32(firstLeadingBit(i32(-1))))', -1],
     ['f64(f32(firstLeadingBit(u32(4294967295))))', 31],
@@ -107,21 +112,67 @@ describe('f64 module constants', () => {
     valueOf(expr, want, 'const A: f64 = 0.1;', true);
   });
 
-  it('folds exactly the existing ten f64 builtins through the oracle definitions', () => {
+  it('folds f64 builtins through the oracle definitions', () => {
     const cases = [
-      ['abs', 'abs(f64(-0.1))', 0.1],
-      ['cos', 'cos(f64(0.1))', LIBM.cosF64(0.1)],
-      ['floor', 'floor(f64(-0.1))', -1],
-      ['fract', 'fract(f64(1.25))', 0.25],
-      ['max', 'max(f64(0.1), f64(0.2))', 0.2],
-      ['min', 'min(f64(0.1), f64(0.2))', 0.1],
-      ['mix', 'mix(f64(2), f64(5), f32(0.1))', 2 + 3 * Math.fround(0.1)],
-      ['round', 'round(f64(2.5))', 2],
-      ['sin', 'sin(f64(0.1))', LIBM.sinF64(0.1)],
-      ['sqrt', 'sqrt(f64(2))', Math.sqrt(2)],
+      ['abs(f64(-0.1))', 0.1],
+      ['ceil(f64(1.25))', 2],
+      ['exp(f64(0.1))', Math.exp(0.1)],
+      ['cos(f64(0.1))', LIBM.cosF64(0.1)],
+      ['floor(f64(-0.1))', -1],
+      ['fract(f64(1.25))', 0.25],
+      ['max(f64(0.1), f64(0.2))', 0.2],
+      ['min(f64(0.1), f64(0.2))', 0.1],
+      ['mix(f64(2), f64(5), f32(0.1))', 2 + 3 * Math.fround(0.1)],
+      ['round(f64(2.5))', 2],
+      ['sin(f64(0.1))', LIBM.sinF64(0.1)],
+      ['sqrt(f64(2))', Math.sqrt(2)],
     ] as const;
-    expect<unknown>(cases.map(([name]) => name)).toEqual(F64_SCALAR_TWINS);
-    for (const [, expr, want] of cases) valueOf(expr, want);
+    for (const [expr, want] of cases) valueOf(expr, want);
+  });
+
+  const ARGUMENTS: Readonly<Record<string, readonly number[]>> = {
+    acosh: [1.3],
+    atan2: [0.3, -0.7],
+    clamp: [0.3, -1, 0.2],
+    fma: [0.1, 0.2, 0.3],
+    ldexp: [0.1, 3],
+    max: [0.1, 0.2],
+    min: [0.1, 0.2],
+    mix: [2, 5, 0.1],
+    mod: [-7.3, 2],
+    pow: [0.3, 0.7],
+    smoothstep: [0, 1, 0.3],
+    step: [0.3, 0.7],
+  };
+  const SPELLED: Readonly<Record<string, string>> = {
+    atan2: 'atan',
+    cbrt: 'Math.cbrt',
+    expm1: 'Math.expm1',
+    log10: 'Math.log10',
+    log1p: 'Math.log1p',
+  };
+
+  it.each([...F64_BUILTINS])(
+    'gives %s over constants the value of the call in a function',
+    (name) => {
+      const values = ARGUMENTS[name] ?? [0.3];
+      const names = values.map((_, i) => 'abc'[i]!);
+      const typed = names.map((n, i) => `${n}: ${name === 'ldexp' && i === 1 ? 'i32' : 'f64'}`);
+      const call = (args: readonly (string | number)[]): string =>
+        name === 'pow' ? args.join(' ** ') : `${SPELLED[name] ?? name}(${args.join(', ')})`;
+      const { result } = bothTake(`"use typeshade";
+const K: f64 = ${call(values)};
+export function constant(): f64 { return K; }
+export function called(${typed.join(', ')}): f64 { return ${call(names)}; }
+`);
+      const want = result.eval('called', [...values]);
+      expect(result.module.consts.find((c) => c.name === 'K')!.cpuValue).toBe(want as number);
+      expect(result.eval('constant', [])).toBe(want);
+    },
+  );
+
+  it('folds a remainder with the sign of the dividend, as TypeScript does', () => {
+    valueOf('f64(-7.5) % 2', -1.5);
   });
 
   it('keeps qualified namespace and unwritten static constants in source order', () => {
@@ -205,7 +256,7 @@ export function k(): f64 { return K; }
 `);
     const message =
       'Module const "K" is f64, but its initializer is i32. ' +
-      'Cast it, e.g. f64(f32(...)), or change the annotation.';
+      'Cast it, e.g. f64(...), or change the annotation.';
     expect(result.diagnostics.map((d) => [d.code, d.message])).toEqual([['TS8003', message]]);
     expect(editor.map((d) => [d.code, d.message])).toEqual([['TS8003', message]]);
   });
@@ -271,18 +322,6 @@ export function k(): f32 { return NEXT; }
       'const, or supported scalar arithmetic and math builtins over those with a non-zero ' +
       'divisor. It cannot call a declared function or read a resource, component, field or element.';
     for (const [before, expr, code, message] of [
-      [
-        '',
-        'ceil(f64(1))',
-        'TS8036',
-        'ceil has no emulated-double form; got f64. On an f64 the pass lowers abs, cos, floor, fract, max, min, mix, round, sin and sqrt — narrow first, e.g. ceil(f32(x)).',
-      ],
-      [
-        '',
-        'f64(1) % 2',
-        'TS8003',
-        'Cannot % f64: the emulated double has no remainder — the fp64 pass has a df64 body for + - * / and the comparisons only. Narrow first, e.g. f32(x) % f32(y).',
-      ],
       ['const V = vec3(1., 2., 3.);', 'f64(V.x)', 'TS8003', constant],
       ['const V: array<f32, 2> = [1., 2.];', 'f64(V[0])', 'TS8003', constant],
       [
@@ -299,12 +338,6 @@ export function k(): f32 { return NEXT; }
       ],
       ['declare const U: uniform<f32>;', 'f64(U)', 'TS8022', 'Unknown identifier "U".'],
       ['let A: f32 = 1.;', 'f64(A)', 'TS8022', 'Unknown identifier "A".'],
-      [
-        '',
-        'sin(0.1)',
-        'TS8003',
-        'Module const "K" is f64, but its initializer is f32. Cast it, e.g. f64(...), or change the annotation.',
-      ],
       [
         'const B: bool = true;',
         'B',
@@ -347,5 +380,138 @@ export function k(): f64 { return K; }
     expect(face.diagnostics).toEqual([]);
     expect(face.view).toContain('export declare const K: f64;');
     expect(face.code).toContain('0.2');
+  });
+});
+
+describe('a module constant of doubles is folded from written numbers', () => {
+  it('for a list, a struct, a matrix and arithmetic over them', () => {
+    const source = `"use typeshade";
+const T = [f64(0.1), 0.2];
+interface Point { x: f64; y: f64 }
+const POINT: Point = { x: 0.1, y: 0.2 };
+const M = mat2<f64>(0.1, 0, 0, 0.2);
+const SQUARE = M * M;
+const ROOT: f64 = Math.sqrt(2);
+export function k(i: i32): f64 { return T[i] + POINT.y + SQUARE[0].x + ROOT; }
+`;
+    const { result } = bothTake(source);
+    expect(result.wgsl).not.toMatch(/^const .*df64_/m);
+    const value = compileModuleJs(result.module).fns.k!(1);
+    expect(value).toBeCloseTo(0.2 + 0.2 + 0.1 * 0.1 + Math.SQRT2, 14);
+  });
+});
+
+describe('a component of a module constant converts a constant of another type to a double', () => {
+  it.each([
+    ['vec2f64', 'vec2f64(f64(TENTH), f64(3))', '.x', Math.fround(0.1)],
+    ['vec2f64', 'vec2f64(f64(COUNT) / 7., 1.)', '.x', 3 / 7],
+    ['vec2f64', 'vec2f64(sqrt(f64(COUNT)), 1.)', '.x', Math.sqrt(3)],
+    ['vec2f64', 'vec2f64(f64(f32(0.1)), 1.)', '.x', Math.fround(0.1)],
+    ['vec3f64', '-vec3f64(f64(ON), f64(TOP), 1.)', '.y', -4294967295],
+    ['array<f64, 2>', '[f64(TENTH), D * f64(COUNT)]', '[1]', 0.1 * 3],
+    ['array<vec2f64, 2>', '[vec2f64(f64(TENTH)), vec2f64(D, 1.)]', '[0].y', Math.fround(0.1)],
+    ['mat2<f64>', 'mat2<f64>(f64(TENTH), 0., 0., 1.)', '[0].x', Math.fround(0.1)],
+    ['Point', '{ x: f64(TENTH), y: 1. }', '.x', Math.fround(0.1)],
+    ['vec2f64', 'vec2f64(f64(i32(f32(2.5) * 3.)), 1.)', '.x', 7],
+    ['vec2f64', 'vec2f64(1., f64(u32(f64(TENTH) * 25.)))', '.y', 2],
+    ['array<f64, 2>', '[f64(i32(f64(TOP) - 4294967290.)), 1.]', '[0]', 5],
+    ['Point', '{ x: f64(i32(D * 25.)), y: 1. }', '.x', 2],
+  ] as const)('%s = %s', (type, value, read, want) => {
+    const { result } = bothTake(`"use typeshade";
+interface Point { x: f64; y: f32 }
+const TENTH: f32 = 0.1;
+const COUNT = countOneBits(7);
+const TOP: u32 = 4294967295;
+const ON = true;
+const D: f64 = 0.1;
+const K: ${type} = ${value};
+export function k(): f64 { return K${read}; }
+`);
+    expect(result.eval('k', [])).toBe(want);
+    for (const flavor of ['float', 'integer'] as const) {
+      const lowered = fp64Lower(result.module, { flavor });
+      expect(compileModule(lowered, { precision: 'f32' }).fns.k!()).toEqual(splitF64(want));
+      expect(emitModule(result.module, { fp64Flavor: flavor })).not.toMatch(/^const .*df64_/m);
+    }
+  });
+});
+
+describe('a module constant whose double has no pair of finite words is computed by its reader', () => {
+  it.each([
+    ['vec2f64', 'vec2f64(1., 2.) / vec2f64(0., 1.)', [Infinity, 2]],
+    ['vec2f64', 'vec2f64(1., 2.) / f64(0.)', [Infinity, Infinity]],
+    ['vec2f64', 'vec2f64(1., 2.) / 0.', [Infinity, Infinity]],
+    ['vec2f64', 'vec2f64(1., 2.) % f64(0.)', [NaN, NaN]],
+    ['vec2f64', 'vec2f64(1. / 0., 1.)', [Infinity, 1]],
+    ['mat2<f64>', 'mat2<f64>(f64(1.) / f64(0.), 0., 0., 1.)', [Infinity, 0, 0, 1]],
+    ['array<f64, 2>', '[f64(1.) / f64(0.), 1.]', [Infinity, 1]],
+    ['vec2f64', 'log(vec2f64(0., 1.))', [-Infinity, 0]],
+    ['vec2f64', 'vec2f64(1e30, 1.) * 1e30', [1e30 * 1e30, 1e30]],
+    ['array<f64, 2>', '[f64(1e30) * 1e30, 1.]', [1e30 * 1e30, 1]],
+    ['f32', 'f32(f64(1e30) * 1e30)', 1e30 * 1e30],
+    ['vec2', 'vec2(vec2f64(1e30, 1.) * 1e30)', [1e30 * 1e30, 1e30]],
+  ] as const)('%s = %s', (type, value, want) => {
+    const { result } = bothTake(`"use typeshade";
+const K: ${type} = ${value};
+export function k(): ${type} { return K; }
+`);
+    expect(result.eval('k', [])).toEqual(want as number | number[]);
+    for (const fp64Flavor of ['float', 'integer'] as const) {
+      const wgsl = emitModule(result.module, { fp64Flavor });
+      const glsl = emitGlslModule(result.module, undefined, { fp64Flavor });
+      for (const text of [wgsl, glsl]) {
+        expect(text).not.toMatch(/^const [^(]*\bK\b/m);
+        expect(text).toMatch(/_k_K(: [^=]*)? = [^\n]*df64_/);
+      }
+    }
+  });
+});
+
+describe('a module constant that converts a double is a value, and what is around it stays', () => {
+  it.each([
+    ['f32', 'f32(f64(0.1) * 3.)', 'const K: f32 = 0.30000000000000004;'],
+    ['f32', 'f32(f64(0.1) * 3.) * 2.', 'const K: f32 = 0.6000000000000001;'],
+    ['f32', 'f32(ODD) - 16777216.', 'const K: f32 = (16777216.0 - 16777216.0);'],
+    ['f32', 'f32(length(vec2f64(3., 4.)))', 'const K: f32 = 5.0;'],
+    ['f32', 'f32(sqrt(f64(2.)))', 'const K: f32 = 1.4142135381698608;'],
+    ['f32', 'sin(0.5) + f32(sqrt(f64(2.)))', 'const K: f32 = (sin(0.5) + 1.4142135381698608);'],
+    ['i32', 'i32(f64(7.5) * 2.)', 'const K: i32 = 15;'],
+    ['i32', 'i32(f64(SEVEN) * 10.)', 'const K: i32 = 6;'],
+    ['u32', 'u32(f64(SEVEN) + 7.) + 1', 'const K: u32 = (7u + 1u);'],
+    ['bool', 'bool(f64(7.5))', 'const K: bool = true;'],
+    ['vec2', 'vec2(vec2f64(1., 2.) / 2.)', 'const K: vec2<f32> = vec2<f32>(0.5, 1.0);'],
+    [
+      'vec2',
+      'vec2(vec2f64(ODD, 0.1))',
+      'const K: vec2<f32> = vec2<f32>(16777216.0, 0.10000000149011612);',
+    ],
+    ['vec2i', 'vec2i(vec2f64(7.5, -8.5) * 2.)', 'const K: vec2<i32> = vec2<i32>(15, -17);'],
+    ['vec2u', 'vec2u(vec2f64(7.5, 8.5))', 'const K: vec2<u32> = vec2<u32>(7u, 8u);'],
+    ['vec2b', 'vec2b(vec2f64(0., 0.5))', 'const K: vec2<bool> = vec2<bool>(false, true);'],
+    [
+      'mat2',
+      'mat2(mat2<f64>(1., 2., 3., 4.) * 2.)',
+      'const K: mat2x2<f32> = mat2x2<f32>(vec2<f32>(2.0, 4.0), vec2<f32>(6.0, 8.0));',
+    ],
+    ['vec2', 'sin(vec2(vec2f64(1., 2.) / 4.))', 'const K: vec2<f32> = sin(vec2<f32>(0.25, 0.5));'],
+  ] as const)('%s = %s', (type, value, declared) => {
+    const { result } = bothTake(`"use typeshade";
+const ODD: f64 = 16777217.;
+const SEVEN: f32 = 0.7;
+const K: ${type} = ${value};
+export function k(): f32 { const x = K; return 1.; }
+export function kept(): ${type} { return K; }
+`);
+    expect(result.wgsl).toContain(declared);
+    expect(result.wgsl).not.toContain('df64_');
+  });
+
+  it('leaves the f32 part to the shader when it has a run-time form', () => {
+    const { result } = bothTake(`"use typeshade";
+const K: vec2 = vec2(vec2f64(1., 2.) / 2.) + exp(100.);
+export function k(): vec2 { return K; }
+`);
+    expect(result.wgsl).not.toMatch(/const K\b/);
+    expect(result.wgsl).toContain('(vec2<f32>(0.5, 1.0) + exp(');
   });
 });

@@ -9,7 +9,7 @@ import { zeroArrayOf } from '../../large-zero/marker.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
-import { boolT, f32T, i32T, u32T } from '../../../../core/ir/types.js';
+import { boolT, f32T, f64T, i32T, u32T } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../../context.js';
 import { isIntegerSelection } from '../../integer-literal-tree.js';
@@ -22,6 +22,7 @@ import {
 import { retargetIntegerSelection } from '../../retarget-integer-selection.js';
 import { TS_CODES } from '../../codes.js';
 import { pushDiag } from '../push-diag.js';
+import { vectorCtorType } from '../expression-call/vector-ctor.js';
 
 export function typeArrayElement(
   node: Expression,
@@ -71,6 +72,8 @@ function isBareNumericLiteral(node: Expression): boolean {
 
 export function zeroOfArrayElement(type: ShaderType, scope: LoweringScope): Expr | undefined {
   switch (type.kind) {
+    case 'f64':
+      return { op: 'lit', type: f64T, value: 0 };
     case 'scalar': {
       const k = typeKey(type);
       if (k === 'bool') return { op: 'lit', type: boolT, value: false };
@@ -79,29 +82,16 @@ export function zeroOfArrayElement(type: ShaderType, scope: LoweringScope): Expr
       if (k === 'u32') return { op: 'lit', type: u32T, value: 0 };
       return undefined;
     }
-    case 'vec': {
-      const elemT =
-        type.elem === 'f32'
-          ? f32T
-          : type.elem === 'i32'
-            ? i32T
-            : type.elem === 'u32'
-              ? u32T
-              : undefined;
-      if (!elemT) return undefined;
-      const z: Expr = { op: 'lit', type: elemT, value: 0 };
-      return { op: 'construct', type, args: Array.from({ length: type.n }, () => z) };
+    case 'vec':
+    case 'vec64': {
+      const lane = zeroOfArrayElement(laneType(type), scope);
+      if (!lane) return undefined;
+      return { op: 'construct', type, args: Array.from({ length: type.n }, () => lane) };
     }
     case 'mat': {
-      if (type.elem !== 'f32') return undefined;
-      const colT: ShaderType = { kind: 'vec', n: type.rows, elem: 'f32' } as ShaderType;
-      const z: Expr = { op: 'lit', type: f32T, value: 0 };
-      const col: Expr = {
-        op: 'construct',
-        type: colT,
-        args: Array.from({ length: type.rows }, () => z),
-      };
-      return { op: 'construct', type, args: Array.from({ length: type.cols }, () => col) };
+      const column = zeroOfArrayElement(vectorCtorType(type.rows, type.elem), scope);
+      if (!column) return undefined;
+      return { op: 'construct', type, args: Array.from({ length: type.cols }, () => column) };
     }
     case 'array': {
       if (type.size === undefined) return undefined;
@@ -123,6 +113,11 @@ export function zeroOfArrayElement(type: ShaderType, scope: LoweringScope): Expr
     default:
       return undefined;
   }
+}
+
+function laneType(t: Extract<ShaderType, { kind: 'vec' | 'vec64' }>): ShaderType {
+  if (t.kind === 'vec64') return f64T;
+  return { kind: 'scalar', scalar: t.elem };
 }
 
 export function isNumericScalar(t: ShaderType): boolean {

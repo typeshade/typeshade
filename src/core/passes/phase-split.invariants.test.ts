@@ -221,6 +221,27 @@ describe('the phase function of a plan (change 0054)', () => {
     expect(bodyText(plan)).not.toContain('"name":"a"');
   });
 
+  it.each([
+    ['u32', '1', 'x'],
+    ['f64', '1.', 'u32(x)'],
+    ['vec2', 'vec2(1.)', 'u32(x.y)'],
+    ['vec3f64', 'vec3f64(1.)', 'u32(x.y)'],
+    ['vec2b', 'vec2b(true)', 'u32(x.y)'],
+    ['mat3', 'mat3(vec3(1.), vec3(1.), vec3(1.))', 'u32(x[1].y)'],
+    ['mat2<f64>', 'mat2<f64>(1., 1., 1., 1.)', 'u32(x[1].y)'],
+    ['array<f64, 3>', '[1., 1., 1.]', 'u32(x[2])'],
+    ['Pose', 'made(1.)', 'u32(x.turn[1].y + x.at.y + x.weight)'],
+  ])('keeps a %s that is declared before its value', (type, value, read) => {
+    const pose = `class Pose { turn: mat2<f64>; at: vec2f64; weight: f64; }
+function made(w: f64): Pose { return { turn: mat2<f64>(w, w, w, w), at: vec2f64(w), weight: w }; }
+`;
+    const body = `let x: ${type};
+if (li > 1) { x = ${value}; } else { atomicAdd(total, 1); x = ${value}; }
+workgroupBarrier();
+out[li] = ${read};`;
+    phasedMatchesLockstep(entry(body, pose), () => ({ total: 0, out: new Array(4).fill(9) }));
+  });
+
   it('names a hoisted local without leading, trailing or doubled underscores', () => {
     const plan = planOf(
       entry('const __a__b_: u32 = li;\nconst _: u32 = 2;\nout[li] = __a__b_ + _;'),

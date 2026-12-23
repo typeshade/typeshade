@@ -3,7 +3,7 @@ import { boolT, u32T, voidT, type ShaderType } from '../../ir/types.js';
 import { CHECK_FN, checkFacts, isCheckCall } from '../../check-message.js';
 import { eachExpr, eachStmtExpr } from '../../ir/visit.js';
 import { ERROR_CODE_SHIFT, ERROR_NAMES } from './names.js';
-import { zeroValue } from './zero.js';
+import { zeroValue } from '../zero-value.js';
 
 type Call = Extract<Expr, { op: 'call' }>;
 

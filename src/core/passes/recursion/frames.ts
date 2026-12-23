@@ -105,7 +105,7 @@ export class Frames {
   }
 }
 
-const SUPPORTED = new Set(['scalar', 'vec', 'mat', 'struct']);
+const SUPPORTED = new Set(['scalar', 'f64', 'vec', 'vec64', 'mat', 'struct']);
 
 export function framedType(fn: string, t: ShaderType): void {
   if (SUPPORTED.has(t.kind)) return;

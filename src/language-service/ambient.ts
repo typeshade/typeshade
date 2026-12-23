@@ -20,7 +20,7 @@ import { STANDARD_INTERFACES_DTS } from './ambient/standard-interfaces.js';
 export { WGSL_BUILTIN_NAMES, ATTRIBUTE_NAMES } from './ambient/attributes.js';
 export { STORAGE_BUFFER_ACCESS } from './ambient/binding-types.js';
 
-export const GPU_BRAND_TAGS: readonly string[] = ['vecTag', 'vec64Tag', 'matTag'];
+export const GPU_BRAND_TAGS: readonly string[] = ['vecTag', 'matTag'];
 
 const HAND_WRITTEN_DTS = [
   VECTOR_TYPES_DTS,

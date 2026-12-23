@@ -37,11 +37,17 @@ const ARGUMENTS = {
   S: 'new S(1.)',
   G: 'new G(1.)',
   R: 'new R(1.)',
+  f64: 'f64(uv.x)',
+  vec2f64: 'vec2f64(f64(uv.x), f64(uv.y))',
+  vec3f64: 'vec3f64(f64(1.), f64(2.), f64(3.))',
+  'mat2x2<f64>': 'mat2<f64>(f64(1.), f64(0.), f64(0.), f64(1.))',
+  'array<f64, 2>': 'array<f64, 2>(f64(1.), f64(2.))',
+  'array<vec2f64, 1>': 'array<vec2f64, 1>(vec2f64(f64(1.), f64(2.)))',
 } as const;
 
 type Argument = keyof typeof ARGUMENTS;
 
-const NUMBERS: readonly Argument[] = ['f32', 'i32', 'u32'];
+const NUMBERS: readonly Argument[] = ['f32', 'i32', 'u32', 'f64'];
 
 const FITS: readonly (readonly [bound: string, fits: readonly Argument[]])[] = [
   ['f32', NUMBERS],
@@ -50,7 +56,13 @@ const FITS: readonly (readonly [bound: string, fits: readonly Argument[]])[] = [
   ['bool', ['bool']],
   ['vec2', ['vec2']],
   ['mat2x2', ['mat2x2']],
-  ['array<f32, 2>', ['array<f32, 2>']],
+  ['array<f32, 2>', ['array<f32, 2>', 'array<f64, 2>']],
+  ['f64', NUMBERS],
+  ['vec2f64', ['vec2f64']],
+  ['mat2<f64>', ['mat2x2<f64>']],
+  ['array<f64, 2>', ['array<f32, 2>', 'array<f64, 2>']],
+  ['array<vec2f64, 1>', ['array<vec2f64, 1>']],
+  ['vec2 | vec2f64', ['vec2', 'vec2f64']],
   ['Alias', [...NUMBERS, 'vec2']],
   ['Nested', [...NUMBERS, 'bool', 'vec2']],
   ['f32 | undefined', NUMBERS],

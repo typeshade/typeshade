@@ -18,7 +18,7 @@ export function searchElementRefusal(
     sourceFile,
     at,
     `"${shown}" compares each element with "===", which ECMAScript reads as the same object ` +
-      `for a ${authorTypeText(elem)}. It looks for an f32, i32, u32 or bool here: for any other ` +
+      `for a ${authorTypeText(elem)}. It looks for an f32, f64, i32, u32 or bool here: for any other ` +
       `element write "${recvText}.findIndex((x) => …)".`,
     TS_CODES.UNSUPPORTED,
   );

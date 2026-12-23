@@ -152,8 +152,8 @@ describe('a matrix type written with an element type', () => {
   it('refuses a non-square matrix of doubles in both halves', () => {
     const halves = bothHalves(annotated('mat2x3<f64>'));
     const sentence =
-      'typeshade TS8027: mat2x3<f64> has no emulated-double form: the fp64 pass carries a square ' +
-      'matrix of doubles only (mat2, mat3, mat4). Declare it mat2x3 and narrow, or use a square shape.';
+      'typeshade TS8027: mat2x3<f64> is not supported yet: a matrix of doubles is square (mat2<f64>, ' +
+      'mat3<f64> or mat4<f64>). Declare it mat2x3 and narrow, or use a square shape.';
     expect(halves.compiler).toEqual([sentence]);
     expect(halves.editor).toContain(sentence);
   });

@@ -20,7 +20,13 @@ const ELEMENT_SUFFIX: Readonly<Record<Element, string>> = {
 export const vectorTypeName = (element: Element, lanes: number): string =>
   `vec${String(lanes)}${ELEMENT_SUFFIX[element]}`;
 
+export const genericVectorTypeName = (lanes: number): string => `VecFor${String(lanes)}<T>`;
+
+export const shownType = (type: string): string => type.replace(/^VecFor(\d)<T>$/, 'vec$1<T>');
+
 export function parseVectorType(type: string): { element: Element; lanes: number } | undefined {
+  const generic = /^VecFor([234])<T>$/.exec(type);
+  if (generic !== null) return { element: 'f32', lanes: Number(generic[1]) };
   const match = /^vec([234])(f64|f|i|u|b)?$/.exec(type);
   if (match === null) return undefined;
   return { element: SUFFIX_ELEMENT[match[2] ?? '']!, lanes: Number(match[1]) };

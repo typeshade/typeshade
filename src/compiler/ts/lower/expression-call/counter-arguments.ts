@@ -12,7 +12,7 @@ import { mayBeInteger } from '../expression/beside-counter.js';
 import { mathTakesElem, mathTakesScalarAt } from '../math-args.js';
 import { refuseOptionalUse } from '../optional-values.js';
 import { TYPE_ARG_ELEM } from './call-spellings.js';
-import { FIXED_LITERAL_KINDS } from './intrinsic-literals.js';
+import { FIXED_LITERAL_KINDS } from '../../fixed-literal-kinds.js';
 
 type Lowered = readonly (Expr | undefined)[];
 
@@ -47,7 +47,7 @@ export function mathPlace(fn: string, node: CallExpression): CounterPlace {
     const elements = typed.map((arg) => elementOf(arg.type));
     if (elements.some((e) => !isF64(e) && typeKey(e) !== 'f32')) return undefined;
     if (elements.length === 0 && mathTakesElem(fn, 'i32')) return undefined;
-    return elements.some(isF64) && !(fn === 'mix' && index === 2) ? f64T : f32T;
+    return elements.some(isF64) ? f64T : f32T;
   };
 }
 

@@ -6,7 +6,7 @@ import { emitIdentity } from './emit-identity.js';
 import { reflectModule } from './reflect/module.js';
 
 const SOURCE =
-  '"use typeshade"\n@fragment export function fs(): vec4 { const a: f64 = f64(1.) / f64(3.); return vec4(f32(a), 0., 0., 1.) }\n';
+  '"use typeshade"\n@fragment export function fs(p: builtin<"position">): vec4 { const a: f64 = f64(p.x) / f64(3.); return vec4(f32(a), 0., 0., 1.) }\n';
 
 describe('an undefined emit option is an absent one', () => {
   const { module } = compile(SOURCE);

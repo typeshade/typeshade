@@ -1,5 +1,5 @@
 {
-  "reference": "ef4bc58c765c8baca9fecb9ccc289df191ff6f3a",
+  "reference": "a5be91073ee505305b4b13b044f389ce70758f4d",
   "date": "2026-12-23",
   "factor": 1.03,
   "measured": {
@@ -11,17 +11,17 @@
       }
     },
     "typeshade/emit": {
-      "bytes": 143685,
+      "bytes": 155835,
       "split": {
-        "initial": 143685,
-        "total": 143685
+        "initial": 155835,
+        "total": 155835
       }
     },
     "typeshade/fuse": {
-      "bytes": 135732,
+      "bytes": 148606,
       "split": {
-        "initial": 13194,
-        "total": 135390
+        "initial": 13220,
+        "total": 147553
       }
     },
     "typeshade/algorithms": {
@@ -48,17 +48,17 @@
       }
     },
     "typeshade/emit": {
-      "bytes": 147995,
+      "bytes": 160510,
       "split": {
-        "initial": 147995,
-        "total": 147995
+        "initial": 160510,
+        "total": 160510
       }
     },
     "typeshade/fuse": {
-      "bytes": 139803,
+      "bytes": 153064,
       "split": {
-        "initial": 13589,
-        "total": 139451
+        "initial": 13616,
+        "total": 151979
       }
     },
     "typeshade/algorithms": {
