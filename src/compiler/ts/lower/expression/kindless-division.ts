@@ -1,4 +1,8 @@
-import { genericDivisionRemedy, noteCheckedRefusal } from '../../abstract-const.js';
+import { noteCheckedRefusal } from '../../abstract-const.js';
+import { editKeepsValue, offeredTypes, type Role } from '../../abstract-const/division-choice.js';
+import { floatComparisonEdit } from '../../abstract-const/float-comparison-edit.js';
+import type { EditType } from '../../abstract-const/edited-quotient.js';
+import { ALL_SCALARS, genericDivisionRemedy } from '../../abstract-const/division-remedy.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import { SyntaxKind } from 'typescript/ast';
 import type { BinaryExpression, Expression, Node, SourceFile } from 'typescript/ast';
@@ -96,15 +100,31 @@ export function foldKindlessOrRefuse(
         if (edit === undefined) known.set(key, (edit = treeQuotientEdit(root, sourceFile, type)));
         return edit;
       };
-      const diagnostic = (): TsCompilerDiagnostic =>
-        quotientDiagnostic(
+      const kept = (type: EditType, role: Role): boolean =>
+        editKeepsValue(
+          root,
+          editIn(type === 'f32' ? undefined : { kind: 'scalar', scalar: type }),
+          role,
+        );
+      const comparison = (): string | undefined =>
+        floatComparisonEdit(root, editIn(undefined), state.peer && typeKey(state.peer))?.text;
+      const diagnostic = (): TsCompilerDiagnostic => {
+        const preferred = editIn(state.peer);
+        const keeps = editKeepsValue(root, preferred);
+        const named = state.edit !== undefined ? state.edit : keeps ? preferred : null;
+        const compared = named === null && state.edit === undefined ? comparison() : undefined;
+        return quotientDiagnostic(
           root,
           sourceFile,
-          state.edit === undefined ? editIn(state.peer) : state.edit,
+          named,
           state.peer,
           treeQuotientEdit(root, sourceFile, state.peer, false),
-          state.allowed,
+          state.edit === undefined && named === null
+            ? offeredTypes(ALL_SCALARS, kept)
+            : state.allowed,
+          compared,
         );
+      };
       const lit = pending(diagnostic(), (peer) => {
         state.peer = peer;
         state.edit = undefined;
@@ -288,6 +308,7 @@ function quotientDiagnostic(
   peer: ShaderType | undefined,
   written0: string,
   allowed?: readonly string[],
+  compared?: string,
 ): TsCompilerDiagnostic {
   const written = root.getText(sourceFile).replace(/\s+/g, ' ');
   const type = peer === undefined ? 'f32' : typeKey(peer);
@@ -310,6 +331,8 @@ function quotientDiagnostic(
   let remedy: string;
   if (edit !== null) {
     remedy = `Write "${edit}" for the ${edit.includes('f32(') ? 'float' : 'integer'} division.`;
+  } else if (compared !== undefined) {
+    remedy = `Write "${compared}" for the float comparison.`;
   } else {
     const subjects: { text: string; value?: number; readings?: boolean }[] = [];
     treeQuotientEdit(root, sourceFile, undefined, false, subjects);
