@@ -62,6 +62,15 @@ describe('storage reads within write-free regions', () => {
     expect(execute(storageLoadReuse(m))).toEqual({ value: 42, loads: 1 });
   });
 
+  it('hoists out of a loop that calls a helper that can discard (#2953)', () => {
+    const m = fixture(
+      `let sum: f32 = 0.; for (let k: u32 = 0; k < 40; k++) { sum += items[i].a * clip(f32(k)); } return sum;`,
+      'function clip(x: f32): f32 { if (x > 50.) { discard; } return 1.; }',
+    );
+    expect(execute(m)).toEqual({ value: 80, loads: 40 });
+    expect(execute(storageLoadReuse(m))).toEqual({ value: 80, loads: 1 });
+  });
+
   it.each(['items[i].a = 9.;', 'other[i].a = 9.;', 'write(i);'])(
     'invalidates all storage caches after %s, including aliased bindings',
     (write) => {
