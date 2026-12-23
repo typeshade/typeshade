@@ -1,0 +1,13 @@
+diff --git a/src/core/backends/glsl/lowering.ts b/src/core/backends/glsl/lowering.ts
+index 24140fb8..0c410b37 100644
+--- a/src/core/backends/glsl/lowering.ts
++++ b/src/core/backends/glsl/lowering.ts
+@@ -62,7 +62,7 @@ export function lowerForGlsl(
+     lowerHostLooseBlocks(
+       sanitizeReservedIdents(
+         spellModule(
+-          lowerForBackend(src, glslEs300Backend, undefined, opts?.fp64Flavor),
++          lowerForBackend(src, glslEs300Backend, (globalThis as any).__LVL, opts?.fp64Flavor),
+           plan.glsl,
+           'glsl',
+         ),
