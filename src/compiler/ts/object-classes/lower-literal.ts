@@ -22,6 +22,7 @@ import { TS_CODES } from '../codes.js';
 import { pushDiag } from '../lower/push-diag.js';
 import { capturesOfLiteral, writesOf, writtenAfter } from './captures.js';
 import { heldForMethod } from './held-for-method.js';
+import { writtenWhileHeld } from './written-while-held.js';
 import { literalClassName, wantLiteralClass, type LiteralCapture } from './registry.js';
 import { isShorthandProperty } from '../syntax/shorthand-property.js';
 
@@ -130,7 +131,8 @@ export function lowerLiteralClass(
       });
       continue;
     }
-    const own = again === undefined ? undefined : cellOwnBinding(c.decl, scope);
+    const live = again ?? writtenWhileHeld(c.decl, node, sourceFile);
+    const own = live === undefined ? undefined : cellOwnBinding(c.decl, scope);
     if (own !== undefined) {
       if (!isCelled(sourceFile, c.decl)) {
         wantCell(sourceFile, c.decl);
@@ -153,7 +155,7 @@ export function lowerLiteralClass(
       });
       continue;
     }
-    if (again !== undefined) {
+    if (live !== undefined) {
       pushDiag(
         diagnostics,
         sourceFile,
