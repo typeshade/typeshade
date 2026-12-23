@@ -48,7 +48,7 @@ describe('the remedy of a builtin with no integer form names the float cast (#61
     ]);
     both(fn('x: f32, n: u32', 'f32', 'Math.pow(x, f32(n + 1))'), []);
     both(fn('v: vec2, k: vec2i', 'vec2', 'v ** k'), [
-      `${T} Type mismatch: cannot ** vec2 and vec2i. ** is pow(a, b), which takes two values of one type; splat the exponent, e.g. v ** vec3(2.).`,
+      `${T} Type mismatch: cannot ** vec2 and vec2i. ** is pow(a, b), which takes two values of one type; cast both, e.g. vec2(v) ** vec2(w).`,
     ]);
     both(fn('v: vec2, k: vec2i', 'vec2', 'v ** vec2(k)'), []);
   });
@@ -94,7 +94,7 @@ describe('the remedy of a ** whose sides differ fits the sides', () => {
     [
       'v ** a',
       'vec3 and f64',
-      'cast both, e.g. vec3f64(v) ** vec3f64(w)',
+      'cast both, e.g. vec3f64(v) ** vec3f64(x)',
       'vec3f64(v) ** vec3f64(a)',
     ],
     [
@@ -109,6 +109,16 @@ describe('the remedy of a ** whose sides differ fits the sides', () => {
       'splat the exponent, e.g. v ** vec3f64(f64(x))',
       'w ** vec3f64(f64(n))',
     ],
+    ['u ** x', 'vec2 and f32', 'splat the exponent, e.g. v ** vec2(2.)', 'u ** vec2(x)'],
+    ['n ** v', 'i32 and vec3', 'splat the base, e.g. vec3(f32(x)) ** v', 'vec3(f32(n)) ** v'],
+    ['x ** k', 'f32 and vec3i', 'cast both, e.g. vec3(x) ** vec3(w)', 'vec3(x) ** vec3(k)'],
+    [
+      'k ** n',
+      'vec3i and i32',
+      'cast both, e.g. vec3(v) ** vec3(f32(x))',
+      'vec3(k) ** vec3(f32(n))',
+    ],
+    ['v ** k', 'vec3 and vec3i', 'cast both, e.g. vec3(v) ** vec3(w)', 'vec3(v) ** vec3(k)'],
     ['w ** 2', 'vec3f64 and f64', 'splat the exponent, e.g. v ** vec3f64(2.)', 'w ** vec3f64(2)'],
   ])('%s, for %s', (written, types, remedy, fixed) => {
     both(program(written), [
@@ -121,6 +131,7 @@ describe('the remedy of a ** whose sides differ fits the sides', () => {
     ['m ** a', 'mat3x3<f64> and f64'],
     ['x ** p', 'f32 and mat3x3'],
     ['w ** u', 'vec3f64 and vec2'],
+    ['v ** u', 'vec3 and vec2'],
   ])('%s has none, and names none', (written, types) => {
     both(program(written), [
       `${T} Type mismatch: cannot ** ${types}. ** is pow(a, b), which takes two values of one type.`,
@@ -129,6 +140,17 @@ describe('the remedy of a ** whose sides differ fits the sides', () => {
 });
 
 describe('the ** refusal says what TypeShade takes, not what WGSL defines (#616)', () => {
+  it.each([
+    ['k ** k', 'vec3i', 'values only; cast first, e.g. vec3(a) ** vec3(b)', ['vec3(k) ** vec3(k)']],
+    ['m ** m', 'mat3x3<f64>', 'scalars and vectors only', []],
+    ['p ** p', 'mat3x3', 'scalars and vectors only', []],
+  ])('%s, for two of %s', (written, type, why, fixed) => {
+    both(program(written), [
+      `${T} Cannot ** ${type}. ** is pow(a, b), which takes floating-point ${why}.`,
+    ]);
+    for (const expression of fixed) both(program(expression), []);
+  });
+
   it('i32 ** i32 is refused without a claim about WGSL, and the remedy compiles', () => {
     const expected = [
       `${T} Cannot ** i32. ** is pow(a, b), which takes floating-point values only; ` +

@@ -1,9 +1,9 @@
+import { SyntaxKind } from 'typescript/ast';
 import type { Expression } from 'typescript/ast';
 import {
   isBinaryExpression,
   isCallExpression,
   isIdentifier,
-  isParenthesizedExpression,
   isPrefixUnaryExpression,
 } from 'typescript/ast/is';
 import type { Expr } from '../../core/ir/nodes.js';
@@ -13,18 +13,26 @@ import { abstractLiteralOf, noteF64Read } from './abstract-const.js';
 import { FIXED_LITERAL_KINDS } from './fixed-literal-kinds.js';
 import { foldNumericLit } from './fold-numeric-lit.js';
 import { counterAsDouble } from './lower/counter-value.js';
+import { isWrapper } from './link/plain/wrappers.js';
 import { expandMath, expansionOf } from './math-expand.js';
 import { logicalTypeKey as typeKey } from './optional.js';
-import { selectArmNodes, stripParens } from './select-arms.js';
+import { selectArmNodes } from './select-arms.js';
 
 export function statesType(n: Expression): boolean {
-  if (isParenthesizedExpression(n)) return statesType(n.expression);
+  if (isWrapper(n)) return statesType(n.expression);
   if (isCallExpression(n)) {
-    return isIdentifier(n.expression) && ['i32', 'u32', 'f32'].includes(n.expression.text);
+    return isIdentifier(n.expression) && ['i32', 'u32', 'f32', 'f64'].includes(n.expression.text);
   }
   if (isPrefixUnaryExpression(n)) return statesType(n.operand);
   if (isBinaryExpression(n)) return statesType(n.left) || statesType(n.right);
   return false;
+}
+
+function computedAt(n: Expression): Expression {
+  if (isWrapper(n)) return computedAt(n.expression);
+  return isPrefixUnaryExpression(n) && n.operator === SyntaxKind.PlusToken
+    ? computedAt(n.operand)
+    : n;
 }
 
 export function retargetF64DeclaredLit(expr: Expr, node: Expression): Expr {
@@ -39,7 +47,7 @@ function asDouble(expr: Expr, node: Expression, literals: Expression[]): Expr | 
   if (isF64(expr.type)) return expr;
   const counter = counterAsDouble(expr);
   if (counter !== undefined) return counter;
-  const inner = stripParens(node);
+  const inner = computedAt(node);
   const arms = selectArmNodes(expr, inner);
   if (expr.op === 'select' && arms !== undefined) {
     const { whenTrue, whenFalse } = arms;

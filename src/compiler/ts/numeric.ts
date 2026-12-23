@@ -9,7 +9,7 @@ import { fitsTarget, foldNumericLit, retargetIntLit } from './lit-coerce.js';
 import { retargetF64DeclaredLit } from './written-literal.js';
 import { holdsDoubles } from './widen-to-double.js';
 import { authorTypeText } from './context.js';
-import { mixedPrecisionMismatch } from './mixed-precision.js';
+import { mixedPrecisionMismatch, scalarCasts } from './mixed-precision.js';
 import { F32_MAX } from '../../core/f32-max.js';
 import { wrapInt } from '../../core/passes/opt/expr-utils.js';
 import { noteDemand } from './use-inference.js';
@@ -103,8 +103,7 @@ export function numericMismatch(op: string, left: ShaderType, right: ShaderType)
     );
   }
   if ([left, right].every((t) => isScalar(t) || isF64(t))) {
-    const cast = isF64(left) || isF64(right) ? 'f64' : 'f32';
-    return `Type mismatch: cannot ${op} ${pair}. Types must match, or cast with ${cast}()/i32()/u32().`;
+    return `Type mismatch: cannot ${op} ${pair}. ${scalarCasts(op, left, right)}`;
   }
   return `Type mismatch: cannot ${op} ${pair}. Types must match.`;
 }

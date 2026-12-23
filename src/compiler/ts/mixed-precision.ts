@@ -27,10 +27,12 @@ function inSingles(t: ShaderType): ShaderType | undefined {
   return t.kind === 'mat' ? { ...t, elem: 'f32' } : undefined;
 }
 
+const refusesMatrices = (op: string): boolean => op === 'compare' || op === 'bitwise';
+
 function takes(op: string, left: ShaderType, right: ShaderType): boolean {
   const operator = arithmeticOf(op);
   if (operator === undefined) {
-    return typeKey(left) === typeKey(right) && (op !== 'compare' || left.kind !== 'mat');
+    return typeKey(left) === typeKey(right) && (left.kind !== 'mat' || !refusesMatrices(op));
   }
   const result = operatorType(operator, left, right);
   return result !== undefined && (operator === op || typeKey(result) === typeKey(left));
@@ -102,6 +104,15 @@ function precisionMismatch(op: string, left: ShaderType, right: ShaderType): str
   return narrows
     ? `A ${noun} of doubles is not narrowed to a ${noun} of f32; convert the value with ${call}.`
     : `A ${noun} of f32 is not widened to a ${noun} of doubles; convert it with ${call}.`;
+}
+
+export function scalarCasts(op: string, left: ShaderType, right: ShaderType): string {
+  if (typeKey(left) !== 'bool' || takesEitherSide(op)) {
+    return `Types must match, or cast with ${isF64(left) || isF64(right) ? 'f64' : 'f32'}()/i32()/u32().`;
+  }
+  return arithmeticOf(op) === undefined
+    ? 'Types must match, or cast with bool().'
+    : 'Types must match.';
 }
 
 export function mixedPrecisionMismatch(

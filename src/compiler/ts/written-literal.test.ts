@@ -92,3 +92,45 @@ describe('an expression that states an f32', () => {
     }
   });
 });
+
+describe('a number that f64() converts, in a compound assignment (Rule 5.3)', () => {
+  const program = (start: string, step: string): string => `"use typeshade";
+export function k(y: f32, n: i32, v: vec2): f64 {
+  let q = ${start};
+  ${step};
+  return f64(q);
+}
+`;
+
+  it.each(['q += f64(0.1)', 'q += (f64(0.1))', 'q -= -f64(0.1)', 'q += f64(0.1) as f64'])(
+    'makes a value with no written type a double: %s',
+    (step) => {
+      const halves = bothTake(program('0', step));
+      expect(halves.hover('q = 0')).toContain('let q: f64');
+      expect(halves.result.eval('k', [])).toBe(0.1);
+      expect(emulated(halves.result.module)).toBeCloseTo(0.1, 14);
+    },
+  );
+
+  it.each([
+    ['y', 'q += f64(0.1)', '+= f32 and f64'],
+    ['0.', 'q += f64(3.)', '+= f32 and f64'],
+    ['v', 'q.x *= (f64(0.1))', '*= f32 and f64'],
+  ])('is not narrowed to an f32: let q = %s; %s', (start, step, types) => {
+    const source = program(start, step).replace('f64(q)', start === 'v' ? 'f64(q.x)' : 'f64(q)');
+    bothRefuse(
+      source,
+      'TS8003',
+      `Type mismatch: cannot ${types}. A double is not narrowed to an f32; convert the value with f32(x).`,
+    );
+  });
+
+  it('is not read as an i32', () => {
+    bothRefuse(
+      program('n', 'q += f64(3.)'),
+      'TS8003',
+      'Type mismatch: cannot += i32 and f64 — no implicit int/float conversion. ' +
+        'Cast explicitly: f64(intVal) or i32(floatVal) / u32(floatVal).',
+    );
+  });
+});

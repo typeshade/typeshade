@@ -32,8 +32,8 @@ import { finishAccessorWrite, lowerAccessorTarget, refuseReadonlyWrite } from '.
 import type { AccessorTarget } from '../class-access/accessor-target.js';
 import { isOptional } from '../../optional.js';
 import { refuseOptionalUse } from '../optional-values.js';
-import { numericMismatch, retargetLit } from '../../numeric.js';
-import { broadcastResultType } from '../../operand-types.js';
+import { retargetLit } from '../../numeric.js';
+import { compoundMismatch } from '../../compound-mismatch.js';
 import { holdsDoubles, widenToDouble } from '../../widen-to-double.js';
 import {
   fitsTarget,
@@ -265,15 +265,9 @@ function lowerAssignOpTo(
       return undefined;
     }
   } else if (typeKey(target.type) !== typeKey(value.type) && !scalesMatrix(bop, target, value)) {
-    const broadcast = broadcastResultType(target.type, value.type, bop);
-    if (!broadcast || typeKey(broadcast) !== typeKey(target.type)) {
-      const message =
-        broadcast !== undefined
-          ? `Type mismatch: cannot ${bop}= ${authorTypeText(target.type)} and ${authorTypeText(value.type)}. ` +
-            `The result would be ${authorTypeText(broadcast)}, which does not fit the ${authorTypeText(target.type)} ` +
-            `target; assign it to a vector, or reduce the vector to a scalar first.`
-          : numericMismatch(`${bop}=`, target.type, value.type);
-      pushDiag(diagnostics, sourceFile, right, message, TS_CODES.TYPE_MISMATCH);
+    const mismatch = compoundMismatch(bop, target.type, value.type);
+    if (mismatch !== undefined) {
+      pushDiag(diagnostics, sourceFile, right, mismatch, TS_CODES.TYPE_MISMATCH);
       return undefined;
     }
     if (isVec64(target.type)) {

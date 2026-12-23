@@ -25,6 +25,7 @@ const MATRIX_LANE = 'A matrix takes a scalar of its own element type. Cast the s
 const MATRIX_VECTOR = 'A matrix of doubles takes a vector of doubles; convert it with vec3f64(x).';
 const ELEMENT = 'Vectors must have the same element type';
 const CAST = 'Types must match, or cast with f64()/i32()/u32().';
+const TO_BOOL = 'Types must match, or cast with bool().';
 
 describe('a refusal beside a double names a conversion that compiles', () => {
   it.each([
@@ -81,6 +82,9 @@ describe('a refusal beside a double names a conversion that compiles', () => {
       'const r: vec3b = vec3b(w);',
     ],
     ['const r = a + b;', '+ f64 and bool', CAST, 'const r = a + f64(b);'],
+    ['const r: bool = a;', 'let/const r bool and f64', TO_BOOL, 'const r: bool = bool(a);'],
+    ['const r: bool = x;', 'let/const r bool and f32', TO_BOOL, 'const r: bool = bool(x);'],
+    ['const r: bool = i;', 'let/const r bool and i32', TO_BOOL, 'const r: bool = bool(i);'],
   ])('`%s`', (written, types, why, fixed) => {
     bothRefuse(program(written), 'TS8003', `Type mismatch: cannot ${types}. ${why}`);
     expect(bothTake(program(fixed)).compiler).toEqual([]);
@@ -95,6 +99,9 @@ describe('a refusal beside a double names a conversion that compiles', () => {
     ['let r = a; r += v;', '+= f64 and vec3', 'Types must match.'],
     ['const r = vb * a;', '* vec3b and f64', 'Types must match.'],
     ['let r = vb; r += w;', '+= vec3b and vec3f64', `${ELEMENT}.`],
+    ['let r = b; r += a;', '+= bool and f64', 'Types must match.'],
+    ['const r = m & n;', 'bitwise mat3x3 and mat3x3<f64>', 'Types must match.'],
+    ['const r = n | m;', 'bitwise mat3x3<f64> and mat3x3', 'Types must match.'],
   ])('`%s` names none', (written, types, why) => {
     const sentence = `Type mismatch: cannot ${types}. ${why}`;
     expect(bothRefuse(program(written), 'TS8003', sentence).compiler).toHaveLength(1);

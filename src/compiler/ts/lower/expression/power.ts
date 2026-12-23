@@ -1,6 +1,6 @@
 import type { BinaryExpression, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../../core/ir/nodes.js';
-import { isF64, isScalar, isVec64 } from '../../../../core/ir/types.js';
+import { isF64, isScalar } from '../../../../core/ir/types.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import { authorTypeText } from '../../context.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
@@ -14,29 +14,35 @@ const lanes = ({ type }: Expr): number | undefined =>
 
 const isLane = ({ type }: Expr): boolean => isScalar(type) || isF64(type);
 
-const splatted = (side: 'base' | 'exponent', splat: string): string =>
-  `splat the ${side}, e.g. ${side === 'base' ? `${splat} ** v` : `v ** ${splat}`}`;
-
-function asDoubles(base: Expr, exponent: Expr): string | undefined {
-  const sides = [base, exponent];
-  if (sides.every(isLane)) return 'cast both, e.g. f64(a) ** f64(b)';
-  const [size, ...others] = new Set(sides.filter((e) => !isLane(e)).map(lanes));
-  if (size === undefined || others.length > 0) return undefined;
-  const vector = `vec${String(size)}f64`;
-  const lane = sides.find(isLane);
-  if (lane === undefined || !sides.some((e) => isVec64(e.type))) {
-    return `cast both, e.g. ${vector}(v) ** ${vector}(w)`;
-  }
-  const splat = `${vector}(${isF64(lane.type) ? '2.' : 'f64(x)'})`;
-  return splatted(lane === base ? 'base' : 'exponent', splat);
-}
-
 function asOneType(base: Expr, exponent: Expr): string | undefined {
   const sides = [base, exponent];
-  if (sides.some((e) => holdsDoubles(e.type))) return asDoubles(base, exponent);
-  if (sides.every(isLane)) return 'cast both, e.g. f32(a) ** f32(b)';
-  if (!sides.every((e) => isLane(e) || lanes(e) !== undefined)) return undefined;
-  return splatted(isLane(base) ? 'base' : 'exponent', 'vec3(2.)');
+  const doubles = sides.some((e) => holdsDoubles(e.type));
+  const number = doubles ? 'f64' : 'f32';
+  if (sides.every(isLane)) return `cast both, e.g. ${number}(a) ** ${number}(b)`;
+  const [size, ...others] = new Set(sides.filter((e) => !isLane(e)).map(lanes));
+  if (size === undefined || others.length > 0) return undefined;
+  const vector = `vec${String(size)}${doubles ? 'f64' : ''}`;
+  const splat = (lane: Expr, value: string): string =>
+    `${vector}(${typeKey(lane.type) === number ? value : `${number}(x)`})`;
+  const lane = sides.find(isLane);
+  if (
+    lane !== undefined &&
+    sides.some((e) => typeKey(e.type) === `vec${String(size)}<${number}>`)
+  ) {
+    return lane === base
+      ? `splat the base, e.g. ${splat(lane, '2.')} ** v`
+      : `splat the exponent, e.g. v ** ${splat(lane, '2.')}`;
+  }
+  const cast = (e: Expr, name: string): string =>
+    isLane(e) ? splat(e, 'x') : `${vector}(${name})`;
+  return `cast both, e.g. ${cast(base, 'v')} ** ${cast(exponent, 'w')}`;
+}
+
+function asFloats(side: Expr): string {
+  const size = lanes(side);
+  if (size === undefined && !isLane(side)) return 'scalars and vectors only';
+  const cast = size === undefined ? 'f32' : `vec${String(size)}`;
+  return `values only; cast first, e.g. ${cast}(a) ** ${cast}(b)`;
 }
 
 export function lowerPower(
@@ -65,7 +71,7 @@ export function lowerPower(
       sourceFile,
       node,
       `Cannot ** ${authorTypeText(left.type)}. ** is pow(a, b), which takes floating-point ` +
-        'values only; cast first, e.g. f32(a) ** f32(b).',
+        `${asFloats(left)}.`,
       TS_CODES.TYPE_MISMATCH,
     );
     return undefined;
