@@ -1,0 +1,64 @@
+import type { Expr, FuncDecl, Stmt } from '../../ir/nodes.js';
+import { eachExpr } from '../../ir/visit.js';
+import { fnWrites } from '../effects.js';
+import { collectMutatedRoots, rootName } from '../opt/expr-utils.js';
+import { planOf } from './plan.js';
+import type { ModuleFacts } from './types.js';
+import { walkExprs } from './walk.js';
+
+export class EarlyValues {
+  readonly byDeclaration = new Map<Stmt, Expr>();
+  private readonly equalToCopy = new Set<string>();
+  private readonly reassigned = new Set<string>();
+  private readonly derivingFunctions = new Map<string, boolean>();
+
+  constructor(
+    private readonly facts: ModuleFacts,
+    fn: FuncDecl,
+  ) {
+    collectMutatedRoots(fn.body, this.reassigned, fnWrites(facts.m));
+  }
+
+  record(s: Stmt, copies: ReadonlyMap<string, Expr>): void {
+    if (s.s !== 'let' && s.s !== 'var') return;
+    const value = s.s === 'let' ? s.expr : s.init;
+    const copy = copies.get(s.name);
+    if (value === undefined || copy === undefined || this.reassigned.has(s.name)) return;
+    if (this.takesADerivative(value) || !this.readsTheSameValues(value, copies)) return;
+    this.equalToCopy.add(s.name);
+    this.byDeclaration.set(s, copy);
+  }
+
+  private readsTheSameValues(value: Expr, copies: ReadonlyMap<string, Expr>): boolean {
+    let same = true;
+    eachExpr(value, (x) => {
+      const name = rootName(x);
+      if (name === undefined) return;
+      if (this.reassigned.has(name)) same = false;
+      if (copies.has(name) && !this.equalToCopy.has(name)) same = false;
+    });
+    return same;
+  }
+
+  private takesADerivative(value: Expr): boolean {
+    let takes = false;
+    eachExpr(value, (x) => {
+      if (x.op !== 'call' || takes) return;
+      takes = planOf(x) !== undefined || this.functionTakesADerivative(x.fn);
+    });
+    return takes;
+  }
+
+  private functionTakesADerivative(name: string): boolean {
+    const known = this.derivingFunctions.get(name);
+    if (known !== undefined) return known;
+    this.derivingFunctions.set(name, false);
+    let takes = false;
+    walkExprs(this.facts.byName.get(name)?.body ?? [], (x) => {
+      if (x.op === 'call' && !takes)
+        takes = planOf(x) !== undefined || this.functionTakesADerivative(x.fn);
+    });
+    this.derivingFunctions.set(name, takes);
+    return takes;
+  }
+}

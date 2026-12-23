@@ -3,7 +3,8 @@ import type { Expr, FuncDecl, ModuleDecl } from '../ir/index.js';
 import { eachBlockStmt as eachBodyStmt, eachBodyExpr } from './opt/sroa/blocks.js';
 import { BARRIER_INTRINSICS, DERIVATIVE_INTRINSICS, SUBGROUP_INTRINSICS } from '../intrinsics.js';
 import { bodyHasEffectfulCall, type FnWrites } from './effects.js';
-import { bodyHasRaw, collectLocals } from './opt/expr-utils.js';
+import { bodyHasRaw } from './opt/expr-utils.js';
+import { freeNames, hidesAny } from './inline-capture.js';
 import { bodyCost, settledFn } from './inline-small-cost.js';
 
 export const SMALL_BODY_COST = 8;
@@ -130,14 +131,7 @@ export function planOf(
   });
   const only = f.body.length === 1 ? f.body[0] : undefined;
   const ret = only?.s === 'return' ? only.expr : undefined;
-  const own = new Set(names);
-  collectLocals(f.body, own);
-  const free = new Set<string>();
-  eachBodyExpr(f.body, (e) => {
-    if (e.op === 'call') free.add(e.fn);
-    else if ('name' in e && !own.has(e.name)) free.add(e.name);
-  });
-  return { fn: f, ret, uses, assigned, free };
+  return { fn: f, ret, uses, assigned, free: freeNames(f) };
 }
 
 export function settledPlan(
@@ -154,8 +148,4 @@ export function settledPlan(
   return out;
 }
 
-export function shadows(plan: Plan, f: FuncDecl): boolean {
-  const declared = new Set(f.params.map((p) => p.name));
-  collectLocals(f.body, declared);
-  return [...plan.free].some((n) => declared.has(n));
-}
+export const shadows = (plan: Plan, f: FuncDecl): boolean => hidesAny(f, plan.free);
