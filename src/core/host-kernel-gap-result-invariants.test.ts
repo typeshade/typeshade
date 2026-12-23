@@ -70,6 +70,19 @@ describe('the result of a call on a resource', () => {
       'array<array<f32, 2>, 2>',
     ));
 
+  it('refuses an array of structs on a face with no structResults', async () => {
+    const { kernels } = await load();
+    const k = structuredClone(kernels.get('plain')!);
+    const result = { k: 'arr', n: 2, e: { k: 'struct', s: 'P', f: [['a', f32]] } };
+    Object.assign(k, { name: 'made', result: { ...result, s: 'array<P, 2>' } });
+    const cpu = { F: {}, $: { bindings: {}, vars: {} } } as never;
+    expect(() => callKernel(cpu, k, 1, [array(new Float32Array([1]))])).toThrow(
+      new TypeError(
+        'made(): returns Ps, and its face has no structResults to make their Buffer; build the module with TypeShade to call it on a resource.',
+      ),
+    );
+  });
+
   it('lays a bool out as one u32 word', async () => {
     const { m } = await load();
     const flag = m.positive!(array(new Float32Array([1]))) as { read(): Promise<unknown> };

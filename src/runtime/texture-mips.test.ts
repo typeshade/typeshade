@@ -6,7 +6,7 @@ import { recordingRhi } from '../rhi/recording-rhi.js';
 import { fakeGl } from '../rhi/webgl2-fake-gl.js';
 import type { Texture as RootTexture, TextureView as RootView } from '../runtime.js';
 import { createDevice } from './device.js';
-import { kernelOnlyTexture } from './device/texture-options.js';
+import { kernelOnlyTexture } from './device/kernel-only-texture.js';
 import { oneMip } from '../core/one-mip.js';
 import { boundResource } from './bound-resource.js';
 import { storageOf } from './gl/binding-values.js';

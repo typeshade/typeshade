@@ -234,6 +234,9 @@ npx typeshade init
 The command configures the Vite plugin, host-view resolution, shader project and synchronization scripts (change 0085).
 It adds `typeshade` and `@typeshade/cli` to `devDependencies`, each where it is missing (change 0204).
 It preserves unrelated settings, scripts and JSONC comments. Repeating it changes no file.
+On the first set-up it also writes a short section for coding agents in `AGENTS.md`: how to check a shader
+and how to repair the setup (change 0205). `--no-agents` leaves it out, `--agents` adds it to a project
+that is already set up, and a `CLAUDE.md` is never edited.
 It refuses conflicts before writing. The standard referenced Vite app project is selected automatically;
 `--project` selects another host config. Dynamic Vite configurations retain the manual setup below.
 

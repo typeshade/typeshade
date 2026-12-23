@@ -1,5 +1,8 @@
 import type { FormText } from '../types.js';
-import { genericVectorTypeName, listed, shownType } from './element-kinds.js';
+import { ENGLISH } from '../../text/en/index.js';
+import { genericVectorTypeName, shownType } from './element-kinds.js';
+
+const t = ENGLISH.forms.constructors.matrix;
 
 const ARITIES = [2, 3, 4] as const;
 
@@ -17,50 +20,37 @@ const scalarNames = (columns: number, rows: number): string[] =>
     (_, k) => `c${String(Math.floor(k / rows))}r${String(k % rows)}`,
   );
 
-const ELEMENT_TYPE_PARAMETER = {
-  T: 'The element type of the matrix: `f32` or `f64`. Defaults to `f32`.',
-};
-
 export function matrixFormText(form: MatrixForm): FormText {
   const text = textOfMatrix(form);
-  return form.generic ? { ...text, typeParams: ELEMENT_TYPE_PARAMETER } : text;
+  return form.generic ? { ...text, typeParams: { T: t.elementType } } : text;
 }
 
 function textOfMatrix(form: MatrixForm): FormText {
   const { columns, rows, types } = form;
-  const result = `\`mat${String(columns)}x${String(rows)}\``;
-  if (types.length === 0) return { params: [], returns: `A ${result} with every component 0.` };
+  const result = `mat${String(columns)}x${String(rows)}`;
+  if (types.length === 0) return { params: [], returns: t.zero(result) };
   if (
     types.length === columns &&
     (types[0] === `vec${String(rows)}` || types[0] === genericVectorTypeName(rows))
   ) {
     const names = types.map((_, i) => `column${String(i)}`);
     return {
-      params: types.map(
-        (type, i) =>
-          `Column ${String(i)} of the result, a \`${shownType(type)}\` with one component for each row.`,
-      ),
-      returns: `A ${result} whose columns are ${listed(names)}, in this order.`,
+      params: types.map((type, i) => t.column(i, shownType(type))),
+      returns: t.fromColumns(result, names),
     };
   }
   if (types[0] === 'number') {
     const names = scalarNames(columns, rows);
     return {
-      params: names.map(
-        (name) =>
-          `The component of the result in column ${name.charAt(1)} and row ${name.charAt(3)}, ${form.generic ? 'of the element type `T`' : 'an `f32`'}.`,
-      ),
-      returns: `A ${result} filled column by column from \`${names[0]!}\` to \`${names.at(-1)!}\`.`,
+      params: names.map((name) => t.component(name.charAt(1), name.charAt(3), form.generic)),
+      returns: t.fromComponents(result, names[0]!, names.at(-1)!),
     };
   }
   const source = types[0]!.split(' | ')[0]!;
-  if (source === `mat${String(columns)}x${String(rows)}`)
-    return { params: [`The \`${source}\` to copy.`], returns: 'A copy of `value`.' };
+  if (source === result) return { params: [t.copyParam(source)], returns: t.copyResult };
   return {
-    params: [
-      `The \`${source}\` to truncate. The result keeps its first ${String(columns)} columns and the first ${String(rows)} components of each.`,
-    ],
-    returns: `The upper-left part of \`value\`, as a ${result}.`,
+    params: [t.truncateParam(source, columns, rows)],
+    returns: t.truncateResult(result),
   };
 }
 

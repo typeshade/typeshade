@@ -19,7 +19,12 @@ import {
 import type { Texture } from './resources.js';
 // Why: the `declare module` below augments `ScratchBuffers`, and TypeScript resolves an augmentation only for a module this file imports.
 import type {} from '../core/fuse-plan.js';
-import { resources, type RecordedBuffer as Recorded } from '../core/host-record.js';
+import {
+  resources,
+  type RecordedBuffer as Recorded,
+  type StructResults,
+} from '../core/host-record.js';
+import { exportedBuffers } from './exported-buffers.js';
 import { type CallOwner } from '../core/owner.js';
 import { noteFailure, throwFailure } from '../core/submission.js';
 
@@ -1101,7 +1106,7 @@ export function exportedBinding(
     );
   };
   cores.get(resource as object)!.owner = undefined;
-  if (resource instanceof BufferRoot) exported.add(resource);
+  if (resource instanceof BufferRoot) exportedBuffers.add(resource);
   Object.defineProperty(resource, 'dispose', { value: refuse });
   if (typeof disposeKey === 'symbol')
     Object.defineProperty(resource, disposeKey, { value: refuse });
@@ -1200,7 +1205,7 @@ function rawOf(l: Layout, v: unknown): unknown {
   }
 }
 
-resources.structs = (layout, proto, name, length, owner) => {
+export const structResults: StructResults = (layout, proto, name, length, owner) => {
   const core = new Core(globalRegion(), length * layout.st, name, `array(Class, data)`, layout.st);
   const buffer = new BufferRoot(core, layout, length, proto, {});
   const recorded = buffer.prepare(true, owner);
@@ -1218,12 +1223,6 @@ resources.structs = (layout, proto, name, length, owner) => {
     },
   };
 };
-
-const exported = new Set<BufferRoot>();
-
-export async function forgetOwner(owner: CallOwner): Promise<void> {
-  for (const b of exported) await b.forget(owner);
-}
 
 export function deviceCopies(resource: object): number {
   return cores.get(resource)?.states.size ?? 0;

@@ -305,6 +305,7 @@ It checks that npm keeps the compiler's own TypeScript beside the root's, and th
 
 The packed initializer journey `journeys/_project-init/` (change 0085) starts with no shader or manual setup.
 `scripts/project-init-journey.ts` installs the tarball, runs `typeshade init` twice and checks byte-identical configuration on repetition.
+It also checks that the first run writes the section for coding agents in `AGENTS.md` (change 0205).
 Install retains the original prepare command and works before the first shader exists.
 A missing host view first makes bare `tsc` fail, proving that the synchronization check can detect its absence.
 Normal typecheck and build scripts regenerate the deleted view, then the production app runs on WebGPU under CSP.
