@@ -155,4 +155,12 @@ describe('a call that the front end moves into a temporary keeps its place (Rule
     );
     expect(entryOf(wgsl)).not.toContain('_seq1');
   });
+
+  it('a call in the condition of an else if runs after the first condition is false (issue 2897)', () => {
+    const chain = (first: string): string =>
+      `if (ga[0] > ${first}) { ga[1] = 1.; } else if ((maybe() ?? 3.) > 0.) { ga[1] = 3.; } ` +
+      'out[0] = ga[0]; out[1] = ga[1];';
+    gives(chain('0.'), [1, 1]);
+    gives(chain('5.'), [31, 3]);
+  });
 });
