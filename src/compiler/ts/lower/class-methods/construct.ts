@@ -17,6 +17,7 @@ import { withSpan } from '../../span.js';
 import { reportIntLitRange, retargetIntLitCtx } from '../../lit-coerce.js';
 import { numericMismatch } from '../../numeric.js';
 import { lowerUserCall } from '../expression-misc.js';
+import { refusalWithin } from '../../semantic.js';
 import { writesUndeclaredType } from '../../type-map.js';
 import { lowerCopyCall } from './mutating.js';
 import type { Receiver } from './model.js';
@@ -123,7 +124,18 @@ function initAssigns(
         scope.lower.expression(f.init, sourceFile, scope, diagnostics, f.type),
       ),
     );
-    if (!lowered) continue;
+    if (!lowered) {
+      if (!diagnostics.some((d) => d.category === 'error') && !refusalWithin(f.init))
+        pushDiag(
+          diagnostics,
+          sourceFile,
+          f.init,
+          `The initializer of "${f.name}" is not supported yet, and the field would start as zero ` +
+            `without it: assign the field in a constructor.`,
+          TS_CODES.UNSUPPORTED,
+        );
+      continue;
+    }
     const retargeted = retargetIntLitCtx(lowered, f.init, f.type);
     const init =
       reportIntLitRange(retargeted, f.init, f.type, sourceFile, diagnostics) ?? retargeted;

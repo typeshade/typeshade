@@ -1552,16 +1552,10 @@ export function lowerSourceFunctions(
   recordAskers(fns, () => filling.at(-1));
   for (const cf of classFns) {
     if (cf.takesFunctions !== undefined) continue;
-    if (decidedByCallers.has(cf.stub) && cf.node !== undefined) {
-      fillClassFunction(cf, cf.node, false);
-      continue;
-    }
-    if ((cf.infers === true || cf.valueFromGetter === true) && cf.node !== undefined) {
-      runPending(cf.stub);
-      continue;
-    }
     if (cf.node !== undefined) {
-      fillClassFunction(cf, cf.node, false);
+      const waits = cf.infers === true || cf.valueFromGetter === true;
+      if (waits && !decidedByCallers.has(cf.stub)) runPending(cf.stub);
+      else fillClassFunction(cf, cf.node, false);
       continue;
     }
     if (cf.receiver !== undefined) {
@@ -1576,6 +1570,7 @@ export function lowerSourceFunctions(
         vars,
         sourceFile,
       );
+      scope.setOwner(cf.stub);
       (cf.stub as { body: readonly Stmt[] }).body = [
         ...ctorPrologue(cf.receiver, scope, sourceFile, diagnostics),
         { s: 'return', expr: selfRef(cf.receiver.type, scope) },
