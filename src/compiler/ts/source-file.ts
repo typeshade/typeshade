@@ -14,7 +14,7 @@ import { withSourceUnit, type ParsedSource, type SourceUnit } from './program/co
 import { sourceOrNotInitialized } from './not-initialized-results.js';
 import { withTypeQueries } from './type-map/type-queries.js';
 import { giveHostNames } from './source-file/give-host-names.js';
-import { uniformityDiagnostic } from './source-file/uniformity-diagnostic.js';
+import { checkDerivativeUniformity } from './source-file/uniformity-diagnostic.js';
 import { refuseTypeParameterMistakes } from './type-parameters/mistakes.js';
 import { beginSourceRun, endSourceRun } from './source-file/begin-run.js';
 import { editCheckOf } from './source-file/division-edit-check.js';
@@ -65,12 +65,9 @@ import { collectEnables } from './enables.js';
 import { linkedCompileOf, noteLinkedCompile } from './source-file/linked-compiles.js';
 import { hasModuleReference } from './link.js';
 import type { HostedCompile, ProgramCompile, ProgramOptions } from './source-file/program-types.js';
-import { uniformityViolations } from '../../core/passes/uniformity.js';
-import { rewriteDerivatives } from '../../core/passes/derivative-rewrite.js';
 import { checkBuiltinTypeForms } from './builtin-type-form.js';
 import { giveEntryLocations } from './entry-locations.js';
 import { withWrittenStructs } from './written-context.js';
-import { calleesAsWritten } from './source-file/callees-as-written.js';
 import type { CollectedStruct } from './struct-model.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { compileLinked } from './source-file/compile-linked.js';
@@ -336,15 +333,7 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
   diagnostics.push(...interstageDiagnostics(sourceFile, emittedStructDecls(structs), funcs));
   diagnostics.push(...arrayLimitDiagnostics(shape(), sourceFile, symbols));
   if (!compilingCheckedEdit()) {
-    const rewrite = rewriteDerivatives(shape(), {
-      builtIfs,
-      calleeText: calleesAsWritten(sourceFile, funcs),
-    });
-    if (rewrite.module.funcs !== funcs) funcs.splice(0, funcs.length, ...rewrite.module.funcs);
-    const calleeText = calleesAsWritten(sourceFile, funcs);
-    for (const v of uniformityViolations(shape(), { builtIfs: rewrite.builtIfs, calleeText })) {
-      diagnostics.push(uniformityDiagnostic(sourceFile, v, rewrite));
-    }
+    checkDerivativeUniformity(sourceFile, funcs, shape, builtIfs, diagnostics);
   }
   refuseRemovedQualifiers(sourceFile, diagnostics);
   refuseQualifierTypes(sourceFile, diagnostics);
