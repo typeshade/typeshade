@@ -182,7 +182,6 @@ export const GAP_PROBES: readonly GapProbeSpec[] = [
     decls: 'function r(x: f32) { return x > 0. ? r(x - 1.) : 0.; }',
     body: 'const x = r(2.);',
   },
-  { id: 'A-7', decls: 'declare function ext(x: f32): f32;', body: '' },
   { id: 'A-8', body: 'const t = 1n;' },
   { id: 'A-9', body: 'const t = Date.now();' },
   { id: 'A-10', body: 'const l = [1., , 3.];' },

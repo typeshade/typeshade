@@ -611,7 +611,18 @@ describe('every refusal that names a line is pinned above', () => {
       lines: 0,
       note: 'quotes a paired return-expression edit around a newline; it is no complete declaration to replace',
     },
-    { file: 'lower/function-signature.ts', sites: 1, lines: 0, note: 'a parameter type left open' },
+    {
+      file: 'lower/function-signature.ts',
+      sites: 2,
+      lines: 0,
+      note: 'a parameter type left open, and the `declare function f(…)` head with its parameters and result left open (change 0209)',
+    },
+    {
+      file: 'host-functions/host-signature.ts',
+      sites: 1,
+      lines: 0,
+      note: 'the `declare function f(…): T` shape with its parameters and result left open (change 0209)',
+    },
     { file: 'lower/function-signature/parameters.ts', sites: 3, lines: 0, note: 'shapes' },
     { file: 'lower/function-signature/stage.ts', sites: 1, lines: 0, note: 'an attribute edit' },
     {
