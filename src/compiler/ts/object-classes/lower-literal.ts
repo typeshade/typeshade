@@ -13,6 +13,7 @@ import type { Expr, StructField } from '../../../core/ir/nodes.js';
 import { structT, u32T } from '../../../core/ir/types.js';
 import { irNameOf, type LoweringScope } from '../context.js';
 import { cellOwnBinding } from '../function-values/captured.js';
+import { noteLiteralSite } from '../function-values/cells/requests.js';
 import {
   cellIndexName,
   isCelled,
@@ -24,6 +25,7 @@ import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import { pushDiag } from '../lower/push-diag.js';
 import { capturesOfLiteral, writesOf, writtenAfter } from './captures.js';
+import { heldForMethod } from './held-for-method.js';
 import { literalClassName, wantLiteralClass, type LiteralCapture } from './registry.js';
 import { isShorthandProperty } from '../syntax/shorthand-property.js';
 
@@ -113,6 +115,25 @@ export function lowerLiteralClass(
     const again =
       writtenAfter(c.decl, node) ??
       writesOf(c.decl).find((w) => functionAround(w) !== functionAround(c.decl));
+    const held = heldForMethod(
+      c.decl,
+      again !== undefined,
+      literalClassName(node),
+      sourceFile,
+      scope,
+    );
+    if (held !== undefined) {
+      const field = `captured_${c.name}`;
+      fields.push({ name: field, type: held.value.type });
+      args.push(held.value);
+      captures.push({
+        field,
+        name: c.name,
+        decl: c.decl,
+        ...(held.cell !== undefined ? { cell: held.cell } : { copyOfShared: true }),
+      });
+      continue;
+    }
     const own = again === undefined ? undefined : cellOwnBinding(c.decl, scope);
     if (own !== undefined) {
       if (!isCelled(sourceFile, c.decl)) {
@@ -120,6 +141,7 @@ export function lowerLiteralClass(
         return undefined;
       }
       const irName = irNameOf(own);
+      noteLiteralSite(c.decl);
       noteCelled(scope.owner()!.name, { irName, type: own.type, site: c.decl });
       const field = `captured_${c.name}`;
       fields.push({ name: field, type: u32T });

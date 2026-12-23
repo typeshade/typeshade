@@ -3,18 +3,23 @@ import type { Node, SourceFile } from 'typescript/ast';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { fileRunTable } from '../../source-file/run-state.js';
 
+export const LITERAL_METHOD: unique symbol = Symbol('a method of an object literal');
+
+export type Holder = string | typeof LITERAL_METHOD;
+
 export interface SharedCapture {
   readonly owner: string;
   readonly irName: string;
   readonly type: ShaderType;
   readonly site: Node;
-  readonly shown: string;
+  readonly shown: Holder;
   readonly name: string;
 }
 
 const copies = new Map<string, SharedCapture>();
 const indexed = new Map<string, SharedCapture>();
 const captureCounts = new Map<string, number>();
+const literalSites = new Set<Node>();
 
 interface Wishes {
   readonly known: Set<string>;
@@ -49,6 +54,12 @@ export const copiedCaptures = (): readonly SharedCapture[] => [...copies.values(
 
 export const indexedCaptures = (): readonly SharedCapture[] => [...indexed.values()];
 
+export function noteLiteralSite(site: Node): void {
+  literalSites.add(site);
+}
+
+export const isLiteralSite = (site: Node): boolean => literalSites.has(site);
+
 export function noteCaptureCount(fn: string, count: number): void {
   captureCounts.set(fn, count);
 }
@@ -67,5 +78,6 @@ export function settleRequests(sourceFile: SourceFile): boolean {
   copies.clear();
   indexed.clear();
   captureCounts.clear();
+  literalSites.clear();
   return changed;
 }

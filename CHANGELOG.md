@@ -607,6 +607,15 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **A method of an object literal writes the caller's object** (#2902; OD-5, Rule 8.25). A method, a
+  getter, a setter or a nested function of an object literal that wrote an object parameter of the
+  function around it wrote a copy, with no diagnostic: `function w(p: P): void { const o = { bump():
+f32 { p.k += 1.; return 0.; } }; o.bump(); }` left the caller's `p.k` at 3, where TypeScript gives 4.
+  The parameter takes the index of the caller's cell now, as a function value's does (change 0162). A
+  read of a parameter that is written after the literal exists follows the write in the same way. A
+  form that cannot hold the caller's object is `TS8099`, not supported yet: a field, an element or a
+  module variable of the caller, an exported function, a parameter that is also returned or assigned
+  as a whole, and one object that a call reaches two ways.
 - **The derivative rewrite writes no variable of the author** (#2569; Rules 1.3 and 8.5). The rewrite repeats the statements that the operand of a derivative needs at a place before a non-uniform early return. A repeated whole assignment (`k = 4.;`) wrote the author's own `k`, so `let k = 1.; if (…) { return vec4(k); } if (…) { k = 4.; … dpdx(b) … }` returned 4 where TypeScript returns 1, with no diagnostic; where `k` was declared after the return, Tint refused the WGSL. The repeated assignment now writes a copy. An operand that loads a `"read_write"` storage texture that the module writes had the value from before the write, and is now refused with TS8052 (`its operand reads "acc", which the branch writes`), as a written storage buffer is. An operand that depends on a subgroup operation is refused with a sentence of its own. Two more silent wrong values of the same rewrite are now refused with TS8052 (`its operand depends on a value the compiler cannot recompute there`): a call inside an expression or a condition that writes the object the operand reads, also another field of it (`const r = p.up(); dpdx(p.height)`), and a `switch` case that an `if` leaves with `break` before an assignment that the operand needs. Write the call or the choice before the return.
 - **Nested vector constructors and nested reference arguments no longer take exponential time to
   compile** (#1266, with #2874). The emit walk spelled each operand once for each position only for an

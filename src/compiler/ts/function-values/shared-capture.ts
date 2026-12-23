@@ -14,7 +14,13 @@ import { THIS_CAPTURE, irNameOf, type Binding, type LoweringScope } from '../con
 import { optionalInner } from '../optional/registry.js';
 import { writesOf } from '../object-classes/captures.js';
 import { cellIndexName } from './cells/registry.js';
-import { isIndexed, noteCopy, noteIndexed, type SharedCapture } from './cells/requests.js';
+import {
+  isIndexed,
+  noteCopy,
+  noteIndexed,
+  type Holder,
+  type SharedCapture,
+} from './cells/requests.js';
 import { cellableKinds, isValueType, holdsItself } from './captured.js';
 import type { CaptureSlot } from './state.js';
 
@@ -67,7 +73,7 @@ export function holdShared(
   value: Expr,
   key: Node | typeof THIS_CAPTURE,
   changed: boolean,
-  at: { readonly node: Node; readonly shown: string; readonly structName: string },
+  at: { readonly node: Node; readonly shown: Holder; readonly structName: string },
   sourceFile: SourceFile,
   scope: LoweringScope,
 ): { readonly value: Expr; readonly slot: CaptureSlot } {
