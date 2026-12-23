@@ -40,7 +40,7 @@ export function rename(
   const renamed = renamedAt(view, token);
   if (renamed === undefined) return {};
   const edits: Record<string, TypeshadeTextEdit[]> = {};
-  for (const { sites } of localReferences(view, uri, offset, token, renamed)) {
+  for (const { sites } of localReferences(view, uri, offset, renamed)) {
     for (const { node } of sites) {
       if (!isRenameableName(node) || isInAmbientLibrary(view, node)) continue;
       const location = locationOfNode(view, node);

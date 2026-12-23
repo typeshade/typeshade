@@ -36,7 +36,8 @@ Editor service over the compiler. Score 19: 193 files, 7 subdirectories, barrel 
 
 ## Deviations and cautions
 
-- A shorthand name (`const { v } = s`, `{ v }`) is a local and a field at once. `rename/shorthand.ts` renames one of the two and writes the other one in full, so the program keeps its meaning.
+- A shorthand name (`const { v } = s`, `{ v }`) is a local and a field at once. `rename/shorthand.ts` renames one of the two and writes the other one in full, so the program keeps its meaning. Each caret of one local gives the same edits: the file that declares it is read for each name of that symbol, because the TypeScript references list a `{ v }` literal under the field.
+- `rename/every-caret.test.ts` renames at each caret of its programs and compares the WGSL. Add a program there when a rename defect is found.
 - `rename` and `prepareRename` refuse the keyword `this`. TypeScript 5.6 answered with the class name as placeholder and replaced every `this` with the new name, which is invalid code.
 - Do not pass `TypeFormatFlags.NoTruncation` to `typeToString` in a hover or a label. 7.1 infers the alias-less mapped type `ReadView<vec2>` for a `uniform<T>` member, and an untruncated label is megabytes long (5.6 truncated).
 
