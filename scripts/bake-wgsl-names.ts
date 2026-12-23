@@ -424,3 +424,5 @@ for (const report of bakeSpecModules({
 })) {
   console.log(report);
 }
+
+await import('./check-wgsl-anchors.js');
