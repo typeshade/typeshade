@@ -33,4 +33,4 @@ The `typeshade` command, which `@typeshade/cli` installs. Score 9: 22 files, one
 - Do not add a static `node:*` import or an `@types/node` import to a file the library build compiles. The library build has `types: []`.
 - `typeshade/cli` runs nothing on import. `packages/cli/src/bin.js` calls `runCommand`.
 - Keep both run paths working: `dist/src/cli/command.js` under Node and `bun run typeshade` here.
-- `run.ts` and `migrate.ts` are near the limit of 400 lines. Put new commands in a new file.
+- `migrate.ts` is near the limit of 400 lines. Put new commands in a new file. `parse-args.ts` reads the argument list.

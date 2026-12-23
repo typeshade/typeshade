@@ -1,0 +1,78 @@
+import { CHECK_FORMATS, type CheckFormat } from './format.js';
+
+interface ParsedArgs {
+  readonly command?: string | undefined;
+  readonly paths: readonly string[];
+  readonly format: CheckFormat;
+  readonly deprecations: boolean;
+  readonly check: boolean;
+  readonly allowEmpty: boolean;
+  readonly project?: string | undefined;
+  readonly help: boolean;
+  readonly version: boolean;
+  readonly error?: string;
+}
+
+export function parseArgs(argv: readonly string[]): ParsedArgs {
+  let command: string | undefined;
+  const paths: string[] = [];
+  let format: CheckFormat = 'text';
+  let deprecations = false;
+  let check = false;
+  let allowEmpty = false;
+  let project: string | undefined;
+  let help = false;
+  let version = false;
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i]!;
+    if (arg === '-h' || arg === '--help') help = true;
+    else if (arg === '-v' || arg === '--version') version = true;
+    else if (arg === '--deprecations') deprecations = true;
+    else if (arg === '--check') check = true;
+    else if (arg === '--allow-empty') allowEmpty = true;
+    else if (arg === '--project' || arg.startsWith('--project=')) {
+      project = arg === '--project' ? argv[++i] : arg.slice('--project='.length);
+      if (!project)
+        return {
+          paths,
+          format,
+          deprecations,
+          check,
+          allowEmpty,
+          help,
+          version,
+          error: '--project needs a host tsconfig path.',
+        };
+    } else if (arg === '--format' || arg.startsWith('--format=')) {
+      const value = arg === '--format' ? argv[++i] : arg.slice('--format='.length);
+      if (!(CHECK_FORMATS as readonly string[]).includes(value ?? '')) {
+        return {
+          paths,
+          format,
+          deprecations,
+          check,
+          allowEmpty,
+          project,
+          help,
+          version,
+          error: `--format takes one of ${CHECK_FORMATS.join(', ')}; got ${value === undefined ? 'nothing' : JSON.stringify(value)}.`,
+        };
+      }
+      format = value as CheckFormat;
+    } else if (arg.startsWith('-')) {
+      return {
+        paths,
+        format,
+        deprecations,
+        check,
+        allowEmpty,
+        project,
+        help,
+        version,
+        error: `Unknown option ${arg}.`,
+      };
+    } else if (command === undefined) command = arg;
+    else paths.push(arg);
+  }
+  return { command, paths, format, deprecations, check, allowEmpty, project, help, version };
+}
