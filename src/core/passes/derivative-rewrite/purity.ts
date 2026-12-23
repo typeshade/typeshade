@@ -4,7 +4,7 @@ import { externVarsOf, hostNames, isHostCall } from '../../ir/host-functions.js'
 import { eachExpr, eachStmtExpr, mapChildren } from '../../ir/visit.js';
 import { isAtomicIntrinsic, isKnownIntrinsic, SUBGROUP_INTRINSICS } from '../../intrinsics.js';
 import { argAccess } from '../access.js';
-import { EFFECTFUL_INTRINSICS, SYNC_WRITE, fnReads, fnWrites } from '../effects.js';
+import { EFFECTFUL_INTRINSICS, SYNC_WRITE, fnReads, fnWrites, reachesHost } from '../effects.js';
 import { Refusal, refuse, type DerivativeRewriteReason } from './refusal.js';
 import type { Call, ModuleFacts, Needs } from './types.js';
 import { blocksOf, walkExprs } from './walk.js';
@@ -12,15 +12,18 @@ import { rootName } from './site.js';
 
 export function factsOf(m: ModuleDecl): ModuleFacts {
   const writes = fnWrites(m);
+  const externs = new Set(externVarsOf(m).map((x) => x.name));
   const written = new Set<string>();
   for (const f of m.funcs)
-    for (const n of writes.get(f.name) ?? []) if (n !== SYNC_WRITE) written.add(n);
+    for (const n of writes.get(f.name) ?? [])
+      if (n !== SYNC_WRITE && !externs.has(n)) written.add(n);
   return {
     m,
     byName: new Map(m.funcs.map((f) => [f.name, f])),
     hosts: hostNames(m),
-    memory: new Set([...m.bindings, ...(m.vars ?? []), ...externVarsOf(m)].map((x) => x.name)),
+    memory: new Set([...m.bindings, ...(m.vars ?? [])].map((x) => x.name)),
     written,
+    externs,
     pure: new Map(),
   };
 }
@@ -155,6 +158,32 @@ export function assignedWithoutDeclaration(stmts: readonly Stmt[]): Map<string, 
   return assigned;
 }
 
+function refuseAHostWrite(needs: Needs, name: string): void {
+  if (needs.crossesHostCall) refuse({ kind: 'host-write', name });
+}
+
+export function hostCallIn(
+  facts: ModuleFacts,
+  stmts: readonly Stmt[],
+  headers: readonly Stmt[],
+  moved: Expr | undefined,
+): boolean {
+  if (facts.hosts.size === 0) return false;
+  const writes = fnWrites(facts.m);
+  let found = false;
+  const see = (e: Expr): void => {
+    if (e.op === 'call' && e !== moved && reachesHost(e.fn, writes)) found = true;
+  };
+  walkExprs(stmts, see);
+  for (const s of headers)
+    eachStmtExpr(
+      s,
+      (e) => eachExpr(e, see),
+      () => {},
+    );
+  return found;
+}
+
 export function addTextureRead(
   facts: ModuleFacts,
   texture: Expr,
@@ -183,12 +212,15 @@ export function addReads(facts: ModuleFacts, e: Expr, needs: Needs): void {
         needs.params.add(x.name);
         return;
       case 'externref':
-        checkMemory(facts, x.name);
+        refuseAHostWrite(needs, x.name);
         return;
       case 'call':
         if (isHostCall(x, facts.hosts)) refuse({ kind: 'other' });
-        if (isUserCall(facts, x)) checkPureCall(facts, x.fn);
-        else checkIntrinsic(x.fn);
+        if (isUserCall(facts, x)) {
+          checkPureCall(facts, x.fn);
+          for (const r of fnReads(facts.m).get(x.fn) ?? [])
+            if (facts.externs.has(r)) refuseAHostWrite(needs, r);
+        } else checkIntrinsic(x.fn);
         x.args.forEach((a, i) => {
           if (isStorageTexture(a)) {
             addTextureRead(facts, a, loadsTexture(facts, x, i), needs);

@@ -9772,8 +9772,8 @@ generated module imports, not API for a host to import.
 An exported function that the host's shader text supplies (§79) is `never` in the host view, since
 it has no body for a host call to run. So is an exported helper, kernel function or class member
 that reaches one, with the reason; an entry keeps its type. An exported global of that text is `never`
-too, since a host file has no value to read. A module in which a function uses one is
-not supported yet in a build for `typeshade/runtime`: the build reports it and writes no code.
+too, since a host file has no value to read. A module in which a function uses a host
+symbol is not supported yet in a build for `typeshade/runtime`: the build reports it and writes no code.
 
 ## 65. A loop that runs as a kernel
 
@@ -14143,8 +14143,8 @@ GLSL ES 3.00 needs a declaration before its use, so the host's GLSL goes between
 source. `compile().glsl.vertex` holds its header, and it does not compile alone. WGSL reads
 module-scope declarations in any order, so the host's WGSL goes after the text, and it declares
 `fn hostProject(p: vec2<f32>, height: f32) -> vec4<f32>`. For `u_gain` it holds a module-scope value
-of that name (`const`, `override`, `var<private>` or `var<uniform>`), and the GLSL holds such a
-declaration too, for example `uniform float u_gain;`.
+of that name (`const`, `override`, `var<private>` or `var<uniform>`). The host's GLSL declares it
+too, for example `uniform float u_gain;`.
 
 **The name is the contract.** No pass renames it, `mangle()` and `obfuscate()` among them. Where a
 target reserves or predeclares it (`ref` in WGSL, `smooth` in GLSL, `sin`), that target spells it
@@ -14168,7 +14168,8 @@ assignment, `+=`, `++` or a write of a component is `TS8005`. `declare let`, `gr
 and an initializer are refused. `extern<T>` marks a `declare const` only: it is no type of a local
 variable, a parameter, a result or a field. A read of it in a module constant, a module variable's
 initializer or an `override` default, and its name as an array size, are refused. Its uniformity is
-unknown.
+unknown. A wrapper inside it (`extern<uniform<f32>>`) is refused: it takes the type alone. In a file
+that declares its own type named `extern`, a `declare const x: extern<T>` is refused.
 
 **Where it stands.** A shader file declares it at its top. It may be exported and imported (§68). Two
 files that declare one name with one signature, or one type, declare one symbol. A function is only
@@ -14178,7 +14179,9 @@ initializer and an `override` default cannot call it.
 **What the compiler assumes.** A host function can have an effect, read and write the host's state,
 use a derivative or discard. So each written call runs where it is written, as often as it is
 written and in order: `h(x) + h(x)` calls twice, and a call whose result is not used still runs.
-A read of an `extern<T>` is not merged with a read across a host call, which can write it.
+A read of an `extern<T>` is not merged with a read across a host call, which can write it. A
+derivative under a branch is not moved before it when a host call runs between the read and that
+place.
 Write `const q = h(x);` for one call. In a loop condition the call may be one side of the comparison,
 as a call of a function that writes may (§26): `i < count(p)` and `depth(q) > 0.` compile, and
 `while (more(p))` is `TS8006`. A call in a loop update is not supported yet: call it at the end of

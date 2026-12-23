@@ -1,6 +1,7 @@
 // Implements: Rule 6.2, the remedy a read-only resource names (docs/language-design.md; traced in reqs/).
 
 import { hostCalleeReady } from './host-functions/call.js';
+import { scopeKey, valueNamed } from './host-functions/scope-names.js';
 import { calleeNamed, isHostStub, withoutHostMark } from './host-functions/registry.js';
 import type {
   Declaration,
@@ -751,7 +752,7 @@ export class LoweringScope {
 
   define(binding: Binding, reserveModuleNames = false, fixedInputName = false): Binding {
     const top = this.frames[this.frames.length - 1]!;
-    if (top.has(binding.name)) {
+    if (top.has(scopeKey(binding))) {
       throw new Error(`Duplicate binding "${binding.name}" in current scope frame`);
     }
     const ir =
@@ -763,7 +764,7 @@ export class LoweringScope {
           );
     this.takenIr.add(ir);
     const stored: Binding = ir === binding.name ? binding : { ...binding, irName: ir };
-    top.set(binding.name, stored);
+    top.set(scopeKey(binding), stored);
     this.byIr.set(ir, stored);
     return stored;
   }
@@ -818,8 +819,7 @@ export class LoweringScope {
       const hit = this.frames[i]!.get(name);
       if (hit) return hit;
     }
-    const declared = this.declaredName(name);
-    return declared === undefined ? undefined : this.resolveModuleValue(declared);
+    return valueNamed(this.frames[0]!, this.site, name, this.declaredName(name));
   }
 
   resolveModuleValue(emitted: string): Binding | undefined {

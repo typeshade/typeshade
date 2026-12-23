@@ -430,7 +430,7 @@ describe('analyses that read a host call', () => {
     };
     expect(rewritten('q * 2.', '0.')).toBe(true);
     expect(rewritten('q * ext_gain', '0.')).toBe(true);
-    expect(rewritten('q * ext_gain', 'hostG(q)')).toBe(false);
+    expect(rewritten('q * ext_gain', 'hostG(q)')).toBe(true);
     expect(rewritten('hostF(q)', '0.')).toBe(false);
   });
 
