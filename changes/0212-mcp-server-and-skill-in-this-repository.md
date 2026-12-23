@@ -1,7 +1,7 @@
 ---
-id: '0212'
-title: A coding agent checks a shader with the compiler of its project, and the MCP server and skill live in this repository
-status: draft
+id: "0212"
+title: The MCP server and the agent skill live in this repository and are tested with the compiler
+status: accepted
 rules: []
 surface: []
 exports:
@@ -22,20 +22,22 @@ downstream:
 
 **Document control**
 
-| Field                         | Record                                                                                                                                                                      |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Change proposal `0212`, `status: draft`. The front matter is the identity and lifecycle authority.                                                                          |
-| Date and attribution          | Drafted 2026-12-23 UTC by a Claude agent. The owner asked for a structure that keeps the MCP server current, and approved the direction below. Attribution is not approval. |
-| Applicability / Effectivity   | A new `packages/mcp/`, a new `src/mcp/`, `src/language-service/`, `.github/workflows/publish.yml`, `RELEASING.md` and vscode-typeshade. No shader output changes.           |
-| Review baseline               | `typeshade/typeshade` `main` at `d11ea242`. `typeshade/vscode-typeshade` `main` at `2c4125ca`, whose compiler pin is `20489def`.                                            |
-| Review and revision authority | Pull request #3031. Git records revisions. The review and the merge of the pull request record the decisions.                                                               |
+| Field                         | Record                                                                                                                                                            |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Identity and status           | Change proposal `0212`, `status: accepted`. The front matter is the identity and lifecycle authority.                                                             |
+| Date and attribution          | Drafted 2026-12-23 UTC by a Claude agent. Revised the same day with the owner's answers. Attribution is not approval.                                             |
+| Applicability / Effectivity   | A new `packages/mcp/`, a new `src/mcp/`, `src/language-service/`, `.github/workflows/publish.yml`, `RELEASING.md` and vscode-typeshade. No shader output changes. |
+| Review baseline               | `typeshade/typeshade` `main` at `d11ea242`. `typeshade/vscode-typeshade` `main` at `2c4125ca`, whose compiler pin is `20489def`.                                  |
+| Review and revision authority | Pull request #3031. Git records revisions. The owner's answers below and the merge of the pull request record the decisions.                                      |
 
 ## What changes
 
 `@typeshade/mcp` and the TypeShade agent skill move from vscode-typeshade to this repository. The
-server answers with the compiler that the project installed, and with a bundled compiler where the
-project has none that it can load. The VS Code extension, the tsserver plugin and the site keep
-their repositories.
+server answers with the compiler that is bundled in it, as today. The VS Code extension, the
+tsserver plugin and the site keep their repositories.
+
+Loading the compiler that a project installed is **deferred** (D2). It is not part of this
+acceptance.
 
 The owner asked on 2026-12-23: "mcp 라던가 그런게 메인에 비해 뒤쳐지는 문제가 있는데 그렇지 않게
 하려면 구조를 어떻게 가져가야할까툐" (English: the MCP server and such fall behind `main`; which
@@ -43,7 +45,8 @@ structure avoids that). The orchestrating session recommended this direction, an
 answered "네 추천대로" (English: yes, as recommended):
 
 1. The server and the skill move here, as `packages/mcp` beside `packages/cli`.
-2. The server uses the compiler of the project, and falls back to a bundled one.
+2. The server uses the compiler of the project, and falls back to a bundled one. The owner's
+   answer to Question 1 deferred this item later the same day.
 3. The skill's reference texts are generated from the compiler's own texts where those exist.
 4. The extension and the site keep their repositories.
 
@@ -52,20 +55,24 @@ answered "네 추천대로" (English: yes, as recommended):
 The MCP configuration of a user does not change:
 
 ```json
-{ "mcpServers": { "typeshade": { "command": "npx", "args": ["-y", "@typeshade/mcp"] } } }
+{
+  "mcpServers": {
+    "typeshade": { "command": "npx", "args": ["-y", "@typeshade/mcp"] }
+  }
+}
 ```
 
 The shader `ramp.shade.ts`:
 
 ```ts
-"use typeshade"
+"use typeshade";
 
 export function ramp(x: f32): f32 {
-  let acc = 0.
+  let acc = 0;
   for (let i = 0; i < 4; i++) {
-    acc += x * i
+    acc += x * i;
   }
-  return acc
+  return acc;
 }
 ```
 
@@ -84,19 +91,15 @@ error TS8003 [typeshade] ramp.shade.ts:6:12
 The answer is wrong for `main`: the compiler at `d11ea242` accepts the file. The same server
 source, built over that commit, answers `No problems: ramp.shade.ts`.
 
-**After**, proposed. A project with a loadable compiler gets that compiler's answer, and the last
-line names it:
+**After**, proposed. A release built from `main` accepts the file, and the server info names the
+commit of the bundled compiler:
 
 ```text
 No problems: ramp.shade.ts
-compiler: typeshade 0.1.0 of this project (node_modules/typeshade)
 ```
 
-A project without one gets the bundled compiler, and the reason:
-
 ```text
-No problems: ramp.shade.ts
-compiler: typeshade 0.1.0 (d11ea242) bundled with @typeshade/mcp 0.3.0; no node_modules/typeshade here
+Bundles the TypeShade compiler 0.1.0 (d11ea242).
 ```
 
 The version strings are examples. No version of the after state exists.
@@ -106,20 +109,23 @@ The version strings are examples. No version of the after state exists.
 The split is the one of `@typeshade/cli` (change 0204, D3): the code that knows TypeShade is in the
 compiler package, and the second package starts it.
 
-| Path                    | Holds                                                                                                                               |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `src/mcp/`              | What each tool does: today's `tools`, `run`, `vocabulary`, `workspace`, `documents`, `format`, `text`, `errors`                     |
-| `typeshade/mcp`         | A new subpath over `src/mcp/`. It takes a file system and arguments, and returns text. It imports no MCP SDK, zod or `node:` module |
-| `packages/mcp/`         | `@typeshade/mcp`: stdio, the MCP SDK, the tool schemas, the file system, the choice of the compiler, the bundle, the README         |
-| `packages/mcp/skills/`  | The skill. `packages/mcp/` is also the root of the Claude Code plugin (D6)                                                          |
-| `src/language-service/` | `DocumentSync`, which the tsserver plugin and the server both use                                                                   |
+| Path                    | Holds                                                                                                           |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `src/mcp/`              | What each tool does: today's `tools`, `run`, `vocabulary`, `workspace`, `documents`, `format`, `text`, `errors` |
+| `packages/mcp/`         | `@typeshade/mcp`: stdio, the MCP SDK, the tool schemas, the file system, the bundle, the README                 |
+| `packages/mcp/skills/`  | The skill. `packages/mcp/` is also the root of the Claude Code plugin (D6)                                      |
+| `src/language-service/` | `DocumentSync`, which the tsserver plugin and the server both use                                               |
+
+`packages/mcp` imports `src/mcp/` by a relative path, and its build bundles it (D3). This change
+adds no `exports` subpath and no contract number to `typeshade`. Both served D2 only, and nothing
+would read them. `src/api-subpaths.ts` does not change.
 
 The code does not move unchanged. A review copied it into a scratch tree and compiled it with this
 repository's `tsconfig.json`:
 
 - `workspace.ts` and `documents.ts` import `node:fs`, `node:path` and `node:crypto`. The library
-  build refuses them. So `typeshade/mcp` declares a file-system interface (read, real path, kind,
-  list, hash), and `packages/mcp` implements it. That interface is part of the contract.
+  build refuses them. So `src/mcp/` declares a file-system interface (read, real path, kind, list,
+  hash), and `packages/mcp` implements it. `src/cli/` does the same with `CliHost`.
 - `documents.ts` of the tsserver plugin names `ts.IScriptSnapshot`, which TypeScript 7.1 does not
   have. `SyncHost` declares its own snapshot type.
 - The stricter compiler options report more than 20 errors.
@@ -128,62 +134,35 @@ repository's `tsconfig.json`:
 relative path. It moves here and becomes an export of `typeshade/language-service`, so that one
 source serves both.
 
-`./mcp` goes into `NOT_API_SUBPATHS` of `src/api-subpaths.ts`, as `./cli` is. It is a contract
-between `@typeshade/mcp` and a compiler. Unlike `./cli`, the two can have different versions. So the
-`package.json` of `typeshade` holds a contract number, `"typeshadeMcpContract": 1`, and a test
-holds the shape that the number names.
-
 The compiler gains no runtime dependency. The MCP SDK and zod are dependencies of `packages/mcp`.
+The `typeshade` tarball holds `src/mcp/`, as it holds all of `src/`, although no export reaches it.
 
-### D2. Which compiler answers
+### D2. Which compiler answers: the bundled one (loading the project's compiler is deferred)
 
-1. For a file, resolve `typeshade/mcp` from the directory of the file, as `packages/cli/src/bin.js`
-   resolves `typeshade/cli` from the working directory.
-2. Load it when its contract number is one that the server knows.
-3. Otherwise use the bundled compiler, and give the reason in the answer.
-4. For a call with no file (`docs`, `check` with source text, the ambient resource), resolve from
-   the first root.
+The server answers with its bundled compiler, as 0.2.0 does. It loads no code of the project. No
+answer gains a line, and the server gets no `--bundled-compiler` option.
 
-The server reads the contract number from the installed `package.json` before it loads any code.
-The reasons of step 3 are these:
+**Deferred: load the compiler of the project.** The owner answered on 2026-12-23 (Question 1). The
+reasons:
 
-- no `typeshade` is installed above the file;
-- the installed version has no contract number (each version before this change);
-- it is a source install: the subpath resolves to a `.ts` file, which Node does not run reliably;
-- its contract number is unknown, and the answer names `@typeshade/mcp@latest`;
-- the load failed, and the answer gives the error.
+- A tool call in a hostile repository would run that repository's code without a question. The
+  server marks each tool `readOnlyHint: true`, so a client can approve a call without asking.
+- There is almost no use for it before `typeshade` is on npm. npm holds the placeholder `0.0.0`
+  (OD-6).
 
-Further rules:
+**What brings it back:** a new answer of the owner. An amendment of this proposal then states the
+design and its validation before any implementation. Do not implement it from this text.
 
-- A published build holds no commit. So the line of a project compiler names its version and its
-  path, not a commit.
-- The server keeps one language service for each compiler install. `references` searches the files
-  that resolve to the same install. A `check` of a directory groups its files the same way.
-- A version difference never stops the server. The command of change 0204 stops, because its two
-  packages have one version. The server has its own version (D4).
-- The server reads the `package.json` version of an install at each call. When it differs from the
-  loaded one, the answer says to restart the server. Node does not unload a module.
-- `--bundled-compiler` turns step 1 off.
-- The handshake names the server and the bundled compiler, as today. No file is known at that time.
+The draft design, kept as a record for that amendment:
 
-The direction said "as `@typeshade/cli` does through its peer dependency". The server takes the
-order of the CLI (the project first) and declares no peer dependency. npm installs a peer, and the
-`typeshade` on npm is the placeholder `0.0.0` (OD-6). The bundle does the work of the peer.
+1. Resolve a `typeshade/mcp` subpath from the directory of the file, as `packages/cli/src/bin.js`
+   resolves `typeshade/cli`.
+2. Read a contract number from the installed `package.json` before any code of it is loaded.
+3. Load it when the server knows the number. Otherwise use the bundled compiler and say why.
+4. Keep one language service for each compiler install, and give a way to turn step 1 off.
 
-**What runs today.** Until a `typeshade` with `typeshade/mcp` is installed from a packed tarball or
-from npm, the bundled compiler runs. A source install (radiance, TypeNN) keeps the bundled one.
-
-**Risk.** Step 1 runs code of the project. Today the server's own code only reads files. After this
-change, any tool call, `docs` and the ambient resource included, can load the project's
-`node_modules/typeshade`. Three facts set the size of the risk:
-
-- The server marks each tool `readOnlyHint: true`, so a client can approve a call without asking.
-  The server still writes nothing, and the hint stays.
-- A user types `npx typeshade check` (change 0204, D4). An agent calls `check` by itself.
-- The exposure exists already in one form: `npx -y @typeshade/mcp`, started in a project, runs a
-  `node_modules/@typeshade/mcp` that the project holds. A review reproduced it. This change widens it.
-
-See Question 1.
+One exposure exists with or without this item. `npx -y @typeshade/mcp`, started in a project, runs
+a `node_modules/@typeshade/mcp` that the project holds. A review reproduced it.
 
 ### D3. The bundle
 
@@ -208,12 +187,14 @@ and `typeshade` publishes 0.1.0 first (OD-15). Question 2.
 Each release of the compiler also releases `@typeshade/mcp`, built from the same commit. As for the
 other two packages, the publish job skips a version that npm holds with the same content, so that a
 failed release can run again. It stops before any upload when npm holds the version with other
-content. Cost: a compiler release needs a new version in `packages/mcp`. `--version`, the server
-info and each answer name both numbers.
+content. Cost: a compiler release needs a new version in `packages/mcp`. The server info and
+`--help` name both numbers, as 0.2.0 does.
 
-**Release cadence.** A move does not update a user. Only a release does. The agent releases when the
-language that `main` accepts differs from the last release: a merged change with a new rule, form,
-code or name. It releases at most once a week, and also with each compiler release. Question 4.
+**Release cadence.** A move does not update a user. Only a release does. The owner gave a standing
+approval on 2026-12-23 (Question 4). The orchestrating session releases when the language that
+`main` accepts differs from the last release: a merged change with a new rule, form, code or name.
+It releases at most once a week, and also with each compiler release. It reports each release after
+it.
 
 ### D5. Publication
 
@@ -256,7 +237,8 @@ connection cannot be edited, and a new one expires when no publish validates it 
 9. Check **Allow npm publish**.
 10. Save, and confirm with the second factor.
 11. Say so in the conversation.
-12. The agent runs the dry run of `publish.yml` on the version commit, then pushes the tag.
+12. The orchestrating session runs the dry run of `publish.yml` on the version commit, then pushes
+    the tag.
 13. After `0.3.0` shows `trustedPublisher` in the registry, delete the connection for
     `typeshade/vscode-typeshade` and `publish-mcp.yml`. This deletion cannot be undone; a new
     connection replaces it.
@@ -308,7 +290,7 @@ dependency where the package has no lockfile. The plugin needs neither: its serv
 
 Source: <https://code.claude.com/docs/en/plugins/marketplace-reference.md> and
 <https://code.claude.com/docs/en/plugins/loading.md>, read 2026-12-23. The documents do not say
-what an installed user sees when only the source of an entry changes. Validation items 7 and 8
+what an installed user sees when only the source of an entry changes. Validation items 4 and 5
 measure it.
 
 ### D7. What the skill can generate
@@ -322,14 +304,16 @@ counts below are of the text without the padding, 129,463 bytes.
 | GLSL and HLSL name table                       | 700     | `FOREIGN_NAMES`                          | Generated                         |
 | Table of types and resources                   | 1,342   | The ambient library (OD-20)              | Generated where it holds the text |
 | Code of the four complete shaders              | 3,476   | `examples/gallery/`, close but not equal | Generated from the examples       |
-| "Typical cause" and "Fix" of 52 codes          | 9,048   | A second table, for 33 codes (below)     | Question 3                        |
+| "Typical cause" and "Fix" of 52 codes          | 9,048   | A second table, for 33 codes (below)     | Generated (Question 3)            |
 | All other prose                                | 113,891 | None                                     | Written by hand                   |
 
 Today's sources cover 6.5 KB, or 5%. With the cause and fix texts in the compiler, the share is 12%.
 `language.md` condenses the surface document and cannot be copied from it. `host.md` has no source.
 
 `docs/language-service-api.md` holds a table of codes with a description of its own, for 33 of the
-52 codes. Question 3 makes one source for both tables, so that no third copy appears.
+52 codes. The owner chose one table in the compiler, with one entry for each code (Question 3). It
+generates the skill's table and the table of `docs/language-service-api.md`, so that no third copy
+appears.
 
 A generator writes the parts, and a test fails when a committed part differs from its source. The
 hand-written rest is held as today: each `"use typeshade"` block compiles, each code is listed, and
@@ -366,7 +350,7 @@ vscode-typeshade #84 asked for the bundled compiler version in the server info. 
 | Text                                                       | Change                                                                    |
 | ---------------------------------------------------------- | ------------------------------------------------------------------------- |
 | `docs/language-service-api.md`, section 1                  | The MCP adapter is here. The extension and the Language Server stay there |
-| `docs/language-service-api.md`, section 9                  | Add `typeshade/mcp` and `@typeshade/mcp`                                  |
+| `docs/language-service-api.md`, section 9                  | Add `@typeshade/mcp`                                                      |
 | `docs/language-service-api.md`, section 5                  | It places the MCP server in vscode-typeshade: place it here               |
 | `docs/language-service-api.md`, section 10, items 9 and 12 | They say that no MCP adapter exists: correct both                         |
 | `src/language-service/check.ts`, a doc comment             | "the MCP server of this repository"                                       |
@@ -393,8 +377,8 @@ Two causes make the server fall behind:
 2. A user's version is fixed at a release.
 
 This change removes the first cause. It does not remove the second. The example above is the second:
-0.2.0 was published that day, from a compiler one day older. The release cadence of D4 answers it,
-and D2 removes it for a project that installs a compiler.
+0.2.0 was published that day, from a compiler one day older. The release cadence of D4 answers it.
+The deferred item of D2 would remove it for a project that installs a compiler.
 
 The first cause has broken no test so far. The 96 tests of the server and the skill pass at pin
 `20489def` and on the compiler at `d11ea242`. Its effect so far is the pin: a release from
@@ -404,15 +388,13 @@ Alternatives:
 
 - **Keep the repository, and automate the pin move and the release on a schedule.** It costs less
   than this change and cures the release lag as well as D4 does. A compiler pull request would still
-  merge without the server's tests, and D2 would still need the tool code in the compiler or the
-  last alternative below. The owner approved the move.
+  merge without the server's tests. The owner approved the move.
 - **Test the server from the compiler's CI, with no move.** Another session does this for the
   extension. A change that breaks the server then needs two merges in two repositories.
 - **A repository for the server alone.** The same problem with one more repository.
 - **Load the public subpaths of the project's compiler** (`typeshade`, `typeshade/debug`,
-  `typeshade/language-service`) from a server that holds the tool code. Each export change could
-  break an old or a new project with no test. D1 ships the tool code with the compiler that it
-  calls.
+  `typeshade/language-service`) from a server that holds the tool code. This belongs to the
+  deferred item of D2. Each export change could break an old or a new project with no test.
 
 ## Owner's decisions
 
@@ -436,8 +418,7 @@ moves a tool, and adds two exports for hosts, `DocumentSync` and `SyncHost`.
 
 - **exports.** `DocumentSync` and `SyncHost` join `./language-service`. `src/__api__/surface.md`
   changes.
-- **`package.json`.** A `./mcp` subpath, the contract number, and development dependencies for the
-  server's tests.
+- **`package.json`.** Development dependencies for the server's tests. `exports` does not change.
 - **The gates of a new directory.** A row `mcp` in `scripts/code-shape/layer-order.json` and the
   matching zone in `bunfig.toml`; without the row the layer test passes without a check. An
   `exclude` line of `tsconfig.json` for the fixtures. A build of `packages/mcp` in the unit shards.
@@ -475,68 +456,50 @@ time on a GitHub runner is not measured.
 
 ### Milestones
 
-Each one stands alone.
+Each one stands alone. M3 was the deferred item of D2. It is not approved, and its number is not
+used again.
 
 | Milestone | Delivers                                                                          | A user gets                                  |
 | --------- | --------------------------------------------------------------------------------- | -------------------------------------------- |
 | M1        | D8, D9. The server and skill are tested on each pull request                      | No change: server 0.2.0 and its skill        |
 | M2        | D5, the owner's registration, `0.3.0`, the npm plugin source, the release cadence | A server and a skill of the current compiler |
-| M3        | D2: the project's compiler, and the compiler line in each answer. `0.4.0`         | The answers of the installed compiler        |
 | M4        | D7: the generator and its test                                                    | Reference texts that follow their sources    |
 
 Required validation:
 
 1. `bun test` of the moved files, each on the same source as before the move.
 2. The packed tarball, installed into an empty directory, passes `server.test.ts`.
-3. D2: a test for each reason of step 3, and one that loads a project compiler.
-4. A fixture install with another contract number runs none of its code and says why.
-5. `--bundled-compiler` loads nothing from the project.
-6. The dry run of `publish.yml`, on each of its two paths.
-7. Before D8 step 3 merges: install the plugin from the current marketplace, change the entry on a
+3. The dry run of `publish.yml`, on each of its two paths.
+4. Before D8 step 3 merges: install the plugin from the current marketplace, change the entry on a
    branch, update, and record what the user sees.
-8. Before M2 moves the entry: `claude plugin validate`, and one real install from the npm source.
+5. Before M2 moves the entry: `claude plugin validate`, and one real install from the npm source.
 
 ### Draft impact estimate
 
 - Technical work: M1 is more than a move. It adds the file-system interface, the snapshot type,
-  the strictness fixes, two file splits, the removal of comments and the test rewrites. M3 is new
-  code. No duration is estimated.
-- Compatibility: a user's configuration and commands do not change. Each answer gains one line at
-  M3.
+  the strictness fixes, two file splits, the removal of comments and the test rewrites. No duration
+  is estimated.
+- Compatibility: a user's configuration, commands and answer format do not change.
 - Bundle sizes of the browser packages: no change expected, since `src/mcp/` is in none. Not
   measured.
 - Downstream: vscode-typeshade (D8) and typeshade.github.io (D9), read at `2c4125ca` and `bca2134`.
 
-### Questions for the owner
+### The owner's answers
 
-1. **Load the compiler of the project by default.**
-   - Recommendation: yes, with `--bundled-compiler` to turn it off.
-   - Reason: it is the direction you approved.
-   - Risk: an agent's tool call in a hostile repository runs that repository's code, and a client
-     can approve the call without asking. The other choice is to load it only with a flag. Most
-     users then keep the bundled compiler.
-   - Can be undone: yes, by a later release.
-2. **The version of `@typeshade/mcp`.**
-   - Recommendation: its own number, `0.3.0` next.
-   - Reason: npm holds 0.2.0, and the compiler's first release is 0.1.0 (OD-15).
-   - Risk: a user reads two numbers. The other choice makes the compiler's first release 0.3.0 or
-     later.
-   - Can be undone: a published number cannot.
-3. **One source for the cause and fix texts of the diagnostics (9 KB).**
-   - Recommendation: a table in the compiler, one entry for each code, which generates the skill's
-     table and the table of `docs/language-service-api.md`.
-   - Reason: two hand-written tables exist today, and a new code fails a test until it has a text.
-   - Risk: more text in `src/`. A test cannot show that a text is true. The other choice keeps both
-     tables by hand.
-   - Can be undone: yes.
-4. **When `@typeshade/mcp` is released, and who decides each time.**
-   - Recommendation: a standing approval. The agent pushes the `mcp-v` tag by the cadence of D4, and
-     reports each release after it.
-   - Reason: a release that waits for a question is how a user falls behind.
-   - Other choices: you say yes to each release; or releases only with compiler releases, of which
-     none exists yet.
-   - Risk: a wrong release is public before you see it.
-   - Can be undone: no. A published version stays.
+The orchestrating session showed the owner the example and its recommendations on 2026-12-23, and
+asked whether to accept and merge this proposal, start the implementation, and release
+`@typeshade/mcp` to npm at the agent's own judgement. The owner answered: "네 추천대로 진행해주세요"
+(English: yes, go ahead as recommended).
+
+1. **Load the compiler of the project by default.** Deferred. The bundled compiler answers until
+   the owner decides. The draft of this proposal recommended yes. The orchestrating session
+   recommended the deferral to the owner, for the reasons in D2.
+2. **The version of `@typeshade/mcp`.** Its own number, `0.3.0` next. A published number cannot be
+   undone.
+3. **The cause and fix texts of the diagnostics.** One table in the compiler, which generates the
+   skill's table and the table of `docs/language-service-api.md`.
+4. **Releases.** A standing approval. The orchestrating session releases by the cadence of D4 and
+   reports each release after it. A published version stays.
 
 ### Independent review record
 
@@ -560,13 +523,17 @@ Sonnet. Both were read-only. Neither installed the plugin or ran `publish.yml`.
 | 13  | Minor     | 307 commits and the pin history were wrong; Bun 1.4.5 was not the pinned version; no dry run.            | Fixed: 291, #83, measured again on 1.5.0, D5 step 12.             |
 
 To the five questions of `README.md`: an author learns nothing new. A user sees a second version
-number and one more line in each answer. Neither reviewer found a reversed entry. Nothing that a
-user has today is removed.
+number. Neither reviewer found a reversed entry. Nothing that a user has today is removed.
+Findings 8, 9 and 11 are about the design that D2 now defers.
 
 ### Approval and plan record
 
-This record does not yet apply. Acceptance requires the owner's answers and the merge of this
-proposal as `accepted`.
+- Decision: the owner's answers of 2026-12-23, above. Pull request #3031 records them.
+- Approved scope: D1 to D9, without the deferred item of D2. Milestones M1, M2 and M4.
+- Responsibilities: a Claude implementation session does M1 and M2. The orchestrating session
+  merges, runs the dry runs, pushes the release tags and reports each release. The owner does the
+  npm registration of D5. No session is assigned to M4 yet.
+- No dates and no resource estimate are agreed.
 
 ### Configuration and validation record
 
