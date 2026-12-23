@@ -357,7 +357,8 @@ by an eighth (the last item):
   TS2554 with `TS8019`; TS2322 with `TS8003`; TS2345 and TS2769 with `TS8003`, `TS8019` and
   `TS8036`; TS2365 and TS2367 with `TS8003`, for a comparison of a vector with a vector of
   another size or with a scalar; TS1215, TS1210 and TS1100 with `TS8068`, a declaration that
-  binds `eval` or `arguments`, and with `TS8022`, a write of one nothing declares), where one
+  binds `eval` or `arguments`, and with `TS8022`, a write of one nothing declares; TS1361 and
+  TS1362 with `TS8022`, a value read of a type-only import), where one
   span contains the other, are one mistake. TypeScript's span is widened
   to the whole call for a code about a call, since TypeScript reports a failed overload on the
   callee (`max`) and the compiler on the argument at fault (`w`), and to the whole `new` for a

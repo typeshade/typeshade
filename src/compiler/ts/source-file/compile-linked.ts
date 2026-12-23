@@ -13,6 +13,7 @@ import {
 } from '../symbols.js';
 import { sortFileDiagnosticsByPosition } from '../diagnostic.js';
 import { linkProgram } from '../link.js';
+import { isSilenced } from '../link/silenced.js';
 import type { ImportHooks, LinkedProgram } from '../link/types.js';
 import type { LinkedCompile, ProgramCompile, ProgramOptions } from './program-types.js';
 import { resolveSpecifierFile } from '../specifier.js';
@@ -120,12 +121,7 @@ function compileLinkedText(
       m !== undefined &&
       d.code !== undefined &&
       UNKNOWN_NAME_CODES.has(d.code) &&
-      linked.silenced.some(
-        (u) =>
-          u.file === m.file.name &&
-          (u.start === start ||
-            (u.start >= start && u.end <= end && d.message.includes(`"${u.name}"`))),
-      )
+      isSilenced(linked.silenced, m, d.message)
     ) {
       return undefined;
     }
