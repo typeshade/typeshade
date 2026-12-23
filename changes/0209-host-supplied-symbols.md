@@ -1,23 +1,34 @@
 ---
 id: "0209"
 title: A shader module declares a function or a global that the host's own shader text supplies
-status: draft
+status: accepted
 rules:
+  - "3.3"
+  - "3.4"
   - "6.1"
   - "6.12"
+  - "7.9"
   - "8.20"
+  - "8.24"
   - "9.6"
   - "11.10"
   - "11.11"
 surface:
   - 1
   - 14
+  - 62
+  - 64
+  - 66
+  - 67
+  - 68
   - 69
   - 79
 exports:
   - CompileOptions
   - DebugSessionOptions
+  - Expr
   - ExternFn
+  - ExternFnDecl
   - ExternRequirement
   - ExternVarDecl
   - ModuleDecl
@@ -26,6 +37,7 @@ exports:
   - Reflection
   - compileModule
   - compileModuleJs
+  - startDebugSessionFromConfig
 exports-removed: []
 codes: []
 examples: []
@@ -44,7 +56,7 @@ downstream:
 
 | Field                         | Record                                                                                                                                                                                    |
 | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Change 0209, `draft`.                                                                                                                                                                     |
+| Identity and status           | Change 0209, `accepted`.                                                                                                                                                                  |
 | Date and attribution          | 2026-12-23, KST (authorship). Written by an agent session for issue #2922, which the owner opened on the same day.                                                                        |
 | Applicability / Effectivity   | `src/compiler/ts/`, the IR and the optimizer of `src/core/`, the three backends, `reflect()`, the manifest, `typeshade/runtime` and the language service. No release version is assigned. |
 | Review baseline               | `main` at `87e38e50`. The measurements below ran at that commit on 2026-12-23.                                                                                                            |
@@ -84,15 +96,16 @@ vec2 p = a_p;
 gl_Position = hostProject((p * u_gain), 0.0);
 ```
 
-### The question for the owner: how the author writes it
+### How the author writes it
 
-The spellings are compared on the example above. Each one gives the same IR and the same emit.
+The owner chose S1 for the function and `extern<T>` for the global on 2026-12-23 ("The owner's answers" below). S2 and S3 were
+not chosen. The comparison stays as the record of what the owner decided on. The spellings are compared on the example above. Each one gives the same IR and the same emit.
 
-| Spelling                               | The function                                                         | The global                           |
-| -------------------------------------- | -------------------------------------------------------------------- | ------------------------------------ |
-| **S1 (recommended)**, TypeScript's own | `declare function hostProject(p: vec2, height: f32): vec4;`          | `declare const u_gain: extern<f32>;` |
-| S2, an attribute                       | `@extern declare function hostProject(p: vec2, height: f32): vec4;`  | `declare const u_gain: extern<f32>;` |
-| S3, a type                             | `declare const hostProject: extern<(p: vec2, height: f32) => vec4>;` | `declare const u_gain: extern<f32>;` |
+| Spelling                          | The function                                                         | The global                           |
+| --------------------------------- | -------------------------------------------------------------------- | ------------------------------------ |
+| **S1 (chosen)**, TypeScript's own | `declare function hostProject(p: vec2, height: f32): vec4;`          | `declare const u_gain: extern<f32>;` |
+| S2, an attribute                  | `@extern declare function hostProject(p: vec2, height: f32): vec4;`  | `declare const u_gain: extern<f32>;` |
+| S3, a type                        | `declare const hostProject: extern<(p: vec2, height: f32) => vec4>;` | `declare const u_gain: extern<f32>;` |
 
 The entry is the same in all three: `return { pos: hostProject(p * u_gain, 0.) };`.
 
@@ -138,7 +151,7 @@ a uniform, a storage buffer, an override or a global of the prelude. Rule 6.1 as
 a plain `T` is refused today. That refusal stays (OD-13), and it catches a forgotten `uniform<…>`. `extern<T>`
 is one more row of the list. `declare function` has one supplier only, the host, so there is nothing to choose.
 
-**When S2 is right.** Issue #2922 says that the bare form may be too easy to write by mistake, and that a
+**When S2 would have been right.** The owner did not choose it. Issue #2922 says that the bare form may be too easy to write by mistake, and that a
 marker is fine. If the owner reads a bare `declare function` as a form with two meanings ("the host supplies
 it", and "I forgot an import"), OD-13 asks for a refusal, and S2 follows from Rule 1.8. The proposal then also
 changes Rule 6.7, before acceptance. The refusal is:
@@ -169,8 +182,8 @@ finished text:
 ```ts
 // build script
 const { module, wgsl } = compile(source);
-const vertex = emitGlslFragment(module, 'vertex', { entryPoints: true });
-const glslText = [...vertex.preamble, GLSL_PRELUDE, vertex.source].join('\n');
+const vertex = emitGlslFragment(module, "vertex", { entryPoints: true });
+const glslText = [...vertex.preamble, GLSL_PRELUDE, vertex.source].join("\n");
 const wgslText = `${wgsl}\n${WGSL_PRELUDE}`;
 ```
 
@@ -193,8 +206,12 @@ linker (Rule 3.9) and the writers keep it.
   authored name alone, so an edit elsewhere in the module does not change it, and another name that meets it
   gives way. `requires` holds the spelling of each target (`wgsl`, `glsl`).
 - _Two host symbols that meet in one spelling_ (`ref` and `ref_`) are refused.
-- _A name that a target takes in no such form_ (`gl_` at the start, or `__` in GLSL) gives no text for that target, with the
-  warning that any failed emit gives.
+- _A builtin's name that the target does not predeclare_ (`saturate` in GLSL) keeps its spelling. The call reaches the
+  host's function and not the builtin, and `requires` lists it. The call node of the IR carries a mark for this.
+- _A name whose shape a target cannot spell_, also with `_` after it: in WGSL a `$`, a leading `__`, or `_`; in GLSL a leading
+  `gl_`, `webgl_` or `_webgl_`, a `__`, or a character that is not ASCII. A name that WGSL cannot spell is refused at the
+  declaration (Rule 12.6). A name that only GLSL cannot spell gives no GLSL, with the `BACKEND` warning that any failed GLSL
+  emit gives. Rules 3.3 and 3.4 state this exception to the fresh spelling.
 - _A name that the same file also declares_ is refused, as a second declaration of one name.
 
 **D3. The types.** A parameter and a result take the types that have one spelling in both targets and that the
@@ -228,8 +245,11 @@ files that declare one name with one signature declare one symbol. Two signature
 has one function. A stage attribute on it is refused, since an entry needs a body. A `declare` inside a
 namespace is "not supported yet": a member of a namespace is emitted as `N_f`, and the host's name has no such prefix.
 
-In the host view, an exported host symbol is `never`, with the reason. So is an exported function that reaches
-one: Rule 8.20 gains the condition "reaches no host symbol (not supported yet)", and a call of it is a type error
+A module constant, the initializer of a module variable, the default of an override and an array size cannot use a host
+symbol. The refusal says to read it inside a function.
+
+In the host view, an exported host symbol is `never`, with the reason. So is an exported helper, kernel function or class
+member that reaches one. An exported entry keeps its type in the host view, and its call is refused as D8 says. Rule 8.20 gains the condition "reaches no host symbol (not supported yet)", and a call of it is a type error
 at the host's own line.
 
 **D5. What the optimizer assumes.** The author states no property, and the language has no word for one (OD-3).
@@ -243,7 +263,8 @@ The default is conservative:
 - Its result is not constant. Its uniformity is `unknown` and at most that of its arguments, as for a function
   of the file today (`src/core/passes/uniformity/classify.ts`).
 - The rewrite of Rule 8.5 does not move a derivative or a sample when the code to move holds a host call. The
-  program gets the refusal that a derivative the compiler cannot move gets today.
+  program gets the refusal that a derivative the compiler cannot move gets today. It also does not move code that reads an
+  `extern<T>` across a host call.
 - The compiler cannot see a derivative inside a host function. A call under non-uniform control flow gets no
   diagnostic. On WebGPU the device checks the joined text and refuses the program (F7).
 - A loop with a host call is not proved independent, so it does not become a kernel (Rule 8.22).
@@ -266,20 +287,29 @@ the functions, and becomes a union on `kind`:
     ],
     result: "vec4<f32>",
   },
-  { kind: "global", name: "u_gain", wgsl: "u_gain", glsl: "u_gain", type: "f32" },
+  {
+    kind: "global",
+    name: "u_gain",
+    wgsl: "u_gain",
+    glsl: "u_gain",
+    type: "f32",
+  },
 ];
 ```
 
-- The list holds each symbol that an entry or an exported function reaches. A file that imports twenty
-  declarations and calls one requires one. Today the list holds each declared `externVar`, read or not, so
+- The list holds each symbol that a function of the module calls or reads, exported or not, since the WGSL holds each of these
+  functions and the IR does not record exports. The linker has already dropped the functions of an imported file that nothing
+  reaches. A file that imports twenty declarations and calls one requires one. Today the list holds each declared `externVar`, read or not, so
   a builder module can get a shorter list.
 - A global keeps the optional field `stage`, which the builder's `externVar` sets. The language does not set it.
 - `emitFragment(…).requires` and `emitGlslFragment(…).requires` keep their shape, a sorted list of emitted
-  names, and follow the same "reaches". The GLSL list is that of the stage. A composer reads the types from `reflect()`.
+  names, and follow the same rule for the functions that the text holds. The GLSL list is that of the stage. A composer reads the types from `reflect()`.
 - The manifest carries the same list in a field `requires`, and its schema number rises by one, so a runtime
   that does not know the field refuses the manifest (Rule 11.10).
 - In the IR builder, the handle of `externFn` gains `.decl`, as `externVar` has, and `module({ externs })` takes both. A
-  handle whose `.decl` is not listed works as today: the name is in `requires` of a fragment, and `reflect()` cannot list it.
+  handle whose `.decl` is not listed works as today in each respect: the name is in `requires` of a fragment, `reflect()` cannot
+  list it, and D2 and D5 do not hold for it. The compiler cannot tell it from the other documented use of `externFn`, a forward
+  reference to a function that the module itself defines.
 
 **D7. The CPU tier.** The host gives the implementation to `compile()`, beside `consoleSink`, the other host
 function that the CPU run calls:
@@ -293,8 +323,9 @@ compiled.eval("vs", [[0.5, 0.5]]);
 
 - Values are the host values of Rule 8.21: a number, a boolean, a tuple. The result is checked against the
   declared type and rounded to `f32`. `compileModule()`, `compileModuleJs()` and a debug session
-  (`DebugSessionOptions`) take the same option. A launch configuration is data and holds no function, so a debugger
-  started from one gives the error below.
+  (`DebugSessionOptions`) take the same option. A launch configuration is data and holds no
+  function, so `startDebugSessionFromConfig` takes `externs` in its third argument, beside `consoleSink`. A debugger that passes
+  none gives the error below.
 - `compile()` gives no diagnostic when an implementation is missing, since the emit does not need it. The
   error comes from `eval`, before the first statement runs, for a function that can reach the symbol:
   `Cannot evaluate "vs": it uses "hostProject", which the host supplies. Pass an implementation: compile(source, { externs: { hostProject: (p, height) => … } }).`
@@ -307,12 +338,13 @@ refuse a program with a host symbol, on each tier, before any shader module is m
 `"scene.shade.ts" needs hostProject and u_gain, which the host's shader text supplies. typeshade/runtime does not take host shader text yet: join the text of emitGlslFragment() or compile() with yours in the build.`
 
 The import itself does not throw, since a page may read the manifest only. A program that declares a host symbol
-and does not reach it loads. The three tiers act alike, so the WebGL2 tier has no gap of its own (OD-11, OD-15).
+and has no function that uses it loads. `createComputeRunner`, which also makes a shader module from the emitted text, refuses
+with the same words. The three tiers act alike, so the WebGL2 tier has no gap of its own (OD-11, OD-15).
 
-**D9. `glsl.library` (change 0176, D8) stays absent** for a module that reaches a host symbol, with its one
+**D9. `glsl.library` (change 0176, D8) stays absent** for a module with a function that uses a host symbol, with its one
 warning. The reason of 0176 holds: the text alone does not say what it needs. `emitGlslFragment()` gives the text and
 `requires` in one object, and the warning names it. Cost: a helper module with a host symbol gets that warning at
-each compile. A module that declares a symbol and does not reach it has a `library`.
+each compile. A module that declares a symbol and has no function that uses it has a `library`.
 
 **D10. The editor.** Both halves take and refuse the same programs, with the same texts (Rule 12.7).
 
@@ -324,6 +356,7 @@ each compile. A module that declares a symbol and does not reach it has a `libra
 
 - `function f(x: f32): f32;` gets `Function "f" needs a body. If the host's shader text supplies it, write "declare function f(…)".`
 - `declare const x: f32` gets the sentence of today with `extern<T>` in its list.
+- `while (hostMore(p))` gets `TS8006`, as a call that writes does. Its sentence names the call as one that the host supplies.
 
 ## Why
 
@@ -378,10 +411,20 @@ The proposal rests on these entries of `docs/owner-decisions.md`. The recommende
 - OD-21: the join of the texts is a step of the build, and the documents show that way first (D1, D8).
 - OD-8 is not touched: S1 adds no decorator.
 
-S2 and S3 refuse a bare `declare function`. Only the owner can say that the bare form has a second meaning, so
-this proposal does not recommend them.
+S2 and S3 refuse a bare `declare function`. Only the owner can say that the bare form has a second meaning. The owner did not.
 
-### Questions for the owner
+### The owner's answers
+
+On 2026-12-23 (KST) the orchestrating session showed the owner the example before and after and the three questions below, with
+their alternatives and risks. It asked whether to decide all three as recommended, and to go on with the merge and the
+implementation. The owner's words: "승인" (English: "Approved"). So:
+
+1. The function is S1, a bare `declare function`. S2, `@extern declare function`, was not chosen.
+2. The global is `declare const u_gain: extern<f32>`, with the name `extern`. The name `host<T>` was not chosen.
+3. `typeshade/runtime` refuses a program with a host symbol at load, as "not supported yet". The alternative,
+   `device.load(m, { externs: { wgsl, glsl, cpu } })` in this change, was not chosen. An option for the host's text is a later proposal.
+
+### The questions, as the owner saw them
 
 1. The function. Recommended: S1, a bare `declare function`. Reason: TypeScript's form already means this, and
    the language gains no second marker. Risk: a `declare function` written in place of an `import` compiles, and
@@ -407,18 +450,21 @@ declares. The two emit different text (F6), so the author states which one it is
 
 ## What it touches
 
-- Rule 6.12 (new): the meaning of a host symbol (D1 to D5). Rules 3.3, 3.4, 3.9 and 9.5 hold as they are.
+- Rule 6.12 (new): the meaning of a host symbol (D1 to D5). Rules 3.9 and 9.5 hold as they are.
+- Rules 3.3 and 3.4: the spelling of a host symbol, `_` after the name, and the exception for a name whose shape a target cannot spell (D2).
+- Rule 7.9: a call of a host function is a call that writes.
 - Rule 6.1: its list of the `declare const` forms, and the `TS8099` sentence, gain `extern<T>`.
 - Rule 8.20: an exported host symbol, and an exported function that reaches one, is not a function that a host file
-  can call.
+  can call. Rule 8.24: the refusal of a call of an imported entry that reaches one.
 - Rule 9.6: the row `extern`.
 - Rule 11.10: the field `requires` of the manifest and the schema number. Rule 11.11: the refusal at load.
-- Surface §1 (the table of the forms), §14 (the last paragraph, "a function no module can emit"), §69 (the load)
-  and §79 (new: host symbols).
-- Exports: `CompileOptions`, `DebugSessionOptions`, `compileModule` and `compileModuleJs` gain `externs`.
+- Surface §1 (the table of the forms), §14 (the last paragraph, "a function no module can emit"), §62 (the spelling of a
+  host symbol), §64 (what a host can call), §66 (the options of the CPU run and of the debugger), §67 (the call of an entry),
+  §68 (what a file can import), §69 (the load) and §79 (new: host symbols).
+- Exports: `CompileOptions`, `DebugSessionOptions`, `compileModule`, `compileModuleJs` and `startDebugSessionFromConfig` gain `externs`.
   `Reflection.requires` holds the new union `ExternRequirement`. `Pack` gains `requires`. `ExternFn` gains `.decl`, and
-  `ModuleParts` and `ModuleDecl` take that declaration beside `ExternVarDecl`. The alternative of question 3 adds
-  `LoadOptions`, and S2 adds Rule 6.7. The declarations above then change before acceptance.
+  `ModuleParts` and `ModuleDecl` take that declaration beside `ExternVarDecl`.
+  `ExternFnDecl` is the type of `.decl` (new). The call node of `Expr` gains the mark of D2.
 - No new diagnostic code. `TS8020`, `TS8099`, `TS8002` and `TS8005` carry the texts.
 - `AUTHORING.md` (the GLSL table and the section on `glsl.library`) and `docs/ir-builder.md`.
 
@@ -432,14 +478,15 @@ Technical work: five milestones, each one pull request. Duration and bundle byte
 2. **M2, the function.** The front end reads `declare function`, with D3, D4 and the texts of D11. Both halves,
    hover and completion. Surface §79 and §14, Rules 6.12 and 8.20. It holds two temporary guards: a build for the
    runtime refuses a module with a host symbol, and `eval` says "not supported yet" for one.
-3. **M3, the global.** `extern<T>`, with Rules 6.1 and 9.6 and surface §1.
-4. **M4, the CPU.** `externs` of `compile()`, `compileModule()`, `compileModuleJs()` and the debug session (D7). It
+3. **M3, the global.** `extern<T>`, with Rules 6.1 and 9.6 and surface §1. The two guards of M2 also cover a global.
+4. **M4, the CPU.** `externs` of `compile()`, `compileModule()`, `compileModuleJs()` the debug session and
+   `startDebugSessionFromConfig` (D7). It
    replaces the guard of `eval`.
 5. **M5, the manifest and the runtime.** `requires` in the manifest, the refusal at load and the build note (D6,
    D8). It replaces the guard of the build.
 
 Compatibility: no program that compiles today changes. The type of `Reflection.requires` changes, and an IR
-builder module that calls an `externFn` twice emits two calls (G1). Nothing is released (OD-6).
+builder module that lists the `.decl` of an `externFn` and calls it twice emits two calls (G1). Nothing is released (OD-6).
 
 Validation required:
 
@@ -474,12 +521,34 @@ measured F1 to F6 and G1 to G5 again and found them true. F7 was not measured ag
 - R12. `externs` could be an argument of `eval`. Kept on `compile()`: `consoleSink` is there. Cost: a test that needs a
   second value of `u_gain` compiles again, or calls `compileModule()` again.
 
-No finding is open. No second review has read the fixes.
+A second review, by another agent that did not write the draft, on 2026-12-23, of the revision `03da1a45`. It read the fixes
+of the first review. It found no entry reversed, and nothing that changes what the owner approved.
+
+- F2-1. D6 could not compute "reaches", since the IR records no export, and a function that is emitted and not reached would hold an
+  undeclared name. Fixed: the list holds what each function of the module uses (D6, D8, D9).
+- F2-2. The front matter lacked rules, surface sections and exports that the design touches. Fixed: Rules 3.3, 3.4, 7.9 and
+  8.24; §62, §64, §66, §67 and §68; `Expr`, `ExternFnDecl` and `startDebugSessionFromConfig`.
+- F2-3. D7 was wrong about `startDebugSessionFromConfig`, which takes functions in its third argument. Fixed: D7 and M4.
+- F2-4. D2 was wrong about a failed WGSL emit, which is an error, and left out name shapes. Fixed: D2.
+- F2-5. D2 did not decide a builtin's name that a target does not predeclare. Fixed: D2.
+- F2-6. D6 and the compatibility text disagreed about a handle whose `.decl` is not listed. Fixed, not as the reviewer
+  suggested: such a handle works as today in each respect (D6). Cost: two equal calls through it still become one.
+- F2-7. The derivative rewrite could move a read of an `extern<T>` across a host call. Fixed: D5.
+- F2-8. D4 and D8 disagreed about an exported entry. Fixed: D4.
+- F2-9. A loop condition and a module-scope initializer had no text. Fixed: D4 and D11.
+- F2-10. M3 did not name the guards of M2, and D8 did not name `createComputeRunner`. Fixed: M3 and D8.
+- F2-11. The records needed the owner's answers. Fixed.
+
+No finding is open.
 
 ### Approval and plan record
 
-This record does not yet apply. Acceptance requires the owner's answers to the three questions, the independent
-review and the merge of this file with `status: accepted`. Responsibilities are not assigned.
+- **Decision.** The owner's answer of 2026-12-23, as quoted under "The owner's answers". Under OD-14, change 4, it covers the
+  merge once the reviews and the required checks pass.
+- **Approved scope.** The design of this file, with the recommended answer to each of the three questions. The fixes of the
+  second review came after the answer and change none of the three.
+- **Responsibility.** One agent session implements M1 to M5. The orchestrating session merges each pull request.
+- **Milestones.** M1 to M5 above, in that order. No date is set.
 
 ### Configuration and validation record
 
