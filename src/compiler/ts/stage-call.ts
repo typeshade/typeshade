@@ -171,7 +171,7 @@ function stageCallRefusal(
   const written = `${attributeOf(call.callee, call.size, sf)} ${exported ? 'export ' : ''}function ${name}(…)`;
   return (
     `${subject} is an attribute on the function declaration: write "${written}"` +
-    (migrates ? `, or run "tshc migrate"` : ` at the top of the file or of a namespace`) +
+    (migrates ? `, or run "typeshade migrate"` : ` at the top of the file or of a namespace`) +
     ` (change 0130)` +
     (call.options === undefined ? '' : optionsSentence(call.options, sf))
   );

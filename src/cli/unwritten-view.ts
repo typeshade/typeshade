@@ -7,7 +7,7 @@ export function unwrittenView(
   shown: string,
   check: boolean,
 ): string | undefined {
-  if (host.isSymbolicLink(path)) return `tshc: ${linkedViewRefusal(shown)}\n`;
+  if (host.isSymbolicLink(path)) return `typeshade: ${linkedViewRefusal(shown)}\n`;
   if (!check) return undefined;
-  return `${shown} is ${host.kind(path) === 'file' ? 'stale' : 'missing'}; run tshc sync.\n`;
+  return `${shown} is ${host.kind(path) === 'file' ? 'stale' : 'missing'}; run typeshade sync.\n`;
 }
