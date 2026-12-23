@@ -709,10 +709,10 @@ program declares (a host-side declaration) is in no table. A member is recorded 
 name than the hovered one (`Ray.reach` for a method, a getter and a static function, `Ray_UP`
 for a static field, `Tone_map` for a member of a namespace, `Mode_Lit` for a member of an
 enum), so it reads as TypeScript's quick info across an import. In the file that declares it,
-a member reads as TypeScript's quick info too, except where the file also declares a name of the
-member's short name: then the hover takes the member's own symbol, and shows the compiler's
-type under the module's name, `function Tone_map(x: f32): f32` for a file that declares a
-function `map` beside `namespace Tone`. A member that is a constant of no fixed type is no such
+it has the same name, also where the file declares a name of the member's short name. There a
+constant shows TypeScript's name and the compiler's type, `const Tone.GAMMA: f32` for a file that declares a constant
+`GAMMA` beside `namespace Tone`, and a function as `function Tone.map(x: f32): f32`. The
+hover shows neither under its flattened name (#1221). A member that is a constant of no fixed type is no such
 case: it reads as the paragraph above says, in every file. A declaration that the front end lowered as instances of different types, a generic
 function or a field of a generic class with two instances in the program, has no one type: each
 use keeps TypeScript's quick info, which names the instance of that use

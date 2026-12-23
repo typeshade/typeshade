@@ -3,6 +3,7 @@ import type { Signature, Symbol, SymbolFlags } from 'typescript/sync';
 import type { Meaning } from './meaning.js';
 
 export interface DisplayLine {
+  readonly valueName?: string | undefined;
   readonly text: string;
   readonly signature: Signature | undefined;
   readonly word: string;

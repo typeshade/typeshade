@@ -22,6 +22,7 @@ import type { Subject } from './subject.js';
 
 export interface QuickInfo {
   readonly display: string;
+  readonly valueName: string | undefined;
   readonly documentation: string;
   readonly tags: readonly HoverTag[];
   readonly span: TypeshadeTextSpan;
@@ -128,6 +129,7 @@ function typeOnlyInfo(view: ProgramView, node: Node, sourceFile: SourceFile): Qu
       node.kind === SyntaxKind.ThisKeyword
         ? `this: ${typeText(view, type, node)}`
         : typeText(view, type, node),
+    valueName: undefined,
     documentation:
       symbol === undefined
         ? ''
@@ -186,6 +188,7 @@ export function quickInfoOf(view: ProgramView, found: QuickSymbol): QuickInfo | 
   const signatureOwner = line.signature?.declaration?.resolve(view.project);
   return {
     display: line.text,
+    valueName: line.valueName,
     documentation: documentationOf(view, subject, signatureOwner, declarations),
     tags: line.word === '(parameter)' ? [] : tagsOf(view, subject, signatureOwner),
     span: found.span,
