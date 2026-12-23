@@ -8,6 +8,7 @@ import {
   isForOfStatement,
   isForStatement,
   isIdentifier,
+  isModuleBlock,
   isVariableDeclaration,
 } from 'typescript/ast/is';
 import type { FuncDecl, ModuleVarDecl } from '../../../../core/ir/nodes.js';
@@ -61,6 +62,7 @@ function declarationNamed(copy: CopyOfModule, sourceFile: SourceFile): Declared 
 
 const isLocalScope = (n: Node): boolean =>
   isCodeSignature(n) ||
+  isModuleBlock(n) ||
   isBlock(n) ||
   isForStatement(n) ||
   isForOfStatement(n) ||

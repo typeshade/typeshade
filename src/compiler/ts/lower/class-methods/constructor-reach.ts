@@ -11,6 +11,7 @@ import type {
 import {
   isArrowFunction,
   isAsExpression,
+  isBinaryExpression,
   isCallExpression,
   isClassLikeDeclaration,
   isFunctionDeclaration,
@@ -38,7 +39,7 @@ import { declaredFieldsOf } from '../../tagged/hierarchy.js';
 import { membersNamed } from '../../source-types/members.js';
 import { declarationOf } from '../closures.js';
 import { memberUses, type MemberUse } from './accessed-member.js';
-import { assignedField, isSkippable, returnsEarly } from './certain-assignment.js';
+import { armsOf, assignedField, isSkippable, returnsEarly } from './certain-assignment.js';
 import { accessorHalf, memberFunctionsOf } from './member-lookup.js';
 import type { MemberFunction } from './model.js';
 
@@ -60,6 +61,11 @@ export interface ConstructorReach {
   readonly members: readonly EffectiveMember[];
   readonly earlyFields: readonly EarlyField[];
   readonly assigned: ReadonlySet<string>;
+}
+
+interface Visit {
+  readonly from: ReadonlySet<string>;
+  readonly adds: ReadonlySet<string>;
 }
 
 export type ClassChain = readonly CollectedStruct[];
@@ -129,6 +135,7 @@ export function constructorReach(
   chain: ClassChain,
   level: number,
   assignedAbove: ReadonlySet<string>,
+  unset: ReadonlySet<string> = new Set(),
 ): ConstructorReach {
   const members = new Map<MemberFunction, EffectiveMember>();
   const earlyFields = new Map<Node, EarlyField>();
@@ -136,12 +143,18 @@ export function constructorReach(
   const early = new Set(
     declaredFieldsOf(chain[0]!)
       .map((f) => f.name)
-      .filter((f) => !known.has(f)),
+      .filter((f) => !known.has(f) || unset.has(f)),
   );
-  const visited = new Map<Node, ReadonlySet<string>>();
+  const visited = new Map<Node, Visit>();
+  const pending = new Map<Node, (() => void)[]>();
   const selves = new Set<Node>();
   let assigned = assignedAbove;
 
+  const afterOperandsOf = (n: Node, action: () => void): void => {
+    const waiting = pending.get(n);
+    if (waiting === undefined) action();
+    else waiting.push(action);
+  };
   const enter = (found: EffectiveMember): void => {
     members.set(found.node, found);
     walkOnce(found.node.body, found.depth, found);
@@ -175,7 +188,8 @@ export function constructorReach(
   ): void => {
     for (const use of uses) {
       const found = memberFrom(chain, from, member, use);
-      if (found !== undefined) enter(found);
+      if (found !== undefined && use === 'get') enter(found);
+      else if (found !== undefined) afterOperandsOf(at.parent, () => enter(found));
       else if (early.has(emittedMemberName(member))) {
         earlyFields.set(at, {
           at,
@@ -234,8 +248,9 @@ export function constructorReach(
       }
     } else if (isReturnStatement(parent) || (isArrowFunction(parent) && parent.body === at)) {
       if (by === undefined || !returnsThis(by.node.body)) enterEveryOverride();
-    } else if (isCallExpression(parent) && parent.arguments.includes(at)) handOver(parent, at);
-    else if (isCallExpression(at)) return;
+    } else if (isCallExpression(parent) && parent.arguments.includes(at)) {
+      afterOperandsOf(parent, () => handOver(parent, at));
+    } else if (isCallExpression(at)) return;
     else enterEveryOverride();
   };
   const aliasesIn = (body: Node, bindsThis: boolean): void => {
@@ -265,9 +280,13 @@ export function constructorReach(
     bindsThis = true,
   ): void => {
     if (body === undefined) return;
-    const before = visited.get(body);
-    if (before !== undefined && [...before].every((field) => assigned.has(field))) return;
-    visited.set(body, new Set([...assigned].filter((field) => before?.has(field) ?? true)));
+    const last = visited.get(body);
+    if (last !== undefined && [...last.from].every((field) => assigned.has(field))) {
+      assigned = new Set([...assigned, ...last.adds]);
+      return;
+    }
+    const from = new Set([...assigned].filter((field) => last?.from.has(field) ?? true));
+    visited.set(body, { from, adds: new Set() });
     const atEntry = assigned;
     aliasesIn(body, bindsThis);
     const walk = (n: Node, binds: boolean): void => {
@@ -279,7 +298,7 @@ export function constructorReach(
       ) {
         access(n, n.name.text, memberUses(n), depth + 1, by);
       } else if (
-        (n.kind === SyntaxKind.ThisKeyword || isIdentifier(n) || isCallExpression(n)) &&
+        (n.kind === SyntaxKind.ThisKeyword || isIdentifier(n)) &&
         !(isIdentifier(n) && isParameterDeclaration(n.parent)) &&
         isSelf(n as Expression, binds)
       ) {
@@ -287,16 +306,36 @@ export function constructorReach(
       }
       const inner = binds && !(isFunctionLike(n) && !isArrowFunction(n));
       const mayBeSkipped = isSkippable(n);
-      const outside = assigned;
+      const arms = armsOf(n);
+      const waits = isCallExpression(n) || isBinaryExpression(n);
+      if (waits) pending.set(n, []);
+      let outside = assigned;
+      const ends: ReadonlySet<string>[] = [];
       n.forEachChild((child) => {
         walk(child, inner);
+        if (arms?.includes(child)) ends.push(assigned);
+        else if (arms !== undefined) outside = assigned;
         if (mayBeSkipped) assigned = outside;
       });
+      if (waits) {
+        const actions = pending.get(n)!;
+        pending.delete(n);
+        for (const action of actions) action();
+        if (mayBeSkipped) assigned = outside;
+      }
+      if (ends.length === 2) {
+        assigned = new Set([...ends[0]!].filter((field) => ends[1]!.has(field)));
+      }
+      if (isCallExpression(n) && isSelf(n, binds)) followUse(n, depth, by);
       const field = binds ? assignedField(n) : undefined;
       if (field !== undefined) assigned = new Set([...assigned, field]);
     };
     walk(body, bindsThis);
     if (returnsEarly(body)) assigned = atEntry;
+    visited.set(body, {
+      from,
+      adds: new Set([...assigned].filter((field) => !atEntry.has(field))),
+    });
   };
 
   const cls = chain[level]!;

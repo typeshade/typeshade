@@ -1,26 +1,14 @@
-import { SyntaxKind } from 'typescript/ast';
 import type { Node, SourceFile } from 'typescript/ast';
-import { isBinaryExpression, isPropertyAccessExpression } from 'typescript/ast/is';
 import { emittedMemberName, isPrivateName } from '../../class-names/member-names.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { CollectedStruct } from '../../struct-model.js';
 import { isFieldFunction, memberNameOf } from '../../structs/field-function.js';
 import { declaredFieldsOf } from '../../tagged/hierarchy.js';
 import type { BaseConstructors } from './base-constructors.js';
-import type { ClassChain, EarlyField } from './constructor-reach.js';
+import { constructorReach, type ClassChain, type EarlyField } from './constructor-reach.js';
 import { pushDiag } from './push-diag.js';
 
 const nameOf = (cls: CollectedStruct): string => cls.classNode?.name?.text ?? cls.decl.name;
-
-const assignsField = (node: Node, field: string): boolean =>
-  isBinaryExpression(node) &&
-  node.operatorToken.kind === SyntaxKind.EqualsToken &&
-  isPropertyAccessExpression(node.left) &&
-  node.left.expression.kind === SyntaxKind.ThisKeyword &&
-  node.left.name.text === field;
-
-const assignsWithin = (node: Node, field: string): boolean =>
-  assignsField(node, field) || node.forEachChild((child) => assignsWithin(child, field)) === true;
 
 function fieldOwner(chain: ClassChain, level: number, field: string): CollectedStruct {
   const emitted = emittedMemberName(field);
@@ -30,13 +18,16 @@ function fieldOwner(chain: ClassChain, level: number, field: string): CollectedS
   return owners.at(-1)!;
 }
 
-function setsAfterSuper(owner: CollectedStruct, field: string): boolean {
+function setsAfterSuper(chain: ClassChain, owner: CollectedStruct, field: string): boolean {
   const { fieldInits = [], paramProps = [], ctor } = owner.members ?? {};
-  return (
-    fieldInits.some((f) => f.name === emittedMemberName(field)) ||
-    paramProps.includes(field) ||
-    (ctor?.body !== undefined && assignsWithin(ctor.body, field))
+  const emitted = emittedMemberName(field);
+  if (fieldInits.some((f) => f.name === emitted) || paramProps.includes(field)) return true;
+  if (ctor?.body === undefined) return false;
+  const own = constructorReach(chain, chain.indexOf(owner), new Set(), new Set([emitted]));
+  const isReadFirst = own.earlyFields.some(
+    (f) => emittedMemberName(f.field) === emitted && f.use === 'get' && !f.isAssigned,
   );
+  return own.assigned.has(field) && !isReadFirst;
 }
 
 function fieldSentence(early: EarlyField, chain: ClassChain, level: number): string | undefined {
@@ -51,7 +42,7 @@ function fieldSentence(early: EarlyField, chain: ClassChain, level: number): str
     `Move the call out of "${base}", to the constructor of "${own}" after "super(...)"` +
     `${isPrivate ? '' : `, or declare "${field}" in "${base}"`}.`;
   if (use === 'set' && !isPrivate) {
-    return setsAfterSuper(owner, field)
+    return setsAfterSuper(chain, owner, field)
       ? undefined
       : `${reader} writes "this.${field}" while the constructor of "${base}" runs, and the ` +
           `declaration of "${field}" in "${own}" then sets it to undefined in JavaScript. ${remedy}`;

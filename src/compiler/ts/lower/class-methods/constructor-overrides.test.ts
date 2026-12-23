@@ -335,6 +335,69 @@ export function t(x: f32): f32 { return new B(x).t; }`;
     for (const body of refused) bothRefuse(source(body), 'TS8035', early('B.v', 'b'));
   });
 
+  const EARLY = `"use typeshade";
+class A { k: f32 = 0.; constructor() { this.k = this.v(); } v(): f32 { return 1.; } }`;
+  const readsEarly = (body: string): string => `${EARLY}
+class B extends A {
+  b: f32 = 5.;
+  s(q: f32): f32 { this.b = 2.; return q; }
+  w(q: f32): f32 { return q + this.b; }
+  set z(q: f32) { this.b = q; }
+  override v(): f32 { ${body} }
+}
+export function t(x: f32): f32 { const b = new B(); return b.k * 10. + b.b; }`;
+
+  it.each([
+    ['if (this.k > 9.) { this.b = 1.; } else { this.b = 2.; } return this.b;', 25],
+    ['const c = this.k > 9. ? this.s(1.) : this.s(2.); return this.b + c;', 45],
+    ['if (this.k > 9.) { this.s(1.); } this.s(1.); return this.b;', 25],
+    ['return this.w(this.s(1.));', 35],
+    ['this.z = 4.; return this.b;', 45],
+    ['(this).b = 3.; return this.b;', 35],
+    ['const me = this as B; me.b = 3.; return me.b;', 35],
+    ['let me = this; me.b = 3.; return me.b;', 35],
+    ['const me = this; const you = me; you.b = 3.; return you.b;', 35],
+  ])('may read a field that every path sets first: %s', (body, value) => {
+    expect(at2(readsEarly(body))).toBe(value);
+  });
+
+  it.each([
+    ['return this.s(this.b);'],
+    ['this.z = this.b; return 1.;'],
+    ['if (this.k > 9.) { this.b = 1.; } else { this.k = 2.; } return this.b;'],
+    ['if (this.k > 9.) { this.s(1.); } return this.b;'],
+  ])('may not read a field before every path sets it: %s', (body) => {
+    bothRefuse(readsEarly(body), 'TS8035', early('B.v', 'b'));
+  });
+
+  it('keeps the value of an override only where the derived constructor sets it again', () => {
+    const source = (after: string): string => `${EARLY}
+class B extends A {
+  b!: f32;
+  constructor(q: f32) { super(); ${after} }
+  r(): f32 { return this.b; }
+  override v(): f32 { this.b = 3.; return 1.; }
+}
+export function t(x: f32): f32 { return new B(x).b; }`;
+    expect(at2(source('this.b = 8.;'))).toBe(8);
+    expect(at2(source('const me = this; me.b = 8.;'))).toBe(8);
+    expect(at2(source('if (q > 9.) { this.b = 8.; } else { this.b = 7.; }'))).toBe(7);
+    for (const after of [
+      'if (q > 9.) { this.b = 8.; }',
+      'for (let i = 0; i < 0; i++) { this.b = 8.; }',
+      'this.b = 8. + this.b;',
+      'this.k = this.r(); this.b = 8.;',
+    ]) {
+      bothRefuse(
+        source(after),
+        'TS8035',
+        `"B.v" writes "this.b" while the constructor of "A" runs, and the declaration of "b" in ` +
+          `"B" then sets it to undefined in JavaScript. Move the call out of "A", to the ` +
+          `constructor of "B" after "super(...)", or declare "b" in "A".`,
+      );
+    }
+  });
+
   it('is no fault of a class that nothing constructs', () => {
     const b = 'class B extends A { b: f32 = 3.; override v(): f32 { return this.b; } }';
     expect(at2(`${BASE}${b}\nexport function t(x: f32): f32 { return new A(x).t; }`)).toBe(2);
