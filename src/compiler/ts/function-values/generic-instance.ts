@@ -1,18 +1,22 @@
 // Implements: Rule 8.18 (docs/language-design.md; traced in reqs/).
-import type { Identifier, SourceFile } from 'typescript/ast';
+import { isIdentifier } from 'typescript/ast/is';
+import type { Identifier, PropertyAccessExpression, SourceFile } from 'typescript/ast';
 import type { FuncDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import type { LoweringScope } from '../context.js';
+import { emittedMemberAt } from '../file-function.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
+import { namesAVariable } from '../lower/local-functions/named-callee.js';
 
 export function genericInstanceFor(
-  name: Identifier,
+  name: Identifier | PropertyAccessExpression,
   params: readonly ShaderType[],
   sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): FuncDecl | undefined {
-  const generic = scope.genericName(name.text);
+  if (isIdentifier(name) && namesAVariable(name, scope)) return undefined;
+  const generic = isIdentifier(name) ? scope.genericName(name.text) : emittedMemberAt(name);
   if (generic === undefined || scope.functionParamsOf(generic)?.size) return undefined;
   return scope.instantiateGeneric(generic, name, params, sourceFile, diagnostics);
 }

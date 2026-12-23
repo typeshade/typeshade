@@ -11,6 +11,7 @@ import { keepReachable } from './keep-units.js';
 import type { LinkProject } from './link-project.js';
 import type { LinkSymbols } from './link-symbols.js';
 import { placePlain } from './plain-constants.js';
+import type { PlainConstant } from './plain-constants.js';
 import type { PlainUses } from './plain-uses.js';
 import { editsOf, localNamesOf } from './rename-edits.js';
 import type { Edit, LinkedFile, ProgramFile, SilencedUse } from './types.js';
@@ -32,6 +33,7 @@ export interface Assembly {
   readonly text: LinkedText;
   readonly exports: readonly ExportRef[];
   readonly book: NameBook;
+  readonly constants: readonly PlainConstant[];
 }
 
 export function linkedFilesOf(
@@ -107,5 +109,5 @@ export function assembleFrom(
     constants: placed.constants,
     linkedOf: new Map(files.map((f, i) => [f, all[i]!])),
   });
-  return { all, text, exports: entryExports, book };
+  return { all, text, exports: entryExports, book, constants: placed.constants };
 }

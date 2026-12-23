@@ -9,6 +9,7 @@ import { isValueRefusal } from './value-refusals.js';
 import { choiceCallback, choosesAWrittenFunction, tooManyParameters } from './held-choice.js';
 import { argumentNames, type MadeFunction } from './made-function.js';
 import { lowerHeldCall } from './value.js';
+import { namedCallee } from '../lower/local-functions/named-callee.js';
 
 export type HeldCallback =
   | {
@@ -26,7 +27,7 @@ export function heldCallback(
   sourceFile: SourceFile,
   scope: LoweringScope,
 ): HeldCallback | undefined {
-  if (isIdentifier(callback) && scope.resolveCallee(callback.text) !== undefined) return undefined;
+  if (isIdentifier(callback) && namedCallee(callback, scope) !== undefined) return undefined;
   if (choosesAWrittenFunction(callback)) {
     return choiceCallback(callback, most, label, sourceFile, scope);
   }

@@ -383,6 +383,36 @@ export declare const last: group<1, uniform<vec4>>;
     expect(taken({ '/p/m.shade.ts': module, ...files })).toEqual({ last: '1:3' });
   });
 
+  it('counts beside a whole object of a plain file, read and unread', () => {
+    const files = {
+      '/p/layout.shade.ts': `${D}import { COUNT, PLANE } from "./plain";
+export interface Field { at: u32; bits: u32; }
+export function get(word: u32, f: Field): u32 { return (word >> f.at) & ((u32(1) << f.bits) - u32(1)); }
+export declare const sizes: group<1, uniform<array<vec4u, COUNT>>>;
+export declare const words: group<1, storage<array<u32>>>;
+export declare const more: group<1, uniform<vec4u>>;
+export function layer(): u32 { return get(words[0], PLANE.layer); }
+export function other(): u32 { return get(more.x, PLANE.other); }
+`,
+      '/p/plain.ts': `export const COUNT = 3;
+export const PLANE = {
+  layer: { at: 13, bits: 11 },
+  other: { at: 2, bits: 4 },
+};
+`,
+    };
+    const entry = (body: string): Files => ({
+      '/p/m.shade.ts': fragment(
+        `${from('get, layer')}\nimport { PLANE } from "./plain";`,
+        `  return vec4(${body});`,
+      ),
+      ...files,
+    });
+    expect(taken(files)).toEqual({ sizes: '1:0', words: '1:1', more: '1:2' });
+    expect(taken(entry('f32(layer())'))).toEqual({ words: '1:1' });
+    expect(taken(entry('f32(layer() + get(7, PLANE.other))'))).toEqual({ words: '1:1' });
+  });
+
   it('counts an unread declaration whose name the entry file uses', () => {
     const module = fragment(
       from('camera, imageSampler'),
