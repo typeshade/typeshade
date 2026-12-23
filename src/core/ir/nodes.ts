@@ -3,7 +3,12 @@ import type { SourceSpan } from './span.js';
 import type { DeclarableCapability } from './nodes/capabilities.js';
 import type { BinOp, CmpOp, LogOp } from './nodes/operators.js';
 import type { StructDecl } from './nodes/struct-decl.js';
-import type { OverrideDecl, BindingDecl, ExternFnDecl, ExternVarDecl } from './nodes/host-interface-decls.js';
+import type {
+  OverrideDecl,
+  BindingDecl,
+  ExternFnDecl,
+  ExternVarDecl,
+} from './nodes/host-interface-decls.js';
 import type { ModuleVarDecl } from './nodes/module-var-decl.js';
 import type { DiagnosticDirective, WorkgroupShape } from './nodes/entry-and-directive.js';
 export type {
@@ -20,6 +25,8 @@ export type {
 } from './nodes/host-interface-decls.js';
 export type { StructField, StructDecl } from './nodes/struct-decl.js';
 export type { ModuleVarDecl } from './nodes/module-var-decl.js';
+import type { ConstDecl } from './nodes/const-decl.js';
+export type { ConstDecl } from './nodes/const-decl.js';
 export type { BinOp, CmpOp, LogOp } from './nodes/operators.js';
 export { ALL_CAPABILITIES } from './nodes/capabilities.js';
 export { stageOf, workgroupSizeOf, workgroupShapeOf } from './nodes/function-readers.js';
@@ -336,35 +343,6 @@ export type Stmt =
       readonly glsl: string;
       readonly span?: SourceSpan | undefined;
     };
-
-/** A `ModuleDecl.consts` entry: a module-scope constant. For a scalar, write a plain
- *  object literal with one value per precision, for example
- *  `{ name: 'PI', type: f32T, wgslValue: 3.14159265, cpuValue: Math.PI }`: the WGSL and
- *  GLSL backends emit `wgslValue`, and the CPU backend, which runs the module in double
- *  precision, uses `cpuValue`. For a vector, array or struct constant use
- *  {@link constExpr}, which fills `valueExpr` instead. When both forms are present,
- *  `valueExpr` wins.
- *
- *  Exported from `typeshade`, `typeshade/core/ir`.
- */
-export interface ConstDecl {
-  readonly name: string;
-  readonly type: ShaderType;
-  /** Scalar value emitted by the WGSL/GLSL backends (the truncated shader
-   *  constant). Used when `valueExpr` is absent; ignored otherwise. */
-  readonly wgslValue: number;
-  /** Scalar value used by the CPU backend, at full double precision. Used when
-   *  `valueExpr` is absent; ignored otherwise. */
-  readonly cpuValue: number;
-  /** Optional constant value as an IR literal expression, for example a `vec4<f32>(…)`
-   *  colour, an `array<vec4<f32>, N>(…)` palette, or a struct literal. When present it
-   *  replaces `wgslValue` and `cpuValue` on every backend: WGSL and GLSL emit it and the
-   *  CPU backend evaluates it. It must be a constant-foldable literal expression (`lit`,
-   *  `construct`, `unop` or `binop` over those, or a `constref` to an earlier constant);
-   *  it may not read a binding, a parameter, or a runtime input. Ordinary `f32` scalars
-   *  keep using the `wgslValue`/`cpuValue` pair. */
-  readonly valueExpr?: Expr;
-}
 
 /** Non-enumerable marker key on a {@link FuncDecl}: the name the declaration was last
  *  assembled under by {@link module}. It is a `Symbol.for` symbol, so it survives two
