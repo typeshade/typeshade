@@ -36,7 +36,7 @@ const half = numerics(["finite-math"], function half(x: f32): f32 { return x * 0
 describe('a leftover numerics option (change 0131)', () => {
   const ONE_OPTION = (written: string): string =>
     `TS8028 a stage is an attribute on the function declaration: write "${written}", or run ` +
-    `"tshc migrate" (change 0130). The attribute takes no options: delete "numerics: ["finite-math"]"`;
+    `"typeshade migrate" (change 0130). The attribute takes no options: delete "numerics: ["finite-math"]"`;
   const WRITTEN: Readonly<Record<string, string>> = {
     vertex: '@vertex export function vs(…)',
     fragment: '@fragment export function fs(…)',
@@ -74,7 +74,7 @@ export const scale = workgroup_size([64], function scale(xs: array<f32>, i: u32)
 `;
   const NONE = (written: string): string =>
     `TS8028 a kernel's size is an attribute on the function declaration: write ` +
-    `"@workgroup_size([64]) export function scale(…)", or run "tshc migrate" (change 0130). ` +
+    `"@workgroup_size([64]) export function scale(…)", or run "typeshade migrate" (change 0130). ` +
     `The attribute takes no options: delete "${written}"`;
 
   for (const [options, written] of [

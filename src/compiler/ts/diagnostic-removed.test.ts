@@ -20,11 +20,11 @@ const bothHalves = (source: string): { compiler: string[]; editor: string[] } =>
 
 const OPTION = (written: string): string =>
   `error TS8028 a stage is an attribute on the function declaration: write "${written}", or ` +
-  `run "tshc migrate" (change 0130). The attribute takes no options: delete "diagnostic: [...]"`;
+  `run "typeshade migrate" (change 0130). The attribute takes no options: delete "diagnostic: [...]"`;
 const DECORATOR =
   'error TS8028 "@diagnostic(…)" is not a decorator the compiler reads (Rule 6.7). Delete it: ' +
   'the compiler rewrites each implicit-LOD sample or derivative it can reach (Rule 8.5) and ' +
-  'reports each other one with TS8052 and the reason. "tshc migrate" deletes it.';
+  'reports each other one with TS8052 and the reason. "typeshade migrate" deletes it.';
 
 const HEAD = `"use typeshade";
 declare const t: texture_2d<f32>;
@@ -80,7 +80,7 @@ describe('a written { diagnostic: [...] } option is one TS8028 in both halves (c
       expect(OPTION(WRITTEN.fragment!)).not.toContain(word);
   });
 
-  it('compiles once "tshc migrate" has written the attribute and deleted the filter: the sample under the branch is rewritten, with no directive', () => {
+  it('compiles once "typeshade migrate" has written the attribute and deleted the filter: the sample under the branch is rewritten, with no directive', () => {
     const migrated = migrateSource(sources.fragment!);
     expect(migrated.skipped).toEqual([]);
     const source = migrated.text;

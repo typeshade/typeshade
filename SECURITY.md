@@ -7,7 +7,7 @@ Do not report a vulnerability in a public issue, a pull request or a discussion.
 1. Open the repository's **Security** tab on GitHub.
 2. Select **Report a vulnerability**. This opens a private advisory that only the maintainers see.
 3. Give the affected file paths, the TypeShade version or commit, and the configuration you used
-   (Vite plugin, `tshc`, the language service or a direct call of `compile()`).
+   (Vite plugin, the `typeshade` command, the language service or a direct call of `compile()`).
 4. Give the steps to reproduce, the smallest input that shows the problem, and its impact.
 
 The maintainer answers within 7 days. A fix is made in a private fork of the advisory and is
@@ -23,7 +23,7 @@ TypeShade is a compiler and a runtime. It is a build tool, not a sandbox.
 
 ### What the compiler does with its input
 
-- `compile()`, the Vite plugin, `tshc` and the language service read a `"use typeshade"` file and
+- `compile()`, the Vite plugin, the `typeshade` command and the language service read a `"use typeshade"` file and
   the shader files it imports, parse them with TypeScript and lower them to the IR. They do not
   execute the source.
 - The compiler emits three kinds of text: WGSL, GLSL ES 3.00 and a JavaScript host module. An
@@ -48,12 +48,12 @@ TypeShade is a compiler and a runtime. It is a build tool, not a sandbox.
 
 - The Vite plugin reads each imported shader file, from the project and from `node_modules`, and
   writes the host view `name.shade.typeshade.ts` beside each `*.shade.ts` it transforms.
-- `tshc sync` writes the same host views for every shader file it finds under the working
+- `typeshade sync` writes the same host views for every shader file it finds under the working
   directory.
 - Neither writes a host view through a symbolic link at the path of the view. The writer reports an
   error that names the link, and the file that the link names keeps its text. A link to a directory
   above that path is followed.
-- `tshc migrate` and `tshc init` rewrite the files they name.
+- `typeshade migrate` and `typeshade init` rewrite the files they name.
 
 ### Out of scope
 

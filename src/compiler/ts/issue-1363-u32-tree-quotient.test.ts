@@ -46,8 +46,17 @@ describe('a u32 quotient of a binding that holds a u32 tree is refused (issue 13
     );
   });
 
-  it('accepts the written type, which reads the u32 bits', () => {
-    const source = program('u32', 'let c = (3000000000|0);\n  let d: u32 = c;\n  return d / 7;');
+  it('refuses the written type over the tree, and takes the conversion, which reads the u32 bits', () => {
+    bothRefuse(
+      program('u32', 'let c = (3000000000|0);\n  let d: u32 = c;\n  return d / 7;'),
+      'TS8003',
+      `"c" is 3000000000 on its u32 bits and ${String(TS_C)} in TypeScript, so the "u32" written ` +
+        'for "d" does not say which value it means. Write "u32(c)" for the u32 value.',
+    );
+    const source = program(
+      'u32',
+      'let c = (3000000000|0);\n  let d: u32 = u32(c);\n  return d / 7;',
+    );
     expect(valuesAt(source)).toEqual(at(Math.trunc(3000000000 / 7)));
     expect(emitModule(bothTake(source).result.module)).toContain('/ 7u');
   });

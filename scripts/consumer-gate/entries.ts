@@ -15,6 +15,7 @@ export const ENTRY_CLASS: Record<string, EntryClass> = {
   './algorithms': 'dom',
   './random': 'dom',
   './examples': 'dom',
+  './cli': 'dom',
   './compiler': 'plain',
   './core/ir': 'plain',
   './emit': 'plain',

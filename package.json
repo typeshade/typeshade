@@ -28,9 +28,6 @@
     "node": ">=20"
   },
   "main": "./src/index.ts",
-  "bin": {
-    "tshc": "./src/cli/bin.ts"
-  },
   "exports": {
     ".": "./src/index.ts",
     "./dev": "./src/dev.ts",
@@ -51,6 +48,7 @@
       "typeshade": "./src/random/index.shade.ts",
       "default": "./src/random/index.ts"
     },
+    "./cli": "./src/cli/command.ts",
     "./compiler": "./src/compiler.ts",
     "./core/ir": "./src/core/ir/index.ts",
     "./examples": "./examples/index.ts",
@@ -85,7 +83,7 @@
     "build:emit": "tsc --build --force && node --import ./scripts/node/register.mjs scripts/emit-shade-dts.ts && bun scripts/build-info.ts",
     "build": "tsc --build --force && node --import ./scripts/node/register.mjs scripts/emit-shade-dts.ts && tsc -p tsconfig.tests.json && node --import ./scripts/node/register.mjs scripts/consumer-gate.ts --tsc node_modules/typescript/bin/tsc && bun scripts/build-info.ts",
     "test": "bun scripts/run-tests.ts",
-    "tshc": "node --import ./scripts/node/register.mjs src/cli/bin.ts",
+    "typeshade": "node --import ./scripts/node/register.mjs src/cli/bin.ts",
     "editor:plugin": "node --import ./scripts/node/register.mjs scripts/editor-plugin.ts",
     "bench:gl-compute": "node --import ./scripts/node/register.mjs scripts/gl-compute-bench.ts",
     "bench:stepping": "node --import ./scripts/node/register.mjs scripts/bench-stepping.ts",

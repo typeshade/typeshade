@@ -131,7 +131,7 @@ describe('the zero test evaluates each operand of the quotient once, in order (i
   it('a dividend that writes runs whatever the divisor is', () => {
     const source = MODULE_G(
       'function bump() {\n  g = g + 10;\n  return -7 | 0;\n}\nfunction passi(v: i32) {\n  return v;\n}\n' +
-        'export function t(jj: i32): i32 {\n  let b = passi(jj);\n  let q = u32(bump() / b);\n  return g + i32(q);\n}',
+        'export function t(jj: i32): i32 {\n  let b = passi(jj);\n  let q = u32(bump() / b);\n  return i32(g + i32(q));\n}',
     );
     expect(valuesOf(source, [0])).toEqual(LEVELS.map(() => 11));
   });
