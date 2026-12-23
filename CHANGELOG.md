@@ -21,7 +21,7 @@ OD-6).
 
 - The pass that inlines small functions no longer reads a function again when the round before did
   not change it, so a module of many small functions compiles faster (#2945). The
-  emitted text does not change. The budget of `typeshade/emit` rises from 139,359 to 139,666
+  emitted text does not change. The budget of `typeshade/emit` rises from 139,467 to 139,726
   gzipped bytes (`bytes`, `split.initial` and `split.total`).
 - A program of several files asks TypeScript for fewer names and parses each imported file once,
   so it compiles faster (#2945). The linked text and the diagnostics do not change.
@@ -629,6 +629,8 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 - **`createRuntime()`, `runtime()`, `Runtime`, `RuntimeOptions` and `createDevice({ runtime })`** (change 0174, milestones 3 and 4, one pull request by the owner's decision of 2026-12-16). A host opens one object, `createDevice()`, and calls `load`, `texture`, `sampler`, `frame` and `submit` on it; `rt.device` is `device.native` and `rt.destroy()` is `await device.dispose()`. Nothing deprecated stays: no shim, no warning, no alias. `configure({ runtime })` stays and takes `{ device: device.native }` or `null`; it refuses a WebGL2 context as a device. The refusals of a Buffer or a texture of another GPU device in a frame name the Device. A call of the call layer runs on the Device of its texture, so the call-layer refusal of a texture of another GPU device is gone; two Devices in one call get the owner refusal. The budgets of `scripts/bundle-budget.json` are unchanged. Measured with Bun 1.5.0 on the tree merged with `372aa5ca`, this change saves 744 (`bytes`), 1868 (`split.initial`) and 1838 (`split.total`) gzip bytes of `typeshade/runtime`: `main` there measures 118559 bytes and this change 117815. `EAGER_SLACK_BYTES` of `scripts/bundle-boundary/eager-runtime.ts` rises from 6830 to 8334, the measured number, because its entry is `createDevice` now; the standalone eager chunk goes from 36785 to 62198 gzip bytes for the same reason.
 
 ### Fixed
+
+- **A read stays before the call that writes what it reads** (#2627; OD-5). #2886 made `memberFold` and `unrollLoops` read the writes of a called function. Three faults of the same kind remained, and the default WGSL and GLSL computed a value that TypeScript does not. In `const h = heavy(x); const z = bump(q); if (q.a > 9.) { … h … }` the condition was also evaluated before `bump(q)`, to skip `heavy`, so `h` could be 0 in the branch that reads it (`guardProducers`). A function whose parameter has the name of a module variable, and that writes both, was recorded as writing one of them, so `const c = g; const z = named(q); return c;` read `g` after the call, and `g + named(q)` did so at every level. A copy of workgroup or `"read_write"` storage memory was read again after a barrier (`copyProp`, `memberFold`). A function with no barrier, and with no call that writes, compiles to the same bytes. `typeshade/emit` rises from 139359 to 139467 gzip bytes.
 
 - **A method of an object literal writes the caller's object** (#2902; OD-5, Rule 8.25). A method, a
   getter, a setter or a nested function of an object literal that wrote an object parameter of the

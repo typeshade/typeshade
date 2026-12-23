@@ -179,7 +179,7 @@ function retiredConstProp(m: ModuleDecl): ModuleDecl {
   const fn = (f: FuncDecl): FuncDecl => {
     if (bodyHasRaw(f.body)) return f;
     const mutated = new Set<string>();
-    collectMutatedRoots(f.body, mutated);
+    collectMutatedRoots(f.body, mutated, undefined);
     const consts = new Map<string, Expr>();
     retiredCollectConstLets(f.body, mutated, consts);
     if (consts.size === 0) return f;
@@ -224,7 +224,7 @@ function retiredCopyProp(m: ModuleDecl): ModuleDecl {
   const fn = (f: FuncDecl): FuncDecl => {
     if (bodyHasRaw(f.body)) return f;
     const mutated = new Set<string>();
-    collectMutatedRoots(f.body, mutated);
+    collectMutatedRoots(f.body, mutated, undefined);
     const copies = new Map<string, Expr>();
     retiredCollectCopies(f.body, mutated, copies);
     if (copies.size === 0) return f;
@@ -304,7 +304,7 @@ function bodies(): ReadonlyArray<{ body: readonly Stmt[]; mutated: ReadonlySet<s
     for (const f of m.funcs) {
       if (bodyHasRaw(f.body)) continue;
       const mutated = new Set<string>();
-      collectMutatedRoots(f.body, mutated);
+      collectMutatedRoots(f.body, mutated, undefined);
       out.push({ body: f.body, mutated });
     }
   return out;
