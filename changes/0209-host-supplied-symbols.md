@@ -1,7 +1,7 @@
 ---
 id: "0209"
 title: A shader module declares a function or a global that the host's own shader text supplies
-status: accepted
+status: implemented
 rules:
   - "3.3"
   - "3.4"
@@ -564,8 +564,57 @@ No finding is open.
 
 ### Configuration and validation record
 
-This record does not yet apply. Delivery requires the commits of M1 to M5, the delivered configuration and the
-results of the validation above.
+**Delivered configuration.** M1: pull request #2958, merged as `951dabe40`. M2 to M5: pull request #3070, branch
+`claude/impl-0209-m5`, which holds the commits of #3030 (M2), #3047 (M3) and #3061 (M4). Amendment A1: #3014. Bun 1.5.0,
+`typescript` as `package.json` pins it. One Claude Code child session of the orchestrating session implemented the change.
+
+**Validation, observed results (2026-12-23, Linux).**
+
+1. Tests. All of them at `e2ce1231b` in four shards: 35,746 pass. 9 tests of the document selection (`scripts/affected-tests.test.ts` and
+   `scripts/doc-test-selection.test.ts`) fail in this container on `main` too, and pass in CI. After the merge of #3068, the CI of #3070 runs all
+   of them on the final head.
+2. Compile gate. `bun run gate:compile` at `3588dde2e`, which holds #3068 (Tint, and ANGLE on SwiftShader): 618 examples, WGSL on Tint 618, GLSL
+   ES 3.00 on WebGL2 468, render pipelines on Tint 410, failures 0. It holds the example of a host prelude joined with the emitted text on both targets.
+3. User journeys. `bun run gate:journeys` at `3588dde2e`: exit 0.
+4. Order of the host calls. Random programs, each compared with a reference that runs them in the written order: 1,998 language programs against
+   JavaScript on the authored module, the WGSL lowering and the GLSL lowering, 500 more also on `compileModuleJs` and the debug session, and 1,150
+   IR programs that mix doubles with host calls. 600 more language programs ran after the merge of #3068. No difference.
+5. Both halves. Each refusal and each accepted form of the language is a test with `bothTake` or `bothRefuse`.
+6. Bundles. `bun run gate:boundary`: each budget is the measured number, under its ceiling.
+
+Not run: a device with a real GPU. The CPU tier, Tint and SwiftShader stand for it.
+
+**Deviations.** Each is closed inside the approved design unless its line says open.
+
+- D1. The language binds the call before it stores it: `let _seq0 = hostProject((p * u_gain), 0.0);`. The IR builder keeps one call that is the
+  only effect of its statement in the expression. The order of D5 is the same in both.
+- D2. An entry, a binding and an override cannot give way, since the host knows their names too. One with the name of a host symbol is refused. So
+  is a host symbol with the name of a value constructor, or, in the IR, of a constructor that the compiler generates (`VsOut_new_into`).
+- D2. `EmitPlugin.transformIR` sees a host symbol under an internal name (`docs/ir-builder.md`).
+- D3. A union or a wrapper inside `extern<…>` has a refusal of its own.
+- D5. Not supported yet: a host call in the update of a loop, a host call in a loop condition that is not one side of the comparison, and, in the IR
+  builder, a raw statement in a function that reaches a host function. Open for a later change.
+- D5. A `for` whose bound is a host global is a counted loop only when no call in it reaches a host function.
+- D6. When a function holds a raw statement, `requires` lists each declared host symbol, since the raw text can name one.
+- D6. `typeshade explain` reports `unknown` as the most texture reads of an entry that calls a host function, since the host's text can read a texture.
+- D7. The error names the call that the host made: `compile(source, …)`, `compileModule(module, …)` or `startDebugSession(module, entry, args, …)`. It has a
+  plural form. A key that a file of the program declares and that no function uses is accepted. A watch expression of the debugger that calls a host function is refused.
+- D8. Each entry of such a module is refused, not only an entry that reaches the symbol, since the shader module holds the text of all. The call throws at once
+  when it binds a `Buffer` or a `Uniform` or stands inside `fuse()`, where a rejected promise would be lost. `Pack.file` carries the file's name for the sentence.
+- D4. An exported enum with a member whose emitted name a host function has is `never` in the host view. Open.
+- Inside a function, `declare const x: extern<f32>` shows TypeScript's TS1184 beside the refusal, as `uniform<f32>` does. Open.
+- Exports. `ExternVarDecl` and `Reflection` are in the front matter, and their definitions did not change: the new shape is in `ExternRequirement`.
+- Codes. No code is new. `TS8003`, `TS8006`, `TS8014`, `TS8023`, `TS8028` and `TS8033` carry texts for a host symbol too.
+
+**Found and fixed on the way.** A call in a parameter default ran once for two fills. The calls of an object literal ran in the
+order of the fields; #3068 has the same fix, and the branch uses that one.
+
+**Found on the way, older than this change.** `obfuscate()` writes the WGSL statement `alias` in GLSL (#3015, open). The wrong order of a `match`
+and the dropped operand of `select(c, x, x)` in the IR builder (#3016, #2962) are fixed on `main`, and a random program that failed on them now agrees.
+
+**Independent reviews of the implementation.** Two for each of M1 to M5. Three merges of `main` had a review too (two in
+M1, and `00b8bdeb6`). The later merges, with the f64 change (#2801) and with #3068, had no separate reviewer: the full tests, the gates and
+the random programs checked them. Each finding is fixed and pinned by a test, or stands in the list above.
 
 ## What it owes downstream
 
