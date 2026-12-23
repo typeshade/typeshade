@@ -390,6 +390,20 @@ describe('an object changed after an object literal captured it (issue #2554, Ru
       'const p = new P();\nconst t = count(p);\nconst u = count(p);\nt.n();\nreturn u.n();',
       P + counter,
     ],
+    [
+      'under a literal that calls the one that holds it, and not the object itself',
+      1,
+      'const p = new P();\nconst q = new P();\n' +
+        'const o = { m(): f32 { return q.x; } };\nconst u = { m(): f32 { return o.m(); } };\np.x = 3.;\nreturn u.m();',
+      P,
+    ],
+    [
+      'under a literal that calls the one that holds it',
+      22,
+      'const q = new P();\n' +
+        'const o = { m(): f32 { return q.x; } };\nconst u = { m(): f32 { return o.m(); } };\nq.inc();\nreturn u.m() * 10. + o.m();',
+      P,
+    ],
   ];
   for (const [form, value, body, before] of cases) {
     it(form, () => {
@@ -620,6 +634,13 @@ describe('a capture that a copy or a cell cannot follow is refused (issue #2554,
       'const ps = [new P(), new P()];\nconst s = mk(ps[0]);\nps[0] = new P();\nps[0].x = 3.;\n' +
         'return s.m();',
       P + made,
+    ],
+    [
+      'by a builtin that the compiler writes as a function, under a name that a getter gave',
+      outlives,
+      'const f = new F();\nconst p = f.p;\nconst o = { m(): f32 { return p[0]; } };\nw();\nreturn o.m();',
+      'let ga: array<f32, 2> = [1., 2.];\nclass F {\n  v: f32 = 0.;\n  get p(): array<f32, 2> { return ga; }\n}\n' +
+        'function w(): void { ga.fill(7.); }\n',
     ],
   ] as const)('%s', (_, sentence, body, before) => {
     bothRefuse(fragmentProgram(body, before), 'TS8099', sentence);

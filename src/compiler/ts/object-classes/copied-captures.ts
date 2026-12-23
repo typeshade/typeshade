@@ -108,7 +108,6 @@ function reachedFunctions(funcs: ReadonlyMap<string, FuncDecl>): ReadonlySet<Fun
 function writtenParts(lowered: Lowered): ReadonlySet<string> {
   const written = new Set<string>();
   for (const f of reachedFunctions(lowered.funcs)) {
-    if (f.span === undefined) continue;
     const isNew = buildsAlone(f, lowered);
     eachWrite(f.body, lowered.funcs, ({ root, owners }) => {
       if (!isNew || root !== SELF) owners.forEach((t) => written.add(t));

@@ -63,7 +63,12 @@ export function usesOf({ f, name }: Named, lowered: Lowered): readonly Use[] {
   };
   const place = (e: Expr): void => {
     indexes(e);
-    if (isRooted(e)) note({ kind: isStructOrArray(e.type) ? 'not understood' : 'number' });
+    if (!isRooted(e)) return;
+    const isCopyInLiteral =
+      e.op === 'member' &&
+      e.base.type.kind === 'struct' &&
+      captureOf(e.base.type.name, e.field, lowered) !== undefined;
+    note({ kind: isStructOrArray(e.type) && !isCopyInLiteral ? 'not understood' : 'number' });
   };
   let dropped: Expr | undefined;
   const argument = (call: Expr & { readonly op: 'call' }, a: Expr, i: number): void => {
