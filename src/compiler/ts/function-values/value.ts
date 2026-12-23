@@ -214,9 +214,13 @@ export function lowerHeldCallStatement(
 ): { readonly stmt: Stmt | undefined } | undefined {
   const held = heldCallee(node.expression, sourceFile, scope, []);
   if (held === undefined) return undefined;
+  const mark = scope.hoistMark();
   const calls = heldMemberCalls(node, held, sourceFile, scope, diagnostics);
   if (calls === undefined) return { stmt: undefined };
-  if (calls.length === 0 || calls.some((call) => call.op !== 'call')) return undefined;
+  if (calls.length === 0 || calls.some((call) => call.op !== 'call')) {
+    scope.takeHoisted(mark);
+    return undefined;
+  }
   if (calls.length === 1) recordLoweredExpression(sourceFile, node, calls[0]!);
   return { stmt: heldSwitch(held, calls) };
 }

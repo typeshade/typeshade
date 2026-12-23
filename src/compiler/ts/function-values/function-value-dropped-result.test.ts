@@ -47,3 +47,17 @@ describe('a held call whose result is dropped, with several candidates (change 0
     );
   });
 });
+
+describe('the arguments of a dropped held call', () => {
+  it('are evaluated once, where one is a call of a held function', () => {
+    agrees(
+      `let n = 0.;
+      const bump = (): f32 => { n += 1.; return n; };
+      const id = (a: f32) => a;
+      const r: F = n > 5. ? tw : id;
+      const q = pick(2.);
+      q(r(bump())); return vec4(n, 0., 0., 1.);`,
+      [1, 0, 0, 1],
+    );
+  });
+});
