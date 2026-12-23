@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { bothTake } from '../../../testing/both-halves.js';
+import { bothHalves, bothTake } from '../../../testing/both-halves.js';
 import { compileModule } from '../../../core/oracle.js';
 import { compileModuleJs } from '../../../core/cpu-codegen.js';
 
@@ -36,6 +36,17 @@ describe('a held function of fewer parameters where the type passes more (change
       [16, 25, 0, 1],
       'interface H { g: Op }\nfunction mk(f: F): Op { return f; }\n',
     );
+  });
+  it('is written into an element, and stays refused inside an array literal', () => {
+    agrees(
+      'const f: F = sq; const a: array<Op, 2> = [sq, tw]; a[1] = f; return vec4(a[1](3., 1.), 0., 0., 1.);',
+      [9, 0, 0, 1],
+    );
+    const halves = bothHalves(
+      `${head}@fragment export function fs(): vec4 { const f: F = sq; const a: array<Op, 2> = [f, f]; return vec4(a[1](3., 1.)); }`,
+    );
+    expect(halves.compiler.length).toBeGreaterThan(0);
+    expect(halves.editor.length).toBeGreaterThan(0);
   });
   it('reads a variable at the call, and runs a dropped argument once', () => {
     agrees(

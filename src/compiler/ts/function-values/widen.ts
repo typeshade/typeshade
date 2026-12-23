@@ -1,4 +1,5 @@
 import type { Expression, SourceFile } from 'typescript/ast';
+import { isArrayLiteralExpression } from 'typescript/ast/is';
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
@@ -60,6 +61,7 @@ function widen(
   const from = functionValueSignature(value.type);
   const to = functionValueSignature(contextual);
   if (from === undefined || to === undefined || !takesFewer(from, to)) return value;
+  if (isArrayLiteralExpression(node.parent)) return value;
   const target = (contextual as { name: string }).name;
   if (holdsItself([value], target, sourceFile, (n) => scope.structByName(n))) return value;
   const source = (value.type as { name: string }).name;
