@@ -40,7 +40,7 @@ describe('tryUnroll copies a local declaration with its span', () => {
     { s: 'var', name: 'v', type: f32T, init: lit(2), span: span(20) },
     { s: 'var', name: 'w', type: f32T, span: span(30) },
   ];
-  const copies = tryUnroll(loopOver(body), { n: 0 })!;
+  const copies = tryUnroll(loopOver(body), { n: 0 }, new Map())!;
 
   it('unrolls the loop into two renamed copies', () => {
     expect(copies.map((s) => ('name' in s ? s.name : ''))).toEqual([
@@ -83,7 +83,9 @@ describe('tryUnroll gives each local of a copy its own name', () => {
       name,
       expr: lit(1),
     }));
-    const names = tryUnroll(loopOver(body), { n: 0 })!.map((s) => ('name' in s ? s.name : ''));
+    const names = tryUnroll(loopOver(body), { n: 0 }, new Map())!.map((s) =>
+      'name' in s ? s.name : '',
+    );
     expect(names.slice(0, 4)).toEqual(['_u0_t', '_u0_t_1', '_u0_t_2', '_u0_v']);
     expect(new Set(names).size).toBe(names.length);
     for (const n of names) expect(n).not.toContain('__');
@@ -95,6 +97,7 @@ describe('tryUnroll avoids the reserved names', () => {
     tryUnroll(
       loopOver(names.map((name): Stmt => ({ s: 'let', name, expr: lit(1) }))),
       { n: 0 },
+      new Map(),
       undefined,
       undefined,
       undefined,

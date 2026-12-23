@@ -191,7 +191,7 @@ jobs:
         if: github.event_name == 'pull_request'
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
-        run: node --experimental-transform-types --disable-warning=ExperimentalWarning --import ./scripts/node/register.mjs scripts/move-purity.ts --base "origin/${{ github.base_ref }}" --title "$PR_TITLE"
+        run: node --import ./scripts/node/register.mjs scripts/move-purity.ts --base "origin/${{ github.base_ref }}" --title "$PR_TITLE"
       # Rule 13.1: a diff the proposal criteria catch cites a rule in the description.
       - name: rule citation (Rule 13.1)
         if: github.event_name == 'pull_request'
@@ -248,10 +248,10 @@ jobs:
             npm install --prefix "$RUNNER_TEMP/typescript-$version" --no-audit --no-fund --ignore-scripts "typescript@$version"
           done
       - name: the declarations type-check with TypeScript 5.9.3
-        run: node --experimental-transform-types --disable-warning=ExperimentalWarning --import ./scripts/node/register.mjs scripts/consumer-gate.ts --tsc "$RUNNER_TEMP/typescript-5.9.3/node_modules/typescript/bin/tsc"
+        run: node --import ./scripts/node/register.mjs scripts/consumer-gate.ts --tsc "$RUNNER_TEMP/typescript-5.9.3/node_modules/typescript/bin/tsc"
       - name: the declarations type-check with TypeScript 6.0.3
         if: success() || failure()
-        run: node --experimental-transform-types --disable-warning=ExperimentalWarning --import ./scripts/node/register.mjs scripts/consumer-gate.ts --tsc "$RUNNER_TEMP/typescript-6.0.3/node_modules/typescript/bin/tsc"
+        run: node --import ./scripts/node/register.mjs scripts/consumer-gate.ts --tsc "$RUNNER_TEMP/typescript-6.0.3/node_modules/typescript/bin/tsc"
 
   traceability:
     name: traceability (Doorstop)
