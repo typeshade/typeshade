@@ -27,75 +27,10 @@
 //     (deferred to the resource model, P4).
 
 import type { Expr, Stmt, ModuleDecl, FuncDecl } from '../../ir/index.js';
-import {
-  EFFECTFUL_INTRINSICS,
-  exprHasEffect,
-  exprWrites,
-  fnWrites,
-  type FnWrites,
-} from '../effects.js';
+import { droppableIn, type Droppable } from '../droppable.js';
+import { exprWrites, fnWrites, type FnWrites } from '../effects.js';
 import { withoutEmptyControl } from './dce/empty-control.js';
-import { isKnownIntrinsic } from '../../intrinsics.js';
-import { eachExpr, eachStmtExpr, mapChildren, mapStmtExpr } from '../../ir/visit.js';
-
-// A write-free helper may still contain raw text, an unknown call or an atomic load.
-// Key this proof by the inherited effect table, so a one-function optimization view
-// keeps the ORIGINAL whole-module proof. Cycles and missing bodies remain unknown.
-const discardableFunctions = new WeakMap<FnWrites, ReadonlySet<string>>();
-
-function bodyDiscards(body: readonly Stmt[]): boolean {
-  let found = false;
-  const scan = (s: Stmt): void => {
-    if (s.s === 'discard') found = true;
-    eachStmtExpr(s, () => {}, scan);
-  };
-  for (const s of body) scan(s);
-  return found;
-}
-
-function canDiscard(e: Expr, writes: FnWrites, pure: ReadonlySet<string>): boolean {
-  if (exprHasEffect(e, writes)) return false;
-  let safe = true;
-  eachExpr(e, (x) => {
-    if (x.op !== 'call') return;
-    if (
-      EFFECTFUL_INTRINSICS.has(x.fn) ||
-      (!pure.has(x.fn) && (writes.has(x.fn) || x.declRef !== undefined || !isKnownIntrinsic(x.fn)))
-    )
-      safe = false;
-  });
-  return safe;
-}
-
-/** Seed DCE's private proof before optimization creates one-function views. @internal */
-export function prepareDce(m: ModuleDecl): void {
-  const writes = fnWrites(m);
-  if (discardableFunctions.has(writes)) return;
-  const pure = new Set<string>();
-  let changed = true;
-  while (changed) {
-    changed = false;
-    for (const f of m.funcs) {
-      if (
-        pure.has(f.name) ||
-        (writes.get(f.name)?.size ?? 0) > 0 ||
-        f.params.some((p) => p.mode === 'inout') ||
-        bodyHasRaw(f.body) ||
-        bodyDiscards(f.body)
-      )
-        continue;
-      let safe = true;
-      for (const s of f.body)
-        eachStmtExpr(s, (e) => {
-          if (!canDiscard(e, writes, pure)) safe = false;
-        });
-      if (!safe) continue;
-      pure.add(f.name);
-      changed = true;
-    }
-  }
-  discardableFunctions.set(writes, pure);
-}
+import { eachStmtExpr, mapChildren, mapStmtExpr } from '../../ir/visit.js';
 
 function collectExprNames(e: Expr, out: Set<string>, selfStore?: string): void {
   switch (e.op) {
@@ -206,13 +141,13 @@ function dropDead(
   body: readonly Stmt[],
   used: ReadonlySet<string>,
   writes: FnWrites,
-  pure: ReadonlySet<string>,
+  droppable: Droppable,
   scalarStores: ReadonlySet<string>,
 ): Stmt[] {
   const out: Stmt[] = [];
-  const block = (b: readonly Stmt[]): Stmt[] => dropDead(b, used, writes, pure, scalarStores);
+  const block = (b: readonly Stmt[]): Stmt[] => dropDead(b, used, writes, droppable, scalarStores);
   const pushUnlessEmpty = (s: Stmt): void => {
-    const kept = withoutEmptyControl(s, (e) => canDiscard(e, writes, pure));
+    const kept = withoutEmptyControl(s, droppable);
     if (kept !== undefined) out.push(kept);
   };
   for (const s of body) {
@@ -223,7 +158,7 @@ function dropDead(
       // synchronises — keeps the declaration: WGSL's @must_use builtins cannot stand alone as
       // a call statement, and an unread `let old = atomicAdd(cnt, 1u)` still counts either way.
       const init = s.s === 'let' ? s.expr : s.init;
-      if (init === undefined || canDiscard(init, writes, pure)) continue;
+      if (init === undefined || droppable(init)) continue;
       if (init.op === 'call' && exprWrites(init, writes)) {
         out.push({ s: 'call', expr: init, ...(s.span !== undefined ? { span: s.span } : {}) });
         continue;
@@ -231,7 +166,7 @@ function dropDead(
     }
     // A call kept for its effect stays; one with none (`max(a, b);`, or a call a pass folded
     // to a value) computes and drops, which is nothing.
-    if (s.s === 'call' && canDiscard(s.expr, writes, pure)) continue;
+    if (s.s === 'call' && droppable(s.expr)) continue;
     if (
       (s.s === 'assign' || s.s === 'assignOp') &&
       s.target.op === 'varref' &&
@@ -274,11 +209,7 @@ function zeroOf(t: Extract<Expr['type'], { kind: 'vec' }>): Expr {
 
 /** Replace each discardable constructor argument of a `let` vector lane that no use reads with
  *  the zero of its type (see the header). Identity for a body with no such lane. */
-function dropDeadLanes(
-  body: readonly Stmt[],
-  writes: FnWrites,
-  pure: ReadonlySet<string>,
-): readonly Stmt[] {
+function dropDeadLanes(body: readonly Stmt[], droppable: Droppable): readonly Stmt[] {
   // Candidates: a `let` of a vector built one argument per component.
   const declared = new Map<string, number>();
   const candidates = new Map<string, number>();
@@ -348,7 +279,7 @@ function dropDeadLanes(
       const dead = rewrite.get(st.name)!;
       const vec = st.expr.type;
       const args = st.expr.args.map((a, i) => {
-        if (!dead.has(i) || a.op === 'lit' || !canDiscard(a, writes, pure)) return a;
+        if (!dead.has(i) || a.op === 'lit' || !droppable(a)) return a;
         changed = true;
         return zeroOf(vec);
       });
@@ -360,18 +291,18 @@ function dropDeadLanes(
   return changed ? out : body;
 }
 
-function dceFn(f: FuncDecl, writes: FnWrites, pure: ReadonlySet<string>): FuncDecl {
+function dceFn(f: FuncDecl, writes: FnWrites, droppable: Droppable): FuncDecl {
   if (bodyHasRaw(f.body)) return f;
-  const laned = dropDeadLanes(f.body, writes, pure);
+  const laned = dropDeadLanes(f.body, droppable);
   if (laned !== f.body) f = { ...f, body: laned };
   const scalarStores = new Set<string>();
   const blocked = new Set(f.params.map((p) => p.name));
   const scan = (s: Stmt): void => {
     if (s.s === 'var' && s.type.kind === 'scalar') {
       scalarStores.add(s.name);
-      if (s.init !== undefined && !canDiscard(s.init, writes, pure)) blocked.add(s.name);
+      if (s.init !== undefined && !droppable(s.init)) blocked.add(s.name);
     } else if ((s.s === 'assign' || s.s === 'assignOp') && s.target.op === 'varref') {
-      if (!canDiscard(s.expr, writes, pure)) blocked.add(s.target.name);
+      if (!droppable(s.expr)) blocked.add(s.target.name);
     }
     // Header stores are still uses, and header declarations are not candidates.
     if (s.s === 'for') {
@@ -382,14 +313,13 @@ function dceFn(f: FuncDecl, writes: FnWrites, pure: ReadonlySet<string>): FuncDe
   for (const name of blocked) scalarStores.delete(name);
   const used = new Set<string>();
   for (const s of f.body) collectStmtNames(s, used, scalarStores);
-  return { ...f, body: dropDead(f.body, used, writes, pure, scalarStores) };
+  return { ...f, body: dropDead(f.body, used, writes, droppable, scalarStores) };
 }
 
 /** Remove dead function-local bindings, and effect-free `call` statements, throughout a
  *  module. Pure (module -> module). */
 export function dce(m: ModuleDecl): ModuleDecl {
-  prepareDce(m);
   const writes = fnWrites(m);
-  const pure = discardableFunctions.get(writes)!;
-  return { ...m, funcs: m.funcs.map((f) => dceFn(f, writes, pure)) };
+  const droppable = droppableIn(m);
+  return { ...m, funcs: m.funcs.map((f) => dceFn(f, writes, droppable)) };
 }
