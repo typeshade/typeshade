@@ -2,7 +2,7 @@ import type { ShaderType } from '../../../../core/ir/types.js';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { LoweringScope } from '../../context.js';
 import type { InferredValue } from '../../use-inference.js';
-import { foldsExactly } from '../../loop-bound/f32-exact.js';
+import { foldsExactly } from '../../loop-bound/float-exact.js';
 
 const listValues = new WeakMap<Expr, InferredValue>();
 

@@ -167,7 +167,7 @@ function isComparison(kind: ts.SyntaxKind): boolean {
   }
 }
 
-const COUNTER_TYPES: readonly string[] = ['i32', 'u32', 'f32'];
+const COUNTER_TYPES: readonly string[] = ['i32', 'u32', 'f32', 'f64'];
 
 const statesAType = (
   e: ts.Expression,
