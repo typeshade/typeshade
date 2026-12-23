@@ -4,6 +4,7 @@ import { wgslBackend } from '../../../../core/backends/wgsl.js';
 import { emitModuleLowered } from '../../../../core/emit.js';
 import { compileModule } from '../../../../core/oracle.js';
 import { bothRefuse, bothTake } from '../../../../testing/both-halves.js';
+import { hostFace } from '../../host-face.js';
 
 const ENTRY =
   '@fragment export function fs(uv: location<0, vec2>): vec4 { return vec4(t(uv.x), 0., 0., 1.); }';
@@ -119,4 +120,36 @@ ${ENTRY}`,
         'Recursion in "two" that writes the parameter "a" is not supported yet (change 0163)',
       );
     });
+
+  for (const [label, before, after] of [
+    ['by its keyword', 'export ', ''],
+    ['by a list', '', 'export { two };\n'],
+    ['by a list, under another name', '', 'export { two as pair };\n'],
+  ] as const)
+    it(`keeps the parameters of a function that the file exports ${label}`, () => {
+      const source = `export ${P}${before}function two(a: P, b: P): f32 { a.k += 1.; b.k += a.k; return a.k * 2. + b.k; }
+${after}function t(x: f32): f32 { const n: P = { k: x }; const q: P = { k: 5. };
+  const o = { m(): f32 { n.k += 1.; q.k += 2.; return n.k + q.k; } }; const r = two(n, q); return r + o.m(); }`;
+      expect(gives(source, 33)).toContain('fn two_cells(a_cell: u32, b_cell: u32)');
+      const face = hostFace(`"use typeshade";\n${source}\n${ENTRY}\n`, { fileName: 'a.shade.ts' });
+      expect(JSON.stringify(face)).not.toContain('a_cell: u32, b_cell: u32): f32;');
+      expect(JSON.stringify(face.exports)).toContain('is the caller');
+    });
+
+  it('refuses an index for a function that a list exports, as for the keyword', () => {
+    const why = (fn: string): string =>
+      `"f" is a function value, and it reads "a", which changes or may change after the value exists, so the value must hold that same variable or object, and "${fn}" is exported, so a host passes it the object itself. That is not supported yet (change 0162, deviation D5: the cell of a by-reference capture). Pass "a" as an argument, or call "f" where its value is needed.`;
+    for (const [before, after] of [
+      ['export ', ''],
+      ['', 'export { up };\n'],
+    ])
+      bothRefuse(
+        `"use typeshade";
+export ${P}${before}function up(a: P): f32 { const f = (h: f32): f32 => { a.k += h; return a.k; }; const g = f; return g(1.); }
+${after}function t(x: f32): f32 { const n: P = { k: x }; return up(n) + n.k; }
+${ENTRY}`,
+        'TS8099',
+        why('up'),
+      );
+  });
 });

@@ -4,6 +4,7 @@ import { isFunctionDeclaration } from 'typescript/ast/is';
 import { getCombinedModifierFlags } from 'typescript/ast/utils';
 import type { FuncDecl } from '../../../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
+import { hostExportedDeclarations } from '../../host-exports.js';
 import { isValueType } from '../captured.js';
 import { functionValueNames } from '../registry.js';
 import { functionValueMembers } from '../state.js';
@@ -19,7 +20,8 @@ export function exportedNames(sourceFile: SourceFile): ReadonlySet<string> {
     sourceFile.statements.flatMap((s) =>
       isFunctionDeclaration(s) &&
       s.name !== undefined &&
-      getCombinedModifierFlags(s as Declaration) & ModifierFlags.Export
+      (hostExportedDeclarations(sourceFile).has(s) ||
+        getCombinedModifierFlags(s as Declaration) & ModifierFlags.Export)
         ? [s.name.text]
         : [],
     ),
