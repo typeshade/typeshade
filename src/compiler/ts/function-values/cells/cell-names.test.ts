@@ -15,10 +15,12 @@ const BUMP = 'const o = { m(): f32 { p.k += 1.; return p.k; } };';
 const program = (source: string): string => `"use typeshade";\n${source}\n${ENTRY}\n`;
 
 const moduleNames = (text: string): string[] => [
-  ...[...text.matchAll(/^(?:var<[^>]*>|const|override|struct|fn) (\w+)/gm)].map((m) => m[1]!),
-  ...[...text.matchAll(/^(?:[A-Za-z]\w*(?:\[\w*\])?) (\w+)(?: = .*;|;|\(.*\) \{)$/gm)].map(
+  ...[...text.matchAll(/^(?:var<[^>]*>|const(?= \w+(?:: .*)? = )|override|struct|fn) (\w+)/gm)].map(
     (m) => m[1]!,
   ),
+  ...[
+    ...text.matchAll(/^(?:const )?(?:[A-Za-z]\w*(?:\[\w*\])?) (\w+)(?: = .*;|;|\(.*\) \{)$/gm),
+  ].map((m) => m[1]!),
 ];
 
 function gives(source: string, want: number): { wgsl: string; glsl: string } {

@@ -106,6 +106,11 @@ function linkCalls(funcs: readonly FuncDecl[], indexed: Indexed): void {
   if (indexed.size > 0) for (const f of funcs) f.body.forEach(walk);
 }
 
+function writeBack(funcs: FuncDecl[], rewritten: readonly FuncDecl[], helpers: FuncDecl[]): void {
+  funcs.forEach((f, i) => Object.assign(f, rewritten[i]));
+  funcs.unshift(...helpers);
+}
+
 class Declarations extends Map<string, StructDecl> {
   override get(name: string): StructDecl | undefined {
     return super.get(name) ?? optionalDeclOf(name);
@@ -158,8 +163,8 @@ export function applyCells(
   });
   const kinds = usedKinds(rewritten);
   if (kinds.length === 0) {
-    linkCalls(rewritten, indexed);
-    funcs.splice(0, funcs.length, ...rewritten);
+    writeBack(funcs, rewritten, []);
+    linkCalls(funcs, indexed);
     return [];
   }
   const { counts, unbounded: open } = allocationCounts(
@@ -180,8 +185,12 @@ export function applyCells(
   if (bytes > CELL_BYTES && first !== undefined)
     diagnostics.push(tooLarge(sourceFile, first, bytes));
   const named = nameCells(rewritten, kinds, [...declared, ...structs.keys()]);
-  linkCalls(named.funcs, indexed);
-  funcs.splice(0, funcs.length, ...named.kinds.map((k) => k.helper), ...named.funcs);
+  writeBack(
+    funcs,
+    named.funcs,
+    named.kinds.map((k) => k.helper),
+  );
+  linkCalls(funcs, indexed);
   for (const { box } of named.kinds)
     if (box !== undefined) collected.push({ decl: box, packing: 'wgsl', spelling: 'interface' });
   return named.kinds.flatMap(({ array, arrayName, topName }) => [
