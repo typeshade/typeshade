@@ -1,3 +1,4 @@
+import { integerCastOf } from '../../../ir/cast-of.js';
 import type { Expr } from '../../../ir/nodes.js';
 import type { ShaderType } from '../../../ir/types.js';
 import { holdsF64 } from '../../fp64-lower/usage.js';
@@ -22,7 +23,6 @@ type ConstantOf = (e: Expr) => number | undefined;
 
 const F32_MANTISSA = 0x7fffff;
 const F16_MANTISSA = 0x3ff;
-const SAME_BITS = new Set(['~', 'i32', 'u32']);
 
 export const holdsInteger = (t: ShaderType): boolean =>
   intElemOf(t) !== undefined || t.kind === 'atomic';
@@ -60,6 +60,6 @@ export function bitsOfCall(e: Call, args: readonly Flow[], lossOf: (reader: stri
     if (e.fn.startsWith('texture') && holdsInteger(type)) return 'none';
     return isDiffType(type) || holdsF64(type) ? stepOf(flow) : inInteger(flow);
   });
-  if (SAME_BITS.has(e.fn)) return given[0]!;
+  if (e.fn === '~' || integerCastOf(e) !== undefined) return given[0]!;
   return mixedBits(whole(given));
 }
