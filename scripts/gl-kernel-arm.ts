@@ -50,9 +50,10 @@ export function scale(xs: array<f32>, out: array<f32>, k: f32): void {
 
 /** Kernels in the shapes the WebGL2 tier runs today: integer and bit arithmetic, a struct and a
  *  vector read, scalar and vector uniforms, a strided loop, two loops in order, a skipped
- *  iteration, and an emulated double inside the loop, in a parameter and in an array read, with
- *  the low word of each in the result, so a call that binds no `_fp64` guard or loses a word
- *  differs. The generated corpus mostly reduces or scatters, which change 0172 adds. */
+ *  iteration, and an emulated double inside the loop, in a parameter, in an array read and in a
+ *  closure that reads both, with the low word of each in the result, so a call that binds no
+ *  `_fp64` guard or loses a word differs. The generated corpus mostly reduces or scatters, which
+ *  change 0172 adds. */
 const MAPS = `"use typeshade";
 class P {
   a: f32;
@@ -116,6 +117,12 @@ export function doubleParam(xs: array<f32>, out: array<f32>, by: f64, at: vec2f6
 export function doubleRead(xs: array<f64>, vs: array<vec3f64>, out: array<f32>): void {
   for (let i = 0; i < xs.length; i++) {
     out[i] = low(xs[i]) + low(vs[i].x) * 32. + low(vs[i].z) * 1024. + f32(vs[i].y);
+  }
+}
+export function doubleClosure(xs: array<f64>, out: array<f32>, by: f64): void {
+  for (let i: u32 = 0; i < xs.length; i++) {
+    const at = (k: u32): f64 => xs[k] + by;
+    out[i] = low(at(i)) + low(at(i / 2)) * 32. + f32(at(i / 3));
   }
 }
 `;
