@@ -1,6 +1,6 @@
 import { checkOrThrow, isCheckCall } from '../check-message.js';
 import { consoleArgs, consoleTableRows, type ConsoleMethod } from '../console.js';
-import type { Expr, FuncDecl, ModuleDecl, ShaderType, Stmt } from '../ir/index.js';
+import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../ir/index.js';
 import type { SourceSpan } from '../ir/span.js';
 import { compoundValue } from '../ir/compound-value.js';
 import { parameterLocalsOf } from '../ir/parameter-locals.js';
@@ -28,9 +28,10 @@ import {
   bitBuiltin,
   cloneValue,
   copiedParams,
-  isAggregateType,
 } from '../cpu-runtime.js';
-import { barrierOutsideDispatch, noHostValue } from '../barrier-error.js';
+import { barrierOutsideDispatch } from '../barrier-error.js';
+import { noHostValue } from '../host-value-error.js';
+import { isPlaceholder } from '../host-spelling.js';
 import { isAtomicIntrinsic, isBarrierIntrinsic } from '../intrinsics.js';
 import { gpuStubCall } from './gpu-stub-call.js';
 import { kernelTree, reductionIdentity, ScatterRun } from '../kernel-tree.js';
@@ -49,6 +50,7 @@ import {
   matrixSlot,
   type Place,
 } from '../cpu-runtime/column-element.js';
+import { bindValue } from '../oracle/bind-value.js';
 export type {
   StepFrame,
   StepEvent,
@@ -79,7 +81,7 @@ export function* evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: StepCtx): St
       return v;
     }
     case 'externref':
-      throw new Error(noHostValue('debug', e.name));
+      throw new Error(noHostValue('debug', 'global', e.name));
     case 'param':
     case 'varref': {
       if (env.has(e.name)) {
@@ -112,6 +114,7 @@ export function* evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: StepCtx): St
       return a ? true : ((yield* evalExpr(e.b, env, ctx)) as boolean);
     }
     case 'call': {
+      if (isPlaceholder(e.fn)) throw new Error(noHostValue('debug', 'function', e.fn));
       if (e.declRef === undefined && isBarrierIntrinsic(e.fn)) {
         if (!ctx.lockstep) throw barrierOutsideDispatch(e.fn);
         return 0;
@@ -401,10 +404,6 @@ function* setLValue(
     return;
   }
   throw new Error(`typeshade/debug: bad assignment target ${target.op}`);
-}
-
-export function bindValue(v: CpuValue, t: ShaderType): CpuValue {
-  return isAggregateType(t) ? cloneValue(v) : v;
 }
 
 export function* execBody(

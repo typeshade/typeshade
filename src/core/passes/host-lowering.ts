@@ -7,8 +7,6 @@ import { sequenceHostCalls } from './host-sequence.js';
 import { sanitizeVariableNames } from './variable-names.js';
 import { validate } from './validate.js';
 
-export { hostNameOf } from '../host-spelling.js';
-
 export function sealHostSymbols(m: ModuleDecl, target: HostTarget | undefined): ModuleDecl {
   if (m.externs?.every((x) => isPlaceholder(x.name)) !== false) return m;
   validate(m);

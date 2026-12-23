@@ -12,8 +12,15 @@ import {
   vec4fT,
   voidT,
   Let,
+  sin as sinOf,
+  type Expr,
   type ModuleDecl,
 } from '../ir/index.js';
+import { compile } from '../../compiler/ts/compile.js';
+import { mapStmt } from './opt/ir-transform.js';
+import { grad } from './grad.js';
+import { semanticDiff } from '../semantic-diff.js';
+import { startDebugSession } from '../../debug/session.js';
 import { callFn } from '../ir/call-fn.js';
 import { emitFragment, emitModule, wgslBackend } from '../backends/wgsl.js';
 import { emitModuleAt } from '../emit.js';
@@ -88,7 +95,13 @@ describe('a host function and a host global', () => {
         ],
         result: 'vec4<f32>',
       },
-      { kind: 'global', name: 'u_gain', wgsl: 'u_gain', glsl: 'u_gain', type: 'f32' },
+      {
+        kind: 'global',
+        name: 'u_gain',
+        wgsl: 'u_gain',
+        glsl: 'u_gain',
+        type: 'f32',
+      },
     ]);
     expect(emitFragment(m, { entryPoints: true }).requires).toEqual(['hostProject', 'u_gain']);
     expect(emitGlslFragment(m, 'vertex', { entryPoints: true }).requires).toEqual([
@@ -100,7 +113,10 @@ describe('a host function and a host global', () => {
   it('lists only what a function uses', () => {
     const idle = externVar('u_idle', f32T);
     const unused = externFn('hostIdle', {}, f32T);
-    const n = module({ funcs: [vs], externs: [project.decl, gain.decl, idle.decl, unused.decl] });
+    const n = module({
+      funcs: [vs],
+      externs: [project.decl, gain.decl, idle.decl, unused.decl],
+    });
     expect(reflect(n).requires.map((r) => r.name)).toEqual(['hostProject', 'u_gain']);
     expect(emitFragment(n, { entryPoints: true }).requires).toEqual(['hostProject', 'u_gain']);
   });
@@ -117,7 +133,10 @@ describe('a host function and a host global', () => {
       stage: 'fragment',
       retAttr: '@location(0)',
     });
-    const withCall = { ...host, body: [{ s: 'call' as const, expr: log().expr }, ...host.body] };
+    const withCall = {
+      ...host,
+      body: [{ s: 'call' as const, expr: log().expr }, ...host.body],
+    };
     const n = module({ funcs: [withCall], externs: [log.decl] });
     expect(reflect(n).requires).toMatchObject([{ result: 'void', params: [] }]);
     expect(emitModule(n)).toContain('hostLog();');
@@ -144,7 +163,9 @@ describe('the spelling of a host symbol', () => {
   });
 
   it('prefers an explicit spelling', () => {
-    const v = externVar('sin', f32T, { spelling: { wgsl: 'u.gain', glsl: 'uGain' } });
+    const v = externVar('sin', f32T, {
+      spelling: { wgsl: 'u.gain', glsl: 'uGain' },
+    });
     const m = fragmentOf('fs', () => vec4(v.node, 0, 0, 1), [v.decl]);
     const [w, g] = texts(m);
     expect(w).toContain('u.gain');
@@ -169,7 +190,9 @@ describe('the spelling of a host symbol', () => {
 
   it('reaches no builtin on the CPU tier', () => {
     const m = calls('sin');
-    expect(() => compileModule(m).fns.fs!()).toThrow(/unknown fn sin/);
+    expect(() => compileModule(m).fns.fs!()).toThrow(
+      /host-provided function 'sin' has no CPU value/,
+    );
     expect(() => compileModuleJs(m).fns.fs!()).toThrow();
     const v = externVar('u_gain', f32T);
     const reads = fragmentOf('fs', () => vec4(v.node, 0, 0, 1), [v.decl]);
@@ -240,7 +263,11 @@ describe('another name of the module that meets a host spelling', () => {
       stage: 'fragment',
       retAttr: '@location(0)',
     });
-    const m = module({ consts: [k.decl], funcs: [helper, fs], externs: [host.decl, other.decl] });
+    const m = module({
+      consts: [k.decl],
+      funcs: [helper, fs],
+      externs: [host.decl, other.decl],
+    });
     const [w, g] = texts(m);
     const unoptimized = emitModuleAt(m, wgslBackend, 'O0');
     expect(unoptimized).toContain('fn ref_1(');
@@ -336,5 +363,152 @@ describe('what a module with a host symbol is refused for', () => {
     );
     const m = module({ funcs: [fs], externs: [host.decl, v.decl] });
     expect(() => emitModule(m)).toThrow(/df64_add.*not supported yet/);
+  });
+});
+
+describe('the example of change 0209, D1', () => {
+  const source = `"use typeshade";
+interface VsOut { pos: builtin<"position">; }
+declare const u_gain: uniform<f32>;
+function hostProject(p: vec2, height: f32): vec4 { return vec4(p, height, 1.); }
+@vertex
+export function vs(p: location<0, vec2>): VsOut {
+  return { pos: hostProject(p * u_gain, 0.) };
+}`;
+
+  it('emits the call where it is written', () => {
+    const m = compile(source).module;
+    const host = m.funcs.find((f) => f.name === 'hostProject')!;
+    const mark = (e: Expr): Expr => {
+      if (e.op === 'varref' && e.name === 'u_gain') return { ...e, op: 'externref' };
+      if (e.op !== 'call' || e.fn !== 'hostProject') return e;
+      const { declRef: _declRef, ...rest } = e;
+      return { ...rest, host: true };
+    };
+    const hosted: ModuleDecl = {
+      ...m,
+      externs: [
+        {
+          kind: 'function',
+          name: host.name,
+          params: host.params,
+          ret: host.ret,
+        },
+        { name: 'u_gain', type: m.bindings[0]!.type },
+      ],
+      bindings: [],
+      funcs: m.funcs
+        .filter((f) => f !== host)
+        .map((f) => ({ ...f, body: f.body.map((s) => mapStmt(s, mark)) })),
+    };
+    expect(emitModule(hosted)).toContain('return VsOut(hostProject((p * u_gain), 0.0));');
+    expect(emitGlslFragment(hosted, 'vertex', { entryPoints: true }).source).toContain(
+      'gl_Position = hostProject((p * u_gain), 0.0);',
+    );
+  });
+});
+
+describe('a local or a parameter that takes the spelling of a host symbol on GLSL', () => {
+  const ref = (name: string): Expr => ({ op: 'varref', type: f32T, name });
+  const q: Expr = { op: 'param', type: f32T, name: 'q' };
+  const add = (a: Expr, b: Expr): Expr => ({ op: 'binop', type: f32T, bop: '+', a, b });
+  const emitted = (externs: ModuleDecl['externs'], read: Expr, local: string): string =>
+    emitGlslFragment(
+      {
+        consts: [],
+        structs: [],
+        bindings: [],
+        ...(externs === undefined ? {} : { externs }),
+        funcs: [
+          {
+            name: 'fs',
+            params: [{ name: 'q', type: f32T, location: 0, attr: '@location(0)' }],
+            ret: f32T,
+            stage: 'fragment',
+            attrs: ['@fragment'],
+            retAttr: '@location(0)',
+            body: [
+              { s: 'var', name: local, type: f32T, init: add(q, q) },
+              { s: 'assign', target: ref(local), expr: add(ref(local), q) },
+              { s: 'return', expr: add(ref(local), read) },
+            ],
+          },
+        ],
+      },
+      'fragment',
+      { entryPoints: true },
+    ).source;
+
+  it.each([
+    ['half', 'half', 'half_'],
+    ['sin', 'sin', 'sin_'],
+    ['main', 'main', 'main_'],
+    ['out', 'out_', 'out_'],
+  ])('%s with a host %s', (local, host, spelled) => {
+    const params = [{ name: 'x', type: f32T }];
+    const call: Expr = { op: 'call', type: f32T, fn: host, args: [q], host: true };
+    const read: Expr = { op: 'externref', type: f32T, name: host };
+    for (const [externs, use, printed] of [
+      [[{ kind: 'function' as const, name: host, params, ret: f32T }], call, `${spelled}(q)`],
+      [[{ name: host, type: f32T }], read, spelled],
+    ] as const) {
+      const text = emitted(externs, use, local);
+      const name = /float (\w+) = \(q \+ q\);/.exec(text)![1];
+      expect(name).not.toBe(spelled);
+      expect(text).toContain(`(${name} + ${printed})`);
+    }
+  });
+});
+
+describe('what reads a module with host symbols', () => {
+  const host = externFn('hostF', {}, f32T);
+  const gain = externVar('u_gain', f32T);
+  const read = fragmentOf('fs', () => vec4(host(), gain.node, 0, 1), [host.decl, gain.decl]);
+
+  it('refuses each CPU tier with one sentence that names the symbol', () => {
+    const only = fragmentOf('fs', () => vec4(host(), 0, 0, 1), [host.decl]);
+    const sentence = /^typeshade\/(cpu|debug): host-provided function 'hostF' has no CPU value$/;
+    expect(() => compileModule(only).fns.fs!()).toThrow(sentence);
+    expect(() => compileModuleJs(only).fns.fs!()).toThrow(sentence);
+    expect(() => startDebugSession(only, 'fs', []).continue()).toThrow(sentence);
+  });
+
+  it('names a host global the same way', () => {
+    const only = fragmentOf('fs', () => vec4(gain.node, 0, 0, 1), [gain.decl]);
+    const sentence = /^typeshade\/(cpu|debug): host-provided global 'u_gain' has no CPU value$/;
+    expect(() => compileModule(only).fns.fs!()).toThrow(sentence);
+    expect(() => compileModuleJs(only).fns.fs!()).toThrow(sentence);
+  });
+
+  it('semanticDiff names the authored symbols', () => {
+    const other = externFn('hostG', {}, f32T);
+    const changed = fragmentOf('fs', () => vec4(other(), gain.node, 0, 1), [other.decl, gain.decl]);
+    const lines = semanticDiff(read, changed).controlFlow.join('\n');
+    expect(lines).toContain('hostF');
+    expect(lines).toContain('hostG');
+    expect(lines).not.toContain('#host');
+  });
+
+  it('keeps every declared symbol in requires when a body holds a raw statement', () => {
+    const idle = externFn('hostIdle', {}, f32T);
+    const n = fragmentOf('fs', () => vec4(0, 0, 0, 1), [host.decl, idle.decl, gain.decl]);
+    const raw: ModuleDecl = {
+      ...n,
+      funcs: n.funcs.map((f) => ({
+        ...f,
+        body: [{ s: 'raw' as const, wgsl: '//', glsl: '//' }, ...f.body],
+      })),
+    };
+    const all = ['hostF', 'hostIdle', 'u_gain'];
+    expect(reflect(raw).requires.map((r) => r.name)).toEqual(all);
+    expect(emitFragment(raw, { entryPoints: true }).requires).toEqual(all);
+    expect(emitGlslFragment(raw, 'fragment', { entryPoints: true }).requires).toEqual(all);
+  });
+
+  it('grad differentiates a function that calls the builtin of a listed name', () => {
+    const sin = externFn('sin', { x: f32T }, f32T);
+    const f = fn('f', { x: f32T }, f32T, ({ x }) => sinOf(x));
+    const n = module({ funcs: [f], externs: [sin.decl] });
+    expect(() => grad(n, 'f', 'x')).not.toThrow();
   });
 });

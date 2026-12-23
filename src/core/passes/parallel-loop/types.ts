@@ -181,6 +181,7 @@ export interface TreeLoop {
 export interface Ctx {
   readonly byName: ReadonlyMap<string, FuncDecl>;
   readonly writes: ReadonlyMap<string, ReadonlySet<string>>;
+  readonly hosts: ReadonlySet<string>;
   readonly moduleNames: ReadonlySet<string>;
   readonly workgroup: ReadonlySet<string>;
 }

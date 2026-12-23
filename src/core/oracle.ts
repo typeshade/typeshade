@@ -4,7 +4,7 @@
 import { checkOrThrow, isCheckCall } from './check-message.js';
 import type { Expr, Stmt, ModuleDecl, StructDecl, ShaderType, FuncDecl } from './ir/index.js';
 import { compoundValue } from './ir/compound-value.js';
-import { validateForCpu, hostNameOf } from './passes/host-lowering.js';
+import { validateForCpu } from './passes/host-lowering.js';
 import { autoVars } from './passes/opt/index.js';
 import { froundF32 } from './passes/precision.js';
 import {
@@ -29,7 +29,6 @@ import {
   cloneValue,
   copiedParams,
   inoutReturn,
-  isAggregateType,
   convertComponent,
   convertComponents,
   elemKindOf,
@@ -43,7 +42,9 @@ import {
   matColumn,
   setMatColumn,
 } from './cpu-runtime.js';
-import { barrierOutsideDispatch, noHostValue } from './barrier-error.js';
+import { barrierOutsideDispatch } from './barrier-error.js';
+import { noHostValue } from './host-value-error.js';
+import { isPlaceholder } from './host-spelling.js';
 import { isAtomicIntrinsic, isBarrierIntrinsic } from './intrinsics.js';
 import { NORMAL, type Signal } from './oracle/signal.js';
 import { fnWrites } from './passes/effects.js';
@@ -59,6 +60,7 @@ import {
   placeAt,
   slotPlace,
 } from './cpu-runtime/located.js';
+import { bindValue } from './oracle/bind-value.js';
 
 // Preserve the historical `typeshade` oracle surface: the value-model
 // types + the builtin/stub name sets moved to cpu-runtime.ts (single authority),
@@ -150,7 +152,7 @@ function evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: Ctx): CpuValue {
     }
     // X-GIS #1713 — see cpu-codegen: no host here, so no value. Throw rather than fabricate.
     case 'externref':
-      throw new Error(noHostValue('cpu', e.name));
+      throw new Error(noHostValue('cpu', 'global', e.name));
     case 'param':
     case 'varref': {
       if (env.has(e.name)) return env.get(e.name) as CpuValue;
@@ -186,6 +188,7 @@ function evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: Ctx): CpuValue {
       return a ? true : (evalExpr(e.b, env, ctx) as boolean);
     }
     case 'call': {
+      if (isPlaceholder(e.fn)) throw new Error(noHostValue('cpu', 'function', e.fn));
       // A barrier waits for the other invocations of the workgroup, and a function called one
       // invocation at a time has none; `dispatch` runs the workgroup in lockstep (#82).
       if (e.declRef === undefined && isBarrierIntrinsic(e.fn)) throw barrierOutsideDispatch(e.fn);
@@ -274,7 +277,7 @@ function evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: Ctx): CpuValue {
       }
       const user = ctx.fns[e.fn];
       if (user) return storeBack(e, user(...args), env, ctx, places);
-      throw new Error(`typeshade/cpu: unknown fn ${hostNameOf(e.fn)}`);
+      throw new Error(`typeshade/cpu: unknown fn ${e.fn}`);
     }
     case 'member': {
       return fieldOf(reach(e.base, env, ctx), e.field).value;
@@ -459,20 +462,6 @@ function setLValue(target: Expr, value: CpuValue, env: Map<string, CpuValue>, ct
 
 // Why: one flat env per call matches WGSL block scoping only while a binding is reached through
 // the Node b.let()/b.var()/forRange returns; a read of a binding by name would diverge from it.
-/** A value about to be STORED under a name — bound to a `let`/`var`, or assigned to an
- *  existing one: copied when it is an aggregate, so the store has the value semantics both
- *  GPU targets give it. A freshly built value would not need the copy, but telling those
- *  apart statically is the kind of special case that drifts from the generator; both backends
- *  apply the one rule.
- *
- *  The binding half alone was not enough. `w = v` assigns without binding, so it stored the
- *  same array under the second name and a later `w.x = 100.` reached through to `v` — the CPU
- *  said 100 where both GPU targets say 3. The rule belongs at every store, not at declaration
- *  sites only. */
-function bindValue(v: CpuValue, t: ShaderType): CpuValue {
-  return isAggregateType(t) ? cloneValue(v) : v;
-}
-
 /** A kernel function's reduction loop (Rule 7.2): each iteration combines into the variable
  *  from the identity, what it holds after the iteration is collected, and after the loop the
  *  variable is combined with the collection folded in the tree order (`kernel-tree.ts`). The

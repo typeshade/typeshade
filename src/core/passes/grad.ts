@@ -2,6 +2,7 @@ import type { Expr, FuncDecl, ModuleDecl } from '../ir/nodes.js';
 import { plainParam } from './grad/plain-param.js';
 import { gradReverse } from './grad-reverse.js';
 import { hostWrites, reachesHost } from './effects.js';
+import { isolateHostSymbols } from './host-symbols.js';
 import { refuse, shown } from './grad/refusal.js';
 import { isDiffType } from './grad/tangent-types.js';
 import { GradContext } from './grad/tangent-transform.js';
@@ -107,7 +108,7 @@ export function grad(
   wrt: string | readonly string[],
   opts?: GradOptions,
 ): GradResult {
-  const writes = hostWrites(m);
+  const writes = hostWrites(isolateHostSymbols(m));
   if (reachesHost(fn, writes))
     throw refuse(
       `"${fn}" reaches a function that the host's shader text supplies; grad does not differentiate it, which is not supported yet`,

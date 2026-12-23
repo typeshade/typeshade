@@ -436,7 +436,8 @@ A symbol listed in `externs` is a _host symbol_:
 
 - **Name.** The name is the contract with the host. `spelling` wins. Where the target reserves or
   predeclares the name, such as `ref` in WGSL, `smooth` in GLSL or `sin` in either, the emit
-  writes it with `_` after it. Every other name of the module gives way, a mangled name too.
+  writes it with `_` after it. Locals, temporaries, parameters, fields, varyings and mangled names
+  give way to that spelling.
 - **Refused.** Two host symbols with one spelling, a declaration of the module under the same
   name, a name whose shape a target cannot spell, and a name that the writer or a helper library
   of the module already uses.
@@ -446,7 +447,14 @@ A symbol listed in `externs` is a _host symbol_:
   emitted names of those that the text uses.
 - **Call.** A call of a listed function reaches the host's function, also where the name is a
   builtin's, such as `saturate` in GLSL.
-- **CPU.** The CPU tier has no implementation of a host symbol and throws.
+- **CPU.** The CPU tier and the debugger have no implementation of a host symbol and throw an
+  error that names it.
+- **Order.** A call of a listed function runs where it is written, as often as it is written. A
+  function that reaches one and holds a raw statement is refused as not supported yet. Where a
+  body holds a raw statement, `requires` lists every declared symbol, since the raw text can use
+  any of them.
+- **Plugins.** `EmitPlugin.transformIR` sees a host symbol under an internal name that begins
+  with `#`, not under the name of its declaration. Do not match or change that name.
 
 ```ts
 import { fn, module, hostBlock, mat4x4fT, vec2fT, vec4, vec4fT } from 'typeshade/core/ir'

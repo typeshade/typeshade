@@ -69,7 +69,7 @@ runs:
       run: |
         move=none
         report="$RUNNER_TEMP/move-purity.json"
-        if node --experimental-transform-types --disable-warning=ExperimentalWarning --import ./scripts/node/register.mjs scripts/move-purity.ts --base "origin/$BASE" --require --title "$TITLE" --json > "$report" 2> "$RUNNER_TEMP/move-purity.err"; then
+        if node --import ./scripts/node/register.mjs scripts/move-purity.ts --base "origin/$BASE" --require --title "$TITLE" --json > "$report" 2> "$RUNNER_TEMP/move-purity.err"; then
           kind=$(jq -r 'if .pure == true then (.declared // "") else "" end' "$report" 2>/dev/null || true)
           case "$kind" in
             comments | pure) move=$kind ;;

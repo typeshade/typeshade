@@ -10,7 +10,7 @@ which is what the changelog, filing one entry per commit SUBJECT, cannot show (X
 This is not a version. A mirror consumer pins a SHA (X-GIS #1681), and `git diff` over two SHAs
 of this file is the exact list of what changed for them.
 
-## `.` — 288 exports
+## `.` — 287 exports
 
 ```
 accuracyOf
@@ -188,7 +188,6 @@ ModuleDecl
 ModuleParts
 ModuleVarDecl
 NodeLike
-noHostValue
 NonComposite
 OptLevel
 ORACLE_BUILTIN_NAMES
@@ -980,7 +979,7 @@ uniform
 xorshift32
 ```
 
-## Shapes — 754 definitions
+## Shapes — 753 definitions
 
 ```
 src/algorithms/index.ts#abs  const  { (out: Float32Array, x: Float32Array): Promise<void>; (out: Buffer<f32>, x: Buffer<f32> | Float32Array): void; (out: Buffer<f32> | Float32Array, x: Buffer<f32> | Float32Array): Promise<void>; }
@@ -1076,7 +1075,6 @@ src/core/backends/wgsl/spelling.ts#f32Lit  function  (v: number) => string
 src/core/backends/wgsl/spelling.ts#intLit  function  (v: number, scalar: "i32" | "u32") => string
 src/core/backends/wgsl/spelling.ts#wgslType  function  (t: ShaderType) => string
 src/core/barrier-error.ts#barrierOutsideDispatch  const  (fn: string) => Error
-src/core/barrier-error.ts#noHostValue  const  (tier: "cpu" | "debug", name: string) => string
 src/core/build-info.ts#TypeShadeBuildInfo  interface  { revision: string; version: string }
 src/core/build-info.ts#buildInfo  const  TypeShadeBuildInfo
 src/core/compute/runner.ts#createComputeRunner  function  (m: ModuleDecl, opts?: ComputeRunnerOptions) => Promise<ComputeRunner>
@@ -1490,7 +1488,7 @@ src/core/passes/opt/optimize.ts#optimize  function  (m: ModuleDecl, passes?: rea
 src/core/passes/rename-varrefs.ts#renameVarrefsInFunc  function  (f: FuncDecl, rename: (name: string) => string) => FuncDecl
 src/core/passes/rename-varrefs.ts#rewriteExprsInFunc  function  (f: FuncDecl, rewrite: (e: Expr) => Expr) => FuncDecl
 src/core/passes/required-caps.ts#assertCaps  function  (backend: Backend, m: ModuleDecl) => void
-src/core/passes/required-caps.ts#requiredCaps  function  (authored: ModuleDecl) => Capability[]
+src/core/passes/required-caps.ts#requiredCaps  function  (m: ModuleDecl) => Capability[]
 src/core/passes/single-exit.ts#checkSingleExit  function  (f: FuncDecl) => string[]
 src/core/passes/stage-bindings.ts#EntryReach  interface  { bindings: Set<string>; fns: Set<string>; refs: RefSet }
 src/core/passes/stage-bindings.ts#reachFrom  function  (m: ModuleDecl, entries: readonly FuncDecl[]) => EntryReach

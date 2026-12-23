@@ -20,7 +20,7 @@ import type {
 } from './types.js';
 import { join, UNKNOWN, rank, joinKnown, degrade, sameEnv, mergeEnv } from './lattice.js';
 import { classify } from './classify.js';
-import { hostNames } from '../../ir/host-functions.js';
+import { hostNames, isHostCall } from '../../ir/host-functions.js';
 import { targetIndices, rootVarref, bind } from './places.js';
 import { joinExit, afterLoop, writesIn, pickedBySelect } from './flow.js';
 
@@ -93,7 +93,7 @@ export function walkFunction(
       { at, why, via },
       x.args.map((a) => classify(cx, flow.env, a)),
     );
-    if (x.declRef !== undefined || (x.host === true && hostNames(cx.m).has(x.fn))) return;
+    if (x.declRef !== undefined || isHostCall(x, hostNames(cx.m))) return;
     if (DERIVATIVE_INTRINSICS.has(x.fn)) {
       if (at === 'non-uniform') {
         found.push({

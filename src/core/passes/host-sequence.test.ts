@@ -17,7 +17,12 @@ function hosted(source: string, ...names: readonly string[]): ModuleDecl {
   const m = r.module;
   const externs: ExternDecl[] = m.funcs
     .filter((f) => names.includes(f.name))
-    .map((f) => ({ kind: 'function', name: f.name, params: f.params, ret: f.ret }));
+    .map((f) => ({
+      kind: 'function',
+      name: f.name,
+      params: f.params,
+      ret: f.ret,
+    }));
   const globals = m.bindings.filter((b) => b.name.startsWith('ext_'));
   externs.push(...globals.map((b) => ({ name: b.name, type: b.type })));
   const isGlobal = new Set(globals.map((b) => b.name));
@@ -45,8 +50,16 @@ const F: ShaderType = f32T;
 const I: ShaderType = i32T;
 const B: ShaderType = { kind: 'scalar', scalar: 'bool' };
 
-const num = (value: number, type: ShaderType = F): Expr => ({ op: 'lit', type, value });
-const ref = (name: string, type: ShaderType = F): Expr => ({ op: 'varref', type, name });
+const num = (value: number, type: ShaderType = F): Expr => ({
+  op: 'lit',
+  type,
+  value,
+});
+const ref = (name: string, type: ShaderType = F): Expr => ({
+  op: 'varref',
+  type,
+  name,
+});
 const host = (name: string, args: Expr[] = [], type: ShaderType = F): Expr => ({
   op: 'call',
   type,
@@ -54,8 +67,20 @@ const host = (name: string, args: Expr[] = [], type: ShaderType = F): Expr => ({
   args,
   host: true,
 });
-const add = (a: Expr, b: Expr): Expr => ({ op: 'binop', type: a.type, bop: '+', a, b });
-const less = (a: Expr, b: Expr): Expr => ({ op: 'compare', type: B, cop: '<', a, b });
+const add = (a: Expr, b: Expr): Expr => ({
+  op: 'binop',
+  type: a.type,
+  bop: '+',
+  a,
+  b,
+});
+const less = (a: Expr, b: Expr): Expr => ({
+  op: 'compare',
+  type: B,
+  cop: '<',
+  a,
+  b,
+});
 const ret = (expr: Expr): Stmt => ({ s: 'return', expr });
 
 function moduleOf(
@@ -133,7 +158,9 @@ describe('a conditional operand runs only when it is taken', () => {
         a: less(ref('q'), num(0)),
         b: host('hostB', [], B),
       };
-      const m = moduleOf([ret(taken(cond, num(1), num(2)))], ['hostB'], [], { hostB: B });
+      const m = moduleOf([ret(taken(cond, num(1), num(2)))], ['hostB'], [], {
+        hostB: B,
+      });
       both(m, (t) => expect(t).toMatch(/if \([^\n]*\{\n\s*_hs\d = hostB\(\);/));
     }
   });
@@ -163,7 +190,13 @@ describe('a hoist moves no later call ahead of an earlier one', () => {
     ret: F,
     body: [ret(add(ref('x'), ref('x')))],
   };
-  const call = (x: Expr): Expr => ({ op: 'call', type: F, fn: 'twice', args: [x], declRef: twice });
+  const call = (x: Expr): Expr => ({
+    op: 'call',
+    type: F,
+    fn: 'twice',
+    args: [x],
+    declRef: twice,
+  });
 
   it('through a match hoist and a costly select', () => {
     const match: Expr = {
@@ -190,8 +223,19 @@ describe('a hoist moves no later call ahead of an earlier one', () => {
 
   it('through a host global, a module call that reads it and a later call', () => {
     const gain: Expr = { op: 'externref', type: F, name: 'u_gain' };
-    const reads: FuncDecl = { name: 'gain', params: [], ret: F, body: [ret(gain)] };
-    const readsCall: Expr = { op: 'call', type: F, fn: 'gain', args: [], declRef: reads };
+    const reads: FuncDecl = {
+      name: 'gain',
+      params: [],
+      ret: F,
+      body: [ret(gain)],
+    };
+    const readsCall: Expr = {
+      op: 'call',
+      type: F,
+      fn: 'gain',
+      args: [],
+      declRef: reads,
+    };
     const m = moduleOf([ret(add(add(gain, readsCall), host('hostA')))], ['hostA'], [reads]);
     both(m, (t) => {
       const body = t.slice(t.indexOf('main(') >= 0 ? t.indexOf('main(') : t.indexOf('fn fs'));
@@ -207,7 +251,10 @@ describe('a hoist moves no later call ahead of an earlier one', () => {
           s: 'if',
           arms: [
             { cond: less(ref('q'), num(0)), body: [ret(num(1))] },
-            { cond: less(add(host('hostA'), host('hostB')), num(0)), body: [ret(num(2))] },
+            {
+              cond: less(add(host('hostA'), host('hostB')), num(0)),
+              body: [ret(num(2))],
+            },
           ],
           elseBody: [ret(num(3))],
         },
@@ -219,7 +266,13 @@ describe('a hoist moves no later call ahead of an earlier one', () => {
 });
 
 describe('an operand a writer repeats holds no call', () => {
-  const rem = (a: Expr, b: Expr): Expr => ({ op: 'binop', type: a.type, bop: '%', a, b });
+  const rem = (a: Expr, b: Expr): Expr => ({
+    op: 'binop',
+    type: a.type,
+    bop: '%',
+    a,
+    b,
+  });
 
   it.each([
     ['%', rem(host('hostA'), num(2)), 1],
@@ -240,7 +293,12 @@ describe('an operand a writer repeats holds no call', () => {
 
   it('%= of a host call, and /= at an index a host call names', () => {
     const list: ShaderType = { kind: 'array', elem: I, size: 2 };
-    const at: Expr = { op: 'index', type: I, base: ref('v', list), idx: host('hostI', [], I) };
+    const at: Expr = {
+      op: 'index',
+      type: I,
+      base: ref('v', list),
+      idx: host('hostI', [], I),
+    };
     const m = moduleOf(
       [
         { s: 'var', name: 'a', type: F, init: ref('q') },
@@ -302,7 +360,13 @@ describe('a value that is assigned into', () => {
 describe('a host function handle that the module does not list', () => {
   it('is read as the builtin of its name, as before', () => {
     const two = num(-2);
-    const call: Expr = { op: 'call', type: F, fn: 'abs', args: [two], host: true };
+    const call: Expr = {
+      op: 'call',
+      type: F,
+      fn: 'abs',
+      args: [two],
+      host: true,
+    };
     expect(constValue(call, { consts: new Map(), round: Math.fround })).toEqual([2]);
   });
 });
@@ -314,7 +378,14 @@ describe('the passes of a compute entry', () => {
     consts: [],
     structs: [],
     bindings: [
-      { group: 0, binding: 0, name: 'n', space: 'storage', access: 'read_write', type: counter },
+      {
+        group: 0,
+        binding: 0,
+        name: 'n',
+        space: 'storage',
+        access: 'read_write',
+        type: counter,
+      },
     ],
     externs: [{ kind: 'function', name, params: [], ret: u32 }],
     funcs: [
@@ -375,5 +446,200 @@ export function render(out: array<f32>) {
     expect(lowerKernel(f, m, proveKernels(m)[0]!)).toMatchObject({
       noGpu: expect.stringContaining('ext_gain'),
     });
+  });
+});
+
+const bumps = (name: string, body: readonly Stmt[]): FuncDecl => ({
+  name,
+  params: [{ name: 'x', type: F }],
+  ret: F,
+  body: [...body, ret(num(1))],
+});
+const writer = bumps('bump', [{ s: 'assignOp', bop: '+', target: ref('g'), expr: num(1) }]);
+const killer = bumps('kill', [
+  {
+    s: 'if',
+    arms: [{ cond: less(ref('q'), num(0)), body: [{ s: 'discard' }] }],
+  },
+]);
+const call = (f: FuncDecl): Expr => ({
+  op: 'call',
+  type: F,
+  fn: f.name,
+  args: [ref('q')],
+  declRef: f,
+});
+const withState = (m: ModuleDecl): ModuleDecl => ({
+  ...m,
+  vars: [{ name: 'g', type: F, space: 'private' }],
+});
+
+describe('an arm with an effect and no host call, before a host call', () => {
+  const cond = less(ref('q'), num(0));
+  const arms: [string, FuncDecl, Expr][] = [
+    [
+      'select that writes',
+      writer,
+      { op: 'select', type: F, cond, ifTrue: call(writer), ifFalse: num(0) },
+    ],
+    [
+      'select that discards',
+      killer,
+      { op: 'select', type: F, cond, ifTrue: num(0), ifFalse: call(killer) },
+    ],
+    [
+      'match that discards',
+      killer,
+      {
+        op: 'matchExpr',
+        type: F,
+        scrutinee: num(1, I),
+        cases: [[1, call(killer)]],
+        default: num(0),
+      },
+    ],
+  ];
+
+  it.each(arms)('is a branch: %s', (_name, helper, e) => {
+    const m = withState(moduleOf([ret(add(e, host('hostA')))], ['hostA'], [helper]));
+    both(m, (t) => {
+      const body = t.slice(t.indexOf('hostA()') - 200);
+      expect(body).toMatch(new RegExp(`(\\{|case 1[^\\n]*)\\n\\s*_hs\\d = ${helper.name}\\(`));
+      expect(t.indexOf(`${helper.name}(q)`)).toBeLessThan(t.indexOf('hostA()'));
+    });
+  });
+
+  it('is a branch: the right side of &&', () => {
+    const b: Expr = {
+      op: 'logical',
+      type: B,
+      lop: '&&',
+      a: cond,
+      b: less(call(writer), num(2)),
+    };
+    const m = withState(
+      moduleOf([{ s: 'let', name: 'z', expr: b }, ret(host('hostA'))], ['hostA'], [writer]),
+    );
+    both(withState(moduleOf([ret(add(host('hostA'), num(0)))], ['hostA'])), (t) =>
+      expect(t).toContain('hostA()'),
+    );
+    both(m, (t) => expect(t.indexOf('bump(q)')).toBeLessThan(t.indexOf('hostA()')));
+    const inOne = withState(
+      moduleOf(
+        [
+          ret({
+            op: 'select',
+            type: F,
+            cond: b,
+            ifTrue: num(1),
+            ifFalse: host('hostA'),
+          }),
+        ],
+        ['hostA'],
+        [writer],
+      ),
+    );
+    both(inOne, (t) => expect(t).toMatch(/if \([^\n]*\{\n\s*_hs\d = \(?bump\(q\)/));
+  });
+});
+
+describe('a compound assignment to shared state', () => {
+  const helper = bumps('bumpH', [
+    { s: 'assignOp', bop: '+', target: ref('g'), expr: host('hostA') },
+  ]);
+
+  it('reads the old value before the call that writes it', () => {
+    const m = withState(
+      moduleOf(
+        [{ s: 'assignOp', bop: '+', target: ref('g'), expr: call(helper) }, ret(ref('g'))],
+        ['hostA'],
+        [helper],
+      ),
+    );
+    both(m, (t) => expect(t).toMatch(/(_hs\d) = g;\n\s*g = \(\1 \+ bumpH\(q\)\);/));
+  });
+});
+
+describe('a later else-if condition that reads what a host call can write', () => {
+  const gain: Expr = { op: 'externref', type: F, name: 'u_gain' };
+  const reader: FuncDecl = {
+    name: 'peek',
+    params: [{ name: 'x', type: F }],
+    ret: F,
+    body: [ret(gain)],
+  };
+  const reads: [string, Expr, FuncDecl[]][] = [
+    [
+      'a match',
+      {
+        op: 'matchExpr',
+        type: F,
+        scrutinee: num(0, I),
+        cases: [[0, gain]],
+        default: num(2),
+      },
+      [],
+    ],
+    [
+      'a helper in a match',
+      {
+        op: 'matchExpr',
+        type: F,
+        scrutinee: num(0, I),
+        cases: [[0, call(reader)]],
+        default: num(2),
+      },
+      [reader],
+    ],
+  ];
+
+  it.each(reads)('is evaluated after the earlier condition: %s', (_name, e, helpers) => {
+    const chain: Stmt = {
+      s: 'if',
+      arms: [
+        { cond: host('hostB', [], B), body: [ret(num(1))] },
+        { cond: less(e, ref('q')), body: [ret(num(2))] },
+      ],
+    };
+    const m = moduleOf([chain, ret(num(3))], ['hostB'], helpers, { hostB: B });
+    both(m, (t) => expect(t.indexOf('switch')).toBeGreaterThan(t.indexOf('hostB()')));
+  });
+});
+
+describe('a raw statement in a function that reaches a host function', () => {
+  it('is refused', () => {
+    const m = moduleOf([{ s: 'raw', wgsl: '//', glsl: '//' }, ret(host('hostA'))], ['hostA']);
+    for (const emit of [emitModule, (x: ModuleDecl) => emitGlslFragment(x, 'fragment')])
+      expect(() => emit(m)).toThrow(/raw statement.*not supported yet/);
+  });
+});
+
+describe('a host call that is the only effect of its statement', () => {
+  const gain: Expr = { op: 'externref', type: F, name: 'u_gain' };
+  const scaled: Expr = { op: 'binop', type: F, bop: '*', a: ref('q'), b: gain };
+  const project = (e: Expr): ModuleDecl => moduleOf([ret(e)], ['hostA', 'hostP']);
+
+  it('stays in place, with the reads of its arguments', () => {
+    both(project(add(ref('q'), host('hostP', [scaled]))), (t) => {
+      expect(t).toContain('(q + hostP((q * u_gain)))');
+      expect(t).not.toContain('_hs');
+    });
+  });
+
+  it('is bound when a sibling after it reads state', () => {
+    both(project(add(host('hostP', [scaled]), gain)), (t) => expect(t).toMatch(/_hs\d = hostP\(/));
+  });
+
+  it('is not moved by the check of a constant expression', () => {
+    const one = num(1);
+    const m = moduleOf(
+      [
+        { s: 'call', expr: host('hostA') },
+        { s: 'let', name: 'x', expr: add(host('hostP', [num(2)]), one) },
+        ret(ref('x')),
+      ],
+      ['hostA', 'hostP'],
+    );
+    both(m, (t) => expect(order(t)).toEqual(['hostA', 'hostP']));
   });
 });

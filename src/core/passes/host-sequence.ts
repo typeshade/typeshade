@@ -2,32 +2,30 @@ import type { Expr, FuncDecl, ModuleDecl, ShaderType, Stmt } from '../ir/index.j
 import { eachExpr, eachStmtExpr, mapChildren } from '../ir/visit.js';
 import { UnsupportedFeatureError } from '../backend.js';
 import { callArgAccess } from './access.js';
+import { callWrites, fnReads, hostCallCount, hostWrites, reachesHost } from './effects.js';
 import {
-  callWrites,
-  EFFECTFUL_INTRINSICS,
-  fnReads,
-  hostCallCount,
-  hostWrites,
-  reachesHost,
-  type FnReads,
-  type FnWrites,
-} from './effects.js';
+  acts,
+  directHostCall,
+  discardingFns,
+  hasEffect,
+  keepsOperands,
+  readsAny,
+  type Order,
+} from './host-sequence/order.js';
 import { externVarsOf } from '../ir/host-functions.js';
 import { freshTemp, namesVisibleIn, tempCounter, type TempCounter } from './fresh-names.js';
 import { bodyHasRaw } from './opt/dce.js';
 
-interface Cx {
+interface Cx extends Order {
   readonly m: ModuleDecl;
-  readonly writes: FnWrites;
-  readonly reads: FnReads;
-  readonly discarding: ReadonlySet<string>;
-  readonly shared: ReadonlySet<string>;
+  readonly externVars: ReadonlySet<string>;
   readonly names: TempCounter;
 }
 
 interface Statement {
   readonly out: Stmt[];
   readonly written: ReadonlySet<string>;
+  direct?: Expr | undefined;
   left: number;
 }
 
@@ -58,51 +56,6 @@ function exprsOfStmt(s: Stmt): Expr[] {
 
 const hostsIn = (cx: Cx, es: readonly Expr[]): number =>
   es.reduce((n, e) => n + hostCallCount(e, cx.writes), 0);
-
-function orderMatters(cx: Cx, st: Statement, fn: string): boolean {
-  if (EFFECTFUL_INTRINSICS.has(fn) || cx.discarding.has(fn)) return true;
-  if ((cx.writes.get(fn)?.size ?? 0) > 0) return true;
-  return [...(cx.reads.get(fn) ?? [])].some((n) => cx.shared.has(n) || st.written.has(n));
-}
-
-function discardingFns(m: ModuleDecl): ReadonlySet<string> {
-  const out = new Set<string>();
-  const holds = (s: Stmt): boolean => {
-    let found = s.s === 'discard' || s.s === 'raw';
-    eachStmtExpr(
-      s,
-      (e) =>
-        eachExpr(e, (x) => {
-          if (x.op === 'call' && out.has(x.fn)) found = true;
-        }),
-      (inner) => {
-        found = holds(inner) || found;
-      },
-    );
-    return found;
-  };
-  let grew = true;
-  while (grew) {
-    grew = false;
-    for (const f of m.funcs)
-      if (!out.has(f.name) && f.body.some(holds)) {
-        out.add(f.name);
-        grew = true;
-      }
-  }
-  return out;
-}
-
-function hasEffect(cx: Cx, st: Statement, e: Expr): boolean {
-  let found = false;
-  eachExpr(e, (x) => {
-    if (x.op === 'externref') found = true;
-    else if (x.op === 'call') found ||= orderMatters(cx, st, x.fn);
-    else if (x.op === 'varref' || x.op === 'param')
-      found ||= cx.shared.has(x.name) || st.written.has(x.name);
-  });
-  return found;
-}
 
 function bind(cx: Cx, st: Statement, value: Expr): Expr {
   const name = freshTemp('_hs', cx.names);
@@ -138,7 +91,7 @@ function choose(
 }
 
 function conditional(cx: Cx, st: Statement, e: Expr): Expr | undefined {
-  if (e.op === 'logical' && hostsIn(cx, [e.b]) > 0) {
+  if (e.op === 'logical' && (hostsIn(cx, [e.b]) > 0 || acts(cx, e.b))) {
     const a = value(cx, st, e.a, false);
     st.left -= hostsIn(cx, [e.b]);
     return choose(cx, st, e.type, a, (slot, assign) => ({
@@ -161,7 +114,8 @@ function conditional(cx: Cx, st: Statement, e: Expr): Expr | undefined {
     }));
   }
   if (e.op === 'select' && e.cond.type.kind === 'scalar') {
-    if (hostsIn(cx, [e.ifTrue, e.ifFalse]) === 0) return undefined;
+    if (hostsIn(cx, [e.ifTrue, e.ifFalse]) === 0 && !acts(cx, e.ifTrue) && !acts(cx, e.ifFalse))
+      return undefined;
     const cond = value(cx, st, e.cond, false);
     st.left -= hostsIn(cx, [e.ifTrue, e.ifFalse]);
     return choose(cx, st, e.type, undefined, (_slot, assign) => ({
@@ -172,7 +126,7 @@ function conditional(cx: Cx, st: Statement, e: Expr): Expr | undefined {
   }
   if (e.op === 'matchExpr') {
     const arms = [...e.cases.map(([, v]) => v), e.default];
-    if (hostsIn(cx, arms) === 0) return undefined;
+    if (hostsIn(cx, arms) === 0 && !arms.some((a) => acts(cx, a))) return undefined;
     const on = value(cx, st, e.scrutinee, false);
     st.left -= hostsIn(cx, arms);
     const kind = on.type.kind === 'scalar' ? on.type.scalar : undefined;
@@ -192,6 +146,10 @@ function conditional(cx: Cx, st: Statement, e: Expr): Expr | undefined {
 
 function value(cx: Cx, st: Statement, e: Expr, root: boolean): Expr {
   if (st.left === 0) return e;
+  if (e === st.direct) {
+    st.left -= 1;
+    return e;
+  }
   const chosen = conditional(cx, st, e);
   if (chosen !== undefined) return chosen;
   let out: Expr;
@@ -225,7 +183,7 @@ function value(cx: Cx, st: Statement, e: Expr, root: boolean): Expr {
     out.op === 'select' ||
     out.op === 'logical' ||
     out.op === 'matchExpr';
-  return !root && st.left > 0 && reads && holdsValue(out.type) && hasEffect(cx, st, out)
+  return !root && st.left > 0 && reads && holdsValue(out.type) && hasEffect(cx, st.written, out)
     ? bind(cx, st, out)
     : out;
 }
@@ -242,6 +200,14 @@ function header(cx: Cx, st: Statement, s: Stmt): Stmt {
       if (base.op !== 'varref' && base.op !== 'param' && hostsIn(cx, [base]) > 0)
         notSupported("Assigning into the result of a host function's call");
       const target = place(cx, st, s.target);
+      if (s.s === 'assignOp' && !keepsOperands(s.bop, target.type)) st.direct = undefined;
+      const own = base.op === 'varref' || base.op === 'param' ? base.name : undefined;
+      const moves = own !== undefined && (st.written.has(own) || cx.shared.has(own));
+      if (s.s === 'assignOp' && st.left > 0 && moves) {
+        const a = bind(cx, st, target);
+        const b = value(cx, st, s.expr, false);
+        return { s: 'assign', target, expr: { op: 'binop', type: target.type, bop: s.bop, a, b } };
+      }
       return { ...s, target, expr: value(cx, st, s.expr, s.s === 'assign') };
     }
     case 'call':
@@ -261,11 +227,20 @@ function open(cx: Cx, es: readonly Expr[]): Statement {
     eachExpr(e, (x) => {
       if (x.op === 'call') for (const n of callWrites(x, cx.writes)) written.add(n);
     });
-  return { out: [], written, left: hostsIn(cx, es) };
+  const left = hostsIn(cx, es);
+  const st: Statement = { out: [], written, left };
+  if (left === 1) st.direct = es.map((e) => directHostCall(cx, written, e)).find(Boolean);
+  return st;
 }
 
 function ifChain(cx: Cx, s: Stmt & { s: 'if' }): Stmt[] {
-  const later = s.arms.findIndex((a, i) => i > 0 && hostsIn(cx, [a.cond]) > 0);
+  const later = s.arms.findIndex(
+    (a, i) =>
+      i > 0 &&
+      (hostsIn(cx, [a.cond]) > 0 ||
+        (s.arms.slice(0, i).some((b) => hostsIn(cx, [b.cond]) > 0) &&
+          (acts(cx, a.cond) || readsAny(cx, a.cond, cx.externVars)))),
+  );
   if (later > 0) {
     const rest = ifChain(cx, { ...s, arms: s.arms.slice(later) });
     return ifChain(cx, { ...s, arms: s.arms.slice(0, later), elseBody: rest });
@@ -313,16 +288,20 @@ export function sequenceHostCalls(m: ModuleDecl): ModuleDecl {
   if (writes === undefined) return m;
   const reads = fnReads(m);
   const discarding = discardingFns(m);
+  const externVars = new Set(externVarsOf(m).map((v) => v.name));
   const shared = new Set<string>([
-    ...externVarsOf(m).map((v) => v.name),
+    ...externVars,
     ...(m.vars ?? []).map((v) => v.name),
     ...m.bindings.filter((b) => b.access === 'read_write').map((b) => b.name),
   ]);
   const funcs = m.funcs.map((f): FuncDecl => {
-    if (bodyHasRaw(f.body) || !reachesHost(f.name, writes)) return f;
+    if (!reachesHost(f.name, writes)) return f;
+    if (bodyHasRaw(f.body))
+      notSupported("A raw statement in a function that reaches a host function's call");
     const taken = namesVisibleIn(m, f);
     const cx: Cx = {
       m,
+      externVars,
       writes,
       reads,
       discarding,

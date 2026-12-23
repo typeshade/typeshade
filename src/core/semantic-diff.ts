@@ -10,6 +10,7 @@
 // has an owner (examples/emit-goldens.test.ts).
 
 import { isolateHostSymbols } from './passes/host-symbols.js';
+import { authoredOf } from './host-spelling.js';
 import { resolvedLines } from './semantic-diff/resolved-lines.js';
 import { typeKey, type ShaderType } from './ir/types.js';
 import {
@@ -23,6 +24,7 @@ import {
 import { eachStmtExpr } from './ir/visit.js';
 import { reflect } from './reflect.js';
 import type { EmitPlugin } from './emit.js';
+import { declaredNames } from './semantic-diff/declared-names.js';
 
 /** An axis of difference {@link semanticDiff} can be told to disregard.
  *
@@ -121,24 +123,6 @@ const EMPTY_CANON: Canon = {
   consts: new Map(),
   locals: new Map(),
 };
-
-/** Names DECLARED by a body — the `let`/`var` binding sites, in source order.
- *  Mirrors mangle's own collector; a Set so a shadowed spelling counts once. */
-function declaredNames(body: readonly Stmt[], acc: Set<string>): void {
-  for (const s of body) {
-    if (s.s === 'let' || s.s === 'var') acc.add(s.name);
-    else if (s.s === 'if') {
-      for (const a of s.arms) declaredNames(a.body, acc);
-      if (s.elseBody) declaredNames(s.elseBody, acc);
-    } else if (s.s === 'for') {
-      declaredNames([s.init], acc);
-      declaredNames(s.body, acc);
-    } else if (s.s === 'switch') {
-      for (const c of s.cases) declaredNames(c.body, acc);
-      if (s.defaultBody) declaredNames(s.defaultBody, acc);
-    }
-  }
-}
 
 function buildCanon(m: ModuleDecl): Canon {
   const bindingStructs = new Set<string>();
@@ -317,7 +301,7 @@ function exprSig(e: Expr, c: Canon, locals: ReadonlyMap<string, string>): string
     // X-GIS #1713 — a host-provided global's name is ABI (the host's prelude spells it), so it is
     // compared even under `ignore: ['names']`, same as an override.
     case 'externref':
-      return `(extern ${e.name}:${t})`;
+      return `(extern ${authoredOf(e.name)}:${t})`;
     case 'param':
     case 'varref':
       return `(${e.op} ${locals.get(e.name) ?? e.name}:${t})`;
@@ -328,7 +312,7 @@ function exprSig(e: Expr, c: Canon, locals: ReadonlyMap<string, string>): string
     case 'logical':
       return `(${e.lop}:${t} ${kids()})`;
     case 'call':
-      return `(call ${c.fns.get(e.fn) ?? e.fn}:${t} ${kids()})`;
+      return `(call ${c.fns.get(e.fn) ?? authoredOf(e.fn)}:${t} ${kids()})`;
     case 'member':
       return `(.${e.field}:${t} ${kids()})`;
     case 'matchExpr':

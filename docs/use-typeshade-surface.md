@@ -880,7 +880,7 @@ carries. Beyond the set that was already there (`sin` … `clamp`, `mix`, `smoot
 | `countOneBits(x)`, `reverseBits(x)` | on a `u32` or `i32` or a vector of them; the `_popcnt` / `_brev` helpers in GLSL (see below) |
 | `countLeadingZeros(x)`, `countTrailingZeros(x)` | 32 for zero; the `_clz` / `_ctz` helpers in GLSL |
 | `firstLeadingBit(x)`, `firstTrailingBit(x)` | the result keeps `x`'s type (all ones for "none": `0xffffffff` on a `u32`, `-1` on an `i32`); the `_msb` / `_lsb` helpers in GLSL |
-| `extractBits(e, offset, count)`, `insertBits(e, newbits, offset, count)` | WGSL's clamping of `offset` and `count` to the 32 bits, on the CPU too; the `_xbits` / `_ibits` helpers in GLSL. Bare literals there are `u32` |
+| `extractBits(e, offset, count)`, `insertBits(e, newbits, offset, count)` | WGSL's clamping of `offset` and `count` to the 32 bits, on the CPU too; the `_xbits` / `_ibits` helpers in GLSL. An `extractBits` whose `offset` and `count` are constants needs no helper there: `extractBits(w, 13, 11)` is `((w >> 13u) & 2047u)`. An empty field and the output of `emitGlslFragment` keep it. Bare literals there are `u32` |
 | `dpdxCoarse(x)`, `dpdxFine(x)`, `dpdyCoarse(x)`, `dpdyFine(x)`, `fwidthCoarse(x)`, `fwidthFine(x)` | the derivatives at a stated granularity; GLSL ES 3.00 has one of each kind and picks its own, so they spell `dFdx` / `dFdy` / `fwidth` there. Fragment-only, like the plain three |
 
 Roadmap 0.2 item 8 added the rows from `reflect` down. Each is evaluated by the CPU oracle
@@ -907,7 +907,8 @@ signed value first flips a negative one so the search finds the highest bit that
 the sign bit, and the results are WGSL's in every pinned case (32 for the zero counts, all
 ones for the first bit of a zero, the clamped offset and count). The helpers were run on
 ANGLE against the CPU functions over 1632 values, and the `bit-bump` example carries them
-through the compile gate. A module that calls none of the eight carries none of the helpers.
+through the compile gate. Its two
+`extractBits` calls have constant fields, so no example calls `_xbits`. A module that calls none of the eight carries none of the helpers.
 
 **The arguments are checked (roadmap 0.2 item 9, #57, TS8036).** Until then the builtins were
 lowered by arity alone: `dot(a, b)` with a `vec3` and a `vec2`, or `clamp(v, 0., 1.)` with a
@@ -8938,6 +8939,31 @@ It adds `typeshade` and `@typeshade/cli` to `devDependencies`, each where it is 
 The command creates or merges the plugin configuration, host-view settings, shader project and synchronization scripts.
 It prints each changed file. Unrelated settings, script commands and JSONC comments are retained.
 A repeated successful invocation changes no file. Conflicts are refused before the first write.
+
+**The section for coding agents** (change 0205). The command also writes a short section in
+`AGENTS.md` of the project directory. The section tells an agent how to check a shader, where the
+guide is, how to repair the setup and which files are generated. It stands between the lines
+`<!-- typeshade:begin … -->` and `<!-- typeshade:end -->`.
+
+- The first set-up, which is the run that creates `tsconfig.shade.json`, creates the file or adds the
+  section at its end.
+- A later run renews a section that is there, and does not add one.
+- `npx typeshade init --agents` adds the section to a project that is already set up.
+- `--no-agents` leaves `AGENTS.md` as it is. The command refuses the two options together.
+- The command keeps each byte outside the markers, line endings and a byte order mark included.
+- A marker inside a Markdown code fence is text, not a marker. The command adds no section to a file
+  that ends inside a fence, and prints a line that says so.
+- These are conflicts, and the command then writes no file: one marker without the other, markers in
+  the wrong order, two sections, and a text that holds U+FFFD or NUL.
+- The command never writes through a link: a symbolic link to any target, or the one-line file that
+  Git checks out in its place. Where the run would change the text, it prints a line that names
+  `AGENTS.md`, and the rest of the set-up goes on. It never edits a `CLAUDE.md`.
+- It looks for `CLAUDE.md`, `.claude/CLAUDE.md` and `CLAUDE.local.md` in the project directory and
+  above, up to the directory that holds `.git`, and never in the root of the file system above the
+  project. `~/.claude/CLAUDE.md` does not count. If one of these files exists and none imports the
+  project's `AGENTS.md`, it prints one line that names a file and the import to add. A `CLAUDE.md`
+  that is a link to `AGENTS.md` imports it. An import in a code span, a code fence or a block HTML
+  comment does not count.
 
 A GitHub source archive instead points the CLI and exports at TypeScript inside `node_modules`.
 Node refuses that installation with `ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING`.
