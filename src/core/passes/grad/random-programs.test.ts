@@ -59,7 +59,7 @@ describe('grad of random programs: right, or refused with SD0118', () => {
     );
     expect(wrong).toEqual([]);
     expect(answers.filter((a) => a === 'right').length).toBeGreaterThan(PROGRAMS / 8);
-    expect(answers.filter((a) => a === 'skipped').length).toBeLessThan(PROGRAMS / 20);
+    expect(answers.filter((a) => a === 'skipped').length).toBe(0);
     expect(answers.filter((a) => a === 'refused').length).toBeGreaterThan(PROGRAMS / 8);
   });
 });

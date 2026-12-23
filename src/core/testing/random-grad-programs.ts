@@ -53,7 +53,7 @@ class Programs {
     const helpers = this.helpers();
     const body = Array.from({ length: this.below(4) }, () => this.statement(scope, 2));
     const last = this.below(3) === 0 ? this.fresh('v') : undefined;
-    if (last !== undefined) body.push(this.loop(scope, last, 1));
+    if (last !== undefined) body.push(this.loop(scope, last, 2));
     const result = last === undefined ? this.value(scope, 2) : `${last} * ${this.value(scope, 0)}`;
     return `"use typeshade";
 interface R { a: f32; b: f32 }
@@ -232,7 +232,7 @@ export function f(x: f32, k: f32): f32 {
       `for (let ${turn} = 0; ${turn} < 4; ${update}) { ${work} }`,
       `for (let ${turn} = 0; ${turn} < 4; ${update}) { ${work} }`,
       `for (let ${turn} = 0; ${turn} < 4; ${update}) { ${work} }`,
-      `let ${turn} = 0; n = 0.; while (turn() < 5.) { ${work} }`,
+      `let ${turn} = 0; ${depth === 2 ? 'n = 0.; while (turn() < 5.)' : `while (${turn} < 4)`} { ${work} }`,
       `let ${turn} = 0; while (${turn} < 4) { ${work} } ${beside} = ${beside} * f32(${turn});`,
       `for (let ${turn} = 0; ${turn} < 3; ${turn}++) { ${body} ${next}${exit()} }`,
       `let ${turn} = 0; for (let ${turn}t = 2.5 + 0.1 * sin(x); ${turn}t > 0.; ${turn}t = sqrt(${turn}t)) { ${turn}++; ${turn}t = ${turn}t - 1.; if (${turn}t < 0.) { break; } ${body} ${name} = ${name} * ${turn}t + ${this.value(own, 1)}; }`,
