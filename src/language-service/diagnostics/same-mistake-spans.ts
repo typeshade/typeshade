@@ -108,6 +108,9 @@ export function sameMistakeSpans(
   if (code === 2558) {
     return sameTypeArgumentMistake(context, diagnostic, error);
   }
+  if (code === 2314 && error.code === TS_CODES.UNKNOWN_TYPE) {
+    return error.message.startsWith('extern<T>') && within(diagnostic.span, error.span);
+  }
   if (error.code === TS_CODES.MODULE_VAR) {
     return sameModuleVariableMistake(context, diagnostic, error);
   }

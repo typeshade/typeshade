@@ -120,6 +120,7 @@ import { fillMadeConstructor } from './function/made-constructor.js';
 import { isMadeFunction, type MadeFunction } from '../function-values/made-function.js';
 import { argumentCaptures, refuseUnboundCapture } from './function/argument-captures.js';
 import { parseSignature } from './function-signature.js';
+import { collectHosts, hostTakes } from '../host-functions/collect.js';
 import {
   type FunctionNode,
   type ScopedConst,
@@ -175,7 +176,7 @@ import {
   sharedNameSentence,
   takenNames,
 } from './function/taken-names.js';
-import { signaturesOfOneFunction } from './function/body-less.js';
+import { withoutSignatures } from './function/body-less.js';
 import { arrayLengthParameters, typeArgumentsFor } from './function/type-arguments.js';
 import { settleLoops } from './settle-loops.js';
 import { InstanceSaid } from './function/instance-said.js';
@@ -199,7 +200,6 @@ export function lowerSourceFunctions(
   vars: readonly ModuleVarDecl[] = [],
 ): FuncDecl[] {
   const decls = namespaceFunctionsOf(sourceFile, diagnostics);
-  const signatures = signaturesOfOneFunction(decls);
   const callees = new Map<string, FuncDecl>();
   const fns = fileFunctionsOf(callees);
   const refused = fns.refused;
@@ -207,13 +207,13 @@ export function lowerSourceFunctions(
   const hostCopies = new Map<string, FuncDecl>();
   const ready: { node: DeclaredFunction; stub: FuncDecl; prefix: string }[] = [];
   const refuseDuplicate = (name: string, stmt: DeclaredFunction): boolean => {
-    if (!callees.has(name) && !generics.has(name)) return false;
+    if (!callees.has(name) && !generics.has(name) && !hostTakes(callees, name, stmt)) return false;
     const message = `Duplicate function "${name}".`;
     pushDiag(diagnostics, sourceFile, stmt, message, TS_CODES.DUPLICATE_SYMBOL);
     return true;
   };
-  for (const { node: stmt, irName, prefix } of decls) {
-    if (signatures.has(stmt)) continue;
+  const shaderFns = collectHosts(decls, sourceFile, diagnostics, callees, symbols);
+  for (const { node: stmt, irName, prefix } of withoutSignatures(shaderFns)) {
     const written = declaredFunctionName(stmt);
     if (isAsyncOrGenerator(stmt)) {
       refused.add(irName ?? written?.text ?? '');

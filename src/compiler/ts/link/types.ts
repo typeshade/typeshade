@@ -55,6 +55,7 @@ export interface LinkedProgram {
   readonly placed: ReadonlyMap<string, PlacedConstant>;
   readonly silenced: readonly SilencedUse[];
   readonly readFiles: readonly string[];
+  readonly hostNames: readonly string[];
   readonly reserved: readonly SlotReservation[];
 }
 
@@ -89,11 +90,12 @@ export interface ProgramFile {
   readonly imports: ProgramFile[];
 }
 
+export type FixedName = 'entry point' | 'binding' | 'override' | 'host function' | 'host global';
+
 export interface Unit {
   readonly file: ProgramFile;
   readonly stmt: Statement;
   readonly names: readonly Identifier[];
-  readonly fixedName: 'entry point' | 'binding' | 'override' | undefined;
   readonly refs: Set<Unit>;
 }
 
