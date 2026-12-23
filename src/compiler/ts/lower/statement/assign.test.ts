@@ -165,6 +165,12 @@ const EDITED: readonly (readonly [string, readonly [number, number, number, numb
   ['[gz[poke()], n] = [5., 6.];', [1, 9, 2, 6]],
 ];
 
+const POKE_IS_LOST: ReadonlySet<string> = new Set([
+  '[gz[at()], n] = ga;',
+  '[gz[1], n] = made();',
+  '[gz[i32(maybe() ?? 1.) - 6], n] = ga;',
+]);
+
 describe('a list assignment whose list changes while it is stored (Rule 7.9, OD-13, #2781)', () => {
   for (const [assignment, sentence] of LOST_LISTS)
     for (const body of assignment.includes('??')
@@ -190,7 +196,10 @@ describe('a list assignment whose list changes while it is stored (Rule 7.9, OD-
 
   for (const [body, want] of EDITED)
     it(`is taken with the edit of the sentence, or where nothing changes the list: \`${body}\``, () => {
-      const { module } = bothTake(listProgram(body)).result;
+      const { module, diagnostics } = bothTake(listProgram(body), {
+        allowedWarnings: ['ga is written in poke, and no write of it reaches fs'],
+      }).result;
+      expect(diagnostics.map((d) => d.code)).toEqual(POKE_IS_LOST.has(body) ? ['TS8082'] : []);
       for (const make of [compileModule, compileModuleJs])
         expect(make(module).fns.fs!(), make.name).toEqual([...want]);
     });

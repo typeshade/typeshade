@@ -1,6 +1,13 @@
 // Implements: Rule 8.3 (docs/language-design.md; traced in reqs/).
 import type { Declaration, Node, SourceFile } from 'typescript/ast';
-import type { BindingDecl, Expr, FuncDecl, ModuleVarDecl, Stmt } from '../../core/ir/nodes.js';
+import type {
+  BindingDecl,
+  Expr,
+  FuncDecl,
+  ModuleVarDecl,
+  Stmt,
+  StructDecl,
+} from '../../core/ir/nodes.js';
 import { eachExpr, eachStmtExpr } from '../../core/ir/visit.js';
 import { collectLocals } from '../../core/passes/opt/expr-utils.js';
 import {
@@ -14,6 +21,7 @@ import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { sameFile, writtenText } from './context.js';
 import { calleeNamesOf } from './function-call-graph.js';
 import { checkVertexReadsWritten } from './storage-access.js';
+import { warnLostWrites } from './lost-writes.js';
 import { declaredNameOf } from './syntax/declared-name.js';
 import { writtenNameOf } from './lower/declared-function.js';
 
@@ -245,6 +253,7 @@ export function checkEntryStageUses(
   funcs: readonly FuncDecl[],
   vars: readonly ModuleVarDecl[],
   bindings: readonly BindingDecl[],
+  structs: readonly { readonly decl: StructDecl }[],
   nodes: ReadonlyMap<string, Declaration>,
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
@@ -252,4 +261,6 @@ export function checkEntryStageUses(
   checkFragmentOnlyOps(funcs, nodes, sourceFile, diagnostics);
   checkVertexReadsWritten(funcs, bindings, nodes, sourceFile, diagnostics);
   checkComputeOnlyUses(funcs, vars, nodes, sourceFile, diagnostics);
+  const byName = new Map(structs.map((s) => [s.decl.name, s.decl]));
+  warnLostWrites(funcs, vars, byName, nodes, sourceFile, diagnostics);
 }
