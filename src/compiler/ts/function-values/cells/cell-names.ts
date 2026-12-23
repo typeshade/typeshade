@@ -1,4 +1,5 @@
 // Implements: Rule 8.17 (docs/language-design.md; traced in reqs/).
+import { compilerStruct } from '../../../../core/ir/compiler-structs.js';
 import type { Expr, FuncDecl, Stmt } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { mapChildren, mapStmtExpr } from '../../../../core/ir/visit.js';
@@ -58,7 +59,7 @@ export function nameCells(
       topName: named(k.topName),
       makeName: named(k.makeName),
       helper: written(k.helper),
-      ...(k.box ? { box: { ...k.box, name: named(k.box.name) } } : {}),
+      ...(k.box ? { box: compilerStruct({ ...k.box, name: named(k.box.name) }) } : {}),
     })),
   };
 }

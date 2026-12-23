@@ -4,6 +4,7 @@ import { mapChildren, mapStmtExpr } from '../../ir/visit.js';
 import { UnsupportedFeatureError } from '../../backend.js';
 import { wgslLayout } from '../../reflect/layout.js';
 import { structHasIntegerLane } from '../../glsl-data-texture.js';
+import { copyStorageByElement } from './storage-copies.js';
 
 type StructField =
   | { lane: number; kind: 'scalar'; elem: 'f32' | 'u32' | 'i32' }
@@ -19,7 +20,8 @@ interface StructStorage {
 const SUPPORTED_STORAGE_SHAPES =
   'supported: array<f32>, array<u32>, array<i32>, array<vecN<f32>>, array<vecN<u32>>, array<vecN<i32>>, array<Struct of f32 / u32 / i32 / vecN<f32> fields>';
 
-export function lowerStorageToDataTexture(m: ModuleDecl): ModuleDecl {
+export function lowerStorageToDataTexture(authored: ModuleDecl): ModuleDecl {
+  const m = copyStorageByElement(authored);
   const structsMap = new Map(m.structs.map((s) => [s.name, s]));
   const f32Names = new Set<string>();
   const vecStorage = new Map<string, { n: number; stride: number; elem: 'f32' | 'u32' | 'i32' }>();

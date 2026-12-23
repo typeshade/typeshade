@@ -946,7 +946,7 @@ Items 2, 5, 7 and 8 are CI work for a slice (item 10), and item 6 with one excep
 the affected set took 11 minutes for one comment-removal slice, and CI runs the pinned unit shards on every slice.
 
 1. `bun install --frozen-lockfile`
-2. CI runs `bun run build`. Locally run `bunx tsc --noEmit -p tsconfig.json`.
+2. CI runs `bun run build`. Locally run `bun check -p tsconfig.json`.
 3. `bun run lint`
 4. `bun run format:check`
 5. The tests that read the text of other files, not the affected set:

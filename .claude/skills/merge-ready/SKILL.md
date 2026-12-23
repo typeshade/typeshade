@@ -39,7 +39,7 @@ cd ../wt-merge
 git merge --no-edit <head>
 bun scripts/run-tests.ts scripts/file-size-policy.test.ts scripts/comment-policy.test.ts \
   scripts/test-groups.test.ts scripts/code-shape/layer-policy.test.ts src/bundle-ceiling-policy.test.ts
-bunx tsc --noEmit -p tsconfig.json
+bun check -p tsconfig.json
 bun scripts/run-tests.ts <the test files that the pull request adds or changes>
 bun run gate:boundary                        # when a file of src/ changed
 cd - && git worktree remove --force ../wt-merge
