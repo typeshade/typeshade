@@ -70,14 +70,14 @@ describe('a call of an author generic function shows the types the compiler give
 });
 
 const MANY = `"use typeshade";
-function gen<T>(x: T): T { return x }
-function g$n<T>(x: T): T { return x }
-function two<T, U>(a: T, b: U): U { return b }
-function mk<T>(v: T, a: array<T, 2>): array<T, 2> { return a }
-function free<T>(a: T) { return a }
-class Cell<T> { v: T
-  constructor(v: T) { this.v = v }
-  set2(x: T, k: f32): T { return x } }
+function gen<T>(x: T): T { return x; }
+function g$n<T>(x: T): T { return x; }
+function two<T, U>(a: T, b: U): U { return b; }
+function mk<T>(v: T, a: array<T, 2>): array<T, 2> { return a; }
+function free<T>(a: T) { return a; }
+class Cell<T> { v: T;
+  constructor(v: T) { this.v = v; }
+  set2(x: T, k: f32): T { return x; } }
 `;
 
 const many = (body: string) => `${MANY}export function f(): f32 { ${body}\n  return 1. }\n`;
