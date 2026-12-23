@@ -52,7 +52,9 @@ class Programs {
     };
     const helpers = this.helpers();
     const body = Array.from({ length: this.below(4) }, () => this.statement(scope, 2));
-    const result = this.value(scope, 2);
+    const last = this.below(3) === 0 ? this.fresh('v') : undefined;
+    if (last !== undefined) body.push(this.loop(scope, last, 1));
+    const result = last === undefined ? this.value(scope, 2) : `${last} * ${this.value(scope, 0)}`;
     return `"use typeshade";
 interface R { a: f32; b: f32 }
 let g: f32 = 0.5;
@@ -188,6 +190,7 @@ export function f(x: f32, k: f32): f32 {
         return `let ${name}: f32 = ${start}; const ${name}up = (y: f32): f32 => { ${name} = ${name} + y; return ${name}; };`;
       },
       () => {
+        if (depth < 2) return 'tick();';
         scope.calls.push((argument) => `${name}of.m(${argument})`);
         return `let ${name}: f32 = ${this.pick(['k', 'x'])}; const ${name}of = { m(y: f32): f32 { return y * ${name}; } }; ${name} = ${name} * 2.;`;
       },
@@ -199,13 +202,37 @@ export function f(x: f32, k: f32): f32 {
 
   private loop(scope: Scope, name: string, depth: number): string {
     const own = inner(scope);
-    own.numbers.push(name);
+    const turn = `${name}i`;
+    const beside = `${name}w`;
+    own.numbers.push(name, beside);
     const body = this.statement(own, depth - 1);
-    const last = this.pick(['', ` if (${name}i > 0) { break; }`]);
-    const text = `let ${name}: f32 = k; for (let ${name}i = 0; ${name}i < 3; ${name}i++) { ${body} ${name} = 0.5 * ${name} + ${this.value(own, 1)};${last} }`;
-    scope.numbers.push(name);
+    const next = `${name} = 0.5 * ${name} + ${this.value(own, 1)};`;
+    const exit = (): string =>
+      this.pick([
+        '',
+        ` if (${turn} > ${this.below(3)}) { break; }`,
+        ` if (${turn} == 2) { continue; }`,
+        ` if (${turn} > 2) { return ${name} * ${beside}; }`,
+      ]);
+    const update = this.pick([
+      `${beside} = ${beside} * 1.5`,
+      `${name} = ${name} * x`,
+      `g += 0.5`,
+      `s.b *= 0.9`,
+      `${beside} += tick()`,
+      `${turn} += 1`,
+    ]);
+    const work = `${turn}++;${exit()} ${body} ${next}${exit()}`;
+    const text = this.pick([
+      `for (let ${turn} = 0; ${turn} < 4; ${update}) { ${work} }`,
+      `for (let ${turn} = 0; ${turn} < 4; ${update}) { ${work} }`,
+      `for (let ${turn} = 0; ${turn} < 4; ${update}) { ${work} }`,
+      `let ${turn} = 0; while (${turn} < 4) { ${work} } ${beside} = ${beside} * f32(${turn});`,
+      `for (let ${turn} = 0; ${turn} < 3; ${turn}++) { ${body} ${next}${exit()} }`,
+    ]);
+    scope.numbers.push(name, beside);
     scope.written.push(name);
-    return text;
+    return `let ${name}: f32 = k; let ${beside}: f32 = 1.; ${text} ${name} = ${name} * ${beside} + 0.1 * g * s.b;`;
   }
 
   private branch(scope: Scope, name: string, depth: number): string {

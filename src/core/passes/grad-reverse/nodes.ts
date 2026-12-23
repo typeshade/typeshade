@@ -104,3 +104,9 @@ export function eachNode(nodes: readonly Node[], visit: (n: Node) => void): void
     } else if (n.k === 'loop') eachNode(n.body, visit);
   }
 }
+
+export function rootsWrittenIn(nodes: readonly Node[]): ReadonlySet<string> {
+  const roots = new Set<string>();
+  writtenRoots(nodes, roots);
+  return roots;
+}

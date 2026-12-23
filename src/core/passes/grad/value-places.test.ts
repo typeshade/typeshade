@@ -280,6 +280,52 @@ describe('grad: a helper that changes a place runs once for the value and once f
   );
 });
 
+describe('grad reverse: the update of a loop does not run after the loop is left', () => {
+  const TURNS = 'let v = x; for (let i = 0.; i < 20.; i += tick())';
+  it.each<[string, string]>([
+    ['a break', `g = 0.; ${TURNS} { if (i > 5.) { break; } v = v * x + i; } return v * g;`],
+    ['a return', `g = 0.; ${TURNS} { if (i > 5.) { return v * g; } v = v * x + i; } return v;`],
+    ['a continue', `g = 0.; ${TURNS} { if (i > 5.) { continue; } v = v * x + i; } return v * g;`],
+    [
+      'a continue and a break',
+      `g = 0.; ${TURNS} { if (i > 12.) { break; } if (i > 5.) { continue; } v = v * x + i; } return v * g;`,
+    ],
+    [
+      'a local that the loop leaves',
+      'let y = x; let w = 1.; for (let i = 0; i < 9; w = w * 1.5) { i++; if (i > 3) { break; } y = y * x; } return y * w;',
+    ],
+    [
+      'an update that depends on the parameter',
+      'let y = x; for (let i = 0; i < 9; y = y * x) { i++; if (i > 3) { break; } y = y + 1.; } return y;',
+    ],
+    [
+      'nested loops that both break',
+      'g = 0.; let v = x; for (let j = 0.; j < 9.; j += tick()) { for (let i = 0; i < 4; v = v * x) { i++; if (i > 2) { break; } } if (j > 3.) { break; } } return v * g;',
+    ],
+    [
+      'a loop in a loop that goes on',
+      `g = 0.; let v = x; for (let j = 0; j < 3; j++) { for (let i = 0.; i < 20.; i += tick()) { if (i > 5.) { break; } v = v * 0.9 * x + i * 0.1; } if (g > 5.) { break; } } return v * g;`,
+    ],
+    [
+      'a switch in the body',
+      'let v = x; for (let i = 0; i < 6; g += 1.) { i++; switch (i) { case 2: v = v * x; break; default: v = v + x; } if (i > 3) { break; } } return v * g;',
+    ],
+    [
+      'more turns than slots',
+      'let v = x; for (let i = 0; i < 200; g += 0.01) { i++; if (i > 90) { break; } v = 0.9 * v + 0.1 * x * g; } return v * g;',
+    ],
+    [
+      'a while loop and its counter',
+      'let v = x; let i = 0; while (i < 9) { i++; if (i > 4) { break; } v = v * x; g += 1.; } return v * g * f32(i);',
+    ],
+  ])('with %s', (_, body) => {
+    const m = moduleOf(body);
+    const want = difference(m, 1.3);
+    for (const make of [compileModule, compileModuleJs])
+      expect(Math.abs(derivativeAt(m, 'reverse', 1.3, make) / want - 1)).toBeLessThan(1e-4);
+  });
+});
+
 describe('grad: a helper that writes memory the derivative cannot put back', () => {
   const BUFFER = `declare const buf: storage<array<f32>, "read_write">;
 function up(v: f32): f32 { buf[0] = buf[0] + 1.; return v * 2.; }
