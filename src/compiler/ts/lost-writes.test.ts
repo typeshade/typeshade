@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'bun:test';
-import ts from 'typescript';
 import type { FuncDecl } from '../../core/ir/nodes.js';
 import { voidT } from '../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
@@ -7,6 +6,7 @@ import { warnLostWrites } from './lost-writes.js';
 import { bothHalves, bothTake } from '../../testing/both-halves.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 import { compile } from './compile.js';
+import { parseSourceFile } from './program/source-file.js';
 
 const message = (
   written: string,
@@ -273,7 +273,7 @@ describe('warnLostWrites', () => {
       [{ name: 't', type, space: 'private' }],
       new Map(),
       new Map(),
-      ts.createSourceFile('a.shade.ts', '', ts.ScriptTarget.Latest, true),
+      parseSourceFile('a.shade.ts', ''),
       diagnostics,
     );
     expect(diagnostics).toEqual([]);

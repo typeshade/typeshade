@@ -1,4 +1,17 @@
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type { Expression, Identifier, Node, SourceFile, TypeNode } from 'typescript/ast';
+import {
+  isBinaryExpression,
+  isConditionalExpression,
+  isElementAccessExpression,
+  isFunctionLike,
+  isIdentifier,
+  isIfStatement,
+  isParenthesizedExpression,
+  isPostfixUnaryExpression,
+  isPrefixUnaryExpression,
+  isPropertyAccessExpression,
+} from 'typescript/ast/is';
 import type { Expr } from '../../../core/ir/nodes.js';
 import type { LoweringScope } from '../context.js';
 import type { ShaderType } from '../../../core/ir/types.js';
@@ -12,61 +25,60 @@ import { hierarchyOf } from './hierarchy.js';
 import { memberFunctionOf } from '../lower/class-access/checks.js';
 import { isTaggedBase } from './state.js';
 
-const strip = (e: ts.Expression): ts.Expression =>
-  ts.isParenthesizedExpression(e) ? strip(e.expression) : e;
+const strip = (e: Expression): Expression =>
+  isParenthesizedExpression(e) ? strip(e.expression) : e;
 
-function testedClass(test: ts.Expression, name: string): string | undefined {
+function testedClass(test: Expression, name: string): string | undefined {
   const e = strip(test);
-  if (!ts.isBinaryExpression(e)) return undefined;
+  if (!isBinaryExpression(e)) return undefined;
   const op = e.operatorToken.kind;
-  if (op === ts.SyntaxKind.AmpersandAmpersandToken)
+  if (op === SyntaxKind.AmpersandAmpersandToken)
     return testedClass(e.left, name) ?? testedClass(e.right, name);
   const left = strip(e.left);
   if (
-    op === ts.SyntaxKind.InstanceOfKeyword &&
-    ts.isIdentifier(left) &&
+    op === SyntaxKind.InstanceOfKeyword &&
+    isIdentifier(left) &&
     left.text === name &&
-    ts.isIdentifier(e.right)
+    isIdentifier(e.right)
   )
     return e.right.text;
   return undefined;
 }
 
-function isWriteRoot(node: ts.Expression): boolean {
-  let at: ts.Node = node;
+function isWriteRoot(node: Expression): boolean {
+  let at: Node = node;
   while (
-    (ts.isPropertyAccessExpression(at.parent) || ts.isElementAccessExpression(at.parent)) &&
+    (isPropertyAccessExpression(at.parent) || isElementAccessExpression(at.parent)) &&
     at.parent.expression === at
   )
     at = at.parent;
   const parent = at.parent;
-  if (ts.isBinaryExpression(parent) && parent.left === at)
+  if (isBinaryExpression(parent) && parent.left === at)
     return (
-      parent.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
-      parent.operatorToken.kind <= ts.SyntaxKind.LastAssignment
+      parent.operatorToken.kind >= SyntaxKind.FirstAssignment &&
+      parent.operatorToken.kind <= SyntaxKind.LastAssignment
     );
   return (
-    (ts.isPrefixUnaryExpression(parent) || ts.isPostfixUnaryExpression(parent)) &&
-    (parent.operator === ts.SyntaxKind.PlusPlusToken ||
-      parent.operator === ts.SyntaxKind.MinusMinusToken)
+    (isPrefixUnaryExpression(parent) || isPostfixUnaryExpression(parent)) &&
+    (parent.operator === SyntaxKind.PlusPlusToken || parent.operator === SyntaxKind.MinusMinusToken)
   );
 }
 
-export function narrowedTo(node: ts.Identifier): string | undefined {
-  let child: ts.Node = node;
-  for (let at: ts.Node | undefined = node.parent; at !== undefined; child = at, at = at.parent) {
-    if (ts.isFunctionLike(at)) return undefined;
-    if (ts.isIfStatement(at) && child === at.thenStatement) {
+export function narrowedTo(node: Identifier): string | undefined {
+  let child: Node = node;
+  for (let at: Node | undefined = node.parent; at !== undefined; child = at, at = at.parent) {
+    if (isFunctionLike(at)) return undefined;
+    if (isIfStatement(at) && child === at.thenStatement) {
       const hit = testedClass(at.expression, node.text);
       if (hit !== undefined) return hit;
     }
-    if (ts.isConditionalExpression(at) && child === at.whenTrue) {
+    if (isConditionalExpression(at) && child === at.whenTrue) {
       const hit = testedClass(at.condition, node.text);
       if (hit !== undefined) return hit;
     }
     if (
-      ts.isBinaryExpression(at) &&
-      at.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken &&
+      isBinaryExpression(at) &&
+      at.operatorToken.kind === SyntaxKind.AmpersandAmpersandToken &&
       child === at.right
     ) {
       const hit = testedClass(at.left, node.text);
@@ -77,9 +89,9 @@ export function narrowedTo(node: ts.Identifier): string | undefined {
 }
 
 export function narrowIdentifier(
-  node: ts.Identifier,
+  node: Identifier,
   value: Expr | undefined,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
 ): Expr | undefined {
   if (value?.type.kind !== 'struct' || !isTaggedBase(sourceFile, value.type.name)) return value;
@@ -94,7 +106,7 @@ export function narrowIdentifier(
 export function isUnprovedDowncast(
   value: Expr,
   claimedName: string,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
 ): boolean {
   return (
@@ -105,8 +117,8 @@ export function isUnprovedDowncast(
 }
 
 export function narrowedIdentifier(
-  node: ts.Identifier,
-  sourceFile: ts.SourceFile,
+  node: Identifier,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
   contextual?: ShaderType,
@@ -116,11 +128,11 @@ export function narrowedIdentifier(
 }
 
 export function pushClaimMismatch(
-  node: ts.Expression,
-  typeNode: ts.TypeNode,
+  node: Expression,
+  typeNode: TypeNode,
   keyword: 'as' | 'satisfies',
   lowered: Expr,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): void {
   const typeText = typeNode.getText(sourceFile);
@@ -136,13 +148,13 @@ export function pushClaimMismatch(
 }
 
 function dispatchedThroughBase(
-  node: ts.Identifier,
+  node: Identifier,
   base: string,
   cls: string,
   scope: LoweringScope,
 ): boolean {
   const access = node.parent;
-  if (!ts.isPropertyAccessExpression(access) || access.expression !== node) return false;
+  if (!isPropertyAccessExpression(access) || access.expression !== node) return false;
   const member = access.name.text;
   if (scope.fieldType(cls, member) !== undefined) return false;
   const inBase =

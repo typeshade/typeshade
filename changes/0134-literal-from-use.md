@@ -1720,6 +1720,56 @@ status. It changes no rule.
   open items in all goes from nine to eight.
 - Status: `status: accepted` does not change.
 
+### Amendment A12. Status of #1380 (2026-12-21)
+
+A status record. No decision of this change is new or different.
+
+- The implementing pull request of change 0202 closes the written `i32` positions of issue #1380: an
+  annotation, a written result type, a typed parameter, field or element, a component of an integer
+  vector constructor and the stored result of a compound assignment. `let r: i32 = h + h + ii`,
+  `vec2i(ii, h + h)`, `div(b, ii)` and `return h + h` in an `i32` result are refused with the edit
+  `i32(…)`. `b /= 7` over such a `b` is refused
+  with no edit, because the edited program does not give TypeScript's value (Amendment A11).
+- Two forms that issue #1380 lists still compile with no diagnostic, because an operand, not a written
+  type, reads them: `let h = (0xFFFFFFFF & 0x40000000); f32(h + h + ii)` gives -2147483648 where
+  TypeScript gives 2147483648, and `f32(ii + (5|0) * -1e9)` gives -705032704 where TypeScript gives
+  -4999999997 before rounding to `f32`.
+- Open items. Amendment A8 keeps three: decision (e) (issue #1399), the numbers of a refusal sentence
+  (issue #1386) and the two forms of issue #1380 above. With the four items of Amendment A9 after
+  Amendment A11, seven items are open in all.
+- Status: `status: accepted` does not change.
+
+### Amendment A15. The owner's decision on issue #2603 (2026-12-22)
+
+The owner decided issue #2603 on 2026-12-22, in the orchestrating session, which passed the words
+below to the session that did the work. The question was "#2603(값이 달라지는 수정 방법은 알려 주지
+않기)과 #2485의 N12(…)를 모두 추천대로 진행할까요?" (English: "Shall both go as recommended: #2603,
+which names no edit that changes the value, and N12 of #2485?"). The owner answered "네" ("yes").
+
+- [decided] A comparison of a quotient beside a typed `i32` or `u32` stays refused. The refusal
+  names no edit whose program gives another value than TypeScript. The recommendation that the
+  owner accepted also said that an edit that gives the same value is named where one exists.
+  This narrows the owner's decision of 2026-11-12 on a comparison beside a typed integer
+  ("names a verified edit"). The rest of that decision stays.
+- Example: `(5 | 0) / 2 > ii` named `i32(5 | 0) / 2`, and for an `ii` of 2 the edited program gave
+  false where TypeScript gives true. It now names `f32(5 | 0) / 2 > f32(ii)`.
+- [the agent's choice, OD-14, change 3] The words of the new sentence:
+  `Write "f32(5 | 0) / 2 > f32(ii)" for the float comparison.`
+- An `ii` past 2^24: `f32(ii)` can round, and the comparison keeps its answer. The edit is named
+  only where the quotient, with 2^-20 of its size on each side, lies between two neighbouring
+  integers. Then the `f32` quotient lies between the same two, and the rounding of `ii` keeps the
+  order of integers.
+- Cost: the refusal names no edit in some programs that have one. Examples are a quotient that ends
+  in .5 above about 2^19, a quotient that a binding holds, a `let` that is stored again, a static
+  field, and a module where another refusal names no edit.
+- Open: a named declaration (`const K: u32 = 5`) also types the other reads of the name. The check
+  follows the quotient only, so `K - 9 < 0` beside it can change its answer.
+- The other operand keeps its typed value (Rule 1.3). For an `ii` of 5, `(5 | 0) / 2 > ii / 2`
+  gives false in TypeScript, and `f32(5 | 0) / 2 > f32(ii / 2)` gives true, since `ii / 2` is 2.
+- An integer division stays named where its truncation changes no answer: `(5 | 0) / 2 < ii` names
+  `i32(5 | 0) / 2`.
+- Status: `status: accepted` does not change.
+
 ### Configuration and validation record
 
 The change is delivered in parts. `status: accepted` stays until every part is delivered and

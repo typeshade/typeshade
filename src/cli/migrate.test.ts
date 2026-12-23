@@ -1,4 +1,4 @@
-// `tshc migrate` (change 0130, with change 0140): the stage calls of change 0111 rewritten to the
+// `typeshade migrate` (change 0130, with change 0140): the stage calls of change 0111 rewritten to the
 // stage attributes, an `export default` entry to a named one, the decorated form on a parameter or
 // a field to the attribute type, and no `!` on a field or a local, keeping every byte it does not
 // need to change. The rewrite is held to the compiler: each registered example, migrated, gives
@@ -21,6 +21,29 @@ import { withEditor } from '../testing/both-halves.js';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
 describe('migrateSource', () => {
+  it.each([
+    'import * as M from "./lib.shade";',
+    'import { M } from "./mid.shade";',
+    'import { L as M } from "./mid.shade";',
+    'import type { M } from "./mid.shade";',
+    'import M from "./mid.shade";',
+  ])('keeps the qualifier on a type of the namespace of %s, which may be a number', (line) => {
+    const source =
+      `"use typeshade";\n${line}\n` + 'function w(@inout s: M.S): void { s = s + 1.; }\n';
+    const migrated = migrateSource(source, 'a.shade.ts');
+    expect(migrated.text).toBe(source);
+    expect(migrated.skipped).toHaveLength(1);
+  });
+
+  it('deletes the qualifier from an object of a class of a namespace of the file', () => {
+    const source =
+      '"use typeshade";\nnamespace M { export class P { x: f32 = 1.; } }\n' +
+      'function w(@inout p: M.P): void { p.x = 5.; }\n';
+    const migrated = migrateSource(source, 'a.shade.ts');
+    expect(migrated.text).toBe(source.replace('@inout ', ''));
+    expect(migrated.skipped).toEqual([]);
+  });
+
   it('rewrites each stage call to its attribute, and keeps the rest of the text', () => {
     const before = `"use typeshade";
 // A comment the rewrite keeps.
@@ -81,7 +104,7 @@ export function scale(xs: array<f32>) {
     // warned once on the decorated field; the file the rewrite writes compiles, with no
     // diagnostic. So an author with a refused call has the tool the refusal names.
     const refusal = (callee: string, written: string) =>
-      `error TS8028 ${callee === 'workgroup_size' ? "a kernel's size" : 'a stage'} is an attribute on the function declaration: write "${written}", or run "tshc migrate" (change 0130)`;
+      `error TS8028 ${callee === 'workgroup_size' ? "a kernel's size" : 'a stage'} is an attribute on the function declaration: write "${written}", or run "typeshade migrate" (change 0130)`;
     expect(
       withEditor(compile)(before)
         .diagnostics.filter((d) => d.category === 'error')
@@ -329,7 +352,7 @@ describe('every registered example, migrated, compiles as it did', () => {
   }
 });
 
-describe('tshc migrate', () => {
+describe('typeshade migrate', () => {
   const host = (files: Record<string, string>) => {
     const out: string[] = [];
     const err: string[] = [];
@@ -337,6 +360,8 @@ describe('tshc migrate', () => {
       cwd: '/p',
       readFile: (path) => files[path],
       writeFile: (path, text) => void (files[path] = text),
+      isSymbolicLink: () => false,
+      realPath: (path) => path,
       kind: (path) =>
         files[path] !== undefined
           ? 'file'
@@ -361,7 +386,7 @@ describe('tshc migrate', () => {
     const files: Record<string, string> = { '/p/a.shade.ts': OLD };
     const checked = host(files);
     expect(runCli(['migrate', '--check'], checked.h, { version: '0' })).toBe(1);
-    expect(checked.err.join('')).toContain('a.shade.ts writes a form tshc migrate rewrites');
+    expect(checked.err.join('')).toContain('a.shade.ts writes a form typeshade migrate rewrites');
     expect(files['/p/a.shade.ts']).toBe(OLD);
 
     const done = host(files);

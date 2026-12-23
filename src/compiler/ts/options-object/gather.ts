@@ -1,8 +1,43 @@
-import ts from 'typescript';
+import { ModifierFlags, SyntaxKind } from 'typescript/ast';
+import type {
+  ClassElement,
+  EnumDeclaration,
+  Identifier,
+  Node,
+  PropertyName,
+  TypeElement,
+  TypeNode,
+} from 'typescript/ast';
+import {
+  isArrayTypeNode,
+  isEnumDeclaration,
+  isFunctionTypeNode,
+  isIdentifier,
+  isIntersectionTypeNode,
+  isLiteralTypeNode,
+  isMethodSignatureDeclaration,
+  isNoSubstitutionTemplateLiteral,
+  isNumericLiteral,
+  isParenthesizedTypeNode,
+  isPropertyDeclaration,
+  isPropertySignatureDeclaration,
+  isSemicolonClassElement,
+  isStringLiteral,
+  isTemplateLiteralTypeNode,
+  isTupleTypeNode,
+  isTypeAliasDeclaration,
+  isTypeLiteralNode,
+  isTypeOperatorNode,
+  isTypeReferenceNode,
+  isUnionTypeNode,
+} from 'typescript/ast/is';
+import { getCombinedModifierFlags } from 'typescript/ast/utils';
 import { OPTION_NAMES, optionNameOf } from '../option-member.js';
 import { declarationOf, type OptionsDeclaration } from './declared.js';
 import { NON_OBJECT_TYPE_NAMES, UTILITY_TYPES } from './utility-types.js';
 import { NO_BINDINGS, type Bindings, type OptionMember, type OptionsRefusal } from './types.js';
+import { heritageTarget } from '../syntax/heritage-target.js';
+import { declaredNameOf } from '../syntax/declared-name.js';
 
 export interface Gathered {
   readonly members: OptionMember[];
@@ -18,137 +53,134 @@ function absorb(into: Gathered, from: Gathered): void {
   into.refusal ??= from.refusal;
 }
 
-function keyOf(name: ts.PropertyName): string | undefined {
-  return ts.isIdentifier(name) ||
-    ts.isStringLiteral(name) ||
-    ts.isNumericLiteral(name) ||
-    ts.isNoSubstitutionTemplateLiteral(name)
+function keyOf(name: PropertyName): string | undefined {
+  return isIdentifier(name) ||
+    isStringLiteral(name) ||
+    isNumericLiteral(name) ||
+    isNoSubstitutionTemplateLiteral(name)
     ? name.text
     : undefined;
 }
 
-function elementGathered(element: ts.TypeElement | ts.ClassElement, bindings: Bindings): Gathered {
-  if (ts.isSemicolonClassElement(element)) return empty();
-  const key = element.name === undefined ? undefined : keyOf(element.name);
+function elementGathered(element: TypeElement | ClassElement, bindings: Bindings): Gathered {
+  if (isSemicolonClassElement(element)) return empty();
+  const written = declaredNameOf(element);
+  const key = written === undefined ? undefined : keyOf(written);
   const name = optionNameOf(element);
   if (name !== undefined) {
     const hidden =
-      ts.isPropertyDeclaration(element) &&
-      (ts.getCombinedModifierFlags(element) &
-        (ts.ModifierFlags.Static | ts.ModifierFlags.Private | ts.ModifierFlags.Protected)) !==
+      isPropertyDeclaration(element) &&
+      (getCombinedModifierFlags(element) &
+        (ModifierFlags.Static | ModifierFlags.Private | ModifierFlags.Protected)) !==
         0;
     if (hidden) return refused({ kind: 'unsupported' });
-    const type = (element as { type?: ts.TypeNode }).type;
+    const type = (element as { type?: TypeNode }).type;
     return { members: [{ name, member: element, type, bindings }], refusal: undefined };
   }
   const isMember =
-    ts.isPropertySignature(element) ||
-    ts.isPropertyDeclaration(element) ||
-    ts.isMethodSignature(element);
+    isPropertySignatureDeclaration(element) ||
+    isPropertyDeclaration(element) ||
+    isMethodSignatureDeclaration(element);
   const namedLikeOption = key !== undefined && OPTION_NAMES.some((option) => option === key);
   if (key !== undefined && isMember && !namedLikeOption) return refused({ kind: 'key', key });
   return refused({ kind: 'unsupported' });
 }
 
 function bindingsOf(
-  declaration: Exclude<OptionsDeclaration, ts.EnumDeclaration>,
-  args: readonly ts.TypeNode[] | undefined,
+  declaration: Exclude<OptionsDeclaration, EnumDeclaration>,
+  args: readonly TypeNode[] | undefined,
   outer: Bindings,
 ): Bindings {
   const parameters = declaration.typeParameters ?? [];
   if (parameters.length === 0) return NO_BINDINGS;
-  const out = new Map<string, ts.TypeNode>();
+  const out = new Map<string, TypeNode>();
   parameters.forEach((parameter, index) => {
     const written = args?.[index];
     const given =
-      written !== undefined && ts.isTypeReferenceNode(written) && ts.isIdentifier(written.typeName)
+      written !== undefined && isTypeReferenceNode(written) && isIdentifier(written.typeName)
         ? (outer.get(written.typeName.text) ?? written)
         : written;
-    const node = given ?? parameter.default;
+    const node = given ?? parameter.defaultType;
     if (node !== undefined) out.set(parameter.name.text, node);
   });
   return out;
 }
 
-function undeclaredGathered(expression: ts.Identifier): Gathered {
+function undeclaredGathered(expression: Identifier): Gathered {
   const name = expression.text;
   if (UTILITY_TYPES.has(name)) return refused({ kind: 'unsupported' });
   if (NON_OBJECT_TYPE_NAMES.has(name)) return refused({ kind: 'notObject' });
   return refused({ kind: 'undeclared', name });
 }
 
-const NON_OBJECT_KEYWORDS: ReadonlySet<ts.SyntaxKind> = new Set([
-  ts.SyntaxKind.AnyKeyword,
-  ts.SyntaxKind.NeverKeyword,
-  ts.SyntaxKind.UnknownKeyword,
-  ts.SyntaxKind.VoidKeyword,
-  ts.SyntaxKind.UndefinedKeyword,
-  ts.SyntaxKind.StringKeyword,
-  ts.SyntaxKind.NumberKeyword,
-  ts.SyntaxKind.BooleanKeyword,
-  ts.SyntaxKind.BigIntKeyword,
-  ts.SyntaxKind.SymbolKeyword,
+const NON_OBJECT_KEYWORDS: ReadonlySet<SyntaxKind> = new Set([
+  SyntaxKind.AnyKeyword,
+  SyntaxKind.NeverKeyword,
+  SyntaxKind.UnknownKeyword,
+  SyntaxKind.VoidKeyword,
+  SyntaxKind.UndefinedKeyword,
+  SyntaxKind.StringKeyword,
+  SyntaxKind.NumberKeyword,
+  SyntaxKind.BooleanKeyword,
+  SyntaxKind.BigIntKeyword,
+  SyntaxKind.SymbolKeyword,
 ]);
 
-function isNotObject(type: ts.TypeNode): boolean {
+function isNotObject(type: TypeNode): boolean {
   return (
     NON_OBJECT_KEYWORDS.has(type.kind) ||
-    ts.isLiteralTypeNode(type) ||
-    ts.isArrayTypeNode(type) ||
-    ts.isTupleTypeNode(type) ||
-    ts.isFunctionTypeNode(type) ||
-    ts.isTemplateLiteralTypeNode(type)
+    isLiteralTypeNode(type) ||
+    isArrayTypeNode(type) ||
+    isTupleTypeNode(type) ||
+    isFunctionTypeNode(type) ||
+    isTemplateLiteralTypeNode(type)
   );
 }
 
 function gatherNamed(
-  expression: ts.Node,
-  args: readonly ts.TypeNode[] | undefined,
+  expression: Node,
+  args: readonly TypeNode[] | undefined,
   bindings: Bindings,
   trail: readonly string[],
 ): Gathered {
-  if (!ts.isIdentifier(expression)) return refused({ kind: 'unsupported' });
+  if (!isIdentifier(expression)) return refused({ kind: 'unsupported' });
   const name = expression.text;
   const bound = bindings.get(name);
   if (bound !== undefined) return gatherType(bound, NO_BINDINGS, trail);
   const declaration = declarationOf(expression.getSourceFile(), name);
   if (declaration === undefined) return undeclaredGathered(expression);
-  if (ts.isEnumDeclaration(declaration)) return refused({ kind: 'notObject' });
+  if (isEnumDeclaration(declaration)) return refused({ kind: 'notObject' });
   if (trail.includes(name)) return refused({ kind: 'unsupported' });
   const inner = bindingsOf(declaration, args, bindings);
   const next = [...trail, name];
-  if (ts.isTypeAliasDeclaration(declaration)) return gatherType(declaration.type, inner, next);
+  if (isTypeAliasDeclaration(declaration)) return gatherType(declaration.type, inner, next);
   const out = empty();
   for (const clause of declaration.heritageClauses ?? []) {
-    if (clause.token !== ts.SyntaxKind.ExtendsKeyword) continue;
+    if (clause.token !== SyntaxKind.ExtendsKeyword) continue;
     for (const base of clause.types)
-      absorb(out, gatherNamed(base.expression, base.typeArguments, inner, next));
+      absorb(out, gatherNamed(heritageTarget(base), base.typeArguments, inner, next));
   }
-  for (const element of declaration.members as readonly (ts.TypeElement | ts.ClassElement)[])
+  for (const element of declaration.members as readonly (TypeElement | ClassElement)[])
     absorb(out, elementGathered(element, inner));
   return out;
 }
 
-export function gatherType(
-  type: ts.TypeNode,
-  bindings: Bindings,
-  trail: readonly string[],
-): Gathered {
-  if (ts.isParenthesizedTypeNode(type)) return gatherType(type.type, bindings, trail);
-  if (ts.isTypeLiteralNode(type)) {
+export function gatherType(type: TypeNode, bindings: Bindings, trail: readonly string[]): Gathered {
+  if (isParenthesizedTypeNode(type)) return gatherType(type.type, bindings, trail);
+  if (isTypeLiteralNode(type)) {
     const out = empty();
     for (const element of type.members) absorb(out, elementGathered(element, bindings));
     return out;
   }
-  if (ts.isIntersectionTypeNode(type)) {
+  if (isIntersectionTypeNode(type)) {
     const out = empty();
     for (const part of type.types) absorb(out, gatherType(part, bindings, trail));
     return out;
   }
-  if (ts.isUnionTypeNode(type)) return refused({ kind: 'union' });
-  if (ts.isTypeReferenceNode(type))
+  if (isUnionTypeNode(type)) return refused({ kind: 'union' });
+  if (isTypeReferenceNode(type))
     return gatherNamed(type.typeName, type.typeArguments, bindings, trail);
-  if (ts.isTypeOperatorNode(type) && type.operator === ts.SyntaxKind.ReadonlyKeyword)
+  if (isTypeOperatorNode(type) && type.operator === SyntaxKind.ReadonlyKeyword)
     return gatherType(type.type, bindings, trail);
   return refused({ kind: isNotObject(type) ? 'notObject' : 'unsupported' });
 }

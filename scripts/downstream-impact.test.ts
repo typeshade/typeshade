@@ -24,6 +24,8 @@ import {
   locateCompiler,
   removedExports,
   touchedLines,
+  nameUse,
+  classify,
 } from './downstream-impact.js';
 
 const bake = (...names: string[]): string =>
@@ -52,6 +54,55 @@ describe('downstream impact', () => {
       '+later',
     ].join('\n');
     expect([...(touchedLines(diff).get('docs/design.md') ?? [])]).toEqual([20, 21, 41]);
+  });
+});
+
+describe('nameUse', () => {
+  const reads = (name: string, line: string): boolean => nameUse(name).test(line);
+
+  it('counts an import, a re-export, a call and a value of a lowercase word', () => {
+    for (const line of [
+      "import { runtime } from 'typeshade/runtime'",
+      "import { createDevice, runtime as r } from 'typeshade/runtime'",
+      "export { runtime } from 'typeshade'",
+      '  runtime,',
+      '  runtime as shared,',
+      'const rt = await runtime()',
+      'const open = runtime;',
+      'start(runtime)',
+      'start({ open: runtime, size: 2 })',
+    ])
+      expect([line, reads('runtime', line)]).toEqual([line, true]);
+  });
+
+  it('counts no path segment, member or object key of a lowercase word', () => {
+    for (const line of [
+      "import { createDevice } from 'typeshade/runtime'",
+      '} from "typeshade/runtime/internal";',
+      'typeshade/runtime',
+      'src/lib/shader-runtime.ts',
+      'console.log(`${String(project[0].runtime)}`)',
+      'configure({ runtime })',
+      'configure({ runtime: { device } })',
+      'JSON.stringify({ ...report, runtime: `node` })',
+    ])
+      expect([line, reads('runtime', line)]).toEqual([line, false]);
+  });
+
+  it('reads each code span of a Markdown line by itself', () => {
+    const inMarkdown = (line: string): boolean =>
+      nameUse('runtime').test(classify('README.md', [line])[0]!.code);
+    expect(inMarkdown('Both `Runtime` and `runtime` are code here.')).toBe(true);
+    expect(inMarkdown('Call `runtime()` or `x`.')).toBe(true);
+    expect(inMarkdown('The `import` of `typeshade/runtime` and `report.runtime`.')).toBe(false);
+    expect(inMarkdown('Pass `a:` to `configure({ runtime })`.')).toBe(false);
+    expect(inMarkdown('The runtime runs.')).toBe(false);
+  });
+
+  it('counts every whole occurrence of a name that is no lowercase word', () => {
+    expect(reads('Runtime', '  readonly rt: Runtime;')).toBe(true);
+    expect(reads('createRuntime', 'configure({ createRuntime })')).toBe(true);
+    expect(reads('createRuntime', 'createRuntimeOnce()')).toBe(false);
   });
 });
 

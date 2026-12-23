@@ -76,7 +76,7 @@ describe('a D-b quotient of a tree whose two readings differ (issue 1416, D2)', 
     bothRefuse(
       program('i32', `${A}return b / 7 > ii ? 1 : 0;`),
       'TS8003',
-      division('b', 'b / 7', 'Write "i32(b) / 7" for the integer division.'),
+      division('b', 'b / 7', NO_WRAP),
     );
   });
 
@@ -110,7 +110,7 @@ describe('a D-b quotient of a tree whose two readings differ (issue 1416, D2)', 
     const S = 'let d = (1|0);\n  d += (2999999999|0);\n  ';
     const fit =
       'The value has to fit: 2999999999 is outside i32, which holds -2147483648 to 2147483647 (§13). ' +
-      'Write the i32 with the same bits, -1294967297, or declare a u32.';
+      'Write the i32 with the same bits, -1294967297.';
     bothRefuse(program('i32', `${S}return i32(d / 7);`), 'TS8003', fit);
     bothRefuse(program('u32', `${S}return u32(d / 7);`), 'TS8003', fit);
     bothRefuse(program('u32', `${S}return d / 7;`), 'TS8003', [

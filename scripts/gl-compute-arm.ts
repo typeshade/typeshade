@@ -39,16 +39,10 @@ import { determinismReport } from '../src/core/passes/determinism.js';
 import { PROGRAMS } from '../src/core/testing/compute-programs.js';
 import { OUT_OF_RANGE_PROGRAMS } from '../src/core/testing/compute-programs/out-of-range.js';
 import { GROUP_15_PROGRAMS } from '../src/core/testing/compute-programs/group-15.js';
+import { TWO_WORD_PROGRAMS } from '../src/core/testing/compute-programs/two-word-sum.js';
 import { runGlModel, storageFloats, storageWords } from '../src/core/testing/gl-model.js';
 import type { ComputeJob, ComputeResult } from './gl-compute-page.js';
-
-interface Bundler {
-  build(options: { entrypoints: string[]; target: 'browser'; format: 'esm' }): Promise<{
-    success: boolean;
-    logs: unknown[];
-    outputs: { text(): Promise<string> }[];
-  }>;
-}
+import { bunBuild } from './bun-build/client.js';
 
 /** The fewest words the arm must compare. */
 const COMPARED_FLOOR = 2000;
@@ -98,6 +92,7 @@ export function corpus(): Case[] {
     ...PROGRAMS,
     ...OUT_OF_RANGE_PROGRAMS,
     ...GROUP_15_PROGRAMS,
+    ...TWO_WORD_PROGRAMS,
   })) {
     cases.push({
       id,
@@ -161,16 +156,14 @@ function difference(
 
 /** Run the arm on `page`; the number of failures. */
 export async function computeArm(page: Page): Promise<number> {
-  const bun = (globalThis as { Bun?: Bundler }).Bun;
-  if (bun === undefined) throw new Error('the compute arm needs Bun: run the gate with bun');
-  const built = await bun.build({
+  const built = await bunBuild({
     entrypoints: [join(import.meta.dirname, 'gl-compute-page.ts')],
     target: 'browser',
     format: 'esm',
   });
   if (!built.success)
     throw new Error(`the compute page did not build: ${built.logs.map(String).join('\n')}`);
-  await page.addScriptTag({ content: await built.outputs[0]!.text(), type: 'module' });
+  await page.addScriptTag({ content: built.outputs[0]!.text, type: 'module' });
   const runOnPage = (jobs: ComputeJob[]): Promise<{ renderer: string; results: ComputeResult[] }> =>
     page.evaluate(
       (j) =>

@@ -42,7 +42,7 @@
 // that was built, and every ARGUMENT, because forwarding `c.x` out of
 // `let c = vec2(h, 0)` moves `h` PAST the statements between the binding and the read
 // (X-GIS #2354: with only the binding checked, `let c = vec2(h,0); h = h + 10; … c.x` folded
-// to a bare `h` and read `h + 10`). A name that is ever an assignment target
+// to a bare `h` and read `h + 10`). A name that a store or a called function writes
 // disqualifies the binding on either side. It forwards ONE argument into
 // ONE use — never the aggregate — so the construct itself is not duplicated; when
 // every field has been forwarded the binding is dead and DCE removes it. A field read
@@ -78,6 +78,7 @@
 
 import type { Expr, ModuleDecl, StructDecl } from '../../ir/index.js';
 import { typeKey } from '../../ir/types.js';
+import { exprHasEffect, fnWrites } from '../effects.js';
 import { mapModuleExprsPerFunc } from './ir-transform.js';
 import { collectLets, collectMutatedRoots, eachExpr, refsLocal } from './expr-utils.js';
 
@@ -134,12 +135,14 @@ function pickField(
  *  construct to — down to the argument it reads. Pure (module -> module). */
 export function memberFold(m: ModuleDecl): ModuleDecl {
   const structs = new Map(m.structs.map((s) => [s.name, s]));
+  const writes = fnWrites(m);
+  const losesAnEffect = (construct: Expr): boolean => exprHasEffect(construct, writes);
   return mapModuleExprsPerFunc(m, (f) => {
     const mutated = new Set<string>();
-    collectMutatedRoots(f.body, mutated);
+    collectMutatedRoots(f.body, mutated, writes);
     // Admit a `let name = <construct>` only when it is safe to resolve a later
     // `.field` read through: neither the binding name NOR any name its arguments
-    // read may ever be an assignment target. Both halves are load-bearing — the
+    // read may be written, here or by a called function. Both halves are load-bearing — the
     // binding check keeps the aggregate itself stable; the ARGUMENT check is what
     // makes the forward legal across the statements between the binding and the
     // read, which is the whole point of resolving through the `let` (X-GIS #2354).
@@ -169,6 +172,7 @@ export function memberFold(m: ModuleDecl): ModuleDecl {
       if (base === undefined) return e;
       const picked = pickField(base, e.field, structs);
       if (picked === undefined || typeKey(picked.type) !== typeKey(e.type)) return e;
+      if (e.base.op === 'construct' && losesAnEffect(e.base)) return e;
       return callsAnything(picked) ? e : picked;
     };
   });

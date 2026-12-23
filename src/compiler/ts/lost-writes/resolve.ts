@@ -1,25 +1,71 @@
-import ts from 'typescript';
+import { isStaticMember as hasStaticModifier } from '../class-names/member-modifiers.js';
+import { isCodeSignature } from '../syntax/code-signature.js';
+import { declaredNameOf } from '../syntax/declared-name.js';
+import { heritageTarget } from '../syntax/heritage-target.js';
+import type {
+  BindingName,
+  ClassDeclaration,
+  ClassElement,
+  ClassLikeDeclaration,
+  Expression,
+  Node,
+  SourceFile,
+  Statement,
+  VariableDeclarationList,
+  AccessorDeclaration,
+} from 'typescript/ast';
+import { NodeFlags, SyntaxKind } from 'typescript/ast';
+import {
+  isBlock,
+  isCallExpression,
+  isCaseBlock,
+  isCatchClause,
+  isClassDeclaration,
+  isClassElement,
+  isClassExpression,
+  isClassLikeDeclaration,
+  isClassStaticBlockDeclaration,
+  isComputedPropertyName,
+  isEnumDeclaration,
+  isForInStatement,
+  isForOfStatement,
+  isForStatement,
+  isFunctionDeclaration,
+  isFunctionExpression,
+  isIdentifier,
+  isMethodDeclaration,
+  isModuleBlock,
+  isModuleDeclaration,
+  isNonNullExpression,
+  isParenthesizedExpression,
+  isPropertyDeclaration,
+  isSourceFile,
+  isVariableDeclarationList,
+  isVariableStatement,
+  isGetAccessorDeclaration,
+  isSetAccessorDeclaration,
+} from 'typescript/ast/is';
 
-function binds(name: ts.BindingName, wanted: string): boolean {
-  if (ts.isIdentifier(name)) return name.text === wanted;
-  return name.elements.some((e) => !ts.isOmittedExpression(e) && binds(e.name, wanted));
+function binds(name: BindingName, wanted: string): boolean {
+  if (isIdentifier(name)) return name.text === wanted;
+  return name.elements.some((e) => e.name !== undefined && binds(e.name, wanted));
 }
 
-function inList(list: ts.VariableDeclarationList, name: string): ts.Node | undefined {
+function inList(list: VariableDeclarationList, name: string): Node | undefined {
   return list.declarations.find((d) => binds(d.name, name));
 }
 
-function inStatements(statements: readonly ts.Statement[], name: string): ts.Node | undefined {
-  let signature: ts.Node | undefined;
+function inStatements(statements: readonly Statement[], name: string): Node | undefined {
+  let signature: Node | undefined;
   for (const st of statements) {
-    if (ts.isVariableStatement(st)) {
+    if (isVariableStatement(st)) {
       const found = inList(st.declarationList, name);
       if (found !== undefined) return found;
-    } else if (ts.isFunctionDeclaration(st) && st.name?.text === name) {
+    } else if (isFunctionDeclaration(st) && st.name?.text === name) {
       if (st.body !== undefined) return st;
       signature = st;
     } else if (
-      (ts.isClassDeclaration(st) || ts.isEnumDeclaration(st) || ts.isModuleDeclaration(st)) &&
+      (isClassDeclaration(st) || isEnumDeclaration(st) || isModuleDeclaration(st)) &&
       st.name?.text === name
     )
       return st;
@@ -27,44 +73,44 @@ function inStatements(statements: readonly ts.Statement[], name: string): ts.Nod
   return signature;
 }
 
-function hoisted(node: ts.Node, name: string): ts.Node | undefined {
-  return ts.forEachChild(node, (child) => {
-    if (ts.isFunctionLike(child) || ts.isClassLike(child)) return undefined;
+function hoisted(node: Node, name: string): Node | undefined {
+  return node.forEachChild((child) => {
+    if (isCodeSignature(child) || isClassLikeDeclaration(child)) return undefined;
     const found =
-      ts.isVariableDeclarationList(child) && (child.flags & ts.NodeFlags.BlockScoped) === 0
+      isVariableDeclarationList(child) && (child.flags & NodeFlags.BlockScoped) === 0
         ? inList(child, name)
         : undefined;
     return found ?? hoisted(child, name);
   });
 }
 
-function declaredIn(scope: ts.Node, name: string): ts.Node | undefined {
-  if (ts.isFunctionLike(scope)) {
-    const own = ts.isFunctionExpression(scope) && scope.name?.text === name ? scope : undefined;
+function declaredIn(scope: Node, name: string): Node | undefined {
+  if (isCodeSignature(scope)) {
+    const own = isFunctionExpression(scope) && scope.name?.text === name ? scope : undefined;
     return scope.parameters.find((p) => binds(p.name, name)) ?? hoisted(scope, name) ?? own;
   }
-  if (ts.isBlock(scope) || ts.isSourceFile(scope) || ts.isModuleBlock(scope))
+  if (isBlock(scope) || isSourceFile(scope) || isModuleBlock(scope))
     return inStatements(scope.statements, name);
-  if (ts.isCaseBlock(scope))
+  if (isCaseBlock(scope))
     return inStatements(
       scope.clauses.flatMap((c) => [...c.statements]),
       name,
     );
   if (
-    (ts.isForStatement(scope) || ts.isForOfStatement(scope) || ts.isForInStatement(scope)) &&
+    (isForStatement(scope) || isForOfStatement(scope) || isForInStatement(scope)) &&
     scope.initializer !== undefined &&
-    ts.isVariableDeclarationList(scope.initializer)
+    isVariableDeclarationList(scope.initializer)
   )
     return inList(scope.initializer, name);
-  if (ts.isCatchClause(scope)) {
+  if (isCatchClause(scope)) {
     const caught = scope.variableDeclaration;
     return caught !== undefined && binds(caught.name, name) ? caught : undefined;
   }
-  return ts.isClassExpression(scope) && scope.name?.text === name ? scope : undefined;
+  return isClassExpression(scope) && scope.name?.text === name ? scope : undefined;
 }
 
-export function declarationNamed(name: string, at: ts.Node): ts.Node | undefined {
-  for (let scope = at.parent as ts.Node | undefined; scope !== undefined; scope = scope.parent) {
+export function declarationNamed(name: string, at: Node): Node | undefined {
+  for (let scope = at.parent as Node | undefined; scope !== undefined; scope = scope.parent) {
     const found = declaredIn(scope, name);
     if (found !== undefined) return found;
   }
@@ -72,54 +118,56 @@ export function declarationNamed(name: string, at: ts.Node): ts.Node | undefined
 }
 
 interface Receiver {
-  readonly holder: ts.ClassLikeDeclaration;
+  readonly holder: ClassLikeDeclaration;
   readonly isStatic: boolean;
 }
 
-const isStaticMember = (member: ts.ClassElement): boolean =>
-  ts.isClassStaticBlockDeclaration(member) ||
-  (ts.getCombinedModifierFlags(member) & ts.ModifierFlags.Static) !== 0;
+export const isAccessor = (node: Node): node is AccessorDeclaration =>
+  isGetAccessorDeclaration(node) || isSetAccessorDeclaration(node);
 
-function thisAt(node: ts.Node): Receiver | undefined {
+const isStaticMember = (member: ClassElement): boolean =>
+  isClassStaticBlockDeclaration(member) || hasStaticModifier(member);
+
+function thisAt(node: Node): Receiver | undefined {
   for (let at = node; at.parent !== undefined; at = at.parent) {
-    if (ts.isClassElement(at) && ts.isClassLike(at.parent))
+    if (isClassElement(at) && isClassLikeDeclaration(at.parent))
       return { holder: at.parent, isStatic: isStaticMember(at) };
-    if (ts.isFunctionDeclaration(at) || ts.isFunctionExpression(at)) return undefined;
+    if (isFunctionDeclaration(at) || isFunctionExpression(at)) return undefined;
   }
   return undefined;
 }
 
-function baseOf(holder: ts.ClassLikeDeclaration): ts.ClassDeclaration | undefined {
-  const clause = holder.heritageClauses?.find((c) => c.token === ts.SyntaxKind.ExtendsKeyword);
-  const base = clause?.types[0]?.expression;
-  if (base === undefined || !ts.isIdentifier(base)) return undefined;
+function baseOf(holder: ClassLikeDeclaration): ClassDeclaration | undefined {
+  const clause = holder.heritageClauses?.find((c) => c.token === SyntaxKind.ExtendsKeyword);
+  const base = clause?.types[0] === undefined ? undefined : heritageTarget(clause.types[0]);
+  if (base === undefined || !isIdentifier(base)) return undefined;
   const found = declarationNamed(base.text, holder);
-  return found !== undefined && ts.isClassDeclaration(found) ? found : undefined;
+  return found !== undefined && isClassDeclaration(found) ? found : undefined;
 }
 
-export function receiverOf(expression: ts.Expression): Receiver | undefined {
-  if (expression.kind === ts.SyntaxKind.ThisKeyword) return thisAt(expression);
-  if (expression.kind === ts.SyntaxKind.SuperKeyword) {
+export function receiverOf(expression: Expression): Receiver | undefined {
+  if (expression.kind === SyntaxKind.ThisKeyword) return thisAt(expression);
+  if (expression.kind === SyntaxKind.SuperKeyword) {
     const own = thisAt(expression);
     const base = own === undefined ? undefined : baseOf(own.holder);
     return base === undefined ? undefined : { holder: base, isStatic: own!.isStatic };
   }
-  if (!ts.isIdentifier(expression)) return undefined;
+  if (!isIdentifier(expression)) return undefined;
   const found = declarationNamed(expression.text, expression);
-  return found !== undefined && ts.isClassDeclaration(found)
+  return found !== undefined && isClassDeclaration(found)
     ? { holder: found, isStatic: true }
     : undefined;
 }
 
-const nameOf = (member: ts.ClassElement): string | undefined => {
-  const name = member.name;
-  return name === undefined || ts.isComputedPropertyName(name) ? undefined : name.text;
+const nameOf = (member: ClassElement): string | undefined => {
+  const name = declaredNameOf(member);
+  return name === undefined || isComputedPropertyName(name) ? undefined : name.text;
 };
 
-export function membersNamed(receiver: Receiver, name: string): readonly ts.ClassElement[] {
-  const seen = new Set<ts.ClassLikeDeclaration>();
+export function membersNamed(receiver: Receiver, name: string): readonly ClassElement[] {
+  const seen = new Set<ClassLikeDeclaration>();
   for (
-    let holder: ts.ClassLikeDeclaration | undefined = receiver.holder;
+    let holder: ClassLikeDeclaration | undefined = receiver.holder;
     holder !== undefined && !seen.has(holder);
     holder = baseOf(holder)
   ) {
@@ -133,26 +181,25 @@ export function membersNamed(receiver: Receiver, name: string): readonly ts.Clas
 }
 
 export function anyMembersNamed(
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   name: string,
   called: boolean,
-): readonly ts.ClassElement[] {
+): readonly ClassElement[] {
   return sourceFile.statements
-    .filter(ts.isClassDeclaration)
+    .filter(isClassDeclaration)
     .flatMap((holder) =>
       holder.members.filter(
         (m) =>
           nameOf(m) === name &&
-          (ts.isAccessor(m) ||
-            (ts.isPropertyDeclaration(m) && isStaticMember(m)) ||
-            (called && (ts.isMethodDeclaration(m) || ts.isPropertyDeclaration(m)))),
+          (isAccessor(m) ||
+            (isPropertyDeclaration(m) && isStaticMember(m)) ||
+            (called && (isMethodDeclaration(m) || isPropertyDeclaration(m)))),
       ),
     );
 }
 
-export function isCalled(node: ts.Expression): boolean {
-  let at: ts.Node = node;
-  while (ts.isParenthesizedExpression(at.parent) || ts.isNonNullExpression(at.parent))
-    at = at.parent;
-  return ts.isCallExpression(at.parent) && at.parent.expression === at;
+export function isCalled(node: Expression): boolean {
+  let at: Node = node;
+  while (isParenthesizedExpression(at.parent) || isNonNullExpression(at.parent)) at = at.parent;
+  return isCallExpression(at.parent) && at.parent.expression === at;
 }

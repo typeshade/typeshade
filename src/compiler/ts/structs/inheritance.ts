@@ -1,4 +1,34 @@
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type {
+  ClassExpression,
+  Expression,
+  FunctionLikeDeclaration,
+  HeritageClause,
+  Node,
+  SourceFile,
+  Statement,
+  TypeNode,
+} from 'typescript/ast';
+import {
+  isBlock,
+  isClassDeclaration,
+  isClassLikeDeclaration,
+  isDecorator,
+  isExpressionWithTypeArguments,
+  isFunctionDeclaration,
+  isFunctionLike,
+  isIdentifier,
+  isInterfaceDeclaration,
+  isModuleBlock,
+  isModuleDeclaration,
+  isObjectLiteralExpression,
+  isParenthesizedExpression,
+  isPropertyAssignment,
+  isPropertySignatureDeclaration,
+  isReturnStatement,
+  isShorthandPropertyAssignment,
+  isTypeAliasDeclaration,
+} from 'typescript/ast/is';
 import type { StructField } from '../../../core/ir/nodes.js';
 import { structT, typeKey as typeKeyOf } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
@@ -17,11 +47,12 @@ import type {
 import type { Candidate } from './candidate.js';
 import { diag } from './diagnostics.js';
 import { eachTypeName } from './type-names.js';
+import { heritageTarget } from '../syntax/heritage-target.js';
 
 export function reachableCandidates(
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   candidates: ReadonlyMap<string, Candidate>,
-  aliases?: ReadonlyMap<string, ts.TypeNode>,
+  aliases?: ReadonlyMap<string, TypeNode>,
 ): Set<string> {
   const reachable = new Set<string>();
   const pending: string[] = [];
@@ -37,17 +68,17 @@ export function reachableCandidates(
     pending.push(name);
   };
   for (const stmt of sourceFile.statements) {
-    if (ts.isTypeAliasDeclaration(stmt) || ts.isInterfaceDeclaration(stmt)) continue;
+    if (isTypeAliasDeclaration(stmt) || isInterfaceDeclaration(stmt)) continue;
     eachTypeName(stmt, see);
   }
   for (const stmt of sourceFile.statements) {
-    if (!ts.isClassDeclaration(stmt)) continue;
+    if (!isClassDeclaration(stmt)) continue;
     eachHeritageName(stmt.heritageClauses, see);
   }
   for (const names of entryResultLiterals(sourceFile)) {
     for (const candidate of candidates.values()) {
       const fields = candidate.members.flatMap((m) =>
-        ts.isPropertySignature(m) && ts.isIdentifier(m.name) ? [m.name.text] : [],
+        isPropertySignatureDeclaration(m) && isIdentifier(m.name) ? [m.name.text] : [],
       );
       if (
         fields.length === candidate.members.length &&
@@ -61,86 +92,85 @@ export function reachableCandidates(
     const candidate = candidates.get(pending.pop()!);
     if (!candidate) continue;
     for (const member of candidate.members) {
-      if (ts.isPropertySignature(member) && member.type) eachTypeName(member.type, see);
+      if (isPropertySignatureDeclaration(member) && member.type) eachTypeName(member.type, see);
     }
     eachHeritageName(candidate.heritage, see);
   }
   return reachable;
 }
 
-function entryResultLiterals(sourceFile: ts.SourceFile): Set<string>[] {
+function entryResultLiterals(sourceFile: SourceFile): Set<string>[] {
   const out: Set<string>[] = [];
-  const entries: ts.FunctionLikeDeclaration[] = [];
-  const visitStatements = (statements: readonly ts.Statement[]): void => {
+  const entries: FunctionLikeDeclaration[] = [];
+  const visitStatements = (statements: readonly Statement[]): void => {
     for (const stmt of statements) {
       const sc = stageCallOf(stmt);
       if (sc !== undefined && declaresEntry(sc.callee)) entries.push(sc.fn);
       else if (
-        ts.isFunctionDeclaration(stmt) &&
+        isFunctionDeclaration(stmt) &&
         (stmt.modifiers ?? [])
-          .filter(ts.isDecorator)
+          .filter(isDecorator)
           .some((d) => /^@(vertex|fragment|compute)\b/.test(d.getText(sourceFile)))
       )
         entries.push(stmt);
-      else if (
-        ts.isModuleDeclaration(stmt) &&
-        stmt.body !== undefined &&
-        ts.isModuleBlock(stmt.body)
-      )
+      else if (isModuleDeclaration(stmt) && stmt.body !== undefined && isModuleBlock(stmt.body))
         visitStatements(stmt.body.statements);
     }
   };
   visitStatements(sourceFile.statements);
   for (const fn of entries) {
     if (fn.type !== undefined || fn.body === undefined) continue;
-    const returned = (value: ts.Expression): void => {
-      let e: ts.Expression = value;
-      while (ts.isParenthesizedExpression(e)) e = e.expression;
-      if (!ts.isObjectLiteralExpression(e)) return;
+    const returned = (value: Expression): void => {
+      let e: Expression = value;
+      while (isParenthesizedExpression(e)) e = e.expression;
+      if (!isObjectLiteralExpression(e)) return;
       const names = e.properties.map((p) =>
-        (ts.isPropertyAssignment(p) || ts.isShorthandPropertyAssignment(p)) &&
-        ts.isIdentifier(p.name)
+        (isPropertyAssignment(p) || isShorthandPropertyAssignment(p)) && isIdentifier(p.name)
           ? p.name.text
           : undefined,
       );
       if (names.every((n) => n !== undefined)) out.push(new Set(names as string[]));
     };
-    const walk = (node: ts.Node): void => {
-      if (ts.isFunctionLike(node) || ts.isClassLike(node)) return;
-      if (ts.isReturnStatement(node) && node.expression !== undefined) returned(node.expression);
-      ts.forEachChild(node, walk);
+    const walk = (node: Node): void => {
+      if (isFunctionLike(node) || isClassLikeDeclaration(node)) return;
+      if (isReturnStatement(node) && node.expression !== undefined) returned(node.expression);
+      node.forEachChild(walk);
     };
-    if (ts.isBlock(fn.body)) ts.forEachChild(fn.body, walk);
+    if (isBlock(fn.body)) fn.body.forEachChild(walk);
     else returned(fn.body);
   }
   return out;
 }
 
 function eachHeritageName(
-  clauses: readonly ts.HeritageClause[] | undefined,
+  clauses: readonly HeritageClause[] | undefined,
   f: (name: string) => void,
 ): void {
   for (const h of clauses ?? []) {
-    if (h.token !== ts.SyntaxKind.ExtendsKeyword) continue;
-    for (const type of h.types) if (ts.isIdentifier(type.expression)) f(type.expression.text);
+    if (h.token !== SyntaxKind.ExtendsKeyword) continue;
+    for (const type of h.types) {
+      const target = heritageTarget(type);
+      if (isIdentifier(target)) f(target.text);
+    }
   }
 }
 
 export function basesOf(
   name: string,
-  clauses: readonly ts.HeritageClause[] | undefined,
-  sourceFile: ts.SourceFile,
+  clauses: readonly HeritageClause[] | undefined,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): MixinApplication | undefined {
-  const extendsClause = clauses?.find((h) => h.token === ts.SyntaxKind.ExtendsKeyword);
+  const extendsClause = clauses?.find((h) => h.token === SyntaxKind.ExtendsKeyword);
   if (!extendsClause) return { bases: [], bodies: [] };
   const shown = authorTypeText(structT(name));
   const out: string[] = [];
-  const bodies: ts.ClassExpression[] = [];
+  const bodies: ClassExpression[] = [];
   for (const type of extendsClause.types) {
+    const target = heritageTarget(type);
     if (type.typeArguments && type.typeArguments.length > 0) {
-      const instance = ts.isIdentifier(type.expression)
-        ? genericStructName(type.expression.text, type.typeArguments, sourceFile)
+      const instance = isIdentifier(target)
+        ? genericStructName(target.text, type.typeArguments, sourceFile)
         : undefined;
       if (instance === undefined) {
         diagnostics.push(
@@ -156,14 +186,14 @@ export function basesOf(
       out.push(instance);
       continue;
     }
-    if (isMixinHeritage(type.expression, sourceFile)) {
+    if (isExpressionWithTypeArguments(type) && isMixinHeritage(type.expression)) {
       const applied = applyMixins(shown, type.expression, sourceFile, diagnostics);
       if (applied === undefined) return undefined;
       out.push(...applied.bases);
       bodies.push(...applied.bodies);
       continue;
     }
-    if (!ts.isIdentifier(type.expression)) {
+    if (!isIdentifier(target)) {
       diagnostics.push(
         diag(
           sourceFile,
@@ -176,15 +206,15 @@ export function basesOf(
       return undefined;
     }
     if (undeclaredTypeName(type, sourceFile) !== undefined) continue;
-    out.push(namespaceClassAround(type, type.expression.text) ?? type.expression.text);
+    out.push(namespaceClassAround(type, target.text) ?? target.text);
   }
   return { bases: out, bodies };
 }
 
 export function applyInheritance(
   structs: readonly CollectedStruct[],
-  sourceFile: ts.SourceFile,
-  nodeOf: ReadonlyMap<string, ts.Node>,
+  sourceFile: SourceFile,
+  nodeOf: ReadonlyMap<string, Node>,
   diagnostics: TsCompilerDiagnostic[],
 ): CollectedStruct[] {
   const byName = new Map(structs.map((s) => [s.decl.name, s]));
@@ -197,11 +227,11 @@ export function applyInheritance(
   }
   const done = new Map<string, Resolved>();
   const onStack: string[] = [];
-  const at = (n: string): ts.Node => nodeOf.get(n) ?? sourceFile;
+  const at = (n: string): Node => nodeOf.get(n) ?? sourceFile;
   const refusedBase = new Set<string>();
   const baseRefusedWhereWritten = (struct: CollectedStruct): boolean => {
     const clause = struct.classNode?.heritageClauses?.find(
-      (h) => h.token === ts.SyntaxKind.ExtendsKeyword,
+      (h) => h.token === SyntaxKind.ExtendsKeyword,
     );
     if (clause === undefined) return false;
     const [start, end] = [clause.getStart(sourceFile), clause.getEnd()];

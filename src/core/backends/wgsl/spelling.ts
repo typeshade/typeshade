@@ -86,7 +86,7 @@ export function wgslType(t: ShaderType): string {
  *  literal, so `String(v)` would place an unparseable token in the module. */
 export function f32Lit(v: number): string {
   if (!Number.isFinite(v)) throw dslError('SD0017', `f32 literal ${v}`);
-  const s = String(v);
+  const s = Object.is(v, -0) ? '-0' : String(v);
   return /[.eE]/.test(s) ? s : `${s}.0`;
 }
 

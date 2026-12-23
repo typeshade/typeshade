@@ -1,15 +1,41 @@
+import type { AsExpression, SatisfiesExpression, TypeAssertion } from 'typescript/ast';
+import {
+  isAsExpression,
+  isNonNullExpression,
+  isSatisfiesExpression,
+  isTypeAssertion,
+} from 'typescript/ast/is';
 import { counterDefaultI32, inferredReadAt, readsUndecided } from '../../use-inference.js';
 import { originOf, withReadTypes, peekingReads } from '../../abstract-const.js';
 import type { AbstractConst } from '../../abstract-const/types.js';
 import { localNumericInference } from '../../local-numeric-inference.js';
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type {
+  BinaryExpression,
+  Expression,
+  ForStatement,
+  Identifier,
+  SourceFile,
+  VariableDeclaration,
+} from 'typescript/ast';
+import {
+  isBinaryExpression,
+  isCallExpression,
+  isIdentifier,
+  isNumericLiteral,
+  isParenthesizedExpression,
+  isPrefixUnaryExpression,
+  isVariableDeclaration,
+  isVariableDeclarationList,
+} from 'typescript/ast/is';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
 import { i32T, type ShaderType } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { LoweringScope } from '../../context.js';
 import { cloneIr, irNameOf } from '../../context.js';
-import { isIntScalar } from '../../lit-coerce.js';
+import { isIntScalar, markQuotientBinding } from '../../lit-coerce.js';
+import { readsRefusedQuotient } from '../../refused-quotient.js';
 import { mapTsTypeToShaderType } from '../../type-map.js';
 import { numericMismatch } from '../../numeric.js';
 import { withSpan } from '../../span.js';
@@ -18,13 +44,19 @@ import { reportIntLitRange, retargetDeclaredIntLit } from '../../lit-coerce.js';
 import { pushDiag } from '../push-diag.js';
 import { isIntegerWritten } from '../../integer-written.js';
 
-export function counterShown(node: ts.ForStatement): string {
+export function counterShown(node: ForStatement): string {
   const list = node.initializer;
-  const decl = list && ts.isVariableDeclarationList(list) ? list.declarations[0] : undefined;
-  return decl && ts.isIdentifier(decl.name) ? decl.name.text : '';
+  const decl = list && isVariableDeclarationList(list) ? list.declarations[0] : undefined;
+  return decl && isIdentifier(decl.name) ? decl.name.text : '';
 }
 
-export function headerText(node: ts.ForStatement, sourceFile: ts.SourceFile): string {
+export function counterNamed(node: ForStatement, name: string): VariableDeclaration | undefined {
+  const list = node.initializer;
+  if (list === undefined || !isVariableDeclarationList(list)) return undefined;
+  return list.declarations.find((d) => isIdentifier(d.name) && d.name.text === name);
+}
+
+export function headerText(node: ForStatement, sourceFile: SourceFile): string {
   const parts = [node.initializer, node.condition, node.incrementor].map(
     (n) => n?.getText(sourceFile) ?? '',
   );
@@ -32,9 +64,9 @@ export function headerText(node: ts.ForStatement, sourceFile: ts.SourceFile): st
 }
 
 export function lowerHeaderClause(
-  clause: ts.Expression,
+  clause: Expression,
   stamp: boolean,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt[] | undefined {
@@ -119,19 +151,19 @@ function withUpdates(body: readonly Stmt[], update: readonly Stmt[], atEnd: bool
   return out;
 }
 
-export function isHeaderCounter(decl: ts.VariableDeclaration, sourceFile: ts.SourceFile): boolean {
-  if (!ts.isIdentifier(decl.name) || decl.initializer === undefined) return false;
+export function isHeaderCounter(decl: VariableDeclaration, sourceFile: SourceFile): boolean {
+  if (!isIdentifier(decl.name) || decl.initializer === undefined) return false;
   if (decl.type === undefined) return true;
   const mapped = mapTsTypeToShaderType(decl.type, sourceFile, []);
   return mapped !== undefined && isIntScalar(mapped);
 }
 
-function comparedBound(node: ts.ForStatement, name: string): ts.Expression | undefined {
-  const isCounter = (e: ts.Expression): boolean => ts.isIdentifier(e) && e.text === name;
-  const compared = (e: ts.Expression): ts.BinaryExpression | undefined => {
-    if (ts.isParenthesizedExpression(e)) return compared(e.expression);
-    if (!ts.isBinaryExpression(e)) return undefined;
-    if (e.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken) {
+function comparedBound(node: ForStatement, name: string): Expression | undefined {
+  const isCounter = (e: Expression): boolean => isIdentifier(e) && e.text === name;
+  const compared = (e: Expression): BinaryExpression | undefined => {
+    if (isParenthesizedExpression(e)) return compared(e.expression);
+    if (!isBinaryExpression(e)) return undefined;
+    if (e.operatorToken.kind === SyntaxKind.AmpersandAmpersandToken) {
       return compared(e.left) ?? compared(e.right);
     }
     const counted = isCounter(e.left) || isCounter(e.right);
@@ -142,51 +174,78 @@ function comparedBound(node: ts.ForStatement, name: string): ts.Expression | und
   return isCounter(cond.left) ? cond.right : cond.left;
 }
 
-function isComparison(kind: ts.SyntaxKind): boolean {
+function isComparison(kind: SyntaxKind): boolean {
   switch (kind) {
-    case ts.SyntaxKind.LessThanToken:
-    case ts.SyntaxKind.LessThanEqualsToken:
-    case ts.SyntaxKind.GreaterThanToken:
-    case ts.SyntaxKind.GreaterThanEqualsToken:
-    case ts.SyntaxKind.EqualsEqualsEqualsToken:
-    case ts.SyntaxKind.ExclamationEqualsEqualsToken:
+    case SyntaxKind.LessThanToken:
+    case SyntaxKind.LessThanEqualsToken:
+    case SyntaxKind.GreaterThanToken:
+    case SyntaxKind.GreaterThanEqualsToken:
+    case SyntaxKind.EqualsEqualsEqualsToken:
+    case SyntaxKind.ExclamationEqualsEqualsToken:
       return true;
     default:
       return false;
   }
 }
 
+const COUNTER_TYPES: readonly string[] = ['i32', 'u32', 'f32', 'f64'];
+
+const statesAType = (e: Expression): e is AsExpression | SatisfiesExpression | TypeAssertion =>
+  isAsExpression(e) || isSatisfiesExpression(e) || isTypeAssertion(e);
+
+function unwrapStart(start: Expression): Expression {
+  if (
+    isParenthesizedExpression(start) ||
+    isNonNullExpression(start) ||
+    (statesAType(start) && start.type.kind === SyntaxKind.NumberKeyword)
+  ) {
+    return unwrapStart(start.expression);
+  }
+  const plus = isPrefixUnaryExpression(start) && start.operator === SyntaxKind.PlusToken;
+  return plus ? unwrapStart(start.operand) : start;
+}
+
+function statesItsType(
+  start: Expression,
+  builtin: (callee: string) => boolean,
+  sourceFile: SourceFile,
+): boolean {
+  if (statesAType(start)) {
+    const type = mapTsTypeToShaderType(start.type, sourceFile, []);
+    return type !== undefined && COUNTER_TYPES.includes(typeKey(type));
+  }
+  return (
+    isCallExpression(start) &&
+    isIdentifier(start.expression) &&
+    COUNTER_TYPES.includes(start.expression.text) &&
+    builtin(start.expression.text)
+  );
+}
+
 export function lowerHeaderCounter(
-  node: ts.ForStatement,
-  decl: ts.VariableDeclaration,
-  sourceFile: ts.SourceFile,
+  node: ForStatement,
+  decl: VariableDeclaration,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): (Stmt & { s: 'var' }) | undefined {
-  const name = (decl.name as ts.Identifier).text;
+  const name = (decl.name as Identifier).text;
   const written = decl.initializer!;
   const annotated = decl.type
     ? mapTsTypeToShaderType(decl.type, sourceFile, diagnostics)
     : undefined;
   let init = scope.lower.expression(written, sourceFile, scope, diagnostics);
   if (!init) return undefined;
-  let start: ts.Expression = written;
-  while (ts.isParenthesizedExpression(start)) start = start.expression;
+  let start: Expression = written;
+  while (isParenthesizedExpression(start)) start = start.expression;
   const bound = comparedBound(node, name);
   const boundExpr =
     bound === undefined
       ? undefined
       : peekingReads(() => scope.lower.expression(bound, sourceFile, scope, []));
   const boundType = boundExpr?.type;
-  let startLiteral: ts.Expression = start;
-  while (
-    ts.isPrefixUnaryExpression(startLiteral) &&
-    startLiteral.operator === ts.SyntaxKind.PlusToken
-  ) {
-    startLiteral = startLiteral.operand;
-    while (ts.isParenthesizedExpression(startLiteral)) startLiteral = startLiteral.expression;
-  }
-  const floatWritten = ts.isNumericLiteral(startLiteral) && !isIntegerWritten(startLiteral);
+  const stated = unwrapStart(written);
+  const floatWritten = isNumericLiteral(stated) && !isIntegerWritten(stated);
   const builtin = (callee: string): boolean =>
     scope.resolveCallee(callee) === undefined && scope.resolve(callee) === undefined;
   const origin = decl.type === undefined ? originOf(written, builtin) : undefined;
@@ -199,16 +258,12 @@ export function lowerHeaderCounter(
     );
     if (again !== undefined) init = again;
   }
-  const conversion =
-    decl.type === undefined &&
-    ts.isCallExpression(start) &&
-    ts.isIdentifier(start.expression) &&
-    ['i32', 'u32'].includes(start.expression.text) &&
-    scope.resolveCallee(start.expression.text) === undefined;
-  if (!fromConstant && !conversion && (annotated !== undefined || !floatWritten)) {
+  const conversion = decl.type === undefined && statesItsType(stated, builtin, sourceFile);
+  const quotient = annotated === undefined && readsRefusedQuotient(init);
+  if (!fromConstant && !conversion && !quotient && (annotated !== undefined || !floatWritten)) {
     const hint =
       decl.type === undefined &&
-      ts.isNumericLiteral(start) &&
+      isNumericLiteral(start) &&
       isIntegerWritten(start) &&
       boundType !== undefined &&
       typeKey(boundType) === 'u32'
@@ -231,8 +286,7 @@ export function lowerHeaderCounter(
     return undefined;
   }
   const type: ShaderType = annotated ?? init.type;
-  const read =
-    decl.type === undefined && ts.isIdentifier(start) ? inferredReadAt(start) : undefined;
+  const read = decl.type === undefined && isIdentifier(start) ? inferredReadAt(start) : undefined;
   const startValue = read !== undefined && read.type === undefined ? read : undefined;
   const bound_ = scope.define({
     kind: 'local',
@@ -243,6 +297,7 @@ export function lowerHeaderCounter(
     ...(fromConstant ? { carries: origin } : {}),
     ...(startValue !== undefined ? { inferred: startValue } : {}),
   });
+  if (quotient) markQuotientBinding(bound_);
   scope.recordDeclaration(sourceFile, decl.name, { name, kind: 'local', type, mutable: true });
   scope.bindDeclaration(decl, bound_);
   return { s: 'var', name: irNameOf(bound_), type, init };
@@ -250,11 +305,11 @@ export function lowerHeaderCounter(
 
 export function mainReadTypes(
   reaches: readonly AbstractConst[],
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
 ): Map<AbstractConst, ShaderType> | undefined {
   const typeOf = (info: AbstractConst): ShaderType | undefined => {
     const decl = info.nameNode.parent;
-    if (!ts.isVariableDeclaration(decl) || info.nameNode.getSourceFile() !== sourceFile) {
+    if (!isVariableDeclaration(decl) || info.nameNode.getSourceFile() !== sourceFile) {
       return undefined;
     }
     const own = localNumericInference(decl, sourceFile)?.type;

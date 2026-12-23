@@ -1,7 +1,8 @@
 // Implements: Rule 5.2, Rule 5.3 (docs/language-design.md; traced in reqs/).
 
 import { logicalTypeKey as typeKey } from './optional.js';
-import ts from 'typescript';
+import type { Expression } from 'typescript/ast';
+import { isCallExpression, isParenthesizedExpression } from 'typescript/ast/is';
 import type { BinOp, Expr } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import {
@@ -16,10 +17,13 @@ import {
   isVec64,
 } from '../../core/ir/types.js';
 import { fitsTarget, foldNumericLit, retargetIntLit } from './lit-coerce.js';
+import { foldedTree } from './fold-numeric-lit.js';
 import { authorTypeText } from './context.js';
 import { wrapInt } from '../../core/passes/opt/expr-utils.js';
 import { abstractLiteralOf, noteF64Read } from './abstract-const.js';
 import { noteDemand } from './use-inference.js';
+import { convertedValue } from './rounded-float-lit.js';
+import { typedFloatLit, withWrittenValue, writtenValueOf } from './typed-float-lit.js';
 
 export const SCALAR_CAST: Readonly<Record<string, ShaderType>> = {
   f32: f32T,
@@ -39,17 +43,17 @@ export function literalPeerType(peer: ShaderType): ShaderType {
   return peer;
 }
 
-function stripParens(node: ts.Expression): ts.Expression {
-  return ts.isParenthesizedExpression(node) ? stripParens(node.expression) : node;
+function stripParens(node: Expression): Expression {
+  return isParenthesizedExpression(node) ? stripParens(node.expression) : node;
 }
 
-export function retargetLit(expr: Expr, node: ts.Expression, peer: ShaderType): Expr {
+export function retargetLit(expr: Expr, node: Expression, peer: ShaderType): Expr {
   noteDemand(expr, peer);
   if (isF64(peer) || isVec64(peer)) return retargetF64Lit(expr, node);
   return retargetIntLit(expr, node, literalPeerType(peer));
 }
 
-function retargetF64Lit(expr: Expr, node: ts.Expression): Expr {
+function retargetF64Lit(expr: Expr, node: Expression): Expr {
   const abstract = abstractLiteralOf(expr);
   if (abstract !== undefined) {
     const lifted = retargetF64Lit(abstract, node);
@@ -60,7 +64,7 @@ function retargetF64Lit(expr: Expr, node: ts.Expression): Expr {
   const folded = foldNumericLit(expr);
   if (folded.op !== 'lit' || typeof folded.value !== 'number') return folded;
   if (typeKey(folded.type) !== 'f32') return folded;
-  if (ts.isCallExpression(stripParens(node))) return folded;
+  if (isCallExpression(stripParens(node))) return folded;
   return { op: 'lit', type: f64T, value: folded.value };
 }
 
@@ -187,7 +191,7 @@ export function lowerScalarCast(
   name: string,
   arg: Expr,
   constOf?: (e: Expr) => number | undefined,
-  argNode?: ts.Expression,
+  argNode?: Expression,
   preserveF32Conversion = false,
 ): Expr | string {
   const type = SCALAR_CAST[name];
@@ -215,8 +219,9 @@ export function lowerScalarCast(
       const narrowed =
         typeKey(lit.type) === 'f32' &&
         argNode !== undefined &&
-        ts.isCallExpression(stripParens(argNode));
-      return { op: 'lit', type: f64T, value: narrowed ? Math.fround(lit.value) : lit.value };
+        isCallExpression(stripParens(argNode));
+      const value = narrowed ? Math.fround(lit.value) : lit.value;
+      return withWrittenValue({ op: 'lit', type: f64T, value }, writtenValueOf(lit, value));
     }
     if (typeKey(arg.type) !== 'f32') {
       return `f64() widens an f32, got ${authorTypeText(arg.type)}. Cast to f32 first, e.g. f64(f32(x)).`;
@@ -239,24 +244,30 @@ export function lowerScalarCast(
           `e.g. vec${width}${VEC_CTOR_SUFFIX[name] ?? ''}(v).`)
     );
   }
-  const lit = preserveF32Conversion ? arg : foldNumericLit(arg);
+  const fold = typeKey(arg.type) === 'f32' ? foldedTree : foldNumericLit;
+  const lit = preserveF32Conversion ? arg : fold(arg);
   const litValue = lit.op === 'lit' && typeof lit.value === 'number' ? lit.value : undefined;
   const v = litValue ?? constOf?.(arg);
+  const written = litValue === undefined ? NaN : writtenValueOf(lit, litValue);
   if (v !== undefined) {
     if (name !== 'f32' && !Number.isFinite(v)) return `${name}() needs a finite number.`;
     if (name !== 'f32') {
       const truncated = Math.trunc(v) + 0;
       const fromInteger = typeKey(lit.type) === 'i32' || typeKey(lit.type) === 'u32';
       if (fromInteger) {
-        return litValue === undefined
-          ? { op: 'call', type, fn: name, args: [arg] }
-          : { op: 'lit', type, value: wrapInt(truncated, typeKey(type) === 'u32' ? 'u32' : 'i32') };
+        if (litValue === undefined) return { op: 'call', type, fn: name, args: [arg] };
+        const int = typeKey(type) === 'u32' ? 'u32' : 'i32';
+        const value = wrapInt(truncated, int);
+        return withWrittenValue({ op: 'lit', type, value }, wrapInt(Math.trunc(written), int));
       }
-      if (!fitsTarget(truncated, type)) {
+      const rounds = litValue !== undefined && fitsTarget(truncated, type);
+      const read = rounds ? convertedValue(v, arg, argNode) : v;
+      const held = Math.trunc(read) + 0;
+      if (!fitsTarget(held, type)) {
         const unsigned = typeKey(type) === 'u32';
         const bounds = unsigned ? '0., 4294967295.' : '-2147483648., 2147483647.';
         return (
-          `${name}(${String(v)}) is out of range: ${unsigned ? 'a' : 'an'} ${authorTypeText(type)} ` +
+          `${name}(${String(read)}) is out of range: ${unsigned ? 'a' : 'an'} ${authorTypeText(type)} ` +
           `holds ${unsigned ? '0 to 4294967295' : '-2147483648 to 2147483647'}, and the two ` +
           `targets compute different values for a float that does not. Measured: u32(-1.) is ` +
           `0 on WGSL and 4294967295 on GLSL ES 3.00, and u32(4.3e9) is 4294967295 there and ` +
@@ -264,9 +275,13 @@ export function lowerScalarCast(
           `${name}(clamp(x, ${bounds})).`
         );
       }
-      if (litValue !== undefined) return { op: 'lit', type, value: truncated };
+      if (litValue !== undefined) {
+        const whole = Math.trunc(written) + 0;
+        const known = fitsTarget(whole, type) ? whole : held;
+        return withWrittenValue({ op: 'lit', type, value: held }, known);
+      }
     } else if (litValue !== undefined && !preserveF32Conversion) {
-      return { op: 'lit', type: f32T, value: v };
+      return typedFloatLit({ op: 'lit', type: f32T, value: v }, Math.fround(written));
     }
   }
   return { op: 'call', type, fn: name, args: [arg] };

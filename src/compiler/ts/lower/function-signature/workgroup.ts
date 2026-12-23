@@ -1,4 +1,26 @@
-import ts from 'typescript';
+import type {
+  AccessorDeclaration,
+  ArrowFunction,
+  CallExpression,
+  ConstructorDeclaration,
+  Decorator,
+  Expression,
+  FunctionDeclaration,
+  FunctionExpression,
+  MethodDeclaration,
+  Node,
+  SourceFile,
+} from 'typescript/ast';
+import {
+  isArrayLiteralExpression,
+  isAsExpression,
+  isCallExpression,
+  isDecorator,
+  isIdentifier,
+  isNumericLiteral,
+  isParenthesizedExpression,
+  isSatisfiesExpression,
+} from 'typescript/ast/is';
 import type { Expr, FuncDecl, StructDecl, WorkgroupShape } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { MAX_WRITTEN_WORKGROUP_SIZE, overDefaultWorkgroupLimit } from '../workgroup-limits.js';
@@ -9,28 +31,30 @@ import { refuseOptionalAt, logicalTypeKey as typeKey } from '../../optional.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import {
   refuseF64EntryIo,
+  refuseComputeResult,
   refuseVertexWithoutPosition,
   isVertexPosition,
   checkStructBuiltinFields,
 } from './entry-refusals.js';
-import { pushDiag } from '../push-diag.js';
 import type { CollectedStruct } from '../../struct-model.js';
+import {
+  declaredFunctionName,
+  isExportedFunction,
+  writtenNameOf,
+  type DeclaredFunction,
+} from '../declared-function.js';
 
 export type FunctionNode =
-  | ts.FunctionDeclaration
-  | ts.MethodDeclaration
+  | FunctionDeclaration
+  | MethodDeclaration
   /** A getter or a setter, which is a method of its class once lowered (Rule 8.11). */
-  | ts.AccessorDeclaration
-  | ts.ConstructorDeclaration
+  | AccessorDeclaration
+  | ConstructorDeclaration
   /** A local function: `const f = (x: f32): f32 => ...` and the `function (x) { ... }` spelling
    *  of it (roadmap 0.3 item T7, #92). Both carry `parameters`, an optional `type` and a
    *  `body`, and an arrow's body may be an expression rather than a block. */
-  | ts.ArrowFunction
-  | ts.FunctionExpression;
-
-export function isExported(node: ts.FunctionDeclaration): boolean {
-  return (ts.getCombinedModifierFlags(node) & ts.ModifierFlags.Export) !== 0;
-}
+  | ArrowFunction
+  | FunctionExpression;
 
 export interface ScopedConst {
   readonly name: string;
@@ -41,41 +65,37 @@ export interface ScopedConst {
 }
 
 export interface KernelWorkgroupAttr {
-  readonly anchor: ts.Decorator | ts.CallExpression;
+  readonly anchor: Decorator | CallExpression;
   readonly size?: number;
-  readonly further?: readonly ts.Decorator[];
+  readonly further?: readonly Decorator[];
 }
 
 export function kernelWorkgroupOf(
-  d: ts.Decorator | ts.CallExpression,
+  d: Decorator | CallExpression,
   consts: readonly ScopedConst[],
 ): KernelWorkgroupAttr {
-  const unwrap = (e: ts.Expression): ts.Expression => {
+  const unwrap = (e: Expression): Expression => {
     let out = e;
-    while (
-      ts.isParenthesizedExpression(out) ||
-      ts.isAsExpression(out) ||
-      ts.isSatisfiesExpression(out)
-    )
+    while (isParenthesizedExpression(out) || isAsExpression(out) || isSatisfiesExpression(out))
       out = out.expression;
     return out;
   };
-  const args = ts.isDecorator(d)
-    ? ts.isCallExpression(d.expression)
+  const args = isDecorator(d)
+    ? isCallExpression(d.expression)
       ? d.expression.arguments
       : undefined
     : d.arguments.slice(0, 1);
   if (args === undefined || args.length !== 1) return { anchor: d };
   const arg = unwrap(args[0]!);
-  if (!ts.isArrayLiteralExpression(arg) || arg.elements.length !== 1) return { anchor: d };
+  if (!isArrayLiteralExpression(arg) || arg.elements.length !== 1) return { anchor: d };
   const element = unwrap(arg.elements[0]!);
-  if (ts.isNumericLiteral(element)) {
+  if (isNumericLiteral(element)) {
     const n = Number(element.text);
     return Number.isInteger(n) && n > 0 && n <= MAX_WRITTEN_WORKGROUP_SIZE
       ? { anchor: d, size: n }
       : { anchor: d };
   }
-  if (ts.isIdentifier(element)) {
+  if (isIdentifier(element)) {
     const constant = consts.find((c) => c.name === element.text);
     const value = constant?.cpuValue;
     if (
@@ -92,28 +112,28 @@ export function kernelWorkgroupOf(
 
 export function settleKernelWorkgroup(
   attr: KernelWorkgroupAttr,
-  node: ts.FunctionDeclaration,
-  sourceFile: ts.SourceFile,
+  node: DeclaredFunction,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   kernel: boolean,
 ): number | undefined {
   const d = attr.anchor;
-  const call = ts.isCallExpression(d);
+  const call = isCallExpression(d);
   const once = (
     message: string,
     code: TsCode,
     category: TsCompilerDiagnostic['category'] = 'error',
-    at: ts.Node = d,
+    at: Node = d,
   ) => {
     const start = at.getStart(sourceFile);
     if (diagnostics.some((x) => x.start === start && x.message === message)) return;
     diagnostics.push(makeDiagnostic(sourceFile, at, message, code, category));
   };
   const further = attr.further ?? [];
-  if (!kernel || !isExported(node)) {
+  if (!kernel || !isExportedFunction(node)) {
     for (const at of [d, ...further])
       once(
-        `"workgroup_size" applies to a kernel function only: an exported function that takes an array with no size (Rule 8.22). Declare "${node.name?.text ?? 'this function'}" without it.`,
+        `"workgroup_size" applies to a kernel function only: an exported function that takes an array with no size (Rule 8.22). Declare "${declaredFunctionName(node)?.text ?? 'this function'}" without it.`,
         TS_CODES.ATTRIBUTE_NAME,
         'error',
         at,
@@ -123,7 +143,7 @@ export function settleKernelWorkgroup(
   for (const second of further) {
     const written = second.getText(sourceFile);
     once(
-      `"${written}" is a second "@workgroup_size" on "${node.name?.text ?? 'this function'}", ` +
+      `"${written}" is a second "@workgroup_size" on "${declaredFunctionName(node)?.text ?? 'this function'}", ` +
         `after "${d.getText(sourceFile)}": a function takes at most one "@workgroup_size([n])"; ` +
         `delete "${written}" (Rule 8.22).`,
       TS_CODES.ATTRIBUTE_NAME,
@@ -134,7 +154,7 @@ export function settleKernelWorkgroup(
   if (attr.size === undefined) {
     const args = call
       ? d.arguments.slice(0, 1)
-      : ts.isCallExpression(d.expression)
+      : isCallExpression(d.expression)
         ? d.expression.arguments
         : [];
     const written =
@@ -159,28 +179,19 @@ export function settleKernelWorkgroup(
 export function settleInferredEntryResult(
   stub: FuncDecl,
   node: FunctionNode,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   structs: readonly CollectedStruct[],
   failed: boolean,
 ): void {
   const ret = stub.ret;
-  const anchor = node.name ?? node;
+  const anchor = writtenNameOf(node) ?? node;
   const decl = stub as {
     retAttr?: string;
     retBuiltin?: string;
   };
   if (stub.stage === 'compute') {
-    if (typeKey(ret) !== 'void') {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        anchor,
-        `Entry function "${stub.name}" is a compute entry, and a compute entry returns nothing ` +
-          `(WGSL): it returns ${authorTypeText(ret)}. Write the value to a storage binding.`,
-        TS_CODES.RETURN_SHAPE,
-      );
-    }
+    refuseComputeResult(ret, stub.name, anchor, sourceFile, diagnostics);
     return;
   }
   if (typeKey(ret) === 'void') {

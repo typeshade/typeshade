@@ -1,4 +1,7 @@
-import ts from 'typescript';
+import { stringToToken } from 'typescript/ast/scanner';
+import type { Declaration, Node, SourceFile } from 'typescript/ast';
+import { SyntaxKind } from 'typescript/ast';
+import { isIdentifier, isVariableStatement } from 'typescript/ast/is';
 import type {
   BindingDecl,
   Expr,
@@ -86,8 +89,8 @@ function hostDeclaration(
   written: string,
   type: ShaderType,
   structs: Structs,
-  sourceFile: ts.SourceFile,
-  node: ts.Node,
+  sourceFile: SourceFile,
+  node: Node,
 ): string | undefined {
   const name = written.slice(written.lastIndexOf('.') + 1).replace(/^#/, '');
   const author = authorTypeText(type);
@@ -111,11 +114,11 @@ function hostDeclaration(
 }
 
 function isReservedWord(name: string): boolean {
-  const kind = ts.identifierToKeywordKind(ts.factory.createIdentifier(name));
+  const kind = stringToToken(name);
   return (
     kind !== undefined &&
-    kind >= ts.SyntaxKind.FirstReservedWord &&
-    kind <= ts.SyntaxKind.LastFutureReservedWord
+    kind >= SyntaxKind.FirstReservedWord &&
+    kind <= SyntaxKind.LastFutureReservedWord
   );
 }
 
@@ -208,18 +211,17 @@ const readsReached = (
     uses.get(f)?.steps.some((step) => step !== skipped && step.reads.has(variable)),
   );
 
-const isOwn = (node: ts.Node | undefined): boolean =>
-  node === undefined || programFileOf(node) === 0;
+const isOwn = (node: Node | undefined): boolean => node === undefined || programFileOf(node) === 0;
 
 function ownVariables(
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   statics: ReadonlyMap<string, string>,
-): ReadonlyMap<string, ts.Declaration> {
-  const names = new Map<string, ts.Declaration>();
+): ReadonlyMap<string, Declaration> {
+  const names = new Map<string, Declaration>();
   for (const stmt of sourceFile.statements) {
-    if (!ts.isVariableStatement(stmt) || !isOwn(stmt)) continue;
+    if (!isVariableStatement(stmt) || !isOwn(stmt)) continue;
     for (const d of stmt.declarationList.declarations)
-      if (ts.isIdentifier(d.name)) names.set(d.name.text, d);
+      if (isIdentifier(d.name)) names.set(d.name.text, d);
   }
   const fields = staticFieldDeclarations(sourceFile);
   for (const [name, field] of statics) {
@@ -229,7 +231,7 @@ function ownVariables(
   return names;
 }
 
-function writerName(write: Write, node: ts.Node | undefined, sourceFile: ts.SourceFile): string {
+function writerName(write: Write, node: Node | undefined, sourceFile: SourceFile): string {
   const written = write.span === undefined ? undefined : innermostAt(sourceFile, write.span.start);
   return authorNameOf(written) ?? authorNameOf(node) ?? write.in.name;
 }
@@ -240,7 +242,7 @@ export function dropLostWritesOnError(diagnostics: TsCompilerDiagnostic[]): void
   diagnostics.splice(0, diagnostics.length, ...kept);
 }
 
-const withoutSemicolon = (sourceFile: ts.SourceFile, span: SourceSpan | undefined) =>
+const withoutSemicolon = (sourceFile: SourceFile, span: SourceSpan | undefined) =>
   span !== undefined && sourceFile.text[span.start + span.length - 1] === ';'
     ? { ...span, length: span.length - 1 }
     : span;
@@ -249,8 +251,8 @@ export function warnLostWrites(
   funcs: readonly FuncDecl[],
   vars: readonly ModuleVarDecl[],
   structs: Structs,
-  nodes: ReadonlyMap<string, ts.NamedDeclaration>,
-  sourceFile: ts.SourceFile,
+  nodes: ReadonlyMap<string, Declaration>,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): void {
   const statics = new Map(
@@ -286,7 +288,7 @@ export function warnLostWrites(
     sourceFile.statements.filter(isOwn),
     new Set(funcs.map((f) => declarationKey(nodes.get(f.name)))),
   );
-  const isReadBack = (w: Write, declaration: ts.Declaration): boolean => {
+  const isReadBack = (w: Write, declaration: Declaration): boolean => {
     const readsBeside = [...w.step.readAt].some(
       (e) => e !== w.argument && e.op === 'varref' && e.name === w.variable,
     );

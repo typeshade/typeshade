@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { bothHalves, bothRefuse, bothTake } from '../../testing/both-halves.js';
+import { bothRefuse, bothTake } from '../../testing/both-halves.js';
 import { expectValue, takeForm, wgslAt } from '../../testing/direct-form.js';
 
 const program = (...lines: string[]): string => `"use typeshade"\n${lines.join('\n')}`;
@@ -104,18 +104,14 @@ describe('a module constant of a vector with a divisor it can prove is zero (cha
 
 describe('a static field that shares its emitted name with another', () => {
   it('is declared once, and the second is the one the sentence names', () => {
-    const halves = bothHalves(
+    bothRefuse(
       program(
         'class S { static K: f32 = 1.; static #K: f32 = 2.; static get(): f32 { return S.K; } }',
         'export function f(): f32 { return S.get(); }',
       ),
+      'TS8035',
+      '"S.K" and "S.#K" would both be the module constant "S_K": a private name is emitted without its "#". Rename one of them.',
     );
-    const refusals = [
-      'typeshade TS8035: "S.K" and "S.#K" would both be the module constant "S_K": a private name is emitted without its "#". Rename one of them.',
-      'typeshade TS8022: "S" has no static field "K".',
-    ];
-    expect(halves.compiler).toEqual(refusals);
-    expect(halves.editor).toEqual(refusals);
   });
 });
 

@@ -1,6 +1,6 @@
-import ts from 'typescript';
+import type { CallExpression, Node, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../core/ir/nodes.js';
-import { u32T } from '../../../core/ir/types.js';
+import { i32T, u32T } from '../../../core/ir/types.js';
 import { builtinResultType, supportedRows } from '../../../core/builtins/resolve.js';
 import { scalarDomain, valueRowTypes } from '../../../core/builtins/row-types.js';
 import { COREDEF } from '../../../core/builtins/coredef.js';
@@ -14,8 +14,8 @@ import { withSpan } from '../span.js';
 
 function pushDiag(
   diagnostics: TsCompilerDiagnostic[],
-  sourceFile: ts.SourceFile,
-  node: ts.Node,
+  sourceFile: SourceFile,
+  node: Node,
   message: string,
   code: TsCode,
 ): void {
@@ -53,8 +53,8 @@ function takesSentence(name: string): string {
 export function lowerSubgroupCall(
   name: string,
   args: Expr[],
-  node: ts.CallExpression,
-  sourceFile: ts.SourceFile,
+  node: CallExpression,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   const rows = supportedRows(name);
@@ -83,7 +83,9 @@ export function lowerSubgroupCall(
       );
       return undefined;
     }
-    args[1] = retargetIntLitCtx(args[1]!, laneNode, u32T);
+    const takesI32Lane = builtinResultType(name, [args[0]!.type, i32T]) !== undefined;
+    const named = takesI32Lane ? 'none' : 'everywhere';
+    args[1] = retargetIntLitCtx(args[1]!, laneNode, u32T, true, named);
   }
   const type = builtinResultType(
     name,

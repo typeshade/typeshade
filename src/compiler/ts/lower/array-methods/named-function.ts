@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import type { Identifier, SourceFile } from 'typescript/ast';
 import type { FuncDecl } from '../../../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { type LoweringScope } from '../../context.js';
@@ -9,20 +9,21 @@ import { captureArguments } from '../local-functions/captures.js';
 import { constructorCallbackMessage, isValueConstructor } from '../constructors.js';
 import { misfit, type FunctionShape } from '../function-types.js';
 import { push } from './push.js';
+import { namedCallee } from '../local-functions/named-callee.js';
 
 export function namedFunction(
-  x: ts.Identifier,
+  x: Identifier,
   most: number,
   shapeOf: (n: number) => FunctionShape,
   shown: string,
   hint: string,
   fixed: boolean,
   recvText: string,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): FuncDecl | undefined {
-  const decl = scope.resolveCallee(x.text);
+  const decl = namedCallee(x, scope);
   if (decl !== undefined && isValueConstructor(x.text) && !namesLocalFunction(x)) {
     return push(
       diagnostics,

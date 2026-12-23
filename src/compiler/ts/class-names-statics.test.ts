@@ -1,17 +1,19 @@
-import ts from 'typescript';
+import type { ClassDeclaration, Node, SourceFile } from 'typescript/ast';
+import { isClassDeclaration } from 'typescript/ast/is';
+import { parseSourceFile } from './program/source-file.js';
 import { describe, expect, it } from 'bun:test';
 import { writtenStaticFields } from './class-names.js';
-import { privateStaticFields, shadowedStaticFields } from './class-names/static-fields.js';
+import { shadowedStaticFields } from './class-names/static-fields.js';
 
-function parse(text: string): ts.SourceFile {
-  return ts.createSourceFile('a.ts', text, ts.ScriptTarget.ES2022, true);
+function parse(text: string): SourceFile {
+  return parseSourceFile('a.ts', text);
 }
 
-function classNamed(file: ts.SourceFile, name: string, nth = 0): ts.ClassDeclaration {
-  const found: ts.ClassDeclaration[] = [];
-  const walk = (n: ts.Node): void => {
-    if (ts.isClassDeclaration(n) && n.name?.text === name) found.push(n);
-    ts.forEachChild(n, walk);
+function classNamed(file: SourceFile, name: string, nth = 0): ClassDeclaration {
+  const found: ClassDeclaration[] = [];
+  const walk = (n: Node): void => {
+    if (isClassDeclaration(n) && n.name?.text === name) found.push(n);
+    n.forEachChild(walk);
   };
   walk(file);
   return found[nth]!;
@@ -98,20 +100,6 @@ Derived.origin = { y: 1 };`);
   it('returns the same set for the same file', () => {
     const file = parse('class C { static a = 0; } C.a = 1;');
     expect(writtenStaticFields(file)).toBe(writtenStaticFields(file));
-  });
-});
-
-describe('private statics', () => {
-  it('keys a private static by the name it is emitted as', () => {
-    const file = parse(
-      'class Cfg { static #gain = 1; static open = 2; #inst = 3; static get gain() { return 1; } }',
-    );
-    expect([...privateStaticFields(file)]).toEqual(['Cfg.gain']);
-  });
-
-  it('finds classes in a namespace', () => {
-    const file = parse('namespace N { class K { static #a = 1; } }');
-    expect([...privateStaticFields(file)]).toEqual(['K.a']);
   });
 });
 

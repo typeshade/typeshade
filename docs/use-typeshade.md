@@ -20,6 +20,7 @@ export function add(a: f32, b: f32): f32 {
 - Language builtins (`f32`, `vec3`, `sin`, `vec4(...)`) are global. No import.
 - User code uses `import` / `export`: a file imports what another shader file exports, by a
   relative path, or what a package publishes, by the package's name (Rule 3.9, surface §68).
+  It also imports the value of a constant of a plain TypeScript file (surface §68).
 - `Math.sin` / `Math.PI` are aliases onto the same IR.
 
 ## Modules
@@ -38,6 +39,64 @@ export function square(x: f32): f32 {
 import { square } from "./math";
 export function foo(x: f32): f32 {
   return square(x) + 1.;
+}
+```
+
+A constant of a plain TypeScript file, one without the directive, is read as its value:
+
+```ts
+// layout.ts
+export const LAYOUT = { shift: 8, mask: (1 << 8) - 1 } as const;
+```
+
+<!-- doc-snippets: skip — it imports layout.ts, the plain file of the block above -->
+
+```ts
+"use typeshade";
+import { LAYOUT } from "./layout";
+export function plane(id: u32): u32 {
+  return (id >> LAYOUT.shift) & LAYOUT.mask;
+}
+```
+
+A packed bit layout needs one definition only. Each field starts where the field before it ends.
+The host writes a word with `pack`, which refuses a value that does not fit.
+
+```ts
+// layout.ts
+const start = { at: 0, bits: 7 };
+const width = { at: start.at + start.bits, bits: 6 };
+const layer = { at: width.at + width.bits, bits: 11 };
+export const PLANE = { start, width, layer };
+
+export function pack(values: { start: number; width: number; layer: number }): number {
+  let word = 0;
+  for (const name of ['start', 'width', 'layer'] as const) {
+    const { at, bits } = PLANE[name];
+    const value = values[name];
+    if (!Number.isInteger(value) || value < 0 || value >= 2 ** bits) {
+      throw new RangeError(`${name} = ${value} does not fit in ${bits} bits`);
+    }
+    word |= value << at;
+  }
+  return word >>> 0;
+}
+```
+
+The shader passes a whole field to a function. The fields are not copied into the shader file.
+
+<!-- doc-snippets: skip — it imports layout.ts, the plain file of the block above -->
+
+```ts
+"use typeshade";
+import { PLANE } from "./layout";
+
+function get(word: u32, f: { at: u32; bits: u32 }): u32 {
+  return extractBits(word, f.at, f.bits);
+}
+
+export function layerOf(word: u32): u32 {
+  return get(word, PLANE.layer);
 }
 ```
 

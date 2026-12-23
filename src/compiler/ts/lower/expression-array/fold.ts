@@ -1,10 +1,11 @@
-import ts from 'typescript';
+import type { CallExpression, SourceFile } from 'typescript/ast';
+import { isArrowFunction, isFunctionExpression, isIdentifier } from 'typescript/ast/is';
 import type { Expr, FuncDecl } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../../context.js';
 import { fillArray, unrollMinMax, unrollZip } from '../../array-ops.js';
-import { mapTsTypeToShaderType } from '../../type-map.js';
+import { arrayTypeOfArguments } from '../../type-map.js';
 import { constructorCallbackMessage, isValueConstructor } from '../constructors.js';
 import { TS_CODES } from '../../codes.js';
 import { namesLocalFunction } from '../local-functions.js';
@@ -13,10 +14,11 @@ import type { FunctionShape } from '../function-types.js';
 import { liftWritten } from '../function-args.js';
 import { typeArrayElement } from './element.js';
 import { pushDiag } from '../push-diag.js';
+import { namedCallee } from '../local-functions/named-callee.js';
 
 export function lowerFill(
-  node: ts.CallExpression,
-  sourceFile: ts.SourceFile,
+  node: CallExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
@@ -31,8 +33,7 @@ export function lowerFill(
     );
     return undefined;
   }
-  const fakeRef = ts.factory.createTypeReferenceNode('array', [...typeArgs]);
-  const mapped = mapTsTypeToShaderType(fakeRef, sourceFile, diagnostics);
+  const mapped = arrayTypeOfArguments(typeArgs, sourceFile, diagnostics);
   if (!mapped || mapped.kind !== 'array' || mapped.size === undefined) {
     pushDiag(
       diagnostics,
@@ -63,8 +64,8 @@ export function lowerFill(
 
 export function lowerArrayFold(
   name: string,
-  node: ts.CallExpression,
-  sourceFile: ts.SourceFile,
+  node: CallExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined | 'fallback' {
@@ -75,7 +76,7 @@ export function lowerArrayFold(
   const predDecls: FuncDecl[] = [];
   let leading: Expr[] = [];
   for (const arg of node.arguments) {
-    if (ts.isArrowFunction(arg) || ts.isFunctionExpression(arg)) {
+    if (isArrowFunction(arg) || isFunctionExpression(arg)) {
       const shape = foldCallbackShape(name, args);
       if (shape !== undefined) {
         const decl = liftWritten(arg, shape, name, scope, sourceFile, diagnostics);
@@ -87,8 +88,8 @@ export function lowerArrayFold(
         continue;
       }
     }
-    if (ts.isIdentifier(arg)) {
-      const decl = scope.resolveCallee(arg.text);
+    if (isIdentifier(arg)) {
+      const decl = namedCallee(arg, scope);
       const local = namesLocalFunction(arg);
       if (decl && !local && isValueConstructor(arg.text)) {
         pushDiag(

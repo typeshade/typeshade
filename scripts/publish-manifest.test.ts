@@ -37,7 +37,8 @@ import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import ts from 'typescript';
+import { ScriptTarget } from 'typescript/ast';
+import { ModuleKind, ModuleResolutionKind } from 'typescript/sync';
 import {
   derivePublishManifest,
   distStem,
@@ -45,6 +46,7 @@ import {
   verifyTargets,
   type Manifest,
 } from './publish-manifest.js';
+import { withOpenProject } from '../src/compiler/ts/program/open-project.js';
 import { SHADE_DTS_PATH } from './emit-shade-dts.js';
 import { SHADE_DTS } from '../src/language-service/ambient.js';
 
@@ -245,7 +247,7 @@ describe('the manifest npm publishes', () => {
       Object.values(PKG.exports).reduce(
         (n, t) => n + (typeof t !== 'string' ? 3 : isTypesOnly(t) ? 1 : 2),
         0,
-      ) + Object.keys(PKG.bin ?? {}).length;
+      );
     expect(checked.length, 'verified the wrong number of paths — the check is not complete').toBe(
       expected,
     );
@@ -261,24 +263,14 @@ describe('the manifest npm publishes', () => {
 
   it.skipIf(BUILT)('D3 — SKIPPED: no dist/ in this tree; run `bun run build` first', () => {});
 
-  // D6 — the `tshc` command is published as the emitted JavaScript, by the same one rule
-  // as `exports`. In this tree the `bin` names the TypeScript source (`bun src/cli/bin.ts`
-  // runs it); a tarball whose `bin` still named a `.ts` file would hand `npx tshc` to Node,
-  // which cannot load it. The shebang is checked on the SOURCE because `tsc` copies a
-  // first-line `#!` into the emit verbatim, and on the emit when there is one. The command is
-  // `tshc`, and the package that installs it stays `typeshade` (change 0023).
-  it('D6 — `bin` is derived to dist/ and the entry carries a Node shebang', () => {
-    const bin = PKG.bin ?? {};
-    expect(Object.keys(bin), 'package.json declares one command, `tshc`, and no other').toEqual([
-      'tshc',
-    ]);
-    const derived = derivePublishManifest(PKG)['bin'] as Record<string, string>;
-    expect(derived).toEqual({ tshc: `${distStem(bin['tshc']!)}.js` });
-    const source = readFileSync(join(PKG_DIR, bin['tshc']!.slice(2)), 'utf8');
+  // D6 — `typeshade` installs no command (change 0204): `@typeshade/cli` does, and two packages
+  // with a command of one name would compete for `node_modules/.bin/typeshade`. The source entry
+  // stays for a source install, so it keeps its shebang.
+  it('D6 — the package declares no command, and the source entry carries a Node shebang', () => {
+    expect(PKG['bin']).toBeUndefined();
+    expect(derivePublishManifest(PKG)['bin']).toBeUndefined();
+    const source = readFileSync(join(PKG_DIR, 'src', 'cli', 'bin.ts'), 'utf8');
     expect(source.split('\n')[0]).toBe('#!/usr/bin/env node');
-    const emitted = join(PKG_DIR, derived['tshc']!.slice(2));
-    if (existsSync(emitted))
-      expect(readFileSync(emitted, 'utf8').split('\n')[0]).toBe('#!/usr/bin/env node');
   });
 
   // D5 — the ambient lib on disk is what `SHADE_DTS` says, byte for byte. `ambient.ts` derives
@@ -313,19 +305,26 @@ describe('the manifest npm publishes', () => {
   // has to be stated as an exclusion list and then CHECKED against the closure.
   it('D4 — the emitted examples are exactly `examples/index.ts` and its closure', () => {
     const ENTRY = 'examples/index.ts';
-    const program = ts.createProgram([join(PKG_DIR, ENTRY)], {
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.ESNext,
-      moduleResolution: ts.ModuleResolutionKind.Bundler,
-      noEmit: true,
-      skipLibCheck: true,
-      types: [],
-    });
+    const fileNames = withOpenProject(
+      {
+        files: [],
+        rootFiles: [join(PKG_DIR, ENTRY)],
+        compilerOptions: {
+          target: ScriptTarget.ES2022,
+          module: ModuleKind.ESNext,
+          moduleResolution: ModuleResolutionKind.Bundler,
+          noEmit: true,
+          skipLibCheck: true,
+          types: [],
+        },
+        disk: 'read',
+      },
+      ({ program }) => program.getSourceFileNames(),
+    );
     const examplesDir = join(PKG_DIR, 'examples').replace(/\\/g, '/');
     const reachable = new Set(
-      program
-        .getSourceFiles()
-        .map((f) => f.fileName.replace(/\\/g, '/'))
+      fileNames
+        .map((f) => f.replace(/\\/g, '/'))
         .filter((f) => f.startsWith(`${examplesDir}/`))
         .map((f) => `examples/${f.slice(examplesDir.length + 1)}`),
     );

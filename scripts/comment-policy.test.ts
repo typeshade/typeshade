@@ -88,4 +88,17 @@ describe('a file of src/ gains no comment (CLAUDE.md, Comments)', () => {
     expect(bannedCommentLines('src/a.ts', text, keys)).toBe(3);
     expect(bannedCommentLines('src/a.ts', 'const s = "// not a comment";', keys)).toBe(0);
   });
+
+  it('spares the doc comment of a public definition that follows another statement', () => {
+    const keys = publicDefinitions('src/a.ts#shown — function\n');
+    const text = [
+      "import { x } from './x.js';",
+      '',
+      '/** Shown to a consumer. */',
+      'export function shown(): number {',
+      '  return x;',
+      '}',
+    ].join('\n');
+    expect(bannedCommentLines('src/a.ts', text, keys)).toBe(0);
+  });
 });

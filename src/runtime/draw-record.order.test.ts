@@ -85,6 +85,90 @@ describe('a host set() of the record between draw() and submit() on each tier (c
   });
 });
 
+describe('a host set() of the record between two draws on each tier (change 0185, V19, OD-15)', () => {
+  const DRAWS = [3, 1, 0, 0];
+  const NOTHING = [0, 1, 0, 0];
+  const twice = (p: RenderPass, pipeline: RenderPipeline, indirect: object, set: () => void) => {
+    p.draw(pipeline, RED, { vertices, indirect: indirect as never });
+    set();
+    p.draw(pipeline, RED, { vertices, indirect: indirect as never });
+  };
+
+  it('shows the later copy to both draws on WebGPU', async () => {
+    const fake = fakeDevice();
+    const device = await createDevice({ device: fake.device });
+    const pipeline = await device.load(manifestOf()).render(TARGETS);
+    const target = device.texture({ size: [2, 2], format: 'rgba8unorm' });
+    const indirect = device.array(new Uint32Array(DRAWS));
+    const frame = device.frame();
+    frame.pass({ color: [target] }, (p) =>
+      twice(p, pipeline, indirect, () => indirect.set(NOTHING)),
+    );
+    await frame.submit();
+    const gpu = residentState(indirect)!.gpu!.buffer as unknown as { bytes: ArrayBuffer };
+    expect(fake.drawCalls).toEqual([
+      ['drawIndirect', 0],
+      ['drawIndirect', 0],
+    ]);
+    expect(Array.from(new Uint32Array(gpu.bytes, 0, 4))).toEqual(NOTHING);
+  });
+
+  it('shows the later copy to both draws on WebGL2', async () => {
+    const fake = fakeGl();
+    const device = await createDevice({ device: fake.gl });
+    const pipeline = await device.load(manifestOf()).render(TARGETS);
+    const target = device.texture({ size: [2, 2], format: 'rgba8unorm' });
+    const indirect = device.array(new Uint32Array(DRAWS));
+    const frame = device.frame();
+    frame.pass({ color: [target] }, (p) =>
+      twice(p, pipeline, indirect, () => indirect.set(NOTHING)),
+    );
+    await frame.submit();
+    expect(fake.of('drawArraysInstanced')).toEqual([
+      'drawArraysInstanced(TRIANGLES,0,0,1)',
+      'drawArraysInstanced(TRIANGLES,0,0,1)',
+    ]);
+  });
+
+  it('shows the later copy to both draws on the CPU tier: the pixels stay as cleared', async () => {
+    const rt = cpuRuntime();
+    try {
+      const pipeline = await rt.load(manifestOf(true)).render(TARGETS);
+      const target = rt.texture({ size: [2, 2], format: 'rgba8unorm' });
+      const indirect = array(new Uint32Array(DRAWS));
+      const frame = rt.frame();
+      frame.pass({ color: [{ target, clear: [0, 0, 0, 1] }] }, (p) =>
+        twice(p, pipeline, indirect, () => indirect.set(NOTHING)),
+      );
+      await frame.submit();
+      const cleared = Array.from({ length: 4 }, () => [0, 0, 0, 255]).flat();
+      expect([...(await target.read())]).toEqual(cleared);
+    } finally {
+      rt.destroy();
+    }
+  });
+
+  it('keeps the copy of a submitted frame when a later frame draws the record on WebGL2', async () => {
+    const fake = fakeGl();
+    const device = await createDevice({ device: fake.gl });
+    const pipeline = await device.load(manifestOf()).render(TARGETS);
+    const target = device.texture({ size: [2, 2], format: 'rgba8unorm' });
+    const indirect = device.array(new Uint32Array(DRAWS));
+    const first = device.frame();
+    first.pass({ color: [target] }, (p) => p.draw(pipeline, RED, { vertices, indirect }));
+    indirect.set(NOTHING);
+    const done = first.submit();
+    const second = device.frame();
+    second.pass({ color: [target] }, (p) => p.draw(pipeline, RED, { vertices, indirect }));
+    await done;
+    await second.submit();
+    expect(fake.of('drawArraysInstanced')).toEqual([
+      'drawArraysInstanced(TRIANGLES,0,3,1)',
+      'drawArraysInstanced(TRIANGLES,0,0,1)',
+    ]);
+  });
+});
+
 const floatsUploaded = (uploads: ArrayLike<number>[]): number[][] =>
   uploads
     .filter((u): u is Uint8Array => u instanceof Uint8Array && u.byteLength === 24)

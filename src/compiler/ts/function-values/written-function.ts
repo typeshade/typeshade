@@ -1,12 +1,14 @@
 // Implements: Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
 
-import ts from 'typescript';
+import type { ParameterDeclaration, PropertyAccessExpression, SourceFile } from 'typescript/ast';
+import { isIdentifier } from 'typescript/ast/is';
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { liftWritten } from '../lower/function-args.js';
 import { lowerPropertyAccess } from '../lower/expression-prop.js';
+import { receiverOf, type ReceiverRead } from '../lower/receiver.js';
 import { memberFunctionOf } from '../lower/class-access/checks.js';
 import { classFunctionOf, methodFnName } from '../lower/class-methods/model.js';
 import type { ClassFunction } from '../lower/class-methods/model.js';
@@ -15,7 +17,8 @@ import { emittedMemberName } from '../class-names/member-names.js';
 import { mapTsTypeToShaderType } from '../type-map.js';
 import { makeDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
-import { arrowCalling } from './method-wrapper.js';
+import { methodCalling } from './method-wrapper.js';
+import { isMadeFunction, type FunctionArgument, type MadeFunction } from './made-function.js';
 import { lowerHeldReceiver } from './held-receiver.js';
 import { mutatingReceiver } from '../lower/class-methods/mutating.js';
 import { markValueRefusals } from './value-refusals.js';
@@ -24,12 +27,16 @@ import { functionValueEligible, lowerFunctionValue } from './value.js';
 import { isOptional, mayBeOptional, optionalT } from '../optional.js';
 import { isElastic } from '../lower/omitted-arguments.js';
 import { functionValueSignature, functionValueT } from './registry.js';
+import { ownParameters } from '../structs/field-function.js';
+import { namespaceMemberCallee, emittedMemberAt } from '../file-function.js';
+import { functionAsValueSentence, lowerNamedFunctionValue, saidWhyNoResult } from './named.js';
 import { emittedCallee } from '../emitted-callee.js';
+import { nodeRunTable } from '../source-file/run-state.js';
 
 export function lowerWrittenFunctionValue(
-  node: ts.ArrowFunction | ts.FunctionExpression,
+  node: FunctionArgument,
   contextual: ShaderType | undefined,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
@@ -38,9 +45,10 @@ export function lowerWrittenFunctionValue(
   const shape = { ...signature, text: authorTypeText(contextual!) };
   const lifted = liftWritten(node, shape, 'value', scope, sourceFile, diagnostics);
   if (lifted === undefined || !functionValueEligible(lifted)) return undefined;
+  const site = isMadeFunction(node) ? node.site : node;
   return lowerFunctionValue(
     lifted,
-    node,
+    site,
     sourceFile,
     scope,
     diagnostics,
@@ -49,7 +57,7 @@ export function lowerWrittenFunctionValue(
 }
 
 function omittedParameters(
-  written: readonly ts.ParameterDeclaration[],
+  written: readonly ParameterDeclaration[],
   types: readonly ShaderType[],
 ): { readonly params: ShaderType[]; readonly omittable?: boolean[] } | null {
   const omittable = written.map(
@@ -64,20 +72,20 @@ function omittedParameters(
   return omittable.some(Boolean) ? { params, omittable } : { params };
 }
 
-const wrappers = new WeakMap<ts.PropertyAccessExpression, Map<string, ts.ArrowFunction | null>>();
+const wrappers = nodeRunTable<PropertyAccessExpression, Map<string, MadeFunction | null>>();
 
 function wrapperOf(
-  node: ts.PropertyAccessExpression,
+  node: PropertyAccessExpression,
   count: number,
   passes: number,
   scope: LoweringScope,
-): ts.ArrowFunction | undefined {
-  const byCount = wrappers.get(node) ?? new Map<string, ts.ArrowFunction | null>();
+): MadeFunction | undefined {
+  const byCount = wrappers.get(node) ?? new Map<string, MadeFunction | null>();
   wrappers.set(node, byCount);
   const key = `${String(count)}/${String(passes)}`;
   const had = byCount.get(key);
   if (had !== undefined) return had ?? undefined;
-  const made = arrowCalling(node, count, scope, passes);
+  const made = methodCalling(node, count, scope, passes);
   byCount.set(key, made ?? null);
   return made;
 }
@@ -90,14 +98,15 @@ interface MethodValue {
 }
 
 function staticMethodOf(
-  node: ts.PropertyAccessExpression,
+  node: PropertyAccessExpression,
   scope: LoweringScope,
 ): MethodValue | undefined {
   const on = node.expression;
-  if (!ts.isIdentifier(on) || node.questionDotToken !== undefined) return undefined;
+  if (!isIdentifier(on) || node.questionDotToken !== undefined) return undefined;
   if (scope.resolve(on.text) !== undefined || scope.structByName(on.text) === undefined) {
     return undefined;
   }
+  if (scope.declaredName(on.text) !== on.text) return undefined;
   const decl = emittedCallee(scope, methodFnName(on.text, emittedMemberName(node.name.text)));
   const cf = decl === undefined ? undefined : classFunctionOf(decl);
   return decl !== undefined && cf?.kind === 'static' && cf.member === node.name.text
@@ -106,13 +115,13 @@ function staticMethodOf(
 }
 
 function instanceMethodOf(
-  node: ts.PropertyAccessExpression,
-  sourceFile: ts.SourceFile,
+  node: PropertyAccessExpression,
   scope: LoweringScope,
+  readReceiver: ReceiverRead,
 ): MethodValue | undefined {
   if (node.questionDotToken !== undefined) return undefined;
   const diagnostics: TsCompilerDiagnostic[] = [];
-  const receiver = scope.lower.expression(node.expression, sourceFile, scope, diagnostics);
+  const receiver = readReceiver(diagnostics);
   const owner = receiver?.type.kind === 'struct' ? receiver.type.name : undefined;
   const found =
     owner === undefined ? undefined : memberFunctionOf(owner, node.name.text, 'method', scope);
@@ -125,10 +134,10 @@ function instanceMethodOf(
 
 function parameterTypes(
   method: MethodValue,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): ShaderType[] | undefined {
-  const written = method.cf.node?.parameters ?? [];
+  const written = method.cf.node === undefined ? [] : ownParameters(method.cf.node);
   const own = method.decl.params.slice(method.receivers);
   const types: ShaderType[] = [];
   let next = 0;
@@ -145,17 +154,32 @@ function parameterTypes(
 }
 
 export function lowerMethod(
-  node: ts.PropertyAccessExpression,
+  node: PropertyAccessExpression,
   contextual: ShaderType | undefined,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
-  const method = staticMethodOf(node, scope) ?? instanceMethodOf(node, sourceFile, scope);
-  if (method === undefined || method.cf.node === undefined) {
-    return lowerPropertyAccess(node, sourceFile, scope, diagnostics);
+  if (namespaceMemberCallee(node) !== undefined) {
+    const reported = diagnostics.length;
+    const held = lowerNamedFunctionValue(node, contextual, sourceFile, scope, diagnostics);
+    if (held !== undefined || diagnostics.length > reported) return held;
+    if (
+      scope.declarationRefused(emittedMemberAt(node)!) ||
+      saidWhyNoResult(node, sourceFile, scope)
+    ) {
+      return undefined;
+    }
+    const message = functionAsValueSentence(node.getText(sourceFile));
+    diagnostics.push(makeDiagnostic(sourceFile, node, message, TS_CODES.UNSUPPORTED));
+    return undefined;
   }
-  const written = method.cf.node.parameters;
+  const readReceiver = receiverOf(node, sourceFile, scope, diagnostics);
+  const method = staticMethodOf(node, scope) ?? instanceMethodOf(node, scope, readReceiver);
+  if (method === undefined || method.cf.node === undefined) {
+    return lowerPropertyAccess(node, sourceFile, scope, diagnostics, readReceiver);
+  }
+  const written = ownParameters(method.cf.node);
   const signature = functionValueSignature(contextual);
   if (method.cf.infers === true && !scope.calleeReady(method.decl, node, sourceFile, diagnostics)) {
     return undefined;

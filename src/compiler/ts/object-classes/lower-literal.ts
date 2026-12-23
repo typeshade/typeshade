@@ -1,38 +1,47 @@
-import ts from 'typescript';
+import { NodeFlags, SyntaxKind } from 'typescript/ast';
+import type { Expression, Node, ObjectLiteralExpression, SourceFile } from 'typescript/ast';
+import { getCombinedNodeFlags } from 'typescript/ast/utils';
+import {
+  isGetAccessorDeclaration,
+  isIdentifier,
+  isMethodDeclaration,
+  isPropertyAssignment,
+  isSetAccessorDeclaration,
+  isVariableDeclaration,
+} from 'typescript/ast/is';
 import type { Expr, StructField } from '../../../core/ir/nodes.js';
 import { structT, u32T } from '../../../core/ir/types.js';
 import { irNameOf, type LoweringScope } from '../context.js';
 import { cellOwnBinding } from '../function-values/captured.js';
-import {
-  cellIndexName,
-  isCelled,
-  noteCelled,
-  wantCell,
-} from '../function-values/cells/registry.js';
+import { LITERAL_METHOD, noteHolder } from '../function-values/cells/requests.js';
+import { cellIndexName } from '../function-values/cells/index-names.js';
+import { isCelled, noteCelled, wantCell } from '../function-values/cells/registry.js';
 import { functionAround } from '../lower/closures.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import { pushDiag } from '../lower/push-diag.js';
 import { capturesOfLiteral, writesOf, writtenAfter } from './captures.js';
+import { heldForMethod } from './held-for-method.js';
 import { literalClassName, wantLiteralClass, type LiteralCapture } from './registry.js';
+import { isShorthandProperty } from '../syntax/shorthand-property.js';
 
 interface LiteralField {
   readonly name: string;
-  readonly value: ts.Expression;
+  readonly value: Expression;
 }
 
 function fieldsOf(
-  node: ts.ObjectLiteralExpression,
-  sourceFile: ts.SourceFile,
+  node: ObjectLiteralExpression,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): LiteralField[] | undefined {
   const out: LiteralField[] = [];
   for (const prop of node.properties) {
-    if (ts.isMethodDeclaration(prop)) {
+    if (isMethodDeclaration(prop)) {
       if (
-        ts.isIdentifier(prop.name) &&
+        isIdentifier(prop.name) &&
         prop.asteriskToken === undefined &&
-        !prop.modifiers?.some((m) => m.kind === ts.SyntaxKind.AsyncKeyword)
+        !prop.modifiers?.some((m) => m.kind === SyntaxKind.AsyncKeyword)
       )
         continue;
       pushDiag(
@@ -44,8 +53,8 @@ function fieldsOf(
       );
       return undefined;
     }
-    if (ts.isGetAccessorDeclaration(prop) || ts.isSetAccessorDeclaration(prop)) {
-      if (ts.isIdentifier(prop.name)) continue;
+    if (isGetAccessorDeclaration(prop) || isSetAccessorDeclaration(prop)) {
+      if (isIdentifier(prop.name)) continue;
       pushDiag(
         diagnostics,
         sourceFile,
@@ -55,11 +64,11 @@ function fieldsOf(
       );
       return undefined;
     }
-    if (ts.isShorthandPropertyAssignment(prop) && prop.objectAssignmentInitializer === undefined) {
+    if (isShorthandProperty(prop) && prop.objectAssignmentInitializer === undefined) {
       out.push({ name: prop.name.text, value: prop.name });
       continue;
     }
-    if (ts.isPropertyAssignment(prop) && ts.isIdentifier(prop.name)) {
+    if (isPropertyAssignment(prop) && isIdentifier(prop.name)) {
       out.push({ name: prop.name.text, value: prop.initializer });
       continue;
     }
@@ -76,15 +85,13 @@ function fieldsOf(
   return out;
 }
 
-function declaredConst(decl: ts.Node): boolean {
-  return (
-    ts.isVariableDeclaration(decl) && (ts.getCombinedNodeFlags(decl) & ts.NodeFlags.Const) !== 0
-  );
+function declaredConst(decl: Node): boolean {
+  return isVariableDeclaration(decl) && (getCombinedNodeFlags(decl) & NodeFlags.Const) !== 0;
 }
 
 export function lowerLiteralClass(
-  node: ts.ObjectLiteralExpression,
-  sourceFile: ts.SourceFile,
+  node: ObjectLiteralExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
@@ -104,6 +111,25 @@ export function lowerLiteralClass(
     const again =
       writtenAfter(c.decl, node) ??
       writesOf(c.decl).find((w) => functionAround(w) !== functionAround(c.decl));
+    const held = heldForMethod(
+      c.decl,
+      again !== undefined,
+      literalClassName(node),
+      sourceFile,
+      scope,
+    );
+    if (held !== undefined) {
+      const field = `captured_${c.name}`;
+      fields.push({ name: field, type: held.value.type });
+      args.push(held.value);
+      captures.push({
+        field,
+        name: c.name,
+        decl: c.decl,
+        ...(held.cell !== undefined ? { cell: held.cell } : { copyOfShared: true }),
+      });
+      continue;
+    }
     const own = again === undefined ? undefined : cellOwnBinding(c.decl, scope);
     if (own !== undefined) {
       if (!isCelled(sourceFile, c.decl)) {
@@ -111,6 +137,7 @@ export function lowerLiteralClass(
         return undefined;
       }
       const irName = irNameOf(own);
+      noteHolder(c.decl, LITERAL_METHOD);
       noteCelled(scope.owner()!.name, { irName, type: own.type, site: c.decl });
       const field = `captured_${c.name}`;
       fields.push({ name: field, type: u32T });

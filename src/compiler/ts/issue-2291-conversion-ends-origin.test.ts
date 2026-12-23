@@ -136,6 +136,8 @@ describe('a conversion of a tree whose readings differ stays refused (Rule 5.1)'
 });
 
 describe('a list form that converts nothing ends no origin (Rule 5.1)', () => {
+  const WRITTEN =
+    '"a" is 4026531840 on its u32 bits and -268435456 in TypeScript, so the "u32" written for the elements of "r" does not say which value it means. Write "u32(a)" for the u32 value.';
   const unproved = (position: string, spelling: string, kind: string): string =>
     `The compiler cannot prove that the u32 bits and the TypeScript value of "r[0]" agree, so the "${position}" does not say which value it means. Write "${spelling}(r[0])" for the ${kind} value.`;
   const program = (use: string, element = 'array<u32, 2>(a, 1)', a = '0xF0000000 | 0'): string =>
@@ -150,21 +152,16 @@ describe('a list form that converts nothing ends no origin (Rule 5.1)', () => {
     bothRefuse(
       program('let k = 1.;\n  if (r[0] > vi) { k = 0.; }\n  return k;'),
       'TS8003',
-      unproved('>', 'u32', 'u32'),
+      WRITTEN,
     );
   });
 
-  it('refuses a division of the first element, under an f32(), and names no truncating edit (#1446)', () => {
-    bothRefuse(
-      program('return f32(r[0] / 7);'),
-      'TS8003',
-      'The compiler cannot prove that the u32 bits and the TypeScript value of "r[0]" agree, so ' +
-        'the "/" does not say which value it means.',
-    );
+  it('refuses a division of the first element, under an f32()', () => {
+    bothRefuse(program('return f32(r[0] / 7);'), 'TS8003', WRITTEN);
   });
 
   it('refuses a max() over the first element', () => {
-    bothRefuse(program('return f32(max(r[0], vi));'), 'TS8003', unproved('max', 'u32', 'u32'));
+    bothRefuse(program('return f32(max(r[0], vi));'), 'TS8003', WRITTEN);
   });
 
   it('refuses an array<i32, 2> over a signed tree under an f32()', () => {
@@ -207,7 +204,7 @@ export function t(ii: i32, vi: u32): f32 {
     bothRefuse(
       divide('function g() {\n  return 2;\n}', 'g()'),
       'TS8003',
-      '"s" is an integer by inference, and no operand of "s /= g()" has a declared type, so the "/=" does not say which division it is. Declare "s" with i32 or u32 to choose the division.',
+      '"s" is an integer by inference, and no operand of "s /= g()" has a declared type, so the "/=" does not say which division it is.',
     );
   });
 
@@ -215,7 +212,7 @@ export function t(ii: i32, vi: u32): f32 {
     bothRefuse(
       divide('function g(a: i32) {\n  return a;\n}', 'g(ii)'),
       'TS8003',
-      '"s" is an integer by inference, and no operand of "s /= g(ii)" has a declared type, so the "/=" does not say which division it is. Declare "s" with i32 or u32 to choose the division.',
+      '"s" is an integer by inference, and no operand of "s /= g(ii)" has a declared type, so the "/=" does not say which division it is.',
     );
   });
 });

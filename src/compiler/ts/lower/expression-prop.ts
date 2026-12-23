@@ -1,7 +1,10 @@
-import { markAbstractRead, markCarriedRead } from '../abstract-const.js';
+import { abstractTreeOf, markCarriedRead } from '../abstract-const.js';
+import { markOverriddenStatic } from '../abstract-const/overridden-static.js';
+import { readConstant } from './module-read.js';
 import { markInferredRead } from '../use-inference.js';
 import { inferredFieldOf } from '../structs/field-shapes.js';
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type { Node, PropertyAccessExpression, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../core/ir/nodes.js';
 import { f32T, i32T, type ShaderType } from '../../../core/ir/types.js';
 import { authorTypeText, irNameOf, writtenText, type LoweringScope } from '../context.js';
@@ -12,6 +15,7 @@ import {
   resolveMathExpand,
   resolveMathFn,
 } from '../math-alias.js';
+import { isMathIdentifier } from '../math-binding.js';
 import { emittedMemberName, isPrivateName } from '../class-names/member-names.js';
 import { classFunctionOf, methodFnName } from './class-methods/model.js';
 import { lowerAccessorRead } from './class-access.js';
@@ -20,7 +24,9 @@ import { checkPrivateStatic } from './class-access/private-static.js';
 import { lowerSuperAccessorRead } from './class-access/super-access.js';
 import {
   inheritedPrivateStaticField,
+  replacesStaticField,
   staticFieldRead,
+  namespaceOwnerOf,
   staticOwnerOf,
 } from './static-field-access.js';
 import { refuseUnionUse } from '../union/read.js';
@@ -36,10 +42,12 @@ import {
 import { refuseBareAtomic } from './atomics.js';
 import { builtinResultType } from '../../../core/builtins/resolve.js';
 import { isArrayMethod, otherArrayMethod } from './array-methods.js';
+import { receiverOf, type ReceiverRead } from './receiver.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { pushDiag } from './push-diag.js';
 import { TS_CODES } from '../codes.js';
 import { enumMemberNames, staticMemberNames, unknownNameSentence } from '../unknown-names.js';
+import { staticName, writtenOwner } from '../class-names/static-fields.js';
 import { staticFieldRefused } from '../refused-names.js';
 import { lowerCollectionSize } from './collections.js';
 import { storageRooted } from './expression-prop/rooted.js';
@@ -49,8 +57,8 @@ import { emittedCallee } from '../emitted-callee.js';
 
 export function arrayLengthOf(
   base: Expr,
-  node: ts.Node,
-  sourceFile: ts.SourceFile,
+  node: Node,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
@@ -74,28 +82,36 @@ export function arrayLengthOf(
 }
 
 export function lowerPropertyAccess(
-  node: ts.PropertyAccessExpression,
-  sourceFile: ts.SourceFile,
+  node: PropertyAccessExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
+  receiver: ReceiverRead = receiverOf(node, sourceFile, scope, diagnostics),
 ): Expr | undefined {
   if (node.questionDotToken !== undefined || continuesOptionalChain(node.expression)) {
     return lowerOptionalChain(node, sourceFile, scope, diagnostics, () =>
-      lowerPropertyAccessOf(node, sourceFile, scope, diagnostics),
+      lowerPropertyAccessOf(
+        node,
+        sourceFile,
+        scope,
+        diagnostics,
+        receiverOf(node, sourceFile, scope, diagnostics),
+      ),
     );
   }
-  return lowerPropertyAccessOf(node, sourceFile, scope, diagnostics);
+  return lowerPropertyAccessOf(node, sourceFile, scope, diagnostics, receiver);
 }
 
 function lowerPropertyAccessOf(
-  node: ts.PropertyAccessExpression,
-  sourceFile: ts.SourceFile,
+  node: PropertyAccessExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
+  receiver: ReceiverRead,
 ): Expr | undefined {
   const obj = node.expression;
   const prop = node.name.text;
-  if (ts.isIdentifier(obj) && obj.text === 'Math') {
+  if (isMathIdentifier(obj)) {
     const value = resolveMathConst(prop);
     if (value !== undefined) return { op: 'lit', type: f32T, value };
     if (resolveMathFn(prop) || resolveMathExpand(prop)) {
@@ -117,17 +133,20 @@ function lowerPropertyAccessOf(
     );
     return undefined;
   }
-  if (obj.kind === ts.SyntaxKind.SuperKeyword) {
+  if (obj.kind === SyntaxKind.SuperKeyword) {
     return lowerSuperAccessorRead(node, sourceFile, scope, diagnostics);
   }
-  const owner = staticOwnerOf(obj, scope);
+  const owner = staticOwnerOf(obj, scope) ?? namespaceOwnerOf(node, scope);
   if (owner !== undefined) {
-    const read = staticFieldRead(owner, prop, scope, sourceFile);
+    const shown = writtenOwner(owner, sourceFile);
+    const read = staticFieldRead(owner, node, scope, sourceFile);
     const binding = read?.binding;
     if (read !== undefined && binding !== undefined) {
       if (!checkPrivateStatic(owner, prop, node.name, sourceFile, diagnostics, scope)) {
         return undefined;
       }
+      const staleRead = binding.abstract === undefined && abstractTreeOf(node) !== undefined;
+      if (staleRead) markOverriddenStatic(node);
       const at = node.name;
       if (!checkStaticFieldAccess(read.declaredOn, prop, at, sourceFile, scope, diagnostics)) {
         return undefined;
@@ -143,28 +162,25 @@ function lowerPropertyAccessOf(
               node,
               binding.inferred,
             )
-          : markAbstractRead(
-              { op: 'constref', type: binding.type, name: binding.name },
-              node,
-              binding.abstract,
-            );
+          : readConstant(binding, node);
       kernelStaticReadNames.set(ref, writtenText(node).replace(/\s+/g, ' ').trim());
       return ref;
     }
     if (scope.structByName(owner) !== undefined) {
+      if (replacesStaticField(owner, prop, scope, sourceFile)) markOverriddenStatic(node);
       const read = lowerAccessorRead(node, owner, undefined, sourceFile, scope, diagnostics);
       if (read !== 'none') return read;
     }
     if (
-      obj.kind === ts.SyntaxKind.ThisKeyword &&
+      obj.kind === SyntaxKind.ThisKeyword &&
       scope.fieldType(owner, emittedMemberName(prop)) !== undefined
     ) {
       pushDiag(
         diagnostics,
         sourceFile,
         node,
-        `In a static member, "this" is the class "${owner}", and "${prop}" is a field of each ` +
-          `${owner} value, not of the class. Take the value as a parameter, or make the member ` +
+        `In a static member, "this" is the class "${shown}", and "${prop}" is a field of each ` +
+          `${shown} value, not of the class. Take the value as a parameter, or make the member ` +
           `an instance method.`,
         TS_CODES.CLASS_MEMBER,
       );
@@ -175,7 +191,7 @@ function lowerPropertyAccessOf(
       pushDiag(diagnostics, sourceFile, node, inheritedPrivate, TS_CODES.CLASS_MEMBER);
       return undefined;
     }
-    if (scope.declarationRefused(`${owner}_${emittedMemberName(prop)}`)) return undefined;
+    if (scope.declarationRefused(staticName(owner, prop, sourceFile))) return undefined;
     if (scope.structByName(owner) !== undefined) {
       if (
         [owner, ...scope.ancestorsOf(owner)].some((c) =>
@@ -191,8 +207,8 @@ function lowerPropertyAccessOf(
         sourceFile,
         asFunction ? node : node.name,
         asFunction
-          ? `"${owner}.${prop}" is a function; call it: ${owner}.${prop}(...).`
-          : unknownNameSentence(`"${owner}" has no static field "${prop}".`, prop, [
+          ? `"${shown}.${prop}" is a function; call it: ${shown}.${prop}(...).`
+          : unknownNameSentence(`"${shown}" has no static field "${prop}".`, prop, [
               [owner, ...scope.ancestorsOf(owner)].flatMap((c) => staticMemberNames(c, sourceFile)),
             ]),
         TS_CODES.UNKNOWN_NAME,
@@ -212,7 +228,7 @@ function lowerPropertyAccessOf(
       return undefined;
     }
   }
-  const base = scope.lower.expression(obj, sourceFile, scope, diagnostics);
+  const base = receiver(diagnostics);
   if (refuseOptionalUse(base, obj, sourceFile, diagnostics)) return undefined;
   if (refuseUnionUse(base, obj, sourceFile, scope, diagnostics)) return undefined;
   if (!base) return undefined;
@@ -310,11 +326,11 @@ export function publicFieldNames(struct: string, scope: LoweringScope): string[]
 }
 
 function recordMember(
-  node: ts.PropertyAccessExpression,
+  node: PropertyAccessExpression,
   base: Expr,
   rec: RecordKeys,
   prop: string,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   const id = rec.keys.indexOf(prop);
