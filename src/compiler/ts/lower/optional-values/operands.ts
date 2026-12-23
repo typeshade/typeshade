@@ -1,8 +1,9 @@
-import { optionalBindingOf, rawRead } from './bindings.js';
+import { isMemberPath, optionalBindingOf, rawRead } from './bindings.js';
 import type { Expression, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { LoweringScope } from '../../context.js';
+import { optionalHolding } from '../../optional.js';
 import { TS_CODES } from '../../codes.js';
 import { pushDiag } from './diagnostic.js';
 
@@ -16,6 +17,9 @@ export function lowerOptionalOperand(
   if (b !== undefined) return rawRead(b);
   return scope.lower.expression(node, sourceFile, scope, diagnostics);
 }
+
+export const narrowedScalarField = (value: Expr, node: Expression): Expr | undefined =>
+  value.type.kind === 'scalar' && isMemberPath(node) ? optionalHolding(value) : undefined;
 
 export function once(
   value: Expr,

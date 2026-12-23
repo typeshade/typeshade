@@ -89,6 +89,13 @@ export const NAME_MISTAKES: readonly SameMistake[] = [
       'compiler says that the member is static.',
   },
   {
+    typescript: 2612,
+    typeshade: new Set(['TS8035']),
+    reason:
+      'A field that a derived class declares again with no value, where the compiler says what ' +
+      'JavaScript then does to the value of the base class.',
+  },
+  {
     typescript: 2551,
     typeshade: new Set(['TS8022', 'TS8035']),
     reason:

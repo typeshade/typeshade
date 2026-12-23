@@ -49,6 +49,7 @@ import {
 import { methodSignature } from './class-methods/method-signature.js';
 import { baseConstructorsOf } from './class-methods/base-constructors.js';
 import { reportEarlyFields } from './class-methods/early-fields.js';
+import { reportRedeclaredFields } from './class-methods/redeclared-fields.js';
 import { constructorFunction } from './class-methods/constructor-function.js';
 
 function writtenClass(struct: CollectedStruct): string {
@@ -274,8 +275,10 @@ export function collectClassFunctions(
         out.push(cf);
       }
       const bases = basesOf.get(name)!;
-      if (!struct.abstract && (constructed.has(name) || isExportedClass(struct))) {
+      const isBuilt = !struct.abstract && (constructed.has(name) || isExportedClass(struct));
+      if (isBuilt) {
         reportEarlyFields(bases, sourceFile, diagnostics, reported);
+        reportRedeclaredFields(bases.chain, sourceFile, diagnostics, reported);
       }
       for (const base of [name, ...bases.specialized]) {
         const from = byName.get(base)!;
@@ -284,6 +287,7 @@ export function collectClassFunctions(
           bases,
           byName,
           constructed,
+          isBuilt,
           superTargets,
           sourceFile,
           diagnostics,

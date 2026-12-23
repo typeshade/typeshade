@@ -116,7 +116,8 @@ export function emitGlslEntries(
  *  whole-module form is for modules without entries and for inspecting output.
  *
  *  The source is assembled in this order: `#version 300 es`, any `#extension` directive a
- *  declared capability needs, the precision lines, a `#define` per override, plain structs,
+ *  declared capability needs, the precision lines, a `#define` per override with the constant
+ *  that holds its value and an `#undef`, plain structs,
  *  consts and module variables, `layout(std140) uniform` blocks and sampler uniforms, helper functions, then the
  *  entry: its `in`/`out` varyings, a `<name>_impl` function where the body cannot be
  *  inlined into `main()`, and `main()` itself. A `uniform` struct binding becomes a std140
@@ -196,6 +197,9 @@ export function emitGlslModule(
  *  `declares.entryPoints` either way, and they still decide the stage scope, so the
  *  fragment carries exactly the helpers, structs and bindings the stage's entry reaches.
  *
+ *  An override stays a `#define` for the rest of the host's program, so that several fragments
+ *  share one override. Its name must then be no other name of that program.
+ *
  *  Exported from `typeshade`.
  *
  *  @param m - the module to emit.
@@ -226,7 +230,7 @@ export function emitGlslFragment(
     stage,
     o,
     undefined,
-    o?.entryPoints !== true,
+    { omitEntries: o?.entryPoints !== true },
   );
   return {
     source: applyTextPlugins(a.sections.join('\n') + '\n', o),

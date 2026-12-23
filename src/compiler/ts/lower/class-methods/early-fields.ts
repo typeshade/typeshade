@@ -8,9 +8,9 @@ import type { BaseConstructors } from './base-constructors.js';
 import { constructorReach, type ClassChain, type EarlyField } from './constructor-reach.js';
 import { pushDiag } from './push-diag.js';
 
-const nameOf = (cls: CollectedStruct): string => cls.classNode?.name?.text ?? cls.decl.name;
+export const nameOf = (cls: CollectedStruct): string => cls.classNode?.name?.text ?? cls.decl.name;
 
-function fieldOwner(chain: ClassChain, level: number, field: string): CollectedStruct {
+export function fieldOwner(chain: ClassChain, level: number, field: string): CollectedStruct {
   const emitted = emittedMemberName(field);
   const owners = chain
     .slice(0, level)
@@ -30,6 +30,9 @@ function setsAfterSuper(chain: ClassChain, owner: CollectedStruct, field: string
   return own.assigned.has(field) && !isReadFirst;
 }
 
+export const moveTheCall = (base: string, own: string): string =>
+  `Move the call out of "${base}", to the constructor of "${own}" after "super(...)"`;
+
 function fieldSentence(early: EarlyField, chain: ClassChain, level: number): string | undefined {
   const { field, by, use } = early;
   const base = nameOf(chain[level]!);
@@ -38,9 +41,7 @@ function fieldSentence(early: EarlyField, chain: ClassChain, level: number): str
   const reader =
     by === undefined ? 'A function called here' : `"${nameOf(chain[by.depth]!)}.${by.member}"`;
   const isPrivate = isPrivateName(field);
-  const remedy =
-    `Move the call out of "${base}", to the constructor of "${own}" after "super(...)"` +
-    `${isPrivate ? '' : `, or declare "${field}" in "${base}"`}.`;
+  const remedy = `${moveTheCall(base, own)}${isPrivate ? '' : `, or declare "${field}" in "${base}"`}.`;
   if (use === 'set' && !isPrivate) {
     return setsAfterSuper(chain, owner, field)
       ? undefined
