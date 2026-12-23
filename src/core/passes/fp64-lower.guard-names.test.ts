@@ -82,6 +82,25 @@ describe('a function that already reads the guard once is left alone, and only t
   });
 });
 
+describe('a function of the module named as the guard fetch', () => {
+  it('keeps its calls beside the fetch', () => {
+    const own: FuncDecl = {
+      name: 'f64Guard',
+      params: [],
+      ret: f32T,
+      body: [{ s: 'return', expr: { op: 'lit', type: f32T, value: 3 } }],
+    };
+    const called: Expr = { op: 'call', type: f32T, fn: own.name, args: [], declRef: own };
+    const k: FuncDecl = {
+      ...sum(),
+      ret: f32T,
+      body: [...sum().body.slice(0, -1), { s: 'return', expr: called }],
+    };
+    const out = lowerAndHoist(module({ funcs: [k, own] }));
+    expect(out.body.at(-1)).toMatchObject({ s: 'return', expr: { op: 'call', fn: own.name } });
+  });
+});
+
 describe('guard folding and threading', () => {
   const G: Expr = { op: 'call', type: f32T, fn: 'f64Guard', args: [] };
   const x: Expr = { op: 'param', type: f32T, name: 'x' };

@@ -1,4 +1,5 @@
 import type { Expr } from '../../core/ir/nodes.js';
+import { isF64 } from '../../core/ir/types.js';
 import { mapChildren } from '../../core/ir/visit.js';
 import { foldIntLit, intElemOf, wrapInt } from '../../core/passes/opt/expr-utils.js';
 import { foldFloatLit } from './lit-fold-float.js';
@@ -13,6 +14,15 @@ import {
 const writtenOf = (lit: Expr & { op: 'lit' }): number => writtenValueOf(lit, Number(lit.value));
 
 export function foldNumericLit(expr: Expr): Expr {
+  const folded = foldedLit(expr);
+  const pastWords =
+    folded.op === 'lit' &&
+    isF64(folded.type) &&
+    !Number.isFinite(Math.fround(Number(folded.value)));
+  return pastWords ? expr : folded;
+}
+
+function foldedLit(expr: Expr): Expr {
   const int = intElemOf(expr.type);
   if (expr.op === 'unop' && expr.a.op === 'lit' && typeof expr.a.value === 'number') {
     // Why: a negated u32 has no u32 value to fold to, and the lowering has already refused it.
@@ -35,8 +45,8 @@ export function foldNumericLit(expr: Expr): Expr {
       expr.bop === '/' ||
       expr.bop === '%')
   ) {
-    const a = foldNumericLit(expr.a);
-    const b = foldNumericLit(expr.b);
+    const a = foldedLit(expr.a);
+    const b = foldedLit(expr.b);
     if (
       a.op === 'lit' &&
       b.op === 'lit' &&

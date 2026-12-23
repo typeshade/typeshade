@@ -38,8 +38,8 @@ export function refuseF64EntryIo(
         `each word on its own, which is not the interpolation of the double`
       : place === 'attribute'
         ? `a vertex attribute is one slot per @location, and only a scalar f64 fits one — ` +
-          `this shape needs more`
-        : `the fp64 pass carries no emulated double in an entry IO struct, whichever ` +
+          `a wider one is not supported yet`
+        : `an emulated double in an entry IO struct is not supported yet, whichever ` +
           `direction it faces` +
           (type.kind === 'f64'
             ? ` — a scalar one rides a bare @location parameter, if that is what you meant`

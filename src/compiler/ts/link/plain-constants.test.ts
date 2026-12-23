@@ -36,6 +36,20 @@ describe('a number of a plain file is the literal of its value at each use (Rule
     expect(reading(plain, f32('x * A'))).toContain('(x * 255.0)');
   });
 
+  it('is the whole double where an f64 is wanted (Rule 5.2)', () => {
+    const plain =
+      'export const A = Math.PI / 180;\nexport const L = { origin: 4294967296.5, n: 16777217 };';
+    const f64 = (expression: string): string =>
+      `export function f(x: f64): f64 {\n  const start: f64 = ${expression};\n  return x * ${expression} + start;\n}\n`;
+    for (const [read, value] of [
+      ['A', '0.017453292519943295'],
+      ['L.origin', '4294967296.5'],
+      ['L.n', '16777217'],
+    ] as const) {
+      expect(reading(plain, f64(read), 'A, L')).toBe(written(f64(value)));
+    }
+  });
+
   it('computes with the meaning of ECMAScript', () => {
     const plain =
       'export enum E { A = 5 }\nexport const A = E.A / 2;\nexport const B = Math.round(2.5);\n' +

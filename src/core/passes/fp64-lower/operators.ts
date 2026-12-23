@@ -1,0 +1,96 @@
+import { dslError } from '../../diagnostics/error.js';
+import { shapeName } from '../../fp64/df64-lib/matrix.js';
+import type { Expr } from '../../ir/nodes.js';
+import { isF64, isMat64, isVec64, typeKey, vec2fT } from '../../ir/types.js';
+import type { LowerCtx, Walk } from './context.js';
+import { formOf } from './form.js';
+import { negatedPlanes } from './lanes.js';
+import { exactScaleOf } from './literals.js';
+import { BINOP_HELPER, mapType } from './mapping.js';
+import { callHelper, oneValue, operandWalk, pairOperand } from './pair.js';
+import { productSum, type Binop } from './product-sums.js';
+import { readUnderScale, scaledColumns, type InfinityReadBy } from './scale.js';
+import { holdsF64 } from './usage.js';
+import { isRepeatable } from './words.js';
+
+type Unop = Extract<Expr, { op: 'unop' }>;
+
+const TESTS_ITS_RESULT: ReadonlySet<string> = new Set(['add', 'sub', 'mul', 'div']);
+
+const readOfInfinity = (op: string): InfinityReadBy =>
+  TESTS_ITS_RESULT.has(op) ? 'highWord' : 'bothWords';
+
+const helperOf = (e: Binop): string => {
+  const helper = BINOP_HELPER[e.bop];
+  if (helper === undefined) throw dslError('SD0041', `binary op '${e.bop}' on ${typeKey(e.type)}`);
+  return helper;
+};
+
+function matrixHelper(e: Binop): string | undefined {
+  const [a, b] = [e.a.type, e.b.type];
+  if (isMat64(a) && isMat64(b)) {
+    if (e.bop === '*') return `df64_m${shapeName(a)}_matmul${b.cols}`;
+    if (e.bop === '+' || e.bop === '-') return `df64_m${shapeName(a)}_${helperOf(e)}`;
+  } else if (e.bop === '*' && isMat64(a) && isVec64(b)) return `df64_m${shapeName(a)}_matvec`;
+  else if (e.bop === '*' && isVec64(a) && isMat64(b)) return `df64_m${shapeName(b)}_vecmat`;
+  return undefined;
+}
+
+function matrixBinop(e: Binop, ctx: LowerCtx, walk: Walk): Expr {
+  const helper = matrixHelper(e);
+  if (helper !== undefined) {
+    const words = operandWalk(e, ctx, walk);
+    return callHelper(ctx, helper, mapType(e.type), [words(e.a), words(e.b)]);
+  }
+  const [m, s] = isMat64(e.a.type) ? [e.a, e.b] : [e.b, e.a];
+  if (e.bop !== '*' || isMat64(s.type) || !isMat64(m.type))
+    throw dslError(
+      'SD0041',
+      `binary op '${e.bop}' on ${typeKey(e.a.type)} and ${typeKey(e.b.type)}`,
+    );
+  const scale = exactScaleOf(e);
+  const matrix = walk(m);
+  if (scale !== undefined && isRepeatable(matrix))
+    return scaledColumns(matrix, m.type, scale.by, ctx);
+  const args = [matrix, pairOperand(s, walk)];
+  return callHelper(ctx, `df64_m${shapeName(m.type)}_scale`, mapType(m.type), args);
+}
+
+const readBy =
+  (read: InfinityReadBy, ctx: LowerCtx, walk: Walk): Walk =>
+  (x) =>
+    x.op === 'binop' && holdsF64(x.type) ? lowerBinop(x, ctx, walk, read) : walk(x);
+
+function doubleBinop(e: Binop, read: InfinityReadBy, ctx: LowerCtx, walk: Walk): Expr {
+  const form = formOf(e.type, ctx);
+  const scale = exactScaleOf(e);
+  if (scale !== undefined) {
+    const words = readBy(readUnderScale(scale.by, read), ctx, walk);
+    return form.scaled(form.words(scale.of, words), scale.by, read);
+  }
+  const sum = productSum(e, form, ctx, readBy('highWord', ctx, walk));
+  if (sum !== undefined) return sum;
+  const op = helperOf(e);
+  const words = operandWalk(e, ctx, readBy(readOfInfinity(op), ctx, walk));
+  if (op === 'mul' && isF64(e.type) && isF64(e.a.type) && oneValue(e.a, e.b, ctx))
+    return callHelper(ctx, 'df64_sqr', form.type, [words(e.a)]);
+  const operands = [e.a, e.b].map((x) => form.words(x, words));
+  return callHelper(ctx, `${form.prefix}${op}`, form.type, operands);
+}
+
+export function lowerBinop(
+  e: Binop,
+  ctx: LowerCtx,
+  walk: Walk,
+  read: InfinityReadBy = 'bothWords',
+): Expr {
+  if (isMat64(e.a.type) || isMat64(e.b.type)) return matrixBinop(e, ctx, walk);
+  if (isVec64(e.type) || isF64(e.type)) return doubleBinop(e, read, ctx, walk);
+  return { ...e, a: walk(e.a), b: walk(e.b) };
+}
+
+export function lowerUnop(e: Unop, ctx: LowerCtx, walk: Walk): Expr {
+  if (isF64(e.type)) return { op: 'unop', type: vec2fT, a: pairOperand(e.a, walk) };
+  if (isVec64(e.type)) return negatedPlanes(ctx, walk(e.a), e.type.n);
+  return { ...e, a: walk(e.a) };
+}

@@ -1,6 +1,6 @@
 import type { Element, Lanes } from './facts.js';
 
-export type CastTarget = 'f32' | 'i32' | 'u32';
+export type CastTarget = 'f32' | 'i32' | 'u32' | 'f64';
 
 export type ScalarArgument =
   | { readonly kind: 'element'; readonly element: Element }
@@ -18,15 +18,14 @@ export interface ScalarConstructorTexts {
   readonly boolZero: string;
   readonly boolParam: string;
   readonly boolResult: string;
-  readonly widenParam: string;
-  readonly widenResult: string;
 }
 
 export interface MatrixConstructorTexts {
+  readonly elementType: string;
   zero(type: string): string;
   column(index: number, type: string): string;
   fromColumns(type: string, names: readonly string[]): string;
-  component(column: string, row: string): string;
+  component(column: string, row: string, isGeneric: boolean): string;
   fromComponents(type: string, first: string, last: string): string;
   copyParam(type: string): string;
   readonly copyResult: string;

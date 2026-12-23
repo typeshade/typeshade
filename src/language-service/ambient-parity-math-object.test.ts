@@ -117,7 +117,7 @@ describe("the Math object the ambient library declares is the compiler's table (
   });
 
   it('sees a name one side lacks, in either direction, in a doctored copy of the library', () => {
-    const withoutCall = SHADE_DTS.replace(/^ {2}sin\(.*\n/m, '');
+    const withoutCall = SHADE_DTS.replace(/^ {2}sin[<(].*\n/m, '');
     expect(withoutCall).not.toBe(SHADE_DTS);
     expect(mathNameDrift(withoutCall)).toEqual([
       'Math.sin is a call the compiler resolves and the library does not declare',
@@ -191,12 +191,15 @@ export function read(): f64 { return Math.${name}; }
         service.getHover('constant.shade.ts', service.positionAt('constant.shade.ts', offset + 5))
           ?.contents,
       ).toContain(`(property) Math.${name}: f32`);
-      for (const alias of ['pattern', 'member']) {
+      for (const [alias, type] of [
+        ['pattern', 'f32'],
+        ['member', 'f64'],
+      ] as const) {
         const at = source.lastIndexOf(alias);
         expect(
           service.getHover('constant.shade.ts', service.positionAt('constant.shade.ts', at))
             ?.contents,
-        ).toContain(`${alias}: f32`);
+        ).toContain(`${alias}: ${type}`);
       }
       expect(compileTsSource(source).expressions.find((e) => e.start === offset)?.type).toEqual({
         kind: 'scalar',
@@ -204,8 +207,8 @@ export function read(): f64 { return Math.${name}; }
       });
       const constants = new Map(result.module.consts.map((c) => [c.name, c.cpuValue]));
       expect(constants.get('DIRECT')).toBe(2 * value);
-      for (const id of ['PATTERN', 'CAST']) expect(constants.get(id)).toBe(value);
-      for (const id of ['MEMBER', 'NARROW']) expect(constants.get(id)).toBe(Math.fround(value));
+      for (const id of ['PATTERN', 'MEMBER', 'CAST']) expect(constants.get(id)).toBe(value);
+      expect(constants.get('NARROW')).toBe(Math.fround(value));
       expect(result.eval('read')).toBe(value);
     },
   );

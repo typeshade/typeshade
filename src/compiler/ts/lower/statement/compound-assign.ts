@@ -32,12 +32,9 @@ import { finishAccessorWrite, lowerAccessorTarget, refuseReadonlyWrite } from '.
 import type { AccessorTarget } from '../class-access/accessor-target.js';
 import { isOptional } from '../../optional.js';
 import { refuseOptionalUse } from '../optional-values.js';
-import {
-  broadcastResultType,
-  f64WidenResultType,
-  numericMismatch,
-  retargetLit,
-} from '../../numeric.js';
+import { retargetLit } from '../../numeric.js';
+import { compoundMismatch } from '../../compound-mismatch.js';
+import { holdsDoubles, widenToDouble } from '../../widen-to-double.js';
 import {
   fitsTarget,
   isIntScalar,
@@ -249,9 +246,10 @@ function lowerAssignOpTo(
       (takesIntLiteral(value, right) && fitsTarget(value.value, target.type)))
   ) {
     value = { op: 'lit', type: target.type, value: value.value };
-  } else if (isVec(target.type) || isVec64(target.type) || isF64(target.type)) {
+  } else if (isVec(target.type) || holdsDoubles(target.type)) {
     value = retargetLit(value, right, target.type);
   }
+  if (holdsDoubles(target.type)) value = widenToDouble(value);
   if (provenTyped(left)) value = untypedIntegerAt(value, right, target.type);
   noteStoredType(undecidedTarget(left, scope, target), value, value.type);
   if (bop === '*' && isProductByMatrix(target.type, value.type)) {
@@ -267,17 +265,9 @@ function lowerAssignOpTo(
       return undefined;
     }
   } else if (typeKey(target.type) !== typeKey(value.type) && !scalesMatrix(bop, target, value)) {
-    const broadcast =
-      broadcastResultType(target.type, value.type, bop) ??
-      f64WidenResultType(target.type, value.type, bop);
-    if (!broadcast || typeKey(broadcast) !== typeKey(target.type)) {
-      const message =
-        broadcast !== undefined
-          ? `Type mismatch: cannot ${bop}= ${authorTypeText(target.type)} and ${authorTypeText(value.type)}. ` +
-            `The result would be ${authorTypeText(broadcast)}, which does not fit the ${authorTypeText(target.type)} ` +
-            `target; assign it to a vector, or reduce the vector to a scalar first.`
-          : numericMismatch(`${bop}=`, target.type, value.type);
-      pushDiag(diagnostics, sourceFile, right, message, TS_CODES.TYPE_MISMATCH);
+    const mismatch = compoundMismatch(bop, target.type, value.type);
+    if (mismatch !== undefined) {
+      pushDiag(diagnostics, sourceFile, right, mismatch, TS_CODES.TYPE_MISMATCH);
       return undefined;
     }
     if (isVec64(target.type)) {
@@ -302,35 +292,28 @@ function lowerAssignOpTo(
     );
     return undefined;
   }
-  if (bop === '%' && (isF64(target.type) || isVec64(target.type))) {
-    pushDiag(
-      diagnostics,
-      sourceFile,
-      right,
-      `Cannot %= ${authorTypeText(target.type)}: the emulated double has no remainder — the fp64 ` +
-        `pass has a df64 body for + - * / and the comparisons only.`,
-      TS_CODES.TYPE_MISMATCH,
-    );
-    return undefined;
-  }
   return { s: 'assignOp', target, bop, expr: value };
 }
 
 const scalesMatrix = (bop: BinOp, target: Expr, value: Expr): boolean =>
-  bop === '*' && value.type.kind === 'scalar' && matVecMul(target, value) !== undefined;
+  bop === '*' &&
+  (value.type.kind === 'scalar' || isF64(value.type)) &&
+  matVecMul(target, value) !== undefined;
 
-type ProductTarget = Extract<ShaderType, { kind: 'vec' | 'mat' }>;
+type ProductTarget = Extract<ShaderType, { kind: 'vec' | 'vec64' | 'mat' }>;
 
-const isProductByMatrix = (target: ShaderType, value: ShaderType): target is ProductTarget =>
-  (target.kind === 'vec' || (target.kind === 'mat' && target.elem === 'f32')) &&
-  value.kind === 'mat' &&
-  target.elem === value.elem;
+function isProductByMatrix(target: ShaderType, value: ShaderType): target is ProductTarget {
+  if (value.kind !== 'mat') return false;
+  if (target.kind === 'vec64') return value.elem === 'f64';
+  return (target.kind === 'vec' || target.kind === 'mat') && target.elem === value.elem;
+}
 
 function productMismatch(target: ProductTarget, value: ShaderType, product?: ShaderType): string {
   const left = authorTypeText(target);
   const mat = authorTypeText(value);
-  const size = target.kind === 'vec' ? target.n : target.cols;
-  const square = authorTypeText({ kind: 'mat', cols: size, rows: size, elem: 'f32' });
+  const size = target.kind === 'mat' ? target.cols : target.n;
+  const elem = holdsDoubles(target) ? 'f64' : 'f32';
+  const square = authorTypeText({ kind: 'mat', cols: size, rows: size, elem });
   return (
     `Type mismatch: cannot *= ${left} and ${mat}. ` +
     (product === undefined ? '' : `The product ${left} * ${mat} is ${authorTypeText(product)}. `) +

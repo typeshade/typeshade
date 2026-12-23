@@ -130,32 +130,20 @@ export function lowerSelectCall(
     pushDiag(diagnostics, sourceFile, node, refusal, TS_CODES.TYPE_MISMATCH);
     return undefined;
   }
-  if (perComponent && cond.type.kind === 'vec') {
-    if (ifTrue.type.kind === 'vec64' && ifTrue.type.n === cond.type.n) {
-      const n = cond.type.n;
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        node,
-        `select with a ${authorTypeText(cond.type)} condition has no emulated-double form; got ` +
-          `${authorTypeText(ifTrue.type)} arms. The fp64 pass picks a vector of doubles whole, by one ` +
-          `bool — narrow the arms, select(vec${n}(a), vec${n}(b), m), or keep the doubles with ` +
-          `min(a, b) or max(a, b) where the pick is a componentwise minimum or maximum.`,
-        TS_CODES.TYPE_MISMATCH,
-      );
-      return undefined;
-    }
-    if (ifTrue.type.kind !== 'vec' || ifTrue.type.n !== cond.type.n) {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        node,
-        `select with a ${authorTypeText(cond.type)} condition picks per component and needs ` +
-          `${cond.type.n}-component arms; got ${authorTypeText(ifTrue.type)}.`,
-        TS_CODES.TYPE_MISMATCH,
-      );
-      return undefined;
-    }
+  if (
+    perComponent &&
+    cond.type.kind === 'vec' &&
+    ((ifTrue.type.kind !== 'vec' && ifTrue.type.kind !== 'vec64') || ifTrue.type.n !== cond.type.n)
+  ) {
+    pushDiag(
+      diagnostics,
+      sourceFile,
+      node,
+      `select with a ${authorTypeText(cond.type)} condition picks per component and needs ` +
+        `${cond.type.n}-component arms; got ${authorTypeText(ifTrue.type)}.`,
+      TS_CODES.TYPE_MISMATCH,
+    );
+    return undefined;
   }
   return markOrderedSelect({ op: 'select', type: ifTrue.type, cond, ifTrue, ifFalse });
 }

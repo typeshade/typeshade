@@ -24,14 +24,13 @@ import {
   BUILTINS,
   GPU_STUBS,
   zeroOf,
-  f32ToU32Sat,
-  f32ToI32Sat,
   numKindOf,
   wrapValue,
   cloneValue,
   copiedParams,
   inoutReturn,
   isAggregateType,
+  isVectorType,
   convertComponent,
   convertComponents,
   elemKindOf,
@@ -226,15 +225,10 @@ function evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: Ctx): CpuValue {
           });
         return undefined as unknown as CpuValue;
       }
-      // f32→u32/i32 SATURATES per WGSL (integer sources keep wrapping — see
-      // cpu-runtime's f32To*Sat). The value alone cannot tell the sources apart,
-      // so branch on the ARG's static type; cpu-codegen bakes the same branch at
-      // compile time, keeping the twins bit-identical.
       if (e.fn === 'u32' || e.fn === 'i32') {
-        const src = e.args[0]!.type;
-        if (src.kind === 'f64' || (src.kind === 'scalar' && src.scalar === 'f32')) {
-          return e.fn === 'u32' ? f32ToU32Sat(args[0] as number) : f32ToI32Sat(args[0] as number);
-        }
+        const from = elemKindOf(e.args[0]!.type);
+        if (from === 'f64' || from === 'f32')
+          return convertComponent(args[0] as number, from, e.fn);
       }
       // `transpose` needs the matrix's SHAPE, and a flat column-major list cannot carry it:
       // six numbers are a mat2x3 or a mat3x2, and the two transpose to different things. The
@@ -298,7 +292,7 @@ function evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: Ctx): CpuValue {
       // constructor every kind already matches and convertComponent(s) returns the value
       // untouched; for WGSL's element-CONVERTING form, vecN<T>(v: vecN<S>), it applies the
       // same saturating / reinterpreting rules the scalar cast path applies.
-      const elem = e.type.kind === 'vec' ? e.type.elem : undefined;
+      const elem = elemKindOf(e.type);
       const out: number[] = [];
       for (const a of e.args) {
         const v = evalExpr(a, env, ctx);
@@ -312,7 +306,7 @@ function evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: Ctx): CpuValue {
         else out.push(convertComponent(v as number, from, elem));
       }
       // WGSL splat: vecN<T>(singleScalar) fills all N components (e.g. vec3(0.5) = [0.5,0.5,0.5]).
-      if ((e.type.kind === 'vec' || e.type.kind === 'vec64') && out.length === 1)
+      if (isVectorType(e.type) && out.length === 1)
         return new Array(e.type.n as number).fill(out[0]);
       return out;
     }
