@@ -329,6 +329,27 @@ export declare const b: uniform<vec4>;
     expect(taken({ '/p/m.shade.ts': module, '/p/layout.shade.ts': layout })).toEqual({ b: '0:1' });
   });
 
+  it('names the edit of a division beside a counted written slot', () => {
+    const layout = `${D}export const x = uniform<vec4>({ group: 1, binding: 5 });
+export declare const b: group<1, uniform<vec4>>;
+export const y = uniform<vec4>({ group: 1, binding: 0 });
+`;
+    const module = `${D}${from('b, y')}
+export function h(ii: i32): i32 {
+  let a = ii;
+  a = a / 2;
+  return a;
+}
+export function g(): vec4 { return b + y; }
+`;
+    bothRefuse(
+      module,
+      'TS8003',
+      '"a" is an integer by inference, and no operand of "a / 2" has a declared type, so the "/" does not say which division it is. Write "i32(a) / 2" for the integer division.',
+      optionsOf({ '/p/m.shade.ts': module, '/p/layout.shade.ts': layout }),
+    );
+  });
+
   it('lets a written slot collide with a counted binding, as "export *" does', () => {
     const lib = `${D}${uniforms(1, 'a', 'a2', 'b')}export const x = uniform<vec4>({ group: 1, binding: 3 });\n`;
     const module = fragment(
