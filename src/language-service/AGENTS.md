@@ -30,7 +30,7 @@ Editor service over the compiler. Score 19: 193 files, 7 subdirectories, barrel 
 | Hover text               | `hover/hover-at.ts`, `hover/name-model.ts`, `hover/render-name.ts`, `hover/forms.ts`, `hover/call-line.ts`, `hover/read-view.ts`, `quick-info/`, `docs/text/en/` (the texts), `docs/function-docs.ts`, `docs/type-docs.ts` |
 | Completions              | `completions/typescript-completions.ts`, `completions/entry-filter.ts`                                                                                                                                                     |
 | Projection to TypeScript | `projection.ts`, `projection/`                                                                                                                                                                                             |
-| Built-in signatures      | `builtin-signatures.ts`, `docs/parameter-names/` (the parameter names), `docs/form-texts/` (the parameter and result texts)                                                                                                |
+| Built-in signatures      | `builtin-signatures.ts`, `docs/parameter-names/` (the parameter names), `docs/form-texts/` (which text a form gets), `docs/text/en/forms/` (the parameter and result texts)                                                |
 | Navigation and tokens    | `references/`, `rename/`, `signature-help/`, `navigation/`, `definition/`, `semantic-tokens/`, `swizzle/`                                                                                                                  |
 | The program of a service | `session/language-session.ts`, `session/program-snapshot.ts`                                                                                                                                                               |
 
@@ -44,7 +44,7 @@ Editor service over the compiler. Score 19: 193 files, 7 subdirectories, barrel 
 - A test sits beside its source. The name of a fixture file ends in -fixtures (for example `src/language-service/ambient-fixtures.ts`).
 - A test suffix names the concern: `-invariants`, `-parity`, `-refusals`, `-repeats`, `.backend-throw`.
 - `ambient.ts` and `docs.ts` keep import paths stable. Add parts in the subdirectory, not in the barrel.
-- `docs/text/en/` holds the summary texts of the hover and the completion, and no logic. `functions/<family>.ts` holds one family of builtin functions, so read only the family that you change. `DocCatalog` of `docs/text/types.ts` is the shape of one language. The parameter and result texts are not there yet: they are in `docs/form-texts/`, mixed with the forms that they describe.
+- `docs/text/en/` holds the summary, parameter and result texts of the hover and the completion, and no lookup of a declaration. `functions/<family>.ts` holds one family of builtin functions, and `forms/<family>.ts` the parameter, type-parameter and result texts of one family of forms, so read only the family that you change. A composed text is a message function that takes facts and returns the whole text. `DocCatalog` of `docs/text/types.ts` is the shape of one language, and `docs/text/form-types/` the shape of its forms. `docs/form-texts/` holds the form keys, the type sets and which text each parameter gets; `form-texts/no-english.test.ts` refuses an English sentence in it.
 - Diagnostic files use a prefix: `refused-`, `same-mistake-`, `gpu-`.
 
 ## Anti-patterns
