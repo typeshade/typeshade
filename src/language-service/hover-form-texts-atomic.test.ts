@@ -11,6 +11,14 @@ declare const bins: storage<array<atomic<u32>, 8>, "read_write">;
 }
 `;
 
+const VISIBILITY = `"use typeshade";
+declare const vis: storage<array<atomic<vec2u>, 64>, "read_write">;
+@compute([64]) export function cs(gid: builtin<"global_invocation_id">): void {
+  atomicStoreMax(vis[gid.x], vec2u(gid.x, 1));
+  atomicStoreMin(vis[gid.x], vec2u(gid.x, 2));
+}
+`;
+
 const halves = bothTake(SOURCE);
 const service = createTypeshadeLanguageService();
 service.openDocument('a.shade.ts', SOURCE);
@@ -51,5 +59,15 @@ describe('the hover and signature help of a call of an atomic', () => {
       'The atomic to update, such as `bins[i]`. It lives in a `workgroup<atomic<T>>` variable or in a `read_write` storage binding. WGSL names it `atomic_ptr`.',
       'The value to add to `location`. Its type is the element type of `location`. WGSL names it `v`.',
     ]);
+  });
+
+  it('says that a compute entry runs a 64-bit store without the device feature and on WebGL2', () => {
+    const visibility = bothTake(VISIBILITY);
+    for (const name of ['atomicStoreMax', 'atomicStoreMin']) {
+      const hover = visibility.hover(`${name}(vis`) ?? '';
+      expect(hover).toContain(
+        'where the WebGPU device lacks the `atomic-vec2u-min-max` feature, and on WebGL2, a `@compute` entry runs through added passes with the same result, and a `@fragment` entry is not supported yet',
+      );
+    }
   });
 });

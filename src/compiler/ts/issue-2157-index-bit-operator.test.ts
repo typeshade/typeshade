@@ -99,7 +99,7 @@ describe('an index built with a bit operator reads the field type of the element
     bothRefuse(
       `${header}export function f(p: P): f32 {\n  for (let j = 0; j < 8; ++j) {\n    const a = [3000000000 | 0, u32(j & 1)];\n    return f32(a[j & 1]);\n  }\n  return 0.;\n}\n`,
       'TS8003',
-      '"a[j & 1]" is 3000000000 on its u32 bits and -1294967296 in TypeScript, so the "f32()" does not say which value it means. Write "i32(a[j & 1])" for the i32 value.',
+      '"3000000000 | 0" is 3000000000 on its u32 bits and -1294967296 in TypeScript, so the "u32" written for the elements of "a" does not say which value it means. Write "u32(3000000000 | 0)" for the u32 value.',
     );
   });
 

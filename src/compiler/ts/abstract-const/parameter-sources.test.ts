@@ -12,7 +12,7 @@ export function fs(p: builtin<"position">): location<0, vec4> {
 `;
 
 const WRAPS = (name: string, edit: string): string =>
-  `"${name}" is 3000000000 on its u32 bits and -1294967296 in TypeScript, so the "f32()" does not say which value it means. Write "${edit}" for the ${edit.startsWith('i32') ? 'i32' : 'u32'} value.`;
+  `"${name}" is 3000000000 on its u32 bits and -1294967296 in TypeScript, so the "f32()" does not say which value it means. Write "${edit}" for the ${edit.includes('i32(') ? 'i32' : 'u32'} value.`;
 
 describe('issue 2384: an untyped parameter carries the origin of its arguments (Rule 5.1)', () => {
   it.each([
@@ -24,7 +24,7 @@ describe('issue 2384: an untyped parameter carries the origin of its arguments (
     bothRefuse(
       program(top, `const acc = ${callee}(3000000000 | 0);`),
       'TS8003',
-      WRAPS('acc', `const acc: u32 = ${callee}(3000000000 | 0)`),
+      WRAPS('acc', `const acc = u32(${callee}(3000000000 | 0))`),
     );
   });
 
@@ -35,7 +35,7 @@ describe('issue 2384: an untyped parameter carries the origin of its arguments (
         'const k = new K<u32>(); const acc = k.id(3000000000 | 0);',
       ),
       'TS8003',
-      WRAPS('acc', 'const acc: u32 = k.id(3000000000 | 0)'),
+      WRAPS('acc', 'const acc = u32(k.id(3000000000 | 0))'),
     );
   });
 
@@ -51,7 +51,7 @@ describe('issue 2384: an untyped parameter carries the origin of its arguments (
     bothRefuse(
       program('function w(x) { x = 3000000000 | 0; return x; }', 'const acc = w(u32(1));'),
       'TS8003',
-      WRAPS('acc', 'const acc: u32 = w(u32(1))'),
+      WRAPS('acc', 'const acc = i32(w(u32(1)))'),
     );
   });
 
@@ -59,7 +59,7 @@ describe('issue 2384: an untyped parameter carries the origin of its arguments (
     bothRefuse(
       program('function f(x) { return 0.; }', 'const f = (x) => x; const acc = f(3000000000 | 0);'),
       'TS8003',
-      WRAPS('acc', 'const acc: u32 = f(3000000000 | 0)'),
+      WRAPS('acc', 'const acc = u32(f(3000000000 | 0))'),
     );
   });
 
@@ -70,7 +70,7 @@ describe('issue 2384: an untyped parameter carries the origin of its arguments (
         'let acc = u32(0); if (p.x > 0.) { const f = (x) => x; acc = f(3000000000 | 0); }',
       ),
       'TS8003',
-      WRAPS('acc', 'i32(acc)'),
+      '"f(3000000000 | 0)" is 3000000000 on its u32 bits and -1294967296 in TypeScript, so the "u32" written for "acc" does not say which value it means. Write "u32(f(3000000000 | 0))" for the u32 value.',
     );
   });
 
@@ -92,7 +92,7 @@ describe('issue 2384: an untyped parameter carries the origin of its arguments (
         'const c = new C(); const acc = c.m(3000000000 | 0);',
       ),
       'TS8003',
-      WRAPS('acc', 'const acc: u32 = c.m(3000000000 | 0)'),
+      WRAPS('acc', 'const acc = u32(c.m(3000000000 | 0))'),
     );
   });
 
@@ -111,7 +111,7 @@ describe('issue 2384: an untyped parameter carries the origin of its arguments (
     bothTake(
       program(
         'class C { m(x): f32 { return f32(x); } }',
-        'let q: u32 = 3000000000 | 0; const c = new C(); let acc = c.m(2) + f32(q);',
+        'let q: u32 = u32(3000000000 | 0); const c = new C(); let acc = c.m(2) + f32(q);',
       ),
     );
   });
@@ -137,7 +137,7 @@ describe('issue 2384: an untyped parameter carries the origin of its arguments (
     bothTake(
       program(
         'class W { n(step: (i: i32) => void) { for (let i = 0; i < 4; i++) { step(i); } } }',
-        'let q: u32 = 3000000000 | 0; const w = new W(); let acc = f32(q); w.n((i) => { acc = acc + f32(i % 2); });',
+        'let q: u32 = u32(3000000000 | 0); const w = new W(); let acc = f32(q); w.n((i) => { acc = acc + f32(i % 2); });',
       ),
     );
   });
