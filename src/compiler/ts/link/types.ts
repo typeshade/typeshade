@@ -34,6 +34,7 @@ export interface LinkedProgram {
   readonly exports: readonly LinkedExport[];
   map(start: number, end: number): MappedSpan | undefined;
   readonly silenced: readonly SilencedUse[];
+  readonly readFiles: readonly string[];
 }
 
 export interface SilencedUse {
@@ -86,4 +87,9 @@ export interface Piece {
   readonly file: ProgramFile | undefined;
   readonly from: number;
   readonly anchor?: { readonly start: number; readonly end: number };
+}
+
+export interface PlainTarget {
+  readonly specifier: string;
+  readonly target: string;
 }

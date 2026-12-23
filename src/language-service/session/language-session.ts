@@ -6,6 +6,7 @@ import type { TypeshadeLanguageServiceHost } from '../service/types.js';
 import { AmbientBases } from './ambient-base.js';
 import { ImportSpecifierCache } from './import-specifier-cache.js';
 import { ProgramPaths } from './program-paths.js';
+import { PlainReads } from './plain-reads.js';
 import { planProgram, type PlanInputs, type ProgramPlan } from './program-plan.js';
 import { ProgramSnapshot } from './program-snapshot.js';
 import { ProgramView } from './program-view.js';
@@ -48,6 +49,7 @@ export class LanguageSession {
     this.inputs = {
       workspace: this.workspace,
       specifiers: new ImportSpecifierCache(),
+      plain: new PlainReads(),
       projections: new Projections(this.workspace),
       paths: this.paths,
     };
