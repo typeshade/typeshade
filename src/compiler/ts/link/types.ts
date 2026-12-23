@@ -89,12 +89,12 @@ export interface ProgramFile {
   readonly imports: ProgramFile[];
 }
 
+export type FixedName = 'entry point' | 'binding' | 'override' | 'host function' | 'host global';
+
 export interface Unit {
   readonly file: ProgramFile;
   readonly stmt: Statement;
   readonly names: readonly Identifier[];
-  readonly fixedName:
-    'entry point' | 'binding' | 'override' | 'host function' | 'host global' | undefined;
   readonly refs: Set<Unit>;
 }
 

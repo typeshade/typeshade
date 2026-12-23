@@ -256,7 +256,10 @@ export function hostFace(source: string, options: HostFaceOptions): HostFace {
     param: (fn, name) => byName.get(fn)?.params.find((p) => p.name === name)?.type,
   };
   const face = {
-    diagnostics: [...r.diagnostics, ...hostNotes(faceSource, linked?.linked, pack.requires)],
+    diagnostics: [
+      ...r.diagnostics,
+      ...hostNotes(faceSource, linked?.linked, pack.requires, hostName),
+    ],
     exports: logged.map(reported),
     view: viewText(
       stem,

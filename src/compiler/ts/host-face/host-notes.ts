@@ -22,6 +22,7 @@ export function hostNotes(
   face: SourceFile,
   linked: LinkedProgram | undefined,
   requires: readonly ExternRequirement[] | undefined,
+  hostName: string,
 ): TsCompilerDiagnostic[] {
   return (requires ?? []).map((r) => {
     const decl = declarationNamed(face, r.name);
@@ -37,7 +38,7 @@ export function hostNotes(
       message:
         `The host's shader text supplies the ${r.kind} "${r.name}", so typeshade/runtime ` +
         `does not load this module.`,
-      fileName: mapped?.file.name ?? face.fileName,
+      fileName: mapped === undefined ? hostName : mapped.file.name,
       line: at.line + 1,
       character: at.character + 1,
       endLine: until.line + 1,

@@ -8,6 +8,7 @@ import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { CollectedStruct } from '../../struct-model.js';
 import { optionalDeclOf, optionalInner } from '../../optional/registry.js';
 import { zeroOfInner } from '../../optional/values.js';
+import { renamedOf } from '../../host-functions/registry.js';
 import { calledFunction } from './called.js';
 import {
   cellKinds,
@@ -187,7 +188,7 @@ export function applyCells(
     diagnostics.push(twoWays(sourceFile, first, twice.callee));
   if (bytes > CELL_BYTES && first !== undefined)
     diagnostics.push(tooLarge(sourceFile, first, bytes));
-  const names = [...declared, ...structs.keys()];
+  const names = [...declared, ...structs.keys(), ...renamedOf(sourceFile).values()];
   const passed = takeIndexes(rewritten, exportedNames(sourceFile), names);
   const named = nameCells([...passed.funcs, ...passed.added], kinds, names);
   writeBack(

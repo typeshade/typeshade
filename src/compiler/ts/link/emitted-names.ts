@@ -1,3 +1,4 @@
+import type { Identifier } from 'typescript/ast';
 import { isTypeAliasDeclaration } from 'typescript/ast/is';
 import { GLSL_ES300_RESERVED, WGSL_RESERVED } from '../../../core/reserved-words.js';
 import { TS_CODES } from '../codes.js';
@@ -6,7 +7,8 @@ import { clashSite } from './clash-site.js';
 import { stemOf } from './generated-names.js';
 import { diagnosticInFile } from './host-diagnostic.js';
 import type { KeptUnits } from './keep-units.js';
-import type { ProgramFile, Unit } from './types.js';
+import { fixedNameOf, isHostName } from './statements.js';
+import type { FixedName, ProgramFile, Unit } from './types.js';
 
 export interface NameBook {
   readonly emitted: Map<string, string>;
@@ -55,10 +57,10 @@ function createNameBook(written: ReadonlySet<string>): NameBook {
   };
 }
 
-const isHostUnit = (u: Unit): boolean =>
-  u.fixedName === 'host function' || u.fixedName === 'host global';
+const suppliesHostName = (u: Unit, name: string): boolean =>
+  u.names.some((id) => id.text === name && isHostName(u.stmt, id));
 
-const remedyOf = (fixedName: Unit['fixedName']): string =>
+const remedyOf = (fixedName: FixedName): string =>
   fixedName === 'binding'
     ? '. To share it, declare it in one file and import it in the other; for two resources, ' +
       'rename one.'
@@ -66,47 +68,41 @@ const remedyOf = (fixedName: Unit['fixedName']): string =>
 
 function fixedNameClash(
   inputs: NamingInputs,
-  unit: Unit,
+  fixed: FixedName,
   file: ProgramFile,
-  id: Unit['names'][number],
+  id: Identifier,
   owner: ReadonlyMap<string, ProgramFile>,
 ): boolean {
   const { entry, units, diagnostics } = inputs;
   const { first, file: at, at: node } = clashSite(units, entry, owner, file, id);
-  if (inputs.units.some((u) => isHostUnit(u) && owner.get(id.text) === u.file)) {
-    const what = unit.fixedName === 'entry point' ? 'entry point' : unit.fixedName!;
+  if (units.some((u) => u.file === owner.get(id.text) && suppliesHostName(u, id.text))) {
     diagnostics.push(
       diagnosticInFile(
         at,
         node,
         `"${id.text}" is supplied by the host in "${first.name}", and "${file.name}" declares ` +
-          `the ${what} "${id.text}": rename the ${what}.`,
+          `the ${fixed} "${id.text}": rename the ${fixed}.`,
         TS_CODES.DUPLICATE_SYMBOL,
       ),
     );
     return true;
   }
-  const label =
-    unit.fixedName === 'binding'
-      ? 'Binding'
-      : unit.fixedName === 'override'
-        ? 'Override'
-        : 'Entry point';
+  const label = fixed === 'binding' ? 'Binding' : fixed === 'override' ? 'Override' : 'Entry point';
   diagnostics.push(
     diagnosticInFile(
       at,
       node,
       `${label} "${id.text}" is ` +
         `declared in both "${first.name}" and "${file.name}". A program is one module, ` +
-        `and the host knows ${unit.fixedName === 'binding' ? 'a' : 'an'} ${unit.fixedName} ` +
-        `by its name${remedyOf(unit.fixedName)}`,
+        `and the host knows ${fixed === 'binding' ? 'a' : 'an'} ${fixed} ` +
+        `by its name${remedyOf(fixed)}`,
       TS_CODES.DUPLICATE_SYMBOL,
     ),
   );
   return false;
 }
 
-function hiddenUses(inputs: NamingInputs, file: ProgramFile, id: Unit['names'][number]): void {
+function hiddenUses(inputs: NamingInputs, file: ProgramFile, id: Identifier): void {
   for (const [other, g] of inputs.kept.globals) {
     if (other === file) continue;
     for (const use of g.get(id.text) ?? []) {
@@ -125,10 +121,13 @@ function hiddenUses(inputs: NamingInputs, file: ProgramFile, id: Unit['names'][n
 
 function claimHostNames(inputs: NamingInputs, book: NameBook): void {
   const { kept } = inputs;
-  const hosts = inputs.units.filter((u) => isHostUnit(u) && kept.kept.has(u));
+  const hosts = inputs.units
+    .filter((u) => kept.kept.has(u))
+    .flatMap((u) =>
+      u.names.filter((id) => isHostName(u.stmt, id)).map((id) => ({ file: u.file, name: id.text })),
+    );
   const declaring = new Map<string, ProgramFile[]>();
-  for (const u of hosts)
-    for (const id of u.names) declaring.set(id.text, [...(declaring.get(id.text) ?? []), u.file]);
+  for (const { file, name } of hosts) declaring.set(name, [...(declaring.get(name) ?? []), file]);
   const emitted = new Map<string, string>();
   for (const [name, files] of declaring) {
     const hidden = [...kept.globals].some(([f, g]) => !files.includes(f) && g.has(name));
@@ -137,15 +136,14 @@ function claimHostNames(inputs: NamingInputs, book: NameBook): void {
     book.reserve(linked);
     book.owner.set(linked, files[0]!);
   }
-  for (const u of hosts)
-    for (const id of u.names) book.emitted.set(nameKey(u.file, id.text), emitted.get(id.text)!);
+  for (const { file, name } of hosts) book.emitted.set(nameKey(file, name), emitted.get(name)!);
 }
 
-export function assignNames(inputs: NamingInputs): { book: NameBook; dropped: Set<Unit> } {
+export function assignNames(inputs: NamingInputs): { book: NameBook; dropped: Set<Identifier> } {
   const { files, units, kept } = inputs;
   const book = createNameBook(inputs.written);
   const reserve = book.reserve;
-  const dropped = new Set<Unit>();
+  const dropped = new Set<Identifier>();
   claimHostNames(inputs, book);
   for (const aliases of [false, true])
     for (const f of files) {
@@ -167,11 +165,9 @@ export function assignNames(inputs: NamingInputs): { book: NameBook; dropped: Se
             book.owner.set(id.text, f);
             continue;
           }
-          if (
-            u.fixedName !== undefined &&
-            !(clash && fixedNameClash(inputs, u, f, id, book.owner))
-          ) {
-            if (clash) dropped.add(u);
+          const fixed = fixedNameOf(u.stmt, id);
+          if (fixed !== undefined && !(clash && fixedNameClash(inputs, fixed, f, id, book.owner))) {
+            if (clash) dropped.add(id);
             else hiddenUses(inputs, f, id);
             book.emitted.set(k, id.text);
             reserve(id.text);

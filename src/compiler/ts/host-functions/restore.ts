@@ -30,7 +30,9 @@ export function restoreHostNames(
     const inner = mapChildren(e, rename);
     if (inner.op === 'externref') return { ...inner, name: authored.get(inner.name) ?? inner.name };
     if (inner.op !== 'call' || inner.host !== true) return inner;
-    return { ...inner, fn: authored.get(inner.fn) ?? inner.fn };
+    const fn = authored.get(inner.fn) ?? inner.fn;
+    if (inner.declRef !== undefined) (inner.declRef as { name: string }).name = fn;
+    return { ...inner, fn };
   };
   const stmt = (s: Stmt): Stmt => mapStmtExpr(s, rename, stmt);
   for (const f of funcs) (f as { body: readonly Stmt[] }).body = f.body.map(stmt);

@@ -38,8 +38,9 @@ function renamesFor(module: Declarations, hosts: ReadonlySet<string>): Renames {
     const map = new Map<string, string>();
     for (const { name } of decls) {
       if (!hosts.has(name)) continue;
-      let fresh = `${name}_1`;
-      for (let n = 2; used.has(fresh); n++) fresh = `${name}_${n}`;
+      const base = name.replace(/_{2,}/g, '_').replace(/_+$/, '');
+      let fresh = `${base}_1`;
+      for (let n = 2; used.has(fresh); n++) fresh = `${base}_${n}`;
       used.add(fresh);
       map.set(name, fresh);
     }

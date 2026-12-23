@@ -14,12 +14,14 @@ export interface Declaration {
 
 export function otherDeclarations(sourceFile: SourceFile): readonly Declaration[] {
   return sourceFile.statements.flatMap((statement) => {
-    const fixed = fixedNameOf(statement) !== undefined;
     if (isHostDeclaration(statement)) return [];
-    const body = isFunctionDeclaration(statement) && !fixed;
     return declaredNames(statement)
       .filter((name) => !isHostGlobalDeclaration(name.parent))
-      .map((name) => ({ name, statement, fixed, body }));
+      .map((name) => {
+        const fixed = fixedNameOf(statement, name) !== undefined;
+        const body = isFunctionDeclaration(statement) && !fixed;
+        return { name, statement, fixed, body };
+      });
   });
 }
 

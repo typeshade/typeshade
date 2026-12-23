@@ -30,7 +30,7 @@ import {
 import { declaresEntry, stageCallOf } from '../stage-call.js';
 import { isHostDeclaration } from '../host-functions/declaration.js';
 import { isHostGlobalDeclaration } from '../host-functions/global-declaration.js';
-import type { Unit } from './types.js';
+import type { FixedName } from './types.js';
 
 const ENTRY_DECORATORS = new Set(['vertex', 'fragment', 'compute']);
 
@@ -93,7 +93,7 @@ export function declaredNames(stmt: Statement): Identifier[] {
 export const hasModifier = (node: Node, kind: SyntaxKind): boolean =>
   canHaveModifiers(node) && (node.getModifiers()?.some((m) => m.kind === kind) ?? false);
 
-export function fixedNameOf(stmt: Statement): Unit['fixedName'] {
+export function fixedNameOf(stmt: Statement, name: Identifier): FixedName | undefined {
   if (isFunctionDeclaration(stmt)) {
     if (isHostDeclaration(stmt)) return 'host function';
     // Why: a decorator on a function declaration is not TypeScript's grammar, so the parser
@@ -108,11 +108,21 @@ export function fixedNameOf(stmt: Statement): Unit['fixedName'] {
   if (!isVariableStatement(stmt)) return undefined;
   const stage = stageCallOf(stmt);
   if (stage !== undefined) return declaresEntry(stage.callee) ? 'entry point' : undefined;
-  const { declarations } = stmt.declarationList;
-  if (declarations.some(isHostGlobalDeclaration)) return 'host global';
-  const first = declarations.find((d) => isOverrideDeclaration(d) || isBindingDeclaration(stmt, d));
-  if (first === undefined) return undefined;
-  return isOverrideDeclaration(first) ? 'override' : 'binding';
+  const declaration = declarationHolding(name);
+  if (isHostGlobalDeclaration(declaration)) return 'host global';
+  if (isOverrideDeclaration(declaration)) return 'override';
+  return isBindingDeclaration(stmt, declaration) ? 'binding' : undefined;
+}
+
+function declarationHolding(name: Identifier): VariableDeclaration {
+  let node: Node = name;
+  while (!isVariableDeclaration(node)) node = node.parent;
+  return node;
+}
+
+export function isHostName(stmt: Statement, name: Identifier): boolean {
+  const fixed = fixedNameOf(stmt, name);
+  return fixed === 'host function' || fixed === 'host global';
 }
 
 function isOverrideDeclaration({ type }: VariableDeclaration): boolean {

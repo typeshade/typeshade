@@ -5,11 +5,10 @@ import type { Identifier, Statement } from 'typescript/ast';
 import { TS_CODES } from '../codes.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { alsoDeclares } from '../host-functions/refusals.js';
-import { isHostDeclaration } from '../host-functions/declaration.js';
 import { diagnosticInFile } from './host-diagnostic.js';
 import type { LinkProject } from './link-project.js';
 import type { ProgramFile } from './types.js';
-import { declaredNames, fixedNameOf } from './statements.js';
+import { declaredNames, isHostName } from './statements.js';
 
 function importBindings(statement: Statement): readonly Identifier[] {
   if (!isImportDeclaration(statement)) return [];
@@ -29,9 +28,8 @@ export function refuseImportedHostNames(
   for (const f of link.files) {
     const imported = new Set(f.sf.statements.flatMap(importBindings).map((id) => id.text));
     for (const statement of f.sf.statements) {
-      if (!isHostDeclaration(statement) && fixedNameOf(statement) !== 'host global') continue;
       for (const id of declaredNames(statement))
-        if (imported.has(id.text))
+        if (imported.has(id.text) && isHostName(statement, id))
           diagnostics.push(
             diagnosticInFile(f, id, alsoDeclares(id.text), TS_CODES.DUPLICATE_SYMBOL),
           );
@@ -42,6 +40,5 @@ export function refuseImportedHostNames(
 export const hostNamesOf = (files: readonly ProgramFile[]): readonly string[] =>
   files
     .flatMap((f) => [...f.sf.statements])
-    .filter((s) => isHostDeclaration(s) || fixedNameOf(s) === 'host global')
-    .flatMap(declaredNames)
+    .flatMap((s) => declaredNames(s).filter((id) => isHostName(s, id)))
     .map((id) => id.text);
