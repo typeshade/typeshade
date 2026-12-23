@@ -68,7 +68,7 @@ describe('a builtin type error belongs to the field declaration', () => {
         name === 'generic class'
           ? []
           : [
-              'TS8028 "position" has the type WGSL gives it, vec4: write builtin<"position">, or run "tshc migrate".',
+              'TS8028 "position" has the type WGSL gives it, vec4: write builtin<"position">, or run "typeshade migrate".',
             ],
       );
       expect(result.diagnostics.every((d) => d.category === 'warning')).toBe(true);
