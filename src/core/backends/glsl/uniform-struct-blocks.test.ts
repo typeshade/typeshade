@@ -247,7 +247,7 @@ declare const a: uniform<vec2f64>;
 
   describe('a struct that is also the block of a host-owned binding (open item, case 2)', () => {
     const VsOut = ioStruct('BlockVsOut', { pos: builtin('position', vec4fT) });
-    const vertexOf = (host: 'std140-block' | 'loose') => {
+    const vertexOf = (host: 'std140-block' | 'loose', reads: 'both' | 'host' = 'both') => {
       const hosted = hostBlock(
         'P',
         { group: 0, binding: 0, as: 'h' },
@@ -259,7 +259,10 @@ declare const a: uniform<vec2f64>;
         'vs',
         {},
         () => {
-          const sum = Let('sum', hosted.field.k.add(owned.field.k));
+          const sum = Let(
+            'sum',
+            reads === 'both' ? hosted.field.k.add(owned.field.k) : hosted.field.k,
+          );
           return VsOut.construct({ pos: vec4(sum.x, sum.y, sum.z, sum.w) });
         },
         { stage: 'vertex' },
@@ -274,6 +277,12 @@ declare const a: uniform<vec2f64>;
       expect(() => emitGlslModule(vertexOf('std140-block'), 'vertex')).toThrowError(
         /struct 'P'.*'h'.*'a'/u,
       );
+    });
+
+    it('takes a stage that reads only the host-owned one', () => {
+      const vertex = emitGlslModule(vertexOf('std140-block', 'host'), 'vertex');
+      expect(blocksOf(vertex)).toEqual(['P']);
+      expect(vertex).not.toContain('struct P');
     });
 
     describe('beside a host-owned uniform of the same emulated vector', () => {
