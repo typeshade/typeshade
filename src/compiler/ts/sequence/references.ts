@@ -4,7 +4,9 @@ import { isNewObject, isObjectType } from '../new-object.js';
 import { optionalInner } from '../optional.js';
 import { placeOf } from './object-writes.js';
 
-const REFERENCES = new WeakSet<Expr>();
+const REFERENCE: unique symbol = Symbol('reference to an object');
+
+const isReference = (e: Expr): boolean => REFERENCE in e;
 
 export function noteReference(
   value: Expr,
@@ -16,12 +18,12 @@ export function noteReference(
     for (const held of value.args) noteReference(held, written, sourceFile);
   if (placeOf(value) === undefined) return;
   if (written !== undefined && isNewObject(written, sourceFile, value.type)) return;
-  REFERENCES.add(value);
+  (value as Expr & { [REFERENCE]?: true })[REFERENCE] = true;
 }
 
 export function referenceIn(e: Expr): Expr | undefined {
-  if (REFERENCES.has(e)) return e;
+  if (isReference(e)) return e;
   return e.op === 'construct' && optionalInner(e.type) !== undefined
-    ? e.args.find((a) => REFERENCES.has(a))
+    ? e.args.find(isReference)
     : undefined;
 }

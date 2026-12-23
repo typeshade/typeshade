@@ -141,6 +141,11 @@ const EDITED: readonly (readonly [string, readonly [number, number, number, numb
   ['const h = () => [ga[1], ga[0]] = n < 1. ? ga.slice() : gz; h();', [2, 1, 2, 0]],
   ['[gz[poke()], n] = ga.slice();', [1, 9, 2, 2]],
   [
+    'let c = 0.; const inc = (): f32 => { c += 1.; return c; }; const u = inc; u(); ' +
+      '[gz[poke()], n] = (n < 1. ? ga : gz).slice();',
+    [1, 9, 2, 2],
+  ],
+  [
     'if (n < 1.) { [ga[1], ga[0]] = ga; } else { [ga[1], ga[0]] = [maybe() ?? 1., 2.]; }',
     [1, 1, 2, 0],
   ],
