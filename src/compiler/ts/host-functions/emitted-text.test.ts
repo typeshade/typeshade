@@ -22,11 +22,6 @@ export function vs(p: location<0, vec2>): VsOut {
 }
 `;
 
-const RUNTIME =
-  "The module needs hostProject, which the host's shader text supplies. A build for " +
-  'typeshade/runtime with a host function is not supported yet: join the text of ' +
-  'emitGlslFragment() or compile() with yours in the build.';
-
 const glslOf = (m: Parameters<typeof emitGlslFragment>[0]): string =>
   emitGlslFragment(m, 'vertex', { entryPoints: true }).source;
 
@@ -155,10 +150,18 @@ export function three(x: f32): f32 { return two(x); }
     expect(() => helpers.eval('three', [1])).toThrow('it uses "h", which the host supplies');
   });
 
-  it('a build for typeshade/runtime refuses it', () => {
+  it('a build for typeshade/runtime carries it and names it with its line', () => {
     const face = hostFace(SOURCE, { fileName: '/app/a.shade.ts' });
-    expect(face.diagnostics.map((d) => [d.code, d.message])).toEqual([['TS8099', RUNTIME]]);
-    expect(() => packModule(compile(SOURCE).module)).toThrow(`packModule(): ${RUNTIME}`);
+    expect(face.code).toBeDefined();
+    expect(face.diagnostics.map((d) => [d.category, d.line, d.message])).toEqual([
+      [
+        'message',
+        2,
+        `The host's shader text supplies the function "hostProject", so typeshade/runtime does not load this module.`,
+      ],
+    ]);
+    const { module } = compile(SOURCE);
+    expect(packModule(module).requires).toEqual(reflect(module).requires);
   });
 
   it('a host view declares never what reaches it, and keeps the type of an entry', () => {
@@ -175,7 +178,8 @@ export class C { v: f32 = 1.; go(): f32 { return h(this.v); } ok(): f32 { return
 `,
       { fileName: '/app/a.shade.ts' },
     );
-    expect(face.code).toBeUndefined();
+    expect(face.code).toContain('notCallable("helper"');
+    expect(face.code).toContain('refuseHostCall("a.shade.ts", ["h"])');
     const why =
       "it reaches h, which the host's shader text supplies, and a host call of it is not supported yet";
     for (const name of ['helper', 'deep', 'kern']) {

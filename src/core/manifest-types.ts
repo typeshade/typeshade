@@ -16,6 +16,7 @@ export type { PackResource };
 import type { PortableIr } from './ir/portable.js';
 import type { Interpolation } from './reflect/interpolation.js';
 import type { StructLayout } from './reflect/layout.js';
+import type { ExternRequirement } from './reflect/entry-types.js';
 import type { PackAtomicFallback } from './manifest/atomic-fallback-types.js';
 
 /** A compute entry as the WebGL2 executor runs it (change 0054): its pass program, a vertex
@@ -110,7 +111,7 @@ export interface PackGlCompute {
 }
 
 /** The manifest's schema. A reader refuses one it does not know (Rule 11.10). */
-export const PACK_SCHEMA = 4;
+export const PACK_SCHEMA = 5;
 
 // ─── the shape ───────────────────────────────────────────────────────────────────────────────
 
@@ -318,6 +319,10 @@ export interface Pack<E extends PackBindings = PackBindings> {
     readonly storage?: StructLayout;
   }[];
   readonly overrides: readonly PackOverride[];
+  /** The host symbols that a function of the program uses, as `reflect().requires` lists them,
+   *  and absent when there is none. `typeshade/runtime` refuses to load a program that has one
+   *  (Rule 11.10). */
+  readonly requires?: readonly ExternRequirement[];
   /** The `GPUFeatureName`s a device must have to create the program's pipelines. */
   readonly features: readonly string[];
   /** The `GPUFeatureName`s the program uses when the device has them and runs without when it

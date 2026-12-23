@@ -14,6 +14,7 @@ import { migrateSource } from './migrate.js';
 import { unwrittenView } from './unwritten-view.js';
 import {
   formatBuildErrors,
+  formatBuildNotes,
   hostFace,
   type HostFace,
   hostViewPath,
@@ -233,8 +234,9 @@ export function runCli(argv: readonly string[], host: CliHost, info: CliInfo): n
 }
 
 function printBuildErrors(host: CliHost, diagnostics: HostFace['diagnostics']): boolean {
-  if (!diagnostics.some((d) => d.category === 'error')) return false;
   const errors = diagnostics.map((d) => ({ ...d, fileName: relativeTo(host.cwd, d.fileName) }));
+  for (const note of formatBuildNotes(errors)) host.stdout(`${note}\n`);
+  if (!errors.some((d) => d.category === 'error')) return false;
   host.stderr(`${formatBuildErrors(errors)}\n`);
   return true;
 }

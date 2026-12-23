@@ -9772,8 +9772,9 @@ generated module imports, not API for a host to import.
 An exported function that the host's shader text supplies (§79) is `never` in the host view, since
 it has no body for a host call to run. So is an exported helper, kernel function or class member
 that reaches one, with the reason; an entry keeps its type. An exported global of that text is `never`
-too, since a host file has no value to read. A module in which a function uses one is
-not supported yet in a build for `typeshade/runtime`: the build reports it and writes no code.
+too, since a host file has no value to read. A build of a module in which a function uses one
+writes the module and notes each symbol and its line. The call of an entry of it is refused (§67),
+while the import and a kernel function that reaches no symbol work.
 
 ## 65. A loop that runs as a kernel
 
@@ -11078,8 +11079,11 @@ entry that reads what a vertex entry writes (#204, the rendering design, adds a 
 `configure` orders a default-owner compute entry's and kernel function's tiers; an unowned draw
 retains the drawing order above.
 
-An entry that reaches a function or a global the host's shader text supplies (§79) is not supported
-yet through an import: the build refuses its module and names the symbol.
+An entry of a module in which a function uses a function or a global that the host's shader text
+supplies (§79) is not supported yet through an import. The call rejects on each tier, before any
+shader module is made: `"scene.shade.ts" needs hostProject and u_gain, which the host's shader
+text supplies. typeshade/runtime does not take host shader text yet: join the text of
+emitGlslFragment() or compile() with yours in the build.` The import does not throw.
 
 ## 68. Importing another shader module
 
@@ -11417,7 +11421,7 @@ writes it to disk, a worker posts it and a cache stores it unchanged.
 import { compile, packModule } from 'typeshade';
 
 const program = packModule(compile(source).module, { console: true });
-program.schema; // 4: a reader refuses a schema it does not know
+program.schema; // 5: a reader refuses a schema it does not know
 program.wgsl; // the shader module's code
 program.bindings; // each slot: group, binding, resource, the stages that reach it, its layout
 program.entries; // each entry: stage, workgroup size, inputs, outputs, the bindings it reaches
@@ -11641,8 +11645,8 @@ await frame.submit(); // console lines print here
   await frame.submit();
   await sums.read(); // what the dispatch wrote
   ```
-- **A program** comes from `device.load(manifest)`, which refuses another schema and a feature the
-  device lacks. `program.compute(entry, options)` resolves to a cached pipeline, laid out from the
+- **A program** comes from `device.load(manifest)`, which refuses another schema, a manifest with
+  `requires` (a host symbol, §79) and a feature the device lacks. `program.compute(entry, options)` resolves to a cached pipeline, laid out from the
   manifest: the bindings its entries reach, visible to the stages that reach them. `program.render(state)`
   resolves to a cached `RenderPipeline`. The same state, with a default written or omitted, gives
   the same object. A state that differs only in `blendConstant` or in `depth.stencil.reference` gives a new `RenderPipeline` over
@@ -14238,9 +14242,17 @@ configuration is data and holds no function.
 - A key that the module does not declare is a `TypeError`, and so is a function for a global or a
   value for a function.
 
-**Not supported yet.** `compile().glsl.library` for a module that uses a host symbol, and a build
-for `typeshade/runtime` (`packModule()`, the bundler plugin) of such a module. The runtime makes
-its shader modules from the manifest's text, so no host text can reach them.
+**Which host runs it.** A host that compiles the emitted text itself runs it: it joins the two
+texts in its build, as above. The CPU run takes `externs`. `typeshade/runtime` does not take the
+host's shader text yet, since it makes its shader modules from the manifest's text. So
+`packModule()` and the bundler plugin take the module, the manifest lists each symbol in
+`requires` (§69), and each build (`typeshade sync` too) notes each symbol and its line.
+`device.load()`, the call of an entry through an import (§67) and `createComputeRunner()` refuse
+the program with the same words, on WebGPU, WebGL2 and the CPU, before they make anything. A
+program that declares a symbol and has no function that uses it loads.
+
+**Not supported yet.** `compile().glsl.library` for a module that uses a host symbol, and the load
+of such a program by `typeshade/runtime`.
 
 A misspelled name compiles: `compile()` cannot know what the host's text holds. Compare
 `reflect().requires` with the host's text, or the driver reports an undeclared name.

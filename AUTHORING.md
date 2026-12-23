@@ -1550,6 +1550,9 @@ they would reject too.
 
 ### Compiling a module for the CPU
 
+`typeshade/runtime` does not load a program with a host symbol yet. The build takes it and notes
+each symbol; join your text with the emitted text in the build (surface §79).
+
 A module with a host symbol (`declare function`, `extern<T>`, or a listed `externFn` or
 `externVar`) runs on the CPU with `externs`, which gives each symbol a function or a value:
 `compile(source, { externs })`, `compileModule(m, { externs })` and

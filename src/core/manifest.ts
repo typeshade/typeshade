@@ -426,6 +426,7 @@ export function buildManifest(
       type: o.type,
       default: o.default,
     })),
+    ...(r.requires.length > 0 ? { requires: r.requires } : {}),
     ...featuresOf(r),
     ...atomicFallbackOf(m, (f) => buildManifest(f, { ...options, ir: false, console: 'never' })),
     ...recorded,

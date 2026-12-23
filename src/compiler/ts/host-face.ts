@@ -7,7 +7,6 @@
 
 import { externPartOf } from './host-functions/registry.js';
 import { hostSymbolsUsed } from '../../core/ir/host-functions.js';
-import { runtimeBuildDiagnostic } from './host-functions/build-diagnostic.js';
 import type { Identifier, VariableDeclaration } from 'typescript/ast';
 import {
   isArrowFunction,
@@ -43,6 +42,7 @@ import {
 import { fnReads, fnWrites } from '../../core/passes/effects.js';
 import { hostContentReads } from './host-content-access.js';
 import { exportDocs, type ExportDocs } from './host-docs.js';
+import { hostNotes } from './host-face/host-notes.js';
 import { topLevelDeclarations } from './host-exports.js';
 import { type FaceExport } from './host-face-contracts.js';
 import { REASON } from './host-face-shared.js';
@@ -72,7 +72,12 @@ import { kernelFace } from './host-face/kernel-face.js';
 export { fuseRecord } from './host-face/kernel-fuse.js';
 export { typeOfBinding } from './host-face/entry-bindings.js';
 export type { HostFaceOptions, HostFace } from './host-face/contracts.js';
-export { hostViewPath, isShaderModulePath, formatBuildErrors } from './host-face/build-paths.js';
+export {
+  hostViewPath,
+  isShaderModulePath,
+  formatBuildErrors,
+  formatBuildNotes,
+} from './host-face/build-paths.js';
 export { bareArrays } from './host-face/kernel-facts.js';
 export { type HostExport } from './host-face-contracts.js';
 export { hostTypeOf } from './host-types.js';
@@ -83,8 +88,7 @@ export { hostTypeOf } from './host-types.js';
  * which runs the CPU tier's code at `f32` precision (Rule 11.7).
  *
  * A module that does not compile has no face: the result carries the diagnostics alone. A module
- * that uses a function the host supplies has a host view and no generated module, and the result
- * carries the error that says why.
+ * that uses a symbol the host supplies carries a `message` diagnostic for each, at its line.
  *
  * The Vite plugin and `typeshade sync` call it, and `typeshade/language-service` exports it for a
  * tool that runs host code without Vite (change 0062): `readDocument` reads each file the module
@@ -249,9 +253,8 @@ export function hostFace(source: string, options: HostFaceOptions): HostFace {
     binding: bindingType,
     param: (fn, name) => byName.get(fn)?.params.find((p) => p.name === name)?.type,
   };
-  const supplied = hostSymbolsUsed(m);
   const face = {
-    diagnostics: r.diagnostics,
+    diagnostics: [...r.diagnostics, ...hostNotes(faceSource, linked?.linked, pack.requires)],
     exports: logged.map(reported),
     view: viewText(
       stem,
@@ -263,10 +266,6 @@ export function hostFace(source: string, options: HostFaceOptions): HostFace {
     ),
     files,
   };
-  if (supplied.length > 0) {
-    const refused = runtimeBuildDiagnostic(sourceFile, m, supplied);
-    return { ...face, diagnostics: [...r.diagnostics, refused] };
-  }
   return {
     ...face,
     ...moduleText(

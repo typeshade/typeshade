@@ -26,8 +26,6 @@ export function vs(p: location<0, vec2>): VsOut {
 }
 `;
 
-const NAMES = 'hostProject and u_gain';
-
 const bodyOf = (text: string, head: string): string =>
   text
     .slice(text.indexOf(head) + head.length, text.indexOf('\n}', text.indexOf(head)))
@@ -182,28 +180,29 @@ describe('the type of a host global where a number is inferred (OD-7)', () => {
 
 describe('the guards of a host global', () => {
   const source = `${D}declare const g: extern<f32>;\n@fragment\nexport function fs(): location<0, vec4> { return vec4(g); }\n`;
-  const refused =
-    "The module needs g, which the host's shader text supplies. A build for typeshade/runtime " +
-    'with a host global is not supported yet: join the text of emitGlslFragment() or compile() ' +
-    'with yours in the build.';
-
-  it('refuses a build for the runtime and eval', () => {
+  it('takes a build for the runtime, which names it, and refuses eval', () => {
     const { result } = bothTake(source);
-    expect(() => packModule(result.module)).toThrow(`packModule(): ${refused}`);
+    expect(packModule(result.module).requires?.map((r) => r.name)).toEqual(['g']);
     expect(() => result.eval('fs')).toThrow(
       'Cannot evaluate "fs": it uses "g", which the host supplies. Pass a value: ' +
         'compile(source, { externs: { g: … } }).',
     );
     const face = hostFace(source, { fileName: 'a.shade.ts' });
-    expect(face.diagnostics.map((d) => d.message)).toEqual([refused]);
+    expect(face.diagnostics.map((d) => [d.category, d.line, d.message])).toEqual([
+      [
+        'message',
+        2,
+        `The host's shader text supplies the global "g", so typeshade/runtime does not load this module.`,
+      ],
+    ]);
   });
 
   it('names both kinds', () => {
     const { result } = bothTake(EXAMPLE);
-    expect(() => packModule(result.module)).toThrow(
-      `The module needs ${NAMES}, which the host's shader text supplies. A build for ` +
-        'typeshade/runtime with a host symbol is not supported yet',
-    );
+    expect(packModule(result.module).requires?.map((r) => [r.kind, r.name])).toEqual([
+      ['function', 'hostProject'],
+      ['global', 'u_gain'],
+    ]);
     expect(() => result.eval('vs', [[0, 0]])).toThrow(
       'Cannot evaluate "vs": it uses "hostProject" and "u_gain", which the host supplies. Pass ' +
         'them: compile(source, { externs: { hostProject: (p, height) => …, u_gain: … } }).',

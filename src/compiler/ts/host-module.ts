@@ -135,7 +135,18 @@ export function moduleText(
     ...body.map((line) => `  ${line}`),
     `} }[${q(name)}];`,
   ];
+  const needs = pack.requires?.map((r) => r.name);
   for (const e of exports) {
+    if (needs !== undefined && (e.kind === 'compute' || e.kind === 'fragment')) {
+      out.push(
+        ...callable(
+          e.name,
+          [],
+          [`return ${RT}.refuseHostCall(${q(stem)}, ${JSON.stringify(needs)});`],
+        ),
+      );
+      continue;
+    }
     switch (e.kind) {
       case 'function': {
         const types = e.params.map((p) => {

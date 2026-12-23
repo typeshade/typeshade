@@ -1,8 +1,6 @@
 import { refuseCheckedManifest } from '../../core/passes/error-record/refuse.js';
 import type { ModuleDecl } from '../../core/ir/nodes.js';
 import { buildManifest, type Pack, type PackOptions } from '../../core/manifest.js';
-import { runtimeBuildRefusal } from './host-functions/reached.js';
-import { hostSymbolsUsed } from '../../core/ir/host-functions.js';
 
 /** The compiled module's manifest (Rule 11.10): everything a host needs to create its
  *  pipelines and bind its resources, in one plain JSON object. See `buildManifest` in
@@ -32,8 +30,6 @@ import { hostSymbolsUsed } from '../../core/ir/host-functions.js';
  *  @throws `TypeError` for a word an emit option does not take, and for `ir` with `emit.plugins`. */
 export function packModule(m: ModuleDecl, options: PackOptions = {}): Pack {
   refuseCheckedManifest(m, 'packModule');
-  const supplied = hostSymbolsUsed(m);
-  if (supplied.length > 0) throw new Error(`packModule(): ${runtimeBuildRefusal(m, supplied)}`);
   return buildManifest(m, options);
 }
 
