@@ -27,7 +27,7 @@ import { resolveLangConst, resolveMathConst } from '../../math-alias.js';
 import { mathBindingOf } from '../../math-binding.js';
 import { removedConstantSentence } from '../../removed-names.js';
 import { refuseBareAtomic } from '../atomics.js';
-import { declarationOf } from '../closures.js';
+import { declarationOf, readsAnExpressionName } from '../closures.js';
 import { declaresValue } from '../declares-value.js';
 import { readModuleConst } from '../module-read.js';
 import { markUntypedIntegerRead } from '../../untyped-integer.js';
@@ -59,7 +59,7 @@ export function lowerIdentifier(
     );
     return undefined;
   }
-  const binding = scope.resolve(node.text);
+  const binding = readsAnExpressionName(node) ? undefined : scope.resolve(node.text);
   if (!binding) {
     if (node.text === 'undefined') {
       return lowerUndefinedValue(node, contextual, sourceFile, scope, diagnostics);

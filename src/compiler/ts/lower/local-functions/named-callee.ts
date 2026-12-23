@@ -1,11 +1,12 @@
 import type { Identifier } from 'typescript/ast';
 import type { FuncDecl } from '../../../../core/ir/nodes.js';
 import type { LoweringScope } from '../../context.js';
-import { declarationOf, functionAround } from '../closures.js';
+import { functionAround, readsAnExpressionName, variableRead } from '../closures.js';
 import { declaresFunction } from './model.js';
 
 export function namesAVariable(id: Identifier, scope: LoweringScope): boolean {
-  const decl = declarationOf(id);
+  if (readsAnExpressionName(id)) return true;
+  const decl = variableRead(id);
   if (decl !== undefined && functionAround(decl) !== undefined && !declaresFunction(decl)) {
     return true;
   }

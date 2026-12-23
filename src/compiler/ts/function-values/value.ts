@@ -22,6 +22,7 @@ import { hoistedArguments, isElastic, refuseShortRestCall } from '../lower/omitt
 import { functionValueSignature, functionValueT, type FunctionSignature } from './registry.js';
 import { zeroOfInner } from '../optional/values.js';
 import { heldCaptureValues, type HeldCaptures } from './captured.js';
+import { readsAnExpressionName } from '../lower/closures.js';
 import { lowerInvokedFunction } from './invoked.js';
 import { lowerPropertyAccess } from '../lower/expression-prop.js';
 import { readsItsOwnReceiver, type ReceiverRead } from '../lower/receiver.js';
@@ -290,6 +291,7 @@ function heldCallee(
   if (isParenthesizedExpression(callee))
     return heldCallee(callee.expression, sourceFile, scope, diagnostics);
   if (isIdentifier(callee)) {
+    if (readsAnExpressionName(callee)) return undefined;
     const held = scope.resolve(callee.text);
     if (held === undefined || functionValueSignature(held.type) === undefined) return undefined;
     return scope.lower.expression(callee, sourceFile, scope, diagnostics);

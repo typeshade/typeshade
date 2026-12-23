@@ -58,8 +58,8 @@ import {
 } from './expression-misc/scalar-calls.js';
 import { captureArguments } from './local-functions/captures.js';
 import { declaresFunction } from './local-functions/model.js';
-import { declarationOf, functionAround } from './closures.js';
-import { calledDeclaration, refuseUnknownFunction } from './expression-call/unknown-function.js';
+import { declarationOf, functionAround, variableRead } from './closures.js';
+import { refuseUnknownFunction } from './expression-call/unknown-function.js';
 import { TS_CODES } from '../codes.js';
 import { unknownNameSentence } from '../unknown-names.js';
 import { checkMathArgs } from './math-args.js';
@@ -351,7 +351,7 @@ export function lowerCall(
     if (taken !== 'intrinsic') return taken.result;
   } else if (isIdentifier(callee)) {
     const name = callee.text;
-    const declared = calledDeclaration(callee);
+    const declared = variableRead(callee);
     const local =
       declared !== undefined &&
       functionAround(declared) !== undefined &&
