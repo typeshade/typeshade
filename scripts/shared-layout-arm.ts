@@ -3,14 +3,18 @@
 // made from the joined `reflect()` rows of the two modules. WebGPU makes one render pipeline from
 // the two shader modules and draws; WebGL2 links the two modules' GLSL in one program and draws.
 // Both must give the pixels of the one-module program (a file that re-exports both stages), which
-// are also computed here in JavaScript from the image and the camera.
+// are also computed here in JavaScript from the image and the camera. The layout file declares a
+// binding between the camera and the image that no stage reads, so the layout and the bind group
+// have a gap at slot 1.
 //
 // WHY IT CANNOT BE VACUOUSLY GREEN (AGENTS.md#gate-discipline):
 //   1. Every texel of the image is different and the camera mirrors the picture, so a missing draw,
 //      an unbound camera or another texel changes a pixel.
-//   2. The same draw with a fragment module that declares the image and the sampler itself, so
+//   2. The same draw with a camera that does not mirror has no API error, and the comparison must
+//      refuse its pixels.
+//   3. The same draw with a fragment module that declares the image and the sampler itself, so
 //      without the shared numbering (image 0, sampler 1, the slots before change 0210), must be
-//      refused by `createRenderPipeline` and must FAIL the leg's own comparison.
+//      refused by `createRenderPipeline` at one of these two slots.
 
 import { compile, reflect, type BindEntry, type Reflection } from '../src/index.js';
 
@@ -20,6 +24,7 @@ const HEAD = '"use typeshade";\n';
 const LAYOUT = `${HEAD}export interface Camera { matrix: mat4x4; }
 export interface Varyings { clip: builtin<"position">; uv: location<0, vec2>; }
 export declare const camera: group<1, uniform<Camera>>;
+export declare const spare: group<1, uniform<vec4>>;
 export declare const image: group<1, texture_2d<f32>>;
 export declare const imageSampler: group<1, sampler>;
 `;
@@ -70,6 +75,8 @@ const rowsOf = (built: Built): BindEntry[] => built.reflection.bindGroups.flatMa
 const slot = (e: BindEntry): string =>
   `${e.name} ${String(e.group)}:${String(e.binding)} ${e.resourceKind}`;
 
+const visibleSlot = (e: BindEntry): string => `${slot(e)} (${[...e.stages].sort().join(', ')})`;
+
 /** The rows of several modules as one host binds them: one row for each slot, with the stages of
  *  every module that names it, and a conflict for each slot that two names claim. */
 function join(modules: readonly Built[]): { rows: BindEntry[]; conflicts: string[] } {
@@ -97,7 +104,7 @@ export interface SharedLayoutInput {
   /** The joined rows of the two modules: the one layout and the one bind group are made of these. */
   readonly rows: readonly BindEntry[];
   readonly conflicts: readonly string[];
-  /** The slots of the one-module program, which the joined rows must equal. */
+  /** The slots and the stages of the one-module program, which the joined rows must equal. */
   readonly oneSlots: readonly string[];
   /** The slots of the control, and what joining it with the vertex module finds. */
   readonly controlSlots: readonly string[];
@@ -131,7 +138,7 @@ export function sharedLayoutInput(): SharedLayoutInput {
   return {
     rows,
     conflicts,
-    oneSlots: rowsOf(one).map(slot),
+    oneSlots: rowsOf(one).map(visibleSlot),
     controlSlots: rowsOf(own).map(slot),
     controlConflicts: join([vs, own]).conflicts,
     glslBlock: rows.find((r) => r.glslBlock !== undefined)?.glslBlock ?? '',
@@ -153,7 +160,12 @@ export interface Drawn {
 }
 
 export interface SharedLayoutReport {
-  readonly webgpu: { readonly two: Drawn; readonly one: Drawn; readonly control: Drawn };
+  readonly webgpu: {
+    readonly two: Drawn;
+    readonly one: Drawn;
+    readonly unmirrored: Drawn;
+    readonly control: Drawn;
+  };
   readonly webgl2: { readonly two: Drawn; readonly one: Drawn };
 }
 
@@ -166,8 +178,11 @@ export async function sharedLayoutInPage(input: SharedLayoutInput): Promise<Shar
   const adapter = await navigator.gpu.requestAdapter();
   if (adapter === null) throw new Error('shared layout leg: requestAdapter returned null');
   const device = await adapter.requestDevice();
+  let uncaptured: string[] = [];
+  device.addEventListener('uncapturederror', (event) => void uncaptured.push(event.error.message));
 
-  const webgpu = async (program: Program): Promise<Drawn> => {
+  const webgpu = async (program: Program, matrix = camera): Promise<Drawn> => {
+    uncaptured = [];
     device.pushErrorScope('validation');
     // One layout and one bind group for group 1, from the joined rows and nothing else.
     const layout = device.createBindGroupLayout({
@@ -184,10 +199,10 @@ export async function sharedLayoutInPage(input: SharedLayoutInput): Promise<Shar
       }),
     });
     const buffer = device.createBuffer({
-      size: camera.byteLength,
+      size: matrix.byteLength,
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
     });
-    device.queue.writeBuffer(buffer, 0, camera);
+    device.queue.writeBuffer(buffer, 0, matrix);
     const texture = device.createTexture({
       size: [size, size],
       format: 'rgba8unorm',
@@ -251,7 +266,7 @@ export async function sharedLayoutInPage(input: SharedLayoutInput): Promise<Shar
     for (let row = size - 1; row >= 0; row--)
       pixels.push(...bytes.subarray(256 * row, 256 * row + size * 4));
     read.unmap();
-    return { pixels, errors: invalid === null ? [] : [invalid.message] };
+    return { pixels, errors: [...(invalid === null ? [] : [invalid.message]), ...uncaptured] };
   };
 
   const webgl2 = (program: Program): Drawn => {
@@ -306,6 +321,10 @@ export async function sharedLayoutInPage(input: SharedLayoutInput): Promise<Shar
       webgpu: {
         two: await webgpu(input.two),
         one: await webgpu(input.one),
+        unmirrored: await webgpu(
+          input.two,
+          camera.map((v, i) => (i === 0 ? -v : v)),
+        ),
         control: await webgpu(input.control),
       },
       webgl2: { two: webgl2(input.two), one: webgl2(input.one) },
@@ -336,7 +355,7 @@ export function sharedLayoutVerdicts(input: SharedLayoutInput, report: SharedLay
     console.log(`${bad.length > 0 ? 'FAIL' : 'ok  '}  shared layout  ${what}`);
     for (const line of bad) console.log(`        ${line}`);
   };
-  const slots = input.rows.map(slot);
+  const slots = input.rows.map(visibleSlot);
   say(
     [
       ...input.conflicts,
@@ -350,17 +369,28 @@ export function sharedLayoutVerdicts(input: SharedLayoutInput, report: SharedLay
   say(wrong(report.webgpu.one), 'WebGPU: the one-module program, the same pixels');
   say(wrong(report.webgl2.two), 'WebGL2: the GLSL of the two modules links and draws them');
   say(wrong(report.webgl2.one), 'WebGL2: the one-module program, the same pixels');
-  const control = wrong(report.webgpu.control);
-  const refused = report.webgpu.control.errors;
-  if (refused.length > 0 && control.length > 0 && input.controlConflicts.length > 0)
+  const { unmirrored } = report.webgpu;
+  const told = unmirrored.errors.length === 0 && wrong(unmirrored).length > 0;
+  if (told) console.log('instrument: the comparison refuses a draw whose camera does not mirror');
+  else {
+    console.error(
+      `FAIL instrument: the draw whose camera does not mirror passed, or it has an API error: ${unmirrored.errors.join(' · ')}`,
+    );
+    failures += 1;
+  }
+  const refusal = report.webgpu.control.errors.find(
+    (e) => e.includes('CreateRenderPipeline') && /@group\(1\) @binding\([01]\)/.test(e),
+  );
+  if (refusal !== undefined && input.controlConflicts.length > 0)
     console.log(
       `instrument: without the shared numbering (${input.controlSlots.join(' · ')}) the joined rows ` +
-        `collide and the draw FAILS — ${refused[0]!.split('\n')[0]!}`,
+        `collide and the pipeline is refused — ${refusal.split('\n')[0]!}`,
     );
   else {
     console.error(
       `FAIL instrument: the modules without the shared numbering (${input.controlSlots.join(' · ')}) ` +
-        `passed: ${String(refused.length)} API errors, ${String(input.controlConflicts.length)} slot conflicts`,
+        `were not refused at one of these slots: ${report.webgpu.control.errors.join(' · ') || 'no API error'}, ` +
+        `${String(input.controlConflicts.length)} slot conflicts`,
     );
     failures += 1;
   }
