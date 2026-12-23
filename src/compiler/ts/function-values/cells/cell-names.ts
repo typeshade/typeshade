@@ -7,9 +7,9 @@ import type { CellKind } from './registry.js';
 
 const UNWRITABLE = /^#(\w+):(.*)$/;
 
-function emittedBase(name: string): string {
-  const [, role, key] = UNWRITABLE.exec(name)!;
-  return `${role}_${key!.replace(/[^A-Za-z0-9]+/g, '_')}`;
+export function shownCellName(name: string): string {
+  const [, role, key] = UNWRITABLE.exec(name) ?? [];
+  return role === undefined ? name : `${role}_${key!.replace(/[^A-Za-z0-9]+/g, '_')}`;
 }
 
 export interface NamedCells {
@@ -26,7 +26,7 @@ export function nameCells(
   const given = new Map(
     kinds
       .flatMap((k) => [k.arrayName, k.topName, k.makeName, ...(k.box ? [k.box.name] : [])])
-      .map((name) => [name, freeName(emittedBase(name), taken)]),
+      .map((name) => [name, freeName(shownCellName(name), taken)]),
   );
   const named = (name: string): string => given.get(name) ?? name;
   const typed = <T extends ShaderType>(type: T): T => {
