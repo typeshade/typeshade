@@ -6,6 +6,7 @@ import {
   type InferredValue,
 } from '../../use-inference.js';
 import { abstractConstFor, abstractTreeOf, carriedBy } from '../../abstract-const.js';
+import { oneNumber } from '../../loop-bound/float-exact.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import { writtenIntegerSelection, writtenIntegerTree, writtenTypeOf } from '../written-type.js';
 import { NodeFlags } from 'typescript/ast';
@@ -297,9 +298,12 @@ export function lowerDeclarationKind(
         )
       : undefined,
     inferredValue ?? listValueOf(init),
-    isConst && writtenType === undefined
-      ? untypedIntegerConst(bindingType, init, decl.initializer)
-      : {},
+    {
+      ...(isConst && writtenType === undefined
+        ? untypedIntegerConst(bindingType, init, decl.initializer)
+        : {}),
+      ...(isConst ? { oneNumber: oneNumber(init, scope) } : {}),
+    },
   );
   if (!bound) return undefined;
   markDeclaredOrigins(

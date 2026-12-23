@@ -39,18 +39,19 @@ export interface FloatStall {
   readonly back?: number;
 }
 
-export function floatStall(
+export function floatWalk(
   start: number,
   cop: CmpOp,
   bound: number,
   step: Step,
   format: FloatFormat,
-): FloatStall | undefined {
+): FloatStall | number | undefined {
   const by = format.round(step.by);
   const end = format.round(bound);
   let value = format.round(start);
+  let trips = 0;
   for (let turn = 0; turn < MAX_TURNS; turn++) {
-    if (!cmpHolds(cop, value, end)) return undefined;
+    if (!cmpHolds(cop, value, end)) return trips;
     const next = advance(value, step.op, by, format);
     if (next === value) return holdsWhenFlushed(cop, value, end) ? { at: value } : undefined;
     const returns = step.op !== 'add' && advance(next, step.op, by, format) === value;
@@ -59,7 +60,10 @@ export function floatStall(
         ? { at: value, back: next }
         : undefined;
     }
-    value = step.op === 'add' ? leapInBinade(value, next, by, end, format) : next;
+    const leaps = step.op === 'add' && cmpHolds(cop, next, end);
+    const leap = leaps ? tripsInBinade(value, next, by, end, format) : 0;
+    value = leap === 0 ? next : next + leap * (next - value);
+    trips += 1 + leap;
   }
   return undefined;
 }
@@ -74,7 +78,7 @@ function advance(value: number, op: Step['op'], by: number, format: FloatFormat)
   return format.round(op === 'mul' ? value * by : value / by);
 }
 
-function leapInBinade(
+function tripsInBinade(
   value: number,
   next: number,
   by: number,
@@ -82,11 +86,10 @@ function leapInBinade(
   format: FloatFormat,
 ): number {
   const stride = next - value;
-  if (advance(next, 'add', by, format) - next !== stride) return next;
+  if (advance(next, 'add', by, format) - next !== stride) return 0;
   const floor = format.binadeFloor(next);
   const edge = next > 0 === stride > 0 ? 2 * floor : floor;
   const toEdge = Math.floor((edge - next) / stride);
   const toEnd = Math.ceil((end - next) / stride);
-  const trips = (toEnd >= 0 ? Math.min(toEdge, toEnd) : toEdge) - 1;
-  return trips > 0 ? next + trips * stride : next;
+  return Math.max(0, (toEnd >= 0 ? Math.min(toEdge, toEnd) : toEdge) - 1);
 }

@@ -1,6 +1,5 @@
 import type { InferredValue } from '../../use-inference.js';
 import type { Carried, AbstractConst } from '../../abstract-const/types.js';
-import { writtenNumber } from '../../abstract-const/written-syntax.js';
 import type { Node, SourceFile, VariableDeclaration } from 'typescript/ast';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
@@ -8,11 +7,6 @@ import type { LoweringScope, Binding } from '../../context.js';
 import { declaringNode } from '../closures.js';
 import { TS_CODES } from '../../codes.js';
 import { pushDiag } from '../push-diag.js';
-
-const isWrittenNumber = (decl: VariableDeclaration, nameNode: Node): boolean =>
-  nameNode === decl.name &&
-  decl.initializer !== undefined &&
-  writtenNumber(decl.initializer) !== undefined;
 
 export function defineLocal(
   name: string,
@@ -29,7 +23,7 @@ export function defineLocal(
   abstract?: AbstractConst,
   carries?: Carried,
   inferred?: InferredValue,
-  untyped: Pick<Binding, 'untypedInteger'> = {},
+  known: Pick<Binding, 'untypedInteger' | 'oneNumber'> = {},
 ): Binding | undefined {
   let bound: Binding;
   try {
@@ -40,12 +34,11 @@ export function defineLocal(
       mutable,
       constValue,
       indexConstValue,
-      isOneNumber: isWrittenNumber(decl, nameNode),
       ...(aliasOf !== undefined ? { aliasOf } : {}),
       ...(abstract !== undefined ? { abstract } : {}),
       ...(carries !== undefined ? { carries } : {}),
       ...(inferred !== undefined ? { inferred } : {}),
-      ...untyped,
+      ...known,
     });
   } catch (e) {
     pushDiag(

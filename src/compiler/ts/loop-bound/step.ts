@@ -30,8 +30,11 @@ export function stepOperand(update: Stmt, name: string): StepOperand | undefined
 export function readStep(update: Stmt, name: string, scope: LoweringScope): Step | undefined {
   const operand = stepOperand(update, name);
   const by = operand && foldConstNumber(operand.by, scope);
-  if (operand === undefined || by === undefined) return undefined;
-  switch (operand.bop) {
+  return operand === undefined || by === undefined ? undefined : stepBy(operand.bop, by);
+}
+
+export function stepBy(bop: StepOperand['bop'], by: number): Step {
+  switch (bop) {
     case '+':
       return { op: 'add', by };
     case '-':

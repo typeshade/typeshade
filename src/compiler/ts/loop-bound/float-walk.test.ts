@@ -2,10 +2,15 @@
 import { describe, expect, it } from 'bun:test';
 import type { CmpOp } from '../../../core/ir/nodes.js';
 import { cmpHolds } from './counted-for.js';
-import { F32, F64, floatStall, type FloatFormat } from './float-walk.js';
+import { F32, F64, floatWalk, type FloatFormat, type FloatStall } from './float-walk.js';
 
 const OPS: readonly CmpOp[] = ['<', '<=', '>', '>=', '==', '!='];
 const STEP_LIMIT = 40_000;
+
+const floatStall = (...header: Parameters<typeof floatWalk>): FloatStall | undefined => {
+  const walk = floatWalk(...header);
+  return typeof walk === 'number' ? undefined : walk;
+};
 
 function stepped(
   start: number,
@@ -13,12 +18,12 @@ function stepped(
   bound: number,
   by: number,
   format: FloatFormat,
-): number | undefined | 'too long' {
+): FloatStall | number | 'too long' {
   let value = start;
   for (let n = 0; n < STEP_LIMIT; n++) {
-    if (!cmpHolds(cop, value, bound)) return undefined;
+    if (!cmpHolds(cop, value, bound)) return n;
     const next = format.round(value + by);
-    if (next === value) return value;
+    if (next === value) return { at: value };
     value = next;
   }
   return 'too long';
@@ -32,7 +37,7 @@ function seeded(seed: number): () => number {
   };
 }
 
-describe('floatStall finds where a float counter stops', () => {
+describe('floatWalk counts the trips of a float counter, or finds where it stops', () => {
   it.each([
     ['f32', F32, 24],
     ['f64', F64, 53],
@@ -49,15 +54,9 @@ describe('floatStall finds where a float counter stops', () => {
       const cop = pick(OPS);
       const want = stepped(start, cop, bound, by, format);
       if (want === 'too long') continue;
-      seen[want === undefined ? 'ended' : 'stuck']++;
-      const got = floatStall(start, cop, bound, { op: 'add', by }, format);
-      expect({ start, cop, bound, by, stuck: got?.at }).toEqual({
-        start,
-        cop,
-        bound,
-        by,
-        stuck: want,
-      });
+      seen[typeof want === 'number' ? 'ended' : 'stuck']++;
+      const walk = floatWalk(start, cop, bound, { op: 'add', by }, format);
+      expect({ start, cop, bound, by, walk }).toEqual({ start, cop, bound, by, walk: want });
     }
     expect(seen.stuck).toBeGreaterThan(100);
     expect(seen.ended).toBeGreaterThan(1000);

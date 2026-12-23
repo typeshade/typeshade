@@ -1,7 +1,7 @@
 ---
 id: '0205'
 title: tshc init tells a coding agent how to check and repair a TypeShade project
-status: accepted
+status: implemented
 rules: []
 surface:
   - 64
@@ -23,7 +23,7 @@ downstream:
 
 | Field                         | Record                                                                                                                                                                       |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Change proposal `0205`, `status: accepted`. The front matter is the identity and lifecycle authority.                                                                        |
+| Identity and status           | Change proposal `0205`, `status: implemented`. The front matter is the identity and lifecycle authority.                                                                     |
 | Date and attribution          | Drafted 2026-12-22 UTC by a Claude agent, at the owner's request of that day. Attribution is not approval.                                                                   |
 | Applicability / Effectivity   | `tshc init`: `src/cli/init.ts`, `src/cli/run.ts` and a new file under `src/cli/`. `README.md`, `AUTHORING.md` and surface section 64. No release version is assigned (OD-6). |
 | Review baseline               | `origin/main` at `45ec273`.                                                                                                                                                  |
@@ -190,7 +190,58 @@ The five questions, as the reviewer answered them:
 
 ### Configuration and validation record
 
-This record does not yet apply. Delivery will require the accepted revision, the commits with `Change: 0205`, the configuration and the result of each validation item above.
+**Delivered configuration.** Pull request [#2951](https://github.com/typeshade/typeshade/pull/2951),
+head `1234a4d1`, merged as `d5b72b32` on 2026-12-23. The commits with `Change: 0205` are `125f62a6`
+(the move of the argument parsing), `754d8237` and `d2999711`. The accepted revision is that of
+#2618. The command is `npx typeshade init` (change 0204).
+
+**Functional validation**, each item of What it touches with its result. The tests are in
+`src/cli/agent-instructions.test.ts`, with Bun 1.5.0:
+
+| Item                                      | Result                                                                                                                   |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| 1. The bytes outside the markers          | Pass.                                                                                                                    |
+| 2. A conflict writes no file              | Pass, with and without `--agents`.                                                                                       |
+| 3. A second run and the two options       | Pass.                                                                                                                    |
+| 4. The `CLAUDE.md` hint                   | Pass, with a symbolic link on the real file system.                                                                      |
+| 5. The section names what the package has | Pass.                                                                                                                    |
+| 6. The repair sentence                    | Pass: the real `tsc` shows the errors, `init` runs, and the errors are gone. `lib: ["ES2022"]` is named as the conflict. |
+| 7. `gate:journeys`                        | Pass: the check `user journeys` of CI on `1234a4d1`.                                                                     |
+| 8. The recorded run of an agent           | Done, below.                                                                                                             |
+
+The four required checks passed on `1234a4d1`. On the merge with `main` at `0e820d21`, both type
+checks, 136 tests of the command and 40 policy and API-surface tests passed.
+
+**The recorded run**, 2026-12-23. `lib` was removed from `tsconfig.shade.json`, which gives 38 errors
+of `tsc`. Two agents of the same model got the same task, one run each. With the section, the agent
+ran `npx typeshade init` and needed 12 turns and 0.11 US dollars. Without it, the agent read the
+source of the installed package, edited `lib` by hand, and needed 17 turns and 0.22 US dollars.
+Both repaired the project, confirmed it with `npx typeshade check` and left the shader as it was. One
+run for each case does not measure how often an agent succeeds.
+
+**Document audit.** On `1234a4d1`, 2026-12-23: `pr:checks` passed, `docs:refs` found 0 dead
+references, and Doorstop printed no warning on `d2999711`.
+
+**Review.** One independent review (Opus) read `754d8237`. It found one blocking defect: `init`
+destroyed the text between markers that a code fence quotes. It also found writes through links, a
+section that a failed write lost, and wrong hints. `d2999711` fixes them, and each fix has a test
+that failed before it.
+
+**Deviations and open items**, each with its disposition:
+
+- **Closed.** Design 2 prints the hint for a `CLAUDE.md` that does not import `AGENTS.md`. The
+  command prints it only when none of the files that it finds imports `AGENTS.md`.
+- **Closed.** The command writes through no link, a symbolic one or the text that Git checks out in
+  its place, and prints a line. The design names links only for `CLAUDE.md`.
+- **Closed.** A marker in a code fence is text. A file that ends in an open fence gets no section,
+  and the command prints a line.
+- **Closed.** `~/.claude/CLAUDE.md` and a file in the root of the file system do not count, because
+  they do not stop Claude Code from reading `AGENTS.md`.
+- **Open.** The search stops at `.git` (Design 2). Claude Code also reads a `CLAUDE.md` above it, so
+  the hint is missing there.
+- **Open.** The command does not recognise an indented marker, or a fence indented by four spaces or
+  more. It reports a `CLAUDE.md` that it cannot read as one that does not import `AGENTS.md`.
+- **Open.** The downstream work below.
 
 ## What it owes downstream
 

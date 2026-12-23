@@ -1,34 +1,107 @@
 import { logicalTypeKey as typeKey } from '../optional.js';
 import type { Expr } from '../../../core/ir/nodes.js';
-import { eachExpr } from '../../../core/ir/visit.js';
+import type { ShaderType } from '../../../core/ir/types.js';
+import { scalarBin } from '../../../core/scalar-arith.js';
+import { abstractLiteralOf } from '../abstract-const/literal-of.js';
 import type { LoweringScope } from '../context.js';
+import { foldNumericLit } from '../fold-numeric-lit.js';
+import { writtenValueOf } from '../typed-float-lit.js';
 import { foldConstNumber } from './fold-const.js';
 
 const EXACT_CALLS: ReadonlySet<string> = new Set([
-  ...['f32', 'f64', 'i32', 'u32'],
+  ...['i32', 'u32'],
   ...['abs', 'ceil', 'floor', 'max', 'min', 'round', 'sign', 'trunc'],
 ]);
 
-export function namesOneNumber(expr: Expr, scope: LoweringScope): boolean {
-  if (expr.op !== 'varref' && expr.op !== 'constref') return false;
-  return scope.resolveIr(expr.name)?.isOneNumber === true;
+export interface OneNumber {
+  readonly held: number;
+  readonly written: number;
 }
 
-const dividesInF32 = (e: Expr): boolean =>
-  e.op === 'binop' && (e.bop === '/' || e.bop === '%') && typeKey(e.type) === 'f32';
-
-export function foldsExactly(expr: Expr, scope: LoweringScope): boolean {
-  let exact = true;
-  eachExpr(expr, (e) => {
-    const value = foldConstNumber(e, scope);
-    const named = e.op === 'varref' || e.op === 'param' || e.op === 'constref';
-    if (named && !namesOneNumber(e, scope)) exact = false;
-    if (dividesInF32(e)) exact = false;
-    if (e.op === 'call' && !EXACT_CALLS.has(e.fn)) exact = false;
-    if (value === undefined || roundedAs(e, value) !== value) exact = false;
-  });
-  return exact;
+interface Reading extends OneNumber {
+  readonly settled?: Expr | undefined;
 }
 
-export const roundedAs = (expr: Expr, value: number): number =>
-  typeKey(expr.type) === 'f64' ? value : Math.fround(value);
+const isF32 = (type: ShaderType): boolean => typeKey(type) === 'f32';
+const isFloat = (type: ShaderType): boolean => isF32(type) || typeKey(type) === 'f64';
+
+const roundedAs = (type: ShaderType, value: number): number =>
+  isF32(type) ? Math.fround(value) : value;
+
+const literal = (e: Expr, value: number): Expr => ({ op: 'lit', type: e.type, value });
+
+function readingOf(
+  type: ShaderType,
+  held: number | undefined,
+  written = held,
+): Reading | undefined {
+  if (held === undefined || written === undefined) return undefined;
+  const rounded = roundedAs(type, held);
+  return { held: rounded, written: isFloat(type) ? written : rounded };
+}
+
+function literalReading(e: Expr): Reading | undefined {
+  if (e.op !== 'lit' || typeof e.value !== 'number') return undefined;
+  return { ...readingOf(e.type, e.value, writtenValueOf(e, e.value))!, settled: e };
+}
+
+function settledBinop(e: Expr, a: Reading, b: Reading): Expr | undefined {
+  if (e.op !== 'binop' || a.settled === undefined || b.settled === undefined) return undefined;
+  const lit = foldNumericLit({ ...e, a: a.settled, b: b.settled });
+  const isHeld = lit.op === 'lit' && Number.isFinite(Math.fround(lit.value as number));
+  return isHeld ? lit : undefined;
+}
+
+function binopReading(e: Expr & { op: 'binop' }, scope: LoweringScope): Reading | undefined {
+  const [a, b] = [read(e.a, scope), read(e.b, scope)];
+  if (a === undefined || b === undefined) return undefined;
+  const over = (x: number, y: number): number | undefined =>
+    foldConstNumber({ ...e, a: literal(e.a, x), b: literal(e.b, y) }, scope);
+  const written = over(a.written, b.written);
+  if (!isF32(e.type)) return readingOf(e.type, over(a.held, b.held), written);
+  const settled = settledBinop(e, a, b);
+  if (settled !== undefined) return { ...literalReading(settled)!, written: written!, settled };
+  if (e.bop === '/' || e.bop === '%') return undefined;
+  return readingOf(e.type, scalarBin(e.bop, a.held, b.held), written);
+}
+
+function callReading(e: Expr & { op: 'call' }, scope: LoweringScope): Reading | undefined {
+  const args = e.args.map((a) => read(a, scope));
+  if (args.length === 0 || !args.every((a) => a !== undefined)) return undefined;
+  if (e.fn === 'f32') return readingOf(e.type, args[0]!.held, Math.fround(args[0]!.written));
+  if (e.fn === 'f64') return readingOf(e.type, args[0]!.held, args[0]!.written);
+  const over = (value: (a: Reading) => number): number | undefined =>
+    foldConstNumber({ ...e, args: e.args.map((a, i) => literal(a, value(args[i]!))) }, scope);
+  const [held, written] = [over((a) => a.held), over((a) => a.written)];
+  const isWholePower =
+    e.fn === 'pow' && [held, ...args.map((a) => a.held)].every((x) => Number.isInteger(x));
+  return EXACT_CALLS.has(e.fn) || isWholePower ? readingOf(e.type, held, written) : undefined;
+}
+
+function read(e: Expr, scope: LoweringScope): Reading | undefined {
+  if (e.op === 'lit') return literalReading(e);
+  if (e.op === 'unop') {
+    const a = read(e.a, scope);
+    if (a === undefined) return undefined;
+    const held = foldConstNumber({ ...e, a: literal(e.a, a.held) }, scope);
+    const settled = a.settled && foldNumericLit({ ...e, a: a.settled });
+    const reading = readingOf(e.type, held, -a.written);
+    return reading && { ...reading, settled: settled?.op === 'lit' ? settled : undefined };
+  }
+  if (e.op === 'binop') return binopReading(e, scope);
+  if (e.op === 'call') return e.declRef === undefined ? callReading(e, scope) : undefined;
+  const constant = abstractLiteralOf(e);
+  if (constant !== undefined) return literalReading(constant);
+  return e.op === 'varref' || e.op === 'constref' ? scope.resolveIr(e.name)?.oneNumber : undefined;
+}
+
+export function oneNumber(e: Expr, scope: LoweringScope): OneNumber | undefined {
+  const reading = read(e, scope);
+  if (reading === undefined || !Number.isFinite(Math.fround(reading.held))) return undefined;
+  return { held: reading.held, written: reading.written };
+}
+
+export const emittedNumber = (type: ShaderType, value: number, written = value): OneNumber => ({
+  held: roundedAs(type, value),
+  written: isFloat(type) ? written : value,
+});

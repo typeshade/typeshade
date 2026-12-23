@@ -78,6 +78,7 @@ import {
 import { staticConstName } from './static-const-name.js';
 import { collectEnum } from './module-const/enum-consts.js';
 import { recordModuleConstant } from './abstract-const/module-constants.js';
+import { emittedNumber, oneNumber } from './loop-bound/float-exact.js';
 import { untypedIntegerConst } from './untyped-integer.js';
 
 const constantShown = (
@@ -527,8 +528,7 @@ function lowerOne(
   }
   const numeric = typeof folded === 'boolean' ? (folded ? 1 : 0) : folded;
   if (k === 'i32' || k === 'u32') {
-    const lo = k === 'i32' ? -2147483648 : 0;
-    const hi = k === 'i32' ? 2147483647 : 4294967295;
+    const [lo, hi] = k === 'i32' ? [-2147483648, 2147483647] : [0, 4294967295];
     if (!Number.isInteger(numeric)) {
       diagnostics.push(
         makeDiagnostic(
@@ -576,6 +576,7 @@ function lowerOne(
         )
       : undefined;
   const constant = recordModuleConstant(sourceFile, name, {
+    oneNumber: emittedNumber(type, value, oneNumber(init, scope)?.written),
     ...(abstract !== undefined ? { abstract } : {}),
     ...(hasNoWrittenType(decl, sourceFile)
       ? untypedIntegerConst(type, init, decl.initializer)
@@ -590,6 +591,5 @@ function lowerOne(
     ...constant,
   });
   scope.recordDeclaration(sourceFile, decl.name, { name, kind: 'const', type });
-  const wgslValue = called && k === 'f32' ? Math.fround(value) : value;
-  return { name, type, wgslValue, cpuValue: value };
+  return { name, type, wgslValue: called ? constant.oneNumber!.held : value, cpuValue: value };
 }

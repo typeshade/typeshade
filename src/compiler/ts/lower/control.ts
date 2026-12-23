@@ -27,7 +27,7 @@ import { boolT } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
 import { analyzeCountedFor, type CountedLoop, boundWrittenIn } from '../loop-bound/counted-for.js';
-import { endlessFloatHeader } from '../loop-bound/float-header.js';
+import { refusedFloatHeader } from '../loop-bound/float-header.js';
 import { openLoopError } from '../loop-bound/open-loop.js';
 import { storesCounter } from './control/stores-counter.js';
 import { isIntegerLiteralTree } from '../lit-coerce.js';
@@ -235,7 +235,7 @@ function lowerForLoop(
         storesCounter(node.statement, counterNamed(node, name)!);
       const err =
         openLoopError(cond, scope, hasExit, `for (${headerText(node, sourceFile)})`) ??
-        (hasExit ? undefined : endlessFloatHeader(pre, cond, update, scope, writtenInBody));
+        (hasExit ? undefined : refusedFloatHeader(pre, cond, update, scope, writtenInBody));
       if (err) {
         pushDiag(diagnostics, sourceFile, node, err.message, err.code);
         return undefined;
