@@ -172,7 +172,7 @@ function categoryOf(category: ts.DiagnosticCategory): TsCompilerDiagnostic['cate
   }
 }
 
-function parseDiagnosticsOf(sourceFile: ts.SourceFile): readonly ts.Diagnostic[] {
+export function parseDiagnosticsOf(sourceFile: ts.SourceFile): readonly ts.Diagnostic[] {
   const recorded = (sourceFile as unknown as { parseDiagnostics?: readonly ts.Diagnostic[] })
     .parseDiagnostics;
   if (recorded) return recorded;

@@ -1,9 +1,12 @@
 import ts from 'typescript';
 import type { DivisionEdit } from '../remedies/contracts.js';
 import { onlyConverted } from './converting-readers.js';
-import { editedQuotient, type EditType } from './edited-quotient.js';
+import { declarationOf } from './declaration-of.js';
+import { editedQuotient, parsedEdit, runtime, type EditType } from './edited-quotient.js';
 import { integerOf, provenNonZero } from './number-of.js';
 import { readersAgree } from './quotient-readers.js';
+import { usesOf } from './uses-of.js';
+import { skipParenNodes } from './written-syntax.js';
 
 export type Role = 'asked' | 'standsIn' | 'offered';
 
@@ -20,21 +23,13 @@ export interface KeptTypes {
   readonly exhausted: boolean;
 }
 
-const parsed = (text: string): ts.Expression | undefined => {
-  const file = ts.createSourceFile('edit.ts', `(${text});`, ts.ScriptTarget.Latest, true);
-  const statement = file.statements[0];
-  return statement !== undefined && ts.isExpressionStatement(statement)
-    ? statement.expression
-    : undefined;
-};
-
 export function editKeepsValue(
   node: ts.Expression,
   text: string,
   role: Role = 'asked',
   declared?: EditType,
 ): boolean {
-  const edited = parsed(text);
+  const edited = parsedEdit(text);
   const q = edited === undefined ? undefined : editedQuotient(edited, node, declared);
   if (q === undefined || !readersAgree(node, q)) return false;
   const type = q.type ?? 'f32';
@@ -45,9 +40,17 @@ export function editKeepsValue(
   return onlyConverted(node, type);
 }
 
+function readersOfTargetAgree(target: ts.Expression, type: 'i32' | 'u32'): boolean {
+  const name = skipParenNodes(target);
+  const held = ts.isIdentifier(name) ? declarationOf(name.text, name) : undefined;
+  if (held === undefined || !ts.isVariableDeclaration(held)) return true;
+  const quotient = { ...runtime(type), truncates: true };
+  return usesOf(held).every((id) => readersAgree(id, quotient));
+}
+
 export function declarationKeepsQuotient(node: ts.BinaryExpression, type: EditType): boolean {
   if (type === 'f32') return true;
-  if (!provenNonZero(node.right)) return false;
+  if (!provenNonZero(node.right) || !readersOfTargetAgree(node.left, type)) return false;
   const by = integerOf(node.right);
   return type === 'u32' ? by === undefined || by > 0 : by !== undefined && by !== -1;
 }

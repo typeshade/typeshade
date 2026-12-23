@@ -25,7 +25,7 @@ export function divisionEdits(
     const integer = variable?.type === 'i32' || variable?.type === 'u32';
     return [
       {
-        kind: integer ? 'integer' : 'float',
+        kind: integer ? 'integer division' : 'float division',
         text:
           variable === undefined
             ? `${node.left.getText(sourceFile)} = f32(${node.left.getText(sourceFile)}) / ${node.right.getText(sourceFile)}`
@@ -45,7 +45,7 @@ export function divisionEdits(
     const at = info.nameNode.getEnd();
     const change = { start: at, end: decl.type?.getEnd() ?? at, text: `: ${type}` };
     const head = info.keyword === '' ? short : `${info.keyword} ${short}`;
-    return { kind: 'integer', text: `${head}: ${type} = ${info.written}`, change };
+    return { kind: 'integer division', text: `${head}: ${type} = ${info.written}`, change };
   };
   const other: 'i32' | 'u32' = read.type === 'u32' ? 'i32' : 'u32';
   const out: (DivisionEdit | undefined)[] = [];
