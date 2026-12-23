@@ -83,7 +83,7 @@ describe('issues 2390 and 2379: an array method callback in the reading walker (
         'const xs = [u32(1), u32(2)]; xs[1] = 3000000000 | 0; let acc = 0.; xs.forEach((x) => { acc = f32(x); });',
       ),
       'TS8003',
-      WRAPS('x', 'i32(x)'),
+      '"3000000000 | 0" is 3000000000 on its u32 bits and -1294967296 in TypeScript, so the "u32" written for the elements of "xs" does not say which value it means. Write "u32(3000000000 | 0)" for the u32 value.',
     );
   });
 

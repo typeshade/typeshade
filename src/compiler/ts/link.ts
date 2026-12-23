@@ -1,13 +1,17 @@
 // Implements: Rule 3.9, Rule 3.2 (docs/language-design.md; traced in reqs/).
 
-import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { TS_CODES } from './codes.js';
 import { syntaxDiagnostics } from './diagnostic.js';
 import { followAliases } from './link/alias-chain.js';
 import { createArraySizes } from './link/array-sizes.js';
 import { assignNames } from './link/emitted-names.js';
 import { emitLinkedText } from './link/emit-text.js';
+import { carries } from './link/carried-statements.js';
 import { discoverFiles } from './link/discovery.js';
+import type { Discovery } from './link/discovery.js';
+import { placePlain } from './link/plain-constants.js';
+import { plainBindingsOf } from './link/plain-imports.js';
+import { createPlainUses } from './link/plain-uses.js';
 import { collectEntryExports } from './link/entry-exports.js';
 import { planExports } from './link/export-plan.js';
 import { deadAliasesOf } from './link/import-checks.js';
@@ -44,12 +48,9 @@ function linkedFilesOf(
   return files.map((f) => ({ name: f.name, sourceFile: f.sf, kept: kept.has(f) }));
 }
 
-function linkFiles(
-  link: LinkProject,
-  importRefusals: readonly TsCompilerDiagnostic[],
-): LinkedProgram {
+function linkFiles(link: LinkProject, discovery: Discovery): LinkedProgram {
   const { files } = link;
-  const diagnostics = [...importRefusals];
+  const diagnostics = [...discovery.diagnostics];
   const syntax = files.flatMap((f) =>
     syntaxDiagnostics(f.sf, f.syntaxErrors).map((d) => ({ ...d, fileName: f.name })),
   );
@@ -66,6 +67,7 @@ function linkFiles(
       exports: [],
       map: () => undefined,
       silenced: [],
+      readFiles: [...files.map((f) => f.name), ...discovery.plain.map((p) => p.target)],
     };
   }
 
@@ -78,7 +80,10 @@ function linkFiles(
     link.importedBy,
   );
   const dead = deadAliasesOf(link, symbols, diagnostics);
+  const bindings = plainBindingsOf(link, discovery.library, symbols, diagnostics);
+  const plain = createPlainUses(bindings, diagnostics, (f, id) => silenceUse(silenced, f, id));
   const uses = collectUses({
+    plain,
     files,
     symbols,
     units,
@@ -114,8 +119,11 @@ function linkFiles(
     kept: reach.kept,
     dropped,
   };
+  const placed = placePlain(plain, book, uses.written, reach.globals, (f, stmt) =>
+    carries(carry, f, stmt),
+  );
   const editsByFile = new Map<ProgramFile, Edit[]>();
-  const editInputs = { ...carry, symbols, units, book, plan, uses };
+  const editInputs = { ...carry, symbols, units, book, plan, uses, plainEdits: placed.edits };
   const localNames = localNamesOf(editInputs, files);
   for (const f of reach.keptFiles) editsByFile.set(f, editsOf(editInputs, localNames, f));
   const all = linkedFilesOf(files, reach.keptFiles);
@@ -125,6 +133,7 @@ function linkFiles(
     keptFiles: reach.keptFiles,
     plan,
     editsByFile,
+    constants: placed.constants,
     linkedOf: new Map(files.map((f, i) => [f, all[i]!])),
   });
   diagnostics.sort((a, b) => +(b.code === TS_CODES.IMPORT) - +(a.code === TS_CODES.IMPORT));
@@ -141,10 +150,11 @@ function linkFiles(
     })),
     map: text.map,
     silenced,
+    readFiles: [...new Set([...files.map((f) => f.name), ...discovery.library.names()])],
   };
 }
 
 export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): LinkedProgram {
   const discovery = discoverFiles(roots, hooks);
-  return withLinkProject(discovery, (link) => linkFiles(link, discovery.diagnostics));
+  return withLinkProject(discovery, (link) => linkFiles(link, discovery));
 }

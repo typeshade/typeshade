@@ -1,7 +1,8 @@
 // Implements: Rule 5.1, Rule 5.2 (docs/language-design.md; traced in reqs/).
 
 import { resetModuleConstants } from './abstract-const/module-constants.js';
-import { constantStaticInitializer } from './abstract-const/constant-static.js';
+import { readsConstantStatic } from './abstract-const/constant-static-position.js';
+import { constantStaticsRead } from './abstract-const/constant-static.js';
 import { hasNoWrittenResult, hasNoWrittenType } from './written-annotation.js';
 import { bitRootValue, operatorValue } from './abstract-const/operator-value.js';
 import * as products from './abstract-const/exact-product.js';
@@ -94,7 +95,6 @@ import {
   constantTree,
   ARITH,
   reachedBy,
-  COUNTING_BUILTINS,
   isBitwise,
   wrapList,
   BITWISE,
@@ -128,6 +128,7 @@ import {
 } from './abstract-const/syntax-lookup.js';
 import { carriedParts } from './abstract-const/carried-parts.js';
 import { calleeAt, heldCalleeAt } from './abstract-const/callee-at.js';
+import { constantOf } from './abstract-const/constant-of.js';
 import { fileFunctionNamed } from './file-function.js';
 import { TYPED_BUILTIN, writtenConversion } from './abstract-const/written-conversion.js';
 import { exportedConstant, exportedFunction } from './abstract-const/exported.js';
@@ -139,12 +140,7 @@ export {
 import { saysDivisionAgain } from './abstract-const/division-repeat.js';
 import { floatStored } from './abstract-const/float-valued.js';
 import { groupExecutions } from './abstract-const/trip-count.js';
-import {
-  absOfI32Minimum,
-  declaredWith,
-  readingsRemedy,
-  readingsSentenceOf,
-} from './abstract-const/readings-sentence.js';
+import { absOfI32Minimum, readingsSentenceOf } from './abstract-const/readings-sentence.js';
 import { provesI32Minimum } from './abstract-const/i32-minimum.js';
 import { editKeepsQuotient } from './abstract-const/quotient-edit.js';
 import {
@@ -152,7 +148,7 @@ import {
   READING_ROUNDS,
   READING_STEP_LIMIT,
   AGREEING,
-  CONGRUENT,
+  EXACT_CONGRUENT,
   INCONGRUENT,
   UNKNOWN,
   UNPROVEN,
@@ -160,7 +156,6 @@ import {
   boundedReadings,
   heldByTreeVariable,
   mergedPicks,
-  exactSigned,
   signedPair,
   signedReading,
   plainUnproven,
@@ -172,7 +167,11 @@ import {
   type Reading,
 } from './abstract-const/reading.js';
 import type { AbstractConst, Carried, IntegerRead, Origin } from './abstract-const/types.js';
-import { VALUE_BUILTINS, builtinReadingsOf } from './abstract-const/builtin-readings.js';
+import {
+  VALUE_BUILTINS,
+  bitBuiltinReadingsOf,
+  builtinReadingsOf,
+} from './abstract-const/builtin-readings.js';
 import * as flow from './abstract-const/reaching.js';
 import { heldWraps, readsNegativeAsWgsl } from './abstract-const/held-use.js';
 import { declarationOf } from './abstract-const/declaration-of.js';
@@ -180,6 +179,15 @@ import { kindlessSource } from './abstract-const/kindless-source.js';
 import { ONE, isLiteralOne, type LiteralOne } from './abstract-const/literal-one.js';
 import { reduceReads } from './abstract-const/reduce-reads.js';
 import { nameAt } from './abstract-const/name-at.js';
+import { SHIFT_EDIT, VALUE_EDIT } from './abstract-const/edit-patterns.js';
+import { floatTaken, isFloatConversion } from './abstract-const/float-taken.js';
+import {
+  compoundTarget,
+  readingsRefusalsOf,
+  saysNoEdit,
+  readingsRemedy,
+} from './abstract-const/readings-refusals.js';
+export { declarationWithType, refuseTwoReadings } from './abstract-const/readings-refusals.js';
 import {
   classAt,
   isStaticMember,
@@ -220,7 +228,7 @@ import {
 import { typedNode, untypedConstant } from './abstract-const/typed-node.js';
 import { reassignedAnywhere } from './abstract-const/reassigned-anywhere.js';
 export { reassignedAnywhere } from './abstract-const/reassigned-anywhere.js';
-import { declarationChange } from './abstract-const/declaration-change.js';
+import { conversionAt, declarationChange } from './abstract-const/declaration-change.js';
 import { mathConstantOf } from './math-binding.js';
 import { twoReadingsAmong, type TwoReadings } from './abstract-const/two-readings.js';
 export type { TwoReadings } from './abstract-const/two-readings.js';
@@ -1002,7 +1010,7 @@ export function reportAbstractDivisions(
           const change =
             variable === undefined
               ? undefined
-              : declarationChange(variable.name, node.left, variable.type);
+              : declarationChange(variable.name, node.left, variable.type, true);
           const decl = variable === undefined ? undefined : declarationOf(variable.name, node.left);
           const use =
             decl !== undefined && isVariableDeclaration(decl) && decl.initializer !== undefined
@@ -1118,12 +1126,13 @@ export function reportAbstractDivisions(
           }
           const use = typesFromUse(decl.initializer, undefined, cx);
           const asked = (t: Scalar): Scalar => (t === 'f32' ? declared : t);
-          const editIn = (t: Scalar) => w.edit.replace(/: (i32|u32) =/, `: ${t} =`);
+          const editIn = (t: Scalar) =>
+            w.edit.replace(/: (i32|u32) =( \1\()?/, (_, __, c) => `: ${t} =${c ? ` ${t}(` : ''}`);
           return {
             diagnostic: () => current,
             sets: [
-              declarationChange(name, node.left, asked(use.first)),
-              declarationChange(name, node.left, asked(use.second)),
+              declarationChange(name, node.left, asked(use.first), true),
+              declarationChange(name, node.left, asked(use.second), true),
             ],
             conflict: use.conflict,
             name: (set) => {
@@ -1208,29 +1217,29 @@ export function reportAbstractDivisions(
         let second: 'u32' | 'i32' = 'i32';
         if (r.peer === 'u32') second = 'u32';
         else if (r.peer === 'i32') [first, second] = ['i32', 'i32'];
-        else if (r.operator === 'f32()') [first, second] = ['i32', 'u32'];
+        else if (isFloatConversion(r.operator)) [first, second] = ['i32', 'u32'];
         else {
           const use = typesFromUse(r.operation, undefined, cx);
           if (use.first === 'i32' || use.first === 'f32') [first, second] = ['i32', 'u32'];
         }
         const text = skipParenNodes(r.node).getText(sourceFile);
         const constant = untypedConstant(r.node);
-        const declared = r.target || constant !== undefined;
+        const declared = r.written === undefined && (r.target || constant !== undefined);
         const keeps = (t: 'u32' | 'i32'): boolean => editKeepsQuotient(r, t, declared);
         if (!keeps(first) && keeps(second)) first = second;
         const both = keeps('u32') && keeps('i32');
         const elsewhere =
-          constant !== undefined && programFileOf(constant) !== programFileOf(r.node);
+          declared && constant !== undefined && programFileOf(constant) !== programFileOf(r.node);
         const wgslAbs = absOfI32Minimum(r, readingsFrom(r.node), READS);
         const change = (t: 'u32' | 'i32'): SourceChange | undefined =>
           elsewhere ||
           r.readings.noEdit === true ||
           !keeps(t) ||
-          (wgslAbs && (t === 'i32' || r.operator === 'f32()'))
+          (wgslAbs && (t === 'i32' || isFloatConversion(r.operator)))
             ? undefined
             : declared
-              ? declarationChange(text, r.node, t)
-              : { start: r.node.getStart(sourceFile), end: r.node.getEnd(), text: `${t}(${text})` };
+              ? declarationChange(text, r.node, t, compoundTarget(r))
+              : conversionAt(r.node, t);
         const say = (type: 'u32' | 'i32' | null | 'none') => {
           const next = makeDiagnostic(
             sourceFile,
@@ -1250,12 +1259,10 @@ export function reportAbstractDivisions(
           conflict: false,
           name: (set) => {
             const t = set === 0 ? first : second;
-            if (t !== 'u32' || declared) say(t);
+            if (t !== (r.peer ?? 'u32') || declared) say(t);
           },
           generic: () =>
-            say(
-              r.readings.noEdit === true || !both || (first === 'i32' && wgslAbs) ? 'none' : null,
-            ),
+            say(saysNoEdit(r) || !both || (first === 'i32' && wgslAbs) ? 'none' : null),
           bare: () => say('none'),
         };
       },
@@ -1263,19 +1270,19 @@ export function reportAbstractDivisions(
   }
   for (let i = 0; i < diagnostics.length; i++) {
     const d = diagnostics[i]!;
-    if (d.category !== 'error' || d.start === undefined || !FLOAT_MISMATCH.test(d.message))
-      continue;
+    if (d.category !== 'error' || d.start === undefined) continue;
     if (d.code !== TS_CODES.TYPE_MISMATCH && d.code !== TS_CODES.MATH_ARGUMENT) continue;
     const at = nodeSpanning(sourceFile, d.start, d.start + d.length);
     if (at === undefined || programFileOf(at) !== 0) continue;
     const trees = floatPositionOperands(at, d.message).filter(isTreeOperand);
-    if (trees.length !== 1) continue;
+    const float = floatTaken(at, d.message);
+    if (trees.length !== 1 || float === undefined) continue;
     const tree = skipParenNodes(trees[0]!);
     const text = writtenText(tree).replace(/\s+/g, ' ');
-    const said = `"${text}" is an integer by its bit operator, and this position takes an f32.`;
+    const said = `"${text}" is an integer by its bit operator, and this position takes an ${float}.`;
     let current: TsCompilerDiagnostic = {
       ...d,
-      message: `${said} Write "f32(${text})" for the float value.`,
+      message: `${said} Write "${float}(${text})" for the float value.`,
     };
     diagnostics[i] = current;
     const restate = (message: string): void => {
@@ -1284,11 +1291,7 @@ export function reportAbstractDivisions(
       if (j >= 0) diagnostics[j] = next;
       current = next;
     };
-    const change: SourceChange = {
-      start: tree.getStart(sourceFile),
-      end: tree.getEnd(),
-      text: `f32(${text})`,
-    };
+    const change = conversionAt(tree, float);
     batch.push({
       node: tree,
       build: () => ({
@@ -1350,13 +1353,6 @@ export function reportAbstractDivisions(
 }
 
 type Scalar = 'f32' | 'i32' | 'u32';
-
-const SHIFT_EDIT = / Write "(?<edit>u32\([^"]*\) >> [^"]*)" for the u32 shift\.$/;
-const VALUE_EDIT =
-  / Write the (?:u32|i32) with the same bits, (?<edit>0x[0-9a-f]+|-?\d+)(?:, or declare a u32)?\.$/;
-
-const FLOAT_MISMATCH =
-  /(?:cannot \S+ (?:i32|u32) and f32|cannot \S+ f32 and (?:i32|u32)|cannot let\/const \S+ f32 and (?:i32|u32)|return type mismatch: declared f32, got (?:i32|u32)|Vector constructor element type mismatch: expected f32|takes an f32[^;]*; got (?:i32|u32)|the first is (?:i32|u32), this one f32|the first is f32, this one (?:i32|u32)|Argument \d+ of "[^"]+" type mismatch|(?:Ternary|select) arm type mismatch: (?:(?:i32|u32) vs f32|f32 vs (?:i32|u32)))/;
 
 function isTreeOperand(e: Expression): boolean {
   const n = skipParenNodes(e);
@@ -1744,13 +1740,6 @@ export function besideI32Readings(arg: Expression, callee: string): TwoReadings 
 
 const READS = { readingsFrom, constNumber, declarationOf, writtenTypeText, reassignedAnywhere };
 
-const constantOf = (id: Identifier): readonly [Expression, boolean] | undefined => {
-  const d = declarationOf(id.text, id);
-  if (d === undefined || !isVariableDeclaration(d) || !(d.parent.flags & NodeFlags.Const))
-    return undefined;
-  return d.initializer && [d.initializer, writtenTypeText(d, id.getSourceFile()) !== undefined];
-};
-
 interface FileNames {
   readonly accessors: Set<string>;
   readonly members: Set<string>;
@@ -1923,7 +1912,7 @@ function ownerOfMember(
     : undefined;
 }
 
-function memberOfAccess(
+export function memberOfAccess(
   n: PropertyAccessExpression,
   sourceFile: SourceFile,
 ): MemberDecl | 'value' | undefined {
@@ -1979,7 +1968,7 @@ function memberOfBinding(be: BindingElement, sourceFile: SourceFile): MemberDecl
   return m;
 }
 
-function memberTyped(m: MemberDecl, sourceFile: SourceFile): boolean {
+export function memberTyped(m: MemberDecl, sourceFile: SourceFile): boolean {
   return isGetAccessorDeclaration(m) || isMethodDeclaration(m) || isMethodSignatureDeclaration(m)
     ? writtenResultText(m, sourceFile) !== undefined
     : isSetAccessorDeclaration(m)
@@ -2112,7 +2101,10 @@ function pulledType(v: Node, sourceFile: SourceFile): 'u32' | 'i32' | false {
   return !taint.pulled.has(v) ? false : taint.pulledU32.has(v) ? 'u32' : 'i32';
 }
 
-function storesOf(d: VariableDeclaration | ParameterDeclaration, sourceFile: SourceFile): Store[] {
+export function storesOf(
+  d: VariableDeclaration | ParameterDeclaration,
+  sourceFile: SourceFile,
+): Store[] {
   const memo = readingMemo(sourceFile).stores;
   const known = memo.get(d);
   if (known !== undefined) return known;
@@ -2183,7 +2175,7 @@ function accessTainted(
     : taint.memberNames.has(p.name.text);
 }
 
-function fileTaint(sourceFile: SourceFile): FileTaint {
+export function fileTaint(sourceFile: SourceFile): FileTaint {
   const memo = readingMemo(sourceFile);
   if (memo.taint !== undefined) return memo.taint;
   const taint: FileTaint = {
@@ -2659,7 +2651,7 @@ function variableReadings(
   const reassigned = group.some((v) => storesOf(v, sourceFile).length > (v.initializer ? 1 : 0));
   const executions = groupExecutions(group, (v) => storesOf(v, sourceFile));
   let round = 0;
-  const widths: number[] = [];
+  const spans: products.Span[] = [];
   for (; round < Math.min(READING_ROUNDS, executions) && !settled; round++) {
     settled = true;
     for (const v of group) {
@@ -2670,13 +2662,13 @@ function variableReadings(
       values.set(v, bounded);
       w.pending.set(v, bounded);
     }
-    widths.push(products.widestOf([...values.values()].flat()));
+    spans.push(products.spanOf([...values.values()].flat()));
     if (own.steps > READING_STEP_LIMIT) break;
   }
   if (round === executions && own.steps <= READING_STEP_LIMIT) settled = true;
   for (const v of group) {
     const found = markReassigned(values.get(v)!, reassigned);
-    const unsettled = products.unsettled(widths, executions);
+    const unsettled = products.unsettled(spans, executions);
     values.set(v, settled ? found : [...found, found.some((x) => x.tree) ? unsettled : UNKNOWN]);
     w.pending.delete(v);
     own.deps.delete(v);
@@ -2721,7 +2713,7 @@ function sourceReadings(sources: readonly Source[], sourceFile: SourceFile, w: R
   return all.some((a) => a.length > 0) ? all.flatMap((a) => (a.length > 0 ? a : [UNKNOWN])) : [];
 }
 
-function elementReadings(
+export function elementReadings(
   array: Expression,
   sourceFile: SourceFile,
   w: ReadingWalk,
@@ -2833,7 +2825,7 @@ function readingsAt(n: Expression, sourceFile: SourceFile, w: ReadingWalk): Read
     }
     return of(n.operand).map((p) => {
       if (p.unknown || p.unproven) return typedOperand.withoutOneValue(p);
-      if (p.agreeing === true) return { ...CONGRUENT, picks: p.picks };
+      if (p.agreeing === true) return { ...EXACT_CONGRUENT, picks: p.picks };
       const t = tilde ? ~p.ts : -p.ts;
       if (!p.tree) return tilde ? signedReading(t, p.picks) : { ...p, u32: t, ts: t };
       const wrapped = tilde ? ~p.u32 : -p.u32;
@@ -2876,14 +2868,10 @@ function readingsAt(n: Expression, sourceFile: SourceFile, w: ReadingWalk): Read
         const args = n.arguments.map((a) => readingsOfNode(a, sourceFile, w));
         const pure = () => readsOnly(n, sourceFile);
         const together = (x: Reading, y: Reading) => flow.coexist(x, y, n, flowSources(sourceFile));
-        return builtinReadingsOf(callee, args, () => taintedNode(n, sourceFile), pure, w, together);
+        const tainted = () => taintedNode(n, sourceFile);
+        return builtinReadingsOf(callee, n.arguments, args, tainted, pure, w, together);
       }
-      const args = n.arguments.map(of);
-      if (args.some((a) => a.some((x) => x.tree && !exactSigned(x)))) return [UNPROVEN];
-      if (args.some((a) => a.some(exactSigned))) {
-        return COUNTING_BUILTINS.has(callee) ? [{ ...AGREEING, bound: 32 }] : [UNPROVEN];
-      }
-      return args.some((a) => a.length > 0) ? [UNKNOWN] : [];
+      return bitBuiltinReadingsOf(callee, n.arguments, n.arguments.map(of));
     }
     if (f.body === undefined) return unproven();
     const result = writtenResultText(f, sourceFile);
@@ -2916,6 +2904,12 @@ function readingsAt(n: Expression, sourceFile: SourceFile, w: ReadingWalk): Read
     if (reduced !== undefined) return unpicked(arms(reduced));
     if (m === 'value' && !member.getter && (name === 'reduce' || name === 'map')) return unproven();
     if (m === 'value') return [];
+    const untyped = m === undefined || !memberTyped(m, sourceFile);
+    if (untyped && member.getter && readsConstantStatic(n, provenTyped)) {
+      const owner = ownerOfExpr(member.access.expression, sourceFile);
+      const statics = constantStaticsRead(owner, name, sourceFile);
+      if (statics !== undefined) return unpicked(arms(statics));
+    }
     if (m !== undefined && !isSetAccessorDeclaration(m)) {
       const callable = isMethodDeclaration(m) || isMethodSignatureDeclaration(m);
       if (member.getter === callable) return unproven();
@@ -2926,8 +2920,7 @@ function readingsAt(n: Expression, sourceFile: SourceFile, w: ReadingWalk): Read
       if (isGetAccessorDeclaration(m) || isMethodDeclaration(m)) {
         return m.body === undefined ? unproven() : unpicked(arms(returnsOf(m.body)));
       }
-      const constant = constantStaticInitializer(m, n, provenTyped);
-      return constant === undefined ? [UNPROVEN] : of(constant);
+      return [UNPROVEN];
     }
     const returns: Expression[] = [];
     let typedResult = false;
@@ -2958,7 +2951,7 @@ function readingsAt(n: Expression, sourceFile: SourceFile, w: ReadingWalk): Read
   return unproven();
 }
 
-function binaryReadingsOf(
+export function binaryReadingsOf(
   node: Node,
   k: SyntaxKind,
   left: Expression,
@@ -3032,7 +3025,8 @@ function binaryReadingsOf(
     if (typedMask !== undefined && !besideTyped.some((x) => x.unknown || plainUnproven(x))) {
       return [{ ...AGREEING, bound: typedMask }];
     }
-    if (peer !== 'i32' && peer !== 'f32' && differing) return [CONGRUENT];
+    if (peer !== 'i32' && peer !== 'f32' && differing)
+      return [products.congruentAfter(k, besideTyped)];
   }
   const wrapped = (x: number, y: number): number =>
     k === SyntaxKind.AsteriskToken ? Math.imul(x, y) : op(x, y, false) | 0;
@@ -3072,36 +3066,6 @@ function binaryReadingsOf(
     }
   }
   return boundedReadings(out);
-}
-
-interface ReadingsRefusal {
-  readonly node: Expression;
-  readonly operation: Node;
-  readonly operator: string;
-  readonly readings: TwoReadings;
-  readonly peer?: 'i32' | 'u32';
-  readonly target: boolean;
-  diagnostic: TsCompilerDiagnostic;
-}
-
-const readingsRefusalsOf = new WeakMap<SourceFile, ReadingsRefusal[]>();
-
-export function refuseTwoReadings(
-  sourceFile: SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
-  info: Omit<ReadingsRefusal, 'diagnostic'>,
-): void {
-  const r = products.withoutUnverifiedEdit(info, readingsFrom(info.node)) as ReadingsRefusal;
-  r.diagnostic = makeDiagnostic(
-    sourceFile,
-    info.node,
-    readingsSentenceOf(r, readingsRemedy(r, 'u32')),
-    TS_CODES.TYPE_MISMATCH,
-  );
-  diagnostics.push(r.diagnostic);
-  let list = readingsRefusalsOf.get(sourceFile);
-  if (list === undefined) readingsRefusalsOf.set(sourceFile, (list = []));
-  list.push(r);
 }
 
 function writesResult(f: SignatureDeclaration): boolean {
@@ -3196,8 +3160,4 @@ function memberNameTyped(name: string, sourceFile: SourceFile): boolean {
     .map((id) => id.parent)
     .filter((p): p is GetAccessorDeclaration => isGetAccessorDeclaration(p))
     .every(writesResult);
-}
-
-export function declarationWithType(name: string, at: Node, type: string): string | undefined {
-  return declaredWith(name, at, type);
 }

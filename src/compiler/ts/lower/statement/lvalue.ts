@@ -21,6 +21,7 @@ import { constCopyWrite, isComposite } from './composite.js';
 import { lowerStaticFieldTarget } from '../class-access.js';
 import { getterInChain, refuseWriteThroughGetter } from '../class-access/getter-use.js';
 import { heldRefusal } from '../pending-shares.js';
+import { recordLoweredExpression } from '../../symbols.js';
 import { isVec, isVec64 } from '../../../../core/ir/types.js';
 import { unknownIdentifierSentence } from '../../unknown-sentences.js';
 import { pushDiag } from '../push-diag.js';
@@ -142,7 +143,7 @@ export function lowerLValue(
   }
   if (dropsRecoveredUse(sourceFile, binding)) return undefined;
   binding.capture?.byRef();
-  return withSpan(
+  const target = withSpan(
     {
       op: binding.kind === 'param' ? 'param' : 'varref',
       type: binding.type,
@@ -151,6 +152,8 @@ export function lowerLValue(
     sourceFile,
     node,
   );
+  recordLoweredExpression(sourceFile, node, target);
+  return target;
 }
 
 function lowerMemberLValue(

@@ -627,15 +627,21 @@ describe('every refusal that names a line is pinned above', () => {
     },
     {
       file: 'abstract-const.ts',
-      sites: 4,
+      sites: 3,
       lines: 0,
-      note: 'names one edit for a `/` that reaches a constant of no fixed type, built from the source of the `/`: the constant declared with the type the position asks, or the `/` with each value converted; the author chooses which division is meant, so no case pastes it mechanically here; `abstract-const.test.ts` applies each edit and holds the result to compile clean in both halves (change 0134). The second names the edit for a `/` over a bitwise expression of written integers, `f32(1 | 2) / 2` or the declaration with its type for a `/=`; `use-inference.test.ts` applies each and holds it to compile clean in both halves (issue 1261, D-b) The third is no sentence: the pattern that reads back the edit of a refused `>>` over a written `u32`, `u32(0xF0000000) >> 28`, so that the module\'s check verifies it with the other edits (F6 of the fourteenth review of #1272); the differential test applies it. The fourth names `f32(…)` around a tree of written integers in a position that takes an `f32` (`Write "f32(K)" for the float value.`, E3 of 2026-11-13); the module\'s check verifies it, and `ts-syntax.test.ts` and `use-inference.test.ts` apply it in both halves',
+      note: 'names one edit for a `/` that reaches a constant of no fixed type, built from the source of the `/`: the constant declared with the type the position asks, or the `/` with each value converted; the author chooses which division is meant, so no case pastes it mechanically here; `abstract-const.test.ts` applies each edit and holds the result to compile clean in both halves (change 0134). The second names the edit for a `/` over a bitwise expression of written integers, `f32(1 | 2) / 2` or the declaration with its type for a `/=`; `use-inference.test.ts` applies each and holds it to compile clean in both halves (issue 1261, D-b). The third names `f32(…)` around a tree of written integers in a position that takes an `f32` (`Write \"f32(K)\" for the float value.`, E3 of 2026-11-13); the module\'s check verifies it, and `ts-syntax.test.ts` and `use-inference.test.ts` apply it in both halves',
     },
     {
-      file: 'abstract-const/readings-sentence.ts',
+      file: 'abstract-const/edit-patterns.ts',
+      sites: 1,
+      lines: 0,
+      note: "no sentence: the pattern that reads back the edit of a refused `>>` over a written `u32`, `u32(0xF0000000) >> 28`, so that the module's check verifies it with the other edits (F6 of the fourteenth review of #1272); the differential test applies it",
+    },
+    {
+      file: 'abstract-const/readings-refusals.ts',
       sites: 2,
       lines: 0,
-      note: "name the edit of a value whose u32 bits and TypeScript value differ (the owner's decision of 2026-11-12, D2): `u32(x)` or `i32(x)`, an expression, or the declaration of an assignment's target with its type, `let a: u32 = (3000000000|0)`; the module's check verifies each with the other edits (Amendment A6), and `use-inference.test.ts` and the differential test apply each and hold the result to compile clean in both halves",
+      note: "names the edit of a value whose u32 bits and TypeScript value differ (the owner's decision of 2026-11-12, D2, and change 0202): `u32(x)` or `i32(x)`, an expression, or the declaration or store of the variable with that conversion, `let a = u32(3000000000|0)`; the module's check verifies each with the other edits (Amendment A6), and `use-inference.test.ts`, `written-type-two-readings.test.ts` and the differential test apply each and hold the result to compile clean in both halves",
     },
     {
       file: 'lower/readonly-promise.ts',

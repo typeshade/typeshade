@@ -273,8 +273,24 @@ request), and found the text ready with them made. They are made.
 
 ### Configuration and validation record
 
-This record does not yet apply. Delivery will require the implementing commits, the delivered configuration, and the
-observed results of the validation listed above.
+**Delivered configuration.** The commits of the implementing pull request, on `main` at `12e5d9c4`, Bun 1.5.0.
+
+**Deviations from the approved text.**
+
+| Difference                                                                                                                                                                                     | Disposition |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| A shader module's re-export from a plain file (`export … from`, `export *`, `export {N}`) is refused as not supported yet. The text does not cover it.                                         | Open        |
+| A plain file with a syntax error gives no constant. The text does not cover it.                                                                                                                | Open        |
+| The text calls `Math.sin` and the like inexact and asks for a measurement. Node 22.24 against Bun 1.5.0, 14 functions, 28,000 inputs: 1,112 doubles differ, none after rounding to `f32`.      | Closed      |
+| A write through another name or from another file is not seen (accepted risk of the text).                                                                                                     | Accepted    |
+| `Math` is refused where a plain file writes it or passes it on as a value. The member `E.A` of an imported enum is an array size. A default import has its own sentence.                       | Open        |
+| A plain file that re-exports a CommonJS file with `export *` gives only the names that it exports itself. The text does not cover it.                                                          | Open        |
+| The editor does not report a wrong enum value that shares one error with an optional field, as in `i > 2 ? CFG.size : F.C` for a parameter of the enum `E`. `compile()` takes the program too. | Open        |
+
+**Observed checks.** A differential test generates plain files, with namespace imports of files that lack the member and
+CommonJS files, and runs them in Bun. Seeds 20261223 and 5150, 11,000 programs each: no value differed from the host's
+(58,630 and 57,627 equal values, 17,917 and 17,892 refused reads; 2,639 and 2,762 programs threw in the host and were not
+compared). The gate results are on the pull request.
 
 ## What it owes downstream
 

@@ -67,7 +67,7 @@ export function lowerScalarCastCall(
   const wants = name === 'f64' ? f64T : undefined;
   let lowered = lowerBeside(node.arguments[0]!, wants, sourceFile, scope, diagnostics);
   if (!lowered || refuses(lowered)) return undefined;
-  if (name === 'f32') {
+  if (name === 'f32' || name === 'f64') {
     const arg = node.arguments[0]!;
     const readings = readingsOf(lowered, (n) => scope.resolveIr(n)) ?? twoReadingsOf(arg);
     if (readings !== undefined && pendingKindlessRefusal(lowered) === undefined) {
