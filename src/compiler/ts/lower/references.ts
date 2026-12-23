@@ -45,6 +45,8 @@ import { TS_CODES } from '../codes.js';
 import { fileFunction } from '../object-reference/places.js';
 import { referenceOf } from '../object-reference/written.js';
 import { checkPlaceWritable } from './statement/writable.js';
+import { placedReadOf } from '../written-context.js';
+import { writeSentence } from '../link/plain/sentences.js';
 
 export function writesThroughArgument(
   call: CallExpression,
@@ -116,6 +118,8 @@ export function lowerReferenceArgument(
     }
     if (b !== undefined && !b.mutable && b.toVar !== undefined) b.toVar();
     if (b !== undefined && !b.mutable) {
+      const read = b.kind === 'module' ? placedReadOf(sourceFile, root.text) : undefined;
+      if (read !== undefined) return push(place, `${takes}, and ${writeSentence(read)}`);
       const shared = b.kind === 'local' && b.type.kind === 'struct';
       return push(
         place,

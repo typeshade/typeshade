@@ -7,6 +7,7 @@ import { shownShape } from './type-map/shapes.js';
 import { CAS_RESULT_STRUCTS } from '../../core/ir/types.js';
 import { logicalTypeKey as typeKey, optionalInner, optionalAbsence } from './optional.js';
 import { authorTypeName } from './type-map/scalar-names.js';
+import type { Read } from './link/plain/sentences.js';
 
 interface WrittenStruct {
   readonly name: string;
@@ -33,6 +34,7 @@ export interface LinkedOrigin {
     start: number,
     end: number,
   ) => { readonly file: string; readonly text: string } | undefined;
+  readonly placed: (name: string) => Read | undefined;
 }
 
 let LINKED_ORIGIN: LinkedOrigin | undefined;
@@ -45,6 +47,10 @@ export function withLinkedOrigin<R>(origin: LinkedOrigin, f: () => R): R {
   } finally {
     LINKED_ORIGIN = saved;
   }
+}
+
+export function placedReadOf(sf: SourceFile, name: string): Read | undefined {
+  return LINKED_ORIGIN?.sourceFile === sf ? LINKED_ORIGIN.placed(name) : undefined;
 }
 
 export function writtenName(id: Identifier): string {

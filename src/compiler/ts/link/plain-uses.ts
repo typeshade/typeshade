@@ -27,25 +27,35 @@ import {
   writeSentence,
 } from './plain/sentences.js';
 import type { Read } from './plain/sentences.js';
-import { listText, scalarText } from './plain/shader-text.js';
+import { listText, objectText, scalarText, structLike } from './plain/shader-text.js';
 import { isCompound } from './plain/values.js';
 import type { Value } from './plain/values.js';
 import { isWrapper } from './plain/wrappers.js';
 import { isWritten } from './plain/writes.js';
 import type { Edit, ProgramFile } from './types.js';
 
-export interface ListUse {
+export interface PlacedUse {
   readonly file: ProgramFile;
   readonly node: Node;
   readonly binding: PlainBinding;
-  readonly path: string;
+  readonly keys: readonly string[];
   readonly text: string;
+  readonly read: Read;
+  readonly object: boolean;
+  readonly value: Value;
 }
 
 export interface PlainUses {
   readonly edits: ReadonlyMap<ProgramFile, readonly Edit[]>;
-  readonly lists: readonly ListUse[];
+  readonly placed: readonly PlacedUse[];
   use(file: ProgramFile, id: Identifier, symbol: Symbol | undefined, size: boolean): boolean;
+}
+
+const PLAIN_KEY = /^[\p{ID_Start}_$][\p{ID_Continue}$\u200c\u200d]*$/u;
+
+function withKey(shown: string, key: string): string {
+  if (shown === '') return key;
+  return PLAIN_KEY.test(key) ? `${shown}.${key}` : `${shown}[${JSON.stringify(key)}]`;
 }
 
 function inTypePosition(id: Identifier): boolean {
@@ -109,7 +119,7 @@ export function createPlainUses(
   silence: (file: ProgramFile, id: Identifier) => void,
 ): PlainUses {
   const edits = new Map<ProgramFile, Edit[]>();
-  const lists: ListUse[] = [];
+  const placed: PlacedUse[] = [];
 
   const replace = (file: ProgramFile, node: Node, text: string): void => {
     const list = edits.get(file) ?? [];
@@ -121,6 +131,7 @@ export function createPlainUses(
     let node: Node = id;
     let value: Value = binding.value;
     let shown = binding.namespace ? '' : binding.imported;
+    const keys: string[] = [];
     const read = (): Read => ({ shown: shown || binding.imported, file: binding.file });
     const refuse = (at: Node, message: string): void => {
       diagnostics.push(diagnosticInFile(file, at, message, TS_CODES.IMPORT));
@@ -129,6 +140,7 @@ export function createPlainUses(
     while (isCompound(value) && (value.of === 'object' || value.of === 'namespace')) {
       const access = accessOf(node);
       if (access === undefined) {
+        if (structLike(value)) break;
         const namespace = value.of === 'namespace' && shown === '';
         return refuse(
           node,
@@ -140,15 +152,19 @@ export function createPlainUses(
       }
       if (access.key === undefined) return refuse(access.at, computedKeySentence(read()));
       value = memberOf(value, access.key);
-      shown = shown === '' ? access.key : `${shown}.${access.key}`;
+      shown = withKey(shown, access.key);
+      keys.push(access.key);
       node = access.at;
     }
     node = withAssertions(node);
     if (isWritten(node)) return refuse(node, writeSentence(read()));
-    if (isCompound(value) && value.of === 'array') {
-      const list = listText(read(), value);
-      if ('refusal' in list) return refuse(node, list.refusal);
-      lists.push({ file, node, binding, path: shown, text: list.text });
+    const object = structLike(value);
+    const list = isCompound(value) && value.of === 'array' ? value : undefined;
+    if (object !== undefined || list !== undefined) {
+      const written = object ? objectText(read(), object) : listText(read(), value);
+      if ('refusal' in written) return refuse(node, written.refusal);
+      const found = { text: written.text, read: read(), object: object !== undefined, value };
+      placed.push({ file, node, binding, keys, ...found });
       return;
     }
     const message = valueSentence(read(), value);
@@ -160,7 +176,7 @@ export function createPlainUses(
 
   return {
     edits,
-    lists,
+    placed,
     use(file, id, symbol, size) {
       const binding = symbol === undefined ? undefined : bindings.get(symbol);
       if (binding === undefined) return false;
