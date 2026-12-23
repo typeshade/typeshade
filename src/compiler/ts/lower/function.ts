@@ -1579,7 +1579,7 @@ export function lowerSourceFunctions(
   settleLoops(funcs, sourceFile, diagnostics);
   const classStubs = new Set(classFns.map((cf) => cf.stub));
   sayInherited(inheritedSaid, declared.refusals, funcs, classStubs, diagnostics);
-  checkEntryStageUses(funcs, vars, bindings, structs, nodeByName, sourceFile, diagnostics);
+  checkEntryStageUses(funcs, vars, bindings, structs, nodeByName, sourceFile, diagnostics, consts);
   checkDefiniteAssignment(sourceFile, diagnostics);
   const shownAs = new Map([
     ...writtenAs,
