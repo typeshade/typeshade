@@ -2,7 +2,7 @@ import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../../ir/nodes.js';
 import { plainParam } from './plain-param.js';
 import type { ShaderType } from '../../ir/types.js';
 import { isBuiltinCall } from '../../builtin-ids.js';
-import { add, bin, call, neg, sub, zero } from './expr-constructors.js';
+import { add, bin, call, callOf, neg, sub, zero } from './expr-constructors.js';
 import { refuse, shown } from './refusal.js';
 import { StoredPlaces, moduleNames, refusedSecondWrite, setBack } from './stored-places.js';
 import { RULES, collectNames, isDiffType, retarget, rootOf } from './tangent-types.js';
@@ -10,7 +10,7 @@ import { RULES, collectNames, isDiffType, retarget, rootOf } from './tangent-typ
 export class GradContext {
   readonly generated: FuncDecl[] = [];
   private readonly funcs: Map<string, FuncDecl>;
-  private readonly jvpNames = new Map<string, string>();
+  private readonly jvps = new Map<string, FuncDecl>();
   private readonly inProgress = new Set<string>();
   readonly stored: StoredPlaces;
   readonly moduleNames: ReadonlySet<string>;
@@ -41,8 +41,8 @@ export class GradContext {
     return this.funcs.get(e.fn);
   }
 
-  jvpOf(g: FuncDecl): string {
-    const done = this.jvpNames.get(g.name);
+  jvpOf(g: FuncDecl): FuncDecl {
+    const done = this.jvps.get(g.name);
     if (done !== undefined) return done;
     if (this.inProgress.has(g.name))
       throw refuse(`"${g.name}" calls itself; grad differentiates non-recursive functions only`);
@@ -79,10 +79,10 @@ export class GradContext {
       ...(g.lintDisable !== undefined ? { lintDisable: g.lintDisable } : {}),
     };
     this.generated.push(decl);
-    this.jvpNames.set(g.name, name);
+    this.jvps.set(g.name, decl);
     this.stored.derived(name, g.name);
     this.inProgress.delete(g.name);
-    return name;
+    return decl;
   }
 }
 
@@ -361,11 +361,11 @@ class FnTransform {
     if (!isDiffType(e.type)) return null;
     const g = this.ctx.callee(e);
     if (g !== undefined) {
-      const name = this.ctx.jvpOf(g);
+      const jvp = this.ctx.jvpOf(g);
       const tangents = g.params.flatMap((p, i) =>
         isDiffType(p.type) ? [ts[i] ?? zero(p.type)] : [],
       );
-      return call(name, [...e.args, ...tangents], e.type);
+      return callOf(jvp, [...e.args, ...tangents]);
     }
     const rule = RULES[e.fn];
     if (rule === undefined)
