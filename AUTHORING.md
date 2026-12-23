@@ -1117,7 +1117,8 @@ export function vs(pos: vec3): vec4 {
 ```
 
 The slot is the declaration's place in the file: each `declare const` takes the next binding
-of group 0, and `reflect()` reports it to the host. `uniform<T>` takes no access mode, since a
+of group 0, and `reflect()` reports it to the host. A declaration in an imported file keeps its
+place too, also when the module does not read it (see below). `uniform<T>` takes no access mode, since a
 uniform buffer is read-only.
 
 A uniform may also hold one scalar or vector, `declare const mode: uniform<u32>`, on WGSL.
@@ -1198,6 +1199,33 @@ That lowering only gathers. A `"read_write"` binding that a vertex or fragment e
 reaches is not supported yet by the GLSL backend (Rule 10.5): `compile()` keeps the WGSL, leaves
 `glsl` undefined and reports a `TS8015` warning. A compute entry writes one on WebGL2 through its pass program,
 which [Portable compute kernels](#portable-compute-kernels) describes.
+
+### One layout file for modules that share a group
+
+Two modules that you compile apart can share one bind group. Declare each binding of the group
+once, in a layout file, and import what each module reads:
+
+```ts
+// layout.shade.ts
+'use typeshade';
+export declare const tint: group<1, uniform<vec4>>;
+export declare const image: group<1, texture_2d<f32>>;
+export declare const imageSampler: group<1, sampler>;
+
+// fs.shade.ts
+'use typeshade';
+import { image, imageSampler } from './layout.shade.ts';
+
+@fragment
+export function fs(uv: location<0, vec2>): location<0, vec4> {
+  return textureSample(image, imageSampler, uv);
+}
+```
+
+A module that imports only `image` and `imageSampler` gives them the slots 1 and 2, as the layout
+file does alone. The slot of `tint` stays empty in that module. Keep the whole group in one file.
+Share a group other than 0, because the compiler's own bindings stand in group 0. The host joins
+the `stages` and the `sampleType` of the modules' `reflect()` rows for one bind group layout.
 
 ### Textures and samplers
 
