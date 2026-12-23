@@ -26,7 +26,7 @@ import { lowerCopyCall } from './mutating.js';
 import type { Receiver } from './model.js';
 import { ctorFnName, classFunctionOf, unparen } from './model.js';
 import { pushDiag } from './push-diag.js';
-import { markBelow } from './construction-marks.js';
+import { markInitializer } from './construction-marks.js';
 import { selfRef } from './member-lookup.js';
 import { emittedCallee } from '../../emitted-callee.js';
 
@@ -97,9 +97,7 @@ export function ctorParts(
             ...paramPropAssigns(after.paramProps, receiver.type, scope),
             ...initAssigns(after.fieldInits, receiver.type, scope, sourceFile, diagnostics),
           ],
-    afterBody: markBelow(
-      initAssigns(receiver.afterBody ?? [], receiver.type, scope, sourceFile, diagnostics),
-    ),
+    afterBody: initAssigns(receiver.afterBody ?? [], receiver.type, scope, sourceFile, diagnostics),
   };
 }
 
@@ -163,7 +161,10 @@ function initAssigns(
     }
     out.push({
       s: 'assign',
-      target: { op: 'member', type: f.type, base: selfRef(type, scope), field: f.name },
+      target: markInitializer(
+        { op: 'member', type: f.type, base: selfRef(type, scope), field: f.name },
+        f.init,
+      ),
       expr: init,
     });
   }

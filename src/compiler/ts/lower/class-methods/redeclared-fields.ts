@@ -11,37 +11,38 @@ import { declaredFieldsOf } from '../../tagged/hierarchy.js';
 import { memberUses } from './accessed-member.js';
 import { constructorReach, type ClassChain } from './constructor-reach.js';
 import { nameOf } from './early-fields.js';
-import { declarationIn, isAbstractIn, isDeclaredWithoutValue } from './field-declaration.js';
+import { isAbstractIn, isDeclaredWithoutValue } from './field-declaration.js';
 import { pushDiag } from './push-diag.js';
 
 const givesValue = (cls: CollectedStruct, field: string): boolean =>
   cls.members?.fieldInits.some((f) => f.name === emittedMemberName(field)) === true ||
   cls.members?.paramProps.includes(field) === true;
 
-function writes(cls: CollectedStruct, field: string): boolean {
+function writesWhileBuilt(chain: ClassChain, level: number, field: string): boolean {
   let found = false;
   const visit = (n: Node): void => {
     found ||=
       isPropertyAccessExpression(n) && n.name.text === field && memberUses(n).includes('set');
     if (!found) n.forEachChild(visit);
   };
-  cls.classNode?.forEachChild(visit);
+  const { members } = constructorReach(chain, level, new Set());
+  for (const n of [chain[level]!.members?.ctor, ...members.map((m) => m.node)]) {
+    if (n !== undefined) visit(n);
+  }
   return found;
 }
 
 const setsInConstructor = (chain: ClassChain, level: number, field: string): boolean =>
-  chain[level]!.members?.ctor?.body !== undefined &&
   constructorReach(chain, level, new Set(), new Set([field])).assigned.has(field);
 
-function ownerAbove(chain: ClassChain, level: number, field: string): CollectedStruct | undefined {
-  return chain
-    .slice(level + 1)
-    .find(
-      (cls) =>
-        !isAbstractIn(cls, field) &&
-        declaredFieldsOf(cls).some((f) => f.name === field) &&
-        (givesValue(cls, field) || (declarationIn(cls, field) !== undefined && writes(cls, field))),
-    );
+function valueAbove(chain: ClassChain, level: number, field: string): CollectedStruct | undefined {
+  return chain.find(
+    (cls, i) =>
+      i > level &&
+      !isAbstractIn(cls, field) &&
+      declaredFieldsOf(cls).some((f) => f.name === field) &&
+      (givesValue(cls, field) || writesWhileBuilt(chain, i, field)),
+  );
 }
 
 export function reportRedeclaredFields(
@@ -56,7 +57,7 @@ export function reportRedeclaredFields(
       if (field === undefined || isPrivateName(field) || !isDeclaredWithoutValue(cls, field)) {
         continue;
       }
-      const above = ownerAbove(chain, level, field);
+      const above = valueAbove(chain, level, field);
       const key = `redeclared:${member.pos}`;
       if (above === undefined || reported.has(key)) continue;
       const below = chain.slice(0, level + 1);

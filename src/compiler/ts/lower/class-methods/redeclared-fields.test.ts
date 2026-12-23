@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test';
+import { compile } from '../../compile.js';
 import { bothRefuse, bothTake } from '../../../../testing/both-halves.js';
 
 const BASE = `"use typeshade";
@@ -56,4 +57,25 @@ export function t(x: f32): f32 { return new D(x).c; }`,
         `undefined in JavaScript. Give "b" a value in that declaration.`,
     );
   });
+
+  it.each([
+    [
+      'class A { b!: f32; s(v: f32): void { this.b = v; } } class D extends A { override b!: f32; }',
+      'const d = new D(); d.s(x); return d.b;',
+      2,
+    ],
+    [
+      'class A { b: f32 = 1.; } class D extends A { override b!: f32; k: f32 = this.i(); i(): f32 { this.b = 6.; return 1.; } }',
+      'return new D().b;',
+      6,
+    ],
+  ])(
+    'takes one that the base gives no value, or that an initializer sets: %s',
+    (classes, body, value) => {
+      const source = `"use typeshade";\n${classes}\nexport function t(x: f32): f32 { ${body} }`;
+      const result = compile(source, { fileName: 'again.shade.ts' });
+      expect(result.diagnostics).toEqual([]);
+      expect(result.eval('t', [2])).toBe(value);
+    },
+  );
 });

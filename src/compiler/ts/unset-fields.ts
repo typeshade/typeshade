@@ -19,7 +19,7 @@ export function refuseUnsetReads(
   const rules = constructionRules(m.structs ?? [], sourceFile, diagnostics);
   const walk = new UnsetWalk(new Map(m.funcs.map((f) => [f.name, f])), rules);
   for (const f of built) {
-    const { value } = walk.run(f);
+    const { value } = walk.settle(f);
     if (value === 'set' || isUnset(value)) continue;
     for (const part of value.parts.values()) {
       const held = isUnset(part) ? undefined : firstUnset(part);

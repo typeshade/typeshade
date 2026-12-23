@@ -4,6 +4,7 @@ import { isPrivateName, writtenMemberName } from '../class-names/member-names.js
 import { TS_CODES } from '../codes.js';
 import { diagnosticAtSpan, type TsCompilerDiagnostic } from '../diagnostic.js';
 import { fieldOwner, moveTheCall, nameOf } from '../lower/class-methods/early-fields.js';
+import { initializedBy, isInitializer } from '../lower/class-methods/construction-marks.js';
 import { declarationIn, isDeclaredWithoutValue } from '../lower/class-methods/field-declaration.js';
 import {
   classFunctionOf,
@@ -83,7 +84,10 @@ function given(site: ConstructionSite, from: number, to: number, made: Shape): S
   );
   for (let level = from - 1; level >= to; level--) {
     const cls = site.chain[level]!;
-    for (const field of fieldNamesOf(cls)) {
+    const above = new Set(declaredFieldsOf(site.chain[level + 1]!).map((f) => f.name));
+    const optional = declaredFieldsOf(cls).filter((f) => optionalInner(f.type) !== undefined);
+    const again = optional.map((f) => f.name).filter((f) => above.has(f));
+    for (const field of [...fieldNamesOf(cls), ...again]) {
       if (!isDeclaredWithoutValue(cls, field) || isUnset(partOf(made, field))) continue;
       shape = withPart(shape, field, setAgain(cls, field));
     }
@@ -109,10 +113,12 @@ export function constructionRules(
     fieldsOf: (struct) => fields.get(struct),
     startOf: (f) => {
       const site = siteOf(f);
-      if (site === undefined || site.ownerLevel === 0) return undefined;
-      const { chain, ownerLevel } = site;
-      levels.set(levelKey(chain, ownerLevel), { chain, level: ownerLevel });
-      return shapeAt(site, ownerLevel);
+      if (site === undefined || site.startLevel === 0) return undefined;
+      const { chain, startLevel } = site;
+      for (let level = startLevel; level > 0; level--) {
+        levels.set(levelKey(chain, level), { chain, level });
+      }
+      return shapeAt(site, startLevel);
     },
     afterSuper: (caller, callee, made) => {
       const [to, from] = [siteOf(caller), siteOf(callee)];
@@ -121,12 +127,15 @@ export function constructionRules(
       const level = to.chain.indexOf(from.chain[0]!);
       return level < 0 ? made : given(to, level, to.ownerLevel, shapeAt(to, level));
     },
-    afterBody: (f, made) => {
-      const site = siteOf(f);
-      return site === undefined || site.ownerLevel === site.level
-        ? made
-        : given(site, site.ownerLevel, site.level, made);
+    levelsOf: siteOf,
+    levelAt: (f, s) => {
+      const site = siteOf(f)!;
+      if (s.s !== 'assign' || !isInitializer(s.target)) return site.ownerLevel;
+      const cls = initializedBy(s.target);
+      const level = site.chain.findIndex((c) => c.classNode === cls);
+      return level < 0 ? site.startLevel : level;
     },
+    stepTo: (f, made, from, to) => (to < from ? given(siteOf(f)!, from, to, made) : made),
     refuse,
     refuseMember: (callee, on, at) => {
       const reached = partOf(on, CLASS_LEVEL);

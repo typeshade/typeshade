@@ -120,6 +120,56 @@ export function t(x: f32): f32 { return new C(x).d; }`;
   });
 });
 
+describe('a class above with no constructor', () => {
+  const source = (members: string): string => `"use typeshade";
+${ID}
+class A { t: f32 = this.v(); v(): f32 { return 1.; } }
+class B extends A { ${members} }
+export function t(): f32 { return new B().t; }`;
+
+  it('runs its initializers before the derived class has its fields', () => {
+    bothRefuse(source('b: f32 = 5.; override v(): f32 { return id(this).b; }'), 'TS8035', READS_B);
+    const isSet = source('b: f32 = 5.; override v(): f32 { this.b = 3.; return id(this).b; }');
+    expect(bothTake(isSet).result.eval('t', [])).toBe(3);
+  });
+
+  it('gives a derived class its private members before its own initializers', () => {
+    const own = source(
+      'k: f32 = this.g(); g(): f32 { return this.#q(); } #q(): f32 { return 9.; }',
+    );
+    expect(bothTake(own.replace('.t; }', '.k; }')).result.eval('t', [])).toBe(9);
+  });
+
+  it('is read through a class that only a further class builds', () => {
+    bothRefuse(
+      `"use typeshade";
+class A { b: f32; constructor(x: f32) { this.b = x; } g(): f32 { return this.b; } }
+class D extends A {
+  override b: f32;
+  k: f32 = 0.;
+  constructor(x: f32) { super(x); this.k = this.g(); this.b = 4.; }
+}
+class E extends D { constructor(x: f32) { super(x); } }
+export function t(x: f32): f32 { return new E(x).k; }`,
+      'TS8035',
+      `This reads "b" while "D" is built, after its declaration of "b" set the field to ` +
+        `undefined in JavaScript. Give "b" a value in that declaration.`,
+    );
+  });
+});
+
+describe('two functions that call each other', () => {
+  it('give the object back as one that has no value yet', () => {
+    const cycle = `function ev(n: i32, o: B): B { if (n > 0) { const r = od(n - 1, o); return r; } return o; }
+function od(n: i32, o: B): B { const r = ev(n, o); return r; }`;
+    bothRefuse(
+      reads('const z = ev(1, this).a; const q = od(0, this).b; return q + z;', cycle),
+      'TS8035',
+      READS_B,
+    );
+  });
+});
+
 describe('a private member of the derived class (#3196)', () => {
   it.each([
     ['return this.#q();', '#q(): f32 { return 9.; }'],

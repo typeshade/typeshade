@@ -32,6 +32,7 @@ export interface ConstructionSite {
   readonly chain: readonly CollectedStruct[];
   readonly level: number;
   readonly ownerLevel: number;
+  readonly startLevel: number;
   readonly isBuilt: boolean;
 }
 

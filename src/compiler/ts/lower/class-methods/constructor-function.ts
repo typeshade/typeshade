@@ -121,7 +121,13 @@ export function constructorFunction(
   const cf: ClassFunction = {
     stub,
     kind: 'ctor',
-    constructs: { chain: site.bases.chain, level, ownerLevel, isBuilt: site.isBuilt },
+    constructs: {
+      chain: site.bases.chain,
+      level,
+      ownerLevel,
+      startLevel: superCtor === undefined ? site.bases.chain.length - 1 : ownerLevel,
+      isBuilt: site.isBuilt,
+    },
     struct: target,
     shown,
     node: ctor,
