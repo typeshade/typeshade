@@ -15,6 +15,7 @@ import type { ArraySizes } from './array-sizes.js';
 import { diagnosticInFile } from './host-diagnostic.js';
 import { identifiersIn, isUse } from './identifiers.js';
 import type { LinkSymbols } from './link-symbols.js';
+import type { PlainUses } from './plain-uses.js';
 import type { ProgramFile, SilencedUse, Unit } from './types.js';
 import type { Units } from './units.js';
 
@@ -45,6 +46,7 @@ export interface UseInputs {
   readonly dead: ReadonlySet<Symbol>;
   readonly diagnostics: TsCompilerDiagnostic[];
   readonly silenced: SilencedUse[];
+  readonly plain: PlainUses;
 }
 
 export function silenceUse(silenced: SilencedUse[], file: ProgramFile, id: Identifier): void {
@@ -52,7 +54,7 @@ export function silenceUse(silenced: SilencedUse[], file: ProgramFile, id: Ident
 }
 
 export function collectUses(inputs: UseInputs): UseTable {
-  const { files, symbols, units, sizes, dead, diagnostics, silenced } = inputs;
+  const { files, symbols, units, sizes, dead, diagnostics, silenced, plain } = inputs;
   const written = new Set<string>();
   const globalsOf = new Map<Statement, Map<string, Identifier[]>>();
   const usesOf = new Map<ProgramFile, Use[]>();
@@ -77,6 +79,7 @@ export function collectUses(inputs: UseInputs): UseTable {
         if (!isUse(id)) continue;
         const p = id.parent;
         if (sizes.isArraySize(id)) {
+          if (plain.use(f, id, symbols.valuesInScope(f).get(id.text), true)) continue;
           const size = sizes.sizeValueOf(f, id);
           if (size === 'refused') {
             silence(f, id);
@@ -93,6 +96,7 @@ export function collectUses(inputs: UseInputs): UseTable {
         let symbol = isShorthandPropertyAssignment(p)
           ? symbols.shorthandValueOf(p)
           : symbols.symbolAt(id);
+        if (plain.use(f, id, symbol, false)) continue;
         if (symbol === undefined) {
           const list = g.get(id.text) ?? [];
           list.push(id);
