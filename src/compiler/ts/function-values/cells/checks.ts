@@ -14,7 +14,7 @@ import { escapes, isWritten, writtenObjects, type Structs } from './objects.js';
 import { notOneObject } from './refusals.js';
 import { stillWhileHeld } from './still-while-held.js';
 
-function exportedNames(sourceFile: SourceFile): ReadonlySet<string> {
+export function exportedNames(sourceFile: SourceFile): ReadonlySet<string> {
   return new Set(
     sourceFile.statements.flatMap((s) =>
       isFunctionDeclaration(s) &&
