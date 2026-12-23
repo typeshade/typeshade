@@ -6,6 +6,7 @@ import { TS_CODES } from './codes.js';
 import { compileModule } from '../../core/oracle.js';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
+import { bothTake } from '../../testing/both-halves.js';
 
 const source = (body: string): string => `"use typeshade";\n${body}\n`;
 
@@ -186,13 +187,13 @@ describe('what stays refused (change 0106)', () => {
     ]);
   });
 
-  it('keeps an emulated-double lane no place', () => {
-    const { compiled } = bothHalves(`export function f(): vec2f64 {
+  it('writes the lanes of an emulated double through a swizzle', () => {
+    const { result } = bothTake(`"use typeshade";
+export function f(): vec2f64 {
   let d = vec2f64(f64(1), f64(2));
   d.yx = vec2f64(f64(3), f64(4));
   return d;
 }`);
-    expect(compiled).toHaveLength(1);
-    expect(compiled[0]!.startsWith(TS_CODES.ASSIGN_TARGET)).toBe(true);
+    expect(compileModuleJs(result.module).fns.f!()).toEqual([4, 3]);
   });
 });

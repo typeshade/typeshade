@@ -18,7 +18,8 @@ import {
 import { peekingReads } from '../abstract-const.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import type { Expr } from '../../../core/ir/nodes.js';
-import type { ShaderType } from '../../../core/ir/types.js';
+import { f64T, isF64, type ShaderType } from '../../../core/ir/types.js';
+import { retargetLit } from '../numeric.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
 import { arrayTypeOfArguments } from '../type-map.js';
@@ -122,6 +123,9 @@ function inferredArray(
     const lowered = scope.lower.expression(arg, sourceFile, scope, diagnostics);
     if (!lowered) return undefined;
     args.push(lowered);
+  }
+  if (args.some((a) => isF64(a.type))) {
+    for (const [i, arg] of args.entries()) args[i] = retargetLit(arg, elements[i]!, f64T);
   }
   const elem = args[0]!.type;
   const odd = args.findIndex((a) => typeKey(a.type) !== typeKey(elem));

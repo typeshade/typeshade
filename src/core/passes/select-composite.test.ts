@@ -71,7 +71,7 @@ describe('a scalar conditional with a costly arm is an if, and a cheap one keeps
     expect(seven.wgsl).toContain('select(0.0, ');
   });
 
-  it('a conditional inside a loop body hoists inside the body, and a nested one hoists deepest first', () => {
+  it('a conditional inside a loop body hoists inside the body, and a nested one inside the arm that holds it', () => {
     // Sixteen trips, more than the eight O2 unrolls, so the loop body stays.
     const r = compiled(
       `export function inLoop(x: f32, k: array<f32, 16>): f32 { let s = 0.; for (let i = 0; i < 16; i++) { s += x > k[i] ? heavy(k[i]) : 1.; } return s; }
@@ -82,8 +82,9 @@ export function nested(x: f32): f32 { return x > 0.5 ? (x > 0.7 ? heavy(x) : 0.)
     expect(loop).toBeGreaterThan(0);
     expect(wgsl.indexOf('var _sel0: f32;')).toBeGreaterThan(loop);
     expect(wgsl).toContain('_sel0 = heavy(k[i]);');
-    // The inner conditional's slot is assigned before the outer reads it.
-    expect(wgsl.indexOf('_sel1 = heavy(x);')).toBeLessThan(wgsl.indexOf('_sel2 = _sel1;'));
+    expect(wgsl).toMatch(
+      /if \(\(x > 0\.5\)\) \{\n\s+if \(\(x > 0\.7\)\) \{\n\s+_sel1 = heavy\(x\);\n\s+\} else \{\n\s+_sel1 = 0\.0;\n\s+\}\n\s+\} else \{\n\s+_sel1 = heavy\(\(-x\)\);/,
+    );
   });
 
   it('an arm that holds a derivative, or a call of a function that reaches one, keeps select', () => {

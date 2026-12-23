@@ -6,6 +6,7 @@
 
 import type { LintRule } from '../engine.js';
 import { dupStruct } from './dup-struct.js';
+import { hostSymbolNames } from './host-symbol-names.js';
 import { dupFunc } from './dup-func.js';
 import { bindingCollision } from './binding-collision.js';
 import { allPathsReturn } from './all-paths-return.js';
@@ -36,6 +37,7 @@ import { interstageIo } from './interstage-io.js';
 /** The registered ruleset. Order is the diagnostic order (module checks, then per-fn in
  *  declaration order). Append new rules here. */
 export const RULES: readonly LintRule[] = [
+  hostSymbolNames,
   dupStruct,
   dupFunc,
   bindingCollision,
@@ -104,6 +106,7 @@ export {
  *  emit-time gate never false-flags a legitimately early-returning kernel. */
 export const CORE_RULES: readonly LintRule[] = [
   dupStruct,
+  hostSymbolNames,
   dupFunc,
   bindingCollision,
   allPathsReturn,

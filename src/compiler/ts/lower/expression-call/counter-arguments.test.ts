@@ -54,6 +54,25 @@ describe('a loop counter as an argument of a builtin or a constructor (change 02
     expect(wgsl).not.toContain('f32(i)');
   });
 
+  it.each([
+    ['d = max(d, @);'],
+    ['d = clamp(@, d, d + 1.);'],
+    ['d = mix(d, d, @);'],
+    ['d = Math.pow(d, @) + Math.hypot(d, @);'],
+    ['d = fma(d, @, d);'],
+    ['e = mix(e, e, @);'],
+    ['e = refract(e, e, @);'],
+    ['e = vec2f64(@, d);'],
+  ])('reads %s with f64(i) beside doubles', (body) => {
+    const wgsl = (counter: string): string =>
+      wgslOf(
+        `let d = f64(p.x); let e = vec2f64(d); ${body.replaceAll('@', counter)}
+         s += f32(d) + f32(e.x);`,
+      );
+    expect(wgsl('i')).toBe(wgsl('f64(i)'));
+    expect(wgsl('i')).toContain('f32(i)');
+  });
+
   it('reads it as f64(i) in a vector of f64', () => {
     expect(wgslOf('s += f32(vec2f64(i, i - 1).x);')).toContain('vec2<f32>(f32(i), 0.0)');
   });

@@ -41,6 +41,7 @@ export interface Region {
 export interface ModuleFacts {
   readonly m: ModuleDecl;
   readonly byName: ReadonlyMap<string, FuncDecl>;
+  readonly hosts: ReadonlySet<string>;
   readonly memory: ReadonlySet<string>;
   readonly written: ReadonlySet<string>;
   readonly pure: Map<string, DerivativeRewriteReason | null>;

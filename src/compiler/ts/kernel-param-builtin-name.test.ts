@@ -45,8 +45,8 @@ describe('a kernel array parameter named like a GLSL builtin function (#2052)', 
         const { wgsl, loop } = kernelOf(readsKernel(name), fuse);
         const read = loop.reads[0]!;
         expect(read).toMatchObject({ param: name, name, glsl: `${name}_` });
-        expect(declares(loop.glsl, 'sampler2D', `${name}_`)).toBe(true);
-        expect(declares(loop.glsl, 'sampler2D', name)).toBe(false);
+        expect(declares(loop.glsl, 'highp sampler2D', `${name}_`)).toBe(true);
+        expect(declares(loop.glsl, 'highp sampler2D', name)).toBe(false);
         expect(loop.glsl).toContain('sqrt(_c');
         expect(wgsl.includes(`${name}_: array<f32>;`)).toBe(WGSL_PREDECLARED.has(name));
       });
@@ -89,7 +89,7 @@ describe('a kernel array parameter named like another name of the module', () =>
     it(`${what}: the sampler and the binding take their own spelling`, () => {
       const { loop } = kernelOf(readsKernel(name, extra), false);
       expect(loop.reads[0]!.glsl).toBe(`${name}_`);
-      expect(declares(loop.glsl, 'sampler2D', `${name}_`)).toBe(true);
+      expect(declares(loop.glsl, 'highp sampler2D', `${name}_`)).toBe(true);
     });
   }
 });
@@ -99,8 +99,8 @@ describe('a kernel array parameter named like a name the writer declares', () =>
     it(`${name}: the sampler is respelled`, () => {
       const { loop } = kernelOf(readsKernel(name), false);
       expect(loop.reads[0]!.glsl).not.toBe(name);
-      expect(declares(loop.glsl, 'sampler2D', loop.reads[0]!.glsl)).toBe(true);
-      expect(declares(loop.glsl, 'sampler2D', name)).toBe(false);
+      expect(declares(loop.glsl, 'highp sampler2D', loop.reads[0]!.glsl)).toBe(true);
+      expect(declares(loop.glsl, 'highp sampler2D', name)).toBe(false);
     });
   }
 });
@@ -114,7 +114,7 @@ ${decl}
   it('a storage binding is respelled on both targets', () => {
     const { result } = bothTake(HEADER + entry('declare const sqrt: storage<f32[]>;'));
     expect(result.wgsl).toContain('sqrt_');
-    expect(declares(result.glsl!.fragment, 'sampler2D', 'sqrt_')).toBe(true);
+    expect(declares(result.glsl!.fragment, 'highp sampler2D', 'sqrt_')).toBe(true);
     expect(result.glsl!.fragment).toContain('= sqrt(_c');
     const described = reflect(result.module).bindGroups[0]!.entries[0]!;
     expect(described).toMatchObject({ name: 'sqrt', emitted: 'sqrt_', emittedGlsl: 'sqrt_' });

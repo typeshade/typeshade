@@ -8,6 +8,7 @@ import { lowerSubgroupsToOneLane } from '../../passes/subgroups-one-lane.js';
 import { sanitizeReservedIdents } from '../glsl-sanitize.js';
 import { renamePredeclaredFunctions } from '../../passes/rename-predeclared.js';
 import { spellModule } from '../../passes/spell-names.js';
+import { sealHostSymbols } from '../../passes/host-lowering.js';
 import { inheritSpellings, spellingsOf } from '../../spelling-plan.js';
 import { hoistDiscardingCtorArgs } from '../glsl-legalize.js';
 import { lowerSwitchContinues } from '../glsl-switch-continue.js';
@@ -39,7 +40,7 @@ export function lowerForGlsl(
   ownsPrecision = true,
 ): ModuleDecl {
   const plan = spellingsOf(authored);
-  let m = lowerSubgroupsToOneLane(authored);
+  let m = lowerSubgroupsToOneLane(sealHostSymbols(authored, 'glsl'));
   m = freeModuleObjectNames(renamePredeclaredFunctions(m, 'glsl'), plan);
   const hasStorage = m.bindings.some((b) => b.space === 'storage');
   const hasComputeEntry = m.funcs.some(

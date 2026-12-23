@@ -114,6 +114,13 @@ export const glslCannotSpell = (name: string): boolean =>
   name.includes('__') ||
   GLSL_RESERVED_PREFIXES.some((prefix) => name.startsWith(prefix));
 
+export function unspellable(target: 'wgsl' | 'glsl', name: string): boolean {
+  if (target === 'wgsl') {
+    return WGSL_RESERVED.has(name) || name.includes('$') || name.startsWith('__') || name === '_';
+  }
+  return glslCannotSpell(name);
+}
+
 // ═══ The two per-target sets: what a DECLARED FUNCTION may not be named (change 0029) ═══
 //
 // A function the file declares wins over a builtin of its name (Rule 9.5), so a module can hold

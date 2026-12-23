@@ -28,15 +28,16 @@
 // WebGPU call wrote nothing fails, since it would match any tier.
 //
 // THE RENDER CASE (issue #392, Rule 11.11). The leg's program tier dispatches each compute entry
-// through `typeshade/runtime`; the render case makes it draw. Three small programs
+// through `typeshade/runtime`; the render case makes it draw. Small programs
 // (`scripts/render-case.ts`) are drawn the way a host draws them: a sky under `compare: 'always'`
 // and `write: false`; indexed draws (a `Uint16Array`, a `Uint32Array`, the host's own `GPUBuffer`
 // for vertices and for indices, three indices the runtime pads) under `compare: 'greater'` over a
-// depth cleared to 0; a second pass that loads colour and depth; and a mesh whose vertices the
-// shader pulls from a storage buffer. Colour and depth are read back and held to a picture
+// depth cleared to 0; a second pass that loads colour and depth; a mesh whose vertices the
+// shader pulls from a storage buffer; bindings in two groups; and a mesh pulled from a table whose
+// rows hold doubles, an `f32` and a `u32`. Colour and depth are read back and held to a picture
 // computed in plain JavaScript. Its instrument is the same frames drawn with `compare: 'less'`,
 // which must differ from that picture. `scripts/render-case.test.ts` holds the picture and the
-// comparison, and both halves' reading of the three programs, without a device.
+// comparison, and both halves' reading of the programs, without a device.
 //
 // THE PASSES LEG (change 0026). An example drawn in several passes has a program per pass, and
 // each is a job of the sweep above under `<example>.<pass>`. After the sweep, the page draws
@@ -641,6 +642,17 @@ declare const __bias: uniform<f32>;
 declare const out: storage<array<f32>, "read_write">;
 @compute([8, 1, 1]) export function cs(gid: builtin<"global_invocation_id">): void {
   out[gid.x] = f32(gid.x) * _scale + __bias;
+}
+`,
+  },
+  {
+    id: 'pass-program/workgroup size that names a respelled constant and override',
+    source: `"use typeshade";
+const as: u32 = 8;
+const active: override<u32> = 4;
+declare const out: storage<array<f32>, "read_write">;
+@compute([as, active]) export function cs(gid: builtin<"global_invocation_id">): void {
+  out[gid.x] = f32(gid.x);
 }
 `,
   },
