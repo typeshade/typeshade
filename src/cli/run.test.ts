@@ -39,6 +39,7 @@ function memoryHost(files: Record<string, string>, cwd = '/p') {
     readFile: (path) => files[path],
     writeFile: (path, text) => void (files[path] = text),
     isSymbolicLink: () => false,
+    realPath: (path) => path,
     kind(path) {
       if (files[path] !== undefined) return 'file';
       return Object.keys(files).some((f) => f.startsWith(`${path}/`)) ? 'directory' : undefined;

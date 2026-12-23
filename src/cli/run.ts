@@ -6,7 +6,7 @@
 // the library has never needed and the command should not be the reason it starts to.
 
 import { checkDocuments, type CheckDocument } from '../language-service/check.js';
-import { CHECK_FORMATS, formatCheckReport, type CheckFormat } from './format.js';
+import { formatCheckReport } from './format.js';
 import { resolvePath, relativeTo } from './paths.js';
 import { inheritedRules, isIgnored, parseIgnoreFile, type IgnoreRule } from './ignore.js';
 import { initializeProject } from './init.js';
@@ -18,6 +18,7 @@ import {
   hostViewPath,
   isShaderModulePath,
 } from '../compiler/ts/host-face.js';
+import { parseArgs } from './parse-args.js';
 
 /** What the command needs from its host. Paths are absolute, joined with `/`. */
 export interface CliHost {
@@ -29,6 +30,8 @@ export interface CliHost {
   /** `'file'`, `'directory'`, or `undefined` when nothing is at `path`. */
   kind(path: string): 'file' | 'directory' | undefined;
   isSymbolicLink(path: string): boolean;
+  realPath(path: string): string | undefined;
+  readonly home?: string | undefined;
   /** The names directly inside the directory at `path`. */
   list(path: string): readonly string[];
   stdout(text: string): void;
@@ -48,7 +51,7 @@ const SHADE_SUFFIX = '.shade.ts';
 
 export const USAGE = `Usage: typeshade check [options] [paths...]
        typeshade sync [--check] [--allow-empty] [paths...]
-       typeshade init [--project <host-tsconfig.json>] [directory]
+       typeshade init [--project <host-tsconfig.json>] [--agents | --no-agents] [directory]
        typeshade migrate [--check] [paths...]
 
 Checks "use typeshade" files the way the editor does, and runs the WGSL and GLSL
@@ -80,11 +83,15 @@ fails when a file would
 change.
 
 init configures a Vite project explicitly, preserves unrelated settings and comments,
-and refuses conflicts before writing. Repeating it makes no changes.
+and refuses conflicts before writing. Repeating it makes no changes. The first set-up
+also writes a marked section for coding agents in AGENTS.md; a later run renews the
+section that is there. It never edits a CLAUDE.md.
 
 Options:
   --allow-empty               check/sync: succeed when no shader file exists yet
   --project <path>            init: select the host tsconfig within the project
+  --agents                    init: add the AGENTS.md section to a set-up project
+  --no-agents                 init: leave AGENTS.md as it is
   --check                     sync: check the views instead of writing them
                               migrate: report the files instead of rewriting them
   --format <text|short|json>  text (default): each diagnostic with its source line
@@ -123,83 +130,6 @@ function walk(
   }
 }
 
-interface ParsedArgs {
-  readonly command?: string | undefined;
-  readonly paths: readonly string[];
-  readonly format: CheckFormat;
-  readonly deprecations: boolean;
-  readonly check: boolean;
-  readonly allowEmpty: boolean;
-  readonly project?: string | undefined;
-  readonly help: boolean;
-  readonly version: boolean;
-  readonly error?: string;
-}
-
-function parseArgs(argv: readonly string[]): ParsedArgs {
-  let command: string | undefined;
-  const paths: string[] = [];
-  let format: CheckFormat = 'text';
-  let deprecations = false;
-  let check = false;
-  let allowEmpty = false;
-  let project: string | undefined;
-  let help = false;
-  let version = false;
-  for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i]!;
-    if (arg === '-h' || arg === '--help') help = true;
-    else if (arg === '-v' || arg === '--version') version = true;
-    else if (arg === '--deprecations') deprecations = true;
-    else if (arg === '--check') check = true;
-    else if (arg === '--allow-empty') allowEmpty = true;
-    else if (arg === '--project' || arg.startsWith('--project=')) {
-      project = arg === '--project' ? argv[++i] : arg.slice('--project='.length);
-      if (!project)
-        return {
-          paths,
-          format,
-          deprecations,
-          check,
-          allowEmpty,
-          help,
-          version,
-          error: '--project needs a host tsconfig path.',
-        };
-    } else if (arg === '--format' || arg.startsWith('--format=')) {
-      const value = arg === '--format' ? argv[++i] : arg.slice('--format='.length);
-      if (!(CHECK_FORMATS as readonly string[]).includes(value ?? '')) {
-        return {
-          paths,
-          format,
-          deprecations,
-          check,
-          allowEmpty,
-          project,
-          help,
-          version,
-          error: `--format takes one of ${CHECK_FORMATS.join(', ')}; got ${value === undefined ? 'nothing' : JSON.stringify(value)}.`,
-        };
-      }
-      format = value as CheckFormat;
-    } else if (arg.startsWith('-')) {
-      return {
-        paths,
-        format,
-        deprecations,
-        check,
-        allowEmpty,
-        project,
-        help,
-        version,
-        error: `Unknown option ${arg}.`,
-      };
-    } else if (command === undefined) command = arg;
-    else paths.push(arg);
-  }
-  return { command, paths, format, deprecations, check, allowEmpty, project, help, version };
-}
-
 /**
  * Runs the command line `argv` (the arguments after the program name) against `host` and
  * returns the exit status: 0 when no error diagnostic was found, 1 when one was, and 2 when
@@ -228,15 +158,19 @@ export function runCli(argv: readonly string[], host: CliHost, info: CliInfo): n
       args.format !== 'text'
     ) {
       host.stderr(
-        'typeshade init: use one project directory and optional --project <host-tsconfig.json>.\n',
+        'typeshade init: use one project directory and optional --project <host-tsconfig.json>, --agents or --no-agents.\n',
       );
       return 2;
     }
     const root = resolvePath(host.cwd, args.paths[0] ?? '.');
-    return initializeProject(root, host, info.version, args.project);
+    return initializeProject(root, host, info.version, args.project, args.agents);
   }
   if (args.project !== undefined) {
     host.stderr('typeshade: --project belongs to typeshade init.\n');
+    return 2;
+  }
+  if (args.agents !== undefined) {
+    host.stderr('typeshade: --agents and --no-agents belong to typeshade init.\n');
     return 2;
   }
   if (args.command !== 'check' && args.command !== 'sync' && args.command !== 'migrate') {
