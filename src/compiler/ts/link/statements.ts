@@ -15,6 +15,7 @@ import {
   isDecorator,
   isEnumDeclaration,
   isFunctionDeclaration,
+  isFunctionExpression,
   isIdentifier,
   isInterfaceDeclaration,
   isModuleDeclaration,
@@ -53,6 +54,7 @@ export function declaresLocalName(id: Identifier, respelled: ReadonlySet<string>
   if (
     isClassDeclaration(parent) ||
     isModuleDeclaration(parent) ||
+    isFunctionExpression(parent) ||
     isTypeParameterDeclaration(parent)
   )
     return parent.name === id && respelled.has(id.text);

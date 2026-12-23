@@ -153,6 +153,26 @@ describe('a name inside a top-level const of a library is no name of the file (#
   });
 });
 
+describe('the own name of a function expression never hides an import whose emitted name is the same', () => {
+  const F = 'function q(n: i32): i32 { return n + z; }';
+  it.each([
+    ['of the file', `const p = ${F};\nexport function g(x: i32): i32 { return p(x); }`],
+    ['of a function', `export function g(x: i32): i32 { const p = ${F}; return p(x); }`],
+    [
+      'written as an argument',
+      `function ap(f: (n: i32) => i32, n: i32): i32 { return f(n); }\nexport function g(x: i32): i32 { return ap(${F}, x); }`,
+    ],
+  ])('%s', (_name, body) => {
+    linked(
+      {
+        [OTHER]: `${D}export const q: i32 = 1000;\n`,
+        [MAIN]: `${D}import { q as z } from './other.shade';\n${body}\n`,
+      },
+      1004,
+    );
+  });
+});
+
 describe('a nested name never hides an import whose emitted name is the same', () => {
   const NAMESPACE =
     'namespace N { export const q: i32 = 3; export function f(n: i32): i32 { return q + z + n; } }\n';
