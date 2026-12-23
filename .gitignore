@@ -10,7 +10,7 @@ __pycache__/
 !.claude/skills/
 !.claude/.doorstop.skip-all
 .codebase-memory/
-# Host views `tshc sync` and the Vite plugin write beside a shader module (surface §64).
+# Host views `typeshade sync` and the Vite plugin write beside a shader module (surface §64).
 *.shade.typeshade.ts
 .omc/
 # The tests of src/vite*.test.ts and src/bundle-*.test.ts write their modules here.

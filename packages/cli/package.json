@@ -1,0 +1,42 @@
+{
+  "name": "@typeshade/cli",
+  "version": "0.1.0",
+  "description": "The typeshade command: check, sync, init and migrate \"use typeshade\" files with the project's compiler.",
+  "keywords": [
+    "typeshade",
+    "cli",
+    "shader",
+    "wgsl",
+    "glsl"
+  ],
+  "license": "Apache-2.0",
+  "author": "Seungup Noh <seungup.noh@gmail.com>",
+  "homepage": "https://typeshade.dev",
+  "bugs": {
+    "url": "https://github.com/typeshade/typeshade/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/typeshade/typeshade.git",
+    "directory": "packages/cli"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "bin": {
+    "typeshade": "src/bin.js"
+  },
+  "files": [
+    "src/bin.js",
+    "README.md",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "peerDependencies": {
+    "typeshade": "0.1.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

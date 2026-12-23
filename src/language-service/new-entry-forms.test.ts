@@ -89,9 +89,9 @@ describe('the editor reads a refused stage call as the constant it is (change 01
 
   it('reports the refusal of each call, as compile() does, and nothing else', () => {
     const refusals = [
-      'TS8028 a stage is an attribute on the function declaration: write "@vertex export function vs(…)", or run "tshc migrate" (change 0130)',
-      'TS8028 a stage is an attribute on the function declaration: write "@fragment export function fs(…)", or run "tshc migrate" (change 0130)',
-      'TS8028 a kernel\'s size is an attribute on the function declaration: write "@workgroup_size([64]) export function scale(…)", or run "tshc migrate" (change 0130)',
+      'TS8028 a stage is an attribute on the function declaration: write "@vertex export function vs(…)", or run "typeshade migrate" (change 0130)',
+      'TS8028 a stage is an attribute on the function declaration: write "@fragment export function fs(…)", or run "typeshade migrate" (change 0130)',
+      'TS8028 a kernel\'s size is an attribute on the function declaration: write "@workgroup_size([64]) export function scale(…)", or run "typeshade migrate" (change 0130)',
     ];
     expect(
       called()
