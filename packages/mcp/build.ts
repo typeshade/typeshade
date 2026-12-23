@@ -11,9 +11,8 @@ const versionOf = (path: string): string =>
 
 function commit(): string {
   try {
-    return execFileSync('git', ['-C', ROOT, 'rev-parse', '--short', 'HEAD'], {
-      encoding: 'utf8',
-    }).trim();
+    const full = execFileSync('git', ['-C', ROOT, 'rev-parse', 'HEAD'], { encoding: 'utf8' });
+    return full.slice(0, 9);
   } catch {
     return 'unknown commit';
   }

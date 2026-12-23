@@ -6,10 +6,13 @@ interface ToolResult {
   isError?: boolean;
 }
 
-export async function answer(ready: Promise<void>, run: () => string): Promise<ToolResult> {
+export async function answer(
+  ready: Promise<void>,
+  run: () => string | Promise<string>,
+): Promise<ToolResult> {
   await ready;
   try {
-    return { content: [{ type: 'text', text: run() }] };
+    return { content: [{ type: 'text', text: await run() }] };
   } catch (error) {
     const text =
       error instanceof ToolError
