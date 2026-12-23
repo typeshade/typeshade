@@ -26,6 +26,7 @@ import { compileModule } from '../src/core/oracle.js';
 import { lowerKernel, type KernelPlan } from '../src/core/passes/kernel-lower.js';
 import { proveKernels } from '../src/core/passes/parallel-loop.js';
 import { generateKernelModule, mulberry32 } from '../src/core/testing/random-ir.js';
+import { KERNEL_CLOSURES, kernelClosureModule } from './kernel-closure-cases.js';
 import { copy, scheduleKernelPlan } from '../src/core/testing/kernel-plan.js';
 import { readFileSync } from 'node:fs';
 import { CORPUS_FILES } from '../examples/_example-file.js';
@@ -395,6 +396,10 @@ export async function glKernelArm(page: Page): Promise<number> {
     );
   const mapNames = [...MAPS.matchAll(/^export function (\w+)/gm)].map((x) => x[1]!);
   const mapsRun = mapNames.filter((fn) => calls(`maps/${fn}`, maps.module, fn, new Set()));
+  const closures = kernelClosureModule();
+  for (const fn of KERNEL_CLOSURES)
+    if (!calls(`closures/${fn}`, closures, fn, new Set()))
+      fail(`the WebGL2 tier refused the closure kernel ${fn}, which it must run`);
   for (const file of CORPUS_FILES) {
     const r = compile(readFileSync(join('examples', file), 'utf8'), { fileName: file });
     if (r.diagnostics.some((d) => d.category === 'error')) continue;

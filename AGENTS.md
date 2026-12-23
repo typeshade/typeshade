@@ -135,6 +135,12 @@ Each directory below has its own `AGENTS.md`. Read the nearest one before you ch
   Question 4). A successful build records its source revision
   and emitted-tree fingerprint for packaging (`scripts/build-info.ts`, change 0083). Forced
   emission prevents modified incremental output from acquiring a clean source revision.
+- Type check: `bun check -p tsconfig.tests.json` (the source with its tests, examples and scripts; CI
+  runs it too) and `bun check -p tsconfig.json` (the source without its tests, with the stricter
+  options). It reports the errors of `tsc`, writes no file and needs no build. Use it, not
+  `bunx tsc --noEmit`.
+  `tsc` stays where it does what `bun check` cannot: `bun run build` writes `dist` and the `.d.ts`
+  with it, and `scripts/consumer-gate.ts --tsc` takes the `tsc` of another TypeScript version.
 - `bun run lint` (`bun lint`) and `bun run format:check` (`bun fmt`, then the shader-source `;`).
 - `bun run test`: the full `bun test` suite over `src/**`, `scripts/**` and `examples/**`. Bun keeps no
   record of the modules that a run loaded, and CI caches none. The affected-test selector reads the
@@ -209,7 +215,13 @@ Each directory below has its own `AGENTS.md`. Read the nearest one before you ch
   cast's type, every accepted mutant of the examples, which Tint and WebGL2 must accept unless
   `scripts/mutant-arm-known.ts` lists it (the mutant arm, Rule 13.3), and the
   conformance suite of the render hardware interface on its WebGPU and WebGL2 backends (change
-  0120). Needs Chromium once: `./node_modules/.bin/playwright install --only-shell chromium`.
+  0120), and draws into a WebGL2 context that the host made (`scripts/host-canvas-arm.ts`), with
+  the default attributes and with `antialias: false`: the call layer, the program runtime and
+  `createDevice({ device })` give the same pixels, no GL error and the same GL state after the draw.
+  It also holds what the runtime gives at a limit and after a loss (`scripts/host-limits-arm.ts`): a
+  call-layer draw and `createComputeRunner` on a WebGL2 context that is lost and restored
+  (`WEBGL_lose_context`), and sizes at `MAX_TEXTURE_SIZE` and `maxComputeWorkgroupsPerDimension`
+  and one past them. Needs Chromium once: `./node_modules/.bin/playwright install --only-shell chromium`.
 - MNIST WebGL2 validation CI (`.github/workflows/mnist-webgl2-validation.yml`):
   after building and installing Playwright Chromium, run
   `node --experimental-strip-types journeys/mnist/test-webgl2.mjs --stagesOnly`;

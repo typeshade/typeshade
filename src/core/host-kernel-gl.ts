@@ -13,9 +13,11 @@
 import { automaticFp64Flavor } from './device-info.js';
 import { packed, type EntryBinding, type Layout } from './host-entry.js';
 import { GL_DISPATCH, GL_START } from './gl-host-uniforms.js';
+import { LOST } from './gl-lost-context.js';
 import { splitF64 } from './fp64/df64-lib/split.js';
 import { bindGuard } from './gl-compute/fp64-guard.js';
 import { kernelState } from './gl-default-state.js';
+import { dataTextureSize, type DataTextureSize } from './gl-texture-size.js';
 import { glslOf, loadGlsl, type GlText } from './gl-source.js';
 import type {
   WebGL2RenderingContext,
@@ -51,9 +53,6 @@ export interface KernelGlLoop {
   }[];
 }
 
-/** The widest texture WebGL2 guarantees: a data texture or the target wraps into rows here. */
-const MAX_W = 2048;
-
 const FULLSCREEN_VS = `#version 300 es
 void main() {
   vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
@@ -68,7 +67,7 @@ export function programOf(gl: WebGL2RenderingContext, loop: KernelGlLoop): WebGL
   let own = programs.get(gl);
   if (own === undefined) programs.set(gl, (own = new WeakMap()));
   const cached = own.get(loop);
-  if (cached !== undefined) return cached;
+  if (cached !== undefined && gl.isProgram(cached)) return cached;
   const shader = (type: number, src: string): WebGLShader => {
     const s = gl.createShader(type)!;
     gl.shaderSource(s, src);
@@ -91,6 +90,7 @@ export async function compileLoops(
   gl: WebGL2RenderingContext,
   loops: readonly KernelGlLoop[],
 ): Promise<void> {
+  if (gl.isContextLost?.() === true) throw new TypeError(LOST);
   const emulates = loops.some((l) => l.guard === true);
   if (emulates && automaticFp64Flavor('webgl2', gl) !== 'float')
     throw new Error(
@@ -104,9 +104,8 @@ export async function compileLoops(
 function dataTexture(
   gl: WebGL2RenderingContext,
   lanes: Float32Array | Int32Array | Uint32Array,
+  { w, h }: DataTextureSize,
 ): WebGLTexture {
-  const w = Math.min(Math.max(1, lanes.length), MAX_W);
-  const h = Math.max(1, Math.ceil(lanes.length / w));
   const [internal, format, type, Ctor] =
     lanes instanceof Float32Array
       ? [gl.R32F, gl.RED, gl.FLOAT, Float32Array]
@@ -172,14 +171,19 @@ export function onWebgl2(
   n: number,
 ): void {
   if (n === 0) return;
+  const { w, h } = dataTextureSize(gl, n, `The output "${loop.out}"`);
+  const reads = loop.reads.map((r) => {
+    const lanes = lanesOf(r.param, r.layout, arrays.get(r.param));
+    return { r, lanes, size: dataTextureSize(gl, lanes.length, `The array "${r.param}"`) };
+  });
   kernelState(gl, loop.reads.length + (loop.guard === true ? 2 : 1));
   gl.bindVertexArray(null);
   const program = programOf(gl, loop);
   gl.useProgram(program);
   const textures: WebGLTexture[] = [];
-  loop.reads.forEach((r, unit) => {
+  reads.forEach(({ r, lanes, size }, unit) => {
     gl.activeTexture(gl.TEXTURE0 + unit);
-    textures.push(dataTexture(gl, lanesOf(r.param, r.layout, arrays.get(r.param))));
+    textures.push(dataTexture(gl, lanes, size));
     const at = gl.getUniformLocation(program, r.glsl);
     if (at !== null) gl.uniform1i(at, unit);
   });
@@ -198,8 +202,6 @@ export function onWebgl2(
     bindGuard(gl, program, loop.reads.length + 1, guard);
   }
   // The target: one texel per iteration, holding what the array holds there.
-  const w = Math.min(n, MAX_W);
-  const h = Math.ceil(n / w);
   const out = arrays.get(loop.out) as Float32Array | Int32Array | Uint32Array;
   const bits = new Uint32Array(out.buffer, out.byteOffset, out.length);
   const grid = new Uint32Array(w * h);

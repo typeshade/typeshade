@@ -166,3 +166,52 @@ describe('a kernel loop that computes with doubles on WebGL2', () => {
     expect(apple.linked()).toBe(1);
   });
 });
+
+describe('a kernel loop on WebGL2 at a limit and after a restore (#2718)', () => {
+  it('compiles the program again where the context no longer has it', async () => {
+    const loop = loopOf(FRAGMENT);
+    let gone = false;
+    const { gl, calls } = recordingGl({ isProgram: () => !gone });
+    const first = programOf(gl, loop);
+    expect(programOf(gl, loop)).toBe(first);
+    gone = true;
+    expect(programOf(gl, loop)).not.toBe(first);
+    expect(calls.filter(([name]) => name === 'linkProgram')).toHaveLength(2);
+  });
+
+  it('refuses an output and an array that no texture holds, before it makes one', () => {
+    const { gl, calls } = recordingGl({ getParameter: () => 2048 });
+    const most = 2048 * 2048;
+    const out = new Float32Array(most + 1);
+    const run = (n: number, xs: Float32Array): void =>
+      onWebgl2(
+        gl,
+        {
+          ...loopOf(FRAGMENT),
+          reads: [
+            {
+              param: 'xs',
+              name: 'xs',
+              glsl: 'xs',
+              layout: { k: 'a', n: null, stride: 4, e: { k: 's', t: 'f32' } } as never,
+            },
+          ],
+        },
+        new Map([
+          ['out', out],
+          ['xs', xs],
+        ]),
+        new Map(),
+        0,
+        1,
+        n,
+      );
+    expect(() => run(most + 1, new Float32Array(1))).toThrow(
+      'The output "out" holds 4194305 elements of 4 bytes, and a data texture of this WebGL2 context holds at most 4194304 (MAX_TEXTURE_SIZE is 2048).',
+    );
+    expect(() => run(1, out)).toThrow('The array "xs" holds 4194305 elements of 4 bytes');
+    expect(calls.filter(([name]) => name === 'createTexture')).toEqual([]);
+    run(1, out.subarray(1));
+    expect(calls.filter(([name]) => name === 'createTexture')).toHaveLength(2);
+  });
+});
