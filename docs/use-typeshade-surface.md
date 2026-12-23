@@ -12988,8 +12988,9 @@ array or the element is `TS8099`.
 
 **A second name.** An object that has two names is one object, as in JavaScript. The compiler
 never compiles a program to a copy that JavaScript would not make. Six rules keep that
-(change 0142, Amendments A3 and A4; Rule 8.8). Rules 1 to 5 read one function. Rule 6 reads the
-whole program. A refusal is `TS8099`, not supported yet, unless a rule names another code. The
+(change 0142, Amendments A3 and A4; Rule 8.8). Rules 1 to 5 read one function, and rule 4 reads
+the functions that it calls too where the object is a module variable. Rule 6 reads the whole
+program. A refusal is `TS8099`, not supported yet, unless a rule names another code. The
 snippets below use these types:
 
 ```ts
@@ -13088,7 +13089,11 @@ export function f(): f32 {
    `let`, and a `const` where the function writes an object after the declaration, is `TS8099`:
    `"c" would name an object that "pick(a, b)" gives back, which may already have a name, and the
    function writes an object after that`. A call that is read directly, `pick(a, b).x`, is no
-   declaration and no refusal.
+   declaration and no refusal. A function that the body calls after the declaration counts too
+   where the object is a module variable: `const p = current(); step(); return p[0];`, where
+   `current` returns the module array `ga` and `step` writes it, is `TS8099`, and the sentence
+   names the form that works, `const p = ga`. A read of `p` that no such write comes before is
+   taken.
 
 ```ts
 // accepted: rule 4. The function writes no object after the declaration.
@@ -13258,8 +13263,9 @@ every target reads the write through the reference.
 names. Stage 1 refuses it where a target could disagree. One call must not take two arguments
 whose places share a root, the local, module variable or binding they are reached through, when
 the callee writes either. It must not take a module variable or a binding that the callee also
-reads or writes by its name, when either side is written. A method's object and a variable a
-local function writes count. Each is `TS8074`, which names the variable and says "not supported
+reads or writes by its name, when either side is written. Where the callee only reads its
+parameter, that is refused when a read of the parameter comes after the write of the variable. A
+method's object and a variable a local function writes count. Each is `TS8074`, which names the variable and says "not supported
 yet (change 0142, stage 2)":
 
 ```ts

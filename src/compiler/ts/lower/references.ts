@@ -44,6 +44,7 @@ import { isWholeCell } from '../function-values/cells/index-arguments.js';
 import { TS_CODES } from '../codes.js';
 import { fileFunction } from '../object-reference/places.js';
 import { referenceOf } from '../object-reference/written.js';
+import { checkModuleCopies } from './module-copies/report.js';
 import { checkPlaceWritable } from './statement/writable.js';
 import { placedReadOf } from '../written-context.js';
 import { writeSentence } from '../link/plain/sentences.js';
@@ -249,6 +250,7 @@ export function checkReferenceAliases(
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): void {
+  checkModuleCopies(funcs, vars, shownOf, fallbackOf, sourceFile, diagnostics);
   if (!funcs.some((f) => f.params.some((p) => p.mode === 'inout'))) return;
   const module = { funcs, bindings, vars, structs: [], consts: [] } as unknown as ModuleDecl;
   const reads = fnReads(module);
