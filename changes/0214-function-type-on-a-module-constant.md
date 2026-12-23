@@ -170,7 +170,7 @@ Evidence that the implementation owes:
 - Compatibility: each program affected is refused today, so no program changes its meaning.
 - Editor: it reads the same front end. No projection change is expected; this is an inference.
 - Bundle: the browser runtime does not import these files, so no budget should move. `bun run gate:boundary` decides.
-- Duration and cost: unknown.
+- Duration: unknown. Cost: see the approval record below.
 - Risk: P1 turns a refused constant into a function of the module before the types are known. An
   imported file and a namespace collect their functions in the same step, so both need tests.
 
