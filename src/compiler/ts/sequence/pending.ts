@@ -10,6 +10,7 @@ export interface Moved {
   readonly writes: ReadonlySet<string>;
   readonly reads: ReadonlySet<string>;
   referenced: boolean;
+  shared: boolean;
 }
 
 function namesIn(e: Expr, visit: (name: string) => void): void {
@@ -17,6 +18,14 @@ function namesIn(e: Expr, visit: (name: string) => void): void {
     runsFirst(x).forEach(visit);
     if (x.op === 'varref') visit(x.name);
   });
+}
+
+function eachReadOf(s: Stmt, visit: (name: string) => void): void {
+  const read = (e: Expr): void =>
+    eachExpr(e, (x) => {
+      if (x.op === 'varref') visit(x.name);
+    });
+  eachStmtExpr(s, read, (b) => eachReadOf(b, visit));
 }
 
 function namesOfStmt(s: Stmt): Set<string> {
@@ -39,11 +48,27 @@ export function groupMoved(
     const reads = new Set(statements.flatMap((s) => [...namesOfStmt(s)]));
     reads.delete(name);
     const writes = new Set(statements.flatMap((s) => [...stmtWriteNames(s, fn)]));
-    return { name, unit: unitOf(statements[0]!), statements, writes, reads, referenced: false };
+    return {
+      name,
+      unit: unitOf(statements[0]!),
+      statements,
+      writes,
+      reads,
+      referenced: false,
+      shared: false,
+    };
   });
   const used = new Set(owners.flatMap((s) => [...namesOfStmt(s)]));
   for (const m of moved) for (const n of m.reads) used.add(n);
-  for (const m of moved) m.referenced = used.has(m.name);
+  const reads = new Map<string, number>();
+  for (const s of run)
+    eachReadOf(s, (name) => {
+      reads.set(name, (reads.get(name) ?? 0) + 1);
+    });
+  for (const m of moved) {
+    m.referenced = used.has(m.name);
+    m.shared = (reads.get(m.name) ?? 0) > 1;
+  }
   return { moved, owners };
 }
 

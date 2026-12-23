@@ -10,6 +10,7 @@ import {
   isPropertyAccessExpression,
 } from 'typescript/ast/is';
 import { runningFirst } from '../sequence/moved.js';
+import { shareMoves } from '../sequence/shared-moves.js';
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { typeKey, u32T, type ShaderType } from '../../../core/ir/types.js';
 import type { LoweringScope } from '../context.js';
@@ -136,6 +137,7 @@ export function heldMemberCalls(
       : null;
   if (hoisted === undefined) return undefined;
   const calls: Expr[] = [];
+  let standing: readonly Stmt[] | undefined;
   for (const [i, decl] of decls.entries()) {
     if (decl === undefined) return undefined;
     const slots = layout.of.get(names[i]!) ?? [];
@@ -151,6 +153,7 @@ export function heldMemberCalls(
       return cell === undefined ? read : cellRead(cell, read);
     });
     const own: TsCompilerDiagnostic[] = [];
+    const mark = scope.hoistMark();
     const call = lowerUserCall(
       node,
       resultCopyOf(decl, signature.ret, sourceFile) ?? decl,
@@ -175,6 +178,9 @@ export function heldMemberCalls(
       diagnostics.push(...own);
       return undefined;
     }
+    const moved = shareMoves(standing ?? [], scope.takeHoisted(mark), call);
+    scope.keepHoisted(moved);
+    standing ??= moved;
     calls.push(runningFirst(call, hoisted ?? []));
   }
   return calls;

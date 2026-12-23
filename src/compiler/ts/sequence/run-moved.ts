@@ -45,7 +45,7 @@ export function afterItsOperands(e: Expr, out: Stmt[], fn: Fn): Expr {
     fn.runStatement(only, out);
     const last = out.at(-1);
     if (last?.s !== 'let' || last.name !== name) continue;
-    if (!read.has(name) || hasWrite(last.expr, fn)) continue;
+    if (!read.has(name) || operand!.shared || hasWrite(last.expr, fn)) continue;
     if (readsAny(last.expr, writesOfPending(names.slice(i + 1), fn), fn)) continue;
     out.pop();
     inline.set(name, last.expr);

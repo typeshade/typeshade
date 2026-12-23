@@ -120,6 +120,51 @@ ${FRAGMENT}`;
     });
 });
 
+const TWO_PLACES: readonly (readonly [string, string, number])[] = [
+  [
+    'an argument of a chosen function',
+    'const h: F = n > 0 ? dbl : tpl; return h(f(L)) + n * 10;',
+    24,
+  ],
+  ['a literal for a chosen function', 'const h: G = n > 0 ? f : k; return h(L) + n * 10;', 22],
+  ['two arguments', 'const h: F2 = n > 0 ? add : sub; return h(f(L), f(L)) + n * 10;', 46],
+  ['a chosen function that gives nothing', 'const h: V = n > 0 ? up : down; h(f(L)); return n;', 4],
+  [
+    'an index of ??=',
+    'let os: array<f32 | undefined, 2> = [undefined, 3]; os[i32(f(P)) % 2] ??= 4; return os[0] ?? 5;',
+    4,
+  ],
+  ['the callee of a call', 'return pick(f(P))(2);', 12],
+];
+
+describe('a literal whose value is read in two places runs its calls once (Rule 7.9)', () => {
+  for (const [label, body, want] of TWO_PLACES)
+    it(`${label}: the oracle, the generated CPU code, WGSL and GLSL`, () => {
+      const written = body.replaceAll('L', '{ b: g(), a: 5 }').replaceAll('P', '{ b: p(5), a: n }');
+      const source = `"use typeshade";
+interface R { a: f32; b: f32 }
+type F = (z: f32) => f32;
+type F2 = (y: f32, z: f32) => f32;
+type G = (r: R) => f32;
+type V = (z: f32) => void;
+let n: f32 = 1;
+function g(): f32 { n *= 2; return n; }
+function p(z: f32): f32 { return z * 2; }
+function f(r: R): f32 { return r.b; }
+function k(r: R): f32 { return r.a; }
+function dbl(z: f32): f32 { return z * 2; }
+function tpl(z: f32): f32 { return z * 3; }
+function add(y: f32, z: f32): f32 { return y + z; }
+function sub(y: f32, z: f32): f32 { return y - z; }
+function up(z: f32): void { n += z; }
+function down(z: f32): void { n -= z; }
+function pick(z: f32): F { return n > 0 ? (a: f32): f32 => a + z : (a: f32): f32 => a * z; }
+function t(): f32 { n = 1; ${written} }
+${FRAGMENT}`;
+      givesEverywhere(bothTake(source).result.module, want);
+    });
+});
+
 describe('a replaced value whose call only discards (Rule 7.9)', () => {
   it('keeps the call in WGSL and GLSL', () => {
     const { result, compiler, editor } = bothHalves(`"use typeshade";
