@@ -349,14 +349,14 @@ Each directory below has its own `AGENTS.md`. Read the nearest one before you ch
   existing candidates. Without `--base`, `--documents` selects all document candidates. Mixed
   code changes, a dirty worktree or an unresolved base retain the full unit suite because the
   document-only scope cannot be established.
-  A skipped job reports success to the ruleset. A push to `main`, a dispatch and a release run
-  every job, the whole unit suite among them.
+  A skipped job reports success to the ruleset. A run for a push to `main`, a dispatch or a release
+  runs every job of its workflow, the whole unit suite among them.
 - CI's scopes of a pull request, read by the `scope` job (`change scope`) of `ci.yml`:
   - `draft`: a pull request that is a draft (the `draft` output of `scope`). It runs `change scope`
     and no other job, in `ci.yml`, `package-smoke.yml` and `downstream.yml`. Verify the work
     locally. CI runs when the pull request is marked ready for review (`ready_for_review`) and
-    on each push while it is ready. GitHub cannot merge a draft. A push to `main`, a dispatch,
-    a release and the weekly schedule are never drafts and run every job.
+    on each push while it is ready. GitHub cannot merge a draft. A run for a push to `main`, a dispatch,
+    a release or the weekly schedule is never a draft and runs every job of its workflow.
   - `documents`: as the bullet above.
   - `move comments`: a code pull request whose range declares `Move: comments` and passes
     `scripts/move-purity.ts`. It runs `source and policy checks`, the pinned TypeScript unit
@@ -366,7 +366,7 @@ Each directory below has its own `AGENTS.md`. Read the nearest one before you ch
   - `move pure`: the same for a range that declares `Move: pure` and passes the checker, but the
     compile gate and the user journeys run, and the package smoke runs on `ubuntu-latest` with
     Node 24 only. The TypeNN build runs, and the editor build runs when its paths change.
-  - `code`: every other pull request that is ready for review, and every push to `main`, dispatch and release. Every job runs, but for the editor build on a
+  - `code`: every other pull request that is ready for review, and every run for a push to `main`, a dispatch or a release. Every job runs, but for the editor build on a
     pull request that changes none of its paths.
     The `move` output of `scope` is `comments` or `pure` only when the job's own run of
     `bun run move:check --base "origin/$BASE" --require --title "$PR_TITLE" --json` exits 0 and
@@ -377,10 +377,12 @@ Each directory below has its own `AGENTS.md`. Read the nearest one before you ch
     `Move:` commit line or title. A pull request runs its own copy of the workflow, the action and the
     checker, so a range could lie to skip gates. For a merge under decision D5 the orchestrating
     agent runs the checker of `main` on the range first (`docs/structure-refactoring-plan.md`,
-    section 9.1). A skipped gate runs again on the push to `main`, and a run on `main` is never
-    cancelled by a later push (in `ci.yml`, `package-smoke.yml` and `downstream.yml`,
-    `cancel-in-progress` is false for `main` and each commit of `main` has its own `concurrency`
-    group, so a waiting run is not replaced either; change `0147`, Rule 13.4). On a pull request the
+    section 9.1). A skipped gate runs again on `main`, in the run of the merge commit or of a later
+    one. When the run of the newest commit of `main` is cancelled, the merging agent runs it again. In `ci.yml`, `package-smoke.yml` and `downstream.yml` the pushes to `main` share one
+    `concurrency` group with `cancel-in-progress` false: the run in progress finishes, and a later
+    push replaces only the run that waits (change `0213`, Rule 13.4). A commit of `main` can
+    therefore have no run of its own, and a red run names a range of merges
+    (`docs/structure-slice-playbook.md` says how to find the first one). On a pull request the
     pinned unit shards run the selection of `scripts/affected-tests.ts`, not the whole suite; the
     full suite runs on `main`. A failed run there marks the
     commit on `main` red and reaches, by the default notifications of GitHub, the account that merged and every watcher of Actions; no
