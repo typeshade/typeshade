@@ -7,6 +7,7 @@ import { fixpoint, LEVEL_PASSES, type OptPass } from './opt/optimize.js';
 import { inlineFn } from './inline.js';
 import { declaredNames } from './kernel-lower-ir/names.js';
 import { familyIndices } from './fresh-names.js';
+import { hostBound } from './host-bound.js';
 
 const isEntry = (f: FuncDecl): boolean => stageOf(f) !== undefined;
 
@@ -161,7 +162,7 @@ function stmtDeepCallsName(s: Stmt, name: string): boolean {
 }
 
 function isInlinable(m: ModuleDecl, f: FuncDecl, requireMultiStatement: boolean): boolean {
-  if (isEntry(f) || f.opaque === true) return false;
+  if (isEntry(f) || f.opaque === true || hostBound(m, f)) return false;
   const lb = liftableBody(f);
   if (lb === undefined) return false;
   if (requireMultiStatement !== lb.prelude.length > 0) return false;
@@ -194,7 +195,7 @@ function liftedNames(
 export function inlineLinearFn(m: ModuleDecl, name: string, counter: { n: number }): ModuleDecl {
   const target = m.funcs.find((f) => f.name === name);
   const lb = target && liftableBody(target);
-  if (!target || !lb) return m;
+  if (!target || !lb || hostBound(m, target)) return m;
   const used = familyIndices(/^_inl(\d+)_/, declaredNames(m));
 
   const usedParams = new Set<string>();

@@ -14,3 +14,6 @@ export const isHostCall = (
   e: Expr,
   hostFns: ReadonlySet<string>,
 ): e is Expr & { readonly op: 'call' } => e.op === 'call' && e.host === true && hostFns.has(e.fn);
+
+export const hostNames = (m: ModuleDecl): ReadonlySet<string> =>
+  new Set(externFnsOf(m).map((f) => f.name));

@@ -1,6 +1,6 @@
 import { stageOf, type Expr, type FuncDecl, type ModuleDecl, type Stmt } from '../../ir/index.js';
 import { eachStmtExpr } from '../../ir/visit.js';
-import { fnWrites, type FnWrites } from '../effects.js';
+import { fnWrites, hostWrites, reachesHost, type FnWrites } from '../effects.js';
 import { bodyHasRaw } from './dce.js';
 import { GUARD_PREFIX } from './guard-producers/guard-expr.js';
 import { guardOneChain, type ChainScope } from './guard-producers/one-chain.js';
@@ -75,7 +75,8 @@ export function guardProducers(m: ModuleDecl): ModuleDecl {
   const funcs = m.funcs.map((f): FuncDecl => {
     // Why: a compute entry runs an idle lane through its iteration so that every lane of the
     // workgroup takes the same control flow (docs/hardware-notes.md A1); a guard would skip it.
-    if (bodyHasRaw(f.body) || stageOf(f) === 'compute') return f;
+    if (bodyHasRaw(f.body) || stageOf(f) === 'compute' || reachesHost(f.name, hostWrites(m)))
+      return f;
     const body = guardEveryBlock(f.body, {
       safe,
       safeFns,

@@ -77,6 +77,7 @@
 // It is a bit-exact value MOVER, legal at any tier.
 
 import type { Expr, ModuleDecl, StructDecl } from '../../ir/index.js';
+import { hostWrites } from '../effects.js';
 import { typeKey } from '../../ir/types.js';
 import { mapModuleExprsPerFunc } from './ir-transform.js';
 import { collectLets, collectMutatedRoots, eachExpr, refsLocal } from './expr-utils.js';
@@ -136,7 +137,7 @@ export function memberFold(m: ModuleDecl): ModuleDecl {
   const structs = new Map(m.structs.map((s) => [s.name, s]));
   return mapModuleExprsPerFunc(m, (f) => {
     const mutated = new Set<string>();
-    collectMutatedRoots(f.body, mutated);
+    collectMutatedRoots(f.body, mutated, hostWrites(m));
     // Admit a `let name = <construct>` only when it is safe to resolve a later
     // `.field` read through: neither the binding name NOR any name its arguments
     // read may ever be an assignment target. Both halves are load-bearing — the

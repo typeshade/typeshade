@@ -2,6 +2,7 @@ import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../ir/index.js';
 import { eachExpr, eachStmtExpr } from '../ir/visit.js';
 import { ATOMIC_INTRINSICS, BARRIER_INTRINSICS, isAtomicIntrinsic } from '../intrinsics.js';
 import { bodyHasRaw, collectLocals } from './opt/expr-utils/statements.js';
+import { externFnsOf, externVarsOf } from '../ir/host-functions.js';
 
 export const EFFECTFUL_INTRINSICS: ReadonlySet<string> = new Set<string>([
   ...Object.keys(ATOMIC_INTRINSICS),
@@ -23,6 +24,16 @@ const SYNC_INTRINSICS: ReadonlySet<string> = new Set<string>([
 ]);
 
 export const SYNC_WRITE = '<workgroup sync>';
+
+export const HOST_STATE = '<host>';
+
+function addHostEntries(m: ModuleDecl, table: Map<string, Set<string>>): void {
+  for (const h of externFnsOf(m)) {
+    const entry = table.get(h.name) ?? new Set<string>();
+    table.set(h.name, entry.add(HOST_STATE));
+    for (const v of externVarsOf(m)) entry.add(v.name);
+  }
+}
 
 export type FnWrites = ReadonlyMap<string, ReadonlySet<string>>;
 
@@ -140,7 +151,7 @@ const readMemo = new WeakMap<ModuleDecl, FnReads>();
 export function fnReads(m: ModuleDecl): FnReads {
   const hit = readMemo.get(m);
   if (hit !== undefined) return hit;
-  const declared = new Set(m.funcs.map((f) => f.name));
+  const declared = new Set([...m.funcs, ...externFnsOf(m)].map((f) => f.name));
   const opaque = [
     ...m.bindings.map((b) => b.name),
     ...(m.vars ?? []).map((v) => v.name),
@@ -168,6 +179,7 @@ export function fnReads(m: ModuleDecl): FnReads {
     calleesOf(f, declared, c);
     callees.set(f.name, c);
   }
+  addHostEntries(m, reads);
   let changed = true;
   while (changed) {
     changed = false;
@@ -197,7 +209,7 @@ export function callReadsAny(
 export function fnWrites(m: ModuleDecl): FnWrites {
   const hit = memo.get(m);
   if (hit !== undefined) return hit;
-  const declared = new Set(m.funcs.map((f) => f.name));
+  const declared = new Set([...m.funcs, ...externFnsOf(m)].map((f) => f.name));
   const writes = new Map<string, Set<string>>();
   const callees = new Map<string, Set<string>>();
   const byName = new Map(m.funcs.map((f) => [f.name, f]));
@@ -209,6 +221,7 @@ export function fnWrites(m: ModuleDecl): FnWrites {
     calleesOf(f, declared, c);
     callees.set(f.name, c);
   }
+  addHostEntries(m, writes);
   const owned = new Map<string, Set<string>>();
   for (const f of m.funcs) {
     const o = new Set<string>(f.params.filter((p) => p.mode !== 'inout').map((p) => p.name));
@@ -314,3 +327,18 @@ export function calleeWritesOf(s: Stmt, writes: FnWrites, out: Set<string>): voi
     () => {},
   );
 }
+
+export function hostWrites(m: ModuleDecl): FnWrites | undefined {
+  return externFnsOf(m).length === 0 ? undefined : fnWrites(m);
+}
+
+export function hostCallCount(e: Expr, writes: FnWrites): number {
+  let n = 0;
+  eachExpr(e, (x) => {
+    if (x.op === 'call' && writes.get(x.fn)?.has(HOST_STATE) === true) n++;
+  });
+  return n;
+}
+
+export const reachesHost = (name: string, writes: FnWrites | undefined): boolean =>
+  writes?.get(name)?.has(HOST_STATE) === true;

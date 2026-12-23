@@ -31,6 +31,7 @@
 // after the optimizer, so no pass binds the place back to a copy; GLSL before its storage
 // emulation, which can then read the element field by field.
 
+import { hostNames } from '../ir/host-functions.js';
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../ir/nodes.js';
 import { eachExpr, eachStmtExpr, mapChildren, mapStmtExpr } from '../ir/visit.js';
 import { namesVisibleIn } from './fresh-names.js';
@@ -218,7 +219,7 @@ function holdsOneValue(
   let ok = true;
   eachExpr(e, (x) => {
     if (x.op === 'call' && (fns.has(x.fn) || EFFECTFUL_INTRINSICS.has(x.fn))) ok = false;
-    if (x.op === 'varref' || x.op === 'param') {
+    if (x.op === 'varref' || x.op === 'externref' || x.op === 'param') {
       if (written.has(x.name) || redeclared.has(x.name) || (synced && shared.has(x.name)))
         ok = false;
     }
@@ -231,7 +232,7 @@ function holdsOneValue(
 export function readLocalsInPlace(m: ModuleDecl): ModuleDecl {
   const writes = fnWrites(m);
   const byName = new Map(m.funcs.map((f) => [f.name, f]));
-  const fns = new Set(byName.keys());
+  const fns = new Set([...byName.keys(), ...hostNames(m)]);
   const shared = new Set<string>([
     ...m.bindings
       .filter((b) => b.space === 'storage' && b.access === 'read_write')
