@@ -10,7 +10,7 @@ import { counterDefaultI32, inferredReadAt, readsUndecided } from '../../use-inf
 import { originOf, withReadTypes } from '../../abstract-const.js';
 import { peeking } from '../peek.js';
 import { copyOfStep } from './step-copies.js';
-import { countingLoop, withStep } from './step-in-body.js';
+import { countingLoop, withStep } from '../../sequence/step-in-body.js';
 import type { AbstractConst } from '../../abstract-const/types.js';
 import { localNumericInference } from '../../local-numeric-inference.js';
 import { SyntaxKind } from 'typescript/ast';

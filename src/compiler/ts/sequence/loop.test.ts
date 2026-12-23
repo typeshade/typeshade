@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'bun:test';
 import { compileModuleJs } from '../../../core/cpu-codegen.js';
 import { compileModule } from '../../../core/oracle.js';
-import { bothRefuse, bothTake } from '../../../testing/both-halves.js';
+import { bothHalves, bothRefuse, bothTake } from '../../../testing/both-halves.js';
 
 const UNREAD = { allowedWarnings: ['n is written in step', 'gi is written in wi'] };
 
@@ -125,5 +125,28 @@ describe('the update of a for that calls a function that writes', () => {
       'TS8099',
       `"maybe()" is read twice here, for its flag and its value, and runs once: take it in a const on a line of its own first, or, in a loop's condition, in a local the body assigns.`,
     );
+  });
+
+  it('names the ?: and the && of the body in a barrier diagnostic, as beside a plain header', () => {
+    const source = (update: string, body: string): string => `"use typeshade";
+declare const out: storage<array<f32>, "read_write">;
+let c: f32 = 0.;
+function w(): f32 { c += 1.; return 1.; }
+function sb(): f32 { workgroupBarrier(); c += 1.; return 1.; }
+@compute([4]) export function k(@builtin("local_invocation_id") id: vec3u): void {
+  let s = 0.;
+  for (let i = 0.; i < 3.; ${update}) { if (s > 90.) { continue; } ${body} }
+  out[id.x] = s + c;
+}
+`;
+    for (const body of ['s += id.x > 0 ? sb() : 1.;', 'if (id.x > 0 && sb() > 0.) { s += 1.; }']) {
+      const [plain, moved] = ['i += 1.', 'i += (i > 5. ? w() : 1.)'].map((u) =>
+        bothHalves(source(u, body)),
+      );
+      expect(plain!.compiler).toHaveLength(1);
+      expect(plain!.compiler[0]).toContain(body.includes('?') ? 'in an arm of a ?:' : '&&');
+      expect(moved!.compiler).toEqual(plain!.compiler);
+      expect(moved!.editor).toEqual(plain!.editor);
+    }
   });
 });

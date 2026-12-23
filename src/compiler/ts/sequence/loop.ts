@@ -1,6 +1,6 @@
 import type { Stmt } from '../../../core/ir/nodes.js';
 import { cloneIr } from '../context.js';
-import { countingLoop, withStep } from '../lower/control/step-in-body.js';
+import { countingLoop, withStep } from './step-in-body.js';
 import { checkLoopCondition } from './loop-condition.js';
 import { fresh } from './names.js';
 import { acts, pendingIn, pendingInAll } from './pending.js';
