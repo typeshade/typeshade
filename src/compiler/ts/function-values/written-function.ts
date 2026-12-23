@@ -32,6 +32,7 @@ import { namespaceMemberCallee, emittedMemberAt } from '../file-function.js';
 import { functionAsValueSentence, lowerNamedFunctionValue, saidWhyNoResult } from './named.js';
 import { emittedCallee } from '../emitted-callee.js';
 import { nodeRunTable } from '../source-file/run-state.js';
+import { heldStaticAt } from '../function-constants/static-holders.js';
 
 export function lowerWrittenFunctionValue(
   node: FunctionArgument,
@@ -169,6 +170,9 @@ export function lowerMethod(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
+  if (heldStaticAt(node, sourceFile, scope) !== undefined) {
+    return lowerNamedFunctionValue(node, contextual, sourceFile, scope, diagnostics);
+  }
   if (namespaceMemberCallee(node) !== undefined) {
     const reported = diagnostics.length;
     const held = lowerNamedFunctionValue(node, contextual, sourceFile, scope, diagnostics);

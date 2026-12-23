@@ -1,0 +1,148 @@
+import type { ClassDeclaration, SourceFile, Statement } from 'typescript/ast';
+import { SyntaxKind } from 'typescript/ast';
+import { isClassDeclaration, isIdentifier, isPropertyDeclaration } from 'typescript/ast/is';
+import type {
+  BindingDecl,
+  Expr,
+  FuncDecl,
+  ModuleVarDecl,
+  OverrideDecl,
+} from '../../../core/ir/nodes.js';
+import { voidT } from '../../../core/ir/types.js';
+import { emittedMemberName, writtenMemberName } from '../class-names/member-names.js';
+import { holdsFunction } from '../class-names/method-shape.js';
+import { isStaticMember } from '../class-names/member-modifiers.js';
+import { emittedClassName, shadowedStaticFields } from '../class-names/static-fields.js';
+import { writtenStaticFields } from '../class-names.js';
+import type { LoweringScope } from '../context.js';
+import { makeDiagnostic, type TsCompilerDiagnostic } from '../diagnostic.js';
+import { TS_CODES } from '../codes.js';
+import { unknownIdentifierSentence } from '../unknown-sentences.js';
+import { methodFnName } from '../lower/class-methods/model.js';
+import { functionScope } from '../lower/function/function-scope.js';
+import type { ScopedConst } from '../lower/function-signature/workgroup.js';
+import { localFunctionOf } from '../lower/local-functions/model.js';
+import { lowerOne } from '../module-const.js';
+import { isTopLevelConst } from '../module-names.js';
+import { eachNamespaceStatement, namespaceMemberName } from '../namespaces.js';
+import { staticConstName } from '../static-const-name.js';
+import type { CollectedStruct } from '../struct-model.js';
+import type { DeclaredSymbolSink } from '../symbols.js';
+import { aliasTarget } from './alias.js';
+import { functionReference, isFunctionData, laterReadOf, type ConstantSite } from './reference.js';
+import { noteStaticHolder } from './static-holders.js';
+
+export type ModuleTables = readonly [
+  Map<string, FuncDecl>,
+  readonly ScopedConst[],
+  readonly BindingDecl[],
+  readonly CollectedStruct[],
+  DeclaredSymbolSink | undefined,
+  readonly OverrideDecl[],
+  readonly ModuleVarDecl[],
+];
+
+interface Site {
+  readonly decl: ConstantSite;
+  readonly at: Statement;
+  readonly aliasName: string;
+  readonly constName: string | undefined;
+  readonly cls?: ClassDeclaration;
+}
+
+function sitesOf(sourceFile: SourceFile): Site[] {
+  const out: Site[] = [];
+  eachNamespaceStatement(sourceFile.statements, sourceFile, [], (stmt, prefix) => {
+    if (isClassDeclaration(stmt) && stmt.name !== undefined) {
+      const written = writtenStaticFields(sourceFile);
+      const shadowed = shadowedStaticFields(stmt);
+      for (const member of stmt.members) {
+        if (!isPropertyDeclaration(member) || !isStaticMember(member)) continue;
+        if (holdsFunction(member) || shadowed.has(member)) continue;
+        const name = writtenMemberName(member.name);
+        if (name === undefined || written.has(`${stmt.name.text}.${name}`)) continue;
+        out.push({
+          decl: member,
+          at: stmt,
+          aliasName: methodFnName(emittedClassName(stmt)!, emittedMemberName(name)),
+          constName: staticConstName(stmt.name.text, emittedMemberName(name)),
+          cls: stmt,
+        });
+      }
+      return;
+    }
+    if (!isTopLevelConst(stmt)) return;
+    if (stmt.modifiers?.some((m) => m.kind === SyntaxKind.DeclareKeyword)) return;
+    for (const decl of stmt.declarationList.declarations) {
+      if (!isIdentifier(decl.name) || localFunctionOf(decl) !== undefined) continue;
+      const qualified = prefix === '' ? undefined : namespaceMemberName(prefix, decl.name.text);
+      out.push({ decl, at: stmt, aliasName: qualified ?? decl.name.text, constName: qualified });
+    }
+  });
+  return out;
+}
+
+export function holdFunctionConstants(
+  sourceFile: SourceFile,
+  diagnostics: TsCompilerDiagnostic[],
+  tables: ModuleTables,
+): FuncDecl[] {
+  const [callees, consts, bindings, structs, symbols, overrides, vars] = tables;
+  const added: FuncDecl[] = [];
+  const values = new Map<string, Expr>(
+    consts.flatMap((c) => (c.valueExpr ? [[c.name, c.valueExpr] as const] : [])),
+  );
+  const scopeAt = (site: Site, name: string): LoweringScope => {
+    const owner: FuncDecl = { name, params: [], ret: voidT, body: [] };
+    const scope = functionScope(
+      owner,
+      callees,
+      consts,
+      bindings,
+      structs,
+      symbols,
+      overrides,
+      vars,
+      sourceFile,
+      site.at,
+    );
+    scope.setOwner(owner);
+    if (site.cls !== undefined) scope.setStaticClass(emittedClassName(site.cls));
+    return scope;
+  };
+  for (const site of sitesOf(sourceFile)) {
+    const reference = functionReference(site.decl);
+    if (reference !== undefined) {
+      if (callees.has(site.aliasName)) continue;
+      const held = aliasTarget(
+        { decl: site.decl, emitted: site.aliasName, reference },
+        scopeAt(site, site.aliasName),
+        sourceFile,
+        diagnostics,
+      );
+      if (held === undefined) continue;
+      callees.set(site.aliasName, held.target);
+      if (held.added !== undefined) added.push(held.added);
+      if (site.cls !== undefined) noteStaticHolder(sourceFile, site.aliasName);
+      continue;
+    }
+    if (!isFunctionData(site.decl)) continue;
+    const later = laterReadOf(site.decl.initializer!, site.decl);
+    if (later !== undefined) {
+      const said = unknownIdentifierSentence(later, '');
+      diagnostics.push(makeDiagnostic(sourceFile, later, said, TS_CODES.UNKNOWN_NAME));
+    }
+    const c = lowerOne(
+      site.decl,
+      sourceFile,
+      scopeAt(site, site.aliasName),
+      diagnostics,
+      values,
+      site.constName,
+    );
+    if (c === undefined) continue;
+    (consts as ScopedConst[]).push(c);
+    if (c.valueExpr) values.set(c.name, c.valueExpr);
+  }
+  return added;
+}

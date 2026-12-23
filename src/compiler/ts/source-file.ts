@@ -316,7 +316,7 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
   settleLoweredStorageAccess(sourceFile, { funcs, bindings, symbols }, diagnostics);
   funcs.unshift(...helpersCalledBy(funcs, [consts, bindings, overrides, vars, structs]));
   const optionals = usedOptionalDecls([
-    ...typesOfFunctions(funcs),
+    ...typesOfFunctions(funcs, consts),
     ...structs.flatMap((s) => s.decl.fields.map((f) => f.type)),
   ]);
   structs.splice(

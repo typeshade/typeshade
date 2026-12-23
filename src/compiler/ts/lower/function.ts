@@ -132,6 +132,7 @@ import { writtenDecoratorsOf } from '../attribute-types.js';
 import { functionParams, functionTypeOf, shapeOf, type FunctionShape } from './function-types.js';
 import { aliasAt, bindLocal, collectLocalFunctions, declarationsIn } from './local-functions.js';
 import { topLevelDeclarations } from './local-functions/top-level.js';
+import { holdFunctionConstants } from '../function-constants/hold.js';
 import { enterLocalFunctionScope } from './local-functions/enter-scope.js';
 import {
   captureBindings,
@@ -1555,6 +1556,8 @@ export function lowerSourceFunctions(
     fillLifted(mine, sf, diags);
     return stub;
   };
+  const tables = [callees, consts, bindings, structs, symbols, overrides, vars] as const;
+  funcs.push(...holdFunctionConstants(sourceFile, diagnostics, tables));
   for (const cf of classFns) {
     if (cf.takesFunctions !== undefined) continue;
     if (decidedByCallers.has(cf.stub) && cf.node !== undefined) {

@@ -1,3 +1,4 @@
+import { heldStatic } from '../../function-constants/static-holders.js';
 import { receiverOf, type ReceiverRead } from '../receiver.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import { SyntaxKind } from 'typescript/ast';
@@ -219,6 +220,9 @@ export function lowerClassCall(
     const shown = `${name}.${member}`;
     const decl = emittedCallee(scope, methodFnName(name, emittedMemberName(member)));
     const cf = decl === undefined ? undefined : classFunctionOf(decl);
+    const held = cf === undefined ? heldStatic(name, member, sourceFile, scope) : undefined;
+    if (held !== undefined)
+      return lowerUserCall(node, held, sourceFile, scope, diagnostics, { shown });
     if (cf === undefined) {
       if (scope.isNamespace(name)) {
         if (decl !== undefined)
