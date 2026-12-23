@@ -90,6 +90,18 @@ const FILES = {
   '/p/src/lib.shade.ts': LIB,
 };
 
+interface Sized {
+  readonly characters: number;
+  readonly noSourceLine: number;
+  readonly functions: readonly {
+    readonly id: number;
+    readonly name: string;
+    readonly characters: number;
+    readonly emittedFunctions: number;
+    readonly callSitesInlined: number;
+  }[];
+}
+
 describe('typeshade explain', () => {
   it('finds the costly helper and the loops of the program of the issue', () => {
     const { status, stdout, stderr } = run(['explain', 'src/map.shade.ts'], FILES);
@@ -99,14 +111,18 @@ describe('typeshade explain', () => {
 
       fs, @fragment, line 15
 
+                                                WGSL  GLSL
+        characters in the functions it reaches   989   871
+
         loops    turns  at most in one run    WGSL    GLSL  why it stays a loop
         line 11     12                3204  1 loop  1 loop  more than 8 turns
         line 19   2000                2000  1 loop  1 loop  more than 8 turns
         line 17    264                 264  1 loop  1 loop  more than 8 turns
 
-        functions      line  at most in one run  called at line
-        resolveColour     6                 267  17, 18 (3 times)
-        fs               15                   1  the entry
+        functions             line  at most in one run      WGSL      GLSL  called at line    in the text
+        resolveColour            6                 267  508  51%  456  52%  17, 18 (3 times)  1 function
+        fs                      15                   1  481  49%  415  48%  the entry         1 function
+        no source line known                              0   0%    0   0%
 
       A generic function, a member of a generic class and a function that takes a function are not listed when nothing calls them, because the compiled program does not hold them.
 
@@ -124,16 +140,20 @@ describe('typeshade explain', () => {
 
         GLSL cannot hold this entry: backend 'glsl-es300' cannot emit this module — missing capabilities: msaaTextureLoad
 
+                                                WGSL
+        characters in the functions it reaches   606
+
         loops                           turns  at most in one run         WGSL  why it stays a loop
         line 3 of src/lib.shade.ts *       12             unknown       1 loop  more than 8 turns
         line 5 of src/lib.shade.ts          3             unknown  written out
         line 8                        unknown             unknown       1 loop  the compiler cannot count its turns
         * the compiler wrote this loop for the code at that line, such as an array method
 
-        functions                                  line  at most in one run  called at line
-        noise                     2 of src/lib.shade.ts             unknown  8
-        (arrow function, line 3)  3 of src/lib.shade.ts             unknown  3 of src/lib.shade.ts
-        fs                                            6                   1  the entry
+        functions                                  line  at most in one run      WGSL  called at line         in the text
+        fs                                            6                   1  238  39%  the entry              1 function
+        noise                     2 of src/lib.shade.ts             unknown  197  33%  8                      1 function
+        (arrow function, line 3)  3 of src/lib.shade.ts             unknown   10   2%  3 of src/lib.shade.ts  1 call site inlined
+        no source line known                                                 161  27%
 
         unknown, line 8: the compiler cannot count its turns
 
@@ -141,15 +161,19 @@ describe('typeshade explain', () => {
 
         GLSL cannot hold this entry: backend 'glsl-es300' cannot emit this module — missing capabilities: msaaTextureLoad
 
+                                                WGSL
+        characters in the functions it reaches   483
+
         loops                         turns  at most in one run         WGSL  why it stays a loop
         line 3 of src/lib.shade.ts *     12                  12       1 loop  more than 8 turns
         line 5 of src/lib.shade.ts        3                   3  written out
         * the compiler wrote this loop for the code at that line, such as an array method
 
-        functions                                  line  at most in one run  called at line
-        (arrow function, line 3)  3 of src/lib.shade.ts                  12  3 of src/lib.shade.ts
-        noise                     2 of src/lib.shade.ts                   1  12
-        cs                                           12                   1  the entry
+        functions                                  line  at most in one run      WGSL  called at line         in the text
+        noise                     2 of src/lib.shade.ts                   1  197  41%  12                     1 function
+        cs                                           12                   1  115  24%  the entry              1 function
+        (arrow function, line 3)  3 of src/lib.shade.ts                  12   10   2%  3 of src/lib.shade.ts  1 call site inlined
+        no source line known                                                 161  33%
 
       not reported yet: total, line 13, a function that a host calls as a kernel
 
@@ -170,10 +194,31 @@ describe('typeshade explain', () => {
     expect(status).toBe(0);
     const report = JSON.parse(stdout) as {
       version: number;
-      files: { entries: { wgsl: object; glsl: object }[] }[];
+      files: { entries: { wgsl: Sized; glsl: Sized }[] }[];
     };
     expect(report.version).toBe(1);
-    expect(report.files[0]!.entries[0]!.glsl).toEqual(report.files[0]!.entries[0]!.wgsl);
+    const [entry] = report.files[0]!.entries;
+    const sizes = ({ characters, noSourceLine, functions }: Sized) => ({
+      characters,
+      noSourceLine,
+      functions: functions.map((f) => [f.characters, f.emittedFunctions, f.callSitesInlined]),
+    });
+    expect(sizes(entry!.wgsl)).toEqual({
+      characters: 989,
+      noSourceLine: 0,
+      functions: [
+        [508, 1, 0],
+        [481, 1, 0],
+      ],
+    });
+    expect(sizes(entry!.glsl)).toEqual({
+      characters: 871,
+      noSourceLine: 0,
+      functions: [
+        [456, 1, 0],
+        [415, 1, 0],
+      ],
+    });
     delete (report.files[0]!.entries[0] as { glsl?: object }).glsl;
     expect(report).toMatchInlineSnapshot(`
       {
@@ -183,13 +228,16 @@ describe('typeshade explain', () => {
             "entries": [
               {
                 "file": "src/map.shade.ts",
+                "id": 1,
                 "line": 15,
                 "name": "fs",
                 "stage": "fragment",
                 "wgsl": {
+                  "characters": 989,
                   "functions": [
                     {
                       "atMostInOneRun": 267,
+                      "callSitesInlined": 0,
                       "calledAt": [
                         {
                           "file": "src/map.shade.ts",
@@ -208,15 +256,24 @@ describe('typeshade explain', () => {
                           "line": 18,
                         },
                       ],
+                      "characters": 508,
+                      "emittedFunctions": 1,
                       "file": "src/map.shade.ts",
+                      "id": 2,
+                      "inRecursion": false,
                       "line": 6,
                       "name": "resolveColour",
                       "unknown": [],
                     },
                     {
                       "atMostInOneRun": 1,
+                      "callSitesInlined": 0,
                       "calledAt": [],
+                      "characters": 481,
+                      "emittedFunctions": 1,
                       "file": "src/map.shade.ts",
+                      "id": 1,
+                      "inRecursion": false,
                       "line": 15,
                       "name": "fs",
                       "unknown": [],
@@ -260,6 +317,7 @@ describe('typeshade explain', () => {
                       "why": "more than 8 turns",
                     },
                   ],
+                  "noSourceLine": 0,
                 },
               },
             ],
@@ -286,20 +344,40 @@ describe('typeshade explain', () => {
             "glsl": {
               "refused": "backend 'glsl-es300' cannot emit this module — missing capabilities: msaaTextureLoad",
             },
+            "id": 1,
             "line": 6,
             "name": "fs",
             "stage": "fragment",
             "wgsl": {
+              "characters": 606,
               "functions": [
                 {
+                  "atMostInOneRun": 1,
+                  "callSitesInlined": 0,
+                  "calledAt": [],
+                  "characters": 238,
+                  "emittedFunctions": 1,
+                  "file": "src/mixed.shade.ts",
+                  "id": 1,
+                  "inRecursion": false,
+                  "line": 6,
+                  "name": "fs",
+                  "unknown": [],
+                },
+                {
                   "atMostInOneRun": null,
+                  "callSitesInlined": 0,
                   "calledAt": [
                     {
                       "file": "src/mixed.shade.ts",
                       "line": 8,
                     },
                   ],
+                  "characters": 197,
+                  "emittedFunctions": 1,
                   "file": "src/lib.shade.ts",
+                  "id": 2,
+                  "inRecursion": false,
                   "line": 2,
                   "name": "noise",
                   "unknown": [
@@ -312,13 +390,18 @@ describe('typeshade explain', () => {
                 },
                 {
                   "atMostInOneRun": null,
+                  "callSitesInlined": 1,
                   "calledAt": [
                     {
                       "file": "src/lib.shade.ts",
                       "line": 3,
                     },
                   ],
+                  "characters": 10,
+                  "emittedFunctions": 0,
                   "file": "src/lib.shade.ts",
+                  "id": 3,
+                  "inRecursion": false,
                   "line": 3,
                   "name": "(arrow function, line 3)",
                   "unknown": [
@@ -328,14 +411,6 @@ describe('typeshade explain', () => {
                       "reason": "the compiler cannot count its turns",
                     },
                   ],
-                },
-                {
-                  "atMostInOneRun": 1,
-                  "calledAt": [],
-                  "file": "src/mixed.shade.ts",
-                  "line": 6,
-                  "name": "fs",
-                  "unknown": [],
                 },
               ],
               "loops": [
@@ -394,6 +469,7 @@ describe('typeshade explain', () => {
                   "why": "the compiler cannot count its turns",
                 },
               ],
+              "noSourceLine": 161,
             },
           },
           {
@@ -401,43 +477,60 @@ describe('typeshade explain', () => {
             "glsl": {
               "refused": "backend 'glsl-es300' cannot emit this module — missing capabilities: msaaTextureLoad",
             },
+            "id": 4,
             "line": 12,
             "name": "cs",
             "stage": "compute",
             "wgsl": {
+              "characters": 483,
               "functions": [
                 {
-                  "atMostInOneRun": 12,
-                  "calledAt": [
-                    {
-                      "file": "src/lib.shade.ts",
-                      "line": 3,
-                    },
-                  ],
-                  "file": "src/lib.shade.ts",
-                  "line": 3,
-                  "name": "(arrow function, line 3)",
-                  "unknown": [],
-                },
-                {
                   "atMostInOneRun": 1,
+                  "callSitesInlined": 0,
                   "calledAt": [
                     {
                       "file": "src/mixed.shade.ts",
                       "line": 12,
                     },
                   ],
+                  "characters": 197,
+                  "emittedFunctions": 1,
                   "file": "src/lib.shade.ts",
+                  "id": 2,
+                  "inRecursion": false,
                   "line": 2,
                   "name": "noise",
                   "unknown": [],
                 },
                 {
                   "atMostInOneRun": 1,
+                  "callSitesInlined": 0,
                   "calledAt": [],
+                  "characters": 115,
+                  "emittedFunctions": 1,
                   "file": "src/mixed.shade.ts",
+                  "id": 4,
+                  "inRecursion": false,
                   "line": 12,
                   "name": "cs",
+                  "unknown": [],
+                },
+                {
+                  "atMostInOneRun": 12,
+                  "callSitesInlined": 1,
+                  "calledAt": [
+                    {
+                      "file": "src/lib.shade.ts",
+                      "line": 3,
+                    },
+                  ],
+                  "characters": 10,
+                  "emittedFunctions": 0,
+                  "file": "src/lib.shade.ts",
+                  "id": 3,
+                  "inRecursion": false,
+                  "line": 3,
+                  "name": "(arrow function, line 3)",
                   "unknown": [],
                 },
               ],
@@ -467,6 +560,7 @@ describe('typeshade explain', () => {
                   "why": null,
                 },
               ],
+              "noSourceLine": 161,
             },
           },
         ],
@@ -538,10 +632,61 @@ function hof(f: (x: f32) => f32): f32 { return f(1.); }
     expect(of('explain')).toEqual(of('check'));
   });
 
+  it('gives two arrow functions and two loops of one line a row each, with the numbers of each', () => {
+    const source = `"use typeshade";
+declare const k: uniform<f32>;
+@fragment
+export function fs(p: builtin<"position">): vec4 {
+  const xs: array<f32, 4> = [p.x, p.y, 1., 2.];
+  const s = xs.map((x) => x + k * sin(x * k) + cos(x)).reduce((a, x) => a * x, 1.);
+  let t = s; for (let i = 0; i < 20; i++) { t += sin(t); } for (let i = 0; i < 9; i++) { t *= cos(t); }
+  return vec4(t);
+}
+`;
+    const files = { '/p/a.shade.ts': source };
+    const { files: records } = JSON.parse(
+      run(['explain', '--format', 'json', 'a.shade.ts'], files).stdout,
+    ) as { files: { entries: { wgsl: Sized; glsl: Sized }[] }[] };
+    const { wgsl, glsl } = records[0]!.entries[0]!;
+    const arrows = wgsl.functions.filter((f) => f.name === '(arrow function, line 6)');
+    expect(new Set(arrows.map((f) => f.characters)).size).toBe(2);
+    const { stdout } = run(['explain', 'a.shade.ts'], files);
+    const shown = [
+      ...stdout.matchAll(/^  \(arrow function, line 6\) +6 +4 +(\d+) +\d+% +(\d+) /gm),
+    ];
+    expect(shown.map((m) => [Number(m[1]), Number(m[2])])).toEqual(
+      arrows.map((f) => [f.characters, glsl.functions.find((g) => g.id === f.id)!.characters]),
+    );
+    expect(stdout.match(/^  line 7 +\d+ +\d+ .*$/gm)).toEqual([
+      expect.stringMatching(/^  line 7 +20 +20 +1 loop +1 loop /),
+      expect.stringMatching(/^  line 7 +9 +9 +1 loop +1 loop /),
+    ]);
+  });
+
+  it('says that a function of a recursion runs in the loop of the recursion', () => {
+    const source = `"use typeshade";
+declare const n: uniform<i32>;
+function even(i: i32): f32 { if (i < 1) { return 1.; } return odd(i - 1); }
+function odd(i: i32): f32 { if (i < 1) { return 0.; } return even(i - 1); }
+@fragment
+export function fs(): vec4 { return vec4(even(n)); }
+`;
+    const { stdout } = run(['explain', 'a.shade.ts'], { '/p/a.shade.ts': source });
+    expect(stdout).toMatch(/^  even .* 1 function, in the loop of its recursion$/m);
+    expect(stdout).toMatch(/^  odd .*  in the loop of its recursion$/m);
+    expect(stdout).not.toContain('0 functions');
+  });
+
   it('shows the entry among the functions, however many there are', () => {
     const names = Array.from({ length: 14 }, (_, i) => `f${String(i)}`);
     const source = `"use typeshade";
-${names.map((n, i) => `function ${n}(x: f32): f32 { return x * ${String(i + 2)}.; }`).join('\n')}
+declare const k: uniform<f32>;
+${names
+  .map(
+    (n, i) =>
+      `function ${n}(x: f32): f32 { let s = x; for (let i = 0; i < 20; i++) { s = ${'sin('.repeat(9)}s * k${')'.repeat(9)} * ${String(i)}. + exp(s * k + x) * cos(s * x + k) + sqrt(abs(s)) * tan(k) + s * s * s; } return s; }`,
+  )
+  .join('\n')}
 @fragment
 export function fs(): vec4 { return vec4(${names.map((n) => `${n}(1.)`).join(' + ')}); }
 `;

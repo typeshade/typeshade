@@ -1,8 +1,12 @@
 import type { CheckDiagnostic } from '../../language-service/check.js';
 import { byPlace, eachReasonOnce, type Place, type Unknown } from '../../core/explain/count.js';
-import type { LoopCost, ModuleCost, TargetReport } from '../../core/explain/explain.js';
+import type {
+  FunctionCost,
+  LoopCost,
+  ModuleCost,
+  TargetReport,
+} from '../../core/explain/explain.js';
 import type { LoopForm } from '../../core/explain/loop-forms.js';
-import type { FunctionRuns } from '../../core/explain/runs.js';
 import { placeOf } from '../../core/explain/origins.js';
 import type { FuncDecl } from '../../core/ir/index.js';
 import type { NameOf } from './names.js';
@@ -21,13 +25,20 @@ export interface LoopRow extends Place {
 }
 
 export interface FunctionRow extends Place {
+  readonly id: number;
   readonly name: string;
   readonly calledAt: readonly Place[];
   readonly atMostInOneRun: number | null;
   readonly unknown: readonly Unknown[];
+  readonly characters: number;
+  readonly emittedFunctions: number;
+  readonly inRecursion: boolean;
+  readonly callSitesInlined: number;
 }
 
 export interface TargetTable {
+  readonly characters: number;
+  readonly noSourceLine: number;
   readonly loops: readonly LoopRow[];
   readonly functions: readonly FunctionRow[];
 }
@@ -36,6 +47,7 @@ export type TargetRecord =
   TargetTable | { readonly refused: string } | { readonly notReported: string };
 
 export interface EntryRecord extends Place {
+  readonly id: number;
   readonly name: string;
   readonly stage: 'vertex' | 'fragment' | 'compute';
   readonly wgsl: TargetRecord;
@@ -80,6 +92,11 @@ export function fileRecord(
     name: nameOf(f),
     ...at(placeOf((f.nameSpan ?? f.span)!)),
   });
+  const ids = new Map<string, number>();
+  const idOf = (owner: string): number => {
+    if (!ids.has(owner)) ids.set(owner, ids.size + 1);
+    return ids.get(owner)!;
+  };
   const loopRow = (l: LoopCost): LoopRow => ({
     ...at(l.at[0]!),
     alsoAt: l.at.slice(1).map(at),
@@ -91,15 +108,28 @@ export function fileRecord(
     copies: l.copies,
     why: l.why.length === 0 ? null : l.why.join('; '),
   });
-  const functionRow = (f: FunctionRuns): FunctionRow => ({
+  const functionRow = (f: FunctionCost): FunctionRow => ({
+    id: idOf(f.owner),
     ...declared(f.decl),
     calledAt: f.calledAt.map(at),
     atMostInOneRun: f.atMostInOneRun.value,
     unknown: f.atMostInOneRun.unknown.map(at),
+    characters: f.characters,
+    emittedFunctions: f.emittedFunctions,
+    inRecursion: f.inRecursion,
+    callSitesInlined: f.callSitesInlined,
   });
   const target = (t: TargetReport): TargetRecord =>
-    'loops' in t ? { loops: t.loops.map(loopRow), functions: t.functions.map(functionRow) } : t;
+    'loops' in t
+      ? {
+          characters: t.characters,
+          noSourceLine: t.noSourceLine,
+          loops: t.loops.map(loopRow),
+          functions: t.functions.map(functionRow),
+        }
+      : t;
   const entries = cost.entries.map((e) => ({
+    id: idOf(e.owner),
     ...declared(e.decl),
     stage: e.stage,
     wgsl: target(e.wgsl),
