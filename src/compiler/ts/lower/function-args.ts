@@ -35,6 +35,7 @@ import { captureArguments } from './local-functions/captures.js';
 import { capturesReachedByReads, reachedCaptures } from './local-functions/reached-captures.js';
 import { constructorCallbackMessage, isValueConstructor } from './constructors.js';
 import { misfit } from './function-types.js';
+import { isFunctionValue } from '../function-values/registry.js';
 import { genericInstanceFor } from '../function-values/generic-instance.js';
 import { askResultOf, resultCopyOf } from '../use-inference.js';
 import { isAsyncOrGenerator } from '../semantic/async-generator.js';
@@ -73,7 +74,8 @@ const capturesOfHanded =
   (param: Node): readonly CaptureKey[] => {
     const called = functionOfDeclaration(param, scope);
     const { captures } = fileFunctionsOf(scope.calleeTable());
-    return called === undefined ? [] : (captures.get(called.name) ?? []);
+    if (called !== undefined) return captures.get(called.name) ?? [];
+    return isFunctionValue(scope.bindingOfDeclaration(param)?.type) ? [param] : [];
   };
 
 const boundAt =
