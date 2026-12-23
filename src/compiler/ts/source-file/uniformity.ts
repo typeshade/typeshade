@@ -94,8 +94,8 @@ function unreachedReason(r: DerivativeRewriteReason): string {
       return `its operand reads "${r.name}", which the branch writes`;
     case 'host-write':
       return (
-        `its operand reads "${r.name}", and a function the host supplies, which can write ` +
-        `"${r.name}", runs in between`
+        `its operand reads "${r.name}", which a function the host supplies can write, and ` +
+        `such a call runs in between`
       );
     case 'atomic':
       return 'its operand depends on an atomic operation';

@@ -28,7 +28,8 @@ const refusal = (callee: string): string =>
   `${callee}() is reached under "p" (@builtin(position)), which WGSL's derivative_uniformity ` +
   `rule refuses: it differences neighbouring invocations, and one that did not run has no ` +
   `value to difference against. The compiler could not compute it before the branch: its ` +
-  `operand reads "g", and a function the host supplies, which can write "g", runs in between. ` +
+  `operand reads "g", which a function the host supplies can write, and such a call runs in ` +
+  `between. ` +
   `Compute the value it differences before the branch, call ${callee}() there, and use the ` +
   `result inside.`;
 
