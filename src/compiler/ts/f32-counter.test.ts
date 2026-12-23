@@ -241,6 +241,11 @@ describe('an f32 step that rounds away never ends the loop (TS8007, Rule 7.5)', 
       8,
     ],
     [
+      'a local const over a call of a rounded sum',
+      'const s = Math.max(BIG + 1, 0) - 1; for (let j: f32 = 16777208.; j < s; j++) { a += 1.; }',
+      7,
+    ],
+    [
       'a call',
       'for (let j = f32(16777208); j < Math.max(f32(BIG) + 1, 0) + 1; j++) { a += 1.; }',
       8,
@@ -282,6 +287,21 @@ describe('an f32 step that rounds away never ends the loop (TS8007, Rule 7.5)', 
       'a module const over a call',
       'for (let j = f32(16777208); j < LARGER + 0.; j++) { a += 1.; }',
       PAST_BIG,
+    ],
+    [
+      'a local const of a module const',
+      'const s = CAST; for (let j = f32(16777208); j < s; j++) { a += 1.; }',
+      PAST_BIG,
+    ],
+    [
+      'a builtin over a module const',
+      'for (let j = f32(16777208); j < Math.max(CAST, 1.); j++) { a += 1.; }',
+      PAST_BIG,
+    ],
+    [
+      'a step held in a local const',
+      'const s = BIG - 16777215; for (let j = f32(BIG); j < 16777220; j += s) { a += 1.; }',
+      AT_START,
     ],
     [
       'a module const over a quotient',

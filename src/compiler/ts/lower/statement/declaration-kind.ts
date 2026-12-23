@@ -7,7 +7,7 @@ import {
 } from '../../use-inference.js';
 import { abstractConstFor, abstractTreeOf, carriedBy } from '../../abstract-const.js';
 import { kindlessSource } from '../../abstract-const/kindless-source.js';
-import { settledFloat } from '../../settle-constants.js';
+import { oneNumber } from '../../loop-bound/float-exact.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import { writtenIntegerSelection, writtenIntegerTree, writtenTypeOf } from '../written-type.js';
 import { NodeFlags } from 'typescript/ast';
@@ -309,7 +309,7 @@ export function lowerDeclarationKind(
       ...(isConst && writtenType === undefined
         ? untypedIntegerConst(bindingType, init, decl.initializer)
         : {}),
-      ...(settledFloat(init) !== undefined ? { isOneNumber: true } : {}),
+      ...(isConst ? { oneNumber: oneNumber(init, scope) } : {}),
     },
   );
   if (!bound) return undefined;
