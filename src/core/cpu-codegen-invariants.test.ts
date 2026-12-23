@@ -237,7 +237,7 @@ describe('a host-provided global has no CPU value', () => {
     });
     for (const engine of [compileModule(m), compileModuleJs(m)]) {
       expect(() => engine.fns.read!()).toThrow(
-        "typeshade/cpu: host-provided global 'host' has no CPU value",
+        'Cannot evaluate "read": it uses "host", which the host supplies.',
       );
     }
   });

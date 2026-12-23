@@ -209,7 +209,7 @@ function describeValue(v: unknown): string {
   if (ArrayBuffer.isView(v)) return `a ${v.constructor.name}`;
   if (typeof v === 'object') return 'an object';
   if (typeof v === 'string') return `the string ${JSON.stringify(v)}`;
-  return `${typeof v} ${String(v)}`;
+  return v === undefined ? 'undefined' : `${typeof v} ${String(v)}`;
 }
 
 /** The conversion of a vector or a matrix as `convertIn` wrote it before #410, in what it reads
@@ -330,7 +330,7 @@ describe('toShader and fromShader: the quick paths give what the descent gives (
       },
     });
     expect(() => toShader('f', 'p', t, shortened)).toThrow(
-      new TypeError('f(): parameter "p" (vec3): at [1], got undefined undefined.'),
+      new TypeError('f(): parameter "p" (vec3): at [1], got undefined.'),
     );
     const grown = [1, 2, 3];
     Object.defineProperty(grown, 0, {

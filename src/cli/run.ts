@@ -15,7 +15,9 @@ import { migrateSource } from './migrate.js';
 import { unwrittenView } from './unwritten-view.js';
 import {
   formatBuildErrors,
+  formatBuildNotes,
   hostFace,
+  type HostFace,
   hostViewPath,
   isShaderModulePath,
 } from '../compiler/ts/host-face.js';
@@ -255,10 +257,18 @@ export function runCli(argv: readonly string[], host: CliHost, info: CliInfo): n
   return report.errors > 0 ? 1 : 0;
 }
 
+function printBuildErrors(host: CliHost, diagnostics: HostFace['diagnostics']): boolean {
+  const errors = diagnostics.map((d) => ({ ...d, fileName: relativeTo(host.cwd, d.fileName) }));
+  for (const note of formatBuildNotes(errors)) host.stdout(`${note}\n`);
+  if (!errors.some((d) => d.category === 'error')) return false;
+  host.stderr(`${formatBuildErrors(errors)}\n`);
+  return true;
+}
+
 /**
  * `typeshade sync`: write the host view of each shader module beside it (surface §64), or with
- * `check`, report each one that is missing or stale and write nothing. A module that does not
- * compile has no view; its errors are printed, and the status is 1.
+ * `check`, report each one that is missing or stale and write nothing. An error is printed and
+ * gives status 1; a module that does not compile has no view (surface §64).
  */
 function sync(files: readonly string[], host: CliHost, check: boolean): number {
   let status = 0;
@@ -284,15 +294,8 @@ function sync(files: readonly string[], host: CliHost, check: boolean): number {
       fileName: path,
       readDocument: (f) => (host.kind(f) === 'file' ? host.readFile(f) : undefined),
     });
-    if (face.view === undefined) {
-      const errors = face.diagnostics.map((d) => ({
-        ...d,
-        fileName: relativeTo(host.cwd, d.fileName),
-      }));
-      host.stderr(`${formatBuildErrors(errors)}\n`);
-      status = 1;
-      continue;
-    }
+    if (printBuildErrors(host, face.diagnostics)) status = 1;
+    if (face.view === undefined) continue;
     const viewPath = hostViewPath(path);
     const viewShown = relativeTo(host.cwd, viewPath);
     if (host.kind(viewPath) === 'file' && host.readFile(viewPath) === face.view) {
