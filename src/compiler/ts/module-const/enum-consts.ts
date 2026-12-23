@@ -7,7 +7,7 @@ import type {
   Node,
   SourceFile,
 } from 'typescript/ast';
-import { isEnumMember, isIdentifier, isStringLiteralLikeNode } from 'typescript/ast/is';
+import { isEnumMember, isIdentifier, isStringLiteralLikeNode, isTypeNode } from 'typescript/ast/is';
 import type { ConstDecl } from '../../../core/ir/nodes.js';
 import { i32T } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
@@ -30,6 +30,7 @@ const valueOf = (scope: LoweringScope, member: EnumMember): Binding | undefined 
 function membersRead(initializer: Expression): readonly EnumMember[] {
   const read = new Set<EnumMember>();
   const visit = (node: Node): void => {
+    if (isTypeNode(node)) return;
     if (isIdentifier(node) && isValueRead(node)) {
       const declared = declarationOf(node);
       if (declared !== undefined && isEnumMember(declared)) read.add(declared);

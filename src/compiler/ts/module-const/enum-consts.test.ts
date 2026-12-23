@@ -70,6 +70,21 @@ describe('a name in the initializer of an enum member', () => {
     expect(compileModule(result.module).fns['g']!(4)).toBe(1028);
   });
 
+  it.each([
+    ['an alias', 'import { p as a }', 'enum E { p = 3, u = a + 1 }', 105],
+    ['a member of the module', 'import * as l', 'enum E { p = 3, u = l.p + 1 }', 105],
+    ['an alias beside a later member', 'import { p as a }', 'enum E { u = a + 1, p = 3 }', 105],
+    ['an alias beside the member', 'import { p as a }', 'enum E { p = 3, u = p + a }', 107],
+    ['the value of the member', 'import * as l', 'enum E { p = l.p, u = p }', 104],
+    ['an enum', 'import { F as G }', 'enum E { F = 3, u = G.c + 1 }', 105],
+  ])('reads a name of a linked file under a member of its name: %s', (_, names, head, want) => {
+    const library = '"use typeshade";\nexport const p: i32 = 100;\nexport enum F { c = 100 }';
+    const { result } = bothTake(program(`${names} from './l.shade.ts';\n${head}`, 'E.u'), {
+      compile: { readDocument: (name) => (name.endsWith('l.shade.ts') ? library : undefined) },
+    });
+    expect(compileModule(result.module).fns['g']!(4)).toBe(want);
+  });
+
   it('refuses a member that is not computed yet, whatever the file declares', () => {
     const sentence =
       `typeshade ${TS_CODES.TYPE_MISMATCH}: Enum member "E.u" needs a value this can compute: ` +
