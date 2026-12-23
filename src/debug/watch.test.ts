@@ -431,3 +431,37 @@ export function k(a: f32): f32 {
     expect(formatCpuValue(v.value, v.type)).toBe('vec3(7, 7, 7)');
   });
 });
+
+describe('a watch reads doubles as it reads floats', () => {
+  const DOUBLES = `"use typeshade";
+
+function doubled(v: vec3f64): vec3f64 {
+  return v * 2.;
+}
+
+export function k(m: mat2<f64>, v: vec3f64): f64 {
+  const a = m[0].x;
+  return a + v.x;
+}
+`;
+  const paused = (): DebugSession =>
+    startDebugSession(
+      compiled(DOUBLES),
+      'k',
+      [
+        [1, 2, 3, 4],
+        [0.1, 0.2, 0.3],
+      ],
+      { precision: 'f64' },
+    );
+
+  it.each([
+    ['m', [1, 2, 3, 4], 'mat2x2<f64>col0(1, 2)col1(3, 4)'],
+    ['m * v.xy', [0.7000000000000001, 1], 'vec2<f64>(0.7000000000000001, 1)'],
+    ['doubled(v)', [0.2, 0.4, 0.6], 'vec3<f64>(0.2, 0.4, 0.6)'],
+  ])('%s', (expression, value, shown) => {
+    const got = paused().evaluate(expression);
+    expect(got.value).toEqual(value);
+    expect(formatCpuValue(got.value, got.type)).toBe(shown);
+  });
+});

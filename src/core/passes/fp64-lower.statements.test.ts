@@ -146,7 +146,7 @@ describe('matrices', () => {
     const mm = modOf({ op: 'binop', type: M, bop: '*', a: param('a', M), b: param('a', M) });
     const mv = modOf({ op: 'binop', type: v, bop: '*', a: param('a', M), b: param('v', v) });
     const tr = modOf(call('transpose', M, param('a', M)));
-    expect(returned(mm)).toMatchObject({ op: 'call', fn: 'df64_m2_matmul' });
+    expect(returned(mm)).toMatchObject({ op: 'call', fn: 'df64_m2_matmul2' });
     expect(returned(mv)).toMatchObject({ op: 'call', fn: 'df64_m2_matvec' });
     expect(returned(tr)).toMatchObject({ op: 'call', fn: 'df64_m2_transpose' });
   });

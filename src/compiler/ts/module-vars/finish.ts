@@ -10,13 +10,13 @@ import {
   refuseModuleName,
   refusedDeclarationsOf,
 } from '../context.js';
-import { foldConstComponents } from '../loop-bound/const-components.js';
 import { reportIntLitRange, retargetDeclaredIntLit } from '../lit-coerce.js';
 import { lowerArrayLiteral } from '../lower/expression-array.js';
-import { isFoldableConstExpr, writtenModuleName } from '../module-names.js';
+import { writtenModuleName } from '../module-names.js';
 import { type StructLookup } from '../optional.js';
 import type { VarSite } from './var-site.js';
 import { holdsAtomic, wideAtomicInWorkgroup } from './atomic-holders.js';
+import { constantInitializer } from './constant-initializer.js';
 import { typeRefusal } from './type-refusal.js';
 import { diag } from './diagnostic.js';
 
@@ -81,18 +81,15 @@ export function finish(
     );
     return undefined;
   }
-  const folds =
-    (init.op === 'lit' && typeof init.value === 'boolean') ||
-    foldConstComponents(init, scope) !== undefined ||
-    isFoldableConstExpr(init, scope);
-  if (!folds) {
+  const constant = constantInitializer(init, scope);
+  if (constant === undefined) {
     diagnostics.push(
       diag(sourceFile, decl.initializer, notConstantMessage(decl, decl.initializer, sourceFile)),
     );
     refuse(name, sourceFile, scope);
     return undefined;
   }
-  return { name, space, type, init };
+  return { name, space, type, init: constant };
 }
 
 export const notConstantMessage = (

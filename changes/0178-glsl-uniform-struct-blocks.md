@@ -594,8 +594,8 @@ Findings and answers:
     `planned.member === b.name`, not by the struct name. Closed.
   - D6. `glslBlock` also reports an `f64` uniform, which the writer lowers to a block. Closed.
   - D7. `uniform<vec2<f64>>` (the lowered struct `DF64Vec2`) keeps the old named block and has no
-    `glslBlock`. Two of them would clash. Closed by the fix of #3106 (#3121): the plan gives a
-    bare emulated-double vector or matrix the block `<binding>_block_`, as it gives a struct.
+    `glslBlock`. Two of them would clash. Closed by #2801, which holds a bare emulated-double
+    vector or matrix as a struct.
   - D8. `PackResource.glslBlock` has no doc comment, since `manifest-types.ts` is at the 400-line
     limit and a doc comment is a banned comment line. Closed.
   - D9. The test of P2's vertex input beside a struct binding and the check that every module-owned

@@ -100,7 +100,7 @@ describe('glsl-es300 — storage fetch spells a helper call (X-GIS #1878)', () =
       ]),
       'fragment',
     );
-    expect(fs).toContain('float _sfetch(sampler2D t, int i) {');
+    expect(fs).toContain('float _sfetch(highp sampler2D t, int i) {');
     expect(fs).toContain('uint _sfetchU(usampler2D t, int i) {');
     expect(fs).not.toContain('_sfetchI');
   });
@@ -151,7 +151,7 @@ describe('glsl-es300 — storage fetch spells a helper call (X-GIS #1878)', () =
       ]),
       'fragment',
     );
-    expect(fs).toContain('float _sfetch(sampler2D t, int i) {');
+    expect(fs).toContain('float _sfetch(highp sampler2D t, int i) {');
     expect(fs).toMatch(/_sfetch\(data, int\(/);
   });
 

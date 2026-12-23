@@ -1,8 +1,10 @@
 import type { Expr, FuncDecl, ModuleDecl, ModuleVarDecl, Stmt, StructDecl } from '../ir/nodes.js';
 import { boolT, f64T, i32T, u32T, type ShaderType } from '../ir/types.js';
+import { columnTypeOf } from '../ir/types/column-type.js';
 import { stageOf } from '../ir/index.js';
 import { mapChildren } from '../ir/visit.js';
 import { isAtomicIntrinsic, isBarrierIntrinsic } from '../intrinsics.js';
+import { zeroValue } from './zero-value.js';
 
 export type PhaseCut =
   | {
@@ -436,7 +438,7 @@ class Builder {
         const name = this.stateVar(this.hoistedName(s.name, t), type);
         t.names.set(s.name, name);
         const init = s.s === 'let' ? s.expr : s.init;
-        const value = init ? this.hoist(init, t) : this.zero(type);
+        const value = init ? this.hoist(init, t) : zeroValue(type, this.structs);
         this.emitStmt({ s: 'assign', target: varref(name, type), expr: value });
         return;
       }
@@ -548,7 +550,7 @@ class Builder {
       const type = s.s === 'let' ? s.expr.type : s.type;
       const name = this.stateVar(this.hoistedName(s.name, t), type);
       const init = s.s === 'let' ? s.expr : s.init;
-      const value = init ? this.rename(init, t.names) : this.zero(type);
+      const value = init ? this.rename(init, t.names) : zeroValue(type, this.structs);
       t.names.set(s.name, name);
       this.emitStmt({ s: 'assign', target: varref(name, type), expr: value, ...spanOf(s) });
       return;
@@ -629,8 +631,7 @@ class Builder {
     if (type.kind === 'array' || type.kind === 'mat') {
       const count = type.kind === 'array' ? type.size : type.cols;
       if (count === undefined) throw new PhaseSplitError('a runtime-sized array is written whole');
-      const elem: ShaderType =
-        type.kind === 'array' ? type.elem : { kind: 'vec', n: type.rows, elem: 'f32' };
+      const elem = type.kind === 'array' ? type.elem : columnTypeOf(type);
       for (let i = 0; i < count; i++) {
         const idx = lit(u32T, i);
         this.writePieces(
@@ -739,41 +740,6 @@ class Builder {
       return { ...e, base, idx: varref(tmp, idx.type) };
     }
     throw new PhaseSplitError(`an inout argument is a ${e.op}, not a place`);
-  }
-
-  private zero(type: ShaderType): Expr {
-    switch (type.kind) {
-      case 'scalar':
-        return lit(type, type.scalar === 'bool' ? false : 0);
-      case 'vec':
-        return {
-          op: 'construct',
-          type,
-          args: [lit({ kind: 'scalar', scalar: type.elem }, type.elem === 'bool' ? false : 0)],
-        };
-      case 'mat':
-        return {
-          op: 'construct',
-          type,
-          args: Array.from({ length: type.cols * type.rows }, () =>
-            lit({ kind: 'scalar', scalar: 'f32' }, 0),
-          ),
-        };
-      case 'struct': {
-        const decl = this.structs.get(type.name);
-        if (decl === undefined) throw new PhaseSplitError(`struct '${type.name}' not declared`);
-        return { op: 'construct', type, args: decl.fields.map((f) => this.zero(f.type)) };
-      }
-      case 'array':
-        if (type.size === undefined) throw new PhaseSplitError('a runtime-sized local array');
-        return {
-          op: 'construct',
-          type,
-          args: Array.from({ length: type.size }, () => this.zero(type.elem)),
-        };
-      default:
-        throw new PhaseSplitError(`a local of kind ${type.kind} cannot be kept between passes`);
-    }
   }
 
   private writesOf(s: Stmt): number {

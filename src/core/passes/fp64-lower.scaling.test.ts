@@ -7,6 +7,7 @@ import {
   u32T,
   boolT,
   vec3f64T,
+  mat2f64T,
   type Expr,
   type ModuleDecl,
   type ShaderType,
@@ -64,10 +65,18 @@ const returned = (m: ModuleDecl): Expr => {
 };
 
 const isScaled = (e: Expr): boolean => e.op === 'binop' && e.bop === '*' && e.b.op === 'lit';
-const isProduct = (e: Expr): boolean => e.op === 'call' && /^df64_(v\d_)?mul$/.test(e.fn);
+const calls = (e: Expr, helper: RegExp): boolean => e.op === 'call' && helper.test(e.fn);
+const isScaledByCall = (e: Expr): boolean => calls(e, /^df64_(v\d_)?scale$/);
+const isProduct = (e: Expr): boolean => calls(e, /^df64_(v\d_)?product$/);
+
+const underSum = (x: Expr, params: readonly [string, ShaderType][], extra = {}): Expr => {
+  const sumOf = returned(rawModule(params, plus(x, lit(x.type, 1)), extra));
+  if (sumOf.op !== 'call' || !/^df64_(add|sum)$/.test(sumOf.fn)) throw new Error('not a sum');
+  return sumOf.args[0]!;
+};
 
 const scaledBy = (operand: Expr, s: number, params: readonly [string, ShaderType][] = []) =>
-  returned(rawModule([['a', f64T], ['b', f64T], ...params], times(operand, lit(f64T, s))));
+  underSum(times(operand, lit(f64T, s)), [['a', f64T], ['b', f64T], ...params]);
 
 const sum = (): Expr => plus(f64Param('a'), f64Param('b'));
 
@@ -76,13 +85,13 @@ describe('what counts as a run-time operand of a growing scale', () => {
     expect(isScaled(scaledBy(sum(), 4))).toBe(true);
     expect(isScaled(scaledBy(call('inner', f64T, f64Param('a')), 4))).toBe(true);
     expect(isScaled(scaledBy(call('hostFn', f64T, sum()), 4))).toBe(true);
-    expect(isProduct(scaledBy(call('hostFn', f64T, f64Param('a')), 4))).toBe(true);
+    expect(isScaledByCall(scaledBy(call('hostFn', f64T, f64Param('a')), 4))).toBe(true);
   });
 
   it('a negation or a scaling of a run-time operand does', () => {
     expect(isScaled(scaledBy({ op: 'unop', type: f64T, a: sum() }, 4))).toBe(true);
     expect(isScaled(scaledBy(times(sum(), lit(f64T, 2)), 4))).toBe(true);
-    expect(isProduct(scaledBy({ op: 'unop', type: f64T, a: f64Param('a') }, 4))).toBe(true);
+    expect(isScaledByCall(scaledBy({ op: 'unop', type: f64T, a: f64Param('a') }, 4))).toBe(true);
   });
 
   it('a constructor does when one of its words is run-time', () => {
@@ -90,13 +99,13 @@ describe('what counts as a run-time operand of a growing scale', () => {
     const runtime = call('f64FromParts', f64T, call('hostWord', f32T, word), lit(f32T, 0));
     const constant = call('f64FromParts', f64T, lit(f32T, 1), lit(f32T, 0));
     expect(isScaled(scaledBy(runtime, 4))).toBe(true);
-    expect(isProduct(scaledBy(constant, 4))).toBe(true);
+    expect(isScaledByCall(scaledBy(constant, 4))).toBe(true);
   });
 
   it('an integer product does not, because i * 0 drops its operand', () => {
     const integer = times(call('ifn', i32T), lit(i32T, 0));
     const pair = call('f64FromParts', f64T, integer, lit(f32T, 0));
-    expect(isProduct(scaledBy(pair, 4))).toBe(true);
+    expect(isScaledByCall(scaledBy(pair, 4))).toBe(true);
   });
 
   it('a select does only when both arms do', () => {
@@ -108,12 +117,12 @@ describe('what counts as a run-time operand of a growing scale', () => {
       ifFalse,
     });
     expect(isScaled(scaledBy(arms(call('inner', f64T, f64Param('a'))), 4))).toBe(true);
-    expect(isProduct(scaledBy(arms(f64Param('a')), 4))).toBe(true);
+    expect(isScaledByCall(scaledBy(arms(f64Param('a')), 4))).toBe(true);
   });
 
   it('a scalar parameter or local is not proven, since a local bound to a literal becomes the literal', () => {
     const pair = (w: Expr): Expr => call('f64FromParts', f64T, w, lit(f32T, 0));
-    expect(isProduct(scaledBy(pair(param('w', f32T)), 4, [['w', f32T]]))).toBe(true);
+    expect(isScaledByCall(scaledBy(pair(param('w', f32T)), 4, [['w', f32T]]))).toBe(true);
     const local: ModuleDecl = {
       ...rawModule([], lit(f64T, 0)),
       funcs: [
@@ -131,14 +140,14 @@ describe('what counts as a run-time operand of a growing scale', () => {
         },
       ],
     };
-    expect(isProduct(returned(local))).toBe(true);
+    expect(isScaledByCall(returned(local))).toBe(true);
   });
 
   it('a binding of a scalar type does', () => {
     const binding = { group: 0, binding: 0, name: 'g', space: 'uniform' as const, type: f64T };
     const operand: Expr = { op: 'varref', type: f64T, name: 'g' };
-    const m = rawModule([], times(operand, lit(f64T, 4)), { bindings: [binding] });
-    expect(isScaled(returned(m))).toBe(true);
+    const scaled = underSum(times(operand, lit(f64T, 4)), [], { bindings: [binding] });
+    expect(isScaled(scaled)).toBe(true);
   });
 });
 
@@ -182,7 +191,7 @@ describe('the vec64 planes that are named without computing', () => {
           ['xs', array],
           ['i', u32T],
         ],
-        times({ op: 'index', type: vec3f64T, base: param('xs', array), idx }, lit(f64T, 2)),
+        times({ op: 'index', type: vec3f64T, base: param('xs', array), idx }, lit(f64T, 0.5)),
       ),
     );
 
@@ -191,8 +200,8 @@ describe('the vec64 planes that are named without computing', () => {
     expect(scaledElement(param('i', u32T)).op).toBe('construct');
   });
 
-  it('keeps df64_vN_mul for an element at a computed index', () => {
-    expect(isProduct(scaledElement(plus(param('i', u32T), lit(u32T, 1))))).toBe(true);
+  it('calls df64_vN_scale for an element at a computed index', () => {
+    expect(isScaledByCall(scaledElement(plus(param('i', u32T), lit(u32T, 1))))).toBe(true);
   });
 });
 
@@ -227,18 +236,18 @@ describe('the planes of a vec64 scale', () => {
     expect(planesScaled(half(member, [['s', S]]))).toBe(true);
   });
 
-  it('leaves a vector times one alone and keeps the helper for a growing scale over a constant', () => {
+  it('leaves a vector times one alone and calls df64_vN_scale for a growing scale over a constant', () => {
     const constant: Expr = { op: 'constref', type: vec3f64T, name: 'KV' };
     const consts = [{ name: 'KV', type: vec3f64T, wgslValue: 0, cpuValue: 0 }];
     const by = (s: number): Expr =>
       returned(rawModule([], times(constant, lit(f64T, s)), { consts }));
     expect(by(1)).toMatchObject({ op: 'constref', name: 'KV' });
-    expect(isProduct(by(4))).toBe(true);
+    expect(isScaledByCall(by(4))).toBe(true);
   });
 
-  it('keeps the helper for a vector that a call computes', () => {
+  it('calls df64_vN_scale for a vector that a call computes', () => {
     const computed = call('inner3', vec3f64T, param('v', vec3f64T));
-    expect(isProduct(half(computed, [['v', vec3f64T]]))).toBe(true);
+    expect(isScaledByCall(half(computed, [['v', vec3f64T]]))).toBe(true);
   });
 
   it('does not scale the vector over which a literal is divided', () => {
@@ -251,6 +260,30 @@ describe('the planes of a vec64 scale', () => {
     };
     const out = returned(rawModule([['v', vec3f64T]], quotient));
     expect(out).toMatchObject({ op: 'call', fn: 'df64_v3_div' });
+  });
+});
+
+describe('the columns of a matrix scale', () => {
+  const m = param('m', mat2f64T);
+  const scaled = (matrix: Expr, s: number): Expr =>
+    returned(rawModule([['m', mat2f64T]], times(matrix, lit(f64T, s))));
+  const columns = (e: Expr): readonly Expr[] => (e.op === 'construct' ? e.args : []);
+
+  it('scales the words of each column of a named matrix, from either side', () => {
+    const half = columns(scaled(m, 0.5));
+    expect(half).toHaveLength(2);
+    expect(half.every((c) => columns(c).length === 2 && columns(c).every(isScaled))).toBe(true);
+    const fromLeft: Expr = { ...times(lit(f64T, 0.5), m), type: mat2f64T } as Expr;
+    expect(returned(rawModule([['m', mat2f64T]], fromLeft))).toEqual(scaled(m, 0.5));
+  });
+
+  it('calls df64_vN_scale for each column where the scale grows', () => {
+    expect(columns(scaled(m, 4)).map(isScaledByCall)).toEqual([true, true]);
+  });
+
+  it('calls df64_mN_scale for a computed matrix and for another number', () => {
+    expect(calls(scaled(times(m, m), 0.5), /^df64_m2_scale$/)).toBe(true);
+    expect(calls(scaled(m, 3), /^df64_m2_scale$/)).toBe(true);
   });
 });
 
