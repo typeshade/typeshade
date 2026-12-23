@@ -17,7 +17,7 @@ import { sourceOrNotInitialized } from './not-initialized-results.js';
 import { withTypeQueries } from './type-map/type-queries.js';
 import { giveHostNames } from './source-file/give-host-names.js';
 import { beginSourceRun, endSourceRun } from './source-file/begin-run.js';
-import { divisionEditCheck } from './source-file/division-edit-check.js';
+import { editCheckOf } from './source-file/division-edit-check.js';
 import type {
   BindingDecl,
   ConstDecl,
@@ -278,7 +278,7 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
     sourceFile,
     diagnostics,
     symbols,
-    0,
+    options.numbering,
     emittedStructDecls(structs),
   );
   const consts = collectModuleConsts(sourceFile, diagnostics, symbols, emittedStructDecls(structs));
@@ -390,7 +390,7 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
     diagnostics.push(...kernelLoopDiagnostics(shape(), () => sourceFile));
   }
   reportUndeclaredValues(sourceFile, diagnostics);
-  reportWrittenReadings(sourceFile, diagnostics, divisionEditCheck(sourceFile, compileTsProgram));
+  reportWrittenReadings(sourceFile, diagnostics, editCheckOf(parsed, options, compileTsProgram));
   warnMigrationForms(sourceFile, diagnostics);
   vars = [
     ...lowerCallCycles(sourceFile, funcs, vars, emittedStructDecls(structs), declared, diagnostics),

@@ -99,6 +99,7 @@ function compileLinkedText(
         ...options,
         unit,
         projection,
+        numbering: { first: 0, reserved: linked.reserved },
         exportedConstants: undefined,
         readDocument: undefined,
         resolveImport: undefined,
