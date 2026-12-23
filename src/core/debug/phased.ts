@@ -169,9 +169,17 @@ export function runPlan(
         }
         return at as T;
       };
+      const succeed = (before: object, after: object): void => {
+        successor.set(before, after);
+        const parts = new Map<string, unknown>(Object.entries(after));
+        for (const [key, part] of Object.entries(before)) {
+          const next = parts.get(key);
+          if (isObject(part) && isObject(next) && part !== next) succeed(part, next);
+        }
+      };
       for (const inv of runnable) {
         for (const entry of inv.log) entry.redo(holderNow);
-        for (const { replaced } of inv.log) if (replaced) successor.set(...replaced);
+        for (const { replaced } of inv.log) if (replaced) succeed(...replaced);
         inv.log = [];
       }
     },
@@ -188,6 +196,8 @@ export function runPlan(
     passes,
   };
 }
+
+const isObject = (v: unknown): v is object => typeof v === 'object' && v !== null;
 
 /** What {@link schedulePasses} needs of an invocation. */
 export interface Scheduled {
