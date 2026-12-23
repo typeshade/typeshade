@@ -9,12 +9,23 @@ function p(o: f32 | undefined): f32 { return o ?? 5.; }
 function pb(o: f32 | undefined): f32 { return (o ?? 7.) * 2.; }
 function pv(o: V | undefined): f32 { return o?.v ?? 5.; }
 function pn(o: f32 | null | undefined): f32 { return o === null ? 7. : o === undefined ? 8. : o; }
+function ou(a?: f32): f32 { return a ?? 9.; }
+function rn(a?: f32): f32 | null { return a ?? null; }
+function ru(a: f32 | null): f32 | undefined { return a ?? undefined; }
 function pr(r: R): f32 { return (r.a ?? 5.) + r.b; }
 function q(): f32 | undefined { let k: f32 | undefined = 2.; const cl = (): void => { k = undefined; }; cl(); return k; }
 `;
 const UNSET = 'let k: f32 | undefined = 2.; const cl = (): void => { k = undefined; }; cl(); ';
 
 const PASSED: readonly (readonly [string, string])[] = [
+  [
+    'a value with no null, where undefined is expected',
+    'const xs: array<f32 | null, 2> = [1., null]; const u = xs[0]; if (u === null) { return 1.; } return ou(u);',
+  ],
+  [
+    'the result of ??, null for undefined and undefined for null',
+    'return (rn(2.) ?? 3.) + (rn() ?? 4.) * 10. + (ru(null) ?? 5.) * 100. + (ru(6.) ?? 7.) * 1000.;',
+  ],
   ['an argument', `${UNSET}return p(k);`],
   [
     'an argument of a held function',

@@ -89,6 +89,10 @@ const ONCE: readonly (readonly [string, string])[] = [
     'const f1 = (q: f32): f32 => sum(g(q))(undefined, g(2.)) + sum(g(q))(); return f1(8.) + n * 10.;',
   ],
   [
+    'a callback with no result and one with a result',
+    'const xs: array<f32, 2> = [1., 4.]; xs.forEach((q) => mk(g(q))(2.)); const r = xs.map((q) => mk(g(q))(2.)); return n * 100. + r[0] + r[1];',
+  ],
+  [
     'the body of a callback',
     'const xs: array<f32, 3> = [1., 2., 3.]; const r = xs.map((q) => mk(g(q + 7.))(q)); return n * 100. + r[0] + r[1] + r[2];',
   ],

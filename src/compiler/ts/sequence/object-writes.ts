@@ -59,9 +59,9 @@ const surelyLost = (place: Place, replaced: Replaced): boolean =>
   !place.path.includes(ANY) &&
   [...replaced.values()].some((r) => keyOf(r) === keyOf(place) || surelyWithin(place, r));
 
-const known = (p: Place): Place => ({
+const seenFromOutside = (p: Place, params: ReadonlySet<Step>): Place => ({
   root: p.root,
-  path: p.path.map((s) => (isUnknown(s) ? ANY : s)),
+  path: p.path.map((s) => (isUnknown(s) && !params.has(s) ? ANY : s)),
 });
 
 function eachStmtIn(body: readonly Stmt[], visit: (s: Stmt) => void): void {
@@ -184,7 +184,12 @@ class Walk {
       return;
     }
     const summary = this.summaries.get(x.fn) ?? EMPTY;
-    const here = (p: Place): Place | undefined => {
+    const step = (s: Step): Step => {
+      const at = isUnknown(s) ? callee.params.findIndex((q) => s === `[*${q.name}]`) : -1;
+      return x.args[at] === undefined ? s : stepOfIndex(x.args[at], this.scope.steady);
+    };
+    const here = (inside: Place): Place | undefined => {
+      const p = { root: inside.root, path: inside.path.map(step) };
       if (p.root.startsWith(MODULE)) return p;
       const at = callee.params.findIndex((q) => q.name === p.root && q.mode === 'inout');
       const arg = x.args[at];
@@ -197,7 +202,7 @@ class Walk {
     }
     for (const p of summary.replaces.values()) {
       const q = here(p);
-      if (q !== undefined) replaced.set(keyOf(q), q);
+      if (q !== undefined && !q.path.includes(ANY)) replaced.set(keyOf(q), q);
     }
   }
 
@@ -338,17 +343,23 @@ export class ObjectWrites {
       grew = false;
       for (const f of this.funcs) {
         const shared = new Set(f.params.filter((p) => p.mode === 'inout').map((p) => p.name));
+        const { steady } = this.scopeOf(f);
+        const given = f.params.filter((p) => p.mode !== 'inout' && steady.has(p.name));
+        const indexes = new Set(given.map((p) => `[*${p.name}]`));
         const walk = new Walk(summaries, this.byName, this.scopeOf(f));
         walk.body(f.body, new Map(), true);
         const outside = [...walk.writes.values()].filter(
           (p) => p.root.startsWith(MODULE) || shared.has(p.root),
         );
         const next: Summary = {
-          writes: new Map(outside.map(known).map((p) => [keyOf(p), p])),
+          writes: new Map(
+            outside.map((p) => seenFromOutside(p, indexes)).map((p) => [keyOf(p), p]),
+          ),
           replaces: new Map(
             [...walk.always].filter(
               ([, p]) =>
-                (p.root.startsWith(MODULE) || shared.has(p.root)) && !p.path.some(isUnknown),
+                (p.root.startsWith(MODULE) || shared.has(p.root)) &&
+                p.path.every((s) => !isUnknown(s) || indexes.has(s)),
             ),
           ),
         };

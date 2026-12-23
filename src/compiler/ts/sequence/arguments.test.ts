@@ -8,6 +8,7 @@ class W { o: V = new V(); }
 function go(o: V, z: f32): f32 { o.v += z; return o.v; }
 function less(o: V, z: f32): f32 { o.v -= z; return o.v; }
 function same(o: V, z: f32): V { o.v += z; return o; }
+function store(xs: array<V, 2>, i: i32): f32 { xs[i] = new V(); return 2.; }
 function first(xs: array<f32, 2>, z: f32): f32 { xs[0] += z; return xs[0]; }
 `;
 
@@ -62,6 +63,17 @@ const AGREE: readonly (readonly [string, string])[] = [
   ],
 ];
 
+const ELEMENTS: readonly (readonly [string, string])[] = [
+  [
+    'another element',
+    'const ws: array<V, 2> = [new V(), new V()]; return go(ws[0], store(ws, 1)) + ws[0].v * 10.;',
+  ],
+  [
+    'the element',
+    'const ws: array<V, 2> = [new V(), new V()]; return go(ws[1], store(ws, 1)) + ws[1].v * 10.;',
+  ],
+];
+
 const REFUSED: readonly (readonly [string, string, string])[] = [
   [
     'the function gives back',
@@ -95,21 +107,46 @@ const REFUSED: readonly (readonly [string, string, string])[] = [
   ],
 ];
 
+const lost = (call: string): string =>
+  `"${call}" passes an object, and a later argument may put another one in its place. The ` +
+  'function writes into the object from before, which is not supported yet here. To write into ' +
+  'the new object, take the later argument in a const on a line of its own first. To write into ' +
+  'an object that nothing else reads, pass a copy that a let holds.';
+
 describe('a function writes into the object that it is given (issue 3053)', () => {
   for (const [label, body] of AGREE)
     it(`and not into the one that a later argument puts in its place: ${label}`, () => {
       agreesWithTypeScript(body, DECLARED);
     });
 
+  for (const [label, body] of ELEMENTS)
+    it(`knows ${label} that a function replaces at an index it is given`, () => {
+      agreesWithTypeScript(body, DECLARED);
+    });
+
+  it('takes a function that gives back a new object with the values of its parameter', () => {
+    agreesWithTypeScript(
+      'let o: P = { v: 1. }; const rs = (z: f32): f32 => { o = { v: 1. }; return z; }; return part(o, rs(3.)).v + o.v * 10.;',
+      `interface P { v: f32 }
+function part(o: P, z: f32): P { o.v += z; return { v: o.v }; }
+`,
+    );
+  });
+
+  it('refuses the object of a parameter, which the caller still holds', () => {
+    bothRefuse(
+      fragmentProgram(
+        'const p = new V(); return change(p) + p.v * 10.;',
+        `${DECLARED}function change(o: V): f32 { const rs = (z: f32): f32 => { o = new V(); return z; }; return go(o, rs(2.)); }
+`,
+      ),
+      'TS8099',
+      lost('go(o, rs(2.))'),
+    );
+  });
+
   for (const [label, call, body] of REFUSED)
     it(`refuses an object that ${label}`, () => {
-      bothRefuse(
-        fragmentProgram(body, DECLARED),
-        'TS8099',
-        `"${call}" passes an object, and a later argument may put another one in its place. The ` +
-          'function writes into the object from before, which is not supported yet here. To write into the ' +
-          'new object, take the later argument in a const on a line of its own first. To write ' +
-          'into an object that nothing else reads, pass a copy that a let holds.',
-      );
+      bothRefuse(fragmentProgram(body, DECLARED), 'TS8099', lost(call));
     });
 });

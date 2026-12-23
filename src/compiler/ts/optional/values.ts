@@ -2,7 +2,7 @@ import type { Expr, StructDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { boolT, f32T, i32T, typeKey, u32T } from '../../../core/ir/types.js';
 import { zeroArrayOf } from '../large-zero/marker.js';
-import { optionalAbsence } from './registry.js';
+import { logicalTypeKey, optionalAbsence } from './registry.js';
 
 export type StructLookup = (name: string) => StructDecl | undefined;
 
@@ -98,7 +98,7 @@ function optionalHolding(value: Expr): Expr | undefined {
 
 export function presentOf(opt: ShaderType, value: Expr): Expr {
   const holder = optionalHolding(value);
-  if (holder !== undefined && typeKey(holder.type) === typeKey(opt)) return holder;
+  if (holder !== undefined && logicalTypeKey(holder.type) === logicalTypeKey(opt)) return holder;
   const flag: Expr =
     holder === undefined ? { op: 'lit', type: boolT, value: true } : presentFlagOf(holder);
   const isNull: Expr =

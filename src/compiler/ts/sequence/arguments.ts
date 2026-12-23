@@ -1,5 +1,5 @@
 import type { Expr, Stmt } from '../../../core/ir/nodes.js';
-import { eachExpr, eachStmtExpr } from '../../../core/ir/visit.js';
+import { eachStmtExpr, mapChildren } from '../../../core/ir/visit.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { TS_CODES } from '../codes.js';
 import { isCopy } from '../copied-value.js';
@@ -77,16 +77,38 @@ function refuseLostObject(call: Call, fn: Fn, reason: string): void {
 const runsAny = (later: readonly Expr[], fn: Fn): boolean =>
   later.some((a) => hasWrite(a, fn) || pendingIn(a, fn).length > 0);
 
+const rootOf = (e: Expr): string | undefined =>
+  e.op === 'member' || e.op === 'index'
+    ? rootOf(e.base)
+    : e.op === 'varref' || e.op === 'param'
+      ? e.name
+      : undefined;
+
+function isOfTheCaller(object: Expr, fn: Fn): boolean {
+  const root = rootOf(object);
+  const params = new Set(fn.self.params.map((p) => p.name));
+  return fn.self.body.some(
+    (s) =>
+      s.s === 'var' &&
+      s.name === root &&
+      s.init !== undefined &&
+      isPlace(s.init) &&
+      params.has(rootOf(s.init)!),
+  );
+}
+
 function mayGiveBack(call: Call, i: number, fn: Fn): boolean {
   const callee = fn.byName.get(call.fn);
   if (callee?.ret === undefined || !isReference(callee.ret)) return false;
   const { name } = callee.params[i]!;
   let found = false;
+  const look = (e: Expr): Expr => {
+    if (!isPlace(e)) return mapChildren(e, look);
+    if (rootOf(e) === name && isReference(e.type)) found = true;
+    return e;
+  };
   const visit = (s: Stmt): void => {
-    if (s.s === 'return' && s.expr !== undefined)
-      eachExpr(s.expr, (e) => {
-        if ((e.op === 'param' || e.op === 'varref') && e.name === name) found = true;
-      });
+    if (s.s === 'return' && s.expr !== undefined) look(s.expr);
     eachStmtExpr(s, () => undefined, visit);
   };
   callee.body.forEach(visit);
@@ -98,7 +120,8 @@ function writtenArgument(call: Call, i: number, later: readonly Expr[], fn: Fn):
   const byName = isReadAtCall(expr) || !fn.byName.has(call.fn) || !isReference(expr.type);
   if (byName || !runsAny(later, fn)) return { expr, place: true };
   const fate = fn.objects.fateOf(expr, later, fn.self, waitingStatements(fn));
-  if (fate === 'surely replaced' && !mayGiveBack(call, i, fn)) return { expr, keptObject: true };
+  const isApart = !mayGiveBack(call, i, fn) && !isOfTheCaller(expr, fn);
+  if (fate === 'surely replaced' && isApart) return { expr, keptObject: true };
   if (fate.endsWith('replaced')) refuseLostObject(call, fn, writesBefore);
   return { expr, place: true };
 }

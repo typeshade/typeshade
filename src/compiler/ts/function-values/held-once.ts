@@ -121,7 +121,7 @@ export function calledThroughHelper(
   const ret = last?.s === 'return' && last.expr !== undefined ? last.expr.type : voidT;
   const shape = passed.params.map((p) => `${p.mode ?? ''}${typeKey(p.type)}`);
   const built = scope.buildFunction(
-    `called|${name}|${members.join()}|${shape.join()}`,
+    `called|${name}|${members.join()}|${shape.join()}|${typeKey(ret)}`,
     'call_held',
     authorTypeText(held.type),
     [],
