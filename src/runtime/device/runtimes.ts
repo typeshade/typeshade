@@ -47,11 +47,15 @@ export const webgpuRuntime = (
 });
 
 export async function cpuRuntime(options: FrameOptions): Promise<TierRuntime> {
-  const [{ cpuRuntime: make }, { kernelOnlyTexture }] = await Promise.all([
-    import('../cpu.js'),
+  const [{ cpuDevice }, { CpuMemoryTexture }, { kernelOnlyTexture }] = await Promise.all([
+    import('../../rhi/cpu.js'),
+    import('../runtime/cpu-memory-texture.js'),
     import('./kernel-only-texture.js'),
   ]);
-  return { make: () => make(options), memoryTexture: kernelOnlyTexture };
+  return {
+    make: () => new RuntimeImpl(cpuDevice(), options, true, {}, false, CpuMemoryTexture),
+    memoryTexture: kernelOnlyTexture,
+  };
 }
 
 export async function webgl2Runtime(
