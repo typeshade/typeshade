@@ -1,7 +1,7 @@
 // Implements: Rule 6.2, the remedy a read-only resource names (docs/language-design.md; traced in reqs/).
 
 import { hostCalleeReady } from './host-functions/call.js';
-import { isHostStub } from './host-functions/registry.js';
+import { calleeNamed, isHostStub, withoutHostMark } from './host-functions/registry.js';
 import type {
   Declaration,
   Expression,
@@ -719,7 +719,7 @@ export class LoweringScope {
 
   resolveFileCallee(name: string): FuncDecl | undefined {
     const declared = this.declaredName(name);
-    return declared === undefined ? undefined : this.callees.get(declared);
+    return declared === undefined ? undefined : calleeNamed(this.callees, declared);
   }
 
   resolveCallee(name: string): FuncDecl | undefined {
@@ -786,7 +786,7 @@ export class LoweringScope {
 
   private namesModuleDecl(name: string): boolean {
     if (this.structs.has(name) || this.callees.has(name)) return true;
-    for (const fn of this.callees.values()) if (fn.name === name) return true;
+    for (const fn of this.callees.values()) if (withoutHostMark(fn.name) === name) return true;
     return false;
   }
 

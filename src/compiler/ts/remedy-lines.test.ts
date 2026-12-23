@@ -613,9 +613,15 @@ describe('every refusal that names a line is pinned above', () => {
     },
     {
       file: 'lower/function-signature.ts',
-      sites: 2,
+      sites: 1,
       lines: 0,
-      note: 'a parameter type left open, and the `declare function f(…)` head with its parameters and result left open (change 0209)',
+      note: 'a parameter type left open',
+    },
+    {
+      file: 'host-functions/needs-body.ts',
+      sites: 1,
+      lines: 0,
+      note: 'the `declare function f(…)` head with its parameters and result left open (change 0209)',
     },
     {
       file: 'host-functions/host-signature.ts',

@@ -18,14 +18,35 @@ function signatureBefore(context: DiagnosticFilterContext, name: Node): string |
     : undefined;
 }
 
-const SAID_BY: ReadonlyMap<number, (name: string) => string> = new Map([
-  [2300, (name) => `"${name}" is supplied by the host`],
-  [2451, (name) => `"${name}" is supplied by the host`],
-  [2813, (name) => `"${name}" is supplied by the host`],
-  [2814, (name) => `"${name}" is supplied by the host`],
-  [2384, (name) => `Duplicate function "${name}".`],
-  [2391, NEEDS_A_BODY],
+type Said = (name: string) => string;
+
+const SUPPLIED: Said = (name) => `"${name}" is supplied by the host`;
+const DUPLICATE: Said = (name) => `Duplicate function "${name}".`;
+const SECOND_SIGNATURE: Said = (name) => `Host function "${name}" has a second signature`;
+const OVERLOADS: readonly Said[] = [SUPPLIED, DUPLICATE, SECOND_SIGNATURE];
+
+const SAID_BY: ReadonlyMap<number, readonly Said[]> = new Map([
+  [2300, [SUPPLIED, (name) => `Duplicate parameter "${name}" in this scope.`]],
+  [2339, [(name) => `"${name}" is declared with "declare" inside a namespace`]],
+  [2383, OVERLOADS],
+  [2384, OVERLOADS],
+  [2391, [NEEDS_A_BODY]],
+  [2394, OVERLOADS],
+  [2440, [SUPPLIED]],
+  [2451, [SUPPLIED]],
+  [2567, [SUPPLIED]],
+  [2813, [SUPPLIED]],
+  [2814, [SUPPLIED]],
 ]);
+
+const OPTIONAL_FIRST = 1016;
+
+function optionalHostParameter(name: Node, errors: readonly TypeshadeDiagnostic[]): boolean {
+  const declaration = name.parent.parent;
+  if (declaration === undefined || !isFunctionDeclaration(declaration)) return false;
+  const start = `Host function "${declaration.name?.text ?? ''}" has an optional parameter`;
+  return errors.some((e) => e.message.startsWith(start));
+}
 
 export function repeatsHostRefusal(
   context: DiagnosticFilterContext,
@@ -34,11 +55,12 @@ export function repeatsHostRefusal(
 ): boolean {
   const code = Number(ruleCodeOf(context, diagnostic));
   const said = SAID_BY.get(code);
-  if (said === undefined && code !== IMPLEMENTATION_NAME) return false;
+  if (said === undefined && code !== IMPLEMENTATION_NAME && code !== OPTIONAL_FIRST) return false;
   const name = nodeAtPosition(context.sourceFile, diagnostic.span.start);
   if (!isIdentifier(name)) return false;
+  if (code === OPTIONAL_FIRST) return optionalHostParameter(name, compilerErrors);
   const declared = said === undefined ? signatureBefore(context, name) : name.text;
   if (declared === undefined) return false;
-  const start = (said ?? NEEDS_A_BODY)(declared);
-  return compilerErrors.some((e) => e.message.startsWith(start));
+  const starts = (said ?? [NEEDS_A_BODY]).map((text) => text(declared));
+  return compilerErrors.some((e) => starts.some((start) => e.message.startsWith(start)));
 }

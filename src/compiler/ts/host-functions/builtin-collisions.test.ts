@@ -44,7 +44,7 @@ export function fs(x: location<0, f32>): ${out} {
 `);
     expect(compiler).toEqual([]);
     expect(result.diagnostics.map((d) => [d.code, d.message.split(', which')[0]])).toEqual([
-      ['TS8070', 'This loop runs on the CPU because line 6 calls sin()'],
+      ['TS8070', 'This loop is not a kernel: line 6 calls sin()'],
     ]);
     expect(result.module.externs?.map((x) => x.name)).toEqual(['sin', 'saturate', 'step']);
   });
@@ -52,7 +52,7 @@ export function fs(x: location<0, f32>): ${out} {
   it('is not folded in a constant position', () => {
     bothRefuse(`${HOSTS}const a = sin(1.);\n`, 'TS8003', [
       'Module const "a" must be constant, and "sin(1.)" calls a function the host supplies. No ' +
-        'host function runs at compile time, so read it inside a function.',
+        'host function runs at compile time, so call it inside a function.',
     ]);
   });
 

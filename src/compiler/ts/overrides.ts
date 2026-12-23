@@ -189,7 +189,7 @@ function defaultValue(
       init,
       `override "${name}" default must be a literal; ` +
         (callsHostIn(init, sourceFile)
-          ? `it calls a function the host supplies, so read it inside a function.`
+          ? `it calls a function the host supplies, so call it inside a function.`
           : `the declaration each backend emits carries it.`),
     ),
   );

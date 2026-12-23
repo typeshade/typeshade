@@ -119,7 +119,7 @@ import {
 } from '../function-values/made-function.js';
 import { argumentCaptures, refuseUnboundCapture } from './function/argument-captures.js';
 import { parseSignature } from './function-signature.js';
-import { collectHosts } from '../host-functions/collect.js';
+import { collectHosts, hostTakes } from '../host-functions/collect.js';
 import {
   type FunctionNode,
   type ScopedConst,
@@ -192,7 +192,7 @@ export function lowerSourceFunctions(
   const hostCopies = new Map<string, FuncDecl>();
   const ready: { node: DeclaredFunction; stub: FuncDecl; prefix: string }[] = [];
   const refuseDuplicate = (name: string, stmt: DeclaredFunction): boolean => {
-    if (!callees.has(name) && !generics.has(name)) return false;
+    if (!callees.has(name) && !generics.has(name) && !hostTakes(callees, name, stmt)) return false;
     const message = `Duplicate function "${name}".`;
     pushDiag(diagnostics, sourceFile, stmt, message, TS_CODES.DUPLICATE_SYMBOL);
     return true;

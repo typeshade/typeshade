@@ -61,9 +61,22 @@ function fixedNameClash(
   file: ProgramFile,
   id: Unit['names'][number],
   owner: ReadonlyMap<string, ProgramFile>,
-): void {
+): boolean {
   const { entry, units, diagnostics } = inputs;
   const { first, file: at, at: node } = clashSite(units, entry, owner, file, id);
+  if (inputs.units.some((u) => u.fixedName === 'host function' && owner.get(id.text) === u.file)) {
+    const what = unit.fixedName === 'entry point' ? 'entry point' : unit.fixedName!;
+    diagnostics.push(
+      diagnosticInFile(
+        at,
+        node,
+        `"${id.text}" is supplied by the host in "${first.name}", and "${file.name}" declares ` +
+          `the ${what} "${id.text}": rename the ${what}.`,
+        TS_CODES.DUPLICATE_SYMBOL,
+      ),
+    );
+    return true;
+  }
   const label =
     unit.fixedName === 'binding'
       ? 'Binding'
@@ -81,6 +94,7 @@ function fixedNameClash(
       TS_CODES.DUPLICATE_SYMBOL,
     ),
   );
+  return false;
 }
 
 function hiddenUses(inputs: NamingInputs, file: ProgramFile, id: Unit['names'][number]): void {
@@ -144,13 +158,12 @@ export function assignNames(inputs: NamingInputs): { book: NameBook; dropped: Se
             book.owner.set(id.text, f);
             continue;
           }
-          if (u.fixedName !== undefined) {
-            if (clash) {
-              fixedNameClash(inputs, u, f, id, book.owner);
-              dropped.add(u);
-            } else {
-              hiddenUses(inputs, f, id);
-            }
+          if (
+            u.fixedName !== undefined &&
+            !(clash && fixedNameClash(inputs, u, f, id, book.owner))
+          ) {
+            if (clash) dropped.add(u);
+            else hiddenUses(inputs, f, id);
             book.emitted.set(k, id.text);
             reserve(id.text);
             continue;

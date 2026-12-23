@@ -3,6 +3,8 @@ import type { FunctionDeclaration, SourceFile, TypeNode } from 'typescript/ast';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { authorTypeText } from '../context.js';
 import { isOptional } from '../optional.js';
+import { functionTypeOf } from '../lower/function-types.js';
+import { isUnionType } from './union-type.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { TS_CODES, type TsCode } from '../codes.js';
 import { pushDiag } from '../lower/push-diag.js';
@@ -77,7 +79,7 @@ export function hostType(
   declaration: FunctionDeclaration,
 ): ShaderType | undefined {
   const at = site.param === undefined ? declaration.name! : node;
-  if (node.kind === SyntaxKind.FunctionType) {
+  if (functionTypeOf(node) !== undefined) {
     pushDiag(
       site.diagnostics,
       site.sourceFile,
@@ -87,10 +89,23 @@ export function hostType(
     );
     return undefined;
   }
+  const said = site.diagnostics.length;
   const type =
     node.kind === SyntaxKind.VoidKeyword
       ? ({ kind: 'void' } as const)
       : mapTsTypeToShaderType(node, site.sourceFile, site.diagnostics);
+  const silent = type === undefined && site.diagnostics.length === said;
+  if ((silent || type?.kind === 'struct') && isUnionType(node)) {
+    const instead = site.param === undefined ? '' : ': pass one type';
+    pushDiag(
+      site.diagnostics,
+      site.sourceFile,
+      node,
+      `${subject(site)} is a union, which is not supported yet${instead}.`,
+      TS_CODES.UNSUPPORTED,
+    );
+    return undefined;
+  }
   if (type === undefined) return undefined;
   const refused = refusalOf(type, site);
   if (refused === undefined) return type;

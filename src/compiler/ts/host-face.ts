@@ -82,7 +82,9 @@ export { hostTypeOf } from './host-types.js';
  * host types (Rule 8.21), the host view `tsc` reads, and the generated module a bundler reads,
  * which runs the CPU tier's code at `f32` precision (Rule 11.7).
  *
- * A module with an error diagnostic has no face: the result carries the diagnostics alone.
+ * A module that does not compile has no face: the result carries the diagnostics alone. A module
+ * that uses a function the host supplies has a host view and no generated module, and the result
+ * carries the error that says why.
  *
  * The Vite plugin and `typeshade sync` call it, and `typeshade/language-service` exports it for a
  * tool that runs host code without Vite (change 0062): `readDocument` reads each file the module

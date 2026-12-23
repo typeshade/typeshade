@@ -104,7 +104,7 @@ export const notConstantMessage = (
   `"${writtenModuleName(decl, sourceFile)}" needs a constant initializer (a literal, a module ` +
   `const, arithmetic or a math builtin over those); "${init.getText(sourceFile)}" is not one. ` +
   (callsHostIn(init, sourceFile)
-    ? `It calls a function the host supplies: read it inside a function.`
+    ? `It calls a function the host supplies: call it inside a function.`
     : `Assign it inside the entry.`);
 
 export function refuse(name: string, sourceFile: SourceFile, scope: LoweringScope): void {

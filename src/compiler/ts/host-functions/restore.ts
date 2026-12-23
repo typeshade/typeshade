@@ -1,14 +1,31 @@
 import type { SourceFile } from 'typescript/ast';
-import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
+import type { Expr, StructDecl, Stmt } from '../../../core/ir/nodes.js';
 import { mapChildren, mapStmtExpr } from '../../../core/ir/visit.js';
-import { carryHostDecls, hostDeclsOf, recordHostDecls, type ExternPart } from './registry.js';
+import { giveWayToHosts, type Declarations } from './give-way.js';
+import {
+  carryHostDecls,
+  hostDeclsOf,
+  recordHostDecls,
+  renamedOf,
+  unmarkHostNames,
+  type ExternPart,
+} from './registry.js';
+
+interface Lowered extends Omit<Declarations, 'structs'> {
+  readonly structs: readonly { readonly decl: StructDecl }[];
+}
 
 export function restoreHostNames(
   sourceFile: SourceFile,
-  funcs: readonly FuncDecl[],
-  authored: ReadonlyMap<string, string>,
+  lowered: Lowered,
+  diagnostics: { message: string }[],
 ): ExternPart {
+  unmarkHostNames(diagnostics);
+  const authored = renamedOf(sourceFile);
+  const { funcs } = lowered;
   if (authored.size === 0) return carryHostDecls(sourceFile, funcs);
+  const structs = lowered.structs.map((s) => s.decl);
+  giveWayToHosts({ ...lowered, structs }, new Set(authored.values()));
   const rename = (e: Expr): Expr => {
     const inner = mapChildren(e, rename);
     if (inner.op !== 'call' || inner.host !== true) return inner;

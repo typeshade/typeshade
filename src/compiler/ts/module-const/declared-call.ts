@@ -32,7 +32,7 @@ export function declaredCallMessage(
   if (callsHostDeclaration(call)) {
     return (
       `${constantShown(decl, sourceFile)} must be constant, and "${text}" calls a function the ` +
-      `host supplies. No host function runs at compile time, so read it inside a function.`
+      `host supplies. No host function runs at compile time, so call it inside a function.`
     );
   }
   const what = `${isNewExpression(call) ? 'builds a class' : 'calls a function'} this file ${

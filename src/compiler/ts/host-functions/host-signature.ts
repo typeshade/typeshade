@@ -61,6 +61,12 @@ export function hostSignature(
       );
     if (!isIdentifier(p.name)) return refuse(p, 'Parameter must be a simple identifier.');
     const param = p.name.text;
+    if (params.some((q) => q.name === param))
+      return refuse(
+        p.name,
+        `Duplicate parameter "${param}" in this scope.`,
+        TS_CODES.DUPLICATE_SYMBOL,
+      );
     const shape =
       p.dotDotDotToken !== undefined
         ? 'a rest parameter'
@@ -69,12 +75,16 @@ export function hostSignature(
           : p.initializer !== undefined
             ? 'a default for'
             : undefined;
-    if (shape !== undefined)
+    if (shape !== undefined) {
+      const instead =
+        p.dotDotDotToken !== undefined
+          ? 'declare one parameter for each value.'
+          : `declare "${param}: T" and pass it at each call.`;
       return refuse(
         p,
-        `Host function "${name}" has ${shape} "${param}", which is not supported yet: declare ` +
-          `"${param}: T" and pass it at each call.`,
+        `Host function "${name}" has ${shape} "${param}", which is not supported yet: ${instead}`,
       );
+    }
     if (p.type === undefined)
       return refuse(
         p,

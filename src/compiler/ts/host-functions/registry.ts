@@ -36,3 +36,19 @@ export function externPartOf(funcs: readonly FuncDecl[]): ExternPart {
   const externs = OF_FUNCS.get(funcs);
   return externs === undefined ? {} : { externs };
 }
+
+// Why: no identifier of TypeScript, WGSL or GLSL holds U+2063, so a key meets no authored or compiler-made name.
+const MARK = '\u2063';
+
+export const hostKey = (name: string): string => `${name}${MARK}`;
+
+export const withoutHostMark = (name: string): string => name.replaceAll(MARK, '');
+
+export const calleeNamed = (
+  callees: ReadonlyMap<string, FuncDecl>,
+  name: string,
+): FuncDecl | undefined => callees.get(hostKey(name)) ?? callees.get(name);
+
+export function unmarkHostNames(diagnostics: { message: string }[]): void {
+  for (const d of diagnostics) d.message = withoutHostMark(d.message);
+}

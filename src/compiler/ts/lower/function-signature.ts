@@ -1,3 +1,4 @@
+import { needsBody } from '../host-functions/needs-body.js';
 import { SyntaxKind } from 'typescript/ast';
 import type { SourceFile, TypeNode } from 'typescript/ast';
 import { isIdentifier } from 'typescript/ast/is';
@@ -117,8 +118,7 @@ export function parseSignature(
       diagnostics,
       sourceFile,
       node,
-      `Function "${declared.text}" needs a body. If the host's shader text supplies it, write ` +
-        `"declare function ${declared.text}(…)".`,
+      needsBody(node, declared.text),
       TS_CODES.FUNCTION_SHAPE,
     );
     return undefined;

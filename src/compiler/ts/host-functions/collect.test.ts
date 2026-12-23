@@ -148,7 +148,7 @@ describe('the signature of a host function (D3)', () => {
     bothRefuse(
       `${D}declare function f(...x: f32[]): f32;\n`,
       'TS8020',
-      notYet('a rest parameter "x"'),
+      'Host function "f" has a rest parameter "x", which is not supported yet: declare one parameter for each value.',
     );
   });
 
@@ -265,17 +265,17 @@ describe('a host function outside a function (D4)', () => {
     bothRefuse(
       `${D}${F}const a = f(1.);\n`,
       'TS8003',
-      'Module const "a" must be constant, and "f(1.)" calls a function the host supplies. No host function runs at compile time, so read it inside a function.',
+      'Module const "a" must be constant, and "f(1.)" calls a function the host supplies. No host function runs at compile time, so call it inside a function.',
     );
     bothRefuse(
       `${D}${F}let a: f32 = f(1.);\nexport function g(): f32 { return a; }\n`,
       'TS8033',
-      '"a" needs a constant initializer (a literal, a module const, arithmetic or a math builtin over those); "f(1.)" is not one. It calls a function the host supplies: read it inside a function.',
+      '"a" needs a constant initializer (a literal, a module const, arithmetic or a math builtin over those); "f(1.)" is not one. It calls a function the host supplies: call it inside a function.',
     );
     bothRefuse(
       `${D}${F}const a: override<f32> = f(1.);\nexport function g(): f32 { return a; }\n`,
       'TS8014',
-      'override "a" default must be a literal; it calls a function the host supplies, so read it inside a function.',
+      'override "a" default must be a literal; it calls a function the host supplies, so call it inside a function.',
     );
   });
 });

@@ -35,6 +35,8 @@ import { markUntypedIntegerRead } from '../../untyped-integer.js';
 import { workgroupStageMessage } from '../../stage-restrictions.js';
 import { unknownNameAlreadyReported } from '../../refused-names.js';
 import { unknownValueSentence } from '../../unknown-sentences.js';
+import { isHostDeclaration } from '../../host-functions/declaration.js';
+import { usedAsValue } from '../../host-functions/refusals.js';
 import { carriedOf } from '../../inferred-origin.js';
 
 function declaresValue(decl: Node | undefined): boolean {
@@ -109,6 +111,11 @@ export function lowerIdentifier(
       return undefined;
     }
     if (scope.declarationRefused(node.text)) return undefined;
+    const host = declarationOf(node);
+    if (host !== undefined && isHostDeclaration(host)) {
+      pushDiag(diagnostics, sourceFile, node, usedAsValue(node.text), TS_CODES.UNSUPPORTED);
+      return undefined;
+    }
     if (unknownNameAlreadyReported(node, node.text, sourceFile, diagnostics)) return undefined;
     const sentence = unknownValueSentence(node);
     if (sentence !== undefined) {

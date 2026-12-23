@@ -4,6 +4,7 @@ import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 import { TS_CODES } from '../codes.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { pushDiag } from '../lower/push-diag.js';
+import { usedAsValue } from './refusals.js';
 
 export const hostCallExpr = (stub: FuncDecl, args: readonly Expr[]): Expr => ({
   op: 'call',
@@ -21,13 +22,6 @@ export function hostCalleeReady(
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
   if (isCallExpression(at)) return true;
-  pushDiag(
-    diagnostics,
-    sourceFile,
-    at,
-    `"${stub.name}" is supplied by the host, and using it as a value is not supported yet: ` +
-      `call it in a function of this module and use that function.`,
-    TS_CODES.UNSUPPORTED,
-  );
+  pushDiag(diagnostics, sourceFile, at, usedAsValue(stub.name), TS_CODES.UNSUPPORTED);
   return false;
 }

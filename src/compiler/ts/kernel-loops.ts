@@ -143,6 +143,8 @@ class Wording {
 
   loop(r: LoopRefusal, counter: string | undefined): string {
     const why = 'This loop runs on the CPU because';
+    if (r.rule === 'R6' && r.why === 'host')
+      return `This loop is not a kernel: ${this.line(r.at)} calls ${this.fn(r.name)}(), which the host's shader text supplies. Call it outside the function.`;
     switch (r.rule) {
       case 'R1':
         return r.why === 'while'
@@ -184,8 +186,6 @@ class Wording {
       case 'R6':
         if (r.why === 'console')
           return `${why} ${this.line(r.at)} calls ${r.name}, whose lines would print in another order on the GPU. Log after the loop.`;
-        if (r.why === 'host')
-          return `${why} ${this.line(r.at)} calls ${this.fn(r.name)}(), which the host's shader text supplies, so the iterations are not proved independent. Call it outside the function.`;
         if (r.why === 'barrier')
           return `${why} ${this.line(r.at)} calls ${r.name}(), and an iteration of a loop is not a workgroup. Write an @compute([…]) entry to use a barrier.`;
         return `${why} ${this.line(r.at)} reads "${this.value(r.name)}", which is workgroup memory, and an iteration of a loop is not a workgroup. Write an @compute([…]) entry to use it.`;
@@ -194,7 +194,7 @@ class Wording {
 
   shape(r: ShapeRefusal): string {
     if (r.why === 'host')
-      return `This function runs on the CPU because ${this.line(r.at)} calls a function that the host's shader text supplies, outside its loops. Call it in the code that calls the function.`;
+      return `This function is not a kernel: ${this.line(r.at)} calls a function that the host's shader text supplies, outside its loops. Call it in the code that calls the function.`;
     if (r.why === 'split')
       return `This loop runs on the CPU because ${this.line(r.at)} reads "${this.value(r.name)}", which the loop on ${this.line(r.reducedAt)} combines. Split the function: return "${this.value(r.name)}" from one kernel function and pass it to the next.`;
     const what =

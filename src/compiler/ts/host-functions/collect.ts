@@ -1,6 +1,8 @@
 // Implements: Rule 6.12
 
 import type { FunctionDeclaration, SourceFile } from 'typescript/ast';
+import { isModuleBlock } from 'typescript/ast/is';
+import { holderOf, type DeclaredFunction } from '../lower/declared-function.js';
 import { typeKey, type ExternFnDecl, type FuncDecl } from '../../../core/ir/index.js';
 import { hostSpelling, type HostTarget } from '../../../core/host-spelling.js';
 import { TS_CODES, type TsCode } from '../codes.js';
@@ -12,9 +14,16 @@ import { isHostDeclaration } from './declaration.js';
 import { spanOf } from '../span.js';
 import { fileFunctionsOf } from '../context.js';
 import { declaringFileOf, sameFile, writtenName } from '../written-context.js';
-import { markHostStub, recordHostDecls, recordRenamed } from './registry.js';
+import { hostKey, markHostStub, recordHostDecls, recordRenamed } from './registry.js';
 import { hostSignature } from './host-signature.js';
+import { alsoDeclares } from './refusals.js';
 import { otherDeclarations, takesHostSpelling } from './same-file-names.js';
+
+export const hostTakes = (
+  callees: ReadonlyMap<string, FuncDecl>,
+  name: string,
+  declaration: DeclaredFunction,
+): boolean => !isModuleBlock(holderOf(declaration).parent) && callees.has(hostKey(name));
 
 export function collectHosts(
   decls: readonly NamespaceFunction[],
@@ -63,7 +72,7 @@ function hostCollector(
     const same = signatureOf(first.decl) === signatureOf(decl);
     const name = writtenName(node.name!);
     if (!same) {
-      callees.delete(decl.name);
+      callees.delete(hostKey(decl.name));
       refused.add(decl.name);
     }
     if (!sameFile(first.node, node)) {
@@ -91,12 +100,7 @@ function hostCollector(
   const declaredBeside = (node: FunctionDeclaration, name: string): boolean => {
     const here = others.filter((o) => sameFile(o.name, node));
     if (here.some((o) => writtenName(o.name) === name)) {
-      report(
-        node,
-        `"${name}" is supplied by the host, and this file also declares "${name}": rename the ` +
-          `other declaration.`,
-        TS_CODES.DUPLICATE_SYMBOL,
-      );
+      report(node, alsoDeclares(name), TS_CODES.DUPLICATE_SYMBOL);
       return true;
     }
     const taken = here.find((o) => o.fixed && takesHostSpelling(o.name.text, name));
@@ -150,10 +154,15 @@ function hostCollector(
       }
       const first = declared.get(name);
       if (first !== undefined) return again(first, node, decl);
-      if (declaredBeside(node, name) || clash(node, name)) return;
-      if (decl.name !== name) renamed.set(decl.name, name);
+      if (declaredBeside(node, name) || clash(node, name)) {
+        refused.add(decl.name);
+        return;
+      }
+      const key = hostKey(decl.name);
+      renamed.set(key, name);
+      const keyed = { ...decl, name: key };
       const stub: FuncDecl = {
-        name: decl.name,
+        name: key,
         params: decl.params,
         ret: decl.ret,
         body: [],
@@ -162,8 +171,8 @@ function hostCollector(
       };
       markHostStub(stub);
       declared.set(name, { node, decl, stub });
-      externs.push(decl);
-      callees.set(decl.name, stub);
+      externs.push(keyed);
+      callees.set(key, stub);
     },
   };
 }
