@@ -7,6 +7,7 @@ import {
   type ModuleDecl,
   type ConstDecl,
   type OverrideDecl,
+  type ExternFnDecl,
   type ExternVarDecl,
   type StructDecl,
   type BindingDecl,
@@ -830,6 +831,9 @@ export type ExternFn<P extends ParamSpec, R extends ShaderType> = {
   (args: { readonly [K in keyof P]: ReadonlyNode<KeyOf<P[K]>> | number }): Node<KeyOf<R>>;
   /** Positional call. Arguments are matched to the parameters in declaration order. */
   (...args: NodeLike[]): Node<KeyOf<R>>;
+  /** The declaration to hand `module({ externs })` when the host's shader text defines the
+   *  function. */
+  readonly decl: ExternFnDecl;
 };
 /** Forward-declare a callable whose real definition (`fn(...)`) is authored somewhere else,
  *  or built later than the caller's own module-load time (see {@link ExternFn}). Prefer a
@@ -859,7 +863,14 @@ export function externFn<P extends ParamSpec, R extends ShaderType>(
   ret: R,
 ): ExternFn<P, R> {
   const paramList = Object.entries(params).map(([n, type]) => ({ name: n, type }));
-  return makeCallFactory(name, ret, paramList) as ExternFn<P, R>;
+  const call = makeCallFactory(name, ret, paramList);
+  const handle = (...args: NodeLike[]): Node<KeyOf<R>> => {
+    const node = call(...args);
+    (node.expr as { host?: true }).host = true;
+    return node;
+  };
+  const decl: ExternFnDecl = { kind: 'function', name, params: paramList, ret };
+  return Object.assign(handle, { decl }) as unknown as ExternFn<P, R>;
 }
 
 /** A declarator handle accepted by `module({ uses })`: anything that carries its own

@@ -12,6 +12,7 @@
 
 import type { Expr, FuncDecl, ModuleDecl, ShaderType, Stmt } from '../ir/index.js';
 import { stageOf } from '../ir/index.js';
+import { isExternFn } from '../ir/host-functions.js';
 import { mapChildren, mapStmtExpr } from '../ir/visit.js';
 import { UnsupportedFeatureError } from '../backend.js';
 import { collectLocals, bodyHasRaw } from './opt/expr-utils.js';
@@ -216,6 +217,7 @@ export function spellModule(m: ModuleDecl, t: TargetSpellings, target: SpellTarg
     return name === o.name && type === o.type ? o : { ...o, name, type };
   });
   const externs = m.externs?.map((x) => {
+    if (isExternFn(x)) return x;
     const type = renameType(x.type);
     return type === x.type ? x : { ...x, type };
   });

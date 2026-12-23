@@ -3,7 +3,7 @@ import type { SourceSpan } from './span.js';
 import type { DeclarableCapability } from './nodes/capabilities.js';
 import type { BinOp, CmpOp, LogOp } from './nodes/operators.js';
 import type { StructDecl } from './nodes/struct-decl.js';
-import type { OverrideDecl, BindingDecl, ExternVarDecl } from './nodes/host-interface-decls.js';
+import type { OverrideDecl, BindingDecl, ExternFnDecl, ExternVarDecl } from './nodes/host-interface-decls.js';
 import type { ModuleVarDecl } from './nodes/module-var-decl.js';
 import type { DiagnosticDirective, WorkgroupShape } from './nodes/entry-and-directive.js';
 export type {
@@ -15,6 +15,7 @@ export type {
   OverrideDecl,
   AddressSpace,
   BindingDecl,
+  ExternFnDecl,
   ExternVarDecl,
 } from './nodes/host-interface-decls.js';
 export type { StructField, StructDecl } from './nodes/struct-decl.js';
@@ -114,6 +115,9 @@ export type Expr =
       readonly fn: string;
       readonly args: readonly Expr[];
       readonly declRef?: FuncDecl | undefined;
+      /** Set on a call made through {@link externFn}. With the function's declaration in the
+       *  module's `externs`, the call reaches the host's function and no builtin of that name. */
+      readonly host?: true;
       /** Where this call was written, when it is the outermost call node lowered from a
        *  `ts.CallExpression`. Stepping into a helper has to tell two calls in one statement
        *  apart, which is why this expression kind carries a span at all. A call the front end
@@ -524,11 +528,12 @@ export interface ModuleDecl {
    *  the bindings; GLSL ES 3.00 spells a private one as a plain global and has no form for
    *  workgroup memory. Absent or empty leaves the emitted source unchanged. */
   readonly vars?: readonly ModuleVarDecl[] | undefined;
-  /** Host-provided globals, the declarations {@link externVar} returns. Each emits
+  /** Host-provided globals and functions, the declarations {@link externVar} and
+   *  {@link externFn} return. Each emits
    *  nothing and appears in `reflect().requires`, so a host can check the module's
    *  expectations against what its prelude supplies. Absent or empty leaves the emitted
    *  source unchanged. */
-  readonly externs?: readonly ExternVarDecl[];
+  readonly externs?: readonly (ExternVarDecl | ExternFnDecl)[];
   /** Pipeline specialization constants, the declarations {@link overrideConst} returns.
    *  Each emits a WGSL module-scope `override` and a GLSL `#define`, is reported by
    *  {@link reflect} so the host knows the WGSL `constants` dictionary and the GLSL

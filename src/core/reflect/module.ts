@@ -1,5 +1,6 @@
 // Implements: Rule 4.8, Rule 6.8, Rule 11.10 (docs/language-design.md; traced in reqs/).
 
+import { externVarsOf } from '../ir/host-functions.js';
 import { withoutKernels } from '../ir/kernels.js';
 import { emittedName, inheritSpellings, spellingsOf } from '../spelling-plan.js';
 import {
@@ -300,7 +301,7 @@ export function reflectModule(
     requiredFeatures,
     optionalFeatures,
     requiredLanguageFeatures: requiredLanguageFeatures(m),
-    requires: (m.externs ?? []).map((e) => ({
+    requires: externVarsOf(m).map((e) => ({
       name: e.name,
       type: typeKey(e.type),
       wgsl: e.spelling?.wgsl ?? e.name,
