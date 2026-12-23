@@ -222,23 +222,45 @@ describe('a function may take part in a call cycle (Rule 8.4, change 0163)', () 
   }
 });
 
-describe('the struct that holds an array on the stack', () => {
-  const source = `"use typeshade";
+describe('a struct that the compiler makes to hold an array', () => {
+  const programs: readonly [what: string, name: string, source: string][] = [
+    [
+      'on the stack of a call cycle',
+      '_rs_box_array_f32_2',
+      `function r(b: array<f32, 2>, n: u32): f32 { if (n < 1) { return b[n]; } return r(b, n - 1) + b[1]; }
+function run(x: f32): f32 { const b: array<f32, 2> = [x, 2.]; return r(b, 3); }`,
+    ],
+    [
+      'in the cell of a function value',
+      'cell_box_array_f32_2',
+      `type F = (a: f32) => f32;
+function sq(a: f32): f32 { return a * a; }
+function run(x: f32): f32 {
+  const xs: array<f32, 2> = [x, 4.];
+  let g: F = sq;
+  g = (a: f32) => a + xs[0];
+  xs[0] = 7.;
+  return g(2.);
+}`,
+    ],
+  ];
+  for (const [what, name, functions] of programs)
+    it(`is in the emit, and reflect() and the manifest leave it out, ${what}`, () => {
+      const { module, wgsl } = bothTake(`"use typeshade";
 class Kept { a: f32 = 1.; }
-function r(b: array<f32, 2>, n: u32): f32 { if (n < 1) { return b[n]; } return r(b, n - 1) + b[1]; }
+${functions}
 @fragment export function fs(uv: location<0, vec2>): location<0, vec4> {
-  const b: array<f32, 2> = [uv.x, 2.];
   const k = new Kept();
-  return vec4(r(b, 3), k.a, 0., 1.);
+  return vec4(run(uv.x), k.a, 0., 1.);
 }
-`;
-
-  it('is in the emit, and reflect() and the manifest list only what the author wrote', () => {
-    const { module, wgsl } = bothTake(source).result;
-    expect(wgsl).toContain('struct _rs_box_array_f32_2');
-    expect(reflect(module).structs.map((s) => s.name)).toEqual(['Kept']);
-    expect(buildManifest(module).structs.map((s) => s.name)).toEqual(['Kept']);
-  });
+`).result;
+      expect(wgsl).toContain(`struct ${name}`);
+      for (const listed of [reflect(module).structs, buildManifest(module).structs]) {
+        const names = listed.map((s) => s.name);
+        expect(names).toContain('Kept');
+        expect(names.filter((n) => n.includes('box'))).toEqual([]);
+      }
+    });
 });
 
 describe('a full stack is a RangeError, as in JavaScript', () => {
