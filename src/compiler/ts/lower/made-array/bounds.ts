@@ -31,6 +31,7 @@ interface Walk {
   readonly at?: SourceSpan;
   readonly visit: (a: GrownAccess) => Expr;
   readonly fresh?: () => string;
+  readonly counterWritten?: (loop: ForStmt) => boolean;
 }
 
 const isGrown = (e: Expr, param: string): boolean => e.op === 'param' && e.name === param;
@@ -50,7 +51,10 @@ function countsUpToLength(loop: ForStmt, name: string, param: string): boolean {
 
 function proven(place: Expr & { op: 'index' }, w: Walk): boolean {
   const k = place.idx;
-  return k.op === 'varref' && w.loops.some((l) => countsUpToLength(l, k.name, w.param));
+  return (
+    k.op === 'varref' &&
+    w.loops.some((l) => countsUpToLength(l, k.name, w.param) && w.counterWritten?.(l) !== true)
+  );
 }
 
 function access(place: Expr & { op: 'index' }, mode: GrownMode, w: Walk): GrownAccess {
@@ -170,11 +174,16 @@ function stmt(st: Stmt, outer: Walk): Stmt[] {
   }
 }
 
-export function grownAccesses(body: readonly Stmt[], param: string): GrownAccess[] {
+export function grownAccesses(
+  body: readonly Stmt[],
+  param: string,
+  counterWritten: (loop: ForStmt) => boolean,
+): GrownAccess[] {
   const found: GrownAccess[] = [];
   stmts(body, {
     param,
     loops: [],
+    counterWritten,
     visit: (a) => {
       found.push(a);
       return a.place;

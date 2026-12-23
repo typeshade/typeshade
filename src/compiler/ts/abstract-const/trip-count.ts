@@ -7,6 +7,7 @@ import type {
   VariableDeclaration,
 } from 'typescript/ast';
 import {
+  isArrayLiteralExpression,
   isBinaryExpression,
   isDoStatement,
   isForInStatement,
@@ -14,6 +15,7 @@ import {
   isForStatement,
   isFunctionLike,
   isIdentifier,
+  isObjectLiteralExpression,
   isPostfixUnaryExpression,
   isPrefixUnaryExpression,
   isSourceFile,
@@ -22,7 +24,24 @@ import {
 } from 'typescript/ast/is';
 import { skipParenNodes, writtenNumber } from './written-syntax.js';
 
-export function storesTo(name: string, body: Node): boolean {
+function namesTargeted(target: Expression): Identifier[] {
+  const to = skipParenNodes(target);
+  if (isIdentifier(to)) return [to];
+  if (!isArrayLiteralExpression(to) && !isObjectLiteralExpression(to)) return [];
+  const names: Identifier[] = [];
+  const visit = (n: Node): void => {
+    if (isIdentifier(n)) names.push(n);
+    n.forEachChild(visit);
+  };
+  visit(to);
+  return names;
+}
+
+export function storesTo(
+  name: string,
+  body: Node,
+  refersToIt: (id: Identifier) => boolean = () => true,
+): boolean {
   let found = false;
   const visit = (n: Node): void => {
     if (found) return;
@@ -35,9 +54,8 @@ export function storesTo(name: string, body: Node): boolean {
             (n.operator === SyntaxKind.PlusPlusToken || n.operator === SyntaxKind.MinusMinusToken)
           ? n.operand
           : undefined;
-    if (target !== undefined && isIdentifier(skipParenNodes(target as Expression))) {
-      if ((skipParenNodes(target as Expression) as Identifier).text === name) found = true;
-    }
+    if (target !== undefined)
+      found = namesTargeted(target as Expression).some((id) => id.text === name && refersToIt(id));
     n.forEachChild(visit);
   };
   visit(body);

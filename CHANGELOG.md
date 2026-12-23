@@ -632,7 +632,10 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
   `for (let j: u32 = 0; j < out.length; j++) { const f = (): void => { j += 1; }; f(); s += out[j]; }`
   read past the length of `out` with no error, and gave a wrong value. It throws the `RangeError` that
   `j += 1;` in place of the call throws. A counter that such a function moves back made the call throw
-  "the compiler reserved too few"; the array now grows as it runs.
+  "the compiler reserved too few"; the array now grows as it runs. `out[j] = v` at the length after
+  such a call appends, where the element was lost. A counter written by a pattern
+  (`[i, k] = [i + 1, k];`) is seen too, also where an `f64` place reads the counter of a small loop,
+  which could lose its last digit (change 0207).
 - **Two draws that read one indirect record show the same copy on all three tiers** (change 0185,
   V19 closed; OD-15). A host `set()` of the record `Buffer` between two `draw()` calls, in one pass
   or in two frames, now shows the later copy to both draws on WebGPU, on WebGL2 and on the CPU tier,
