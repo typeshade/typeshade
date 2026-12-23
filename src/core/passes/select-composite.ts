@@ -171,8 +171,9 @@ function directTarget(s: Stmt): { target: Expr; value: Expr } | undefined {
 /** Rewrite every composite conditional in `m`, and every scalar or vector conditional with a
  *  costly arm (change 0097), into a slot and an `if`. Identity for a module with neither. */
 export function selectComposite(m: ModuleDecl): ModuleDecl {
-  if (!holdsSelect(m)) return m;
+  if (!holdsExpr(m, (e) => e.op === 'select')) return m;
   const { becomesIf, ...rules } = conditionalRules(m);
+  if (!holdsExpr(m, becomesIf)) return m;
   let slots = 0;
   return {
     ...m,
@@ -194,14 +195,14 @@ export function selectComposite(m: ModuleDecl): ModuleDecl {
   };
 }
 
-function holdsSelect(m: ModuleDecl): boolean {
+function holdsExpr(m: ModuleDecl, wanted: (e: Expr) => boolean): boolean {
   let found = false;
   const visit = (s: Stmt): void =>
     eachStmtExpr(
       s,
       (e) =>
         eachExpr(e, (x) => {
-          if (x.op === 'select') found = true;
+          if (!found && wanted(x)) found = true;
         }),
       visit,
     );

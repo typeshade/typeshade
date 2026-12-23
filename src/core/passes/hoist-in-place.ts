@@ -292,8 +292,8 @@ class InPlaceHoister {
 
   private steadyPartsBefore(s: ForStmt, out: Stmt[]): Expr {
     if (bodyHasRaw(s.body)) return s.cond;
-    const { writes, reads, atomics } = this.rules.effects;
-    const changing = new Set<string>(atomics);
+    const { writes, reads } = this.rules.effects;
+    const changing = new Set<string>();
     collectMutatedRoots([s], changing, writes);
     if (s.init.s === 'var' || s.init.s === 'let') changing.add(s.init.name);
     const visit = (e: Expr): Expr => {

@@ -84,11 +84,11 @@ describe('a costly conditional in a loop header', () => {
     const wgsl = agrees(
       `export function t(x: f32): f32 {
         let n = x; let s = 0.;
-        for (let i: i32 = 0; i < 9 && s < (n > 1. ? hv(n) : 2.); i++) { n = n - 1.; s += 1.; }
+        for (let i: i32 = 0; i < 11 && s < (n > 1. ? hv(n) : 2.); i++) { n = n - 1.; s += 1.; }
         return s; }`,
       [0, 2, 30],
     );
-    expect(wgsl).toContain('(i < 9); i = (i + 1)');
+    expect(wgsl).toContain('(i < 11); i = (i + 1)');
   });
 
   it('runs once, before the loop, when the loop changes nothing that it reads', () => {
@@ -283,14 +283,19 @@ const chosen = (cond: Expr, ifTrue: Expr, ifFalse: Expr): Expr => ({
   ifFalse,
 });
 
-function runs(body: FuncDecl['body'], x: number, want: number): ModuleDecl {
+function runs(
+  body: FuncDecl['body'],
+  x: number,
+  want: number,
+  helpers: FuncDecl[] = [],
+): ModuleDecl {
   const t: FuncDecl = { name: 't', params: [{ name: 'x', type: f32T }], ret: f32T, body };
   const module: ModuleDecl = {
     consts: [],
     structs: [],
     bindings: [],
     vars: [{ name: 'g', type: f32T, space: 'private' }],
-    funcs: [io, bumpG, t],
+    funcs: [io, bumpG, ...helpers, t],
   };
   expect((compileModule(module).fns['t'] as (x: number) => number)(x)).toBe(want);
   everyLoweringGives(module, 't', [x], want);
@@ -389,5 +394,127 @@ describe('a module of the IR builder', () => {
       1,
       25,
     );
+  });
+
+  const loop = (cond: Expr, body: FuncDecl['body']): FuncDecl['body'][number] => {
+    const i: Expr = { op: 'varref', type: i32T, name: 'i' };
+    const next: Expr = { op: 'binop', type: i32T, bop: '+', a: i, b: int(1) };
+    return {
+      s: 'for',
+      init: { s: 'var', name: 'i', type: i32T, init: int(0) },
+      cond,
+      update: { s: 'assign', target: i, expr: next },
+      body,
+    };
+  };
+
+  it('binds an operand before the operand that moves ahead of it', () => {
+    const three: FuncDecl = {
+      name: 'three',
+      params: ['a', 'b', 'c'].map((name) => ({ name, type: f32T })),
+      ret: f32T,
+      body: [
+        {
+          s: 'return',
+          expr: add(add(arg('a'), arg('b')), { ...add(arg('c'), lit(100)), bop: '*' } as Expr),
+        },
+      ],
+    };
+    const call = called(three, ref('v'), called(io, ref('v')), picked([[1, ref('v')]], lit(0)));
+    runs([v(5), { s: 'return', expr: call }], 1, 606, [three]);
+  });
+
+  it('runs a writing arm in a loop header on every iteration', () => {
+    const cond = compared('>', lit(4), chosen(xIs(1), called(io, ref('v')), lit(9)));
+    const leave: FuncDecl['body'][number] = {
+      s: 'if',
+      arms: [{ cond: compared('>', ref('v'), lit(3)), body: [{ s: 'break' }] }],
+    };
+    runs([v(0), loop(cond, [leave]), { s: 'return', expr: ref('v') }], 1, 4);
+  });
+
+  it('lowers the scrutinee, the cases and the default of a switch', () => {
+    const set = (value: Expr): FuncDecl['body'] => [{ s: 'assign', target: ref('v'), expr: value }];
+    const scrut = { op: 'call', type: i32T, fn: 'i32', args: [picked([[7, lit(1)]], arg('x'))] };
+    const body: FuncDecl['body'] = [
+      v(0),
+      {
+        s: 'switch',
+        scrut: scrut as Expr,
+        cases: [{ values: [1], body: set(picked([[7, lit(70)]], lit(10))) }],
+        defaultBody: set(picked([[3, lit(30)]], lit(20))),
+      },
+      { s: 'return', expr: ref('v') },
+    ];
+    for (const [x, want] of [
+      [1, 10],
+      [7, 70],
+      [3, 30],
+      [5, 20],
+    ] as const)
+      runs(body, x, want);
+  });
+
+  it('converts a scrutinee that is no integer', () => {
+    const m = { ...picked([[1, lit(5)]], lit(6)), scrutinee: arg('x') } as Expr;
+    expect(emitModuleAt(runs([{ s: 'return', expr: m }], 1, 5), 'O0')).toContain('switch i32(x)');
+  });
+
+  it('writes a chosen array into its own variable', () => {
+    const type = { kind: 'array', elem: f32T, size: 2 } as const;
+    const pair = (a: number, b: number): Expr => ({
+      op: 'construct',
+      type,
+      args: [lit(a), lit(b)],
+    });
+    const expr = { ...chosen(xIs(1), pair(1, 2), pair(3, 4)), type } as Expr;
+    const second: Expr = {
+      op: 'index',
+      type: f32T,
+      base: { op: 'varref', type, name: 'ys' },
+      idx: int(1),
+    };
+    const module = runs(
+      [
+        { s: 'let', name: 'ys', expr },
+        { s: 'return', expr: second },
+      ],
+      1,
+      2,
+    );
+    expect(emitModuleAt(module, 'O0')).not.toContain('_sel');
+  });
+
+  it('keeps the test in the body when the body holds raw text or the header declares the name', () => {
+    const cond = (of: Expr): Expr =>
+      compared('>', chosen(compared('>', of, lit(1)), called(costly, of), lit(2)), ref('v'));
+    const count: Expr = {
+      op: 'call',
+      type: f32T,
+      fn: 'f32',
+      args: [{ op: 'varref', type: i32T, name: 'i' }],
+    };
+    const costly: FuncDecl = {
+      ...io,
+      name: 'costly',
+      params: [{ name: 'm', type: f32T }],
+      body: [{ s: 'return', expr: add(arg('m'), lit(1)) }],
+    };
+    const header = (body: FuncDecl['body'], of: Expr): string => {
+      const steady: Extract<FuncDecl['body'][number], { s: 'for' }> = {
+        ...(loop(cond(of), body) as Extract<FuncDecl['body'][number], { s: 'for' }>),
+        update: { s: 'assign', target: ref('v'), expr: add(ref('v'), lit(1)) },
+      };
+      const t: FuncDecl = {
+        name: 't',
+        params: [{ name: 'x', type: f32T }],
+        ret: f32T,
+        body: [v(0), steady, { s: 'return', expr: ref('v') }],
+      };
+      return emitModuleAt({ consts: [], structs: [], bindings: [], funcs: [costly, t] }, 'O0');
+    };
+    expect(header([], arg('x'))).toMatch(/_sel0[^]*for \(/);
+    expect(header([{ s: 'raw', wgsl: 'v += 1.0;' }], arg('x'))).toMatch(/for \([^]*var _sel0/);
+    expect(header([], count)).toMatch(/for \([^]*var _sel0/);
   });
 });
