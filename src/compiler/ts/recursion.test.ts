@@ -2,6 +2,8 @@
 
 import { describe, expect, it } from 'bun:test';
 import { bothTake, NO_LIBRARY_WARNING } from '../../testing/both-halves.js';
+import { buildManifest } from '../../core/manifest.js';
+import { reflect } from '../../core/reflect.js';
 import { evalEntry } from './eval-entry.js';
 import { compileTsSources } from './module.js';
 
@@ -163,7 +165,74 @@ function reach(n: u32): f32 { acc = 0; bump(n); return acc; }`,
       [4, 10],
     ],
   },
+  {
+    name: 'a fixed-size array as a parameter',
+    source: program(
+      `function r(b: array<f32, 2>, n: u32): f32 {
+  if (n < 1) { return b[n]; }
+  return r(b, n - 1) + b[1];
+}
+function from(x: f32): f32 { const b: array<f32, 2> = [1., 2.]; return r(b, u32(x)); }`,
+      'from(x)',
+    ),
+    inputs: [
+      [0, 1],
+      [1, 3],
+      [3, 7],
+    ],
+  },
+  {
+    name: 'arrays as a local, a result and a value kept across a call',
+    source: program(
+      `function turn(b: array<vec2, 3>, n: u32): array<vec2, 3> {
+  if (n == 0) { return b; }
+  const c: array<vec2, 3> = [b[1], b[2], b[0] + vec2(1., 2.)];
+  const d = turn(c, n - 1);
+  return [d[0] + b[n % 3], d[1], d[2]];
+}
+function from(x: f32): f32 {
+  const b: array<vec2, 3> = [vec2(1., 2.), vec2(3., 4.), vec2(5., 6.)];
+  const e = turn(b, u32(x));
+  return e[0].x * 100. + e[1].y * 10. + e[2].x;
+}`,
+      'from(x)',
+    ),
+    inputs: [
+      [0, 145],
+      [1, 662],
+      [2, 1544],
+    ],
+  },
+  {
+    name: 'an array beside a held function value and a captured variable',
+    source: program(
+      `type F = (v: f32) => f32;
+function twice(v: f32): f32 { return v * 2.; }
+function square(v: f32): f32 { return v * v; }
+function r(f: F, b: array<f32, 2>, n: u32): f32 {
+  let s = b[0];
+  const add = (v: f32) => { s += v; return s; };
+  add(f(b[1]));
+  if (n == 0) { return s; }
+  const c: array<f32, 2> = [b[1], s];
+  return r(f, c, n - 1) + add(1.);
+}
+function from(x: f32): f32 {
+  let k: F = square;
+  if (x > 1.) { k = twice; }
+  const b: array<f32, 2> = [x, 3.];
+  return r(k, b, 2);
+}`,
+      'from(x)',
+    ),
+    inputs: [
+      [0, 7160],
+      [2, 75],
+    ],
+  },
 ];
+
+const arrayOfArrays = /\b\w+\[\d+\]\[\d+\]/;
 
 describe('a function may take part in a call cycle (Rule 8.4, change 0163)', () => {
   for (const c of cases) {
@@ -175,8 +244,50 @@ describe('a function may take part in a call cycle (Rule 8.4, change 0163)', () 
       const r = bothTake(asFragment(c.source)).result;
       expect(r.wgsl).toContain('_rs_run');
       expect(r.glsl?.fragment ?? '').toContain('_rs_run');
+      expect(r.glsl?.fragment ?? '').not.toMatch(arrayOfArrays);
     });
   }
+});
+
+describe('a struct that the compiler makes to hold an array', () => {
+  const programs: readonly [what: string, name: string, source: string][] = [
+    [
+      'on the stack of a call cycle',
+      '_rs_box_array_f32_2',
+      `function r(b: array<f32, 2>, n: u32): f32 { if (n < 1) { return b[n]; } return r(b, n - 1) + b[1]; }
+function run(x: f32): f32 { const b: array<f32, 2> = [x, 2.]; return r(b, 3); }`,
+    ],
+    [
+      'in the cell of a function value',
+      'cell_box_array_f32_2',
+      `type F = (a: f32) => f32;
+function sq(a: f32): f32 { return a * a; }
+function run(x: f32): f32 {
+  const xs: array<f32, 2> = [x, 4.];
+  let g: F = sq;
+  g = (a: f32) => a + xs[0];
+  xs[0] = 7.;
+  return g(2.);
+}`,
+    ],
+  ];
+  for (const [what, name, functions] of programs)
+    it(`is in the emit, and reflect() and the manifest leave it out, ${what}`, () => {
+      const { module, wgsl } = bothTake(`"use typeshade";
+class Kept { a: f32 = 1.; }
+${functions}
+@fragment export function fs(uv: location<0, vec2>): location<0, vec4> {
+  const k = new Kept();
+  return vec4(run(uv.x), k.a, 0., 1.);
+}
+`).result;
+      expect(wgsl).toContain(`struct ${name}`);
+      for (const listed of [reflect(module).structs, buildManifest(module).structs]) {
+        const names = listed.map((s) => s.name);
+        expect(names).toContain('Kept');
+        expect(names.filter((n) => n.includes('box'))).toEqual([]);
+      }
+    });
 });
 
 describe('a full stack is a RangeError, as in JavaScript', () => {

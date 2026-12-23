@@ -98,6 +98,7 @@
     "src/core/testing/no-inlining.ts",
     "src/runtime/gl-compute-host-harness.ts",
     "src/testing/dims.ts",
+    "src/testing/kernel-agreement.ts",
     "src/testing/kernel-lower-refusal-helpers.ts",
     "src/testing/option-value-fixtures.ts",
     "src/testing/options-object-fixtures.ts",

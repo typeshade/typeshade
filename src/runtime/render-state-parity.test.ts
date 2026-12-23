@@ -158,6 +158,7 @@ function glFake() {
     createVertexArray: () => named('vao'),
     createBuffer: () => named('buffer'),
     getShaderParameter: () => true,
+    isSync: () => true,
     getProgramParameter: () => true,
     getUniformBlockIndex: () => 0,
     getActiveUniformBlockParameter: () => 16,

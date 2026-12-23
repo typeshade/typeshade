@@ -60,6 +60,7 @@ function checkPureCall(facts: ModuleFacts, name: string): void {
   if (known !== undefined) refuse(known);
   const f = facts.byName.get(name);
   let reason: DerivativeRewriteReason | null = null;
+  facts.pure.set(name, { kind: 'other' });
   try {
     if (f === undefined || f.params.some((p) => p.mode === 'inout')) refuse({ kind: 'other' });
     const w = fnWrites(facts.m).get(name);

@@ -2,10 +2,9 @@
 import type { Expr, FuncDecl, Stmt } from '../../../../core/ir/nodes.js';
 import { eachExpr, eachStmtExpr } from '../../../../core/ir/visit.js';
 import { isValueType } from '../captured.js';
-import { CELL_MAKER, calledFunction } from './called.js';
+import { calledFunction } from './called.js';
+import { cellKinds, isCellMaker } from './registry.js';
 import { captureCountOf } from './requests.js';
-
-const CELLS = /^cells_(?!top_)/;
 
 interface Body {
   readonly touched: Set<string>;
@@ -13,15 +12,19 @@ interface Body {
   readonly calls: { readonly fn: string; readonly args: readonly Expr[] }[];
 }
 
-function cellOf(e: Expr): string | undefined {
+function cellIn(arrays: ReadonlySet<string>, e: Expr): string | undefined {
   let at = e;
   while (at.op === 'member' || at.op === 'index') at = at.base;
-  return at.op === 'varref' && CELLS.test(at.name) ? at.name : undefined;
+  return at.op === 'varref' && arrays.has(at.name) ? at.name : undefined;
 }
 
-function bodyOf(f: FuncDecl, funcs: ReadonlyMap<string, FuncDecl>): Body {
+function bodyOf(
+  f: FuncDecl,
+  funcs: ReadonlyMap<string, FuncDecl>,
+  cellOf: (e: Expr) => string | undefined,
+): Body {
   const body: Body = { touched: new Set(), written: new Set(), calls: [] };
-  if (f.name.startsWith(CELL_MAKER)) return body;
+  if (isCellMaker(f.name)) return body;
   const read = (e: Expr): void =>
     eachExpr(e, (x) => {
       const cell = cellOf(x);
@@ -51,8 +54,10 @@ export interface TwoWays {
 }
 
 export function reachedTwoWays(all: readonly FuncDecl[]): TwoWays | undefined {
+  const arrays = new Set(cellKinds().map((k) => k.arrayName));
+  const cellOf = (e: Expr): string | undefined => cellIn(arrays, e);
   const funcs = new Map(all.map((f) => [f.name, f]));
-  const bodies = new Map(all.map((f) => [f.name, bodyOf(f, funcs)]));
+  const bodies = new Map(all.map((f) => [f.name, bodyOf(f, funcs, cellOf)]));
   const reached = new Map<string, Body>();
   const reach = (name: string): Body => {
     let out = reached.get(name);
@@ -85,7 +90,7 @@ export function reachedTwoWays(all: readonly FuncDecl[]): TwoWays | undefined {
   for (const [caller, body] of bodies) {
     for (const call of body.calls) {
       const callee = funcs.get(call.fn);
-      if (callee === undefined || call.fn.startsWith(CELL_MAKER)) continue;
+      if (callee === undefined || isCellMaker(call.fn)) continue;
       for (const [i, a] of call.args.entries()) {
         const cell = cellOf(a);
         const param = callee.params[i];

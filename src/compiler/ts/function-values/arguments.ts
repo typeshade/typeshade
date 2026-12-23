@@ -15,6 +15,7 @@ import type { ShaderType } from '../../../core/ir/types.js';
 import { FunctionParams, functionTypeOf } from '../lower/function-types.js';
 import { mapTsTypeToShaderType } from '../type-map.js';
 import { isFunctionValue } from './registry.js';
+import { namedCallee } from '../lower/local-functions/named-callee.js';
 
 function bare(e: Expression): Expression {
   let x = e;
@@ -40,7 +41,7 @@ function holdsAValue(
 ): boolean {
   const x = bare(arg);
   if (isArrowFunction(x) || isFunctionExpression(x)) return false;
-  if (isIdentifier(x) && scope.resolveCallee(x.text) !== undefined) return false;
+  if (isIdentifier(x) && namedCallee(x, scope) !== undefined) return false;
   const scratch: TsCompilerDiagnostic[] = [];
   return isFunctionValue(scope.lower.expression(x, sourceFile, scope, scratch, contextual)?.type);
 }
