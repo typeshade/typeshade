@@ -58,6 +58,25 @@ export const PROGRAMS: Readonly<Record<string, Files>> = {
     'import * as L from "./b.shade.ts";\nexport function f(a: f32): f32 { { export { L as x }; } var x = a; return x + L.k; }\n',
     { 'b.shade.ts': 'export const k = 1.;\n' },
   ),
+  augmentation: shader(
+    'import { k } from "./c.shade.ts";\nimport { p } from "./b.shade.ts";\nexport function f(a: f32): f32 { return a + k; }\n',
+    {
+      'b.shade.ts':
+        'import * as M from "./c.shade.ts";\ndeclare module "./c.shade.ts" { export default y; const z: typeof x.M; const q: typeof M; }\nexport function p(): f32 { return 1.; }\n',
+      'c.shade.ts': 'export const k = 1.;\n',
+    },
+  ),
+  twoDefaults: shader(
+    'import { h } from "./c.shade.ts";\nfunction L(): f32 { return 2.; }\nexport function f(a: f32): f32 { return a + L() + h(); }\n',
+    {
+      'c.shade.ts':
+        'namespace N { export default function M(q: f32): f32; export default function L(q: f32): f32 { return q; } export function g(q: f32): f32 { return q; } }\nexport function h(): f32 { return N.g(1.); }\n',
+    },
+  ),
+  wideSpace: shader(
+    'import { k } from "./b.shade.ts";\nexport function f(x: f32): f32 { { export\u200b{ k as x }; } return x + k; }\n',
+    { 'b.shade.ts': 'export const k = 1.;\n' },
+  ),
   heritage: shader(
     'import { g } from "./b.shade.ts";\nexport function f(a: f32): f32 { return g(a); }\n',
     {

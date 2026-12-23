@@ -89,7 +89,7 @@ function localRenames(
   for (const stmt of f.sf.statements) {
     if (!carries(inputs, f, stmt)) continue;
     for (const id of identifiersIn(stmt)) {
-      if (!mayReferTo(written, id)) continue;
+      if (!symbols.everything && !mayReferTo(written, id)) continue;
       const parent = id.parent;
       const symbol = isShorthandPropertyAssignment(parent)
         ? symbols.shorthandValueOf(parent)

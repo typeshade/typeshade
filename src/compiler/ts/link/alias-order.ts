@@ -16,18 +16,21 @@ function hasImportCycle(files: readonly ProgramFile[]): boolean {
   return files.some(reachesItself);
 }
 
-const INNER_ALIAS = /\bimport\b|\bexport\s*(?:type\s*)?[{*/]/;
+const PLAIN_EXPORT =
+  /\bexport[ \t\r\n]+(?:declare[ \t\r\n]+)?(?:const|let|var|function|class|enum|interface|namespace|type[ \t\r\n]+[\w$]+)\b/g;
+const OTHER_BINDING = /\bimport\b|\bexport\b|\bmodule\s*["']|\bglobal\s*\{/;
 
-const writesInnerAlias = ({ sf }: ProgramFile): boolean =>
+const writesOtherBinding = ({ sf }: ProgramFile): boolean =>
   sf.statements.some(
     (statement) =>
       !isImportDeclaration(statement) &&
       !isExportDeclaration(statement) &&
-      INNER_ALIAS.test(statement.getText(sf)),
+      OTHER_BINDING.test(statement.getText(sf).replace(PLAIN_EXPORT, '')),
   );
 
 // Why: where aliases can form a cycle, the target that the checker of TypeScript 7.1 gives for one
-// depends on the names it was asked before. An alias written inside a statement is refused or rare,
-// and it also binds into the function around its block, over a parameter or a variable.
+// depends on the names it was asked before. An alias in a block, a default export and a module
+// augmentation do the same or give one declaration two names. So a program that writes anything but
+// the plain exports is asked for every name.
 export const aliasesDependOnOrder = (files: readonly ProgramFile[]): boolean =>
-  hasImportCycle(files) || files.some(writesInnerAlias);
+  hasImportCycle(files) || files.some(writesOtherBinding);

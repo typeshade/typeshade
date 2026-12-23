@@ -15,6 +15,7 @@ import { everyName, namesToQuery } from './queried-names.js';
 import type { ProgramFile } from './types.js';
 
 export interface LinkSymbols {
+  readonly everything: boolean;
   symbolAt(node: Node): Symbol | undefined;
   prefetch(nodes: readonly Node[]): void;
   isLocal(id: Identifier): boolean;
@@ -57,6 +58,7 @@ export function createLinkSymbols(link: LinkProject): LinkSymbols {
   };
 
   return {
+    everything,
     prefetch,
     isLocal,
     symbolAt(node) {
