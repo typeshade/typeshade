@@ -69,7 +69,7 @@ function structFieldSources(
 
 function onlyFieldReads(shape: { prelude: readonly Stmt[]; ret?: Expr }, name: string): boolean {
   const mutated = new Set<string>();
-  collectMutatedRoots(shape.prelude, mutated);
+  collectMutatedRoots(shape.prelude, mutated, undefined);
   if (mutated.has(name)) return false;
   let refs = 0;
   let asBase = 0;

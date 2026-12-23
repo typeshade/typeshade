@@ -60,13 +60,13 @@ export type ResourceOf = (v: unknown) =>
 /** The reader of resources, which `runtime/resource.ts` installs when it loads. The call layer
  *  imports no resource, so `typeshade/fuse`, which borrows it, reaches no program runtime (Rule
  *  11.11); where no resource module is loaded, no value is a resource. */
-export const resources: { of: ResourceOf; structs?: StructResults } = { of: () => undefined };
+export const resources: { of: ResourceOf } = { of: () => undefined };
 
 /** What makes the result `Buffer<S>` of an `array<S, N>` (change 0138, Amendment A12, Q6 and
  *  Q7): a `Buffer` of the region laid out by `layout`, whose `read()` gives instances of `proto`,
  *  made at the call on `owner`. `state` is the copy the call writes, `upload` gives it the
- *  region's values when the call runs, and `fill` writes the result's values into it after.
- *  `typeshade/runtime` sets it, as it sets {@link resources.of}. */
+ *  region's values when the call runs, and `fill` writes the result's values into it after. The
+ *  face of a generated module names it for a result that holds an array of structs. */
 export type StructResults = (
   layout: Layout & { readonly k: 'a' },
   proto: object,
@@ -79,6 +79,17 @@ export type StructResults = (
   readonly upload: (() => void) | undefined;
   fill(values: readonly unknown[]): void;
 };
+
+export function structResultsOf(
+  face: { readonly name: string; readonly structResults?: StructResults | undefined },
+  struct: string,
+): StructResults {
+  if (face.structResults === undefined)
+    throw new TypeError(
+      `${face.name}(): returns ${struct}s, and its face has no structResults to make their Buffer; build the module with TypeShade to call it on a resource.`,
+    );
+  return face.structResults;
+}
 
 const resourceOf = (v: unknown): ReturnType<ResourceOf> => resources.of(v);
 

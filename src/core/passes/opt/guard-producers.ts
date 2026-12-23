@@ -69,7 +69,8 @@ function firstFreeGuardNumber(f: FuncDecl): number {
 
 export function guardProducers(m: ModuleDecl): ModuleDecl {
   prepareGuardProducers(m);
-  const safeFns = safeByTable.get(fnWrites(m))!;
+  const writes = fnWrites(m);
+  const safeFns = safeByTable.get(writes)!;
   const safe = (e: Expr): boolean => everyCallIsSafe(e, (n) => safeFns.has(n));
   let changed = false;
   const funcs = m.funcs.map((f): FuncDecl => {
@@ -81,6 +82,7 @@ export function guardProducers(m: ModuleDecl): ModuleDecl {
       safe,
       safeFns,
       counter: { n: firstFreeGuardNumber(f) },
+      writes,
     });
     if (body === f.body) return f;
     changed = true;
