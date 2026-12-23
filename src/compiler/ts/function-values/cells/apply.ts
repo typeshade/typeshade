@@ -2,15 +2,15 @@
 import type { Node, SourceFile } from 'typescript/ast';
 import type { Expr, FuncDecl, ModuleVarDecl, Stmt, StructDecl } from '../../../../core/ir/nodes.js';
 import { u32T, type ShaderType } from '../../../../core/ir/types.js';
-import { eachExpr, mapChildren, mapStmtExpr } from '../../../../core/ir/visit.js';
+import { eachExpr, eachStmtExpr, mapChildren, mapStmtExpr } from '../../../../core/ir/visit.js';
 import { inTheUnitOf, isReadAtCall, readAtCall } from '../../sequence/moved.js';
 import { typeLayout } from '../../../../core/reflect/layout.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { CollectedStruct } from '../../struct-model.js';
 import { optionalDeclOf, optionalInner } from '../../optional/registry.js';
 import { zeroOfInner } from '../../optional/values.js';
+import { calledFunction } from './called.js';
 import {
-  cellIndexName,
   cellKinds,
   cellRead,
   celledIn,
@@ -18,19 +18,17 @@ import {
   type CellKind,
   type CelledName,
 } from './registry.js';
+import { cellIndexName, nameCellIndexes } from './index-names.js';
 import { allocationCounts } from './capacity.js';
 import { settleShared } from './checks.js';
 import type { Indexed } from './by-index.js';
 import { CELL_BYTES, tooLarge, twoWays, unbounded } from './refusals.js';
 import { reachedTwoWays } from './two-ways.js';
 
-type Call = Extract<Expr, { op: 'call' }>;
-
 interface Rewrite {
   readonly by: ReadonlyMap<string, CelledName>;
   readonly indexed: Indexed;
   readonly structs: ReadonlyMap<string, StructDecl>;
-  readonly unlinked: Call[];
 }
 
 function passedIndex(at: Rewrite, a: Expr, site: Node): Expr {
@@ -40,17 +38,15 @@ function passedIndex(at: Rewrite, a: Expr, site: Node): Expr {
 }
 
 function rewriteExpr(at: Rewrite, e: Expr): Expr {
-  const mine = e.op === 'call' ? at.indexed.get(e.fn) : undefined;
+  const mine = at.indexed.get(calledFunction(e) ?? '');
   if (e.op === 'call' && mine !== undefined) {
-    const call: Call = {
+    return {
       ...e,
       args: e.args.map((a, i) => {
         const site = mine.get(i);
         return site === undefined ? rewriteExpr(at, a) : passedIndex(at, a, site);
       }),
     };
-    at.unlinked.push(call);
-    return call;
   }
   const inner = mapChildren(e, (c) => rewriteExpr(at, c));
   if ((inner.op === 'varref' || inner.op === 'param') && at.by.has(inner.name)) {
@@ -100,34 +96,51 @@ function rewriteFunction(f: FuncDecl, at: Rewrite): FuncDecl {
   return { ...f, params, body: [...entry, ...rest] };
 }
 
+function linkCalls(funcs: readonly FuncDecl[], indexed: Indexed): void {
+  const byName = new Map(funcs.map((f) => [f.name, f]));
+  const link = (e: Expr): void =>
+    eachExpr(e, (x) => {
+      const fn = calledFunction(x) ?? '';
+      const decl = indexed.has(fn) ? byName.get(fn) : undefined;
+      if (decl !== undefined) (x as { declRef?: FuncDecl }).declRef = decl;
+    });
+  const walk = (s: Stmt): void => eachStmtExpr(s, link, walk);
+  if (indexed.size > 0) for (const f of funcs) f.body.forEach(walk);
+}
+
 class Declarations extends Map<string, StructDecl> {
   override get(name: string): StructDecl | undefined {
     return super.get(name) ?? optionalDeclOf(name);
   }
 }
 
+function isCollected(type: ShaderType, structs: ReadonlyMap<string, StructDecl>): boolean {
+  if (type.kind === 'array') return isCollected(type.elem, structs);
+  if (type.kind !== 'struct') return true;
+  const fields = structs.get(type.name)?.fields;
+  return fields !== undefined && fields.every((f) => isCollected(f.type, structs));
+}
+
 function cellBytes(type: ShaderType, structs: ReadonlyMap<string, StructDecl>): number {
   const inner = optionalInner(type);
   if (inner !== undefined) return cellBytes(inner, structs) + 16;
+  if (!isCollected(type, structs)) return 0;
   const { size, align } = typeLayout(type, 'std430', structs);
   return Math.ceil(size / align) * align;
 }
 
 function usedKinds(funcs: readonly FuncDecl[]): readonly CellKind[] {
   const used = new Set<string>();
-  for (const f of funcs)
-    for (const s of f.body)
-      mapStmtExpr(
-        s,
-        (e) => {
-          eachExpr(e, (x) => {
-            if (x.op === 'call' && x.fn.startsWith('cell_new_')) used.add(x.fn);
-          });
-          return e;
-        },
-        (b) => b,
-      );
-  return cellKinds().filter((k) => used.has(k.makeName) || k.sites.length > 0);
+  const read = (e: Expr): void =>
+    eachExpr(e, (x) => {
+      if (x.op === 'call') used.add(x.fn);
+      if (x.op === 'varref') used.add(x.name);
+    });
+  const walk = (s: Stmt): void => eachStmtExpr(s, read, walk);
+  for (const f of funcs) f.body.forEach(walk);
+  return cellKinds().filter(
+    (k) => used.has(k.makeName) || used.has(k.arrayName) || k.sites.length > 0,
+  );
 }
 
 export function applyCells(
@@ -138,18 +151,13 @@ export function applyCells(
 ): ModuleVarDecl[] {
   const structs = new Declarations(collected.map((s) => [s.decl.name, s.decl]));
   const indexed = settleShared(sourceFile, funcs, structs, diagnostics);
-  const unlinked: Call[] = [];
   const rewritten = funcs.map((f) => {
     const by = celledIn(f.name);
-    return by.size === 0 && indexed.size === 0
-      ? f
-      : rewriteFunction(f, { by, indexed, structs, unlinked });
+    return nameCellIndexes(
+      by.size === 0 && indexed.size === 0 ? f : rewriteFunction(f, { by, indexed, structs }),
+    );
   });
-  const byName = new Map(rewritten.map((f) => [f.name, f]));
-  for (const call of unlinked) {
-    const decl = byName.get(call.fn);
-    if (decl !== undefined) (call as { declRef?: FuncDecl }).declRef = decl;
-  }
+  linkCalls(rewritten, indexed);
   const kinds = usedKinds(rewritten);
   if (kinds.length === 0) {
     funcs.splice(0, funcs.length, ...rewritten);

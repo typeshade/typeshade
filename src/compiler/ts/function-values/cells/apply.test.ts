@@ -32,6 +32,21 @@ function d(i: f32, v: f32 = B): f32 { return v + i; }
 function t(x: f32, y: f32): f32 { B = 5; const m = (B: f32): f32 => { let q = B; const g = (a: f32): f32 => { q += a; return d(q); }; const h = g; return h(1) + d(q) * 10 + B * 100; }; return m(x); }`,
     [399, 177],
   ],
+  [
+    'a new object that takes a cell, with a call behind ?? in it',
+    `interface P { k: f32 }
+let n: f32 = 1;
+function e(): f32 | undefined { n += 10; return n; }
+function hold(p: P, v: f32): f32 { const g = (a: f32): f32 => { p.k += a; return p.k; }; const h = g; return h(v) + p.k * 10; }
+function t(x: f32, y: f32): f32 { n = 1; return n + hold({ k: e() ?? 1 }, n) * 1000 + n * 7; }`,
+    [242078, 242078],
+  ],
+  [
+    'a variable in a cell, read by a literal whose fields are written in another order',
+    `interface R { a: f32; b: f32 }
+function t(x: f32, y: f32): f32 { let c = x; const up = (a: f32): f32 => { c += a; return c; }; const g = up; const r: R = { b: g(1), a: c }; return r.a * 100 + r.b + c * 10000; }`,
+    [40404, 20202],
+  ],
 ];
 
 describe('a variable in a cell keeps the order and the names of the code around it (Rule 8.17)', () => {
