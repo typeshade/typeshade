@@ -8,7 +8,7 @@
 // ids and the two bitcast ids since the registry was written, and nothing on this surface could
 // name them. GLSL ES 3.00 spells six of the pack ids natively under other names
 // (`packHalf2x16`, `packUnorm2x16`, `packSnorm2x16` and their inverses) and has neither the 4x8
-// pair (ES 3.10) nor `quantizeToF16` at all, so those three are hand-inlined; the compile gate
+// pair (ES 3.10) nor `quantizeToF16` at all, so a helper computes each; the compile gate
 // runs both targets, so the two spellings have to agree about the picture.
 //
 // The colour is built by round-tripping through each packing, which is the only honest way to

@@ -2,17 +2,36 @@
 precision highp float;
 precision highp int;
 
+uint _pack4x8unorm(highp vec4 _a) {
+  return (uint(floor(0.5 + clamp(_a.x, 0.0, 1.0) * 255.0)) | (uint(floor(0.5 + clamp(_a.y, 0.0, 1.0) * 255.0)) << 8) | (uint(floor(0.5 + clamp(_a.z, 0.0, 1.0) * 255.0)) << 16) | (uint(floor(0.5 + clamp(_a.w, 0.0, 1.0) * 255.0)) << 24));
+}
+
+uint _pack4x8snorm(highp vec4 _a) {
+  return (uint(int(floor(0.5 + clamp(_a.x, -1.0, 1.0) * 127.0)) & 0xFF) | (uint(int(floor(0.5 + clamp(_a.y, -1.0, 1.0) * 127.0)) & 0xFF) << 8) | (uint(int(floor(0.5 + clamp(_a.z, -1.0, 1.0) * 127.0)) & 0xFF) << 16) | (uint(int(floor(0.5 + clamp(_a.w, -1.0, 1.0) * 127.0)) & 0xFF) << 24));
+}
+
+highp vec4 _unpack4x8unorm(uint _a) {
+  return (vec4(uvec4(_a, _a >> 8, _a >> 16, _a >> 24) & 0xFFu) / 255.0);
+}
+
+highp vec4 _unpack4x8snorm(uint _a) {
+  return max(vec4(ivec4(uvec4(_a, _a >> 8, _a >> 16, _a >> 24) << 24) >> 24) / 127.0, vec4(-1.0));
+}
+
+highp vec3 _quantizeF16(highp vec3 _a) {
+  return vec3(unpackHalf2x16(packHalf2x16(vec2(_a.x, 0.0))).x, unpackHalf2x16(packHalf2x16(vec2(_a.y, 0.0))).x, unpackHalf2x16(packHalf2x16(vec2(_a.z, 0.0))).x);
+}
 in vec2 uv;
 layout(location = 0) out vec4 _ret;
 
 void main() {
   vec2 origin = vec2(0.0, 0.0);
   uint bands_1 = 2u;
-  uint rgba8Bits = (uint(floor(0.5 + clamp(vec4(uv, 0.25, 1.0).x, 0.0, 1.0) * 255.0)) | (uint(floor(0.5 + clamp(vec4(uv, 0.25, 1.0).y, 0.0, 1.0) * 255.0)) << 8) | (uint(floor(0.5 + clamp(vec4(uv, 0.25, 1.0).z, 0.0, 1.0) * 255.0)) << 16) | (uint(floor(0.5 + clamp(vec4(uv, 0.25, 1.0).w, 0.0, 1.0) * 255.0)) << 24));
-  vec4 rgba8 = (vec4(uvec4(rgba8Bits, rgba8Bits >> 8, rgba8Bits >> 16, rgba8Bits >> 24) & 0xFFu) / 255.0);
+  uint rgba8Bits = _pack4x8unorm(vec4(uv, 0.25, 1.0));
+  vec4 rgba8 = _unpack4x8unorm(rgba8Bits);
   vec2 _cse0 = vec2(1.0, 1.0);
-  uint signed8Bits = (uint(int(floor(0.5 + clamp(vec4(((uv * 2.0) - _cse0), -0.5, 1.0).x, -1.0, 1.0) * 127.0)) & 0xFF) | (uint(int(floor(0.5 + clamp(vec4(((uv * 2.0) - _cse0), -0.5, 1.0).y, -1.0, 1.0) * 127.0)) & 0xFF) << 8) | (uint(int(floor(0.5 + clamp(vec4(((uv * 2.0) - _cse0), -0.5, 1.0).z, -1.0, 1.0) * 127.0)) & 0xFF) << 16) | (uint(int(floor(0.5 + clamp(vec4(((uv * 2.0) - _cse0), -0.5, 1.0).w, -1.0, 1.0) * 127.0)) & 0xFF) << 24));
-  vec4 signed8 = max(vec4(ivec4(uvec4(signed8Bits, signed8Bits >> 8, signed8Bits >> 16, signed8Bits >> 24) << 24) >> 24) / 127.0, vec4(-1.0));
+  uint signed8Bits = _pack4x8snorm(vec4(((uv * 2.0) - _cse0), -0.5, 1.0));
+  vec4 signed8 = _unpack4x8snorm(signed8Bits);
   vec2 half_ = unpackHalf2x16(packHalf2x16(uv));
   vec2 u16 = unpackUnorm2x16(packUnorm2x16(uv));
   vec2 s16 = unpackSnorm2x16(packSnorm2x16((uv - origin)));
@@ -22,7 +41,7 @@ void main() {
   uvec2 pair = floatBitsToUint((uv + _cse0));
   vec2 backPair = uintBitsToFloat(pair);
   vec3 grade = vec3(half_.x, u16.y, exponent);
-  vec3 coarse = vec3(unpackHalf2x16(packHalf2x16(vec2(grade.x, 0.0))).x, unpackHalf2x16(packHalf2x16(vec2(grade.y, 0.0))).x, unpackHalf2x16(packHalf2x16(vec2(grade.z, 0.0))).x);
+  vec3 coarse = _quantizeF16(grade);
   bool lit = ((back > 1.5) && (backPair.x > 1.5));
   float edge = (mix(0.0, 0.15, lit) + mix(0.0, 0.1, (uv.x > 0.98)));
   float banded = (float(bands_1) * 0.125);

@@ -10,7 +10,7 @@
 // identically by both targets (`name(args)`), which also covers user-defined
 // function calls (they flow through the same `call` op and pass through).
 import { UnsupportedFeatureError as Unsupported } from './backend.js';
-import { BIT_FORMAT_SPELLINGS } from './intrinsics/bit-formats.js';
+import { BIT_FORMAT_HELPERS, BIT_FORMAT_SPELLINGS } from './intrinsics/bit-formats.js';
 /** The emit target that {@link spellIntrinsic} and the {@link INTRINSICS} table spell for:
  *  `'wgsl'` or `'glsl'`. The value names a column of the registry only; a backend identifies
  *  itself separately through `Backend.id`, and the GLSL backend's id is `'glsl-es300'`. A third
@@ -921,7 +921,8 @@ export const INTRINSIC_BINDING_REFS: Readonly<Record<string, readonly string[]>>
 // sort. `fn` is the name the spelling calls, exposed so a consumer can assert the pairing
 // rather than re-derive it from the definition text.
 /** The helper functions an intrinsic's GLSL spelling calls, keyed by intrinsic id. `fn` is the
- *  name the spelling calls and `def` is the GLSL definition of that function. A GLSL writer must
+ *  name the spelling calls and `def` is the GLSL definition of that function, one overload for
+ *  each argument type the id takes. A GLSL writer must
  *  emit `def` for every listed intrinsic that a reachable function calls; otherwise the spelling
  *  calls a function the shader never defines. Each definition calls only GLSL builtins, so the
  *  definitions can be emitted in any order at the top of the function section, with no
@@ -937,6 +938,7 @@ export const INTRINSIC_HELPERS: Readonly<
   storageFetchF32: { fn: '_sfetch', def: storageFetchDef('float', 'highp sampler2D', '_sfetch') },
   storageFetchU32: { fn: '_sfetchU', def: storageFetchDef('uint', 'usampler2D', '_sfetchU') },
   storageFetchI32: { fn: '_sfetchI', def: storageFetchDef('int', 'isampler2D', '_sfetchI') },
+  ...BIT_FORMAT_HELPERS,
 };
 
 /** Spells a call for one target. When `name` has an {@link INTRINSICS} entry, returns that

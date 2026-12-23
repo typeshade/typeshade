@@ -12,6 +12,9 @@ layout(std140) uniform frame_block_ {
 layout(std140) uniform size_block_ {
   vec2 _value_;
 } size;
+highp float _ldexp(highp float _a, int _e) {
+  return (_a * intBitsToFloat(((_e >> 1) + 127) << 23) * intBitsToFloat(((_e - (_e >> 1)) + 127) << 23));
+}
 uint _popcnt(uint x) {
   x = x - ((x >> 1u) & uint(0x55555555u));
   x = (x & uint(0x33333333u)) + ((x >> 2u) & uint(0x33333333u));
@@ -66,7 +69,7 @@ void main() {
   vec3 nf = faceforward(n, fromEye, n);
   float highlight = pow(max(dot(reflect(fromLight, nf), toEye), 0.0), 16.0);
   vec3 bent = refract(fromEye, nf, 0.75);
-  float diffuse = (max(dot(nf, toLight), 0.0) * intBitsToFloat(((-1 >> 1) + 127) << 23) * intBitsToFloat(((-1 - (-1 >> 1)) + 127) << 23));
+  float diffuse = _ldexp(max(dot(nf, toLight), 0.0), -1);
   float gain = determinant(transpose(frame.m));
   uint col = (_f2u((_cse0 * 255.0)) + 1u);
   uint lead = _msb(col);
