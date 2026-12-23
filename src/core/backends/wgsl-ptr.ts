@@ -29,10 +29,10 @@
 // place, or one that can change while the callee runs (below): that call keeps the copy it had.
 
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../ir/nodes.js';
-import { stageOf } from '../ir/nodes.js';
 import { mapStmt } from '../passes/opt/ir-transform.js';
 import { eachStmtExpr } from '../ir/visit.js';
 import { eachExpr } from '../ir/visit.js';
+import { readsInPlace } from '../passes/reads-in-place.js';
 import { fnWrites, SYNC_WRITE, type FnWrites } from '../passes/effects.js';
 
 /** A WGSL address space a pointer parameter can point into. `storage_read` is a pointer into a
@@ -49,12 +49,13 @@ type Token = PtrSpace | 'value';
 type Param = FuncDecl['params'][number];
 
 /** The space each pointer parameter of a declaration points into. Written by
- *  {@link pointerSpaces} and read by the backend's `paramDecl`; a declaration nothing put here
- *  has none, and `function` is what a pointer parameter defaults to. */
-const SPACES = new WeakMap<Param, PtrSpace>();
+ *  {@link pointerSpaces} and read by the backend's `paramDecl`; a parameter without this
+ *  property has none, and `function` is what a pointer parameter defaults to. */
+const SPACE: unique symbol = Symbol('address space');
 
 /** The space `p` points into: what {@link pointerSpaces} decided, or `function`. */
-export const ptrSpaceOf = (p: Param): PtrSpace => SPACES.get(p) ?? 'function';
+export const ptrSpaceOf = (p: Param): PtrSpace =>
+  (p as { readonly [SPACE]?: PtrSpace })[SPACE] ?? 'function';
 
 /** The WGSL pointer type of a pointer parameter: `ptr<storage, T, read_write>` for one the
  *  callee writes into a storage element, `ptr<storage, T, read>` for one it reads from a `read`
@@ -92,24 +93,6 @@ function spaceOfArg(e: Expr, m: ModuleDecl): PtrSpace {
   if (v !== undefined) return v.space === 'workgroup' ? 'workgroup' : 'private';
   return 'function';
 }
-
-/** Whether a struct is the fp64 lowering's spelling of a `vec64` or a `mat64` (fp64-lower.ts
- *  reserves both prefixes): a vector or a matrix in the source, which Rule 8.28 does not
- *  cover, since a copy of one is a register move. */
-const isLoweredNumber = (name: string): boolean =>
-  name.startsWith('DF64Vec') || name.startsWith('DF64Mat');
-
-/** Whether `p` of `f` is a parameter the callee only reads and a call may hand a place by
- *  pointer (Rule 8.28): a struct or a fixed-size array, taken by value, of a function that is
- *  not an entry point. A by-value parameter is never written in WGSL, which refuses an
- *  assignment to one, so the IR never writes it either. */
-const readsInPlace = (f: FuncDecl, p: Param): boolean =>
-  p.mode === undefined &&
-  stageOf(f) === undefined &&
-  p.builtin === undefined &&
-  p.location === undefined &&
-  ((p.type.kind === 'struct' && !isLoweredNumber(p.type.name)) ||
-    (p.type.kind === 'array' && p.type.size !== undefined));
 
 /** The parameters of `f` a copy's key has a position for: each one it writes through, and each
  *  one it only reads that a place may reach by pointer. */
@@ -173,7 +156,8 @@ export function pointerSpaces(m: ModuleDecl): ModuleDecl {
         token = binding.access === 'read_write' ? 'storage' : 'storage_read';
       else if (v !== undefined) token = v.space === 'workgroup' ? 'workgroup' : 'private';
     }
-    if (token === 'value') return token;
+    const type = byName.get(call.fn)!.params[at]!.type;
+    if (token === 'value' || (type.kind === 'array' && type.size === undefined)) return token;
     const written = writes.get(call.fn) ?? new Set<string>();
     // 1. The callee, or a function it calls, writes the place by its name.
     if (held === undefined && written.has(root)) return 'value';
@@ -289,8 +273,11 @@ export function pointerSpaces(m: ModuleDecl): ModuleDecl {
         if (token === 'value') return { ...p };
         // A read-only parameter handed a place is spelled as one the callee takes by pointer;
         // nothing after this pass reads the IR's `inout` for anything but the spelling.
-        const copy: Param = { ...p, mode: 'inout' };
-        SPACES.set(copy, token);
+        const copy: Param & { readonly [SPACE]: PtrSpace } = {
+          ...p,
+          mode: 'inout',
+          [SPACE]: token,
+        };
         return copy;
       });
       const copy: FuncDecl = { ...f, name, params };

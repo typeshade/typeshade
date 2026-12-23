@@ -1,8 +1,14 @@
 // Verifies: Rule 8.4 (docs/language-design.md; traced in reqs/).
 import { describe, expect, it } from 'bun:test';
 import type { Expr, FuncDecl } from '../ir/index.js';
-import { u32T } from '../ir/types.js';
-import { lowerRecursion, RecursionRefusal } from './recursion.js';
+import { u32T, type ShaderType } from '../ir/types.js';
+import {
+  cycleMembers,
+  cycleOf,
+  hasMachineShape,
+  lowerRecursion,
+  RecursionRefusal,
+} from './recursion.js';
 import { recursiveGroups } from './recursion/groups.js';
 
 const call = (fn: string, ...args: Expr[]): Expr => ({ op: 'call', type: u32T, fn, args });
@@ -35,6 +41,16 @@ describe('the pass that lowers a call cycle (change 0163)', () => {
     expect(out.funcs).toBe(funcs);
   });
 
+  it('keeps the functions of a cycle as written, and no JSON holds them', () => {
+    const funcs = [fn('a', ret(call('b', n))), fn('b', ret(call('a', n))), fn('h', ret(n))];
+    const out = lowerRecursion({ funcs, vars: [], structs: [] });
+    const machine = out.funcs.find((f) => cycleOf(f) !== undefined)!;
+    expect(cycleOf({ ...machine })).toEqual(funcs.slice(0, 2));
+    expect(out.funcs.filter(hasMachineShape)).toEqual([machine]);
+    expect(cycleMembers(out.funcs)).toEqual(funcs.slice(0, 2));
+    expect(Object.keys(machine)).toEqual(['name', 'params', 'ret', 'body']);
+  });
+
   it('keeps the name and signature of each function and adds one machine for the cycle', () => {
     const funcs = [
       fn('a', ret(call('b', n))),
@@ -59,5 +75,23 @@ describe('the pass that lowers a call cycle (change 0163)', () => {
     const funcs = [fn('_rs_run', ret(call('_rs_run', n)))];
     const out = lowerRecursion({ funcs, vars: [], structs: [] });
     expect(out.funcs.map((f) => f.name)).toEqual(['_rs_run', '_rs_run1']);
+  });
+
+  it('keeps an array in a frame as the field of a struct, one struct for each array type', () => {
+    const pair: ShaderType = { kind: 'array', elem: u32T, size: 2 };
+    const triple: ShaderType = { kind: 'array', elem: u32T, size: 3 };
+    const holder = (name: string, type: ShaderType): FuncDecl => ({
+      ...fn(name, ret(call(name, { op: 'param', type, name: 'b' }))),
+      params: [{ name: 'b', type }],
+    });
+    const funcs = [holder('f', pair), holder('g', pair), holder('h', triple)];
+    const out = lowerRecursion({ funcs, vars: [], structs: [] });
+    expect(out.structs).toEqual([
+      { name: '_rs_box_array_u32_2', fields: [{ name: 'v', type: pair }] },
+      { name: '_rs_box_array_u32_3', fields: [{ name: 'v', type: triple }] },
+    ]);
+    const held = out.vars.map((v) => (v.type.kind === 'array' ? v.type.elem.kind : v.type.kind));
+    expect(held).not.toContain('array');
+    expect(held.filter((k) => k === 'struct')).toHaveLength(3);
   });
 });

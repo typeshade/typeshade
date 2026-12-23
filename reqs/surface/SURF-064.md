@@ -4,12 +4,12 @@ derived: false
 level: 64
 links:
 - RULE-0308: o6sBGc-l8PORqio33lGn9QDt7lYKsW-Vgt8DUbLv7es=
-- RULE-0601: jbBG0OdSMwBJDPJEjFLxky9muH-Zbl6F97yA37tbygM=
+- RULE-0601: eIoIhKEVeZcUZ5OGDO0u6PsvYfd0XylshI97zM6nBU0=
 - RULE-0820: beG7Lsp5owrg21IH8xGq0H8X2dZ66Mj7S1xYhwBOGaY=
-- RULE-0821: bSPM1IRuY-OhbmeJgkZ3k-pDic_WGCHw2T9vvHxEaoA=
-- RULE-0824: pK29zaiOZkakd8eTNg43ATzn1Y8tL5UV6fFizy5JanI=
-- RULE-1107: SWlbR_ZIhIOrS2W_lKCTDb6SaVRLrnHtC34J1nXCAZ0=
-- RULE-1108: jX04TXB5uYjyhSHtFnf54cRxCPhUipI8WaQDJsXyPOA=
+- RULE-0821: auDpcG43eAV9m56ldNLaW9i6Z4jpcXlptJfgtJ_dfO4=
+- RULE-0824: oihBVMTD3KYFk50BxTHeq-0aMkA8_4F-Bh0yYBQQH-U=
+- RULE-1107: l_3W0Bcp_ocThcmyXSkeu8vSXotKnK0bvv8IycU4zJI=
+- RULE-1108: FlYx0kpg3c2kPMVKTZbokx6iqpLYIzp3H5YDplgjOr0=
 normative: true
 ref: ''
 reviewed: h-NKvrZy54dvamazReN1qJ9vo_DaWlmItb6VVQYtTeY=

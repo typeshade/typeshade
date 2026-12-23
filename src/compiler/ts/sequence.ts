@@ -3,10 +3,14 @@ import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../../core/ir/nodes.js';
 import { boolT } from '../../core/ir/types.js';
 import { eachExpr } from '../../core/ir/visit.js';
 import { isAtomicIntrinsic } from '../../core/intrinsics.js';
-import { callWrites, fnWrites, type FnWrites } from '../../core/passes/effects.js';
+import { callWrites, DISCARD_EFFECT, fnWrites, type FnWrites } from '../../core/passes/effects.js';
 import { namesVisibleIn } from '../../core/passes/fresh-names.js';
-import { collectLocals } from '../../core/passes/opt/expr-utils.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
+import { diagnosticAtSpan } from './diagnostic.js';
+import { TS_CODES } from './codes.js';
+import { ObjectWrites, REPLACED_LATER } from './sequence/object-writes.js';
+import { namesOfItsOwn } from './sequence/own-names.js';
+import { referenceIn } from './sequence/references.js';
 import { isOrderedSelect, stripOrdered } from './sequence/ordered-select.js';
 import { checkLoop } from './sequence/loop-condition.js';
 import { noteNames } from './sequence/note-names.js';
@@ -21,9 +25,11 @@ interface Child {
 }
 
 interface Fn {
+  readonly self: FuncDecl;
   readonly writes: FnWrites;
   readonly byName: ReadonlyMap<string, FuncDecl>;
   readonly locals: ReadonlySet<string>;
+  readonly objects: ObjectWrites;
   readonly taken: Set<string>;
   next: number;
   readonly sourceFile: SourceFile;
@@ -44,13 +50,15 @@ export function sequenceEffects(
   const built = new Map<Stmt, 'short-circuit' | 'conditional'>();
   const writes = fnWrites(m);
   const byName = new Map(m.funcs.map((f) => [f.name, f]));
+  const objects = new ObjectWrites(m.funcs);
   for (const f of m.funcs) {
-    const locals = new Set<string>(f.params.filter((p) => p.mode !== 'inout').map((p) => p.name));
-    collectLocals(f.body, locals);
+    const locals = namesOfItsOwn(f, m);
     const fn: Fn = {
+      self: f,
       writes,
       byName,
       locals,
+      objects,
       taken: namesVisibleIn(m, f),
       next: 0,
       sourceFile,
@@ -70,11 +78,8 @@ export function sequenceEffects(
 }
 
 function writesOf(x: Call, fn: Fn): ReadonlySet<string> {
-  let w = fn.callCache.get(x);
-  if (w === undefined) {
-    w = callWrites(x, fn.writes);
-    fn.callCache.set(x, w);
-  }
+  const w = fn.callCache.get(x) ?? callWrites(x, fn.writes);
+  fn.callCache.set(x, w);
   return w;
 }
 
@@ -89,6 +94,11 @@ function hasWrite(e: Expr, fn: Fn): boolean {
   }
   return hit;
 }
+
+const namesAStore = (names: ReadonlySet<string>) => [...names].some((n) => n !== DISCARD_EFFECT);
+const storesOf = (x: Call, fn: Fn): ReadonlySet<string> =>
+  new Set([...writesOf(x, fn)].filter((n) => n !== DISCARD_EFFECT));
+const stores = (e: Expr, fn: Fn): boolean => namesAStore(writesIn(e, fn));
 
 function writesIn(e: Expr, fn: Fn): ReadonlySet<string> {
   if (!hasWrite(e, fn)) return NONE;
@@ -137,7 +147,7 @@ function stmtWrites(s: Stmt, fn: Fn): boolean {
 
 function readsAny(e: Expr, written: ReadonlySet<string>, fn: Fn): boolean {
   if (written.size === 0 || isHandle(e.type)) return false;
-  const beyondLocals = [...written].some((n) => !fn.locals.has(n));
+  const beyondLocals = [...written].some((n) => n !== DISCARD_EFFECT && !fn.locals.has(n));
   let hit = false;
   eachExpr(e, (x) => {
     if (hit) return;
@@ -158,6 +168,18 @@ function placeArg(x: Call, i: number, fn: Fn): boolean {
   if (arg === undefined || !isPlace(arg)) return false;
   if (x.declRef !== undefined) return fn.byName.get(x.fn)?.params[i]?.mode === 'inout';
   return i === 0 && isAtomicIntrinsic(x.fn);
+}
+
+function readInPlace(x: Call, i: number, fn: Fn): boolean {
+  const object = referenceIn(x.args[i]!);
+  const later = x.args.slice(i + 1);
+  if (object === undefined || !later.some((a) => hasWrite(a, fn))) return false;
+  const fate = fn.objects.fateOf(object, later, fn.self);
+  if (fate === 'changed and replaced')
+    fn.diagnostics.push(
+      diagnosticAtSpan(fn.sourceFile, x.span, undefined, REPLACED_LATER, TS_CODES.UNSUPPORTED),
+    );
+  return fate === 'changed';
 }
 
 function fresh(fn: Fn): string {
@@ -199,6 +221,8 @@ function seqList(
 }
 
 function seqPlace(p: Expr, out: Stmt[], fn: Fn, after: ReadonlySet<string>): Expr {
+  if (p.op === 'construct')
+    return { ...p, args: p.args.map((a) => (referenceIn(a) ? seqPlace(a, out, fn, after) : a)) };
   const idxs: Expr[] = [];
   const collect = (e: Expr): void => {
     if (e.op === 'member') collect(e.base);
@@ -249,7 +273,7 @@ function seqNode(e: Expr, out: Stmt[], whole: boolean, fn: Fn): Expr {
   switch (e.op) {
     case 'call': {
       const args = seqList(
-        e.args.map((expr, i) => ({ expr, place: placeArg(e, i, fn) })),
+        e.args.map((expr, i) => ({ expr, place: placeArg(e, i, fn) || readInPlace(e, i, fn) })),
         out,
         fn,
       );
@@ -451,8 +475,8 @@ function seqStmtIn(s: Stmt, out: Stmt[], fn: Fn): void {
       checkLoop(s, {
         sourceFile: fn.sourceFile,
         diagnostics: fn.diagnostics,
-        hasWrite: (e) => hasWrite(e, fn),
-        writesOf: (x) => writesOf(x, fn),
+        stores: (e) => stores(e, fn),
+        storesOf: (x) => storesOf(x, fn),
         readsAny: (e, written) => readsAny(e, written, fn),
       });
       out.push({ ...s, init, body: seqBody(s.body, fn) });

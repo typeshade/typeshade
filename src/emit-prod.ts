@@ -25,6 +25,7 @@
 // on real Tint + ANGLE by playground/e2e/_emit-obfuscate-gate.spec.ts.
 
 import type { EmitPlugin } from './core/emit.js';
+import type { ModuleDecl } from './core/ir/index.js';
 import { mangleModule } from './core/passes/mangle.js';
 import { minifyShaderText, type MinifyOptions } from './core/emit-minify.js';
 import { aliasSparing } from './core/emit-alias.js';
@@ -35,6 +36,9 @@ import {
   type InlineOpaque,
   type InlineDecision,
 } from './core/passes/force-inline.js';
+import { settleConstExprs } from './core/passes/const-expr.js';
+import { autoVars } from './core/passes/opt/index.js';
+import { smoothstepEqualEdges } from './core/backends/smoothstep-helper.js';
 
 export type { EmitPlugin, EmitOptions } from './core/emit.js';
 export { minifyShaderText, type MinifyOptions } from './core/emit-minify.js';
@@ -167,19 +171,24 @@ export function minify(opts?: MinifyOptions): EmitPlugin {
   return { name: 'minify', transformText: (code) => minifyShaderText(code, opts) };
 }
 
+const holdsAutoVars = (m: ModuleDecl): boolean =>
+  autoVars(m).funcs.some((f, i) => f !== m.funcs[i]);
+
 /** Call-graph-flattening plugin: inlines every helper it can at all its call sites, so those
  *  functions vanish from the output and a reader has no structure left to follow.
  *
  *  A single-return helper inlines by expression substitution, its body becoming the expression
  *  at each call. A multi-statement helper with a single exit inlines by lifting its statements
  *  into the caller ahead of the call, in the order the call would run them, with each argument
- *  bound once to a new local. The lifted prelude may contain control flow.
+ *  bound once to a new local. On WGSL, an object that the helper only reads is read in place,
+ *  with each index of its place bound once. The lifted prelude may contain control flow.
  *
  *  What it leaves alone: entry points and recursive functions, always; a helper whose body it
  *  cannot lift, which is one with a second exit, with a `break` or `continue` that would bind
  *  to the caller's loop, with a `discard`, or with a raw statement; a multi-statement helper
  *  that writes a parameter, which is a struct, a class instance or an array it changes for its
- *  caller, since a local copy of the argument would take those writes; and, at the default
+ *  caller, since a local copy of the argument would take those writes; one that takes an object
+ *  by pointer and writes the variable that holds it by name, or runs a barrier; and, at the default
  *  `opaque: 'keep'`, the injected `df64_` emulation library, whose bodies carry a
  *  do-not-optimize flag.
  *
@@ -227,8 +236,12 @@ export function inline(opts?: {
   const opaque = opts?.opaque ?? 'keep';
   return {
     name: 'inline',
-    transformIR: (m) =>
-      inlineModule(m, opaque, { maxGrowth: opts?.maxGrowth, report: opts?.report }),
+    transformIR: (m) => {
+      const flat = inlineModule(m, opaque, { maxGrowth: opts?.maxGrowth, report: opts?.report });
+      return flat === m || holdsAutoVars(m)
+        ? flat
+        : settleConstExprs(smoothstepEqualEdges(flat, 'constant'));
+    },
   };
 }
 

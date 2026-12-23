@@ -54,6 +54,7 @@ import { collectFnRefs, emptyRefSet } from '../ir/collect-refs.js';
 import { mapStmtExpr } from '../ir/visit.js';
 import { mapExpr } from './opt/ir-transform.js';
 import { bodyHasRaw } from './opt/dce.js';
+import { renameWorkgroupSizeNames } from '../ir/workgroup.js';
 import { RESERVED_WORDS } from '../reserved-words.js';
 
 /** What {@link mangleModule} returns: the renamed module, and the map to read it back with.
@@ -168,6 +169,7 @@ export function mangleModule(m: ModuleDecl): MangleResult {
   for (const s of m.structs) for (const f of s.fields) survivors.add(f.name);
   for (const b of m.bindings) survivors.add(b.name);
   for (const o of m.overrides ?? []) survivors.add(o.name);
+  for (const v of m.vars ?? []) survivors.add(v.name);
   // X-GIS #1713 — a host-provided global is spelled by the HOST's prelude, so renaming it (or
   // handing its spelling out as a generated short name) would desync the two. Same
   // treatment as an override name, and `rE` below likewise never rewrites an `externref`.
@@ -278,6 +280,9 @@ export function mangleModule(m: ModuleDecl): MangleResult {
       }),
       ret: renameType(f.ret),
       body: f.body.map(mkRS(locals)),
+      ...(f.attrs === undefined
+        ? {}
+        : { attrs: f.attrs.map((attr) => renameWorkgroupSizeNames(attr, constMap)) }),
     };
   };
   const rStruct = (s: StructDecl): StructDecl => ({

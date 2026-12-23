@@ -1,3 +1,4 @@
+import type { OneNumber } from './loop-bound/float-exact.js';
 import type { AbstractConst, Carried } from './abstract-const/types.js';
 import type { InferredValue } from './use-inference.js';
 import type { ShaderType } from '../../core/ir/types.js';
@@ -40,6 +41,7 @@ export interface Binding {
   readonly type: ShaderType;
   readonly mutable: boolean;
   readonly constValue?: number | boolean | undefined;
+  readonly oneNumber?: OneNumber | undefined;
   readonly abstract?: AbstractConst | undefined;
   readonly untypedInteger?: number | undefined;
   readonly untypedCounter?: { readonly exactInF32: boolean };

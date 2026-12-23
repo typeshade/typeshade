@@ -16,12 +16,14 @@ import { lowerUniformBlockValues } from '../glsl-block-values.js';
 import { lowerBareUniforms } from '../glsl-bare-uniforms.js';
 import { lowerGlobalPlaceArguments } from '../glsl-global-places.js';
 import { readLocalsInPlace } from '../../passes/local-places.js';
+import { freeModuleObjectNames } from './module-object-names.js';
 import { lowerHostLooseBlocks } from './host-loose-blocks.js';
 import { lowerComputeToFragment } from './compute-lowering.js';
 import { moveLocalPlaces } from './moved-locals.js';
 import { lowerStorageToDataTexture } from './storage-emulation.js';
 import { settleIntegers } from './settled-integers.js';
 import { glslEs300Backend } from './backend.js';
+import { settleConstantInitializers } from './constant-initializers.js';
 import type { GlslEmitOptions } from './options.js';
 
 export function glslEntryName(m: ModuleDecl, name: string | undefined): string | undefined {
@@ -39,7 +41,7 @@ export function lowerForGlsl(
 ): ModuleDecl {
   const plan = spellingsOf(authored);
   let m = lowerSubgroupsToOneLane(sealHostSymbols(authored, 'glsl'));
-  m = renamePredeclaredFunctions(m, 'glsl');
+  m = freeModuleObjectNames(renamePredeclaredFunctions(m, 'glsl'), plan);
   const hasStorage = m.bindings.some((b) => b.space === 'storage');
   const hasComputeEntry = m.funcs.some(
     (f) => f.stage === 'compute' || f.attrs?.some((a) => a.startsWith('@compute')),
@@ -74,7 +76,7 @@ export function lowerForGlsl(
   const blocks = opts?.emulateCompute ? plugged : lowerBareUniforms(plugged, plan.glsl);
   const legalized = hoistDiscardingCtorArgs(lowerUniformBlockValues(blocks));
   const written = moveLocalPlaces(
-    lowerSwitchContinues(smoothstepEqualEdges(selectAsMix(legalized))),
+    lowerSwitchContinues(smoothstepEqualEdges(selectAsMix(settleConstantInitializers(legalized)))),
   );
   return inheritSpellings(
     ownsPrecision ? settleIntegers(written, opts?.floatPrecision !== 'mediump') : written,

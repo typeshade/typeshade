@@ -6,6 +6,8 @@ import { constantStaticsRead } from './abstract-const/constant-static.js';
 import { hasNoWrittenResult, hasNoWrittenType } from './written-annotation.js';
 import { bitRootValue, operatorValue } from './abstract-const/operator-value.js';
 import * as products from './abstract-const/exact-product.js';
+import { noteConstantRead } from './abstract-const/literal-of.js';
+export { abstractLiteralOf } from './abstract-const/literal-of.js';
 import * as typedOperand from './abstract-const/typed-operand.js';
 import { NodeFlags, SyntaxKind } from 'typescript/ast';
 import type {
@@ -84,19 +86,18 @@ import { projectedSpansOf } from './abstract-const/projected.js';
 import { fileRunTable, nodeRunSet, nodeRunTable } from './source-file/run-state.js';
 import type { Expr } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';
-import { f32T, f64T, i32T, u32T } from '../../core/ir/types.js';
+import { f64T, i32T, u32T } from '../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { makeDiagnostic, noteUse } from './diagnostic.js';
 import { TS_CODES } from './codes.js';
 import type { AbstractConstDecl, AbstractConstRead } from './symbols.js';
 import { loweredTypeOf } from './symbols.js';
-import { constantValue, maskValue } from './abstract-const/constant-value.js';
+import { maskValue } from './abstract-const/constant-value.js';
 import {
   constantTree,
   ARITH,
   reachedBy,
   isBitwise,
-  wrapList,
   BITWISE,
   isShift,
   bitOperands,
@@ -111,25 +112,25 @@ import {
   scalarOfTypeText,
   skipParenNodes,
   typeScriptBitOp,
-  writtenBitTree,
   writtenNumber,
   writtenResultText,
+  writesResult,
   writtenTypeText,
 } from './abstract-const/written-syntax.js';
 import {
-  floatPositionOperands,
   identifiersNamed,
   inIntegerSlot,
+  isMemberName,
   isTypedConstructor,
-  nodeAtOffset,
-  nodeSpanning,
   regionOf,
   skipParenUp,
 } from './abstract-const/syntax-lookup.js';
 import { carriedParts } from './abstract-const/carried-parts.js';
 import { calleeAt, heldCalleeAt } from './abstract-const/callee-at.js';
+import { fileFunctionNamed, namespaceMemberCallee, namespaceMemberOf } from './file-function.js';
+import { functionTainted, type FileTaint } from './abstract-const/file-taint.js';
+import { propertyScalar } from './abstract-const/property-scalar.js';
 import { constantOf } from './abstract-const/constant-of.js';
-import { fileFunctionNamed } from './file-function.js';
 import { TYPED_BUILTIN, writtenConversion } from './abstract-const/written-conversion.js';
 import { exportedConstant, exportedFunction } from './abstract-const/exported.js';
 export {
@@ -137,11 +138,27 @@ export {
   exportedConstantNames,
   markExportedConstants,
 } from './abstract-const/exported.js';
-import { saysDivisionAgain } from './abstract-const/division-repeat.js';
+import { messageEdits } from './abstract-const/message-edits.js';
+import { floatComparisonItem } from './abstract-const/float-comparison-edit.js';
+import {
+  dropOperandReadings,
+  dropQuotientReads,
+  saysDivisionAgain,
+} from './abstract-const/division-repeat.js';
 import { floatStored } from './abstract-const/float-valued.js';
 import { groupExecutions } from './abstract-const/trip-count.js';
 import { absOfI32Minimum, readingsSentenceOf } from './abstract-const/readings-sentence.js';
 import { provesI32Minimum } from './abstract-const/i32-minimum.js';
+import { ALL_SCALARS, genericDivisionRemedy } from './abstract-const/division-remedy.js';
+import {
+  declarationKeepsQuotient,
+  divisionEditKeeps,
+  editKeepsValue,
+  keptTypes,
+  offeredTypes,
+  type Role,
+} from './abstract-const/division-choice.js';
+import { constNumber } from './abstract-const/tree-operand.js';
 import { editKeepsQuotient } from './abstract-const/quotient-edit.js';
 import {
   READING_DEPTH,
@@ -179,7 +196,6 @@ import { kindlessSource } from './abstract-const/kindless-source.js';
 import { ONE, isLiteralOne, type LiteralOne } from './abstract-const/literal-one.js';
 import { reduceReads } from './abstract-const/reduce-reads.js';
 import { nameAt } from './abstract-const/name-at.js';
-import { FLOAT_MISMATCH, SHIFT_EDIT, VALUE_EDIT } from './abstract-const/edit-patterns.js';
 import {
   compoundTarget,
   readingsRefusalsOf,
@@ -203,12 +219,11 @@ import {
   numberReading,
   type ReadingWalk,
 } from './abstract-const/reading-walk.js';
-import { bigLiteralsOf, containsTree, untypedTreeSource } from './abstract-const/tree-sources.js';
+import { bigLiteralsOf, untypedTreeSource } from './abstract-const/tree-sources.js';
 import {
   elementSources,
   elementStore,
   sharersOf,
-  type ElementReads,
   type ElementStore,
 } from './abstract-const/element-stores.js';
 import { walkDeclarationOf, type WalkDeclaration } from './abstract-const/walk-declaration.js';
@@ -253,7 +268,6 @@ interface Division {
   anyInteger?: boolean;
 }
 
-const readByExpr = new WeakMap<Expr, AbstractConst>();
 interface NodeMarks {
   readonly read: Map<Node, AbstractConst>;
   readonly carried: Map<Node, Carried>;
@@ -390,7 +404,7 @@ export function markAbstractRead<E extends Expr>(
   info: AbstractConst | undefined,
 ): E {
   if (info !== undefined) {
-    readByExpr.set(expr, info);
+    noteConstantRead(expr, info);
     readByNode.set(node, info);
     lowerRead(node, expr.type);
   }
@@ -575,40 +589,6 @@ export function isIntegerWrittenRead(node: Expression): boolean {
 export function isAbstractRead(node: Expression): boolean {
   const info = readByNode.get(skipParenNodes(node));
   return info !== undefined && !readTypes.has(info);
-}
-
-export function abstractLiteralOf(expr: Expr): Expr | undefined {
-  let found = false;
-  const walk = (e: Expr): number | undefined => {
-    const read = readByExpr.get(e);
-    if (read !== undefined) {
-      found = true;
-      return read.value;
-    }
-    if (e.op === 'lit') return typeof e.value === 'number' ? e.value : undefined;
-    if (e.op === 'unop') {
-      const a = walk(e.a);
-      return a === undefined ? undefined : -a;
-    }
-    if (e.op === 'binop' && ['+', '-', '*', '/', '%'].includes(e.bop)) {
-      const a = walk(e.a);
-      const b = walk(e.b);
-      if (a === undefined || b === undefined) return undefined;
-      if ((e.bop === '/' || e.bop === '%') && b === 0) return undefined;
-      return e.bop === '+'
-        ? a + b
-        : e.bop === '-'
-          ? a - b
-          : e.bop === '*'
-            ? a * b
-            : e.bop === '/'
-              ? a / b
-              : a % b;
-    }
-    return undefined;
-  };
-  const value = walk(expr);
-  return found && value !== undefined ? { op: 'lit', type: f32T, value } : undefined;
 }
 
 function withSources(info: AbstractConst, into = new Set<AbstractConst>()): Set<AbstractConst> {
@@ -862,14 +842,14 @@ function divisionSentence(
         `type. No operand of`
       : `"${subject}" is ${read.type === 'u32' ? 'a u32' : 'an i32'} ${where}`;
   let remedy: string;
-  if (edit !== null) remedy = `Write "${edit.text}" for the ${edit.kind} division.`;
+  if (edit !== null) remedy = `Write "${edit.text}" for the ${edit.kind}.`;
   else if (node.operatorToken.kind === SyntaxKind.SlashEqualsToken) {
     const name =
       carriedByNode.get(skipParenNodes(node.left))?.variable?.name ?? writtenText(node.left);
     const types = [...(allowed ?? ['i32', 'u32', 'f32'])];
     const list =
       types.length <= 1 ? (types[0] ?? '') : `${types.slice(0, -1).join(', ')} or ${types.at(-1)!}`;
-    remedy = `Declare "${name}" with ${list} to choose the division.`;
+    remedy = list === '' ? '' : `Declare "${name}" with ${list} to choose the division.`;
   } else {
     remedy = genericDivisionRemedy(
       originUnits(node, 'f32').map((n) =>
@@ -879,12 +859,12 @@ function divisionSentence(
       { node, constant: true },
     );
   }
-  return `${what} "${written}" has a declared type, so the "${operator}" ${NO_DIVISION}. ${remedy}`;
+  return `${what} "${written}" has a declared type, so the "${operator}" ${NO_DIVISION}. ${remedy}`.trimEnd();
 }
 
 function convertedEdit(node: BinaryExpression, type: string, sourceFile: SourceFile): DivisionEdit {
   return {
-    kind: type === 'f32' ? 'float' : 'integer',
+    kind: type === 'f32' ? 'float division' : 'integer division',
     text: withOriginsConverted(node, type, sourceFile),
     change: {
       start: node.getStart(sourceFile),
@@ -923,7 +903,7 @@ export function noteQuotientRead(node: Node): void {
 }
 
 export interface CheckedRefusal {
-  readonly node: Node;
+  readonly node: Expression;
   readonly peer: () => string | undefined;
   readonly edit: (type: 'f32' | 'i32' | 'u32') => string;
   readonly current: () => TsCompilerDiagnostic | undefined;
@@ -937,6 +917,9 @@ export function noteCheckedRefusal(sourceFile: SourceFile, refusal: CheckedRefus
   if (list === undefined) checkedRefusalsOf.set(sourceFile, (list = []));
   list.push(refusal);
 }
+
+const DECLARED_INTEGER = /: (i32|u32) =/;
+const INTEGERS: readonly Scalar[] = ['i32', 'u32'];
 
 const zeroDivisions = nodeRunSet<Node>();
 
@@ -999,17 +982,30 @@ export function reportAbstractDivisions(
       noteUse(d, read.node, sourceFile);
       return d;
     };
-    let current = sentence(edits[0]!);
+    const keeps = (e: DivisionEdit): boolean => divisionEditKeeps(node, e);
+    const kept = (types: readonly Scalar[]): readonly Scalar[] =>
+      offeredTypes(types, (t, role) =>
+        editKeepsValue(node, convertedEdit(node, t, sourceFile).change!.text, role),
+      );
+    let current = keeps(edits[0]!) ? sentence(edits[0]!) : sentence(null, kept(ALL_SCALARS));
     diagnostics.push(current);
     const say = (edit: DivisionEdit | null, allowed?: readonly Scalar[]) =>
       (current = replace(current, sentence(edit, allowed)));
+    const floatComparison = (peer: Scalar): BatchItem | undefined => {
+      const { text } = convertedEdit(node, 'f32', sourceFile).change!;
+      return floatComparisonItem(node, text, peer, {
+        diagnostic: () => current,
+        name: (change) => say({ text: change.text, kind: 'float comparison', change }),
+        generic: () => say(null, []),
+      });
+    };
     batch.push({
       node,
       build: (cx) => {
         if (node.operatorToken.kind === SyntaxKind.SlashEqualsToken) {
           const variable = carriedByNode.get(skipParenNodes(node.left))?.variable;
           const change =
-            variable === undefined
+            variable === undefined || !keeps(edits[0]!)
               ? undefined
               : declarationChange(variable.name, node.left, variable.type, true);
           const decl = variable === undefined ? undefined : declarationOf(variable.name, node.left);
@@ -1022,34 +1018,50 @@ export function reportAbstractDivisions(
             sets: [change, change],
             conflict: use?.conflict === true,
             name: () => undefined,
-            generic: () => say(null, use?.allowed),
+            generic: () =>
+              say(
+                null,
+                (use?.allowed ?? ALL_SCALARS).filter((t) => declarationKeepsQuotient(node, t)),
+              ),
           };
         }
         if (division.asked !== undefined) {
-          const second = edits.find((e, i) => i > 0 && e.change !== undefined) ?? edits[0]!;
+          const first = edits.find((e) => e.change !== undefined && keeps(e));
+          const second = edits.find((e) => e !== first && e.change !== undefined && keeps(e));
+          const integer = first?.kind === 'integer division';
+          const compared = integer ? undefined : floatComparison(division.asked);
+          if (compared) return compared;
           const { allowed } = typesFromUse(node, undefined, cx);
           return {
             diagnostic: () => current,
-            sets: [edits[0]!.change, second.change],
+            sets: [first?.change, (second ?? first)?.change],
             conflict: false,
             name: (set) => {
-              if (set === 1) say(second);
+              const named = set === 0 ? first : (second ?? first);
+              if (named !== undefined && named !== edits[0]) say(named);
             },
-            generic: () => say(null, allowed),
+            generic: () => say(null, kept(allowed)),
           };
         }
-        const { first, second, conflict, allowed } = typesFromUse(node, undefined, cx);
+        const use = typesFromUse(node, undefined, cx);
+        const { conflict } = use;
         const edit = (t: Scalar): DivisionEdit =>
           t === 'f32' ? edits[0]! : convertedEdit(node, t, sourceFile);
+        const { first, second, allowed, exhausted } = keptTypes(use, (t, role) =>
+          editKeepsValue(node, edit(t).change?.text ?? edit(t).text, role),
+        );
+        const compared = first ? undefined : floatComparison(use.first);
+        if (compared) return compared;
         return {
           diagnostic: () => current,
-          sets: [edit(first).change, edit(second).change],
+          sets: [first && edit(first).change, second && edit(second).change],
           conflict,
           name: (set) => {
             const t = set === 0 ? first : second;
-            if (t !== 'f32') say(edit(t));
+            if (t !== undefined && t !== 'f32') say(edit(t));
           },
           generic: () => say(null, allowed),
+          ...(exhausted ? { bare: () => say(null, []) } : {}),
         };
       },
     });
@@ -1062,6 +1074,7 @@ export function reportAbstractDivisions(
     if (written.some((o) => o !== w && holds(o.node, w.node))) continue;
     const { node } = w;
     dropRepeats(node);
+    dropOperandReadings(node, diagnostics, sourceFile);
     const text = writtenText(node).replace(/\s+/g, ' ');
     const operator = node.operatorToken.getText(sourceFile);
     const assign = node.operatorToken.kind === SyntaxKind.SlashEqualsToken;
@@ -1069,29 +1082,28 @@ export function reportAbstractDivisions(
       edit: string | null,
       kind: string,
       allowed?: readonly Scalar[],
-    ): TsCompilerDiagnostic =>
-      makeDiagnostic(
-        sourceFile,
-        node,
+    ): TsCompilerDiagnostic => {
+      const integers = (allowed ?? INTEGERS).filter((t) => t !== 'f32').join(' or ');
+      const said =
         `"${w.subject}" is an integer ${divisionOrigin(w, hasNoWrittenResult)}, and no operand of "${text}" has a ` +
-          `declared type, so the "${operator}" ${NO_DIVISION}. ` +
-          (edit !== null
-            ? `Write "${edit}" for the ${kind} division.`
-            : assign
-              ? `Declare "${w.subject}" with ${(allowed ?? ['i32', 'u32'])
-                  .filter((t) => t !== 'f32')
-                  .join(' or ')} to choose the division.`
-              : genericDivisionRemedy(
-                  w.subjects,
-                  w.noEdit === true
-                    ? []
-                    : w.readings === true
-                      ? heldWraps(node, allowed ?? ALL_SCALARS)
-                      : allowed,
-                  { node },
-                )),
-        TS_CODES.TYPE_MISMATCH,
-      );
+        `declared type, so the "${operator}" ${NO_DIVISION}. ` +
+        (edit !== null
+          ? `Write "${edit}" for the ${kind}.`
+          : assign
+            ? integers === ''
+              ? ''
+              : `Declare "${w.subject}" with ${integers} to choose the division.`
+            : genericDivisionRemedy(
+                w.subjects,
+                w.noEdit === true
+                  ? []
+                  : w.readings === true
+                    ? heldWraps(node, allowed ?? ALL_SCALARS)
+                    : allowed,
+                { node },
+              ));
+      return makeDiagnostic(sourceFile, node, said.trimEnd(), TS_CODES.TYPE_MISMATCH);
+    };
     const editIn = (t: Scalar): string =>
       t === 'f32' || w.peerEdit === undefined ? w.edit : w.peerEdit(t);
     const peer = w.peerEdit !== undefined ? w.peer : undefined;
@@ -1099,16 +1111,21 @@ export function reportAbstractDivisions(
       diagnostics.push(sentence(null, 'integer'));
       continue;
     }
-    let current = sentence(editIn(peer ?? 'f32'), peer === undefined ? w.kind : 'integer');
+    const keeps = (t: Scalar, role: Role = 'asked'): boolean =>
+      assign ? declarationKeepsQuotient(node, t) : editKeepsValue(node, editIn(t), role);
+    const preferred = assign ? (DECLARED_INTEGER.exec(w.edit)?.[1] as Scalar) : (peer ?? 'f32');
+    let current = keeps(preferred)
+      ? sentence(editIn(peer ?? 'f32'), `${peer === undefined ? w.kind : 'integer'} division`)
+      : sentence(null, '', offeredTypes(ALL_SCALARS, keeps));
     diagnostics.push(current);
-    const say = (edit: string | null, kind = 'integer', allowed?: readonly Scalar[]) =>
+    const say = (edit: string | null, kind = 'integer division', allowed?: readonly Scalar[]) =>
       (current = replace(current, sentence(edit, kind, allowed)));
     batch.push({
       node,
       ...(peer !== undefined ? { peer } : {}),
       build: (cx) => {
         if (assign) {
-          const declared = /: (i32|u32) =/.exec(w.edit)?.[1] as Scalar | undefined;
+          const declared = DECLARED_INTEGER.exec(w.edit)?.[1] as Scalar | undefined;
           const name = node.left.getText(sourceFile);
           const decl = declarationOf(name, node.left);
           if (
@@ -1127,26 +1144,40 @@ export function reportAbstractDivisions(
           }
           const use = typesFromUse(decl.initializer, undefined, cx);
           const asked = (t: Scalar): Scalar => (t === 'f32' ? declared : t);
+          const integers = use.allowed.filter((t) => t !== 'f32');
+          const change = (t: Scalar): SourceChange | undefined =>
+            keeps(t) ? declarationChange(name, node.left, t, true) : undefined;
           const editIn = (t: Scalar) =>
             w.edit.replace(/: (i32|u32) =( \1\()?/, (_, __, c) => `: ${t} =${c ? ` ${t}(` : ''}`);
           return {
             diagnostic: () => current,
-            sets: [
-              declarationChange(name, node.left, asked(use.first), true),
-              declarationChange(name, node.left, asked(use.second), true),
-            ],
+            sets: [change(asked(use.first)), change(asked(use.second))],
             conflict: use.conflict,
             name: (set) => {
               const t = asked(set === 0 ? use.first : use.second);
               if (t !== declared) say(editIn(t));
             },
             generic: () =>
-              say(null, 'integer', use.allowed.some((t) => t !== 'f32') ? use.allowed : undefined),
+              say(
+                null,
+                'integer',
+                (integers.length > 0 ? integers : INTEGERS).filter((t) => keeps(t)),
+              ),
           };
         }
-        const { first, second, conflict, allowed } = typesFromUse(node, peer, cx);
-        const change = (t: Scalar): SourceChange | undefined =>
-          w.readings === true && readsNegativeAsWgsl(node)
+        const use = typesFromUse(node, peer, cx);
+        const { conflict } = use;
+        const { first, second, allowed, exhausted } = keptTypes(use, keeps);
+        const compared = first
+          ? undefined
+          : floatComparisonItem(node, w.edit, use.first, {
+              diagnostic: () => current,
+              name: ({ text }) => say(text, 'float comparison'),
+              generic: () => say(null, '', []),
+            });
+        if (compared) return compared;
+        const change = (t: Scalar | undefined): SourceChange | undefined =>
+          t === undefined || (w.readings === true && readsNegativeAsWgsl(node))
             ? undefined
             : { start: node.getStart(sourceFile), end: node.getEnd(), text: editIn(t) };
         return {
@@ -1155,29 +1186,17 @@ export function reportAbstractDivisions(
           conflict,
           name: (set) => {
             const t = set === 0 ? first : second;
-            if (t !== (peer ?? 'f32')) say(editIn(t), t === 'f32' ? 'float' : 'integer');
+            if (t !== undefined && t !== (peer ?? 'f32')) {
+              say(editIn(t), `${t === 'f32' ? 'float' : 'integer'} division`);
+            }
           },
           generic: () => say(null, 'integer', allowed),
+          ...(exhausted ? { bare: () => say(null, 'integer', []) } : {}),
         };
       },
     });
   }
-  const reads = quotientReadsOf.get(sourceFile) ?? [];
-  if (reads.length > 0 && diagnostics.some((d) => d.message.includes(NO_DIVISION))) {
-    for (let i = diagnostics.length - 1; i >= 0; i--) {
-      const d = diagnostics[i]!;
-      if (
-        (d.code === TS_CODES.TYPE_MISMATCH || d.code === TS_CODES.MATH_ARGUMENT) &&
-        !d.message.includes(NO_DIVISION) &&
-        reads.some((r) => {
-          const start = r.getStart(sourceFile);
-          return d.start <= start && d.start + d.length >= r.getEnd();
-        })
-      ) {
-        diagnostics.splice(i, 1);
-      }
-    }
-  }
+  dropQuotientReads(quotientReadsOf.get(sourceFile) ?? [], diagnostics, sourceFile);
   for (const r of checkedRefusalsOf.get(sourceFile) ?? []) {
     const d = r.current();
     if (d === undefined || !diagnostics.includes(d)) continue;
@@ -1190,21 +1209,29 @@ export function reportAbstractDivisions(
       node: r.node,
       ...(peer !== undefined ? { peer } : {}),
       build: (cx) => {
-        const { first, second, conflict, allowed } = typesFromUse(r.node, peer, cx);
-        const change = (t: Scalar): SourceChange => ({
-          start: r.node.getStart(sourceFile),
-          end: r.node.getEnd(),
-          text: r.edit(t),
-        });
+        const keeps = (t: Scalar, role?: Role) => editKeepsValue(r.node, r.edit(t), role);
+        const compared = keeps(peer ?? 'f32')
+          ? undefined
+          : floatComparisonItem(r.node, r.edit('f32'), peer, {
+              diagnostic: r.current,
+              generic: () => r.restate(null, []),
+            });
+        if (compared) return compared;
+        const use = typesFromUse(r.node, peer, cx);
+        const { conflict } = use;
+        const { first, second, allowed, exhausted } = keptTypes(use, keeps);
+        const change = (t: Scalar | undefined): SourceChange | undefined =>
+          t && { start: r.node.getStart(sourceFile), end: r.node.getEnd(), text: r.edit(t) };
         return {
           diagnostic: r.current,
           sets: [change(first), change(second)],
           conflict,
           name: (set) => {
             const t = set === 0 ? first : second;
-            if (t !== (peer ?? 'f32')) r.restate(r.edit(t));
+            if (t !== undefined && t !== (peer ?? 'f32')) r.restate(r.edit(t));
           },
           generic: () => r.restate(null, allowed),
+          ...(exhausted ? { bare: () => r.restate(null, []) } : {}),
         };
       },
     });
@@ -1269,74 +1296,7 @@ export function reportAbstractDivisions(
       },
     });
   }
-  for (let i = 0; i < diagnostics.length; i++) {
-    const d = diagnostics[i]!;
-    if (d.category !== 'error' || d.start === undefined || !FLOAT_MISMATCH.test(d.message))
-      continue;
-    if (d.code !== TS_CODES.TYPE_MISMATCH && d.code !== TS_CODES.MATH_ARGUMENT) continue;
-    const at = nodeSpanning(sourceFile, d.start, d.start + d.length);
-    if (at === undefined || programFileOf(at) !== 0) continue;
-    const trees = floatPositionOperands(at, d.message).filter(isTreeOperand);
-    if (trees.length !== 1) continue;
-    const tree = skipParenNodes(trees[0]!);
-    const text = writtenText(tree).replace(/\s+/g, ' ');
-    const said = `"${text}" is an integer by its bit operator, and this position takes an f32.`;
-    let current: TsCompilerDiagnostic = {
-      ...d,
-      message: `${said} Write "f32(${text})" for the float value.`,
-    };
-    diagnostics[i] = current;
-    const restate = (message: string): void => {
-      const next = { ...current, message };
-      const j = diagnostics.indexOf(current);
-      if (j >= 0) diagnostics[j] = next;
-      current = next;
-    };
-    const change: SourceChange = {
-      start: tree.getStart(sourceFile),
-      end: tree.getEnd(),
-      text: `f32(${text})`,
-    };
-    batch.push({
-      node: tree,
-      build: () => ({
-        diagnostic: () => current,
-        sets: [change, change],
-        conflict: false,
-        name: () => undefined,
-        generic: () => restate(said),
-        bare: () => restate(said),
-      }),
-    });
-  }
-  for (const d of diagnostics) {
-    const named = SHIFT_EDIT.exec(d.message) ?? VALUE_EDIT.exec(d.message);
-    if (d.category !== 'error' || named === null || d.start === undefined) continue;
-    let current = d;
-    const edit = named.groups!['edit']!;
-    const restate = (message: string): void => {
-      const next = { ...current, message };
-      const i = diagnostics.indexOf(current);
-      if (i >= 0) diagnostics[i] = next;
-      current = next;
-    };
-    const bare = (): void => restate(d.message.slice(0, named.index).trimEnd());
-    const change: SourceChange | undefined =
-      programFileOf(nodeAtOffset(sourceFile, d.start) ?? sourceFile) === 0
-        ? { start: d.start, end: d.start + d.length, text: edit }
-        : undefined;
-    batch.push({
-      node: nodeAtOffset(sourceFile, d.start) ?? sourceFile,
-      build: () => ({
-        diagnostic: () => current,
-        sets: [change, change],
-        conflict: false,
-        name: () => undefined,
-        generic: bare,
-        bare,
-      }),
-    });
-  }
+  batch.push(...messageEdits(sourceFile, diagnostics));
   if (check !== undefined && !compilingCheckedEdit() && batch.length > 0) {
     const cx: FlowContext = {
       sourceFile,
@@ -1359,48 +1319,10 @@ export function reportAbstractDivisions(
 
 type Scalar = 'f32' | 'i32' | 'u32';
 
-function isTreeOperand(e: Expression): boolean {
-  const n = skipParenNodes(e);
-  if (writtenBitTree(n) || kindlessSource(n)) return true;
-  if (!isIdentifier(n)) return false;
-  const d = declarationOf(n.text, n);
-  return (
-    d !== undefined &&
-    isVariableDeclaration(d) &&
-    writtenTypeText(d, n.getSourceFile()) === undefined &&
-    d.initializer !== undefined &&
-    !reassignedAnywhere(d) &&
-    (writtenBitTree(d.initializer) || constantBitRoot(d.initializer))
-  );
-}
-
-function constantBitRoot(e: Expression): boolean {
-  const n = skipParenNodes(e);
-  if (isPrefixUnaryExpression(n)) {
-    return n.operator === SyntaxKind.TildeToken && constNumber(n.operand) !== undefined;
-  }
-  if (!isBinaryExpression(n)) return false;
-  const k = n.operatorToken.kind;
-  return BITWISE.has(k) && constNumber(n) !== undefined;
-}
-
 function scalarOfType(t: ShaderType | undefined): Scalar | undefined {
   if (t === undefined) return undefined;
   const s = t.kind === 'scalar' ? t.scalar : t.kind === 'vec' ? t.elem : undefined;
   return s === 'f32' || s === 'i32' || s === 'u32' ? s : undefined;
-}
-
-function propertyScalar(sourceFile: SourceFile, name: string): Scalar | undefined {
-  let found: Scalar | undefined;
-  for (const id of identifiersNamed(sourceFile, name)) {
-    const d = id.parent;
-    if (!(isPropertyDeclaration(d) || isPropertySignatureDeclaration(d)) || d.name !== id) continue;
-    const written = writtenTypeText(d, sourceFile);
-    const s = written === undefined ? undefined : scalarOfTypeText(written);
-    if (s === undefined || (found !== undefined && found !== s)) return undefined;
-    found = s;
-  }
-  return found;
 }
 
 const ARITHMETIC = new Set([
@@ -1632,99 +1554,6 @@ function typesFromUse(
       ? [...ALL_SCALARS]
       : ALL_SCALARS.filter((t) => types.includes(t) || (integer && t !== 'f32'));
   return { first, second, conflict, allowed };
-}
-
-const ALL_SCALARS: readonly Scalar[] = ['i32', 'u32', 'f32'];
-
-export const NO_WRAP_REMEDY = "Declare the type of the division's operands to choose it.";
-
-const constNumber = (node: Expression): number | undefined =>
-  constantValue(node, (id) => untypedConstant(id)?.initializer);
-
-export function wrapsCannotChoose(
-  at: Expression,
-  allowed: readonly string[],
-  constant = false,
-): boolean {
-  const offers = (t: string) => allowed.some((a) => a === t || (t === 'f32' && a === 'f32(i32'));
-  if (allowed.length === 0) return true;
-  let node: Expression = at;
-  let negated = false;
-  while (
-    isParenthesizedExpression(node) ||
-    (isPrefixUnaryExpression(node) && node.operator === SyntaxKind.MinusToken)
-  ) {
-    if (isPrefixUnaryExpression(node)) {
-      negated = true;
-      node = node.operand;
-    } else node = node.expression;
-  }
-  if (!isBinaryExpression(node)) return false;
-  if (negated && offers('u32')) return true;
-  const outward = (n: Node): Node => {
-    let u = n;
-    while (isParenthesizedExpression(u.parent)) u = u.parent;
-    return u;
-  };
-  let use = outward(at);
-  let p = use.parent;
-  if (isPrefixUnaryExpression(p) && p.operator === SyntaxKind.MinusToken) {
-    if (offers('u32')) return true;
-    use = outward(p);
-    p = use.parent;
-  }
-  const bits = [
-    SyntaxKind.BarToken,
-    SyntaxKind.AmpersandToken,
-    SyntaxKind.CaretToken,
-    SyntaxKind.LessThanLessThanToken,
-    SyntaxKind.GreaterThanGreaterThanToken,
-    SyntaxKind.BarEqualsToken,
-    SyntaxKind.AmpersandEqualsToken,
-    SyntaxKind.CaretEqualsToken,
-  ];
-  if (
-    offers('f32') &&
-    ((isBinaryExpression(p) && bits.includes(p.operatorToken.kind)) ||
-      (isPrefixUnaryExpression(p) && p.operator === SyntaxKind.TildeToken))
-  ) {
-    return true;
-  }
-  if (
-    (offers('i32') || offers('u32')) &&
-    isBinaryExpression(p) &&
-    p.right === use &&
-    [
-      SyntaxKind.SlashToken,
-      SyntaxKind.PercentToken,
-      SyntaxKind.SlashEqualsToken,
-      SyntaxKind.PercentEqualsToken,
-    ].includes(p.operatorToken.kind)
-  ) {
-    const a = constNumber(node.left);
-    const b = constNumber(node.right);
-    if (a !== undefined && b !== undefined && b !== 0 && Math.trunc(a / b) === 0) return true;
-  }
-  if (!constant) return false;
-  const divisor = skipParenNodes(node.right);
-  const readsConstant = (x: Node): boolean =>
-    (isIdentifier(x) && untypedConstant(x) !== undefined) ||
-    x.forEachChild((c) => (readsConstant(c) ? true : undefined)) === true;
-  return !isIdentifier(divisor) && containsTree(divisor) && readsConstant(divisor);
-}
-
-export function genericDivisionRemedy(
-  subjects: readonly string[],
-  allowed: readonly string[] = ALL_SCALARS,
-  division?: { readonly node: Expression; readonly constant?: boolean },
-): string {
-  if (division !== undefined && wrapsCannotChoose(division.node, allowed, division.constant)) {
-    return NO_WRAP_REMEDY;
-  }
-  const forms = allowed.map((t) => (t === 'f32(i32' ? 'f32(i32(…))' : `${t}(…)`));
-  const list =
-    forms.length <= 1 ? (forms[0] ?? '') : `${forms.slice(0, -1).join(', ')} or ${forms.at(-1)!}`;
-  return `Write ${list} around ${wrapList(subjects)} to choose the division.`;
 }
 
 export function twoReadingsOf(node: Expression, single = false): TwoReadings | undefined {
@@ -2096,7 +1925,7 @@ function declarationAt(id: Identifier, sourceFile: SourceFile): WalkDeclaration 
   const memo = readingMemo(sourceFile).declarations;
   const known = memo.get(id);
   if (known !== undefined) return known ?? undefined;
-  const d = walkDeclarationOf(id.text, id);
+  const d = isMemberName(id) ? undefined : walkDeclarationOf(id.text, id);
   memo.set(id, d ?? null);
   return d;
 }
@@ -2155,24 +1984,16 @@ export function storesOf(
   return stores;
 }
 
-interface FileTaint {
-  readonly vars: Set<Node>;
-  readonly names: Set<string>;
-  readonly members: Set<Node>;
-  readonly memberNames: Set<string>;
-  readonly fieldNames: Set<string>;
-  readonly untypedFieldNames: Set<string>;
-  readonly groups: Map<Node, readonly VariableDeclaration[]>;
-  readonly pulled: Map<Node, Expression[]>;
-  readonly pulledU32: Set<Node>;
-  elementReads?: ElementReads;
-}
-
 function accessTainted(
   p: PropertyAccessExpression,
   taint: FileTaint,
   sourceFile: SourceFile,
 ): boolean {
+  const ofNamespace = namespaceMemberOf(p);
+  if (ofNamespace !== undefined) {
+    const callee = namespaceMemberCallee(p);
+    return callee === undefined ? taint.vars.has(ofNamespace) : taint.functions.has(callee);
+  }
   const m = memberOfAccess(p, sourceFile);
   if (m === 'value') return false;
   return m !== undefined && !isSetAccessorDeclaration(m)
@@ -2186,6 +2007,7 @@ export function fileTaint(sourceFile: SourceFile): FileTaint {
   const taint: FileTaint = {
     vars: new Set(),
     names: new Set(),
+    functions: new Set(),
     members: new Set(),
     memberNames: new Set(),
     fieldNames: new Set(),
@@ -2206,7 +2028,7 @@ export function fileTaint(sourceFile: SourceFile): FileTaint {
     member?: MemberDecl;
     names?: readonly string[];
   }[] = [];
-  const named: { name: string; exprs: Expression[] }[] = [];
+  const named: { name: string; f: Node; exprs: Expression[] }[] = [];
   const members = new Map<Node, { name: string; field: boolean; exprs: Expression[] }>();
   const memberEntry = (d: Node, name: string, field: boolean): Expression[] => {
     let entry = members.get(d);
@@ -2247,7 +2069,7 @@ export function fileTaint(sourceFile: SourceFile): FileTaint {
             ? n.parent.name.text
             : undefined;
       if (name !== undefined) {
-        named.push({ name, exprs: isBlock(n.body) ? returnsOf(n.body) : [n.body] });
+        named.push({ name, f: n, exprs: isBlock(n.body) ? returnsOf(n.body) : [n.body] });
       }
     }
     if (
@@ -2367,7 +2189,7 @@ export function fileTaint(sourceFile: SourceFile): FileTaint {
       const d = declarationAt(e, sourceFile);
       if (d !== undefined && taint.vars.has(d)) return true;
       const p = e.parent;
-      if (heldFunction(e, d) && taint.names.has(e.text)) return true;
+      if (heldFunction(e, d) && functionTainted(e, taint)) return true;
       if (isPropertyAccessExpression(p) && p.name === e && accessTainted(p, taint, sourceFile)) {
         return true;
       }
@@ -2409,8 +2231,9 @@ export function fileTaint(sourceFile: SourceFile): FileTaint {
       }
     }
     for (const f of named) {
-      if (!taint.names.has(f.name) && f.exprs.some(reaches)) {
+      if (!taint.functions.has(f.f) && f.exprs.some(reaches)) {
         taint.names.add(f.name);
+        taint.functions.add(f.f);
         changed = true;
       }
     }
@@ -2431,7 +2254,7 @@ export function fileTaint(sourceFile: SourceFile): FileTaint {
   }
   const big = reachedBy(
     [...vars.map((v) => [v.d, v.exprs] as const), ...taint.pulled],
-    (e, from) => from.has(declarationAt(e, sourceFile)!) || taint.names.has(e.text),
+    (e, from) => from.has(declarationAt(e, sourceFile)!) || functionTainted(e, taint),
   );
   for (const d of taint.pulled.keys()) if (big.has(d)) taint.pulledU32.add(d);
   const keyOfName = (name: string): string => `name:${name}`;
@@ -2445,7 +2268,7 @@ export function fileTaint(sourceFile: SourceFile): FileTaint {
         const d = declarationAt(e, sourceFile);
         if (d !== undefined && taint.vars.has(d)) out.push(d);
         const p = e.parent;
-        if (isCallExpression(p) && p.expression === e && taint.names.has(e.text)) {
+        if (isCallExpression(p) && p.expression === e && functionTainted(e, taint)) {
           out.push(keyOfName(e.text));
         }
         if (isPropertyAccessExpression(p) && p.name === e) {
@@ -2545,7 +2368,7 @@ function taintedNode(node: Node, sourceFile: SourceFile): boolean {
     const p = node.parent;
     result =
       (d !== undefined && taint.vars.has(d)) ||
-      (heldFunction(node, d) && taint.names.has(node.text)) ||
+      (heldFunction(node, d) && functionTainted(node, taint)) ||
       (isPropertyAccessExpression(p) && p.name === node && accessTainted(p, taint, sourceFile));
   } else {
     result = eachValueChild(node, (c) => (taintedNode(c, sourceFile) ? true : undefined)) === true;
@@ -2837,6 +2660,11 @@ function readingsAt(n: Expression, sourceFile: SourceFile, w: ReadingWalk): Read
       return { ...p, u32: p.signed === true ? wrapped | 0 : wrapped >>> 0, ts: t };
     });
   }
+  const held = isPropertyAccessExpression(n) ? namespaceMemberOf(n) : undefined;
+  if (held !== undefined && isVariableDeclaration(held)) {
+    if (writtenTypeText(held, sourceFile) !== undefined) return [];
+    return variableReadings(held, sourceFile, w);
+  }
   if (isIdentifier(n)) {
     const d = declarationAt(n, sourceFile);
     if (d === undefined) return unproven();
@@ -2860,10 +2688,12 @@ function readingsAt(n: Expression, sourceFile: SourceFile, w: ReadingWalk): Read
     }
     return arms([n.whenTrue, n.whenFalse]);
   }
-  if (isCallExpression(n) && isIdentifier(n.expression)) {
-    const callee = n.expression.text;
-    const f = calleeAt(callee, n) ?? heldCalleeAt(callee, n);
-    if (f === undefined && declarationAt(n.expression, sourceFile) !== undefined) return unproven();
+  const ofNamespace = isCallExpression(n) ? namespaceMemberCallee(n.expression) : undefined;
+  if (isCallExpression(n) && (isIdentifier(n.expression) || ofNamespace !== undefined)) {
+    const callee = n.expression.getText(sourceFile);
+    const f = ofNamespace ?? calleeAt(callee, n) ?? heldCalleeAt(callee, n);
+    const id = n.expression as Identifier;
+    if (f === undefined && declarationAt(id, sourceFile) !== undefined) return unproven();
     if (f === undefined) {
       if (callee === 'select' && n.arguments.length === 3) {
         return arms([n.arguments[0]!, n.arguments[1]!]);
@@ -3073,11 +2903,6 @@ export function binaryReadingsOf(
   return boundedReadings(out);
 }
 
-function writesResult(f: SignatureDeclaration): boolean {
-  const result = writtenResultText(f, f.getSourceFile());
-  return result !== undefined && !(f.typeParameters ?? []).some((t) => t.name.text === result);
-}
-
 export function provenTyped(node: Expression, depth = 0): boolean {
   const n = skipParenNodes(node);
   if (depth > 32) return false;
@@ -3095,6 +2920,8 @@ export function provenTyped(node: Expression, depth = 0): boolean {
       return n.arguments.length === 0 || n.arguments.some((e) => provenTyped(e, depth + 1));
     }
     if (isPropertyAccessExpression(callee)) {
+      const ofNamespace = namespaceMemberCallee(callee);
+      if (ofNamespace !== undefined) return writesResult(ofNamespace);
       const sourceFile = n.getSourceFile();
       const m = memberOfAccess(callee, sourceFile);
       if (m === 'value') return true;

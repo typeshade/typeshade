@@ -12,8 +12,8 @@ type Call = Extract<Expr, { op: 'call' }>;
 export interface LoopProbe {
   readonly sourceFile: SourceFile;
   readonly diagnostics: TsCompilerDiagnostic[];
-  hasWrite(e: Expr): boolean;
-  writesOf(x: Call): ReadonlySet<string>;
+  stores(e: Expr): boolean;
+  storesOf(x: Call): ReadonlySet<string>;
   readsAny(e: Expr, written: ReadonlySet<string>): boolean;
 }
 
@@ -36,7 +36,7 @@ function firstCall(e: Expr, is: (x: Call) => boolean): Call | undefined {
   return found;
 }
 
-const reachesHost = (probe: LoopProbe, x: Call): boolean => probe.writesOf(x).has(HOST_STATE);
+const reachesHost = (probe: LoopProbe, x: Call): boolean => probe.storesOf(x).has(HOST_STATE);
 
 function refuseHostInUpdate(s: Extract<Stmt, { s: 'for' }>, probe: LoopProbe): boolean {
   let call: Call | undefined;
@@ -60,18 +60,18 @@ function refuseHostInUpdate(s: Extract<Stmt, { s: 'for' }>, probe: LoopProbe): b
 }
 
 function checkLoopCondition(cond: Expr, probe: LoopProbe): void {
-  if (!probe.hasWrite(cond)) return;
-  if (cond.op === 'compare' && probe.hasWrite(cond.a) !== probe.hasWrite(cond.b)) {
-    const [call, other] = probe.hasWrite(cond.a) ? [cond.a, cond.b] : [cond.b, cond.a];
+  if (!probe.stores(cond)) return;
+  if (cond.op === 'compare' && probe.stores(cond.a) !== probe.stores(cond.b)) {
+    const [call, other] = probe.stores(cond.a) ? [cond.a, cond.b] : [cond.b, cond.a];
     if (
       call.op === 'call' &&
-      !call.args.some((a) => probe.hasWrite(a)) &&
-      !probe.readsAny(other, probe.writesOf(call))
+      !call.args.some((a) => probe.stores(a)) &&
+      !probe.readsAny(other, probe.storesOf(call))
     ) {
       return;
     }
   }
-  const first = firstCall(cond, (x) => probe.writesOf(x).size > 0);
+  const first = firstCall(cond, (x) => probe.storesOf(x).size > 0);
   const span = first?.span;
   const text = shownCall(first, probe, 'a call that writes');
   const what =

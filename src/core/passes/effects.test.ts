@@ -7,8 +7,10 @@
 import { describe, expect, it } from 'bun:test';
 import { compile } from '../../compiler/ts/compile.js';
 import {
+  DISCARD_EFFECT,
   SYNC_WRITE,
   bodyHasEffectfulCall,
+  bodyHasStoringCall,
   exprHasEffect,
   fnReads,
   fnWrites,
@@ -20,6 +22,7 @@ import { cse } from './opt/cse.js';
 import { licm } from './opt/licm.js';
 import { cseLocal } from './opt/cse-local.js';
 import { gvn } from './opt/gvn.js';
+import { collectMutatedRoots } from './opt/expr-utils.js';
 import { emitModule, emitModuleAt } from '../backends/wgsl.js';
 import { compileModule } from '../oracle.js';
 import type { ModuleDecl } from '../ir/nodes.js';
@@ -331,5 +334,48 @@ let flag: workgroup<f32>;
     expect(w).toContain('workgroupUniformLoad(&flag)');
     expect(w).not.toContain('unused'); // a pure initialiser is still dead
     expect(emitModule(optimizeAt(m, 'O2'))).toContain('atomicAdd(&cnt, 1u)');
+  });
+});
+
+describe('the effect table holds a reachable discard (#2953)', () => {
+  const m = compile(`"use typeshade";
+function clip(x: f32): f32 {
+  for (let i = 0; i < 2; i++) { if (x > f32(i)) { discard; } }
+  return 1.;
+}
+function middle(x: f32): f32 { return clip(x); }
+function outer(x: f32): f32 { return middle(x) + 1.; }
+function pure(x: f32): f32 { return x * 2.; }
+@fragment export function fs(uv: location<0, vec2>): vec4 {
+  return vec4(outer(uv.x) + pure(uv.y));
+}
+`).module;
+  const bodyOf = (name: string) => m.funcs.find((f) => f.name === name)!.body;
+
+  it('for the function and for each function above it', () => {
+    const writes = fnWrites(m);
+    for (const name of ['clip', 'middle', 'outer', 'fs'])
+      expect([...writes.get(name)!]).toEqual([DISCARD_EFFECT]);
+    expect([...writes.get('pure')!]).toEqual([]);
+  });
+
+  it('as an effect that stores nothing', () => {
+    const writes = fnWrites(m);
+    expect(bodyHasEffectfulCall(bodyOf('outer'), writes)).toBe(true);
+    expect(bodyHasStoringCall(bodyOf('outer'), writes)).toBe(false);
+  });
+
+  it('and as no memory that a statement changes', () => {
+    const changed = new Set<string>();
+    collectMutatedRoots(bodyOf('fs'), changed, fnWrites(m));
+    expect([...changed]).toEqual([]);
+  });
+
+  it('computed once for a module and kept for the view of one function', () => {
+    const writes = fnWrites(m);
+    const view: ModuleDecl = { ...m, funcs: [m.funcs.find((f) => f.name === 'fs')!] };
+    inheritEffects(m, view);
+    expect(fnWrites(m)).toBe(writes);
+    expect(fnWrites(view)).toBe(writes);
   });
 });

@@ -12,6 +12,7 @@ import type { Expr } from '../../../core/ir/nodes.js';
 import { u32T, type ShaderType } from '../../../core/ir/types.js';
 import { THIS_CAPTURE, irNameOf, type Binding, type LoweringScope } from '../context.js';
 import { optionalInner } from '../optional/registry.js';
+import { capturedName } from '../lower/local-functions/captures.js';
 import { writesOf } from '../object-classes/captures.js';
 import { cellIndexName } from './cells/index-names.js';
 import {
@@ -86,7 +87,7 @@ export function holdShared(
     type: binding.type,
     site: key === THIS_CAPTURE ? at.node : key,
     shown: at.shown,
-    name: key === THIS_CAPTURE ? 'this' : binding.name,
+    name: key === THIS_CAPTURE ? 'this' : capturedName(key),
   };
   const copied =
     !changed &&

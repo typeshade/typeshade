@@ -15,6 +15,7 @@ import { INTRINSIC_HELPERS } from '../../intrinsics.js';
 import { BIT_HELPER_OF, bitHelperDefs } from '../glsl-bits.js';
 import { intDivHelper, intHelperDefs, intHelperUses, type IntHelperUse } from '../glsl-int.js';
 import { fragmentRequires, type FragmentDeclares } from '../../fragment.js';
+import { fnWrites } from '../../passes/effects.js';
 import { texturePairs } from '../../passes/texture-pairs.js';
 import { applyTextPlugins, withDeclaredFns } from '../../emit.js';
 import { wgslLayout } from '../../reflect/layout.js';
@@ -30,6 +31,7 @@ import { spellingsOf } from '../../spelling-plan.js';
 import { isModuleOwnedStructUniform } from '../../spelling-uniform-blocks.js';
 import { emitGlslEntry } from './entry.js';
 import type { GlslEmitOptions } from './options.js';
+import { nameTable } from '../../name-table.js';
 
 function emitGlslUbo(
   b: BindingDecl,
@@ -115,7 +117,7 @@ function assembleGlslParts(
     stage === undefined || !lowered.funcs.some(isEntry) ? [...helpers, ...entries] : entries;
   assertTextureSamplerPairs(lowered, pairRoots, writtenBindings);
 
-  const blockPlan = spellingsOf(lowered).glsl.uniformBlocks;
+  const { uniformBlocks: blockPlan, overrides: overridePlan } = spellingsOf(lowered).glsl;
   const moduleBlockOf = (b: BindingDecl): string | undefined => {
     const planned = blockPlan.get(writtenBindings.get(b.name) ?? b.name);
     return planned !== undefined && isModuleOwnedStructUniform(b) && planned.member === b.name
@@ -152,12 +154,15 @@ function assembleGlslParts(
   ];
   const parts: string[] = [];
 
+  const pins = nameTable(opts?.overrideValues);
+
   // Why: the GLSL preprocessor's `#if` evaluates integer constant expressions only, so an override is a `#define` that a runtime `if` reads and the compiler folds.
+  const writtenOverrides = new Map([...overridePlan].map(([name, spelled]) => [spelled, name]));
   if (lowered.overrides?.length)
     parts.push(
       lowered.overrides
         .map((o) => {
-          const pinned = opts?.overrideValues?.[o.name];
+          const pinned = pins[writtenOverrides.get(o.name) ?? o.name];
           return pinned !== undefined
             ? `#define ${o.name} ${glslEs300Backend.literal(pinned, o.type)}`
             : `#ifndef ${o.name}\n#define ${o.name} ${glslEs300Backend.literal(o.default, o.type)}\n#endif`;
@@ -278,7 +283,10 @@ function assembleGlslParts(
     parts.push(ordered.map((f) => glslEs300Backend.emitFunc(f, opts?.parens)).join('\n\n'));
   if (entries.length && omitEntries !== true) {
     const globals = entryGlobals(lowered, scope);
-    parts.push(entries.map((f) => emitGlslEntry(f, structs, opts?.parens, globals)).join('\n\n'));
+    const writes = fnWrites(lowered);
+    parts.push(
+      entries.map((f) => emitGlslEntry(f, structs, writes, opts?.parens, globals)).join('\n\n'),
+    );
   }
 
   const spelled = parts.join('\n');

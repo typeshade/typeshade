@@ -1,3 +1,4 @@
+import { cycleMembers } from '../../../core/passes/recursion.js';
 import type { ParsedSource } from '../program/compile-unit.js';
 import { relatedSitesOf, renamedDiagnostic, type TsCompilerDiagnostic } from '../diagnostic.js';
 import type { ProgramCompile } from './program-types.js';
@@ -27,6 +28,7 @@ export function giveHostNames(compiled: ProgramCompile, parsed: ParsedSource): v
   rewriteSpans(
     [
       ...result.funcs,
+      ...cycleMembers(result.funcs),
       ...result.consts,
       ...result.bindings,
       ...result.structs.map((s) => s.decl),

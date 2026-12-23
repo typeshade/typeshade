@@ -1,6 +1,7 @@
 import type { Expr, Stmt } from '../../../ir/index.js';
 import { eachExpr } from '../../../ir/visit.js';
-import { keyOf } from '../expr-utils.js';
+import type { FnWrites } from '../../effects.js';
+import { collectLocals, collectMutatedRoots, keyOf, refsLocal } from '../expr-utils.js';
 import {
   boolT,
   GUARD_PREFIX,
@@ -9,12 +10,13 @@ import {
   MAX_GUARD_TERMS,
   termCount,
 } from './guard-expr.js';
-import { addNamesOf, namesDeclaredOrWritten, namesIn } from './names.js';
+import { namesIn, namesReadBy } from './names.js';
 import { producersBefore } from './producers.js';
 
 export interface ChainScope {
   readonly safe: (e: Expr) => boolean;
   readonly safeFns: ReadonlySet<string>;
+  readonly writes: FnWrites;
   readonly counter: { n: number };
 }
 
@@ -91,7 +93,7 @@ export function guardOneChain(
     const chain = body[c]!;
     if (chain.s !== 'if' || !chain.arms.every((a) => noCall(a.cond))) continue;
     const readByConditions = new Set<string>();
-    for (const a of chain.arms) addNamesOf(a.cond, readByConditions);
+    for (const a of chain.arms) namesReadBy(a.cond, readByConditions);
     const readAfterChain = new Set<string>();
     for (const s of body.slice(c + 1)) for (const n of namesIn(s)) readAfterChain.add(n);
 
@@ -116,8 +118,11 @@ export function guardOneChain(
     const guard = guardSkipping(chain, skipped);
     if (termCount(guard) > MAX_GUARD_TERMS) continue;
     if (alreadyGuardedBy(body, members, guard)) continue;
-    const writtenSinceGuard = namesDeclaredOrWritten(body, members[0]!, c);
-    if ([...readByConditions].some((n) => writtenSinceGuard.has(n))) continue;
+    const between = body.slice(members[0]!, c);
+    const changedSinceGuard = new Set<string>();
+    collectLocals(between, changedSinceGuard);
+    collectMutatedRoots(between, changedSinceGuard, scope.writes);
+    if (chain.arms.some((a) => refsLocal(a.cond, changedSinceGuard))) continue;
 
     return withProducersGuarded(
       body,

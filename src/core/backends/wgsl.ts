@@ -41,6 +41,7 @@ import { flatIntegerVaryings } from '../passes/varying-interpolate.js';
 import { sanitizeVariableNames } from '../passes/variable-names.js';
 import { plannedNames, spellingsOf } from '../spelling-plan.js';
 import { WGSL_PREDECLARED, WGSL_RESERVED } from '../reserved-words.js';
+import { typeConstantFloats } from './wgsl/typed-constants.js';
 import { wgslType, lit, paramAttr } from './wgsl/spelling.js';
 import { WGSL_CAP_PROFILE, WGSL_ABSENT_BUILTINS } from './wgsl/capability-profile.js';
 export { wgslType, f32Lit, intLit } from './wgsl/spelling.js';
@@ -136,8 +137,12 @@ export const wgslBackend: Backend = {
     ),
   optimize: (m) => fixpoint(m),
   postLower: (m) =>
-    pointerSpaces(
-      returnInto(aggregateLetsAsVars(readLocalsInPlace(modOperandsOnce(smoothstepEqualEdges(m))))),
+    typeConstantFloats(
+      pointerSpaces(
+        returnInto(
+          aggregateLetsAsVars(readLocalsInPlace(modOperandsOnce(smoothstepEqualEdges(m)))),
+        ),
+      ),
     ),
   modulePreamble: (m) => {
     const dirs = requiredCaps(m)
@@ -212,14 +217,16 @@ export function emitFuncs(funcs: readonly FuncDecl[]): string {
     { consts: [], structs: [], bindings: [], funcs: [...funcs] },
     'wgsl',
   );
-  const lowered = pointerSpaces(
-    returnInto(
-      aggregateLetsAsVars(
-        readLocalsInPlace(
-          modOperandsOnce(
-            smoothstepEqualEdges(
-              selectComposite(
-                settleConstExprs(fixpoint(fp64Lower(lowerModule(autoVars(renamed))))),
+  const lowered = typeConstantFloats(
+    pointerSpaces(
+      returnInto(
+        aggregateLetsAsVars(
+          readLocalsInPlace(
+            modOperandsOnce(
+              smoothstepEqualEdges(
+                selectComposite(
+                  settleConstExprs(fixpoint(fp64Lower(lowerModule(autoVars(renamed))))),
+                ),
               ),
             ),
           ),

@@ -11,7 +11,8 @@ import { froundF32 } from '../passes/precision.js';
 import { splitPhases } from '../passes/phase-split.js';
 import { liftConstants } from '../passes/const-expr.js';
 import { lowerMemoryWords, type WordPlan } from '../passes/memory-words.js';
-import { drain, evalExpr, makeCtx, runFunction, type StepCtx } from '../debug/interp.js';
+import { evalExpr, makeCtx, runFunction, type StepCtx } from '../debug/interp.js';
+import { drain } from '../debug/interp/drain.js';
 import { dispatchEach, type WorkgroupCount } from '../debug/dispatch.js';
 import { schedulePasses, type Scheduled, type Vec3 } from '../debug/phased.js';
 

@@ -147,12 +147,12 @@ export function collectModuleVars(
       mutable: false,
       constValue: moduleScalarValue(c),
       indexConstValue: moduleIndexConst(c, scope),
+      ...valueExprBinding(c, scope),
       ...moduleConstant(sourceFile, c.name),
-      ...valueExprBinding(c),
     });
   }
   const writtenStatics = writtenStaticFields(sourceFile);
-  for (const { cls, name: owner } of namedClassesOf(sourceFile)) {
+  for (const { cls, name: owner, emitted } of namedClassesOf(sourceFile)) {
     scope.setSite(cls);
     const shadowed = shadowedStaticFields(cls);
     for (const member of cls.members) {
@@ -162,7 +162,7 @@ export function collectModuleVars(
       const written = writtenMemberName(member.name);
       if (written === undefined || !writtenStatics.has(`${owner}.${written}`)) continue;
       const name = staticConstName(owner, emittedMemberName(written));
-      scope.setStaticClass(owner);
+      scope.setStaticClass(emitted);
       const one = lowerPlain(member, name, sourceFile, scope, diagnostics);
       scope.setStaticClass(undefined);
       if (!one) continue;

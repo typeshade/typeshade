@@ -58,6 +58,12 @@ function createNameBook(written: ReadonlySet<string>): NameBook {
 const isHostUnit = (u: Unit): boolean =>
   u.fixedName === 'host function' || u.fixedName === 'host global';
 
+const remedyOf = (fixedName: Unit['fixedName']): string =>
+  fixedName === 'binding'
+    ? '. To share it, declare it in one file and import it in the other; for two resources, ' +
+      'rename one.'
+    : '; rename one.';
+
 function fixedNameClash(
   inputs: NamingInputs,
   unit: Unit,
@@ -93,7 +99,7 @@ function fixedNameClash(
       `${label} "${id.text}" is ` +
         `declared in both "${first.name}" and "${file.name}". A program is one module, ` +
         `and the host knows ${unit.fixedName === 'binding' ? 'a' : 'an'} ${unit.fixedName} ` +
-        `by its name; rename one.`,
+        `by its name${remedyOf(unit.fixedName)}`,
       TS_CODES.DUPLICATE_SYMBOL,
     ),
   );

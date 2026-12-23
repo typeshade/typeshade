@@ -2219,6 +2219,8 @@ describe('the WebGL2 tier of the program runtime (change 0054 decision 2, Rule 1
     ({
       getParameter: () => 0,
       createTransformFeedback: () => ({}),
+      fenceSync: () => ({}),
+      isSync: () => true,
       getExtension: () => null,
       // What a runtime's drawing state makes when it first draws.
       createFramebuffer: () => ({}),

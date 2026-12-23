@@ -75,3 +75,22 @@ describe('a host function as one side of a loop comparison (Rule 7.9)', () => {
     );
   });
 });
+
+describe('a for whose bound is a host global (Rule 7.5)', () => {
+  const G = `declare const u_n: extern<i32>;\nfunction act(): void { step(); }\n`;
+  const countedWith = (inner: string): boolean => {
+    const source = body('for (let i = 0; i < u_n; i++)', inner).replace(D, D + G);
+    const { result } = bothTake(source);
+    const loop = result.module.funcs.at(-1)!.body.find((s) => s.s === 'for');
+    return loop?.s === 'for' && loop.counted !== undefined;
+  };
+
+  it('is a counted loop when no host function runs in it', () => {
+    expect(countedWith('p += 1.;')).toBe(true);
+  });
+
+  it('is not a counted loop when a host function can write the bound', () => {
+    expect(countedWith('step();')).toBe(false);
+    expect(countedWith('act();')).toBe(false);
+  });
+});

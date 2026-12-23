@@ -1,6 +1,8 @@
 import { type CpuValue, matColumn, setMatColumn } from '../../cpu-runtime.js';
 import type { StepCtx } from './types.js';
 import { matrixSlot } from '../../cpu-runtime/column-element.js';
+import { hasParts, isObject } from '../shared-objects.js';
+import { namesMemory } from './memory-names.js';
 
 export function setSlot(
   container: Record<string | number, CpuValue>,
@@ -16,9 +18,15 @@ export function setSlot(
       undo: () => {
         container[key] = before;
       },
-      redo: () => {
-        container[key] = after;
+      redo: (holderNow) => {
+        const holder = holderNow(container);
+        const taken = holder[key];
+        holder[key] = after;
+        return isObject(before) && isObject(taken) && isObject(after) && taken !== after
+          ? { seen: before, taken, after }
+          : undefined;
       },
+      replacesParts: hasParts(before) && hasParts(after),
     });
   }
   container[key] = value;
@@ -38,7 +46,7 @@ export function setColumn(
     const after = [...v];
     ctx.journal.push({
       undo: () => setMatColumn(m, j, rows, before),
-      redo: () => setMatColumn(m, j, rows, after),
+      redo: (holderNow) => void setMatColumn(holderNow(m), j, rows, after),
     });
   }
   setMatColumn(m, j, rows, v);
@@ -49,10 +57,7 @@ export function isMemoryRoot(
   env: Map<string, CpuValue>,
   ctx: StepCtx,
 ): boolean {
-  return (
-    root !== undefined &&
-    !env.has(root) &&
-    !(root in ctx.privates) &&
-    (root in ctx.bindings || root in ctx.vars)
-  );
+  if (root === undefined) return false;
+  if (env.has(root)) return namesMemory(env, root);
+  return !(root in ctx.privates) && (root in ctx.bindings || root in ctx.vars);
 }

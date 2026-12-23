@@ -100,9 +100,10 @@ Rules that follow from the picture:
   the emit backends except through the one method that produces compiled output on demand.
 - Adapters do coordinate conversion, debouncing, marker ownership, JSON-RPC, and nothing
   semantic. If an adapter grows logic about TypeShade, that logic belongs in the service.
-- The Language Server and the VS Code extension live in a separate repository
-  (`typeshade/vscode-typeshade`, server and client together) and depend on the published
-  package. They are not started until the package installs from npm (see §9).
+- The MCP adapter is here: `src/mcp/` holds what each tool does, and `packages/mcp/` is
+  `@typeshade/mcp` (change 0212, `docs/agents.md`). It bundles the compiler of its own commit.
+- The tsserver plugin and the VS Code extension live in a separate repository
+  (`typeshade/vscode-typeshade`). No LSP server exists yet.
 
 ## 2. Conventions
 
@@ -483,8 +484,8 @@ by an eighth (the last item):
 cannot compute: the backends' `TS8015`, and the opt-in deprecation warnings of Rule 13.10 when a
 window is open (none is today). That check is exported from this
 subpath as `checkDocuments(docs, options)`, and as `checkOpenDocument(service, doc, options)` for
-a tool that keeps its own service and documents open across requests, such as the MCP server in
-typeshade/vscode-typeshade; calling it, rather than assembling the list again, is what keeps two
+a tool that keeps its own service and documents open across requests, such as the MCP server of
+this repository (`src/mcp/`); calling it, rather than assembling the list again, is what keeps two
 tools from giving two answers about one file (Rule 12.7). `FOREIGN_NAMES`, the GLSL and HLSL
 names the compiler's refusals translate (#218), is exported beside it.
 
@@ -1067,7 +1068,7 @@ each meaning copied from that file's own comment):
 | `TS8028` | `ATTRIBUTE_NAME`            | A decorator identifier outside the attribute vocabulary `"use typeshade"` defines (`@vertex`, `@fragment`, `@compute`, `@builtin`, `@location`, `@interpolate`, `@invariant`, `@blend_src`), e.g. a misspelled `@vertx`; a WGSL attribute written another way here, or not borrowed (`@workgroup_size`, `@size`, `@group`, `@binding`, `@id`, `@diagnostic`, which change 0132 removed), named as WGSL's with where its intent goes; one of the list where the place does not apply it; and any decorator nothing reads. Also a malformed location argument, which requires one non-negative integer literal. Also an option value that the compiler does not read as written: `interpolate takes a type…`, the bare `blend_src` of a result, and a value of `invariant`, `interpolate` or `blend_src` that resolves to more than one literal (`boolean` for `invariant`), that is another type, or that is a form not supported yet. Also an options object that is a named type or is written in place and has no single reading: a member that is not an option name, a union of option types, an intersection that gives one option two values, or a form not supported yet (`Readonly<O>`); the editor keeps the one sentence and hides TypeScript's report of the same options (change 0171). |
 | `TS8029` | `STRUCT_FIELD_MISSING_ATTR` | A user-defined input of a compute entry: a parameter, or a field of its struct, that carries no `builtin<…>`, with a `location<…>` or with no attribute. A compute entry has no user-defined input, so this is caught at the front end instead of reaching the backend as invalid emitted WGSL. On a vertex or a fragment entry a value with no attribute takes its location from the compiler (Rule 6.6, change 0135).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `TS8030` | `SYNTAX`                    | A TypeScript parse error (an unclosed parenthesis, a missing brace, an unexpected token) in a `"use typeshade"` file, carried through as a TypeShade diagnostic so a `compile()` caller sees it without running `tsc`. The language service drops these in favour of TypeScript's own syntactic diagnostics, which carry the real `TS1005`-style code.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `TS8031` | `RECURSION`                 | A call cycle that is not supported yet (change 0163): a function in a cycle that writes no result type, a cycle through a function that writes a parameter, or a function handed to a function in a cycle. Reported on the call that closes the cycle; a call on a value, an accessor and `new` are read as they lower (surface doc §4, §26).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `TS8031` | `RECURSION`                 | A call cycle that is not supported yet (change 0163): a function in a cycle that writes no result type, a cycle through a function that writes a parameter, a function handed to a function in a cycle, or a generic local function that calls itself with a type made anew each time. Reported on the call that closes the cycle; a call on a value, an accessor and `new` are read as they lower (surface doc §4, §26).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `TS8032` | `UNSIZED_ARRAY_LENGTH`      | `.length` on an `array<T>` with no `N` that is not in storage: a `uniform<array<T>>`, a local or a parameter. A runtime-sized storage array reads its length as `arrayLength(&x)`; these shapes have no runtime length and need an explicit size.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `TS8033` | `MODULE_VAR`                | A module variable (a top-level `let`, per-invocation unless `workgroup<T>`) where its address space forbids: no type and no initializer, a resource type without `declare`, a `const` with a wrapper, a `workgroup` initializer, a type the space cannot hold, a non-constant initializer, or workgroup memory read from a vertex or fragment entry.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `TS8034` | `BARRIER_PLACEMENT`         | `workgroupBarrier()` or `storageBarrier()` where a barrier cannot stand: in a vertex or fragment entry, which has no workgroup; or used as a value, since a barrier is a statement. A barrier under a branch is `UNIFORMITY` now (surface doc §54): what WGSL refuses is a branch on a value the invocations do not share, not a branch at all.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
@@ -1140,7 +1141,11 @@ the front end's own record already. An array's `reduce` from a value, `xs.reduce
 x, 0.)`, gets the front end's type of the call as its type argument, and the array's size after
 it: `xs.reduce<f32, 3>(…)`. TypeScript takes the running value's type from `0.`, a `number`,
 before it reads the function, so the call was a `number` where the front end has an `f32` (0015's
-class C); the type comes from the front end's table of lowered expressions. The return type comes from a
+class C); the type comes from the front end's table of lowered expressions. The length of an array
+constructor that is no number literal is read as the size the front end computed,
+`new Array((A * B) as 12)`, since TypeScript types `A * B` as `number` (#2617). Where the front end
+refuses such a constructor, the diagnostic keeps the sentence of the written text. An imported file
+that is not open gets no insertion of any kind, so its exports keep the types TypeScript infers. The return type comes from a
 side table the front end fills as it lowers each body (`recordInferredReturn` in
 `compiler/ts/symbols.ts`, keyed by the node's offset, and left empty for a node lowered to two
 types, as a generic function's instances or the copies of a function that takes a function are),
@@ -1229,6 +1234,37 @@ Document versions, for either adapter:
 - A file pulled in through `readDocument` gets a version of its own, `imported.<revision>`,
   which cannot collide with an adapter's version; opening that uri in the editor replaces the
   read copy, closing it drops the copy so the next request re-reads the file.
+
+### Keeping documents in step with a host: `DocumentSync`
+
+A host that holds its own documents (files on disk, or an editor's snapshots) keeps the service in
+step with `DocumentSync`. The two refer to each other, so the host builds them in this order: the
+service reads an imported file through `sync.readDocument`, and the service exists before the sync
+that needs it.
+
+```ts
+import {
+  createTypeshadeLanguageService,
+  DocumentSync,
+  type SyncHost,
+} from 'typeshade/language-service';
+
+declare const host: SyncHost;
+declare const isShader: (fileName: string, text: string) => boolean;
+
+const service = createTypeshadeLanguageService({
+  readDocument: (uri): string | undefined => sync.readDocument(uri),
+});
+const sync: DocumentSync = new DocumentSync(isShader, host, service);
+
+if (sync.sync('a.shade.ts', true)) service.getDiagnostics('a.shade.ts');
+```
+
+- `sync(fileName, isTypeshade)` is called with the file a request is about, before the request.
+- `getScriptFileNames` is read only when the host has `getProjectVersion`, to close a document that
+  left the project.
+- A file that loses its directive is closed. A file that imports it keeps its old answer until a
+  call names the file again.
 
 ## 8. Incrementality and performance
 
@@ -1338,6 +1374,8 @@ dist/src/compiler/ts/source-file.js`. A direct dependency installs the front end
   authoring `.shade.ts` files outside the service can put `"types": ["typeshade/shade"]` in a
   `lib: []` project. Before that the string, which the service loads itself as a virtual
   library file, was the only form.
+- `@typeshade/mcp` (`packages/mcp/`) is a package of its own, with its own version and a build
+  that bundles `src/`. It adds no `exports` subpath to `typeshade`.
 - Public exports are governed by `src/__api__/surface.md` and `api-doc-coverage.test.ts` like
   everything else.
 
@@ -1364,11 +1402,11 @@ dist/src/compiler/ts/source-file.js`. A direct dependency installs the front end
    `typeshade/shade` subpath have landed (§9). Still missing: an npm publish.
 7. **Not started: Monaco adapter** in the site, replacing the Playground's inline logic; the
    Playground pins the published package or the public subpath, never a deep path.
-8. **Not started: LSP adapter and the `vscode-typeshade`** repository, server (document sync,
-   JSON-RPC, token encoding) and extension (client, TextMate grammar reused from the site's
-   `typeshade-syntax.mjs`).
-9. **Not started: MCP adapter.** The same "adapters convert, the service decides" rule as §1
-   applies here too; nothing in this repository or a sibling one implements it yet.
+8. **Partly done, in `typeshade/vscode-typeshade`:** a tsserver plugin and a VS Code extension.
+   Not started: an LSP adapter (document sync, JSON-RPC, token encoding).
+9. **Done: MCP adapter** (`src/mcp/`, `packages/mcp/`, change 0212), written in
+   vscode-typeshade and moved here. The same "adapters convert, the service decides" rule as §1
+   applies to it.
 10. **Done: one cached front-end analysis per document** (§8), read by `getDiagnostics`,
     `getDocumentSymbols`, `getSemanticTokens`, `getHover` and `getCompiledOutput`, keyed by the
     document's version and the versions of everything it imports.
@@ -1383,8 +1421,7 @@ dist/src/compiler/ts/source-file.js`. A direct dependency installs the front end
     `vec4` snippets appear only where a value expression can start; `getCompiledOutput`
     reports an emit exception as a `BACKEND` diagnostic (§8); and `nodeAtPosition` is one
     exported helper in `positions.ts`.
-12. **Not started: the rest.** The LSP adapter and `vscode-typeshade` (item 8), the MCP
-    adapter (item 9), and the VS Code extension itself.
+12. **Not started: the rest.** The Monaco adapter (item 7) and the LSP adapter (item 8).
 
 ## 11. Open questions
 

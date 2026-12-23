@@ -42,6 +42,8 @@ import {
   fnWrites,
   SYNC_WRITE,
   type FnWrites,
+  writesOutside,
+  writesThroughParams,
 } from './effects.js';
 import { bodyHasRaw } from './opt/dce.js';
 
@@ -170,17 +172,14 @@ function writePathsIn(
   });
   eachBodyExpr(body, (x) => {
     if (x.op === 'call') {
-      const written = writes.get(x.fn) ?? new Set<string>();
-      const inout = new Set<string>();
+      const through = writesThroughParams(x.fn, writes);
       byName.get(x.fn)?.params.forEach((p, i) => {
-        if (p.mode !== 'inout') return;
-        inout.add(p.name);
         const arg = x.args[i];
         const r = arg === undefined ? undefined : targetRoot(arg);
-        if (written.has(p.name) && r !== undefined) add(r, pathOf(arg!));
+        if (p.mode === 'inout' && through.has(p.name) && r !== undefined) add(r, pathOf(arg!));
       });
       // Each module name the callee writes, itself or below, is written whole.
-      for (const n of written) if (!inout.has(n)) add(n, []);
+      for (const n of writesOutside(x.fn, writes)) add(n, []);
     }
     const r = atomicWriteRoot(x);
     if (r !== undefined) add(r, []);
@@ -239,6 +238,9 @@ export function readLocalsInPlace(m: ModuleDecl): ModuleDecl {
       .map((b) => b.name),
     ...(m.vars ?? []).filter((v) => v.space === 'workgroup').map((v) => v.name),
   ]);
+  const fixed = new Set<string>(
+    m.bindings.filter((b) => b.space === 'storage' && b.access !== 'read_write').map((b) => b.name),
+  );
   let changed = false;
   const funcs = m.funcs.map((f) => {
     if (bodyHasRaw(f.body)) return f;
@@ -285,7 +287,7 @@ export function readLocalsInPlace(m: ModuleDecl): ModuleDecl {
         const init = s.s === 'let' ? s.expr : s.s === 'var' ? s.init : undefined;
         if (
           init === undefined ||
-          !isPlace(init) ||
+          !(isPlace(init) || (init.op === 'varref' && fixed.has(init.name))) ||
           !aggregate(init) ||
           loweredNumber(init) ||
           !declaredOnce((s as { name: string }).name)

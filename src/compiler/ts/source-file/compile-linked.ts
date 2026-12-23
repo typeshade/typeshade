@@ -1,13 +1,15 @@
+import { cycleMembers } from '../../../core/passes/recursion.js';
 import { projectedReaderOf } from '../abstract-const.js';
 import { withSourceUnit } from '../program/compile-unit.js';
 import type { ParsedSource, SourceUnit } from '../program/compile-unit.js';
 import { reportMisplacedDirective } from './misplaced-directive.js';
 import { directiveStatementOf } from '../directive-statement.js';
 import { carryRefusals } from '../semantic.js';
-import type { DeclaredSymbol, LoweredExpression } from '../symbols.js';
+import type { DeclaredSymbol } from '../symbols.js';
 import {
   abstractConstTableOf,
   recordAbstractConstTable,
+  mapLoweredExpressions,
   mapResultCopies,
   resetResultCopies,
 } from '../symbols.js';
@@ -23,6 +25,7 @@ import { UNKNOWN_NAME_CODES } from './unknown-name-codes.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { remapSpans } from './remap-spans.js';
 import { linkedProjectionOf } from './linked-projections.js';
+import { placedObjectDiagnostic, repeatsPlacedObject } from './placed-object.js';
 
 export function compileLinked(
   parsed: ParsedSource,
@@ -86,6 +89,7 @@ function compileLinkedText(
   const origin: LinkedOrigin = {
     sourceFile,
     files: linked.files.map((f) => f.name),
+    placed: (name) => linked.placed.get(name)?.read,
     written: (start, end) => {
       const m = linked.map(start, end);
       return m && { file: m.file.name, text: m.file.sourceFile.text.slice(m.start, m.end) };
@@ -98,6 +102,7 @@ function compileLinkedText(
         ...options,
         unit,
         projection,
+        numbering: { first: 0, reserved: linked.reserved },
         exportedConstants: undefined,
         readDocument: undefined,
         resolveImport: undefined,
@@ -112,6 +117,8 @@ function compileLinkedText(
   });
   const mapDiagnostic = (d: TsCompilerDiagnostic): TsCompilerDiagnostic | undefined => {
     if (d.fileName !== linked.fileName) return d;
+    const object = linked.objects.find((o) => d.start >= o.from && d.start < o.to);
+    if (object !== undefined) return placedObjectDiagnostic(d, object);
     const m = linked.map(d.start, d.start + d.length);
     const file = m?.file.sourceFile ?? entryFile.sourceFile;
     const start = m?.start ?? entry.statements[0]?.getStart(entry) ?? 0;
@@ -147,9 +154,11 @@ function compileLinkedText(
     linked,
     linkedSource: sourceFile,
     roots: new Set([parsed.hostName, ...(options.roots ?? []).map((r) => r.fileName)]),
-    errors: inner.diagnostics.flatMap((d) => {
+    errors: inner.diagnostics.flatMap((d, i) => {
       const mapped = mapDiagnostic(d);
-      return mapped === undefined ? [] : [{ raised: d, mapped }];
+      return mapped === undefined || repeatsPlacedObject(d, linked, inner.diagnostics, i)
+        ? []
+        : [{ raised: d, mapped }];
     }),
     resolve: (from, specifier) =>
       options.resolveImport?.(from, specifier) ??
@@ -179,6 +188,7 @@ function compileLinkedText(
   sortFileDiagnosticsByPosition(diagnostics, parsed.hostName);
   remapSpans(linked, [
     ...inner.funcs,
+    ...cycleMembers(inner.funcs),
     ...inner.consts,
     ...inner.bindings,
     ...inner.structs.map((s) => s.decl),
@@ -200,11 +210,7 @@ function compileLinkedText(
     const written = entry.text.slice(at.start, at.start + at.length);
     symbols.push({ ...sym, ...at, name: /^[A-Za-z_]\w*$/.test(written) ? written : sym.name });
   }
-  const expressions: LoweredExpression[] = [];
-  for (const x of inner.expressions) {
-    const at = inEntry(x.start, x.length);
-    if (at !== undefined) expressions.push({ ...x, ...at });
-  }
+  const expressions = mapLoweredExpressions(sourceFile, entry, inner.expressions, inEntry);
   const table = abstractConstTableOf(sourceFile);
   if (table !== undefined) {
     recordAbstractConstTable(entry, {

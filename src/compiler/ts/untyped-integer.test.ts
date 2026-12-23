@@ -357,13 +357,18 @@ const S = 5 | 2; const Z0 = 1 & 2;`;
     ['u32((5 | 2) / Z0)', 'select(7u, 0u, (Z0 == 0))', 0],
     ['u32((S + 1) / Z0)', 'select(u32((S + 1)), 0u, (Z0 == 0))', 0],
     ['u32((w > 3 ? S : 1) / Z0)', 'select(u32(select(1, S, (w > 3u))), 0u, (Z0 == 0))', 0],
-    ['u32(S / 0)', 'u32(S)', 7],
     ['u32(G.E / 2)', 'u32((G_E / 2))', 3],
     ['u32((w > 3 ? S : 1) / 2)', 'u32((select(1, S, (w > 3u)) / 2))', 3],
   ] as const)('%s keeps its text and its value', (expression, wgsl, value) => {
     const taken = bothTake(unit(head, `return ${expression};`));
     expect(taken.result.wgsl).toContain(`return vec4<f32>(f32(${wgsl}));`);
     expect(taken.result.eval('t', [9])).toBe(value);
+  });
+
+  it('gives u32(S / 0) the value 0 of u32(S / Z0) (#2601)', () => {
+    const taken = bothTake(unit(head, 'return u32(S / 0);'));
+    expect(taken.result.wgsl).toContain('return vec4<f32>(0.0);');
+    expect(taken.result.eval('t', [9])).toBe(0);
   });
 
   it.each([
@@ -374,7 +379,7 @@ const S = 5 | 2; const Z0 = 1 & 2;`;
     ['const s = S; return s / Z0;', 'vec4<f32>(0.0)', 0],
     ['return (w > 3 ? S : 1) / Z0;', 'vec4<f32>(0.0)', 0],
     ['return S / (w > 3 ? Z0 : 1);', 'select((7u / _i1_a1), 0u, (_i1_a1 == 0u))', 0],
-    ['return S / 0;', 'vec4<f32>(f32(7u))', 7],
+    ['return S / 0;', 'vec4<f32>(0.0)', 0],
     ['return w / Z0;', 'vec4<f32>(f32(w))', 9],
     ['return w % Z0;', 'vec4<f32>(f32(0u))', 0],
     ['return S / 2;', 'vec4<f32>(3.0)', 3],
@@ -390,7 +395,7 @@ const S = 5 | 2; const Z0 = 1 & 2;`;
   it.each([
     ['Z0', 100],
     ['F.Z', 100],
-    ['0', 101],
+    ['0', 100],
   ])('runs a call in the dividend of a quotient by %s', (divisor, value) => {
     const calls = `${head} let cnt: u32 = 0;
 function bump(): u32 { cnt += 1; return cnt; }`;

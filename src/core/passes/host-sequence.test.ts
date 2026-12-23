@@ -656,4 +656,43 @@ describe('a host call that is the only effect of its statement', () => {
     );
     both(m, (t) => expect(order(t)).toEqual(['hostA', 'hostP']));
   });
+
+  it('keeps its order where an override makes the value a pipeline value', () => {
+    const gainOverride: Expr = { op: 'overrideref', type: F, name: 'gain' };
+    const scaledByHost = host('hostP', [gainOverride]);
+    const m = moduleOf(
+      [
+        { s: 'call', expr: host('hostA') },
+        ret({ op: 'binop', type: F, bop: '/', a: num(2), b: scaledByHost }),
+      ],
+      ['hostA', 'hostP'],
+    );
+    both({ ...m, overrides: [{ name: 'gain', type: F, default: 2 }] }, (t) =>
+      expect(order(t)).toEqual(['hostA', 'hostP']),
+    );
+  });
+
+  it('is bound before the constructor of a struct in a fragment entry', () => {
+    const pair: ShaderType = { kind: 'struct', name: 'Pair' };
+    const made: Expr = {
+      op: 'construct',
+      type: pair,
+      args: [host('hostP', [ref('q')]), num(1)],
+    };
+    const m = moduleOf(
+      [
+        { s: 'let', name: 'x', expr: made },
+        ret({ op: 'member', type: F, base: ref('x', pair), field: 'a' }),
+      ],
+      ['hostP'],
+    );
+    const fields = [
+      { name: 'a', type: F },
+      { name: 'b', type: F },
+    ];
+    both({ ...m, structs: [{ name: 'Pair', fields }] }, (t) => {
+      expect(t).toMatch(/_hs\d = hostP\(/);
+      expect(t).not.toMatch(/Pair\(hostP/);
+    });
+  });
 });

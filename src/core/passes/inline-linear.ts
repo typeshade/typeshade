@@ -8,6 +8,8 @@ import { inlineFn } from './inline.js';
 import { declaredNames } from './kernel-lower-ir/names.js';
 import { familyIndices } from './fresh-names.js';
 import { hostBound } from './host-bound.js';
+import { hiddenAtACall } from './inline-capture.js';
+import { onlyReadsReferences, placeWithSteadyIndices } from './inline-linear-places.js';
 
 const isEntry = (f: FuncDecl): boolean => stageOf(f) !== undefined;
 
@@ -166,11 +168,11 @@ function isInlinable(m: ModuleDecl, f: FuncDecl, requireMultiStatement: boolean)
   const lb = liftableBody(f);
   if (lb === undefined) return false;
   if (requireMultiStatement !== lb.prelude.length > 0) return false;
-  if (requireMultiStatement && f.params.some((p) => p.mode === 'inout')) return false;
   if (exprCallsName(lb.ret, f.name) || lb.prelude.some((s) => stmtDeepCallsName(s, f.name)))
     return false;
-  if (!moduleCallsName(m, f.name)) return false;
+  if (!moduleCallsName(m, f.name) || hiddenAtACall(m, f)) return false;
   if (requireMultiStatement && calledInForHeader(m, f.name)) return false;
+  if (requireMultiStatement && !onlyReadsReferences(m, f)) return false;
   return true;
 }
 
@@ -215,14 +217,21 @@ export function inlineLinearFn(m: ModuleDecl, name: string, counter: { n: number
       while (used.has(counter.n)) counter.n++;
       const p = `_inl${counter.n++}_`;
       const subst = new Map<string, Expr>();
+      const retTmp = `${p}ret`;
+      const temps = [retTmp, ...target.params.map((_, i) => `${p}a${i}`)];
       target.params.forEach((param, i) => {
         if (!usedParams.has(param.name)) return;
         const argTmp = `${p}a${i}`;
+        if (param.mode === 'inout') {
+          const indices: Stmt[] = [];
+          subst.set(param.name, placeWithSteadyIndices(x.args[i]!, argTmp, indices));
+          for (const s of indices) if (s.s === 'let') temps.push(s.name);
+          lifted.push(...indices);
+          return;
+        }
         lifted.push({ s: 'let', name: argTmp, expr: x.args[i]! });
         subst.set(param.name, { op: 'varref', type: param.type, name: argTmp });
       });
-      const retTmp = `${p}ret`;
-      const temps = [retTmp, ...target.params.map((_, i) => `${p}a${i}`)];
       const localRen = liftedNames(declaredNamesDeep(lb.prelude), p, temps);
       const rw = (ex: Expr): Expr =>
         mapExpr(ex, (y) => {

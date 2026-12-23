@@ -1,5 +1,12 @@
 import { SyntaxKind } from 'typescript/ast';
-import type { BindingName, Identifier, Node, Statement } from 'typescript/ast';
+import type {
+  BindingName,
+  Identifier,
+  Node,
+  Statement,
+  VariableDeclaration,
+  VariableStatement,
+} from 'typescript/ast';
 import {
   canHaveModifiers,
   isBindingElement,
@@ -101,30 +108,42 @@ export function fixedNameOf(stmt: Statement): Unit['fixedName'] {
   if (!isVariableStatement(stmt)) return undefined;
   const stage = stageCallOf(stmt);
   if (stage !== undefined) return declaresEntry(stage.callee) ? 'entry point' : undefined;
-  const declared = hasModifier(stmt, SyntaxKind.DeclareKeyword);
-  if (stmt.declarationList.declarations.some(isHostGlobalDeclaration)) return 'host global';
-  for (const d of stmt.declarationList.declarations) {
-    const t = d.type;
-    if (
-      t !== undefined &&
-      isTypeReferenceNode(t) &&
-      isIdentifier(t.typeName) &&
-      t.typeName.text === 'override'
-    ) {
-      return 'override';
-    }
-    const init = d.initializer;
-    if (
-      init !== undefined &&
-      isCallExpression(init) &&
-      isIdentifier(init.expression) &&
-      (init.expression.text === 'uniform' || init.expression.text === 'storage')
-    ) {
-      return 'binding';
-    }
-    const brand =
-      t !== undefined && isTypeOperatorNode(t) && t.operator === SyntaxKind.UniqueKeyword;
-    if (declared && t !== undefined && !brand) return 'binding';
+  const { declarations } = stmt.declarationList;
+  if (declarations.some(isHostGlobalDeclaration)) return 'host global';
+  const first = declarations.find((d) => isOverrideDeclaration(d) || isBindingDeclaration(stmt, d));
+  if (first === undefined) return undefined;
+  return isOverrideDeclaration(first) ? 'override' : 'binding';
+}
+
+function isOverrideDeclaration({ type }: VariableDeclaration): boolean {
+  return (
+    type !== undefined &&
+    isTypeReferenceNode(type) &&
+    isIdentifier(type.typeName) &&
+    type.typeName.text === 'override'
+  );
+}
+
+function isBindingDeclaration(stmt: VariableStatement, d: VariableDeclaration): boolean {
+  const { type, initializer } = d;
+  if (isOverrideDeclaration(d) || isHostGlobalDeclaration(d)) return false;
+  if (
+    initializer !== undefined &&
+    isCallExpression(initializer) &&
+    isIdentifier(initializer.expression) &&
+    (initializer.expression.text === 'uniform' || initializer.expression.text === 'storage')
+  ) {
+    return true;
   }
-  return undefined;
+  const brand =
+    type !== undefined && isTypeOperatorNode(type) && type.operator === SyntaxKind.UniqueKeyword;
+  return type !== undefined && !brand && hasModifier(stmt, SyntaxKind.DeclareKeyword);
+}
+
+export function declaresBinding(stmt: Statement): boolean {
+  return (
+    isVariableStatement(stmt) &&
+    stageCallOf(stmt) === undefined &&
+    stmt.declarationList.declarations.some((d) => isBindingDeclaration(stmt, d))
+  );
 }

@@ -1,5 +1,6 @@
 import type { Expr, Stmt } from '../../../ir/index.js';
 import { eachExpr, eachStmtExpr } from '../../../ir/visit.js';
+import { rootName } from '../expr-utils.js';
 
 export function addNamesOf(e: Expr, out: Set<string>): void {
   eachExpr(e, (x) => {
@@ -40,20 +41,9 @@ export function namesWrittenOutside(s: Stmt): Set<string> {
   return out;
 }
 
-export function namesDeclaredOrWritten(
-  body: readonly Stmt[],
-  from: number,
-  to: number,
-): Set<string> {
-  const out = new Set<string>();
-  const walk = (st: Stmt): void => {
-    if (st.s === 'let' || st.s === 'var') out.add(st.name);
-    if (st.s === 'assign' || st.s === 'assignOp') {
-      const root = rootOf(st.target);
-      if (root !== undefined) out.add(root);
-    }
-    eachStmtExpr(st, () => {}, walk);
-  };
-  for (let i = from; i < to; i++) walk(body[i]!);
-  return out;
+export function namesReadBy(e: Expr, out: Set<string>): void {
+  eachExpr(e, (x) => {
+    const name = rootName(x);
+    if (name !== undefined) out.add(name);
+  });
 }
