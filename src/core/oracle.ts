@@ -685,7 +685,7 @@ export function compileModule(
 ): CpuModule {
   // Same validation gate as the WGSL/GLSL writers — the oracle is the third
   // backend over the same IR, so it must reject a structurally-invalid module.
-  const host = hostRun(m, opts?.externs);
+  const host = hostRun(m, opts?.externs, 'compileModule(module');
   m = validateForCpu(m);
   // Materialise auto-vars (plain `const x = …; assign(x, …)`) into real `var` bindings, exactly
   // as the WGSL backend does, so the CPU mirror evaluates the same assignable lvalues.

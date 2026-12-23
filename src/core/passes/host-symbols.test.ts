@@ -471,19 +471,25 @@ describe('what reads a module with host symbols', () => {
     const only = fragmentOf('fs', () => vec4(host(), 0, 0, 1), [host.decl]);
     const sentence =
       'Cannot evaluate "fs": it uses "hostF", which the host supplies. Pass an implementation: ' +
-      'compile(source, { externs: { hostF: () => … } }).';
+      'compileModule(module, { externs: { hostF: () => … } }).';
     expect(() => compileModule(only).fns.fs!()).toThrow(sentence);
-    expect(() => compileModuleJs(only).fns.fs!()).toThrow(sentence);
-    expect(() => startDebugSession(only, 'fs', [])).toThrow(sentence);
+    expect(() => compileModuleJs(only).fns.fs!()).toThrow(
+      sentence.replace('compileModule(', 'compileModuleJs('),
+    );
+    expect(() => startDebugSession(only, 'fs', [])).toThrow(
+      sentence.replace('compileModule(module', 'startDebugSession(module, entry, args'),
+    );
   });
 
   it('names a host global the same way', () => {
     const only = fragmentOf('fs', () => vec4(gain.node, 0, 0, 1), [gain.decl]);
     const sentence =
       'Cannot evaluate "fs": it uses "u_gain", which the host supplies. Pass a value: ' +
-      'compile(source, { externs: { u_gain: … } }).';
+      'compileModule(module, { externs: { u_gain: … } }).';
     expect(() => compileModule(only).fns.fs!()).toThrow(sentence);
-    expect(() => compileModuleJs(only).fns.fs!()).toThrow(sentence);
+    expect(() => compileModuleJs(only).fns.fs!()).toThrow(
+      sentence.replace('compileModule(', 'compileModuleJs('),
+    );
   });
 
   it('semanticDiff names the authored symbols', () => {

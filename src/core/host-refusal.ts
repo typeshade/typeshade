@@ -1,4 +1,4 @@
-const listed = (names: readonly string[]): string =>
+export const listed = (names: readonly string[]): string =>
   names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)!}`;
 
 export function hostTextRefusal(path: string | undefined, names: readonly string[]): TypeError {

@@ -1,3 +1,4 @@
+import { hostRun } from '../core/host-externs.js';
 import type { HostImplementations } from '../core/host-externs.js';
 import type { ConsoleSink } from '../core/console.js';
 import type { ModuleDecl } from '../core/ir/nodes.js';
@@ -120,6 +121,9 @@ export function startDebugSessionFromConfig(
   const args = resolveInvocation(decl, config.invocation ?? {}, structs, problems);
   const bindings = resolveBindings(m, config.bindings ?? {}, structs, problems, decl);
   if (problems.length > 0) throw new DebugConfigError(problems);
+
+  const call = 'startDebugSessionFromConfig(module, config';
+  hostRun(m, hooks?.externs, call)?.check(config.entry);
 
   return startDebugSession(m, config.entry, args, {
     precision: config.precision,
