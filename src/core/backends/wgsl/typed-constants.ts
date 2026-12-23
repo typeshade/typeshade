@@ -5,6 +5,7 @@ import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../../ir/nodes.js';
 import type { ShaderType } from '../../ir/types.js';
 import { eachExpr, mapChildren, mapStmtExpr } from '../../ir/visit.js';
 import { constValue, type Env } from '../../passes/const-value.js';
+import { comesFromModuleConstant } from '../../passes/constant-literals.js';
 import { declaredNames } from '../../passes/kernel-lower-ir/names.js';
 import { keyOf } from '../../passes/opt/expr-utils/key.js';
 
@@ -80,7 +81,8 @@ type Bind = (literal: Expr) => Expr;
 
 function settle(e: Expr, reader: Reader, bind: Bind): Expr {
   const roundsEachArm = e.op === 'select' && reader === 'rounds';
-  if (isAbstractFloat(e) && !roundsEachArm) return hasOneValue(e, reader) ? e : atRunTime(e, bind);
+  if (isAbstractFloat(e) && !roundsEachArm)
+    return comesFromModuleConstant(e) || hasOneValue(e, reader) ? e : atRunTime(e, bind);
   const child = readerOf(e);
   return mapChildren(e, (c) => settle(c, child, bind));
 }

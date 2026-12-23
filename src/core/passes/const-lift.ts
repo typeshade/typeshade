@@ -9,6 +9,7 @@ import { eachExpr, mapStmtExpr } from '../ir/visit.js';
 import { mapExpr } from './opt/ir-transform.js';
 import { collectLocals } from './opt/expr-utils/statements.js';
 import { declaredNames } from './kernel-lower-ir/names.js';
+import { asModuleConstant } from './constant-literals.js';
 
 export function liftRunTimeConstants(m: ModuleDecl, refused: (e: Expr) => boolean): ModuleDecl {
   const taken = declaredNames(m);
@@ -59,7 +60,7 @@ export function liftRunTimeConstants(m: ModuleDecl, refused: (e: Expr) => boolea
           ? lateVars.map((v): Stmt => ({
               s: 'assign',
               target: { op: 'varref', type: v.type, name: to(v.name) },
-              expr: v.init!,
+              expr: asModuleConstant(v.init!),
             }))
           : []),
         ...fn.body,
@@ -67,7 +68,7 @@ export function liftRunTimeConstants(m: ModuleDecl, refused: (e: Expr) => boolea
       const lets = m.consts.reduceRight<Stmt[]>(
         (acc, c) =>
           used.has(c.name)
-            ? [{ s: 'let', name: to(c.name), expr: read(c.valueExpr!) }, ...acc]
+            ? [{ s: 'let', name: to(c.name), expr: asModuleConstant(read(c.valueExpr!)) }, ...acc]
             : acc,
         [],
       );

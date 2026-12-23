@@ -98,3 +98,43 @@ describe('a declared f32 keeps its value where its literal moves into a use (#27
     expect(emitGlslModule(read(`${X}return i32(x);`).module, 'fragment')).not.toContain('_c1');
   });
 });
+
+describe('a module constant that moves into a function keeps its own arithmetic (#2711)', () => {
+  const moved = (value: string, use: string, result = 'f32', level: OptLevel = 'O2'): string =>
+    emitModuleAt(
+      bothTake(
+        `"use typeshade";\nconst X: f32 = 4.;\nconst K = ${value};\nexport function t(ii: i32): ${result} { ${use} }\n`,
+      ).result.module,
+      level,
+    );
+  const SUM = 'f32(16777216) + 1 - 16777216';
+  const TEXT = '(16777217.0 - 16777216.0)';
+
+  it.each([
+    [
+      `i32(max(0.5 / round(X), ${SUM}))`,
+      'switch (ii) { case K: return 9; default: return K; }',
+      'i32',
+    ],
+    [`max(0.5 / round(X), ${SUM})`, 'return K;', 'f32'],
+    [`[0.5 / round(X), ${SUM}]`, 'return K[1]!;', 'f32'],
+    [`vec2f(0.5 / round(X), ${SUM})`, 'return K.y;', 'f32'],
+  ])('%s', (value, use, result) => {
+    const wgsl = moved(value, use, result);
+    expect(wgsl).toContain('_k_K');
+    expect(wgsl).toContain(TEXT);
+    expect(wgsl).not.toContain('= 16777217.0;');
+    if (result === 'i32') expect(wgsl).toContain('case 1');
+  });
+
+  it('leaves the arithmetic of the function beside it in f32', () => {
+    const wgsl = moved(
+      `max(0.5 / round(X), ${SUM})`,
+      'const x: f32 = 16777217.; return K + f32(i32(floor(x)));',
+      'f32',
+      'O1',
+    );
+    expect(wgsl).toContain(TEXT);
+    expect(wgsl).toMatch(/let (_c\d+) = 16777217\.0;[^]*floor\(\1\)/);
+  });
+});
