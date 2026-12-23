@@ -1,5 +1,6 @@
 import type { Expr, Stmt } from '../../ir/nodes.js';
 import { type ShaderType } from '../../ir/types.js';
+import { integerExponentOf, withIntegerExponent } from '../../ir/written-power.js';
 import { F32, add, bin, call, cmp, lit, neg, pick, scale, sub, zero } from './expr-constructors.js';
 import { refuse } from './refusal.js';
 
@@ -37,7 +38,12 @@ export function retarget(target: Expr, tangent: Expr): Expr {
   throw refuse('an assignment target grad cannot follow');
 }
 
-type Rule = (a: readonly Expr[], d: readonly (Expr | null)[], T: ShaderType) => Expr | null;
+type Rule = (
+  a: readonly Expr[],
+  d: readonly (Expr | null)[],
+  T: ShaderType,
+  of?: Expr,
+) => Expr | null;
 
 const unary =
   (dfdx: (x: Expr, T: ShaderType) => Expr): Rule =>
@@ -113,10 +119,13 @@ export const RULES: Readonly<Record<string, Rule>> = {
       zero(T),
     );
   },
-  pow: (a, d, T) => {
+  pow: (a, d, T, of) => {
     const [x, y] = a as [Expr, Expr];
+    const n = of && integerExponentOf(of);
+    const lower = call('pow', [x, bin('-', y, lit(1), T)], T) as Extract<Expr, { op: 'call' }>;
+    const power = withIntegerExponent(lower, n === undefined ? undefined : n - 1);
     return add(
-      scale(bin('*', y, call('pow', [x, bin('-', y, lit(1), T)], T), T), d[0]!, T),
+      scale(bin('*', y, power, T), d[0]!, T),
       scale(bin('*', call('pow', [x, y], T), call('log', [x], T), T), d[1]!, T),
       T,
     );

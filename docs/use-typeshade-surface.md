@@ -878,7 +878,7 @@ carries. Beyond the set that was already there (`sin` … `clamp`, `mix`, `smoot
 | `fma(a, b, c)` | `a·b + c`; GLSL ES 3.00 has no `fma`, so it is inlined there |
 | `atan(y, x)` | the two-argument arctangent (`atan2` in WGSL); `atan(x)` is still one argument |
 | `select(f, t, c)` | the value of `t` where `c` is true and of `f` elsewhere. **WGSL's order: the condition is last.** A call: `f`, `t` and `c` are all evaluated, in that order (Rule 7.9). Write `c ? t : f` to run one arm. A vector-of-bools `c` picks per component (§27). A matrix, a struct or a fixed-size array takes a `bool` `c` only (a texture, a sampler, a function and a runtime-sized array are not values it can hold: `compile()` and the editor refuse the first, the second and the last with `TS8003`, `select cannot take texture_2d<f32> arms: a resource handle is not a value, and no variable can hold one. Read each resource where it is used, and select between the results.`, and Tint refuses the `var` that would hold each), and lowers to an `if` on each target as `c ? t : f` does (§31), with `f`, `t` and `c` still evaluated in that order (Rule 7.9); the editor takes the same forms |
-| `a ** b` | WGSL's `pow(a, b)`, the one spelling of it (change 0112). Both operands must have one type; splat a scalar exponent |
+| `a ** b` | WGSL's `pow(a, b)`, the one spelling of it (change 0112). Both operands must have one type; splat a scalar exponent. With a constant integer exponent the GPU gives ECMAScript's sign and magnitude for a negative `a` too (below) |
 | `reflect(i, n)`, `refract(i, n, eta)`, `faceForward(n, i, nref)` | the geometry three; `faceforward` in GLSL. `eta` is a scalar |
 | `transpose(m)`, `determinant(m)` | on a `mat4`; `determinant` is an `f32` |
 | `ldexp(x, e)` | `x · 2ᵉ`; `e` is an `i32`, or an integer vector of `x`'s shape. A bare literal `e` is an `i32`. GLSL ES 3.00 has no `ldexp`, so it is `x * intBitsToFloat(((e >> 1) + 127) << 23) * intBitsToFloat(((e - (e >> 1)) + 127) << 23)` there, the scale built in two halves so that every legal exponent, -149 to 128, agrees with WGSL (§38) |
@@ -995,6 +995,15 @@ that falls through. A path that reaches the end with no `return` and no `discard
 
 `**` is float-only, as WGSL's `pow` is on both targets: `i32 ** i32` is rejected rather than emitted
 as `pow(i32, i32)`, which neither compiler accepts.
+
+WGSL and GLSL ES 3.00 leave `pow` undefined for a negative base. So a constant integer exponent
+`n` of `a ** n` and of `Math.pow(a, n)`, a literal, a constant or a vector splat, is written in a
+form that every base has. A constant base with a constant exponent keeps `pow(a, n)`. An even `n` is `pow(abs(a), n)`. An odd `n` is
+`sign(a) * pow(abs(a), n)`, and a negative odd `n` takes the sign from `step(0., a)`, so that
+`a = 0.` stays infinite and not NaN. `n = 1` is `a` and `n = 0` is `1`. `a` runs once: an operand
+that is not a name goes through a helper function. An `a` that is never negative (`abs(x)`,
+`sqrt(x)`, `x * x`, `max(x, 0.)`, and such) keeps `pow(a, n)`. An exponent that is not an integer,
+or that the run decides, is `pow(a, n)` as WGSL has it.
 
 `transpose` applies to every matrix shape and `determinant` to the square ones; §40 has the
 table.
@@ -6255,7 +6264,8 @@ and a sweep of all 278 legal exponents against a WGSL driver found no disagreeme
 part from the oracle. The CPU tiers give ECMA-262's table: `(-2) ** 3` is -8, `1 ** Infinity`
 is NaN, `NaN ** 0` is 1, `(-0) ** 3` is -0 and `(-0) ** -1` is -Infinity. WGSL leaves x < 0,
 x = 1 with an infinite y and an infinite x with y = 0 outside its domain, and GLSL ES 3.00
-leaves x < 0, and x = 0 with y <= 0, undefined. Inside WGSL's domain, the bound inherited from
+leaves x < 0, and x = 0 with y <= 0, undefined. A constant integer y does not reach x < 0: the emit
+takes `abs(x)` and restores the sign (§10). Inside WGSL's domain, the bound inherited from
 exp2(y * log2(x)) does not hold an infinite result, and no target is held to the sign of a zero.
 Measured on 2026-11-10 on Chromium 153.0.8010.12, Tint at run time and WebGL2 (ANGLE), both over
 SwiftShader Vulkan, with the operands read from a buffer, eleven special pairs part (Amendment A4

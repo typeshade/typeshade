@@ -23,6 +23,17 @@ function localVectorValue(e: Expr, scope: LoweringScope): Expr {
     : e;
 }
 
+export function constantExponentOfRunTimeBase(
+  base: Expr,
+  exponent: Expr,
+  scope: LoweringScope,
+): number | undefined {
+  const fold = (e: Expr): number[] | undefined =>
+    foldConstComponents(localVectorValue(e, scope), scope, undefined, undefined, Math.fround);
+  const lanes = fold(base) === undefined ? fold(exponent) : undefined;
+  return lanes?.every((v) => v === lanes[0]) ? lanes[0] : undefined;
+}
+
 export function crossedClampBounds(
   low: Expr,
   high: Expr,

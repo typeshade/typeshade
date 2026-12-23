@@ -640,6 +640,7 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **`x ** 8.0` with a negative `x` has its ECMAScript value on the GPU** (#3120; Rules 1.3 and 1.6). `a ** n`, `Math.pow(a, n)` and their derivative, with a constant integer `n` and a run-time `a`, emitted `pow(a, n)`, which WGSL and GLSL ES 3.00 leave undefined for a negative `a`, so a GPU could give NaN with no diagnostic. An even `n` now emits `pow(abs(a), n)`, an odd one `sign(a) * pow(abs(a), n)` (a negative odd one takes the sign from `step(0.0, a)`), `n = 1` emits `a` and `n = 0` gives 1. An `a` that is never negative keeps `pow(a, n)`, `a` still runs once, and the CPU oracle does not change. The emit of two example programs changes. A run-time or non-integer exponent stays as it was. The budgets of `scripts/bundle-budget.json` rise to the measured gzip bytes: `typeshade/emit` `bytes`, `split.initial` and `split.total` 145398 to 146468 (ceiling 147995), `typeshade/fuse` `bytes` 137542 to 138731 (ceiling 139803) and `split.total` 137134 to 138271 (ceiling 139451).
 - **A texture that `fwidth` of a sampled value needs early is read once** (#3009; Rule 8.5). A branch
   that differs per pixel, or the code after such a return, read the texture a second time with
   `textureSampleGrad` (`textureGrad` on GLSL ES 3.00), although the early `textureSample` already

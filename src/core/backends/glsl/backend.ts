@@ -4,6 +4,7 @@ import type { ModuleVarDecl, StructDecl } from '../../ir/index.js';
 import { UnsupportedFeatureError, type Backend, type CapProfile } from '../../backend.js';
 import { spellIntrinsic } from '../../intrinsics.js';
 import { floatToIntHelper, glslIntBinop } from '../glsl-int.js';
+import { integerPowers } from '../integer-power.js';
 import { emitBody, emitExpr as emitExprNeutral } from '../../emit.js';
 import { requiredCaps } from '../../passes/required-caps.js';
 import { fixpoint } from '../../passes/opt/index.js';
@@ -137,6 +138,7 @@ export const glslEs300Backend: Backend = {
     return `${glslType(f.ret)} ${f.name}(${params}) {\n${emitBody(f.body, 1, glslEs300Backend, parens)}\n}`;
   },
   optimize: (m) => fixpoint(m),
+  postLower: (m) => integerPowers(m),
   modulePreamble: (m) => {
     const dirs = requiredCaps(m)
       .map((c) => GLSL_CAP_PROFILE[c]?.directive)

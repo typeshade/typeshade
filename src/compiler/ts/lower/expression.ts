@@ -364,7 +364,7 @@ function lowerBinary(
     });
   }
   if (node.operatorToken.kind === SyntaxKind.AsteriskAsteriskToken)
-    return lowerPower(left, right, node, sourceFile, diagnostics);
+    return lowerPower(left, right, node, sourceFile, scope, diagnostics);
   const bit = bitwiseOperator(node.operatorToken.kind);
   if (bit !== undefined)
     return lowerBitwise(bit, left, right, node, sourceFile, scope, diagnostics);

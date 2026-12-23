@@ -108,7 +108,7 @@
 +  let f7 = (f6 * xf);
 +  let p32 = (((((((f7 - (f6 * 7.0)) + (f5 * 21.0)) - (f4 * 35.0)) + (f3 * 35.0)) - (f2 * 21.0)) + (xf * 7.0)) - 1.0);
 +  let pv = select(p64, p32, isF32);
-+  let yscale = (pow(w, 7.0) * 1.3);
++  let yscale = ((sign(w) * pow(abs(w), 7.0)) * 1.3);
 +  let v = (pv / yscale);
 +  let d2 = (d * d);
 +  let truth = ((((d2 * d2) * d2) * d) / yscale);

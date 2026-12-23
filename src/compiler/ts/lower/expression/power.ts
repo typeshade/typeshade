@@ -1,5 +1,8 @@
 import type { BinaryExpression, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../../core/ir/nodes.js';
+import { withIntegerExponent } from '../../../../core/ir/written-power.js';
+import { constantExponentOfRunTimeBase } from '../../loop-bound/const-proofs.js';
+import type { LoweringScope } from '../../context.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import { authorTypeText } from '../../context.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
@@ -12,6 +15,7 @@ export function lowerPower(
   right: Expr,
   node: BinaryExpression,
   sourceFile: SourceFile,
+  scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   if (typeKey(left.type) !== typeKey(right.type)) {
@@ -43,5 +47,5 @@ export function lowerPower(
     fn: 'pow',
     args: [left, right],
   };
-  return call;
+  return withIntegerExponent(call, constantExponentOfRunTimeBase(left, right, scope));
 }

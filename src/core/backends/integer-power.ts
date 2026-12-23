@@ -1,0 +1,116 @@
+import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../ir/nodes.js';
+import type { ShaderType } from '../ir/types.js';
+import { mapStmtExpr } from '../ir/visit.js';
+import { integerExponentOf } from '../ir/written-power.js';
+import { constTable } from '../passes/const-expr.js';
+import { constValue, type Components } from '../passes/const-value.js';
+import { namesInModule } from '../passes/fresh-names.js';
+import { mapExpr } from '../passes/opt/ir-transform.js';
+import { isAtom, isNonNegative, type SignFacts } from './non-negative.js';
+
+type Kind = 'zero' | 'odd' | 'reciprocal';
+
+const call = (fn: string, type: ShaderType, args: readonly Expr[]): Expr => ({
+  op: 'call',
+  type,
+  fn,
+  args,
+});
+
+function filled(t: ShaderType, value: number): Expr {
+  if (t.kind !== 'vec') return { op: 'lit', type: t, value };
+  const lane: ShaderType = { kind: 'scalar', scalar: t.elem };
+  return { op: 'construct', type: t, args: [{ op: 'lit', type: lane, value }] };
+}
+
+function signed(kind: Kind, x: Expr, n: Expr): Expr {
+  const t = x.type;
+  if (kind === 'zero') return filled(t, 1);
+  // Why: sign(0.) is 0., and 0. times the infinite pow(0., n) of a negative n is NaN, not ECMAScript's Infinity.
+  const sign: Expr =
+    kind === 'odd'
+      ? call('sign', t, [x])
+      : {
+          op: 'binop',
+          type: t,
+          bop: '-',
+          a: {
+            op: 'binop',
+            type: t,
+            bop: '*',
+            a: filled(t, 2),
+            b: call('step', t, [filled(t, 0), x]),
+          },
+          b: filled(t, 1),
+        };
+  return { op: 'binop', type: t, bop: '*', a: sign, b: call('pow', t, [call('abs', t, [x]), n]) };
+}
+
+function helperDecl(name: string, kind: Kind, t: ShaderType): FuncDecl {
+  const params = ['x', 'n'].map((p) => ({ name: p, type: t }));
+  const [x, n] = params.map((p): Expr => ({ op: 'param', ...p }));
+  return { name, params, ret: t, body: [{ s: 'return', expr: signed(kind, x!, n!) }] };
+}
+
+export function integerPowers(m: ModuleDecl): ModuleDecl {
+  const consts = constTable(m, Math.fround);
+  let taken: Set<string> | undefined;
+  let changed = false;
+  const moduleNames = [
+    ...m.bindings,
+    ...(m.vars ?? []),
+    ...(m.externs ?? []),
+    ...(m.overrides ?? []),
+  ].map((d) => d.name);
+  const helpers = new Map<string, FuncDecl>();
+  const helperFor = (kind: Kind, t: ShaderType): FuncDecl => {
+    const tag =
+      t.kind === 'vec' ? `vec${String(t.n)}${t.elem}` : t.kind === 'scalar' ? t.scalar : '';
+    const base = `_pow_${kind}_${tag}`;
+    let helper = helpers.get(base);
+    if (helper === undefined) {
+      taken ??= namesInModule(m);
+      let name = base;
+      for (let i = 1; taken.has(name); i++) name = `${base}_${String(i)}`;
+      taken.add(name);
+      helper = helperDecl(name, kind, t);
+      helpers.set(base, helper);
+    }
+    return helper;
+  };
+  const funcs = m.funcs.map((fn) => {
+    const locals = new Map<string, Components>();
+    const nonNegative = new Set<string>();
+    const seen = new Set(moduleNames);
+    const facts: SignFacts = { env: { consts, locals, round: Math.fround }, nonNegative };
+    const rewrite = (e: Expr): Expr => {
+      const exponent = integerExponentOf(e);
+      if (exponent === undefined || e.op !== 'call') return e;
+      const [a, n] = e.args as [Expr, Expr];
+      if (isNonNegative(a, facts)) return e;
+      changed = true;
+      if (exponent === 1) return a;
+      if (exponent !== 0 && exponent % 2 === 0)
+        return { ...e, args: [call('abs', a.type, [a]), n] };
+      const kind = exponent === 0 ? 'zero' : exponent > 0 ? 'odd' : 'reciprocal';
+      if (kind !== 'zero' && isAtom(a)) return signed(kind, a, n);
+      const helper = helperFor(kind, a.type);
+      return { op: 'call', type: e.type, fn: helper.name, args: [a, n], declRef: helper };
+    };
+    const visit = (s: Stmt): Stmt => {
+      const r = mapStmtExpr(s, (e) => mapExpr(e, rewrite), visit);
+      if (r.s === 'let' || r.s === 'var') {
+        const fixed = r.s === 'let' && !seen.has(r.name) ? r.expr : undefined;
+        seen.add(r.name);
+        const value = fixed && constValue(fixed, facts.env);
+        if (value === undefined) locals.delete(r.name);
+        else locals.set(r.name, value);
+        if (fixed !== undefined && isNonNegative(fixed, facts)) nonNegative.add(r.name);
+        else nonNegative.delete(r.name);
+      }
+      return r;
+    };
+    return { ...fn, body: fn.body.map(visit) };
+  });
+  return changed ? { ...m, funcs: [...helpers.values(), ...funcs] } : m;
+}

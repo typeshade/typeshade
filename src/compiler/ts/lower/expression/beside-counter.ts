@@ -131,6 +131,6 @@ export function lowerBesideFloat(
   }
   const cop = compareOperator(kind);
   return cop === undefined
-    ? lowerPower(left, right, node, sourceFile, diagnostics)
+    ? lowerPower(left, right, node, sourceFile, scope, diagnostics)
     : { op: 'compare', type: boolT, cop, a: left, b: right };
 }

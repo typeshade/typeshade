@@ -1496,7 +1496,7 @@ class Reverse {
     args.forEach((x, i) => {
       if (!this.act(x)) return;
       const d = args.map((_, j) => (j === i ? a : null));
-      const c = rule(args, d, T);
+      const c = rule(args, d, T, e);
       if (c !== null) this.acc(x, this.unb(c, x.type), out);
     });
   }
