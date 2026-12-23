@@ -298,11 +298,6 @@
     "compiler": ["typeshade TS8031"],
     "editor": ["typescript 7023", "typeshade TS8031"]
   },
-  "A-7": {
-    "status": "stands",
-    "compiler": ["typeshade TS8020"],
-    "editor": ["typeshade TS8020"]
-  },
   "A-8": {
     "status": "stands",
     "compiler": ["typeshade TS8099"],

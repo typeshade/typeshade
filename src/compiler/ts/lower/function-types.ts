@@ -29,7 +29,7 @@ import { makeDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import { optionalDeclaredType, fitsOptional, optionalInner } from '../optional.js';
 
-function typeAliasNamed(name: string, at: Node): TypeAliasDeclaration | undefined {
+export function typeAliasNamed(name: string, at: Node): TypeAliasDeclaration | undefined {
   for (let n: Node | undefined = at.parent; n !== undefined; n = n.parent) {
     if (isSourceFile(n) || isModuleBlock(n) || isBlock(n)) {
       for (const st of n.statements) {

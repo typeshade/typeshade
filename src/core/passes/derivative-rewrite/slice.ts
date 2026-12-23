@@ -1,4 +1,4 @@
-import { localWrites, addReads, headerWrites } from './purity.js';
+import { localWrites, addReads, headerWrites, hostCallIn } from './purity.js';
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../../ir/nodes.js';
 import { mapChildren } from '../../ir/visit.js';
 import { refuse } from './refusal.js';
@@ -156,6 +156,19 @@ function hasJump(stmts: readonly Stmt[]): boolean {
   );
 }
 
+export function crossingOf(
+  facts: ModuleFacts,
+  region: Region,
+  moved: Expr | undefined,
+): (at: number, seeded: boolean) => boolean {
+  return (at, seeded) => {
+    const before = (x: number): boolean => (seeded ? x <= at : x < at);
+    const loops = region.loops.filter((l) => before(l.at)).map((l) => l.loop);
+    const headers = region.owners.filter((o) => before(o.at)).map((o) => o.stmt);
+    return hostCallIn(facts, [...region.items.slice(0, at), ...loops], headers, moved);
+  };
+}
+
 function sliceBlock(facts: ModuleFacts, stmts: readonly Stmt[], needs: Needs): Stmt[] {
   const out: Stmt[] = [];
   for (let i = stmts.length - 1; i >= 0; i--) {
@@ -169,15 +182,18 @@ export function sliceRegion(
   facts: ModuleFacts,
   region: Region,
   seeds: readonly { at: number; add: (needs: Needs) => void }[],
+  crosses: (at: number, seeded: boolean) => boolean,
 ): { kept: Map<number, Stmt>; needs: Needs } {
   const needs: Needs = {
     locals: new Set(),
     types: new Map(),
     params: new Set(),
     loadedTextures: new Set(),
+    crossesHostCall: false,
   };
   const kept = new Map<number, Stmt>();
   for (let p = region.items.length; p >= 0; p--) {
+    needs.crossesHostCall = crosses(p, true);
     for (const s of seeds) if (s.at === p) s.add(needs);
     for (const o of region.owners) if (o.at === p) refuseAWriteOfANeed(facts, o.stmt, needs);
     for (const l of region.loops) {
@@ -186,6 +202,7 @@ export function sliceRegion(
       if ([...needs.locals].some((n) => writes.has(n))) refuse({ kind: 'loop-variant' });
     }
     if (p === 0) break;
+    needs.crossesHostCall = crosses(p, false);
     const s = sliceStmt(facts, region.items[p - 1]!, needs);
     if (s !== undefined) kept.set(p - 1, s);
   }

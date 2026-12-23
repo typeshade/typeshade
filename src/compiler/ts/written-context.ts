@@ -70,6 +70,12 @@ export function writtenRange(sf: SourceFile, start: number, end: number): string
   return LINKED_ORIGIN.written(start, end)?.text ?? sf.text.slice(start, end);
 }
 
+export function declaringFileOf(node: Node): string {
+  const sf = node.getSourceFile();
+  if (LINKED_ORIGIN?.sourceFile !== sf) return sf.fileName;
+  return LINKED_ORIGIN.written(node.getStart(sf), node.getEnd())?.file ?? sf.fileName;
+}
+
 export function sameFile(a: Node, b: Node): boolean {
   const sf = a.getSourceFile();
   if (b.getSourceFile() !== sf) return false;
