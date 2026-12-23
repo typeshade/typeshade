@@ -617,7 +617,7 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
-- **The emit drops an `if` that dead code elimination emptied** (#2923). When every statement of an `if` was removed as unused, the WGSL and the GLSL kept `if (_i0a1) { }`, its condition and the variable that only the condition read. The `if` is now removed when each branch is empty and the condition has no effect; so is the last `else if`, a `switch` whose clauses are all empty, and a `for` with an empty body that counts by one up or down to its bound, which surely ends. A condition that writes, may `discard` or calls an atomic keeps its `if`. An empty first branch with a live `else` stays as it is.
+- **The emit drops an `if` that dead code elimination emptied** (#2923). When every statement of an `if` was removed as unused, the WGSL and the GLSL kept `if (_i0a1) { }`, its condition and the variable that only the condition read. The `if` is now removed when each branch is empty and the condition has no effect; so is the last `else if`, a `switch` whose clauses are all empty, and a `for` with an empty body that counts by one up or down to its bound, which surely ends. A condition that writes, may `discard` or calls an atomic keeps its `if`. An empty first branch with a live `else` stays as it is. `typeshade/emit` rises from 139074 to 139461 gzip bytes.
 
 - **The hover text of `atomicStoreMax` and `atomicStoreMin` states where they run** (change 0194). It said that a WebGPU device without the `atomic-vec2u-min-max` feature, and WebGL2, are not supported yet. A `@compute` entry runs on both through added passes, with the same result.
 
