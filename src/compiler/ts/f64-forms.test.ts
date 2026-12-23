@@ -597,11 +597,48 @@ function chain(v: vec3f64, n: i32): vec3f64 {
   const inner = chain(v * 0.5, n - 1);
   return inner + v;
 }
+class Pose { turn: mat2<f64>; at: vec2f64; weight: f64; }
+function late(a: f64, n: i32): f64 {
+  let x: f64;
+  if (n < 1) { x = a; } else { x = late(a, n - 1) * 3; }
+  return x;
+}
+function lateLanes(v: vec3f64, n: i32): vec3f64 {
+  let x: vec3f64;
+  if (n < 1) { x = v; } else { x = lateLanes(v, n - 1) * 3; }
+  return x;
+}
+function lateMatrix(m: mat2<f64>, n: i32): mat2<f64> {
+  let x: mat2<f64>;
+  if (n < 1) { x = m; } else { x = lateMatrix(m, n - 1) * 3; }
+  return x;
+}
+function lateList(xs: array<f64, 2>, n: i32): array<f64, 2> {
+  let x: array<f64, 2>;
+  if (n < 1) { x = xs; } else { x = lateList(xs, n - 1); }
+  return x;
+}
+function latePose(p: Pose, n: i32): Pose {
+  let x: Pose;
+  if (n < 1) { x = p; } else { x = latePose(p, n - 1); }
+  return x;
+}
 `,
   allowedWarnings: [NO_LIBRARY_WARNING],
   rows: {
     scalar: ['a: f64', 'f64', 'power(a, 3)', [A], A * A * A],
     vector: ['v: vec3f64', 'vec3f64', 'chain(v, 2)', [V], lanes((x) => x * 1.75)],
+    late: ['a: f64', 'f64', 'late(a, 2)', [A], A * 9],
+    lateLanes: ['v: vec3f64', 'vec3f64', 'lateLanes(v, 2)', [V], lanes((x) => x * 9)],
+    lateMatrix: ['a: f64', 'f64', 'lateMatrix(mat2<f64>(a, a, a, a), 2)[1].y', [A], A * 9],
+    lateList: ['a: f64, b: f64', 'f64', 'lateList([a, b], 2)[1]', [A, B], B],
+    latePose: [
+      'a: f64',
+      'f64',
+      'latePose({ turn: mat2<f64>(a, a, a, a), at: vec2f64(a, a), weight: a }, 2).weight',
+      [A],
+      A,
+    ],
   },
 };
 
@@ -633,6 +670,32 @@ const MEMBERS = [...Object.keys(MATH_FN_ALIAS), ...Object.keys(MATH_EXPAND_ALIAS
   (name) => name !== 'fround',
 );
 
+const OWN_FUNCTIONS: Group = {
+  declared: `
+let calls: f64 = 0.;
+function log10(x: f64): f64 { return x * 3; }
+function cbrt(v: vec3f64): f64 { return v.x * 3; }
+function log1p(x: f64, y: f64): f64 { return x * y; }
+function expm1(x: f64): f64 { calls += x; return calls; }
+function toString(x: f32): f32 { return x * 3; }
+function valueOf(x: f64): f64 { return x * 3; }`,
+  rows: {
+    log10: ['a: f64', 'f64', 'log10(a) + 1', [A], A * 3 + 1],
+    log10BesideMember: ['a: f64', 'f64', 'log10(a) + Math.log10(a)', [A], A * 3 + Math.log10(A)],
+    cbrtOfVector: ['v: vec3f64', 'f64', 'cbrt(v)', [V], V[0]! * 3],
+    log1pOfTwo: ['a: f64, b: f64', 'f64', 'log1p(a, b)', [A, B], A * B],
+    expm1ThatWrites: [
+      'a: f64',
+      'f64',
+      'calls = 0.; const first = expm1(a); return calls * first;',
+      [A],
+      A * A,
+    ],
+    ownToString: ['x: f32, a: f64', 'f64', 'a + toString(x)', [0.5, A], A + 1.5],
+    ownValueOf: ['a: f64', 'f64', 'valueOf(a)', [A], A * 3],
+  },
+};
+
 const GROUPS: Readonly<Record<string, Group>> = {
   'a conversion': { rows: CONVERSIONS },
   'a written number': { rows: LITERALS },
@@ -644,6 +707,7 @@ const GROUPS: Readonly<Record<string, Group>> = {
   'a list': LISTS,
   'a module value': CONSTANTS,
   'a function that calls itself': RECURSION,
+  'a function of the module under the name of a Math member': OWN_FUNCTIONS,
   'a builtin function of f64': { rows: callsOf(FREE, 'f64', 1) },
   'a builtin function of vec2f64': { rows: callsOf(FREE, 'vec2f64', 2) },
   'a builtin function of vec3f64': { rows: callsOf(FREE, 'vec3f64', 3) },

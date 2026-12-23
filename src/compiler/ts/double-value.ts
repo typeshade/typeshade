@@ -2,7 +2,6 @@ import type { Expr } from '../../core/ir/nodes.js';
 import { f64T, type ShaderType } from '../../core/ir/types.js';
 import { BUILTINS, bitBuiltin, TYPED_BIT_BUILTINS } from '../../core/cpu-runtime.js';
 import { binopValue } from '../../core/cpu-runtime/binop-value.js';
-import { F32_MAX } from '../../core/f32-max.js';
 import { DOUBLE_ONLY_MATH } from '../../core/fp64/twins.js';
 import { foldIntLit, wrapInt } from '../../core/passes/opt/expr-utils.js';
 import { vectorCtorType } from './lower/expression-call/vector-ctor.js';
@@ -25,7 +24,7 @@ export function doubleValue(expr: Expr, valueOf: ValueOf): Folded | undefined {
   return value === undefined ? undefined : rounded(value, expr.type);
 }
 
-export function unroundedValue(expr: Expr, valueOf: ValueOf): Folded | undefined {
+function unroundedValue(expr: Expr, valueOf: ValueOf): Folded | undefined {
   switch (expr.op) {
     case 'lit':
       return Number(expr.value);
@@ -48,7 +47,8 @@ export function unroundedValue(expr: Expr, valueOf: ValueOf): Folded | undefined
 }
 
 export function literalOf(value: Folded, type: ShaderType): Expr {
-  if (typeof value === 'number') return { op: 'lit', type, value: spelled(value, elementOf(type)) };
+  if (typeof value === 'number')
+    return { op: 'lit', type, value: elementOf(type) === 'bool' ? value !== 0 : value };
   if (type.kind === 'mat') {
     const column = vectorCtorType(type.rows, type.elem);
     const args = Array.from({ length: type.cols }, (_, c) =>
@@ -58,11 +58,6 @@ export function literalOf(value: Folded, type: ShaderType): Expr {
   }
   const lane: ShaderType = type.kind === 'vec' ? { kind: 'scalar', scalar: type.elem } : f64T;
   return { op: 'construct', type, args: value.map((n) => literalOf(n, lane)) };
-}
-
-function spelled(value: number, kind: string): number | boolean {
-  if (kind === 'bool') return value !== 0;
-  return kind === 'f32' && Math.abs(value) > F32_MAX ? Math.fround(value) : value;
 }
 
 export const fitsF32Range = (value: Folded): boolean =>

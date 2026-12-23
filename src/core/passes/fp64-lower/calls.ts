@@ -7,6 +7,7 @@ import {
 } from '../../fp64/twins.js';
 import { shapeName } from '../../fp64/df64-lib/matrix.js';
 import type { Width } from '../../fp64/df64-lib/vector-types.js';
+import { isBuiltinCall } from '../../builtin-ids.js';
 import { isKnownIntrinsic } from '../../intrinsics.js';
 import type { Expr } from '../../ir/nodes.js';
 import { f32T, i32T, isF64, isMat64, isVec64, typeKey, vec2fT, vec3fT } from '../../ir/types.js';
@@ -78,14 +79,20 @@ function scalarCall(e: Call, ctx: LowerCtx, walk: Walk): Expr {
   return callHelper(ctx, `df64_${helper}`, vec2fT, args);
 }
 
+const kept = (e: Call, walk: Walk): Expr => ({
+  ...e,
+  type: mapType(e.type),
+  args: e.args.map(walk),
+});
+
 export function lowerCall(written: Call, ctx: LowerCtx, walk: Walk): Expr {
+  if (!isBuiltinCall(written)) return kept(written, walk);
   const e = { ...written, fn: DOUBLE_ONLY_MATH[written.fn] ?? written.fn };
   const [first] = e.args;
   if (e.fn === 'f64') return widened(first!, ctx, walk);
   if (e.fn === 'f64FromParts') return { op: 'construct', type: vec2fT, args: e.args.map(walk) };
   if (e.fn === 'f64Parts') return walk(first!);
-  if (first === undefined || !e.args.some((a) => holdsF64(a.type)))
-    return { ...e, type: mapType(e.type), args: e.args.map(walk) };
+  if (first === undefined || !e.args.some((a) => holdsF64(a.type))) return kept(e, walk);
   if (isF64(first.type) && TO_SCALAR[e.fn] !== undefined)
     return callHelper(ctx, TO_SCALAR[e.fn]!, e.type, [walk(first)]);
   if (isMat64(first.type) && (e.fn === 'transpose' || e.fn === 'determinant'))
@@ -99,5 +106,5 @@ export function lowerCall(written: Call, ctx: LowerCtx, walk: Walk): Expr {
   if (n === undefined && OF_SCALARS.has(e.fn)) return scalarCall(e, ctx, walk);
   if (e.fn !== 'workgroupUniformLoad' && (isKnownIntrinsic(e.fn) || TO_SCALAR[e.fn] !== undefined))
     throw dslError('SD0041', `${e.fn}() on ${typeKey(first.type)} operands`);
-  return { ...e, type: mapType(e.type), args: e.args.map(walk) };
+  return kept(e, walk);
 }

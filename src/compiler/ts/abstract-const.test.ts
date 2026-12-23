@@ -1189,6 +1189,69 @@ export function t(x: f64): f64 { return x * D; }`;
   });
 });
 
+describe('a constant of Math in a constant of no fixed type is a float-written number', () => {
+  const PLACES: Readonly<Record<string, string>> = {
+    operand: 'return x * K;',
+    local: 'const q: f64 = K; return q * x;',
+    result: 'return K;',
+    argument: 'return wide(K) * x;',
+    field: 'const h = new Held(); h.d = K; return h.d * x;',
+    list: 'const v: array<f64, 2> = [K, 1.]; return v[0] * x;',
+    lanes: 'return vec2f64(K, 1.).x * x;',
+    arm: 'return x < 2. ? K : x;',
+    chosen: 'return select(x, K, x < 2.);',
+    builtin: 'return min(x * 100., K);',
+    conversion: 'return f64(K) * x;',
+  };
+  const everyPlace = (top: string, inside: string, name: string): string => `"use typeshade";
+class Held { d: f64 = 0.; }
+${top}
+function wide(a: f64): f64 { return a; }
+${Object.entries(PLACES)
+  .map(
+    ([place, body]) =>
+      `export function ${place}(x: f64): f64 { ${inside} ${body.replaceAll('K', name)} }`,
+  )
+  .join('\n')}`;
+
+  it.each([
+    ['at module scope', 'const K = Math.PI;', '', 'K', Math.PI],
+    ['under a sign', 'const K = -Math.E;', '', 'K', -Math.E],
+    ['times a whole number', 'const K = 2 * Math.PI;', '', 'K', 2 * Math.PI],
+    ['over a whole number', 'const K = Math.PI / 180;', '', 'K', Math.PI / 180],
+    [
+      'through another constant',
+      'const T = 2. * Math.PI;\nconst K = T / 8.;',
+      '',
+      'K',
+      Math.PI / 4,
+    ],
+    ['in a function', '', 'const K = Math.SQRT2 * 2.;', 'K', Math.SQRT2 * 2],
+    ['taken out of Math', 'const { PI } = Math;\nconst K = PI / 2.;', '', 'K', Math.PI / 2],
+    ['as a static field', 'class C { static readonly K = Math.LN2; }', '', 'C.K', Math.LN2],
+  ])('carries the full double %s: %s', (_where, top, inside, name, value) => {
+    const { fns } = compileModule(accepted(everyPlace(top, inside, name)).module!, {
+      precision: 'f32',
+    });
+    const read = Object.keys(PLACES).map((place) => [place, fns[place]!(1)]);
+    expect(read).toEqual(Object.keys(PLACES).map((place) => [place, value]));
+  });
+
+  it('names the f32 declaration where an f32 is read', () => {
+    const { wgsl } = accepted(`"use typeshade";
+const K = Math.PI / 180;
+export function t(x: f32): f32 { return x * K; }`);
+    expect(wgsl).toContain(`const K: f32 = ${String(Math.PI / 180)};`);
+    expect(wgsl).toContain('return (x * K);');
+  });
+
+  it.each(['Math.PI', '3.141592653589793'])('is refused as an i32: const K = %s', (written) => {
+    refused(`"use typeshade";\nconst K = ${written};\nexport function t(): i32 { return K; }`, [
+      'Function "t" return type mismatch: declared i32, got f32.',
+    ]);
+  });
+});
+
 describe('the third review of #1184', () => {
   const H3 = `function h(a: u32): u32 { return a; }\nfunction id<T>(a: T): T { return a; }\n`;
   const t = (body: string, pre = ''): string => `"use typeshade";

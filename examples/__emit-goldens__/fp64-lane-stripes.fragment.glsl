@@ -135,6 +135,10 @@ vec2 df64_round(vec2 a, float _fp64_g) {
 vec3 df64_v3_narrow(DF64Vec3 a) {
   return (a.hi + a.lo);
 }
+
+DF64Vec3 df64_v3_of111(vec2 p0, vec2 p1, vec2 p2) {
+  return DF64Vec3(vec3(p0.x, p1.x, p2.x), vec3(p0.y, p1.y, p2.y));
+}
 in vec2 uv;
 layout(location = 0) out vec4 _ret;
 
@@ -145,15 +149,14 @@ void main() {
   vec2 _gv0 = df64_add(origin, vec2(offset, 0.0), _fp64_g);
   vec2 _i0_stripe = vec2(0.125, 0.0);
   vec2 _i0ret = df64_fract(df64_div(_gv0, _i0_stripe, _fp64_g), _fp64_g);
-  vec2 _lc1 = df64_round(origin, _fp64_g);
-  DF64Vec3 p = DF64Vec3(vec3(_gv0.x, _lc1.x, _i0ret.x), vec3(_gv0.y, _lc1.y, _i0ret.y));
+  DF64Vec3 p = df64_v3_of111(_gv0, df64_round(origin, _fp64_g), _i0ret);
   vec3 narrowed = df64_v3_narrow(p);
   float flat_ = fract((df64_narrow(_gv0) * 8.0));
   float _sel0;
   if ((uv.x < 0.5)) {
     _sel0 = flat_;
   } else {
-    _sel0 = df64_narrow(vec2(_i0ret.x, _i0ret.y));
+    _sel0 = df64_narrow(vec2(p.hi.z, p.lo.z));
   }
   float shade = _sel0;
   float drift = abs((narrowed.z - flat_));

@@ -1,5 +1,5 @@
 {
-  "src/compiler/ts/abstract-const.ts": 3205,
+  "src/compiler/ts/abstract-const.ts": 3203,
   "src/compiler/ts/builtin-check.ts": 433,
   "src/compiler/ts/context.ts": 903,
   "src/compiler/ts/host-face.ts": 715,
@@ -36,8 +36,8 @@
   "src/core/passes/gl-compute.ts": 492,
   "src/core/passes/grad-reverse.ts": 1753,
   "src/core/passes/kernel-lower.ts": 758,
-  "src/core/passes/memory-words.ts": 563,
-  "src/core/passes/phase-split.ts": 926,
+  "src/core/passes/memory-words.ts": 562,
+  "src/core/passes/phase-split.ts": 892,
   "src/core/resident.ts": 1276,
   "src/core/semantic-diff.ts": 570,
   "src/core/sot.ts": 1139,

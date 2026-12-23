@@ -436,12 +436,18 @@ describe('a module constant that converts a double is a value, and what is aroun
   it.each([
     ['f32', 'f32(f64(0.1) * 3.)', 'const K: f32 = 0.30000000000000004;'],
     ['f32', 'f32(f64(0.1) * 3.) * 2.', 'const K: f32 = 0.6000000000000001;'],
+    ['f32', 'f32(ODD) - 16777216.', 'const K: f32 = (16777216.0 - 16777216.0);'],
     ['f32', 'f32(length(vec2f64(3., 4.)))', 'const K: f32 = 5.0;'],
-    ['f32', 'f32(sqrt(f64(2.)))', 'const K: f32 = 1.4142135623730951;'],
-    ['f32', 'sin(0.5) + f32(sqrt(f64(2.)))', 'const K: f32 = (sin(0.5) + 1.4142135623730951);'],
+    ['f32', 'f32(sqrt(f64(2.)))', 'const K: f32 = 1.4142135381698608;'],
+    ['f32', 'sin(0.5) + f32(sqrt(f64(2.)))', 'const K: f32 = (sin(0.5) + 1.4142135381698608);'],
     ['i32', 'i32(f64(7.5) * 2.)', 'const K: i32 = 15;'],
     ['bool', 'bool(f64(7.5))', 'const K: bool = true;'],
     ['vec2', 'vec2(vec2f64(1., 2.) / 2.)', 'const K: vec2<f32> = vec2<f32>(0.5, 1.0);'],
+    [
+      'vec2',
+      'vec2(vec2f64(ODD, 0.1))',
+      'const K: vec2<f32> = vec2<f32>(16777216.0, 0.10000000149011612);',
+    ],
     ['vec2i', 'vec2i(vec2f64(7.5, -8.5) * 2.)', 'const K: vec2<i32> = vec2<i32>(15, -17);'],
     ['vec2u', 'vec2u(vec2f64(7.5, 8.5))', 'const K: vec2<u32> = vec2<u32>(7u, 8u);'],
     ['vec2b', 'vec2b(vec2f64(0., 0.5))', 'const K: vec2<bool> = vec2<bool>(false, true);'],
@@ -453,6 +459,7 @@ describe('a module constant that converts a double is a value, and what is aroun
     ['vec2', 'sin(vec2(vec2f64(1., 2.) / 4.))', 'const K: vec2<f32> = sin(vec2<f32>(0.25, 0.5));'],
   ] as const)('%s = %s', (type, value, declared) => {
     const { result } = bothTake(`"use typeshade";
+const ODD: f64 = 16777217.;
 const K: ${type} = ${value};
 export function k(): f32 { const x = K; return 1.; }
 export function kept(): ${type} { return K; }

@@ -1,6 +1,6 @@
 import type { Expr, Stmt } from '../../ir/index.js';
 import { eachStmtExpr } from '../../ir/visit.js';
-import { zeroValue } from '../error-record/zero.js';
+import { zeroValue } from '../zero-value.js';
 import type { Ctx } from './context.js';
 import { framedType, RecursionRefusal } from './frames.js';
 import { hasCallTo } from './groups.js';

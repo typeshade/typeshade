@@ -140,4 +140,29 @@ describe('a kernel loop that computes with doubles on WebGL2', () => {
       count({ ...loop, guard: undefined }, 'createTexture') + 1,
     );
   });
+
+  const contextOf = (renderer: string) => {
+    const { gl, calls } = recordingGl();
+    const named = new Proxy(gl, {
+      get: (of, key) =>
+        key === 'getParameter'
+          ? () => renderer
+          : (of as never as Record<string, unknown>)[key as string],
+    });
+    return { gl: named, linked: () => calls.filter(([name]) => name === 'linkProgram').length };
+  };
+
+  it('compiles for a GPU that keeps the low word, and not for an Apple GPU', async () => {
+    const other = contextOf('ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Direct3D11)');
+    await compileLoops(other.gl, [loop]);
+    expect(other.linked()).toBe(1);
+
+    const apple = contextOf('ANGLE (Apple, ANGLE Metal Renderer: Apple M1, Unspecified Version)');
+    await expect(compileLoops(apple.gl, [loop])).rejects.toThrow(
+      'it computes with f64, and WebGL2 on an Apple GPU loses the low word of a double (surface §39)',
+    );
+    expect(apple.linked()).toBe(0);
+    await compileLoops(apple.gl, [{ ...loop, guard: undefined }]);
+    expect(apple.linked()).toBe(1);
+  });
 });

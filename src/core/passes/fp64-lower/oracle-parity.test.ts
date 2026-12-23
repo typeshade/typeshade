@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import { compileModuleJs } from '../../cpu-codegen.js';
 import { compileModule } from '../../oracle.js';
 import { flushSubnormals } from '../../testing/flush-subnormals.js';
-import { inexactQuotients } from '../../testing/inexact-quotients.js';
+import { inexactQuotients, WGSL_LIMITS } from '../../testing/inexact-quotients.js';
 import { mulberry32 } from '../../testing/random-ir.js';
 import { CANCELLING_FORMS } from '../../testing/f64-forms/cancelling.js';
 import type { F64Form } from '../../testing/f64-forms/form.js';
@@ -42,14 +42,15 @@ describe.each([
     },
   );
 
-  it.each(['scalar', 'vector'] as const)(
-    'gives it to 44 bits for each %s form where quotients and roots are 2 units off',
-    (kind) => {
+  it.each(
+    Object.entries(WGSL_LIMITS).flatMap(([limit, units]) =>
+      (['scalar', 'vector'] as const).map((kind) => [kind, limit, units] as const),
+    ),
+  )(
+    'gives it to 44 bits for each %s form where a quotient and a root are as far off as WGSL allows: %s',
+    (kind, _limit, units) => {
       const forms = FORMS[kind].map(to44Bits);
-      const found = [2, -2].flatMap((ulps) =>
-        misses(forms, flavor, samples[kind], inexactQuotients(ulps)),
-      );
-      expect(found).toEqual([]);
+      expect(misses(forms, flavor, samples[kind], inexactQuotients(units))).toEqual([]);
     },
   );
 });

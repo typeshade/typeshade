@@ -54,7 +54,7 @@ const guarded = module({
   funcs: [fn('g', { a: f64T, b: f64T }, f32T, (p, bb) => bb.ret(toF32(p.a.div(p.b))))],
 });
 
-const FLATTENED_OPS = 335;
+const FLATTENED_OPS = 333;
 
 const BASE = fixpoint(fp64Lower(kernel));
 const SIZE_WIN = forceInline(BASE, 'single-call');
@@ -258,9 +258,9 @@ describe('forceInline — maxGrowth bounds the unlocking', () => {
   });
 
   it('a tight budget leaves helpers standing; an ample one removes them all', () => {
-    const tight = runReport(1.5);
+    const tight = runReport(1.1);
     const ample = runReport(50);
-    expect(df64Count(tight.out), 'a 1.5x cap should not fit the whole library').toBeGreaterThan(0);
+    expect(df64Count(tight.out), 'a 1.1x cap should not fit the whole library').toBeGreaterThan(0);
     expect(df64Count(ample.out), 'a 50x cap should fit everything').toBe(0);
     // …and the cap is the reason, not an accident: the refusals say so by name.
     expect(tight.report.some((r) => r.reason === 'over-budget')).toBe(true);

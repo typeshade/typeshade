@@ -5,6 +5,7 @@ import {
   i32T,
   vec2f64T,
   type Expr,
+  type FuncDecl,
   type ModuleDecl,
   type ShaderType,
   type Stmt,
@@ -45,6 +46,14 @@ const update = (target: Expr, bop: '-' | '*', expr: Expr): Stmt => ({
   expr,
 });
 const literalI32 = (value: number): Expr => ({ op: 'lit', type: i32T, value });
+const handsOn = (name: string): FuncDecl => ({
+  name,
+  params: [{ name: 'a', type: f64T }],
+  ret: f64T,
+  body: [{ s: 'return', expr: param('a', f64T) }],
+});
+const OWN = handsOn('log10');
+const OWN_ROOT = handsOn('sqrt');
 const loop = (...body: Stmt[]): Stmt => ({
   s: 'for',
   init: { s: 'var', name: 'i', type: i32T, init: literalI32(0) },
@@ -84,6 +93,8 @@ function renormalisations(before: readonly Stmt[], operand: Expr): number {
         ret: f64T,
         body: [assign(param('into', f64T), named('kept')), { s: 'return', expr: literal(0) }],
       },
+      OWN,
+      OWN_ROOT,
     ],
   };
   const [k] = fp64Lower(m).funcs;
@@ -136,6 +147,11 @@ const LOADED: Readonly<Record<string, readonly [Stmt[], Expr]>> = {
     lane(P, 'y'),
   ],
   'what a function of the module returns': [[variable(SUM, 'y')], call('loads', named('y'))],
+  'what a function named as a Math member returns': [[], call('log10', SUM)],
+  'what a function named as a builtin returns': [
+    [],
+    { op: 'call', type: f64T, fn: 'sqrt', args: [SUM], declRef: OWN_ROOT },
+  ],
 };
 
 describe('before a subtraction, the low word', () => {

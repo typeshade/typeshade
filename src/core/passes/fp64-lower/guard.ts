@@ -2,11 +2,13 @@ import type { Expr, Stmt, FuncDecl, ModuleDecl, BindingDecl } from '../../ir/nod
 import { eachExpr, eachStmtExpr, mapChildren, mapStmtExpr } from '../../ir/visit.js';
 import { f32T, typeKey } from '../../ir/types.js';
 import { dslError } from '../../diagnostics/error.js';
+import { isBuiltinCall } from '../../builtin-ids.js';
 import { FP64_GUARD_NAME, FP64_GUARD_TYPE } from '../../fp64/df64-lib.js';
 
 const GUARD_VALUE = '_fp64_g';
 
-const isGuardFetch = (x: Expr): boolean => x.op === 'call' && x.fn === 'f64Guard';
+const isGuardFetch = (x: Expr): boolean =>
+  x.op === 'call' && x.fn === 'f64Guard' && isBuiltinCall(x);
 
 export const guardFetch = (): Expr => ({
   op: 'call',

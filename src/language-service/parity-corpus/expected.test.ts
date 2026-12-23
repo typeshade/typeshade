@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'bun:test';
 import type { ParityDifference } from './compare.js';
-import { staleExpected, subtractExpected, type ExpectedDifference } from './expected.js';
+import {
+  changedAnswers,
+  staleExpected,
+  subtractExpected,
+  type ExpectedDifference,
+} from './expected.js';
 
 const difference = (old: unknown, now: unknown): ParityDifference => ({
   source: 's',
@@ -96,5 +101,61 @@ describe('an expected difference that names no source', () => {
     const help = (label: string) => ({ signatures: [{ label }] });
     const moved = at('s', 'signatureHelp', 'x', help('max(a: f32): f32'), help('min(a: f32): f32'));
     expect(subtractExpected([moved], [labelled('signatureHelp')])).toEqual([moved]);
+  });
+
+  describe('pins the new answers of each label', () => {
+    const pinned = (feature: string, found: readonly ParityDifference[]): ExpectedDifference => ({
+      ...labelled(feature),
+      answers: Object.fromEntries(
+        changedAnswers(found, [labelled(feature)]).map((c) => [c.label, c.found]),
+      ),
+    });
+    const hovers = (max: string) => [
+      at('s', 'hover', 'sin', 'before', 'after'),
+      at('t', 'hover', 'sin', 'before', 'after'),
+      at('t', 'hover', 'max', 'before', max),
+    ];
+
+    it('holds in every source, in any order, while the answers stay', () => {
+      const entry = pinned('hover', hovers('after'));
+      expect(changedAnswers(hovers('after').reverse(), [entry])).toEqual([]);
+    });
+
+    it('names the label whose answer changed in one source', () => {
+      const entry = pinned('hover', hovers('after'));
+      const [changed, ...others] = changedAnswers(hovers('another'), [entry]);
+      expect(others).toEqual([]);
+      expect(changed).toMatchObject({ feature: 'hover', label: 'max', listed: entry.answers!.max });
+      expect(changed!.found).not.toBe(changed!.listed);
+    });
+
+    it('reads an item of a completion list, and not the rest of the list', () => {
+      const lists = (sin: string, other: string) => [
+        at(
+          's',
+          'completions',
+          'x',
+          [{ label: 'sin' }, { label: 'max' }, { label: 'other', detail: 'before' }],
+          [
+            { label: 'sin', detail: sin },
+            { label: 'max', detail: 'after' },
+            { label: 'other', detail: other },
+          ],
+        ),
+      ];
+      const entry = pinned('completions', lists('after', 'after'));
+      expect(changedAnswers(lists('after', 'another'), [entry])).toEqual([]);
+      expect(changedAnswers(lists('another', 'after'), [entry]).map((c) => c.label)).toEqual([
+        'sin',
+      ]);
+    });
+
+    it('asks for the answers of an entry that lists none', () => {
+      const found = changedAnswers(hovers('after'), [labelled('hover')]);
+      expect(found.map((c) => [c.label, c.listed])).toEqual([
+        ['sin', undefined],
+        ['max', undefined],
+      ]);
+    });
   });
 });

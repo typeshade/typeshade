@@ -1,11 +1,9 @@
 import type { Expr, StructDecl } from '../../ir/nodes.js';
 import { f32T, f64T, i32T, u32T, vec2fT, type ShaderType } from '../../ir/types.js';
+import { columnTypeOf } from '../../ir/types/column-type.js';
 import { splitF64 } from '../../fp64/df64-lib.js';
 import { GlComputeError } from './constants.js';
 import { lit, call, member, index, cmp } from './expr.js';
-
-const columnOf = (t: Extract<ShaderType, { kind: 'mat' }>): ShaderType =>
-  t.elem === 'f64' ? { kind: 'vec64', n: t.rows } : { kind: 'vec', n: t.rows, elem: 'f32' };
 
 export class Lanes {
   constructor(private readonly structs: ReadonlyMap<string, StructDecl>) {}
@@ -22,7 +20,7 @@ export class Lanes {
       case 'vec64':
         return 2 * t.n;
       case 'mat':
-        return t.cols * this.count(columnOf(t));
+        return t.cols * this.count(columnTypeOf(t));
       case 'struct':
         return this.structs.get(t.name)!.fields.reduce((n, f) => n + this.count(f.type), 0);
       case 'array':
@@ -61,7 +59,7 @@ export class Lanes {
           this.words(f64T, member(v, 'xyzw'[k]!, f64T)),
         ).flat();
       case 'mat': {
-        const col = columnOf(t);
+        const col = columnTypeOf(t);
         return Array.from({ length: t.cols }, (_, c) =>
           this.words(col, index(v, lit(c), col)),
         ).flat();
@@ -111,7 +109,7 @@ export class Lanes {
           args: Array.from({ length: t.n }, () => this.value(f64T, words)),
         };
       case 'mat': {
-        const col = columnOf(t);
+        const col = columnTypeOf(t);
         return {
           op: 'construct',
           type: t,
@@ -156,7 +154,7 @@ export class Lanes {
       else if (x.kind === 'f64') scalars.push('f64');
       else if (x.kind === 'vec') for (let k = 0; k < x.n; k++) scalars.push(x.elem);
       else if (x.kind === 'vec64') for (let k = 0; k < x.n; k++) scalars.push('f64');
-      else if (x.kind === 'mat') for (let c = 0; c < x.cols; c++) kinds(columnOf(x));
+      else if (x.kind === 'mat') for (let c = 0; c < x.cols; c++) kinds(columnTypeOf(x));
       else if (x.kind === 'struct') this.structs.get(x.name)!.fields.forEach((f) => kinds(f.type));
       else if (x.kind === 'array') for (let i = 0; i < x.size!; i++) kinds(x.elem);
     };

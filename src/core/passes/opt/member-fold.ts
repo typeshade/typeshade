@@ -101,7 +101,7 @@ function callsAnything(e: Expr): boolean {
 
 /** The argument `base.<field>` reads, when the construct's arity makes that
  *  unambiguous — otherwise undefined (see the exclusions above). */
-function pickField(
+export function pickField(
   base: Extract<Expr, { op: 'construct' }>,
   field: string,
   structs: ReadonlyMap<string, StructDecl>,

@@ -1109,7 +1109,9 @@ each function that reads it computes it.
 `const` with no annotation whose initializer is written numbers, or `+`, `-`, `*` and `/` over
 written numbers and such constants, takes its type where it is read. An integer-written one is
 an `i32`, a `u32`, an `f32` or an `f64` at each read. A float-written one (`const C = 0.1`) is
-an `f32` or an `f64`. Each read takes the type the written number would take in the same place:
+an `f32` or an `f64`. A constant of `Math` counts as a float-written number, so
+`const TAU = 2 * Math.PI` is one. Each read takes the type the written number would take in the
+same place:
 
 ```ts
 "use typeshade";
@@ -6114,6 +6116,11 @@ computes such an expression, and one that reads a module constant or a `const` o
 so the shader holds the pair: `x * (Math.PI / 180.)` is one product. An expression that has no
 finite pair is computed when the shader runs.
 
+A `const` of written numbers and of constants of `Math` keeps the double for each `f64` that reads
+it (§12): with `const DEG = Math.PI / 180`, `x * DEG` is the same product. A `const` that calls a
+builtin and says no type is an `f32`, as `const R = sqrt(2.)` is. `const R: f64 = sqrt(2.)` keeps
+the double.
+
 A number that states its type keeps it. `f32(0.1)` says which precision it means, so
 `f64(f32(0.1))` widens that `f32` exactly, to the pair `(0.10000000149011612, 0.0)`, as
 `s * f32(0.1)` widens it beside an `f64`.
@@ -6254,6 +6261,9 @@ for the default owner (§65). Both default to `'auto'`: actual device signals se
 on Apple or Metal and `'float'` elsewhere. CPU selects `'float'`. Missing GPU signals retain
 the float fallback; they do not prove precision on unidentified hardware. `recommendFp64Flavor`,
 `isAppleGpu` and `Fp64FlavorSignals` are exported from `typeshade` and from `typeshade/runtime`.
+The WebGL2 tier runs the `'float'` flavor whatever the choice is, so on an Apple GPU a draw and a
+`@compute` entry keep about the precision of an `f32` there. A kernel call goes on to the CPU tier
+instead (§65).
 
 **Accuracy.** Both flavors keep the same bounds, and the tests hold each form to them
 (`src/core/testing/f64-forms/`):
@@ -6269,9 +6279,9 @@ the float fallback; they do not prove precision on unidentified hardware. `recom
   `determinant`, a sum with a product in it such as `a * b + c`) keeps its bits relative to its
   largest term. Where the terms cancel, the result has fewer digits, as it has in a double.
 
-The bounds hold on a device whose own `/`, `sqrt` and `inverseSqrt` are 2 units in the last place
-off. WGSL allows such an error (§15.7.4), and the tests run each form of a scalar and of a vector
-with it.
+The bounds hold on a device whose own `/`, `sqrt` and `inverseSqrt` are as far off as WGSL allows
+(§15.7.4: 2.5 units in the last place for a quotient, 2 for `inverseSqrt`, and for `sqrt` what the
+two give together). The tests run each form of a scalar and of a vector on such a device.
 
 **What the 48 bits rest on.** On the `'float'` flavor the pair keeps its extra bits only while
 every `f32` `+`, `-` and `*` inside the error-free transforms rounds to nearest, ties to even.
@@ -10552,8 +10562,9 @@ The WebGL2 tier runs a loop that computes with doubles too (Rule 11.8). It reads
 an array of double vectors and a struct that holds doubles from a data texture of their words. It
 takes a parameter that is an `f64`, or a vector of them, as its high and its low word, and it binds
 the guard on a texture unit of its own. A loop that writes an `array<f64>` is not supported yet on
-the WebGL2 tier, and the call goes on to the CPU tier. A read of `.length` alone uses the supplied
-element count.
+the WebGL2 tier, and the call goes on to the CPU tier. So does a call that computes with doubles on
+an Apple GPU, since the WebGL2 tier has the `'float'` flavor only (§39). A read of `.length` alone
+uses the supplied element count.
 
 **The flavor of the emulated double.** The owner of a call picks which lowering of `f64` it runs
 (§39): `createDevice({ fp64Flavor })` for a device, which `dev.fp64Flavor` reports, and

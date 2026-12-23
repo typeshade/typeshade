@@ -139,11 +139,14 @@ export function run(li: builtin<"local_invocation_index">): void {
     const { module } = bothTake(matrixAcrossABarrier).result;
     const lines = buildGlCompute(module, 'run').vertex.split('\n');
     const kept = lines.filter((l) => /= floatBitsToUint\(_phv0_m\./.test(l));
-    const read = lines.filter((l) => /vec2\(uintBitsToFloat\(_phx_rt/.test(l));
+    const read = lines.filter((l) => /uintBitsToFloat\(_phx_rt/.test(l));
     expect(kept.map((l) => /_phv0_m\.(.*)\)/.exec(l)![1])).toEqual(
       ['c0', 'c1'].flatMap((c) => ['x', 'y'].flatMap((k) => [`${c}.hi.${k}`, `${c}.lo.${k}`])),
     );
-    expect(read.length).toBeGreaterThanOrEqual(4);
+    const [wordsOfMatrix, wordsOfVector] = [8, 4];
+    expect(read.join('\n').match(/uintBitsToFloat\(_phx_rt/g)).toHaveLength(
+      wordsOfMatrix + wordsOfVector,
+    );
     expect([...kept, ...read].filter((l) => l.includes('df64_'))).toEqual([]);
   });
 });

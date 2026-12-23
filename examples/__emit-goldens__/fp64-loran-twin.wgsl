@@ -43,9 +43,7 @@ fn fs_loran(vo: VsOut) -> @location(0) vec4<f32> {
   let isF32 = (_cse0 || (u.fp64 < 0.5));
   let _cse1 = vec2<f32>(u.center.hi.x, u.center.lo.x);
   let _cse2 = vec2<f32>(u.center.hi.y, u.center.lo.y);
-  let _lc0 = df64_add(_cse1, vec2<f32>(dx, 0.0), _fp64_g);
-  let _lc1 = df64_add(_cse2, vec2<f32>(dy, 0.0), _fp64_g);
-  let pos = DF64Vec2(vec2<f32>(_lc0.x, _lc1.x), vec2<f32>(_lc0.y, _lc1.y));
+  let pos = df64_v2_of11(df64_add(_cse1, vec2<f32>(dx, 0.0), _fp64_g), df64_add(_cse2, vec2<f32>(dy, 0.0), _fp64_g));
   let d1 = df64_v2_length(df64_v2_sub(pos, df64_v2_settle(u.st_a, _fp64_g), _fp64_g), _fp64_g);
   let d2 = df64_v2_length(df64_v2_sub(pos, df64_v2_settle(u.st_b, _fp64_g), _fp64_g), _fp64_g);
   let th64 = df64_narrow(df64_fract((df64_sub(d1, d2, _fp64_g) * 0.25), _fp64_g));
@@ -211,6 +209,10 @@ fn df64_v2_length(a: DF64Vec2, _fp64_g: f32) -> vec2<f32> {
   let _v4 = DF64Vec2((a.hi * _v2), (a.lo * _v2));
   let _v5 = (df64_sqrt(df64_v2_dot(_v4, _v4, _fp64_g), _fp64_g) * _v3);
   return select(vec2<f32>(_v5.x, 0.0), _v5, ((bitcast<u32>(_v5.x) & 2147483647u) < 2139095040u));
+}
+
+fn df64_v2_of11(p0: vec2<f32>, p1: vec2<f32>) -> DF64Vec2 {
+  return DF64Vec2(vec2<f32>(p0.x, p1.x), vec2<f32>(p0.y, p1.y));
 }
 
 fn df64_v2_twoSum(a: vec2<f32>, b: vec2<f32>, _fp64_g: f32) -> DF64Vec2 {

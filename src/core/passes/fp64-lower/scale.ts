@@ -4,7 +4,8 @@ import { typeKey, vec2fT, type ShaderType } from '../../ir/types.js';
 import { intElemOf } from '../opt/expr-utils.js';
 import type { LowerCtx } from './context.js';
 import { vec64StructT } from './mapping.js';
-import { callHelper, litF32, plane } from './pair.js';
+import { callHelper, litF32 } from './pair.js';
+import { eachWord, wordsOf } from './words.js';
 
 const times = (x: Expr, by: number): Expr =>
   by === 1
@@ -57,26 +58,6 @@ export const scaledPair = (pair: Expr, by: number, read: InfinityReadBy, ctx: Lo
     ? times(pair, by)
     : callHelper(ctx, 'df64_scale', vec2fT, [pair, litF32(by)]);
 
-function isNamed(x: Expr): boolean {
-  switch (x.op) {
-    case 'varref':
-    case 'param':
-    case 'constref':
-      return true;
-    case 'member':
-      return isNamed(x.base);
-    case 'index':
-      return isNamed(x.base) && (x.idx.op === 'lit' || isNamed(x.idx));
-    default:
-      return false;
-  }
-}
-
-function planesOf(vector: Expr, n: Width): readonly Expr[] | undefined {
-  if (vector.op === 'construct' && vector.args.length === 2) return vector.args;
-  return isNamed(vector) ? [plane(vector, n, 'hi'), plane(vector, n, 'lo')] : undefined;
-}
-
 export function scaledVector(
   vector: Expr,
   n: Width,
@@ -86,8 +67,9 @@ export function scaledVector(
 ): Expr {
   if (by === 1) return vector;
   const type = vec64StructT(n);
-  const planes = isWritten(vector, by, read, ctx) ? planesOf(vector, n) : undefined;
-  return planes === undefined
-    ? callHelper(ctx, `df64_v${n}_scale`, type, [vector, litF32(by)])
-    : { op: 'construct', type, args: planes.map((p) => times(p, by)) };
+  const words = isWritten(vector, by, read, ctx) ? wordsOf(vector, n, ctx) : undefined;
+  return (
+    eachWord(type, [words], ([word]) => times(word!, by)) ??
+    callHelper(ctx, `df64_v${n}_scale`, type, [vector, litF32(by)])
+  );
 }

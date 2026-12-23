@@ -260,6 +260,12 @@ export function mathBindingOf(id: Identifier): MathBinding | undefined {
   return { member: hit.member, constant: resolveMathConst(hit.member) !== undefined };
 }
 
+export function mathConstantOf(node: Expression): number | undefined {
+  const at = unwrap(node);
+  const member = isIdentifier(at) ? mathBindingOf(at)?.member : memberInitializer(at)?.name.text;
+  return member === undefined ? undefined : resolveMathConst(member);
+}
+
 export function isMathAlias(decl: VariableDeclaration, sourceFile: SourceFile): boolean {
   const made = mathDeclarationOf(decl, sourceFile);
   return made !== undefined && made.isConst && made.refusals.length === 0;

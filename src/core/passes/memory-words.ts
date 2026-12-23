@@ -1,5 +1,6 @@
 import type { Expr, FuncDecl, Stmt, StructDecl } from '../ir/nodes.js';
 import { f32T, f64T, u32T, vec2fT, type ShaderType } from '../ir/types.js';
+import { columnTypeOf } from '../ir/types/column-type.js';
 import { mapChildren } from '../ir/visit.js';
 import { collectLocals } from './opt/expr-utils.js';
 import { typeLayout, wgslLayout } from '../reflect/layout.js';
@@ -146,6 +147,10 @@ class Words {
     return (Math.ceil(size / align) * align) / 4;
   }
 
+  private loStepOf(t: ShaderType): number {
+    return t.kind === 'vec64' ? this.stride({ kind: 'vec', n: t.n, elem: 'f32' }) : 1;
+  }
+
   extent(t: ShaderType): { fixed: number; stride: number } {
     if (t.kind === 'array' && t.size === undefined)
       return { fixed: 0, stride: this.stride(t.elem) };
@@ -183,9 +188,7 @@ class Words {
       return {
         root: base.root,
         word: add(base.word, lit(FIELD.indexOf(e.field))),
-        ...(t.kind === 'vec64'
-          ? { loStep: this.stride({ kind: 'vec', n: t.n, elem: 'f32' }) }
-          : {}),
+        loStep: this.loStepOf(t),
       };
     }
     if (e.op === 'index') {
@@ -196,15 +199,13 @@ class Words {
         t.kind === 'array'
           ? this.stride(t.elem)
           : t.kind === 'mat'
-            ? this.stride({ kind: 'vec', n: t.rows, elem: 'f32' })
+            ? this.stride(columnTypeOf(t))
             : 1;
       const idx = asU32(this.lowerExpr(e.idx, lengths));
       return {
         root: base.root,
         word: add(base.word, mul(idx, step)),
-        ...(t.kind === 'vec64'
-          ? { loStep: this.stride({ kind: 'vec', n: t.n, elem: 'f32' }) }
-          : {}),
+        loStep: this.loStepOf(t),
       };
     }
     return undefined;
@@ -230,16 +231,14 @@ class Words {
             args: [lane(w)],
           })),
         };
-      case 'vec64': {
-        const plane = this.stride({ kind: 'vec', n: t.n, elem: 'f32' });
+      case 'vec64':
         return {
           op: 'construct',
           type: t,
           args: Array.from({ length: t.n }, (_, k) =>
-            this.load(f64T, root, add(word, lit(k)), plane),
+            this.load(f64T, root, add(word, lit(k)), this.loStepOf(t)),
           ),
         };
-      }
       case 'scalar':
       case 'atomic': {
         const s = t.kind === 'scalar' ? t.scalar : t.elem;
@@ -259,7 +258,7 @@ class Words {
         };
       }
       case 'mat': {
-        const col: ShaderType = { kind: 'vec', n: t.rows, elem: 'f32' };
+        const col = columnTypeOf(t);
         const cs = this.stride(col);
         return {
           op: 'construct',
@@ -313,7 +312,7 @@ class Words {
       if (base !== undefined) {
         const t = e.base.type;
         const s: ShaderType = t.kind === 'vec64' ? f64T : { kind: 'scalar', scalar: t.elem };
-        const step = t.kind === 'vec64' ? this.stride({ kind: 'vec', n: t.n, elem: 'f32' }) : 1;
+        const step = this.loStepOf(t);
         return {
           op: 'construct',
           type: e.type,
@@ -360,7 +359,7 @@ class Words {
         return [store(word, part('x')), store(add(word, lit(loStep)), part('y'))];
       }
       case 'vec64': {
-        const plane = this.stride({ kind: 'vec', n: t.n, elem: 'f32' });
+        const plane = this.loStepOf(t);
         return Array.from({ length: t.n }, (_, k) =>
           this.storeValue(
             root,
@@ -385,7 +384,7 @@ class Words {
           ),
         );
       case 'mat': {
-        const col: ShaderType = { kind: 'vec', n: t.rows, elem: 'f32' };
+        const col = columnTypeOf(t);
         const cs = this.stride(col);
         return Array.from({ length: t.cols }, (_, c) =>
           this.storeValue(root, add(word, lit(c * cs)), col, {

@@ -3,7 +3,7 @@ import { compileModuleJs } from '../cpu-codegen.js';
 import { f64T, floor, fn, module, sqrt } from '../ir/index.js';
 import type { ModuleDecl } from '../ir/index.js';
 import { fp64Lower, type Fp64Flavor } from '../passes/fp64-lower.js';
-import { inexactQuotients } from '../testing/inexact-quotients.js';
+import { inexactQuotients, WGSL_LIMITS } from '../testing/inexact-quotients.js';
 import { mulberry32 } from '../testing/random-ir.js';
 import { splitF64 } from './df64-lib.js';
 
@@ -38,8 +38,9 @@ const factorsBelow = (bits: number): readonly [number, number] => {
 
 const DEVICES: Readonly<Record<string, (m: ModuleDecl) => ModuleDecl>> = {
   'the nearest value': (m) => m,
-  'a value 2 units above': inexactQuotients(2),
-  'a value 2 units below': inexactQuotients(-2),
+  ...Object.fromEntries(
+    Object.entries(WGSL_LIMITS).map(([limit, units]) => [limit, inexactQuotients(units)]),
+  ),
 };
 const FLAVORS = ['float', 'integer'] as const;
 

@@ -31,15 +31,14 @@ fn fs(vo: VsOut) -> @location(0) vec4<f32> {
   let _gv0 = df64_add(origin, vec2<f32>(offset, 0.0), _fp64_g);
   let _i0_stripe = vec2<f32>(0.125, 0.0);
   let _i0ret = df64_fract(df64_div(_gv0, _i0_stripe, _fp64_g), _fp64_g);
-  let _lc1 = df64_round(origin, _fp64_g);
-  let p = DF64Vec3(vec3<f32>(_gv0.x, _lc1.x, _i0ret.x), vec3<f32>(_gv0.y, _lc1.y, _i0ret.y));
+  let p = df64_v3_of111(_gv0, df64_round(origin, _fp64_g), _i0ret);
   let narrowed = df64_v3_narrow(p);
   let flat = fract((df64_narrow(_gv0) * 8.0));
   var _sel0: f32;
   if ((vo.uv.x < 0.5)) {
     _sel0 = flat;
   } else {
-    _sel0 = df64_narrow(vec2<f32>(_i0ret.x, _i0ret.y));
+    _sel0 = df64_narrow(vec2<f32>(p.hi.z, p.lo.z));
   }
   let shade = _sel0;
   let drift = abs((narrowed.z - flat));
@@ -164,4 +163,8 @@ fn df64_round(a: vec2<f32>, _fp64_g: f32) -> vec2<f32> {
 
 fn df64_v3_narrow(a: DF64Vec3) -> vec3<f32> {
   return (a.hi + a.lo);
+}
+
+fn df64_v3_of111(p0: vec2<f32>, p1: vec2<f32>, p2: vec2<f32>) -> DF64Vec3 {
+  return DF64Vec3(vec3<f32>(p0.x, p1.x, p2.x), vec3<f32>(p0.y, p1.y, p2.y));
 }

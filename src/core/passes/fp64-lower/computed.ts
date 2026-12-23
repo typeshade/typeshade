@@ -1,3 +1,4 @@
+import { isBuiltinCall } from '../../builtin-ids.js';
 import { splitF64 } from '../../fp64/df64-lib/split.js';
 import {
   DOUBLE_ONLY_MATH,
@@ -48,6 +49,7 @@ export function loadsOf(x: Expr): readonly Expr[] {
     case 'index':
       return holdsF64(x.base.type) ? loadsOf(x.base) : [x];
     case 'call':
+      if (!isBuiltinCall(x)) return [x];
       if (HANDS_WORDS_ON.has(x.fn)) return x.args.flatMap(loadsOf);
       return F64_MATH.has(x.fn) || x.fn === 'determinant' ? [] : [x];
     default:

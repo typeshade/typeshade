@@ -1,3 +1,4 @@
+import { isBuiltinCall } from '../../builtin-ids.js';
 import type { Expr } from '../../ir/nodes.js';
 import { isF64, isMat64, typeKey } from '../../ir/types.js';
 import type { LowerCtx, Walk } from './context.js';
@@ -12,7 +13,7 @@ export const isSum = (e: Binop): boolean => e.bop === '+' || e.bop === '-';
 
 export function holdsProduct(x: Expr, unrounded: ReadonlySet<string>): boolean {
   if (x.op === 'varref') return unrounded.has(x.name);
-  if (x.op === 'call') return x.fn === 'dot' && isF64(x.type);
+  if (x.op === 'call') return isBuiltinCall(x) && x.fn === 'dot' && isF64(x.type);
   if (x.op !== 'binop' || !holdsF64(x.type)) return false;
   const scale = exactScaleOf(x);
   if (scale !== undefined) return holdsProduct(scale.of, unrounded);

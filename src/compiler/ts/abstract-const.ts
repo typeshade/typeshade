@@ -219,6 +219,7 @@ import { typedNode, untypedConstant } from './abstract-const/typed-node.js';
 import { reassignedAnywhere } from './abstract-const/reassigned-anywhere.js';
 export { reassignedAnywhere } from './abstract-const/reassigned-anywhere.js';
 import { declarationChange } from './abstract-const/declaration-change.js';
+import { mathConstantOf } from './math-binding.js';
 import { twoReadingsAmong, type TwoReadings } from './abstract-const/two-readings.js';
 export type { TwoReadings } from './abstract-const/two-readings.js';
 export { declaredWithoutType } from './abstract-const/typed-node.js';
@@ -279,13 +280,10 @@ export function abstractTreeOf(
   | { readonly value: number; readonly integerWritten: boolean; readonly reads: AbstractConst[] }
   | undefined {
   const inner = skipParenNodes(node);
-  if (isNumericLiteral(inner)) {
-    return {
-      value: Number(inner.text),
-      integerWritten: integerWrittenLiteral(inner),
-      reads: [],
-    };
-  }
+  const written = isNumericLiteral(inner) ? inner : undefined;
+  const value = written === undefined ? mathConstantOf(inner) : Number(written.text);
+  if (value !== undefined)
+    return { value, integerWritten: !!written && integerWrittenLiteral(written), reads: [] };
   const read = readByNode.get(inner);
   if (read !== undefined) {
     return { value: read.value, integerWritten: read.integerWritten, reads: [read] };

@@ -1,3 +1,4 @@
+import { isBuiltinCall } from '../../builtin-ids.js';
 import { F64_DERIVATIVES } from '../../fp64/twins.js';
 import type { BinOp, Expr } from '../../ir/nodes.js';
 import { F64_MATH } from './computed.js';
@@ -32,7 +33,7 @@ const PASSES_WORDS_ON: ReadonlySet<string> = new Set([
 
 export function cancels(e: Expr): boolean {
   if (e.op === 'binop') return CANCELLING.has(e.bop) && exactScaleOf(e) === undefined;
-  if (e.op !== 'call' || !F64_MATH.has(e.fn)) return false;
+  if (e.op !== 'call' || !isBuiltinCall(e) || !F64_MATH.has(e.fn)) return false;
   const power = literalPowerOf(e);
   return power === undefined ? !PASSES_WORDS_ON.has(e.fn) : power < 0;
 }

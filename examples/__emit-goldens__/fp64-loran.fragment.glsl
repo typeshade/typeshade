@@ -169,6 +169,10 @@ vec2 df64_v2_length(DF64Vec2 a, float _fp64_g) {
   return mix(vec2(_v5.x, 0.0), _v5, bvec2(((floatBitsToUint(_v5.x) & 2147483647u) < 2139095040u)));
 }
 
+DF64Vec2 df64_v2_of11(vec2 p0, vec2 p1) {
+  return DF64Vec2(vec2(p0.x, p1.x), vec2(p0.y, p1.y));
+}
+
 DF64Vec2 df64_v2_twoSum(vec2 a, vec2 b, float _fp64_g) {
   vec2 _v0 = (a + b);
   vec2 _v1 = (((_v0 * _fp64_g) - a) * _fp64_g);
@@ -219,9 +223,7 @@ void main() {
   bool _v5 = (_cse0 || (u.fp64 < 0.5));
   vec2 _cse1 = vec2(u.center.hi.x, u.center.lo.x);
   vec2 _cse2 = vec2(u.center.hi.y, u.center.lo.y);
-  vec2 _lc0 = df64_add(_cse1, vec2(_v3, 0.0), _fp64_g);
-  vec2 _lc1 = df64_add(_cse2, vec2(_v4, 0.0), _fp64_g);
-  DF64Vec2 _v6 = DF64Vec2(vec2(_lc0.x, _lc1.x), vec2(_lc0.y, _lc1.y));
+  DF64Vec2 _v6 = df64_v2_of11(df64_add(_cse1, vec2(_v3, 0.0), _fp64_g), df64_add(_cse2, vec2(_v4, 0.0), _fp64_g));
   vec2 _v7 = df64_v2_length(df64_v2_sub(_v6, df64_v2_settle(u.st_a, _fp64_g), _fp64_g), _fp64_g);
   vec2 _v8 = df64_v2_length(df64_v2_sub(_v6, df64_v2_settle(u.st_b, _fp64_g), _fp64_g), _fp64_g);
   float _v9 = df64_narrow(df64_fract((df64_sub(_v7, _v8, _fp64_g) * 0.25), _fp64_g));

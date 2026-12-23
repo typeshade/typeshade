@@ -10,6 +10,7 @@
 //
 // Like the rest of `typeshade/runtime` it imports no compiler.
 
+import { automaticFp64Flavor } from './device-info.js';
 import { packed, type EntryBinding, type Layout } from './host-entry.js';
 import { GL_DISPATCH, GL_START } from './gl-host-uniforms.js';
 import { splitF64 } from './fp64/df64-lib/split.js';
@@ -90,6 +91,11 @@ export async function compileLoops(
   gl: WebGL2RenderingContext,
   loops: readonly KernelGlLoop[],
 ): Promise<void> {
+  const emulates = loops.some((l) => l.guard === true);
+  if (emulates && automaticFp64Flavor('webgl2', gl) !== 'float')
+    throw new Error(
+      'it computes with f64, and WebGL2 on an Apple GPU loses the low word of a double (surface §39)',
+    );
   await Promise.all(loops.map((l) => loadGlsl(l.glsl)));
   for (const loop of loops) programOf(gl, loop);
 }

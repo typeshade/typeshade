@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { CORPUS_DIRECTORY } from './load.js';
@@ -8,7 +9,15 @@ export interface ExpectedDifference {
   readonly feature: string;
   readonly at?: string;
   readonly labels?: readonly string[];
+  readonly answers?: Readonly<Record<string, string>>;
   readonly cause: string;
+}
+
+export interface ChangedAnswer {
+  readonly feature: string;
+  readonly label: string;
+  readonly listed: string | undefined;
+  readonly found: string;
 }
 
 export const EXPECTED_FILE = 'expected-differences.json';
@@ -77,4 +86,34 @@ export function staleExpected(
   expected: readonly ExpectedDifference[],
 ): ExpectedDifference[] {
   return expected.filter((entry) => !isReal(entry, differences));
+}
+
+const newAnswers = (d: ParityDifference, label: string): string[] =>
+  d.feature === 'completions'
+    ? itemsOf(d.now)
+        .filter((item) => item.label === label)
+        .map((item) => JSON.stringify(item))
+    : [JSON.stringify(d.now ?? null)];
+
+const digestOf = (answers: readonly string[]): string =>
+  createHash('sha256')
+    .update([...new Set(answers)].sort().join('\n'))
+    .digest('hex')
+    .slice(0, 12);
+
+export function changedAnswers(
+  differences: readonly ParityDifference[],
+  expected: readonly ExpectedDifference[],
+): ChangedAnswer[] {
+  const labelled = differences.map((d) => ({ d, labels: new Set(differingLabels(d)) }));
+  return expected
+    .filter((entry) => entry.source === undefined)
+    .flatMap((entry) =>
+      (entry.labels ?? []).map((label) => {
+        const reached = labelled.filter(({ d, labels }) => matches(entry, d) && labels.has(label));
+        const found = digestOf(reached.flatMap(({ d }) => newAnswers(d, label)));
+        return { feature: entry.feature, label, listed: entry.answers?.[label], found };
+      }),
+    )
+    .filter(({ listed, found }) => listed !== found);
 }
