@@ -15,7 +15,7 @@
 //   x / 2^k -> x * 2^-k                     both are correctly-rounded scalings by a power
 //                                           of two, so bit-identical; gcc -O2 does this,
 //                                           and a GPU divide costs several multiplies
-//   select(c, x, x) -> x                    c is pure, so dropping it is unobservable
+//   select(c, x, x) -> x                    only when neither c nor x has an effect
 //
 // NOT applied on floats, matching gcc without -ffast-math: `x*0 -> 0` and `x-x -> 0` (both
 // NaN/Inf-unsound), and any reassociation or distribution.
@@ -32,10 +32,11 @@
 //   i*0, 0*i, i&0, 0&i, i%1 -> 0            i|0, 0|i, i^0, 0^i, i<<0, i>>0 -> i
 //   i-i, i^i -> 0                           i&i, i|i -> i
 // Self-identity uses `keyOf` (the CSE/GVN structural key, so the three cannot disagree
-// about what "the same expression" is). Shader expressions are pure, so collapsing two
-// structurally identical operands cannot drop an effect.
+// about what "the same expression" is). A rewrite that removes an operand needs one that
+// `exprHasEffect` finds free of writes and of a `discard`: `noise(x) * 0` folds, `clip(x) * 0` stays.
 
 import type { Expr, ModuleDecl, ShaderType } from '../../ir/index.js';
+import { exprHasEffect, fnWrites } from '../effects.js';
 import { mapModuleExprs } from './ir-transform.js';
 import { intElemOf, keyOf } from './expr-utils.js';
 
@@ -75,11 +76,17 @@ function exactReciprocal(e: Expr): number | undefined {
   return 1 / c;
 }
 
-function simplifyNode(e: Expr): Expr {
+const absorbedByZero = (
+  e: Extract<Expr, { op: 'binop' }>,
+  removable: (operand: Expr) => boolean,
+): boolean => (isLit(e.b, 0) && removable(e.a)) || (isLit(e.a, 0) && removable(e.b));
+
+function simplifyNode(e: Expr, removable: (operand: Expr) => boolean): Expr {
   // -(-x) -> x
   if (e.op === 'unop' && e.a.op === 'unop') return e.a.a;
   // select(c, x, x) -> x
-  if (e.op === 'select' && same(e.ifTrue, e.ifFalse)) return e.ifTrue;
+  if (e.op === 'select' && same(e.ifTrue, e.ifFalse) && removable(e.cond) && removable(e.ifTrue))
+    return e.ifTrue;
   if (e.op !== 'binop') return e;
 
   const int = intElemOf(e.type);
@@ -91,12 +98,12 @@ function simplifyNode(e: Expr): Expr {
     case '-':
       if (isLit(e.b, 0)) return e.a; // x - 0 -> x (NOT 0 - x)
       if (e.b.op === 'unop') return { op: 'binop', type: e.type, bop: '+', a: e.a, b: e.b.a };
-      if (int !== undefined && same(e.a, e.b)) return zeroOf(e.type);
+      if (int !== undefined && same(e.a, e.b) && removable(e.a)) return zeroOf(e.type);
       break;
     case '*':
       if (isLit(e.b, 1)) return e.a;
       if (isLit(e.a, 1)) return e.b;
-      if (int !== undefined && (isLit(e.b, 0) || isLit(e.a, 0))) return zeroOf(e.type);
+      if (int !== undefined && absorbedByZero(e, removable)) return zeroOf(e.type);
       break;
     case '/': {
       if (isLit(e.b, 1)) return e.a; // x / 1 -> x (NOT 1 / x)
@@ -109,24 +116,24 @@ function simplifyNode(e: Expr): Expr {
       break;
     }
     case '%':
-      if (int !== undefined && isLit(e.b, 1)) return zeroOf(e.type);
+      if (int !== undefined && isLit(e.b, 1) && removable(e.a)) return zeroOf(e.type);
       break;
     case '&':
       if (int === undefined) break;
-      if (isLit(e.b, 0) || isLit(e.a, 0)) return zeroOf(e.type);
-      if (same(e.a, e.b)) return e.a;
+      if (absorbedByZero(e, removable)) return zeroOf(e.type);
+      if (same(e.a, e.b) && removable(e.a)) return e.a;
       break;
     case '|':
       if (int === undefined) break;
       if (isLit(e.b, 0)) return e.a;
       if (isLit(e.a, 0)) return e.b;
-      if (same(e.a, e.b)) return e.a;
+      if (same(e.a, e.b) && removable(e.a)) return e.a;
       break;
     case '^':
       if (int === undefined) break;
       if (isLit(e.b, 0)) return e.a;
       if (isLit(e.a, 0)) return e.b;
-      if (same(e.a, e.b)) return zeroOf(e.type);
+      if (same(e.a, e.b) && removable(e.a)) return zeroOf(e.type);
       break;
     case '<<':
     case '>>':
@@ -140,5 +147,7 @@ function simplifyNode(e: Expr): Expr {
  *  Raw-Stmt fns are skipped (X-GIS #763 P1) — identity rewrites must not touch authored
  *  arithmetic around a verbatim raw splice. */
 export function algebraicSimplify(m: ModuleDecl): ModuleDecl {
-  return mapModuleExprs(m, simplifyNode, { skipRawBodies: true });
+  const writes = fnWrites(m);
+  const removable = (operand: Expr): boolean => !exprHasEffect(operand, writes);
+  return mapModuleExprs(m, (e) => simplifyNode(e, removable), { skipRawBodies: true });
 }

@@ -3,7 +3,7 @@ import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { eachExpr, eachStmtExpr } from '../../../core/ir/visit.js';
 import { isAtomicIntrinsic } from '../../../core/intrinsics.js';
-import { callWrites, type FnWrites } from '../../../core/passes/effects.js';
+import { callWrites, DISCARD_EFFECT, type FnWrites } from '../../../core/passes/effects.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import type { Moved } from './pending.js';
 import type { ObjectWrites } from './object-writes.js';
@@ -50,6 +50,11 @@ export function hasWrite(e: Expr, fn: Fn): boolean {
   }
   return hit;
 }
+
+export const namesAStore = (names: ReadonlySet<string>): boolean =>
+  [...names].some((n) => n !== DISCARD_EFFECT);
+
+export const stores = (e: Expr, fn: Fn): boolean => namesAStore(writesIn(e, fn));
 
 export function writesIn(e: Expr, fn: Fn): ReadonlySet<string> {
   if (!hasWrite(e, fn)) return NONE;
@@ -106,7 +111,7 @@ export function stmtWrites(s: Stmt, fn: Fn): boolean {
 
 export function readsAny(e: Expr, written: ReadonlySet<string>, fn: Fn): boolean {
   if (written.size === 0 || isHandle(e.type)) return false;
-  const beyondLocals = [...written].some((n) => !fn.locals.has(n));
+  const beyondLocals = [...written].some((n) => n !== DISCARD_EFFECT && !fn.locals.has(n));
   let hit = false;
   eachExpr(e, (x) => {
     if (hit) return;

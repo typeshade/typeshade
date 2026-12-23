@@ -441,7 +441,6 @@ function main(): f32 { return 1.; }`,
       'TS8099',
       [
         '"main_value" is a function value, and it reads "n", which it or the code around it writes after the value exists: a function value that holds a changing variable is not supported yet (change 0162, deviation D5: the cell of a by-reference capture). Pass "n" as an argument, or call "main_value" where its value is needed.',
-        'Unsupported expression "(a: f32): f32 => a + f32(n)".',
       ],
     );
   });

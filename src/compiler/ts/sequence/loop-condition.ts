@@ -2,15 +2,15 @@ import type { Expr } from '../../../core/ir/nodes.js';
 import { eachExpr } from '../../../core/ir/visit.js';
 import { diagnosticAtSpan } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
-import { writesOf, hasWrite, readsAny, type Call, type Fn } from './writes.js';
+import { writesOf, namesAStore, stores, readsAny, type Call, type Fn } from './writes.js';
 
 export function checkLoopCondition(cond: Expr, fn: Fn): void {
-  if (!hasWrite(cond, fn)) return;
-  if (cond.op === 'compare' && hasWrite(cond.a, fn) !== hasWrite(cond.b, fn)) {
-    const [call, other] = hasWrite(cond.a, fn) ? [cond.a, cond.b] : [cond.b, cond.a];
+  if (!stores(cond, fn)) return;
+  if (cond.op === 'compare' && stores(cond.a, fn) !== stores(cond.b, fn)) {
+    const [call, other] = stores(cond.a, fn) ? [cond.a, cond.b] : [cond.b, cond.a];
     if (
       call.op === 'call' &&
-      !call.args.some((a) => hasWrite(a, fn)) &&
+      !call.args.some((a) => stores(a, fn)) &&
       !readsAny(other, writesOf(call, fn), fn)
     ) {
       return;
@@ -18,7 +18,7 @@ export function checkLoopCondition(cond: Expr, fn: Fn): void {
   }
   let first: Call | undefined;
   eachExpr(cond, (x) => {
-    if (first === undefined && x.op === 'call' && writesOf(x, fn).size > 0) first = x;
+    if (first === undefined && x.op === 'call' && namesAStore(writesOf(x, fn))) first = x;
   });
   const span = first?.span;
   const text =

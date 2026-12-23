@@ -90,8 +90,8 @@ export function functionScope(
       mutable: false,
       constValue: moduleScalarValue(c),
       indexConstValue: moduleIndexConst(c, scope),
+      ...valueExprBinding(c, scope),
       ...moduleConstant(sourceFile, c.name),
-      ...valueExprBinding(c),
     });
   }
   for (const b of bindings) {
@@ -118,6 +118,12 @@ export function functionScope(
     });
   }
   scope.push();
+  return scope;
+}
+
+export function ownedScope(...args: Parameters<typeof functionScope>): LoweringScope {
+  const scope = functionScope(...args);
+  scope.setOwner(args[0]);
   return scope;
 }
 

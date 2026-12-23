@@ -865,7 +865,7 @@ describe('min over a value that no tree reaches, beside a typed i32', () => {
     bothRefuse(
       kernel('const h = 1 << 30; xs[0] = xs[min(h + h, i32(TILE) - 1)];'),
       'TS8003',
-      'The compiler cannot prove that the u32 bits and the TypeScript value of "h + h" agree, so the "min" does not say which value it means. Write "i32(h + h)" for the i32 value.',
+      'The compiler cannot prove that the u32 bits and the TypeScript value of "h + h" agree, so the "min" does not say which value it means.',
     );
   });
 });

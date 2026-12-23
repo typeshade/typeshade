@@ -6,6 +6,7 @@ import { classFunctionOf } from '../lower/class-methods/model.js';
 import { selfRef } from '../lower/class-methods/member-lookup.js';
 import { noteCelled } from '../function-values/cells/registry.js';
 import { LITERAL_METHOD } from '../function-values/cells/requests.js';
+import { markChosenBinding } from '../chosen-f32/origin.js';
 import { literalClassByName } from './registry.js';
 import { withOuterNames } from '../lower/local-functions/block-names.js';
 
@@ -31,6 +32,7 @@ export function literalCapturePrologue(
       type: c.cell ?? type,
       mutable: c.cell !== undefined && c.cellOfConst === undefined,
     });
+    if (literal.chosenF32.has(c.field)) markChosenBinding(stored);
     if (c.cellOfConst?.writableThrough === true || c.copyOfShared === true) {
       (stored as { toVar?: () => void }).toVar = (): void => {
         (stored as { mutable: boolean }).mutable = true;

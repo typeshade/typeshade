@@ -118,6 +118,8 @@ export function liftCaptures(
         let theirs: readonly CaptureKey[] | undefined;
         if (target !== undefined) {
           theirs = capturesOf(target);
+        } else if (isParameterDeclaration(g)) {
+          theirs = [g];
         } else {
           const around = functionAround(g);
           const owner = around === undefined ? undefined : l.around.get(around);

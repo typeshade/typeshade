@@ -28,6 +28,7 @@ import { unknownIdentifierSentence } from '../../unknown-sentences.js';
 import { pushDiag } from '../push-diag.js';
 import { recordOf } from '../../key-types.js';
 import { SyntaxKind } from 'typescript/ast';
+import { wantStoredField } from '../../structs/stored-fields.js';
 import type { Expression, PropertyAccessExpression, SourceFile } from 'typescript/ast';
 import {
   isElementAccessExpression,
@@ -174,6 +175,7 @@ function lowerMemberLValue(
   multiSwizzle = false,
 ): Expr | undefined {
   if (!checkRootNamed(node.expression, sourceFile, scope, diagnostics, true)) return undefined;
+  if (wantStoredField(node, sourceFile, scope)) return undefined;
   const target = scope.lower.expression(node, sourceFile, scope, diagnostics);
   if (!target) return undefined;
   const getter = getterInChain(target);

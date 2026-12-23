@@ -10,5 +10,5 @@ export function settleLoops(
   diagnostics: TsCompilerDiagnostic[],
 ): void {
   openLoopsWhoseBoundACallWrites(funcs);
-  for (const f of funcs) settleMadeArray(f, sourceFile, diagnostics);
+  for (const f of funcs) settleMadeArray(f, funcs, sourceFile, diagnostics);
 }

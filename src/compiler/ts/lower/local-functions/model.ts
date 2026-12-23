@@ -10,6 +10,7 @@ import {
   isArrowFunction,
   isFunctionDeclaration,
   isFunctionExpression,
+  isIdentifier,
   isParameterDeclaration,
   isVariableDeclaration,
 } from 'typescript/ast/is';
@@ -18,6 +19,7 @@ import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { TS_CODES } from '../../codes.js';
 import { makeDiagnostic } from '../../diagnostic.js';
 import { functionTypeOf } from '../function-types.js';
+import { declarationOf, functionAround } from '../closures.js';
 
 export function declaresFunction(decl: Node): boolean {
   if (isVariableDeclaration(decl) || isFunctionDeclaration(decl)) {
@@ -43,9 +45,26 @@ export interface LocalFunction {
 export function localFunctionOf(decl: LocalFunctionDecl): LocalFunctionNode | undefined {
   if (isFunctionDeclaration(decl)) return decl.body !== undefined ? decl : undefined;
   const init = decl.initializer;
-  if (!init) return undefined;
+  if (!init || holdsAsValue(decl)) return undefined;
   if (isArrowFunction(init) || isFunctionExpression(init)) return init;
   return undefined;
+}
+
+function holdsAsValue(decl: VariableDeclaration): boolean {
+  return (
+    functionAround(decl) !== undefined &&
+    functionTypeOf(decl.type) !== undefined &&
+    !readsItself(decl, decl.initializer!)
+  );
+}
+
+function readsItself(decl: VariableDeclaration, at: Node): boolean {
+  if (isIdentifier(at) && declarationOf(at) === decl) return at !== decl.name;
+  let found = false;
+  at.forEachChild((child) => {
+    found = found || readsItself(decl, child);
+  });
+  return found;
 }
 
 export function push(
