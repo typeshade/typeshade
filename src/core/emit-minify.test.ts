@@ -124,13 +124,13 @@ describe('emit-prod plugins through the { plugins } seam — integrated', () => 
     expect(emitGlslModule(m, 'fragment')).toContain('\n  '); // plain emit still indented
   });
 
-  it('obfuscate() preset = [mangle, minify]: compacted, vocabulary gone, ABI intact', () => {
+  it('obfuscate() preset = [mangle, minify]: compacted, ABI intact', () => {
     const renames = new Map<string, string>();
     const wgsl = emitModule(m, { plugins: obfuscate({ renames }) });
     expect(wgsl.trimEnd().split('\n')).toHaveLength(1);
-    expect(wgsl).not.toContain('MinVsOut'); // plain struct mangled…
+    expect(wgsl).toContain('struct MinVsOut'); // reflect() names an entry IO struct
     expect(wgsl).toContain('fn vs_min'); // …entry names intact
-    expect(renames.get('MinVsOut')).toMatch(/^[a-zA-Z]{1,2}$/);
+    expect(renames.has('MinVsOut')).toBe(false);
   });
 
   it('plugin composition is order-sensitive on the text stage and staged across stages', () => {

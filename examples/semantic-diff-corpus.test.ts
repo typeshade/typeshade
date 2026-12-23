@@ -20,7 +20,7 @@
 
 import { describe, it, expect } from 'bun:test';
 import { examples } from './index.js';
-import { isSemanticallyEqual, semanticDiff } from '../src/index.js';
+import { isSemanticallyEqual, reflect, semanticDiff } from '../src/index.js';
 import { mangleModule } from '../src/core/passes/mangle.js';
 import { inlineLinearAll } from '../src/core/passes/inline-linear.js';
 import { inline } from '../src/emit-prod.js';
@@ -55,6 +55,15 @@ describe('semanticDiff over the example corpus', () => {
     // to identity on a `raw` body — so the sweep above is only meaningful for the
     // examples it actually renamed. Most of the corpus declares helpers.
     expect(renamed).toBeGreaterThanOrEqual(Math.ceil(examples.length / 2));
+  });
+
+  it('mangling every example keeps its reflection (issue #3097)', () => {
+    const changed = examples.filter(
+      (ex) =>
+        JSON.stringify(reflect(mangleModule(ex.module).module)) !==
+        JSON.stringify(reflect(ex.module)),
+    );
+    expect(changed.map((ex) => ex.id)).toEqual([]);
   });
 
   it('declaring inline() explains the dev↔inlined diff on every example (X-GIS #1806)', () => {

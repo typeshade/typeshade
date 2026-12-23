@@ -1063,6 +1063,14 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 - **Three budgets of `scripts/bundle-budget.json` rise for the closing return after a loop** (`Change: none, Rule 12.6`, OD-18). The `for` case of the return analysis adds code to three bundles. Before on `main` at `cd49ca9a`, after (all under the ceilings of `scripts/bundle-ceiling.json`): `typeshade/runtime` `bytes` 187108, 187174 and split total 188893, 188982 (ceilings 188665 and 190230); `typeshade/emit` `bytes`, split initial and split total 129072, 129142 (ceiling 130835); `typeshade/fuse` `bytes` 127568, 127628 and split total 127881, 127975 (ceilings 129785 and 130250). `typeshade/runtime` split initial 54001, 54000. No ceiling changes.
 
+- **`obfuscate()` and `mangle()` keep the names of structs** (#3097, Rule 11.10). They renamed each struct that no binding
+  names directly, so `reflect()` of the shipped module gave `entries[].output` as `struct:a` where the development module
+  gives `struct:VsOut`, and `reflect().structs` listed short names. `reflect()` of the shipped module now equals `reflect()`
+  of the development module. The name of a struct that only helper functions use is therefore readable in the shipped text.
+  The shipped text of the example corpus grows by 1.1% (99,554 to 100,632 characters). A small shader with four helper
+  structs, written for the measurement, grows by 12.6%. A helper, a constant or a local that made the compiler respell a name of the host also keeps its name: beside
+  a function `uv`, an input `uv` is `uv_` in the text, and `emitted` is `uv_` in both reflections.
+
 - **A field that a derived type declares again without `readonly` is writable** (bug fix, Rule 12.4, OD-13). Before,
   `interface B { readonly r: f32 }` with `interface S extends B { r: f32 }` and a write to `t.r` was refused with `TS8005`,
   and so was the same shape with classes on `main`, where TypeScript takes both. Now the struct table drops the base's

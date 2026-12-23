@@ -229,7 +229,7 @@ host can write without a declaration of the module.
 
 - _Objects and OD-5._ JavaScript passes the caller's object, and a function that writes its parameter changes
   it. The compiler finds these writes in the body, and a host function has no body to read. The host's text
-  would also need the struct's emitted name, which `mangle()` changes. So an object is "not supported yet",
+  would also need the struct's emitted name, which the compiler can change. So an object is "not supported yet",
   and the sentence says to pass its fields. It is never passed as a silent copy.
 - _`f64`_ is a pair that the compiler chose, and the author cannot spell the bridge (Rules 2.2 and 2.3). The
   sentence names `f32(x)`.

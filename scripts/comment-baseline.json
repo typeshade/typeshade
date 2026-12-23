@@ -314,7 +314,7 @@
   "src/core/passes/lint/rules/uses-declared.ts": 27,
   "src/core/passes/local-places.ts": 73,
   "src/core/passes/mangle.test.ts": 35,
-  "src/core/passes/mangle.ts": 83,
+  "src/core/passes/mangle.ts": 79,
   "src/core/passes/match-lower.ts": 73,
   "src/core/passes/opt/algebraic.test.ts": 18,
   "src/core/passes/opt/algebraic.ts": 52,
