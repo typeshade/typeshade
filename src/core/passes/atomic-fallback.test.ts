@@ -156,7 +156,7 @@ describe('the fallback module (change 0194, item 6)', () => {
 
   it('is carried by the manifest beside the native form, with the schema unchanged', () => {
     const pack = packModule(compile(source('atomicStoreMax')).module);
-    expect(pack.schema).toBe(4);
+    expect(pack.schema).toBe(5);
     expect(pack.wgsl).toContain('enable atomic_vec2u_min_max;');
     const form = pack.atomicFallback!;
     if ('none' in form) throw new Error(form.none);

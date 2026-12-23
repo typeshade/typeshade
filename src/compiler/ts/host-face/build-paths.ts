@@ -12,3 +12,9 @@ export function formatBuildErrors(diagnostics: readonly TsCompilerDiagnostic[]):
     )
     .join('\n');
 }
+
+export function formatBuildNotes(diagnostics: readonly TsCompilerDiagnostic[]): string[] {
+  return diagnostics
+    .filter((d) => d.category === 'message')
+    .map((d) => `${d.fileName}:${d.line}:${d.character} note: ${d.message}`);
+}

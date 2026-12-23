@@ -541,3 +541,17 @@ describe('TS8023 of a binding names the two remedies (D8)', () => {
     expect(halves.editor).toEqual([]);
   });
 });
+
+describe('a host global in a layout file (change 0209, Rule 6.12)', () => {
+  it('takes no slot, so the bindings around it keep the places of the file alone', () => {
+    const layout = `${D}export declare const first: uniform<vec4>;
+export declare const u_gain: extern<f32>;
+export declare const second: uniform<vec4>;
+`;
+    const files = {
+      'a.shade.ts': fragment(from('second, u_gain'), '  return second * u_gain;'),
+      'layout.shade.ts': layout,
+    };
+    expect(taken(files)).toEqual({ second: '0:1' });
+  });
+});

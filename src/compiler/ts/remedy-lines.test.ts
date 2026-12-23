@@ -248,6 +248,21 @@ declare const acc: storage<Acc, "read">;
       program: write('declare let gain: uniform<f32>', 'let n = gain * 2.'),
     },
     {
+      what: 'declare let on a global of the host',
+      site: 'host-functions/global-signature.ts, the keyword arm',
+      program: write('declare let gain: extern<f32>', 'let n = gain * 2.'),
+    },
+    {
+      what: 'a bind group on a global of the host',
+      site: 'bindings.ts, the group arm of a global of the host',
+      program: write('declare const gain: group<1, extern<f32>>', 'let n = gain * 2.'),
+    },
+    {
+      what: 'a wrapper inside extern<T>',
+      site: 'host-functions/global-signature.ts, the wrapper arm',
+      program: write('declare const gain: extern<uniform<f32>>', 'let n = gain * 2.'),
+    },
+    {
       what: 'a call-form storage binding declared let',
       site: 'bindings.ts fromCall, the keyword arm',
       program: write('let xs = storage<array<f32>>()', 'xs[gid.x] = 1.'),
@@ -527,9 +542,9 @@ describe('every refusal that names a line is pinned above', () => {
     },
     {
       file: 'bindings.ts',
-      sites: 3,
-      lines: 3,
-      note: 'the keyword arm of the declare form, the atomic arm and the handle arm',
+      sites: 4,
+      lines: 4,
+      note: 'the keyword arm of the declare form, the atomic arm, the handle arm and the bind group on a global of the host (change 0209)',
     },
     {
       file: 'bindings/from-call.ts',
@@ -609,7 +624,30 @@ describe('every refusal that names a line is pinned above', () => {
       lines: 0,
       note: 'quotes a paired return-expression edit around a newline; it is no complete declaration to replace',
     },
-    { file: 'lower/function-signature.ts', sites: 1, lines: 0, note: 'a parameter type left open' },
+    {
+      file: 'lower/function-signature.ts',
+      sites: 1,
+      lines: 0,
+      note: 'a parameter type left open',
+    },
+    {
+      file: 'host-functions/needs-body.ts',
+      sites: 1,
+      lines: 0,
+      note: 'the `declare function f(…)` head with its parameters and result left open (change 0209)',
+    },
+    {
+      file: 'host-functions/global-signature.ts',
+      sites: 2,
+      lines: 2,
+      note: 'declare let on a global of the host and a wrapper inside extern<T> name the declare const line (change 0209)',
+    },
+    {
+      file: 'host-functions/host-signature.ts',
+      sites: 1,
+      lines: 0,
+      note: 'the `declare function f(…): T` shape with its parameters and result left open (change 0209)',
+    },
     { file: 'lower/function-signature/parameters.ts', sites: 3, lines: 0, note: 'shapes' },
     { file: 'lower/function-signature/stage.ts', sites: 1, lines: 0, note: 'an attribute edit' },
     {
@@ -716,6 +754,6 @@ export function f(): u32 {
   });
 
   it('pastes back every sentence that quotes a whole declaration', () => {
-    expect(expected.reduce((n, row) => n + row.lines, 0)).toBe(12);
+    expect(expected.reduce((n, row) => n + row.lines, 0)).toBe(15);
   });
 });

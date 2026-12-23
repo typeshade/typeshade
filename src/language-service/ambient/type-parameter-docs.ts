@@ -29,6 +29,7 @@ export const TYPE_PARAMETER_DOCS: Readonly<Record<string, readonly TsDocNamed[]>
   mat4x4: MATRIX_COMPONENT,
   mat4: MATRIX_COMPONENT,
   atomic: [{ name: 'T', text: 'The integer type: `u32` (the default), `i32` or `vec2u`.' }],
+  extern: [{ name: 'T', text: "The type of the value that the host's shader text declares." }],
   workgroup: [{ name: 'T', text: 'The type of the variable that the workgroup shares.' }],
   texture_2d: SAMPLED_TEXTURE,
   texture_2d_array: SAMPLED_TEXTURE,

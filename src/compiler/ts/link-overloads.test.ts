@@ -199,7 +199,8 @@ describe('an overloaded function is imported whole: the implementation is linked
     expect(compiled(files).eval('main_fract', [2])).toBe(2.5);
   });
 
-  const SENTENCE = 'Function "lum" needs a body (no ambient declarations).';
+  const SENTENCE =
+    'Function "lum" needs a body. If the host\'s shader text supplies it, write "declare function lum(…)".';
   const typeshadeOf = (list: readonly TypeshadeDiagnostic[]): string[] =>
     list.filter((d) => d.source === 'typeshade').map((d) => `${d.code} ${d.message}`);
   const NO_BODY: readonly (readonly [string, string])[] = [
@@ -208,7 +209,6 @@ describe('an overloaded function is imported whole: the implementation is linked
       'two signatures and no body',
       'export function lum(c: vec3): f32;\nexport function lum(c: vec3): f32;\n',
     ],
-    ['an ambient declaration', 'export declare function lum(c: vec3): f32;\n'],
   ];
   for (const [name, lum] of NO_BODY) {
     it(`an imported function with ${name} stays refused, in both halves`, () => {

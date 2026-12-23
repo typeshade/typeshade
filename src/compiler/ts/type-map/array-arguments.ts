@@ -5,6 +5,8 @@ import { refuseArrayLength, writtenLength } from '../array-limits/written-length
 import { TS_CODES } from '../codes.js';
 import { makeDiagnostic, type TsCompilerDiagnostic } from '../diagnostic.js';
 import { writtenName } from '../written-context.js';
+import { declaresHostGlobal } from '../host-functions/global-declaration.js';
+import { sizedByHost } from '../host-functions/refusals.js';
 
 export type SizeOverrides = ReadonlyMap<
   string,
@@ -27,6 +29,17 @@ export function arrayOfArguments(
     return elem === undefined ? undefined : arrayT(elem, n);
   }
   const sizeName = nNode.typeName.text;
+  if (declaresHostGlobal(sourceFile, sizeName)) {
+    diagnostics?.push(
+      makeDiagnostic(
+        sourceFile,
+        nNode,
+        sizedByHost(writtenName(nNode.typeName)),
+        TS_CODES.UNKNOWN_TYPE,
+      ),
+    );
+    return undefined;
+  }
   const size = sizeOverrides?.get(sizeName);
   if (
     size === undefined ||

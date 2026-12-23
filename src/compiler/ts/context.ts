@@ -1,5 +1,8 @@
 // Implements: Rule 6.2, the remedy a read-only resource names (docs/language-design.md; traced in reqs/).
 
+import { hostCalleeReady } from './host-functions/call.js';
+import { scopeKey, valueNamed } from './host-functions/scope-names.js';
+import { calleeNamed, isHostStub, withoutHostMark } from './host-functions/registry.js';
 import type {
   Declaration,
   Expression,
@@ -50,6 +53,8 @@ export type RestrictedFieldTable = ReadonlyMap<string, ReadonlyMap<string, Restr
 export { irNameOf, readOnlyPhrase, refusesWrite, writeRules } from './binding-model.js';
 export type { Binding, BindingKind, SuperCtor } from './binding-model.js';
 import type { Binding, SuperCtor } from './binding-model.js';
+import { cloneIr } from './context/clone-ir.js';
+export { cloneIr } from './context/clone-ir.js';
 
 export type {
   ArgumentLifter,
@@ -96,16 +101,6 @@ export function fileFunctionsOf(callees: Map<string, FuncDecl>): FileFunctions {
 export const refusedDeclarationsOf = (callees: Map<string, FuncDecl>): Set<string> =>
   fileFunctionsOf(callees).refused;
 export { refuseModuleName, refusedModuleNames } from './context/refused-module-names.js';
-
-export function cloneIr<T>(value: T): T {
-  if (Array.isArray(value)) return value.map((v) => cloneIr(v)) as T;
-  if (value === null || typeof value !== 'object') return value;
-  const [from, out] = [value as Record<string, unknown>, {} as Record<string, unknown>];
-  for (const k of Reflect.ownKeys(from) as string[]) {
-    out[k] = k === 'type' || k === 'span' || k === 'declRef' ? from[k] : cloneIr(from[k]);
-  }
-  return out as T;
-}
 
 export class LoweringScope extends MovedStatements {
   private readonly frames: Map<string, Binding>[] = [new Map()];
@@ -226,6 +221,7 @@ export class LoweringScope extends MovedStatements {
     sourceFile: SourceFile,
     diagnostics: TsCompilerDiagnostic[],
   ): boolean {
+    if (isHostStub(decl)) return hostCalleeReady(decl, at, sourceFile, diagnostics);
     return this.fns.ensure?.(decl, at, sourceFile, diagnostics) ?? true;
   }
 
@@ -663,7 +659,7 @@ export class LoweringScope extends MovedStatements {
 
   resolveFileCallee(name: string): FuncDecl | undefined {
     const declared = this.declaredName(name);
-    return declared === undefined ? undefined : this.callees.get(declared);
+    return declared === undefined ? undefined : calleeNamed(this.callees, declared);
   }
 
   resolveCallee(name: string): FuncDecl | undefined {
@@ -695,7 +691,7 @@ export class LoweringScope extends MovedStatements {
 
   define(binding: Binding, reserveModuleNames = false, fixedInputName = false): Binding {
     const top = this.frames[this.frames.length - 1]!;
-    if (top.has(binding.name)) {
+    if (top.has(scopeKey(binding))) {
       throw new Error(`Duplicate binding "${binding.name}" in current scope frame`);
     }
     const ir =
@@ -707,7 +703,7 @@ export class LoweringScope extends MovedStatements {
           );
     this.takeIrName(ir);
     const stored: Binding = ir === binding.name ? binding : { ...binding, irName: ir };
-    top.set(binding.name, stored);
+    top.set(scopeKey(binding), stored);
     this.bindIr(ir, stored);
     return stored;
   }
@@ -720,7 +716,7 @@ export class LoweringScope extends MovedStatements {
 
   protected namesModuleDecl(name: string): boolean {
     if (this.structs.has(name) || this.callees.has(name)) return true;
-    for (const fn of this.callees.values()) if (fn.name === name) return true;
+    for (const fn of this.callees.values()) if (withoutHostMark(fn.name) === name) return true;
     return false;
   }
 
@@ -730,7 +726,7 @@ export class LoweringScope extends MovedStatements {
       if (hit) return hit;
     }
     const declared = this.site === undefined ? name : declaredVariableAt(this.site, name);
-    return declared === undefined ? undefined : this.resolveModuleValue(declared);
+    return valueNamed(this.frames[0]!, this.site, name, declared);
   }
 
   resolveModuleValue(emitted: string): Binding | undefined {

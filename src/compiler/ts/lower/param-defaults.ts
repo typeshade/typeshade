@@ -2,6 +2,7 @@
 import type { Expression, Node, ParameterDeclaration } from 'typescript/ast';
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
+import { mapChildren } from '../../../core/ir/visit.js';
 import { absentOf, optionalInner, type StructLookup } from '../optional.js';
 
 type Slot =
@@ -74,7 +75,23 @@ export function paramDefault(stub: FuncDecl, i: number, structs: StructLookup): 
   const slot = DEFAULTS.get(stub)?.[i];
   if (slot === undefined) return undefined;
   if ('absent' in slot) return absentOf(slot.absent, optionalInner(slot.absent)!, structs);
-  return 'unsupported' in slot ? undefined : slot.expr;
+  return 'unsupported' in slot || slot.expr === undefined ? undefined : ownCopy(slot.expr);
+}
+
+// Why: a sequencing pass reads one Expr object as one evaluation, and each filled call evaluates its own.
+function ownCopy(e: Expr, copies = new Map<Expr, Expr>()): Expr {
+  let copy = copies.get(e);
+  if (copy === undefined) {
+    let changed = false;
+    const mapped = mapChildren(e, (c) => {
+      const next = ownCopy(c, copies);
+      changed ||= next !== c;
+      return next;
+    });
+    copy = changed || e.op === 'call' ? mapped : e;
+    copies.set(e, copy);
+  }
+  return copy;
 }
 
 export function isOptionalParam(stub: FuncDecl, i: number): boolean {
