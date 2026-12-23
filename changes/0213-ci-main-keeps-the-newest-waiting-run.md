@@ -23,7 +23,7 @@ downstream: []
 | Date and attribution          | Written 2026-12-23, UTC, by a coding agent for the orchestrating session.                                                                            |
 | Applicability / Effectivity   | Rule 13.4, `ci.yml`, `package-smoke.yml`, `downstream.yml` and the texts that restate the old behaviour. No `src/` code of the compiler. No release. |
 | Review baseline               | `origin/main` at `f3541ed4`.                                                                                                                         |
-| Review and revision authority | The pull request of this file, not yet assigned. Git records revisions. The orchestrating session shows the owner the rule text before the merge.    |
+| Review and revision authority | Pull request #3043. Git records revisions. The orchestrating session shows the owner the rule text before the merge.                                 |
 
 ## What changes
 
