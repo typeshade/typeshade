@@ -1,6 +1,7 @@
 import { zeroOf, type CpuValue } from '../cpu-runtime.js';
 import type { ModuleVarDecl } from '../ir/index.js';
-import { bindValue, drain, evalExpr } from './interp.js';
+import { drain, evalExpr } from './interp.js';
+import { bindValue } from './interp/bind-value.js';
 import type { StepCtx } from './interp.js';
 
 export function initialPrivates(

@@ -158,9 +158,19 @@ export function runPlan(
         for (let i = journal.length - 1; i >= 0; i--) journal[i]!.undo();
         inv.log = journal;
       }
-      // The scatter, in invocation index order.
+      const successor = new Map<object, object>();
+      const holderNow = <T extends object>(holder: T): T => {
+        const passed = new Set<object>();
+        let at: object = holder;
+        while (successor.has(at) && !passed.has(at)) {
+          passed.add(at);
+          at = successor.get(at)!;
+        }
+        return at as T;
+      };
       for (const inv of runnable) {
-        for (const entry of inv.log) entry.redo();
+        for (const entry of inv.log) entry.redo(holderNow);
+        for (const { replaced } of inv.log) if (replaced) successor.set(...replaced);
         inv.log = [];
       }
     },

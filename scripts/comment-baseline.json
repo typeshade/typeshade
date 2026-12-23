@@ -86,7 +86,7 @@
   "src/core/debug/file-name.test.ts": 16,
   "src/core/debug/file-name.ts": 44,
   "src/core/debug/phased.test.ts": 16,
-  "src/core/debug/phased.ts": 33,
+  "src/core/debug/phased.ts": 32,
   "src/core/debug/step-differential.test.ts": 21,
   "src/core/debug/step-multifile.test.ts": 29,
   "src/core/debug/step.test.ts": 92,
