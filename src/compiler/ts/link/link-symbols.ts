@@ -1,15 +1,22 @@
 import { SyntaxKind } from 'typescript/ast';
-import type { ExportSpecifier, Node, ShorthandPropertyAssignment } from 'typescript/ast';
-import { isExportDeclaration, isImportDeclaration } from 'typescript/ast/is';
+import type {
+  ExportSpecifier,
+  Identifier,
+  Node,
+  ShorthandPropertyAssignment,
+} from 'typescript/ast';
 import { escapeLeadingUnderscores } from 'typescript/ast/utils';
 import { SymbolFlags } from 'typescript/sync';
 import type { Symbol } from 'typescript/sync';
-import { identifiersIn } from './identifiers.js';
 import type { LinkProject } from './link-project.js';
+import { createLocalBinding } from './local-binding.js';
+import { namesToQuery } from './queried-names.js';
 import type { ProgramFile } from './types.js';
 
 export interface LinkSymbols {
   symbolAt(node: Node): Symbol | undefined;
+  prefetch(nodes: readonly Node[]): void;
+  isLocal(id: Identifier): boolean;
   shorthandValueOf(node: ShorthandPropertyAssignment): Symbol | undefined;
   exportTargetOf(specifier: ExportSpecifier): Symbol | undefined;
   exportsOf(module: Symbol): readonly Symbol[];
@@ -21,27 +28,19 @@ export interface LinkSymbols {
   valuesInScope(file: ProgramFile): ReadonlyMap<string, Symbol>;
 }
 
-function namesToQuery(files: readonly ProgramFile[]): Node[] {
-  const nodes: Node[] = [];
-  for (const file of files) {
-    for (const statement of file.sf.statements) {
-      nodes.push(...identifiersIn(statement));
-      if (isImportDeclaration(statement) || isExportDeclaration(statement)) {
-        if (statement.moduleSpecifier !== undefined) nodes.push(statement.moduleSpecifier);
-      }
-    }
-  }
-  return nodes;
-}
-
 export function createLinkSymbols(link: LinkProject): LinkSymbols {
   const { project } = link;
   const checker = project.checker;
-  const queried = namesToQuery(link.files);
+  const isLocal = createLocalBinding();
   const known = new Map<Node, Symbol | undefined>();
-  checker.getSymbolAtLocation(queried).forEach((symbol, index) => {
-    known.set(queried[index]!, symbol);
-  });
+  const prefetch = (nodes: readonly Node[]): void => {
+    const asked = nodes.filter((node) => !known.has(node));
+    if (asked.length === 0) return;
+    checker.getSymbolAtLocation(asked).forEach((symbol, index) => {
+      known.set(asked[index]!, symbol);
+    });
+  };
+  prefetch(namesToQuery(link.files, isLocal));
   const ownedPaths = new Set(link.virtualFiles.programNames);
   const declarations = new Map<Symbol, readonly Node[]>();
   const scopes = new Map<ProgramFile, ReadonlyMap<string, Symbol>>();
@@ -56,6 +55,8 @@ export function createLinkSymbols(link: LinkProject): LinkSymbols {
   };
 
   return {
+    prefetch,
+    isLocal,
     symbolAt(node) {
       if (!known.has(node)) known.set(node, checker.getSymbolAtLocation(node));
       return known.get(node);

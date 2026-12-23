@@ -85,6 +85,7 @@
     "src/api-subpaths.ts",
     "src/testing/coredef-witness.ts",
     "src/compiler/ts/program/api-child-processes.ts",
+    "src/compiler/ts/link/differential-link.fixture.ts",
     "src/compiler/ts/program/process-exit.fixture.ts",
     "src/testing/ambient-form-map.ts",
     "src/testing/ambient-function-docs.ts",

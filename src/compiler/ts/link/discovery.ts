@@ -9,6 +9,7 @@ import {
 } from 'typescript/ast/is';
 import { TS_CODES } from '../codes.js';
 import { makeDiagnostic } from '../diagnostic.js';
+import { directiveStatementOf } from '../directive-statement.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { parseSourceFile } from '../program/source-file.js';
 import {
@@ -20,7 +21,6 @@ import {
 } from '../specifier.js';
 import type { ReadDocument } from '../specifier.js';
 import { shownPath } from './generated-names.js';
-import { beginsWithDirective } from './module-syntax.js';
 import { plainLibraryOf, writtenTarget } from './plain/library.js';
 import type { PlainLibrary } from './plain/library.js';
 import { defaultImportSentence, refusalSentence } from './refusal-sentences.js';
@@ -86,13 +86,15 @@ export function discoverFiles(roots: readonly LinkRoot[], hooks: ImportHooks): D
     });
   };
 
-  const parse = (
+  const parse = (fileName: string, text: string): SourceFile =>
+    parseSourceFile(fileName, text, ScriptKind.TS);
+
+  const add = (
     fileName: string,
-    text: string,
+    sf: SourceFile,
     root: boolean,
     pkg: string | undefined = undefined,
   ): DiscoveredFile => {
-    const sf: SourceFile = parseSourceFile(fileName, text, ScriptKind.TS);
     const file: DiscoveredFile = { name: fileName, sf, root, pkg, imports: [] };
     files.set(fileName, file);
     order.push(file);
@@ -157,11 +159,12 @@ export function discoverFiles(roots: readonly LinkRoot[], hooks: ImportHooks): D
         `Cannot find the shader module "${specifier}" (looked for "${viaPackage ? shownPath(target) : target}").`,
       );
     }
-    if (!beginsWithDirective(target, text)) {
+    const sf = parse(target, text);
+    if (directiveStatementOf(sf) === undefined) {
       notShader.add(target);
       return asPlain(target);
     }
-    const file = parse(target, text, false, pkg?.name);
+    const file = add(target, sf, false, pkg?.name);
     if (key !== undefined) byPackageKey.set(key, file);
     resolved.push({ from: from.name, specifier, target });
     visit(file);
@@ -215,7 +218,7 @@ export function discoverFiles(roots: readonly LinkRoot[], hooks: ImportHooks): D
 
   for (const root of roots) {
     const fileName = normalizeSourcePath(root.fileName);
-    if (!files.has(fileName)) parse(fileName, root.text, true);
+    if (!files.has(fileName)) add(fileName, parse(fileName, root.text), true);
   }
   for (const file of [...order]) if (file.root) visit(file);
   return { order, resolved, refused, plain, library, diagnostics };
