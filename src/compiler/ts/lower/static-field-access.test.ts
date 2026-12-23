@@ -255,3 +255,45 @@ describe('a member that nothing declares is no other declaration of its emitted 
     );
   });
 });
+
+describe('a name of a namespace that reads a class or a function, beside a module value of its emitted name', () => {
+  const A = 'class A { static K: f32 = 7.; v: f32 = 0.; }';
+  const inside = (body: string): string => `namespace N { ${A} ${body} }`;
+
+  it('reads and writes the static, not a component of the value', () => {
+    const read = inside('export function f(): f32 { return A.K; }');
+    agrees(`${read}\nconst N_A = 3.;\n${h('return N.f() + N_A;')}`, 10);
+    agrees(`${read}\nlet N_A = 3.;\n${h('N_A += 1.; return N.f() + N_A;')}`, 11);
+    const write = inside('export function f(): f32 { A.K = 9.; return A.K; }');
+    agrees(`${write}\nlet N_A = 3.;\n${h('N_A += 1.; return N.f() + N_A;')}`, 13);
+  });
+
+  it('keeps a vector whose component has the name of the static', () => {
+    for (const [declared, body, value, want] of [
+      ['const N_A = vec3(1., 2., 3.);', 'return A.x;', 'N_A.y', 207],
+      ['let N_A = vec3(1., 2., 3.);', 'A.x = 9.; return A.x;', 'N_A.x', 109],
+    ] as const) {
+      const { result } = bothTake(
+        program(
+          'namespace N { class A { static x: f32 = 7.; v: f32 = 0.; } ' +
+            `export function f(): f32 { ${body} } }\n${declared}\n` +
+            h(`${declared.startsWith('let') ? 'N_A.y = 2.; ' : ''}return N.f() + ${value} * 100.;`),
+        ),
+        { allowedWarnings: [NO_LIBRARY_WARNING] },
+      );
+      expect(result.eval('h', [5])).toBe(want);
+    }
+  });
+
+  it('reads an inherited static, and holds a function', () => {
+    agrees(
+      `${inside('class B extends A {} export function f(): f32 { return B.K; }')}\nconst N_B = 3.;\n${h('return N.f() + N_B;')}`,
+      10,
+    );
+    agrees(
+      'namespace N { function g(y: f32): f32 { return y; } export function f(x: f32): f32 { ' +
+        `const q: (y: f32) => f32 = g; return q(x); } }\nconst N_g = 1.;\n${h('return N.f(x) + N_g;')}`,
+      6,
+    );
+  });
+});

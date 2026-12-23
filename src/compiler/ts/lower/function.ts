@@ -71,6 +71,7 @@ import {
 } from '../namespaces.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import { refusalWithin } from '../semantic.js';
+import { markRefused } from '../semantic/refused-nodes.js';
 import { isAsyncOrGenerator } from '../semantic/async-generator.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { spanOf } from '../span.js';
@@ -144,6 +145,7 @@ import {
   handedTargets,
   liftCaptures,
   propagateCaptureRefs,
+  thisInside,
   type Around,
   type CaptureBinding,
   type Lifted,
@@ -344,6 +346,9 @@ export function lowerSourceFunctions(
         const text = sharedNameSentence(fn.stub.name, fn.localName);
         pushDiag(said, sourceFile, fn.decl, text, TS_CODES.DUPLICATE_SYMBOL);
         if ([fn.takesFunctions, fns.fnParams.get(fn.stub.name)].every((at) => !at?.size)) continue;
+        const first = generics.get(fn.stub.name)?.node ?? localTemplates.get(fn.stub.name)?.fn.decl;
+        const other = first ?? ready.find((r) => r.stub.name === fn.stub.name)?.node;
+        if (other !== undefined) markRefused(sourceFile, other);
         for (const table of [callees, fns.generics]) table.delete(fn.stub.name);
         refused.add(fn.stub.name);
         continue;
@@ -352,10 +357,7 @@ export function lowerSourceFunctions(
         bindLocal(alias, fn);
         fns.generics.add(fn.stub.name);
         fns.fnParams.set(fn.stub.name, fn.takesFunctions);
-        const selfHere =
-          self === undefined
-            ? undefined
-            : { ...self, bindsThis: self.bindsThis && isArrowFunction(fn.node) };
+        const selfHere = thisInside(self, fn.node);
         const handed = handedParameters(around);
         localTemplates.set(fn.stub.name, { fn, self: selfHere, handed, declared: currentPlace() });
         continue;
@@ -366,10 +368,7 @@ export function lowerSourceFunctions(
     }
     aliasesOf.set(ownerName, alias);
     for (const fn of kept) {
-      const selfHere =
-        self === undefined
-          ? undefined
-          : { ...self, bindsThis: self.bindsThis && isArrowFunction(fn.node) };
+      const selfHere = thisInside(self, fn.node);
       handedIn.set(fn.stub, handedParameters(around));
       into.push({ fn, around, self: selfHere, ...(said !== diagnostics ? { said } : {}) });
       if (fn.node.body !== undefined) {

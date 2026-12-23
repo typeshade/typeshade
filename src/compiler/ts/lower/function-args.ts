@@ -44,6 +44,7 @@ import type { FunctionShape } from './function-types.js';
 import { isMadeFunction, type FunctionArgument } from '../function-values/made-function.js';
 import { writtenArgumentsOf } from '../syntax/written-arguments.js';
 import { declaresParamDefault } from './param-defaults.js';
+import { namedCallee } from './local-functions/named-callee.js';
 
 function push(
   diagnostics: TsCompilerDiagnostic[],
@@ -147,8 +148,7 @@ export function functionArgument(
   }
   if (isIdentifier(x)) {
     const decl =
-      scope.resolveCallee(x.text) ??
-      genericInstanceFor(x, shape.params, sourceFile, scope, diagnostics);
+      namedCallee(x, scope) ?? genericInstanceFor(x, shape.params, sourceFile, scope, diagnostics);
     if (decl !== undefined) {
       if (isValueConstructor(x.text) && !namesLocalFunction(x)) {
         push(

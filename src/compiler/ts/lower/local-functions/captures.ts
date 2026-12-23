@@ -1,5 +1,6 @@
 import type { Node, ParameterDeclaration, SourceFile } from 'typescript/ast';
 import {
+  isArrowFunction,
   isFunctionLike,
   isIdentifier,
   isObjectLiteralElement,
@@ -63,6 +64,9 @@ function hasObjectBetween(from: Node, around: Node): boolean {
   }
   return false;
 }
+
+export const thisInside = (self: LiftedThis | undefined, fn: Node): LiftedThis | undefined =>
+  self === undefined ? undefined : { ...self, bindsThis: self.bindsThis && isArrowFunction(fn) };
 
 export type Around = ReadonlyMap<Node, FuncDecl>;
 

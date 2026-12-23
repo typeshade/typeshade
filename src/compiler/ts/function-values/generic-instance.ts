@@ -6,6 +6,7 @@ import type { ShaderType } from '../../../core/ir/types.js';
 import type { LoweringScope } from '../context.js';
 import { emittedMemberAt } from '../file-function.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
+import { namesAVariable } from '../lower/local-functions/named-callee.js';
 
 export function genericInstanceFor(
   name: Identifier | PropertyAccessExpression,
@@ -14,6 +15,7 @@ export function genericInstanceFor(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): FuncDecl | undefined {
+  if (isIdentifier(name) && namesAVariable(name, scope)) return undefined;
   const generic = isIdentifier(name) ? scope.genericName(name.text) : emittedMemberAt(name);
   if (generic === undefined || scope.functionParamsOf(generic)?.size) return undefined;
   return scope.instantiateGeneric(generic, name, params, sourceFile, diagnostics);

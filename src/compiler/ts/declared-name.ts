@@ -13,6 +13,7 @@ import type {
   Statement,
 } from 'typescript/ast';
 import {
+  isBindingElement,
   isClassDeclaration,
   isEnumDeclaration,
   isFunctionDeclaration,
@@ -22,6 +23,7 @@ import {
   isModuleDeclaration,
   isSourceFile,
   isTypeAliasDeclaration,
+  isVariableDeclaration,
   isVariableStatement,
 } from 'typescript/ast/is';
 type Block = SourceFile | ModuleBlock | ModuleDeclaration;
@@ -180,10 +182,22 @@ export function emittedNameOf(decl: Node, name: string): string {
   return parts.join('_');
 }
 
-export function declaredNameAt(site: Node, name: string): string | undefined {
+function declarationAt(site: Node, name: string): Node | undefined {
   for (let at: Node | undefined = site; at !== undefined; at = at.parent) {
     const found = valueDeclaredIn(at, name);
-    if (found !== undefined) return emittedNameOf(found, name);
+    if (found !== undefined) return found;
   }
   return undefined;
+}
+
+export function declaredNameAt(site: Node, name: string): string | undefined {
+  const found = declarationAt(site, name);
+  return found === undefined ? undefined : emittedNameOf(found, name);
+}
+
+export function declaredVariableAt(site: Node, name: string): string | undefined {
+  const found = declarationAt(site, name);
+  return found !== undefined && (isVariableDeclaration(found) || isBindingElement(found))
+    ? emittedNameOf(found, name)
+    : undefined;
 }

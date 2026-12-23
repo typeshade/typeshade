@@ -170,6 +170,28 @@ describe('the name the compiler gives a local function is one that nothing else 
     );
   });
 
+  it('says nothing more of a variable that holds a call of one of the two, where one takes a function', () => {
+    const takes = '(g: (p: f32) => f32, y: f32): f32';
+    for (const [top, first, second] of [
+      [
+        `namespace N { export const f = (y: f32): f32 => y; }\nfunction N_f${takes} { return g(y); }`,
+        'N_f((e) => e * 2., 1.)',
+        'N.f(1.)',
+      ],
+      [
+        `namespace N { export const f = ${takes} => g(y); }\n${plus1000('N_f')}`,
+        'N.f((e) => e * 2., 1.)',
+        'N_f(1.)',
+      ],
+    ] as const) {
+      bothRefuse(
+        program(`let q = ${first};\nq += ${second};\nreturn q;`, top),
+        'TS8023',
+        '"N_f" is both a function of this module and the emitted name of the local "f"; rename one of them.',
+      );
+    }
+  });
+
   it('gives no author the generated name to call', () => {
     bothRefuse(
       program(`${G}return g(x) + h_g(x);`),

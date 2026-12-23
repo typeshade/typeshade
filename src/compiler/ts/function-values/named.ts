@@ -14,6 +14,7 @@ import { isElastic } from '../lower/omitted-arguments.js';
 import { misfitParameters } from '../lower/function-types.js';
 import { declaresParamDefault } from '../lower/param-defaults.js';
 import { functionValueEligible, lowerFunctionValue } from './value.js';
+import { namedCallee } from '../lower/local-functions/named-callee.js';
 
 function fitsSignature(
   own: FuncDecl['params'],
@@ -40,7 +41,7 @@ function calleeNamed(
   node: Identifier | PropertyAccessExpression,
   scope: LoweringScope,
 ): FuncDecl | undefined {
-  if (isIdentifier(node)) return scope.resolveCallee(node.text);
+  if (isIdentifier(node)) return namedCallee(node, scope);
   const emitted = emittedMemberAt(node);
   return emitted === undefined ? undefined : emittedCallee(scope, emitted);
 }
