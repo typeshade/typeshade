@@ -30,6 +30,7 @@ import {
 import { checkedRequest } from './grad-reverse/checked-request.js';
 import { authored } from './grad-reverse/authored-adjoint.js';
 import { headerTrips } from './grad-reverse/header-trips.js';
+import { testsApart } from './grad-reverse/tests-apart.js';
 import { unb } from './grad-reverse/summed-adjoint.js';
 import { dropDone, rootsWrittenIn, type Node } from './grad-reverse/nodes.js';
 import { words } from './grad-reverse/tape-words.js';
@@ -421,15 +422,6 @@ class Reverse {
     return vref(local, expr.type);
   }
 
-  private refuseStoringTest(test: Expr): void {
-    this.refuseByReference(test, false);
-    const [callee] = this.storesOf(test).calls;
-    if (callee !== undefined)
-      throw refuse(
-        `"${this.f.name}" calls "${callee}", which writes a variable, in a test; store the result of the call in a variable before the test, and again at the end of the body of a loop`,
-      );
-  }
-
   private block(body: readonly Stmt[]): { nodes: Node[]; exits: Set<string> } {
     const nodes: Node[] = [];
     const exits = new Set<string>();
@@ -464,6 +456,12 @@ class Reverse {
   private stmt(s: Stmt): { nodes: Node[]; exits: Set<string>; ends?: boolean } {
     const none = new Set<string>();
     const inLoop = this.loops.length > 0;
+    const apart = testsApart(
+      s,
+      (test) => this.storesOf(this.rename(test)).calls.length > 0,
+      () => this.fresh('test'),
+    );
+    if (apart !== undefined) return this.scoped(apart);
     switch (s.s) {
       case 'let': {
         const expr = this.rename(s.expr);
@@ -499,7 +497,6 @@ class Reverse {
         const exits = new Set<string>();
         const arms = s.arms.map((a) => {
           const cond = this.rename(a.cond);
-          this.refuseStoringTest(cond);
           const b = this.scoped(a.body);
           for (const x of b.exits) exits.add(x);
           return { cond, body: b.nodes };
@@ -516,9 +513,7 @@ class Reverse {
         };
       }
       case 'switch': {
-        const before: Node[] = [];
-        const scrut = this.apart(this.rename(s.scrut), before);
-        this.refuseStoringTest(scrut);
+        const scrut = this.rename(s.scrut);
         const exits = new Set<string>();
         const clause = (body: readonly Stmt[]): Node[] => {
           const last = body.length > 0 && body[body.length - 1]!.s === 'break';
@@ -535,7 +530,6 @@ class Reverse {
         const defaultBody = s.defaultBody !== undefined ? clause(s.defaultBody) : undefined;
         return {
           nodes: [
-            ...before,
             {
               k: 'switch',
               scrut,
@@ -602,7 +596,6 @@ class Reverse {
     nodes: Node[];
     exits: Set<string>;
   } {
-    const before = new Set(this.locals.keys());
     this.scopes.push(new Map());
     const init = this.stmt(s.init);
     const loop = {
@@ -613,7 +606,6 @@ class Reverse {
     };
     this.loops.push(loop);
     const cond0 = this.rename(s.cond);
-    this.refuseStoringTest(cond0);
     const declared = new Set(this.locals.keys());
     const body = this.scoped(s.body);
     const update = this.stmt(s.update);
@@ -639,11 +631,9 @@ class Reverse {
     }
     const returns = body.exits.has(this.doneName);
     if (returns) stops.push(this.doneName);
-    const outlives = (n: string): boolean => before.has(n) || this.ofModule.has(n);
-    const guarded = stops.length > 0 && [...rootsWrittenIn(update.nodes)].some(outlives);
     iteration.push(
       ...body.nodes,
-      ...(guarded
+      ...(stops.length > 0
         ? [{ k: 'if', arms: [{ cond: this.notAny(stops), body: update.nodes }] } as const]
         : update.nodes),
     );

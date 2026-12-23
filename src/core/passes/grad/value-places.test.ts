@@ -30,6 +30,8 @@ function tick(): f32 { g = g + 1.; return g; }
 function ticked(v: f32): f32 { const t = tick(); return t * v; }
 function counted(v: f32): f32 { g = g + 1.; return g * v; }
 function draw(q: R): f32 { q.a = q.a + 1.; return q.a; }
+function more(): bool { g = g + 1.; return g < 5.; }
+function grown(q: R): bool { q.a = q.a + 1.; return q.a < 5.; }
 function grow(q: R): void { q.a = q.a * 1.1; }
 function drawn(q: R, v: f32): f32 { const t = draw(q); return t * v * q.a; }
 `;
@@ -56,6 +58,24 @@ function refusal(m: ModuleDecl, options: GradOptions): string {
   }
   return 'taken';
 }
+
+const i32Counter = (body: string): boolean => !body.includes('w = w * 1.5');
+
+const replacedTest = (m: ModuleDecl, test: FuncDecl): ModuleDecl => ({
+  ...m,
+  funcs: m.funcs.map((f) =>
+    f.name === 'f'
+      ? {
+          ...f,
+          body: f.body.map((s) =>
+            s.s === 'for'
+              ? { ...s, cond: { op: 'call', type: test.ret, fn: test.name, args: [] } }
+              : s,
+          ),
+        }
+      : f,
+  ),
+});
 
 const refused = (sentence: string, instead: string): string =>
   'typeshade [SD0118]: grad cannot differentiate this function — ' +
@@ -326,6 +346,35 @@ describe('grad reverse: the update of a loop does not run after the loop is left
   });
 });
 
+describe('grad reverse: an update that has no derivative where the loop is left', () => {
+  it.each<[string, string, number]>([
+    [
+      'by a break',
+      'let y = x; for (let t = x; t < 9.; t = sqrt(t)) { t = t - 1.; if (t < 0.) { break; } y = y * (t + 1.); } return y;',
+      2.6,
+    ],
+    [
+      'by a return',
+      'let y = x; for (let t = x; t < 9.; t = sqrt(t)) { t = t - 1.; if (t < 0.) { return y; } y = y * (t + 1.); } return y;',
+      2.6,
+    ],
+    [
+      'by a break before any write',
+      'let y = x; for (let t = x * 3.; t < 100.; t = sqrt(t - 1.)) { if (t <= 1.) { break; } y = y * t; } return y;',
+      17.7487,
+    ],
+    [
+      'by a test that writes',
+      'let y = x; for (let t = x * 3.; tick() < 4.; t = sqrt(t - 1.)) { y = y * t; } return y * g;',
+      70.9949,
+    ],
+  ])('%s', (_, body, want) => {
+    const m = moduleOf(body);
+    for (const make of [compileModule, compileModuleJs])
+      expect(derivativeAt(m, 'reverse', 1.3, make)).toBeCloseTo(want, 3);
+  });
+});
+
 describe('grad: a helper that writes memory the derivative cannot put back', () => {
   const BUFFER = `declare const buf: storage<array<f32>, "read_write">;
 function up(v: f32): f32 { buf[0] = buf[0] + 1.; return v * 2.; }
@@ -519,10 +568,59 @@ describe('grad: a call that writes, where only a module of the builder has it', 
 });
 
 describe('grad reverse: calls that write, beside a test and an adjoint of the author', () => {
-  it('a test of a loop that writes runs once for each turn, as the front end puts it in the body', () => {
-    const m = moduleOf('let y = x; while (tick() < 5.) { y = y * x; } return y;');
-    expect(derivativeAt(m, 'forward', 1.3)).toBeCloseTo(difference(m, 1.3), 4);
-    expect(derivativeAt(m, 'reverse', 1.3)).toBeCloseTo(difference(m, 1.3), 4);
+  it.each<[string, string]>([
+    ['an if', 'let y = x; if (more()) { y = y * x * g; } else { y = 1.; } return y * g;'],
+    [
+      'an else if',
+      'let y = x; if (x > 5.) { y = 1.; } else if (more()) { y = y * x * g; } else if (more()) { y = 2.; } return y * g;',
+    ],
+    [
+      'an else if that does not run',
+      'let y = x; if (x > 1.) { y = y * x; } else if (more()) { y = 1.; } return y * (g + 2.);',
+    ],
+    ['an if that returns', 'if (more()) { return x * x * g; } return x;'],
+    [
+      'an if in a loop',
+      'let y = x; for (let i = 0; i < 6; i++) { if (more()) { y = y * x; } } return y * g;',
+    ],
+    [
+      'an if of an object',
+      'const s: R = { a: 1., b: 0. }; let y = x; if (grown(s)) { y = y * x; } return y * s.a;',
+    ],
+    ['a while', 'let y = x; while (tick() < 5.) { y = y * x; } return y * g;'],
+    ['a while that is one call', 'let y = x; while (more()) { y = y * x; } return y * g;'],
+    [
+      'a while in an object',
+      'const s: R = { a: 1., b: 0. }; let y = x; while (grown(s)) { y = y * x; } return y * s.a;',
+    ],
+    [
+      'a while that goes on and breaks',
+      'let y = x; while (tick() < 9.) { if (g == 3.) { continue; } if (g > 6.) { break; } y = y * x; } return y * g;',
+    ],
+    [
+      'a while of more turns than slots',
+      'let y = x; while (tick() < 90.) { y = 0.9 * y + 0.1 * x * g; } return y;',
+    ],
+    [
+      'a for with an update of its own',
+      'let y = x; let w = 1.; for (let i = 0; tick() < 5.; w = w * 1.5) { i++; y = y * x; } return y * w * g;',
+    ],
+  ])('the test of %s may write', (_, body) => {
+    const m = moduleOf(body);
+    const want = difference(m, 1.3);
+    for (const mode of i32Counter(body) ? MODES : (['reverse'] as const))
+      for (const make of [compileModule, compileModuleJs])
+        expect(Math.abs(derivativeAt(m, mode, 1.3, make) / want - 1)).toBeLessThan(1e-4);
+  });
+
+  it('the test of a loop of the builder may be a call that writes', () => {
+    const m = moduleOf('let y = x; for (let i = 0; i < 9; i++) { y = y * x; } return y * g;');
+    const bare = replacedTest(
+      m,
+      m.funcs.find(({ name }) => name === 'more')!,
+    );
+    expect(difference(bare, 1.3)).toBeCloseTo(20 * 1.3 ** 3, 4);
+    expect(derivativeAt(bare, 'reverse', 1.3)).toBeCloseTo(20 * 1.3 ** 3, 4);
   });
 
   it('a module variable that the adjoint writes is put back', () => {
