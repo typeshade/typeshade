@@ -1,6 +1,7 @@
 // Implements: Rule 8.21
 import type { CpuValue } from '../cpu-runtime.js';
 import { shaderField } from '../host-key.js';
+import { setOwnField } from '../own-field.js';
 import { flatWidth, matrixFlat, writableList } from './layout.js';
 import type { Layout } from './layout-types.js';
 
@@ -34,7 +35,8 @@ export function toCpu(l: Layout, v: unknown, box: boolean): CpuValue {
     case 'o': {
       const o = v as Record<string, unknown>;
       const out: Record<string, CpuValue> = {};
-      for (const [name, , fl] of l.f) out[shaderField(name)] = toCpu(fl, o[name], false);
+      for (const [name, , fl] of l.f)
+        setOwnField(out, shaderField(name), toCpu(fl, o[name], false));
       return out as unknown as CpuValue;
     }
   }

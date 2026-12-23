@@ -1,5 +1,6 @@
 // Implements: Rule 8.21
 import { missingField } from '../host-key.js';
+import { holdsField } from '../own-field.js';
 import { fixedSize, readLane, readNumber } from './layout-reads.js';
 import type { LayoutNumber, Layout } from './layout-types.js';
 
@@ -132,7 +133,7 @@ function packField(
   o: Record<string, unknown>,
   path: string,
 ): void {
-  if (!(name in o)) throw new Misfit(path, missingField(name));
+  if (!holdsField(o, name)) throw new Misfit(path, missingField(name));
   pack(dv, at + off, fl, o[name], path);
 }
 

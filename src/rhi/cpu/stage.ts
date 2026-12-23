@@ -1,3 +1,4 @@
+import { setOwnField } from '../../core/own-field.js';
 import type { CpuCode, CpuEntry, CpuIo, CpuIoField, CpuProgram } from '../cpu-program.js';
 import type { RhiShaderModule } from '../rhi.js';
 import type { CpuModule } from './handles.js';
@@ -12,7 +13,7 @@ export interface Stage {
 export function argOf(io: CpuIo, value: (f: CpuIoField) => unknown): unknown {
   if (io.kind === 'field') return value(io.field);
   const out: Record<string, unknown> = {};
-  for (const f of io.fields) out[f.name] = value(f);
+  for (const f of io.fields) setOwnField(out, f.name, value(f));
   return out;
 }
 

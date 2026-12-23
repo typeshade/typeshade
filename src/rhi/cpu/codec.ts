@@ -1,4 +1,5 @@
 import type { PackLayout } from '../../core/manifest-types.js';
+import { setOwnField } from '../../core/own-field.js';
 
 function readNumber(dv: DataView, at: number, type: string, lo = 4): number {
   switch (type) {
@@ -57,7 +58,8 @@ export function decode(dv: DataView, at: number, layout: PackLayout, end: number
     }
     case 'struct': {
       const out: Record<string, unknown> = {};
-      for (const f of layout.fields) out[f.name] = decode(dv, at + f.offset, f.layout, end);
+      for (const f of layout.fields)
+        setOwnField(out, f.name, decode(dv, at + f.offset, f.layout, end));
       return out;
     }
   }

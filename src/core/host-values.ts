@@ -15,12 +15,12 @@
 // module with no class never calls.
 //
 // It is runtime code: a module the Vite plugin generates imports it through `typeshade/runtime`,
-// with the type of every parameter written into that module as a `HostType` literal. It imports
-// leaves only: `resource-probe.ts`, `host-key.ts` and `host-values/call-refusals.ts`.
+// with the type of every parameter written into that module as a `HostType` literal.
 
 import type { CpuValue } from './cpu-runtime.js';
 import { missingField, shaderField } from './host-key.js';
 import { arity } from './host-values/call-refusals.js';
+import { holdsField, setOwnField } from './own-field.js';
 import { resourceProbes } from './resource-probe.js';
 
 export { arity, notCallable } from './host-values/call-refusals.js';
@@ -189,7 +189,7 @@ function convertIn(t: HostType, v: unknown, path: string): CpuValue {
         );
       const out: CpuValue[] = [];
       for (const name of t.m) {
-        if (!(name in o)) throw new Misfit(`${path}.${name}`, 'the key is missing');
+        if (!holdsField(o, name)) throw new Misfit(`${path}.${name}`, 'the key is missing');
         out.push(convertIn(t.e, o[name], `${path}.${name}`));
       }
       return out as unknown as CpuValue;
@@ -200,8 +200,8 @@ function convertIn(t: HostType, v: unknown, path: string): CpuValue {
       const o = v as Record<string, unknown>;
       const out: Record<string, CpuValue> = {};
       for (const [key, ft] of t.f) {
-        if (!(key in o)) throw new Misfit(`${path}.${key}`, missingField(key));
-        out[shaderField(key)] = convertIn(ft, o[key], `${path}.${key}`);
+        if (!holdsField(o, key)) throw new Misfit(`${path}.${key}`, missingField(key));
+        setOwnField(out, shaderField(key), convertIn(ft, o[key], `${path}.${key}`));
       }
       return out as unknown as CpuValue;
     }
@@ -305,13 +305,13 @@ export function fromShader(t: HostType, v: CpuValue): unknown {
     case 'rec': {
       const xs = v as unknown as ArrayLike<CpuValue>;
       const out: Record<string, unknown> = {};
-      t.m.forEach((name, i) => (out[name] = fromShader(t.e, xs[i]!)));
+      t.m.forEach((name, i) => setOwnField(out, name, fromShader(t.e, xs[i]!)));
       return out;
     }
     case 'struct': {
       const o = v as unknown as Record<string, CpuValue>;
       const out: Record<string, unknown> = {};
-      for (const [key, ft] of t.f) out[key] = fromShader(ft, o[shaderField(key)]!);
+      for (const [key, ft] of t.f) setOwnField(out, key, fromShader(ft, o[shaderField(key)]!));
       return out;
     }
   }
@@ -323,8 +323,7 @@ export type HostClasses = ReadonlyMap<string, object>;
 
 /** {@link fromShader} in a module that exports a class (change 0109): a struct whose class
  *  `classes` names is an instance of that class, its fields its own properties and its
- *  constructor not run (D1), at every level. Apart from `fromShader`, so that what an
- *  application ships for a module with no class is what it was. */
+ *  constructor not run (D1), at every level. */
 export function fromShaderIn(t: HostType, v: CpuValue, classes: HostClasses): unknown {
   switch (t.k) {
     case 'arr':
@@ -332,7 +331,7 @@ export function fromShaderIn(t: HostType, v: CpuValue, classes: HostClasses): un
     case 'rec': {
       const xs = v as unknown as ArrayLike<CpuValue>;
       const out: Record<string, unknown> = {};
-      t.m.forEach((name, i) => (out[name] = fromShaderIn(t.e, xs[i]!, classes)));
+      t.m.forEach((name, i) => setOwnField(out, name, fromShaderIn(t.e, xs[i]!, classes)));
       return out;
     }
     case 'struct': {
@@ -353,7 +352,8 @@ function assignFields(target: object, t: HostType, v: CpuValue, classes: HostCla
   if (t.k !== 'struct') return;
   const o = v as unknown as Record<string, CpuValue>;
   const out = target as Record<string, unknown>;
-  for (const [key, ft] of t.f) out[key] = fromShaderIn(ft, o[shaderField(key)]!, classes);
+  for (const [key, ft] of t.f)
+    setOwnField(out, key, fromShaderIn(ft, o[shaderField(key)]!, classes));
 }
 
 /** The generated module's CPU tier, as a member call reads it: its functions, and the values a
