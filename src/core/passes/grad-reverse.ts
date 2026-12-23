@@ -1,11 +1,30 @@
 import type { Expr, FuncDecl, ModuleDecl, Stmt, StructDecl } from '../ir/nodes.js';
 import { type ShaderType, typeKey } from '../ir/types.js';
-import { isKnownIntrinsic } from '../intrinsics.js';
 import { mapExpr } from './opt/ir-transform.js';
 import { F32, bin, call, lit, neg, zero } from './grad/expr-constructors.js';
 import { containsBreak } from './grad/control-flow.js';
 import { refuse, shown } from './grad/refusal.js';
 import { RULES, collectNames, isDiffType, retarget, rootOf } from './grad/tangent-types.js';
+import {
+  BOOL,
+  I32,
+  assign,
+  carries,
+  eq,
+  forChildren,
+  ilit,
+  lvalue,
+  outer,
+  readNames,
+  sel,
+  transposed,
+  vref,
+} from './grad-reverse/expressions.js';
+import { dropDone, writtenRoots, type Node } from './grad-reverse/nodes.js';
+import { words } from './grad-reverse/tape-words.js';
+import { isUserCall } from './grad-reverse/user-call.js';
+import { collectWrittenParams } from './grad-reverse/written-params.js';
+import { writesOutside } from './grad-reverse/writes-outside.js';
 
 export interface ReverseResult {
   readonly module: ModuleDecl;
@@ -14,12 +33,6 @@ export interface ReverseResult {
   readonly tapeBytes: number;
 }
 
-const I32: ShaderType = { kind: 'scalar', scalar: 'i32' };
-const BOOL: ShaderType = { kind: 'scalar', scalar: 'bool' };
-const ilit = (value: number): Expr => ({ op: 'lit', type: I32, value });
-const vref = (name: string, type: ShaderType): Expr => ({ op: 'varref', type, name });
-const assign = (target: Expr, expr: Expr): Stmt => ({ s: 'assign', target, expr });
-const eq = (a: Expr, b: Expr): Expr => ({ op: 'compare', type: BOOL, cop: '==', a, b });
 const COMPONENTS: Readonly<Record<string, number>> = {
   x: 0,
   y: 1,
@@ -31,21 +44,7 @@ const COMPONENTS: Readonly<Record<string, number>> = {
   a: 3,
 };
 const XYZW = 'xyzw';
-const sel = (cond: Expr, ifTrue: Expr, ifFalse: Expr): Expr => ({
-  op: 'select',
-  type: ifTrue.type,
-  cond,
-  ifTrue,
-  ifFalse,
-});
-
 const isMat = (t: ShaderType): boolean => t.kind === 'mat';
-const isUserCall = (
-  funcs: ReadonlyMap<string, FuncDecl>,
-  e: Extract<Expr, { op: 'call' }>,
-): FuncDecl | undefined =>
-  e.declRef === undefined && isKnownIntrinsic(e.fn) ? undefined : funcs.get(e.fn);
-
 export function gradReverse(
   m: ModuleDecl,
   fn: string,
@@ -225,42 +224,6 @@ class ReverseContext {
     return r;
   }
 }
-
-type Node =
-  | {
-      readonly k: 'assign';
-      readonly target: Expr;
-      readonly expr: Expr;
-      readonly first: boolean;
-    }
-  | {
-      readonly k: 'if';
-      readonly arms: readonly { readonly cond: Expr; readonly body: readonly Node[] }[];
-      readonly elseBody?: readonly Node[];
-    }
-  | {
-      readonly k: 'switch';
-      readonly scrut: Expr;
-      readonly cases: readonly {
-        readonly values: readonly number[];
-        readonly body: readonly Node[];
-      }[];
-      readonly defaultBody?: readonly Node[];
-    }
-  | {
-      readonly k: 'call';
-      readonly expr: Expr;
-      readonly roots: readonly string[];
-      readonly inLoop: boolean;
-    }
-  | { readonly k: 'stmt'; readonly stmt: Stmt; readonly inLoop: boolean }
-  | {
-      readonly k: 'loop';
-      readonly cond: Expr;
-      readonly body: readonly Node[];
-      readonly state: readonly string[];
-      readonly trips?: Expr;
-    };
 
 interface LoopVars {
   readonly n: string;
@@ -1502,131 +1465,6 @@ class Reverse {
   }
 }
 
-function carries(t: ShaderType): boolean {
-  return isDiffType(t) || t.kind === 'struct' || t.kind === 'array';
-}
-
-function outer(u: Expr, v: Expr, M: ShaderType): Expr {
-  if (M.kind !== 'mat') throw refuse('an outer product needs a matrix type');
-  const col: ShaderType = { kind: 'vec', n: M.rows, elem: 'f32' };
-  return {
-    op: 'construct',
-    type: M,
-    args: Array.from({ length: M.cols }, (_, j) =>
-      bin('*', u, { op: 'index', type: F32, base: v, idx: ilit(j) }, col),
-    ),
-  };
-}
-
-function transposed(M: ShaderType): ShaderType {
-  if (M.kind !== 'mat') return M;
-  return { ...M, cols: M.rows, rows: M.cols };
-}
-
-function lvalue(e: Expr): Expr | undefined {
-  if (e.op === 'varref' || e.op === 'param') return e;
-  if (e.op === 'index' && e.base.type.kind === 'vec')
-    return lvalue(e.base) === undefined ? undefined : e;
-  // Why: the CPU oracle does not write through a matrix column, so a component of one
-  // (`m[j].x`) is no path and the column is accumulated whole.
-  if (
-    e.op === 'member' &&
-    e.base.type.kind === 'vec' &&
-    e.field.length === 1 &&
-    !(e.base.op === 'index' && e.base.base.type.kind === 'mat')
-  )
-    return lvalue(e.base) === undefined ? undefined : e;
-  return undefined;
-}
-
-function forChildren(e: Expr, f: (c: Expr) => void): void {
-  switch (e.op) {
-    case 'binop':
-    case 'compare':
-    case 'logical':
-      f(e.a);
-      f(e.b);
-      return;
-    case 'unop':
-      f(e.a);
-      return;
-    case 'call':
-    case 'construct':
-      e.args.forEach(f);
-      return;
-    case 'member':
-      f(e.base);
-      return;
-    case 'index':
-      f(e.base);
-      f(e.idx);
-      return;
-    case 'select':
-      f(e.cond);
-      f(e.ifTrue);
-      f(e.ifFalse);
-      return;
-    case 'matchExpr':
-      f(e.scrutinee);
-      e.cases.forEach(([, x]) => f(x));
-      f(e.default);
-      return;
-    default:
-      return;
-  }
-}
-
-function collectWrittenParams(
-  body: readonly Stmt[],
-  params: ReadonlySet<string>,
-  into: Set<string>,
-): void {
-  const shadowed = new Set<string>();
-  const walk = (b: readonly Stmt[]): void => {
-    for (const s of b) {
-      if (s.s === 'let' || s.s === 'var') shadowed.add(s.name);
-      else if (s.s === 'assign' || s.s === 'assignOp') {
-        let t: Expr = s.target;
-        while (t.op === 'member' || t.op === 'index') t = t.base;
-        if (t.op === 'param' && params.has(t.name)) into.add(t.name);
-      } else if (s.s === 'if') {
-        s.arms.forEach((a) => walk(a.body));
-        if (s.elseBody) walk(s.elseBody);
-      } else if (s.s === 'switch') {
-        s.cases.forEach((c) => walk(c.body));
-        if (s.defaultBody) walk(s.defaultBody);
-      } else if (s.s === 'for') {
-        walk([s.init, s.update, ...s.body]);
-      }
-    }
-  };
-  walk(body);
-  void shadowed;
-}
-
-function dropDone(nodes: readonly Node[], done: string): Node[] {
-  const out: Node[] = [];
-  for (const n of nodes) {
-    if (n.k === 'assign' && n.target.op === 'varref' && n.target.name === done) continue;
-    if (n.k === 'if')
-      out.push({
-        ...n,
-        arms: n.arms.map((a) => ({ cond: a.cond, body: dropDone(a.body, done) })),
-        ...(n.elseBody !== undefined ? { elseBody: dropDone(n.elseBody, done) } : {}),
-      });
-    else if (n.k === 'switch')
-      out.push({
-        ...n,
-        cases: n.cases.map((c) => ({ values: c.values, body: dropDone(c.body, done) })),
-        ...(n.defaultBody !== undefined ? { defaultBody: dropDone(n.defaultBody, done) } : {}),
-      });
-    else if (n.k === 'loop')
-      out.push({ ...n, body: dropDone(n.body, done), state: n.state.filter((x) => x !== done) });
-    else out.push(n);
-  }
-  return out;
-}
-
 const forLoop = (init: Stmt, cond: Expr, update: Stmt, body: Stmt[]): Stmt => ({
   s: 'for',
   init,
@@ -1634,120 +1472,3 @@ const forLoop = (init: Stmt, cond: Expr, update: Stmt, body: Stmt[]): Stmt => ({
   update,
   body,
 });
-
-function writtenRoots(nodes: readonly Node[], into: Set<string>): void {
-  for (const n of nodes) {
-    switch (n.k) {
-      case 'assign': {
-        const r = rootOf(n.target);
-        if (r !== undefined) into.add(r);
-        break;
-      }
-      case 'call':
-        for (const r of n.roots) into.add(r);
-        break;
-      case 'if':
-        for (const a of n.arms) writtenRoots(a.body, into);
-        if (n.elseBody) writtenRoots(n.elseBody, into);
-        break;
-      case 'switch':
-        for (const c of n.cases) writtenRoots(c.body, into);
-        if (n.defaultBody) writtenRoots(n.defaultBody, into);
-        break;
-      case 'loop':
-        writtenRoots(n.body, into);
-        break;
-      case 'stmt':
-        break;
-    }
-  }
-}
-
-function readNames(e: Expr, into: Set<string>): void {
-  if (e.op === 'varref' || e.op === 'param') into.add(e.name);
-  forChildren(e, (c) => readNames(c, into));
-}
-
-function writesOutside(
-  g: FuncDecl,
-  funcs: ReadonlyMap<string, FuncDecl>,
-  seen: Set<string>,
-): boolean {
-  if (seen.has(g.name)) return false;
-  seen.add(g.name);
-  const own = new Set(g.params.map((p) => p.name));
-  collectNames(g.body, own);
-  let found = false;
-  const expr = (e: Expr): void => {
-    if (found) return;
-    if (e.op === 'call') {
-      const h = isUserCall(funcs, e);
-      if (h !== undefined && writesOutside(h, funcs, seen)) found = true;
-      else if (
-        h === undefined &&
-        /^(atomic|texture(Store)|store|workgroupBarrier|storageBarrier)/.test(e.fn)
-      )
-        found = true;
-    }
-    forChildren(e, expr);
-  };
-  const walk = (b: readonly Stmt[]): void => {
-    for (const s of b) {
-      if (found) return;
-      switch (s.s) {
-        case 'assign':
-        case 'assignOp': {
-          const r = rootOf(s.target);
-          if (r === undefined || !own.has(r)) found = true;
-          expr(s.expr);
-          break;
-        }
-        case 'let':
-          expr(s.expr);
-          break;
-        case 'var':
-          if (s.init) expr(s.init);
-          break;
-        case 'call':
-        case 'return':
-          if (s.expr) expr(s.expr);
-          break;
-        case 'if':
-          s.arms.forEach((a) => {
-            expr(a.cond);
-            walk(a.body);
-          });
-          if (s.elseBody) walk(s.elseBody);
-          break;
-        case 'switch':
-          s.cases.forEach((c) => walk(c.body));
-          if (s.defaultBody) walk(s.defaultBody);
-          break;
-        case 'for':
-          walk([s.init, s.update, ...s.body]);
-          break;
-        default:
-          break;
-      }
-    }
-  };
-  walk(g.body);
-  return found;
-}
-
-function words(t: ShaderType, structs: ReadonlyMap<string, StructDecl>): number {
-  switch (t.kind) {
-    case 'scalar':
-      return 1;
-    case 'vec':
-      return t.n;
-    case 'mat':
-      return t.cols * t.rows;
-    case 'array':
-      return (t.size ?? 0) * words(t.elem, structs);
-    case 'struct':
-      return (structs.get(t.name)?.fields ?? []).reduce((a, f) => a + words(f.type, structs), 0);
-    default:
-      return 1;
-  }
-}
