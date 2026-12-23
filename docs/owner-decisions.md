@@ -363,6 +363,14 @@ and every person reads this file before any other document of this repository.
     the same way, so a host that passes an object with keys of its own takes them off first.
     `device.load(m, null)` is refused on the CPU tier, where it loaded before. The checks add 262
     gzip bytes to `typeshade/runtime` (118167 to 118429).
+  - 2026-12-23, #2542 (#1242). A `for` counter that `f32(...)` starts counts in `f32`, where it was
+    an `i32` with no word. A program that uses it as an `i32` (`xs[j]`, `hi(j)`, `j < ii`,
+    `j & 1`) is refused (`TS8003`) where it compiled before, and the loop of a kernel function over
+    it runs on the CPU with `TS8070`. An `f32` header of constants that never ends, or one of whole
+    numbers that `f32` runs another number of times than the numbers say, is refused (`TS8007`).
+  - 2026-12-23, #2609 (#2561). The same holds for a counter that `f64(...)` starts. The author
+    writes `xs[i32(f32(j))]`, or starts the counter with a whole number. A header that never ends
+    in doubles is refused (`TS8007`), also where the pair of `f32` of a GPU could end it.
 - Reviews (OD-16):
   - 2026-12-08. The list held five lines. The agent showed the five costs and three choices
     (keep, amend, withdraw), and it recommended to keep the entry. OD-16 lets the agent recommend

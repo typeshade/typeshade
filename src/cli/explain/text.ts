@@ -139,15 +139,33 @@ function functionLines(entry: EntryRecord, tables: readonly NamedTable[], home: 
   ];
 }
 
-function characterLines(tables: readonly NamedTable[]): readonly string[] {
-  return table(
-    [left(''), ...tables.map(([title]) => right(title))],
-    [['characters in the functions it reaches', ...tables.map(([, t]) => String(t.characters))]],
-  );
+function entryNumberLines(tables: readonly NamedTable[]): readonly string[] {
+  const row = (title: string, number: (t: TargetTable) => number | null): readonly string[] => [
+    title,
+    ...tables.map(([, t]) => shownCount(number(t))),
+  ];
+  const what = new Set(tables.flatMap(([, t]) => t.textureReads.includes));
+  const includes = [...what].map((reads) => {
+    const titles = tables.filter(([, t]) => t.textureReads.includes.includes(reads));
+    return `  the texture reads of ${titles.map(([title]) => title).join(' and ')} include ${reads}`;
+  });
+  return [
+    ...table(
+      [left(''), ...tables.map(([title]) => right(title))],
+      [
+        row('characters in the functions it reaches', (t) => t.characters),
+        row('texture reads in one run, at least', (t) => t.textureReads.atLeast),
+        row('texture reads in one run, at most', (t) => t.textureReads.atMost),
+      ],
+    ),
+    ...includes,
+  ];
 }
 
-function unknownLines(t: TargetTable, home: string): readonly string[] {
-  const reasons = [...t.loops, ...t.functions].flatMap((r) => r.unknown);
+function unknownLines(tables: readonly NamedTable[], home: string): readonly string[] {
+  const [, first] = tables[0]!;
+  const reads = tables.map(([, t]) => t.textureReads);
+  const reasons = [...first.loops, ...first.functions, ...reads].flatMap((r) => r.unknown);
   const lines = reasons.map((u) => `  unknown, line ${linesOf([u], home)}: ${u.reason}`);
   return [...new Set(lines)];
 }
@@ -170,11 +188,10 @@ function entryLines(entry: EntryRecord, home: string): readonly string[] {
   });
   const lines = [head, '', ...(notes.length === 0 ? [] : [...notes, ''])];
   if (tables.length === 0) return lines;
-  const [, first] = tables[0]!;
-  const unknown = unknownLines(first, home);
+  const unknown = unknownLines(tables, home);
   return [
     ...lines,
-    ...characterLines(tables),
+    ...entryNumberLines(tables),
     '',
     ...loopLines(tables, home),
     '',
