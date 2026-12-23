@@ -1,7 +1,16 @@
 import { NodeFlags } from 'typescript/ast';
-import type { Expression, Node, SyntaxKind, VariableDeclaration } from 'typescript/ast';
+import type {
+  Expression,
+  ModuleDeclaration,
+  Node,
+  SyntaxKind,
+  VariableDeclaration,
+} from 'typescript/ast';
 import {
   isBinaryExpression,
+  isClassDeclaration,
+  isEnumDeclaration,
+  isFunctionDeclaration,
   isIdentifier,
   isModuleDeclaration,
   isNumericLiteral,
@@ -10,15 +19,24 @@ import {
 } from 'typescript/ast/is';
 import { applied, fits, isIntegerType, type Integer } from '../../abstract-const/number-of.js';
 import { writtenTypeText } from '../../abstract-const/written-syntax.js';
-import { valueDeclaredIn } from '../../declared-name.js';
+import { namespaceBeside, valueDeclaredIn } from '../../declared-name.js';
+import { nodeRunTable } from '../../source-file/run-state.js';
 import { declarationOf } from '../closures.js';
 import { unparenthesized } from './form.js';
 
 function declarationNamed(e: Expression): Node | undefined {
   if (isIdentifier(e)) return declarationOf(e);
   if (!isPropertyAccessExpression(e)) return undefined;
-  const owner = declarationNamed(e.expression);
-  return owner && isModuleDeclaration(owner) ? valueDeclaredIn(owner, e.name.text) : undefined;
+  const owner = namespaceNamed(e.expression);
+  return owner && valueDeclaredIn(owner, e.name.text);
+}
+
+function namespaceNamed(e: Expression): ModuleDeclaration | undefined {
+  const d = declarationNamed(e);
+  if (d === undefined || isModuleDeclaration(d)) return d;
+  return isClassDeclaration(d) || isFunctionDeclaration(d) || isEnumDeclaration(d)
+    ? namespaceBeside(d)
+    : undefined;
 }
 
 function constantNamed(e: Expression): VariableDeclaration | undefined {
@@ -52,7 +70,7 @@ function read(e: Expression): Integer | undefined {
   return constant && held(constant);
 }
 
-const lengths = new WeakMap<Expression, Integer | null>();
+const lengths = nodeRunTable<Expression, Integer | null>();
 
 function evaluated(written: Expression): Integer | undefined {
   const e = unparenthesized(written);

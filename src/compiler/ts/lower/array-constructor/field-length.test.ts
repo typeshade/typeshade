@@ -67,6 +67,19 @@ export function f(i: u32): f32 { const s = new L.S(); return s.p[i] + f32(N); }
     expect(halves.hover('p = new')).toContain('array<f32, 5>');
   });
 
+  it.each(['class L { x: f32 = 0.; }', 'function L(): f32 { return 1.; }', 'enum L { q = 1 }'])(
+    'reads a namespace that merges with %s',
+    (merged) => {
+      const halves = bothTake(`"use typeshade";
+${merged}
+namespace L { export const a = 3; }
+class S { p = new Array(L.a).fill(0.); }
+export function f(i: u32): f32 { const s = new S(); return s.p[i]; }
+`);
+      expect(halves.hover('p = new')).toContain('array<f32, 3>');
+    },
+  );
+
   it('is computed once for each constant of a chain', () => {
     const links = Array.from({ length: 40 }, (_, i) => `const a${i + 1} = a${i} + a${i};`);
     const halves = bothTake(`"use typeshade";

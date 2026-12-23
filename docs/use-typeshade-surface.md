@@ -8742,11 +8742,12 @@ Each place takes these lengths:
 | an integer literal, `4` | yes | yes | yes |
 | a constant, `A` or `const U: u32 = 12` | yes | yes | no |
 | a constant of a namespace, `LIMITS.a` | yes | yes | no |
-| `+`, `-`, `*`, `/` and `%` over those, `U / 5` as a `u32` | yes | yes | no |
+| arithmetic or bit operators over those, `U / 5` as a `u32` | yes | yes | no |
 | any other constant expression, `Math.max(A, B)` or `u32(4)` | yes | no: write the type | no |
 
 The class field column holds for `new Array(N).fill(v)` and `new Float32Array(N)`; a field takes no
-`Array.from` yet. It reads a constant whose own value is one of the first four rows. A field also needs a whole number at each step, so `A / 8 * 2` needs a written
+`Array.from` yet. It reads a constant whose own value is one of the first four rows. Each step of a
+field's length is a whole number that its type holds without wrapping, so `A / 8 * 2` needs a written
 type there. A length that is 0 or fractional is refused in each place.
 
 | Written                        | Its value       | What it holds                                                 |
