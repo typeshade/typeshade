@@ -4,11 +4,11 @@ derived: false
 level: 76
 links:
 - RULE-0202: UwEi0lXWyAbRNI2qvYcH2vil7P29xOqLM8JtLYzeiOg=
-- RULE-0702: U_DQCOkMqfC4hVMeydNae8lOsMhNvfL4MCeStWSVOUs=
+- RULE-0702: sILV2hBc_WbxTfCfOfBwDl15mq5RJ1PUpOeXnkjsg9U=
 - RULE-0706: fQIv21s4aiFtUh1tichGvGbM1--te5IpAd4UUdcv7c4=
-- RULE-0709: ZIb7g2YgUp0mvmP1IsRK9hp-oA4du78cAzHyR3DP9uo=
-- RULE-0710: LHoJud7avz8KfEq0zkbOpwwrp7mqam7v6GxOf4COmWI=
-- RULE-0818: okFFttD9x0BifNhbl1Sxij1vzi1JEea_Myl6P5rBaKg=
+- RULE-0709: rJ5_nItXdDcp-gXihtPkJ_3dvNyR0QauyLEf1Dd0D2A=
+- RULE-0710: T9VkPHFIwJ7VMDaaPda0UmrpYUWbe-YFB5eD0dJ4Wr0=
+- RULE-0818: nqKm1Zi3bGNHF6QkyUAXrxSWdkq9Bmd4ZZ4VJkU6LyI=
 - RULE-0819: yA9-mTi8XVvbIiiVfwnnEIfDNapVt9ytOcg4r92BNtA=
 - RULE-0821: auDpcG43eAV9m56ldNLaW9i6Z4jpcXlptJfgtJ_dfO4=
 normative: true

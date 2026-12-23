@@ -216,6 +216,10 @@ export function callReadsAny(
   return false;
 }
 
+const isReadWrite = (b: ModuleDecl['bindings'][number]): boolean =>
+  b.access === 'read_write' ||
+  (b.type.kind === 'storage-texture' && b.type.access === 'read_write');
+
 export function fnWrites(m: ModuleDecl): FnWrites {
   const hit = memo.get(m);
   if (hit !== undefined) return hit;
@@ -269,7 +273,7 @@ export function fnWrites(m: ModuleDecl): FnWrites {
   ownWritesOf.set(writes, own);
   paramsOf.set(writes, new Map(m.funcs.map((f) => [f.name, f.params])));
   sharedOf.set(writes, [
-    ...m.bindings.filter((b) => b.access === 'read_write').map((b) => b.name),
+    ...m.bindings.filter(isReadWrite).map((b) => b.name),
     ...(m.vars ?? []).filter((v) => v.space === 'workgroup').map((v) => v.name),
   ]);
   return writes;
@@ -353,6 +357,9 @@ const synchronizes = (x: Expr & { op: 'call' }, writes: FnWrites): boolean =>
   (x.declRef === undefined && SYNC_INTRINSICS.has(x.fn)) ||
   writes.get(x.fn)?.has(SYNC_WRITE) === true;
 
+export const sharedBySync = (x: Expr & { op: 'call' }, writes: FnWrites): readonly string[] =>
+  synchronizes(x, writes) ? (sharedOf.get(writes) ?? []) : [];
+
 export function calleeWritesOf(s: Stmt, writes: FnWrites, out: Set<string>): void {
   eachStmtExpr(
     s,
@@ -361,7 +368,7 @@ export function calleeWritesOf(s: Stmt, writes: FnWrites, out: Set<string>): voi
         if (x.op !== 'call') return;
         for (const name of callWrites(x, writes)) if (name !== DISCARD_EFFECT) out.add(name);
         for (const name of namesPassedByReference(x, writes)) out.add(name);
-        if (synchronizes(x, writes)) for (const name of sharedOf.get(writes) ?? []) out.add(name);
+        for (const name of sharedBySync(x, writes)) out.add(name);
       });
     },
     () => {},

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'bun:test';
 import { compileModuleJs } from '../../../core/cpu-codegen.js';
 import { compileModule } from '../../../core/oracle.js';
-import { bothHalves, bothRefuse, bothTake } from '../../../testing/both-halves.js';
+import { bothHalves, bothTake } from '../../../testing/both-halves.js';
 
 const UNREAD = { allowedWarnings: ['n is written in step', 'gi is written in wi'] };
 
@@ -122,11 +122,18 @@ describe('the update of a for that calls a function that writes', () => {
     expect(glsl.split('step_(7.0)')).toHaveLength(2);
   });
 
-  it('refuses an optional call that the update cannot hold', () => {
-    bothRefuse(
-      program('for (let i = 0.; i < 3.; i += maybe() ?? 1.) { s += i; }'),
-      'TS8099',
-      `"maybe()" is read twice here, for its flag and its value, and runs once: take it in a const on a line of its own first, or, in a loop's condition, in a local the body assigns.`,
+  it('runs an optional call and its other value in order, at a continue too', () => {
+    gives('for (let i = 0.; i < 3.; i += maybe() ?? step(9.)) { s += i; }', [2, 22, 0]);
+    gives(
+      'for (let i = 0.; i < 5.; i += maybe() ?? 1.) { if (i > 1.) { continue; } s += 1.; }',
+      [1, 222, 0],
+    );
+  });
+
+  it('keeps the order of a condition that writes beside an update that writes', () => {
+    gives(
+      'for (let i = 0.; step(3.) + i < 7.; i += (i > 1. ? step(1.) : 2.)) { s += 1.; }',
+      [3, 331313, 0],
     );
   });
 

@@ -1,7 +1,7 @@
 import type { Stmt } from '../../../core/ir/nodes.js';
 import { cloneIr } from '../context.js';
 import { countingLoop, withStep } from './step-in-body.js';
-import { checkLoop } from './loop-condition.js';
+import { refuseHostInUpdate, testedInOrder } from './loop-condition.js';
 import { fresh } from './names.js';
 import { acts, pendingIn, pendingInAll } from './pending.js';
 import { runMoved } from './run-moved.js';
@@ -27,18 +27,16 @@ export function seqLoop(
   fn.runStatement(s.init, pre);
   const init = pre.pop()!;
   out.push(...pre);
-  checkLoop(s, fn);
-  const body = seqBody(s.body);
+  refuseHostInUpdate(s, fn);
+  const loop = testedInOrder(s, fn);
+  const body = seqBody(loop.body);
   const step = stepOf(s.update, fn);
   if (step.length === 1) {
-    out.push({ ...s, init, update: step[0]!, body });
+    out.push({ ...loop, init, update: step[0]!, body });
     return;
   }
   const again = (): Stmt[] => stepOf(s.update, fn);
-  const loop = countingLoop(
-    fresh(fn),
-    s.cond,
-    withStep(body, again, () => step),
-  );
-  out.push(init, s.span === undefined ? loop : { ...loop, span: s.span });
+  const stepped = withStep(body, again, () => step);
+  const counting = countingLoop(fresh(fn), loop.cond, stepped);
+  out.push(init, s.span === undefined ? counting : { ...counting, span: s.span });
 }

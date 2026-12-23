@@ -1,5 +1,5 @@
 import type { Expr, FuncDecl, ModuleDecl } from '../../ir/nodes.js';
-import { isKnownIntrinsic } from '../../intrinsics.js';
+import { isBuiltinCall } from '../../builtin-ids.js';
 import { moduleUsesF64 } from '../fp64-lower/usage.js';
 import { Contexts } from './double-flow/contexts.js';
 import { levelsOf, whole, type Flow } from './double-flow/flow.js';
@@ -41,7 +41,7 @@ class DoubleFlow implements Program {
   }
 
   calleeOf(e: Extract<Expr, { op: 'call' }>): FuncDecl | undefined {
-    return e.declRef === undefined && isKnownIntrinsic(e.fn) ? undefined : this.funcs.get(e.fn);
+    return isBuiltinCall(e) ? undefined : this.funcs.get(e.fn);
   }
 
   outcomeOf(f: FuncDecl, given: Names): Outcome | undefined {

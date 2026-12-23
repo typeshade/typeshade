@@ -10,6 +10,7 @@ import {
   isParenthesizedExpression,
   isPrefixUnaryExpression,
 } from 'typescript/ast/is';
+import { castOf } from '../../core/ir/cast-of.js';
 import type { Expr } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import { abstractLiteralOf, abstractTreeOf } from './abstract-const.js';
@@ -91,7 +92,7 @@ function binaryValue(expr: Folded, node: BinaryExpression): number | undefined {
   const operands = expr?.op === 'binop' ? expr : undefined;
   if (!OPERATORS.has(kind) || (operands === undefined && !isFolded(expr))) return undefined;
   const amount = operands?.b;
-  const converted = SHIFTS.has(kind) && amount?.op === 'call' && amount.fn === 'u32';
+  const converted = SHIFTS.has(kind) && amount?.op === 'call' && castOf(amount) === 'u32';
   const a = untypedIntegerOf(operands?.a, node.left);
   const b = untypedIntegerOf(converted ? amount.args[0] : amount, node.right);
   return a === undefined || b === undefined ? undefined : operatorValue(kind, a, b, false);

@@ -118,9 +118,10 @@ import {
   capturesOfReads,
   functionArgument,
 } from './function-args.js';
-import { fillMadeBody } from './function/made-body.js';
-import { fillMadeConstructor } from './function/made-constructor.js';
+import { fillMadeBody, stubOfMade } from './function/made-body.js';
+import { LiftedArguments } from './function/lifted-arguments.js';
 import { isMadeFunction, type MadeFunction } from '../function-values/made-function.js';
+import { fillMadeConstructor } from './function/made-constructor.js';
 import { argumentCaptures, refuseUnboundCapture } from './function/argument-captures.js';
 import { parseSignature } from './function-signature.js';
 import { collectHosts, hostTakes } from '../host-functions/collect.js';
@@ -181,7 +182,6 @@ import { withoutSignatures } from './function/body-less.js';
 import { arrayLengthParameters, typeArgumentsFor } from './function/type-arguments.js';
 import { settleLoops } from './settle-loops.js';
 import { InstanceSaid } from './function/instance-said.js';
-import { LiftedArguments } from './function/lifted-arguments.js';
 import { pushDiag } from './push-diag.js';
 import type { ClassFunction, Receiver } from './class-methods/model.js';
 import { copyOf, registerClassCopy } from './class-methods/model.js';
@@ -1421,9 +1421,7 @@ export function lowerSourceFunctions(
     diags: TsCompilerDiagnostic[],
   ): FuncDecl | undefined => {
     const name = freshName(`${owner.name}_${hint}`);
-    const params = made.parameters.map((p, i) => ({ name: p, type: shape.params[i]! }));
-    const stub: FuncDecl = { name, params, ret: shape.ret ?? voidT, body: [] };
-    (stub as { span?: unknown }).span = spanOf(sf, made.site);
+    const stub = stubOfMade(made, name, shape, sf);
     callees.set(name, stub);
     const keys = capturesOfReads(made.site, made.reads, scope);
     const held = argumentCaptures(keys, stub.params, owner.name, scope);
@@ -1581,7 +1579,7 @@ export function lowerSourceFunctions(
   settleLoops(funcs, sourceFile, diagnostics);
   const classStubs = new Set(classFns.map((cf) => cf.stub));
   sayInherited(inheritedSaid, declared.refusals, funcs, classStubs, diagnostics);
-  checkEntryStageUses(funcs, vars, bindings, structs, nodeByName, sourceFile, diagnostics);
+  checkEntryStageUses(funcs, vars, bindings, structs, nodeByName, sourceFile, diagnostics, consts);
   checkDefiniteAssignment(sourceFile, diagnostics);
   const shownAs = new Map([
     ...writtenAs,
