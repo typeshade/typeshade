@@ -3,7 +3,8 @@ import { describe, expect, it } from 'bun:test';
 import { compile } from '../../compiler/ts/compile.js';
 import { obfuscate } from '../../emit-prod.js';
 import { emitModule } from '../backends/wgsl.js';
-import { compilerStruct } from '../ir/compiler-structs.js';
+import { emitGlslModule } from '../backends/glsl.js';
+import { compilerStruct, isCompilerStruct } from '../ir/compiler-structs.js';
 import { arrayT, f32T, f64T, type ModuleDecl, type StructDecl } from '../ir/index.js';
 import { fp64Lower } from './fp64-lower.js';
 import { packModule } from '../../compiler/ts/pack.js';
@@ -112,6 +113,21 @@ export function fs(v: VsOut): vec4 { return vec4(f32((camera.view * camera.eye).
     const m = compiled(SOURCES['a struct that only a helper uses']!);
     const lowered = fp64Lower({ ...m, structs: [...m.structs, compilerStruct(list)] });
     expect(mangleModule(lowered).renames.has('box_list')).toBe(true);
+  });
+
+  it('renames the box of a captured list whose struct has a name that GLSL reserves', () => {
+    const m = compiled(`${VARYINGS}
+interface smooth { h: f32; }
+function counter(s: f32): () => f32 {
+  let n: array<smooth, 2> = [{ h: s }, { h: 1. }];
+  return () => { n[1].h += sin(s); return n[1].h; };
+}
+@fragment
+export function fs(v: VsOut): vec4 { const next = counter(v.t); next(); return vec4(next()); }`);
+    const box = m.structs.find((s) => isCompilerStruct(s))!.name;
+    const renames = new Map<string, string>();
+    emitGlslModule(m, 'fragment', { plugins: obfuscate({ renames }) });
+    expect(renames.has(box)).toBe(true);
   });
 
   it('renames the smaller result that the optimizer gives a specialized helper', () => {
