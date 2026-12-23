@@ -1,24 +1,6 @@
 import type { BindingDecl, StructDecl } from '../../ir/index.js';
-import { typeStructNames } from '../../ir/collect-refs.js';
+import { reachedStructs } from '../../ir/reached-structs.js';
 import { UnsupportedFeatureError } from '../../backend.js';
-
-function reachedStructs(
-  start: string,
-  structs: ReadonlyMap<string, StructDecl>,
-): ReadonlySet<string> {
-  const reached = new Set<string>([start]);
-  const work = [start];
-  while (work.length > 0) {
-    const nested = new Set<string>();
-    for (const f of structs.get(work.pop()!)?.fields ?? []) typeStructNames(f.type, nested);
-    for (const n of nested)
-      if (!reached.has(n)) {
-        reached.add(n);
-        work.push(n);
-      }
-  }
-  return reached;
-}
 
 export function assertHostBlockStructsAreNotShared(
   structs: ReadonlyMap<string, StructDecl>,
@@ -31,7 +13,7 @@ export function assertHostBlockStructsAreNotShared(
   if (hostBlocks.length === 0) return;
   for (const owned of inScope) {
     if (owned.type.kind !== 'struct' || moduleBlockOf(owned) === undefined) continue;
-    const reached = reachedStructs(owned.type.name, structs);
+    const reached = reachedStructs([owned.type.name], structs);
     for (const host of hostBlocks) {
       if (host.type.kind !== 'struct' || !reached.has(host.type.name)) continue;
       throw new UnsupportedFeatureError(

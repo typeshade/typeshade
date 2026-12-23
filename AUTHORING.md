@@ -3095,9 +3095,9 @@ takes the same options, so the manifest a runtime loads carries the shipped text
 ### Shorter names
 
 Mangling is renaming the identifiers the emitted text does not need to keep. `mangle()`
-renames helper functions, plain structs, module consts, helper parameters and every local
-to short base-52 names, `a`, `b`, and on to `aa`. Function-scoped names restart from the
-same pool in every function, so the short end of the alphabet is reused instead of
+renames helper functions, structs only the shader sees, module consts, helper parameters
+and every local to short base-52 names, `a`, `b`, and on to `aa`. Function-scoped names
+restart from the same pool in every function, so the short end of the alphabet is reused instead of
 counting upward, and that reuse is where most of the bytes are. The rename is
 deterministic per module, so the two GLSL stage emits agree on every shared name and the
 program still links.
@@ -3215,10 +3215,13 @@ binding. Five kinds are left alone. Entry-point names, because a WebGPU pipeline
 `entryPoint`. Entry-point parameter names, because a non-struct entry parameter is the GLSL
 varying name, and the vertex side spells that varying from its return struct's field name in
 a separate emit call. Binding names, including the `_fp64` guard, because hosts resolve them
-by name. Binding-struct names, because that is the GLSL uniform block tag. Struct field
+by name. The names of the structs a host sees, because `reflect()` names them and one can be
+the GLSL uniform block tag: each struct a binding's type reaches, and each struct an entry
+point takes or returns. Struct field
 names, because they carry std140 packing and because GLSL varyings link the two stages by
 name. A module the IR builder assembled with a raw statement in it is left unmangled
-altogether ([`docs/ir-builder.md`](docs/ir-builder.md)).
+altogether ([`docs/ir-builder.md`](docs/ir-builder.md)). A struct that only the shader's own
+functions use is renamed, and `reflect().structs` lists it under its short name.
 
 ```ts
 const renames = new Map<string, string>()
@@ -3256,7 +3259,7 @@ budgets only the residue. Text-stage plugins explain nothing, because the compar
 sees emitted text, so declaring the whole production array is safe.
 
 Over the example corpus in this repository `obfuscate()` with `parens: 'minimal'` takes
-plain emit from 182,437 characters to 93,753, and two gates hold it to its properties.
+plain emit from 192,810 characters to 100,632, and two gates hold it to its properties.
 `examples/minify-safety.test.ts` asserts that the lexed token stream and every literal's
 f32 value survive minification and that the pass is idempotent.
 `examples/reserved-word-safety.test.ts` runs the corpus through `obfuscate()` and through

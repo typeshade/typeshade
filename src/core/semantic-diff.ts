@@ -99,8 +99,8 @@ export const isSemanticallyEqual = (d: SemanticDiff): boolean =>
 
 // ── canonical naming ──────────────────────────────────────────────────────────
 //
-// Mirrors mangleModule's partition exactly (mangle.ts's header states the ABI
-// boundary this derives from): helper fns, non-binding structs, module consts and
+// Covers every name mangleModule renames, and the structs it keeps that no binding names
+// directly (mangle.ts's header): helper fns, non-binding structs, module consts and
 // function-scoped names are internal and get positional canonical ids; everything
 // else keeps its authored spelling. Positional ids are safe against mangling because
 // mangle preserves declaration order, so the i-th internal decl on each side is the
