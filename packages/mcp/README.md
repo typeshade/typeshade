@@ -30,8 +30,10 @@ resource `typeshade://ambient/shade.d.ts`.
 ## Install
 
 An MCP client starts the server with `npx -y @typeshade/mcp`, which is what the snippets below
-do. It needs Node 20.16 or newer. From 0.3.0, npm installs TypeScript 7.1 beside it; 0.2.0, the
-version on npm now, installs TypeScript 5.
+do. It needs Node 20.16 or newer. npm installs TypeScript 7.1 beside it (versions before 0.3.0
+installed TypeScript 5). When the system does not start TypeScript's native program, each tool that
+needs the compiler answers with the program, the system's reason and what to do, and the server
+stays up.
 
 **Claude Code.** The plugin installs the server together with the TypeShade skill:
 
@@ -79,7 +81,7 @@ git clone https://github.com/typeshade/typeshade
 cd typeshade && bun install && cd packages/mcp && bun run build
 ```
 
-Section 6 of the [design document](https://github.com/typeshade/typeshade/blob/main/docs/agents.md) says how versions reach npm.
+[RELEASING.md](https://github.com/typeshade/typeshade/blob/main/RELEASING.md) says how versions reach npm.
 
 ## Which compiler it carries
 
@@ -100,6 +102,7 @@ starts servers somewhere else and reports no roots needs `--root`, for example
 
 In the repository root, `bun run test` runs the suites: `src/mcp/tools.test.ts` calls every tool
 on shaders written to a temporary directory, `server.test.ts` builds the bundle and speaks to it
-over stdio with the official MCP client, under Node, and `skill.test.ts` compiles every shader of
-the skill. Set `TYPESHADE_MCP_BIN` to run `server.test.ts` against another copy of the server, such
-as a packed tarball installed into an empty directory.
+over stdio with the official MCP client, under Node, `native-program.test.ts` removes the execute
+bit of TypeScript's program in a copied install, and `skill.test.ts` compiles every shader of
+the skill. Set `TYPESHADE_MCP_BIN` to run `server.test.ts` and `native-program.test.ts` against another copy
+of the server, such as a packed tarball installed into an empty directory.
