@@ -1,4 +1,4 @@
-import type { SourceFile } from 'typescript/ast';
+import type { MethodDeclaration, SourceFile } from 'typescript/ast';
 import { isParameterDeclaration } from 'typescript/ast/is';
 import type { FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { irNameOf, type LoweringScope } from '../context.js';
@@ -7,6 +7,7 @@ import { selfRef } from '../lower/class-methods/member-lookup.js';
 import { noteCelled } from '../function-values/cells/registry.js';
 import { LITERAL_METHOD } from '../function-values/cells/requests.js';
 import { literalClassByName } from './registry.js';
+import { readsByName } from '../lower/closures.js';
 import { withOuterNames } from '../lower/local-functions/block-names.js';
 
 export function literalCapturePrologue(
@@ -24,10 +25,11 @@ export function literalCapturePrologue(
   }
   for (const c of literal.captures) {
     const type = literal.fields.find((f) => f.name === c.field)!.type;
-    if (scope.hasInCurrent(c.name)) continue;
+    const byName = !scope.hasInCurrent(c.name) && readsByName(cf.node as MethodDeclaration, c.decl);
     const stored = scope.define({
       kind: 'local',
-      name: c.name,
+      name: byName ? c.name : `#${c.field}`,
+      irName: c.name,
       type: c.cell ?? type,
       mutable: c.cell !== undefined && c.cellOfConst === undefined,
       ...c.facts,

@@ -67,6 +67,9 @@ export function capturesOfLiteral(node: ObjectLiteralExpression): LiteralCapture
   return { locals };
 }
 
+export const declaredAfter = (decl: Node, literal: Node): boolean =>
+  decl.pos >= literal.end && functionAround(decl) === functionAround(literal);
+
 const writtenPlaces = (n: Node, decl: Node): Identifier[] =>
   writeTargets(n).flatMap((target) => {
     const root = rootOf(target)?.name;
