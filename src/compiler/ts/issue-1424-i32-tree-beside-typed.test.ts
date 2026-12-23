@@ -25,26 +25,42 @@ const TS_B = 2 ** 30 + 2 ** 30;
 const I32_B = toInt32(TS_B);
 const Q_VALUE = 2 ** 20 + 2 ** 20;
 
-const unproven = (name: string, operator = '/'): string =>
+const noEdit = (name: string, operator = '/'): string =>
   `The compiler cannot prove that the u32 bits and the TypeScript value of "${name}" agree, so ` +
-  `the "${operator}" does not say which value it means. Write "i32(${name})" for the i32 value.`;
+  `the "${operator}" does not say which value it means.`;
+
+const unproven = (name: string, operator = '/'): string =>
+  `${noEdit(name, operator)} Write "i32(${name})" for the i32 value.`;
 
 describe('a signed tree past i32 beside a typed i32 operand is refused (issue 1424, D2)', () => {
   it("refuses the issue's program and its neighbours in both halves, with each edit's value", () => {
     expect(toInt32(TS_B / -9)).toBe(-238609294);
     const cases: readonly (readonly [string, string, number])[] = [
-      [`${A}return i32(b / ii);`, `${A}return i32(i32(b) / ii);`, toInt32(I32_B / -9)],
+      [`${A}return i32(b / (ii | 1));`, `${A}return i32(i32(b) / (ii | 1));`, toInt32(I32_B / -9)],
       [`${A}return i32(ii / b);`, `${A}return i32(ii / i32(b));`, toInt32(-9 / I32_B)],
       [
-        `${A}let r: i32 = b / ii;\n  return r;`,
-        `${A}let r: i32 = i32(b) / ii;\n  return r;`,
-        toInt32(I32_B / -9),
+        `${A}let r: i32 = b / 9;\n  return r;`,
+        `${A}let r: i32 = i32(b) / 9;\n  return r;`,
+        toInt32(I32_B / 9),
       ],
-      [`${A}return b / ii;`, `${A}return i32(b) / ii;`, toInt32(I32_B / -9)],
+      [`${A}return b / 9;`, `${A}return i32(b) / 9;`, toInt32(I32_B / 9)],
     ];
     for (const [body, edited, value] of cases) {
       bothRefuse(program('i32', body), 'TS8003', unproven('b'));
       expect(valuesAt(program('i32', edited))).toEqual(at(value));
+    }
+  });
+
+  it('names no edit where the typed divisor can be 0 (#2504)', () => {
+    for (const [body, edited] of [
+      [`${A}return i32(b / ii);`, `${A}return i32(i32(b) / ii);`],
+      [`${A}let r: i32 = b / ii;\n  return r;`, `${A}let r: i32 = i32(b) / ii;\n  return r;`],
+      [`${A}return b / ii;`, `${A}return i32(b) / ii;`],
+    ] as const) {
+      bothRefuse(program('i32', body), 'TS8003', noEdit('b'));
+      expect(valuesAt(program('i32', edited))).toEqual(at(toInt32(I32_B / -9)));
+      expect(toInt32(I32_B / 0)).toBe(0);
+      expect(valuesAt(program('i32', edited), [0, 7, 1.5])).toEqual(at(I32_B));
     }
   });
 
@@ -96,7 +112,7 @@ describe('a signed tree past i32 beside a typed i32 operand is refused (issue 14
   it('refuses a sum whose trip count is known only at run time beside a typed i32', () => {
     const loop = (trips: string): string =>
       `let a = 1 << 20;\n  let b = a;\n  for (let i = 0; i < ${trips}; i++) {\n    b = b + a;\n  }\n  `;
-    bothRefuse(program('i32', `${loop('ii')}return i32(b / ii);`), 'TS8003', unproven('b'));
+    bothRefuse(program('i32', `${loop('ii')}return i32(b / ii);`), 'TS8003', noEdit('b'));
     expect(valuesAt(program('i32', `${loop('ii')}return i32(i32(b) / ii);`), [3, 7, 1.5])).toEqual(
       at(toInt32((4 * 2 ** 20) / 3)),
     );

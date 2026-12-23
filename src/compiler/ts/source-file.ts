@@ -32,7 +32,7 @@ import { refuseQualifierTypes, refuseRemovedQualifiers } from './decorated-form.
 import { warnMigrationForms } from './migration-warnings.js';
 import { emitWgslKept } from './source-file/wgsl-lowered.js';
 import { reportMisplacedDirective } from './source-file/misplaced-directive.js';
-import { settleLargeZeros } from './large-zero/settle.js';
+import { settleConstants } from './settle-constants.js';
 import { kernelLoopDiagnostics } from './kernel-loops.js';
 import { arrayLimitDiagnostics } from './array-limits/module-check.js';
 import { directiveStatementOf, USE_TYPESHADE } from './directive-statement.js';
@@ -45,7 +45,7 @@ import { refuseReplacedPlaces } from './replaced-place.js';
 import { sequenceEffects } from './sequence.js';
 import { analyzeSemantics, reportUndeclaredValues } from './semantic.js';
 import { reportWrittenReadings } from './lower/written-positions.js';
-import { collectModuleConsts } from './module-const.js';
+import { collectModuleConsts } from './module-const/collect-in-doubles.js';
 import { collectBindings } from './bindings.js';
 import { collectOverrides } from './overrides.js';
 import { collectModuleVars } from './module-vars.js';
@@ -383,7 +383,7 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
   reportWrittenReadings(sourceFile, diagnostics, editCheckOf(parsed, options, compileTsProgram));
   warnMigrationForms(sourceFile, diagnostics);
   vars = [...lowerCallCycles(sourceFile, funcs, vars, structs, declared, diagnostics)];
-  vars = settleLargeZeros(funcs, consts, vars);
+  vars = settleConstants(funcs, consts, vars);
   dropRepeatedDiagnostics(diagnostics);
   sortDiagnosticsByPosition(diagnostics);
   let wgsl: string | undefined;
