@@ -107,6 +107,20 @@ describe.each(MODES)('grad (%s): the bits of a value that depends on the paramet
       'an array of more than 64 objects',
       'let a: array<I, 65> = array<I, 65>(); a[3].u = bitcast<u32>(x); return bitcast<f32>(a[3].u);',
     ],
+    [
+      'the exponent of a number made from them',
+      'return f32(bitcast<u32>(f32(bitcast<u32>(x) & 255)) >> 23);',
+    ],
+    [
+      'the sign of a number made from them',
+      'return f32(bitcast<u32>(f32(bitcast<u32>(x) & 1) - 0.5) >> 31);',
+    ],
+    ['a floor of them', 'return floor(f32(bitcast<u32>(x) & 255));'],
+    ['a sign of them', 'return sign(f32(bitcast<u32>(x) & 1));'],
+    ['a conversion there and back', 'return f32(u32(f32(bitcast<u32>(x))));'],
+    ['a conversion through an f64', 'return f32(u32(f64(bitcast<u32>(x))));'],
+    ['a vector converted there and back', 'return f32(vec2u(vec2(f32(bitcast<u32>(x)), 1.)).x);'],
+    ['the smaller of two', 'return f32(min(bitcast<u32>(x) & 0x100, 0x80) & 0x80);'],
     ['a choice', 'const u = x > 0. ? bitcast<u32>(x) : 0; return bitcast<f32>(u);'],
     ['a helper that returns it', 'return unbits(bits(x));', 'bits'],
     ['a field of an object', 'return bitcast<f32>(made(x).u);', 'made'],
@@ -225,6 +239,7 @@ describe.each(MODES)('grad (%s): bits in a storage array', (mode) => {
   const RECORDS = `interface M { hash: u32; value: f32 }
 declare const recs: storage<array<M>, "read_write">;
 declare const t: texture_2d<f32>;
+declare const n: texture_2d<u32>;
 `;
   const of = (body: string): ModuleDecl =>
     bothTake(`"use typeshade";\n${RECORDS}export function f(x: f32): f32 { ${body} }`).result
@@ -239,6 +254,16 @@ declare const t: texture_2d<f32>;
   it('their own field does', () => {
     const m = of('recs[0].hash = bitcast<u32>(x); return bitcast<f32>(recs[0].hash);');
     expect(refusal(m, { mode })).toContain(same);
+  });
+
+  it('the length of the array does not depend on them', () => {
+    const m = of('recs[0].hash = bitcast<u32>(x); return x * f32(recs.length);');
+    expect(refusal(m, { mode })).toContain(beside);
+  });
+
+  it('a texel coordinate of whole numbers may read them', () => {
+    const m = of('return x * f32(textureLoad(n, vec2i(i32(bitcast<u32>(x) & 1), 0), 0).x);');
+    expect(refusal(m, { mode })).toBe('taken');
   });
 
   it('a texel coordinate may read them', () => {

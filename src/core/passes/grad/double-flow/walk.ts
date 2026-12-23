@@ -16,7 +16,14 @@ import {
   withPart,
   type Flow,
 } from './flow.js';
-import { bitsOfBinop, bitsOfCall, holdsInteger, inInteger, mixedBits } from './integer-bits.js';
+import {
+  bitsOfBinop,
+  bitsOfCall,
+  holdsInteger,
+  inInteger,
+  mixedBits,
+  stepOf,
+} from './integer-bits.js';
 import {
   lostByReference,
   lostInArgument,
@@ -27,7 +34,7 @@ import {
 } from './losses.js';
 import { copied, merged, type Names } from './names.js';
 import type { Outcome } from './outcome.js';
-import { holdsParts, isProduct, isVector, type Part, type Shapes } from './shapes.js';
+import { carries, holdsParts, isProduct, isVector, type Part, type Shapes } from './shapes.js';
 
 type Call = Extract<Expr, { op: 'call' }>;
 
@@ -42,8 +49,6 @@ export interface Program {
 
 const SHARED = '@';
 const isShared = (name: string): boolean => name.startsWith(SHARED);
-
-const carries = (t: ShaderType): boolean => isDiffType(t) || holdsF64(t) || holdsParts(t);
 
 export class Walk {
   private readonly own: ReadonlySet<string>;
@@ -305,7 +310,7 @@ export class Walk {
   }
 
   private converted(x: Expr, flow: Flow, to: ShaderType): Flow {
-    if (holdsInteger(to) && !holdsInteger(x.type)) return 'none';
+    if (holdsInteger(to) && !holdsInteger(x.type)) return stepOf(flow);
     return isDiffType(to) && holdsF64(x.type)
       ? lost(flow, lostInConversion(this.f.name, x.type, to))
       : flow;
@@ -337,7 +342,7 @@ export class Walk {
     if (e.declRef !== undefined) return whole(given);
     if (holdsInteger(e.type))
       return bitsOfCall(e, args, (reader) => lostInBits(this.f.name, reader));
-    if (hasZeroDerivative(e.fn)) return 'none';
+    if (hasZeroDerivative(e.fn)) return given.map(stepOf).reduce(joined, 'none');
     return isLanewise(e.fn) ? given.reduce(joined, 'none') : whole(given);
   }
 

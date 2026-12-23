@@ -1,5 +1,7 @@
 import type { Expr, StructDecl } from '../../../ir/nodes.js';
 import type { ShaderType } from '../../../ir/types.js';
+import { holdsF64 } from '../../fp64-lower/usage.js';
+import { isDiffType } from '../tangent-types.js';
 
 export type Part = Extract<Expr, { op: 'member' | 'index' }>;
 
@@ -11,6 +13,8 @@ export const isVector = (t: ShaderType): t is Extract<ShaderType, { kind: 'vec' 
 
 export const holdsParts = (t: ShaderType): boolean =>
   t.kind === 'struct' || t.kind === 'array' || t.kind === 'storage-texture';
+
+export const carries = (t: ShaderType): boolean => isDiffType(t) || holdsF64(t) || holdsParts(t);
 
 export const isProduct = (e: Extract<Expr, { op: 'binop' }>): boolean =>
   e.bop === '*' &&

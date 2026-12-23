@@ -32,6 +32,8 @@ export const inInteger = (flow: Flow): Flow =>
 
 export const mixedBits = (flow: Flow): Flow => withBits(flow, () => EVERY_BIT);
 
+export const stepOf = (flow: Flow): Flow => mixedBits(inInteger(flow));
+
 export function bitsOfBinop(e: Binop, a: Flow, b: Flow, constantOf: ConstantOf): Flow {
   const both = joined(a, b);
   const right = constantOf(e.b);
@@ -52,9 +54,11 @@ export function bitsOfCall(e: Call, args: readonly Flow[], lossOf: (reader: stri
     return partsOf(args[0]!, 2)
       .map((lane, i) => asBits(lane, lossOf(e.fn), F16_MANTISSA << (16 * i)))
       .reduce(joined);
+  if (e.fn === 'arrayLength') return 'none';
   const given = args.map((flow, i) => {
     const { type } = e.args[i]!;
-    return isDiffType(type) || holdsF64(type) ? 'none' : inInteger(flow);
+    if (e.fn.startsWith('texture') && holdsInteger(type)) return 'none';
+    return isDiffType(type) || holdsF64(type) ? stepOf(flow) : inInteger(flow);
   });
   if (SAME_BITS.has(e.fn)) return given[0]!;
   return mixedBits(whole(given));
