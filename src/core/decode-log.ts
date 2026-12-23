@@ -55,7 +55,7 @@ export function invertRenames(
  *  its line and column numbers and its source excerpts come through untouched, where a
  *  substring replace of a name like `b` would corrupt every word containing it.
  *
- *  A name that inverts uniquely is replaced. Module-scope names, helper functions, plain
+ *  A name that inverts uniquely is replaced. Module-scope names, helper functions,
  *  module constants and type aliases are unique by construction, and they are what a
  *  driver actually names, so those decode cleanly.
  *
