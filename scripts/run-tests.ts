@@ -220,7 +220,6 @@ export interface Deps {
 }
 
 export const NODE_FLAGS: readonly string[] = [
-  '--experimental-transform-types',
   '--disable-warning=ExperimentalWarning',
   '--experimental-test-module-mocks',
   '--import',
