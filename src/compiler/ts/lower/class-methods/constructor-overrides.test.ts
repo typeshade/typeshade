@@ -359,11 +359,6 @@ export function t(x: f32): f32 { const b = new B(); return b.k * 10. + b.b; }`;
       'switch (i32(this.k)) { case 0: this.b = 1.; break; default: this.b = 2.; } return this.b;',
       15,
     ],
-    ['for (let i = 0; i < 2; i++) { this.b = 3.; } return this.b;', 35],
-    [
-      'for (let i = 0; i < 2; i++) { if (this.k > 9.) { continue; } this.s(1.); } return this.k;',
-      5,
-    ],
     ['(this.z) = 3.; return this.b;', 35],
     ['(this).b = 3.; return this.b;', 35],
     ['const me = this as B; me.b = 3.; return me.b;', 35],
@@ -380,10 +375,6 @@ export function t(x: f32): f32 { const b = new B(); return b.k * 10. + b.b; }`;
     ['if (this.k > 9.) { this.s(1.); } return this.b;'],
     ['switch (i32(this.k)) { case 0: this.b = 1.; break; case 1: this.b = 2.; } return this.b;'],
     ['switch (i32(this.k)) { case 0: break; default: this.b = 2.; } return this.b;'],
-    ['for (let i = 0; i < 0; i++) { this.b = 3.; } return this.b;'],
-    ['for (let i = 0; i < 2; i++) { if (this.k > 9.) { break; } this.b = 3.; } return this.b;'],
-    ['for (let i = 0; i < 2; i++) { if (this.k > 9.) { continue; } this.b = 3.; } return this.b;'],
-    ['for (let i = 0; i < 2; i++) { this.k += this.b; this.b = 3.; } return this.b;'],
   ])('may not read a field before every path sets it: %s', (body) => {
     bothRefuse(readsEarly(body), 'TS8035', early('B.v', 'b'));
   });

@@ -1,11 +1,5 @@
 import { SyntaxKind } from 'typescript/ast';
-import type {
-  ForStatement,
-  CallExpression,
-  Expression,
-  Node,
-  SwitchStatement,
-} from 'typescript/ast';
+import type { CallExpression, Expression, Node, SwitchStatement } from 'typescript/ast';
 import {
   isArrowFunction,
   isAsExpression,
@@ -34,7 +28,7 @@ import { emittedMemberName } from '../../class-names/member-names.js';
 import { returnsThis } from '../../class-names/method-shape.js';
 import { declaredFieldsOf } from '../../tagged/hierarchy.js';
 import { memberUses, type MemberUse } from './accessed-member.js';
-import { assignedField, choiceOf, isLoopWithATurn } from './certain-assignment.js';
+import { assignedField, choiceOf } from './certain-assignment.js';
 import { adding, holds, onEveryPath, UNREACHED, type CertainFields } from './certain-fields.js';
 import type { MemberFunction } from './model.js';
 import { SelfNames, type NamesObject } from './self-names.js';
@@ -272,16 +266,6 @@ export function constructorReach(
     });
     [returned, broken] = [isFunctionLike(n) ? outerReturned : returned, outerBroken];
   };
-  const walkFirstTurn = (n: ForStatement, frame: Frame): void => {
-    const outerBroken = broken;
-    broken = [];
-    for (const part of [n.initializer, n.condition, n.statement]) {
-      if (part !== undefined) walk(part, frame);
-    }
-    assigned = onEveryPath([assigned, ...broken]);
-    if (n.incrementor !== undefined) walk(n.incrementor, frame);
-    broken = outerBroken;
-  };
   const walkSwitch = (n: SwitchStatement, frame: Frame): void => {
     walk(n.expression, frame);
     const head = assigned;
@@ -328,10 +312,6 @@ export function constructorReach(
     ) {
       followUse(n as Expression, frame);
     }
-    if (isLoopWithATurn(n)) {
-      walkFirstTurn(n, frame);
-      return;
-    }
     if (isFunctionLike(n) || isIterationStatement(n, false)) {
       walkAside(
         n,
@@ -357,7 +337,9 @@ export function constructorReach(
     }
     if (isCallExpression(n) && selves.naming(n, self) !== undefined) followUse(n, frame);
     if (isReturnStatement(n)) returned.push(assigned);
-    if (isBreakOrContinueStatement(n)) broken.push(assigned);
+    if (isBreakOrContinueStatement(n) && n.kind === SyntaxKind.BreakStatement) {
+      broken.push(assigned);
+    }
     if (isReturnStatement(n) || isBreakOrContinueStatement(n)) assigned = UNREACHED;
     const field = assignedField(n, (e) => selves.naming(e, self) === 'always');
     if (field !== undefined) assigned = adding(assigned, [field]);
