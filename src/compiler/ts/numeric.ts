@@ -16,11 +16,13 @@ import {
   isVec64,
 } from '../../core/ir/types.js';
 import { fitsTarget, foldNumericLit, retargetIntLit } from './lit-coerce.js';
+import { foldedTree } from './fold-numeric-lit.js';
 import { authorTypeText } from './context.js';
 import { wrapInt } from '../../core/passes/opt/expr-utils.js';
 import { abstractLiteralOf, noteF64Read } from './abstract-const.js';
 import { noteDemand } from './use-inference.js';
 import { convertedValue } from './rounded-float-lit.js';
+import { typedFloatLit } from './typed-float-lit.js';
 
 export const SCALAR_CAST: Readonly<Record<string, ShaderType>> = {
   f32: f32T,
@@ -240,7 +242,8 @@ export function lowerScalarCast(
           `e.g. vec${width}${VEC_CTOR_SUFFIX[name] ?? ''}(v).`)
     );
   }
-  const lit = preserveF32Conversion ? arg : foldNumericLit(arg);
+  const fold = typeKey(arg.type) === 'f32' ? foldedTree : foldNumericLit;
+  const lit = preserveF32Conversion ? arg : fold(arg);
   const litValue = lit.op === 'lit' && typeof lit.value === 'number' ? lit.value : undefined;
   const v = litValue ?? constOf?.(arg);
   if (v !== undefined) {
@@ -270,7 +273,7 @@ export function lowerScalarCast(
       }
       if (litValue !== undefined) return { op: 'lit', type, value: held };
     } else if (litValue !== undefined && !preserveF32Conversion) {
-      return { op: 'lit', type: f32T, value: v };
+      return typedFloatLit({ op: 'lit', type: f32T, value: v });
     }
   }
   return { op: 'call', type, fn: name, args: [arg] };

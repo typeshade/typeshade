@@ -57,7 +57,7 @@ describe('the bias of textureSampleBias is clamped to the range WGSL clamps it t
     );
 
   it('an upper bias scales by exp2(15.99)', () => {
-    expect(bias('100.').wgsl).toMatch(/= exp2\(15\.99\);/);
+    expect(bias('100.').wgsl).toContain(`= exp2(${String(Math.fround(15.99))});`);
   });
 
   it('a lower bias scales by exp2(-16)', () => {

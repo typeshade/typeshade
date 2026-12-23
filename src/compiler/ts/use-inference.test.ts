@@ -3241,7 +3241,7 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
     expect(both(source)[0]).toContain('Write "f32(i32(0x80000000|1))/2" for the float division.');
     const fixed = source.replace('(0x80000000|1)/2', 'f32(i32(0x80000000|1))/2');
     expect(both(fixed)).toEqual([]);
-    expect(compile(fixed).eval('t', [-3, 7, 2.5])).toBe((0x80000000 | 1) / 2);
+    expect(compile(fixed).eval('t', [-3, 7, 2.5])).toBe(Math.fround(0x80000000 | 1) / 2);
   });
 
   it('F8: an arm of ?: is a typed peer', () => {
