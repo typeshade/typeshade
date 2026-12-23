@@ -39,6 +39,7 @@ import {
   type LoweringScope,
 } from '../context.js';
 import { diagnosticAtSpan, makeDiagnostic } from '../diagnostic.js';
+import { shownCellName } from '../function-values/cells/cell-names.js';
 import { TS_CODES } from '../codes.js';
 import { fileFunction } from '../object-reference/places.js';
 import { referenceOf } from '../object-reference/written.js';
@@ -290,7 +291,7 @@ export function checkReferenceAliases(
           if (!(refs[i]!.taken && refs[j]!.taken) && partAtOnce(refs[i]!.place, refs[j]!.place))
             continue;
           report(
-            `This call hands "${refs[i]!.root}" to "${shown}" twice, and "${shown}" writes one ` +
+            `This call hands "${shownCellName(refs[i]!.root)}" to "${shown}" twice, and "${shown}" writes one ` +
               `of the two: one object under two names inside "${shown}", which is not ` +
               `supported yet (change 0142, stage 2). Pass two variables, or give "${shown}" one ` +
               `parameter for it.`,
