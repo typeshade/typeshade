@@ -116,10 +116,11 @@ function evaluate(e: Expr, env: Env): Components | undefined {
         return converted(e.args[0]!, int, env);
       const parts: number[] = [];
       for (const a of e.args) {
-        if (elemOf(a.type) !== t.elem) return undefined;
+        const reinterprets = int !== undefined && intElemOf(a.type) !== undefined;
+        if (!reinterprets && elemOf(a.type) !== t.elem) return undefined;
         const v = constValue(a, env);
         if (v === undefined) return undefined;
-        parts.push(...v);
+        parts.push(...(reinterprets ? v.map((x) => wrapInt(x, int)) : v));
       }
       if (parts.length === 1 && t.kind === 'vec') return Array<number>(n).fill(parts[0]!);
       return parts.length === n ? parts : undefined;
