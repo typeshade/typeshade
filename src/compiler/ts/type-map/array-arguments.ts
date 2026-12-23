@@ -1,15 +1,31 @@
 import type { Node, SourceFile, TypeNode } from 'typescript/ast';
-import { isIdentifier, isTypeReferenceNode } from 'typescript/ast/is';
 import { arrayT, type ShaderType } from '../../../core/ir/types.js';
+import { lengthNameOf } from '../array-limits/length-name.js';
+import { namedLength } from '../array-limits/named-length.js';
 import { refuseArrayLength, writtenLength } from '../array-limits/written-length.js';
 import { TS_CODES } from '../codes.js';
 import { makeDiagnostic, type TsCompilerDiagnostic } from '../diagnostic.js';
-import { writtenName } from '../written-context.js';
+import { recordLengthName } from '../symbols/lowered-expressions.js';
+import { writtenText } from '../written-context.js';
 
-export type SizeOverrides = ReadonlyMap<
-  string,
-  { readonly type: ShaderType; readonly default: number | boolean }
->;
+export type SizeOverrides = ReadonlyMap<string, SizeOverride>;
+
+type SizeOverride = { readonly type: ShaderType; readonly default: number | boolean };
+
+const isPositiveInteger = (size: SizeOverride): size is SizeOverride & { default: number } =>
+  size.type.kind === 'scalar' &&
+  (size.type.scalar === 'u32' || size.type.scalar === 'i32') &&
+  typeof size.default === 'number' &&
+  Number.isInteger(size.default) &&
+  size.default >= 1;
+
+const overrideWithNoCount = (name: Node): string =>
+  `The outer size of a workgroup array must name an integer override with a positive ` +
+  `default; "${writtenText(name)}" does not.`;
+
+const overrideOutsideWorkgroup = (name: Node): string =>
+  `"${writtenText(name)}" is not the length of this array: it is an override, which the host ` +
+  `can change. An override sizes only the outer list of a workgroup array.`;
 
 export function arrayOfArguments(
   args: readonly TypeNode[],
@@ -21,33 +37,24 @@ export function arrayOfArguments(
 ): ShaderType | undefined {
   const elem = mapElement(args[0]);
   const nNode = args[1];
-  const n = writtenLength(nNode);
-  if (refuseArrayLength(n, elem, nNode, site, sourceFile, diagnostics)) return undefined;
-  if (nNode === undefined || !isTypeReferenceNode(nNode) || !isIdentifier(nNode.typeName)) {
-    return elem === undefined ? undefined : arrayT(elem, n);
-  }
-  const sizeName = nNode.typeName.text;
-  const size = sizeOverrides?.get(sizeName);
-  if (
-    size === undefined ||
-    size.type.kind !== 'scalar' ||
-    (size.type.scalar !== 'u32' && size.type.scalar !== 'i32') ||
-    typeof size.default !== 'number' ||
-    !Number.isInteger(size.default) ||
-    size.default < 1
-  ) {
-    diagnostics?.push(
-      makeDiagnostic(
-        sourceFile,
-        nNode,
-        `The outer size of a workgroup array must name an integer override with a positive ` +
-          `default; "${writtenName(nNode.typeName)}" does not.`,
-        TS_CODES.UNKNOWN_TYPE,
-      ),
-    );
+  const refuse = (node: Node, message: string): undefined => {
+    diagnostics?.push(makeDiagnostic(sourceFile, node, message, TS_CODES.UNKNOWN_TYPE));
     return undefined;
+  };
+  const named = lengthNameOf(nNode);
+  const length = named && namedLength(named, sourceFile);
+  if (named !== undefined && (length?.kind === 'override' || length?.ofConstant === true))
+    recordLengthName(named.name, length.kind === 'length' ? length.value : undefined);
+  if (named !== undefined && length?.kind === 'refused') return refuse(named.name, length.sentence);
+  if (named !== undefined && length?.kind === 'override') {
+    const size = sizeOverrides?.get(length.name);
+    if (size === undefined) return refuse(named.name, overrideOutsideWorkgroup(named.name));
+    if (!isPositiveInteger(size)) return refuse(named.name, overrideWithNoCount(named.name));
+    return elem && { kind: 'array', elem, size: size.default, sizeOverride: length.name };
   }
-  return elem === undefined
-    ? undefined
-    : { kind: 'array', elem, size: size.default, sizeOverride: sizeName };
+  const written = writtenLength(nNode);
+  if (nNode !== undefined && written !== undefined) recordLengthName(nNode, written);
+  const n = length?.kind === 'length' ? length.value : written;
+  if (refuseArrayLength(n, elem, nNode, site, sourceFile, diagnostics)) return undefined;
+  return elem === undefined ? undefined : arrayT(elem, n);
 }

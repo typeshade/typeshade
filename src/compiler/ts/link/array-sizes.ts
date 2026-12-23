@@ -1,20 +1,25 @@
 import type {
+  EntityName,
   ExportSpecifier,
   Expression,
   Identifier,
   ImportSpecifier,
   Node,
+  TypeNode,
 } from 'typescript/ast';
 import {
+  isConditionalTypeNode,
   isExportDeclaration,
   isExportSpecifier,
   isImportDeclaration,
   isIdentifier,
   isImportSpecifier,
   isInterfaceDeclaration,
+  isQualifiedName,
   isSourceFile,
   isTypeAliasDeclaration,
   isTypeOnlyImportOrExportDeclaration,
+  isTypeQueryNode,
   isTypeReferenceNode,
 } from 'typescript/ast/is';
 import { SymbolFlags } from 'typescript/sync';
@@ -36,6 +41,31 @@ function moduleSpecifierOf(spec: ImportSpecifier | ExportSpecifier): Expression 
   const declaration = isImportSpecifier(spec) ? spec.parent.parent.parent : spec.parent.parent;
   return isImportDeclaration(declaration) || isExportDeclaration(declaration)
     ? declaration.moduleSpecifier
+    : undefined;
+}
+
+function isSize(size: Node): boolean {
+  const arrayType = size.parent;
+  return (
+    isTypeReferenceNode(arrayType) &&
+    isIdentifier(arrayType.typeName) &&
+    arrayType.typeName.text === 'array' &&
+    arrayType.typeArguments?.[1] === size
+  );
+}
+
+function wholeName(id: Identifier): EntityName {
+  let name: EntityName = id;
+  while (isQualifiedName(name.parent) && name.parent.left === name) name = name.parent;
+  return name;
+}
+
+export function sizeThatNames(id: Identifier): TypeNode | undefined {
+  const named = wholeName(id).parent;
+  if (isTypeReferenceNode(named)) return isSize(named) ? named : undefined;
+  const projected = named.parent;
+  return isTypeQueryNode(named) && isConditionalTypeNode(projected) && isSize(projected)
+    ? projected
     : undefined;
 }
 
@@ -82,14 +112,7 @@ export function createArraySizes(symbols: LinkSymbols, units: Units): ArraySizes
   };
   return {
     isArraySize(id) {
-      const size = id.parent;
-      const arrayType = size.parent;
-      return (
-        isTypeReferenceNode(arrayType) &&
-        isIdentifier(arrayType.typeName) &&
-        arrayType.typeName.text === 'array' &&
-        arrayType.typeArguments?.[1] === size
-      );
+      return isTypeReferenceNode(id.parent) && isSize(id.parent);
     },
     sizeValueOf(file, id) {
       const local = symbols.valuesInScope(file).get(id.text);

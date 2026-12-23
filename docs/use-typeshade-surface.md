@@ -3541,8 +3541,8 @@ that is its only spelling: `let seed: u32 = 7` is what a module-level `let` mean
 reader, a value this run of the program owns, and in a shader the run is the invocation.
 Workgroup memory has no TypeScript counterpart, so it is always written out, as a wrapper type on
 the annotation the way a resource is a `declare const` with `uniform<T>` or `storage<T>`:
-`let tile: workgroup<array<f32, 64>>`. Its outer array length may instead be an `override<u32>`
-name so one pipeline value specializes both the workgroup size and scratch capacity (§15). No
+`let tile: workgroup<array<f32, 64>>`. A constant may name its length, as in every written `array<T, N>` (§63). Its
+outer array length may instead be an `override<u32>` name so one pipeline value specializes both the workgroup size and scratch capacity (§15). No
 `declare`: `declare` stays the mark of a value the host
 provides, and a module variable is the module's own.
 
@@ -3585,8 +3585,9 @@ export function k(
 - `workgroup<T>` emits `var<workgroup> tile: array<f32, 64>;`. It takes no initializer (WGSL
   forbids one) and is zero at the start of each workgroup. Only a compute entry, and the helpers
   it calls, may read or write it; a vertex or fragment entry that names it is refused (TS8033).
-  A symbolic array count is allowed only for the outer count of an array stored in workgroup
-  memory, and it must be an integer override whose name is declared in the module.
+  A constant may name any count of the array, and the WGSL holds its number (§63). An override may
+  name only the outer count of an array stored in workgroup memory, and it must be an integer override
+  whose name is declared in the module.
 - `T` is a scalar, a vector, a matrix, a sized array or a struct of those, and in
   `workgroup<T>` an `atomic<u32>` or `atomic<i32>` (WGSL allows atomics in workgroup memory; §23's
   builtins take a workgroup location too). A texture, a sampler, a runtime-sized array, or an
@@ -8823,15 +8824,59 @@ Each place takes these lengths:
 | Length                                                    | Local or `return` | Class field with no written type | `N` of a written `array<T, N>` |
 | --- | --- | --- | --- |
 | an integer literal, `4` | yes | yes | yes |
-| a constant, `A` or `const U: u32 = 12` | yes | yes | no |
-| a constant of a namespace, `LIMITS.a` | yes | yes | no |
-| arithmetic or bit operators over those, `U / 5` as a `u32` | yes | yes | no |
-| any other constant expression, `Math.max(A, B)` or `u32(4)` | yes | no: write the type | no |
+| a constant, `A` or `const U: u32 = 12` | yes | yes | yes |
+| a constant of a namespace, `LIMITS.a` | yes | yes | yes |
+| arithmetic or bit operators over those, `U / 5` as a `u32` | yes | yes | with a name: `const N = U / 5` |
+| any other constant expression, `Math.max(A, B)` or `u32(4)` | yes | no: write the type with a number | no |
 
 The class field column holds for `new Array(N).fill(v)` and `new Float32Array(N)`; a field takes no
 `Array.from` yet. It reads a constant whose own value is one of the first four rows. Each step of a
 field's length is a whole number that its type holds without wrapping, so `A / 8 * 2` needs a written
 type there. A length that is 0 or fractional is refused in each place.
+
+**A constant names the length where the type is written (change 0215).** `array<T, N>` takes the value of the
+constant `N` in every place that takes a written type: a binding, a workgroup variable, a parameter, a result, a
+local, a field and an alias.
+
+```ts
+"use typeshade";
+const A = 4;
+const B = 3;
+const SIZE = A * B + 1;
+declare const weights: uniform<array<vec4f, SIZE>>;
+
+function clear(xs: array<f32, SIZE>): void {
+  for (let i = 0; i < xs.length; i++) xs[i] = 0.;
+}
+
+export function f(): f32 {
+  const xs = new Array(SIZE).fill(1.);
+  clear(xs);
+  return xs[0] + weights[2].x;
+}
+```
+
+Each `SIZE` is 13, and the emitted WGSL and GLSL hold that number. The constant may be imported, also from a plain
+TypeScript file (§68). A `type` that is a number, `type Four = 4`, is a length too. An expression in the type,
+`array<f32, A * B>`, does not parse as TypeScript: give the value a name. A function that only reads its
+array needs no written type: `function sum(xs) { … }` is made once for each length.
+
+`typeof N` is a length where TypeScript gives the constant a literal type (`const N = 4`). The type of `SIZE` is `number`, which holds
+every number, so `typeof SIZE` is refused.
+
+A length is refused with the step that is no proof of one value:
+
+| Written | The reason in `TS8002` |
+| --- | --- |
+| `let n = 4`, or a parameter | it can have more than one value |
+| `const N = 5 / 2` | `5 / 2 is 2.5, and each step of a length is a whole number` |
+| `const N = U - 13` with `const U: u32 = 12` | `12 - 13 is -1, which u32 does not hold` |
+| `const N = A - 4` | `it is 0, and an array with no elements is not supported yet` |
+| `const N = Math.max(A, B)` | `"Math.max(A, B)" is not supported yet in the length of a written array type` |
+| a constant and a type of one name | it has two meanings |
+| an override outside the outer size of a workgroup array | the host can change it (§24) |
+
+In the editor the name is a use of the constant: hover, go-to-definition, find references and rename read it.
 
 | Written                        | Its value       | What it holds                                                 |
 | ------------------------------ | --------------- | ------------------------------------------------------------- |

@@ -11,7 +11,7 @@ import { SymbolFlags } from 'typescript/sync';
 import type { Symbol } from 'typescript/sync';
 import { TS_CODES } from '../codes.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
-import type { ArraySizes } from './array-sizes.js';
+import { sizeThatNames, type ArraySizes } from './array-sizes.js';
 import { diagnosticInFile } from './host-diagnostic.js';
 import { identifiersIn, isUse } from './identifiers.js';
 import type { LinkSymbols } from './link-symbols.js';
@@ -122,10 +122,14 @@ export function collectUses(inputs: UseInputs): UseTable {
               : isQualifiedName(p) && p.left === id
                 ? p.right
                 : undefined;
-          const memberSymbol = member === undefined ? undefined : symbols.symbolAt(member);
-          const target =
-            memberSymbol === undefined ? undefined : symbols.resolveAlias(memberSymbol);
-          const top = target === undefined ? undefined : units.topNameOf(target);
+          const topOf = (found: Symbol | undefined) => {
+            const target = found && symbols.resolveAlias(found);
+            return target && units.topNameOf(target);
+          };
+          const top =
+            member &&
+            (topOf(symbols.symbolAt(member)) ??
+              (sizeThatNames(id) && topOf(symbols.exportNamed(symbol, member.text))));
           if (member === undefined || top === undefined) {
             diagnostics.push(
               diagnosticInFile(

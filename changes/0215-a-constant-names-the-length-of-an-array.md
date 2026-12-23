@@ -1,7 +1,7 @@
 ---
 id: '0215'
 title: A constant names the length of an array where its type is written
-status: accepted
+status: implemented
 rules:
 - '6.5'
 surface:
@@ -23,7 +23,7 @@ downstream:
 
 | Field                         | Record                                                                                                                         |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| Identity and status           | Change 0215, `accepted`.                                                                                                       |
+| Identity and status           | Change 0215, `implemented`.                                                                                                    |
 | Date and attribution          | 2026-12-23, KST (authorship). Written by an agent session for item B1 of issue #2626.                                          |
 | Applicability / Effectivity   | Rule 6.5, surface §24 and §63; `src/compiler/ts/type-map/`; the language service. All targets. No release version is assigned. |
 | Review baseline               | `main` at `ec154eaea`. The measurements below ran at that commit, with Bun 1.5.0.                                              |
@@ -248,7 +248,22 @@ running them.
 
 ### Configuration and validation record
 
-This record does not yet apply. Delivery will require the implementing pull request, its commits and the results of the gates.
+The work of this repository is complete with the implementing pull request, which holds the results of the gates. The downstream work of the front matter is
+still owed.
+
+| Item                 | Where                                                                                                                                                   |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The value of a name  | `src/compiler/ts/array-limits/named-length.ts`, with `length-name.ts` (the forms of the name) and `length-fault.ts` (the step that is no proof)         |
+| Names of other files | `src/compiler/ts/link/array-sizes.ts`, `uses.ts` and `plain-uses.ts`: a shader file, `import * as`, and a plain TypeScript file                         |
+| The editor           | `src/language-service/projection/length-names.ts` serves the name as `typeof N extends never ? 0 : 13`, so TypeScript reads 13 and resolves `N`         |
+| Tests of both halves | `src/compiler/ts/array-limits/named-length.test.ts`: eight places whose WGSL and GLSL equal those of the number, the names, the refusals, the CPU value |
+| Tests of the editor  | `src/language-service/projection/length-names.test.ts`: hover, definition, references and rename in nine programs, each compiled again after the rename |
+| Compile gate         | The examples `workgroup-tile-2d` (a workgroup array of `SIDE * SIDE`) and `uniform-array` (a uniform) name their lengths                                |
+
+Deviations from the text above. Each is open until the review of the implementing pull request.
+
+1. The sentences of the refusals have one form, `"N" is not the length of an array: <reason>.`, and the reason gives the step and its values.
+2. An object of a plain TypeScript file, `LIM.SIZE`, is read too, as its use in an expression is (change 0208).
 
 ## What it owes downstream
 
