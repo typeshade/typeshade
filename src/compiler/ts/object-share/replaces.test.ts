@@ -58,11 +58,11 @@ describe('a call while a name holds an element of its argument', () => {
   for (const [call, sentence] of [
     ['put(q)', replaced('c', 'q[0]')],
     ['handOn(q)', replaced('c', 'q[0]')],
-    ['h.swap()', replaced('q', 'h.q')],
+    ['h.swap()', replaced('c', 'q[0]')],
     ['put(same(q))', replaced('c', 'q[0]')],
     ['put(same(same(q)))', replaced('c', 'q[0]')],
     ['handOn(same(q))', replaced('c', 'q[0]')],
-    ['h.me().swap()', replaced('q', 'h.q')],
+    ['h.me().swap()', replaced('c', 'q[0]')],
   ] as const)
     it(`is refused where ${call} puts another object there`, () => {
       bothRefuse(fragmentProgram(NAMED(call), CLASSES), TS_CODES.UNSUPPORTED, [sentence]);
@@ -92,5 +92,62 @@ function sameCups(p: array<Cup, 2>): array<Cup, 2> { return p; }
         TS_CODES.UNSUPPORTED,
         [replaced('n', 'q[0].held')],
       );
+    });
+});
+
+const RESET = `class In { w: f32 = 1.; }
+class Cell { v: f32 = 2.; held: In = new In(); }
+let ga: array<Cell, 2> = [{ v: 1., held: { w: 1. } }, { v: 1., held: { w: 1. } }];
+class Host {
+  q: array<Cell, 2> = [new Cell(), new Cell()];
+  reset(): f32 { const c = this.q[0]; this.q.forEach(clear); return c.v; }
+}
+function clear(c: Cell): void { c.held = new In(); }
+function clearAll(p: array<Cell, 2>): void { p.forEach(clear); }
+function clearGlobal(): void { ga[0].held = new In(); }
+function resetGlobal(): void { ga[0] = new Cell(); }
+function local(p: array<Cell, 2>): void { const d = p[0]; d.held = new In(); }
+function own(p: array<Cell, 2>): void { const d = new Cell(); d.held = new In(); p[0].v += d.v; }
+function run(p: array<Cell, 2>, f: (c: Cell) => void): void { f(p[0]); }
+function same(p: array<Cell, 2>): array<Cell, 2> { return p; }
+`;
+const ARRAY = 'const q: array<Cell, 2> = [new Cell(), new Cell()]; q[0].v = 9.; q[1].held.w = 7.; ';
+
+describe('a call that replaces an object below the one that a name holds', () => {
+  for (const [name, body] of [
+    [
+      'a function that resets a field of each element',
+      'const c = q[0]; clearAll(q); return c.v + c.held.w;',
+    ],
+    [
+      'the same in a loop',
+      'let r: f32 = 0.; for (const c of q) { clearAll(same(q)); r = r * 10. + c.v; } return r;',
+    ],
+    ['a second name inside the function', 'const c = q[0]; local(q); return c.v + c.held.w;'],
+    ['a new object inside the function', 'const n = q[0].held; own(q); return n.w + q[0].v;'],
+    ['a function that is handed on', 'const c = q[0]; run(q, clear); return c.v;'],
+    ['another element', 'const n = q[1].held; run(q, clear); return n.w;'],
+    ['a module variable', 'const c = ga[0]; clearGlobal(); return c.v;'],
+    ['this', 'const h = new Host(); h.q[0].v = 5.; return h.reset();'],
+  ] as const)
+    it(`keeps the name: ${name}`, () => {
+      agreesWithTypeScript(ARRAY + body, RESET);
+    });
+
+  for (const [name, body, sentence] of [
+    [
+      'a second name inside the function',
+      'const n = q[0].held; local(q); return n.w;',
+      replaced('n', 'q[0].held'),
+    ],
+    [
+      'a function that is handed on',
+      'const n = q[0].held; run(q, clear); return n.w;',
+      replaced('n', 'q[0].held'),
+    ],
+    ['a module variable', 'const c = ga[0]; resetGlobal(); return c.v;', replaced('c', 'ga[0]')],
+  ] as const)
+    it(`is refused where the name names the replaced object: ${name}`, () => {
+      bothRefuse(fragmentProgram(ARRAY + body, RESET), TS_CODES.UNSUPPORTED, [sentence]);
     });
 });

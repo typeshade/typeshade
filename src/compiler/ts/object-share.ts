@@ -31,16 +31,9 @@ import { writesArgument } from './object-reference/written.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import { aliasedCall, isObjectType, newObject } from './new-object.js';
 import { Reader, eachOwn, isStatement, loopsAround, within } from './source-types.js';
-import {
-  type Fn,
-  usesOfDeclared,
-  accessorReceiver,
-  eachRunBy,
-  ASSIGNS,
-  ownerOf,
-} from './object-share/uses.js';
-import { holdsPlace, namedPlaces, type NamedPlace } from './object-share/named-places.js';
-import { replacesPartOfArgument, replacesPartOfReceiver } from './object-share/replaces.js';
+import { type Fn, usesOfDeclared, eachRunBy, ASSIGNS, ownerOf } from './object-share/uses.js';
+import { losesItsObject, namedPlaces, type NamedPlace } from './object-share/named-places.js';
+import { placesReplacedBy } from './object-share/replaces.js';
 import { ARRAY_MUTATORS, bare, rootOf, choicesOf } from './object-reference/places.js';
 import { callsArrayMethod } from './array-receiver.js';
 import { isShorthandProperty } from './syntax/shorthand-property.js';
@@ -234,8 +227,8 @@ export function sharedObjects(
     const from = aliasedCall(n)?.argument ?? bare(n.initializer);
     if (!isPlainPlace(from, sourceFile) || !objectLike(from)) return;
     const places = placesOf(from);
-    const holds = (t: Expression, orSelf: boolean): boolean =>
-      placesOf(t).some((outer) => places.some((inner) => holdsPlace(outer, inner, orSelf)));
+    const loses = (replaced: readonly NamedPlace[]): boolean =>
+      replaced.some((r) => places.some((named) => losesItsObject(named, r)));
     let region: Node = list.parent;
     if (isVariableStatement(region)) region = region.parent;
     const uses = places.length === 0 ? [] : usesOfDeclared(n, region, sourceFile);
@@ -264,21 +257,9 @@ export function sharedObjects(
           const id = bare(x);
           return isIdentifier(id) && id.text === n.name.getText(sourceFile) && uses.includes(id);
         };
-        if (targets.some((x) => !isOmittedExpression(x) && !own(x) && holds(x, true))) put(at);
-      } else if (isCallExpression(t)) {
-        if (isPropertyAccessExpression(t.expression)) {
-          if (
-            (t.expression.name.text === 'fill' || replacesPartOfReceiver(t, sourceFile)) &&
-            holds(t.expression.expression, false)
-          )
-            put(at);
-        }
-        t.arguments.forEach((a, i) => {
-          if (holds(a, false) && replacesPartOfArgument(t, i, sourceFile)) put(at);
-        });
+        if (targets.some((x) => !isOmittedExpression(x) && !own(x) && loses(placesOf(x)))) put(at);
       }
-      const receiver = accessorReceiver(t, sourceFile);
-      if (receiver !== undefined && holds(receiver, false)) put(at);
+      if (loses(placesReplacedBy(t, placesOf, reader))) put(at);
     };
     eachOwn(body, (t) => {
       check(t, t);

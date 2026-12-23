@@ -1,7 +1,8 @@
 // Implements: Rule 8.25 (docs/language-design.md; traced in reqs/).
 import { SyntaxKind } from 'typescript/ast';
-import type { CallExpression, Expression, Node, SourceFile } from 'typescript/ast';
+import type { Expression, Node, PropertyAccessExpression } from 'typescript/ast';
 import {
+  isArrowFunction,
   isBinaryExpression,
   isCallExpression,
   isConstructorDeclaration,
@@ -9,83 +10,172 @@ import {
   isIdentifier,
   isLiteralExpression,
   isNewExpression,
+  isParameterDeclaration,
   isPrefixUnaryExpression,
   isPropertyAccessExpression,
+  isSpreadElement,
+  isVariableDeclaration,
 } from 'typescript/ast/is';
+import { newObject } from '../new-object.js';
 import { CALLBACK_METHODS } from '../object-reference/callback-methods.js';
-import { callbackWritesArray } from '../object-reference/callback-writes.js';
 import { calleesOf, type Call, type Callee } from '../object-reference/callees.js';
 import { functionsRunAsACallback } from '../object-reference/held-functions.js';
 import { mayRun, type Running } from '../object-reference/members.js';
-import { ARRAY_MUTATORS, bare, writeTargets } from '../object-reference/places.js';
-import { methodWritesThis } from '../object-reference.js';
+import { bare, writeTargets } from '../object-reference/places.js';
 import { writesArgument } from '../object-reference/written.js';
 import { nodeRunTable } from '../source-file/run-state.js';
-import { Reader } from '../source-types.js';
+import { Reader, within } from '../source-types.js';
+import { namedPlaces, underneath, type NamedPlace, type PlacesOf } from './named-places.js';
 import { ASSIGNS } from './uses.js';
 
 type Runs = Callee | Running;
 
-const REPLACES = nodeRunTable<Runs, boolean>();
-
-export const replacesPartOfArgument = (call: Call, i: number, sourceFile: SourceFile): boolean =>
-  writesArgument(call, i, sourceFile) && calleesOf(call).some(replacesAnObject);
-
-export const replacesPartOfReceiver = (call: CallExpression, sourceFile: SourceFile): boolean => {
-  if (!isPropertyAccessExpression(call.expression)) return false;
-  const { name, expression } = call.expression;
-  const callback = call.arguments[0];
-  if (callback !== undefined && callbackWritesArray(call, sourceFile))
-    return functionsRunAsACallback(callback).some(replacesAnObject);
-  return (
-    methodWritesThis(name.text, sourceFile, expression) &&
-    mayRun(expression, name.text, 'method', new Reader(sourceFile)).some(replacesAnObject)
-  );
-};
-
-function replacesAnObject(fn: Runs): boolean {
-  const known = REPLACES.get(fn);
-  if (known !== undefined) return known;
-  const all = new Set<Runs>([fn]);
-  let found = false;
-  for (const f of all) {
-    const reader = new Reader(f.getSourceFile());
-    const visit = (n: Node): void => {
-      if (putsAnObject(n, f, reader)) found = true;
-      for (const next of runBy(n, reader)) all.add(next);
-      if (!found) n.forEachChild(visit);
-    };
-    if (f.body !== undefined) visit(f.body);
-    if (found) break;
-  }
-  REPLACES.set(fn, found);
-  return found;
+interface Edge {
+  readonly callee: Runs;
+  readonly taken: ReadonlyMap<number, readonly NamedPlace[]>;
+  readonly receiver: readonly NamedPlace[];
 }
 
-function putsAnObject(n: Node, fn: Runs, reader: Reader): boolean {
-  if (isCallExpression(n)) {
-    const callee = bare(n.expression);
-    if (isPropertyAccessExpression(callee)) return ARRAY_MUTATORS.has(callee.name.text);
-    return (
-      isIdentifier(callee) &&
-      reader.declOf(callee.text, callee) !== undefined &&
-      calleesOf(n).length === 0
-    );
+interface Body {
+  readonly replaced: readonly NamedPlace[];
+  readonly edges: readonly Edge[];
+}
+
+const REPLACED = nodeRunTable<Runs, readonly NamedPlace[]>();
+const MAX_PLACES = 32;
+
+export function placesReplacedBy(
+  n: Node,
+  placesOf: PlacesOf,
+  reader: Reader,
+): readonly NamedPlace[] {
+  return [
+    ...filled(n, placesOf),
+    ...edgesOf(n, placesOf, reader).flatMap((e) => inTermsOfTheCall(e, replacedIn(e.callee))),
+  ];
+}
+
+function replacedIn(fn: Runs): readonly NamedPlace[] {
+  const known = REPLACED.get(fn);
+  if (known !== undefined) return known;
+  const bodies = new Map<Runs, Body>();
+  const reach = (f: Runs): void => {
+    if (bodies.has(f) || REPLACED.has(f)) return;
+    const body = bodyOf(f);
+    bodies.set(f, body);
+    body.edges.forEach((e) => reach(e.callee));
+  };
+  reach(fn);
+  const found = new Map<Runs, readonly NamedPlace[]>();
+  const of = (f: Runs): readonly NamedPlace[] => REPLACED.get(f) ?? found.get(f) ?? [];
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const [f, { replaced, edges }] of bodies) {
+      const now = distinct(
+        [...replaced, ...edges.flatMap((e) => inTermsOfTheCall(e, of(e.callee)))].flatMap((p) =>
+          seenFromOutside(p, f),
+        ),
+      );
+      if (keyOf(now) === keyOf(of(f))) continue;
+      found.set(f, now);
+      changed = true;
+    }
   }
-  if (!isBinaryExpression(n) || !ASSIGNS.has(n.operatorToken.kind) || isNumber(n.right))
-    return false;
-  return writeTargets(n).some((t) => {
-    const place = bare(t);
-    if (!isPropertyAccessExpression(place) && !isElementAccessExpression(place)) return false;
-    if (isConstructorDeclaration(fn) && rootOf(place).kind === SyntaxKind.ThisKeyword) return false;
-    return reader.typeOf(place) === undefined || reader.isObject(place);
+  for (const f of bodies.keys()) REPLACED.set(f, of(f));
+  return of(fn);
+}
+
+const keyOfPlace = ({ root, declared, steps, orDeeper }: NamedPlace): string =>
+  JSON.stringify([root, declared?.pos, steps.map((s) => s ?? null), orDeeper]);
+
+const keyOf = (places: readonly NamedPlace[]): string => places.map(keyOfPlace).sort().join();
+
+function distinct(places: readonly NamedPlace[]): readonly NamedPlace[] {
+  const byKey = new Map(places.map((p) => [keyOfPlace(p), p]));
+  if (byKey.size <= MAX_PLACES) return [...byKey.values()];
+  return distinctRoots([...byKey.values()]);
+}
+
+function distinctRoots(places: readonly NamedPlace[]): readonly NamedPlace[] {
+  const whole = places.map((p): NamedPlace => ({ ...p, steps: [], orDeeper: true }));
+  return [...new Map(whole.map((p) => [keyOfPlace(p), p])).values()];
+}
+
+function seenFromOutside(p: NamedPlace, fn: Runs): readonly NamedPlace[] {
+  const d = p.declared;
+  if (d === undefined || !within(d, fn)) return [p];
+  if (isParameterDeclaration(d)) return d.parent === fn ? [p] : [];
+  const made =
+    isVariableDeclaration(d) &&
+    (d.initializer === undefined || newObject(d.initializer, new Reader(fn.getSourceFile())));
+  return made ? [] : everythingGivenTo(fn);
+}
+
+const everythingGivenTo = (fn: Runs): readonly NamedPlace[] => [
+  { root: 'this', steps: [], orDeeper: true },
+  ...fn.parameters.map((q): NamedPlace => ({
+    root: isIdentifier(q.name) ? q.name.text : '',
+    declared: q,
+    steps: [],
+    orDeeper: true,
+  })),
+];
+
+function inTermsOfTheCall(
+  { callee, taken, receiver }: Edge,
+  replaced: readonly NamedPlace[],
+): readonly NamedPlace[] {
+  return replaced.flatMap((p) => {
+    const at = callee.parameters.findIndex((q) => q === p.declared);
+    if (at >= 0) return (taken.get(at) ?? []).map((outer) => underneath(outer, p));
+    const own = p.root === 'this' && !isArrowFunction(callee);
+    return own ? receiver.map((outer) => underneath(outer, p)) : [p];
   });
 }
 
-function rootOf(place: Expression): Expression {
-  let at = place;
-  while (isPropertyAccessExpression(at) || isElementAccessExpression(at)) at = bare(at.expression);
-  return at;
+function bodyOf(fn: Runs): Body {
+  const reader = new Reader(fn.getSourceFile());
+  const placesOf: PlacesOf = (e) => namedPlaces(e, reader, (x) => reader.isObject(x));
+  const replaced: NamedPlace[] = [];
+  const edges: Edge[] = [];
+  const visit = (n: Node): void => {
+    replaced.push(...assigned(n, placesOf, reader), ...filled(n, placesOf));
+    if (runsAnUnknownFunction(n, reader)) replaced.push(...everythingGivenTo(fn));
+    edges.push(...edgesOf(n, placesOf, reader));
+    n.forEachChild(visit);
+  };
+  if (fn.body !== undefined) visit(fn.body);
+  const ofTheNewObject = (p: NamedPlace): boolean =>
+    isConstructorDeclaration(fn) && p.root === 'this';
+  return { replaced: replaced.filter((p) => !ofTheNewObject(p)), edges };
+}
+
+function assigned(n: Node, placesOf: PlacesOf, reader: Reader): readonly NamedPlace[] {
+  if (!isBinaryExpression(n) || !ASSIGNS.has(n.operatorToken.kind) || isNumber(n.right)) return [];
+  return writeTargets(n).flatMap((t) => {
+    const place = bare(t);
+    if (!isPropertyAccessExpression(place) && !isElementAccessExpression(place)) return [];
+    return reader.typeOf(place) === undefined || reader.isObject(place) ? placesOf(place) : [];
+  });
+}
+
+function filled(n: Node, placesOf: PlacesOf): readonly NamedPlace[] {
+  if (!isCallExpression(n) || !isPropertyAccessExpression(n.expression)) return [];
+  const { name, expression } = n.expression;
+  return name.text === 'fill' ? elementsOf(placesOf(expression)) : [];
+}
+
+const elementsOf = (arrays: readonly NamedPlace[]): readonly NamedPlace[] =>
+  arrays.map((p) => underneath(p, { steps: [undefined] }));
+
+function runsAnUnknownFunction(n: Node, reader: Reader): boolean {
+  if (!isCallExpression(n)) return false;
+  const callee = bare(n.expression);
+  return (
+    isIdentifier(callee) &&
+    reader.declOf(callee.text, callee) !== undefined &&
+    calleesOf(n).length === 0
+  );
 }
 
 function isNumber(value: Expression): boolean {
@@ -99,17 +189,72 @@ function isNumber(value: Expression): boolean {
   );
 }
 
-function runBy(n: Node, reader: Reader): readonly Runs[] {
-  if (isPropertyAccessExpression(n)) {
-    const of = (kind: 'get' | 'set'): readonly Running[] =>
-      mayRun(n.expression, n.name.text, kind, reader);
-    return [...of('get'), ...of('set')];
-  }
+function edgesOf(n: Node, placesOf: PlacesOf, reader: Reader): readonly Edge[] {
+  if (isPropertyAccessExpression(n)) return accessorEdges(n, placesOf, reader);
   if (!isCallExpression(n) && !isNewExpression(n)) return [];
   const callee = bare(n.expression);
-  const callback =
-    isPropertyAccessExpression(callee) && CALLBACK_METHODS.has(callee.name.text)
-      ? n.arguments?.[0]
-      : undefined;
-  return [...calleesOf(n), ...(callback === undefined ? [] : functionsRunAsACallback(callback))];
+  const receiver =
+    isPropertyAccessExpression(callee) && !isNewExpression(n)
+      ? placesOf(callee.expression)
+      : callee.kind === SyntaxKind.SuperKeyword
+        ? placesOf(callee)
+        : [];
+  const taken = argumentsOf(n, placesOf, reader);
+  return [
+    ...calleesOf(n).map((f): Edge => ({ callee: f, taken, receiver })),
+    ...callbackEdges(n, placesOf),
+  ];
+}
+
+function argumentsOf(
+  call: Call,
+  placesOf: PlacesOf,
+  reader: Reader,
+): ReadonlyMap<number, readonly NamedPlace[]> {
+  const given = call.arguments ?? [];
+  if (!given.some(isSpreadElement))
+    return new Map(
+      given.flatMap((a, i) =>
+        writesArgument(call, i, reader.sourceFile) ? [[i, placesOf(a)]] : [],
+      ),
+    );
+  const any = given
+    .flatMap((a) => placesOf(isSpreadElement(a) ? a.expression : a))
+    .map((p): NamedPlace => ({ ...p, orDeeper: true }));
+  const most = Math.max(...calleesOf(call).map((f) => f.parameters.length), 0);
+  return new Map(Array.from({ length: most }, (_, i) => [i, any]));
+}
+
+function callbackEdges(n: Call, placesOf: PlacesOf): readonly Edge[] {
+  const callee = bare(n.expression);
+  const [callback, start] = n.arguments ?? [];
+  if (!isPropertyAccessExpression(callee) || callback === undefined) return [];
+  if (!CALLBACK_METHODS.has(callee.name.text)) return [];
+  const array = placesOf(callee.expression);
+  const elements = elementsOf(array);
+  const reduces = callee.name.text === 'reduce';
+  const element = reduces ? 1 : 0;
+  const taken = new Map([
+    [element, elements],
+    [element + 2, array],
+  ]);
+  if (reduces) taken.set(0, [...(start === undefined ? [] : placesOf(start)), ...elements]);
+  return functionsRunAsACallback(callback).map((f) => ({ callee: f, taken, receiver: [] }));
+}
+
+function accessorEdges(
+  n: PropertyAccessExpression,
+  placesOf: PlacesOf,
+  reader: Reader,
+): readonly Edge[] {
+  const name = n.name.text;
+  const running = [
+    ...mayRun(n.expression, name, 'get', reader),
+    ...mayRun(n.expression, name, 'set', reader),
+  ];
+  if (running.length === 0) return [];
+  const receiver = placesOf(n.expression);
+  const { parent } = n;
+  const value = isBinaryExpression(parent) && parent.left === n ? placesOf(parent.right) : [];
+  return running.map((f) => ({ callee: f, taken: new Map([[0, value]]), receiver }));
 }

@@ -1,6 +1,6 @@
 // Implements: Rule 8.25 (docs/language-design.md; traced in reqs/).
 import { SyntaxKind } from 'typescript/ast';
-import type { CallExpression, Expression, ForOfStatement, Identifier } from 'typescript/ast';
+import type { CallExpression, Expression, ForOfStatement, Identifier, Node } from 'typescript/ast';
 import {
   isBinaryExpression,
   isCallExpression,
@@ -21,13 +21,18 @@ import type { Step } from './uses.js';
 
 export interface NamedPlace {
   readonly root: string;
+  readonly declared?: Node;
   readonly steps: readonly Step[];
   readonly orDeeper?: true;
 }
 
 type IsObject = (e: Expression) => boolean;
 
+export type PlacesOf = (e: Expression) => readonly NamedPlace[];
+
+const ANY_ROOT = '*';
 const MAX_NAMES = 8;
+export const MAX_STEPS = 8;
 
 export function namedPlaces(
   e: Expression,
@@ -55,7 +60,17 @@ export function namedPlaces(
 }
 
 const deeper = (places: readonly NamedPlace[], step: Step): readonly NamedPlace[] =>
-  places.map((p) => (p.orDeeper === true ? p : { ...p, steps: [...p.steps, step] }));
+  places.map((p) => underneath(p, { steps: [step] }));
+
+export function underneath(
+  outer: NamedPlace,
+  inner: Pick<NamedPlace, 'steps' | 'orDeeper'>,
+): NamedPlace {
+  if (outer.orDeeper === true) return outer;
+  const steps = [...outer.steps, ...inner.steps];
+  const cut = steps.length > MAX_STEPS || inner.orDeeper === true;
+  return { ...outer, steps: steps.slice(0, MAX_STEPS), ...(cut ? { orDeeper: true } : {}) };
+}
 
 function placesOfName(
   id: Identifier,
@@ -63,8 +78,9 @@ function placesOfName(
   isObject: IsObject,
   depth: number,
 ): readonly NamedPlace[] {
-  const itself = [{ root: id.text, steps: [] }];
-  const d = depth < MAX_NAMES ? reader.declOf(id.text, id) : undefined;
+  const d = reader.declOf(id.text, id);
+  const itself = [{ root: id.text, ...(d === undefined ? {} : { declared: d }), steps: [] }];
+  if (depth >= MAX_NAMES) return [{ root: ANY_ROOT, steps: [], orDeeper: true }];
   if (d === undefined || !isVariableDeclaration(d) || !isIdentifier(d.name)) return itself;
   const list = d.parent;
   const forOf = isVariableDeclarationList(list) && isForOfStatement(list.parent);
@@ -96,11 +112,17 @@ const sameStep = (a: Step, b: Step): boolean =>
     ? a === b
     : a === undefined || b === undefined || a === b;
 
-const onOnePath = (a: NamedPlace, b: NamedPlace): boolean =>
-  a.root === b.root &&
-  a.steps.every((step, i) => i >= b.steps.length || sameStep(step, b.steps[i]));
+const sameRoot = (a: NamedPlace, b: NamedPlace): boolean =>
+  a.root === ANY_ROOT ||
+  b.root === ANY_ROOT ||
+  (a.root === b.root &&
+    (a.declared === undefined || b.declared === undefined || a.declared === b.declared));
 
-export const holdsPlace = (outer: NamedPlace, inner: NamedPlace, orSelf: boolean): boolean =>
-  onOnePath(outer, inner) &&
-  (outer.steps.length < inner.steps.length ||
-    (orSelf && outer.steps.length === inner.steps.length));
+export function losesItsObject(named: NamedPlace, replaced: NamedPlace): boolean {
+  const [reach, below] = [replaced.steps.length, named.steps.length];
+  if (!sameRoot(named, replaced)) return false;
+  if (!replaced.steps.every((step, i) => i >= below || sameStep(step, named.steps[i])))
+    return false;
+  if (named.orDeeper === true) return true;
+  return replaced.orDeeper === true ? reach < below : reach <= below;
+}
