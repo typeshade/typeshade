@@ -1720,9 +1720,25 @@ with the edit that compiles, as above.
 `let`, read it as TypeScript's ToUint32 and ToInt32 do and wrap (change 0134 Amendment A9, issue
 #1353). With `let k = 5; k -= 8;`, `u32(k)` is 4294967293 and `i32(k)` is -3. The conversion
 truncates toward zero, then wraps modulo 2^32, on the `f32` value that the program computes.
-Arithmetic over such a value and written numbers (`u32(k * 2)`) is read the same way. An `f32`
-that the author typed or wrote as a float keeps the saturating conversion of the targets
-(`u32(f - 10.0)` with `f: f32` is 0).
+Arithmetic, a builtin or a conditional over such values and written numbers (`u32(k * 2)`) is read
+the same way. A written number may have a decimal point there: `u32(k + 0.5)` wraps.
+
+A name that takes its type from such a value is one too (change 0134 Amendment A13, issue #1510):
+
+- a copy, and a copy of a copy: `u32(j)` is 4294967293 after `let j = k`;
+- a destructured name: `let [a, b] = [5, 6]`, and a field pattern over such a field;
+- a list of such values, and its elements;
+- a name in a closure, and a field or a captured name of an object literal;
+- the result of a function with no written result, whose first `return` decides.
+
+The declaration decides this. A later store of an author's `f32` into `j` does not change it, as it
+does not for `k`. A local declared `number` states no GPU type, and `as`, `satisfies` and `!`
+convert nothing, so none of them changes the origin. Amendment A13 lists the forms that are not
+read this way yet, such as a parameter with no written type.
+
+An `f32` that the author typed, or declared with a written float, keeps the saturating conversion of
+the targets. An expression that takes its value from one keeps it too. `u32(f - 10.0)` with `f: f32` is 0, and
+`u32(j)` is 0 after `let j = k + f`, `let j: f32 = k` and `let j = 5.0; j -= 8`.
 `compile(source, { deprecations: true })` stays as the mechanism of Rule 13.10 and reports
 nothing until a window opens (`RELEASING.md` §7).
 

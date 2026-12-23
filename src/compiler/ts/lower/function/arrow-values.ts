@@ -9,7 +9,7 @@ import {
 } from 'typescript/ast/is';
 import { type FuncDecl, type Stmt } from '../../../../core/ir/nodes.js';
 import { voidT, type ShaderType } from '../../../../core/ir/types.js';
-import { isIntegerWrittenRead } from '../../abstract-const.js';
+import { hasNoWrittenResult, isIntegerWrittenRead } from '../../abstract-const.js';
 import { LoweringScope } from '../../context.js';
 import { reportIntLitRange, retargetIntLitCtx } from '../../lit-coerce.js';
 import { retargetIntegerSelection } from '../../retarget-integer-selection.js';
@@ -21,6 +21,8 @@ import { noteCallerDecided, readsUndecided } from '../../use-inference.js';
 import { lowerVoidArrowBody } from '../statement/expression-statement.js';
 import { skipParens } from '../function/return-checks.js';
 import { callsVoidFunction } from '../calls-void-function.js';
+import { noteFirstResultOrigin } from '../../chosen-f32/origin.js';
+import { untypedOrigin } from '../../chosen-f32/declared.js';
 import { lowerIntoPlace } from '../counter-reading.js';
 
 export function inferredArrowValue(
@@ -51,6 +53,7 @@ export function inferredArrowValue(
     noteCallerDecided(sourceFile, expr.parent);
   }
   (stub as { ret: ShaderType }).ret = lowered.type;
+  noteFirstResultOrigin(stub, untypedOrigin(lowered, expr, scope));
   if (typeKey(lowered.type) === 'void') {
     return lowered.op === 'call' ? [withSpan({ s: 'call', expr: lowered }, sourceFile, expr)] : [];
   }
@@ -66,6 +69,8 @@ export function lowerArrowValue(
 ): Stmt[] {
   const lowered = lowerIntoPlace(expr, stub.ret, sourceFile, scope, diagnostics);
   if (!lowered) return [];
+  if (isArrowFunction(expr.parent) && hasNoWrittenResult(expr.parent, sourceFile))
+    noteFirstResultOrigin(stub, untypedOrigin(lowered, expr, scope));
   const retargeted = retargetIntLitCtx(
     retargetIntegerSelection(lowered, expr, stub.ret),
     expr,
