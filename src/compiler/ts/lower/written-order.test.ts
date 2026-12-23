@@ -131,6 +131,21 @@ describe('a call of a function value stays behind a read of the variable it capt
       });
 });
 
+describe('a call of a function value in the index of a compound assignment', () => {
+  it('runs once', () => {
+    agreesWithTypeScript(
+      `let k: f32 = 1.;
+       const inc = (): f32 => { k += 1.; return k; };
+       const dec = (): f32 => { k -= 1.; return k; };
+       const f = k > 0. ? inc : dec;
+       const q = mk(3.);
+       q[u32(f()) % 2].v += 1.;
+       return k * 100. + q[0].v * 10. + q[1].v;`,
+      HELD,
+    );
+  });
+});
+
 describe('a call that writes a storage texture', () => {
   const kernel = (value: string): string => `"use typeshade";
 ${HELPERS}

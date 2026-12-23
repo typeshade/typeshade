@@ -335,6 +335,8 @@ function seqNode(e: Expr, out: Stmt[], whole: boolean, fn: Fn): Expr {
       out.push(branch);
       return t;
     }
+    case 'matchExpr':
+      return whole ? e : bind(e, out, fn);
     default:
       return e;
   }
