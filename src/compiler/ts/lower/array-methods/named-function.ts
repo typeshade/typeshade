@@ -9,6 +9,7 @@ import { captureArguments } from '../local-functions/captures.js';
 import { constructorCallbackMessage, isValueConstructor } from '../constructors.js';
 import { misfit, type FunctionShape } from '../function-types.js';
 import { push } from './push.js';
+import { namedCallee } from '../local-functions/named-callee.js';
 
 export function namedFunction(
   x: Identifier,
@@ -22,7 +23,7 @@ export function namedFunction(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): FuncDecl | undefined {
-  const decl = scope.resolveCallee(x.text);
+  const decl = namedCallee(x, scope);
   if (decl !== undefined && isValueConstructor(x.text) && !namesLocalFunction(x)) {
     return push(
       diagnostics,

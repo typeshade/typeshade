@@ -37,11 +37,12 @@ import { namesVisibleIn } from './fresh-names.js';
 import {
   atomicWriteRoot,
   callWrites,
-  moduleNamesWrittenBy,
   EFFECTFUL_INTRINSICS,
   fnWrites,
   SYNC_WRITE,
   type FnWrites,
+  writesOutside,
+  writesThroughParams,
 } from './effects.js';
 import { bodyHasRaw } from './opt/dce.js';
 
@@ -170,15 +171,14 @@ function writePathsIn(
   });
   eachBodyExpr(body, (x) => {
     if (x.op === 'call') {
-      const written = writes.get(x.fn) ?? new Set<string>();
+      const through = writesThroughParams(x.fn, writes);
       byName.get(x.fn)?.params.forEach((p, i) => {
-        if (p.mode !== 'inout') return;
         const arg = x.args[i];
         const r = arg === undefined ? undefined : targetRoot(arg);
-        if (written.has(p.name) && r !== undefined) add(r, pathOf(arg!));
+        if (p.mode === 'inout' && through.has(p.name) && r !== undefined) add(r, pathOf(arg!));
       });
       // Each module name the callee writes, itself or below, is written whole.
-      for (const n of moduleNamesWrittenBy(x.fn, writes)) add(n, []);
+      for (const n of writesOutside(x.fn, writes)) add(n, []);
     }
     const r = atomicWriteRoot(x);
     if (r !== undefined) add(r, []);

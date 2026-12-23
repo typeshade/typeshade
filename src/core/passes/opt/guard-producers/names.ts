@@ -1,7 +1,6 @@
 import type { Expr, Stmt } from '../../../ir/index.js';
 import { eachExpr, eachStmtExpr } from '../../../ir/visit.js';
-import type { FnWrites } from '../../effects.js';
-import { collectLocals, collectMutatedRoots, rootName } from '../expr-utils.js';
+import { rootName } from '../expr-utils.js';
 
 export function addNamesOf(e: Expr, out: Set<string>): void {
   eachExpr(e, (x) => {
@@ -39,13 +38,6 @@ export function namesWrittenOutside(s: Stmt): Set<string> {
     eachStmtExpr(x, () => {}, walk);
   };
   walk(s);
-  return out;
-}
-
-export function namesDeclaredOrWritten(body: readonly Stmt[], writes: FnWrites): Set<string> {
-  const out = new Set<string>();
-  collectLocals(body, out);
-  collectMutatedRoots(body, out, writes);
   return out;
 }
 

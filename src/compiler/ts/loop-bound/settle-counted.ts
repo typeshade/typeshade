@@ -4,9 +4,9 @@ import { eachExpr, eachStmtExpr } from '../../../core/ir/visit.js';
 import { eachOperand } from '../../../core/passes/access.js';
 import {
   callWrites,
-  moduleNamesWrittenBy,
   fnReads,
   fnWrites,
+  writesOutside,
   type FnReads,
   type FnWrites,
 } from '../../../core/passes/effects.js';
@@ -55,7 +55,7 @@ function namesWrittenIn(
     eachExpr(e, (x) => {
       if (x.op !== 'call' || !writes.has(x.fn)) return;
       for (const name of callWrites(x, writes)) byFunctions.add(name);
-      for (const name of moduleNamesWrittenBy(x.fn, writes)) ofTheModule.add(name);
+      for (const name of writesOutside(x.fn, writes)) ofTheModule.add(name);
     });
   for (const st of body) eachStmtExpr(st, visit);
   return { byFunctions, ofTheModule };

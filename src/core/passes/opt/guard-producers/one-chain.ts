@@ -1,7 +1,7 @@
 import type { Expr, Stmt } from '../../../ir/index.js';
 import { eachExpr } from '../../../ir/visit.js';
 import type { FnWrites } from '../../effects.js';
-import { keyOf } from '../expr-utils.js';
+import { collectLocals, collectMutatedRoots, keyOf, refsLocal } from '../expr-utils.js';
 import {
   boolT,
   GUARD_PREFIX,
@@ -10,7 +10,7 @@ import {
   MAX_GUARD_TERMS,
   termCount,
 } from './guard-expr.js';
-import { namesDeclaredOrWritten, namesIn, namesReadBy } from './names.js';
+import { namesIn, namesReadBy } from './names.js';
 import { producersBefore } from './producers.js';
 
 export interface ChainScope {
@@ -118,8 +118,11 @@ export function guardOneChain(
     const guard = guardSkipping(chain, skipped);
     if (termCount(guard) > MAX_GUARD_TERMS) continue;
     if (alreadyGuardedBy(body, members, guard)) continue;
-    const writtenSinceGuard = namesDeclaredOrWritten(body.slice(members[0], c), scope.writes);
-    if ([...readByConditions].some((n) => writtenSinceGuard.has(n))) continue;
+    const between = body.slice(members[0]!, c);
+    const changedSinceGuard = new Set<string>();
+    collectLocals(between, changedSinceGuard);
+    collectMutatedRoots(between, changedSinceGuard, scope.writes);
+    if (chain.arms.some((a) => refsLocal(a.cond, changedSinceGuard))) continue;
 
     return withProducersGuarded(
       body,
