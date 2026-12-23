@@ -67,6 +67,7 @@ import { lowerWhile } from './control/while.js';
 import { mainReadTypes } from './control/for-header.js';
 import { lowerSwitch } from './control/switch.js';
 import { refusedBySemantics } from '../semantic.js';
+import { inWrittenOrder } from './written-order.js';
 import { withSpan } from '../span.js';
 import { TS_CODES } from '../codes.js';
 import { pushDiag } from './push-diag.js';
@@ -118,9 +119,10 @@ export function lowerStatement(
   }
   const list = Array.isArray(lowered) ? lowered : [lowered];
   for (const s of list) withSpan(s, sourceFile, node);
-  for (const s of hoisted) withSpan(s, sourceFile, node);
-  if (hoisted.length > 0) return [...hoisted, ...list];
-  return Array.isArray(lowered) ? lowered : lowered;
+  if (hoisted.length === 0) return lowered;
+  const ordered = inWrittenOrder(hoisted, list, scope);
+  for (const s of ordered) withSpan(s, sourceFile, node);
+  return ordered;
 }
 
 function lowerStatementNode(

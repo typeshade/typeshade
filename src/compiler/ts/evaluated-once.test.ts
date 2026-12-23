@@ -1,4 +1,4 @@
-// Verifies: Rule 8.8, Rule 8.18, Rule 8.25 (docs/language-design.md; traced in reqs/).
+// Verifies: Rule 7.9, Rule 8.8, Rule 8.18, Rule 8.25 (docs/language-design.md; traced in reqs/).
 import { describe, it } from 'bun:test';
 import { agreesWithTypeScript } from '../../testing/typescript-value.js';
 
@@ -73,13 +73,69 @@ const ONCE: readonly Case[] = [
   ],
 ];
 
+const IN_TURN: readonly Case[] = [
+  ['a sum', 'e.v = d.v + fl(touch(d));'],
+  ['a sum with reads on both sides', 'e.v = d.v * 2. + fl(touch(d)) + d.v;'],
+  ['two calls', 'e.v = fl(touch(d)) + d.v + fl(touch(d));'],
+  ['arguments', 'e.v = three(d.v, fl(touch(d)), d.v);'],
+  ['a call that reads the object', 'e.v = d.rd() + fl(touch(d));'],
+  ['a call that writes the object', 'e.v = step(d) * 100. + fl(touch(d)) * d.v;'],
+  ['a comparison', 'e.v = d.v > fl(touch(d)) - 1.5 ? 1. : 2.;'],
+  ['a list', 'const s: array<f32, 2> = [d.v, fl(touch(d))]; e.v = s[0] + s[1] * 10.;'],
+  ['+= on a field the argument writes', 'd.v += fl(touch(d));'],
+  ['*= on a field the argument writes', 'd.v *= fl(touch(d));'],
+  ['an index the argument writes', 'fs[u32(d.v) - 1] = fl(touch(d));'],
+  ['an index the argument writes, with +=', 'fs[u32(d.v) - 1] += fl(touch(d));'],
+  ['an index that a call writes', 'd.a[u32(step(d)) - 1] += fl(touch(d)) * d.v;'],
+  ['one arm of ?:', 'e.v = d.v > 0. ? d.v + fl(touch(d)) : 0.;'],
+  ['the right side of &&', 'e.v = d.v > 0. && d.v + fl(touch(d)) > 4.5 ? 1. : 2.;'],
+  ['??', 'e.v = d.v + (maybe(touch(d)) ?? 1.);'],
+  ['two declarators', 'const a = d.v, b = fl(touch(d)); e.v = a + b * 10.;'],
+  ['a chain of calls', 'hs[0].push(d.v).push(fl(touch(d))).push(d.v);'],
+  ['a list assignment', '[d.a[u32(d.v) - 1], d.v] = [fl(touch(d)), d.v];'],
+  ['a place handed by reference', 'two(q[u32(d.v) - 1], hs[at(touch(d))].q[1]);'],
+  ['else if, not reached', 'if (d.v > 0.) { e.v = 1.; } else if (some(touch(d))) { e.v = 4.; }'],
+  ['else if, reached', 'if (d.v > 3.) { e.v = 1.; } else if (some(touch(d))) { e.v = 4.; }'],
+  [
+    'else if after else if',
+    'if (d.v > 3.) { e.v = 1.; } else if (d.v + fl(touch(d)) > 9.) { e.v = 4.; } else if (d.v + fl(touch(d)) > 4.5) { e.v = 5.; } else { e.v = 6.; }',
+  ],
+];
+
 for (const [callee, write] of Object.entries(CALLEES)) {
   describe(`a call whose callee ${callee}`, () => {
     it.each(ONCE)('runs its argument once in %s', (_, body) => {
       agreesWithTypeScript(program(body), head(write));
     });
+
+    it.each(IN_TURN)('runs its argument in its turn in %s', (_, body) => {
+      agreesWithTypeScript(program(body), head(write));
+    });
   });
 }
+
+const HELD = `
+let ga: array<f32, 2> = [1., 2.];
+let gz: array<f32, 2> = [1., 2.];
+let g: f32 = 0.;
+function maybe(): f32 | undefined { ga = [31., 41.]; return 7.; }
+function setG(): f32 | undefined { g = 31.; return 7.; }
+function setFirst(): f32 | undefined { ga[0] = 9.; return 7.; }
+`;
+
+describe('a call behind ??', () => {
+  it.each([
+    ['a sum', 'return ga[0] + (maybe() ?? 3.);'],
+    ['a list', '[gz[i32(maybe() ?? 1.) - 7], gz[1]] = [ga[0], 5.]; return gz[0];'],
+    ['a list with a name', '[g, gz[i32(setG() ?? 1.) - 6]] = [5., 7.]; return g + gz[1] * 100.;'],
+    [
+      'a list with an element',
+      '[ga[0], gz[i32(setFirst() ?? 1.) - 7]] = [5., 7.]; return ga[0] + gz[0] * 100.;',
+    ],
+  ])('runs in its turn in %s', (_, body) => {
+    agreesWithTypeScript(body, HELD);
+  });
+});
 
 describe('a call whose argument is run once', () => {
   it('runs it once beside a function value', () => {
@@ -91,5 +147,13 @@ describe('a call whose argument is run once', () => {
 
   it('does not run the right side of ?? that is never read', () => {
     agreesWithTypeScript(program('e.v = fs[0] ?? fl(touch(d));'), head('p.forEach(set);'));
+  });
+
+  it('keeps the place of a module variable that the callee writes', () => {
+    agreesWithTypeScript(
+      program('e.v = total + bump([new Cell(), new Cell()]) + total * 10.;'),
+      head('p.forEach(set);') +
+        'let total: f32 = 1.;\nfunction bump(p: array<Cell, 2>): f32 { p.forEach(set); total += 1.; return p[0].v; }\n',
+    );
   });
 });

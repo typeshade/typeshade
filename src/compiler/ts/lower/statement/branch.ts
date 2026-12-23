@@ -5,6 +5,8 @@ import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { LoweringScope, authorTypeText } from '../../context.js';
 import { optionalConditionSentence } from '../optional-values.js';
+import { withSpan } from '../../span.js';
+import { inWrittenOrder } from '../written-order.js';
 import { lowerExpression } from '../expression.js';
 import { TS_CODES } from '../../codes.js';
 import { pushDiag } from '../push-diag.js';
@@ -51,8 +53,13 @@ export function lowerIf(
   let elseBody: readonly Stmt[] | undefined;
   if (node.elseStatement) {
     if (isIfStatement(node.elseStatement)) {
+      const mark = scope.hoistMark();
       const nested = lowerIf(node.elseStatement, sourceFile, scope, diagnostics);
-      if (nested && nested.s === 'if') {
+      const setup = scope.takeHoisted(mark);
+      if (nested && setup.length > 0) {
+        elseBody = inWrittenOrder(setup, [nested], scope);
+        for (const s of elseBody) withSpan(s, sourceFile, node.elseStatement);
+      } else if (nested && nested.s === 'if') {
         ifArms.push(...nested.arms);
         elseBody = nested.elseBody;
       }

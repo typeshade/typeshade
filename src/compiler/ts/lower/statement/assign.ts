@@ -27,6 +27,7 @@ import {
   retargetIntLitCtx,
   reportIntLitRange,
 } from '../../lit-coerce.js';
+import { inWrittenOrder } from '../written-order.js';
 import { lowerExpression } from '../expression.js';
 import { withSpan } from '../../span.js';
 import { TS_CODES } from '../../codes.js';
@@ -137,6 +138,7 @@ export function lowerListAssign(
     places[0] === undefined
       ? undefined
       : { kind: 'array', elem: places[0].type, size: places.length };
+  const mark = scope.hoistMark();
   const value = lowerExpression(right, sourceFile, scope, diagnostics, context);
   if (!value) return undefined;
   if (
@@ -157,7 +159,8 @@ export function lowerListAssign(
   }
   const elem = value.type.elem;
   const list = scope.canHoist() ? scope.hoistTemp('_list', value) : value;
-  const out: Stmt[] = [];
+  const setup = scope.takeHoisted(mark);
+  const out = inWrittenOrder(setup.slice(0, -1), setup.slice(-1), scope);
   for (const [i, target] of left.elements.entries()) {
     const place = places[i]!;
     if (typeKey(place.type) !== typeKey(elem)) {

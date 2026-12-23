@@ -39,6 +39,8 @@ no import from outside except three). It is a distinct domain from the checks th
 - There is no barrel. Import a file by its path.
 - Lower an expression only to read its type, or a value that may be dropped, with `onTrial` or
   `withoutHoists` (`on-trial.ts`). A trial must leave no statement of its own behind.
+- Put the statements that `takeHoisted` returns in front of their statement with `inWrittenOrder`
+  (`written-order.ts`), so that what stands left of the held value is read first (Rule 7.9).
 - Push a diagnostic with `pushDiag` (`push-diag.ts`) and a code from `../codes.ts`.
 - Most imports come from `src/compiler/ts/diagnostic.ts`, `src/compiler/ts/context.ts`, `src/compiler/ts/codes.ts` and
   `src/core/ir/types.ts` and `src/core/ir/nodes.ts`. Do not add an import from `src/core` outside `core/ir`

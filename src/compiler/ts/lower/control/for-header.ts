@@ -31,6 +31,7 @@ import { cloneIr, irNameOf } from '../../context.js';
 import { isIntScalar } from '../../lit-coerce.js';
 import { mapTsTypeToShaderType } from '../../type-map.js';
 import { numericMismatch } from '../../numeric.js';
+import { inWrittenOrder } from '../written-order.js';
 import { withSpan } from '../../span.js';
 import { TS_CODES } from '../../codes.js';
 import { reportIntLitRange, retargetDeclaredIntLit } from '../../lit-coerce.js';
@@ -63,7 +64,7 @@ export function lowerHeaderClause(
   );
   const hoisted = scope.takeHoisted(mark);
   if (lowered === undefined) return undefined;
-  const list = [...hoisted, ...(Array.isArray(lowered) ? lowered : [lowered])];
+  const list = inWrittenOrder(hoisted, Array.isArray(lowered) ? lowered : [lowered], scope);
   if (stamp) for (const s of list) withSpan(s, sourceFile, clause);
   return list;
 }
