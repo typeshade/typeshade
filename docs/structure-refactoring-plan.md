@@ -110,7 +110,7 @@ The non-test lines of the baseline fell from 147,411 to 147,393.
   The tree has 267 files above 400 lines, so four are skipped:
   `src/algorithms/face.ts`, `src/core/libm/explog.generated.ts`, `src/core/libm/explog.shade.ts`
   and `src/core/libm/trig.shade.ts`.
-  Their split belongs to their generators (`scripts/bake-common-modules.ts`, `bun run bake:libm`, `tshc sync`), not to this plan.
+  Their split belongs to their generators (`scripts/bake-common-modules.ts`, `bun run bake:libm`, `typeshade sync`), not to this plan.
 - `src/core/coverage/*` is typed data that `scripts/bake-capability-coverage.ts` reads and checks.
   The script writes `docs/capability-coverage.md` and parts of `docs/language-design.md`, not these files.
   A split of `src/core/coverage/` keeps the output of `bun run bake:capability-coverage` byte-identical.

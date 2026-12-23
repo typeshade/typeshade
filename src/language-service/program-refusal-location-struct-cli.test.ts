@@ -203,7 +203,7 @@ export function fs(v: S): vec4 {
   });
 });
 
-describe('tshc check reports what the documents report (#1186)', () => {
+describe('typeshade check reports what the documents report (#1186)', () => {
   it('the folder of a program that refuses an imported field: one error, a non-zero exit', () => {
     const ran = check({ [IO]: FS_IN, [A]: ACCEPTS, [B]: REFUSES('fs') });
     expect(ran.status).toBe(1);
