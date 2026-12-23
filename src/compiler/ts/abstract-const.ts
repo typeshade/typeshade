@@ -114,12 +114,14 @@ import {
   writtenBitTree,
   writtenNumber,
   writtenResultText,
+  writesResult,
   writtenTypeText,
 } from './abstract-const/written-syntax.js';
 import {
   floatPositionOperands,
   identifiersNamed,
   inIntegerSlot,
+  isMemberName,
   isTypedConstructor,
   nodeAtOffset,
   nodeSpanning,
@@ -128,8 +130,10 @@ import {
 } from './abstract-const/syntax-lookup.js';
 import { carriedParts } from './abstract-const/carried-parts.js';
 import { calleeAt, heldCalleeAt } from './abstract-const/callee-at.js';
+import { fileFunctionNamed, namespaceMemberCallee, namespaceMemberOf } from './file-function.js';
+import { functionTainted, type FileTaint } from './abstract-const/file-taint.js';
+import { propertyScalar } from './abstract-const/property-scalar.js';
 import { constantOf } from './abstract-const/constant-of.js';
-import { fileFunctionNamed } from './file-function.js';
 import { TYPED_BUILTIN, writtenConversion } from './abstract-const/written-conversion.js';
 import { exportedConstant, exportedFunction } from './abstract-const/exported.js';
 export {
@@ -209,7 +213,6 @@ import {
   elementSources,
   elementStore,
   sharersOf,
-  type ElementReads,
   type ElementStore,
 } from './abstract-const/element-stores.js';
 import { walkDeclarationOf, type WalkDeclaration } from './abstract-const/walk-declaration.js';
@@ -1385,19 +1388,6 @@ function scalarOfType(t: ShaderType | undefined): Scalar | undefined {
   return s === 'f32' || s === 'i32' || s === 'u32' ? s : undefined;
 }
 
-function propertyScalar(sourceFile: SourceFile, name: string): Scalar | undefined {
-  let found: Scalar | undefined;
-  for (const id of identifiersNamed(sourceFile, name)) {
-    const d = id.parent;
-    if (!(isPropertyDeclaration(d) || isPropertySignatureDeclaration(d)) || d.name !== id) continue;
-    const written = writtenTypeText(d, sourceFile);
-    const s = written === undefined ? undefined : scalarOfTypeText(written);
-    if (s === undefined || (found !== undefined && found !== s)) return undefined;
-    found = s;
-  }
-  return found;
-}
-
 const ARITHMETIC = new Set([
   SyntaxKind.PlusToken,
   SyntaxKind.MinusToken,
@@ -2091,7 +2081,7 @@ function declarationAt(id: Identifier, sourceFile: SourceFile): WalkDeclaration 
   const memo = readingMemo(sourceFile).declarations;
   const known = memo.get(id);
   if (known !== undefined) return known ?? undefined;
-  const d = walkDeclarationOf(id.text, id);
+  const d = isMemberName(id) ? undefined : walkDeclarationOf(id.text, id);
   memo.set(id, d ?? null);
   return d;
 }
@@ -2150,24 +2140,16 @@ export function storesOf(
   return stores;
 }
 
-interface FileTaint {
-  readonly vars: Set<Node>;
-  readonly names: Set<string>;
-  readonly members: Set<Node>;
-  readonly memberNames: Set<string>;
-  readonly fieldNames: Set<string>;
-  readonly untypedFieldNames: Set<string>;
-  readonly groups: Map<Node, readonly VariableDeclaration[]>;
-  readonly pulled: Map<Node, Expression[]>;
-  readonly pulledU32: Set<Node>;
-  elementReads?: ElementReads;
-}
-
 function accessTainted(
   p: PropertyAccessExpression,
   taint: FileTaint,
   sourceFile: SourceFile,
 ): boolean {
+  const ofNamespace = namespaceMemberOf(p);
+  if (ofNamespace !== undefined) {
+    const callee = namespaceMemberCallee(p);
+    return callee === undefined ? taint.vars.has(ofNamespace) : taint.functions.has(callee);
+  }
   const m = memberOfAccess(p, sourceFile);
   if (m === 'value') return false;
   return m !== undefined && !isSetAccessorDeclaration(m)
@@ -2181,6 +2163,7 @@ export function fileTaint(sourceFile: SourceFile): FileTaint {
   const taint: FileTaint = {
     vars: new Set(),
     names: new Set(),
+    functions: new Set(),
     members: new Set(),
     memberNames: new Set(),
     fieldNames: new Set(),
@@ -2201,7 +2184,7 @@ export function fileTaint(sourceFile: SourceFile): FileTaint {
     member?: MemberDecl;
     names?: readonly string[];
   }[] = [];
-  const named: { name: string; exprs: Expression[] }[] = [];
+  const named: { name: string; f: Node; exprs: Expression[] }[] = [];
   const members = new Map<Node, { name: string; field: boolean; exprs: Expression[] }>();
   const memberEntry = (d: Node, name: string, field: boolean): Expression[] => {
     let entry = members.get(d);
@@ -2242,7 +2225,7 @@ export function fileTaint(sourceFile: SourceFile): FileTaint {
             ? n.parent.name.text
             : undefined;
       if (name !== undefined) {
-        named.push({ name, exprs: isBlock(n.body) ? returnsOf(n.body) : [n.body] });
+        named.push({ name, f: n, exprs: isBlock(n.body) ? returnsOf(n.body) : [n.body] });
       }
     }
     if (
@@ -2362,7 +2345,7 @@ export function fileTaint(sourceFile: SourceFile): FileTaint {
       const d = declarationAt(e, sourceFile);
       if (d !== undefined && taint.vars.has(d)) return true;
       const p = e.parent;
-      if (heldFunction(e, d) && taint.names.has(e.text)) return true;
+      if (heldFunction(e, d) && functionTainted(e, taint)) return true;
       if (isPropertyAccessExpression(p) && p.name === e && accessTainted(p, taint, sourceFile)) {
         return true;
       }
@@ -2404,8 +2387,9 @@ export function fileTaint(sourceFile: SourceFile): FileTaint {
       }
     }
     for (const f of named) {
-      if (!taint.names.has(f.name) && f.exprs.some(reaches)) {
+      if (!taint.functions.has(f.f) && f.exprs.some(reaches)) {
         taint.names.add(f.name);
+        taint.functions.add(f.f);
         changed = true;
       }
     }
@@ -2426,7 +2410,7 @@ export function fileTaint(sourceFile: SourceFile): FileTaint {
   }
   const big = reachedBy(
     [...vars.map((v) => [v.d, v.exprs] as const), ...taint.pulled],
-    (e, from) => from.has(declarationAt(e, sourceFile)!) || taint.names.has(e.text),
+    (e, from) => from.has(declarationAt(e, sourceFile)!) || functionTainted(e, taint),
   );
   for (const d of taint.pulled.keys()) if (big.has(d)) taint.pulledU32.add(d);
   const keyOfName = (name: string): string => `name:${name}`;
@@ -2440,7 +2424,7 @@ export function fileTaint(sourceFile: SourceFile): FileTaint {
         const d = declarationAt(e, sourceFile);
         if (d !== undefined && taint.vars.has(d)) out.push(d);
         const p = e.parent;
-        if (isCallExpression(p) && p.expression === e && taint.names.has(e.text)) {
+        if (isCallExpression(p) && p.expression === e && functionTainted(e, taint)) {
           out.push(keyOfName(e.text));
         }
         if (isPropertyAccessExpression(p) && p.name === e) {
@@ -2540,7 +2524,7 @@ function taintedNode(node: Node, sourceFile: SourceFile): boolean {
     const p = node.parent;
     result =
       (d !== undefined && taint.vars.has(d)) ||
-      (heldFunction(node, d) && taint.names.has(node.text)) ||
+      (heldFunction(node, d) && functionTainted(node, taint)) ||
       (isPropertyAccessExpression(p) && p.name === node && accessTainted(p, taint, sourceFile));
   } else {
     result = eachValueChild(node, (c) => (taintedNode(c, sourceFile) ? true : undefined)) === true;
@@ -2832,6 +2816,11 @@ function readingsAt(n: Expression, sourceFile: SourceFile, w: ReadingWalk): Read
       return { ...p, u32: p.signed === true ? wrapped | 0 : wrapped >>> 0, ts: t };
     });
   }
+  const held = isPropertyAccessExpression(n) ? namespaceMemberOf(n) : undefined;
+  if (held !== undefined && isVariableDeclaration(held)) {
+    if (writtenTypeText(held, sourceFile) !== undefined) return [];
+    return variableReadings(held, sourceFile, w);
+  }
   if (isIdentifier(n)) {
     const d = declarationAt(n, sourceFile);
     if (d === undefined) return unproven();
@@ -2855,10 +2844,12 @@ function readingsAt(n: Expression, sourceFile: SourceFile, w: ReadingWalk): Read
     }
     return arms([n.whenTrue, n.whenFalse]);
   }
-  if (isCallExpression(n) && isIdentifier(n.expression)) {
-    const callee = n.expression.text;
-    const f = calleeAt(callee, n) ?? heldCalleeAt(callee, n);
-    if (f === undefined && declarationAt(n.expression, sourceFile) !== undefined) return unproven();
+  const ofNamespace = isCallExpression(n) ? namespaceMemberCallee(n.expression) : undefined;
+  if (isCallExpression(n) && (isIdentifier(n.expression) || ofNamespace !== undefined)) {
+    const callee = n.expression.getText(sourceFile);
+    const f = ofNamespace ?? calleeAt(callee, n) ?? heldCalleeAt(callee, n);
+    const id = n.expression as Identifier;
+    if (f === undefined && declarationAt(id, sourceFile) !== undefined) return unproven();
     if (f === undefined) {
       if (callee === 'select' && n.arguments.length === 3) {
         return arms([n.arguments[0]!, n.arguments[1]!]);
@@ -3068,11 +3059,6 @@ export function binaryReadingsOf(
   return boundedReadings(out);
 }
 
-function writesResult(f: SignatureDeclaration): boolean {
-  const result = writtenResultText(f, f.getSourceFile());
-  return result !== undefined && !(f.typeParameters ?? []).some((t) => t.name.text === result);
-}
-
 export function provenTyped(node: Expression, depth = 0): boolean {
   const n = skipParenNodes(node);
   if (depth > 32) return false;
@@ -3090,6 +3076,8 @@ export function provenTyped(node: Expression, depth = 0): boolean {
       return n.arguments.length === 0 || n.arguments.some((e) => provenTyped(e, depth + 1));
     }
     if (isPropertyAccessExpression(callee)) {
+      const ofNamespace = namespaceMemberCallee(callee);
+      if (ofNamespace !== undefined) return writesResult(ofNamespace);
       const sourceFile = n.getSourceFile();
       const m = memberOfAccess(callee, sourceFile);
       if (m === 'value') return true;

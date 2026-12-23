@@ -70,7 +70,7 @@ import { writtenStaticFields } from './class-names.js';
 import { emittedMemberName, writtenMemberName } from './class-names/member-names.js';
 import { holdsFunction } from './class-names/method-shape.js';
 import { isStaticMember } from './class-names/member-modifiers.js';
-import { shadowedStaticFields } from './class-names/static-fields.js';
+import { emittedClassName, shadowedStaticFields } from './class-names/static-fields.js';
 import { declaredCallIn, isFoldableValueExpr, isTopLevelConst } from './module-names.js';
 import { staticConstName } from './static-const-name.js';
 import { collectEnum } from './module-const/enum-consts.js';
@@ -139,7 +139,7 @@ export function collectModuleConsts(
           continue;
         }
         const previousClass = scope.staticClass();
-        scope.setStaticClass(stmt.name.text);
+        scope.setStaticClass(emittedClassName(stmt));
         let c: ConstDecl | undefined;
         try {
           c = lowerOne(

@@ -10,6 +10,7 @@ import { logicalTypeKey as typeKey } from '../../optional.js';
 import { mapTsTypeToShaderType } from '../../type-map.js';
 import { runningDouble } from '../../use-inference/running-double.js';
 import { lowerIntoPlace } from '../counter-reading.js';
+import { namedCallee } from '../local-functions/named-callee.js';
 import { push } from './push.js';
 
 export interface RunningValue {
@@ -33,7 +34,7 @@ export function runningValue(
     taken = mapTsTypeToShaderType(written.type, sourceFile, diagnostics);
     if (taken === undefined) return undefined;
   } else if (!held && isIdentifier(fn)) {
-    const named = scope.resolveCallee(fn.text);
+    const named = namedCallee(fn, scope);
     const captured = named === undefined ? 0 : scope.capturesOf(named.name).length;
     taken = named?.params[captured]?.type;
   }

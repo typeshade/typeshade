@@ -4,6 +4,7 @@ import type { SourceSpan } from '../../../../core/ir/span.js';
 import { u32T } from '../../../../core/ir/types.js';
 import { eachExpr, eachStmtExpr, mapChildren } from '../../../../core/ir/visit.js';
 import { storeAfterLoops } from '../../../../core/passes/kernel-stores.js';
+import { writesName } from '../../../../core/passes/name-writes.js';
 import { describeRead } from '../../kernel-loops.js';
 
 type ForStmt = Stmt & { s: 'for' };
@@ -30,20 +31,10 @@ interface Walk {
   readonly at?: SourceSpan;
   readonly visit: (a: GrownAccess) => Expr;
   readonly fresh?: () => string;
+  readonly counterWritten?: (loop: ForStmt) => boolean;
 }
 
 const isGrown = (e: Expr, param: string): boolean => e.op === 'param' && e.name === param;
-
-function assigns(body: readonly Stmt[], name: string): boolean {
-  let found = false;
-  const walk = (s: Stmt): void => {
-    if ((s.s === 'assign' || s.s === 'assignOp') && s.target.op === 'varref')
-      found ||= s.target.name === name;
-    eachStmtExpr(s, () => undefined, walk);
-  };
-  body.forEach(walk);
-  return found;
-}
 
 function countsUpToLength(loop: ForStmt, name: string, param: string): boolean {
   const c = loop.counted;
@@ -55,12 +46,15 @@ function countsUpToLength(loop: ForStmt, name: string, param: string): boolean {
   if (len.op !== 'call' || len.fn !== 'pushCount' || !isGrown(len.args[0]!, param)) return false;
   const init = loop.init;
   const unsigned = init.s === 'var' && init.type.kind === 'scalar' && init.type.scalar === 'u32';
-  return (unsigned || (c.start !== undefined && c.start >= 0)) && !assigns(loop.body, name);
+  return (unsigned || (c.start !== undefined && c.start >= 0)) && !writesName(loop.body, name);
 }
 
 function proven(place: Expr & { op: 'index' }, w: Walk): boolean {
   const k = place.idx;
-  return k.op === 'varref' && w.loops.some((l) => countsUpToLength(l, k.name, w.param));
+  return (
+    k.op === 'varref' &&
+    w.loops.some((l) => countsUpToLength(l, k.name, w.param) && w.counterWritten?.(l) !== true)
+  );
 }
 
 function access(place: Expr & { op: 'index' }, mode: GrownMode, w: Walk): GrownAccess {
@@ -180,11 +174,16 @@ function stmt(st: Stmt, outer: Walk): Stmt[] {
   }
 }
 
-export function grownAccesses(body: readonly Stmt[], param: string): GrownAccess[] {
+export function grownAccesses(
+  body: readonly Stmt[],
+  param: string,
+  counterWritten: (loop: ForStmt) => boolean,
+): GrownAccess[] {
   const found: GrownAccess[] = [];
   stmts(body, {
     param,
     loops: [],
+    counterWritten,
     visit: (a) => {
       found.push(a);
       return a.place;

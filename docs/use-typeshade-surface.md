@@ -4844,7 +4844,7 @@ loop over an explicit stack. A cycle through a setter, or through any function t
 parameter, is `TS8031` and not supported yet:
 
 ```
-TS8031  Recursion in "N_set_v" that writes the parameter "self_" is not supported yet (change 0163)
+TS8031  "N.v" is in a call cycle that writes "this". This is not supported yet (change 0163).
 ```
 
 A body a class inherits is lowered once more for that class, and each instance of a generic
@@ -5321,7 +5321,7 @@ carry their own copy of its methods, exactly as two classes extending one base d
 `AnyClass` is the ambient lib's name for the constructor type TypeScript needs before it will
 take `class extends Base`: `new (...args: any[]) => object`. It is there so a shader author does
 not have to know the incantation; declaring your own, as the TypeScript handbook does, reads the
-same to this compiler, which never looks at the constraint. What it does mean is that a mixin
+same to this compiler, which never looks at the constraint of a mixin. What it does mean is that a mixin
 type-checks in the editor before it compiles, which is the point of writing it in TypeScript.
 
 **A mixin is a function whose body is one `return class … { … }`.** Its class expression may
@@ -5397,7 +5397,10 @@ this compiler sees it. A generic here composes calls, selects, indexes and field
 already generic over `Numeric`.
 
 **Refused, each in one sentence.** A call nothing in which says what the type parameter is; the
-wrong number of type arguments; a type argument that names no type. An argument whose type is
+wrong number of type arguments; a type argument that names no type; a type argument that does not
+fit the constraint of its type parameter, `id(x)` of an `f32` where `id<T extends vec2>` (`TS8003`:
+`"T" of "id" extends vec2, and this call makes it f32, which does not fit.`). The compiler reads a constraint of numbers,
+booleans, vectors, matrices and arrays; one that names members is the editor's to check. An argument whose type is
 not the parameter's is the ordinary mismatch, reported against the instance once it exists.
 
 A generic CLASS is §32, by the same rule and for the same reason.
@@ -11340,11 +11343,20 @@ plain files. What else the file holds is not checked and is not in the program.
 - A name that a plain file exports only as a type does not export a constant of that name.
 - The editor does not report the `undefined` of an optional field, such as
   `{ size?: number }`, where the compiler takes the value.
+- Where the plain file declares a type for the object, that type must fit the parameter, as
+  TypeScript says.
+- The editor may still report a type error for an object that holds a list where the object is not
+  a direct argument, as in `return P`, `const c: S = P` or `h({ s: P })`. Write its fields there:
+  `{ xs: array<u32, 2>(P.xs[0], P.xs[1]), n: P.n }`.
 - An import that a plain file uses only as a type does not order the files.
 - A `.tsx`, `.jsx` or `.js` file is read with its JSX. A default import is not supported; write
   `import { default as name }`.
-- `LAYOUT.shift`, a nested field and an enum member are the value they hold. The shader has no
-  struct for the object.
+- `LAYOUT.shift`, a nested field and an enum member are the value they hold. The shader makes no
+  struct for them.
+- An object read as a whole, as in `get(word, PLANE.layer)`, is a module constant, as
+  `const PLANE_layer = { at: 13, bits: 11 };` in the shader module would be. A struct of the program
+  takes it by its field names, and each use names the one constant of that shader file. A function
+  that writes such a parameter is refused.
 - An array is what `const` of its values is in a shader module, and an index may be computed at
   run time. A list that holds a fraction is all float-written.
 - `as const`, `satisfies` and a type annotation do not change a value. Where the compiler takes an
@@ -11369,10 +11381,17 @@ seen, and the shader keeps the declared value.
 | a type | `"Params" is a type of "./layout.ts", a plain TypeScript file. A shader module imports only constants from one.` |
 | an enum where a type is written | `"Mode" of "./layout.ts" gives a value and is not a type.` |
 | a write by the shader | `"LAYOUT.shift" of "./layout.ts" is a constant of a plain TypeScript file, and a shader cannot write it.` |
-| an object as a whole, a computed key, a list of objects, a re-export from a shader module | a sentence that says it is not supported yet |
+| a function that writes a parameter that takes a list or an object of a plain file | `TS8073`: `… and "PLANE.layer" of "./layout.ts" is a constant of a plain TypeScript file, and a shader cannot write it.` |
+| a write through a local name of such a list or object | `TS8099`: `"l" may name the object of "PLANE.layer" of "./layout.ts", …`, which says that a shader cannot write that constant |
+| an object as a whole that no one struct of the program takes | `TS8022`: `"PLANE.layer" of "./layout.ts" is an object, and the compiler finds no one struct of the program for its fields. Reading it as a whole here is not supported yet.` |
+| an enum object as a whole, a computed key, a list of objects, a re-export from a shader module | a sentence that says it is not supported yet |
 
 A field that the shader does not read is never reported, so a host object may keep a
-`name: "id"` beside its numbers.
+`name: "id"` beside its numbers. A read of the whole object reads every field, so each needs a
+value a shader can hold.
+
+A value that does not fit the field of its struct is `TS8072` on the read:
+`"PLANE.layer.at" of "./layout.ts" is 1.5, which a field of type u32 cannot hold.`
 
 **Publishing a package.** The `typeshade` condition lets one package publish its shader modules
 beside the JavaScript it publishes for hosts, the way `types` sits beside `import`:

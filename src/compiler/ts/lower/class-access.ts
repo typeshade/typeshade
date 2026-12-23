@@ -12,7 +12,8 @@ import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { irNameOf, type LoweringScope } from '../context.js';
 import { TS_CODES } from '../codes.js';
 import { withSpan } from '../span.js';
-import { accessorFnName, emittedMemberName } from '../class-names/member-names.js';
+import { accessorFnName } from '../class-names/member-names.js';
+import { staticName, writtenOwner } from '../class-names/static-fields.js';
 import {
   classFunctionOf,
   declaringClassOf,
@@ -23,9 +24,10 @@ import { mutatingReceiver } from './class-methods/mutating.js';
 import {
   inheritedPrivateStaticField,
   inheritedStaticWrite,
-  staticConstantWrite,
-  staticFieldBinding,
+  constantWrite,
+  ownStaticBinding,
   staticFieldRead,
+  namespaceOwnerOf,
   staticOwnerOf,
   unparen,
 } from './static-field-access.js';
@@ -73,7 +75,7 @@ export function lowerAccessorRead(
     const taken = emittedCallee(scope, accessorFnName(struct, 'get', written));
     return taken !== undefined && isCollidedFunction(taken) ? undefined : 'none';
   }
-  const shown = `${struct}.${written}`;
+  const shown = `${writtenOwner(struct, sourceFile)}.${written}`;
   if (
     !checkPrivateAccess(
       written,
@@ -152,7 +154,7 @@ export function lowerAccessorTarget(
   const owner = staticOwnerOf(obj, scope);
   let struct: string;
   if (owner !== undefined) {
-    if (staticFieldRead(owner, written, scope, sourceFile) !== undefined) return 'not-an-accessor';
+    if (staticFieldRead(owner, node, scope, sourceFile) !== undefined) return 'not-an-accessor';
     struct = owner;
   } else {
     const peek = peekingReads(() => scope.lower.expression(obj, sourceFile, scope, []));
@@ -177,7 +179,7 @@ export function lowerAccessorTarget(
   const set = usable(setter) ? setter : undefined;
   const either = set ?? get;
   if (either === undefined) return 'not-an-accessor';
-  const shown = `${struct}.${written}`;
+  const shown = `${writtenOwner(struct, sourceFile)}.${written}`;
   if (
     !checkPrivateAccess(
       written,
@@ -313,15 +315,15 @@ export function lowerStaticFieldTarget(
   diagnostics: TsCompilerDiagnostic[],
   into = false,
 ): Expr | 'refused' | undefined {
-  const staticOwner = staticOwnerOf(node.expression, scope);
+  const staticOwner = staticOwnerOf(node.expression, scope) ?? namespaceOwnerOf(node, scope);
   if (staticOwner === undefined) return undefined;
   const written = node.name.text;
-  const read = into ? staticFieldRead(staticOwner, written, scope, sourceFile) : undefined;
+  const read = into ? staticFieldRead(staticOwner, node, scope, sourceFile) : undefined;
   const owner = read?.declaredOn ?? staticOwner;
-  const b = read?.binding ?? staticFieldBinding(owner, written, scope, sourceFile);
+  const b = read?.binding ?? ownStaticBinding(owner, node, scope, sourceFile);
   if (b === undefined) {
-    if (scope.declarationRefused(`${owner}_${emittedMemberName(written)}`)) return 'refused';
-    const inherited = inheritedStaticWrite(owner, written, scope, sourceFile);
+    if (scope.declarationRefused(staticName(owner, written, sourceFile))) return 'refused';
+    const inherited = inheritedStaticWrite(owner, node, scope, sourceFile);
     if (inherited !== undefined) {
       pushDiag(diagnostics, sourceFile, node, inherited, TS_CODES.CONST_ASSIGN);
       return 'refused';
@@ -342,7 +344,7 @@ export function lowerStaticFieldTarget(
       diagnostics,
       sourceFile,
       node,
-      staticConstantWrite(owner, written, sourceFile),
+      constantWrite(node, owner, sourceFile),
       TS_CODES.CONST_ASSIGN,
     );
     return 'refused';

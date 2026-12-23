@@ -59,6 +59,47 @@ export function plane(id: u32): u32 {
 }
 ```
 
+A packed bit layout needs one definition only. Each field starts where the field before it ends.
+The host writes a word with `pack`, which refuses a value that does not fit.
+
+```ts
+// layout.ts
+const start = { at: 0, bits: 7 };
+const width = { at: start.at + start.bits, bits: 6 };
+const layer = { at: width.at + width.bits, bits: 11 };
+export const PLANE = { start, width, layer };
+
+export function pack(values: { start: number; width: number; layer: number }): number {
+  let word = 0;
+  for (const name of ['start', 'width', 'layer'] as const) {
+    const { at, bits } = PLANE[name];
+    const value = values[name];
+    if (!Number.isInteger(value) || value < 0 || value >= 2 ** bits) {
+      throw new RangeError(`${name} = ${value} does not fit in ${bits} bits`);
+    }
+    word |= value << at;
+  }
+  return word >>> 0;
+}
+```
+
+The shader passes a whole field to a function. The fields are not copied into the shader file.
+
+<!-- doc-snippets: skip — it imports layout.ts, the plain file of the block above -->
+
+```ts
+"use typeshade";
+import { PLANE } from "./layout";
+
+function get(word: u32, f: { at: u32; bits: u32 }): u32 {
+  return extractBits(word, f.at, f.bits);
+}
+
+export function layerOf(word: u32): u32 {
+  return get(word, PLANE.layer);
+}
+```
+
 ## Compiling
 
 The public entry points take **one** source string, and read what it imports through a

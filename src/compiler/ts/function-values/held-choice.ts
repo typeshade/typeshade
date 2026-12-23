@@ -31,6 +31,7 @@ import { retargetIntLit } from '../lit-coerce.js';
 import { logicalTypeKey } from '../optional.js';
 import { refuseLiteralPastPeer } from '../lower/refuse-numeric-mismatch.js';
 import { selectArmRefusal } from '../lower/expression-call/select-arm-refusal.js';
+import { namedCallee } from '../lower/local-functions/named-callee.js';
 
 export function choosesAWrittenFunction(callback: Expression): boolean {
   const x = unparenthesized(callback);
@@ -105,7 +106,7 @@ function bind(prefix: string, value: Expr, path: Path, r: Reading): string {
 
 function leafOf(x: Expression, path: Path, r: Reading): Leaf | undefined {
   if (isWritten(x)) return { node: x, arity: x.parameters.length };
-  const callee = isIdentifier(x) ? r.scope.resolveCallee(x.text) : undefined;
+  const callee = isIdentifier(x) ? namedCallee(x, r.scope) : undefined;
   if (callee !== undefined) {
     return { node: x, arity: callee.params.length - r.scope.capturesOf(callee.name).length };
   }
