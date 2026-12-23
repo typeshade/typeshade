@@ -1,7 +1,7 @@
 ---
 id: '0213'
 title: CI on main keeps the run in progress and the newest waiting run
-status: draft
+status: accepted
 rules:
   - '13.4'
 surface: []
@@ -13,17 +13,17 @@ names: []
 downstream: []
 ---
 
-<!-- doc-refs: skip-file — a draft proposal names files of an unmerged implementation -->
+<!-- doc-refs: skip-file — this proposal names files of an unmerged implementation -->
 
 **Document control**
 
 | Field                         | Record                                                                                                                                               |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Change proposal `0213`, `status: draft`. `0212` is taken by open pull request #3031.                                                                 |
+| Identity and status           | Change proposal `0213`, `status: accepted`. `0212` is taken by pull request #3035.                                                                   |
 | Date and attribution          | Written 2026-12-23, UTC, by a coding agent for the orchestrating session.                                                                            |
 | Applicability / Effectivity   | Rule 13.4, `ci.yml`, `package-smoke.yml`, `downstream.yml` and the texts that restate the old behaviour. No `src/` code of the compiler. No release. |
 | Review baseline               | `origin/main` at `f3541ed4`.                                                                                                                         |
-| Review and revision authority | Pull request #3043. Git records revisions. The orchestrating session shows the owner the rule text before the merge.                                 |
+| Review and revision authority | Pull request #3043. Git records revisions. The owner saw the rule text before the merge (approval record).                                           |
 
 ## What changes
 
@@ -128,9 +128,10 @@ time, and pull requests waited behind them. These counts are the orchestrating s
 observation; this proposal did not measure them again.
 
 The orchestrating session asked the owner whether to keep on `main` only the newest check: one run
-in progress and the newest waiting one. The owner answered "네" (yes), on 2026-12-23. The question is given here as the
-orchestrating session reported it, not word for word. It did not name Rule 13.4 or change `0147`,
-which both say that a run on `main` is never cancelled by a later push. So the rule text goes to the owner before the merge.
+in progress and the newest waiting one. The owner answered "네" (yes), on 2026-12-23. The question is
+given here as the orchestrating session reported it, not word for word. It did not name Rule 13.4 or
+change `0147`, which both say that a run on `main` is never cancelled by a later push. The rule was
+therefore shown to the owner afterwards, before acceptance (approval record).
 
 Alternatives:
 
@@ -193,7 +194,17 @@ An agent that did not write the proposal (Opus, read-only) reviewed revision `6a
 
 ### Approval and plan record
 
-This record does not yet apply. Acceptance needs the decision on this pull request.
+- Decision. The orchestrating session showed the owner the last line of Rule 13.4 before and after,
+  the new duty of the merging agent and the losses. It asked whether to accept `0213`, merge it, and
+  merge #3045 after its checks. The owner answered on 2026-12-23: "계속 진행해주세요" (English: please
+  continue). The orchestrating session relayed the question and the answer to the author. The merge
+  of pull request #3043 with `status: accepted` is the agreement.
+- Not reported as shown. The change at the end of the first line of the same paragraph (finding M1).
+  It says the same as the last line: a run runs the gates, and a push can be left without a run.
+- Approved revision and scope. The revision of this file that #3043 merges. The scope is Rule 13.4
+  and the texts of "What it touches".
+- Responsibilities and milestones. The implementation is #3045, merged by the orchestrating session.
+  No schedule is agreed.
 
 ### Configuration and validation record
 
