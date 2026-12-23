@@ -7,8 +7,12 @@ const DECLARED = `class V { v: f32 = 1.; add(z: f32): f32 { this.v += z; return 
 class W { o: V = new V(); }
 function go(o: V, z: f32): f32 { o.v += z; return o.v; }
 function less(o: V, z: f32): f32 { o.v -= z; return o.v; }
+function same(o: V, z: f32): V { o.v += z; return o; }
 function first(xs: array<f32, 2>, z: f32): f32 { xs[0] += z; return xs[0]; }
 `;
+
+const KEPT_IN_A_CLOSURE =
+  'let o = new V(); const rs = (z: f32): f32 => { o = new V(); return z; }; const h = (): f32 => go(o, rs(3.)); const r = h(); return r + o.v * 10.;';
 
 const AGREE: readonly (readonly [string, string])[] = [
   [
@@ -47,6 +51,7 @@ const AGREE: readonly (readonly [string, string])[] = [
     'a call that is moved ahead',
     'let o = new V(); const rs = (z: f32): f32 | undefined => { o = new V(); return undefined; }; const r = go(o, rs(3.) ?? 4.); return r + o.v * 10.;',
   ],
+  ['a variable that a function captures', KEPT_IN_A_CLOSURE],
   [
     'each turn of a loop',
     'let o = new V(); let s = 0.; const rs = (z: f32): f32 => { o = new V(); return z; }; for (let i = 0; i < 3; i++) { s += go(o, rs(3.)); o.v = 5.; } return s + o.v * 10.;',
@@ -58,6 +63,11 @@ const AGREE: readonly (readonly [string, string])[] = [
 ];
 
 const REFUSED: readonly (readonly [string, string, string])[] = [
+  [
+    'the function gives back',
+    'same(o, rs(3.))',
+    'let o = new V(); const rs = (z: f32): f32 => { o = new V(); return z; }; const r = same(o, rs(3.)).v; return r + o.v * 10.;',
+  ],
   [
     'may be replaced',
     'go(o, rs(3.))',
@@ -97,8 +107,7 @@ describe('a function writes into the object that it is given (issue 3053)', () =
         fragmentProgram(body, DECLARED),
         'TS8099',
         `"${call}" passes an object, and a later argument may put another one in its place. The ` +
-          'function writes into the object from before, which is supported only where the other ' +
-          'one always comes and nothing writes into the first one until then. To write into the ' +
+          'function writes into the object from before, which is not supported yet here. To write into the ' +
           'new object, take the later argument in a const on a line of its own first. To write ' +
           'into an object that nothing else reads, pass a copy that a let holds.',
       );

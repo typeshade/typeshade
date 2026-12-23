@@ -59,6 +59,10 @@ const ONCE: readonly (readonly [string, string])[] = [
     'the start of a for',
     'let r = 0.; for (let i = mk(g(8.))(7.); i < 20.; i += 1.) { r += 1.; } return n * 100. + r;',
   ],
+  [
+    'the integer start of a for',
+    'const c1 = (): i32 => { n += 1.; return 0; }; const c2 = (): i32 => 1; const h = n > 1. ? c1 : c2; let r = 0.; for (let i = h(); i < 3; i++) { r += f32(i); } return n * 100. + r;',
+  ],
   ['a dropped argument', 'const r = sum(g(8.))(g(3.), g(4.)); return n * 100. + r;'],
   ['a default argument', 'const r = dflt(1.); return n * 100. + r;'],
   [

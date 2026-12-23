@@ -1,4 +1,5 @@
-import type { Expr } from '../../../core/ir/nodes.js';
+import type { Expr, Stmt } from '../../../core/ir/nodes.js';
+import { eachExpr, eachStmtExpr } from '../../../core/ir/visit.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { TS_CODES } from '../codes.js';
 import { isCopy } from '../copied-value.js';
@@ -57,8 +58,7 @@ const readsBefore =
 
 const writesBefore =
   `may put another one in its place. The function writes into the object from before, which is ` +
-  `supported only where the other one always comes and nothing writes into the first one until ` +
-  `then. To write into the new object, take the later argument in a const on a line of its own ` +
+  `not supported yet here. To write into the new object, take the later argument in a const on a line of its own ` +
   `first. To write into an object that nothing else reads, pass a copy that a let holds.`;
 
 function refuseLostObject(call: Call, fn: Fn, reason: string): void {
@@ -77,11 +77,28 @@ function refuseLostObject(call: Call, fn: Fn, reason: string): void {
 const runsAny = (later: readonly Expr[], fn: Fn): boolean =>
   later.some((a) => hasWrite(a, fn) || pendingIn(a, fn).length > 0);
 
-function writtenArgument(call: Call, expr: Expr, later: readonly Expr[], fn: Fn): Child {
+function mayGiveBack(call: Call, i: number, fn: Fn): boolean {
+  const callee = fn.byName.get(call.fn);
+  if (callee?.ret === undefined || !isReference(callee.ret)) return false;
+  const { name } = callee.params[i]!;
+  let found = false;
+  const visit = (s: Stmt): void => {
+    if (s.s === 'return' && s.expr !== undefined)
+      eachExpr(s.expr, (e) => {
+        if ((e.op === 'param' || e.op === 'varref') && e.name === name) found = true;
+      });
+    eachStmtExpr(s, () => undefined, visit);
+  };
+  callee.body.forEach(visit);
+  return found;
+}
+
+function writtenArgument(call: Call, i: number, later: readonly Expr[], fn: Fn): Child {
+  const expr = call.args[i]!;
   const byName = isReadAtCall(expr) || !fn.byName.has(call.fn) || !isReference(expr.type);
   if (byName || !runsAny(later, fn)) return { expr, place: true };
   const fate = fn.objects.fateOf(expr, later, fn.self, waitingStatements(fn));
-  if (fate === 'surely replaced') return { expr, keptObject: true };
+  if (fate === 'surely replaced' && !mayGiveBack(call, i, fn)) return { expr, keptObject: true };
   if (fate.endsWith('replaced')) refuseLostObject(call, fn, writesBefore);
   return { expr, place: true };
 }
@@ -89,7 +106,7 @@ function writtenArgument(call: Call, expr: Expr, later: readonly Expr[], fn: Fn)
 export function argumentsOf(call: Call, fn: Fn): Child[] {
   return call.args.map((expr, i) => {
     const later = call.args.slice(i + 1);
-    if (placeArg(call, i, fn)) return writtenArgument(call, expr, later, fn);
+    if (placeArg(call, i, fn)) return writtenArgument(call, i, later, fn);
     if (isReadAtCall(expr)) return { expr, live: true, place: isPlace(expr) };
     if (!fn.byName.has(call.fn) || !isReference(expr.type)) return { expr };
     const { places, settled } = objectsIn(expr, fn);

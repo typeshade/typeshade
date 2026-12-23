@@ -55,6 +55,10 @@ const surelyWithin = (inner: Place, outer: Place): boolean =>
   inner.path.length > outer.path.length &&
   outer.path.every((s, i) => s !== ANY && s === inner.path[i]);
 
+const surelyLost = (place: Place, replaced: Replaced): boolean =>
+  !place.path.includes(ANY) &&
+  [...replaced.values()].some((r) => keyOf(r) === keyOf(place) || surelyWithin(place, r));
+
 const known = (p: Place): Place => ({
   root: p.root,
   path: p.path.map((s) => (isUnknown(s) ? ANY : s)),
@@ -375,16 +379,7 @@ export class ObjectWrites {
       else replaced = true;
     }
     if (changed && replaced) return 'changed and replaced';
-    if (replaced && this.surelyLost(place, replacedHere, caller)) return 'surely replaced';
+    if (replaced && surelyLost(place, replacedHere)) return 'surely replaced';
     return changed ? 'changed' : replaced ? 'replaced' : 'kept';
-  }
-
-  private surelyLost(place: Place, replaced: Replaced, caller: FuncDecl): boolean {
-    const isCallers = caller.params.some((p) => p.mode === 'inout' && p.name === place.root);
-    return [...replaced.values()].some((r) =>
-      (keyOf(r) === keyOf(place) && !r.path.includes(ANY)) || surelyWithin(place, r)
-        ? r.path.length > 0 || !isCallers
-        : false,
-    );
   }
 }

@@ -101,14 +101,14 @@ export function presentOf(opt: ShaderType, value: Expr): Expr {
   if (holder !== undefined && typeKey(holder.type) === typeKey(opt)) return holder;
   const flag: Expr =
     holder === undefined ? { op: 'lit', type: boolT, value: true } : presentFlagOf(holder);
+  const isNull: Expr =
+    holder !== undefined && optionalAbsence(holder.type) === 2
+      ? notOf(flag)
+      : { op: 'lit', type: boolT, value: false };
   return {
     op: 'construct',
     type: opt,
-    args: [
-      value,
-      flag,
-      ...(optionalAbsence(opt) === 3 ? [{ op: 'lit' as const, type: boolT, value: false }] : []),
-    ],
+    args: [value, flag, ...(optionalAbsence(opt) === 3 ? [isNull] : [])],
   };
 }
 
