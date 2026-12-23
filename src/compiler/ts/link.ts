@@ -66,6 +66,8 @@ function linkFiles(link: LinkProject, discovery: Discovery): LinkedProgram {
       files: linkedFilesOf(files, new Set()),
       exports: [],
       map: () => undefined,
+      objects: [],
+      placed: new Map(),
       silenced: [],
       readFiles: [...files.map((f) => f.name), ...discovery.plain.map((p) => p.target)],
     };
@@ -149,6 +151,8 @@ function linkFiles(link: LinkProject, discovery: Discovery): LinkedProgram {
       file: e.unit.file.name,
     })),
     map: text.map,
+    objects: text.objects,
+    placed: new Map(placed.constants.map((c) => [c.name, c])),
     silenced,
     readFiles: [...new Set([...files.map((f) => f.name), ...discovery.library.names()])],
   };
