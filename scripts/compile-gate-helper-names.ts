@@ -45,6 +45,10 @@ const OVERRIDE_NAMES = [
   { name: 'i', use: 'st[1]' },
   { name: 'hi', use: 'f32(sqrt(f64(pos.x)))' },
   { name: 'location', use: 'pos.y' },
+  { name: 'df64_gain', use: 'f32(sqrt(f64(pos.x)))' },
+  { name: 'c0', use: 'f32((mat2x2<f64>(1., 0., 0., 1.) * vec2<f64>(f64(pos.x), f64(pos.y))).x)' },
+  { name: 'defined', use: 'pos.y' },
+  { name: 'GL_ES', use: 'pos.y' },
   { name: 'pos', use: 'pos.y' },
 ] as const;
 

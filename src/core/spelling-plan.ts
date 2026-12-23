@@ -17,10 +17,9 @@ import type { ModuleDecl, ShaderType } from './ir/index.js';
 import { stageOf } from './ir/index.js';
 import { collectLocals } from './passes/opt/expr-utils.js';
 import { constantsReadBy } from './spelling-const-reads.js';
-import { rewritesGlslAsMacro } from './override-macro-names.js';
 import { sharedNames } from './spelling-shared-names.js';
 import { planUniformBlocks, type UniformBlockSpelling } from './spelling-uniform-blocks.js';
-import { clearOfEmulation, takesEmulationName } from './passes/gl-compute/emulation-prefix.js';
+import { cannotDefine, definable } from './glsl-macro-names.js';
 import { predeclaredFunctionNames } from './passes/predeclared-names.js';
 import { freshSpelling } from './passes/variable-names.js';
 import {
@@ -134,7 +133,7 @@ function hostStructNames(m: ModuleDecl): ReadonlySet<string> {
 
 /** Every name the module holds in any scope, per the target: the collision set of Proposal
  *  0070 (section 2.3). A fresh spelling avoids all of them, so an authored name is never taken. */
-function collisionSet(m: ModuleDecl, t: SpellTarget): Set<string> {
+export function collisionSet(m: ModuleDecl, t: SpellTarget): Set<string> {
   const out = new Set<string>(['_fp64', '_console']);
   for (const c of m.consts) out.add(c.name);
   for (const b of m.bindings) out.add(b.name);
@@ -226,18 +225,11 @@ function planTarget(m: ModuleDecl, t: SpellTarget): TargetSpellings {
     (name) => shadowed(name) || otherModuleNames.has(name),
     unspell,
   );
-  const entryParams = new Set(
-    m.funcs.filter((f) => stageOf(f) !== undefined).flatMap((f) => f.params.map((p) => p.name)),
-  );
   const overrides = allocate(
     (m.overrides ?? []).map((o) => o.name),
-    (name) =>
-      shadowed(name) ||
-      besideValue.has(name) ||
-      (t === 'glsl' &&
-        (takesEmulationName(name) || rewritesGlslAsMacro(name) || entryParams.has(name))),
+    (name) => shadowed(name) || besideValue.has(name) || (t === 'glsl' && cannotDefine(name)),
     unspell,
-    t === 'glsl' ? clearOfEmulation : undefined,
+    t === 'glsl' ? definable : undefined,
   );
   const structs = allocate(
     nonHostStructs.map((s) => s.name),
@@ -247,6 +239,9 @@ function planTarget(m: ModuleDecl, t: SpellTarget): TargetSpellings {
   // Members: fields of the structs the host does not name, and entry-point parameters. An entry
   // parameter that WGSL predeclares hides the name in its entry, so it takes a fresh spelling. A
   // field that shares its name with such a parameter is spelled the same (one table, Q3).
+  const entryParams = new Set(
+    m.funcs.filter((f) => stageOf(f) !== undefined).flatMap((f) => f.params.map((p) => p.name)),
+  );
   const memberNames = [
     ...nonHostStructs.flatMap((s) => s.fields.map((f) => f.name)),
     ...entryParams,

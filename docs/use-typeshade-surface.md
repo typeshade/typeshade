@@ -2415,7 +2415,10 @@ override<f32>` has nowhere to put one and takes the type's zero. It must be a sc
 (`f32`, `i32`, `u32`, `bool`) and the default must be a literal of that type, since the declaration
 each backend emits carries it, so it has to be known here, and `override<bool> = 1` is refused
 rather than emitted as `override q: bool = 1.0;`, which neither compiler accepts. WGSL emits
-`override q: f32 = 0.5;`; GLSL ES 3.00 has no equivalent and emits a `#define`.
+`override q: f32 = 0.5;`; GLSL ES 3.00 has no equivalent and emits a `#define`, which it reads into a
+constant and ends at once (`const highp float ov_q_ = q;`, `#undef q`). So an override may be named
+`x` beside `p.x`, or like a parameter of an entry point. A program that holds raw GLSL text keeps
+the `#define`, since that text may read it.
 WebGPU evaluates an operation over overrides when it creates the pipeline, and an integer division
 by an override that is 0 fails there. The compiler reads the override from a `let` in such an
 operation (`let _c1 = O;` and `(i / _c1)`), so it has the value of the run-time form on every
@@ -2440,15 +2443,10 @@ is supported only as the outer array in workgroup memory, and WebGPU accepts onl
 within the active device's limits.
 
 **An override may not take the name of a struct field or a resource.** That `#define` is a
-preprocessor substitution, so it rewrites every later occurrence of the name, a declaration
-included: an override called `uv` beside a `@location(0) uv` varying emitted `#define uv 0.85`
-above `in vec2 uv;`, which ANGLE reads as `in vec2 0.85;`. The collision is refused at the
-declaration; the WGSL was always fine, which is exactly why nothing caught it.
-
-An override named like text that the compiler writes itself is accepted: a vector component (`x`,
-`xy`), a parameter of a helper of the GLSL (`a` beside an integer `/`), or a parameter of an entry
-point. The GLSL spells the override `x_`, and the host still sets it by the name written, `x`
-(Rule 3.2; `emittedGlsl` of the manifest's `overrides`).
+preprocessor substitution, so where it is not ended it rewrites every later occurrence of the name,
+a declaration included: an override called `uv` beside a `@location(0) uv` varying once emitted
+`#define uv 0.85` above `in vec2 uv;`, which ANGLE reads as `in vec2 0.85;`. The collision is
+refused at the declaration; the WGSL was always fine, which is exactly why nothing caught it.
 
 **A layer and a mip level are whole numbers of 0 or more.** A fractional or negative one is
 refused rather than emitted: WGSL rejects it and GLSL ES 3.00 silently rounds, so the two

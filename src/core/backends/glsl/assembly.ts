@@ -26,6 +26,7 @@ import { topoSortStructs, topoSortFuncs } from './topo-sort.js';
 import { entryGlobals, isEntry, stageScope } from './stage-scope.js';
 import { structByName } from './entry-builtins.js';
 import { glslModuleVar, glslEs300Backend } from './backend.js';
+import { overrideLines, readOverridesAsConstants } from './override-constants.js';
 import { isMovedLocal, movedLocalReached } from './moved-locals.js';
 import { assertHostBlockStructsAreNotShared } from './host-block-structs.js';
 import { spellingsOf } from '../../spelling-plan.js';
@@ -78,14 +79,25 @@ export function assembleGlsl(
   keepEntry?: string,
   omitEntries?: boolean,
 ): GlslAssembly {
-  return withDeclaredFns(lowered, () =>
-    assembleGlslParts(extHeader, lowered, writtenBindings, stage, opts, keepEntry, omitEntries),
+  const { module, constantOf } = readOverridesAsConstants(lowered);
+  return withDeclaredFns(module, () =>
+    assembleGlslParts(
+      extHeader,
+      module,
+      constantOf,
+      writtenBindings,
+      stage,
+      opts,
+      keepEntry,
+      omitEntries,
+    ),
   );
 }
 
 function assembleGlslParts(
   extHeader: string,
   lowered: ModuleDecl,
+  constantOf: ReadonlyMap<string, string>,
   writtenBindings: ReadonlyMap<string, string>,
   stage: 'vertex' | 'fragment' | undefined,
   opts?: GlslEmitOptions,
@@ -170,9 +182,11 @@ function assembleGlslParts(
       lowered.overrides
         .map((o) => {
           const pinned = pins[writtenOverrides.get(o.name) ?? o.name];
-          return pinned !== undefined
-            ? `#define ${o.name} ${glslEs300Backend.literal(pinned, o.type)}`
-            : `#ifndef ${o.name}\n#define ${o.name} ${glslEs300Backend.literal(o.default, o.type)}\n#endif`;
+          const define =
+            pinned !== undefined
+              ? `#define ${o.name} ${glslEs300Backend.literal(pinned, o.type)}`
+              : `#ifndef ${o.name}\n#define ${o.name} ${glslEs300Backend.literal(o.default, o.type)}\n#endif`;
+          return overrideLines(o, define, constantOf);
         })
         .join('\n'),
     );
