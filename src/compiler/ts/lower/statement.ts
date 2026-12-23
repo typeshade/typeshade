@@ -115,8 +115,9 @@ export function lowerStatement(
     noteRefusedStatement(node);
   }
   if (lowered === undefined) {
-    for (const s of hoisted) withSpan(s, sourceFile, node);
-    return hoisted.length > 0 ? hoisted : undefined;
+    const alone = inWrittenOrder(hoisted, [], scope);
+    for (const s of alone) withSpan(s, sourceFile, node);
+    return alone.length > 0 ? alone : undefined;
   }
   const list = Array.isArray(lowered) ? lowered : [lowered];
   for (const s of list) withSpan(s, sourceFile, node);

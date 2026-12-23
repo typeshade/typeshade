@@ -1,4 +1,4 @@
-import type { SourceFile } from 'typescript/ast'; // Implements: Rule 7.9 (docs/language-design.md; traced in reqs/).
+// Implements: Rule 7.9 (docs/language-design.md; traced in reqs/).
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import { boolT } from '../../core/ir/types.js';
@@ -7,9 +7,7 @@ import { isAtomicIntrinsic } from '../../core/intrinsics.js';
 import { callWrites, fnWrites, type FnWrites } from '../../core/passes/effects.js';
 import { namesVisibleIn } from '../../core/passes/fresh-names.js';
 import { collectLocals } from '../../core/passes/opt/expr-utils.js';
-import type { TsCompilerDiagnostic } from './diagnostic.js';
-import { diagnosticAtSpan } from './diagnostic.js';
-import { TS_CODES } from './codes.js';
+import { isPlace } from './place-chain.js';
 import { isOrderedSelect, stripOrdered } from './sequence/ordered-select.js';
 
 type Call = Extract<Expr, { op: 'call' }>;
@@ -25,8 +23,6 @@ interface Fn {
   readonly locals: ReadonlySet<string>;
   readonly taken: Set<string>;
   next: number;
-  readonly sourceFile: SourceFile;
-  readonly diagnostics: TsCompilerDiagnostic[];
   readonly callCache: WeakMap<Call, ReadonlySet<string>>;
   readonly writeCache: WeakMap<Expr, boolean>;
   readonly built: Map<Stmt, 'short-circuit' | 'conditional'>;
@@ -35,11 +31,7 @@ interface Fn {
 
 const NONE: ReadonlySet<string> = new Set();
 
-export function sequenceEffects(
-  m: ModuleDecl,
-  sourceFile: SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
-): ReadonlyMap<Stmt, 'short-circuit' | 'conditional'> {
+export function sequenceEffects(m: ModuleDecl): ReadonlyMap<Stmt, 'short-circuit' | 'conditional'> {
   const built = new Map<Stmt, 'short-circuit' | 'conditional'>();
   const writes = fnWrites(m);
   const byName = new Map(m.funcs.map((f) => [f.name, f]));
@@ -52,8 +44,6 @@ export function sequenceEffects(
       locals,
       taken: namesVisibleIn(m, f),
       next: 0,
-      sourceFile,
-      diagnostics,
       callCache: new WeakMap(),
       writeCache: new WeakMap(),
       built,
@@ -161,12 +151,6 @@ function isHandle(t: ShaderType): boolean {
     t.kind === 'sampler-comparison' ||
     t.kind === 'void'
   );
-}
-
-function isPlace(e: Expr): boolean {
-  if (e.op === 'varref' || e.op === 'param') return true;
-  if (e.op === 'member' || e.op === 'index') return isPlace(e.base);
-  return false;
 }
 
 function placeArg(x: Call, i: number, fn: Fn): boolean {
@@ -513,8 +497,19 @@ function seqStmtIn(s: Stmt, out: Stmt[], fn: Fn): void {
       seqStmt(s.init, pre, fn);
       const init = pre.pop()!;
       out.push(...pre);
-      checkLoopCondition(s.cond, fn);
-      out.push({ ...s, init, body: seqBody(s.body, fn) });
+      if (runsAlone(s.cond, fn)) {
+        out.push({ ...s, init, body: seqBody(s.body, fn) });
+        return;
+      }
+      const { counted: _, ...open } = s;
+      const leave: Stmt = {
+        s: 'if',
+        arms: [{ cond: s.cond, body: [] }],
+        elseBody: [{ s: 'break' }],
+        ...(s.span !== undefined ? { span: s.span } : {}),
+      };
+      const always: Expr = { op: 'lit', type: boolT, value: true };
+      out.push({ ...open, init, cond: always, body: seqBody([leave, ...s.body], fn) });
       return;
     }
     case 'switch': {
@@ -532,36 +527,13 @@ function seqStmtIn(s: Stmt, out: Stmt[], fn: Fn): void {
   }
 }
 
-function checkLoopCondition(cond: Expr, fn: Fn): void {
-  if (!hasWrite(cond, fn)) return;
-  if (cond.op === 'compare' && hasWrite(cond.a, fn) !== hasWrite(cond.b, fn)) {
-    const [call, other] = hasWrite(cond.a, fn) ? [cond.a, cond.b] : [cond.b, cond.a];
-    if (
-      call.op === 'call' &&
-      !call.args.some((a) => hasWrite(a, fn)) &&
-      !readsAny(other, writesOf(call, fn), fn)
-    ) {
-      return;
-    }
-  }
-  let first: Call | undefined;
-  eachExpr(cond, (x) => {
-    if (first === undefined && x.op === 'call' && writesOf(x, fn).size > 0) first = x;
-  });
-  const span = first?.span;
-  const text =
-    span !== undefined
-      ? fn.sourceFile.text.slice(span.start, span.start + span.length)
-      : 'a call that writes';
-  fn.diagnostics.push(
-    diagnosticAtSpan(
-      fn.sourceFile,
-      span,
-      undefined,
-      `A while condition runs "${text}" on every iteration, and a call that writes can stand ` +
-        `there only as one side of the comparison. Compare the call alone against the bound, ` +
-        `or call it into a let at the end of the body and compare that.`,
-      TS_CODES.LOOP_BOUND,
-    ),
+function runsAlone(cond: Expr, fn: Fn): boolean {
+  if (!hasWrite(cond, fn)) return true;
+  if (cond.op !== 'compare' || hasWrite(cond.a, fn) === hasWrite(cond.b, fn)) return false;
+  const [call, other] = hasWrite(cond.a, fn) ? [cond.a, cond.b] : [cond.b, cond.a];
+  return (
+    call.op === 'call' &&
+    !call.args.some((a) => hasWrite(a, fn)) &&
+    !readsAny(other, writesOf(call, fn), fn)
   );
 }

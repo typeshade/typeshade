@@ -1,206 +1,243 @@
 // Implements: Rule 7.9 (docs/language-design.md; traced in reqs/).
-import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
+import type { Expr, Stmt } from '../../../core/ir/nodes.js';
 import { eachExpr, eachStmtExpr, mapChildren } from '../../../core/ir/visit.js';
 import type { LoweringScope } from '../context.js';
-import { emittedCallee } from '../emitted-callee.js';
-import { isObjectType } from '../new-object.js';
+import { hoistedOf, UNORDERED, type Hoisted } from '../hoisted.js';
+import { isPlace, rootName } from '../place-chain.js';
+import { isOrderedSelect } from '../sequence/ordered-select.js';
+import {
+  argumentStays,
+  effectsOf,
+  isValue,
+  overtakes,
+  type Effects,
+} from './written-order/effects.js';
 
-interface Effects {
-  readonly reads: ReadonlySet<string>;
-  readonly writes: ReadonlySet<string>;
-  readonly calls: boolean;
-  readonly state: boolean;
+interface Operand {
+  readonly expr: Expr;
+  readonly stays?: boolean;
 }
 
-const isPlace = (e: Expr): boolean =>
-  e.op === 'member' || e.op === 'index'
-    ? isPlace(e.base)
-    : e.op === 'varref' || e.op === 'param' || e.op === 'externref';
+interface Done {
+  readonly stmt: Stmt;
+  effects?: Effects;
+}
 
-const childrenOf = (e: Expr): Expr[] => {
-  const children: Expr[] = [];
-  mapChildren(e, (c) => (children.push(c), c));
-  return children;
-};
-
-const meet = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean =>
-  [...a].some((name) => b.has(name));
-
-const conflict = (ahead: Effects, later: Effects): boolean =>
-  meet(later.writes, ahead.reads) ||
-  meet(ahead.writes, later.reads) ||
-  (later.calls && (ahead.calls || ahead.state));
+const nothing = (): void => {};
 
 export function inWrittenOrder(
-  hoisted: readonly Stmt[],
+  hoisted: Hoisted,
   list: readonly Stmt[],
   scope: LoweringScope,
 ): Stmt[] {
-  if (hoisted.length === 0) return [...list];
-  const calleeOf = (e: Expr): FuncDecl | undefined =>
-    e.op === 'call' ? (emittedCallee(scope, e.fn) ?? e.declRef) : undefined;
+  return hoisted.length === 0 ? [...list] : new Turns(hoisted[UNORDERED], list, scope).run();
+}
 
-  const effectsOf = (stmts: readonly Stmt[], exprs: readonly Expr[] = []): Effects => {
-    const reads = new Set<string>();
-    const writes = new Set<string>();
-    let calls = false;
-    let state = false;
-    const write = (place: Expr): void => {
-      let at = place;
-      while (at.op === 'member' || at.op === 'index') at = at.base;
-      if (at.op === 'varref' || at.op === 'param') writes.add(at.name);
-    };
-    const visit = (e: Expr): void => {
-      if (e.op === 'varref' || e.op === 'param') {
-        reads.add(e.name);
-        const kind = scope.resolveIr(e.name)?.kind;
-        state ||= kind === 'binding' || kind === 'modvar';
-      }
-      const callee = calleeOf(e);
-      if (callee === undefined || e.op !== 'call') return;
-      calls = true;
-      e.args.forEach((arg, i) => callee.params[i]?.mode === 'inout' && write(arg));
-    };
-    const run = (s: Stmt): void => {
-      if (s.s === 'let' || s.s === 'var') writes.add(s.name);
-      if (s.s === 'assign' || s.s === 'assignOp') write(s.target);
-      eachStmtExpr(s, (e) => eachExpr(e, visit), run);
-    };
-    stmts.forEach(run);
-    for (const e of exprs) eachExpr(e, visit);
-    return { reads, writes, calls, state };
-  };
+class Turns {
+  private readonly done: Done[] = [];
+  private readonly waiting: Set<number>;
+  private readonly naming = new Map<string, number[]>();
+  private readonly unread: ReadonlySet<number>;
 
-  const naming = new Map<string, number[]>();
-  hoisted.forEach((s, i) => {
-    if (s.s === 'let' || s.s === 'var') naming.set(s.name, [i]);
-    if (s.s === 'if')
-      eachStmtExpr(
-        s,
-        () => {},
-        (b) => {
-          if (b.s === 'assign' && b.target.op === 'varref') naming.get(b.target.name)?.push(i);
-        },
-      );
-  });
-  const needed = (stmts: readonly Stmt[], exprs: readonly Expr[] = []): number[] => {
-    const found = new Set<number>();
-    const visit = (e: Expr): void => {
+  constructor(
+    private readonly hoisted: readonly Stmt[],
+    private readonly list: readonly Stmt[],
+    private readonly scope: LoweringScope,
+  ) {
+    this.waiting = new Set(hoisted.keys());
+    hoisted.forEach((s, i) => this.note(s, i));
+    this.unread = this.unreadFrom(list);
+  }
+
+  run(): Stmt[] {
+    const last = this.list.length - 1;
+    for (const [i, s] of this.list.entries()) {
+      this.done.push({ stmt: this.step(s, i === last ? () => this.runUnread() : nothing) });
+    }
+    this.runUnread();
+    return this.done.map((d) => d.stmt);
+  }
+
+  private note(s: Stmt, i: number): void {
+    const name =
+      s.s === 'let' || s.s === 'var'
+        ? s.name
+        : s.s === 'assign' || s.s === 'assignOp'
+          ? rootName(s.target)
+          : undefined;
+    if (name !== undefined) {
+      const at = this.naming.get(name) ?? [];
+      if (!at.includes(i)) this.naming.set(name, [...at, i]);
+    }
+    eachStmtExpr(s, nothing, (b) => this.note(b, i));
+  }
+
+  private unreadFrom(list: readonly Stmt[]): ReadonlySet<number> {
+    const unread = new Set(this.hoisted.keys());
+    const read = (e: Expr): void => {
       if (e.op !== 'varref') return;
-      for (const i of naming.get(e.name) ?? []) {
-        if (found.has(i)) continue;
-        found.add(i);
-        eachStmtExpr(hoisted[i]!, (x) => eachExpr(x, visit));
-      }
+      for (const i of this.naming.get(e.name) ?? [])
+        if (unread.delete(i)) eachStmtExpr(this.hoisted[i]!, (x) => eachExpr(x, read));
     };
-    for (const s of stmts) eachStmtExpr(s, (e) => eachExpr(e, visit));
-    for (const e of exprs) eachExpr(e, visit);
-    return [...found].sort((a, b) => a - b);
-  };
+    for (const s of list) eachStmtExpr(s, (e) => eachExpr(e, read));
+    return unread;
+  }
 
-  const held: Stmt[][] = hoisted.map(() => []);
-  const keep = (e: Expr, later: readonly number[]): Expr => {
-    const name = scope.defineTemp('_held', e.type);
-    held[later[0]!]!.push({ s: 'let', name, expr: e });
-    return { op: 'varref', type: e.type, name };
-  };
-  const clashes = (e: Expr, later: readonly number[]): boolean =>
-    later.length > 0 &&
-    (needed([], [e]).at(-1) ?? -1) < later[0]! &&
-    conflict(effectsOf([], [e]), effectsOf(later.map((i) => hoisted[i]!)));
-  const holdPlace = (e: Expr, later: readonly number[], all = false): Expr => {
-    if (e.op !== 'member' && e.op !== 'index') return e;
-    const base = holdPlace(e.base, later, all);
-    if (e.op === 'member') return base === e.base ? e : { ...e, base };
-    const fixed = e.idx.op === 'lit' || !(all || clashes(e.idx, later));
-    if (fixed && base === e.base) return e;
-    return { ...e, base, idx: fixed ? e.idx : keep(e.idx, later) };
-  };
-  const hold = (e: Expr, later: readonly number[], place: boolean): Expr => {
-    if (isPlace(e) && (place || isObjectType(e.type))) return holdPlace(e, later);
-    return clashes(e, later) ? keep(e, later) : e;
-  };
+  private runUnread(before = this.hoisted.length): void {
+    for (const i of this.unread) if (i < before) this.runHoisted(i);
+  }
 
-  const walk = (e: Expr): Expr => {
-    const children = childrenOf(e);
-    const inTurn = e.op === 'select' || e.op === 'logical' || e.op === 'matchExpr' ? 1 : undefined;
-    const callee = calleeOf(e);
-    const out = children.slice(0, inTurn).map((child, i, turn) => {
-      const own = new Set(needed([], [child]));
-      const later = needed([], turn.slice(i + 1)).filter((k) => !own.has(k));
-      return hold(walk(child), later, callee?.params[i]?.mode === 'inout');
-    });
-    if (out.every((child, i) => child === children[i])) return e;
-    let at = 0;
-    return mapChildren(e, (c) => out[at++] ?? c);
-  };
+  private runHoisted(i: number): void {
+    if (!this.waiting.delete(i)) return;
+    this.runUnread(i);
+    this.done.push({ stmt: this.settled(this.step(this.hoisted[i]!)) });
+  }
 
-  const step = (s: Stmt): Stmt => {
+  private settled(s: Stmt): Stmt {
+    if (s.s !== 'if') return s;
+    const body = (b: readonly Stmt[]): Stmt[] =>
+      inWrittenOrder(hoistedOf(b.slice(0, -1)), b.slice(-1), this.scope);
+    return {
+      ...s,
+      arms: s.arms.map((a) => ({ ...a, body: body(a.body) })),
+      elseBody: s.elseBody && body(s.elseBody),
+    };
+  }
+
+  private demand(e: Expr): void {
+    if (e.op === 'varref') for (const i of this.naming.get(e.name) ?? []) this.runHoisted(i);
+  }
+
+  private demandAll(s: Stmt): void {
+    eachStmtExpr(s, (e) => eachExpr(e, (x) => this.demand(x)));
+  }
+
+  private step(s: Stmt, end: () => void = nothing): Stmt {
+    const rest = (): void => {
+      this.demandAll(s);
+      end();
+    };
+    const one = (e: Expr): Expr => this.inTurn([{ expr: e }], rest)[0]!;
     switch (s.s) {
       case 'let':
-      case 'call':
-        return { ...s, expr: walk(s.expr) };
-      case 'return':
-        return s.expr === undefined ? s : { ...s, expr: walk(s.expr) };
-      case 'var':
-        return s.init === undefined ? s : { ...s, init: walk(s.init) };
-      case 'switch':
-        return { ...s, scrut: walk(s.scrut) };
-      case 'for':
-        return { ...s, init: step(s.init) };
-      case 'if':
-        return { ...s, arms: s.arms.map((a, i) => (i === 0 ? { ...a, cond: walk(a.cond) } : a)) };
-      case 'assign':
-        return {
-          ...s,
-          target: holdPlace(walk(s.target), needed([], [s.expr])),
-          expr: walk(s.expr),
-        };
-      case 'assignOp': {
-        const later = needed([], [s.expr]);
-        const reads = clashes(s.target, later);
-        const target = holdPlace(walk(s.target), later, reads);
-        const old = reads ? keep(target, later) : undefined;
-        const expr = walk(s.expr);
-        return old === undefined
-          ? { ...s, target, expr }
-          : {
-              s: 'assign',
-              target,
-              expr: { op: 'binop', type: target.type, bop: s.bop, a: old, b: expr },
-            };
+      case 'call': {
+        const expr = one(s.expr);
+        return expr === s.expr ? s : { ...s, expr };
       }
+      case 'return': {
+        const expr = s.expr && one(s.expr);
+        return expr === s.expr ? s : { ...s, expr };
+      }
+      case 'var': {
+        const init = s.init && one(s.init);
+        return init === s.init ? s : { ...s, init };
+      }
+      case 'switch': {
+        const scrut = one(s.scrut);
+        return scrut === s.scrut ? s : { ...s, scrut };
+      }
+      case 'if': {
+        const [first, ...arms] = s.arms;
+        const cond = one(first!.cond);
+        return cond === first!.cond ? s : { ...s, arms: [{ ...first!, cond }, ...arms] };
+      }
+      case 'for': {
+        const init = this.step(s.init, rest);
+        return init === s.init ? s : { ...s, init };
+      }
+      case 'assign': {
+        const [target, expr] = this.inTurn([{ expr: s.target, stays: true }, s], rest);
+        return target === s.target && expr === s.expr ? s : { ...s, target: target!, expr: expr! };
+      }
+      case 'assignOp':
+        return this.compound(s, rest);
       default:
+        rest();
         return s;
     }
-  };
-  const settled = (body: readonly Stmt[]): Stmt[] =>
-    inWrittenOrder(body.slice(0, -1), body.slice(-1), scope);
-  const branches = (s: Stmt): Stmt =>
-    s.s !== 'if'
-      ? s
-      : {
-          ...s,
-          arms: s.arms.map((a) => ({ ...a, body: settled(a.body) })),
-          elseBody: s.elseBody && settled(s.elseBody),
-        };
-  const setup = hoisted.map(step);
-  const stepped = list.map(step);
-  const laterThan = (i: number): number[] => {
-    const own = new Set(needed([list[i]!]));
-    return needed(list.slice(i + 1)).filter((k) => !own.has(k));
-  };
-  const moves = list.some((s, i) => {
-    const later = laterThan(i).map((k) => hoisted[k]!);
-    return later.length > 0 && conflict(effectsOf([s]), effectsOf(later));
-  });
-  const rest = stepped.filter((s, i) => {
-    const later = moves ? laterThan(i) : [];
-    if (later.length > 0) held[later[0]!]!.push(s);
-    return later.length === 0;
-  });
-  const asWritten = held.every((h) => h.length === 0);
-  return asWritten
-    ? [...hoisted.map(branches), ...list]
-    : [...setup.flatMap((s, i) => [...held[i]!, branches(s)]), ...rest];
+  }
+
+  private compound(s: Stmt & { s: 'assignOp' }, rest: () => void): Stmt {
+    const place = this.evaluate(s.target);
+    const at = this.done.length;
+    const [expr] = this.inTurn([s], rest);
+    if (!this.overtaken(place, at)) {
+      const target = this.keep(place, at, true);
+      return target === s.target && expr === s.expr ? s : { ...s, target, expr: expr! };
+    }
+    const count = this.done.length;
+    const target = this.keepIndexes(place, at, true);
+    const old = this.hold(target, at + this.done.length - count);
+    const { s: _, bop, ...stmt } = s;
+    return {
+      ...stmt,
+      s: 'assign',
+      target,
+      expr: { op: 'binop', type: target.type, bop, a: old, b: expr! },
+    };
+  }
+
+  private inTurn(operands: readonly Operand[], rest: () => void = nothing): Expr[] {
+    const ready = operands.map((o) => ({ expr: this.evaluate(o.expr), at: this.done.length }));
+    rest();
+    const out: Expr[] = [];
+    for (let i = ready.length - 1; i >= 0; i--)
+      out[i] = this.keep(ready[i]!.expr, ready[i]!.at, operands[i]!.stays === true);
+    return out;
+  }
+
+  private evaluate(e: Expr): Expr {
+    this.demand(e);
+    const children: Expr[] = [];
+    mapChildren(e, (c) => (children.push(c), c));
+    if (children.length === 0) return e;
+    const ordered = e.op === 'select' && (isOrderedSelect(e) || e.cond.type.kind === 'vec');
+    const lazy = !ordered && (e.op === 'select' || e.op === 'logical' || e.op === 'matchExpr');
+    const operands = children.map((expr, i) => ({
+      expr,
+      stays: isPlace(e) ? i === 0 : argumentStays(e, i, this.scope),
+    }));
+    const out = lazy
+      ? this.inTurn(operands.slice(0, 1), () =>
+          children.slice(1).forEach((c) => eachExpr(c, (x) => this.demand(x))),
+        )
+      : ordered
+        ? this.inTurn([...operands].reverse()).reverse()
+        : this.inTurn(operands);
+    if (out.every((c, i) => c === children[i])) return e;
+    let at = 0;
+    return mapChildren(e, (c) => out[at++] ?? c);
+  }
+
+  private keep(e: Expr, at: number, stays: boolean): Expr {
+    if (at === this.done.length) return e;
+    if (isPlace(e) && (stays || !isValue(e))) return this.keepIndexes(e, at, false);
+    return this.overtaken(e, at) ? this.hold(e, at) : e;
+  }
+
+  private keepIndexes(e: Expr, at: number, all: boolean): Expr {
+    if (e.op === 'member') {
+      const base = this.keepIndexes(e.base, at, all);
+      return base === e.base ? e : { ...e, base };
+    }
+    if (e.op !== 'index') return e;
+    const held = e.idx.op !== 'lit' && (all || this.overtaken(e.idx, at));
+    const idx = held ? this.hold(e.idx, at) : e.idx;
+    const base = this.keepIndexes(e.base, at, all);
+    return base === e.base && idx === e.idx ? e : { ...e, base, idx };
+  }
+
+  private overtaken(e: Expr, at: number): boolean {
+    if (e.op === 'lit' || at === this.done.length) return false;
+    const waits = effectsOf(e, this.scope);
+    return this.done
+      .slice(at)
+      .some((d) => overtakes((d.effects ??= effectsOf(d.stmt, this.scope)), waits));
+  }
+
+  private hold(expr: Expr, at: number): Expr {
+    const name = this.scope.defineTemp('_held', expr.type);
+    this.done.splice(at, 0, { stmt: { s: 'let', name, expr } });
+    return { op: 'varref', type: expr.type, name };
+  }
 }

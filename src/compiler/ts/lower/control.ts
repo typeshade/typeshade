@@ -25,6 +25,7 @@ import type { Expr, Stmt } from '../../../core/ir/nodes.js';
 import { boolT } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
+import { inWrittenOrder } from './written-order.js';
 import { analyzeCountedFor, type CountedLoop, boundWrittenIn } from '../loop-bound/counted-for.js';
 import { openLoopError } from '../loop-bound/open-loop.js';
 import { isIntegerLiteralTree } from '../lit-coerce.js';
@@ -152,8 +153,11 @@ function lowerForLoop(
           lowered = list === undefined ? [] : Array.isArray(list) ? list : [list];
         }
         markUntypedCounter(decl, scope);
-        if (mark !== undefined) pre.push(...scope.takeHoisted(mark));
-        pre.push(...lowered);
+        pre.push(
+          ...(mark === undefined
+            ? lowered
+            : inWrittenOrder(scope.takeHoisted(mark), lowered, scope)),
+        );
       }
     } else if (init !== undefined) {
       const clauses = commaClauses(init);

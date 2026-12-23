@@ -7,7 +7,6 @@ links:
 - RULE-0606: ZQIGxCMLCPML6lowOGlJIMR7P0wmicLuGCFgS3LFSnQ=
 - RULE-0607: 7fQUyYSJmunEfXykf6lu8pZWsJk0bO1ouuIjljBgVZE=
 - RULE-0706: fQIv21s4aiFtUh1tichGvGbM1--te5IpAd4UUdcv7c4=
-- RULE-0709: As2DyyJSuOcJKFnno8fNXTKvP1C4prFosELRAMCx6V4=
 - RULE-0710: 4P6UJZwxPDNvRE9IBPK_SVdlVzLzTDEKhoFHvy39gNk=
 - RULE-0801: _YerayoKZnEJIOlQT16FvZEaELTQt3wZukXtaqo0I9I=
 - RULE-0805: Kq2hCdlup1NA0l4vhuwirKDHJRnVjrkr0ZK9UUZFYbQ=
@@ -16,10 +15,10 @@ links:
 - RULE-1201: hxMM3icCmBzu7G04xV28e7akvgRCWlpN9YLD9J4XT-U=
 normative: true
 ref: ''
-reviewed: jTTQf230lUgX59jtsEvNjRegwc253laD_qQ6L75o-RI=
+reviewed: RPvUEmht2VQ6QH3RYx7y7un5opktv8VZSYHZm7JcZY4=
 source: docs/use-typeshade-surface.md §7
 ---
 
 # Diagnostics (required)
 
-docs/use-typeshade-surface.md §7, "Diagnostics (required)": the surface section that explains Rule 6.2, Rule 6.6, Rule 6.7, Rule 7.6, Rule 7.9, Rule 7.10, Rule 8.1, Rule 8.5, Rule 8.7, Rule 8.22, Rule 12.1.
+docs/use-typeshade-surface.md §7, "Diagnostics (required)": the surface section that explains Rule 6.2, Rule 6.6, Rule 6.7, Rule 7.6, Rule 7.10, Rule 8.1, Rule 8.5, Rule 8.7, Rule 8.22, Rule 12.1.

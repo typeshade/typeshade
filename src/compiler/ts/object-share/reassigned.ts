@@ -9,9 +9,8 @@ import {
   isPropertyAccessExpression,
   isVariableDeclarationList,
 } from 'typescript/ast/is';
-import { methodWritesThis } from '../object-reference.js';
-import { writesArgument } from '../object-reference/written.js';
 import { Reader, eachOwn } from '../source-types.js';
+import { replacesPartOfArgument, replacesPartOfReceiver } from './replaces.js';
 import { type Fn, stepsOf, accessorReceiver, eachRunBy } from './uses.js';
 import { bare, writeTargets } from '../object-reference/places.js';
 import { nodeRunTable } from '../source-file/run-state.js';
@@ -65,12 +64,12 @@ export function reassignedObjects(fn: Fn, sourceFile: SourceFile): ReassignedObj
       }
       if (isCallExpression(m)) {
         m.arguments.forEach((a, i) => {
-          if (rootNameOf(a) === array && writesArgument(m, i, sourceFile)) replaced = at;
+          if (rootNameOf(a) === array && replacesPartOfArgument(m, i, sourceFile)) replaced = at;
         });
         if (
           isPropertyAccessExpression(m.expression) &&
           rootNameOf(m.expression.expression) === array &&
-          methodWritesThis(m.expression.name.text, sourceFile, m.expression.expression) &&
+          replacesPartOfReceiver(m.expression, sourceFile) &&
           (objects || path.length > 0)
         )
           replaced = at;

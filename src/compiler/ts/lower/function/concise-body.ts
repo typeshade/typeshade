@@ -101,6 +101,7 @@ export function lowerConciseBody(
     lowerBodyExpression(fn, stub, infers, sourceFile, scope, diagnostics),
   );
   const held = scope.takeHoisted(mark);
-  for (const s of held) withSpan(s, sourceFile, fn.body);
-  return inWrittenOrder(held, list, scope);
+  const ordered = inWrittenOrder(held, list, scope);
+  if (held.length > 0) for (const s of ordered) withSpan(s, sourceFile, fn.body);
+  return ordered;
 }

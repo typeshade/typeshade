@@ -32,7 +32,7 @@ import {
   isVariableDeclarationList,
   isVariableStatement,
 } from 'typescript/ast/is';
-import { methodWritesThis, namesOfOneObject } from './object-reference.js';
+import { namesOfOneObject } from './object-reference.js';
 import { calleesOf } from './object-reference/callees.js';
 import { writesArgument } from './object-reference/written.js';
 import type { ShaderType } from '../../core/ir/types.js';
@@ -48,6 +48,7 @@ import {
   ASSIGNS,
   ownerOf,
 } from './object-share/uses.js';
+import { replacesPartOfArgument, replacesPartOfReceiver } from './object-share/replaces.js';
 import { ARRAY_MUTATORS, bare, rootOf, choicesOf } from './object-reference/places.js';
 import { callsArrayMethod } from './array-receiver.js';
 import { isShorthandProperty } from './syntax/shorthand-property.js';
@@ -311,15 +312,15 @@ export function sharedObjects(
           put(at);
       } else if (isCallExpression(t)) {
         if (isPropertyAccessExpression(t.expression)) {
-          const m = t.expression.name.text;
           if (
-            (m === 'fill' || methodWritesThis(m, sourceFile, t.expression.expression)) &&
+            (t.expression.name.text === 'fill' ||
+              replacesPartOfReceiver(t.expression, sourceFile)) &&
             holds(t.expression.expression, place, false)
           )
             put(at);
         }
         t.arguments.forEach((a, i) => {
-          if (holds(a, place, false) && writesArgument(t, i, sourceFile)) put(at);
+          if (holds(a, place, false) && replacesPartOfArgument(t, i, sourceFile)) put(at);
         });
       }
       const receiver = accessorReceiver(t, sourceFile);

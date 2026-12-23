@@ -20,11 +20,12 @@ import type {
   SourceFile,
 } from 'typescript/ast';
 import { isNumericLiteral, isStringLiteral } from 'typescript/ast/is';
-import type { Expr, Stmt } from '../../../core/ir/nodes.js';
+import type { Expr } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { f64T, i32T } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
+import { NO_HOISTED } from '../hoisted.js';
 import { TS_CODES, type TsCode } from '../codes.js';
 import { makeDiagnostic } from '../diagnostic.js';
 import { retargetArmsTogether } from './beside-peer.js';
@@ -203,12 +204,11 @@ export function lowerSelect(
     return undefined;
   }
   const cond = scope.lower.expression(node.condition, sourceFile, scope, diagnostics);
-  const trueSetup: Stmt[] = [];
-  const falseSetup: Stmt[] = [];
-  const capture = (setup: Stmt[], work: () => Expr | undefined): Expr | undefined => {
+  const setups = { yes: NO_HOISTED, no: NO_HOISTED };
+  const capture = (arm: 'yes' | 'no', work: () => Expr | undefined): Expr | undefined => {
     const mark = scope.hoistMark();
     const value = work();
-    setup.push(...scope.takeHoisted(mark));
+    setups[arm] = scope.takeHoisted(mark, setups[arm]);
     return value;
   };
   const trueAbsent = absentLiteral(node.whenTrue);
@@ -221,11 +221,11 @@ export function lowerSelect(
   let ifTrue =
     contextual === undefined && trueAbsent !== undefined
       ? undefined
-      : capture(trueSetup, () => readArm(node.whenTrue, contextual));
+      : capture('yes', () => readArm(node.whenTrue, contextual));
   let ifFalse =
     contextual === undefined && falseAbsent !== undefined
       ? undefined
-      : capture(falseSetup, () => readArm(node.whenFalse, contextual));
+      : capture('no', () => readArm(node.whenFalse, contextual));
   if (contextual === undefined) {
     const inner =
       optionalInner(ifTrue?.type) ?? ifTrue?.type ?? optionalInner(ifFalse?.type) ?? ifFalse?.type;
@@ -241,8 +241,8 @@ export function lowerSelect(
           return convertOptional(v, target, arm, sourceFile, scope, diagnostics);
         return typeKey(v.type) === typeKey(inner) ? presentOf(target, v) : v;
       };
-      ifTrue = capture(trueSetup, () => fit(ifTrue, node.whenTrue));
-      ifFalse = capture(falseSetup, () => fit(ifFalse, node.whenFalse));
+      ifTrue = capture('yes', () => fit(ifTrue, node.whenTrue));
+      ifFalse = capture('no', () => fit(ifFalse, node.whenFalse));
     }
   }
   if (!cond || !ifTrue || !ifFalse) return undefined;
@@ -276,7 +276,7 @@ export function lowerSelect(
     pushDiag(diagnostics, sourceFile, node, refusal, TS_CODES.TYPE_MISMATCH);
     return undefined;
   }
-  return scope.selectWithSetup(cond, ifTrue, ifFalse, trueSetup, falseSetup);
+  return scope.selectWithSetup(cond, ifTrue, ifFalse, setups.yes, setups.no);
 }
 
 export function matVecMul(left: Expr, right: Expr): Expr | undefined {

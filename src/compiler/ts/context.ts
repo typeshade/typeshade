@@ -1,5 +1,6 @@
 // Implements: Rule 6.2, the remedy a read-only resource names (docs/language-design.md; traced in reqs/).
 
+import { assignedByArms, joined, NO_HOISTED, type Hoisted } from './hoisted.js';
 import type {
   Declaration,
   Expression,
@@ -652,8 +653,8 @@ export class LoweringScope {
     cond: Expr,
     ifTrue: Expr,
     ifFalse: Expr,
-    yes: readonly Stmt[] = [],
-    no: readonly Stmt[] = [],
+    yes: Hoisted = NO_HOISTED,
+    no: Hoisted = NO_HOISTED,
   ): Expr {
     if (yes.length === 0 && no.length === 0)
       return { op: 'select', type: ifTrue.type, cond, ifTrue, ifFalse };
@@ -661,11 +662,7 @@ export class LoweringScope {
     const target: Expr = { op: 'varref', type: ifTrue.type, name };
     this.hoisted.push(
       { s: 'var', name, type: ifTrue.type },
-      {
-        s: 'if',
-        arms: [{ cond, body: [...yes, { s: 'assign', target, expr: ifTrue }] }],
-        elseBody: [...no, { s: 'assign', target, expr: ifFalse }],
-      },
+      assignedByArms(target, cond, [yes, ifTrue], [no, ifFalse]),
     );
     return target;
   }
@@ -674,8 +671,8 @@ export class LoweringScope {
     return this.hoisted.length;
   }
 
-  takeHoisted(mark: number): Stmt[] {
-    return this.hoisted.splice(mark);
+  takeHoisted(mark: number, after = NO_HOISTED): Hoisted {
+    return joined(after, this.hoisted.splice(mark));
   }
 
   bindDeclaration(node: CaptureKey, binding: Binding): void {

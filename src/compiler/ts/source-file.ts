@@ -326,18 +326,14 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
       spelling: 'interface' as const,
     })),
   );
-  const builtIfs = sequenceEffects(
-    {
-      consts: [...consts],
-      structs: emittedStructDecls(structs),
-      bindings: [...bindings],
-      funcs,
-      overrides: [...overrides],
-      vars: [...vars],
-    },
-    sourceFile,
-    diagnostics,
-  );
+  const builtIfs = sequenceEffects({
+    consts: [...consts],
+    structs: emittedStructDecls(structs),
+    bindings: [...bindings],
+    funcs,
+    overrides: [...overrides],
+    vars: [...vars],
+  });
   for (const m of interstageMismatches(emittedStructDecls(structs), funcs, authorTypeText)) {
     diagnostics.push(
       makeDiagnostic(

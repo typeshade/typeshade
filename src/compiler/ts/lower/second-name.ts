@@ -27,6 +27,7 @@ import { aliasedCall, isNewObject, isObjectType } from '../new-object.js';
 import { deferRefusal } from './pending-shares.js';
 import { objectWrittenAround, usesOfDeclared, wholeWrite } from '../object-share/uses.js';
 import { bare } from '../object-reference/places.js';
+import { isPlace } from '../place-chain.js';
 
 function pushDiag(
   diagnostics: TsCompilerDiagnostic[],
@@ -51,13 +52,6 @@ export function holdIndexesOnce(e: Expr, scope: LoweringScope): Expr | undefined
     return { ...e, base, idx: scope.hoistTemp('_at', e.idx) };
   }
   return e;
-}
-
-function isPlaceChain(e: Expr): boolean {
-  for (let at = e; ; at = at.base) {
-    if (at.op === 'varref' || at.op === 'param' || at.op === 'externref') return true;
-    if (at.op !== 'member' && at.op !== 'index') return false;
-  }
 }
 
 export function copyOfObject(
@@ -116,7 +110,7 @@ export function secondNameOf(
     (target.kind === 'local' || target.kind === 'param' || target.kind === 'binding') &&
     typeKey(target.type) === typeKey(type);
   const followed = !isBinaryExpression(direct);
-  if (!sameType || !(plain || (followed && isPlaceChain(init)))) {
+  if (!sameType || !(plain || (followed && isPlace(init)))) {
     if (
       optionalInner(type) === undefined &&
       optionalInner(init.type) === undefined &&

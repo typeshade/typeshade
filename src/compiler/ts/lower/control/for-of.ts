@@ -21,6 +21,7 @@ import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
 import { boolT, u32T, type ShaderType } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../../context.js';
+import { indexesOf, isPlace } from '../../place-chain.js';
 import { irNameOf } from '../../context.js';
 import type { CountedLoop } from '../../loop-bound/counted-for.js';
 import { withSpan } from '../../span.js';
@@ -84,7 +85,7 @@ export function lowerForOf(
     );
     return undefined;
   }
-  if (!isPlace(array)) {
+  if (!isNamedPlace(array)) {
     pushDiag(
       diagnostics,
       sourceFile,
@@ -189,7 +190,8 @@ function lowerForOfOver(
     const inner = optionalInner(elemType);
     const held = inner ?? elemType;
     const object = held.kind === 'struct' || held.kind === 'array';
-    const names = object && inner === undefined && isPlace(array) && through.wholeAt.length === 0;
+    const names =
+      object && inner === undefined && isNamedPlace(array) && through.wholeAt.length === 0;
     const arrayRoot = ((): string | undefined => {
       let at = array as Expr;
       while (at.op === 'member' || at.op === 'index') at = at.base;
@@ -302,18 +304,5 @@ export function countedFact(loop: CountedLoop): NonNullable<(Stmt & { s: 'for' }
   };
 }
 
-function isPlace(e: Expr): boolean {
-  switch (e.op) {
-    case 'varref':
-    case 'param':
-    case 'constref':
-    case 'externref':
-      return true;
-    case 'member':
-      return isPlace(e.base);
-    case 'index':
-      return isPlace(e.base) && (isPlace(e.idx) || e.idx.op === 'lit');
-    default:
-      return false;
-  }
-}
+const isNamedPlace = (e: Expr): boolean =>
+  isPlace(e) && indexesOf(e).every((i) => i.op === 'lit' || isNamedPlace(i));

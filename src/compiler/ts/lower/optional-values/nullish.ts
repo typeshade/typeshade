@@ -11,6 +11,7 @@ import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { authorTypeText, refusesWrite, writeRules, type LoweringScope } from '../../context.js';
+import { inWrittenOrder } from '../written-order.js';
 import { TS_CODES } from '../../codes.js';
 import {
   absentLiteral,
@@ -67,12 +68,12 @@ export function lowerNullish(
   if (right === undefined) return undefined;
   right = retargetIntLitCtx(right, node.right, inner);
   if (typeKey(right.type) === typeKey(inner)) {
-    return scope.selectWithSetup(presentFlagOf(v), valueOf(v, inner), right, [], rightSetup);
+    return scope.selectWithSetup(presentFlagOf(v), valueOf(v, inner), right, undefined, rightSetup);
   }
   if (isOptional(right.type) && typeKey(optionalInner(right.type)!) === typeKey(inner)) {
     const present =
       typeKey(right.type) === typeKey(v.type) ? v : presentOf(right.type, valueOf(v, inner));
-    return scope.selectWithSetup(presentFlagOf(v), present, right, [], rightSetup);
+    return scope.selectWithSetup(presentFlagOf(v), present, right, undefined, rightSetup);
   }
   pushDiag(
     diagnostics,
@@ -129,7 +130,7 @@ export function lowerNullishAssign(
       arms: [
         {
           cond: notOf(presentFlagOf(place)),
-          body: [...setup, { s: 'assign', target: place, expr: value }],
+          body: inWrittenOrder(setup, [{ s: 'assign', target: place, expr: value }], scope),
         },
       ],
     };
@@ -163,7 +164,7 @@ export function lowerNullishAssign(
     arms: [
       {
         cond: notOf(presentFlagOf(target)),
-        body: [...setup, { s: 'assign', target, expr: right }],
+        body: inWrittenOrder(setup, [{ s: 'assign', target, expr: right }], scope),
       },
     ],
   };

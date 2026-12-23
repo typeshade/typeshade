@@ -14,21 +14,28 @@ export const fragmentProgram = (body: string, before = ''): string =>
   '@fragment export function fs(uv: location<0, vec2>): location<0, vec4> {\n' +
   '  return vec4(f(), 0., 0., 1.);\n}\n';
 
-export function typescriptValue(source: string): number {
+export function typescriptModule(
+  source: string,
+  shims: Readonly<Record<string, unknown>> = {},
+): Record<string, (...args: unknown[]) => unknown> {
   const js = withSharedApi((api) =>
     api.transpileModule(source, {
       compilerOptions: { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022 },
     }),
   ).outputText;
-  const exports: Record<string, () => number> = {};
-  new Function('exports', 'f32', 'i32', 'u32', js)(
+  const exports: Record<string, (...args: unknown[]) => unknown> = {};
+  new Function('exports', 'f32', 'i32', 'u32', ...Object.keys(shims), js)(
     exports,
     Math.fround,
     (x: number) => Math.trunc(x) | 0,
     (x: number) => Math.trunc(x) >>> 0,
+    ...Object.values(shims),
   );
-  return exports['f']!();
+  return exports;
 }
+
+export const typescriptValue = (source: string): number =>
+  typescriptModule(source)['f']!() as number;
 
 export function agreesWithTypeScript(body: string, before = ''): BothHalves {
   const source = fragmentProgram(body, before);
