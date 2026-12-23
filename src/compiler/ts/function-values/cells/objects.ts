@@ -5,6 +5,7 @@ import { eachStmtExpr, mapChildren } from '../../../../core/ir/visit.js';
 import { classFunctionOf } from '../../lower/class-methods/model.js';
 import { optionalInner } from '../../optional/registry.js';
 import { isValueType } from '../captured.js';
+import { calledFunction } from './called.js';
 
 export type Structs = ReadonlyMap<string, StructDecl>;
 
@@ -112,7 +113,7 @@ export function escapes(
     if (e.op === 'call') {
       e.args.forEach((a, i) => {
         if (rootName(a) !== name || isValueType(a.type)) return read(a, true);
-        const param = funcs.get(e.fn)?.params[i]?.name;
+        const param = funcs.get(calledFunction(e) ?? '')?.params[i]?.name;
         if (param === undefined || escapes(funcs, e.fn, param, seen)) out = true;
       });
       return;

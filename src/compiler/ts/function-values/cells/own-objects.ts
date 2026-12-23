@@ -5,6 +5,7 @@ import { eachExpr, eachStmtExpr } from '../../../../core/ir/visit.js';
 import { optionalInner } from '../../optional/registry.js';
 import { isValueType } from '../captured.js';
 import { isFunctionValue } from '../registry.js';
+import { calledFunction } from './called.js';
 import { isFresh, type Program } from './by-index.js';
 import { rootName } from './objects.js';
 
@@ -45,7 +46,7 @@ export function ownObjects(
   for (let shrank = true; shrank;) {
     shrank = false;
     const pass = (from: ReadonlySet<string>, x: Extract<Expr, { op: 'call' }>): void => {
-      const callee = program.funcs.get(x.fn);
+      const callee = program.funcs.get(calledFunction(x) ?? '');
       const theirs = callee === undefined ? undefined : own.get(callee);
       x.args.forEach((a, i) => {
         const name = callee?.params[i]?.name;

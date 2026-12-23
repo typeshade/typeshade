@@ -8,6 +8,7 @@ import { literalClassByName } from '../../object-classes/registry.js';
 import { optionalInner } from '../../optional/registry.js';
 import { isTaggedBase } from '../../tagged/state.js';
 import { isFunctionValue } from '../registry.js';
+import { calledFunction } from './called.js';
 import type { Program } from './by-index.js';
 import { ownObjects } from './own-objects.js';
 import { SELF, isWritten, rootName, writtenObjects, type Structs } from './objects.js';
@@ -25,7 +26,8 @@ function reachedFrom(name: string, funcs: ReadonlyMap<string, FuncDecl>): FuncDe
         s,
         (e) =>
           eachExpr(e, (x) => {
-            if (x.op === 'call') waiting.push(x.fn);
+            const fn = calledFunction(x);
+            if (fn !== undefined) waiting.push(fn);
           }),
         walk,
       );

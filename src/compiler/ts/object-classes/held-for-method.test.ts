@@ -291,6 +291,28 @@ describe('the index of a cell beside the names of the author (issue #2902)', () 
   });
 });
 
+describe('a function named as a builtin (issue #2902)', () => {
+  it('stays apart from the calls of the builtin', () => {
+    gives(
+      `${P}function min(p: P, a: f32): f32 { const o = { m(): f32 { p.k += a; return p.k; } }; return o.m(); }\nfunction low(a: f32): f32 { return Math.min(a, 4.); }`,
+      'const p: P = { k: 3. };\nreturn min(p, 2.) * 10. + low(9.);',
+      54,
+    );
+    gives(
+      `${P}function abs(a: f32, p: P): f32 { const o = { m(): f32 { p.k += Math.abs(a); return p.k; } }; return o.m(); }`,
+      'const p: P = { k: 3. };\nconst z = -7.;\nconst r = abs(-2., p);\nreturn r * 10. + Math.abs(z) + p.k;',
+      62,
+    );
+  });
+  it('stays apart for a function value', () => {
+    gives(
+      `${P}type F = (x: f32) => f32;\nfunction min(p: P, a: f32): f32 { const f: F = a > 100. ? (x: f32) => x : (x: f32) => { p.k += a; return p.k; }; return f(0.); }`,
+      'const p: P = { k: 3. };\nconst r = min(p, 2.);\nreturn r * 10. + Math.min(r, 100.) + p.k;',
+      60,
+    );
+  });
+});
+
 describe('a function that nothing calls (issue #2902)', () => {
   it('declares the cells that it reads', () => {
     const wgsl = gives(W, 'return 2.;', 2);

@@ -2,6 +2,7 @@
 import type { Expr, FuncDecl, Stmt } from '../../../../core/ir/nodes.js';
 import { eachExpr, eachStmtExpr } from '../../../../core/ir/visit.js';
 import { isValueType } from '../captured.js';
+import { CELL_MAKER, calledFunction } from './called.js';
 import { captureCountOf } from './requests.js';
 
 const CELLS = /^cells_(?!top_)/;
@@ -20,12 +21,12 @@ function cellOf(e: Expr): string | undefined {
 
 function bodyOf(f: FuncDecl, funcs: ReadonlyMap<string, FuncDecl>): Body {
   const body: Body = { touched: new Set(), written: new Set(), calls: [] };
-  if (f.name.startsWith('cell_new_')) return body;
+  if (f.name.startsWith(CELL_MAKER)) return body;
   const read = (e: Expr): void =>
     eachExpr(e, (x) => {
       const cell = cellOf(x);
       if (cell !== undefined) body.touched.add(cell);
-      if (x.op !== 'call') return;
+      if (x.op !== 'call' || calledFunction(x) === undefined) return;
       body.calls.push(x);
       x.args.forEach((a, i) => {
         const passed = cellOf(a);
@@ -77,14 +78,14 @@ export function reachedTwoWays(all: readonly FuncDecl[]): TwoWays | undefined {
       let found = false;
       if (i !== at)
         eachExpr(a, (x) => {
-          if (x.op === 'call' && writes(x, cell)) found = true;
+          if (x.op === 'call' && calledFunction(x) !== undefined && writes(x, cell)) found = true;
         });
       return found;
     });
   for (const [caller, body] of bodies) {
     for (const call of body.calls) {
       const callee = funcs.get(call.fn);
-      if (callee === undefined || call.fn.startsWith('cell_new_')) continue;
+      if (callee === undefined || call.fn.startsWith(CELL_MAKER)) continue;
       for (const [i, a] of call.args.entries()) {
         const cell = cellOf(a);
         const param = callee.params[i];

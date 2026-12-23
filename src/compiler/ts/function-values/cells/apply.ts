@@ -8,6 +8,7 @@ import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { CollectedStruct } from '../../struct-model.js';
 import { optionalDeclOf, optionalInner } from '../../optional/registry.js';
 import { zeroOfInner } from '../../optional/values.js';
+import { calledFunction } from './called.js';
 import {
   cellKinds,
   cellRead,
@@ -36,7 +37,7 @@ function passedIndex(at: Rewrite, a: Expr, site: Node): Expr {
 }
 
 function rewriteExpr(at: Rewrite, e: Expr): Expr {
-  const mine = e.op === 'call' ? at.indexed.get(e.fn) : undefined;
+  const mine = at.indexed.get(calledFunction(e) ?? '');
   if (e.op === 'call' && mine !== undefined) {
     return {
       ...e,
@@ -96,7 +97,8 @@ function linkCalls(funcs: readonly FuncDecl[], indexed: Indexed): void {
   const byName = new Map(funcs.map((f) => [f.name, f]));
   const link = (e: Expr): void =>
     eachExpr(e, (x) => {
-      const decl = x.op === 'call' && indexed.has(x.fn) ? byName.get(x.fn) : undefined;
+      const fn = calledFunction(x) ?? '';
+      const decl = indexed.has(fn) ? byName.get(fn) : undefined;
       if (decl !== undefined) (x as { declRef?: FuncDecl }).declRef = decl;
     });
   const walk = (s: Stmt): void => eachStmtExpr(s, link, walk);
