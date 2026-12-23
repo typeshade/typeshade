@@ -1,5 +1,6 @@
 import { counterDefaultI32, inferredReadAt, readsUndecided } from '../../use-inference.js';
 import { originOf, withReadTypes } from '../../abstract-const.js';
+import { freshCopies } from './fresh-copy.js';
 import { onTrial } from '../on-trial.js';
 import type { AbstractConst } from '../../abstract-const/types.js';
 import { localNumericInference } from '../../local-numeric-inference.js';
@@ -27,7 +28,7 @@ import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
 import { i32T, type ShaderType } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { LoweringScope } from '../../context.js';
-import { cloneIr, irNameOf } from '../../context.js';
+import { irNameOf } from '../../context.js';
 import { isIntScalar } from '../../lit-coerce.js';
 import { mapTsTypeToShaderType } from '../../type-map.js';
 import { numericMismatch } from '../../numeric.js';
@@ -98,13 +99,12 @@ export function openFor(
       target: w,
       expr: { op: 'binop', type: i32T, bop: '+', a: w, b: { op: 'lit', type: i32T, value: 1 } },
     },
-    body: update.length === 0 ? body : withUpdates(body, update, true),
+    body: update.length === 0 ? body : withUpdates(body, freshCopies(update, scope), true),
   };
   return pre.length === 0 ? loop : [...pre, loop];
 }
 
-function withUpdates(body: readonly Stmt[], update: readonly Stmt[], atEnd: boolean): Stmt[] {
-  const copy = (): Stmt[] => update.map((s) => cloneIr(s));
+function withUpdates(body: readonly Stmt[], copy: () => Stmt[], atEnd: boolean): Stmt[] {
   const out: Stmt[] = [];
   for (const s of body) {
     switch (s.s) {
@@ -114,16 +114,16 @@ function withUpdates(body: readonly Stmt[], update: readonly Stmt[], atEnd: bool
       case 'if':
         out.push({
           ...s,
-          arms: s.arms.map((a) => ({ ...a, body: withUpdates(a.body, update, false) })),
-          ...(s.elseBody !== undefined ? { elseBody: withUpdates(s.elseBody, update, false) } : {}),
+          arms: s.arms.map((a) => ({ ...a, body: withUpdates(a.body, copy, false) })),
+          ...(s.elseBody !== undefined ? { elseBody: withUpdates(s.elseBody, copy, false) } : {}),
         });
         break;
       case 'switch':
         out.push({
           ...s,
-          cases: s.cases.map((c) => ({ ...c, body: withUpdates(c.body, update, false) })),
+          cases: s.cases.map((c) => ({ ...c, body: withUpdates(c.body, copy, false) })),
           ...(s.defaultBody !== undefined
-            ? { defaultBody: withUpdates(s.defaultBody, update, false) }
+            ? { defaultBody: withUpdates(s.defaultBody, copy, false) }
             : {}),
         });
         break;

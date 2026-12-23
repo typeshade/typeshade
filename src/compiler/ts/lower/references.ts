@@ -42,6 +42,7 @@ import { diagnosticAtSpan, makeDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import { writesArgument } from '../object-reference/written.js';
 import { checkPlaceWritable } from './statement/writable.js';
+import { canRunAhead } from './hoist-order.js';
 import { refuseLostObjectWrites } from './caller-object-writes.js';
 
 export function writesThroughArgument(
@@ -148,7 +149,7 @@ export function lowerReferenceArgument(
           `${place.getText(sourceFile)}, and pass r.`,
       );
     }
-    if (object && scope.canHoist()) {
+    if (object && canRunAhead(scope)) {
       const value = scope.lower.expression(place, sourceFile, scope, diagnostics, param.type);
       if (value === undefined) return undefined;
       if (typeKey(value.type) === typeKey(param.type)) return scope.hoistVar('_arg', value);

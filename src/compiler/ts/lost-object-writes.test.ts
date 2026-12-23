@@ -561,17 +561,6 @@ describe('a function handed to an array method by its name (#2814)', () => {
     );
   });
 
-  it('refuses a new array where no local can hold it', () => {
-    bothRefuse(
-      called(
-        'function make(): array<Cell, 2> { return [new Cell(), new Cell()]; }',
-        'let s = 0.; while (!make().some(over)) { s += 1.; if (s > 3.) { break; } } return s;',
-      ),
-      'TS8099',
-      forLoop('over', 'c', '"make()" is an array that no name holds', 'make().some'),
-    );
-  });
-
   it('refuses the array of a function that writes it first', () => {
     bothRefuse(
       called(
@@ -643,8 +632,6 @@ describe('a function that takes values, and writes a second name of a part (#281
 });
 
 describe('a function that hands its array to an array method (#2814)', () => {
-  const ADD_ALL = 'go(q: array<Cell, 2>): f32 { q.forEach(set); return q[0].v; }';
-
   it('refuses a write of its own beside it in a method', () => {
     bothRefuse(
       called(
@@ -718,18 +705,6 @@ describe('a function that hands its array to an array method (#2814)', () => {
       'TS8099',
       '"q" already has a name, and this statement gives it a second place. One object under two ' +
         'names is not supported yet (change 0142, stage 3). Build a new object for the second place.',
-    );
-  });
-
-  it('refuses a new array where no local can hold it', () => {
-    bothRefuse(
-      called(
-        `class M { ${ADD_ALL} } function make(): array<Cell, 2> { return [new Cell(), new Cell()]; }`,
-        'const m = new M(); let s = 0.; while (m.go(make()) < s) { s -= 1.; } return s;',
-      ),
-      'TS8073',
-      '"M.go" writes its parameter "q", the caller\'s object (q: array<Cell, 2>), and "make()" ' +
-        'is a value nothing holds, so there is no place to write. Keep it in a let and pass the let.',
     );
   });
 });

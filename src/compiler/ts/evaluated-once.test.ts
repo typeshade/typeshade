@@ -20,6 +20,10 @@ type Tag = { k: 'a'; x: f32 } | { k: 'b'; y: f32 };
 function set(c: Cell): void { c.v = 3.; }
 function two(a: Cell, b: Cell): void { a.v += 10.; b.v += 100.; }
 function touch(d: Cell): array<Cell, 2> { d.v += 1.; return [new Cell(), new Cell()]; }
+function mk(d: Cell): array<Cell, 2> { const r: array<Cell, 2> = [new Cell(), new Cell()]; r[1].v = d.v; return r; }
+function over(c: Cell): bool { c.v += 1.; return c.v > 4.; }
+function add(c: Cell): void { c.v += 1.; }
+function more(p: array<Cell, 2>): f32 { p.forEach(add); return p[0].v; }
 function at(p: array<Cell, 2>): u32 { ${write} return 0; }
 function fl(p: array<Cell, 2>): f32 { ${write} return p[0].v; }
 function li(p: array<Cell, 2>): array<f32, 2> { ${write} return [p[0].v, 1.]; }
@@ -102,6 +106,43 @@ const IN_TURN: readonly Case[] = [
   ],
 ];
 
+const EACH_TURN: readonly Case[] = [
+  ['a while', 'while (d.v + fl(touch(d)) < 9.) { e.v += 1.; }'],
+  ['a new array each turn', 'while (more([new Cell(), new Cell()]) + e.v < 5.) { e.v += 1.; }'],
+  ['a for', 'for (let i = 0; f32(i) + fl(touch(d)) < 8.; i++) { e.v += d.v; }'],
+  ['a bound', 'for (let i = 0; i < i32(fl(touch(d))); i++) { e.v += d.v; }'],
+  [
+    'a while with continue and break',
+    'let i = 0.; while (i + fl(touch(d)) < 9.) { i += 1.; if (i == 2.) { continue; } if (i == 5.) { break; } e.v += d.v; }',
+  ],
+  [
+    'a for with a switch that continues',
+    'for (let i = 0; f32(i) + fl(touch(d)) < 8.; i++) { switch (i) { case 2: continue; case 3: e.v += 100.; break; default: e.v += d.v; } }',
+  ],
+  [
+    'the right of &&',
+    'while (e.v < 3. && fl(touch(d)) > 0.) { e.v += 1.; } e.v = e.v * 10. + d.v;',
+  ],
+  ['the right of ||', 'while (e.v < 3. || fl(touch(d)) + d.v < 7.) { e.v += 1.; }'],
+  ['one arm of ?:', 'while ((e.v < 3. ? d.v : fl(touch(d)) + d.v) < 7.) { e.v += 1.; }'],
+  [
+    'a loop in a loop',
+    'while (d.v + fl(touch(d)) < 12.) { while (d.v + fl(touch(d)) < 8.) { e.v += 1.; } e.v += 10.; }',
+  ],
+  ['a new array asked with some', 'while (!mk(d).some(over)) { d.v += 1.; e.v += 1.; }'],
+  ['an update', 'for (let i = 0.; i < 9.; i += fl(touch(d))) { e.v += d.v; }'],
+  [
+    'an update after continue',
+    'for (let i = 0; i < 9; i += i32(fl(touch(d)))) { if (i == 3) { continue; } e.v += d.v; }',
+  ],
+  ['an arrow function', 'const f = (k: f32): f32 => k + d.v + fl(touch(d)); e.v = f(1.) + f(d.v);'],
+  [
+    'a function handed to map',
+    'const m = fs.map((k) => k + d.v * fl(touch(d))); e.v = m[0] + m[2];',
+  ],
+  ['a function handed to forEach', 'fs.forEach((k) => e.v += fl(touch(d)) + d.v);'],
+];
+
 for (const [callee, write] of Object.entries(CALLEES)) {
   describe(`a call whose callee ${callee}`, () => {
     it.each(ONCE)('runs its argument once in %s', (_, body) => {
@@ -109,6 +150,10 @@ for (const [callee, write] of Object.entries(CALLEES)) {
     });
 
     it.each(IN_TURN)('runs its argument in its turn in %s', (_, body) => {
+      agreesWithTypeScript(program(body), head(write));
+    });
+
+    it.each(EACH_TURN)('makes its argument again on each turn in %s', (_, body) => {
       agreesWithTypeScript(program(body), head(write));
     });
   });

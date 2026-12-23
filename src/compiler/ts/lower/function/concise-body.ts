@@ -18,6 +18,7 @@ import {
   lowerExpressionAsStatement,
   lowerVoidArrowBody,
 } from '../statement/expression-statement.js';
+import { inWrittenOrder } from '../written-order.js';
 import { inferredArrowValue, lowerArrowValue } from './arrow-values.js';
 import { isIntegerWrittenRead } from '../../abstract-const.js';
 import { isIntegerWrittenValue } from '../../integer-literal-tree.js';
@@ -69,7 +70,7 @@ function lowerAsOneStatement(
   return [withSpan({ s: 'return', expr: value }, sourceFile, body)];
 }
 
-export function lowerConciseBody(
+function lowerBodyExpression(
   fn: ArrowFunction,
   stub: FuncDecl,
   infers: boolean,
@@ -85,4 +86,21 @@ export function lowerConciseBody(
   return typeKey(stub.ret) === 'void'
     ? lowerVoidArrowBody(body, sourceFile, scope, diagnostics)
     : lowerArrowValue(body, stub, sourceFile, scope, diagnostics);
+}
+
+export function lowerConciseBody(
+  fn: ArrowFunction,
+  stub: FuncDecl,
+  infers: boolean,
+  sourceFile: SourceFile,
+  scope: LoweringScope,
+  diagnostics: TsCompilerDiagnostic[],
+): Stmt[] {
+  const mark = scope.hoistMark();
+  const list = scope.withHoisting(true, () =>
+    lowerBodyExpression(fn, stub, infers, sourceFile, scope, diagnostics),
+  );
+  const held = scope.takeHoisted(mark);
+  for (const s of held) withSpan(s, sourceFile, fn.body);
+  return inWrittenOrder(held, list, scope);
 }

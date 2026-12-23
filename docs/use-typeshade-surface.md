@@ -737,7 +737,7 @@ Do not start Execution Graph or class methods before 2–4 are green. (Class met
 | A local read before it is assigned on every path | `TS8075`, by TypeScript's TS2454 rule, which the editor shows in TypeScript's place: `"s" is read here before it is assigned on every path. Assign it before this read, or declare it with a value (Rule 7.6).` No parameter qualifier assigns a variable now (change 0142, §70) |
 | A statement that puts an object that has a name into another holder (`q = a`, `xs[0] = a`, `[a, a]`, `new B(a)`, `xs.push(a)`) where `a` is no local of the function, or is used after the statement; a `const` that names the result of a call that may give an object that has a name, where the function writes an object after it; a statement that puts another object where a second name still names | `TS8099`, one sentence for each of rules 2, 4 and 5 of §70. Rule 2: `"a" is stored in a second place here, and it is used after that. One object under two names is not supported yet (change 0142, stage 3). Store it where it is last used, or build a new object for the second place.` Where the value is no local, `"xs[1]" already has a name, and this statement gives it a second place.`. Rule 4: `"c" would name an object that "pick(a, b)" gives back, which may already have a name, and the function writes an object after that. One object under two names is not supported yet (change 0142, stage 2).` Rule 5: `"q" names "ps[0]", and this statement puts another object there while "q" is still used. That is not supported yet (change 0142, stage 2).` Rule 6 of §70 lifts the first two where the program never writes an object of that type |
 | An object parameter assigned whole (`c = new Cell()`) or a loop name over objects, where the function writes the caller's object through it before, or where a path reaches a write without the assignment | `TS8099`, at the assignment (§70): `"c" is assigned another object here, after a write to the object it named until now.` or `"c" is assigned another object here, and a later write may still reach the object it named until now.`, each with the edit |
-| An array method that is handed the name of a function that writes its element, on an array that the compiler cannot write in place: a kernel function's array with no size, an array that a call gives back where the call may give an array that has a name (`b.me().cells`), or a new array where no local can hold it (the condition of a `while`) | `TS8099`, at the function's name (§70): `"set" writes its parameter "c", and "q" is an array of the host with no size, which "q.forEach" does not support yet (change 0142, stage 2). Write a for loop that calls "set".` |
+| An array method that is handed the name of a function that writes its element, on an array that the compiler cannot write in place: a kernel function's array with no size, or an array that a call gives back where the call may give an array that has a name (`b.me().cells`) | `TS8099`, at the function's name (§70): `"set" writes its parameter "c", and "q" is an array of the host with no size, which "q.forEach" does not support yet (change 0142, stage 2). Write a for loop that calls "set".` |
 | A parameter qualifier, `@inout` or `@out`, on any parameter | `TS8073`, naming the edit (§70): `"@inout" was removed (change 0142): an object parameter is the caller's object with no mark. Delete "@inout".` On a number, a `bool`, a vector or a matrix: `"@inout" was removed (change 0142): a number, a bool, a vector and a matrix are values. Return the value, and write [a, b] = f(a, b) for more than one.` The editor shows it alone, with no TS1206 beside it. `TS8073` also refuses an argument that may be a second name of an object, handed on from an expression to a written parameter (stage 2) |
 | A kernel function that writes its struct, class instance or fixed-size array parameter: a field or an element, `fill` on the array parameter, a method or a getter that writes its object, a write through a second name, or a call or an array method that hands the parameter to a function that writes it | `TS8018`, once for each place that a statement or a call writes, in the compiler and in the editor (change 0142, stage 2; §70): `Cannot write through parameter "c" of a kernel function: the host's object is not written back after the call yet (change 0142, stage 2). Write into an array<T> parameter, or return a new value.` |
 | A module const, a module `let`, a static field or an enum member whose initializer calls a function or builds a class of the module | The declaration's own sentence, once, naming it as written (`S.K`): `TS8003` for a constant, which is folded before any function exists, so the value is built inside the function that reads it; `TS8033` for a module variable. A read or a write of it, and a module `let` built from it, add nothing (§12, §24, §26) |
@@ -12371,10 +12371,9 @@ its object, `const x = p.next`. A read of a component of a vector is no write of
 **A function handed to an array method by its name.** In `q.forEach(set)`, where `set` writes its
 parameter, each call writes the element of `q`. Where the compiler cannot write that array in
 place, the call is `TS8099`, not supported yet (change 0142, stage 2). The array is a kernel
-function's array with no size, one that a call gives back and that may have a name already
-(`b.me().cells.forEach(set)`), or a new one where no local can hold it, as in the condition of a
-`while`. A new array, `make().forEach(set)`, is accepted elsewhere, and so is `same(q).forEach(set)`,
-where `same` is a function of the file that only returns its parameter. A `reduce` whose function writes the
+function's array with no size, or one that a call gives back and that may have a name already
+(`b.me().cells.forEach(set)`). A new array, `make().forEach(set)`, is accepted, also in the condition
+of a loop, where each turn gets a new array. So is `same(q).forEach(set)`, where `same` is a function of the file that only returns its parameter. A `reduce` whose function writes the
 object it starts from is refused in the same way, unless that object is new and the function
 returns it. The sentence says to write a `for` loop that calls the function. An arrow function
 written there takes values, so a write to its parameter is `TS8018`.
@@ -12626,7 +12625,8 @@ instead: build an instance with `new`, or build the new array in a loop.
 **What the argument may be.** Any object: a `let`, a `const` that built its value or names a place, a module
 variable, an element of a `read_write` storage binding, a field or an element of one of those, a
 parameter handed on as itself, `this` where a method may write it, or a value nothing holds,
-`advance(new Ray(), 1.)`, which only the callee sees. Refused as `TS8073`, with the edit:
+`advance(new Ray(), 1.)`, which only the callee sees. In the condition or the update of a loop, each
+turn has a new value. Refused as `TS8073`, with the edit:
 
 - a read-only resource, a `uniform<T>` or a `storage<T>` with no `"read_write"`:
   `"bump" writes its parameter "p", the caller's object (p: Cell), and "src" is a read-only
@@ -12702,7 +12702,7 @@ kind but a setter that hands `q` to `go`, or to a function of the file that only
 method read as a value does the same: `const g = k.go; g(q)`, and `run(q, S.go)` where `run` calls
 the function it is handed. A write of its own beside it, `q[0].v = 1.`, makes each of the
 two `TS8018`. A call that hands one array to `go` under two names, `go(q, q)`, is `TS8074`, as for a
-function of the file, and a new array that no local can hold is `TS8073`.
+function of the file.
 A kernel function's other object parameter is the next paragraph's case.
 
 **The host.** A host call of a kernel function writes the host's array in place (§65, §67), and

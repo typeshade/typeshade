@@ -15,6 +15,7 @@ import { TS_CODES } from '../../codes.js';
 import { isNewObject, onlyGivesBack, returnsNewOrParameter } from '../../new-object.js';
 import { functionsRunAsACallback } from '../../object-reference/held-functions.js';
 import { bare, rootOf } from '../../object-reference/places.js';
+import { canRunAhead } from '../hoist-order.js';
 import { withoutHoists } from '../on-trial.js';
 import { copiedObjectWrite } from '../statement/writable.js';
 import type { Method } from './loop-function.js';
@@ -70,7 +71,7 @@ export function writtenReceiver(
   if (!own.slice(first).some((p) => p.mode === 'inout')) return { place: undefined };
   if (site.kernelArray) return refuse(`"${text}" is an array of the host with no size`);
   if (isNewObject(site.receiver, sourceFile, recv.type)) {
-    if (!scope.canHoist()) return refuse(`"${text}" is an array that no name holds`);
+    if (!canRunAhead(scope)) return refuse(`"${text}" is an array that no name holds`);
     return { place: scope.hoistVar('_arg', recv) };
   }
   const named = placeIn(site.receiver);
