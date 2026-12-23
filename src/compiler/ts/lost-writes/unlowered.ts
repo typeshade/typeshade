@@ -1,5 +1,6 @@
 import type {
   ClassDeclaration,
+  ClassLikeDeclaration,
   Expression,
   FunctionLikeDeclaration,
   Identifier,
@@ -11,12 +12,16 @@ import type {
 import { SyntaxKind } from 'typescript/ast';
 import { isCodeSignature } from '../syntax/code-signature.js';
 import { heritageTarget } from '../syntax/heritage-target.js';
+import { writtenText } from '../written-context.js';
 import {
   isArrowFunction,
   isBinaryExpression,
   isBindingElement,
   isBreakOrContinueStatement,
+  isCallExpression,
   isClassDeclaration,
+  isClassLikeDeclaration,
+  isClassStaticBlockDeclaration,
   isConstructorDeclaration,
   isElementAccessExpression,
   isExpressionStatement,
@@ -39,12 +44,16 @@ import {
   isTypeNode,
   isVariableDeclaration,
   isVariableStatement,
+  isNewExpression,
   isNoSubstitutionTemplateLiteral,
+  isNumericLiteral,
+  isParameterDeclaration,
 } from 'typescript/ast/is';
 import {
   isAccessor,
   declarationNamed,
   isCalled,
+  isNamespace,
   isStaticMember,
   membersOf,
   namesNamespace,
@@ -55,18 +64,24 @@ import {
 
 type Declared = FunctionLikeDeclaration | ClassDeclaration;
 
-const fieldValues = (holder: ClassDeclaration): readonly Expression[] =>
+const fieldValues = (holder: ClassLikeDeclaration, isStatic = false): readonly Expression[] =>
   holder.members.flatMap((m) =>
-    isPropertyDeclaration(m) && !isStaticMember(m) && m.initializer !== undefined
+    isPropertyDeclaration(m) && isStaticMember(m) === isStatic && m.initializer !== undefined
       ? [m.initializer]
       : [],
   );
 
-const valuesOfNew = (holder: ClassDeclaration): readonly Node[] => [
+const valuesOfNew = (holder: ClassLikeDeclaration): readonly Node[] => [
   ...fieldValues(holder),
   ...(holder.heritageClauses ?? [])
     .filter((c) => c.token === SyntaxKind.ExtendsKeyword)
     .flatMap((c) => c.types.map(heritageTarget)),
+];
+
+const valuesOfMade = (holder: ClassLikeDeclaration): readonly Node[] => [
+  ...valuesOfNew(holder),
+  ...fieldValues(holder, true),
+  ...holder.members.filter((m) => isConstructorDeclaration(m) || isClassStaticBlockDeclaration(m)),
 ];
 
 function functionsOf(statement: Statement): readonly Declared[] {
@@ -131,41 +146,86 @@ function writtenBy(node: Node): Expression | undefined {
     : undefined;
 }
 
-const defaultsOf = (key: Node): readonly Node[] =>
-  isCodeSignature(key)
-    ? key.parameters.flatMap((p) => (p.initializer === undefined ? [] : [p.initializer]))
-    : [];
+const VALUE_TYPE = /^(?:f16|f32|f64|i32|u32|bool|number|boolean|array|(?:vec|mat)\w*|\d+)$/;
+
+function answersThroughItsIr(key: Node): boolean {
+  if (isClassLikeDeclaration(key) || isClassLikeDeclaration(key.parent)) return false;
+  return (
+    isCodeSignature(key) &&
+    key.typeParameters === undefined &&
+    key.parameters.every(
+      ({ type }) =>
+        type !== undefined &&
+        writtenText(type)
+          .split(/\W+/)
+          .every((word) => word === '' || VALUE_TYPE.test(word)),
+    )
+  );
+}
+
+const isGiven = (argument: Expression): boolean =>
+  isNumericLiteral(argument) ||
+  isPrefixUnaryExpression(argument) ||
+  isBinaryExpression(argument) ||
+  isNewExpression(argument);
+
+function defaultsLeftOut(key: Node, reference: Node): readonly Node[] {
+  if (!isCodeSignature(key)) return [];
+  const call = reference.parent;
+  const given =
+    (isCallExpression(call) || isNewExpression(call)) && call.expression === reference
+      ? (call.arguments ?? [])
+      : [];
+  return key.parameters.filter(
+    (p, i) => p.initializer !== undefined && !(given[i] !== undefined && isGiven(given[i])),
+  );
+}
 
 function readBy(key: Node): readonly Node[] {
-  if (isVariableDeclaration(key)) return key.initializer === undefined ? [] : [key.initializer];
+  if (isVariableDeclaration(key) || isParameterDeclaration(key))
+    return key.initializer === undefined ? [] : [key.initializer];
   if (isClassDeclaration(key)) return valuesOfNew(key);
   if (!isCodeSignature(key)) return [];
   const made = isConstructorDeclaration(key) && isClassDeclaration(key.parent) ? key.parent : key;
   const { body } = key as { readonly body?: Node };
   return [
     ...(isClassDeclaration(made) ? valuesOfNew(made) : []),
-    ...defaultsOf(key),
     ...(body === undefined ? [] : [body]),
   ];
 }
 
-function referencesIn(nodes: readonly Node[], sourceFile: SourceFile): ReadonlySet<Node> {
+export type IgnoresArgument = (called: Node, index: number) => boolean;
+
+function referencesIn(
+  nodes: readonly Node[],
+  sourceFile: SourceFile,
+  ignores: IgnoresArgument,
+): ReadonlySet<Node> {
   const references = new Set<Node>();
-  const add = (nodes: readonly (Node | undefined)[]): void => {
-    for (const node of nodes) if (node !== undefined) references.add(declarationKey(node)!);
+  const add = (named: readonly Node[], at: Node): void => {
+    for (const node of named) {
+      const key = declarationKey(node)!;
+      references.add(key);
+      for (const parameter of defaultsLeftOut(key, at)) references.add(parameter);
+    }
   };
-  const access = (from: Expression, name: string, use: MemberUse): void => {
-    add(membersOf(sourceFile, from, name, use));
-    if (use !== 'written' && namesNamespace(sourceFile, from))
-      add(namespaceMembersNamed(sourceFile, name));
+  const access = (from: Expression, name: string, use: MemberUse, at: Node): void => {
+    const inNamespace =
+      use !== 'written' && namesNamespace(sourceFile, from)
+        ? namespaceMembersNamed(sourceFile, name)
+        : [];
+    add(inNamespace, at);
+    if (inNamespace.length === 0 || !isNamespace(from))
+      add(membersOf(sourceFile, from, name, use), at);
   };
   const destructure = (pattern: ObjectBindingPattern, from: Expression): void => {
     for (const element of pattern.elements) {
       const member = element.propertyName ?? element.name;
       if (member === undefined) continue;
-      if (element.dotDotDotToken !== undefined) add(receiverOf(from)?.holder.members ?? []);
+      if (element.dotDotDotToken !== undefined)
+        add(receiverOf(from)?.holder.members ?? [], element);
       else if (isIdentifier(member) || isStringLiteral(member) || isPrivateIdentifier(member))
-        access(from, member.text, 'read');
+        access(from, member.text, 'read', element);
     }
   };
   const visitReceiver = (from: Expression): void => {
@@ -174,12 +234,17 @@ function referencesIn(nodes: readonly Node[], sourceFile: SourceFile): ReadonlyS
   };
   const visitTarget = (target: Expression): void => {
     if (isPropertyAccessExpression(target)) {
-      access(target.expression, target.name.text, 'written');
+      access(target.expression, target.name.text, 'written', target);
       visitTarget(target.expression);
     } else if (isElementAccessExpression(target)) {
       visit(target.argumentExpression);
       visitTarget(target.expression);
     } else if (!isIdentifier(target)) visit(target);
+  };
+  const isIgnored = (argument: Expression, index: number, callee: Expression): boolean => {
+    if (!isIdentifier(argument) || !isIdentifier(callee)) return false;
+    const key = declarationKey(declarationNamed(callee.text, callee));
+    return key !== undefined && answersThroughItsIr(key) && ignores(key, index);
   };
   const visit = (node: Node): void => {
     const target = writtenBy(node);
@@ -191,18 +256,29 @@ function referencesIn(nodes: readonly Node[], sourceFile: SourceFile): ReadonlyS
     else if (isIdentifier(node)) {
       if (isName(node)) return;
       const named = declarationNamed(node.text, node);
-      add(named === undefined ? namespaceMembersNamed(sourceFile, node.text) : [named]);
+      add(named === undefined ? namespaceMembersNamed(sourceFile, node.text) : [named], node);
     } else if (isPropertyAccessExpression(node)) {
-      access(node.expression, node.name.text, isCalled(node) ? 'called' : 'read');
+      access(node.expression, node.name.text, isCalled(node) ? 'called' : 'read', node);
       visitReceiver(node.expression);
     } else if (
       isElementAccessExpression(node) &&
       (isStringLiteral(node.argumentExpression) ||
         isNoSubstitutionTemplateLiteral(node.argumentExpression))
     ) {
-      access(node.expression, node.argumentExpression.text, isCalled(node) ? 'called' : 'read');
+      access(
+        node.expression,
+        node.argumentExpression.text,
+        isCalled(node) ? 'called' : 'read',
+        node,
+      );
       visitReceiver(node.expression);
-    } else {
+    } else if (isCallExpression(node)) {
+      visit(node.expression);
+      node.arguments
+        .filter((argument, i) => !isIgnored(argument, i, node.expression))
+        .forEach(visit);
+    } else if (isClassLikeDeclaration(node)) valuesOfMade(node).forEach(visit);
+    else {
       if (
         isVariableDeclaration(node) &&
         isObjectBindingPattern(node.name) &&
@@ -221,19 +297,26 @@ export interface References {
   readonly read: ReadonlySet<Node>;
 }
 
+const NOTHING: ReadonlySet<Node> = new Set();
+
 export function referencesOfUnlowered(
   sourceFile: SourceFile,
   statements: readonly Statement[],
   lowered: ReadonlySet<Node | undefined>,
+  ignores: IgnoresArgument,
 ): readonly References[] {
   const known = new Map<Node, References>();
   const referencesOf = (key: Node): References => {
     const found = known.get(key);
     if (found !== undefined) return found;
-    const used = referencesIn(readBy(key), sourceFile);
-    const read = lowered.has(key) ? referencesIn(defaultsOf(key), sourceFile) : used;
-    known.set(key, { used, read });
-    return { used, read };
+    const isLowered = lowered.has(key);
+    const used =
+      isLowered && answersThroughItsIr(key)
+        ? NOTHING
+        : referencesIn(readBy(key), sourceFile, ignores);
+    const references = { used, read: isLowered ? NOTHING : used };
+    known.set(key, references);
+    return references;
   };
   return [...new Set(statements.flatMap(functionsOf))]
     .filter((fn) => !lowered.has(fn))

@@ -39,11 +39,14 @@ import {
   isModuleDeclaration,
   isNonNullExpression,
   isParenthesizedExpression,
+  isObjectLiteralExpression,
   isParameterDeclaration,
   isPropertyAccessExpression,
   isPropertyDeclaration,
   isSourceFile,
+  isSpreadAssignment,
   isTypeLiteralNode,
+  isVariableDeclaration,
   isVariableDeclarationList,
   isVariableStatement,
   isGetAccessorDeclaration,
@@ -155,6 +158,14 @@ export function namesNamespace(sourceFile: SourceFile, expression: Expression): 
   );
 }
 
+export function isNamespace(expression: Expression): boolean {
+  if (isPropertyAccessExpression(expression)) return isNamespace(expression.expression);
+  const named = isIdentifier(expression)
+    ? declarationNamed(expression.text, expression)
+    : undefined;
+  return named !== undefined && isModuleDeclaration(named);
+}
+
 export const namespaceMembersNamed = (sourceFile: SourceFile, name: string): readonly Node[] =>
   placesIn(sourceFile).namespaces.flatMap(({ body }) => {
     const found =
@@ -237,12 +248,27 @@ function holdsNoMethod(from: Expression): boolean {
   );
 }
 
+function holdsLiteralWith(from: Expression, name: string): boolean {
+  const named = isIdentifier(from) ? declarationNamed(from.text, from) : undefined;
+  return (
+    named !== undefined &&
+    isVariableDeclaration(named) &&
+    (named.parent.flags & NodeFlags.Const) !== 0 &&
+    named.initializer !== undefined &&
+    isObjectLiteralExpression(named.initializer) &&
+    named.initializer.properties.some(
+      (p) => !isSpreadAssignment(p) && isIdentifier(p.name) && p.name.text === name,
+    )
+  );
+}
+
 export function membersOf(
   sourceFile: SourceFile,
   from: Expression,
   name: string,
   use: MemberUse,
 ): readonly ClassElement[] {
+  if (holdsLiteralWith(from, name)) return [];
   const receiver = receiverOf(from);
   const own = receiver === undefined ? [] : membersNamed(receiver, name);
   const isExact = own.length > 0 && receiver?.isStatic === true;

@@ -14,6 +14,7 @@ import { declarationKey, referencesOfUnlowered } from './lost-writes/unlowered.j
 import {
   callObservesWrite,
   callersIn,
+  ignoresObject,
   readersOf,
   reaching,
   reachedFrom,
@@ -111,15 +112,19 @@ export function warnLostWrites(
       [...r.funcs].flatMap((f) => (uses.get(f)?.writes ?? []).map((w) => w.variable)),
     ),
   );
-  const pending = referencesOfUnlowered(
-    sourceFile,
-    sourceFile.statements.filter(isOwn),
-    new Set(funcs.map((f) => declarationKey(nodes.get(f.name)))),
-  );
   const declaredFuncs = ownFuncs.flatMap((fn) => {
     const node = declarationKey(nodes.get(fn.name));
     return node === undefined ? [] : [{ fn, node }];
   });
+  const pending = referencesOfUnlowered(
+    sourceFile,
+    sourceFile.statements.filter(isOwn),
+    new Set(funcs.map((f) => declarationKey(nodes.get(f.name)))),
+    (called, index) => {
+      const copies = declaredFuncs.filter(({ node }) => node === called);
+      return copies.length > 0 && copies.every(({ fn }) => ignoresObject(fn, index, uses));
+    },
+  );
   const callers = callersIn(uses);
   const isReadBack = (w: Write, declaration: Declaration): boolean => {
     if (callObservesWrite(w, uses)) return true;

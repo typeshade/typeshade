@@ -1568,3 +1568,67 @@ ${entryReads('v[0].a')}`,
   );
   expect(got.main.compiler.map((d) => isGeneral(d[2]!))).toEqual([true]);
 });
+
+describe('TS8082 stays beside an unlowered function that reads another variable', () => {
+  const setter = `let time: f32 = 0;
+export function setTime(v: f32) { time = v; }
+class K { r(): f32 { return time; } }`;
+  const calls = (read: string): string =>
+    `export function g<U>(x: U): f32 { setTime(1.); return ${read}; }`;
+
+  it.each([
+    [
+      'through a function of a namespace that shares its name with a method',
+      'namespace N { export function r(): f32 { return 1.; } }',
+      'N.r()',
+    ],
+    [
+      'through a method of a constant object that shares its name with one of a class',
+      'const o = { r(): f32 { return 1.; } };',
+      'o.r()',
+    ],
+    [
+      'through a function that settles its own calls',
+      `class Q { r(): f32 { return 1.; } }
+function q(v: f32): f32 { return new Q().r() * v; }`,
+      'q(1.)',
+    ],
+    [
+      'through a function whose default value it does not take',
+      'function d(y: f32 = time): f32 { return y; }',
+      'd(2.)',
+    ],
+    [
+      'through a field of a class that a mixin makes, beside a static method that reads',
+      `type Ctor = new (...a: any[]) => object;
+function M<T extends Ctor>(b: T) { return class extends b { y: f32 = 1.; static s(): f32 { return time; } }; }
+class A { z: f32 = 0.; }
+class B extends M(A) {}`,
+      'new B().z',
+    ],
+  ])('warns %s', (_, declared, read) => {
+    warnsBoth(
+      program(`${setter}\n${declared}\n${calls(read)}\n${readsTime}`),
+      [message('time', 'setTime', 'uniform<f32>')],
+      ['time = v'],
+    );
+  });
+
+  it('warns when it gives the variable to a function that only writes it', () => {
+    warnsBoth(
+      program(`let a: array<f32, 4>;
+function fill(x: array<f32, 4>, v: f32): void { x[0] = v; }
+export function set(v: f32): void { a[1] = v; }
+export function g<U>(x: U): void { set(1.); fill(a, 2.); }
+${entryReads('a[1]')}`),
+      [message('a', 'set', 'storage<array<f32, 4>>')],
+      ['a[1] = v'],
+    );
+  });
+
+  it('silent when it leaves out a default value, or gives one that can be undefined', () => {
+    const declared = 'function d(y: f32 = time): f32 { return y; }';
+    bothTake(program(`${setter}\n${declared}\n${calls('d()')}\n${readsTime}`));
+    bothTake(program(`${setter}\n${declared}\n${calls('d(undefined)')}\n${readsTime}`));
+  });
+});

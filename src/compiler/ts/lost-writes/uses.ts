@@ -160,6 +160,19 @@ export function usesOf(
   return out;
 }
 
+export function ignoresObject(
+  fn: FuncDecl,
+  index: number,
+  uses: ReadonlyMap<FuncDecl, Uses>,
+): boolean {
+  const parameter = fn.params[index];
+  return (
+    parameter !== undefined &&
+    isObject(parameter) &&
+    uses.get(fn)?.steps.every((step) => !step.reads.has(parameterKey(parameter.name))) === true
+  );
+}
+
 export function reachedFrom(
   entry: FuncDecl,
   uses: ReadonlyMap<FuncDecl, Uses>,
