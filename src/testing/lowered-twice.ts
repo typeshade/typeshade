@@ -30,7 +30,7 @@ function asker(): string {
   return 'unknown';
 }
 
-const errors: { stackTraceLimit?: number } = Error;
+const errors = Error as unknown as { stackTraceLimit: number };
 
 type Lowering = LoweringDispatch['expression'];
 
@@ -99,7 +99,7 @@ export function loweredTwice(sources: readonly string[]): ReadonlyMap<string, st
   try {
     for (const source of sources) compile(source, { fileName: 'a.shade.ts' });
   } finally {
-    errors.stackTraceLimit = limit ?? 10;
+    errors.stackTraceLimit = limit;
     Object.defineProperty(LoweringScope.prototype, 'lower', written);
     Reflect.deleteProperty(LoweringScope.prototype, 'withoutTrace');
   }

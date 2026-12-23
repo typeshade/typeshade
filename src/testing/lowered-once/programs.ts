@@ -41,6 +41,12 @@ function rd(p: P): f32 { return p.v.x + p.q.k[1]; }
 function wr(p: P): f32 { p.q.w += 1.; return p.q.w; }
 function idx(x: i32, y: i32): i32 { return x * y; }
 function call(f: () => f32): f32 { return f() + 1.; }
+function one(a: f32): f32 { note(8.); return a; }
+function two(a: f32): f32 { note(9.); return a + 1.; }
+function into(p: P, a: f32): f32 { p.q.w += a; return p.q.w; }
+function from(p: P, a: f32): f32 { return p.q.w * a; }
+function times(i: i32, a: f32): f32 { return f32(i) * a; }
+function plus(i: i32, a: f32): f32 { return f32(i) + a; }
 `;
 
 const functionOf = (name: string, body: string): string => `

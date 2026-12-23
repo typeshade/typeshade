@@ -131,6 +131,37 @@ export abstract class MovedStatements extends RevertibleNames {
     });
   }
 
+  matchWithSetup(
+    from: MovedFrom,
+    scrutinee: Expr,
+    type: ShaderType,
+    arms: readonly { readonly value: Expr; readonly setup: readonly Stmt[] }[],
+  ): Expr {
+    const last = arms.length - 1;
+    if (arms.every((a) => a.setup.length === 0))
+      return {
+        op: 'matchExpr',
+        type,
+        scrutinee,
+        cases: arms.slice(0, last).map((a, tag) => [tag, a.value] as const),
+        default: arms[last]!.value,
+      };
+    const parts = [scrutinee, ...arms.flatMap((a) => [...a.setup, a.value])];
+    return this.movedOnce(from, '_held', parts, type, true, (name) => {
+      const target: Expr = { op: 'varref', type, name };
+      const bodies = arms.map((a) => asOneUnit(a.setup, [{ s: 'assign', target, expr: a.value }]));
+      return [
+        { s: 'var', name, type },
+        {
+          s: 'switch',
+          scrut: scrutinee,
+          cases: bodies.slice(0, last).map((body, tag) => ({ values: [tag], body })),
+          defaultBody: bodies[last]!,
+        },
+      ];
+    });
+  }
+
   hoistMark(): number {
     return this.hoisted.length;
   }

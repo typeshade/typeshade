@@ -90,6 +90,19 @@ describe('a call in an index of a receiver runs as often as TypeScript runs it (
       expect(differencesFromTypeScript(generated(2896 + part, 40))).toEqual([]);
     });
 
+  it('runs the argument of a held function value in the arm that is taken, in its place', () => {
+    expect(
+      differencesFromTypeScript([
+        'const k = b() ? one : two; r = k(one(1.) + (w() ?? 2.));',
+        'const k = on ? into : from; r = k(ls[ns[c()]], dflt(f32(h() ?? 1)));',
+        'const k = on ? into : from; let i = 0; const go = (): f32 | undefined => { i = 1; return 4.; }; r = k(ls[i], go() ?? 1.);',
+        'const k = on ? from : into; let i = 0; const go = (): f32 | undefined => { i = 1; return 4.; }; r = k(ls[i], go() ?? 1.);',
+        'const k = on ? times : plus; r = k(-3, e() ?? 1.) + k(1 + 2, e() ?? 1.);',
+        'const add2 = (x: f32, y: f32): f32 => x - y; const k = on ? add : add2; r = k(n, e() ?? 1.);',
+      ]),
+    ).toEqual([]);
+  });
+
   it('refuses a spread of a list and of an object, which would run the call for each part', () => {
     bothRefuse(
       programOf(['const t: array<f32, 3> = [...ls[h() ?? 0].q.k, 1.]; r = t[2];']),
