@@ -1022,7 +1022,7 @@ WGSL and GLSL ES 3.00 leave `pow` undefined for a negative base. So a constant i
 constant when the compiler knows its value after optimization: a literal, a constant, a vector
 splat, or the counter of an unrolled loop. An even `n` is `pow(abs(a), n)`. An odd `n` is
 `sign(a) * pow(abs(a), n)`, and a negative odd `n` takes the sign from `step(0., a)`, so that
-`a = 0.` does not become NaN. `n = 1` is `a` and `n = 0` is `1`. `a` runs once: where the form
+`a = 0.` does not become NaN on WGSL (GLSL ES 3.00 leaves it undefined, §38). `n = 1` is `a` and `n = 0` is `1`. `a` runs once: where the form
 names `a` twice, or drops it, an `a` that is more than a read goes through a helper function. An `a` that is never negative (`abs(x)`,
 `sqrt(x)`, `x * x`, `max(x, 0.)`, and such) keeps `pow(a, n)`. An exponent that is not an integer,
 that the run decides, or that differs from lane to lane (`v ** vec2(2., 3.)`), is `pow(a, n)` as

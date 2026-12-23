@@ -92,13 +92,14 @@ export function integerPowers(m: ModuleDecl): ModuleDecl {
       if (e.op !== 'call' || e.fn !== 'pow' || e.declRef !== undefined) return e;
       const [a, n] = e.args as [Expr, Expr];
       const exponent = integerExponent(n, facts.env);
-      if (exponent === undefined || (exponent !== 0 && isNonNegative(a, facts))) return e;
+      if (exponent === undefined || isNonNegative(a, facts)) return e;
       changed = true;
-      if (exponent === 1) return a;
+      if (exponent === 1 && constValue(a, facts.env) === undefined) return a;
       if (exponent !== 0 && exponent % 2 === 0)
         return { ...e, args: [call('abs', a.type, [a]), n] };
       const kind = exponent === 0 ? 'zero' : exponent > 0 ? 'odd' : 'reciprocal';
-      if (isAtom(a)) return signed(kind, a, n);
+      // Why: 1.0 in place of x ** 0.0 can make a constant expression that Tint refuses, and a function call never is one.
+      if (kind !== 'zero' && isAtom(a)) return signed(kind, a, n);
       const helper = helperFor(kind, a.type);
       return { op: 'call', type: e.type, fn: helper.name, args: [a, n], declRef: helper };
     };

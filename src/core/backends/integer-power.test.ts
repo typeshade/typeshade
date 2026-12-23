@@ -5,7 +5,7 @@ import { bothTake } from '../../testing/both-halves.js';
 import { compileModule } from '../oracle.js';
 import { grad } from '../passes/grad.js';
 import { emitModule, emitModuleAt } from '../emit.js';
-import { wgslBackend } from './wgsl.js';
+import { emitFuncs, wgslBackend } from './wgsl.js';
 import { emitGlslModule } from './glsl.js';
 
 const BASES = [-2, -0.5, -0, 0, 2] as const;
@@ -29,7 +29,7 @@ const count = (text: string, needle: string): number => text.split(needle).lengt
 
 const written = (n: number, a: string): string => {
   const e = n.toFixed(1);
-  if (n === 0) return 'return 1.0;';
+  if (n === 0) return `_pow_zero_f32(${a}, ${e})`;
   if (n === 1) return `return ${a};`;
   if (n % 2 === 0) return `pow(abs(${a}), ${e})`;
   if (n > 0) return `(sign(${a}) * pow(abs(${a}), ${e}))`;
@@ -214,6 +214,45 @@ export function m(i: ${type}): f32 { return f32(i * i) ** 3.0; }
   });
 });
 
+const A = 'let a: array<f32, 4> = [1.0, 2.0, 3.0, 4.0];';
+
+describe('the rewrite makes no constant expression', () => {
+  it('keeps n = 0 a call, which no target evaluates', () => {
+    for (const body of [
+      'return 1.0 / (x ** 0.0 - 1.0);',
+      'return clamp(0.5, x ** 0.0, 0.25);',
+      'let r = 0.0; for (let i = 0; i < 3; i++) { r += min(1.0 / (x ** f32(i) - 1.0), 2.0); } return r;',
+    ]) {
+      const { wgsl, glsl } = emitted(shader(body));
+      for (const text of [wgsl, glsl]) expect(text, body).toContain('_pow_zero_f32(x, 0.0)');
+    }
+  });
+
+  it('keeps the bound exponent of a constant base with n = 1', () => {
+    const { wgsl } = emitted(shader('return x / ((-2.0) ** 1.0 + 2.0);'));
+    expect(wgsl).toMatch(/pow\(abs\(-2\.0\), _c\d+\)/);
+  });
+});
+
+describe('a function that is emitted alone', () => {
+  it('calls the builtin where a local has its name', () => {
+    for (const [name, n] of [
+      ['sign', '3.0'],
+      ['step', '-1.0'],
+      ['abs', '2.0'],
+    ] as const) {
+      const { read } = emitted(
+        shader(
+          `let ${name} = 1.0; for (let i = 0; i < 9; i++) { ${name} += x * ${name}; } return x ** ${n} * ${name};`,
+        ),
+      );
+      const text = emitFuncs(read.result.module.funcs);
+      expect(text).toContain(`${name}(`);
+      expect(text).not.toMatch(new RegExp(`var ${name}\\b`));
+    }
+  });
+});
+
 describe('the base runs once', () => {
   const head = `let seen: f32 = 0.0;
 function g(x: f32): f32 { seen += 1.0; return x; }`;
@@ -243,6 +282,19 @@ function g(x: f32): f32 { seen += 1.0; return x; }`;
     const { wgsl } = emitted(shader('return (sin(vec2(x)) ** vec2(3.0)).x;'));
     expect(wgsl).toContain('fn _pow_odd_vec2f32(');
     expect(count(wgsl, 'sin(')).toBe(1);
+  });
+
+  it('writes a member, a negation and an element twice, since each is only a read', () => {
+    const { wgsl } = emitted(
+      shader('const v = vec2(x, 1.0); return (-x) ** 3.0 + v.x ** 3.0 + a[1] ** 3.0;', A),
+    );
+    expect(wgsl).not.toContain('_pow_odd_');
+    expect(count(wgsl, 'sign(')).toBe(3);
+  });
+
+  it('knows the square of an element', () => {
+    const { wgsl } = emitted(shader('return (a[1] * a[1]) ** 3.0;', A));
+    expect(wgsl).not.toContain('sign(');
   });
 
   it('gives the helper a name the module does not use', () => {
