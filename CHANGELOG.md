@@ -33,6 +33,8 @@ OD-6).
 
 ### Added
 
+- **The first release will publish the Prettier plugin** (change 0197, issue #2638, item 6). `@typeshade/prettier-plugin` now builds to JavaScript, and the release workflow builds, installs, tests and uploads it with the other three packages. Nothing is uploaded yet.
+
 - **The authoring guide shows one shader body with different outputs** (issue #2638, item 5). A colour pass and a picking pass share one function in one file, and each has its own entry. `AUTHORING.md`, Conditional programs, shows how a host picks the entry on WebGPU and on WebGL2. No compiler behaviour changes.
 
 - **`typeshade explain`: the texture reads of one run** (change 0211, milestone M3, issue #2638). For each entry, and for WGSL and GLSL ES 3.00, the report gives two bounds of the texture reads in one run: `at least` and `at most`. They follow the emitted code of each target: the arms of an `if`, a `switch` and a `?:`, `&&` and `||`, `return`, `discard`, `break` and `continue`, the turns of the loops, and the calls. A loop or a recursion whose turns are not known makes `at most` `unknown`, with its line and reason, when it reads a texture. The report says when a count includes the reads of storage buffers, which WebGL2 holds in textures, or the read that the compiler adds for `f64` numbers. The JSON gains `textureReads` for each target, with `atLeast`, `atMost`, `unknown` and `includes`; its `version` stays 1. No emitted byte changes, and the bundles of `scripts/bundle-budget.json` keep their sizes.
