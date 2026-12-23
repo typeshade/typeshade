@@ -135,6 +135,12 @@ Each directory below has its own `AGENTS.md`. Read the nearest one before you ch
   Question 4). A successful build records its source revision
   and emitted-tree fingerprint for packaging (`scripts/build-info.ts`, change 0083). Forced
   emission prevents modified incremental output from acquiring a clean source revision.
+- Type check: `bun check -p tsconfig.tests.json` (the source with its tests, examples and scripts; CI
+  runs it too) and `bun check -p tsconfig.json` (the source without its tests, with the stricter
+  options). It reports the errors of `tsc`, writes no file and needs no build. Use it, not
+  `bunx tsc --noEmit`.
+  `tsc` stays where it does what `bun check` cannot: `bun run build` writes `dist` and the `.d.ts`
+  with it, and `scripts/consumer-gate.ts --tsc` takes the `tsc` of another TypeScript version.
 - `bun run lint` (`bun lint`) and `bun run format:check` (`bun fmt`, then the shader-source `;`).
 - `bun run test`: the full `bun test` suite over `src/**`, `scripts/**` and `examples/**`. Bun keeps no
   record of the modules that a run loaded, and CI caches none. The affected-test selector reads the
