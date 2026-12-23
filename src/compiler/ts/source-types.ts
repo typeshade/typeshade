@@ -1,19 +1,13 @@
 import { SyntaxKind } from 'typescript/ast';
 import type {
   BindingElement,
-  BindingName,
   CallExpression,
   Expression,
   FunctionLikeDeclaration,
   MethodDeclaration,
   Node,
-  ParameterDeclaration,
   PropertyDeclaration,
   SourceFile,
-  Statement,
-  TypeNode,
-  VariableDeclaration,
-  VariableDeclarationList,
 } from 'typescript/ast';
 import {
   isArrayBindingPattern,
@@ -22,14 +16,10 @@ import {
   isBindingElement,
   isBlock,
   isCallExpression,
-  isCaseClause,
   isClassDeclaration,
   isConditionalExpression,
-  isDefaultClause,
   isElementAccessExpression,
-  isForInStatement,
   isForOfStatement,
-  isForStatement,
   isFunctionDeclaration,
   isFunctionExpression,
   isIdentifier,
@@ -47,27 +37,26 @@ import {
   isPropertyAccessExpression,
   isPropertyDeclaration,
   isPropertySignatureDeclaration,
-  isSourceFile,
   isTypeAliasDeclaration,
   isTypeLiteralNode,
   isTypeReferenceNode,
   isVariableDeclaration,
   isVariableDeclarationList,
-  isVariableStatement,
 } from 'typescript/ast/is';
 import type { ShaderType } from '../../core/ir/types.js';
 import { declaredNameAt, valueDeclaredIn } from './declared-name.js';
 import { blockStatements } from './scope-statements.js';
 import { namespaceClassAt } from './namespaces.js';
+import { declaredIn, type Decl } from './source-types/declared-in.js';
 import { elementType, type SourceType } from './source-types/element-type.js';
+import { memberType, membersRead } from './object-reference/members.js';
 import {
   bare,
   fileFunction,
   namedTypeWritesAnObject,
   writesAnObject,
 } from './object-reference/places.js';
-import { isCodeSignature } from './syntax/code-signature.js';
-import { fieldsRead, membersNamed } from './source-types/members.js';
+import { membersNamed } from './source-types/members.js';
 export {
   eachOwn,
   loopsAround,
@@ -94,55 +83,14 @@ export class Reader {
     readonly lowered?: (e: Expression) => ShaderType | undefined,
   ) {}
 
-  declOf(
-    name: string,
-    at: Node,
-  ): ParameterDeclaration | VariableDeclaration | BindingElement | undefined {
-    type Decl = ParameterDeclaration | VariableDeclaration | BindingElement;
-    const inName = (d: Decl, n: BindingName): Decl | undefined => {
-      if (isIdentifier(n)) return n.text === name ? d : undefined;
-      for (const el of n.elements) {
-        if (el.name === undefined) continue;
-        const hit = inName(el, el.name);
-        if (hit !== undefined) return hit;
-      }
-      return undefined;
-    };
-    const inList = (list: VariableDeclarationList): Decl | undefined => {
-      for (const d of list.declarations) {
-        const hit = inName(d, d.name);
-        if (hit !== undefined) return hit;
-      }
-      return undefined;
-    };
-    const inStatements = (statements: readonly Statement[]): Decl | undefined => {
-      for (const st of statements) {
-        if (!isVariableStatement(st)) continue;
-        const hit = inList(st.declarationList);
-        if (hit !== undefined) return hit;
-      }
-      return undefined;
-    };
+  declOf(name: string, at: Node): Decl | undefined {
     for (let scope = at.parent; scope !== undefined; scope = scope.parent) {
-      let hit: Decl | undefined;
       if (isModuleBlock(scope) || isModuleDeclaration(scope)) {
         const value = valueDeclaredIn(scope, name);
         if (value === undefined) continue;
         return isVariableDeclaration(value) || isBindingElement(value) ? value : undefined;
       }
-      if (isBlock(scope) || isSourceFile(scope)) hit = inStatements(scope.statements);
-      else if (isCaseClause(scope) || isDefaultClause(scope)) hit = inStatements(scope.statements);
-      else if (isForStatement(scope) || isForOfStatement(scope) || isForInStatement(scope))
-        hit =
-          scope.initializer !== undefined && isVariableDeclarationList(scope.initializer)
-            ? inList(scope.initializer)
-            : undefined;
-      else if (isCodeSignature(scope)) {
-        for (const q of scope.parameters) {
-          hit = inName(q, q.name);
-          if (hit !== undefined) break;
-        }
-      }
+      const hit = declaredIn(scope, name, this.sourceFile);
       if (hit !== undefined) return hit;
     }
     return undefined;
@@ -208,22 +156,10 @@ export class Reader {
       if (d.initializer !== undefined) return this.typeOf(d.initializer);
       return undefined;
     }
-    if (isPropertyAccessExpression(x)) {
-      const types = fieldsRead(x, this.sourceFile)
-        .map((m) =>
-          isMethodDeclaration(m) || isMethodSignatureDeclaration(m)
-            ? undefined
-            : (m as PropertyDeclaration).type,
-        )
-        .filter((t): t is TypeNode => t !== undefined);
-      const texts = new Set(types.map((type) => type.getText(this.sourceFile)));
-      return texts.size === 1 ? types[0] : undefined;
-    }
     if (isElementAccessExpression(x)) return elementType(this.typeOf(x.expression));
-    if (isCallExpression(x)) return fileFunction(x)?.type;
     if (isNewExpression(x) && isIdentifier(x.expression))
       return { kind: 'named', name: x.expression };
-    return undefined;
+    return (isCallExpression(x) ? fileFunction(x)?.type : undefined) ?? memberType(x, this);
   }
 
   isObject(e: Expression): boolean {
@@ -260,9 +196,7 @@ export class Reader {
       return d.initializer !== undefined && this.isObject(d.initializer);
     }
     if (isPropertyAccessExpression(x)) {
-      const members = membersNamed(x.name.text, this.sourceFile);
-      if (members.length === 0) return false;
-      return members.some((m) => {
+      return membersRead(x, this).some((m) => {
         if (isMethodDeclaration(m) || isMethodSignatureDeclaration(m)) return false;
         const d = m as PropertyDeclaration;
         if (d.type !== undefined) return writesAnObject(d.type, this.sourceFile);

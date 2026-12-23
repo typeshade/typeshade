@@ -123,9 +123,7 @@ export function checkRootNamed(
       sourceFile,
       node,
       rules.type.kind === 'struct' || rules.type.kind === 'array'
-        ? `Cannot write through parameter "${rootName}": this kind of function does not take ` +
-            `the caller's object yet (change 0142, stage 2). A function of the file or of a ` +
-            `namespace does: move the write there, or return the new value.`
+        ? copiedObjectWrite(rules.name)
         : `Cannot write through parameter "${rootName}" — parameters are not writable. Use a local or storage.` +
             (mayTakeReference(node, rootName)
               ? ` To change the caller's value, return it, and write [a, b] = f(a, b) for more than one.`
@@ -135,6 +133,17 @@ export function checkRootNamed(
     return false;
   }
   return true;
+}
+
+export const TAKE_THE_OBJECT =
+  `Write this function as a function of the file or of a namespace with no type parameter, ` +
+  `which takes the caller's object, or return the new value.`;
+
+export function copiedObjectWrite(name: string): string {
+  return (
+    `Cannot write through parameter "${name}": this kind of function does not take the ` +
+    `caller's object yet (change 0142, stage 2). ${TAKE_THE_OBJECT}`
+  );
 }
 
 function mayTakeReference(node: Node, name: string): boolean {
@@ -220,6 +229,16 @@ export function checkPlaceWritable(
   const binding = scope.resolveIr(at.name);
   if (binding === undefined) return true;
   const rules = writeRules(binding);
+  const copied =
+    rules.kind === 'param' &&
+    rules.name !== 'this' &&
+    rules.space !== 'storage' &&
+    rules.reference !== true &&
+    !mayTakeReference(node, rules.name);
+  if (copied) {
+    pushDiag(diagnostics, sourceFile, node, copiedObjectWrite(rules.name), TS_CODES.ASSIGN_TARGET);
+    return false;
+  }
   if (!rules.mutable) {
     if (rules.toVar !== undefined) {
       rules.toVar();

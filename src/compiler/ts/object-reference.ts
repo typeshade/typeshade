@@ -1,31 +1,34 @@
 // Implements: Rule 8.8, Rule 8.25 (docs/language-design.md; traced in reqs/).
 
 import { SyntaxKind } from 'typescript/ast';
-import type { Expression, Identifier, Node, SourceFile } from 'typescript/ast';
+import type {
+  Expression,
+  Identifier,
+  Node,
+  PropertyAccessExpression,
+  SourceFile,
+} from 'typescript/ast';
 import {
+  isArrayLiteralExpression,
   isArrowFunction,
+  isAsExpression,
+  isBinaryExpression,
   isCallExpression,
-  isClassDeclaration,
-  isElementAccessExpression,
   isForOfStatement,
-  isFunctionLike,
   isIdentifier,
-  isMethodDeclaration,
-  isPropertyAccessExpression,
+  isNonNullExpression,
+  isParenthesizedExpression,
   isVariableDeclaration,
   isVariableDeclarationList,
 } from 'typescript/ast/is';
 import { aliasedCall } from './new-object.js';
-import { Reader } from './source-types.js';
-import {
-  ARRAY_MUTATORS,
-  bare,
-  fileFunction,
-  rootOf,
-  writeTargets,
-} from './object-reference/places.js';
-import { takesThePlace, accessorMayWrite } from './object-reference/written.js';
-import { fileRunTable } from './source-file/run-state.js';
+import { isPropertyName, Reader } from './source-types.js';
+import { originsOf } from './object-reference/origins.js';
+import { bare, writeTargets } from './object-reference/places.js';
+import { mayRun, type Running } from './object-reference/members.js';
+import { objectsWrittenBy } from './object-reference/written.js';
+import { nodeRunTable } from './source-file/run-state.js';
+import { isCodeSignature } from './syntax/code-signature.js';
 
 export function ownParts(
   body: Node,
@@ -33,16 +36,10 @@ export function ownParts(
 ): ReadonlyMap<string, { readonly from: Expression; readonly element: boolean }> {
   const parts = new Map<string, { from: Expression; element: boolean }>();
   const reader = new Reader(sourceFile);
-  const rooted = (e: Expression): boolean => {
-    let at = bare(e);
-    while (isPropertyAccessExpression(at) || isElementAccessExpression(at))
-      at = bare(at.expression);
-    return (
-      at.kind === SyntaxKind.ThisKeyword ||
-      at.kind === SyntaxKind.SuperKeyword ||
-      (isIdentifier(at) && parts.has(at.text))
+  const names = (from: Expression, element: Expression | undefined): boolean =>
+    originsOf(from, sourceFile).some(
+      (o) => isOwnPart(o.root, parts, sourceFile) && reader.isObject(element ?? o.place),
     );
-  };
   for (let grew = true; grew;) {
     grew = false;
     const find = (b: Node): void => {
@@ -62,7 +59,7 @@ export function ownParts(
         element = true;
       }
       if (from !== undefined && into !== undefined && !parts.has(into.text)) {
-        if (rooted(from) && (element || reader.isObject(from))) {
+        if (names(from, element ? into : undefined)) {
           parts.set(into.text, { from, element });
           grew = true;
         }
@@ -74,76 +71,84 @@ export function ownParts(
   return parts;
 }
 
-export function methodWritesThis(name: string, sourceFile: SourceFile): boolean {
-  let byName = METHODS.get(sourceFile);
-  if (byName === undefined) METHODS.set(sourceFile, (byName = new Map()));
-  const cached = byName.get(name);
-  if (cached !== undefined) return cached;
-  byName.set(name, false);
-  let writes = false;
-  const visitClass = (n: Node): void => {
-    if (isClassDeclaration(n)) {
-      for (const m of n.members) {
-        if (!isMethodDeclaration(m) || m.body === undefined) continue;
-        if (!isIdentifier(m.name) || m.name.text !== name) continue;
-        const parts = ownParts(m.body, sourceFile);
-        const ownPart = (e: Expression): boolean => {
-          let at = bare(e);
-          while (isPropertyAccessExpression(at) || isElementAccessExpression(at))
-            at = bare(at.expression);
-          return (
-            at.kind === SyntaxKind.ThisKeyword ||
-            at.kind === SyntaxKind.SuperKeyword ||
-            (isIdentifier(at) && parts.has(at.text))
-          );
-        };
-        const scan = (b: Node): void => {
-          if (writes || (b !== m.body && isFunctionLike(b) && !isArrowFunction(b))) return;
-          if (writeTargets(b).some((target) => ownPart(target))) writes = true;
-          if (
-            isPropertyAccessExpression(b) &&
-            !(isCallExpression(b.parent) && b.parent.expression === b) &&
-            ownPart(b.expression) &&
-            accessorMayWrite(b.name.text, sourceFile)
-          )
-            writes = true;
-          if (isCallExpression(b) && isPropertyAccessExpression(b.expression)) {
-            const method = b.expression.name.text;
-            if (
-              ownPart(b.expression.expression) &&
-              (ARRAY_MUTATORS.has(method) || methodWritesThis(method, sourceFile))
-            )
-              writes = true;
-          }
-          if (isCallExpression(b)) {
-            const callee = fileFunction(b);
-            if (callee !== undefined) {
-              b.arguments.forEach((a, i) => {
-                const q = callee.parameters[i];
-                if (q !== undefined && ownPart(a) && takesThePlace(q, sourceFile)) writes = true;
-              });
-            }
-          }
-          b.forEachChild(scan);
-        };
-        scan(m.body);
-      }
-    }
-    n.forEachChild(visitClass);
-  };
-  visitClass(sourceFile);
-  byName.set(name, writes);
-  return writes;
+export function isOwnPart(
+  e: Expression,
+  parts: ReadonlyMap<string, unknown>,
+  sourceFile: SourceFile,
+): boolean {
+  return originsOf(e, sourceFile).some(({ root }) => !isIdentifier(root) || parts.has(root.text));
 }
 
-const METHODS = fileRunTable<Map<string, boolean>>();
+export function methodWritesThis(
+  name: string,
+  sourceFile: SourceFile,
+  receiver: Expression,
+): boolean {
+  return mayRun(receiver, name, 'method', new Reader(sourceFile)).some(writesThis);
+}
 
-export function namesOfOneObject(name: string, body: Node, sourceFile: SourceFile): Set<string> {
-  const names = new Set([name]);
+export function readRunsAWrite(n: PropertyAccessExpression, sourceFile: SourceFile): boolean {
+  if (isCallExpression(n.parent) && n.parent.expression === n) return false;
   const reader = new Reader(sourceFile);
+  return !isPlainTarget(n) && mayRun(n.expression, n.name.text, 'get', reader).some(writesThis);
+}
+
+export function accessorWrites(n: PropertyAccessExpression, sourceFile: SourceFile): boolean {
+  if (readRunsAWrite(n, sourceFile)) return true;
+  const written = writeTargets(assignmentAround(n)).some((t) => bare(t) === n);
+  const reader = new Reader(sourceFile);
+  return written && mayRun(n.expression, n.name.text, 'set', reader).some(writesThis);
+}
+
+function assignmentAround(n: Expression): Node {
+  let at: Node = n.parent;
+  while (bareParent(at) || isArrayLiteralExpression(at)) at = at.parent;
+  return at;
+}
+
+const bareParent = (n: Node): boolean =>
+  isParenthesizedExpression(n) || isNonNullExpression(n) || isAsExpression(n);
+
+function isPlainTarget(n: Expression): boolean {
+  const at = assignmentAround(n);
+  return (
+    isBinaryExpression(at) &&
+    at.operatorToken.kind === SyntaxKind.EqualsToken &&
+    writeTargets(at).some((t) => bare(t) === n)
+  );
+}
+
+const WRITES = nodeRunTable<Running, boolean>();
+
+function writesThis(m: Running): boolean {
+  const known = WRITES.get(m);
+  if (known !== undefined || m.body === undefined) return known === true;
+  WRITES.set(m, false);
+  const body = m.body;
+  const sourceFile = m.getSourceFile();
+  const parts = ownParts(body, sourceFile);
+  const ownPart = (e: Expression): boolean => isOwnPart(e, parts, sourceFile);
+  const writes = (b: Node): boolean =>
+    (b === body || !isCodeSignature(b) || isArrowFunction(b)) &&
+    (writeTargets(b).some(ownPart) ||
+      objectsWrittenBy(b, sourceFile).some(ownPart) ||
+      b.forEachChild(writes) === true);
+  const found = writes(body);
+  WRITES.set(m, found);
+  return found;
+}
+
+export function namesOfOneObject(
+  name: Identifier,
+  body: Node,
+  sourceFile: SourceFile,
+): (id: Identifier) => boolean {
+  const reader = new Reader(sourceFile);
+  const declared = (id: Identifier): Node | string => reader.declOf(id.text, id) ?? id.text;
+  const names = new Set([declared(name)]);
   for (let grew = true; grew;) {
     grew = false;
-    const join = (a: string, b: string): void => {
+    const join = (a: Node | string, b: Node | string): void => {
       if (names.has(a) === names.has(b)) return;
       names.add(a);
       names.add(b);
@@ -153,19 +158,18 @@ export function namesOfOneObject(name: string, body: Node, sourceFile: SourceFil
       if (isVariableDeclaration(n) && isIdentifier(n.name) && n.initializer !== undefined) {
         const init = bare(n.initializer);
         const from = aliasedCall(n)?.argument ?? init;
-        const root = rootOf(from);
-        if (root !== undefined && (root.whole || reader.isObject(from)))
-          join(root.name.text, n.name.text);
+        for (const { root, place, whole } of originsOf(from, sourceFile))
+          if (isIdentifier(root) && (whole || reader.isObject(place))) join(declared(root), n);
       }
       if (isForOfStatement(n) && isVariableDeclarationList(n.initializer)) {
         const d = n.initializer.declarations[0];
-        const root = rootOf(n.expression);
-        if (d !== undefined && isIdentifier(d.name) && root !== undefined)
-          join(root.name.text, d.name.text);
+        for (const { root } of originsOf(n.expression, sourceFile))
+          if (d !== undefined && isIdentifier(d.name) && isIdentifier(root))
+            join(declared(root), d);
       }
       n.forEachChild(find);
     };
     find(body);
   }
-  return names;
+  return (id) => !isPropertyName(id) && names.has(declared(id));
 }

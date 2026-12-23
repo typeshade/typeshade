@@ -248,24 +248,13 @@ describe('a literal in a place that holds no statement (Rule 7.9, issue 2936)', 
   const program = (body: string, more = ''): string =>
     `${HEAD}${more}function t(): f32 { n = 1; ${body} }\n${FRAGMENT}`;
 
-  const REFUSED: readonly (readonly [string, string, string])[] = [
-    ['the body of an arrow function', '{ b: g(), a: n }', 'return sum(m());'],
-    ['two calls', '{ b: g(), a: g() }', 'return sum(m());'],
-  ];
-  for (const [label, literal, body] of REFUSED)
-    it(`refuses a call that would run out of order: ${label}`, () => {
-      bothRefuse(program(`const m = (): R => (${literal}); ${body}`), 'TS8099', reordered(literal));
+  for (const [label, body, want] of [
+    ['a read after the call', 'const m = (): R => ({ b: g(), a: n }); return sum(m());', 202],
+    ['two calls', 'const m = (): R => ({ b: g(), a: g() }); return sum(m());', 402],
+  ] as const)
+    it(`runs the body of an arrow function in the written order: ${label}`, () => {
+      givesEverywhere(bothTake(program(body)).result.module, want);
     });
-
-  it('refuses a call in a field that a later one replaces', () => {
-    const literal = '{ b: g(), a: 1, b: n }';
-    const { compiler, editor } = bothHalves(
-      program(`const m = (): R => (${literal}); return m().b;`),
-    );
-    const sentence = `typeshade TS8099: ${reordered(literal)}`;
-    expect(compiler).toEqual([sentence]);
-    expect(editor).toContain(sentence);
-  });
 
   it('refuses it in the initializer of a class field and in the test of a loop', () => {
     const literal = '{ b: g(), a: n }';
