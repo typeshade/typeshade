@@ -27,6 +27,7 @@ import { eachExpr, eachStmtExpr } from '../../../../core/ir/visit.js';
 import { declaresFunction, push, type LocalFunction } from './model.js';
 import { hiddenNames } from './hidden-names.js';
 import { reachedCaptures } from './reached-captures.js';
+import { noteCaptureCount } from '../../function-values/cells/requests.js';
 
 export interface Lifted {
   readonly fn: LocalFunction;
@@ -274,6 +275,7 @@ export function captureArguments(
   diagnostics: TsCompilerDiagnostic[],
 ): Expr[] | undefined {
   const out: Expr[] = [];
+  noteCaptureCount(callee.name, scope.capturesOf(callee.name).length);
   for (const [i, k] of scope.capturesOf(callee.name).entries()) {
     const b =
       scope.bindingOfDeclaration(k) ?? (k === THIS_CAPTURE ? scope.resolve('this') : undefined);

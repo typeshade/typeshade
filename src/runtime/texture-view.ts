@@ -2,7 +2,7 @@ import { describe } from '../core/host-entry.js';
 import { oneMip } from '../core/one-mip.js';
 import { valueText } from './value-text.js';
 import type { Texture, TextureView } from './resources.js';
-import { keyRefusal } from './program.js';
+import { keyRefusal } from '../core/option-keys.js';
 
 const VIEW_KEYS = ['baseMipLevel', 'mipLevelCount'] as const;
 

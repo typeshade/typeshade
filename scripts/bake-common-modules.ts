@@ -3,9 +3,9 @@
 // `typeshade/algorithms` and `typeshade/random` are shader packages inside this package (Rule
 // 11.20): their functions are written in `"use typeshade"` under `src/algorithms/` and
 // `src/random/`, and a host imports the subpath as it imports any package. A consumer's build has
-// the Vite plugin or `tshc sync` to make the host face of a shader module; this package ships its
+// the Vite plugin or `typeshade sync` to make the host face of a shader module; this package ships its
 // own faces, so they are baked here from `index.shade.ts` of each module with `hostFace()`, the
-// function the plugin and `tshc` run, built for fusion:
+// function the plugin and the command run, built for fusion:
 //
 //   face.ts   the generated module (`hostFace().code`): the CPU twin of each function, each
 //             kernel's face with the facts the planner reads, and the manifest. Checked by no

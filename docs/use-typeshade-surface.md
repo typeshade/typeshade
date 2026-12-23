@@ -244,7 +244,7 @@ written `!` is accepted and changes nothing (change 0130, D3).
 The decorated field (`@location(0) uv: vec2`, with `@interpolate`, `@invariant` or `@blend_src`
 beside it) needs a **class field**, since interfaces and type-literal members cannot carry
 TypeScript decorators. It stays accepted until the release after the migration release (change
-0111, D5); `tshc migrate` rewrites it to the type form. The other field decorators (`@align`,
+0111, D5); `typeshade migrate` rewrites it to the type form. The other field decorators (`@align`,
 `@size`, `@offset`, `@ignore`) are written on a class field and are refused, as below.
 
 ```ts
@@ -405,7 +405,7 @@ change 0130). The compiler and the editor refuse it with one `TS8028`, an error,
 called (Rule 6.7, change 0140):
 
 ```
-a stage is an attribute on the function declaration: write "@vertex export function vs(…)", or run "tshc migrate" (change 0130)
+a stage is an attribute on the function declaration: write "@vertex export function vs(…)", or run "typeshade migrate" (change 0130)
 ```
 
 - The text names the attribute that replaces the call. For `compute([8, 8], f)` it names
@@ -417,7 +417,7 @@ a stage is an attribute on the function declaration: write "@vertex export funct
   `The attribute takes no options: delete "diagnostic: [...]"` (changes 0131 and 0132).
 - A stage call that is no `const` at the top of the file or of a namespace gets the same code:
   a call in a function's body, in a `let`, in a list of constants, as a statement, or after
-  `export default`. Its text names the place of the declaration in place of `tshc migrate`.
+  `export default`. Its text names the place of the declaration in place of `typeshade migrate`.
 - `export default` on an entry is `TS8028` on `default` (Rule 8.1):
   `an entry takes its declaration's name; write "export function k"`.
 - Nothing else is said about a refused entry (Rule 12.4): the compiler still reads the call as
@@ -426,9 +426,9 @@ a stage is an attribute on the function declaration: write "@vertex export funct
   `fragment`, `compute` or `workgroup_size` is the file's (Rule 2.1). A call of it is not a
   stage call.
 
-`tshc migrate` rewrites each stage call to its attribute, and an `export default` entry to a
+`typeshade migrate` rewrites each stage call to its attribute, and an `export default` entry to a
 named one. A decorator on a parameter, `@builtin("vertex_index") i: u32`, is the decorated form
-of change 0111: it warns once (`TS8028`, §7), and `tshc migrate` rewrites it to the attribute
+of change 0111: it warns once (`TS8028`, §7), and `typeshade migrate` rewrites it to the attribute
 type.
 
 ### Entry inputs and outputs
@@ -448,8 +448,8 @@ of the type WGSL gives it: `vi: builtin<"vertex_index">` is a `u32`, and
 - A written type that WGSL fixes, `builtin<"vertex_index", u32>`, is the migration form. In the
   release that ships change 0135 it compiles, with a `TS8028` warning on the written type, in
   the compiler and in the editor:
-  `"vertex_index" has the type WGSL gives it, u32: write builtin<"vertex_index">, or run "tshc migrate".`
-  The release after it refuses the written type. `tshc migrate` deletes it, and moves an option
+  `"vertex_index" has the type WGSL gives it, u32: write builtin<"vertex_index">, or run "typeshade migrate".`
+  The release after it refuses the written type. `typeshade migrate` deletes it, and moves an option
   to the second argument.
 - A written type that is not WGSL's stays `TS8003`:
   `Builtin "vertex_index" is "u32"; this declares it "f32".`
@@ -709,15 +709,15 @@ Do not start Execution Graph or class methods before 2–4 are green. (Class met
 | an attribute where the place does not apply it: `@location`, `@builtin`, `@interpolate` or `@invariant` on a class, `@location` or `@builtin` on a function, a stage on a field or a parameter, `@blend_src` on a parameter | `TS8028`, naming what it marks: `"@location" does not apply to a class: it marks an entry's input or output. Remove it.` Each was dropped with no word |
 | `@builtin`, `@location`, `@interpolate`, `@invariant` or `@blend_src` on a parameter of a function that is not an entry: a helper, a local function, a method, a constructor | `TS8028`, `"@location" does not apply to a parameter of a function that is not an entry: it marks an entry's input or output. Remove it.` Tint refuses the WGSL it was (`'@location' is not valid for non-entry point function parameters`) |
 | builtin parameter on an incompatible stage | stage mismatch |
-| a written type that WGSL fixes on a built-in value: `builtin<"vertex_index", u32>`, `builtin<"position", vec4, { invariant: true }>` | a `TS8028` warning, once, on the written type, in the compiler and in the editor (Rule 6.6, change 0135, the migration release): `"vertex_index" has the type WGSL gives it, u32: write builtin<"vertex_index">, or run "tshc migrate".` The release after it refuses the written type. A written type that is not WGSL's keeps `TS8003` alone (§53) |
+| a written type that WGSL fixes on a built-in value: `builtin<"vertex_index", u32>`, `builtin<"position", vec4, { invariant: true }>` | a `TS8028` warning, once, on the written type, in the compiler and in the editor (Rule 6.6, change 0135, the migration release): `"vertex_index" has the type WGSL gives it, u32: write builtin<"vertex_index">, or run "typeshade migrate".` The release after it refuses the written type. A written type that is not WGSL's keeps `TS8003` alone (§53) |
 | `builtin<"clip_distances">`, with no type | `TS8003`, in the compiler and in the editor, which shows it alone: `Builtin "clip_distances" has no single type: write builtin<"clip_distances", array<f32, N>> with N from 1 to 8.` (§3) |
 | a fragment input that writes no location, a field or a bare parameter, whose name no vertex result has, or to which two give different locations | `TS8010`: `"FsIn.n" has no location and the vertex results give "n" none: write location<n, T> on it.`; `… give "n" 1 in "A" and 0 in "C": …` (§3) |
 | a fragment entry with two user-defined (location) inputs of one name at two locations | `TS8010`: `"x" names inputs of "fs" at locations 1 and 0: a value between stages is linked by its name, so a fragment entry has one location input of a name. Rename all but one of them.` (§3) |
 | a field with no location that two places of its struct would give two numbers | `TS8010`: `"S.a" has no location and its uses give it 1 as an input of "v1" and 0 as an input of "v2": write location<n, T> on it.` (§3) |
 | a user-defined input of a compute entry: a bare parameter, or a field of its struct, with a `location<…>` or with no attribute | `TS8029`: `"x" is a user-defined input of a compute entry, which has no user IO: a compute shader reads its work from resources and the builtin<…> invocation ids.`; with a location, `"x" is at a location<…> on a compute entry, …`. A bare parameter with no attribute compiled before, to WGSL that Tint refuses (§3) |
 | `@compute` method on a class | an entry is declared at the top level, not on a class (Rule 8.1) |
-| `@diagnostic(…)` anywhere: on a function, a field, a parameter or a declaration | `TS8028`, an error, in the compiler and in the editor: `"@diagnostic(…)" is not a decorator the compiler reads (Rule 6.7). Delete it: the compiler rewrites each implicit-LOD sample or derivative it can reach (Rule 8.5) and reports each other one with TS8052 and the reason. "tshc migrate" deletes it.` Change 0132 removed the filter, with no warning release (§54) |
-| a stage call of change 0111, `vertex(f)`, `fragment(f)`, `compute([…], f)` or `workgroup_size([…], f)`, and so an entry written as a `const`, an arrow function or a function expression through one, wherever it is written | `TS8028`, an error, once, on the name called, in the compiler and in the editor (Rule 6.7, changes 0130 and 0140): `a stage is an attribute on the function declaration: write "@vertex export function vs(…)", or run "tshc migrate" (change 0130)`. The text names the attribute with its size, and an option written after the function to delete. Nothing else is said about the refused entry. A declaration of the file under one of the four names is the file's, and a call of it is not refused (§3) |
+| `@diagnostic(…)` anywhere: on a function, a field, a parameter or a declaration | `TS8028`, an error, in the compiler and in the editor: `"@diagnostic(…)" is not a decorator the compiler reads (Rule 6.7). Delete it: the compiler rewrites each implicit-LOD sample or derivative it can reach (Rule 8.5) and reports each other one with TS8052 and the reason. "typeshade migrate" deletes it.` Change 0132 removed the filter, with no warning release (§54) |
+| a stage call of change 0111, `vertex(f)`, `fragment(f)`, `compute([…], f)` or `workgroup_size([…], f)`, and so an entry written as a `const`, an arrow function or a function expression through one, wherever it is written | `TS8028`, an error, once, on the name called, in the compiler and in the editor (Rule 6.7, changes 0130 and 0140): `a stage is an attribute on the function declaration: write "@vertex export function vs(…)", or run "typeshade migrate" (change 0130)`. The text names the attribute with its size, and an option written after the function to delete. Nothing else is said about the refused entry. A declaration of the file under one of the four names is the file's, and a call of it is not refused (§3) |
 | `export default` on an entry | `TS8028`, an error, on `default`, in the compiler and in the editor (Rule 8.1, change 0140): `an entry takes its declaration's name; write "export function k"` (§3) |
 | an argument or an empty argument list on `@vertex` or `@fragment`: `@vertex(1)`, `@fragment({ … })`, `@vertex()`, `@fragment()` | `TS8028`, an error, once, on the attribute, in the compiler and in the editor (Rule 8.1): `"@vertex" takes no argument: write "@vertex" and delete "(1)" (Rule 8.1).`, and for the empty list `… delete "()" (Rule 8.1).` (change 0130, amendment A1). The function is still read as the entry (§3). `@compute()` is accepted (Rule 8.7). A type argument, `@compute<f32>([8])`, is the row "a decorator that is not a name" above |
 | a second `@workgroup_size([n])` on one function | `TS8028`, an error, on the second attribute, and on each further one, in the compiler and in the editor (Rule 8.22; change 0130, amendment A1): `"@workgroup_size([16])" is a second "@workgroup_size" on "scale", after "@workgroup_size([8])": a function takes at most one "@workgroup_size([n])"; delete "@workgroup_size([16])" (Rule 8.22).` The first one sets the size (§3, §65) |
@@ -880,7 +880,7 @@ carries. Beyond the set that was already there (`sin` … `clamp`, `mix`, `smoot
 | `countOneBits(x)`, `reverseBits(x)` | on a `u32` or `i32` or a vector of them; the `_popcnt` / `_brev` helpers in GLSL (see below) |
 | `countLeadingZeros(x)`, `countTrailingZeros(x)` | 32 for zero; the `_clz` / `_ctz` helpers in GLSL |
 | `firstLeadingBit(x)`, `firstTrailingBit(x)` | the result keeps `x`'s type (all ones for "none": `0xffffffff` on a `u32`, `-1` on an `i32`); the `_msb` / `_lsb` helpers in GLSL |
-| `extractBits(e, offset, count)`, `insertBits(e, newbits, offset, count)` | WGSL's clamping of `offset` and `count` to the 32 bits, on the CPU too; the `_xbits` / `_ibits` helpers in GLSL. Bare literals there are `u32` |
+| `extractBits(e, offset, count)`, `insertBits(e, newbits, offset, count)` | WGSL's clamping of `offset` and `count` to the 32 bits, on the CPU too; the `_xbits` / `_ibits` helpers in GLSL. An `extractBits` whose `offset` and `count` are constants needs no helper there: `extractBits(w, 13, 11)` is `((w >> 13u) & 2047u)`. An empty field and the output of `emitGlslFragment` keep it. Bare literals there are `u32` |
 | `dpdxCoarse(x)`, `dpdxFine(x)`, `dpdyCoarse(x)`, `dpdyFine(x)`, `fwidthCoarse(x)`, `fwidthFine(x)` | the derivatives at a stated granularity; GLSL ES 3.00 has one of each kind and picks its own, so they spell `dFdx` / `dFdy` / `fwidth` there. Fragment-only, like the plain three |
 
 Roadmap 0.2 item 8 added the rows from `reflect` down. Each is evaluated by the CPU oracle
@@ -907,7 +907,8 @@ signed value first flips a negative one so the search finds the highest bit that
 the sign bit, and the results are WGSL's in every pinned case (32 for the zero counts, all
 ones for the first bit of a zero, the clamped offset and count). The helpers were run on
 ANGLE against the CPU functions over 1632 values, and the `bit-bump` example carries them
-through the compile gate. A module that calls none of the eight carries none of the helpers.
+through the compile gate. Its two
+`extractBits` calls have constant fields, so no example calls `_xbits`. A module that calls none of the eight carries none of the helpers.
 
 **The arguments are checked (roadmap 0.2 item 9, #57, TS8036).** Until then the builtins were
 lowered by arity alone: `dot(a, b)` with a `vec3` and a `vec2`, or `clamp(v, 0., 1.)` with a
@@ -1075,6 +1076,13 @@ where the oracle gives `0`. A conversion from a float is now spelled through `_f
 which clamp to the largest integers an `f32` holds in the target's range and turn NaN into 0, so
 every source but NaN converts the same way on every target, and nothing needs clamping first. An
 integer source is reinterpreted as it was.
+
+The writer leaves the helper out of a scalar conversion where the compiler proves that the source
+is a number in the target's range: `u32(f32(i) * 0.5)` with a counter `i` of a `for` loop is
+`uint((float(i) * 0.5))`. A value that a varying, a uniform or a texture gives can be NaN, and a
+`clamp` does not remove a NaN, so `u32(clamp(uv.x, 0., 9.))` keeps the helper. So do a vector
+conversion, a conversion under `floatPrecision: 'mediump'`, and each one of `emitGlslFragment`,
+whose host states the precision.
 
 A NaN source has no one answer: WGSL leaves its conversion indeterminate. The oracle and the GLSL
 writer give 0, and the WebGPU adapter the compile gate uses gave `i32(NaN)` the least `i32` and
@@ -1374,6 +1382,10 @@ where a `u32` is declared. There is no implicit conversion between types. Only a
 type of its own until something states one, and a named integer constant with no written type
 is read as its value beside a `u32` (below).
 
+One name converts itself: the counter of a `for` whose header writes no type. It is an integer, and
+it is read as `f32(i)` where a float is wanted, so `s += i * 0.5` and `vec2f(i, 0.)` compile (change
+0207). §17 gives the places and the forms that stay refused.
+
 Three edges of the rule, each of which the diagnostics still cover:
 
 - **It is about how the number is WRITTEN, not what it folds to.** `return 2 + 3` in a `u32`
@@ -1536,8 +1548,8 @@ non-constant amount, the compound forms, and an exported function's result), als
 binding, `?:`, `select`, a function's result (a generic one's included), a module `let`,
 arithmetic, a compound assignment and a plain assignment (`a = 3000000000 | 0`), is refused
 with a verified edit: `u32(3000000000|0)`, `i32(…)` where the value flows to an `i32` or into
-`f32()`, or the declaration of an assignment's target or a constant with its type. Where no form
-compiles and the refusal is the module's only one, the sentence names none. This holds over the truncation above. With `let c = (3000000000|0); let d = c;`, `return d / 7;` in a `u32` result is refused with the edit `u32(d)`, and `u32(d / 7)` with the edit `i32(d)`. An `i32` result or annotation, `f32()` and an operand of another operator (`d / 7 + vi`) keep the refusal of a `/` over integers by inference (the owner's decision of 2026-11-17, Amendment A8). A comparison over such a quotient (`d / 7 > 5`) is refused with the edit `i32(d)`, also beside a peer that states no type or an `f32`. `7 / d < f` is refused with no edit. The edit for `d / 7 + vi` is `u32(i32(d) / 7)`. A refusal whose quotient reaches `u32()` or an index through arithmetic (`u32(d / 7 / 1)`, `xs[d / 1000000000]`) names no edit (Amendment A8). A position that states an integer type refuses a `/` over a signed `i32` tree whose two readings differ, with the edit `i32(…)`. With `let a = 1 << 30; let b = a + a;`, `return i32(b / 7);` in an `i32` result is refused with the edit `i32(b)` (Amendment A8). A division, a remainder, a comparison or an equality between `b` and a typed `i32` is refused too: `b / ii`, `b % ii` and `b < ii`. A comparison of such a quotient beside a typed `i32` is refused (`b / 7 > ii`). Beside a peer that states no type or an `f32`, the comparison is refused too. `b / 7 > 5` is refused with the edit `i32(b)`. `b / 7 > f` is refused with no edit (Amendment A8). A typed `i32` position that such a tree reaches (`let b: i32 = a + a`, an argument of a parameter `x: i32`) still reads its wrapped value, an open deviation, #1380. The edit that `b /= 7` names, `let b: i32 = a + a`, gives -306783378, where TypeScript gives 306783378. A call `div(b, ii)` of a function whose parameters are typed `i32` compiles to the wrapped quotient. The result of `+ - * & | ^ << ~` beside a typed `u32` keeps the two readings, so `f32(a + vi)` with `let a = (0xF0000000|0)` is refused; a mask of low bits makes them agree, and `f32((a + vi) & 0xFF)` is 7. An integer that comes out of a tree, a bit operator over operands with no written type, keeps its wrapped `i32` bits and TypeScript's value through bindings, accumulators, `+ - * <<` and unary minus: `let a = 1 << 31; f32(a + a)` is refused with the edit `i32(a + a)`, unless a constant fold or a constant trip count proves the range, where the variable's stores, its initializer included, run at most 24 times in all. Such a tree is refused beside a typed `i32` too (`f32(h + h + ii)` with `let h = 1 << 30`), while an integer typed only by its peer (`let s = 0; s += ii`) keeps its WGSL arithmetic (Rule 1.3) (the owner's decisions of 2026-11-16 to 2026-11-18, Amendments A7 and A8). A function with no
+`f32()`, or the conversion of the stored tree for an assignment's target or a constant (`a = u32(3000000000 | 0)`, change 0202). Where no form
+compiles and the refusal is the module's only one, the sentence names none. This holds over the truncation above. With `let c = (3000000000|0); let d = c;`, `return d / 7;` in a `u32` result is refused with the edit `u32(d)`, and `u32(d / 7)` with the edit `i32(d)`. An `i32` result or annotation, `f32()` and an operand of another operator (`d / 7 + vi`) keep the refusal of a `/` over integers by inference (the owner's decision of 2026-11-17, Amendment A8). A comparison over such a quotient (`d / 7 > 5`) is refused with the edit `i32(d)`, also beside a peer that states no type or an `f32`. `7 / d < f` is refused with no edit. The edit for `d / 7 + vi` is `u32(i32(d) / 7)`. A refusal whose quotient reaches `u32()` or an index through arithmetic (`u32(d / 7 / 1)`, `xs[d / 1000000000]`) names no edit (Amendment A8). A position that states an integer type refuses a `/` over a signed `i32` tree whose two readings differ, with the edit `i32(…)`. With `let a = 1 << 30; let b = a + a;`, `return i32(b / 7);` in an `i32` result is refused with the edit `i32(b)` (Amendment A8). A division, a remainder, a comparison or an equality between `b` and a typed `i32` is refused too: `b / ii`, `b % ii` and `b < ii`. A comparison of such a quotient beside a typed `i32` is refused (`b / 7 > ii`). Beside a peer that states no type or an `f32`, the comparison is refused too. `b / 7 > 5` and `b / 7 > f` are refused with no edit (Amendment A8, decision (c); #1446). A typed `i32` position that such a tree reaches (`let b: i32 = a + a`, an argument of a parameter `x: i32`) is refused with the edit `i32(…)`, as every written integer type above is (change 0202). The result of `+ - * & | ^ << ~` beside a typed `u32` keeps the two readings, so `f32(a + vi)` with `let a = (0xF0000000|0)` is refused; a mask of low bits makes them agree, and `f32((a + vi) & 0xFF)` is 7. An integer that comes out of a tree, a bit operator over operands with no written type, keeps its wrapped `i32` bits and TypeScript's value through bindings, accumulators, `+ - * <<` and unary minus: `let a = 1 << 31; f32(a + a)` is refused with the edit `i32(a + a)`, unless a constant fold or a constant trip count proves the range, where the variable's stores, its initializer included, run at most 24 times in all. A `&`, `|` or `^` beside a typed `i32` operand has TypeScript's value where the tree's bits are congruent to it modulo 2^32, and is accepted. Such a tree is refused beside a typed `i32` too (`f32(h + h + ii)` with `let h = 1 << 30`), while an integer typed only by its peer (`let s = 0; s += ii`) keeps its WGSL arithmetic (Rule 1.3) (the owner's decisions of 2026-11-16 to 2026-11-18, Amendments A7 and A8). A function with no
 written result that returns a bit tree gives a result that is an integer by its bit operator,
 and so does a module `const K = 1 | 2`. An exported constant whose own file refuses its quotient keeps the
 `f32` its importers read (Amendment A5); any other exported constant is read as it is. Only a type
@@ -1558,7 +1570,14 @@ The sentence states the two readings as numbers only where no variable it involv
 verified edit `f32(K)` (E3). Every edit a refusal names, a `>>`'s and a value form's too, is verified: it compiles with the module's other edits, and the edited program gives TypeScript's value (an edit under `abs` over a nested conversion still does not, an open deviation, #1388). So `f32(abs(h + h))` with `let h = 1 << 30` names no edit, and `abs` over an `i32` the compiler proves to be the `i32` minimum is refused with no edit; `abs` of a run-time `i32` keeps WGSL's rule (the owner's decisions of 2026-11-18). A refusal that names no edit offers no wrap that the structure shows would not choose the
 division, and says "Declare the type of the division's operands to choose it." (the owner's
 decision of 2026-11-13).
-An annotation ends the origin (the owner's decisions of 2026-11-12). A compound assignment's
+A written integer type that such a tree or a value that carries its two readings reaches (an annotation, a written result type, a typed parameter, a component of an integer vector constructor, a component of an integer vector reached by a store or a compound assignment, a field or an array element whose type is written, reached by a store, an object-literal property, an array-literal element or an array argument, a type assertion `as`, an argument of an atomic builtin, and the stored result of an assignment or a compound assignment to a variable of a written type) holds the bits read as that type; where that differs from TypeScript's value, or the compiler cannot prove that it agrees, the position must be refused with the verified edit `u32(…)` at a `u32` and `i32(…)` at an `i32`, and where the two agree the written type ends the origin (change 0202, OD-13). Each such position gets its own refusal. A refusal over a `Math` call whose argument differs between the two readings names no edit, since the edited program does not give TypeScript's value. A call through a function value or a method is such a position too. A consumer of a value with two readings that differ, or that the compiler cannot prove agree, is refused unless it carries the value to a node the walk follows, makes the two readings one (`u32(…)`, `i32(…)`, a proven `| 0` or mask, or a typed peer or element type at which the two agree) or discards it; a consumer that no rule names is refused
+(change 0202, Amendment 4). A conversion makes two readings one only where they are congruent modulo 2^32, proven or
+by structure (Rule 5.1): a `+`, `-`, `<<` or bit operator, a `*` within 2^53, `?:`, `select`, a
+function of the 32 bits, a stored value that is itself congruent and a value from a store the
+compiler cannot read keep it, and `/`, `%`, a
+comparison, a float and every other builtin do not, so `u32()` and `i32()` refuse a value
+built from them over operands that are not equal integers, as they refuse `firstLeadingBit` or `extractBits` over arguments that do not
+agree at their types. A compound assignment's
 right side is an operand: `g *= (5 | 0) / 2` is refused as `g = g * ((5 | 0) / 2)` is.
 
 A conversion written on an operand, also inside
@@ -2045,7 +2064,11 @@ export function fs(): vec4 {
 A variable is read when the call runs, not when the function is declared, so a write between
 the two is seen. A write through a capture follows the variable's own declaration: a `let` may be
 written, a `const` only through the object it built (Rule 6.10), and a whole-rebound value
-parameter through its shared mutable local copy (Rule 8.8). A function named as a fold's callback (`xs.some(near)`, `zip(xs, ys, f)`)
+parameter through its shared mutable local copy (Rule 8.8). A function value keeps to this too:
+after `const g = mk(p)`, where `mk` returns `(a: f32) => a + p.k`, a write `p.k = 7.` is seen by
+`g(2.)`, and a variable that a counted loop declares is new on each trip (Rule 8.17). A form where
+the value and its caller cannot hold one object yet is `TS8099` with its reason (change 0162).
+A function named as a fold's callback (`xs.some(near)`, `zip(xs, ys, f)`)
 passes what it captures to every call the fold makes. A local function inside a generic function
 is made once per instance, `pick_f32_swap`. A generic local function (`function id<T>(x: T): T`) is made
 once per set of type arguments its calls use, as a generic function of the file is (Rule 8.9):
@@ -2688,6 +2711,60 @@ Otherwise it is an `i32`, as it always was: with an annotation, a negative or co
 an `i32` bound. Before this, the loop above was `TS8003 cannot compare i32 and u32`, about a type
 the author never wrote.
 
+**A counter with no written type is read as a float where a float is wanted** (Rule 7.5, change
+0207). The counter keeps its integer type, and its hover shows it. Where a float is wanted, the
+compiler reads `i` as `f32(i)`, so the author writes no cast:
+
+```ts
+"use typeshade";
+
+declare const weights: storage<array<f32>>;
+
+export function weighted(p: vec2f): f32 {
+  let s = 0.;
+  for (let i = 0; i < weights.length; i++) {
+    s += weights[i] * i; // weights[i] * f32(i)
+  }
+  for (let x = -1; x <= 1; x++) {
+    s = min(s, length(vec2f(x, 0.) - p)); // vec2f(f32(x), 0.)
+    s += (x - 2) * 0.5; // (f32(x) - 2.) * 0.5
+  }
+  return s;
+}
+```
+
+A float is wanted beside a float scalar, vector or matrix in an arithmetic operator, beside a
+float scalar in a comparison, in an argument of a float parameter or builtin, in an element of a
+float vector or matrix constructor, and in an assignment, a typed declaration, a field or a
+`return` whose place is a float. The loop need not be counted, and a header may declare several
+such names. A start that reads a typed name, or a builtin whose result has one type, has a stated
+type: the counters of `let i = n` with `n: i32` and of `let i = textureDimensions(t).x` take the
+written cast.
+
+`+`, `-`, `*` and unary `-` over counters and integers written with no type convert each counter,
+not the result: `(i - 2) * 0.5` starts at `-1` for a `u32` counter too, where `f32(i - 2)` wraps.
+Past 2^24 an `f32` no longer holds each integer, so write the cast of the whole expression where
+the integer result matters. An `f64` place (`const d: f64 = i`) and `f64(i)` hold the exact value
+of every counter.
+
+An integer place takes the integer: an index, a bit operator, `i / 2` where an integer is wanted,
+and a call whose parameter is `f32 | i32` or that has an overload on `i32`. These stay refused
+where a float is wanted:
+
+| Form                                                 | What to write                                           |
+| ---------------------------------------------------- | ------------------------------------------------------- |
+| `let i: i32 = 0` or `let i = i32(0)`, then `i * 0.5` | `f32(i) * 0.5`: the author stated the type              |
+| `s += i / 2`                                         | `f32(i) / 2` for the float division, which the text says |
+| `const k = i - 2; k * 0.5`                           | `f32(k) * 0.5`: `k` has a type of its own               |
+| `(i % 2) * 0.5`, `(i & 1) * 0.5`, `abs(i - 2) * 0.5` | `f32(i % 2) * 0.5`: the value is an integer result      |
+| `(c ? i : 0) * 0.5`, `select(0, i, c) * 0.5`         | `f32(c ? i : 0) * 0.5`                                  |
+| `i < p.x` in the header                              | `f32(i) < p.x`                                          |
+| `[i, 1.5]`, `array<f32, 2>(i, 1.)`                   | `[f32(i), 1.5]`, `array<f32, 2>(f32(i), 1.)`            |
+| `g(i)` with `g(x: f32 \| vec2f)` or such overloads   | `g(f32(i))`: only a parameter that is a float takes it  |
+| `o ?? i` with `o: f32 \| undefined`                  | `o ?? f32(i)`                                           |
+
+All but the first two rows have one meaning and are not supported yet.
+
 The start may be a runtime value too, which is how a kernel strides over data:
 `for (let i: u32 = lid; i < params.count; i += 64)`. Both targets accept the loop as written;
 #203 measured `for (…; i < data.length; …)` (the emitted `arrayLength(&data)`) and a uniform-bounded `for` and `while` on
@@ -3201,7 +3278,8 @@ amount included, so no form is refused (change 0168, Rule 7.4). `x << 40` is `x 
 vector amount. At module scope the amount folds the same way: `const K: i32 = 1 << 40` is 256,
 `const K: i32 = 1 << -1` is -2147483648 and `const K: u32 = u32(3) >> 32` is 3. A run-time amount
 passes, and the GLSL writer masks it the way WGSL does, `x << (n & 31u)`, so `x << n` with `n` at 32
-is `x` on every target (Rule 11.12).
+is `x` on every target (Rule 11.12). An amount that the compiler proves below 32 needs no mask:
+`x << (n & 15)` stays as written.
 
 **A division or remainder by a constant zero compiles.** WGSL makes a constant divisor of zero a
 shader-creation error, and gives a run-time divisor that is zero a value. The compiler gives the
@@ -3212,7 +3290,9 @@ const or a module variable.
 - An integer form. Where an operand has a declared integer type, such a divisor gives WGSL's
   answer on every target: `x / 0` is `x`, and `x % 0` is 0. The GLSL writer spells an integer `/`
   and `%` by a run-time divisor through `_idiv`, `_irem`, `_udiv` and `_urem`, which also give
-  WGSL's least `i32` over -1 and its truncating remainder of a negative operand (Rule 11.12). At
+  WGSL's least `i32` over -1 and its truncating remainder of a negative operand (Rule 11.12). It
+  keeps the bare operator where the compiler proves that no such operand reaches it: with
+  `const n = max(count, 1)` on a `u32`, `x / n` and `x % n` stay as written, in a loop too. At
   module scope the front end folds the integer form to that value: `const K: i32 = i32(7) / 0` is
   7, and `const K: u32 = u32(7) % 0` is 0.
 - A float form, written in a function. The compiler binds the numerator to a `let`, and the
@@ -5971,6 +6051,23 @@ as written. The report does not list a chain: nearly every float expression in a
 and a list of them would stop naming the operation to look at. A result that must not depend on
 the grouping is computed in integers, or in values no step rounds.
 
+**An index out of range.** WGSL lets a GPU give one of several values for a read past the end of an
+array, a vector or a matrix, and lets it drop a write there or put it in another element. The CPU
+oracle and the CPU tier give one answer (change 0042):
+
+| Access at a run-time index `i` out of range | On the CPU                                                                      |
+| ------------------------------------------- | ------------------------------------------------------------------------------- |
+| a read of an array, a vector or a matrix    | the last element, or the last column: `xs[i]` is `xs[2]` for `i` 5 of 3 elements |
+| a read at a negative index, `i` of -1       | the last element, since the index counts as an unsigned number                  |
+| a read of an array with no element          | the zero value of the element type                                              |
+| a write, `xs[i] = v` or `ps[i].x = v`       | dropped                                                                         |
+
+The report has no row for such an access, since the compiler does not know a run-time index. A
+constant index is `TS8016` where it is negative, or where the length is known (a vector, a matrix,
+an `array<T, N>`) and the index is not below it. In a host call on the CPU tier, an array that a kernel
+function makes and grows throws a `RangeError` for a read at or past its length and for a write
+past it (§65).
+
 **The kinds.** `kind` says why an entry is there, and `accuracy` says how far it may go:
 
 | `kind`      | What it covers                                                                                                                             | Examples                                                                                                                                  |
@@ -8186,14 +8283,14 @@ version had it (§7):
 ```
 "@diagnostic(…)" is not a decorator the compiler reads (Rule 6.7). Delete it: the compiler
 rewrites each implicit-LOD sample or derivative it can reach (Rule 8.5) and reports each other
-one with TS8052 and the reason. "tshc migrate" deletes it.
+one with TS8052 and the reason. "typeshade migrate" deletes it.
 ```
 
 A `{ diagnostic: [...] }` option was written on a stage call, which is itself refused since
 change 0140 (§3). The refusal of the call names the option too:
 `The attribute takes no options: delete "diagnostic: [...]"`.
 
-`tshc migrate` deletes a `@diagnostic(…)` decorator and a stage call's `diagnostic` option. The
+`typeshade migrate` deletes a `@diagnostic(…)` decorator and a stage call's `diagnostic` option. The
 front end emits no `diagnostic(...)` directive, and `CompileTsSourceResult` has no
 `directives` member. `ModuleDecl.diagnostics` stays for a module the IR builder assembles
 (`typeshade/core/ir`), which no `"use typeshade"` form reaches.
@@ -8233,7 +8330,7 @@ of `texture` inside it, and the GLSL result becomes defined too.
 gives.** WGSL has no random built-in at all, and ECMAScript's `random` is a MEMBER of `Math`
 that takes no seed — a free `random` beside it is a different name under the language design
 rules' 2.1(b), and it carries its own §9.3 row in the extension table with `mod` and `fill`. It
-takes an `f32`, a `vec2` or a `vec3` and answers an `f32` in the range [0, 1).
+takes an `f32`, a `vec2` or a `vec3` and answers an `f32` in the range [0, 1].
 
 ```ts
 "use typeshade";
@@ -8835,7 +8932,8 @@ const h = height([0.5, 0.5], k); // an f32: a number
 const n = normal([0.5, 0.5], k); // a vec3: a readonly tuple of three numbers
 ```
 
-**The setup.** With the published or built package installed, run `npx tshc init` in an existing Vite project (change 0085).
+**The setup.** With the published or built packages installed (`npm install -D typeshade @typeshade/cli`), run `npx typeshade init` in an existing Vite project (change 0085).
+It adds `typeshade` and `@typeshade/cli` to `devDependencies`, each where it is missing (change 0204).
 The command creates or merges the plugin configuration, host-view settings, shader project and synchronization scripts.
 It prints each changed file. Unrelated settings, script commands and JSONC comments are retained.
 A repeated successful invocation changes no file. Conflicts are refused before the first write.
@@ -8843,8 +8941,10 @@ A repeated successful invocation changes no file. Conflicts are refused before t
 A GitHub source archive instead points the CLI and exports at TypeScript inside `node_modules`.
 Node refuses that installation with `ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING`.
 Run its CLI with `bun node_modules/typeshade/src/cli/bin.ts init`, or replace `init` with `check src` or `sync src`.
+Bun starts the compiler on the TypeScript wasm build, so first install `@typescript/typescript-wasip1-wasm` at the version of `typescript` ([README](../README.md#getting-started)).
 The archive also lacks the generated `dist/shade.d.ts` that `typeshade/shade` names.
 Initialization supplies neither a compiler build nor that declaration, and its generated scripts do not change the runtime.
+Until `@typeshade/cli` is on npm, remove it from `devDependencies` after `init`, or the next install fails, and run each generated script through `bun node_modules/typeshade/src/cli/bin.ts`.
 Use a tarball with compiled JavaScript entry points and generated declarations for the Node/Vite setup below.
 Building `dist/` alone does not redirect the source package's manifest.
 For a source installation, check shaders through Bun's CLI; ordinary `tsc` cannot resolve its missing ambient declaration.
@@ -8856,10 +8956,10 @@ It selects the standard app project among Vite's project references. Use `--proj
 The selected host project must support `noEmit: true` and `allowImportingTsExtensions: true`.
 Conflicting explicit or inherited values must be resolved before initialization.
 
-Install scripts synchronize host views. Typecheck and build scripts synchronize them, then run `tshc check`, before their original commands.
+Install scripts synchronize host views. Typecheck and build scripts synchronize them, then run `typeshade check`, before their original commands.
 Generated hooks use `--allow-empty`, so a project works before its first shader exists.
-Without that explicit flag, `tshc check` and `tshc sync` still refuse a tree with no shader file.
-The shader project supplies ambient types. Validation uses the compiler and language service through `tshc check`;
+Without that explicit flag, `typeshade check` and `typeshade sync` still refuse a tree with no shader file.
+The shader project supplies ambient types. Validation uses the compiler and language service through `typeshade check`;
 it does not claim that ordinary `tsc` accepts a shader file whole: its entry forms are plain TypeScript (change 0111), but its vector arithmetic is an operator TypeScript does not overload.
 Importing the runtime or loading the Vite plugin does not initialize configuration files.
 
@@ -8892,7 +8992,7 @@ This makes fusion identities portable; source spans and other metadata can still
 
 ```jsonc
 // package.json
-"scripts": { "prepare": "tshc sync" }
+"scripts": { "prepare": "typeshade sync" }
 ```
 
 ```
@@ -8955,7 +9055,7 @@ and `vitest --typecheck` resolve `./terrain.shade.ts` to it. Vite ignores `modul
 bundle reads the source, through the plugin:
 
 ```ts
-// Generated by typeshade from terrain.shade.ts. Do not edit; `tshc sync` rewrites it.
+// Generated by typeshade from terrain.shade.ts. Do not edit; `typeshade sync` rewrites it.
 
 import type { f32, vec2, vec3, vec4 } from "typeshade/runtime/internal";
 export declare const EPS: f32;
@@ -9072,9 +9172,11 @@ The view writes a sentence for these exports and no others (change 0184):
 
 The plugin rewrites a view when its module changes, in `vite dev` and in `vite build`. On a clean
 checkout `tsc` often runs before Vite (create-vite's `build` script is `tsc && vite build`), so
-`tshc sync` writes every view first; `tshc sync --check` fails on one that is missing or
+`typeshade sync` writes every view first; `typeshade sync --check` fails on one that is missing or
 stale. A change to a comment alone makes the view stale. The views are generated files, and
-git-ignored.
+git-ignored. When a view is missing or stale and a symbolic link stands at its path, no view is
+written. The plugin fails the build and `typeshade sync` exits 1, each with an error that names the
+link. The file that the link names keeps its text.
 
 **The default export is the program.** A module's host import has one more export than the module
 writes: its default export is the compiled program's manifest (§69), which the view types as
@@ -10499,6 +10601,17 @@ An interface that extended the previous `DeviceOptions` interface must migrate t
 them, so take the host's own keys off before the call. A misspelled key is a `TypeError`:
 `createDevice() sets preffer, which DeviceOptions does not take; DeviceOptions takes the keys limits, features, poolBytes, fp64Flavor, subgroups, timeBudgetMs, programs, console, consoleBytes, emit, prefer and device.`
 
+`configure()`, `device.load()` and `device.fuse()` refuse a key that they do not take in the same way,
+one that holds `undefined` among them (OD-13). A refused `configure()` changes nothing. `load()`
+refuses on every tier. `fuse()` checks its second argument and `chunk`, and rejects its promise
+before the body runs:
+
+- `configure() sets perfer, which the options object does not take; the options object takes the keys prefer, runtime, limits, features and fp64Flavor.`
+- `device.load() sets consle, which LoadOptions does not take; LoadOptions takes the key console.`
+- `device.load(): the second argument takes an object, { console }.`, for `null`, `true` and every other value that is neither an object nor `undefined`
+- `Device #1.fuse() sets chunck, which the options object does not take; the options object takes the key chunk.`
+- `Device #1.fuse() sets chunk.unit, which chunk does not take; chunk takes the keys key and units.`
+
 **A long kernel in chunks.** A GPU watchdog resets a device whose one submission runs too long:
 Windows after about two seconds, iOS Safari with no reason. A kernel that iterates inside one
 dispatch (solver sweeps, RANSAC trials) can run that long. Cut its loop yourself: the kernel runs
@@ -10930,7 +11043,8 @@ retains the drawing order above.
 
 ## 68. Importing another shader module
 
-A `"use typeshade"` file imports what another one exports (Rule 3.9, change 0022), a file of its
+A `"use typeshade"` file also imports the value of a constant of a plain TypeScript file (below,
+change 0208). A `"use typeshade"` file imports what another one exports (Rule 3.9, change 0022), a file of its
 own project by a relative path or one a package publishes by the package's name (change 0024).
 The file a compile starts from and every shader file it imports, directly or through another, are
 one program, which emits one WGSL module, one pair of GLSL ES 3.00 stages and one CPU module.
@@ -11018,6 +11132,80 @@ directory named `node_modules` skipped, the order Node and TypeScript search in.
 The language service resolves an import by the same rule, `resolveSpecifier` in
 `src/compiler/ts/specifier.ts`. A file is a shader module by its directive (Rule 3.1), not by its
 name; `*.shade.ts` stays the name a host imports (Rule 3.8).
+
+**A constant of a plain TypeScript file** (Rule 3.9, change 0208). A plain file is one that does
+not begin with `"use typeshade"`. The shader takes the value that the constant has in TypeScript,
+and reads it as if the author had written that value there.
+
+```ts
+// layout.ts, plain TypeScript that host code also uses
+export const LAYOUT = { shift: 8, mask: (1 << 8) - 1 } as const;
+```
+
+<!-- doc-snippets: skip — it imports layout.ts, the plain file of the block above -->
+```ts
+"use typeshade";
+import { LAYOUT } from "./layout";
+
+export function plane(id: u32): u32 {
+  return (id >> LAYOUT.shift) & LAYOUT.mask;
+}
+```
+
+`plane` means `(id >> 8) & 255`. The compiler computes the value from the declaration and never
+runs the file. It computes as ECMAScript does, with the names of the plain file: `Math.round(2.5)`
+is 3, and a `Math` or a `round` that the file declares or imports is that one. A value comes from
+literals, operators, `?:`, array and object literals, destructuring, a spread of a constant, enum
+members, `Math` (not `Math.random`) and other constants, through imports and re-exports between
+plain files. What else the file holds is not checked and is not in the program.
+
+- A whole number is an integer-written literal and any other number a float-written one, at each
+  use. `true` and `false` are themselves.
+- A numeric enum member is also an array size, `array<f32, Mode.Count>`.
+- A name that the file declares in any way hides the global one: a `var` hoisted from a block or a
+  `for` head and an `import =` alias too. `Math` is refused where a plain file in the program may
+  change it: it writes `Math` or a member, or passes `Math` on as a value.
+- A member that no source states needs a run: a name that a module namespace does not visibly
+  export (a CommonJS file, `export =`), or a property of a number, a list or an enum. An absent
+  field of an object literal and an index past the end of a list are `undefined`.
+- A plain file that re-exports a CommonJS file with `export *` gives only the names that it exports
+  itself. The names of the CommonJS file are not known, and one of them can hide another.
+- A name that a plain file exports only as a type does not export a constant of that name.
+- The editor does not report the `undefined` of an optional field, such as
+  `{ size?: number }`, where the compiler takes the value.
+- An import that a plain file uses only as a type does not order the files.
+- A `.tsx`, `.jsx` or `.js` file is read with its JSX. A default import is not supported; write
+  `import { default as name }`.
+- `LAYOUT.shift`, a nested field and an enum member are the value they hold. The shader has no
+  struct for the object.
+- An array is what `const` of its values is in a shader module, and an index may be computed at
+  run time. A list that holds a fraction is all float-written.
+- `as const`, `satisfies` and a type annotation do not change a value. Where the compiler takes an
+  assignment or a comparison, the editor does not report the literal type that `as const` gave the
+  value.
+
+A list or an object is read with or without `as const`. It is refused where its file writes it by
+its own name. A write through another name, through `Object.assign` or from another file is not
+seen, and the shader keeps the declared value.
+
+| What the shader imports or reads | `TS8072` |
+| --- | --- |
+| a function or a class | `"pack" is a function of "./layout.ts", a plain TypeScript file. A shader module imports only constants from one.` |
+| a `let` or a `var` | `"scale" is a variable of "./layout.ts", and host code can change it. Declare it with const, or pass it as a uniform.` |
+| a value that needs a run | `"SIZE" of "./layout.ts" has no value at compile time: it calls "readSize()".` |
+| a string, `null`, `undefined` or a `bigint` | `"LAYOUT.name" of "./layout.ts" is a string, which a shader has no value for.` |
+| a `NaN` or an infinity | `"RATIO" of "./layout.ts" is NaN, which is not a constant a shader can hold.` |
+| a constant read too early, or through a cycle | `"K" of "./layout.ts" has no value at compile time: it reads "B" before its declaration.` |
+| what the compiler does not compute, such as `Math.random` or a namespace merged with an enum | a sentence that names it, `has no value at compile time: it needs a run of "Math.random".` |
+| a default import | `"./layout" is a plain TypeScript file, and a default import of one is not supported. Import it by name: import { default as D } from "./layout".` |
+| a list or an object that its file writes | `"LAYOUT" of "./layout.ts" is not constant: line 9 writes "LAYOUT.shift".` |
+| a type | `"Params" is a type of "./layout.ts", a plain TypeScript file. A shader module imports only constants from one.` |
+| an enum where a type is written | `"Mode" of "./layout.ts" gives a value and is not a type.` |
+| a write by the shader | `"LAYOUT.shift" of "./layout.ts" is a constant of a plain TypeScript file, and a shader cannot write it.` |
+| an object as a whole, a computed key, a list of objects, a re-export from a shader module | a sentence that says it is not supported yet |
+
+A field that the shader does not read is never reported, so a host object may keep a
+`name: "id"` beside its numbers.
 
 **Publishing a package.** The `typeshade` condition lets one package publish its shader modules
 beside the JavaScript it publishes for hosts, the way `types` sits beside `import`:
@@ -11140,12 +11328,13 @@ other call adds nothing until that file is fixed. A warning stays where it is wr
 is not covered yet (#1212): a file that holds a struct and the fragment entry that takes it, and
 no vertex entry, reports the same sentence on its own for another reason, so the error stands in
 that file and not in the file the compile starts from.
-The Vite plugin (§64) and `tshc sync` read from disk, and find a package from the module's own
-directory up. `tshc check` checks a shader module a checked file imports too, a package's
+The Vite plugin (§64) and `typeshade sync` read from disk, and find a package from the module's own
+directory up. `typeshade check` checks a shader module a checked file imports too, a package's
 included, once, under its own path. The language service reads an import as its TypeScript half
 does, from an open document or the host's `readDocument`, which it asks for `package.json` as
 well, and shows a mistake in an imported file on that file, as `tsc` does. A host that serves
-only files that begin with the directive serves `package.json` too.
+only files that begin with the directive serves `package.json` and each plain file that a shader
+imports too. The Vite plugin compiles a shader again when a plain file it read changes.
 
 **What is refused.** One code, `TS8072`, on the import, for every import the compiler does not
 follow; a use of what it would have bound reports nothing more (Rule 12.4), and the editor merges
@@ -11156,11 +11345,10 @@ TypeScript's report of the same mistake (`TS2307`, `TS2305`, `TS2724`, `TS2459`,
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | a path that names no file                    | `Cannot find the shader module "./nosie.shade.ts" (looked for "src/nosie.shade.ts").`                                                 |
 | a compile with no `readDocument`             | `"./noise.shade.ts" was not read: this compile has no readDocument. Pass compile() a readDocument that returns the file's text.`       |
-| a file without the directive                 | `"./util.ts" is not a shader module: it does not begin with "use typeshade". A shader module imports only another shader module.`     |
+| a re-export from a file without the directive | `"./util" is a plain TypeScript file, and re-exporting from one in a shader module is not supported yet. Import the names you use, and export constants of them.` |
 | a package no `node_modules` holds            | `Cannot find the package "shade-noise" (looked in node_modules from "src" up).`                                                       |
 | a subpath `exports` does not name, or maps to `null` | `"shade-noise" does not export "./warp": its package.json "exports" names no module for it.`                                   |
 | the name alone, with no `exports`            | `"shade-noise" has no module to import by its name alone: its package.json has no "exports". Import one of its files, such as "shade-noise/noise.shade.ts".` The example is its `main`, or an `index.shade.ts` at its root or in `src/`, when that is a shader module; with none, `Import one of its files by its path in the package, "shade-noise/<path>".` |
-| a package's file without the directive       | `"shade-noise" resolves to "node_modules/shade-noise/dist/index.js", which does not begin with "use typeshade". A package publishes its shader modules under the "typeshade" condition of "exports".` |
 | a `#` specifier (a package's `imports` field) | `"#noise" names a package's own import map, which a shader module does not read. Import the file by a relative path.`                |
 | neither a relative path nor a package name   | `"/src/noise.shade.ts" is not a relative path or a package name. A shader module imports a file of its program by a relative path, such as "./noise.shade.ts", or a package by its name.` |
 | a name the file declares and does not export | `"./noise.shade.ts" declares "hash" and does not export it. Export it there, or declare what you need in this file.`                  |
@@ -12310,7 +12498,7 @@ caller's object with no mark. Delete "@inout".` For a number, a `bool`, a vector
 `"@inout" was removed (change 0142): a number, a bool, a vector and a matrix are values. Return
 the value, and write [a, b] = f(a, b) for more than one.` The type forms `inout<T>` and `out<T>`
 are `TS8028` with the removal sentence (§7). The compiler lowers a refused object parameter as
-one with no qualifier. `tshc migrate` deletes the qualifier from an object parameter and
+one with no qualifier. `typeshade migrate` deletes the qualifier from an object parameter and
 reports a value parameter, which the author writes again by hand.
 
 **The rules that went with them.** The value reading of an array parameter with no
@@ -12929,6 +13117,8 @@ chunk. These are the refusals, each a `TypeError` that rejects the promise:
 
 | Refused                                         | Wording                                                                                                                        |
 | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| a key that the second argument does not take   | `Device #1.fuse() sets chunck, which the options object does not take; the options object takes the key chunk.`               |
+| a key that `chunk` does not take                | `Device #1.fuse() sets chunk.unit, which chunk does not take; chunk takes the keys key and units.`                            |
 | a `key` that is not a non-empty string          | `Device #1.fuse(): chunk.key takes a non-empty string that names the kernel loop.`                                             |
 | `units` that is not a whole number of 1 or more | `Device #1.fuse(): chunk.units takes a whole number of 1 or more.`                                                             |
 | a chunked plan inside another `fuse()` body     | `the kernel queue: a call that joins it cannot run inside fuse(), which records kernel calls only. Call it outside fuse().`    |

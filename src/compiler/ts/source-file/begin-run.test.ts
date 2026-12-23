@@ -56,6 +56,9 @@ export function t(): f32 { return f32(g(gg() + gg())); }
 const UNPROVEN_ABS =
   'The compiler cannot prove that the u32 bits and the TypeScript value of "p" agree, so the "abs" does not say which value it means.';
 
+const UNPROVEN_SUM =
+  'The compiler cannot prove that the u32 bits and the TypeScript value of "gg() + gg()" agree, so the "i32" written for "p" of "g" does not say which value it means.';
+
 const STATIC_WRITTEN = (written: string): string => `"use typeshade";
 class S { static K${written} = 16777217; }
 export function t(vi: u32): u32 { return vi + u32(S.K); }
@@ -86,14 +89,15 @@ describe('an annotation the author wrote is read as written, after the editor pr
   it('proves the i32 minimum under abs from the written result type, not from the shown file', () => {
     const accepted = MINIMUM_WRITTEN(': i32');
     bothRefuse(accepted, 'TS8003', UNPROVEN_ABS, { fileName: ELSEWHERE });
-    bothTake(MINIMUM_WRITTEN(''), { fileName: ELSEWHERE });
+    bothRefuse(MINIMUM_WRITTEN(''), 'TS8003', UNPROVEN_SUM, { fileName: ELSEWHERE });
     const service = createTypeshadeLanguageService();
+    const shown = (): string[] => service.getDiagnostics(SHOWN).map((d) => d.message);
     service.openDocument(SHOWN, MINIMUM_WRITTEN(''));
     try {
-      expect(service.getDiagnostics(SHOWN)).toEqual([]);
+      expect(shown()).toEqual([UNPROVEN_SUM]);
       expect(codesOf(SHOWN, accepted)).toEqual([['TS8003', UNPROVEN_ABS]]);
       expect(codesOf(SHOWN, accepted)).toEqual([['TS8003', UNPROVEN_ABS]]);
-      expect(service.getDiagnostics(SHOWN)).toEqual([]);
+      expect(shown()).toEqual([UNPROVEN_SUM]);
     } finally {
       service.closeDocument(SHOWN);
     }

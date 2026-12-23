@@ -35,6 +35,7 @@ function deadImportBindings(link: LinkProject, symbols: LinkSymbols): Set<Symbol
         else for (const e of nb.elements) bound.push(e.name);
       }
       const whole = link.refused.has(s);
+      if (link.plain.has(s)) continue;
       for (const id of bound) {
         const sym = symbols.symbolAt(id);
         if (sym === undefined) continue;
@@ -66,6 +67,7 @@ export function refuseUnknownExports(
       if (
         isImportDeclaration(s) &&
         !link.refused.has(s) &&
+        !link.plain.has(s) &&
         s.importClause?.namedBindings !== undefined &&
         isNamedImports(s.importClause.namedBindings)
       ) {

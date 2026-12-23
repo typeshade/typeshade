@@ -62,7 +62,9 @@ export function lowerFunctionValue(
   ];
   for (const [i, slot] of mine.slots.entries()) {
     const j = where.indexOf(i);
-    args.push(j >= 0 ? captured[j]! : zeroOfInner(slot, (n) => scope.structByName(n)));
+    const value = captured[j];
+    const fits = value !== undefined && typeKey(value.type) === typeKey(slot);
+    args.push(fits ? value : zeroOfInner(slot, (n) => scope.structByName(n)));
   }
   return { op: 'construct', type, args };
 }

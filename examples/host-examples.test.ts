@@ -12,7 +12,7 @@
 //      call and an entry call run on the CPU tier, and a draw paints a canvas whose one context is
 //      `2d`. `host-program` records frames on a device (surface §69), and this suite does not
 //      call its `run()`: its fragment entry is held to the same reference through the CPU oracle;
-//   3. each host file type-checks as an application's does: `tshc sync` writes the host views,
+//   3. each host file type-checks as an application's does: `typeshade sync` writes the host views,
 //      and `tsc` reads `hosts/tsconfig.json`, the setup of surface §64, with 0 errors, and finds
 //      the error in a wrong call.
 //
@@ -123,7 +123,7 @@ describe('the CPU tier: each host gives the reference exactly where _order.ts li
 });
 
 describe('each host file type-checks as an application does (surface §64)', () => {
-  it('tshc sync writes the views, and tsc over hosts/tsconfig.json reports 0 errors', () => {
+  it('typeshade sync writes the views, and tsc over hosts/tsconfig.json reports 0 errors', () => {
     const out: string[] = [];
     const host: CliHost = {
       cwd: HERE.replace(/\\/g, '/'),
@@ -135,6 +135,7 @@ describe('each host file type-checks as an application does (surface §64)', () 
         }
       },
       writeFile: (p, text) => writeFileSync(p, text),
+      isSymbolicLink: () => false,
       kind: (p) => {
         const s = statSync(p, { throwIfNoEntry: false });
         return s === undefined ? undefined : s.isFile() ? 'file' : 'directory';

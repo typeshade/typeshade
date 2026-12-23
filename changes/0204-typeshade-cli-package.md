@@ -1,7 +1,7 @@
 ---
 id: '0204'
 title: An author installs the command from `@typeshade/cli` and runs it as `typeshade`, in place of `tshc`
-status: accepted
+status: implemented
 rules:
   - '3.8'
   - '3.9'
@@ -45,7 +45,7 @@ downstream:
 
 | Field                         | Record                                                                                                                                                                                                            |
 | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Proposal `0204`, status `accepted`.                                                                                                                                                                               |
+| Identity and status           | Proposal `0204`, status `implemented`. Implemented for this repository only: the first publication and the downstream work stay pending.                                                                          |
 | Date and attribution          | Written 2026-12-22 (Asia/Seoul) by a Claude Code session at the owner's request. This attribution is not an approval.                                                                                             |
 | Applicability / Effectivity   | `package.json`, `src/cli/`, a new `packages/cli/`, the diagnostic texts that name the command, the publish workflow and the documents. All targets: no emitted shader changes. The release version is unassigned. |
 | Review baseline               | `main` at `3da69b4144f1531347b31dc6d169552daa885a4e`.                                                                                                                                                             |
@@ -233,7 +233,44 @@ agreed.
 
 ### Configuration and validation record
 
-This record does not yet apply. Delivery needs the evidence that the impact estimate lists.
+**Delivered configuration.** Pull request [#2739](https://github.com/typeshade/typeshade/pull/2739),
+head `04705b1e`, merged as `f02faede` on 2026-12-23. The owner approved the merge on that day ("네").
+The accepted revision is that of #2575 (`c9197b4a`). Both packages have version 0.1.0, and neither
+is published. The amendment of change 0192 is #2943 (`5bf12e99`).
+
+**Functional validation**, each need of the impact estimate with its result:
+
+| Need                                                                                              | Result                                                                                                                                                                                                                               |
+| ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Both packed tarballs in a fresh project, `npx typeshade check` there, on Linux, Windows and macOS | Pass. The package smoke of CI on `f02faede`, 2026-12-23: Linux with Node 20, 22 and 24, Windows and macOS with Node 24.                                                                                                              |
+| `npx` in a directory with no install                                                              | Pass with the two local tarballs: `npx -p <typeshade tarball> -p <cli tarball> typeshade check` on `e58bda99`, 2026-12-23, Linux, Node 22.24.0. The form `npx @typeshade/cli check` needs the published package and is not verified. |
+| `init` run twice, and over the scripts of an earlier `init`                                       | Pass: `src/cli/init.test.ts`.                                                                                                                                                                                                        |
+| A project whose `typeshade` has another version                                                   | Pass, it stops with status 2: `packages/cli/src/bin.test.ts`, `src/cli/command.test.ts`.                                                                                                                                             |
+| The user journeys                                                                                 | Pass: CI on `f02faede`.                                                                                                                                                                                                              |
+
+Every job of the CI run of `main` on `f02faede` passed. The publish workflow has not run with two
+packages.
+
+**Document audit.** On `04705b1e`, 2026-12-23: `docs:impact` was read, `docs:refs` found 0 dead
+references, and Doorstop printed no warning. The word diff of `docs/language-design.md` against
+`main` changes only the name of the command.
+
+**Reviews.** Two reviews ran on `8e768c05`, and one more on `3c2577f4` after the merge of TypeScript
+7.1. None found a blocker. Their findings are fixed in `0660513b` and `d6e16903`.
+
+**Deviations and open items**, each with its disposition:
+
+- **Closed.** D6 says that a source install runs the command with Bun as it did. Since change 0198,
+  Bun starts the compiler on the TypeScript wasm build, so such a project also installs
+  `@typescript/typescript-wasip1-wasm`. `README.md` and surface section 64 say so.
+- **Closed.** `init` also names each script that still runs `tshc` and that it did not rewrite. The
+  text of D5 does not ask for it.
+- **Open.** The owner publishes the placeholder of `@typeshade/cli` and registers its trusted
+  publisher before the first release (`RELEASING.md`, section 0). Until then an install after `init`
+  fails, and `README.md` gives the way around it.
+- **Open.** The first dry run of the publish workflow with both packages, before that release.
+- **Open, not caused by this change.** Issue #2872: the command prints a stack and exits with 1 when
+  the compiler cannot start.
 
 ## What it owes downstream
 

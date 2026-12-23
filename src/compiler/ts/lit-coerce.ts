@@ -20,7 +20,7 @@ import {
 } from './abstract-const.js';
 import type { NamedRead, QuotientAt } from './named-read.js';
 import { foldNumericLit } from './fold-numeric-lit.js';
-import { selectArmNodes, stripParens } from './select-arms.js';
+import { retypedSelect, selectArmNodes, stripParens } from './select-arms.js';
 import { outOfRangeInArithmetic } from './out-of-range-arithmetic.js';
 import { fitsTarget, intLiteralRangeMessage, isIntScalar } from './int-range.js';
 import { retargetF64DeclaredLit } from './written-literal.js';
@@ -506,7 +506,7 @@ function retargetSelectArms(expr: Expr, node: Expression, peer: ShaderType): Exp
   const ifFalse = retargetArm(expr.ifFalse, arms.whenFalse, peer);
   if (ifTrue === expr.ifTrue && ifFalse === expr.ifFalse) return expr;
   if (typeKey(ifTrue.type) !== typeKey(ifFalse.type)) return expr;
-  return { ...expr, type: ifTrue.type, ifTrue, ifFalse };
+  return retypedSelect(expr, node, ifTrue, ifFalse);
 }
 
 export function retargetIntLit(expr: Expr, node: Expression, peer: ShaderType): Expr {
@@ -563,7 +563,7 @@ export function retargetIntLitCtx(
     const ifFalse = retargetIntLitCtx(expr.ifFalse, arms.whenFalse, target, true, named);
     if (ifTrue === expr.ifTrue && ifFalse === expr.ifFalse) return expr;
     if (typeKey(ifTrue.type) !== typeKey(ifFalse.type)) return expr;
-    return { ...expr, type: ifTrue.type, ifTrue, ifFalse };
+    return retypedSelect(expr, node, ifTrue, ifFalse);
   }
   return retargetIntLit(expr, node, target);
 }
@@ -632,7 +632,7 @@ function bitsEdit(expr: Expr, value: number, target: ShaderType): string {
   const tree = kindlessBitwise.get(expr);
   if (tree === undefined) return '';
   if (typeKey(target) === 'i32' && value > 2147483647 && value <= 4294967295) {
-    return ` Write the i32 with the same bits, ${String(value | 0)}, or declare a u32.`;
+    return ` Write the i32 with the same bits, ${String(value | 0)}.`;
   }
   if (typeKey(target) !== 'u32' || value >= 0 || value < -2147483648) return '';
   const bitwise =
