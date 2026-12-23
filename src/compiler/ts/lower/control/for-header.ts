@@ -33,6 +33,7 @@ import {
 } from 'typescript/ast/is';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
+import { eachExpr } from '../../../../core/ir/visit.js';
 import { i32T, type ShaderType } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { LoweringScope } from '../../context.js';
@@ -85,6 +86,15 @@ export function lowerHeaderClause(
   return list;
 }
 
+function choosesAValue(init: Expr | undefined): boolean {
+  let found = false;
+  if (init !== undefined)
+    eachExpr(init, (e) => {
+      if (e.op === 'matchExpr') found = true;
+    });
+  return found;
+}
+
 export function openFor(
   pre: readonly Stmt[],
   cond: Expr,
@@ -97,6 +107,7 @@ export function openFor(
   if (
     pre.length === 1 &&
     first!.s === 'var' &&
+    !choosesAValue(first!.init) &&
     update.length === 1 &&
     (step!.s === 'assign' || step!.s === 'assignOp') &&
     step!.target.op === 'varref'

@@ -83,13 +83,30 @@ export function absentOf(
   };
 }
 
+const isPlace = (e: Expr): boolean =>
+  e.op === 'varref' ||
+  e.op === 'param' ||
+  (e.op === 'member' && isPlace(e.base)) ||
+  (e.op === 'index' && isPlace(e.base) && (e.idx.op === 'lit' || isPlace(e.idx)));
+
+function optionalHolding(value: Expr): Expr | undefined {
+  if (value.op !== 'member' || value.field !== 'value') return undefined;
+  return optionalAbsence(value.base.type) !== undefined && isPlace(value.base)
+    ? value.base
+    : undefined;
+}
+
 export function presentOf(opt: ShaderType, value: Expr): Expr {
+  const holder = optionalHolding(value);
+  if (holder !== undefined && typeKey(holder.type) === typeKey(opt)) return holder;
+  const flag: Expr =
+    holder === undefined ? { op: 'lit', type: boolT, value: true } : presentFlagOf(holder);
   return {
     op: 'construct',
     type: opt,
     args: [
       value,
-      { op: 'lit', type: boolT, value: true },
+      flag,
       ...(optionalAbsence(opt) === 3 ? [{ op: 'lit' as const, type: boolT, value: false }] : []),
     ],
   };

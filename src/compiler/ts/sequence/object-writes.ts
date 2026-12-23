@@ -2,7 +2,7 @@ import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { eachExpr, eachStmtExpr, mapChildren } from '../../../core/ir/visit.js';
 import { collectLocals } from '../../../core/passes/opt/expr-utils.js';
 import { atomicWriteRoot } from '../../../core/passes/effects.js';
-import { movedTempOf, runsFirst, runWithNext } from './moved.js';
+import { isReadAtCall, movedTempOf, runsFirst, runWithNext } from './moved.js';
 
 type Call = Extract<Expr, { op: 'call' }>;
 type Step = string;
@@ -17,7 +17,8 @@ interface Summary {
   readonly replaces: ReadonlyMap<string, Place>;
 }
 
-export type ObjectFate = 'kept' | 'changed' | 'replaced' | 'changed and replaced';
+export type ObjectFate =
+  'kept' | 'changed' | 'replaced' | 'surely replaced' | 'changed and replaced';
 
 const ANY = '[*]';
 const MODULE = '%';
@@ -169,7 +170,7 @@ class Walk {
     if (![...replaced.values()].some((r) => surelyWithin(p, r))) this.writes.set(keyOf(p), p);
   }
 
-  private call(x: Call, replaced: Replaced): void {
+  private call(x: Call, replaced: Replaced, atArgument: readonly Replaced[]): void {
     const callee = x.declRef === undefined ? undefined : this.byName.get(x.fn);
     if (callee === undefined) {
       if (atomicWriteRoot(x) === undefined) return;
@@ -188,12 +189,23 @@ class Walk {
     };
     for (const p of summary.writes.values()) {
       const q = here(p);
-      if (q !== undefined) this.write(q, replaced);
+      if (q !== undefined) this.write(q, this.whenPassed(x, callee, p, atArgument) ?? replaced);
     }
     for (const p of summary.replaces.values()) {
       const q = here(p);
       if (q !== undefined) replaced.set(keyOf(q), q);
     }
+  }
+
+  private whenPassed(
+    x: Call,
+    callee: FuncDecl,
+    p: Place,
+    atArgument: readonly Replaced[],
+  ): Replaced | undefined {
+    const at = callee.params.findIndex((q) => q.name === p.root && q.mode === 'inout');
+    const arg = x.args[at];
+    return arg === undefined || isReadAtCall(arg) ? undefined : atArgument[at];
   }
 
   expr(e: Expr, replaced: Replaced): void {
@@ -213,11 +225,18 @@ class Walk {
       if (e.op === 'select') addCommon(replaced, ends);
       return;
     }
+    if (e.op === 'call') {
+      const atArgument = e.args.map((a) => {
+        this.expr(a, replaced);
+        return new Map(replaced);
+      });
+      this.call(e, replaced, atArgument);
+      return;
+    }
     mapChildren(e, (c) => {
       this.expr(c, replaced);
       return c;
     });
-    if (e.op === 'call') this.call(e, replaced);
   }
 
   private branches(s: Stmt, replaced: Replaced): void {
@@ -356,6 +375,16 @@ export class ObjectWrites {
       else replaced = true;
     }
     if (changed && replaced) return 'changed and replaced';
+    if (replaced && this.surelyLost(place, replacedHere, caller)) return 'surely replaced';
     return changed ? 'changed' : replaced ? 'replaced' : 'kept';
+  }
+
+  private surelyLost(place: Place, replaced: Replaced, caller: FuncDecl): boolean {
+    const isCallers = caller.params.some((p) => p.mode === 'inout' && p.name === place.root);
+    return [...replaced.values()].some((r) =>
+      (keyOf(r) === keyOf(place) && !r.path.includes(ANY)) || surelyWithin(place, r)
+        ? r.path.length > 0 || !isCallers
+        : false,
+    );
   }
 }
