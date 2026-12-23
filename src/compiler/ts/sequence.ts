@@ -22,6 +22,7 @@ import {
   type Fn,
 } from './sequence/writes.js';
 import { fresh, bind, noteNames } from './sequence/names.js';
+import { chosenInto, runsInAnArm } from './sequence/match-arms.js';
 import { checkLoopCondition } from './sequence/loop-condition.js';
 
 export function sequenceEffects(
@@ -222,6 +223,7 @@ function seqNode(node: Expr, out: Stmt[], whole: boolean, fn: Fn): Expr {
       const read = seqExpr(e.scrutinee, out, false, fn);
       const arms = [...e.cases.map(([, v]) => v), e.default].flatMap((v) => pendingIn(v, fn));
       const scrutinee = heldAcross(read, arms, out, fn);
+      if (runsInAnArm(e, fn)) return chosenInto({ ...e, scrutinee }, out, fn);
       return scrutinee === e.scrutinee ? e : { ...e, scrutinee };
     }
     default:
