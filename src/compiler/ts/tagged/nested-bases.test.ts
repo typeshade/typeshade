@@ -440,3 +440,56 @@ function z(d: D): f32 { return d.q() + y(d); }`,
     expect(valuesAt(source)).toEqual([81, 81, 81]);
   });
 });
+
+describe('a constructor that calls super writes only the fields of its own struct (issue #3099, Rule 8.9)', () => {
+  const SHAPES = `class Shape {
+  constructor(public c: vec2f) {}
+  d(p: vec2f): f32 { return length(p - this.c); }
+}
+class Circle extends Shape {
+  constructor(c: vec2f, public r: f32) { super(c); }
+  override d(p: vec2f): f32 { return length(p - this.c) - this.r; }
+}
+function cover(s: Shape, p: vec2f): f32 { return 1.0 - s.d(p); }`;
+  const fieldsOf = (text: string, struct: string): string[] =>
+    [
+      ...new RegExp(`struct ${struct} \\{([^}]*)\\}`).exec(text)![1]!.matchAll(/(\w+)(?=[:;])/g),
+    ].map((m) => m[1]!);
+  const fieldsWritten = (text: string, struct: string): string[] => {
+    const locals = [
+      ...text.matchAll(
+        new RegExp(`\\b${struct} (\\w+) =|var (\\w+)\\s*(?::|=) ?${struct}\\b`, 'g'),
+      ),
+    ].map((m) => m[1] ?? m[2]!);
+    return locals.flatMap((name) =>
+      [...text.matchAll(new RegExp(`\\b${name}\\.(\\w+)`, 'g'))].map((m) => m[1]!),
+    );
+  };
+
+  it('in the WGSL and in the GLSL, where a derived object is handed to a base parameter', () => {
+    const { result } = bothTake(`"use typeshade";
+declare const u: uniform<vec4f>;
+${SHAPES}
+@fragment
+export function fs(p: builtin<"position">): vec4f {
+  return vec4f(cover(new Circle(u.xy, u.z), p.xy), cover(new Shape(u.zw), p.xy), 0.0, 1.0);
+}
+`);
+    for (const text of [result.wgsl!, result.glsl!.fragment!]) {
+      expect(fieldsOf(text, 'Circle')).toEqual(['c', 'r']);
+      expect(fieldsWritten(text, 'Circle').filter((f) => !['c', 'r'].includes(f))).toEqual([]);
+    }
+  });
+
+  it('and each call runs the method of the class of its object', () => {
+    const { result } = bothTake(`"use typeshade";
+${SHAPES}
+export function t(): f32 { return cover(new Circle(vec2f(3., 4.), 2.), vec2f(0., 0.)) * 10. + cover(new Shape(vec2f(6., 8.)), vec2f(0., 0.)); }
+@fragment export function fs(uv: location<0, vec2>): vec4 { return vec4(t(), 0., 0., 1.); }
+`);
+    for (const level of LEVELS) {
+      const { fns } = compileModule(optimizeAt(result.module, level), { precision: 'f32' });
+      expect((fns['t'] as () => number)()).toBe(-29);
+    }
+  });
+});
