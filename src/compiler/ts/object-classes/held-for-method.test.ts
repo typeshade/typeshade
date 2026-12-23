@@ -291,6 +291,19 @@ describe('the index of a cell beside the names of the author (issue #2902)', () 
   });
 });
 
+describe('a function that nothing calls (issue #2902)', () => {
+  it('declares the cells that it reads', () => {
+    const wgsl = gives(W, 'return 2.;', 2);
+    expect(wgsl).toContain('var<private> cells_struct_P: array<P, 1>;');
+    const made = gives(
+      `${P}type F = (a: f32) => f32;\nfunction sq(a: f32): f32 { return a * a; }\nfunction mk(q: P): F { return (a: f32) => { q.k += a; return q.k; }; }`,
+      'const h: array<F, 2> = [sq, sq];\nreturn h[0](2.);',
+      4,
+    );
+    expect(made).toContain('var<private> cells_struct_P: array<P, 1>;');
+  });
+});
+
 describe('a function value that calls a method of a literal (issue #2902)', () => {
   it('compiles where the literal is local, and leaves the next compile alone', () => {
     gives(

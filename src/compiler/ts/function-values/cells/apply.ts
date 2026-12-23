@@ -126,19 +126,16 @@ function cellBytes(type: ShaderType, structs: ReadonlyMap<string, StructDecl>): 
 
 function usedKinds(funcs: readonly FuncDecl[]): readonly CellKind[] {
   const used = new Set<string>();
-  for (const f of funcs)
-    for (const s of f.body)
-      mapStmtExpr(
-        s,
-        (e) => {
-          eachExpr(e, (x) => {
-            if (x.op === 'call' && x.fn.startsWith('cell_new_')) used.add(x.fn);
-          });
-          return e;
-        },
-        (b) => b,
-      );
-  return cellKinds().filter((k) => used.has(k.makeName) || k.sites.length > 0);
+  const read = (e: Expr): void =>
+    eachExpr(e, (x) => {
+      if (x.op === 'call') used.add(x.fn);
+      if (x.op === 'varref') used.add(x.name);
+    });
+  const walk = (s: Stmt): void => eachStmtExpr(s, read, walk);
+  for (const f of funcs) f.body.forEach(walk);
+  return cellKinds().filter(
+    (k) => used.has(k.makeName) || used.has(k.arrayName) || k.sites.length > 0,
+  );
 }
 
 export function applyCells(
