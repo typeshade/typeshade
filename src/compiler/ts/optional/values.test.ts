@@ -46,6 +46,18 @@ const PASSED: readonly (readonly [string, string])[] = [
     'const w = new W(); w.o = 2.; const cl = (): void => { w.o = undefined; }; cl(); return p(w.o);',
   ],
   [
+    'the left side of ??, of a field',
+    'const w = new W(); w.o = 2.; const cl = (): void => { w.o = undefined; }; cl(); return w.o ?? 5.;',
+  ],
+  [
+    'a test of a field',
+    'const w = new W(); w.o = 2.; const cl = (): void => { w.o = undefined; }; cl(); return w.o === undefined ? 5. : 6.;',
+  ],
+  [
+    'an optional chain, of a field',
+    'const w: { v: V | undefined } = { v: new V() }; w.v = new V(); const cl = (): void => { w.v = undefined; }; cl(); return w.v?.v ?? 5.;',
+  ],
+  [
     'an object',
     'let k: V | undefined = new V(); const cl = (): void => { k = undefined; }; cl(); return pv(k);',
   ],
