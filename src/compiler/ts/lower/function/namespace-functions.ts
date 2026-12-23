@@ -53,10 +53,3 @@ export function namespaceFunctionsOf(
   });
   return decls;
 }
-
-export function implementedNames(decls: readonly NamespaceFunction[]): ReadonlySet<string> {
-  const implemented = new Set<string>();
-  for (const { node, name, irName } of decls)
-    if (node.body && name !== undefined) implemented.add(irName ?? name);
-  return implemented;
-}

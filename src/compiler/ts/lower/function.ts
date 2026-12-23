@@ -177,7 +177,7 @@ import {
   sharedNameSentence,
   takenNames,
 } from './function/taken-names.js';
-import { signaturesOfOneFunction } from './function/body-less.js';
+import { withoutSignatures } from './function/body-less.js';
 import { arrayLengthParameters, typeArgumentsFor } from './function/type-arguments.js';
 import { settleLoops } from './settle-loops.js';
 import { InstanceSaid } from './function/instance-said.js';
@@ -214,9 +214,7 @@ export function lowerSourceFunctions(
     return true;
   };
   const shaderFns = collectHosts(decls, sourceFile, diagnostics, callees, symbols);
-  const signatures = signaturesOfOneFunction(shaderFns);
-  for (const { node: stmt, irName, prefix } of shaderFns) {
-    if (signatures.has(stmt)) continue;
+  for (const { node: stmt, irName, prefix } of withoutSignatures(shaderFns)) {
     const written = declaredFunctionName(stmt);
     if (isAsyncOrGenerator(stmt)) {
       refused.add(irName ?? written?.text ?? '');

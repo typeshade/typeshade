@@ -28,3 +28,10 @@ export function signaturesOfOneFunction(
   }
   return out;
 }
+
+export function withoutSignatures(
+  decls: readonly NamespaceFunction[],
+): readonly NamespaceFunction[] {
+  const signatures = signaturesOfOneFunction(decls);
+  return decls.filter(({ node }) => !signatures.has(node));
+}
