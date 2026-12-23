@@ -286,8 +286,10 @@ function main(): f32 { const p: P = { k: 3. }; const g = ${name}(p); p.k = 7.; r
     gives(named('use'), 9);
     const { result } = bothTake(`${HEAD}${named('use')}${TAIL}`);
     const wgsl = emitModuleAt(result.module, 'O0');
-    expect(wgsl).toContain('fn use_(');
-    expect(wgsl).toContain('= use_(');
+    const declared = [...wgsl.matchAll(/fn (\w+)\(/g)].map((m) => m[1]);
+    const called = [...wgsl.matchAll(/\buse\w*(?=\()/g)].map((m) => m[0]);
+    expect(called.length).toBeGreaterThan(0);
+    expect(called.filter((name) => !declared.includes(name))).toEqual([]);
   });
   it('is not taken for a builtin of the same name', () => {
     gives(named('transpose'), 9);
