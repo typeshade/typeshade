@@ -39,7 +39,7 @@ function moduleSpecifierOf(spec: ImportSpecifier | ExportSpecifier): Expression 
 
 function wholeName(id: Identifier): EntityName {
   let name: EntityName = id;
-  while (isQualifiedName(name.parent) && name.parent.left === name) name = name.parent;
+  while (isQualifiedName(name.parent)) name = name.parent;
   return name;
 }
 
@@ -55,9 +55,20 @@ export function sizeThatNames(id: Identifier): TypeNode | undefined {
 export const isArraySize = (id: Identifier): boolean =>
   isTypeReferenceNode(id.parent) && isLengthPosition(id.parent);
 
+function valueInSize(symbols: LinkSymbols, id: Identifier): Symbol | undefined {
+  const name = id.parent;
+  if (!isQualifiedName(name) || name.left === id) return symbols.valueAt(id);
+  const { left } = name as { readonly left: EntityName };
+  const written = valueInSize(symbols, isQualifiedName(left) ? (left.right as Identifier) : left);
+  const owner = written && symbols.resolveAlias(written);
+  return owner && symbols.memberNamed(owner, id.text);
+}
+
 export function symbolRead(symbols: LinkSymbols, id: Identifier): Symbol | undefined {
   if (isShorthandPropertyAssignment(id.parent)) return symbols.shorthandValueOf(id.parent);
-  return (isArraySize(id) ? symbols.valueAt(id) : undefined) ?? symbols.symbolAt(id);
+  return (
+    (sizeThatNames(id) === undefined ? undefined : valueInSize(symbols, id)) ?? symbols.symbolAt(id)
+  );
 }
 
 export function createArraySizes(symbols: LinkSymbols, units: Units): ArraySizes {

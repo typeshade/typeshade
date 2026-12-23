@@ -10,7 +10,10 @@ const FIFTH = TYPED / 5;
 const HIGH: u32 = 0x80000000;
 const SHIFTED = HIGH >> 29;
 namespace LIMITS { export const a = 9; export namespace Inner { export const c = 2; } }
-enum Lanes { one = 1, two, four = A, five }
+enum Lanes { one = 1, two, four = A, five, six = two * 3, seven = Lanes.six + 1 }
+const TWICE = Lanes.two * 2;
+const BIT: u32 = 2;
+const LEFT_TYPED = (1 << BIT) - 5 + 5;
 type Four = 4;
 type Queried = typeof A;
 `;
@@ -56,6 +59,9 @@ describe('a constant is the length of a written array type', () => {
     ['LIMITS.Inner.c', 2],
     ['Lanes.two', 2],
     ['Lanes.five', 5],
+    ['Lanes.seven', 7],
+    ['TWICE', 4],
+    ['LEFT_TYPED', 4],
     ['Four', 4],
     ['Queried', 4],
     ['typeof A', 4],
@@ -70,6 +76,12 @@ describe('a constant is the length of a written array type', () => {
   it('reads the constant in the constructor of an array', () => {
     const body = 'export function f(): f32 { const xs = array<f32, B>(1., 2., 3.); return xs[2]; }';
     expect(bothTake(inFile(body)).result.eval!('f')).toBe(3);
+  });
+
+  it('reads the member of an enum in the length of a class field with no written type', () => {
+    const body =
+      'class S { p = new Array(Lanes.two).fill(3.); }\nexport function f(): f32 { const s = new S(); return s.p[1] + f32(s.p.length); }';
+    expect(bothTake(inFile(body)).result.eval!('f')).toBe(5);
   });
 
   it('reads a constant of the body, and the nearest one', () => {
@@ -130,7 +142,7 @@ describe('a refused length says which step has no proof', () => {
       'N',
       '300000 * 300000 is 90000000000, which no integer type holds',
     ],
-    ['const N = 5 << 30;', 'N', '5 << 30 is 5368709120, which no integer type holds'],
+    ['const N = 5 << 30;', 'N', '5 << 30 is 5368709120, which i32 does not hold'],
     [
       'namespace Q { export const S: override<u32> = 8; }',
       'Q.S',
@@ -141,7 +153,7 @@ describe('a refused length says which step has no proof', () => {
     ['const N = -A;', 'N', UNREAD('-A')],
     ['enum E { n = 0 }', 'E.n', 'it is 0, and an array with no elements is not supported yet'],
     [
-      'enum E { a = 1, n = a | 2 }',
+      'enum E { a = 1, n = Math.max(a, 2) }',
       'E.n',
       'the value of this enum member is not supported yet in a written array type',
     ],

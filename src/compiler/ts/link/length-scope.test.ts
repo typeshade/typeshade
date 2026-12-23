@@ -10,12 +10,13 @@ export type Four = 4;
 export type Both = 4;
 export const Both = 5;
 export type Row = array<f32, N>;
+export enum P { A = 2, B = A + 1 }
 export function k(): f32 { return 0.; }
 export function h(): f32 { const H = 2; const xs: array<f32, H> = [1., 2.]; return xs[1]; }
 export function top(): f32 { return f32(H); }
 `,
   '/w/star.shade.ts': `${D}export * from "./lib.shade";\n`,
-  '/w/plain.ts': 'export const N = 5;\n',
+  '/w/plain.ts': 'export const N = 5;\nexport const T = true;\n',
 };
 const OPTIONS = {
   fileName: '/w/main.shade.ts',
@@ -90,6 +91,54 @@ describe('a length reads the value that its own place sees', () => {
     expect(result.wgsl).toContain(`array<vec4<f32>, ${value}>`);
   });
 
+  const FIVE = '[1., 2., 3., 4., 5.]';
+  it.each([
+    [
+      'a constant of a namespace, beside an import of its name',
+      'import { N } from "./lib.shade";',
+      'namespace Q { export const N = 2; }\nexport function f(): f32 { const xs: array<f32, Q.N> = [1., 2.]; return f32(xs.length) + f32(N); }',
+      7,
+    ],
+    [
+      'a constant of a namespace, beside a private name of the imported file',
+      'import { top } from "./lib.shade";',
+      'namespace Q { export const H = 2; }\nexport function f(): f32 { const xs: array<f32, Q.H> = [1., 2.]; return f32(xs.length) + top(); }',
+      5,
+    ],
+    [
+      'a constant of a namespace, beside an import that the program renames',
+      'import { N as Z } from "./lib.shade";',
+      'namespace Q { export const N = 2; }\nexport function f(): f32 { const xs: array<f32, Q.N> = [1., 2.]; return f32(xs.length) + f32(Z); }',
+      7,
+    ],
+    [
+      'a return type, which does not see the constants of its body',
+      'import { N } from "./lib.shade";',
+      `function g(): array<f32, N> { const N = 2.; return [N, 2., 3., 4., 5.]; }\nexport function f(): f32 { return f32(g().length); }`,
+      5,
+    ],
+    [
+      'a return type through an imported file, beside a constant of its body',
+      'import * as l from "./lib.shade";',
+      'function g(): array<f32, l.N> { const l = 2.; return [l, 2., 3., 4., 5.]; }\nexport function f(): f32 { return f32(g().length); }',
+      5,
+    ],
+    [
+      'a type parameter of the name of the constant',
+      'import * as l from "./lib.shade";',
+      `function g<N>(a: N): N { const xs: array<f32, l.N> = ${FIVE}; const b: N = a; return b; }\nexport function f(): f32 { return g<f32>(4.); }`,
+      4,
+    ],
+    [
+      'a member of an enum, beside a constant of the name that it reads',
+      'import { P } from "./lib.shade";',
+      'const A = 10;\nexport function f(): f32 { const xs: array<f32, P.B> = [1., 2., 3.]; return f32(P.B) + f32(A) + f32(xs.length); }',
+      16,
+    ],
+  ])('%s', (_name, line, body, value) => {
+    expect(bothTake(`${D}${line}\n${body}\n`, OPTIONS).result.eval!('f')).toBe(value);
+  });
+
   it('a namespace that hides an imported file', () => {
     const { result } = bothTake(
       `${D}import * as l from "./lib.shade";
@@ -108,6 +157,16 @@ export function f(): f32 { return Q.g() + l.k(); }\n`,
       'a parameter',
       'import { N } from "./lib.shade";\nfunction g(N: i32, xs: array<f32, N>): f32 { return xs[0]; }',
       'it is a parameter',
+    ],
+    [
+      'a parameter that hides an imported file',
+      'import * as l from "./lib.shade";\nfunction g(l: f32, xs: array<f32, l.N>): f32 { return xs[0] + l; }',
+      'it names no value here',
+    ],
+    [
+      'a boolean of a plain file',
+      'import { T } from "./plain";\ndeclare const u: storage<array<vec4f, T>>;\nfunction g(): f32 { return u[0].x; }',
+      'it is a bool',
     ],
     [
       'a type and a constant',

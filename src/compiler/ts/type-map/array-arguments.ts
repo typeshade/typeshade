@@ -1,4 +1,6 @@
+import { SyntaxKind } from 'typescript/ast';
 import type { Node, SourceFile, TypeNode } from 'typescript/ast';
+import { isLiteralTypeNode } from 'typescript/ast/is';
 import { arrayT, type ShaderType } from '../../../core/ir/types.js';
 import { lengthNameOf } from '../array-limits/length-name.js';
 import { namedLength } from '../array-limits/named-length.js';
@@ -53,6 +55,9 @@ export function arrayOfArguments(
     return elem && { kind: 'array', elem, size: size.default, sizeOverride: length.name };
   }
   const written = writtenLength(nNode);
+  const bool = nNode && isLiteralTypeNode(nNode) ? nNode.literal.kind : undefined;
+  if (nNode && (bool === SyntaxKind.TrueKeyword || bool === SyntaxKind.FalseKeyword))
+    return refuse(nNode, `"${writtenText(nNode)}" is not the length of an array: it is a bool.`);
   if (nNode !== undefined && written !== undefined) recordLengthName(nNode, written);
   const n = length?.kind === 'length' ? length.value : written;
   if (refuseArrayLength(n, elem, nNode, site, sourceFile, diagnostics)) return undefined;

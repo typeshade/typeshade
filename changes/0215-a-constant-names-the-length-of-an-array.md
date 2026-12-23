@@ -272,6 +272,12 @@ An agent (Opus) that did not write the code reviewed the commit `ce5b64741` and 
 looked a length up at the top of the file and not at its place, and it refused a local constant. Eight others are fixed. Two stay as they are: `typeof N`
 of a constant of a plain TypeScript file is refused (`TS8072`), and an author can write the conditional type that the editor uses, which gives the same value.
 
+A second agent (Opus) reviewed the commit `e93e7605e` and reported eight defects. All eight are fixed. The two worst were in programs that hold a name twice: an enum member
+that reads an earlier member took a constant of that name, which gave a wrong length, and `LIMITS.COUNT` was refused where an imported file also holds a `COUNT`.
+A `<<` whose value `i32` does not hold is now refused as a length. A return type does not see the constants of its body, and there the editor shows the number and does not
+resolve the name. Two gaps stay open. The editor does not offer `SIZE` while its name is not yet complete. In one file, the value `E.B` of
+`const A = 10; enum E { A = 2, B = A + 1 }` is 11 in an expression, as before this change, where TypeScript and the length give 3.
+
 ## What it owes downstream
 
 - `typeshade.github.io`: the pages on arrays, and a record in `compiler-changes.md`. Pending; not searched.

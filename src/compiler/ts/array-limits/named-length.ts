@@ -1,5 +1,6 @@
 import type { EntityName, Node, SourceFile, TypeNode, VariableDeclaration } from 'typescript/ast';
 import {
+  isEnumMember,
   isIdentifier,
   isNumericLiteral,
   isParameterDeclaration,
@@ -11,11 +12,10 @@ import {
   isConstant,
   isOverride,
 } from '../lower/array-constructor/constant-named.js';
-import { held } from '../lower/array-constructor/field-length.js';
+import { held, memberValue } from '../lower/array-constructor/field-length.js';
 import { unparenthesized } from '../lower/array-constructor/form.js';
 import { aliasTargetsOf } from '../type-map/alias-targets.js';
 import { writtenText } from '../written-context.js';
-import { enumLength } from './enum-length.js';
 import { constantFault } from './length-fault.js';
 import { lengthNameOf, type LengthName } from './length-name.js';
 import { writtenLength } from './written-length.js';
@@ -122,11 +122,12 @@ export function namedLength(
       `it is a ${isVariableDeclaration(value) ? 'variable' : 'parameter'}, so it can have more ` +
         'than one value. A length is a number or a const',
     );
-  const member = enumLength(name);
-  if (member !== undefined)
-    return member.value === undefined
+  if (value !== undefined && isEnumMember(value)) {
+    const held = memberValue(value)?.value;
+    return held === undefined
       ? refused(name, 'the value of this enum member is not supported yet in a written array type')
-      : lengthOfValue(name, member.value, false);
+      : lengthOfValue(name, held, false);
+  }
   return refused(
     name,
     value === undefined

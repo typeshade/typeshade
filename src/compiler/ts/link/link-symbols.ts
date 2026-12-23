@@ -9,6 +9,7 @@ import { isExportDeclaration, isImportDeclaration } from 'typescript/ast/is';
 import { escapeLeadingUnderscores } from 'typescript/ast/utils';
 import { SymbolFlags } from 'typescript/sync';
 import type { Symbol } from 'typescript/sync';
+import { declarationOf } from '../lower/closures.js';
 import { identifiersIn } from './identifiers.js';
 import type { LinkProject } from './link-project.js';
 import type { ProgramFile } from './types.js';
@@ -23,6 +24,7 @@ export interface LinkSymbols {
   resolveAlias(symbol: Symbol): Symbol | undefined;
   isModule(symbol: Symbol): boolean;
   declarationsOf(symbol: Symbol): readonly Node[];
+  memberNamed(owner: Symbol, name: string): Symbol | undefined;
   valueAt(name: Identifier): Symbol | undefined;
 }
 
@@ -60,15 +62,29 @@ export function createLinkSymbols(link: LinkProject): LinkSymbols {
     return found;
   };
 
+  const symbolAt = (node: Node): Symbol | undefined => {
+    if (!known.has(node)) known.set(node, checker.getSymbolAtLocation(node));
+    return known.get(node);
+  };
+  const exportsOf = (module: Symbol) => checker.getExportsOfModule(module);
+  const exportNamed = (module: Symbol, name: string) =>
+    module.getExports().get(escapeLeadingUnderscores(name));
+  const valueSeenFrom = (name: Identifier): Symbol | undefined => {
+    const own = (declarationOf(name) as { readonly name?: Node } | undefined)?.name;
+    const meaning = SymbolFlags.Value | SymbolFlags.Alias;
+    return own === undefined
+      ? checker.resolveName(name.text, meaning, name.getSourceFile(), true)
+      : symbolAt(own);
+  };
+
   return {
-    symbolAt(node) {
-      if (!known.has(node)) known.set(node, checker.getSymbolAtLocation(node));
-      return known.get(node);
-    },
+    symbolAt,
     shorthandValueOf: (node) => checker.getShorthandAssignmentValueSymbol(node),
     exportTargetOf: (specifier) => checker.getExportSpecifierLocalTargetSymbol(specifier),
-    exportsOf: (module) => checker.getExportsOfModule(module),
-    exportNamed: (module, name) => module.getExports().get(escapeLeadingUnderscores(name)),
+    exportsOf,
+    exportNamed,
+    memberNamed: (owner, name) =>
+      exportNamed(owner, name) ?? exportsOf(owner).find((e) => e.name === name),
     immediateAliasOf: (symbol) => checker.getImmediateAliasedSymbol(symbol),
     resolveAlias(symbol) {
       if ((symbol.flags & SymbolFlags.Alias) === 0) return symbol;
@@ -80,10 +96,7 @@ export function createLinkSymbols(link: LinkProject): LinkSymbols {
       symbol.declarations.some((handle) => handle.kind === SyntaxKind.SourceFile),
     declarationsOf,
     valueAt(name) {
-      if (!values.has(name)) {
-        const meaning = SymbolFlags.Value | SymbolFlags.Alias;
-        values.set(name, checker.resolveName(name.text, meaning, name, true));
-      }
+      if (!values.has(name)) values.set(name, valueSeenFrom(name));
       return values.get(name);
     },
   };

@@ -134,6 +134,15 @@ describe('the name of a length is a use of its declaration', () => {
     expect(help.parameters[0]!.label).toBe('a: array<f32, N>');
   });
 
+  it('does not take the constant of a body for the name in the return type', () => {
+    const source = `${D}const N = 2;\nfunction g(): array<f32, N> { const N = 7.; return [N, 1.]; }\nexport function f(): f32 { return g()[0]; }\n`;
+    const service = serviceOver({ [MAIN]: source });
+    expect(service.getDiagnostics(MAIN)).toEqual([]);
+    const body = service.positionAt(MAIN, source.indexOf('N = 7.'));
+    const renamed = service.rename(MAIN, body, 'M');
+    expect(JSON.stringify(renamed).match(/newText/g)).toHaveLength(2);
+  });
+
   it('leaves the name of a type and of a type parameter as it is written', () => {
     const source = `${D}type Four = 4;\n${uses('4').replace('array<f32, 4>', 'array<f32, Four>')}`;
     const service = serviceOver({ [MAIN]: source });

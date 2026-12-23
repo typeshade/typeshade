@@ -80,7 +80,7 @@ export function declaringNode(decl: VariableDeclaration, name: string): Node {
   return hit ?? decl;
 }
 
-function declaredIn(statements: readonly Statement[], name: string): Node | undefined {
+export function declaredIn(statements: readonly Statement[], name: string): Node | undefined {
   for (const st of statements) {
     if (isVariableStatement(st)) {
       for (const d of st.declarationList.declarations) {

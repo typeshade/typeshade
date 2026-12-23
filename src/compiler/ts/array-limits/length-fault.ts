@@ -4,7 +4,7 @@ import { isBinaryExpression, isNumericLiteral } from 'typescript/ast/is';
 import type { Integer } from '../abstract-const/number-of.js';
 import { writtenTypeText } from '../abstract-const/written-syntax.js';
 import { constantNamed } from '../lower/array-constructor/constant-named.js';
-import { evaluated, stepped } from '../lower/array-constructor/field-length.js';
+import { evaluated, holderOfStep, stepped } from '../lower/array-constructor/field-length.js';
 import { unparenthesized } from '../lower/array-constructor/form.js';
 import { writtenText } from '../written-context.js';
 
@@ -16,7 +16,7 @@ const unread = (node: Node): string =>
 function stepFault(step: BinaryExpression, a: Integer, b: Integer): string {
   const value = stepped(step.operatorToken.kind, a, b);
   if (value === undefined) return unread(step);
-  const type = a.type ?? b.type;
+  const type = holderOfStep(step.operatorToken.kind, a, b);
   const shown = `${a.value} ${step.operatorToken.getText()} ${b.value}`;
   if (!Number.isFinite(value)) return `${shown} has no value`;
   if (type === undefined && !Number.isInteger(value)) return `${shown} is ${value}, ${WHOLE}`;

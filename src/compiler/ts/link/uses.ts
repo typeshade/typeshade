@@ -129,8 +129,7 @@ export function collectUses(inputs: UseInputs): UseTable {
           const top =
             member &&
             (topOf(symbols.symbolAt(member)) ??
-              (sizeThatNames(id) &&
-                topOf(symbols.exportsOf(symbol).find((e) => e.name === member.text))));
+              (sizeThatNames(id) && topOf(symbols.memberNamed(symbol, member.text))));
           if (member === undefined || top === undefined) {
             diagnostics.push(
               diagnosticInFile(
