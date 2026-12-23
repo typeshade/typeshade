@@ -6,7 +6,7 @@ import { compileModuleJs } from '../../../../core/cpu-codegen.js';
 import { emitModuleLowered, type EmitPlugin } from '../../../../core/emit.js';
 import type { ModuleDecl } from '../../../../core/ir/index.js';
 import { compileModule } from '../../../../core/oracle.js';
-import { bothTake } from '../../../../testing/both-halves.js';
+import { bothHalves, bothTake } from '../../../../testing/both-halves.js';
 
 const HEAD = `"use typeshade";
 interface R { a: f32; b: f32 }
@@ -48,21 +48,50 @@ const ORDERS: readonly (readonly [string, string, number])[] = [
   ],
 ];
 
+const FRAGMENT = `@fragment export function fs(): vec4 { return vec4(t(), 0., 0., 1.); }
+`;
+
+function givesEverywhere(module: ModuleDecl, want: number): void {
+  const value = (m: ModuleDecl, make = compileModule): unknown =>
+    (make(m).fns['fs']!() as number[])[0];
+  expect(value(module)).toBe(want);
+  expect(value(module, compileModuleJs as typeof compileModule)).toBe(want);
+  for (const level of ['O0', 'O1', 'O2'] as const)
+    expect(value(emitModuleLowered(module, wgslBackend, undefined, level).lowered)).toBe(want);
+  let glsl: ModuleDecl | undefined;
+  const capture: EmitPlugin = { name: 'capture', transformIR: (m) => (glsl = m) };
+  emitGlslModule(module, 'fragment', { plugins: [capture] });
+  expect(value(glsl!)).toBe(want);
+}
+
 describe('the fields of an object literal run in the written order (Rule 7.9, issue 2936)', () => {
   for (const [label, body, want] of ORDERS)
     it(`${label}: the oracle, the generated CPU code, WGSL and GLSL`, () => {
-      const { module } = bothTake(`${HEAD}function t(): f32 { n = 1; ${body} }
-@fragment export function fs(): vec4 { return vec4(t(), 0., 0., 1.); }
-`).result;
-      const value = (m: ModuleDecl, make = compileModule): unknown =>
-        (make(m).fns['fs']!() as number[])[0];
-      expect(value(module)).toBe(want);
-      expect(value(module, compileModuleJs as typeof compileModule)).toBe(want);
-      for (const level of ['O0', 'O1', 'O2'] as const)
-        expect(value(emitModuleLowered(module, wgslBackend, undefined, level).lowered)).toBe(want);
-      let glsl: ModuleDecl | undefined;
-      const capture: EmitPlugin = { name: 'capture', transformIR: (m) => (glsl = m) };
-      emitGlslModule(module, 'fragment', { plugins: [capture] });
-      expect(value(glsl!)).toBe(want);
+      const source = `${HEAD}function t(): f32 { n = 1; ${body} }\n${FRAGMENT}`;
+      givesEverywhere(bothTake(source).result.module, want);
+    });
+});
+
+const OVERWRITTEN: readonly (readonly [string, string, string, number])[] = [
+  ['a spread, natural order', '{ a: e() ?? 1, ...q, b: 5, c: n }', '2783', 11053],
+  ['a spread, two moved calls', '{ b: e() ?? 1, a: f2() ?? 1, ...q, c: n }', '2783', 33113],
+  ['a spread, a plain call', '{ a: g(), ...q, b: n, c: 0 }', '2783', 23],
+  ['a name written twice', '{ a: 1, b: e() ?? 1, c: f2() ?? 1, c: n }', '1117', 33111],
+];
+
+describe('a value that a later field replaces still runs in its place (Rule 7.9)', () => {
+  for (const [label, literal, code, want] of OVERWRITTEN)
+    it(`${label}: the editor names it, and each target runs it`, () => {
+      const source = `${HEAD}interface S { a: f32 }
+interface T { a: f32; b: f32; c: f32 }
+function f2(): f32 | undefined { n *= 3; return n; }
+function t(): f32 { n = 1; const q: S = { a: 3 };
+  const r: T = ${literal};
+  return r.a + r.b * 10 + r.c * 1000; }
+${FRAGMENT}`;
+      const { result, compiler, editor } = bothHalves(source);
+      expect(compiler).toEqual([]);
+      expect(editor.map((d) => /^typescript (\d+):/.exec(d)?.[1])).toEqual([code]);
+      givesEverywhere(result.module, want);
     });
 });

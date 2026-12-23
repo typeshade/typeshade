@@ -15,15 +15,26 @@ export function afterOperands(result: Expr, operands: readonly Expr[], scope: Lo
   return runningFirst(replace(result), [...temps.values()]);
 }
 
+export type Written = number | Expr;
+
+function inDeclaredOrder(order: readonly Written[]): boolean {
+  let last = -1;
+  for (const k of order) {
+    if (typeof k !== 'number' || k < last) return false;
+    last = k;
+  }
+  return true;
+}
+
 export function constructInOrder(
   made: Extract<Expr, { op: 'construct' }>,
-  order: readonly number[],
+  order: readonly Written[],
   scope: LoweringScope,
 ): Expr {
-  if (!scope.canHoist() || order.every((k, i) => i === 0 || order[i - 1]! < k)) return made;
+  if (!scope.canHoist() || inDeclaredOrder(order)) return made;
   return afterOperands(
     made,
-    order.map((k) => made.args[k]!),
+    order.map((k) => (typeof k === 'number' ? made.args[k]! : k)),
     scope,
   );
 }
