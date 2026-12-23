@@ -127,8 +127,8 @@ const sameReport = (a: CheckDiagnostic, b: CheckDiagnostic): boolean =>
  * service does not compute. In document order.
  *
  * For a tool that keeps one service and its documents open across requests, so that an import
- * resolves against the documents it holds: an editor host, or the MCP server in
- * typeshade/vscode-typeshade. `checkDocuments` is this over a service of its own.
+ * resolves against the documents it holds: an editor host, or the MCP server of this
+ * repository. `checkDocuments` is this over a service of its own.
  *
  * Exported from `typeshade/language-service`.
  */
