@@ -17,6 +17,7 @@ import type { LoweringScope } from '../context.js';
 import { isReadonlyMember } from '../class-names/member-modifiers.js';
 import { forgetFunctionValueMembers } from '../function-values/state.js';
 import { memberFunctionOf } from '../lower/class-access/checks.js';
+import { heritageTarget } from '../syntax/heritage-target.js';
 import { functionTypeOf } from '../lower/function-types.js';
 import { fileRunTable, nodeRunSet } from '../source-file/run-state.js';
 import { fieldOf, isFieldFunction } from './field-function.js';
@@ -42,7 +43,8 @@ function canStore(field: PropertyDeclaration): boolean {
 
 function baseNameOf(cls: ClassLikeDeclaration): string | undefined {
   const base = cls.heritageClauses?.find((c) => c.token === SyntaxKind.ExtendsKeyword)?.types[0];
-  return base !== undefined && isIdentifier(base.expression) ? base.expression.text : undefined;
+  const target = base === undefined ? undefined : heritageTarget(base);
+  return target !== undefined && isIdentifier(target) ? target.text : undefined;
 }
 
 function classesOf(at: Node): ClassLikeDeclaration[] {
