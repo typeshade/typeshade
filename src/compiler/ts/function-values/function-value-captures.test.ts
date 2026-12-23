@@ -1,6 +1,6 @@
 // Verifies: Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
 import { describe, expect, it } from 'bun:test';
-import { bothRefuse, bothTake } from '../../../testing/both-halves.js';
+import { bothTake } from '../../../testing/both-halves.js';
 import { compileModule } from '../../../core/oracle.js';
 import { compileModuleJs } from '../../../core/cpu-codegen.js';
 
@@ -87,17 +87,16 @@ function plain(a: f32, b: f32): f32 { return a * b; }
   });
 });
 
-describe('a capture a function value cannot hold yet is refused (proposal 0162, D5)', () => {
-  it('refuses a function that reads an object parameter, which a value would hold by reference', () => {
-    const { compiler } = bothRefuse(
+describe('a capture of an object (proposal 0162, D5)', () => {
+  it('holds an object parameter that no write follows', () => {
+    const { result } = bothTake(
       `"use typeshade";
 interface P { x: f32 }
 function w(p: P): (a: f32) => f32 { const f = (a: f32): f32 => a * p.x; return f; }
 @fragment export function fs(): vec4 { const p: P = { x: 2. }; return vec4(w(p)(2.), 0., 0., 1.); }
 `,
-      'TS8099',
-      '"f" is a function value, and it reads "p", an object that a function value would hold by reference: that is not supported yet (change 0162, deviation D5: the cell of a by-reference capture). Pass "p" as an argument, or call "f" where its value is needed.',
     );
-    expect(compiler.length).toBe(1);
+    for (const run of [compileModule, compileModuleJs])
+      expect(run(result.module).fns.fs!()).toEqual([4, 0, 0, 1]);
   });
 });

@@ -115,7 +115,7 @@ describe.runIf(gitReady)('git check-ignore', () => {
   }
 
   function inScratch(body: (root: string) => void): void {
-    const root = mkdtempSync(join(tmpdir(), 'tshc-glob-git-'));
+    const root = mkdtempSync(join(tmpdir(), 'typeshade-glob-git-'));
     try {
       body(root);
     } finally {

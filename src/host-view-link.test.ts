@@ -54,7 +54,7 @@ function project(target: string, text: string | undefined): Project {
   return { dir, view: join(dir, VIEW), target: full };
 }
 
-const tshc = (dir: string, ...args: string[]) =>
+const command = (dir: string, ...args: string[]) =>
   spawnSync('bun', [BIN, ...args], { cwd: dir, encoding: 'utf8' });
 
 const refusal = (view: string): string =>
@@ -74,11 +74,11 @@ describe.runIf(linksAreAllowed)('a symbolic link at the path of a host view', ()
     else expect(readFileSync(p.target, 'utf8')).toBe(text);
   };
 
-  it.each(cases)('tshc sync writes nothing through a link to %s', (_, target, text) => {
+  it.each(cases)('typeshade sync writes nothing through a link to %s', (_, target, text) => {
     const p = project(target, text);
     for (const args of [['sync'], ['sync', '--check']]) {
-      const r = tshc(p.dir, ...args);
-      expect(r.stderr).toBe(`tshc: ${refusal(VIEW)}\n`);
+      const r = command(p.dir, ...args);
+      expect(r.stderr).toBe(`typeshade: ${refusal(VIEW)}\n`);
       expect(r.stdout).toBe('');
       expect(r.status).toBe(1);
       holds(p, target, text);
@@ -94,11 +94,11 @@ describe.runIf(linksAreAllowed)('a symbolic link at the path of a host view', ()
     holds(p, target, text);
   });
 
-  it('both writers name a link to itself, and tshc sync writes the views of the other modules', async () => {
+  it('both writers name a link to itself, and typeshade sync writes the views of the other modules', async () => {
     const p = project(VIEW, undefined);
     writeFileSync(join(p.dir, 'b.shade.ts'), MODULE);
-    const r = tshc(p.dir, 'sync');
-    expect(r.stderr).toBe(`tshc: ${refusal(VIEW)}\n`);
+    const r = command(p.dir, 'sync');
+    expect(r.stderr).toBe(`typeshade: ${refusal(VIEW)}\n`);
     expect(r.stdout).toBe('wrote b.shade.typeshade.ts\n');
     expect(r.status).toBe(1);
     await expect(typeshade().transform(MODULE, join(p.dir, 'a.shade.ts'))).rejects.toThrow(
@@ -111,17 +111,17 @@ describe.runIf(linksAreAllowed)('a symbolic link at the path of a host view', ()
     'both writers read a linked view only from a file',
     async () => {
       const p = project('/dev/zero', undefined);
-      expect(tshc(p.dir, 'sync').stderr).toBe(`tshc: ${refusal(VIEW)}\n`);
+      expect(command(p.dir, 'sync').stderr).toBe(`typeshade: ${refusal(VIEW)}\n`);
       await expect(typeshade().transform(MODULE, join(p.dir, 'a.shade.ts'))).rejects.toThrow(
         refusal(p.view),
       );
     },
   );
 
-  it('tshc sync writes the views of the other modules', () => {
+  it('typeshade sync writes the views of the other modules', () => {
     const p = project('../outside.txt', TEXT);
     writeFileSync(join(p.dir, 'b.shade.ts'), MODULE);
-    const r = tshc(p.dir, 'sync');
+    const r = command(p.dir, 'sync');
     expect(r.stdout).toBe('wrote b.shade.typeshade.ts\n');
     expect(r.status).toBe(1);
     holds(p, '../outside.txt', TEXT);
@@ -131,7 +131,7 @@ describe.runIf(linksAreAllowed)('a symbolic link at the path of a host view', ()
     const p = project('src/view.ts', '');
     rmSync(p.view);
     writeFileSync(p.view, 'stale\n');
-    expect(tshc(p.dir, 'sync').status).toBe(0);
+    expect(command(p.dir, 'sync').status).toBe(0);
     const current = readFileSync(p.view, 'utf8');
     expect(current).toContain('export declare function f(');
     writeFileSync(p.view, 'stale\n');
@@ -141,7 +141,7 @@ describe.runIf(linksAreAllowed)('a symbolic link at the path of a host view', ()
     writeFileSync(p.target, current);
     rmSync(p.view);
     symlinkSync('src/view.ts', p.view, 'file');
-    expect(tshc(p.dir, 'sync').stdout).toBe('0 host views written, 1 up to date.\n');
+    expect(command(p.dir, 'sync').stdout).toBe('0 host views written, 1 up to date.\n');
     await typeshade().transform(MODULE, join(p.dir, 'a.shade.ts'));
     holds(p, 'src/view.ts', current);
   });

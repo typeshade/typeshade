@@ -24,7 +24,7 @@ describe('getSignatureHelp for a stage call', () => {
     bothRefuse(
       STAGE_CALL,
       'TS8028',
-      'a stage is an attribute on the function declaration: write "@vertex export function vs(…)", or run "tshc migrate" (change 0130)',
+      'a stage is an attribute on the function declaration: write "@vertex export function vs(…)", or run "typeshade migrate" (change 0130)',
     );
     expect(helpAt(STAGE_CALL, 'function vs', 0)).toBeUndefined();
     expect(helpAt(STAGE_CALL, 'vertex(', 'vertex('.length)).toBeUndefined();

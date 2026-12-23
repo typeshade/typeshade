@@ -31,7 +31,10 @@ const work = mkdtempSync(join(root, 'shader smoke '));
 try {
   const shader = join(work, 'square.shade.ts');
   writeFileSync(shader, source);
-  const cli = join(packageRoot, pkg.bin.tshc);
+  const cliRoot = join(root, 'node_modules', '@typeshade', 'cli');
+  const cliPackage = JSON.parse(readFileSync(join(cliRoot, 'package.json'), 'utf8'));
+  assert.equal(cliPackage.version, pkg.version);
+  const cli = join(cliRoot, cliPackage.bin.typeshade);
   const check = (file) => {
     const run = spawnSync(process.execPath, [cli, 'check', file], { cwd: work, encoding: 'utf8' });
     if (run.error) throw run.error;
