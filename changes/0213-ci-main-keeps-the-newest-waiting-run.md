@@ -19,7 +19,7 @@ downstream: []
 
 | Field                         | Record                                                                                                                                               |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Change proposal `0213`, `status: accepted`. `0212` is taken by pull request #3035.                                                                   |
+| Identity and status           | Change proposal `0213`, `status: accepted`. `0212` is the proposal of pull request #3031.                                                            |
 | Date and attribution          | Written 2026-12-23, UTC, by a coding agent for the orchestrating session.                                                                            |
 | Applicability / Effectivity   | Rule 13.4, `ci.yml`, `package-smoke.yml`, `downstream.yml` and the texts that restate the old behaviour. No `src/` code of the compiler. No release. |
 | Review baseline               | `origin/main` at `f3541ed4`.                                                                                                                         |
