@@ -1,14 +1,12 @@
 import type { Expr, Stmt } from '../../../core/ir/nodes.js';
-import type { ShaderType } from '../../../core/ir/types.js';
 import { EFFECTFUL_INTRINSICS } from '../../../core/passes/effects.js';
 import { eachExpr } from '../../../core/ir/visit.js';
+import { RevertibleNames } from './revertible-names.js';
 import { asOneUnit, heldForOrder, movedInto, movedTempOf } from '../sequence/moved.js';
 
-export abstract class MovedStatements {
+export abstract class MovedStatements extends RevertibleNames {
   private hoistable = false;
   private readonly hoisted: Stmt[] = [];
-
-  abstract defineTemp(prefix: string, type: ShaderType, mutable?: boolean): string;
 
   keepingIf<R>(lower: () => R, keeps: (value: R) => boolean): R {
     const mark = this.hoistMark();
