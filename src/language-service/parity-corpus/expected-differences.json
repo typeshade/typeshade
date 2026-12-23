@@ -4563,6 +4563,270 @@
     "cause": "textureDimensions of texture_depth_multisampled_2d has a declaration of its own (#2448), so the completion item of textureDimensions counts one more overload than on 5.6.3."
   },
   {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "signatureHelp",
+    "at": "441:11 s",
+    "cause": "atan with two arguments is not one of the listed forms. The active signature showed the first form, atan(x: vec2): vec2, and now shows the line of the hover (change 0201)."
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "signatureHelp",
+    "at": "441:13 y",
+    "cause": "atan with two arguments is not one of the listed forms. The active signature showed the first form, atan(x: vec2): vec2, and now shows the line of the hover (change 0201)."
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "signatureHelp",
+    "at": "441:16 length",
+    "cause": "atan with two arguments is not one of the listed forms. The active signature showed the first form, atan(x: vec2): vec2, and now shows the line of the hover (change 0201)."
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "signatureHelp",
+    "at": "655:27 p",
+    "cause": "atan with two arguments is not one of the listed forms. The active signature showed the first form, atan(x: vec2): vec2, and now shows the line of the hover (change 0201)."
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "signatureHelp",
+    "at": "655:29 x",
+    "cause": "atan with two arguments is not one of the listed forms. The active signature showed the first form, atan(x: vec2): vec2, and now shows the line of the hover (change 0201)."
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "signatureHelp",
+    "at": "655:32 p",
+    "cause": "atan with two arguments is not one of the listed forms. The active signature showed the first form, atan(x: vec2): vec2, and now shows the line of the hover (change 0201)."
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "signatureHelp",
+    "at": "655:34 z",
+    "cause": "atan with two arguments is not one of the listed forms. The active signature showed the first form, atan(x: vec2): vec2, and now shows the line of the hover (change 0201)."
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "signatureHelp",
+    "at": "1066:21 normal",
+    "cause": "atan with two arguments is not one of the listed forms. The active signature showed the first form, atan(x: vec2): vec2, and now shows the line of the hover (change 0201)."
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "signatureHelp",
+    "at": "1066:28 x",
+    "cause": "atan with two arguments is not one of the listed forms. The active signature showed the first form, atan(x: vec2): vec2, and now shows the line of the hover (change 0201)."
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "signatureHelp",
+    "at": "1066:31 normal",
+    "cause": "atan with two arguments is not one of the listed forms. The active signature showed the first form, atan(x: vec2): vec2, and now shows the line of the hover (change 0201)."
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "signatureHelp",
+    "at": "1066:38 z",
+    "cause": "atan with two arguments is not one of the listed forms. The active signature showed the first form, atan(x: vec2): vec2, and now shows the line of the hover (change 0201)."
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "signatureHelp",
+    "at": "1142:19 center",
+    "cause": "atan with two arguments is not one of the listed forms. The active signature showed the first form, atan(x: vec2): vec2, and now shows the line of the hover (change 0201)."
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "signatureHelp",
+    "at": "1142:26 x",
+    "cause": "atan with two arguments is not one of the listed forms. The active signature showed the first form, atan(x: vec2): vec2, and now shows the line of the hover (change 0201)."
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "signatureHelp",
+    "at": "1142:29 center",
+    "cause": "atan with two arguments is not one of the listed forms. The active signature showed the first form, atan(x: vec2): vec2, and now shows the line of the hover (change 0201)."
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "signatureHelp",
+    "at": "1142:36 z",
+    "cause": "atan with two arguments is not one of the listed forms. The active signature showed the first form, atan(x: vec2): vec2, and now shows the line of the hover (change 0201)."
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "signatureHelp",
+    "at": "1380:17 q",
+    "cause": "atan with two arguments is not one of the listed forms. The active signature showed the first form, atan(x: vec2): vec2, and now shows the line of the hover (change 0201)."
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "signatureHelp",
+    "at": "1380:19 y",
+    "cause": "atan with two arguments is not one of the listed forms. The active signature showed the first form, atan(x: vec2): vec2, and now shows the line of the hover (change 0201)."
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "signatureHelp",
+    "at": "1380:22 q",
+    "cause": "atan with two arguments is not one of the listed forms. The active signature showed the first form, atan(x: vec2): vec2, and now shows the line of the hover (change 0201)."
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "signatureHelp",
+    "at": "1380:24 x",
+    "cause": "atan with two arguments is not one of the listed forms. The active signature showed the first form, atan(x: vec2): vec2, and now shows the line of the hover (change 0201)."
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "signatureHelp",
+    "at": "1617:27 p",
+    "cause": "atan with two arguments is not one of the listed forms. The active signature showed the first form, atan(x: vec2): vec2, and now shows the line of the hover (change 0201)."
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "signatureHelp",
+    "at": "1617:29 x",
+    "cause": "atan with two arguments is not one of the listed forms. The active signature showed the first form, atan(x: vec2): vec2, and now shows the line of the hover (change 0201)."
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "signatureHelp",
+    "at": "1617:32 p",
+    "cause": "atan with two arguments is not one of the listed forms. The active signature showed the first form, atan(x: vec2): vec2, and now shows the line of the hover (change 0201)."
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "signatureHelp",
+    "at": "1617:34 z",
+    "cause": "atan with two arguments is not one of the listed forms. The active signature showed the first form, atan(x: vec2): vec2, and now shows the line of the hover (change 0201)."
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "signatureHelp",
+    "at": "1914:15 p",
+    "cause": "atan with two arguments is not one of the listed forms. The active signature showed the first form, atan(x: vec2): vec2, and now shows the line of the hover (change 0201)."
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "signatureHelp",
+    "at": "1914:17 x",
+    "cause": "atan with two arguments is not one of the listed forms. The active signature showed the first form, atan(x: vec2): vec2, and now shows the line of the hover (change 0201)."
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "signatureHelp",
+    "at": "1914:20 p",
+    "cause": "atan with two arguments is not one of the listed forms. The active signature showed the first form, atan(x: vec2): vec2, and now shows the line of the hover (change 0201)."
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "signatureHelp",
+    "at": "1914:22 z",
+    "cause": "atan with two arguments is not one of the listed forms. The active signature showed the first form, atan(x: vec2): vec2, and now shows the line of the hover (change 0201)."
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "signatureHelp",
+    "at": "1964:17 w",
+    "cause": "atan with two arguments is not one of the listed forms. The active signature showed the first form, atan(x: vec2): vec2, and now shows the line of the hover (change 0201)."
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "signatureHelp",
+    "at": "1964:19 y",
+    "cause": "atan with two arguments is not one of the listed forms. The active signature showed the first form, atan(x: vec2): vec2, and now shows the line of the hover (change 0201)."
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "signatureHelp",
+    "at": "1964:22 w",
+    "cause": "atan with two arguments is not one of the listed forms. The active signature showed the first form, atan(x: vec2): vec2, and now shows the line of the hover (change 0201)."
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "signatureHelp",
+    "at": "1964:24 x",
+    "cause": "atan with two arguments is not one of the listed forms. The active signature showed the first form, atan(x: vec2): vec2, and now shows the line of the hover (change 0201)."
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "signatureHelp",
+    "at": "1994:17 p",
+    "cause": "atan with two arguments is not one of the listed forms. The active signature showed the first form, atan(x: vec2): vec2, and now shows the line of the hover (change 0201)."
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "signatureHelp",
+    "at": "1994:19 x",
+    "cause": "atan with two arguments is not one of the listed forms. The active signature showed the first form, atan(x: vec2): vec2, and now shows the line of the hover (change 0201)."
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "signatureHelp",
+    "at": "1994:22 p",
+    "cause": "atan with two arguments is not one of the listed forms. The active signature showed the first form, atan(x: vec2): vec2, and now shows the line of the hover (change 0201)."
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "signatureHelp",
+    "at": "1994:24 z",
+    "cause": "atan with two arguments is not one of the listed forms. The active signature showed the first form, atan(x: vec2): vec2, and now shows the line of the hover (change 0201)."
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "signatureHelp",
+    "at": "2107:15 p",
+    "cause": "atan with two arguments is not one of the listed forms. The active signature showed the first form, atan(x: vec2): vec2, and now shows the line of the hover (change 0201)."
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "signatureHelp",
+    "at": "2107:17 x",
+    "cause": "atan with two arguments is not one of the listed forms. The active signature showed the first form, atan(x: vec2): vec2, and now shows the line of the hover (change 0201)."
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "signatureHelp",
+    "at": "2107:20 p",
+    "cause": "atan with two arguments is not one of the listed forms. The active signature showed the first form, atan(x: vec2): vec2, and now shows the line of the hover (change 0201)."
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "signatureHelp",
+    "at": "2107:22 z",
+    "cause": "atan with two arguments is not one of the listed forms. The active signature showed the first form, atan(x: vec2): vec2, and now shows the line of the hover (change 0201)."
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "signatureHelp",
+    "at": "3750:13 rd",
+    "cause": "atan with two arguments is not one of the listed forms. The active signature showed the first form, atan(x: vec2): vec2, and now shows the line of the hover (change 0201)."
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "signatureHelp",
+    "at": "3750:16 x",
+    "cause": "atan with two arguments is not one of the listed forms. The active signature showed the first form, atan(x: vec2): vec2, and now shows the line of the hover (change 0201)."
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "signatureHelp",
+    "at": "3750:19 rd",
+    "cause": "atan with two arguments is not one of the listed forms. The active signature showed the first form, atan(x: vec2): vec2, and now shows the line of the hover (change 0201)."
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "signatureHelp",
+    "at": "3750:22 z",
+    "cause": "atan with two arguments is not one of the listed forms. The active signature showed the first form, atan(x: vec2): vec2, and now shows the line of the hover (change 0201)."
+  },
+  {
+    "source": "example/gallery/kernel-image-invert/kernel-image-invert.shade.ts",
+    "feature": "hover",
+    "at": "12:14 textureLoad",
+    "cause": "The level of textureLoad is a literal, and the compiler gives it u32. The hover showed f32, the type the literal had before the call was lowered (change 0201)."
+  },
+  {
     "source": "example/gallery/array-length/array-length.shade.ts",
     "feature": "completions",
     "labels": ["atomicStoreMax", "atomicStoreMin"],
