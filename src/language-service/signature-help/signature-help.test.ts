@@ -15,17 +15,12 @@ function helpAt(source: string, needle: string, shift: number) {
 const wrap = (body: string) => `"use typeshade";\n${body}\n`;
 
 describe('getSignatureHelp: the written type arguments', () => {
-  it('lists the type parameters of a type, with their constraints and defaults', () => {
+  it('lists the type parameters of a library type, with their plain defaults', () => {
     const source = wrap('declare const data: storage<f32, "read_write">');
     const help = helpAt(source, 'storage<', 'storage<'.length);
     expect(help?.signatures).toHaveLength(1);
-    expect(help?.signatures[0]?.label).toBe(
-      'storage<T, A extends StorageBufferAccess = "read_write">',
-    );
-    expect(help?.signatures[0]?.parameters.map((p) => p.label)).toEqual([
-      'T',
-      'A extends StorageBufferAccess = "read_write"',
-    ]);
+    expect(help?.signatures[0]?.label).toBe('storage<T, A = "read_write">');
+    expect(help?.signatures[0]?.parameters.map((p) => p.label)).toEqual(['T', 'A = "read_write"']);
     expect(help?.activeParameter).toBe(0);
   });
 

@@ -222,7 +222,7 @@ export function fs(): vec4 {
     expect(wgsl).toContain('fn weight_vec3(');
     const service = opened(files);
     expect(hoverAt(service, files, ONE, 'weight(vec3', 0, 'fs()')).toBe(
-      bare('function weight<vec3>(x: vec3, k: f32): f32'),
+      bare('function weight(x: vec3, k: f32): f32'),
     );
   });
 });

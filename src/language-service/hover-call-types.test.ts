@@ -154,7 +154,7 @@ describe('signature help at a call that is not complete', () => {
     ['array(\n  1|.,\n  2.,\n)', 'array(...values: f32[]): array<f32, 2>'],
     ['atan(1|.)', 'atan(x: f32): f32'],
     ['atan(1., x|)', 'atan(y: f32, x: f32): f32'],
-    ['vec3(vec2(x), |)', 'vec3(x: vec2, y: f32, z: f32): vec3'],
+    ['vec3(vec2(x), |)', 'vec3(xy: vec2, z: f32): vec3'],
   ])('shows a form that holds what is written in %j', (call, label) => {
     expect(activeAt(call)).toBe(label);
   });
@@ -182,6 +182,6 @@ const transform = uniform<mat4x4<f32>>(1, 1);
     ['storage<array<vec3', 'storage<array<vec3u>>', 'array<vec3u>'],
     ['uniform<mat4x4', 'uniform<mat4x4<f32>>', 'mat4x4'],
   ])('at %s', (needle, name, result) => {
-    expect(bindings.line(needle)).toBe(`function ${name}(slot: f32, binding: f32): ${result}`);
+    expect(bindings.line(needle)).toBe(`function ${name}(slot: i32, binding: i32): ${result}`);
   });
 });

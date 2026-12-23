@@ -523,6 +523,37 @@ position that lands in no identifier looks at the one ending exactly there. The 
 where an editor leaves the caret after typing it, so it is the position a reader is most often
 at. `nodeAtPosition` itself is unchanged, for the callers written against its half-open rule.
 
+A call of a generic function of the author shows the types that the compiler gives, in the hover and
+in signature help (`hover/generic-call.ts`), for a function and for a method of a generic class. Both
+write the line from the declared parameter types. A type parameter takes the written type argument,
+or else the type of the argument. A type parameter with no known type shows as its name, and no line
+holds a literal type, `number` or `boolean` for it.
+
+The compiler lowers nothing in a file with a syntax error, in a generic declaration that nothing
+uses, or beside some errors. A type parameter then takes a type only where it is certain
+(`hover/checker-type.ts`, `hover/operand-type.ts`): a named or a branded type, `bool`, a numeric
+literal that alone binds it, or an operator on such operands. TypeScript types an operator as
+`number`, so an inferred `number` shows as the name of the type parameter. The call of a method that a base class declares follows the `extends`
+clauses (`hover/receiver-types.ts`). A syntax error does not refuse a call.
+
+Inside the type arguments of a library generic, signature help shows the names of the type parameters
+and what each argument is, and no TypeScript declaration (`signature-help/ambient-type-help.ts`). A
+default that is not one plain type shows as `?`. The form stays when the author writes more type
+arguments than it declares. In a binding call, the group and the binding show
+`i32`.
+
+On a call that the compiler refuses, signature help lists only declared forms. It does not put the
+types of the written arguments into a form. A call is refused when the compiler gives it no type and
+an error lies wholly inside it: an error of an enclosing expression does not refuse it. A written
+type argument of an author generic still binds its type parameter.
+
+The hover of a type alias shows the alias as the author wrote it, on one line, with the type names in
+the spelling of TypeShade (`quick-info/written-alias.ts`). Comments inside the type are not shown.
+
+Rename of a name in `const { v } = s` or in the literal `{ v }` changes one of the two names that `v`
+stands for. A rename of the local writes `v: zz`. A rename of the field writes `zz: v`
+(`rename/shorthand.ts`).
+
 One text for one name (change 0201, Rule 12.7). A hover, a signature in signature help and a
 completion item's `detail` and `documentation` read one model of the name, `HoverName`
 (`src/language-service/hover/name-model.ts`), and one renderer (`render-name.ts`). A hover has
@@ -625,6 +656,7 @@ After function bodies, inherited-body diagnostics and recursion checks are settl
 It retains separate walks for fragment/vertex restrictions and compute-only resources and barriers.
 The walks preserve their existing order and call-resolution rules. Shared emitted-call-name
 collection lives in `src/compiler/ts/function-call-graph.ts`; inherited-body diagnostics use it too.
+Its last step is `warnLostWrites` (`src/compiler/ts/lost-writes.ts`), the `TS8082` warning.
 
 A function whose callers decide its result (Rule 8.19, change 0134 part 4b) hovers as the one type
 they gave it, `function g(): u32`. One whose calls ask two or more types, or an exported one whose
@@ -713,8 +745,8 @@ type under the module's name, `function Tone_map(x: f32): f32` for a file that d
 function `map` beside `namespace Tone`. A member that is a constant of no fixed type is no such
 case: it reads as the paragraph above says, in every file. A declaration that the front end lowered as instances of different types, a generic
 function or a field of a generic class with two instances in the program, has no one type: each
-use keeps TypeScript's quick info, which names the instance of that use
-(`twice<vec3>(x: vec3): vec3`), in one file and across an import. A field that the instances
+use keeps TypeScript's quick info, in one file and across an import. A call shows the types of
+that call (`twice(x: vec3): vec3`). A field that the instances
 type alike (a field of a mixin, a field of a generic class whose type is no type parameter)
 keeps the compiler's type, and TypeScript's name for its owner, since no one struct owns it:
 `(property) Box<f32>.n: vec2`. The name of an imported
@@ -1084,6 +1116,7 @@ each meaning copied from that file's own comment):
 | `TS8077` | `KERNEL_WORKGROUP_REDUCES`  | An error on a kernel function with `@workgroup_size([n])` that has a loop which reduces: a reduction always runs in workgroups of 256, so the attribute cannot be honored. The remedy is to remove the attribute, or to put the reduction in a function of its own.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `TS8079` | `HOST_RESERVED_FIELD`       | An error on the declaration of a field, named like a member of its host accessor, of the class of an exported binding that is a host resource (an exported class, not abstract, with the layout): `set` on the class of an exported `uniform<T>` or of an exported storage array's element and on every struct it holds, `needsUpdate` or `dispose` on the class of an exported `uniform<T>` (Rule 6.1, change 0138, Amendment A5, D3). The host reaches each field as a property of the accessor, so such a field has none; the remedy is to rename the field.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `TS8081` | `COMPILER_NOT_INITIALIZED`  | An error at the start of the file when the host has no compiler yet: a browser page, a Worker or another host with no native TypeScript binary, before `initCompiler()` of `typeshade/wasm` resolved (change 0198, Decision 4). Other sentences report a source that nests too deeply for the wasm build, a wasm build that stopped after an internal failure (it starts again by itself), and a missing or wrong wasm build on a host with no native binary. `compile()` and `getDiagnostics` report it with the same text; the other requests of the language service give no answer. The remedy is to compile at build time with `typeshade/vite`. A page that compiles at run time, such as a playground, awaits `initCompiler()`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `TS8082` | `MODULE_VAR_WRITE_LOST`     | A WARNING, not an error: a write of a per-invocation module variable (a top-level `let`, or a static field that code writes) in a function that no entry reaches, where the checked file declares the variable, one of its entries reads it, no entry writes it, and no function outside the entries reaches both the write and a read (surface doc §24, OD-13). The write never reaches that entry or a later call. On each such write; the remedy is a `declare const` with `uniform<T>` or `storage<T>`, given at the call, or the sentence without one where no such spelling is taken by both halves. A kernel function counts as an entry.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `TS8099` | `UNSUPPORTED`               | Catch-all for a diagnostic whose site does not yet deserve its own code; parked past the sequential range instead of at its head. (Codes from TS8038 on are drawn from per-branch blocks, so the sequence has gaps there — `codes.ts` says why.)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 
 ### A local built by vector arithmetic (#162)

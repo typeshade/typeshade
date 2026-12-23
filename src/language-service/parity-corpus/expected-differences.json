@@ -6614,5 +6614,1115 @@
     "feature": "completions",
     "labels": ["extractBits"],
     "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/array-length/array-length.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/array-length/array-length.shade.ts",
+    "feature": "hover",
+    "at": "21:19 storage",
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/array-length/array-length.shade.ts",
+    "feature": "signatureHelp",
+    "at": "21:27 array",
+    "cause": "in the type arguments of a library generic, signature help shows the parameter names and what each is, not the TypeScript declaration (Rule 12.7)"
+  },
+  {
+    "source": "example/gallery/array-length/array-length.shade.ts",
+    "feature": "signatureHelp",
+    "at": "21:33 f32",
+    "cause": "in the type arguments of a library generic, signature help shows the parameter names and what each is, not the TypeScript declaration (Rule 12.7)"
+  },
+  {
+    "source": "example/gallery/array-length/array-length.shade.ts",
+    "feature": "hover",
+    "at": "22:19 storage",
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/array-length/array-length.shade.ts",
+    "feature": "signatureHelp",
+    "at": "22:27 array",
+    "cause": "in the type arguments of a library generic, signature help shows the parameter names and what each is, not the TypeScript declaration (Rule 12.7)"
+  },
+  {
+    "source": "example/gallery/array-length/array-length.shade.ts",
+    "feature": "signatureHelp",
+    "at": "22:33 f32",
+    "cause": "in the type arguments of a library generic, signature help shows the parameter names and what each is, not the TypeScript declaration (Rule 12.7)"
+  },
+  {
+    "source": "example/gallery/array-literal-ramp/array-literal-ramp.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/array-literal-ramp/array-literal-ramp.shade.ts",
+    "feature": "signatureHelp",
+    "at": "21:18 f32",
+    "cause": "in the type arguments of a library generic, signature help shows the parameter names and what each is, not the TypeScript declaration (Rule 12.7)"
+  },
+  {
+    "source": "example/gallery/array-literal-ramp/array-literal-ramp.shade.ts",
+    "feature": "signatureHelp",
+    "at": "22:18 f32",
+    "cause": "in the type arguments of a library generic, signature help shows the parameter names and what each is, not the TypeScript declaration (Rule 12.7)"
+  },
+  {
+    "source": "example/gallery/array-literal-ramp/array-literal-ramp.shade.ts",
+    "feature": "signatureHelp",
+    "at": "31:21 vec3",
+    "cause": "in the type arguments of a library generic, signature help shows the parameter names and what each is, not the TypeScript declaration (Rule 12.7)"
+  },
+  {
+    "source": "example/gallery/array-literal-ramp/array-literal-ramp.shade.ts",
+    "feature": "signatureHelp",
+    "at": "32:23 i32",
+    "cause": "in the type arguments of a library generic, signature help shows the parameter names and what each is, not the TypeScript declaration (Rule 12.7)"
+  },
+  {
+    "source": "example/gallery/array-methods/array-methods.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/array-methods/array-methods.shade.ts",
+    "feature": "hover",
+    "at": "19:20 uniform",
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/array-methods/array-methods.shade.ts",
+    "feature": "signatureHelp",
+    "at": "19:28 vec2",
+    "cause": "in the type arguments of a library generic, signature help shows the parameter names and what each is, not the TypeScript declaration (Rule 12.7)"
+  },
+  {
+    "source": "example/gallery/atomic-histogram/atomic-histogram.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/bare-position/bare-position.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/bit-bump/bit-bump.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/bitfield-bands/bitfield-bands.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/block-scope/block-scope.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/bool-select/bool-select.shade.ts",
+    "feature": "hover",
+    "at": "9:20 uniform",
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/bool-select/bool-select.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "hover",
+    "at": "17:17 uniform",
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "signatureHelp",
+    "at": "17:25 Uniforms",
+    "cause": "in the type arguments of a library generic, signature help shows the parameter names and what each is, not the TypeScript declaration (Rule 12.7)"
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "signatureHelp",
+    "at": "120:19 vec2",
+    "cause": "in the type arguments of a library generic, signature help shows the parameter names and what each is, not the TypeScript declaration (Rule 12.7)"
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "signatureHelp",
+    "at": "127:17 vec3",
+    "cause": "in the type arguments of a library generic, signature help shows the parameter names and what each is, not the TypeScript declaration (Rule 12.7)"
+  },
+  {
+    "source": "example/gallery/class-builder/class-builder.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/clip-planes/clip-planes.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/closures/closures.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/compute-reduction-twin/compute-reduction-twin.shade.ts",
+    "feature": "hover",
+    "at": "16:21 storage",
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/compute-sync/compute-sync.shade.ts",
+    "feature": "hover",
+    "at": "22:23 storage",
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/compute-sync/compute-sync.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/convert-grid/convert-grid.shade.ts",
+    "feature": "hover",
+    "at": "12:20 uniform",
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/convert-grid/convert-grid.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/cube-array-gather/cube-array-gather.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/cube-env/cube-env.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/cutout/cutout.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/default-args/default-args.shade.ts",
+    "feature": "hover",
+    "at": "11:20 uniform",
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/default-args/default-args.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/domain-warp-twin/domain-warp-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/feedback-trail/feedback-trail.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/feedback-trail/trail.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/fp64-burning-ship-twin/fp64-burning-ship-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/fp64-cancellation-twin/fp64-cancellation-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/fp64-checker-plane-twin/fp64-checker-plane-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/fp64-clock-twin/fp64-clock-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/fp64-deep-zoom-twin/fp64-deep-zoom-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/fp64-julia-twin/fp64-julia-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/fp64-julia-twin/fp64-julia-twin.shade.ts",
+    "feature": "hover",
+    "at": "39:17 uniform",
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/fp64-julia-twin/fp64-julia-twin.shade.ts",
+    "feature": "signatureHelp",
+    "at": "39:25 Uniforms",
+    "cause": "in the type arguments of a library generic, signature help shows the parameter names and what each is, not the TypeScript declaration (Rule 12.7)"
+  },
+  {
+    "source": "example/gallery/fp64-lane-stripes/fp64-lane-stripes.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/fp64-loran-twin/fp64-loran-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/fp64-mandelbrot-de-twin/fp64-mandelbrot-de-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/fp64-newton-twin/fp64-newton-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/fp64-newton-twin/fp64-newton-twin.shade.ts",
+    "feature": "hover",
+    "at": "26:17 uniform",
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/fp64-newton-twin/fp64-newton-twin.shade.ts",
+    "feature": "signatureHelp",
+    "at": "26:25 Uniforms",
+    "cause": "in the type arguments of a library generic, signature help shows the parameter names and what each is, not the TypeScript declaration (Rule 12.7)"
+  },
+  {
+    "source": "example/gallery/fp64-rtc-twin/fp64-rtc-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/fp64-sine-sweep-twin/fp64-sine-sweep-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/generic-helpers/generic-helpers.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/gpu-console/gpu-console.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/gradient-twin/gradient-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/hello-uniform-struct/hello-uniform-struct.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/hello-uniform/hello-uniform.shade.ts",
+    "feature": "hover",
+    "at": "2:21 uniform",
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/hello-uniform/hello-uniform.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/hello-vsin/hello-vsin.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/hello-vsout/hello-vsout.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/hello/hello.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/higher-order/higher-order.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/hillshade-twin/hillshade-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/id-pick/id-pick.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/imported-noise/imported-noise.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/imported-noise/imported-noise.shade.ts",
+    "feature": "hover",
+    "at": "14:17 uniform",
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/imported-noise/imported-noise.shade.ts",
+    "feature": "signatureHelp",
+    "at": "14:25 Uniforms",
+    "cause": "in the type arguments of a library generic, signature help shows the parameter names and what each is, not the TypeScript declaration (Rule 12.7)"
+  },
+  {
+    "source": "example/gallery/imported-noise/noise.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/integer-math/integer-math.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/julia-twin/julia-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/kaleidoscope-twin/kaleidoscope-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/kernel-image-invert/kernel-image-invert.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/loop-kernel/loop-kernel.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/loop-on-cpu/loop-on-cpu.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/loop-reduction/loop-reduction.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/loop-struct-array/loop-struct-array.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/loops-over-data/loops-over-data.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/mandelbrot-twin/mandelbrot-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/module-const/module-const.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/msaa-resolve/msaa-resolve.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/normal-matrix/normal-matrix.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/ocean-twin/ocean-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/optional-fields/optional-fields.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/optional-values/optional-values.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/packed-bytes/packed-bytes.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/packing-bitcast/packing-bitcast.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/palette-const/palette-const.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/particle-step/particle-step.shade.ts",
+    "feature": "hover",
+    "at": "11:18 storage",
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/path-tracer/path-tracer.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/pick-composite/pick-composite.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/plasma-twin/plasma-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/private-state/private-state.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/ray-class/ray-class.shade.ts",
+    "feature": "hover",
+    "at": "11:20 uniform",
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/reference-parameters/reference-parameters.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
+    "feature": "hover",
+    "at": "22:17 uniform",
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
+    "feature": "signatureHelp",
+    "at": "22:25 Frame",
+    "cause": "in the type arguments of a library generic, signature help shows the parameter names and what each is, not the TypeScript declaration (Rule 12.7)"
+  },
+  {
+    "source": "example/gallery/sample-branch/sample-branch.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/separable-blur/blur-x.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/separable-blur/separable-blur.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/shadow-compare/shadow-compare.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/starfield-twin/starfield-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/storage-texture/storage-texture.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/subgroup-reduce/subgroup-reduce.shade.ts",
+    "feature": "hover",
+    "at": "18:19 storage",
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/subgroup-reduce/subgroup-reduce.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/textured-quad/textured-quad.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/tunnel-twin/tunnel-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/tuple-and-brand/tuple-and-brand.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/twin-structs/twin-structs.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/uniform-array/uniform-array.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/voronoi-twin/voronoi-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/workgroup-override/workgroup-override.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/workgroup-reduce/workgroup-reduce.shade.ts",
+    "feature": "hover",
+    "at": "15:19 storage",
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/workgroup-reduce/workgroup-reduce.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/workgroup-scratch/workgroup-scratch.shade.ts",
+    "feature": "hover",
+    "at": "14:19 storage",
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/workgroup-scratch/workgroup-scratch.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/workgroup-tile-2d/workgroup-tile-2d.shade.ts",
+    "feature": "hover",
+    "at": "16:20 uniform",
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/gallery/workgroup-tile-2d/workgroup-tile-2d.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/hosts/host-draw/host-draw.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/hosts/host-helper/host-helper.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/hosts/host-kernel/host-kernel.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/hosts/host-program/host-program.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/hosts/host-set-unique/host-set-unique.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/hosts/loop-fuse/loop-fuse.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/hosts/string-keys-record/string-keys-record.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/path/first-color/first-color.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/path/fractal/fractal.shade.ts",
+    "feature": "hover",
+    "at": "3:20 uniform",
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/path/fractal/fractal.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/path/histogram/histogram.shade.ts",
+    "feature": "hover",
+    "at": "3:22 storage",
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/path/histogram/histogram.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/path/image-blur/image-blur.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/path/moving-wave/moving-wave.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/path/palette/palette.shade.ts",
+    "feature": "hover",
+    "at": "3:20 uniform",
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/path/palette/palette.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/path/parallel-sum/parallel-sum.shade.ts",
+    "feature": "hover",
+    "at": "3:23 storage",
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/path/parallel-sum/parallel-sum.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/path/ray-tracer/ray-tracer.shade.ts",
+    "feature": "hover",
+    "at": "3:20 uniform",
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/path/sdf-shapes/sdf-shapes.shade.ts",
+    "feature": "hover",
+    "at": "3:20 uniform",
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/path/sdf-shapes/sdf-shapes.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/path/tile-pattern/tile-pattern.shade.ts",
+    "feature": "hover",
+    "at": "3:20 uniform",
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/path/tile-pattern/tile-pattern.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/path/uv-gradient/uv-gradient.shade.ts",
+    "feature": "hover",
+    "at": "3:20 uniform",
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "example/path/uv-gradient/uv-gradient.shade.ts",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "fixture/entry-location-hover-imports/SHARED",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "fixture/imported-symbol-hover/DECLARATIONS",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "fixture/imported-symbol-hover/DECLARATIONS",
+    "feature": "signatureHelp",
+    "at": "37:28 f32",
+    "cause": "in the type arguments of a library generic, signature help shows the parameter names and what each is, not the TypeScript declaration (Rule 12.7)"
+  },
+  {
+    "source": "fixture/imported-symbol-hover/DECLARATIONS",
+    "feature": "signatureHelp",
+    "at": "38:29 Light",
+    "cause": "in the type arguments of a library generic, signature help shows the parameter names and what each is, not the TypeScript declaration (Rule 12.7)"
+  },
+  {
+    "source": "fixture/imported-symbol-hover/DECLARATIONS",
+    "feature": "signatureHelp",
+    "at": "39:28 array",
+    "cause": "in the type arguments of a library generic, signature help shows the parameter names and what each is, not the TypeScript declaration (Rule 12.7)"
+  },
+  {
+    "source": "fixture/imported-symbol-hover/DECLARATIONS",
+    "feature": "signatureHelp",
+    "at": "39:34 f32",
+    "cause": "in the type arguments of a library generic, signature help shows the parameter names and what each is, not the TypeScript declaration (Rule 12.7)"
+  },
+  {
+    "source": "fixture/imported-symbol-hover/FILES",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "fixture/imported-symbol-hover/FILES",
+    "feature": "hover",
+    "at": "5:12 Pair",
+    "cause": "the hover of a type alias is the written alias on one line (Rule 12.7)"
+  },
+  {
+    "source": "fixture/imported-symbol-hover/FILES",
+    "feature": "signatureHelp",
+    "at": "37:28 f32",
+    "cause": "in the type arguments of a library generic, signature help shows the parameter names and what each is, not the TypeScript declaration (Rule 12.7)"
+  },
+  {
+    "source": "fixture/imported-symbol-hover/FILES",
+    "feature": "hover",
+    "at": "38:21 uniform",
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "fixture/imported-symbol-hover/FILES",
+    "feature": "signatureHelp",
+    "at": "38:29 Light",
+    "cause": "in the type arguments of a library generic, signature help shows the parameter names and what each is, not the TypeScript declaration (Rule 12.7)"
+  },
+  {
+    "source": "fixture/imported-symbol-hover/FILES",
+    "feature": "hover",
+    "at": "39:20 storage",
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "fixture/imported-symbol-hover/FILES",
+    "feature": "signatureHelp",
+    "at": "39:28 array",
+    "cause": "in the type arguments of a library generic, signature help shows the parameter names and what each is, not the TypeScript declaration (Rule 12.7)"
+  },
+  {
+    "source": "fixture/imported-symbol-hover/FILES",
+    "feature": "signatureHelp",
+    "at": "39:34 f32",
+    "cause": "in the type arguments of a library generic, signature help shows the parameter names and what each is, not the TypeScript declaration (Rule 12.7)"
+  },
+  {
+    "source": "fixture/imported-symbol-hover/FILES",
+    "feature": "hover",
+    "at": "55:11 Pair",
+    "cause": "the hover of a type alias is the written alias on one line (Rule 12.7)"
+  },
+  {
+    "source": "fixture/imported-symbol-hover/FILES",
+    "feature": "signatureHelp",
+    "at": "61:18 a",
+    "cause": "signature help of a generic function shows the types that the compiler gives, not the instance of TypeScript (Rule 12.7)"
+  },
+  {
+    "source": "fixture/imported-symbol-hover/FILES",
+    "feature": "hover",
+    "at": "1:16 Pair",
+    "cause": "the hover of a type alias is the written alias on one line (Rule 12.7)"
+  },
+  {
+    "source": "fixture/imported-symbol-hover/FILES",
+    "feature": "hover",
+    "at": "5:11 Pair",
+    "cause": "the hover of a type alias is the written alias on one line (Rule 12.7)"
+  },
+  {
+    "source": "fixture/imported-symbol-hover/FILES",
+    "feature": "signatureHelp",
+    "at": "11:18 a",
+    "cause": "signature help of a generic function shows the types that the compiler gives, not the instance of TypeScript (Rule 12.7)"
+  },
+  {
+    "source": "fixture/imported-symbol-hover/FILES",
+    "feature": "hover",
+    "at": "5:15 Pair",
+    "cause": "the hover of a type alias is the written alias on one line (Rule 12.7)"
+  },
+  {
+    "source": "fixture/imported-symbol-hover/FILES",
+    "feature": "signatureHelp",
+    "at": "11:22 a",
+    "cause": "signature help of a generic function shows the types that the compiler gives, not the instance of TypeScript (Rule 12.7)"
+  },
+  {
+    "source": "fixture/program-refusal-location/ACCEPTS",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "fixture/program-refusal-location/FS_IN",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "fixture/program-refusal-location/SAME",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "fixture/program-refusal-location/SAME",
+    "feature": "signatureHelp",
+    "at": "5:14 a",
+    "cause": "signature help of a generic function shows the types that the compiler gives, not the instance of TypeScript (Rule 12.7)"
+  },
+  {
+    "source": "fixture/program-refusal-location/SAME",
+    "feature": "signatureHelp",
+    "at": "5:17 b",
+    "cause": "signature help of a generic function shows the types that the compiler gives, not the instance of TypeScript (Rule 12.7)"
+  },
+  {
+    "source": "fixture/program-refusal-location/VS",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "fixture/projection/SOURCE",
+    "feature": "completions",
+    "labels": ["storage", "uniform"],
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "fixture/projection/SOURCE",
+    "feature": "hover",
+    "at": "2:21 uniform",
+    "cause": "a binding call declares its group and binding as `i32`, the whole-number literals that the compiler reads (Rule 12.7); 5.6.3 showed `f32` or `number`"
+  },
+  {
+    "source": "fixture/projection/SOURCE",
+    "feature": "signatureHelp",
+    "at": "2:29 Frame",
+    "cause": "in the type arguments of a library generic, signature help shows the parameter names and what each is, not the TypeScript declaration (Rule 12.7)"
+  },
+  {
+    "source": "example/gallery/bitfield-bands/bitfield-bands.shade.ts",
+    "feature": "rename",
+    "at": "3:2 pos",
+    "cause": "rename of a shorthand name writes the field and the local apart, so the program keeps its meaning (Rule 12.7); 5.6.3 wrote the new name alone"
+  },
+  {
+    "source": "example/gallery/bitfield-bands/bitfield-bands.shade.ts",
+    "feature": "rename",
+    "at": "26:24 uv",
+    "cause": "rename of a shorthand name writes the field and the local apart, so the program keeps its meaning (Rule 12.7); 5.6.3 wrote the new name alone"
+  },
+  {
+    "source": "example/gallery/optional-fields/optional-fields.shade.ts",
+    "feature": "rename",
+    "at": "16:2 t",
+    "cause": "rename of a shorthand name writes the field and the local apart, so the program keeps its meaning (Rule 12.7); 5.6.3 wrote the new name alone"
+  },
+  {
+    "source": "example/gallery/optional-fields/optional-fields.shade.ts",
+    "feature": "rename",
+    "at": "28:4 t",
+    "cause": "rename of a shorthand name writes the field and the local apart, so the program keeps its meaning (Rule 12.7); 5.6.3 wrote the new name alone"
+  },
+  {
+    "source": "fixture/program-refusal-location/SAME",
+    "feature": "hover",
+    "at": "5:9 same",
+    "cause": "a call of an author generic writes no `<…>` list when its type parameter is bound, here to the type parameter of the enclosing function (Rule 12.7)"
   }
 ]
