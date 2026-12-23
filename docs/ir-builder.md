@@ -447,8 +447,9 @@ A symbol listed in `externs` is a _host symbol_:
   emitted names of those that the text uses.
 - **Call.** A call of a listed function reaches the host's function, also where the name is a
   builtin's, such as `saturate` in GLSL.
-- **CPU.** The CPU tier and the debugger have no implementation of a host symbol and throw an
-  error that names it.
+- **CPU.** `compileModule`, `compileModuleJs` and a debug session take the implementation of each
+  listed symbol in `externs`, by name: a function, or the value of a global. A run of a function
+  that reaches a symbol with none throws before its first statement, and names it.
 - **Order.** A call of a listed function runs where it is written, as often as it is written. A
   function that reaches one and holds a raw statement is refused as not supported yet. Where a
   body holds a raw statement, `requires` lists every declared symbol, since the raw text can use

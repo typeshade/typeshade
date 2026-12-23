@@ -7,8 +7,10 @@ const USE = '"use typeshade";\n';
 const LIB = '/p/lib.shade.ts';
 const MAIN = '/p/main.shade.ts';
 const SIGNATURE = 'export function lum(c: vec3): f32;\n';
-const needsBody = (name: string): string =>
-  `Function "${name}" needs a body (no ambient declarations).`;
+const needsBody = (name: string, where = ''): string =>
+  `Function "${name}" needs a body. If the host's shader text supplies it, write ` +
+  `"declare function ${name}(…)"${where}.`;
+const inNamespace = (name: string): string => needsBody(name, ' at the top of the file');
 const refusedLines = (source: string, sentences: string | readonly string[]): number[] =>
   bothRefuse(source, 'TS8020', sentences).result.diagnostics.map((d) => d.line);
 
@@ -57,15 +59,16 @@ export function f(x: vec3): f32 { return lum(x); }
     ).toEqual([3, 5]);
   });
 
-  it('a declare function', () => {
+  it('a declare function is a host function, and a second one is its own mistake', () => {
     const declared = 'declare function lum(c: vec3): f32;\n';
-    expect(refusedLines(USE + declared, needsBody('lum'))).toEqual([2]);
-    expect(refusedLines(USE + declared + declared, needsBody('lum'))).toEqual([3]);
+    bothTake(USE + declared);
+    const { result } = bothRefuse(USE + declared + declared, 'TS8023', 'Duplicate function "lum".');
+    expect(result.diagnostics.map((d) => d.line)).toEqual([3]);
   });
 
   it("a namespace's function, and a function of the file named like its emitted name", () => {
     const inside = `namespace N { ${SIGNATURE}${SIGNATURE}}\n`;
-    expect(refusedLines(USE + inside, needsBody('lum'))).toEqual([3]);
+    expect(refusedLines(USE + inside, inNamespace('lum'))).toEqual([3]);
     const implemented =
       'namespace N { export function lum(c: vec3): f32 { return c.x; } }\n' +
       'export function N_lum(c: vec3): f32;\n';
@@ -77,17 +80,17 @@ export function f(x: vec3): f32 { return lum(x); }
     const implemented = `namespace A_B { ${k}; }
 namespace A { export namespace B { ${k} { return x; } } }
 `;
-    expect(refusedLines(USE + implemented, needsBody('k'))).toEqual([2]);
+    expect(refusedLines(USE + implemented, inNamespace('k'))).toEqual([2]);
     const neither = `namespace A_B { ${k}; }\nnamespace A { export namespace B { ${k}; } }\n`;
-    expect(refusedLines(USE + neither, [needsBody('k'), needsBody('k')])).toEqual([2, 3]);
+    expect(refusedLines(USE + neither, [inNamespace('k'), inNamespace('k')])).toEqual([2, 3]);
   });
 
   it('two blocks of one namespace hold two functions, as TypeScript reads them', () => {
     const k = 'export function k(x: f32): f32';
     const block = `namespace N { ${k}; }\n`;
-    expect(refusedLines(USE + block + block, [needsBody('k'), needsBody('k')])).toEqual([2, 3]);
+    expect(refusedLines(USE + block + block, [inNamespace('k'), inNamespace('k')])).toEqual([2, 3]);
     const apart = `${block}namespace N { ${k} { return x; } }\n`;
-    expect(refusedLines(USE + apart, needsBody('k'))).toEqual([2]);
+    expect(refusedLines(USE + apart, inNamespace('k'))).toEqual([2]);
   });
 
   it('an imported namespace of two blocks shows its mistake in its file', () => {
@@ -123,7 +126,7 @@ declare function k(x: f32): f32;
 function k(x: f32): f32;
 `);
     const codes = editor.map((line) => line.slice(0, line.indexOf(':')));
-    expect(codes).toContain('typeshade TS8020');
+    expect(codes).toContain('typeshade TS8023');
     expect(codes).toContain('typescript 2391');
   });
 

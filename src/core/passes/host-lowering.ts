@@ -15,7 +15,9 @@ export function sealHostSymbols(m: ModuleDecl, target: HostTarget | undefined): 
 
 export function validateForCpu(m: ModuleDecl): ModuleDecl {
   validate(m);
-  return isolateHostSymbols(m);
+  return m.externs?.every((x) => isPlaceholder(x.name)) !== false
+    ? m
+    : sequenceHostCalls(isolateHostSymbols(m));
 }
 
 export function freeHostNames(m: ModuleDecl, target: HostTarget | undefined): ModuleDecl {

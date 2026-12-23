@@ -15,8 +15,13 @@ export const STATEMENT_MISTAKES: readonly SameMistake[] = [
   },
   {
     typescript: 2314,
-    typeshade: new Set(['TS8033']),
-    reason: 'A bare workgroup type is missing the type argument the compiler names.',
+    typeshade: new Set(['TS8033', 'TS8002']),
+    reason: 'A workgroup or an extern type with the wrong number of type arguments.',
+  },
+  {
+    typescript: 1039,
+    typeshade: new Set(['TS8099']),
+    reason: 'An initializer on a global the host supplies.',
   },
   {
     typescript: 1108,
