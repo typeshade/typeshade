@@ -1,5 +1,4 @@
 import { SyntaxKind } from 'typescript/ast';
-import type { Identifier } from 'typescript/ast';
 import {
   canHaveModifiers,
   isBindingElement,
@@ -15,7 +14,6 @@ import type { NameBook } from './emitted-names.js';
 import type { ExportPlan } from './export-plan.js';
 import { identifiersIn } from './identifiers.js';
 import type { LinkSymbols } from './link-symbols.js';
-import { mayReferTo } from './queried-names.js';
 import { declaresLocalName, topStatementOf } from './statements.js';
 import type { Edit, ProgramFile } from './types.js';
 import type { Units } from './units.js';
@@ -39,15 +37,12 @@ function respelledUses({ uses, book }: EditInputs, f: ProgramFile): ReadonlySet<
   return respelled;
 }
 
-export interface LocalNames {
-  readonly names: ReadonlyMap<Symbol, string>;
-  readonly written: ReadonlySet<string>;
-}
-
-export function localNamesOf(inputs: EditInputs, files: Iterable<ProgramFile>): LocalNames {
+export function localNamesOf(
+  inputs: EditInputs,
+  files: Iterable<ProgramFile>,
+): ReadonlyMap<Symbol, string> {
   const { symbols, units, book } = inputs;
-  const carried: Identifier[] = [];
-  const declaring: { readonly file: ProgramFile; readonly id: Identifier }[] = [];
+  const localNames = new Map<Symbol, string>();
   for (const f of files) {
     const ownNames = new Set(
       units.units.filter((u) => u.file === f).flatMap((u) => u.names.map((n) => n.text)),
@@ -56,45 +51,35 @@ export function localNamesOf(inputs: EditInputs, files: Iterable<ProgramFile>): 
     for (const stmt of f.sf.statements) {
       if (!carries(inputs, f, stmt)) continue;
       for (const id of identifiersIn(stmt)) {
-        carried.push(id);
         if (!declaresLocalName(id, respelled) || ownNames.has(id.text)) continue;
-        if ((book.owner.get(id.text) ?? f) !== f) declaring.push({ file: f, id });
+        if ((book.owner.get(id.text) ?? f) === f) continue;
+        const symbol = symbols.symbolAt(id);
+        if (symbol === undefined || units.topNameOf(symbol) !== undefined || localNames.has(symbol))
+          continue;
+        const name = book.fresh(f, id.text);
+        book.reserve(name);
+        localNames.set(symbol, name);
       }
     }
   }
-  const candidates = new Set(declaring.map(({ id }) => id.text));
-  symbols.prefetch(carried.filter((id) => mayReferTo(candidates, id)));
-  const names = new Map<Symbol, string>();
-  const written = new Set<string>();
-  for (const { file, id } of declaring) {
-    const symbol = symbols.symbolAt(id);
-    if (symbol === undefined || units.topNameOf(symbol) !== undefined || names.has(symbol))
-      continue;
-    const name = book.fresh(file, id.text);
-    book.reserve(name);
-    names.set(symbol, name);
-    written.add(id.text);
-  }
-  return { names, written };
+  return localNames;
 }
 
 function localRenames(
   inputs: EditInputs,
-  { names, written }: LocalNames,
+  localNames: ReadonlyMap<Symbol, string>,
   f: ProgramFile,
   edits: Edit[],
 ): void {
-  if (names.size === 0) return;
   const { symbols } = inputs;
   for (const stmt of f.sf.statements) {
     if (!carries(inputs, f, stmt)) continue;
     for (const id of identifiersIn(stmt)) {
-      if (!symbols.everything && !mayReferTo(written, id)) continue;
       const parent = id.parent;
       const symbol = isShorthandPropertyAssignment(parent)
         ? symbols.shorthandValueOf(parent)
         : symbols.symbolAt(id);
-      const name = symbol === undefined ? undefined : names.get(symbol);
+      const name = symbol === undefined ? undefined : localNames.get(symbol);
       if (name === undefined) continue;
       edits.push({
         start: id.getStart(f.sf),
@@ -176,7 +161,11 @@ function useEdits(inputs: EditInputs, f: ProgramFile, edits: Edit[]): void {
   }
 }
 
-export function editsOf(inputs: EditInputs, localNames: LocalNames, f: ProgramFile): Edit[] {
+export function editsOf(
+  inputs: EditInputs,
+  localNames: ReadonlyMap<Symbol, string>,
+  f: ProgramFile,
+): Edit[] {
   const edits: Edit[] = [];
   localRenames(inputs, localNames, f, edits);
   declarationEdits(inputs, f, edits);
