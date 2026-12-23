@@ -2,12 +2,6 @@
 precision highp float;
 precision highp int;
 
-uint _xbits(uint e, uint o, uint c) {
-  o = min(o, 32u);
-  c = min(c, 32u - o);
-  if (c == 0u) return uint(0);
-  return (e << (32u - o - c)) >> (32u - c);
-}
 in vec2 uv;
 layout(location = 0) out vec4 _ret;
 
@@ -23,7 +17,7 @@ void main() {
   vec2 u16 = unpackUnorm2x16(packUnorm2x16(uv));
   vec2 s16 = unpackSnorm2x16(packSnorm2x16((uv - origin)));
   uint bits = floatBitsToUint((uv.x + 1.0));
-  float exponent = (float(_xbits(bits, 23u, 8u)) / 255.0);
+  float exponent = (float(((bits >> 23u) & 255u)) / 255.0);
   float back = uintBitsToFloat(bits);
   uvec2 pair = floatBitsToUint((uv + _cse0));
   vec2 backPair = uintBitsToFloat(pair);

@@ -882,7 +882,7 @@ carries. Beyond the set that was already there (`sin` … `clamp`, `mix`, `smoot
 | `countOneBits(x)`, `reverseBits(x)` | on a `u32` or `i32` or a vector of them; the `_popcnt` / `_brev` helpers in GLSL (see below) |
 | `countLeadingZeros(x)`, `countTrailingZeros(x)` | 32 for zero; the `_clz` / `_ctz` helpers in GLSL |
 | `firstLeadingBit(x)`, `firstTrailingBit(x)` | the result keeps `x`'s type (all ones for "none": `0xffffffff` on a `u32`, `-1` on an `i32`); the `_msb` / `_lsb` helpers in GLSL |
-| `extractBits(e, offset, count)`, `insertBits(e, newbits, offset, count)` | WGSL's clamping of `offset` and `count` to the 32 bits, on the CPU too; the `_xbits` / `_ibits` helpers in GLSL. Bare literals there are `u32` |
+| `extractBits(e, offset, count)`, `insertBits(e, newbits, offset, count)` | WGSL's clamping of `offset` and `count` to the 32 bits, on the CPU too; the `_xbits` / `_ibits` helpers in GLSL. An `extractBits` whose `offset` and `count` are constants needs no helper there: `extractBits(w, 13, 11)` is `((w >> 13u) & 2047u)`. An empty field and the output of `emitGlslFragment` keep it. Bare literals there are `u32` |
 | `dpdxCoarse(x)`, `dpdxFine(x)`, `dpdyCoarse(x)`, `dpdyFine(x)`, `fwidthCoarse(x)`, `fwidthFine(x)` | the derivatives at a stated granularity; GLSL ES 3.00 has one of each kind and picks its own, so they spell `dFdx` / `dFdy` / `fwidth` there. Fragment-only, like the plain three |
 
 Roadmap 0.2 item 8 added the rows from `reflect` down. Each is evaluated by the CPU oracle
@@ -909,7 +909,8 @@ signed value first flips a negative one so the search finds the highest bit that
 the sign bit, and the results are WGSL's in every pinned case (32 for the zero counts, all
 ones for the first bit of a zero, the clamped offset and count). The helpers were run on
 ANGLE against the CPU functions over 1632 values, and the `bit-bump` example carries them
-through the compile gate. A module that calls none of the eight carries none of the helpers.
+through the compile gate. Its two
+`extractBits` calls have constant fields, so no example calls `_xbits`. A module that calls none of the eight carries none of the helpers.
 
 **The arguments are checked (roadmap 0.2 item 9, #57, TS8036).** Until then the builtins were
 lowered by arity alone: `dot(a, b)` with a `vec3` and a `vec2`, or `clamp(v, 0., 1.)` with a

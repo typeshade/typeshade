@@ -10,18 +10,10 @@ const EXIT_LIMIT_MS = 10_000;
 const NODE_HOST = 'node';
 
 function runFixture(mode: 'exit' | 'hold'): { host: ChildProcess; apiChild: Promise<number> } {
-  const host = spawn(
-    NODE_HOST,
-    [
-      '--experimental-transform-types',
-      '--disable-warning=ExperimentalWarning',
-      '--import',
-      './scripts/node/register.mjs',
-      FIXTURE,
-      mode,
-    ],
-    { cwd: REPOSITORY_ROOT, stdio: ['ignore', 'pipe', 'inherit'] },
-  );
+  const host = spawn(NODE_HOST, ['--import', './scripts/node/register.mjs', FIXTURE, mode], {
+    cwd: REPOSITORY_ROOT,
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
   const apiChild = new Promise<number>((resolve, reject) => {
     let output = '';
     host.stdout?.on('data', (chunk: Buffer) => {

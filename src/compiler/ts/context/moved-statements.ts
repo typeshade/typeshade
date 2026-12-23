@@ -105,4 +105,8 @@ export abstract class MovedStatements {
   takeHoisted(mark: number): Stmt[] {
     return this.hoisted.splice(mark);
   }
+
+  keepHoisted(statements: readonly Stmt[]): void {
+    this.hoisted.push(...statements);
+  }
 }
