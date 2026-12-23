@@ -30,6 +30,7 @@ export function literalCapturePrologue(
       name: c.name,
       type: c.cell ?? type,
       mutable: c.cell !== undefined && c.cellOfConst === undefined,
+      ...c.facts,
     });
     if (c.cellOfConst?.writableThrough === true || c.copyOfShared === true) {
       (stored as { toVar?: () => void }).toVar = (): void => {

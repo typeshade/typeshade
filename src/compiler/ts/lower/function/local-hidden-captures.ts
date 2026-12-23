@@ -1,6 +1,7 @@
 import type { Expression, SourceFile } from 'typescript/ast';
 import type { FuncDecl } from '../../../../core/ir/nodes.js';
 import { TS_CODES } from '../../codes.js';
+import { capturedFactsOf } from '../../binding-model.js';
 import { THIS_CAPTURE, writeRules, type Binding, type LoweringScope } from '../../context.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { CaptureKey } from '../../file-functions.js';
@@ -98,8 +99,7 @@ export function bindHiddenCaptures(request: HiddenCaptureRequest):
         kind: 'param',
         name: base,
         type: held.type,
-        mutable: of.mutable,
-        ...(of.constValue !== undefined ? { constValue: of.constValue } : {}),
+        ...capturedFactsOf(of),
         irName: pname,
         capture: {
           of,

@@ -10,7 +10,7 @@ import { shiftParamDefaults } from '../param-defaults.js';
 import type { Expr, FuncDecl } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { voidT } from '../../../../core/ir/types.js';
-import { writeRules } from '../../binding-model.js';
+import { capturedFactsOf, writeRules } from '../../binding-model.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { TS_CODES } from '../../codes.js';
 import {
@@ -224,8 +224,7 @@ export function captureBindings(
           kind: 'param',
           name: capturedName(k),
           type: held.type,
-          mutable: root.mutable,
-          ...(held.carries !== undefined ? { carries: held.carries } : {}),
+          ...capturedFactsOf(root),
           irName: param.name,
           capture: {
             of: root,
@@ -248,11 +247,7 @@ export function captureBindings(
         kind: 'param',
         name: capturedName(k),
         type: of.type,
-        mutable: of.mutable,
-        ...(of.constValue !== undefined ? { constValue: of.constValue } : {}),
-        ...(of.abstract !== undefined ? { abstract: of.abstract } : {}),
-        ...(of.inferred !== undefined ? { inferred: of.inferred } : {}),
-        ...(of.carries !== undefined ? { carries: of.carries } : {}),
+        ...capturedFactsOf(of),
         irName: param.name,
         capture: {
           of,

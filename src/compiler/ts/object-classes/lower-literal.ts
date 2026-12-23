@@ -12,6 +12,7 @@ import {
 import type { Expr, StructField } from '../../../core/ir/nodes.js';
 import { structT, u32T } from '../../../core/ir/types.js';
 import { irNameOf, type LoweringScope } from '../context.js';
+import { valueFactsOf, type ValueFacts } from '../binding-model.js';
 import { cellOwnBinding } from '../function-values/captured.js';
 import { LITERAL_METHOD, noteHolder } from '../function-values/cells/requests.js';
 import { cellIndexName } from '../function-values/cells/index-names.js';
@@ -89,6 +90,11 @@ function declaredConst(decl: Node): boolean {
   return isVariableDeclaration(decl) && (getCombinedNodeFlags(decl) & NodeFlags.Const) !== 0;
 }
 
+function factsAt(decl: Node, scope: LoweringScope): ValueFacts {
+  const binding = scope.bindingOfDeclaration(decl);
+  return binding === undefined ? {} : valueFactsOf(binding);
+}
+
 export function lowerLiteralClass(
   node: ObjectLiteralExpression,
   sourceFile: SourceFile,
@@ -126,6 +132,7 @@ export function lowerLiteralClass(
         field,
         name: c.name,
         decl: c.decl,
+        facts: factsAt(c.decl, scope),
         ...(held.cell !== undefined ? { cell: held.cell } : { copyOfShared: true }),
       });
       continue;
@@ -146,6 +153,7 @@ export function lowerLiteralClass(
         field,
         name: c.name,
         decl: c.decl,
+        facts: valueFactsOf(own),
         cell: own.type,
         ...(declaredConst(c.decl)
           ? { cellOfConst: { writableThrough: own.toVar !== undefined } }
@@ -171,7 +179,7 @@ export function lowerLiteralClass(
     const field = `captured_${c.name}`;
     fields.push({ name: field, type: expr.type });
     args.push(expr);
-    captures.push({ field, name: c.name, decl: c.decl });
+    captures.push({ field, name: c.name, decl: c.decl, facts: factsAt(c.decl, scope) });
   }
   const name = literalClassName(node);
   wantLiteralClass(sourceFile, node, {
