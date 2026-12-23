@@ -2111,7 +2111,9 @@ object has: a function that writes a field or an element of its parameter change
 caller passed, and the author writes no mark on either side. A number, a `bool`, a vector and a
 matrix are values, as a JavaScript primitive is, so a function that changes one gives it back,
 and `[a, b] = f(a, b)` assigns more than one. `@inout` and `@out` are removed (`TS8073`), and
-`typeshade migrate` deletes them from an object parameter.
+`typeshade migrate` deletes them from an object parameter. One case is not
+supported yet: a kernel function that the host calls writes its `array<T>` parameters in place,
+and a write of any other object parameter of it is `TS8018`.
 
 ```ts
 "use typeshade";

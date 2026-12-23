@@ -1,17 +1,15 @@
 import type { SourceFile } from 'typescript/ast'; // Implements: Rule 7.9 (docs/language-design.md; traced in reqs/).
 import type { Expr, ModuleDecl, Stmt } from '../../core/ir/nodes.js';
 import { boolT } from '../../core/ir/types.js';
-import { fnWrites } from '../../core/passes/effects.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { isOrderedSelect, stripOrdered } from './sequence/ordered-select.js';
 import { runWithNext, stripMoved, unitOf } from './sequence/moved.js';
 import { argumentsOf, type Child } from './sequence/arguments.js';
-import { ObjectWrites } from './sequence/object-writes.js';
 import { afterItsOperands, heldAcross, runMoved, waitForMoved } from './sequence/run-moved.js';
 import { runRemaining } from './sequence/run-remaining.js';
 import { lanesAfter, type Lane } from './sequence/lanes.js';
 import { acts, pendingIn, pendingInAll, writesAfterEach } from './sequence/pending.js';
-import { passStateOf } from './sequence/pass-state.js';
+import { factsOf, passStateOf } from './sequence/pass-state.js';
 import {
   NONE,
   writesOf,
@@ -23,7 +21,7 @@ import {
 } from './sequence/writes.js';
 import { fresh, bind, noteNames } from './sequence/names.js';
 import { chosenInto, runsInAnArm } from './sequence/match-arms.js';
-import { checkLoop } from './sequence/loop-condition.js';
+import { refuseHostInUpdate, testedInOrder } from './sequence/loop-condition.js';
 
 export function sequenceEffects(
   m: ModuleDecl,
@@ -31,15 +29,7 @@ export function sequenceEffects(
   diagnostics: TsCompilerDiagnostic[],
 ): ReadonlyMap<Stmt, 'short-circuit' | 'conditional'> {
   const built = new Map<Stmt, 'short-circuit' | 'conditional'>();
-  const byName = new Map(m.funcs.map((f) => [f.name, f]));
-  const shared = {
-    writes: fnWrites(m),
-    byName,
-    objects: new ObjectWrites(m.funcs),
-    built,
-    sourceFile,
-    diagnostics,
-  };
+  const shared = { ...factsOf(m), built, sourceFile, diagnostics };
   for (const f of m.funcs) {
     const fn = passStateOf(m, f, shared, (s, out) => seqStmt(s, out, fn));
     if (!f.body.some((s) => unitOf(s) !== undefined || acts(s, fn))) continue;
@@ -376,8 +366,9 @@ function seqStmtIn(s: Stmt, out: Stmt[], fn: Fn): void {
       seqStmt(s.init, pre, fn);
       const init = pre.pop()!;
       out.push(...pre);
-      checkLoop(s, fn);
-      out.push({ ...s, init, body: seqBody(s.body, fn) });
+      refuseHostInUpdate(s, fn);
+      const loop = testedInOrder(s, fn);
+      out.push({ ...loop, init, body: seqBody(loop.body, fn) });
       return;
     }
     case 'switch': {

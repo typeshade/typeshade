@@ -8,21 +8,21 @@ import type {
   VariableDeclaration,
 } from 'typescript/ast';
 import {
+  isFunctionLike,
   isArrayLiteralExpression,
   isBinaryExpression,
   isCallExpression,
   isElementAccessExpression,
-  isFunctionLike,
   isIdentifier,
   isIterationStatement,
   isNumericLiteral,
   isParenthesizedExpression,
   isPropertyAccessExpression,
 } from 'typescript/ast/is';
-import { methodWritesThis } from '../object-reference.js';
-import { accessorMayWrite, takesThePlace } from '../object-reference/written.js';
+import { accessorWrites } from '../object-reference.js';
+import { objectsWrittenBy } from '../object-reference/written.js';
 import { Reader, isPropertyName, within } from '../source-types.js';
-import { ARRAY_MUTATORS, bare, fileFunction, writeTargets } from '../object-reference/places.js';
+import { bare, writeTargets } from '../object-reference/places.js';
 
 export type Fn = FunctionLikeDeclaration;
 
@@ -79,17 +79,7 @@ export function objectWrittenAround(decl: Node, sourceFile: SourceFile): boolean
     if (within1 || n.getStart(sourceFile) >= decl.end || loops.some((l) => within(n, l))) {
       if (writeTargets(n).some(intoObject)) found = true;
       if (accessorReceiver(n, sourceFile) !== undefined) found = true;
-      if (isCallExpression(n)) {
-        if (isPropertyAccessExpression(n.expression)) {
-          const method = n.expression.name.text;
-          if (ARRAY_MUTATORS.has(method) || methodWritesThis(method, sourceFile)) found = true;
-        }
-        const callee = fileFunction(n);
-        n.arguments.forEach((a, i) => {
-          const q = callee?.parameters[i];
-          if (q !== undefined && takesThePlace(q, sourceFile) && reader.isObject(a)) found = true;
-        });
-      }
+      if (objectsWrittenBy(n, sourceFile).length > 0) found = true;
     }
     n.forEachChild((c) => visit(c, within1));
   };
@@ -99,8 +89,7 @@ export function objectWrittenAround(decl: Node, sourceFile: SourceFile): boolean
 
 export function accessorReceiver(n: Node, sourceFile: SourceFile): Expression | undefined {
   if (!isPropertyAccessExpression(n)) return undefined;
-  if (isCallExpression(n.parent) && n.parent.expression === n) return undefined;
-  return accessorMayWrite(n.name.text, sourceFile) ? n.expression : undefined;
+  return accessorWrites(n, sourceFile) ? n.expression : undefined;
 }
 
 export function eachRunBy(

@@ -1,10 +1,7 @@
-import { stringToToken } from 'typescript/ast/scanner';
 import type { Declaration, Node, SourceFile } from 'typescript/ast';
-import { SyntaxKind } from 'typescript/ast';
 import { isIdentifier, isVariableStatement } from 'typescript/ast/is';
-import type { BindingDecl, FuncDecl, ModuleVarDecl, StructDecl } from '../../core/ir/nodes.js';
+import type { FuncDecl, ModuleVarDecl } from '../../core/ir/nodes.js';
 import type { SourceSpan } from '../../core/ir/span.js';
-import { checkHostShareable } from './bindings/host-shareable.js';
 import { emittedMemberName } from './class-names/member-names.js';
 import { staticFieldDeclarations } from './class-names/static-fields.js';
 import { TS_CODES } from './codes.js';
@@ -12,6 +9,8 @@ import { diagnosticAtSpan } from './diagnostic.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { moduleVarSourceName } from './module-var-names.js';
 import { authorNameOf, innermostAt } from './lost-writes/author-name.js';
+import { hostDeclarations, type Structs } from './lost-writes/host-declaration.js';
+import { loweredFunctions } from './lost-writes/lowered-functions.js';
 import { declarationKey, referencesOfUnlowered } from './lost-writes/unlowered.js';
 import {
   callObservesWrite,
@@ -25,8 +24,7 @@ import {
   type Write,
 } from './lost-writes/uses.js';
 import { staticConstName } from './static-const-name.js';
-import { authorTypeText, programFileOf } from './written-context.js';
-import type { ShaderType } from '../../core/ir/types.js';
+import { isOwn } from './lost-writes/taken-names.js';
 
 export const lostWriteMessage = (
   written: string,
@@ -42,69 +40,6 @@ export const lostWriteMessage = (
   (binding === undefined
     ? 'declare it as a uniform or storage binding and give it at the call.'
     : `declare const ${binding}, and give it at the call.`);
-
-type Structs = ReadonlyMap<string, StructDecl>;
-
-const isLane = (t: ShaderType): boolean =>
-  (t.kind === 'scalar' && ['f32', 'i32', 'u32'].includes(t.scalar)) ||
-  (t.kind === 'vec' && ['f32', 'i32', 'u32'].includes(t.elem));
-
-const isStorageElement = (t: ShaderType, structs: Structs): boolean =>
-  isLane(t) ||
-  (t.kind === 'struct' &&
-    structs
-      .get(t.name)
-      ?.fields.every(
-        (f) =>
-          isLane(f.type) &&
-          (f.type.kind === 'scalar' || (f.type.kind === 'vec' && f.type.elem === 'f32')),
-      ) === true);
-
-const isArrayFree = (t: ShaderType, structs: Structs): boolean =>
-  t.kind !== 'array' &&
-  (t.kind !== 'struct' ||
-    structs.get(t.name)?.fields.every((f) => isArrayFree(f.type, structs)) === true);
-
-function hostDeclaration(
-  written: string,
-  type: ShaderType,
-  structs: Structs,
-  sourceFile: SourceFile,
-  node: Node,
-): string | undefined {
-  const name = written.slice(written.lastIndexOf('.') + 1).replace(/^#/, '');
-  const author = authorTypeText(type);
-  const spelled = author.replace(/^bool$/, 'u32').replace(/^vec([234])b$/, 'vec$1u');
-  if (/[|{]|=>/.test(spelled) || isReservedWord(name)) return undefined;
-  if (type.kind === 'array') {
-    const taken = type.sizeOverride === undefined && isStorageElement(type.elem, structs);
-    return taken ? `${name}: storage<${spelled}>` : undefined;
-  }
-  if (!isArrayFree(type, structs)) return undefined;
-  const refused: TsCompilerDiagnostic[] = [];
-  if (spelled === author)
-    checkHostShareable(
-      { name, type, space: 'uniform' } as BindingDecl,
-      structs,
-      sourceFile,
-      node,
-      refused,
-    );
-  return refused.length === 0 ? `${name}: uniform<${spelled}>` : undefined;
-}
-
-function isReservedWord(name: string): boolean {
-  const kind = stringToToken(name);
-  return (
-    name === 'eval' ||
-    name === 'arguments' ||
-    (kind !== undefined &&
-      kind >= SyntaxKind.FirstReservedWord &&
-      kind <= SyntaxKind.LastFutureReservedWord)
-  );
-}
-
-const isOwn = (node: Node | undefined): boolean => node === undefined || programFileOf(node) === 0;
 
 function ownVariables(
   sourceFile: SourceFile,
@@ -147,6 +82,7 @@ export function warnLostWrites(
   nodes: ReadonlyMap<string, Declaration>,
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
+  emitted: readonly { readonly name: string }[],
 ): void {
   const statics = new Map(
     [...staticFieldDeclarations(sourceFile).keys()].map((field) => {
@@ -176,15 +112,15 @@ export function warnLostWrites(
       [...r.funcs].flatMap((f) => (uses.get(f)?.writes ?? []).map((w) => w.variable)),
     ),
   );
-  const pending = referencesOfUnlowered(
-    sourceFile,
-    sourceFile.statements.filter(isOwn),
-    new Set(funcs.map((f) => declarationKey(nodes.get(f.name)))),
-  );
   const declaredFuncs = ownFuncs.flatMap((fn) => {
     const node = declarationKey(nodes.get(fn.name));
     return node === undefined ? [] : [{ fn, node }];
   });
+  const pending = referencesOfUnlowered(
+    sourceFile,
+    sourceFile.statements.filter(isOwn),
+    loweredFunctions(funcs, nodes, uses),
+  );
   const callers = callersIn(uses);
   const isReadBack = (w: Write, declaration: Declaration): boolean => {
     if (callObservesWrite(w, uses)) return true;
@@ -193,9 +129,9 @@ export function warnLostWrites(
     const reachesWrite = (f: FuncDecl): boolean => toWrite.has(f);
     const reachesRead = (f: FuncDecl): boolean => toRead.has(f);
     if (ownFuncs.some((f) => reachesWrite(f) && reachesRead(f))) return true;
-    return pending.some((references) => {
-      const used = declaredFuncs.filter(({ node }) => references.has(node)).map(({ fn }) => fn);
-      return used.some(reachesWrite) && (references.has(declaration) || used.some(reachesRead));
+    return pending.some(({ used, read }) => {
+      const called = declaredFuncs.filter(({ node }) => used.has(node)).map(({ fn }) => fn);
+      return called.some(reachesWrite) && (read.has(declaration) || called.some(reachesRead));
     });
   };
   const siteOf = (w: Write): string | Write =>
@@ -223,6 +159,11 @@ export function warnLostWrites(
       )
       .map(({ w }) => siteOf(w)),
   );
+  const bindingFor = hostDeclarations(
+    sourceFile,
+    structs,
+    [...emitted, ...funcs, ...vars, ...structs.values()].map((d) => d.name),
+  );
   const seen = new Set<string>();
   for (const { fn, w, reader } of lost) {
     if (observed.has(siteOf(w))) continue;
@@ -238,7 +179,12 @@ export function warnLostWrites(
         writerName(w, nodes.get(fn.name), sourceFile),
         authorNameOf(nodes.get(reader.entry.name)) ?? reader.entry.name,
         field === undefined ? 'let' : 'static',
-        hostDeclaration(written, decl.type, structs, sourceFile, nodes.get(fn.name) ?? sourceFile),
+        bindingFor({
+          variable: w.variable,
+          written,
+          type: decl.type,
+          declaration: declaredHere.get(moduleVarSourceName(decl))!,
+        }),
       ),
       TS_CODES.MODULE_VAR_WRITE_LOST,
       'warning',

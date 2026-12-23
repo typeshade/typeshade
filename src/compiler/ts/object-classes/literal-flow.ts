@@ -15,6 +15,7 @@ import {
   type State,
 } from './flow-state.js';
 import { keepsAnArgument } from './kept-argument.js';
+import { isStructOrArray } from './known-uses.js';
 import { ownStorage, paramsOf, placeOf } from './lowered-places.js';
 
 type Call = Expr & { readonly op: 'call' };
@@ -35,6 +36,7 @@ class Flow {
   private readonly temps: Held[] = [];
   private readonly loops: { breaks?: State | undefined; continues?: State | undefined }[] = [];
   private readonly own: ReadonlySet<string>;
+  private readonly copies = new Set<string>();
   private readonly celled: ReadonlyMap<string, unknown>;
   private isBuilt = false;
   private isStale = false;
@@ -115,10 +117,12 @@ class Flow {
   private read(e: Expr): Level {
     this.place(e);
     const { root } = placeOf(e);
-    if (root === undefined || !this.q.canHold(e.type)) return NONE;
+    if (root === undefined) return NONE;
+    const isOfCopy = this.copies.has(root);
+    if (!isOfCopy && !this.q.canHold(e.type)) return NONE;
     const level = this.state?.get(root) ?? NONE;
     this.use(level);
-    return level;
+    return isOfCopy && !isStructOrArray(e.type) ? NONE : level;
   }
 
   private value(e: Expr): Level {
@@ -212,6 +216,7 @@ class Flow {
     this.temps.push(held);
     held.level = this.value(expr);
     const place = placeOf(target);
+    this.noteCopy(place.root, expr, held.level);
     this.write(this.kindOf(place));
     this.temps.pop();
     const isWhole = place.root !== undefined && place.steps.length === 0;
@@ -220,9 +225,21 @@ class Flow {
   }
 
   private declare(name: string, expr: Expr | undefined): void {
-    const level = expr === undefined ? NONE : this.value(expr);
+    const level = expr === undefined ? NONE : this.captured(name, expr) || this.value(expr);
+    if (expr !== undefined) this.noteCopy(name, expr, level);
     if (name === this.q.object.name) this.forget();
     this.replace(name, level);
+  }
+
+  private captured(name: string, expr: Expr): Level {
+    const { f, object } = this.q;
+    const { root } = placeOf(expr);
+    const isCapture = object.copies.some((c) => c.f === f && c.name === name);
+    return isCapture && root !== undefined ? (this.state?.get(root) ?? NONE) : NONE;
+  }
+
+  private noteCopy(name: string | undefined, expr: Expr, level: Level): void {
+    if (name !== undefined && level !== NONE && !this.q.canHold(expr.type)) this.copies.add(name);
   }
 
   private statement(s: Stmt): void {

@@ -171,8 +171,13 @@ export function settleCopiedCaptures(
     if (f === undefined) continue;
     const { isInCell, irName } = copy;
     const builds = buildsOver(isInCell ? cellIndexName(irName) : irName, canHold);
-    const object = { name: irName, reads: inMethod.read.get(copy.decl), isInCell };
     const outer = inMethod.names.get(copy.decl) ?? [];
+    const object = {
+      name: irName,
+      reads: inMethod.read.get(copy.decl),
+      isInCell,
+      copies: outer,
+    };
     const answer = verdictOf(f, object, builds, {
       isFieldOfOuterLiteral: outer.some((n) => n.f === f && n.name === irName),
       parts: copy.parts,

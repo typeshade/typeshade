@@ -1,5 +1,4 @@
 // Implements: Rule 8.18 (docs/language-design.md; traced in reqs/).
-import { logicalTypeKey as typeKey } from '../optional.js';
 import { SyntaxKind } from 'typescript/ast';
 import type {
   ArrowFunction,
@@ -15,6 +14,7 @@ import {
   isIdentifier,
   isParenthesizedExpression,
 } from 'typescript/ast/is';
+import { logicalTypeKey as typeKey } from '../optional.js';
 import type { FuncDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { voidT } from '../../../core/ir/types.js';
@@ -41,6 +41,8 @@ import { isFunctionValue } from '../function-values/registry.js';
 import { genericInstanceFor } from '../function-values/generic-instance.js';
 import { askResultOf, resultCopyOf } from '../use-inference.js';
 import { isAsyncOrGenerator } from '../semantic/async-generator.js';
+import { isObjectType } from '../new-object.js';
+import { referenceOf } from '../object-reference/written.js';
 import { optionalDeclaredType, fitsOptional } from '../optional.js';
 import { variableRefused } from '../refused-names.js';
 import type { FunctionShape } from './function-types.js';
@@ -314,7 +316,8 @@ export function argumentSignature(
       }
       type = mapped;
     }
-    params.push({ name: p.name.text, type });
+    const mode = isObjectType(type) ? referenceOf(p, sourceFile) : undefined;
+    params.push({ name: p.name.text, type, ...(mode === undefined ? {} : { mode }) });
     written.push(p);
   }
   let ret = shape.ret;
