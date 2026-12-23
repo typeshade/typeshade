@@ -198,12 +198,6 @@ export function fusedFor(
   return fused;
 }
 
-/**
- * The values of the merged uniform for a dispatch: each member's `_start` and `_n`, and its
- * scalar parameters, in the fields the builder named for them. A member that reduces also has
- * `_in` and `_out`, which are 0 for its loop's dispatch and which each level of its fold changes.
- * `hosts` is what each call's parameters hold on the host.
- */
 export function uniformFor(
   members: readonly {
     readonly k: KernelFace;
