@@ -628,7 +628,8 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
   `x = b()` whose `b` also writes `x` passed `&1.0` in the same way. A component read back out of a vector
   or a struct took the later value of a variable that a function or a method changed after the vector
   was built: `const v = vec2(c.x, 2.); c.next(); v.x` read the new `c.x`, with no error. The CPU
-  gave the right value in both cases.
+  gave the right value in every case. The budget of `typeshade/emit` rises by 26 bytes (139,074 to 139,100
+  gzipped), for `bytes`, `split.initial` and `split.total`.
 - **Nested vector constructors and nested reference arguments no longer take exponential time to
   compile** (#1266, with #2874). The emit walk spelled each operand once for each position only for an
   operator. A vector constructor with one argument (`length(vec3(length(vec3(x))))`) was still spelled
