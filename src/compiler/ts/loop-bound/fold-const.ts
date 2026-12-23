@@ -84,7 +84,7 @@ export function foldConstNumber(expr: Expr, scope: LoweringScope): number | unde
   ) {
     const x = foldConstNumber(expr.args[0], scope);
     if (x === undefined) return undefined;
-    if (expr.fn === 'f32') return x;
+    if (expr.fn === 'f32') return Math.fround(x);
     if (intElemOf(expr.args[0].type) !== undefined) return wrapInt(x, expr.fn);
     return expr.fn === 'u32' ? f32ToU32Sat(x) : f32ToI32Sat(x);
   }

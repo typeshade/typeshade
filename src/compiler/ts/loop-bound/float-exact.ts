@@ -44,5 +44,5 @@ export function oneNumber(expr: Expr, scope: LoweringScope): number | undefined 
   const settled = settledFloat(expr);
   if (settled !== undefined) return settled;
   const value = computed(expr, scope);
-  return value !== undefined && roundedAs(expr, value) === value ? value : undefined;
+  return value === undefined ? undefined : roundedAs(expr, value);
 }

@@ -2715,6 +2715,11 @@ and its condition is one comparison of the counter. A counter that stops, or swi
 values, before the condition fails is refused, unless the body has a `break` or a `return` or
 writes the counter (a `discard` does not leave a loop, as in `for (;;)`):
 `TS8007 for (j = 16777216; j < 16777220; j += 1) does not exit: "j += 1" leaves "j" at 16777216 in f32.`
+A header whose start, bound and step are whole numbers is refused too when `f32` runs it another number
+of times than the numbers say, because `f32` does not hold every whole number past 2^24:
+`TS8007 for (j = 16777200; j < 16777217; j += 1) runs 16 times in f32 and 17 times as written: the bound is 16777216 in f32, not 16777217. Count in an integer: start the counter with i32(...) or u32(...).`
+A step of a decimal fraction is not counted this way: `for (let j = 0.; j < 1.; j += 0.1)` runs 10 times in
+`f32` and 11 times in TypeScript (Rule 1.3).
 An `f64` header is walked in the same way, as doubles, and its sentence ends in `in f64.` For the
 `f32` loop above, a step of 2 (`j += 2`) or an integer counter ends. Appendix B of the language design lists
 the headers that are not walked. A `++` used as a value stays `TS8099 ++/-- is a statement, not a

@@ -224,34 +224,58 @@ describe('an f32 step that rounds away never ends the loop (TS8007, Rule 7.5)', 
     takesTypeScriptValue(loop, value);
   });
 
+  const INTEGERS = 'Count in an integer: start the counter with i32(...) or u32(...).';
+
   it.each([
     [
-      'a step',
-      'for (let j: f32 = 16777216.; j < 16777220; j += (f32(BIG) + 3) - (f32(BIG) + 2)) { a += 1.; }',
-      2,
+      'let j = f32(16777200); j < 16777217; j++',
+      'for (j = 16777200; j < 16777217; j += 1) runs 16 times in f32 and 17 times as written: the bound is 16777216 in f32, not 16777217.',
     ],
     [
-      'a local const',
-      'const s = f32(BIG) + 1 + 1; for (let j: f32 = 16777208.; j < s; j++) { a += 1.; }',
-      8,
+      'let j = f32(-16777200); j > -16777217; j--',
+      'for (j = -16777200; j > -16777217; j -= 1) runs 16 times in f32 and 17 times as written: the bound is -16777216 in f32, not -16777217.',
     ],
     [
-      'an annotated local const',
-      'const s: f32 = f32(BIG) + 1. + 1.; for (let j = f32(16777208); j < s; j++) { a += 1.; }',
-      8,
+      'let j: f32 = 16777215.; j < BIG + 3; j += 2',
+      'for (j = 16777215; j < 16777219; j += 2) runs 3 times in f32 and 2 times as written: the bound is 16777220 in f32, not 16777219.',
     ],
     [
-      'a local const over a call of a rounded sum',
-      'const s = Math.max(BIG + 1, 0) - 1; for (let j: f32 = 16777208.; j < s; j++) { a += 1.; }',
-      7,
+      'let j: f32 = 16777215.; j < 16777240; j += 3',
+      'for (j = 16777215; j < 16777240; j += 3) runs 7 times in f32 and 9 times as written: f32 does not hold every value of "j".',
     ],
     [
-      'a call',
-      'for (let j = f32(16777208); j < Math.max(f32(BIG) + 1, 0) + 1; j++) { a += 1.; }',
-      8,
+      'let j: f32 = 16777208.; j < f32(BIG) + 1 + 1; j++',
+      'for (j = 16777208; j < 16777218; j += 1) runs 8 times in f32 and 10 times as written: the bound is 16777216 in f32, not 16777218.',
     ],
-  ])('takes a loop that ends in f32 through %s that f32 rounds', (_, loop, trips) => {
-    expect(valuesOf(program(loop))).toEqual([trips, trips, trips]);
+    [
+      'let j = f32(16777208); j < Math.max(f32(BIG) + 1, 0) + 1; j++',
+      'for (j = 16777208; j < 16777218; j += 1) runs 8 times in f32 and 10 times as written: the bound is 16777216 in f32, not 16777218.',
+    ],
+    [
+      'let j: f32 = 16777216.; j < 16777220; j += (f32(BIG) + 3) - (f32(BIG) + 2)',
+      'for (j = 16777216; j < 16777220; j += 1) runs 2 times in f32 and 4 times as written: the step is 2 in f32, not 1.',
+    ],
+  ])('refuses a loop of whole numbers that f32 counts otherwise: for (%s)', (header, sentence) => {
+    refuses(`for (${header}) { a += 1.; }`, `${sentence} ${INTEGERS}`);
+  });
+
+  it.each([
+    ['for (let j = f32(16777200); j < 16777216; j++) { a += 1.; }', 16],
+    ['for (let j = f32(16777200); j < 16777218; j += 2) { a += 1.; }', 9],
+    ['for (let j = f32(BIG); j <= 16777217; j += 2) { a += 1.; }', 1],
+    ['for (let j = 16777200; j < 16777217; j++) { a += 1.; }', 17],
+    ['for (let j = i32(16777200); j < 16777217; j++) { a += 1.; }', 17],
+    ['for (let j = u32(16777200); j < 16777217; j++) { a += 1.; }', 17],
+    ['for (let j = f32(16777200); j < 16777208; j += 1) { a += 1.; }', 8],
+    ['for (let j = f32(8388600); j < 8388608; j += 0.5) { a += 1.; }', 16],
+  ])('takes the neighbour that counts as written: %s', (loop, value) => {
+    takesTypeScriptValue(loop, value);
+  });
+
+  it('takes a step of a decimal fraction, whose count Rule 1.3 lets f32 round', () => {
+    const source = program('for (let j = 0.; j < 1.; j += 0.1) { a += 1.; }');
+    expect(typeScriptValue(source)).toBe(11);
+    expect(valuesOf(source)).toEqual([10, 10, 10]);
   });
 
   const PAST_BIG =
