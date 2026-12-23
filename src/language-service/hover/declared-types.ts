@@ -90,8 +90,22 @@ function resolveHelpers(text: string): string {
     .replace(/ \| undefined(?=[;}])/g, '');
 }
 
+function opening(text: string, at: number): number {
+  let depth = 0;
+  for (let i = at; i >= 0; i--) {
+    if (text[i] === '>' && text[i - 1] !== '=') depth++;
+    else if (text[i] === '<' && --depth < 0) return i;
+  }
+  return -1;
+}
+
+const dropUnsizedLength = (text: string): string =>
+  text.replace(/, number>/g, (whole, at: number) =>
+    text.slice(0, opening(text, at)).endsWith('array') ? '>' : whole,
+  );
+
 export function tidyTypeText(text: string): string {
-  return resolveHelpers(text)
+  return dropUnsizedLength(resolveHelpers(text))
     .replace(/\bvec([234])(f64|[fiub])?\b/g, (_, n: string, s: string | undefined) =>
       vectorName(n, s ?? ''),
     )

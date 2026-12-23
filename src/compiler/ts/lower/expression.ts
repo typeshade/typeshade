@@ -153,7 +153,7 @@ export function lowerExpression(
     value = undefined;
   let lowered =
     value === undefined ? undefined : readonlyClassUpcast(value, contextual, scope, sourceFile);
-  if (value !== undefined) recordLoweredExpression(sourceFile, node, value.type);
+  if (value !== undefined) recordLoweredExpression(sourceFile, node, value);
   const inner = optionalInner(contextual);
   if (lowered !== undefined && inner !== undefined) {
     const fitted = retargetIntLitCtx(lowered, node, inner);
