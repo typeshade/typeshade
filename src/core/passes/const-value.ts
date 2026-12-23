@@ -6,6 +6,7 @@ import { isPlaceholder } from '../host-spelling.js';
 import { scalarBin } from '../scalar-arith.js';
 import { involvesMatrix, matrixBinop, transposed } from './const-matrix.js';
 import { intElemOf, wrapInt } from './opt/expr-utils.js';
+import { integerCastOf } from '../ir/cast-of.js';
 
 export type Components = readonly number[];
 
@@ -173,7 +174,8 @@ function evaluate(e: Expr, env: Env): Components | undefined {
         return m && transposed(m, e.args[0]!.type);
       }
       if (int === undefined) return env.round && floatCall(e, env.round, env);
-      if ((e.fn === 'i32' || e.fn === 'u32') && e.args.length === 1 && e.type.kind === 'scalar') {
+      const cast = integerCastOf(e);
+      if (cast !== undefined && e.args.length === 1 && e.type.kind === 'scalar') {
         const arg = e.args[0]!;
         if (arg.type.kind === 'scalar' && arg.type.scalar === 'f32')
           return converted(arg, int, env);
@@ -185,7 +187,7 @@ function evaluate(e: Expr, env: Env): Components | undefined {
         if (v === undefined) return undefined;
         args.push(v);
       }
-      if ((e.fn === 'i32' || e.fn === 'u32') && args.length === 1 && e.type.kind === 'scalar')
+      if (cast !== undefined && args.length === 1 && e.type.kind === 'scalar')
         return args[0]!.length === 1 ? [wrapInt(args[0]![0]!, int)] : undefined;
       return builtinValue(e.fn, args, int);
     }

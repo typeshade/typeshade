@@ -5,6 +5,7 @@ import type {
   FunctionDeclaration,
   FunctionExpression,
   Identifier,
+  MethodDeclaration,
   Node,
   SignatureDeclaration,
   SourceFile,
@@ -80,7 +81,7 @@ export function declaringNode(decl: VariableDeclaration, name: string): Node {
   return hit ?? decl;
 }
 
-function declaredIn(statements: readonly Statement[], name: string): Node | undefined {
+export function declaredIn(statements: readonly Statement[], name: string): Node | undefined {
   for (const st of statements) {
     if (isVariableStatement(st)) {
       for (const d of st.declarationList.declarations) {
@@ -102,9 +103,10 @@ function declaredIn(statements: readonly Statement[], name: string): Node | unde
   return undefined;
 }
 
-export function declarationOf(id: Identifier): Node | undefined {
-  const name = id.text;
-  for (let at: Node | undefined = id.parent; at !== undefined; at = at.parent) {
+export const declarationOf = (id: Identifier): Node | undefined => declarationNamed(id.text, id);
+
+export function declarationNamed(name: string, site: Node): Node | undefined {
+  for (let at: Node | undefined = site.parent; at !== undefined; at = at.parent) {
     if (isCodeSignature(at)) {
       for (const p of at.parameters) {
         const hit = binderOf(p.name, name);
@@ -240,3 +242,6 @@ function useWithin(
   for (const root of roots) walk(root, own);
   return { captures, calls, usesThis };
 }
+
+export const readsByName = (fn: LocalFunctionLike | MethodDeclaration, decl: unknown): boolean =>
+  closureUse(fn as LocalFunctionLike, () => false).captures.some((c) => c.decl === decl);

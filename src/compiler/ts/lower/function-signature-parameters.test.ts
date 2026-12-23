@@ -231,15 +231,15 @@ const REFUSALS: readonly Row[] = [
   ],
   [
     'a declaration with no body',
-    'declare function f(): f32;\n@fragment export function fs(): vec4 { return vec4(0.) }',
+    'function f(): f32;\n@fragment export function fs(): vec4 { return vec4(0.) }',
     'TS8020',
-    'Function "f" needs a body (no ambient declarations).',
+    'Function "f" needs a body. If the host\'s shader text supplies it, write "declare function f(…)".',
   ],
   [
     'a generic function that writes through a parameter',
     'interface Cell { v: f32 }\nfunction bump<T extends Cell>(c: T) { c.v = c.v + 1. }\n@fragment export function fs(): vec4 { let c: Cell = { v: 1. }; bump(c); return vec4(c.v) }',
     'TS8018',
-    'Cannot write through parameter "c": this kind of function does not take the caller\'s object yet (change 0142, stage 2). A function of the file or of a namespace does: move the write there, or return the new value.',
+    'Cannot write through parameter "c": this kind of function does not take the caller\'s object yet (change 0142, stage 2). Write this function as a function of the file or of a namespace with no type parameter, which takes the caller\'s object, or return the new value.',
   ],
 ];
 

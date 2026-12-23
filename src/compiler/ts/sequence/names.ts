@@ -1,5 +1,23 @@
 import type { Expr, Stmt } from '../../../core/ir/nodes.js';
 import { eachExpr } from '../../../core/ir/visit.js';
+import type { Fn } from './writes.js';
+
+export function fresh(fn: Fn): string {
+  for (;;) {
+    const name = `_seq${fn.next++}`;
+    if (!fn.taken.has(name)) {
+      fn.taken.add(name);
+      return name;
+    }
+  }
+}
+
+export function bind(e: Expr, out: Stmt[], fn: Fn): Expr {
+  const name = fresh(fn);
+  const span = e.op === 'call' ? e.span : undefined;
+  out.push(span !== undefined ? { s: 'let', name, expr: e, span } : { s: 'let', name, expr: e });
+  return { op: 'varref', type: e.type, name };
+}
 
 export function noteNames(s: Stmt, taken: Set<string>): void {
   const see = (e: Expr): void =>

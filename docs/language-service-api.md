@@ -346,18 +346,21 @@ by an eighth (the last item):
 - **The same mistake.** A TypeScript error and a compiler error that its table pairs by code
   (TS2304, TS2583, TS2584, TS2591, TS2580, TS2552, TS2448 and TS2454 with the unknown-name
   codes `TS8022`, `TS8004` and `TS8002`, `Map`, `document` and `process` among them; TS2339 and
-  TS2551 with `TS8022` and `TS8035`; TS2353 and TS2561 with `TS8010`; TS2694 and TS2749 with
-  `TS8002`; TS2349 with `TS8004`; TS7009, TS2351, TS2693, TS2511 and TS2708 with `TS8035`, a
+  TS2551 with `TS8022` and `TS8035`, and TS2576, a static member on a value, with the same;
+  TS2717 with `TS8023`, a field that a second declaration of one struct types apart; TS2353 and TS2561 with `TS8010`; TS2694 and TS2749 with
+  `TS8002`; TS2456 on each alias of a circle, and TS2315 on such an alias, with `TS8002`; TS2349 with `TS8004`; TS7009, TS2351, TS2693, TS2511 and TS2708 with `TS8035`, a
   `new` of a function, a value, a type, an `abstract` class or a namespace of types, and TS2708
   with `TS8022` too, such a namespace read as a value; TS2684 with `TS8035` too, a static that
   builds its value with `new this()` (change 0020) called through an `abstract` class; TS7009
   and TS7017 with `TS8022`, a `new` of a name a file compiled on its own imports and cannot
   see, or of a member of `globalThis`; TS2693 with `TS8022` and `TS8004` too, a type the
   library declares read or called (`Number(x)`); TS2588 and TS2540 with `TS8005`;
+  TS2391 with `TS8020`, a function with no body, on any of its signatures;
   TS2554 with `TS8019`; TS2322 with `TS8003`; TS2345 and TS2769 with `TS8003`, `TS8019` and
   `TS8036`; TS2365 and TS2367 with `TS8003`, for a comparison of a vector with a vector of
   another size or with a scalar; TS1215, TS1210 and TS1100 with `TS8068`, a declaration that
-  binds `eval` or `arguments`, and with `TS8022`, a write of one nothing declares), where one
+  binds `eval` or `arguments`, and with `TS8022`, a write of one nothing declares; TS1361 and
+  TS1362 with `TS8022`, a value read of a type-only import), where one
   span contains the other, are one mistake. TypeScript's span is widened
   to the whole call for a code about a call, since TypeScript reports a failed overload on the
   callee (`max`) and the compiler on the argument at fault (`w`), and to the whole `new` for a
@@ -632,7 +635,9 @@ Candidate construction for constant-division remedies lives in
 `src/compiler/ts/remedies/candidates.ts`. The analysis supplies the constant and origin facts.
 `src/compiler/ts/remedies/validate.ts` checks the module's edits together through a compiler callback.
 It removes projected annotations, maps errors back to the original offsets, and owns the bounded
-edited-program cache. The CLI and editor share this validation path. Constant tracking and use
+edited-program cache. An edit that writes a conversion which a declared function hides is not
+verified, and `src/compiler/ts/hidden-casts.ts` takes it out of the sentence (Rule 9.5). The CLI and
+editor share this validation path. Constant tracking and use
 analysis remain in `src/compiler/ts/abstract-const.ts`.
 
 Source spelling has a separate compilation context in `src/compiler/ts/written-context.ts`.
@@ -739,10 +744,10 @@ program declares (a host-side declaration) is in no table. A member is recorded 
 name than the hovered one (`Ray.reach` for a method, a getter and a static function, `Ray_UP`
 for a static field, `Tone_map` for a member of a namespace, `Mode_Lit` for a member of an
 enum), so it reads as TypeScript's quick info across an import. In the file that declares it,
-a member reads as TypeScript's quick info too, except where the file also declares a name of the
-member's short name: then the hover takes the member's own symbol, and shows the compiler's
-type under the module's name, `function Tone_map(x: f32): f32` for a file that declares a
-function `map` beside `namespace Tone`. A member that is a constant of no fixed type is no such
+it has the same name, also where the file declares a name of the member's short name. There a
+constant shows TypeScript's name and the compiler's type, `const Tone.GAMMA: f32` for a file that declares a constant
+`GAMMA` beside `namespace Tone`, and a function as `function Tone.map(x: f32): f32`. The
+hover shows neither under its flattened name (#1221). A member that is a constant of no fixed type is no such
 case: it reads as the paragraph above says, in every file. A declaration that the front end lowered as instances of different types, a generic
 function or a field of a generic class with two instances in the program, has no one type: each
 use keeps TypeScript's quick info, in one file and across an import. A call shows the types of
@@ -1177,7 +1182,10 @@ before it reads the function, so the call was a `number` where the front end has
 class C); the type comes from the front end's table of lowered expressions. The length of an array
 constructor that is no number literal is read as the size the front end computed,
 `new Array((A * B) as 12)`, since TypeScript types `A * B` as `number` (#2617). Where the front end
-refuses such a constructor, the diagnostic keeps the sentence of the written text. An imported file
+refuses such a constructor, the diagnostic keeps the sentence of the written text. A constant or an
+override that names the length of a written `array<T, N>` is served as
+`array<T, typeof N extends never ? 0 : 12>` (change 0215): TypeScript reads the length 12, and hover,
+go-to-definition, find references and rename resolve `N` to its declaration. An imported file
 that is not open gets no insertion of any kind, so its exports keep the types TypeScript infers. The return type comes from a
 side table the front end fills as it lowers each body (`recordInferredReturn` in
 `compiler/ts/symbols.ts`, keyed by the node's offset, and left empty for a node lowered to two
@@ -1190,7 +1198,7 @@ An insertion never spans a line break, so the two texts have the same lines. Onl
 document is projected; a file pulled in through `readDocument` is read as written. An open
 document that another document imports is linked into that document's program as TypeScript
 holds it, projected. The service records each file's insertion offsets beside its reader
-(`markProjectedReader` in `src/compiler/ts/abstract-const/projected.ts`), and the linked program reads none of the inserted
+(`markProjectedReader` in `src/compiler/ts/abstract-const/projected-readers.ts`), and the linked program reads none of the inserted
 annotations as written, in an import and in the importing entry, so `compile()` and the editor
 give the same answer with the import open or closed (#1299). A named edit is checked without
 those annotations, as `compile()` reads the files, so the editor names the same edit with the
@@ -1362,10 +1370,16 @@ if (sync.sync('a.shade.ts', true)) service.getDiagnostics('a.shade.ts');
   point that holds the use (the name); else the module specifier of its import of the file
   below. The error is located in the first candidate whose own program reports the same error
   at that place, and at that place. "The same error" is the same code, the same sentence with
-  each name as its file writes it, and the same span of what it is about; "at that place" is the
+  each name as its file writes it, and the same span of what it is about; a sentence that
+  differs only in the remedy after its claim is the same, and the owner's own sentence is shown (#1314). Two
+  refusals that the vertex results make (`"n" has no location and the vertex results give "n" none`)
+  are the same only when neither program has a vertex entry, or when the file's own program has one
+  and each of its vertex entries is one of the program's (#1212); "at that place" is the
   same span as the place. Two spans are the same when they end together and start together or
   with only `export`, optionally `default`, and whitespace and comments between their starts,
-  which the linked program can drop. A nested expression is another span. So a mistake of an imported file itself is located in that
+  which the linked program can drop. A nested expression is another span. An error of a whole
+  declaration starts at its `export` in every reader, in `compile()` of a file that imports it
+  too (`fromExport`, #1227). So a mistake of an imported file itself is located in that
   file, and that file's document shows it. A clash between a declaration of the entry and one of an imported file (`TS8023`: a binding, an override or an entry point of one name) is located at the entry's declaration, so the entry's document shows it. A refusal that only a use makes is located in the
   first file of the chain that reports it at its place: the file that writes the use when its
   own program makes the refusal there, and a file above it shows nothing. A file whose own
@@ -1375,9 +1389,13 @@ if (sync.sync('a.shade.ts', true)) service.getDiagnostics('a.shade.ts');
   the document shows nothing of it until that file is fixed. The diagnostic carries what the
   error is about as `relatedInformation`, with that file's URI and range. Two refusals that land
   on one use with one sentence are one diagnostic with both places; on an import they stay two.
-  A warning stays where it is written. Not covered yet (#1212): a file that holds a struct and
-  the fragment entry that takes it, and no vertex entry, reports the same sentence on its own for
-  another reason, so the error is located in that file and not in the document.
+  A warning stays where it is written. A file that holds a fragment entry and no vertex entry
+  reports that sentence on its own, because no vertex entry is there. A program that adds a vertex
+  entry with no such field reports its own error (#1212), so two documents show the sentence,
+  each for its own program. When no other file writes a use, that error is located where the own program
+  of an imported file that does not import the document reports it, whatever its place; else in the document, on the result type of
+  its vertex entry, or on its import or re-export when it writes no vertex entry. The field is the
+  `relatedInformation`.
 - Nothing in the service is asynchronous. Cancellation is the adapter's concern (drop results
   whose version is stale).
 

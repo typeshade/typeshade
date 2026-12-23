@@ -1,3 +1,4 @@
+import { needsBody } from '../host-functions/needs-body.js';
 import { SyntaxKind } from 'typescript/ast';
 import type { SourceFile, TypeNode } from 'typescript/ast';
 import { isIdentifier } from 'typescript/ast/is';
@@ -118,7 +119,7 @@ export function parseSignature(
       diagnostics,
       sourceFile,
       node,
-      `Function "${declared.text}" needs a body (no ambient declarations).`,
+      needsBody(node, declared.text),
       TS_CODES.FUNCTION_SHAPE,
     );
     return undefined;
@@ -132,7 +133,7 @@ export function parseSignature(
   const params = parseParams(parameters, sourceFile, diagnostics, structs, stageInfo.stage, {
     fnName: name,
     mayBeKernel: stageInfo.stage === undefined && isExportedFunction(node),
-    references: stageInfo.stage === undefined && node.typeParameters === undefined,
+    references: stageInfo.stage === undefined,
   });
   if (!params) return undefined;
   const beforeResult = diagnostics.length;

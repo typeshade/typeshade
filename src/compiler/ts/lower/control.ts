@@ -1,3 +1,4 @@
+import { asOneUnit } from '../sequence/moved.js';
 import {
   counterNamed,
   counterShown,
@@ -10,7 +11,7 @@ import {
 import { markUntypedCounter } from './control/untyped-counter.js';
 // Implements: Rule 7.5 (docs/language-design.md; traced in reqs/).
 import { isOpenCounter, noteOpenCounter } from '../use-inference.js';
-import { peekingReads } from '../abstract-const.js';
+import { peek } from './peek.js';
 import { NodeFlags, SyntaxKind } from 'typescript/ast';
 import type {
   Expression,
@@ -124,9 +125,7 @@ function lowerForLoop(
           isLet &&
           decl.initializer !== undefined &&
           ((): boolean => {
-            const t = peekingReads(() =>
-              scope.lower.expression(decl.initializer!, sourceFile, scope, []),
-            )?.type;
+            const t = peek(decl.initializer!, sourceFile, scope)?.type;
             return t !== undefined && (t.kind === 'struct' || t.kind === 'array');
           })();
         if (
@@ -155,8 +154,8 @@ function lowerForLoop(
           lowered = list === undefined ? [] : Array.isArray(list) ? list : [list];
         }
         markUntypedCounter(decl, scope);
-        if (mark !== undefined) pre.push(...scope.takeHoisted(mark));
-        pre.push(...lowered);
+        const hoisted = mark === undefined ? [] : scope.takeHoisted(mark);
+        pre.push(...asOneUnit(hoisted, lowered));
       }
     } else if (init !== undefined) {
       const clauses = commaClauses(init);
@@ -198,9 +197,11 @@ function lowerForLoop(
     if (counter !== undefined && node.condition !== undefined && clauses.length === 1) {
       const shown = counterShown(node);
       const scratch: TsCompilerDiagnostic[] = [...diagnostics];
-      const step = scope.withHoisting(false, () =>
+      const mark = scope.hoistMark();
+      const step = scope.withHoisting(true, () =>
         lowerUpdate(clauses[0]!, sourceFile, scope, scratch, shown),
       );
+      const holds = scope.takeHoisted(mark).length > 0;
       const aside = scratch.slice(diagnostics.length);
       const own = aside.filter((d) => d.category === 'error' && d.code !== TS_CODES.LOOP_INDUCTION);
       if (own.length > 0) {
@@ -208,7 +209,7 @@ function lowerForLoop(
         diagnostics.push(...aside);
         return undefined;
       }
-      if (step !== undefined && !aside.some((d) => d.category === 'error')) {
+      if (step !== undefined && !holds && !aside.some((d) => d.category === 'error')) {
         withSpan(step, sourceFile, node.incrementor!);
         const verdict = analyzeCountedFor(counter, cond, step, scope);
         if (!verdict.ok && verdict.endless) {

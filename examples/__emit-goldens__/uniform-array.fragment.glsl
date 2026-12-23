@@ -7,6 +7,7 @@ struct Palette {
   float[4] weights;
   vec4[2] stops;
 };
+const float WEIGHTS = 4.0;
 layout(std140) uniform U_block_ {
   Palette U;
 };

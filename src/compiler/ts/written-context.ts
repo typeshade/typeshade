@@ -49,6 +49,8 @@ export function withLinkedOrigin<R>(origin: LinkedOrigin, f: () => R): R {
   }
 }
 
+export const isLinkedSource = (sf: SourceFile): boolean => LINKED_ORIGIN?.sourceFile === sf;
+
 export function placedReadOf(sf: SourceFile, name: string): Read | undefined {
   return LINKED_ORIGIN?.sourceFile === sf ? LINKED_ORIGIN.placed(name) : undefined;
 }
@@ -68,6 +70,12 @@ export function writtenText(node: Node): string {
 export function writtenRange(sf: SourceFile, start: number, end: number): string {
   if (LINKED_ORIGIN?.sourceFile !== sf) return sf.text.slice(start, end);
   return LINKED_ORIGIN.written(start, end)?.text ?? sf.text.slice(start, end);
+}
+
+export function declaringFileOf(node: Node): string {
+  const sf = node.getSourceFile();
+  if (LINKED_ORIGIN?.sourceFile !== sf) return sf.fileName;
+  return LINKED_ORIGIN.written(node.getStart(sf), node.getEnd())?.file ?? sf.fileName;
 }
 
 export function sameFile(a: Node, b: Node): boolean {

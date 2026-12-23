@@ -16,6 +16,11 @@ const covers = (outer: SourceSpan | undefined, inner: SourceSpan | undefined): b
   outer.start <= inner.start &&
   outer.start + outer.length >= inner.start + inner.length;
 
+const choosing = (s: Stmt): readonly Expr[] => {
+  if (s.s === 'if') return s.arms.map((a) => a.cond);
+  return s.s === 'switch' ? [s.scrut] : [];
+};
+
 export function eachSpanned(
   body: readonly Stmt[],
   visit: (s: Stmt, span: SourceSpan | undefined, conditions: readonly Expr[]) => void,
@@ -24,7 +29,7 @@ export function eachSpanned(
     const span = s.span ?? outer;
     const conditions = sameSpan(span, outer) ? outerConditions : [];
     visit(s, span, conditions);
-    const inner = s.s === 'if' ? [...conditions, ...s.arms.map((a) => a.cond)] : conditions;
+    const inner = [...conditions, ...choosing(s)];
     eachStmtExpr(
       s,
       () => undefined,

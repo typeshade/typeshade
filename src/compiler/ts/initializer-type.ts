@@ -10,9 +10,10 @@ import {
 } from 'typescript/ast/is';
 import { boolT, f32T, structT } from '../../core/ir/types.js';
 import { lookupTypeName } from './type-map.js';
-import { newInstanceName } from './generic-structs.js';
+import { writtenInstanceName } from './generic-structs.js';
 import { constructedArrayType } from './lower/array-constructor/field-type.js';
 import { isArrayConstructorExpression as isArrayConstructor } from './lower/array-constructor/form.js';
+import { constructorCallee } from './abstract-const/constructor-callee.js';
 
 export function initializerType(init: Expression, sourceFile: SourceFile) {
   let e = init;
@@ -27,10 +28,10 @@ export function initializerType(init: Expression, sourceFile: SourceFile) {
   if (e.kind === SyntaxKind.TrueKeyword || e.kind === SyntaxKind.FalseKeyword) return boolT;
   if (isArrayConstructor(e)) return constructedArrayType(e, sourceFile, initializerType);
   if (isNewExpression(e) && isIdentifier(e.expression)) {
-    return structT(newInstanceName(e, e.expression.text, sourceFile) ?? e.expression.text);
+    return structT(writtenInstanceName(e, sourceFile) ?? e.expression.text);
   }
-  if (isCallExpression(e) && isIdentifier(e.expression) && e.typeArguments === undefined) {
-    return lookupTypeName(e.expression.text);
+  if (isCallExpression(e) && e.typeArguments === undefined) {
+    return lookupTypeName(constructorCallee(e) ?? '');
   }
   return undefined;
 }

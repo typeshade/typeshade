@@ -26,8 +26,8 @@ export const literalAccessorsOf = (node: ObjectLiteralExpression): AccessorDecla
   );
 
 export function collectLiteralStructs(state: CollectionState): void {
-  for (const [node, literal] of knownLiteralClasses(state.sourceFile))
-    addLiteralStruct(state, node, literal);
+  for (const literal of knownLiteralClasses(state.sourceFile))
+    addLiteralStruct(state, literal.node, literal);
 }
 
 function addLiteralStruct(

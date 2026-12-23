@@ -8,7 +8,7 @@ import { authorTypeText, type LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { liftWritten } from '../lower/function-args.js';
 import { lowerPropertyAccess } from '../lower/expression-prop.js';
-import { receiverOf, type ReceiverRead } from '../lower/receiver.js';
+import { readsItsOwnReceiver, receiverOf, type ReceiverRead } from '../lower/receiver.js';
 import { memberFunctionOf } from '../lower/class-access/checks.js';
 import { classFunctionOf, methodFnName } from '../lower/class-methods/model.js';
 import type { ClassFunction } from '../lower/class-methods/model.js';
@@ -130,15 +130,19 @@ function instanceMethodOf(
 ): MethodValue | undefined {
   if (node.questionDotToken !== undefined) return undefined;
   const diagnostics: TsCompilerDiagnostic[] = [];
-  const receiver = readReceiver(diagnostics);
-  const owner = receiver?.type.kind === 'struct' ? receiver.type.name : undefined;
-  const found =
-    owner === undefined ? undefined : memberFunctionOf(owner, node.name.text, 'method', scope);
-  return found !== undefined &&
-    found.cf.kind === 'method' &&
-    memberFunctionOf(owner!, node.name.text, 'get', scope) === undefined
-    ? { ...found, receivers: 1, receiver: { value: receiver!, diagnostics } }
-    : undefined;
+  const methodOn = (): MethodValue | undefined => {
+    const receiver = readReceiver(diagnostics);
+    if (receiver?.type.kind !== 'struct') return undefined;
+    const owner = receiver.type.name;
+    const found = memberFunctionOf(owner, node.name.text, 'method', scope);
+    return found?.cf.kind === 'method' &&
+      memberFunctionOf(owner, node.name.text, 'get', scope) === undefined
+      ? { ...found, receivers: 1, receiver: { value: receiver, diagnostics } }
+      : undefined;
+  };
+  return readsItsOwnReceiver(node)
+    ? scope.keepingIf(methodOn, (method) => method !== undefined)
+    : methodOn();
 }
 
 function parameterTypes(
@@ -217,19 +221,12 @@ export function lowerMethod(
   const receiver = method.receiver;
   const writesItsObject = method.decl.params[0]?.mode === 'inout';
   if (receiver !== undefined && containsCall(receiver.value)) {
-    diagnostics.push(...receiver.diagnostics);
     if (!writesItsObject) {
-      return lowerHeldReceiver(
-        node,
-        receiver.value,
-        type!,
-        count,
-        passes,
-        sourceFile,
-        scope,
-        diagnostics,
-      );
+      const held = scope.lower.expression(node.expression, sourceFile, scope, diagnostics);
+      if (held === undefined) return undefined;
+      return lowerHeldReceiver(node, held, type!, count, passes, sourceFile, scope, diagnostics);
     }
+    diagnostics.push(...receiver.diagnostics);
     const shown = method.cf.shown;
     const before = diagnostics.length;
     if (

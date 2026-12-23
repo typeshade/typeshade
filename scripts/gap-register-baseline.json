@@ -195,9 +195,9 @@
     "editor": ["typeshade TS8099"]
   },
   "G-35": {
-    "status": "open",
-    "compiler": ["typeshade TS8003"],
-    "editor": ["typeshade TS8003"]
+    "status": "closed",
+    "compiler": [],
+    "editor": []
   },
   "G-36": {
     "status": "open",
@@ -297,11 +297,6 @@
     "status": "stands",
     "compiler": ["typeshade TS8031"],
     "editor": ["typescript 7023", "typeshade TS8031"]
-  },
-  "A-7": {
-    "status": "stands",
-    "compiler": ["typeshade TS8020"],
-    "editor": ["typeshade TS8020"]
   },
   "A-8": {
     "status": "stands",

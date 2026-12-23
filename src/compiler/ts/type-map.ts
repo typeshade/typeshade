@@ -1,5 +1,6 @@
 // Implements: Rule 4.1, Rule 4.8, Rule 6.6 (docs/language-design.md; traced in reqs/).
 
+import { declareMarkerRefusal } from './type-map/declare-marker.js';
 import { unsupportedTypeSyntax } from './type-map/unsupported-syntax.js';
 import { refusedTypesOf } from './type-map/refused-types.js';
 import { isBrandType, isShapeLiteral, shapeNameOf } from './type-map/shapes.js';
@@ -81,7 +82,7 @@ import {
   namespaceStructsOf,
 } from './type-map/namespace-structs.js';
 import { boundTypeArgument } from './generics.js';
-import { genericStructName, isGenericClass } from './generic-structs.js';
+import { namesGenericClass } from './generic-structs.js';
 import { TS_CODES, type TsCode } from './codes.js';
 import {
   declaredValueNamesOf,
@@ -105,10 +106,13 @@ export { aliasTargetsOf };
 import { isReadonlyArrayOperator } from './type-map/readonly-array.js';
 import { memoizedAlias, withAliasMemo } from './type-map/alias-memo.js';
 import { aliasTargetsOf } from './type-map/alias-targets.js';
+import { circularAliasSentence } from './type-map/circular-alias-sentence.js';
+import { mapGenericClass } from './type-map/generic-class.js';
 import { writtenName } from './written-context.js';
 import { matrixTypeOf } from './type-map/matrix.js';
 import { SCALAR_AND_VEC_MAP, authorTypeName } from './type-map/scalar-names.js';
 import { isIntegerWritten } from './integer-written.js';
+import { isLengthPosition } from './array-limits/length-name.js';
 import { arrayOfArguments } from './type-map/array-arguments.js';
 import { fileRunTable } from './source-file/run-state.js';
 
@@ -173,6 +177,7 @@ export const BUILTIN_TYPE_NAMES: readonly string[] = [
   'atomic',
   'override',
   'group',
+  'extern',
   ...Object.keys(ATTRIBUTE_TYPES),
 ];
 
@@ -283,6 +288,7 @@ const GENERIC_TYPE_NAMES: ReadonlySet<string> = new Set([
   'workgroup',
   'override',
   'group',
+  'extern',
   ...Object.keys(ATTRIBUTE_TYPES),
 ]);
 
@@ -316,7 +322,7 @@ function mappedWhereWritten(generic: TypeReferenceNode, sourceFile: SourceFile):
     if (isNewExpression(outer)) return false;
     if (!isTypeReferenceNode(outer)) return true;
     const name = typeNameOf(outer) ?? dottedTypeName(outer.typeName);
-    if (isGenericClass(name, sourceFile)) return false;
+    if (namesGenericClass(outer, sourceFile)) return false;
     if (name === undefined || !MAPS_ITS_ARGUMENT.has(name)) return true;
     if (fileDeclaresType(outer, name, sourceFile)) return true;
   }
@@ -346,14 +352,7 @@ export function undeclaredTypeName(node: Node, sourceFile: SourceFile): Identifi
   let id: Node;
   let isClassBase = false;
   if (isTypeReferenceNode(node)) {
-    if (
-      isTypeReferenceNode(node.parent) &&
-      isIdentifier(node.parent.typeName) &&
-      node.parent.typeName.text === 'array' &&
-      node.parent.typeArguments?.[1] === node
-    ) {
-      return undefined;
-    }
+    if (isLengthPosition(node)) return undefined;
     id = node.typeName;
   } else if (isExpressionWithTypeArguments(node) && isHeritageClause(node.parent)) {
     id = node.expression;
@@ -492,14 +491,11 @@ function mapType(
       }
       return HANDLE_MAP[name];
     }
-    const generic = name ?? dottedTypeName(typeNode.typeName);
-    if (generic !== undefined && isGenericClass(generic, sourceFile)) {
-      const instance = genericStructName(generic, typeNode.typeArguments, sourceFile);
-      if (instance !== undefined) return structT(instance);
-      if (typeNode.typeArguments?.some((a) => writesUndeclaredType(a, sourceFile))) {
-        return undefined;
-      }
-      return structT(generic);
+    if (namesGenericClass(typeNode, sourceFile)) {
+      const written = name ?? dottedTypeName(typeNode.typeName)!;
+      return mapGenericClass(written, typeNode, sourceFile, diagnostics, (a, into) =>
+        mapType(a, sourceFile, into, resolving),
+      );
     }
     if (name !== undefined && refusedTypesOf(sourceFile)?.has(name) === true) {
       return undefined;
@@ -539,12 +535,11 @@ function mapType(
     if (alias !== undefined) {
       if (resolving?.has(name)) {
         const chain = [...resolving.values()];
-        const cycle = [...chain.slice(chain.indexOf(name)), name].join(' -> ');
         pushDiag(
           diagnostics,
           sourceFile,
           typeNode,
-          `Type alias "${name}" is defined in terms of itself (${cycle}), so it names no type.`,
+          circularAliasSentence([...chain.slice(chain.indexOf(name)), name]),
         );
         return undefined;
       }
@@ -869,15 +864,8 @@ function mapGeneric(
   if (name === 'uniform' || name === 'storage') {
     return mapType(args[0], sourceFile, diagnostics, resolving, sizeOverrides);
   }
-  if (name === 'group') {
-    diagnostics?.push(
-      makeDiagnostic(
-        sourceFile,
-        typeNode,
-        'group<G, T> marks a binding of a declare statement. It is not a type of a local variable, a parameter or a field.',
-        TS_CODES.UNKNOWN_TYPE,
-      ),
-    );
+  if (name === 'group' || (name === 'extern' && !fileDeclaresType(typeNode, name, sourceFile))) {
+    diagnostics?.push(declareMarkerRefusal(name, sourceFile, typeNode));
     return undefined;
   }
   if (name !== undefined && Object.hasOwn(ATTRIBUTE_TYPES, name)) {

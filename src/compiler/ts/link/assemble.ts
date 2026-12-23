@@ -65,6 +65,11 @@ export function assembleFrom(
     entryExports,
     uses.globalsOf,
   );
+  for (const { file, id, at, refusal } of uses.typeOnlyReads) {
+    if (at !== undefined && !reach.kept.has(at)) continue;
+    diagnostics.push(refusal);
+    silenceUse(silenced, file, id, { nameOnly: true });
+  }
   const { book, dropped } = assignNames({
     files,
     entry,
@@ -74,7 +79,9 @@ export function assembleFrom(
     diagnostics,
   });
   for (const [f, fileUses] of uses.usesOf) {
-    for (const use of fileUses) if (dropped.has(use.unit)) silenceUse(silenced, f, use.id);
+    for (const use of fileUses)
+      if (use.unit.names.some((id) => dropped.has(id) && id.text === use.name))
+        silenceUse(silenced, f, use.id);
   }
   const plan = planExports(entry, entryExports, units.overloadsOf, book);
   const carry = {

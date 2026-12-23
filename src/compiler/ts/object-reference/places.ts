@@ -9,22 +9,16 @@ import type {
   QualifiedName,
   SourceFile,
   TypeNode,
-  VariableDeclarationList,
 } from 'typescript/ast';
 import {
   isArrayLiteralExpression,
   isArrayTypeNode,
   isAsExpression,
   isBinaryExpression,
-  isBlock,
-  isCaseClause,
   isClassDeclaration,
   isClassLikeDeclaration,
-  isDefaultClause,
+  isConditionalExpression,
   isElementAccessExpression,
-  isForInStatement,
-  isForOfStatement,
-  isForStatement,
   isIdentifier,
   isInterfaceDeclaration,
   isLiteralTypeNode,
@@ -46,13 +40,12 @@ import {
   isTypeLiteralNode,
   isTypeReferenceNode,
   isUnionTypeNode,
-  isVariableDeclarationList,
-  isVariableStatement,
 } from 'typescript/ast/is';
 import { fileFunctionNamed } from '../file-function.js';
 import { namespaceClassAt } from '../namespaces.js';
 import { isReadonlyArrayOperator } from '../type-map/readonly-array.js';
 import { isCodeSignature } from '../syntax/code-signature.js';
+import { presenceOf } from './absent.js';
 
 const VALUE_TYPE =
   /^(f16|f32|f64|i32|u32|bool|number|boolean|string|Map|Set|ReadonlyMap|ReadonlySet|vec[234][fiuh]?|mat[234]x[234][fh]?|mat[234][fh]?|atomic|texture\w*|sampler\w*|builtin|location)$/;
@@ -82,8 +75,9 @@ function namesATypeParameter(name: Identifier): boolean {
 export function writesAnObject(
   type: TypeNode | undefined,
   sourceFile: SourceFile,
-  seen = new Set<string>(),
+  followed: ReadonlySet<string> = new Set(),
 ): boolean {
+  const seen = new Set(followed);
   let at = type;
   while (at !== undefined && isParenthesizedTypeNode(at)) at = at.type;
   if (at === undefined) return false;
@@ -93,7 +87,7 @@ export function writesAnObject(
       (t) =>
         t.kind !== SyntaxKind.UndefinedKeyword &&
         !(isLiteralTypeNode(t) && t.literal.kind === SyntaxKind.NullKeyword) &&
-        writesAnObject(t, sourceFile),
+        writesAnObject(t, sourceFile, seen),
     );
   }
   if (isArrayTypeNode(at) || isTypeLiteralNode(at) || isTupleTypeNode(at)) return true;
@@ -131,14 +125,27 @@ export function namedTypeWritesAnObject(
 
 export function bare(e: Expression): Expression {
   let x = e;
-  while (
-    isParenthesizedExpression(x) ||
-    isNonNullExpression(x) ||
-    isAsExpression(x) ||
-    isSatisfiesExpression(x)
-  )
-    x = x.expression;
-  return x;
+  for (;;) {
+    if (
+      isParenthesizedExpression(x) ||
+      isNonNullExpression(x) ||
+      isAsExpression(x) ||
+      isSatisfiesExpression(x)
+    )
+      x = x.expression;
+    else if (
+      isBinaryExpression(x) &&
+      x.operatorToken.kind === SyntaxKind.QuestionQuestionToken &&
+      presenceOf(x.left) === 'always'
+    )
+      x = x.left;
+    else return x;
+  }
+}
+
+export function choicesOf(e: Expression): readonly Expression[] {
+  const x = bare(e);
+  return isConditionalExpression(x) ? [...choicesOf(x.whenTrue), ...choicesOf(x.whenFalse)] : [x];
 }
 
 export function rootOf(place: Expression): { name: Identifier; whole: boolean } | undefined {
@@ -173,20 +180,4 @@ export function writeTargets(node: Node): readonly Expression[] {
     return k === SyntaxKind.PlusPlusToken || k === SyntaxKind.MinusMinusToken ? [node.operand] : [];
   }
   return [];
-}
-
-export function declaresAgain(scope: Node, name: string): boolean {
-  const named = (list: VariableDeclarationList): boolean =>
-    list.declarations.some((d) => isIdentifier(d.name) && d.name.text === name);
-  if (isBlock(scope) || isCaseClause(scope) || isDefaultClause(scope)) {
-    return scope.statements.some((st) => isVariableStatement(st) && named(st.declarationList));
-  }
-  if (isForStatement(scope) || isForOfStatement(scope) || isForInStatement(scope)) {
-    const init = scope.initializer;
-    return init !== undefined && isVariableDeclarationList(init) && named(init);
-  }
-  if (isCodeSignature(scope)) {
-    return scope.parameters.some((q) => isIdentifier(q.name) && q.name.text === name);
-  }
-  return false;
 }

@@ -16,7 +16,7 @@
 import type { ModuleDecl, ShaderType } from './ir/index.js';
 import { stageOf } from './ir/index.js';
 import { collectLocals } from './passes/opt/expr-utils.js';
-import { constantsReadBy } from './spelling-const-reads.js';
+import { namesReadBy } from './spelling-const-reads.js';
 import { sharedNames } from './spelling-shared-names.js';
 import { planUniformBlocks, type UniformBlockSpelling } from './spelling-uniform-blocks.js';
 import { clearOfEmulation, takesEmulationName } from './passes/gl-compute/emulation-prefix.js';
@@ -250,6 +250,14 @@ function planTarget(m: ModuleDecl, t: SpellTarget): TargetSpellings {
   // is a second definition of it in GLSL, where the parameter is a global `in` (#1010). It takes a
   // fresh spelling whether the entry calls the function or not.
   const helperNames = new Set(helpers);
+  const byName = new Map(m.funcs.map((f) => [f.name, f] as const));
+  const hidesOverride = (name: string): boolean =>
+    m.funcs.some(
+      (f) =>
+        stageOf(f) !== undefined &&
+        f.params.some((p) => p.name === name) &&
+        namesReadBy('overrideref', f, byName).has(name),
+    );
   const structNames = new Set(m.structs.map((st) => structs.get(st.name) ?? st.name));
   const glslInterfaceNames: ReadonlySet<string> =
     t === 'glsl' ? new Set(entryInterfaceGlobals(m, hostStructs).keys()) : new Set();
@@ -262,6 +270,7 @@ function planTarget(m: ModuleDecl, t: SpellTarget): TargetSpellings {
         (t === 'wgsl' ? WGSL_PREDECLARED : GLSL_ES300_BUILTIN_FUNCTIONS).has(name)) ||
       (entryParams.has(name) && helperNames.has(name)) ||
       (entryParams.has(name) && structNames.has(name)) ||
+      (t === 'wgsl' && entryParams.has(name) && hidesOverride(name)) ||
       (t === 'glsl' && entryParams.has(name) && GLSL_WRITER_GLOBALS.has(name)) ||
       (glslInterfaceNames.has(name) && GLSL_ES300_BUILTIN_FUNCTIONS.has(name)),
     unspell,
@@ -274,12 +283,11 @@ function planTarget(m: ModuleDecl, t: SpellTarget): TargetSpellings {
   // GLSL declares the entry's input and the constant under one name. An entry's parameters are the
   // host's to see, so the constant takes the fresh spelling, and the parameter keeps its name. A
   // helper's parameter is the late pass's (`sanitizeVariableNames`), not the plan's.
-  const byName = new Map(m.funcs.map((f) => [f.name, f] as const));
   const hidden = new Set<string>();
   for (const f of m.funcs) {
     if (stageOf(f) === undefined) continue;
     const params = new Set(f.params.map((p) => members.get(p.name) ?? p.name));
-    for (const name of constantsReadBy(f, byName))
+    for (const name of namesReadBy('constref', f, byName))
       if (params.has(consts.get(name) ?? name)) hidden.add(name);
   }
   for (const [name, fresh] of allocate(hidden, () => true, unspell)) consts.set(name, fresh);

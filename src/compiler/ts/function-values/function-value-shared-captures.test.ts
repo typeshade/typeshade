@@ -98,6 +98,39 @@ function main(): f32 { const p: P = { k: 3. }; const g: F = mk(p); w(p); return 
       9,
     );
   });
+  it('reads the object after a function hands it on to one that writes it', () => {
+    gives(
+      `${MK}function w(p: P): void { p.k = 7.; }
+function hand(p: P): void { w(p); }
+function main(): f32 { const p: P = { k: 3. }; const g: F = mk(p); const q = p; hand(q); return g(2.); }`,
+      9,
+    );
+  });
+  it('reads the object after a method hands this on', () => {
+    gives(
+      `class C { k: f32 = 3.; mk(): F { return (a: f32) => a + this.k; } set7(): void { this.k = 7.; } on(): void { this.set7(); } }
+function hand(c: C): void { c.on(); }
+function main(): f32 { const c = new C(); const g: F = c.mk(); hand(c); return g(2.); }`,
+      9,
+    );
+  });
+  it('writes the object through a function that the value hands it on to', () => {
+    gives(
+      `interface P { k: f32 }
+function w(p: P): void { p.k = 7.; }
+function hand(p: P): void { w(p); }
+function mk(p: P): F { return (a: f32) => { hand(p); return a + p.k; }; }
+function main(): f32 { const p: P = { k: 3. }; const g: F = mk(p); const v = g(1.); return v * 10. + p.k; }`,
+      87,
+    );
+  });
+  it('keeps the object a loop test makes apart from the one the value holds', () => {
+    gives(
+      `${MK}function by(p: P, x: f32): f32 { p.k += x; return p.k; }
+function main(): f32 { const p: P = { k: 3. }; const g: F = mk(p); let n: i32 = 0; while (by({ k: 1. }, f32(n)) < 4.) { n++; by(p, 1.); } return g(f32(n)); }`,
+      9,
+    );
+  });
   it('writes the caller object, and holds it through a second function', () => {
     gives(
       `interface P { k: f32 }

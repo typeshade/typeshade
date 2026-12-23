@@ -2,23 +2,23 @@ import { SyntaxKind } from 'typescript/ast';
 import type { Expression, Node, SourceFile } from 'typescript/ast';
 import {
   isBinaryExpression,
-  isCallExpression,
   isElementAccessExpression,
   isForOfStatement,
   isIdentifier,
   isPropertyAccessExpression,
   isVariableDeclarationList,
 } from 'typescript/ast/is';
-import { methodWritesThis } from '../object-reference.js';
-import { objectWrites, takesThePlace } from '../object-reference/written.js';
-import { Reader, eachOwn, loopsAround, within } from '../source-types.js';
-import { type Fn, stepsOf, accessorReceiver, eachRunBy } from './uses.js';
-import { bare, fileFunction, writeTargets, writesAnObject } from '../object-reference/places.js';
+import { Reader, eachOwn } from '../source-types.js';
+import { losesItsObject, namedPlaces, underneath, type NamedPlace } from './named-places.js';
+import { placesReplacedBy } from './replaces.js';
+import { type Fn, stepsOf, eachRunBy } from './uses.js';
+import { bare, writeTargets } from '../object-reference/places.js';
+import { nodeRunTable } from '../source-file/run-state.js';
 
 export interface ReassignedObject {
   readonly node: Node;
   readonly name: string;
-  readonly array?: string;
+  readonly array: string;
 }
 
 export function reassignedObjects(fn: Fn, sourceFile: SourceFile): ReassignedObject[] {
@@ -29,18 +29,8 @@ export function reassignedObjects(fn: Fn, sourceFile: SourceFile): ReassignedObj
   const body = fn.body;
   if (body === undefined) return out;
   const reader = new Reader(sourceFile);
-  const candidates: { name: string; scope: Node }[] = [];
-  for (const p of fn.parameters) {
-    if (isIdentifier(p.name) && writesAnObject(p.type, sourceFile))
-      candidates.push({ name: p.name.text, scope: body });
-  }
-  eachOwn(body, (n) => {
-    if (isForOfStatement(n) && isVariableDeclarationList(n.initializer)) {
-      const d = n.initializer.declarations[0];
-      if (d !== undefined && isIdentifier(d.name) && reader.isObject(d.name))
-        candidates.push({ name: d.name.text, scope: n.statement });
-    }
-  });
+  const placesOf = (e: Expression): readonly NamedPlace[] =>
+    namedPlaces(e, reader, (x) => reader.isObject(x));
   const rootNameOf = (e: Expression): string | undefined => {
     let at = bare(e);
     while (isPropertyAccessExpression(at) || isElementAccessExpression(at))
@@ -55,11 +45,13 @@ export function reassignedObjects(fn: Fn, sourceFile: SourceFile): ReassignedObj
     if (d === undefined || !isIdentifier(d.name) || array === undefined) return;
     const objects = reader.isObject(d.name);
     const path = stepsOf(n.expression);
+    const arrays = placesOf(n.expression);
+    const kept = objects ? arrays.map((p) => underneath(p, { steps: [undefined] })) : arrays;
     let replaced: Node | undefined;
     const scan = (m: Node, at: Node = m): void => {
       if (replaced !== undefined) return;
-      const receiver = accessorReceiver(m, sourceFile);
-      if (receiver !== undefined && rootNameOf(receiver) === array) replaced = at;
+      if (placesReplacedBy(m, placesOf, reader).some((r) => kept.some((p) => losesItsObject(p, r))))
+        replaced = at;
       if (at === m) eachRunBy(m, reader, (u) => scan(u, m));
       if (isBinaryExpression(m) && m.operatorToken.kind === SyntaxKind.EqualsToken) {
         for (const target of writeTargets(m)) {
@@ -74,39 +66,13 @@ export function reassignedObjects(fn: Fn, sourceFile: SourceFile): ReassignedObj
           if (holder || element) replaced = at;
         }
       }
-      if (isCallExpression(m)) {
-        const callee = fileFunction(m);
-        m.arguments.forEach((a, i) => {
-          const q = callee?.parameters[i];
-          if (q !== undefined && takesThePlace(q, sourceFile) && rootNameOf(a) === array)
-            replaced = at;
-        });
-        if (
-          isPropertyAccessExpression(m.expression) &&
-          rootNameOf(m.expression.expression) === array &&
-          methodWritesThis(m.expression.name.text, sourceFile) &&
-          (objects || path.length > 0)
-        )
-          replaced = at;
-      }
       if (at === m) m.forEachChild((c) => scan(c));
     };
     scan(n.statement);
     if (replaced !== undefined)
       out.push({ node: replaced, name: d.name.text, array: n.expression.getText(sourceFile) });
   });
-  for (const { name, scope } of candidates) {
-    const w = objectWrites(name, scope, sourceFile);
-    for (const whole of w.wholeAt) {
-      const before = w.memberAt.some(
-        (m) =>
-          m.getStart() < whole.getStart() ||
-          loopsAround(whole, scope).some((loop) => within(m, loop)),
-      );
-      if (before) out.push({ node: whole, name });
-    }
-  }
   return out;
 }
 
-const REASSIGNED = new WeakMap<Fn, ReassignedObject[]>();
+const REASSIGNED = nodeRunTable<Fn, ReassignedObject[]>();

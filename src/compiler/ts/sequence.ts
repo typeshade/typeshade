@@ -1,44 +1,27 @@
 import type { SourceFile } from 'typescript/ast'; // Implements: Rule 7.9 (docs/language-design.md; traced in reqs/).
-import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../../core/ir/nodes.js';
-import type { ShaderType } from '../../core/ir/types.js';
+import type { Expr, ModuleDecl, Stmt } from '../../core/ir/nodes.js';
 import { boolT } from '../../core/ir/types.js';
-import { eachExpr } from '../../core/ir/visit.js';
-import { isAtomicIntrinsic } from '../../core/intrinsics.js';
-import { callWrites, DISCARD_EFFECT, fnWrites, type FnWrites } from '../../core/passes/effects.js';
-import { namesVisibleIn } from '../../core/passes/fresh-names.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
-import { diagnosticAtSpan } from './diagnostic.js';
-import { TS_CODES } from './codes.js';
-import { noteNames } from './sequence/names.js';
-import { ObjectWrites, REPLACED_LATER } from './sequence/object-writes.js';
-import { namesOfItsOwn } from './sequence/own-names.js';
-import { referenceIn } from './sequence/references.js';
 import { isOrderedSelect, stripOrdered } from './sequence/ordered-select.js';
-
-type Call = Extract<Expr, { op: 'call' }>;
-
-interface Child {
-  readonly expr: Expr;
-  readonly place?: boolean;
-}
-
-interface Fn {
-  readonly self: FuncDecl;
-  readonly writes: FnWrites;
-  readonly byName: ReadonlyMap<string, FuncDecl>;
-  readonly locals: ReadonlySet<string>;
-  readonly objects: ObjectWrites;
-  readonly taken: Set<string>;
-  next: number;
-  readonly sourceFile: SourceFile;
-  readonly diagnostics: TsCompilerDiagnostic[];
-  readonly callCache: WeakMap<Call, ReadonlySet<string>>;
-  readonly writeCache: WeakMap<Expr, boolean>;
-  readonly built: Map<Stmt, 'short-circuit' | 'conditional'>;
-  done: WeakMap<Stmt[], Map<Expr, Expr>>;
-}
-
-const NONE: ReadonlySet<string> = new Set();
+import { runWithNext, stripMoved, unitOf } from './sequence/moved.js';
+import { argumentsOf, type Child } from './sequence/arguments.js';
+import { afterItsOperands, heldAcross, runMoved, waitForMoved } from './sequence/run-moved.js';
+import { runRemaining } from './sequence/run-remaining.js';
+import { lanesAfter, type Lane } from './sequence/lanes.js';
+import { acts, pendingIn, pendingInAll, writesAfterEach } from './sequence/pending.js';
+import { factsOf, passStateOf } from './sequence/pass-state.js';
+import {
+  NONE,
+  writesOf,
+  hasWrite,
+  readsAny,
+  isPlace,
+  type Call,
+  type Fn,
+} from './sequence/writes.js';
+import { fresh, bind, noteNames } from './sequence/names.js';
+import { chosenInto, runsInAnArm } from './sequence/match-arms.js';
+import { refuseHostInUpdate, testedInOrder } from './sequence/loop-condition.js';
 
 export function sequenceEffects(
   m: ModuleDecl,
@@ -46,170 +29,17 @@ export function sequenceEffects(
   diagnostics: TsCompilerDiagnostic[],
 ): ReadonlyMap<Stmt, 'short-circuit' | 'conditional'> {
   const built = new Map<Stmt, 'short-circuit' | 'conditional'>();
-  const writes = fnWrites(m);
-  const byName = new Map(m.funcs.map((f) => [f.name, f]));
-  const objects = new ObjectWrites(m.funcs);
+  const shared = { ...factsOf(m), built, sourceFile, diagnostics };
   for (const f of m.funcs) {
-    const locals = namesOfItsOwn(f, m);
-    const fn: Fn = {
-      self: f,
-      writes,
-      byName,
-      locals,
-      objects,
-      taken: namesVisibleIn(m, f),
-      next: 0,
-      sourceFile,
-      diagnostics,
-      callCache: new WeakMap(),
-      writeCache: new WeakMap(),
-      built,
-      done: new WeakMap(),
-    };
-    if (!f.body.some((s) => stmtWrites(s, fn))) continue;
+    const fn = passStateOf(m, f, shared, (s, out) => seqStmt(s, out, fn));
+    if (!f.body.some((s) => unitOf(s) !== undefined || acts(s, fn))) continue;
     for (const s of f.body) noteNames(s, fn.taken);
     const body = seqBody(f.body, fn);
     if (body !== f.body) (f as { body: readonly Stmt[] }).body = body;
   }
   stripOrdered(m);
+  stripMoved(m.funcs);
   return built;
-}
-
-function writesOf(x: Call, fn: Fn): ReadonlySet<string> {
-  const w = fn.callCache.get(x) ?? callWrites(x, fn.writes);
-  fn.callCache.set(x, w);
-  return w;
-}
-
-function hasWrite(e: Expr, fn: Fn): boolean {
-  let hit = fn.writeCache.get(e);
-  if (hit === undefined) {
-    hit = false;
-    eachExpr(e, (x) => {
-      if (!hit && x.op === 'call' && writesOf(x, fn).size > 0) hit = true;
-    });
-    fn.writeCache.set(e, hit);
-  }
-  return hit;
-}
-
-const namesAStore = (names: ReadonlySet<string>) => [...names].some((n) => n !== DISCARD_EFFECT);
-const stores = (e: Expr, fn: Fn): boolean => namesAStore(writesIn(e, fn));
-
-function writesIn(e: Expr, fn: Fn): ReadonlySet<string> {
-  if (!hasWrite(e, fn)) return NONE;
-  const out = new Set<string>();
-  eachExpr(e, (x) => {
-    if (x.op === 'call') for (const n of writesOf(x, fn)) out.add(n);
-  });
-  return out;
-}
-
-function stmtWrites(s: Stmt, fn: Fn): boolean {
-  switch (s.s) {
-    case 'let':
-      return hasWrite(s.expr, fn);
-    case 'var':
-      return s.init !== undefined && hasWrite(s.init, fn);
-    case 'assign':
-    case 'assignOp':
-      return hasWrite(s.target, fn) || hasWrite(s.expr, fn);
-    case 'call':
-      return hasWrite(s.expr, fn);
-    case 'return':
-      return s.expr !== undefined && hasWrite(s.expr, fn);
-    case 'if':
-      return (
-        s.arms.some((a) => hasWrite(a.cond, fn) || a.body.some((b) => stmtWrites(b, fn))) ||
-        (s.elseBody?.some((b) => stmtWrites(b, fn)) ?? false)
-      );
-    case 'for':
-      return (
-        stmtWrites(s.init, fn) ||
-        hasWrite(s.cond, fn) ||
-        stmtWrites(s.update, fn) ||
-        s.body.some((b) => stmtWrites(b, fn))
-      );
-    case 'switch':
-      return (
-        hasWrite(s.scrut, fn) ||
-        s.cases.some((c) => c.body.some((b) => stmtWrites(b, fn))) ||
-        (s.defaultBody?.some((b) => stmtWrites(b, fn)) ?? false)
-      );
-    default:
-      return false;
-  }
-}
-
-function readsAny(e: Expr, written: ReadonlySet<string>, fn: Fn): boolean {
-  if (written.size === 0 || isHandle(e.type)) return false;
-  const beyondLocals = [...written].some((n) => n !== DISCARD_EFFECT && !fn.locals.has(n));
-  let hit = false;
-  eachExpr(e, (x) => {
-    if (hit) return;
-    if (
-      (x.op === 'varref' || x.op === 'param' || x.op === 'constref' || x.op === 'externref') &&
-      written.has(x.name)
-    ) {
-      hit = true;
-    } else if (beyondLocals && x.op === 'call' && fn.byName.has(x.fn)) {
-      hit = true;
-    }
-  });
-  return hit;
-}
-
-function isHandle(t: ShaderType): boolean {
-  return (
-    t.kind === 'texture' ||
-    t.kind === 'storage-texture' ||
-    t.kind === 'depth-texture' ||
-    t.kind === 'sampler' ||
-    t.kind === 'sampler-comparison' ||
-    t.kind === 'void'
-  );
-}
-
-function isPlace(e: Expr): boolean {
-  if (e.op === 'varref' || e.op === 'param') return true;
-  if (e.op === 'member' || e.op === 'index') return isPlace(e.base);
-  return false;
-}
-
-function placeArg(x: Call, i: number, fn: Fn): boolean {
-  const arg = x.args[i];
-  if (arg === undefined || !isPlace(arg)) return false;
-  if (x.declRef !== undefined) return fn.byName.get(x.fn)?.params[i]?.mode === 'inout';
-  return i === 0 && isAtomicIntrinsic(x.fn);
-}
-
-function readInPlace(x: Call, i: number, fn: Fn): boolean {
-  const object = referenceIn(x.args[i]!);
-  const later = x.args.slice(i + 1);
-  if (object === undefined || !later.some((a) => hasWrite(a, fn))) return false;
-  const fate = fn.objects.fateOf(object, later, fn.self);
-  if (fate === 'changed and replaced')
-    fn.diagnostics.push(
-      diagnosticAtSpan(fn.sourceFile, x.span, undefined, REPLACED_LATER, TS_CODES.UNSUPPORTED),
-    );
-  return fate === 'changed';
-}
-
-function fresh(fn: Fn): string {
-  for (;;) {
-    const name = `_seq${fn.next++}`;
-    if (!fn.taken.has(name)) {
-      fn.taken.add(name);
-      return name;
-    }
-  }
-}
-
-function bind(e: Expr, out: Stmt[], fn: Fn): Expr {
-  const name = fresh(fn);
-  const span = e.op === 'call' ? e.span : undefined;
-  out.push(span !== undefined ? { s: 'let', name, expr: e, span } : { s: 'let', name, expr: e });
-  return { op: 'varref', type: e.type, name };
 }
 
 function seqList(
@@ -218,31 +48,37 @@ function seqList(
   fn: Fn,
   after: ReadonlySet<string> = NONE,
 ): Expr[] {
-  const later: ReadonlySet<string>[] = [];
-  let acc = after;
-  for (let i = children.length - 1; i >= 0; i--) {
-    later[i] = acc;
-    const w = writesIn(children[i]!.expr, fn);
-    if (w.size > 0) acc = acc.size === 0 ? w : new Set([...acc, ...w]);
-  }
+  const later = writesAfterEach(
+    children.map((c) => c.expr),
+    after,
+    fn,
+  );
   return children.map((c, i) => {
     if (c.place) return seqPlace(c.expr, out, fn, later[i]!);
     let r = seqExpr(c.expr, out, false, fn);
-    if (readsAny(r, later[i]!, fn)) r = bind(r, out, fn);
+    if (!c.live && readsAny(r, later[i]!, fn)) r = bind(r, out, fn);
     return r;
   });
 }
 
 function seqPlace(p: Expr, out: Stmt[], fn: Fn, after: ReadonlySet<string>): Expr {
-  if (p.op === 'construct')
-    return { ...p, args: p.args.map((a) => (referenceIn(a) ? seqPlace(a, out, fn, after) : a)) };
+  if (p.op === 'construct') {
+    const [object, ...rest] = p.args;
+    return object ? { ...p, args: [seqPlace(object, out, fn, after), ...rest] } : p;
+  }
+  if (p.op === 'select') {
+    const asked = seqExpr(p.cond, out, false, fn);
+    const cond = readsAny(asked, after, fn) ? bind(asked, out, fn) : asked;
+    const [ifTrue, ifFalse] = [p.ifTrue, p.ifFalse].map((arm) => seqPlace(arm, out, fn, after));
+    return { ...p, cond, ifTrue: ifTrue!, ifFalse: ifFalse! };
+  }
   const idxs: Expr[] = [];
   const collect = (e: Expr): void => {
     if (e.op === 'member') collect(e.base);
     else if (e.op === 'index') {
       collect(e.base);
       idxs.push(e.idx);
-    }
+    } else if (e.op === 'varref') runMoved([e.name], out, fn);
   };
   collect(p);
   if (idxs.length === 0) return p;
@@ -271,7 +107,7 @@ function seqPlace(p: Expr, out: Stmt[], fn: Fn, after: ReadonlySet<string>): Exp
 const same = (a: readonly Expr[], b: readonly Expr[]): boolean => a.every((x, i) => x === b[i]);
 
 function seqExpr(e: Expr, out: Stmt[], whole: boolean, fn: Fn): Expr {
-  if (!hasWrite(e, fn)) return e;
+  if (!hasWrite(e, fn) && pendingIn(e, fn).length === 0) return e;
   if (whole) return seqNode(e, out, true, fn);
   let done = fn.done.get(out);
   if (done === undefined) fn.done.set(out, (done = new Map()));
@@ -282,14 +118,14 @@ function seqExpr(e: Expr, out: Stmt[], whole: boolean, fn: Fn): Expr {
   return r;
 }
 
-function seqNode(e: Expr, out: Stmt[], whole: boolean, fn: Fn): Expr {
+function seqNode(node: Expr, out: Stmt[], whole: boolean, fn: Fn): Expr {
+  const e = afterItsOperands(node, out, fn);
   switch (e.op) {
+    case 'varref':
+      runMoved([e.name], out, fn);
+      return e;
     case 'call': {
-      const args = seqList(
-        e.args.map((expr, i) => ({ expr, place: placeArg(e, i, fn) || readInPlace(e, i, fn) })),
-        out,
-        fn,
-      );
+      const args = seqList(argumentsOf(e, fn), out, fn);
       const call: Call = same(args, e.args) ? e : { ...e, args };
       if (whole || writesOf(e, fn).size === 0) return call;
       return bind(call, out, fn);
@@ -322,7 +158,7 @@ function seqNode(e: Expr, out: Stmt[], whole: boolean, fn: Fn): Expr {
       return base === e.base && idx === e.idx ? e : { ...e, base: base!, idx: idx! };
     }
     case 'logical': {
-      const a = seqExpr(e.a, out, false, fn);
+      const a = heldAcross(seqExpr(e.a, out, false, fn), pendingIn(e.b, fn), out, fn);
       if (!hasWrite(e.b, fn)) return a === e.a ? e : { ...e, a };
       const name = fresh(fn);
       out.push({ s: 'var', name, type: e.type, init: a });
@@ -355,7 +191,9 @@ function seqNode(e: Expr, out: Stmt[], whole: boolean, fn: Fn): Expr {
           ? e
           : { ...e, cond: cond!, ifTrue: ifTrue!, ifFalse: ifFalse! };
       }
-      const cond = seqExpr(e.cond, out, false, fn);
+      const asked = seqExpr(e.cond, out, false, fn);
+      const arms = [...pendingIn(e.ifTrue, fn), ...pendingIn(e.ifFalse, fn)];
+      const cond = heldAcross(asked, arms, out, fn);
       if (!hasWrite(e.ifTrue, fn) && !hasWrite(e.ifFalse, fn)) {
         return cond === e.cond ? e : { ...e, cond };
       }
@@ -371,6 +209,13 @@ function seqNode(e: Expr, out: Stmt[], whole: boolean, fn: Fn): Expr {
       out.push(branch);
       return t;
     }
+    case 'matchExpr': {
+      const read = seqExpr(e.scrutinee, out, false, fn);
+      const arms = [...e.cases.map(([, v]) => v), e.default].flatMap((v) => pendingIn(v, fn));
+      const scrutinee = heldAcross(read, arms, out, fn);
+      if (runsInAnArm(e, fn)) return chosenInto({ ...e, scrutinee }, out, fn);
+      return scrutinee === e.scrutinee ? e : { ...e, scrutinee };
+    }
     default:
       return e;
   }
@@ -385,14 +230,43 @@ function assignInto(t: Expr, e: Expr, out: Stmt[], fn: Fn): void {
 }
 
 function seqBody(body: readonly Stmt[], fn: Fn): readonly Stmt[] {
-  if (!body.some((s) => stmtWrites(s, fn))) return body;
+  if (!body.some((s) => unitOf(s) !== undefined || acts(s, fn))) return body;
   const out: Stmt[] = [];
-  for (const s of body) seqStmt(s, out, fn);
+  for (let i = 0; i < body.length;) {
+    let end = i + 1;
+    while (end < body.length && runWithNext(body[end - 1]!, body[end]!)) end++;
+    seqUnit(body.slice(i, end), out, fn);
+    i = end;
+  }
   return out.length === body.length && out.every((s, i) => s === body[i]) ? body : out;
 }
 
+function seqUnit(run: readonly Stmt[], out: Stmt[], fn: Fn): void {
+  const owners = waitForMoved(run, out, fn);
+  for (let i = 0; i < owners.length; i++) {
+    const lanes = lanesAfter(owners, i);
+    if (lanes.length > 0) seqLanes(owners[i]!, lanes, out, fn);
+    else seqStmt(owners[i]!, out, fn);
+    i += lanes.length;
+  }
+  runRemaining(run, out, fn);
+}
+
+function seqLanes(snapshot: Stmt, lanes: readonly Lane[], out: Stmt[], fn: Fn): void {
+  const place = lanes[0]!.target;
+  if (snapshot.s !== 'let' || !isPlace(place) || !acts(snapshot, fn)) {
+    for (const s of [snapshot, ...lanes]) seqStmt(s, out, fn);
+    return;
+  }
+  const [after] = writesAfterEach([place, snapshot.expr], NONE, fn);
+  const held = seqPlace(place, out, fn, after!);
+  seqStmt(snapshot, out, fn);
+  if (held === place || held.op !== 'member') out.push(...lanes);
+  else for (const s of lanes) out.push({ ...s, target: { ...s.target, base: held.base } as Expr });
+}
+
 function seqStmt(s: Stmt, out: Stmt[], fn: Fn): void {
-  if (!stmtWrites(s, fn)) {
+  if (!acts(s, fn)) {
     out.push(s);
     return;
   }
@@ -405,9 +279,16 @@ function seqStmt(s: Stmt, out: Stmt[], fn: Fn): void {
   }
 }
 
+function seqTarget(p: Expr, out: Stmt[], fn: Fn, after: ReadonlySet<string>): Expr {
+  if (isPlace(p)) return seqPlace(p, out, fn, after);
+  runMoved(pendingIn(p, fn), out, fn);
+  return p;
+}
+
 function seqStmtIn(s: Stmt, out: Stmt[], fn: Fn): void {
   switch (s.s) {
-    case 'let': {
+    case 'let':
+    case 'call': {
       const expr = seqExpr(s.expr, out, true, fn);
       out.push(expr === s.expr ? s : { ...s, expr });
       return;
@@ -417,28 +298,22 @@ function seqStmtIn(s: Stmt, out: Stmt[], fn: Fn): void {
       out.push(init === s.init ? s : { ...s, init });
       return;
     }
-    case 'call': {
-      const expr = seqExpr(s.expr, out, true, fn);
-      out.push(expr === s.expr ? s : { ...s, expr });
-      return;
-    }
     case 'return': {
       const expr = seqExpr(s.expr!, out, true, fn);
       out.push(expr === s.expr ? s : { ...s, expr });
       return;
     }
     case 'assign': {
-      const target = isPlace(s.target)
-        ? seqPlace(s.target, out, fn, writesIn(s.expr, fn))
-        : s.target;
+      const [later] = writesAfterEach([s.target, s.expr], NONE, fn);
+      const target = seqTarget(s.target, out, fn, later!);
       const expr = seqExpr(s.expr, out, true, fn);
       out.push(target === s.target && expr === s.expr ? s : { ...s, target, expr });
       return;
     }
     case 'assignOp': {
-      const later = writesIn(s.expr, fn);
-      const target = isPlace(s.target) ? seqPlace(s.target, out, fn, later) : s.target;
-      if (readsAny(target, later, fn)) {
+      const [later] = writesAfterEach([s.target, s.expr], NONE, fn);
+      const target = seqTarget(s.target, out, fn, later!);
+      if (readsAny(target, later!, fn)) {
         const old = bind(target, out, fn);
         const expr = seqExpr(s.expr, out, true, fn);
         const value: Expr = { op: 'binop', type: target.type, bop: s.bop, a: old, b: expr };
@@ -459,12 +334,14 @@ function seqStmtIn(s: Stmt, out: Stmt[], fn: Fn): void {
         out.push(s);
         return;
       }
-      const cond = seqExpr(first.cond, out, true, fn);
+      const bodies = [first, ...rest].flatMap((a) => pendingInAll(a.body, fn));
+      const inside = [...bodies, ...pendingInAll(s.elseBody ?? [], fn)];
+      const cond = heldAcross(seqExpr(first.cond, out, true, fn), inside, out, fn);
       const arms: { cond: Expr; body: readonly Stmt[] }[] = [
         { cond, body: seqBody(first.body, fn) },
       ];
       for (const [k, arm] of rest.entries()) {
-        if (hasWrite(arm.cond, fn)) {
+        if (hasWrite(arm.cond, fn) || pendingIn(arm.cond, fn).length > 0) {
           const elseBody: Stmt[] = [];
           const tail: Stmt =
             s.elseBody !== undefined
@@ -484,16 +361,22 @@ function seqStmtIn(s: Stmt, out: Stmt[], fn: Fn): void {
       return;
     }
     case 'for': {
+      runMoved([...pendingIn(s.cond, fn), ...pendingInAll([s.update, ...s.body], fn)], out, fn);
       const pre: Stmt[] = [];
       seqStmt(s.init, pre, fn);
       const init = pre.pop()!;
       out.push(...pre);
-      checkLoopCondition(s.cond, fn);
-      out.push({ ...s, init, body: seqBody(s.body, fn) });
+      refuseHostInUpdate(s, fn);
+      const loop = testedInOrder(s, fn);
+      out.push({ ...loop, init, body: seqBody(loop.body, fn) });
       return;
     }
     case 'switch': {
-      const scrut = seqExpr(s.scrut, out, true, fn);
+      const inside = pendingInAll(
+        [...s.cases.flatMap((c) => c.body), ...(s.defaultBody ?? [])],
+        fn,
+      );
+      const scrut = heldAcross(seqExpr(s.scrut, out, true, fn), inside, out, fn);
       const cases = s.cases.map((c) => ({ values: c.values, body: seqBody(c.body, fn) }));
       out.push(
         s.defaultBody !== undefined
@@ -505,38 +388,4 @@ function seqStmtIn(s: Stmt, out: Stmt[], fn: Fn): void {
     default:
       out.push(s);
   }
-}
-
-function checkLoopCondition(cond: Expr, fn: Fn): void {
-  if (!stores(cond, fn)) return;
-  if (cond.op === 'compare' && stores(cond.a, fn) !== stores(cond.b, fn)) {
-    const [call, other] = stores(cond.a, fn) ? [cond.a, cond.b] : [cond.b, cond.a];
-    if (
-      call.op === 'call' &&
-      !call.args.some((a) => stores(a, fn)) &&
-      !readsAny(other, writesOf(call, fn), fn)
-    ) {
-      return;
-    }
-  }
-  let first: Call | undefined;
-  eachExpr(cond, (x) => {
-    if (first === undefined && x.op === 'call' && namesAStore(writesOf(x, fn))) first = x;
-  });
-  const span = first?.span;
-  const text =
-    span !== undefined
-      ? fn.sourceFile.text.slice(span.start, span.start + span.length)
-      : 'a call that writes';
-  fn.diagnostics.push(
-    diagnosticAtSpan(
-      fn.sourceFile,
-      span,
-      undefined,
-      `A while condition runs "${text}" on every iteration, and a call that writes can stand ` +
-        `there only as one side of the comparison. Compare the call alone against the bound, ` +
-        `or call it into a let at the end of the body and compare that.`,
-      TS_CODES.LOOP_BOUND,
-    ),
-  );
 }

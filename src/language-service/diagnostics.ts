@@ -36,6 +36,7 @@ import { isPlainOptionalRead } from './diagnostics/plain-optional.js';
 import { isPlainLiteralType } from './diagnostics/plain-literal-type.js';
 import { repeatsPlainValueRefusal } from './diagnostics/plain-value-repeats.js';
 import { sameMistakeSpans } from './diagnostics/same-mistake-spans.js';
+import { repeatsHostRefusal } from './diagnostics/host-declaration-repeats.js';
 import { SAME_MISTAKE } from './diagnostics/same-mistake.js';
 import {
   isAboutRefusedStageCall,
@@ -113,6 +114,7 @@ export function mergeDiagnostics(
       return false;
     if (repeatsRefusal(context, diagnostic, refusals, compilerErrors)) return false;
     if (repeatsStrictModeRefusal(context, diagnostic, compilerErrors)) return false;
+    if (repeatsHostRefusal(context, diagnostic, compilerErrors)) return false;
     if (repeatsReadonlyWrite(context, diagnostic, compilerErrors)) return false;
     if (repeatsPlainValueRefusal(context, diagnostic, compilerErrors)) return false;
     if (isPlainFileListType(context, diagnostic)) return false;

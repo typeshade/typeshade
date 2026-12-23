@@ -1,4 +1,6 @@
+import { SyntaxKind } from 'typescript/ast';
 import type {
+  Expression,
   FunctionDeclaration,
   FunctionLikeDeclaration,
   Identifier,
@@ -13,6 +15,7 @@ import {
   isVariableDeclaration,
 } from 'typescript/ast/is';
 import { closureUse, declarationOf, functionAround } from '../lower/closures.js';
+import { thisOwnerOf } from '../lower/this-owner.js';
 import { declaresFunction, localFunctionOf } from '../lower/local-functions/model.js';
 import { rootOf, writeTargets } from '../object-reference/places.js';
 import { literalAccessorsOf, literalMethodsOf } from './literal-struct.js';
@@ -20,7 +23,8 @@ import { literalAccessorsOf, literalMethodsOf } from './literal-struct.js';
 export interface CapturedLocal {
   readonly decl: Node;
   readonly name: string;
-  readonly use: Identifier;
+  readonly use: Expression;
+  readonly owns?: 'this';
 }
 
 export interface LiteralCaptures {
@@ -41,11 +45,20 @@ function firstUse(body: Node, decl: Node, name: string): Identifier | undefined 
   return found;
 }
 
+function firstThis(at: Node): Expression | undefined {
+  return at.kind === SyntaxKind.ThisKeyword || at.kind === SyntaxKind.SuperKeyword
+    ? (at as Expression)
+    : at.forEachChild(firstThis);
+}
+
 export function capturesOfLiteral(node: ObjectLiteralExpression): LiteralCaptures {
   const locals: CapturedLocal[] = [];
   const reached = new Set<Node>();
   const take = (body: Node, fn: FunctionDeclaration): void => {
     const use = closureUse(fn, declaresFunction);
+    const owner = use.usesThis ? thisOwnerOf(fn) : undefined;
+    if (owner !== undefined && !locals.some((l) => l.decl === owner))
+      locals.push({ decl: owner, name: 'this', use: firstThis(body)!, owns: 'this' });
     for (const c of use.captures) {
       if (locals.some((l) => l.decl === c.decl)) continue;
       const at = firstUse(body, c.decl, c.name);
@@ -66,6 +79,9 @@ export function capturesOfLiteral(node: ObjectLiteralExpression): LiteralCapture
     take(member, member as unknown as FunctionDeclaration);
   return { locals };
 }
+
+export const declaredAfter = (decl: Node, literal: Node): boolean =>
+  decl.pos >= literal.end && functionAround(decl) === functionAround(literal);
 
 const writtenPlaces = (n: Node, decl: Node): Identifier[] =>
   writeTargets(n).flatMap((target) => {

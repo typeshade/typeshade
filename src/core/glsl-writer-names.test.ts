@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'bun:test';
 import { bothTake } from '../testing/both-halves.js';
 import {
+  GLSL_BIT_FORMAT_HELPERS,
   GLSL_BIT_HELPERS,
   GLSL_INT_HELPERS,
   GLSL_KERNEL_AND_STAGE_GLOBALS,
@@ -45,6 +46,12 @@ const USES: Readonly<Record<string, string>> = {
   _sfetch: 'st[0]',
   _sfetchU: 'f32(su[0])',
   _sfetchI: 'f32(si[0])',
+  _pack4x8unorm: 'f32(pack4x8unorm(vec4(st[0])))',
+  _pack4x8snorm: 'f32(pack4x8snorm(vec4(st[0])))',
+  _unpack4x8unorm: `unpack4x8unorm(${UA}).x`,
+  _unpack4x8snorm: `unpack4x8snorm(${UA}).x`,
+  _ldexp: `ldexp(st[0], ${A})`,
+  _quantizeF16: 'quantizeToF16(vec2(st[0])).x',
 };
 
 const loop = (name: string, use: string): string =>
@@ -131,7 +138,7 @@ const stagesOf = (source: string): string[] => {
 const declaresVariable = (glsl: string, name: string): boolean =>
   new RegExp(`\\b(float|int|uint|bool|[iub]?vec[234]) ${name}\\b(?!\\()`, 'u').test(glsl);
 const definesFunction = (glsl: string, name: string): boolean =>
-  new RegExp(`^[a-z0-9]+ ${name}\\(`, 'mu').test(glsl);
+  new RegExp(`^(?:highp )?[a-z0-9]+ ${name}\\(`, 'mu').test(glsl);
 
 describe('a name that the GLSL writer declares as a helper is not the name of a variable (#2134)', () => {
   for (const [name, use] of Object.entries(USES)) {
@@ -177,8 +184,8 @@ describe('the list of the names that the GLSL writer declares (#2134)', () => {
     expect(sorted(GLSL_INT_HELPERS)).toEqual(sorted(chosen));
   });
 
-  it('lists the storage fetch helpers that the intrinsics declare', () => {
-    expect(sorted(GLSL_STORAGE_FETCH_HELPERS)).toEqual(
+  it('lists the storage fetch and bit format helpers that the intrinsics declare', () => {
+    expect(sorted([...GLSL_STORAGE_FETCH_HELPERS, ...GLSL_BIT_FORMAT_HELPERS])).toEqual(
       sorted(Object.values(INTRINSIC_HELPERS).map((h) => h.fn)),
     );
   });
@@ -187,9 +194,15 @@ describe('the list of the names that the GLSL writer declares (#2134)', () => {
     const corpus = `${HEADER}${vertexPair}${fragment(`return vec4(${Object.values(USES).join(' + ')}, 0, 0, 1);`)}`;
     const declared = new Set<string>();
     for (const text of stagesOf(corpus))
-      for (const m of text.matchAll(/^[a-z0-9]+ (_[A-Za-z0-9]+)\(/gmu)) declared.add(m[1]!);
+      for (const m of text.matchAll(/^(?:highp )?[a-z0-9]+ (_[A-Za-z0-9]+)\(/gmu))
+        declared.add(m[1]!);
     expect(sorted(declared)).toEqual(
-      sorted([...GLSL_INT_HELPERS, ...GLSL_BIT_HELPERS, ...GLSL_STORAGE_FETCH_HELPERS]),
+      sorted([
+        ...GLSL_INT_HELPERS,
+        ...GLSL_BIT_HELPERS,
+        ...GLSL_STORAGE_FETCH_HELPERS,
+        ...GLSL_BIT_FORMAT_HELPERS,
+      ]),
     );
   });
 

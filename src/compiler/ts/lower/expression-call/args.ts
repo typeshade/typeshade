@@ -34,7 +34,7 @@ export const absPeerKey = (a: Expr, arg: Expression, callee: string): string =>
 
 export function foldConstComponent(arg: Expr, scope: LoweringScope): Expr {
   if (arg.op === 'constref') {
-    const binding = scope.resolve(arg.name);
+    const binding = scope.resolveModuleValue(arg.name);
     if (binding?.kind === 'module' && typeof binding.constValue === 'number') {
       return { op: 'lit', type: arg.type, value: binding.constValue };
     }

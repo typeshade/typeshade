@@ -5,9 +5,11 @@ status: accepted
 rules:
   - '6.3'
   - '8.13'
+  - '8.16'
   - '8.17'
   - '8.18'
 surface:
+  - 7
   - 12
   - 14
   - 26
@@ -80,7 +82,9 @@ the shader computes is a branch on the tag, as inside a function. A write (`gs[0
 refused with `TS8005`, as a write to each module constant is. Inside a function it compiles.
 
 **P4. A static field.** A static field that nothing writes is a module constant (Rule 8.13), so it
-takes P1, P2 and P3. An arrow function on it is the static method that the author would write.
+takes P1, P2 and P3. An arrow function on it is one function of the
+module, as a static method is. `this` in it is the class that declares the field, as in JavaScript,
+also where a class that extends calls it. `this` in a static method is the class the call names.
 
 **The cost in the shader.** P1, P2 and P4 emit what the long form or the static method emits today.
 A call is a direct call. A function that calls itself needs the stack that Rule 8.4 gives each
@@ -146,11 +150,14 @@ It is a proposal because Rules 8.17 and 8.18 and the 0162 record state today's l
 - **Rule 6.3:** two sentences. A top-level `const` that is a function or names one declares a
   function, not a module constant. A module constant may be an array or an object of functions.
 - **Rule 8.13:** a static field that nothing writes may hold a function. An arrow function on it is
-  a static method.
+  one function, whose `this` is the class that declares the field.
+- **Rule 8.16:** the sentence that refuses a static field that holds a function covers only a field
+  that the program writes. The rationale and the sentence of `TS8035` follow.
 - **Rule 8.17:** the sentence on a `const` with a function type "inside a function's body" covers
   the top of a file and of a namespace. The part that refuses a function that calls itself goes.
 - **Rule 8.18:** a function that a module constant names is handed over as the function itself.
 - **Surface §12** gains the array of functions. **Surface §14** gains the typed constant. **Surface §26** gains the static field.
+- **Surface §7:** the `TS8035` row says that a static field that holds a function is refused. It covers only a field that the program writes.
 - **The record of 0162:** the text "one at the top of a module (change 0089, check 8) stay refused" is corrected.
 
 Evidence that the implementation owes:
@@ -206,6 +213,25 @@ to start the implementation in a new session after the merge. The owner answered
 - Responsibility: one implementing session works, and the orchestrating session reviews and merges.
 - Milestone: none is assigned. The expected cost of the implementing session is 8 to 15 US dollars,
   from the 9.3 dollars of change 0162, part 2g.
+
+### Amendment A1 (2026-12-23)
+
+The review of the implementation (pull request #3116) found two gaps in this text. The approved
+scope, P1 to P4, does not change.
+
+1. Rule 8.16 refuses a static field that holds a function. P4 ends that refusal for a field that
+   nothing writes, and the first text did not list the rule. The rule is now in `rules`.
+2. The first text called an arrow function on a static field "the static method that the author
+   would write". The two differ in `this`. With `class S { static k = 10.; static g: F = (a) => a * this.k; }`
+   and `class U extends S { static k = 100.; }`, `U.g(2.)` is 20 in JavaScript, and a static method
+   gives 200. The rationale of Rule 8.16 states the same difference. TypeScript's meaning holds, as
+   it is the one meaning of the form (OD-13).
+
+### Amendment A2 (2026-12-23)
+
+The `TS8035` row of the diagnostics table, in surface section 7, states the refusal that P4 ends. The
+first text did not list the section, and `bun run pr:checks` on pull request #3116 found it. The section
+is now in `surface`. The approved scope, P1 to P4, does not change.
 
 ### Configuration and validation record
 

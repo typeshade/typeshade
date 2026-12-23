@@ -3,11 +3,17 @@ import {
   canHaveModifiers,
   isBindingElement,
   isExportDeclaration,
+  isFunctionExpression,
+  isIdentifier,
   isNamedExports,
   isObjectBindingPattern,
   isShorthandPropertyAssignment,
+  isVariableDeclaration,
+  isVariableStatement,
 } from 'typescript/ast/is';
+import type { Identifier, Statement } from 'typescript/ast';
 import type { Symbol } from 'typescript/sync';
+import { symbolRead } from './array-sizes.js';
 import { carries } from './carried-statements.js';
 import type { CarryInputs } from './carried-statements.js';
 import type { NameBook } from './emitted-names.js';
@@ -37,6 +43,27 @@ function respelledUses({ uses, book }: EditInputs, f: ProgramFile): ReadonlySet<
   return respelled;
 }
 
+function variableOfItsName(id: Identifier): Identifier | undefined {
+  const { parent } = id;
+  if (!isFunctionExpression(parent) || parent.name !== id) return undefined;
+  const holder = parent.parent;
+  return isVariableDeclaration(holder) && isIdentifier(holder.name) && holder.name.text === id.text
+    ? holder.name
+    : undefined;
+}
+
+function nameOfVariable(
+  { symbols, units, book }: EditInputs,
+  localNames: ReadonlyMap<Symbol, string>,
+  variable: Identifier,
+): string | undefined {
+  const symbol = symbols.symbolAt(variable);
+  if (symbol === undefined) return undefined;
+  const top = units.topNameOf(symbol);
+  const name = top === undefined ? localNames.get(symbol) : book.emittedName(top.unit, top.name);
+  return name === variable.text ? undefined : name;
+}
+
 export function localNamesOf(
   inputs: EditInputs,
   files: Iterable<ProgramFile>,
@@ -51,6 +78,13 @@ export function localNamesOf(
     for (const stmt of f.sf.statements) {
       if (!carries(inputs, f, stmt)) continue;
       for (const id of identifiersIn(stmt)) {
+        const variable = variableOfItsName(id);
+        if (variable !== undefined) {
+          const own = symbols.symbolAt(id);
+          const name = nameOfVariable(inputs, localNames, variable);
+          if (own !== undefined && name !== undefined) localNames.set(own, name);
+          continue;
+        }
         if (!declaresLocalName(id, respelled) || ownNames.has(id.text)) continue;
         if ((book.owner.get(id.text) ?? f) === f) continue;
         const symbol = symbols.symbolAt(id);
@@ -76,9 +110,7 @@ function localRenames(
     if (!carries(inputs, f, stmt)) continue;
     for (const id of identifiersIn(stmt)) {
       const parent = id.parent;
-      const symbol = isShorthandPropertyAssignment(parent)
-        ? symbols.shorthandValueOf(parent)
-        : symbols.symbolAt(id);
+      const symbol = symbolRead(symbols, id);
       const name = symbol === undefined ? undefined : localNames.get(symbol);
       if (name === undefined) continue;
       edits.push({
@@ -97,10 +129,29 @@ function localRenames(
   }
 }
 
+function droppedDeclarationEdits(
+  dropped: EditInputs['dropped'],
+  f: ProgramFile,
+  stmt: Statement,
+  edits: Edit[],
+): void {
+  if (!isVariableStatement(stmt)) return;
+  const all = stmt.declarationList.declarations;
+  const gone = all.map((d) => isIdentifier(d.name) && dropped.has(d.name));
+  const lastKept = gone.lastIndexOf(false);
+  for (let i = 0; i < lastKept; i++) {
+    if (gone[i] === true)
+      edits.push({ start: all[i]!.getStart(f.sf), end: all[i + 1]!.getStart(f.sf), text: '' });
+  }
+  if (lastKept >= 0 && lastKept < all.length - 1)
+    edits.push({ start: all[lastKept]!.getEnd(), end: all[all.length - 1]!.getEnd(), text: '' });
+}
+
 function declarationEdits(inputs: EditInputs, f: ProgramFile, edits: Edit[]): void {
   const { symbols, units, book, plan, entry } = inputs;
   for (const stmt of f.sf.statements) {
     if (!carries(inputs, f, stmt)) continue;
+    droppedDeclarationEdits(inputs.dropped, f, stmt, edits);
     const unit = inputs.unitOfStatement.get(stmt);
     if (unit !== undefined) {
       const dropExport =

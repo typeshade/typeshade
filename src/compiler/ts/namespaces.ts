@@ -2,6 +2,9 @@ import { NodeFlags, SyntaxKind } from 'typescript/ast';
 import type {
   CanHaveModifiers,
   ClassDeclaration,
+  EnumDeclaration,
+  InterfaceDeclaration,
+  TypeAliasDeclaration,
   FunctionDeclaration,
   LabeledStatement,
   ModuleDeclaration,
@@ -204,7 +207,7 @@ export function refuseNamespaceStatement(
   );
 }
 
-function declaredName(st: Statement, name: string): Node | undefined {
+export function declaredName(st: Statement, name: string): Node | undefined {
   if (
     (isClassDeclaration(st) ||
       isFunctionDeclaration(st) ||
@@ -226,7 +229,7 @@ function declaredName(st: Statement, name: string): Node | undefined {
   return undefined;
 }
 
-const isExported = (st: Statement): boolean =>
+export const isExported = (st: Statement): boolean =>
   (st as CanHaveModifiers).getModifiers()?.some((m) => m.kind === SyntaxKind.ExportKeyword) ??
   false;
 
@@ -252,7 +255,14 @@ export function namespaceMember(
 }
 
 export function qualifiedParts(
-  decl: ClassDeclaration | FunctionDeclaration | VariableDeclaration,
+  decl:
+    | ClassDeclaration
+    | EnumDeclaration
+    | FunctionDeclaration
+    | InterfaceDeclaration
+    | ModuleDeclaration
+    | TypeAliasDeclaration
+    | VariableDeclaration,
 ): string[] {
   const parts = [decl.name !== undefined && isIdentifier(decl.name) ? decl.name.text : ''];
   for (let at: Node | undefined = decl.parent; at !== undefined; at = at.parent) {

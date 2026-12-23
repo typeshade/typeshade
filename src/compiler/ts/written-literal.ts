@@ -1,11 +1,6 @@
 import { SyntaxKind } from 'typescript/ast';
 import type { Expression } from 'typescript/ast';
-import {
-  isBinaryExpression,
-  isCallExpression,
-  isIdentifier,
-  isPrefixUnaryExpression,
-} from 'typescript/ast/is';
+import { isBinaryExpression, isCallExpression, isPrefixUnaryExpression } from 'typescript/ast/is';
 import type { Expr } from '../../core/ir/nodes.js';
 import { f64T, isF64 } from '../../core/ir/types.js';
 import { F64_SCALAR_FORMS } from '../../core/fp64/twins.js';
@@ -17,12 +12,11 @@ import { isWrapper } from './link/plain/wrappers.js';
 import { expandMath, expansionOf } from './math-expand.js';
 import { logicalTypeKey as typeKey } from './optional.js';
 import { selectArmNodes } from './select-arms.js';
+import { callsConstructor } from './abstract-const/constructor-callee.js';
 
 export function statesType(n: Expression): boolean {
   if (isWrapper(n)) return statesType(n.expression);
-  if (isCallExpression(n)) {
-    return isIdentifier(n.expression) && ['i32', 'u32', 'f32', 'f64'].includes(n.expression.text);
-  }
+  if (isCallExpression(n)) return callsConstructor(n, /^([iuf]32|f64)$/);
   if (isPrefixUnaryExpression(n)) return statesType(n.operand);
   if (isBinaryExpression(n)) return statesType(n.left) || statesType(n.right);
   return false;

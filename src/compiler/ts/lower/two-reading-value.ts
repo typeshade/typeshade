@@ -2,7 +2,6 @@
 import type { Expression, Identifier, Node } from 'typescript/ast';
 import {
   isArrowFunction,
-  isCallExpression,
   isExpression,
   isFunctionExpression,
   isIdentifier,
@@ -16,6 +15,7 @@ import type { Reading } from '../abstract-const/reading.js';
 import type { TwoReadings } from '../abstract-const/readings-refusals.js';
 import { readingsAtType, type WrittenInteger } from '../abstract-const/written-readings.js';
 import { loweredTypeOf } from '../symbols/lowered-expressions.js';
+import { callsConstructor } from '../abstract-const/constructor-callee.js';
 
 export interface Differing {
   readonly type: WrittenInteger;
@@ -55,7 +55,7 @@ const isContextParameter = (node: Identifier): boolean => {
 export function readsOnlyContextParameters(node: Expression): boolean {
   let found = false;
   const visit = (n: Node): boolean => {
-    if (isCallExpression(n) && /^(u32|i32)$/.test(n.expression.getText())) return true;
+    if (callsConstructor(n, /^(u32|i32)$/)) return true;
     if (isExpression(n) && writtenBitTree(n)) return false;
     if (isIdentifier(n)) {
       if (isContextParameter(n)) return (found = true);

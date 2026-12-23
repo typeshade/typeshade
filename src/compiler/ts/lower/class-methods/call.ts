@@ -28,10 +28,11 @@ import {
   unparen,
 } from './model.js';
 import { pushDiag } from './push-diag.js';
-import { dispatchOr, emptyContractCall, methodOrFirst } from '../../tagged/dispatch.js';
+import { emptyContractCall, methodOrFirst } from '../../tagged/dispatch.js';
 import { accessorHalf, memberFunctionsOf } from './member-lookup.js';
 import { noStaticFunction, staticOnValue } from './static-messages.js';
 import { memberNameOf } from '../../structs/field-function.js';
+import { methodAtRunTime } from './run-time-copies.js';
 import { emittedCallee } from '../../emitted-callee.js';
 
 const refusedMember = (name: string, member: string, scope: LoweringScope): boolean =>
@@ -279,6 +280,7 @@ export function lowerClassCall(
     }
     return lowerUserCall(node, decl!, sourceFile, scope, diagnostics, { shown });
   }
+  const receiverMark = scope.hoistMark();
   const recv = receiver(diagnostics);
   if (!recv) return undefined;
   if (recv.type.kind !== 'struct') {
@@ -344,7 +346,8 @@ export function lowerClassCall(
     return undefined;
   }
   const { cf } = found;
-  const decl = dispatchOr(name, member, found.decl, node, sourceFile, scope, diagnostics);
+  const decl = methodAtRunTime(found, obj, name, node, callee.name, sourceFile, scope, diagnostics);
+  if (decl === undefined) return undefined;
   if (!reachesInstanceMember(cf, name, callee, sourceFile, scope, diagnostics)) return undefined;
   if (cf.kind === 'static') {
     if (withheld) return undefined;
@@ -352,7 +355,9 @@ export function lowerClassCall(
     return undefined;
   }
   if (cf.takesFunctions !== undefined) {
-    return lowerCopyCall(node, cf, obj, recv, false, sourceFile, scope, diagnostics);
+    const again = scope.takeHoisted(receiverMark).length > 0;
+    const once = again ? undefined : recv;
+    return lowerCopyCall(node, cf, obj, once, false, sourceFile, scope, diagnostics);
   }
   if (cf.mutates) {
     if (!scope.calleeReady(decl, node, sourceFile, diagnostics)) return undefined;
@@ -365,6 +370,7 @@ export function lowerClassCall(
       );
       return undefined;
     }
+    scope.takeHoisted(receiverMark);
     const target = mutatingReceiver(node, obj, shown, sourceFile, scope, diagnostics);
     if (!target) return undefined;
     return lowerUserCall(node, decl, sourceFile, scope, diagnostics, { shown, leading: [target] });

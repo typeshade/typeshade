@@ -24,7 +24,9 @@ import {
 } from './generic-call.js';
 import { earlyHoverName } from './early-name.js';
 import { entryLocationLines } from './entry-location-lines.js';
+import { isFlattenedConstant, writtenNameLine } from './flattened-constant.js';
 import { importedSymbolOf } from './imported-symbol.js';
+import { hostSuppliedLines } from './host-line.js';
 import type { HoverName } from './name-model.js';
 import { renderHoverName } from './render-name.js';
 import { structNamesOf, writtenParams } from './program-index.js';
@@ -113,6 +115,9 @@ export function getHover(
   const struct = structNamesOf(program, sourceFile, view);
   const line = (): string | undefined => {
     if (shown === undefined || read === undefined) return undefined;
+    const at = imported ?? { sourceFile, start: shown.start };
+    if (isFlattenedConstant(shown.kind, at.sourceFile, at.start))
+      return writtenNameLine(quickInfo, spellShaderType(shown.type, struct));
     if (isReference) return `(parameter) ${shown.name}: ${spellShaderType(shown.type, struct)}`;
     const owner = read.oneOwner ? undefined : quickInfo.owner;
     if (!read.oneOwner && owner === undefined) return undefined;
@@ -158,6 +163,7 @@ export function getHover(
     facts: [
       ...(isReference ? [referenceLine(declared!)] : []),
       ...(resource === undefined ? [] : [resource]),
+      ...hostSuppliedLines(view, found),
       ...entryLocationLines(analysis, sourceFile, fileName, fieldDefs, declared, programs),
     ],
     documentation: quickInfo.documentation,

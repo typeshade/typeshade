@@ -157,6 +157,14 @@ const declCost = (target: Target, spelling: string, name: string): number =>
  *  `decodeShaderLog`. A type spelling can never collide with a mangle key —
  *  both languages reserve type names, so no authored identifier spells one. */
 export function aliasShaderTypes(src: string, renames?: Map<string, string>): string {
+  return aliasSparing([], src, renames);
+}
+
+export function aliasSparing(
+  reserved: readonly string[],
+  src: string,
+  renames?: Map<string, string>,
+): string {
   const toks = lexShader(src);
   const target: Target = toks[0]?.kind === 'directive' ? 'glsl' : 'wgsl';
 
@@ -171,7 +179,7 @@ export function aliasShaderTypes(src: string, renames?: Map<string, string>): st
   // the reserved vocabulary (X-GIS #1861): a word the language OWNS but that this
   // particular shader never spells is absent from the text scan below, so it
   // would otherwise look free — `alias as=vec2<f32>;` is what Tint rejected.
-  const occupied = new Set<string>(RESERVED_WORDS);
+  const occupied = new Set<string>([...RESERVED_WORDS, ...reserved]);
   for (const t of toks) {
     if (t.kind === 'word') occupied.add(t.text);
     else if (t.kind === 'directive') for (const w of t.text.split(/\W+/)) if (w) occupied.add(w);

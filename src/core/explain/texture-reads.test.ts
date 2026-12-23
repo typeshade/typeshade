@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import { costIn, explained, said } from '../../testing/explained.js';
 import { observedIn } from '../../testing/observed-reads.js';
 import { TOO_LARGE } from './count.js';
-import { OF_F64, OF_STORAGE } from './texture-reads.js';
+import { IN_HOST_TEXT, OF_F64, OF_STORAGE } from './texture-reads.js';
 import { COUNTER_CHANGED, NOT_COUNTED, RECURSION } from './turns.js';
 
 const TARGETS = ['wgsl', 'glsl'] as const;
@@ -228,12 +228,15 @@ export function fs(p: builtin<"position">): vec4 {
     }
   });
 
-  it('counts a read again when GLSL spells one builtin with its argument more than once', () => {
+  it('counts one read for a builtin that GLSL spells with a helper', () => {
     const packed = fragment('  a += f32(pack4x8unorm(textureSampleLevel(t, s, p.xy, 0.)) & 3);');
     expect(TARGETS.map((target) => boundsIn(packed, target))).toEqual([
       [1, 1],
-      [4, 4],
+      [1, 1],
     ]);
+  });
+
+  it('counts a read again when GLSL spells an operator with its operand more than once', () => {
     const remainder = fragment('  a = tap(p.x) % tap(p.y);');
     expect(TARGETS.map((target) => boundsIn(remainder, target))).toEqual([
       [2, 2],
@@ -307,4 +310,22 @@ export function cs(id: builtin<"global_invocation_id">): void {}
       [0, 0],
     ]);
   });
+});
+
+describe('a function that the host supplies', () => {
+  const HOST =
+    'declare function light(x: f32): f32;\nfunction lit(x: f32): f32 { return light(x); }';
+  const ENTRY_LINE = 11;
+  const notCounted = unknownAt(ENTRY_LINE, IN_HOST_TEXT);
+
+  for (const target of TARGETS) {
+    it(`has a number of reads that nothing gives, and can end the run: ${target}`, () => {
+      const bounds = (body: string) => boundsIn(fragment(body, HOST), target);
+      expect(bounds('a += light(a);')).toEqual([0, notCounted]);
+      expect(bounds('a += lit(a);')).toEqual([0, notCounted]);
+      expect(bounds('a += tap(a); a += light(a);')).toEqual([1, notCounted]);
+      expect(bounds('a += light(a); a += tap(a);')).toEqual([0, notCounted]);
+      expect(bounds('a += tap(a);')).toEqual([1, 1]);
+    });
+  }
 });

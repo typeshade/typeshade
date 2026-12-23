@@ -4,7 +4,8 @@ import type { InferredValue } from './use-inference.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import type { AddressSpace, Expr, StructField } from '../../core/ir/nodes.js';
 
-export type BindingKind = 'param' | 'local' | 'module' | 'binding' | 'override' | 'modvar';
+export type BindingKind =
+  'param' | 'local' | 'module' | 'binding' | 'override' | 'modvar' | 'extern';
 
 export function readOnlyPhrase(kind: BindingKind): string {
   switch (kind) {
@@ -16,6 +17,8 @@ export function readOnlyPhrase(kind: BindingKind): string {
       return 'an override constant, set by the pipeline';
     case 'modvar':
       return 'a module variable';
+    case 'extern':
+      return 'a global the host supplies, which a shader only reads';
     case 'param':
     case 'local':
       return 'declared with const';
@@ -52,9 +55,24 @@ export interface Binding {
   readonly irName?: string;
   readonly capture?: { readonly of: Binding; readonly byRef: () => void };
   readonly reference?: boolean;
+  readonly temporary?: boolean;
 }
 
 export const writeRules = (b: Binding): Binding => b.capture?.of ?? b;
+
+export type ValueFacts = Pick<Binding, 'constValue' | 'abstract' | 'inferred' | 'carries'>;
+
+export const valueFactsOf = (b: Binding): ValueFacts => ({
+  ...(b.constValue !== undefined && !b.mutable ? { constValue: b.constValue } : {}),
+  ...(b.abstract !== undefined ? { abstract: b.abstract } : {}),
+  ...(b.inferred !== undefined ? { inferred: b.inferred } : {}),
+  ...(b.carries !== undefined ? { carries: b.carries } : {}),
+});
+
+export const capturedFactsOf = (of: Binding): ValueFacts & Pick<Binding, 'mutable'> => ({
+  mutable: of.mutable,
+  ...valueFactsOf(of),
+});
 
 export const irNameOf = (b: Binding): string => b.irName ?? b.name;
 

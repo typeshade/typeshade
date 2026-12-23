@@ -2,6 +2,7 @@ import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { eachExpr, eachStmtExpr, mapChildren } from '../../../core/ir/visit.js';
 import { collectLocals } from '../../../core/passes/opt/expr-utils.js';
 import { atomicWriteRoot } from '../../../core/passes/effects.js';
+import { movedTempOf, runsFirst, runWithNext } from './moved.js';
 
 type Call = Extract<Expr, { op: 'call' }>;
 type Step = string;
@@ -18,12 +19,6 @@ interface Summary {
 
 export type ObjectFate = 'kept' | 'changed' | 'replaced' | 'changed and replaced';
 
-export const REPLACED_LATER =
-  'A later argument of this call may change an object that an earlier argument names, and may ' +
-  'also put a new object in its place. TypeScript passes the first object with its changes, and ' +
-  'that is not supported yet (change 0142, stage 3). Write the later argument as a statement ' +
-  'of its own, in the order that you mean.';
-
 const ANY = '[*]';
 const MODULE = '%';
 const EMPTY: Summary = { writes: new Map(), replaces: new Map() };
@@ -37,7 +32,7 @@ function stepOfIndex(idx: Expr, steady: ReadonlySet<string>): Step {
     : ANY;
 }
 
-export function placeOf(e: Expr, steady: ReadonlySet<string> = new Set()): Place | undefined {
+function placeOf(e: Expr, steady: ReadonlySet<string> = new Set()): Place | undefined {
   const path: Step[] = [];
   let at = e;
   for (;;) {
@@ -86,6 +81,8 @@ function leaves(body: readonly Stmt[], by: readonly Stmt['s'][]): boolean {
 function withoutLastBreak(body: readonly Stmt[]): readonly Stmt[] {
   return body.at(-1)?.s === 'break' ? body.slice(0, -1) : body;
 }
+
+const LEAVES: ReadonlySet<Stmt['s']> = new Set(['return', 'discard', 'break', 'continue']);
 
 type For = Extract<Stmt, { s: 'for' }>;
 
@@ -150,12 +147,23 @@ class Walk {
   readonly writes = new Map<string, Place>();
   readonly always: Replaced = new Map();
   private mayHaveLeft = false;
+  private readonly waiting: Map<string, readonly Stmt[]>;
 
   constructor(
     private readonly summaries: ReadonlyMap<string, Summary>,
     private readonly byName: ReadonlyMap<string, FuncDecl>,
     private readonly scope: Scope,
-  ) {}
+    waiting: ReadonlyMap<string, readonly Stmt[]> = new Map(),
+  ) {
+    this.waiting = new Map(waiting);
+  }
+
+  private runWaiting(name: string, replaced: Replaced): void {
+    const statements = this.waiting.get(name);
+    if (statements === undefined) return;
+    this.waiting.delete(name);
+    for (const s of statements) this.statement(s, replaced);
+  }
 
   private write(p: Place, replaced: Replaced): void {
     if (![...replaced.values()].some((r) => surelyWithin(p, r))) this.writes.set(keyOf(p), p);
@@ -189,6 +197,8 @@ class Walk {
   }
 
   expr(e: Expr, replaced: Replaced): void {
+    for (const name of runsFirst(e)) this.runWaiting(name, replaced);
+    if (e.op === 'varref') this.runWaiting(e.name, replaced);
     if (e.op === 'select' || e.op === 'logical' || e.op === 'matchExpr') {
       const first = e.op === 'select' ? e.cond : e.op === 'logical' ? e.a : e.scrutinee;
       this.expr(first, replaced);
@@ -231,29 +241,50 @@ class Walk {
     }
   }
 
+  private statement(s: Stmt, replaced: Replaced): void {
+    if (s.s === 'if' || s.s === 'switch') this.branches(s, replaced);
+    else if (s.s === 'for') {
+      const once = new Map(replaced);
+      this.body([s.init], once);
+      this.expr(s.cond, new Map(once));
+      const first = new Map(once);
+      this.body(s.body, first);
+      this.body([s.update], new Map(leaves(s.body, ['continue']) ? once : first));
+      if (runsWhole(s)) for (const [k, p] of first) replaced.set(k, p);
+    } else eachStmtExpr(s, (e) => this.expr(e, replaced));
+    if (s.s !== 'assign' && s.s !== 'assignOp') return;
+    const target = this.scope.placeOf(s.target);
+    if (target === undefined) return;
+    this.write(target, replaced);
+    if (s.s === 'assign') replaced.set(keyOf(target), target);
+  }
+
+  private unit(run: readonly Stmt[], replaced: Replaced): void {
+    const start = new Map(replaced);
+    const names = new Set<string>();
+    for (const s of run) {
+      const name = movedTempOf(s);
+      if (name === undefined) continue;
+      names.add(name);
+      this.waiting.set(name, [...(this.waiting.get(name) ?? []), s]);
+    }
+    for (const s of run) if (movedTempOf(s) === undefined) this.statement(s, replaced);
+    for (const name of names) {
+      const end = new Map(start);
+      this.runWaiting(name, end);
+      for (const [k, p] of end) replaced.set(k, p);
+    }
+  }
+
   body(stmts: readonly Stmt[], replaced: Replaced, outermost = false): boolean {
-    for (const s of stmts) {
-      if (s.s === 'if' || s.s === 'switch') this.branches(s, replaced);
-      else if (s.s === 'for') {
-        const once = new Map(replaced);
-        this.body([s.init], once);
-        this.expr(s.cond, new Map(once));
-        const first = new Map(once);
-        this.body(s.body, first);
-        this.body([s.update], new Map(leaves(s.body, ['continue']) ? once : first));
-        if (runsWhole(s)) for (const [k, p] of first) replaced.set(k, p);
-      } else eachStmtExpr(s, (e) => this.expr(e, replaced));
-      if (s.s === 'assign' || s.s === 'assignOp') {
-        const target = this.scope.placeOf(s.target);
-        if (target !== undefined) {
-          this.write(target, replaced);
-          if (s.s === 'assign') replaced.set(keyOf(target), target);
-        }
-      }
+    for (let i = 0, end = 0; i < stmts.length; i = end) {
+      end = i + 1;
+      while (end < stmts.length && runWithNext(stmts[end - 1]!, stmts[end]!)) end++;
+      const run = stmts.slice(i, end);
+      this.unit(run, replaced);
       if (outermost && !this.mayHaveLeft) for (const [k, p] of replaced) this.always.set(k, p);
-      if (s.s === 'return' || s.s === 'discard') this.mayHaveLeft = true;
-      if (s.s === 'return' || s.s === 'discard' || s.s === 'break' || s.s === 'continue')
-        return true;
+      if (run.some((s) => s.s === 'return' || s.s === 'discard')) this.mayHaveLeft = true;
+      if (run.some((s) => LEAVES.has(s.s))) return true;
     }
     return false;
   }
@@ -305,11 +336,16 @@ export class ObjectWrites {
     return summaries;
   }
 
-  fateOf(object: Expr, later: readonly Expr[], caller: FuncDecl): ObjectFate {
+  fateOf(
+    object: Expr,
+    later: readonly Expr[],
+    caller: FuncDecl,
+    waiting: ReadonlyMap<string, readonly Stmt[]>,
+  ): ObjectFate {
     const scope = this.scopeOf(caller);
     const place = scope.placeOf(object);
     if (place === undefined) return 'kept';
-    const walk = new Walk(this.settled(), this.byName, scope);
+    const walk = new Walk(this.settled(), this.byName, scope, waiting);
     const replacedHere: Replaced = new Map();
     for (const e of later) walk.expr(e, replacedHere);
     let changed = false;

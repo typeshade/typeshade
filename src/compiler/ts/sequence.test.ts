@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'bun:test';
 import { compile } from './compile.js';
-import { TS_CODES } from './codes.js';
+import { bothTake } from '../../testing/both-halves.js';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
 import { startDebugSession } from '../../debug/session.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
@@ -309,24 +309,24 @@ function next(): u32 {
 });
 
 describe('a loop condition', () => {
-  it('may draw as one side of its comparison', () => {
+  it('may draw as one side of its comparison: the test runs at the head of the body', () => {
     const src = fragment(
       '  let n = 0.\n  while (rng.next() < 0.9) {\n    n = n + 1.\n  }\n  return vec4(n, 0., 0., 1.)',
     );
-    expect(compile(src).wgsl).toContain('; (Rng_next(&rng) < 0.9); ');
+    const { result } = bothTake(src);
+    expect(result.wgsl).toContain('let _seq0 = Rng_next(&rng);\n    if ((_seq0 < 0.9)) {');
     const all = draws(500, 64);
     expect(agree(src, [[0.5, 0]])).toEqual([all.findIndex((x) => x >= 0.9), 0, 0, 1]);
   });
 
-  it('refuses a draw anywhere deeper, since nothing there can move ahead of the loop', () => {
-    const r = compile(
-      fragment(
-        '  let n = 0.\n  while (rng.next() * 2. < 1.8) {\n    n = n + 1.\n  }\n  return vec4(n, 0., 0., 1.)',
-      ),
+  it('may draw deeper: the test then runs at the head of the body, on every iteration', () => {
+    const src = fragment(
+      '  let n = 0.\n  while (rng.next() * 2. < 1.8) {\n    n = n + 1.\n  }\n  return vec4(n, 0., 0., 1.)',
     );
-    expect(r.diagnostics.map((d) => `${d.code} ${d.message}`)).toEqual([
-      `${TS_CODES.LOOP_BOUND} A while condition runs "rng.next()" on every iteration, and a call that writes can stand there only as one side of the comparison. Compare the call alone against the bound, or call it into a let at the end of the body and compare that.`,
-    ]);
+    const { result } = bothTake(src);
+    expect(result.wgsl).toContain('let _seq0 = Rng_next(&rng);\n    if (((_seq0 * 2.0) < 1.8)) {');
+    const all = draws(500, 64);
+    expect(agree(src, [[0.5, 0]])).toEqual([all.findIndex((x) => x * 2 >= 1.8), 0, 0, 1]);
   });
 });
 

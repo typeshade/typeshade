@@ -1,5 +1,4 @@
 // Implements: Rule 8.18 (docs/language-design.md; traced in reqs/).
-import { logicalTypeKey as typeKey } from '../optional.js';
 import { SyntaxKind } from 'typescript/ast';
 import type {
   ArrowFunction,
@@ -15,6 +14,7 @@ import {
   isIdentifier,
   isParenthesizedExpression,
 } from 'typescript/ast/is';
+import { logicalTypeKey as typeKey } from '../optional.js';
 import type { FuncDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { voidT } from '../../../core/ir/types.js';
@@ -29,16 +29,18 @@ import {
 } from '../context.js';
 import { makeDiagnostic } from '../diagnostic.js';
 import { TS_CODES, type TsCode } from '../codes.js';
-import { namesLocalFunction } from './local-functions.js';
+import { keyAt, receiverFirst } from './capture-views.js';
+import { isOuterThis, thisOwnerOf } from './this-owner.js';
 import { thisWhereCalled } from './function/local-hidden-captures.js';
 import { captureArguments } from './local-functions/captures.js';
 import { capturesReachedByReads, reachedCaptures } from './local-functions/reached-captures.js';
-import { constructorCallbackMessage, isValueConstructor } from './constructors.js';
 import { misfit } from './function-types.js';
 import { isFunctionValue } from '../function-values/registry.js';
 import { genericInstanceFor } from '../function-values/generic-instance.js';
 import { askResultOf, resultCopyOf } from '../use-inference.js';
 import { isAsyncOrGenerator } from '../semantic/async-generator.js';
+import { isObjectType } from '../new-object.js';
+import { referenceOf } from '../object-reference/written.js';
 import { optionalDeclaredType, fitsOptional } from '../optional.js';
 import { variableRefused } from '../refused-names.js';
 import type { FunctionShape } from './function-types.js';
@@ -73,27 +75,29 @@ const capturesOfHanded =
   (scope: LoweringScope) =>
   (param: Node): readonly CaptureKey[] => {
     const called = functionOfDeclaration(param, scope);
-    const { captures } = fileFunctionsOf(scope.calleeTable());
-    if (called !== undefined) return captures.get(called.name) ?? [];
+    if (called !== undefined) return scope.capturesOf(called.name);
     return isFunctionValue(scope.bindingOfDeclaration(param)?.type) ? [param] : [];
   };
 
-const boundAt =
-  (scope: LoweringScope) =>
-  (key: CaptureKey): boolean =>
-    key !== THIS_CAPTURE || thisWhereCalled(scope) !== undefined;
+function writtenAt(site: Node, scope: LoweringScope, keys: readonly CaptureKey[]): CaptureKey[] {
+  const own = thisOwnerOf(site);
+  const here = keys.map((k) => (k === own ? THIS_CAPTURE : keyAt(scope, k)));
+  return receiverFirst(here).filter(
+    (k) => k !== THIS_CAPTURE || thisWhereCalled(scope) !== undefined,
+  );
+}
 
 export const capturesOfArgument = (
   node: ArrowFunction | FunctionExpression,
   scope: LoweringScope,
-): CaptureKey[] => reachedCaptures(node, capturesOfHanded(scope)).filter(boundAt(scope));
+): CaptureKey[] => writtenAt(node, scope, reachedCaptures(node, capturesOfHanded(scope)));
 
 export const capturesOfReads = (
   site: Node,
   reads: readonly Node[],
   scope: LoweringScope,
 ): CaptureKey[] =>
-  capturesReachedByReads(site, reads, capturesOfHanded(scope)).filter(boundAt(scope));
+  writtenAt(site, scope, capturesReachedByReads(site, reads, capturesOfHanded(scope)));
 
 export function liftWritten(
   node: FunctionArgument,
@@ -111,6 +115,7 @@ export function liftWritten(
   const refused = keys.some(
     (k) =>
       k !== THIS_CAPTURE &&
+      !isOuterThis(k) &&
       k.getEnd() <= at &&
       scope.bindingOfDeclaration(k) === undefined &&
       variableRefused(k, sourceFile, diagnostics),
@@ -153,16 +158,6 @@ export function functionArgument(
     const decl =
       namedCallee(x, scope) ?? genericInstanceFor(x, shape.params, sourceFile, scope, diagnostics);
     if (decl !== undefined) {
-      if (isValueConstructor(x.text) && !namesLocalFunction(x)) {
-        push(
-          diagnostics,
-          sourceFile,
-          x,
-          constructorCallbackMessage(x.text, `"${owner}"`),
-          TS_CODES.TYPE_MISMATCH,
-        );
-        return undefined;
-      }
       if (decl.stage !== undefined) {
         push(
           diagnostics,
@@ -309,7 +304,8 @@ export function argumentSignature(
       }
       type = mapped;
     }
-    params.push({ name: p.name.text, type });
+    const mode = isObjectType(type) ? referenceOf(p, sourceFile) : undefined;
+    params.push({ name: p.name.text, type, ...(mode === undefined ? {} : { mode }) });
     written.push(p);
   }
   let ret = shape.ret;

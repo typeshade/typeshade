@@ -129,8 +129,7 @@ export function lowerExpression(
     return undefined;
   if (value !== undefined && refuseKeyMismatch(value, node, contextual, sourceFile, diagnostics))
     value = undefined;
-  let lowered =
-    value === undefined ? undefined : readonlyClassUpcast(value, contextual, scope, sourceFile);
+  let lowered = value && readonlyClassUpcast(value, contextual, node, scope, sourceFile);
   if (value !== undefined) recordLoweredExpression(sourceFile, node, value);
   const inner = optionalInner(contextual);
   if (lowered !== undefined && inner !== undefined) {
@@ -325,8 +324,7 @@ function lowerBinary(
     notePeerOfBitwiseNot(node.operatorToken.kind, node.right, left?.type);
     right = operand(node.right, literalRight ? left?.type : undefined);
   }
-  const rightSetup =
-    logicalOperator(node.operatorToken.kind) !== undefined ? scope.takeHoisted(rightMark) : [];
+  const rightSetup = logicalOperator(node.operatorToken.kind) && scope.takeHoisted(rightMark);
   if (!left || !right) return undefined;
   const unionOperands = lowerUnionBinary(node, left, right, sourceFile, scope, diagnostics);
   if (unionOperands !== 'not-a-union-op') return unionOperands;
@@ -380,11 +378,11 @@ function lowerBinary(
       );
       return undefined;
     }
-    if (rightSetup.length > 0) {
+    if (rightSetup?.length) {
       const fixed: Expr = { op: 'lit', type: boolT, value: log === '||' };
       return log === '&&'
-        ? scope.selectWithSetup(left, right, fixed, rightSetup)
-        : scope.selectWithSetup(left, fixed, right, [], rightSetup);
+        ? scope.selectWithSetup(node, left, right, fixed, rightSetup)
+        : scope.selectWithSetup(node, left, fixed, right, [], rightSetup);
     }
     return { op: 'logical', type: boolT, lop: log, a: left, b: right };
   }
