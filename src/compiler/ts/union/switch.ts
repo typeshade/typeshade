@@ -8,7 +8,7 @@ import type { LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import { fallsIntoABody } from '../fallthrough.js';
-import { onTrial } from '../lower/on-trial.js';
+import { peek } from '../lower/peek.js';
 import { pushDiag } from '../lower/push-diag.js';
 import { once } from '../lower/optional-values/operands.js';
 import { tagsOf } from './classes.js';
@@ -29,9 +29,7 @@ export function lowerUnionSwitch(
 ): Stmt | undefined | 'not-a-union-switch' {
   const scrutinee = switchScrutinee(node.expression);
   if (scrutinee === undefined) return 'not-a-union-switch';
-  const peeked = onTrial(scope, () =>
-    scope.lower.expression(scrutinee.operand, sourceFile, scope, []),
-  );
+  const peeked = peek(scrutinee.operand, sourceFile, scope);
   if (unionMembers(peeked?.type) === undefined) return 'not-a-union-switch';
   const value = scope.lower.expression(scrutinee.operand, sourceFile, scope, diagnostics);
   const key = pathKey(scrutinee.operand);

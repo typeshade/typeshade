@@ -4,6 +4,7 @@ import { u32T, type ShaderType } from '../../../../core/ir/types.js';
 import { eachExpr, eachStmtExpr } from '../../../../core/ir/visit.js';
 import { mapBlock, rangeOf, type ForStmt } from '../../../../core/passes/kernel-lower-ir.js';
 import { localsWrittenIn } from '../../../../core/passes/opt/expr-utils.js';
+import { inTheUnitOf } from '../../sequence/moved.js';
 import { freeParamName } from './length.js';
 import type { MadeSource } from './registry.js';
 
@@ -93,7 +94,7 @@ export function markWrites(stub: FuncDecl, param: string): string {
     isWholeWrite(st, param)
       ? [
           st,
-          {
+          inTheUnitOf(st, {
             s: 'assign',
             target: {
               op: 'index',
@@ -103,7 +104,7 @@ export function markWrites(stub: FuncDecl, param: string): string {
             },
             expr: one,
             ...(st.span !== undefined ? { span: st.span } : {}),
-          },
+          }),
         ]
       : undefined,
   );

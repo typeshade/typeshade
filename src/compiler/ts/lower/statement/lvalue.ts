@@ -9,7 +9,6 @@ import {
   writableRemedy,
   writeRules,
 } from '../../context.js';
-import { withoutHoists } from '../on-trial.js';
 import { TS_CODES } from '../../codes.js';
 import { type TsCompilerDiagnostic } from '../../diagnostic.js';
 import {
@@ -74,7 +73,7 @@ export function lowerLValue(
   }
   if (isElementAccessExpression(node)) {
     if (!checkRootNamed(node, sourceFile, scope, diagnostics)) return undefined;
-    const baseExpr = withoutHoists(scope, () =>
+    const baseExpr = scope.withoutTrace(() =>
       scope.lower.expression(node.expression, sourceFile, scope, diagnostics),
     );
     if (

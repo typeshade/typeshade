@@ -80,7 +80,8 @@ import {
 } from './kernel-lower/push-counts.js';
 import { lowerCollections } from './kernel-lower/collections.js';
 import { scatterTargets } from './kernel-lower/scatter-targets.js';
-import { authoredIn, respelledKernel } from './kernel-lower-ir/respell-locals.js';
+import { authoredIn } from './kernel-lower-ir/respell-locals.js';
+import { preparedKernel } from './kernel-lower-ir/prepared-kernel.js';
 
 export { KERNEL_WORKGROUP };
 
@@ -92,12 +93,9 @@ export function lowerKernel(
 ): KernelPlan | { readonly noGpu: string } {
   if (proof.shape !== undefined)
     return { noGpu: "its body is not the kernel call's shape (TS8070)" };
-  const respelled = respelledKernel(f, m, proof);
-  if (respelled !== undefined)
-    return authoredIn(
-      lowerKernel(respelled.fn, respelled.module, respelled.proof, options),
-      respelled.authored,
-    );
+  const ready = preparedKernel(f, m, proof);
+  if (ready !== undefined)
+    return authoredIn(lowerKernel(ready.fn, ready.module, ready.proof, options), ready.authored);
   const arrayNames = new Set(f.params.filter((p) => isRuntimeArray(p.type)).map((p) => p.name));
   const lastLoop = lastLoopOf(f.body);
   const stores = f.body.flatMap((st, i) => {

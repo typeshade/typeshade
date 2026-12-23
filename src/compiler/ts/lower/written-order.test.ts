@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'bun:test';
-import { readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import type { FuncDecl, Stmt } from '../../../core/ir/nodes.js';
+import { f32T } from '../../../core/ir/types.js';
 import { NO_LIBRARY_WARNING, bothTake } from '../../../testing/both-halves.js';
 import { agreesWithTypeScript } from '../../../testing/typescript-value.js';
+import { asOneUnit, movedInto, stripMoved } from '../sequence/moved.js';
 
 // Verifies: Rule 7.9, Rule 8.25
 
@@ -180,15 +181,16 @@ describe('a value held in a statement of its own runs in its written place', () 
     });
 });
 
-describe('the statements that the lowering hoists', () => {
-  const root = join(__dirname, '..');
-  const holding = (text: RegExp): readonly string[] =>
-    readdirSync(root, { recursive: true, encoding: 'utf8' })
-      .filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'))
-      .filter((f) => text.test(readFileSync(join(root, f), 'utf8')))
-      .sort();
+describe('a statement that the lowering moves', () => {
+  const module = (statement: Stmt): readonly FuncDecl[] => [
+    { name: 'f', params: [], ret: f32T, body: [statement] } as unknown as FuncDecl,
+  ];
+  const moved = (): Stmt =>
+    movedInto('_opt', { s: 'let', name: '_opt', expr: { op: 'lit', type: f32T, value: 1 } });
 
-  it('are opened only where they are kept and by the one order of the written source', () => {
-    expect(holding(/\bUNORDERED\b/)).toEqual(['hoisted.ts', 'lower/written-order.ts']);
+  it('belongs to the statement that it was moved out of, which gives it its place', () => {
+    expect(() => stripMoved(module(moved()))).toThrow('"_opt" was moved out of its statement');
+    const [held] = asOneUnit([moved()], []);
+    expect(() => stripMoved(module(held!))).not.toThrow();
   });
 });

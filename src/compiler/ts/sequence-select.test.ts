@@ -6,6 +6,7 @@ import { mapChildren } from '../../core/ir/visit.js';
 import type { Expr } from '../../core/ir/nodes.js';
 import { f32T, boolT } from '../../core/ir/types.js';
 import { bothRefuse, bothTake } from '../../testing/both-halves.js';
+import { parseSourceFile } from './program/source-file.js';
 import type { ModuleDecl, Stmt } from '../../core/ir/nodes.js';
 import { cloneIr } from './context.js';
 import { sequenceEffects } from './sequence.js';
@@ -266,7 +267,7 @@ describe('a select with a vector condition and no marker', () => {
       bindings: [],
       structs: [],
     } as unknown as ModuleDecl;
-    sequenceEffects(m);
+    sequenceEffects(m, parseSourceFile('a.ts', ''), []);
     const body: readonly Stmt[] = m.funcs[0]!.body;
     expect(body.some((s) => s.s === 'if')).toBe(false);
     expect(body[0]!.s).toBe('let');

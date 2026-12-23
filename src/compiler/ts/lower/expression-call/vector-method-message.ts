@@ -1,8 +1,7 @@
-import { onTrial } from '../on-trial.js';
+import { peeking } from '../peek.js';
 import type { CallExpression, PropertyAccessExpression, SourceFile } from 'typescript/ast';
 import { isStringLiteral } from 'typescript/ast/is';
 import type { Expr } from '../../../../core/ir/nodes.js';
-import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../../context.js';
 import { expectedArity, isCanonicalMathFn } from '../../math-alias.js';
 import { SCALAR_CAST } from '../../numeric.js';
@@ -32,9 +31,8 @@ export function vectorMethodMessage(
   if ((method === 'any' || method === 'all') && node.arguments.length === 0) {
     if (recv.type.kind === 'vec' && recv.type.elem === 'bool') return call([]);
   } else if (isCanonicalMathFn(method) && SCALAR_CAST[method] === undefined) {
-    const scratch: TsCompilerDiagnostic[] = [];
-    const args = onTrial(scope, () =>
-      node.arguments.map((a) => scope.lower.expression(a, sourceFile, scope, scratch)),
+    const args = peeking(scope, (unsaid) =>
+      node.arguments.map((a) => scope.lower.expression(a, sourceFile, scope, unsaid)),
     );
     const takes = (list: Expr[]): boolean =>
       (expectedArity(method) ?? list.length) === list.length &&

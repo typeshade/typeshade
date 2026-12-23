@@ -1,3 +1,4 @@
+import { peek } from '../peek.js';
 import type { CallExpression, Expression, Node, SourceFile } from 'typescript/ast';
 import {
   isCallExpression,
@@ -5,7 +6,6 @@ import {
   isNewExpression,
   isPropertyAccessExpression,
 } from 'typescript/ast/is';
-import { onTrial } from '../on-trial.js';
 import { dispatchOr } from '../../tagged/dispatch.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
@@ -167,7 +167,7 @@ export function mutatingReceiver(
   }
   if (isCallExpression(bare) && isPropertyAccessExpression(bare.expression)) {
     const receiver = bare.expression.expression;
-    const inner = onTrial(scope, () => scope.lower.expression(receiver, sourceFile, scope, []));
+    const inner = peek(receiver, sourceFile, scope);
     const link =
       inner?.type.kind === 'struct'
         ? memberFunctionOf(inner.type.name, bare.expression.name.text, 'method', scope)
@@ -207,9 +207,9 @@ export function lowerMutatingCall(
   if (!isPropertyAccessExpression(callee)) return 'not-a-mutating-call';
   const obj = callee.expression;
   const member = callee.name.text;
-  const peek = onTrial(scope, () => scope.lower.expression(obj, sourceFile, scope, []));
-  if (!peek || peek.type.kind !== 'struct') return 'not-a-mutating-call';
-  const name = peek.type.name;
+  const seen = peek(obj, sourceFile, scope);
+  if (!seen || seen.type.kind !== 'struct') return 'not-a-mutating-call';
+  const name = seen.type.name;
   const found = memberFunctionOf(name, member, 'method', scope);
   if (
     found === undefined ||

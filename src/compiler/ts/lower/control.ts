@@ -1,3 +1,4 @@
+import { asOneUnit } from '../sequence/moved.js';
 import {
   counterShown,
   headerText,
@@ -9,7 +10,7 @@ import {
 import { markUntypedCounter } from './control/untyped-counter.js';
 // Implements: Rule 7.5 (docs/language-design.md; traced in reqs/).
 import { isOpenCounter, noteOpenCounter } from '../use-inference.js';
-import { onTrial } from './on-trial.js';
+import { peek } from './peek.js';
 import { NodeFlags, SyntaxKind } from 'typescript/ast';
 import type {
   Expression,
@@ -25,7 +26,6 @@ import type { Expr, Stmt } from '../../../core/ir/nodes.js';
 import { boolT } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
-import { inWrittenOrder } from './written-order.js';
 import { analyzeCountedFor, type CountedLoop, boundWrittenIn } from '../loop-bound/counted-for.js';
 import { openLoopError } from '../loop-bound/open-loop.js';
 import { isIntegerLiteralTree } from '../lit-coerce.js';
@@ -122,9 +122,7 @@ function lowerForLoop(
           isLet &&
           decl.initializer !== undefined &&
           ((): boolean => {
-            const t = onTrial(scope, () =>
-              scope.lower.expression(decl.initializer!, sourceFile, scope, []),
-            )?.type;
+            const t = peek(decl.initializer!, sourceFile, scope)?.type;
             return t !== undefined && (t.kind === 'struct' || t.kind === 'array');
           })();
         if (
@@ -153,11 +151,8 @@ function lowerForLoop(
           lowered = list === undefined ? [] : Array.isArray(list) ? list : [list];
         }
         markUntypedCounter(decl, scope);
-        pre.push(
-          ...(mark === undefined
-            ? lowered
-            : inWrittenOrder(scope.takeHoisted(mark), lowered, scope)),
-        );
+        const hoisted = mark === undefined ? [] : scope.takeHoisted(mark);
+        pre.push(...asOneUnit(hoisted, lowered));
       }
     } else if (init !== undefined) {
       const clauses = commaClauses(init);

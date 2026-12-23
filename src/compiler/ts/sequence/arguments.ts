@@ -1,0 +1,82 @@
+import type { Expr } from '../../../core/ir/nodes.js';
+import type { ShaderType } from '../../../core/ir/types.js';
+import { TS_CODES } from '../codes.js';
+import { isCopy } from '../copied-value.js';
+import { diagnosticAtSpan } from '../diagnostic.js';
+import { functionValueSignature } from '../function-values/registry.js';
+import { optionalInner } from '../optional.js';
+import { isUnion } from '../union/registry.js';
+import { isReadAtCall } from './moved.js';
+import { isOrderedSelect } from './ordered-select.js';
+import { pendingIn, waitingStatements } from './pending.js';
+import { hasWrite, isPlace, placeArg, type Call, type Fn } from './writes.js';
+
+export interface Child {
+  readonly expr: Expr;
+  readonly place?: boolean;
+  readonly live?: boolean;
+}
+
+function isReference(t: ShaderType): boolean {
+  if (t.kind === 'array') return true;
+  if (t.kind !== 'struct') return false;
+  const inner = optionalInner(t);
+  if (inner !== undefined) return isReference(inner);
+  return !isUnion(t) && functionValueSignature(t) === undefined;
+}
+
+const isConstant = (e: Expr): boolean =>
+  e.op === 'lit' || (e.op === 'construct' && e.args.every(isConstant));
+
+interface Objects {
+  readonly places: readonly Expr[];
+  readonly settled: boolean;
+}
+
+function objectsIn(e: Expr, fn: Fn): Objects {
+  if (isCopy(e)) return { places: [], settled: false };
+  if (isPlace(e)) return { places: [e], settled: true };
+  if (isConstant(e)) return { places: [], settled: true };
+  if (e.op === 'construct' && optionalInner(e.type) !== undefined) return objectsIn(e.args[0]!, fn);
+  if (e.op !== 'select') return { places: [], settled: false };
+  const arms = [e.ifTrue, e.ifFalse];
+  const inside = arms.map((arm) => objectsIn(arm, fn));
+  const runs = arms.some((arm) => hasWrite(arm, fn) || pendingIn(arm, fn).length > 0);
+  return {
+    places: inside.flatMap((o) => o.places),
+    settled: !runs && !isOrderedSelect(e) && inside.every((o) => o.settled),
+  };
+}
+
+function refuseLostObject(call: Call, fn: Fn): void {
+  const span = call.span;
+  const text = span && fn.sourceFile.text.slice(span.start, span.start + span.length);
+  const message =
+    `${text === undefined ? 'A call' : `"${text}"`} passes an object, and a later argument may ` +
+    `write into it and also put another one in its place. The function then reads the object ` +
+    `from before, with what was written into it, which is not supported yet. To read the new ` +
+    `object, take the later argument in a const on a line of its own first. To read the object ` +
+    `as it was, pass a copy of it.`;
+  const known = fn.diagnostics.some((d) => d.message === message && d.start === span?.start);
+  if (known) return;
+  fn.diagnostics.push(
+    diagnosticAtSpan(fn.sourceFile, span, undefined, message, TS_CODES.UNSUPPORTED),
+  );
+}
+
+export function argumentsOf(call: Call, fn: Fn): Child[] {
+  return call.args.map((expr, i) => {
+    if (placeArg(call, i, fn)) return { expr, place: true };
+    if (isReadAtCall(expr)) return { expr, live: true, place: isPlace(expr) };
+    if (!fn.byName.has(call.fn) || !isReference(expr.type)) return { expr };
+    const later = call.args.slice(i + 1);
+    const { places, settled } = objectsIn(expr, fn);
+    const runs = later.some((a) => hasWrite(a, fn) || pendingIn(a, fn).length > 0);
+    const waiting = runs ? waitingStatements(fn) : new Map();
+    const fates = runs ? places.map((o) => fn.objects.fateOf(o, later, fn.self, waiting)) : [];
+    const written = fates.some((fate) => fate.startsWith('changed'));
+    const replaced = fates.some((fate) => fate.endsWith('replaced'));
+    if (written && (replaced || !settled)) refuseLostObject(call, fn);
+    return { expr, place: settled && !replaced };
+  });
+}

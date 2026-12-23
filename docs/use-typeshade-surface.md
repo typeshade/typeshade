@@ -733,6 +733,9 @@ Do not start Execution Graph or class methods before 2–4 are green. (Class met
 | A module variable declared or used where its address space forbids | `TS8033`. A `let` with neither type nor initializer, a resource type without `declare` (`"dst" is a storage binding the host provides, and needs declare: write "declare const dst: storage<array<f32>, "read_write">".` — the mode is the one the `let` asked for, and a resource with no type argument names the shape `storage<...>`), a `const` with a wrapper, a `workgroup` initializer, a type the space cannot hold, an initializer that is not a constant, or workgroup memory read from a vertex or fragment entry (§24) |
 | A barrier where one cannot stand | `TS8034`. `workgroupBarrier()` or `storageBarrier()` in a vertex or fragment entry, or used as a value (§25). One under a branch the invocations may not share is `TS8052` (§54) |
 | A class member the surface does not take, or a method call the class rules refuse | `TS8035`. A static field that holds a function, a decorator on a method, `this` outside a method, a method called on the class or a static function on a value, a member the class does not have, a member a class that extends declares as another kind than its base, `super.f` on a field that holds a function, a method that changes its object called on a `const` whose value something else may hold, a parameter or a dropped value, one that returns nothing used as a value, a `private`, `protected` or `#x` member named where TypeScript does not allow it, or a changing call on the copy a `return this` method hands back inside an expression (§26) |
+| A call that passes an object, with a later argument that may write into that object and also put another one in its place | `TS8099`: the function would read the object from before, which no target keeps. To read the new object, take the later argument in a `const` on a line of its own first; to read the object as it was, pass a copy (§26, Rule 7.9) |
+| An object literal that calls a function in a field and writes its fields in another order than the type declares, where no statement can hold the call: a class field's initializer, a loop's condition | `TS8099`: the call would run in the declared order, and TypeScript runs it in the written one. Write the fields in the declared order, or put the object in a `const` first. In a statement the literal runs in the written order (Rule 7.9) |
+| A list assignment that may change its own list: `[gz[f()], n] = ga` where `f` writes an element of `ga`, `[ga[1], ga[0]] = f()` where `f` may give back an array that has a name, and a choice of lists with a `??` in one arm | `TS8099`: TypeScript reads each element just before it stores it, which is not supported yet for these. Write one assignment for each place, copy the list with `.slice()`, or write the choice as an `if` (Rule 7.9) |
 | A write to an element, a field or a component whose own statement calls a function that replaces the object that holds it (`ga[1] = f()` where `f` does `ga = […]`, `s.a[1] = s.renew()`, `v.y += f()`) | `TS8099`, one sentence that names the place (`A place` where a loop header writes two such places and both writes may run code): `"ga[1]" is written here, and a call in this statement may replace the object that holds it. TypeScript writes into the object from before the call, which is not supported yet.` For a vector or a matrix the sentence ends `… TypeScript writes into the vector from before the call, and WGSL into the new one.` "May" stands for an index that the compiler does not know: `ls[i].a[1] = f()` where `f` replaces `ls[j]`. A call that writes elements or fields in place is taken (Rule 7.9, #2693) |
 | A name the file does not declare: a value, a callee, a type, a field, a member, an assignment target, an attribute, a `@builtin` id, an `enable` extension, an import | `TS8022`, `TS8004`, `TS8002` and the rest, on the name, with the remedy in one order (Rule 12.1): TypeShade's spelling of a GLSL or HLSL name (`lerp` is `mix`), else the name of the same kind it is spelled like (`Did you mean "clamp"?`), else the declaration it needs. `window`, `Date` and `fetch` are such names, once, where they are used, in a body a call lowers or not; a type nothing declares is `TS8002` wherever it is written, a claim, a type argument (`B<vec3<Foo>>` included), an alias, an `implements` clause and the base a class or an interface extends included. A type the library declares for TypeScript's own use (`Number`, `Object`) read or called is said to be one, and `Math`, `console` and `Symbol` to be what they are. A name the file declares is the file's, whatever it spells, `class Mat` and `interface Pick` included (§28), except `eval` and `arguments`, which strict mode lets no variable, parameter or function bind (`TS8068`) |
 | A math builtin called with arguments its signature does not take | `TS8036`. Two shapes that had to agree (`dot(vec3, vec2)`, `clamp(v, 0., 1.)` on a vector), an element kind the builtin has no form for (`sin` on an integer vector), a scalar where a vector is due (`normalize(s)`, `cross` on a `vec2`), `mix`'s factor, `refract`'s eta, `ldexp`'s exponent or a bit offset of the wrong shape, or `transpose` on a non-matrix; the fix is named (§10) |
@@ -3938,7 +3941,13 @@ left one. `select(f, t, c)` is a call, so it runs `f`, `t` and `c` in that order
 condition: a call that writes in `f` or in `t` runs whatever `c` is. A call that is the whole of its statement (`const a = rng.next()`, the value of an
 assignment or a `return`, a condition, a selector, a call statement) stays where it is. This is
 the same for a helper that writes a storage binding or a module variable and for an atomic, which
-could write from inside an expression before any of this (§19, §23, §24). A `while` or `for`
+could write from inside an expression before any of this (§19, §23, §24). A value that the compiler
+itself holds in a temporary (the left operand of `??`, the receiver of `?.`, an argument that the
+called function does not take) keeps its place in the same order: in `ga[0] + (maybe() ?? 3.)` the
+read of `ga[0]` runs before `maybe()`, and in `[a, xs[f() ?? 0]] = [1., 2.]` the store of `a` does. An object argument is no such read, since
+JavaScript passes the object: in `p.mul(p.add(2.))` the method reads the field that `add` wrote. A later argument that may write
+into the object and also put another object in its place is refused (`TS8099`), since no target keeps
+the old one. A `while` or `for`
 condition runs on every iteration, and so does each call in it: `while (rng.next() < 0.9)` stays as
 it is, and a call that writes anywhere deeper, `while (rng.next() * 2. < 1.8)`, is evaluated at the
 head of the body, which leaves the loop where the condition is false.
@@ -12593,7 +12602,8 @@ export function main(id: builtin<"global_invocation_id">): void {
 }
 ```
 
-A list assignment takes a name, a field or an element at each place. A rest element, a hole and
+A list assignment evaluates its list once, and reads each element just before it stores it, as
+JavaScript does: `[ga[1], ga[0]] = ga` puts the first element in both places. A list assignment takes a name, a field or an element at each place. A rest element, a hole and
 a default are `TS8018`: `A list assignment takes a name, a field or an element at each place:
 no rest element, no hole and no default. Write one assignment for that place.` A `const` among
 the names is `TS8005`.
@@ -13881,7 +13891,8 @@ Both comparisons apply where `===` applies to `T` (§27, §52): on a vector the 
 vector of bools picked by the flag through `select`, and on a struct, an array or a matrix the
 comparison is refused with `Compare the fields, or test the flag alone, "v !== undefined".` A
 value a lowering reads twice, a call (`f(x) ?? d` reads its flag and its value), is bound once
-to a temporary ahead of its statement (`let _opt = root(x);`), since a call runs once; a name
+to a temporary ahead of its statement and after what stands on its left (`let _opt = root(x);`,
+Rule 7.9), since a call runs once; a name
 or a member of one needs none. Where no statement can take the temporary, a loop's condition,
 it is refused: `TS8099 "f(x)" is read twice here, for its flag and its value, and runs once:
 take it in a const on a line of its own first, or, in a loop's condition, in a local the body

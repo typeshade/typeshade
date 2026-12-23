@@ -55,7 +55,7 @@ export function holdIndexesOnce(e: Expr, scope: LoweringScope): Expr | undefined
     if (base === undefined) return undefined;
     if (e.idx.op === 'lit') return { ...e, base };
     if (!scope.canHoist()) return undefined;
-    return { ...e, base, idx: scope.hoistTemp('_at', e.idx) };
+    return { ...e, base, idx: scope.hoistTemp('_at', e.idx, e.idx) };
   }
   return e;
 }

@@ -1,8 +1,12 @@
 import { SyntaxKind } from 'typescript/ast';
-import type { Expression, Node, SourceFile } from 'typescript/ast';
+import type { Expression, Node, PropertyAccessExpression, SourceFile } from 'typescript/ast';
 import {
+  findAncestor,
+  isClassLikeDeclaration,
   isConstructorDeclaration,
   isElementAccessExpression,
+  isFunctionDeclaration,
+  isFunctionExpression,
   isGetAccessorDeclaration,
   isIdentifier,
   isMethodDeclaration,
@@ -12,6 +16,7 @@ import {
   isPropertyAccessExpression,
   isPropertyDeclaration,
   isPropertySignatureDeclaration,
+  isSetAccessorDeclaration,
 } from 'typescript/ast/is';
 import { bare } from '../object-reference/places.js';
 import { fileRunTable } from '../source-file/run-state.js';
@@ -69,4 +74,23 @@ export function isPlainPlace(e: Expression, sourceFile: SourceFile): boolean {
     } else if (isElementAccessExpression(at)) at = bare(at.expression);
     else return false;
   }
+}
+
+const bindsThis = (n: Node): boolean =>
+  isMethodDeclaration(n) ||
+  isGetAccessorDeclaration(n) ||
+  isSetAccessorDeclaration(n) ||
+  isConstructorDeclaration(n) ||
+  isPropertyDeclaration(n) ||
+  isFunctionDeclaration(n) ||
+  isFunctionExpression(n);
+
+export function fieldsRead(x: PropertyAccessExpression, sourceFile: SourceFile): readonly Node[] {
+  const members = membersNamed(x.name.text, sourceFile);
+  const receiver = bare(x.expression);
+  if (receiver.kind !== SyntaxKind.ThisKeyword) return members;
+  const owner = findAncestor(receiver, bindsThis)?.parent;
+  if (owner === undefined || !isClassLikeDeclaration(owner)) return members;
+  const own = members.filter((m) => m.parent === owner || m.parent.parent === owner);
+  return own.length > 0 ? own : members;
 }

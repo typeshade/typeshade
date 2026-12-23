@@ -387,8 +387,8 @@ function lowerBinary(
     if (rightSetup?.length) {
       const fixed: Expr = { op: 'lit', type: boolT, value: log === '||' };
       return log === '&&'
-        ? scope.selectWithSetup(left, right, fixed, rightSetup)
-        : scope.selectWithSetup(left, fixed, right, undefined, rightSetup);
+        ? scope.selectWithSetup(node, left, right, fixed, rightSetup)
+        : scope.selectWithSetup(node, left, fixed, right, [], rightSetup);
     }
     return { op: 'logical', type: boolT, lop: log, a: left, b: right };
   }

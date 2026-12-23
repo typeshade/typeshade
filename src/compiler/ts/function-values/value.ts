@@ -9,6 +9,7 @@ import {
   isParenthesizedExpression,
   isPropertyAccessExpression,
 } from 'typescript/ast/is';
+import { asOneUnit, runningFirst } from '../sequence/moved.js';
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { typeKey, u32T, type ShaderType } from '../../../core/ir/types.js';
 import type { LoweringScope } from '../context.js';
@@ -21,9 +22,8 @@ import { functionValueSignature, functionValueT, type FunctionSignature } from '
 import { zeroOfInner } from '../optional/values.js';
 import { heldCaptureValues, type HeldCaptures } from './captured.js';
 import { lowerInvokedFunction } from './invoked.js';
-import { withoutHoists } from '../lower/on-trial.js';
 import { lowerPropertyAccess } from '../lower/expression-prop.js';
-import type { ReceiverRead } from '../lower/receiver.js';
+import { readsItsOwnReceiver, type ReceiverRead } from '../lower/receiver.js';
 import { cellRead } from './cells/registry.js';
 import { refuseCopiedPlaces } from './copied-places.js';
 import {
@@ -86,6 +86,11 @@ function forwardDeclaration(
   };
 }
 
+interface Arm {
+  readonly call: Expr;
+  readonly setup: readonly Stmt[];
+}
+
 export function heldMemberCalls(
   node: Expression,
   held: Expr,
@@ -93,7 +98,7 @@ export function heldMemberCalls(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
   lowered?: readonly Expr[],
-): Expr[] | undefined {
+): Arm[] | undefined {
   const signature = functionValueSignature(held.type)!;
   const structName = (held.type as { name: string }).name;
   const layout = slotLayoutOf(sourceFile, structName);
@@ -138,7 +143,7 @@ export function heldMemberCalls(
         )
       : null;
   if (hoisted === undefined) return undefined;
-  const calls: Expr[] = [];
+  const calls: Arm[] = [];
   for (const [i, decl] of decls.entries()) {
     if (decl === undefined) return undefined;
     const slots = layout.of.get(names[i]!) ?? [];
@@ -154,6 +159,7 @@ export function heldMemberCalls(
       return cell === undefined ? read : cellRead(cell, read);
     });
     const own: TsCompilerDiagnostic[] = [];
+    const mark = scope.hoistMark();
     const call = lowerUserCall(
       node,
       resultCopyOf(decl, signature.ret, sourceFile) ?? decl,
@@ -170,7 +176,6 @@ export function heldMemberCalls(
             ? {}
             : {
                 lowered: hoisted.slice(0, takes[i]),
-                dropped: hoisted.slice(takes[i]),
                 written: written!.arguments.slice(0, takes[i]),
               }),
       },
@@ -179,7 +184,8 @@ export function heldMemberCalls(
       diagnostics.push(...own);
       return undefined;
     }
-    calls.push(call);
+    const setup = decls.length > 1 ? scope.takeHoisted(mark) : [];
+    calls.push({ call: runningFirst(call, hoisted ?? []), setup });
   }
   return calls;
 }
@@ -196,17 +202,16 @@ export function lowerHeldCall(
   const calls = heldMemberCalls(node, held, sourceFile, scope, diagnostics, lowered);
   if (calls === undefined) return undefined;
   if (calls.length === 0) return { op: 'lit', type: signature.ret, value: 0 };
-  if (calls.length === 1) return calls[0]!;
-  const type = calls.every((c) => typeKey(c.type) === typeKey(calls[0]!.type))
-    ? calls[0]!.type
+  if (calls.length === 1) return calls[0]!.call;
+  const type = calls.every((c) => typeKey(c.call.type) === typeKey(calls[0]!.call.type))
+    ? calls[0]!.call.type
     : signature.ret;
-  return {
-    op: 'matchExpr',
+  return scope.matchWithSetup(
+    node,
+    { op: 'member', type: u32T, base: held, field: 'tag' },
     type,
-    scrutinee: { op: 'member', type: u32T, base: held, field: 'tag' },
-    cases: calls.slice(0, -1).map((call, tag) => [tag, call] as const),
-    default: calls[calls.length - 1]!,
-  };
+    calls.map(({ call, setup }) => ({ value: call, setup })),
+  );
 }
 
 export function lowerHeldVoidCall(
@@ -215,18 +220,17 @@ export function lowerHeldVoidCall(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): { readonly stmt: Stmt | undefined } | undefined {
-  const isVoid = (held: Expr | undefined): held is Expr =>
-    functionValueSignature(held?.type)?.ret.kind === 'void';
-  const held = withoutHoists(
-    scope,
+  const givesNothing = (value: Expr | undefined): value is Expr =>
+    functionValueSignature(value?.type)?.ret.kind === 'void';
+  const held = scope.keepingIf(
     () => heldCallee(node.expression, sourceFile, scope, []),
-    isVoid,
+    givesNothing,
   );
-  if (!isVoid(held)) return undefined;
+  if (!givesNothing(held)) return undefined;
   const calls = heldMemberCalls(node, held, sourceFile, scope, diagnostics);
   if (calls === undefined) return { stmt: undefined };
-  const bodies = calls.map((expr): Stmt[] => [{ s: 'call', expr }]);
-  if (bodies.length === 1) return { stmt: { s: 'call', expr: calls[0]! } };
+  const bodies = calls.map(({ call, setup }) => asOneUnit(setup, [{ s: 'call', expr: call }]));
+  if (bodies.length === 1) return { stmt: { s: 'call', expr: calls[0]!.call } };
   return {
     stmt: {
       s: 'switch',
@@ -261,14 +265,12 @@ function heldCallee(
   }
   const isHeld = (value: Expr | undefined): boolean =>
     functionValueSignature(value?.type) !== undefined;
-  const value = withoutHoists(
-    scope,
-    () =>
-      isPropertyAccessExpression(callee)
-        ? lowerPropertyAccess(callee, sourceFile, scope, [], receiver)
-        : scope.lower.expression(callee, sourceFile, scope, []),
-    isHeld,
-  );
+  const read = (): Expr | undefined =>
+    isPropertyAccessExpression(callee)
+      ? lowerPropertyAccess(callee, sourceFile, scope, [], receiver)
+      : scope.lower.expression(callee, sourceFile, scope, []);
+  const receiverIsShared = receiver !== undefined && !readsItsOwnReceiver(callee);
+  const value = receiverIsShared ? read() : scope.keepingIf(read, isHeld);
   return isHeld(value) ? value : undefined;
 }
 

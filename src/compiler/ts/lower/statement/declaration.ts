@@ -6,10 +6,11 @@ import type {
   VariableDeclarationList,
   VariableStatement,
 } from 'typescript/ast';
+import { asOneUnit } from '../../sequence/moved.js';
+import { withSpan } from '../../span.js';
 import type { Stmt } from '../../../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { LoweringScope } from '../../context.js';
-import { inWrittenOrder } from '../written-order.js';
 import { lowerChainPrelude } from '../chains.js';
 import { localFunctionOf } from '../local-functions/model.js';
 import { lowerDeclarationKind } from './declaration-kind.js';
@@ -44,8 +45,10 @@ export function lowerDeclarationList(
       diagnostics,
       single ? statement : decl,
     );
-    const lowered = one === undefined || Array.isArray(one) ? (one ?? []) : [one];
-    results.push(...(single ? lowered : inWrittenOrder(scope.takeHoisted(mark), lowered, scope)));
+    const lowered = one === undefined ? [] : Array.isArray(one) ? one : [one];
+    const moved = single ? [] : scope.takeHoisted(mark);
+    for (const s of moved) withSpan(s, sourceFile, statement);
+    results.push(...asOneUnit(moved, lowered));
   }
   if (results.length === 0) return undefined;
   return results.length === 1 ? results[0] : results;

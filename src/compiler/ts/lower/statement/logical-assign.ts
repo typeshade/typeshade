@@ -4,7 +4,6 @@ import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { LoweringScope } from '../../context.js';
 import { TS_CODES } from '../../codes.js';
 import { lowerAccessorTarget, refuseReadonlyWrite } from '../class-access.js';
-import { withoutHoists } from '../on-trial.js';
 import { lowerLValue } from './lvalue.js';
 
 const LOGICAL_ASSIGNMENTS: ReadonlySet<SyntaxKind> = new Set([
@@ -23,7 +22,7 @@ export function refuseReadOnlyLogicalAssign(
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
   const attempt: TsCompilerDiagnostic[] = [];
-  withoutHoists(scope, () => {
+  scope.withoutTrace(() => {
     const accessor = lowerAccessorTarget(left, false, sourceFile, scope, attempt);
     const target =
       accessor === 'not-an-accessor'

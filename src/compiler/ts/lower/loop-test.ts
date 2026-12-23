@@ -3,7 +3,7 @@ import type { Node, SourceFile } from 'typescript/ast';
 import type { Expr, Stmt } from '../../../core/ir/nodes.js';
 import { boolT } from '../../../core/ir/types.js';
 import type { LoweringScope } from '../context.js';
-import { inWrittenOrder } from './written-order.js';
+import { asOneUnit } from '../sequence/moved.js';
 import { withSpan } from '../span.js';
 
 const inTest = new WeakSet<LoweringScope>();
@@ -25,10 +25,7 @@ export function lowerLoopTest(
   try {
     const cond = scope.withHoisting(false, lower);
     const setup = scope.takeHoisted(mark);
-    if (cond === undefined) return undefined;
-    const ordered = inWrittenOrder(setup, [{ s: 'return', expr: cond }], scope);
-    const tested = ordered.pop() as Stmt & { s: 'return' };
-    return { cond: tested.expr!, setup: ordered };
+    return cond === undefined ? undefined : { cond, setup };
   } finally {
     if (!outer) inTest.delete(scope);
   }
@@ -46,7 +43,7 @@ export function testedInBody(
     arms: [{ cond: test.cond, body: [] }],
     elseBody: [{ s: 'break' }],
   };
-  const head = [...test.setup, leave];
+  const head = asOneUnit(test.setup, [leave]);
   for (const s of head) withSpan(s, sourceFile, node);
   return { cond: { op: 'lit', type: boolT, value: true }, body: [...head, ...body] };
 }

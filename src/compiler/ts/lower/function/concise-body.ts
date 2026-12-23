@@ -11,6 +11,7 @@ import { voidT, type ShaderType } from '../../../../core/ir/types.js';
 import type { LoweringScope } from '../../context.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
+import { asOneUnit } from '../../sequence/moved.js';
 import { withSpan } from '../../span.js';
 import { stageCallOfFunction } from '../../stage-call.js';
 import { isFieldFunction } from '../../structs/field-function.js';
@@ -18,7 +19,6 @@ import {
   lowerExpressionAsStatement,
   lowerVoidArrowBody,
 } from '../statement/expression-statement.js';
-import { inWrittenOrder } from '../written-order.js';
 import { inferredArrowValue, lowerArrowValue } from './arrow-values.js';
 import { isIntegerWrittenRead } from '../../abstract-const.js';
 import { isIntegerWrittenValue } from '../../integer-literal-tree.js';
@@ -101,7 +101,7 @@ export function lowerConciseBody(
     lowerBodyExpression(fn, stub, infers, sourceFile, scope, diagnostics),
   );
   const held = scope.takeHoisted(mark);
-  const ordered = inWrittenOrder(held, list, scope);
+  const ordered = asOneUnit(held, list);
   if (held.length > 0) for (const s of ordered) withSpan(s, sourceFile, fn.body);
   return ordered;
 }

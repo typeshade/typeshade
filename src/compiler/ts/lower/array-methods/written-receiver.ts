@@ -15,7 +15,6 @@ import { givenObject, isNewObject, returnsNewOrParameter } from '../../new-objec
 import { functionsRunAsACallback } from '../../object-reference/held-functions.js';
 import { bare, rootOf } from '../../object-reference/places.js';
 import { canRunAhead } from '../hoist-order.js';
-import { withoutHoists } from '../on-trial.js';
 import { copiedObjectWrite } from '../statement/writable.js';
 import type { Method } from './loop-function.js';
 import { push } from './push.js';
@@ -83,7 +82,7 @@ export function writtenReceiver(
   if (site.kernelArray) return refuse(`"${text}" is an array of the host with no size`);
   if (isNewObject(site.receiver, sourceFile, recv.type)) {
     if (!canRunAhead(scope)) return refuse(`"${text}" is an array that no name holds`);
-    return { place: scope.hoistVar('_arg', recv) };
+    return { place: scope.hoistVar('_arg', recv, site.receiver) };
   }
   const named = placeIn(site.receiver);
   if (named === undefined) return refuse(`"${text}" may be an array that already has a name`);
@@ -99,8 +98,7 @@ export function writtenReceiver(
       TS_CODES.ASSIGN_TARGET,
     );
   const direct = named === bare(site.receiver);
-  const place = withoutHoists(
-    scope,
+  const place = scope.keepingIf(
     () => scope.lower.lvalue(named, sourceFile, scope, diagnostics, true),
     () => !direct,
   );

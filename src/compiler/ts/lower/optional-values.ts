@@ -182,19 +182,12 @@ export function lowerOptionalChain(
   const obj = lowerOptionalOperand(node.expression, sourceFile, scope, diagnostics);
   if (obj === undefined) return undefined;
   const inner = optionalInner(obj.type);
-  const outer = scope.chainAlias(node.expression);
-  const readFrom = (alias: () => Expr): Expr | undefined => {
-    scope.setChainAlias(node.expression, alias);
-    try {
-      return read();
-    } finally {
-      scope.setChainAlias(node.expression, outer);
-    }
-  };
-  if (inner === undefined) return readFrom(() => obj);
+  if (inner === undefined) {
+    return scope.withChainAlias(node.expression, () => obj, read);
+  }
   const o = once(obj, node.expression, sourceFile, scope, diagnostics);
   if (o === undefined) return undefined;
-  const member = readFrom(() => valueOf(o, inner));
+  const member = scope.withChainAlias(node.expression, () => valueOf(o, inner), read);
   if (member === undefined) return undefined;
   const memberInner = optionalInner(member.type);
   if (memberInner !== undefined) {

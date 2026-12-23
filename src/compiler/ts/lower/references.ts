@@ -47,7 +47,6 @@ import { bare as bareObject } from '../object-reference/places.js';
 import { writesArgument } from '../object-reference/written.js';
 import { checkPlaceWritable, TAKE_THE_OBJECT } from './statement/writable.js';
 import { partAtOnce, partsReadOf, stepsOfPlace, type Steps } from './place-parts.js';
-import { withoutHoists } from './on-trial.js';
 import { canRunAhead } from './hoist-order.js';
 import { refuseLostObjectWrites } from './caller-object-writes.js';
 import { placedReadOf } from '../written-context.js';
@@ -106,7 +105,7 @@ export function lowerReferenceArgument(
   const place = givenObject(arg);
   if (place !== bareObject(arg)) {
     const errors = diagnostics.length;
-    withoutHoists(scope, () => scope.lower.expression(arg, sourceFile, scope, diagnostics));
+    scope.withoutTrace(() => scope.lower.expression(arg, sourceFile, scope, diagnostics));
     if (diagnostics.length > errors) return undefined;
   }
   if (isIdentifier(place)) {
@@ -172,7 +171,7 @@ export function lowerReferenceArgument(
     if (object && canRunAhead(scope)) {
       const value = scope.lower.expression(place, sourceFile, scope, diagnostics, param.type);
       if (value === undefined) return undefined;
-      if (typeKey(value.type) === typeKey(param.type)) return scope.hoistVar('_arg', value);
+      if (typeKey(value.type) === typeKey(param.type)) return scope.hoistVar('_arg', value, place);
     }
     return push(
       place,

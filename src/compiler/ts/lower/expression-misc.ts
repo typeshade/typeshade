@@ -1,3 +1,4 @@
+import { runningFirst } from '../sequence/moved.js';
 import { userCallExpr } from './caller-decided.js';
 import type { CallExpression, Expression, NewExpression, SourceFile } from 'typescript/ast';
 import { isCallExpression, isIdentifier, isNewExpression } from 'typescript/ast/is';
@@ -18,10 +19,10 @@ import { refuseCopiedPlaces } from '../function-values/copied-places.js';
 import { isObjectType } from '../new-object.js';
 import { calleesOf } from '../object-reference/callees.js';
 import { referenceOf } from '../object-reference/written.js';
-import { afterDropped } from '../hoisted.js';
 import { pushDiag } from './push-diag.js';
 import { TS_CODES } from '../codes.js';
-import { declaresParamDefault, paramDefault, requiredParamCount } from './param-defaults.js';
+import { declaresParamDefault, requiredParamCount } from './param-defaults.js';
+import { defaultInScope, refuseHiddenReference } from './default-readers.js';
 import { refuseUnsupportedDefault } from './local-default-reads.js';
 import { absentLiteral, absentOf, isOptional, optionalInner, presentOf } from '../optional.js';
 import { convertOptional, lowerOptionalInitializer, refuseOptionalUse } from './optional-values.js';
@@ -66,7 +67,6 @@ export function lowerUserCall(
     readonly shown?: string;
     readonly lowered?: readonly Expr[];
     readonly written?: readonly Expression[];
-    readonly dropped?: readonly Expr[];
     readonly shape?: ElasticShape;
   } = {},
 ): Expr | undefined {
@@ -196,8 +196,10 @@ export function lowerUserCall(
   let broken = false;
   // Implements: Rule 8.18
   for (let i = args.length; i < decl.params.length; i++) {
+    if (refuseHiddenReference(decl, i, shown, node, sourceFile, scope, diagnostics))
+      return undefined;
     const filled =
-      paramDefault(decl, i, (n) => scope.structByName(n)) ??
+      defaultInScope(decl, i, scope) ??
       (handed?.omittable?.[i - leading.length] === true && isOptional(decl.params[i]!.type)
         ? absentOf(decl.params[i]!.type, optionalInner(decl.params[i]!.type)!, (n) =>
             scope.structByName(n),
@@ -255,11 +257,9 @@ export function lowerUserCall(
       return undefined;
     }
   }
-  const call = afterDropped(
-    userCallExpr(decl, args, node, sourceFile),
-    hoisted?.slice(takes) ?? opts.dropped,
-  );
-  return wrapHandedResult(call, node, scope, sourceFile, diagnostics);
+  const call = userCallExpr(decl, args, node, sourceFile);
+  const result = wrapHandedResult(call, node, scope, sourceFile, diagnostics);
+  return result === undefined ? undefined : runningFirst(result, hoisted ?? []);
 }
 
 function wrapHandedResult(

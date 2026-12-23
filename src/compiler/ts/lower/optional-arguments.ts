@@ -11,7 +11,7 @@ import {
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { eachExpr } from '../../../core/ir/visit.js';
-import { onTrial } from './on-trial.js';
+import { peek } from './peek.js';
 import { TS_CODES } from '../codes.js';
 import type { LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
@@ -28,6 +28,7 @@ import { optionalHelper } from '../optional/helpers.js';
 import { readsOnce } from './optional-values/operands.js';
 import { hasEffect } from './hoist-order.js';
 import { pushDiag } from './push-diag.js';
+import { defaultInScope } from './default-readers.js';
 import { declaresParamDefault, noteFilledCall, paramDefault } from './param-defaults.js';
 
 function takesDefault(decl: FuncDecl, index: number): boolean {
@@ -56,9 +57,7 @@ function peekedType(
   sourceFile: SourceFile,
   scope: LoweringScope,
 ): ShaderType | undefined {
-  return scope.withHoisting(true, () =>
-    onTrial(scope, () => scope.lower.expression(arg, sourceFile, scope, [])),
-  )?.type;
+  return scope.withHoisting(true, () => peek(arg, sourceFile, scope))?.type;
 }
 
 export function optionalForDefault(
@@ -139,7 +138,7 @@ export function writtenDefault(
   if (filled === undefined) return undefined;
   if (refuseEarlyRead(at, filled)) return null;
   if (owner !== undefined) noteFilled(filled, owner, node);
-  return filled;
+  return defaultInScope(at.decl, at.index, at.scope);
 }
 
 export function noteFilled(filled: Expr, owner: FuncDecl, node: Node): void {
@@ -159,9 +158,10 @@ export function valueOrDefault(value: Expr, at: Filling): Expr | null | undefine
     ifTrue: valueOf(v, want),
     ifFalse: d,
   });
-  if (isIdentifier(at.arg)) return picked(value, fallback);
+  const read = defaultInScope(at.decl, at.index, at.scope)!;
+  if (isIdentifier(at.arg)) return picked(value, read);
   if (refuseEarlyRead(at, fallback)) return null;
-  if (readsOnce(value)) return picked(value, fallback);
+  if (readsOnce(value)) return picked(value, read);
   if (holdsOp(fallback, CALL_OPS)) {
     const written = at.arg.getText(at.sourceFile);
     return refuse(
@@ -171,5 +171,5 @@ export function valueOrDefault(value: Expr, at: Filling): Expr | null | undefine
         `is not a name. Take it in a const first, "const v = ${written};", and pass "v".`,
     );
   }
-  return optionalHelper('or', [value, fallback], ([v, d]) => picked(v!, d!));
+  return optionalHelper('or', [value, read], ([v, d]) => picked(v!, d!));
 }

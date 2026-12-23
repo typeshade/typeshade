@@ -1,6 +1,5 @@
 // Implements: Rule 6.2, the remedy a read-only resource names (docs/language-design.md; traced in reqs/).
 
-import { assignedByArms, joined, NO_HOISTED, putBack, type Hoisted } from './hoisted.js';
 import type {
   Declaration,
   Expression,
@@ -9,6 +8,7 @@ import type {
   SourceFile,
   Statement,
 } from 'typescript/ast';
+import { MovedStatements } from './context/moved-statements.js';
 import { CAS_RESULT_STRUCTS, type ShaderType } from '../../core/ir/types.js';
 import { optionalDeclOf } from './optional.js';
 import { authorTypeText } from './written-context.js';
@@ -101,17 +101,15 @@ export { refuseModuleName, refusedModuleNames } from './context/refused-module-n
 export function cloneIr<T>(value: T): T {
   if (Array.isArray(value)) return value.map((v) => cloneIr(v)) as T;
   if (value === null || typeof value !== 'object') return value;
-  const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-    out[k] = k === 'type' || k === 'span' || k === 'declRef' ? v : cloneIr(v);
+  const [from, out] = [value as Record<string, unknown>, {} as Record<string, unknown>];
+  for (const k of Reflect.ownKeys(from) as string[]) {
+    out[k] = k === 'type' || k === 'span' || k === 'declRef' ? from[k] : cloneIr(from[k]);
   }
   return out as T;
 }
 
-export class LoweringScope {
+export class LoweringScope extends MovedStatements {
   private readonly frames: Map<string, Binding>[] = [new Map()];
-  private readonly takenIr = new Set<string>();
-  private readonly byIr = new Map<string, Binding>();
   private ownerDecl: FuncDecl | undefined;
   private resourceStructs: ReadonlySet<string> = new Set();
   private superCtorInfo: SuperCtor | undefined;
@@ -137,7 +135,6 @@ export class LoweringScope {
   private withheldMembers: WithheldTable = new Map();
   private readonlyMembers: ReadonlyFieldTable = new Map();
   private restrictedMembers: RestrictedFieldTable = new Map();
-  private readonly chainAliases = new Map<Node, (() => Expr) | undefined>();
   private readonly symbols: DeclaredSymbolSink | undefined;
   private loopDepth = 0;
   private atomicOperandDepth = 0;
@@ -152,6 +149,7 @@ export class LoweringScope {
     symbols?: DeclaredSymbolSink,
     private readonly dispatch?: LoweringDispatch,
   ) {
+    super();
     this.callees = callees ?? new Map();
     this.symbols = symbols;
     this.fns = fileFunctionsOf(this.callees);
@@ -620,61 +618,6 @@ export class LoweringScope {
     return this.ownerNodeDecl;
   }
 
-  private hoistable = false;
-  private readonly hoisted: Stmt[] = [];
-
-  withHoisting<R>(allowed: boolean, f: () => R): R {
-    const saved = this.hoistable;
-    this.hoistable = allowed;
-    try {
-      return f();
-    } finally {
-      this.hoistable = saved;
-    }
-  }
-
-  canHoist(): boolean {
-    return this.hoistable;
-  }
-
-  hoistTemp(prefix: string, init: Expr): Expr {
-    const name = this.defineTemp(prefix, init.type);
-    this.hoisted.push({ s: 'let', name, expr: init });
-    return { op: 'varref', type: init.type, name };
-  }
-
-  hoistVar(prefix: string, init: Expr): Expr {
-    const name = this.defineTemp(prefix, init.type, true);
-    this.hoisted.push({ s: 'var', name, type: init.type, init });
-    return { op: 'varref', type: init.type, name };
-  }
-
-  selectWithSetup(
-    cond: Expr,
-    ifTrue: Expr,
-    ifFalse: Expr,
-    yes: Hoisted = NO_HOISTED,
-    no: Hoisted = NO_HOISTED,
-  ): Expr {
-    if (yes.length === 0 && no.length === 0)
-      return { op: 'select', type: ifTrue.type, cond, ifTrue, ifFalse };
-    const name = this.defineTemp('_opt_branch', ifTrue.type, true);
-    const target: Expr = { op: 'varref', type: ifTrue.type, name };
-    this.hoisted.push(
-      { s: 'var', name, type: ifTrue.type },
-      assignedByArms(target, cond, [yes, ifTrue], [no, ifFalse]),
-    );
-    return target;
-  }
-
-  readonly hoistMark = (): number => this.hoisted.length;
-
-  readonly hoistAgain = (held: Hoisted): void => putBack(held, this.hoisted);
-
-  takeHoisted(mark: number, after = NO_HOISTED): Hoisted {
-    return joined(after, this.hoisted.splice(mark));
-  }
-
   bindDeclaration(node: CaptureKey, binding: Binding): void {
     if (this.ownerDecl === undefined) return;
     const file = fileFunctionsOf(this.callees);
@@ -763,15 +706,11 @@ export class LoweringScope {
             binding.irName ?? binding.name,
             reserveModuleNames ? (n) => this.namesModuleDecl(n) : undefined,
           );
-    this.takenIr.add(ir);
+    this.takeIrName(ir);
     const stored: Binding = ir === binding.name ? binding : { ...binding, irName: ir };
     top.set(binding.name, stored);
-    this.byIr.set(ir, stored);
+    this.bindIr(ir, stored);
     return stored;
-  }
-
-  sourceNames(): Map<string, string> {
-    return new Map([...this.byIr].map(([ir, b]) => [ir, b.name]));
   }
 
   defineAlias(name: string, target: Binding): void {
@@ -780,39 +719,10 @@ export class LoweringScope {
     top.set(name, target);
   }
 
-  defineTemp(prefix: string, type: ShaderType, mutable = false): string {
-    const ir = this.allocIrName(prefix, (n) => this.namesModuleDecl(n));
-    this.byIr.set(ir, { kind: 'local', name: ir, type, mutable, temporary: true });
-    return ir;
-  }
-
-  private namesModuleDecl(name: string): boolean {
+  protected namesModuleDecl(name: string): boolean {
     if (this.structs.has(name) || this.callees.has(name)) return true;
     for (const fn of this.callees.values()) if (fn.name === name) return true;
     return false;
-  }
-
-  setChainAlias(node: Node, make: (() => Expr) | undefined): void {
-    this.chainAliases.set(node, make);
-  }
-
-  chainAlias(node: Node): (() => Expr) | undefined {
-    return this.chainAliases.get(node);
-  }
-
-  private allocIrName(name: string, reserved: (n: string) => boolean = () => false): string {
-    const free = (n: string): boolean => !this.takenIr.has(n) && !reserved(n);
-    if (free(name)) {
-      this.takenIr.add(name);
-      return name;
-    }
-    for (let n = 1; ; n++) {
-      const candidate = `${name}_${n}`;
-      if (free(candidate)) {
-        this.takenIr.add(candidate);
-        return candidate;
-      }
-    }
   }
 
   resolve(name: string): Binding | undefined {
@@ -826,10 +736,6 @@ export class LoweringScope {
 
   resolveModuleValue(emitted: string): Binding | undefined {
     return this.frames[0]!.get(emitted);
-  }
-
-  resolveIr(name: string): Binding | undefined {
-    return this.byIr.get(name);
   }
 
   hasInCurrent(name: string): boolean {

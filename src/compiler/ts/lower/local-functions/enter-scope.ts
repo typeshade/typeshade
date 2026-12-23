@@ -6,7 +6,6 @@ import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { CaptureKey } from '../../file-functions.js';
 import { retargetIntLitCtx } from '../../lit-coerce.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
-import { withoutHoists } from '../on-trial.js';
 import type { ClosureUse } from '../closures.js';
 import { isLocalDefaults, unsupportedDefaultOf } from '../param-defaults.js';
 import { pushDiag } from '../push-diag.js';
@@ -23,7 +22,7 @@ function checkDefaultTypes(
     const node = unsupportedDefaultOf(stub, i);
     if (node === undefined) continue;
     const want = param.type;
-    const lowered = withoutHoists(scope, () =>
+    const lowered = scope.withoutTrace(() =>
       scope.lower.expression(node, sourceFile, scope, [], want),
     );
     if (lowered === undefined) continue;

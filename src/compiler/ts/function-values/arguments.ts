@@ -10,9 +10,7 @@ import {
   isParenthesizedExpression,
 } from 'typescript/ast/is';
 import type { LoweringScope } from '../context.js';
-import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import type { ShaderType } from '../../../core/ir/types.js';
-import { withoutHoists } from '../lower/on-trial.js';
 import { FunctionParams, functionTypeOf } from '../lower/function-types.js';
 import { mapTsTypeToShaderType } from '../type-map.js';
 import { isFunctionValue } from './registry.js';
@@ -43,11 +41,10 @@ function holdsAValue(
   const x = bare(arg);
   if (isArrowFunction(x) || isFunctionExpression(x)) return false;
   if (isIdentifier(x) && namedCallee(x, scope) !== undefined) return false;
-  const scratch: TsCompilerDiagnostic[] = [];
-  return isFunctionValue(
-    withoutHoists(scope, () => scope.lower.expression(x, sourceFile, scope, scratch, contextual))
-      ?.type,
+  const value = scope.withoutTrace(() =>
+    scope.lower.expression(x, sourceFile, scope, [], contextual),
   );
+  return isFunctionValue(value?.type);
 }
 
 export function withoutValueArguments(

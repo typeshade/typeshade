@@ -3,9 +3,13 @@ import type { Expression, PropertyAccessExpression, SourceFile } from 'typescrip
 import type { Expr } from '../../../core/ir/nodes.js';
 import type { LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
-import type { Hoisted } from '../hoisted.js';
+import { continuesOptionalChain } from './optional-values.js';
 
 export type ReceiverRead = (into: TsCompilerDiagnostic[]) => Expr | undefined;
+
+export const readsItsOwnReceiver = (e: Expression): boolean =>
+  isPropertyAccessExpression(e) &&
+  (e.questionDotToken !== undefined || continuesOptionalChain(e.expression));
 
 function takeWithin(
   node: Expression,
@@ -30,23 +34,16 @@ export function receiverOf(
 ): ReceiverRead {
   const receiver = node.expression;
   let lowered:
-    | {
-        readonly value: Expr | undefined;
-        readonly said: readonly TsCompilerDiagnostic[];
-        readonly held: Hoisted;
-      }
+    | { readonly value: Expr | undefined; readonly said: readonly TsCompilerDiagnostic[] }
     | undefined;
   const lower = (): NonNullable<typeof lowered> => {
     const before = diagnostics.length;
-    const mark = scope.hoistMark();
     const value = scope.lower.expression(receiver, sourceFile, scope, diagnostics);
-    const held = scope.takeHoisted(mark);
-    return { value, said: takeWithin(receiver, sourceFile, diagnostics, before), held };
+    return { value, said: takeWithin(receiver, sourceFile, diagnostics, before) };
   };
   return (into) => {
     lowered ??= lower();
     into.push(...lowered.said);
-    scope.hoistAgain(lowered.held);
     return lowered.value;
   };
 }

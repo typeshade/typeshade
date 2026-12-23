@@ -12,6 +12,7 @@ import { cpuTextureCall } from './cpu-texture.js';
 import type { CmpOp } from './ir/nodes.js';
 import { consoleArgs, type ConsoleMethod, type ConsoleSink } from './console.js';
 import type { SourceSpan } from './ir/span.js';
+import { nameTable } from './name-table.js';
 import type { Componentwise } from './cpu-runtime/builtin-tables.js';
 import { cloneValue, inoutReturn, type Builtin, type CpuValue } from './cpu-runtime/values.js';
 import { applyBin, compareValues, selectComponents } from './cpu-runtime/operators.js';
@@ -173,9 +174,9 @@ export function createRuntimeOver(
     outsideElement,
     B: tables.B,
     L: tables.L,
-    bindings: {},
-    overrides: opts?.overrides ?? {},
-    vars: {},
+    bindings: nameTable(),
+    overrides: nameTable(opts?.overrides),
+    vars: nameTable(),
     F: {},
     splat: (n, v) => new Array(n).fill(v),
     swiz: (a, idx) => idx.map((i) => a[i]!),

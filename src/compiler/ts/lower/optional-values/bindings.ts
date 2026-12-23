@@ -1,4 +1,4 @@
-import { onTrial } from '../on-trial.js';
+import { peek } from '../peek.js';
 import type { Expression, Identifier, PropertyAccessExpression, SourceFile } from 'typescript/ast';
 import {
   isIdentifier,
@@ -44,7 +44,7 @@ export function optionalPathOf(
   const b = optionalBindingOf(node, scope);
   if (b !== undefined) return { type: b.type, text: node.getText(sourceFile) };
   if (!isMemberPath(node)) return undefined;
-  const value = onTrial(scope, () => scope.lower.expression(node, sourceFile, scope, []));
+  const value = peek(node, sourceFile, scope);
   if (value === undefined || !isOptional(value.type)) return undefined;
   return { type: value.type, text: node.getText(sourceFile) };
 }

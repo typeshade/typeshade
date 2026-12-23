@@ -8,7 +8,7 @@ import { authorTypeText, type LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { liftWritten } from '../lower/function-args.js';
 import { lowerPropertyAccess } from '../lower/expression-prop.js';
-import { receiverOf, type ReceiverRead } from '../lower/receiver.js';
+import { readsItsOwnReceiver, receiverOf, type ReceiverRead } from '../lower/receiver.js';
 import { memberFunctionOf } from '../lower/class-access/checks.js';
 import { classFunctionOf, methodFnName } from '../lower/class-methods/model.js';
 import type { ClassFunction } from '../lower/class-methods/model.js';
@@ -19,7 +19,6 @@ import { makeDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import { methodCalling } from './method-wrapper.js';
 import { isMadeFunction, type FunctionArgument, type MadeFunction } from './made-function.js';
-import { withoutHoists } from '../lower/on-trial.js';
 import { lowerHeldReceiver } from './held-receiver.js';
 import { mutatingReceiver } from '../lower/class-methods/mutating.js';
 import { markValueRefusals } from './value-refusals.js';
@@ -122,15 +121,19 @@ function instanceMethodOf(
 ): MethodValue | undefined {
   if (node.questionDotToken !== undefined) return undefined;
   const diagnostics: TsCompilerDiagnostic[] = [];
-  const receiver = withoutHoists(scope, () => readReceiver(diagnostics));
-  const owner = receiver?.type.kind === 'struct' ? receiver.type.name : undefined;
-  const found =
-    owner === undefined ? undefined : memberFunctionOf(owner, node.name.text, 'method', scope);
-  return found !== undefined &&
-    found.cf.kind === 'method' &&
-    memberFunctionOf(owner!, node.name.text, 'get', scope) === undefined
-    ? { ...found, receivers: 1, receiver: { value: receiver!, diagnostics } }
-    : undefined;
+  const methodOn = (): MethodValue | undefined => {
+    const receiver = readReceiver(diagnostics);
+    if (receiver?.type.kind !== 'struct') return undefined;
+    const owner = receiver.type.name;
+    const found = memberFunctionOf(owner, node.name.text, 'method', scope);
+    return found?.cf.kind === 'method' &&
+      memberFunctionOf(owner, node.name.text, 'get', scope) === undefined
+      ? { ...found, receivers: 1, receiver: { value: receiver, diagnostics } }
+      : undefined;
+  };
+  return readsItsOwnReceiver(node)
+    ? scope.keepingIf(methodOn, (method) => method !== undefined)
+    : methodOn();
 }
 
 function parameterTypes(

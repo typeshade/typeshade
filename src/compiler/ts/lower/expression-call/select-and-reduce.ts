@@ -1,4 +1,4 @@
-import { onTrial } from '../on-trial.js';
+import { peek } from '../peek.js';
 import type { CallExpression, SourceFile } from 'typescript/ast';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import type { Expr } from '../../../../core/ir/nodes.js';
@@ -168,19 +168,19 @@ export function lowerBoolReduce(
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   const operand = node.arguments[0]!;
-  const peek = onTrial(scope, () => scope.lower.expression(operand, sourceFile, scope, []));
-  if (!peek) return scope.lower.expression(operand, sourceFile, scope, diagnostics);
-  if (peek.type.kind === 'scalar' && peek.type.scalar === 'bool') {
+  const seen = peek(operand, sourceFile, scope);
+  if (!seen) return scope.lower.expression(operand, sourceFile, scope, diagnostics);
+  if (seen.type.kind === 'scalar' && seen.type.scalar === 'bool') {
     return scope.lower.expression(operand, sourceFile, scope, diagnostics);
   }
-  if (peek.type.kind !== 'vec' || peek.type.elem !== 'bool') {
+  if (seen.type.kind !== 'vec' || seen.type.elem !== 'bool') {
     pushDiag(
       diagnostics,
       sourceFile,
       node,
       `${name}(v) takes a bool or a vector of bools, which a comparison of two vectors gives ` +
-        `(§27); got ${authorTypeText(peek.type)}.` +
-        (peek.type.kind === 'array'
+        `(§27); got ${authorTypeText(seen.type)}.` +
+        (seen.type.kind === 'array'
           ? ` For an array, ${name}(xs, p) was removed: write ${REMOVED_FOLDS[name]}.`
           : ''),
       TS_CODES.TYPE_MISMATCH,

@@ -1,3 +1,4 @@
+import { writesLanesOf } from '../../sequence/moved.js';
 import { noteStoredType } from '../../use-inference.js';
 import { noteAssignedTag } from '../../union/assigned.js';
 import { declaredWithoutType } from '../../abstract-const.js';
@@ -14,7 +15,7 @@ import {
 import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
 import { isVec, u32T, type ShaderType } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
-import { LoweringScope, authorTypeText } from '../../context.js';
+import { LoweringScope, authorTypeText, cloneIr } from '../../context.js';
 import { parseSwizzle } from '../../swizzle.js';
 import { lowerAccessorTarget, refuseReadonlyWrite } from '../class-access.js';
 import type { AccessorTarget } from '../class-access/accessor-target.js';
@@ -33,43 +34,12 @@ import { withSpan } from '../../span.js';
 import { TS_CODES } from '../../codes.js';
 import { pushDiag } from '../push-diag.js';
 import { truncate } from './truncate.js';
+import { refuseAliasedList } from './list-alias.js';
+import { storeFromList } from './list-source.js';
 import { lowerLValue } from './lvalue.js';
 import { repeatedAssign } from './repeated-assign.js';
+import { bindIndexes } from './bind-indexes.js';
 import { undecidedTarget } from './undecided-target.js';
-
-function readsNoPlace(e: Expr): boolean {
-  switch (e.op) {
-    case 'lit':
-    case 'constref':
-    case 'overrideref':
-    case 'varref':
-    case 'param':
-      return true;
-    case 'binop':
-    case 'compare':
-      return readsNoPlace(e.a) && readsNoPlace(e.b);
-    case 'unop':
-      return readsNoPlace(e.a);
-    default:
-      return false;
-  }
-}
-
-function bindIndexes(e: Expr, scope: LoweringScope, out: Stmt[]): Expr {
-  switch (e.op) {
-    case 'member':
-      return { ...e, base: bindIndexes(e.base, scope, out) };
-    case 'index': {
-      const base = bindIndexes(e.base, scope, out);
-      if (readsNoPlace(e.idx)) return { ...e, base };
-      const name = scope.defineTemp('_swi', e.idx.type);
-      out.push({ s: 'let', name, expr: e.idx });
-      return { ...e, base, idx: { op: 'varref', type: e.idx.type, name } };
-    }
-    default:
-      return e;
-  }
-}
 
 export function splitSwizzleWrite(
   stmt: Stmt | undefined,
@@ -102,6 +72,7 @@ export function splitSwizzleWrite(
       },
     });
   });
+  writesLanesOf(snap, out.slice(-1 - t.field.length));
   return out;
 }
 
@@ -157,9 +128,6 @@ export function lowerListAssign(
     return undefined;
   }
   const elem = value.type.elem;
-  const name = scope.canHoist() ? scope.defineTemp('_list', value.type) : undefined;
-  const list: Expr = name === undefined ? value : { op: 'varref', type: value.type, name };
-  const out: Stmt[] = name === undefined ? [] : [{ s: 'let', name, expr: value }];
   for (const [i, target] of left.elements.entries()) {
     const place = places[i]!;
     if (typeKey(place.type) !== typeKey(elem)) {
@@ -173,19 +141,15 @@ export function lowerListAssign(
       );
       return undefined;
     }
-    out.push(
-      withSpan(
-        {
-          s: 'assign',
-          target: place,
-          expr: { op: 'index', type: elem, base: list, idx: { op: 'lit', type: u32T, value: i } },
-        } as Stmt,
-        sourceFile,
-        target,
-      ),
-    );
   }
-  return out;
+  if (refuseAliasedList(places, value, right, sourceFile, scope, diagnostics)) return undefined;
+  return storeFromList(places, value, scope, (list) =>
+    left.elements.map((target, i) => {
+      const idx: Expr = { op: 'lit', type: u32T, value: i };
+      const expr: Expr = { op: 'index', type: elem, base: list, idx };
+      return withSpan<Stmt>({ s: 'assign', target: cloneIr(places[i]!), expr }, sourceFile, target);
+    }),
+  );
 }
 
 export function lowerAssign(
