@@ -7,12 +7,13 @@
 
 import { retIoAttrOf, ioAttrOf } from '../core/ir/entry-io.js';
 import type { FuncDecl, ModuleDecl, StructDecl } from '../core/ir/nodes.js';
-import type { ShaderType } from '../core/ir/types.js';
+import { typeKey, type ShaderType } from '../core/ir/types.js';
 import { eachExpr, eachStmtExpr } from '../core/ir/visit.js';
 import { isBarrierIntrinsic } from '../core/intrinsics.js';
 import { GPU_STUBS, zeroOf } from '../core/cpu-runtime.js';
 import { calleesOf, closureOf, layoutOf } from '../core/manifest.js';
 import { packLayout } from '../core/manifest-types.js';
+import { workgroupVarsOf } from '../core/reflect/workgroup-vars.js';
 import { fnReads, fnWrites } from '../core/passes/effects.js';
 import { workgroupShapeOf } from '../core/ir/nodes.js';
 import type { CpuBinding, CpuEntry, CpuIo, CpuIoField, CpuProgram } from '../rhi/cpu-program.js';
@@ -124,7 +125,25 @@ export function cpuEntriesOf(
       stage: f.stage,
       params: f.params.map((p) => ioOf(p.type, ioAttrOf(p), p.name, structs)),
       ...(f.ret.kind === 'void' ? {} : { out: ioOf(f.ret, retIoAttrOf(f), '_ret', structs) }),
-      ...(f.stage === 'compute' ? { workgroupSize: workgroupShapeOf(f) ?? [64, 1, 1] } : {}),
+      ...(f.stage === 'compute'
+        ? {
+            workgroupSize: workgroupShapeOf(f) ?? [64, 1, 1],
+            workgroupVars: workgroupVarsOf(
+              m,
+              new Set([...(reads.get(f.name) ?? []), ...(writes.get(f.name) ?? [])]),
+              structs,
+            ),
+          }
+        : {}),
+      ...(f.workgroupSizeOverrides === undefined
+        ? {}
+        : {
+            workgroupSizeOverrides: [
+              f.workgroupSizeOverrides[0] ?? null,
+              f.workgroupSizeOverrides[1] ?? null,
+              f.workgroupSizeOverrides[2] ?? null,
+            ],
+          }),
       ...(why !== undefined ? { noCpu: why } : {}),
     };
   }
@@ -145,5 +164,6 @@ export function cpuEntriesOf(
       .filter((v) => v.space === 'workgroup')
       .map((v) => [v.name, zeroOf(v.type, structs)]),
   );
-  return { entries, bindings, workgroupZero };
+  const overrides = (m.overrides ?? []).map((o) => ({ name: o.name, type: typeKey(o.type) }));
+  return { entries, bindings, workgroupZero, overrides };
 }

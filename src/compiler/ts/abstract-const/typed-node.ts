@@ -34,7 +34,7 @@ export function untypedConstant(node: Expression): VariableDeclaration | undefin
 
 export function typedNode(node: Expression): boolean {
   const n = skipParenNodes(node);
-  if (isCallExpression(n)) return callsConstructor(n, /^(i32|u32|f32|vec[234][iuf]?)$/);
+  if (isCallExpression(n)) return callsConstructor(n, /^(i32|u32|f32|f64|vec[234]([iuf]|f64)?)$/);
   if (isIdentifier(n)) {
     const d = declarationOf(n.text, n);
     return d !== undefined && writtenTypeText(d, n.getSourceFile()) !== undefined;

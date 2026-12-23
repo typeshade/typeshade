@@ -32,7 +32,7 @@ import { refuseQualifierTypes, refuseRemovedQualifiers } from './decorated-form.
 import { warnMigrationForms } from './migration-warnings.js';
 import { emitWgslKept } from './source-file/wgsl-lowered.js';
 import { reportMisplacedDirective } from './source-file/misplaced-directive.js';
-import { settleConstants } from './settle-constants.js';
+import { settleModule } from './settle-module.js';
 import { kernelLoopDiagnostics } from './kernel-loops.js';
 import { dropLostWritesOnError } from './lost-writes.js';
 import { arrayLimitDiagnostics } from './array-limits/module-check.js';
@@ -210,7 +210,7 @@ function compileOneSource(parsed: ParsedSource, options: ProgramOptions): Progra
     } finally {
       endUseInferencePass(outer);
     }
-    if (!settleAll(sourceFile, compiled.result) || callersSwitchedOff(sourceFile)) {
+    if (!settleAll(sourceFile, compiled.result, callersSwitchedOff(sourceFile))) {
       return callersSwitchedOff(sourceFile) ? withCapNotes(compiled, sourceFile) : compiled;
     }
     if (pass >= MAX_INFERENCE_PASSES) switchCallersOff(sourceFile);
@@ -370,7 +370,7 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
   reportWrittenReadings(sourceFile, diagnostics, editCheckOf(parsed, options, compileTsProgram));
   warnMigrationForms(sourceFile, diagnostics);
   vars = [...lowerCallCycles(sourceFile, funcs, vars, structs, declared, diagnostics)];
-  vars = settleConstants(funcs, consts, vars);
+  vars = settleModule(funcs, consts, vars);
   settleDiagnostics(sourceFile, diagnostics);
   let wgsl: string | undefined;
   const shouldEmit = options.emit ?? true;

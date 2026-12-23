@@ -1,10 +1,11 @@
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../../ir/nodes.js';
+import { hostNames } from '../../ir/host-functions.js';
 import { eachStmtExpr, eachExpr } from '../../ir/visit.js';
 import { readsInPlace } from '../reads-in-place.js';
 import { effectsOf } from './call-effects.js';
 import { targetRoot } from '../opt/expr-utils/roots.js';
 import type { Effects, NonUniformSource, ReturnDeps } from './types.js';
-import { callsBuiltin } from '../../builtin-ids.js';
+import { isBuiltinCall } from '../../builtin-ids.js';
 
 type Call = Extract<Expr, { op: 'call' }>;
 
@@ -15,7 +16,7 @@ function callsOf(f: FuncDecl, byName: ReadonlyMap<string, FuncDecl>): Call[] {
       s,
       (e) =>
         eachExpr(e, (x) => {
-          if (x.op === 'call' && byName.has(x.fn) && !callsBuiltin(x)) out.push(x);
+          if (x.op === 'call' && byName.has(x.fn) && !isBuiltinCall(x)) out.push(x);
         }),
       visit,
     );
@@ -67,9 +68,10 @@ export function returnDependencies(
     );
   };
 
+  const hostFns = hostNames(m);
   const summaries = new Map<string, Effects>();
   const summaryOf = (call: Call, places: ReadonlySet<string>): Effects | undefined => {
-    const f = callsBuiltin(call) ? undefined : byName.get(call.fn);
+    const f = isBuiltinCall(call) ? undefined : byName.get(call.fn);
     if (f === undefined) return undefined;
     const placed = placedBy(call, places);
     const key = `${f.name}|${[...placed].join()}`;
@@ -81,7 +83,7 @@ export function returnDependencies(
           objects: new Map(),
           inPlace: placed,
         }
-      : effectsOf(f, placed, summaryOf, sourceOf);
+      : effectsOf(f, placed, summaryOf, sourceOf, hostFns);
     summaries.set(key, effects);
     return effects;
   };

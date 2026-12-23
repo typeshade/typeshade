@@ -29,6 +29,8 @@ import {
 } from '../context.js';
 import { makeDiagnostic } from '../diagnostic.js';
 import { TS_CODES, type TsCode } from '../codes.js';
+import { keyAt, receiverFirst } from './capture-views.js';
+import { isOuterThis, thisOwnerOf } from './this-owner.js';
 import { thisWhereCalled } from './function/local-hidden-captures.js';
 import { captureArguments } from './local-functions/captures.js';
 import { capturesReachedByReads, reachedCaptures } from './local-functions/reached-captures.js';
@@ -71,27 +73,29 @@ const capturesOfHanded =
   (scope: LoweringScope) =>
   (param: Node): readonly CaptureKey[] => {
     const called = functionOfDeclaration(param, scope);
-    const { captures } = fileFunctionsOf(scope.calleeTable());
-    if (called !== undefined) return captures.get(called.name) ?? [];
+    if (called !== undefined) return scope.capturesOf(called.name);
     return isFunctionValue(scope.bindingOfDeclaration(param)?.type) ? [param] : [];
   };
 
-const boundAt =
-  (scope: LoweringScope) =>
-  (key: CaptureKey): boolean =>
-    key !== THIS_CAPTURE || thisWhereCalled(scope) !== undefined;
+function writtenAt(site: Node, scope: LoweringScope, keys: readonly CaptureKey[]): CaptureKey[] {
+  const own = thisOwnerOf(site);
+  const here = keys.map((k) => (k === own ? THIS_CAPTURE : keyAt(scope, k)));
+  return receiverFirst(here).filter(
+    (k) => k !== THIS_CAPTURE || thisWhereCalled(scope) !== undefined,
+  );
+}
 
 export const capturesOfArgument = (
   node: ArrowFunction | FunctionExpression,
   scope: LoweringScope,
-): CaptureKey[] => reachedCaptures(node, capturesOfHanded(scope)).filter(boundAt(scope));
+): CaptureKey[] => writtenAt(node, scope, reachedCaptures(node, capturesOfHanded(scope)));
 
 export const capturesOfReads = (
   site: Node,
   reads: readonly Node[],
   scope: LoweringScope,
 ): CaptureKey[] =>
-  capturesReachedByReads(site, reads, capturesOfHanded(scope)).filter(boundAt(scope));
+  writtenAt(site, scope, capturesReachedByReads(site, reads, capturesOfHanded(scope)));
 
 export function liftWritten(
   node: FunctionArgument,
@@ -109,6 +113,7 @@ export function liftWritten(
   const refused = keys.some(
     (k) =>
       k !== THIS_CAPTURE &&
+      !isOuterThis(k) &&
       k.getEnd() <= at &&
       scope.bindingOfDeclaration(k) === undefined &&
       variableRefused(k, sourceFile, diagnostics),

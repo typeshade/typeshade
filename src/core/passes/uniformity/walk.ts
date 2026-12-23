@@ -1,10 +1,6 @@
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../../ir/nodes.js';
 import { eachStmtExpr, mapChildren } from '../../ir/visit.js';
-import {
-  BARRIER_INTRINSICS,
-  DERIVATIVE_INTRINSICS,
-  SUBGROUP_INTRINSICS,
-} from '../../intrinsics.js';
+import { DERIVATIVE_INTRINSICS, SUBGROUP_INTRINSICS } from '../../intrinsics.js';
 import type {
   Uniformity,
   Via,
@@ -20,17 +16,13 @@ import type {
 } from './types.js';
 import { join, UNKNOWN, rank, joinKnown, degrade, sameEnv, mergeEnv } from './lattice.js';
 import { classify } from './classify.js';
+import { hostNames, isHostCall } from '../../ir/host-functions.js';
 import { afterCalls } from './after-calls.js';
 import { targetIndices, isCaptured, bind } from './places.js';
 import { targetRoot } from '../opt/expr-utils/roots.js';
+import { isWorkgroupUniformCall } from './workgroup-uniform-call.js';
 import { joinExit, afterLoop, writesIn, pickedBySelect } from './flow.js';
-import { callsBuiltin } from '../../builtin-ids.js';
-
-// Why: `workgroupUniformLoad` has a barrier on each side (wgsl.txt:26057), and Tint applies the
-// barrier's rule to it (measured). It stays apart from `BARRIER_INTRINSICS`, which the CPU oracle
-// reads as a statement to wait at.
-const isWorkgroupUniformCall = (fn: string): boolean =>
-  BARRIER_INTRINSICS.has(fn) || fn === 'workgroupUniformLoad';
+import { isBuiltinCall } from '../../builtin-ids.js';
 
 export function walkFunction(
   m: ModuleDecl,
@@ -98,8 +90,8 @@ export function walkFunction(
     const { at, why, via } = flow.diverged === undefined ? own : degrade(flow.diverged, own);
     if (observe !== undefined) note(observe.call, x, at);
     const args = x.args.map((a) => classify(cx, flow.env, a));
-    if (!callsBuiltin(x)) record(x.fn, { at, why, via }, args);
-    if (x.declRef !== undefined) return;
+    if (!isBuiltinCall(x)) record(x.fn, { at, why, via }, args);
+    if (x.declRef !== undefined || isHostCall(x, hostNames(cx.m))) return;
     if (DERIVATIVE_INTRINSICS.has(x.fn)) {
       if (at === 'non-uniform') {
         found.push({

@@ -36,7 +36,7 @@ function shapesOfName(name: string): readonly Shape[] | undefined {
   if (name === 'number') return [scalarShape(NUMERIC_KINDS)];
   if (name in KIND_OF_SCALAR) return [scalarShape(KIND_OF_SCALAR[name]!)];
   if (name === 'f64') return [NEVER_AGREES];
-  const vec = /^vec([234])(f64|[iub]?)$/.exec(name);
+  const vec = /^(?:vec|VecFor)([234])(f64|[iub]?)(?:<T>)?$/.exec(name);
   if (vec !== null)
     return vec[2] === 'f64' ? [NEVER_AGREES] : [vecShape(vec[1]!, KIND_OF_SUFFIX[vec[2]!]!)];
   const mat = /^mat([234])x([234])(<f64>)?$/.exec(name);

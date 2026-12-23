@@ -1,5 +1,6 @@
 import type { ClassLayouts } from '../core/class-layouts.js';
 import type { Layout, LayoutNumber } from '../core/host-entry.js';
+import { putDouble } from '../core/fp64/host-words.js';
 import { describe, pack } from '../core/host-entry.js';
 import { handleOf, kernelQueue, makeResident, type ZeroedElement } from '../core/resident.js';
 import { resourceProbes } from '../core/resource-probe.js';
@@ -14,6 +15,7 @@ import {
   dispose,
   readValue,
   RegionState,
+  rawOf,
 } from './resource-state.js';
 import type { Texture } from './resources.js';
 // Why: the `declare module` below augments `ScratchBuffers`, and TypeScript resolves an augmentation only for a module this file imports.
@@ -181,14 +183,9 @@ class Leaf {
 
   #put(view: Typed, i: number, x: number): boolean {
     if (this.#t === 'f64') {
-      const hi = Math.fround(x);
-      const lo = Math.fround(x - hi);
       const j = this.#l.k === 'v' ? i : 2 * i;
       const k = this.#l.k === 'v' ? ((this.#l as { lo?: number }).lo ?? 0) / 4 + i : j + 1;
-      if (Object.is(view[j], hi) && Object.is(view[k], lo)) return false;
-      view[j] = hi;
-      view[k] = lo;
-      return true;
+      return putDouble(view, j, k, x);
     }
     const j = this.#index(i);
     if (Object.is(view[j], x)) return false;
@@ -1190,24 +1187,6 @@ resourceProbes.push((v) => {
 const uniformLayouts = new WeakMap<object, Layout & { k: 'o' }>();
 
 resources.of = resourceOf;
-
-function rawOf(l: Layout, v: unknown): unknown {
-  switch (l.k) {
-    case 's':
-      return l.b === 1 ? (v === true ? 1 : 0) : l.m !== undefined ? l.m.indexOf(v as string) : v;
-    case 'v':
-      return Array.from(v as ArrayLike<unknown>, (x) => (l.b === 1 ? (x === true ? 1 : 0) : x));
-    case 'm':
-      return Array.from(v as ArrayLike<number>);
-    case 'a':
-      return Array.from(v as ArrayLike<unknown>, (x) => rawOf(l.e, x));
-    case 'o': {
-      const o: Record<string, unknown> = {};
-      for (const [name, , fl] of l.f) o[name] = rawOf(fl, (v as Record<string, unknown>)[name]);
-      return o;
-    }
-  }
-}
 
 export const structResults: StructResults = (layout, proto, name, length, owner) => {
   const core = new Core(globalRegion(), length * layout.st, name, `array(Class, data)`, layout.st);

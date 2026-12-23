@@ -10,6 +10,7 @@ import {
   isVariableDeclaration,
 } from 'typescript/ast/is';
 import { structT } from '../../../../core/ir/types.js';
+import { declaredFieldsOf } from '../../tagged/hierarchy.js';
 import type { CollectedStruct } from '../../struct-model.js';
 import type { SuperCtor } from '../../context.js';
 import { newInstanceName } from '../../generic-structs.js';
@@ -113,7 +114,7 @@ export function superCtorOf(
     if (!found) continue;
     const filled = byName.get(base);
     if (!filled) continue;
-    return { fn: ctorFnName(base), type: structT(base), fields: filled.decl.fields };
+    return { fn: ctorFnName(base), type: structT(base), fields: declaredFieldsOf(filled) };
   }
   return undefined;
 }

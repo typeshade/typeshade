@@ -11,6 +11,7 @@ const CAST_RANGE: Readonly<Record<CastTarget, string>> = {
   f32: '',
   i32: ' A literal outside [-2^31, 2^31-1] is a compile error.',
   u32: ' A literal outside [0, 2^32-1] is a compile error.',
+  f64: '',
 };
 
 const noun = (result: ResultVector): string =>
@@ -27,7 +28,7 @@ const componentsOfResult = (letters: string): string =>
 function scalarDescription(argument: ScalarArgument): string {
   if (argument.kind === 'boolForTypeParameter') return 'a `bool`. `T` is `bool`';
   if (argument.kind === 'typeParameter')
-    return 'of the element type `T`. A literal takes that type, but an `f64` needs `f64(…)`';
+    return 'of the element type `T`. A literal takes that type';
   return argument.element === 'f64'
     ? 'an `f64`. Widen an `f32` with `f64(…)` first'
     : withArticle(argument.element);
@@ -38,14 +39,15 @@ function conversionSentence(from: Element, to: Element): string {
   if (to === 'bool')
     return 'Each component of the result is `true` where the component is not zero.';
   if (from === 'bool') return '`true` gives 1 and `false` gives 0 in each component of the result.';
-  if (from === 'f32' && (to === 'i32' || to === 'u32'))
-    return 'Each component is truncated toward zero.';
-  if (from === 'i32' || from === 'u32') {
-    if (to === 'f32') return 'Each component is converted to `f32`.';
-    return 'Each component keeps its 32-bit pattern.';
-  }
-  if (from === 'f64') return 'Each component is narrowed to `f32`.';
-  return 'Each component is converted.';
+  const wasInteger = from === 'i32' || from === 'u32';
+  if (to === 'i32' || to === 'u32')
+    return wasInteger
+      ? 'Each component keeps its 32-bit pattern.'
+      : 'Each component is truncated toward zero.';
+  if (wasInteger) return `Each component is converted to \`${to}\`.`;
+  return from === 'f64'
+    ? 'Each component is narrowed to `f32`.'
+    : 'Each component is widened to `f64`.';
 }
 
 export const CONSTRUCTOR_TEXTS: ConstructorTexts = {
@@ -57,21 +59,21 @@ export const CONSTRUCTOR_TEXTS: ConstructorTexts = {
       f32: '`value` as an `f32`, rounded to 32-bit precision.',
       i32: '`value` as an `i32`. A float is truncated toward zero. A `u32` keeps its 32-bit pattern. A `bool` gives 1 or 0.',
       u32: '`value` as a `u32`. A float is truncated toward zero. An `i32` keeps its 32-bit pattern. A `bool` gives 1 or 0.',
+      f64: '`value` as an `f64`. A value that is already `f64` is returned as it is.',
     },
     boolZero: 'The `bool` value `false`.',
     boolParam:
       'The number or `bool` to convert. A `bool` is returned as it is. A number gives `true` when it is not zero.',
     boolResult: '`true` when `value` is `true` or not zero, else `false`.',
-    widenParam: 'The `f32` to widen. A value that is already `f64` is returned as it is.',
-    widenResult: '`value` as an `f64`.',
   },
   matrix: {
+    elementType: 'The element type of the matrix: `f32` or `f64`. Defaults to `f32`.',
     zero: (type) => `A \`${type}\` with every component 0.`,
     column: (index, type) =>
       `Column ${String(index)} of the result, a \`${type}\` with one component for each row.`,
     fromColumns: (type, names) => `A \`${type}\` whose columns are ${allOf(names)}, in this order.`,
-    component: (column, row) =>
-      `The component of the result in column ${column} and row ${row}, an \`f32\`.`,
+    component: (column, row, isGeneric) =>
+      `The component of the result in column ${column} and row ${row}, ${isGeneric ? 'of the element type `T`' : 'an `f32`'}.`,
     fromComponents: (type, first, last) =>
       `A \`${type}\` filled column by column from \`${first}\` to \`${last}\`.`,
     copyParam: (type) => `The \`${type}\` to copy.`,

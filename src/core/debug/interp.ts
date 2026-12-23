@@ -5,6 +5,7 @@ import type { SourceSpan } from '../ir/span.js';
 import { compoundValue } from '../ir/compound-value.js';
 import { parameterLocalsOf } from '../ir/parameter-locals.js';
 import { nameTable } from '../name-table.js';
+import { setOwnField } from '../own-field.js';
 import {
   type CpuValue,
   fieldIndex,
@@ -14,8 +15,6 @@ import {
   zeroOf,
   matTransposeShaped,
   matColumn,
-  f32ToU32Sat,
-  f32ToI32Sat,
   numKindOf,
   wrapValue,
   elemKindOf,
@@ -29,8 +28,11 @@ import {
   bitBuiltin,
   cloneValue,
   copiedParams,
+  isVectorType,
 } from '../cpu-runtime.js';
 import { barrierOutsideDispatch } from '../barrier-error.js';
+import { noHostValue } from '../host-value-error.js';
+import { isPlaceholder } from '../host-spelling.js';
 import { isAtomicIntrinsic, isBarrierIntrinsic } from '../intrinsics.js';
 import { gpuStubCall } from './gpu-stub-call.js';
 import { kernelTree, reductionIdentity, ScatterRun } from '../kernel-tree.js';
@@ -44,7 +46,7 @@ import { elementStep, locateStep } from './interp/located-step.js';
 import { binaryValue } from '../cpu-runtime/binary-value.js';
 import { fieldOf, placeAt } from '../cpu-runtime/located.js';
 import { declaredTypes } from './interp/declared-types.js';
-import { bindValue } from './interp/bind-value.js';
+import { drain } from './interp/drain.js';
 import {
   isColumnElement,
   matrixElement,
@@ -52,6 +54,7 @@ import {
   type Place,
 } from '../cpu-runtime/column-element.js';
 import { saturatingCastOf } from '../ir/cast-of.js';
+import { bindValue } from '../oracle/bind-value.js';
 export type {
   StepFrame,
   StepEvent,
@@ -82,7 +85,7 @@ export function* evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: StepCtx): St
       return v;
     }
     case 'externref':
-      throw new Error(`typeshade/debug: host-provided global '${e.name}' has no CPU value`);
+      throw new Error(noHostValue('debug', 'global', e.name));
     case 'param':
     case 'varref': {
       if (env.has(e.name)) {
@@ -115,6 +118,7 @@ export function* evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: StepCtx): St
       return a ? true : ((yield* evalExpr(e.b, env, ctx)) as boolean);
     }
     case 'call': {
+      if (isPlaceholder(e.fn)) throw new Error(noHostValue('debug', 'function', e.fn));
       if (e.declRef === undefined && isBarrierIntrinsic(e.fn)) {
         if (!ctx.lockstep) throw barrierOutsideDispatch(e.fn);
         return 0;
@@ -165,7 +169,7 @@ export function* evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: StepCtx): St
       }
       const cast = saturatingCastOf(e);
       if (cast !== undefined) {
-        return cast === 'u32' ? f32ToU32Sat(args[0] as number) : f32ToI32Sat(args[0] as number);
+        return convertComponent(args[0] as number, elemKindOf(e.args[0]!.type)!, cast);
       }
       if (e.declRef === undefined && e.fn === 'transpose') {
         const t = e.args[0]!.type;
@@ -211,12 +215,11 @@ export function* evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: StepCtx): St
         if (decl === undefined)
           throw new Error(`typeshade/debug: struct '${e.type.name}' not declared`);
         const obj: Record<string, CpuValue> = {};
-        for (let i = 0; i < decl.fields.length; i++) {
-          obj[decl.fields[i]!.name] = yield* evalExpr(e.args[i]!, env, ctx);
-        }
+        for (const [i, f] of decl.fields.entries())
+          setOwnField(obj, f.name, yield* evalExpr(e.args[i]!, env, ctx));
         return obj as CpuValue;
       }
-      const elem = e.type.kind === 'vec' ? e.type.elem : undefined;
+      const elem = elemKindOf(e.type);
       const out: number[] = [];
       for (const a of e.args) {
         const v = yield* evalExpr(a, env, ctx);
@@ -229,7 +232,7 @@ export function* evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: StepCtx): St
         if (isArr(v)) out.push(...convertComponents(v as number[], from, elem));
         else out.push(convertComponent(v as number, from, elem));
       }
-      if ((e.type.kind === 'vec' || e.type.kind === 'vec64') && out.length === 1)
+      if (isVectorType(e.type) && out.length === 1)
         return new Array(e.type.n as number).fill(out[0]);
       return out;
     }
@@ -605,10 +608,4 @@ export function makeCtx(
     } else ctx.vars[v.name] = zeroOf(v.type, ctx.structs, ctx.overrides);
   }
   return ctx;
-}
-
-export function drain<T>(g: Step<T>): T {
-  let r = g.next();
-  while (!r.done) r = g.next();
-  return r.value;
 }

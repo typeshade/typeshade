@@ -24,7 +24,8 @@ import { autoVars, optimizeAt, type OptLevel } from './passes/opt/index.js';
 import { specializeAndInline } from './passes/specialize-and-inline.js';
 import { restructureCalls } from './passes/restructure-calls.js';
 import { storageLoadReuse } from './passes/storage-load-reuse.js';
-import { spellExterns } from './passes/spell-externs.js';
+import { freeHostNames, sealHostSymbols } from './passes/host-lowering.js';
+import { hostNameOf, isPlaceholder } from './host-spelling.js';
 import { renameFunctions, renameTargetOf } from './passes/rename-predeclared.js';
 import { spellModule } from './passes/spell-names.js';
 import { assertHostOwnedSpellable, inheritSpellings, spellingsOf } from './spelling-plan.js';
@@ -191,7 +192,7 @@ function emitLeaf(
       // `overrideref` (X-GIS #923) emits as the bare name on BOTH backends — the WGSL
       // `override` identifier and the GLSL `#define` macro share the declared name.
       // `externref` (X-GIS #1713) likewise: its per-target spelling was already resolved into
-      // `.name` by `spellExterns` during lowering, so the walk stays target-neutral.
+      // `.name` as a placeholder during lowering, which `hostNameOf` reads back.
       //
       // A parameter this target spells as a pointer is the one name that is not itself: the
       // body wrote `self_.pos`, and WGSL reads that through `(*self_).pos`. GLSL's `inout`
@@ -199,7 +200,7 @@ function emitLeaf(
       // there and this is the bare name on both targets as before.
       return pointerParams.has(e.name) && be.dereference !== undefined
         ? be.dereference(e.name)
-        : e.name;
+        : hostNameOf(e.name);
     case 'call': {
       // JavaScript Console API calls are host/debug effects. They intentionally have no target
       // source spelling yet: the GPU transport will instrument these same IR calls, while the
@@ -249,7 +250,8 @@ function emitLeaf(
               }
               return be.reference!(base(arg));
             });
-      if (declaredFns.has(e.fn)) return `${e.fn}(${args.join(', ')})`;
+      if (declaredFns.has(e.fn) || isPlaceholder(e.fn))
+        return `${hostNameOf(e.fn)}(${args.join(', ')})`;
       // A float's conversion to an integer saturates in WGSL, and a target whose bare
       // conversion does not spells it through the backend (GLSL ES 3.00, Rule 11.12).
       if (integerCastOf(e) !== undefined && e.args.length === 1 && be.floatToInt !== undefined) {
@@ -416,7 +418,9 @@ export function lowerForBackend(
   // target cannot spell is refused here, with a clear error (Rule 3.2, Proposal 0070, Q3).
   const target = renameTargetOf(be.id);
   if (target !== undefined) assertHostOwnedSpellable(authored, target);
-  return inheritSpellings(lowerFrom(authored, be, level, fp64Flavor, onStage), authored);
+  const sealed = sealHostSymbols(authored, target);
+  const lowered = inheritSpellings(lowerFrom(sealed, be, level, fp64Flavor, onStage), authored);
+  return freeHostNames(lowered, target);
 }
 
 /** `lowerForBackend`'s body for a module with no kernel function: `authored` is the module the
@@ -458,18 +462,15 @@ function lowerFrom(
   // O2 first specializes calls at module scope while authored aggregate types remain
   // visible. Its generated helpers then follow the same fp64 and ABI lowerings.
   const pre = inheritSpellings(
-    spellExterns(
-      lowerEmptyStructs(
-        selectComposite(
-          fp64Lower(
-            level === undefined || level === 'O2'
-              ? storageLoadReuse(restructureCalls(specializeAndInline(lowerModule(autoVars(m)))))
-              : lowerModule(autoVars(m)),
-            fp64Flavor ? { flavor: fp64Flavor } : undefined,
-          ),
+    lowerEmptyStructs(
+      selectComposite(
+        fp64Lower(
+          level === undefined || level === 'O2'
+            ? storageLoadReuse(restructureCalls(specializeAndInline(lowerModule(autoVars(m)))))
+            : lowerModule(autoVars(m)),
+          fp64Flavor ? { flavor: fp64Flavor } : undefined,
         ),
       ),
-      be,
     ),
     authored,
   );
@@ -536,10 +537,7 @@ function lowerTimed(
   );
   const composite = step('selectComposite', () => selectComposite(f64));
   const empty = step('lowerEmptyStructs', () => lowerEmptyStructs(composite));
-  const pre = inheritSpellings(
-    step('spellExterns', () => spellExterns(empty, be)),
-    authored,
-  );
+  const pre = inheritSpellings(empty, authored);
   const lowered = step('preOptimize', () =>
     be.preOptimize === undefined ? pre : be.preOptimize(pre),
   );
@@ -871,7 +869,7 @@ export function emitModuleFragment(
       overrides: (lowered.overrides ?? []).map((o) => o.name),
       entryPoints: entries.map((f) => f.name),
     },
-    requires: fragmentRequires(lowered, kept, be.id === 'wgsl' ? 'wgsl' : 'glsl'),
+    requires: fragmentRequires(lowered, kept),
   };
 }
 

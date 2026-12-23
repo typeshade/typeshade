@@ -93,7 +93,7 @@ class D extends A { x: f32 = 1.; }`,
       'typeshade TS8035: "A.f" is a generator, and a shader function runs to completion in one call: nothing suspends it at a "yield". Remove the "*" and return one value.',
     ]);
     refuses(entry(`class A { f = <T>(p: T) => p; x: f32 = 1.; }`, 'const a = new A();'), [
-      'typeshade TS8035: "A.f" takes type parameters, and a method does not; write it as a generic function of the module.',
+      'typeshade TS8035: "A.f" is a field that holds a generic function, which is not supported yet; write it as a generic method of the class.',
     ]);
   });
 

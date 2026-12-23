@@ -9,7 +9,13 @@ export function mathForms(): DeclaredForm[] {
   const members = parseDts(MATH_OBJECT_DTS).statements.find(isInterfaceDeclaration)!.members;
   return members.filter(isMethodSignatureDeclaration).map((node) => {
     const name = (node.name as Identifier).text;
-    const types = node.parameters.map((p) => p.type!.getText());
+    const constraints = new Map(
+      node.typeParameters?.map((t) => [t.name.text, t.constraint!.getText()]),
+    );
+    const types = node.parameters.map((p) => {
+      const written = p.type!.getText();
+      return constraints.get(written) ?? written;
+    });
     return {
       key: declarationForm(name, types),
       family: 'math',

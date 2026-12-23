@@ -42,10 +42,22 @@ describe('the hover and signature help of a constructor call', () => {
     ]);
   });
 
+  it.each([
+    ['vec3f64', 'vec3i', 'Each component is converted to `f64`.'],
+    ['vec3f64', 'vec3', 'Each component is widened to `f64`.'],
+    ['vec3', 'vec3f64', 'Each component is narrowed to `f32`.'],
+    ['vec3i', 'vec3f64', 'Each component is truncated toward zero.'],
+  ])('shows how %s converts a %s', (to, from, sentence) => {
+    const { hover } = bothTake(
+      `"use typeshade";\nexport function k(v: ${from}): ${to} { return ${to}(v); }\n`,
+    );
+    expect(tagLines(hover(`${to}(v)`))[0]).toContain(`The \`${from}\` to convert. ${sentence}`);
+  });
+
   it('shows the column texts of the form of mat2x2 that takes two columns', () => {
     expect(tagLines(halves.hover('mat2x2(vec2'))).toEqual([
-      '*@param* `column0` — Column 0 of the result, a `vec2` with one component for each row. WGSL names it `v1`.',
-      '*@param* `column1` — Column 1 of the result, a `vec2` with one component for each row. WGSL names it `v2`.',
+      '*@param* `column0` — Column 0 of the result, a `vec2<T>` with one component for each row. WGSL names it `v1`.',
+      '*@param* `column1` — Column 1 of the result, a `vec2<T>` with one component for each row. WGSL names it `v2`.',
       '*@returns* — A `mat2x2` whose columns are `column0` and `column1`, in this order.',
     ]);
   });

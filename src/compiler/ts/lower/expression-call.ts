@@ -510,8 +510,8 @@ export function lowerCall(
     const held = (a: Expr, i: number) =>
       (a.op === 'varref' ? readingsOf(a, (n) => scope.resolveIr(n)) : undefined) ??
       besideI32Readings(node.arguments[i]!, callee.text);
-    const i =
-      peers.includes('i32') && !peers.includes('f32') ? args.findIndex((a, j) => held(a, j)) : -1;
+    const besideFloat = peers.includes('f32') || peers.includes('f64');
+    const i = peers.includes('i32') && !besideFloat ? args.findIndex((a, j) => held(a, j)) : -1;
     if (i >= 0) {
       refuseTwoReadings(sourceFile, diagnostics, {
         node: node.arguments[i]!,
@@ -523,7 +523,7 @@ export function lowerCall(
       });
       return undefined;
     }
-    if (!peers.includes('i32') && !peers.includes('f32')) {
+    if (!peers.includes('i32') && !besideFloat) {
       for (let i = 0; i < args.length; i++) {
         const arg = node.arguments[i]!;
         const readings = readingsOf(args[i]!, (n) => scope.resolveIr(n)) ?? twoReadingsOf(arg);

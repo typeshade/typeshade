@@ -192,6 +192,7 @@ export {
   type StructDecl,
   type AddressSpace,
   type BindingDecl,
+  type ExternFnDecl,
   type ExternVarDecl,
   type FuncDecl,
   type Capability,

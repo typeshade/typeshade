@@ -2,6 +2,7 @@ import type { Expr } from '../ir/nodes.js';
 import type { ShaderType } from '../ir/types.js';
 import { BIT_COUNTS, TYPED_BIT_BUILTINS, bitBuiltin } from '../cpu-runtime/bit-builtins.js';
 import { OUTSIDE_DOMAIN } from '../builtin-domain.js';
+import { isPlaceholder } from '../host-spelling.js';
 import { scalarBin } from '../scalar-arith.js';
 import { involvesMatrix, matrixBinop, transposed } from './const-matrix.js';
 import { intElemOf, wrapInt } from './opt/expr-utils.js';
@@ -167,7 +168,7 @@ function evaluate(e: Expr, env: Env): Components | undefined {
       return t && f && (e.cond.value ? t : f);
     }
     case 'call': {
-      if (e.declRef !== undefined) return undefined;
+      if (e.declRef !== undefined || isPlaceholder(e.fn)) return undefined;
       if (e.fn === 'transpose' && e.args.length === 1) {
         const m = constValue(e.args[0]!, env);
         return m && transposed(m, e.args[0]!.type);

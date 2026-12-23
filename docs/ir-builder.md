@@ -174,8 +174,9 @@ const wgsl = emitModule(module({ consts: [PI.decl, SKY], funcs: [shade] }))
 
 A handle `fn` returns is both the callable and the declaration. Call it with an object keyed
 by parameter name, which is checked, or positionally, which is not. `externFn` declares the
-signature of a function linked in at emit from elsewhere, so the call is typed and nothing is
-emitted for it.
+signature of a function defined elsewhere, so the call is typed and nothing is emitted for it.
+See [Declarations the host owns](#declarations-the-host-owns) for a function of the host's shader
+text.
 
 Control flow is a set of calls that push statements into the body being built. `If(cond, body)`
 chains `.elif` and `.else`. `Loop(n, body)` counts from `0u` to `n`, and
@@ -417,10 +418,11 @@ const glsl = emitGlslModule(m, 'fragment')
 Four declarators answer who declares a symbol and who owns the memory behind it, for a module
 composed into a host program that already has a prelude.
 
-- `externVar` is a symbol the host prelude already declares. It emits nothing, gives a typed
-  reference, takes a per-target `spelling`, and lands in `reflect().requires`.
-- `externFn` forward-declares a callable whose body is linked in at emit, so the call is typed
-  and no declaration is emitted.
+- `externVar` is a global the host prelude already declares. It emits nothing, gives a typed
+  reference and takes a per-target `spelling`. Its `.decl` goes into `module({ externs })`.
+- `externFn` types a call of a function that the module does not define. Where the host's shader
+  text defines it, list its `.decl` in `module({ externs })`. A handle whose `.decl` is not listed
+  is a forward declaration: the call is written by name and nothing else holds for it.
 - `hostUniform` declares a uniform this module declares and the host owns: GLSL emits a loose
   default-block uniform, and `reflect()` marks it `owner: 'host'`. Its `precision` option sets a
   qualifier on that one declaration.
@@ -429,6 +431,30 @@ composed into a host program that already has a prelude.
   `'std140-block'` keeps the block, and WGSL keeps it either way. A loose block's members must
   be scalars, vectors or matrices (`SD0016` as you declare one that is not), and two loose
   blocks whose members collide are `SD0030` when the GLSL writer runs.
+
+A symbol listed in `externs` is a _host symbol_:
+
+- **Name.** The name is the contract with the host. `spelling` wins. Where the target reserves or
+  predeclares the name, such as `ref` in WGSL, `smooth` in GLSL or `sin` in either, the emit
+  writes it with `_` after it. Locals, temporaries, parameters, fields, varyings and mangled names
+  give way to that spelling.
+- **Refused.** Two host symbols with one spelling, a declaration of the module under the same
+  name, a name whose shape a target cannot spell, and a name that the writer or a helper library
+  of the module already uses.
+- **Reach.** `reflect().requires` lists each host symbol that a function of the module calls or
+  reads: `kind` (`'function'` or `'global'`), `name`, the `wgsl` and `glsl` spellings, and `params`
+  and `result` or `type`. The `requires` list of `emitFragment` and `emitGlslFragment` holds the
+  emitted names of those that the text uses.
+- **Call.** A call of a listed function reaches the host's function, also where the name is a
+  builtin's, such as `saturate` in GLSL.
+- **CPU.** The CPU tier and the debugger have no implementation of a host symbol and throw an
+  error that names it.
+- **Order.** A call of a listed function runs where it is written, as often as it is written. A
+  function that reaches one and holds a raw statement is refused as not supported yet. Where a
+  body holds a raw statement, `requires` lists every declared symbol, since the raw text can use
+  any of them.
+- **Plugins.** `EmitPlugin.transformIR` sees a host symbol under an internal name that begins
+  with `#`, not under the name of its declaration. Do not match or change that name.
 
 ```ts
 import { fn, module, hostBlock, mat4x4fT, vec2fT, vec4, vec4fT } from 'typeshade/core/ir'
@@ -510,11 +536,12 @@ A single raw anywhere in a module turns three things off, module wide:
 ## fp64
 
 `f64T` is the emulated double's token, and `vec2f64T`, `vec3f64T` and `vec4f64T` its vectors,
-built with `vec2f64(x, y)` and its siblings. `toF64(x)` and `x.f64()` widen exactly, `f64(1e-9)`
-splits a literal at build time, `toF32(x)` narrows, and `f64FromParts(hi, lo)` assembles a value
-from two `f32` halves that arrive already split, a vertex attribute pair for instance; the
-`"use typeshade"` surface has no such door. A module whose bind group layout is fixed passes
-`fp64Guard({ group, binding })` in `uses`.
+built with `vec2f64(x, y)` and its siblings. The operators, the comparisons, the math functions
+and the derivatives take a double as they take an `f32`. `toF64(x)` and `x.f64()` widen exactly,
+`f64(1e-9)` splits a literal at build time, `toF32(x)` narrows, and `f64FromParts(hi, lo)`
+assembles a value from two `f32` halves that arrive already split, a vertex attribute pair for
+instance; the `"use typeshade"` surface has no such door. A module whose bind group layout is
+fixed passes `fp64Guard({ group, binding })` in `uses`.
 
 ```ts
 import { fn, module, f32T, f64, f64FromParts, toF32, toF64 } from 'typeshade/core/ir'

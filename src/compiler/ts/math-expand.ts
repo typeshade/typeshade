@@ -1,7 +1,7 @@
 import { logicalTypeKey as typeKey } from './optional.js';
 import type { Expr } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';
-import { f32T, vec2fT, vec3fT } from '../../core/ir/types.js';
+import { f32T, f64T, isF64 } from '../../core/ir/types.js';
 
 import { authorTypeText } from './context.js';
 import type { ExpandId } from './math-expand-id.js';
@@ -29,7 +29,22 @@ export const EXPAND_ARITY: Readonly<Record<ExpandId, readonly [fewest: number, m
   hypot: [2, 3],
 };
 
+interface Expansion {
+  readonly id: ExpandId;
+  readonly args: readonly Expr[];
+}
+
+const expansions = new WeakMap<Expr, Expansion>();
+
+export const expansionOf = (expr: Expr): Expansion | undefined => expansions.get(expr);
+
 export function expandMath(id: ExpandId, args: readonly Expr[]): Expr | string {
+  const expanded = expansion(id, args);
+  if (typeof expanded !== 'string') expansions.set(expanded, { id, args });
+  return expanded;
+}
+
+function expansion(id: ExpandId, args: readonly Expr[]): Expr | string {
   const [fewest, most] = EXPAND_ARITY[id];
   if (args.length < fewest || args.length > most) {
     return fewest === most
@@ -37,15 +52,19 @@ export function expandMath(id: ExpandId, args: readonly Expr[]): Expr | string {
       : `${id} expects ${fewest} or ${most} arguments.`;
   }
   if (id === 'hypot') {
+    const double = args.some((a) => isF64(a.type));
+    const scalar = double ? f64T : f32T;
     for (const a of args) {
-      if (typeKey(a.type) !== 'f32')
-        return `hypot arguments must be f32, got ${authorTypeText(a.type)}.`;
+      if (typeKey(a.type) !== typeKey(scalar))
+        return `hypot arguments must be ${authorTypeText(scalar)}, got ${authorTypeText(a.type)}.`;
     }
-    const ctorType = args.length === 2 ? vec2fT : vec3fT;
+    const n = args.length === 2 ? 2 : 3;
+    const ctorType: ShaderType = double ? { kind: 'vec64', n } : { kind: 'vec', n, elem: 'f32' };
     const vec: Expr = { op: 'construct', type: ctorType, args: [...args] };
-    return call('length', f32T, [vec]);
+    return call('length', scalar, [vec]);
   }
   const x = args[0]!;
+  if (isF64(x.type)) return call(`f64${id[0]!.toUpperCase()}${id.slice(1)}`, f64T, [x]);
   if (typeKey(x.type) !== 'f32') return `${id} expects f32, got ${authorTypeText(x.type)}.`;
   switch (id) {
     case 'log10':

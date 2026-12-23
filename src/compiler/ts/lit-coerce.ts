@@ -5,7 +5,7 @@ import type { Expression, Node, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import { isF64 } from '../../core/ir/types.js';
-import { callsBuiltin } from '../../core/builtin-ids.js';
+import { isBuiltinCall } from '../../core/builtin-ids.js';
 import { castOf } from '../../core/ir/cast-of.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { makeDiagnostic } from './diagnostic.js';
@@ -421,7 +421,7 @@ export function kindlessOrigin(
       ? [expr.a]
       : expr.op === 'call' && expr.fn === '~' && expr.declRef === undefined
         ? [...expr.args]
-        : expr.op === 'call' && callsBuiltin(expr) && castOf(expr) === undefined
+        : expr.op === 'call' && isBuiltinCall(expr) && castOf(expr) === undefined
           ? expr.fn === 'select'
             ? expr.args.slice(0, -1)
             : [...expr.args]

@@ -99,11 +99,16 @@ describe('a vector built from a vector keeps the short-name message', () => {
 });
 
 describe('select over vectors of emulated doubles', () => {
-  it('a vec3b condition has no emulated-double form', () => {
-    bothRefuse(
+  it('a vec3b condition picks per component', () => {
+    const { result } = bothTake(
       program('export function f(a: vec3d, b: vec3d, m: vec3b): vec3d { return select(a, b, m); }'),
-      'TS8003',
-      'select with a vec3b condition has no emulated-double form; got vec3f64 arms. The fp64 pass picks a vector of doubles whole, by one bool — narrow the arms, select(vec3(a), vec3(b), m), or keep the doubles with min(a, b) or max(a, b) where the pick is a componentwise minimum or maximum.',
     );
+    expect(
+      result.eval('f', [
+        [1, 2, 3],
+        [4, 5, 6],
+        [true, false, true],
+      ]),
+    ).toEqual([4, 2, 6]);
   });
 });

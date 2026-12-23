@@ -1,7 +1,8 @@
 // Verifies: Rule 9.5 (docs/language-design.md; traced in reqs/).
 import { describe, expect, it } from 'bun:test';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
-import { drain, callFunction, makeCtx } from '../../core/debug/interp.js';
+import { callFunction, makeCtx } from '../../core/debug/interp.js';
+import { drain } from '../../core/debug/interp/drain.js';
 import { compileModule } from '../../core/oracle.js';
 import { optimizeAt } from '../../core/passes/opt/index.js';
 import { proveKernels } from '../../core/passes/parallel-loop.js';
@@ -146,6 +147,23 @@ describe('a call reaches the function declared under a constructor name (change 
         `namespace N { export ${own} }\n${g(`return N.${name}(x);`)}`,
       ])
         gives(program(`${body}\n${ENTRY}`), [5], 120);
+    },
+  );
+
+  it.each(['a * NAME(2.)', 'a / NAME(2.)', 'Math.pow(a, NAME(2.))'])(
+    'the emulated double reads no literal in %s where a function takes the call',
+    (value) => {
+      const wgslOf = (name: string): string =>
+        bothTake(
+          program(
+            `function NAME(x: f64): f64 { return x * 3.; }\nexport function g(a: f64): f32 { return Math.fround(${value}); }`.replaceAll(
+              'NAME',
+              name,
+            ),
+          ),
+        ).result.wgsl!.replaceAll(new RegExp(`\\b${name}_?\\d*\\(`, 'g'), 'called(');
+      expect(wgslOf('f64')).toContain('called(');
+      expect(wgslOf('f64')).toBe(wgslOf('q'));
     },
   );
 

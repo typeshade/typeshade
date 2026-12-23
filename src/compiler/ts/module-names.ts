@@ -27,11 +27,13 @@ import {
   isVariableDeclaration,
   isVariableStatement,
 } from 'typescript/ast/is';
+import { castOf } from '../../core/ir/cast-of.js';
 import type { Expr } from '../../core/ir/nodes.js';
 import { LoweringScope, writtenName } from './context.js';
 import { foldConstComponents } from './loop-bound/const-components.js';
 import { intElemOf } from '../../core/passes/opt/expr-utils.js';
 import { isConstEvaluableMathFn } from './math-alias.js';
+import { foldF64ModuleConst } from './module-const-f64.js';
 import { eachNamespaceStatement, namespaceMemberName, qualifiedParts } from './namespaces.js';
 import { localFunctionOf } from './lower/local-functions/model.js';
 import { declarationOf, importsName } from './lower/closures.js';
@@ -155,6 +157,7 @@ export function isFoldableValueExpr(
     case 'construct':
       return e.args.every((a) => isFoldableValueExpr(a, scope, valueExprs));
     case 'call':
+      if (castOf(e) === 'f64') return foldF64ModuleConst(e, scope) !== undefined;
       return (
         e.declRef === undefined &&
         isConstEvaluableMathFn(e.fn) &&

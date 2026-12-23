@@ -1,3 +1,4 @@
+import { writesLanesOf } from '../../sequence/moved.js';
 import { noteStoredType } from '../../use-inference.js';
 import { noteAssignedTag } from '../../union/assigned.js';
 import { declaredWithoutType } from '../../abstract-const.js';
@@ -12,7 +13,7 @@ import {
   isSpreadElement,
 } from 'typescript/ast/is';
 import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
-import { isVec, u32T, type ShaderType } from '../../../../core/ir/types.js';
+import { isVec, isVec64, u32T, type ShaderType } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { LoweringScope, authorTypeText, cloneIr } from '../../context.js';
 import { parseSwizzle } from '../../swizzle.js';
@@ -37,41 +38,8 @@ import { refuseAliasedList } from './list-alias.js';
 import { storeFromList } from './list-source.js';
 import { lowerLValue } from './lvalue.js';
 import { repeatedAssign } from './repeated-assign.js';
+import { bindIndexes } from './bind-indexes.js';
 import { undecidedTarget } from './undecided-target.js';
-
-function readsNoPlace(e: Expr): boolean {
-  switch (e.op) {
-    case 'lit':
-    case 'constref':
-    case 'overrideref':
-    case 'varref':
-    case 'param':
-      return true;
-    case 'binop':
-    case 'compare':
-      return readsNoPlace(e.a) && readsNoPlace(e.b);
-    case 'unop':
-      return readsNoPlace(e.a);
-    default:
-      return false;
-  }
-}
-
-function bindIndexes(e: Expr, scope: LoweringScope, out: Stmt[]): Expr {
-  switch (e.op) {
-    case 'member':
-      return { ...e, base: bindIndexes(e.base, scope, out) };
-    case 'index': {
-      const base = bindIndexes(e.base, scope, out);
-      if (readsNoPlace(e.idx)) return { ...e, base };
-      const name = scope.defineTemp('_swi', e.idx.type);
-      out.push({ s: 'let', name, expr: e.idx });
-      return { ...e, base, idx: { op: 'varref', type: e.idx.type, name } };
-    }
-    default:
-      return e;
-  }
-}
 
 export function splitSwizzleWrite(
   stmt: Stmt | undefined,
@@ -79,7 +47,8 @@ export function splitSwizzleWrite(
 ): Stmt | Stmt[] | undefined {
   if (stmt === undefined || (stmt.s !== 'assign' && stmt.s !== 'assignOp')) return stmt;
   const t = stmt.target;
-  if (t.op !== 'member' || !isVec(t.base.type) || t.field.length < 2) return stmt;
+  if (t.op !== 'member' || t.field.length < 2) return stmt;
+  if (!isVec(t.base.type) && !isVec64(t.base.type)) return stmt;
   const out: Stmt[] = [];
   const base = bindIndexes(t.base, scope, out);
   const read: Expr = { ...t, base };
@@ -104,6 +73,7 @@ export function splitSwizzleWrite(
       },
     });
   });
+  writesLanesOf(snap, out.slice(-1 - t.field.length));
   return out;
 }
 

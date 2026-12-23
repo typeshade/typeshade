@@ -4,6 +4,7 @@
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../../ir/nodes.js';
 import type { ShaderType } from '../../ir/types.js';
 import { eachExpr, mapChildren, mapStmtExpr } from '../../ir/visit.js';
+import { isPlaceholder } from '../../host-spelling.js';
 import { constValue, type Env } from '../../passes/const-value.js';
 import { comesFromModuleConstant } from '../../passes/constant-literals.js';
 import { declaredNames } from '../../passes/kernel-lower-ir/names.js';
@@ -26,7 +27,8 @@ const isF32 = (t: ShaderType): boolean => t.kind === 'scalar' && t.scalar === 'f
 function isConstant(e: Expr): boolean {
   let constant = true;
   eachExpr(e, (x) => {
-    constant &&= !RUN_TIME.has(x.op) && !(x.op === 'call' && x.declRef !== undefined);
+    constant &&=
+      !RUN_TIME.has(x.op) && !(x.op === 'call' && (x.declRef !== undefined || isPlaceholder(x.fn)));
   });
   return constant;
 }

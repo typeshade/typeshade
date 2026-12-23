@@ -26,7 +26,7 @@ import {
 import { sourceSpanOf } from '../ir/span.js';
 import { resolveWorkgroupShape } from '../ir/workgroup.js';
 import { isAtomicIntrinsic, isBarrierIntrinsic } from '../intrinsics.js';
-import { validate } from '../passes/validate.js';
+import { validateForCpu } from '../passes/host-lowering.js';
 import { autoVars } from '../passes/opt/index.js';
 import { froundF32 } from '../passes/precision.js';
 import { makeCtx, runFunction, type StepCtx } from './interp.js';
@@ -231,7 +231,7 @@ export function dispatchCompute(
     readonly overrides?: Readonly<Record<string, CpuValue>>;
   },
 ): DispatchReport {
-  validate(m);
+  m = validateForCpu(m);
   let prepared = autoVars(m);
   if (opts?.precision === 'f32') prepared = froundF32(prepared);
   const decl = prepared.funcs.find((f) => f.name === entry);

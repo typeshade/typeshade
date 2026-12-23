@@ -5,7 +5,7 @@ import { collectMutatedRoots, rootName } from '../opt/expr-utils.js';
 import { planOf } from './plan.js';
 import type { ModuleFacts } from './types.js';
 import { walkExprs } from './walk.js';
-import { callsBuiltin } from '../../builtin-ids.js';
+import { isBuiltinCall } from '../../builtin-ids.js';
 
 export class EarlyValues {
   readonly byDeclaration = new Map<Stmt, Expr>();
@@ -56,7 +56,7 @@ export class EarlyValues {
   }
 
   private reachesADerivative(call: Expr & { op: 'call' }): boolean {
-    return !callsBuiltin(call) && this.functionTakesADerivative(call.fn);
+    return !isBuiltinCall(call) && this.functionTakesADerivative(call.fn);
   }
 
   private functionTakesADerivative(name: string): boolean {

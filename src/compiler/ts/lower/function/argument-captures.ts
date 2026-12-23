@@ -1,5 +1,6 @@
 import type { Node, SourceFile } from 'typescript/ast';
 import type { FuncDecl } from '../../../../core/ir/nodes.js';
+import { capturedFactsOf } from '../../binding-model.js';
 import { THIS_CAPTURE, writeRules, type CaptureKey, type LoweringScope } from '../../context.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { TS_CODES } from '../../codes.js';
@@ -59,8 +60,7 @@ export function argumentCaptures(
         kind: 'param',
         name: base,
         type: held.type,
-        mutable: of.mutable,
-        ...(of.constValue !== undefined ? { constValue: of.constValue } : {}),
+        ...capturedFactsOf(of),
         irName: pname,
         capture: {
           of,

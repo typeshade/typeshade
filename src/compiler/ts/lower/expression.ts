@@ -40,7 +40,7 @@ import type { QuotientSite } from './integer-quotient.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
 import { refusedBySemantics } from '../semantic.js';
-import { f64WidenResultType } from '../numeric.js';
+import { widenBesideScalarDouble } from '../widen-to-double.js';
 import { refuseNumericMismatch } from './refuse-numeric-mismatch.js';
 import { retargetIntLitCtx } from '../lit-coerce.js';
 import { lowerIndex, lowerSelect } from './index-select.js';
@@ -129,8 +129,7 @@ export function lowerExpression(
     return undefined;
   if (value !== undefined && refuseKeyMismatch(value, node, contextual, sourceFile, diagnostics))
     value = undefined;
-  let lowered =
-    value === undefined ? undefined : readonlyClassUpcast(value, contextual, scope, sourceFile);
+  let lowered = value && readonlyClassUpcast(value, contextual, node, scope, sourceFile);
   if (value !== undefined) recordLoweredExpression(sourceFile, node, value);
   const inner = optionalInner(contextual);
   if (lowered !== undefined && inner !== undefined) {
@@ -347,7 +346,7 @@ function lowerBinary(
   if (equality !== 'not-optional') return equality;
   if (refuseKeyOperands(parts, left.type, right.type, sourceFile, diagnostics)) return undefined;
   if (
-    !scope.preservesConstantF32() ||
+    scope.f64ConstantType() === undefined ||
     typeKey(left.type) !== 'f32' ||
     typeKey(right.type) !== 'f32'
   ) {
@@ -383,20 +382,18 @@ function lowerBinary(
     if (rightSetup.length > 0) {
       const fixed: Expr = { op: 'lit', type: boolT, value: log === '||' };
       return log === '&&'
-        ? scope.selectWithSetup(left, right, fixed, rightSetup)
-        : scope.selectWithSetup(left, fixed, right, [], rightSetup);
+        ? scope.selectWithSetup(node, left, right, fixed, rightSetup)
+        : scope.selectWithSetup(node, left, fixed, right, [], rightSetup);
     }
     return { op: 'logical', type: boolT, lop: log, a: left, b: right };
   }
   const cmp = compareOperator(node.operatorToken.kind);
   if (cmp !== undefined) {
+    [left, right] = widenBesideScalarDouble(left, right);
     if (typeKey(left.type) === 'f32' && typeKey(right.type) === 'f32') {
       const operands = [[left, node.left] as const, [right, node.right] as const];
       const exact = compareExactly(cmp, node, operands, sourceFile, scope);
       if (exact !== undefined) return exact;
-    }
-    if (f64WidenResultType(left.type, right.type, '-') !== undefined) {
-      return { op: 'compare', type: boolT, cop: cmp, a: left, b: right };
     }
     if (typeKey(left.type) !== typeKey(right.type)) {
       refuseNumericMismatch('compare', left, right, parts, sourceFile, diagnostics);
