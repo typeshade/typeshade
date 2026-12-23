@@ -24,6 +24,7 @@ import {
   isTypeAliasDeclaration,
   isTypeOperatorNode,
   isTypeReferenceNode,
+  isTypeParameterDeclaration,
   isVariableDeclaration,
   isVariableStatement,
 } from 'typescript/ast/is';
@@ -50,7 +51,11 @@ export function isTopLevelDeclaration(decl: Node): boolean {
 
 export function declaresLocalName(id: Identifier, respelled: ReadonlySet<string>): boolean {
   const { parent } = id;
-  if (isClassDeclaration(parent) || isModuleDeclaration(parent))
+  if (
+    isClassDeclaration(parent) ||
+    isModuleDeclaration(parent) ||
+    isTypeParameterDeclaration(parent)
+  )
     return parent.name === id && respelled.has(id.text);
   return (
     (isVariableDeclaration(parent) ||

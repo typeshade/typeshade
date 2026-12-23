@@ -13,6 +13,7 @@ import {
 } from 'typescript/ast/is';
 import type { Identifier, Statement } from 'typescript/ast';
 import type { Symbol } from 'typescript/sync';
+import { symbolRead } from './array-sizes.js';
 import { carries } from './carried-statements.js';
 import type { CarryInputs } from './carried-statements.js';
 import type { NameBook } from './emitted-names.js';
@@ -109,9 +110,7 @@ function localRenames(
     if (!carries(inputs, f, stmt)) continue;
     for (const id of identifiersIn(stmt)) {
       const parent = id.parent;
-      const symbol = isShorthandPropertyAssignment(parent)
-        ? symbols.shorthandValueOf(parent)
-        : symbols.symbolAt(id);
+      const symbol = symbolRead(symbols, id);
       const name = symbol === undefined ? undefined : localNames.get(symbol);
       if (name === undefined) continue;
       edits.push({

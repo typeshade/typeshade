@@ -48,7 +48,7 @@ export const FUNCTIONS_TEXTURE_STORE_TO_WORKGROUP_UNIFORM_LOAD_ROWS: readonly Ro
     name: '`unpack2x16float`',
     covers: ['wgsl:builtinFunctions:unpack2x16float'],
     evidence:
-      'src/core/intrinsics.ts#INTRINSICS.unpack2x16float; src/core/builtins/overlay.ts#DERIVATIVES_BITS_PACKING',
+      'src/core/intrinsics/bit-formats.ts#BIT_FORMAT_SPELLINGS.unpack2x16float; src/core/builtins/overlay.ts#DERIVATIVES_BITS_PACKING',
     note: 'INTRINSICS row with a GLSL spelling',
     webgpu: typed('src/compiler/ts/builtin-breadth.test.ts'),
     webgl2: typed('examples/shade-examples.test.ts'),
@@ -59,7 +59,7 @@ export const FUNCTIONS_TEXTURE_STORE_TO_WORKGROUP_UNIFORM_LOAD_ROWS: readonly Ro
     name: '`unpack2x16snorm`',
     covers: ['wgsl:builtinFunctions:unpack2x16snorm'],
     evidence:
-      'src/core/intrinsics.ts#INTRINSICS.unpack2x16snorm; src/core/builtins/overlay.ts#DERIVATIVES_BITS_PACKING',
+      'src/core/intrinsics/bit-formats.ts#BIT_FORMAT_SPELLINGS.unpack2x16snorm; src/core/builtins/overlay.ts#DERIVATIVES_BITS_PACKING',
     note: 'INTRINSICS row with a GLSL spelling',
     webgpu: typed('src/compiler/ts/builtin-breadth.test.ts'),
     webgl2: typed('examples/shade-examples.test.ts'),
@@ -70,7 +70,7 @@ export const FUNCTIONS_TEXTURE_STORE_TO_WORKGROUP_UNIFORM_LOAD_ROWS: readonly Ro
     name: '`unpack2x16unorm`',
     covers: ['wgsl:builtinFunctions:unpack2x16unorm'],
     evidence:
-      'src/core/intrinsics.ts#INTRINSICS.unpack2x16unorm; src/core/builtins/overlay.ts#DERIVATIVES_BITS_PACKING',
+      'src/core/intrinsics/bit-formats.ts#BIT_FORMAT_SPELLINGS.unpack2x16unorm; src/core/builtins/overlay.ts#DERIVATIVES_BITS_PACKING',
     note: 'INTRINSICS row with a GLSL spelling',
     webgpu: typed('src/compiler/ts/builtin-breadth.test.ts'),
     webgl2: typed('examples/shade-examples.test.ts'),
@@ -81,7 +81,7 @@ export const FUNCTIONS_TEXTURE_STORE_TO_WORKGROUP_UNIFORM_LOAD_ROWS: readonly Ro
     name: '`unpack4x8snorm`',
     covers: ['wgsl:builtinFunctions:unpack4x8snorm'],
     evidence:
-      'src/core/intrinsics.ts#INTRINSICS.unpack4x8snorm; src/core/builtins/overlay.ts#DERIVATIVES_BITS_PACKING',
+      'src/core/intrinsics/bit-formats.ts#BIT_FORMAT_SPELLINGS.unpack4x8snorm; src/core/builtins/overlay.ts#DERIVATIVES_BITS_PACKING',
     note: 'INTRINSICS row with a GLSL spelling',
     webgpu: typed('src/compiler/ts/builtin-breadth.test.ts'),
     webgl2: typed('examples/shade-examples.test.ts'),
@@ -92,7 +92,7 @@ export const FUNCTIONS_TEXTURE_STORE_TO_WORKGROUP_UNIFORM_LOAD_ROWS: readonly Ro
     name: '`unpack4x8unorm`',
     covers: ['wgsl:builtinFunctions:unpack4x8unorm'],
     evidence:
-      'src/core/intrinsics.ts#INTRINSICS.unpack4x8unorm; src/core/builtins/overlay.ts#DERIVATIVES_BITS_PACKING',
+      'src/core/intrinsics/bit-formats.ts#BIT_FORMAT_SPELLINGS.unpack4x8unorm; src/core/builtins/overlay.ts#DERIVATIVES_BITS_PACKING',
     note: 'INTRINSICS row with a GLSL spelling',
     webgpu: typed('src/compiler/ts/builtin-breadth.test.ts'),
     webgl2: typed('examples/shade-examples.test.ts'),

@@ -228,12 +228,15 @@ export function fs(p: builtin<"position">): vec4 {
     }
   });
 
-  it('counts a read again when GLSL spells one builtin with its argument more than once', () => {
+  it('counts one read for a builtin that GLSL spells with a helper', () => {
     const packed = fragment('  a += f32(pack4x8unorm(textureSampleLevel(t, s, p.xy, 0.)) & 3);');
     expect(TARGETS.map((target) => boundsIn(packed, target))).toEqual([
       [1, 1],
-      [4, 4],
+      [1, 1],
     ]);
+  });
+
+  it('counts a read again when GLSL spells an operator with its operand more than once', () => {
     const remainder = fragment('  a = tap(p.x) % tap(p.y);');
     expect(TARGETS.map((target) => boundsIn(remainder, target))).toEqual([
       [2, 2],

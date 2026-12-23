@@ -1447,7 +1447,8 @@ the host's side of the contract:
 
 1. Before the pasted text, the host's shader declares `#version 300 es`,
    `precision highp float;` and `precision highp int;`. The text is then the same program
-   that `glsl.fragment` holds. The text carries no precision qualifier of its own, so a
+   that `glsl.fragment` holds. Except for the pack, unpack, `ldexp` and
+   `quantizeToF16` helpers, the text carries no precision qualifier of its own, so a
    host that declares `mediump int` (the default of a fragment shader) runs 32-bit integer
    helpers at the range of `mediump`.
 2. The host supplies each resource the text declares. For a module that uses `f64` that is
@@ -1455,9 +1456,11 @@ the host's side of the contract:
 .declares.bindings` lists them, and `reflect()` gives the slots.
 3. The host declares no name that the text declares. The text spells some names that the
    author did not write: `mod_`, `_fp64`, `df64_*`, `_popcnt` and the other bit helpers,
-   `_rs_*`. `declares` lists the emitted names of the author's helpers, structs, bindings and
+   `_ldexp`, `_quantizeF16`, `_pack4x8*`, `_unpack4x8*`, `_rs_*`. `declares` lists the emitted names of the author's helpers, structs, bindings and
    constants and the `df64_*` helpers, but it is a partial list: it does not list the bit
-   helpers (`_popcnt`) nor the `_rs_*` names.
+   helpers (`_popcnt`), the pack, unpack, `ldexp` and `quantizeToF16` helpers, nor the `_rs_*`
+   names. Two pasted texts that use the same helper both define it, so the host keeps one
+   definition.
 
 A module with an entry point has no `glsl.library`. A helper module that cannot be pasted
 also has none, and `compile()` adds one `TS8015` warning. These are:

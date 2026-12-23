@@ -1182,7 +1182,10 @@ before it reads the function, so the call was a `number` where the front end has
 class C); the type comes from the front end's table of lowered expressions. The length of an array
 constructor that is no number literal is read as the size the front end computed,
 `new Array((A * B) as 12)`, since TypeScript types `A * B` as `number` (#2617). Where the front end
-refuses such a constructor, the diagnostic keeps the sentence of the written text. An imported file
+refuses such a constructor, the diagnostic keeps the sentence of the written text. A constant or an
+override that names the length of a written `array<T, N>` is served as
+`array<T, typeof N extends never ? 0 : 12>` (change 0215): TypeScript reads the length 12, and hover,
+go-to-definition, find references and rename resolve `N` to its declaration. An imported file
 that is not open gets no insertion of any kind, so its exports keep the types TypeScript infers. The return type comes from a
 side table the front end fills as it lowers each body (`recordInferredReturn` in
 `compiler/ts/symbols.ts`, keyed by the node's offset, and left empty for a node lowered to two

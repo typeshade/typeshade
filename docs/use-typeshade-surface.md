@@ -889,7 +889,7 @@ carries. Beyond the set that was already there (`sin` … `clamp`, `mix`, `smoot
 | `a ** b` | WGSL's `pow(a, b)`, the one spelling of it (change 0112). Both operands must have one type; splat a scalar exponent |
 | `reflect(i, n)`, `refract(i, n, eta)`, `faceForward(n, i, nref)` | the geometry three; `faceforward` in GLSL. `eta` is a scalar |
 | `transpose(m)`, `determinant(m)` | on a `mat4`; `determinant` is an `f32` |
-| `ldexp(x, e)` | `x · 2ᵉ`; `e` is an `i32`, or an integer vector of `x`'s shape. A bare literal `e` is an `i32`. GLSL ES 3.00 has no `ldexp`, so it is `x * intBitsToFloat(((e >> 1) + 127) << 23) * intBitsToFloat(((e - (e >> 1)) + 127) << 23)` there, the scale built in two halves so that every legal exponent, -149 to 128, agrees with WGSL (§38) |
+| `ldexp(x, e)` | `x · 2ᵉ`; `e` is an `i32`, or an integer vector of `x`'s shape. A bare literal `e` is an `i32`. GLSL ES 3.00 has no `ldexp`, so a helper computes `x * intBitsToFloat(((e >> 1) + 127) << 23) * intBitsToFloat(((e - (e >> 1)) + 127) << 23)` there, the scale built in two halves so that every legal exponent, -149 to 128, agrees with WGSL (§38) |
 | `countOneBits(x)`, `reverseBits(x)` | on a `u32` or `i32` or a vector of them; the `_popcnt` / `_brev` helpers in GLSL (see below) |
 | `countLeadingZeros(x)`, `countTrailingZeros(x)` | 32 for zero; the `_clz` / `_ctz` helpers in GLSL |
 | `firstLeadingBit(x)`, `firstTrailingBit(x)` | the result keeps `x`'s type (all ones for "none": `0xffffffff` on a `u32`, `-1` on an `i32`); the `_msb` / `_lsb` helpers in GLSL |
@@ -3578,8 +3578,8 @@ that is its only spelling: `let seed: u32 = 7` is what a module-level `let` mean
 reader, a value this run of the program owns, and in a shader the run is the invocation.
 Workgroup memory has no TypeScript counterpart, so it is always written out, as a wrapper type on
 the annotation the way a resource is a `declare const` with `uniform<T>` or `storage<T>`:
-`let tile: workgroup<array<f32, 64>>`. Its outer array length may instead be an `override<u32>`
-name so one pipeline value specializes both the workgroup size and scratch capacity (§15). No
+`let tile: workgroup<array<f32, 64>>`. A constant may name its length, as in every written `array<T, N>` (§63). Its
+outer array length may instead be an `override<u32>` name so one pipeline value specializes both the workgroup size and scratch capacity (§15). No
 `declare`: `declare` stays the mark of a value the host
 provides, and a module variable is the module's own.
 
@@ -3622,8 +3622,9 @@ export function k(
 - `workgroup<T>` emits `var<workgroup> tile: array<f32, 64>;`. It takes no initializer (WGSL
   forbids one) and is zero at the start of each workgroup. Only a compute entry, and the helpers
   it calls, may read or write it; a vertex or fragment entry that names it is refused (TS8033).
-  A symbolic array count is allowed only for the outer count of an array stored in workgroup
-  memory, and it must be an integer override whose name is declared in the module.
+  A constant may name any count of the array, and the WGSL holds its number (§63). An override may
+  name only the outer count of an array stored in workgroup memory, and it must be an integer override
+  whose name is declared in the module.
 - `T` is a scalar, a vector, a matrix, a sized array or a struct of those, and in
   `workgroup<T>` an `atomic<u32>` or `atomic<i32>` (WGSL allows atomics in workgroup memory; §23's
   builtins take a workgroup location too). A texture, a sampler, a runtime-sized array, or an
@@ -6349,7 +6350,7 @@ correctly rounded operations, the same room WGSL leaves `fma`; `mod` is spelled
 `target` row is the case where the two can part on an input WGSL settles. The four packs are
 there for the same tie, reached two ways: `pack2x16unorm` and `pack2x16snorm` are native GLSL
 builtins defined with `round()`, whose exact half goes in an implementation-chosen direction,
-while `pack4x8unorm` and `pack4x8snorm` have no GLSL form at all and are hand-inlined as
+while `pack4x8unorm` and `pack4x8snorm` have no GLSL form at all, and a helper function computes
 `floor(0.5 + x)` — the rule WGSL itself states — against a driver measured to round that same
 half to even. `quantizeToF16` is a `packHalf2x16` round trip on GLSL and parts on a binary16
 half, on a magnitude past the largest finite binary16 and on one below the smallest normal.
@@ -6908,16 +6909,18 @@ beside them:
 
 | Written | WGSL | GLSL ES 3.00 |
 | --- | --- | --- |
-| `pack4x8unorm(v)`, `pack4x8snorm(v)` | the builtin | hand-inlined (ES 3.10 has the builtin, ES 3.00 does not) |
-| `unpack4x8unorm(u)`, `unpack4x8snorm(u)` | the builtin | hand-inlined |
+| `pack4x8unorm(v)`, `pack4x8snorm(v)` | the builtin | a helper function (ES 3.10 has the builtin, ES 3.00 does not) |
+| `unpack4x8unorm(u)`, `unpack4x8snorm(u)` | the builtin | a helper function |
 | `pack2x16float/unorm/snorm(v)` | the builtin | `packHalf2x16` / `packUnorm2x16` / `packSnorm2x16` |
 | `unpack2x16float/unorm/snorm(u)` | the builtin | `unpackHalf2x16` / `unpackUnorm2x16` / `unpackSnorm2x16` |
 | `bitcast<u32>(x)`, `bitcast<f32>(x)` | `bitcast<T>(x)` | `floatBitsToUint` / `uintBitsToFloat` |
 | `bitcast<vec2u/vec3u/vec4u>(v)`, `bitcast<vec2/vec3/vec4>(v)` | `bitcast<vecN<T>>(v)` | `floatBitsToUint` / `uintBitsToFloat` on the vector |
-| `quantizeToF16(x)` | the builtin | `unpackHalf2x16(packHalf2x16(...))`, two components at a time |
+| `quantizeToF16(x)` | the builtin | `unpackHalf2x16(packHalf2x16(...))`, one round trip for each component, in a helper function for a vector |
 
 A pack takes exactly the vector its name says and yields a `u32`; an unpack takes a `u32` and
-yields the vector. There is one overload each, and a wrong shape says so:
+yields the vector. A helper function takes the value, so the argument runs one time. The
+initializer of a module constant or variable calls no helper in GLSL, which allows none there.
+There is one overload each, and a wrong shape says so:
 `pack4x8unorm takes a vec4; got vec2. WGSL gives it one overload, and GLSL ES 3.00
 the same.` The bit pattern of an unpack may be written as
 a bare number — `unpack2x16unorm(65536)` — because an integer literal is retargeted in every
@@ -6962,7 +6965,7 @@ divergences rather than one: at an exact half the GLSL round trip rounds to near
 WGSL driver moved; above the largest finite binary16 WGSL gives an infinity and the GLSL round
 trip a NaN; below the smallest normal one the driver flushed to zero and the GLSL round trip
 kept the subnormal. Both 4×8 packs are `target` rows too — writing WGSL's own `floor(0.5 + x)`
-into the GLSL inline does not make the two agree, because the WGSL driver rounded the same tie
+into the GLSL helper does not make the two agree, because the WGSL driver rounded the same tie
 to even.
 
 ### The constructors
@@ -7332,8 +7335,8 @@ matching overload for 'operator + (u32, i32)'".
 
 ### Not supported yet on the WebGL2 tier, and not an extension
 
-The GLSL backend has no lowering for the eight packed-byte builtins yet (Rule 10.3). It inlines
-`pack4x8unorm` by hand (§44), and these eight have no such lowering. So a module that uses one
+The GLSL backend has no lowering for the eight packed-byte builtins yet (Rule 10.3). It writes
+a helper for `pack4x8unorm` (§44), and these eight have no such lowering. So a module that uses one
 derives the `packed4x8Dot` capability and fails closed on that target. The WGSL half still emits,
 and the GLSL half is absent with the capability named, the same shape the storage-texture rows
 use. `examples/gallery/packed-bytes/packed-bytes.shade.ts` is registered `renderable: false` until the lowering
@@ -9063,15 +9066,60 @@ Each place takes these lengths:
 | Length                                                    | Local or `return` | Class field with no written type | `N` of a written `array<T, N>` |
 | --- | --- | --- | --- |
 | an integer literal, `4` | yes | yes | yes |
-| a constant, `A` or `const U: u32 = 12` | yes | yes | no |
-| a constant of a namespace, `LIMITS.a` | yes | yes | no |
-| arithmetic or bit operators over those, `U / 5` as a `u32` | yes | yes | no |
+| a constant, `A` or `const U: u32 = 12` | yes | yes | yes |
+| a constant of a namespace, `LIMITS.a` | yes | yes | yes |
+| arithmetic or bit operators over those, `U / 5` as a `u32` | yes | yes | with a name: `const N = U / 5` |
+| a member of an enum, `Lanes.four` | yes | yes | yes |
 | any other constant expression, `Math.max(A, B)` or `u32(4)` | yes | no: write the type | no |
 
 The class field column holds for `new Array(N).fill(v)` and `new Float32Array(N)`; a field takes no
 `Array.from` yet. It reads a constant whose own value is one of the first four rows. Each step of a
 field's length is a whole number that its type holds without wrapping, so `A / 8 * 2` needs a written
 type there. A length that is 0 or fractional is refused in each place.
+
+**A constant names the length where the type is written (change 0215).** `array<T, N>` takes the value of the
+constant `N` in every place that takes a written type: a binding, a workgroup variable, a parameter, a result, a
+local, a field and an alias.
+
+```ts
+"use typeshade";
+const A = 4;
+const B = 3;
+const SIZE = A * B + 1;
+declare const weights: uniform<array<vec4f, SIZE>>;
+
+function clear(xs: array<f32, SIZE>): void {
+  for (let i = 0; i < xs.length; i++) xs[i] = 0.;
+}
+
+export function f(): f32 {
+  const xs = new Array(SIZE).fill(1.);
+  clear(xs);
+  return xs[0] + weights[2].x;
+}
+```
+
+Each `SIZE` is 13, and the emitted WGSL and GLSL hold that number. The constant may be imported, also from a plain
+TypeScript file (§68). A `type` that is a number, `type Four = 4`, is a length too. An expression in the type,
+`array<f32, A * B>`, does not parse as TypeScript: give the value a name. A function that only reads its
+array needs no written type: `function sum(xs) { … }` is made once for each length.
+
+`typeof N` is a length where TypeScript gives the constant a literal type (`const N = 4`). The type of `SIZE` is `number`, which holds
+every number, so `typeof SIZE` is refused.
+
+A length is refused with the step that is no proof of one value:
+
+| Written | The reason in `TS8002` |
+| --- | --- |
+| `let n = 4`, or a parameter | it can have more than one value |
+| `const N = 5 / 2` | `5 / 2 is 2.5, and each step of a length is a whole number` |
+| `const N = U - 13` with `const U: u32 = 12` | `12 - 13 is -1, which u32 does not hold` |
+| `const N = A - 4` | `it is 0, and an array with no elements is not supported yet` |
+| `const N = Math.max(A, B)` | `"Math.max(A, B)" is not supported yet in the length of a written array type` |
+| a constant and a type of one name | it has two meanings |
+| an override outside the outer size of a workgroup array | the host can change it (§24) |
+
+In the editor the name is a use of the constant: hover, go-to-definition, find references and rename read it.
 
 | Written                        | Its value       | What it holds                                                 |
 | ------------------------------ | --------------- | ------------------------------------------------------------- |
