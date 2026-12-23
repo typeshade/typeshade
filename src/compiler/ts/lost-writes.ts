@@ -1,10 +1,7 @@
-import { stringToToken } from 'typescript/ast/scanner';
 import type { Declaration, Node, SourceFile } from 'typescript/ast';
-import { SyntaxKind } from 'typescript/ast';
 import { isIdentifier, isVariableStatement } from 'typescript/ast/is';
-import type { BindingDecl, FuncDecl, ModuleVarDecl, StructDecl } from '../../core/ir/nodes.js';
+import type { FuncDecl, ModuleVarDecl } from '../../core/ir/nodes.js';
 import type { SourceSpan } from '../../core/ir/span.js';
-import { checkHostShareable } from './bindings/host-shareable.js';
 import { emittedMemberName } from './class-names/member-names.js';
 import { staticFieldDeclarations } from './class-names/static-fields.js';
 import { TS_CODES } from './codes.js';
@@ -12,6 +9,7 @@ import { diagnosticAtSpan } from './diagnostic.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { moduleVarSourceName } from './module-var-names.js';
 import { authorNameOf, innermostAt } from './lost-writes/author-name.js';
+import { hostDeclaration, type Structs } from './lost-writes/host-declaration.js';
 import { declarationKey, referencesOfUnlowered } from './lost-writes/unlowered.js';
 import {
   callObservesWrite,
@@ -25,8 +23,7 @@ import {
   type Write,
 } from './lost-writes/uses.js';
 import { staticConstName } from './static-const-name.js';
-import { authorTypeText, programFileOf } from './written-context.js';
-import type { ShaderType } from '../../core/ir/types.js';
+import { programFileOf } from './written-context.js';
 
 export const lostWriteMessage = (
   written: string,
@@ -42,67 +39,6 @@ export const lostWriteMessage = (
   (binding === undefined
     ? 'declare it as a uniform or storage binding and give it at the call.'
     : `declare const ${binding}, and give it at the call.`);
-
-type Structs = ReadonlyMap<string, StructDecl>;
-
-const isLane = (t: ShaderType): boolean =>
-  (t.kind === 'scalar' && ['f32', 'i32', 'u32'].includes(t.scalar)) ||
-  (t.kind === 'vec' && ['f32', 'i32', 'u32'].includes(t.elem));
-
-const isStorageElement = (t: ShaderType, structs: Structs): boolean =>
-  isLane(t) ||
-  (t.kind === 'struct' &&
-    structs
-      .get(t.name)
-      ?.fields.every(
-        (f) =>
-          isLane(f.type) &&
-          (f.type.kind === 'scalar' || (f.type.kind === 'vec' && f.type.elem === 'f32')),
-      ) === true);
-
-const isArrayFree = (t: ShaderType, structs: Structs): boolean =>
-  t.kind !== 'array' &&
-  (t.kind !== 'struct' ||
-    structs.get(t.name)?.fields.every((f) => isArrayFree(f.type, structs)) === true);
-
-function hostDeclaration(
-  written: string,
-  type: ShaderType,
-  structs: Structs,
-  sourceFile: SourceFile,
-  node: Node,
-): string | undefined {
-  const name = written.slice(written.lastIndexOf('.') + 1).replace(/^#/, '');
-  const author = authorTypeText(type);
-  const spelled = author.replace(/^bool$/, 'u32').replace(/^vec([234])b$/, 'vec$1u');
-  if (/[|{]|=>/.test(spelled) || isReservedWord(name)) return undefined;
-  if (type.kind === 'array') {
-    const taken = type.sizeOverride === undefined && isStorageElement(type.elem, structs);
-    return taken ? `${name}: storage<${spelled}>` : undefined;
-  }
-  if (!isArrayFree(type, structs)) return undefined;
-  const refused: TsCompilerDiagnostic[] = [];
-  if (spelled === author)
-    checkHostShareable(
-      { name, type, space: 'uniform' } as BindingDecl,
-      structs,
-      sourceFile,
-      node,
-      refused,
-    );
-  return refused.length === 0 ? `${name}: uniform<${spelled}>` : undefined;
-}
-
-function isReservedWord(name: string): boolean {
-  const kind = stringToToken(name);
-  return (
-    name === 'eval' ||
-    name === 'arguments' ||
-    (kind !== undefined &&
-      kind >= SyntaxKind.FirstReservedWord &&
-      kind <= SyntaxKind.LastFutureReservedWord)
-  );
-}
 
 const isOwn = (node: Node | undefined): boolean => node === undefined || programFileOf(node) === 0;
 
