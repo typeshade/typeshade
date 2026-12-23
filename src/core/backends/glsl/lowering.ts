@@ -10,6 +10,7 @@ import { renamePredeclaredFunctions } from '../../passes/rename-predeclared.js';
 import { spellModule } from '../../passes/spell-names.js';
 import { inheritSpellings, spellingsOf } from '../../spelling-plan.js';
 import { hoistDiscardingCtorArgs } from '../glsl-legalize.js';
+import { hostOperandsOnce } from '../glsl-host-rem.js';
 import { lowerSwitchContinues } from '../glsl-switch-continue.js';
 import { lowerUniformBlockValues } from '../glsl-block-values.js';
 import { lowerBareUniforms } from '../glsl-bare-uniforms.js';
@@ -71,7 +72,7 @@ export function lowerForGlsl(
   );
   // eslint-disable-next-line @typescript-eslint/no-deprecated -- preserve the deprecated option's existing loose-uniform contract.
   const blocks = opts?.emulateCompute ? plugged : lowerBareUniforms(plugged, plan.glsl);
-  const legalized = hoistDiscardingCtorArgs(lowerUniformBlockValues(blocks));
+  const legalized = hostOperandsOnce(hoistDiscardingCtorArgs(lowerUniformBlockValues(blocks)));
   const written = moveLocalPlaces(
     lowerSwitchContinues(smoothstepEqualEdges(selectAsMix(legalized))),
   );

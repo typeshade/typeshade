@@ -82,6 +82,9 @@
 
 import type { ModuleDecl, FuncDecl, Expr, Stmt } from '../ir/index.js';
 import { collectFnRefs } from '../ir/collect-refs.js';
+import { hostNames } from '../ir/host-functions.js';
+import { hostWrites, type FnWrites } from '../passes/effects.js';
+import { holdsHostStructArg, isHostRead } from './glsl-legalize-host.js';
 import { freshTemp, namesVisibleIn, tempCounter } from '../passes/fresh-names.js';
 import { bodyHasRaw, collectLocals } from '../passes/opt/expr-utils.js';
 
@@ -120,13 +123,15 @@ export function transitivelyDiscardingFns(m: ModuleDecl): ReadonlySet<string> {
   const callsOf = new Map(m.funcs.map((f) => [f.name, collectFnRefs(f).calls]));
   const discarding = new Set<string>();
   for (const f of m.funcs) if (bodyHasDiscard(f.body)) discarding.add(f.name);
+  const hosts = hostNames(m);
+  for (const name of hosts) discarding.add(name);
   let grew = true;
   while (grew) {
     grew = false;
     for (const f of m.funcs) {
       if (discarding.has(f.name)) continue;
       for (const callee of callsOf.get(f.name) ?? []) {
-        if (!byName.has(callee) || !discarding.has(callee)) continue;
+        if (!(byName.has(callee) || hosts.has(callee)) || !discarding.has(callee)) continue;
         discarding.add(f.name);
         grew = true;
         break;
@@ -219,7 +224,10 @@ function mapStmtValue(s: Stmt, f: (e: Expr) => Expr): Stmt {
       // before the `if` would evaluate it unconditionally, so those are left inline.
       return s.arms.length === 0
         ? s
-        : { ...s, arms: s.arms.map((a, i) => (i === 0 ? { ...a, cond: f(a.cond) } : a)) };
+        : {
+            ...s,
+            arms: s.arms.map((a, i) => (i === 0 ? { ...a, cond: f(a.cond) } : a)),
+          };
     case 'switch':
       // The scrutinee is evaluated whenever the `switch` executes.
       return { ...s, scrut: f(s.scrut) };
@@ -238,6 +246,7 @@ function hoistFn(
   f: FuncDecl,
   discarding: ReadonlySet<string>,
   visibleIn: (f: FuncDecl) => Set<string>,
+  writes: FnWrites | undefined,
 ): FuncDecl {
   if (bodyHasRaw(f.body)) return f;
   const refs = collectFnRefs(f);
@@ -256,44 +265,53 @@ function hoistFn(
   // only ever descends into unconditional children, so every node it reaches is evaluated
   // exactly once whenever its statement runs — which is what makes a temp spliced before the
   // statement evaluation-order-identical. The GUARDED halves below are where it stops.
-  const rewrite = (e: Expr, pending: Stmt[]): Expr => {
+  const rewrite = (e: Expr, pending: Stmt[], inOrder: boolean): Expr => {
+    const bind = (value: Expr): Expr => {
+      const name = freshTemp('_dh', next);
+      pending.push({ s: 'let', name, expr: value });
+      return { op: 'varref', type: value.type, name };
+    };
+    const go = (x: Expr): Expr => rewrite(x, pending, inOrder);
     const r = ((): Expr => {
       switch (e.op) {
         case 'binop':
         case 'compare':
-          return { ...e, a: rewrite(e.a, pending), b: rewrite(e.b, pending) };
+          return { ...e, a: go(e.a), b: go(e.b) };
         case 'unop':
-          return { ...e, a: rewrite(e.a, pending) };
+          return { ...e, a: go(e.a) };
         case 'call':
-          return { ...e, args: e.args.map((a) => rewrite(a, pending)) };
+          return { ...e, args: e.args.map(go) };
         case 'construct':
-          return { ...e, args: e.args.map((a) => rewrite(a, pending)) };
+          return { ...e, args: e.args.map(go) };
         case 'member':
-          return { ...e, base: rewrite(e.base, pending) };
+          return { ...e, base: go(e.base) };
         case 'index':
-          return { ...e, base: rewrite(e.base, pending), idx: rewrite(e.idx, pending) };
+          return { ...e, base: go(e.base), idx: go(e.idx) };
         case 'logical':
           // `&&`/`||` are HALF unconditional: the LHS is evaluated whenever the node is, the
           // RHS only when the LHS did not short-circuit. Descend the LHS, leave the RHS whole.
-          return { ...e, a: rewrite(e.a, pending), b: e.b };
+          return { ...e, a: go(e.a), b: e.b };
         case 'select':
           // Same split, spelled as a GLSL ternary: the condition is evaluated whenever the
           // node is, each arm only when chosen. Descend the cond, leave both arms whole.
-          return { ...e, cond: rewrite(e.cond, pending), ifTrue: e.ifTrue, ifFalse: e.ifFalse };
+          return {
+            ...e,
+            cond: go(e.cond),
+            ifTrue: e.ifTrue,
+            ifFalse: e.ifFalse,
+          };
         default:
           return e; // leaf, or a matchExpr (never present post-`lowerModule`) left whole
       }
     })();
-    if (r.op !== 'construct' || r.type.kind !== 'struct') return r;
-    return {
-      ...r,
-      args: r.args.map((a) => {
-        if (!callsDiscarding(a, discarding)) return a;
-        const name = freshTemp('_dh', next);
-        pending.push({ s: 'let', name, expr: a });
-        return { op: 'varref', type: a.type, name };
-      }),
-    };
+    const out =
+      r.op !== 'construct' || r.type.kind !== 'struct'
+        ? r
+        : {
+            ...r,
+            args: r.args.map((a) => (callsDiscarding(a, discarding) ? bind(a) : a)),
+          };
+    return inOrder && writes !== undefined && isHostRead(out, writes) ? bind(out) : out;
   };
 
   // Each block is its own splice context: a statement inside a branch is unconditional
@@ -303,7 +321,12 @@ function hoistFn(
     for (const s of body) {
       const rec = recurseBlocks(s);
       const pending: Stmt[] = [];
-      const stmt = mapStmtValue(rec, (e) => rewrite(e, pending));
+      const inOrder = writes !== undefined && holdsHostStructArg(rec, writes);
+      const at = (e: Expr): Expr => rewrite(e, pending, inOrder);
+      const stmt =
+        rec.s === 'call' && rec.expr.op === 'call'
+          ? { ...rec, expr: { ...rec.expr, args: rec.expr.args.map(at) } }
+          : mapStmtValue(rec, at);
       out.push(...pending, stmt);
     }
     return out;
@@ -319,7 +342,10 @@ function hoistFn(
       case 'if':
         return {
           ...s,
-          arms: s.arms.map((a) => ({ cond: a.cond, body: processBody(a.body) })),
+          arms: s.arms.map((a) => ({
+            cond: a.cond,
+            body: processBody(a.body),
+          })),
           elseBody: s.elseBody ? processBody(s.elseBody) : undefined,
         };
       case 'for':
@@ -327,7 +353,10 @@ function hoistFn(
       case 'switch':
         return {
           ...s,
-          cases: s.cases.map((c) => ({ values: c.values, body: processBody(c.body) })),
+          cases: s.cases.map((c) => ({
+            values: c.values,
+            body: processBody(c.body),
+          })),
           defaultBody: s.defaultBody ? processBody(s.defaultBody) : undefined,
         };
       default:
@@ -346,5 +375,9 @@ export function hoistDiscardingCtorArgs(m: ModuleDecl): ModuleDecl {
   const discarding = transitivelyDiscardingFns(m);
   if (discarding.size === 0) return m;
   const visibleIn = (f: FuncDecl): Set<string> => namesVisibleIn(m, f);
-  return { ...m, funcs: m.funcs.map((f) => hoistFn(f, discarding, visibleIn)) };
+  const writes = hostWrites(m);
+  return {
+    ...m,
+    funcs: m.funcs.map((f) => hoistFn(f, discarding, visibleIn, writes)),
+  };
 }
