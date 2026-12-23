@@ -572,6 +572,24 @@ describe('a function handed to an array method by its name (#2814)', () => {
     );
   });
 
+  it('refuses the array of a function where a getter that writes would not run', () => {
+    const file =
+      'class G { n: f32 = 0.; get next(): bool { this.n += 1.; return true; } } ' +
+      'function keep(q: array<Cell, 2>, b: bool): array<Cell, 2> { if (b) { return q; } return q; } ' +
+      'function ask(q: array<Cell, 2>, g: G): array<Cell, 2> { if (g.next) { return q; } return q; }';
+    for (const given of ['keep(q, g.next)', 'ask(q, g)'])
+      bothRefuse(
+        called(file, `${CELLS} const g = new G(); ${given}.forEach(set); return q[0].v + g.n;`),
+        'TS8099',
+        forLoop(
+          'set',
+          'c',
+          `"${given}" may be an array that already has a name`,
+          `${given}.forEach`,
+        ),
+      );
+  });
+
   it('refuses the array of a function where another argument has an effect', () => {
     bothRefuse(
       called(

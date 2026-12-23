@@ -50,6 +50,7 @@ import {
   writesAnObject,
 } from './object-reference/places.js';
 import { hasEffect } from './lower/hoist-order.js';
+import { readRunsAWrite } from './object-reference.js';
 import { nodeRunTable } from './source-file/run-state.js';
 
 export function isNewObject(e: Expression, sourceFile: SourceFile, lowered?: ShaderType): boolean {
@@ -264,11 +265,20 @@ export function returnsItsParameter(callee: FunctionDeclaration): number | undef
   return ok ? at : undefined;
 }
 
+function mayHaveEffect(n: Node): boolean {
+  const getterWrites = (x: Node): boolean =>
+    (isPropertyAccessExpression(x) && readRunsAWrite(x, x.getSourceFile())) ||
+    x.forEachChild((c) => getterWrites(c) || undefined) === true;
+  return hasEffect(n) || getterWrites(n);
+}
+
 function onlyGivesBack(call: CallExpression): Expression | undefined {
   const callee = fileFunction(call);
   const at = callee === undefined ? undefined : returnsItsParameter(callee);
-  if (at === undefined || callee?.body?.statements.length !== 1) return undefined;
-  return call.arguments.some((a, i) => i !== at && hasEffect(a)) ? undefined : call.arguments[at];
+  if (at === undefined || mayHaveEffect(callee!.body!)) return undefined;
+  return call.arguments.some((a, i) => i !== at && mayHaveEffect(a))
+    ? undefined
+    : call.arguments[at];
 }
 
 export function givenObject(e: Expression): Expression {

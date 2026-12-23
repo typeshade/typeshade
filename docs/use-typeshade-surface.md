@@ -12542,7 +12542,8 @@ place, the call is `TS8099`, not supported yet (change 0142, stage 2). The array
 function's array with no size, or one that a call gives back and that may have a name already
 (`b.me().cells.forEach(set)`). A new array, `make().forEach(set)`, is accepted, also in the condition
 of a loop, where each turn gets a new array. So is `same(q).forEach(set)`, where `same` is a function
-of the file that only returns its parameter, and no other argument has an effect. A `reduce` whose
+of the file whose every `return` names one parameter, and neither its body nor another argument has
+an effect. A `reduce` whose
 function writes the object it starts from is refused in the same way, unless that object is new and the function
 returns it. The sentence says to write a `for` loop that calls the function. An arrow function
 written there takes values, so a write to its parameter is `TS8018`.
@@ -12805,9 +12806,8 @@ turn has a new value. Refused as `TS8073`, with the edit:
   object that already has a name. Passing it on from an expression is not supported yet
   (change 0142, stage 2): name it first, const r = pick(a, a), and pass r.` A `const` of a call
   of a function whose every `return` names one parameter is the same place (rule 1), so
-  `const r = id(a)` and `nudge(r)` is accepted. `nudge(id(a))` is accepted too where `id` is a
-  function of the file that does nothing but return its parameter, and no other argument has an
-  effect: the call passes `a`.
+  `const r = id(a)` and `nudge(r)` is accepted. `nudge(id(a))` is accepted too where neither
+  the body of `id` nor another argument has an effect: the call passes `a`.
 
 **What each target writes.** The IR marks the parameter as one the callee writes through,
 which is what a method that changes its object already is, and each target spells it its own
@@ -12873,7 +12873,9 @@ second name of such a parameter, `const k = c.inner; k.w = 1.`, is refused in th
 One case takes the caller's object already: a parameter that such a function, but not a setter,
 writes only by handing it on. `go(q: array<Cell, 2>): void { q.forEach(set); }` in a class writes the
 caller's array, also where the callback is a parameter of function type, and so does a function of any
-kind but a setter that hands `q` to `go`, or to a function of the file that only hands it on. A
+kind but a setter that hands `q` to `go`, or to a function of the file that only hands it on. The
+function at the end of the chain takes an element from an array method, as `set` does here. Where it
+writes the array itself, `p[0].v = 1.`, the call in the method is `TS8073`. A
 method read as a value does the same: `const g = k.go; g(q)`, and `run(q, S.go)` where `run` calls
 the function it is handed. A write of its own beside it, `q[0].v = 1.`, makes each of the
 two `TS8018`. A call that hands one array to `go` under two names, `go(q, q)`, is `TS8074`, as for a

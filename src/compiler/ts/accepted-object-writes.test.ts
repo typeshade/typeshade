@@ -222,6 +222,11 @@ const objects: readonly Case[] = [
   ['the object a function gives back as it is, handed on', '', 's = q[0].v + go(same(q)) * 10.;'],
   ['that object, handed on through two calls', '', 's = go(same(same(q)));'],
   [
+    'the object that each return of a function names',
+    'function sm(q: array<Cell, 2>, b: bool): array<Cell, 2> { if (b) { return q; } return q; }',
+    's = go(sm(q, q[0].v > 1.)) * 10. + go(same(sm(q, false)));',
+  ],
+  [
     'that object, handed to a function that writes it itself',
     'function put(q: array<Cell, 2>): f32 { q[0].v += 1.; return q[0].v; }',
     's = q[0].v + put(same(q)) * 10.;',
