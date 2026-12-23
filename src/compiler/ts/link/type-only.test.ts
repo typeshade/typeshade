@@ -203,6 +203,21 @@ export function cs(i: builtin<"global_invocation_id">): void {}
     }
   });
 
+  it('reads the first `export *` that has the name, as TypeScript does', () => {
+    const through = (first: string, second: string): BothHalvesOptions => ({
+      fileName: MAIN,
+      compile: {
+        readDocument: (name) =>
+          name === '/p/mid.shade.ts'
+            ? `${USE}export * from "${first}";\nexport * from "${second}";\n`
+            : FILES[name],
+      },
+    });
+    const read = `${USE}import { N } from "./mid.shade.ts";\n${fn('return x * N;')}`;
+    bothRefuse(read, 'TS8022', byExport('N'), through('./types.shade.ts', './lib.shade.ts'));
+    bothTake(read, through('./lib.shade.ts', './types.shade.ts'));
+  });
+
   it('takes a value that two names lead through one barrel, or through two files', () => {
     const barrel: Readonly<Record<string, string>> = {
       '/p/base.shade.ts': `${USE}export const G: f32 = 2.;\n`,

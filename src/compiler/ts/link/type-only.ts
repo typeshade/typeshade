@@ -57,6 +57,8 @@ export function typeOnlyImports(symbols: LinkSymbols): (symbol: Symbol) => boole
     seen.add(at);
     const own = symbols.exportNamed(module, name);
     if (own !== undefined) return importsTypeOnly(own, seen);
+    const first = symbols.exportsOf(module).find((e) => e.name === name);
+    if (first !== undefined && importsTypeOnly(first, new Set(seen))) return true;
     let typeOnly: boolean | undefined;
     const sf = symbols.declarationsOf(module).find(isSourceFile);
     for (const st of sf?.statements ?? []) {
