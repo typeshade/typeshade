@@ -25,6 +25,7 @@ export interface NamingInputs {
   readonly units: readonly Unit[];
   readonly kept: KeptUnits;
   readonly written: ReadonlySet<string>;
+  readonly underMembers: ReadonlySet<string>;
   readonly diagnostics: TsCompilerDiagnostic[];
 }
 
@@ -158,7 +159,7 @@ export function assignNames(inputs: NamingInputs): { book: NameBook; dropped: Se
           const k = nameKey(f, id.text);
           if (book.emitted.has(k)) continue;
           const clash = book.isTaken(id.text);
-          const hides = called.has(id.text);
+          const hides = called.has(id.text) || inputs.underMembers.has(k);
           if (!clash && !hides) {
             book.emitted.set(k, id.text);
             reserve(id.text);
