@@ -58,6 +58,39 @@ export function isNewObject(e: Expression, sourceFile: SourceFile, lowered?: Sha
   );
 }
 
+export function callGivesNewObject(
+  e: Expression,
+  sourceFile: SourceFile,
+  lowered: ShaderType,
+): boolean {
+  if (isNewObject(e, sourceFile, lowered)) return true;
+  const x = bare(e);
+  if (isPropertyAccessExpression(x)) {
+    const getters = membersNamed(x.name.text, sourceFile);
+    return (
+      getters.length > 0 &&
+      getters.every((m) => isGetAccessorDeclaration(m) && makesNewObject(m, sourceFile))
+    );
+  }
+  if (!isCallExpression(x)) return false;
+  const local = new Reader(sourceFile).localFunction(x);
+  if (local !== undefined) return makesNewObject(local, sourceFile);
+  if (!isPropertyAccessExpression(x.expression)) return false;
+  const members = membersNamed(x.expression.name.text, sourceFile);
+  return (
+    members.length > 0 &&
+    members.every((m) => isMethodDeclaration(m) && makesNewObject(m, sourceFile))
+  );
+}
+
+function makesNewObject(fn: FunctionLikeDeclaration, sourceFile: SourceFile): boolean {
+  if (fn.body === undefined || isBlock(fn.body)) return returnsNew(fn, sourceFile);
+  return isAbsent(bare(fn.body)) || newObject(fn.body, new Reader(sourceFile));
+}
+
+export const isAbsent = (e: Expression): boolean =>
+  e.kind === SyntaxKind.NullKeyword || (isIdentifier(e) && e.text === 'undefined');
+
 export function isObjectType(t: ShaderType): boolean {
   const inner = optionalInner(t);
   if (inner !== undefined) return isObjectType(inner);
@@ -73,11 +106,7 @@ export function newObject(e: Expression, reader: Reader): boolean {
   if (isConditionalExpression(x)) {
     const arm = (a: Expression): boolean => {
       const v = bare(a);
-      return (
-        v.kind === SyntaxKind.NullKeyword ||
-        (isIdentifier(v) && v.text === 'undefined') ||
-        newObject(v, reader)
-      );
+      return isAbsent(v) || newObject(v, reader);
     };
     return arm(x.whenTrue) && arm(x.whenFalse);
   }
@@ -179,7 +208,7 @@ function returnsNew(fn: FunctionLikeDeclaration, sourceFile: SourceFile): boolea
     if (!isReturnStatement(n) || n.expression === undefined) return;
     returns++;
     const v = bare(n.expression);
-    every &&= newObject(v, reader) || (isIdentifier(v) && builtLocal(v, fn, reader));
+    every &&= isAbsent(v) || newObject(v, reader) || (isIdentifier(v) && builtLocal(v, fn, reader));
   });
   NEW.set(fn, every && returns > 0);
   return every && returns > 0;

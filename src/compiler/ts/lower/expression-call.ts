@@ -74,6 +74,7 @@ import { TS_CODES } from '../codes.js';
 import { unknownNameSentence } from '../unknown-names.js';
 import { checkMathArgs } from './math-args.js';
 import { crossedClampBounds } from '../loop-bound/const-proofs.js';
+import { lowerSlice, takesSlice } from './expression-call/array-slice.js';
 import { crossedClampAsMinMax } from './expression-call/crossed-clamp.js';
 import { stageCallRefusalAt } from '../stage-call.js';
 import { unknownNameAlreadyReported } from '../refused-names.js';
@@ -289,28 +290,8 @@ export function lowerCall(
       if (viaClass !== 'not-a-class-call') return viaClass;
       if (refusesReadonlyMutatorCall(node, callee, sourceFile, scope, diagnostics))
         return undefined;
-      if (
-        callee.name.text === 'slice' &&
-        node.arguments.length === 0 &&
-        seen.recv?.type.kind === 'array' &&
-        seen.recv.type.size !== undefined
-      ) {
-        const elem = seen.recv.type.elem;
-        if (elem.kind === 'struct' || elem.kind === 'array') {
-          pushDiag(
-            diagnostics,
-            sourceFile,
-            node,
-            `"${callee.expression.getText(sourceFile)}.slice()" gives a new array of the same ` +
-              `objects, each one shared with "${callee.expression.getText(sourceFile)}". Sharing ` +
-              `the elements of two arrays is not supported yet (change 0142, stage 3). To copy ` +
-              `each element, build the new array in a loop.`,
-            TS_CODES.UNSUPPORTED,
-          );
-          return undefined;
-        }
-        return seen.recv;
-      }
+      if (callee.name.text === 'slice' && takesSlice(node, seen.recv))
+        return lowerSlice(node, callee, seen.recv, sourceFile, diagnostics);
       if (isArrayMethod(callee.name.text) && seen.recv !== undefined) {
         return lowerArrayMethod(node, callee, seen.recv, sourceFile, scope, diagnostics);
       }
