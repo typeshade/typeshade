@@ -35,12 +35,12 @@ const CASES: readonly (readonly [string, string, string, number])[] = [
   ['const K = extractBits(255, 0, 3);', 'K', 'const int K = -1;', -1],
   ['const K = insertBits(0, 1, 3, 1);', 'K', 'const int K = 8;', 8],
   ['const K = firstLeadingBit(u32(0));', 'K', 'const uint K = 4294967295u;', 4294967295],
-  ['const K = countOneBits(7) + 1;', 'K', 'const int K = 4;', 4],
+  ['const K = countOneBits(7) + 1;', 'K', 'const int K = (3 + 1);', 4],
   ['const K = countOneBits(countOneBits(7));', 'K', 'const int K = 2;', 2],
   ['const K = countOneBits(vec2i(7, 1));', 'K.x', 'const ivec2 K = ivec2(3, 1);', 3],
   ['const K = extractBits(vec2i(6, 255), 0, 3);', 'K.y', 'const ivec2 K = ivec2(-2, -1);', -1],
   ['const A: i32 = 7;\nconst K = countOneBits(A);', 'K', 'const int K = 3;', 3],
-  ['const K = f32(countOneBits(7));', 'K', 'const float K = 3.0;', 3],
+  ['const K = f32(countOneBits(7));', 'K', 'const float K = float(3);', 3],
   ['const K = countOneBits(7) % 2;', 'K', 'const int K = 1;', 1],
   ['const K = i32(-7) % 3;', 'K', 'const int K = -1;', -1],
   ['const K = extractBits(255, 0, 3) / -1;', 'K', 'const int K = 1;', 1],
@@ -76,119 +76,91 @@ let K: i32 = countOneBits(7);
 });
 
 const LIFTED: readonly (readonly [string, string, number])[] = [
-  ['vec2i(vec2(sqrt(49.0), 1.0))', 'K.x', 7],
-  ['vec2i(vec2(clamp(5.0, 1.0, 3.0), 1.0))', 'K.x', 3],
-  ['vec2i(vec2(fract(2.5) * 10.0, 1.0))', 'K.x', 5],
-  ['vec2i(vec2(radians(180.0), 1.0))', 'K.x', 3],
-  ['countOneBits(vec2i(round(vec2(6.6, 1.0))))', 'K.x', 3],
+  ['i32(round(2.6))', 'K', 3],
+  ['i32(sqrt(49.0))', 'K', 7],
+  ['i32(clamp(5.0, 1.0, 3.0))', 'K', 3],
+  ['i32(fract(2.5) * 10.0)', 'K', 5],
+  ['i32(radians(180.0))', 'K', 3],
+  ['countOneBits(i32(round(6.6)))', 'K', 3],
   ['vec2i(round(vec2(2.6, 3.6)))', 'K.y', 4],
   ['vec3i(cross(vec3(1.0, 0.0, 0.0), vec3(0.0, 1.0, 0.0)))', 'K.z', 1],
 ];
 
-describe('a vector constant over a float computation moves into the function', () => {
+describe('a constant over a float computation moves into the function', () => {
   it.each(LIFTED)('%s', (initializer, read, value) => {
     const result = take(`const K = ${initializer};`, read);
     expect(compileModule(result.module).fns['value']!()).toBe(value);
     const programs = [result.glsl!.fragment, buildGlCompute(result.module, 'cs').vertex];
     for (const program of programs) {
       expect(declarationOf(program, 'K')).toBe('');
-      expect(program).toMatch(HELPER_CALL);
+      expect(program).toMatch(/_k_K = /);
       const constants = program.split('\n').filter((line) => line.startsWith('const '));
       expect(constants.filter((line) => HELPER_CALL.test(line))).toEqual([]);
     }
   });
 });
 
-const HELD: readonly (readonly [string, number])[] = [
-  ['const K = i32(round(2.6));', 3],
-  ['const K = i32(sqrt(49.0));', 7],
-  ['const K = i32(clamp(5.0, 1.0, 3.0));', 3],
-  ['const K = i32(fract(2.5) * 10.0);', 5],
-  ['const K = i32(radians(180.0));', 3],
-  ['const K = countOneBits(i32(round(6.6)));', 3],
-  ['const A: f32 = 0.13;\nconst K = i32(A * 900.0);', 117],
-  ['const A: f32 = 0.2;\nconst B: f32 = 1.8;\nconst K = i32(A * B * 75.0);', 27],
-  ['const F: f32 = 1.0;\nconst K = i32(F % 0.1 * 75.0);', 7],
-  ['const F: f32 = 1.0;\nconst K = i32(ceil(F % 0.2));', 1],
-  ['const A: f32 = 0.4;\nconst B: f32 = 1.8;\nconst K = i32(A * B * 75.0);', 54],
-  ['const K = i32(0.13 * 900.0);', 117],
-];
-
-describe('a scalar constant over a float computation is one value (Rule 6.3, #2787)', () => {
-  it.each(HELD)('%s', (declaration, value) => {
-    const { module, glsl, wgsl } = take(declaration, 'K');
-    expect(compileModule(module).fns['value']!()).toBe(value);
-    expect(compileModule(module, { precision: 'f32' }).fns['value']!()).toBe(value);
-    expect(declarationOf(glsl!.fragment, 'K')).toBe(`const int K = ${value};`);
-    expect(wgsl).toContain(`const K: i32 = ${value};`);
-  });
-});
-
-describe('a component that depends on the float precision is computed on the device', () => {
+describe('a value that depends on the float precision is computed on the device', () => {
   it.each([
-    ['const A: f32 = 0.13;\nconst K = vec2i(vec2(A * 900.0, 1.0));', 116],
-    ['const A: f32 = 0.2;\nconst B: f32 = 1.8;\nconst K = vec2i(vec2(A * B * 75.0, 1.0));', 26],
-    ['const F: f32 = 1.0;\nconst K = vec2i(vec2(F % 0.1 * 75.0, 1.0));', 0],
-    ['const F: f32 = 1.0;\nconst K = vec2i(vec2(ceil(F % 0.2), 1.0));', 0],
-    ['const A: f32 = 0.4;\nconst B: f32 = 1.8;\nconst K = vec2i(vec2(A * B * 75.0, 1.0));', 53],
+    ['const A: f32 = 0.13;\nconst K = i32(A * 900.0);', 116],
+    ['const A: f32 = 0.2;\nconst B: f32 = 1.8;\nconst K = i32(A * B * 75.0);', 26],
+    ['const F: f32 = 1.0;\nconst K = i32(F % 0.1 * 75.0);', 0],
+    ['const F: f32 = 1.0;\nconst K = i32(ceil(F % 0.2));', 0],
+    ['const A: f32 = 0.4;\nconst B: f32 = 1.8;\nconst K = i32(A * B * 75.0);', 53],
   ])('%s is %d on Tint', (declaration, onDevice) => {
-    const { module, glsl } = take(declaration, 'K.x');
+    const { module, glsl } = take(declaration, 'K');
     expect(compileModule(module).fns['value']!()).not.toBe(onDevice);
     expect(declarationOf(glsl!.fragment, 'K')).toBe('');
-    expect(glsl!.fragment).toMatch(/ivec2 _k_K = _f2i\(/);
+    expect(glsl!.fragment).toMatch(/int _k_K = (?:int|_f2i)\(/);
+  });
+
+  it('arithmetic over written numbers keeps the exact value, as WGSL computes it', () => {
+    const { glsl } = take('const K = i32(0.13 * 900.0);', 'K');
+    expect(declarationOf(glsl!.fragment, 'K')).toBe('const int K = 117;');
   });
 });
 
 describe('a module variable never loses its initializer without a word', () => {
   const variable = `"use typeshade";
-const C = vec2i(round(vec2(2.6, 3.6)));
-let K: vec2i = C;
-export function h(): f32 { return f32(K.x); }
+const C = i32(round(2.6));
+let K: i32 = C;
+export function h(): f32 { return f32(K); }
 `;
 
   it('where no entry can assign it, the text keeps the initializer, which GLSL refuses', () => {
     const { glsl } = bothTake(variable).result;
-    expect(glsl!.library).toContain('const ivec2 C = _f2i(roundEven(vec2(2.6, 3.6)));');
-    expect(glsl!.library).toContain('ivec2 K = C;');
+    expect(glsl!.library).toContain('const int C = _f2i(roundEven(2.6));');
+    expect(glsl!.library).toContain('int K = C;');
   });
 
   it('where the entries are left out of the text too', () => {
     const { module } = bothTake(`${variable}
 @fragment export function fs(p: builtin<"position">): vec4 { return vec4(h()); }
 `).result;
-    expect(emitGlslFragment(module).source).toContain('ivec2 K = C;');
+    expect(emitGlslFragment(module).source).toContain('int K = C;');
   });
 
   it('a known value starts the variable in a library', () => {
-    for (const [known, held] of [
-      ['i32(2.6)', 0],
-      ['i32(round(2.6))', 1],
-    ] as const) {
-      const { glsl } = bothTake(`"use typeshade";
-const C = ${known};
+    const { glsl } = bothTake(`"use typeshade";
+const C = i32(2.6);
 let K: i32 = C % 2;
 export function h(): f32 { return f32(K); }
 `).result;
-      expect(declarationOf(glsl!.library!, 'K')).toBe(`int K = ${held};`);
-      expect(glsl!.library).not.toMatch(HELPER_CALL);
-    }
+    expect(declarationOf(glsl!.library!, 'K')).toBe('int K = 0;');
+    expect(glsl!.library).not.toMatch(HELPER_CALL);
   });
 });
 
 describe('the name of a moved constant is one that GLSL takes', () => {
   it.each([
-    ['const _foo = vec2i(round(vec2(2.6, 1.0)));', '_foo.x', '_k_foo'],
-    ['const _ = vec2i(round(vec2(2.6, 1.0)));', '_.x', '_k_value'],
-    ['const K_ = vec2i(round(vec2(2.6, 1.0)));\nconst _k_K = 1;', 'K_.x + _k_K', '_k_K_'],
-    [
-      'const K = vec2i(round(vec2(2.6, 1.0)));\nconst _k_K = 1;\nconst _k_K_ = 2;',
-      'K.x + _k_K + _k_K_',
-      '_k_K_1',
-    ],
+    ['const _foo = i32(round(2.6));', '_foo', '_k_foo'],
+    ['const _ = i32(round(2.6));', '_', '_k_value'],
+    ['const K_ = i32(round(2.6));\nconst _k_K = 1;', 'K_ + _k_K', '_k_K_'],
+    ['const K = i32(round(2.6));\nconst _k_K = 1;\nconst _k_K_ = 2;', 'K + _k_K + _k_K_', '_k_K_1'],
   ])('%s', (declaration, read, name) => {
     const result = take(declaration, read);
     for (const program of [result.glsl!.fragment, buildGlCompute(result.module, 'cs').vertex]) {
-      expect(program).toContain(`ivec2 ${name} = _f2i(`);
+      expect(program).toContain(`int ${name} = int(`);
       expect(program).not.toMatch(/\w__\w|\w__\b/);
     }
   });
@@ -208,8 +180,8 @@ describe('a constant that reads a moved constant moves with it', () => {
 
 describe('the neighbours keep their spelling', () => {
   it('WGSL keeps the call, which its const-expressions take', () => {
-    expect(take('const K = countOneBits(vec2i(7, 1));', 'K.x').wgsl).toContain(
-      'const K: vec2<i32> = countOneBits(vec2<i32>(7, 1));',
+    expect(take('const K = countOneBits(7);', 'K').wgsl).toContain(
+      'const K: i32 = countOneBits(7);',
     );
   });
 
@@ -221,15 +193,13 @@ describe('the neighbours keep their spelling', () => {
   });
 
   it('an operator that GLSL takes in a constant expression stays', () => {
-    const { glsl } = take('const K = vec2u(9, 9) / countOneBits(vec2u(7, 7));', 'K.x');
-    expect(declarationOf(glsl!.fragment, 'K')).toBe(
-      'const uvec2 K = (uvec2(9u, 9u) / uvec2(3u, 3u));',
-    );
+    const { glsl } = take('const K = u32(9) / countOneBits(u32(7));', 'K');
+    expect(declarationOf(glsl!.fragment, 'K')).toBe('const uint K = (9u / 3u);');
   });
 
   it('a constant over a builtin that GLSL has keeps the call', () => {
-    expect(declarationOf(take('const K = fract(vec2(1.5, 2.5));', 'K.x').glsl!.fragment, 'K')).toBe(
-      'const vec2 K = fract(vec2(1.5, 2.5));',
+    expect(declarationOf(take('const K = fract(1.5);', 'K').glsl!.fragment, 'K')).toBe(
+      'const float K = fract(1.5);',
     );
   });
 });

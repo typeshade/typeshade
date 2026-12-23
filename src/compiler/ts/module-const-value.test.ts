@@ -4,7 +4,7 @@ import { compile } from './compile.js';
 import { TS_CODES } from './codes.js';
 import { typeKey } from '../../core/ir/types.js';
 import type { ConstDecl } from '../../core/ir/nodes.js';
-import { bothHalves, bothRefuse } from '../../testing/both-halves.js';
+import { bothHalves, bothRefuse, bothTake } from '../../testing/both-halves.js';
 
 function editorAgrees(source: string): ReturnType<typeof compileTsSource> {
   const r = compileTsSource(source);
@@ -336,24 +336,21 @@ export function f(): f32 {
   return acc + K + HALF + UP.x
 }`;
 
-  it('carries the value of a scalar, and the call of a vector as its expression', () => {
+  it('carries the call as its expression, on every kind of constant', () => {
     const consts = constsOf(SRC);
     expect(consts.map((c) => c.name)).toEqual(['K', 'HALF', 'N', 'UP']);
-    expect(consts.map((c) => c.valueExpr !== undefined)).toEqual([false, false, false, true]);
-    expect(consts[3]!.valueExpr).toMatchObject({ op: 'call', fn: 'normalize' });
-    expect(consts[0]).toMatchObject({ wgslValue: Math.fround(Math.sin(1)), cpuValue: Math.sin(1) });
+    for (const c of consts) expect(c.valueExpr).toBeDefined();
+    expect(consts[0]!.valueExpr).toMatchObject({ op: 'call', fn: 'sin' });
   });
 
-  it('emits the one value of a scalar on both targets, and the call of a vector', () => {
+  it('emits the call on both targets, and the GPU computes it', () => {
     const r = compile(`"use typeshade";\n${SRC}`);
     expect(r.diagnostics).toEqual([]);
-    expect(r.wgsl).toContain('const K: f32 = 0.8414709568023682;');
-    expect(r.wgsl).toContain('const HALF: f32 = 1.420735478401184;');
-    expect(r.wgsl).toContain('const N: i32 = 8;');
+    expect(r.wgsl).toContain('const K: f32 = sin(1.0);');
+    expect(r.wgsl).toContain('const HALF: f32 = ((sin(1.0) * 0.5) + cos(0.0));');
+    expect(r.wgsl).toContain('const N: i32 = max(4, 8);');
     expect(r.wgsl).toContain('const UP: vec3<f32> = normalize(vec3<f32>(1.0, 1.0, 0.0));');
-    expect(r.glsl?.fragment ?? r.glsl?.vertex ?? '').toContain(
-      'const float K = 0.8414709568023682;',
-    );
+    expect(r.glsl?.fragment ?? r.glsl?.vertex ?? '').toContain('const float K = sin(1.0);');
   });
 
   it('knows the value, so an integer one bounds a loop and the oracle agrees', () => {
@@ -374,11 +371,23 @@ export function f(): f32 {
     );
   });
 
-  it('folds a transcendental to the value that the front end reads (#2787, Rule 6.3)', () => {
+  it('does not fold a transcendental into a JavaScript value', () => {
     const r = compile(
       '"use typeshade";\nconst K: f32 = sin(1.)\nexport function f(): f32 { return K }',
     );
-    expect(r.wgsl).toContain('const K: f32 = 0.8414709568023682;');
-    expect(r.wgsl).not.toContain('sin(1.0)');
+    expect(r.wgsl).not.toContain('0.8414709848078965');
+    expect(r.wgsl).toContain('sin(1.0)');
+  });
+});
+
+describe('an f32 conversion in a module constant that keeps its call (#2600, #2787)', () => {
+  it('keeps the arithmetic of the initializer for each target to compute', () => {
+    const { result } = bothTake(`"use typeshade";
+const K = i32(max(f32(16777216) + 1 - 16777216, 0.));
+const V = [f32(16777216) + 1 - 16777216, 1.];
+export function f(x: i32): f32 { switch (x) { case K: return V[0]!; default: return 7.; } }`);
+    expect(result.wgsl).toContain('const K: i32 = i32(max((16777217.0 - 16777216.0), 0.0));');
+    expect(result.wgsl).toContain('array<f32, 2>((16777217.0 - 16777216.0), 1.0)');
+    expect(result.wgsl).toContain('case 1:');
   });
 });

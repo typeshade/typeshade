@@ -5578,7 +5578,7 @@
   {
     "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
     "feature": "compiledWgsl",
-    "cause": "A constant `f32` folds rounded at each step, written constants fold to one value, and `BELLY_Y` is emitted as its value, not as the call of `sqrt` (#2599, #2787; Rule 6.3)"
+    "cause": "A constant `f32` folds rounded at each step, and written constants fold to one value (#2599)"
   },
   {
     "source": "example/gallery/class-builder/class-builder.shade.ts",

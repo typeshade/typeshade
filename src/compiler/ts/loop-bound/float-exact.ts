@@ -6,12 +6,9 @@ import { abstractLiteralOf } from '../abstract-const/literal-of.js';
 import type { LoweringScope } from '../context.js';
 import { foldNumericLit } from '../fold-numeric-lit.js';
 import { writtenValueOf } from '../typed-float-lit.js';
+import { BUILTINS } from '../../../core/cpu-runtime.js';
+import { isConstEvaluableMathFn } from '../math-alias.js';
 import { foldConstNumber } from './fold-const.js';
-
-const EXACT_CALLS: ReadonlySet<string> = new Set([
-  ...['i32', 'u32'],
-  ...['abs', 'ceil', 'floor', 'max', 'min', 'round', 'sign', 'trunc'],
-]);
 
 export interface OneNumber {
   readonly held: number;
@@ -61,8 +58,16 @@ function binopReading(e: Expr & { op: 'binop' }, scope: LoweringScope): Reading 
   if (!isF32(e.type)) return readingOf(e.type, over(a.held, b.held), written);
   const settled = settledBinop(e, a, b);
   if (settled !== undefined) return { ...literalReading(settled)!, written: written!, settled };
-  if (e.bop === '/' || e.bop === '%') return undefined;
-  return readingOf(e.type, scalarBin(e.bop, a.held, b.held), written);
+  return readingOf(
+    e.type,
+    scalarBin(e.bop, a.held, b.held),
+    scalarBin(e.bop, a.written, b.written),
+  );
+}
+
+function overInfinity(fn: string, values: readonly number[]): number | undefined {
+  const value = isConstEvaluableMathFn(fn) ? BUILTINS[fn]?.(...values) : undefined;
+  return typeof value === 'number' ? value : undefined;
 }
 
 function callReading(e: Expr & { op: 'call' }, scope: LoweringScope): Reading | undefined {
@@ -70,12 +75,13 @@ function callReading(e: Expr & { op: 'call' }, scope: LoweringScope): Reading | 
   if (args.length === 0 || !args.every((a) => a !== undefined)) return undefined;
   if (e.fn === 'f32') return readingOf(e.type, args[0]!.held, Math.fround(args[0]!.written));
   if (e.fn === 'f64') return readingOf(e.type, args[0]!.held, args[0]!.written);
-  const over = (value: (a: Reading) => number): number | undefined =>
-    foldConstNumber({ ...e, args: e.args.map((a, i) => literal(a, value(args[i]!))) }, scope);
+  const over = (value: (a: Reading) => number): number | undefined => {
+    const values = args.map((a) => value(a!));
+    if (isF32(e.type) && !values.every(Number.isFinite)) return overInfinity(e.fn, values);
+    return foldConstNumber({ ...e, args: e.args.map((a, i) => literal(a, values[i]!)) }, scope);
+  };
   const [held, written] = [over((a) => a.held), over((a) => a.written)];
-  const isWholePower =
-    e.fn === 'pow' && [held, ...args.map((a) => a.held)].every((x) => Number.isInteger(x));
-  return EXACT_CALLS.has(e.fn) || isWholePower ? readingOf(e.type, held, written) : undefined;
+  return readingOf(e.type, held, written);
 }
 
 function read(e: Expr, scope: LoweringScope): Reading | undefined {
@@ -97,11 +103,10 @@ function read(e: Expr, scope: LoweringScope): Reading | undefined {
 
 export function oneNumber(e: Expr, scope: LoweringScope): OneNumber | undefined {
   const reading = read(e, scope);
-  if (reading === undefined || !Number.isFinite(Math.fround(reading.held))) return undefined;
-  return { held: reading.held, written: reading.written };
+  return reading && { held: reading.held, written: reading.written };
 }
 
-export const emittedNumber = (type: ShaderType, value: number, written = value): OneNumber => ({
+export const emittedNumber = (type: ShaderType, value: number): OneNumber => ({
   held: roundedAs(type, value),
-  written: isFloat(type) ? written : value,
+  written: value,
 });

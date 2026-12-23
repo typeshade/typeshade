@@ -2,6 +2,7 @@ import type { Expression, Node } from 'typescript/ast';
 import { isCallExpression, isIdentifier, isPropertyAccessExpression } from 'typescript/ast/is';
 import type { Expr } from '../../core/ir/nodes.js';
 import { scalarBin } from '../../core/scalar-arith.js';
+import { foldsInDoubles } from './typed-float-lit.js';
 
 const isFloatConversion = (n: Node): boolean =>
   isCallExpression(n) &&
@@ -26,6 +27,6 @@ function roundedFloatValue(expr: Expr): number | undefined {
 }
 
 export function convertedValue(value: number, arg: Expr, node?: Expression): number {
-  if (node === undefined || !convertsToFloat(node)) return value;
+  if (foldsInDoubles() || node === undefined || !convertsToFloat(node)) return value;
   return roundedFloatValue(arg) ?? Math.fround(value);
 }

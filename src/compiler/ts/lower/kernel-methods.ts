@@ -1,25 +1,43 @@
 // Implements: Rule 8.22 (docs/language-design.md; traced in reqs/).
 
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
+import type { SourceSpan } from '../../../core/ir/span.js';
 import { mapChildren, mapStmtExpr } from '../../../core/ir/visit.js';
 import { KERNEL_LOOPS } from './array-methods/loop-limits.js';
+import { movesPastItsOperands } from './kernel-order.js';
 
 const WRITTEN_IN = new WeakSet<FuncDecl>();
 
 export function withoutKernelLoops(funcs: readonly FuncDecl[]): FuncDecl[] {
-  return funcs.filter(
-    (f) =>
-      !KERNEL_LOOPS.has(f) &&
-      !(
-        WRITTEN_IN.has(f) &&
-        f.params.some((p) => p.type.kind === 'array' && p.type.size === undefined)
-      ),
-  );
+  let kept = funcs.filter((f) => !KERNEL_LOOPS.has(f));
+  for (let size = -1; size !== kept.length;) {
+    size = kept.length;
+    const called = new Set(kept.flatMap((f) => calledIn(f.body)));
+    kept = kept.filter(
+      (f) =>
+        !WRITTEN_IN.has(f) ||
+        called.has(f) ||
+        !f.params.some((p) => p.type.kind === 'array' && p.type.size === undefined),
+    );
+  }
+  return kept;
 }
 
 export interface KernelInlineGap {
   readonly fn: string;
-  readonly why: 'return' | 'header';
+  readonly why: 'return' | 'header' | 'order';
+  readonly at?: SourceSpan | undefined;
+}
+
+export function gapSentence(why: KernelInlineGap['why'], array: string, written: string): string {
+  switch (why) {
+    case 'return':
+      return `A method on ${array} hands its elements to a function that returns from inside its body${written}: end it with one return.`;
+    case 'header':
+      return `A method on ${array} is called in a loop's header, where it would run on every iteration. Read it into a const before the loop.`;
+    case 'order':
+      return `A method on ${array} is part of an expression that reads or writes a variable that its function also uses, or that may not run it, which is not supported yet. Read it into a const in a statement of its own first.`;
+  }
 }
 
 export function inlineKernelMethods(
@@ -95,8 +113,9 @@ function statement(st: Stmt, callbacks: ReadonlySet<FuncDecl>, c: Ctx): Stmt[] {
   if ((s.s === 'let' || s.s === 'var') && (s.s === 'let' ? s.expr : s.init) !== undefined) {
     const value = s.s === 'let' ? s.expr : s.init!;
     const fn = inlined(value, callbacks);
-    if (fn !== undefined) {
-      const w = written(value as Expr & { op: 'call' }, fn, callbacks, c);
+    const alone = value.op === 'call' && !value.args.some((a) => hasCall(a, callbacks));
+    if (fn !== undefined && alone) {
+      const w = written(value, fn, callbacks, c);
       if (w === undefined) return [s];
       const result = w.result;
       const own = result?.op === 'varref' ? w.declared.get(result.name) : undefined;
@@ -113,6 +132,8 @@ function statement(st: Stmt, callbacks: ReadonlySet<FuncDecl>, c: Ctx): Stmt[] {
   }
 
   const before: Stmt[] = [];
+  const moved = callsIn(s, callbacks) ? movesPastItsOperands(s, (x) => inlined(x, callbacks)) : [];
+  for (const e of moved) c.gaps.push({ fn: e.fn, why: 'order', at: e.span });
   const rewrite = (e: Expr): Expr => {
     const x = mapChildren(e, rewrite);
     const fn = inlined(x, callbacks);
@@ -175,7 +196,7 @@ function written(
   const lead = last?.s === 'return' ? fn.body.slice(0, -1) : fn.body;
   const fresh = c.fresh;
   if (lead.some(returns)) {
-    c.gaps.push({ fn: fn.name, why: 'return' });
+    c.gaps.push({ fn: fn.name, why: 'return', at: call.span });
     return undefined;
   }
   const assigned = assignedNames(fn.body);

@@ -238,7 +238,7 @@ function lowerPatternInto(
     if (
       (read.type.kind === 'struct' ||
         (read.type.kind === 'array' && read.type.size !== undefined)) &&
-      !copyOfObject(decl, element.name, isConst, sourceFile, diagnostics, read.type)
+      !copyOfObject(decl, element.name, isConst, sourceFile, diagnostics, read.type, scope)
     )
       return false;
     if (refuseAtomicDeclaration(read.type, element.name, sourceFile, diagnostics, 'a local'))

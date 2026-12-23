@@ -10,7 +10,6 @@ import type {
 import {
   isArrowFunction,
   isAsExpression,
-  isBlock,
   isFunctionDeclaration,
   isFunctionExpression,
   isIdentifier,
@@ -23,6 +22,7 @@ import {
 } from 'typescript/ast/is';
 import { getCombinedNodeFlags } from 'typescript/ast/utils';
 import { valueDeclaredIn } from '../declared-name.js';
+import { blockStatements } from '../scope-statements.js';
 import { declaredAt } from './declaration-of.js';
 
 export function calleeAt(
@@ -31,10 +31,8 @@ export function calleeAt(
   before = at.pos,
 ): FunctionDeclaration | ArrowFunction | FunctionExpression | undefined {
   for (let scope = at.parent as Node | undefined; scope !== undefined; scope = scope.parent) {
-    if (isBlock(scope) || isSourceFile(scope)) {
-      for (const st of scope.statements) {
-        if (isFunctionDeclaration(st) && st.name?.text === name) return st;
-      }
+    for (const st of isSourceFile(scope) ? scope.statements : blockStatements(scope)) {
+      if (isFunctionDeclaration(st) && st.name?.text === name) return st;
     }
     if (isModuleBlock(scope) || isModuleDeclaration(scope)) {
       const value = valueDeclaredIn(scope, name);

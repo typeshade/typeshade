@@ -4,7 +4,7 @@ import { abstractLiteralOf } from './abstract-const.js';
 import { foldedTree } from './fold-numeric-lit.js';
 import { settleLargeZeros } from './large-zero/settle.js';
 import { logicalTypeKey as typeKey } from './optional.js';
-import { typedFloatLit } from './typed-float-lit.js';
+import { holdsConversion, typedFloatLit } from './typed-float-lit.js';
 
 const heldValue = (e: Expr): number | undefined => {
   if (e.op !== 'lit' || typeof e.value !== 'number') return undefined;
@@ -40,10 +40,18 @@ function everyTargetAgrees(e: Expr, held: number): boolean {
   );
 }
 
+const readsConversion = (e: Expr): boolean =>
+  holdsConversion(e) ||
+  (e.op === 'unop' && readsConversion(e.a)) ||
+  (e.op === 'binop' && (readsConversion(e.a) || readsConversion(e.b)));
+
 class Settler {
   changed = false;
 
+  constructor(private readonly keeps: (e: Expr) => boolean = () => false) {}
+
   readonly expr = (e: Expr): Expr => {
+    if (this.keeps(e)) return e;
     if (e.op === 'binop' && typeKey(e.type) === 'f32') {
       const value = foldedTree(e, constantRead);
       const held = heldValue(value);
@@ -59,8 +67,7 @@ class Settler {
   readonly stmt = (s: Stmt): Stmt => mapStmtExpr(s, this.expr, this.stmt);
 }
 
-function settled<T>(node: T, settle: (settler: Settler) => T): T {
-  const settler = new Settler();
+function settled<T>(node: T, settle: (settler: Settler) => T, settler = new Settler()): T {
   const next = settle(settler);
   return settler.changed ? next : node;
 }
@@ -79,7 +86,12 @@ export function settleConstants(
   consts.forEach((c, i) => {
     const init = c.valueExpr;
     if (init === undefined) return;
-    consts[i] = settled(c, (settler) => ({ ...c, valueExpr: settler.expr(init) }));
+    const keepsConversions = new Settler((e) => e.op === 'binop' && readsConversion(e));
+    consts[i] = settled(
+      c,
+      (settler) => ({ ...c, valueExpr: settler.expr(init) }),
+      keepsConversions,
+    );
   });
   const settledVars = vars.map((v) => {
     const init = v.init;

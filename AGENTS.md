@@ -135,6 +135,12 @@ Each directory below has its own `AGENTS.md`. Read the nearest one before you ch
   Question 4). A successful build records its source revision
   and emitted-tree fingerprint for packaging (`scripts/build-info.ts`, change 0083). Forced
   emission prevents modified incremental output from acquiring a clean source revision.
+- Type check: `bun check -p tsconfig.tests.json` (the source with its tests, examples and scripts; CI
+  runs it too) and `bun check -p tsconfig.json` (the source without its tests, with the stricter
+  options). It reports the errors of `tsc`, writes no file and needs no build. Use it, not
+  `bunx tsc --noEmit`.
+  `tsc` stays where it does what `bun check` cannot: `bun run build` writes `dist` and the `.d.ts`
+  with it, and `scripts/consumer-gate.ts --tsc` takes the `tsc` of another TypeScript version.
 - `bun run lint` (`bun lint`) and `bun run format:check` (`bun fmt`, then the shader-source `;`).
 - `bun run test`: the full `bun test` suite over `src/**`, `scripts/**` and `examples/**`. Bun keeps no
   record of the modules that a run loaded, and CI caches none. The affected-test selector reads the
@@ -173,6 +179,12 @@ Each directory below has its own `AGENTS.md`. Read the nearest one before you ch
   `typescript` at TypeNN's root (change 0198).
   Source changes, manual dispatches and a weekly schedule run this gate;
   GPU coverage remains in the compiler gates and TypeNN's own GPU workflow.
+  A second job puts the candidate in the place of `vendor/typeshade` in a pinned
+  vscode-typeshade checkout. It runs the build, the type check and the unit tests, without
+  Electron or a browser. It runs on each push to `main` that the workflow takes, and on a pull
+  request only when `src/language-service/`, `src/index.ts`, `src/debug.ts`, `src/runtime.ts`,
+  `src/wasm.ts`, `src/compiler/ts/codes.ts`, `package.json` or the workflow changes. It is not a required check. Move its
+  pin deliberately.
 - `.github/workflows/package-smoke.yml` builds one tarball and installs it in fresh consumers
   on Linux (Node 20, 22 and 24), Windows and macOS (Node 24). `scripts/package-smoke.mjs`
   imports every runtime export, checks compile/eval and CLI acceptance/refusal, and builds and
@@ -203,13 +215,19 @@ Each directory below has its own `AGENTS.md`. Read the nearest one before you ch
   or a local named like a function its function calls, and an entry parameter named like a helper
   function, which Tint and ANGLE refused until the writers respelled them (#1010), an entry
   parameter named like a struct its entry builds, which they refused until the plan respelled it
-  (#2053), a scalar
+  (#2053), two declarations of different kinds that get one emitted name (`A.K` and `A_K`, #2577), a scalar
   cast of a written number used as a value of its type (`u32(7) / 2`, `xs[u32(7) / 2]`), which
   the writer emitted as `3.5` or refused as a `u32` literal `3.5` until the fold kept the
   cast's type, every accepted mutant of the examples, which Tint and WebGL2 must accept unless
   `scripts/mutant-arm-known.ts` lists it (the mutant arm, Rule 13.3), and the
   conformance suite of the render hardware interface on its WebGPU and WebGL2 backends (change
-  0120). Needs Chromium once: `./node_modules/.bin/playwright install --only-shell chromium`.
+  0120), and draws into a WebGL2 context that the host made (`scripts/host-canvas-arm.ts`), with
+  the default attributes and with `antialias: false`: the call layer, the program runtime and
+  `createDevice({ device })` give the same pixels, no GL error and the same GL state after the draw.
+  It also holds what the runtime gives at a limit and after a loss (`scripts/host-limits-arm.ts`): a
+  call-layer draw and `createComputeRunner` on a WebGL2 context that is lost and restored
+  (`WEBGL_lose_context`), and sizes at `MAX_TEXTURE_SIZE` and `maxComputeWorkgroupsPerDimension`
+  and one past them. Needs Chromium once: `./node_modules/.bin/playwright install --only-shell chromium`.
 - MNIST WebGL2 validation CI (`.github/workflows/mnist-webgl2-validation.yml`):
   after building and installing Playwright Chromium, run
   `node --experimental-strip-types journeys/mnist/test-webgl2.mjs --stagesOnly`;
@@ -340,11 +358,12 @@ Each directory below has its own `AGENTS.md`. Read the nearest one before you ch
     `scripts/move-purity.ts`. It runs `source and policy checks`, the pinned TypeScript unit
     shards, their `typecheck + unit` aggregate and `traceability (Doorstop)`. It skips the
     `consumer-types` job, the compile gate, the user journeys, the render gate and
-    the perf gate. The package smoke and the TypeNN build do not run.
+    the perf gate. The package smoke and the downstream builds do not run.
   - `move pure`: the same for a range that declares `Move: pure` and passes the checker, but the
     compile gate and the user journeys run, and the package smoke runs on `ubuntu-latest` with
-    Node 24 only. The TypeNN build runs.
-  - `code`: every other pull request that is ready for review, and every push to `main`, dispatch and release. Every job runs.
+    Node 24 only. The TypeNN build runs, and the editor build runs when its paths change.
+  - `code`: every other pull request that is ready for review, and every push to `main`, dispatch and release. Every job runs, but for the editor build on a
+    pull request that changes none of its paths.
     The `move` output of `scope` is `comments` or `pure` only when the job's own run of
     `bun run move:check --base "origin/$BASE" --require --title "$PR_TITLE" --json` exits 0 and
     its JSON has `pure: true` and `declared` equal to that mode. Any other result is `none`. The job

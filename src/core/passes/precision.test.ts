@@ -299,10 +299,10 @@ export function lanes(v: vec2): vec2 { return vec2(${id}(v.x), ${id}(v.y)); }
   });
 });
 
-// A module constant whose value is an expression (a vector) computes in `'f32'` precision as a
-// function body does. A scalar one has the value that the front end folds in f64, rounded once,
-// and the emitted text holds that value (Rule 6.3, #2787).
-describe('a module constant rounds as the emitted text says', () => {
+// A module constant whose value is an expression computes in `'f32'` precision as a function
+// body does. The pass rewrote function bodies only, so `const S: f32 = sin(X)` ran in f64 on the
+// unrounded `X`, while `sin(X)` in a function read `X` as the f32 it is, as the GPU does.
+describe('a module constant with an expression rounds as a function body does', () => {
   const SOURCE = `"use typeshade";
 const X: f32 = 100.7;
 const S: f32 = sin(X);
@@ -319,32 +319,33 @@ export function functionV(): vec2 { return vec2(sin(X), 0.1); }
   const compiled = compile(SOURCE);
   const fr = Math.fround;
 
-  it('compile() and the language service accept the program, and the emit keeps the expression of a vector', () => {
+  it('compile() and the language service accept the program, and the emit keeps the expressions', () => {
     expect(compiled.diagnostics).toEqual([]);
     const service = createTypeshadeLanguageService();
     service.openDocument('a.ts', SOURCE);
     expect(service.getDiagnostics('a.ts')).toEqual([]);
-    expect(compiled.wgsl).toContain(`const S: f32 = ${String(fr(LIBM.sinF64(100.7)))};`);
-    expect(compiled.wgsl).toContain(`const C: f32 = ${String(fr(LIBM.cosF64(100.7) * 2))};`);
+    // The GPU computes each constant from `X`, which it holds as an f32. The pass runs on the
+    // CPU engines only, so this text is the same before and after the fix.
+    expect(compiled.wgsl).toContain('const X: f32 = 100.7;\nconst S: f32 = sin(X);');
+    expect(compiled.wgsl).toContain('const C: f32 = (cos(X) * 2.0);');
     expect(compiled.wgsl).toContain('const V: vec2<f32> = vec2<f32>(sin(X), 0.1);');
   });
 
-  it("in 'f32' precision a vector has the function's value and a scalar the folded one", () => {
+  it("in 'f32' precision the constant is the function's value, on every CPU walk", () => {
     const sinX = fr(LIBM.sinF64(fr(100.7)));
     // The operand is where the two differed: the f64 routine on the unrounded 100.7.
-    const foldedS = fr(LIBM.sinF64(100.7));
-    expect(sinX).not.toBe(foldedS);
+    expect(sinX).not.toBe(fr(LIBM.sinF64(100.7)));
     for (const build of [compileModule, compileModuleJs]) {
       const fns = build(compiled.module, { precision: 'f32' }).fns as Record<string, () => unknown>;
       expect(fns['functionS']!()).toBe(sinX);
-      expect(fns['constantS']!()).toBe(foldedS);
-      expect(fns['functionC']!()).toBe(fr(fr(LIBM.cosF64(fr(100.7))) * 2));
-      expect(fns['constantC']!()).toBe(fr(LIBM.cosF64(100.7) * 2));
+      expect(fns['constantS']!()).toBe(sinX);
+      expect(fns['constantC']!()).toBe(fns['functionC']!());
+      expect(fns['constantC']!()).toBe(fr(fr(LIBM.cosF64(fr(100.7))) * 2));
       expect(fns['constantV']!()).toEqual(fns['functionV']!());
       expect(fns['constantV']!()).toEqual([sinX, fr(0.1)]);
     }
     for (const [name, want] of [
-      ['constantS', foldedS],
+      ['constantS', sinX],
       ['functionS', sinX],
     ] as const) {
       const stepper = startDebugSession(compiled.module, name, [], { precision: 'f32' });
@@ -365,8 +366,8 @@ export function functionV(): vec2 { return vec2(sin(X), 0.1); }
     const once = froundF32(compiled.module);
     expect(froundF32(once)).toEqual(once);
     // And it rewrites the constants: a module with none is returned with the same constants.
-    expect(once.consts.find((c) => c.name === 'V')!.valueExpr).not.toEqual(
-      compiled.module.consts.find((c) => c.name === 'V')!.valueExpr,
+    expect(once.consts.find((c) => c.name === 'S')!.valueExpr).not.toEqual(
+      compiled.module.consts.find((c) => c.name === 'S')!.valueExpr,
     );
   });
 

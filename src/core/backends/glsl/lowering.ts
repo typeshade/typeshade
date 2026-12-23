@@ -15,6 +15,7 @@ import { lowerUniformBlockValues } from '../glsl-block-values.js';
 import { lowerBareUniforms } from '../glsl-bare-uniforms.js';
 import { lowerGlobalPlaceArguments } from '../glsl-global-places.js';
 import { readLocalsInPlace } from '../../passes/local-places.js';
+import { freeModuleObjectNames } from './module-object-names.js';
 import { lowerHostLooseBlocks } from './host-loose-blocks.js';
 import { lowerComputeToFragment } from './compute-lowering.js';
 import { moveLocalPlaces } from './moved-locals.js';
@@ -39,7 +40,7 @@ export function lowerForGlsl(
 ): ModuleDecl {
   const plan = spellingsOf(authored);
   let m = lowerSubgroupsToOneLane(authored);
-  m = renamePredeclaredFunctions(m, 'glsl');
+  m = freeModuleObjectNames(renamePredeclaredFunctions(m, 'glsl'), plan);
   const hasStorage = m.bindings.some((b) => b.space === 'storage');
   const hasComputeEntry = m.funcs.some(
     (f) => f.stage === 'compute' || f.attrs?.some((a) => a.startsWith('@compute')),

@@ -47,7 +47,10 @@ export function stepBy(bop: StepOperand['bop'], by: number): Step {
 }
 
 export function stepText(name: string, step: Step): string {
-  if (step.op === 'add') return step.by < 0 ? `${name} -= ${-step.by}` : `${name} += ${step.by}`;
+  if (step.op === 'add')
+    return step.by < 0 || Object.is(step.by, -0)
+      ? `${name} -= ${-step.by}`
+      : `${name} += ${step.by}`;
   return `${name} ${step.op === 'mul' ? '*' : '/'}= ${step.by}`;
 }
 

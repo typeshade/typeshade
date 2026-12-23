@@ -123,7 +123,7 @@ async function painterFor(
       depth: false,
       stencil: false,
       premultipliedAlpha: false,
-    }) as object | null;
+    }) as WebGL2RenderingContext | null;
     if (gl !== null) return webgl2Painter(gl);
   }
   if (allows('cpu') && first.noCpu === undefined) {

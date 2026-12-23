@@ -53,7 +53,8 @@ export function floatWalk(
   for (let turn = 0; turn < MAX_TURNS; turn++) {
     if (!cmpHolds(cop, value, end)) return trips;
     const next = advance(value, step.op, by, format);
-    if (next === value) return holdsWhenFlushed(cop, value, end) ? { at: value } : undefined;
+    if (next === value || Object.is(next, value))
+      return holdsWhenFlushed(cop, value, end) ? { at: value } : undefined;
     const returns = step.op !== 'add' && advance(next, step.op, by, format) === value;
     if (returns && cmpHolds(cop, next, end)) {
       return holdsWhenFlushed(cop, value, end) && holdsWhenFlushed(cop, next, end)

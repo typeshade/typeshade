@@ -46,6 +46,27 @@ describe('a comparison of written numbers has one value at every level (#2599)',
     }
   });
 
+  it.each([
+    ['f32(16777216) + 1', 16777216],
+    ['f32(1) + 16777217', 16777216],
+  ])('rounds an f32 sum of constants as the target rounds it: %s (Rule 1.3)', (sum, value) => {
+    const body = `return i32(${sum});`;
+    expect(valuesAt(body)).toEqual(at(value));
+    const { wgsl, glsl } = bothTake(program(body)).result;
+    expect(wgsl).toContain(`return ${value};`);
+    expect(glsl!.library).toContain(`return ${value};`);
+  });
+
+  it('gives a run-time f32 the same sum', () => {
+    const { module } = bothTake(
+      '"use typeshade";\nexport function sum(x: f32): i32 { return i32(x + 1.); }',
+    ).result;
+    for (const level of ['O0', 'O1', 'O2'] as const) {
+      const cpu = compileModule(optimizeAt(module, level), { precision: 'f32' });
+      expect(cpu.fns['sum']!(16777216)).toBe(16777216);
+    }
+  });
+
   it('orders two constants by their f32 values, in the emitted text too', () => {
     const source = program('return f32(16777217) > f32(16777216) ? 1 : 0;');
     expect(Math.fround(16777217) > 16777216).toBe(false);

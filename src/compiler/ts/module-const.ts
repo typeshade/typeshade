@@ -41,6 +41,7 @@ import { captureValueTypes } from './lower/optional-values/value-types.js';
 import { mapTsTypeToShaderType } from './type-map.js';
 import { refuseOptionalAt } from './optional.js';
 import { foldConstValue } from './loop-bound/fold-const.js';
+import { moduleNumber } from './loop-bound/module-number.js';
 import { foldF64ModuleConst } from './module-const-f64.js';
 import {
   kindlessOrigin,
@@ -68,7 +69,7 @@ import { writtenStaticFields } from './class-names.js';
 import { emittedMemberName, writtenMemberName } from './class-names/member-names.js';
 import { holdsFunction } from './class-names/method-shape.js';
 import { isStaticMember } from './class-names/member-modifiers.js';
-import { shadowedStaticFields } from './class-names/static-fields.js';
+import { emittedClassName, shadowedStaticFields } from './class-names/static-fields.js';
 import {
   declaredCallIn,
   writtenModuleName,
@@ -78,7 +79,6 @@ import {
 import { staticConstName } from './static-const-name.js';
 import { collectEnum } from './module-const/enum-consts.js';
 import { recordModuleConstant } from './abstract-const/module-constants.js';
-import { emittedNumber, oneNumber } from './loop-bound/float-exact.js';
 import { untypedIntegerConst } from './untyped-integer.js';
 
 const constantShown = (
@@ -150,7 +150,7 @@ export function collectModuleConsts(
           continue;
         }
         const previousClass = scope.staticClass();
-        scope.setStaticClass(stmt.name.text);
+        scope.setStaticClass(emittedClassName(stmt));
         let c: ConstDecl | undefined;
         try {
           c = lowerOne(
@@ -576,7 +576,7 @@ function lowerOne(
         )
       : undefined;
   const constant = recordModuleConstant(sourceFile, name, {
-    oneNumber: emittedNumber(type, value, oneNumber(init, scope)?.written),
+    oneNumber: moduleNumber(init, type, called ? undefined : value, scope),
     ...(abstract !== undefined ? { abstract } : {}),
     ...(hasNoWrittenType(decl, sourceFile)
       ? untypedIntegerConst(type, init, decl.initializer)
@@ -591,5 +591,6 @@ function lowerOne(
     ...constant,
   });
   scope.recordDeclaration(sourceFile, decl.name, { name, kind: 'const', type });
-  return { name, type, wgslValue: called ? constant.oneNumber!.held : value, cpuValue: value };
+  const emitted = called ? { valueExpr: init } : {};
+  return { name, type, wgslValue: value, cpuValue: value, ...emitted };
 }

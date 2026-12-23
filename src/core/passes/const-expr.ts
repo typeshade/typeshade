@@ -26,10 +26,14 @@ import { checksRightOperand, overrideOperands, readsOverride } from './override-
 import { keyOf } from './opt/expr-utils/key.js';
 import { mapChildren } from '../ir/visit.js';
 import { liftRunTimeConstants } from './const-lift.js';
+import { foldInDoubles } from './opt/const-fold.js';
 import { declaredNames } from './kernel-lower-ir/names.js';
 
-const liftFloating = (m: ModuleDecl, floating: readonly Env[]): ModuleDecl =>
-  liftRunTimeConstants(m, (e) => checkedOperand(e, floating) !== undefined);
+const liftFloating = (
+  m: ModuleDecl,
+  floating: readonly Env[],
+  settle?: (initializer: Expr) => Expr,
+): ModuleDecl => liftRunTimeConstants(m, (e) => checkedOperand(e, floating) !== undefined, settle);
 
 export function spellConstant(values: Components, t: ShaderType): Expr {
   if (t.kind !== 'vec') return { op: 'lit', type: t, value: values[0]! };
@@ -221,7 +225,8 @@ const floatingEnvs = (m: ModuleDecl): Env[] =>
     round,
   }));
 
-export const liftConstants = (m: ModuleDecl): ModuleDecl => liftFloating(m, floatingEnvs(m));
+export const liftConstants = (m: ModuleDecl): ModuleDecl =>
+  liftFloating(m, floatingEnvs(m), foldInDoubles);
 
 export function settleConstExprs(m: ModuleDecl): ModuleDecl {
   const consts = new Map<string, Components>();
