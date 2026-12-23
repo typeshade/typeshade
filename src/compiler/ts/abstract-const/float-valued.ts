@@ -15,6 +15,7 @@ import { calleeAt } from './callee-at.js';
 import { carriedParts } from './carried-parts.js';
 import { declarationOf } from './declaration-of.js';
 import { writtenResultText, writtenTypeText } from './written-syntax.js';
+import { callsConstructor } from './constructor-callee.js';
 
 const FLOAT_TYPE = /^(f16|f32|f64|vec[234][fh]|vec[234]<f(16|32)>|mat[234](x[234])?[fh])$/;
 const ARITHMETIC = new Set([
@@ -56,7 +57,7 @@ export function floatValued(e: Expression, depth = 0): boolean {
   const name = e.expression.text;
   const fn = calleeAt(name, e);
   if (fn === undefined) {
-    return FLOAT_TYPE.test(name) || (carriedParts(e)?.some(next) ?? false);
+    return callsConstructor(e, FLOAT_TYPE) || (carriedParts(e)?.some(next) ?? false);
   }
   const result = writtenResultText(fn, e.getSourceFile());
   return result !== undefined && FLOAT_TYPE.test(result.replace(/\s+/g, ''));

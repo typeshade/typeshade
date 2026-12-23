@@ -80,13 +80,12 @@ export function fs(x: location<0, f32>): ${out} { return vec4(push(x) + random(2
   });
 
   for (const name of ['f32', 'vec2', 'array']) {
-    it(`refuses "${name}", whose call builds a value`, () => {
+    it(`refuses "${name}", the name of a value constructor`, () => {
       bothRefuse(
         `${D}declare function ${name}(x: f32): f32;\n`,
         'TS8099',
-        `"${name}" is a value constructor, so a call of it builds a value and never reaches a ` +
-          `host function of that name (Rule 9.5): give the function another name in the host's ` +
-          `text and here.`,
+        `"${name}" is a value constructor, and a host function with the name of one is not ` +
+          `supported yet (Rule 6.12): give the function another name in the host's text and here.`,
       );
     });
   }

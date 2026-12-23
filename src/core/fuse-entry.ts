@@ -84,6 +84,7 @@ import { layoutOf } from './manifest.js';
 import { invocationIndex, workgroupFirst } from './kernel-workgroup.js';
 import { KERNEL_WORKGROUP } from './kernel-tree.js';
 import { VERSION } from './version.js';
+import { isBuiltinCall } from './builtin-ids.js';
 
 /** One call of a group as the builder reads it. */
 export interface FusedMember {
@@ -609,7 +610,7 @@ function assemble(
           const named = r.args[0];
           if (r.fn === 'arrayLength' && named?.op === 'varref' && held.has(named.name))
             throw new Error(`${p.k.name}() measures an array the entry holds as a local`);
-          const to = helperRename[j]!.get(r.fn);
+          const to = isBuiltinCall(r) ? undefined : helperRename[j]!.get(r.fn);
           if (to !== undefined) out = { ...r, fn: to };
           break;
         }
@@ -630,15 +631,14 @@ function assemble(
     return stmts.map(S);
   };
 
-  // A helper is rewritten for the calls it makes to the others, and nothing else.
   const helperDecls: FuncDecl[] = helpers.map(({ decl, to, part }) => {
     const memo = new Map<Expr, Expr>();
     const fix = (e: Expr): Expr => {
       const had = memo.get(e);
       if (had !== undefined) return had;
       const r = mapChildren(e, fix);
-      const callee = r.op === 'call' ? helperRename[part]!.get(r.fn) : undefined;
-      const out: Expr = callee !== undefined && r.op === 'call' ? { ...r, fn: callee } : r;
+      const ofModule = r.op === 'call' && !isBuiltinCall(r);
+      const out: Expr = ofModule ? { ...r, fn: helperRename[part]!.get(r.fn) ?? r.fn } : r;
       memo.set(e, out);
       return out;
     };

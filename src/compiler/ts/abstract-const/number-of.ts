@@ -14,6 +14,7 @@ import { isIntegerWritten } from '../integer-written.js';
 import { declarationOf } from './declaration-of.js';
 import { storedAgain } from './uses-of.js';
 import { skipParenNodes, writtenTypeText } from './written-syntax.js';
+import { constructorCallee } from './constructor-callee.js';
 
 const K = SyntaxKind;
 const DEPTH = 32;
@@ -46,8 +47,8 @@ function heldBy(
 }
 
 function integerConversion(n: Expression): { type: IntegerType; of: Expression } | undefined {
-  if (!isCallExpression(n) || !isIdentifier(n.expression)) return undefined;
-  const type = n.expression.text;
+  if (!isCallExpression(n)) return undefined;
+  const type = constructorCallee(n) ?? '';
   return isIntegerType(type) && n.arguments.length === 1
     ? { type, of: n.arguments[0]! }
     : undefined;

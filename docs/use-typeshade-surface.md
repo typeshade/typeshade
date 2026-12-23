@@ -962,12 +962,17 @@ the builtin that takes the vector (`sqrt(v)`, `max(v, 0.)`; `v ** w` for `pow`).
 stays on the free WGSL names above. A name bound to a member (§12) takes the member's scalar
 signature the same way, `min` and `max` included.
 
-A value constructor is the one thing that does not give way. A declaration named like a scalar
-cast, a vector, a matrix or `array` (`f32`, `vec3`, `mat2x2f` …) does not take a call of that
-name, as a type name wins over an alias of the same name (§2): `f32(x)` beside a declared `f32`
-is the cast, and the declaration is a function nothing calls by that name. `bool` and `f64` stay
-the declaration's: files declared functions of those names before they were builtins, and an
-addition does not change what a program means.
+A function named like a value constructor (`f32`, `vec3`, `mat2x2f`, `array` …) takes the call too:
+beside `function f32(x: f32): f32 { return x + 1.; }`, `f32(2.)` is 3. The name decides, whatever
+the arguments are. `vec3(1., 2., 3.)` beside a `vec3` that takes one argument is refused (`TS8019`),
+and it never falls back to the constructor. A type keeps its meaning, so `x: f32` is the builtin
+type beside the function. In the scope of that `f32`, `f32(i)` converts nothing, also in the body of
+the function itself, where it is a call of itself. A message then offers no `f32(…)`, and says that
+the declaration hides the conversion. To convert there, use another spelling where one exists
+(`vec3f` for `vec3`, `Math.fround(x)` for `f32(x)`), or give the function another name.
+
+A call with type arguments of a function that declares none is refused, as TypeScript refuses it:
+`q<f32>(2.)` is `TS8019`, "takes 0 type argument(s), got 1".
 
 A name a body declares, a local function (§14) or a parameter that takes a function, wins over
 every builtin in the same way, as TypeScript's lookup finds it first. `step(i)` on a parameter
@@ -1049,11 +1054,10 @@ by the name the file gave it.
 
 The same precedence holds for a function handed by its name to a fold, to an array method or to a
 function that takes one. `zip(xs, ys, atan2)` beside a declared `atan2` calls the declaration, as a
-plain `atan2(a, b)` does and as `zip(xs, ys, fma)` beside a declared `fma` always did. The one name
-that cannot be handed over is a value constructor's: `zip(xs, ys, f32)`, `xs.map(u32)` and
-`apply(vec3, x)` beside a declaration of the name are refused with the rule named, since a call of
-the name is the constructor and no callback is one. A local function or a parameter of the name is
-the body's own, and is handed over.
+plain `atan2(a, b)` does and as `zip(xs, ys, fma)` beside a declared `fma` always did. A function named
+like a value constructor is handed over in the same way: `xs.map(u32)` beside a declared `u32` calls
+the declaration. With no declaration of the name it is refused, since a constructor is no function
+that can be handed over: write `xs.map((x) => u32(x))`.
 
 ---
 
@@ -11711,7 +11715,9 @@ checks.
   file of a package the package's name made a name before it, `shade_noise_noise_hash`, so the
   WGSL says where the function came from. A second rename of one name takes a number,
   `shade_noise_noise_hash_2`. The entry file's declarations are emitted first, so its names are
-  its own. An entry point, a binding and an override keep the name written in the host contract. A target
+  its own. An imported function named like a value constructor (`f32`, `vec3`, `array`) takes the calls of
+  that name in the file that imports it, and a file that does not import it keeps the constructor
+  (§10). An entry point, a binding and an override keep the name written in the host contract. A target
   may spell one under a fresh emitted name, which the manifest records; two of one name in one module are `TS8023`, naming
   both files. For a binding, the sentence names the two remedies: declare it in one file and import
   it, or rename one.
@@ -14700,8 +14706,8 @@ them; a result may also be `void`. A struct, an array, a texture and a sampler a
 yet: pass the fields or the elements. `f64` is refused: declare the parameter `f32` and pass
 `f32(x)`.
 
-A function with a value constructor's name (`f32`, `vec2`, `array`) is refused, since a call of it
-builds a value and never reaches the host.
+A host function with a value constructor's name (`f32`, `vec2`, `array`) is not supported yet: give
+it another name in the host's text and here.
 
 **A global.** The type of an `extern<T>` is one of the types of a parameter. It is read-only: an
 assignment, `+=`, `++` or a write of a component is `TS8005`. `declare let`, `group<G, extern<T>>`

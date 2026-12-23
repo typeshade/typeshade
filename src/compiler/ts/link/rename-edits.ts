@@ -3,13 +3,15 @@ import {
   canHaveModifiers,
   isBindingElement,
   isExportDeclaration,
+  isFunctionExpression,
   isIdentifier,
   isNamedExports,
   isObjectBindingPattern,
   isShorthandPropertyAssignment,
+  isVariableDeclaration,
   isVariableStatement,
 } from 'typescript/ast/is';
-import type { Statement } from 'typescript/ast';
+import type { Identifier, Statement } from 'typescript/ast';
 import type { Symbol } from 'typescript/sync';
 import { symbolRead } from './array-sizes.js';
 import { carries } from './carried-statements.js';
@@ -41,6 +43,27 @@ function respelledUses({ uses, book }: EditInputs, f: ProgramFile): ReadonlySet<
   return respelled;
 }
 
+function variableOfItsName(id: Identifier): Identifier | undefined {
+  const { parent } = id;
+  if (!isFunctionExpression(parent) || parent.name !== id) return undefined;
+  const holder = parent.parent;
+  return isVariableDeclaration(holder) && isIdentifier(holder.name) && holder.name.text === id.text
+    ? holder.name
+    : undefined;
+}
+
+function nameOfVariable(
+  { symbols, units, book }: EditInputs,
+  localNames: ReadonlyMap<Symbol, string>,
+  variable: Identifier,
+): string | undefined {
+  const symbol = symbols.symbolAt(variable);
+  if (symbol === undefined) return undefined;
+  const top = units.topNameOf(symbol);
+  const name = top === undefined ? localNames.get(symbol) : book.emittedName(top.unit, top.name);
+  return name === variable.text ? undefined : name;
+}
+
 export function localNamesOf(
   inputs: EditInputs,
   files: Iterable<ProgramFile>,
@@ -55,6 +78,13 @@ export function localNamesOf(
     for (const stmt of f.sf.statements) {
       if (!carries(inputs, f, stmt)) continue;
       for (const id of identifiersIn(stmt)) {
+        const variable = variableOfItsName(id);
+        if (variable !== undefined) {
+          const own = symbols.symbolAt(id);
+          const name = nameOfVariable(inputs, localNames, variable);
+          if (own !== undefined && name !== undefined) localNames.set(own, name);
+          continue;
+        }
         if (!declaresLocalName(id, respelled) || ownNames.has(id.text)) continue;
         if ((book.owner.get(id.text) ?? f) === f) continue;
         const symbol = symbols.symbolAt(id);

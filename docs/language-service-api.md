@@ -635,7 +635,9 @@ Candidate construction for constant-division remedies lives in
 `src/compiler/ts/remedies/candidates.ts`. The analysis supplies the constant and origin facts.
 `src/compiler/ts/remedies/validate.ts` checks the module's edits together through a compiler callback.
 It removes projected annotations, maps errors back to the original offsets, and owns the bounded
-edited-program cache. The CLI and editor share this validation path. Constant tracking and use
+edited-program cache. An edit that writes a conversion which a declared function hides is not
+verified, and `src/compiler/ts/hidden-casts.ts` takes it out of the sentence (Rule 9.5). The CLI and
+editor share this validation path. Constant tracking and use
 analysis remain in `src/compiler/ts/abstract-const.ts`.
 
 Source spelling has a separate compilation context in `src/compiler/ts/written-context.ts`.
