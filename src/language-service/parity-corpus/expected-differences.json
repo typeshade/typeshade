@@ -7273,5 +7273,29 @@
     "feature": "signatureHelp",
     "at": "2:29 Frame",
     "cause": "in the type arguments of a library generic, signature help shows the parameter names and what each is, not the TypeScript declaration (Rule 12.7)"
+  },
+  {
+    "source": "example/gallery/bitfield-bands/bitfield-bands.shade.ts",
+    "feature": "rename",
+    "at": "3:2 pos",
+    "cause": "rename of a shorthand name writes the field and the local apart, so the program keeps its meaning (Rule 12.7); 5.6.3 wrote the new name alone"
+  },
+  {
+    "source": "example/gallery/bitfield-bands/bitfield-bands.shade.ts",
+    "feature": "rename",
+    "at": "26:24 uv",
+    "cause": "rename of a shorthand name writes the field and the local apart, so the program keeps its meaning (Rule 12.7); 5.6.3 wrote the new name alone"
+  },
+  {
+    "source": "example/gallery/optional-fields/optional-fields.shade.ts",
+    "feature": "rename",
+    "at": "16:2 t",
+    "cause": "rename of a shorthand name writes the field and the local apart, so the program keeps its meaning (Rule 12.7); 5.6.3 wrote the new name alone"
+  },
+  {
+    "source": "example/gallery/optional-fields/optional-fields.shade.ts",
+    "feature": "rename",
+    "at": "28:4 t",
+    "cause": "rename of a shorthand name writes the field and the local apart, so the program keeps its meaning (Rule 12.7); 5.6.3 wrote the new name alone"
   }
 ]

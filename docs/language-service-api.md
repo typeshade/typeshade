@@ -536,6 +536,10 @@ types of the written arguments into a form.
 The hover of a type alias shows the alias as the author wrote it, on one line, with the type names in
 the spelling of TypeShade (`quick-info/written-alias.ts`). Comments inside the type are not shown.
 
+Rename of a name in `const { v } = s` or in the literal `{ v }` changes one of the two names that `v`
+stands for. A rename of the local writes `v: zz`. A rename of the field writes `zz: v`
+(`rename/shorthand.ts`).
+
 One text for one name (change 0201, Rule 12.7). A hover, a signature in signature help and a
 completion item's `detail` and `documentation` read one model of the name, `HoverName`
 (`src/language-service/hover/name-model.ts`), and one renderer (`render-name.ts`). A hover has

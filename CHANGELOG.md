@@ -624,6 +624,7 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **Rename of a destructured or a shorthand name keeps the program** (Rule 12.7; change 0201, deviation 28). With `const { v } = s`, a rename of the local renamed the field, or wrote a program that did not compile. It now writes `const { v: zz } = s`, and a rename of the field writes `const { zz: v } = s`. An object literal `{ v }` is the same.
 - **The hover of a type alias is the written alias on one line** (Rule 12.7). `type V = array<vec2f, 3>` showed TypeScript's `Pick<vec2[], ArrayOps> & {…}` over many lines, and `type G = uniform<vec4>` showed a text of 2 MB. They now show `type V = array<vec2, 3>` and `type G = uniform<vec4>`, with the TSDoc under them.
 - **Signature help of a refused call lists only declared forms** (Rule 12.7). On `return normalize(true).x` it showed `normalize(v: bool): vec2 | vec3 | vec4`, and it now shows `normalize(v: vec2): vec2`. A refused `length(v, v)` showed `length(v: vec3, arg1: vec3): f32` and now shows the forms of `length`. The active form is one that holds the written arguments, when such a form exists.
 - **A binding call shows `i32` for the group and the binding, and the type arguments of a library generic show TypeShade's form** (Rule 12.7; change 0201, deviation 35). The hover and signature help of `uniform<vec4>(2)` showed `slot: f32` and show `slot: i32`. Signature help inside `storage<` showed the TypeScript declaration with `ReadView<T>` and shows `storage<T, A = "read_write">`, with what each argument is.

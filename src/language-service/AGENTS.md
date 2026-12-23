@@ -36,6 +36,7 @@ Editor service over the compiler. Score 19: 193 files, 7 subdirectories, barrel 
 
 ## Deviations and cautions
 
+- A shorthand name (`const { v } = s`, `{ v }`) is a local and a field at once. `rename/shorthand.ts` renames one of the two and writes the other one in full, so the program keeps its meaning.
 - `rename` and `prepareRename` refuse the keyword `this`. TypeScript 5.6 answered with the class name as placeholder and replaced every `this` with the new name, which is invalid code.
 - Do not pass `TypeFormatFlags.NoTruncation` to `typeToString` in a hover or a label. 7.1 infers the alias-less mapped type `ReadView<vec2>` for a `uniform<T>` member, and an untruncated label is megabytes long (5.6 truncated).
 
