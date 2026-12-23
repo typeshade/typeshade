@@ -64,7 +64,7 @@ function refuseMatchInHeader(s: Stmt): void {
  */
 export function lowerModule(m: ModuleDecl): ModuleDecl {
   if (!m.funcs.some((f) => f.body.some(statementHolds))) return m;
-  const { effects, mustStayConditional, becomesIf } = conditionalRules(m);
+  const { becomesIf, ...rules } = conditionalRules(m);
   const needsStatement = (e: Expr): boolean =>
     e.op === 'matchExpr' ||
     (e.op === 'select' && [e.ifTrue, e.ifFalse].some(containsMatch) && becomesIf(e));
@@ -77,8 +77,7 @@ export function lowerModule(m: ModuleDecl): ModuleDecl {
       while (taken.has(name)) name = `_mr_${String(slots++)}`;
       return name;
     };
-    const rules = { effects, needsStatement, mustStayConditional, freshName };
-    return { ...f, body: hoistInPlace(f.body, rules) };
+    return { ...f, body: hoistInPlace(f.body, { ...rules, needsStatement, freshName }) };
   };
   return { ...m, funcs: m.funcs.map(lowerFunc) };
 }

@@ -133,6 +133,7 @@ const hasOperator = (t: ShaderType): boolean =>
 export interface ConditionalRules {
   readonly effects: Effects;
   readonly mustStayConditional: (e: Expr) => boolean;
+  readonly isCollective: (e: Expr) => boolean;
   readonly becomesIf: (e: Expr) => boolean;
 }
 
@@ -142,6 +143,7 @@ export function conditionalRules(m: ModuleDecl): ConditionalRules {
   const effects = effectsOf(m);
   const mustStayConditional = (e: Expr): boolean =>
     armCost(e, declared) >= COSTLY_ARM || exprHasEffect(e, effects.writes);
+  const isCollective = (e: Expr): boolean => holdsCollective(e, collective);
   const becomesIf = (e: Expr): boolean => {
     if (e.op !== 'select' || e.cond.type.kind !== 'scalar') return false;
     if (!hasOperator(e.type)) return true;
@@ -149,9 +151,9 @@ export function conditionalRules(m: ModuleDecl): ConditionalRules {
     const isOperator =
       !arms.some(mustStayConditional) &&
       !arms.some((arm) => readsWhatIsWrittenBy(arm, [e.cond], effects));
-    return !isOperator && !arms.some((arm) => holdsCollective(arm, collective));
+    return !isOperator && !arms.some(isCollective);
   };
-  return { effects, mustStayConditional, becomesIf };
+  return { effects, mustStayConditional, isCollective, becomesIf };
 }
 
 const isFixedArray = (t: ShaderType): boolean => t.kind === 'array' && t.size !== undefined;
@@ -170,7 +172,7 @@ function directTarget(s: Stmt): { target: Expr; value: Expr } | undefined {
  *  costly arm (change 0097), into a slot and an `if`. Identity for a module with neither. */
 export function selectComposite(m: ModuleDecl): ModuleDecl {
   if (!holdsSelect(m)) return m;
-  const { effects, mustStayConditional, becomesIf } = conditionalRules(m);
+  const { becomesIf, ...rules } = conditionalRules(m);
   let slots = 0;
   return {
     ...m,
@@ -182,9 +184,8 @@ export function selectComposite(m: ModuleDecl): ModuleDecl {
         return name;
       };
       const body = hoistInPlace(f.body, {
-        effects,
+        ...rules,
         needsStatement: becomesIf,
-        mustStayConditional,
         freshName,
         directTarget,
       });

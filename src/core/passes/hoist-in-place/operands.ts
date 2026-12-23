@@ -1,9 +1,11 @@
 import type { Expr, FuncDecl, ModuleDecl } from '../../ir/nodes.js';
 import type { ShaderType } from '../../ir/types.js';
-import { mapChildren } from '../../ir/visit.js';
+import { eachExpr, mapChildren } from '../../ir/visit.js';
 import { callArgAccess } from '../access.js';
 import {
+  SYNC_WRITE,
   calleeWritesOf,
+  callWrites,
   exprHasEffect,
   fnReads,
   fnWrites,
@@ -18,12 +20,16 @@ export interface Effects {
   readonly writes: FnWrites;
   readonly reads: FnReads;
   readonly params: ReadonlyMap<string, FuncDecl['params']>;
+  readonly atomics: readonly string[];
 }
 
 export const effectsOf = (m: ModuleDecl): Effects => ({
   writes: fnWrites(m),
   reads: fnReads(m),
   params: new Map(m.funcs.map((f) => [f.name, f.params])),
+  atomics: [...m.bindings, ...(m.vars ?? [])]
+    .filter((v) => holdsAtomic(v.type, m))
+    .map((v) => v.name),
 });
 
 export function readsWhatIsWrittenBy(
@@ -34,6 +40,15 @@ export function readsWhatIsWrittenBy(
   const written = new Set<string>();
   for (const expr of writers) calleeWritesOf({ s: 'call', expr }, writes, written);
   return refsLocal(reader, written, reads);
+}
+
+export function writesAPlace(e: Expr, { writes }: Effects): boolean {
+  let found = false;
+  eachExpr(e, (x) => {
+    if (x.op !== 'call') return;
+    for (const name of callWrites(x, writes)) if (name !== SYNC_WRITE) found = true;
+  });
+  return found;
 }
 
 export const mustPrecede = (earlier: Expr, later: readonly Expr[], effects: Effects): boolean =>
@@ -51,27 +66,28 @@ const VALUE_KINDS: ReadonlySet<ShaderType['kind']> = new Set([
   'mat',
   'f64',
   'vec64',
-  'struct',
 ]);
 
-const hasValue = (t: ShaderType): boolean =>
-  VALUE_KINDS.has(t.kind) || (t.kind === 'array' && t.size !== undefined);
-
-function mapOperands(e: Expr, onOperand: Rewrite, { params }: Effects): Expr {
-  if (e.op === 'member' || e.op === 'index') return mapPlace(e, onOperand);
-  if (e.op !== 'call') return mapChildren(e, onOperand);
-  const declared = params.get(e.fn) ?? e.declRef?.params;
-  return {
-    ...e,
-    args: e.args.map((arg, at) =>
-      declared?.[at]?.mode !== 'inout' && callArgAccess(e, at) === 'value' && hasValue(arg.type)
-        ? onOperand(arg)
-        : mapPlace(arg, onOperand),
-    ),
+export function operandsOf(e: Expr, { params }: Effects): (onOperand: Rewrite) => Expr {
+  const declared = e.op === 'call' ? (params.get(e.fn) ?? e.declRef?.params) : undefined;
+  return (onOperand) => {
+    const visit = (operand: Expr, at: number): Expr => {
+      const isValue =
+        VALUE_KINDS.has(operand.type.kind) &&
+        declared?.[at]?.mode !== 'inout' &&
+        (e.op !== 'call' || callArgAccess(e, at) === 'value');
+      return isValue ? onOperand(operand) : mapPlace(operand, onOperand);
+    };
+    if (e.op === 'member' || e.op === 'index') return mapPlace(e, onOperand);
+    let at = 0;
+    return mapChildren(e, (operand) => visit(operand, at++));
   };
 }
 
-export const operandsOf =
-  (e: Expr, effects: Effects) =>
-  (onOperand: Rewrite): Expr =>
-    mapOperands(e, onOperand, effects);
+function holdsAtomic(t: ShaderType, m: ModuleDecl): boolean {
+  if (t.kind === 'atomic') return true;
+  if (t.kind === 'array') return holdsAtomic(t.elem, m);
+  if (t.kind !== 'struct') return false;
+  const fields = m.structs.find((s) => s.name === t.name)?.fields ?? [];
+  return fields.some((f) => holdsAtomic(f.type, m));
+}

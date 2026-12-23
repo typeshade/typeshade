@@ -4,7 +4,7 @@ import { mapChildren } from '../ir/visit.js';
 import { exprHasEffect } from './effects.js';
 import { bodyHasRaw } from './opt/expr-utils/statements.js';
 import { collectMutatedRoots, refsLocal } from './opt/expr-utils/roots.js';
-import { mapPlace, mustPrecede, operandsOf } from './hoist-in-place/operands.js';
+import { mapPlace, mustPrecede, operandsOf, writesAPlace } from './hoist-in-place/operands.js';
 import type { Effects, Rewrite } from './hoist-in-place/operands.js';
 
 type ForStmt = Extract<Stmt, { s: 'for' }>;
@@ -16,9 +16,12 @@ export interface HoistRules {
   readonly effects: Effects;
   readonly needsStatement: (e: Expr) => boolean;
   readonly mustStayConditional: (e: Expr) => boolean;
+  readonly isCollective: (e: Expr) => boolean;
   readonly freshName: () => string;
   readonly directTarget?: (s: Stmt) => { target: Expr; value: Expr } | undefined;
 }
+
+export const MAX_NESTED = 24;
 
 const literal = (value: boolean): Expr => ({ op: 'lit', type: boolT, value });
 
@@ -43,21 +46,26 @@ function asSwitchable(scrutinee: Expr): Expr {
 }
 
 class InPlaceHoister {
-  private readonly holding = new WeakMap<Expr, boolean>();
+  private readonly nesting = new WeakMap<Expr, number>();
 
   constructor(private readonly rules: HoistRules) {}
 
-  holds(e: Expr): boolean {
-    let known = this.holding.get(e);
+  private depth(e: Expr): number {
+    let known = this.nesting.get(e);
     if (known === undefined) {
-      known = this.rules.needsStatement(e);
+      let below = 0;
       mapChildren(e, (child) => {
-        if (this.holds(child)) known = true;
+        below = Math.max(below, this.depth(child));
         return child;
       });
-      this.holding.set(e, known);
+      known = below + (this.rules.needsStatement(e) ? 1 : 0);
+      this.nesting.set(e, known);
     }
     return known;
+  }
+
+  private holds(e: Expr): boolean {
+    return this.depth(e) > 0;
   }
 
   list(stmts: readonly Stmt[]): Stmt[] {
@@ -159,31 +167,47 @@ class InPlaceHoister {
       if (declaration !== undefined) out.push(declaration);
     };
     if (e.op === 'matchExpr') {
-      const scrut = asSwitchable(this.value(e.scrutinee, out));
+      const values = [...e.cases.map(([, value]) => value), e.default];
+      const [scrut, arms] = this.testAndArms(e.scrutinee, values, out);
       declare();
       out.push({
         s: 'switch',
-        scrut,
-        cases: e.cases.map(([v, value]) => ({ values: [v], body: this.assigned(target, value) })),
-        defaultBody: this.assigned(target, e.default),
+        scrut: asSwitchable(scrut),
+        cases: e.cases.map(([v], at) => ({ values: [v], body: this.assigned(target, arms[at]!) })),
+        defaultBody: this.assigned(target, arms.at(-1)!),
       });
       return;
     }
-    const [cond, ifTrue, ifFalse] =
+    const [cond, ...values] =
       e.op === 'select'
         ? [e.cond, e.ifTrue, e.ifFalse]
         : e.lop === '&&'
           ? [e.a, e.b, literal(false)]
           : [e.a, literal(true), e.b];
-    const test = this.value(cond, out);
+    const [test, arms] = this.testAndArms(cond!, values, out);
     declare();
     out.push(
       joinElseIf({
         s: 'if',
-        arms: [{ cond: test, body: this.assigned(target, ifTrue) }],
-        elseBody: this.assigned(target, ifFalse),
+        arms: [{ cond: test, body: this.assigned(target, arms[0]!) }],
+        elseBody: this.assigned(target, arms[1]!),
       }),
     );
+  }
+
+  private testAndArms(cond: Expr, arms: readonly Expr[], out: Stmt[]): [Expr, Expr[]] {
+    const { effects } = this.rules;
+    const test = this.value(cond, out);
+    const early = arms.map((arm) => this.runsAhead(arm));
+    if (!early.includes(true)) return [test, [...arms]];
+    const settled = exprHasEffect(test, effects.writes) ? this.bind(test, out) : test;
+    return [settled, arms.map((arm, at) => (early[at] ? this.value(arm, out) : arm))];
+  }
+
+  private runsAhead(arm: Expr): boolean {
+    const { effects, isCollective } = this.rules;
+    if (!this.holds(arm) || writesAPlace(arm, effects)) return false;
+    return this.depth(arm) >= MAX_NESTED || isCollective(arm) || exprHasEffect(arm, effects.writes);
   }
 
   private assigned(target: Expr, e: Expr): Stmt[] {
@@ -235,7 +259,11 @@ class InPlaceHoister {
   }
 
   private chain(s: IfStmt, out: Stmt[]): void {
-    const nested = s.arms.findIndex((arm, at) => at > 0 && this.holds(arm.cond));
+    const holding = s.arms.filter((arm) => this.holds(arm.cond)).length;
+    const isTooDeep =
+      holding > MAX_NESTED &&
+      !s.arms.some((arm) => exprHasEffect(arm.cond, this.rules.effects.writes));
+    const nested = isTooDeep ? -1 : s.arms.findIndex((arm, at) => at > 0 && this.holds(arm.cond));
     const arms = nested < 0 ? s.arms : s.arms.slice(0, nested);
     const lowered = arms.map((arm) => ({
       ...arm,
@@ -264,8 +292,8 @@ class InPlaceHoister {
 
   private steadyPartsBefore(s: ForStmt, out: Stmt[]): Expr {
     if (bodyHasRaw(s.body)) return s.cond;
-    const { writes, reads } = this.rules.effects;
-    const changing = new Set<string>();
+    const { writes, reads, atomics } = this.rules.effects;
+    const changing = new Set<string>(atomics);
     collectMutatedRoots([s], changing, writes);
     if (s.init.s === 'var' || s.init.s === 'let') changing.add(s.init.name);
     const visit = (e: Expr): Expr => {
