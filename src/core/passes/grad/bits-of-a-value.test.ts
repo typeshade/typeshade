@@ -9,6 +9,7 @@ const MODES = ['forward', 'reverse'] as const;
 type Mode = (typeof MODES)[number];
 
 const LIBRARY = `interface I { u: u32; k: f32 }
+interface D { d: f64; k: f32 }
 interface Row { v: array<u32, 2>; n: i32 }
 const EXPONENT: u32 = 23;
 const FIELD: u32 = 255;
@@ -120,6 +121,10 @@ describe.each(MODES)('grad (%s): the bits of a value that depends on the paramet
     ['a conversion there and back', 'return f32(u32(f32(bitcast<u32>(x))));'],
     ['a conversion through an f64', 'return f32(u32(f64(bitcast<u32>(x))));'],
     ['a vector converted there and back', 'return f32(vec2u(vec2(f32(bitcast<u32>(x)), 1.)).x);'],
+    [
+      'the high bits of a vector converted there and back',
+      'return f32(vec2u(vec2(f32(bitcast<u32>(x) & 255), 1.)).x >> 23);',
+    ],
     ['the smaller of two', 'return f32(min(bitcast<u32>(x) & 0x100, 0x80) & 0x80);'],
     ['a choice', 'const u = x > 0. ? bitcast<u32>(x) : 0; return bitcast<f32>(u);'],
     ['a helper that returns it', 'return unbits(bits(x));', 'bits'],
@@ -183,6 +188,10 @@ describe.each(MODES)('grad (%s): the bits of a value that depends on the paramet
     [
       'a field beside them in more than 64 objects',
       'let a: array<I, 65> = array<I, 65>(); a[3].u = bitcast<u32>(x); a[3].k = 2.; return x * f32(i32(a[3].k)) * x;',
+    ],
+    [
+      'a field beside an f64 in more than 64 objects',
+      'let a: array<D, 70> = array<D, 70>(); a[0].d = f64(x); a[0].k = 2.; return x * a[0].k;',
     ],
     ['bits that are written over', 'let u = bitcast<u32>(x); u = 3; return f32(u) * x;'],
     ['bits of a constant', 'return unbits(1065353216) * x;'],

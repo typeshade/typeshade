@@ -22,7 +22,7 @@ type ConstantOf = (e: Expr) => number | undefined;
 
 const F32_MANTISSA = 0x7fffff;
 const F16_MANTISSA = 0x3ff;
-const SAME_BITS = new Set(['~', 'i32', 'u32', 'atomicLoad']);
+const SAME_BITS = new Set(['~', 'i32', 'u32']);
 
 export const holdsInteger = (t: ShaderType): boolean =>
   intElemOf(t) !== undefined || t.kind === 'atomic';
