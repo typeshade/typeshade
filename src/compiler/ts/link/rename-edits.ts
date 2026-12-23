@@ -8,11 +8,11 @@ import {
   isNamedExports,
   isObjectBindingPattern,
   isShorthandPropertyAssignment,
-  isVariableDeclaration,
   isVariableStatement,
 } from 'typescript/ast/is';
 import type { Identifier, Statement } from 'typescript/ast';
 import type { Symbol } from 'typescript/sync';
+import { variableOfOwnName } from '../syntax/own-name.js';
 import { symbolRead } from './array-sizes.js';
 import { carries } from './carried-statements.js';
 import type { CarryInputs } from './carried-statements.js';
@@ -46,10 +46,7 @@ function respelledUses({ uses, book }: EditInputs, f: ProgramFile): ReadonlySet<
 function variableOfItsName(id: Identifier): Identifier | undefined {
   const { parent } = id;
   if (!isFunctionExpression(parent) || parent.name !== id) return undefined;
-  const holder = parent.parent;
-  return isVariableDeclaration(holder) && isIdentifier(holder.name) && holder.name.text === id.text
-    ? holder.name
-    : undefined;
+  return variableOfOwnName(parent)?.name as Identifier | undefined;
 }
 
 function nameOfVariable(
@@ -85,7 +82,8 @@ export function localNamesOf(
           if (own !== undefined && name !== undefined) localNames.set(own, name);
           continue;
         }
-        if (!declaresLocalName(id, respelled) || ownNames.has(id.text)) continue;
+        if (!declaresLocalName(id, respelled)) continue;
+        if (ownNames.has(id.text) && !respelled.has(id.text)) continue;
         if ((book.owner.get(id.text) ?? f) === f) continue;
         const symbol = symbols.symbolAt(id);
         if (symbol === undefined || units.topNameOf(symbol) !== undefined || localNames.has(symbol))

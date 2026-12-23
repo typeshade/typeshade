@@ -2,26 +2,26 @@ import type {
   ArrowFunction,
   Expression,
   FunctionExpression,
-  Node,
   PropertyDeclaration,
   SourceFile,
   TypeNode,
   VariableDeclaration,
 } from 'typescript/ast';
-import { isParenthesizedExpression, isSatisfiesExpression } from 'typescript/ast/is';
 import type { FuncDecl } from '../../../../core/ir/nodes.js';
 import { authorTypeText } from '../../context.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { functionValueSignature } from '../../function-values/registry.js';
+import { wrapsAnExpression } from '../../syntax/own-name.js';
 import { mapTsTypeToShaderType } from '../../type-map.js';
 import { argumentSignature } from '../function-args.js';
 import { functionTypeOf } from '../function-types.js';
 import { recordCalledShape, recordOmittable, recordParameters } from '../param-defaults.js';
 
-function satisfiedType(init: Expression | undefined): TypeNode | undefined {
-  let at: Node | undefined = init;
-  while (at !== undefined && (isParenthesizedExpression(at) || isSatisfiesExpression(at))) {
-    if (isSatisfiesExpression(at) && functionTypeOf(at.type) !== undefined) return at.type;
+function claimedType(init: Expression | undefined): TypeNode | undefined {
+  let at = init;
+  while (at !== undefined && wrapsAnExpression(at)) {
+    const claimed = 'type' in at ? at.type : undefined;
+    if (functionTypeOf(claimed) !== undefined) return claimed;
     at = at.expression;
   }
   return undefined;
@@ -30,7 +30,7 @@ function satisfiedType(init: Expression | undefined): TypeNode | undefined {
 export type ContractSite = VariableDeclaration | PropertyDeclaration;
 
 export function contractTypeOf(decl: ContractSite): TypeNode | undefined {
-  return decl.type ?? satisfiedType(decl.initializer);
+  return decl.type ?? claimedType(decl.initializer);
 }
 
 export interface TypedSignature {
